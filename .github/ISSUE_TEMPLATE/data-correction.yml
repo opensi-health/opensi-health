@@ -1,0 +1,36 @@
+name: Data correction
+description: A status, uptime figure, incident or report on opensi.health is wrong or says more than it should
+labels: [data-quality]
+body:
+  - type: input
+    id: provider
+    attributes:
+      label: Provider
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link on opensi.health
+      placeholder: https://opensi.health/incidents/1234
+    validations:
+      required: true
+  - type: input
+    id: when
+    attributes:
+      label: Time (UTC)
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: What opensi.health showed
+    validations:
+      required: true
+  - type: textarea
+    id: official
+    attributes:
+      label: What the provider's own status page showed
+      description: A link to the provider's incident, and a screenshot of both if you have them.
+    validations:
+      required: true

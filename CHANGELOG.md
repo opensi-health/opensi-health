@@ -3,6 +3,41 @@
 What changed for people who use or run OpenSI Health. The newest release is
 first; a release is a `v*` tag, and the image for it is pushed to ghcr.io.
 
+## v0.3.7 (2026-12-14)
+
+### Fixed
+
+- **One route of a gateway is not a gateway outage.** OpenRouter's status
+  page files most notices about one upstream provider or model ("Elevated
+  errors on Meta Provider"). Such a notice now makes OpenRouter degraded at
+  most, never a partial or major outage, whatever words its body uses. The
+  catalog flag is `per_route_incidents`. Separately, a feed's "elevated
+  errors" was read as a major outage because only the singular "error"
+  matched; it now reads as a partial outage.
+- **The footer's "Weekly email" says it is coming soon** while the weekly
+  email is not sent, and leads to its own waitlist instead of the alerts
+  form at the top of the home page.
+- **The weekly email says how much data each uptime figure covers**, as
+  "7 days of data" or "3 of 7 days with data", in the text and the subject.
+  An incident read from a provider's status page is given in the page's own
+  words, names the one model it was about, and marks a posted-to-resolved
+  duration "(as posted)". An incident of another product on a shared page,
+  such as one of Anthropic's other products, is no longer listed.
+- **/contribute and /about link to the code.** They said the code would be
+  published later; they now link to
+  github.com/opensi-health/opensi-health, its contributing guide and its
+  good first issues, and the footer links to the source.
+
+### Changed
+
+- **Releases come from `CHANGELOG.md`.** On a `v*` tag, `ci` runs the unit
+  tests and the full release-check suite (MySQL integration tests, browser
+  smoke test); only then does it push
+  `ghcr.io/opensi-health/opensi-health:vX.Y.Z` and `:latest` and publish the
+  GitHub Release from the tag's changelog section with the image digest.
+  The `docs/releases` notes and the `release-publish` workflow are gone.
+- **Issue forms** for a bug, a provider request and a data correction.
+
 ## v0.3.6 (2026-12-13)
 
 ### Added

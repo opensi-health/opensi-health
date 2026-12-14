@@ -1,10 +1,16 @@
-#   pull request / push to main → gofmt, vet, staticcheck, tests,
+#   pull request / push to main → gofmt, vet, staticcheck, unit tests,
 #                                 stylesheet check, binary and image build
-#   tag v*                      → the same, then the image is pushed to
-#                                 ghcr.io; that tag is what the VM pulls
-#   workflow_dispatch on a tag  → the same as a pushed tag. release-publish
-#                                 starts it this way for a tag it creates,
-#                                 since such a tag starts no workflow itself.
+#   tag v*                      → the same, then the full release-check suite
+#                                 (MySQL integration tests, browser smoke).
+#                                 Only when all of it is green: the image is
+#                                 pushed to ghcr.io as :vX.Y.Z and :latest,
+#                                 and a GitHub Release is published with the
+#                                 tag's section of CHANGELOG.md and the
+#                                 image's digest.
+#   workflow_dispatch           → the same as the ref it is run on.
+#
+# The repository is public, so GitHub-hosted minutes are free. Go modules and
+# the build cache are cached by setup-go; image layers by the gha cache.
 name: ci
 
 on:
@@ -17,14 +23,23 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: true
       - name: gofmt
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - name: vet
@@ -33,6 +48,11 @@ jobs:
         run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
       - name: test
         run: go test -count=1 ./...
+      - name: release scripts
+        run: bash scripts/changelog-notes_test.sh
+      - name: the tag has notes in CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: bash scripts/changelog-notes.sh "${{ github.ref_name }}" > /dev/null
       - name: stylesheet is up to date
         run: |
           make css
@@ -40,12 +60,25 @@ jobs:
       - name: build
         run: make build
 
-  image:
+  # On a tag: unit tests again, the integration tests against a real MySQL and
+  # the browser smoke test. A release is never published without them.
+  full-tests:
     needs: check
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/release-check.yml
+
+  image:
+    needs: [check, full-tests]
+    # full-tests is skipped off a tag; this still runs then, and never after
+    # a failure.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -55,7 +88,8 @@ jobs:
         with:
           context: .
           push: false
-      # Deploy on tag: the tagged image is what the VM pulls.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
       - uses: docker/login-action@v3
         if: startsWith(github.ref, 'refs/tags/v')
         with:
@@ -63,11 +97,48 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: build and push image
+        id: push
         if: startsWith(github.ref, 'refs/tags/v')
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           tags: |
-            ghcr.io/${{ github.repository_owner }}/opensi-health:${{ github.ref_name }}
-            ghcr.io/${{ github.repository_owner }}/opensi-health:latest
+            ${{ env.IMAGE }}:${{ github.ref_name }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.description=OpenSI Health: open-source status and latency checks for AI model providers
+      - name: image digest
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "${{ env.IMAGE }}:${{ github.ref_name }}@${{ steps.push.outputs.digest }}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  release:
+    needs: [check, full-tests, image]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: publish the GitHub Release from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          {
+            bash scripts/changelog-notes.sh "$TAG"
+            printf '\n### Image\n\n```\ndocker pull %s:%s\n```\n\nDigest: `%s`\n' "$IMAGE" "$TAG" "$DIGEST"
+          } > notes.md
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md --latest
+          fi
