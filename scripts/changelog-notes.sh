@@ -4,7 +4,7 @@
 # itself. Exits non-zero, printing nothing, when the changelog has no such
 # heading or the section is empty: a tag is never released without notes.
 #
-#   bash scripts/changelog-notes.sh v0.3.7 [CHANGELOG.md]
+#   bash scripts/changelog-notes.sh v0.1.0 [CHANGELOG.md]
 set -euo pipefail
 
 tag="${1:?usage: changelog-notes.sh vX.Y.Z [CHANGELOG.md]}"

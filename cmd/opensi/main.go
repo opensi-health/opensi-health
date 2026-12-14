@@ -45,7 +45,18 @@ import (
 	"github.com/opensi-health/opensi-health/migrations"
 )
 
+// version is the release this binary was built from ("v0.1.0"), set at build
+// time with -ldflags "-X main.version=...". A build from a plain checkout is
+// "dev".
+var version = "dev"
+
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "version" {
+		fmt.Println(version)
+
+		return
+	}
+
 	defaultCharset()
 
 	if len(os.Args) > 1 && (os.Args[1] == "seed" || os.Args[1] == "migrate") {
@@ -483,7 +494,7 @@ func serve() {
 	}).Register(app)
 
 	// The MCP server for coding agents reads the same snapshot as the pages.
-	mcp.New(mcp.Deps{Engine: eng, Now: now, BaseURL: s.baseURL}).Register(app)
+	mcp.New(mcp.Deps{Engine: eng, Now: now, BaseURL: s.baseURL, Version: version}).Register(app)
 
 	site.RegisterNotFound(app)
 
