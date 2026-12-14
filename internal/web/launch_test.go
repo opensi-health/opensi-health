@@ -338,7 +338,10 @@ func TestHomeIsShorter(t *testing.T) {
 
 	soon := with(t, w, capsNone, w.home, nil)
 	mustLack(t, "nothing", soon, `id="alerts"`, `id="api"`, `name="feature" value="weekly_email"`, `"/#alerts"`)
-	mustHave(t, "nothing", footOf(t, soon), `<a href="/#hero-alerts" class="py-3 text-ink-2 no-underline">Weekly email</a>`)
+	// The footer's weekly email is marked coming soon and leads to its own
+	// waitlist, not the hero's alerts form.
+	mustHave(t, "nothing", footOf(t, soon), `<a href="/waitlist?feature=weekly_email" class="py-3 text-ink-2 no-underline">Weekly email (coming soon)</a>`)
+	mustLack(t, "nothing", footOf(t, soon), `href="/#hero-alerts"`)
 
 	live := with(t, w, capsMail, w.home, nil)
 	mustHave(t, "mail", live, `<section id="alerts"`, `action="/newsletter"`, `<div id="api"`)

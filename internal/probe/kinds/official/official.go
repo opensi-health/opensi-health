@@ -66,8 +66,8 @@ func (p *prober) Probe(ctx context.Context, m *catalog.Monitor) probe.Result {
 	if sc := scopeOf(m); err == nil && sc.set() {
 		if m.Format == "statuspage" || m.Format == "incidentio" {
 			state, err = parseSummaryIn(body, component, sc)
-		} else if sc.perModel {
-			capPerModel(&state)
+		} else {
+			capNarrow(&state, sc)
 		}
 	}
 

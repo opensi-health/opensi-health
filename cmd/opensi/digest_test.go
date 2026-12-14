@@ -137,7 +137,7 @@ func TestDigestFactsAreTheEngines(t *testing.T) {
 		t.Errorf("first incident = %+v", first)
 	}
 
-	if second.Service != "Mistral" || !second.Official || second.LeadMinutes != 0 || second.Lasted != "2 h" {
+	if second.Service != "Mistral" || !second.Official || second.LeadMinutes != 0 || second.Lasted != "2 h (as posted)" {
 		t.Errorf("second incident = %+v; want the one from the provider's page, with no lead", second)
 	}
 
@@ -308,4 +308,65 @@ func testVault() *account.Cipher {
 	c, _ := account.NewCipher(strings.Repeat("ab", 32))
 
 	return c
+}
+
+// I42: each uptime figure in the weekly email says how many days of data it
+// is the mean of, and an incident read from the provider's page says no more
+// than the page did: in the page's own words, of the one model it named, with
+// a posted-to-resolved duration marked "(as posted)", and never an incident
+// of another product on a shared page (Anthropic's page also covers products
+// that are not the Claude API or claude.ai).
+func TestI42TheWeeklyEmailSaysHowMuchDataAndNoMore(t *testing.T) {
+	anthropic := svc("Anthropic", true, false, days(1, 1, 1, 1, 1, 1, 1))
+	mistral := svc("Mistral", true, false, days(-1, -1, -1, 0.98, 1, -1, 0.96))
+
+	start := digestTo.Add(-50 * time.Hour)
+
+	opus := &incident.Incident{ID: 1, Service: "anthropic", ServiceName: "Anthropic", Severity: status.Degraded, Current: status.Degraded,
+		StartedAt: start, ResolvedAt: start.Add(40 * time.Minute)}
+	opus.Detail.Source = incident.SourceOfficial
+	opus.Detail.OfficialTitle = "Elevated errors on Claude Opus 5.5"
+	opus.Detail.Model = "Claude Opus 5.5"
+
+	console := &incident.Incident{ID: 2, Service: "anthropic", ServiceName: "Anthropic", Severity: status.Partial, Current: status.Partial,
+		StartedAt: start.Add(time.Hour), ResolvedAt: start.Add(3 * time.Hour)}
+	console.Detail.Source = incident.SourceOfficial
+	console.Detail.OfficialTitle = "Console unavailable"
+	console.Detail.Other = "Anthropic"
+
+	s := &engine.Snapshot{Services: []*engine.Service{anthropic, mistral}, Incidents: []*incident.Incident{console, opus}}
+
+	f := digestFacts(s, digestFrom, digestTo, false)
+	if f.Days != 7 {
+		t.Errorf("the week has %d days, want 7", f.Days)
+	}
+
+	if f.Lowest == nil || f.Lowest.Service != "Mistral" || f.Lowest.Days != 3 || f.Highest == nil || f.Highest.Days != 7 {
+		t.Fatalf("lowest %+v, highest %+v", f.Lowest, f.Highest)
+	}
+
+	subject, body := account.DigestText(f, "https://health.example")
+
+	for _, want := range []string{
+		"Lowest: Mistral, " + engine.Pct((0.98+1+0.96)/3) + " (3 of 7 days with data)",
+		"Highest: Anthropic, 100.00% (7 days of data)",
+		"mean of the days we have data for",
+		`- Anthropic (Claude Opus 5.5 only), degraded, reported by the provider's status page: "Elevated errors on Claude Opus 5.5"`,
+		"lasted 40 min (as posted).",
+		"Incidents: 1\n",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the text lacks %q:\n%s", want, body)
+		}
+	}
+
+	for _, bad := range []string{"Console", "partial outage", "major outage"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("the text says %q, more than the page did:\n%s", bad, body)
+		}
+	}
+
+	if !strings.Contains(subject, "lowest uptime "+engine.Pct((0.98+1+0.96)/3)+" (3 days of data)") {
+		t.Errorf("subject %q does not say how much data the lowest figure covers", subject)
+	}
 }

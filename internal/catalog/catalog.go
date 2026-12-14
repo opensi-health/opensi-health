@@ -153,6 +153,11 @@ type OfficialSpec struct {
 	// incident is one model of many: it makes the service degraded at most,
 	// and is shown with the model's name.
 	PerModelIncidents bool `yaml:"per_model_incidents"`
+	// PerRouteIncidents is set for a gateway whose page files an incident per
+	// route it serves: one upstream provider ("Elevated errors on Meta
+	// Provider") or one model. Such an incident is one route of many: it
+	// makes the gateway degraded at most, never a partial or major outage.
+	PerRouteIncidents bool `yaml:"per_route_incidents"`
 }
 
 // HTTPSpec is a plain endpoint check.
@@ -312,7 +317,9 @@ type Monitor struct {
 	// Components is the official page's allow-list (OfficialSpec.Components).
 	Components []string
 	// PerModel is OfficialSpec.PerModelIncidents.
-	PerModel  bool
+	PerModel bool
+	// PerRoute is OfficialSpec.PerRouteIncidents.
+	PerRoute  bool
 	Expect    string // http body substring
 	Provider  string // slug of the real provider when probed through a gateway
 	MaxTokens int    // output-token limit of an inference probe; 0 means the default
@@ -615,7 +622,7 @@ func (s *Service) expand(kinds map[string]bool) error {
 		}
 
 		add(&Monitor{Kind: KindOfficial, Mode: ModeOfficial, Target: o.URL, Name: "Official status page",
-			Format: o.Format, Components: o.Components, PerModel: o.PerModelIncidents, Every: s.Intervals.Official.D()})
+			Format: o.Format, Components: o.Components, PerModel: o.PerModelIncidents, PerRoute: o.PerRouteIncidents, Every: s.Intervals.Official.D()})
 	}
 
 	for _, h := range s.HTTP {

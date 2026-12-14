@@ -33,7 +33,7 @@ func (w *Web) contribute(ctx *gofr.Context) (any, error) {
 
 	return w.public(ctx, key, func() (string, *Page, error) {
 		p := w.page(titled("Contribute"),
-			"Help keep independent Super Intelligence (AI) status measurements running: offer API credits, sponsor the project, or help with the code, which will be open source.",
+			"Help keep independent Super Intelligence (AI) status measurements running: offer API credits, sponsor the project, or help with the open-source code on GitHub.",
 			"/contribute")
 		p.Nav = "contribute"
 		p.crumbs(Crumb{"Contribute", ""})

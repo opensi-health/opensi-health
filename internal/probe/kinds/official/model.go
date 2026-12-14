@@ -1,6 +1,7 @@
 package official
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -41,16 +42,54 @@ func modelOf(title string) string {
 	return name
 }
 
-// capPerModel applies the per-model rule to a reading of a format that gives
-// only its latest incident (a feed, Instatus): a page that files an incident
-// per model says nothing more than degraded service while that incident is
-// about one model.
-func capPerModel(state *probe.OfficialState) {
-	model := modelOf(state.IncidentTitle)
-	if model == "" || state.State == probe.OfficialMaintenance {
+// routeRE finds the one upstream provider a gateway's incident title is
+// about: "Elevated errors on Meta Provider", "Increased latency for the
+// DeepInfra provider"; leadRouteRE one named first, "Anthropic provider
+// degraded". "providers" is more than one route and matches neither.
+var (
+	routeRE     = regexp.MustCompile(`(?i)\b(?:on|for|from|via|with|affecting|in)\s+(?:the\s+)?([a-z0-9][\w.\-]*(?:\s+[a-z0-9][\w.\-]*){0,2}?)\s+(?:provider|upstream)\b`)
+	leadRouteRE = regexp.MustCompile(`(?i)^(?:the\s+)?([a-z0-9][\w.\-]*)\s+(?:provider|upstream)\b`)
+)
+
+// manyWords say a title is about more than one route.
+var manyWords = map[string]bool{
+	"multiple": true, "several": true, "some": true, "many": true, "all": true,
+	"various": true, "other": true, "most": true, "few": true,
+}
+
+// routeOf is the one upstream provider a gateway's incident title names, ""
+// when it names none or more than one.
+func routeOf(title string) string {
+	title = strings.TrimSpace(title)
+
+	m := routeRE.FindStringSubmatch(title)
+	if m == nil {
+		m = leadRouteRE.FindStringSubmatch(title)
+	}
+
+	if m == nil {
+		return ""
+	}
+
+	for _, w := range strings.Fields(strings.ToLower(m[1])) {
+		if manyWords[w] {
+			return ""
+		}
+	}
+
+	return m[1]
+}
+
+// capNarrow applies the per-model and per-route rules to a reading of a
+// format that gives only its latest incident (a feed, Instatus): a page that
+// files an incident per model, or a gateway's page that files one per route,
+// says nothing more than degraded service while that incident is about one
+// model or route.
+func capNarrow(state *probe.OfficialState, sc scope) {
+	if state.State == probe.OfficialMaintenance || !sc.narrow(state.IncidentTitle) {
 		return
 	}
 
-	state.IncidentModel = model
+	state.IncidentModel = modelOf(state.IncidentTitle)
 	state.State = atMost(state.State, probe.OfficialDegraded)
 }

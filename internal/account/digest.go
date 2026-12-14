@@ -22,6 +22,7 @@ import (
 type DigestFacts struct {
 	From, To  time.Time // the seven days the email covers; To is the slot
 	Services  int       // services with a measured uptime in those days
+	Days      int       // UTC days in the week an uptime figure can cover
 	Incidents []DigestIncident
 	Lowest    *DigestUptime // nil with fewer than two measured services
 	Highest   *DigestUptime
@@ -41,6 +42,15 @@ type DigestIncident struct {
 	Open        bool
 	LeadMinutes int  // minutes before the provider's page; 0 when there was no lead
 	Official    bool // known from the provider's page alone, not measured by us
+	// Title is what the provider's page called an incident known from it
+	// alone, the provider's own words; empty for one we measured.
+	Title string
+	// Model is the one model such an incident is about, when the page files
+	// an incident per model or per route.
+	Model string
+	// ByPage is set for one read from a page shared by several products
+	// before the page was split by product: the product is not known.
+	ByPage bool
 }
 
 // DigestUptime is one service's measured uptime over the week.
@@ -48,6 +58,18 @@ type DigestUptime struct {
 	Service string
 	Uptime  float64 // 0..1
 	Text    string  // "99.21%"
+	// Days is how many UTC days with data the figure is the mean of.
+	Days int
+}
+
+// covers says how many days of data an uptime figure is the mean of: "7 days
+// of data", or "3 of 7 days with data" for a week we did not measure whole.
+func (u *DigestUptime) covers(week int) string {
+	if week > 0 && u.Days < week {
+		return strconv.Itoa(u.Days) + " of " + plural(week, "day", "days") + " with data"
+	}
+
+	return plural(u.Days, "day", "days") + " of data"
 }
 
 // DigestFast is one line of the speed ranking.
@@ -227,13 +249,14 @@ func DigestText(f DigestFacts, baseURL string) (subject, body string) {
 	}
 
 	if f.Services > 0 {
-		b.WriteString("Uptime over the week, " + plural(f.Services, "service", "services") + " measured\n")
+		b.WriteString("Uptime over the week, " + plural(f.Services, "service", "services") +
+			" measured by our own model calls. Each figure is the mean of the days we have data for.\n")
 
 		if f.Lowest != nil && f.Highest != nil {
-			b.WriteString("Lowest: " + f.Lowest.Service + ", " + f.Lowest.Text + "\n")
-			b.WriteString("Highest: " + f.Highest.Service + ", " + f.Highest.Text + "\n")
+			b.WriteString("Lowest: " + f.Lowest.Service + ", " + f.Lowest.Text + " (" + f.Lowest.covers(f.Days) + ")\n")
+			b.WriteString("Highest: " + f.Highest.Service + ", " + f.Highest.Text + " (" + f.Highest.covers(f.Days) + ")\n")
 
-			subject += ", lowest uptime " + f.Lowest.Text
+			subject += ", lowest uptime " + f.Lowest.Text + " (" + plural(f.Lowest.Days, "day", "days") + " of data)"
 		}
 
 		b.WriteString("\n")
@@ -271,11 +294,26 @@ func DigestText(f DigestFacts, baseURL string) (subject, body string) {
 }
 
 func incidentLine(inc DigestIncident) string {
-	line := "- " + inc.Service + ", " + strings.ToLower(inc.Severity)
+	line := "- " + inc.Service
 
-	if inc.Official {
+	if inc.Model != "" {
+		// One model of the service, not the service: the severity was capped.
+		line += " (" + inc.Model + " only)"
+	}
+
+	line += ", " + strings.ToLower(inc.Severity)
+
+	switch {
+	case inc.ByPage:
+		line += ", from the provider's shared status page; product not known"
+	case inc.Official:
 		// Known from the provider's page alone: not something we measured.
+		// Its own title says what it was, in its own words.
 		line += ", reported by the provider's status page"
+	}
+
+	if inc.Official && inc.Title != "" {
+		line += ": \"" + inc.Title + "\""
 	}
 
 	line += ". Started " + inc.Started.UTC().Format(digestStamp) + " UTC"

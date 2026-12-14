@@ -352,16 +352,23 @@ func (p *Page) AlertsHref() string {
 	return "/#hero-alerts"
 }
 
-// WeeklyHref is where the footer's "Weekly email" leads: the home page's box
-// while it is there, and otherwise the hero's form, the one place the page
-// takes an address.
+// WeeklyHref is where the footer's "Weekly email" leads: the home page's box,
+// where the address is taken, while the weekly email is sent; while it is
+// coming soon, its own waitlist, never the alerts form.
 func (p *Page) WeeklyHref() string {
-	if p.AlertsBox() {
+	if p.Can("weekly_email") {
 		return "/#alerts"
 	}
 
-	return "/#hero-alerts"
+	return "/waitlist?feature=weekly_email"
 }
+
+// RepoURL is the project's one public repository: the code, its issues and
+// its releases. No page links to any other.
+const RepoURL = "https://github.com/opensi-health/opensi-health"
+
+// Repo is RepoURL, for the templates.
+func (*Page) Repo() string { return RepoURL }
 
 // WeeklyPromise is the one sentence about the weekly email.
 func (p *Page) WeeklyPromise() string {

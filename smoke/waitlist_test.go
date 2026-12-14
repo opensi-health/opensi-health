@@ -95,9 +95,12 @@ func TestComingSoon(t *testing.T) {
 		failf(t, "/ header: %q offers a sign-in that cannot complete", nav)
 	}
 
-	// The box about the weekly email is not on the page, and nothing leads to it.
-	if p.has("#alerts") || p.has(`a[href="/#alerts"]`) || !p.has(`nav[aria-label="Footer"] a[href="/#hero-alerts"]`) {
-		failf(t, "/: the #alerts box is shown, or a link still leads to it, or the footer's Weekly email does not lead to the hero's form")
+	// The box about the weekly email is not on the page, and nothing leads to
+	// it. The footer's Weekly email says it is coming soon and leads to its
+	// own waitlist.
+	if p.has("#alerts") || p.has(`a[href="/#alerts"]`) || p.has(`nav[aria-label="Footer"] a[href="/#hero-alerts"]`) ||
+		p.str(`(document.querySelector('nav[aria-label="Footer"] a[href="/waitlist?feature=weekly_email"]') || {textContent: ""}).textContent.trim()`) != "Weekly email (coming soon)" {
+		failf(t, "/: the #alerts box is shown, or a link still leads to it, or the footer's Weekly email is not marked coming soon with its own waitlist")
 	}
 
 	p.see("/signin", p.goTo("/signin"), 200, "Sign-in is coming soon")

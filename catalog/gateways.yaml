@@ -3,14 +3,16 @@
 # measured data for the big providers when only OPENROUTER_API_KEY is set.
 
 # status.openrouter.ai is a Datadog status page: its history feed keeps the
-# last 20 notices, each one incident, its newest update first.
+# last 20 notices, each one incident, its newest update first. Most of them
+# are about one upstream route ("Elevated errors on Meta Provider"), which
+# makes OpenRouter degraded at most: per_route_incidents.
 - slug: openrouter
   name: OpenRouter
   short: OpenRouter
   product: OpenRouter API
   category: gateway
   aliases: [open-router, openrouter-ai]
-  official: { format: rss, url: "https://status.openrouter.ai/history.rss", page: "https://status.openrouter.ai" }
+  official: { format: rss, url: "https://status.openrouter.ai/history.rss", page: "https://status.openrouter.ai", per_route_incidents: true }
   http:
     - { name: Website, url: "https://openrouter.ai/" }
   monitors:

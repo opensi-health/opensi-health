@@ -96,7 +96,7 @@ var (
 		`|(^|\s)(resolved|completed) - `)
 	maintenanceRE = regexp.MustCompile(`\b(maintenance|scheduled)\b`)
 	majorRE       = regexp.MustCompile(`\b(major outage|full outage|service disruption|outage|unavailable|down)\b`)
-	partialRE     = regexp.MustCompile(`\b(partial outage|partially|elevated error|increased error|error rates?)\b`)
+	partialRE     = regexp.MustCompile(`\b(partial outage|partially|elevated errors?|increased errors?|error rates?)\b`)
 )
 
 // plain strips markup from an entry body so that keywords are matched against
