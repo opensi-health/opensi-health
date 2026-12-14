@@ -23,6 +23,11 @@ func TestContributePageExplainsAndAsks(t *testing.T) {
 		`<form method="post" action="/contribute/send"`, `name="kind"`, `value="tokens"`, `value="sponsor"`, `value="code"`,
 		`name="email"`, `name="provider"`, `name="note"`,
 		"open source", "never changes a status", "Do not put a key in this form",
+		// The code is public now: the page links to its one repository and
+		// says nothing about a repository yet to open.
+		`href="https://github.com/opensi-health/opensi-health"`,
+		`href="https://github.com/opensi-health/opensi-health/blob/main/CONTRIBUTING.md"`,
+		`label%3A%22good+first+issue%22`,
 	} {
 		if !strings.Contains(untied(page.body), want) {
 			t.Errorf("/contribute does not contain %q", want)
@@ -31,6 +36,19 @@ func TestContributePageExplainsAndAsks(t *testing.T) {
 
 	if strings.Contains(page.body, "Thank you") {
 		t.Errorf("/contribute thanks a visitor who sent nothing")
+	}
+
+	// Every page says the same of the code: it is published, in one place.
+	for name, body := range map[string]string{"contribute": page.body, "about": do(t, w.static_("about"), in{}).body} {
+		for _, stale := range []string{"will publish the code", "when the repository opens", "will be open source", "aryanmehrotra"} {
+			if strings.Contains(untied(body), stale) {
+				t.Errorf("%s says %q", name, stale)
+			}
+		}
+
+		if !strings.Contains(body, `href="https://github.com/opensi-health/opensi-health"`) {
+			t.Errorf("%s does not link to the repository", name)
+		}
 	}
 
 	if sent := do(t, w.contribute, in{query: map[string]string{"sent": "1"}}); !strings.Contains(sent.body, "Thank you") {

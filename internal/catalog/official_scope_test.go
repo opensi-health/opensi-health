@@ -34,4 +34,8 @@ func TestI20AndI21TheEmbeddedCatalogScopesItsPages(t *testing.T) {
 	if m := official("openai"); m.PerModel || len(m.Components) != 0 {
 		t.Errorf("openai = %+v; a page is read whole unless the catalog says otherwise", m)
 	}
+
+	if m := official("openrouter"); !m.PerRoute {
+		t.Error("openrouter files an incident per upstream route and is not flagged per_route_incidents")
+	}
 }

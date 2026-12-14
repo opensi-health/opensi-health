@@ -110,9 +110,10 @@
 <a href="/methodology" class="py-3 text-ink-2 no-underline">Methodology</a>
 <a href="/docs/api" class="py-3 text-ink-2 no-underline">API</a>
 <a href="/rss/incidents.xml" class="py-3 text-ink-2 no-underline">RSS</a>
-<a href="{{.WeeklyHref}}" class="py-3 text-ink-2 no-underline">Weekly email</a>
+<a href="{{.WeeklyHref}}" class="py-3 text-ink-2 no-underline">Weekly email{{if not (.Can "weekly_email")}} (coming soon){{end}}</a>
 <a href="/about" class="py-3 text-ink-2 no-underline">About</a>
 <a href="/contribute" class="py-3 text-ink-2 no-underline">Contribute</a>
+<a href="{{.Repo}}" class="py-3 text-ink-2 no-underline" rel="noopener">Source on GitHub</a>
 <a href="/privacy" class="py-3 text-ink-2 no-underline">Privacy</a>
 <a href="/terms" class="py-3 text-ink-2 no-underline">Terms</a>
 {{if .Selling}}<a href="/refund" class="py-3 text-ink-2 no-underline">Refunds</a>

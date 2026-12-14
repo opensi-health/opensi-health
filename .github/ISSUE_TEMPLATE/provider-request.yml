@@ -1,0 +1,40 @@
+name: Provider request
+description: A provider, gateway or tool that the site does not watch yet
+labels: [enhancement]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Provider name
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: Its official status page (URL)
+      description: We read Atlassian Statuspage, incident.io, Instatus, RSS and Atom. Say which, if you know.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What it is
+      options:
+        - LLM API
+        - Gateway
+        - Inference platform
+        - App or tool
+        - Infrastructure
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it should be watched
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: Pull request
+      description: Adding a provider is a YAML change in `catalog/`; see CONTRIBUTING.md.
+      options:
+        - label: I would like to send the pull request myself

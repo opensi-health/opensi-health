@@ -84,7 +84,7 @@ From `grep` over `web/templates/*.html` for `<a>`, `<form>`, `<button>`,
 
 - [x] Logo; Status, Tools, Incidents, Drift, Reports, API, Pricing; `aria-current` — `TestHeaderAndFooterNavigation`
 - [x] Sign in; Get alerts (`/#alerts`) — `TestHeaderAndFooterNavigation`
-- [x] Footer: Methodology, API, RSS, Weekly email, About, Privacy, Terms — `TestHeaderAndFooterNavigation`
+- [x] Footer: Methodology, API, RSS, Weekly email, About, Contribute, Source on GitHub, Privacy, Terms — `TestHeaderAndFooterNavigation`
 - [x] Footer: Built with GoFr — attributes only, not followed — `TestHeaderAndFooterNavigation`
 - [x] Skip to content — `TestHeaderAndFooterNavigation`
 - [x] Mobile `Menu` (`<details>`) and its links — `TestMobile`

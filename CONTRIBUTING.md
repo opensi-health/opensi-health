@@ -17,10 +17,22 @@ Open a pull request with:
 
 You can also ask for a service on the site: <https://opensi.health/tools>.
 
+You can also ask for one with the **Provider request** issue form. Issues
+labelled [good first issue](https://github.com/opensi-health/opensi-health/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+are a good start.
+
 ## Report a wrong status
 
-Open an issue with the provider, the time (UTC), what the site showed, and
-what the provider's own page showed. A screenshot of both helps.
+Open a **Data correction** issue with the provider, the time (UTC), what the
+site showed, and what the provider's own page showed. A screenshot of both
+helps.
+
+## Issues and the board
+
+Issues carry a kind (`bug`, `enhancement`, `data-quality`, `tech-debt`,
+`ci`), a priority (`P0` wrong data shown now, `P1` next release, `P2` when
+there is time) and, where it applies, `provider:<slug>`. The project board
+moves them through Triage, Next, In progress and Done.
 
 ## Fix a defect
 

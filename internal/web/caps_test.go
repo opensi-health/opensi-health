@@ -93,15 +93,19 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 		live := with(t, w, capsMail, w.static_("methodology"), nil)
 		mustHave(t, "live", live,
 			`<a href="/signin" class="px-3.5 py-3 text-[15px] text-ink-2 no-underline">Sign in</a>`,
-			`<a href="/#alerts" class="rounded-full bg-accent`, `>Get alerts</a>`, `href="/pricing"`, `>Weekly email</a>`)
+			`<a href="/#alerts" class="rounded-full bg-accent`, `>Get alerts</a>`, `href="/pricing"`,
+			`<a href="/#alerts" class="py-3 text-ink-2 no-underline">Weekly email</a>`)
 		mustLack(t, "live", live, "/waitlist")
 
 		// Nothing connected: no link to a sign-in that cannot complete, and
 		// "Get alerts" leads to the hero's form, where an address is taken.
 		soon := with(t, w, capsNone, w.static_("methodology"), nil)
 		mustHave(t, "coming soon", soon,
-			`<a href="/#hero-alerts" class="rounded-full bg-accent`, `>Join alerts waitlist</a>`, `href="/pricing"`, `>Weekly email</a>`)
-		mustLack(t, "coming soon", soon, `"/#alerts"`, `href="/signin"`, ">Sign in<", ">Get alerts<")
+			`<a href="/#hero-alerts" class="rounded-full bg-accent`, `>Join alerts waitlist</a>`, `href="/pricing"`,
+			// The footer's weekly email says it is coming soon and leads to
+			// its own waitlist, not to the alerts form.
+			`<a href="/waitlist?feature=weekly_email" class="py-3 text-ink-2 no-underline">Weekly email (coming soon)</a>`)
+		mustLack(t, "coming soon", soon, `"/#alerts"`, `href="/signin"`, ">Sign in<", ">Get alerts<", `href="/#hero-alerts" class="py-3`)
 
 		// Google only: sign-in is live, alert mail is not.
 		google := with(t, w, capsGoogle, w.static_("methodology"), nil)

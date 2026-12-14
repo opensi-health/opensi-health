@@ -520,7 +520,9 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 	// order.
 	for i := len(s.Incidents) - 1; i >= 0; i-- {
 		inc := s.Incidents[i]
-		if inc.StartedAt.Before(from) || !inc.StartedAt.Before(to) || (inc.Detail.Sample && !sample) {
+		// An incident of another product on the provider's page never counts
+		// against the service (I20); the email does not list it as one.
+		if inc.StartedAt.Before(from) || !inc.StartedAt.Before(to) || (inc.Detail.Sample && !sample) || inc.Detail.Other != "" {
 			continue
 		}
 
@@ -528,11 +530,17 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 
 		line := account.DigestIncident{
 			Service: inc.ServiceName, Severity: inc.Severity.Label(), Started: inc.StartedAt, Open: inc.Open(),
-			Official: inc.FromOfficial(),
+			Official: inc.FromOfficial(), Model: inc.Detail.Model, ByPage: inc.Detail.ByPage,
 		}
 
+		if line.Official {
+			line.Title = inc.Detail.OfficialTitle
+		}
+
+		// The duration the pages show: the provider's stated window of
+		// impact, or "(as posted)" when it runs from posted to resolved (I36).
 		if !line.Open {
-			line.Lasted = incident.Human(inc.Duration(to))
+			line.Lasted = inc.DurationText(to)
 		}
 
 		if !line.Official {
@@ -543,6 +551,7 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 	}
 
 	firstDay, endDay := from.UTC().Truncate(24*time.Hour), to.UTC().Truncate(24*time.Hour)
+	f.Days = int(endDay.Sub(firstDay) / (24 * time.Hour))
 	generated := map[string]bool{}
 
 	var lowest, highest *account.DigestUptime
@@ -575,7 +584,7 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 		f.Services++
 		f.Sample = f.Sample || v.Sample
 
-		u := &account.DigestUptime{Service: v.Def.Name, Uptime: sum / float64(n), Text: engine.Pct(sum / float64(n))}
+		u := &account.DigestUptime{Service: v.Def.Name, Uptime: sum / float64(n), Text: engine.Pct(sum / float64(n)), Days: n}
 
 		if lowest == nil || u.Uptime < lowest.Uptime {
 			lowest = u

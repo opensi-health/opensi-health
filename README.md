@@ -368,10 +368,23 @@ send product events. Empty key: no script, no events.
 
 ## Deployment
 
-A release is a `v*` tag; `ci` builds the image for it and pushes it to
-ghcr.io. `scripts/release-check.sh` runs the pre-deploy checks.
+A release is a `v*` tag on `main`. To make one:
+
+1. Add a `## vX.Y.Z (date)` section to the top of `CHANGELOG.md` in a pull
+   request and merge it once `ci` is green.
+2. Tag the merge commit and push the tag:
+   `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`.
+
+On the tag, `ci` runs the unit tests and then the full release-check suite
+(MySQL integration tests and the browser smoke test). Only when all of it is
+green does it push `ghcr.io/opensi-health/opensi-health:vX.Y.Z` and `:latest`
+and publish the GitHub Release, whose text is that section of the changelog
+with the image's digest. A tag with no changelog section fails before
+anything is built. `scripts/release-check.sh` runs the same checks on a
+developer machine.
 
 ```sh
+docker pull ghcr.io/opensi-health/opensi-health:latest
 docker build -t opensi .
 docker run -p 8000:8000 --env-file configs/.env opensi
 ```

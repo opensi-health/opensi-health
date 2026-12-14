@@ -107,7 +107,8 @@ type ServiceJSON struct {
 	// "endpoint_answered" for a service whose only checks test that its API
 	// server answers. Such a figure is not uptime: it is also given as
 	// EndpointAnswered24h and EndpointAnswered90d, and the uptime fields
-	// carry it only until v0.3.0, for clients that read them.
+	// also carry it for clients that read them; they will stop doing so
+	// in a later release.
 	Uptime24h           *float64       `json:"uptime_24h,omitempty"`
 	Uptime90d           *float64       `json:"uptime_90d,omitempty"`
 	UptimeBasis         string         `json:"uptime_basis,omitempty"`

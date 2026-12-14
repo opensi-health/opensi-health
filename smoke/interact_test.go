@@ -47,7 +47,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	}
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Footer"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Methodology|API|RSS|Weekly email|About|Contribute|Privacy|Terms|Built with GoFr"; got != want {
+		"Methodology|API|RSS|Weekly email|About|Contribute|Source on GitHub|Privacy|Terms|Built with GoFr"; got != want {
 		failf(t, "footer: the menu is %q, want %q", got, want)
 	}
 
@@ -130,9 +130,11 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	p.see("header logo", p.clickThrough("header logo", `header > a[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
 	p.clean("header")
 
-	// The one link that leaves the site is checked, not followed.
-	if got := p.str(`(function(){ var a = document.querySelector('footer a[href^="http"]'); return a.getAttribute("href") + " " + a.rel; })()`); got != "https://gofr.dev noopener" {
-		failf(t, "footer link Built with GoFr: href and rel are %q, want \"https://gofr.dev noopener\"", got)
+	// The links that leave the site, the source and GoFr, are checked, not
+	// followed.
+	if got, want := p.str(`[...document.querySelectorAll('footer a[href^="http"]')].map(a => a.getAttribute("href") + " " + a.rel).join("|")`),
+		"https://github.com/opensi-health/opensi-health noopener|https://gofr.dev noopener"; got != want {
+		failf(t, "footer links that leave the site: %q, want %q", got, want)
 	}
 
 	// The skip link points at the content.

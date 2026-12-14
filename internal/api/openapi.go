@@ -82,7 +82,7 @@ func (a *API) Spec() obj {
 					"source":   obj{"type": "string", "enum": []string{"measured", "official", "none"}},
 					"measured": ref("Signal"), "official": ref("Signal"),
 					"user_reports":          obj{"type": "object", "properties": obj{"last_hour": obj{"type": "integer"}, "spike": obj{"type": "boolean"}}},
-					"uptime_24h":            obj{"type": "number", "description": "Share of our checks that succeeded. With uptime_basis endpoint_answered it is not uptime; read endpoint_answered_24h, as this field stops carrying it in v0.3.0."},
+					"uptime_24h":            obj{"type": "number", "description": "Share of our checks that succeeded. With uptime_basis endpoint_answered it is not uptime; read endpoint_answered_24h, as this field will stop carrying it in a later release."},
 					"uptime_90d":            obj{"type": "number", "description": "As uptime_24h, over 90 days."},
 					"uptime_basis":          obj{"type": "string", "enum": []string{"model_calls", "endpoint_answered"}, "description": "What the uptime figures were measured with. endpoint_answered: only that the API server answers; no model ran."},
 					"endpoint_answered_24h": obj{"type": "number", "description": "Share of checks in which the API server answered. No model ran."},

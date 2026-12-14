@@ -103,19 +103,20 @@ func (i incident) impact() string {
 	return impactState(firstNonEmpty(i.WorstImpact, i.Impact, "minor"))
 }
 
-// impactIn is the incident's impact on the service: one model's incident, on
-// a page that files them per model, is degraded service at most.
+// impactIn is the incident's impact on the service: one model's (or one
+// route's) incident, on a page that files them that way, is degraded service
+// at most.
 func (i incident) impactIn(sc scope) string {
-	if sc.perModel && modelOf(i.Name) != "" {
+	if sc.narrow(i.Name) {
 		return atMost(i.impact(), probe.OfficialDegraded)
 	}
 
 	return i.impact()
 }
 
-// onlyModels reports whether there is an open incident that counts and every
-// one of them is about one model.
-func onlyModels(list []incident, counts func(incident) bool) bool {
+// onlyNarrow reports whether there is an open incident that counts and every
+// one of them is about one model or, on a gateway's page, one route.
+func onlyNarrow(list []incident, counts func(incident) bool, sc scope) bool {
 	n := 0
 
 	for _, i := range list {
@@ -123,7 +124,7 @@ func onlyModels(list []incident, counts func(incident) bool) bool {
 			continue
 		}
 
-		if modelOf(i.Name) == "" {
+		if !sc.narrow(i.Name) {
 			return false
 		}
 
@@ -164,11 +165,29 @@ type scope struct {
 	components []string
 	// perModel is set for a page that files an incident per model.
 	perModel bool
+	// perRoute is set for a gateway's page that files an incident per route:
+	// one upstream provider or one model.
+	perRoute bool
 }
 
-func scopeOf(m *catalog.Monitor) scope { return scope{components: m.Components, perModel: m.PerModel} }
+func scopeOf(m *catalog.Monitor) scope {
+	return scope{components: m.Components, perModel: m.PerModel, perRoute: m.PerRoute}
+}
 
-func (sc scope) set() bool { return len(sc.components) > 0 || sc.perModel }
+func (sc scope) set() bool { return len(sc.components) > 0 || sc.perModel || sc.perRoute }
+
+// narrow reports whether an incident with this title is about one model or
+// one route of the service, so that it says no more than degraded service.
+func (sc scope) narrow(title string) bool {
+	switch {
+	case sc.perRoute:
+		return modelOf(title) != "" || routeOf(title) != ""
+	case sc.perModel:
+		return modelOf(title) != ""
+	}
+
+	return false
+}
 
 // parseSummaryIn reads a summary for a service that is only part of the page.
 // With an allow-list of components, an incident that names components, none
@@ -255,7 +274,7 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 			out.State = worse(out.State, latest.impactIn(sc))
 		}
 
-		if sc.perModel {
+		if sc.perModel || sc.perRoute {
 			out.IncidentModel = modelOf(latest.Name)
 		}
 
@@ -285,9 +304,9 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 		}
 	}
 
-	// A page that files an incident per model says nothing about the rest
-	// of the service while every open incident is about one model.
-	if sc.perModel && onlyModels(open, counts) {
+	// A page that files an incident per model (or per route) says nothing
+	// about the rest of the service while every open incident is about one.
+	if (sc.perModel || sc.perRoute) && onlyNarrow(open, counts, sc) {
 		out.State = atMost(out.State, probe.OfficialDegraded)
 	}
 

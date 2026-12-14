@@ -20,8 +20,10 @@ seed: build
 migrate: build
 	./bin/opensi migrate
 
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+
 build:
-	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/opensi ./cmd/opensi
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/opensi ./cmd/opensi
 
 ## css: build web/static/app.css with the standalone Tailwind CLI (no Node)
 css: $(TAILWIND)

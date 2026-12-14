@@ -1,0 +1,33 @@
+name: Bug
+description: Something in the site or the code does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you did
+      placeholder: Opened /status/openai on a phone, or ran `make dev`
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: Error text, logs or a screenshot. Never paste a key, token or password.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Page, command or version
+      placeholder: https://opensi.health/incidents, or v0.1.0 (`opensi version`)
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device, if it is about the site
