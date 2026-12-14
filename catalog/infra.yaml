@@ -1,0 +1,43 @@
+# Media models and the infrastructure around LLM apps.
+
+- slug: elevenlabs
+  name: ElevenLabs
+  short: ElevenLabs
+  product: ElevenLabs voice generation
+  category: infra
+  aliases: [eleven-labs, 11labs]
+  official: { format: incidentio, url: "https://status.elevenlabs.io/api/v2/summary.json", page: "https://status.elevenlabs.io" }
+  http:
+    - { name: Website, url: "https://elevenlabs.io/" }
+
+- slug: runway
+  name: Runway
+  short: Runway
+  product: Runway video generation
+  category: infra
+  aliases: [runwayml, runway-ml]
+  official: { format: statuspage, url: "https://status.runwayml.com/api/v2/summary.json", page: "https://status.runwayml.com" }
+  http:
+    - { name: Website, url: "https://runway.com/" }
+
+- slug: pinecone
+  name: Pinecone
+  short: Pinecone
+  product: Pinecone vector database
+  category: infra
+  aliases: [pinecone-db, pinecone-io]
+  official: { format: statuspage, url: "https://status.pinecone.io/api/v2/summary.json", page: "https://status.pinecone.io" }
+  http:
+    - { name: Website, url: "https://www.pinecone.io/" }
+
+# LangSmith's status is incident.io with one page per region; this is the US
+# one, read through incident.io's own summary endpoint.
+- slug: langsmith
+  name: LangSmith
+  short: LangSmith
+  product: LangSmith
+  category: infra
+  aliases: [lang-smith, langchain]
+  official: { format: incidentio, url: "https://global.status.smith.langchain.com/gcp-us/api/v1/summary", page: "https://status.smith.langchain.com" }
+  http:
+    - { name: API, url: "https://api.smith.langchain.com/ok" }

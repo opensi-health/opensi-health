@@ -1,0 +1,71 @@
+package web
+
+import (
+	"time"
+
+	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/engine"
+)
+
+// Reading is one service's status in the site's own words, for a reader that
+// is not a page: the MCP server that coding agents ask. Every field is a
+// sentence a page already shows, made by the same function, so an agent is
+// told exactly what a visitor is told, and a change of wording here reaches
+// both at once.
+type Reading struct {
+	// Answer is the answer to "is it down?": "No, the OpenAI API is working".
+	Answer string
+	// Detail is the sentence under it: what our checks or the official page
+	// found, and when we last looked.
+	Detail string
+	// Source is where the headline comes from: "from the official status
+	// page", "from our checks that its API server answers", "measured with real calls".
+	Source string
+	// CheckedBy lists every signal the service's page is built from.
+	CheckedBy string
+	// Verdict says whether the official page and our checks agree. It is
+	// empty when there is only one of the two.
+	Verdict string
+	// Ours names what our own signal is: "real calls", "endpoint checks", or
+	// "" when we have none. An endpoint that answers is not a model call,
+	// and this never says it is.
+	Ours string
+	// Whose is the sentence that says whose status this is, when the service
+	// was asked for by the name of an app ("Claude is part of Anthropic").
+	Whose string
+	// ComingSoon is set for a service we have no source of a status for.
+	ComingSoon bool
+}
+
+// Listed reports whether a service is one the site lists with a status: it
+// has something to show and a source to show it from. llms.txt lists the
+// same services.
+func Listed(v *engine.Service) bool { return v != nil && present(v) && !noSource(v) }
+
+// ReadingOf is a service's reading at now. asked is the slug it was asked
+// for by, which may name an app of the provider; "" is the service itself.
+func ReadingOf(c *catalog.Catalog, v *engine.Service, asked string, now time.Time, monitoringDegraded bool) Reading {
+	r := Reading{
+		Answer:     answerFor(v, v.Def.Name, monitoringDegraded),
+		Detail:     answerDetail(v, now, monitoringDegraded),
+		Source:     sourceLine(v),
+		CheckedBy:  checkedBy(v),
+		Verdict:    verdictOf(v).Text,
+		ComingSoon: noSource(v),
+	}
+
+	switch measuredHow(v) {
+	case howCalls:
+		r.Ours = "real calls"
+	case howEndpoint:
+		r.Ours = "endpoint checks"
+	}
+
+	if c != nil && asked != "" {
+		if n := c.Named(asked); n != nil && n.Of == v.Def {
+			r.Whose = namedFrom(n, v)
+		}
+	}
+
+	return r
+}

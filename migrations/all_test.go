@@ -1,0 +1,357 @@
+package migrations
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/DATA-DOG/go-sqlmock"
+	"gofr.dev/pkg/gofr/migration"
+)
+
+// The service a waitlist row asks about is a column added by a migration of
+// its own, with a key above the one that created the table. That migration
+// has shipped: its body does not change.
+func TestWaitlistServiceColumnIsItsOwnMigration(t *testing.T) {
+	const key = 20261006120004
+
+	all := All()
+
+	m, ok := all[key]
+	if !ok {
+		t.Fatalf("there is no migration %d", key)
+	}
+
+	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	mock.ExpectExec(`ALTER TABLE waitlist ADD COLUMN service VARCHAR(64) NOT NULL DEFAULT '' AFTER source`).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+
+	if err := m.UP(migration.Datasource{SQL: db}); err != nil {
+		t.Fatalf("migration %d: %v", key, err)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, stmt := range waitlistTables {
+		if strings.Contains(stmt, "service") {
+			t.Errorf("the shipped waitlist migration was edited: it names the service column")
+		}
+	}
+}
+
+// The page counts are a table of their own, made by a migration above every
+// one that shipped: a number per day and service, and no column for who.
+func TestServiceInterestIsANewMigration(t *testing.T) {
+	const key, shipped = 20261007120001, 20261006120004
+
+	all := All()
+
+	m, ok := all[key]
+	if !ok {
+		t.Fatalf("there is no migration %d", key)
+	}
+
+	// later holds the migrations added after this one; each has its own test.
+	later := map[int64]bool{launchCheckKey: true, waitlistPerServiceKey: true, waitlistAsksKey: true, sharedPageKey: true, unprefixedKey: true,
+		privateStreakKey: true, reportedKey: true}
+
+	for k := range all {
+		if k > shipped && k != key && !later[k] {
+			t.Errorf("migration %d is not expected", k)
+		}
+	}
+
+	if len(serviceInterest) != 1 {
+		t.Fatalf("the migration has %d statements, want 1", len(serviceInterest))
+	}
+
+	stmt := serviceInterest[0]
+	for _, want := range []string{
+		"CREATE TABLE IF NOT EXISTS service_interest (", "day        DATE         NOT NULL", "service_id INT UNSIGNED NOT NULL",
+		"opens      INT UNSIGNED NOT NULL DEFAULT 0", "searches   INT UNSIGNED NOT NULL DEFAULT 0", "PRIMARY KEY (day, service_id)", tableOpts,
+	} {
+		if !strings.Contains(stmt, want) {
+			t.Errorf("the statement has no %q:\n%s", want, stmt)
+		}
+	}
+
+	for _, who := range []string{"ip", "agent", "cookie", "visitor", "session", "user"} {
+		if strings.Contains(strings.ToLower(stmt), who) {
+			t.Errorf("the table has a column about the visitor (%q):\n%s", who, stmt)
+		}
+	}
+
+	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	mock.ExpectExec(stmt).WillReturnResult(sqlmock.NewResult(0, 0))
+
+	if err := m.UP(migration.Datasource{SQL: db}); err != nil {
+		t.Fatalf("migration %d: %v", key, err)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+
+	// No shipped migration names the table.
+	for k, list := range map[int64][]string{20261004120001: coreTables, 20261004120002: accountTables, 20261004120003: growthTables,
+		20261006120001: auditTables, 20261006120002: waitlistTables, 20261006120003: contributionTables, 20261006120004: waitlistService} {
+		for _, s := range list {
+			if strings.Contains(s, "service_interest") {
+				t.Errorf("the shipped migration %d was edited: it names service_interest", k)
+			}
+		}
+	}
+}
+
+const launchCheckKey = 20261008120001
+
+// The migration that removes the launch-check entries is the newest one, it
+// only deletes, and every delete names exactly what it removes: none of them
+// can empty a table.
+func TestLaunchCheckCleanupOnlyDeletesNamedRows(t *testing.T) {
+	all := All()
+
+	if _, ok := all[launchCheckKey]; !ok {
+		t.Fatalf("there is no migration %d", launchCheckKey)
+	}
+
+	for k := range all {
+		if k > launchCheckKey && k != waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
+			k != privateStreakKey && k != reportedKey {
+			t.Errorf("migration %d is newer than the cleanup and has no test here", k)
+		}
+	}
+
+	if len(launchCheckEntries) != 3 {
+		t.Fatalf("%d statements, want 3", len(launchCheckEntries))
+	}
+
+	for _, stmt := range launchCheckEntries {
+		if !strings.HasPrefix(stmt, "DELETE FROM ") || !strings.Contains(stmt, " WHERE ") {
+			t.Errorf("not a delete with a WHERE: %s", stmt)
+		}
+
+		where := stmt[strings.Index(stmt, " WHERE ")+7:]
+		if !strings.Contains(where, "example.com'") && !strings.Contains(where, "launch check") {
+			t.Errorf("the WHERE does not name a launch-check entry: %s", stmt)
+		}
+
+		for _, wide := range []string{" OR 1", "LIKE '%'", "<>", "!=", "NOT "} {
+			if strings.Contains(where, wide) {
+				t.Errorf("the WHERE is wider than the named rows (%q): %s", wide, stmt)
+			}
+		}
+	}
+}
+
+const waitlistPerServiceKey = 20261008120002
+
+// The waitlist key changes in one statement, so there is no moment with no
+// unique key, and it only widens: no row that the first key allowed can break
+// the new one.
+func TestWaitlistPerServiceKeyIsOneWideningStatement(t *testing.T) {
+	all := All()
+
+	if _, ok := all[waitlistPerServiceKey]; !ok {
+		t.Fatalf("there is no migration %d", waitlistPerServiceKey)
+	}
+
+	for k := range all {
+		if k > waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
+			k != privateStreakKey && k != reportedKey {
+			t.Errorf("migration %d is newer than the waitlist key and has no test here", k)
+		}
+	}
+
+	if len(waitlistPerService) != 1 {
+		t.Fatalf("%d statements, want 1", len(waitlistPerService))
+	}
+
+	want := "ALTER TABLE waitlist DROP INDEX uq_waitlist_email_feature, " +
+		"ADD UNIQUE KEY uq_waitlist_email_feature_service (email, feature, service)"
+	if waitlistPerService[0] != want {
+		t.Errorf("statement = %q, want %q", waitlistPerService[0], want)
+	}
+}
+
+const waitlistAsksKey = 20261008120003
+
+// The asks column starts at 1 for every row that exists: each was asked for
+// once. It is the newest migration; one added after it needs a test.
+func TestWaitlistAsksColumnStartsAtOne(t *testing.T) {
+	all := All()
+
+	if _, ok := all[waitlistAsksKey]; !ok {
+		t.Fatalf("there is no migration %d", waitlistAsksKey)
+	}
+
+	for k := range all {
+		if k > waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
+			k != privateStreakKey && k != reportedKey {
+			t.Errorf("migration %d is newer than the asks column and has no test here", k)
+		}
+	}
+
+	want := "ALTER TABLE waitlist ADD COLUMN asks INT UNSIGNED NOT NULL DEFAULT 1 AFTER service"
+	if len(waitlistAsks) != 1 || waitlistAsks[0] != want {
+		t.Errorf("statements = %q, want %q", waitlistAsks, want)
+	}
+}
+
+// I26: the incidents read from status.x.ai before it was split by product are
+// sorted once: one whose title names another product becomes that product's
+// and stops counting, one whose title names none is marked as read from the
+// shared page. Only incidents learned from the page are touched, for Cursor
+// and xAI alone, from 6 October.
+func TestI26SharedPageIncidentsAreSortedByProduct(t *testing.T) {
+	all := All()
+
+	m, ok := all[sharedPageKey]
+	if !ok {
+		t.Fatalf("there is no migration %d", sharedPageKey)
+	}
+
+	if len(sharedPageIncidents) != 3 {
+		t.Fatalf("%d statements, want 3", len(sharedPageIncidents))
+	}
+
+	for i, want := range [][]string{
+		{"'$.other', 'xAI'", "service_id = 2052879802", "NOT LIKE '[Grok Build%'"},
+		{"'$.other', 'xAI'", "service_id = 2968825406", "NOT LIKE '[Grok API%'"},
+		{"'$.by_page', true", "IN (2052879802, 2968825406)", "NOT LIKE '[%'"},
+	} {
+		stmt := sharedPageIncidents[i]
+		for _, w := range append(want, "UPDATE incidents", "started_at >= '2026-10-06'", "affected->>'$.source' = 'official'") {
+			if !strings.Contains(stmt, w) {
+				t.Errorf("statement %d lacks %q:\n%s", i, w, stmt)
+			}
+		}
+
+		if strings.Contains(stmt, "DELETE") {
+			t.Errorf("statement %d removes rows", i)
+		}
+	}
+
+	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	for _, stmt := range sharedPageIncidents {
+		mock.ExpectExec(stmt).WillReturnResult(sqlmock.NewResult(0, 0))
+	}
+
+	if err := m.UP(migration.Datasource{SQL: db}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// I34: the status.x.ai incidents whose titles name a product in their words
+// are sorted once, after sharedPageKey and by the same marks. The statements
+// only set marks; the rows themselves are checked on MySQL in
+// internal/store (TestI34UnprefixedSharedPageIncidentsAreSortedOnRealMySQL).
+func TestI34UnprefixedSharedPageIncidentsAreSorted(t *testing.T) {
+	all := All()
+
+	m, ok := all[unprefixedKey]
+	if !ok || unprefixedKey <= sharedPageKey {
+		t.Fatalf("there is no migration %d after %d", unprefixedKey, sharedPageKey)
+	}
+
+	for k := range all {
+		if k > unprefixedKey && k != privateStreakKey && k != reportedKey {
+			t.Errorf("migration %d is newer than %d and has no test here", k, unprefixedKey)
+		}
+	}
+
+	if len(unprefixedIncidents) != 2 {
+		t.Fatalf("%d statements, want 2", len(unprefixedIncidents))
+	}
+
+	for i, want := range [][]string{
+		{"service_id = 2052879802", "NOT REGEXP 'Grok Build|Cursor'"},
+		{"service_id = 2968825406", "REGEXP 'Grok (Bot|Build)"},
+	} {
+		stmt := unprefixedIncidents[i]
+		for _, w := range append(want, "UPDATE incidents", "'$.other', 'xAI'", "'$.by_page')", "affected->>'$.by_page' = 'true'",
+			"started_at >= '2026-10-06'", "affected->>'$.source' = 'official'") {
+			if !strings.Contains(stmt, w) {
+				t.Errorf("statement %d lacks %q:\n%s", i, w, stmt)
+			}
+		}
+
+		if strings.Contains(stmt, "DELETE") {
+			t.Errorf("statement %d removes rows", i)
+		}
+	}
+
+	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	for _, stmt := range unprefixedIncidents {
+		mock.ExpectExec(stmt).WillReturnResult(sqlmock.NewResult(0, 0))
+	}
+
+	if err := m.UP(migration.Datasource{SQL: db}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The streak columns are added in one statement with defaults, so every
+// target stored before has a streak of zero and is not failing.
+func TestPrivateStreakAddsTwoColumnsWithDefaults(t *testing.T) {
+	if _, ok := All()[privateStreakKey]; !ok {
+		t.Fatalf("there is no migration %d", privateStreakKey)
+	}
+
+	want := "ALTER TABLE private_targets ADD COLUMN fail_streak SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER last_checked_at, " +
+		"ADD COLUMN failing_since DATETIME(3) NULL AFTER fail_streak"
+	if len(privateStreak) != 1 || privateStreak[0] != want {
+		t.Errorf("statements = %q, want %q", privateStreak, want)
+	}
+}
+
+// A reported check adds two nullable columns and a unique key, in one
+// statement: every target stored before is a check we run (NULL) and names
+// no service, and two checks can never share a token.
+func TestReportedChecksAddOneNullableUniqueColumn(t *testing.T) {
+	if _, ok := All()[reportedKey]; !ok || reportedKey <= privateStreakKey {
+		t.Fatalf("there is no migration %d after %d", reportedKey, privateStreakKey)
+	}
+
+	for k := range All() {
+		if k > reportedKey {
+			t.Errorf("migration %d is newer than %d and has no test here", k, reportedKey)
+		}
+	}
+
+	want := "ALTER TABLE private_targets ADD COLUMN report_hash CHAR(64) NULL AFTER credentials_enc, " +
+		"ADD COLUMN service_id INT UNSIGNED NULL AFTER report_hash, " +
+		"ADD UNIQUE KEY uq_private_targets_report (report_hash)"
+	if len(reportedChecks) != 1 || reportedChecks[0] != want {
+		t.Errorf("statements = %q, want %q", reportedChecks, want)
+	}
+}

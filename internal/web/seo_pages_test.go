@@ -1,0 +1,995 @@
+package web
+
+import (
+	"encoding/json"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/status"
+	"github.com/opensi-health/opensi-health/internal/wording"
+)
+
+// seoSite is site with a history behind it: 60 days of daily and 30 days of
+// hourly rollups for every monitor that ran (Cohere is left with its two
+// hours), three resolved incidents for OpenAI, and still no database.
+func seoSite(t *testing.T) (*Web, time.Time) {
+	t.Helper()
+
+	return seoSiteFrom(t, fixture{})
+}
+
+// seoSiteFrom is seoSite on a changed fixture.
+func seoSiteFrom(t *testing.T, f fixture) (*Web, time.Time) {
+	t.Helper()
+
+	w, now := siteFrom(t, f)
+	cat := w.Config.Get().Catalog
+	h := w.Engine.History()
+	today := now.Truncate(24 * time.Hour)
+	hour := now.Truncate(time.Hour)
+
+	for _, m := range cat.Monitors {
+		if m.Service == "cohere" {
+			continue
+		}
+
+		recent := h.Span(m.ID, engine.Grain1h, now.Add(-3*time.Hour), now.Add(time.Hour))
+		if len(recent) == 0 {
+			continue
+		}
+
+		last := recent[len(recent)-1]
+
+		for d := 1; d <= 60; d++ {
+			b := engine.Bucket{At: today.AddDate(0, 0, -d), N: 288, OK: 288, P50: last.P50, P95: last.P95, T50: last.T50, T95: last.T95, T99: last.T99}
+			if m.Service == "openai" && b.At.Equal(time.Date(2026, 9, 12, 0, 0, 0, 0, time.UTC)) {
+				b.OK = 259
+			}
+
+			h.Load(m.ID, engine.Grain1d, b)
+		}
+
+		for i := 3; i <= 30*24; i++ {
+			swing := uint32(i % 7 * 9)
+			h.Load(m.ID, engine.Grain1h, engine.Bucket{
+				At: hour.Add(-time.Duration(i) * time.Hour), N: 12, OK: 12,
+				P50: last.P50 + swing, P95: last.P95 + 2*swing, T50: last.T50 + swing, T95: last.T95 + 2*swing, T99: last.T99 + 2*swing,
+			})
+		}
+	}
+
+	var list []incident.Incident
+	for _, inc := range w.Engine.Snapshot().Incidents {
+		list = append(list, *inc)
+	}
+
+	openai := cat.Service("openai")
+	past := func(id uint64, start time.Time, d time.Duration, sev status.Status, lead time.Duration) incident.Incident {
+		inc := incident.Incident{
+			ID: id, ServiceID: openai.ID, Service: openai.Slug, ServiceName: openai.Name, Severity: sev, Current: status.Operational,
+			StartedAt: start, ResolvedAt: start.Add(d), Summary: "Elevated errors on the API.",
+		}
+		if lead > 0 {
+			inc.OfficialStartedAt = start.Add(lead)
+		}
+
+		return inc
+	}
+
+	list = append(list,
+		past(9001, time.Date(2026, 9, 12, 8, 0, 0, 0, time.UTC), 95*time.Minute, status.Major, 12*time.Minute),
+		past(9002, time.Date(2026, 9, 27, 21, 10, 0, 0, time.UTC), 20*time.Minute, status.Degraded, 0),
+		past(9003, time.Date(2026, 8, 19, 3, 0, 0, 0, time.UTC), 45*time.Minute, status.Partial, 0),
+	)
+
+	w.Engine.LoadIncidents(list)
+	w.Engine.Build(now)
+
+	return w, now
+}
+
+// rebuild takes a new snapshot after the catalog was changed under the site,
+// and forgets the pages rendered from the old one.
+func rebuild(w *Web, now time.Time) {
+	w.Engine.Invalidate()
+	w.Engine.Build(now)
+
+	w.mu.Lock()
+	w.cache = map[string]cached{}
+	w.mu.Unlock()
+}
+
+// hide marks a provider as one whose terms forbid published comparisons.
+func hide(w *Web, now time.Time, slug string) {
+	w.Config.Get().Catalog.Service(slug).HideComparisons = true
+	rebuild(w, now)
+}
+
+// fetch renders a site path through the handler Register gives it.
+func fetch(t *testing.T, w *Web, path string) out {
+	t.Helper()
+
+	h, params := route(w, path)
+	if h == nil {
+		t.Fatalf("%s: no route", path)
+	}
+
+	return do(t, h, in{path: params})
+}
+
+// page is fetch for a page that must be there.
+func page(t *testing.T, w *Web, path string) string {
+	t.Helper()
+
+	res := fetch(t, w, path)
+	if res.code != 200 {
+		t.Fatalf("%s answers %d: %.200s", path, res.code, visible(res.body))
+	}
+
+	if s := leaks(res.body); s != "" {
+		t.Errorf("%s shows %q", path, s)
+	}
+
+	return res.body
+}
+
+// gone asserts the styled 404: never a 500, never an empty shell.
+func gone(t *testing.T, w *Web, path string) {
+	t.Helper()
+
+	res := fetch(t, w, path)
+	if res.code != 404 || !strings.Contains(res.body, "That page isn’t here") || !strings.Contains(res.body, `content="noindex"`) {
+		t.Errorf("%s: %d, want the styled 404: %.120s", path, res.code, visible(res.body))
+	}
+}
+
+func h1(body string) string {
+	return strings.Join(strings.Fields(visible(meta(body, `(?s)<h1[^>]*>(.*?)</h1>`))), " ")
+}
+
+// ld is the JSON-LD documents of a page by @type; one that does not parse
+// fails the test.
+func ld(t *testing.T, path, body string) map[string]map[string]any {
+	t.Helper()
+
+	docs := map[string]map[string]any{}
+
+	for _, m := range regexp.MustCompile(`(?s)<script type="application/ld\+json">(.*?)</script>`).FindAllStringSubmatch(body, -1) {
+		var doc map[string]any
+		if err := json.Unmarshal([]byte(m[1]), &doc); err != nil {
+			t.Fatalf("%s: JSON-LD does not parse: %v: %.80s", path, err, m[1])
+		}
+
+		kind, _ := doc["@type"].(string)
+		docs[kind] = doc
+	}
+
+	return docs
+}
+
+func hrefs(body string) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range regexp.MustCompile(`href="([^"]+)"`).FindAllStringSubmatch(body, -1) {
+		out[m[1]] = true
+	}
+
+	return out
+}
+
+func familyPaths(w *Web, prefix string) []string {
+	var out []string
+
+	for _, p := range w.SitemapPaths(w.Engine.Snapshot().Public()) {
+		if strings.HasPrefix(p, prefix) {
+			out = append(out, p)
+		}
+	}
+
+	return out
+}
+
+var figure = regexp.MustCompile(`\b[1-9][0-9,]* ms\b|\b[0-9]+\.[0-9]{2}%`)
+
+func TestOutagesPage(t *testing.T) {
+	w, _ := seoSite(t)
+
+	body := page(t, w, "/outages/openai")
+	text := strings.Join(strings.Fields(visible(body)), " ")
+
+	if got := h1(body); got != "OpenAI outages and incident history" {
+		t.Errorf("h1 = %q", got)
+	}
+
+	for _, want := range []string{
+		"3 incidents", "6 days", "1 h 35 min", "12 min before official", "12 Sep", "27 Sep 2026", "19 Aug",
+		"September 2026", "August 2026", "Major outage", "Is OpenAI API down today?",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("/outages/openai does not say %q", want)
+		}
+	}
+
+	links := hrefs(body)
+	for _, want := range []string{"/incidents/9001", "/incidents/9002", "/incidents/9003", "/status/openai", "/is-openai-down", "/uptime/openai/2026-09", "/incidents"} {
+		if !links[want] {
+			t.Errorf("/outages/openai does not link to %s", want)
+		}
+	}
+
+	docs := ld(t, "/outages/openai", body)
+	if docs["BreadcrumbList"] == nil || docs["FAQPage"] == nil {
+		t.Errorf("JSON-LD types: %v", sortedKeys(docs))
+	}
+
+	if qs, _ := docs["FAQPage"]["mainEntity"].([]any); len(qs) != 3 {
+		t.Errorf("the FAQ has %d questions, want 3", len(qs))
+	}
+
+	// A service with a history and no incident says so, with the span it is
+	// true for, and never shows a count of zero.
+	body = page(t, w, "/outages/groq")
+	text = strings.Join(strings.Fields(visible(body)), " ")
+
+	if !regexp.MustCompile(`No incidents? in the 61 days`).MatchString(text) {
+		t.Errorf("/outages/groq does not say there was none in 61 days: %.300s", text)
+	}
+
+	if regexp.MustCompile(`\b0 incidents\b`).MatchString(text) {
+		t.Errorf("/outages/groq shows a zero")
+	}
+
+	// Two hours of data and no incident: nothing honest to say.
+	gone(t, w, "/outages/cohere")
+	gone(t, w, "/outages/nope")
+
+	// The incident alone is enough: Anthropic has one in the plain fixture.
+	plain, _ := site(t)
+	if !strings.Contains(page(t, plain, "/outages/anthropic"), "1 incident") {
+		t.Errorf("/outages/anthropic does not count its incident")
+	}
+
+	gone(t, plain, "/outages/openai")
+}
+
+func TestLatencyPage(t *testing.T) {
+	w, now := seoSite(t)
+
+	body := page(t, w, "/latency/openai")
+	text := strings.Join(strings.Fields(visible(body)), " ")
+
+	if got := h1(body); got != "OpenAI API latency and performance" {
+		t.Errorf("h1 = %q", got)
+	}
+
+	for _, want := range []string{"speed", "response time", "Time to first token", "Total response time", "p50", "p95", "GPT-6 Luna", "GPT-6 Astra", "via OpenRouter", "Last 24 hours", "Last 7 days", "Last 30 days", "Median of the 16 LLM APIs"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("/latency/openai does not say %q", want)
+		}
+	}
+
+	// One row per probed model, four figures each, none of them zero.
+	rows := regexp.MustCompile(`(?s)<tr data-model="[^"]*">(.*?)</tr>`).FindAllStringSubmatch(body, -1)
+	if len(rows) != len(w.Engine.Snapshot().Public().Service("openai").Models) {
+		t.Fatalf("%d model rows, want %d", len(rows), len(w.Engine.Snapshot().Public().Service("openai").Models))
+	}
+
+	for _, r := range rows {
+		if n := len(regexp.MustCompile(`\b[1-9][0-9,]* ms\b`).FindAllString(visible(r[1]), -1)); n != 4 {
+			t.Errorf("a model row has %d figures, want 4: %s", n, strings.Join(strings.Fields(visible(r[1])), " "))
+		}
+	}
+
+	if n := strings.Count(body, `data-chart="`); n != 3 {
+		t.Errorf("%d charts, want one for each of the three ranges", n)
+	}
+
+	if strings.Contains(body, "<script>") && strings.Count(body, "<script>") != strings.Count(page(t, w, "/about"), "<script>") {
+		t.Errorf("the latency page carries an inline script of its own")
+	}
+
+	docs := ld(t, "/latency/openai", body)
+	if docs["BreadcrumbList"] == nil || docs["Dataset"] == nil {
+		t.Errorf("JSON-LD types: %v", sortedKeys(docs))
+	}
+
+	links := hrefs(body)
+	for _, want := range []string{"/status/openai", "/fastest-llm-api", "/alternatives/openai", "/methodology", "/status/openai/" + w.Engine.Snapshot().Public().Service("openai").Models[0].Slug} {
+		if !links[want] {
+			t.Errorf("/latency/openai does not link to %s", want)
+		}
+	}
+
+	// No first-token measurements, no page: a gateway read from its status
+	// page, a service checked by endpoint only.
+	gone(t, w, "/latency/cloudflare-ai-gateway")
+	gone(t, w, "/latency/cursor")
+	gone(t, w, "/latency/nope")
+
+	// A provider that forbids published comparisons keeps its own figures and
+	// is set beside nobody.
+	hide(w, now, "openai")
+
+	if body := page(t, w, "/latency/openai"); strings.Contains(body, "Median of") || hrefs(body)["/alternatives/openai"] {
+		t.Errorf("a provider with HideComparisons is compared on its latency page")
+	}
+
+	if strings.Contains(page(t, w, "/latency/groq"), "Median of the 16") {
+		t.Errorf("the category median still counts a provider with HideComparisons")
+	}
+}
+
+func TestFastestInACategory(t *testing.T) {
+	w, now := seoSite(t)
+
+	// The catalog measures one gateway and one inference platform by first
+	// token: no ranking of one.
+	gone(t, w, "/fastest/inference")
+	gone(t, w, "/fastest/gateway")
+	gone(t, w, "/fastest/nope")
+
+	if got := familyPaths(w, "/fastest/"); len(got) != 0 {
+		t.Errorf("the sitemap lists %v", got)
+	}
+
+	if hrefs(page(t, w, "/fastest-llm-api"))["/fastest/inference"] {
+		t.Errorf("/fastest-llm-api links to a ranking that does not exist")
+	}
+
+	// LLM APIs have their page already; this is not a second one.
+	if res := fetch(t, w, "/fastest/llm-api"); res.ex.ResponseHeader("Location") != "/fastest-llm-api" {
+		t.Errorf("/fastest/llm-api: Location %q", res.ex.ResponseHeader("Location"))
+	}
+
+	c := w.Config.Get().Catalog
+	for _, slug := range []string{"groq", "cerebras", "fireworks"} {
+		c.Service(slug).Category = catalog.CatInference
+	}
+
+	rebuild(w, now)
+
+	body := page(t, w, "/fastest/inference")
+	if got := h1(body); got != "Fastest inference API right now" {
+		t.Errorf("h1 = %q", got)
+	}
+
+	text := visible(body)
+	order := []int{strings.Index(text, "Cerebras"), strings.Index(text, "Groq"), strings.Index(text, "Fireworks AI"), strings.Index(text, "Hugging Face Inference")}
+
+	for i, at := range order {
+		if at < 0 || (i > 0 && at < order[i-1] && i < 2) {
+			t.Errorf("the ranking is missing a service or is out of order: %v", order)
+		}
+	}
+
+	if strings.Contains(text, "OpenAI") || strings.Contains(text, "Anthropic") {
+		t.Errorf("/fastest/inference lists a service of another category")
+	}
+
+	if n := len(regexp.MustCompile(`\b[1-9][0-9,]* ms\b`).FindAllString(text, -1)); n != 4 {
+		t.Errorf("%d figures in the ranking, want 4", n)
+	}
+
+	docs := ld(t, "/fastest/inference", body)
+	if docs["BreadcrumbList"] == nil || docs["ItemList"] == nil {
+		t.Errorf("JSON-LD types: %v", sortedKeys(docs))
+	}
+
+	// One region measured: no region tabs.
+	if strings.Contains(body, `aria-label="Region"`) {
+		t.Errorf("region tabs with one region")
+	}
+
+	if got := familyPaths(w, "/fastest/"); len(got) != 1 || got[0] != "/fastest/inference" {
+		t.Errorf("the sitemap lists %v", got)
+	}
+
+	if !hrefs(page(t, w, "/fastest-llm-api"))["/fastest/inference"] || !hrefs(body)["/fastest-llm-api"] {
+		t.Errorf("/fastest-llm-api and /fastest/inference do not link to each other")
+	}
+
+	// A provider that forbids comparisons leaves the ranking; three remain.
+	hide(w, now, "groq")
+
+	if strings.Contains(visible(page(t, w, "/fastest/inference")), "Groq") {
+		t.Errorf("a provider with HideComparisons is ranked")
+	}
+
+	hide(w, now, "cerebras")
+	gone(t, w, "/fastest/inference")
+}
+
+func TestUptimeMonthPage(t *testing.T) {
+	w, now := seoSite(t)
+	s := w.Engine.Snapshot().Public()
+
+	body := page(t, w, "/uptime/openai/2026-09")
+	text := strings.Join(strings.Fields(visible(body)), " ")
+
+	if got := h1(body); got != "OpenAI uptime, September 2026" {
+		t.Errorf("h1 = %q", got)
+	}
+
+	// The figures are the site report's own.
+	var row *ReportRow
+
+	rep := w.Reports.Get(s, "2026-09", now)
+	for i := range rep.Rows {
+		if rep.Rows[i].Slug == "openai" {
+			row = &rep.Rows[i]
+		}
+	}
+
+	if row == nil || row.Days != 30 || row.Uptime >= 1 || row.Incidents != 2 {
+		t.Fatalf("the fixture's September row for OpenAI is %+v", row)
+	}
+
+	for _, want := range []string{engine.Pct(row.Uptime), "30 days", "2 incidents", "1 h 55 min", "12 Sep", "Major outage", "12 min before official"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("/uptime/openai/2026-09 does not say %q", want)
+		}
+	}
+
+	if n := strings.Count(body, `data-day="2026-09-`); n != 30 {
+		t.Errorf("%d day bars, want 30", n)
+	}
+
+	links := hrefs(body)
+	for _, want := range []string{"/status/openai", "/reports/2026-09", "/uptime/openai/2026-08", "/incidents/9001", "/incidents/9002", "/outages/openai"} {
+		if !links[want] {
+			t.Errorf("/uptime/openai/2026-09 does not link to %s", want)
+		}
+	}
+
+	// The month in progress is linked with the others; August's incident is
+	// not September's.
+	if links["/incidents/9003"] || !links["/uptime/openai/2026-10"] {
+		t.Errorf("the September page links to August's incident, or not to the month in progress")
+	}
+
+	docs := ld(t, "/uptime/openai/2026-09", body)
+	if docs["BreadcrumbList"] == nil || docs["Dataset"] == nil || docs["Dataset"]["temporalCoverage"] != "2026-09" {
+		t.Errorf("JSON-LD: %v", docs["Dataset"])
+	}
+
+	// A month with no incident says so in words.
+	if text := visible(page(t, w, "/uptime/groq/2026-09")); !strings.Contains(text, "No incidents") || regexp.MustCompile(`\b0 incidents\b`).MatchString(text) {
+		t.Errorf("/uptime/groq/2026-09 does not say there were no incidents")
+	}
+
+	// Four days of October are October so far (see
+	// TestTheCurrentMonthHasAPageForEveryMeasuredService); two hours of
+	// Cohere in a month that is over, and months that are not months, are
+	// not a page.
+	for _, path := range []string{"/uptime/cohere/2026-09", "/uptime/openai/2026-13", "/uptime/openai/september", "/uptime/openai/2026-9", "/uptime/nope/2026-09", "/uptime/openai/2025-01"} {
+		gone(t, w, path)
+	}
+}
+
+func TestAlternativesPage(t *testing.T) {
+	w, now := seoSite(t)
+
+	body := page(t, w, "/alternatives/openai")
+	text := strings.Join(strings.Fields(visible(body)), " ")
+
+	if got := h1(body); got != "OpenAI alternatives" {
+		t.Errorf("h1 = %q", got)
+	}
+
+	rows := regexp.MustCompile(`(?s)<li data-alt="([^"]*)">(.*?)</li>`).FindAllStringSubmatch(body, -1)
+	if len(rows) != 15 {
+		t.Fatalf("%d alternatives, want the 15 other measured LLM APIs", len(rows))
+	}
+
+	links := hrefs(body)
+	last := 2.0
+
+	for _, r := range rows {
+		slug, row := r[1], strings.Join(strings.Fields(visible(r[2])), " ")
+
+		v := w.Engine.Snapshot().Public().Service(slug)
+		if v == nil || v.Def.Category != catalog.CatLLM || slug == "openai" {
+			t.Errorf("%s is listed as an alternative to OpenAI", slug)
+
+			continue
+		}
+
+		if !regexp.MustCompile(`[0-9]+\.[0-9]{2}%`).MatchString(row) || !strings.Contains(row, "OpenAI") {
+			t.Errorf("%s: no measured difference stated: %q", slug, row)
+		}
+
+		if !links["/status/"+slug] || !(links["/compare/openai-vs-"+slug] || links["/compare/"+slug+"-vs-openai"]) {
+			t.Errorf("%s: no link to its status page or to the comparison", slug)
+		}
+
+		up, _ := longUptime(v)
+		if up > last {
+			t.Errorf("%s (%v) is ranked below a service with lower uptime (%v)", slug, up, last)
+		}
+
+		last = up
+	}
+
+	// Every comparison link is one the sitemap lists: no second spelling.
+	listed := map[string]bool{}
+	for _, p := range familyPaths(w, "/compare/") {
+		listed[p] = true
+	}
+
+	for l := range links {
+		if strings.HasPrefix(l, "/compare/") && !listed[l] {
+			t.Errorf("/alternatives/openai links to %s, which the sitemap does not list", l)
+		}
+	}
+
+	for _, want := range []string{"our measurements", "not claims"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("/alternatives/openai does not say %q", want)
+		}
+	}
+
+	docs := ld(t, "/alternatives/openai", body)
+	if docs["BreadcrumbList"] == nil || docs["ItemList"] == nil {
+		t.Errorf("JSON-LD types: %v", sortedKeys(docs))
+	}
+
+	// Not measured by us, or too few measured peers: no page.
+	gone(t, w, "/alternatives/github-copilot")
+	gone(t, w, "/alternatives/openrouter")
+	gone(t, w, "/alternatives/nope")
+
+	hide(w, now, "mistral")
+	gone(t, w, "/alternatives/mistral")
+
+	body = page(t, w, "/alternatives/openai")
+	if strings.Contains(body, "Mistral") || strings.Contains(body, `data-alt="mistral"`) {
+		t.Errorf("a provider with HideComparisons is offered as an alternative")
+	}
+
+	for _, p := range familyPaths(w, "/alternatives/") {
+		if p == "/alternatives/mistral" {
+			t.Errorf("the sitemap lists %s", p)
+		}
+	}
+
+	if hrefs(page(t, w, "/status/mistral"))["/alternatives/mistral"] {
+		t.Errorf("/status/mistral links to an alternatives page that does not exist")
+	}
+}
+
+// Every page of every family: a title by the title rule, a description by the
+// two-term rule, a heading, its own canonical URL, share tags, JSON-LD that
+// parses, and none of the first four shared with another page.
+func TestEveryFamilyPageHasItsOwnHead(t *testing.T) {
+	w, _ := seoSite(t)
+	names := thirdParty(w)
+
+	want := map[string]string{"/outages/": "FAQPage", "/latency/": "Dataset", "/uptime/": "Dataset", "/alternatives/": "ItemList"}
+	seen := map[string]map[string]string{"title": {}, "description": {}, "h1": {}, "canonical": {}}
+	count := map[string]int{}
+	official := 0
+
+	for _, path := range w.SitemapPaths(w.Engine.Snapshot().Public()) {
+		prefix := ""
+
+		for p := range want {
+			if strings.HasPrefix(path, p) {
+				prefix = p
+			}
+		}
+
+		if prefix == "" {
+			continue
+		}
+
+		count[prefix]++
+
+		body := page(t, w, path)
+		head := map[string]string{
+			"title":       meta(body, `<title>([^<]*)</title>`),
+			"description": meta(body, `<meta name="description" content="([^"]*)">`),
+			"h1":          h1(body),
+			"canonical":   meta(body, `<link rel="canonical" href="([^"]*)">`),
+		}
+
+		for k, v := range head {
+			if v == "" {
+				t.Errorf("%s: no %s", path, k)
+			}
+
+			if other, ok := seen[k][v]; ok {
+				t.Errorf("%s and %s share the %s %q", path, other, k, v)
+			}
+
+			seen[k][v] = path
+		}
+
+		title, desc := head["title"], head["description"]
+
+		if !titleNamesTheProduct(title) || !strings.Contains(title, "OpenSI") {
+			t.Errorf("%s: title %q", path, title)
+		}
+
+		if own := ownWords(title, names); wordAI.MatchString(own) || bareSI.MatchString(own) {
+			t.Errorf("%s: the title uses AI or SI as a word of ours: %q", path, title)
+		}
+
+		if !wordAI.MatchString(desc) || wording.Count(desc) == 0 || utf8.RuneCountInString(desc) > 160 {
+			t.Errorf("%s: description of %d characters: %q", path, utf8.RuneCountInString(desc), desc)
+		}
+
+		if len(wordAI.FindAllString(ownWords(desc, names), -1)) != 1 {
+			t.Errorf("%s: the description says AI more than once: %q", path, desc)
+		}
+
+		if head["canonical"] != "https://opensi.health"+path {
+			t.Errorf("%s: canonical %q", path, head["canonical"])
+		}
+
+		for name, pattern := range map[string]string{
+			"og:title": `<meta property="og:title" content="([^"]*)">`, "twitter:title": `<meta name="twitter:title" content="([^"]*)">`,
+		} {
+			if got := meta(body, pattern); got != title {
+				t.Errorf("%s: %s is %q", path, name, got)
+			}
+		}
+
+		if got := meta(body, `<meta property="og:url" content="([^"]*)">`); got != head["canonical"] {
+			t.Errorf("%s: og:url is %q", path, got)
+		}
+
+		if !strings.Contains(body, `<meta name="twitter:card" content="summary_large_image">`) || meta(body, `<meta property="og:image" content="([^"]*)">`) == "" {
+			t.Errorf("%s: no share card", path)
+		}
+
+		docs := ld(t, path, body)
+		if docs["BreadcrumbList"] == nil || docs[want[prefix]] == nil {
+			t.Errorf("%s: JSON-LD types %v, want BreadcrumbList and %s", path, sortedKeys(docs), want[prefix])
+		}
+
+		// A page has a measured figure, except the outage history of a
+		// provider we know through its official page: that one has none.
+		if v := w.Engine.Snapshot().Public().Service(path[strings.LastIndex(path, "/")+1:]); prefix == "/outages/" && present(v) && unmeasured(v) {
+			official++
+
+			if f := figure.FindString(visible(body)); f != "" {
+				t.Errorf("%s: shows the figure %q for a provider we do not measure", path, f)
+			}
+		} else if !figure.MatchString(visible(body)) {
+			t.Errorf("%s: no measured figure on the page", path)
+		}
+
+		// Another provider's name stays out of the head of a page that is
+		// not about it.
+		if !strings.Contains(path, "openai") && strings.Contains(title+desc+head["h1"], "OpenAI") {
+			t.Errorf("%s names OpenAI in its head", path)
+		}
+
+		if strings.Contains(strings.ToLower(visible(body)), "calm") {
+			t.Errorf("%s uses the word calm", path)
+		}
+	}
+
+	for prefix := range want {
+		if count[prefix] < 5 {
+			t.Errorf("only %d pages under %s were checked", count[prefix], prefix)
+		}
+	}
+
+	if official == 0 {
+		t.Errorf("no outage history of a provider known through its official page was checked")
+	}
+
+	t.Logf("pages checked by family: %v", count)
+}
+
+func TestFamilyPagesAreInTheSitemapOnceAndAliasesNever(t *testing.T) {
+	w, _ := seoSite(t)
+	s := w.Engine.Snapshot().Public()
+
+	n := map[string]int{}
+	for _, p := range w.SitemapPaths(s) {
+		n[p]++
+	}
+
+	for _, want := range []string{"/outages/openai", "/outages/groq", "/outages/anthropic", "/latency/openai", "/latency/openrouter", "/uptime/openai/2026-09", "/uptime/openai/2026-08", "/alternatives/openai"} {
+		if n[want] != 1 {
+			t.Errorf("the sitemap lists %s %d times", want, n[want])
+		}
+	}
+
+	// A service we only load the website of has no uptime figure, so it has
+	// no page that ranks alternatives by uptime: not the one that has
+	// nothing else, and not the one that stands on its official page.
+	if site := s.Service("midjourney"); site == nil || site.WebsiteCheck == status.NoData || site.Status != status.NoData {
+		t.Fatalf("the fixture's Midjourney is not a service with a website check and no status: the next line proves nothing")
+	}
+
+	if cursor := s.Service("cursor"); cursor == nil || cursor.WebsiteCheck == status.NoData || cursor.Source != engine.SourceOfficial {
+		t.Fatalf("the fixture's Cursor does not stand on its official page beside a website check: the next line proves nothing")
+	}
+
+	for _, slug := range []string{"midjourney", "cursor"} {
+		if n["/alternatives/"+slug] != 0 {
+			t.Errorf("the sitemap lists /alternatives/%s, a ranking by uptime for a website check", slug)
+		}
+	}
+
+	for _, not := range []string{"/outages/cohere", "/latency/chatgpt", "/latency/cloudflare-ai-gateway", "/outages/chatgpt", "/uptime/cohere/2026-09", "/alternatives/chatgpt", "/alternatives/github-copilot", "/fastest/llm-api", "/fastest/gateway"} {
+		if n[not] != 0 {
+			t.Errorf("the sitemap lists %s, which has no page", not)
+		}
+	}
+
+	for p, c := range n {
+		if c != 1 {
+			t.Errorf("the sitemap lists %s %d times", p, c)
+		}
+
+		seg := strings.Split(strings.Trim(p, "/"), "/")
+		if len(seg) < 2 || (seg[0] != "outages" && seg[0] != "latency" && seg[0] != "uptime" && seg[0] != "alternatives") {
+			continue
+		}
+
+		if v := s.Service(seg[1]); v == nil || v.Def.Slug != seg[1] {
+			t.Errorf("the sitemap lists %s, which is not under a main slug", p)
+		}
+
+		if res := fetch(t, w, p); res.code != 200 {
+			t.Errorf("the sitemap lists %s, which answers %d", p, res.code)
+		}
+	}
+
+	// Monthly pages change as slowly as the monthly report.
+	xml := do(t, w.sitemap, in{}).body
+	if !regexp.MustCompile(`<loc>https://opensi\.health/uptime/openai/2026-09</loc><lastmod>[^<]+</lastmod><changefreq>weekly</changefreq>`).MatchString(xml) {
+		t.Errorf("the monthly uptime page is not marked weekly")
+	}
+
+	if !regexp.MustCompile(`<loc>https://opensi\.health/outages/openai</loc><lastmod>[^<]+</lastmod><changefreq>hourly</changefreq>`).MatchString(xml) {
+		t.Errorf("the outages page is not marked hourly")
+	}
+}
+
+// An alias is another address for a service, not another page: it moves to
+// the main slug.
+func TestFamilyAliasesMoveToTheMainSlug(t *testing.T) {
+	w, _ := seoSite(t)
+
+	for from, to := range map[string]string{
+		"/outages/gpt": "/outages/openai", "/latency/openai-api": "/latency/openai", "/alternatives/gpt-api": "/alternatives/openai",
+		"/uptime/gpt/2026-09": "/uptime/openai/2026-09", "/outages/claude-api": "/outages/anthropic",
+		// A named alias is an address too: the family pages are the provider's.
+		"/latency/chatgpt": "/latency/openai", "/outages/claude": "/outages/anthropic", "/alternatives/chat-gpt": "/alternatives/openai",
+	} {
+		res := fetch(t, w, from)
+		if got := res.ex.ResponseHeader("Location"); got != to {
+			t.Errorf("%s: Location %q, want %s", from, got, to)
+		}
+
+		if strings.Contains(res.body, "<title>") || strings.Contains(res.body, "<h1") {
+			t.Errorf("%s renders a page of its own", from)
+		}
+	}
+
+	// An alias of a service whose page does not exist is not a redirect to a 404.
+	if res := fetch(t, w, "/latency/cursor-ai"); res.code != 404 || res.ex.ResponseHeader("Location") != "" {
+		t.Errorf("/latency/cursor-ai: %d, Location %q", res.code, res.ex.ResponseHeader("Location"))
+	}
+}
+
+// No family page is an orphan: an existing page links to it, and it links back.
+func TestFamilyPagesAreLinkedFromExistingPagesAndLinkBack(t *testing.T) {
+	w, _ := seoSite(t)
+
+	status := hrefs(page(t, w, "/status/openai"))
+	for _, want := range []string{"/outages/openai", "/latency/openai", "/alternatives/openai", "/uptime/openai/2026-09", "/uptime/openai/2026-08", "#uptime", "#latency", "#outages"} {
+		if !status[want] {
+			t.Errorf("/status/openai does not link to %s", want)
+		}
+	}
+
+	if !hrefs(page(t, w, "/reports/2026-09"))["/uptime/openai/2026-09"] {
+		t.Errorf("the September report does not link to OpenAI's month")
+	}
+
+	if !hrefs(page(t, w, "/is-openai-down"))["/outages/openai"] {
+		t.Errorf("/is-openai-down does not link to the outage history")
+	}
+
+	model := "/status/openai/" + w.Engine.Snapshot().Public().Service("openai").Models[0].Slug
+	if !hrefs(page(t, w, model))["/latency/openai"] {
+		t.Errorf("%s does not link to the latency page", model)
+	}
+
+	for _, path := range []string{"/outages/openai", "/latency/openai", "/alternatives/openai", "/uptime/openai/2026-09"} {
+		if !hrefs(page(t, w, path))["/status/openai"] {
+			t.Errorf("%s does not link back to /status/openai", path)
+		}
+	}
+
+	// Every link between the families and the pages around them resolves.
+	for _, from := range []string{"/status/openai", "/status/cohere", "/status/chatgpt", "/is-cohere-down", "/reports/2026-09", "/reports/2026-10", "/outages/openai", "/latency/openai", "/alternatives/openai", "/uptime/openai/2026-09", model} {
+		for l := range hrefs(page(t, w, from)) {
+			seg := strings.Split(strings.Trim(l, "/"), "/")
+			if !strings.HasPrefix(l, "/") || (seg[0] != "outages" && seg[0] != "latency" && seg[0] != "uptime" && seg[0] != "alternatives" && seg[0] != "fastest") {
+				continue
+			}
+
+			if res := fetch(t, w, l); res.code != 200 {
+				t.Errorf("%s links to %s, which answers %d", from, l, res.code)
+			}
+		}
+	}
+
+	// Cohere has two hours of data: its status page offers no history pages.
+	cohere := hrefs(page(t, w, "/status/cohere"))
+	if cohere["/outages/cohere"] || cohere["/uptime/cohere/2026-09"] {
+		t.Errorf("/status/cohere links to a page that does not exist")
+	}
+}
+
+// The status page names its sections with the words people search for, and
+// every link of its in-page nav has somewhere to land.
+func TestStatusPageNamesItsSections(t *testing.T) {
+	w, _ := seoSite(t)
+
+	for _, slug := range []string{"openai", "chatgpt", "cohere", "cursor"} {
+		body := page(t, w, "/status/"+slug)
+
+		nav := meta(body, `(?s)<nav aria-label="On this page"[^>]*>(.*?)</nav>`)
+		for l := range hrefs(nav) {
+			if !strings.HasPrefix(l, "#") || !strings.Contains(body, ` id="`+l[1:]+`"`) {
+				t.Errorf("/status/%s: the in-page nav links to %s, which is not on the page", slug, l)
+			}
+		}
+	}
+
+	body := page(t, w, "/status/openai")
+	for id, heading := range map[string]string{"uptime": "Uptime", "latency": "Latency and performance", "outages": "Outages and incidents"} {
+		if !regexp.MustCompile(`(?s)<h2[^>]*>\s*`+heading).MatchString(body) || !strings.Contains(body, ` id="`+id+`"`) {
+			t.Errorf("/status/openai has no %q section with id %q", heading, id)
+		}
+	}
+
+	// The chart's own id is what the range tabs swap.
+	if !strings.Contains(body, `id="ttft"`) {
+		t.Errorf("/status/openai lost #ttft")
+	}
+}
+
+// The model page answers "{model} speed" where the model's data already is.
+func TestModelPageHasASpeedSection(t *testing.T) {
+	w, _ := seoSite(t)
+	m := w.Engine.Snapshot().Public().Service("openai").Models[0]
+
+	body := page(t, w, "/status/openai/"+m.Slug)
+	section := meta(body, `(?s)<section id="speed"[^>]*>(.*?)</section>`)
+	text := strings.Join(strings.Fields(visible(section)), " ")
+
+	if !strings.Contains(text, "Speed and latency") || !strings.Contains(text, "Total response time") {
+		t.Errorf("no speed section: %q", text)
+	}
+
+	if n := len(regexp.MustCompile(`\b[1-9][0-9,]* ms\b`).FindAllString(text, -1)); n != 4 {
+		t.Errorf("%d figures in the speed section, want 4: %q", n, text)
+	}
+
+	// The title says "speed" where the names leave room for it; the
+	// description always does.
+	if title := meta(body, `<title>([^<]*)</title>`); !strings.Contains(title, m.Name+" (OpenAI) status") {
+		t.Errorf("title = %q", title)
+	}
+
+	if desc := meta(body, `<meta name="description" content="([^"]*)">`); !strings.Contains(desc, "speed") {
+		t.Errorf("description = %q", desc)
+	}
+
+	grok := w.Engine.Snapshot().Public().Service("xai").Models[0]
+	if title := meta(page(t, w, "/status/xai/"+grok.Slug), `<title>([^<]*)</title>`); !strings.HasPrefix(title, grok.Name+" (xAI) status and speed · OpenSI") {
+		t.Errorf("title = %q", title)
+	}
+}
+
+// The live path never reads MySQL: the site in these tests has no store at
+// all, and every family rendered.
+func TestFamilyPagesNeedNoDatabase(t *testing.T) {
+	w, _ := seoSite(t)
+
+	if w.Store != nil || w.Writer != nil {
+		t.Fatal("the fixture has a database")
+	}
+
+	n := 0
+
+	for _, p := range w.SitemapPaths(w.Engine.Snapshot().Public()) {
+		for _, prefix := range []string{"/outages/", "/latency/", "/uptime/", "/alternatives/"} {
+			if strings.HasPrefix(p, prefix) {
+				page(t, w, p)
+
+				n++
+			}
+		}
+	}
+
+	if n < 60 {
+		t.Errorf("only %d family pages rendered", n)
+	}
+
+	// They are shared pages: cached, and the same for every visitor.
+	first := fetch(t, w, "/outages/openai")
+	second := fetch(t, w, "/outages/openai")
+
+	if first.ex.ResponseHeader("Cache-Control") != "public, max-age=15" || second.ex.ResponseHeader("X-Cache") != "hit" {
+		t.Errorf("Cache-Control %q, X-Cache %q", first.ex.ResponseHeader("Cache-Control"), second.ex.ResponseHeader("X-Cache"))
+	}
+}
+
+func TestTitled(t *testing.T) {
+	for _, tc := range []struct {
+		queries []string
+		want    string
+	}{
+		{[]string{"Pricing"}, "Pricing · OpenSI Super Intelligence health check"},
+		{[]string{"Fastest LLM API right now"}, "Fastest LLM API right now · OpenSI Super Intelligence health"},
+		{[]string{"Is Cloudflare AI Gateway down right now?", "Is Cloudflare AI Gateway down?"}, "Is Cloudflare AI Gateway down? · OpenSI Super Intelligence"},
+		{[]string{"Cloudflare AI Gateway vs Hugging Face Inference: uptime and speed", "Cloudflare AI Gateway vs Hugging Face Inference"}, "Cloudflare AI Gateway vs Hugging Face Inference · OpenSI Health"},
+	} {
+		got := titled(tc.queries...)
+		if got != tc.want {
+			t.Errorf("titled(%q) = %q, want %q", tc.queries, got, tc.want)
+		}
+
+		if utf8.RuneCountInString(tc.queries[len(tc.queries)-1])+27 <= TitleGuide && utf8.RuneCountInString(got) > TitleGuide {
+			t.Errorf("%q runs over %d although its shortest form fits", got, TitleGuide)
+		}
+	}
+}
+
+// historyPages renders one site's worth of family pages, and the existing
+// pages that link to them, from a site with a history. like is the site whose
+// policy they are checked against: the two must send the same one.
+func historyPages(t *testing.T, like *Web) map[string]string {
+	t.Helper()
+
+	hist, _ := seoSite(t)
+
+	// The same engine under a site configured as like is: the policy is
+	// fixed when a site is made.
+	d := hist.Deps
+	d.AdsProvider, d.AdsID = like.AdsProvider, like.AdsID
+	d.PostHogKey, d.PostHogHost, d.PostHogAssets = like.PostHogKey, like.PostHogHost, like.PostHogAssets
+
+	w, err := New(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := w.CSP(false), like.CSP(false); got != want {
+		t.Fatalf("the site with a history sends another policy: %q, want %q", got, want)
+	}
+
+	s := w.Engine.Snapshot().Public()
+	paths := append(w.familyPaths(s), "/status/openai", "/status/openai/"+s.Service("openai").Models[0].Slug, "/reports/2026-09", "/is-openai-down", "/fastest-llm-api")
+
+	out := map[string]string{}
+	families := map[string]int{}
+
+	for _, path := range paths {
+		out[path] = page(t, w, path)
+		families[strings.Split(path, "/")[1]]++
+	}
+
+	for _, name := range []string{"outages", "latency", "uptime", "alternatives"} {
+		if families[name] == 0 {
+			t.Fatalf("no /%s page to check", name)
+		}
+	}
+
+	return out
+}

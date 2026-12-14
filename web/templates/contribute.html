@@ -1,0 +1,72 @@
+{{define "content"}}
+{{$d := .D}}
+<main class="mx-auto flex max-w-[820px] flex-col gap-6 px-6 pb-[72px] pt-8">
+{{template "crumbs" .Crumbs}}
+<section class="flex flex-col gap-3">
+<h1 class="h1">Help us measure more</h1>
+<p class="lead">OpenSI Health is free to read. Every real call we make to a provider costs money, so we measure only the providers we can pay for. You can change that.</p>
+</section>
+
+{{if $d.Sent}}<p class="notice notice-ok m-0" role="status">Thank you. We have your offer and we will write to you at the address you gave.</p>{{end}}
+
+<section class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(230px, 1fr))">
+<div class="flex flex-col gap-2 rounded-3xl border border-line bg-surface p-6">
+<h2 class="m-0 font-head text-[22px] font-medium">Give API credits</h2>
+<p class="m-0 text-[15px] text-ink-3">A key or credits for one provider lets us call it on a schedule and publish its real uptime and speed. A few dollars a month covers one provider.</p>
+</div>
+<div class="flex flex-col gap-2 rounded-3xl border border-line bg-surface p-6">
+<h2 class="m-0 font-head text-[22px] font-medium">Sponsor the project</h2>
+<p class="m-0 text-[15px] text-ink-3">Sponsors pay for the calls and the servers. A sponsor is named on the site and is always marked as a sponsor.</p>
+</div>
+<div class="flex flex-col gap-2 rounded-3xl border border-line bg-surface p-6">
+<h2 class="m-0 font-head text-[22px] font-medium">Help with the code</h2>
+<p class="m-0 text-[15px] text-ink-3">We will publish the code as open source. Tell us if you want to add a provider, a check or a fix, and we will write to you when the repository opens.</p>
+</div>
+</section>
+
+{{/* The model APIs this instance does not call, from the snapshot. */}}
+{{with $d.NotCalled}}
+<section id="not-called" class="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-7">
+<h2 class="m-0 font-head text-[22px] font-medium">Not yet called by us</h2>
+<p class="m-0 text-[15px] text-ink-3">A key or credits for one of these lets us publish its real uptime and speed.</p>
+<div class="flex flex-wrap gap-2.5">{{range .}}<a href="/status/{{.Def.Slug}}" class="chip">{{.Def.Name}}</a>{{end}}</div>
+</section>
+{{end}}
+
+<section class="flex flex-col gap-2 rounded-3xl bg-tint px-7 py-6">
+<h2 class="m-0 font-head text-[22px] font-medium">What a contribution does not buy</h2>
+<p class="m-0 text-[15px] text-ink-2">A contribution never changes a status, a ranking or a report. We measure a contributor’s service the same way as every other service, and we publish what we measure.</p>
+</section>
+
+<section id="offer" class="flex flex-col gap-4 rounded-3xl border border-line bg-surface p-7">
+<h2 class="h2">Tell us what you can offer</h2>
+<p class="m-0 text-[15px] text-ink-3">Do not put a key in this form. Tell us what you can offer and we will write to you to arrange the rest.</p>
+<form method="post" action="/contribute/send" class="flex flex-col gap-4">
+<fieldset class="m-0 flex flex-wrap gap-x-6 gap-y-2 border-0 p-0">
+<legend class="mb-2 p-0 text-[15px] font-medium">I would like to</legend>
+<label class="flex min-h-[44px] items-center gap-2 text-[15px]"><input type="radio" name="kind" value="tokens" required checked> give API credits</label>
+<label class="flex min-h-[44px] items-center gap-2 text-[15px]"><input type="radio" name="kind" value="sponsor"> sponsor the project</label>
+<label class="flex min-h-[44px] items-center gap-2 text-[15px]"><input type="radio" name="kind" value="code"> help with the code</label>
+</fieldset>
+<div class="flex flex-wrap gap-3">
+<div class="flex flex-[1_1_240px] flex-col gap-1.5">
+<label for="contribute-email" class="text-[15px] font-medium">Email address</label>
+<input id="contribute-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@company.com" class="input">
+</div>
+<div class="flex flex-[1_1_240px] flex-col gap-1.5">
+<label for="contribute-provider" class="text-[15px] font-medium">Provider <span class="font-normal text-sub">(optional)</span></label>
+<input id="contribute-provider" name="provider" maxlength="120" placeholder="For example: OpenAI, Anthropic" class="input">
+</div>
+</div>
+<div class="flex flex-col gap-1.5">
+<label for="contribute-note" class="text-[15px] font-medium">Note <span class="font-normal text-sub">(optional)</span></label>
+<textarea id="contribute-note" name="note" maxlength="1000" rows="3" placeholder="How much, for how long, or what you would like to build" class="input min-h-[96px] rounded-[18px] py-3" style="font-family: inherit"></textarea>
+</div>
+<div class="flex flex-wrap items-center gap-4">
+<button type="submit" class="btn">Send my offer</button>
+<span class="text-[13px] text-sub">We store what you write here and use it only to answer you. <a href="/privacy" class="no-underline">Privacy</a></span>
+</div>
+</form>
+</section>
+</main>
+{{end}}

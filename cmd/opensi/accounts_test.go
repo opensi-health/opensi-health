@@ -1,0 +1,466 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/DATA-DOG/go-sqlmock"
+	"gofr.dev/pkg/gofr"
+
+	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/notify"
+	"github.com/opensi-health/opensi-health/internal/status"
+	"github.com/opensi-health/opensi-health/internal/store"
+)
+
+var testNow = time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
+
+// testAccounts wires the account handlers to a mocked database.
+func testAccounts(t *testing.T) (*accounts, sqlmock.Sqlmock) {
+	t.Helper()
+
+	db, m, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		if err := m.ExpectationsWereMet(); err != nil {
+			t.Errorf("unmet expectations: %v", err)
+		}
+
+		_ = db.Close()
+	})
+
+	h := account.NewHandlers(account.Deps{
+		Store: store.New(db), Now: func() time.Time { return testNow },
+		BaseURL: "https://health.example", AdminEmails: []string{"root@example.com"},
+	})
+
+	return &accounts{h: h}, m
+}
+
+func statusCode(err error) int {
+	var sc interface{ StatusCode() int }
+	if errors.As(err, &sc) {
+		return sc.StatusCode()
+	}
+
+	return 0
+}
+
+const keyByHash = `FROM api_keys k JOIN teams t ON t\.id = k\.team_id\s+WHERE k\.key_hash = \? AND k\.revoked_at IS NULL`
+
+func TestAuthorize(t *testing.T) {
+	ctx := &gofr.Context{Context: context.Background()}
+	key := account.KeyPrefix + strings.Repeat("ab", 24)
+	owner := []string{"id", "team_id", "plan"}
+
+	// The data API is off on an instance without accounts.
+	if _, err := (&accounts{}).authorize(ctx, key); statusCode(err) != http.StatusUnauthorized {
+		t.Fatalf("no account handlers: %v", err)
+	}
+
+	a, m := testAccounts(t)
+
+	// Not a key at all: refused without a query.
+	for _, bad := range []string{"", "Bearer", "sk-live-123", strings.Repeat("ab", 24)} {
+		if _, err := a.authorize(ctx, bad); statusCode(err) != http.StatusUnauthorized {
+			t.Errorf("key %q: %v", bad, err)
+		}
+	}
+
+	// Unknown or revoked: the lookup, by hash, matches no row.
+	m.ExpectQuery(keyByHash).WithArgs(account.HashToken(key)).WillReturnRows(sqlmock.NewRows(owner))
+
+	if _, err := a.authorize(ctx, key); statusCode(err) != http.StatusUnauthorized {
+		t.Fatalf("an unknown key: %v", err)
+	}
+
+	// A database failure is a refusal that says nothing about the database.
+	m.ExpectQuery(keyByHash).WillReturnError(errors.New("dial tcp 10.0.0.9:3306: connection refused"))
+
+	_, err := a.authorize(ctx, key)
+	if statusCode(err) != http.StatusUnauthorized || strings.Contains(err.Error(), "10.0.0.9") {
+		t.Fatalf("lookup failure: %v", err)
+	}
+
+	for plan, history := range map[string]time.Duration{"pro": 90 * 24 * time.Hour, "team": 365 * 24 * time.Hour, "enterprise": 0} {
+		m.ExpectQuery(keyByHash).WithArgs(account.HashToken(key)).WillReturnRows(sqlmock.NewRows(owner).AddRow(5, 2, plan))
+
+		acc, err := a.authorize(ctx, key)
+		if err != nil || acc.TeamID != 2 || acc.History != history {
+			t.Errorf("%s: %+v, %v; want team 2 and %v of history", plan, acc, err, history)
+		}
+	}
+
+	// A team that fell back to Free keeps its key, and the key makes no calls.
+	for _, plan := range []string{"free", "", "platinum"} {
+		m.ExpectQuery(keyByHash).WillReturnRows(sqlmock.NewRows(owner).AddRow(6, 3, plan))
+
+		if _, err := a.authorize(ctx, key); statusCode(err) != http.StatusTooManyRequests {
+			t.Errorf("plan %q: %v, want 429", plan, err)
+		}
+	}
+}
+
+func TestAuthorizeCountsAgainstTheMonth(t *testing.T) {
+	ctx := &gofr.Context{Context: context.Background()}
+	key := account.KeyPrefix + strings.Repeat("cd", 24)
+	a, m := testAccounts(t)
+
+	// Boot loads what the month already used: one call is left for team 2.
+	m.ExpectQuery(`SELECT team_id, calls FROM api_usage WHERE month = \?`).WithArgs("2026-10").
+		WillReturnRows(sqlmock.NewRows([]string{"team_id", "calls"}).AddRow(2, 9_999))
+
+	a.boot(ctx, testNow)
+
+	results := make([]int, 0, 3)
+
+	for range 3 {
+		m.ExpectQuery(keyByHash).WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan"}).AddRow(5, 2, "pro"))
+
+		_, err := a.authorize(ctx, key)
+		results = append(results, statusCode(err))
+	}
+
+	if results[0] != 0 || results[1] != http.StatusTooManyRequests || results[2] != http.StatusTooManyRequests {
+		t.Fatalf("statuses of three calls with one left = %v", results)
+	}
+
+	// The minute cron writes the one call that was allowed, stamps the key,
+	// and runs no private probe on a server without ENCRYPTION_KEY.
+	m.ExpectExec(`INSERT INTO api_usage \(team_id, month, calls\) VALUES \(\?, \?, \?\)`).
+		WithArgs(uint64(2), "2026-10", int64(1), int64(1)).WillReturnResult(sqlmock.NewResult(0, 1))
+	m.ExpectExec(`UPDATE api_keys SET last_used_at = \? WHERE id = \?`).
+		WithArgs("2026-10-04 12:00:00.000", uint64(5)).WillReturnResult(sqlmock.NewResult(0, 1))
+
+	a.everyMinute(ctx, testNow)
+}
+
+func TestPricingCards(t *testing.T) {
+	cards := (&accounts{}).plans(everythingLive)
+
+	if len(cards) != len(account.Catalogue()) {
+		t.Fatalf("%d cards for %d plans", len(cards), len(account.Catalogue()))
+	}
+
+	featured := 0
+
+	for i, c := range account.Catalogue() {
+		card := cards[i]
+		if card.Name != c.Name || len(card.Features) != len(everythingLive.CardFeatures(c.Features)) {
+			t.Errorf("card %d = %+v, want the %s plan", i, card, c.Name)
+		}
+
+		if card.Featured {
+			featured++
+		}
+
+		to, err := url.Parse(card.Href)
+		if err != nil || to.Host != "" || !strings.HasPrefix(to.Path, "/") {
+			t.Errorf("%s links off the site: %q", c.Name, card.Href)
+			continue
+		}
+
+		switch {
+		case c.Contact:
+			if !card.Contact || card.Price != "Contact" || strings.Contains(card.Href, "checkout") {
+				t.Errorf("%s is sold by contact: %+v", c.Name, card)
+			}
+		case account.SelfServe(c.Plan):
+			// The link names the plan the checkout handler will parse back.
+			if to.Path != "/app/billing/checkout" || account.ParsePlan(to.Query().Get("plan")) != c.Plan ||
+				card.Price != c.PriceUSD || strings.Contains(card.Suffix, "₹") != everythingLive.Rupees {
+				t.Errorf("%s card = %+v", c.Name, card)
+			}
+		default:
+			if to.Path != "/signin" || card.Suffix != "" {
+				t.Errorf("%s card = %+v", c.Name, card)
+			}
+		}
+	}
+
+	if featured != 1 || !cards[1].Featured {
+		t.Fatalf("%d featured cards", featured)
+	}
+}
+
+func TestViewer(t *testing.T) {
+	bare := &gofr.Context{Context: context.Background()}
+
+	if v := (&accounts{}).viewer(bare); v.SignedIn || v.ID != "" {
+		t.Fatalf("viewer without account handlers = %+v", v)
+	}
+
+	a, m := testAccounts(t)
+
+	// No cookie: no query, nobody.
+	if v := a.viewer(bare); v.SignedIn {
+		t.Fatalf("viewer without a cookie = %+v", v)
+	}
+
+	withCookie := func() *gofr.Context {
+		ex := &httpx.Exchange{Header: http.Header{"Cookie": {account.SessionCookie + "=cookie-value"}}}
+
+		return &gofr.Context{Context: httpx.With(context.Background(), ex)}
+	}
+
+	cols := []string{"id", "user_id", "team_id", "csrf", "expires_at", "email", "name", "tname", "plan", "role", "seat"}
+
+	for _, c := range []struct {
+		email, plan  string
+		admin, noAds bool
+	}{
+		{"ada@example.com", "free", false, false},
+		{"ada@example.com", "pro", false, true},
+		{"Root@Example.com", "free", true, false},
+	} {
+		m.ExpectQuery(`FROM sessions s`).WithArgs(account.HashToken("cookie-value"), "2026-10-04 12:00:00.000").
+			WillReturnRows(sqlmock.NewRows(cols).AddRow("hash", 7, 2, "csrf-token", "2026-11-03 12:00:00.000", c.email, "", "team", c.plan, "owner", 1))
+
+		v := a.viewer(withCookie())
+		if !v.SignedIn || v.ID != "user_7" || v.Email != c.email || v.Admin != c.admin || v.NoAds != c.noAds || v.CSRF != "csrf-token" {
+			t.Errorf("%s on %s: %+v", c.email, c.plan, v)
+		}
+	}
+
+	// An unknown or expired cookie, or a database that is down, is nobody.
+	m.ExpectQuery(`FROM sessions s`).WillReturnRows(sqlmock.NewRows(cols))
+
+	if v := a.viewer(withCookie()); v.SignedIn {
+		t.Fatalf("viewer with a dead cookie = %+v", v)
+	}
+
+	m.ExpectQuery(`FROM sessions s`).WillReturnError(errors.New("down"))
+
+	if v := a.viewer(withCookie()); v.SignedIn {
+		t.Fatalf("viewer with the database down = %+v", v)
+	}
+}
+
+func TestSLARows(t *testing.T) {
+	days := func(n int, st status.Status, uptime float64) []engine.Day {
+		out := make([]engine.Day, n)
+		for i := range out {
+			out[i] = engine.Day{Status: st, Uptime: uptime}
+		}
+
+		return out
+	}
+
+	svc := func(slug string, hasM bool, d []engine.Day) *engine.Service {
+		return &engine.Service{Def: &catalog.Service{Slug: slug, Name: strings.ToUpper(slug)}, HasM: hasM, Trend: engine.Trend{Days: d}}
+	}
+
+	snap := &engine.Snapshot{Services: []*engine.Service{
+		// Forty days: only the last thirty count, so the bad first ten do not.
+		svc("openai", true, append(days(10, status.Major, 0), days(30, status.Operational, 1)...)),
+		// Days without data are left out of the average and of the window.
+		svc("mixed", true, append(days(5, status.NoData, 0), append(days(1, status.Degraded, 0.5), days(1, status.Operational, 1)...)...)),
+		svc("status-page-only", false, days(30, status.Operational, 1)),
+		svc("no-days", true, nil),
+		svc("no-data-at-all", true, days(30, status.NoData, 0)),
+	}}
+
+	rows := slaRows(snap, "https://health.example")
+	if len(rows) != 2 {
+		t.Fatalf("%d rows, want the two measured services: %+v", len(rows), rows)
+	}
+
+	if r := rows[0]; r.Service != "OPENAI" || r.Window != "Last 30 days" || r.Uptime != "100.00%" || r.URL != "https://health.example/status/openai" {
+		t.Errorf("openai row = %+v", r)
+	}
+
+	if r := rows[1]; r.Service != "MIXED" || r.Window != "Last 2 days" || r.Uptime != "75.00%" {
+		t.Errorf("mixed row = %+v", r)
+	}
+
+	if rows := slaRows(&engine.Snapshot{}, ""); len(rows) != 0 {
+		t.Fatalf("rows of an empty snapshot = %+v", rows)
+	}
+}
+
+// mailSpy is the mailer behind the dispatcher: it reports each send.
+type mailSpy struct{ sent chan account.Message }
+
+func (m mailSpy) Send(_ context.Context, msg account.Message) error {
+	m.sent <- msg
+
+	return nil
+}
+
+// logSpy keeps what the dispatcher logged.
+type logSpy struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (l *logSpy) Infof(format string, args ...any) { l.Errorf(format, args...) }
+
+func (l *logSpy) Errorf(format string, args ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.lines = append(l.lines, fmt.Sprintf(format, args...))
+}
+
+func (l *logSpy) all() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return append([]string(nil), l.lines...)
+}
+
+// An incident event becomes an alert through the real store and dispatcher;
+// a sample incident, which the simulator generated, reaches nobody.
+func TestOnIncident(t *testing.T) {
+	db, m, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	m.MatchExpectationsInOrder(true)
+
+	st, mail, log := store.New(db), mailSpy{sent: make(chan account.Message, 4)}, &logSpy{}
+	a := &accounts{st: st, disp: notify.NewDispatcher(st, nil, mail, notify.Options{
+		BaseURL: "https://health.example", Now: func() time.Time { return testNow }, Logger: log,
+	})}
+
+	ev := incident.Event{Kind: incident.Opened, At: testNow, Incident: incident.Incident{
+		ID: 177000000000007, ServiceID: 7, Service: "openai", ServiceName: "OpenAI", Severity: status.Major, Current: status.Major,
+		StartedAt: testNow.Add(-5 * time.Minute), Summary: "OpenAI had a major outage; ongoing for 5 min.",
+	}}
+
+	// Sample incidents first: with no statement expected, anything the
+	// dispatcher did for them would be refused by the mock and logged.
+	sample := ev
+	sample.Incident.Detail.Sample = true
+
+	for _, kind := range []incident.EventKind{incident.Opened, incident.Updated, incident.Resolved} {
+		sample.Kind = kind
+		a.onIncident(context.Background(), sample)
+	}
+
+	// The real one: one rule of a Free team, one email channel, one claim.
+	m.ExpectQuery(`FROM alert_rules r JOIN teams t ON t\.id = r\.team_id\s+WHERE r\.service_id = \? AND r\.enabled = 1 AND r\.kind = \? AND r\.min_severity <= \?`).
+		WithArgs(uint32(7), store.RuleStatus, uint8(status.Major)).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position"}).AddRow(11, 2, "free", 1))
+	m.ExpectQuery(`FROM alert_channels\s+WHERE team_id = \? AND enabled = 1`).WithArgs(uint64(2)).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "target", "secret_enc"}).AddRow(3, 2, "email", "ada@example.com", nil))
+	m.ExpectExec(`INSERT IGNORE INTO alert_deliveries`).
+		WithArgs(uint64(2), uint64(11), uint64(3), uint64(177000000000007), "opened", notify.DedupeKey(11, 3, 177000000000007, "opened"), store.DeliveryPending, "2026-10-04 12:00:00.000").
+		WillReturnResult(sqlmock.NewResult(77, 1))
+
+	finished := make(chan struct{})
+	m.ExpectExec(`UPDATE alert_deliveries SET status = \?, error = \?, sent_at = \? WHERE id = \?`).
+		WithArgs(store.DeliverySent, "", "2026-10-04 12:00:00.000", uint64(77)).
+		WillDelayFor(time.Millisecond).WillReturnResult(sqlmock.NewResult(0, 1))
+
+	a.onIncident(context.Background(), ev)
+
+	select {
+	case msg := <-mail.sent:
+		if msg.To != "ada@example.com" || msg.Subject != "OpenAI: Major outage" ||
+			!strings.Contains(msg.Text, "https://health.example/incidents/177000000000007") {
+			t.Fatalf("alert email = %+v", msg)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no alert was sent for a real incident")
+	}
+
+	// onIncident does not wait for the delivery; the test does.
+	go func() {
+		defer close(finished)
+
+		for m.ExpectationsWereMet() != nil {
+			time.Sleep(time.Millisecond)
+		}
+	}()
+
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the outcome was not recorded: %v", m.ExpectationsWereMet())
+	}
+
+	if len(mail.sent) != 0 {
+		t.Fatalf("%d more emails; a sample incident alerted somebody", len(mail.sent))
+	}
+
+	if lines := log.all(); len(lines) != 0 {
+		t.Fatalf("the dispatcher touched storage for something else: %q", lines)
+	}
+
+	// Nothing to send with, nothing to read from: a no-op, not a panic.
+	for name, broken := range map[string]*accounts{
+		"no dispatcher": {st: st}, "no store": {disp: a.disp}, "no database": {disp: a.disp, st: &store.Store{}},
+	} {
+		broken.onIncident(context.Background(), ev)
+
+		if len(mail.sent) != 0 || len(log.all()) != 0 {
+			t.Errorf("%s: something was sent or tried", name)
+		}
+	}
+}
+
+// The Pro card on /pricing says what Pro is sold as, checks of your own key
+// and alerts when your calls fail, and nothing else. While Pro cannot be
+// bought here, both lines say "coming soon".
+func TestProPricingCardIsTheOwnKeyOffer(t *testing.T) {
+	pro := func(caps account.Capabilities) string {
+		for _, c := range (&accounts{}).plans(caps) {
+			if c.Name == account.Name(account.Pro) {
+				return strings.Join(c.Features, "\n")
+			}
+		}
+
+		t.Fatal("no Pro card")
+
+		return ""
+	}
+
+	// Mail works, nothing can be bought: the state of a site whose checkout
+	// is not open yet.
+	soon := account.Deps{ResendAPIKey: "re_1", SessionSecret: "s"}.Capabilities()
+	want := "Checks your own calls as often as every minute, on up to 5 models you use (coming soon)\n" +
+		"Your key stays with you: a script you run sends only status and timing (coming soon)\n" +
+		"Email, Slack or webhook alert when your own calls fail (coming soon)"
+
+	if got := pro(soon); got != want {
+		t.Errorf("Pro card before checkout opens:\n%s\nwant\n%s", got, want)
+	}
+
+	c, err := account.NewCipher(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	live := account.Deps{
+		ResendAPIKey: "re_1", SessionSecret: "s", Cipher: c,
+		Billing: account.BillingConfig{StripeSecretKey: "sk", StripePricePro: "price_pro"},
+	}.Capabilities()
+
+	got := pro(live)
+	if strings.Contains(got, "coming soon") || !strings.Contains(got, "Checks your own calls") {
+		t.Errorf("Pro card once it can be bought: %s", got)
+	}
+
+	for _, never := range []string{"private probe", "API calls", "history", "Drift"} {
+		if strings.Contains(got, never) || strings.Contains(pro(soon), never) {
+			t.Errorf("the Pro card says %q, which Pro is not sold for", never)
+		}
+	}
+}

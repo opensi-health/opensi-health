@@ -1,0 +1,52 @@
+{{define "content"}}
+{{$d := .D}}{{$r := $d.R}}
+<main class="mx-auto flex max-w-[960px] flex-col gap-6 px-6 pb-[72px] pt-4">
+{{template "crumbs" .Crumbs}}
+<section class="flex flex-col gap-3">
+<span class="eyebrow">Monthly reliability report</span>
+<h1 class="h1">Super&nbsp;Intelligence reliability, {{$r.Heading}}</h1>
+<p class="lead">{{count (len $r.Rows) "provider" "providers"}} watched · {{$r.Measured}} measured by us · {{count $r.Incidents "incident" "incidents"}}{{if $r.LeadCount}}, {{$r.LeadCount}} of them seen before the official status page (median {{$r.LeadMed}} min early){{end}}. {{if not $r.Complete}}This month is still in progress. {{end}}{{template "sample" $r.Sample}}</p>
+<div class="flex flex-wrap gap-2">{{range $d.Months}}<a href="/reports/{{.}}" class="chip" {{if eq . $r.Month}}aria-current="true"{{end}}>{{.}}</a>{{end}}</div>
+</section>
+
+<section class="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-7">
+<h2 class="h2">Reliability by provider</h2>
+{{/* Every provider we watch is a row, so the columns are always the same:
+     a quiet month reads 0 and None, not a missing row. */}}
+<div class="table-wrap"><table class="table">
+<thead><tr><th scope="col">Service</th><th scope="col">Category</th><th scope="col">Source</th><th scope="col" class="!text-right">Uptime</th><th scope="col" class="!text-right">Incidents</th><th scope="col" class="whitespace-nowrap !text-right">Time in incident</th><th scope="col" class="whitespace-nowrap">Worst day</th></tr></thead>
+<tbody>
+{{range $row := $r.Rows}}
+<tr>
+<td><a href="/status/{{.Slug}}" class="text-ink no-underline hover:underline">{{.Name}}</a></td>
+<td class="text-sub">{{catLabel .Category}}</td>
+<td>{{with .SourceTag}}{{if .Letter}}<span class="tag tip tip-l {{.Class}}" data-tip="{{.Tip}}"><span aria-hidden="true">{{.Letter}}</span><span class="sr">{{.Tip}}</span></span>{{end}}{{end}}</td>
+<td class="num">{{if not .HasUptime}}<span class="text-sub" aria-hidden="true">—</span><span class="sr">No uptime figure of ours</span>{{else}}{{with index $d.Monthly .Slug}}<a href="{{.}}" class="text-ink no-underline hover:underline">{{pct $row.Uptime}}</a>{{else}}{{pct .Uptime}}{{end}}{{end}}</td>
+<td class="num">{{.Incidents}}</td>
+<td class="num whitespace-nowrap">{{if .Incidents}}{{human .Downtime}}{{else}}<span class="text-sub">None</span>{{end}}</td>
+<td class="whitespace-nowrap text-sub">{{with .WorstLine}}{{.}}{{else}}<span aria-hidden="true">—</span><span class="sr">{{$row.NoWorst}}</span>{{end}}</td>
+</tr>
+{{end}}
+</tbody></table></div>
+<p id="report-legend" class="m-0 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-sub">
+<span class="flex items-center gap-1.5"><span class="tag bg-official-bg text-official-fg">O</span>Official status page: we count its incidents and have no uptime figure of our own</span>
+{{if $r.Measured}}<span class="flex items-center gap-1.5"><span class="tag bg-tint text-accent-dark">M</span>Measured by us with real model calls</span>{{end}}
+{{if $r.AnyReach}}<span class="flex items-center gap-1.5"><span class="tag bg-tint text-sub">A</span>{{reachTitle}} checks: {{reachNote}} We show no uptime figure for it.</span>{{end}}
+</p>
+<p class="m-0 text-[13px] text-sub">Uptime is the mean of each day’s success rate on the days we have data for. A dash is a provider with no uptime figure of ours. {{$r.WorstNote}} Generated {{stamp $r.Generated}}. Free to cite with a link.</p>
+</section>
+
+{{/* The address goes on the weekly email's list: the report is sent with
+     it. No date is promised. */}}
+<section id="report-email" class="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-7">
+<h2 class="h2">Get the monthly report by email.</h2>
+{{if $.Can "weekly_email"}}
+<p class="m-0 text-[15px] text-ink-3">{{$.WeeklyPromise}} It carries each report when it is ready.</p>
+<a href="/#alerts" class="tap self-start text-[15px] no-underline">Get the weekly email →</a>
+{{else}}
+<p class="m-0 text-[15px] text-ink-3">The report is sent with the weekly email. {{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.</p>
+{{template "waitlist-form" dict "Feature" "weekly_email" "Source" (print "/reports/" $r.Month) "Label" "Send me the report"}}
+{{end}}
+</section>
+</main>
+{{end}}

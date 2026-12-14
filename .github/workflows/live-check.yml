@@ -1,0 +1,29 @@
+# Checks the live site from outside (scripts/live-check.sh): pages a visitor
+# opens, and the check-report endpoint refusing a made-up token without a
+# server error. Release notes are written after a deploy, so their pull
+# request checks what is live now.
+name: live-check
+
+on:
+  pull_request:
+    paths:
+      - docs/releases/**
+      - scripts/live-check.sh
+      - .github/workflows/live-check.yml
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Site to check
+        default: https://opensi.health
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the live site
+        run: scripts/live-check.sh "${{ inputs.base_url || 'https://opensi.health' }}"

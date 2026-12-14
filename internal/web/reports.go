@@ -1,0 +1,868 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"gofr.dev/pkg/gofr"
+	"gofr.dev/pkg/gofr/http/response"
+
+	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/probe"
+	"github.com/opensi-health/opensi-health/internal/sched"
+	"github.com/opensi-health/opensi-health/internal/status"
+	"github.com/opensi-health/opensi-health/internal/store"
+)
+
+// ReportRow is one service in a monthly reliability report.
+type ReportRow struct {
+	Slug      string           `json:"slug"`
+	Name      string           `json:"name"`
+	Category  catalog.Category `json:"category"`
+	Uptime    float64          `json:"uptime"`
+	Days      int              `json:"days"` // days with data
+	Incidents int              `json:"incidents"`
+	Downtime  time.Duration    `json:"downtime_ns"`
+	// WorstDay is the day of the month that went worst, as "11 Dec", and
+	// WorstWhat says why: "2 h 54 min in incident" or "3 failed checks"
+	// (worstOf). A report stored before WorstWhat named the day with the
+	// lowest uptime and gives no reason.
+	WorstDay  string `json:"worst_day,omitempty"`
+	WorstWhat string `json:"worst_what,omitempty"`
+	// Source is where the row's figures come from: our own checks, or the
+	// provider's official status page.
+	Source string `json:"source,omitempty"`
+	// Reach says that the row's figure comes only from checks that the API
+	// server answers: no model was run. It is not an uptime figure, so the
+	// report shows none, and the row's own monthly page names it for what
+	// it is.
+	Reach bool `json:"reach,omitempty"`
+}
+
+// Report is the monthly reliability report.
+type Report struct {
+	Month     string    `json:"month"` // YYYY-MM
+	Generated time.Time `json:"generated"`
+	Complete  bool      `json:"complete"` // the month is over
+	Sample    bool      `json:"sample,omitempty"`
+	// From is the first day of the month there is anything for, as
+	// YYYY-MM-DD. A report stored before it was recorded has none.
+	From      string      `json:"from,omitempty"`
+	Rows      []ReportRow `json:"rows"`
+	Incidents int         `json:"incidents"`
+	LeadCount int         `json:"lead_count"`  // incidents we saw before the vendor's page
+	LeadMed   int         `json:"lead_median"` // median lead, minutes
+	// WorstByTrouble says that the rows' worst days follow worstOf: the most
+	// time in incident, or the most failed checks. A report stored before
+	// it named the day with the lowest uptime.
+	WorstByTrouble bool `json:"worst_by_trouble,omitempty"`
+}
+
+// Label is the month as a heading: "September 2026".
+func (r *Report) Label() string {
+	t, err := time.Parse("2006-01", r.Month)
+	if err != nil {
+		return r.Month
+	}
+
+	return t.Format("January 2006")
+}
+
+// Heading is the month as the report's page names it. A month that is not
+// over is "so far", and a month whose data starts after the 1st says when:
+// "October 2026 so far · data from 6 Oct".
+func (r *Report) Heading() string {
+	h := r.Label()
+	if !r.Complete {
+		h += " so far"
+	}
+
+	if from, err := time.Parse("2006-01-02", r.From); err == nil && from.Day() > 1 {
+		h += " · data from " + from.Format("2 Jan")
+	}
+
+	return h
+}
+
+// WorstNote says how the report chose each row's worst day.
+func (r *Report) WorstNote() string {
+	if r.WorstByTrouble {
+		return "Worst day is the day with the most time in incident, or the most failed checks for services we measure."
+	}
+
+	return "Worst day is the day with the lowest uptime of ours."
+}
+
+// WorstLine is the row's worst-day cell: "11 Dec · 2 h 54 min in incident".
+// A row stored before the reason was kept says the day alone, and a row
+// with no worst day says nothing.
+func (r ReportRow) WorstLine() string {
+	if r.WorstDay == "" || r.WorstWhat == "" {
+		return r.WorstDay
+	}
+
+	return r.WorstDay + " · " + r.WorstWhat
+}
+
+// NoWorst is what a screen reader hears for a row with no worst day.
+func (r ReportRow) NoWorst() string {
+	if r.Incidents == 0 {
+		return "No incidents this month"
+	}
+
+	return "No worst day recorded"
+}
+
+// worstOf picks the day of [start, end) that went worst for a service. With
+// an incident in the month, it is the day with the most time in incident:
+// each incident is split across the UTC days it covers, an open one running
+// until now, and only its part inside the month counts. Without one, for a
+// service whose figures are our own checks or calls, it is the day with the
+// most failed checks, if any failed. A tie goes to the most recent day.
+func worstOf(v *engine.Service, incs []*incident.Incident, ours bool, start, end, now time.Time) (day, what string) {
+	if len(incs) > 0 {
+		in := map[time.Time]time.Duration{}
+
+		for _, inc := range incs {
+			from, to := inc.StartedAt.UTC(), inc.ResolvedAt.UTC()
+			if inc.Open() {
+				to = now.UTC()
+			}
+
+			if to.After(end) {
+				to = end
+			}
+
+			// An incident is a candidate on the day it started, even when it
+			// lasted under a minute.
+			in[from.Truncate(24*time.Hour)] += 0
+
+			for d := from.Truncate(24 * time.Hour); d.Before(to); d = d.Add(24 * time.Hour) {
+				a, b := from, to
+				if a.Before(d) {
+					a = d
+				}
+
+				if next := d.Add(24 * time.Hour); b.After(next) {
+					b = next
+				}
+
+				if b.After(a) {
+					in[d] += b.Sub(a)
+				}
+			}
+		}
+
+		var (
+			best    time.Time
+			longest time.Duration = -1
+		)
+
+		for d, dur := range in {
+			if dur > longest || (dur == longest && d.After(best)) {
+				best, longest = d, dur
+			}
+		}
+
+		return best.Format("2 Jan"), incident.Human(longest) + " in incident"
+	}
+
+	if !ours {
+		return "", ""
+	}
+
+	var (
+		best time.Time
+		most int
+	)
+
+	for _, d := range v.Days {
+		if d.Date.Before(start) || !d.Date.Before(end) || !d.Measured || d.Failed < 1 {
+			continue
+		}
+
+		if d.Failed > most || (d.Failed == most && d.Date.After(best)) {
+			best, most = d.Date, d.Failed
+		}
+	}
+
+	if most == 0 {
+		return "", ""
+	}
+
+	return best.Format("2 Jan"), Count(most, "failed check", "failed checks")
+}
+
+// SourceTag is the small tag a report row shows for its source, with the
+// short clause it says under the pointer. The clause is short because the
+// table card cuts what leaves it; the legend under the table says the rest. The letters are the directory's: O for
+// the official status page, M for a measurement.
+type SourceTag struct{ Letter, Tip, Class string }
+
+// SourceTag gives the tag of the row's source. A row with no source (a report
+// stored before the column existed) has none.
+func (r ReportRow) SourceTag() SourceTag {
+	switch r.Source {
+	case "Official status page":
+		return SourceTag{"O", "Official status page", "bg-official-bg text-official-fg"}
+	case "Our calls":
+		return SourceTag{"M", "Measured by us with real calls", "bg-tint text-accent-dark"}
+	case "Our checks":
+		// Not M: a check that the API server answers runs no model
+		// (measuredByUs). A row stored before Reach existed is one too.
+		return SourceTag{"A", reachTitle + ": no model is run", "bg-tint text-sub"}
+	}
+
+	return SourceTag{}
+}
+
+// HasUptime reports whether the row carries an uptime figure of ours: days of
+// model calls, not of checks that the API server answers.
+func (r ReportRow) HasUptime() bool { return r.Days > 0 && !r.Reach && r.Source != "Our checks" }
+
+// Measured is how many rows carry an uptime figure of ours.
+func (r *Report) Measured() int {
+	n := 0
+
+	for _, row := range r.Rows {
+		if row.HasUptime() {
+			n++
+		}
+	}
+
+	return n
+}
+
+// AnyReach reports whether a row's source is checks that the API server
+// answers, so that the legend explains the tag only when it is there.
+func (r *Report) AnyReach() bool {
+	for _, row := range r.Rows {
+		if row.SourceTag().Letter == "A" {
+			return true
+		}
+	}
+
+	return false
+}
+
+// Reports keeps finished reports in memory. A report for a month still
+// inside the 90-day history is computed from the snapshot; older ones were
+// stored when their month ended.
+type Reports struct {
+	mu     sync.Mutex
+	stored map[string]*Report
+}
+
+// NewReports returns an empty book.
+func NewReports() *Reports { return &Reports{stored: map[string]*Report{}} }
+
+// Put stores a finished report.
+func (r *Reports) Put(rep *Report) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.stored[rep.Month] = rep
+}
+
+// Build computes the report of a month from the snapshot.
+//
+// A row is a provider the site watches: every service with a status, as the
+// home board counts them, so a quiet month is a row and not a gap. A
+// provider is one service, so it is one row, named like its tile. What had
+// trouble comes first, the longest time in incident first; then what we
+// measure; then the rest as the catalog lists it. A month the snapshot holds
+// no day of data and no incident for has no report.
+func Build(s *engine.Snapshot, month string, now time.Time) *Report {
+	start, err := time.Parse("2006-01", month)
+	if err != nil {
+		return nil
+	}
+
+	end := start.AddDate(0, 1, 0)
+	rep := &Report{Month: month, Generated: now.UTC(), Complete: !now.Before(end), Sample: s.Sample, WorstByTrouble: true}
+
+	days := func(v *engine.Service) (n int, mean float64) {
+		sum := 0.0
+
+		for _, d := range v.Days {
+			// Only a day we measured has an uptime: see engine.Day.Measured.
+			if d.Date.Before(start) || !d.Date.Before(end) || !d.Measured {
+				continue
+			}
+
+			n++
+			sum += d.Uptime
+		}
+
+		if n == 0 {
+			return 0, 0
+		}
+
+		return n, sum / float64(n)
+	}
+
+	var (
+		leads []int
+		from  time.Time
+	)
+
+	// first notes the earliest moment of the month there is anything for.
+	first := func(at time.Time) {
+		if from.IsZero() || at.Before(from) {
+			from = at
+		}
+	}
+
+	for _, v := range watched(s) {
+		for _, d := range v.Days {
+			if !d.Date.Before(start) && d.Date.Before(end) && d.Status != status.NoData {
+				first(d.Date)
+
+				break
+			}
+		}
+
+		row := ReportRow{Slug: v.Def.Slug, Name: v.Def.FullName(), Category: v.Def.Category, Source: "Official status page"}
+
+		if n, mean := days(v); n > 0 {
+			row.Days, row.Uptime = n, mean
+
+			// The engine knows what the days are made of (reachOnly).
+			switch {
+			case !reachOnly(v):
+				row.Source = "Our calls"
+			case v.HasO:
+				// The figure is of checks that the server answers, and is
+				// not shown: the row stands on the official page.
+				row.Source, row.Reach = "Official status page", true
+			default:
+				row.Source, row.Reach = "Our checks", true
+			}
+		}
+
+		// A service has one incident at a time, so its incidents never
+		// overlap and each is counted whole.
+		var counted []*incident.Incident
+
+		for _, inc := range s.Incidents {
+			if inc.ServiceID != v.Def.ID || inc.StartedAt.Before(start) || !inc.StartedAt.Before(end) {
+				continue
+			}
+
+			counted = append(counted, inc)
+			row.Incidents++
+			row.Downtime += inc.Duration(now)
+
+			first(inc.StartedAt)
+
+			if m := LeadMinutes(inc); m > 0 {
+				leads = append(leads, m)
+			}
+		}
+
+		ours := row.Source == "Our calls" || row.Source == "Our checks"
+		row.WorstDay, row.WorstWhat = worstOf(v, counted, ours, start, end, now)
+
+		rep.Incidents += row.Incidents
+		rep.Rows = append(rep.Rows, row)
+	}
+
+	// Nothing was held for this month: we were not watching yet.
+	if len(rep.Rows) == 0 || from.IsZero() {
+		return nil
+	}
+
+	rep.From = from.UTC().Format("2006-01-02")
+
+	troubled := func(r ReportRow) bool { return r.Incidents > 0 || (r.HasUptime() && r.Uptime < 0.99995) }
+
+	// rank is the part of the table a row is in: trouble, then what we
+	// measure, then the rest.
+	rank := func(r ReportRow) int {
+		switch {
+		case troubled(r):
+			return 0
+		case r.HasUptime():
+			return 1
+		}
+
+		return 2
+	}
+
+	figure := func(r ReportRow) float64 {
+		if !r.HasUptime() {
+			return 1
+		}
+
+		return r.Uptime
+	}
+
+	// The sort is stable: rows that tie stay in catalog order.
+	sort.SliceStable(rep.Rows, func(i, j int) bool {
+		a, b := rep.Rows[i], rep.Rows[j]
+
+		switch {
+		case rank(a) != rank(b):
+			return rank(a) < rank(b)
+		case rank(a) != 0:
+			return false
+		case a.Downtime != b.Downtime:
+			return a.Downtime > b.Downtime
+		}
+
+		return figure(a) < figure(b)
+	})
+
+	if len(leads) > 0 {
+		sort.Ints(leads)
+		rep.LeadCount, rep.LeadMed = len(leads), leads[len(leads)/2]
+	}
+
+	return rep
+}
+
+// Get returns the report of a month, or nil when there is no data for it.
+func (r *Reports) Get(s *engine.Snapshot, month string, now time.Time) *Report {
+	r.mu.Lock()
+	rep := r.stored[month]
+	r.mu.Unlock()
+
+	if rep != nil {
+		return checkedCalls(s, rep)
+	}
+
+	return Build(s, month, now)
+}
+
+// checkedCalls is a stored report whose "Our calls" rows say so only where
+// the days we still hold show it (I39). A report stored before calls and
+// endpoint checks were told apart called a row "Our calls" when the service
+// had models in the catalog, whether or not a call ran; its figure was then
+// of the checks that the API server answers. Where the history still holds
+// the month and model calls ran on fewer than half of the row's days, the
+// row is what its figure is: endpoint checks, under the official page when
+// the service has one, as Build says it. A month older than the history is
+// shown as stored. The stored report itself is not changed.
+func checkedCalls(s *engine.Snapshot, rep *Report) *Report {
+	start, err := time.Parse("2006-01", rep.Month)
+	if err != nil {
+		return rep
+	}
+
+	end := start.AddDate(0, 1, 0)
+
+	var out *Report
+
+	for i, row := range rep.Rows {
+		if row.Source != "Our calls" || row.Days == 0 {
+			continue
+		}
+
+		v := s.Service(row.Slug)
+		if v == nil || len(v.Days) == 0 || v.Days[0].Date.After(start) {
+			continue
+		}
+
+		calls := 0
+
+		for _, d := range v.Days {
+			if !d.Date.Before(start) && d.Date.Before(end) && d.Calls {
+				calls++
+			}
+		}
+
+		if 2*calls >= row.Days {
+			continue
+		}
+
+		if out == nil {
+			c := *rep
+			c.Rows = append([]ReportRow(nil), rep.Rows...)
+			out = &c
+		}
+
+		out.Rows[i].Source, out.Rows[i].Reach = "Our checks", true
+		if v.HasO {
+			out.Rows[i].Source = "Official status page"
+		}
+	}
+
+	if out == nil {
+		return rep
+	}
+
+	return out
+}
+
+// Months lists the months that have a report, newest first.
+func (r *Reports) Months(s *engine.Snapshot, now time.Time) []string {
+	seen := map[string]bool{}
+
+	r.mu.Lock()
+	for m := range r.stored {
+		seen[m] = true
+	}
+	r.mu.Unlock()
+
+	for i := range 4 {
+		m := now.UTC().AddDate(0, -i, 0).Format("2006-01")
+		if !seen[m] && Build(s, m, now) != nil {
+			seen[m] = true
+		}
+	}
+
+	out := make([]string, 0, len(seen))
+	for m := range seen {
+		out = append(out, m)
+	}
+
+	sort.Sort(sort.Reverse(sort.StringSlice(out)))
+
+	return out
+}
+
+// Load reads the stored reports at boot.
+func (r *Reports) Load(ctx context.Context, db store.DB) error {
+	rows, err := db.QueryContext(ctx, `SELECT month, body FROM reports`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			month string
+			body  []byte
+		)
+
+		if err := rows.Scan(&month, &body); err != nil {
+			return err
+		}
+
+		rep := &Report{}
+		if json.Unmarshal(body, rep) == nil && rep.Month == month {
+			r.Put(rep)
+		}
+	}
+
+	return rows.Err()
+}
+
+// Archive stores last month's report once the month is over. It is called by
+// a daily cron and does nothing when the report is already stored.
+func (r *Reports) Archive(ctx context.Context, db store.DB, s *engine.Snapshot, now time.Time) error {
+	month := now.UTC().AddDate(0, -1, 0).Format("2006-01")
+
+	r.mu.Lock()
+	_, have := r.stored[month]
+	r.mu.Unlock()
+
+	if have {
+		return nil
+	}
+
+	rep := Build(s, month, now)
+	if rep == nil || !rep.Complete {
+		return nil
+	}
+
+	body, err := json.Marshal(rep)
+	if err != nil {
+		return err
+	}
+
+	if _, err := db.ExecContext(ctx, `INSERT IGNORE INTO reports (month, generated_at, body) VALUES (?,?,?)`,
+		month, store.T(rep.Generated), string(body)); err != nil {
+		return err
+	}
+
+	r.Put(rep)
+
+	return nil
+}
+
+func (w *Web) report(ctx *gofr.Context) (any, error) {
+	month := ctx.PathParam("month")
+
+	if month == "" || month == "latest" {
+		months := w.Reports.Months(w.Engine.Snapshot().Public(), w.Now())
+		if len(months) == 0 {
+			return w.fail(ctx, httpx.NotFound("There is no report yet. The first one appears once we have a day of data."))
+		}
+
+		return response.Redirect{URL: "/reports/" + months[0]}, nil
+	}
+
+	return w.public(ctx, "report|"+month, func() (string, *Page, error) {
+		p := w.page("", "", "/reports/"+month)
+
+		rep := w.Reports.Get(p.S, month, p.Now)
+		if rep == nil {
+			return "", nil, httpx.NotFound("There is no report for that month.")
+		}
+
+		p.Title = titled("Reliability report, " + rep.Label())
+		p.Desc = fmt.Sprintf("Reliability of %s in %s, %d %s, and how often we saw them before the official status page.",
+			Count(len(rep.Rows), "Super Intelligence (AI) provider", "Super Intelligence (AI) providers"), rep.Label(), rep.Incidents, plural(rep.Incidents, "incident", "incidents"))
+		p.Nav = "reports"
+		p.crumbs(Crumb{"Reports", p.ReportsHref}, Crumb{rep.Label(), ""})
+		p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
+			"@context": "https://schema.org", "@type": "Dataset",
+			"name":        "Super Intelligence service reliability, " + rep.Label(),
+			"description": p.Desc, "url": p.Canonical, "temporalCoverage": month,
+			"creator":             map[string]any{"@type": "Organization", "name": "OpenSI Health", "url": w.BaseURL},
+			"variableMeasured":    []string{"uptime", "incident count", "downtime", "detection lead time"},
+			"isAccessibleForFree": true,
+		}))
+
+		p.D = map[string]any{"R": rep, "Months": w.Reports.Months(p.S, p.Now), "Monthly": w.monthlyLinks(p.S, rep)}
+
+		return "report", p, nil
+	})
+}
+
+// --- admin -------------------------------------------------------------------
+
+type adminSpend struct {
+	Service string
+	Kind    string
+	Calls   uint32
+	USD     float64
+}
+
+// adminKey is one key whose calls are being refused. It carries the name of
+// the environment variable and never its value: the page is for operators,
+// but a key on a page is a key in a screenshot.
+type adminKey struct {
+	Key      string // the environment variable
+	HTTP     uint16
+	What     string
+	Since    time.Time
+	Monitors int
+	Every    time.Duration
+	Backoff  bool
+}
+
+// adminKeys words the scheduler's refused keys for the admin page.
+func adminKeys(ps []sched.KeyProblem) []adminKey {
+	out := make([]adminKey, 0, len(ps))
+
+	for _, p := range ps {
+		k := adminKey{Key: p.KeyEnv, HTTP: p.HTTP, Since: p.Since, Monitors: p.Monitors, Every: p.Every, Backoff: p.Backoff}
+
+		switch {
+		case p.HTTP == 402:
+			k.What = "payment required: the account has no credit"
+		case p.HTTP == 401 || p.HTTP == 403:
+			k.What = "the key is not accepted"
+		case p.Class == probe.RateLimited:
+			k.What = "rate limited or out of quota"
+		case p.Class == probe.AuthError:
+			k.What = "the key or its account is refused"
+		default:
+			k.What = "the request is refused or cannot be judged (model ID, token limit)"
+		}
+
+		out = append(out, k)
+	}
+
+	return out
+}
+
+type adminDay struct {
+	Day   string
+	Rows  []adminSpend
+	Total float64
+}
+
+func (w *Web) adminViewer(ctx *gofr.Context) (Viewer, any, error) {
+	var v Viewer
+	if w.Viewer != nil {
+		v = w.Viewer(ctx)
+	}
+
+	if !v.SignedIn {
+		return v, response.Redirect{URL: "/signin"}, nil
+	}
+
+	// A signed-in visitor who is not on the allow list is told the page does
+	// not exist rather than that it is forbidden.
+	if !v.Admin {
+		page, err := w.fail(ctx, httpx.NotFound("There is nothing here."))
+
+		return v, page, err
+	}
+
+	return v, nil, nil
+}
+
+func (w *Web) admin(ctx *gofr.Context) (any, error) {
+	v, page, err := w.adminViewer(ctx)
+	if page != nil || err != nil {
+		return page, err
+	}
+
+	p := w.page(titled("Admin"), "", "/admin")
+	p.Viewer, p.Nav = v, "admin"
+
+	b := w.Config.Get()
+	now := p.Now
+
+	data := map[string]any{
+		"ProfileName": b.Cost.Cost.Profile, "Profile": b.Cost.Active(), "Budget": b.Cost.Cost.DailyBudgetUSD,
+		"Loaded": b.LoadedAt, "Source": b.Source, "Flags": b.Cost.Flags, "Adaptive": b.Cost.Adaptive,
+		"Services": len(b.Catalog.Services), "Monitors": len(b.Catalog.Monitors), "Simulated": w.Simulated,
+		"Reloaded": httpx.From(ctx).Query.Get("reloaded"), "Region": w.Region,
+		// What an instance without a scheduler, a writer or account numbers
+		// still has to give the template.
+		"SpendToday": 0.0, "Used": 0.0, "Guard": "off", "Dispatched": 0, "Pending": 0, "Users": 0, "MRR": 0.0,
+	}
+
+	if at, rerr := w.Config.LastReload(); !at.IsZero() {
+		data["LastReload"] = at
+
+		if rerr != nil {
+			data["ReloadErr"] = rerr.Error()
+		}
+	}
+
+	name := func(id uint32) string {
+		if s := b.Catalog.ServiceByID(id); s != nil {
+			return s.Name
+		}
+
+		return fmt.Sprintf("#%d", id)
+	}
+
+	if w.Sched != nil {
+		hb := w.Sched.Heartbeat()
+		total, rows := w.Sched.Guard().Today(now)
+		state := w.Sched.Guard().State(b.Cost, now)
+
+		var (
+			today  []adminSpend
+			byKind = map[string]uint32{}
+		)
+
+		for _, r := range rows {
+			today = append(today, adminSpend{Service: name(r.Service), Kind: r.Kind, Calls: r.Calls, USD: r.USD})
+			byKind[r.Kind] += r.Calls
+		}
+
+		type burst struct {
+			Service, Reason string
+			Since           time.Time
+		}
+
+		var bursts []burst
+		for _, x := range w.Sched.Adaptive().Bursts(now, b.Cost.Adaptive) {
+			bursts = append(bursts, burst{name(x.Service), x.Reason, x.Since})
+		}
+
+		kinds := sortedKeys(byKind)
+		calls := make([]adminSpend, 0, len(kinds))
+
+		for _, k := range kinds {
+			calls = append(calls, adminSpend{Kind: k, Calls: byKind[k]})
+		}
+
+		used := 0.0
+		if b.Cost.Cost.DailyBudgetUSD > 0 {
+			used = total / b.Cost.Cost.DailyBudgetUSD
+		}
+
+		data["Heartbeat"], data["HeartbeatOK"] = hb, !hb.IsZero() && now.Sub(hb) <= engine.HeartbeatLimit
+		data["SpendToday"], data["SpendRows"], data["Guard"], data["Used"] = total, today, state.String(), used
+		data["GuardBad"] = state != sched.GuardNormal
+		data["Calls"], data["Bursts"], data["Dispatched"] = calls, bursts, w.Sched.LastDispatched()
+		data["KeyProblems"] = adminKeys(w.Sched.KeyProblems(now))
+	}
+
+	// What this instance can do and who is waiting for what it cannot do yet.
+	if w.Launch != nil {
+		if switches, waiting, lerr := w.Launch(ctx); lerr == nil {
+			data["Switches"], data["Waitlist"] = switches, waiting
+		} else {
+			ctx.Logger.Errorf("admin: capabilities and waitlist: %v", lerr)
+		}
+	}
+
+	if w.Writer != nil {
+		last, pending, dropped, werr := w.Writer.Status()
+		data["FlushAt"], data["Pending"], data["Dropped"] = last, pending, dropped
+
+		if werr != nil {
+			data["FlushErr"] = werr.Error()
+		}
+	}
+
+	if w.Store != nil {
+		// /admin is the one page that reads MySQL on request: it is private,
+		// rare, and wants the persisted truth rather than the snapshot.
+		if rows, serr := w.Store.Spend(ctx, now.AddDate(0, 0, -7)); serr == nil {
+			var days []adminDay
+
+			for _, r := range rows {
+				if len(days) == 0 || days[len(days)-1].Day != r.Day {
+					days = append(days, adminDay{Day: r.Day})
+				}
+
+				d := &days[len(days)-1]
+				d.Rows = append(d.Rows, adminSpend{Service: name(r.Service), Kind: r.Kind, Calls: r.Calls, USD: r.USD})
+				d.Total += r.USD
+			}
+
+			data["Days"] = days
+		}
+	}
+
+	if w.Admin != nil {
+		if users, mrr, byPlan, aerr := w.Admin(ctx); aerr == nil {
+			data["Users"], data["MRR"], data["ByPlan"], data["PlanNames"] = users, mrr, byPlan, sortedKeys(byPlan)
+		}
+	}
+
+	var open []*incident.Incident
+
+	for _, inc := range p.S.Incidents {
+		if inc.Open() {
+			open = append(open, inc)
+		}
+	}
+
+	data["Open"] = open
+	p.D = data
+
+	return w.private(ctx, "admin", p)
+}
+
+func (w *Web) adminReload(ctx *gofr.Context) (any, error) {
+	v, page, err := w.adminViewer(ctx)
+	if page != nil || err != nil {
+		return page, err
+	}
+
+	ex := httpx.From(ctx)
+	if v.CSRF == "" || !httpx.Equal(ex.Form.Get("csrf"), v.CSRF) {
+		return w.fail(ctx, httpx.Forbidden("This form has expired. Go back, refresh and try again."))
+	}
+
+	// The scheduler picks the new intervals up at the next minute; a config
+	// that does not validate is refused and the running one is kept.
+	if err := w.Config.Reload(); err != nil {
+		ctx.Logger.Errorf("config reload refused, keeping the running config: %v", err)
+
+		return response.Redirect{URL: "/admin?reloaded=failed"}, nil
+	}
+
+	w.Engine.Invalidate()
+
+	return response.Redirect{URL: "/admin?reloaded=ok"}, nil
+}

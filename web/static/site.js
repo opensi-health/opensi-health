@@ -1,0 +1,151 @@
+/* Progressive enhancement only: every page works without this.
+   A file, not an inline script: the Content-Security-Policy allows scripts by
+   where they come from (internal/web/csp.go), and nothing inline. */
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-copy]');
+  if (!b) return;
+  var done = b.getAttribute('data-done') || 'Copied';
+  /* Only a write that happened is called done. A refused one leaves the button as it was. */
+  try { navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () { b.textContent = done; }, function () {}); } catch (err) {}
+});
+
+/* The live refresh replaces a block of the page every 30 seconds. What the
+   visitor typed into a field of that block, and a disclosure they opened in
+   it, are put back afterwards. Fields and disclosures are found by their id. */
+var kept = null;
+document.addEventListener('htmx:beforeSwap', function (e) {
+  var t = e.detail && e.detail.target;
+  if (!t || !t.querySelectorAll) return;
+  kept = { open: [], typed: {} };
+  t.querySelectorAll('details[id]').forEach(function (d) { if (d.open) kept.open.push(d.id); });
+  t.querySelectorAll('input[id]').forEach(function (i) { if (i.type !== 'hidden' && i.value) kept.typed[i.id] = i.value; });
+});
+document.addEventListener('htmx:afterSwap', function () {
+  if (!kept) return;
+  kept.open.forEach(function (id) { var d = document.getElementById(id); if (d && d.tagName === 'DETAILS') d.open = true; });
+  Object.keys(kept.typed).forEach(function (id) { var i = document.getElementById(id); if (i && i.tagName === 'INPUT' && !i.value) i.value = kept.typed[id]; });
+  kept = null;
+});
+
+/* A tooltip inside a table card stays in the part of the card that is on
+   screen: the card scrolls sideways and cuts what leaves it. The stylesheet
+   wraps the tooltip and opens it above its tag, to the right. This moves it:
+   --tip-x is where its left edge goes, measured from the tag's, --tip-max is
+   the room there is, and tip-under opens it below when the card has no room
+   above. */
+function placeTip(e) {
+  var el = e.target && e.target.closest && e.target.closest('.table-wrap .tip');
+  if (!el) return;
+  var card = el.closest('.table-wrap'), c = card.getBoundingClientRect(), r = el.getBoundingClientRect();
+  var left = Math.max(c.left + card.clientLeft, 0) + 4;
+  var right = Math.min(c.left + card.clientLeft + card.clientWidth, document.documentElement.clientWidth) - 4;
+  el.classList.remove('tip-under');
+  el.style.setProperty('--tip-max', Math.max(right - left, 0) + 'px');
+  el.style.setProperty('--tip-x', '0px');
+  /* The box is there to measure once the pointer is on the tag. Before
+     that, the widest it can be keeps it inside. */
+  var tip = getComputedStyle(el, '::after'), w = parseFloat(tip.width) || 260, h = parseFloat(tip.height) || 0;
+  var from = r.left + el.clientLeft;
+  el.style.setProperty('--tip-x', (Math.max(left, Math.min(from, right - w)) - from) + 'px');
+  if (r.top - 8 - h < Math.max(c.top + card.clientTop, 0)) el.classList.add('tip-under');
+}
+document.addEventListener('mouseover', placeTip);
+document.addEventListener('focusin', placeTip);
+/* The live region refetches the whole page every 30 seconds. A tab the
+   visitor cannot see does not need it: a background tab was asking for over
+   100 KB twice a minute, for nobody. The poll is dropped while the tab is
+   hidden and one refresh is asked for the moment it comes back, so what the
+   visitor sees on returning is current.
+
+   A filter on hx-trigger ("every 30s [condition]") would be the shorter way,
+   but htmx compiles it with the Function constructor and this site's
+   Content-Security-Policy has no unsafe-eval. This does the same from a file
+   the policy already allows. */
+document.addEventListener('htmx:beforeRequest', function (e) {
+  if (!document.hidden) return;
+  var elt = e.detail && e.detail.elt;
+  if (!elt || !elt.getAttribute) return;
+  /* Only the timed refresh. A click, a form or anything the visitor asked
+     for is never cancelled. */
+  if ((elt.getAttribute('hx-trigger') || '').indexOf('every ') === 0) e.preventDefault();
+});
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) return;
+  document.querySelectorAll('[hx-trigger^="every "]').forEach(function (elt) {
+    elt.dispatchEvent(new CustomEvent('live-refresh'));
+  });
+});
+
+/* The provider search box. The page carries the list of providers
+   (partials.html, "provider-options"); this shows the ones that match what
+   the visitor typed, under the box, in the site's own style. A choice fills
+   the box and sends the form, which is what typing the name and pressing
+   Enter already did. Without this file the box keeps the browser's own list. */
+document.querySelectorAll('.combo').forEach(function (box) {
+  var input = box.querySelector('input');
+  var list = box.querySelector('[role="listbox"]');
+  if (!input || !list) return;
+  var items = Array.prototype.slice.call(list.children);
+  var active = -1;
+  input.removeAttribute('list');
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', list.id);
+  input.setAttribute('aria-expanded', 'false');
+  function shown() { return items.filter(function (li) { return !li.hidden; }); }
+  function clear() {
+    items.forEach(function (li) { li.setAttribute('aria-selected', 'false'); });
+    active = -1;
+  }
+  function mark(i) {
+    var s = shown();
+    clear();
+    if (!s.length) return;
+    active = (i + s.length) % s.length;
+    s[active].setAttribute('aria-selected', 'true');
+    s[active].scrollIntoView({ block: 'nearest' });
+  }
+  function close() {
+    list.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    clear();
+  }
+  function open() {
+    var q = input.value.trim().toLowerCase();
+    var n = 0;
+    items.forEach(function (li) {
+      var hit = !q || li.getAttribute('data-name').toLowerCase().indexOf(q) >= 0;
+      li.hidden = !hit;
+      if (hit) n++;
+    });
+    clear();
+    list.hidden = n === 0;
+    input.setAttribute('aria-expanded', String(n > 0));
+  }
+  function pick(li) {
+    input.value = li.getAttribute('data-value');
+    close();
+    if (input.form.requestSubmit) input.form.requestSubmit(); else input.form.submit();
+  }
+  input.addEventListener('focus', open);
+  input.addEventListener('input', open);
+  input.addEventListener('blur', close);
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (list.hidden) open();
+      mark(e.key === 'ArrowDown' ? active + 1 : (active < 0 ? -1 : active - 1));
+    } else if (e.key === 'Enter' && active >= 0 && !list.hidden) {
+      e.preventDefault();
+      pick(shown()[active]);
+    } else if (e.key === 'Escape') {
+      close();
+    }
+  });
+  /* mousedown, not click: a click comes after the blur that closes the list. */
+  list.addEventListener('mousedown', function (e) {
+    e.preventDefault();
+    var li = e.target.closest('li');
+    if (li) pick(li);
+  });
+});

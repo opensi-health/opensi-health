@@ -1,0 +1,46 @@
+package catalog
+
+import "testing"
+
+// I25: a status page shared by several products is read for the service's
+// own product, and a link to it says whose page it is. Cursor and xAI's API
+// share status.x.ai; OpenRouter reads its own page.
+func TestI25ASharedPageIsReadPerProductAndLabelledAsShared(t *testing.T) {
+	c := embedded(t)
+
+	target := func(slug string) string {
+		for _, m := range c.Service(slug).Monitors {
+			if m.Mode == ModeOfficial {
+				return m.Target
+			}
+		}
+
+		t.Fatalf("%s has no official monitor", slug)
+
+		return ""
+	}
+
+	for slug, want := range map[string]string{
+		"cursor":     "https://status.x.ai/feed.xml#component=Grok%20Build",
+		"xai":        "https://status.x.ai/feed.xml#component=Grok%20API",
+		"openrouter": "https://status.openrouter.ai/history.rss",
+	} {
+		if got := target(slug); got != want {
+			t.Errorf("%s reads %s, want %s", slug, got, want)
+		}
+	}
+
+	if got := c.Service("cursor").OfficialLink(); got != "Official status page (status.x.ai, shared with xAI)" {
+		t.Errorf("Cursor's link says %q", got)
+	}
+
+	if got := c.Service("claude-code").OfficialLink(); got != "Official status page (status.claude.com, shared with Anthropic)" {
+		t.Errorf("Claude Code's link says %q", got)
+	}
+
+	for _, slug := range []string{"xai", "openrouter"} {
+		if got := c.Service(slug).OfficialLink(); got != "Official status page" {
+			t.Errorf("%s's own page is linked as %q", slug, got)
+		}
+	}
+}

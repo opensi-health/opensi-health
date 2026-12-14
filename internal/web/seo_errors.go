@@ -1,0 +1,148 @@
+package web
+
+import (
+	"strings"
+
+	"gofr.dev/pkg/gofr"
+
+	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/engine"
+)
+
+// The errors family: /errors/{slug}. "{name} error" is the third largest
+// question people ask a search engine about a provider, after "{name}
+// status" and "{name} down" (Google Trends, 12 months, read 2026-10-08:
+// status 37, down 23, error 16). A person with an error in hand has two
+// questions: what does this code mean, and is it me or them. The page
+// answers the first from the HTTP standard and the second from the live
+// reading. It states nothing about a provider that is not a measurement or
+// the standard meaning of a status code.
+
+// ErrorCode is one row of the table of codes.
+type ErrorCode struct {
+	Code, Name, Means, Do string
+	// Theirs is true when the code says the fault is on the provider's side.
+	Theirs bool
+}
+
+// httpCodes is what each status code means in the HTTP standard (RFC 9110;
+// 429 is RFC 6585), in the order a caller meets them.
+var httpCodes = []ErrorCode{
+	{"400", "Bad request", "The request is not one the service can read: a field is missing, has the wrong type, or is too large.", "Read the message in the body of the answer. Sending the same request again gives the same error.", false},
+	{"401", "Unauthorized", "The key or the sign-in is missing, wrong or no longer valid.", "Check the key and how it is sent. Create a new one if it was revoked.", false},
+	{"403", "Forbidden", "The key is valid and may not do this: the plan, the region or the permission does not allow it.", "Check what the key and the account may use.", false},
+	{"404", "Not found", "The address, or the model named in the request, does not exist for this account.", "Check the address and the exact name of the model.", false},
+	{"429", "Too many requests", "A limit was reached: requests or tokens in a minute, or the credit of the account.", "Wait as long as the Retry-After header says, then try again with a growing pause. If it does not pass, look at the limits of the account.", false},
+	{"500", "Internal server error", "The service failed while it handled the request.", "Try again after a short pause. If it goes on, it is an incident on their side.", true},
+	{"502", "Bad gateway", "A server in front of the service got no valid answer from the one behind it.", "Try again after a short pause.", true},
+	{"503", "Service unavailable", "The service cannot take the request now: it is overloaded or under maintenance.", "Try again with a growing pause, and look at the status below.", true},
+	{"504", "Gateway timeout", "A server in front of the service waited too long for the one behind it.", "Try again. A long request may need streaming or a smaller size.", true},
+}
+
+// anthropic529 is the one code outside the standard that this site states,
+// as Anthropic documents it (platform.claude.com/docs/en/api/errors, read
+// 2026-10-08: "529 - overloaded_error: The API is temporarily overloaded").
+var anthropic529 = ErrorCode{"529", "Overloaded", "Anthropic’s own code: the API is temporarily overloaded, under high traffic from all users.", "Try again with a growing pause. It is not about your account.", true}
+
+func errorCodes(v *engine.Service) []ErrorCode {
+	out := append([]ErrorCode{}, httpCodes...)
+	if v.Def.Slug == "anthropic" {
+		out = append(out, anthropic529)
+	}
+
+	return out
+}
+
+// errorsOf reports whether a service has an errors page: one with a status
+// source. Of a service that is "coming soon" we cannot say whether it fails.
+func errorsOf(v *engine.Service) bool {
+	return present(v) && !noSource(v)
+}
+
+func (w *Web) errorPaths(s *engine.Snapshot) []string {
+	var out []string
+
+	for _, v := range s.Services {
+		if errorsOf(v) {
+			out = append(out, "/errors/"+v.Def.Slug)
+		}
+	}
+
+	return out
+}
+
+func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
+	slug := ctx.PathParam("slug")
+
+	v, main := w.subject(slug)
+	if v == nil || !errorsOf(v) {
+		return w.fail(ctx, unknownService(slug))
+	}
+
+	if main != slug {
+		return w.moved(ctx, "/errors/"+main)
+	}
+
+	return w.public(ctx, "errors|"+slug, func() (string, *Page, error) {
+		path := "/errors/" + main
+		p := w.page("", "", path)
+
+		v := p.S.Service(main)
+		name, short := v.Def.Name, v.Def.ShortName()
+		asked := theName(name)
+
+		p.Title = titled(name+" errors: what each code means", name+" errors explained", name+" errors")
+		p.Desc = name + " errors explained: 429, 500, 503 and more, with a live Super Intelligence (AI) check of whether " + name + " is failing now."
+		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
+		p.Nav, p.Live, p.LiveURL = "status", true, path
+		p.Service = v.Def.Slug
+		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{name, "/status/" + v.Def.Slug}, Crumb{"Errors", ""})
+
+		answer := Answer(v, p.S.MonitoringDegraded)
+		detail := answerDetail(v, p.Now, p.S.MonitoringDegraded)
+		codes := errorCodes(v)
+
+		// Which side a code points at, said once, in words.
+		var theirs, yours []string
+
+		for _, c := range codes {
+			if c.Theirs {
+				theirs = append(theirs, c.Code)
+			} else {
+				yours = append(yours, c.Code)
+			}
+		}
+
+		sides := "A code from " + list(yours) + " is about the request, the key or a limit of your account, and the same request fails again until that changes. " +
+			"A code from " + list(theirs) + " is a fault on the side of " + asked + ", and trying again later can pass."
+
+		faq := []QA{
+			{"Is it " + asked + " or my request?", sides + " Right now: " + answer + ". " + detail},
+			{"What does " + name + " error 429 mean?", httpCodes[4].Means + " " + httpCodes[4].Do},
+			{"What does " + name + " error 500 or 503 mean?", httpCodes[5].Means + " " + httpCodes[7].Means + " " + httpCodes[7].Do},
+			{"Why do I get " + name + " error 401?", httpCodes[1].Means + " " + httpCodes[1].Do},
+		}
+
+		if v.Def.Slug == "anthropic" {
+			faq = append(faq, QA{"What does " + name + " error 529 mean?", anthropic529.Means + " " + anthropic529.Do})
+		}
+
+		p.JSONLD = append(p.JSONLD, JSONLD(faqLD(faq)))
+
+		p.D = map[string]any{
+			"V": v, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "FAQ": faq,
+			"Links": w.familyLinks(p.S, v, p.Now), "App": v.Def.Category == catalog.CatApp,
+		}
+
+		return "errors", p, nil
+	})
+}
+
+// list joins codes as a sentence does: "400, 401 or 403".
+func list(s []string) string {
+	if len(s) < 2 {
+		return strings.Join(s, "")
+	}
+
+	return strings.Join(s[:len(s)-1], ", ") + " or " + s[len(s)-1]
+}

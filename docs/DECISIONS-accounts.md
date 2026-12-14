@@ -1,0 +1,522 @@
+# Accounts, billing and alerting decisions
+
+Everything in `internal/account`, `internal/notify`, `internal/store/{account,notify}_repo.go`
+and `web/templates/app_*.html` that rests on a choice, an assumption or a
+guess. Written **2026-10-04**. Nothing here was run against MySQL, Stripe,
+Razorpay, Resend, Google, Slack, X or Bluesky: the SQL was exercised through
+sqlmock and every external API through a local fake.
+
+## 1. Not verified (read these first)
+
+| # | What | Why it matters | How to settle it |
+|---|------|----------------|------------------|
+| 1 | **No statement has run on real MySQL.** sqlmock checks the text and the arguments, not the syntax or the column types. The ones most worth a look: `DATE_SUB(?, INTERVAL p.every_s SECOND)` in `DuePrivateTargets`, the correlated `COUNT(DISTINCT …)` in `MatchingRules`, `IF(? = '', customer_id, ?)` in `UpsertSubscription`, and scanning `secret_enc IS NOT NULL` into a Go `bool`. Two later statements are an exception: the seat subquery `seatPosition` (in `SessionByID`, `Members`, `Memberships`) and the multi-table `UPDATE` in `SwitchSessionTeam` run on the smoke suite's MySQL in `smoke/team_test.go`. | A syntax or type error surfaces only at run time. | The MySQL integration run. |
+| 2 | **Stripe request and event shapes are from memory.** Checkout Session form fields (`line_items[0][price]`, `subscription_data[metadata][…]`, `client_reference_id`), the events handled (`checkout.session.completed`, `customer.subscription.created/updated/deleted`) and where `current_period_end` sits (top level or per item; both are read). The signature scheme (`t=…,v1=…`, HMAC-SHA256 over `t.payload`) is pinned against an `openssl` vector, not against a real Stripe delivery. | A renamed field means checkout fails or a webhook is acknowledged without effect. | Stripe CLI: `stripe trigger` against a test-mode endpoint. |
+| 3 | **Razorpay is from memory too:** `POST /v1/subscriptions` with `plan_id`, `total_count`, `notes`; the `short_url` in the answer; the webhook payload path `payload.subscription.entity`; the `X-Razorpay-Event-Id` header; the status names. `total_count` is set to 60 monthly cycles because Razorpay requires a finite count. | Same as above. After 60 cycles the subscription completes and the team returns to Free. | A test-mode subscription. |
+| 4 | **X posting needs an OAuth 2.0 user-context token** with `tweet.write`; an app-only bearer token cannot post. `X_API_TOKEN` is used as a bearer as given, with no refresh. Endpoint: `POST https://api.x.com/2/tweets`. | A user token expires (about two hours without refresh); posting would then fail and be recorded as failed. | Decide whether to add the refresh flow or use OAuth 1.0a. |
+| 5 | **Bluesky** `createSession` then `createRecord` on `bsky.social`, with a link facet. Unverified against the live service. | A wrong record shape is refused. | One post from a test account. |
+| 6 | **Resend** `POST https://api.resend.com/emails` with `from`, `to[]`, `subject`, `text`. | Sign-in mail would not send. | One real send. |
+| 7 | **Google ID token claims are read without verifying the signature.** See section 3. | Sound only for a token taken from the token endpoint's response. | Design choice, not a gap; do not reuse `googleClaims` for a token from anywhere else. |
+| 8 | **Private probes were checked only against a fake prober.** The monitor built from a stored target sets `Kind`, `Mode`, `Target`, `BaseURL`, `KeyEnv`, `Tier`; `Auth` is left empty (bearer). | A kind that needs another field probes wrongly. | Run one private probe per kind with a real key. |
+| 9 | Framework behaviour relied on, read in the framework source (v1.62.0, `http/responder.go`): a `response.File` returned beside an error is written with the error's `StatusCode()` (`getStatusCodeForSpecialResponse`); `response.Redirect` answers 303 to a POST and 302 to a GET (`handleRedirect`). | Error pages and post-redirect-get depend on both. | Re-read after any framework bump. |
+
+## 2. Plans (`internal/account/entitlements.go`)
+
+This file is the only place a plan is interpreted. Everything else calls
+`LimitsFor` or a `Can*` function.
+
+| Decision | Why |
+|----------|-----|
+| `Unlimited = -1`, not `0`. | Zero is a real limit: Free has zero private probes. A zero that meant "no limit" would hand Free unlimited probes. |
+| Free history is **7 days**. | Not in the pricing table. Assumed; change one number. |
+| Free has **0 keyed API calls**, so Free cannot create an API key. | The table gives API calls only from Pro up. The public, unkeyed API is outside this package. |
+| Pro has **1 seat**; Team 10; Enterprise unlimited. | The table names seats only for Team. |
+| An unknown plan string is Free. | A typo in `teams.plan` must never grant a paid feature. |
+| "Email alerts for 3 services" counts **distinct services**, not rules. | A status rule and a drift rule for one service use one allowance. |
+| A downgrade keeps every row. Alert rules, channels and private probes beyond the new plan's allowance stay stored and go quiet (`AlertActive`, `PrivateProbeActive`, `CanUseChannel` are asked at send and run time). | Nothing is deleted on a failed payment, and an upgrade restores everything. |
+| **Seats after a downgrade.** A team has `SeatLimit(plan)` usable seats, held in one order: the owner, then members by the time they joined, then by user ID (`store.seatPosition`). A member whose seat is beyond the limit cannot act in the team (`SeatActive`); the owner always can. The membership rows stay, so the same members are back the moment the plan includes their seat. | "Members downgraded as well": a team that stops paying for ten seats must not keep ten people working in it. Oldest first is the only order that does not reshuffle when someone is invited. An owner locked out of their own team could not upgrade it. |
+| The seat rule is enforced in one place, `Auth.Lookup`, which every handler's session comes from. The plan and the seat are read by the same statement as the session (`SessionByID`), so the request after a plan change already sees it. A session found on a seat that is over the limit is moved to the team `defaultTeam` picks (`Auth.fallBack`) and gets a new CSRF token. | Not per handler: a handler added later cannot forget it. The move is stored, so the session does not jump back by itself when the team upgrades; the switcher offers the team again. |
+| A POST that arrives on the request that moved the session is refused (`Handlers.posted`, `Session.LostSeat`), and a form of the old page fails the CSRF check afterwards. | The form was written for the other team's page. Carrying it out in the team the session fell back to would create a key or an alert the visitor never asked for. |
+| Someone with no other team who loses their seat gets a personal team, exactly as on a first sign-in (`Auth.home`). Its creation is serialised by a mutex in `Auth`. | No page for "you have no team". **Per instance:** two instances could each create one for the same person in the same moment. |
+| The seat rule does not touch API keys, alert rules, channels or private probes. They belong to the team, not to the member who made them (`APIKeyByHash` joins only `teams`). | A key in a CI system must not die because its maker's seat did. **Consequence:** an email alert channel a member added keeps mailing that member while their seat is over the limit; the owner can remove it. |
+| The invite form refuses at the seat limit as before (`CanAddSeat` on `CountMembers`), counting every member, over the limit or not. | |
+| "Instant" alerts are not a separate tier. Free alerts are sent at the same moment as paid ones. | No delay was specified. |
+| `Refusal` carries status 403 and a sentence naming the plan that lifts the limit. | The dashboard shows it as written. |
+
+## 3. Sign-in and sessions
+
+| Decision | Why |
+|----------|-----|
+| Opening the magic link (`GET /auth/magic`) only checks it (`MagicLinkUsable`, a `SELECT`). It keeps the token in an HttpOnly cookie scoped to `/auth/magic/confirm` for 15 minutes and redirects there; `POST /auth/magic/confirm` ("Sign in") uses it. | Work mail scanners (Outlook Safe Links and similar) open every link before the person does; a link spent on opening would be gone. The confirm page's address holds no token, so the analytics it loads and the `Referer` cannot carry it; the redirect itself sends `Referrer-Policy: no-referrer`. The POST checks `SameOrigin`. |
+| Single use is one `UPDATE … WHERE used_at IS NULL AND expires_at > ?`. | Of two concurrent requests exactly one changes the row. |
+| Limits: 10 link requests per IP and 3 per email, per 15 minutes, in memory. | Per instance; a second instance doubles them. |
+| The answer to `POST /signin` is the same whether or not the address has an account. | No account enumeration. |
+| `POST /signin` and `POST /newsletter` check `SameOrigin` instead of a CSRF token. | Nobody is signed in yet, and the newsletter form sits on cached pages. |
+| Google: authorization-code flow with `state` and PKCE (S256); both live in a 10-minute HTTP-only cookie scoped to `/auth`. The ID token's claims are read from the token endpoint's response **without signature verification**, and `iss`, `aud`, `exp`, `sub` and `email_verified` are checked. | OpenID Connect Core 3.1.3.7: a token received directly from the token endpoint over TLS, in a request authenticated with the client secret, may be validated by the channel instead of the signature. This keeps JWKS fetching and an RSA dependency out. |
+| A Google sign-in whose verified email matches an existing account is linked to it. | One person, one account. |
+| The session cookie is `opensi_session`: 32 random bytes, HTTP-only, `SameSite=Lax`, `Secure` when `BASE_URL` is https, 30 days. The table holds SHA-256 of it. | A database read yields nothing replayable. |
+| The session lookup joins `team_members`. | Removing someone's seat row ends their session with it. (A seat that is merely over the plan's limit does not end the session; see section 2.) |
+| **Where a session starts** (`defaultTeam`, used by `Auth.signIn` through `Auth.home`): the person's own team first; with no team of their own, the team they joined first (lower team ID on a tie). Only a team whose plan includes their seat counts; with none, a personal team is created. `Store.DefaultTeam` is gone: the store lists (`Memberships`), the rule is in one Go function. | An invitation can never take anyone away from their own team, and a second invitation cannot move an invited person out of the team they already work in. Before, a membership as `member` won and the personal team became unreachable. |
+| **Team switcher.** Someone in more than one team sees "Your teams" on `/app` (`Auth.Teams`): each team, their role, its plan, and a button per other team. With one team nothing is shown. `POST /app/team/switch` (`Handlers.TeamSwitch`, `Auth.SwitchTeam`) moves **this session only**: `Store.SwitchSessionTeam` is one `UPDATE` that joins `team_members` on the session's own user, so a team the person has no seat row in changes nothing. | A switch is per session so that a phone and a laptop can be in different teams, and so that nobody else's session is affected. |
+| A switch replaces the session's CSRF token. | A form rendered for the old team (another tab) cannot be submitted into the new one; it gets the usual "That form has expired" page. |
+| A team ID the person does not belong to, one that does not exist, and a value that is not an ID all get the same 403 page (`ErrNotMember`). A team whose plan does not include their seat gets a 403 with the reason (`seatReason`). | The switcher cannot be used to find out which team IDs exist. |
+| The invitation mail has two wordings (`Handlers.invite`): an address that already has a team is told that nothing changes for it and to choose the new team under "Your teams". | A new address has one team and no switcher, so the mail must not send them looking for one. |
+| `CreateTeam` is two statements without a transaction. | `store.DB` has no `BeginTx`. A crash between them leaves a team with no member, which nothing reads. |
+
+## 4. Credentials
+
+| Decision | Why |
+|----------|-----|
+| `ENCRYPTION_KEY` unset gives a nil `*Cipher`, which refuses with `ErrNoKey`. A malformed key is logged and treated as unset. There is no default key. | Slack, webhook and private-probe forms are replaced by a notice; nothing crashes. |
+| `ENCRYPTION_KEY` is a 32-byte key (64 hex characters or base64), used as it is, or a passphrase of at least 32 characters with at least 10 different characters, from which the key is `HKDF-SHA256(passphrase, info "opensi.health ENCRYPTION_KEY v1")`. A value of only hex digits that is not 64 long is refused, not read as a passphrase. | A passphrase can be made and pasted from a phone's password manager, with no terminal. A random 32-character password has far more than 128 bits, so no slow password hash is needed. A mistyped hex key must not quietly become a different key. The derivation is pinned by a test: changing it would make stored credentials unreadable. |
+| Ciphertext is `nonce ‖ AES-256-GCM(plaintext)`, fresh nonce per seal. No key ID is stored. | **Rotating the key makes existing rows unreadable**; they would have to be re-entered. |
+| A Slack or webhook channel stores `{"url","secret"}` sealed in `secret_enc`; `target` holds the host and the last four characters. | Write-only in the UI. |
+| An email channel always goes to the signed-in person's own address. | A free-text address would let anyone aim alert mail at a stranger. |
+| A webhook with no secret gets a generated one, shown once on the answering page. | The same "shown once" path as a new API key. |
+
+## 5. Billing
+
+| Decision | Why |
+|----------|-----|
+| The plan comes from the **price or plan ID** on the subscription, mapped through the env IDs. Metadata is a fallback only for a self-serve plan. | A webhook can never grant Enterprise or a plan with no configured price. |
+| `past_due` (Stripe) and `pending` (Razorpay) keep the paid plan. | The provider retries and tells us when it gives up. |
+| `canceled`, `unpaid`, `incomplete_expired`, `completed`, `expired`, `halted`, `paused` return the team to Free. The subscription row keeps the plan that was bought. | |
+| The event is inserted into `billing_events` first. If applying it fails, the row is deleted again and the handler answers 500. | A duplicate is acknowledged with 200 and does nothing; a failed delivery is retried by the provider instead of being swallowed as a duplicate. |
+| A Razorpay delivery is identified by the hash of its signed body in `Billing.HandleRazorpay`, never by `X-Razorpay-Event-Id`. | The header is outside the signature, so a captured body replayed under a new ID would be applied again. A redelivery is byte-identical. |
+| No webhook secret means every webhook is refused. | An unset secret must not mean "signed with the empty key". |
+| Events are applied in arrival order, with one exception: while a team's subscription is paying, a non-paying event about a *different* subscription (another provider or another external ID) is ignored in `Billing.apply`. | A team has one subscription row, so an abandoned first checkout expiring a day later must not end the plan the team pays for. **An out-of-order delivery for the same subscription can still leave an older status in place** until the next event. |
+| A team with a paying subscription cannot start a second checkout. There is no plan change, cancellation or customer portal in the app. | A second checkout would bill twice. Changes go through the provider's dashboard. |
+| Only the team owner can check out. `GET /app/billing/checkout` creates the session and redirects, only to an `https` URL. Without a `provider` parameter, `Billing.Checkout` uses the first configured provider that sells the plan (Stripe before Razorpay). | The pricing page links to a plan and names no provider. |
+
+## 6. API keys and metering
+
+| Decision | Why |
+|----------|-----|
+| A key is `opensi_` + 24 random bytes in hex. The table holds SHA-256 and a 12-character prefix. | The prefix makes a leaked key recognisable. |
+| `Allow` touches memory only. `Flush` writes the deltas and `last_used_at`. | No write on the request path. |
+| Counts are **per instance**. | With two instances a team can use up to twice the quota between flushes of the other. For a few calls during a flush the in-flight delta is not counted. |
+| A refused call is not counted. | |
+| At most 20 active keys and 20 channels per team. | Safety limits, not plan features. |
+| A key belongs to the team. It keeps working when the member who created it is over the seat limit. | See section 2. |
+
+## 7. Private probes
+
+| Decision | Why |
+|----------|-----|
+| They run on their own `probe.Client` over a guarded transport. | The endpoint is whatever the customer typed. |
+| The key reaches the prober through a synthetic `KeyEnv` that exists only in this service's map for the length of the run. The probers' `Getenv` sees nothing else. | A private probe cannot read the server's environment. |
+| `official` and `llm.bedrock` cannot be chosen. | Status pages need no key; Bedrock signs with three credentials and a target stores one. |
+| Interval between 60 s and 24 h, default 300 s. Four run at a time. | |
+| Results go to `private_targets.last_*` only. | They never feed the public status. |
+
+## 8. Alerts
+
+| Decision | Why |
+|----------|-----|
+| The SSRF guard lives in `internal/account/netguard.go`, not in `notify`. | `notify` imports `account` for the entitlements, and private probes need the guard too. |
+| Rule and channel management is `notify.Manager`, used by the handlers through the `account.Alerts` interface. | Same import direction. |
+| Customer URLs must be `https`, with no user info, and every address the host resolves to must be public. The check runs at save time and again in the dialer's `Control` hook, on the address actually dialled. | DNS can answer differently later. |
+| Outbound alert calls follow **no redirect at all** and ignore proxy settings. | Stricter than "no redirect to a private address"; a 3xx is a failed delivery. |
+| The delivery row is inserted before sending; a duplicate key means nothing is sent. A second attempt is made inside the same claim only for a 5xx, a 429 or a transport error (`retryable`); any other answer, a blocked address or a bad secret fails at once. Then `failed` is recorded, under a context that outlives the caller (`recording`), so a cancelled send does not leave the row `pending`. | **A failed delivery is not retried later**: the key is spent. |
+| `dedupe_key = SHA-256(rule\|channel\|incident\|event[\|severity\|current])`. | A severity change alerts once per severity. |
+| The stored error text drops the URL. | For Slack and webhooks the URL is the credential. |
+| Webhook signature: `X-OpenSI-Signature: sha256=` + hex HMAC-SHA256 of `timestamp + "." + body` under the channel secret; `X-OpenSI-Timestamp` is unix seconds. | Signing the timestamp lets a receiver refuse a replay. |
+| The incident ID is a JSON **string** in the webhook body. | It does not fit a JSON number. |
+| A Slack channel must be a `hooks.slack.com` or `hooks.slack-gov.com` URL (`slackHost`). | |
+| A duplicate Slack or webhook channel is the same URL, compared against the sealed endpoint in `Manager.duplicate`, not the same display hint. | Two endpoints on one host whose URLs end alike share a hint. |
+| `HandleIncident` returns after every delivery was tried, eight at a time. | Call it from a goroutine if the caller must not wait. |
+| Default links: `BASE_URL/incidents/<id>` and `BASE_URL/<slug>`. | **Guesses** at the public routes; set `Options.IncidentURL` and `Options.ServiceURL`. |
+
+## 9. Social posting
+
+| Decision | Why |
+|----------|-----|
+| Posted: an incident reaching Major outage while open, and the resolution of one that reached it. | "On Major-outage open and on resolve". |
+| Each moment is claimed in `alert_deliveries` with team, rule and channel 0 and event `social-<network>-<moment>`. | One post per network per moment across restarts and instances, with no new table. |
+| With the flag off nothing is claimed either. | A claim made while off would block the post forever. |
+| One text of at most 280 characters serves both networks; the link is never cut. | |
+
+## 10. Newsletter
+
+| Decision | Why |
+|----------|-----|
+| The token is `HMAC-SHA256(SESSION_SECRET, "newsletter\|" + email)`; the table holds its hash. | The digest sender can rebuild the unsubscribe link (`Newsletter.UnsubscribeURL`) without the table holding a usable token. |
+| With `SESSION_SECRET` unset the token is random and `UnsubscribeURL` reports that it cannot build a link. | **The digest must not be sent without an unsubscribe link**; set the secret. |
+| Confirm and unsubscribe use the same token. `Store.ConfirmNewsletter` confirms nothing for an address that has unsubscribed; coming back takes a new signup. | One column. An old confirm link must not undo an unsubscribe. |
+| Five signups per IP per hour, in memory. | |
+| Unsubscribe is a GET. | It is a link in an email. |
+
+## 11. Audit log
+
+Planned and built **2026-10-06**. One table (`audit_log`, migration
+`20261006120001`), one service (`account.Audit`), two readers. It is not
+analytics: `Deps.Track` counts what succeeded, per person, in PostHog; the
+audit log is durable, per team, in MySQL, and also records what was refused.
+
+### Goal and out of scope
+
+| | |
+|---|---|
+| Goal, customer | "What happened in my team": an Activity section on `/app` for the team the session is acting in. |
+| Goal, operators | `GET /admin/audit`: every row, filtered by team, actor, action prefix, outcome and a UTC date range. |
+| Out of scope | Export (CSV, API). Editing or deleting a row. An audit of read access (page views, API calls). Alert deliveries (`alert_deliveries` already holds them). Newsletter signups. Tamper evidence (hash chain). A per-member activity index. A link from `admin.html` (owned elsewhere; see "Not done"). |
+
+### Events
+
+Every action string is a constant in `internal/account/audit.go`. `team` is
+the `team_id` of the row; 0 means the row belongs to no team and only
+operators see it. `actor` 0 is the system.
+
+| Action | Written by | Team | Actor | Target | Outcomes | Detail keys |
+|--------|-----------|------|-------|--------|----------|-------------|
+| `signin` | `Handlers.signedInAs` (magic link, Google); `Handlers.Magic`, `MagicConfirm` and `GoogleCallback` when sign-in failed on our side | the team the session starts in; 0 for a failure | the user; 0 for a failure | `user`, user ID; none for a failure | ok, error | `method` |
+| `signin.refused` | `Handlers.SigninPost`, `Magic`, `GoogleCallback` | 0 | 0 | none | refused | `reason`: `link_invalid`, `rate_limit`, `cross_site`, `google` |
+| `signout` | `Handlers.Signout` | session team | the user | `user`, user ID | ok, error | |
+| `team.switch` | `Auth.SwitchTeam` (and `Handlers.TeamSwitch` for a value that is not an ID) | ok: the team switched **to**; refused: the team the session stays in | the user | ok: `team`, team ID; refused: none | ok, refused, error | `reason`: `not_member`, `seat` |
+| `apikey.create` | `Handlers.KeyAdd` | session team | the user | `apikey`, key ID | ok, refused, error | `name`, `reason` |
+| `apikey.revoke` | `Handlers.KeyRevoke` | session team | the user | `apikey`, key ID | ok, refused, error | `name`, `reason` |
+| `probe.add` | `Handlers.ProbeAdd` | session team | the user | `probe`, probe ID | ok, refused, error | `name`, `reason` |
+| `probe.delete` | `Handlers.ProbeDelete` | session team | the user | `probe`, probe ID | ok, refused, error | `name`, `reason` |
+| `alert.add` | `Handlers.AlertAdd` | session team | the user | `alert`, rule ID | ok, refused, error | `name` (service and kind), `reason` |
+| `alert.delete` | `Handlers.AlertDelete` | session team | the user | `alert`, rule ID | ok, refused, error | `name`, `reason` |
+| `channel.add` | `Handlers.ChannelAdd`, and `Handlers.addAlert` when the first alert adds the email channel | session team | the user | `channel`, channel ID | ok, refused, error | `name` (kind and masked target), `reason` |
+| `channel.delete` | `Handlers.ChannelDelete` | session team | the user | `channel`, channel ID | ok, refused, error | `name`, `reason` |
+| `team.invite` | `Handlers.TeamInvite` | session team | the user | `invite`, no ID | ok, refused, error | `name` (the invited address, masked), `reason` |
+| `billing.plan_changed` | `Billing.apply`, only when the stored plan really changes | the team | 0 | `team`, team ID | ok, error | `from`, `to`, `provider` |
+| `seat.lost` | `Auth.fallBack` | the team whose plan no longer includes the seat | 0 | `user`, user ID | ok | `name` (the member, masked), `plan` |
+| `admin.config_reload` | `config.Holder.OnChange`, wired in `cmd/opensi/accounts.go` | 0 | 0 | `config`, no ID | ok | |
+| `csrf.refused` | `Handlers.posted` | session team | the user | `route`, the route of the request (`routeOf`: `/app/keys/{id}/revoke`) | refused | `reason`: `csrf` |
+
+| Decision | Why |
+|----------|-----|
+| A refusal is the action's own row with outcome `refused`, plus two actions that exist only as refusals (`signin.refused`, `csrf.refused`). | Nobody is signed in when a link is refused, and a form with a bad token never reaches its action. |
+| The reason is a **class**, never the submitted value: `plan_limit` (a `Refusal`), `forbidden` (403), `not_found` (404), `rate_limit` (429), `csrf`, `not_member`, `seat`, `link_invalid`, `cross_site`, `google`. | The value an attacker typed is theirs to choose; a log that stores it stores whatever they want it to. |
+| Two things a visitor sent are kept, both after being reduced to something that cannot carry text: the row ID in the path of a refused revoke or delete (parsed as a number first; `target_id`), and the route of a refused form with every segment that is not one of the route's own words replaced by `{id}` (`routeOf`). | The ID is what makes "someone tried IDs that are not theirs" visible to the team. A raw path would be a free-text field. |
+| A sign-in that failed on our side (storage, Google not answering) is a `signin` row with outcome `error`, no team and no actor. | It is not a refusal, and nobody is signed in to attribute it to. |
+| **A cross-team ID is recorded as `not_found`.** | The statements bind `team_id`, so another team's row and a row that does not exist are the same answer (section 2 and `TestEveryTeamStatementIsScoped`). The log cannot tell them apart either, and must not. |
+| An invalid, an expired and a reused sign-in link are one reason, `link_invalid`. | `ConsumeMagicLink` is one `UPDATE`; it does not say which. |
+| A 400 (a name too long, a URL that is not https, a duplicate) writes **no row**. | It is a typo, not a security event, and it would let any signed-in visitor fill the table one row per keystroke. |
+| A refused `team.switch` never stores the team ID that was asked for. | Same rule as the switcher's one answer: the log must not confirm which IDs exist. |
+| `billing.plan_changed` is written only when `teams.plan` changes (the plan is read before it is set). A renewal that keeps the plan writes nothing. | "What happened" is the change, not the webhook. |
+| `admin.config_reload` has no actor and no refusals. | It hangs on `Holder.OnChange`, which fires after every successful reload, the admin button and SIGHUP alike, and does not know who asked. Naming the admin needs one call in `internal/web/reports.go`. **Cost:** the callback runs inside the holder's lock, so a reload waits for the audit write (at most its 300 ms deadline). |
+| Two requests of one session that both find its seat gone each write `seat.lost`. | `Auth.fallBack` is not serialised (only the creation of a personal team is). The second row is true, and rare. |
+| Hints are read with the statements the dashboard already uses, before a delete and after a create (`Handlers.keyName`, `newestKey`, `newChannel` and so on), and only when the audit log is on. | `Keys.Create`, `Probes.Create` and `Alerts.AddRule` return no ID, and changing them would have changed every caller. **Cost:** one extra list statement per recorded change. **Limit:** with two creations of the same name in the same instant the row can name the other one's ID. |
+
+### What a row holds
+
+| Column | Type | Holds |
+|--------|------|-------|
+| `id` | `BIGINT UNSIGNED AUTO_INCREMENT`, primary key | |
+| `at` | `DATETIME(3)` | UTC, written with `store.T` like every other time. |
+| `team_id` | `BIGINT UNSIGNED` | 0: no team. |
+| `actor_user_id` | `BIGINT UNSIGNED` | 0: the system (a billing webhook, a seat fall-back, a config reload). |
+| `action` | `VARCHAR(48)` | One of the strings above. |
+| `target_type`, `target_id` | `VARCHAR(24)`, `VARCHAR(64)` | What was acted on; both empty when there is none. |
+| `outcome` | `VARCHAR(8)` | `ok`, `refused`, `error`. |
+| `detail` | `VARCHAR(512)` | A small JSON object built from a fixed struct (`name`, `reason`, `method`, `from`, `to`, `plan`, `provider`). `name` is cut to 120 characters before it is encoded, so the JSON is never cut in half. |
+
+| Decision | Why |
+|----------|-----|
+| No foreign key, no `CHECK`, no `ENUM`, no default. | A row must outlive the user, the key and the channel it names; the code writes every column; a new action must not need a migration. |
+| Two indexes: `(team_id, at DESC, id DESC)` and `(at DESC, id DESC)`. | One per read path, in the order both read: newest first. `id` breaks ties between rows of the same millisecond. |
+| Rows are immutable. There is no `UPDATE` and no soft delete; the only `DELETE` is retention. | |
+| **Never in a row:** an API key or its prefix, a webhook or Slack URL, a signing secret, a magic-link token, a session ID, a CSRF token, a provider key, a mail body, an error text. | `detail` is built from the struct above and nothing else; an error contributes its class only. `TestAuditRowsHoldNoSecret` scans every row of the lifecycle for the secrets that test used. |
+| **No IP address and no user agent.** | "The visitor IP is a 10-minute in-memory rate-limit key and is never written anywhere" (`DECISIONS.md`, Site). That rule stays true: the IP is the key of the flood limit below and goes nowhere else. |
+| A target is its ID plus a display hint: the key's name, the probe's name, the service and kind of an alert, the channel's kind and target **as the dashboard shows it**. An email address is masked with `MaskEmail` (an email channel's target, an invited address, the member of `seat.lost`). | The hint lets the row be read after the target is gone. The dashboard shows a teammate's full address to the team; a table that outlives the membership does not need it. |
+
+### Who can read what
+
+| Reader | Sees | How it is enforced |
+|--------|------|--------------------|
+| Team owner | Every row of the team the session acts in, system rows included. | `Store.AuditByTeam` has `a.team_id = ?` in the statement; the team ID is `Session.TeamID`, never a request value. |
+| Team member | Their own rows in that team (`actor_user_id` = their ID). No system rows. | The same statement with `AND a.actor_user_id = ?`. |
+| Member whose seat is over the limit, or anyone not on the team | Nothing. | `Auth.Lookup` never returns a session on such a team (section 2), so no handler can ask. |
+| Signed out | Redirect to `/signin`. | `Handlers.signedIn`. |
+| Operator (`ADMIN_EMAILS`) | Every row, `GET /admin/audit`. | `Handlers.IsAdmin`; anyone else signed in gets the site's 404 page with "There is nothing here.", as `/admin` does. |
+
+| Decision | Why |
+|----------|-----|
+| Newest first, 20 a page for the customer and 50 for operators, `LIMIT n+1` to know whether an "Older" link is needed. No `COUNT`. | A count over a year of rows is the slow query of this feature. |
+| The cursor is the ID of the last row shown (`?before=`). The store looks up that row's time **with the same team filter** and continues at `(at, id)`. | A cursor that is another team's ID, a deleted row or not a number finds no position: the page is empty (customer: the first page is shown for a value that is not a number). Rows of another team are unreachable whatever the cursor is. |
+| The list statement reads `audit_log` alone. The names of a page's actors come from a second statement, `SELECT id, name, email FROM users WHERE id IN (…)`, once per page. | **Found on MySQL 8, not guessed:** with `LEFT JOIN users` in the list, `EXPLAIN` showed `Using temporary; Using filesort` for every read and a full table scan for the unfiltered one. Without the join every read walks its index in order and the engine hands over one page of rows (measured with `Handler_read_*`: 21 rows for a page of 20, 51 or 52 for a page of 50, out of 10,094). |
+| A member's page filters `actor_user_id` on the team index; there is no `(team_id, actor_user_id, at)` index. | In a large team a member with few rows makes MySQL walk that team's rows until a page is full. One team's rows, never the table; add the index if a team grows that large. |
+| The customer sees who (the member's name, or their masked address; "OpenSI Health" for the system; "A former member" when the user row is gone), what (a sentence, never the action string alone), when (`2 Jan 15:04 UTC`), and the outcome (Done, Refused, Failed). | |
+| The Activity section is absent while the team has no visible row. | A fresh dashboard has no empty box (the rule in `DECISIONS.md`, Site). |
+| A filter that does not parse is a 400 with the rule in the message (`The "from" date must look like 2026-10-06 (UTC).`). | A wrong filter must not silently show everything. |
+| `/admin/audit` also shows two counters since the process started: refusals not recorded (flood limit) and writes that failed. | An operator must be able to tell that the log has a hole. |
+
+### Retention
+
+| Decision | Why |
+|----------|-----|
+| `AUDIT_RETENTION_DAYS`, default **365**; `0` keeps rows forever. A value that is not a whole number of days ≥ 0 is logged and treated as 365. | A typo must not turn into "delete everything" or "keep forever". |
+| Pruned by the existing `retention` cron (00:10 UTC): `DELETE … WHERE at < ? ORDER BY at LIMIT 5000`, repeated until a batch is short, at most 200 batches a night. | No single statement locks a year of rows; a backlog of more than a million rows drains over several nights. |
+| Retention is the only thing that removes a row. Deleting a team or a user removes none. | There is no foreign key. **Consequence:** a team that leaves stays in the log until retention. |
+
+### Failure behaviour
+
+| Decision | Why |
+|----------|-----|
+| **Synchronous, with a 300 ms deadline**, on a context detached from the request's cancellation. Not a queue. | The dashboard a POST redirects to must already show the row; a queue flushed by the minute cron would show it a minute late or need the reader to merge memory with MySQL, and would lose the rows of a crash. One indexed `INSERT` costs about a millisecond. **Cost:** with MySQL down or slow every recorded action takes up to 300 ms longer. |
+| `Record` returns nothing. A failed write is logged at error level with the action and the driver's error, never the row's detail, and counted. | An audit write must never fail the action it describes. |
+| The action comes first; the row is written after the outcome is known. | A failed action never writes `ok`. **Consequence:** a crash between the two loses the row. |
+| Rows that are not `ok` are limited to 10 per visitor IP and action per 10 minutes (`httpx.Limiter`, in memory, per instance). What is over the limit is counted, not written. | A refusal costs an attacker nothing; without the limit a loop of bad sign-in links fills the table. Rows without an IP (webhooks, crons) share one bucket per action. |
+| `ok` rows are not limited. | Each one is a real change a signed-in member made. |
+| A nil `*Audit` records nothing and shows nothing. | The feature is one field of `Deps`. |
+
+### Privacy
+
+| Decision | Why |
+|----------|-----|
+| The privacy page says an activity log of account actions is kept for the team, what a row holds, that it holds no IP address, and for how long. | A claim on the page the code keeps. |
+| Email addresses are masked in `detail`. The actor is an ID; the name shown is read from `users` at display time. | Deleting a user row removes the name from the log without touching the log. |
+
+### Test plan
+
+| Layer | File | Proves |
+|-------|------|--------|
+| SQL text | `internal/store/audit_repo_test.go` (sqlmock) | The insert, both list statements with the team filter and `LIMIT n+1`, the cursor, every filter, the prune batch, storage errors. |
+| MySQL 8 | `internal/store/audit_integration_test.go` (tag `integration`, database `opensi_it_audit_<pid>`, created and dropped by the test) | The migration applies and the table is what this section says (columns, no default, no foreign key, no `CHECK`, both indexes descending); insert, both reads and prune work on real tables, with three rows per millisecond so the ID breaks ties; `EXPLAIN` of both reads names the intended index with no full scan, no temporary table and no filesort, and the rows really read are one page. **Run on MySQL 8 on 2026-10-06**; this is the one part of this document that was. |
+| Wiring | `cmd/opensi/accounts_audit_test.go` | A config reload writes its row; the retention job runs the bounded delete until a batch is short, and nothing with retention 0. |
+| Service and handlers | `internal/account/audit_test.go` | One row per action with the right team, actor, target and outcome, through the real handlers; rows follow a team switch; system rows; refusals; no secret in any row; owner and member views; no cross-team read; page boundaries at 0, 20, 21 and 41 rows; a failed action writes no `ok`; a failed audit write fails nothing; the flood limit; the section hidden with no rows; `/admin/audit` signed out, as a member, as an admin; bad filters. |
+| Browser | `smoke/audit_test.go` | The Activity section after real clicks, newest first, in plain words, with no secret on screen; another team sees none of it; the operator page and its filter. |
+
+### Rollback
+
+| Step | Effect |
+|------|--------|
+| Remove the line `d.Audit = account.NewAudit(…)` in `cmd/opensi/accounts.go`. | Nothing is recorded, the Activity section is gone, `/admin/audit` answers 404. Every hook is a call on a nil `*Audit`. |
+| Leave the table. | The migration is additive and nothing else reads it. |
+
+### Not done
+
+| What | Why |
+|------|-----|
+| ~~A link to `/admin/audit` on `/admin`.~~ **Done 2026-10-06** with section 12: the link sits beside the waitlist link in the "Capabilities and waitlist" section of `admin.html`. | It was left out because `admin.html` was being changed elsewhere. |
+| The admin who pressed "Reload config", and a refused reload. | See `admin.config_reload` above. |
+| `checkout_started`, newsletter signups, a failed alert delivery. | Not account changes; the first two are analytics events, the third has its own table. |
+
+## 12. Capability switches, the waitlist and the weekly email
+
+Planned **2026-10-06**, before any code. Three connected parts: one type that
+says what this instance can do, a "coming soon" state with a stored waitlist
+wherever it cannot, and the weekly email job that sends through `Mailer`.
+
+This section changes one rule of `DECISIONS.md` (Site): sign-in, alerts,
+newsletter and pricing entry points were shown only when a sign-in could
+complete. They are now always shown, live or as "coming soon".
+
+### Goal and out of scope
+
+| | |
+|---|---|
+| Goal | No hidden link, no dead end and no 400 for a feature that is not connected yet. Every such place says "coming soon" and takes an address, so the owner knows the interest. When the capability arrives the same place is live, with no template or handler change. |
+| Goal | The weekly email is built and sent by this program, through `account.Mailer`. |
+| Out of scope | A new mail transport. The external notification service is connected later, behind `Mailer` (see "The transport seam"). |
+| Out of scope | An HTML mail. A send button for operators. A per-subscriber digest (every subscriber gets the same text, plus their own unsubscribe link). Removing oneself from the waitlist by link. A waitlist export. Changing a capability without a restart. |
+
+### The capability table (`account.Capabilities`, `internal/account/capabilities.go`)
+
+Computed once, by `Deps.Capabilities()` in `NewHandlers`, from the same
+configuration the services are built from. Templates and handlers ask it and
+nothing else; the site (`internal/web`) reads it through the two-method
+interface `web.Capabilities`, so it still does not import `account`.
+
+| Capability | True when | Read from |
+|------------|-----------|-----------|
+| `Dev` | `MODE=dev` | `Deps.Dev` |
+| `Mail` | a transport is configured (`Deps.Mailer` set by the program, or `RESEND_API_KEY`), **or** `Dev` (the log) | `Deps.transport()` |
+| `Google` | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` | the rule `Auth.GoogleEnabled` uses |
+| `SignIn` | `Mail` or `Google` | derived |
+| `Payments` | `Billing.Configured()` | a `Billing` built from `Deps.Billing` |
+| `CanBuy(plan)` | some provider of `Billing.Providers()` has `Billing.Offers(provider, plan)` | the same |
+| `Unsubscribe` | `SESSION_SECRET` is set, so `Newsletter.UnsubscribeURL` can build a link | `Deps.SessionSecret` |
+| `Vault` | `ENCRYPTION_KEY` is usable | `Deps.Cipher.Enabled()` |
+| `Delivers()` | `Mail` and not `Dev`: mail on a schedule reaches a mailbox | derived |
+
+One question for every entry point, `Live(feature)`. The feature keys are
+the waitlist keys.
+
+| Feature key | Live when | Why |
+|-------------|-----------|-----|
+| `signin` | `SignIn` | |
+| `alerts` | `Mail` | The free alert is an email; `Mail` implies `SignIn`. |
+| `weekly_email` | `Mail` and `Unsubscribe` | The digest is never sent without an unsubscribe link, so without `SESSION_SECRET` "we send one email a week" would be false. |
+| `plan_pro`, `plan_team` | `SignIn` and `CanBuy(plan)` | Checkout needs a session and a price. |
+| `api` | `SignIn` and a paid plan can be bought | Free has no keyed API calls. |
+| `private_probes` | the same, and `Vault` | A probe stores the customer's key. |
+| any key | `Dev` | `MODE=dev` forces every entry point on for local work, as it forced `Accounts` on before. Payments are **not** faked: a plan button in dev still ends at "Billing is not configured" unless a provider is set. |
+
+| Decision | Why |
+|----------|-----|
+| The set is logged once at start, names and on/off only. Operators see it on `/admin`. | "Why does it say coming soon" must be answerable without reading the environment. |
+| Deleted: `Accounts` in `web.Deps` and `web.Page`, and the expression in `cmd/opensi/main.go` that computed it. | Derive, never duplicate. |
+| A capability changes only at start. | All of them are configuration, and configuration is read once. |
+
+### Every entry point and its two states
+
+| Entry point | Feature | Live (as before) | Coming soon |
+|-------------|---------|------------------|-------------|
+| Header "Sign in" | `signin` | link to `/signin` | the same link; `/signin` is the coming-soon page |
+| Header "Get alerts" | `alerts` | link to `/#alerts` | link to `/waitlist?feature=alerts` |
+| Nav and footer "Pricing", sitemap entry `/pricing`, home question about plans | none | shown | shown (were hidden) |
+| Footer "Weekly email" | `weekly_email` | link to `/#alerts` | the same link; the block is in its coming-soon state |
+| Home block `#alerts`, form | `weekly_email` | form to `POST /newsletter`, button "Get free alerts"; while `alerts` is live too, a line under it says the form is the weekly email and links "sign in and choose your services" | "The weekly email is coming soon." and the waitlist form, button "Join the waitlist" |
+| Status page "Alert me about {service}" | `alerts` | button to `/signin` | the same button to `/waitlist?feature=alerts` |
+| Is-it-down step "Turn on alerts" | `alerts` | link to `/signin`, "so you hear the moment it recovers." | "Alerts are coming soon." with the link "Join the waitlist" |
+| Incident list and incident page "Be first to know next time" | `alerts` | link to `/#alerts` | link to `/waitlist?feature=alerts` |
+| `GET /signin` | `signin` | the sign-in form; the email form only with `Mail`, the Google button only with `Google` | heading "Sign-in is coming soon", the waitlist form |
+| `POST /signin` | `signin` | emails the link | with `Mail` absent: the same coming-soon page, 200, nothing mailed, nothing stored |
+| Plan card Free | `signin` | "Start free" to `/signin` | "Coming soon — join the waitlist" to `/waitlist?feature=signin` |
+| Plan card Pro, Team (pricing page and home) | `plan_pro`, `plan_team` | "Choose Pro" to `/app/billing/checkout?plan=pro` | "Coming soon — join the waitlist" to `/waitlist?feature=plan_pro` |
+| `/docs/api`, the key sentence | `api` | "Create keys in your account; a key is shown once." | "API keys are coming soon." with the link "Join the waitlist" |
+| Dashboard, API keys notice (no plan with keys) | `api` | the notice as before | the notice, then "Paid plans are coming soon." and "Join the waitlist" |
+| Dashboard, private probes notice | `private_probes` | the notice as before | the same addition |
+| Dashboard, billing section without a provider | `plan_pro` | cannot occur (a provider is configured) | "Paid plans are coming soon." and "Join the waitlist" (was "Billing is not configured") |
+| `POST /newsletter` | `weekly_email` | confirm mail, "Check your inbox" | the address joins the waitlist, "The weekly email is coming soon" |
+| The seven weekly promise texts | `weekly_email` | "We send one email a week." | "The weekly email is coming soon." |
+
+The seven texts, all from `Capabilities.WeeklyPromise()`: the lead of the
+home block; the home block's "check your inbox" notice; the pricing question
+"Is the public dashboard really free?"; the answer to `POST /newsletter`;
+the "You are subscribed" page; the Free plan's feature line ("Weekly digest",
+"coming soon" appended); the confirm mail.
+
+| Decision | Why |
+|----------|-----|
+| `GET /waitlist?feature=…` is one page for every feature: a heading, one sentence, the form. `?joined=…` is its thanks state. An unknown feature is the site's 404. | A link from a cached page cannot carry a form for each plan. |
+| A feature that is live has no waitlist: `GET` redirects to where the feature is, `POST` stores nothing and redirects there too. | Nobody can be put on a list that will never be read, and the form cannot be used to queue a "ready" mail for a feature that is already open. |
+| Labels of inline links stay the same in both states where the label is not a promise; the page they lead to says "coming soon". | Fewer words that can be wrong. |
+
+### The waitlist row (`waitlist`, migration `20261006120002`)
+
+| Column | Type | Holds |
+|--------|------|-------|
+| `id` | `BIGINT UNSIGNED AUTO_INCREMENT`, primary key | Also the order and the cursor. |
+| `email` | `VARCHAR(255)` | Normalised by `NormalizeEmail`. |
+| `feature` | `VARCHAR(24)` | One of the seven keys. |
+| `source` | `VARCHAR(64)` | The page the form was on, reduced to a route pattern by `sourceOf` (`/status/{slug}`); empty when it is not one of ours. No query. |
+| `service` | `VARCHAR(64) NOT NULL DEFAULT ''` | Added by migration `20261006120004`. The slug of the service an alerts form or link named ("Alert me about OpenAI"), checked against the catalog by `Waitlist.About`; `''` when there is none or the catalog does not know it. |
+| `created_at` | `DATETIME(3)` | UTC. |
+| `claimed_at` | `DATETIME(3) NULL` | Set while a go-live notice is being sent. |
+| `notified_at` | `DATETIME(3) NULL` | When the go-live notice was sent. |
+
+| Decision | Why |
+|----------|-----|
+| `UNIQUE KEY uq_waitlist_email_feature (email, feature)`; the insert is `INSERT IGNORE`. | One row per address and feature. A repeat changes nothing and is answered like a first join. Same habit as `uq_newsletter_email`. |
+| `KEY ix_waitlist_feature (feature, id)` and `KEY ix_waitlist_pending (notified_at, feature)`. | The filtered operator list, and the minute job's read of what is still to notify. |
+| The service is a column, not part of the unique key. | One row per address and feature stays true. A second join by the same address for another service is answered like the first and leaves the first row as it is: the one go-live notice is about alerts, not about one service. |
+| No foreign key, no IP address, no user agent, no account. | A join creates no account and is not tied to one. The IP is the in-memory limit key only (`DECISIONS.md`, Site). |
+| `claimed_at` is not in the list the owner asked for. | Two overlapping runs need a claim that is one `UPDATE`, and `notified_at` must mean "sent". |
+| Weekly sends are claimed in a second table of the same migration, `digest_sends (subscriber_id, week, claimed_at, sent_at)`, primary key `(subscriber_id, week)`. | An insert on a primary key is the atomic claim `billing_events` and `alert_deliveries` already use, a delete releases it, and `CREATE TABLE IF NOT EXISTS` can be run twice. A column on `newsletter_subscribers` needs `ALTER TABLE`, which cannot, and a release would have to put the old week back. |
+
+### `POST /waitlist`
+
+| Step | Rule | Answer when refused |
+|------|------|---------------------|
+| Origin | `Exchange.SameOrigin(BASE_URL)` | 403, "Please use the form on this site." |
+| Size | the form is at most 1 KiB (the middleware already refuses a body over 1 MiB with 413) | 413 |
+| Feature | one of the seven keys | 400 |
+| Address | `NormalizeEmail` | 400, "That does not look like an email address." |
+| Limit | 10 joins per visitor IP per hour, and 1,000 per hour for the whole instance; in memory, never stored | 429 |
+| Live feature | nothing stored | redirect to the feature |
+| Store | `INSERT IGNORE` | a storage error is a 500 page; nothing is said about the address |
+| Answer | HTMX: a thanks fragment, 200. Otherwise: 303 to `/waitlist?joined=<feature>`. The same for a new and a known address. | |
+| Analytics | `waitlist_joined` with `feature`, no address, no identity | |
+
+### The go-live notice
+
+| | |
+|---|---|
+| Trigger | The minute cron job `mail`. No stored "previous state": a row with `notified_at IS NULL` whose feature is live is owed a notice. |
+| When it runs | Only with `Delivers()` (a real transport, not dev). Otherwise nothing is read, claimed or sent. |
+| One row | `UPDATE … SET claimed_at = ? WHERE id = ? AND claimed_at IS NULL AND notified_at IS NULL`; one row changed means this run owns it. Send. Then `notified_at`. A failed send clears `claimed_at`, and the row is taken again next minute. |
+| Batch | 20 rows read per statement, at most 100 mails a run, 50 ms apart; stops when the process is told to stop. |
+| The mail | Subject "{Feature} is ready on OpenSI Health". One sentence and one link (`/signin`, `/#alerts`, `/pricing`, `/docs/api`, `/app`). It says this is the one mail the waitlist sends. |
+| `weekly_email` rows | `Newsletter.Invite`: the normal double opt-in confirm mail, without the per-IP limit. An address that already confirmed gets nothing. Then `notified_at`. Nobody is subscribed without opening the link. |
+| Crash between claim and mark | The row keeps its claim and is **not** sent again. `/admin` counts such rows as "claimed, not sent". At most one row per running job. | 
+| Dev mode | No notice: the log is not a mailbox. Rows wait for a real transport. |
+
+### The weekly email job (`account.Digest`, `internal/account/digest.go`)
+
+| | |
+|---|---|
+| Schedule | `WEEKLY_EMAIL_AT`, a weekday and a UTC time, default `Mon 09:00`. A value that does not parse is logged and replaced by the default. |
+| How it runs | From the same minute job. The slot is the latest scheduled instant at or before now; the job works for 24 hours after it, then waits for the next. The week of a send is the ISO week of the slot. |
+| Content | One text per slot, built in memory from the engine snapshot (`digestFacts` in `cmd/opensi`), covering the 7 days before the slot: incidents that started in them, with duration, and the lead over the provider's page where there was one; the lowest and highest measured uptime over those days; the three fastest ranked APIs; drift findings if any. Sample data is never in a mail. A week with nothing says so in one line. |
+| No database read per subscriber | Recipients are read 50 at a time; the text is built once per run. |
+| Recipients | `confirmed_at IS NOT NULL AND unsubscribed_at IS NULL` and no `digest_sends` row for the week. |
+| Unsubscribe | `Newsletter.UnsubscribeURL(email)` in every mail. If it cannot be built the job sends nothing and logs why. |
+| Exactly once | Insert `digest_sends` (claim), send, set `sent_at`. A failed send deletes the claim. A crash leaves the claim: that subscriber is skipped for that week (at most one per running job). |
+| Bounds | 200 mails a run, 50 ms apart, so about 12,000 an hour; resumed every minute until the list is done or the 24 hours are over; stops when the process is told to stop. |
+| `Mail` absent, or dev | Nothing is read, claimed or sent. In dev the text is rendered on `/admin/digest` only. |
+| Operator preview | `GET /admin/digest`: the mail as it would be sent, the number of recipients, how many of this week's are sent, and the last send. No send button. |
+
+### The transport seam
+
+| Question | Answer |
+|----------|--------|
+| What sends mail | `account.Mailer`: `Send(ctx, Message{To, Subject, Text}) error`. Sign-in links, alert mail, newsletter confirmations, go-live notices and the weekly email all go through the one value in `Handlers.Mailer`. |
+| Where it is chosen | `Deps.transport()` in `internal/account/capabilities.go`: `Deps.Mailer` if the program set one, else `Resend` when `RESEND_API_KEY` is set, else none (and `LogMailer` takes its place). |
+| What an adapter must do | Deliver the message. Return a non-nil error when it was not accepted: every claim (alert delivery, waitlist notice, weekly send) is released on an error and kept on nil. Honour the context. Never log the body or the full address. |
+| How to connect the service | Add the adapter type, add its settings to `ConfigFrom`, and return it from `Deps.transport()` when they are set. `Capabilities.Mail` follows from that one function. |
+| What else changes | Nothing. The entry points turn live at the next start, the waitlist is notified by the minute job, and the weekly email starts at its next slot. |
+
+### Privacy and abuse
+
+| Decision | Why |
+|----------|-----|
+| The privacy page says: the address and the feature are stored, why, that operators read the list, that it is used for one notice and nothing else, and how to be removed. | A claim the code keeps. |
+| Removal is by an operator, and the page says so: "There is no removal form yet". **The about page names no address today**, so no page sends a reader to one: the account paragraph of `/privacy` says what can be removed in the dashboard today and that no button deletes the account itself yet (`TestPrivacyDoesNotPointAtAnAddressThatIsNotThere`). | Reported as a gap; no address is invented here. |
+| `/admin/waitlist` shows addresses in full. | It is the operator's list. The log masks them (`MaskEmail`) outside dev. |
+| **An address on the waitlist was not confirmed.** Anyone can type someone else's. That person gets exactly one mail at go-live (for `weekly_email`, the confirm mail). | Double opt-in for a list that sends one mail would send that one mail anyway. The per-IP and per-instance limits bound it. |
+| The request log shows `/waitlist?feature=…` and `?joined=…`. | Neither is a secret or an address. The address travels in the POST body only. |
+
+### Test plan
+
+| Layer | File | Proves |
+|-------|------|--------|
+| Capabilities | `internal/account/capabilities_test.go` | Every configuration combination; `Live` per feature; the weekly promise in both states. |
+| Handlers | `internal/account/waitlist_test.go` | The form in every refusal and both answer paths; the answer for a known address is byte-identical; `source` is reduced; `/signin`, `POST /signin` and `POST /newsletter` in both states; the admin views. |
+| Notice and weekly job | `internal/account/notice_test.go`, `digest_test.go` | Off sends nothing and marks nothing; one mail per row; failure, retry, restart, two runs at once; double opt-in; dev; cap and resume; unsubscribe link per recipient; no secret. |
+| Site | `internal/web/caps_test.go` | Each entry point rendered with the capability on and off. |
+| Wiring | `cmd/opensi/digest_test.go`, `accounts_test.go` | The digest's figures equal the engine fixture's; plan cards in both states. |
+| SQL text | `internal/store/waitlist_repo_test.go` | Every statement. |
+| MySQL 8 | `internal/store/waitlist_integration_test.go` | The migration on top of the others; duplicate insert; counts; paging; 20 concurrent claimers; the weekly claim. |
+| Browser | `smoke/waitlist_test.go`, `bash smoke/run.sh --coming-soon` | Every entry point without any capability; the form with and without JavaScript; 390 px. |
+
+### Rollback
+
+| Step | Effect |
+|------|--------|
+| Remove the `mail` cron job in `cmd/opensi/main.go`. | No notice and no weekly email. Nothing else changes. |
+| Leave both tables. | The migration is additive; nothing else reads them. |
+| The entry points cannot go back to "hidden" by configuration. | That was the rule this section replaces; reverting it is reverting the templates. |
+
+### As built (2026-10-06)
+
+Where the code differs from, or adds to, the plan above.
+
+| What | As built | Why |
+|------|----------|-----|
+| The site's question | `Page.Can(feature)` in templates (`Live` was already the name of the 30-second refresh flag), backed by `web.Capabilities{Live, WeeklyPromise}`. | |
+| Dashboard billing section in dev mode | Still "Billing is not configured" when `MODE=dev` forces the plans live and no provider is set. "Paid plans are coming soon." is shown when no plan is live. | A link to a waitlist that redirects back to `/pricing` would be a loop. |
+| A refused join | The page does not put the typed address back into the field. | A refusal then reads the same whatever was typed. |
+| Order of the notice job and the weekly job | Both keep, in memory, the last row they tried and continue behind it in the next run (`WaitlistPending` and `DigestRecipients` take `after`). | Rows whose send keeps failing cannot hold up the rest of the list. The cap of a run counts attempts. |
+| One run at a time per process | `Waitlist.Notify` and `Digest.Run` return at once while another run of the same process works. | The cron starts one every minute; other processes are kept apart by the claim. |
+| `digest_sends` | Also `KEY ix_digest_sends_week (week, sent_at)`. | The preview counts a week. |
+| Drift in the weekly email | Only a score that moved by `drift.Threshold` or more, at most five, rounded to one decimal. | The snapshot lists every scored model; a move of 0.01 points is not a finding. |
+| Speed ranking | The snapshot's own region, three lines, "when this was written". | It is the one part of the text that is the present, not the week. |
+| Preview outside the 24 hours | The text that would go out if the next slot were now. On a simulated instance it may hold sample data and says so; such a text is refused by `Digest.Run`. | |
+| Feature of the home block | `weekly_email`: its form was the newsletter form. | |
+| `POST /newsletter` while coming soon | Stores on the waitlist through `Waitlist.Join` (same limits) and records `waitlist_joined`, not `newsletter_subscribed`. | Nobody subscribed. |
+
+### Not done
+
+| What | Why |
+|------|-----|
+| A way to leave the waitlist without an operator. | No token is stored for a row. The privacy page says exactly that. |
+| A contact address. | None exists in the product. The privacy page pointed at "the address on the about page", which names none; that sentence is gone. "Contact us" in `CanAddSeat`, `Billing.Checkout` and the dashboard's Enterprise line still has no address behind it. |
+| Retention for `waitlist` and `digest_sends`. | Rows are kept. `digest_sends` grows by one row per subscriber and week. |
+| A claim that expires. | By decision: a row or a weekly send whose process died after the claim is not sent again. It is counted on `/admin`, `/admin/waitlist` and `/admin/digest`; clearing `claimed_at` (or deleting the `digest_sends` row) by hand releases it. |
+| The pricing questions about paying and cancelling. | They describe how paid plans work and are shown while the plans are "coming soon". |

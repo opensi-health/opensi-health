@@ -1,0 +1,154 @@
+package account
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/mail"
+	"strings"
+	"time"
+)
+
+// Message is one plain-text email.
+type Message struct {
+	To      string
+	Subject string
+	Text    string
+}
+
+// Mailer sends email. Alerts, sign-in links and newsletter confirmations all
+// go through it.
+type Mailer interface {
+	Send(ctx context.Context, m Message) error
+}
+
+// Logger is the part of GoFr's logger this package uses.
+type Logger interface {
+	Infof(format string, args ...any)
+	Errorf(format string, args ...any)
+}
+
+type nopLogger struct{}
+
+func (nopLogger) Infof(string, ...any)  {}
+func (nopLogger) Errorf(string, ...any) {}
+
+// NewMailer picks the mailer for the configuration: Resend when a key is
+// set, otherwise the log. dev is MODE=dev: only then does the log carry the
+// mail itself, which is how a developer gets the sign-in link with no keys.
+func NewMailer(resendKey, from string, dev bool, log Logger) Mailer {
+	if resendKey != "" {
+		return &Resend{Key: resendKey, From: from, HTTP: &http.Client{Timeout: 10 * time.Second}}
+	}
+
+	return LogMailer{Log: log, Dev: dev}
+}
+
+// MaskEmail is an address as a log may show it: the first character and the
+// domain. An address is personal data and the log is read by more people
+// than the mailbox.
+func MaskEmail(addr string) string {
+	at := strings.LastIndexByte(addr, '@')
+	if at < 0 {
+		return "***"
+	}
+
+	if at == 0 {
+		return "***" + addr
+	}
+
+	return addr[:1] + "***" + addr[at:]
+}
+
+// LogMailer sends nothing and says so in the log. The body carries a sign-in
+// link, and a link in a log signs in whoever reads it, so the body and the
+// full address are logged in dev mode only.
+type LogMailer struct {
+	Log Logger
+	Dev bool
+}
+
+// Send implements Mailer.
+func (l LogMailer) Send(_ context.Context, m Message) error {
+	switch {
+	case l.Log == nil:
+	case l.Dev:
+		l.Log.Infof("email not sent (MODE=dev, RESEND_API_KEY is unset) to=%s subject=%q body=%q", m.To, m.Subject, m.Text)
+	default:
+		l.Log.Infof("email not sent (RESEND_API_KEY is unset) to=%s subject=%q", MaskEmail(m.To), m.Subject)
+	}
+
+	return nil
+}
+
+// Resend sends through the Resend HTTP API.
+type Resend struct {
+	Key  string
+	From string
+	HTTP *http.Client
+	// URL overrides the endpoint. Tests use it.
+	URL string
+}
+
+const resendURL = "https://api.resend.com/emails"
+
+// Send implements Mailer.
+func (r *Resend) Send(ctx context.Context, m Message) error {
+	body, err := json.Marshal(map[string]any{
+		"from": r.From, "to": []string{m.To}, "subject": m.Subject, "text": m.Text,
+	})
+	if err != nil {
+		return err
+	}
+
+	endpoint := r.URL
+	if endpoint == "" {
+		endpoint = resendURL
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+
+	req.Header.Set("Authorization", "Bearer "+r.Key)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := r.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 300 {
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+
+		return fmt.Errorf("resend: status %d: %s", resp.StatusCode, strings.TrimSpace(string(detail)))
+	}
+
+	return nil
+}
+
+// NormalizeEmail lower-cases and validates an address. It accepts a bare
+// address only, so "Name <a@b>" and header injection are both refused.
+func NormalizeEmail(s string) (string, bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" || len(s) > 254 || strings.ContainsAny(s, " \r\n\t<>,;") {
+		return "", false
+	}
+
+	a, err := mail.ParseAddress(s)
+	if err != nil || a.Address != s {
+		return "", false
+	}
+
+	at := strings.LastIndexByte(s, '@')
+	if at < 1 || !strings.Contains(s[at+1:], ".") {
+		return "", false
+	}
+
+	return s, true
+}

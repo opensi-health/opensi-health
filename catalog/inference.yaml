@@ -1,0 +1,43 @@
+# Inference platforms: they host other people's models.
+
+- slug: huggingface
+  name: Hugging Face Inference
+  short: Hugging Face
+  product: Hugging Face Inference Providers
+  category: inference
+  aliases: [hugging-face, hf, hf-inference, huggingface-inference]
+  official: { format: rss, url: "https://status.huggingface.co/feed.rss", page: "https://status.huggingface.co" }
+  http:
+    - { name: Website, url: "https://huggingface.co/" }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://router.huggingface.co/v1"
+      key_env: HF_TOKEN
+      models:
+        - { id: meta-llama/Llama-3.1-8B-Instruct, tier: cheap, name: Llama 3.1 8B }
+        - { id: meta-llama/Llama-3.3-70B-Instruct, tier: flagship, name: Llama 3.3 70B }
+
+# Replicate has no OpenAI-compatible endpoint; its API is prediction based.
+# Its old status site now redirects to Cloudflare's, where it is a component.
+- slug: replicate
+  name: Replicate
+  short: Replicate
+  product: Replicate API
+  category: inference
+  aliases: [replicate-ai, replicate-api]
+  official: { format: statuspage, url: "https://www.cloudflarestatus.com/api/v2/summary.json#component=Replicate", page: "https://www.cloudflarestatus.com/services?search=replicate", owner: Cloudflare }
+  http:
+    - { name: Website, url: "https://replicate.com/" }
+    - { name: API, url: "https://api.replicate.com/" }
+
+# fal serves image, video and audio models through a queue API; there is no
+# chat completions endpoint to probe.
+- slug: fal
+  name: fal
+  short: fal
+  product: fal Model APIs
+  category: inference
+  aliases: [fal-ai, falai]
+  official: { format: instatus, url: "https://status.fal.ai/summary.json", page: "https://status.fal.ai" }
+  http:
+    - { name: Website, url: "https://fal.ai/" }

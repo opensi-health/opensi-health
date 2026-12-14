@@ -1,0 +1,64 @@
+# Apps and tools. These have no API key we could hold, so their status is
+# the vendor's status page. Where the site lets a probe in, a plain fetch of
+# a public page is kept as a note: it never decides a status, and a service
+# with nothing else has none. midjourney.com answers non-browser clients
+# with HTTP 403, so it has no `http:` check of the app: it would only ever
+# measure the bot wall.
+#
+# The app of a provider that is in llm.yaml is not listed here. ChatGPT,
+# Claude, Gemini and Perplexity are names of their provider's one service
+# (`also:` in llm.yaml): one status page is read once.
+
+- slug: github-copilot
+  name: GitHub Copilot
+  short: GitHub Copilot
+  product: GitHub Copilot
+  category: app
+  aliases: [copilot, gh-copilot, githubcopilot]
+  official: { format: statuspage, url: "https://www.githubstatus.com/api/v2/summary.json#component=Copilot", page: "https://www.githubstatus.com", owner: GitHub }
+  http:
+    - { name: Product page, url: "https://github.com/features/copilot" }
+
+# status.cursor.com now sends people to status.x.ai, which Cursor shares with
+# xAI. Cursor is the page's "Grok Build" product; xAI's API is "Grok API".
+- slug: cursor
+  name: Cursor
+  short: Cursor
+  product: Cursor editor
+  category: app
+  aliases: [cursor-ai, cursor-ide]
+  official: { format: rss, url: "https://status.x.ai/feed.xml#component=Grok%20Build", page: "https://status.x.ai", owner: xAI }
+  http:
+    - { name: Website, url: "https://cursor.com/" }
+
+# A component of Anthropic's status page; it has no page of its own to fetch.
+- slug: claude-code
+  name: Claude Code
+  short: Claude Code
+  product: Claude Code
+  category: app
+  aliases: [claudecode, claude-cli]
+  official: { format: statuspage, url: "https://status.claude.com/api/v2/summary.json#component=Claude%20Code", page: "https://status.claude.com", owner: Anthropic }
+
+- slug: windsurf
+  name: Windsurf
+  short: Windsurf
+  product: Windsurf editor
+  category: app
+  aliases: [codeium, windsurf-ide, windsurf-ai]
+  official: { format: statuspage, url: "https://status.windsurf.com/api/v2/summary.json", page: "https://status.windsurf.com" }
+  http:
+    - { name: Website, url: "https://windsurf.com/" }
+
+# Midjourney's status page is hand-written HTML with no feed, and its site
+# is behind a bot wall. The one thing a probe can fetch is the status page,
+# and that it answers is a note: Midjourney has no status until its page
+# can be read or we call it.
+- slug: midjourney
+  name: Midjourney
+  short: Midjourney
+  product: Midjourney
+  category: app
+  aliases: [mid-journey, mj]
+  http:
+    - { name: Status page, url: "https://status.midjourney.com/", expect: Midjourney }

@@ -1,0 +1,147 @@
+package api
+
+import (
+	"gofr.dev/pkg/gofr"
+	"gofr.dev/pkg/gofr/http/response"
+
+	"github.com/opensi-health/opensi-health/internal/httpx"
+)
+
+type obj = map[string]any
+
+// outsideHistory describes the 403 of window.
+const outsideHistory = "The range is older than the plan's history window"
+
+func ref(name string) obj { return obj{"$ref": "#/components/schemas/" + name} }
+
+func jsonBody(schema obj) obj {
+	return obj{"content": obj{"application/json": obj{"schema": obj{
+		"type": "object", "properties": obj{"data": schema},
+	}}}}
+}
+
+func op(summary string, keyed bool, params []obj, ok obj) obj {
+	o := obj{
+		"summary": summary, "parameters": params,
+		"responses": obj{
+			"200": mergeDesc(ok, "OK"),
+			"400": obj{"description": "Bad request"}, "404": obj{"description": "Not found"},
+			"429": obj{"description": "Rate limit or monthly quota exceeded"},
+		},
+	}
+
+	if keyed {
+		o["security"] = []obj{{"ApiKey": []string{}}}
+		o["responses"].(obj)["401"] = obj{"description": "Missing or invalid API key"}
+	}
+
+	return o
+}
+
+// refuses adds a 403 to an operation that can answer one.
+func refuses(o obj, desc string) obj {
+	o["responses"].(obj)["403"] = obj{"description": desc}
+
+	return o
+}
+
+func mergeDesc(o obj, desc string) obj {
+	out := obj{"description": desc}
+	for k, v := range o {
+		out[k] = v
+	}
+
+	return out
+}
+
+func param(name, in, typ, desc string, required bool) obj {
+	return obj{"name": name, "in": in, "required": required, "description": desc, "schema": obj{"type": typ}}
+}
+
+// Spec is the OpenAPI 3.0 document of the data API.
+func (a *API) Spec() obj {
+	status := obj{"type": "string", "enum": []string{"operational", "degraded", "partial-outage", "major-outage", "no-data"}}
+	signal := obj{"type": "object", "properties": obj{
+		"status": status, "detail": obj{"type": "string"}, "checked_at": obj{"type": "string", "format": "date-time"},
+	}}
+
+	return obj{
+		"openapi": "3.0.3",
+		"info": obj{
+			"title": "OpenSI Health data API", "version": "1.0.0",
+			"description": "Independent status of Super Intelligence services: measured, official and crowd signals. Times are RFC 3339 in UTC.",
+		},
+		"servers": []obj{{"url": a.BaseURL + "/api/v1"}},
+		"components": obj{
+			"securitySchemes": obj{"ApiKey": obj{"type": "apiKey", "in": "header", "name": "X-API-Key"}},
+			"schemas": obj{
+				"Status": status, "Signal": signal,
+				"Service": obj{"type": "object", "properties": obj{
+					"slug": obj{"type": "string"}, "name": obj{"type": "string"},
+					"category": obj{"type": "string", "enum": categories()}, "status": ref("Status"),
+					"source":   obj{"type": "string", "enum": []string{"measured", "official", "none"}},
+					"measured": ref("Signal"), "official": ref("Signal"),
+					"user_reports":          obj{"type": "object", "properties": obj{"last_hour": obj{"type": "integer"}, "spike": obj{"type": "boolean"}}},
+					"uptime_24h":            obj{"type": "number", "description": "Share of our checks that succeeded. With uptime_basis endpoint_answered it is not uptime; read endpoint_answered_24h, as this field stops carrying it in v0.3.0."},
+					"uptime_90d":            obj{"type": "number", "description": "As uptime_24h, over 90 days."},
+					"uptime_basis":          obj{"type": "string", "enum": []string{"model_calls", "endpoint_answered"}, "description": "What the uptime figures were measured with. endpoint_answered: only that the API server answers; no model ran."},
+					"endpoint_answered_24h": obj{"type": "number", "description": "Share of checks in which the API server answered. No model ran."},
+					"endpoint_answered_90d": obj{"type": "number"},
+					"p95_ttft_ms":           obj{"type": "integer"}, "open_incident_id": obj{"type": "integer"},
+					"sample_data": obj{"type": "boolean"}, "url": obj{"type": "string"},
+					"models":           obj{"type": "array", "items": ref("Model")},
+					"recent_incidents": obj{"type": "array", "items": ref("Incident")},
+				}},
+				"Model": obj{"type": "object", "properties": obj{
+					"monitor_id": obj{"type": "integer"}, "name": obj{"type": "string"}, "model": obj{"type": "string"},
+					"tier": obj{"type": "string"}, "via": obj{"type": "string"}, "status": obj{"type": "string"},
+					"every_seconds": obj{"type": "integer"}, "uptime_24h": obj{"type": "number"},
+					"p95_ttft_ms": obj{"type": "integer"}, "drift_score": obj{"type": "number"},
+				}},
+				"Incident": obj{"type": "object", "properties": obj{
+					"id": obj{"type": "integer"}, "service": obj{"type": "string"}, "severity": ref("Status"),
+					"started_at":          obj{"type": "string", "format": "date-time"},
+					"resolved_at":         obj{"type": "string", "format": "date-time"},
+					"official_started_at": obj{"type": "string", "format": "date-time"},
+					"lead_seconds":        obj{"type": "integer", "description": "How long before the official status page we detected it"},
+					"summary":             obj{"type": "string"}, "min_success": obj{"type": "number"},
+					"peak_reports_per_hour": obj{"type": "integer"}, "url": obj{"type": "string"},
+					"other_product": obj{"type": "boolean", "description": "An incident of another product on the provider's status page; it does not count against the service"},
+				}},
+			},
+		},
+		"paths": obj{
+			"/status": obj{"get": op("Status of every service (public, rate-limited)", false, nil, jsonBody(obj{
+				"type": "object", "properties": obj{
+					"generated_at": obj{"type": "string", "format": "date-time"}, "monitoring_degraded": obj{"type": "boolean"},
+					"sample_data": obj{"type": "boolean"}, "services": obj{"type": "array", "items": ref("Service")},
+				}}))},
+			"/services/{slug}": obj{"get": op("One service with its models and recent incidents", true,
+				[]obj{param("slug", "path", "string", "Service slug or alias", true)}, jsonBody(ref("Service")))},
+			"/monitors/{id}/metrics": obj{"get": refuses(op("Rollups of one monitor; the history window is limited by plan", true,
+				[]obj{
+					param("id", "path", "integer", "Monitor ID", true),
+					param("from", "query", "string", "Start, RFC 3339 or YYYY-MM-DD", false),
+					param("to", "query", "string", "End, RFC 3339 or YYYY-MM-DD", false),
+					obj{"name": "grain", "in": "query", "schema": obj{"type": "string", "enum": []string{"1m", "1h", "1d"}, "default": "1h"}},
+				}, jsonBody(obj{"type": "object"})), outsideHistory)},
+			"/incidents": obj{"get": refuses(op("Incidents, newest first", true,
+				[]obj{
+					param("service", "query", "string", "Service slug", false),
+					param("from", "query", "string", "Start", false), param("to", "query", "string", "End", false),
+				}, jsonBody(obj{"type": "object", "properties": obj{"incidents": obj{"type": "array", "items": ref("Incident")}}})), outsideHistory)},
+			"/drift/{monitor_id}": obj{"get": op("Drift score and trend of one model", true,
+				[]obj{param("monitor_id", "path", "integer", "Monitor ID", true)}, jsonBody(obj{"type": "object"}))},
+			"/report/{slug}": obj{"post": refuses(op("Count one user problem report (public, per-IP limit)", false,
+				[]obj{param("slug", "path", "string", "Service slug", true)}, jsonBody(obj{"type": "object"})),
+				"Cross-site request refused")},
+		},
+	}
+}
+
+func (a *API) openapi(ctx *gofr.Context) (any, error) {
+	httpx.From(ctx).SetHeader("Cache-Control", "public, max-age=3600")
+
+	// Raw: an OpenAPI document must not be wrapped in GoFr's {"data": ...}.
+	return response.Raw{Data: a.Spec()}, nil
+}

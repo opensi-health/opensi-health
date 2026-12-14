@@ -1,0 +1,18 @@
+{{define "app_message"}}
+<div class="stack">
+  <h1 class="h1">{{.Title}}</h1>
+
+  {{if .Error}}
+  <p class="notice notice-warn" role="alert">{{.Error}}</p>
+  {{else if .Body}}
+  <p class="notice notice-ok">{{.Body}}</p>
+  {{end}}
+
+  {{if and .Error .Body}}<p class="lead">{{.Body}}</p>{{end}}
+
+  <div class="row">
+    {{if .Session}}<a class="btn" href="/app">Back to the dashboard</a>{{end}}
+    <a class="btn-ghost" href="/">Go to the status page</a>
+  </div>
+</div>
+{{end}}

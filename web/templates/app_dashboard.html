@@ -1,0 +1,539 @@
+{{define "app_dashboard"}}
+<div class="stack">
+  <div class="row">
+    <div>
+      <p class="eyebrow">{{.Session.TeamName}}</p>
+      <h1 class="h1">Dashboard</h1>
+    </div>
+    <span class="pill pill-tint">{{.PlanName}} plan</span>
+  </div>
+
+  <div class="row">
+    <span class="muted">Signed in as <span class="mono">{{.Session.Email}}</span></span>
+    {{if .Admin}}<a class="btn-ghost" href="/admin">Admin</a>{{end}}
+    <form method="post" action="/signout">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button class="btn-ghost" type="submit">Sign out</button>
+    </form>
+  </div>
+
+  {{if .Error}}<p class="notice notice-warn" role="alert">{{.Error}}</p>{{end}}
+  {{if .Notice}}<p class="notice notice-ok" role="status">{{.Notice}}</p>{{end}}
+
+  {{if .Teams}}
+  <section class="card stack" id="teams" aria-labelledby="teams-title">
+    <div>
+      <h2 class="h2" id="teams-title">Your teams</h2>
+      <p class="muted">You are acting in <strong>{{.Session.TeamName}}</strong>. Everything on this page belongs to that team.</p>
+    </div>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th scope="col">Team</th><th scope="col">Your role</th><th scope="col">Plan</th><th scope="col">Switch</th></tr></thead>
+        <tbody>
+          {{range .Teams}}
+          <tr>
+            <td>{{.Name}}</td>
+            <td><span class="pill pill-tint">{{.Role}}</span></td>
+            <td>{{.PlanName}}</td>
+            <td>
+              {{if .Current}}
+              <span class="pill pill-tint">Current</span>
+              {{else if .Unavailable}}
+              <span class="pill pill-degraded">Not available</span>
+              {{else}}
+              <form method="post" action="/app/team/switch">
+                <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                <input type="hidden" name="team" value="{{.ID}}">
+                <button class="btn" type="submit">Switch to {{.Name}}</button>
+              </form>
+              {{end}}
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+
+    {{range .Teams}}{{if .Unavailable}}
+    <p class="notice notice-warn">{{.Unavailable}}</p>
+    {{end}}{{end}}
+  </section>
+  {{end}}
+
+  {{if .Reveal}}
+  <div class="card-tint stack">
+    <h2 class="h3">{{.Reveal.Label}}</h2>
+    <pre class="code">{{.Reveal.Value}}</pre>
+  </div>
+  {{end}}
+
+  <section class="card stack" id="alerts" aria-labelledby="alerts-title">
+    <div>
+      <h2 class="h2" id="alerts-title">Alerts</h2>
+      <p class="muted">Services you are alerted about. Your plan covers {{.AlertLimit}}.</p>
+    </div>
+
+    {{if not .HasAlerts}}
+    <p class="notice notice-warn">Alerts are not available on this server.</p>
+    {{else}}
+    {{if .Alerts}}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th scope="col">Service</th><th scope="col">Type</th><th scope="col">Alert from</th><th scope="col"><span class="muted">Remove</span></th></tr></thead>
+        <tbody>
+          {{range .Alerts}}
+          <tr>
+            <td>{{.Service}}</td>
+            <td><span class="pill pill-tint">{{.Kind}}</span></td>
+            <td>{{.MinSeverity}}</td>
+            <td>
+              <form method="post" action="/app/alerts/{{.ID}}/delete">
+                <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                <button class="btn-danger" type="submit" aria-label="Remove the {{.Kind}} alert for {{.Service}}">Remove</button>
+              </form>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="muted">No alerts yet. Add one below.</p>
+    {{end}}
+
+    <form method="post" action="/app/alerts" class="stack">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div class="row">
+        <div class="field">
+          <label class="label" for="alert-service">Service</label>
+          {{if .Services}}
+          <select class="select" id="alert-service" name="service" required>
+            {{range .Services}}<option value="{{.Slug}}">{{.Name}}</option>{{end}}
+          </select>
+          {{else}}
+          <input class="input" id="alert-service" name="service" placeholder="service-slug" required>
+          {{end}}
+        </div>
+        <div class="field">
+          <label class="label" for="alert-severity">Alert from</label>
+          <select class="select" id="alert-severity" name="min_severity">
+            {{range .Severities}}<option value="{{.Slug}}">{{.Label}}</option>{{end}}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="alert-kind">Type</label>
+          <select class="select" id="alert-kind" name="kind">
+            <option value="status">Status changes</option>
+            {{if .CanDrift}}<option value="drift">Model drift</option>{{end}}
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn" type="submit">Add alert</button>
+        {{if not .CanDrift}}<span class="muted">Drift alerts are part of Pro.</span>{{end}}
+      </div>
+    </form>
+    {{end}}
+  </section>
+
+  <section class="card stack" id="channels" aria-labelledby="channels-title">
+    <div>
+      <h2 class="h2" id="channels-title">Channels</h2>
+      <p class="muted">Where alerts are sent. Every alert goes to every channel.</p>
+    </div>
+
+    {{if .HasAlerts}}
+    {{if .Channels}}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th scope="col">Type</th><th scope="col">Destination</th><th scope="col"><span class="muted">Remove</span></th></tr></thead>
+        <tbody>
+          {{range .Channels}}
+          <tr>
+            <td><span class="pill pill-tint">{{.Kind}}</span></td>
+            <td class="mono">{{.Target}}</td>
+            <td>
+              <form method="post" action="/app/channels/{{.ID}}/delete">
+                <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                <button class="btn-danger" type="submit" aria-label="Remove the {{.Kind}} channel {{.Target}}">Remove</button>
+              </form>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="muted">No channels yet. Your first alert adds your email address.</p>
+    {{end}}
+
+    <form method="post" action="/app/channels" class="stack">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div class="row">
+        <div class="field">
+          <label class="label" for="channel-kind">Type</label>
+          <select class="select" id="channel-kind" name="kind">
+            {{range .ChannelKind}}<option value="{{.}}">{{.}}</option>{{end}}
+          </select>
+        </div>
+        {{if .CanStore}}
+        <div class="field">
+          <label class="label" for="channel-url">Slack or webhook URL</label>
+          <input class="input" id="channel-url" type="url" name="url" placeholder="https://" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="label" for="channel-secret">Webhook signing secret (optional)</label>
+          <input class="input" id="channel-secret" type="password" name="secret" autocomplete="off">
+        </div>
+        {{end}}
+      </div>
+      <div class="row">
+        <button class="btn" type="submit">Add channel</button>
+        <span class="muted">Email goes to {{.Session.Email}}. Slack and webhooks are part of Pro.</span>
+      </div>
+      {{if not .CanStore}}<p class="notice notice-warn">{{.NoKey}}</p>{{end}}
+      <p class="muted">URLs and secrets are stored encrypted and are never shown again. Webhooks are signed: <span class="mono">X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</span>, where the timestamp is the <span class="mono">X-OpenSI-Timestamp</span> header and the HMAC is SHA-256 in hex.</p>
+    </form>
+    {{end}}
+  </section>
+
+  <section class="card stack" id="probes" aria-labelledby="probes-title">
+    <div>
+      <h2 class="h2" id="probes-title">Your own calls</h2>
+      <p class="muted">Checks of the calls your app makes, shown beside the provider's official status. Only your team sees them. When one fails three times in a row, your alert channels hear it once, and again when it passes.{{if .HasProbes}} Your plan includes {{.ProbeLimit}}.{{end}}</p>
+    </div>
+
+    {{if .Probes}}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th scope="col">Name</th><th scope="col">Calls</th><th scope="col">Your calls</th><th scope="col">Official status</th><th scope="col">Time</th><th scope="col">Last result</th><th scope="col"><span class="muted">Remove</span></th></tr></thead>
+        <tbody>
+          {{range $p := .Probes}}
+          <tr>
+            <td>{{.Name}}<br><span class="muted">{{if .Reported}}You run it{{else}}We run it with your key{{end}}</span></td>
+            <td><span class="mono">{{.Kind}}</span> <span class="muted">{{.Target}}</span></td>
+            <td><span class="pill {{.Pill}}">{{.Status}}</span></td>
+            <td>{{if .Official}}<a class="no-underline" href="{{.OfficialURL}}"><span class="pill pill-{{.Official.Slug}}">{{.Official.Label}}</span></a> <span class="muted">{{.OfficialFor}}</span>{{else}}<span class="muted">Not read</span>{{end}}</td>
+            <td class="mono">{{.TTFT}}</td>
+            <td class="muted">{{.Checked}}</td>
+            <td>
+              <form method="post" action="/app/probes/{{.ID}}/delete">
+                <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                <button class="btn-danger" type="submit" aria-label="Remove the check {{.Name}}">Remove</button>
+              </form>
+            </td>
+          </tr>
+          {{with .Setup}}
+          <tr>
+            <td colspan="7">
+              <details{{if eq $p.Checked "never"}} open{{end}}>
+                <summary>Set up {{$p.Name}}: a GitHub Action or cron</summary>
+                <div class="stack">
+                  <p class="muted">Store your provider key as the secret <span class="mono">PROVIDER_API_KEY</span> and the report token you got when you added the check as <span class="mono">OPENSI_REPORT_TOKEN</span>. The script makes one call with a one-token answer, then sends <span class="mono">{"status", "latency_ms", "error"}</span> to <span class="mono">{{$.ReportURL}}</span>. Use the model and endpoint your app uses.</p>
+                  <h4 class="label">GitHub Action</h4>
+                  <pre class="code">{{.Action}}</pre>
+                  <h4 class="label">Cron</h4>
+                  <pre class="code">{{.Script}}</pre>
+                  <pre class="code">{{.Cron}}</pre>
+                </div>
+              </details>
+            </td>
+          </tr>
+          {{end}}
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{end}}
+
+    {{if not .HasProbes}}
+    <p class="notice">Checks of your own calls are part of Pro (5) and Team (15).{{with .Caps}}{{if not (.Live "private_probes")}} Paid plans are coming soon. <a href="/waitlist?feature=private_probes">Join the waitlist</a>{{end}}{{end}}</p>
+    {{else}}
+    <form method="post" action="/app/checks" class="stack">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div>
+        <h3 class="h3">Add a check you run</h3>
+        <p class="muted">Your key stays with you. A short script you run (a GitHub Action or cron) calls your provider and sends us only the status code and how long the call took. You get a token to send it with.</p>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label class="label" for="check-name">Name</label>
+          <input class="input" id="check-name" name="name" maxlength="128" required>
+        </div>
+        <div class="field">
+          <label class="label" for="check-service">Provider</label>
+          <select class="select" id="check-service" name="service" required>
+            {{range .CheckServices}}<option value="{{.Slug}}">{{.Name}}</option>{{end}}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="check-model">Model</label>
+          <input class="input" id="check-model" name="model" maxlength="255" required autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn" type="submit">Add check</button>
+      </div>
+    </form>
+
+    <details id="key-mode">
+      <summary>Or let us run the check with a key</summary>
+      {{if not .CanStore}}
+      <p class="notice notice-warn">{{.NoKey}}</p>
+      {{else}}
+      <form method="post" action="/app/probes" class="stack">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <div class="row">
+          <div class="field">
+            <label class="label" for="probe-name">Name</label>
+            <input class="input" id="probe-name" name="name" maxlength="128" required>
+          </div>
+          <div class="field">
+            <label class="label" for="probe-kind">Kind</label>
+            <select class="select" id="probe-kind" name="kind">
+              {{range .ProbeKinds}}<option value="{{.}}">{{.}}</option>{{end}}
+            </select>
+          </div>
+          <div class="field">
+            <label class="label" for="probe-model">Model</label>
+            <input class="input" id="probe-model" name="model" maxlength="255">
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label class="label" for="probe-url">Base URL (https)</label>
+            <input class="input" id="probe-url" type="url" name="base_url" placeholder="https://" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="label" for="probe-key">API key</label>
+            <input class="input" id="probe-key" type="password" name="key" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="label" for="probe-every">Every (seconds)</label>
+            <input class="input" id="probe-every" type="number" name="every_s" min="60" max="86400" value="300">
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn" type="submit">Add private probe</button>
+          <span class="muted">Use a separate key with a low spending limit, made for this. It is stored encrypted and is never shown again. <a href="/privacy#keys">How we keep your key</a>.</span>
+        </div>
+      </form>
+      {{end}}
+    </details>
+    {{end}}
+  </section>
+
+  <section class="card stack" id="keys" aria-labelledby="keys-title">
+    <div>
+      <h2 class="h2" id="keys-title">API keys</h2>
+      {{if .HasKeys}}<p class="muted">Used <span class="mono">{{.APIUsed}}</span> of <span class="mono">{{.APIQuota}}</span> calls this month.</p>{{end}}
+    </div>
+
+    {{if .Keys}}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th scope="col">Name</th><th scope="col">Key</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col"><span class="muted">Revoke</span></th></tr></thead>
+        <tbody>
+          {{range .Keys}}
+          <tr>
+            <td>{{.Name}}</td>
+            <td class="mono">{{.Prefix}}…</td>
+            <td class="muted">{{.Created}}</td>
+            <td class="muted">{{.LastUsed}}</td>
+            <td>
+              {{if .Revoked}}
+              <span class="pill pill-nodata">Revoked</span>
+              {{else}}
+              <form method="post" action="/app/keys/{{.ID}}/revoke">
+                <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                <button class="btn-danger" type="submit" aria-label="Revoke the API key {{.Name}}">Revoke</button>
+              </form>
+              {{end}}
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{end}}
+
+    {{if .HasKeys}}
+    <form method="post" action="/app/keys" class="row">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div class="field">
+        <label class="label" for="key-name">Name</label>
+        <input class="input" id="key-name" name="name" maxlength="128" placeholder="CI pipeline">
+      </div>
+      <button class="btn" type="submit">Create API key</button>
+    </form>
+    {{else}}
+    <p class="notice">API keys are part of Pro (10,000 calls a month) and Team (200,000).{{with .Caps}}{{if not (.Live "api")}} Paid plans are coming soon. <a href="/waitlist?feature=api">Join the waitlist</a>{{end}}{{end}}</p>
+    {{end}}
+  </section>
+
+  <section class="card stack" id="sla" aria-labelledby="sla-title">
+    <div>
+      <h2 class="h2" id="sla-title">SLA reports</h2>
+      <p class="muted">Measured uptime of every service we measure, over the days of the last 30 we have data for.</p>
+    </div>
+
+    {{if not .HasSLA}}
+    <p class="notice">SLA reports are part of Team.</p>
+    {{else if .SLA}}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th scope="col">Service</th><th scope="col">Period</th><th scope="col">Uptime</th><th scope="col"><span class="muted">Report</span></th></tr></thead>
+        <tbody>
+          {{range .SLA}}
+          <tr>
+            <td>{{.Service}}</td>
+            <td class="muted">{{.Window}}</td>
+            <td class="mono">{{.Uptime}}</td>
+            <td>{{if .URL}}<a class="btn-ghost" href="{{.URL}}" aria-label="Open the status page of {{.Service}}">Open</a>{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="muted">No reports yet. A service appears here once it has a day of measurements.</p>
+    {{end}}
+  </section>
+
+  <section class="card stack" id="billing" aria-labelledby="billing-title">
+    <div>
+      <h2 class="h2" id="billing-title">Billing</h2>
+      <p class="muted">You are on the {{.PlanName}} plan.</p>
+    </div>
+
+    {{with .Subscription}}
+    <dl class="kv">
+      <dt>Subscription</dt><dd>{{.Status}}</dd>
+      {{if ne .Renews "never"}}<dt>Paid through</dt><dd>{{.Renews}}</dd>{{end}}
+      <dt>Provider</dt><dd>{{.Provider}}</dd>
+    </dl>
+    {{end}}
+
+    {{if .PlansSoon}}
+    <p class="notice">Paid plans are coming soon. <a href="/waitlist?feature=plan_pro">Join the waitlist</a></p>
+    {{else if not .BillingOn}}
+    <p class="notice">Billing is not configured</p>
+    {{else if not .Owner}}
+    <p class="muted">Only the team owner can change the plan.</p>
+    {{else if .Upgrades}}
+    <div class="grid-cards">
+      {{range .Upgrades}}
+      <div class="card-tint stack">
+        <h3 class="h3">{{.Card.Name}}</h3>
+        <p><span class="mono">{{.Card.PriceUSD}}</span>{{if .Rupees}} or <span class="mono">{{.Card.PriceINR}}</span>{{end}} <span class="muted">{{.Card.Period}}</span></p>
+        <ul class="muted">
+          {{range .Card.Features}}<li>{{.}}</li>{{end}}
+        </ul>
+        <div class="row">
+          {{range .Links}}<a class="btn-accent" href="{{.URL}}">{{.Label}}</a>{{end}}
+        </div>
+      </div>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="muted">You are on the highest plan sold here. For Enterprise, contact us.</p>
+    {{end}}
+  </section>
+
+  <section class="card stack" id="team" aria-labelledby="team-title">
+    <div>
+      <h2 class="h2" id="team-title">Team</h2>
+      <p class="muted">Your plan includes {{.SeatLimit}}.</p>
+    </div>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col"><span class="muted">Seat</span></th></tr></thead>
+        <tbody>
+          {{$owner := .Owner}}{{$csrf := .CSRF}}
+          {{range .Members}}
+          <tr>
+            <td class="mono">{{.Email}}</td>
+            <td><span class="pill pill-tint">{{.Role}}</span>{{if .Over}} <span class="pill pill-degraded">over the seat limit</span>{{end}}</td>
+            <td>
+              {{/* The owner's seat is the team: it is neither given up nor
+                   taken away. Everyone else can leave, and the owner can
+                   take a seat back. */}}
+              {{if eq .Role "owner"}}<span class="muted">&mdash;</span>
+              {{else if .Self}}
+              <form method="post" action="/app/team/leave">
+                <input type="hidden" name="csrf" value="{{$csrf}}">
+                <button class="btn-danger" type="submit">Leave</button>
+              </form>
+              {{else if $owner}}
+              <form method="post" action="/app/team/remove">
+                <input type="hidden" name="csrf" value="{{$csrf}}">
+                <input type="hidden" name="user" value="{{.ID}}">
+                <button class="btn-danger" type="submit" aria-label="Remove {{.Email}} from the team">Remove</button>
+              </form>
+              {{else}}<span class="muted">&mdash;</span>{{end}}
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+
+    {{if .OverSeats}}
+    <p class="notice notice-warn">{{.OverSeats}} over the seat limit and cannot act in this team. The {{.PlanName}} plan includes {{.SeatLimit}}: the owner first, then members in the order they joined. Nothing was removed; they get access back when the plan includes their seat.</p>
+    {{end}}
+
+    {{if not .HasSeats}}
+    <p class="notice">More seats are part of Team (10 seats).</p>
+    {{else if .Owner}}
+    <form method="post" action="/app/team/invite" class="row">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div class="field">
+        <label class="label" for="invite-email">Email address</label>
+        <input class="input" id="invite-email" type="email" name="email" autocomplete="off" required>
+      </div>
+      <button class="btn" type="submit">Invite</button>
+    </form>
+    {{else}}
+    <p class="muted">Only the team owner can invite people.</p>
+    {{end}}
+  </section>
+
+  {{if .ShowActivity}}
+  <section class="card stack" id="activity" aria-labelledby="activity-title">
+    <div>
+      <h2 class="h2" id="activity-title">Activity</h2>
+      <p class="muted">{{.ActivityScope}} Times are UTC. {{.ActivityKept}}</p>
+    </div>
+
+    {{if .Activity}}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th scope="col">When (UTC)</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Outcome</th></tr></thead>
+        <tbody>
+          {{range .Activity}}
+          <tr>
+            <td class="muted">{{.When}}</td>
+            <td>{{.Who}}</td>
+            <td>{{.What}}</td>
+            <td><span class="pill {{.Pill}}">{{.Outcome}}</span></td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="muted">No older activity.</p>
+    {{end}}
+
+    {{if or .ActivityNewest .ActivityOlder}}
+    <div class="row">
+      {{if .ActivityNewest}}<a class="btn-ghost" href="/app#activity">Newest</a>{{end}}
+      {{if .ActivityOlder}}<a class="btn-ghost" href="{{.ActivityOlder}}">Older</a>{{end}}
+    </div>
+    {{end}}
+  </section>
+  {{end}}
+</div>
+{{end}}

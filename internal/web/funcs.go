@@ -1,0 +1,586 @@
+package web
+
+import (
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/config"
+	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/probe"
+	"github.com/opensi-health/opensi-health/internal/status"
+)
+
+// Charts are inline SVG generated here, so every page is complete without
+// JavaScript and without a charting library.
+
+// MS formats a latency: "410 ms", or an em dash when there is none.
+func MS(d time.Duration) string {
+	if d <= 0 {
+		return "—"
+	}
+
+	if d >= 10*time.Second {
+		return fmt.Sprintf("%.0f s", d.Seconds())
+	}
+
+	return fmt.Sprintf("%d ms", d.Milliseconds())
+}
+
+// Ago formats how long ago t was: "23 seconds ago", "1 min ago".
+func Ago(t, now time.Time) string {
+	if t.IsZero() {
+		return "never"
+	}
+
+	d := now.Sub(t)
+
+	switch {
+	case d < 2*time.Second:
+		return "just now"
+	case d < 90*time.Second:
+		return fmt.Sprintf("%d seconds ago", int(d.Seconds()))
+	case d < 90*time.Minute:
+		return fmt.Sprintf("%d min ago", int(d.Minutes()+0.5))
+	case d < 36*time.Hour:
+		return fmt.Sprintf("%d hours ago", int(d.Hours()+0.5))
+	}
+
+	return fmt.Sprintf("%d days ago", int(d.Hours()/24+0.5))
+}
+
+// Span words a length of time: "60 s", "5 min", "2 h". It is the one place a
+// configured duration becomes text; Go's own "1m0s" never reaches a page.
+func Span(d time.Duration) string {
+	switch {
+	case d < 2*time.Minute:
+		return fmt.Sprintf("%d s", int(d.Seconds()))
+	case d < 2*time.Hour:
+		return fmt.Sprintf("%d min", int(d.Minutes()))
+	case d%time.Hour == 0:
+		return fmt.Sprintf("%d h", int(d.Hours()))
+	}
+
+	return fmt.Sprintf("%d h %d min", int(d.Hours()), int(d.Minutes())%60)
+}
+
+// Every formats a probe interval: "every 60 s", "every 3 min".
+func Every(d time.Duration) string { return "every " + Span(d) }
+
+// Num writes a count with its thousands grouped: "10,000". Anything that is
+// not a whole number is printed as it is, so a word such as "unlimited"
+// passes through.
+func Num(v any) string {
+	var n int64
+
+	switch x := v.(type) {
+	case int:
+		n = int64(x)
+	case int64:
+		n = x
+	case uint64:
+		n = int64(x) //nolint:gosec // counts shown on a page
+	case uint32:
+		n = int64(x)
+	default:
+		return fmt.Sprint(v)
+	}
+
+	s := fmt.Sprintf("%d", n)
+	sign := ""
+
+	if n < 0 {
+		sign, s = "-", s[1:]
+	}
+
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+
+	return sign + s
+}
+
+// Count is a number with the thing it counts: "1 service", "1,204 services".
+func Count(n int, one, many string) string { return Num(n) + " " + plural(n, one, many) }
+
+// Spark returns polyline points for a 200x40 sparkline. Latency is drawn
+// with slow at the top; success with failure at the top, so that in both
+// cases a line that climbs means trouble, as on the design canvas.
+func Spark(vals []float64, kind string) string {
+	xs, ys, _ := sparkPoints(vals, kind)
+
+	var b strings.Builder
+
+	for i := range xs {
+		fmt.Fprintf(&b, "%.0f,%.1f ", xs[i], ys[i])
+	}
+
+	return strings.TrimSpace(b.String())
+}
+
+// Chart is the TTFT chart of a status page.
+type Chart struct {
+	Has      bool
+	P50, P95 string
+	Top, Mid string // axis labels
+}
+
+// TTFTChart lays out a p50/p95 chart in an 800x220 box.
+func TTFTChart(pts []engine.Pt) Chart {
+	if len(pts) < 2 {
+		return Chart{}
+	}
+
+	var top float64
+	for _, p := range pts {
+		top = math.Max(top, p.P95)
+	}
+
+	// Round the axis up to a tidy number.
+	scale := niceCeil(top * 1.15)
+
+	var p50, p95 strings.Builder
+
+	t0, t1 := pts[0].At, pts[len(pts)-1].At
+	span := t1.Sub(t0).Seconds()
+
+	for _, p := range pts {
+		x := 800 * p.At.Sub(t0).Seconds() / span
+		fmt.Fprintf(&p50, "%.0f,%.1f ", x, 219-p.P50/scale*218)
+		fmt.Fprintf(&p95, "%.0f,%.1f ", x, 219-p.P95/scale*218)
+	}
+
+	return Chart{Has: true, P50: strings.TrimSpace(p50.String()), P95: strings.TrimSpace(p95.String()),
+		Top: fmt.Sprintf("%.0f ms", scale), Mid: fmt.Sprintf("%.0f ms", scale/2)}
+}
+
+func niceCeil(v float64) float64 {
+	if v <= 0 {
+		return 100
+	}
+
+	mag := math.Pow(10, math.Floor(math.Log10(v)))
+
+	for _, m := range []float64{1, 2, 4, 5, 8, 10} {
+		if v <= m*mag {
+			return m * mag
+		}
+	}
+
+	return 10 * mag
+}
+
+// Bar is one bar of the 24-hour report chart.
+type Bar struct {
+	Height int // percent
+	Tip    string
+	Now    bool
+}
+
+// ReportBars scales the hourly report counts.
+func ReportBars(hourly [24]int) []Bar {
+	top := 10
+	for _, n := range hourly {
+		if n > top {
+			top = n
+		}
+	}
+
+	out := make([]Bar, 0, 24)
+
+	for i, n := range hourly {
+		h := int(math.Round(float64(n) / float64(top) * 100))
+		if n > 0 && h < 3 {
+			h = 3
+		}
+
+		// An hour with no reports draws no bar, so there is nothing to
+		// point at and nothing to say.
+		tip := ""
+		if n > 0 {
+			tip = Count(n, "report", "reports")
+		}
+
+		out = append(out, Bar{Height: h, Tip: tip, Now: i == 23})
+	}
+
+	return out
+}
+
+// IncidentChart is the success-rate chart of an incident page.
+type IncidentChart struct {
+	Has            bool
+	Line           string
+	ShadeX, ShadeW float64
+	HasAck         bool
+	AckX           float64
+	From, To       string
+	Alt            string
+}
+
+// SuccessChart lays out an incident's success rate in an 800x180 box, with
+// the incident shaded and the vendor's acknowledgement marked.
+func SuccessChart(inc *incident.Incident, now time.Time) IncidentChart {
+	s := inc.Detail.Series
+
+	// The series of an incident opened from the official page is a step
+	// drawn from the page's status, not a success rate: there is no chart.
+	if len(s) < 2 || inc.FromOfficial() {
+		return IncidentChart{}
+	}
+
+	t0, t1 := s[0].At, s[len(s)-1].At
+	span := t1.Sub(t0).Seconds()
+
+	if span <= 0 {
+		return IncidentChart{}
+	}
+
+	x := func(t time.Time) float64 {
+		return math.Max(0, math.Min(800, 800*t.Sub(t0).Seconds()/span))
+	}
+
+	var b strings.Builder
+	for _, p := range s {
+		fmt.Fprintf(&b, "%.0f,%.1f ", x(p.At), 179-p.Success*177)
+	}
+
+	end := inc.ResolvedAt
+	if inc.Open() {
+		end = now
+	}
+
+	c := IncidentChart{
+		Has: true, Line: strings.TrimSpace(b.String()), ShadeX: x(inc.StartedAt), From: t0.UTC().Format("15:04 UTC"),
+		To:  t1.UTC().Format("15:04 UTC"),
+		Alt: fmt.Sprintf("Success rate dropped to %.0f percent", inc.Detail.MinSuccess*100),
+	}
+	c.ShadeW = x(end) - c.ShadeX
+
+	switch {
+	case inc.Detail.MinSuccess >= 1 && inc.Open():
+		// Opened on latency: every call still succeeded.
+		c.Alt = "Success rate stayed at 100 percent"
+	case inc.Detail.MinSuccess >= 1:
+		c.Alt = "Success rate stayed at 100 percent; the incident ended after " + incident.Human(inc.Duration(now))
+	case !inc.Open():
+		c.Alt += " and recovered after " + incident.Human(inc.Duration(now))
+	}
+
+	if !inc.OfficialStartedAt.IsZero() && !inc.OfficialStartedAt.Before(t0) && !inc.OfficialStartedAt.After(t1) {
+		c.HasAck, c.AckX = true, x(inc.OfficialStartedAt)
+	}
+
+	return c
+}
+
+// JSONLD renders structured data as a script tag. encoding/json escapes
+// <, > and & by default, so the payload cannot close the tag.
+func JSONLD(v any) template.HTML {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+
+	return template.HTML(`<script type="application/ld+json">` + string(b) + `</script>`) //nolint:gosec // json.Marshal escapes HTML
+}
+
+// LeadMinutes is the lead of an incident in whole minutes, or 0.
+func LeadMinutes(inc *incident.Incident) int {
+	if d, ok := inc.Lead(); ok {
+		return int(d.Round(time.Minute) / time.Minute)
+	}
+
+	return 0
+}
+
+// IncidentMeta is the small line under an incident's title.
+func IncidentMeta(inc *incident.Incident, now time.Time) string {
+	var parts []string
+
+	if inc.Detail.Sample {
+		parts = append(parts, "Sample")
+	}
+
+	if n := len(inc.Detail.Regions); n == 1 {
+		parts = append(parts, "1 region")
+	} else if n > 1 {
+		parts = append(parts, fmt.Sprintf("%d regions", n))
+	}
+
+	if inc.Open() {
+		parts = append(parts, "ongoing", incident.Human(inc.Duration(now))+" so far")
+	} else {
+		parts = append(parts, "resolved in "+inc.DurationText(now))
+	}
+
+	return strings.Join(parts, " · ")
+}
+
+// Summary is an incident's summary as of now. The stored one is written when
+// the incident changes, so the "ongoing for" of an open incident would lag
+// behind every other duration on the page; it is worked out again here. So
+// is that of one read from the official page, whose stored summary may give
+// its posted-to-resolved time without saying so: it was written before the
+// duration said where it comes from (I36).
+func Summary(inc *incident.Incident, now time.Time) string {
+	if inc.Open() || inc.FromOfficial() {
+		return incident.Summarise(inc, now)
+	}
+
+	return inc.Summary
+}
+
+// LeadNote says where an incident comes from and which signal was first. A
+// row of every incident list and the incident's own page both say it, so the
+// two never disagree (I30). An incident read from a status page shared by
+// several products before the page was split by product says so: it came
+// from that page, and the product it was about is not known.
+func LeadNote(inc *incident.Incident) string {
+	if inc.Detail.ByPage {
+		return byPageNote
+	}
+
+	if inc.FromOfficial() {
+		// The page is how we learned of it: there is no "first".
+		return "From the official page"
+	}
+
+	if m := LeadMinutes(inc); m > 0 {
+		return fmt.Sprintf("%d min before official", m)
+	}
+
+	if inc.OfficialStartedAt.IsZero() {
+		return "Not on official page"
+	}
+
+	// Ahead by less than half a minute: not a lead, and not the page first.
+	if _, ok := inc.Lead(); ok {
+		return "Same minute as official page"
+	}
+
+	return "Official page was first"
+}
+
+func funcs() template.FuncMap {
+	return template.FuncMap{
+		"ms":           MS,
+		"pct":          engine.Pct,
+		"ago":          Ago,
+		"every":        Every,
+		"span":         Span,
+		"num":          Num,
+		"count":        Count,
+		"human":        incident.Human,
+		"spark":        Spark,
+		"sparkHover":   SparkHover,
+		"sourceNote":   SourceNote,
+		"reportsNote":  ReportsNote,
+		"knownDays":    KnownDays,
+		"failText":     FailText,
+		"daySpan":      DaySpan,
+		"figureDays":   FigureDays,
+		"figureStrip":  FigureStrip,
+		"tipSide":      TipSide,
+		"ttftHover":    TTFTHover,
+		"driftHover":   DriftHover,
+		"successHover": SuccessHover,
+		"chart":        TTFTChart,
+		"bars":         ReportBars,
+		"successChart": SuccessChart,
+		"lead":         LeadMinutes,
+		"leadNote":     LeadNote,
+		"rowLine":      RowLine,
+		"incMeta":      IncidentMeta,
+		"summary":      Summary,
+		"incTitle":     incident.Title,
+		"regionName":   incident.RegionName,
+		"lower":        strings.ToLower,
+		"tie":          Tie,
+		"join":         strings.Join,
+		"date":         func(t time.Time) string { return t.UTC().Format("2 Jan 2006") },
+		"clock":        func(t time.Time) string { return t.UTC().Format("15:04 UTC") },
+		"stamp":        func(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") },
+		"iso":          func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"score":        func(f float64) string { return fmt.Sprintf("%.1f", f) },
+		"usd":          usd,
+		// sparse: no check at this interval is ever burst. 0 is "not called".
+		"sparse": func(d time.Duration) bool { return d == 0 || d >= config.SparseFrom },
+		"delta": func(f float64) string {
+			if f < 0 {
+				return fmt.Sprintf("−%.1f", -f)
+			}
+
+			return fmt.Sprintf("+%.1f", f)
+		},
+		"neg":     func(f float64) bool { return f < 0 },
+		"bad":     func(s status.Status) bool { return s.Bad() },
+		"nodata":  func(s status.Status) bool { return s == status.NoData },
+		"percent": func(f float64) string { return fmt.Sprintf("%.0f%%", f*100) },
+		"add":     func(a, b int) int { return a + b },
+		"barWidth": func(p, top time.Duration) int {
+			if top <= 0 {
+				return 0
+			}
+
+			return int(math.Round(float64(p) / float64(top) * 100))
+		},
+		"dict": func(kv ...any) map[string]any {
+			m := map[string]any{}
+			for i := 0; i+1 < len(kv); i += 2 {
+				m[fmt.Sprint(kv[i])] = kv[i+1]
+			}
+
+			return m
+		},
+		"catLabel":  func(c catalog.Category) string { return c.Label() },
+		"catPlural": func(c catalog.Category) string { return c.Plural() },
+		"toneOf": func(t string) string {
+			return map[string]string{"bad": "bg-partial", "ok": "bg-ok", "official": "bg-official", "info": "bg-accent-soft"}[t]
+		},
+		"hasPrefix": strings.HasPrefix,
+		// The M tag, "Measured by us", is said only of a service whose model
+		// calls of ours ran: measuredByUs decides, for every page.
+		"measuredByUs": measuredByUs,
+		"reachOnly":    reachOnly,
+		"reachLine":    reachLine,
+		"reachNote":    func() string { return reachNote },
+		"reachTitle":   func() string { return reachTitle },
+		"figureTitle":  figureTitle,
+		"sampleNote": func(sample bool) string {
+			if sample {
+				return "Sample data"
+			}
+			return ""
+		},
+	}
+}
+
+// SourceNote says, in a few words, where a service's headline status comes
+// from. Cards show it so a status with no figures beside it is not a blank.
+func SourceNote(v *engine.Service) string {
+	switch {
+	case v.Source == engine.SourceMeasured && v.EndpointOnly:
+		// The status stands on the endpoint checks alone: say so, since a
+		// card of a model provider is otherwise read as "its models answer".
+		return EndpointOnlyNote
+	case v.Source == engine.SourceMeasured && v.MeasuredVia != "":
+		return "Measured through " + v.MeasuredVia
+	case v.Source == engine.SourceMeasured:
+		return "Measured by our own calls"
+	case v.Source == engine.SourceOfficial:
+		return "From the official status page"
+	}
+
+	return ""
+}
+
+// EndpointOnlyNote is shown for a service whose model calls cannot be judged
+// right now, so that its status is not read as a statement about its models.
+// It says nothing about why: that is on /admin, for operators.
+const EndpointOnlyNote = "We can reach its API. We are not testing its models right now."
+
+// KnownDays trims the uptime strip to the days since the first one with data.
+// One day is enough: a single correct bar is shown rather than waiting for a
+// history. It returns nil when no day has data.
+func KnownDays(days []engine.Day) []engine.Day {
+	for i, d := range days {
+		if d.Status != status.NoData {
+			return days[i:]
+		}
+	}
+
+	return nil
+}
+
+// FigureDays is the number of days a long-run figure covers: from the first
+// day with a figure of ours (Day.Measured) to today. A day that has only an
+// incident from the provider's page has a colour on the strip but no figure,
+// so it does not lengthen the span a figure states (I33).
+func FigureDays(days []engine.Day) int { return len(FigureStrip(days)) }
+
+// FigureStrip is the days a service's strip shows beside its figures: from
+// the first day with a figure of ours to today, so that the strip and the
+// "· N days" of the figure count the same days (I40). A service with no
+// figure of ours shows the days it has a status for (KnownDays).
+func FigureStrip(days []engine.Day) []engine.Day {
+	for i, d := range days {
+		if d.Measured {
+			return days[i:]
+		}
+	}
+
+	return nil
+}
+
+// DaySpan words a number of days: "1 day", "37 days".
+func DaySpan(n int) string {
+	if n == 1 {
+		return "1 day"
+	}
+
+	return fmt.Sprintf("%d days", n)
+}
+
+// TipSide keeps the tooltip of a bar near either edge inside the strip.
+func TipSide(i, n int) string {
+	switch {
+	case n < 28 || i < 14:
+		// A short strip sits at the left of its card: open to the right.
+		return "tip-l"
+	case i >= n-14:
+		return "tip-r"
+	}
+
+	return ""
+}
+
+// FailText says what went wrong with one failed check, in plain words.
+func FailText(f engine.Failure) string {
+	took := fmt.Sprintf("%.1f s", f.Took.Seconds())
+
+	switch f.Class {
+	case probe.Timeout:
+		return "No answer within " + took
+	case probe.Network:
+		// A refused connection fails in a few milliseconds: "after 0.0 s"
+		// reads as if nothing was tried.
+		if took == "0.0 s" {
+			return "Could not connect (refused at once)"
+		}
+
+		return "Could not connect (gave up after " + took + ")"
+	case probe.ServerError:
+		return fmt.Sprintf("Server error, HTTP %d", f.HTTP)
+	case probe.BadResponse:
+		if f.HTTP >= 400 {
+			return fmt.Sprintf("Unexpected reply, HTTP %d", f.HTTP)
+		}
+
+		return "Answered, but not with what we asked for"
+	}
+
+	return f.Class.String()
+}
+
+// Tie keeps the two words of "Super Intelligence" on one line: a heading or a
+// button must not break between them. The space between them becomes a
+// non-breaking one; nothing else about the text changes.
+func Tie(s string) string {
+	return strings.ReplaceAll(s, "Super Intelligence", "Super Intelligence")
+}
+
+// usd writes an amount of money. The daily budget can be a fraction of a
+// cent, and "$0.0000" would say that nothing was spent.
+func usd(f float64) string {
+	if f > 0 && f < 0.01 {
+		return fmt.Sprintf("$%.6f", f)
+	}
+
+	return fmt.Sprintf("$%.4f", f)
+}

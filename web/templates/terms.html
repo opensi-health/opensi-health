@@ -1,0 +1,26 @@
+{{define "content"}}
+{{$paid := or (.Can "plan_pro") (.Can "plan_team")}}
+<main class="mx-auto flex max-w-[820px] flex-col gap-4 px-6 pb-[72px] pt-8">
+<h1 class="h1">{{tie .D.Heading}}</h1>
+<p class="lead">{{.D.Lead}}</p>
+<div class="prose-page flex flex-col gap-3">
+<h2>The service</h2>
+<p>OpenSI Health publishes independent measurements of third-party Super Intelligence services. Measurements are made in good faith from a limited number of locations and are provided as is, without warranty. Do not use them as the only input to a decision where a mistake is costly.</p>
+<h2>Not affiliated</h2>
+<p>We are not affiliated with, endorsed by or sponsored by any provider shown. Names and marks belong to their owners and are used only to identify the services measured.</p>
+<h2>Acceptable use</h2>
+<ul>
+<li>Do not submit false problem reports or try to get around rate limits.</li>
+{{if .Can "api"}}<li>API keys are personal to your team. Respect the quota of your plan.</li>{{end}}
+{{if .Can "private_probes"}}<li>Private probes may only target services and keys you are allowed to use.</li>{{end}}
+</ul>
+{{if and $paid (not .Selling)}}<h2>Paid plans</h2>
+<p>Plans renew monthly until cancelled. You can cancel at any time; the plan stays active until the end of the paid period.</p>{{end}}
+{{if .Selling}}<h2 id="purchases">Purchases</h2>
+<p>OpenSI Health is run by {{.Seller}}. Payments are taken by Dodo Payments, our merchant of record, which is the seller of record for the purchase and handles sales tax. Its own terms apply to the payment.</p>
+<p>A paid plan renews at the end of each month or year you paid for, until you cancel. You can cancel at any time; the plan stays active until the end of the period you paid for. When you get your money back is on the <a href="/refund">refund and cancellation page</a>. A purchase never changes a status, a ranking, an order or a report on this site. Questions: <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>.</p>
+{{end}}<h2>Using our data</h2>
+<p>You may quote figures and embed badges and widgets with a link back to the page they came from.</p>
+</div>
+</main>
+{{end}}

@@ -1,0 +1,412 @@
+<p align="center">
+  <img src="docs/assets/logo.svg" width="84" height="84" alt="">
+</p>
+
+<h1 align="center">OpenSI Health</h1>
+
+<p align="center">
+  <b>Is ChatGPT, Claude or Cursor down?</b><br>
+  One open-source page with the live status of Super Intelligence (AI) providers.
+</p>
+
+<p align="center">
+  <a href="https://opensi.health"><img src="https://img.shields.io/website?url=https%3A%2F%2Fopensi.health&label=opensi.health&up_message=live&up_color=2F6B5E" alt="opensi.health is live"></a>
+  <a href="https://github.com/opensi-health/opensi-health/actions/workflows/ci.yml"><img src="https://github.com/opensi-health/opensi-health/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go 1.26">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F6B5E" alt="MIT licence"></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/pull%20requests-welcome-2F6B5E" alt="Pull requests welcome"></a>
+</p>
+
+<p align="center">
+  <a href="https://opensi.health"><img src="docs/assets/home.png" width="860" alt="The home page: the question, and under it the providers that have a problem right now"></a>
+</p>
+
+OpenSI stands for Open Super Intelligence. The status is open, and so is the
+code.
+
+## What it does
+
+- **Shows what is down right now**, on one page, with the providers that have a problem at the top.
+- **Keeps a page for each incident**, in the provider's own words, with a timeline.
+- **Keeps a history by day** for each provider, and publishes a monthly reliability report.
+- **Gives every service a badge** for your README, an RSS feed of incidents and a small status API.
+- **Says where each status comes from.** Nothing is a guess.
+
+<p align="center">
+  <a href="https://opensi.health/#board"><img src="docs/assets/board.png" width="860" alt="The board: four providers degraded at the same time, then the most watched providers"></a>
+</p>
+
+## Where a status comes from
+
+Three signals per service, always labelled:
+
+- **measured**: our own real API calls and endpoint checks
+- **official**: the vendor's status page
+- **crowd**: user problem reports
+
+The first two decide a status; user reports raise a flag. A check that a
+public website answers is a note on a provider's own page and never decides
+a status. An incident we did not measure ends when the provider's page says
+it ended.
+
+## Put a status badge in your README
+
+Every line under [Live status](#live-status) is a badge you can copy. Open
+this file as text, copy the line of the service you depend on, and paste it
+into your own README. The same snippet is on each service's page on the
+site. It is free and needs no account.
+
+## Ask it from your coding agent (MCP)
+
+Agents can ask "is Claude down?" before blaming your code. Add the free,
+read-only MCP server:
+
+```sh
+claude mcp add --transport http opensi https://opensi.health/mcp
+```
+
+Tools: `list_services`, `get_status`, `get_incidents`. Each answer says
+whether it comes from the official status page or our own checks. Config for
+Claude Desktop, Cursor and VS Code is in [docs/MCP.md](docs/MCP.md).
+
+## Run it
+
+```sh
+make dev
+```
+
+One Go binary (`opensi`), one MySQL 8 database.
+`make dev` needs no API key and no network: see [Local setup](#local-setup).
+Adding a service is a YAML change: see [Adding a service](#adding-a-service-yaml-only).
+
+## Live status
+
+The status of every service we track, live from [opensi.health](https://opensi.health).
+Each badge is an image you can copy into your own README; the snippet is on each service's page.
+
+[![OpenAI status](https://opensi.health/badge/openai.svg)](https://opensi.health/status/openai)
+[![Anthropic status](https://opensi.health/badge/anthropic.svg)](https://opensi.health/status/anthropic)
+[![Google Gemini status](https://opensi.health/badge/gemini-api.svg)](https://opensi.health/status/gemini-api)
+[![Azure OpenAI status](https://opensi.health/badge/azure-openai.svg)](https://opensi.health/status/azure-openai)
+[![AWS Bedrock status](https://opensi.health/badge/bedrock.svg)](https://opensi.health/status/bedrock)
+[![Mistral AI status](https://opensi.health/badge/mistral.svg)](https://opensi.health/status/mistral)
+[![Groq status](https://opensi.health/badge/groq.svg)](https://opensi.health/status/groq)
+[![DeepSeek status](https://opensi.health/badge/deepseek.svg)](https://opensi.health/status/deepseek)
+[![xAI status](https://opensi.health/badge/xai.svg)](https://opensi.health/status/xai)
+[![Cohere status](https://opensi.health/badge/cohere.svg)](https://opensi.health/status/cohere)
+[![Together AI status](https://opensi.health/badge/together.svg)](https://opensi.health/status/together)
+[![Fireworks AI status](https://opensi.health/badge/fireworks.svg)](https://opensi.health/status/fireworks)
+[![Cerebras status](https://opensi.health/badge/cerebras.svg)](https://opensi.health/status/cerebras)
+[![Perplexity status](https://opensi.health/badge/perplexity-api.svg)](https://opensi.health/status/perplexity-api)
+[![Alibaba Qwen status](https://opensi.health/badge/qwen.svg)](https://opensi.health/status/qwen)
+[![Moonshot Kimi status](https://opensi.health/badge/kimi.svg)](https://opensi.health/status/kimi)
+[![OpenRouter status](https://opensi.health/badge/openrouter.svg)](https://opensi.health/status/openrouter)
+[![Vercel AI Gateway status](https://opensi.health/badge/vercel-ai-gateway.svg)](https://opensi.health/status/vercel-ai-gateway)
+[![Cloudflare AI Gateway status](https://opensi.health/badge/cloudflare-ai-gateway.svg)](https://opensi.health/status/cloudflare-ai-gateway)
+[![Hugging Face Inference status](https://opensi.health/badge/huggingface.svg)](https://opensi.health/status/huggingface)
+[![Replicate status](https://opensi.health/badge/replicate.svg)](https://opensi.health/status/replicate)
+[![fal status](https://opensi.health/badge/fal.svg)](https://opensi.health/status/fal)
+[![GitHub Copilot status](https://opensi.health/badge/github-copilot.svg)](https://opensi.health/status/github-copilot)
+[![Cursor status](https://opensi.health/badge/cursor.svg)](https://opensi.health/status/cursor)
+[![Claude Code status](https://opensi.health/badge/claude-code.svg)](https://opensi.health/status/claude-code)
+[![Windsurf status](https://opensi.health/badge/windsurf.svg)](https://opensi.health/status/windsurf)
+[![Midjourney status](https://opensi.health/badge/midjourney.svg)](https://opensi.health/status/midjourney)
+[![ElevenLabs status](https://opensi.health/badge/elevenlabs.svg)](https://opensi.health/status/elevenlabs)
+[![Runway status](https://opensi.health/badge/runway.svg)](https://opensi.health/status/runway)
+[![Pinecone status](https://opensi.health/badge/pinecone.svg)](https://opensi.health/status/pinecone)
+[![LangSmith status](https://opensi.health/badge/langsmith.svg)](https://opensi.health/status/langsmith)
+
+
+## Architecture
+
+```
+catalog/*.yaml, configs/cost.yaml   (embedded; overridable from CONFIG_DIR)
+        │
+Scheduler (cron, every minute)     → worker pool → Probers ──real calls──► provider APIs, status pages
+                                                       │ results
+                                                       ▼
+                                Engine (in-memory windows, rules, fusion, every 10 s)
+                                 │                 │                     │
+                     Batch writer (1/min)   Snapshot (atomic)   Incidents + alerts
+                                 │                 │                     │
+                              MySQL 8       Web + API handlers    email / Slack / webhook
+```
+
+- **The live path never reads MySQL.** Probes feed in-memory ring buffers; the
+  engine publishes an immutable snapshot every 10 seconds; handlers read it.
+- **MySQL holds history and accounts.** One multi-row batch a minute; read at
+  boot to rebuild history and baselines.
+- **`ROLE=probe`** runs only the scheduler and probers and posts results to
+  the main instance's signed `/internal/ingest`. That is how a region is added.
+
+| Package | What it does |
+|---|---|
+| `cmd/opensi` | wiring, crons, `seed` and `migrate` commands |
+| `internal/catalog`, `internal/config` | YAML → services and monitors; validation; hot reload |
+| `internal/probe`, `internal/probe/kinds/*` | the `Prober` interface and one package per kind |
+| `internal/probe/sim` | generated results for local development |
+| `internal/sched` | per-minute dispatch, slots and jitter, cost guard, adaptive bursts |
+| `internal/engine` | ring buffers, status rules, fusion, history, snapshot |
+| `internal/incident` | open / update / resolve, lead time |
+| `internal/store` | every SQL statement; batch writer; partitions |
+| `internal/web`, `internal/api` | pages, badges, share images, sitemap; `/api/v1` |
+| `internal/account`, `internal/notify` | auth, teams, entitlements, billing; alert rules and delivery |
+| `internal/drift` | eval set, deterministic graders, runner |
+
+## Local setup
+
+Needs Go 1.26.8 or later and MySQL 8 (the compose file provides one).
+
+```sh
+cp configs/.env.example configs/.env     # set DB_USER=root DB_PASSWORD=opensi DB_HOST=localhost
+make dev
+```
+
+`make dev` starts MySQL, applies migrations, seeds 90 days of sample history,
+builds the stylesheet with the standalone Tailwind CLI (downloaded once, no
+Node) and starts the server with `SIMULATE=true`. Every page renders with
+zero API keys and no network. Generated data is labelled "Sample data".
+
+| Command | What it does |
+|---|---|
+| `make dev` | all of the above |
+| `make run` | the server only, real probes, no simulation |
+| `make seed` | sample history (`./bin/opensi seed -force=true` to regenerate, `-days=30` for less) |
+| `make test` / `make lint` | `go test ./...` / `go vet` + `staticcheck` |
+| `make itest` | the integration tests: real MySQL, real processes (see below) |
+| `make css` | rebuild `web/static/app.css` |
+
+To see real measurements, put one key in `configs/.env`, for example
+`OPENROUTER_API_KEY=…`. Measured data for the models configured through
+OpenRouter appears within a minute; services without a key show "Not
+monitored" while their official page and user reports keep working.
+
+Sign-in, alerts, the weekly email and the plan buttons are always shown. Until
+what they need is configured (`RESEND_API_KEY` or `GOOGLE_CLIENT_ID` for
+sign-in, a mail sender and `SESSION_SECRET` for the weekly email, a payment
+provider with a price for a plan) each says "coming soon" and takes an address
+for its waitlist; the log states the capability set once at start and `/admin`
+shows it. Mail goes from `EMAIL_FROM`, or from `alerts@` the domain of
+`BASE_URL` when that is unset; the mail service must have verified that
+domain. A sender on a local name (`localhost`, an IP address, `.local`) turns
+mail off with an error in the log, since every mail would be refused. Set
+`MODE=dev` to have them all live
+locally: with no `RESEND_API_KEY` the magic link is written to the server log. `MODE=dev` also simulates monitors that have no key. Outside dev mode the log never carries a mail body, a full address or a link token. Put your address in `ADMIN_EMAILS` to see `/admin`.
+
+### Integration tests
+
+`make test` is hermetic: MySQL is mocked and nothing is started. `make itest`
+(`bash scripts/itest.sh`) is the other half and needs the MySQL that `DB_*` in
+`configs/.env` points at. It takes about five minutes.
+
+| Part | What runs |
+|---|---|
+| `internal/store/*_integration_test.go` | every statement of the store on real tables, after the real migrations: column types and truncation, time zones, upserts and duplicates, day partitions, races |
+| `itest/` | the built binary as real processes: boot, SIGTERM and restart, a stop inside the first minute, a main and a probe instance, SIGHUP reload, the cron jobs over three minutes |
+
+Both are behind the `integration` build tag, so `go test ./...` never sees
+them. The script creates databases named `opensi_it_<pid>_<n>` and drops them
+when it ends, whatever the outcome; it touches no other database. Every
+process is started with `env -i` from an empty directory, with `MODE=dev`, no
+provider key and free ports, so neither `configs/.env` nor the calling shell
+reaches it and nothing leaves the machine. Arguments go to `go test`:
+
+```sh
+bash scripts/itest.sh -run 'TestIT(Partitions|Rollups)'   # two store tests
+bash scripts/itest.sh -run TestBootStopRestart             # one process test
+```
+
+A test that ends as `SKIP` with `DEFECT (reproduced on MySQL)` has reproduced a
+known defect that needs a migration or a change outside the store; it starts
+asserting the right behaviour once the defect is gone.
+
+## Adding a service (YAML only)
+
+Add an entry to a file in `catalog/` (or to `$CONFIG_DIR/catalog/*.yaml` on a
+running instance, then press **Reload config** on `/admin` or send `SIGHUP`):
+
+```yaml
+- slug: example
+  name: Example AI
+  short: Example            # the name people type into "is X down"
+  category: llm-api         # llm-api | gateway | inference | app | infra
+  aliases: [example-ai]     # extra /is-<alias>-down pages
+  hide_comparisons: false   # true if the provider's terms forbid published benchmarks
+  official: { format: statuspage, url: "https://status.example.com/api/v2/summary.json", page: "https://status.example.com" }
+  http: [{ url: "https://example.com/", expect: "Example" }]
+  intervals: { flagship: 10m }          # optional per-service overrides
+  monitors:
+    - kind: llm.openai
+      base_url: https://api.example.com/v1
+      key_env: EXAMPLE_API_KEY          # missing key = no measured data (hidden until there is some), never an error
+      models:
+        - { id: example-small, tier: cheap }          # tier: cheap, standard or flagship
+        - { id: example-large, tier: flagship, max_tokens: 64 }
+        - { id: example-daily, tier: cheap, every: 24h }  # optional: this model's own interval
+```
+
+Validation runs at boot and on every reload: unknown kind, duplicate slug or
+alias, bad URL, interval under 30 seconds. **A reload that fails keeps the
+running config** and shows why on `/admin`.
+
+## Adding a kind
+
+1. Create `internal/probe/kinds/<name>/` with a type that implements
+   `probe.Prober` (`Kind()` and `Probe(ctx, *catalog.Monitor) probe.Result`).
+2. Register it: `func init() { probe.Register("llm.<name>", New) }`.
+3. Blank-import the package in `internal/probe/kinds/all/all.go`.
+4. Follow the rules in `internal/probe/probe.go`: 30-second timeout, no
+   retries, time the first content token, pass only if the reply contains
+   `OK`, use the shared `probe.Client`, never put a key in a URL.
+
+## Cost profiles
+
+`configs/cost.yaml` (override with `$CONFIG_DIR/cost.yaml`):
+
+```yaml
+cost:
+  profile: lean            # lean | standard | full
+  daily_budget_usd: 0.00004
+```
+
+- **Per-service overrides** in the catalog (`intervals:`) beat the profile.
+- **Adaptive bursts:** a failed check, an official incident or a spike in user
+  reports makes that service's inference run at the burst interval (every
+  minute as shipped) until `calm_after` (30 minutes as shipped) passes without
+  a new trigger.
+- **Cost guard:** at 80% of the daily budget inference intervals double; at
+  100% only liveness and official checks run until midnight UTC. Spend is
+  counted from the usage each provider reports, at the `prices` in the same
+  file, and no call starts unless the most it can cost still fits the day.
+- **The shipped budget is almost nothing, on purpose.** It holds one daily
+  check of Claude Haiku 5.5 and its retries, and the catalog gives that model
+  `every: 24h`, so the pages say exactly that. To call more, raise
+  `daily_budget_usd` **and** add a price for each model: a model without one is
+  charged a price above any we know, so a small budget never calls it. A budget
+  of `0` makes no model call. Each `ROLE=probe` instance has a budget of its
+  own.
+- **One instance's own rates:** `PROBE_INTERVALS` sets how often one
+  provider's checks run on this instance, without a change to the catalog:
+  `PROBE_INTERVALS=anthropic.inference=24h,anthropic.flagship=off`. Each
+  entry is `<service>.<check>=<every>`; the check is `liveness`, `inference`
+  (the cheap models), `flagship`, `official` or `http`; the value is a
+  duration or `off`. A value that cannot be read stops the start.
+- **A check set to an hour or more** is one that costs money per call. It is
+  never burst, and after a failed call it is tried
+  again after 5, 15 and 60 minutes and then waits for its next regular call:
+  at most 4 calls in a day for a check set to `24h`.
+- **Hot reload:** change the file, press Reload config (or `SIGHUP`); the
+  scheduler applies it at the next minute. No restart.
+
+## Configuration
+
+Everything is in `configs/.env.example`. The ones that matter first:
+
+| Variable | Purpose |
+|---|---|
+| `DB_*` | MySQL connection (`DB_DIALECT=mysql`). `DB_CHARSET` defaults to `utf8mb4`, as the tables are; set it in the environment to change it |
+| `BASE_URL` | public URL, used in canonical links, emails and badges |
+| `CONFIG_DIR` | directory whose `cost.yaml` and `catalog/*.yaml` override the embedded ones |
+| `SESSION_SECRET`, `ENCRYPTION_KEY` | newsletter tokens; AES-256-GCM key for customer credentials: 64 hex characters, 32 bytes in base64, or a passphrase of at least 32 characters (with at least 10 different characters) that the key is derived from with HKDF-SHA256, so a password manager on a phone can make it. Unset or too weak, storing credentials is off |
+| `ADMIN_EMAILS` | comma-separated allow list for `/admin` and `/admin/audit`, `/admin/waitlist` and `/admin/digest` |
+| `WEEKLY_EMAIL_AT` | when the weekly email goes out: a weekday and a UTC time, default `Mon 09:00`. It is sent to confirmed newsletter subscribers, once a week each, only when a mail sender is configured, `SESSION_SECRET` is set (every mail carries an unsubscribe link) and `MODE` is not `dev` |
+| `AUDIT_RETENTION_DAYS` | days an audit-log row is kept (default 365; `0` keeps rows forever). The daily retention job removes older rows in batches |
+| `CLIENT_IP_HEADER` | `CF-Connecting-IP` behind Cloudflare; empty with no proxy |
+| `ROLE`, `REGION`, `MAIN_URL`, `INGEST_SECRET` | extra probe regions |
+| `*_API_KEY` | provider keys; every one is optional |
+
+### Turning on ads
+
+Set `ADS_PROVIDER` and `ADS_ID`. A clearly marked sponsor slot is then
+rendered on the home, status and "is it down" pages (the `ad` template in
+`web/templates/partials.html` is where the provider's tag goes). Teams on a
+paid plan never see it. `NEWSLETTER_SPONSOR` names the digest sponsor.
+
+### Maker and contact
+
+Set `MAKER_NAME` and `CONTACT_EMAIL`. The footer, the about page and the
+privacy page then say who makes this instance and where to write. Set both
+or neither.
+
+### Selling the paid plans
+
+Set `SELLER` (who sells, for example "Ada Example, an individual in India"),
+with `MAKER_NAME` and `CONTACT_EMAIL`. The footer then links the refund and
+cancellation policy at `/refund`, the terms and privacy pages say how a
+purchase is paid, and the pricing page shows the free plan and Pro, the one
+paid plan sold ($19 a month, or $190 a year), even before checkout opens, with
+one line that says nobody can be charged yet. A payment
+provider checks these pages before it lets the site take a payment.
+
+Payments go through Dodo Payments with `DODO_MODE` (`test` or `live`),
+`DODO_API_KEY`, `DODO_WEBHOOK_SECRET`, `DODO_PRODUCT_PRO_MONTHLY` and
+`DODO_PRODUCT_PRO_YEARLY`; point Dodo's webhook at `<BASE_URL>/webhooks/dodo`.
+Test mode is for operators on `ADMIN_EMAILS` only: they can buy Pro with a test
+card at `/app/billing/checkout?provider=dodo&plan=pro` (add `&period=year` for
+the yearly plan) while visitors still read that checkout is not open. With
+`DODO_MODE=live` checkout opens to everyone.
+
+### Launch day
+
+Set `LAUNCH_URL` to the https address of the launch listing. Every page then
+carries one strip that links to it. Clear it to remove the strip.
+
+### Analytics
+
+Set `AHREFS_KEY` to an Ahrefs Web Analytics site key to load its script on
+every page. Empty means no script.
+
+Set `INDEXNOW_KEY` (8 to 128 hexadecimal characters) to tell Bing and the
+other IndexNow engines which pages exist: the site serves the key at
+`/<key>.txt` and submits the sitemap's addresses after a start and once a day.
+
+Set `GOOGLE_TAG_ID` to a Google Analytics 4 tag ID (`G-...`) to load Google's
+tag on every page. It sets cookies, and the privacy page says so.
+
+Set `POSTHOG_KEY` (and `POSTHOG_HOST`, default US cloud) to load PostHog and
+send product events. Empty key: no script, no events.
+
+## Deployment
+
+A release is a `v*` tag; `ci` builds the image for it and pushes it to
+ghcr.io. `scripts/release-check.sh` runs the pre-deploy checks.
+
+```sh
+docker build -t opensi .
+docker run -p 8000:8000 --env-file configs/.env opensi
+```
+
+The image is multi-stage: Tailwind is built during the build, and the final
+image is distroless with the static binary only (catalog, templates and
+assets are embedded).
+
+Intended shape: one small VM (1 vCPU, 2 GB) with MySQL on it, a nightly
+`mysqldump` to object storage, Cloudflare in front (`CLIENT_IP_HEADER=CF-Connecting-IP`).
+Run `opensi migrate` on deploy; the server also applies migrations at start.
+
+Health: `/.well-known/health` and `/.well-known/alive`. Metrics (Prometheus)
+on `METRICS_PORT`: `opensi_probes_total`, `opensi_probe_errors_total`,
+`opensi_dispatch_lag_seconds`, `opensi_snapshot_age_seconds`,
+`opensi_spend_today_usd`.
+
+Add a region with the same image:
+
+```sh
+ROLE=probe REGION=fra MAIN_URL=https://opensi.health INGEST_SECRET=… OPENROUTER_API_KEY=… opensi
+```
+
+## Decisions
+
+Assumptions, unverified model IDs and status-page URLs, and notes on provider
+terms are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+
+Independent measurements. Not affiliated with any provider. Names and
+marks belong to their owners.
+
+## Contributing
+
+Adding a service is a YAML change. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Licence
+
+[MIT](LICENSE).

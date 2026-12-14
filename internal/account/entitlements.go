@@ -1,0 +1,519 @@
+// Package account is sign-in, sessions, teams, billing, API keys, private
+// probes and the newsletter: everything that belongs to a signed-in visitor.
+package account
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/opensi-health/opensi-health/internal/store"
+)
+
+// This file is the only place in the program that knows what a plan
+// includes. Everything else asks one of the Can*/Limits functions below and
+// never compares plan names, so a change to a plan is a change to this file.
+
+// Plan is the value of teams.plan.
+type Plan string
+
+const (
+	Free       Plan = "free"
+	Pro        Plan = "pro"
+	Team       Plan = "team"
+	Enterprise Plan = "enterprise"
+)
+
+// Plans lists every plan in the order the pricing page shows them.
+var Plans = []Plan{Free, Pro, Team, Enterprise}
+
+// ParsePlan reads a stored plan. Anything unknown is Free: a typo in the
+// database must never grant a paid feature.
+func ParsePlan(s string) Plan {
+	for _, p := range Plans {
+		if string(p) == s {
+			return p
+		}
+	}
+
+	return Free
+}
+
+// Unlimited is the value of a numeric limit that has no ceiling. It is
+// negative on purpose: zero is a real limit ("none"), as in the free plan's
+// zero private probes.
+const Unlimited = -1
+
+// Alert channel kinds, as stored in alert_channels.kind.
+const (
+	ChannelEmail   = "email"
+	ChannelSlack   = "slack"
+	ChannelWebhook = "webhook"
+)
+
+// Limits is what one plan includes. Numeric fields may be Unlimited.
+type Limits struct {
+	MaxAlertServices int      // services a team can have alert rules for
+	Channels         []string // alert channel kinds the plan may send to
+	DriftAlerts      bool
+	PrivateProbes    int
+	Seats            int
+	HistoryDays      int
+	APICallsPerMonth int
+	SLAReports       bool
+	Ads              bool
+	Exports          bool
+}
+
+var limits = map[Plan]Limits{
+	Free: {
+		MaxAlertServices: 3, Channels: []string{ChannelEmail}, PrivateProbes: 0, Seats: 1,
+		HistoryDays: 7, APICallsPerMonth: 0, Ads: true,
+	},
+	Pro: {
+		MaxAlertServices: Unlimited, Channels: []string{ChannelEmail, ChannelSlack, ChannelWebhook},
+		DriftAlerts: true, PrivateProbes: 5, Seats: 1, HistoryDays: 90, APICallsPerMonth: 10_000,
+	},
+	Team: {
+		MaxAlertServices: Unlimited, Channels: []string{ChannelEmail, ChannelSlack, ChannelWebhook},
+		DriftAlerts: true, PrivateProbes: 15, Seats: 10, HistoryDays: 365, APICallsPerMonth: 200_000,
+		SLAReports: true,
+	},
+	Enterprise: {
+		MaxAlertServices: Unlimited, Channels: []string{ChannelEmail, ChannelSlack, ChannelWebhook},
+		DriftAlerts: true, PrivateProbes: Unlimited, Seats: Unlimited, HistoryDays: Unlimited,
+		APICallsPerMonth: Unlimited, SLAReports: true, Exports: true,
+	},
+}
+
+// LimitsFor returns what a plan includes. An unknown plan gets Free's limits.
+func LimitsFor(p Plan) Limits {
+	l, ok := limits[p]
+	if !ok {
+		l = limits[Free]
+	}
+
+	// The caller gets its own slice; the table stays immutable.
+	l.Channels = append([]string(nil), l.Channels...)
+
+	return l
+}
+
+// Refusal is the error of a Can* check. Its text is written for the visitor
+// and says which plan lifts the limit.
+type Refusal struct {
+	Message string
+}
+
+func (r Refusal) Error() string { return r.Message }
+
+// StatusCode makes GoFr answer 403 when a refusal is returned from a handler.
+func (Refusal) StatusCode() int { return 403 }
+
+func refuse(format string, args ...any) error { return Refusal{Message: fmt.Sprintf(format, args...)} }
+
+// quantity words a limit with what it counts: "1 seat", "10 seats",
+// "unlimited seats".
+func quantity(n int, one, many string) string {
+	switch n {
+	case Unlimited:
+		return "unlimited " + many
+	case 1:
+		return "1 " + one
+	}
+
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// within reports whether one more fits under a limit when current are in use.
+func within(limit, current int) bool { return limit == Unlimited || current < limit }
+
+// CanAddAlert reports whether a team that already alerts on current services
+// may add one more.
+func CanAddAlert(p Plan, current int) error {
+	l := LimitsFor(p)
+	if within(l.MaxAlertServices, current) {
+		return nil
+	}
+
+	return refuse("The %s plan includes alerts for %s. Upgrade to Pro for unlimited alerts.", Name(p), quantity(l.MaxAlertServices, "service", "services"))
+}
+
+// AlertActive reports whether the rule for a team's position-th service
+// (1-based, oldest first) still fires. After a downgrade the rules stay; the
+// ones beyond the plan's allowance go quiet.
+func AlertActive(p Plan, position int) bool {
+	return within(LimitsFor(p).MaxAlertServices, position-1)
+}
+
+// CanUseChannel reports whether a plan may send alerts to a channel kind.
+func CanUseChannel(p Plan, kind string) error {
+	for _, k := range LimitsFor(p).Channels {
+		if k == kind {
+			return nil
+		}
+	}
+
+	switch kind {
+	case ChannelEmail, ChannelSlack, ChannelWebhook:
+		return refuse("The %s plan does not include %s alerts. Upgrade to Pro to add them.", Name(p), channelName(kind))
+	}
+
+	return refuse("That kind of channel is not known. Choose email, Slack or webhook.")
+}
+
+// channelName is a channel kind as it is written in a sentence.
+func channelName(kind string) string {
+	if kind == ChannelSlack {
+		return "Slack"
+	}
+
+	return kind
+}
+
+// CanUseDriftAlerts reports whether a plan includes model-drift alerts.
+func CanUseDriftAlerts(p Plan) error {
+	if LimitsFor(p).DriftAlerts {
+		return nil
+	}
+
+	return refuse("The %s plan does not include drift alerts. Upgrade to Pro to add them.", Name(p))
+}
+
+// CanAddPrivateProbe reports whether a team with current private probes may
+// add one more.
+func CanAddPrivateProbe(p Plan, current int) error {
+	l := LimitsFor(p)
+	if within(l.PrivateProbes, current) {
+		return nil
+	}
+
+	if l.PrivateProbes == 0 {
+		return refuse("The %s plan does not include private probes. Upgrade to Pro for %d, or Team for %d.", Name(p), LimitsFor(Pro).PrivateProbes, LimitsFor(Team).PrivateProbes)
+	}
+
+	return refuse("The %s plan includes %s. Upgrade for more.", Name(p), quantity(l.PrivateProbes, "private probe", "private probes"))
+}
+
+// PrivateProbeActive reports whether a team's position-th private probe
+// (1-based, oldest first) still runs.
+func PrivateProbeActive(p Plan, position int) bool {
+	return within(LimitsFor(p).PrivateProbes, position-1)
+}
+
+// CanAddSeat reports whether a team with current members may add one more.
+func CanAddSeat(p Plan, current int) error {
+	l := LimitsFor(p)
+	if within(l.Seats, current) {
+		return nil
+	}
+
+	if l.Seats == 1 {
+		return refuse("The %s plan has a single seat. Upgrade to Team for %s.", Name(p), quantity(LimitsFor(Team).Seats, "seat", "seats"))
+	}
+
+	return refuse("The %s plan includes %s. Contact us for more.", Name(p), quantity(l.Seats, "seat", "seats"))
+}
+
+// SeatLimit is the number of seats a plan includes. It may be Unlimited.
+func SeatLimit(p Plan) int { return LimitsFor(p).Seats }
+
+// SeatActive reports whether the holder of a team's position-th seat
+// (1-based: the owner first, then members in the order they joined) can act
+// in the team. After a downgrade the members stay; the ones beyond the plan's
+// seats cannot act in the team until its plan includes their seat again. The
+// owner always can: a team nobody could act in could not be upgraded either.
+func SeatActive(p Plan, role string, position int) bool {
+	return role == store.RoleOwner || within(SeatLimit(p), position-1)
+}
+
+// seatReason tells a member why a team's seat is not theirs to use. It is
+// shown in the team switcher and when a switch is refused.
+func seatReason(teamName string, p Plan) string {
+	return fmt.Sprintf("%q is on the %s plan, which includes %s. Your seat is beyond that, so you cannot act in this team. "+
+		"Nothing was deleted: your access returns as soon as the plan includes your seat.",
+		teamName, Name(p), quantity(SeatLimit(p), "seat", "seats"))
+}
+
+// CanCreateAPIKey reports whether a plan includes keyed API access.
+func CanCreateAPIKey(p Plan) error {
+	if LimitsFor(p).APICallsPerMonth != 0 {
+		return nil
+	}
+
+	return refuse("The %s plan does not include API keys. Upgrade to Pro for %s calls a month.", Name(p), grouped(LimitsFor(Pro).APICallsPerMonth))
+}
+
+// HistoryWindow is how far back a plan may read history. bounded is false
+// when the plan has no limit, in which case the duration is zero and must
+// not be used as a cut-off.
+func HistoryWindow(p Plan) (window time.Duration, bounded bool) {
+	d := LimitsFor(p).HistoryDays
+	if d == Unlimited {
+		return 0, false
+	}
+
+	return time.Duration(d) * 24 * time.Hour, true
+}
+
+// APIQuota is the number of keyed API calls a plan includes per month.
+// bounded is false when the plan has no limit.
+func APIQuota(p Plan) (calls int64, bounded bool) {
+	n := LimitsFor(p).APICallsPerMonth
+	if n == Unlimited {
+		return 0, false
+	}
+
+	return int64(n), true
+}
+
+// APICallAllowed reports whether a team that has made used calls this month
+// may make one more.
+func APICallAllowed(p Plan, used int64) bool {
+	quota, bounded := APIQuota(p)
+
+	return !bounded || used < quota
+}
+
+// ShowAds reports whether pages shown to this plan carry ads.
+func ShowAds(p Plan) bool { return LimitsFor(p).Ads }
+
+// HasSLAReports reports whether a plan includes SLA reports.
+func HasSLAReports(p Plan) bool { return LimitsFor(p).SLAReports }
+
+// CanExport reports whether a plan includes data exports.
+func CanExport(p Plan) bool { return LimitsFor(p).Exports }
+
+// SelfServe reports whether a plan can be bought through checkout. Free
+// needs no checkout and Enterprise is sold by contact.
+func SelfServe(p Plan) bool { return p == Pro || p == Team }
+
+// Name is the display name of a plan.
+func Name(p Plan) string {
+	switch p {
+	case Pro:
+		return "Pro"
+	case Team:
+		return "Team"
+	case Enterprise:
+		return "Enterprise"
+	}
+
+	return "Free"
+}
+
+// Card is one plan on the pricing page.
+type Card struct {
+	Plan     Plan
+	Name     string
+	PriceUSD string // "$19", or "" when sold by contact
+	PriceINR string // "₹999"
+	Period   string // "per month", or ""
+	// PerYear is the price when paid a year at a time ("$190"), or "" when
+	// the plan is only sold by the month.
+	PerYear  string
+	Contact  bool
+	Features []string
+}
+
+// Catalogue returns the plan cards for the pricing page.
+func Catalogue() []Card {
+	return []Card{
+		{
+			Plan: Free, Name: Name(Free), PriceUSD: "$0", PriceINR: "₹0",
+			Features: append([]string{"Public status site", "Status badges", "RSS feed", WeeklyFeature}, allowances(Free, "")...),
+		},
+		{Plan: Pro, Name: Name(Pro), PriceUSD: "$19", PriceINR: "₹999", Period: "per month", PerYear: "$190", Features: ownKey(Pro)},
+		{
+			Plan: Team, Name: Name(Team), PriceUSD: "$99", PriceINR: "₹4,999", Period: "per month",
+			Features: append([]string{"Everything in " + Name(Pro)}, allowances(Team, Pro)...),
+		},
+		{
+			Plan: Enterprise, Name: Name(Enterprise), Contact: true,
+			Features: append([]string{"Everything in " + Name(Team)}, allowances(Enterprise, Team)...),
+		},
+	}
+}
+
+// What Pro is sold as: checks of the customer's own calls on their models,
+// with their key kept on their side, and alerts when those calls fail. The
+// card says that and nothing else; the plan's other allowances are not what
+// it is sold for.
+const (
+	OwnKeyChecks = "Checks your own calls"
+	OwnKeyStays  = "Your key stays with you: a script you run sends only status and timing"
+	OwnKeyAlerts = "when your own calls fail"
+)
+
+// ownKey is the card of the plan sold for checks of the customer's own key,
+// written from its Limits: how many models, how often at most, and where the
+// alerts go.
+func ownKey(p Plan) []string {
+	l := LimitsFor(p)
+	if l.PrivateProbes == 0 {
+		return nil
+	}
+
+	models := "on up to " + quantity(l.PrivateProbes, "model", "models") + " you use"
+	if l.PrivateProbes == 1 {
+		models = "on 1 model you use"
+	} else if l.PrivateProbes == Unlimited {
+		models = "on every model you use"
+	}
+
+	every := "as often as every minute"
+	if MinPrivateEvery != time.Minute {
+		every = "as often as every " + MinPrivateEvery.String()
+	}
+
+	where := "Email alert "
+	for _, k := range l.Channels {
+		if k == ChannelSlack || k == ChannelWebhook {
+			where = "Email, Slack or webhook alert "
+
+			break
+		}
+	}
+
+	return []string{OwnKeyChecks + " " + every + ", " + models, OwnKeyStays, where + OwnKeyAlerts}
+}
+
+// grouped writes a count with its thousands grouped: "10,000".
+func grouped(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+
+	return s
+}
+
+// sentence starts a line with a capital: "unlimited seats" → "Unlimited seats".
+func sentence(s string) string {
+	if s == "" {
+		return s
+	}
+
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// allowances is the lines of a plan's card that state what the plan holds.
+// Each is written from the plan's Limits and nothing else, so a card cannot
+// promise what no check grants. With above set, only what the plan adds to
+// that one is listed: its card opens with "Everything in …".
+func allowances(p, above Plan) []string {
+	l := LimitsFor(p)
+
+	// base is the plan this card builds on; with none, every line is new.
+	base, building := Limits{Seats: 1, Ads: true}, above != ""
+	if building {
+		base = LimitsFor(above)
+	}
+
+	var out []string
+
+	paid := func(kinds []string) bool {
+		for _, k := range kinds {
+			if k == ChannelSlack || k == ChannelWebhook {
+				return true
+			}
+		}
+
+		return false
+	}
+
+	if !building || l.MaxAlertServices != base.MaxAlertServices {
+		switch {
+		case l.MaxAlertServices == Unlimited:
+			out = append(out, "Alerts for unlimited services")
+		case paid(l.Channels):
+			out = append(out, "Alerts for "+quantity(l.MaxAlertServices, "service", "services"))
+		default:
+			out = append(out, "Email alerts for "+quantity(l.MaxAlertServices, "service", "services"))
+		}
+	}
+
+	if paid(l.Channels) && !paid(base.Channels) {
+		out = append(out, "Slack and webhook alerts")
+	}
+
+	if l.DriftAlerts && !base.DriftAlerts {
+		out = append(out, "Drift alerts")
+	}
+
+	if l.Seats != base.Seats {
+		out = append(out, sentence(quantity(l.Seats, "seat", "seats")))
+	}
+
+	if l.PrivateProbes != base.PrivateProbes {
+		out = append(out, sentence(quantity(l.PrivateProbes, "private probe", "private probes")))
+	}
+
+	if l.SLAReports && !base.SLAReports {
+		out = append(out, "SLA reports")
+	}
+
+	if l.APICallsPerMonth != base.APICallsPerMonth {
+		switch l.APICallsPerMonth {
+		case 0:
+		case Unlimited:
+			out = append(out, "Unlimited API calls")
+		default:
+			out = append(out, grouped(l.APICallsPerMonth)+" API calls a month")
+		}
+	}
+
+	// The history window only limits what a key may read through the API.
+	// With no limit there is nothing to state: what we keep is not a plan's.
+	if l.APICallsPerMonth != 0 && l.HistoryDays != Unlimited && l.HistoryDays != base.HistoryDays {
+		out = append(out, fmt.Sprintf("%d days of history in the data API", l.HistoryDays))
+	}
+
+	if !l.Ads && base.Ads {
+		out = append(out, NoAdsFeature)
+	}
+
+	return out
+}
+
+// QuotaLine is a plan's keyed API allowance in words, as /docs/api lists it.
+func QuotaLine(p Plan) string {
+	l := LimitsFor(p)
+
+	switch l.APICallsPerMonth {
+	case 0:
+		return "no API keys"
+	case Unlimited:
+		if l.HistoryDays == Unlimited {
+			return "unlimited calls, no plan limit on history"
+		}
+
+		return fmt.Sprintf("unlimited calls, history window %d days", l.HistoryDays)
+	}
+
+	if l.HistoryDays == Unlimited {
+		return grouped(l.APICallsPerMonth) + " calls a month, no plan limit on history"
+	}
+
+	return fmt.Sprintf("%s calls a month, history window %d days", grouped(l.APICallsPerMonth), l.HistoryDays)
+}
+
+// Upgrades returns the cards of the plans a team on p can buy through
+// checkout: the self-serve plans above its own.
+func Upgrades(p Plan) []Card {
+	rank := map[Plan]int{}
+	for i, q := range Plans {
+		rank[q] = i
+	}
+
+	var out []Card
+
+	for _, c := range Catalogue() {
+		if SelfServe(c.Plan) && rank[c.Plan] > rank[ParsePlan(string(p))] {
+			out = append(out, c)
+		}
+	}
+
+	return out
+}

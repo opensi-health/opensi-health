@@ -1,0 +1,58 @@
+{{define "app_signin"}}
+{{if .Confirm}}
+<div class="stack">
+  <div>
+    <p class="eyebrow">Account</p>
+    <h1 class="h1">Sign in</h1>
+    <p class="lead">Press the button to finish signing in to OpenSI Health.</p>
+  </div>
+
+  <div class="card stack">
+    <form method="post" action="/auth/magic/confirm" class="stack">
+      {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+      <div class="row">
+        <button class="btn" type="submit">Sign in</button>
+      </div>
+    </form>
+  </div>
+
+  <p class="muted">Some email systems open every link in a message to check it. This step keeps your link from being used up before you get to it.</p>
+</div>
+{{else}}
+<div class="stack">
+  <div>
+    <p class="eyebrow">Account</p>
+    <h1 class="h1">Sign in</h1>
+    <p class="lead">Get alerts when the Super Intelligence services you depend on have problems.{{if not .NoMail}} No password: we email you a link.{{end}}</p>
+  </div>
+
+  {{if .Error}}<p class="notice notice-warn" role="alert">{{.Error}}</p>{{end}}
+
+  <div class="card stack">
+    {{if not .NoMail}}
+    <form method="post" action="/signin" class="stack">
+      {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+      <div class="field">
+        <label class="label" for="signin-email">Email address</label>
+        <input class="input" id="signin-email" type="email" name="email" value="{{.Email}}" autocomplete="email" required>
+      </div>
+      <div class="row">
+        <button class="btn" type="submit">Email me a sign-in link</button>
+      </div>
+    </form>
+    {{end}}
+
+    {{if .Google}}
+    <div class="row">
+      {{if not .NoMail}}<span class="muted">or</span>{{end}}
+      <a class="btn-ghost" href="/auth/google{{if .Next}}?next={{.Next}}{{end}}">Continue with Google</a>
+    </div>
+    {{end}}
+  </div>
+
+  {{if not .NoMail}}
+  <p class="muted">The link works once and expires in 15 minutes. A first sign-in creates your account.</p>
+  {{end}}
+</div>
+{{end}}
+{{end}}

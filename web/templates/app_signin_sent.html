@@ -1,0 +1,17 @@
+{{define "app_signin_sent"}}
+<div class="stack">
+  <div>
+    <p class="eyebrow">Account</p>
+    <h1 class="h1">Check your inbox</h1>
+    <p class="lead">If <span class="mono">{{.Email}}</span> can receive mail, a sign-in link is on its way.</p>
+  </div>
+
+  <div class="card stack">
+    <p class="notice notice-ok">The link works once and expires in 15 minutes.</p>
+    <p class="muted">Nothing after a minute or two? Check the spam folder, or ask for another link.</p>
+    <div class="row">
+      <a class="btn-ghost" href="/signin">Send another link</a>
+    </div>
+  </div>
+</div>
+{{end}}

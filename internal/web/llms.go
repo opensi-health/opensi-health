@@ -1,0 +1,81 @@
+package web
+
+import (
+	"strings"
+
+	"gofr.dev/pkg/gofr"
+
+	"github.com/opensi-health/opensi-health/internal/httpx"
+)
+
+// indexNowKey serves the IndexNow key as the protocol asks: a text file that
+// holds the key and nothing else.
+func (w *Web) indexNowKey(*gofr.Context) (any, error) {
+	return httpx.Bytes("text/plain; charset=utf-8", []byte(w.IndexNowKey)), nil
+}
+
+// llms serves /llms.txt: the site described for an assistant that answers a
+// question such as "is OpenAI down", in the format of llmstxt.org (a heading,
+// a summary in a block quote, then sections of links, each with one line of
+// description). Each service line carries the answer at this moment, so an
+// assistant that reads only this file can still answer, and knows which page
+// holds the detail. It lists what the sitemap lists and nothing else.
+func (w *Web) llms(ctx *gofr.Context) (any, error) {
+	s := w.Engine.Snapshot().Public()
+
+	var b strings.Builder
+
+	b.WriteString("# OpenSI Health\n\n")
+	b.WriteString("> Independent, live status of Super Intelligence (AI) providers and tools: model APIs, gateways, inference platforms and apps. " +
+		"OpenSI stands for Open Super Intelligence. " + w.whatWeDo(s) + " Each page says which of these it shows.\n\n")
+
+	// Time to first token is a figure of model calls: it is offered only
+	// while they run.
+	detail := "incidents and the official notice"
+	if calledCount(s, w.Config.Get().Cost) > 0 {
+		detail = "uptime, time to first token, " + detail
+	}
+
+	b.WriteString("The answers below are the readings at the moment this file was requested. A page address gives the detail: " + detail + ". " +
+		"When a check of ours and the official page do not agree, the page says so in one sentence. How each number is made is on the methodology page.\n\n")
+
+	b.WriteString("## Live status by service\n\n")
+
+	for _, v := range s.Services {
+		if !present(v) || noSource(v) {
+			continue
+		}
+
+		b.WriteString("- [" + v.Def.Name + " status](" + w.BaseURL + "/status/" + v.Def.Slug + "): " +
+			answerFor(v, v.Def.Name, s.MonitoringDegraded) + ". Checked by " + checkedBy(v) + ".\n")
+	}
+
+	b.WriteString("\n## Questions these pages answer\n\n")
+	b.WriteString("- [Is a service down right now?](" + w.BaseURL + "/): the home page answers for every service; `/is-{service}-down` answers for one, for example " + w.BaseURL + "/is-chatgpt-down\n")
+	b.WriteString("- [Outages and incidents](" + w.BaseURL + "/incidents): each incident with its start, its end and what was affected\n")
+	b.WriteString("- [All services by kind](" + w.BaseURL + "/tools): the directory of every service we watch\n")
+
+	has := map[string]bool{}
+	for _, p := range w.SitemapPaths(s) {
+		has[p] = true
+	}
+
+	if has["/fastest-llm-api"] {
+		b.WriteString("- [Fastest LLM API right now](" + w.BaseURL + "/fastest-llm-api): time to first token, ranked, from real calls\n")
+	}
+
+	if has["/drift"] {
+		b.WriteString("- [Did a model change?](" + w.BaseURL + "/drift): a fixed set of questions asked again each week, and the score of each model\n")
+	}
+
+	b.WriteString("\n## How it works\n\n")
+	b.WriteString("- [Methodology](" + w.BaseURL + "/methodology): what we check, how often, and the rule behind each status\n")
+	b.WriteString("- [API](" + w.BaseURL + "/docs/api): the same data as JSON\n")
+	b.WriteString("- [About](" + w.BaseURL + "/about): who makes this and why\n")
+
+	b.WriteString("\n## Optional\n\n")
+	b.WriteString("- [Incident feed](" + w.BaseURL + "/rss/incidents.xml): RSS of new incidents\n")
+	b.WriteString("- [Sitemap](" + w.BaseURL + "/sitemap.xml): every page\n")
+
+	return httpx.Bytes("text/plain; charset=utf-8", []byte(b.String())), nil
+}

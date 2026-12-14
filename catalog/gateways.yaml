@@ -1,0 +1,66 @@
+# Gateways: one key, many providers. A model with `provider:` also shows on
+# that provider's page as a "via <gateway>" row, which is how the site has
+# measured data for the big providers when only OPENROUTER_API_KEY is set.
+
+# status.openrouter.ai is a Datadog status page: its history feed keeps the
+# last 20 notices, each one incident, its newest update first.
+- slug: openrouter
+  name: OpenRouter
+  short: OpenRouter
+  product: OpenRouter API
+  category: gateway
+  aliases: [open-router, openrouter-ai]
+  official: { format: rss, url: "https://status.openrouter.ai/history.rss", page: "https://status.openrouter.ai" }
+  http:
+    - { name: Website, url: "https://openrouter.ai/" }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://openrouter.ai/api/v1"
+      key_env: OPENROUTER_API_KEY
+      models:
+        - { id: anthropic/claude-haiku-4.5, tier: cheap, name: Claude Haiku 4.5, provider: anthropic }
+        - { id: anthropic/claude-opus-5.5, tier: flagship, name: Claude Opus 5.5, provider: anthropic }
+        - { id: openai/gpt-6-luna, tier: cheap, name: GPT-6 Luna, provider: openai }
+        - { id: openai/gpt-6-astra, tier: flagship, name: GPT-6 Astra, provider: openai }
+        - { id: google/gemini-3.5-flash-lite, tier: cheap, name: Gemini 3.5 Flash-Lite, provider: gemini-api }
+        - { id: google/gemini-3.1-pro-preview, tier: flagship, max_tokens: 256, name: Gemini 3.1 Pro, provider: gemini-api }
+        - { id: mistralai/mistral-small-2603, tier: cheap, name: Mistral Small 4, provider: mistral }
+        - { id: mistralai/mistral-medium-3-5, tier: flagship, name: Mistral Medium 3.5, provider: mistral }
+        - { id: deepseek/deepseek-v4.1-flash, tier: cheap, max_tokens: 256, name: DeepSeek V4.1 Flash, provider: deepseek }
+        - { id: deepseek/deepseek-v4-pro, tier: flagship, max_tokens: 256, name: DeepSeek V4 Pro, provider: deepseek }
+        - { id: x-ai/grok-4.3, tier: cheap, name: Grok 4.3, provider: xai }
+        - { id: x-ai/grok-4.7, tier: flagship, name: Grok 4.7, provider: xai }
+        - { id: cohere/command-r7b-12-2024, tier: cheap, name: Command R7B, provider: cohere }
+        - { id: cohere/command-a-plus, tier: flagship, max_tokens: 256, name: Command A+, provider: cohere }
+        - { id: perplexity/sonar, tier: cheap, max_tokens: 16, name: Sonar, provider: perplexity-api }
+        - { id: perplexity/sonar-pro, tier: flagship, max_tokens: 16, name: Sonar Pro, provider: perplexity-api }
+        - { id: qwen/qwen3.8-flash, tier: cheap, max_tokens: 256, name: Qwen 3.8 Flash, provider: qwen }
+        - { id: qwen/qwen3.8-max-0902, tier: flagship, max_tokens: 256, name: Qwen 3.8 Max, provider: qwen }
+        - { id: moonshotai/kimi-k2.6, tier: cheap, max_tokens: 256, name: Kimi K2.6, provider: kimi }
+        - { id: moonshotai/kimi-k3, tier: flagship, max_tokens: 256, name: Kimi K3, provider: kimi }
+
+- slug: vercel-ai-gateway
+  name: Vercel AI Gateway
+  short: Vercel AI Gateway
+  product: Vercel AI Gateway
+  category: gateway
+  aliases: [vercel, vercel-gateway, ai-gateway]
+  official: { format: statuspage, url: "https://www.vercel-status.com/api/v2/summary.json#component=AI%20Gateway", page: "https://www.vercel-status.com", owner: Vercel }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://ai-gateway.vercel.sh/v1"
+      key_env: VERCEL_AI_GATEWAY_KEY
+      models:
+        - { id: openai/gpt-6-luna, tier: cheap, name: GPT-6 Luna }
+        - { id: anthropic/claude-opus-5.5, tier: flagship, name: Claude Opus 5.5 }
+
+# Status page only. The gateway's OpenAI-compatible endpoint is real, but its
+# URL carries an account ID and a gateway ID and it wants its own header
+# (cf-aig-authorization), none of which the catalog can express yet.
+- slug: cloudflare-ai-gateway
+  name: Cloudflare AI Gateway
+  short: Cloudflare AI Gateway
+  product: Cloudflare AI Gateway
+  category: gateway
+  aliases: [cloudflare, cloudflare-gateway, cf-ai-gateway]
+  official: { format: statuspage, url: "https://www.cloudflarestatus.com/api/v2/summary.json#component=AI%20Gateway", page: "https://www.cloudflarestatus.com", owner: Cloudflare }

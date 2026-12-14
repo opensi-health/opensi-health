@@ -1,0 +1,199 @@
+package web
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// /llms.txt follows llmstxt.org: one H1, a block-quote summary, H2 sections
+// of links. Every service the sitemap lists has one line with its answer at
+// this moment, and every address in the file is one the sitemap lists or a
+// feed, so an assistant is never sent to a page that does not exist.
+func TestLLMSTxtListsEveryServiceWithItsAnswer(t *testing.T) {
+	w, _ := seoSite(t)
+
+	got := do(t, w.llms, in{})
+	if got.code != 200 {
+		t.Fatalf("status %d", got.code)
+	}
+
+	body := got.body
+
+	lines := strings.Split(body, "\n")
+	if lines[0] != "# OpenSI Health" || !strings.HasPrefix(lines[2], "> ") {
+		t.Fatalf("the file starts %q / %q, want the H1 and then the summary in a block quote", lines[0], lines[2])
+	}
+
+	if n := len(regexp.MustCompile(`(?m)^# `).FindAllString(body, -1)); n != 1 {
+		t.Errorf("%d H1 lines, want 1", n)
+	}
+
+	s := w.Engine.Snapshot().Public()
+
+	listed := map[string]bool{"/rss/incidents.xml": true, "/sitemap.xml": true, "/is-chatgpt-down": true}
+	services := 0
+
+	for _, p := range w.SitemapPaths(s) {
+		listed[p] = true
+
+		slug, ok := strings.CutPrefix(p, "/status/")
+		if !ok || strings.Contains(slug, "/") {
+			continue
+		}
+
+		services++
+
+		line := regexp.MustCompile(`(?m)^- \[[^\]]+ status\]\(` + regexp.QuoteMeta(w.BaseURL+p) + `\): (.+)$`).FindStringSubmatch(body)
+		if line == nil {
+			t.Errorf("no line for %s", p)
+
+			continue
+		}
+
+		if !strings.Contains(line[1], ". Checked by ") || len(line[1]) < 30 {
+			t.Errorf("%s: the line gives no answer and source: %q", p, line[1])
+		}
+	}
+
+	if services < 3 {
+		t.Fatalf("the fixture lists %d services; the test proves nothing", services)
+	}
+
+	for _, m := range regexp.MustCompile(regexp.QuoteMeta(w.BaseURL)+`(/[^)\s]*)?`).FindAllStringSubmatch(body, -1) {
+		path := m[1]
+		if path == "" {
+			path = "/"
+		}
+
+		if !listed[path] {
+			t.Errorf("the file names %s, which the sitemap does not list", path)
+		}
+	}
+
+	// Our own text follows the wording rules. A service line holds the
+	// provider's own name, which may contain the word ("Mistral AI").
+	var ours []string
+
+	for _, l := range lines {
+		if !strings.Contains(l, " status](") {
+			ours = append(ours, l)
+		}
+	}
+
+	text := strings.Replace(strings.Join(ours, "\n"), "Super Intelligence (AI)", "", 1)
+	if strings.Contains(body, "calm") || regexp.MustCompile(`\bAI\b`).MatchString(text) {
+		t.Error("the file breaks the wording rules (the word AI stands alone, or a banned word)")
+	}
+}
+
+// robots.txt welcomes the crawlers of answer engines by name. A crawler that
+// finds its own group does not read the general one, so the named group must
+// carry every rule the general group has.
+func TestRobotsNamesTheAnswerCrawlersWithEveryRule(t *testing.T) {
+	w, _ := seoSite(t)
+
+	body := do(t, w.robots, in{}).body
+
+	groups := strings.Split(strings.TrimSpace(strings.Split(body, "\nSitemap:")[0]), "\n\n")
+	if len(groups) != 2 {
+		t.Fatalf("%d groups, want the general one and the named one:\n%s", len(groups), body)
+	}
+
+	rules := func(g string) string {
+		var out []string
+
+		for _, l := range strings.Split(g, "\n") {
+			if !strings.HasPrefix(l, "User-agent: ") {
+				out = append(out, l)
+			}
+		}
+
+		return strings.Join(out, "\n")
+	}
+
+	if rules(groups[0]) != rules(groups[1]) || !strings.Contains(rules(groups[1]), "Disallow: /admin") {
+		t.Errorf("the named group does not carry the rules of the general one:\n%s", body)
+	}
+
+	for _, bot := range []string{"GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Perplexity-User", "Google-Extended"} {
+		if !strings.Contains(groups[1], "User-agent: "+bot+"\n") {
+			t.Errorf("robots.txt does not name %s", bot)
+		}
+	}
+
+	if !strings.HasPrefix(groups[0], "User-agent: *\nAllow: /\n") || !strings.HasSuffix(body, "Sitemap: "+w.BaseURL+"/sitemap.xml\n") {
+		t.Errorf("the general group or the sitemap line changed:\n%s", body)
+	}
+}
+
+// With INDEXNOW_KEY set, the site serves the key as a text file that holds
+// the key and nothing else, which is what the protocol asks for.
+func TestIndexNowKeyFileHoldsTheKeyOnly(t *testing.T) {
+	w, _ := seoSite(t)
+	w.IndexNowKey = "0123456789abcdef0123456789abcdef"
+
+	got := do(t, w.indexNowKey, in{})
+	if got.code != 200 || got.body != w.IndexNowKey {
+		t.Errorf("the key file answers %d with %q", got.code, got.body)
+	}
+}
+
+// A status page that belongs to another company is named as that company's:
+// Claude Code is a component of Anthropic's page, Copilot of GitHub's.
+func TestAComponentIsCheckedOnItsOwnersStatusPage(t *testing.T) {
+	w, _ := seoSite(t)
+	s := w.Engine.Snapshot().Public()
+
+	want := map[string]string{"claude-code": "Anthropic", "github-copilot": "GitHub", "vercel-ai-gateway": "Vercel", "cloudflare-ai-gateway": "Cloudflare", "replicate": "Cloudflare", "openai": "OpenAI"}
+
+	seen := 0
+
+	for _, v := range s.Services {
+		owner, ok := want[v.Def.Slug]
+		if !ok {
+			continue
+		}
+
+		seen++
+
+		if got := v.Def.OfficialOwner(); got != owner {
+			t.Errorf("%s: the status page is %s’s, got %q", v.Def.Slug, owner, got)
+		}
+
+		if v.HasO && !strings.Contains(checkedBy(v), owner+"’s official status page") {
+			t.Errorf("%s is described as checked by %q", v.Def.Slug, checkedBy(v))
+		}
+	}
+
+	if seen != len(want) {
+		t.Fatalf("the catalog holds %d of the %d services this test names", seen, len(want))
+	}
+}
+
+// "is grok down" is a search of its own: Grok has an answer page that is its
+// own canonical page, listed in the sitemap, and it speaks of Grok.
+func TestGrokHasItsOwnAnswerPage(t *testing.T) {
+	w, _ := seoSite(t)
+	s := w.Engine.Snapshot().Public()
+
+	listed := false
+	for _, p := range w.SitemapPaths(s) {
+		listed = listed || p == "/is-grok-down"
+	}
+
+	if !listed {
+		t.Fatal("the sitemap does not list /is-grok-down")
+	}
+
+	h, params := route(w, "/is-grok-down")
+	body := with(t, w, capsNone, h, params)
+
+	if canon := meta(body, `<link rel="canonical" href="([^"]*)"`); canon != w.BaseURL+"/is-grok-down" {
+		t.Errorf("its canonical page is %q", canon)
+	}
+
+	if h1 := strings.Join(strings.Fields(visible(meta(body, `(?s)<h1[^>]*>(.*?)</h1>`))), " "); h1 != "Is Grok down right now?" {
+		t.Errorf("its heading is %q", h1)
+	}
+}

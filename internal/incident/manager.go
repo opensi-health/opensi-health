@@ -1,0 +1,743 @@
+package incident
+
+import (
+	"fmt"
+	"math"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/opensi-health/opensi-health/internal/status"
+)
+
+// Rules of the incident lifecycle.
+const (
+	// OpenAfter is how many consecutive bad windows open an incident.
+	OpenAfter = 2
+	// ResolveAfter is how long a service must stay operational before its
+	// incident is resolved.
+	ResolveAfter = 10 * time.Minute
+
+	seriesLead = 20 // minutes of chart kept from before the incident opened
+	seriesMax  = 360
+)
+
+// Observation is what the engine knows about one service at one minute.
+type Observation struct {
+	ServiceID uint32
+	Service   string
+	Name      string
+	Status    status.Status
+	// Fresh is set when at least one new probe result arrived since the
+	// previous observation. A window that merely re-reads the same failed
+	// probe is not a second bad window.
+	Fresh bool
+	// Success is the lowest success rate among the service's monitors.
+	Success    float64
+	HasSuccess bool
+	// Source is where the status came from: "measured" or "official".
+	Source string
+
+	Reports    int     // user reports in the last hour
+	Baseline   float64 // usual reports for this hour
+	CrowdSpike bool
+
+	OfficialBad     bool
+	OfficialStarted time.Time // the vendor's own start time, if it gives one
+	OfficialTitle   string
+	// OfficialModel is the one model the vendor's incident is about, on a
+	// page that files an incident per model.
+	OfficialModel string
+	// What the vendor's page says about the incident it closed last: its
+	// title and its own end time. Zero when the page has said nothing.
+	OfficialResolved      time.Time
+	OfficialResolvedTitle string
+	// The window of impact the page's resolved or postmortem update states
+	// for that incident, when it states one. Zero otherwise.
+	OfficialImpactStart time.Time
+	OfficialImpactEnd   time.Time
+
+	Affected []string
+	Healthy  []string
+	Region   string
+	Sample   bool
+
+	// Other is set on the observation of another product on the provider's
+	// page (see Detail.Other): the owner of the page. It is followed apart
+	// from the service's own incidents, and what it opens never sets the
+	// service's status.
+	Other string
+}
+
+type state struct {
+	bad      int
+	firstBad time.Time
+	okSince  time.Time
+	open     *Incident
+	pre      []Point
+	measured []bool    // per point of pre: a success rate, not a drawn step
+	ack      time.Time // when the vendor's page first said so in this bad run
+	crowd    bool      // the crowd-spike line has been written
+	recover  bool      // the "recovering" line has been written
+}
+
+// Manager is the incident state machine. Observe must be called once a minute
+// per service; the manager is otherwise passive.
+type Manager struct {
+	mu    sync.Mutex
+	st    map[uint32]*state
+	other map[uint32]*state // incidents of the provider's other products
+}
+
+// NewManager returns an empty manager.
+func NewManager() *Manager { return &Manager{st: map[uint32]*state{}, other: map[uint32]*state{}} }
+
+// lane is where the state of an observation is kept.
+func (m *Manager) lane(other string) map[uint32]*state {
+	if other != "" {
+		return m.other
+	}
+
+	return m.st
+}
+
+// Restore re-opens the incidents that were open when the process last stopped.
+func (m *Manager) Restore(open []Incident) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	for i := range open {
+		inc := open[i]
+		if !inc.Open() {
+			continue
+		}
+
+		m.lane(inc.Detail.Other)[inc.ServiceID] = &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt}
+	}
+}
+
+// Open returns a copy of the open incident of a service, if any.
+func (m *Manager) Open(service uint32) (Incident, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if s := m.st[service]; s != nil && s.open != nil {
+		return clone(s.open), true
+	}
+
+	return Incident{}, false
+}
+
+// OpenOther returns a copy of the open incident of another product on the
+// service's status page, if any.
+func (m *Manager) OpenOther(service uint32) (Incident, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if s := m.other[service]; s != nil && s.open != nil {
+		return clone(s.open), true
+	}
+
+	return Incident{}, false
+}
+
+// ID derives the incident ID from its start and its service. It is needed
+// for a URL before the row reaches MySQL, so it cannot be auto-incremented.
+func ID(service uint32, started time.Time) uint64 {
+	return uint64(started.Unix())*100000 + uint64(service%100000)
+}
+
+// Observe advances the state machine by one minute for one service and
+// returns what happened, if anything.
+func (m *Manager) Observe(o Observation, now time.Time) []Event {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	lane := m.lane(o.Other)
+
+	s := lane[o.ServiceID]
+	if s == nil {
+		s = &state{}
+		lane[o.ServiceID] = s
+	}
+
+	pt := Point{At: now, Success: 1}
+
+	switch {
+	case o.HasSuccess:
+		pt.Success = o.Success
+	case o.Status == status.NoData:
+		pt.Success = math.NaN()
+	case o.Status.Bad():
+		// An official-only service has no success rate; draw the outage as
+		// a step so the chart still shows when it happened.
+		pt.Success = map[status.Status]float64{status.Degraded: 0.95, status.Partial: 0.7, status.Major: 0.2}[o.Status]
+	}
+
+	if s.open == nil {
+		if !math.IsNaN(pt.Success) {
+			s.pre, s.measured = append(s.pre, pt), append(s.measured, o.HasSuccess)
+			if len(s.pre) > seriesLead {
+				s.pre, s.measured = s.pre[len(s.pre)-seriesLead:], s.measured[len(s.measured)-seriesLead:]
+			}
+		}
+
+		if !o.Status.Bad() {
+			if o.Status == status.Operational {
+				s.bad, s.firstBad, s.ack = 0, time.Time{}, time.Time{}
+			}
+
+			return nil
+		}
+
+		if (o.OfficialBad || o.Source == "official") && s.ack.IsZero() {
+			s.ack = now
+		}
+
+		if s.firstBad.IsZero() {
+			s.firstBad = now
+			s.bad = 1
+		} else if o.Fresh {
+			s.bad++
+		}
+
+		if s.bad < OpenAfter {
+			return nil
+		}
+
+		return []Event{m.open(s, o, now)}
+	}
+
+	return m.advance(s, o, pt, now)
+}
+
+func (m *Manager) open(s *state, o Observation, now time.Time) Event {
+	inc := &Incident{
+		ID: ID(o.ServiceID, s.firstBad), ServiceID: o.ServiceID, Service: o.Service, ServiceName: o.Name,
+		Severity: o.Status, Current: o.Status, StartedAt: s.firstBad,
+		Detail: Detail{
+			Models: o.Affected, Healthy: o.Healthy, MinSuccess: 1, PeakReports: o.Reports,
+			Series: append([]Point(nil), s.pre...), Sample: o.Sample,
+		},
+	}
+
+	if o.Source == SourceOfficial {
+		inc.Detail.Source = SourceOfficial
+		inc.Detail.OfficialTitle = titled(o.OfficialTitle)
+		inc.Detail.Model = o.OfficialModel
+	}
+
+	if o.Other != "" {
+		inc.Detail.Other = o.Other
+		// Both lanes of a service may open in the same reading; a second
+		// later keeps the derived IDs apart. Readings are a minute apart,
+		// so no incident of the service's own starts then.
+		inc.ID = ID(o.ServiceID, s.firstBad.Add(time.Second))
+	}
+
+	if o.Region != "" {
+		inc.Detail.Regions = []string{o.Region}
+	}
+
+	// Only a measured point is a success rate; the step drawn for an
+	// official-only service is not.
+	for i, p := range inc.Detail.Series {
+		if s.measured[i] && p.Success < inc.Detail.MinSuccess {
+			inc.Detail.MinSuccess = p.Success
+		}
+	}
+
+	if o.Source == "official" {
+		// The vendor's page is how we learned of it. The first line of the
+		// timeline says so; the acknowledgement is recorded without another.
+		inc.OfficialStartedAt = acknowledged(s, o, now)
+	}
+
+	first := "Our probes see " + symptom(o.Status) + on(o.Affected) + from(o.Region) + "."
+	if o.Source == "official" {
+		first = officialFirstLine + strings.ToLower(o.Status.Label())
+		if inc.Detail.OfficialTitle != "" {
+			first += ": " + inc.Detail.OfficialTitle
+		}
+
+		first += "."
+	}
+
+	// What opened it: our own windows, or the provider's page saying so on
+	// consecutive readings. Nothing was measured in the second case.
+	opened := fmt.Sprintf("Incident opened after %d bad windows in a row.", OpenAfter)
+	if o.Source == SourceOfficial {
+		opened = fmt.Sprintf("Incident opened: the official status page reported a problem on %d readings in a row.", OpenAfter)
+	}
+
+	inc.Detail.Timeline = []Entry{
+		{At: s.firstBad, Text: first, Tone: ToneBad},
+		{At: now, Text: opened, Tone: ToneBad},
+	}
+
+	s.open, s.okSince, s.crowd, s.recover = inc, time.Time{}, false, false
+	m.note(s, o, now)
+
+	inc.Summary = Summarise(inc, now)
+
+	return Event{Kind: Opened, At: now, Incident: clone(inc)}
+}
+
+func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Event {
+	inc := s.open
+
+	if !math.IsNaN(pt.Success) {
+		if len(inc.Detail.Series) < seriesMax {
+			inc.Detail.Series = append(inc.Detail.Series, pt)
+		}
+
+		if o.HasSuccess && pt.Success < inc.Detail.MinSuccess {
+			inc.Detail.MinSuccess = pt.Success
+		}
+	}
+
+	m.note(s, o, now)
+
+	// The page may name the incident a reading or two after it shows it.
+	if inc.FromOfficial() && inc.Detail.OfficialTitle == "" {
+		inc.Detail.OfficialTitle = titled(o.OfficialTitle)
+		inc.Detail.Model = o.OfficialModel
+	}
+
+	var events []Event
+
+	switch {
+	case o.Status.Bad():
+		s.okSince, s.recover = time.Time{}, false
+		inc.Detail.RecoveringSince = time.Time{}
+
+		if len(o.Affected) > 0 {
+			inc.Detail.Models = union(inc.Detail.Models, o.Affected)
+		}
+
+		if o.Status != inc.Current {
+			inc.Current = o.Status
+			if o.Status > inc.Severity {
+				inc.Severity = o.Status
+			}
+
+			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
+				At: now, Text: "Status changed to " + strings.ToLower(o.Status.Label()) + ".", Tone: ToneBad,
+			})
+			inc.Summary = Summarise(inc, now)
+
+			events = append(events, Event{Kind: Updated, At: now, Incident: clone(inc)})
+		}
+
+	case o.Status == status.Operational:
+		if s.okSince.IsZero() {
+			s.okSince = now
+		}
+
+		if inc.Detail.RecoveringSince.IsZero() {
+			inc.Detail.RecoveringSince = s.okSince
+		}
+
+		if !s.recover {
+			s.recover = true
+			text := "Success rate recovering."
+
+			if len(o.Healthy) > 0 && len(inc.Detail.Models) > 0 && len(inc.Detail.Healthy) > 0 {
+				text = "Success rate recovering; " + list(inc.Detail.Healthy) + " never affected."
+			}
+
+			// No success rate was measured: say what the page says.
+			if inc.FromOfficial() {
+				text = "The official status page reports no problem."
+			}
+
+			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{At: now, Text: text, Tone: ToneInfo})
+		}
+
+		m.officialEnd(s, o, now)
+
+		if now.Sub(s.okSince) >= ResolveAfter {
+			// The incident ended at the first reading with no problem. The
+			// wait since then was our confirmation, not the provider's outage.
+			// For an incident nobody measured, the provider's own end time is
+			// the better one, when its page gave one we can believe.
+			end := s.okSince
+			if at := inc.Detail.OfficialResolvedAt; !at.IsZero() {
+				end = at
+			}
+
+			inc.ResolvedAt, inc.Current = end, status.Operational
+			inc.Detail.RecoveringSince = time.Time{}
+
+			// The duration of an incident nobody measured is the window
+			// the provider stated, or else runs from posted to resolved.
+			if inc.FromOfficial() {
+				inc.Detail.DurationSource = DurationPosted
+				if !inc.Detail.ImpactStart.IsZero() {
+					inc.Detail.DurationSource = DurationImpact
+				}
+			}
+
+			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
+				At:   now,
+				Text: fmt.Sprintf("Resolved after 10 calm minutes. Total %s.", inc.DurationText(now)),
+				Tone: ToneOK,
+			})
+			inc.Summary = Summarise(inc, now)
+
+			events = append(events, Event{Kind: Resolved, At: now, Incident: clone(inc)})
+			*s = state{}
+		}
+	}
+
+	// status.NoData: we know nothing, so the incident neither worsens nor heals.
+	return events
+}
+
+// note records the official acknowledgement and the crowd spike, once each.
+func (m *Manager) note(s *state, o Observation, now time.Time) {
+	inc := s.open
+
+	if o.Reports > inc.Detail.PeakReports {
+		inc.Detail.PeakReports = o.Reports
+	}
+
+	if o.OfficialBad && inc.OfficialStartedAt.IsZero() && o.Source != "official" {
+		inc.OfficialStartedAt = acknowledged(s, o, now)
+
+		text := "Official status page acknowledges the problem."
+		if o.OfficialTitle != "" {
+			text = "Official status page acknowledges: " + o.OfficialTitle + "."
+		}
+
+		inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{At: now, Text: text, Tone: ToneOfficial})
+		inc.Summary = Summarise(inc, now)
+	}
+
+	if o.CrowdSpike && !s.crowd {
+		s.crowd = true
+		text := "User reports climb well above the usual level for this hour."
+
+		if o.Baseline >= 1 {
+			text = fmt.Sprintf("User reports climb to %.0f× the usual level for this hour.", float64(o.Reports)/o.Baseline)
+		}
+
+		inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{At: now, Text: text, Tone: ToneInfo})
+	}
+}
+
+// officialEnd records the end time the provider's page gives for an incident
+// we learned of from that page. Its time is believed only when it is the same
+// incident, after the incident began and not after our own first reading with
+// no problem. A measured incident keeps the end we measured.
+func (m *Manager) officialEnd(s *state, o Observation, now time.Time) {
+	inc := s.open
+
+	if !inc.FromOfficial() || !inc.Detail.OfficialResolvedAt.IsZero() || o.OfficialResolved.IsZero() {
+		return
+	}
+
+	if inc.Detail.OfficialTitle != "" && titled(o.OfficialResolvedTitle) != inc.Detail.OfficialTitle {
+		return
+	}
+
+	if !o.OfficialResolved.After(inc.StartedAt) || o.OfficialResolved.After(s.okSince) {
+		return
+	}
+
+	inc.Detail.OfficialResolvedAt = o.OfficialResolved.UTC()
+	if inc.Detail.OfficialTitle == "" {
+		inc.Detail.OfficialTitle = titled(o.OfficialResolvedTitle)
+	}
+
+	inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
+		At:   now,
+		Text: "The official status page gives " + inc.Detail.OfficialResolvedAt.Format("15:04") + " UTC as the end.",
+		Tone: ToneOfficial,
+	})
+
+	// The provider's own window of impact, which the probe has checked
+	// against when it posted and resolved the incident.
+	if from, to := o.OfficialImpactStart, o.OfficialImpactEnd; !from.IsZero() && to.After(from) {
+		inc.Detail.ImpactStart, inc.Detail.ImpactEnd = from.UTC(), to.UTC()
+		inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
+			At:   now,
+			Text: "The provider's update puts the impact from " + from.UTC().Format("15:04") + " to " + to.UTC().Format("15:04") + " UTC.",
+			Tone: ToneOfficial,
+		})
+	}
+}
+
+// officialTitleMax bounds the provider's own name for an incident.
+const officialTitleMax = 160
+
+// titled is a provider's name for an incident as the pages show it: trimmed,
+// without a closing full stop, and cut to officialTitleMax characters.
+func titled(s string) string {
+	s = strings.TrimRight(strings.TrimSpace(s), ".")
+	if r := []rune(s); len(r) > officialTitleMax {
+		s = strings.TrimSpace(string(r[:officialTitleMax-1])) + "…"
+	}
+
+	return s
+}
+
+// acknowledged is when the vendor acknowledged the incident: its own start
+// time when it gives a believable one, otherwise the moment we first saw the
+// page say so, which may be before the incident opened. A vendor that
+// backdates its incident to before our detection, or whose page already said
+// so in our first bad window, gets no lead time attributed to us.
+func acknowledged(s *state, o Observation, now time.Time) time.Time {
+	at := now
+	if !s.ack.IsZero() && s.ack.Before(at) {
+		at = s.ack
+	}
+
+	if !o.OfficialStarted.IsZero() && o.OfficialStarted.Before(at) {
+		at = o.OfficialStarted
+	}
+
+	return at
+}
+
+// Summarise writes the one-paragraph summary from a template. No LLM is
+// involved: the text only ever states what was measured.
+func Summarise(inc *Incident, now time.Time) string {
+	var b strings.Builder
+
+	dur := inc.DurationText(now)
+
+	switch {
+	case inc.Detail.MinSuccess < 1 && len(inc.Detail.Series) > 0:
+		failed := 1 - inc.Detail.MinSuccess
+		fmt.Fprintf(&b, "%s requests%s failed at the worst point", share(failed), to(inc.Detail.Models))
+	case inc.FromOfficial():
+		// The provider's page is all we know: it is named as the source.
+		what := "a " + strings.ToLower(inc.Severity.Label())
+		if inc.Severity == status.Degraded {
+			what = "degraded service"
+		}
+
+		fmt.Fprintf(&b, "The official %s status page reported %s", inc.ServiceName, what)
+
+		if inc.Detail.Other != "" {
+			fmt.Fprintf(&b, " on another %s product", inc.Detail.Other)
+		}
+
+		if inc.Detail.OfficialTitle != "" {
+			fmt.Fprintf(&b, " (“%s”)", inc.Detail.OfficialTitle)
+		}
+	default:
+		if inc.Severity == status.Degraded {
+			fmt.Fprintf(&b, "%s was degraded, with slow or failing responses", inc.ServiceName)
+		} else {
+			fmt.Fprintf(&b, "%s had a %s", inc.ServiceName, strings.ToLower(inc.Severity.Label()))
+		}
+	}
+
+	switch {
+	case inc.Recovering():
+		fmt.Fprintf(&b, "; no problem for %s now. The incident closes after %s with no problem.",
+			Human(now.Sub(inc.Detail.RecoveringSince)), Human(ResolveAfter))
+	case inc.Open():
+		fmt.Fprintf(&b, "; ongoing for %s.", dur)
+	default:
+		fmt.Fprintf(&b, "; the incident lasted %s.", dur)
+	}
+
+	if inc.Detail.Other != "" {
+		fmt.Fprintf(&b, " It does not count against %s's status.", inc.ServiceName)
+	}
+
+	if len(inc.Detail.Healthy) > 0 && len(inc.Detail.Models) > 0 {
+		fmt.Fprintf(&b, " %s %s unaffected.", capitalise(list(inc.Detail.Healthy)), wasWere(len(inc.Detail.Healthy)))
+	}
+
+	// A lead that rounds to no minutes is not claimed, here or in the lists.
+	if d, ok := inc.Lead(); ok && d.Round(time.Minute) >= time.Minute {
+		fmt.Fprintf(&b, " We detected it %s before the official status page.", Human(d))
+	}
+
+	return b.String()
+}
+
+// Title is the page heading of an incident.
+func Title(inc *Incident) string {
+	if l := inc.OtherLabel(); l != "" {
+		return l + " " + strings.ToLower(inc.Severity.Label())
+	}
+
+	// One model's incident is not the whole provider's: the title says which.
+	if inc.Detail.Model != "" {
+		return inc.ServiceName + " " + strings.ToLower(inc.Severity.Label()) + " on " + inc.Detail.Model
+	}
+
+	return inc.ServiceName + " " + strings.ToLower(inc.Severity.Label())
+}
+
+// Human formats a duration the way the pages show it: "38 min", "2 h 5 min".
+func Human(d time.Duration) string {
+	m := int(d.Round(time.Minute) / time.Minute)
+
+	switch {
+	case m < 1:
+		return "under a minute"
+	case m < 60:
+		return fmt.Sprintf("%d min", m)
+	case m >= 24*60:
+		return fmt.Sprintf("%d d %d h", m/(24*60), (m%(24*60))/60)
+	case m%60 == 0:
+		return fmt.Sprintf("%d h", m/60)
+	}
+
+	return fmt.Sprintf("%d h %d min", m/60, m%60)
+}
+
+func share(f float64) string {
+	switch {
+	case f >= 0.95:
+		return "Nearly all"
+	case f >= 0.85:
+		return "About 9 in 10"
+	case f >= 0.7:
+		return "About 3 in 4"
+	case f >= 0.6:
+		return "About 2 in 3"
+	case f >= 0.42:
+		return "About half of"
+	case f >= 0.28:
+		return "About 1 in 3"
+	case f >= 0.17:
+		return "About 1 in 5"
+	case f >= 0.07:
+		return "About 1 in 10"
+	}
+
+	return fmt.Sprintf("About %.0f%% of", math.Max(f*100, 1))
+}
+
+func symptom(s status.Status) string {
+	switch s {
+	case status.Degraded:
+		return "slow or failing responses"
+	case status.Major:
+		return "most requests failing"
+	}
+
+	return "server errors"
+}
+
+func on(models []string) string {
+	if len(models) == 0 {
+		return ""
+	}
+
+	return " on " + list(models)
+}
+
+func to(models []string) string {
+	if len(models) == 0 {
+		return ""
+	}
+
+	return " to " + list(models)
+}
+
+func from(region string) string {
+	if region == "" {
+		return ""
+	}
+
+	return " from " + RegionName(region)
+}
+
+// RegionName turns a three-letter region code into a place name.
+func RegionName(code string) string {
+	switch strings.ToLower(code) {
+	case "bom":
+		return "Mumbai"
+	case "fra":
+		return "Frankfurt"
+	case "cbf": // Council Bluffs: Google Cloud us-central1
+		return "Iowa"
+	case "iad":
+		return "Virginia"
+	case "sin":
+		return "Singapore"
+	case "sfo":
+		return "San Francisco"
+	case "lhr":
+		return "London"
+	case "nrt":
+		return "Tokyo"
+	}
+
+	return strings.ToUpper(code)
+}
+
+// maxNamed is how many names a sentence lists before it counts instead.
+const maxNamed = 3
+
+func list(xs []string) string {
+	if len(xs) > maxNamed {
+		return fmt.Sprintf("%d models", len(xs))
+	}
+
+	switch len(xs) {
+	case 0:
+		return ""
+	case 1:
+		return xs[0]
+	case 2:
+		return xs[0] + " and " + xs[1]
+	}
+
+	return strings.Join(xs[:len(xs)-1], ", ") + " and " + xs[len(xs)-1]
+}
+
+func wasWere(n int) string {
+	if n == 1 {
+		return "was"
+	}
+
+	return "were"
+}
+
+func capitalise(s string) string {
+	if s == "" {
+		return s
+	}
+
+	r, n := utf8.DecodeRuneInString(s)
+
+	return string(unicode.ToUpper(r)) + s[n:]
+}
+
+func union(a, b []string) []string {
+	seen := map[string]bool{}
+	for _, x := range a {
+		seen[x] = true
+	}
+
+	for _, x := range b {
+		if !seen[x] {
+			a = append(a, x)
+			seen[x] = true
+		}
+	}
+
+	return a
+}
+
+func clone(i *Incident) Incident {
+	c := *i
+	c.Detail.Models = append([]string(nil), i.Detail.Models...)
+	c.Detail.Healthy = append([]string(nil), i.Detail.Healthy...)
+	c.Detail.Regions = append([]string(nil), i.Detail.Regions...)
+	c.Detail.Timeline = append([]Entry(nil), i.Detail.Timeline...)
+	c.Detail.Series = append([]Point(nil), i.Detail.Series...)
+
+	return c
+}

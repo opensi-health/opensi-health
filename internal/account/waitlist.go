@@ -1,0 +1,717 @@
+package account
+
+import (
+	"context"
+	"errors"
+	htmlesc "html"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"gofr.dev/pkg/gofr"
+
+	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/store"
+)
+
+// The waitlist: where a feature is not connected yet the site says "coming
+// soon" and takes an address. A row is an address and a feature, and nothing
+// about the visitor. When the feature turns live each row gets one mail.
+
+// Feature is one thing a visitor can wait for.
+type Feature struct {
+	Key  string
+	Name string // as the operators' pages name it
+	Soon string // the heading of the coming-soon page
+	Lead string // the one sentence under it
+	// Subject and Ready are the go-live notice; Path is where its link goes
+	// and where a visitor is sent when the feature is already live.
+	Subject string
+	Ready   string
+	Path    string
+}
+
+// features is the fixed list, in the order pages show it.
+var features = []Feature{
+	{
+		FeatureSignin, "Sign-in", "Sign-in is coming soon",
+		"Accounts are not open yet. Leave your address and we will send one email when you can sign in.",
+		"You can now sign in to OpenSI Health", "You can now sign in to OpenSI Health.", "/signin",
+	},
+	{
+		FeatureAlerts, "Alerts", "Alerts are coming soon",
+		"We cannot send alert email yet. Leave your address and we will send one email when alerts are ready.",
+		"Alerts are ready on OpenSI Health", "Alerts are ready. Sign in and choose the services you want to hear about.", "/signin",
+	},
+	{
+		FeatureWeeklyEmail, "Weekly email", "The weekly email is coming soon",
+		"Leave your address. When the weekly email starts we send one confirmation link, and nothing more unless you open it.",
+		"", "", "/#alerts",
+	},
+	{
+		FeaturePlanPro, "Pro plan", "The Pro plan is coming soon",
+		"The Pro plan cannot be bought yet. Leave your address and we will send one email when it can.",
+		"The Pro plan is ready on OpenSI Health", "The Pro plan can now be bought.", "/pricing",
+	},
+	{
+		FeaturePlanTeam, "Team plan", "The Team plan is coming soon",
+		"The Team plan cannot be bought yet. Leave your address and we will send one email when it can.",
+		"The Team plan is ready on OpenSI Health", "The Team plan can now be bought.", "/pricing",
+	},
+	{
+		FeatureAPI, "API keys", "API keys are coming soon",
+		"Keys for the data API are not available yet. Leave your address and we will send one email when they are.",
+		"API keys are ready on OpenSI Health", "API keys are ready. They are part of the paid plans.", "/docs/api",
+	},
+	{
+		FeatureProbes, "Private probes", "Private probes are coming soon",
+		"Private probes are not available yet. Leave your address and we will send one email when they are.",
+		"Private probes are ready on OpenSI Health", "Private probes are ready. They are part of the paid plans.", "/pricing",
+	},
+}
+
+// FeatureOf returns a feature by its key.
+func FeatureOf(key string) (Feature, bool) {
+	for _, f := range features {
+		if f.Key == key {
+			return f, true
+		}
+	}
+
+	return Feature{}, false
+}
+
+// WaitlistRepo is the storage the waitlist needs. *store.Store implements it.
+type WaitlistRepo interface {
+	InsertWaitlist(ctx context.Context, email, feature, source, service string, now time.Time) error
+	WaitlistCounts(ctx context.Context) ([]store.WaitlistCount, error)
+	WaitlistList(ctx context.Context, feature string, before uint64, limit int) ([]store.WaitlistRow, bool, error)
+	WaitlistPending(ctx context.Context, features []string, after uint64, limit int) ([]store.WaitlistRow, error)
+	ClaimWaitlist(ctx context.Context, id uint64, now time.Time) (bool, error)
+	ReleaseWaitlist(ctx context.Context, id uint64) error
+	MarkWaitlistNotified(ctx context.Context, id uint64, now time.Time) error
+}
+
+// Limits of the public form and of the notice job.
+const (
+	waitlistPerVisitor  = 10   // joins per visitor IP per hour
+	waitlistPerInstance = 1000 // joins per hour, whoever sends them
+	waitlistFormMax     = 1024 // bytes of the encoded form
+	serviceMax          = 64   // bytes of a service slug, as the column holds it
+	waitlistPage        = 50   // rows of the operators' list
+	noticeBatch         = 20   // rows read per statement
+	noticeCap           = 100  // mails per run
+	mailGap             = 50 * time.Millisecond
+)
+
+// ErrWaitlistLive is returned for a join to a feature that is already live:
+// there is nothing to wait for, and nothing is stored.
+var ErrWaitlistLive = httpx.BadRequest("That is already available.")
+
+// Waitlist stores joins and sends the one go-live notice per row.
+type Waitlist struct {
+	repo    WaitlistRepo
+	mail    Mailer
+	news    *Newsletter
+	caps    Capabilities
+	baseURL string
+	now     func() time.Time
+	log     Logger
+	sleep   func(time.Duration)
+
+	// services and serviceList are the catalog, as Deps gives it: they say
+	// which service an alerts row may name.
+	services    func(slug string) (id uint32, name string, ok bool)
+	serviceList func() []ServiceRef
+	// unwatched says which service we have no source of a status for.
+	unwatched func(slug string) bool
+
+	perVisitor  *httpx.Limiter
+	perInstance *httpx.Limiter
+
+	// running lets one Notify of this process work at a time; after is the
+	// last row the previous run tried.
+	running sync.Mutex
+	after   uint64
+}
+
+// NewWaitlist builds the service.
+func NewWaitlist(repo WaitlistRepo, mail Mailer, news *Newsletter, caps Capabilities, baseURL string,
+	now func() time.Time, log Logger) *Waitlist {
+	w := &Waitlist{
+		repo: repo, mail: mail, news: news, caps: caps, baseURL: strings.TrimRight(baseURL, "/"), now: now,
+		log: orNop(log), sleep: time.Sleep,
+		perVisitor:  httpx.NewLimiter(waitlistPerVisitor, time.Hour),
+		perInstance: httpx.NewLimiter(waitlistPerInstance, time.Hour),
+	}
+
+	w.perVisitor.SetClock(now)
+	w.perInstance.SetClock(now)
+
+	return w
+}
+
+// About resolves the service a form or a link names: its slug as the catalog
+// spells it, and its name. Only alerts are about a service. Anything the
+// catalog does not know is no service, so neither the column nor a page can
+// carry text a visitor chose.
+func (w *Waitlist) About(feature, raw string) (slug, name string) {
+	raw = strings.ToLower(strings.TrimSpace(raw))
+	if feature != FeatureAlerts || w.services == nil || raw == "" || len(raw) > serviceMax {
+		return "", ""
+	}
+
+	id, name, ok := w.services(raw)
+	if !ok {
+		return "", ""
+	}
+
+	// An alias is stored as the slug it stands for.
+	if w.serviceList != nil {
+		for _, ref := range w.serviceList() {
+			if ref.ID == id {
+				return ref.Slug, name
+			}
+		}
+	}
+
+	return raw, name
+}
+
+// Coverage reports whether a join names a service we do not watch yet. Such
+// a join is not for the alerts feature but for the service: it is taken on
+// the alerts list whether or not alerts are live, and its one mail waits
+// until the service is watched.
+func (w *Waitlist) Coverage(feature, service string) bool {
+	slug, _ := w.About(feature, service)
+
+	return slug != "" && w.unwatched != nil && w.unwatched(slug)
+}
+
+// Join puts an address on one feature's list. It answers the same way for a
+// new address and for one that is already there, and it creates no account.
+// service is the service the visitor asked about, if any: an unknown one is
+// stored as none and is never an error. A second join by the same address
+// for another service keeps the first row. ip is the key of the limit and
+// goes nowhere else.
+func (w *Waitlist) Join(ctx context.Context, rawEmail, feature, source, service, ip string) error {
+	f, ok := FeatureOf(feature)
+	if !ok {
+		return httpx.BadRequest("That is not something we have a waitlist for.")
+	}
+
+	email, ok := NormalizeEmail(rawEmail)
+	if !ok {
+		return ErrBadEmail
+	}
+
+	if w.caps.Live(f.Key) && !w.Coverage(f.Key, service) {
+		return ErrWaitlistLive
+	}
+
+	if !w.perVisitor.Allow(ip) || !w.perInstance.Allow("*") {
+		return httpx.TooMany("That is a lot of sign-ups. Please try again in an hour.")
+	}
+
+	slug, _ := w.About(f.Key, service)
+
+	return w.repo.InsertWaitlist(ctx, email, f.Key, sourceOf(source), slug, w.now())
+}
+
+// Counts is the size of every feature's list, in the order of features, with
+// a line for a feature nobody waits for.
+func (w *Waitlist) Counts(ctx context.Context) ([]store.WaitlistCount, error) {
+	got, err := w.repo.WaitlistCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]store.WaitlistCount, 0, len(features))
+
+	for _, f := range features {
+		c := store.WaitlistCount{Feature: f.Key}
+
+		for _, g := range got {
+			if g.Feature == f.Key {
+				c = g
+			}
+		}
+
+		out = append(out, c)
+	}
+
+	return out, nil
+}
+
+func stopped(ctx context.Context, stop <-chan struct{}) bool {
+	select {
+	case <-stop:
+		return true
+	case <-ctx.Done():
+		return true
+	default:
+		return false
+	}
+}
+
+// Notify sends the go-live notices that are owed: one mail for every row
+// whose feature is live now and that has had none. It does nothing unless a
+// mail really leaves (Capabilities.Unlocked), so nothing is claimed or marked
+// in dev mode or without a transport.
+//
+// A row is claimed, mailed, then marked. A failed send gives the claim back
+// and the next run takes the row again. A run attempts at most noticeCap
+// rows; the next one continues behind the last row this one tried, so rows
+// that keep failing cannot hold up the rest.
+func (w *Waitlist) Notify(ctx context.Context, stop <-chan struct{}) (sent int, err error) {
+	unlocked := w.caps.Unlocked()
+	if len(unlocked) == 0 {
+		return 0, nil
+	}
+
+	// The cron starts a run every minute; a slow one is not doubled here.
+	// Runs of another process are kept apart by the claim.
+	if !w.running.TryLock() {
+		return 0, nil
+	}
+	defer w.running.Unlock()
+
+	for tried := 0; tried < noticeCap; {
+		rows, err := w.repo.WaitlistPending(ctx, unlocked, w.after, min(noticeBatch, noticeCap-tried))
+		if err != nil {
+			return sent, err
+		}
+
+		if len(rows) == 0 {
+			// The end of the list: the next run starts from the top again.
+			w.after = 0
+
+			return sent, nil
+		}
+
+		for _, r := range rows {
+			if stopped(ctx, stop) {
+				return sent, nil
+			}
+
+			tried++
+			w.after = r.ID
+
+			// Alerts are no use for a service we do not watch: its row
+			// waits, unclaimed, for a run after the service is watched.
+			if w.Coverage(r.Feature, r.Service) {
+				continue
+			}
+
+			won, err := w.repo.ClaimWaitlist(ctx, r.ID, w.now())
+			if err != nil {
+				return sent, err
+			}
+
+			if !won {
+				continue
+			}
+
+			if err := w.notice(ctx, r); err != nil {
+				w.log.Errorf("waitlist: notice to %s for %s was not sent and will be tried again: %v", MaskEmail(r.Email), r.Feature, err)
+
+				if rerr := w.repo.ReleaseWaitlist(context.WithoutCancel(ctx), r.ID); rerr != nil {
+					w.log.Errorf("waitlist: row %d could not be released: %v", r.ID, rerr)
+				}
+
+				continue
+			}
+
+			// The mail is out: the mark must not be lost to a cancelled context.
+			if err := w.repo.MarkWaitlistNotified(context.WithoutCancel(ctx), r.ID, w.now()); err != nil {
+				return sent, err
+			}
+
+			sent++
+
+			w.sleep(mailGap)
+		}
+	}
+
+	return sent, nil
+}
+
+// notice sends the one mail of a row. Someone waiting for the weekly email
+// gets the normal confirmation link instead: nobody is subscribed without
+// opening it.
+func (w *Waitlist) notice(ctx context.Context, r store.WaitlistRow) error {
+	f, ok := FeatureOf(r.Feature)
+	if !ok {
+		return nil
+	}
+
+	if f.Key == FeatureWeeklyEmail {
+		return w.news.Invite(ctx, r.Email)
+	}
+
+	return w.mail.Send(ctx, Message{
+		To:      r.Email,
+		Subject: f.Subject,
+		Text: f.Ready + "\n\n" + w.baseURL + f.Path +
+			"\n\nYou asked us to tell you when this was ready. This is the only email the waitlist sends.\n",
+	})
+}
+
+// sourceWords are the path words of our own pages that a waitlist form or a
+// link to it can sit on.
+var sourceWords = map[string]bool{
+	"signin": true, "pricing": true, "docs": true, "api": true, "waitlist": true, "incidents": true, "app": true,
+	"drift": true, "tools": true, "about": true, "status": true, "outages": true, "latency": true, "uptime": true,
+	"alternatives": true, "fastest": true, "compare": true, "reports": true, "methodology": true,
+}
+
+// sourceOf reduces the page a form was on to a route pattern: no query, and
+// every segment that is not one of our own words replaced, so that the column
+// cannot carry text a visitor chose. A path that is not one of ours is "".
+func sourceOf(raw string) string {
+	path, _, _ := strings.Cut(raw, "?")
+	path, _, _ = strings.Cut(path, "#")
+
+	if path == "/" {
+		return path
+	}
+
+	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		return ""
+	}
+
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) > 3 {
+		return ""
+	}
+
+	for i, p := range parts {
+		switch {
+		case sourceWords[p]:
+		case i == 0 && len(parts) == 1 && strings.HasPrefix(p, "is-") && strings.HasSuffix(p, "-down") && !strings.ContainsAny(p, " <>\"'"):
+			parts[i] = "is-{id}-down"
+		case i == 0:
+			return ""
+		default:
+			parts[i] = "{id}"
+		}
+	}
+
+	return "/" + strings.Join(parts, "/")
+}
+
+// ---- pages ----
+
+const (
+	pageWaitlist      = "app_waitlist"
+	pageWaitlistAdmin = "app_waitlist_admin"
+	waitlistPath      = "/waitlist"
+)
+
+// thanks is what a visitor is told after joining.
+func thanks(f Feature) string {
+	if f.Key == FeatureWeeklyEmail {
+		return "When the weekly email starts we will send one confirmation link to your address."
+	}
+
+	return "We will send one email when it is ready, and nothing else."
+}
+
+// coverageThanks is what a join about a service we do not watch is told.
+const coverageThanks = "We will send one email when we watch it, and nothing else."
+
+// feedPath is the incident feed: what a visitor waiting for alerts can
+// follow today.
+const feedPath = "/rss/incidents.xml"
+
+// joined is the answer to a join, as the fragment HTMX puts in place of the
+// form. For alerts it names the service the form was about, when the catalog
+// knows it, and offers what works today while alerts do not: the service's
+// badge for a README and the incident feed. It follows the form, never the
+// stored row, so it is the same for a new address and a known one.
+func joined(f Feature, slug, name string, unwatched bool) string {
+	const open, shut = `<p class="notice notice-ok" role="status">`, `</p>`
+
+	if f.Key != FeatureAlerts {
+		return open + "You are on the list. " + htmlesc.EscapeString(thanks(f)) + shut
+	}
+
+	said, links := "You are on the list. ", ""
+
+	if unwatched {
+		return open + "You are on the list for " + htmlesc.EscapeString(name) + ". " + coverageThanks + shut
+	}
+
+	if slug != "" {
+		said = "You are on the list for " + htmlesc.EscapeString(name) + " alerts. "
+		links = `<a href="/status/` + htmlesc.EscapeString(slug) + `#badge">Add its badge to your README</a> · `
+	}
+
+	links += `<a href="` + feedPath + `">Follow incidents by RSS</a>`
+
+	// One child: the notice is a flex row, and the words and the links
+	// are one sentence in it.
+	return open + "<span>" + said + htmlesc.EscapeString(thanks(f)) + " " + links + "</span>" + shut
+}
+
+// comingSoon renders the coming-soon page of a feature: a heading, one
+// sentence and the waitlist form. source is the page the form is on. With a
+// service (see Waitlist.About) the page is about alerts for that service: it
+// names it, says honestly that alerts are not sent yet, and its form carries
+// the service on.
+func (h *Handlers) comingSoon(ctx *gofr.Context, f Feature, source, service string, failure error) (any, error) {
+	data := map[string]any{"Title": f.Soon, "Heading": f.Soon, "Lead": f.Lead, "Feature": f, "Source": source, "FormID": "waitlist-" + f.Key}
+
+	if slug, name := h.Waitlist.About(f.Key, service); slug != "" {
+		data["Title"] = "Get an email the next time " + name + " goes down"
+		data["Heading"] = data["Title"]
+		data["Lead"] = "Alerts are coming soon. Leave your address and we will send one email when you can turn on alerts for " + name + "."
+		data["Service"], data["FormID"] = slug, answerID(f, slug)
+	}
+
+	return h.page(ctx, pageWaitlist, nil, data, failure)
+}
+
+// answerID is the id of a waitlist form's wrapper; its answer slot is the
+// same id with "-answer". A form about one service has the slug in it, so
+// that two alerts forms never share an id.
+func answerID(f Feature, service string) string {
+	if service == "" {
+		return "waitlist-" + f.Key
+	}
+
+	return "waitlist-" + f.Key + "-" + service
+}
+
+// WaitlistPage is GET /waitlist?feature=…: the coming-soon page of one
+// feature, and with ?joined=… its thanks state. A feature that is live has
+// no waitlist; the visitor is sent to it.
+func (h *Handlers) WaitlistPage(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+
+	if f, ok := FeatureOf(ex.Query.Get("joined")); ok {
+		data := map[string]any{"Title": "You are on the list", "Feature": f, "Joined": true, "Thanks": thanks(f)}
+
+		// After an alerts join the page offers the feed, and names the
+		// service when the catalog knows the one in the link.
+		if f.Key == FeatureAlerts {
+			data["Feed"] = feedPath
+
+			if slug, name := h.Waitlist.About(f.Key, ex.Query.Get("service")); slug != "" {
+				data["Service"], data["ServiceName"] = slug, name
+
+				// A service we do not watch has no alerts and no badge of
+				// a status to offer: the page says what will be sent.
+				if h.Waitlist.Coverage(f.Key, slug) {
+					data["Unwatched"], data["Thanks"] = true, coverageThanks
+					delete(data, "Feed")
+				}
+			}
+		}
+
+		return h.page(ctx, pageWaitlist, nil, data, nil)
+	}
+
+	f, ok := FeatureOf(ex.Query.Get("feature"))
+	if !ok {
+		return h.notHere(ctx)
+	}
+
+	if h.caps.Live(f.Key) {
+		return redirect(f.Path)
+	}
+
+	// The page that linked here is the source, when it is one of ours.
+	source := waitlistPath
+
+	if ref, err := url.Parse(ex.Header.Get("Referer")); err == nil && ref.Host != "" && h.d.BaseURL == ref.Scheme+"://"+ref.Host {
+		if s := sourceOf(ref.Path); s != "" {
+			source = s
+		}
+	}
+
+	return h.comingSoon(ctx, f, source, ex.Query.Get("service"), nil)
+}
+
+// WaitlistJoin is POST /waitlist, the public form. Like the other public
+// forms it has no CSRF token (it sits on cached pages) and checks the origin
+// instead. The answer is the thanks state: a fragment for HTMX, a redirect
+// otherwise, the same whether or not the address was already on the list.
+func (h *Handlers) WaitlistJoin(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+	ex.SetHeader("Cache-Control", "no-store")
+
+	f, known := FeatureOf(ex.Form.Get("feature"))
+	email := ex.Form.Get("email")
+
+	refuse := func(err error) (any, error) {
+		switch {
+		case !known:
+			return h.message(ctx, nil, "Not added to the waitlist", "", err)
+		case ex.IsHTMX():
+			// HTMX shows only a 2xx answer. The refusal goes into the form's
+			// answer slot and the form stays.
+			ex.SetStatus(http.StatusOK)
+			slug, _ := h.Waitlist.About(f.Key, ex.Form.Get("service"))
+			ex.SetHeader("HX-Retarget", "#"+answerID(f, slug)+"-answer")
+			ex.SetHeader("HX-Reswap", "innerHTML")
+
+			return httpx.HTML([]byte(`<p class="notice notice-warn" role="alert">` + htmlesc.EscapeString(h.visible(err)) + `</p>`)), nil
+		}
+
+		// The address is not written back into the page: a refusal looks the
+		// same whatever was typed.
+		return h.comingSoon(ctx, f, sourceOf(ex.Form.Get("source")), ex.Form.Get("service"), err)
+	}
+
+	if !ex.SameOrigin(h.d.BaseURL) {
+		return refuse(httpx.Forbidden("Please use the form on this site."))
+	}
+
+	if len(ex.Form.Encode()) > waitlistFormMax {
+		return refuse(httpx.Error{Code: http.StatusRequestEntityTooLarge, Message: "That form is too large."})
+	}
+
+	err := h.Waitlist.Join(ctx, email, ex.Form.Get("feature"), ex.Form.Get("source"), ex.Form.Get("service"), ex.IP)
+
+	switch {
+	case errors.Is(err, ErrWaitlistLive):
+		return redirect(f.Path)
+	case err != nil:
+		return refuse(err)
+	}
+
+	// Which feature, never who: the id is the browser's anonymous one.
+	h.trackVisitor(ex, "waitlist_joined", map[string]any{"feature": f.Key})
+
+	slug, name := h.Waitlist.About(f.Key, ex.Form.Get("service"))
+
+	if ex.IsHTMX() {
+		ex.SetStatus(http.StatusOK)
+
+		return httpx.HTML([]byte(joined(f, slug, name, h.Waitlist.Coverage(f.Key, slug)))), nil
+	}
+
+	if slug != "" {
+		return redirect(waitlistPath + "?joined=" + f.Key + "&service=" + url.QueryEscape(slug))
+	}
+
+	return redirect(waitlistPath + "?joined=" + f.Key)
+}
+
+// waitCountView is one line of the counts on the operators' pages.
+type waitCountView struct {
+	Key, Name             string
+	Live                  bool
+	Total, Waiting, Stuck int
+}
+
+type waitRowView struct {
+	ID                                                uint64
+	Email, Feature, Source, Service, Joined, Notified string
+	Asks                                              uint32
+}
+
+// WaitlistCounts is the waitlist per feature, for /admin.
+func (h *Handlers) WaitlistCounts(ctx context.Context) ([]WaitlistLine, error) {
+	counts, err := h.Waitlist.Counts(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]WaitlistLine, 0, len(counts))
+
+	for _, c := range counts {
+		f, _ := FeatureOf(c.Feature)
+		out = append(out, WaitlistLine{Key: f.Key, Name: f.Name, Live: h.caps.Live(f.Key), Total: c.Total, Waiting: c.Waiting, Stuck: c.Stuck})
+	}
+
+	return out, nil
+}
+
+// WaitlistLine is one feature's list as the operators' pages show it.
+type WaitlistLine = waitCountView
+
+// AdminWaitlist is GET /admin/waitlist: the operators' list, newest first.
+// Addresses are shown in full: it is the list they will write to.
+func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
+	s, out, err := h.signedIn(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	if !h.IsAdmin(s) {
+		return h.notHere(ctx)
+	}
+
+	q := httpx.From(ctx).Query
+	feature := strings.TrimSpace(q.Get("feature"))
+
+	data := map[string]any{"Title": "Waitlist", "Features": features, "Feature": feature}
+
+	if _, ok := FeatureOf(feature); feature != "" && !ok {
+		data["Feature"] = ""
+
+		return h.page(ctx, pageWaitlistAdmin, s, data, httpx.BadRequest("That is not a feature with a waitlist."))
+	}
+
+	var before uint64
+
+	if v := strings.TrimSpace(q.Get("before")); v != "" {
+		if before, err = strconv.ParseUint(v, 10, 64); err != nil || before == 0 {
+			return h.page(ctx, pageWaitlistAdmin, s, data, httpx.BadRequest(`"before" must be the number of a row.`))
+		}
+	}
+
+	counts, err := h.WaitlistCounts(ctx)
+	if err != nil {
+		return h.page(ctx, pageWaitlistAdmin, s, data, err)
+	}
+
+	data["Counts"] = counts
+
+	rows, more, err := h.d.Store.WaitlistList(ctx, feature, before, waitlistPage)
+	if err != nil {
+		return h.page(ctx, pageWaitlistAdmin, s, data, err)
+	}
+
+	views := make([]waitRowView, 0, len(rows))
+
+	for _, r := range rows {
+		f, _ := FeatureOf(r.Feature)
+		v := waitRowView{ID: r.ID, Email: r.Email, Feature: f.Name, Source: r.Source, Service: r.Service, Asks: r.Asks, Joined: r.CreatedAt.UTC().Format(auditLayout)}
+
+		// A row stored under an alias (an app that is now a name of its
+		// provider) is shown as the service it stands for. A service the
+		// catalog no longer knows keeps what was stored.
+		if slug, _ := h.Waitlist.About(f.Key, r.Service); slug != "" {
+			v.Service = slug
+		}
+
+		switch {
+		case !r.NotifiedAt.IsZero():
+			v.Notified = r.NotifiedAt.UTC().Format(auditLayout)
+		case !r.ClaimedAt.IsZero():
+			v.Notified = "claimed, not sent"
+		}
+
+		views = append(views, v)
+	}
+
+	data["Rows"] = views
+
+	if more && len(rows) > 0 {
+		next := url.Values{}
+		if feature != "" {
+			next.Set("feature", feature)
+		}
+
+		next.Set("before", strconv.FormatUint(rows[len(rows)-1].ID, 10))
+		data["Older"] = "/admin/waitlist?" + next.Encode()
+	}
+
+	return h.page(ctx, pageWaitlistAdmin, s, data, nil)
+}

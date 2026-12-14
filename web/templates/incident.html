@@ -1,0 +1,76 @@
+{{define "content"}}
+{{$d := .D}}{{$i := $d.I}}
+<main class="mx-auto flex max-w-[960px] flex-col gap-6 px-6 pb-[72px] pt-4">
+{{template "crumbs" .Crumbs}}
+
+<div id="live" class="contents"{{template "live" .}}>
+<section class="flex flex-col gap-3.5">
+<div class="flex flex-wrap gap-2.5">
+<span class="pill pill-{{$i.Severity.Slug}} px-3 py-1.5 text-[13px]">{{$i.Severity.Label}}</span>
+{{if $i.Recovering}}<span class="pill pill-tint px-3 py-1.5 text-[13px]">Recovering</span>{{else if $i.Open}}<span class="pill pill-degraded px-3 py-1.5 text-[13px]">Ongoing</span>{{else}}<span class="pill pill-ok px-3 py-1.5 text-[13px]">Resolved</span>{{end}}
+{{if $i.Detail.Sample}}<span class="pill pill-tint px-3 py-1.5 text-[13px] font-normal">Sample data</span>{{end}}
+</div>
+<h1 class="h1">{{$d.Title}}</h1>
+<p class="lead">{{summary $i $.Now}}</p>
+<p class="m-0 text-sm text-sub">Super Intelligence incident · started {{stamp $i.StartedAt}}{{if not $i.Open}} · resolved {{stamp $i.ResolvedAt}}{{end}}</p>
+</section>
+
+<section class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr))">
+{{/* A tile is shown only for a figure there is: no dash, and no zero that was never counted. */}}
+{{if $d.Lead}}<div class="flex flex-col gap-1.5 rounded-[20px] bg-night p-[22px] text-night-text"><span class="text-[13px] text-night-sub">Detected before the official page</span><span class="font-mono text-[32px] text-mint">{{$d.Lead}} min</span></div>{{else}}<div class="flex flex-col gap-1.5 rounded-[20px] bg-night p-[22px] text-night-text"><span class="text-[13px] text-night-sub">Official status page</span><span class="text-[22px] text-mint">{{$d.LeadNote}}</span></div>{{end}}
+<div class="tile"><span class="text-[13px] text-sub">Duration{{if $i.Open}} so far{{end}}</span><span class="font-mono text-[32px]">{{$d.Duration}}</span>{{if $i.AsPosted}}<span class="text-[13px] text-sub">Duration runs from when the provider posted the incident to when they marked it resolved.</span>{{end}}</div>
+{{if $d.HasSuccess}}<div class="tile"><span class="text-[13px] text-sub">Lowest success rate</span><span class="font-mono text-[32px]">{{$d.MinSuccess}}</span></div>{{end}}
+{{if $d.PeakReports}}<div class="tile"><span class="text-[13px] text-sub">User reports at peak</span><span class="font-mono text-[32px]">{{$d.PeakReports}}</span></div>{{end}}
+</section>
+
+{{if $d.Chart.Has}}
+<section class="flex flex-col gap-4 rounded-3xl border border-line bg-surface p-7">
+<h2 class="h2">Success rate during the incident</h2>
+<div class="flex gap-3">
+<div class="flex h-[180px] flex-col justify-between font-mono text-xs text-sub"><span>100%</span><span>50%</span><span>0%</span></div>
+<div class="chart min-w-0 flex-1" data-chart="{{successHover $i}}">
+<svg viewBox="0 0 800 180" width="100%" height="180" preserveAspectRatio="none" role="img" aria-label="{{$d.Chart.Alt}}">
+<rect x="{{$d.Chart.ShadeX}}" y="0" width="{{$d.Chart.ShadeW}}" height="180" fill="#F6E1D4" opacity="0.6"></rect>
+<line x1="0" y1="1" x2="800" y2="1" stroke="#E3EAE8"></line>
+<line x1="0" y1="90" x2="800" y2="90" stroke="#E3EAE8"></line>
+<line x1="0" y1="179" x2="800" y2="179" stroke="#D9E3E0"></line>
+{{if $d.Chart.HasAck}}<line x1="{{$d.Chart.AckX}}" y1="0" x2="{{$d.Chart.AckX}}" y2="180" stroke="#4D5F5C" stroke-dasharray="4 4"></line>{{end}}
+<polyline points="{{$d.Chart.Line}}" fill="none" stroke="#2F6B5E" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"></polyline>
+</svg>
+</div>
+</div>
+<div class="flex flex-wrap justify-between gap-2 pl-[52px] text-[13px] text-sub"><span>{{$d.Chart.From}}</span><span>Shaded: incident{{if $d.Chart.HasAck}} · dashed: official page acknowledged{{end}}</span><span>{{$d.Chart.To}}</span></div>
+</section>
+{{end}}
+
+<section class="flex flex-col gap-1 rounded-3xl border border-line bg-surface p-7">
+<h2 class="h2 mb-3">Timeline</h2>
+{{range $i.Detail.Timeline}}
+<div class="flex items-start gap-[18px]">
+<div class="flex flex-col items-center self-stretch">
+<span class="mt-1 h-3 w-3 rounded-full {{toneOf .Tone}}"></span>
+<span class="min-h-[28px] w-px flex-1 bg-line"></span>
+</div>
+<div class="flex flex-col gap-1 pb-5">
+<span class="font-mono text-[13px] text-sub">{{if $d.MultiDay}}{{stamp .At}}{{else}}{{clock .At}}{{end}}</span>
+<span class="text-base">{{.Text}}</span>
+</div>
+</div>
+{{end}}
+</section>
+</div>
+
+{{/* Alerts are coming soon: the address is taken here, for the service this
+     incident is about. */}}
+{{if not ($.Can "alerts")}}{{if $d.V}}{{template "service-alerts" dict "V" $d.V "Source" $d.Path}}{{else}}{{template "alerts-bar" $d.Path}}{{end}}{{end}}
+
+<section class="flex flex-wrap items-center justify-between gap-4">
+<div class="flex flex-wrap gap-2.5">
+<button type="button" class="btn" data-copy="{{$d.Share}}" data-done="Link copied" data-event="incident_link_shared">Copy link to this incident</button>
+<a href="/status/{{$i.Service}}" class="btn-ghost">{{$i.ServiceName}} status</a>
+</div>
+{{if $.Can "alerts"}}<a href="/#alerts" class="tap text-[15px] no-underline">Be first to know next time →</a>{{end}}
+</section>
+<noscript><p class="m-0 text-sm text-sub">Link to this incident: <span class="font-mono">{{$d.Share}}</span></p></noscript>
+</main>
+{{end}}

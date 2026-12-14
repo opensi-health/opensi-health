@@ -1,0 +1,952 @@
+// Command opensi is OpenSI Health: one binary that serves the pages, the API
+// and the webhooks, and runs the scheduler, the probers, the engine, the
+// batch writer and the alerts.
+//
+//	opensi            run the server (ROLE=all, the default, or ROLE=probe)
+//	opensi migrate    apply the database migrations and exit
+//	opensi seed       apply migrations, then generate sample history
+package main
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"sort"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"gofr.dev/pkg/gofr"
+
+	opensi "github.com/opensi-health/opensi-health"
+	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/analytics"
+	"github.com/opensi-health/opensi-health/internal/api"
+	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/config"
+	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/indexnow"
+	"github.com/opensi-health/opensi-health/internal/mcp"
+	"github.com/opensi-health/opensi-health/internal/probe"
+	_ "github.com/opensi-health/opensi-health/internal/probe/kinds/all" // registers every prober kind
+	"github.com/opensi-health/opensi-health/internal/probe/sim"
+	"github.com/opensi-health/opensi-health/internal/sched"
+	"github.com/opensi-health/opensi-health/internal/seed"
+	"github.com/opensi-health/opensi-health/internal/store"
+	"github.com/opensi-health/opensi-health/internal/web"
+	"github.com/opensi-health/opensi-health/migrations"
+)
+
+func main() {
+	defaultCharset()
+
+	if len(os.Args) > 1 && (os.Args[1] == "seed" || os.Args[1] == "migrate") {
+		command()
+
+		return
+	}
+
+	serve()
+}
+
+// defaultCharset makes the MySQL connection utf8mb4, as every table is.
+// GoFr opens it with charset=utf8 unless DB_CHARSET says otherwise, and that
+// is three bytes per character: a name with an emoji (a suggested service, a
+// team, a Google display name, a vendor's incident title) was refused by
+// MySQL with "Incorrect string value" and the request failed. It has to be
+// set before GoFr reads its config; a DB_CHARSET in the environment is kept.
+func defaultCharset() {
+	if os.Getenv("DB_CHARSET") == "" {
+		_ = os.Setenv("DB_CHARSET", "utf8mb4")
+	}
+}
+
+// settings are the values read once from configs/.env and the environment.
+type settings struct {
+	role, region, baseURL, configDir string
+	intervals                        string // PROBE_INTERVALS
+	workers, retention               int
+	simulate                         bool
+	simRegions                       []string
+	simIncident                      string
+	ingestSecret, mainURL            string
+	ipHeader                         string
+	getenv                           func(string) string
+}
+
+func read(app *gofr.App) settings {
+	c := app.Config
+
+	num := func(key string, def int) int {
+		if v, err := strconv.Atoi(c.Get(key)); err == nil && v > 0 {
+			return v
+		}
+
+		return def
+	}
+
+	s := settings{
+		role: c.GetOrDefault("ROLE", "all"), region: c.GetOrDefault("REGION", "bom"),
+		baseURL:   strings.TrimRight(c.GetOrDefault("BASE_URL", "http://localhost:"+c.GetOrDefault("HTTP_PORT", "8000")), "/"),
+		intervals: c.Get("PROBE_INTERVALS"),
+		configDir: c.Get("CONFIG_DIR"), workers: num("PROBE_WORKERS", 32), retention: num("RETENTION_DAYS", 14),
+		simulate: c.Get("SIMULATE") == "true" || c.Get("MODE") == "dev", simIncident: c.Get("SIMULATE_INCIDENT"),
+		ingestSecret: c.Get("INGEST_SECRET"), mainURL: strings.TrimRight(c.Get("MAIN_URL"), "/"),
+		ipHeader: c.Get("CLIENT_IP_HEADER"), getenv: c.Get,
+	}
+
+	for _, r := range strings.Split(c.Get("SIMULATE_REGIONS"), ",") {
+		if r = strings.TrimSpace(r); r != "" {
+			s.simRegions = append(s.simRegions, r)
+		}
+	}
+
+	return s
+}
+
+func loadConfig(s settings) (*config.Holder, error) {
+	return config.NewHolder(&config.Loader{Embedded: opensi.ConfigFS, Dir: s.configDir, Kinds: probe.Kinds(), Intervals: s.intervals})
+}
+
+func registerMetrics(app *gofr.App) {
+	m := app.Metrics()
+	m.NewCounter(sched.MetricProbes, "Probes run, by kind.")
+	m.NewCounter(sched.MetricProbeErrors, "Probes that did not return OK, by kind and class.")
+	m.NewHistogram(sched.MetricDispatchLag, "Seconds into the minute at which the dispatch cron fired.", 0.1, 0.5, 1, 2, 5, 10, 30)
+	m.NewGauge(sched.MetricSpend, "Estimated provider spend today, in USD.")
+	m.NewGauge(sched.MetricSnapshotAge, "Age of the published snapshot, in seconds.")
+}
+
+// securityHeaders sets the headers every response carries. The embed widget
+// is the one thing other sites may frame; policy gives the
+// Content-Security-Policy for it and for everything else. HSTS is sent only
+// when BASE_URL is https: on a plain-http instance (local work, a private
+// network) there is no https to pin a browser to.
+func securityHeaders(baseURL string, policy func(embed bool) string) func(http.Handler) http.Handler {
+	hsts := strings.HasPrefix(strings.ToLower(baseURL), "https://")
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			embed := strings.HasPrefix(r.URL.Path, "/embed/")
+
+			h := w.Header()
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+			h.Set("Content-Security-Policy", policy(embed))
+
+			// GoFr's CORS middleware has already answered "*" for every
+			// response. A page or a keyed endpoint is not for a script on
+			// another site; the one public endpoint sets the header itself.
+			h.Del("Access-Control-Allow-Origin")
+
+			if !embed {
+				h.Set("X-Frame-Options", "DENY")
+			}
+
+			if hsts {
+				h.Set("Strict-Transport-Security", "max-age=31536000")
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// canonicalHost sends a request for "www." and the site's own host to the
+// same address on the site's own host (I35): one site has one address, so a
+// search engine counts one page and a visitor's link keeps its path. A GET or
+// HEAD gets 301; any other method gets 308, which keeps the method and body.
+// Every other host, the platform's own health checks included, goes through
+// unchanged, and a base address with no host turns the redirect off.
+func canonicalHost(baseURL string) func(http.Handler) http.Handler {
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Hostname() == "" || strings.HasPrefix(strings.ToLower(u.Hostname()), "www.") {
+		return func(next http.Handler) http.Handler { return next }
+	}
+
+	www := "www." + strings.ToLower(u.Hostname())
+	origin := u.Scheme + "://" + u.Host
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			host := strings.ToLower(r.Host)
+			if h, _, splitErr := net.SplitHostPort(host); splitErr == nil {
+				host = h
+			}
+
+			if host != www {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			code := http.StatusMovedPermanently
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				code = http.StatusPermanentRedirect
+			}
+
+			http.Redirect(w, r, origin+r.URL.RequestURI(), code)
+		})
+	}
+}
+
+// analyticsPath is where this site serves PostHog itself, so that a browser
+// that blocks PostHog's hosts still loads the library and sends its events.
+// PostHog's proxy reference warns against names a blocker knows (/analytics,
+// /posthog, /ph); this one is ours.
+const analyticsPath = "/pulse"
+
+// harden installs the middleware every request goes through.
+func harden(app *gofr.App, s settings, site *web.Web, proxied *analytics.Tracker) {
+	var ingest, assets string
+
+	if proxied.Enabled() {
+		ingest, assets = proxied.Host, proxied.AssetHost()
+	}
+
+	// The www redirect is outermost, so its answer carries nothing else.
+	// Compression comes next: everything below it writes plain bytes. The
+	// HEAD middleware answers from a loopback GET, so it sits inside the
+	// headers it must not duplicate. The analytics proxy sits before the
+	// middleware that reads a request body: an event post is forwarded as it
+	// arrived.
+	app.UseMiddleware(canonicalHost(s.baseURL), httpx.Compress(), securityHeaders(s.baseURL, site.CSP),
+		headAsGet(app.Config.GetOrDefault("HTTP_PORT", "8000")),
+		analytics.Proxy(analyticsPath, ingest, assets), httpx.Middleware(httpx.Options{
+			IPHeader: s.ipHeader, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath},
+		}))
+}
+
+// warm splits the stored results of the last day into what is recent, which
+// goes back into the ring buffers, and what is older. Recent is the last
+// engine.RingSpan, and for a check that runs rarely on purpose it is the
+// check's own interval: a call made five hours ago is still the answer of a
+// check set to once a day. Without that, a restart would find the check
+// "never run", make one more paid call, and show no data until it did. Both
+// lists keep the order of day.
+func warm(day []probe.Result, b *config.Bundle, now time.Time) (old, recent []probe.Result) {
+	for _, r := range day {
+		span := engine.RingSpan
+		if m := b.Catalog.Monitor(r.MonitorID); m != nil && b.Sparse(m) {
+			span = b.Interval(m)
+		}
+
+		if r.At.Before(now.Add(-span)) {
+			old = append(old, r)
+		} else {
+			recent = append(recent, r)
+		}
+	}
+
+	return old, recent
+}
+
+// keysSet names the provider keys this instance has, by the name of their
+// setting and never by their value. With the line that names a refused key
+// it tells a key that is missing from one that the provider does not accept.
+func keysSet(cat *catalog.Catalog, getenv func(string) string) string {
+	seen := map[string]bool{}
+
+	var names []string
+
+	for _, m := range cat.Monitors {
+		if m.KeyEnv != "" && !seen[m.KeyEnv] && getenv(m.KeyEnv) != "" {
+			seen[m.KeyEnv] = true
+
+			names = append(names, m.KeyEnv)
+		}
+	}
+
+	if len(names) == 0 {
+		return "none"
+	}
+
+	sort.Strings(names)
+
+	return strings.Join(names, ", ")
+}
+
+// dispatch is the scheduler's cron job. GoFr starts the cron ticker when the
+// first job is added, which is before the OnStart hook has read history from
+// MySQL. A dispatch in that gap finds no monitor marked as run, so it would
+// probe every keyed model at once, and the MarkRun that follows boot could no
+// longer prevent it. Until ready is set the job does nothing.
+func dispatch(ready *atomic.Bool, sc *sched.Scheduler, root context.Context) gofr.CronFunc {
+	return func(*gofr.Context) {
+		if !ready.Load() {
+			return
+		}
+
+		sc.Dispatch(root)
+	}
+}
+
+// lastFlush is the cron job that writes what is still buffered when the
+// process is told to stop. GoFr has no shutdown hook, but its Shutdown joins
+// the cron jobs already running before it closes the database, so a job that
+// waits for the stop signal runs its flush while MySQL is still open. The
+// first run waits; the ones the cron starts every minute after it return at
+// once.
+func lastFlush(parked *atomic.Bool, stopping <-chan os.Signal, flush func(*gofr.Context)) gofr.CronFunc {
+	return func(ctx *gofr.Context) {
+		if !parked.CompareAndSwap(false, true) {
+			return
+		}
+
+		<-stopping
+
+		flush(ctx)
+	}
+}
+
+func serve() {
+	app := gofr.New()
+	s := read(app)
+	log := app.Logger()
+
+	holder, err := loadConfig(s)
+	if err != nil {
+		// Boot is the one time an invalid config is fatal: there is no
+		// running config to fall back to.
+		log.Fatalf("config: %v", err)
+	}
+
+	registerMetrics(app)
+
+	now := func() time.Time { return time.Now().UTC() }
+	probers := probe.Build(probe.Deps{Client: probe.NewClient(nil), Getenv: s.getenv, Now: now})
+
+	var simulator sched.Simulator
+
+	gen := &sim.Sim{
+		Catalog: func() *catalog.Catalog { return holder.Get().Catalog }, Getenv: s.getenv,
+		RegionList: s.simRegions, Force: s.simIncident, ForceFrom: now().Add(2 * time.Minute),
+	}
+
+	if app.Config.Get("MODE") == "dev" {
+		log.Warnf("MODE=dev: sign-in links are written to this log, accounts are forced on and probes are simulated. Never run a public instance in this mode")
+	}
+
+	if s.simulate {
+		simulator = gen
+
+		log.Warnf("SIMULATE=true: monitors without a key are generated, not measured, and labelled \"Sample data\"")
+	}
+
+	root := context.Background()
+
+	if s.role == "probe" {
+		serveProbe(app, s, holder, probers, simulator, root)
+
+		return
+	}
+
+	st := &store.Store{}
+	guard := sched.NewGuard()
+	adaptive := sched.NewAdaptive()
+	history := engine.NewHistory()
+	crowd := engine.NewCrowd()
+	// Page opens and searches, counted in memory beside the snapshot and
+	// written by the writer: no request waits for MySQL.
+	interest := engine.NewInterest()
+	writer := &store.Writer{
+		Store: st, History: history, Crowd: crowd, Guard: guard, Interest: interest,
+		Catalog: func() *catalog.Catalog { return holder.Get().Catalog },
+	}
+
+	var (
+		scheduler *sched.Scheduler
+		// booted is set once the OnStart hook has finished.
+		booted atomic.Bool
+	)
+
+	acct := &accounts{}
+
+	eng := engine.New(engine.Options{
+		Config: holder, History: history, Crowd: crowd, Region: s.region, Getenv: s.getenv,
+		Simulated: func(m *catalog.Monitor) bool { return simulator != nil && simulator.Covers(m) },
+		Heartbeat: func() time.Time { return scheduler.Heartbeat() },
+		// A result is kept for the interval the scheduler is really using.
+		Every: func(m *catalog.Monitor) time.Duration {
+			if scheduler == nil {
+				return 0
+			}
+
+			every, _ := scheduler.Effective(m, now())
+
+			return every
+		},
+		OnTrigger: func(svc uint32, name string, at time.Time) {
+			adaptive.Trigger(svc, name, at, holder.Get().Cost.Adaptive)
+		},
+		OnIncident: func(ev incident.Event) {
+			writer.AddIncident(ev)
+			acct.onIncident(root, ev)
+		},
+	})
+
+	writer.Skip = eng.Excused
+
+	scheduler = sched.New(sched.Options{
+		Config: holder, Probers: probers, Sim: simulator, Guard: guard, Adaptive: adaptive,
+		Workers: s.workers, Region: s.region, Getenv: s.getenv, Now: now, Metrics: app.Metrics(),
+		Logf: app.Logger().Errorf, Infof: app.Logger().Infof,
+		Sink: func(r probe.Result) {
+			eng.Ingest(r)
+			writer.Add(r)
+		},
+	})
+
+	// A snapshot exists from the first request on, even before the database
+	// has been read.
+	eng.Build(now())
+
+	app.Migrate(migrations.All())
+
+	// Product analytics is off unless POSTHOG_KEY is set.
+	tracker, err := analytics.New(app.Config.Get("POSTHOG_KEY"), app.Config.Get("POSTHOG_HOST"))
+	if err != nil {
+		log.Errorf("analytics disabled: %v", err)
+	}
+
+	defer tracker.Close()
+
+	// Server events name the site, as browser events do.
+	if u, perr := url.Parse(s.baseURL); perr == nil {
+		tracker.Site = u.Host
+	}
+
+	// Pages load PostHog only from addresses the Content-Security-Policy can
+	// name: web.New switches the browser side off for anything else, and
+	// web.CSP lists what to re-check when PostHog's browser library changes.
+	if _, origin := analytics.Endpoint(tracker.Host); tracker.Enabled() && origin == "" {
+		log.Errorf("POSTHOG_HOST %q is not a plain http(s) address: pages will not load analytics", tracker.Host)
+	}
+
+	acct.track = tracker.Capture
+	acct.visitor = func(cookie func(string) string) string { return analytics.BrowserID(tracker.Key, cookie) }
+
+	reports := web.NewReports()
+
+	// What this instance can do is derived once, from the configuration the
+	// account services are built from, and stated once in the log.
+	acctDeps := account.ConfigFrom(app.Config, app.Logger())
+	caps := acctDeps.Capabilities()
+
+	log.Infof("%s", capabilityLine(caps))
+
+	// Who sells the paid plans, if anyone. A value that is not a name sells
+	// nothing, and says why.
+	seller, sellerProblem := web.ParseSeller(app.Config.Get(web.EnvSeller))
+	if sellerProblem != "" {
+		log.Errorf("%s", sellerProblem)
+	}
+
+	site, err := web.New(web.Deps{
+		Engine: eng, Config: holder, Sched: scheduler, Store: st, Writer: writer, Files: opensi.WebFS,
+		BaseURL: s.baseURL, Region: s.region, Now: now, Plans: acct.plans(caps),
+		Viewer: acct.viewer, Admin: acct.admin(st), SessionCookie: account.SessionCookie,
+		AdsProvider: app.Config.Get("ADS_PROVIDER"), AdsID: app.Config.Get("ADS_ID"), Sponsor: app.Config.Get("NEWSLETTER_SPONSOR"), LaunchURL: app.Config.Get("LAUNCH_URL"), AhrefsKey: app.Config.Get("AHREFS_KEY"), IndexNowKey: app.Config.Get("INDEXNOW_KEY"), GoogleTagID: app.Config.Get("GOOGLE_TAG_ID"),
+		MakerName: app.Config.Get("MAKER_NAME"), ContactEmail: app.Config.Get("CONTACT_EMAIL"), Seller: seller,
+		IngestSecret: s.ingestSecret, Simulated: s.simulate, Reports: reports, Interest: interest, Visitor: visitorFacts(s.retention, caps.Google),
+		Caps: caps, Launch: acct.launch, CompareMinDays: web.RankMinDays,
+		PostHogKey: tracker.Key, PostHogHost: tracker.Host, PostHogAssets: tracker.AssetHost(), PostHogProxy: analyticsPath, Track: tracker.Capture,
+	})
+	if err != nil {
+		log.Fatalf("templates: %v", err)
+	}
+
+	if seller != "" && !site.Selling() {
+		log.Errorf("%s is set but MAKER_NAME and CONTACT_EMAIL are not both set to a name and an address: nothing is sold", web.EnvSeller)
+	}
+
+	harden(app, s, site, tracker)
+	acct.wire(app, s, acctDeps, st, holder, guard, site, eng, probers, now)
+	site.Register(app)
+
+	api.New(api.Deps{
+		Engine: eng, Store: st, Now: now, BaseURL: s.baseURL, Authorize: acct.authorize,
+		// One limiter for GET /api/v1/status: the one /docs/api states.
+		PublicLimit: site.PublicLimit(),
+		Report: func(ctx *gofr.Context, slug string) error {
+			_, err := site.Report(ctx, slug)
+
+			return err
+		},
+	}).Register(app)
+
+	// The MCP server for coding agents reads the same snapshot as the pages.
+	mcp.New(mcp.Deps{Engine: eng, Now: now, BaseURL: s.baseURL}).Register(app)
+
+	site.RegisterNotFound(app)
+
+	app.OnStart(func(ctx *gofr.Context) error {
+		if ctx.SQL == nil {
+			return fmt.Errorf("ROLE=all needs MySQL: set DB_DIALECT=mysql and DB_HOST, DB_USER, DB_PASSWORD, DB_NAME in configs/.env")
+		}
+
+		st.DB = ctx.SQL
+
+		if err := boot(ctx, s, st, holder, eng, guard, writer, reports, acct, now()); err != nil {
+			return err
+		}
+
+		// The monitors with a result in the last half hour are not new.
+		if scheduler != nil {
+			scheduler.MarkRun(eng.Seen(), now())
+		}
+
+		booted.Store(true)
+
+		return nil
+	})
+
+	holder.OnChange(func(b *config.Bundle) {
+		// The scheduler reads the holder on every dispatch, so the new
+		// intervals apply at the next minute. The tables follow.
+		eng.Invalidate()
+
+		if st.DB != nil {
+			if err := st.SyncCatalog(root, b); err != nil {
+				log.Errorf("sync catalog after reload: %v", err)
+			}
+		}
+	})
+
+	reloadOnSIGHUP(holder, log.Infof, log.Errorf)
+
+	go tick(root, eng, scheduler, holder, app, now)
+
+	// IndexNow: every address of the sitemap, once after a start (a deploy
+	// changes pages) and then once a day. Off unless INDEXNOW_KEY is set.
+	if inow := (&indexnow.Client{Key: app.Config.Get("INDEXNOW_KEY"), BaseURL: s.baseURL}); inow.On() {
+		var last time.Time
+
+		app.AddCronJob("*/10 * * * *", "indexnow", func(ctx *gofr.Context) {
+			if time.Since(last) < 24*time.Hour {
+				return
+			}
+
+			n, err := inow.Submit(ctx, site.SitemapPaths(eng.Snapshot().Public()))
+			if err != nil {
+				ctx.Logger.Errorf("indexnow: %v", err)
+
+				return
+			}
+
+			last = time.Now()
+
+			ctx.Logger.Infof("indexnow: submitted %d addresses", n)
+		})
+	}
+
+	// The scheduler: one GoFr cron job, every minute.
+	app.AddCronJob("* * * * *", "dispatch", dispatch(&booted, scheduler, root))
+
+	app.AddCronJob("* * * * *", "flush", func(ctx *gofr.Context) {
+		if st.DB == nil {
+			return
+		}
+
+		if err := writer.Flush(ctx, now()); err != nil {
+			ctx.Logger.Errorf("minute flush: %v", err)
+		}
+
+		acct.everyMinute(ctx, now())
+	})
+
+	// Without this the minute in progress and the one before it are lost on
+	// every restart.
+	var parked atomic.Bool
+
+	stopping := make(chan os.Signal, 1)
+	signal.Notify(stopping, os.Interrupt, syscall.SIGTERM)
+
+	app.AddCronJob("* * * * *", "last-flush", lastFlush(&parked, stopping, func(ctx *gofr.Context) {
+		if st.DB == nil {
+			return
+		}
+
+		// The minute in progress goes too: nothing more will arrive for it.
+		// A flush that finds the minute's own flush still running does
+		// nothing, so it is tried again until the buffer is empty.
+		end := now().Add(time.Minute)
+
+		for range 20 {
+			if err := writer.Flush(ctx, end); err != nil {
+				ctx.Logger.Errorf("last flush: %v", err)
+
+				return
+			}
+
+			// The page counts go with the same flush.
+			if _, pending, _, _ := writer.Status(); pending == 0 && interest.Pending() == 0 {
+				return
+			}
+
+			time.Sleep(250 * time.Millisecond)
+		}
+	}))
+
+	// Mail this program sends on its own: the waitlist's go-live notice and
+	// the weekly email. Told to stop, the job finishes the mail in flight and
+	// returns; what is left is taken up after the next start.
+	mailStop, _ := signal.NotifyContext(root, os.Interrupt, syscall.SIGTERM)
+
+	app.AddCronJob("* * * * *", "mail", func(ctx *gofr.Context) { acct.mail(ctx, mailStop.Done()) })
+
+	if s.simulate {
+		app.AddCronJob("*/5 * * * *", "sim-reports", func(*gofr.Context) {
+			t := now()
+			for _, svc := range holder.Get().Catalog.Services {
+				if n := gen.Reports(svc, t); n > 0 {
+					crowd.Add(svc.ID, n, t)
+				}
+			}
+		})
+	}
+
+	app.AddCronJob("2 * * * *", "rollups", func(ctx *gofr.Context) {
+		if st.DB == nil {
+			return
+		}
+
+		t := now()
+
+		// Hourly and daily rows are written from the in-memory history, where
+		// the percentiles are computed in Go, so MySQL holds exactly what the
+		// pages show. The last few buckets are rewritten on every run.
+		var rows []store.Rollup
+
+		eng.History().Since(engine.Grain1h, t.Add(-3*time.Hour).Truncate(time.Hour), func(id uint32, b engine.Bucket) {
+			rows = append(rows, store.Rollup{Monitor: id, Grain: engine.Grain1h, Bucket: b})
+		})
+		eng.History().Since(engine.Grain1d, t.Add(-48*time.Hour).Truncate(24*time.Hour), func(id uint32, b engine.Bucket) {
+			rows = append(rows, store.Rollup{Monitor: id, Grain: engine.Grain1d, Bucket: b})
+		})
+
+		if err := st.UpsertRollups(ctx, rows); err != nil {
+			ctx.Logger.Errorf("hourly and daily rollups: %v", err)
+		}
+
+		eng.SetBaselines(eng.History().Baselines(t))
+		acct.hourly(ctx, eng, t)
+	})
+
+	app.AddCronJob("10 0 * * *", "retention", func(ctx *gofr.Context) {
+		if st.DB == nil {
+			return
+		}
+
+		t := now()
+
+		if _, err := st.EnsurePartitions(ctx, t, t.Add(3*24*time.Hour)); err != nil {
+			ctx.Logger.Errorf("create partitions: %v", err)
+		}
+
+		if n, err := st.DropPartitions(ctx, t, s.retention); err != nil {
+			ctx.Logger.Errorf("drop partitions: %v", err)
+		} else if n > 0 {
+			ctx.Logger.Infof("dropped %d probe partitions older than %d days", n, s.retention)
+		}
+
+		if err := st.PruneRollups(ctx, t); err != nil {
+			ctx.Logger.Errorf("prune rollups: %v", err)
+		}
+
+		// Page counts are kept as long as single check results are.
+		if err := st.PruneInterest(ctx, t, s.retention); err != nil {
+			ctx.Logger.Errorf("prune page counts: %v", err)
+		}
+
+		// Audit rows older than AUDIT_RETENTION_DAYS, in bounded batches.
+		acct.pruneAudit(ctx)
+
+		if err := reports.Archive(ctx, st.DB, eng.Snapshot(), t); err != nil {
+			ctx.Logger.Errorf("archive report: %v", err)
+		}
+	})
+
+	app.Run()
+}
+
+// boot reads what the engine needs from MySQL. This is the only time the
+// live path's state comes from the database.
+func boot(ctx *gofr.Context, s settings, st *store.Store, holder *config.Holder, eng *engine.Engine,
+	guard *sched.Guard, writer *store.Writer, reports *web.Reports, acct *accounts, now time.Time) error {
+	b := holder.Get()
+
+	if err := st.SyncCatalog(ctx, b); err != nil {
+		return fmt.Errorf("sync catalog: %w", err)
+	}
+
+	if _, err := st.EnsurePartitions(ctx, now, now.Add(3*24*time.Hour)); err != nil {
+		return fmt.Errorf("partitions: %w", err)
+	}
+
+	n, err := st.LoadHistory(ctx, eng.History(), now)
+	if err != nil {
+		return fmt.Errorf("load history: %w", err)
+	}
+
+	eng.History().Reconcile(now)
+
+	eng.SetBaselines(eng.History().Baselines(now))
+
+	incs, err := st.Incidents(ctx, b.Catalog, 0, now.Add(-90*24*time.Hour), now.Add(time.Hour), 2000)
+	if err != nil {
+		return fmt.Errorf("load incidents: %w", err)
+	}
+
+	eng.LoadIncidents(incs)
+
+	if err := st.LoadCrowd(ctx, eng.Crowd(), now); err != nil {
+		return fmt.Errorf("load crowd: %w", err)
+	}
+
+	// The week of page counts, so that a restart does not reset the order of
+	// the home board.
+	if writer != nil && writer.Interest != nil {
+		if err := st.LoadInterest(ctx, writer.Interest, now); err != nil {
+			return fmt.Errorf("load page counts: %w", err)
+		}
+	}
+
+	spend, err := st.Spend(ctx, now)
+	if err != nil {
+		return fmt.Errorf("load spend: %w", err)
+	}
+
+	guard.Load(spend, now)
+
+	if d, err := st.DriftScores(ctx, now); err == nil {
+		eng.SetDrift(d)
+	} else {
+		ctx.Logger.Errorf("load drift: %v", err)
+	}
+
+	// Warm the ring buffers so that a restart does not blank the site for
+	// the first minute.
+	day, err := st.RecentProbes(ctx, now.Add(-engine.FailureSpan))
+	if err != nil {
+		return fmt.Errorf("load recent probes: %w", err)
+	}
+
+	// What is recent goes through the ring buffers below; what is older only
+	// feeds the list of failed checks.
+	old, recent := warm(day, b, now)
+
+	eng.LoadDay(old)
+
+	// A stored probe row of a status page says the page was read, not what it
+	// said. Put the state back: the open vendor incident if there is one,
+	// otherwise operational.
+	open, err := st.OpenOfficialEvents(ctx)
+	if err != nil {
+		return fmt.Errorf("load official events: %w", err)
+	}
+
+	for i := range recent {
+		r := &recent[i]
+
+		if m := b.Catalog.Monitor(r.MonitorID); m != nil && m.Mode == catalog.ModeOfficial && r.Class == probe.OK {
+			state := probe.OfficialState{State: probe.OfficialOperational, Description: "All Systems Operational"}
+			if o, ok := open[m.Service]; ok {
+				state = o
+			}
+
+			r.Official = &state
+		}
+
+		eng.Ingest(*r)
+	}
+
+	// The writer of the last run counted these. A result for one of their
+	// minutes that arrives now (a probe instance kept its batch while this
+	// instance was down) is added to them, not rolled up alone.
+	if writer != nil {
+		writer.Prime(recent, now)
+	}
+
+	if err := reports.Load(ctx, st.DB); err != nil {
+		ctx.Logger.Errorf("load reports: %v", err)
+	}
+
+	acct.boot(ctx, now)
+	eng.Build(now)
+
+	ctx.Logger.Infof("opensi ready: %d services, %d monitors, profile %s, region %s, %d rollups, %d incidents, %d recent probes",
+		len(b.Catalog.Services), len(b.Catalog.Monitors), b.Cost.Cost.Profile, s.region, n, len(incs), len(recent))
+	ctx.Logger.Infof("provider keys set: %s", keysSet(b.Catalog, s.getenv))
+
+	return nil
+}
+
+// tick runs the engine: a snapshot every 10 seconds, and the minute logic
+// (failure streaks, incidents) whenever the minute changes.
+func tick(ctx context.Context, eng *engine.Engine, sc *sched.Scheduler, holder *config.Holder, app *gofr.App, now func() time.Time) {
+	t := time.NewTicker(10 * time.Second)
+	defer t.Stop()
+
+	var last time.Time
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+
+		n := now()
+		if m := n.Truncate(time.Minute); !m.Equal(last) {
+			eng.Step(n)
+
+			last = m
+		}
+
+		snap := eng.Build(n)
+
+		total, _ := sc.Guard().Today(n)
+		app.Metrics().SetGauge(sched.MetricSpend, total)
+		app.Metrics().SetGauge(sched.MetricSnapshotAge, time.Since(snap.At).Seconds())
+	}
+}
+
+// reloadOnSIGHUP re-reads the config on SIGHUP, like the admin button. A
+// config that fails validation is refused and the running one is kept.
+func reloadOnSIGHUP(holder *config.Holder, infof, errorf func(string, ...any)) {
+	ch := make(chan os.Signal, 1)
+	signal.Notify(ch, syscall.SIGHUP)
+
+	go func() {
+		for range ch {
+			if err := holder.Reload(); err != nil {
+				errorf("SIGHUP: config reload refused, keeping the running config: %v", err)
+
+				continue
+			}
+
+			infof("SIGHUP: config reloaded, profile %s", holder.Get().Cost.Cost.Profile)
+		}
+	}()
+}
+
+// lastPost is what a probe instance does when it is told to stop: it posts
+// the results it still holds.
+func lastPost(ctx context.Context, remote *sched.Remote, errorf func(string, ...any)) func(*gofr.Context) {
+	return func(*gofr.Context) {
+		if err := remote.Flush(ctx); err != nil {
+			errorf("last ingest: %v", err)
+		}
+	}
+}
+
+// serveProbe is ROLE=probe: only the scheduler and the probers, posting
+// results to the main instance. It needs no database.
+func serveProbe(app *gofr.App, s settings, holder *config.Holder, probers map[string]probe.Prober, simulator sched.Simulator, root context.Context) {
+	log := app.Logger()
+
+	if s.mainURL == "" || s.ingestSecret == "" {
+		log.Fatalf("ROLE=probe needs MAIN_URL and INGEST_SECRET")
+	}
+
+	remote := &sched.Remote{URL: s.mainURL, Secret: s.ingestSecret}
+
+	sc := sched.New(sched.Options{
+		Config: holder, Probers: probers, Sim: simulator, Workers: s.workers, Region: s.region,
+		Getenv: s.getenv, Metrics: app.Metrics(), Sink: remote.Add,
+	})
+
+	reloadOnSIGHUP(holder, log.Infof, log.Errorf)
+
+	app.AddCronJob("* * * * *", "dispatch", func(*gofr.Context) { sc.Dispatch(root) })
+
+	// Results are posted every ten seconds, so a stop loses up to ten seconds
+	// of them unless what is still buffered is posted first. As on the main
+	// instance, a cron job waits for the signal: GoFr joins it before it
+	// finishes shutting down.
+	var parked atomic.Bool
+
+	stopping := make(chan os.Signal, 1)
+	signal.Notify(stopping, os.Interrupt, syscall.SIGTERM)
+
+	app.AddCronJob("* * * * *", "last-flush", lastFlush(&parked, stopping, lastPost(root, remote, log.Errorf)))
+
+	go func() {
+		t := time.NewTicker(10 * time.Second)
+		defer t.Stop()
+
+		for range t.C {
+			if err := remote.Flush(root); err != nil {
+				log.Errorf("ingest: %v", err)
+			}
+		}
+	}()
+
+	log.Infof("opensi probe ready: region %s, posting to %s", s.region, s.mainURL)
+	app.Run()
+}
+
+// command runs `opensi migrate` and `opensi seed`.
+func command() {
+	app := gofr.NewCMD()
+	s := read(app)
+
+	app.Migrate(migrations.All())
+
+	app.SubCommand("migrate", func(*gofr.Context) (any, error) {
+		return "migrations applied", nil
+	})
+
+	app.SubCommand("seed", func(ctx *gofr.Context) (any, error) {
+		if ctx.SQL == nil {
+			return nil, fmt.Errorf("seed needs MySQL: set DB_DIALECT=mysql and DB_HOST, DB_USER, DB_PASSWORD, DB_NAME in configs/.env")
+		}
+
+		holder, err := loadConfig(s)
+		if err != nil {
+			return nil, err
+		}
+
+		st := store.New(ctx.SQL)
+
+		if ctx.Param("force") == "" {
+			if done, err := st.Seeded(ctx); err != nil {
+				return nil, err
+			} else if done {
+				return "already seeded; run `opensi seed -force=true` to generate again", nil
+			}
+		}
+
+		if ctx.Param("force") != "" {
+			if err := st.ClearHistory(ctx); err != nil {
+				return nil, err
+			}
+		}
+
+		days, _ := strconv.Atoi(ctx.Param("days"))
+		if days <= 0 {
+			days = 90
+		}
+
+		res, err := seed.Run(ctx, seed.Options{
+			Store: st, Bundle: holder.Get(), Region: s.region, Now: time.Now().UTC(), Days: days,
+			Logf: ctx.Logger.Infof,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		return fmt.Sprintf("seeded %d days in %s: %d probes, %d rollups, %d incidents, %d crowd buckets, %d drift runs",
+			days, res.Took.Round(time.Millisecond), res.Probes, res.Rollups, res.Incidents, res.CrowdRows, res.EvalRuns), nil
+	})
+
+	app.Run()
+}

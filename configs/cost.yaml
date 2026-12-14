@@ -1,0 +1,34 @@
+# Cost profiles. Everything here can be overridden without a rebuild by putting
+# a cost.yaml in CONFIG_DIR and pressing "Reload config" on /admin (or SIGHUP).
+cost:
+  profile: lean                  # lean | standard | full
+  # The most all model calls together may cost in a UTC day. No call starts
+  # unless the most it can cost still fits. 0 makes no model call at all.
+  # As shipped it has room for one check of the cheapest priced model and its
+  # three retries, and for nothing dearer: $0.00004 is about a cent in eight
+  # months. Raise it in CONFIG_DIR/cost.yaml to call more.
+  daily_budget_usd: 0.00004
+profiles:
+  lean:     { liveness: 60s, inference: 5m,  flagship: 15m, drift: weekly, official: 2m, http: 2m }
+  standard: { liveness: 60s, inference: 2m,  flagship: 5m,  drift: daily,  official: 2m, http: 2m }
+  full:     { liveness: 30s, inference: 60s, flagship: 3m,  drift: daily,  official: 1m, http: 1m }
+adaptive:
+  enabled: true
+  burst_every: 60s
+  calm_after: 30m
+  triggers: [liveness_fail, inference_fail, official_incident, crowd_spike]
+# USD per 1M tokens, by the model ID in the catalog. The count of tokens comes
+# from the provider's own reply. A model with no price here is charged
+# "default", which is set above any price we know, so that a missing price
+# stops calls instead of hiding what they cost.
+# Claude: https://platform.claude.com/docs/en/about-claude/pricing, 2026-12-12.
+prices:
+  default: { in: 50.0, out: 250.0 }
+  claude-haiku-5-5: { in: 0.10, out: 0.50 }
+  claude-sonnet-5-5: { in: 2.00, out: 10.00 }
+  claude-opus-5-5: { in: 4.00, out: 20.00 }
+  claude-fable-5-2: { in: 8.00, out: 40.00 }
+flags:
+  drift: true
+  crowd: true
+  social_posting: false

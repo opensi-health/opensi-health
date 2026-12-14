@@ -1,0 +1,37 @@
+package account
+
+import "time"
+
+// KeptFacts is what this package sets in a visitor's browser and how long its
+// per-address limits remember an address. The privacy page states these; it
+// reads them from here so that the sentence and the code cannot drift apart.
+type KeptFacts struct {
+	SessionCookie string
+	SessionTTL    time.Duration
+	OAuthCookie   string
+	OAuthTTL      time.Duration
+	LinkTTL       time.Duration
+	// LongestLimit is the longest window of the limiters this package keys
+	// by address: sign-in links (MagicLinkTTL), refused actions in the audit
+	// log (auditFloodWindow) and newsletter sign-ups (newsletterLimitWindow).
+	LongestLimit time.Duration
+}
+
+// newsletterLimitWindow is the window of the newsletter's per-address limit,
+// as NewNewsletter builds it. A test holds the two together.
+const newsletterLimitWindow = time.Hour
+
+// Kept returns those facts.
+func Kept() KeptFacts {
+	longest := MagicLinkTTL
+	for _, w := range []time.Duration{auditFloodWindow, newsletterLimitWindow} {
+		if w > longest {
+			longest = w
+		}
+	}
+
+	return KeptFacts{
+		SessionCookie: SessionCookie, SessionTTL: SessionTTL, OAuthCookie: oauthCookie, OAuthTTL: oauthTTL,
+		LinkTTL: MagicLinkTTL, LongestLimit: longest,
+	}
+}

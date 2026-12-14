@@ -1,0 +1,561 @@
+package mcp
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/web"
+)
+
+// tool is one entry of tools/list.
+type tool struct {
+	Name        string         `json:"name"`
+	Title       string         `json:"title"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"inputSchema"`
+	Annotations annotations    `json:"annotations"`
+}
+
+// annotations tell a client what a tool may do. Every tool here only reads
+// our own data, so every one says so.
+type annotations struct {
+	Title           string `json:"title"`
+	ReadOnlyHint    bool   `json:"readOnlyHint"`
+	DestructiveHint bool   `json:"destructiveHint"`
+	IdempotentHint  bool   `json:"idempotentHint"`
+	OpenWorldHint   bool   `json:"openWorldHint"`
+}
+
+func reads(title string) annotations {
+	return annotations{Title: title, ReadOnlyHint: true, IdempotentHint: true}
+}
+
+// The incident window: the snapshot keeps open incidents and those of the
+// last 90 days.
+const (
+	defaultSince  = 7 * 24 * time.Hour
+	keptFor       = 90 * 24 * time.Hour
+	defaultLimit  = 10
+	maxLimit      = 50
+	categoryParam = "category"
+)
+
+var tools = []tool{
+	{
+		Name:  "list_services",
+		Title: "List services and their status",
+		Description: "Every model API, gateway, inference platform and app OpenSI Health watches, each with its status right now " +
+			"and where that status comes from (official status page, our own checks, or both). " +
+			"Set problems_only to see only what is degraded or down.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"problems_only": map[string]any{"type": "boolean", "description": "Only services that are degraded or have an outage."},
+				categoryParam:   map[string]any{"type": "string", "enum": categories(), "description": "Only services of this kind."},
+			},
+			"additionalProperties": false,
+		},
+		Annotations: reads("List services and their status"),
+	},
+	{
+		Name:  "get_status",
+		Title: "Is this service down?",
+		Description: "Is a service down right now? Give its slug or name, for example anthropic, claude, openai, chatgpt, openrouter or cursor. " +
+			"Returns the answer, what the official status page says, what our own checks found, whether the two agree, " +
+			"and any open incident. Call this before blaming your own code for a provider error.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"service": map[string]any{"type": "string", "description": "A slug from list_services, or a name such as Claude or OpenRouter."},
+			},
+			"required":             []string{"service"},
+			"additionalProperties": false,
+		},
+		Annotations: reads("Is this service down?"),
+	},
+	{
+		Name:  "get_incidents",
+		Title: "Recent incidents",
+		Description: "Outages and slowdowns, newest first: open ones and those that started since a time, up to 90 days back. " +
+			"Each says when it started and ended and whether it came from the official status page or from our own checks.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"service": map[string]any{"type": "string", "description": "Only this service (slug or name). Leave out for all."},
+				"since":   map[string]any{"type": "string", "description": "RFC 3339 time or YYYY-MM-DD. Default: 7 days ago. At most 90 days back."},
+				"limit":   map[string]any{"type": "integer", "minimum": 1, "maximum": maxLimit, "description": "At most this many (default 10)."},
+			},
+			"additionalProperties": false,
+		},
+		Annotations: reads("Recent incidents"),
+	},
+}
+
+var handlers = map[string]func(*Server, json.RawMessage) toolResult{
+	"list_services": (*Server).listServices,
+	"get_status":    (*Server).getStatus,
+	"get_incidents": (*Server).getIncidents,
+}
+
+func categories() []string {
+	out := make([]string, 0, len(catalog.Categories))
+	for _, c := range catalog.Categories {
+		out = append(out, string(c))
+	}
+
+	return out
+}
+
+type content struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+// toolResult is the result of tools/call: text for any client, and the same
+// facts as structured content for a client that reads it.
+type toolResult struct {
+	Content    []content `json:"content"`
+	Structured any       `json:"structuredContent,omitempty"`
+	IsError    bool      `json:"isError,omitempty"`
+}
+
+func text(t string, structured any) toolResult {
+	return toolResult{Content: []content{{"text", t}}, Structured: structured}
+}
+
+// toolError is an error the agent reads and can act on; it is not a protocol
+// error.
+func toolError(msg string) toolResult {
+	return toolResult{Content: []content{{"text", msg}}, IsError: true}
+}
+
+func args(raw json.RawMessage, into any) error {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+
+	return dec.Decode(into)
+}
+
+// Signal is one signal of a service in structured content.
+type Signal struct {
+	Status    string     `json:"status"`
+	Detail    string     `json:"detail,omitempty"`
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+}
+
+// ServiceOut is a service as the tools return it.
+type ServiceOut struct {
+	Slug     string `json:"slug"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+	Status   string `json:"status"`
+	Answer   string `json:"answer"`
+	// Source is where Status comes from, in the pages' words.
+	Source string `json:"source"`
+	// Official is what the provider's own status page says.
+	Official *Signal `json:"official_status_page,omitempty"`
+	// Ours is what our own checks found; its Detail says whether they are
+	// endpoint checks or real calls.
+	Ours        *Signal      `json:"our_checks,omitempty"`
+	Detail      string       `json:"detail,omitempty"`
+	Verdict     string       `json:"verdict,omitempty"`
+	CheckedBy   string       `json:"checked_by,omitempty"`
+	Whose       string       `json:"whose,omitempty"`
+	OfficialURL string       `json:"official_page_url,omitempty"`
+	Open        *IncidentOut `json:"open_incident,omitempty"`
+	URL         string       `json:"url"`
+	Sample      bool         `json:"sample_data,omitempty"`
+}
+
+// IncidentOut is an incident as the tools return it.
+type IncidentOut struct {
+	ID         uint64     `json:"id"`
+	Service    string     `json:"service"`
+	Name       string     `json:"name"`
+	Severity   string     `json:"severity"`
+	Open       bool       `json:"open"`
+	StartedAt  time.Time  `json:"started_at"`
+	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
+	// From is "official status page" for an incident we learned of from the
+	// provider's page, "our checks" for one our checks found first.
+	From        string `json:"from"`
+	LeadMinutes int    `json:"lead_minutes,omitempty"`
+	Summary     string `json:"summary"`
+	URL         string `json:"url"`
+	Sample      bool   `json:"sample_data,omitempty"`
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func (s *Server) snapshot() *engine.Snapshot { return s.Engine.Snapshot().Public() }
+
+// find resolves what an agent typed: a slug, an alias, an app's name, or the
+// service's name in any case.
+func find(snap *engine.Snapshot, name string) (*engine.Service, string) {
+	q := strings.TrimSpace(name)
+	key := strings.Join(strings.Fields(strings.ToLower(q)), "-")
+
+	for _, k := range []string{q, key} {
+		if v := snap.Service(k); v != nil {
+			return v, k
+		}
+	}
+
+	for _, v := range snap.Services {
+		if strings.EqualFold(v.Def.Name, q) || strings.EqualFold(v.Def.ShortName(), q) {
+			return v, v.Def.Slug
+		}
+
+		for _, n := range v.Def.Also {
+			if strings.EqualFold(n.Name, q) {
+				return v, n.Slug
+			}
+		}
+	}
+
+	return nil, ""
+}
+
+func (s *Server) serviceOut(snap *engine.Snapshot, v *engine.Service, asked string, full bool) ServiceOut {
+	now := s.Now().UTC()
+	r := web.ReadingOf(snap.Catalog(), v, asked, now, snap.MonitoringDegraded)
+
+	out := ServiceOut{
+		Slug: v.Def.Slug, Name: v.Def.Name, Category: string(v.Def.Category), Status: v.Status.Slug(),
+		Answer: r.Answer, Source: r.Source, URL: s.BaseURL + "/status/" + v.Def.Slug, Sample: v.Sample,
+	}
+
+	if !full {
+		return out
+	}
+
+	out.Detail, out.Verdict, out.CheckedBy, out.Whose = r.Detail, r.Verdict, r.CheckedBy, r.Whose
+	out.OfficialURL = v.Def.OfficialPage()
+
+	if v.HasO {
+		out.Official = &Signal{Status: v.Official.Slug(), Detail: v.OfficialMsg}
+		if !v.OfficialAt.IsZero() {
+			out.Official.CheckedAt = ptr(v.OfficialAt)
+		}
+	}
+
+	if r.Ours != "" {
+		out.Ours = &Signal{Status: v.Measured.Slug(), Detail: r.Ours}
+		if v.MeasuredVia != "" {
+			out.Ours.Detail += " through " + v.MeasuredVia
+		}
+
+		if !v.LastCheck.IsZero() {
+			out.Ours.CheckedAt = ptr(v.LastCheck)
+		}
+	}
+
+	if v.Open != nil {
+		out.Open = ptr(s.incidentOut(snap, v.Open, now))
+	}
+
+	return out
+}
+
+func (s *Server) incidentOut(snap *engine.Snapshot, inc *incident.Incident, now time.Time) IncidentOut {
+	out := IncidentOut{
+		ID: inc.ID, Service: inc.Service, Name: inc.ServiceName, Severity: inc.Severity.Slug(), Open: inc.Open(),
+		StartedAt: inc.StartedAt, From: "our checks", Summary: web.Summary(inc, now),
+		URL: fmt.Sprintf("%s/incidents/%d", s.BaseURL, inc.ID), Sample: inc.Detail.Sample,
+	}
+
+	if out.Name == "" {
+		if def := snap.Catalog().Resolve(inc.Service); def != nil {
+			out.Name = def.Name
+		}
+	}
+
+	if !inc.Open() {
+		out.ResolvedAt = ptr(inc.ResolvedAt)
+	}
+
+	if inc.FromOfficial() {
+		out.From = "official status page"
+	} else if m := web.LeadMinutes(inc); m > 0 {
+		out.LeadMinutes = m
+	}
+
+	return out
+}
+
+func (s *Server) listServices(raw json.RawMessage) toolResult {
+	var a struct {
+		ProblemsOnly bool   `json:"problems_only"`
+		Category     string `json:"category"`
+	}
+
+	if err := args(raw, &a); err != nil {
+		return toolError("list_services takes problems_only (true or false) and category: " + err.Error())
+	}
+
+	if a.Category != "" && !known(a.Category) {
+		return toolError("unknown category " + a.Category + "; use one of " + strings.Join(categories(), ", "))
+	}
+
+	snap := s.snapshot()
+
+	var (
+		b      strings.Builder
+		list   = []ServiceOut{}
+		bad, n int
+	)
+
+	for _, v := range snap.Services {
+		if !web.Listed(v) || (a.Category != "" && string(v.Def.Category) != a.Category) {
+			continue
+		}
+
+		n++
+
+		if v.Status.Bad() {
+			bad++
+		}
+
+		if a.ProblemsOnly && !v.Status.Bad() {
+			continue
+		}
+
+		o := s.serviceOut(snap, v, "", false)
+		list = append(list, o)
+		fmt.Fprintf(&b, "- %s (%s): %s, %s.\n", o.Name, o.Slug, o.Answer, o.Source)
+	}
+
+	verb := "have"
+	if bad == 1 {
+		verb = "has"
+	}
+
+	head := fmt.Sprintf("%d of the %d services OpenSI Health watches %s a problem right now.", bad, n, verb)
+
+	switch {
+	case snap.MonitoringDegraded:
+		head = "Our own monitoring is running late, so we can’t tell right now. The official status pages still say what they say."
+	case a.ProblemsOnly && bad == 0:
+		head = "No service OpenSI Health watches has a problem right now."
+	}
+
+	if snap.Sample {
+		head += " This instance shows sample data, not real readings."
+	}
+
+	return text(head+"\n\n"+b.String(), map[string]any{
+		"generated_at": snap.At, "monitoring_degraded": snap.MonitoringDegraded, "sample_data": snap.Sample,
+		"with_problems": bad, "services": list,
+	})
+}
+
+func known(c string) bool {
+	for _, k := range catalog.Categories {
+		if string(k) == c {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (s *Server) getStatus(raw json.RawMessage) toolResult {
+	var a struct {
+		Service string `json:"service"`
+	}
+
+	if err := args(raw, &a); err != nil || strings.TrimSpace(a.Service) == "" {
+		return toolError("get_status needs service, a slug from list_services or a name such as Claude")
+	}
+
+	snap := s.snapshot()
+
+	v, asked := find(snap, a.Service)
+	if v == nil {
+		return toolError("OpenSI Health does not watch a service called " + a.Service + ". Call list_services for the slugs.")
+	}
+
+	o := s.serviceOut(snap, v, asked, true)
+	now := s.Now().UTC()
+
+	var b strings.Builder
+
+	b.WriteString(o.Answer + ".\n")
+
+	if o.Whose != "" {
+		b.WriteString(o.Whose + "\n")
+	}
+
+	if o.Detail != "" {
+		b.WriteString(o.Detail + "\n")
+	}
+
+	b.WriteString("\nWhere this comes from: " + o.Source + ".\n")
+
+	if o.Official != nil {
+		line := "Official status page: " + v.Official.Label()
+		if o.Official.Detail != "" {
+			line += " (" + o.Official.Detail + ")"
+		}
+
+		if o.Official.CheckedAt != nil {
+			line += ", read " + web.Ago(*o.Official.CheckedAt, now)
+		}
+
+		b.WriteString(line + ".\n")
+	}
+
+	if o.Ours != nil {
+		line := "Our own checks (" + o.Ours.Detail + "): " + v.Measured.Label()
+		if o.Ours.CheckedAt != nil {
+			line += ", last " + web.Ago(*o.Ours.CheckedAt, now)
+		}
+
+		b.WriteString(line + ".\n")
+	}
+
+	if o.Verdict != "" {
+		b.WriteString(o.Verdict + "\n")
+	}
+
+	if o.Open != nil {
+		b.WriteString("\nOpen incident: " + o.Open.Summary + " " + o.Open.URL + "\n")
+	}
+
+	b.WriteString("\nPage: " + o.URL + "\n")
+
+	if o.OfficialURL != "" {
+		b.WriteString("Official status page address: " + o.OfficialURL + "\n")
+	}
+
+	if o.Sample {
+		b.WriteString("This instance shows sample data, not real readings.\n")
+	}
+
+	return text(b.String(), o)
+}
+
+func parseSince(raw string) (time.Time, error) {
+	for _, layout := range []string{time.RFC3339, "2006-01-02"} {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t.UTC(), nil
+		}
+	}
+
+	return time.Time{}, fmt.Errorf("since must be an RFC 3339 time or YYYY-MM-DD, got %q", raw)
+}
+
+func (s *Server) getIncidents(raw json.RawMessage) toolResult {
+	var a struct {
+		Service string `json:"service"`
+		Since   string `json:"since"`
+		Limit   int    `json:"limit"`
+	}
+
+	if err := args(raw, &a); err != nil {
+		return toolError("get_incidents takes service, since and limit: " + err.Error())
+	}
+
+	now := s.Now().UTC()
+	since := now.Add(-defaultSince)
+
+	if a.Since != "" {
+		t, err := parseSince(a.Since)
+		if err != nil {
+			return toolError(err.Error())
+		}
+
+		since = t
+	}
+
+	note := ""
+	if oldest := now.Add(-keptFor); since.Before(oldest) {
+		since, note = oldest, " (the oldest we keep here; older ones are on the incidents page)"
+	}
+
+	switch {
+	case a.Limit == 0:
+		a.Limit = defaultLimit
+	case a.Limit < 0 || a.Limit > maxLimit:
+		return toolError(fmt.Sprintf("limit must be between 1 and %d", maxLimit))
+	}
+
+	snap := s.snapshot()
+	only := ""
+
+	if a.Service != "" {
+		v, _ := find(snap, a.Service)
+		if v == nil {
+			return toolError("OpenSI Health does not watch a service called " + a.Service + ". Call list_services for the slugs.")
+		}
+
+		only = v.Def.Slug
+	}
+
+	list := []IncidentOut{}
+
+	var b strings.Builder
+
+	for _, inc := range snap.Incidents {
+		if len(list) == a.Limit {
+			break
+		}
+
+		if (only != "" && inc.Service != only) || (!inc.Open() && inc.StartedAt.Before(since)) {
+			continue
+		}
+
+		if v := snap.Service(inc.Service); v == nil || !web.Listed(v) {
+			continue
+		}
+
+		o := s.incidentOut(snap, inc, now)
+		list = append(list, o)
+
+		state := "ended " + o.ResolvedAtText()
+		if o.Open {
+			state = "ongoing"
+		}
+
+		from := "from the official status page"
+		if o.From != "official status page" {
+			from = "found by our own checks"
+			if o.LeadMinutes > 0 {
+				from += fmt.Sprintf(", %d min before the official page", o.LeadMinutes)
+			}
+		}
+
+		fmt.Fprintf(&b, "- %s, %s, started %s, %s, %s: %s %s\n", o.Name, inc.Severity.Label(),
+			o.StartedAt.Format("2006-01-02 15:04 UTC"), state, from, o.Summary, o.URL)
+	}
+
+	whose := "any service"
+	if only != "" {
+		whose = only
+	}
+
+	head := fmt.Sprintf("%s of %s since %s%s.", web.Count(len(list), "incident", "incidents"), whose, since.Format("2006-01-02 15:04 UTC"), note)
+	if len(list) == 0 {
+		head = fmt.Sprintf("No incidents of %s since %s%s.", whose, since.Format("2006-01-02 15:04 UTC"), note)
+	}
+
+	return text(head+"\n\n"+b.String(), map[string]any{"since": since, "incidents": list})
+}
+
+// ResolvedAtText is when a closed incident ended, for the text answer.
+func (o IncidentOut) ResolvedAtText() string {
+	if o.ResolvedAt == nil {
+		return ""
+	}
+
+	return o.ResolvedAt.Format("2006-01-02 15:04 UTC")
+}

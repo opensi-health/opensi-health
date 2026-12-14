@@ -1,0 +1,44 @@
+{{define "content"}}
+{{$d := .D}}
+<main class="wrap flex flex-col gap-6 pb-[72px] pt-4">
+{{template "crumbs" .Crumbs}}
+<section class="flex flex-col gap-3">
+<h1 class="h1">{{$d.A.Def.Name}} vs {{$d.B.Def.Name}}</h1>
+<p class="lead">Two Super Intelligence services side by side, each with the signals we have for it.{{if $d.BothCalled}} We send both the same small request from the same region.{{end}}{{if $d.Gateway}} One of these is a gateway: compare it with going direct.{{end}} {{template "sample" .S.Sample}}</p>
+</section>
+
+<section id="live" class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr))"{{template "live" .}}>
+{{template "side" dict "V" $d.A "Inc" $d.IncA "Now" .Now "CrowdOn" $d.CrowdOn "History" $d.History}}
+{{template "side" dict "V" $d.B "Inc" $d.IncB "Now" .Now "CrowdOn" $d.CrowdOn "History" $d.History}}
+</section>
+
+<section class="flex flex-wrap gap-2.5">
+<a href="/is-{{$d.A.Def.Slug}}-down" class="chip">Is {{$d.A.Def.ShortName}} down?</a>
+<a href="/is-{{$d.B.Def.Slug}}-down" class="chip">Is {{$d.B.Def.ShortName}} down?</a>
+{{if $.HasFastest}}<a href="/fastest-llm-api" class="chip">Fastest LLM API right now</a>{{end}}
+{{if $.HasReports}}<a href="{{$.ReportsHref}}" class="tap px-2 text-[15px] no-underline">Latest reliability report →</a>{{end}}
+</section>
+<p class="m-0 text-sm text-sub">How we measure, and what these numbers do not tell you: <a href="/methodology" class="no-underline">methodology</a>.</p>
+</main>
+{{end}}
+
+{{define "side"}}
+{{$v := .V}}
+<div class="flex flex-col gap-5 rounded-3xl border border-line bg-surface p-7">
+<div class="flex flex-wrap items-center justify-between gap-3">
+<a href="/status/{{$v.Def.Slug}}" class="tap font-head text-[28px] font-medium text-ink no-underline">{{$v.Def.Name}}</a>
+{{template "pill" $v.Status}}
+</div>
+{{if ge $v.SparkPoints 2}}<div class="chart" data-chart="{{sparkHover $v.Spark $v.SparkKind $v.SparkEnd $v.SparkStep}}"><svg viewBox="0 0 200 40" width="100%" height="48" preserveAspectRatio="none" aria-hidden="true" class="text-st-{{$v.Status.Slug}}"><polyline points="{{spark $v.Spark $v.SparkKind}}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></polyline></svg></div>{{end}}
+<dl class="kv">
+{{if $v.HasUptime}}<dt>{{figureTitle $v}} · 24 hours</dt><dd class="font-mono">{{pct $v.Uptime24h}}</dd>{{end}}
+{{if $v.Has90d}}<dt>{{figureTitle $v}} · {{daySpan (figureDays $v.Days)}}</dt><dd class="font-mono">{{pct $v.Uptime90d}}</dd>{{end}}
+{{if $v.P95Hour}}<dt>p95 first token · 1 hour</dt><dd class="font-mono">{{ms $v.P95Hour}}</dd>{{end}}
+{{if $v.HasUptime}}<dt>Errors · 24 hours</dt><dd class="font-mono">{{pct $v.Errors24h}}</dd>{{end}}
+<dt>Incidents · {{.History}}</dt><dd class="font-mono">{{.Inc}}</dd>
+{{if and $v.HasO (not (nodata $v.Official))}}<dt>Official page</dt><dd>{{$v.Official.Label}}</dd>{{end}}
+{{if .CrowdOn}}<dt>User reports · 1 hour</dt><dd class="font-mono">{{num $v.Crowd.LastHour}}</dd>{{end}}
+</dl>
+{{with figureStrip $v.Days}}{{template "bars" dict "Days" . "What" (figureTitle $v)}}{{end}}
+</div>
+{{end}}

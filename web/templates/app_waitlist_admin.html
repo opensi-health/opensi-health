@@ -1,0 +1,75 @@
+{{define "app_waitlist_admin"}}
+<div class="stack">
+  <div class="row">
+    <div>
+      <p class="eyebrow">Operators</p>
+      <h1 class="h1">Waitlist</h1>
+    </div>
+    <a class="btn-ghost" href="/admin">Admin</a>
+  </div>
+
+  <p class="muted">Addresses left for a feature that is not connected yet, newest first, 50 a page. Times are UTC. Addresses are shown in full here and nowhere else. A row holds no IP address and no user agent.</p>
+
+  {{if .Error}}<p class="notice notice-warn" role="alert">{{.Error}}</p>{{end}}
+
+  {{if .Counts}}
+  <section class="card stack" id="counts" aria-labelledby="counts-title">
+    <h2 class="h2" id="counts-title">Per feature</h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th scope="col">Feature</th><th scope="col" class="!text-right">On the list</th><th scope="col" class="!text-right">Not yet told</th><th scope="col">State</th></tr></thead>
+        <tbody>
+          {{range .Counts}}
+          <tr>
+            <td><a href="/admin/waitlist?feature={{.Key}}">{{.Name}}</a></td><td class="num">{{.Total}}</td><td class="num">{{.Waiting}}</td>
+            <td>{{if .Live}}<span class="pill pill-ok">live</span>{{else}}<span class="pill pill-tint">coming soon</span>{{end}}{{if .Stuck}} <span class="muted">{{.Stuck}} claimed, not sent</span>{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {{end}}
+
+  <section class="card stack" id="rows" aria-labelledby="rows-title">
+    <div class="row">
+      <h2 class="h2" id="rows-title">Addresses</h2>
+      <form method="get" action="/admin/waitlist" class="row">
+        <label class="label" for="waitlist-feature">Feature</label>
+        <select class="select" id="waitlist-feature" name="feature">
+          <option value="">all</option>
+          {{range .Features}}<option value="{{.Key}}"{{if eq .Key $.Feature}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+        <button class="btn" type="submit">Apply</button>
+      </form>
+    </div>
+
+    {{if .Rows}}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th scope="col">Joined (UTC)</th><th scope="col">Address</th><th scope="col">Feature</th><th scope="col">Service</th><th scope="col">From page</th><th scope="col">Times asked</th><th scope="col">Told</th></tr></thead>
+        <tbody>
+          {{range .Rows}}
+          <tr>
+            <td class="muted">{{.Joined}}</td>
+            <td class="mono">{{.Email}}</td>
+            <td>{{.Feature}}</td>
+            <td class="mono">{{.Service}}</td>
+            <td class="mono">{{.Source}}</td>
+            <td class="num">{{.Asks}}</td>
+            <td class="muted">{{if .Notified}}{{.Notified}}{{else}}not yet{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else if not .Error}}
+    <p class="muted">Nobody is on {{if .Feature}}this list{{else}}the waitlist{{end}}.</p>
+    {{end}}
+
+    {{if .Older}}
+    <div class="row"><a class="btn-ghost" href="{{.Older}}">Older</a></div>
+    {{end}}
+  </section>
+</div>
+{{end}}

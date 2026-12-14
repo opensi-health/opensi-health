@@ -1,0 +1,17 @@
+{{define "content"}}
+<main class="mx-auto flex max-w-[820px] flex-col gap-4 px-6 pb-[72px] pt-8">
+<h1 class="h1">{{tie .D.Heading}}</h1>
+<p class="lead">{{.D.Lead}}</p>
+<div class="prose-page flex flex-col gap-3">
+<p>OpenSI stands for Open Super Intelligence. OpenSI Health answers one question honestly: is the service you depend on working right now? {{.D.Today}} {{if .D.Calls}}Each call is a small real request on a schedule. {{end}}We also count the people who tell us they have a problem. We show each signal we have, side by side, and say which is which.</p>
+<h2>Independent</h2>
+<p>We are not affiliated with any provider. Nobody can pay to change a status, a ranking or a report. Names and marks belong to their owners.</p>
+{{if .ContactEmail}}<h2>Who makes it</h2>
+<p>OpenSI Health is made by {{.MakerName}}. Write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a> about a wrong status, a missing provider or anything else.</p>
+{{end}}<h2>How it is funded</h2>
+<p>The public status site is free. {{if or (.Can "plan_pro") (.Can "plan_team")}}Paid plans add alerts for more services and on Slack and webhooks, checks of your own calls with your key kept on your side, and a data API with a longer history window. Pages may carry a clearly marked sponsor slot; paying customers never see ads. {{else}}Nothing is for sale here yet. {{end}}Each real call costs money, so you can also <a href="/contribute">give API credits or sponsor the project</a>. A contribution never changes a status, a ranking or a report.</p>
+<h2>How it is built</h2>
+<p>The site is a single Go program built on <a href="https://gofr.dev" rel="noopener">GoFr</a>. The service catalog is plain YAML: adding a service is a YAML change. We will publish the code as open source; <a href="/contribute">tell us</a> if you want to help with it. See the <a href="/methodology">methodology</a> for exactly what we measure and what we do not claim.</p>
+</div>
+</main>
+{{end}}

@@ -1,0 +1,92 @@
+# The checks a release must pass before it is deployed, in one place that
+# needs no developer machine:
+#
+#   unit tests, the integration tests against a real MySQL (they also run the
+#   migrations on a fresh database), and the real-browser smoke test (headless
+#   Chrome at 1280 px and 390x844), plus the "coming soon" run. The smoke
+#   screenshots are uploaded as the artifact `smoke-screenshots`.
+#
+# It runs on every v* tag (a tag that release-publish creates starts it by
+# workflow_dispatch, since such a tag starts no workflow itself), by hand
+# (Actions > release-check > Run workflow, or the workflow_dispatch API), and
+# on pull requests that change the tests or the migrations. Not on every pull
+# request: it takes a while, and the repo is private, so its minutes count.
+name: release-check
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release-check.yml
+      - scripts/**
+      - smoke/**
+      - itest/**
+      - migrations/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: opensi
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -popensi --silent"
+          --health-interval 3s --health-timeout 3s --health-retries 40
+    env:
+      # A throwaway MySQL that lives only for this job.
+      OPENSI_IT_DB_HOST: 127.0.0.1
+      OPENSI_IT_DB_PORT: "3306"
+      OPENSI_IT_DB_USER: root
+      OPENSI_IT_DB_PASSWORD: opensi
+      SMOKE_DB_HOST: 127.0.0.1
+      SMOKE_DB_PORT: "3306"
+      SMOKE_DB_USER: root
+      SMOKE_DB_PASSWORD: opensi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: MySQL in UTC, as docker-compose.yml runs it
+        run: MYSQL_PWD=opensi mysql --protocol=TCP -h 127.0.0.1 -uroot -e "SET GLOBAL time_zone='+00:00'"
+      - name: let Chrome use its sandbox on Ubuntu 24.04
+        # The runner image blocks unprivileged user namespaces with AppArmor,
+        # and Chrome then refuses to start ("No usable sandbox!"). This lifts
+        # that on the throwaway runner only, so Chrome keeps its sandbox.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: unit tests
+        run: go test -count=1 ./...
+      - name: integration tests and migrations (MySQL)
+        run: bash scripts/itest.sh
+      - name: browser smoke test (Chrome, 1280 px and 390x844)
+        # smoke/ needs Go 1.27; the toolchain fetches it for that module only.
+        env:
+          GOTOOLCHAIN: auto
+        run: bash smoke/run.sh
+      - name: browser smoke test, coming-soon mode
+        if: always()
+        env:
+          GOTOOLCHAIN: auto
+        run: bash smoke/run.sh --coming-soon
+      - name: keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-screenshots
+          path: smoke/out/
+          retention-days: 14
+          if-no-files-found: warn

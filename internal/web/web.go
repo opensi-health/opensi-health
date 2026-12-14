@@ -1,0 +1,780 @@
+// Package web renders the public site. Every page is server-rendered from the
+// engine's snapshot with html/template, cached in memory for 15 seconds per
+// URL, and readable with JavaScript off; HTMX only refreshes the live parts.
+package web
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"mime"
+	"net/url"
+	"path"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"gofr.dev/pkg/gofr"
+	gofrHTTP "gofr.dev/pkg/gofr/http"
+
+	"github.com/opensi-health/opensi-health/internal/config"
+	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/indexnow"
+	"github.com/opensi-health/opensi-health/internal/sched"
+	"github.com/opensi-health/opensi-health/internal/store"
+)
+
+// CacheTTL is how long a rendered page is reused.
+const CacheTTL = 15 * time.Second
+
+// Plan is one card of the pricing section. The values come from
+// account/entitlements, the only place plans are defined.
+type Plan struct {
+	Name     string
+	Price    string // "$19"
+	Suffix   string // " /mo · ₹999"
+	Features []string
+	CTA      string
+	Href     string
+	Featured bool
+	Contact  bool // sold by conversation, not self-serve
+	// Quota is the plan's keyed API allowance in words ("10,000 calls a
+	// month, history window 90 days"). It comes from account/entitlements
+	// and is what /docs/api lists.
+	Quota string
+}
+
+// Capabilities is what the site asks before it shows an entry point: is the
+// feature live, or "coming soon" with the waitlist. account.Capabilities
+// implements it; the feature keys are that package's (signin, alerts,
+// weekly_email, plan_pro, plan_team, api, private_probes).
+type Capabilities interface {
+	Live(feature string) bool
+	// WeeklyPromise is the one sentence about the weekly email.
+	WeeklyPromise() string
+	// KeepsKeys reports whether a customer can have us run a check with
+	// their own key: paid plans and a vault to keep the key in.
+	KeepsKeys() bool
+}
+
+// Switch is one capability as /admin shows it.
+type Switch struct {
+	Name string
+	On   bool
+}
+
+// WaitCount is one feature's waitlist as /admin shows it.
+type WaitCount struct {
+	Key, Name             string
+	Live                  bool
+	Total, Waiting, Stuck int
+}
+
+// Viewer is who is looking at a page.
+type Viewer struct {
+	SignedIn bool
+	ID       string // opaque analytics identity, never the email address
+	Email    string
+	Admin    bool
+	NoAds    bool
+	CSRF     string
+}
+
+// Deps is everything the site needs.
+type Deps struct {
+	Engine  *engine.Engine
+	Config  *config.Holder
+	Sched   *sched.Scheduler // nil when this instance does not probe
+	Store   *store.Store
+	Writer  *store.Writer
+	Files   fs.FS // holds web/templates and web/static
+	BaseURL string
+	Region  string
+	Now     func() time.Time
+	Plans   []Plan
+	// Viewer resolves the session, if any. It is only called on pages that
+	// are not cached.
+	Viewer func(ctx *gofr.Context) Viewer
+	// SessionCookie is the name of the session cookie; a request without it
+	// is served from the shared cache without looking anything up.
+	SessionCookie string
+	// Admin supplies the account numbers shown on /admin.
+	Admin func(ctx *gofr.Context) (users int, mrr float64, byPlan map[string]int, err error)
+	// Launch supplies the capability set and the waitlist counts shown on
+	// /admin.
+	Launch func(ctx *gofr.Context) ([]Switch, []WaitCount, error)
+	// Ads: empty Provider means no ads at all.
+	AdsProvider, AdsID string
+	Sponsor            string
+	// MakerName and ContactEmail say who makes this instance and where to
+	// write. The footer, the about page and the privacy page show them when
+	// both are set and the address is one.
+	MakerName, ContactEmail string
+	// Seller is who sells the paid plans (SELLER); empty sells nothing
+	// (see offer.go).
+	Seller string
+	// LaunchURL is the address of a launch listing. While it is set, every
+	// page carries one strip that links to it. Empty means no strip.
+	LaunchURL string
+
+	// AhrefsKey is the site key of Ahrefs Web Analytics. While it is set,
+	// every page loads the Ahrefs script; empty means no script.
+	AhrefsKey string
+
+	// IndexNowKey is the key of the IndexNow protocol. While it is set, the
+	// site serves it at /<key>.txt, which is how a search engine checks that
+	// a submission comes from the owner of the site.
+	IndexNowKey string
+
+	// GoogleTagID is a Google Analytics 4 tag ID (G-...). While it is set,
+	// every page loads Google's library; empty means none.
+	GoogleTagID string
+	// Caps says which entry points are live. Nil means none is: every one of
+	// them is shown as "coming soon".
+	Caps         Capabilities
+	IngestSecret string
+	// Analytics: empty PostHogKey means no analytics script and no events.
+	// PostHogHost is where events go, PostHogAssets where the browser library
+	// is loaded from; New reduces both to plain addresses (browserAnalytics).
+	PostHogKey, PostHogHost, PostHogAssets string
+	// PostHogProxy is the path under which this site serves PostHog itself
+	// (see analytics.Proxy). Empty: the browser talks to PostHog's hosts.
+	PostHogProxy string
+	Track        func(distinctID, event string, props map[string]any)
+	Simulated    bool
+	Reports      *Reports
+	// Interest counts page opens and searches, a number per service per day.
+	// The home board is ranked by it. Nil: nothing is counted.
+	Interest *engine.Interest
+	// Visitor is what the privacy page states about cookies and retention,
+	// filled by the program from the constants that enforce it.
+	Visitor VisitorFacts
+	Logf    func(format string, args ...any)
+	// CompareMinDays is the days of our own data a service needs before a
+	// comparison or a list of alternatives ranks it. The program sets it to
+	// RankMinDays. Zero ranks a service with any figure of ours.
+	CompareMinDays int
+}
+
+// Web is the site.
+type Web struct {
+	Deps
+
+	sets   map[string]*template.Template
+	static fs.FS
+
+	mu    sync.Mutex
+	cache map[string]cached
+
+	reportLimit  *httpx.Limiter
+	suggestLimit *httpx.Limiter
+	// contributeLimit bounds the offers one visitor can send from /contribute.
+	contributeLimit *httpx.Limiter
+	apiLimit        *httpx.Limiter
+
+	ingestSeen replayGuard
+	versions   sync.Map // asset name -> content hash
+
+	// The origins the policy names when PostHog is on; see browserAnalytics.
+	cspIngest, cspAssets string
+	postHogUI            string
+}
+
+type cached struct {
+	body []byte
+	at   time.Time
+}
+
+// New parses the templates. It fails at boot, not on the first request, if a
+// template does not parse.
+func New(d Deps) (*Web, error) {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+
+	if d.Track == nil {
+		d.Track = func(string, string, map[string]any) {}
+	}
+
+	if d.Logf == nil {
+		d.Logf = func(string, ...any) {}
+	}
+
+	d.BaseURL = strings.TrimRight(d.BaseURL, "/")
+
+	w := &Web{
+		Deps: d, sets: map[string]*template.Template{}, cache: map[string]cached{},
+		reportLimit:     httpx.NewLimiter(1, 10*time.Minute),
+		suggestLimit:    httpx.NewLimiter(3, time.Hour),
+		contributeLimit: httpx.NewLimiter(3, time.Hour),
+		apiLimit:        httpx.NewLimiter(60, time.Minute),
+	}
+
+	w.browserAnalytics()
+
+	tfs, err := fs.Sub(d.Files, "web/templates")
+	if err != nil {
+		return nil, err
+	}
+
+	if w.static, err = fs.Sub(d.Files, "web/static"); err != nil {
+		return nil, err
+	}
+
+	names, err := fs.Glob(tfs, "*.html")
+	if err != nil {
+		return nil, err
+	}
+
+	// Asset URLs carry a hash of the file, so a new build is never served
+	// from a browser's cache of the old one.
+	fm := funcs()
+	fm["asset"] = func(name string) string {
+		v := w.version(name)
+		if v == "" {
+			return "/static/" + name
+		}
+
+		return "/static/" + name + "?v=" + v
+	}
+
+	shared := []string{"layout.html", "partials.html"}
+
+	for _, n := range names {
+		if n == "layout.html" || n == "partials.html" || n == "placeholder.html" {
+			continue
+		}
+
+		name := strings.TrimSuffix(n, ".html")
+		t := template.New(name).Funcs(fm)
+
+		if _, err := t.ParseFS(tfs, append(append([]string{}, shared...), n)...); err != nil {
+			return nil, fmt.Errorf("template %s: %w", n, err)
+		}
+
+		// Templates of the signed-in app define "app_<name>" and are wrapped
+		// in the page chrome here.
+		if strings.HasPrefix(name, "app_") {
+			wrap := `{{define "content"}}<main class="wrap stack pb-[72px] pt-4">{{template "` + name + `" .D}}</main>{{end}}`
+			if _, err := t.Parse(wrap); err != nil {
+				return nil, fmt.Errorf("template %s: %w", n, err)
+			}
+		}
+
+		if t.Lookup("content") == nil && t.Lookup("bare") == nil {
+			return nil, fmt.Errorf("template %s defines neither content nor bare", n)
+		}
+
+		w.sets[name] = t
+	}
+
+	return w, nil
+}
+
+// PublicLimit is the per-address limit of the endpoints that need no key. The
+// API uses this very limiter, and /docs/api states its numbers.
+func (w *Web) PublicLimit() *httpx.Limiter { return w.apiLimit }
+
+// Page is what every template receives.
+type Page struct {
+	Title     string
+	Desc      string
+	Canonical string
+	OG        string // share image URL
+	Nav       string // which nav item is current
+	NoIndex   bool
+	JSONLD    []template.HTML
+	Crumbs    []Crumb
+
+	S    *engine.Snapshot
+	Base string
+	Now  time.Time
+	D    any
+
+	Viewer                                 Viewer
+	Live                                   bool   // refresh the #live region with HTMX every 30 seconds
+	LiveURL                                string // the URL HTMX refetches
+	Ads                                    bool
+	AdsProvider, AdsID                     string
+	LaunchURL                              string // the launch listing the strip links to; empty for no strip
+	AhrefsKey                              string // the Ahrefs Web Analytics site key; empty for no script
+	GoogleTagID                            string // the Google Analytics 4 tag ID; empty for no script
+	Consent                                bool   // an analytics library that can set a cookie is on: show the cookie choice
+	MakerName, ContactEmail                string // who makes this instance and where to write; both or neither
+	Selling                                bool   // the paid plans are sold: the refund policy is linked
+	Seller                                 string // who sells; set while Selling
+	PostHogKey, PostHogHost, PostHogAssets string
+	PostHogUI                              string // the PostHog app, named when events go through our proxy
+
+	// A page that would open empty is not linked: these say which exist.
+	HasReports, HasFastest bool
+	ReportsHref            string // the newest report; set with HasReports
+
+	// Service is the slug of the one service a page is about, or "". The
+	// header's "Get alerts" carries it to the waitlist.
+	Service string
+
+	described bool // the WebPage structured data has been added
+	caps      Capabilities
+}
+
+// Can reports whether a feature is live on this instance. A template asks it
+// for every entry point: live, or "coming soon" with the waitlist.
+func (p *Page) Can(feature string) bool { return p.caps != nil && p.caps.Live(feature) }
+
+// KeepsKeys reports whether this instance runs checks with a customer's own
+// key, which it then stores.
+func (p *Page) KeepsKeys() bool { return p.caps != nil && p.caps.KeepsKeys() }
+
+// AlertsBox reports whether the home page has its #alerts section: the box
+// about the weekly email and alerts. It is there while one of the two works;
+// a box that only says "coming soon" twice is left out.
+func (p *Page) AlertsBox() bool { return p.Can("alerts") || p.Can("weekly_email") }
+
+// AlertsHref is where "Get alerts" leads from this page. With alerts live it
+// is the home page's box. While they are coming soon it is where an address
+// is taken: the waitlist with this page's service, or the hero's form.
+func (p *Page) AlertsHref() string {
+	switch {
+	case p.Can("alerts"):
+		return "/#alerts"
+	case p.Service != "":
+		return "/waitlist?feature=alerts&service=" + p.Service
+	}
+
+	return "/#hero-alerts"
+}
+
+// WeeklyHref is where the footer's "Weekly email" leads: the home page's box
+// while it is there, and otherwise the hero's form, the one place the page
+// takes an address.
+func (p *Page) WeeklyHref() string {
+	if p.AlertsBox() {
+		return "/#alerts"
+	}
+
+	return "/#hero-alerts"
+}
+
+// WeeklyPromise is the one sentence about the weekly email.
+func (p *Page) WeeklyPromise() string {
+	if p.caps == nil {
+		return ""
+	}
+
+	return p.caps.WeeklyPromise()
+}
+
+// contactRE is an email address plain enough to put in a mailto link.
+var contactRE = regexp.MustCompile(`^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$`)
+
+// maker returns the maker's name and contact address as the pages show them:
+// both, or neither. A name alone gives a reader nowhere to write, and a value
+// that is not an address is never put in a link.
+func maker(name, email string) (string, string) {
+	name, email = strings.TrimSpace(name), strings.TrimSpace(email)
+	if name == "" || len(email) > 254 || !contactRE.MatchString(email) {
+		return "", ""
+	}
+
+	return name, email
+}
+
+// launchLink is the address the launch strip links to: the setting when it
+// is an https address with a host, and nothing otherwise. A value of any
+// other shape is never put in a link.
+func launchLink(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return ""
+	}
+
+	return u.String()
+}
+
+// Crumb is one breadcrumb.
+type Crumb struct {
+	Name, URL string
+}
+
+func (w *Web) page(title, desc, canonical string) *Page {
+	p := &Page{
+		Title: title, Desc: desc, Canonical: w.BaseURL + canonical, Base: w.BaseURL,
+		S: w.Engine.Snapshot().Public(), Now: w.Now().UTC(), OG: w.BaseURL + "/og/site.png",
+		Ads: w.AdsProvider != "", AdsProvider: w.AdsProvider, AdsID: w.AdsID,
+		LaunchURL:   launchLink(w.LaunchURL),
+		AhrefsKey:   w.ahrefsKey(),
+		GoogleTagID: w.googleTagID(),
+		Consent:     w.setsCookies(),
+		caps:        w.Caps,
+		PostHogKey:  w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
+	}
+
+	p.MakerName, p.ContactEmail = maker(w.MakerName, w.ContactEmail)
+
+	if p.Selling = w.Selling(); p.Selling {
+		p.Seller = w.Seller
+	}
+
+	// The links go to the newest month itself: /reports only redirects there,
+	// and a link to a redirect costs a crawler a hop on every page.
+	if w.Reports != nil {
+		if months := w.Reports.Months(p.S, p.Now); len(months) > 0 {
+			p.HasReports, p.ReportsHref = true, "/reports/"+months[0]
+		}
+	}
+
+	for _, ranked := range p.S.Fastest {
+		p.HasFastest = p.HasFastest || len(ranked) > 0
+	}
+
+	return p
+}
+
+func (p *Page) crumbs(c ...Crumb) *Page {
+	p.Crumbs = c
+
+	items := make([]map[string]any, 0, len(c))
+	for i, x := range c {
+		item := map[string]any{"@type": "ListItem", "position": i + 1, "name": x.Name}
+		if x.URL != "" {
+			item["item"] = p.Base + x.URL
+		}
+
+		items = append(items, item)
+	}
+
+	p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
+		"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": items,
+	}))
+
+	return p
+}
+
+// describe adds the page's own description to its structured data, so that
+// what a search engine reads as data carries both terms, as the head does.
+// It is added once, when the page is rendered.
+func (p *Page) describe() {
+	// Every page passes here once before it is rendered: the description is
+	// made to fit a search result, whatever built it.
+	p.Desc = clipDesc(p.Desc)
+
+	if p.Desc == "" || p.NoIndex || p.described {
+		return
+	}
+
+	p.described = true
+	p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
+		"@context": "https://schema.org", "@type": "WebPage", "name": p.Title, "url": p.Canonical, "description": p.Desc,
+		"isPartOf": map[string]any{"@type": "WebSite", "name": "OpenSI Health", "url": p.Base + "/"},
+	}))
+}
+
+// html renders a named template inside the layout.
+func (w *Web) html(name string, p *Page) ([]byte, error) {
+	t := w.sets[name]
+	if t == nil {
+		return nil, fmt.Errorf("no template %q", name)
+	}
+
+	p.describe()
+
+	entry := "layout"
+	if t.Lookup("bare") != nil {
+		entry = "bare"
+	}
+
+	var buf bytes.Buffer
+	if err := t.ExecuteTemplate(&buf, entry, p); err != nil {
+		return nil, fmt.Errorf("render %s: %w", name, err)
+	}
+
+	return buf.Bytes(), nil
+}
+
+// public serves a cached public page. build is only run on a cache miss.
+func (w *Web) public(ctx *gofr.Context, key string, build func() (string, *Page, error)) (any, error) {
+	ex := httpx.From(ctx)
+	now := w.Now()
+
+	// The cache is shared between visitors, so a signed-in visitor gets a
+	// page of their own: their navigation, and no ads on a paid plan.
+	if w.Viewer != nil && w.SessionCookie != "" && ex.Cookie(w.SessionCookie) != "" {
+		if v := w.Viewer(ctx); v.SignedIn {
+			name, p, err := build()
+			if err != nil {
+				return w.fail(ctx, err)
+			}
+
+			p.Viewer = v
+
+			body, err := w.html(name, p)
+			if err != nil {
+				ctx.Logger.Errorf("%v", err)
+
+				return w.fail(ctx, err)
+			}
+
+			ex.SetHeader("Cache-Control", "private, no-store")
+
+			return httpx.HTML(body), nil
+		}
+	}
+
+	w.mu.Lock()
+	c, ok := w.cache[key]
+	w.mu.Unlock()
+
+	if ok && now.Sub(c.at) < CacheTTL {
+		ex.SetHeader("Cache-Control", "public, max-age=15")
+		ex.SetHeader("X-Cache", "hit")
+
+		return httpx.HTML(c.body), nil
+	}
+
+	name, p, err := build()
+	if err != nil {
+		return w.fail(ctx, err)
+	}
+
+	body, err := w.html(name, p)
+	if err != nil {
+		ctx.Logger.Errorf("%v", err)
+
+		return w.fail(ctx, err)
+	}
+
+	w.mu.Lock()
+	// The cache is keyed by URL; cap it so that junk URLs cannot grow it
+	// without bound.
+	if len(w.cache) > 4000 {
+		w.cache = map[string]cached{}
+	}
+
+	w.cache[key] = cached{body: body, at: now}
+	w.mu.Unlock()
+
+	ex.SetHeader("Cache-Control", "public, max-age=15")
+	ex.SetHeader("X-Cache", "miss")
+
+	return httpx.HTML(body), nil
+}
+
+// private renders a page that must not be cached or shared.
+func (w *Web) private(ctx *gofr.Context, name string, p *Page) (any, error) {
+	p.NoIndex = true
+
+	body, err := w.html(name, p)
+	if err != nil {
+		ctx.Logger.Errorf("%v", err)
+
+		return w.fail(ctx, err)
+	}
+
+	httpx.From(ctx).SetHeader("Cache-Control", "no-store")
+
+	return httpx.HTML(body), nil
+}
+
+// fail renders the error page with the right status.
+func (w *Web) fail(ctx *gofr.Context, err error) (any, error) {
+	code := 500
+	msg := "Something went wrong on our side."
+
+	if he, ok := err.(httpx.Error); ok { //nolint:errorlint // httpx.Error is returned unwrapped
+		code, msg = he.Code, he.Message
+	}
+
+	p := w.page(titled(strconv.Itoa(code)), msg, "/")
+	p.NoIndex = true
+	// Path is the page the alerts form of a 404 says it was on.
+	p.D = map[string]any{"Code": code, "Message": msg, "Path": httpx.From(ctx).Path}
+
+	body, rerr := w.html("error", p)
+	if rerr != nil {
+		return nil, err
+	}
+
+	httpx.From(ctx).SetHeader("Cache-Control", "no-store")
+
+	return httpx.HTML(body), httpx.Error{Code: code, Message: msg}
+}
+
+// unrouted is the path parameter of the catch-all: every path except the ones
+// GoFr answers itself, which it registers after ours and so behind this one.
+// Those are /favicon.ico and everything under /.well-known. The router's
+// regexp has no "not", so the pattern lists every way of not being them.
+var unrouted = func() string {
+	const word = "favicon.ico"
+
+	alt := []string{"[^." + word[:1] + "].*", regexp.QuoteMeta(word) + ".+"}
+
+	for i := 1; i < len(word); i++ {
+		head := regexp.QuoteMeta(word[:i])
+		alt = append(alt, head, head+"[^"+word[i:i+1]+"].*")
+	}
+
+	return strings.Join(alt, "|")
+}()
+
+// notFound answers a GET that no other route matched with the site's 404
+// page. Under /api the answer stays the JSON an API client can read.
+func (w *Web) notFound(ctx *gofr.Context) (any, error) {
+	if p := ctx.PathParam("path"); p == "api" || strings.HasPrefix(p, "api/") {
+		return nil, gofrHTTP.ErrorInvalidRoute{}
+	}
+
+	return w.fail(ctx, httpx.NotFound("There is no page at this address."))
+}
+
+// RegisterNotFound adds the catch-all. The router serves the first route that
+// matches, so this is called after every other route of the program is added.
+func (w *Web) RegisterNotFound(app *gofr.App) {
+	app.GET("/{path:"+unrouted+"}", w.notFound)
+}
+
+// Page implements account.Renderer: it wraps a content template of the
+// signed-in app in the site layout.
+func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, error) {
+	title := "OpenSI Super Intelligence health check"
+	if t, ok := data["Title"].(string); ok && t != "" {
+		title = titled(t)
+	} else if n := PageName(name); n != "" {
+		title = titled(n)
+	}
+
+	p := w.page(title, "", httpx.From(ctx).Path)
+	p.D = data
+	p.Nav = "app"
+
+	if w.Viewer != nil {
+		p.Viewer = w.Viewer(ctx)
+	}
+
+	return w.private(ctx, name, p)
+}
+
+// version is the short content hash an asset's URL carries, or "" for a file
+// that does not exist.
+func (w *Web) version(name string) string {
+	if v, ok := w.versions.Load(name); ok {
+		return v.(string)
+	}
+
+	b, err := fs.ReadFile(w.static, name)
+	if err != nil {
+		return ""
+	}
+
+	sum := sha256.Sum256(b)
+	v := hex.EncodeToString(sum[:6])
+
+	w.versions.Store(name, v)
+
+	return v
+}
+
+// asset serves an embedded static file.
+func (w *Web) asset(ctx *gofr.Context) (any, error) {
+	name := path.Clean("/" + ctx.PathParam("path"))[1:]
+
+	b, err := fs.ReadFile(w.static, name)
+	if err != nil {
+		return nil, httpx.NotFound("no such file")
+	}
+
+	ct := mime.TypeByExtension(path.Ext(name))
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+
+	// A year, but only for a URL that names the content it returns: a font
+	// (never replaced under the same name) or the file's own hash. Any other
+	// ?v= would pin whatever this build serves to a URL of someone's choosing.
+	ex := httpx.From(ctx)
+	if v := ex.Query.Get("v"); strings.HasPrefix(name, "fonts/") || (v != "" && v == w.version(name)) {
+		ex.SetHeader("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		ex.SetHeader("Cache-Control", "public, max-age=3600")
+	}
+
+	return httpx.Bytes(ct, b), nil
+}
+
+// Register adds every route of the public site.
+func (w *Web) Register(app *gofr.App) {
+	app.GET("/static/{path:.*}", w.asset)
+
+	app.GET("/", w.home)
+	app.GET("/status/{slug}", w.status)
+	app.GET("/status/{slug}/{model}", w.model)
+	app.GET("/is-{slug}-down", w.isDown)
+	app.GET("/tools", w.tools)
+	app.GET("/tools/{category}", w.tools)
+	app.GET("/incidents", w.incidents)
+	app.GET("/incidents/{id}", w.incident)
+	app.GET("/compare/{a}-vs-{b}", w.compare)
+	app.GET("/fastest-llm-api", w.fastest)
+	w.registerFamilies(app)
+	app.GET("/drift", w.drift)
+	app.GET("/reports", w.report)
+	app.GET("/reports/{month}", w.report)
+
+	for _, s := range []string{"methodology", "pricing", "about", "privacy", "terms", "refund"} {
+		app.GET("/"+s, w.static_(s))
+	}
+
+	app.GET("/docs/api", w.static_("docs_api"))
+
+	app.GET("/badge/{slug}.svg", w.badge)
+	app.GET("/embed/{slug}", w.embed)
+	app.GET("/og/{slug}.png", w.og)
+	app.GET("/sitemap.xml", w.sitemap)
+	app.GET("/robots.txt", w.robots)
+	app.GET("/llms.txt", w.llms)
+
+	if indexnow.Valid(w.IndexNowKey) {
+		app.GET("/"+w.IndexNowKey+".txt", w.indexNowKey)
+	}
+	app.GET("/rss/incidents.xml", w.rss)
+	app.GET("/rss/{slug}.xml", w.rssService)
+
+	app.POST("/report/{slug}", w.reportProblem)
+	app.POST("/suggest", w.suggest)
+	app.GET("/contribute", w.contribute)
+	app.POST("/contribute/send", w.contributeSend)
+
+	app.GET("/admin", w.admin)
+	app.POST("/admin/reload", w.adminReload)
+
+	app.POST("/internal/ingest", w.ingest)
+}
+
+// sortedKeys is a small helper for stable iteration in templates' data.
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+
+	sort.Strings(out)
+
+	return out
+}
+
+// PageName is the name an account page carries in its title when the handler
+// gave none: a tab then says which page it is.
+func PageName(template string) string { return pageNames[template] }
+
+var pageNames = map[string]string{
+	"app_signin":      "Sign in",
+	"app_signin_sent": "Check your inbox",
+	"app_dashboard":   "Dashboard",
+}

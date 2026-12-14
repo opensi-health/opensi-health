@@ -1,0 +1,628 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+
+	"gofr.dev/pkg/gofr"
+
+	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/api"
+	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/config"
+	"github.com/opensi-health/opensi-health/internal/drift"
+	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/notify"
+	"github.com/opensi-health/opensi-health/internal/probe"
+	"github.com/opensi-health/opensi-health/internal/sched"
+	"github.com/opensi-health/opensi-health/internal/status"
+	"github.com/opensi-health/opensi-health/internal/store"
+	"github.com/opensi-health/opensi-health/internal/web"
+)
+
+// accounts is the glue between main and the account, notify and drift
+// packages: it adapts their types to what the site, the API and the crons
+// need, so that none of those import each other.
+type accounts struct {
+	h       *account.Handlers
+	disp    *notify.Dispatcher
+	drift   *drift.Runner
+	st      *store.Store
+	eng     *engine.Engine
+	holder  *config.Holder
+	log     account.Logger
+	track   func(distinctID, event string, props map[string]any)
+	visitor func(cookie func(string) string) string
+	// audit is the audit log; nil when it is switched off.
+	audit *account.Audit
+}
+
+// plans turns the entitlement catalogue into pricing cards. Plan names and
+// prices are defined in account/entitlements and nowhere else. A plan whose
+// button cannot work on this instance (nobody can sign in, or no provider
+// sells it) gets the "coming soon" button, which leads to its waitlist, and
+// a paid plan in that state shows no price.
+func (a *accounts) plans(caps account.Capabilities) []web.Plan {
+	var out []web.Plan
+
+	for i, c := range account.Catalogue() {
+		p := web.Plan{Name: c.Name, Price: c.PriceUSD, Features: caps.CardFeatures(c.Features), Featured: i == 1, Quota: account.QuotaLine(c.Plan)}
+
+		switch {
+		case c.Contact:
+			p.Price, p.CTA, p.Href, p.Contact = "Contact", "Talk to us", "/about", true
+		case i == 0:
+			p.CTA, p.Href = "Start free", "/signin"
+		default:
+			p.Suffix = " /mo"
+			// A rupee price is shown only where a provider charges it;
+			// elsewhere the dollar price is the one a buyer pays.
+			if c.PriceINR != "" && caps.Rupees {
+				p.Suffix += " · " + c.PriceINR
+			}
+
+			p.CTA, p.Href = "Choose "+c.Name, "/app/billing/checkout?plan="+string(c.Plan)
+		}
+
+		if key := account.PlanFeature(c.Plan); key != "" && !caps.Live(key) {
+			p.CTA, p.Href = account.ComingSoon, "/waitlist?feature="+key
+
+			// A paid plan that cannot be bought shows no price until its
+			// features exist.
+			if c.Plan != account.Free {
+				p.Price, p.Suffix = "", ""
+			}
+		}
+
+		out = append(out, p)
+	}
+
+	return out
+}
+
+func (a *accounts) viewer(ctx *gofr.Context) web.Viewer {
+	if a.h == nil {
+		return web.Viewer{}
+	}
+
+	s, err := a.h.Session(ctx)
+	if err != nil || s == nil {
+		return web.Viewer{}
+	}
+
+	return web.Viewer{SignedIn: true, ID: account.DistinctID(s), Email: s.Email, Admin: a.h.IsAdmin(s), NoAds: !account.ShowAds(s.Plan), CSRF: s.CSRF}
+}
+
+// upgradeLine is the line a free team's email alerts carry about Pro, or ""
+// where Pro cannot be bought: an email does not offer a plan whose checkout
+// is not open.
+func upgradeLine(offered bool, baseURL string) string {
+	if !offered {
+		return ""
+	}
+
+	for _, c := range account.Catalogue() {
+		if c.Plan == account.Pro && c.PriceUSD != "" {
+			return notify.UpgradeLine(baseURL, c.PriceUSD)
+		}
+	}
+
+	return ""
+}
+
+// admin returns the account numbers for /admin. MRR is the list price of
+// each team's plan; it is an indication, not accounting.
+func (a *accounts) admin(st *store.Store) func(ctx *gofr.Context) (int, float64, map[string]int, error) {
+	return func(ctx *gofr.Context) (int, float64, map[string]int, error) {
+		users, byPlan, err := st.AdminCounts(ctx)
+		if err != nil {
+			return 0, 0, nil, err
+		}
+
+		mrr := 0.0
+
+		for _, c := range account.Catalogue() {
+			if price, perr := strconv.ParseFloat(strings.TrimPrefix(c.PriceUSD, "$"), 64); perr == nil {
+				mrr += price * float64(byPlan[string(c.Plan)])
+			}
+		}
+
+		return users, mrr, byPlan, nil
+	}
+}
+
+func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Store, holder *config.Holder, guard *sched.Guard, site *web.Web,
+	eng *engine.Engine, probers map[string]probe.Prober, now func() time.Time) {
+	a.st, a.eng, a.holder, a.log = st, eng, holder, app.Logger()
+
+	d.BaseURL = s.baseURL
+	d.Store, d.Renderer, d.Now = st, site, now
+	d.Track = a.track
+	d.Visitor = a.visitor
+	d.Alerts = notify.NewManager(st, d.Cipher, now)
+
+	// The audit log hangs on this one line. Without it nothing is recorded,
+	// the dashboard has no Activity section and /admin/audit answers 404; the
+	// table can stay.
+	d.Audit = account.NewAudit(st, account.AuditRetention(app.Config.Get("AUDIT_RETENTION_DAYS"), app.Logger()), now, app.Logger())
+	a.audit = d.Audit
+
+	holder.OnChange(a.configReloaded)
+
+	d.Services = func(slug string) (uint32, string, bool) {
+		if def := holder.Get().Catalog.Resolve(slug); def != nil {
+			return def.ID, def.Name, true
+		}
+
+		return 0, "", false
+	}
+
+	d.Unwatched = func(slug string) bool { return web.ComingSoon(eng.Snapshot().Service(slug)) }
+	d.ServiceList = func() []account.ServiceRef {
+		var out []account.ServiceRef
+		for _, def := range holder.Get().Catalog.Services {
+			out = append(out, callable(def))
+		}
+
+		return out
+	}
+
+	d.Official = func(id uint32) (status.Status, bool) {
+		for _, v := range eng.Snapshot().Services {
+			if v.Def.ID == id {
+				return v.Official, v.HasO
+			}
+		}
+
+		return status.NoData, false
+	}
+
+	d.SLA = func(context.Context, *account.Session) []account.SLARow { return slaRows(eng.Snapshot(), s.baseURL) }
+
+	// What the weekly email says comes from the snapshot in memory. Generated
+	// data is let in only for an operator's preview of a simulated instance.
+	d.Digest = func(from, to time.Time, preview bool) account.DigestFacts {
+		return digestFacts(eng.Snapshot().Public(), from, to, preview && s.simulate)
+	}
+
+	a.h = account.NewHandlers(d)
+	a.h.Probes.SetProbers(probers)
+	a.h.Register(app)
+
+	opts := notify.Options{
+		BaseURL: s.baseURL, Logger: app.Logger(), Now: now,
+		IncidentURL: func(inc *incident.Incident) string { return fmt.Sprintf("%s/incidents/%d", s.baseURL, inc.ID) },
+		ServiceURL:  func(slug string) string { return s.baseURL + "/status/" + slug },
+	}
+	opts.Social = notify.NewSocial(st, func() bool { return holder.Get().Cost.Flags.SocialPosting }, notify.SocialConfigFrom(app.Config), opts)
+	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
+	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)
+
+	// A customer's own check that fails three times in a row, or passes
+	// again, is told to the team. Sending talks to mail servers and
+	// webhooks, so it never holds up the probe cron.
+	a.h.Probes.SetAlert(func(ctx context.Context, ev account.PrivateAlert) {
+		go a.disp.HandlePrivate(context.WithoutCancel(ctx), ev)
+	})
+
+	a.drift = drift.NewRunner(drift.Options{
+		Store: st, Config: holder, Getenv: s.getenv, Now: now, Logf: app.Logger().Infof, Guard: guard,
+		OnDrift: func(ctx context.Context, f drift.Finding) {
+			a.disp.HandleDrift(ctx, notify.DriftEvent{
+				ID: f.RunID, ServiceID: f.ServiceID, Service: f.Service, ServiceName: f.ServiceName, Model: f.Model,
+				At: f.At, Score: f.Score, Baseline: f.Baseline, Summary: f.Summary,
+			})
+		},
+	})
+}
+
+// callable is a service as the dashboard offers it for a check of the
+// customer's own calls: how its API is called, where, and a model to start
+// from, taken from its first model monitor, the cheapest one when it has
+// one. A service with no such monitor, or one whose address comes only from
+// our own environment, gets no kind and is not offered.
+func callable(def *catalog.Service) account.ServiceRef {
+	ref := account.ServiceRef{ID: def.ID, Slug: def.Slug, Name: def.Name}
+
+	var pick *catalog.Monitor
+
+	for _, m := range def.Monitors {
+		switch {
+		case m.Mode != catalog.ModeInference:
+			continue
+		case m.Kind != "llm.openai" && m.Kind != "llm.anthropic" && m.Kind != "llm.gemini":
+			continue
+		case m.Kind == "llm.openai" && m.BaseURL == "":
+			continue
+		}
+
+		if pick == nil || (m.Tier == catalog.TierCheap && pick.Tier != catalog.TierCheap) {
+			pick = m
+		}
+	}
+
+	if pick != nil {
+		ref.Kind, ref.BaseURL, ref.Model = pick.Kind, pick.BaseURL, pick.Target
+	}
+
+	return ref
+}
+
+// slaRows is the SLA section of the dashboard: the last 30 days of each API
+// and gateway we measure.
+func slaRows(s *engine.Snapshot, base string) []account.SLARow {
+	var out []account.SLARow
+
+	for _, v := range s.Services {
+		// A figure of checks that the API server answers is not uptime (I28).
+		if !v.HasM || v.Reach || len(v.Days) == 0 {
+			continue
+		}
+
+		var (
+			sum float64
+			n   int
+		)
+
+		days := v.Days
+		if len(days) > 30 {
+			days = days[len(days)-30:]
+		}
+
+		for _, d := range days {
+			if d.Status != status.NoData {
+				sum += d.Uptime
+				n++
+			}
+		}
+
+		if n == 0 {
+			continue
+		}
+
+		out = append(out, account.SLARow{
+			Service: v.Def.Name, Window: "Last " + web.DaySpan(n), Uptime: engine.Pct(sum / float64(n)),
+			URL: base + "/status/" + v.Def.Slug,
+		})
+	}
+
+	return out
+}
+
+// authorize checks an API key and counts the call against the monthly quota.
+func (a *accounts) authorize(ctx *gofr.Context, key string) (api.Access, error) {
+	if a.h == nil {
+		return api.Access{}, httpx.Unauthorized("the data API is not enabled on this instance")
+	}
+
+	team, plan, err := a.h.Keys.Authenticate(ctx, key)
+	if err != nil {
+		var he httpx.Error
+		if errors.As(err, &he) {
+			return api.Access{}, he
+		}
+
+		return api.Access{}, httpx.Unauthorized("invalid API key")
+	}
+
+	if !a.h.Keys.Allow(team, plan) {
+		return api.Access{}, httpx.TooMany("monthly API quota used up for this plan")
+	}
+
+	acc := api.Access{TeamID: team}
+	if w, bounded := account.HistoryWindow(plan); bounded {
+		acc.History = w
+	}
+
+	return acc, nil
+}
+
+// onIncident sends alerts. Delivery talks to mail servers and webhooks, so
+// it never runs on the engine's goroutine.
+func (a *accounts) onIncident(ctx context.Context, ev incident.Event) {
+	if a.disp == nil || a.st == nil || a.st.DB == nil {
+		return
+	}
+
+	// Sample incidents are generated; nobody should be paged for them.
+	if ev.Incident.Detail.Sample {
+		return
+	}
+
+	// Another product on the provider's page is not the service people
+	// subscribed to.
+	if ev.Incident.Detail.Other != "" {
+		return
+	}
+
+	go a.disp.HandleIncident(ctx, ev)
+}
+
+func (a *accounts) everyMinute(ctx *gofr.Context, now time.Time) {
+	if err := a.h.Keys.Flush(ctx); err != nil {
+		ctx.Logger.Errorf("flush API usage: %v", err)
+	}
+
+	if _, err := a.h.Probes.RunDue(ctx, now); err != nil {
+		ctx.Logger.Errorf("private probes: %v", err)
+	}
+}
+
+// hourly runs the drift evaluation when it is due and refreshes the scores.
+func (a *accounts) hourly(ctx *gofr.Context, eng *engine.Engine, now time.Time) {
+	if a.holder.Get().Cost.Flags.Drift {
+		// Evaluations make dozens of calls per model; keep them off the cron
+		// goroutine so the next tick is not delayed.
+		go func() {
+			bg := context.WithoutCancel(ctx)
+
+			if n, err := a.drift.RunDue(bg, now); err != nil {
+				a.log.Errorf("drift: %v", err)
+			} else if n > 0 {
+				a.log.Infof("drift: evaluated %d models", n)
+			}
+
+			if d, err := a.st.DriftScores(bg, time.Now().UTC()); err == nil {
+				eng.SetDrift(d)
+				eng.Invalidate()
+			}
+		}()
+	}
+
+	if now.Hour() == 3 {
+		if err := a.h.Auth.Sweep(ctx); err != nil {
+			ctx.Logger.Errorf("sweep sessions: %v", err)
+		}
+	}
+}
+
+// configReloaded puts a config reload that succeeded in the audit log. The
+// holder calls it for the admin button and for SIGHUP alike and does not say
+// who asked, so the row has no actor.
+func (a *accounts) configReloaded(*config.Bundle) {
+	if a.st == nil || a.st.DB == nil {
+		return
+	}
+
+	a.audit.Record(context.Background(), account.Entry{Action: account.ActConfigReload, TargetType: "config"})
+}
+
+// pruneAudit is the audit log's part of the daily retention job.
+func (a *accounts) pruneAudit(ctx *gofr.Context) {
+	if a.st == nil || a.st.DB == nil {
+		return
+	}
+
+	n, err := a.audit.Prune(ctx)
+
+	switch {
+	case err != nil:
+		a.log.Errorf("prune audit log: %v (%d rows removed before it failed)", err, n)
+	case n > 0:
+		a.log.Infof("removed %d audit rows older than %d days", n, a.audit.RetentionDays())
+	}
+}
+
+func (a *accounts) boot(ctx *gofr.Context, _ time.Time) {
+	if err := a.h.Keys.Load(ctx); err != nil {
+		ctx.Logger.Errorf("load API usage: %v", err)
+	}
+}
+
+// visitorFacts is what the privacy page states about cookies, limits and
+// retention, taken from the constants and the setting that enforce them.
+// The cookie of Google sign-in is given only where Google sign-in is
+// configured: the page names Google while a visitor can use it.
+func visitorFacts(retentionDays int, google bool) web.VisitorFacts {
+	k := account.Kept()
+
+	f := web.VisitorFacts{
+		SessionCookie: k.SessionCookie, SessionDays: int(k.SessionTTL / (24 * time.Hour)),
+		LinkMinutes: int(k.LinkTTL / time.Minute), LongestLimit: k.LongestLimit, RawDays: retentionDays,
+	}
+
+	if google {
+		f.OAuthCookie, f.OAuthMinutes = k.OAuthCookie, int(k.OAuthTTL/time.Minute)
+	}
+
+	return f
+}
+
+// launch is what /admin shows about the capability set and the waitlist.
+func (a *accounts) launch(ctx *gofr.Context) ([]web.Switch, []web.WaitCount, error) {
+	if a.h == nil {
+		return nil, nil, nil
+	}
+
+	var switches []web.Switch
+	for _, s := range a.h.Capabilities().States() {
+		switches = append(switches, web.Switch{Name: s.Name, On: s.On})
+	}
+
+	if a.st == nil || a.st.DB == nil {
+		return switches, nil, nil
+	}
+
+	lines, err := a.h.WaitlistCounts(ctx)
+	if err != nil {
+		return switches, nil, err
+	}
+
+	counts := make([]web.WaitCount, 0, len(lines))
+	for _, l := range lines {
+		counts = append(counts, web.WaitCount{Key: l.Key, Name: l.Name, Live: l.Live, Total: l.Total, Waiting: l.Waiting, Stuck: l.Stuck})
+	}
+
+	return switches, counts, nil
+}
+
+// capabilityLine is the capability set as the log states it once at start:
+// names and on/off, never the value of a setting.
+func capabilityLine(c account.Capabilities) string {
+	parts := make([]string, 0, 9)
+
+	for _, s := range c.States() {
+		state := "off"
+		if s.On {
+			state = "on"
+		}
+
+		parts = append(parts, s.Name+" "+state)
+	}
+
+	return "capabilities: " + strings.Join(parts, ", ")
+}
+
+// mail is the minute job that sends on its own: the go-live notice of the
+// waitlist and the weekly email. Both do nothing unless a mail really leaves
+// (account.Capabilities.Delivers), both are bounded per run and resume at the
+// next minute, and both stop when stop is closed.
+func (a *accounts) mail(ctx *gofr.Context, stop <-chan struct{}) {
+	if a.h == nil || a.st == nil || a.st.DB == nil {
+		return
+	}
+
+	if n, err := a.h.Waitlist.Notify(ctx, stop); err != nil {
+		a.log.Errorf("waitlist notices: %v", err)
+	} else if n > 0 {
+		a.log.Infof("waitlist: %d go-live notices sent", n)
+	}
+
+	if n, err := a.h.Digest.Run(ctx, stop); err != nil {
+		a.log.Errorf("weekly email: %v", err)
+	} else if n > 0 {
+		a.log.Infof("weekly email: sent to %d subscribers", n)
+	}
+}
+
+// digestTop is how many lines of the speed ranking the weekly email carries,
+// digestDrift how many drift findings.
+const (
+	digestTop   = 3
+	digestDrift = 5
+)
+
+// digestFacts is what the weekly email says about the seven days before to,
+// read from the snapshot: nothing here touches the database. Only what we
+// measured ourselves is in it, and generated data only when sample is set (an
+// operator's preview); the facts then say so and are never mailed.
+func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.DigestFacts {
+	f := account.DigestFacts{From: from, To: to}
+
+	// The engine keeps incidents newest first; the email tells the week in
+	// order.
+	for i := len(s.Incidents) - 1; i >= 0; i-- {
+		inc := s.Incidents[i]
+		if inc.StartedAt.Before(from) || !inc.StartedAt.Before(to) || (inc.Detail.Sample && !sample) {
+			continue
+		}
+
+		f.Sample = f.Sample || inc.Detail.Sample
+
+		line := account.DigestIncident{
+			Service: inc.ServiceName, Severity: inc.Severity.Label(), Started: inc.StartedAt, Open: inc.Open(),
+			Official: inc.FromOfficial(),
+		}
+
+		if !line.Open {
+			line.Lasted = incident.Human(inc.Duration(to))
+		}
+
+		if !line.Official {
+			line.LeadMinutes = web.LeadMinutes(inc)
+		}
+
+		f.Incidents = append(f.Incidents, line)
+	}
+
+	firstDay, endDay := from.UTC().Truncate(24*time.Hour), to.UTC().Truncate(24*time.Hour)
+	generated := map[string]bool{}
+
+	var lowest, highest *account.DigestUptime
+
+	for _, v := range s.Services {
+		generated[v.Def.Slug] = v.Sample
+
+		// A figure of checks that the API server answers is not uptime
+		// (I28): it stays out of "Uptime over the week".
+		if !v.HasM || v.Reach || (v.Sample && !sample) {
+			continue
+		}
+
+		var (
+			sum float64
+			n   int
+		)
+
+		for _, d := range v.Days {
+			if d.Status != status.NoData && !d.Date.Before(firstDay) && d.Date.Before(endDay) {
+				sum += d.Uptime
+				n++
+			}
+		}
+
+		if n == 0 {
+			continue
+		}
+
+		f.Services++
+		f.Sample = f.Sample || v.Sample
+
+		u := &account.DigestUptime{Service: v.Def.Name, Uptime: sum / float64(n), Text: engine.Pct(sum / float64(n))}
+
+		if lowest == nil || u.Uptime < lowest.Uptime {
+			lowest = u
+		}
+
+		if highest == nil || u.Uptime > highest.Uptime {
+			highest = u
+		}
+	}
+
+	// "Lowest" and "highest" of one service would be the same line twice.
+	if f.Services >= 2 {
+		f.Lowest, f.Highest = lowest, highest
+	}
+
+	for _, x := range s.Fastest[s.Region] {
+		if len(f.Fastest) == digestTop {
+			break
+		}
+
+		if x.Service == nil || (generated[x.Service.Slug] && !sample) {
+			continue
+		}
+
+		f.Sample = f.Sample || generated[x.Service.Slug]
+		f.Fastest = append(f.Fastest, account.DigestFast{Service: x.Service.Name, Model: x.Model, P95: x.P95, Text: web.MS(x.P95)})
+	}
+
+	// The snapshot lists every model with a score. A finding is a score that
+	// moved by the threshold the drift runner itself uses; the email names the
+	// few that moved most, which is the order the snapshot keeps.
+	for _, d := range s.Drift {
+		if len(f.Drift) == digestDrift {
+			break
+		}
+
+		if d.Service == nil || d.Model == nil || !d.Model.HasDrift || (d.Model.Sample && !sample) ||
+			math.Abs(d.Model.Drift.Delta) < drift.Threshold {
+			continue
+		}
+
+		f.Sample = f.Sample || d.Model.Sample
+		f.Drift = append(f.Drift, account.DigestDrift{
+			Service: d.Service.Name, Model: d.Model.Name,
+			Score: math.Round(d.Model.Drift.Score*10) / 10, Delta: math.Round(d.Model.Drift.Delta*10) / 10,
+		})
+	}
+
+	return f
+}

@@ -1,0 +1,406 @@
+package account
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/probe"
+	"github.com/opensi-health/opensi-health/internal/store"
+)
+
+// Private probes check a customer's own endpoint with the customer's own
+// key. Their results are shown to the owning team only; they never feed the
+// public status, the snapshot, or any public page.
+
+// Bounds on a private probe's interval.
+const (
+	MinPrivateEvery     = 60 * time.Second
+	DefaultPrivateEvery = 5 * time.Minute
+	MaxPrivateEvery     = 24 * time.Hour
+)
+
+// privateWorkers is how many private probes run at once.
+const privateWorkers = 4
+
+// ProbeRepo is the storage private probes need. *store.Store implements it.
+type ProbeRepo interface {
+	CreatePrivateTarget(ctx context.Context, t store.PrivateTarget, now time.Time) (uint64, error)
+	PrivateTargets(ctx context.Context, teamID uint64) ([]store.PrivateTarget, error)
+	CountPrivateTargets(ctx context.Context, teamID uint64) (int, error)
+	DeletePrivateTarget(ctx context.Context, teamID, id uint64) (bool, error)
+	DuePrivateTargets(ctx context.Context, now time.Time) ([]store.DueTarget, error)
+	SavePrivateResult(ctx context.Context, teamID, id uint64, r store.PrivateResult) error
+	ReportedTarget(ctx context.Context, reportHash string) (store.DueTarget, bool, error)
+}
+
+// ProbeInput is the "add a private probe" form.
+type ProbeInput struct {
+	Name    string
+	Kind    string
+	BaseURL string
+	Model   string
+	Key     string
+	Every   time.Duration
+	// ServiceID is the catalog service whose official status is shown
+	// beside the check. A reported check needs one.
+	ServiceID uint32
+}
+
+// Probes manages and runs private probe targets.
+type Probes struct {
+	repo     ProbeRepo
+	cipher   *Cipher
+	now      func() time.Time
+	log      Logger
+	resolver Resolver
+
+	once    sync.Once
+	probers map[string]probe.Prober
+
+	// env holds the decrypted key of each target that is running right now,
+	// under a synthetic name. It is the only thing the probers' Getenv can
+	// see: a private probe can never read the server's real environment.
+	mu  sync.RWMutex
+	env map[string]string
+
+	// alert is told when a target starts failing and when it passes again.
+	alert func(context.Context, PrivateAlert)
+}
+
+// FailAlertAfter is how many checks in a row must fail before the customer
+// is alerted. One failed call is noise; three, a minute apart, is not.
+const FailAlertAfter = 3
+
+// maxStreak keeps the stored count inside its column; the count matters
+// only up to FailAlertAfter.
+const maxStreak = 10000
+
+// PrivateAlert says that a customer's own check started failing, or passes
+// again after it failed long enough to alert.
+type PrivateAlert struct {
+	TeamID   uint64
+	Plan     Plan
+	TargetID uint64
+	Name     string
+	Kind     string
+	Model    string
+	// Failing is true for "it is failing" and false for "it recovered".
+	Failing bool
+	// Class is the outcome of the check that raised the alert.
+	Class probe.ErrClass
+	// Since is when the first failed check of the streak ran.
+	Since time.Time
+	At    time.Time
+}
+
+// SetAlert sets what is told about failing and recovered targets.
+func (p *Probes) SetAlert(f func(context.Context, PrivateAlert)) { p.alert = f }
+
+// streak works out the failure streak a result leaves a target in, and the
+// alert it raises, if any. An inconclusive result says nothing about the
+// customer's calls, so it neither adds to the streak nor ends it.
+func streak(t store.PrivateTarget, class probe.ErrClass, now time.Time) (n int, since time.Time, failing, recovered bool) {
+	switch class {
+	case probe.OK:
+		return 0, time.Time{}, false, t.FailStreak >= FailAlertAfter
+	case probe.Inconclusive:
+		return t.FailStreak, t.FailingSince, false, false
+	}
+
+	n, since = t.FailStreak+1, t.FailingSince
+	if t.FailStreak == 0 || since.IsZero() {
+		since = now
+	}
+
+	return min(n, maxStreak), since, n == FailAlertAfter, false
+}
+
+// NewProbes builds the service.
+func NewProbes(repo ProbeRepo, cipher *Cipher, now func() time.Time, log Logger) *Probes {
+	return &Probes{repo: repo, cipher: cipher, now: now, log: orNop(log), env: map[string]string{}}
+}
+
+// SetProbers replaces the probers. Tests use it; otherwise they are built
+// from the registry on first use.
+func (p *Probes) SetProbers(m map[string]probe.Prober) {
+	p.once.Do(func() {})
+	p.probers = m
+}
+
+func (p *Probes) getenv(name string) string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+
+	return p.env[name]
+}
+
+func (p *Probes) build() map[string]probe.Prober {
+	p.once.Do(func() {
+		// Its own client on the guarded transport: the endpoint is whatever
+		// the customer typed, so it must not be able to reach our network.
+		p.probers = probe.Build(probe.Deps{
+			Client: probe.NewClient(GuardedTransport()), Getenv: p.getenv, Now: p.now,
+		})
+	})
+
+	return p.probers
+}
+
+// Enabled reports whether private probes can be stored at all.
+func (p *Probes) Enabled() bool { return p.cipher.Enabled() }
+
+// privateKind reports whether a customer can pick a probe kind. Vendor
+// status pages are left out because they need no key and are already public;
+// Bedrock because it signs with three credentials and a target stores one.
+func privateKind(kind string) bool {
+	return kind != catalog.KindOfficial && kind != "llm.bedrock"
+}
+
+// Kinds lists the probe kinds a customer can pick.
+func (p *Probes) Kinds() []string {
+	var out []string
+
+	for _, k := range probe.KindNames() {
+		if privateKind(k) {
+			out = append(out, k)
+		}
+	}
+
+	return out
+}
+
+func (p *Probes) knownKind(kind string) bool {
+	if p.probers != nil {
+		_, ok := p.probers[kind]
+
+		return ok && privateKind(kind)
+	}
+
+	return probe.Kinds()[kind] && privateKind(kind)
+}
+
+// Create stores a target. The key is encrypted before it is written and is
+// never read back out to the UI.
+func (p *Probes) Create(ctx context.Context, teamID uint64, plan Plan, in ProbeInput) error {
+	if !p.cipher.Enabled() {
+		return httpx.BadRequest(NoKeyMessage)
+	}
+
+	n, err := p.repo.CountPrivateTargets(ctx, teamID)
+	if err != nil {
+		return err
+	}
+
+	if err := CanAddPrivateProbe(plan, n); err != nil {
+		return err
+	}
+
+	in.Name, in.Model, in.BaseURL = strings.TrimSpace(in.Name), strings.TrimSpace(in.Model), strings.TrimSpace(in.BaseURL)
+
+	switch {
+	case in.Name == "" || len(in.Name) > 128:
+		return httpx.BadRequest("Give the probe a name of up to 128 characters.")
+	case !p.knownKind(in.Kind):
+		return httpx.BadRequest("Unknown probe kind.")
+	case len(in.Model) > 255:
+		return httpx.BadRequest("The model name is too long. Use up to 255 characters.")
+	case len(in.BaseURL) > 512:
+		return httpx.BadRequest("The URL is too long. Use up to 512 characters.")
+	case len(in.Key) > 2048:
+		return httpx.BadRequest("The key is too long. Use up to 2,048 characters.")
+	case in.Kind != catalog.KindHTTP && in.Model == "":
+		return httpx.BadRequest("Name the model to probe.")
+	case in.Kind == catalog.KindHTTP && in.BaseURL == "":
+		return httpx.BadRequest("Give the URL to check.")
+	}
+
+	if in.BaseURL != "" {
+		if _, err := CheckPublicURL(ctx, in.BaseURL, p.resolver); err != nil {
+			return httpx.BadRequest("The URL was refused: " + err.Error() + ".")
+		}
+	}
+
+	if in.Every == 0 {
+		in.Every = DefaultPrivateEvery
+	}
+
+	if in.Every < MinPrivateEvery || in.Every > MaxPrivateEvery {
+		return httpx.BadRequest("The interval must be between one minute and one day.")
+	}
+
+	sealed, err := p.cipher.Seal([]byte(in.Key))
+	if err != nil {
+		return err
+	}
+
+	_, err = p.repo.CreatePrivateTarget(ctx, store.PrivateTarget{
+		TeamID: teamID, Name: in.Name, Kind: in.Kind, BaseURL: in.BaseURL, Model: in.Model,
+		CredentialsEnc: sealed, EveryS: uint32(in.Every / time.Second),
+	}, p.now())
+
+	return err
+}
+
+// List returns a team's targets. The handler shows everything but the
+// credentials.
+func (p *Probes) List(ctx context.Context, teamID uint64) ([]store.PrivateTarget, error) {
+	return p.repo.PrivateTargets(ctx, teamID)
+}
+
+// Delete removes one of the team's targets.
+func (p *Probes) Delete(ctx context.Context, teamID, id uint64) error {
+	ok, err := p.repo.DeletePrivateTarget(ctx, teamID, id)
+	if err != nil {
+		return err
+	}
+
+	if !ok {
+		return httpx.NotFound("No such private probe.")
+	}
+
+	return nil
+}
+
+// monitor describes a stored target to a prober. The key travels through
+// KeyEnv, a name that exists only in this service's own map.
+func monitor(t store.PrivateTarget) *catalog.Monitor {
+	m := &catalog.Monitor{
+		ID:      catalog.Hash("private", fmt.Sprint(t.ID)),
+		Service: "private", Kind: t.Kind, Name: t.Name,
+		Mode: catalog.ModeInference, Target: t.Model, Tier: catalog.TierCheap,
+		BaseURL: t.BaseURL, Every: time.Duration(t.EveryS) * time.Second,
+	}
+
+	if t.Kind == catalog.KindHTTP {
+		m.Mode, m.Target, m.Tier = catalog.ModeHTTP, t.BaseURL, ""
+	}
+
+	return m
+}
+
+// RunDue probes every enabled target whose interval has elapsed and stores
+// the outcome. It returns how many ran. Call it from a one-minute cron.
+func (p *Probes) RunDue(ctx context.Context, now time.Time) (int, error) {
+	if !p.cipher.Enabled() {
+		return 0, nil
+	}
+
+	due, err := p.repo.DuePrivateTargets(ctx, now)
+	if err != nil {
+		return 0, err
+	}
+
+	probers := p.build()
+
+	var (
+		wg  sync.WaitGroup
+		sem = make(chan struct{}, privateWorkers)
+		mu  sync.Mutex
+		ran int
+	)
+
+	for _, d := range due {
+		prober, ok := probers[d.Kind]
+		// A team that downgraded keeps its targets; the ones beyond the
+		// plan's allowance stop running.
+		// A check the customer reports is never ours to run.
+		if !ok || d.Reported || !PrivateProbeActive(ParsePlan(d.Plan), d.Position) {
+			continue
+		}
+
+		wg.Add(1)
+
+		go func(d store.DueTarget) {
+			defer wg.Done()
+
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			if p.run(ctx, prober, d, now) {
+				mu.Lock()
+				ran++
+				mu.Unlock()
+			}
+		}(d)
+	}
+
+	wg.Wait()
+
+	return ran, nil
+}
+
+func (p *Probes) run(ctx context.Context, prober probe.Prober, d store.DueTarget, now time.Time) bool {
+	t := d.PrivateTarget
+
+	key, err := p.cipher.Open(t.CredentialsEnc)
+	if err != nil {
+		// Encrypted under a different ENCRYPTION_KEY. Nothing to probe with.
+		p.log.Errorf("private probe %d: credentials cannot be decrypted", t.ID)
+
+		return false
+	}
+
+	m := monitor(t)
+
+	if len(key) > 0 {
+		m.KeyEnv = fmt.Sprintf("OPENSI_PRIVATE_KEY_%d", t.ID)
+
+		p.mu.Lock()
+		p.env[m.KeyEnv] = string(key)
+		p.mu.Unlock()
+
+		defer func() {
+			p.mu.Lock()
+			delete(p.env, m.KeyEnv)
+			p.mu.Unlock()
+		}()
+	}
+
+	cctx, cancel := context.WithTimeout(ctx, probe.ProbeTimeout)
+	defer cancel()
+
+	res := prober.Probe(cctx, m)
+
+	ttft := -1
+	if res.TTFT > 0 {
+		ttft = int(res.TTFT / time.Millisecond)
+	}
+
+	return p.record(ctx, d, res.Class, ttft, now)
+}
+
+// record stores a check's outcome, whoever ran it, and raises the alert the
+// streak calls for. ms is the first-token time of a check we run, or the
+// latency a customer reported; below zero is "not measured".
+func (p *Probes) record(ctx context.Context, d store.DueTarget, class probe.ErrClass, ms int, now time.Time) bool {
+	t := d.PrivateTarget
+
+	n, since, failing, recovered := streak(t, class, now)
+
+	if err := p.repo.SavePrivateResult(ctx, t.TeamID, t.ID, store.PrivateResult{
+		Class: uint8(class), TTFTMS: ms, At: now, Streak: n, FailingSince: since,
+	}); err != nil {
+		p.log.Errorf("private probe %d: result not saved: %v", t.ID, err)
+
+		return false
+	}
+
+	if (failing || recovered) && p.alert != nil {
+		a := PrivateAlert{
+			TeamID: t.TeamID, Plan: ParsePlan(d.Plan), TargetID: t.ID, Name: t.Name, Kind: t.Kind, Model: t.Model,
+			Failing: failing, Class: class, Since: since, At: now,
+		}
+		if recovered {
+			a.Since = t.FailingSince
+		}
+
+		p.alert(ctx, a)
+	}
+
+	return true
+}

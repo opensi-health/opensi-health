@@ -1,0 +1,814 @@
+package account
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/store"
+)
+
+// Billing providers, as stored in subscriptions.provider.
+const (
+	Stripe   = "stripe"
+	Razorpay = "razorpay"
+)
+
+// StripeTolerance is how old a Stripe webhook timestamp may be. It bounds
+// how long a captured request can be replayed.
+const StripeTolerance = 5 * time.Minute
+
+// ErrBadSignature means a webhook did not come from the provider. The
+// handler answers 400 and nothing is changed.
+var ErrBadSignature = errors.New("webhook signature is not valid")
+
+// ErrBillingOff is shown when checkout is asked for without keys.
+var ErrBillingOff = httpx.BadRequest("Billing is not configured")
+
+// BillingConfig is read once from the environment.
+type BillingConfig struct {
+	StripeSecretKey     string
+	StripeWebhookSecret string
+	StripePricePro      string
+	StripePriceTeam     string
+
+	RazorpayKeyID         string
+	RazorpayKeySecret     string
+	RazorpayWebhookSecret string
+	RazorpayPlanPro       string
+	RazorpayPlanTeam      string
+
+	DodoAPIKey            string
+	DodoWebhookSecret     string
+	DodoMode              string // test or live
+	DodoProductProMonthly string
+	DodoProductProYearly  string
+}
+
+// BillingRepo is the storage billing needs. *store.Store implements it.
+type BillingRepo interface {
+	InsertBillingEvent(ctx context.Context, provider, eventID string, now time.Time) (bool, error)
+	DeleteBillingEvent(ctx context.Context, provider, eventID string) error
+	UpsertSubscription(ctx context.Context, sub store.Subscription) error
+	SubscriptionByTeam(ctx context.Context, teamID uint64) (store.Subscription, bool, error)
+	SubscriptionByExternal(ctx context.Context, provider, externalID string) (store.Subscription, bool, error)
+	SetTeamPlan(ctx context.Context, teamID uint64, plan string) error
+	TeamByID(ctx context.Context, teamID uint64) (store.Team, bool, error)
+}
+
+// Billing creates checkouts and applies the providers' webhooks.
+type Billing struct {
+	repo    BillingRepo
+	cfg     BillingConfig
+	baseURL string
+	now     func() time.Time
+	log     Logger
+	http    *http.Client
+	// audit is set by NewHandlers; nil records nothing.
+	audit *Audit
+
+	// prices maps provider -> plan -> the provider's price or plan ID, and
+	// plans is the reverse. They are lookups, not entitlement checks.
+	prices map[string]map[Plan]string
+	plans  map[string]map[string]Plan
+	// yearly is the price paid a year at a time, where one is sold.
+	yearly map[string]map[Plan]string
+
+	// API roots; tests replace them.
+	stripeAPI   string
+	razorpayAPI string
+	dodoAPI     string
+}
+
+// NewBilling builds the billing service. With no keys it is inert:
+// Providers is empty and every webhook is refused.
+func NewBilling(repo BillingRepo, cfg BillingConfig, baseURL string, now func() time.Time, log Logger) *Billing {
+	b := &Billing{
+		repo: repo, cfg: cfg, baseURL: strings.TrimRight(baseURL, "/"), now: now, log: orNop(log),
+		http:      &http.Client{Timeout: 15 * time.Second},
+		stripeAPI: "https://api.stripe.com", razorpayAPI: "https://api.razorpay.com", dodoAPI: dodoAPIs[cfg.DodoMode],
+		prices: map[string]map[Plan]string{
+			Stripe:   {Pro: cfg.StripePricePro, Team: cfg.StripePriceTeam},
+			Razorpay: {Pro: cfg.RazorpayPlanPro, Team: cfg.RazorpayPlanTeam},
+			Dodo:     {Pro: cfg.DodoProductProMonthly},
+		},
+		yearly: map[string]map[Plan]string{Dodo: {Pro: cfg.DodoProductProYearly}},
+		plans:  map[string]map[string]Plan{Stripe: {}, Razorpay: {}, Dodo: {}},
+	}
+
+	for _, prices := range []map[string]map[Plan]string{b.prices, b.yearly} {
+		for provider, byPlan := range prices {
+			for plan, id := range byPlan {
+				if id == "" {
+					delete(byPlan, plan)
+					continue
+				}
+
+				b.plans[provider][id] = plan
+			}
+		}
+	}
+
+	if problem := dodoProblem(cfg); problem != "" {
+		b.log.Errorf("billing: %s: Dodo Payments takes no payment", problem)
+	}
+
+	return b
+}
+
+func orNop(l Logger) Logger {
+	if l == nil {
+		return nopLogger{}
+	}
+
+	return l
+}
+
+// Providers lists the providers checkout can use, Stripe first.
+func (b *Billing) Providers() []string {
+	var out []string
+
+	if b.cfg.StripeSecretKey != "" && len(b.prices[Stripe]) > 0 {
+		out = append(out, Stripe)
+	}
+
+	if b.cfg.RazorpayKeyID != "" && b.cfg.RazorpayKeySecret != "" && len(b.prices[Razorpay]) > 0 {
+		out = append(out, Razorpay)
+	}
+
+	// Test mode is for the operator alone; see DodoTesting.
+	if b.dodoReady() && b.cfg.DodoMode == DodoLive {
+		out = append(out, Dodo)
+	}
+
+	return out
+}
+
+// Configured reports whether any provider can take a payment.
+func (b *Billing) Configured() bool { return len(b.Providers()) > 0 }
+
+// Offers reports whether a provider has a price for a plan.
+func (b *Billing) Offers(provider string, plan Plan) bool {
+	for _, p := range b.Providers() {
+		if p == provider {
+			return b.prices[provider][plan] != ""
+		}
+	}
+
+	return false
+}
+
+// Subscription returns the team's subscription, if it has one.
+func (b *Billing) Subscription(ctx context.Context, teamID uint64) (store.Subscription, bool, error) {
+	return b.repo.SubscriptionByTeam(ctx, teamID)
+}
+
+// Order is what a buyer asks checkout for.
+type Order struct {
+	Provider string // "" takes the first provider that sells the plan
+	Plan     Plan
+	Yearly   bool // pay a year at a time, where the provider sells that
+	// Test opens Dodo's test-mode checkout. The caller allows it to
+	// operators only.
+	Test bool
+}
+
+// Checkout creates a hosted monthly checkout for a plan and returns its URL.
+func (b *Billing) Checkout(ctx context.Context, s *Session, provider string, plan Plan) (string, error) {
+	return b.Order(ctx, s, Order{Provider: provider, Plan: plan})
+}
+
+// Order creates a hosted checkout for an order and returns its URL.
+func (b *Billing) Order(ctx context.Context, s *Session, o Order) (string, error) {
+	provider, plan := o.Provider, o.Plan
+
+	if o.Test {
+		if !b.DodoTesting() || (provider != "" && provider != Dodo) {
+			return "", httpx.BadRequest("Test checkout is not set up.")
+		}
+
+		return b.open(ctx, s, Dodo, plan, o.Yearly)
+	}
+
+	if !b.Configured() {
+		return "", ErrBillingOff
+	}
+
+	// The pricing page links to a plan and names no provider: the first one
+	// that sells the plan takes the payment.
+	if provider == "" {
+		for _, p := range b.Providers() {
+			if b.Offers(p, plan) {
+				provider = p
+
+				break
+			}
+		}
+	}
+
+	if !b.Offers(provider, plan) {
+		return "", httpx.BadRequest("That plan cannot be bought here.")
+	}
+
+	return b.open(ctx, s, provider, plan, o.Yearly)
+}
+
+// open checks who may buy and that the plan is sold as asked, then asks the
+// provider for its checkout page.
+func (b *Billing) open(ctx context.Context, s *Session, provider string, plan Plan, yearly bool) (string, error) {
+	if !SelfServe(plan) || b.prices[provider][plan] == "" || (yearly && b.yearly[provider][plan] == "") {
+		return "", httpx.BadRequest("That plan cannot be bought here.")
+	}
+
+	if !s.Owner() {
+		return "", httpx.Forbidden("Only the team owner can change the plan.")
+	}
+
+	// A second checkout would start a second subscription and bill twice.
+	if sub, ok, err := b.repo.SubscriptionByTeam(ctx, s.TeamID); err != nil {
+		return "", err
+	} else if ok && paying(sub.Status) {
+		return "", httpx.BadRequest("This team already has an active subscription. Contact support to change it.")
+	}
+
+	switch provider {
+	case Stripe:
+		return b.stripeCheckout(ctx, s, plan)
+	case Dodo:
+		return b.dodoCheckout(ctx, s, plan, yearly)
+	}
+
+	return b.razorpayCheckout(ctx, s, plan)
+}
+
+func (b *Billing) stripeCheckout(ctx context.Context, s *Session, plan Plan) (string, error) {
+	team := strconv.FormatUint(s.TeamID, 10)
+
+	form := url.Values{
+		"mode":                                 {"subscription"},
+		"success_url":                          {b.baseURL + "/app?msg=billing_ok"},
+		"cancel_url":                           {b.baseURL + "/app?msg=billing_cancel"},
+		"client_reference_id":                  {team},
+		"customer_email":                       {s.Email},
+		"line_items[0][price]":                 {b.prices[Stripe][plan]},
+		"line_items[0][quantity]":              {"1"},
+		"metadata[team_id]":                    {team},
+		"metadata[plan]":                       {string(plan)},
+		"subscription_data[metadata][team_id]": {team},
+		"subscription_data[metadata][plan]":    {string(plan)},
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.stripeAPI+"/v1/checkout/sessions", strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+
+	req.SetBasicAuth(b.cfg.StripeSecretKey, "")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	var out struct {
+		URL string `json:"url"`
+	}
+
+	if err := b.call(req, &out); err != nil {
+		return "", err
+	}
+
+	return checkoutURL(out.URL)
+}
+
+// razorpayCycles is how many monthly charges a Razorpay subscription is
+// created for; Razorpay requires a finite count.
+const razorpayCycles = 60
+
+func (b *Billing) razorpayCheckout(ctx context.Context, s *Session, plan Plan) (string, error) {
+	body, err := json.Marshal(map[string]any{
+		"plan_id":         b.prices[Razorpay][plan],
+		"total_count":     razorpayCycles,
+		"quantity":        1,
+		"customer_notify": 1,
+		"notes":           map[string]string{"team_id": strconv.FormatUint(s.TeamID, 10), "plan": string(plan)},
+	})
+	if err != nil {
+		return "", err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.razorpayAPI+"/v1/subscriptions", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+
+	req.SetBasicAuth(b.cfg.RazorpayKeyID, b.cfg.RazorpayKeySecret)
+	req.Header.Set("Content-Type", "application/json")
+
+	var out struct {
+		ShortURL string `json:"short_url"`
+	}
+
+	if err := b.call(req, &out); err != nil {
+		return "", err
+	}
+
+	return checkoutURL(out.ShortURL)
+}
+
+func (b *Billing) call(req *http.Request, out any) error {
+	resp, err := b.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+
+	if resp.StatusCode >= 300 {
+		// The body can name the customer; the status is enough for the log.
+		return fmt.Errorf("%s answered %d", req.URL.Host, resp.StatusCode)
+	}
+
+	return json.Unmarshal(body, out)
+}
+
+// checkoutURL refuses to redirect a visitor anywhere but an https page.
+func checkoutURL(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return "", errors.New("provider returned no checkout URL")
+	}
+
+	return raw, nil
+}
+
+// ---- signatures ----
+
+func sign(secret string, parts ...[]byte) []byte {
+	m := hmac.New(sha256.New, []byte(secret))
+	for _, p := range parts {
+		_, _ = m.Write(p)
+	}
+
+	return m.Sum(nil)
+}
+
+// VerifyStripe checks a Stripe-Signature header ("t=<unix>,v1=<hex>[,v1=…]")
+// against the raw payload: HMAC-SHA256 over "<t>.<payload>", and a timestamp
+// no further than StripeTolerance from now.
+func VerifyStripe(payload []byte, header, secret string, now time.Time) error {
+	if secret == "" {
+		return ErrBadSignature
+	}
+
+	var (
+		ts   string
+		sigs [][]byte
+	)
+
+	for _, part := range strings.Split(header, ",") {
+		k, v, _ := strings.Cut(strings.TrimSpace(part), "=")
+
+		switch k {
+		case "t":
+			ts = v
+		case "v1":
+			if raw, err := hex.DecodeString(v); err == nil {
+				sigs = append(sigs, raw)
+			}
+		}
+	}
+
+	sec, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil || len(sigs) == 0 {
+		return ErrBadSignature
+	}
+
+	want := sign(secret, []byte(ts), []byte("."), payload)
+	match := false
+
+	for _, s := range sigs {
+		if hmac.Equal(s, want) {
+			match = true
+		}
+	}
+
+	if !match {
+		return ErrBadSignature
+	}
+
+	if age := now.Sub(time.Unix(sec, 0)); age > StripeTolerance || age < -StripeTolerance {
+		return ErrBadSignature
+	}
+
+	return nil
+}
+
+// VerifyRazorpay checks X-Razorpay-Signature: hex HMAC-SHA256 of the raw
+// body under the webhook secret.
+func VerifyRazorpay(payload []byte, signature, secret string) error {
+	got, err := hex.DecodeString(strings.TrimSpace(signature))
+	if secret == "" || err != nil || !hmac.Equal(got, sign(secret, payload)) {
+		return ErrBadSignature
+	}
+
+	return nil
+}
+
+// ---- webhooks ----
+
+// change is what one webhook event means for a team.
+type change struct {
+	teamID     uint64
+	provider   string
+	externalID string
+	customerID string
+	plan       Plan // the plan that was bought
+	status     string
+	periodEnd  time.Time
+}
+
+// paying reports whether a subscription status keeps the paid plan. A late
+// payment keeps it: the provider retries, and tells us if it gives up.
+func paying(status string) bool {
+	switch status {
+	case "active", "trialing", "past_due", "pending":
+		return true
+	}
+
+	return false
+}
+
+// ended reports whether a status means the subscription is over.
+func ended(status string) bool {
+	switch status {
+	case "canceled", "cancelled", "unpaid", "incomplete_expired", "completed", "expired", "halted", "paused":
+		return true
+	}
+
+	return false
+}
+
+// HandleStripe verifies and applies one Stripe webhook.
+func (b *Billing) HandleStripe(ctx context.Context, payload []byte, signature string) error {
+	if err := VerifyStripe(payload, signature, b.cfg.StripeWebhookSecret, b.now()); err != nil {
+		return err
+	}
+
+	var ev struct {
+		ID   string `json:"id"`
+		Type string `json:"type"`
+		Data struct {
+			Object json.RawMessage `json:"object"`
+		} `json:"data"`
+	}
+
+	if err := json.Unmarshal(payload, &ev); err != nil || ev.ID == "" {
+		return httpx.BadRequest("malformed event")
+	}
+
+	return b.once(ctx, Stripe, ev.ID, func() error {
+		c, ok, err := b.stripeChange(ctx, ev.Type, ev.Data.Object)
+		if err != nil || !ok {
+			return err
+		}
+
+		return b.apply(ctx, c)
+	})
+}
+
+// HandleRazorpay verifies and applies one Razorpay webhook. The
+// X-Razorpay-Event-Id header is not part of what Razorpay signs, so it cannot
+// identify the event: a captured body sent again under a new ID would be
+// applied a second time. The signed body is its own identity instead; a
+// redelivery is byte-identical.
+func (b *Billing) HandleRazorpay(ctx context.Context, payload []byte, signature, _ string) error {
+	if err := VerifyRazorpay(payload, signature, b.cfg.RazorpayWebhookSecret); err != nil {
+		return err
+	}
+
+	eventID := "body-" + HashToken(string(payload))
+
+	return b.once(ctx, Razorpay, eventID, func() error {
+		c, ok, err := b.razorpayChange(ctx, payload)
+		if err != nil || !ok {
+			return err
+		}
+
+		return b.apply(ctx, c)
+	})
+}
+
+// once runs fn for an event that has not been seen. The insert comes first,
+// so of two deliveries of one event only one runs fn. If fn fails the row is
+// removed again, so the provider's retry is processed.
+func (b *Billing) once(ctx context.Context, provider, eventID string, fn func() error) error {
+	fresh, err := b.repo.InsertBillingEvent(ctx, provider, eventID, b.now())
+	if err != nil || !fresh {
+		return err
+	}
+
+	if err := fn(); err != nil {
+		if delErr := b.repo.DeleteBillingEvent(ctx, provider, eventID); delErr != nil {
+			b.log.Errorf("billing: event %s/%s failed and could not be released: %v", provider, eventID, delErr)
+		}
+
+		return err
+	}
+
+	return nil
+}
+
+// apply writes the subscription and the plan it entitles the team to.
+func (b *Billing) apply(ctx context.Context, c change) error {
+	// A team has one subscription row. An event that pays for nothing and is
+	// about another subscription (a first checkout whose payment failed and
+	// that the provider expires a day later) must neither replace the row of
+	// the subscription the team pays for nor end its plan.
+	if !paying(c.status) {
+		cur, ok, err := b.repo.SubscriptionByTeam(ctx, c.teamID)
+		if err != nil {
+			return err
+		}
+
+		if ok && paying(cur.Status) && (cur.Provider != c.provider || cur.ExternalID != c.externalID) {
+			b.log.Infof("billing: %s subscription %s is %s; team %d pays through %s, left as it is",
+				c.provider, c.externalID, c.status, c.teamID, cur.ExternalID)
+
+			return nil
+		}
+	}
+
+	if err := b.repo.UpsertSubscription(ctx, store.Subscription{
+		TeamID: c.teamID, Provider: c.provider, ExternalID: c.externalID, CustomerID: c.customerID,
+		Plan: string(c.plan), Status: c.status, CurrentPeriodEnd: c.periodEnd, UpdatedAt: b.now(),
+	}); err != nil {
+		return err
+	}
+
+	switch {
+	case paying(c.status):
+		return b.setPlan(ctx, c, c.plan)
+	case ended(c.status):
+		return b.setPlan(ctx, c, Free)
+	}
+
+	// In between (created, incomplete, authenticated): nothing is paid yet
+	// and nothing has ended, so the team's plan stays as it is.
+	return nil
+}
+
+// setPlan stores the plan a subscription entitles the team to. The audit log
+// gets a row when the plan really changed (a renewal changes nothing) and
+// when the change could not be stored. The provider did this, not a member,
+// so the system is the actor.
+func (b *Billing) setPlan(ctx context.Context, c change, to Plan) error {
+	from, known := "", false
+
+	if b.audit.Enabled() {
+		if t, ok, err := b.repo.TeamByID(ctx, c.teamID); err == nil && ok {
+			from, known = string(ParsePlan(t.Plan)), true
+		}
+	}
+
+	err := b.repo.SetTeamPlan(ctx, c.teamID, string(to))
+
+	e := Entry{
+		TeamID: c.teamID, Action: ActPlanChanged, TargetType: targetTeam, TargetID: idText(c.teamID),
+		Detail: Detail{Provider: c.provider},
+	}
+
+	switch {
+	case err != nil:
+		e.Outcome = OutcomeError
+		b.audit.Record(ctx, e)
+	case !known || from != string(to):
+		e.Detail.From, e.Detail.To = from, string(to)
+		b.audit.Record(ctx, e)
+	}
+
+	return err
+}
+
+// jsonID reads a field that Stripe sends as an ID string, or as the whole
+// object when it was expanded.
+func jsonID(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+
+	var o struct {
+		ID string `json:"id"`
+	}
+
+	_ = json.Unmarshal(raw, &o)
+
+	return o.ID
+}
+
+// team resolves the team an event is about: the ID we put in the metadata
+// at checkout, or else the subscription we already know. A team that does
+// not exist yields ok=false and the event is acknowledged without effect.
+func (b *Billing) team(ctx context.Context, provider, hint, externalID string) (teamID uint64, known store.Subscription, ok bool, err error) {
+	if externalID != "" {
+		var found bool
+
+		known, found, err = b.repo.SubscriptionByExternal(ctx, provider, externalID)
+		if err != nil {
+			return 0, known, false, err
+		}
+
+		if found {
+			return known.TeamID, known, true, nil
+		}
+	}
+
+	teamID, perr := strconv.ParseUint(hint, 10, 64)
+	if perr != nil || teamID == 0 {
+		return 0, known, false, nil
+	}
+
+	_, ok, err = b.repo.TeamByID(ctx, teamID)
+
+	return teamID, known, ok, err
+}
+
+type stripeSubscription struct {
+	ID               string            `json:"id"`
+	Customer         json.RawMessage   `json:"customer"`
+	Status           string            `json:"status"`
+	CurrentPeriodEnd int64             `json:"current_period_end"`
+	Metadata         map[string]string `json:"metadata"`
+	Items            struct {
+		Data []struct {
+			CurrentPeriodEnd int64 `json:"current_period_end"`
+			Price            struct {
+				ID string `json:"id"`
+			} `json:"price"`
+		} `json:"data"`
+	} `json:"items"`
+}
+
+func (b *Billing) stripeChange(ctx context.Context, kind string, object json.RawMessage) (change, bool, error) {
+	c := change{provider: Stripe}
+
+	switch kind {
+	case "checkout.session.completed":
+		var s struct {
+			ClientReferenceID string            `json:"client_reference_id"`
+			Subscription      json.RawMessage   `json:"subscription"`
+			Customer          json.RawMessage   `json:"customer"`
+			PaymentStatus     string            `json:"payment_status"`
+			Metadata          map[string]string `json:"metadata"`
+		}
+
+		if err := json.Unmarshal(object, &s); err != nil {
+			return c, false, httpx.BadRequest("malformed event")
+		}
+
+		c.externalID, c.customerID = jsonID(s.Subscription), jsonID(s.Customer)
+		if c.externalID == "" {
+			return c, false, nil // a one-off payment; not ours
+		}
+
+		hint := s.Metadata["team_id"]
+		if hint == "" {
+			hint = s.ClientReferenceID
+		}
+
+		teamID, known, ok, err := b.team(ctx, Stripe, hint, c.externalID)
+		if err != nil || !ok {
+			return c, false, err
+		}
+
+		c.teamID, c.plan, c.periodEnd = teamID, ParsePlan(s.Metadata["plan"]), known.CurrentPeriodEnd
+		c.status = "incomplete"
+
+		if s.PaymentStatus == "paid" || s.PaymentStatus == "no_payment_required" {
+			c.status = "active"
+		}
+
+	case "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted":
+		var s stripeSubscription
+		if err := json.Unmarshal(object, &s); err != nil || s.ID == "" {
+			return c, false, httpx.BadRequest("malformed event")
+		}
+
+		teamID, known, ok, err := b.team(ctx, Stripe, s.Metadata["team_id"], s.ID)
+		if err != nil || !ok {
+			return c, false, err
+		}
+
+		c.teamID, c.externalID, c.customerID, c.status = teamID, s.ID, jsonID(s.Customer), s.Status
+		if kind == "customer.subscription.deleted" {
+			c.status = "canceled"
+		}
+
+		// The price on the subscription is the truth about what was bought;
+		// the metadata and the stored row are fallbacks for an unknown price.
+		c.plan = ParsePlan(known.Plan)
+		if p := ParsePlan(s.Metadata["plan"]); SelfServe(p) {
+			c.plan = p
+		}
+
+		end := s.CurrentPeriodEnd
+
+		for _, it := range s.Items.Data {
+			if p, ok := b.plans[Stripe][it.Price.ID]; ok {
+				c.plan = p
+			}
+
+			if it.CurrentPeriodEnd > end {
+				end = it.CurrentPeriodEnd
+			}
+		}
+
+		if end > 0 {
+			c.periodEnd = time.Unix(end, 0).UTC()
+		}
+
+	default:
+		return c, false, nil
+	}
+
+	// An event that names no plan we sell must not hand out a paid plan.
+	if !SelfServe(c.plan) && paying(c.status) {
+		b.log.Errorf("billing: stripe subscription %s has no known plan; ignored", c.externalID)
+
+		return c, false, nil
+	}
+
+	return c, true, nil
+}
+
+func (b *Billing) razorpayChange(ctx context.Context, payload []byte) (change, bool, error) {
+	c := change{provider: Razorpay}
+
+	var ev struct {
+		Event   string `json:"event"`
+		Payload struct {
+			Subscription struct {
+				Entity struct {
+					ID         string          `json:"id"`
+					PlanID     string          `json:"plan_id"`
+					CustomerID string          `json:"customer_id"`
+					Status     string          `json:"status"`
+					CurrentEnd int64           `json:"current_end"`
+					Notes      json.RawMessage `json:"notes"`
+				} `json:"entity"`
+			} `json:"subscription"`
+		} `json:"payload"`
+	}
+
+	if err := json.Unmarshal(payload, &ev); err != nil {
+		return c, false, httpx.BadRequest("malformed event")
+	}
+
+	e := ev.Payload.Subscription.Entity
+	if !strings.HasPrefix(ev.Event, "subscription.") || e.ID == "" {
+		return c, false, nil
+	}
+
+	// Razorpay sends notes as an object, or as an empty array when unset.
+	notes := map[string]any{}
+	_ = json.Unmarshal(e.Notes, &notes)
+
+	hint, _ := notes["team_id"].(string)
+
+	teamID, known, ok, err := b.team(ctx, Razorpay, hint, e.ID)
+	if err != nil || !ok {
+		return c, false, err
+	}
+
+	c.teamID, c.externalID, c.customerID, c.status = teamID, e.ID, e.CustomerID, e.Status
+	c.plan = ParsePlan(known.Plan)
+
+	if p, ok := b.plans[Razorpay][e.PlanID]; ok {
+		c.plan = p
+	}
+
+	if e.CurrentEnd > 0 {
+		c.periodEnd = time.Unix(e.CurrentEnd, 0).UTC()
+	}
+
+	if !SelfServe(c.plan) && paying(c.status) {
+		b.log.Errorf("billing: razorpay subscription %s has no known plan; ignored", c.externalID)
+
+		return c, false, nil
+	}
+
+	return c, true, nil
+}

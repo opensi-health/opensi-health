@@ -1,0 +1,63 @@
+{{define "content"}}
+{{$d := .D}}
+<main class="wrap flex flex-col gap-7 pb-[72px] pt-8">
+<div id="directory" class="contents">
+<section class="flex max-w-[760px] flex-col gap-3">
+<h1 class="m-0 font-head text-[52px] font-medium leading-[1.08] tracking-[-0.02em]">{{tie $d.Heading}}</h1>
+<p class="m-0 text-lg leading-relaxed text-ink-3">{{$d.Lede}}</p>
+{{with $d.Query}}<p class="notice notice-warn m-0" role="status"><span>No service matches “{{.}}”. Check the spelling, pick one from the list below, or <a href="#suggest" class="text-degraded-fg underline hover:text-degraded-fg">tell us which one is missing</a>.</span></p>{{end}}
+</section>
+
+<section class="flex flex-wrap items-center justify-between gap-4">
+<div role="group" aria-label="Category" class="flex flex-wrap gap-2">
+{{range $d.Tabs}}<a href="{{.URL}}" class="chip" {{if .On}}aria-current="true"{{end}} hx-get="{{.URL}}" hx-select="#directory" hx-target="#directory" hx-swap="outerHTML" hx-push-url="true">{{.Label}}</a>{{end}}
+</div>
+<div class="flex flex-wrap gap-[18px] text-[13px] text-sub">
+{{if $d.AnyM}}<span class="flex items-center gap-1.5"><span class="tag bg-tint text-accent-dark">M</span>Measured by us</span>{{end}}
+{{if $d.AnyO}}<span class="flex items-center gap-1.5"><span class="tag bg-official-bg text-official-fg">O</span>Official status page</span>{{end}}
+{{if $d.AnyR}}<span class="flex items-center gap-1.5"><span class="tag bg-crowd-bg text-crowd-fg">R</span>User reports in the last 24 hours</span>{{end}}
+</div>
+</section>
+
+<section id="live" class="grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(340px, 1fr))"{{template "live" .}}>
+{{range $d.Items}}{{template "service-row" .}}{{end}}
+</section>
+
+{{/* Providers with no source of a status. They are not tiles of #live: a
+     tile is a status, and #live is what is counted. */}}
+{{with $d.Soon}}<section id="coming-soon" class="flex flex-col gap-3">
+<h2 class="h2">Coming soon</h2>
+<p class="m-0 text-[15px] text-sub">We have no status source for these yet.</p>
+<div class="grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(340px, 1fr))">
+{{range .}}<a href="/status/{{.Def.Slug}}" class="flex min-h-[76px] items-center justify-between gap-3.5 rounded-[18px] border border-line bg-surface px-5 py-[18px] text-ink no-underline hover:text-ink"><span class="text-[17px] font-medium">{{.Def.FullName}}</span><span class="pill pill-tint">Coming soon</span></a>
+{{end}}</div>
+</section>{{end}}
+</div>
+
+<section id="suggest" class="flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-tint px-8 py-7">
+<div class="flex flex-col gap-1.5">
+<h2 class="h2">Missing a tool you rely on?</h2>
+<p class="m-0 text-base text-ink-2">Tell us which one. We keep a list of what people ask for.</p>
+</div>
+{{if $d.Suggested}}
+<span class="pill pill-lg pill-ok" role="status">Thanks, we’ve got it</span>
+{{else}}
+<form method="post" action="/suggest" class="m-0 flex flex-[1_1_420px] flex-wrap gap-2.5">
+<label for="suggest-name" class="sr">Service name</label>
+<input id="suggest-name" name="name" required maxlength="120" placeholder="Service name"{{with $d.Query}} value="{{.}}"{{end}} class="input flex-[1_1_160px] !bg-surface">
+<label for="suggest-url" class="sr">Link (optional)</label>
+<input id="suggest-url" name="url" type="url" maxlength="500" placeholder="https://… (optional)" class="input flex-[1_1_180px] !bg-surface">
+<button type="submit" class="btn">Suggest a service</button>
+</form>
+{{end}}
+</section>
+{{with $d.Checks}}
+<section id="down-checks" class="flex flex-col gap-3">
+<h2 class="m-0 font-head text-[22px] font-medium">Is it down?</h2>
+<div class="flex flex-wrap gap-2.5">
+{{range .}}<a href="{{.URL}}" class="chip">{{.Name}}</a>{{end}}
+</div>
+</section>
+{{end}}
+</main>
+{{end}}

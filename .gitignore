@@ -1,0 +1,7 @@
+.local/
+/opensi
+/bin/
+configs/.env
+configs/.local.env
+node_modules/
+sandbox.json

@@ -1,0 +1,59 @@
+{{define "content"}}
+{{$f := .D.F}}{{$p := .D.Profile}}
+<main class="mx-auto flex max-w-[820px] flex-col gap-4 px-6 pb-[72px] pt-8">
+<h1 class="h1">{{tie .D.Heading}}</h1>
+<p class="lead">{{.D.Lead}}</p>
+<div class="prose-page flex flex-col gap-3">
+<p>{{.D.Today}} We cover Super Intelligence services: model APIs, gateways, inference platforms, apps and tools, and media and infrastructure services.</p>
+<h2>{{if .D.Crowd}}Three{{else}}Two{{end}} signals, always labelled</h2>
+<ul>
+<li><strong>Measured:</strong> our own real calls to a provider’s models. In the directory a service whose models we call carries the tag M. A check that a provider’s API server answers is not a measurement of the service: it runs no model, so it carries no M, and its figure is shown as “API endpoint answered”, never as uptime.</li>
+<li><strong>Official:</strong> what the provider’s own status page says. It is shown beside our measurement. In the directory it is the tag O.</li>
+<li><strong>When we have both:</strong> the headline is the worse of the two. A problem that the provider reports is shown even when our calls are answered, and a problem we measure is shown even when the provider’s page reports none. The service’s page says in one sentence what each of them says.</li>
+{{if .D.Crowd}}<li><strong>User reports:</strong> people pressing “I’m having a problem”. A spike raises a flag; it never declares an outage on its own. A spike is at least {{$f.SpikeMin}} reports in an hour and {{$f.SpikeFactor}} times the 7-day average for that hour.</li>{{end}}
+</ul>
+<h2>What a probe is</h2>
+<ul>
+<li><strong>Liveness:</strong> a request to the provider’s models-list endpoint. It uses no tokens and answers one question: is the API reachable?</li>
+<li><strong>Inference:</strong> a streaming request with the prompt <code>{{$f.Prompt}}</code>, at most {{$f.MaxTokens}} output tokens{{if $f.RaisedLimit}} ({{$f.RaisedLimit}} for models that reason before they answer){{end}}. We time the first content token (time to first token), read until the reply is complete, and pass the probe only if the reply contains <code>{{$f.Expect}}</code>.</li>
+<li><strong>Website check:</strong> a request for a public page of a service we do not call, such as an app. It shows that the site answers, not that the product works, so it is not a signal. It is a note on the service’s own page and it never decides a status, whether the check passes or fails. A service with a website check and nothing else has no status and no uptime figure. The directory lists it apart as “Coming soon”, and it is not on the board or in a report until it has a status page we can read or we call it.</li>
+<li>Every probe has a {{$f.Timeout}} timeout. A check that runs more often than every {{$f.SparseFrom}} is not retried: its next regular call comes soon, and a retry would hide exactly the failures we are here to see. A model check set to run every {{$f.SparseFrom}} or less often is the exception, because one failed call must not be the answer for the day: after a failed call it is tried again after {{$f.Retries}}, then waits for its next regular call. A good answer, or an answer about our own key, ends the retries.</li>
+<li>At most {{$f.PerHost}} requests are in flight to any one host, and probes are spread across each minute so they never arrive in a burst.</li>
+</ul>
+<h2>How often</h2>
+{{$burst := and $f.Burst (not (and (sparse $p.Inference.D) (sparse $p.Flagship.D)))}}
+{{if .D.Calls}}<p>We check API reachability {{every $p.Liveness.D}}{{if $p.Inference.D}}, a small model {{every $p.Inference.D}}{{end}}{{if $p.Flagship.D}}, a flagship model {{every $p.Flagship.D}}{{end}}, official status pages {{every $p.Official.D}} and website checks {{every $p.HTTP.D}}.{{if $burst}} When an API check or a model call fails, an official page reports an incident, or user reports spike, we call that service’s models every {{$f.Burst}} until {{$f.Quiet}} pass without a new trigger.{{end}} At {{$f.ThrottleAt}} of the daily budget the intervals between model calls double, and no call starts that could take the day past its budget.</p>
+{{else}}{{/* No model call runs here (I12, I18): the model schedule is a plan,
+     and it is said under its own heading. */}}<p>We read official status pages {{every $p.Official.D}} and run website checks {{every $p.HTTP.D}}.{{if .D.Reached}} Where we hold a provider’s key we check {{every $p.Liveness.D}} that its API server answers.{{end}} No model calls run today.</p>
+<h3>Planned</h3>
+<p>Once we call a provider’s models, a small model is called {{every $p.Inference.D}} and a flagship model {{every $p.Flagship.D}}.{{if $burst}} When an API check or a model call fails, an official page reports an incident, or user reports spike, that service’s models will be called every {{$f.Burst}} until {{$f.Quiet}} pass without a new trigger.{{end}} At {{$f.ThrottleAt}} of the daily budget the intervals between model calls double, and no call starts that could take the day past its budget.</p>
+{{end}}<h2 id="statuses" class="scroll-mt-6">What the statuses mean</h2>
+<ul>
+<li><strong>Operational:</strong> at least {{$f.Operational}} of calls in the last {{$f.Window}} succeeded, and p95 first-token time is at most {{$f.LatencyFactor}} times the 7-day baseline.</li>
+<li><strong>Degraded:</strong> {{$f.Degraded}} to {{$f.Operational}} success, or p95 above {{$f.LatencyFactor}} times the baseline, or more than {{$f.BadReplies}} wrong replies.</li>
+<li><strong>Partial outage:</strong> {{$f.Partial}} to {{$f.Degraded}} success, or only some models or regions failing.</li>
+<li><strong>Major outage:</strong> under {{$f.Partial}} success for {{$f.MajorStreak}} consecutive windows. Under {{$f.Partial}} for fewer windows shows Partial outage, and a service is in Major outage only when every model we call is.</li>
+</ul>
+<p>A window needs at least {{$f.MinFailures}} failed calls before its success rate counts: one failed call alone never changes a status. A window only counts as a new bad window when it contains a result we have not counted before; one failed call is never counted three times. With liveness data alone we can say Operational or Major outage, never Degraded: judging latency needs real inference. The latency rule needs a baseline first: {{$f.BaselineCalls}} calls over {{$f.BaselineHours}} hours of history. Until then a model is judged on success alone.</p>
+<p>Uptime is the share of our model calls that succeeded. “Errors” is the rest. Where we only check that the API server answers, the figure is the share of those checks it answered, and it is called that.</p>
+<h2>Incidents and lead time</h2>
+<p>An incident opens after {{$f.OpenAfter}} consecutive bad windows and resolves after {{$f.ResolveAfter}} of operational checks. For a service we do not call, the incident opens from the provider’s status page and says so. If the provider’s status page acknowledges a problem while our incident is open, we record when, and the difference is the lead time. If the provider backdates its incident to before our detection, we claim no lead.</p>
+<h2>What we do not count</h2>
+<ul>
+<li>A {{$f.OursCodes}} answer on our own key is our problem, not the provider’s. Those results are left out of success rates, and a model we cannot call for that reason shows no figure at all.</li>
+<li>If our own scheduler stops, every page says “Monitoring degraded” instead of blaming providers.</li>
+<li>A service or model we have no data for is not shown. It appears with its first result. A service we hold no API key for can still appear through its official page and user reports.</li>
+<li>A check that could not be judged is left out of success rates: the provider refused our request as malformed, or a model that reasons before it answers used the whole output limit thinking. Neither says the provider is down.</li>
+</ul>
+<h2>Limits you should know</h2>
+<ul>
+<li>We measure from {{$f.Regions}}. Your region may differ.</li>
+<li>A very short answer says nothing about long generations, tool use or rate limits on your account.</li>
+<li>Hourly and daily latency figures are built from per-minute percentiles: the p95 of an hour is the 95th percentile of its minutes’ p95 values, weighted by the number of calls. That is good for a chart, not a substitute for raw data.</li>
+{{if .S.Drift}}<li>Quality drift uses deterministic graders on a fixed set of {{$f.DriftTasks}} tasks. It detects change, not “intelligence”.</li>{{end}}
+<li>Providers whose terms forbid published benchmarks are excluded from comparisons and rankings.</li>
+</ul>
+{{if .S.Sample}}<p>Data marked “Sample data” is generated, not measured, or is measured data shown beside generated history.</p>{{end}}
+</div>
+</main>
+{{end}}

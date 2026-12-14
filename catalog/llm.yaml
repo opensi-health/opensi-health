@@ -1,0 +1,288 @@
+# LLM APIs. Each `monitors:` entry becomes one liveness monitor (the models
+# list, no tokens) plus one inference monitor per model. A monitor whose
+# key_env is unset is shown as "Not monitored" and makes no calls.
+#
+# A provider is one service. Its app is not a second one: `also:` lists the
+# products people ask about by name, each with an address of its own
+# (/is-chatgpt-down) that shows the provider's one status. A status page is
+# read once, whole, for everything it covers.
+#
+# What was checked, and what is a best guess, is recorded per field in
+# docs/DECISIONS-catalog.md.
+
+- slug: openai
+  name: OpenAI
+  short: OpenAI API
+  product: OpenAI API and ChatGPT
+  category: llm-api
+  aliases: [openai-api, gpt, gpt-api, chat-gpt, chatgpt-app, chat-openai]
+  also:
+    - { slug: chatgpt, name: ChatGPT }
+  official: { format: incidentio, url: "https://status.openai.com/api/v2/summary.json", page: "https://status.openai.com" }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://api.openai.com/v1"
+      key_env: OPENAI_API_KEY
+      models:
+        - { id: gpt-6-luna, tier: cheap, name: GPT-6 Luna }
+        - { id: gpt-6-astra, tier: flagship, name: GPT-6 Astra }
+
+- slug: anthropic
+  name: Anthropic
+  short: Claude API
+  product: Claude API and claude.ai
+  category: llm-api
+  aliases: [claude-api, anthropic-api, claude-ai, claude-app, claudeai]
+  also:
+    - { slug: claude, name: Claude }
+  # The page also covers Claude Code, the Microsoft 365 add-in, the apps'
+  # purchases and more. Only incidents on these two components, or on none
+  # named, count against this service; the rest are listed as another
+  # Anthropic product's. Claude Code has its own entry in apps.yaml.
+  official:
+    format: statuspage
+    url: "https://status.claude.com/api/v2/summary.json"
+    page: "https://status.claude.com"
+    components: ["Claude API (api.anthropic.com)", "claude.ai"]
+  monitors:
+    - kind: llm.anthropic
+      base_url: "https://api.anthropic.com"
+      key_env: ANTHROPIC_API_KEY
+      models:
+        # Once a day: the shipped budget ($0.00004) pays for one Haiku check
+        # and its three retries, so the pages can say exactly what runs.
+        - { id: claude-haiku-5-5, tier: cheap, thinking: disabled, name: Claude Haiku 5.5, every: 24h }
+        - { id: claude-sonnet-5-5, tier: standard, name: Claude Sonnet 5.5 }
+        - { id: claude-opus-5-5, tier: standard, name: Claude Opus 5.5 }
+        - { id: claude-fable-5-2, tier: flagship, name: Claude Fable 5.2 }
+
+# No `official:` here on purpose: Google publishes Gemini API status only as
+# an HTML page, and the Google Cloud and Workspace feeds cover every product.
+- slug: gemini-api
+  name: Google Gemini
+  short: Gemini API
+  product: Gemini API and the Gemini app
+  category: llm-api
+  aliases: [google-gemini, google-ai, google-ai-studio, gemini-app, google-gemini-app, bard]
+  also:
+    - { slug: gemini, name: Gemini }
+  monitors:
+    - kind: llm.gemini
+      base_url: "https://generativelanguage.googleapis.com/v1beta"
+      key_env: GEMINI_API_KEY
+      models:
+        - { id: gemini-3.5-flash-lite, tier: cheap, name: Gemini 3.5 Flash-Lite }
+        - { id: gemini-3.1-pro-preview, tier: flagship, max_tokens: 256, name: Gemini 3.1 Pro }
+
+# The endpoint is the operator's own resource and the model IDs are the
+# operator's deployment names; both differ per Azure subscription.
+- slug: azure-openai
+  name: Azure OpenAI
+  short: Azure OpenAI
+  product: Azure OpenAI Service
+  category: llm-api
+  aliases: [azure-open-ai, azure-ai, azure]
+  official: { format: rss, url: "https://azure.status.microsoft/en-us/status/feed/", page: "https://azure.status.microsoft/en-us/status" }
+  monitors:
+    - kind: llm.openai
+      base_url_env: AZURE_OPENAI_ENDPOINT
+      key_env: AZURE_OPENAI_API_KEY
+      auth: api-key
+      models:
+        - { id: gpt-6-luna, tier: cheap, name: GPT-6 Luna }
+        - { id: gpt-6-astra, tier: flagship, name: GPT-6 Astra }
+
+- slug: bedrock
+  name: AWS Bedrock
+  short: AWS Bedrock
+  product: Amazon Bedrock
+  category: llm-api
+  aliases: [aws-bedrock, amazon-bedrock]
+  official: { format: rss, url: "https://status.aws.amazon.com/rss/bedrock-us-east-1.rss", page: "https://health.aws.amazon.com/health/status" }
+  monitors:
+    - kind: llm.bedrock
+      key_env: AWS_ACCESS_KEY_ID
+      region_env: AWS_REGION
+      models:
+        - { id: "amazon.nova-micro-v1:0", tier: cheap, name: Amazon Nova Micro }
+        - { id: anthropic.claude-opus-5-5, tier: flagship, name: Claude Opus 5.5 }
+
+# No `official:`: status.mistral.ai (Rootly) offers updates by email and SMS
+# only, with no feed or JSON, and answers non-browser clients with a
+# Cloudflare challenge (HTTP 403), so a probe could never read it. Checked
+# again 12 Dec 2026.
+- slug: mistral
+  name: Mistral AI
+  short: Mistral
+  product: Mistral API
+  category: llm-api
+  aliases: [mistral-ai, mistralai, mistral-api]
+  monitors:
+    - kind: llm.openai
+      base_url: "https://api.mistral.ai/v1"
+      key_env: MISTRAL_API_KEY
+      models:
+        - { id: mistral-small-4-0-26-03, tier: cheap, name: Mistral Small 4 }
+        - { id: mistral-medium-3-5-26-04, tier: flagship, name: Mistral Medium 3.5 }
+
+- slug: groq
+  name: Groq
+  short: Groq
+  product: GroqCloud API
+  category: llm-api
+  aliases: [groqcloud, groq-cloud, groq-api]
+  official: { format: incidentio, url: "https://groqstatus.com/api/v2/summary.json", page: "https://groqstatus.com" }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://api.groq.com/openai/v1"
+      key_env: GROQ_API_KEY
+      models:
+        - { id: llama-3.1-8b-instant, tier: cheap, name: Llama 3.1 8B }
+        - { id: llama-3.3-70b-versatile, tier: flagship, name: Llama 3.3 70B }
+
+- slug: deepseek
+  name: DeepSeek
+  short: DeepSeek
+  product: DeepSeek API
+  category: llm-api
+  aliases: [deep-seek, deepseek-api]
+  official: { format: rss, url: "https://status.deepseek.com/history.rss", page: "https://status.deepseek.com" }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://api.deepseek.com"
+      key_env: DEEPSEEK_API_KEY
+      models:
+        - { id: deepseek-flash, tier: cheap, max_tokens: 256, name: DeepSeek V4.1 Flash }
+        - { id: deepseek-v4-pro, tier: flagship, max_tokens: 256, name: DeepSeek V4 Pro }
+
+- slug: xai
+  name: xAI
+  short: Grok API
+  product: xAI API
+  category: llm-api
+  aliases: [x-ai, grok-api]
+  also:
+    - { slug: grok, name: Grok }
+  # status.x.ai is shared with Cursor ("Grok Build"); only "Grok API" is this.
+  official: { format: rss, url: "https://status.x.ai/feed.xml#component=Grok%20API", page: "https://status.x.ai" }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://api.x.ai/v1"
+      key_env: XAI_API_KEY
+      models:
+        - { id: grok-4.3, tier: cheap, name: Grok 4.3 }
+        - { id: grok-4.7, tier: flagship, name: Grok 4.7 }
+
+# Probed through Cohere's OpenAI-compatible endpoint, not its native v2 API.
+- slug: cohere
+  name: Cohere
+  short: Cohere
+  product: Cohere API
+  category: llm-api
+  aliases: [cohere-api, cohere-ai]
+  official: { format: incidentio, url: "https://status.cohere.com/api/v2/summary.json", page: "https://status.cohere.com" }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://api.cohere.ai/compatibility/v1"
+      key_env: COHERE_API_KEY
+      models:
+        - { id: command-r7b-12-2024, tier: cheap, name: Command R7B }
+        - { id: command-a-plus-05-2026, tier: flagship, max_tokens: 256, name: Command A+ }
+
+- slug: together
+  name: Together AI
+  short: Together AI
+  product: Together API
+  category: llm-api
+  aliases: [together-ai, togetherai]
+  official: { format: rss, url: "https://status.together.ai/feed.rss", page: "https://status.together.ai" }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://api.together.xyz/v1"
+      key_env: TOGETHER_API_KEY
+      models:
+        - { id: meta-llama/Llama-3.3-70B-Instruct-Turbo, tier: cheap, name: Llama 3.3 70B Turbo }
+        - { id: deepseek-ai/DeepSeek-V4-Pro-0813, tier: flagship, max_tokens: 256, name: DeepSeek V4 Pro }
+
+- slug: fireworks
+  name: Fireworks AI
+  short: Fireworks
+  product: Fireworks API
+  category: llm-api
+  aliases: [fireworks-ai, fireworksai]
+  # Fireworks files an incident per model it serves ("Service Degradation for
+  # <model>"): one model's incident makes the service degraded at most.
+  official: { format: incidentio, url: "https://status.fireworks.ai/api/v2/summary.json", page: "https://status.fireworks.ai", per_model_incidents: true }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://api.fireworks.ai/inference/v1"
+      key_env: FIREWORKS_API_KEY
+      models:
+        - { id: accounts/fireworks/models/glm-5p3-flash, tier: cheap, name: GLM 5.3 Flash }
+        - { id: accounts/fireworks/models/kimi-k3, tier: flagship, max_tokens: 256, name: Kimi K3 }
+
+- slug: cerebras
+  name: Cerebras
+  short: Cerebras
+  product: Cerebras Inference
+  category: llm-api
+  aliases: [cerebras-ai, cerebras-inference]
+  official: { format: statuspage, url: "https://status.cerebras.ai/api/v2/summary.json", page: "https://status.cerebras.ai" }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://api.cerebras.ai/v1"
+      key_env: CEREBRAS_API_KEY
+      models:
+        - { id: qwen-3.8-27b, tier: cheap, name: Qwen 3.8 27B }
+        - { id: gpt-oss-120b, tier: flagship, name: GPT-OSS 120B }
+
+# Perplexity has no models list: GET /models is a 404, so the liveness
+# monitor fails by design until liveness can be switched off per service.
+# The slug stays perplexity-api so that its URLs and stored rows keep working.
+- slug: perplexity-api
+  name: Perplexity
+  short: Perplexity API
+  product: Sonar API and the Perplexity app
+  category: llm-api
+  aliases: [sonar, sonar-api, pplx-api, perplexity-ai, perplexity-app, pplx]
+  also:
+    - { slug: perplexity, name: Perplexity }
+  official: { format: incidentio, url: "https://status.perplexity.com/api/v2/summary.json", page: "https://status.perplexity.com" }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://api.perplexity.ai"
+      liveness: false   # Perplexity has no models-list endpoint (/models is 404)
+      key_env: PERPLEXITY_API_KEY
+      models:
+        - { id: sonar, tier: cheap, max_tokens: 16, name: Sonar }
+        - { id: sonar-pro, tier: flagship, max_tokens: 16, name: Sonar Pro }
+
+# No `official:`: Alibaba Cloud has no machine-readable status for Model Studio.
+- slug: qwen
+  name: Alibaba Qwen
+  short: Qwen
+  product: Alibaba Cloud Model Studio
+  category: llm-api
+  aliases: [alibaba-qwen, dashscope, tongyi, qwen-api]
+  monitors:
+    - kind: llm.openai
+      base_url: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+      key_env: DASHSCOPE_API_KEY
+      models:
+        - { id: qwen-turbo, tier: cheap, name: Qwen Turbo }
+        - { id: qwen3.8-max, tier: flagship, max_tokens: 256, name: Qwen 3.8 Max }
+
+- slug: kimi
+  name: Moonshot Kimi
+  short: Kimi
+  product: Kimi API
+  category: llm-api
+  aliases: [moonshot, moonshot-ai, moonshot-kimi, kimi-api]
+  official: { format: statuspage, url: "https://status.moonshot.cn/api/v2/summary.json", page: "https://status.moonshot.cn" }
+  monitors:
+    - kind: llm.openai
+      base_url: "https://api.moonshot.ai/v1"
+      key_env: MOONSHOT_API_KEY
+      models:
+        - { id: kimi-k2.6, tier: cheap, max_tokens: 256, name: Kimi K2.6 }
+        - { id: kimi-k3, tier: flagship, max_tokens: 256, name: Kimi K3 }

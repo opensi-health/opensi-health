@@ -1,0 +1,268 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Fonts are served from our own origin: no third-party request, and the site
+   renders the same with no network. */
+@font-face { font-family: "DM Sans"; font-style: normal; font-weight: 400 600; font-display: swap; src: url("/static/fonts/dmsans.woff2") format("woff2"); }
+@font-face { font-family: "Outfit"; font-style: normal; font-weight: 400 600; font-display: swap; src: url("/static/fonts/outfit.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Outfit"; font-style: normal; font-weight: 400 600; font-display: swap; src: url("/static/fonts/outfit-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400 500; font-display: swap; src: url("/static/fonts/jetbrainsmono.woff2") format("woff2"); }
+
+@layer base {
+  body { @apply m-0 bg-ground font-body text-ink antialiased; }
+  a { @apply text-accent; }
+  a:hover { @apply text-accent-dark; }
+  input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid #2F6B5E; outline-offset: 3px;
+  }
+  summary { list-style: none; cursor: pointer; }
+
+  /* A search box with its own list of suggestions (site.js). The ring is
+     on the whole box, not on the text field inside it, and the browser's
+     own arrow and list are off: the list under the box replaces them. */
+  .combo { position: relative; }
+  .combo:focus-within { border-color: #2F6B5E; box-shadow: 0 0 0 3px rgba(47, 107, 94, 0.18); }
+  .combo input:focus-visible { outline: none; }
+  .combo input::-webkit-calendar-picker-indicator { display: none !important; }
+  .combo-list { @apply absolute left-0 right-0 top-full z-30 m-0 mt-2 max-h-[320px] list-none overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 text-left shadow-card; }
+  .combo-list li { @apply cursor-pointer rounded-xl px-3.5 py-2.5 text-[15px] text-ink; }
+  .combo-list li:hover, .combo-list li[aria-selected="true"] { @apply bg-ground; }
+  summary::-webkit-details-marker { display: none; }
+}
+
+@keyframes breathe { 0%, 100% { transform: scale(1); opacity: .55; } 50% { transform: scale(1.9); opacity: 0; } }
+
+@layer components {
+  /* The slow "breathing" status dot. */
+  .breathe { animation: breathe 4.5s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .breathe { animation: none; } }
+
+  .wrap { @apply mx-auto w-full max-w-page px-6; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* Layout helpers used by the signed-in pages. */
+  .stack { @apply flex flex-col gap-6; }
+  .row { @apply flex flex-wrap items-center gap-3; }
+  .grid-cards { @apply grid gap-4; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+
+  /* Surfaces. */
+  .card { @apply rounded-3xl border border-line bg-surface p-7; }
+  .card-dark { @apply rounded-3xl bg-night p-7 text-night-text; }
+  .card-tint { @apply rounded-3xl bg-tint p-7; }
+  .tile { @apply flex flex-col gap-1.5 rounded-[20px] border border-line bg-surface p-[22px]; }
+
+  /* Type. */
+  .h1 { @apply m-0 font-head text-[46px] font-medium leading-[1.08] tracking-[-0.02em]; }
+  .h2 { @apply m-0 font-head text-2xl font-medium; }
+  .h3 { @apply m-0 font-head text-lg font-medium; }
+  .lead { @apply m-0 text-lg leading-relaxed text-ink-3; }
+  .muted { @apply text-sub; }
+  /* The "(as posted)" after an incident's duration, and the line that explains it. */
+  .dur-src { @apply whitespace-nowrap text-sub; }
+  .mono { @apply font-mono; }
+  .eyebrow { @apply text-[13px] uppercase tracking-[0.14em] text-sub; }
+  .prose-page p, .prose-page li { @apply text-base leading-[1.65] text-ink-3; }
+  .prose-page h2 { @apply mb-2 mt-8 font-head text-2xl font-medium text-ink; }
+  .prose-page h3 { @apply mb-1 mt-5 font-head text-lg font-medium text-ink; }
+  .prose-page ul, .prose-page ol { @apply flex flex-col gap-2 pl-5; }
+  .prose-page ul { list-style: disc; }
+  .prose-page ol { list-style: decimal; }
+  .prose-page code { @apply rounded-md bg-tint px-1.5 py-0.5 font-mono text-[13px] text-accent-dark; }
+
+  /* Controls: every one is at least 44px tall. */
+  .btn { @apply inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-full border-0 bg-night px-[22px] text-[15px] font-medium text-white no-underline; font-family: inherit; }
+  .btn:hover { @apply text-white opacity-90; }
+  .btn-accent { @apply inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-full border-0 bg-accent px-[22px] text-[15px] font-medium text-white no-underline; font-family: inherit; }
+  .btn-accent:hover { @apply bg-accent-dark text-white; }
+  .btn-ghost { @apply inline-flex min-h-[46px] cursor-pointer items-center justify-center rounded-full border border-line-strong bg-transparent px-5 text-[15px] text-ink no-underline; font-family: inherit; }
+  .btn-ghost:hover { @apply bg-ground text-ink; }
+  .btn-danger { @apply inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-major-bg bg-transparent px-4 text-[14px] text-major-fg no-underline; font-family: inherit; }
+  .btn-danger:hover { @apply bg-major-bg; }
+  .input, .select { @apply min-h-[48px] w-full rounded-full border border-line bg-ground px-5 text-base text-ink; font-family: inherit; }
+  .label { @apply text-[13px] font-medium text-sub; }
+  .field { @apply flex min-w-[220px] flex-1 flex-col gap-1.5; }
+  .seg { @apply flex gap-1.5 rounded-full bg-ground p-1; }
+  .seg a { @apply inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm text-sub no-underline; }
+  .seg a[aria-current="true"] { @apply bg-surface text-ink shadow-seg; }
+  .chip { @apply inline-flex min-h-[44px] items-center rounded-full border border-line bg-surface px-[18px] text-[15px] text-ink-2 no-underline; }
+  .chip[aria-current="true"] { @apply border-night bg-night text-white; }
+
+  /* Status pills. Colour is never the only signal: the label is always there. */
+  .pill { @apply inline-flex items-center gap-2 whitespace-nowrap rounded-full px-[11px] py-[5px] text-xs font-medium; }
+  .pill-lg { @apply px-3.5 py-2 text-[15px]; }
+  .pill-ok, .pill-operational { @apply bg-ok-bg text-ok-fg; }
+  .pill-degraded { @apply bg-degraded-bg text-degraded-fg; }
+  .pill-partial, .pill-partial-outage { @apply bg-partial-bg text-partial-fg; }
+  .pill-major, .pill-major-outage { @apply bg-major-bg text-major-fg; }
+  .pill-nodata, .pill-no-data { @apply bg-nodata-bg text-nodata-fg; }
+  .pill-tint { @apply bg-tint text-accent-dark; }
+  .tag { @apply rounded-md px-[7px] py-0.5 font-mono text-[11px]; }
+
+  .dot-operational { @apply bg-ok; } .dot-degraded { @apply bg-degraded; } .dot-partial-outage { @apply bg-partial; }
+  .dot-major-outage { @apply bg-major; } .dot-no-data { @apply bg-nodata; }
+  .bar-operational { @apply bg-ok-bar; } .bar-degraded { @apply bg-degraded-bar; } .bar-partial-outage { @apply bg-partial-bar; }
+  .bar-major-outage { @apply bg-major-bar; } .bar-no-data { @apply bg-nodata-bar; }
+  .text-st-operational { @apply text-ok; } .text-st-degraded { @apply text-degraded; } .text-st-partial-outage { @apply text-partial; }
+  .text-st-major-outage { @apply text-major; } .text-st-no-data { @apply text-nodata; }
+
+  /* Tables. */
+  /* Positioned, so that what is placed absolutely inside a wide table (the
+     text for screen readers) scrolls with the table and does not widen the
+     page. */
+  .table-wrap { @apply relative overflow-x-auto; }
+  .table { @apply w-full min-w-[640px] border-collapse text-[15px]; }
+  .table th { @apply px-2 py-3 text-left text-[13px] font-medium text-sub; }
+  .table td { @apply border-t border-line-soft px-2 py-4; }
+  .table .num { @apply text-right font-mono; }
+
+  .notice { @apply flex items-center gap-3 rounded-2xl px-5 py-4 text-base; }
+  .notice-ok { @apply bg-ok-bg text-ok-fg; }
+  .notice-warn { @apply bg-degraded-bg text-degraded-fg; }
+  .code { @apply overflow-x-auto whitespace-nowrap rounded-[14px] bg-night px-[18px] py-4 font-mono text-[13px] leading-relaxed text-night-code; }
+  pre.code { white-space: pre; }
+  .kv { @apply grid gap-x-6 gap-y-2 text-[15px]; grid-template-columns: max-content 1fr; }
+  .kv dt { @apply text-sub; }
+  .kv dd { @apply m-0; }
+
+  /* Instant tooltip. The native title attribute waits a second or more
+     before it shows; this appears the moment the pointer (or a tap) lands. */
+  .tip { position: relative; }
+  .tip:hover::after, .tip:focus-visible::after {
+    content: attr(data-tip);
+    position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+    z-index: 20; white-space: nowrap; pointer-events: none;
+    @apply rounded-lg bg-night px-2.5 py-1.5 font-body text-xs font-normal text-white shadow-seg;
+  }
+  .tip:hover { filter: brightness(0.92); }
+  .tip-l:hover::after { left: 0; transform: none; }
+  /* A tooltip inside a table. The card of a table scrolls sideways, and what
+     scrolls also cuts: a tooltip on one line ran out of the card and lost
+     its end. In a table it wraps, and static/site.js moves it sideways
+     (--tip-x, from the tag's left edge) or under its tag (tip-under) so that
+     it lies in the part of the card that is on screen. Without the script
+     it opens above its tag, to the right. */
+  .table-wrap .tip:hover::after, .table-wrap .tip:focus-visible::after {
+    left: var(--tip-x, 0px); right: auto; transform: none;
+    width: max-content; max-width: min(260px, var(--tip-max, 260px)); white-space: normal; line-height: 1.35;
+  }
+  .table-wrap .tip-under:hover::after, .table-wrap .tip-under:focus-visible::after { bottom: auto; top: calc(100% + 8px); }
+
+  /* A board tile answers the pointer: it lifts and its edge takes the accent.
+     The tooltip does the talking, so the tile is not dimmed like a tag. */
+  .board-chip, .service-row { transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease; }
+  .board-chip:hover, .board-chip:focus-visible, .service-row:hover, .service-row:focus-visible { @apply border-accent shadow-card; transform: translateY(-2px); filter: none; z-index: 5; }
+  @media (prefers-reduced-motion: reduce) {
+    .board-chip, .service-row { transition: none; }
+    .board-chip:hover, .board-chip:focus-visible, .service-row:hover, .service-row:focus-visible { transform: none; }
+  }
+  /* The answer to the hero's alerts form takes the place of the form: the
+     same height, a label beside the form gone. Nothing below it moves. The
+     answer may run to two lines, which the tight leading fits in 44px. */
+  #hero-alerts .notice { @apply m-0 w-full rounded-full px-4 py-1 text-[14px] leading-tight; min-height: 44px; }
+  #hero-alerts .notice a, .service-alerts .notice a { @apply text-ok-fg underline; }
+  #hero-alerts:has(.notice) > span { display: none; }
+  #hero-alerts:has(.notice) #waitlist-alerts { flex: 1 1 100%; }
+  /* The hero's form is a line of its own under the words that ask. */
+  #hero-alerts #waitlist-alerts { flex: 1 1 100%; }
+  /* The alerts form of one service, on its status page and its "is it
+     down" page, keeps its line the same way. So does the form at the foot
+     of the incident pages and on the "not here" page. */
+  .service-alerts .notice { @apply m-0 w-full rounded-full px-4 py-1 text-[14px] leading-tight; min-height: 44px; }
+  .service-alerts:has(.notice) > span { display: none; }
+  .service-alerts:has(.notice) > div { flex: 1 1 100%; }
+  /* In a narrow column (the "not here" page) the words would be squeezed
+     into four lines beside the form, and the bar would shrink when the
+     answer arrives. There the words take their own line, the form the
+     next, and the answer takes the form's line while the words stay. */
+  .alerts-stack .service-alerts > span { flex: 1 1 100%; }
+  .alerts-stack .service-alerts:has(.notice) > span { display: block; }
+
+  /* A directory tile holds the M, O and R tags, each with a tooltip of its
+     own: over a tag only the tag speaks. */
+  .service-row:has(.tag:hover)::after { display: none; }
+  .tip-r:hover::after { left: auto; right: 0; transform: none; }
+
+  /* Chart hover (static/charts.js). The overlay is hidden until the pointer
+     is over the chart. */
+  .chart { position: relative; cursor: crosshair; touch-action: pan-y; }
+  .chart > svg { display: block; }
+  .chart-line, .chart-dot, .chart-tip { position: absolute; pointer-events: none; opacity: 0; }
+  .chart-on > .chart-line, .chart-on > .chart-dot, .chart-on > .chart-tip { opacity: 1; }
+  .chart-line { top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: #4D5F5C; }
+  .chart-on > .chart-line { opacity: 0.4; }
+  .chart-dot { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid #FAFCFB; }
+  .chart-tip { z-index: 20; white-space: nowrap; @apply flex flex-col gap-1 rounded-xl bg-night px-3 py-2 text-left font-body text-xs font-normal text-white shadow-seg; }
+  .chart-tip-head { @apply text-night-sub; }
+  .chart-tip-row { @apply flex items-center gap-2; }
+  .chart-tip-key { @apply h-2 w-2 flex-none rounded-full; }
+  .chart-tip-val { @apply ml-auto pl-3 font-mono; }
+
+  /* The home page's report panel: closed until the hero's "Report a
+     problem" link names it, so that the provider grid stays the page's first
+     content. :target needs no script. */
+  .report-panel { display: none; }
+  .report-panel:target { display: flex; }
+  /* One service in the panel. A count shares a box with its own button, so
+     that it is never read as the next button's. */
+  .report-ask { @apply flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start; }
+  .report-ask-counted { @apply rounded-full bg-ground pr-4; }
+
+  /* A link in a table row: a 44px target that does not make the row taller. */
+  .table td > a { display: inline-flex; align-items: center; min-height: 44px; margin-top: -12px; margin-bottom: -12px; }
+
+  /* The three services the home headline names, each with its status, on
+     the first screen. On a phone a chip is two short lines: the name, then
+     the status word. */
+  .hero-chips { @apply m-0 flex w-full max-w-[720px] list-none justify-center gap-3 p-0; }
+  .hero-chip { @apply flex min-h-[52px] flex-col justify-center gap-0.5 rounded-[14px] border border-line bg-surface px-3.5 py-2 text-left text-[15px] leading-tight; }
+  .hero-chip .hc-sub { @apply text-[13px] text-sub; }
+  .hero-chip .hc-narrow { display: none; }
+  @media (max-width: 1099px) {
+    .hero-chips > li { flex: 1 1 0; min-width: 0; }
+    .hero-chips .hero-chip { height: 100%; }
+  }
+  @media (max-width: 639px) {
+    .hero-chips { gap: 8px; }
+    .hero-chip { padding-left: 10px; padding-right: 10px; }
+    .hero-chip .hc-wide { display: none; }
+    .hero-chip .hc-narrow { display: inline; }
+  }
+
+  /* The header keeps one row on a tablet: the nav tightens from 900px and,
+     below 900px, the alerts button becomes the nav's last link. */
+  .nav-alerts { display: none; }
+  @media (max-width: 1099px) { .navlinks { gap: 14px !important; } }
+  @media (max-width: 899px) {
+    .site-actions .header-alerts { display: none; }
+    .navlinks .nav-alerts { display: inline-flex; }
+  }
+
+  .navlinks { @apply flex; }
+  .mobile-nav { display: none; }
+  /* A text link that stands alone gets a full-size touch target. */
+  .tap { @apply inline-flex min-h-[44px] items-center; }
+  @media (max-width: 760px) {
+    .navlinks { display: none; }
+    .mobile-nav { display: block; }
+    h1, .h1 { font-size: 36px !important; line-height: 1.12 !important; }
+    .hero-title { font-size: 44px !important; }
+    .answer { font-size: 40px !important; }
+    .card, .card-dark, .card-tint { @apply p-5; }
+    /* A phone's first screen holds the answer and the two actions. */
+    /* The utilities on these elements set the desktop sizes and come later
+       in the file, hence !important, as for the headings above. */
+    .site-header { gap: 8px !important; padding-top: 10px !important; padding-bottom: 8px !important; }
+    .site-header > a .font-head { font-size: 18px !important; }
+    .site-actions { gap: 0 !important; }
+    .site-actions a, .site-actions button { padding-left: 10px !important; padding-right: 10px !important; }
+    .hero { gap: 14px !important; padding-top: 20px !important; }
+    .hero .hero-title { font-size: 30px !important; }
+    .hero-intro { font-size: 16px !important; line-height: 1.5 !important; }
+    .hero #live > .shadow-card { padding: 20px !important; gap: 14px !important; }
+    /* On a phone the form is two rows, the field and the button. The answer
+       is as high as both, and the sentence beside a service's form stays. */
+    #hero-alerts .notice, .service-alerts .notice { min-height: 96px; border-radius: 22px; }
+    .service-alerts:has(.notice) > span { display: block; }
+  }
+}

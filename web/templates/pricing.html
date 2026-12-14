@@ -1,0 +1,28 @@
+{{define "content"}}
+<main class="wrap flex flex-col gap-7 pb-[72px] pt-10">
+<div class="flex flex-col items-center gap-2 text-center">
+<h1 class="m-0 font-head text-[46px] font-medium tracking-[-0.02em]">{{if .D.PaidSoon}}Pricing{{else}}Simple plans{{end}}</h1>
+<p class="m-0 text-[17px] text-sub">The public status site is free.</p>
+</div>
+{{if .D.PaidSoon}}<div class="mx-auto flex w-full max-w-[480px] flex-col gap-4">
+{{template "plans" .D.Plans}}
+<div id="paid-soon" class="flex flex-col items-center gap-3 text-center">
+<p class="m-0 text-base text-ink-2">Paid plans for teams are coming. Join the waitlist and we’ll tell you when they open.</p>
+<a href="/waitlist?feature=plan_team" class="btn-ghost">Join the waitlist</a>
+</div>
+</div>{{else if .D.CheckoutSoon}}{{template "plans" .D.Plans}}
+<p id="checkout-soon" class="m-0 text-center text-base text-ink-2">Checkout is not open yet, so nobody can be charged today. The buttons lead to the waitlist, and we’ll write to you when it opens.</p>
+{{else}}{{template "plans" .D.Plans}}{{end}}
+{{if .Selling}}<p id="tax" class="m-0 text-center text-[15px] text-sub">Prices are in US dollars. Dodo Payments, our merchant of record, adds sales tax or VAT where it applies and shows the total before you pay.</p>{{end}}
+{{with .D.Enterprise}}
+<section class="flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-tint px-8 py-7">
+<div class="flex flex-col gap-1.5"><h2 class="h2">{{.Name}}</h2><p class="m-0 text-base text-ink-2">{{join .Features " · "}}</p></div>
+<a href="{{.Href}}" class="btn">{{.CTA}}</a>
+</section>
+{{end}}
+<section class="mx-auto flex max-w-[820px] flex-col gap-2 pt-6">
+<h2 class="m-0 text-center font-head text-[28px] font-medium">Questions</h2>
+{{template "faq" .D.FAQ}}
+</section>
+</main>
+{{end}}

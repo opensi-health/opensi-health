@@ -1,0 +1,443 @@
+package official
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/probe"
+)
+
+// summary covers three JSON shapes with one struct:
+//
+//   - Atlassian Statuspage /api/v2/summary.json
+//   - incident.io's copy of that endpoint, which leaves out "incidents" when
+//     there are none
+//   - incident.io's own /api/v1/summary (page_title, ongoing_incidents)
+type summary struct {
+	Status *struct {
+		Indicator   string `json:"indicator"`
+		Description string `json:"description"`
+	} `json:"status"`
+	Components []struct {
+		Name   string `json:"name"`
+		Status string `json:"status"`
+	} `json:"components"`
+	Incidents    []incident `json:"incidents"`
+	Maintenances []incident `json:"scheduled_maintenances"`
+
+	PageTitle  *string    `json:"page_title"`
+	Ongoing    []incident `json:"ongoing_incidents"`
+	InProgress []incident `json:"in_progress_maintenances"`
+}
+
+type incident struct {
+	Name        string `json:"name"`
+	Status      string `json:"status"`
+	Impact      string `json:"impact"`
+	WorstImpact string `json:"current_worst_impact"`
+	StartedAt   string `json:"started_at"`
+	CreatedAt   string `json:"created_at"`
+	Components  []struct {
+		Name string `json:"name"`
+	} `json:"components"`
+	Affected []struct {
+		Name string `json:"name"`
+	} `json:"affected_components"`
+}
+
+func (i incident) open() bool {
+	switch strings.ToLower(i.Status) {
+	case "resolved", "postmortem", "completed", "closed":
+		return false
+	}
+
+	return true
+}
+
+func (i incident) started() time.Time {
+	for _, s := range []string{i.StartedAt, i.CreatedAt} {
+		if t, err := time.Parse(time.RFC3339, s); err == nil {
+			return t.UTC()
+		}
+	}
+
+	return time.Time{}
+}
+
+func (i incident) touches(component string) bool {
+	if component == "" {
+		return true
+	}
+
+	return i.touchesAny([]string{component})
+}
+
+// touchesAny reports whether the incident names one of the components.
+func (i incident) touchesAny(names []string) bool {
+	for _, n := range names {
+		for _, c := range i.Components {
+			if strings.EqualFold(c.Name, n) {
+				return true
+			}
+		}
+
+		for _, c := range i.Affected {
+			if strings.EqualFold(c.Name, n) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// namesComponents reports whether the page said which components the
+// incident is on.
+func (i incident) namesComponents() bool { return len(i.Components)+len(i.Affected) > 0 }
+
+// impact is the state the incident's own impact word says, "minor" when it
+// gives none.
+func (i incident) impact() string {
+	return impactState(firstNonEmpty(i.WorstImpact, i.Impact, "minor"))
+}
+
+// impactIn is the incident's impact on the service: one model's incident, on
+// a page that files them per model, is degraded service at most.
+func (i incident) impactIn(sc scope) string {
+	if sc.perModel && modelOf(i.Name) != "" {
+		return atMost(i.impact(), probe.OfficialDegraded)
+	}
+
+	return i.impact()
+}
+
+// onlyModels reports whether there is an open incident that counts and every
+// one of them is about one model.
+func onlyModels(list []incident, counts func(incident) bool) bool {
+	n := 0
+
+	for _, i := range list {
+		if !i.open() || !counts(i) {
+			continue
+		}
+
+		if modelOf(i.Name) == "" {
+			return false
+		}
+
+		n++
+	}
+
+	return n > 0
+}
+
+// impactState maps an impact or indicator word to a state. Statuspage says
+// none/minor/major/critical; incident.io says degraded_performance,
+// partial_outage and full_outage; components use the long words too.
+func impactState(word string) string {
+	switch strings.ToLower(word) {
+	case "none", "operational":
+		return probe.OfficialOperational
+	case "minor", "degraded_performance":
+		return probe.OfficialDegraded
+	case "major", "partial_outage":
+		return probe.OfficialPartial
+	case "critical", "major_outage", "full_outage":
+		return probe.OfficialMajor
+	case "maintenance", "under_maintenance":
+		return probe.OfficialMaintenance
+	}
+
+	return probe.OfficialUnknown
+}
+
+func parseSummary(body []byte, component string) (probe.OfficialState, error) {
+	return parseSummaryIn(body, component, scope{})
+}
+
+// scope is what the catalog says of a page beyond its URL.
+type scope struct {
+	// components is the allow-list of the page's components that are the
+	// service (catalog OfficialSpec.Components); empty counts everything.
+	components []string
+	// perModel is set for a page that files an incident per model.
+	perModel bool
+}
+
+func scopeOf(m *catalog.Monitor) scope { return scope{components: m.Components, perModel: m.PerModel} }
+
+func (sc scope) set() bool { return len(sc.components) > 0 || sc.perModel }
+
+// parseSummaryIn reads a summary for a service that is only part of the page.
+// With an allow-list of components, an incident that names components, none
+// of them on the list, is another product's: it is reported as Other and
+// sets nothing else. The state is then worked out from the listed components
+// and the incidents that count, since the page's own headline covers every
+// product on it. A list that names no component the page has is not used: a
+// renamed component must not hide every incident.
+func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialState, error) {
+	var s summary
+
+	if err := json.Unmarshal(body, &s); err != nil {
+		return probe.OfficialState{}, errFormat
+	}
+
+	var out probe.OfficialState
+
+	switch {
+	case s.Status != nil:
+		out.State = impactState(s.Status.Indicator)
+		out.Description = s.Status.Description
+	case s.PageTitle != nil:
+		// incident.io's own summary has no headline; the lists are the state.
+		out.State = probe.OfficialOperational
+		out.Description = "All Systems Operational"
+	default:
+		return probe.OfficialState{}, errFormat
+	}
+
+	if component != "" {
+		state, found := componentState(s, component)
+		if !found {
+			// The page was renamed under us. Saying "unknown" is honest;
+			// reporting the whole page as this product would not be.
+			return probe.OfficialState{State: probe.OfficialUnknown, Description: "component not listed: " + component}, nil
+		}
+
+		out.State, out.Description = state, component+": "+strings.ReplaceAll(state, "_", " ")
+	}
+
+	allow := listed(s, sc.components)
+	if component != "" {
+		allow = nil // the component's own state is the state
+	}
+
+	counts := func(i incident) bool {
+		if len(allow) == 0 {
+			return i.touches(component)
+		}
+
+		return !i.namesComponents() || i.touchesAny(allow)
+	}
+
+	open := append(append([]incident{}, s.Incidents...), s.Ongoing...)
+
+	if len(allow) > 0 {
+		out.State = probe.OfficialOperational
+
+		for _, c := range s.Components {
+			if containsFold(allow, c.Name) {
+				out.State = worse(out.State, impactState(c.Status))
+			}
+		}
+
+		for _, i := range open {
+			if i.open() && counts(i) {
+				out.State = worse(out.State, i.impactIn(sc))
+			}
+		}
+
+		out.Description = strings.Join(allow, ", ") + ": " + strings.ReplaceAll(out.State, "_", " ")
+
+		other, ok := latestOpen(open, func(i incident) bool { return !counts(i) })
+		if ok {
+			out.OtherTitle, out.OtherStarted, out.OtherState = other.Name, other.started(), other.impact()
+		}
+	}
+
+	if latest, ok := latestOpen(open, counts); ok {
+		out.IncidentTitle, out.IncidentStarted = latest.Name, latest.started()
+
+		// incident.io's own summary carries the impact on the incident.
+		if s.Status == nil {
+			out.State = worse(out.State, latest.impactIn(sc))
+		}
+
+		if sc.perModel {
+			out.IncidentModel = modelOf(latest.Name)
+		}
+
+		if s.Status == nil || len(allow) > 0 {
+			out.Description = latest.Name
+		}
+	}
+
+	// A maintenance window that is running now. Statuspage lists it among the
+	// scheduled ones with an in_progress status; incident.io has its own list.
+	running := append([]incident{}, s.InProgress...)
+
+	for _, mt := range s.Maintenances {
+		if strings.EqualFold(mt.Status, "in_progress") || strings.EqualFold(mt.Status, "verifying") {
+			running = append(running, mt)
+		}
+	}
+
+	for _, mt := range running {
+		if out.State != probe.OfficialOperational || !counts(mt) {
+			continue
+		}
+
+		out.State, out.Description = probe.OfficialMaintenance, mt.Name
+		if out.IncidentTitle == "" {
+			out.IncidentTitle, out.IncidentStarted = mt.Name, mt.started()
+		}
+	}
+
+	// A page that files an incident per model says nothing about the rest
+	// of the service while every open incident is about one model.
+	if sc.perModel && onlyModels(open, counts) {
+		out.State = atMost(out.State, probe.OfficialDegraded)
+	}
+
+	return out, nil
+}
+
+func componentState(s summary, component string) (string, bool) {
+	for _, c := range s.Components {
+		if strings.EqualFold(c.Name, component) {
+			return impactState(c.Status), true
+		}
+	}
+
+	return "", false
+}
+
+// listed is the part of an allow-list that the page lists among its
+// components, in the page's own spelling.
+func listed(s summary, allow []string) []string {
+	var out []string
+
+	for _, c := range s.Components {
+		if containsFold(allow, c.Name) && !containsFold(out, c.Name) {
+			out = append(out, c.Name)
+		}
+	}
+
+	return out
+}
+
+func containsFold(list []string, name string) bool {
+	for _, n := range list {
+		if strings.EqualFold(strings.TrimSpace(n), strings.TrimSpace(name)) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// latestOpen picks the unresolved incident that started most recently among
+// those keep accepts.
+func latestOpen(list []incident, keep func(incident) bool) (incident, bool) {
+	var (
+		best  incident
+		found bool
+	)
+
+	for _, inc := range list {
+		if !inc.open() || !keep(inc) {
+			continue
+		}
+
+		if !found || inc.started().After(best.started()) {
+			best, found = inc, true
+		}
+	}
+
+	return best, found
+}
+
+var severity = map[string]int{
+	probe.OfficialOperational: 0, probe.OfficialUnknown: 1, probe.OfficialMaintenance: 2,
+	probe.OfficialDegraded: 3, probe.OfficialPartial: 4, probe.OfficialMajor: 5,
+}
+
+// atMost caps a state at limit; a state that is not a problem is kept.
+func atMost(state, limit string) string {
+	if severity[state] > severity[limit] {
+		return limit
+	}
+
+	return state
+}
+
+func worse(a, b string) string {
+	if severity[b] > severity[a] {
+		return b
+	}
+
+	return a
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+
+	return ""
+}
+
+// parseInstatus reads Instatus /summary.json.
+func parseInstatus(body []byte) (probe.OfficialState, error) {
+	var s struct {
+		Page *struct {
+			Status string `json:"status"`
+		} `json:"page"`
+		ActiveIncidents []struct {
+			Name    string `json:"name"`
+			Started string `json:"started"`
+			Impact  string `json:"impact"`
+		} `json:"activeIncidents"`
+		ActiveMaintenances []struct {
+			Name  string `json:"name"`
+			Start string `json:"start"`
+		} `json:"activeMaintenances"`
+	}
+
+	if err := json.Unmarshal(body, &s); err != nil || s.Page == nil || s.Page.Status == "" {
+		return probe.OfficialState{}, errFormat
+	}
+
+	var out probe.OfficialState
+
+	switch strings.ToUpper(s.Page.Status) {
+	case "UP":
+		out.State, out.Description = probe.OfficialOperational, "All Systems Operational"
+	case "HASISSUES":
+		out.State, out.Description = probe.OfficialDegraded, "Experiencing issues"
+	case "UNDERMAINTENANCE":
+		out.State, out.Description = probe.OfficialMaintenance, "Under maintenance"
+	default:
+		out.State, out.Description = probe.OfficialUnknown, s.Page.Status
+	}
+
+	for _, inc := range s.ActiveIncidents {
+		started, _ := time.Parse(time.RFC3339, inc.Started)
+		if out.IncidentTitle == "" || started.After(out.IncidentStarted) {
+			out.IncidentTitle, out.IncidentStarted = inc.Name, started.UTC()
+		}
+
+		switch strings.ToUpper(inc.Impact) {
+		case "MAJOROUTAGE":
+			out.State = worse(out.State, probe.OfficialMajor)
+		case "PARTIALOUTAGE":
+			out.State = worse(out.State, probe.OfficialPartial)
+		case "DEGRADEDPERFORMANCE":
+			out.State = worse(out.State, probe.OfficialDegraded)
+		}
+	}
+
+	if out.IncidentTitle != "" {
+		out.Description = out.IncidentTitle
+	} else if len(s.ActiveMaintenances) > 0 {
+		mt := s.ActiveMaintenances[0]
+		started, _ := time.Parse(time.RFC3339, mt.Start)
+		out.IncidentTitle, out.IncidentStarted, out.Description = mt.Name, started.UTC(), mt.Name
+	}
+
+	return out, nil
+}

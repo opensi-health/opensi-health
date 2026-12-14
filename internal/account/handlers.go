@@ -1,0 +1,2061 @@
+package account
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/mail"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"gofr.dev/pkg/gofr"
+	"gofr.dev/pkg/gofr/http/response"
+
+	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/probe"
+	"github.com/opensi-health/opensi-health/internal/status"
+	"github.com/opensi-health/opensi-health/internal/store"
+)
+
+// Cookie names.
+const (
+	SessionCookie = "opensi_session"
+	oauthCookie   = "opensi_oauth"
+	nextCookie    = "opensi_next"
+	// linkCookie keeps a sign-in link's token between opening the link and
+	// pressing "Sign in", so the token is not in the address of a page.
+	linkCookie = "opensi_link"
+)
+
+// The sign-in link, and the page where pressing "Sign in" uses it.
+const (
+	magicPath   = "/auth/magic"
+	confirmPath = "/auth/magic/confirm"
+)
+
+// Renderer wraps a content template in the site layout. internal/web
+// implements it. data always carries .Session and .CSRF when signed in.
+type Renderer interface {
+	Page(ctx *gofr.Context, name string, data map[string]any) (any, error)
+}
+
+// Content templates, in web/templates/app_<name>.html.
+const (
+	pageSignin     = "app_signin"
+	pageSigninSent = "app_signin_sent"
+	pageDashboard  = "app_dashboard"
+	pageMessage    = "app_message"
+)
+
+// ServiceRef names a monitored service.
+type ServiceRef struct {
+	ID   uint32
+	Slug string
+	Name string
+	// Kind is how a check of the customer's own calls this service: the
+	// prober kind of its first model monitor. Empty when it has none, and
+	// then the service is not offered for such a check. BaseURL and Model
+	// are that monitor's, for the setup the customer copies.
+	Kind    string
+	BaseURL string
+	Model   string
+}
+
+// SLARow is one line of the dashboard's SLA section. The caller fills it.
+type SLARow struct {
+	Service string
+	Window  string
+	Uptime  string
+	URL     string
+}
+
+// RuleInput is the "add an alert" form.
+type RuleInput struct {
+	TeamID      uint64
+	UserID      uint64
+	Plan        Plan
+	ServiceID   uint32
+	Kind        string
+	MinSeverity status.Status
+}
+
+// ChannelInput is the "add a channel" form. Email is used for the email
+// kind; URL and Secret for Slack and webhooks.
+type ChannelInput struct {
+	TeamID uint64
+	Plan   Plan
+	Kind   string
+	Email  string
+	URL    string
+	Secret string
+}
+
+// Alerts is the alert rule and channel management the dashboard uses.
+// notify.Manager implements it; it is an interface here because notify
+// imports this package for the entitlements.
+type Alerts interface {
+	Rules(ctx context.Context, teamID uint64) ([]store.AlertRule, error)
+	AddRule(ctx context.Context, in RuleInput) error
+	DeleteRule(ctx context.Context, teamID, id uint64) error
+	Channels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
+	// AddChannel returns the signing secret when it generated one, so the
+	// dashboard can show it once.
+	AddChannel(ctx context.Context, in ChannelInput) (secret string, err error)
+	DeleteChannel(ctx context.Context, teamID, id uint64) error
+}
+
+// TeamRepo is the storage team management needs.
+type TeamRepo interface {
+	Members(ctx context.Context, teamID uint64) ([]store.Member, error)
+	CountMembers(ctx context.Context, teamID uint64) (int, error)
+	AddMember(ctx context.Context, teamID, userID uint64, role string, now time.Time) (bool, error)
+	RemoveMember(ctx context.Context, teamID, userID uint64) (bool, error)
+	DropSessionsIn(ctx context.Context, teamID, userID uint64) error
+	UserByEmail(ctx context.Context, email string) (store.User, bool, error)
+	CreateUser(ctx context.Context, email, name, googleSub string, now time.Time) (uint64, error)
+}
+
+// Repo is everything this package stores. *store.Store implements it.
+type Repo interface {
+	AuthRepo
+	BillingRepo
+	KeyRepo
+	ProbeRepo
+	NewsletterRepo
+	TeamRepo
+	WaitlistRepo
+	DigestRepo
+}
+
+var _ Repo = (*store.Store)(nil)
+
+// Deps is what the handlers are built from. Configuration is read once, by
+// ConfigFrom, and never from the environment after that.
+type Deps struct {
+	Store    Repo
+	Alerts   Alerts // nil hides the alert sections
+	Renderer Renderer
+	Mailer   Mailer // nil picks Resend or the log from ResendAPIKey; see Deps.transport
+	Logger   Logger
+	Cipher   *Cipher // nil disables stored credentials
+	Now      func() time.Time
+
+	// Services resolves a service slug. ServiceList, when set, feeds the
+	// "add an alert" select and the names shown beside rules.
+	Services    func(slug string) (id uint32, name string, ok bool)
+	ServiceList func() []ServiceRef
+	// Official is a service's official status right now, for the dashboard
+	// to show beside a customer's own check. ok is false when we do not read
+	// its status page.
+	Official func(serviceID uint32) (st status.Status, ok bool)
+	// Unwatched reports whether a service is one we have no source of a
+	// status for. An address left for it waits for the day we watch it.
+	Unwatched func(slug string) bool
+	// SLA fills the SLA section for teams whose plan includes it.
+	SLA func(ctx context.Context, s *Session) []SLARow
+
+	// Track, when set, is told about product events (sign-in, an alert rule
+	// created, a checkout started). distinctID is "" for a visitor who is not
+	// signed in.
+	Track func(distinctID, event string, props map[string]any)
+	// Visitor reads the browser's anonymous analytics id from a request's
+	// cookies, or gives "" (analytics.BrowserID). Nil: no event is tied to a
+	// visitor who is not signed in.
+	Visitor func(cookie func(name string) string) string
+
+	// Audit, when set, is the audit log: the Activity section of the
+	// dashboard and /admin/audit. Nil records and shows nothing.
+	Audit *Audit
+
+	// Digest, when set, supplies what the weekly email says about the seven
+	// days before to. preview lets generated data in, for the operators'
+	// page of a simulated instance; a text built that way is never mailed.
+	Digest func(from, to time.Time, preview bool) DigestFacts
+	// WeeklyAt is when the weekly email goes out (WEEKLY_EMAIL_AT).
+	WeeklyAt Schedule
+
+	BaseURL            string
+	SessionSecret      string
+	GoogleClientID     string
+	GoogleClientSecret string
+	Billing            BillingConfig
+	ResendAPIKey       string
+	Dev                bool // MODE=dev: the sign-in link is written to the log
+	EmailFrom          string
+	AdminEmails        []string
+}
+
+// Getter is the part of GoFr's config this package reads (app.Config).
+type Getter interface {
+	Get(key string) string
+}
+
+// ConfigFrom fills the configuration fields of Deps. A malformed
+// ENCRYPTION_KEY is logged and treated as unset: the features that need it
+// are off, and nothing crashes.
+func ConfigFrom(cfg Getter, log Logger) Deps {
+	log = orNop(log)
+
+	cipher, err := NewCipher(cfg.Get("ENCRYPTION_KEY"))
+	if err != nil {
+		log.Errorf("account: %v; storing credentials is disabled", err)
+	}
+
+	d := Deps{
+		Logger: log, Cipher: cipher,
+		BaseURL:            strings.TrimRight(cfg.Get("BASE_URL"), "/"),
+		SessionSecret:      cfg.Get("SESSION_SECRET"),
+		GoogleClientID:     cfg.Get("GOOGLE_CLIENT_ID"),
+		GoogleClientSecret: cfg.Get("GOOGLE_CLIENT_SECRET"),
+		ResendAPIKey:       cfg.Get("RESEND_API_KEY"),
+		Dev:                cfg.Get("MODE") == "dev",
+		EmailFrom:          cfg.Get("EMAIL_FROM"),
+		WeeklyAt:           weeklyAt(cfg.Get("WEEKLY_EMAIL_AT"), log),
+		Billing: BillingConfig{
+			StripeSecretKey: cfg.Get("STRIPE_SECRET_KEY"), StripeWebhookSecret: cfg.Get("STRIPE_WEBHOOK_SECRET"),
+			StripePricePro: cfg.Get("STRIPE_PRICE_PRO"), StripePriceTeam: cfg.Get("STRIPE_PRICE_TEAM"),
+			RazorpayKeyID: cfg.Get("RAZORPAY_KEY_ID"), RazorpayKeySecret: cfg.Get("RAZORPAY_KEY_SECRET"),
+			RazorpayWebhookSecret: cfg.Get("RAZORPAY_WEBHOOK_SECRET"),
+			RazorpayPlanPro:       cfg.Get("RAZORPAY_PLAN_PRO"), RazorpayPlanTeam: cfg.Get("RAZORPAY_PLAN_TEAM"),
+			DodoAPIKey: cfg.Get("DODO_API_KEY"), DodoWebhookSecret: cfg.Get("DODO_WEBHOOK_SECRET"),
+			DodoMode:              strings.TrimSpace(cfg.Get("DODO_MODE")),
+			DodoProductProMonthly: cfg.Get("DODO_PRODUCT_PRO_MONTHLY"), DodoProductProYearly: cfg.Get("DODO_PRODUCT_PRO_YEARLY"),
+		},
+	}
+
+	if d.BaseURL == "" {
+		d.BaseURL = "http://localhost:8000"
+	}
+
+	if d.EmailFrom == "" {
+		d.EmailFrom = defaultSender(d.BaseURL)
+	}
+
+	// A mail service refuses a sender on a domain it cannot have verified,
+	// and every sign-in link would fail on it. Mail is off instead, and
+	// the log says what to set.
+	if d.ResendAPIKey != "" && !sendable(d.EmailFrom) {
+		log.Errorf("account: EMAIL_FROM %q is not an address on a real domain; mail is off until EMAIL_FROM names one the mail service has verified", d.EmailFrom)
+
+		d.ResendAPIKey = ""
+	}
+
+	for _, e := range strings.Split(cfg.Get("ADMIN_EMAILS"), ",") {
+		if e, ok := NormalizeEmail(e); ok {
+			d.AdminEmails = append(d.AdminEmails, e)
+		}
+	}
+
+	return d
+}
+
+// defaultSender is the From of the mail when EMAIL_FROM is unset: alerts@
+// the site's own domain, the one the mail service is most likely to have
+// verified. A local BASE_URL gives a sender no service accepts, which
+// sendable refuses.
+func defaultSender(baseURL string) string {
+	host := "localhost"
+	if u, err := url.Parse(baseURL); err == nil && u.Hostname() != "" {
+		host = strings.TrimPrefix(u.Hostname(), "www.")
+	}
+
+	return "OpenSI Health <alerts@" + host + ">"
+}
+
+// sendable reports whether from is an address a mail service could send
+// from: it parses, and its domain has a dot and is not a local name.
+func sendable(from string) bool {
+	a, err := mail.ParseAddress(from)
+	if err != nil {
+		return false
+	}
+
+	at := strings.LastIndexByte(a.Address, '@')
+	domain := strings.ToLower(a.Address[at+1:])
+
+	if !strings.Contains(domain, ".") || net.ParseIP(domain) != nil {
+		return false
+	}
+
+	for _, local := range []string{".localhost", ".local", ".internal", ".test", ".example", ".invalid"} {
+		if strings.HasSuffix(domain, local) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// Handlers are the GoFr handlers of the signed-in app, sign-in, billing
+// webhooks and the newsletter.
+type Handlers struct {
+	Auth       *Auth
+	Billing    *Billing
+	Keys       *APIKeys
+	Probes     *Probes
+	Newsletter *Newsletter
+	Mailer     Mailer
+	Waitlist   *Waitlist
+	Digest     *Digest
+
+	d      Deps
+	caps   Capabilities
+	secure bool
+	admins map[string]bool
+}
+
+// NewHandlers wires the services.
+func NewHandlers(d Deps) *Handlers {
+	d.Logger = orNop(d.Logger)
+
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+
+	// The capability set is derived before the log takes the place of a
+	// transport that is not there.
+	caps := d.Capabilities()
+
+	if d.Mailer = d.transport(); d.Mailer == nil {
+		d.Mailer = LogMailer{Log: d.Logger, Dev: d.Dev}
+	}
+
+	if d.WeeklyAt == (Schedule{}) {
+		d.WeeklyAt = DefaultSchedule
+	}
+
+	d.BaseURL = strings.TrimRight(d.BaseURL, "/")
+
+	h := &Handlers{
+		Auth:       NewAuth(d.Store, d.Mailer, d.BaseURL, d.GoogleClientID, d.GoogleClientSecret, d.Now, d.Logger),
+		Billing:    NewBilling(d.Store, d.Billing, d.BaseURL, d.Now, d.Logger),
+		Keys:       NewAPIKeys(d.Store, d.Now),
+		Probes:     NewProbes(d.Store, d.Cipher, d.Now, d.Logger),
+		Newsletter: NewNewsletter(d.Store, d.Mailer, d.BaseURL, d.SessionSecret, d.Now),
+		Mailer:     d.Mailer,
+		d:          d,
+		caps:       caps,
+		secure:     strings.HasPrefix(d.BaseURL, "https://"),
+		admins:     map[string]bool{},
+	}
+
+	for _, e := range d.AdminEmails {
+		h.admins[strings.ToLower(strings.TrimSpace(e))] = true
+	}
+
+	h.Auth.audit, h.Billing.audit = d.Audit, d.Audit
+
+	h.Waitlist = NewWaitlist(d.Store, d.Mailer, h.Newsletter, caps, d.BaseURL, d.Now, d.Logger)
+	h.Waitlist.services, h.Waitlist.serviceList, h.Waitlist.unwatched = d.Services, d.ServiceList, d.Unwatched
+	h.Digest = NewDigest(d.Store, d.Mailer, h.Newsletter, caps, d.BaseURL, d.WeeklyAt, d.Digest, d.Now, d.Logger)
+
+	return h
+}
+
+// Register adds the routes.
+func (h *Handlers) Register(app *gofr.App) {
+	app.GET("/signin", h.SigninPage)
+	app.POST("/signin", h.SigninPost)
+	app.GET(magicPath, h.Magic)
+	app.GET(confirmPath, h.MagicConfirmPage)
+	app.POST(confirmPath, h.MagicConfirm)
+	app.GET("/auth/google", h.GoogleStart)
+	app.GET("/auth/google/callback", h.GoogleCallback)
+	app.POST("/signout", h.Signout)
+
+	app.GET("/app", h.Dashboard)
+	app.POST("/app/alerts", h.tracked("alert_rule_created", h.AlertAdd))
+	app.POST("/app/alerts/{id}/delete", h.tracked("alert_rule_deleted", h.AlertDelete))
+	app.POST("/app/channels", h.tracked("alert_channel_added", h.ChannelAdd))
+	app.POST("/app/channels/{id}/delete", h.ChannelDelete)
+	app.POST("/app/keys", h.tracked("api_key_created", h.KeyAdd))
+	app.POST("/app/keys/{id}/revoke", h.KeyRevoke)
+	app.POST("/app/probes", h.tracked("private_probe_added", h.ProbeAdd))
+	app.POST("/app/probes/{id}/delete", h.ProbeDelete)
+	app.POST("/app/checks", h.tracked("reported_check_added", h.CheckAdd))
+	app.POST(ReportPath, h.CheckReport)
+	app.POST("/app/team/invite", h.tracked("team_member_invited", h.TeamInvite))
+	app.POST("/app/team/switch", h.TeamSwitch)
+	app.POST("/app/team/remove", h.TeamRemove)
+	app.POST("/app/team/leave", h.TeamLeave)
+	app.GET("/app/billing/checkout", h.tracked("checkout_started", h.Checkout))
+
+	// The operators' view of the audit log. /admin itself belongs to the site.
+	app.GET("/admin/audit", h.AdminAudit)
+	app.GET("/admin/waitlist", h.AdminWaitlist)
+	app.GET("/admin/digest", h.AdminDigest)
+
+	// "Coming soon": the page and the form of every feature that is not
+	// connected yet.
+	app.GET("/waitlist", h.WaitlistPage)
+	app.POST("/waitlist", h.WaitlistJoin)
+
+	app.POST("/webhooks/stripe", h.StripeWebhook)
+	app.POST("/webhooks/razorpay", h.RazorpayWebhook)
+	app.POST("/webhooks/dodo", h.DodoWebhook)
+
+	// While the weekly email is coming soon the form stores the address on
+	// the waitlist, which is a waitlist_joined event and not a subscription.
+	subscribe := h.NewsletterSubscribe
+	if h.caps.Live(FeatureWeeklyEmail) {
+		subscribe = h.tracked("newsletter_subscribed", subscribe)
+	}
+
+	app.POST("/newsletter", subscribe)
+	app.GET("/newsletter/confirm", h.tracked("newsletter_confirmed", h.NewsletterConfirm))
+	app.GET("/newsletter/unsubscribe", h.NewsletterUnsubscribe)
+}
+
+// Session returns the signed-in visitor, or ErrNoSession.
+func (h *Handlers) Session(ctx *gofr.Context) (*Session, error) {
+	return h.Auth.Lookup(ctx, httpx.From(ctx).Cookie(SessionCookie))
+}
+
+// Capabilities is what this instance can do. The site and the crons ask the
+// same value the handlers do.
+func (h *Handlers) Capabilities() Capabilities { return h.caps }
+
+// IsAdmin reports whether the session's email is on the ADMIN_EMAILS list.
+func (h *Handlers) IsAdmin(s *Session) bool {
+	return s != nil && s.Email != "" && h.admins[strings.ToLower(s.Email)]
+}
+
+// ---- helpers ----
+
+// signinPath is where a visitor with no session is sent.
+const signinPath = "/signin"
+
+func redirect(to string) (any, error) { return response.Redirect{URL: to}, nil }
+
+// DistinctID is the analytics identity of a signed-in user. It is an opaque
+// ID, not the email address.
+func DistinctID(s *Session) string {
+	if s == nil {
+		return ""
+	}
+
+	return "user_" + strconv.FormatUint(s.UserID, 10)
+}
+
+// trackVisitor counts something a visitor did without signing in. The event
+// is tied to the browser's anonymous id when there is one, so it can end a
+// funnel that starts at a page view; it never carries who the visitor is.
+func (h *Handlers) trackVisitor(ex *httpx.Exchange, event string, props map[string]any) {
+	if h.d.Track == nil {
+		return
+	}
+
+	id := ""
+	if h.d.Visitor != nil && ex != nil {
+		id = h.d.Visitor(ex.Cookie)
+	}
+
+	h.d.Track(id, event, props)
+}
+
+func (h *Handlers) track(s *Session, event string, props map[string]any) {
+	if h.d.Track == nil {
+		return
+	}
+
+	if props == nil {
+		props = map[string]any{}
+	}
+
+	if s != nil {
+		props["plan"] = string(s.Plan)
+	}
+
+	h.d.Track(DistinctID(s), event, props)
+}
+
+// tracked wraps a handler and records event when it succeeds. A visitor
+// who was sent to the sign-in page did not do the thing.
+func (h *Handlers) tracked(event string, next gofr.Handler) gofr.Handler {
+	return func(ctx *gofr.Context) (any, error) {
+		out, err := next(ctx)
+		if r, ok := out.(response.Redirect); ok && r.URL == signinPath {
+			return out, err
+		}
+
+		if err == nil && h.d.Track != nil {
+			s, _ := h.Session(ctx)
+			h.track(s, event, nil)
+		}
+
+		return out, err
+	}
+}
+
+// signedInAs records a completed sign-in, for analytics and in the audit
+// log. The session cookie was only just set, so the session is looked up by
+// its token.
+func (h *Handlers) signedInAs(ctx *gofr.Context, token, method string) {
+	if h.d.Track == nil && !h.d.Audit.Enabled() {
+		return
+	}
+
+	s, err := h.Auth.Lookup(ctx, token)
+	if err != nil {
+		return
+	}
+
+	h.track(s, "user_signed_in", map[string]any{"method": method})
+
+	h.d.Audit.Record(ctx, Entry{
+		TeamID: s.TeamID, Actor: s.UserID, Action: ActSignin, TargetType: targetUser, TargetID: idText(s.UserID),
+		Detail: Detail{Method: method},
+	})
+}
+
+// page renders a content template. Signed-in pages are never cached, and a
+// page answering a POST is 200 rather than GoFr's 201.
+func (h *Handlers) page(ctx *gofr.Context, name string, s *Session, data map[string]any, failure error) (any, error) {
+	ex := httpx.From(ctx)
+	ex.SetHeader("Cache-Control", "no-store")
+	ex.SetStatus(http.StatusOK)
+
+	if data == nil {
+		data = map[string]any{}
+	}
+
+	if s != nil {
+		data["Session"], data["CSRF"] = s, s.CSRF
+	}
+
+	// Every content template can ask what is live.
+	data["Caps"] = h.caps
+
+	if failure != nil {
+		data["Error"] = h.visible(failure)
+		failure = httpx.Error{Code: statusOf(failure), Message: h.visible(failure)}
+	}
+
+	out, err := h.d.Renderer.Page(ctx, name, data)
+	if err != nil {
+		return nil, err
+	}
+
+	// GoFr writes a File response with the status of the error beside it.
+	return out, failure
+}
+
+func statusOf(err error) int {
+	var sc interface{ StatusCode() int }
+	if errors.As(err, &sc) {
+		return sc.StatusCode()
+	}
+
+	return http.StatusInternalServerError
+}
+
+// visible is the text a visitor may see for an error. Only errors written
+// for visitors are shown; anything else is logged and replaced.
+func (h *Handlers) visible(err error) string {
+	var (
+		he httpx.Error
+		re Refusal
+	)
+
+	switch {
+	case errors.As(err, &re):
+		return re.Message
+	case errors.As(err, &he):
+		return he.Message
+	}
+
+	h.d.Logger.Errorf("account: %v", err)
+
+	return "Something went wrong on our side. Please try again."
+}
+
+func (h *Handlers) message(ctx *gofr.Context, s *Session, title, body string, failure error) (any, error) {
+	return h.page(ctx, pageMessage, s, map[string]any{"Title": title, "Body": body}, failure)
+}
+
+// signedIn is the guard of every GET under /app. The second value is the
+// redirect to answer with when nobody is signed in.
+func (h *Handlers) signedIn(ctx *gofr.Context) (*Session, any, error) {
+	s, err := h.Session(ctx)
+	if errors.Is(err, ErrNoSession) {
+		out, _ := redirect(signinPath + nextQuery(httpx.From(ctx)))
+
+		return nil, out, nil
+	}
+
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return s, nil, nil
+}
+
+// posted is the guard of every signed-in POST: a session, and the session's
+// CSRF token in the form.
+func (h *Handlers) posted(ctx *gofr.Context) (*Session, any, error) {
+	s, out, err := h.signedIn(ctx)
+	if s == nil {
+		return nil, out, err
+	}
+
+	// The form was written for the page of a team this request's lookup has
+	// just moved the session out of. Carrying it out in the team the session
+	// fell back to would do something the visitor never asked for.
+	if s.LostSeat != "" {
+		out, err := h.message(ctx, s, "You are no longer acting in that team",
+			"You are now acting in \""+s.TeamName+"\". Nothing was changed.", Refusal{Message: seatReason(s.LostSeat, s.LostPlan)})
+
+		return nil, out, err
+	}
+
+	if !s.CheckCSRF(httpx.From(ctx).Form.Get("csrf")) {
+		// The route is kept, never the token that was sent.
+		h.d.Audit.Record(ctx, Entry{
+			TeamID: s.TeamID, Actor: s.UserID, Action: ActCSRFRefused, Outcome: OutcomeRefused,
+			TargetType: targetRoute, TargetID: routeOf(httpx.From(ctx).Path), Detail: Detail{Reason: ReasonCSRF},
+		})
+
+		out, err := h.message(ctx, s, "That form has expired",
+			"Go back to the dashboard and try again.", httpx.Forbidden("That form has expired."))
+
+		return nil, out, err
+	}
+
+	return s, nil, nil
+}
+
+func pathID(ctx *gofr.Context) (uint64, error) {
+	id, err := strconv.ParseUint(ctx.PathParam("id"), 10, 64)
+	if err != nil || id == 0 {
+		return 0, httpx.NotFound("Not found.")
+	}
+
+	return id, nil
+}
+
+func (h *Handlers) setSession(ctx *gofr.Context, token string) {
+	httpx.From(ctx).SetCookie(&http.Cookie{
+		Name: SessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: h.secure,
+		SameSite: http.SameSiteLaxMode, MaxAge: int(SessionTTL / time.Second), Expires: h.d.Now().Add(SessionTTL),
+	})
+}
+
+func (h *Handlers) clearCookie(ctx *gofr.Context, name, path string) {
+	httpx.From(ctx).SetCookie(&http.Cookie{
+		Name: name, Value: "", Path: path, HttpOnly: true, Secure: h.secure,
+		SameSite: http.SameSiteLaxMode, MaxAge: -1, Expires: time.Unix(0, 0),
+	})
+}
+
+// ---- sign-in ----
+
+func (h *Handlers) signinData(email, next string) map[string]any {
+	// NoMail hides the email form: without mail a sign-in link reaches nobody.
+	// Next is where the visitor was going, carried through the sign-in.
+	return map[string]any{"Google": h.Auth.GoogleEnabled(), "Email": email, "NoMail": !h.caps.Mail, "Next": next}
+}
+
+// SigninPage is GET /signin.
+func (h *Handlers) SigninPage(ctx *gofr.Context) (any, error) {
+	if s, _ := h.Session(ctx); s != nil {
+		return redirect("/app")
+	}
+
+	if !h.caps.Live(FeatureSignin) {
+		return h.signinSoon(ctx)
+	}
+
+	return h.page(ctx, pageSignin, nil, h.signinData("", SafeNext(httpx.From(ctx).Query.Get("next"))), nil)
+}
+
+// signinSoon is the sign-in page while nobody can sign in: "coming soon" and
+// the waitlist form.
+func (h *Handlers) signinSoon(ctx *gofr.Context) (any, error) {
+	f, _ := FeatureOf(FeatureSignin)
+
+	return h.comingSoon(ctx, f, signinPath, "", nil)
+}
+
+// SigninPost is POST /signin: it emails a magic link.
+func (h *Handlers) SigninPost(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+
+	// Without mail a link would reach nobody: none is made. The page says
+	// "coming soon", or offers Google when that is how to sign in here.
+	if !h.caps.Mail {
+		if !h.caps.Live(FeatureSignin) {
+			return h.signinSoon(ctx)
+		}
+
+		return h.page(ctx, pageSignin, nil, h.signinData("", ""), nil)
+	}
+
+	// Nobody is signed in yet, so there is no session CSRF token to check;
+	// a cross-site form could only make us email the address it names.
+	if !ex.SameOrigin(h.d.BaseURL) {
+		h.auditRefusal(ctx, ActSigninRefused, ReasonCrossSite)
+
+		return h.page(ctx, pageSignin, nil, h.signinData("", ""), httpx.Forbidden("Please submit the form from this site."))
+	}
+
+	email := ex.Form.Get("email")
+	next := SafeNext(ex.Form.Get("next"))
+
+	if err := h.Auth.RequestMagicLinkTo(ctx, email, ex.IP, next); err != nil {
+		// The address is not kept: whose link it was is the visitor's to say.
+		if errors.Is(err, ErrTooMany) {
+			h.auditRefusal(ctx, ActSigninRefused, ReasonRateLimit)
+		}
+
+		return h.page(ctx, pageSignin, nil, h.signinData(email, next), err)
+	}
+
+	return h.page(ctx, pageSigninSent, nil, map[string]any{"Email": strings.TrimSpace(email)}, nil)
+}
+
+// Magic is GET /auth/magic: the link in the email. Opening it signs nobody
+// in. Many workplaces' mail systems open every link in a message to check it
+// before the person sees it, and a link that signed in on opening would be
+// used up by them. So opening only checks the link, keeps its token in a
+// short-lived cookie, and sends the browser to a page whose address holds no
+// token; pressing "Sign in" there is what uses the link.
+func (h *Handlers) Magic(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+	token := ex.Query.Get("token")
+
+	if err := h.Auth.CheckMagicLink(ctx, token); err != nil {
+		h.auditSigninFailed(ctx, err, ErrLinkInvalid, ReasonLinkInvalid)
+
+		return h.linkFailed(ctx, err)
+	}
+
+	ex.SetHeader("Cache-Control", "no-store")
+	ex.SetHeader("Referrer-Policy", "no-referrer")
+	ex.SetCookie(&http.Cookie{
+		Name: linkCookie, Value: token, Path: confirmPath, HttpOnly: true, Secure: h.secure,
+		SameSite: http.SameSiteLaxMode, MaxAge: int(MagicLinkTTL / time.Second),
+	})
+
+	to := confirmPath
+	if next := SafeNext(ex.Query.Get("next")); next != "" && next != home {
+		to += "?next=" + url.QueryEscape(next)
+	}
+
+	return redirect(to)
+}
+
+// linkFailed is the page for a sign-in link that did not work. While nobody
+// can sign in, the sign-in page has no form to request a new link, so the
+// visitor gets the coming-soon page and its waitlist form instead of a dead end.
+func (h *Handlers) linkFailed(ctx *gofr.Context, failure error) (any, error) {
+	if !h.caps.Live(FeatureSignin) {
+		f, _ := FeatureOf(FeatureSignin)
+
+		return h.comingSoon(ctx, f, signinPath, "", ErrLinkClosed)
+	}
+
+	return h.page(ctx, pageSignin, nil, h.signinData("", ""), failure)
+}
+
+// MagicConfirmPage is GET /auth/magic/confirm: one "Sign in" button.
+func (h *Handlers) MagicConfirmPage(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+
+	if ex.Cookie(linkCookie) == "" {
+		return h.linkFailed(ctx, ErrLinkOpenAgain)
+	}
+
+	return h.page(ctx, pageSignin, nil, map[string]any{"Confirm": true, "Next": SafeNext(ex.Query.Get("next"))}, nil)
+}
+
+// MagicConfirm is POST /auth/magic/confirm: it uses the link and signs in.
+func (h *Handlers) MagicConfirm(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+
+	if !ex.SameOrigin(h.d.BaseURL) {
+		h.auditRefusal(ctx, ActSigninRefused, ReasonCrossSite)
+
+		return h.page(ctx, pageSignin, nil, h.signinData("", ""), httpx.Forbidden("Please submit the form from this site."))
+	}
+
+	token := ex.Cookie(linkCookie)
+	h.clearCookie(ctx, linkCookie, confirmPath)
+
+	if token == "" {
+		return h.linkFailed(ctx, ErrLinkOpenAgain)
+	}
+
+	session, err := h.Auth.FinishMagicLink(ctx, token)
+	if err != nil {
+		h.auditSigninFailed(ctx, err, ErrLinkInvalid, ReasonLinkInvalid)
+
+		return h.linkFailed(ctx, err)
+	}
+
+	h.setSession(ctx, session)
+	h.signedInAs(ctx, session, "magic_link")
+
+	return redirect(landing(ex.Form.Get("next")))
+}
+
+// GoogleStart is GET /auth/google.
+func (h *Handlers) GoogleStart(ctx *gofr.Context) (any, error) {
+	if !h.Auth.GoogleEnabled() {
+		return nil, httpx.NotFound("Google sign-in is not configured")
+	}
+
+	to, cookie := h.Auth.GoogleStart()
+	ex := httpx.From(ctx)
+
+	ex.SetCookie(&http.Cookie{
+		Name: oauthCookie, Value: cookie, Path: "/auth", HttpOnly: true, Secure: h.secure,
+		SameSite: http.SameSiteLaxMode, MaxAge: int(oauthTTL / time.Second),
+	})
+
+	// Where the visitor was going waits in a cookie of its own, since
+	// Google sends back only the state.
+	if next := SafeNext(ex.Query.Get("next")); next != "" {
+		ex.SetCookie(&http.Cookie{
+			Name: nextCookie, Value: url.QueryEscape(next), Path: "/auth", HttpOnly: true, Secure: h.secure,
+			SameSite: http.SameSiteLaxMode, MaxAge: int(oauthTTL / time.Second),
+		})
+	}
+
+	return redirect(to)
+}
+
+// GoogleCallback is GET /auth/google/callback.
+func (h *Handlers) GoogleCallback(ctx *gofr.Context) (any, error) {
+	if !h.Auth.GoogleEnabled() {
+		return nil, httpx.NotFound("Google sign-in is not configured")
+	}
+
+	ex := httpx.From(ctx)
+	cookie := ex.Cookie(oauthCookie)
+	next, _ := url.QueryUnescape(ex.Cookie(nextCookie))
+
+	// The state is single use whatever happens next.
+	h.clearCookie(ctx, oauthCookie, "/auth")
+	h.clearCookie(ctx, nextCookie, "/auth")
+
+	token, err := h.Auth.GoogleFinish(ctx, ex.Query.Get("code"), ex.Query.Get("state"), cookie)
+	if err != nil {
+		h.auditSigninFailed(ctx, err, ErrGoogle, ReasonGoogle)
+
+		return h.page(ctx, pageSignin, nil, h.signinData("", ""), err)
+	}
+
+	h.setSession(ctx, token)
+	h.signedInAs(ctx, token, "google")
+
+	return redirect(landing(next))
+}
+
+// Signout is POST /signout.
+func (h *Handlers) Signout(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	err = h.Auth.SignOut(ctx, s)
+	h.audit(ctx, s, ActSignout, targetUser, s.UserID, "", err)
+
+	if err != nil {
+		return nil, err
+	}
+
+	h.clearCookie(ctx, SessionCookie, "/")
+
+	return redirect("/")
+}
+
+// ---- dashboard ----
+
+// notices are the messages a redirect can ask the dashboard to show. The
+// query carries a code, never text, so a link cannot put words on the page.
+var notices = map[string]string{
+	"alert_added":     "Alert added.",
+	"alert_deleted":   "Alert removed.",
+	"channel_added":   "Channel added.",
+	"channel_deleted": "Channel removed.",
+	"key_revoked":     "API key revoked.",
+	"probe_added":     "Private probe added. The first result appears within a few minutes.",
+	"probe_deleted":   "Private probe removed.",
+	"invited":         "Added to the team. We emailed them to let them know.",
+	"switched":        "Team switched.",
+	"removed":         "Removed from the team. They keep their own team and anything in it.",
+	"left":            "You left that team. You are now working in your own.",
+	"billing_ok":      "Thank you. Your plan updates as soon as the payment is confirmed.",
+	"billing_cancel":  "Checkout was cancelled. Nothing was charged.",
+}
+
+type alertView struct {
+	ID          uint64
+	Service     string
+	Kind        string
+	MinSeverity string
+}
+
+type channelView struct {
+	ID     uint64
+	Kind   string
+	Target string
+}
+
+type probeView struct {
+	ID      uint64
+	Name    string
+	Kind    string
+	Target  string
+	Every   string
+	Pill    string // pill-* class
+	Status  string
+	TTFT    string
+	Checked string
+	// Reported marks a check the customer runs; Setup is what they copy.
+	Reported bool
+	Setup    *setup
+	// Official is the provider's own status, shown beside the check, when
+	// the check names a provider whose status page we read.
+	Official    *status.Status
+	OfficialFor string
+	OfficialURL string
+}
+
+type keyView struct {
+	ID       uint64
+	Name     string
+	Prefix   string
+	Created  string
+	LastUsed string
+	Revoked  bool
+}
+
+// memberView is one row of the Team section. Over marks a member whose seat
+// is beyond what the plan includes.
+type memberView struct {
+	ID    uint64
+	Email string
+	Role  string
+	Over  bool
+	// Self marks the visitor's own row, which carries "Leave" rather than
+	// the owner's "Remove".
+	Self bool
+}
+
+type upgradeView struct {
+	Card  Card
+	Links []linkView
+	// Rupees: a provider takes the plan's rupee price, so the card says it.
+	Rupees bool
+}
+
+type linkView struct {
+	Label string
+	URL   string
+}
+
+// reveal is a secret shown exactly once, straight after it was created.
+type reveal struct {
+	Label string
+	Value string
+}
+
+const dayLayout = "2 Jan 2006"
+
+func day(t time.Time) string {
+	if t.IsZero() {
+		return "never"
+	}
+
+	return t.UTC().Format(dayLayout)
+}
+
+func (h *Handlers) serviceNames() (map[uint32]string, []ServiceRef) {
+	names := map[uint32]string{}
+
+	var list []ServiceRef
+	if h.d.ServiceList != nil {
+		list = h.d.ServiceList()
+	}
+
+	for _, s := range list {
+		names[s.ID] = s.Name
+	}
+
+	return names, list
+}
+
+func probeStatus(t store.PrivateTarget) (pill, label string) {
+	if t.LastClass < 0 {
+		return "pill-nodata", "Not checked yet"
+	}
+
+	c := probe.ErrClass(t.LastClass)
+
+	switch {
+	case c == probe.OK:
+		return "pill-ok", "Operational"
+	case c.Ours():
+		// The endpoint answered; it is the key that was refused or limited.
+		return "pill-degraded", strings.ReplaceAll(c.String(), "_", " ")
+	}
+
+	return "pill-major", strings.ReplaceAll(c.String(), "_", " ")
+}
+
+// count words a limit that may have no ceiling: "10,000", "unlimited".
+func count(n int) string {
+	if n == Unlimited {
+		return "unlimited"
+	}
+
+	return grouped(n)
+}
+
+// dashboard renders /app. extra adds to the page data; failure, when set,
+// is shown on the page and decides the status code.
+func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any, failure error) (any, error) {
+	lim := LimitsFor(s.Plan)
+	names, services := h.serviceNames()
+
+	data := map[string]any{
+		"PlanName":      Name(s.Plan),
+		"Owner":         s.Owner(),
+		"Admin":         h.IsAdmin(s),
+		"Notice":        notices[httpx.From(ctx).Query.Get("msg")],
+		"Services":      services,
+		"Severities":    []status.Status{status.Degraded, status.Partial, status.Major},
+		"CanDrift":      lim.DriftAlerts,
+		"AlertLimit":    quantity(lim.MaxAlertServices, "service", "services"),
+		"ProbeLimit":    quantity(lim.PrivateProbes, "private probe", "private probes"),
+		"SeatLimit":     quantity(lim.Seats, "seat", "seats"),
+		"HasProbes":     lim.PrivateProbes != 0,
+		"HasKeys":       CanCreateAPIKey(s.Plan) == nil,
+		"HasSLA":        lim.SLAReports,
+		"HasSeats":      lim.Seats != 1,
+		"CanStore":      h.d.Cipher.Enabled(),
+		"NoKey":         NoKeyMessage,
+		"ProbeKinds":    h.Probes.Kinds(),
+		"CheckServices": h.checkServices(),
+		"ReportURL":     strings.TrimRight(h.d.BaseURL, "/") + ReportPath,
+		"HasAlerts":     h.d.Alerts != nil,
+		"APIUsed":       grouped(int(h.Keys.Usage(s.TeamID))),
+		"APIQuota":      count(lim.APICallsPerMonth),
+		"ChannelKind":   channelKinds(s.Plan),
+	}
+
+	// A section that fails to load must not take the page down with it; the
+	// first such error is shown instead.
+	note := func(err error) {
+		if err != nil && failure == nil {
+			failure = err
+		}
+	}
+
+	if h.d.Alerts != nil {
+		rules, err := h.d.Alerts.Rules(ctx, s.TeamID)
+		note(err)
+
+		alerts := make([]alertView, 0, len(rules))
+
+		for _, r := range rules {
+			name := names[r.ServiceID]
+			if name == "" {
+				name = fmt.Sprintf("Service %d", r.ServiceID)
+			}
+
+			alerts = append(alerts, alertView{
+				ID: r.ID, Service: name, Kind: r.Kind, MinSeverity: status.Status(r.MinSeverity).Label(),
+			})
+		}
+
+		data["Alerts"] = alerts
+
+		chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
+		note(err)
+
+		views := make([]channelView, 0, len(chans))
+		for _, c := range chans {
+			views = append(views, channelView{ID: c.ID, Kind: c.Kind, Target: c.Target})
+		}
+
+		data["Channels"] = views
+	}
+
+	targets, err := h.Probes.List(ctx, s.TeamID)
+	note(err)
+
+	probes := make([]probeView, 0, len(targets))
+
+	for _, t := range targets {
+		v := probeView{
+			ID: t.ID, Name: t.Name, Kind: t.Kind, Target: t.Model,
+			Every: (time.Duration(t.EveryS) * time.Second).String(), Checked: "never",
+		}
+
+		if v.Target == "" {
+			v.Target = t.BaseURL
+		}
+
+		v.Pill, v.Status = probeStatus(t)
+
+		if t.LastTTFTMS >= 0 {
+			v.TTFT = strconv.Itoa(t.LastTTFTMS) + " ms"
+			if !t.Reported {
+				v.TTFT += " to first token"
+			}
+		}
+
+		if !t.LastCheckedAt.IsZero() {
+			v.Checked = t.LastCheckedAt.UTC().Format("2 Jan 15:04 UTC")
+		}
+
+		if t.Reported {
+			v.Reported, v.Every = true, "when you run it"
+
+			if st, ok := setupFor(h.d.BaseURL, t.Name, t.Kind, t.BaseURL, t.Model); ok {
+				v.Setup = &st
+			}
+		}
+
+		h.official(&v, t.ServiceID)
+
+		probes = append(probes, v)
+	}
+
+	data["Probes"] = probes
+
+	keys, err := h.Keys.List(ctx, s.TeamID)
+	note(err)
+
+	keyViews := make([]keyView, 0, len(keys))
+	for _, k := range keys {
+		keyViews = append(keyViews, keyView{
+			ID: k.ID, Name: k.Name, Prefix: k.Prefix, Created: day(k.CreatedAt), LastUsed: day(k.LastUsedAt),
+			Revoked: !k.RevokedAt.IsZero(),
+		})
+	}
+
+	data["Keys"] = keyViews
+
+	members, err := h.d.Store.Members(ctx, s.TeamID)
+	note(err)
+
+	rows, over := make([]memberView, 0, len(members)), 0
+
+	for _, m := range members {
+		v := memberView{ID: m.UserID, Email: m.Email, Role: m.Role, Self: m.UserID == s.UserID,
+			Over: !SeatActive(s.Plan, m.Role, m.Seat)}
+		if v.Over {
+			over++
+		}
+
+		rows = append(rows, v)
+	}
+
+	data["Members"] = rows
+
+	switch over {
+	case 0:
+	case 1:
+		data["OverSeats"] = "1 member is"
+	default:
+		data["OverSeats"] = strconv.Itoa(over) + " members are"
+	}
+
+	// The switcher is for someone with a choice: one team, no switcher.
+	teams, err := h.Auth.Teams(ctx, s)
+	note(err)
+
+	if len(teams) > 1 {
+		data["Teams"] = teams
+	}
+
+	if lim.SLAReports && h.d.SLA != nil {
+		data["SLA"] = h.d.SLA(ctx, s)
+	}
+
+	h.billingData(ctx, s, data, note)
+	h.activity(ctx, s, data, note)
+
+	for k, v := range extra {
+		data[k] = v
+	}
+
+	return h.page(ctx, pageDashboard, s, data, failure)
+}
+
+func channelKinds(p Plan) []string {
+	var out []string
+
+	for _, k := range []string{ChannelEmail, ChannelSlack, ChannelWebhook} {
+		if CanUseChannel(p, k) == nil {
+			out = append(out, k)
+		}
+	}
+
+	return out
+}
+
+func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]any, note func(error)) {
+	data["BillingOn"] = h.Billing.Configured()
+	// No paid plan can be bought on this instance: the section says "coming
+	// soon" and points at the waitlist instead of at a provider.
+	data["PlansSoon"] = !h.caps.Live(FeaturePlanPro) && !h.caps.Live(FeaturePlanTeam)
+
+	sub, ok, err := h.Billing.Subscription(ctx, s.TeamID)
+	note(err)
+
+	if ok {
+		data["Subscription"] = map[string]string{
+			"Status": sub.Status, "Provider": sub.Provider, "Renews": day(sub.CurrentPeriodEnd),
+		}
+	}
+
+	if !h.Billing.Configured() || !s.Owner() {
+		return
+	}
+
+	var ups []upgradeView
+
+	for _, card := range Upgrades(s.Plan) {
+		u := upgradeView{Card: card}
+
+		for _, p := range h.Billing.Providers() {
+			if !h.Billing.Offers(p, card.Plan) {
+				continue
+			}
+
+			label := "Pay " + card.PriceUSD + " by card"
+			if p == Razorpay {
+				label, u.Rupees = "Pay "+card.PriceINR+" in India", true
+			}
+
+			u.Links = append(u.Links, linkView{
+				Label: label, URL: "/app/billing/checkout?plan=" + string(card.Plan) + "&provider=" + p,
+			})
+		}
+
+		if len(u.Links) > 0 {
+			ups = append(ups, u)
+		}
+	}
+
+	data["Upgrades"] = ups
+}
+
+// Dashboard is GET /app.
+func (h *Handlers) Dashboard(ctx *gofr.Context) (any, error) {
+	s, out, err := h.signedIn(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	return h.dashboard(ctx, s, nil, nil)
+}
+
+// done ends a POST: back to the dashboard with a notice, or the dashboard
+// re-rendered with the error.
+func (h *Handlers) done(ctx *gofr.Context, s *Session, notice string, err error) (any, error) {
+	if err != nil {
+		return h.dashboard(ctx, s, nil, err)
+	}
+
+	return redirect("/app?msg=" + notice)
+}
+
+// ---- alerts and channels ----
+
+var errNoAlerts = httpx.NotFound("Alerts are not available.")
+
+// AlertAdd is POST /app/alerts.
+func (h *Handlers) AlertAdd(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	return h.done(ctx, s, "alert_added", h.addAlert(ctx, s))
+}
+
+func (h *Handlers) addAlert(ctx *gofr.Context, s *Session) error {
+	if h.d.Alerts == nil || h.d.Services == nil {
+		return errNoAlerts
+	}
+
+	form := httpx.From(ctx).Form
+
+	id, _, ok := h.d.Services(strings.TrimSpace(form.Get("service")))
+	if !ok {
+		return httpx.BadRequest("Pick a service to be alerted about.")
+	}
+
+	in := RuleInput{
+		TeamID: s.TeamID, UserID: s.UserID, Plan: s.Plan, ServiceID: id,
+		Kind: form.Get("kind"), MinSeverity: status.Parse(form.Get("min_severity")),
+	}
+
+	if err := h.d.Alerts.AddRule(ctx, in); err != nil {
+		h.audit(ctx, s, ActAlertAdd, targetAlert, 0, "", err)
+
+		return err
+	}
+
+	// A first alert with nowhere to go would be silent. Email to the
+	// visitor's own address is in every plan, so it is the default.
+	first := false
+
+	chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
+	if err == nil && len(chans) == 0 {
+		_, err = h.d.Alerts.AddChannel(ctx, ChannelInput{TeamID: s.TeamID, Plan: s.Plan, Kind: ChannelEmail, Email: s.Email})
+		first = err == nil
+	}
+
+	if err != nil {
+		// The visitor is told the alert was not added, so the rule stored a
+		// moment ago is taken back: left behind, it would answer the retry
+		// with "You already have that alert".
+		h.dropRule(ctx, in)
+		h.audit(ctx, s, ActAlertAdd, targetAlert, 0, "", err)
+
+		return err
+	}
+
+	ruleID, name := h.newestAlert(ctx, s, in.ServiceID)
+	h.audit(ctx, s, ActAlertAdd, targetAlert, ruleID, name, nil)
+
+	// The channel that came with the alert is a change of its own.
+	if first {
+		chanID, hint := h.newChannel(ctx, s, nil)
+		h.audit(ctx, s, ActChannelAdd, targetChannel, chanID, hint, nil)
+	}
+
+	return nil
+}
+
+// dropRule removes the rule addAlert has just stored. It is best effort: the
+// error that led here is the one the visitor sees.
+func (h *Handlers) dropRule(ctx *gofr.Context, in RuleInput) {
+	kind := in.Kind
+	if kind == "" {
+		kind = store.RuleStatus
+	}
+
+	rules, err := h.d.Alerts.Rules(ctx, in.TeamID)
+	if err != nil {
+		return
+	}
+
+	for i := len(rules) - 1; i >= 0; i-- {
+		if rules[i].ServiceID == in.ServiceID && rules[i].Kind == kind {
+			_ = h.d.Alerts.DeleteRule(ctx, in.TeamID, rules[i].ID)
+
+			return
+		}
+	}
+}
+
+// AlertDelete is POST /app/alerts/{id}/delete.
+func (h *Handlers) AlertDelete(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	if h.d.Alerts == nil {
+		return h.done(ctx, s, "", errNoAlerts)
+	}
+
+	name := ""
+
+	id, err := pathID(ctx)
+	if err == nil {
+		// Read before it is gone: the row names what was removed.
+		name = h.alertName(ctx, s, id)
+		err = h.d.Alerts.DeleteRule(ctx, s.TeamID, id)
+	}
+
+	h.audit(ctx, s, ActAlertDelete, targetAlert, id, name, err)
+
+	return h.done(ctx, s, "alert_deleted", err)
+}
+
+// ChannelAdd is POST /app/channels.
+func (h *Handlers) ChannelAdd(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	if h.d.Alerts == nil {
+		return h.done(ctx, s, "", errNoAlerts)
+	}
+
+	form := httpx.From(ctx).Form
+
+	had := h.channelIDs(ctx, s)
+
+	// An email channel always goes to the signed-in visitor's own address:
+	// a free-text address would let anyone aim alert mail at a stranger.
+	secret, err := h.d.Alerts.AddChannel(ctx, ChannelInput{
+		TeamID: s.TeamID, Plan: s.Plan, Kind: form.Get("kind"), Email: s.Email,
+		URL: strings.TrimSpace(form.Get("url")), Secret: strings.TrimSpace(form.Get("secret")),
+	})
+
+	// The row names the channel as the dashboard does: its kind and masked
+	// target, never the URL or the secret that were posted.
+	chanID, hint := uint64(0), ""
+	if err == nil {
+		chanID, hint = h.newChannel(ctx, s, had)
+	}
+
+	h.audit(ctx, s, ActChannelAdd, targetChannel, chanID, hint, err)
+
+	if err != nil || secret == "" {
+		return h.done(ctx, s, "channel_added", err)
+	}
+
+	return h.dashboard(ctx, s, map[string]any{
+		"Notice": "Channel added.",
+		"Reveal": reveal{Label: "Webhook signing secret. Copy it now: it is not shown again.", Value: secret},
+	}, nil)
+}
+
+// ChannelDelete is POST /app/channels/{id}/delete.
+func (h *Handlers) ChannelDelete(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	if h.d.Alerts == nil {
+		return h.done(ctx, s, "", errNoAlerts)
+	}
+
+	hint := ""
+
+	id, err := pathID(ctx)
+	if err == nil {
+		hint = h.channelName(ctx, s, id)
+		err = h.d.Alerts.DeleteChannel(ctx, s.TeamID, id)
+	}
+
+	h.audit(ctx, s, ActChannelDelete, targetChannel, id, hint, err)
+
+	return h.done(ctx, s, "channel_deleted", err)
+}
+
+// ---- API keys ----
+
+// KeyAdd is POST /app/keys. The key is on the answering page and nowhere
+// else, so this one does not redirect.
+func (h *Handlers) KeyAdd(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	raw, err := h.Keys.Create(ctx, s.TeamID, s.Plan, httpx.From(ctx).Form.Get("name"))
+
+	// The row holds the key's ID and name. The key itself is on the answering
+	// page and nowhere else.
+	keyID, keyName := h.newestKey(ctx, s, raw)
+	h.audit(ctx, s, ActKeyCreate, targetKey, keyID, keyName, err)
+
+	if err != nil {
+		return h.dashboard(ctx, s, nil, err)
+	}
+
+	return h.dashboard(ctx, s, map[string]any{
+		"Notice": "API key created.",
+		"Reveal": reveal{Label: "Your new API key. Copy it now: it is not shown again.", Value: raw},
+	}, nil)
+}
+
+// KeyRevoke is POST /app/keys/{id}/revoke.
+func (h *Handlers) KeyRevoke(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	name := ""
+
+	id, err := pathID(ctx)
+	if err == nil {
+		name = h.keyName(ctx, s, id)
+		err = h.Keys.Revoke(ctx, s.TeamID, id)
+	}
+
+	h.audit(ctx, s, ActKeyRevoke, targetKey, id, name, err)
+
+	return h.done(ctx, s, "key_revoked", err)
+}
+
+// ---- private probes ----
+
+// ProbeAdd is POST /app/probes.
+func (h *Handlers) ProbeAdd(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	form := httpx.From(ctx).Form
+	in := ProbeInput{
+		Name: form.Get("name"), Kind: form.Get("kind"), BaseURL: form.Get("base_url"),
+		Model: form.Get("model"), Key: strings.TrimSpace(form.Get("key")),
+	}
+
+	if v := form.Get("every_s"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			return h.dashboard(ctx, s, nil, httpx.BadRequest("The interval must be a number of seconds."))
+		}
+
+		in.Every = time.Duration(n) * time.Second
+	}
+
+	err = h.Probes.Create(ctx, s.TeamID, s.Plan, in)
+
+	probeID, name := uint64(0), ""
+	if err == nil {
+		probeID, name = h.newestProbe(ctx, s, in.Name), strings.TrimSpace(in.Name)
+	}
+
+	h.audit(ctx, s, ActProbeAdd, targetProbe, probeID, name, err)
+
+	return h.done(ctx, s, "probe_added", err)
+}
+
+// CheckAdd is POST /app/checks: a check the customer runs, with their own
+// key on their side. The report token is on the answering page and nowhere
+// else.
+func (h *Handlers) CheckAdd(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	form := httpx.From(ctx).Form
+	in := ProbeInput{Name: form.Get("name"), Model: form.Get("model")}
+
+	// The provider decides how the check calls it and whose official status
+	// is shown beside it.
+	if ref, ok := h.checkService(form.Get("service")); ok {
+		in.Kind, in.ServiceID, in.BaseURL = ref.Kind, ref.ID, ref.BaseURL
+	}
+
+	token, err := h.Probes.CreateReported(ctx, s.TeamID, s.Plan, in)
+
+	probeID, name := uint64(0), ""
+	if err == nil {
+		probeID, name = h.newestProbe(ctx, s, in.Name), strings.TrimSpace(in.Name)
+	}
+
+	h.audit(ctx, s, ActProbeAdd, targetProbe, probeID, name, err)
+
+	if err != nil {
+		return h.dashboard(ctx, s, nil, err)
+	}
+
+	return h.dashboard(ctx, s, map[string]any{
+		"Notice": "Check added. Set it up with the token below; it starts showing here with its first report.",
+		"Reveal": reveal{
+			Label: "Your report token for " + name + ". Store it as the secret OPENSI_REPORT_TOKEN now: it is not shown again.",
+			Value: token,
+		},
+		"SetupKind": in.Kind,
+	}, nil)
+}
+
+// official puts the provider's own status beside a check that names one.
+func (h *Handlers) official(v *probeView, serviceID uint32) {
+	if serviceID == 0 || h.d.Official == nil || h.d.ServiceList == nil {
+		return
+	}
+
+	for _, ref := range h.d.ServiceList() {
+		if ref.ID != serviceID {
+			continue
+		}
+
+		if st, ok := h.d.Official(serviceID); ok {
+			v.Official, v.OfficialFor, v.OfficialURL = &st, ref.Name, "/status/"+ref.Slug
+		}
+
+		return
+	}
+}
+
+// checkServices are the providers a customer can check their own calls of:
+// the catalog services we know how to call.
+func (h *Handlers) checkServices() []ServiceRef {
+	if h.d.ServiceList == nil {
+		return nil
+	}
+
+	var out []ServiceRef
+
+	for _, ref := range h.d.ServiceList() {
+		if ref.Kind != "" {
+			out = append(out, ref)
+		}
+	}
+
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+
+	return out
+}
+
+func (h *Handlers) checkService(slug string) (ServiceRef, bool) {
+	for _, ref := range h.checkServices() {
+		if ref.Slug == slug {
+			return ref, true
+		}
+	}
+
+	return ServiceRef{}, false
+}
+
+// maxReportBody bounds a report: three small fields.
+const maxReportBody = 1024
+
+// CheckReport is POST /api/v1/checks/results: one result of a check the
+// customer runs. It takes the report token as a bearer token and a body of
+// exactly {status, latency_ms, error}.
+func (h *Handlers) CheckReport(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+
+	token, ok := strings.CutPrefix(ex.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		return nil, ErrReportToken
+	}
+
+	if len(ex.Body) > maxReportBody {
+		return nil, httpx.BadRequest("The body is larger than 1 KB. Send only status, latency_ms and error.")
+	}
+
+	var r Report
+
+	dec := json.NewDecoder(bytes.NewReader(ex.Body))
+	dec.DisallowUnknownFields()
+
+	if err := dec.Decode(&r); err != nil || dec.More() {
+		return nil, httpx.BadRequest(`Send JSON with only these fields: {"status": 200, "latency_ms": 812, "error": ""}.`)
+	}
+
+	class, err := h.Probes.Report(ctx, token, r)
+	if err != nil {
+		if statusOf(err) == http.StatusInternalServerError {
+			h.d.Logger.Errorf("account: check report not stored: %v", err)
+		}
+
+		return nil, err
+	}
+
+	ex.SetStatus(http.StatusAccepted)
+
+	return map[string]string{"class": class.String()}, nil
+}
+
+// ProbeDelete is POST /app/probes/{id}/delete.
+func (h *Handlers) ProbeDelete(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	name := ""
+
+	id, err := pathID(ctx)
+	if err == nil {
+		name = h.probeName(ctx, s, id)
+		err = h.Probes.Delete(ctx, s.TeamID, id)
+	}
+
+	h.audit(ctx, s, ActProbeDelete, targetProbe, id, name, err)
+
+	return h.done(ctx, s, "probe_deleted", err)
+}
+
+// ---- team ----
+
+// TeamInvite is POST /app/team/invite.
+func (h *Handlers) TeamInvite(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	raw := httpx.From(ctx).Form.Get("email")
+	err = h.invite(ctx, s, raw)
+
+	// The invited address is kept masked, and only once someone was invited.
+	who := ""
+	if email, ok := NormalizeEmail(raw); ok && err == nil {
+		who = MaskEmail(email)
+	}
+
+	h.audit(ctx, s, ActInvite, targetInvite, 0, who, err)
+
+	return h.done(ctx, s, "invited", err)
+}
+
+func (h *Handlers) invite(ctx context.Context, s *Session, rawEmail string) error {
+	if !s.Owner() {
+		return httpx.Forbidden("Only the team owner can invite people.")
+	}
+
+	email, ok := NormalizeEmail(rawEmail)
+	if !ok {
+		return ErrBadEmail
+	}
+
+	seats, err := h.d.Store.CountMembers(ctx, s.TeamID)
+	if err != nil {
+		return err
+	}
+
+	if err := CanAddSeat(s.Plan, seats); err != nil {
+		return err
+	}
+
+	now := h.d.Now()
+
+	u, found, err := h.d.Store.UserByEmail(ctx, email)
+	if err != nil {
+		return err
+	}
+
+	// Someone who already has a team keeps landing in it and finds this one
+	// in the switcher; the mail tells them so.
+	hasTeam := false
+
+	if found {
+		ms, err := h.d.Store.Memberships(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+
+		hasTeam = len(ms) > 0
+	} else if u.ID, err = h.d.Store.CreateUser(ctx, email, "", "", now); err != nil {
+		return err
+	}
+
+	added, err := h.d.Store.AddMember(ctx, s.TeamID, u.ID, store.RoleMember, now)
+	if err != nil {
+		return err
+	}
+
+	if !added {
+		return httpx.BadRequest("That person is already on the team.")
+	}
+
+	how := "Sign in with this email address to see it:"
+	if hasTeam {
+		how = "This does not change the team you already have. To work in \"" + s.TeamName +
+			"\", sign in and choose it under \"Your teams\" on your dashboard:"
+	}
+
+	return h.Mailer.Send(ctx, Message{
+		To:      email,
+		Subject: "You were added to " + s.TeamName + " on OpenSI Health",
+		Text: s.Email + " added you to the team \"" + s.TeamName + "\" on OpenSI Health.\n\n" +
+			how + "\n\n" + h.d.BaseURL + "/signin\n",
+	})
+}
+
+// TeamRemove is POST /app/team/remove: the owner takes back a seat. An owner
+// can add any existing customer to their team, so there has to be a way out
+// again — for the owner, and, through TeamLeave, for the person themselves.
+func (h *Handlers) TeamRemove(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	id, _ := strconv.ParseUint(httpx.From(ctx).Form.Get("user"), 10, 64)
+
+	who, err := h.removeMember(ctx, s, id)
+
+	h.audit(ctx, s, ActRemoveMember, targetUser, id, who, err)
+
+	return h.done(ctx, s, "removed", err)
+}
+
+// TeamLeave is POST /app/team/leave: the visitor gives up their own seat in
+// the team they are acting in.
+func (h *Handlers) TeamLeave(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	err = h.leaveTeam(ctx, s)
+
+	// s still names the team that was left, so the row lands there, which is
+	// where its owner looks to see who is gone.
+	h.audit(ctx, s, ActLeaveTeam, targetUser, s.UserID, MaskEmail(s.Email), err)
+
+	if err != nil {
+		return h.dashboard(ctx, s, nil, err)
+	}
+
+	return redirect("/app?msg=left")
+}
+
+// removeMember takes one person's seat away and returns the masked address
+// of whoever lost it, for the audit row.
+func (h *Handlers) removeMember(ctx context.Context, s *Session, userID uint64) (string, error) {
+	if !s.Owner() {
+		return "", httpx.Forbidden("Only the team owner can remove someone from the team.")
+	}
+
+	if userID == 0 {
+		return "", httpx.BadRequest("No member was named.")
+	}
+
+	if userID == s.UserID {
+		return "", httpx.BadRequest("You own this team, so you cannot remove yourself from it.")
+	}
+
+	// The address is read before the seat goes: afterwards the member is no
+	// longer in the team and there is nothing to name in the audit row.
+	who := ""
+
+	members, err := h.d.Store.Members(ctx, s.TeamID)
+	if err != nil {
+		return "", err
+	}
+
+	for _, m := range members {
+		if m.UserID == userID {
+			who = MaskEmail(m.Email)
+		}
+	}
+
+	if who == "" {
+		return "", httpx.NotFound("That person is not on this team.")
+	}
+
+	return who, h.dropSeat(ctx, s.TeamID, userID)
+}
+
+// leaveTeam gives up the visitor's own seat and moves this session to a team
+// they can still act in.
+func (h *Handlers) leaveTeam(ctx context.Context, s *Session) error {
+	if s.Owner() {
+		return httpx.BadRequest("You own this team, so you cannot leave it.")
+	}
+
+	gone, err := h.d.Store.RemoveMember(ctx, s.TeamID, s.UserID)
+	if err != nil {
+		return err
+	}
+
+	if !gone {
+		return httpx.BadRequest("You are not a member of that team.")
+	}
+
+	// SessionByID joins team_members, so without the seat this session no
+	// longer resolves and the visitor would simply find themselves signed
+	// out. Move it to the team they land in instead.
+	if err := h.Auth.Reseat(ctx, s); err != nil {
+		return err
+	}
+
+	// Their other sessions in the team they left. The one moved above is in
+	// another team now, so it is not among them.
+	return h.d.Store.DropSessionsIn(ctx, s.TeamID, s.UserID)
+}
+
+// dropSeat removes someone else's seat and signs out the sessions using it.
+func (h *Handlers) dropSeat(ctx context.Context, teamID, userID uint64) error {
+	gone, err := h.d.Store.RemoveMember(ctx, teamID, userID)
+	if err != nil {
+		return err
+	}
+
+	if !gone {
+		return httpx.BadRequest("That seat belongs to the team owner and cannot be taken away.")
+	}
+
+	return h.d.Store.DropSessionsIn(ctx, teamID, userID)
+}
+
+// TeamSwitch is POST /app/team/switch: it moves this session to another team
+// the visitor belongs to. Anything that is not such a team gets one answer.
+func (h *Handlers) TeamSwitch(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	err = ErrNotMember
+
+	if id, perr := strconv.ParseUint(httpx.From(ctx).Form.Get("team"), 10, 64); perr == nil && id != 0 {
+		// Auth.SwitchTeam records its own outcome.
+		err = h.Auth.SwitchTeam(ctx, s, id)
+	} else {
+		h.d.Audit.Record(ctx, Entry{
+			TeamID: s.TeamID, Actor: s.UserID, Action: ActTeamSwitch, Outcome: OutcomeRefused,
+			Detail: Detail{Reason: ReasonNotMember},
+		})
+	}
+
+	if err != nil {
+		return h.message(ctx, s, "Team not available", "You are still acting in \""+s.TeamName+"\".", err)
+	}
+
+	return redirect("/app?msg=switched")
+}
+
+// ---- billing ----
+
+// Checkout is GET /app/billing/checkout?plan=pro&provider=stripe. It
+// creates a hosted checkout and sends the visitor there.
+func (h *Handlers) Checkout(ctx *gofr.Context) (any, error) {
+	s, out, err := h.signedIn(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	q := httpx.From(ctx).Query
+
+	// Dodo's test mode is open to operators only: it lets them try the
+	// whole path on the real site before the live keys go in.
+	provider := q.Get("provider")
+	to, err := h.Billing.Order(ctx, s, Order{
+		Provider: provider, Plan: ParsePlan(q.Get("plan")), Yearly: q.Get("period") == "year",
+		Test: provider == Dodo && h.Billing.DodoTesting() && h.IsAdmin(s),
+	})
+	if err != nil {
+		if statusOf(err) == http.StatusInternalServerError {
+			h.d.Logger.Errorf("account: checkout: %v", err)
+
+			err = httpx.Error{Code: http.StatusBadGateway, Message: "The payment provider did not answer. Please try again."}
+		}
+
+		return h.dashboard(ctx, s, nil, err)
+	}
+
+	return redirect(to)
+}
+
+// webhook turns the outcome of a billing webhook into the answer the
+// provider expects: 200 for applied or duplicate, 400 for a bad signature
+// (never retried), 500 for our own failure (retried).
+func (h *Handlers) webhook(ctx *gofr.Context, err error) (any, error) {
+	switch {
+	case err == nil:
+		httpx.From(ctx).SetStatus(http.StatusOK)
+
+		return map[string]bool{"received": true}, nil
+	case errors.Is(err, ErrBadSignature):
+		return nil, httpx.BadRequest("invalid signature")
+	case statusOf(err) != http.StatusInternalServerError:
+		return nil, err
+	}
+
+	h.d.Logger.Errorf("account: billing webhook: %v", err)
+
+	return nil, httpx.Error{Code: http.StatusInternalServerError, Message: "webhook was not processed"}
+}
+
+// StripeWebhook is POST /webhooks/stripe.
+func (h *Handlers) StripeWebhook(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+
+	return h.webhook(ctx, h.Billing.HandleStripe(ctx, ex.Body, ex.Header.Get("Stripe-Signature")))
+}
+
+// RazorpayWebhook is POST /webhooks/razorpay.
+func (h *Handlers) RazorpayWebhook(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+
+	return h.webhook(ctx, h.Billing.HandleRazorpay(ctx, ex.Body,
+		ex.Header.Get("X-Razorpay-Signature"), ex.Header.Get("X-Razorpay-Event-Id")))
+}
+
+// DodoWebhook is POST /webhooks/dodo.
+func (h *Handlers) DodoWebhook(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+
+	return h.webhook(ctx, h.Billing.HandleDodo(ctx, ex.Body,
+		ex.Header.Get("webhook-id"), ex.Header.Get("webhook-timestamp"), ex.Header.Get("webhook-signature")))
+}
+
+// ---- newsletter ----
+
+// NewsletterSubscribe is POST /newsletter.
+func (h *Handlers) NewsletterSubscribe(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+
+	// The form sits on cached public pages, which cannot carry a
+	// per-visitor token; refusing cross-site posts does the same job.
+	if !ex.SameOrigin(h.d.BaseURL) {
+		return h.message(ctx, nil, "Not subscribed", "Please use the form on this site.",
+			httpx.Forbidden("Please use the form on this site."))
+	}
+
+	// Coming soon: no confirm mail can be sent, so the address is kept on the
+	// waitlist and gets the confirmation link the day the email starts.
+	if !h.caps.Live(FeatureWeeklyEmail) {
+		if err := h.Waitlist.Join(ctx, ex.Form.Get("email"), FeatureWeeklyEmail, ex.Form.Get("source"), "", ex.IP); err != nil {
+			return h.message(ctx, nil, "Not added to the waitlist", "", err)
+		}
+
+		h.trackVisitor(ex, "waitlist_joined", map[string]any{"feature": FeatureWeeklyEmail})
+
+		f, _ := FeatureOf(FeatureWeeklyEmail)
+
+		return h.message(ctx, nil, f.Soon, thanks(f), nil)
+	}
+
+	if err := h.Newsletter.Subscribe(ctx, ex.Form.Get("email"), ex.IP); err != nil {
+		return h.message(ctx, nil, "Not subscribed", "", err)
+	}
+
+	return h.message(ctx, nil, "Check your inbox",
+		"We sent a confirmation link. The weekly digest starts once you open it. "+h.caps.WeeklyPromise(), nil)
+}
+
+// NewsletterConfirm is GET /newsletter/confirm?token=.
+func (h *Handlers) NewsletterConfirm(ctx *gofr.Context) (any, error) {
+	ok, err := h.Newsletter.Confirm(ctx, httpx.From(ctx).Query.Get("token"))
+	if err != nil {
+		return h.message(ctx, nil, "Not confirmed", "", err)
+	}
+
+	if !ok {
+		return h.message(ctx, nil, "Link not recognised", "This confirmation link is not valid. Sign up again to get a new one.",
+			httpx.NotFound("This confirmation link is not valid."))
+	}
+
+	return h.message(ctx, nil, "You are subscribed", h.caps.WeeklyPromise(), nil)
+}
+
+// NewsletterUnsubscribe is GET /newsletter/unsubscribe?token=.
+func (h *Handlers) NewsletterUnsubscribe(ctx *gofr.Context) (any, error) {
+	ok, err := h.Newsletter.Unsubscribe(ctx, httpx.From(ctx).Query.Get("token"))
+	if err != nil {
+		return h.message(ctx, nil, "Not unsubscribed", "", err)
+	}
+
+	if !ok {
+		return h.message(ctx, nil, "Link not recognised", "This unsubscribe link is not valid.",
+			httpx.NotFound("This unsubscribe link is not valid."))
+	}
+
+	return h.message(ctx, nil, "You are unsubscribed", "You will not get the weekly digest again.", nil)
+}

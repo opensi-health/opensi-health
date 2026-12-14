@@ -1,0 +1,78 @@
+{{define "content"}}
+{{$d := .D}}
+<main class="wrap stack pb-[72px] pt-4">
+<div class="row justify-between">
+<h1 class="h1">Admin</h1>
+<form method="post" action="/admin/reload" class="m-0"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit" class="btn">Reload config</button></form>
+</div>
+{{if eq $d.Reloaded "ok"}}<div class="notice notice-ok" role="status">Config reloaded. The scheduler applies it at the next minute.</div>{{end}}
+{{if eq $d.Reloaded "failed"}}<div class="notice notice-warn" role="alert">Reload refused; the running config was kept. {{$d.ReloadErr}}</div>{{end}}
+
+<section class="grid-cards">
+<div class="tile"><span class="text-[13px] text-sub">Dispatch heartbeat</span><span class="font-mono text-2xl">{{if $d.Heartbeat}}{{ago $d.Heartbeat .Now}}{{else}}Not yet{{end}}</span>{{if $d.Heartbeat}}{{if $d.HeartbeatOK}}<span class="pill pill-ok w-fit">Healthy</span>{{else}}<span class="pill pill-major w-fit">Stale: pages show “Monitoring degraded”</span>{{end}}{{else}}<span class="pill pill-no-data w-fit">No dispatch yet</span>{{end}}</div>
+<div class="tile"><span class="text-[13px] text-sub">Spend today</span><span class="font-mono text-2xl">{{usd $d.SpendToday}} <span class="text-sm text-sub">of {{usd $d.Budget}}</span></span><span class="pill {{if $d.GuardBad}}pill-degraded{{else}}pill-ok{{end}} w-fit">Cost guard: {{$d.Guard}} · {{percent $d.Used}}</span></div>
+<div class="tile"><span class="text-[13px] text-sub">Active profile</span><span class="font-mono text-2xl">{{$d.ProfileName}}</span><span class="text-[13px] text-sub">liveness {{every $d.Profile.Liveness.D}} · inference {{every $d.Profile.Inference.D}} · flagship {{every $d.Profile.Flagship.D}} · official {{every $d.Profile.Official.D}} · website {{every $d.Profile.HTTP.D}} · drift {{$d.Profile.Drift}}</span></div>
+<div class="tile"><span class="text-[13px] text-sub">Users · MRR</span><span class="font-mono text-2xl">{{$d.Users}} · ${{printf "%.0f" $d.MRR}}</span>{{if $d.ByPlan}}<span class="text-[13px] text-sub">Teams by plan: {{range $i, $k := $d.PlanNames}}{{if $i}}, {{end}}{{$k}} {{num (index $d.ByPlan $k)}}{{end}}</span>{{end}}</div>
+</section>
+
+{{if $d.Switches}}
+<section class="card stack" id="launch">
+<div class="row justify-between">
+<h2 class="h2">Capabilities and waitlist</h2>
+<div class="row"><a class="btn-ghost" href="/admin/waitlist">Waitlist</a><a class="btn-ghost" href="/admin/audit">Audit log</a><a class="btn-ghost" href="/admin/digest">Weekly email</a></div>
+</div>
+<p class="muted m-0 text-[13px]">What this instance can do, read once at start. A feature whose capability is off is shown as “coming soon” with a waitlist; when the capability arrives each address on its list gets one email.</p>
+<div class="row" id="capabilities">{{range $d.Switches}}<span class="pill {{if .On}}pill-ok{{else}}pill-tint{{end}}">{{.Name}}: {{if .On}}on{{else}}off{{end}}</span>{{end}}</div>
+<div class="table-wrap"><table class="table"><thead><tr><th scope="col">Feature</th><th scope="col" class="!text-right">On the list</th><th scope="col" class="!text-right">Not yet told</th><th scope="col">State</th></tr></thead><tbody>
+{{range $d.Waitlist}}<tr><td><a href="/admin/waitlist?feature={{.Key}}">{{.Name}}</a></td><td class="num">{{.Total}}</td><td class="num">{{.Waiting}}</td><td>{{if .Live}}<span class="pill pill-ok">live</span>{{else}}<span class="pill pill-tint">coming soon</span>{{end}}{{if .Stuck}} <span class="muted">{{.Stuck}} claimed, not sent</span>{{end}}</td></tr>
+{{end}}</tbody></table></div>
+</section>
+{{end}}
+
+<section class="card stack">
+<h2 class="h2">Running config</h2>
+<dl class="kv">
+<dt>Source</dt><dd class="font-mono">{{$d.Source}}</dd>
+<dt>Loaded</dt><dd>{{stamp $d.Loaded}}</dd>
+{{if $d.LastReload}}<dt>Last reload tried</dt><dd>{{stamp $d.LastReload}}{{if $d.ReloadErr}} — refused: {{$d.ReloadErr}}{{end}}</dd>{{end}}
+<dt>Catalog</dt><dd>{{$d.Services}} services, {{$d.Monitors}} monitors</dd>
+<dt>Region</dt><dd>{{regionName $d.Region}} ({{$d.Region}})</dd>
+<dt>Checks last minute</dt><dd class="font-mono">{{$d.Dispatched}}</dd>
+<dt>Flags</dt><dd>drift {{$d.Flags.Drift}} · crowd {{$d.Flags.Crowd}} · social posting {{$d.Flags.SocialPosting}}</dd>
+<dt>Adaptive</dt><dd>{{if $d.Adaptive.Enabled}}burst {{every $d.Adaptive.BurstEvery.D}}, ends {{span $d.Adaptive.CalmAfter.D}} after the last trigger (<span class="font-mono">calm_after</span>){{else}}off{{end}}</dd>
+<dt>Simulation</dt><dd>{{if $d.Simulated}}on: monitors without a key are generated and labelled “Sample data”{{else}}off{{end}}</dd>
+<dt>Last flush to MySQL</dt><dd>{{if $d.FlushAt}}{{ago $d.FlushAt .Now}}{{else}}Not yet{{end}} · {{$d.Pending}} results pending{{if $d.Dropped}} · {{$d.Dropped}} dropped{{end}}{{if $d.FlushErr}} — <span class="text-major-fg">{{$d.FlushErr}}</span>{{end}}</dd>
+</dl>
+</section>
+
+<section class="card stack">
+<h2 class="h2">Calls per kind, today</h2>
+<div class="table-wrap"><table class="table"><thead><tr><th scope="col">Kind</th><th scope="col" class="!text-right">Calls</th></tr></thead><tbody>
+{{range $d.Calls}}<tr><td class="font-mono">{{.Kind}}</td><td class="num">{{.Calls}}</td></tr>{{else}}<tr><td colspan="2" class="text-sub">No real calls today. Simulated probes are not counted.</td></tr>{{end}}
+</tbody></table></div>
+</section>
+
+<section class="card stack">
+<h2 class="h2">Spend per provider per day</h2>
+{{range $d.Days}}
+<h3 class="h3">{{.Day}} · {{usd .Total}}</h3>
+<div class="table-wrap"><table class="table"><thead><tr><th scope="col">Provider</th><th scope="col">Kind</th><th scope="col" class="!text-right">Calls</th><th scope="col" class="!text-right">USD</th></tr></thead><tbody>
+{{range .Rows}}<tr><td>{{.Service}}</td><td class="font-mono">{{.Kind}}</td><td class="num">{{.Calls}}</td><td class="num">{{usd .USD}}</td></tr>{{end}}
+</tbody></table></div>
+{{else}}<p class="muted m-0">No spend recorded in the last 7 days.</p>{{end}}
+</section>
+
+<section class="card stack">
+<h2 class="h2">Keys being refused</h2>
+{{range $d.KeyProblems}}<div class="row"><span class="font-mono font-medium">{{.Key}}</span><span class="pill pill-major">HTTP {{.HTTP}} · {{.What}}</span><span class="muted">{{.Monitors}} {{if eq .Monitors 1}}monitor{{else}}monitors{{end}} · since {{stamp .Since}} · {{if .Backoff}}backed off to one call every {{span .Every}} per monitor{{else}}not backed off yet (after 3 refusals in a row){{end}}</span></div>{{else}}<p class="muted m-0">No key is being refused.</p>{{end}}
+<p class="muted m-0 text-[13px]">The name is the environment variable; the value is never shown. A refused call says nothing about the provider: it is left out of every status and figure, it starts no burst, and after 3 in a row the monitor is called less often, down to once an hour. The first answer that is not a refusal restores the normal interval. “Since” is counted from the last restart.</p>
+</section>
+
+<section class="card stack">
+<h2 class="h2">Adaptive bursts</h2>
+{{range $d.Bursts}}<div class="row"><span class="font-medium">{{.Service}}</span><span class="pill pill-degraded">{{.Reason}}</span><span class="muted">last trigger {{ago .Since $.Now}}</span></div>{{else}}<p class="muted m-0">No service is being probed faster right now.</p>{{end}}
+<h2 class="h2">Open incidents</h2>
+{{range $d.Open}}{{template "incident-row" dict "I" . "Now" $.Now "Service" true}}{{else}}<p class="muted m-0">None.</p>{{end}}
+</section>
+</main>
+{{end}}

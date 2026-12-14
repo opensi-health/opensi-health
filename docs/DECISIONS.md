@@ -1,0 +1,272 @@
+# Decisions and unverified facts
+
+What was decided while building OpenSI Health, why, and what is still
+unverified. Two longer lists live beside this file:
+
+- [`docs/DECISIONS-catalog.md`](DECISIONS-catalog.md): every model ID,
+  status-page URL and format, base URL and provider-terms note, each marked
+  verified (and how) or unverified.
+- [`docs/DECISIONS-accounts.md`](DECISIONS-accounts.md): accounts,
+  billing, entitlements and alert delivery.
+
+Checked on 2026-10-04 against the web framework **v1.62.0** (the version in `go.mod`),
+read from the module source, not from documentation.
+
+## Not verified with real provider keys
+
+No inference call was made against any real provider: there were no keys.
+What was verified instead:
+
+| Path | How it was verified |
+|---|---|
+| Probers (OpenAI-compatible, Anthropic, Gemini, Bedrock) | Unit tests against `httptest` servers; SigV4 against two AWS test-suite vectors |
+| Official status pages and http checks | Real fetches of all 28 official and 14 http monitors returned a parsed state |
+| The whole live path with a real key | A local OpenAI-compatible mock behind `OPENROUTER_API_KEY`: 21 real probes in the first minute, measured data within 30 seconds, an incident opened, escalated, survived a restart and sent an alert |
+| Stripe and Razorpay | Signature checks against `openssl` vectors and a locally signed webhook; request and event shapes are from memory, never a real delivery |
+
+**Found with a real OpenRouter key (2026-10-04):** 10 of 20 models failed the
+5-token probe and 7 services showed a false "partial outage". 8 models reason
+before answering and returned no text (`finish_reason: length`); they needed
+15 to 74 output tokens. Perplexity rejects `max_tokens` under 16 with a 400.
+Fixed in two ways:
+
+- Those models now carry `max_tokens: 256` (Perplexity `16`) in the catalog.
+  Measured through OpenRouter; the same models on their direct APIs got the
+  same value by analogy and are unverified. After the change 21 of 21 models
+  passed.
+- A new result class, `inconclusive`, covers a refused request (a 4xx that is
+  not about the key) and a reply the provider says it stopped at our limit
+  before any visible text. It is left out of success rates, like `401` and
+  `429`, so a wrong model ID or a short limit shows as no data, not an outage.
+
+**Fixed on 2026-12-13 (see "The daily budget", below):** the spend estimate
+was far too low. After about 40
+minutes OpenRouter reported $0.22 used; our estimate said $0.004. It counted
+visible tokens at a default price, not reasoning tokens at the model's real
+price, so the daily budget guard did not protect the budget. Part of the $0.22
+was manual test calls and repeated restarts during development. The free
+allowance then ran out and OpenRouter answered 402, which is read as a
+refused key (`auth_error`, like 401 and 403; see below), not as an outage.
+Models on the other 19 keys are still untested.
+
+**Found with the same key after its credit ran out (2026-10-05, one day,
+43,001 probe rows).** Three defects, all fixed:
+
+- Every model call answered HTTP 402 (17,584 rows) and was stored as
+  `inconclusive`. A 402 is a statement about our account, exactly like a 401:
+  `probe.ClassifyStatus` now reads it as `auth_error`, and `probe.Reread`
+  reads the rows already stored the same way from the HTTP status beside
+  them, so nothing is rewritten.
+- Each model was called 860 to 1,040 times that day, where the lean profile
+  asks for 288 (cheap) or 96 (flagship). The gateway's website check timed
+  out about every 25 minutes (49 times); each timeout started a 30-minute
+  burst on the service, and a burst calls every model once a minute. The
+  calls could only answer 402. A failed website check now starts no burst, a
+  refused monitor is never burst, and it backs off to one call an hour
+  (`sched.Backoff`): 24 calls a day for a dead key.
+- The home page showed "OpenRouter, Operational, Uptime 24h 0.00%" and the
+  same 0.00% for OpenAI under "Measured directly". The 402 answers were left
+  out of the rate, as intended, so the only calls left to count were the 279
+  that timed out or could not connect: 0 of 279. A monitor whose key is
+  refused is now not a measurement at all (`engine.RefusedAfter`).
+
+## Architecture
+
+| Decision | Why |
+|---|---|
+| Service and monitor IDs are FNV-32a hashes of the catalog entry, not auto-increment | A `ROLE=probe` instance agrees with the main instance without sharing a database; IDs are stable across restarts and reloads |
+| Incident IDs are minted by the engine (`start time × 100000 + service`) | The incident needs a URL before the batch writer has written the row |
+| `internal/httpx` middleware carries request headers, cookies, the client IP, raw webhook bodies and response headers/status | The framework's `Request` exposes none of these and `response.File` cannot set a header. Handlers stay plain `func(*Context) (any, error)` |
+| Times are written as UTC strings and scanned by wall clock | The framework opens MySQL with `loc=Local`; converting the driver's value shifted every timestamp by the machine's UTC offset (found in local testing, covered by `TestTimeScanKeepsTheStoredWallClock`) |
+| History for pages lives in memory (minutes for 24 h, hours for 30 d, days for 90 d), loaded at boot | "The live path never reads MySQL": a page render touches no database |
+| Hourly and daily rollups are written from that in-memory history, not by SQL | Percentiles are computed in Go, so MySQL holds exactly what the pages show |
+| The p95 of an hour is the 95th percentile of its minutes' p95s, weighted by call count; a day likewise from its hours | A mean of p95s hides the slow tail. It is still an approximation of the true p95 and is labelled so in the methodology |
+| Raw probe rows do not store the vendor's page state; on restart an official monitor is restored from `official_events` | Keeps `probes` at the spec'd columns |
+| Extra tables: `spend_daily`, `billing_events`, `suggestions` | The cost guard must survive a restart; webhook idempotency needs a key; "Suggest a service" needs somewhere to go |
+| Asset URLs carry a content hash (`/static/app.css?v=…`) | A new build was being served from the browser's cache of the old stylesheet |
+| `/internal/ingest` takes a signed request once: verified signatures are remembered until they stop verifying (`replayGuard`, 4096 at most), and a result stamped more than 5 minutes ahead or 24 hours behind is dropped | A signed request was otherwise good for the whole signature window to anyone who saw it, and a future timestamp trims a monitor's history |
+| What is still buffered is written when the process stops: the `last-flush` cron job waits for SIGTERM or SIGINT and then flushes, the minute in progress included (`lastFlush`) | The framework has no shutdown hook, but its shutdown joins the cron jobs already running before it closes MySQL. Without it every restart lost the current and the previous minute of probes and rollups |
+
+## Status rules: where the spec needed a decision
+
+| Decision | Why |
+|---|---|
+| A status changes only with at least **2 failed calls** in the window | At the lean profile a 5-minute window holds one or two calls; a single failed call read as "0% success" and opened an incident. In the first seed this produced 852 incidents in 90 days; with the rule, 88. The failed call still starts an adaptive burst, so a real problem shows its second failure within a minute |
+| A "consecutive window" needs a result that was not counted before | Windows slide; without this one failed probe is counted three times and declares a major outage |
+| `401`/`402`/`403`/`429` on our key are left out of success rates. `402 Payment Required` is in the same class as 401 and 403 (`auth_error`, `probe.ClassifyStatus`). An error body or stream frame that says the same thing is read the same way (`kit.Account`): a 400 whose body is about billing, credit or the key, an error frame with code 402 or 429 in a stream that opened with 200 | They say our key is bad, unpaid or throttled, not that the provider is down. Seen live: a gateway key without credit answered 402 on every model call for a day |
+| A monitor whose answers were about our key 3 times in a row, with none about the provider in between, is not a measurement until the first answer that is (`engine.RefusedAfter`, `Engine.judge`). Its timeouts and connection errors are excused like those of our own outage (`Engine.Excused`, which the batch writer asks), it starts no burst, and its history represents neither its model nor its service (`refreshSlow`). The service is shown on the signals it still has: a gateway whose model list and website answer is "Operational" from those, with their uptime and no first-token time, and its card says "We can reach its API. We are not testing its models right now." (`Service.EndpointOnly`, `web.EndpointOnlyNote`); a provider reached only through that gateway falls back to its official page | Such a monitor can never record a success, so the only results left to count were the calls that got no answer: "0 of 279" was shown as 0.00% uptime for a gateway and every provider behind it. One 429 does not do this: the run must reach 3 |
+| A monitor whose key is refused backs off: after 3 refusals in a row its interval doubles with each further one, up to one hour, and it is never burst. A timeout or connection error neither counts nor resets; the first other answer restores the normal interval at once (`sched.Backoff`, `BackoffAfter`, `BackoffMax`, `Scheduler.observe`, `Scheduler.effective`). The streak is kept in memory, so after a restart a dead key gets 3 calls at the normal interval again | A dead key was called at the full rate, and at one call a minute in a burst: 17,584 calls in a day that could only answer 402. Now 24 a day per monitor. `/admin` lists each refused key by the name of its environment variable (never the value) with the status, since when, how many monitors and the back-off in effect (`Scheduler.KeyProblems`) |
+| A failed website (`http`) check starts no burst; a failed API liveness check, a failed model call, a vendor incident and a report spike still do (`Engine.Ingest`) | A burst speeds up the paid model calls, not the website check that failed (`sched.Interval` changes inference intervals only). Seen live: one website timeout about every 25 minutes kept twenty models at one call a minute all day |
+| A gateway is judged per upstream provider: bad only if at least 2 providers and at least half are failing | One provider's outage made OpenRouter look partly down (313 of the 852 false incidents) |
+| A provider with no direct data is measured through a gateway's models, labelled "measured through OpenRouter" | This is what makes a single `OPENROUTER_API_KEY` light up many providers |
+| A monitor probed less often than the window is long keeps its last result for one interval + 2 minutes. The interval is the one in effect, after bursts, the cost guard and the refusal back-off (`Engine.every`, wired to `Scheduler.Effective`) | Otherwise a flagship model probed every 15 minutes shows "no data" for 10 of them. With the configured interval, a monitor that the cost guard had slowed to 30 minutes showed "no data" for 13 of every 30 |
+| A monitor whose due minute was missed runs at the next dispatch, in its slot, when it is overdue and its interval has not changed since it last ran (`Scheduler.Plan`, `ranEvery`) | Scheduling was by minute phase alone: after a skipped tick or a machine that slept, a 15-minute monitor waited a whole interval more. An interval that has just changed is not a missed run; its new phase comes within one interval |
+| Lead time uses the vendor's own start time when it is after ours and in the past, else the moment we first saw the page say so; a vendor that backdates, or whose page already showed the problem in our first bad window or before the incident opened (`acknowledged` in `internal/incident`), gets no lead attributed | Honest in both directions |
+| A latency baseline needs 30 calls over 6 hours of history; without one a monitor is not judged on latency | On a new deployment the baseline came from two or three calls and one slower call read as "Degraded" (seen on Mistral and Cohere at 100% success) |
+| A service known only through its official page has no uptime figure or sparkline | Those came from whether we could fetch the status page: one failed fetch showed Fireworks at 87.5% uptime |
+| A website (`http`) check never sets the headline of a service that has an official status page (2026-10-07). Calls and endpoint checks still decide over the page; the page decides over the website check; the website check is the source only for a service with no `official:` entry (`engine.Fuse`, `websiteOnly`, `Service.Website`). The rule is the catalog's, not the moment's: while the page cannot be read the service has no headline, as a service known through its page alone. A website check that fails while the page reports no problem moves nothing and opens no incident: it is a line of its own on the status page and in the failed-checks table. Such a service has no uptime figure and no days of ours (`displayMonitors`), so its history card is "Status by day". In the web layer `measuredHow` is the one place that decides "is this a website check" | The owner's rule: "we are checking models, not the website", "loading a website does not guarantee uptime". A passing website check hid a partial outage that the provider's own page reported, and the report showed nine providers as "W". A failed fetch of a marketing site is as often a bot wall or our own path as an outage (Midjourney answers probes with 403), so it does not get the weight of an endpoint failure. Falling back to the website while the page is unreadable would let an answering website close an incident the page had opened: an incident neither worsens nor heals on "no data", and status pages are hardest to reach during an outage |
+| A website (`http`) check is never the source of a status (2026-10-07, later the same day; this replaces "the website check is the source only for a service with no `official:` entry" in the row above, and `websiteOnly` and `Service.Website` named there are gone). Two signals decide a status: our calls and endpoint checks, and the official status page; user reports raise a flag. A website check is kept apart from both in `Engine.evalService`: it is not part of `Measured`, sets no `HasM`, is never picked by `displayMonitors` (no uptime figure, no days, no sparkline), does not make a gateway "troubled" (`gatewayBad`) and reaches no incident. Its result is `Service.WebsiteCheck`, set only for a service with no result of a call or an endpoint check, and shown as a note on that service's own two pages (`websiteNote`) with the failed-checks table. A service with a website check and nothing else (Midjourney today) has no status and is shown as "coming soon" (the owner's second decision, the same day): it is `Present`, so `/status/<slug>` and `/is-<slug>-down` answer 200 with the page `soon.html`, headed or answered "<Name> status is coming soon", which says that it publishes no status page we can read and that we do not call it (`noSource`, `noSourceWhy`), shows the website note, and links to `/contribute`. The page has no status dot, figure, history or incident list, and `/outages/<slug>` does not exist. Its form is the `service-alerts` partial with the button "Tell me when <Name> is watched": a row on the alerts waitlist with the service, taken also when alerts are live (`Waitlist.Coverage`), whose one mail waits until the service is watched. Its badge says "coming soon" in the no-data grey; the widget and the share image say "Coming soon"; a search for its name opens its page; the sitemap keeps its two pages. On `/tools` it is in the section `#coming-soon` under the tiles, outside `#live`, so it is not a provider tile (`listed`) and is in no count, board or report. The API gives it `no-data` from `none`, with no `measured` and no uptime. A provider that has an official page shows no status while that page cannot be read: there is no fallback. The monitors keep running and keep their data; no catalog entry and no row was removed. The tag W, its legends and every "Website answered" label are removed | The owner, in order: "loading a website does not guarantee uptime", "we are checking models not the website", a website check "is of no use", and of the report's W legend: "remove this then". A status that stands on a page loading is a claim about the product that the check cannot support. Known limit: an incident that a website check opened before this change stays in the incident history, and one that was open at the change stays open, since an incident neither worsens nor heals on "no data" |
+| Timeouts and connection errors are set aside when calls to 4 or more unrelated services failed the same way while under 20% of calls got an answer. Each region is judged on its own calls (`Engine.blind`) | That pattern is our own uplink, and each region has its own: a `ROLE=probe` worker that is cut off must not be excused, or accused, by what got through from the main instance. One gateway carrying twenty models is one service, so a gateway outage never qualifies |
+| A provider measured only through a gateway gets no verdict while that gateway is failing (its own checks, or at least 2 and half of the providers behind it) | Seen live: OpenRouter stopped answering for about 100 seconds and Anthropic was marked "partial outage" |
+| After a restart, monitors with a result in the last 30 minutes are not "never run", and the `dispatch` cron does nothing until the `OnStart` hook has finished (`booted` in `cmd/opensi`) | Each restart probed all 20 models again at once. The framework starts the cron ticker when the job is added, before boot has read history |
+| A monitor that has never run is due immediately | "Measured data within 60 seconds" of adding a key |
+| At 80% of the budget a burst's 60-second interval doubles too | "Double inference intervals" is applied after the burst |
+
+## Site
+
+| Decision | Why |
+|---|---|
+| Public pages cannot carry a CSRF token (they are cached for 15 s and shared); state-changing public POSTs check `Sec-Fetch-Site`/`Origin` instead | Same protection, compatible with the cache. Signed-in forms carry a per-session token |
+| The visitor IP is an in-memory rate-limit key and is never written anywhere by this program: not to MySQL (the audit log included) and not to the request log. The framework's request log takes the address from `X-Forwarded-For`, else from `RemoteAddr` (`getIPAddress` in the framework's `http/middleware/logger.go`, v1.62.0), after the handler has returned; `hideAddress` in `internal/httpx` empties both on the request that logger holds, after `clientIP` has read the address for the limits, and hands the handlers a copy that still carries them. What the request log does hold for each request: method, URI (link secrets redacted, `redactURI`), status, duration, trace IDs and the `User-Agent`. The address stays in memory for as long as the longest limit window (`Limiter.Window`: 10 minutes for reports, up to an hour for suggestions and newsletter sign-ups), which is what `/privacy` states (`Web.facts`, `account.Kept`). Checked by `TestTheVisitorAddressIsKeptOutOfTheRequestLog` and, end to end, by the last assertions of `smoke/run.sh`. Not covered: a reverse proxy or load balancer in front has its own access log, and a header other than `X-Forwarded-For` is not something the framework logs | The spec: counts only, never IPs. `/privacy` said "never written to disk" while the framework logged the address of every request |
+| `CLIENT_IP_HEADER` is empty by default | Trusting a forwarded header without a proxy lets any client choose its rate-limit key. Behind Cloudflare set it to `CF-Connecting-IP` |
+| A visitor's problem report for a service is counted once in ten minutes (`reportLimit` in `internal/web`) | The count is a signal of how many people have a problem, not of how often one person clicks |
+| Only `GET /api/v1/status` answers `Access-Control-Allow-Origin: *`. `securityHeaders` removes the header the framework's CORS middleware puts on every other response | A page or a keyed endpoint is not for a script on another site |
+| The request log never shows the value of a `token`, `code` or `state` query parameter (`redactURI` in `internal/httpx`) | A sign-in, confirm, unsubscribe or OAuth link carries its secret in the query, and the framework logs the request URI. A link in a log signs in whoever reads the log |
+| Outside `MODE=dev` the log never carries a mail body or a full address (`LogMailer`, `MaskEmail`) | The body of a sign-in mail is a credential and the address is personal data |
+| Every response carries `Content-Security-Policy` (`Web.CSP`): `base-uri 'self'`, `object-src 'none'`, `form-action 'self'`, `frame-ancestors 'none'` (`*` under `/embed/`), and `script-src 'self'`. With `POSTHOG_KEY` set it adds the one origin PostHog's library is loaded from to `script-src`, and `connect-src 'self'` plus the one origin events are sent to. No page has an inline script: the copy button is `static/site.js`, and the analytics bootstrap is `static/pulse.js`, which reads the project key, the two hosts and the signed-in visitor's `user_<id>` from `data-posthog-*` attributes of its own tag in `layout.html`. `Strict-Transport-Security` is sent only when `BASE_URL` is https | Nothing may frame a page but the embed widget; a script that reaches a page any other way does not run, with analytics on or off. A script whose text names the visitor differs per visitor, so no hash can allow it; an attribute is data, and the script that reads it is one fixed file. Styles and images are not restricted (the pages use `style` attributes), and connections only where there is another origin to name. A plain-http instance has no https to pin a browser to |
+| The two PostHog addresses pass through `analytics.Endpoint` before a page or the policy carries them (`Web.browserAnalytics`). A `POSTHOG_HOST` that is not a plain http(s) address switches the browser side off, tag and policy together, and is logged at start | The value is written into a response header and an HTML attribute; a `;` or a quote in it must not become a directive. A page must never ask for what its own policy refuses |
+| Fonts are self-hosted from `web/static/fonts` (taken from the design bundle) | No third-party request; the site renders offline |
+| The share image uses the Go fonts that ship in `golang.org/x/image` | The design fonts are WOFF2, which Go cannot rasterise; no font download at build time |
+| Charts are static inline SVG; `static/charts.js` adds hover (crosshair, values) as progressive enhancement | Every page stays complete with JavaScript off |
+| Tooltips on bars are CSS, not the `title` attribute | The native tooltip waits a second or more |
+| Mobile navigation is a `<details>` menu | Works without JavaScript; the design canvas hides the nav under 760 px and shows no replacement |
+| The home page shows the three self-serve plans; Enterprise is a strip on `/pricing` | The canvas has three cards |
+| Each service page lists its failed checks of the last 24 hours: when, what was called, what happened. Kept in memory (200 per service), reloaded from `probes` at boot | An error rate alone does not say what failed. Failures on our side (401, 402, 403, 429, inconclusive, our own outage, a call that got no answer on a key that is being refused) and status-page fetches are not listed |
+| The home grid has one section per gateway (a switcher appears with two or more), a separate one for providers called directly, and a third, "Reported by the provider", for a provider that has no measurement of ours and is on the grid only because its official page reports trouble (`measuredApart` in `internal/web`, `Reported` in `home.html`) | A time that includes a gateway is not comparable with one that does not. A provider known through its page alone was listed under "Measured directly" |
+| A database with seeded history labels every service "Sample data" | Live probes may be real while the charts behind them are generated |
+| Services and models with no data are not shown on any page, list or sitemap; they appear with their first result. The data API still lists them as `no-data` | A grid of "Not monitored" rows reads as broken. `Snapshot.Public()` is the one place this is decided |
+| The same rule inside a page: a figure, chart, chart range, signal card, table column or section with nothing to show is left out, never drawn as a dash or an empty box | Found by walking the site on a fresh deployment: placeholders read as broken |
+| Charts and sparklines scale to the history there is (minute points in the first hours); the uptime strip shows the days since the first one with data, from the first day; the long-run uptime figure starts at two days and is labelled with its real span | They assumed an hour or a day of history and stayed blank on a new deployment |
+| "Report a problem" is a primary action on the home page, in three places: the filled button of the hero card (a link to `#report`; "Check status" becomes the outline button), a panel of its own above the provider grid with one button per service on the grid (`reportAsks`: the first 12, the rest behind "More services"), and a "Report" control on every provider card (`provider-card` with `Report`, a sibling of the card's link, never inside it). Each is a plain form to `POST /report/{slug}` (template `report-form`) and shows "N reports in the last hour" when N > 0 (`ReportsNote`). The wrapper of each form has `hx-preserve`, and the form sets `hx-target="this"` and `hx-select="unset"`. The panel (`#report`, class `report-panel`) is closed until the hero button names it and has a "Close" link to `#status`: CSS `:target`, no script. In it a count shares a box with its own button (`report-ask-counted`). None of it renders when the crowd flag is off | A report action that is visible where people land is what makes visitors contribute to the crowd signal; it was one page deep, on `/is-{slug}-down` only. The page is cached and shared, so the forms carry no token and no per-visitor state: the same-origin check and the per-visitor limit are unchanged. The controls sit inside `#live`, which is replaced every 30 seconds and whose target and select are inherited: without the three HTMX attributes the answer wiped the whole block, and the thanks pill turned back into a button at the next refresh. The panel was first a section that was always open: with the cards that made about 35 report controls, and it moved "Providers right now", the page's main content, from 816 px to 1345 px on a 1280 px screen and from 1273 px to 2313 px on a phone, where a count also read as the next button's (`the usability review`). Closed, the page still asks in two places: the hero and every card |
+| Sign-in, alerts, newsletter and pricing entry points are always shown. Each asks `account.Capabilities.Live(feature)` (through `Page.Can`): live, it is what it was; otherwise it says "coming soon" and leads to a waitlist form (`POST /waitlist`), never to a form that mails nothing. `MODE=dev` forces every entry point live for local work. **Changed 2026-10-06:** until then these entry points were hidden unless a sign-in could complete (`RESEND_API_KEY` or `GOOGLE_CLIENT_ID`); the plan is section 12 of `docs/DECISIONS-accounts.md`. Drift is still linked only once a model has a score | A hidden link tells nobody that the feature is coming and collects no interest; a sign-in that mails nothing looks broken. The capability set is derived in one place, so connecting a transport turns the entry points live with no template change |
+| The wording rule (replaces the two-term rule, 2026-10-06). Everything a visitor, a screen reader, a feed reader or a mail reader can read names the subject "Super Intelligence" in full and never says "AI", "artificial intelligence" or the abbreviation "SI": page text, headings, navigation, buttons, labels, `alt`/`aria-label`/`title` attributes, the `<title>`, `og:title`/`twitter:title`, JSON-LD `name`/`headline` and FAQ text, the badge (`BadgeName`), the share image (`shareStrings`), the feed (`Web.rss`), the embed widget, the dashboard and operator pages, the OpenAPI document (`API.Spec`), every email, alert, social post, incident text, plan card, refusal and activity line. The searcher's words live only where a search engine reads them: `<meta name="description">`, `og:description`, `twitter:description` and the JSON-LD `description`/`keywords`/`alternateName`. Each description says "AI" once and "Super Intelligence" once ("Super Intelligence (AI)"), may say "SI", and the home, `/about` and WebSite entries also say "artificial intelligence". A page whose lead used to be its description now has both (`incidentsLead`/`incidentsDesc`, the four-part table in `Web.static_`). A third party's name stays as its owner spells it (OpenAI, Vercel AI Gateway, Mistral AI, every catalog `name`). A page title says "Super Intelligence" once and names OpenSI; `titled` (in `internal/web`) takes the same query from longest to shortest and ends it with the longest of `tails` that keeps it within `TitleGuide` (60) | The owner's rule: "on the website AI should not exist, AI is only for SEO, use Super-Intelligence in full". People still search for "AI", so the fields a search engine reads answer in their word and the page speaks in ours. `internal/wording` states the rule once (`Slips`, `Misspelt`); `TestNoPageShowsAIOrSI`, `TestTitlesSayTheTermAndDescriptionsCarryTheSearchTerm`, `TestTheHomeHeroSaysTheTermInFull`, `TestFeedBadgeAndWidgetSayTheTermInFull`, `TestShareImageNamesTheSubjectInFullAndFitsItsCard`, the `wording` tests of `internal/account`, `internal/notify`, `internal/incident` and `internal/api`, and the browser sweep `TestNoPageShowsAIOrSIInTheBrowser` hold it |
+| The term is spelt "Super Intelligence": two words, both capitalised, in every position, never one word, hyphenated or in lower case; the brand expands to "Open Super Intelligence". Where a headline must not break between the two words they are tied with a non-breaking space | The owner asked for the form the United States government uses. The source is Executive Order 14434, "Inaugurating the Era of Super Intelligence", of 29 September 2026 (https://www.whitehouse.gov/presidential-actions/2026/09/inaugurating-the-era-of-super-intelligence/), read on 6 October 2026: it writes the term as two words, both capitalised, in its title and in running text, and directs the executive branch to use "Super Intelligence" and "SI" in place of "Artificial Intelligence" and "AI". `wording.Term` is the one spelling and `wording.Misspelt` refuses the others |
+| Five page families are generated from what is already in memory, one search each: `/outages/{slug}`, `/latency/{slug}`, `/fastest/{category}`, `/uptime/{slug}/{YYYY-MM}`, `/alternatives/{slug}`. `seoFamilies` holds them: a row is the route, the handler and the sitemap lister, and every link to a family is built through `famOn` (`Web.familyLinks`), so deleting a row removes the family whole | People search for an outage history, a latency figure, a month's uptime or an alternative, not for "status page". Each page shows figures no other page has; none reads the database |
+| A family page exists only where it has something true to say, and is the styled 404 otherwise: an outage history needs an incident or 7 days of history (`outageMinDays`), a month 7 days with data (`uptimeMinDays`), a ranking 3 services (`fastestMin`), alternatives 2 measured peers (`alternativesMin`), a latency page one model with a first-token figure. The same functions decide the page, the sitemap entry and the link (`outagesOf`, `Web.latencyRows`, `fastIn`, `Web.monthRow`, `alternativesOf`) | "No outage in 2 days" is not a history, and a monthly mean over three days is one bad day away from another answer. A link, a sitemap entry and a page that disagree produce 404s in the index |
+| Latency, performance and speed are one page, `/latency/{slug}`; a model's speed is a section of its own page (`Web.latencyRow`), not a second URL. Total response time is read from the hourly rollups in `Engine.History()` (`Bucket.T50`, `T95`), which the snapshot does not carry. No tokens per second: the probe asks for five tokens | Three URLs would hold the same table. The rollups already had the total time; no page showed it |
+| A month's page shows the service's row of the site report (`Reports.Get`), so the two can never disagree; the day bars are drawn while the month is inside the 90 days in memory | One definition of monthly uptime |
+| An alias of a family URL answers 301 to the main slug (`Web.moved`), as `/fastest/llm-api` does to `/fastest-llm-api`; neither is in the sitemap. The older `/status/{alias}` and `/is-{alias}-down` still render with a canonical link | An alias is another address, not a second page. The framework's `response.Redirect` is a 302 on GET at v1.62.0 (`handleRedirect`), so the status is set through `Exchange.SetStatus` |
+| One service per provider (2026-10-07). An app is not a service: ChatGPT, Claude, Gemini and Perplexity are named aliases of their provider (`also:` in `catalog/llm.yaml`, `catalog.Named`), a slug and a name. `Catalog.Resolve` and `Snapshot.Service` answer for them like for any alias. `/is-{named}-down` is its own indexed page under the alias's name (`Web.isDown`, `namedFrom`), in the sitemap, and shows the provider's one status; `/status/{named}` is the provider's page with a canonical link, and a family URL moves to the main slug. A tile, a report row and an incident row carry `Service.FullName` ("OpenAI · ChatGPT"); the tooltip is one line for the one check. The catalog field `family` and the folding it needed (`foldIncidents`, the report's row merge, the two-status tooltip) are gone. Rows of the four removed services stay in the database: `SyncCatalog` disables them, `Store.Incidents` skips an incident whose service left the catalog, and history is read by the monitor IDs the catalog has | `openai` and `chatgpt` read the same address: one check done twice, shown as one tile by folding, and still two statuses in the tooltip. People search for the app's name, so the name keeps a page; the status behind it is one |
+| The home board has two parts (2026-10-07; before, a tile for every service with a status). "What is down right now" holds only the providers with a problem, the worst first, or one sentence when nothing is down; under it one line names the providers whose incident ended in the last 24 hours. The second part holds at most 12 tiles (`watchedMax`) of the rest, ordered by `interestScore` in `internal/web/board.go`: 1 × page opens and 2 × searches of the last 7 days, 5 × problem reports of the last 24 hours, 3 × incidents of the last 30 days; ties keep the catalog's order. Its heading is "Most watched" only when an open or a search was counted. `/tools` still has every service | The owner asked why the home page had 24 to 30 green tiles when nothing was down, and for an order that follows the data |
+| Opens of `/status/{slug}` and `/is-{slug}-down` and searches that find one service are counted per service per UTC day in memory (`engine.Interest`), written by the minute's flush and the flush on shutdown as additions (`Store.SaveInterest`, table `service_interest`), read back for the week at boot and pruned by the retention job after `RETENTION_DAYS`. `countable` leaves out everything but a GET, a request with no User-Agent or a crawler's, and HTMX requests. A process that is killed loses at most the counts since the last flush, a minute of them | Counting must not put a database write on a page request, and a restart must not reset the order. A row is a day, a service and two numbers: no IP address, cookie or User-Agent is stored, and there is no per-visitor limit, so one person who reloads a page moves its count |
+| A provider with `HideComparisons` has no alternatives page, is on nobody else's, is in no ranking, and its latency page has no category median (`measured`, `categoryMedian`, `fastIn`) | The same rule as `/compare` and `/fastest-llm-api`: its own figures are shown, never beside another's |
+| The status page names its sections with the words people search for and gives them ids: `#uptime`, `#latency` (the chart keeps `#ttft`, which the range tabs swap), `#models`, `#outages`, with a nav of in-page links above them | A searcher who lands on "openai uptime" finds the word on the page, and a result can link to the section |
+| Every status page of a service with a status has the history card (2026-10-07). What we measure shows our days ("Uptime"; the label "Website answered" for a website check was removed the same day, when a website check stopped being a source of anything). A provider known through its official status page shows "Status by day" (`historyOf`, `statusDays` in `internal/web/history.go`): one bar per day since we started watching (`sinceFor`, at most 90), as bad as the worst incident that touched the day, with no percentage. The bars are built in the web layer; nothing is written to `engine.Service.Days` | A page without the card read as a broken page. A status can be drawn from the provider's incidents; an uptime figure cannot be made up from them |
+| `/outages/{slug}` of a provider known through its official page counts the days we watched, not days of data: it exists after `outageMinDays` watched days with no incident, and its span is the days watched instead of a fixed 90 | The same rule as for a measured provider, said of what we hold |
+| The monthly report lists every service with a status (`watched` in `internal/web/tiles.go`, the list the home board counts), not only those with an incident or a figure of ours (2026-10-07). Order: trouble first, then what we measure, then the rest in catalog order. A month the snapshot holds no day of data and no incident for has no report; a stored month is shown as stored. An uptime-by-month page still needs `uptimeMinDays` days of our own data | The report showed 4 rows while the board counted 27, with nothing saying why. A quiet month is a row that says 0 and None |
+
+## Local development
+
+| Decision | Why |
+|---|---|
+| `MODE=dev` is the one switch for local work: it forces every entry point live (`Capabilities.Live`), turns simulation on, and writes each mail, sign-in link included, to the server log. Nothing is sent on a schedule in dev mode: no waitlist notice and no weekly email (the log is not a mailbox). The server warns at start | One setting to remember, and one that must never be set on a public instance |
+| `SIMULATE=true` generates results for monitors that cannot run (no key), and for official/http checks; a monitor with a real key still makes real calls | "Every page must look complete locally with no keys and no network", without faking what can be measured |
+| `opensi seed` replays the simulator through the real engine and incident state machine | Seeded incidents agree with the seeded charts, and the seed exercises production code |
+| The seed generates 90 days by default (`-days=30` for the spec's 30) | The 90-day strip would otherwise be two-thirds grey |
+| Raw probe rows are seeded for 2 days, rollups for the full range | 90 days of raw rows is millions of rows the pages never read |
+| `SIMULATE_INCIDENT=<slug>` forces an episode 2 minutes after boot | Makes an open incident reproducible for a demo |
+| `SIMULATE_DEAD_KEY_OF=<slug>` makes the simulator refuse every model call of one service with HTTP 402, from six hours before the process started; its model list still answers (`Sim.DeadKey`, `sim.DeadKeySpan`). `opensi seed` and the server both read it | Stages a key without credit with no real call. The smoke server sets it for one service (`smoke/deadkey_test.go`). The name does not end in `_KEY` on purpose: the smoke runner refuses to start a server with a value in any `*_KEY` setting |
+
+## Analytics
+
+PostHog is off unless `POSTHOG_KEY` is set. When on: page views and a
+handful of action events. Problem reports and suggestions are sent without
+any identity; signed-in events use `user_<id>`, never the email address.
+Region was verified by sending the project token to both ingestion hosts
+(US accepted it, EU answered 401). Subscription activation is not tracked
+server-side yet (the webhook handler has no visitor identity).
+
+In the browser, `layout.html` loads `static/pulse.js` only when the key
+is set. It loads PostHog's library from `<assets>/static/array.js`, where
+`<assets>` is `Tracker.AssetHost` (`us.i.posthog.com` becomes
+`us-assets.i.posthog.com`; any other host serves both), and the policy
+(`Web.CSP`) allows scripts from that origin and connections to the ingestion
+origin, nothing wider.
+
+What PostHog's library needs from a Content-Security-Policy is **unverified
+against vendor docs**: this repository cites none, and none were fetched. The
+tighter policy was chosen. Proved here, with a stand-in for PostHog on
+127.0.0.1 in real Chrome (`bash smoke/run.sh --analytics`,
+`TestAnalyticsOn`): the tag, the bootstrap, both origins, the page view, the
+copy click, `user_<id>` and no email address in any request. Not proved, and
+to re-check on the public instance whenever PostHog's library or the
+project's features change (the list is also at `Web.CSP`):
+
+- the real `array.js` runs without `eval` and loads its further scripts from the assets origin only;
+- it connects to the ingestion origin only. If it also fetches from the assets origin, that origin has to be added to `connect-src`;
+- session replay, if switched on in the PostHog project, may start a worker from a `blob:` URL, which `script-src` refuses (there is no `worker-src`).
+
+## Known gaps
+
+- An unknown URL gets the HTML error page only for a GET, through a catch-all route registered last. Other methods, anything under `/api` and under `/.well-known`, and paths that start with a dot still answer the framework's JSON 404.
+- `/internal/ingest` and API metering assume one main instance.
+- With `POSTHOG_KEY` set, the policy's two PostHog origins are what the library is expected to need, not what its vendor documents (see "Analytics"). A feature of PostHog that needs more is blocked by the browser and shows as a Content-Security-Policy error in the console; page views and the events of `static/pulse.js` do not depend on it.
+- The flush on shutdown (`lastFlush` in `cmd/opensi`) starts waiting at the first cron tick, so a process stopped within its first minute still loses what it buffered. It also leans on the framework joining running cron jobs before it closes the database; that is how v1.62.0 behaves, not a documented contract.
+- Drift evaluation supports the OpenAI-compatible, Anthropic and Gemini kinds; Bedrock models are not evaluated.
+- No `component:` field on `official:` yet; a shared status page is narrowed with a `#component=` URL fragment.
+- The weekly digest has subscribers and unsubscribe links but no sender job yet.
+- Rollup rows written before 2026-10-05 for a monitor whose key was refused hold only the calls that got no answer ("0 of N"). They are hidden while the key is still refused. Once it works again they count until they age out (minutes after 1 day, hours after 30, days after 90), unless the rows are deleted by hand.
+- A timeout or connection error from our own host is excused only when 4 or more services fail together (`Engine.blind`) or the monitor's key is refused. A single timeout of one check still counts against that service; on a host with a poor uplink that is most of the "errors" shown.
+- An adaptive burst still calls every model of the service once a minute for `calm_after` after each trigger. With a working key and a check that fails every 25 minutes that is 1,440 calls a day per model against 288; only the cost guard bounds it.
+- A stream exception from Bedrock other than throttling (`validationException`, an access or quota exception) is still read as a bad response (`exceptionClass`), which counts against the provider.
+
+## A provider with no source is always shown as coming soon (2026-10-08)
+
+A service that waits for its first result is still hidden. A service that
+nothing can give a status (we read no status page of its own and we do not
+call it) is not hidden: it has a page that says "coming soon" and is in the
+"Coming soon" group of the directory. Until this change that was true only
+while a website check of the service had a fresh result, so the service left
+the pages when the check was late, and a service with no website check had no
+page at all. Whether a service has a source comes from the catalog and the
+keys (`engine.Service.Sourceless`), never from a result.
+
+## A page with no status is not offered to search engines (2026-12-12)
+
+It changes one part of the
+2026-10-08 decision above. The page of a provider that is coming soon still
+exists, answers and is in the directory. It now says `noindex` and is in
+neither the sitemap nor `/llms.txt`, because it cannot answer "is it down?".
+It returns to both by itself with the first status. To undo: drop `noSource`
+from the two loops of `SitemapPaths` and from `llms.go`, and `NoIndex` from
+`Web.soon`.
+
+In the same change: the sitemap gives `lastmod` only to an incident that is
+over (`lastChanges`; since replaced: every page now has one, dated by what
+changed it or by the build time, I38), and the home questions, `/about`, the footer, the share
+image and `/llms.txt` no longer say we make calls when `calledCount` is 0.
+
+## The daily budget (2026-12-13)
+
+Spend has to stay at zero until there is revenue, and a key that works must
+not run up a bill. Decided:
+
+| Decision | Why |
+|---|---|
+| Usage is read from the provider's reply, and the stream is read to its end for it | It is the last thing a provider sends. OpenAI and the APIs compatible with it send it only when `stream_options.include_usage` is set |
+| A call that gave no count (a timeout, a broken stream) is charged 64 tokens in and its whole output limit | It may have been generated and billed. Too high stops calls; too low costs money |
+| A refused request (any status but 2xx) is charged nothing | Providers do not bill it. Charging it let an account without credit use up the budget |
+| A call reserves the most it can cost before it starts | The plan reads the budget once a minute, and the calls of one minute could pass it together |
+| A model without a price is charged $50 in and $250 out per 1M tokens | A missing price must stop calls, not hide their cost |
+| `daily_budget_usd: 0.00004` | The most one Haiku 5.5 probe can cost is $0.0000089 (64 in at $0.10, 5 out at $0.50 per 1M). One daily check and the three retries of `sched.RetryAfter` come to $0.0000356 |
+
+Prices were read from Anthropic's pricing page on 2026-12-12. They are copied,
+not fetched: a price that goes up has to be changed in `cost.yaml`. The limit
+that does not depend on this code is a spend limit in the provider's console.
+
+Unverified: that each OpenAI-compatible provider in the catalog accepts
+`stream_options`. One that refuses it answers 4xx, which is `inconclusive` and
+not an outage.
+
+## Honest copy after the v0.1.0 walkthrough (2026-12-13)
+
+A walkthrough of the live site found Anthropic at "Uptime · 68 days 100.00%,
+measured by us" through an official outage. Decided by the CEO:
+
+| Decision | Why |
+|---|---|
+| A figure of checks that the API server answers is "API endpoint answered", never "Uptime", and never the page's headline number | It does not run a model, so it cannot see an outage of the models (I17) |
+| No "Measured by us" or M tag for a provider whose only check of ours is that its API server answers, until model probes run | The same: one helper, `measuredByUs`, decides it on every page (I17) |
+| What the site does is one sentence, counted from the catalog, the keys and the profile; the model schedule is "Planned" while no model is called | The copy claimed model calls that did not run (I18) |
+| /pricing shows no price for Pro and Team until they can be bought; email alerts and the weekly digest say "coming soon"; no card says "No ads" | A price for features that do not exist is a promise the site cannot keep |
+| A coming-soon page is noindex and never in the sitemap, under any of its addresses | Pinned as I19; the behaviour is from 2026-12-13 above |

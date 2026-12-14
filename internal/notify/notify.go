@@ -1,0 +1,442 @@
+// Package notify turns incident and drift events into alerts: it finds the
+// rules that match, and sends each team's channels an email, a Slack message
+// or a signed webhook, exactly once.
+package notify
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/status"
+	"github.com/opensi-health/opensi-health/internal/store"
+)
+
+// SendTimeout bounds one outbound call.
+const SendTimeout = 10 * time.Second
+
+// attempts is how many times one delivery is tried before it is recorded as
+// failed. The dedupe key is spent either way, so a retry has to happen here.
+const attempts = 2
+
+// workers is how many deliveries of one event are in flight at once.
+const workers = 8
+
+// Repo is the storage the dispatcher needs. *store.Store implements it.
+type Repo interface {
+	MatchingRules(ctx context.Context, serviceID uint32, kind string, severity uint8) ([]store.RuleMatch, error)
+	EnabledChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
+	InsertDelivery(ctx context.Context, d store.Delivery, now time.Time) (id uint64, fresh bool, err error)
+	FinishDelivery(ctx context.Context, id uint64, status, errText string, at time.Time) error
+}
+
+var _ Repo = (*store.Store)(nil)
+
+// DriftEvent says a model's eval score moved away from its baseline.
+type DriftEvent struct {
+	// ID identifies the finding (the eval run). It is what makes a drift
+	// alert go out once; when zero, the day of At is used instead.
+	ID          uint64
+	ServiceID   uint32
+	Service     string // slug
+	ServiceName string
+	Model       string
+	At          time.Time
+	Score       float64 // 0..100
+	Baseline    float64
+	Summary     string
+}
+
+// Options configure a Dispatcher. Every field may be left zero.
+type Options struct {
+	BaseURL string
+	Now     func() time.Time
+	Logger  account.Logger
+	// HTTP sends Slack messages and webhooks. The default refuses to
+	// connect to a non-public address and follows no redirect.
+	HTTP *http.Client
+	// IncidentURL is the public page of an incident. The default is
+	// BaseURL/incidents/<id>.
+	IncidentURL func(inc *incident.Incident) string
+	// ServiceURL is the public page of a service, linked from drift
+	// alerts. The default is BaseURL/<slug>.
+	ServiceURL func(slug string) string
+	// Social, when set, is told about every incident too.
+	Social *Social
+	// Backoff is the pause before the second attempt.
+	Backoff time.Duration
+	// Upgrade is one line added to an email alert sent to a team on the free
+	// plan, saying what the paid plan adds. Empty adds nothing; the caller
+	// sets it only where the paid plan is offered.
+	Upgrade string
+}
+
+// Dispatcher sends alerts.
+type Dispatcher struct {
+	repo   Repo
+	cipher *account.Cipher
+	mail   account.Mailer
+	o      Options
+}
+
+type nopLogger struct{}
+
+func (nopLogger) Infof(string, ...any)  {}
+func (nopLogger) Errorf(string, ...any) {}
+
+// NewDispatcher builds the dispatcher. A nil cipher means Slack and webhook
+// channels cannot be read, and only email is sent.
+func NewDispatcher(repo Repo, cipher *account.Cipher, mailer account.Mailer, o Options) *Dispatcher {
+	o.BaseURL = strings.TrimRight(o.BaseURL, "/")
+
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+
+	if o.Logger == nil {
+		o.Logger = nopLogger{}
+	}
+
+	if o.HTTP == nil {
+		o.HTTP = account.GuardedClient(SendTimeout)
+	}
+
+	if o.IncidentURL == nil {
+		base := o.BaseURL
+		o.IncidentURL = func(inc *incident.Incident) string {
+			return base + "/incidents/" + strconv.FormatUint(inc.ID, 10)
+		}
+	}
+
+	if o.ServiceURL == nil {
+		base := o.BaseURL
+		// The page of a service is /status/<slug>. "/<slug>" is not a route
+		// of this site, so the default put a dead link in every drift alert
+		// of a caller that did not set this.
+		o.ServiceURL = func(slug string) string { return base + "/status/" + slug }
+	}
+
+	if o.Backoff == 0 {
+		o.Backoff = 500 * time.Millisecond
+	}
+
+	return &Dispatcher{repo: repo, cipher: cipher, mail: mailer, o: o}
+}
+
+// DedupeKey is SHA-256(rule|channel|incident|event[|extra]). The table has a
+// unique index on it, so one alert reaches one channel once, whichever
+// instance sends it and however often the event is replayed.
+func DedupeKey(ruleID, channelID, subjectID uint64, event string, extra ...string) string {
+	parts := append([]string{
+		strconv.FormatUint(ruleID, 10), strconv.FormatUint(channelID, 10), strconv.FormatUint(subjectID, 10), event,
+	}, extra...)
+	sum := sha256.Sum256([]byte(strings.Join(parts, "|")))
+
+	return hex.EncodeToString(sum[:])
+}
+
+// HandleIncident alerts every team with a matching rule. It returns when
+// all deliveries have been tried; call it from a goroutine if the caller
+// must not wait.
+func (d *Dispatcher) HandleIncident(ctx context.Context, ev incident.Event) {
+	inc := &ev.Incident
+
+	msg, err := incidentMessage(ev, d.o.IncidentURL(inc), d.o.BaseURL, d.o.Now())
+	if err != nil {
+		d.o.Logger.Errorf("notify: incident %d: %v", inc.ID, err)
+	} else {
+		var extra []string
+		if ev.Kind == incident.Updated {
+			// One alert per severity an incident moves through.
+			extra = []string{strconv.Itoa(int(inc.Severity)), strconv.Itoa(int(inc.Current))}
+		}
+
+		d.fanOut(ctx, inc.ServiceID, store.RuleStatus, uint8(inc.Severity), msg, inc.ID, string(ev.Kind), extra,
+			func(account.Plan) bool { return true })
+	}
+
+	if d.o.Social != nil {
+		d.o.Social.HandleIncident(ctx, ev)
+	}
+}
+
+// HandleDrift alerts every team with a drift rule for the service, on plans
+// that include drift alerts.
+func (d *Dispatcher) HandleDrift(ctx context.Context, ev DriftEvent) {
+	msg, err := driftMessage(ev, d.o.ServiceURL(ev.Service), d.o.BaseURL, d.o.Now())
+	if err != nil {
+		d.o.Logger.Errorf("notify: drift on %s: %v", ev.Service, err)
+
+		return
+	}
+
+	extra := []string{ev.Model}
+	if ev.ID == 0 {
+		extra = append(extra, ev.At.UTC().Format("2006-01-02"))
+	}
+
+	// Drift rules carry no severity of their own; Major matches them all.
+	d.fanOut(ctx, ev.ServiceID, store.RuleDrift, uint8(status.Major), msg, ev.ID, "drift", extra,
+		func(p account.Plan) bool { return account.CanUseDriftAlerts(p) == nil })
+}
+
+type job struct {
+	match   store.RuleMatch
+	channel store.AlertChannel
+}
+
+func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, severity uint8, msg Message,
+	subjectID uint64, event string, extra []string, planOK func(account.Plan) bool) {
+	matches, err := d.repo.MatchingRules(ctx, serviceID, kind, severity)
+	if err != nil {
+		d.o.Logger.Errorf("notify: matching rules for service %d: %v", serviceID, err)
+
+		return
+	}
+
+	var jobs []job
+
+	channels := map[uint64][]store.AlertChannel{}
+
+	for _, m := range matches {
+		plan := account.ParsePlan(m.Plan)
+		if !planOK(plan) || !account.AlertActive(plan, m.Position) {
+			continue
+		}
+
+		list, seen := channels[m.TeamID]
+		if !seen {
+			if list, err = d.repo.EnabledChannels(ctx, m.TeamID); err != nil {
+				d.o.Logger.Errorf("notify: channels of team %d: %v", m.TeamID, err)
+			}
+
+			channels[m.TeamID] = list
+		}
+
+		for _, c := range list {
+			// A channel kind the plan no longer includes stays stored and
+			// goes quiet.
+			if account.CanUseChannel(plan, c.Kind) == nil {
+				jobs = append(jobs, job{m, c})
+			}
+		}
+	}
+
+	var (
+		wg  sync.WaitGroup
+		sem = make(chan struct{}, workers)
+	)
+
+	for _, j := range jobs {
+		wg.Add(1)
+
+		go func(j job) {
+			defer wg.Done()
+
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			d.deliver(ctx, j, msg, subjectID, event, extra)
+		}(j)
+	}
+
+	wg.Wait()
+}
+
+// deliver claims the delivery, sends it, and records the outcome. The claim
+// comes first: if the row already exists the alert was sent, or is being
+// sent, and nothing happens.
+func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID uint64, event string, extra []string) {
+	id, fresh, err := d.repo.InsertDelivery(ctx, store.Delivery{
+		TeamID: j.match.TeamID, RuleID: j.match.RuleID, ChannelID: j.channel.ID, IncidentID: subjectID, Event: event,
+		DedupeKey: DedupeKey(j.match.RuleID, j.channel.ID, subjectID, event, extra...),
+	}, d.o.Now())
+	if err != nil {
+		d.o.Logger.Errorf("notify: claiming delivery: %v", err)
+
+		return
+	}
+
+	if !fresh {
+		return
+	}
+
+	for i := 0; i < attempts; i++ {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+			case <-time.After(d.o.Backoff):
+			}
+		}
+
+		if err = d.send(ctx, j.channel, d.upsell(j, msg)); err == nil || !retryable(err) {
+			break
+		}
+	}
+
+	outcome, text := store.DeliverySent, ""
+	if err != nil {
+		outcome, text = store.DeliveryFailed, safeError(err)
+	}
+
+	rec, cancel := recording(ctx)
+	defer cancel()
+
+	if err := d.repo.FinishDelivery(rec, id, outcome, text, d.o.Now()); err != nil {
+		d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
+	}
+}
+
+// upsell adds the Upgrade line to an email for a team on the free plan, once,
+// between the alert and its footer. Slack, webhooks and paid teams get the
+// message as it is.
+func (d *Dispatcher) upsell(j job, msg Message) Message {
+	if d.o.Upgrade == "" || j.channel.Kind != account.ChannelEmail || account.ParsePlan(j.match.Plan) != account.Free {
+		return msg
+	}
+
+	line := oneLine(d.o.Upgrade)
+
+	if at := strings.LastIndex(msg.Text, footerLead); at >= 0 {
+		msg.Text = msg.Text[:at] + "\n" + line + "\n" + msg.Text[at:]
+	} else {
+		msg.Text += "\n" + line + "\n"
+	}
+
+	return msg
+}
+
+// recording is the context an outcome is written under. The claim has spent
+// the dedupe key, so the row must not stay "pending" because the caller's
+// context ended while the alert was being sent.
+func recording(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), SendTimeout)
+}
+
+// permanent marks a failure that a second attempt cannot fix.
+type permanent struct{ error }
+
+func retryable(err error) bool {
+	var p permanent
+
+	return !errors.As(err, &p)
+}
+
+// safeError is the text stored in alert_deliveries.error. A transport error
+// from net/http quotes the URL, and a Slack or webhook URL is a secret, so
+// only the cause is kept.
+func safeError(err error) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+
+	return strings.ToValidUTF8(err.Error(), "")
+}
+
+// endpoint is the decrypted content of alert_channels.secret_enc.
+type endpoint struct {
+	URL    string `json:"url"`
+	Secret string `json:"secret,omitempty"`
+}
+
+func (d *Dispatcher) send(ctx context.Context, c store.AlertChannel, msg Message) error {
+	if c.Kind == account.ChannelEmail {
+		return d.mail.Send(ctx, account.Message{To: c.Target, Subject: msg.Subject, Text: msg.Text})
+	}
+
+	raw, err := d.cipher.Open(c.SecretEnc)
+	if err != nil {
+		return permanent{errors.New("channel secret cannot be decrypted")}
+	}
+
+	var ep endpoint
+	if err := json.Unmarshal(raw, &ep); err != nil || ep.URL == "" {
+		return permanent{errors.New("channel secret is malformed")}
+	}
+
+	switch c.Kind {
+	case account.ChannelSlack:
+		body, err := json.Marshal(map[string]string{"text": msg.Slack})
+		if err != nil {
+			return permanent{err}
+		}
+
+		return d.post(ctx, ep.URL, body, nil)
+	case account.ChannelWebhook:
+		ts := strconv.FormatInt(d.o.Now().Unix(), 10)
+
+		return d.post(ctx, ep.URL, msg.Payload, map[string]string{
+			"X-OpenSI-Timestamp": ts,
+			"X-OpenSI-Signature": Sign(ep.Secret, ts, msg.Payload),
+		})
+	}
+
+	return permanent{fmt.Errorf("unknown channel kind %q", c.Kind)}
+}
+
+// Sign is the value of X-OpenSI-Signature: "sha256=" and the hex
+// HMAC-SHA256, under the channel's signing secret, of the timestamp header,
+// a dot, and the exact body bytes. Signing the timestamp lets a receiver
+// refuse a replayed request.
+func Sign(secret, timestamp string, body []byte) string {
+	m := hmac.New(sha256.New, []byte(secret))
+	_, _ = m.Write([]byte(timestamp))
+	_, _ = m.Write([]byte("."))
+	_, _ = m.Write(body)
+
+	return "sha256=" + hex.EncodeToString(m.Sum(nil))
+}
+
+func (d *Dispatcher) post(ctx context.Context, target string, body []byte, headers map[string]string) error {
+	ctx, cancel := context.WithTimeout(ctx, SendTimeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
+	if err != nil {
+		return permanent{errors.New("channel URL is not valid")}
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "OpenSI-Health-Alerts/1")
+
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+
+	resp, err := d.o.HTTP.Do(req)
+	if err != nil {
+		if errors.Is(err, account.ErrBlockedAddress) {
+			return permanent{account.ErrBlockedAddress}
+		}
+
+		return err
+	}
+	defer resp.Body.Close()
+
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+
+	switch {
+	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		return nil
+	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
+		return fmt.Errorf("endpoint answered %d", resp.StatusCode)
+	}
+
+	// 3xx lands here too: redirects are not followed.
+	return permanent{fmt.Errorf("endpoint answered %d", resp.StatusCode)}
+}

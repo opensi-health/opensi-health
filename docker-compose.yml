@@ -1,0 +1,20 @@
+# Local development: MySQL 8 only. The server runs on the host (`make dev`).
+services:
+  mysql:
+    image: mysql:8.0
+    command: ["--default-time-zone=+00:00", "--innodb-buffer-pool-size=256M"]
+    environment:
+      MYSQL_ROOT_PASSWORD: opensi
+      MYSQL_DATABASE: opensi
+    ports:
+      - "3306:3306"
+    volumes:
+      - opensi-mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-popensi", "--silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+volumes:
+  opensi-mysql:

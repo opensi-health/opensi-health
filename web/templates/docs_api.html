@@ -1,0 +1,30 @@
+{{define "content"}}
+{{$f := .D.F}}
+<main class="mx-auto flex max-w-[860px] flex-col gap-4 px-6 pb-[72px] pt-8">
+<h1 class="h1">Data API</h1>
+<p class="lead">Status, metrics, incidents and drift as JSON, under <code class="rounded-md bg-tint px-1.5 py-0.5 font-mono text-[15px] text-accent-dark">/api/v1</code>. The machine-readable description is at <a href="/api/v1/openapi.json" class="no-underline">/api/v1/openapi.json</a>.</p>
+<div class="prose-page flex flex-col gap-3">
+<h2>Authentication</h2>
+<p>Send your key in the <code>X-API-Key</code> header. {{if $.Can "api"}}Create keys in <a href="/app#keys">your account</a>; a key is shown once.{{else}}API keys are coming soon. <a href="/waitlist?feature=api">Join the waitlist</a>.{{end}} <code>GET /status</code> and <code>POST /report/{slug}</code> need no key. Each address may send <code>GET /status</code> {{$f.APIPublicMax}} requests every {{$f.APIPublicPer}}{{if .D.Crowd}}, and {{count $f.ReportMax "report" "reports"}} per service every {{$f.ReportWindow}}; a report sent from another site’s page is refused with <code>403</code>{{end}}.</p>
+<pre class="code">curl -H "X-API-Key: opensi_..." {{.Base}}/api/v1/services/{slug}</pre>
+<h2>Endpoints</h2>
+</div>
+<div class="table-wrap rounded-3xl border border-line bg-surface p-5"><table class="table">
+<thead><tr><th scope="col">Endpoint</th><th scope="col">Access</th><th scope="col">Returns</th></tr></thead>
+<tbody>
+<tr><td class="font-mono text-[13px]">GET /status</td><td>Public, rate-limited</td><td>Every service: headline status and the signals we have for it. <code>measured</code> is our own check: model calls or an API endpoint check. A check of a public website is not one: it never sets <code>status</code> or an uptime figure, and a service with nothing else has the status <code>no-data</code></td></tr>
+<tr><td class="font-mono text-[13px]">GET /services/{slug}</td><td>API key</td><td>One service with its models, uptime and open incident</td></tr>
+<tr><td class="font-mono text-[13px]">GET /monitors/{id}/metrics?from&amp;to&amp;grain=1m|1h|1d</td><td>API key</td><td>Rollups. A <code>from</code> older than your plan’s history window is moved up to it</td></tr>
+<tr><td class="font-mono text-[13px]">GET /incidents?service&amp;from&amp;to</td><td>API key</td><td>Incidents with lead time</td></tr>
+<tr><td class="font-mono text-[13px]">GET /drift/{monitor_id}</td><td>API key</td><td>Drift score and trend of one model</td></tr>
+<tr><td class="font-mono text-[13px]">POST /report/{slug}</td><td>Public, per-IP limit</td><td>Counts one problem report</td></tr>
+</tbody></table></div>
+<div class="prose-page flex flex-col gap-3">
+<h2>Quotas</h2>
+<ul>{{range .D.AllPlans}}{{if .Quota}}<li><strong>{{.Name}}:</strong> {{.Quota}}</li>{{end}}{{end}}</ul>
+<p>A request over quota answers <code>429</code>. Minute figures are kept for a shorter time than hourly and daily ones, whatever the plan. Times are RFC 3339 in UTC. Errors use the shape <code>{"error":{"message":"…"}}</code>.</p>
+<h2>Badges and widgets</h2>
+<p>No key needed: <code>/badge/{slug}.svg</code> for a README, <code>/embed/{slug}</code> for an iframe, <a href="/rss/incidents.xml">/rss/incidents.xml</a> for a feed of every incident, and <code>/rss/{slug}.xml</code> for one provider's. The badge is an image only: the snippet on each status page wraps it in a link back to that page.</p>
+</div>
+</main>
+{{end}}

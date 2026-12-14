@@ -1,0 +1,1048 @@
+package account
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+	"unicode/utf8"
+
+	"gofr.dev/pkg/gofr"
+
+	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/store"
+)
+
+// The audit log: what was done in a team, by whom, and what was refused. It
+// is not analytics. Deps.Track counts what succeeded; this is durable, per
+// team, and records refusals too. docs/DECISIONS-accounts.md, section 11, is
+// the record of every choice made here.
+
+// Actions. The strings are stored; never change one that has shipped.
+const (
+	ActSignin        = "signin"
+	ActSigninRefused = "signin.refused"
+	ActSignout       = "signout"
+	ActTeamSwitch    = "team.switch"
+	ActKeyCreate     = "apikey.create"
+	ActKeyRevoke     = "apikey.revoke"
+	ActProbeAdd      = "probe.add"
+	ActProbeDelete   = "probe.delete"
+	ActAlertAdd      = "alert.add"
+	ActAlertDelete   = "alert.delete"
+	ActChannelAdd    = "channel.add"
+	ActChannelDelete = "channel.delete"
+	ActInvite        = "team.invite"
+	ActRemoveMember  = "team.remove"
+	ActLeaveTeam     = "team.leave"
+	ActPlanChanged   = "billing.plan_changed"
+	ActSeatLost      = "seat.lost"
+	ActConfigReload  = "admin.config_reload"
+	ActCSRFRefused   = "csrf.refused"
+)
+
+// Outcomes.
+const (
+	OutcomeOK      = "ok"
+	OutcomeRefused = "refused"
+	OutcomeError   = "error"
+)
+
+// Reason classes of a refusal. A row says why something was refused, never
+// what was submitted.
+const (
+	ReasonPlanLimit   = "plan_limit"
+	ReasonForbidden   = "forbidden"
+	ReasonNotFound    = "not_found"
+	ReasonRateLimit   = "rate_limit"
+	ReasonCSRF        = "csrf"
+	ReasonNotMember   = "not_member"
+	ReasonSeat        = "seat"
+	ReasonLinkInvalid = "link_invalid"
+	ReasonCrossSite   = "cross_site"
+	ReasonGoogle      = "google"
+)
+
+// Target types.
+const (
+	targetUser    = "user"
+	targetTeam    = "team"
+	targetKey     = "apikey"
+	targetProbe   = "probe"
+	targetAlert   = "alert"
+	targetChannel = "channel"
+	targetInvite  = "invite"
+	targetConfig  = "config"
+	targetRoute   = "route"
+)
+
+// Limits.
+const (
+	// AuditPage and AuditAdminPage are the rows on one page of the two views.
+	AuditPage      = 20
+	AuditAdminPage = 50
+	// DefaultAuditRetentionDays is AUDIT_RETENTION_DAYS when it is not set.
+	DefaultAuditRetentionDays = 365
+
+	auditWriteTimeout = 300 * time.Millisecond
+	auditDetailMax    = 512 // the width of audit_log.detail
+	auditNameMax      = 120
+	// A visitor may leave this many rows that are not "ok" per action and
+	// window; the rest are counted and dropped.
+	auditFloodMax    = 10
+	auditFloodWindow = 10 * time.Minute
+	auditPruneBatch  = 5000
+	auditPruneRounds = 200
+)
+
+// AuditRepo is the storage the audit log needs. *store.Store implements it.
+type AuditRepo interface {
+	InsertAudit(ctx context.Context, r store.AuditRow) error
+	AuditByTeam(ctx context.Context, teamID, actor, before uint64, limit int) ([]store.AuditRow, bool, error)
+	AuditSearch(ctx context.Context, f store.AuditFilter, before uint64, limit int) ([]store.AuditRow, bool, error)
+	PruneAudit(ctx context.Context, before time.Time, batch int) (int64, error)
+}
+
+var _ AuditRepo = (*store.Store)(nil)
+
+// Detail is everything the detail column may hold. It is a fixed struct on
+// purpose: nothing that is not one of these fields can reach a row, so a
+// secret, an error text or a submitted value has no way in.
+type Detail struct {
+	// Name is how the target was shown on the dashboard: a key's name, a
+	// channel's kind and masked target, an invited address masked.
+	Name     string `json:"name,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	Method   string `json:"method,omitempty"`
+	From     string `json:"from,omitempty"`
+	To       string `json:"to,omitempty"`
+	Plan     string `json:"plan,omitempty"`
+	Provider string `json:"provider,omitempty"`
+}
+
+// Entry is one thing that happened. TeamID 0 is no team; Actor 0 is the
+// system. An empty Outcome is "ok".
+type Entry struct {
+	TeamID     uint64
+	Actor      uint64
+	Action     string
+	TargetType string
+	TargetID   string
+	Outcome    string
+	Detail     Detail
+}
+
+// Audit writes and reads the audit log. A nil *Audit records nothing and
+// lists nothing: the feature is off when Deps.Audit is not set.
+type Audit struct {
+	repo      AuditRepo
+	now       func() time.Time
+	log       Logger
+	retention time.Duration // 0 keeps rows forever
+	flood     *httpx.Limiter
+
+	dropped atomic.Int64
+	failed  atomic.Int64
+}
+
+// AuditRetention reads AUDIT_RETENTION_DAYS. Unset is the default; 0 keeps
+// rows forever. Anything else that is not a whole number of days is logged
+// and treated as the default, so a typo can neither delete everything nor
+// keep everything.
+func AuditRetention(raw string, log Logger) int {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return DefaultAuditRetentionDays
+	}
+
+	days, err := strconv.Atoi(raw)
+	if err != nil || days < 0 {
+		orNop(log).Errorf("account: AUDIT_RETENTION_DAYS must be a whole number of days, 0 to keep rows forever; using %d",
+			DefaultAuditRetentionDays)
+
+		return DefaultAuditRetentionDays
+	}
+
+	return days
+}
+
+// NewAudit builds the audit log. retentionDays 0 keeps rows forever.
+func NewAudit(repo AuditRepo, retentionDays int, now func() time.Time, log Logger) *Audit {
+	if now == nil {
+		now = time.Now
+	}
+
+	if retentionDays < 0 {
+		retentionDays = DefaultAuditRetentionDays
+	}
+
+	a := &Audit{
+		repo: repo, now: now, log: orNop(log), retention: time.Duration(retentionDays) * 24 * time.Hour,
+		flood: httpx.NewLimiter(auditFloodMax, auditFloodWindow),
+	}
+	a.flood.SetClock(now)
+
+	return a
+}
+
+// Enabled reports whether anything is recorded.
+func (a *Audit) Enabled() bool { return a != nil && a.repo != nil }
+
+// Dropped is how many rows the flood limit kept out since the process
+// started, and Failed how many writes MySQL did not take.
+func (a *Audit) Dropped() int64 {
+	if a == nil {
+		return 0
+	}
+
+	return a.dropped.Load()
+}
+
+// Failed: see Dropped.
+func (a *Audit) Failed() int64 {
+	if a == nil {
+		return 0
+	}
+
+	return a.failed.Load()
+}
+
+// RetentionDays is how long a row is kept; 0 is forever.
+func (a *Audit) RetentionDays() int {
+	if a == nil {
+		return 0
+	}
+
+	return int(a.retention / (24 * time.Hour))
+}
+
+func cut(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+
+	s = s[:max]
+	for !utf8.ValidString(s) && s != "" {
+		s = s[:len(s)-1]
+	}
+
+	return s
+}
+
+// encode turns a Detail into the text of the column. The name is shortened
+// until the whole fits, so the JSON is never cut in half.
+func (d Detail) encode() string {
+	d.Name = cut(d.Name, auditNameMax)
+
+	for {
+		var buf bytes.Buffer
+
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+
+		if err := enc.Encode(d); err != nil {
+			return "{}"
+		}
+
+		out := strings.TrimSpace(buf.String())
+		if len(out) <= auditDetailMax {
+			return out
+		}
+
+		if d.Name == "" {
+			return "{}"
+		}
+
+		d.Name = cut(d.Name, len(d.Name)/2)
+	}
+}
+
+func parseDetail(s string) Detail {
+	var d Detail
+
+	_ = json.Unmarshal([]byte(s), &d)
+
+	return d
+}
+
+// Record writes one row. It returns nothing, on purpose: an audit write must
+// never fail or hold up the action it describes. The write has a short
+// deadline of its own and does not stop when the request is cancelled; a
+// failure is logged without the row's detail and counted.
+//
+// A row that is not "ok" costs its author nothing, so those are limited per
+// visitor and action. The visitor's IP is the key of that limit and is not
+// written anywhere.
+func (a *Audit) Record(ctx context.Context, e Entry) {
+	if !a.Enabled() || e.Action == "" {
+		return
+	}
+
+	if e.Outcome == "" {
+		e.Outcome = OutcomeOK
+	}
+
+	if e.Outcome != OutcomeOK && !a.flood.Allow(httpx.From(ctx).IP+"|"+e.Action) {
+		a.dropped.Add(1)
+
+		return
+	}
+
+	row := store.AuditRow{
+		At: a.now(), TeamID: e.TeamID, ActorUserID: e.Actor, Action: cut(e.Action, 48),
+		TargetType: cut(e.TargetType, 24), TargetID: cut(e.TargetID, 64), Outcome: cut(e.Outcome, 8),
+		Detail: e.Detail.encode(),
+	}
+
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditWriteTimeout)
+	defer cancel()
+
+	if err := a.repo.InsertAudit(wctx, row); err != nil {
+		a.failed.Add(1)
+		a.log.Errorf("account: audit row for %s (%s) was not written: %v", row.Action, row.Outcome, err)
+	}
+}
+
+// TeamPage lists the rows the session may see in the team it is acting in:
+// the owner sees the team's, a member their own. The team comes from the
+// session and from nowhere else, so no request value can reach another
+// team's rows.
+func (a *Audit) TeamPage(ctx context.Context, s *Session, before uint64) ([]store.AuditRow, bool, error) {
+	if !a.Enabled() || s == nil {
+		return nil, false, nil
+	}
+
+	actor := s.UserID
+	if s.Owner() {
+		actor = 0
+	}
+
+	return a.repo.AuditByTeam(ctx, s.TeamID, actor, before, AuditPage)
+}
+
+// Search is the operators' list. The caller has checked IsAdmin.
+func (a *Audit) Search(ctx context.Context, f store.AuditFilter, before uint64) ([]store.AuditRow, bool, error) {
+	if !a.Enabled() {
+		return nil, false, nil
+	}
+
+	return a.repo.AuditSearch(ctx, f, before, AuditAdminPage)
+}
+
+// Prune removes the rows older than the retention, a batch at a time. Call
+// it from the daily retention cron. It stops after a fixed number of batches;
+// what is left goes the next night.
+func (a *Audit) Prune(ctx context.Context) (int64, error) {
+	if !a.Enabled() || a.retention == 0 {
+		return 0, nil
+	}
+
+	cutoff := a.now().Add(-a.retention)
+
+	var total int64
+
+	for range auditPruneRounds {
+		n, err := a.repo.PruneAudit(ctx, cutoff, auditPruneBatch)
+		total += n
+
+		if err != nil {
+			return total, err
+		}
+
+		if n < auditPruneBatch {
+			break
+		}
+	}
+
+	return total, nil
+}
+
+// ---- from an error to an outcome ----
+
+// classify says how the result of an action is recorded. A plan limit, a
+// 403, a 404 (which is also what another team's ID gets) and a 429 are
+// refusals worth keeping. Any other 4xx is a typo: nothing is written. What
+// is left is our own failure; its text is not kept.
+func classify(err error) (outcome, reason string, record bool) {
+	if err == nil {
+		return OutcomeOK, "", true
+	}
+
+	var re Refusal
+	if errors.As(err, &re) {
+		return OutcomeRefused, ReasonPlanLimit, true
+	}
+
+	switch code := statusOf(err); {
+	case code == http.StatusForbidden:
+		return OutcomeRefused, ReasonForbidden, true
+	case code == http.StatusNotFound:
+		return OutcomeRefused, ReasonNotFound, true
+	case code == http.StatusTooManyRequests:
+		return OutcomeRefused, ReasonRateLimit, true
+	case code >= 400 && code < 500:
+		return "", "", false
+	}
+
+	return OutcomeError, "", true
+}
+
+func idText(id uint64) string {
+	if id == 0 {
+		return ""
+	}
+
+	return strconv.FormatUint(id, 10)
+}
+
+// audit records what a signed-in visitor did to one target. id and name may
+// be empty: a refused action often has neither.
+func (h *Handlers) audit(ctx context.Context, s *Session, action, targetType string, id uint64, name string, err error) {
+	if !h.d.Audit.Enabled() || s == nil {
+		return
+	}
+
+	outcome, reason, ok := classify(err)
+	if !ok {
+		return
+	}
+
+	e := Entry{
+		TeamID: s.TeamID, Actor: s.UserID, Action: action, Outcome: outcome,
+		Detail: Detail{Name: name, Reason: reason},
+	}
+
+	// A target is named when something was done to it, and when the request
+	// named one by ID. A refused "create" has none.
+	if id != 0 || outcome == OutcomeOK {
+		e.TargetType, e.TargetID = targetType, idText(id)
+	}
+
+	h.d.Audit.Record(ctx, e)
+}
+
+// auditRefusal records a refusal that has no session: a sign-in that did not
+// happen.
+func (h *Handlers) auditRefusal(ctx context.Context, action, reason string) {
+	h.d.Audit.Record(ctx, Entry{Action: action, Outcome: OutcomeRefused, Detail: Detail{Reason: reason}})
+}
+
+// auditSigninFailed records a sign-in that ended in err: the refusal the
+// visitor caused, when err is that one, and otherwise our own failure.
+func (h *Handlers) auditSigninFailed(ctx context.Context, err, refusal error, reason string) {
+	if errors.Is(err, refusal) {
+		h.auditRefusal(ctx, ActSigninRefused, reason)
+
+		return
+	}
+
+	if _, _, ok := classify(err); ok {
+		h.d.Audit.Record(ctx, Entry{Action: ActSignin, Outcome: OutcomeError})
+	}
+}
+
+// routeWords are the fixed parts of the signed-in POST routes. Every other
+// path segment is an ID the visitor chose and is not kept.
+var routeWords = map[string]bool{
+	"app": true, "alerts": true, "channels": true, "keys": true, "probes": true, "team": true,
+	"invite": true, "switch": true, "delete": true, "revoke": true, "signout": true,
+}
+
+// routeOf is a request path with everything but the route's own words
+// replaced: /app/keys/41/revoke becomes /app/keys/{id}/revoke.
+func routeOf(path string) string {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) > 6 {
+		parts = parts[:6]
+	}
+
+	for i, p := range parts {
+		if !routeWords[p] {
+			parts[i] = "{id}"
+		}
+	}
+
+	if len(parts) == 1 && parts[0] == "{id}" {
+		return ""
+	}
+
+	return "/" + strings.Join(parts, "/")
+}
+
+// ---- display hints: how a target was shown on the dashboard ----
+
+func (h *Handlers) keyName(ctx context.Context, s *Session, id uint64) string {
+	if !h.d.Audit.Enabled() || id == 0 {
+		return ""
+	}
+
+	keys, _ := h.Keys.List(ctx, s.TeamID)
+	for _, k := range keys {
+		if k.ID == id {
+			return k.Name
+		}
+	}
+
+	return ""
+}
+
+// newestKey is the key Create has just stored: the one with its prefix.
+func (h *Handlers) newestKey(ctx context.Context, s *Session, raw string) (uint64, string) {
+	if !h.d.Audit.Enabled() || len(raw) < len(KeyPrefix)+5 {
+		return 0, ""
+	}
+
+	keys, _ := h.Keys.List(ctx, s.TeamID)
+	for _, k := range keys {
+		if k.Prefix == raw[:len(KeyPrefix)+5] && k.RevokedAt.IsZero() {
+			return k.ID, k.Name
+		}
+	}
+
+	return 0, ""
+}
+
+func (h *Handlers) probeName(ctx context.Context, s *Session, id uint64) string {
+	if !h.d.Audit.Enabled() || id == 0 {
+		return ""
+	}
+
+	targets, _ := h.Probes.List(ctx, s.TeamID)
+	for _, t := range targets {
+		if t.ID == id {
+			return t.Name
+		}
+	}
+
+	return ""
+}
+
+// newestProbe is the probe Create has just stored under that name.
+func (h *Handlers) newestProbe(ctx context.Context, s *Session, name string) uint64 {
+	if !h.d.Audit.Enabled() {
+		return 0
+	}
+
+	var id uint64
+
+	targets, _ := h.Probes.List(ctx, s.TeamID)
+	for _, t := range targets {
+		if t.Name == strings.TrimSpace(name) && t.ID > id {
+			id = t.ID
+		}
+	}
+
+	return id
+}
+
+func (h *Handlers) ruleName(r store.AlertRule) string {
+	names, _ := h.serviceNames()
+
+	name := names[r.ServiceID]
+	if name == "" {
+		name = "Service " + strconv.FormatUint(uint64(r.ServiceID), 10)
+	}
+
+	if r.Kind == "" {
+		return name
+	}
+
+	return name + ", " + r.Kind
+}
+
+func (h *Handlers) alertName(ctx context.Context, s *Session, id uint64) string {
+	if !h.d.Audit.Enabled() || id == 0 || h.d.Alerts == nil {
+		return ""
+	}
+
+	rules, _ := h.d.Alerts.Rules(ctx, s.TeamID)
+	for _, r := range rules {
+		if r.ID == id {
+			return h.ruleName(r)
+		}
+	}
+
+	return ""
+}
+
+// newestAlert is the rule AddRule has just stored for the service.
+func (h *Handlers) newestAlert(ctx context.Context, s *Session, service uint32) (uint64, string) {
+	if !h.d.Audit.Enabled() || h.d.Alerts == nil {
+		return 0, ""
+	}
+
+	var best store.AlertRule
+
+	rules, _ := h.d.Alerts.Rules(ctx, s.TeamID)
+	for _, r := range rules {
+		if r.ServiceID == service && r.ID > best.ID {
+			best = r
+		}
+	}
+
+	if best.ID == 0 {
+		return 0, ""
+	}
+
+	return best.ID, h.ruleName(best)
+}
+
+// channelHint is a channel as a row may name it: its kind and the target the
+// dashboard shows. For Slack and webhooks that target is already a masked
+// hint; an email address is masked here.
+func channelHint(c store.AlertChannel) string {
+	target := c.Target
+	if c.Kind == ChannelEmail {
+		target = MaskEmail(target)
+	}
+
+	return strings.TrimSpace(c.Kind + " " + target)
+}
+
+func (h *Handlers) channelName(ctx context.Context, s *Session, id uint64) string {
+	if !h.d.Audit.Enabled() || id == 0 || h.d.Alerts == nil {
+		return ""
+	}
+
+	chans, _ := h.d.Alerts.Channels(ctx, s.TeamID)
+	for _, c := range chans {
+		if c.ID == id {
+			return channelHint(c)
+		}
+	}
+
+	return ""
+}
+
+// channelIDs is the set of the team's channels, to tell afterwards which one
+// is new.
+func (h *Handlers) channelIDs(ctx context.Context, s *Session) map[uint64]bool {
+	if !h.d.Audit.Enabled() || h.d.Alerts == nil {
+		return nil
+	}
+
+	seen := map[uint64]bool{}
+
+	chans, _ := h.d.Alerts.Channels(ctx, s.TeamID)
+	for _, c := range chans {
+		seen[c.ID] = true
+	}
+
+	return seen
+}
+
+// newChannel is the channel that was not there before.
+func (h *Handlers) newChannel(ctx context.Context, s *Session, before map[uint64]bool) (uint64, string) {
+	if !h.d.Audit.Enabled() || h.d.Alerts == nil {
+		return 0, ""
+	}
+
+	chans, _ := h.d.Alerts.Channels(ctx, s.TeamID)
+	for _, c := range chans {
+		if !before[c.ID] {
+			return c.ID, channelHint(c)
+		}
+	}
+
+	return 0, ""
+}
+
+// ---- the customer's view ----
+
+// activityView is one line of the Activity section.
+type activityView struct {
+	When    string
+	Who     string
+	What    string
+	Outcome string
+	Pill    string // pill-* class
+}
+
+const (
+	activityLayout = "2 Jan 15:04 UTC"
+	auditLayout    = "2 Jan 2006, 15:04:05 UTC"
+	systemActor    = "OpenSI Health"
+)
+
+func who(r store.AuditRow) string {
+	switch {
+	case r.ActorUserID == 0:
+		return systemActor
+	case r.ActorName != "":
+		return r.ActorName
+	case r.ActorEmail != "":
+		return MaskEmail(r.ActorEmail)
+	}
+
+	return "A former member"
+}
+
+func outcomeLabel(outcome string) (label, pill string) {
+	switch outcome {
+	case OutcomeOK:
+		return "Done", "pill-ok"
+	case OutcomeRefused:
+		return "Refused", "pill-degraded"
+	}
+
+	return "Failed", "pill-major"
+}
+
+// wording is an action in the words of the dashboard: done to a named
+// target, done with no name to show, and attempted.
+type wording struct {
+	named, bare, tried string
+}
+
+var wordings = map[string]wording{
+	ActSignin:        {"", "Signed in", "Tried to sign in"},
+	ActSigninRefused: {"", "", "A sign-in was refused"},
+	ActSignout:       {"", "Signed out", "Tried to sign out"},
+	ActTeamSwitch:    {"", "Switched to this team", "Tried to switch to another team"},
+	ActKeyCreate:     {"Created the API key %s", "Created an API key", "Tried to create an API key"},
+	ActKeyRevoke:     {"Revoked the API key %s", "Revoked an API key", "Tried to revoke an API key"},
+	ActProbeAdd:      {"Added the private probe %s", "Added a private probe", "Tried to add a private probe"},
+	ActProbeDelete:   {"Removed the private probe %s", "Removed a private probe", "Tried to remove a private probe"},
+	ActAlertAdd:      {"Added the alert %s", "Added an alert", "Tried to add an alert"},
+	ActAlertDelete:   {"Removed the alert %s", "Removed an alert", "Tried to remove an alert"},
+	ActChannelAdd:    {"Added the channel %s", "Added a channel", "Tried to add a channel"},
+	ActChannelDelete: {"Removed the channel %s", "Removed a channel", "Tried to remove a channel"},
+	ActInvite:        {"Invited %s to the team", "Invited someone to the team", "Tried to invite someone to the team"},
+	ActRemoveMember:  {"Removed %s from the team", "Removed someone from the team", "Tried to remove someone from the team"},
+	ActLeaveTeam:     {"%s left the team", "Someone left the team", "Tried to leave the team"},
+	ActPlanChanged:   {"", "The plan changed", "A plan change from the payment provider was not applied"},
+	ActSeatLost:      {"", "The plan no longer includes a member's seat", ""},
+	ActConfigReload:  {"", "The configuration was reloaded", "A configuration reload was tried"},
+	ActCSRFRefused:   {"", "", "Sent a form that was not accepted"},
+}
+
+var reasonWords = map[string]string{
+	ReasonPlanLimit:   "the plan does not include it",
+	ReasonForbidden:   "this member is not allowed to do that",
+	ReasonNotFound:    "nothing with that ID belongs to this team",
+	ReasonRateLimit:   "too many attempts",
+	ReasonCSRF:        "the form had expired",
+	ReasonNotMember:   "not a member of that team",
+	ReasonSeat:        "that team's plan does not include the seat",
+	ReasonLinkInvalid: "the link had expired or was already used",
+	ReasonCrossSite:   "the form came from another site",
+	ReasonGoogle:      "Google sign-in did not complete",
+}
+
+// describe is a row as a sentence. The action string alone is never the
+// answer: an action this version does not know is still said in words.
+func describe(r store.AuditRow) string {
+	d := parseDetail(r.Detail)
+
+	w, known := wordings[r.Action]
+	if !known {
+		return "Something this version cannot describe (" + r.Action + ")."
+	}
+
+	if r.Outcome != OutcomeOK {
+		text := w.tried
+		if text == "" {
+			text = w.bare
+		}
+
+		if r.Outcome == OutcomeError {
+			return text + ". It failed on our side."
+		}
+
+		if why := reasonWords[d.Reason]; why != "" {
+			return text + ". Refused: " + why + "."
+		}
+
+		return text + ". It was refused."
+	}
+
+	switch r.Action {
+	case ActSignin:
+		switch d.Method {
+		case "google":
+			return "Signed in with Google."
+		case "magic_link":
+			return "Signed in with a sign-in link."
+		}
+	case ActPlanChanged:
+		if d.From != "" && d.To != "" {
+			return "The plan changed from " + Name(ParsePlan(d.From)) + " to " + Name(ParsePlan(d.To)) + "."
+		}
+	case ActSeatLost:
+		if d.Name != "" && d.Plan != "" {
+			return "The " + Name(ParsePlan(d.Plan)) + " plan no longer includes the seat of " + d.Name + ". Nothing was removed."
+		}
+	case ActInvite:
+		if d.Name != "" {
+			return "Invited " + d.Name + " to the team."
+		}
+	case ActRemoveMember:
+		if d.Name != "" {
+			return "Removed " + d.Name + " from the team."
+		}
+	case ActLeaveTeam:
+		if d.Name != "" {
+			return d.Name + " left the team."
+		}
+	}
+
+	if w.named != "" && d.Name != "" {
+		return strings.Replace(w.named, "%s", `"`+d.Name+`"`, 1) + "."
+	}
+
+	if w.bare == "" {
+		return w.tried + "."
+	}
+
+	return w.bare + "."
+}
+
+// activity adds the Activity section to the dashboard's data. The section is
+// left out while there is nothing to show, like every other empty box.
+func (h *Handlers) activity(ctx *gofr.Context, s *Session, data map[string]any, note func(error)) {
+	if !h.d.Audit.Enabled() {
+		return
+	}
+
+	// A cursor that is not a number is no cursor: the first page.
+	before, _ := strconv.ParseUint(httpx.From(ctx).Query.Get("before"), 10, 64)
+
+	rows, more, err := h.d.Audit.TeamPage(ctx, s, before)
+	if err != nil {
+		note(err)
+
+		return
+	}
+
+	if len(rows) == 0 && before == 0 {
+		return
+	}
+
+	views := make([]activityView, 0, len(rows))
+
+	for _, r := range rows {
+		v := activityView{When: r.At.UTC().Format(activityLayout), Who: who(r), What: describe(r)}
+		v.Outcome, v.Pill = outcomeLabel(r.Outcome)
+		views = append(views, v)
+	}
+
+	data["ShowActivity"] = true
+	data["Activity"] = views
+	data["ActivityNewest"] = before != 0
+
+	data["ActivityScope"] = "What you did in this team."
+	if s.Owner() {
+		data["ActivityScope"] = "What was done in this team, and what was refused."
+	}
+
+	data["ActivityKept"] = "Rows are not removed."
+	if days := h.d.Audit.RetentionDays(); days > 0 {
+		data["ActivityKept"] = "Rows are kept for " + quantity(days, "day", "days") + "."
+	}
+
+	if more && len(rows) > 0 {
+		data["ActivityOlder"] = "/app?before=" + strconv.FormatUint(rows[len(rows)-1].ID, 10) + "#activity"
+	}
+}
+
+// ---- the operators' view ----
+
+const pageAudit = "app_audit"
+
+// auditView is one line of /admin/audit.
+type auditView struct {
+	ID      uint64
+	When    string
+	Team    string
+	Actor   string
+	Action  string
+	What    string
+	Target  string
+	Outcome string
+	Pill    string
+	Reason  string
+}
+
+var actionPrefix = regexp.MustCompile(`^[a-z0-9_.]{1,48}$`)
+
+const dateOnly = "2006-01-02"
+
+// auditQuery reads the filters of /admin/audit. Every error says what the
+// value must look like.
+func auditQuery(q url.Values) (store.AuditFilter, uint64, error) {
+	var (
+		f      store.AuditFilter
+		before uint64
+		err    error
+	)
+
+	get := func(k string) string { return strings.TrimSpace(q.Get(k)) }
+
+	if v := get("team"); v != "" {
+		if f.TeamID, err = strconv.ParseUint(v, 10, 64); err != nil {
+			return f, 0, httpx.BadRequest("The team filter must be a team ID: a whole number such as 42, or 0 for rows that belong to no team. Leave it empty for every team.")
+		}
+
+		f.HasTeam = true
+	}
+
+	if v := get("actor"); v != "" {
+		if f.Actor, err = strconv.ParseUint(v, 10, 64); err != nil {
+			return f, 0, httpx.BadRequest("The actor filter must be a user ID: a whole number such as 7, or 0 for the system. Leave it empty for everyone.")
+		}
+
+		f.HasActor = true
+	}
+
+	if v := get("action"); v != "" {
+		if !actionPrefix.MatchString(v) {
+			return f, 0, httpx.BadRequest(`The action filter must be the start of an action name, such as "apikey." or "signin": lower-case letters, digits, dots and underscores, at most 48 characters.`)
+		}
+
+		f.ActionPrefix = v
+	}
+
+	switch v := get("outcome"); v {
+	case "", OutcomeOK, OutcomeRefused, OutcomeError:
+		f.Outcome = v
+	default:
+		return f, 0, httpx.BadRequest("The outcome filter must be ok, refused or error. Leave it empty for all three.")
+	}
+
+	if v := get("from"); v != "" {
+		if f.From, err = time.ParseInLocation(dateOnly, v, time.UTC); err != nil {
+			return f, 0, httpx.BadRequest(`The "from" date must look like 2026-10-06 (year-month-day, UTC).`)
+		}
+	}
+
+	if v := get("to"); v != "" {
+		day, err := time.ParseInLocation(dateOnly, v, time.UTC)
+		if err != nil {
+			return f, 0, httpx.BadRequest(`The "to" date must look like 2026-10-06 (year-month-day, UTC).`)
+		}
+
+		if !f.From.IsZero() && day.Before(f.From) {
+			return f, 0, httpx.BadRequest(`The "from" date must not be after the "to" date.`)
+		}
+
+		// The day named is included.
+		f.To = day.Add(24 * time.Hour)
+	}
+
+	if v := get("before"); v != "" {
+		if before, err = strconv.ParseUint(v, 10, 64); err != nil || before == 0 {
+			return f, 0, httpx.BadRequest("The page position is not valid. Open the audit log again from its first page.")
+		}
+	}
+
+	return f, before, nil
+}
+
+// notHere answers a signed-in visitor who is not an operator with the site's
+// own 404 page and the words /admin uses: the page is not confirmed to exist.
+func (h *Handlers) notHere(ctx *gofr.Context) (any, error) {
+	nf := httpx.NotFound("There is nothing here.")
+
+	httpx.From(ctx).SetHeader("Cache-Control", "no-store")
+
+	out, err := h.d.Renderer.Page(ctx, "error", map[string]any{"Title": "404", "Code": nf.Code, "Message": nf.Message})
+	if err != nil {
+		return nil, nf
+	}
+
+	return out, nf
+}
+
+// AdminAudit is GET /admin/audit: every team's rows, for operators only.
+// Signed out goes to the sign-in page; signed in and not on ADMIN_EMAILS gets
+// the 404 page.
+func (h *Handlers) AdminAudit(ctx *gofr.Context) (any, error) {
+	s, out, err := h.signedIn(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	if !h.IsAdmin(s) || !h.d.Audit.Enabled() {
+		return h.notHere(ctx)
+	}
+
+	q := httpx.From(ctx).Query
+
+	data := map[string]any{
+		"Title": "Audit log",
+		"Filter": map[string]string{
+			"Team": q.Get("team"), "Actor": q.Get("actor"), "Action": q.Get("action"),
+			"Outcome": q.Get("outcome"), "From": q.Get("from"), "To": q.Get("to"),
+		},
+		"Outcomes": []string{OutcomeOK, OutcomeRefused, OutcomeError},
+		"Dropped":  h.d.Audit.Dropped(), "Failed": h.d.Audit.Failed(),
+		"Kept": "Rows are not removed.",
+	}
+
+	if days := h.d.Audit.RetentionDays(); days > 0 {
+		data["Kept"] = "Rows are kept for " + quantity(days, "day", "days") + "."
+	}
+
+	f, before, err := auditQuery(q)
+	if err != nil {
+		return h.page(ctx, pageAudit, s, data, err)
+	}
+
+	rows, more, err := h.d.Audit.Search(ctx, f, before)
+	if err != nil {
+		return h.page(ctx, pageAudit, s, data, err)
+	}
+
+	views := make([]auditView, 0, len(rows))
+
+	for _, r := range rows {
+		v := auditView{
+			ID: r.ID, When: r.At.UTC().Format(auditLayout), Action: r.Action, What: describe(r),
+			Team: "none", Actor: systemActor, Reason: parseDetail(r.Detail).Reason,
+		}
+		v.Outcome = r.Outcome
+		_, v.Pill = outcomeLabel(r.Outcome)
+
+		if r.TeamID != 0 {
+			v.Team = strconv.FormatUint(r.TeamID, 10)
+		}
+
+		if r.ActorUserID != 0 {
+			v.Actor = strings.TrimSpace(strconv.FormatUint(r.ActorUserID, 10) + " " + MaskEmail(r.ActorEmail))
+			if r.ActorEmail == "" {
+				v.Actor = strconv.FormatUint(r.ActorUserID, 10)
+			}
+		}
+
+		if r.TargetType != "" {
+			v.Target = strings.TrimSpace(r.TargetType + " " + r.TargetID)
+		}
+
+		views = append(views, v)
+	}
+
+	data["Rows"] = views
+	data["Filtered"] = f != (store.AuditFilter{}) || before != 0
+
+	if more && len(rows) > 0 {
+		next := url.Values{}
+
+		for _, k := range []string{"team", "actor", "action", "outcome", "from", "to"} {
+			if v := strings.TrimSpace(q.Get(k)); v != "" {
+				next.Set(k, v)
+			}
+		}
+
+		next.Set("before", strconv.FormatUint(rows[len(rows)-1].ID, 10))
+		data["Older"] = "/admin/audit?" + next.Encode()
+	}
+
+	return h.page(ctx, pageAudit, s, data, nil)
+}

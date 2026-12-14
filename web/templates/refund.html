@@ -1,0 +1,32 @@
+{{define "content"}}
+<main class="mx-auto flex max-w-[820px] flex-col gap-4 px-6 pb-[72px] pt-8">
+<h1 class="h1">{{tie .D.Heading}}</h1>
+{{if .Selling}}
+<p class="lead">{{.D.Lead}}</p>
+<div id="refund-policy" class="prose-page flex flex-col gap-3">
+<h2>Who you pay</h2>
+<p>OpenSI Health is run by {{.Seller}}. Payments are taken by Dodo Payments, our merchant of record: Dodo Payments is the seller of record for the purchase, charges any sales tax, and is the name on your card statement.</p>
+<h2>What you pay for</h2>
+<ul>
+{{range .D.Sold}}<li><strong>{{.Name}}:</strong> {{.Price}} {{.Period}}{{with .PerYear}}, or {{.}} per year{{end}}.</li>
+{{end}}</ul>
+<p>Prices are in US dollars. Dodo Payments adds sales tax or VAT where it applies and shows the total before you pay.</p>
+<p>A plan is a subscription. It renews at the end of each month or year you paid for, and you are charged again, until you cancel. What each plan includes is on the <a href="/pricing">pricing page</a>.{{if not (or (.Can "plan_pro") (.Can "plan_team"))}} Checkout is not open yet, so nobody can be charged today.{{end}}</p>
+<h2>Cancelling</h2>
+<p>You can cancel at any time: write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a> from the address you signed in with. We cancel within one working day and confirm by email. Your plan stays active until the end of the month or year you paid for, and you are not charged again.</p>
+<h2>Refunds</h2>
+<ul>
+<li><strong>First payment:</strong> if you ask within 7 days of your first payment, we refund it in full and the plan ends.</li>
+<li><strong>A fault on our side:</strong> if a fault of ours stops your checks or alerts for more than a day, tell us and we refund that month (on a yearly plan, a twelfth of the year’s price).</li>
+<li><strong>A charge in error:</strong> a charge after you cancelled, or a second charge for the same period, is refunded in full.</li>
+<li><strong>Otherwise:</strong> a month or year that has started is not refunded, but you can cancel so that you are not charged for the next one.</li>
+</ul>
+<h2>How to ask for a refund</h2>
+<p>Write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a> from the address you paid with, and give the order number on the receipt from Dodo Payments. We answer within 3 working days. Dodo Payments returns the money to the card or account you paid with; your bank decides how long it takes to show.</p>
+<p>This policy does not take away any right you have under the law where you live.</p>
+</div>
+{{else}}
+<p class="lead">Nothing is sold on this site, so there is nothing to cancel or refund.</p>
+{{end}}
+</main>
+{{end}}
