@@ -287,8 +287,12 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app Remove channel: at %s, notice %q, rows %q", p.location(), p.notice(), p.rows("#channels"))
 	}
 
-	if got := p.str(`[...document.querySelectorAll("#channel-kind option")].map(o => o.value).join(",")`); got != "email" {
-		failf(t, "/app channel form on Free: offers %q, want email only", got)
+	if got := p.str(`[...document.querySelectorAll("#channel-kind option")].map(o => o.value).join(",")`); got != "email,slack,discord,webhook" {
+		failf(t, "/app channel form on Free: offers %q, want email,slack,discord,webhook", got)
+	}
+
+	if got := p.text("#channels"); !strings.Contains(got, "email alerts come as one digest a day") {
+		failf(t, "/app channels on Free: %q; want it to say email alerts come once a day", firstLine(got))
 	}
 
 	p.submit("/app channel form: Add channel", `form[action="/app/channels"] button[type="submit"]`, 200)
@@ -309,8 +313,9 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	p.clean("/app channels", "HTTP 400")
 
-	p.refused("/app webhook channel on Free", "/app/channels", url.Values{"kind": {"webhook"}, "url": {"https://127.0.0.1/hook"}}, "does not include webhook alerts")
-	p.refused("/app slack channel on Free", "/app/channels", url.Values{"kind": {"slack"}, "url": {"https://127.0.0.1/hook"}}, "does not include Slack alerts")
+	// Free may post to Slack, Discord and webhooks, never to a private address.
+	p.refused("/app webhook channel on Free", "/app/channels", url.Values{"kind": {"webhook"}, "url": {"https://127.0.0.1/hook"}}, "not on the public internet")
+	p.refused("/app discord channel on Free", "/app/channels", url.Values{"kind": {"discord"}, "url": {"https://127.0.0.1/api/webhooks/1/x"}}, "not on the public internet")
 
 	// --- what Free does not have ---
 	p.goTo("/app")
@@ -601,8 +606,8 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 
 	// --- webhook and Slack channels: only the refusals. A channel that was
 	// accepted would be called when an incident opens. ---
-	if got := p.str(`[...document.querySelectorAll("#channel-kind option")].map(o => o.value).join(",")`); got != "email,slack,webhook" {
-		failf(t, "/app channel form on Pro: offers %q, want email,slack,webhook", got)
+	if got := p.str(`[...document.querySelectorAll("#channel-kind option")].map(o => o.value).join(",")`); got != "email,slack,discord,webhook" {
+		failf(t, "/app channel form on Pro: offers %q, want email,slack,discord,webhook", got)
 	}
 
 	p.pick("/app channel form", "#channel-kind", "webhook")
