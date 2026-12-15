@@ -196,3 +196,27 @@ func TestOnlyAnOfferIsCountedForTheVisitor(t *testing.T) {
 		t.Errorf("events = %v, want the offer for the visitor and the suggestion for nobody", events)
 	}
 }
+
+// A headless browser walking the live site, as our release walks do, sends
+// no product event when it fills a form: it is not a visitor.
+func TestAnAutomatedBrowserIsNotCountedForAForm(t *testing.T) {
+	w, _ := site(t)
+
+	var events []string
+
+	w.Track = func(id, event string, props map[string]any) { events = append(events, id+"|"+event) }
+
+	header := map[string]string{"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36"}
+
+	if res := do(t, w.contributeSend, in{method: "POST", header: header, ip: "198.51.100.80", form: map[string]string{"kind": "sponsor", "email": "a@b.example"}}); res.location != "/contribute?sent=1" {
+		t.Fatalf("offer: %d", res.code)
+	}
+
+	if res := do(t, w.suggest, in{method: "POST", header: header, ip: "198.51.100.81", form: map[string]string{"name": "Acme"}}); res.location == "" {
+		t.Fatalf("suggestion: %d", res.code)
+	}
+
+	if len(events) != 0 {
+		t.Errorf("a headless browser's form posts were counted: %v", events)
+	}
+}

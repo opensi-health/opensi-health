@@ -18,6 +18,7 @@ import (
 	"gofr.dev/pkg/gofr"
 	"gofr.dev/pkg/gofr/http/response"
 
+	"github.com/opensi-health/opensi-health/internal/analytics"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -351,6 +352,7 @@ func NewHandlers(d Deps) *Handlers {
 	}
 
 	h.Auth.audit, h.Billing.audit = d.Audit, d.Audit
+	h.Auth.signedUp = h.signedUp
 
 	h.Waitlist = NewWaitlist(d.Store, d.Mailer, h.Newsletter, caps, d.BaseURL, d.Now, d.Logger)
 	h.Waitlist.services, h.Waitlist.serviceList, h.Waitlist.unwatched = d.Services, d.ServiceList, d.Unwatched
@@ -452,6 +454,10 @@ func (h *Handlers) trackVisitor(ex *httpx.Exchange, event string, props map[stri
 		return
 	}
 
+	if ex != nil && analytics.Automated(ex.Header.Get("User-Agent")) {
+		return
+	}
+
 	id := ""
 	if h.d.Visitor != nil && ex != nil {
 		id = h.d.Visitor(ex.Cookie)
@@ -485,13 +491,31 @@ func (h *Handlers) tracked(event string, next gofr.Handler) gofr.Handler {
 			return out, err
 		}
 
-		if err == nil && h.d.Track != nil {
+		if err == nil && h.d.Track != nil && !automated(ctx) {
 			s, _ := h.Session(ctx)
 			h.track(s, event, nil)
 		}
 
 		return out, err
 	}
+}
+
+// automated reports whether the request is from a browser driven by a
+// program (analytics.Automated). Its product events are not sent: a release
+// walk that signs up is not a new account of a person.
+func automated(ctx context.Context) bool {
+	return analytics.Automated(httpx.From(ctx).Header.Get("User-Agent"))
+}
+
+// signedUp records that a sign-in created an account: the one event that
+// counts new accounts, sent once per person and before their user_signed_in.
+// Like that event it is tied to the account's id, never to the address.
+func (h *Handlers) signedUp(ctx context.Context, userID uint64, method string) {
+	if h.d.Track == nil || automated(ctx) {
+		return
+	}
+
+	h.d.Track("user_"+strconv.FormatUint(userID, 10), "user_signed_up", map[string]any{"method": method})
 }
 
 // signedInAs records a completed sign-in, for analytics and in the audit
@@ -507,7 +531,9 @@ func (h *Handlers) signedInAs(ctx *gofr.Context, token, method string) {
 		return
 	}
 
-	h.track(s, "user_signed_in", map[string]any{"method": method})
+	if !automated(ctx) {
+		h.track(s, "user_signed_in", map[string]any{"method": method})
+	}
 
 	h.d.Audit.Record(ctx, Entry{
 		TeamID: s.TeamID, Actor: s.UserID, Action: ActSignin, TargetType: targetUser, TargetID: idText(s.UserID),

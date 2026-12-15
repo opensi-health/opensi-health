@@ -140,6 +140,18 @@ func TestAFailedDailyCheckIsRetriedOnAFixedLadder(t *testing.T) {
 		t.Errorf("retries after a refused key at minutes %v, want none", got)
 	}
 
+	// A 429, or a reply cut off before any word, is not stored: without a
+	// retry the day would hold no result of the check at all (I43).
+	for _, c := range []probe.ErrClass{probe.RateLimited, probe.Inconclusive} {
+		if got := run(c, always(probe.OK)); len(got) != 1 || got[0] != 5 {
+			t.Errorf("retries after %v at minutes %v, want [5]", c, got)
+		}
+
+		if got := run(c, always(c)); len(got) != 3 || got[0] != 5 || got[1] != 20 || got[2] != 80 {
+			t.Errorf("retries after %v that keeps coming at minutes %v, want [5 20 80]", c, got)
+		}
+	}
+
 	// A good call starts no retry.
 	if got := run(probe.OK, always(probe.OK)); len(got) != 0 {
 		t.Errorf("retries after a good call at minutes %v, want none", got)

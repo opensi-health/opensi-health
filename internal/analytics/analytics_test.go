@@ -110,3 +110,31 @@ func TestBrowserHostsPerRegion(t *testing.T) {
 		tr.Close()
 	}
 }
+
+// Our own release walks and tests drive headless browsers against the live
+// site. Their sign-ups and form posts are not a person's, so their events are
+// not sent; a person's browser, on a phone or a desktop, is never taken for one.
+func TestAnAutomatedBrowserIsNotAVisitor(t *testing.T) {
+	for _, ua := range []string{
+		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36",
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 opensi-walk",
+		"Mozilla/5.0 (X11; Linux x86_64) Playwright/1.58",
+		"Chrome-Lighthouse",
+	} {
+		if !Automated(ua) {
+			t.Errorf("not taken for an automated browser: %q", ua)
+		}
+	}
+
+	for _, ua := range []string{
+		"",
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Mobile/15E148 Safari/604.1",
+		"Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0",
+	} {
+		if Automated(ua) {
+			t.Errorf("a person's browser taken for an automated one: %q", ua)
+		}
+	}
+}

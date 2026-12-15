@@ -364,7 +364,12 @@ Set `GOOGLE_TAG_ID` to a Google Analytics 4 tag ID (`G-...`) to load Google's
 tag on every page. It sets cookies, and the privacy page says so.
 
 Set `POSTHOG_KEY` (and `POSTHOG_HOST`, default US cloud) to load PostHog and
-send product events. Empty key: no script, no events.
+send product events. Empty key: no script, no events. A new account sends
+`user_signed_up` once, before its first `user_signed_in`. A browser driven by
+a program sends nothing: pages do not load PostHog when `navigator.webdriver`
+is set, and the server drops events from a headless or automation
+User-Agent. To keep a release walk out of the figures, run it headless, or
+add `opensi-walk` to the browser's User-Agent.
 
 ## Deployment
 

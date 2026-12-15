@@ -114,6 +114,9 @@ type Auth struct {
 	log     Logger
 	// audit is set by NewHandlers; nil records nothing.
 	audit *Audit
+	// signedUp is told when a sign-in creates the account, with how the
+	// person signed in. It is set by NewHandlers; nil tells no one.
+	signedUp func(ctx context.Context, userID uint64, method string)
 
 	// homeMu makes the creation of a personal team one at a time, so two
 	// requests of one person cannot both find no team and both create one.
@@ -286,6 +289,15 @@ func (a *Auth) findOrCreate(ctx context.Context, email, name, googleSub string, 
 		}
 
 		return u, err
+	}
+
+	if a.signedUp != nil {
+		method := "magic_link"
+		if googleSub != "" {
+			method = "google"
+		}
+
+		a.signedUp(ctx, id, method)
 	}
 
 	return store.User{ID: id, Email: email, Name: name, GoogleSub: googleSub}, nil
