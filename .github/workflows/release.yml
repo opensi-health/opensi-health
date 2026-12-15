@@ -1,0 +1,141 @@
+# Releases, made by CI from CHANGELOG.md on every push to main. No developer
+# machine and no manual tag.
+#
+#   1. version   the newest "## vX.Y.Z" heading of CHANGELOG.md. If that
+#                version already has a GitHub Release, nothing else runs.
+#   2. full-tests  the release-check suite: unit tests, MySQL integration
+#                tests and migrations, browser smoke tests.
+#   3. publish   only when the suite is green: tags the commit vX.Y.Z,
+#                pushes ghcr.io/opensi-health/opensi-health:vX.Y.Z and
+#                :latest, and publishes the GitHub Release from that section
+#                of CHANGELOG.md with the image digest.
+#
+# It is one workflow because a tag made with GITHUB_TOKEN starts no other
+# workflow. To release, merge a pull request that adds a new section at the
+# top of CHANGELOG.md. A failed run can be run again (Actions > release >
+# Re-run, or Run workflow on main): each step skips what already exists.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      needed: ${{ steps.v.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: newest version in CHANGELOG.md, and whether it is released
+        id: v
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="$(grep -m1 -oE '^## v[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | cut -c4-)"
+          test -n "$tag" || { echo "CHANGELOG.md has no '## vX.Y.Z' heading"; exit 1; }
+          bash scripts/changelog-notes.sh "$tag" > /dev/null
+          needed=true
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then needed=false; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+          echo "$tag: release needed: $needed" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  full-tests:
+    needs: version
+    if: needs.version.outputs.needed == 'true'
+    uses: ./.github/workflows/release-check.yml
+
+  publish:
+    needs: [version, full-tests]
+    if: needs.version.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # the tag and the Release
+      packages: write # the image
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: tag the commit
+        run: |
+          git fetch --tags --force origin
+          if have="$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")"; then
+            if [ "$have" != "$GITHUB_SHA" ]; then
+              echo "$TAG already exists on $have, not on $GITHUB_SHA: bump the version in CHANGELOG.md"
+              exit 1
+            fi
+            echo "$TAG already on $GITHUB_SHA"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "$TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$TAG"
+          fi
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: build and push the image
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            VERSION=${{ env.TAG }}
+          tags: |
+            ${{ env.IMAGE }}:${{ env.TAG }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ env.TAG }}
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.description=OpenSI Health: open-source status and latency checks for AI model providers
+      - name: publish the GitHub Release
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          {
+            bash scripts/changelog-notes.sh "$TAG"
+            printf '\n### Image\n\n```\ndocker pull %s:%s\n```\n\n`%s@%s`\n' "$IMAGE" "$TAG" "$IMAGE" "$DIGEST"
+          } > notes.md
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md --latest
+          fi
+          echo "$IMAGE:$TAG@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: does the image pull without signing in
+        # A new package can start private; then only the package settings can
+        # make it public. This step says so without failing the release.
+        run: |
+          docker logout ghcr.io
+          if docker pull "$IMAGE:$TAG" > /dev/null 2>&1; then
+            echo "anonymous pull of $IMAGE:$TAG: works (package is public)" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::anonymous pull of $IMAGE:$TAG failed: the package is private. Make it public in its package settings."
+            echo "anonymous pull of $IMAGE:$TAG: FAILS (package is private)" >> "$GITHUB_STEP_SUMMARY"
+          fi

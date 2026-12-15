@@ -6,8 +6,8 @@
 #   Chrome at 1280 px and 390x844), plus the "coming soon" run. The smoke
 #   screenshots are uploaded as the artifact `smoke-screenshots`.
 #
-# ci calls it on every v* tag (job full-tests), before the image is pushed and
-# the Release is published. It also runs by hand (Actions > release-check >
+# The release workflow calls it (job full-tests) before it tags, pushes the
+# image and publishes the Release. It also runs by hand (Actions > release-check >
 # Run workflow) and on pull requests that change the tests, the migrations or
 # the scripts.
 name: release-check
