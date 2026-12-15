@@ -54,11 +54,14 @@
 
 <section class="card stack">
 <h2 class="h2">Spend per provider per day</h2>
-{{range $d.Days}}
-<h3 class="h3">{{.Day}} · {{usd .Total}}</h3>
-<div class="table-wrap"><table class="table"><thead><tr><th scope="col">Provider</th><th scope="col">Kind</th><th scope="col" class="!text-right">Calls</th><th scope="col" class="!text-right">USD</th></tr></thead><tbody>
-{{range .Rows}}<tr><td>{{.Service}}</td><td class="font-mono">{{.Kind}}</td><td class="num">{{.Calls}}</td><td class="num">{{usd .USD}}</td></tr>{{end}}
-</tbody></table></div>
+{{range $i, $day := $d.Days}}
+<details class="stack"{{if eq $i 0}} open{{end}}>
+<summary class="h3 cursor-pointer">{{$day.Day}} · {{usd $day.Total}}</summary>
+{{if $day.Rows}}<div class="table-wrap"><table class="table"><thead><tr><th scope="col">Provider</th><th scope="col">Kind</th><th scope="col" class="!text-right">Calls</th><th scope="col" class="!text-right">USD</th></tr></thead><tbody>
+{{range $day.Rows}}<tr><td>{{.Service}}</td><td class="font-mono">{{.Kind}}</td><td class="num">{{.Calls}}</td><td class="num">{{usd .USD}}</td></tr>{{end}}
+</tbody></table></div>{{end}}
+{{if $day.Free}}<p class="muted m-0 text-[13px]">{{$day.Free}} {{if eq $day.Free 1}}row{{else}}rows{{end}} at $0 not listed.</p>{{end}}
+</details>
 {{else}}<p class="muted m-0">No spend recorded in the last 7 days.</p>{{end}}
 </section>
 

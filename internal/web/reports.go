@@ -680,6 +680,9 @@ type adminDay struct {
 	Day   string
 	Rows  []adminSpend
 	Total float64
+	// Free counts the rows that cost nothing (a status page, a sample): they
+	// are not listed, so a phone shows what was paid for.
+	Free int
 }
 
 func (w *Web) adminViewer(ctx *gofr.Context) (Viewer, any, error) {
@@ -815,8 +818,15 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 				}
 
 				d := &days[len(days)-1]
-				d.Rows = append(d.Rows, adminSpend{Service: name(r.Service), Kind: r.Kind, Calls: r.Calls, USD: r.USD})
 				d.Total += r.USD
+
+				if r.USD <= 0 {
+					d.Free++
+
+					continue
+				}
+
+				d.Rows = append(d.Rows, adminSpend{Service: name(r.Service), Kind: r.Kind, Calls: r.Calls, USD: r.USD})
 			}
 
 			data["Days"] = days
