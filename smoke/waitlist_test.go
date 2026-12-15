@@ -409,8 +409,8 @@ func TestComingSoon(t *testing.T) {
 	}
 
 	// The answer sits in a closed <details>, so it is read from the document.
-	if !strings.Contains(p.body(), "Weekly digest (coming soon)") || !strings.Contains(p.strSafe(`document.body.textContent`), "The weekly email is coming soon.") {
-		failf(t, "/pricing: the Free card and the first question should say the weekly email is coming soon")
+	if strings.Contains(p.body(), "Weekly digest") || !strings.Contains(p.strSafe(`document.body.textContent`), "The weekly email is coming soon.") {
+		failf(t, "/pricing: the Free card should leave out the weekly email, and the first question should say it is coming soon")
 	}
 
 	p.shot("coming soon: /pricing at 1280")
