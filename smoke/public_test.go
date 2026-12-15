@@ -472,7 +472,7 @@ func TestUnknownPathIsAStyledPage(t *testing.T) {
 	need(t)
 	p := open(t)
 
-	for _, path := range []string{"/no-such-page", "/app/no-such-page", "/status"} {
+	for _, path := range []string{"/no-such-page", "/app/no-such-page", "/status/no-such-provider/x/y"} {
 		st := p.goTo(path)
 		p.page("not found " + path)
 		if st != 404 {
