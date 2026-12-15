@@ -416,8 +416,8 @@ func TestComingSoon(t *testing.T) {
 	p.shot("coming soon: /pricing at 1280")
 
 	for feature, c := range map[string][2]string{
-		"signin":    {`main a.mt-auto[href="/waitlist?feature=signin"]`, "Sign-in is coming soon"},
-		"plan_pro":  {`main #paid-soon a[href="/waitlist?feature=plan_pro"]`, "The Pro plan is coming soon"},
+		"signin":   {`main a.mt-auto[href="/waitlist?feature=signin"]`, "Sign-in is coming soon"},
+		"plan_pro": {`main #paid-soon a[href="/waitlist?feature=plan_pro"]`, "The Pro plan is coming soon"},
 	} {
 		p.goTo("/pricing")
 		p.see("/pricing button "+feature, p.clickThrough("/pricing button "+feature, c[0]), 200, c[1])
