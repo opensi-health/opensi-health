@@ -39,7 +39,7 @@ const CacheTTL = 15 * time.Second
 type Plan struct {
 	Name   string
 	Price  string // "$9"
-	Suffix string // " /mo · ₹749"
+	Suffix string // " /mo"
 	// A paid plan sold a year at a time also has a yearly price, the button
 	// that buys it, and what it saves ("Save 27%"). The pricing page opens
 	// on the yearly price.

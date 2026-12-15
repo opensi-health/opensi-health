@@ -518,6 +518,24 @@ func TestITDigestAndDailyEmailCount(t *testing.T) {
 		t.Fatalf("AlertEmailsSince = %d, %v; want 1 digest", n, err)
 	}
 
+	// The weekly email shares the cap: one sent counts, one only claimed
+	// does not.
+	for i, sub := range []uint64{7, 8} {
+		if won, err := s.ClaimDigest(itCtx, sub, "2026-W41", at); err != nil || !won {
+			t.Fatalf("ClaimDigest %d: %v", sub, err)
+		}
+
+		if i == 0 {
+			if err := s.MarkDigestSent(itCtx, sub, "2026-W41", at); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	if n, err := s.AlertEmailsSince(itCtx, at.Add(-time.Hour)); err != nil || n != 2 {
+		t.Fatalf("AlertEmailsSince = %d, %v; want 1 digest and 1 weekly email", n, err)
+	}
+
 	if due, err := s.DigestDue(itCtx, at.Add(3*time.Hour)); err != nil || len(due) != 1 || due[0].ID != later {
 		t.Fatalf("DigestDue after the digest = %+v, %v", due, err)
 	}

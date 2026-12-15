@@ -61,12 +61,9 @@ func (a *accounts) plans(caps account.Capabilities) []web.Plan {
 		case i == 0:
 			p.CTA, p.Href = "Start free", "/signin"
 		default:
+			// The dollar price is the one shown: checkout states the total
+			// in rupees, with GST, to a buyer in India.
 			p.Suffix = " /mo"
-			// A rupee price is shown only where a provider charges it;
-			// elsewhere the dollar price is the one a buyer pays.
-			if c.PriceINR != "" && caps.Rupees {
-				p.Suffix += " · " + c.PriceINR
-			}
 
 			p.CTA, p.Href = "Choose "+c.Name, "/app/billing/checkout?plan="+string(c.Plan)
 			p.Trial = account.Trial()
@@ -212,6 +209,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	opts.Social = notify.NewSocial(st, func() bool { return holder.Get().Cost.Flags.SocialPosting }, notify.SocialConfigFrom(app.Config), opts)
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
 	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)
+	a.h.Digest.Budget = a.disp.TakeEmail
 
 	// A customer's own check that fails three times in a row, or passes
 	// again, is told to the team. Sending talks to mail servers and

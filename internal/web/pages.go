@@ -187,17 +187,13 @@ func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 // on show (drift before any model has a score), and answers the one about
 // private probes for what this instance can do: while they are coming soon
 // the answer does not say "yes".
-func homeQuestions(s *engine.Snapshot, cost *config.Cost, today string, drift, probes bool) []QA {
+func homeQuestions(s *engine.Snapshot, cost *config.Cost, today string, drift bool) []QA {
 	all := homeFAQ(s, cost, today)
 	out := make([]QA, 0, len(all))
 
 	for i, q := range all {
 		if i == 2 && !drift {
 			continue
-		}
-
-		if i == 3 && !probes {
-			q.A = ownKeySoon
 		}
 
 		out = append(out, q)
@@ -480,7 +476,7 @@ func (w *Web) home(ctx *gofr.Context) (any, error) {
 		}
 
 		today := w.whatWeDo(s)
-		faq := homeQuestions(s, b.Cost, today, len(drift) > 0, p.Can("private_probes"))
+		faq := homeQuestions(s, b.Cost, today, len(drift) > 0)
 
 		p.JSONLD = append(p.JSONLD, JSONLD(faqLD(faq)), JSONLD(map[string]any{
 			"@context": "https://schema.org", "@type": "WebSite", "name": "OpenSI Health", "url": w.BaseURL + "/",

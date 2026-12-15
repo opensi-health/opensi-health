@@ -13,8 +13,13 @@ import (
 // capReached is the error recorded on an email alert the daily cap stopped.
 const capReached = "the site's alert emails for today are used up"
 
-// takeEmail spends one of the day's alert emails, and reports false when
-// none is left. The cap is logged once a day, when it is reached.
+// TakeEmail spends one of the day's emails for the weekly email, which
+// shares the site's daily cap with alert emails, and reports false when none
+// is left.
+func (d *Dispatcher) TakeEmail(ctx context.Context) bool { return d.takeEmail(ctx) }
+
+// takeEmail spends one of the day's emails, and reports false when none is
+// left. The cap is logged once a day, when it is reached.
 func (d *Dispatcher) takeEmail(ctx context.Context) bool {
 	limit := d.o.EmailCap
 	if limit == 0 {
@@ -49,7 +54,7 @@ func (d *Dispatcher) takeEmail(ctx context.Context) bool {
 	if b.used >= limit {
 		if !b.logged {
 			b.logged = true
-			d.o.Logger.Errorf("notify: the daily cap of %d alert emails is reached; email alerts stop until 00:00 UTC, "+
+			d.o.Logger.Errorf("notify: the daily cap of %d emails is reached; email alerts and the weekly email stop until 00:00 UTC, "+
 				"Slack, Discord and webhook alerts still go out", limit)
 		}
 

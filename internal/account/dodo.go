@@ -88,10 +88,10 @@ func (b *Billing) dodoCheckout(ctx context.Context, s *Session, plan Plan, yearl
 		"product_cart": []map[string]any{{"product_id": product, "quantity": 1}},
 		"customer":     map[string]string{"email": s.Email},
 		"metadata":     map[string]string{"team_id": team, "plan": string(plan)},
-		// Every paid plan starts with the free trial its card states.
-		"subscription_data": map[string]int{"trial_period_days": TrialDays},
-		"return_url":        b.baseURL + "/app?msg=billing_ok",
-		"cancel_url":        b.baseURL + "/app?msg=billing_cancel",
+		// The free trial the card states is set on the Dodo product itself,
+		// so the checkout does not add one: two would add up.
+		"return_url": b.baseURL + "/app?msg=billing_ok",
+		"cancel_url": b.baseURL + "/app?msg=billing_cancel",
 	})
 	if err != nil {
 		return "", err

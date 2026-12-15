@@ -995,7 +995,7 @@ type memberView struct {
 type upgradeView struct {
 	Card  Card
 	Links []linkView
-	// Rupees: a provider takes the plan's rupee price, so the card says it.
+	// Rupees: a provider charges in rupees (Razorpay).
 	Rupees bool
 }
 
@@ -1290,7 +1290,7 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 
 			label := "Pay " + card.PriceUSD + " by card"
 			if p == Razorpay {
-				label, u.Rupees = "Pay "+card.PriceINR+" in India", true
+				label, u.Rupees = "Pay in rupees (India)", true
 			}
 
 			href := "/app/billing/checkout?plan=" + string(card.Plan) + "&provider=" + p

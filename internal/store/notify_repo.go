@@ -349,8 +349,9 @@ func (s *Store) FinishDigest(ctx context.Context, ids []uint64, at time.Time) er
 	return err
 }
 
-// AlertEmailsSince counts the alert emails sent since a time: each email
-// alert sent on its own, and each digest (one per channel and send).
+// AlertEmailsSince counts the emails the site's daily cap covers, sent
+// since a time: each email alert sent on its own, each alert digest (one per
+// channel and send) and each weekly email.
 func (s *Store) AlertEmailsSince(ctx context.Context, since time.Time) (int, error) {
 	var n int
 
@@ -359,8 +360,9 @@ func (s *Store) AlertEmailsSince(ctx context.Context, since time.Time) (int, err
 		   (SELECT COUNT(*) FROM alert_deliveries d JOIN alert_channels c ON c.id = d.channel_id
 		    WHERE d.status = ? AND d.sent_at >= ? AND c.kind = 'email') +
 		   (SELECT COUNT(DISTINCT channel_id, sent_at) FROM alert_deliveries
-		    WHERE status = ? AND sent_at >= ?)`,
-		DeliverySent, T(since), DeliveryDigested, T(since)).Scan(&n)
+		    WHERE status = ? AND sent_at >= ?) +
+		   (SELECT COUNT(*) FROM digest_sends WHERE sent_at >= ?)`,
+		DeliverySent, T(since), DeliveryDigested, T(since), T(since)).Scan(&n)
 
 	return n, err
 }

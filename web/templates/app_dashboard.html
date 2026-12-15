@@ -439,7 +439,7 @@
       {{range .Upgrades}}
       <div class="card-tint stack">
         <h3 class="h3">{{.Card.Name}}</h3>
-        <p><span class="mono">{{.Card.PriceUSD}}</span>{{if .Rupees}} or <span class="mono">{{.Card.PriceINR}}</span>{{end}} <span class="muted">{{.Card.Period}}</span>{{with .Card.PerYear}}, or <span class="mono">{{.}}</span> <span class="muted">per year</span>{{end}}</p>
+        <p><span class="mono">{{.Card.PriceUSD}}</span> <span class="muted">{{.Card.Period}}</span>{{with .Card.PerYear}}, or <span class="mono">{{.}}</span> <span class="muted">per year</span>{{end}}</p>
         <p class="muted">{{$.Trial}}</p>
         <ul class="muted">
           {{range .Card.Features}}<li>{{.}}</li>{{end}}

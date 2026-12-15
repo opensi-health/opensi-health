@@ -184,9 +184,10 @@ func TestDodoCheckout(t *testing.T) {
 				t.Fatalf("%s yearly=%v: request auth %q body %v", mode, yearly, auth, body)
 			}
 
-			// Monthly and yearly alike start with the trial the card states.
-			if trial, _ := body["subscription_data"].(map[string]any); trial["trial_period_days"] != float64(TrialDays) {
-				t.Fatalf("%s yearly=%v: subscription_data = %v, want a %d-day trial", mode, yearly, body["subscription_data"], TrialDays)
+			// The trial is the product's own: the checkout adds none, so
+			// the two cannot add up.
+			if _, ok := body["subscription_data"]; ok {
+				t.Fatalf("%s yearly=%v: subscription_data = %v, want none", mode, yearly, body["subscription_data"])
 			}
 		}
 

@@ -11,8 +11,10 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 - **Pro is $9 a month or $79 a year.** The pricing page opens on the yearly
   price, which saves 27%, and a switch shows the monthly one. Both start
-  with a 14-day free trial: checkout through Dodo Payments, Stripe or
-  Razorpay charges when the trial ends.
+  with a 14-day free trial, charged when the trial ends. With Dodo Payments
+  the trial is set on the Dodo product, and the checkout adds none. Prices
+  are shown in dollars; checkout shows an Indian buyer the total in rupees
+  with GST.
 - **The Pro card lists only what works.** Alerts for unlimited services
   (Free: 3), instant email alerts, drift alerts, 10,000 API calls a month
   and 90 days of history in the data API. A card no longer marks a
@@ -24,10 +26,12 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **Free alerts go to Slack, Discord or a webhook at once, or by email
   once a day.** A free team's email alerts wait for one daily digest
   (07:31 UTC), one email per address. Instant email alerts are part of Pro.
-- **The site sends at most 90 alert emails a day** (UTC), digests
-  included, counted from the database so a restart does not reset it.
-  Past that, an email alert is recorded as capped and logged once, and the
-  team's Slack, Discord and webhook channels still get it.
+- **The site sends at most 90 emails a day** (UTC): email alerts, alert
+  digests and the weekly email together, counted from the database so a
+  restart does not reset it. Past that, an email alert is recorded as
+  capped and logged once, and the team's Slack, Discord and webhook
+  channels still get it. The weekly email stops and goes on after 00:00
+  UTC.
 - **The free digest's line about Pro** names what Pro adds to it: each
   email alert when it happens.
 - **More room on the public pages.** The home page, pricing, status pages,
@@ -50,7 +54,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **The drift section waits for data.** The home page's drift section, the
   header's Drift link and `/drift` in the sitemap appear once 5 models have
   4 weeks of runs.
-- **The home page says what you get**, in the hero's first sentence.
+- **The home page says what you get**, in the hero's first sentence, and
+  its questions no longer offer checks of your own calls.
 - **On a phone the header is one row**: the name and a Menu button. Your
   account's links are in the menu.
 - **An incident title posted in Chinese** (DeepSeek's page) is shown beside

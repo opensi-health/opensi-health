@@ -44,7 +44,7 @@ func TestTheDailyEmailCapStopsEmailNotWebhooks(t *testing.T) {
 		t.Fatalf("deliveries = %v; want 3 capped emails, 1 sent email and 2 webhooks", got)
 	}
 
-	if n := strings.Count(log.text(), "daily cap of 90 alert emails is reached"); n != 1 {
+	if n := strings.Count(log.text(), "daily cap of 90 emails is reached"); n != 1 {
 		t.Fatalf("the cap was logged %d times: %q", n, log.text())
 	}
 

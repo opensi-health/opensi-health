@@ -183,7 +183,7 @@ func TestPricingCards(t *testing.T) {
 		case account.SelfServe(c.Plan):
 			// The link names the plan the checkout handler will parse back.
 			if to.Path != "/app/billing/checkout" || account.ParsePlan(to.Query().Get("plan")) != c.Plan ||
-				card.Price != c.PriceUSD || strings.Contains(card.Suffix, "₹") != everythingLive.Rupees {
+				card.Price != c.PriceUSD || strings.Contains(card.Suffix, "₹") {
 				t.Errorf("%s card = %+v", c.Name, card)
 			}
 		default:
@@ -366,7 +366,7 @@ func TestOnIncident(t *testing.T) {
 		WithArgs(uint64(2), uint64(11), uint64(3), uint64(177000000000007), "opened", notify.DedupeKey(11, 3, 177000000000007, "opened"), store.DeliveryPending, "2026-10-04 12:00:00.000").
 		WillReturnResult(sqlmock.NewResult(77, 1))
 	m.ExpectQuery(`SELECT\s+\(SELECT COUNT\(\*\) FROM alert_deliveries`).
-		WithArgs(store.DeliverySent, "2026-10-04 00:00:00.000", store.DeliveryDigested, "2026-10-04 00:00:00.000").
+		WithArgs(store.DeliverySent, "2026-10-04 00:00:00.000", store.DeliveryDigested, "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(3))
 
 	finished := make(chan struct{})
