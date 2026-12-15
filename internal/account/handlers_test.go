@@ -524,8 +524,8 @@ func TestEntitlementRefusalIsShownAs403(t *testing.T) {
 			continue
 		}
 
-		if !strings.Contains(html(t, out), "Upgrade") {
-			t.Errorf("%s on Free: the page does not say what to upgrade to", name)
+		if body := html(t, out); !strings.Contains(body, "Upgrade") && !strings.Contains(body, "Contact us") {
+			t.Errorf("%s on Free: the page does not say what lifts the limit", name)
 		}
 	}
 
@@ -1273,8 +1273,9 @@ func TestTeamInviteRefusals(t *testing.T) {
 
 		if err := invite("bob@example.com"); statusOf(err) != http.StatusForbidden {
 			t.Errorf("%s invited someone: %v", plan, err)
-		} else if !strings.Contains(err.Error(), "Upgrade to Team") {
-			t.Errorf("%s: the refusal does not name the plan that lifts it: %v", plan, err)
+		} else if msg := err.Error(); !strings.Contains(msg, "Contact us for more seats") || strings.Contains(msg, "Team") {
+			// Only Pro is sold: the refusal offers no plan that is not.
+			t.Errorf("%s: the refusal does not say how to get more seats, or offers Team: %v", plan, err)
 		}
 	}
 

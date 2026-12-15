@@ -72,9 +72,9 @@ func heroClaim(s *engine.Snapshot, cost *config.Cost, today string) claim {
 	return claim{Line: "Every status in one place.", Intro: heroIs + " " + today}
 }
 
-// heroIs opens the hero's one paragraph: what the site is. It is the only
+// heroIs opens the hero's one paragraph: what a visitor gets here. It is the only
 // place in the hero that says "Super Intelligence".
-const heroIs = "OpenSI Health is the health check for Super Intelligence providers."
+const heroIs = "See in one look whether the Super Intelligence providers you use are working, and what is wrong when one is not."
 
 // heroFallback is the headline of a catalog without one of heroProducts.
 const heroFallback = "Is your Super Intelligence provider down?"

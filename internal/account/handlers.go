@@ -1070,6 +1070,8 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 	data := map[string]any{
 		"PlanName":      Name(s.Plan),
+		"ProProbes":     LimitsFor(Pro).PrivateProbes,
+		"ProCalls":      grouped(LimitsFor(Pro).APICallsPerMonth),
 		"Owner":         s.Owner(),
 		"Admin":         h.IsAdmin(s),
 		"Notice":        notices[httpx.From(ctx).Query.Get("msg")],

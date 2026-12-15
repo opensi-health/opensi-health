@@ -118,8 +118,8 @@ func TestPricingShowsOnlyWhatCanBeHad(t *testing.T) {
 	h, params := w.static_("pricing"), map[string]string(nil)
 
 	soon := with(t, w, capsNone, h, params)
-	mustHave(t, "pricing, nothing on sale", soon, ">Pricing</h1>", `id="paid-soon"`, "Paid plans for teams are coming.", `href="/waitlist?feature=plan_team"`)
-	mustLack(t, "pricing, nothing on sale", soon, ">Pro<", ">Team<", ">Enterprise<", `href="/waitlist?feature=plan_pro"`)
+	mustHave(t, "pricing, nothing on sale", soon, ">Pricing</h1>", `id="paid-soon"`, "Pro is coming.", `href="/waitlist?feature=plan_pro"`)
+	mustLack(t, "pricing, nothing on sale", soon, ">Pro<", ">Team<", ">Enterprise<", `href="/waitlist?feature=plan_team"`, "for teams")
 
 	paid := with(t, w, capsPaid, h, params)
 	mustLack(t, "pricing, plans on sale", paid, `id="paid-soon"`)

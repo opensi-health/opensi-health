@@ -918,7 +918,12 @@ func TestAdmin(t *testing.T) {
 	p := open(t)
 	p.signIn(adminEmail)
 
-	p.see("dashboard link Admin", p.clickThrough("dashboard link Admin", `main a[href="/admin"]`), 200, "Admin")
+	// The header carries Admin and Sign out; the dashboard does not repeat them.
+	if p.has(`main a[href="/admin"]`) || p.has(`main form[action="/signout"]`) {
+		failf(t, "/app: the dashboard repeats the header's Admin or Sign out")
+	}
+
+	p.see("dashboard header link Admin", p.clickThrough("dashboard header link Admin", `header a[href="/admin"]`), 200, "Admin")
 	p.goTo("/")
 	p.see("header link Admin", p.clickThrough("header link Admin", `header a[href="/admin"]`), 200, "Admin")
 
@@ -976,7 +981,7 @@ func TestSignOut(t *testing.T) {
 
 	for _, c := range []struct{ from, button string }{
 		{"/", `header form[action="/signout"] button[type="submit"]`},
-		{"/app", `main form[action="/signout"] button[type="submit"]`},
+		{"/app", `header form[action="/signout"] button[type="submit"]`},
 	} {
 		where := c.from + " button Sign out"
 		p := open(t)

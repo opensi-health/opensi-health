@@ -184,7 +184,7 @@ func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 		hero := unbroken(p.text("section.hero"))
 		at := -1
 
-		for _, want := range []string{"Is ChatGPT, Claude or Cursor down?", "Every status in one place.", "OpenSI Health is the health check for Super Intelligence providers.", "Know before your users do."} {
+		for _, want := range []string{"Is ChatGPT, Claude or Cursor down?", "Every status in one place.", "See in one look whether the Super Intelligence providers you use are working, and what is wrong when one is not.", "Know before your users do."} {
 			i := strings.Index(hero, want)
 			if i < 0 || i < at {
 				failf(t, "/ at %s: the hero lost %q, or its place", vp, want)

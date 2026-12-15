@@ -7,8 +7,8 @@
 {{if .D.PaidSoon}}<div class="mx-auto flex w-full max-w-[480px] flex-col gap-4">
 {{template "plans" .D.Plans}}
 <div id="paid-soon" class="flex flex-col items-center gap-3 text-center">
-<p class="m-0 text-base text-ink-2">Paid plans for teams are coming. Join the waitlist and we’ll tell you when they open.</p>
-<a href="/waitlist?feature=plan_team" class="btn-ghost">Join the waitlist</a>
+<p class="m-0 text-base text-ink-2">Pro is coming. Join the waitlist and we’ll tell you when it opens.</p>
+<a href="/waitlist?feature=plan_pro" class="btn-ghost">Join the waitlist</a>
 </div>
 </div>{{else if .D.CheckoutSoon}}{{template "plans" .D.Plans}}
 <p id="checkout-soon" class="m-0 text-center text-base text-ink-2">Checkout is not open yet, so nobody can be charged today. The buttons lead to the waitlist, and we’ll write to you when it opens.</p>

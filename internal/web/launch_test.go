@@ -159,7 +159,7 @@ func TestHeroParagraphSaysTheTermOnce(t *testing.T) {
 	}
 
 	for name, c := range map[string]claim{"measured": measured, "official": official} {
-		if !strings.HasPrefix(c.Intro, "OpenSI Health is the health check for Super Intelligence providers. ") {
+		if !strings.HasPrefix(c.Intro, "See in one look whether the Super Intelligence providers you use are working, and what is wrong when one is not. ") {
 			t.Errorf("%s: the paragraph starts %q", name, c.Intro)
 		}
 

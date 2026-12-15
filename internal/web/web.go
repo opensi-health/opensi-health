@@ -333,6 +333,10 @@ func (p *Page) Can(feature string) bool { return p.caps != nil && p.caps.Live(fe
 // key, which it then stores.
 func (p *Page) KeepsKeys() bool { return p.caps != nil && p.caps.KeepsKeys() }
 
+// DriftReady reports whether the drift leaderboard is put forward: linked
+// from the header and shown on the home page (driftReady).
+func (p *Page) DriftReady() bool { return p.S != nil && driftReady(p.S) }
+
 // AlertsBox reports whether the home page has its #alerts section: the box
 // about the weekly email and alerts. It is there while one of the two works;
 // a box that only says "coming soon" twice is left out.
