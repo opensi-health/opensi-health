@@ -82,10 +82,11 @@ func (a *accounts) plans(caps account.Capabilities) []web.Plan {
 			// A paid plan that cannot be bought shows no price until its
 			// features exist.
 			if c.Plan != account.Free {
-				p.Price, p.Suffix, p.YearPrice, p.YearSuffix, p.Trial = "", "", "", "", ""
+				p.Price, p.Suffix, p.Trial = "", "", ""
 			}
 
-			p.YearHref = p.Href
+			// A waitlist button is one button: no yearly price to switch to.
+			p.YearPrice, p.YearSuffix, p.YearHref, p.Save = "", "", "", ""
 		}
 
 		out = append(out, p)

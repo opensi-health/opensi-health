@@ -443,7 +443,7 @@ func TestProPricingCardListsOnlyWhatWorks(t *testing.T) {
 		t.Errorf("Pro card before checkout opens:\n%s\nwant\n%s", got, want)
 	}
 
-	if soon.Price != "" || soon.YearPrice != "" || soon.Trial != "" || soon.YearHref != soon.Href {
+	if soon.Price != "" || soon.YearPrice != "" || soon.Trial != "" || soon.YearHref != "" {
 		t.Errorf("a Pro card that cannot be bought shows a price or trial: %+v", soon)
 	}
 
