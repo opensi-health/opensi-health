@@ -3,6 +3,7 @@ package web
 import (
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/opensi-health/opensi-health/internal/incident"
 )
@@ -22,7 +23,11 @@ const rowTitleMax = 80
 //	7 Dec 07:30 UTC · 49 min · Partial outage · Resolved
 type IncidentLine struct {
 	Title string // the provider's title, or the first clause of our summary
-	Facts string // the whole line as it reads, "(as posted)" included
+	// Posted is the provider's own title when it is not in English (a
+	// Chinese title from DeepSeek's page): Title is then our summary in
+	// English, and Posted is shown beside it as the page gave it, in Lang.
+	Posted, Lang string
+	Facts        string // the whole line as it reads, "(as posted)" included
 	// When is the line up to the duration and Rest what follows the
 	// duration's label, for the row, which sets the label apart.
 	When, Rest string
@@ -41,7 +46,18 @@ type IncidentLine struct {
 // "Resolved" is said of a closed incident; an open one has its own mark
 // beside the line.
 func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
-	title := inc.Detail.OfficialTitle
+	title, posted, lang := inc.Detail.OfficialTitle, "", ""
+	if title != "" && hasHan(title) {
+		// We do not translate a provider's words: the row says in English
+		// what we know, and shows theirs as posted.
+		what := "degraded service"
+		if sev := strings.ToLower(inc.Severity.Label()); strings.HasSuffix(sev, "outage") {
+			what = "a " + sev
+		}
+
+		title, posted, lang = "The official "+inc.ServiceName+" status page reported "+what, cut(title, rowTitleMax), "zh"
+	}
+
 	if title == "" {
 		title = firstClause(Summary(inc, now))
 	}
@@ -60,7 +76,7 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 		severity += " on " + m
 	}
 
-	l := IncidentLine{Title: title, When: start.Format(layout) + " · " + incident.Human(inc.ShownDuration(now)), AsPosted: inc.AsPosted()}
+	l := IncidentLine{Title: title, Posted: posted, Lang: lang, When: start.Format(layout) + " · " + incident.Human(inc.ShownDuration(now)), AsPosted: inc.AsPosted()}
 
 	l.Rest = " · " + severity
 	if !inc.Open() {
@@ -101,4 +117,15 @@ func cut(s string, n int) string {
 	}
 
 	return strings.TrimRight(string(r[:n-1]), " ,;:·-") + "…"
+}
+
+// hasHan reports whether a text holds Chinese characters.
+func hasHan(s string) bool {
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) {
+			return true
+		}
+	}
+
+	return false
 }

@@ -190,3 +190,23 @@ func rowOf(body string, id uint64) string {
 
 	return body[at : at+end]
 }
+
+// A title the provider posted in Chinese is not the row's English: the row
+// says in English what we know and shows the provider's words beside it, as
+// posted and marked as Chinese.
+func TestAChineseTitleIsShownBesideAnEnglishLine(t *testing.T) {
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	start := time.Date(2026, 12, 7, 7, 30, 0, 0, time.UTC)
+	inc := &incident.Incident{ServiceName: "DeepSeek", Severity: status.Partial, StartedAt: start, ResolvedAt: start.Add(time.Hour),
+		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "网页/API不可用"}}
+
+	got := RowLine(inc, now)
+	if got.Posted != "网页/API不可用" || got.Lang != "zh" || got.Title == "" || hasHan(got.Title) {
+		t.Errorf("row = %+v; want an English title with the posted one beside it", got)
+	}
+
+	if english := RowLine(&incident.Incident{ServiceName: "DeepSeek", Severity: status.Partial, StartedAt: start,
+		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "API degraded"}}, now); english.Posted != "" || english.Title != "API degraded" {
+		t.Errorf("an English title moved: %+v", english)
+	}
+}
