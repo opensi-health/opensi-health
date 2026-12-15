@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .D}}
-<section class="hero wrap flex flex-col items-center gap-6 pb-10 pt-8 text-center">
+<section class="hero wrap flex flex-col items-center gap-6 pb-12 pt-8 text-center md:pb-16 md:pt-16">
 <h1 class="hero-title m-0 max-w-[880px] font-head text-[68px] font-medium leading-[1.05] tracking-[-0.025em]">{{with $d.Question}}{{tie .}}{{end}}<br><span class="text-accent">{{$d.Claim.Line}}</span></h1>
 <p class="hero-intro m-0 max-w-[640px] text-[19px] leading-relaxed text-ink-3">{{with $d.Claim.Intro}}{{tie .}}{{end}}</p>
 
@@ -77,7 +77,7 @@
 </div>
 
 {{if $d.Recent}}
-<section id="recent" class="flex w-full flex-col gap-1.5 pt-10 text-left">
+<section id="recent" class="flex w-full flex-col gap-2 pt-12 text-left md:pt-16">
 <div class="flex flex-wrap items-end justify-between gap-4 pb-2">
 <h2 class="m-0 font-head text-[26px] font-medium tracking-[-0.01em]">Latest incidents</h2>
 <a href="/incidents" class="tap text-[15px] no-underline">All incidents →</a>
@@ -88,7 +88,7 @@
 
 {{/* The grid of provider cards needs at least three: see gridShown. */}}
 {{if $d.Grid}}
-<section id="status" class="flex w-full flex-col gap-6 pt-[68px] text-left">
+<section id="status" class="flex w-full flex-col gap-8 pt-12 text-left md:pt-24">
 <div class="flex flex-wrap items-end justify-between gap-4">
 <div class="flex flex-col gap-1.5">
 <h2 class="m-0 font-head text-[34px] font-medium tracking-[-0.015em]">Measured by us right now</h2>
@@ -105,7 +105,7 @@
 </div>
 {{if $d.RouteTabs}}{{template "seg" dict "Label" "Gateway" "Tabs" $d.RouteTabs "Target" "#live" "Also" "#fastest" "Anchor" "#status"}}{{end}}
 </div>
-<div class="grid items-start gap-4" style="grid-template-columns: repeat(auto-fill, minmax(250px, 1fr))">
+<div class="grid items-start gap-6" style="grid-template-columns: repeat(auto-fill, minmax(300px, 1fr))">
 {{range .Items}}{{template "provider-card" dict "V" . "Report" $d.Report}}{{end}}
 </div>
 </div>
@@ -116,7 +116,7 @@
 <h3 class="m-0 font-head text-[22px] font-medium">Measured directly</h3>
 <p class="m-0 text-[15px] text-sub">Calls to each provider’s own API, with no gateway in between.</p>
 </div>
-<div class="grid items-start gap-4" style="grid-template-columns: repeat(auto-fill, minmax(250px, 1fr))">
+<div class="grid items-start gap-6" style="grid-template-columns: repeat(auto-fill, minmax(300px, 1fr))">
 {{range $d.Direct}}{{template "provider-card" dict "V" . "Report" $d.Report}}{{end}}
 </div>
 </div>
@@ -127,7 +127,7 @@
 <h3 class="m-0 font-head text-[22px] font-medium">Reported by the provider</h3>
 <p class="m-0 text-[15px] text-sub">We have no measurement of our own for these right now. Each is shown because its official status page reports a problem.</p>
 </div>
-<div class="grid items-start gap-4" style="grid-template-columns: repeat(auto-fill, minmax(250px, 1fr))">
+<div class="grid items-start gap-6" style="grid-template-columns: repeat(auto-fill, minmax(300px, 1fr))">
 {{range $d.Reported}}{{template "provider-card" dict "V" . "Report" $d.Report}}{{end}}
 </div>
 </div>
@@ -140,7 +140,7 @@
 {{template "ad" .}}
 
 {{if or $d.Fastest $d.Leads}}
-<section id="compare" class="wrap grid gap-4 py-10" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr))">
+<section id="compare" class="wrap grid gap-6 py-12 md:py-24" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr))">
 {{if $d.Fastest}}
 <div id="fastest" class="flex flex-col gap-5 rounded-3xl border border-line bg-surface p-7">
 <div class="flex flex-wrap items-center justify-between gap-3">
@@ -172,7 +172,7 @@
 <a href="/incidents/{{.ID}}" class="flex items-center gap-[18px] rounded-2xl border border-white/[0.09] bg-white/[0.05] px-[18px] py-4 text-night-text no-underline hover:text-night-text">
 <div class="flex min-w-[64px] flex-col items-center">
 <span class="font-mono text-[28px] leading-none text-mint">{{lead .}}</span>
-<span class="text-[11px] uppercase tracking-[0.08em] text-night-sub">min early</span>
+<span class="text-[12px] uppercase tracking-[0.08em] text-night-sub">min early</span>
 </div>
 <div class="flex flex-1 flex-col gap-[3px]">
 <span class="text-base text-white">{{.ServiceName}} · {{lower .Severity.Label}}</span>
@@ -188,7 +188,7 @@
 {{end}}
 
 {{if $d.Drift}}
-<section id="drift" class="wrap py-10">
+<section id="drift" class="wrap py-12 md:py-24">
 <div class="flex flex-wrap items-center gap-10 rounded-[28px] bg-tint p-10">
 <div class="flex flex-[1_1_340px] flex-col gap-3.5">
 <span class="text-[13px] uppercase tracking-[0.14em] text-accent-dark">Quality drift</span>
@@ -214,7 +214,7 @@
      works. While both are coming soon the hero's form is where an address
      is taken, and nothing links to this box. */}}
 {{if .AlertsBox}}
-<section id="weekly" class="wrap grid gap-4 py-10" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr))">
+<section id="weekly" class="wrap grid gap-6 py-12 md:py-24" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr))">
 <div class="flex flex-col gap-[18px] rounded-3xl border border-line bg-surface p-8">
 <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2F6B5E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
 <h2 class="m-0 font-head text-[28px] font-medium">The weekly email</h2>
@@ -250,7 +250,7 @@
 </section>
 {{end}}
 
-<section id="faq" class="mx-auto flex max-w-[820px] flex-col gap-5 px-6 pb-[72px] pt-10">
+<section id="faq" class="mx-auto flex max-w-[820px] flex-col gap-6 px-6 pb-16 pt-12 md:pb-24 md:pt-24">
 <h2 class="m-0 text-center font-head text-[34px] font-medium">Questions</h2>
 {{template "faq" $d.FAQ}}
 </section>
@@ -271,7 +271,7 @@
 {{if .Down}}<p class="m-0 text-base text-sub">{{.DownLine}} · from our calls, official status pages and user reports · refreshes every 30 seconds</p>
 {{else}}<p id="none-down" class="m-0 text-[19px] text-ink-2">{{.Sentence}}</p>{{end}}
 </div>
-{{if .Down}}<div id="down-now" class="grid gap-2" style="grid-template-columns: repeat(auto-fill, minmax(158px, 1fr))">
+{{if .Down}}<div id="down-now" class="grid gap-2" style="grid-template-columns: repeat(auto-fill, minmax(176px, 1fr))">
 {{range .Down}}{{template "service-chip" .}}{{end}}
 </div>{{end}}
 {{if .Earlier}}<p id="earlier" class="m-0 flex flex-wrap items-center gap-x-2.5 text-[15px] text-sub"><span>Had an incident today:</span>{{range .Earlier}}<a href="{{.URL}}" class="tap no-underline">{{.Name}} · {{.Ago}}</a>{{end}}</p>{{end}}
@@ -280,7 +280,7 @@
 <h3 class="m-0 font-head text-[26px] font-medium tracking-[-0.01em]">{{.Heading}}</h3>
 <p class="m-0 text-[15px] text-sub">{{.Rule}}{{if not .Down}} Refreshes every 30 seconds.{{end}}</p>
 </div>
-<div class="grid gap-2" style="grid-template-columns: repeat(auto-fill, minmax(158px, 1fr))">
+<div class="grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(176px, 1fr))">
 {{range .Watched}}{{template "service-chip" .}}{{end}}
 </div>
 <a href="/tools" class="tap text-[15px] no-underline">{{.AllLink}}</a>

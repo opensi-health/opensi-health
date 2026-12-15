@@ -10,7 +10,7 @@
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400 500; font-display: swap; src: url("/static/fonts/jetbrainsmono.woff2") format("woff2"); }
 
 @layer base {
-  body { @apply m-0 bg-ground font-body text-ink antialiased; }
+  body { @apply m-0 bg-ground font-body text-ink antialiased; line-height: 1.6; }
   a { @apply text-accent; }
   a:hover { @apply text-accent-dark; }
   input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible, textarea:focus-visible {
@@ -38,7 +38,14 @@
   .breathe { animation: breathe 4.5s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .breathe { animation: none; } }
 
-  .wrap { @apply mx-auto w-full max-w-page px-6; }
+  .wrap { @apply mx-auto w-full max-w-page px-6 md:px-8; }
+  /* Public pages: each section stands apart, 96px on a desktop and 48px on
+     a phone (the spacing scale is 4/8px: 48, 64, 96). */
+  .page-main { @apply flex flex-col gap-12 pb-16 pt-10 md:gap-16 md:pb-24 md:pt-16; }
+  /* A breadcrumb sits close to the heading it leads to, and the page starts higher. */
+  .page-main:has(> nav[aria-label="Breadcrumb"]:first-child) { @apply pt-4 md:pt-6; }
+  .page-main > nav[aria-label="Breadcrumb"]:first-child { @apply -mb-8 md:-mb-12; }
+  .stack.auth-box { @apply mx-auto w-full max-w-[520px] gap-8 pt-6 md:pt-12; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   /* Layout helpers used by the signed-in pages. */
@@ -47,10 +54,10 @@
   .grid-cards { @apply grid gap-4; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
 
   /* Surfaces. */
-  .card { @apply rounded-3xl border border-line bg-surface p-7; }
+  .card { @apply rounded-3xl border border-line-soft bg-surface p-7 md:p-8; }
   .card-dark { @apply rounded-3xl bg-night p-7 text-night-text; }
   .card-tint { @apply rounded-3xl bg-tint p-7; }
-  .tile { @apply flex flex-col gap-1.5 rounded-[20px] border border-line bg-surface p-[22px]; }
+  .tile { @apply flex flex-col gap-2 rounded-[20px] border border-line-soft bg-surface p-6; }
 
   /* Type. */
   .h1 { @apply m-0 font-head text-[46px] font-medium leading-[1.08] tracking-[-0.02em]; }
@@ -110,7 +117,7 @@
   .pill-major, .pill-major-outage { @apply bg-major-bg text-major-fg; }
   .pill-nodata, .pill-no-data { @apply bg-nodata-bg text-nodata-fg; }
   .pill-tint { @apply bg-tint text-accent-dark; }
-  .tag { @apply rounded-md px-[7px] py-0.5 font-mono text-[11px]; }
+  .tag { @apply rounded-md px-[7px] py-0.5 font-mono text-[12px]; }
 
   .dot-operational { @apply bg-ok; } .dot-degraded { @apply bg-degraded; } .dot-partial-outage { @apply bg-partial; }
   .dot-major-outage { @apply bg-major; } .dot-no-data { @apply bg-nodata; }
@@ -267,6 +274,9 @@
     .hero-title { font-size: 44px !important; }
     .answer { font-size: 40px !important; }
     .card, .card-dark, .card-tint { @apply p-5; }
+    /* No text under 14px on a phone. */
+    .text-xs, .text-\[11px\], .text-\[12px\], .text-\[13px\], .tag, .pill, .eyebrow, .label,
+    .period-save, .table th, .code, .prose-page code, .hero-chip .hc-sub { font-size: 14px !important; }
     /* A phone's first screen holds the answer and the two actions. */
     /* The utilities on these elements set the desktop sizes and come later
        in the file, hence !important, as for the headings above. */
