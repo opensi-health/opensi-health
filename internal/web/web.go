@@ -736,6 +736,7 @@ func (w *Web) Register(app *gofr.App) {
 	app.GET("/compare/{a}-vs-{b}", w.compare)
 	app.GET("/fastest-llm-api", w.fastest)
 	w.registerFamilies(app)
+	w.registerHubs(app)
 	app.GET("/drift", w.drift)
 	app.GET("/reports", w.report)
 	app.GET("/reports/{month}", w.report)

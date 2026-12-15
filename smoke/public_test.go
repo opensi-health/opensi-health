@@ -501,3 +501,17 @@ func TestAccountAddressesLeadToTheDashboard(t *testing.T) {
 		}
 	}
 }
+
+// The top of each family of pages is a list, not a 404; /report goes to the
+// reports.
+func TestHubsAnswer(t *testing.T) {
+	for _, path := range []string{"/status", "/outages", "/uptime", "/latency", "/errors", "/alternatives", "/compare"} {
+		if a := call(t, "GET", path, nil, nil); a.Status != 200 || !strings.Contains(a.Body, "<h1") {
+			failf(t, "GET %s = %d, want a page with a heading", path, a.Status)
+		}
+	}
+
+	if a := call(t, "GET", "/report", nil, nil); a.Status != 301 || a.Location != "/reports" {
+		failf(t, "GET /report = %d to %q, want 301 to /reports", a.Status, a.Location)
+	}
+}
