@@ -5,6 +5,28 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.2 (2026-12-15)
+
+### Fixed
+
+- **A Dodo payment now makes the team Pro.** The provider columns of
+  `subscriptions` and `billing_events` took only `stripe` and `razorpay`, so
+  a Dodo `subscription.active` could not be stored: the first delivery
+  failed with a 500, and Dodo's retry was answered 200 as a duplicate with
+  the team left on Free. A migration adds `dodo` to both columns and removes
+  the event rows that were stored with no provider, so Dodo's next delivery
+  of each is applied. A test holds the columns to every provider the billing
+  code knows.
+- **A webhook event is never recorded under a provider the database
+  refuses.** The event insert no longer uses `INSERT IGNORE`, which turned
+  a refused value into a warning and reported the row as new; such an
+  insert is now an error and the delivery is retried.
+- **A Dodo subscription event that changes nothing is no longer answered
+  200.** An event whose team, plan or status cannot be matched is answered
+  422 and is not recorded as done: Dodo shows the delivery as failed and
+  retries it, and a retry after the cause is fixed is applied. Payment,
+  refund and dispute events are still acknowledged.
+
 ## v0.1.1 (2026-12-15)
 
 ### Fixed

@@ -274,7 +274,7 @@ func TestMagicLinkUsableOnlyReads(t *testing.T) {
 
 func TestBillingEventInsertIsTheIdempotencyCheck(t *testing.T) {
 	ctx := context.Background()
-	insert := regexp.QuoteMeta(`INSERT IGNORE INTO billing_events (provider, event_id, received_at) VALUES (?, ?, ?)`)
+	insert := `INSERT INTO billing_events \(provider, event_id, received_at\) VALUES \(\?, \?, \?\)\s+ON DUPLICATE KEY UPDATE event_id = event_id`
 
 	s, m := mock(t)
 	m.ExpectExec(insert).WithArgs("stripe", "evt_1", atSQL).WillReturnResult(sqlmock.NewResult(0, 1))

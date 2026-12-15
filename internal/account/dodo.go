@@ -156,7 +156,10 @@ func VerifyDodo(payload []byte, id, timestamp, signature, secret string, now tim
 }
 
 // HandleDodo verifies and applies one Dodo webhook. The webhook-id is signed,
-// so it identifies the event: a redelivery is applied once.
+// so it identifies the event: a redelivery is applied once. A subscription
+// event that cannot be applied is answered 422, never 200: the event is
+// released, Dodo shows the delivery as failed and retries it, and a retry
+// after the operator has fixed the cause is applied.
 func (b *Billing) HandleDodo(ctx context.Context, payload []byte, id, timestamp, signature string) error {
 	if !b.dodoReady() {
 		return ErrBadSignature
@@ -174,6 +177,12 @@ func (b *Billing) HandleDodo(ctx context.Context, payload []byte, id, timestamp,
 
 		return b.apply(ctx, c)
 	})
+}
+
+// notApplied is the answer to a subscription event that changed nothing
+// because it could not be matched to a team, a plan or a status.
+func notApplied(why string) error {
+	return httpx.Error{Code: http.StatusUnprocessableEntity, Message: "event not applied: " + why}
 }
 
 // dodoStatus puts a Dodo subscription status in the words apply knows.
@@ -218,9 +227,9 @@ func (b *Billing) dodoChange(ctx context.Context, payload []byte) (change, bool,
 
 	status, known := dodoStatus[d.Status]
 	if !known {
-		b.log.Errorf("billing: dodo subscription %s has status %q; ignored", d.SubscriptionID, d.Status)
+		b.log.Errorf("billing: dodo subscription %s has status %q; nothing changed", d.SubscriptionID, d.Status)
 
-		return c, false, nil
+		return c, false, notApplied("unknown subscription status")
 	}
 
 	teamID, sub, ok, err := b.team(ctx, Dodo, d.Metadata["team_id"], d.SubscriptionID)
@@ -232,7 +241,7 @@ func (b *Billing) dodoChange(ctx context.Context, payload []byte) (change, bool,
 		// Never guess whose plan this is: the operator matches it by hand.
 		b.log.Errorf("billing: dodo subscription %s names no known team; nothing changed", d.SubscriptionID)
 
-		return c, false, nil
+		return c, false, notApplied("subscription names no known team")
 	}
 
 	c.teamID, c.externalID, c.customerID, c.status = teamID, d.SubscriptionID, d.Customer.CustomerID, status
@@ -253,9 +262,9 @@ func (b *Billing) dodoChange(ctx context.Context, payload []byte) (change, bool,
 	}
 
 	if !SelfServe(c.plan) && paying(c.status) {
-		b.log.Errorf("billing: dodo subscription %s has no known plan; ignored", c.externalID)
+		b.log.Errorf("billing: dodo subscription %s has no known plan; nothing changed", c.externalID)
 
-		return c, false, nil
+		return c, false, notApplied("subscription has no known plan")
 	}
 
 	return c, true, nil

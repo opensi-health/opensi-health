@@ -24,6 +24,7 @@ func All() map[int64]migration.Migrate {
 		unprefixedKey:    run(unprefixedIncidents...),
 		privateStreakKey: run(privateStreak...),
 		reportedKey:      run(reportedChecks...),
+		dodoProviderKey:  run(dodoProvider...),
 	}
 }
 
@@ -131,6 +132,20 @@ var reportedChecks = []string{
 	`ALTER TABLE private_targets ADD COLUMN report_hash CHAR(64) NULL AFTER credentials_enc, ` +
 		`ADD COLUMN service_id INT UNSIGNED NULL AFTER report_hash, ` +
 		`ADD UNIQUE KEY uq_private_targets_report (report_hash)`,
+}
+
+// dodoProviderKey lets a subscription and a webhook event be Dodo's. Before
+// it, the provider columns took only stripe and razorpay: a Dodo event was
+// stored with an empty provider (INSERT IGNORE turns the bad value into a
+// warning), its subscription could not be written, and the retry was taken
+// for a duplicate of that empty row. Those rows name no provider and are
+// removed, so Dodo's next delivery of each event is applied.
+const dodoProviderKey = 20261215120001
+
+var dodoProvider = []string{
+	`DELETE FROM billing_events WHERE provider = ''`,
+	`ALTER TABLE subscriptions MODIFY provider ENUM('stripe','razorpay','dodo') NOT NULL`,
+	`ALTER TABLE billing_events MODIFY provider ENUM('stripe','razorpay','dodo') NOT NULL`,
 }
 
 // The service a waitlist row asks about: "alert me about OpenAI" is kept as

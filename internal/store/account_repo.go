@@ -470,10 +470,15 @@ func (s *Store) ConsumeMagicLink(ctx context.Context, tokenHash string, now time
 // ---- billing ----
 
 // InsertBillingEvent records a webhook event. It reports false when the
-// event was already recorded, which is the idempotency check.
+// event was already recorded, which is the idempotency check. A duplicate
+// key changes nothing and affects no row; any other problem with the row,
+// such as a provider the column does not take, is an error. INSERT IGNORE
+// would make that a warning, store the row with an empty provider and
+// report it as new.
 func (s *Store) InsertBillingEvent(ctx context.Context, provider, eventID string, now time.Time) (bool, error) {
 	return affected(s.DB.ExecContext(ctx,
-		`INSERT IGNORE INTO billing_events (provider, event_id, received_at) VALUES (?, ?, ?)`,
+		`INSERT INTO billing_events (provider, event_id, received_at) VALUES (?, ?, ?)
+		 ON DUPLICATE KEY UPDATE event_id = event_id`,
 		provider, eventID, T(now)))
 }
 

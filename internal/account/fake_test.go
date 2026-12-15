@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -427,9 +428,17 @@ func (f *fakeRepo) ConsumeMagicLink(_ context.Context, hash string, now time.Tim
 	return l.email, true, nil
 }
 
+// errUnknownProvider is the fake's answer to a provider the provider columns
+// do not take.
+var errUnknownProvider = errors.New("provider is not a value of the column")
+
 func (f *fakeRepo) InsertBillingEvent(_ context.Context, provider, eventID string, _ time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	if !slices.Contains(Providers, provider) {
+		return false, errUnknownProvider // the column refuses it, as MySQL does
+	}
 
 	k := provider + "/" + eventID
 	if f.events[k] {
@@ -453,6 +462,10 @@ func (f *fakeRepo) DeleteBillingEvent(_ context.Context, provider, eventID strin
 func (f *fakeRepo) UpsertSubscription(_ context.Context, sub store.Subscription) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
+	if !slices.Contains(Providers, sub.Provider) {
+		return errUnknownProvider
+	}
 
 	if old, ok := f.subs[sub.TeamID]; ok && sub.CustomerID == "" {
 		sub.CustomerID = old.CustomerID

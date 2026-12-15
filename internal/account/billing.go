@@ -26,6 +26,11 @@ const (
 	Razorpay = "razorpay"
 )
 
+// Providers is every payment provider a subscription or a webhook event can
+// name. The provider columns of subscriptions and billing_events must take
+// each of them: a migration test holds the two to the same list.
+var Providers = []string{Stripe, Razorpay, Dodo}
+
 // StripeTolerance is how old a Stripe webhook timestamp may be. It bounds
 // how long a captured request can be replayed.
 const StripeTolerance = 5 * time.Minute
