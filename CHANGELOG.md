@@ -1,10 +1,11 @@
 # Changelog
 
 What changed for people who use or run OpenSI Health. The newest release is
-first; a release is a `v*` tag, and the image for it is pushed to
-`ghcr.io/opensi-health/opensi-health` as `:vX.Y.Z` and `:latest`.
+first. A new section here, merged to `main`, is a release: CI tags it
+`vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
+`:vX.Y.Z` and `:latest`.
 
-## v0.1.0 (2026-12-14)
+## v0.1.0 (2026-12-15)
 
 The first public release of the code, as it runs on opensi.health.
 
@@ -57,8 +58,9 @@ The first public release of the code, as it runs on opensi.health.
 
 ### Releases
 
-- On a `v*` tag, `ci` runs the unit tests and the full release-check suite
-  (MySQL integration tests, browser smoke test); only when all of it is
-  green does it push the image and publish the GitHub Release from the
-  tag's section of this file, with the image digest.
+- Releases are made by CI from this file: when a new version reaches
+  `main`, the `release` workflow runs the full suite (unit tests, MySQL
+  integration tests, browser smoke tests) and, only when it is green, tags
+  the commit, pushes the image and publishes the GitHub Release with the
+  image digest.
 - Issue forms for a bug, a provider request and a data correction.
