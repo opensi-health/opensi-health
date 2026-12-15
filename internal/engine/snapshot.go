@@ -74,6 +74,9 @@ type Service struct {
 	Official    status.Status
 	OfficialAt  time.Time
 	OfficialMsg string
+	// Maintenance says that the official page reports scheduled maintenance
+	// running now; OfficialMsg names it. It is not a problem (OfficialStatus).
+	Maintenance bool
 	Crowd       CrowdView
 
 	// Which signals this service has at all. HasM is a call or an endpoint
@@ -196,6 +199,7 @@ type DriftScore struct {
 	Delta float64   // Score - Avg14
 	Trend []float64 // daily scores, oldest first
 	At    time.Time
+	First time.Time // the first run we hold
 }
 
 // Drift is one row of the drift leaderboard.

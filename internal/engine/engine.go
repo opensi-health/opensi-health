@@ -828,6 +828,7 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 
 	if se.hasOff {
 		v.OfficialAt, v.OfficialMsg = se.offSeen.at, se.offSeen.state.Description
+		v.Maintenance = se.offSeen.state.State == probe.OfficialMaintenance
 		if t := se.offSeen.state.IncidentTitle; t != "" && se.official.Bad() {
 			v.OfficialMsg = t
 		}
@@ -1020,6 +1021,14 @@ func (e *Engine) callsCoverTheDay(c *catalog.Catalog, s *catalog.Service, ids []
 		return ids
 	}
 
+	// Calls that run once a day, or once an hour, are a handful of samples
+	// a day: they say the model answered, not how much of the day it was up.
+	// While endpoint checks run, those are the figures, named for what they
+	// are (I44).
+	if e.allSparse(c, ids) {
+		return live
+	}
+
 	if now.Sub(calls) < 24*time.Hour && checks.Before(calls) {
 		return live
 	}
@@ -1038,6 +1047,23 @@ func (e *Engine) callsCoverTheDay(c *catalog.Catalog, s *catalog.Service, ids []
 	}
 
 	return ids
+}
+
+// allSparse reports whether every call of ids runs on purpose no more than
+// once an hour (config.Bundle.Sparse). e.mu held.
+func (e *Engine) allSparse(c *catalog.Catalog, ids []uint32) bool {
+	b := e.o.Config.Get()
+	if b == nil {
+		return false
+	}
+
+	for _, id := range ids {
+		if m := c.Monitor(id); m == nil || !b.Sparse(m) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // daysWithResults is the set of strip days (UTC midnights, as Unix seconds)

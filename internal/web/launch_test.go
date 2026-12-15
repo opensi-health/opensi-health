@@ -277,7 +277,7 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 	row = live[strings.Index(live, `id="hero-alerts"`):]
 	row = row[:strings.Index(row, "</div>\n</div>")]
 
-	if strings.Contains(row, `action="/waitlist"`) || !strings.Contains(row, `<a href="/#alerts"`) || !strings.Contains(row, "Know before your users do.") {
+	if strings.Contains(row, `action="/waitlist"`) || !strings.Contains(row, `<a href="/alerts"`) || !strings.Contains(row, "Know before your users do.") {
 		t.Errorf("with alerts live the row is %q", visible(row))
 	}
 }
@@ -303,8 +303,8 @@ func TestHeaderLeadsToTheAlertsForm(t *testing.T) {
 		{"/is-chatgpt-down", capsNone, "/waitlist?feature=alerts&amp;service=openai", "no", "nothing connected, by a named alias"},
 		{"/is-chat-gpt-down", capsNone, "/waitlist?feature=alerts&amp;service=openai", "no", "nothing connected, by an alias"},
 		{"/", capsGoogle, "/#hero-alerts", "yes", "Google only"},
-		{"/", capsMail, "/#alerts", "yes", "mail"},
-		{"/status/openai", capsMail, "/#alerts", "yes", "mail"},
+		{"/", capsMail, "/alerts", "yes", "mail"},
+		{"/status/openai", capsMail, "/alerts", "yes", "mail"},
 	} {
 		h, params := route(w, tc.path)
 		head := headOf(t, with(t, w, tc.caps, h, params))
@@ -337,15 +337,15 @@ func TestHomeIsShorter(t *testing.T) {
 	}
 
 	soon := with(t, w, capsNone, w.home, nil)
-	mustLack(t, "nothing", soon, `id="alerts"`, `id="api"`, `name="feature" value="weekly_email"`, `"/#alerts"`)
+	mustLack(t, "nothing", soon, `id="weekly"`, `id="api"`, `name="feature" value="weekly_email"`, `"/alerts"`)
 	// The footer's weekly email is marked coming soon and leads to its own
 	// waitlist, not the hero's alerts form.
 	mustHave(t, "nothing", footOf(t, soon), `<a href="/waitlist?feature=weekly_email" class="py-3 text-ink-2 no-underline">Weekly email (coming soon)</a>`)
 	mustLack(t, "nothing", footOf(t, soon), `href="/#hero-alerts"`)
 
 	live := with(t, w, capsMail, w.home, nil)
-	mustHave(t, "mail", live, `<section id="alerts"`, `action="/newsletter"`, `<div id="api"`)
-	mustHave(t, "mail", footOf(t, live), `<a href="/#alerts" class="py-3 text-ink-2 no-underline">Weekly email</a>`)
+	mustHave(t, "mail", live, `<section id="weekly"`, `action="/newsletter"`, `<div id="api"`)
+	mustHave(t, "mail", footOf(t, live), `<a href="/#weekly" class="py-3 text-ink-2 no-underline">Weekly email</a>`)
 }
 
 var (
@@ -1152,7 +1152,7 @@ func TestReportPageTakesAnAddress(t *testing.T) {
 
 	// With the weekly email live there is no waitlist to join.
 	live := with(t, w, capsMail, h, params)
-	if strings.Contains(live, `action="/waitlist"`) || !strings.Contains(live[strings.Index(live, `id="report-email"`):], `href="/#alerts"`) {
+	if strings.Contains(live, `action="/waitlist"`) || !strings.Contains(live[strings.Index(live, `id="report-email"`):], `href="/#weekly"`) {
 		t.Errorf("%s with the weekly email live: it still shows the waitlist form, or no link to the email", path)
 	}
 
@@ -1213,7 +1213,7 @@ func TestIncidentPagesTakeAnAlertAddress(t *testing.T) {
 			t.Errorf("%s: the form is not in a bar that keeps its line", name)
 		}
 
-		if strings.Contains(body, `href="/waitlist?feature=alerts"`) || strings.Contains(body, `"/#alerts"`) {
+		if strings.Contains(body, `href="/waitlist?feature=alerts"`) || strings.Contains(body, `"/alerts"`) {
 			t.Errorf("%s: a link to the alerts waitlist forgets the service, or leads to a box that is not there", name)
 		}
 	}
@@ -1226,7 +1226,7 @@ func TestIncidentPagesTakeAnAlertAddress(t *testing.T) {
 	// With alerts live both link to them and take no address.
 	for name, hp := range map[string]gofr.Handler{"/incidents": w.incidents, one: h} {
 		live := with(t, w, capsMail, hp, params)
-		if strings.Contains(live, `action="/waitlist"`) || strings.Contains(live, "/waitlist?") || !strings.Contains(live, `<a href="/#alerts" class="tap text-[15px] no-underline">Be first to know next time →</a>`) {
+		if strings.Contains(live, `action="/waitlist"`) || strings.Contains(live, "/waitlist?") || !strings.Contains(live, `<a href="/alerts" class="tap text-[15px] no-underline">Be first to know next time →</a>`) {
 			t.Errorf("%s with alerts live: it still shows the waitlist, or no link to alerts", name)
 		}
 	}
@@ -1276,7 +1276,7 @@ func TestNotFoundPageOffersSearchAndAlerts(t *testing.T) {
 	uniqueIDs(t, "the 404 page", soon)
 
 	live := lost(capsMail)
-	if strings.Contains(live, `action="/waitlist"`) || !strings.Contains(live, `role="search"`) || !strings.Contains(live[strings.Index(live, "<main"):], `href="/#alerts"`) {
+	if strings.Contains(live, `action="/waitlist"`) || !strings.Contains(live, `role="search"`) || !strings.Contains(live[strings.Index(live, "<main"):], `href="/alerts"`) {
 		t.Errorf("the 404 page with alerts live: it still shows the waitlist form, or no search, or no link to alerts")
 	}
 

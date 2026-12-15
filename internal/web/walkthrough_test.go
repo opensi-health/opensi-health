@@ -172,7 +172,7 @@ func TestHeaderKeepsOneRowOnATablet(t *testing.T) {
 	for _, c := range []struct {
 		caps        Capabilities
 		label, href string
-	}{{capsNone, "Alerts waitlist", "/#hero-alerts"}, {capsMail, "Get alerts", "/#alerts"}} {
+	}{{capsNone, "Alerts waitlist", "/#hero-alerts"}, {capsMail, "Get alerts", "/alerts"}} {
 		head := headOf(t, with(t, w, c.caps, w.home, nil))
 		nav := head[strings.Index(head, `aria-label="Main"`):]
 		nav = nav[:strings.Index(nav, "</nav>")]

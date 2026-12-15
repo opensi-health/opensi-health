@@ -361,7 +361,7 @@ func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
 		}
 	}
 
-	if len(s.Drift) > 0 {
+	if driftReady(s) {
 		out = append(out, "/drift")
 	}
 

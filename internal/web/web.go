@@ -339,12 +339,13 @@ func (p *Page) KeepsKeys() bool { return p.caps != nil && p.caps.KeepsKeys() }
 func (p *Page) AlertsBox() bool { return p.Can("alerts") || p.Can("weekly_email") }
 
 // AlertsHref is where "Get alerts" leads from this page. With alerts live it
-// is the home page's box. While they are coming soon it is where an address
+// is the alerts of the dashboard (/alerts), through sign-in, never the
+// weekly email's form. While they are coming soon it is where an address
 // is taken: the waitlist with this page's service, or the hero's form.
 func (p *Page) AlertsHref() string {
 	switch {
 	case p.Can("alerts"):
-		return "/#alerts"
+		return "/alerts"
 	case p.Service != "":
 		return "/waitlist?feature=alerts&service=" + p.Service
 	}
@@ -352,12 +353,13 @@ func (p *Page) AlertsHref() string {
 	return "/#hero-alerts"
 }
 
-// WeeklyHref is where the footer's "Weekly email" leads: the home page's box,
+// WeeklyHref is where the footer's "Weekly email" leads: the home page's
+// weekly email box (#weekly),
 // where the address is taken, while the weekly email is sent; while it is
 // coming soon, its own waitlist, never the alerts form.
 func (p *Page) WeeklyHref() string {
 	if p.Can("weekly_email") {
-		return "/#alerts"
+		return "/#weekly"
 	}
 
 	return "/waitlist?feature=weekly_email"

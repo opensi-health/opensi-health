@@ -268,6 +268,12 @@ func sourceLine(v *engine.Service) string {
 		return "from our checks that its API server answers"
 	}
 
+	// Its figures are the endpoint checks: its few model calls a day are
+	// not uptime (I44).
+	if reachOnly(v) && v.MeasuredVia == "" {
+		return "from our checks that its API server answers, and a few model calls a day"
+	}
+
 	if v.MeasuredVia != "" {
 		return "measured with real calls through " + v.MeasuredVia
 	}
@@ -298,6 +304,8 @@ func namedFrom(n *catalog.Named, v *engine.Service) string {
 	case v.Source != engine.SourceMeasured:
 	case measuredHow(v) == howEndpoint:
 		from = ", from our checks of its API endpoint"
+	case reachOnly(v) && v.MeasuredVia == "":
+		from = ", from our checks of its API endpoint and a few model calls a day"
 	case v.MeasuredVia != "":
 		from = ", from our real calls to its API through " + v.MeasuredVia
 	default:
@@ -981,4 +989,26 @@ func reachedAny(s *engine.Snapshot) bool {
 	}
 
 	return false
+}
+
+// Drift is put forward (the home page's section, the sitemap) only once it
+// compares enough: driftModels models with driftWeeks weeks of runs each. A
+// leaderboard of one model, or of two days, ranks nothing.
+const (
+	driftModels = 5
+	driftWeeks  = 4
+)
+
+// driftReady reports whether the drift leaderboard compares enough models
+// over enough weeks to be put forward.
+func driftReady(s *engine.Snapshot) bool {
+	n := 0
+
+	for _, d := range s.Drift {
+		if !d.First.IsZero() && d.At.Sub(d.First) >= driftWeeks*7*24*time.Hour {
+			n++
+		}
+	}
+
+	return n >= driftModels
 }

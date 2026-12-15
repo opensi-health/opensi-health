@@ -356,7 +356,7 @@ func TestHomeAlertsBoxSaysWhereServiceAlertsAre(t *testing.T) {
 
 	home, _, _ := call(t, w.home, nil, "")
 
-	box := home[strings.Index(home, `<section id="alerts"`):]
+	box := home[strings.Index(home, `<section id="weekly"`):]
 	box = box[:strings.Index(box, `<div id="api"`)]
 
 	form := strings.Index(box, `action="/newsletter"`)
@@ -365,7 +365,7 @@ func TestHomeAlertsBoxSaysWhereServiceAlertsAre(t *testing.T) {
 	}
 
 	rest := box[form:]
-	if !strings.Contains(rest, `<a href="/signin"`) || !strings.Contains(rest, "This form is the weekly email.") || !strings.Contains(rest, "sign in and choose your services") {
+	if !strings.Contains(rest, `<a href="/alerts"`) || !strings.Contains(rest, "This form is the weekly email.") || !strings.Contains(rest, "set up alerts") {
 		t.Errorf("after its form the alerts box does not say that the form is the weekly email and that service alerts start with signing in")
 	}
 }

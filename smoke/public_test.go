@@ -486,3 +486,18 @@ func TestUnknownPathIsAStyledPage(t *testing.T) {
 		p.clean(path, "HTTP 404")
 	}
 }
+
+// The addresses people type or guess for a part of their account lead to
+// that part of the dashboard, never to a 404; with nobody signed in /app goes
+// on to the sign-in page.
+func TestAccountAddressesLeadToTheDashboard(t *testing.T) {
+	for path, want := range map[string]string{
+		"/alerts": "/app#alerts", "/account": "/app", "/app/alerts": "/app#alerts",
+		"/app/billing": "/app#billing", "/app/settings": "/app#team",
+	} {
+		a := call(t, "GET", path, nil, nil)
+		if a.Status/100 != 3 || a.Location != want {
+			failf(t, "GET %s = %d to %q, want a redirect to %s", path, a.Status, a.Location, want)
+		}
+	}
+}

@@ -551,7 +551,8 @@ func TestAnIncidentFromTheOfficialPageClaimsNoMeasurement(t *testing.T) {
 // The home page and the drift answer state the task count and the threshold
 // the drift runner uses.
 func TestDriftCopyStatesTheRunnersNumbers(t *testing.T) {
-	w, _ := site(t)
+	w, now := site(t)
+	matureDrift(t, w, now)
 	home := do(t, w.home, in{}).body
 	text := squeeze(home)
 

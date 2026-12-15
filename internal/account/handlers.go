@@ -389,6 +389,12 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.POST("/app/team/leave", h.TeamLeave)
 	app.GET("/app/billing/checkout", h.tracked("checkout_started", h.Checkout))
 
+	// Addresses people type or guess for a part of the account lead to that
+	// part of the dashboard; /app sends a visitor with no session to sign in.
+	for path, to := range appAliases {
+		app.GET(path, func(*gofr.Context) (any, error) { return redirect(to) })
+	}
+
 	// The operators' view of the audit log. /admin itself belongs to the site.
 	app.GET("/admin/audit", h.AdminAudit)
 	app.GET("/admin/waitlist", h.AdminWaitlist)
@@ -427,6 +433,15 @@ func (h *Handlers) Capabilities() Capabilities { return h.caps }
 // IsAdmin reports whether the session's email is on the ADMIN_EMAILS list.
 func (h *Handlers) IsAdmin(s *Session) bool {
 	return s != nil && s.Email != "" && h.admins[strings.ToLower(s.Email)]
+}
+
+// appAliases are the addresses that lead to a section of the dashboard.
+var appAliases = map[string]string{
+	"/alerts":       "/app#alerts",
+	"/account":      "/app",
+	"/app/alerts":   "/app#alerts",
+	"/app/billing":  "/app#billing",
+	"/app/settings": "/app#team",
 }
 
 // ---- helpers ----

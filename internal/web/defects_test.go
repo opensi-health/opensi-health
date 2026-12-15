@@ -256,7 +256,7 @@ func TestFooterNamesTheWeeklyEmail(t *testing.T) {
 	w, _ := site(t)
 	foot := section(do(t, w.home, in{}).body+"</section>", `<nav aria-label="Footer"`)
 
-	mustHave(t, "footer", foot, `<a href="/#alerts" class="py-3 text-ink-2 no-underline">Weekly email</a>`)
+	mustHave(t, "footer", foot, `<a href="/#weekly" class="py-3 text-ink-2 no-underline">Weekly email</a>`)
 	mustLack(t, "footer", foot, "Newsletter")
 }
 

@@ -235,12 +235,15 @@ func Combine(primary []status.Status, liveness status.Status) status.Status {
 	return out
 }
 
-// OfficialStatus maps a vendor page state to our statuses.
+// OfficialStatus maps a vendor page state to our statuses. Scheduled
+// maintenance is planned work the provider announced, not a problem: it is
+// operational, opens no incident and is not counted among the services with
+// a problem. The view says that maintenance is running (Service.Maintenance).
 func OfficialStatus(state string) status.Status {
 	switch state {
-	case probe.OfficialOperational:
+	case probe.OfficialOperational, probe.OfficialMaintenance:
 		return status.Operational
-	case probe.OfficialDegraded, probe.OfficialMaintenance:
+	case probe.OfficialDegraded:
 		return status.Degraded
 	case probe.OfficialPartial:
 		return status.Partial

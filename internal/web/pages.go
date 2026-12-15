@@ -461,7 +461,11 @@ func (w *Web) home(ctx *gofr.Context) (any, error) {
 			top = fast[len(fast)-1].P95 * 5 / 4
 		}
 
-		drift := s.Drift
+		var drift []engine.Drift
+		if driftReady(s) {
+			drift = s.Drift
+		}
+
 		if len(drift) > 3 {
 			drift = drift[:3]
 		}
@@ -623,6 +627,8 @@ func signalText(v *engine.Service, now time.Time) (measured, official, crowd str
 	switch {
 	case v.Measured != status.NoData && v.MeasuredVia != "":
 		measured = fmt.Sprintf("%s · measured through %s", v.Measured.Label(), v.MeasuredVia)
+	case v.Measured != status.NoData && len(v.Models) > 0 && reachOnly(v):
+		measured = fmt.Sprintf("%s · API endpoint checks, and a few calls a day to %d %s", v.Measured.Label(), v.LiveModels, plural(v.LiveModels, "model", "models"))
 	case v.Measured != status.NoData && len(v.Models) > 0:
 		measured = fmt.Sprintf("%s · %d %s, real calls", v.Measured.Label(), v.LiveModels, plural(v.LiveModels, "model", "models"))
 	case v.Measured != status.NoData:
@@ -643,6 +649,10 @@ func signalText(v *engine.Service, now time.Time) (measured, official, crowd str
 		official = "No official status feed"
 	case v.Official == status.NoData:
 		official = "Not reachable right now"
+	case v.Maintenance && v.OfficialMsg != "":
+		official = "Scheduled maintenance: " + v.OfficialMsg
+	case v.Maintenance:
+		official = "Scheduled maintenance"
 	case v.OfficialMsg != "":
 		official = v.OfficialMsg
 	case v.Official == status.Operational:

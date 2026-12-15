@@ -121,7 +121,7 @@ func (s *Store) DriftScores(ctx context.Context, now time.Time) (map[uint32]engi
 		sort.Slice(runs, func(i, j int) bool { return runs[i].at.Before(runs[j].at) })
 
 		last := runs[len(runs)-1]
-		d := engine.DriftScore{Score: last.score, Avg14: last.score, At: last.at}
+		d := engine.DriftScore{Score: last.score, Avg14: last.score, At: last.at, First: runs[0].at}
 
 		var (
 			sum float64

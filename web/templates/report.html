@@ -42,7 +42,7 @@
 <h2 class="h2">Get the monthly report by email.</h2>
 {{if $.Can "weekly_email"}}
 <p class="m-0 text-[15px] text-ink-3">{{$.WeeklyPromise}} It carries each report when it is ready.</p>
-<a href="/#alerts" class="tap self-start text-[15px] no-underline">Get the weekly email →</a>
+<a href="/#weekly" class="tap self-start text-[15px] no-underline">Get the weekly email →</a>
 {{else}}
 <p class="m-0 text-[15px] text-ink-3">The report is sent with the weekly email. {{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.</p>
 {{template "waitlist-form" dict "Feature" "weekly_email" "Source" (print "/reports/" $r.Month) "Label" "Send me the report"}}

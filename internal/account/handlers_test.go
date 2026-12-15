@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -2333,5 +2334,21 @@ func TestAnAutomatedBrowserSendsNoProductEvents(t *testing.T) {
 
 	if want := []string{"user_7 user_signed_up", " waitlist_joined"}; !reflect.DeepEqual(events, want) {
 		t.Fatalf("a person's events = %q, want %q", events, want)
+	}
+}
+
+// Every address that leads to a section of the dashboard names a section
+// the dashboard has.
+func TestAppAliasesLeadToSectionsThatExist(t *testing.T) {
+	page, err := os.ReadFile("../../web/templates/app_dashboard.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for path, to := range appAliases {
+		_, frag, _ := strings.Cut(to, "#")
+		if !strings.HasPrefix(to, "/app") || (frag != "" && !strings.Contains(string(page), `id="`+frag+`"`)) {
+			t.Errorf("%s leads to %s, which is no section of the dashboard", path, to)
+		}
 	}
 }
