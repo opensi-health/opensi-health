@@ -2305,6 +2305,42 @@ func TestDodoTestCheckoutIsForOperators(t *testing.T) {
 	}
 }
 
+// In Dodo's test mode an operator's billing section is a test card, with a
+// monthly and a yearly test checkout and a bar that says no money moves.
+// Anyone else sees no card, no bar and no checkout link.
+func TestOperatorsSeeTheTestModeBillingCard(t *testing.T) {
+	r := newHandlerRig(t, "https://health.example")
+	r.h.Billing = NewBilling(r.repo, dodoConfig(DodoTest), "https://health.example", r.clk.now, nil)
+
+	page := func(email string) string {
+		cookie, _ := r.signIn(email)
+
+		out, err := r.req(r.h.Dashboard, exchange(cookie, nil), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return html(t, out)
+	}
+
+	admin := page("root@example.com")
+	for _, want := range []string{
+		`id="test-mode"`, `id="test-billing"`, "no money moves", "Test: $9 a month", "Test: $79 a year", "14-day free trial",
+		`href="/app/billing/checkout?plan=pro&amp;provider=dodo"`, `href="/app/billing/checkout?plan=pro&amp;provider=dodo&amp;period=year"`,
+	} {
+		if !strings.Contains(admin, want) {
+			t.Errorf("the operator's dashboard lacks %q", want)
+		}
+	}
+
+	visitor := page("ada@example.com")
+	for _, never := range []string{`id="test-mode"`, `id="test-billing"`, "/app/billing/checkout"} {
+		if strings.Contains(visitor, never) {
+			t.Errorf("a visitor's dashboard has %q", never)
+		}
+	}
+}
+
 // A release walk drives a headless browser through the live site, and may
 // sign up and join a waitlist like a visitor. It is not one: none of its
 // product events are sent. A person's browser is counted as before.

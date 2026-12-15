@@ -285,7 +285,7 @@ func TestCatalogue(t *testing.T) {
 		feature  string
 	}{
 		{Free, "$0", "₹0", false, "Email alerts for 3 services"},
-		{Pro, "$19", "₹999", false, "Checks your own calls as often as every minute, on up to 5 models you use"},
+		{Pro, "$9", "₹749", false, "Alerts for unlimited services (Free: 3)"},
 		{Team, "$99", "₹4,999", false, "10 seats"},
 		{Enterprise, "", "", true, "Unlimited seats"},
 	}
@@ -300,9 +300,14 @@ func TestCatalogue(t *testing.T) {
 			t.Errorf("%s card lacks %q: %v", c.Plan, w.feature, c.Features)
 		}
 
-		// Pro is the plan sold by the year too: ten months' price.
-		if year := map[Plan]string{Pro: "$190"}[c.Plan]; c.PerYear != year {
+		// Pro is the plan sold by the year too, for 27% less than twelve
+		// months.
+		if year := map[Plan]string{Pro: "$79"}[c.Plan]; c.PerYear != year {
 			t.Errorf("%s card PerYear = %q, want %q", c.Plan, c.PerYear, year)
+		}
+
+		if save := map[Plan]string{Pro: "Save 27%"}[c.Plan]; c.Save() != save {
+			t.Errorf("%s card Save() = %q, want %q", c.Plan, c.Save(), save)
 		}
 	}
 }

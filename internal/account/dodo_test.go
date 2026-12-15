@@ -183,6 +183,11 @@ func TestDodoCheckout(t *testing.T) {
 				body["return_url"] != "https://health.example/app?msg=billing_ok" {
 				t.Fatalf("%s yearly=%v: request auth %q body %v", mode, yearly, auth, body)
 			}
+
+			// Monthly and yearly alike start with the trial the card states.
+			if trial, _ := body["subscription_data"].(map[string]any); trial["trial_period_days"] != float64(TrialDays) {
+				t.Fatalf("%s yearly=%v: subscription_data = %v, want a %d-day trial", mode, yearly, body["subscription_data"], TrialDays)
+			}
 		}
 
 		before := hits

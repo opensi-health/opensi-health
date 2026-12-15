@@ -7,111 +7,69 @@ import (
 	"github.com/opensi-health/opensi-health/internal/account"
 )
 
-// TestProWordsMatchTheCard pins that the pricing page's description
-// and "What does Pro check?" answer, and the home page's answer about your
-// own API keys, say Pro works only where the Pro card does.
+// TestProWordsMatchTheCard pins that the pricing page's description and its
+// "What is in Pro?" answer say what the Pro card says, and no more: no
+// private checks of your own key, and a trial only where Pro can be bought.
 func TestProWordsMatchTheCard(t *testing.T) {
 	w, _ := site(t)
 
-	c, err := account.NewCipher(strings.Repeat("ab", 32))
-	if err != nil {
-		t.Fatal(err)
-	}
+	plans := w.Plans
+	t.Cleanup(func() { w.Plans = plans })
 
 	billing := account.BillingConfig{StripeSecretKey: "sk", StripePricePro: "price_pro"}
-	live := account.Deps{ResendAPIKey: "re_1", SessionSecret: "s", Cipher: c, Billing: billing}.Capabilities()
-	noMail := account.Deps{GoogleClientID: "id", GoogleClientSecret: "x", SessionSecret: "s", Cipher: c, Billing: billing}.Capabilities()
+	live := account.Deps{ResendAPIKey: "re_1", SessionSecret: "s", Billing: billing}.Capabilities()
 
-	if !live.Live(account.FeatureProbes) || !live.Live(account.FeatureAlerts) {
-		t.Fatal("the live fixture does not run checks and alerts")
+	if !live.Live(account.FeaturePlanPro) || capsMail.Live(account.FeaturePlanPro) {
+		t.Fatal("the fixtures are not what this test says")
 	}
 
-	if !noMail.Live(account.FeatureProbes) || noMail.Live(account.FeatureAlerts) {
-		t.Fatal("the no-mail fixture should run checks without alerts")
-	}
+	features := []string{"Alerts for unlimited services (Free: 3)", "Slack and webhook alerts", "Drift alerts", "10,000 API calls a month", "90 days of history in the data API"}
+	w.Plans = []Plan{{Name: "Free", Price: "$0"}, {Name: "Pro", Price: "$9", Features: features}}
 
-	stale := []string{"private probes against your own keys", "Pro and Team plans run private probes"}
+	answer := "Everything in Free, plus: " + strings.Join(features, "; ") + "."
 
-	cases := []struct {
-		name      string
-		caps      Capabilities
-		desc, ans string
-		home      string
+	for _, tc := range []struct {
+		name  string
+		caps  Capabilities
+		desc  string
+		trial bool
 	}{
-		{"before Pro runs", capsMail, "OpenSI Pro is coming soon: it will check your own calls, your key kept on your side.", proChecksSoon, ownKeySoon},
-		{"checks without alerts", noMail, "Alerts when they fail are coming soon.", proChecksNoAlerts, ownKeyAnswer},
-		{"checks and alerts", live, "Pro checks your own calls, with your key kept on your side, and alerts you when they fail.", proChecks, ownKeyAnswer},
-	}
-
-	for _, tc := range cases {
+		{"before Pro is sold", capsMail, "OpenSI Pro, with Slack, webhook and drift alerts and the data API, is coming soon.", false},
+		{"Pro sold", live, "OpenSI Pro adds Slack, webhook and drift alerts and the data API, with a 14-day free trial.", true},
+	} {
 		pricing := with(t, w, tc.caps, w.static_("pricing"), nil)
-		home := with(t, w, tc.caps, w.home, nil)
 
-		for _, want := range []string{tc.desc, tc.ans} {
-			if !strings.Contains(pricing, want) {
-				t.Errorf("%s: /pricing lacks %q", tc.name, want)
+		mustHave(t, tc.name, pricing, tc.desc, "What is in Pro?", answer)
+
+		if got := strings.Contains(pricing, "It starts with a 14-day free trial."); got != tc.trial {
+			t.Errorf("%s: the Pro answer names the trial = %v, want %v", tc.name, got, tc.trial)
+		}
+
+		for _, stale := range []string{"Your key stays with you", "private probe", "Checks your own calls", "What does Pro check?"} {
+			if strings.Contains(pricing, stale) {
+				t.Errorf("%s: /pricing still says %q", tc.name, stale)
 			}
-		}
-
-		if !strings.Contains(home, tc.home) {
-			t.Errorf("%s: the home page lacks %q", tc.name, tc.home)
-		}
-
-		for _, s := range stale {
-			if strings.Contains(pricing, s) || strings.Contains(home, s) {
-				t.Errorf("%s: a page still says %q", tc.name, s)
-			}
-		}
-
-		if tc.ans != proChecks && strings.Contains(pricing, "you get an email, a Slack message or a webhook") {
-			t.Errorf("%s: /pricing says alerts are sent before they are", tc.name)
 		}
 	}
 }
 
-// The pricing page leads with checks you run, where your key stays with you.
-// It offers to keep a key and run the check for you only where this instance
-// can store a key, and then it says to make a separate low-limit one.
-func TestPricingOffersKeyModeOnlyWhereKeysAreKept(t *testing.T) {
+// The pricing questions about paying are asked only where a plan can be
+// bought, and say what the refund policy says.
+func TestPricingPaidQuestions(t *testing.T) {
 	w, _ := site(t)
 
-	c, err := account.NewCipher(strings.Repeat("ab", 32))
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	billing := account.BillingConfig{StripeSecretKey: "sk", StripePricePro: "price_pro"}
-	keeps := account.Deps{ResendAPIKey: "re_1", SessionSecret: "s", Cipher: c, Billing: billing}.Capabilities()
-	noVault := account.Deps{ResendAPIKey: "re_1", SessionSecret: "s", Billing: billing}.Capabilities()
+	live := account.Deps{ResendAPIKey: "re_1", SessionSecret: "s", Billing: billing}.Capabilities()
 
-	if !keeps.KeepsKeys() || noVault.KeepsKeys() || !noVault.Live(account.FeatureProbes) {
-		t.Fatal("the fixtures are not what this test says")
-	}
+	asked := []string{"Is there a free trial?", "Can I cancel any time?", "Can I get a refund?", "Do prices include tax?", "How does pricing work in India?"}
 
-	const keyMode = "make a separate one with a low spending limit"
+	pricing := with(t, w, live, w.static_("pricing"), nil)
+	mustHave(t, "sold", pricing, append(asked, "14-day free trial", "within 7 days of your first payment", "Indian buyers pay in rupees, plus GST")...)
 
-	for _, tc := range []struct {
-		name string
-		caps Capabilities
-		key  bool
-	}{
-		{"with a vault", keeps, true},
-		{"without a vault", noVault, false},
-	} {
-		pricing := with(t, w, tc.caps, w.static_("pricing"), nil)
-
-		lead := strings.Index(pricing, "Your key stays with you")
-		if lead < 0 {
-			t.Errorf("%s: /pricing does not say your key stays with you", tc.name)
-		}
-
-		at := strings.Index(pricing, keyMode)
-		if (at >= 0) != tc.key {
-			t.Errorf("%s: /pricing offers key mode = %v, want %v", tc.name, at >= 0, tc.key)
-		}
-
-		if at >= 0 && at < lead {
-			t.Errorf("%s: key mode comes before the way that keeps your key", tc.name)
+	soon := with(t, w, capsMail, w.static_("pricing"), nil)
+	for _, q := range asked {
+		if strings.Contains(soon, q) {
+			t.Errorf("not sold: /pricing asks %q", q)
 		}
 	}
 }

@@ -334,7 +334,7 @@ Set `SELLER` (who sells, for example "Ada Example, an individual in India"),
 with `MAKER_NAME` and `CONTACT_EMAIL`. The footer then links the refund and
 cancellation policy at `/refund`, the terms and privacy pages say how a
 purchase is paid, and the pricing page shows the free plan and Pro, the one
-paid plan sold ($19 a month, or $190 a year), even before checkout opens, with
+paid plan sold ($9 a month, or $79 a year, each with a 14-day free trial), even before checkout opens, with
 one line that says nobody can be charged yet. A payment
 provider checks these pages before it lets the site take a payment.
 

@@ -77,6 +77,19 @@
   .btn-accent:hover { @apply bg-accent-dark text-white; }
   .btn-ghost { @apply inline-flex min-h-[46px] cursor-pointer items-center justify-center rounded-full border border-line-strong bg-transparent px-5 text-[15px] text-ink no-underline; font-family: inherit; }
   .btn-ghost:hover { @apply bg-ground text-ink; }
+
+  /* The pricing page's yearly/monthly switch: two radios ahead of the
+     cards, and each price or button marked with the period it is for.
+     Yearly is checked when the page opens. */
+  .period-pick { @apply mx-auto inline-flex gap-1 rounded-full border border-line-strong bg-surface p-1; }
+  .period-pick label { @apply inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full px-5 text-[15px] text-ink-3; }
+  .periods:has(#period-year:checked) label[for="period-year"],
+  .periods:has(#period-month:checked) label[for="period-month"] { @apply bg-night text-white; }
+  .periods:has(#period-year:focus-visible) label[for="period-year"],
+  .periods:has(#period-month:focus-visible) label[for="period-month"] { outline: 2px solid currentColor; outline-offset: 2px; }
+  .period-save { @apply rounded-full bg-mint px-2 py-0.5 text-[12px] font-medium text-[#10201C]; }
+  .periods:not(:has(#period-month:checked)) [data-period="month"],
+  .periods:has(#period-month:checked) [data-period="year"] { display: none; }
   .btn-danger { @apply inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-major-bg bg-transparent px-4 text-[14px] text-major-fg no-underline; font-family: inherit; }
   .btn-danger:hover { @apply bg-major-bg; }
   .input, .select { @apply min-h-[48px] w-full rounded-full border border-line bg-ground px-5 text-base text-ink; font-family: inherit; }

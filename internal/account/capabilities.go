@@ -42,6 +42,7 @@ type Capabilities struct {
 	Unsubscribe bool // an unsubscribe link can be built (SESSION_SECRET)
 	Vault       bool // credentials can be stored (ENCRYPTION_KEY)
 	Rupees      bool // a provider charges the plans' rupee prices (Razorpay)
+	DodoTest    bool // Dodo is in test mode: checkout is open to admins only
 
 	buy map[Plan]bool
 }
@@ -83,6 +84,7 @@ func (d Deps) Capabilities() Capabilities {
 
 	b := NewBilling(nil, d.Billing, "", time.Now, nil)
 	c.Payments = b.Configured()
+	c.DodoTest = b.DodoTesting()
 
 	for _, p := range b.Providers() {
 		c.Rupees = c.Rupees || p == Razorpay
@@ -167,7 +169,7 @@ func (c Capabilities) States() []CapabilityState {
 	return []CapabilityState{
 		{"mail", c.Mail}, {"sign-in", c.SignIn}, {"Google sign-in", c.Google}, {"payments", c.Payments},
 		{"buy Pro", c.buy[Pro]}, {"buy Team", c.buy[Team]}, {"unsubscribe links", c.Unsubscribe},
-		{"stored credentials", c.Vault}, {"dev mode", c.Dev},
+		{"stored credentials", c.Vault}, {"dev mode", c.Dev}, {"Dodo test mode (admins only)", c.DodoTest},
 	}
 }
 
@@ -218,33 +220,25 @@ func PlanFeature(p Plan) string {
 const NoAdsFeature = "No ads"
 
 // CardFeatures is a plan's feature list as a card shows it on this instance:
-// the weekly email and alerts are marked while they are coming soon, and
-// "No ads" is left out.
+// only what works here. A line whose feature is not live (the weekly email
+// without mail, an alert without a way to send it) is left out, not marked
+// "coming soon": a card sells what a buyer gets today. "No ads" is left out
+// too: the site sells no ad space, so it is no feature of a plan.
 func (c Capabilities) CardFeatures(features []string) []string {
 	out := make([]string, 0, len(features))
 
 	for _, f := range features {
 		switch {
 		case f == NoAdsFeature:
-			continue
 		case f == WeeklyFeature && !c.Live(FeatureWeeklyEmail):
-			f += " (coming soon)"
-		case ownKeyLine(f) && (!c.Live(FeatureProbes) || strings.HasSuffix(f, OwnKeyAlerts) && !c.Live(FeatureAlerts)):
-			f += " (coming soon)"
 		case alertLine(f) && !c.Live(FeatureAlerts):
-			f += " (coming soon)"
+		case strings.HasSuffix(f, "API calls a month") && !c.Live(FeatureAPI):
+		default:
+			out = append(out, f)
 		}
-
-		out = append(out, f)
 	}
 
 	return out
-}
-
-// ownKeyLine reports whether a card's line is about checks of the
-// customer's own key, which need private probes to be live here.
-func ownKeyLine(f string) bool {
-	return strings.HasPrefix(f, OwnKeyChecks) || f == OwnKeyStays || strings.HasSuffix(f, OwnKeyAlerts)
 }
 
 // alertLine reports whether a card's line promises an alert.

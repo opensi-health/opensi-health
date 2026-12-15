@@ -1251,6 +1251,7 @@ func channelKinds(p Plan) []string {
 
 func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]any, note func(error)) {
 	data["BillingOn"] = h.Billing.Configured()
+	data["Trial"] = Trial()
 	// No paid plan can be bought on this instance: the section says "coming
 	// soon" and points at the waitlist instead of at a provider.
 	data["PlansSoon"] = !h.caps.Live(FeaturePlanPro) && !h.caps.Live(FeaturePlanTeam)
@@ -1262,6 +1263,14 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 		data["Subscription"] = map[string]string{
 			"Status": sub.Status, "Provider": sub.Provider, "Renews": day(sub.CurrentPeriodEnd),
 		}
+	}
+
+	// Dodo's test mode is for operators: they see a card that opens a
+	// test checkout, under a bar that says no money moves. Everyone else
+	// sees what the plans' state says.
+	if h.IsAdmin(s) && s.Owner() && h.Billing.DodoTesting() {
+		data["TestMode"] = true
+		data["TestUpgrades"] = h.testUpgrades(s)
 	}
 
 	if !h.Billing.Configured() || !s.Owner() {
@@ -1283,9 +1292,12 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 				label, u.Rupees = "Pay "+card.PriceINR+" in India", true
 			}
 
-			u.Links = append(u.Links, linkView{
-				Label: label, URL: "/app/billing/checkout?plan=" + string(card.Plan) + "&provider=" + p,
-			})
+			href := "/app/billing/checkout?plan=" + string(card.Plan) + "&provider=" + p
+			u.Links = append(u.Links, linkView{Label: label, URL: href})
+
+			if p != Razorpay && h.Billing.OffersYearly(p, card.Plan) {
+				u.Links = append(u.Links, linkView{Label: "Pay " + card.PerYear + " a year", URL: href + "&period=year"})
+			}
 		}
 
 		if len(u.Links) > 0 {
@@ -1294,6 +1306,32 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 	}
 
 	data["Upgrades"] = ups
+}
+
+// testUpgrades is the operator's test-mode card: each plan above the team's
+// that Dodo's test mode sells, with a test checkout by the month and, where
+// it is sold so, by the year.
+func (h *Handlers) testUpgrades(s *Session) []upgradeView {
+	var ups []upgradeView
+
+	for _, card := range Upgrades(s.Plan) {
+		monthly, yearly := h.Billing.TestOffers(card.Plan)
+		if !monthly {
+			continue
+		}
+
+		u := upgradeView{Card: card}
+		href := "/app/billing/checkout?plan=" + string(card.Plan) + "&provider=" + Dodo
+
+		u.Links = append(u.Links, linkView{Label: "Test: " + card.PriceUSD + " a month", URL: href})
+		if yearly {
+			u.Links = append(u.Links, linkView{Label: "Test: " + card.PerYear + " a year", URL: href + "&period=year"})
+		}
+
+		ups = append(ups, u)
+	}
+
+	return ups
 }
 
 // Dashboard is GET /app.

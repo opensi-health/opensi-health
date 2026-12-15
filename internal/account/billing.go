@@ -175,6 +175,11 @@ func (b *Billing) Offers(provider string, plan Plan) bool {
 	return false
 }
 
+// OffersYearly reports whether a provider sells a plan a year at a time.
+func (b *Billing) OffersYearly(provider string, plan Plan) bool {
+	return b.Offers(provider, plan) && b.yearly[provider][plan] != ""
+}
+
 // Subscription returns the team's subscription, if it has one.
 func (b *Billing) Subscription(ctx context.Context, teamID uint64) (store.Subscription, bool, error) {
 	return b.repo.SubscriptionByTeam(ctx, teamID)
@@ -273,6 +278,7 @@ func (b *Billing) stripeCheckout(ctx context.Context, s *Session, plan Plan) (st
 		"metadata[plan]":                       {string(plan)},
 		"subscription_data[metadata][team_id]": {team},
 		"subscription_data[metadata][plan]":    {string(plan)},
+		"subscription_data[trial_period_days]": {strconv.Itoa(TrialDays)},
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.stripeAPI+"/v1/checkout/sessions", strings.NewReader(form.Encode()))
@@ -304,7 +310,9 @@ func (b *Billing) razorpayCheckout(ctx context.Context, s *Session, plan Plan) (
 		"total_count":     razorpayCycles,
 		"quantity":        1,
 		"customer_notify": 1,
-		"notes":           map[string]string{"team_id": strconv.FormatUint(s.TeamID, 10), "plan": string(plan)},
+		// The first charge waits for the free trial to end.
+		"start_at": b.now().Add(TrialDays * 24 * time.Hour).Unix(),
+		"notes":    map[string]string{"team_id": strconv.FormatUint(s.TeamID, 10), "plan": string(plan)},
 	})
 	if err != nil {
 		return "", err

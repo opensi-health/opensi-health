@@ -37,14 +37,22 @@ const CacheTTL = 15 * time.Second
 // Plan is one card of the pricing section. The values come from
 // account/entitlements, the only place plans are defined.
 type Plan struct {
-	Name     string
-	Price    string // "$19"
-	Suffix   string // " /mo · ₹999"
-	Features []string
-	CTA      string
-	Href     string
-	Featured bool
-	Contact  bool // sold by conversation, not self-serve
+	Name   string
+	Price  string // "$9"
+	Suffix string // " /mo · ₹749"
+	// A paid plan sold a year at a time also has a yearly price, the button
+	// that buys it, and what it saves ("Save 27%"). The pricing page opens
+	// on the yearly price.
+	YearPrice  string // "$79"
+	YearSuffix string // " /yr"
+	YearHref   string
+	Save       string
+	Trial      string // "14-day free trial", on a plan that starts with one
+	Features   []string
+	CTA        string
+	Href       string
+	Featured   bool
+	Contact    bool // sold by conversation, not self-serve
 	// Quota is the plan's keyed API allowance in words ("10,000 calls a
 	// month, history window 90 days"). It comes from account/entitlements
 	// and is what /docs/api lists.

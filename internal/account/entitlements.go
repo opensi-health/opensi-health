@@ -308,14 +308,34 @@ func Name(p Plan) string {
 type Card struct {
 	Plan     Plan
 	Name     string
-	PriceUSD string // "$19", or "" when sold by contact
-	PriceINR string // "₹999"
+	PriceUSD string // "$9", or "" when sold by contact
+	PriceINR string // "₹749"
 	Period   string // "per month", or ""
-	// PerYear is the price when paid a year at a time ("$190"), or "" when
+	// PerYear is the price when paid a year at a time ("$79"), or "" when
 	// the plan is only sold by the month.
 	PerYear  string
 	Contact  bool
 	Features []string
+}
+
+// TrialDays is the free trial a paid plan bought through checkout starts
+// with, monthly or yearly alike.
+const TrialDays = 14
+
+// Trial is the card's line about the free trial.
+func Trial() string { return fmt.Sprintf("%d-day free trial", TrialDays) }
+
+// Save is what paying a year at a time saves on twelve months, in words
+// ("Save 27%"), or "" when the card has no yearly price.
+func (c Card) Save() string {
+	month, err1 := strconv.Atoi(strings.TrimPrefix(c.PriceUSD, "$"))
+	year, err2 := strconv.Atoi(strings.TrimPrefix(c.PerYear, "$"))
+
+	if err1 != nil || err2 != nil || month <= 0 || year >= 12*month {
+		return ""
+	}
+
+	return fmt.Sprintf("Save %d%%", (100*(12*month-year)+6*month)/(12*month))
 }
 
 // Catalogue returns the plan cards for the pricing page.
@@ -325,7 +345,7 @@ func Catalogue() []Card {
 			Plan: Free, Name: Name(Free), PriceUSD: "$0", PriceINR: "₹0",
 			Features: append([]string{"Public status site", "Status badges", "RSS feed", WeeklyFeature}, allowances(Free, "")...),
 		},
-		{Plan: Pro, Name: Name(Pro), PriceUSD: "$19", PriceINR: "₹999", Period: "per month", PerYear: "$190", Features: ownKey(Pro)},
+		{Plan: Pro, Name: Name(Pro), PriceUSD: "$9", PriceINR: "₹749", Period: "per month", PerYear: "$79", Features: proFeatures()},
 		{
 			Plan: Team, Name: Name(Team), PriceUSD: "$99", PriceINR: "₹4,999", Period: "per month",
 			Features: append([]string{"Everything in " + Name(Pro)}, allowances(Team, Pro)...),
@@ -337,47 +357,19 @@ func Catalogue() []Card {
 	}
 }
 
-// What Pro is sold as: checks of the customer's own calls on their models,
-// with their key kept on their side, and alerts when those calls fail. The
-// card says that and nothing else; the plan's other allowances are not what
-// it is sold for.
-const (
-	OwnKeyChecks = "Checks your own calls"
-	OwnKeyStays  = "Your key stays with you: a script you run sends only status and timing"
-	OwnKeyAlerts = "when your own calls fail"
-)
+// proFeatures is the Pro card: what Pro adds to Free that works today,
+// written from its Limits. Private checks of the buyer's own calls are not
+// on it: the card sells only what a buyer can use the day they pay.
+func proFeatures() []string {
+	var out []string
 
-// ownKey is the card of the plan sold for checks of the customer's own key,
-// written from its Limits: how many models, how often at most, and where the
-// alerts go.
-func ownKey(p Plan) []string {
-	l := LimitsFor(p)
-	if l.PrivateProbes == 0 {
-		return nil
-	}
-
-	models := "on up to " + quantity(l.PrivateProbes, "model", "models") + " you use"
-	if l.PrivateProbes == 1 {
-		models = "on 1 model you use"
-	} else if l.PrivateProbes == Unlimited {
-		models = "on every model you use"
-	}
-
-	every := "as often as every minute"
-	if MinPrivateEvery != time.Minute {
-		every = "as often as every " + MinPrivateEvery.String()
-	}
-
-	where := "Email alert "
-	for _, k := range l.Channels {
-		if k == ChannelSlack || k == ChannelWebhook {
-			where = "Email, Slack or webhook alert "
-
-			break
+	for _, f := range allowances(Pro, Free) {
+		if !strings.HasSuffix(f, "private probes") && !strings.HasSuffix(f, "private probe") {
+			out = append(out, f)
 		}
 	}
 
-	return []string{OwnKeyChecks + " " + every + ", " + models, OwnKeyStays, where + OwnKeyAlerts}
+	return out
 }
 
 // grouped writes a count with its thousands grouped: "10,000".
@@ -426,6 +418,8 @@ func allowances(p, above Plan) []string {
 
 	if !building || l.MaxAlertServices != base.MaxAlertServices {
 		switch {
+		case l.MaxAlertServices == Unlimited && building && base.MaxAlertServices != Unlimited:
+			out = append(out, fmt.Sprintf("Alerts for unlimited services (%s: %d)", Name(above), base.MaxAlertServices))
 		case l.MaxAlertServices == Unlimited:
 			out = append(out, "Alerts for unlimited services")
 		case paid(l.Channels):

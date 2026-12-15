@@ -69,6 +69,11 @@ func (a *accounts) plans(caps account.Capabilities) []web.Plan {
 			}
 
 			p.CTA, p.Href = "Choose "+c.Name, "/app/billing/checkout?plan="+string(c.Plan)
+			p.Trial = account.Trial()
+
+			if c.PerYear != "" {
+				p.YearPrice, p.YearSuffix, p.YearHref, p.Save = c.PerYear, " /yr", p.Href+"&period=year", c.Save()
+			}
 		}
 
 		if key := account.PlanFeature(c.Plan); key != "" && !caps.Live(key) {
@@ -77,8 +82,10 @@ func (a *accounts) plans(caps account.Capabilities) []web.Plan {
 			// A paid plan that cannot be bought shows no price until its
 			// features exist.
 			if c.Plan != account.Free {
-				p.Price, p.Suffix = "", ""
+				p.Price, p.Suffix, p.YearPrice, p.YearSuffix, p.Trial = "", "", "", "", ""
 			}
+
+			p.YearHref = p.Href
 		}
 
 		out = append(out, p)

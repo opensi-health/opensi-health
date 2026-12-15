@@ -66,6 +66,16 @@ func (b *Billing) dodoReady() bool {
 // to operators only, and the site still says checkout is not open.
 func (b *Billing) DodoTesting() bool { return b.dodoReady() && b.cfg.DodoMode == DodoTest }
 
+// TestOffers reports, for an operator's test checkout, whether Dodo's test
+// mode sells a plan by the month and by the year.
+func (b *Billing) TestOffers(plan Plan) (monthly, yearly bool) {
+	if !b.DodoTesting() || !SelfServe(plan) {
+		return false, false
+	}
+
+	return b.prices[Dodo][plan] != "", b.prices[Dodo][plan] != "" && b.yearly[Dodo][plan] != ""
+}
+
 func (b *Billing) dodoCheckout(ctx context.Context, s *Session, plan Plan, yearly bool) (string, error) {
 	product := b.prices[Dodo][plan]
 	if yearly {
@@ -78,8 +88,10 @@ func (b *Billing) dodoCheckout(ctx context.Context, s *Session, plan Plan, yearl
 		"product_cart": []map[string]any{{"product_id": product, "quantity": 1}},
 		"customer":     map[string]string{"email": s.Email},
 		"metadata":     map[string]string{"team_id": team, "plan": string(plan)},
-		"return_url":   b.baseURL + "/app?msg=billing_ok",
-		"cancel_url":   b.baseURL + "/app?msg=billing_cancel",
+		// Every paid plan starts with the free trial its card states.
+		"subscription_data": map[string]int{"trial_period_days": TrialDays},
+		"return_url":        b.baseURL + "/app?msg=billing_ok",
+		"cancel_url":        b.baseURL + "/app?msg=billing_cancel",
 	})
 	if err != nil {
 		return "", err

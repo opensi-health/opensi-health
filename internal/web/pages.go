@@ -557,9 +557,9 @@ func priced(ps []Plan) []Plan {
 		}
 
 		if ok && c.Plan == sold && p.Price == "" && c.PriceUSD != "" {
-			p.Price, p.Suffix = c.PriceUSD, " /mo"
+			p.Price, p.Suffix, p.Trial = c.PriceUSD, " /mo", account.Trial()
 			if c.PerYear != "" {
-				p.Suffix += ", or " + c.PerYear + " a year"
+				p.YearPrice, p.YearSuffix, p.Save = c.PerYear, " /yr", c.Save()
 			}
 		}
 
@@ -1164,17 +1164,18 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 
 // pricingQuestions is the FAQ of the pricing page. The first answer names
 // the weekly email only where it is sent; otherwise it says what the site
-// says everywhere else about it.
-func pricingQuestions(p *Page) []QA {
+// says everywhere else about it. What Pro holds is said from the Pro card
+// itself, so the answer never lists more than the card.
+func pricingQuestions(p *Page, plans []Plan) []QA {
 	out := append(append([]QA(nil), pricingFAQ...), pricingPaidFAQ...)
-	out[1].A = proAnswer(p)
+	out[1].A = proAnswer(p, plans)
 
 	if !p.Can("weekly_email") {
 		out[0].A = strings.TrimSpace("Yes. Live status, history, badges and the RSS feed are free and stay free. " + p.WeeklyPromise())
 	}
 
-	// How to pay and how to cancel are questions about a plan that can be
-	// bought.
+	// The trial, cancelling, refunds, tax and paying from India are
+	// questions about a plan that can be bought.
 	if !p.Can("plan_pro") && !p.Can("plan_team") {
 		out = out[:len(out)-len(pricingPaidFAQ)]
 	}
@@ -1184,61 +1185,46 @@ func pricingQuestions(p *Page) []QA {
 
 var pricingFAQ = []QA{
 	{"Is the public dashboard really free?", "Yes. Live status, history, badges, the RSS feed and the weekly digest are free and stay free."},
-	{"What does Pro check?", proChecks},
+	{"What is in Pro?", ""},
 }
 
-// What the pricing page says Pro does, in the three states its card can be
-// in: checks and alerts live, checks live with alerts to come, or neither.
-// Each says no more than the card does. The lead way keeps no key: the
-// customer runs the call and sends us its outcome. proKeyOption is added
-// only where we can also keep a key and run the check ourselves.
-const (
-	proChecks = "Your own calls, on the models you use, as often as every minute, shown only to your team next to the provider's official status. Your key stays with you: a short GitHub Action or cron script you run makes the call and sends us only the status code and how long it took. When three checks in a row fail, you get an email, a Slack message or a webhook, and another when they pass again."
+// proAnswer is the answer to "What is in Pro?": the lines of the Pro card
+// as this instance shows them, so it says no more than the card does.
+func proAnswer(p *Page, plans []Plan) string {
+	for _, pl := range plans {
+		if pl.Name != account.Name(account.Pro) || len(pl.Features) == 0 {
+			continue
+		}
 
-	proChecksNoAlerts = "Your own calls, on the models you use, as often as every minute, shown only to your team next to the provider's official status. Your key stays with you: a short GitHub Action or cron script you run makes the call and sends us only the status code and how long it took. Alerts by email, Slack or webhook when three checks in a row fail are coming soon."
+		a := "Everything in Free, plus: " + strings.Join(pl.Features, "; ") + "."
+		if p.Can("plan_pro") {
+			a += fmt.Sprintf(" It starts with a %d-day free trial.", account.TrialDays)
+		}
 
-	proChecksSoon = "Pro is coming soon. It will check your own calls, on the models you use, as often as every minute, and show them only to your team next to the provider's official status. Your key will stay with you: a short script you run makes the call and sends us only the status code and how long it took. When three checks in a row fail, it will send an email, a Slack message or a webhook, and another when they pass again."
-
-	proKeyOption = " If you would rather we make the call, you can give us a key instead: make a separate one with a low spending limit. It is encrypted and never shown again after you save it."
-)
-
-// proAnswer is the answer to "What does Pro check?" for what runs here.
-func proAnswer(p *Page) string {
-	switch {
-	case !p.Can("private_probes"):
-		return proChecksSoon
-	case !p.Can("alerts"):
-		return proChecksNoAlerts + keyOption(p)
+		return a
 	}
 
-	return proChecks + keyOption(p)
-}
-
-func keyOption(p *Page) string {
-	if p.KeepsKeys() {
-		return proKeyOption
-	}
-
-	return ""
+	return "Pro is coming soon. Join the waitlist and we’ll tell you when it opens."
 }
 
 // pricingDesc is the pricing page's description, so it never says Pro
-// works before it does.
+// can be bought before it can.
 func pricingDesc(p *Page) string {
-	switch {
-	case !p.Can("private_probes"):
-		return "The public Super Intelligence (AI) status site is free. OpenSI Pro is coming soon: it will check your own calls, your key kept on your side."
-	case !p.Can("alerts"):
-		return "The public Super Intelligence (AI) status site is free. Pro checks your own calls, with your key kept on your side. Alerts when they fail are coming soon."
+	if !p.Can("plan_pro") {
+		return "The public Super Intelligence (AI) status site is free. OpenSI Pro, with Slack, webhook and drift alerts and the data API, is coming soon."
 	}
 
-	return "The public Super Intelligence (AI) status site is free. Pro checks your own calls, with your key kept on your side, and alerts you when they fail."
+	return fmt.Sprintf("The public Super Intelligence (AI) status site is free. OpenSI Pro adds Slack, webhook and drift alerts and the data API, with a %d-day free trial.", account.TrialDays)
 }
 
-// pricingPaidFAQ is asked only where a plan can be bought.
+// pricingPaidFAQ is asked only where a plan can be bought. Its answers
+// match the refund policy, which says the same at more length.
 var pricingPaidFAQ = []QA{
-	{"Can I pay in rupees?", "Yes. Plans are billed in US dollars through Stripe or in Indian rupees through Razorpay."},
-	{"Can I cancel any time?", "Yes. The plan stays active until the end of the period you paid for."},
+	{"Is there a free trial?", fmt.Sprintf("Yes. Pro starts with a %d-day free trial, paid monthly or yearly. You are charged when the trial ends, and not at all if you cancel before then.", account.TrialDays)},
+	{"Can I cancel any time?", "Yes. Write to us from the address you signed in with and we cancel within one working day. The plan stays active until the end of the month or year you paid for, and you are not charged again."},
+	{"Can I get a refund?", "Yes, in full if you ask within 7 days of your first payment. A month or year that has started is otherwise not refunded, except for a fault on our side or a charge in error. The refund policy has the details."},
+	{"Do prices include tax?", "Prices are in US dollars before tax. Dodo Payments, our merchant of record, adds sales tax, VAT or GST where it applies and shows the total before you pay."},
+	{"How does pricing work in India?", "Indian buyers pay in rupees, plus GST. Checkout shows the total in rupees before you pay."},
 }
 
 // searchNames is every name a search may spell a service by: its own, and
@@ -1920,13 +1906,13 @@ func (w *Web) static_(name string) gofr.Handler {
 			p.crumbs(Crumb{t[0], path})
 
 			b := w.Config.Get()
-			faq := pricingQuestions(p)
+			faq := pricingQuestions(p, w.Plans)
 
 			p.D = map[string]any{
 				"Plans": selfServe(w.Plans), "AllPlans": w.Plans, "Enterprise": contactPlan(w.Plans), "Profile": asCalled(p.S, b.Cost.Active()), "ProfileName": b.Cost.Cost.Profile, "Heading": t[0], "Lead": t[2],
 				"FAQ": faq, "F": w.facts(b, p.S), "Analytics": w.PostHogKey != "", "SiteAnalytics": w.ahrefsKey() != "", "GoogleAnalytics": w.googleTagID() != "", "Consent": w.setsCookies(), "AnalyticsProxied": w.PostHogProxy != "", "Crowd": b.Cost.Flags.Crowd,
 				"Today": w.whatWeDo(p.S), "Calls": calledCount(p.S, b.Cost), "Reached": reachedAny(p.S),
-				"Sold": soldPlans(),
+				"Sold": soldPlans(), "TrialDays": account.TrialDays,
 			}
 
 			// Where nothing is sold the refund page says so, and a search

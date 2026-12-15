@@ -73,25 +73,36 @@
 </a>
 {{end}}
 
-{{define "plans"}}
+{{define "plans"}}{{$year := false}}{{$save := ""}}{{range .}}{{if .YearPrice}}{{$year = true}}{{with .Save}}{{$save = .}}{{end}}{{end}}{{end}}
+<div class="periods flex flex-col gap-5">
+{{if $year}}<input type="radio" name="period" id="period-year" value="year" class="sr" checked>
+<input type="radio" name="period" id="period-month" value="month" class="sr">
+<div class="period-pick"><label for="period-year">Yearly{{with $save}} <span class="period-save">{{.}}</span>{{end}}</label><label for="period-month">Monthly</label></div>{{end}}
 <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr))">
 {{range .}}
 {{if .Featured}}
 <div class="flex flex-col gap-4 rounded-3xl bg-night p-[30px] text-night-text">
 <div class="flex items-center justify-between"><span class="font-head text-xl font-medium text-white">{{.Name}}</span></div>
-{{if .Price}}<span class="font-head text-[40px] font-medium text-white">{{.Price}}<span class="text-base text-night-sub">{{.Suffix}}</span></span>{{end}}
+{{if .Price}}<span{{if .YearPrice}} data-period="month"{{end}} class="font-head text-[40px] font-medium text-white">{{.Price}}<span class="text-base text-night-sub">{{.Suffix}}</span></span>{{end}}
+{{if .YearPrice}}<span data-period="year" class="font-head text-[40px] font-medium text-white">{{.YearPrice}}<span class="text-base text-night-sub">{{.YearSuffix}}</span></span>{{end}}
+{{with .Trial}}<span class="text-[15px] text-mint">{{.}}</span>{{end}}
 <ul class="m-0 flex list-disc flex-col gap-2.5 pl-[18px] text-[15px] leading-normal text-night-soft">{{range .Features}}<li>{{.}}</li>{{end}}</ul>
-<a href="{{.Href}}" class="mt-auto rounded-full bg-mint px-5 py-3.5 text-center text-[15px] font-medium text-[#10201C] no-underline hover:text-[#10201C]">{{.CTA}}</a>
+<a href="{{.Href}}"{{if .YearHref}} data-period="month"{{end}} class="mt-auto rounded-full bg-mint px-5 py-3.5 text-center text-[15px] font-medium text-[#10201C] no-underline hover:text-[#10201C]">{{.CTA}}</a>
+{{if .YearHref}}<a href="{{.YearHref}}" data-period="year" class="mt-auto rounded-full bg-mint px-5 py-3.5 text-center text-[15px] font-medium text-[#10201C] no-underline hover:text-[#10201C]">{{.CTA}}</a>{{end}}
 </div>
 {{else}}
 <div class="flex flex-col gap-4 rounded-3xl border border-line bg-surface p-[30px]">
 <span class="font-head text-xl font-medium">{{.Name}}</span>
-{{if .Price}}<span class="font-head text-[40px] font-medium">{{.Price}}<span class="text-base text-sub">{{.Suffix}}</span></span>{{end}}
+{{if .Price}}<span{{if .YearPrice}} data-period="month"{{end}} class="font-head text-[40px] font-medium">{{.Price}}<span class="text-base text-sub">{{.Suffix}}</span></span>{{end}}
+{{if .YearPrice}}<span data-period="year" class="font-head text-[40px] font-medium">{{.YearPrice}}<span class="text-base text-sub">{{.YearSuffix}}</span></span>{{end}}
+{{with .Trial}}<span class="text-[15px] text-accent-dark">{{.}}</span>{{end}}
 <ul class="m-0 flex list-disc flex-col gap-2.5 pl-[18px] text-[15px] leading-normal text-ink-3">{{range .Features}}<li>{{.}}</li>{{end}}</ul>
-<a href="{{.Href}}" class="mt-auto rounded-full border border-line-strong px-5 py-3.5 text-center text-[15px] text-ink no-underline hover:text-ink">{{.CTA}}</a>
+<a href="{{.Href}}"{{if .YearHref}} data-period="month"{{end}} class="mt-auto rounded-full border border-line-strong px-5 py-3.5 text-center text-[15px] text-ink no-underline hover:text-ink">{{.CTA}}</a>
+{{if .YearHref}}<a href="{{.YearHref}}" data-period="year" class="mt-auto rounded-full border border-line-strong px-5 py-3.5 text-center text-[15px] text-ink no-underline hover:text-ink">{{.CTA}}</a>{{end}}
 </div>
 {{end}}
 {{end}}
+</div>
 </div>
 {{end}}
 

@@ -12,6 +12,8 @@
     <span class="muted">Signed in as <span class="mono">{{.Session.Email}}</span></span>
   </div>
 
+  {{if .TestMode}}<p id="test-mode" class="notice notice-warn" role="status"><strong>Test mode.</strong> Payments go through Dodo’s test checkout, open to admins only: use a test card, and no money moves. Visitors are not offered a paid plan.</p>{{end}}
+
   {{if .Error}}<p class="notice notice-warn" role="alert">{{.Error}}</p>{{end}}
   {{if .Notice}}<p class="notice notice-ok" role="status">{{.Notice}}</p>{{end}}
 
@@ -410,7 +412,23 @@
     </dl>
     {{end}}
 
-    {{if .PlansSoon}}
+    {{if .TestUpgrades}}
+    <div id="test-billing" class="grid-cards">
+      {{range .TestUpgrades}}
+      <div class="card-tint stack">
+        <h3 class="h3">{{.Card.Name}} <span class="pill pill-tint">Test mode</span></h3>
+        <p><span class="mono">{{.Card.PriceUSD}}</span> <span class="muted">{{.Card.Period}}</span>{{with .Card.PerYear}}, or <span class="mono">{{.}}</span> <span class="muted">per year</span>{{end}}</p>
+        <p class="muted">{{$.Trial}}</p>
+        <ul class="muted">
+          {{range .Card.Features}}<li>{{.}}</li>{{end}}
+        </ul>
+        <div class="row">
+          {{range .Links}}<a class="btn-accent" href="{{.URL}}">{{.Label}}</a>{{end}}
+        </div>
+      </div>
+      {{end}}
+    </div>
+    {{else if .PlansSoon}}
     <p class="notice">Paid plans are coming soon. <a href="/waitlist?feature=plan_pro">Join the waitlist</a></p>
     {{else if not .BillingOn}}
     <p class="notice">Billing is not configured</p>
@@ -421,7 +439,8 @@
       {{range .Upgrades}}
       <div class="card-tint stack">
         <h3 class="h3">{{.Card.Name}}</h3>
-        <p><span class="mono">{{.Card.PriceUSD}}</span>{{if .Rupees}} or <span class="mono">{{.Card.PriceINR}}</span>{{end}} <span class="muted">{{.Card.Period}}</span></p>
+        <p><span class="mono">{{.Card.PriceUSD}}</span>{{if .Rupees}} or <span class="mono">{{.Card.PriceINR}}</span>{{end}} <span class="muted">{{.Card.Period}}</span>{{with .Card.PerYear}}, or <span class="mono">{{.}}</span> <span class="muted">per year</span>{{end}}</p>
+        <p class="muted">{{$.Trial}}</p>
         <ul class="muted">
           {{range .Card.Features}}<li>{{.}}</li>{{end}}
         </ul>

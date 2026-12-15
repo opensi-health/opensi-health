@@ -5,6 +5,30 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.4 (2026-12-15)
+
+### Changed
+
+- **Pro is $9 a month or $79 a year.** The pricing page opens on the yearly
+  price, which saves 27%, and a switch shows the monthly one. Both start
+  with a 14-day free trial: checkout through Dodo Payments, Stripe or
+  Razorpay charges when the trial ends.
+- **The Pro card lists only what works.** Alerts for unlimited services
+  (Free: 3), Slack and webhook alerts, drift alerts, 10,000 API calls a
+  month and 90 days of history in the data API. A card no longer marks a
+  line "coming soon": a feature that does not work here is left out.
+- **Pricing questions** answer the trial, cancelling, refunds, tax and
+  paying from India. They appear only where a plan can be bought, and the
+  refund policy states the trial.
+- **Your dashboard offers the yearly price** next to the monthly one.
+
+### Added
+
+- **Test-mode billing for operators.** With `DODO_MODE=test`, an admin's
+  dashboard shows a "Test mode" bar and a test card that opens Dodo's test
+  checkout, monthly or yearly. Visitors still see that checkout is not
+  open, and `/admin` lists Dodo test mode among the capabilities.
+
 ## v0.1.3 (2026-12-15)
 
 ### Changed
