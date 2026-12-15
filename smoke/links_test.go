@@ -196,13 +196,14 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 
 		p.see(where, p.clickThrough(where, sel), 200, heading)
 
-		// Two links are answered by a redirect: /reports goes to the newest
-		// month, and /app, with nobody signed in, to the sign-in page.
+		// Three links are answered by a redirect: /reports goes to the newest
+		// month, and /app and /alerts, with nobody signed in, to the sign-in
+		// page.
 		want, _, _ := strings.Cut(href, "#")
 		got, _, _ := strings.Cut(p.location(), "#")
 
 		switch {
-		case want == "/reports" && strings.HasPrefix(got, "/reports/"), want == "/app" && got == "/signin":
+		case want == "/reports" && strings.HasPrefix(got, "/reports/"), (want == "/app" || want == "/alerts") && got == "/signin":
 		case got != want:
 			failf(t, "%s (%q): landed on %s, want %s", where, firstLine(label), p.location(), href)
 		}
@@ -271,7 +272,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	if inc != "" {
 		follow(inc, "breadcrumb", `nav[aria-label="Breadcrumb"] a`, "")
 		follow(inc, "button to the service status", `main section a[href^="/status/"]`, "")
-		follow(inc, "link Be first to know", `main a[href="/#alerts"]`, "Is ChatGPT, Claude or Cursor down?")
+		follow(inc, "link Be first to know", `main a[href="/alerts"]`, "Sign in")
 	}
 
 	// Comparison.

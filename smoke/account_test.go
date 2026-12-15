@@ -316,8 +316,8 @@ func TestFreePlanDashboard(t *testing.T) {
 	p.goTo("/app")
 
 	for section, want := range map[string]string{
-		"#probes":  "Checks of your own calls are part of Pro (5) and Team (15).",
-		"#keys":    "API keys are part of Pro (10,000 calls a month) and Team (200,000).",
+		"#probes":  "Checks of your own calls are part of Pro (5).",
+		"#keys":    "API keys are part of Pro (10,000 calls a month).",
 		"#sla":     "SLA reports are part of Team.",
 		"#team":    "More seats are part of Team (10 seats).",
 		"#billing": "Billing is not configured",
@@ -333,7 +333,7 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	p.refused("/app API key on Free", "/app/keys", url.Values{"name": {"ci"}}, "does not include API keys")
 	p.refused("/app private probe on Free", "/app/probes", url.Values{"name": {"p"}, "kind": {"http"}, "base_url": {"https://127.0.0.1/"}}, "does not include private probes")
-	p.refused("/app team invite on Free", "/app/team/invite", url.Values{"email": {email("invitee")}}, "The Free plan has a single seat. Upgrade to Team for 10 seats.")
+	p.refused("/app team invite on Free", "/app/team/invite", url.Values{"email": {email("invitee")}}, "The Free plan has a single seat. Contact us for more seats.")
 
 	if got := p.text("#team"); strings.Contains(got, "1 seats") {
 		p.run("show the team section", waitFor, script(`document.querySelector("#team").scrollIntoView()`))
@@ -405,7 +405,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 		failf(t, "/: the answer about your own API keys still offers private probes against your endpoints")
 	}
 
-	p.see("/ link See Pro plans", p.clickThrough("/ link See Pro plans", `#alerts a[href="/pricing"]`), 200, "Simple plans")
+	p.see("/ link See Pro plans", p.clickThrough("/ link See Pro plans", `#weekly a[href="/pricing"]`), 200, "Simple plans")
 
 	// Signed in: no provider is configured, and the page says so.
 	p.signIn(email("buyer"))

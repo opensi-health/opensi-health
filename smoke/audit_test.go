@@ -241,7 +241,7 @@ func TestAuditLogActivity(t *testing.T) {
 		}
 
 		for _, row := range z.activity() {
-			if !strings.Contains(row, masked(stranger)) {
+			if !strings.Contains(row, " You ") {
 				failf(t, "%s as another customer: a row that is not theirs: %q", path, row)
 			}
 		}

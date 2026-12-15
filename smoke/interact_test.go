@@ -38,8 +38,8 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	// "Get alerts" is the menu's last link, and below 900px it stands in for
 	// the header button. Both lead to the sign-up form; at this width only
 	// the button shows, and it is clicked below.
-	if got := p.str(`document.querySelector('nav[aria-label="Main"] a:last-child').getAttribute("href")`); got != "/#alerts" {
-		failf(t, "header: the menu's Get alerts leads to %q, want /#alerts", got)
+	if got := p.str(`document.querySelector('nav[aria-label="Main"] a:last-child').getAttribute("href")`); got != "/alerts" {
+		failf(t, "header: the menu's Get alerts leads to %q, want /alerts", got)
 	}
 
 	if !p.is(`getComputedStyle(document.querySelector('nav[aria-label="Main"] a.nav-alerts')).display === "none" && getComputedStyle(document.querySelector('header a.header-alerts')).display !== "none"`) {
@@ -107,22 +107,24 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 
 	p.clean("footer link RSS")
 
-	// Weekly email and "Get alerts" both lead to the sign-up form on the home page.
-	for where, sel := range map[string]string{
-		"footer link Weekly email": `nav[aria-label="Footer"] a[href="/#alerts"]`,
-		"header button Get alerts": `header a.header-alerts[href="/#alerts"]`,
-	} {
-		p.goTo("/about")
-		p.clickThrough(where, sel)
+	// Weekly email leads to its form on the home page; "Get alerts" to the
+	// alerts of an account, which start with signing in.
+	where := "footer link Weekly email"
+	p.goTo("/about")
+	p.clickThrough(where, `nav[aria-label="Footer"] a[href="/#weekly"]`)
 
-		if loc := p.location(); loc != "/#alerts" {
-			failf(t, "%s: landed on %s, want /#alerts", where, loc)
-		}
-
-		p.until(where+": the newsletter form is scrolled into view",
-			`(function(){ var r = document.querySelector('#alerts form[action="/newsletter"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`)
-		p.clean(where)
+	if loc := p.location(); loc != "/#weekly" {
+		failf(t, "%s: landed on %s, want /#weekly", where, loc)
 	}
+
+	p.until(where+": the newsletter form is scrolled into view",
+		`(function(){ var r = document.querySelector('#weekly form[action="/newsletter"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`)
+	p.clean(where)
+
+	where = "header button Get alerts"
+	p.goTo("/about")
+	p.see(where, p.clickThrough(where, `header a.header-alerts[href="/alerts"]`), 200, "Sign in")
+	p.clean(where)
 
 	// Sign in, and the logo.
 	p.goTo("/about")
@@ -1192,7 +1194,7 @@ func TestNewsletter(t *testing.T) {
 	// form; it shows for ?subscribed=1.
 	p.goTo("/?subscribed=1")
 
-	if got := p.text(`#alerts [role="status"]`); !strings.Contains(got, "Check your inbox to confirm") || p.has(`form[action="/newsletter"]`) {
+	if got := p.text(`#weekly [role="status"]`); !strings.Contains(got, "Check your inbox to confirm") || p.has(`form[action="/newsletter"]`) {
 		failf(t, "/?subscribed=1: the alerts card shows %q, want the inline confirmation in place of the form", got)
 	}
 
