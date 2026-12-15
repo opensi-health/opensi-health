@@ -400,11 +400,11 @@ func TestComingSoon(t *testing.T) {
 	const soon = "Coming soon — join the waitlist"
 
 	got := p.str(`[...document.querySelectorAll("main a.mt-auto, main #paid-soon a")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
-	if want := soon + "=/waitlist?feature=signin | Join the waitlist=/waitlist?feature=plan_team"; got != want {
+	if want := soon + "=/waitlist?feature=signin | Join the waitlist=/waitlist?feature=plan_pro"; got != want {
 		failf(t, "/pricing: the plan buttons are %q, want %q", got, want)
 	}
 
-	if p.has(`main a[href="/waitlist?feature=plan_pro"]`) || p.has(`main a[href^="/app/billing/checkout"]`) {
+	if p.has(`main a.mt-auto[href^="/waitlist?feature=plan_"]`) || p.has(`main a[href^="/app/billing/checkout"]`) {
 		failf(t, "/pricing: a card for a paid plan is still offered although none can be bought")
 	}
 
@@ -417,14 +417,14 @@ func TestComingSoon(t *testing.T) {
 
 	for feature, c := range map[string][2]string{
 		"signin":    {`main a.mt-auto[href="/waitlist?feature=signin"]`, "Sign-in is coming soon"},
-		"plan_team": {`main #paid-soon a[href="/waitlist?feature=plan_team"]`, "The Team plan is coming soon"},
+		"plan_pro":  {`main #paid-soon a[href="/waitlist?feature=plan_pro"]`, "The Pro plan is coming soon"},
 	} {
 		p.goTo("/pricing")
 		p.see("/pricing button "+feature, p.clickThrough("/pricing button "+feature, c[0]), 200, c[1])
 	}
 
-	// The Pro plan's own waitlist page is still there for a link that names it.
-	p.see("/waitlist?feature=plan_pro", p.goTo("/waitlist?feature=plan_pro"), 200, "The Pro plan is coming soon")
+	// The Team plan's own waitlist page is still there for a link that names it.
+	p.see("/waitlist?feature=plan_team", p.goTo("/waitlist?feature=plan_team"), 200, "The Team plan is coming soon")
 
 	p.goTo("/")
 
