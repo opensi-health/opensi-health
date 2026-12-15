@@ -1,11 +1,14 @@
 package migrations
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"gofr.dev/pkg/gofr/migration"
+
+	"github.com/opensi-health/opensi-health/internal/account"
 )
 
 // The service a waitlist row asks about is a column added by a migration of
@@ -59,7 +62,7 @@ func TestServiceInterestIsANewMigration(t *testing.T) {
 
 	// later holds the migrations added after this one; each has its own test.
 	later := map[int64]bool{launchCheckKey: true, waitlistPerServiceKey: true, waitlistAsksKey: true, sharedPageKey: true, unprefixedKey: true,
-		privateStreakKey: true, reportedKey: true}
+		privateStreakKey: true, reportedKey: true, dodoProviderKey: true}
 
 	for k := range all {
 		if k > shipped && k != key && !later[k] {
@@ -128,7 +131,7 @@ func TestLaunchCheckCleanupOnlyDeletesNamedRows(t *testing.T) {
 
 	for k := range all {
 		if k > launchCheckKey && k != waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey {
 			t.Errorf("migration %d is newer than the cleanup and has no test here", k)
 		}
 	}
@@ -169,7 +172,7 @@ func TestWaitlistPerServiceKeyIsOneWideningStatement(t *testing.T) {
 
 	for k := range all {
 		if k > waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey {
 			t.Errorf("migration %d is newer than the waitlist key and has no test here", k)
 		}
 	}
@@ -198,7 +201,7 @@ func TestWaitlistAsksColumnStartsAtOne(t *testing.T) {
 
 	for k := range all {
 		if k > waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey {
 			t.Errorf("migration %d is newer than the asks column and has no test here", k)
 		}
 	}
@@ -275,7 +278,7 @@ func TestI34UnprefixedSharedPageIncidentsAreSorted(t *testing.T) {
 	}
 
 	for k := range all {
-		if k > unprefixedKey && k != privateStreakKey && k != reportedKey {
+		if k > unprefixedKey && k != privateStreakKey && k != reportedKey && k != dodoProviderKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, unprefixedKey)
 		}
 	}
@@ -343,7 +346,7 @@ func TestReportedChecksAddOneNullableUniqueColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > reportedKey {
+		if k > reportedKey && k != dodoProviderKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, reportedKey)
 		}
 	}
@@ -353,5 +356,35 @@ func TestReportedChecksAddOneNullableUniqueColumn(t *testing.T) {
 		"ADD UNIQUE KEY uq_private_targets_report (report_hash)"
 	if len(reportedChecks) != 1 || reportedChecks[0] != want {
 		t.Errorf("statements = %q, want %q", reportedChecks, want)
+	}
+}
+
+// Every payment provider the billing code knows is a value of both provider
+// columns. A provider the columns refuse is not stored: its webhook is lost
+// and the buyer's plan never changes.
+func TestEveryPaymentProviderIsAValueOfTheProviderColumns(t *testing.T) {
+	if _, ok := All()[dodoProviderKey]; !ok || dodoProviderKey <= reportedKey {
+		t.Fatalf("there is no migration %d after %d", dodoProviderKey, reportedKey)
+	}
+
+	for k := range All() {
+		if k > dodoProviderKey {
+			t.Errorf("migration %d is newer than %d and has no test here", k, dodoProviderKey)
+		}
+	}
+
+	enum := "ENUM('" + strings.Join(account.Providers, "','") + "')"
+
+	for _, table := range []string{"subscriptions", "billing_events"} {
+		want := "ALTER TABLE " + table + " MODIFY provider " + enum + " NOT NULL"
+		if !slices.Contains(dodoProvider, want) {
+			t.Errorf("no statement %q in %q", want, dodoProvider)
+		}
+	}
+
+	// The rows a refused provider left behind name none; they go first, so
+	// the provider's next delivery of the same event is applied.
+	if dodoProvider[0] != "DELETE FROM billing_events WHERE provider = ''" {
+		t.Errorf("the first statement is %q, want the empty-provider rows removed", dodoProvider[0])
 	}
 }

@@ -430,6 +430,24 @@ func TestITBillingAndSubscriptions(t *testing.T) {
 		t.Fatalf("the same event ID from the other provider = %v, %v", ok, err)
 	}
 
+	// Dodo is a provider of its own; a provider the column does not take
+	// is an error, never a row with an empty provider reported as new.
+	if ok, err := s.InsertBillingEvent(itCtx, "dodo", "evt_1", at); err != nil || !ok {
+		t.Fatalf("a Dodo event = %v, %v", ok, err)
+	}
+
+	if ok, err := s.InsertBillingEvent(itCtx, "dodo", "evt_1", at); err != nil || ok {
+		t.Fatalf("a Dodo redelivery = %v, %v; want false", ok, err)
+	}
+
+	if ok, err := s.InsertBillingEvent(itCtx, "paypal", "evt_1", at); err == nil || ok {
+		t.Fatalf("an unknown provider = %v, %v; want an error", ok, err)
+	}
+
+	if n := itText(t, db, `SELECT CAST(COUNT(*) AS CHAR) FROM billing_events WHERE provider = ''`); n != "0" {
+		t.Fatalf("%s events were stored with no provider", n)
+	}
+
 	if got := itText(t, db, `SELECT CAST(received_at AS CHAR) FROM billing_events WHERE provider = 'stripe'`); got != "2026-10-04 12:00:00.000" {
 		t.Fatalf("the duplicate changed received_at to %s", got)
 	}
@@ -516,6 +534,17 @@ func TestITBillingAndSubscriptions(t *testing.T) {
 
 	if got, ok, _ := s.SubscriptionByExternal(itCtx, "razorpay", "rzp_9"); !ok || got.TeamID != team || got.CustomerID != "cust_9" || got.Plan != "team" {
 		t.Fatalf("after the move = %+v, %v", got, ok)
+	}
+
+	// A Dodo subscription is stored as Dodo's.
+	sub.Provider, sub.ExternalID, sub.CustomerID, sub.Plan = "dodo", "sub_dodo", "cus_dodo", "pro"
+
+	if err := s.UpsertSubscription(itCtx, sub); err != nil {
+		t.Fatalf("a Dodo subscription: %v", err)
+	}
+
+	if got, ok, _ := s.SubscriptionByExternal(itCtx, "dodo", "sub_dodo"); !ok || got.TeamID != team || got.Plan != "pro" {
+		t.Fatalf("the Dodo subscription = %+v, %v", got, ok)
 	}
 
 	if _, ok, _ := s.SubscriptionByTeam(itCtx, other); ok {

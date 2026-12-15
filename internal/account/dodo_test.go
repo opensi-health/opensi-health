@@ -303,20 +303,35 @@ func TestDodoWebhookNeverGuesses(t *testing.T) {
 	log := &logLines{}
 	r.b = NewBilling(r.repo, dodoConfig(DodoLive), "https://health.example", r.clk.now, log)
 
+	// A subscription event that cannot be applied is a failed delivery, not
+	// a 200: Dodo retries it, and it is never recorded as done.
 	for name, ev := range map[string]map[string]any{
-		"no team":       r.dodoEvent("subscription.active", "active", "pdt_monthly", nil),
-		"unknown team":  r.dodoEvent("subscription.active", "active", "pdt_monthly", map[string]string{"team_id": "999"}),
-		"unsold plan":   r.dodoEvent("subscription.active", "active", "pdt_other", map[string]string{"team_id": fmt.Sprint(r.team), "plan": "enterprise"}),
-		"odd status":    r.dodoEvent("subscription.active", "trialing_forever", "pdt_monthly", map[string]string{"team_id": fmt.Sprint(r.team)}),
-		"payment event": r.dodoEvent("payment.succeeded", "succeeded", "pdt_monthly", map[string]string{"team_id": fmt.Sprint(r.team)}),
+		"no team":      r.dodoEvent("subscription.active", "active", "pdt_monthly", nil),
+		"unknown team": r.dodoEvent("subscription.active", "active", "pdt_monthly", map[string]string{"team_id": "999"}),
+		"unsold plan":  r.dodoEvent("subscription.active", "active", "pdt_other", map[string]string{"team_id": fmt.Sprint(r.team), "plan": "enterprise"}),
+		"odd status":   r.dodoEvent("subscription.active", "trialing_forever", "pdt_monthly", map[string]string{"team_id": fmt.Sprint(r.team)}),
 	} {
-		if err := r.dodo(t, "msg_"+name, ev); err != nil {
-			t.Errorf("%s: not acknowledged: %v", name, err)
+		if err := r.dodo(t, "msg_"+name, ev); statusOf(err) != http.StatusUnprocessableEntity {
+			t.Errorf("%s: delivery = %v, want 422", name, err)
 		}
 
 		if got := r.repo.plan(r.team); got != "free" {
 			t.Fatalf("%s: plan became %q", name, got)
 		}
+	}
+
+	if len(r.repo.events) != 0 {
+		t.Errorf("%d unapplied events were recorded as done", len(r.repo.events))
+	}
+
+	// A payment, refund or dispute is acknowledged: the subscription events
+	// carry the change.
+	if err := r.dodo(t, "msg_payment", r.dodoEvent("payment.succeeded", "succeeded", "pdt_monthly", map[string]string{"team_id": fmt.Sprint(r.team)})); err != nil {
+		t.Errorf("payment event: not acknowledged: %v", err)
+	}
+
+	if got := r.repo.plan(r.team); got != "free" {
+		t.Fatalf("a payment event moved the plan to %q", got)
 	}
 
 	if !strings.Contains(log.text(), "names no known team") {
@@ -338,5 +353,51 @@ func TestDodoWebhookNeverGuesses(t *testing.T) {
 
 	if got := r.repo.plan(r.team); got != "free" {
 		t.Fatalf("plan became %q", got)
+	}
+}
+
+// The first delivery of a Dodo activation that fails is released, so Dodo's
+// retry of the same event makes the team Pro. Before the provider columns
+// took "dodo", the first delivery failed and the retry was answered 200 as
+// a duplicate, with the team left on Free.
+func TestADodoActivationThatFailsIsAppliedOnTheRetry(t *testing.T) {
+	r := newBillingRig(t)
+	cfg := dodoConfig(DodoTest)
+	meta := map[string]string{"team_id": fmt.Sprint(r.team), "plan": "pro"}
+	ev := r.dodoEvent("subscription.active", "active", "pdt_monthly", meta)
+
+	r.b = NewBilling(brokenBilling{r.repo, "UpsertSubscription"}, cfg, "https://health.example", r.clk.now, nil)
+
+	if err := r.dodo(t, "msg_1", ev); !errors.Is(err, errDown) {
+		t.Fatalf("first delivery = %v, want the storage error", err)
+	}
+
+	if len(r.repo.events) != 0 || r.repo.plan(r.team) != "free" {
+		t.Fatalf("after the failure: %d events kept, plan %q", len(r.repo.events), r.repo.plan(r.team))
+	}
+
+	r.b = NewBilling(r.repo, cfg, "https://health.example", r.clk.now, nil)
+
+	if err := r.dodo(t, "msg_1", ev); err != nil {
+		t.Fatalf("the retry = %v", err)
+	}
+
+	if got, sub := r.repo.plan(r.team), r.repo.subs[r.team]; got != "pro" || sub.Provider != Dodo {
+		t.Fatalf("after the retry: plan %q, subscription %+v", got, sub)
+	}
+
+	// A subscription event that was not applied is retried too: once the
+	// team exists to match, the same event is applied.
+	r2 := newBillingRig(t)
+	r2.b = NewBilling(r2.repo, cfg, "https://health.example", r2.clk.now, nil)
+	lost := r2.dodoEvent("subscription.active", "active", "pdt_monthly", map[string]string{"team_id": "999"})
+
+	if err := r2.dodo(t, "msg_9", lost); statusOf(err) != http.StatusUnprocessableEntity {
+		t.Fatalf("an unmatched activation = %v, want 422", err)
+	}
+
+	fixed := r2.dodoEvent("subscription.active", "active", "pdt_monthly", map[string]string{"team_id": fmt.Sprint(r2.team)})
+	if err := r2.dodo(t, "msg_9", fixed); err != nil || r2.repo.plan(r2.team) != "pro" {
+		t.Fatalf("the redelivery = %v, plan %q", err, r2.repo.plan(r2.team))
 	}
 }
