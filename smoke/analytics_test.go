@@ -527,6 +527,29 @@ func TestAnalyticsOn(t *testing.T) {
 	})
 	fine("/incidents signed in")
 
+	// --- a browser driven by a program is not a visitor ------------------------
+	// Our release walks run headless browsers against the live site; their
+	// page views are not a person's. A tab that says it is automated
+	// (navigator.webdriver) loads no PostHog library and sends no event.
+	time.Sleep(1500 * time.Millisecond) // let the person's tab settle
+
+	c.mu.Lock()
+	loads, sent := c.library, len(c.events)
+	c.mu.Unlock()
+
+	robot := open(t)
+	robot.run("say it is automated", waitFor, command(cdppage.AddScriptToEvaluateOnNewDocument, cdppage.AddScriptToEvaluateOnNewDocumentParams{
+		Source: `Object.defineProperty(Navigator.prototype, 'webdriver', { get: function () { return true; } });`,
+	}))
+	robot.see("/pricing as an automated browser", robot.goTo("/pricing"), 200, "")
+	time.Sleep(1500 * time.Millisecond)
+
+	c.mu.Lock()
+	if c.library != loads || len(c.events) != sent {
+		failf(t, "an automated browser loaded the library %d times and sent %d events; want none", c.library-loads, len(c.events)-sent)
+	}
+	c.mu.Unlock()
+
 	// --- nothing that reached "PostHog" names the address -----------------------
 	// That is every request of the browser and every batch of the server
 	// (posthog-go posts to the same host), headers and bodies.

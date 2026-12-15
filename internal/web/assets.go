@@ -834,7 +834,7 @@ func (w *Web) Report(ctx *gofr.Context, slug string) (*engine.Service, error) {
 	w.Engine.Report(v.Def.ID, w.Now().UTC())
 
 	// Anonymous on purpose: which service, never who.
-	w.Track("", "problem_reported", map[string]any{"service": v.Def.Slug, "category": string(v.Def.Category), "status": v.Status.Slug()})
+	w.track(ex, "", "problem_reported", map[string]any{"service": v.Def.Slug, "category": string(v.Def.Category), "status": v.Status.Slug()})
 
 	return v, nil
 }
@@ -901,7 +901,7 @@ func (w *Web) suggest(ctx *gofr.Context) (any, error) {
 		}
 	}
 
-	w.Track("", "service_suggested", map[string]any{"has_url": link != ""})
+	w.track(httpx.From(ctx), "", "service_suggested", map[string]any{"has_url": link != ""})
 
 	return response.Redirect{URL: "/tools?suggested=1#suggest"}, nil
 }

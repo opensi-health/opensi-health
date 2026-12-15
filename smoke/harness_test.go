@@ -61,6 +61,18 @@ func TestMain(m *testing.M) {
 		chromedp.Flag("host-resolver-rules", "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"),
 	)
 
+	// With analytics on, the browser is a person's: our pages load no
+	// analytics for a browser that says it is automated (navigator.webdriver,
+	// which a headless Chrome sets) and the server sends no event for a
+	// headless User-Agent (analytics.Automated). TestAnalyticsOn opens one tab
+	// that says it is automated, to check that it is left out.
+	if analyticsAddr != "" {
+		opts = append(opts,
+			chromedp.Flag("disable-blink-features", "AutomationControlled"),
+			chromedp.UserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"),
+		)
+	}
+
 	if p := os.Getenv("SMOKE_CHROME"); p != "" {
 		opts = append(opts, chromedp.ExecPath(p))
 	} else if _, err := os.Stat(macChrome); err == nil {

@@ -5,6 +5,30 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.1 (2026-12-15)
+
+### Fixed
+
+- **A once-a-day model check no longer loses its day to one non-answer.**
+  When the day's one call got a 429 or was cut off by the token limit before
+  any word, nothing was stored and nothing was tried again, so the day held
+  no result. Such a call is now retried on the check's ladder (after 5, 15
+  and 60 minutes), as a failed call is. Only a refused key (401, 402, 403)
+  is not retried (I43).
+
+### Added
+
+- **A `user_signed_up` product event**, sent once when a sign-in creates an
+  account, with how the person signed in (`magic_link` or `google`). It is
+  tied to the account's opaque id, never to the address.
+
+### Changed
+
+- **Our own automated browsers are no longer counted as visitors.** Pages
+  do not load PostHog in a browser driven by a program (`navigator.webdriver`),
+  and the server sends no product event for a request whose User-Agent is a
+  headless or automation browser or carries `opensi-walk`.
+
 ## v0.1.0 (2026-12-15)
 
 The first public release of the code, as it runs on opensi.health.

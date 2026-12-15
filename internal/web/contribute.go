@@ -100,7 +100,17 @@ func (w *Web) contributeSend(ctx *gofr.Context) (any, error) {
 	}
 
 	// Tied to the browser's anonymous id, so an offer can end a funnel.
-	w.Track(analytics.BrowserID(w.PostHogKey, ex.Cookie), "contribution_offered", map[string]any{"kind": kind, "has_provider": provider != ""})
+	w.track(ex, analytics.BrowserID(w.PostHogKey, ex.Cookie), "contribution_offered", map[string]any{"kind": kind, "has_provider": provider != ""})
 
 	return response.Redirect{URL: "/contribute?sent=1"}, nil
+}
+
+// track sends a product event, unless the request is from a browser driven
+// by a program (analytics.Automated): our own release walks are not visitors.
+func (w *Web) track(ex *httpx.Exchange, distinctID, event string, props map[string]any) {
+	if analytics.Automated(ex.Header.Get("User-Agent")) {
+		return
+	}
+
+	w.Track(distinctID, event, props)
 }

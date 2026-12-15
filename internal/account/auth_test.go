@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -774,5 +775,36 @@ func TestGoogleTokenEndpointFailures(t *testing.T) {
 
 	if _, err := r.auth.GoogleFinish(cancelled, "c", state, cookie); !errors.Is(err, context.Canceled) {
 		t.Fatalf("a cancelled request = %v", err)
+	}
+}
+
+// A sign-in that creates the account says so once, with how the person signed
+// in; linking Google to an account made by email is not a second sign-up.
+func TestASignUpIsReportedOnceByMethod(t *testing.T) {
+	clk := newClock()
+	r, _ := googleRig(t, goodClaims(clk))
+	ctx := context.Background()
+
+	var got []string
+
+	r.auth.signedUp = func(_ context.Context, id uint64, method string) { got = append(got, fmt.Sprintf("%d %s", id, method)) }
+
+	_, cookie := r.auth.GoogleStart()
+	state, _, _ := strings.Cut(cookie, ".")
+
+	if _, err := r.auth.GoogleFinish(ctx, "c", state, cookie); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := r.auth.FinishMagicLink(ctx, r.link(t, "ada@example.com")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := r.auth.FinishMagicLink(ctx, r.link(t, "bob@example.com")); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(got) != 2 || !strings.HasSuffix(got[0], " google") || !strings.HasSuffix(got[1], " magic_link") || got[0][:2] == got[1][:2] {
+		t.Fatalf("sign-ups = %v, want one by Google and one by link", got)
 	}
 }

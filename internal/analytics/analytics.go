@@ -122,6 +122,16 @@ func BrowserID(key string, cookie func(name string) string) string {
 	return kept.ID
 }
 
+// automated matches the User-Agent of a browser driven by a program: the
+// headless browsers our release walks and tests use, and the explicit marker
+// "opensi-walk" for a walk that runs a browser with a window.
+var automated = regexp.MustCompile(`(?i)headlesschrome|headless|playwright|puppeteer|phantomjs|lighthouse|chromedp|selenium|webdriver|opensi-walk`)
+
+// Automated reports whether a request comes from a browser driven by a
+// program rather than a person. Its events are not sent: a release walk that
+// signs in or fills a form would otherwise count as a visitor who did.
+func Automated(userAgent string) bool { return automated.MatchString(userAgent) }
+
 // Close flushes queued events.
 func (t *Tracker) Close() {
 	if t.Enabled() {

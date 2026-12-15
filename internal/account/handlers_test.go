@@ -826,6 +826,7 @@ func TestTrackedRecordsOnlyWhatHappened(t *testing.T) {
 	}
 
 	cookie, s := r.signIn("ada@example.com")
+	events = nil // the sign-up of the account the test signs in with
 
 	// Free has no API keys: refused, so nothing happened.
 	if _, err := r.req(keyAdd, exchange(cookie, url.Values{"csrf": {s.CSRF}}), ""); statusOf(err) != http.StatusForbidden {
@@ -1908,8 +1909,23 @@ func TestPublicFormsAndLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if want := []string{DistinctID(s) + " user_signed_in magic_link"}; !reflect.DeepEqual(events, want) {
+	// The first sign-in made the account: it is counted once as a sign-up,
+	// then as a sign-in.
+	if want := []string{DistinctID(s) + " user_signed_up magic_link", DistinctID(s) + " user_signed_in magic_link"}; !reflect.DeepEqual(events, want) {
 		t.Fatalf("events = %v, want %v", events, want)
+	}
+
+	// Signing in again makes no account and is no sign-up.
+	if _, err := r.req(r.h.SigninPost, exchange("", url.Values{"email": {"ada@example.com"}}), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := r.redeem(r.mailedToken(), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := DistinctID(s) + " user_signed_in magic_link"; len(events) != 3 || events[2] != want {
+		t.Fatalf("events after a second sign-in = %v, want one more %q", events, want)
 	}
 
 	if out, err := r.req(r.h.SigninPage, exchange(cookie, nil), ""); err != nil || location(t, out) != "/app" {
@@ -2284,5 +2300,38 @@ func TestDodoTestCheckoutIsForOperators(t *testing.T) {
 	out, err := checkout("root@example.com")
 	if err != nil || hits != 1 || location(t, out) != "https://test.checkout.dodopayments.com/session/cks_1" {
 		t.Fatalf("the operator's test checkout: %v, %d calls", err, hits)
+	}
+}
+
+// A release walk drives a headless browser through the live site, and may
+// sign up and join a waitlist like a visitor. It is not one: none of its
+// product events are sent. A person's browser is counted as before.
+func TestAnAutomatedBrowserSendsNoProductEvents(t *testing.T) {
+	r := newHandlerRig(t, "https://health.example")
+
+	var events []string
+
+	r.h.d.Track = func(id, event string, _ map[string]any) { events = append(events, id+" "+event) }
+
+	as := func(ua string) (context.Context, *httpx.Exchange) {
+		ex := &httpx.Exchange{Header: http.Header{"User-Agent": {ua}}}
+
+		return httpx.With(context.Background(), ex), ex
+	}
+
+	walk, walkEx := as("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36")
+	r.h.signedUp(walk, 7, "magic_link")
+	r.h.trackVisitor(walkEx, "waitlist_joined", nil)
+
+	if len(events) != 0 {
+		t.Fatalf("a headless browser's events were sent: %v", events)
+	}
+
+	person, personEx := as("Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Mobile/15E148 Safari/604.1")
+	r.h.signedUp(person, 7, "magic_link")
+	r.h.trackVisitor(personEx, "waitlist_joined", nil)
+
+	if want := []string{"user_7 user_signed_up", " waitlist_joined"}; !reflect.DeepEqual(events, want) {
+		t.Fatalf("a person's events = %q, want %q", events, want)
 	}
 }

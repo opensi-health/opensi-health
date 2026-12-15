@@ -18,6 +18,10 @@
   var id = me.getAttribute('data-posthog-id');
   var ui = me.getAttribute('data-posthog-ui');
   if (!key || !host || !assets) return;
+  /* A browser driven by a program (our release walks, tests) is not a
+     visitor: PostHog is not loaded for it. The server skips its events by
+     User-Agent too (analytics.Automated). */
+  if (navigator.webdriver) return;
   var s = document.createElement('script');
   s.async = true;
   s.src = assets + '/static/array.js';

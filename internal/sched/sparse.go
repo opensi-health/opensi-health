@@ -19,8 +19,12 @@ import (
 // then 15, then 60. One failed call must not be the answer for a day, because
 // the provider may have been down for a minute. After the last step it waits
 // for its next regular call, so a day costs at most one call and three
-// retries. A good answer ends the ladder. An answer about our own key starts
-// none: the back-off in backoff.go owns that case.
+// retries. A good answer ends the ladder. A refused key starts none: the
+// back-off in backoff.go owns that case.
+//
+// An answer that is ours but not about the key does start one: a 429, or a
+// reply cut off by our token limit before any word. Neither is stored, so
+// when the one call of the day gets one, the day would hold no result at all.
 
 // SparseFrom is the interval from which a check is treated this way.
 const SparseFrom = config.SparseFrom
@@ -41,7 +45,7 @@ func sparse(m *catalog.Monitor, b *config.Bundle) bool {
 
 // ladder moves a sparse check along the retry ladder after a result. s.mu held.
 func (s *Scheduler) ladder(m *catalog.Monitor, r probe.Result, b *config.Bundle) {
-	if !sparse(m, b) || r.Class == probe.OK || r.Class.Ours() {
+	if !sparse(m, b) || r.Class == probe.OK || r.Class == probe.AuthError {
 		delete(s.retry, m.ID)
 
 		return
