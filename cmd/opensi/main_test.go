@@ -845,7 +845,7 @@ func TestTheSiteOverHTTP(t *testing.T) {
 	// that does not exist is the site's 404, and GoFr's own paths, the API
 	// and other methods answer as they did without it.
 	t.Run("a path that is not a route gets the 404 page", func(t *testing.T) {
-		for _, path := range []string{"/no-such-page", "/no/such/page", "/app/no-such-page", "/status", "/tools/llm-api/x", "/favicon.icon", "/no-such-page/"} {
+		for _, path := range []string{"/no-such-page", "/no/such/page", "/app/no-such-page", "/status/no-such-provider/x/y", "/tools/llm-api/x", "/favicon.icon", "/no-such-page/"} {
 			r := e.get(t, path)
 			if r.code != 404 || !strings.HasPrefix(r.header.Get("Content-Type"), "text/html") || !strings.Contains(r.body, "That page isn’t here") {
 				t.Errorf("%s: %d %s %.80s", path, r.code, r.header.Get("Content-Type"), r.body)
