@@ -62,7 +62,7 @@ func TestServiceInterestIsANewMigration(t *testing.T) {
 
 	// later holds the migrations added after this one; each has its own test.
 	later := map[int64]bool{launchCheckKey: true, waitlistPerServiceKey: true, waitlistAsksKey: true, sharedPageKey: true, unprefixedKey: true,
-		privateStreakKey: true, reportedKey: true, dodoProviderKey: true}
+		privateStreakKey: true, reportedKey: true, dodoProviderKey: true, emailLimitsKey: true}
 
 	for k := range all {
 		if k > shipped && k != key && !later[k] {
@@ -131,7 +131,7 @@ func TestLaunchCheckCleanupOnlyDeletesNamedRows(t *testing.T) {
 
 	for k := range all {
 		if k > launchCheckKey && k != waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey {
 			t.Errorf("migration %d is newer than the cleanup and has no test here", k)
 		}
 	}
@@ -172,7 +172,7 @@ func TestWaitlistPerServiceKeyIsOneWideningStatement(t *testing.T) {
 
 	for k := range all {
 		if k > waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey {
 			t.Errorf("migration %d is newer than the waitlist key and has no test here", k)
 		}
 	}
@@ -201,7 +201,7 @@ func TestWaitlistAsksColumnStartsAtOne(t *testing.T) {
 
 	for k := range all {
 		if k > waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey {
 			t.Errorf("migration %d is newer than the asks column and has no test here", k)
 		}
 	}
@@ -278,7 +278,7 @@ func TestI34UnprefixedSharedPageIncidentsAreSorted(t *testing.T) {
 	}
 
 	for k := range all {
-		if k > unprefixedKey && k != privateStreakKey && k != reportedKey && k != dodoProviderKey {
+		if k > unprefixedKey && k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, unprefixedKey)
 		}
 	}
@@ -346,7 +346,7 @@ func TestReportedChecksAddOneNullableUniqueColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > reportedKey && k != dodoProviderKey {
+		if k > reportedKey && k != dodoProviderKey && k != emailLimitsKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, reportedKey)
 		}
 	}
@@ -368,7 +368,7 @@ func TestEveryPaymentProviderIsAValueOfTheProviderColumns(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > dodoProviderKey {
+		if k > dodoProviderKey && k != emailLimitsKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, dodoProviderKey)
 		}
 	}
@@ -386,5 +386,29 @@ func TestEveryPaymentProviderIsAValueOfTheProviderColumns(t *testing.T) {
 	// the provider's next delivery of the same event is applied.
 	if dodoProvider[0] != "DELETE FROM billing_events WHERE provider = ''" {
 		t.Errorf("the first statement is %q, want the empty-provider rows removed", dodoProvider[0])
+	}
+}
+
+// Every alert channel kind the code knows is a value of alert_channels.kind,
+// and a delivery can hold the line of the daily digest.
+func TestEveryChannelKindIsAValueOfTheKindColumn(t *testing.T) {
+	if _, ok := All()[emailLimitsKey]; !ok || emailLimitsKey <= dodoProviderKey {
+		t.Fatalf("there is no migration %d after %d", emailLimitsKey, dodoProviderKey)
+	}
+
+	for k := range All() {
+		if k > emailLimitsKey {
+			t.Errorf("migration %d is newer than %d and has no test here", k, emailLimitsKey)
+		}
+	}
+
+	for _, kind := range account.ChannelKinds {
+		if !strings.Contains(emailLimits[0], "'"+kind+"'") {
+			t.Errorf("alert_channels.kind does not take %q: %s", kind, emailLimits[0])
+		}
+	}
+
+	if !strings.HasPrefix(emailLimits[1], "ALTER TABLE alert_deliveries ADD COLUMN line VARCHAR(512) NOT NULL DEFAULT ''") {
+		t.Errorf("statement = %q", emailLimits[1])
 	}
 }

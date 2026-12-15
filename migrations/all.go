@@ -25,6 +25,7 @@ func All() map[int64]migration.Migrate {
 		privateStreakKey: run(privateStreak...),
 		reportedKey:      run(reportedChecks...),
 		dodoProviderKey:  run(dodoProvider...),
+		emailLimitsKey:   run(emailLimits...),
 	}
 }
 
@@ -146,6 +147,17 @@ var dodoProvider = []string{
 	`DELETE FROM billing_events WHERE provider = ''`,
 	`ALTER TABLE subscriptions MODIFY provider ENUM('stripe','razorpay','dodo') NOT NULL`,
 	`ALTER TABLE billing_events MODIFY provider ENUM('stripe','razorpay','dodo') NOT NULL`,
+}
+
+// emailLimitsKey lets a team send alerts to Discord, and keeps a free
+// team's email alerts for its daily digest: the line the digest gives each
+// alert is stored with its delivery until the digest is sent.
+const emailLimitsKey = 20261215120002
+
+var emailLimits = []string{
+	`ALTER TABLE alert_channels MODIFY kind ENUM('email','slack','webhook','discord') NOT NULL`,
+	`ALTER TABLE alert_deliveries ADD COLUMN line VARCHAR(512) NOT NULL DEFAULT '' AFTER error, ` +
+		`ADD KEY ix_alert_deliveries_status (status, created_at)`,
 }
 
 // The service a waitlist row asks about: "alert me about OpenAI" is kept as

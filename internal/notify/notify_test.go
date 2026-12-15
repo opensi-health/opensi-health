@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -37,6 +39,8 @@ type fakeRepo struct {
 	rules      []store.AlertRule
 	channels   []store.AlertChannel
 	deliveries map[string]*delivery
+
+	emailsToday int
 }
 
 type delivery struct {
@@ -44,6 +48,7 @@ type delivery struct {
 	id     uint64
 	status string
 	err    string
+	line   string
 }
 
 func newRepo() *fakeRepo {
@@ -115,6 +120,70 @@ func (f *fakeRepo) FinishDelivery(_ context.Context, id uint64, st, errText stri
 	}
 
 	return nil
+}
+
+func (f *fakeRepo) HoldForDigest(_ context.Context, id uint64, line string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for _, d := range f.deliveries {
+		if d.id == id {
+			d.status, d.line = store.DeliveryDigest, line
+		}
+	}
+
+	return nil
+}
+
+func (f *fakeRepo) DigestDue(_ context.Context, _ time.Time) ([]store.DigestItem, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	var out []store.DigestItem
+
+	for _, d := range f.deliveries {
+		if d.status != store.DeliveryDigest {
+			continue
+		}
+
+		for _, c := range f.channels {
+			if c.ID == d.ChannelID && c.Kind == account.ChannelEmail {
+				out = append(out, store.DigestItem{ID: d.id, TeamID: d.TeamID, ChannelID: c.ID, To: c.Target, Line: d.line})
+			}
+		}
+	}
+
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].ChannelID != out[j].ChannelID {
+			return out[i].ChannelID < out[j].ChannelID
+		}
+
+		return out[i].ID < out[j].ID
+	})
+
+	return out, nil
+}
+
+func (f *fakeRepo) FinishDigest(_ context.Context, ids []uint64, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for _, d := range f.deliveries {
+		if slices.Contains(ids, d.id) {
+			d.status = store.DeliveryDigested
+		}
+	}
+
+	return nil
+}
+
+// emailsToday is what AlertEmailsSince answers: emails sent before the
+// dispatcher started counting.
+func (f *fakeRepo) AlertEmailsSince(context.Context, time.Time) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return f.emailsToday, nil
 }
 
 func (f *fakeRepo) AlertRules(_ context.Context, teamID uint64) ([]store.AlertRule, error) {
@@ -490,12 +559,14 @@ func TestMinSeverityFilters(t *testing.T) {
 }
 
 // What a plan includes is decided by account's entitlements at send time:
-// channels and rules stored before a downgrade stay, and go quiet.
+// rules beyond a free plan's allowance go quiet, a free team's Slack and
+// webhook alerts go out at once, and its email alerts wait for the daily
+// digest.
 func TestEntitlementsDecideWhatIsSent(t *testing.T) {
 	r := newRig(t)
 	hook, slack := newReceiver(t), newReceiver(t)
 
-	// Team 1 is Free with a Slack and a webhook channel left from a paid plan.
+	// Team 1 is Free with an email, a Slack and a webhook channel.
 	r.team(1, "free", 7)
 	r.channel(t, 1, account.ChannelEmail, "free@example.com", "")
 	r.channel(t, 1, account.ChannelSlack, slack.URL, "")
@@ -511,22 +582,35 @@ func TestEntitlementsDecideWhatIsSent(t *testing.T) {
 
 	// Team 4 is Pro with many services and every channel kind.
 	r.team(4, "pro", 1, 2, 3, 4, 5, 7)
+	r.channel(t, 4, account.ChannelEmail, "pro@example.com", "")
 	r.channel(t, 4, account.ChannelSlack, slack.URL, "")
 	r.channel(t, 4, account.ChannelWebhook, hook.URL, "0123456789abcdef")
 
 	r.d.HandleIncident(context.Background(), event(incident.Opened, status.Major))
 
+	if r.mail.count() != 1 || r.mail.sent[0].To != "pro@example.com" {
+		t.Fatalf("%d emails sent at once; want the Pro team's only", r.mail.count())
+	}
+
+	if slack.hits() != 2 || hook.hits() != 2 {
+		t.Fatalf("slack %d, webhook %d; want 2 each (team 1 and the Pro team)", slack.hits(), hook.hits())
+	}
+
+	if got := r.repo.outcomes(); got[store.DeliveryDigest] != 2 {
+		t.Fatalf("deliveries = %v; want free@ and third@ kept for the digest", got)
+	}
+
+	if n, err := r.d.SendDigests(context.Background()); err != nil || n != 2 {
+		t.Fatalf("SendDigests = %d, %v; want 2", n, err)
+	}
+
 	to := map[string]bool{}
-	for _, m := range r.mail.sent {
+	for _, m := range r.mail.sent[1:] {
 		to[m.To] = true
 	}
 
-	if !to["free@example.com"] || !to["third@example.com"] || to["fourth@example.com"] || len(to) != 2 {
-		t.Fatalf("emails went to %v; want free@ and third@ only", to)
-	}
-
-	if slack.hits() != 1 || hook.hits() != 1 {
-		t.Fatalf("slack %d, webhook %d; want 1 each (the Pro team's only)", slack.hits(), hook.hits())
+	if !to["free@example.com"] || !to["third@example.com"] || len(to) != 2 {
+		t.Fatalf("digests went to %v; want free@ and third@", to)
 	}
 }
 
@@ -693,7 +777,7 @@ func TestEmailFailureIsRecorded(t *testing.T) {
 	r := newRig(t)
 	r.mail.fail = errors.New("resend: status 503")
 
-	r.team(1, "free", 7)
+	r.team(1, "pro", 7)
 	r.channel(t, 1, account.ChannelEmail, "ada@example.com", "")
 
 	r.d.HandleIncident(context.Background(), event(incident.Opened, status.Major))
@@ -1008,10 +1092,8 @@ func TestAddChannel(t *testing.T) {
 
 	var refusal account.Refusal
 
-	for _, kind := range []string{account.ChannelSlack, account.ChannelWebhook} {
-		if _, err := m.AddChannel(ctx, in(account.Free, kind, "https://hooks.slack.com/services/a", "")); !errors.As(err, &refusal) {
-			t.Errorf("%s on Free: %v", kind, err)
-		}
+	if _, err := m.AddChannel(ctx, in(account.Free, "sms", "https://hooks.slack.com/services/a", "")); !errors.As(err, &refusal) {
+		t.Errorf("sms on Free: %v", err)
 	}
 
 	if _, err := m.AddChannel(ctx, in(account.Free, account.ChannelEmail, "", "")); err != nil {
@@ -1195,7 +1277,7 @@ func TestSlowEndpointDoesNotHoldBackOthers(t *testing.T) {
 
 	r.team(1, "pro", 7)
 	r.channel(t, 1, account.ChannelWebhook, slow.URL+"/hooks/SECRETTOKEN", "0123456789abcdef")
-	r.team(2, "free", 7)
+	r.team(2, "pro", 7)
 	r.channel(t, 2, account.ChannelEmail, "other@example.com", "")
 
 	done := make(chan struct{})
@@ -1326,9 +1408,9 @@ func TestStorageFailures(t *testing.T) {
 			r, log := newRig(t), &logSpy{}
 			r.d.repo, r.d.o.Logger = tc.repo(r.repo), log
 
-			r.team(1, "free", 7)
+			r.team(1, "pro", 7)
 			r.channel(t, 1, account.ChannelEmail, "one@example.com", "")
-			r.team(2, "free", 7)
+			r.team(2, "pro", 7)
 			r.channel(t, 2, account.ChannelEmail, "two@example.com", "")
 
 			r.d.HandleIncident(context.Background(), event(incident.Opened, status.Major))
@@ -2218,17 +2300,17 @@ func TestAlertTextIsASentenceForEveryStatus(t *testing.T) {
 	}
 }
 
-// A free team's email alert carries one line about Pro, between the alert and
-// its footer; a paid team's email, and every Slack message, carry none. With
-// no line set, nothing is added.
-func TestFreeEmailAlertsCarryOneLineAboutPro(t *testing.T) {
-	line := UpgradeLine("https://health.example/", "$19")
+// A free team's daily digest carries one line about Pro, before its
+// footer; a paid team's instant email, and every Slack message, carry none.
+// With no line set, nothing is added.
+func TestFreeDigestCarriesOneLineAboutPro(t *testing.T) {
+	line := UpgradeLine("https://health.example/", "$9")
 
 	for _, s := range wording.Slips(line) {
 		t.Errorf("the upgrade line says %q", s)
 	}
 
-	if !strings.HasSuffix(line, " a month: https://health.example/pricing") || !strings.Contains(line, "$19") {
+	if !strings.HasSuffix(line, " a month: https://health.example/pricing") || !strings.Contains(line, "$9") {
 		t.Fatalf("upgrade line = %q", line)
 	}
 
@@ -2245,6 +2327,10 @@ func TestFreeEmailAlertsCarryOneLineAboutPro(t *testing.T) {
 
 		r.d.HandleIncident(context.Background(), event(incident.Opened, status.Major))
 
+		if _, err := r.d.SendDigests(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+
 		if r.mail.count() != 2 || slack.hits() != 1 {
 			t.Fatalf("%d emails and %d Slack messages, want 2 and 1", r.mail.count(), slack.hits())
 		}
@@ -2255,11 +2341,8 @@ func TestFreeEmailAlertsCarryOneLineAboutPro(t *testing.T) {
 				t.Errorf("email to %s mentions Pro %d times, want %d:\n%s", m.To, n, want, m.Text)
 			}
 
-			if strings.Contains(m.Text, "OpenSI Pro") {
-				pro, foot := strings.Index(m.Text, "OpenSI Pro"), strings.Index(m.Text, "You get this because")
-				if !(strings.Contains(m.Text, "\n\n"+line+"\n\nYou get this because") && pro < foot) {
-					t.Errorf("the line is not on its own between the alert and the footer:\n%s", m.Text)
-				}
+			if n > 0 && !strings.Contains(m.Text, "\n\n"+line+"\n\nYour plan sends email alerts once a day.") {
+				t.Errorf("the line is not on its own before the footer:\n%s", m.Text)
 			}
 		}
 

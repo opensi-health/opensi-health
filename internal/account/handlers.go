@@ -1094,6 +1094,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		"APIUsed":       grouped(int(h.Keys.Usage(s.TeamID))),
 		"APIQuota":      count(lim.APICallsPerMonth),
 		"ChannelKind":   channelKinds(s.Plan),
+		"InstantEmail":  InstantEmail(s.Plan),
 	}
 
 	// A section that fails to load must not take the page down with it; the
@@ -1240,7 +1241,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 func channelKinds(p Plan) []string {
 	var out []string
 
-	for _, k := range []string{ChannelEmail, ChannelSlack, ChannelWebhook} {
+	for _, k := range ChannelKinds {
 		if CanUseChannel(p, k) == nil {
 			out = append(out, k)
 		}

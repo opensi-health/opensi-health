@@ -42,7 +42,17 @@ type Repo interface {
 	EnabledChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
 	InsertDelivery(ctx context.Context, d store.Delivery, now time.Time) (id uint64, fresh bool, err error)
 	FinishDelivery(ctx context.Context, id uint64, status, errText string, at time.Time) error
+	HoldForDigest(ctx context.Context, id uint64, line string) error
+	DigestDue(ctx context.Context, until time.Time) ([]store.DigestItem, error)
+	FinishDigest(ctx context.Context, ids []uint64, at time.Time) error
+	AlertEmailsSince(ctx context.Context, since time.Time) (int, error)
 }
+
+// DailyEmailCap is how many alert emails the site sends in a UTC day, the
+// daily digests included. The mail provider's free tier sends 100 a day and
+// sign-in links need the rest. Past it, email alerts are recorded as capped
+// and the team's Slack, Discord and webhook channels still get them.
+const DailyEmailCap = 90
 
 var _ Repo = (*store.Store)(nil)
 
@@ -79,10 +89,22 @@ type Options struct {
 	Social *Social
 	// Backoff is the pause before the second attempt.
 	Backoff time.Duration
-	// Upgrade is one line added to an email alert sent to a team on the free
+	// Upgrade is one line added to the daily digest of a team on the free
 	// plan, saying what the paid plan adds. Empty adds nothing; the caller
 	// sets it only where the paid plan is offered.
 	Upgrade string
+	// EmailCap is the most alert emails sent in a UTC day. Zero means
+	// DailyEmailCap; a negative value means no cap.
+	EmailCap int
+}
+
+// emailBudget counts the day's alert emails. It is read from the database
+// once a day, so a restart does not reset it, and counted in memory after.
+type emailBudget struct {
+	mu     sync.Mutex
+	day    string
+	used   int
+	logged bool
 }
 
 // Dispatcher sends alerts.
@@ -91,6 +113,7 @@ type Dispatcher struct {
 	cipher *account.Cipher
 	mail   account.Mailer
 	o      Options
+	budget emailBudget
 }
 
 type nopLogger struct{}
@@ -275,6 +298,28 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 		return
 	}
 
+	rec, cancel := recording(ctx)
+	defer cancel()
+
+	if j.channel.Kind == account.ChannelEmail {
+		// A plan without instant email keeps the alert for the daily digest.
+		if !account.InstantEmail(account.ParsePlan(j.match.Plan)) {
+			if err := d.repo.HoldForDigest(rec, id, digestLine(msg, d.o.Now())); err != nil {
+				d.o.Logger.Errorf("notify: keeping delivery %d for the digest: %v", id, err)
+			}
+
+			return
+		}
+
+		if !d.takeEmail(ctx) {
+			if err := d.repo.FinishDelivery(rec, id, store.DeliveryCapped, capReached, d.o.Now()); err != nil {
+				d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
+			}
+
+			return
+		}
+	}
+
 	for i := 0; i < attempts; i++ {
 		if i > 0 {
 			select {
@@ -283,7 +328,7 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 			}
 		}
 
-		if err = d.send(ctx, j.channel, d.upsell(j, msg)); err == nil || !retryable(err) {
+		if err = d.send(ctx, j.channel, msg); err == nil || !retryable(err) {
 			break
 		}
 	}
@@ -293,31 +338,9 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 		outcome, text = store.DeliveryFailed, safeError(err)
 	}
 
-	rec, cancel := recording(ctx)
-	defer cancel()
-
 	if err := d.repo.FinishDelivery(rec, id, outcome, text, d.o.Now()); err != nil {
 		d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
 	}
-}
-
-// upsell adds the Upgrade line to an email for a team on the free plan, once,
-// between the alert and its footer. Slack, webhooks and paid teams get the
-// message as it is.
-func (d *Dispatcher) upsell(j job, msg Message) Message {
-	if d.o.Upgrade == "" || j.channel.Kind != account.ChannelEmail || account.ParsePlan(j.match.Plan) != account.Free {
-		return msg
-	}
-
-	line := oneLine(d.o.Upgrade)
-
-	if at := strings.LastIndex(msg.Text, footerLead); at >= 0 {
-		msg.Text = msg.Text[:at] + "\n" + line + "\n" + msg.Text[at:]
-	} else {
-		msg.Text += "\n" + line + "\n"
-	}
-
-	return msg
 }
 
 // recording is the context an outcome is written under. The claim has spent
@@ -372,6 +395,14 @@ func (d *Dispatcher) send(ctx context.Context, c store.AlertChannel, msg Message
 	switch c.Kind {
 	case account.ChannelSlack:
 		body, err := json.Marshal(map[string]string{"text": msg.Slack})
+		if err != nil {
+			return permanent{err}
+		}
+
+		return d.post(ctx, ep.URL, body, nil)
+	case account.ChannelDiscord:
+		// No @everyone or role is pinged, whatever a summary says.
+		body, err := json.Marshal(map[string]any{"content": msg.Discord, "allowed_mentions": map[string][]string{"parse": {}}})
 		if err != nil {
 			return permanent{err}
 		}

@@ -510,6 +510,19 @@ func (a *accounts) mail(ctx *gofr.Context, stop <-chan struct{}) {
 	}
 }
 
+// digests sends the day's alert digests to free teams' email channels.
+func (a *accounts) digests(ctx *gofr.Context) {
+	if a.disp == nil || a.st == nil || a.st.DB == nil {
+		return
+	}
+
+	if n, err := a.disp.SendDigests(ctx); err != nil {
+		a.log.Errorf("alert digest: %v", err)
+	} else if n > 0 {
+		a.log.Infof("alert digest: %d emails sent", n)
+	}
+}
+
 // digestTop is how many lines of the speed ranking the weekly email carries,
 // digestDrift how many drift findings.
 const (

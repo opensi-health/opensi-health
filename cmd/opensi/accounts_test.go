@@ -355,15 +355,19 @@ func TestOnIncident(t *testing.T) {
 		a.onIncident(context.Background(), sample)
 	}
 
-	// The real one: one rule of a Free team, one email channel, one claim.
+	// The real one: one rule of a Pro team, one email channel, one claim,
+	// and the day's count of alert emails, under the cap.
 	m.ExpectQuery(`FROM alert_rules r JOIN teams t ON t\.id = r\.team_id\s+WHERE r\.service_id = \? AND r\.enabled = 1 AND r\.kind = \? AND r\.min_severity <= \?`).
 		WithArgs(uint32(7), store.RuleStatus, uint8(status.Major)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position"}).AddRow(11, 2, "free", 1))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position"}).AddRow(11, 2, "pro", 1))
 	m.ExpectQuery(`FROM alert_channels\s+WHERE team_id = \? AND enabled = 1`).WithArgs(uint64(2)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "target", "secret_enc"}).AddRow(3, 2, "email", "ada@example.com", nil))
 	m.ExpectExec(`INSERT IGNORE INTO alert_deliveries`).
 		WithArgs(uint64(2), uint64(11), uint64(3), uint64(177000000000007), "opened", notify.DedupeKey(11, 3, 177000000000007, "opened"), store.DeliveryPending, "2026-10-04 12:00:00.000").
 		WillReturnResult(sqlmock.NewResult(77, 1))
+	m.ExpectQuery(`SELECT\s+\(SELECT COUNT\(\*\) FROM alert_deliveries`).
+		WithArgs(store.DeliverySent, "2026-10-04 00:00:00.000", store.DeliveryDigested, "2026-10-04 00:00:00.000").
+		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(3))
 
 	finished := make(chan struct{})
 	m.ExpectExec(`UPDATE alert_deliveries SET status = \?, error = \?, sent_at = \? WHERE id = \?`).
@@ -437,7 +441,7 @@ func TestProPricingCardListsOnlyWhatWorks(t *testing.T) {
 	// Mail works, nothing can be bought: the state of a site whose checkout
 	// is not open yet.
 	soon := pro(account.Deps{ResendAPIKey: "re_1", SessionSecret: "s"}.Capabilities())
-	want := "Alerts for unlimited services (Free: 3)\nSlack and webhook alerts\nDrift alerts\n90 days of history in the data API"
+	want := "Alerts for unlimited services (Free: 3)\nInstant email alerts\nDrift alerts\n90 days of history in the data API"
 
 	if got := strings.Join(soon.Features, "\n"); got != want {
 		t.Errorf("Pro card before checkout opens:\n%s\nwant\n%s", got, want)

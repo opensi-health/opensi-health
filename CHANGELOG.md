@@ -5,6 +5,25 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.5 (2026-12-15)
+
+### Changed
+
+- **Free alerts go to Slack, Discord or a webhook at once, or by email
+  once a day.** A free team's email alerts wait for one daily digest
+  (07:31 UTC), one email per address. Instant email alerts are part of Pro.
+- **The site sends at most 90 alert emails a day** (UTC), digests
+  included, counted from the database so a restart does not reset it.
+  Past that, an email alert is recorded as capped and logged once, and the
+  team's Slack, Discord and webhook channels still get it.
+- **The free digest's line about Pro** names what Pro adds to it: each
+  email alert when it happens.
+
+### Added
+
+- **Discord alert channels**, on every plan: a channel webhook from
+  `discord.com/api/webhooks/`. A Discord alert pings nobody.
+
 ## v0.1.4 (2026-12-15)
 
 ### Changed

@@ -152,7 +152,7 @@ func (m *Manager) AddChannel(ctx context.Context, in account.ChannelInput) (stri
 
 		c.Target = email
 
-	case account.ChannelSlack, account.ChannelWebhook:
+	case account.ChannelSlack, account.ChannelDiscord, account.ChannelWebhook:
 		if !m.cipher.Enabled() {
 			return "", httpx.BadRequest(account.NoKeyMessage)
 		}
@@ -164,11 +164,16 @@ func (m *Manager) AddChannel(ctx context.Context, in account.ChannelInput) (stri
 
 		ep := endpoint{URL: in.URL}
 
-		if in.Kind == account.ChannelSlack {
+		switch in.Kind {
+		case account.ChannelSlack:
 			if !slackHost(u) {
 				return "", httpx.BadRequest("A Slack channel needs an incoming-webhook URL from hooks.slack.com.")
 			}
-		} else {
+		case account.ChannelDiscord:
+			if !discordHook(u) {
+				return "", httpx.BadRequest("A Discord channel needs a webhook URL from discord.com/api/webhooks/.")
+			}
+		default:
 			if ep.Secret = in.Secret; ep.Secret == "" {
 				ep.Secret = httpx.Token(32)
 				generated = ep.Secret
@@ -253,6 +258,14 @@ func slackHost(u *url.URL) bool {
 	h := strings.ToLower(u.Hostname())
 
 	return h == "hooks.slack.com" || h == "hooks.slack-gov.com"
+}
+
+// discordHook reports whether a URL is a Discord channel webhook.
+func discordHook(u *url.URL) bool {
+	h := strings.ToLower(u.Hostname())
+
+	return (h == "discord.com" || h == "discordapp.com" || h == "ptb.discord.com" || h == "canary.discord.com") &&
+		strings.HasPrefix(u.Path, "/api/webhooks/")
 }
 
 // DeleteChannel removes one of the team's channels.

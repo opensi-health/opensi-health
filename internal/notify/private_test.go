@@ -9,6 +9,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/probe"
+	"github.com/opensi-health/opensi-health/internal/store"
 )
 
 func checkAlert(failing bool) account.PrivateAlert {
@@ -64,7 +65,8 @@ func TestOwnCheckAlertReachesEachChannelOncePerStreak(t *testing.T) {
 	}
 }
 
-// A channel kind the plan no longer includes stays quiet, as for incidents.
+// A free team's own-check alert follows its plan, as for incidents: the
+// webhook at once, the email kept for the daily digest.
 func TestOwnCheckAlertFollowsThePlansChannels(t *testing.T) {
 	r := newRig(t)
 	hook := newReceiver(t)
@@ -78,8 +80,9 @@ func TestOwnCheckAlertFollowsThePlansChannels(t *testing.T) {
 
 	r.d.HandlePrivate(context.Background(), a)
 
-	if r.mail.count() != 1 || hook.hits() != 0 {
-		t.Fatalf("%d emails, %d webhooks; want the email only", r.mail.count(), hook.hits())
+	if r.mail.count() != 0 || hook.hits() != 1 || r.repo.outcomes()[store.DeliveryDigest] != 1 {
+		t.Fatalf("%d emails, %d webhooks, deliveries %v; want the webhook, and the email kept for the digest",
+			r.mail.count(), hook.hits(), r.repo.outcomes())
 	}
 }
 

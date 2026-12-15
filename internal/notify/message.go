@@ -20,7 +20,24 @@ type Message struct {
 	Subject string // email subject
 	Text    string // email body
 	Slack   string // Slack mrkdwn
+	Discord string // Discord markdown, at most discordMax characters
 	Payload []byte // webhook JSON body
+	// Link is the page the alert points to; the daily digest lists it.
+	Link string
+}
+
+// discordMax is the length of a Discord message's content.
+const discordMax = 2000
+
+// discordText is a Discord message: the subject in bold over the body, cut
+// to what Discord takes.
+func discordText(subject, body string) string {
+	r := []rune("**" + subject + "**\n" + strings.TrimSpace(body))
+	if len(r) > discordMax {
+		r = append(r[:discordMax-1], '…')
+	}
+
+	return string(r)
 }
 
 type view struct {
@@ -97,17 +114,13 @@ You get this because of an alert rule. Manage alerts: {{.Manage}}
 {{end}}
 `))
 
-// UpgradeLine is the one line a free team's email alert carries about the
-// paid plan: what it adds that the official page cannot say, its price, and
-// where to read more. price is the monthly price ("$19").
+// UpgradeLine is the one line a free team's daily digest carries about the
+// paid plan: what it adds to the digest, its price, and where to read more.
+// price is the monthly price ("$9").
 func UpgradeLine(baseURL, price string) string {
-	return "Want to know when your own calls fail? OpenSI Pro checks them as often as every minute on the models you use, and your key stays with you, for " +
+	return "Want each email alert the moment it happens, for every service you follow? OpenSI Pro sends them instantly, from " +
 		price + " a month: " + strings.TrimRight(baseURL, "/") + "/pricing"
 }
-
-// footerLead starts the footer of every email: the Upgrade line goes just
-// before it.
-const footerLead = "\nYou get this because of an alert rule."
 
 func render(name string, v view) (string, error) {
 	var sb strings.Builder
@@ -189,7 +202,9 @@ func build(kind string, v view, payload any) (Message, error) {
 		Subject: subject,
 		Text:    body + footer,
 		Slack:   "*" + slackEscape(subject) + "*\n" + slackEscape(strings.TrimSpace(body)),
+		Discord: discordText(subject, body),
 		Payload: raw,
+		Link:    v.URL,
 	}, nil
 }
 

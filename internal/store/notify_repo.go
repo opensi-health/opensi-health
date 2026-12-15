@@ -64,7 +64,26 @@ const (
 	DeliveryPending = "pending"
 	DeliverySent    = "sent"
 	DeliveryFailed  = "failed"
+	// DeliveryDigest is an email alert of a plan without instant email,
+	// waiting for the team's daily digest; DeliveryDigested is one the
+	// digest has carried.
+	DeliveryDigest   = "digest"
+	DeliveryDigested = "digested"
+	// DeliveryCapped is an email alert not sent because the site's emails
+	// for the day were used up. The team's other channels still had it.
+	DeliveryCapped = "capped"
 )
+
+// DigestItem is an alert waiting for a daily digest, with the email channel
+// it goes to.
+type DigestItem struct {
+	ID        uint64
+	TeamID    uint64
+	ChannelID uint64
+	To        string
+	Line      string
+	CreatedAt time.Time
+}
 
 // AlertRules lists a team's rules.
 func (s *Store) AlertRules(ctx context.Context, teamID uint64) ([]AlertRule, error) {
@@ -271,4 +290,77 @@ func (s *Store) FinishDelivery(ctx context.Context, id uint64, status, errText s
 		`UPDATE alert_deliveries SET status = ?, error = ?, sent_at = ? WHERE id = ?`, status, errText, sent, id)
 
 	return err
+}
+
+// HoldForDigest keeps a claimed email delivery for the daily digest, with
+// the line the digest gives it.
+func (s *Store) HoldForDigest(ctx context.Context, id uint64, line string) error {
+	if len(line) > 512 {
+		line = strings.ToValidUTF8(line[:512], "")
+	}
+
+	_, err := s.DB.ExecContext(ctx,
+		`UPDATE alert_deliveries SET status = ?, line = ? WHERE id = ?`, DeliveryDigest, line, id)
+
+	return err
+}
+
+// DigestDue lists the alerts waiting for a digest that were held before
+// until, oldest first, for email channels that are still on.
+func (s *Store) DigestDue(ctx context.Context, until time.Time) ([]DigestItem, error) {
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT d.id, d.team_id, d.channel_id, c.target, d.line, d.created_at
+		 FROM alert_deliveries d JOIN alert_channels c ON c.id = d.channel_id
+		 WHERE d.status = ? AND d.created_at < ? AND c.kind = 'email' AND c.enabled = 1
+		 ORDER BY d.channel_id, d.created_at, d.id LIMIT 5000`, DeliveryDigest, T(until))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []DigestItem
+
+	for rows.Next() {
+		var it DigestItem
+		if err := rows.Scan(&it.ID, &it.TeamID, &it.ChannelID, &it.To, &it.Line, &it.CreatedAt); err != nil {
+			return nil, err
+		}
+
+		out = append(out, it)
+	}
+
+	return out, rows.Err()
+}
+
+// FinishDigest records that a digest carried these deliveries.
+func (s *Store) FinishDigest(ctx context.Context, ids []uint64, at time.Time) error {
+	if len(ids) == 0 {
+		return nil
+	}
+
+	args := []any{DeliveryDigested, T(at)}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+
+	_, err := s.DB.ExecContext(ctx,
+		`UPDATE alert_deliveries SET status = ?, sent_at = ? WHERE id IN (?`+strings.Repeat(", ?", len(ids)-1)+`)`, args...)
+
+	return err
+}
+
+// AlertEmailsSince counts the alert emails sent since a time: each email
+// alert sent on its own, and each digest (one per channel and send).
+func (s *Store) AlertEmailsSince(ctx context.Context, since time.Time) (int, error) {
+	var n int
+
+	err := s.DB.QueryRowContext(ctx,
+		`SELECT
+		   (SELECT COUNT(*) FROM alert_deliveries d JOIN alert_channels c ON c.id = d.channel_id
+		    WHERE d.status = ? AND d.sent_at >= ? AND c.kind = 'email') +
+		   (SELECT COUNT(DISTINCT channel_id, sent_at) FROM alert_deliveries
+		    WHERE status = ? AND sent_at >= ?)`,
+		DeliverySent, T(since), DeliveryDigested, T(since)).Scan(&n)
+
+	return n, err
 }

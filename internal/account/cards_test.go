@@ -66,7 +66,7 @@ func TestPlanCardsStateTheLimitsInForce(t *testing.T) {
 				slack = slack || k == ChannelSlack
 			}
 
-			if got := has("Slack and webhook alerts"); got != slack {
+			if got := has("Slack, Discord and webhook alerts"); got != slack {
 				t.Errorf("%s card: Slack listed=%v, in the plan=%v", p, got, slack)
 			}
 
@@ -117,7 +117,7 @@ func TestPlanCardsStateTheLimitsInForce(t *testing.T) {
 			t.Errorf("%s card does not give its %d seats: %s", p, l.Seats, text)
 		}
 
-		if l.MaxAlertServices != Unlimited && !has(fmt.Sprintf("Email alerts for %d services", l.MaxAlertServices)) {
+		if l.MaxAlertServices != Unlimited && !has(fmt.Sprintf("Alerts for %d services", l.MaxAlertServices)) {
 			t.Errorf("%s card does not give its %d alert services: %s", p, l.MaxAlertServices, text)
 		}
 	}
@@ -175,7 +175,14 @@ func TestQuotaLine(t *testing.T) {
 
 // A refusal names the channel as people write it.
 func TestChannelRefusalNamesTheChannel(t *testing.T) {
-	for kind, want := range map[string]string{ChannelSlack: "Slack alerts", ChannelWebhook: "webhook alerts"} {
+	saved := limits[Free]
+	t.Cleanup(func() { limits[Free] = saved })
+
+	emailOnly := saved
+	emailOnly.Channels = []string{ChannelEmail}
+	limits[Free] = emailOnly
+
+	for kind, want := range map[string]string{ChannelSlack: "Slack alerts", ChannelDiscord: "Discord alerts", ChannelWebhook: "webhook alerts"} {
 		err := CanUseChannel(Free, kind)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("CanUseChannel(free, %s) = %v, want it to say %q", kind, err, want)
@@ -238,7 +245,7 @@ func TestDashboardStatesProbesAndAPICallsAsThePlanHoldsThem(t *testing.T) {
 func TestProCardIsWhatProIsSoldAs(t *testing.T) {
 	want := []string{
 		"Alerts for unlimited services (Free: 3)",
-		"Slack and webhook alerts",
+		InstantEmailFeature,
 		"Drift alerts",
 		"10,000 API calls a month",
 		"90 days of history in the data API",
