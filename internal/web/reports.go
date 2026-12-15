@@ -709,7 +709,7 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		return page, err
 	}
 
-	p := w.page(titled("Admin"), "", "/admin")
+	p := w.page(titled("Admin"), "Operators' view of OpenSI Health: checks, spend, sign-ups and billing.", "/admin")
 	p.Viewer, p.Nav = v, "admin"
 
 	b := w.Config.Get()

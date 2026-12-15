@@ -663,7 +663,7 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		title = titled(n)
 	}
 
-	p := w.page(title, "", httpx.From(ctx).Path)
+	p := w.page(title, pageDescs[name], httpx.From(ctx).Path)
 	p.D = data
 	p.Nav = "app"
 
@@ -785,6 +785,14 @@ func sortedKeys[V any](m map[string]V) []string {
 // PageName is the name an account page carries in its title when the handler
 // gave none: a tab then says which page it is.
 func PageName(template string) string { return pageNames[template] }
+
+// pageDescs is the meta description of an account page. The pages are not
+// indexed, but a shared link and a browser's history still show it.
+var pageDescs = map[string]string{
+	"app_signin":      "Sign in to OpenSI Health to choose the Super Intelligence services you get alerts for.",
+	"app_signin_sent": "We emailed you a sign-in link for OpenSI Health.",
+	"app_dashboard":   "Your OpenSI Health alerts, channels, API keys, checks of your own calls and plan.",
+}
 
 var pageNames = map[string]string{
 	"app_signin":      "Sign in",

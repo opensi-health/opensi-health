@@ -684,6 +684,16 @@ func who(r store.AuditRow) string {
 	return "A former member"
 }
 
+// whoFor is who(r) as the signed-in viewer reads it: their own actions are
+// "You", never their own address masked.
+func whoFor(r store.AuditRow, viewer uint64) string {
+	if viewer != 0 && r.ActorUserID == viewer {
+		return "You"
+	}
+
+	return who(r)
+}
+
 func outcomeLabel(outcome string) (label, pill string) {
 	switch outcome {
 	case OutcomeOK:
@@ -828,7 +838,7 @@ func (h *Handlers) activity(ctx *gofr.Context, s *Session, data map[string]any, 
 	views := make([]activityView, 0, len(rows))
 
 	for _, r := range rows {
-		v := activityView{When: r.At.UTC().Format(activityLayout), Who: who(r), What: describe(r)}
+		v := activityView{When: r.At.UTC().Format(activityLayout), Who: whoFor(r, s.UserID), What: describe(r)}
 		v.Outcome, v.Pill = outcomeLabel(r.Outcome)
 		views = append(views, v)
 	}

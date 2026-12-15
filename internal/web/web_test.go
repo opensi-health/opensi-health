@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -827,5 +828,24 @@ func TestYoungDriftIsNotPutForward(t *testing.T) {
 
 	if !strings.Contains(do(t, w.home, in{}).body, `<section id="drift"`) {
 		t.Fatal("a mature leaderboard is not on the home page")
+	}
+}
+
+// Every account page has a meta description, and sign-in names the Terms and
+// the Privacy policy.
+func TestAccountPagesAreDescribed(t *testing.T) {
+	for name := range pageNames {
+		if pageDescs[name] == "" {
+			t.Errorf("%s has no meta description", name)
+		}
+	}
+
+	page, err := os.ReadFile("../../web/templates/app_signin.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(string(page), `href="/terms"`) || !strings.Contains(string(page), `href="/privacy"`) {
+		t.Error("the sign-in page does not link the Terms and the Privacy policy")
 	}
 }

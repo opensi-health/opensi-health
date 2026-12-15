@@ -676,14 +676,15 @@ func (w *Web) robots(ctx *gofr.Context) (any, error) {
 
 	// The crawlers of answer engines are welcome, and are told so by name: a
 	// crawler that finds its own group reads that group and not the general
-	// one, so the group repeats every rule. /llms.txt is the page written for
-	// them.
+	// one, so each group repeats every rule. Each bot has a group of its own,
+	// so no checker reads a User-agent line as having no rule under it.
+	// /llms.txt is the page written for them.
 	var named strings.Builder
 	for _, bot := range answerCrawlers {
-		named.WriteString("User-agent: " + bot + "\n")
+		named.WriteString("User-agent: " + bot + "\n" + rules + "\n")
 	}
 
-	body := "User-agent: *\n" + rules + "\n" + named.String() + rules + "\nSitemap: " + w.BaseURL + "/sitemap.xml\n"
+	body := "User-agent: *\n" + rules + "\n" + named.String() + "Sitemap: " + w.BaseURL + "/sitemap.xml\n"
 
 	return httpx.Bytes("text/plain; charset=utf-8", []byte(body)), nil
 }
