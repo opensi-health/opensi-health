@@ -5,6 +5,57 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.3 (2026-12-15)
+
+### Changed
+
+- **A figure from once-a-day model calls is no longer called uptime.** A
+  service whose model calls run once an hour or less (Anthropic's daily
+  Haiku check) shows its API endpoint checks as its figures, labelled "API
+  endpoint answered", on its status page, its "is it down" page and the
+  home page. Its pages no longer say "measured with real calls" (I44).
+- **Scheduled maintenance is not a problem.** Maintenance a provider's page
+  announces shows as operational with a "Scheduled maintenance" note. It is
+  not "Degraded", opens no incident and is not counted among the providers
+  with a problem.
+- **Alerts and the weekly email are apart.** "Get alerts" leads to the
+  alerts of your account (`/alerts`, through sign-in). The footer's "Weekly
+  email" leads to the home page's weekly email box, whose button now says
+  "Subscribe".
+- **The drift section waits for data.** The home page's drift section, the
+  header's Drift link and `/drift` in the sitemap appear once 5 models have
+  4 weeks of runs.
+- **The home page says what you get**, in the hero's first sentence.
+- **On a phone the header is one row**: the name and a Menu button. Your
+  account's links are in the menu.
+- **An incident title posted in Chinese** (DeepSeek's page) is shown beside
+  an English line that says what the page reported, not as the row's only
+  words.
+- **The admin page on a phone**: each day's spend folds, with the newest
+  open, and rows that cost nothing are counted, not listed.
+
+### Removed
+
+- The "Give API credits or sponsor a provider" link on the home page and
+  the sponsor sentence on About.
+- The Team plan upsell from the dashboard, the plan refusals and the pricing
+  waitlist: only Pro is sold.
+- The dashboard's second Admin and Sign out buttons; they are in the header.
+  The webhook signing detail moved from the dashboard to
+  `/docs/api#webhooks`.
+
+### Fixed
+
+- `/alerts`, `/account`, `/app/alerts`, `/app/billing` and `/app/settings`
+  no longer answer 404: each leads to its part of the dashboard.
+- `/status`, `/outages`, `/uptime`, `/latency`, `/errors`, `/alternatives`
+  and `/compare` are pages that list what is under them; `/report` goes to
+  `/reports`.
+- Your own actions in the activity log say "You", not your address masked.
+- `/app` and `/admin` have a meta description, and sign-in links the Terms
+  and the Privacy policy.
+- robots.txt gives each answer-engine crawler a group of its own.
+
 ## v0.1.2 (2026-12-15)
 
 ### Fixed
