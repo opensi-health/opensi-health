@@ -49,7 +49,7 @@ var features = []Feature{
 	{
 		FeatureWeeklyEmail, "Weekly email", "The weekly email is coming soon",
 		"Leave your address. When the weekly email starts we send one confirmation link, and nothing more unless you open it.",
-		"", "", "/#alerts",
+		"", "", "/#weekly",
 	},
 	{
 		FeaturePlanPro, "Pro plan", "The Pro plan is coming soon",

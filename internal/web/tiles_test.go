@@ -448,7 +448,7 @@ func TestHeroAsksForAnAlertAddress(t *testing.T) {
 
 	// With alerts live the row sends the visitor to them instead.
 	live := with(t, w, capsMail, w.home, nil)
-	if hero := live[strings.Index(live, `id="hero-alerts"`):]; strings.Contains(hero, `id="waitlist-alerts"`) || !strings.Contains(hero, `<a href="/#alerts" class="tap`) {
+	if hero := live[strings.Index(live, `id="hero-alerts"`):]; strings.Contains(hero, `id="waitlist-alerts"`) || !strings.Contains(hero, `<a href="/alerts" class="tap`) {
 		t.Errorf("with alerts live the row does not link to them, or still shows the waitlist form")
 	}
 

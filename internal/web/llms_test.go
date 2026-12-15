@@ -87,17 +87,19 @@ func TestLLMSTxtListsEveryServiceWithItsAnswer(t *testing.T) {
 	}
 }
 
-// robots.txt welcomes the crawlers of answer engines by name. A crawler that
-// finds its own group does not read the general one, so the named group must
-// carry every rule the general group has.
+// robots.txt welcomes the crawlers of answer engines by name, each in a group
+// of its own. A crawler that finds its own group does not read the general
+// one, so every named group must carry every rule the general group has.
 func TestRobotsNamesTheAnswerCrawlersWithEveryRule(t *testing.T) {
 	w, _ := seoSite(t)
 
 	body := do(t, w.robots, in{}).body
 
+	bots := []string{"GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Perplexity-User", "Google-Extended"}
+
 	groups := strings.Split(strings.TrimSpace(strings.Split(body, "\nSitemap:")[0]), "\n\n")
-	if len(groups) != 2 {
-		t.Fatalf("%d groups, want the general one and the named one:\n%s", len(groups), body)
+	if len(groups) != 1+len(bots) {
+		t.Fatalf("%d groups, want the general one and one per crawler:\n%s", len(groups), body)
 	}
 
 	rules := func(g string) string {
@@ -112,13 +114,14 @@ func TestRobotsNamesTheAnswerCrawlersWithEveryRule(t *testing.T) {
 		return strings.Join(out, "\n")
 	}
 
-	if rules(groups[0]) != rules(groups[1]) || !strings.Contains(rules(groups[1]), "Disallow: /admin") {
-		t.Errorf("the named group does not carry the rules of the general one:\n%s", body)
-	}
+	for i, bot := range bots {
+		g := groups[1+i]
+		if !strings.HasPrefix(g, "User-agent: "+bot+"\n") || strings.Count(g, "User-agent:") != 1 {
+			t.Errorf("group %d is not %s's own:\n%s", 1+i, bot, g)
+		}
 
-	for _, bot := range []string{"GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Perplexity-User", "Google-Extended"} {
-		if !strings.Contains(groups[1], "User-agent: "+bot+"\n") {
-			t.Errorf("robots.txt does not name %s", bot)
+		if rules(g) != rules(groups[0]) || !strings.Contains(rules(g), "Disallow: /admin") {
+			t.Errorf("%s's group does not carry the rules of the general one:\n%s", bot, g)
 		}
 	}
 

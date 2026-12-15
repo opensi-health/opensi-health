@@ -333,18 +333,23 @@ func (p *Page) Can(feature string) bool { return p.caps != nil && p.caps.Live(fe
 // key, which it then stores.
 func (p *Page) KeepsKeys() bool { return p.caps != nil && p.caps.KeepsKeys() }
 
+// DriftReady reports whether the drift leaderboard is put forward: linked
+// from the header and shown on the home page (driftReady).
+func (p *Page) DriftReady() bool { return p.S != nil && driftReady(p.S) }
+
 // AlertsBox reports whether the home page has its #alerts section: the box
 // about the weekly email and alerts. It is there while one of the two works;
 // a box that only says "coming soon" twice is left out.
 func (p *Page) AlertsBox() bool { return p.Can("alerts") || p.Can("weekly_email") }
 
 // AlertsHref is where "Get alerts" leads from this page. With alerts live it
-// is the home page's box. While they are coming soon it is where an address
+// is the alerts of the dashboard (/alerts), through sign-in, never the
+// weekly email's form. While they are coming soon it is where an address
 // is taken: the waitlist with this page's service, or the hero's form.
 func (p *Page) AlertsHref() string {
 	switch {
 	case p.Can("alerts"):
-		return "/#alerts"
+		return "/alerts"
 	case p.Service != "":
 		return "/waitlist?feature=alerts&service=" + p.Service
 	}
@@ -352,12 +357,13 @@ func (p *Page) AlertsHref() string {
 	return "/#hero-alerts"
 }
 
-// WeeklyHref is where the footer's "Weekly email" leads: the home page's box,
+// WeeklyHref is where the footer's "Weekly email" leads: the home page's
+// weekly email box (#weekly),
 // where the address is taken, while the weekly email is sent; while it is
 // coming soon, its own waitlist, never the alerts form.
 func (p *Page) WeeklyHref() string {
 	if p.Can("weekly_email") {
-		return "/#alerts"
+		return "/#weekly"
 	}
 
 	return "/waitlist?feature=weekly_email"
@@ -657,7 +663,7 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		title = titled(n)
 	}
 
-	p := w.page(title, "", httpx.From(ctx).Path)
+	p := w.page(title, pageDescs[name], httpx.From(ctx).Path)
 	p.D = data
 	p.Nav = "app"
 
@@ -730,6 +736,7 @@ func (w *Web) Register(app *gofr.App) {
 	app.GET("/compare/{a}-vs-{b}", w.compare)
 	app.GET("/fastest-llm-api", w.fastest)
 	w.registerFamilies(app)
+	w.registerHubs(app)
 	app.GET("/drift", w.drift)
 	app.GET("/reports", w.report)
 	app.GET("/reports/{month}", w.report)
@@ -779,6 +786,14 @@ func sortedKeys[V any](m map[string]V) []string {
 // PageName is the name an account page carries in its title when the handler
 // gave none: a tab then says which page it is.
 func PageName(template string) string { return pageNames[template] }
+
+// pageDescs is the meta description of an account page. The pages are not
+// indexed, but a shared link and a browser's history still show it.
+var pageDescs = map[string]string{
+	"app_signin":      "Sign in to OpenSI Health to choose the Super Intelligence services you get alerts for.",
+	"app_signin_sent": "We emailed you a sign-in link for OpenSI Health.",
+	"app_dashboard":   "Your OpenSI Health alerts, channels, API keys, checks of your own calls and plan.",
+}
 
 var pageNames = map[string]string{
 	"app_signin":      "Sign in",

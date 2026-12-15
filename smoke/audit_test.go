@@ -47,7 +47,7 @@ func TestAuditLogActivity(t *testing.T) {
 	m := open(t)
 	m.signIn(member)
 
-	if got := m.activity(); len(got) != 1 || !strings.HasSuffix(got[0], masked(member)+" Signed in with a sign-in link. Done") {
+	if got := m.activity(); len(got) != 1 || !strings.HasSuffix(got[0], " You Signed in with a sign-in link. Done") {
 		fatalf(t, "/app after the first sign-in: the activity is %q, want the sign-in alone", got)
 	}
 
@@ -136,8 +136,9 @@ func TestAuditLogActivity(t *testing.T) {
 			failf(t, "/app Activity row %d does not start with a UTC time: %q", i+1, row)
 		}
 
-		if !strings.HasSuffix(row, " "+masked(owner)+" "+want[i]) {
-			failf(t, "/app Activity row %d:\n got %q\nwant it to end %q", i+1, row, masked(owner)+" "+want[i])
+		// The viewer's own actions read "You", never their own address masked.
+		if !strings.HasSuffix(row, " You "+want[i]) {
+			failf(t, "/app Activity row %d:\n got %q\nwant it to end %q", i+1, row, "You "+want[i])
 		}
 	}
 
@@ -187,7 +188,7 @@ func TestAuditLogActivity(t *testing.T) {
 	}
 
 	mine := m.activity()
-	if len(mine) != 1 || !strings.HasSuffix(mine[0], " "+masked(member)+" Switched to this team. Done") {
+	if len(mine) != 1 || !strings.HasSuffix(mine[0], " You Switched to this team. Done") {
 		failf(t, "/app as a member of the owner's team: the activity is %q, want the switch alone", mine)
 	}
 
@@ -240,7 +241,7 @@ func TestAuditLogActivity(t *testing.T) {
 		}
 
 		for _, row := range z.activity() {
-			if !strings.Contains(row, masked(stranger)) {
+			if !strings.Contains(row, " You ") {
 				failf(t, "%s as another customer: a row that is not theirs: %q", path, row)
 			}
 		}

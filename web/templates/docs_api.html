@@ -25,6 +25,8 @@
 <p>A request over quota answers <code>429</code>. Minute figures are kept for a shorter time than hourly and daily ones, whatever the plan. Times are RFC 3339 in UTC. Errors use the shape <code>{"error":{"message":"…"}}</code>.</p>
 <h2>Badges and widgets</h2>
 <p>No key needed: <code>/badge/{slug}.svg</code> for a README, <code>/embed/{slug}</code> for an iframe, <a href="/rss/incidents.xml">/rss/incidents.xml</a> for a feed of every incident, and <code>/rss/{slug}.xml</code> for one provider's. The badge is an image only: the snippet on each status page wraps it in a link back to that page.</p>
+<h2 id="webhooks">Webhook alerts</h2>
+<p>An alert sent to a webhook is a JSON <code>POST</code> signed with the secret you gave: <code>X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>, where the timestamp is the <code>X-OpenSI-Timestamp</code> header and the HMAC is SHA-256 in hex. Compare the two in constant time, and refuse a timestamp more than a few minutes old.</p>
 </div>
 </main>
 {{end}}

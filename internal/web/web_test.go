@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -625,7 +626,7 @@ func TestEntryPointsWithNothingBehindThemAreHidden(t *testing.T) {
 		t.Fatalf("home = %d", code)
 	}
 
-	for _, gone := range []string{`href="/drift"`, "Quality drift", ">—<", "We notice first", "What is quality drift?", "Yes. Pro and Team plans", "Not monitored", "yet.", ">Sign in<", `id="alerts"`, `id="pricing"`} {
+	for _, gone := range []string{`href="/drift"`, "Quality drift", ">—<", "We notice first", "What is quality drift?", "Yes. Pro and Team plans", "Not monitored", "yet.", ">Sign in<", `id="weekly"`, `id="pricing"`} {
 		if strings.Contains(home, gone) {
 			t.Errorf("home still shows %q", gone)
 		}
@@ -783,5 +784,68 @@ func TestHomeGridIsSplitByHowProvidersWereMeasured(t *testing.T) {
 	// Nothing through a gateway: no section at all.
 	if route, _, direct = routes([]*engine.Service{groq}, ""); route != nil || len(direct) != 1 {
 		t.Errorf("direct only: route = %+v, direct = %d", route, len(direct))
+	}
+}
+
+// matureDrift gives the fixture a drift leaderboard that is put forward:
+// driftModels models with driftWeeks weeks of runs each.
+func matureDrift(t *testing.T, w *Web, now time.Time) {
+	t.Helper()
+
+	scores := map[uint32]engine.DriftScore{}
+
+	for _, v := range w.Engine.Snapshot().Services {
+		for _, m := range v.Models {
+			if m.Via == "" && m.Present() && !v.Def.HideComparisons && len(scores) < driftModels {
+				scores[m.Monitor.ID] = engine.DriftScore{Score: 88.4, Avg14: 92.5, Delta: -4.1, Trend: []float64{92, 93, 92.5, 88.4},
+					At: now, First: now.Add(-(driftWeeks*7 + 1) * 24 * time.Hour)}
+			}
+		}
+	}
+
+	w.Engine.SetDrift(scores)
+	w.Engine.Build(now)
+
+	if !driftReady(w.Engine.Snapshot()) {
+		t.Fatalf("the fixture has %d models to give drift to, want %d", len(scores), driftModels)
+	}
+
+	w.mu.Lock()
+	w.cache = map[string]cached{}
+	w.mu.Unlock()
+}
+
+// One model's drift, or a few days of it, is not put forward: the home page
+// has no drift section and the sitemap no /drift.
+func TestYoungDriftIsNotPutForward(t *testing.T) {
+	w, now := site(t)
+
+	if driftReady(w.Engine.Snapshot()) || strings.Contains(do(t, w.home, in{}).body, `<section id="drift"`) {
+		t.Fatal("the fixture's one model of drift is put forward")
+	}
+
+	matureDrift(t, w, now)
+
+	if !strings.Contains(do(t, w.home, in{}).body, `<section id="drift"`) {
+		t.Fatal("a mature leaderboard is not on the home page")
+	}
+}
+
+// Every account page has a meta description, and sign-in names the Terms and
+// the Privacy policy.
+func TestAccountPagesAreDescribed(t *testing.T) {
+	for name := range pageNames {
+		if pageDescs[name] == "" {
+			t.Errorf("%s has no meta description", name)
+		}
+	}
+
+	page, err := os.ReadFile("../../web/templates/app_signin.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(string(page), `href="/terms"`) || !strings.Contains(string(page), `href="/privacy"`) {
+		t.Error("the sign-in page does not link the Terms and the Privacy policy")
 	}
 }

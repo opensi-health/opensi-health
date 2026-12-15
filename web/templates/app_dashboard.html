@@ -10,11 +10,6 @@
 
   <div class="row">
     <span class="muted">Signed in as <span class="mono">{{.Session.Email}}</span></span>
-    {{if .Admin}}<a class="btn-ghost" href="/admin">Admin</a>{{end}}
-    <form method="post" action="/signout">
-      <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <button class="btn-ghost" type="submit">Sign out</button>
-    </form>
   </div>
 
   {{if .Error}}<p class="notice notice-warn" role="alert">{{.Error}}</p>{{end}}
@@ -193,7 +188,7 @@
         <span class="muted">Email goes to {{.Session.Email}}. Slack and webhooks are part of Pro.</span>
       </div>
       {{if not .CanStore}}<p class="notice notice-warn">{{.NoKey}}</p>{{end}}
-      <p class="muted">URLs and secrets are stored encrypted and are never shown again. Webhooks are signed: <span class="mono">X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</span>, where the timestamp is the <span class="mono">X-OpenSI-Timestamp</span> header and the HMAC is SHA-256 in hex.</p>
+      <p class="muted">URLs and secrets are stored encrypted and are never shown again. Webhooks are signed with your secret: <a href="/docs/api#webhooks">how to check a signature</a>.</p>
     </form>
     {{end}}
   </section>
@@ -248,7 +243,7 @@
     {{end}}
 
     {{if not .HasProbes}}
-    <p class="notice">Checks of your own calls are part of Pro (5) and Team (15).{{with .Caps}}{{if not (.Live "private_probes")}} Paid plans are coming soon. <a href="/waitlist?feature=private_probes">Join the waitlist</a>{{end}}{{end}}</p>
+    <p class="notice">Checks of your own calls are part of Pro ({{.ProProbes}}).{{with .Caps}}{{if not (.Live "private_probes")}} Paid plans are coming soon. <a href="/waitlist?feature=private_probes">Join the waitlist</a>{{end}}{{end}}</p>
     {{else}}
     <form method="post" action="/app/checks" class="stack">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -368,7 +363,7 @@
       <button class="btn" type="submit">Create API key</button>
     </form>
     {{else}}
-    <p class="notice">API keys are part of Pro (10,000 calls a month) and Team (200,000).{{with .Caps}}{{if not (.Live "api")}} Paid plans are coming soon. <a href="/waitlist?feature=api">Join the waitlist</a>{{end}}{{end}}</p>
+    <p class="notice">API keys are part of Pro ({{.ProCalls}} calls a month).{{with .Caps}}{{if not (.Live "api")}} Paid plans are coming soon. <a href="/waitlist?feature=api">Join the waitlist</a>{{end}}{{end}}</p>
     {{end}}
   </section>
 

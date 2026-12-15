@@ -98,7 +98,7 @@ func TestComingSoon(t *testing.T) {
 	// The box about the weekly email is not on the page, and nothing leads to
 	// it. The footer's Weekly email says it is coming soon and leads to its
 	// own waitlist.
-	if p.has("#alerts") || p.has(`a[href="/#alerts"]`) || p.has(`nav[aria-label="Footer"] a[href="/#hero-alerts"]`) ||
+	if p.has("#weekly") || p.has(`a[href="/alerts"]`) || p.has(`nav[aria-label="Footer"] a[href="/#hero-alerts"]`) ||
 		p.str(`(document.querySelector('nav[aria-label="Footer"] a[href="/waitlist?feature=weekly_email"]') || {textContent: ""}).textContent.trim()`) != "Weekly email (coming soon)" {
 		failf(t, "/: the #alerts box is shown, or a link still leads to it, or the footer's Weekly email is not marked coming soon with its own waitlist")
 	}
@@ -244,7 +244,7 @@ func TestComingSoon(t *testing.T) {
 			continue
 		}
 
-		if p.has(`main a[href="/signin"]`) || p.has(`main a[href="/#alerts"]`) {
+		if p.has(`main a[href="/signin"]`) || p.has(`main a[href="/alerts"]`) {
 			failf(t, "%s: still links to a sign-in or a newsletter form that cannot work", name)
 		}
 
@@ -350,7 +350,7 @@ func TestComingSoon(t *testing.T) {
 			failf(t, "%s: the alerts bar reads %q, want it to say alerts aren\u2019t live yet", c.path, p.text(".service-alerts"))
 		}
 
-		if p.has(`main a[href="/signin"]`) || p.has(`a[href="/#alerts"]`) || p.has(`a[href="/waitlist?feature=alerts"]`) {
+		if p.has(`main a[href="/signin"]`) || p.has(`a[href="/alerts"]`) || p.has(`a[href="/waitlist?feature=alerts"]`) {
 			failf(t, "%s: a link leads to a sign-in, to a box that is not there, or to the alerts waitlist without its service", c.path)
 		}
 
@@ -400,11 +400,11 @@ func TestComingSoon(t *testing.T) {
 	const soon = "Coming soon — join the waitlist"
 
 	got := p.str(`[...document.querySelectorAll("main a.mt-auto, main #paid-soon a")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
-	if want := soon + "=/waitlist?feature=signin | Join the waitlist=/waitlist?feature=plan_team"; got != want {
+	if want := soon + "=/waitlist?feature=signin | Join the waitlist=/waitlist?feature=plan_pro"; got != want {
 		failf(t, "/pricing: the plan buttons are %q, want %q", got, want)
 	}
 
-	if p.has(`main a[href="/waitlist?feature=plan_pro"]`) || p.has(`main a[href^="/app/billing/checkout"]`) {
+	if p.has(`main a.mt-auto[href^="/waitlist?feature=plan_"]`) || p.has(`main a[href^="/app/billing/checkout"]`) {
 		failf(t, "/pricing: a card for a paid plan is still offered although none can be bought")
 	}
 
@@ -416,15 +416,15 @@ func TestComingSoon(t *testing.T) {
 	p.shot("coming soon: /pricing at 1280")
 
 	for feature, c := range map[string][2]string{
-		"signin":    {`main a.mt-auto[href="/waitlist?feature=signin"]`, "Sign-in is coming soon"},
-		"plan_team": {`main #paid-soon a[href="/waitlist?feature=plan_team"]`, "The Team plan is coming soon"},
+		"signin":   {`main a.mt-auto[href="/waitlist?feature=signin"]`, "Sign-in is coming soon"},
+		"plan_pro": {`main #paid-soon a[href="/waitlist?feature=plan_pro"]`, "The Pro plan is coming soon"},
 	} {
 		p.goTo("/pricing")
 		p.see("/pricing button "+feature, p.clickThrough("/pricing button "+feature, c[0]), 200, c[1])
 	}
 
-	// The Pro plan's own waitlist page is still there for a link that names it.
-	p.see("/waitlist?feature=plan_pro", p.goTo("/waitlist?feature=plan_pro"), 200, "The Pro plan is coming soon")
+	// The Team plan's own waitlist page is still there for a link that names it.
+	p.see("/waitlist?feature=plan_team", p.goTo("/waitlist?feature=plan_team"), 200, "The Team plan is coming soon")
 
 	p.goTo("/")
 
@@ -622,13 +622,13 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 	p.see("/", p.goTo("/"), 200, "")
 
 	nav := p.str(`[...document.querySelectorAll("header a")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
-	for _, want := range []string{"Sign in=/signin", "Get alerts=/#alerts", "Pricing=/pricing"} {
+	for _, want := range []string{"Sign in=/signin", "Get alerts=/alerts", "Pricing=/pricing"} {
 		if !strings.Contains(nav, want) {
 			failf(t, "/ header: %q, want it to carry %q", nav, want)
 		}
 	}
 
-	if !p.has(`#alerts form[action="/newsletter"]`) || p.has(`form[action="/waitlist"]`) || p.has(`a[href^="/waitlist"]`) ||
+	if !p.has(`#weekly form[action="/newsletter"]`) || p.has(`form[action="/waitlist"]`) || p.has(`a[href^="/waitlist"]`) ||
 		strings.Contains(p.body(), "coming soon") {
 		failf(t, "/: want the newsletter form and no waitlist, no \"coming soon\"")
 	}
@@ -636,7 +636,7 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 	for path, sel := range map[string]string{
 		"/status/" + s.slug:       `main a.btn[href="/signin"]`,
 		"/is-" + s.slug + "-down": `main ol a[href="/signin"]`,
-		"/incidents":              `main a[href="/#alerts"]`,
+		"/incidents":              `main a[href="/alerts"]`,
 		"/docs/api":               `main a[href="/app#keys"]`,
 		"/signin":                 `main form[action="/signin"]`,
 	} {

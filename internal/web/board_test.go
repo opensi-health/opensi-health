@@ -244,7 +244,7 @@ func boardPart(body, id string) string {
 
 	end := len(body)
 
-	for _, next := range []string{`id="down-now"`, `id="earlier"`, `id="watched"`, `id="board-give"`, "</section>"} {
+	for _, next := range []string{`id="down-now"`, `id="earlier"`, `id="watched"`, "</section>"} {
 		if i := strings.Index(body, next); i >= 0 && i < end {
 			end = i
 		}
@@ -469,8 +469,9 @@ func TestHomeBoardWithNothingDown(t *testing.T) {
 	all := len(tiles)
 
 	mustHave(t, "board", board, ">What is down right now</h2>", fmt.Sprintf("Nothing is down. %d of %d providers are operational.", all, all),
-		fmt.Sprintf(`<a href="/tools" class="tap text-[15px] no-underline">All %d providers →</a>`, all), `href="/contribute"`)
-	mustLack(t, "board", board, `id="down-now"`)
+		fmt.Sprintf(`<a href="/tools" class="tap text-[15px] no-underline">All %d providers →</a>`, all))
+	// The board asks for no money: no credits or sponsor link.
+	mustLack(t, "board", board, `id="down-now"`, `href="/contribute"`, "sponsor")
 
 	// The hero counts the same providers.
 	if want := fmt.Sprintf("%d of %d providers operational", all, all); !strings.Contains(w.hero(s, now).Sub, want) {

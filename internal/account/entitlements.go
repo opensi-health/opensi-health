@@ -190,7 +190,7 @@ func CanAddPrivateProbe(p Plan, current int) error {
 	}
 
 	if l.PrivateProbes == 0 {
-		return refuse("The %s plan does not include private probes. Upgrade to Pro for %d, or Team for %d.", Name(p), LimitsFor(Pro).PrivateProbes, LimitsFor(Team).PrivateProbes)
+		return refuse("The %s plan does not include private probes. Upgrade to Pro for %d.", Name(p), LimitsFor(Pro).PrivateProbes)
 	}
 
 	return refuse("The %s plan includes %s. Upgrade for more.", Name(p), quantity(l.PrivateProbes, "private probe", "private probes"))
@@ -209,8 +209,9 @@ func CanAddSeat(p Plan, current int) error {
 		return nil
 	}
 
+	// Only Pro is sold: a plan with more seats is arranged by contact.
 	if l.Seats == 1 {
-		return refuse("The %s plan has a single seat. Upgrade to Team for %s.", Name(p), quantity(LimitsFor(Team).Seats, "seat", "seats"))
+		return refuse("The %s plan has a single seat. Contact us for more seats.", Name(p))
 	}
 
 	return refuse("The %s plan includes %s. Contact us for more.", Name(p), quantity(l.Seats, "seat", "seats"))

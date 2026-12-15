@@ -244,7 +244,12 @@
   .tap { @apply inline-flex min-h-[44px] items-center; }
   @media (max-width: 760px) {
     .navlinks { display: none; }
+    /* One row on a phone: the name and the Menu button. The account links
+       are in the menu, which opens below the row over the page. */
+    .site-header { position: relative; flex-wrap: nowrap !important; }
+    .site-actions { display: none !important; }
     .mobile-nav { display: block; }
+    .mobile-nav > nav { position: absolute; left: 16px; right: 16px; top: 100%; z-index: 50; box-shadow: 0 12px 32px rgb(23 38 42 / 0.12); }
     h1, .h1 { font-size: 36px !important; line-height: 1.12 !important; }
     .hero-title { font-size: 44px !important; }
     .answer { font-size: 40px !important; }

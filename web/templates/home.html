@@ -73,7 +73,7 @@
      the board. Its id stays, so the header's link still lands on it. */}}
 <div id="hero-alerts" class="flex w-full scroll-mt-6 flex-wrap items-center gap-x-4 gap-y-2 rounded-3xl border border-line bg-surface p-7 text-left shadow-card">
 <div class="flex min-w-[220px] flex-1 flex-col gap-0.5"><span class="font-head text-[19px] font-medium text-ink">Know before your users do.</span><span class="text-[14px] leading-snug text-sub">{{if .Can "alerts"}}Get an email when a provider goes down.{{else}}Get an email when a provider goes down. Alerts are being built now; people on this list get them first.{{end}}</span></div>
-{{if .Can "alerts"}}<a href="/#alerts" class="tap text-[15px] font-medium no-underline">Get alerts →</a>{{else}}{{template "alerts-form" dict "Source" "/" "Label" "Email me when it is down" "Filled" true}}{{end}}
+{{if .Can "alerts"}}<a href="/alerts" class="tap text-[15px] font-medium no-underline">Get alerts →</a>{{else}}{{template "alerts-form" dict "Source" "/" "Label" "Email me when it is down" "Filled" true}}{{end}}
 </div>
 
 {{if $d.Recent}}
@@ -214,11 +214,11 @@
      works. While both are coming soon the hero's form is where an address
      is taken, and nothing links to this box. */}}
 {{if .AlertsBox}}
-<section id="alerts" class="wrap grid gap-4 py-10" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr))">
+<section id="weekly" class="wrap grid gap-4 py-10" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr))">
 <div class="flex flex-col gap-[18px] rounded-3xl border border-line bg-surface p-8">
 <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2F6B5E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
-<h2 class="m-0 font-head text-[28px] font-medium">A quiet heads-up, only when it matters</h2>
-<p class="m-0 text-base leading-relaxed text-ink-3">{{if $.Can "weekly_email"}}Free alerts for 3 services and a gentle weekly digest. No noise, unsubscribe any time.{{else}}{{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.{{end}}</p>
+<h2 class="m-0 font-head text-[28px] font-medium">The weekly email</h2>
+<p class="m-0 text-base leading-relaxed text-ink-3">{{if $.Can "weekly_email"}}Once a week: which providers had problems, and for how long. Unsubscribe any time.{{else}}{{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.{{end}}</p>
 {{if $d.Subscribed}}
 <div class="notice notice-ok" role="status">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F5A40" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>
@@ -228,9 +228,9 @@
 <form method="post" action="/newsletter" class="flex flex-wrap gap-2.5">
 <label for="alert-email" class="sr">Email address</label>
 <input id="alert-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="min-h-[52px] flex-[1_1_220px] rounded-full border border-line bg-ground px-5 text-base text-ink" style="font-family: inherit">
-<button type="submit" class="min-h-[52px] cursor-pointer rounded-full border-0 bg-accent px-6 text-base font-medium text-white" style="font-family: inherit">Get free alerts</button>
+<button type="submit" class="min-h-[52px] cursor-pointer rounded-full border-0 bg-accent px-6 text-base font-medium text-white" style="font-family: inherit">Subscribe</button>
 </form>
-{{if $.Can "alerts"}}<p class="m-0 flex flex-wrap items-center gap-x-1.5 text-sm text-sub"><span>This form is the weekly email.</span><span>For an alert the moment a service changes,</span><a href="/signin" class="tap no-underline">sign in and choose your services</a></p>{{end}}
+{{if $.Can "alerts"}}<p class="m-0 flex flex-wrap items-center gap-x-1.5 text-sm text-sub"><span>This form is the weekly email.</span><span>For an alert the moment a service changes,</span><a href="/alerts" class="tap no-underline">set up alerts</a></p>{{end}}
 {{else}}
 {{template "waitlist-form" dict "Feature" "weekly_email" "Source" "/"}}
 {{end}}
@@ -285,6 +285,5 @@
 </div>
 <a href="/tools" class="tap text-[15px] no-underline">{{.AllLink}}</a>
 </div>{{end}}
-<p id="board-give" class="m-0 text-[14px] text-sub">We call a provider ourselves only where we can pay for the calls. <a href="/contribute" class="no-underline">Give API credits or sponsor a provider →</a></p>
 </section>
 {{end}}

@@ -109,3 +109,57 @@ func TestI33CallsThatStoppedForWeeksAreCountedByTheDaysTheyRan(t *testing.T) {
 		t.Error("Reach = false: 21 days of calls were called uptime over 60 days of endpoint checks")
 	}
 }
+
+// I44: model calls made once a day are a handful of samples, not a day's
+// uptime. While endpoint checks run, a service whose every call is sparse
+// shows its endpoint figures, named "API endpoint answered"; its model pages
+// still show the calls. Calls every few minutes keep the uptime figure.
+func TestI44DailyCallsAreNotUptime(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		every time.Duration
+		live  bool
+		reach bool
+	}{
+		{"a daily call beside endpoint checks", 24 * time.Hour, true, true},
+		{"an hourly call beside endpoint checks", time.Hour, true, true},
+		{"a call every 5 minutes beside endpoint checks", 5 * time.Minute, true, false},
+		{"a daily call with no endpoint checks", 24 * time.Hour, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			h := f.eng.History()
+			small := f.monitor("acme", catalog.ModeInference, "small")
+			live := f.monitor("acme", catalog.ModeLiveness, "")
+			small.Every = tc.every
+
+			for d := f.now.Add(-60 * 24 * time.Hour).Truncate(24 * time.Hour); d.Before(f.now); d = d.Add(24 * time.Hour) {
+				h.Load(small.ID, Grain1d, Bucket{At: d, N: 1, OK: 1})
+
+				if tc.live {
+					h.Load(live.ID, Grain1d, Bucket{At: d, N: 288, OK: 288})
+				}
+			}
+
+			// The last day as a restart loads it: hours, and minutes.
+			for at := f.now.Add(-24 * time.Hour).Truncate(time.Hour); at.Before(f.now); at = at.Add(time.Hour) {
+				h.Load(small.ID, Grain1h, Bucket{At: at, N: 1, OK: 1})
+				h.AddMinute(small.ID, Bucket{At: at, N: 1, OK: 1, P50: 300, P95: 320})
+
+				if tc.live {
+					h.Load(live.ID, Grain1h, Bucket{At: at, N: 12, OK: 12})
+					h.AddMinute(live.ID, Bucket{At: at, N: 1, OK: 1, P50: 80, P95: 90})
+				}
+			}
+
+			v := f.eng.Build(f.now).Service("acme")
+			if !v.HasUptime {
+				t.Fatal("no figure at all")
+			}
+
+			if v.Reach != tc.reach {
+				t.Errorf("Reach = %v, want %v", v.Reach, tc.reach)
+			}
+		})
+	}
+}

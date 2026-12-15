@@ -144,7 +144,7 @@ func TestComputeLeavesOutOurOwnFailures(t *testing.T) {
 func TestOfficialStatus(t *testing.T) {
 	for state, want := range map[string]status.Status{
 		probe.OfficialOperational: status.Operational, probe.OfficialDegraded: status.Degraded,
-		probe.OfficialMaintenance: status.Degraded, probe.OfficialPartial: status.Partial,
+		probe.OfficialMaintenance: status.Operational, probe.OfficialPartial: status.Partial,
 		probe.OfficialMajor: status.Major, probe.OfficialUnknown: status.NoData, "": status.NoData,
 	} {
 		if got := OfficialStatus(state); got != want {
@@ -546,5 +546,28 @@ func TestCheckNameSaysWhatWasCalled(t *testing.T) {
 		if got := checkName(&tc.m); got != tc.want {
 			t.Errorf("checkName(%+v) = %q, want %q", tc.m, got, tc.want)
 		}
+	}
+}
+
+// Scheduled maintenance on a provider's page is planned work, not a problem:
+// the service is operational, the view says maintenance is running, and no
+// incident opens.
+func TestScheduledMaintenanceIsNotAProblem(t *testing.T) {
+	f := newFixture(t)
+	f.official("acme", probe.OfficialMaintenance, f.now.Add(-time.Hour))
+
+	v := f.eng.Build(f.now).Service("acme")
+	if v.Status != status.Operational || v.Official != status.Operational || !v.Maintenance {
+		t.Fatalf("status %s, official %s, maintenance %v; want operational with maintenance noted", v.Status.Label(), v.Official.Label(), v.Maintenance)
+	}
+
+	if v.Open != nil {
+		t.Fatalf("maintenance opened an incident: %+v", v.Open)
+	}
+
+	f.official("acme", probe.OfficialDegraded, f.now.Add(-time.Hour))
+
+	if v := f.eng.Build(f.now).Service("acme"); v.Status != status.Degraded || v.Maintenance {
+		t.Fatalf("a degraded page: status %s, maintenance %v", v.Status.Label(), v.Maintenance)
 	}
 }

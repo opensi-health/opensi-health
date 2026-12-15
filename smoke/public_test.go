@@ -472,7 +472,7 @@ func TestUnknownPathIsAStyledPage(t *testing.T) {
 	need(t)
 	p := open(t)
 
-	for _, path := range []string{"/no-such-page", "/app/no-such-page", "/status"} {
+	for _, path := range []string{"/no-such-page", "/app/no-such-page", "/status/no-such-provider/x/y"} {
 		st := p.goTo(path)
 		p.page("not found " + path)
 		if st != 404 {
@@ -484,5 +484,34 @@ func TestUnknownPathIsAStyledPage(t *testing.T) {
 		}
 
 		p.clean(path, "HTTP 404")
+	}
+}
+
+// The addresses people type or guess for a part of their account lead to
+// that part of the dashboard, never to a 404; with nobody signed in /app goes
+// on to the sign-in page.
+func TestAccountAddressesLeadToTheDashboard(t *testing.T) {
+	for path, want := range map[string]string{
+		"/alerts": "/app#alerts", "/account": "/app", "/app/alerts": "/app#alerts",
+		"/app/billing": "/app#billing", "/app/settings": "/app#team",
+	} {
+		a := call(t, "GET", path, nil, nil)
+		if a.Status/100 != 3 || a.Location != want {
+			failf(t, "GET %s = %d to %q, want a redirect to %s", path, a.Status, a.Location, want)
+		}
+	}
+}
+
+// The top of each family of pages is a list, not a 404; /report goes to the
+// reports.
+func TestHubsAnswer(t *testing.T) {
+	for _, path := range []string{"/status", "/outages", "/uptime", "/latency", "/errors", "/alternatives", "/compare"} {
+		if a := call(t, "GET", path, nil, nil); a.Status != 200 || !strings.Contains(a.Body, "<h1") {
+			failf(t, "GET %s = %d, want a page with a heading", path, a.Status)
+		}
+	}
+
+	if a := call(t, "GET", "/report", nil, nil); a.Status != 301 || a.Location != "/reports" {
+		failf(t, "GET /report = %d to %q, want 301 to /reports", a.Status, a.Location)
 	}
 }

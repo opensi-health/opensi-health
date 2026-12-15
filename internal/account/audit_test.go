@@ -721,7 +721,7 @@ func TestActivityOwnerAndMember(t *testing.T) {
 	for _, want := range []string{
 		`Created the API key "ada's key".`, `Created the API key "bob's key".`, "The plan changed.", "OpenSI Health",
 		"Tried to revoke an API key. It was refused.", "Tried to add a private probe. It failed on our side.",
-		"b***@example.com", "a***@example.com", "What was done in this team, and what was refused.",
+		"b***@example.com", "<td>You</td>", "What was done in this team, and what was refused.",
 		"Times are UTC.", "Rows are kept for 365 days.", "Done", "Refused", "Failed", "UTC",
 	} {
 		if !strings.Contains(owner, want) {
@@ -1569,6 +1569,17 @@ func TestAuditWording(t *testing.T) {
 		if got := who(r); got != want {
 			t.Errorf("who(%+v) = %q, want %q", r, got, want)
 		}
+	}
+
+	// The viewer's own actions are theirs, not a masked address; another
+	// member's stay masked.
+	mine := store.AuditRow{ActorUserID: 4, ActorEmail: "ada@example.com"}
+	if got := whoFor(mine, 4); got != "You" {
+		t.Errorf("the viewer's own action reads %q, want You", got)
+	}
+
+	if got := whoFor(mine, 5); got != "a***@example.com" {
+		t.Errorf("another member's action reads %q, want the masked address", got)
 	}
 }
 

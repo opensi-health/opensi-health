@@ -184,7 +184,7 @@ func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 		hero := unbroken(p.text("section.hero"))
 		at := -1
 
-		for _, want := range []string{"Is ChatGPT, Claude or Cursor down?", "Every status in one place.", "OpenSI Health is the health check for Super Intelligence providers.", "Know before your users do."} {
+		for _, want := range []string{"Is ChatGPT, Claude or Cursor down?", "Every status in one place.", "See in one look whether the Super Intelligence providers you use are working, and what is wrong when one is not.", "Know before your users do."} {
 			i := strings.Index(hero, want)
 			if i < 0 || i < at {
 				failf(t, "/ at %s: the hero lost %q, or its place", vp, want)
@@ -211,7 +211,14 @@ func TestUXSignedInHeaderFitsAPhone(t *testing.T) {
 			failf(t, "/ signed in at %s: the page scrolls sideways by %vpx", vp, over)
 		}
 
-		for _, sel := range []string{`header a[href="/app"]`, `header form[action="/signout"] button`} {
+		// On a phone the account's links are in the menu.
+		sels := []string{`header .site-actions a[href="/app"]`, `header .site-actions form[action="/signout"] button`}
+		if vp == "390" {
+			p.str(`(document.querySelector("header details.mobile-nav").open = true, "ok")`)
+			sels = []string{`header .mobile-nav a[href="/app"]`, `header .mobile-nav form[action="/signout"] button`}
+		}
+
+		for _, sel := range sels {
 			if h := p.num(`document.querySelector(` + q(sel) + `).getBoundingClientRect().height`); h < 44 {
 				failf(t, "/ signed in at %s: %s is %vpx tall", vp, sel, h)
 			}
@@ -461,13 +468,13 @@ func TestUXAlertsBoxLeadsToServiceAlerts(t *testing.T) {
 	atBoth(t, func(t *testing.T, p *tab, vp string) {
 		p.see("/", p.goTo("/"), 200, "")
 
-		const link = `#alerts a[href="/signin"]`
+		const link = `#weekly a[href="/alerts"]`
 
 		if !p.has(link) {
-			fatalf(t, "/#alerts at %s: the box has no link to sign in for service alerts", vp)
+			fatalf(t, "/#weekly at %s: the box has no link to service alerts", vp)
 		}
 
-		if got := p.text("#alerts"); !strings.Contains(got, "This form is the weekly email.") {
+		if got := p.text("#weekly"); !strings.Contains(got, "This form is the weekly email.") {
 			failf(t, "/#alerts at %s: the box does not say that its form is the weekly email", vp)
 		}
 
@@ -475,10 +482,10 @@ func TestUXAlertsBoxLeadsToServiceAlerts(t *testing.T) {
 			failf(t, "/#alerts at %s: the sign-in link is %vpx tall", vp, h)
 		}
 
-		p.run("/#alerts: scroll to the box", waitFor, script(`document.getElementById("alerts").scrollIntoView()`))
+		p.run("/#alerts: scroll to the box", waitFor, script(`document.getElementById("weekly").scrollIntoView()`))
 		p.shot("home " + vp + ", the alerts box says where service alerts are")
 
-		if st := p.clickThrough("/#alerts: sign in and choose your services", link); st != 200 || p.location() != "/signin" {
+		if st := p.clickThrough("/#weekly: set up alerts", link); st != 200 || !strings.HasPrefix(p.location(), "/signin") {
 			failf(t, "/#alerts at %s: the link gave HTTP %d at %s, want /signin", vp, st, p.location())
 		}
 
