@@ -522,7 +522,9 @@ func TestRunDueReportsStoreErrorsAndRunsOnePassAtATime(t *testing.T) {
 	}
 
 	// A pass that is still running is not joined by a second one.
-	started, release := make(chan struct{}), make(chan struct{})
+	// started holds one signal, so the first call's signal is kept even
+	// when it is sent before the test waits for it.
+	started, release := make(chan struct{}, 1), make(chan struct{})
 	slow := NewRunner(Options{
 		Store: &fakeRepo{saved: map[uint32]float64{}}, Config: config.Static(b), Getenv: env, Prompts: []Prompt{{"a", "one", exact("1")}},
 		Complete: func(context.Context, *catalog.Monitor, string) (string, error) {

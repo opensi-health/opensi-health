@@ -12,6 +12,8 @@
     <span class="muted">Signed in as <span class="mono">{{.Session.Email}}</span></span>
   </div>
 
+  {{if .TestMode}}<p id="test-mode" class="notice notice-warn" role="status"><strong>Test mode.</strong> Payments go through Dodo’s test checkout, open to admins only: use a test card, and no money moves. Visitors are not offered a paid plan.</p>{{end}}
+
   {{if .Error}}<p class="notice notice-warn" role="alert">{{.Error}}</p>{{end}}
   {{if .Notice}}<p class="notice notice-ok" role="status">{{.Notice}}</p>{{end}}
 
@@ -135,7 +137,7 @@
   <section class="card stack" id="channels" aria-labelledby="channels-title">
     <div>
       <h2 class="h2" id="channels-title">Channels</h2>
-      <p class="muted">Where alerts are sent. Every alert goes to every channel.</p>
+      <p class="muted">Where alerts are sent. Every alert goes to every channel.{{if not .InstantEmail}} On your plan, email alerts come as one digest a day; Slack, Discord and webhook alerts go out at once.{{end}}</p>
     </div>
 
     {{if .HasAlerts}}
@@ -174,7 +176,7 @@
         </div>
         {{if .CanStore}}
         <div class="field">
-          <label class="label" for="channel-url">Slack or webhook URL</label>
+          <label class="label" for="channel-url">Slack, Discord or webhook URL</label>
           <input class="input" id="channel-url" type="url" name="url" placeholder="https://" autocomplete="off">
         </div>
         <div class="field">
@@ -185,7 +187,7 @@
       </div>
       <div class="row">
         <button class="btn" type="submit">Add channel</button>
-        <span class="muted">Email goes to {{.Session.Email}}. Slack and webhooks are part of Pro.</span>
+        <span class="muted">Email goes to {{.Session.Email}}.</span>
       </div>
       {{if not .CanStore}}<p class="notice notice-warn">{{.NoKey}}</p>{{end}}
       <p class="muted">URLs and secrets are stored encrypted and are never shown again. Webhooks are signed with your secret: <a href="/docs/api#webhooks">how to check a signature</a>.</p>
@@ -410,7 +412,23 @@
     </dl>
     {{end}}
 
-    {{if .PlansSoon}}
+    {{if .TestUpgrades}}
+    <div id="test-billing" class="grid-cards">
+      {{range .TestUpgrades}}
+      <div class="card-tint stack">
+        <h3 class="h3">{{.Card.Name}} <span class="pill pill-tint">Test mode</span></h3>
+        <p><span class="mono">{{.Card.PriceUSD}}</span> <span class="muted">{{.Card.Period}}</span>{{with .Card.PerYear}}, or <span class="mono">{{.}}</span> <span class="muted">per year</span>{{end}}</p>
+        <p class="muted">{{$.Trial}}</p>
+        <ul class="muted">
+          {{range .Card.Features}}<li>{{.}}</li>{{end}}
+        </ul>
+        <div class="row">
+          {{range .Links}}<a class="btn-accent" href="{{.URL}}">{{.Label}}</a>{{end}}
+        </div>
+      </div>
+      {{end}}
+    </div>
+    {{else if .PlansSoon}}
     <p class="notice">Paid plans are coming soon. <a href="/waitlist?feature=plan_pro">Join the waitlist</a></p>
     {{else if not .BillingOn}}
     <p class="notice">Billing is not configured</p>
@@ -421,7 +439,8 @@
       {{range .Upgrades}}
       <div class="card-tint stack">
         <h3 class="h3">{{.Card.Name}}</h3>
-        <p><span class="mono">{{.Card.PriceUSD}}</span>{{if .Rupees}} or <span class="mono">{{.Card.PriceINR}}</span>{{end}} <span class="muted">{{.Card.Period}}</span></p>
+        <p><span class="mono">{{.Card.PriceUSD}}</span> <span class="muted">{{.Card.Period}}</span>{{with .Card.PerYear}}, or <span class="mono">{{.}}</span> <span class="muted">per year</span>{{end}}</p>
+        <p class="muted">{{$.Trial}}</p>
         <ul class="muted">
           {{range .Card.Features}}<li>{{.}}</li>{{end}}
         </ul>

@@ -134,7 +134,9 @@ func privateMessage(a account.PrivateAlert, baseURL string, now time.Time) (Mess
 		Subject: subject,
 		Text:    body + footer,
 		Slack:   "*" + slackEscape(subject) + "*\n" + slackEscape(strings.TrimSpace(body)),
+		Discord: discordText(subject, body),
 		Payload: raw,
+		Link:    v.Manage,
 	}, nil
 }
 

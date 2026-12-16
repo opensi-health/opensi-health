@@ -613,6 +613,10 @@ func serve() {
 
 	app.AddCronJob("* * * * *", "mail", func(ctx *gofr.Context) { acct.mail(ctx, mailStop.Done()) })
 
+	// A free team's email alerts go out once a day, in one email per
+	// address, at 07:31 UTC.
+	app.AddCronJob("31 7 * * *", "alert-digest", func(ctx *gofr.Context) { acct.digests(ctx) })
+
 	if s.simulate {
 		app.AddCronJob("*/5 * * * *", "sim-reports", func(*gofr.Context) {
 			t := now()

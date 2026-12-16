@@ -25,7 +25,7 @@ module.exports = {
         body: ["DM Sans", "system-ui", "sans-serif"],
         mono: ["JetBrains Mono", "ui-monospace", "monospace"],
       },
-      maxWidth: { page: "1200px" },
+      maxWidth: { page: "1160px" },
       boxShadow: {
         card: "0 1px 2px rgba(23,38,42,0.04), 0 12px 40px rgba(23,38,42,0.06)",
         lift: "0 12px 40px rgba(23,38,42,0.06)",

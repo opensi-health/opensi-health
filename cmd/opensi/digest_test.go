@@ -281,13 +281,13 @@ func TestPricingCardsInBothStates(t *testing.T) {
 		}
 
 		if c.Name == "Free" {
-			if c.Href != "/waitlist?feature=signin" || !strings.Contains(strings.Join(c.Features, "|"), account.WeeklyFeature+" (coming soon)") {
+			if c.Href != "/waitlist?feature=signin" || strings.Contains(strings.Join(c.Features, "|"), account.WeeklyFeature) {
 				t.Errorf("Free card = %+v", c)
 			}
 		}
 	}
 
-	// With the weekly email live the feature line is as the catalogue has it.
+	// The weekly email is on the card only where it is sent.
 	if f := strings.Join((&accounts{}).plans(live)[0].Features, "|"); !strings.Contains(f, account.WeeklyFeature) || strings.Contains(f, "coming soon") {
 		t.Errorf("Free features with the weekly email live = %q", f)
 	}

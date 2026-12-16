@@ -49,8 +49,8 @@ func TestPlanCardsStateTheLimitsInForce(t *testing.T) {
 			}
 		}
 
-		// Pro is sold for checks of your own key: its card says that and
-		// nothing else (TestProCardIsWhatProIsSoldAs).
+		// Pro's card leaves out private checks (TestProCardIsWhatProIsSoldAs)
+		// and states its alert services against Free's.
 		if p == Pro {
 			continue
 		}
@@ -66,7 +66,7 @@ func TestPlanCardsStateTheLimitsInForce(t *testing.T) {
 				slack = slack || k == ChannelSlack
 			}
 
-			if got := has("Slack and webhook alerts"); got != slack {
+			if got := has("Slack, Discord and webhook alerts"); got != slack {
 				t.Errorf("%s card: Slack listed=%v, in the plan=%v", p, got, slack)
 			}
 
@@ -117,7 +117,7 @@ func TestPlanCardsStateTheLimitsInForce(t *testing.T) {
 			t.Errorf("%s card does not give its %d seats: %s", p, l.Seats, text)
 		}
 
-		if l.MaxAlertServices != Unlimited && !has(fmt.Sprintf("Email alerts for %d services", l.MaxAlertServices)) {
+		if l.MaxAlertServices != Unlimited && !has(fmt.Sprintf("Alerts for %d services", l.MaxAlertServices)) {
 			t.Errorf("%s card does not give its %d alert services: %s", p, l.MaxAlertServices, text)
 		}
 	}
@@ -131,12 +131,14 @@ func TestPlanCardsStateTheLimitsInForce(t *testing.T) {
 	limits[Pro] = changed
 
 	text := card(t, Pro)
-	if want := "on up to 4 models you use"; !strings.Contains(text, want) {
-		t.Errorf("after the change the Pro card does not say %q: %s", want, text)
+	for _, want := range []string{"25,000 API calls a month", "30 days of history in the data API"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("after the change the Pro card does not say %q: %s", want, text)
+		}
 	}
 
-	if strings.Contains(text, "Drift alerts") || strings.Contains(text, "API calls") || strings.Contains(text, "history") {
-		t.Errorf("the Pro card lists an allowance it is not sold for: %s", text)
+	if strings.Contains(text, "Drift alerts") || strings.Contains(text, "private probe") {
+		t.Errorf("the Pro card lists what the plan does not sell: %s", text)
 	}
 
 	if got, want := QuotaLine(Pro), "25,000 calls a month, history window 30 days"; got != want {
@@ -173,7 +175,14 @@ func TestQuotaLine(t *testing.T) {
 
 // A refusal names the channel as people write it.
 func TestChannelRefusalNamesTheChannel(t *testing.T) {
-	for kind, want := range map[string]string{ChannelSlack: "Slack alerts", ChannelWebhook: "webhook alerts"} {
+	saved := limits[Free]
+	t.Cleanup(func() { limits[Free] = saved })
+
+	emailOnly := saved
+	emailOnly.Channels = []string{ChannelEmail}
+	limits[Free] = emailOnly
+
+	for kind, want := range map[string]string{ChannelSlack: "Slack alerts", ChannelDiscord: "Discord alerts", ChannelWebhook: "webhook alerts"} {
 		err := CanUseChannel(Free, kind)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("CanUseChannel(free, %s) = %v, want it to say %q", kind, err, want)
@@ -231,16 +240,16 @@ func TestDashboardStatesProbesAndAPICallsAsThePlanHoldsThem(t *testing.T) {
 	}
 }
 
-// Pro is sold as checks of your own calls on the models you use, with your
-// key kept on your side and an alert when your calls fail, and its card says
-// exactly that: no private
-// probe count, API quota or history window, which are not what it is sold
-// for. The lines follow the plan's limits.
+// The Pro card lists what Pro adds to Free that works today, written from
+// the plan's limits, and nothing else: no private checks of your own key.
 func TestProCardIsWhatProIsSoldAs(t *testing.T) {
 	want := []string{
-		"Checks your own calls as often as every minute, on up to 5 models you use",
-		"Your key stays with you: a script you run sends only status and timing",
-		"Email, Slack or webhook alert when your own calls fail",
+		"Alerts for unlimited services (Free: 3)",
+		InstantEmailFeature,
+		"Drift alerts",
+		"10,000 API calls a month",
+		"90 days of history in the data API",
+		NoAdsFeature,
 	}
 
 	var got []string
@@ -254,48 +263,32 @@ func TestProCardIsWhatProIsSoldAs(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("Pro card = %q\nwant %q", got, want)
 	}
-
-	saved := limits[Pro]
-	t.Cleanup(func() { limits[Pro] = saved })
-
-	one := saved
-	one.PrivateProbes, one.Channels = 1, []string{ChannelEmail}
-	limits[Pro] = one
-
-	if got, want := card(t, Pro), "Checks your own calls as often as every minute, on 1 model you use | Your key stays with you: a script you run sends only status and timing | Email alert when your own calls fail"; got != want {
-		t.Errorf("with one model and email only, the Pro card = %q, want %q", got, want)
-	}
 }
 
-// A line about your own key is marked "coming soon" until private probes
-// work on this instance, and the alert line until alerts work too.
-func TestOwnKeyLinesSayComingSoonUntilLive(t *testing.T) {
-	lines := ownKey(Pro)
+// A card line whose feature does not work here is left out, never marked
+// "coming soon".
+func TestCardsLeaveOutWhatIsNotLive(t *testing.T) {
+	var pro []string
 
-	probes := Capabilities{SignIn: true, Vault: true, buy: map[Plan]bool{Pro: true}}
-	both := probes
-	both.Mail = true
-
-	for _, tc := range []struct {
-		name  string
-		caps  Capabilities
-		marks []bool
-	}{
-		{"nothing live", Capabilities{}, []bool{true, true, true}},
-		{"alerts but no probes", Capabilities{Mail: true, SignIn: true}, []bool{true, true, true}},
-		{"probes but no alerts", probes, []bool{false, false, true}},
-		{"both", both, []bool{false, false, false}},
-	} {
-		caps := tc.caps
-		if caps.Live(FeatureProbes) == tc.marks[0] {
-			t.Fatalf("%s: the test's capabilities are not what it says", tc.name)
+	for _, c := range Catalogue() {
+		if c.Plan == Pro {
+			pro = c.Features
 		}
+	}
 
-		out := caps.CardFeatures(lines)
-		for i, soon := range tc.marks {
-			if got := strings.HasSuffix(out[i], " (coming soon)"); got != soon {
-				t.Errorf("%s: %q marked %v, want %v", tc.name, out[i], got, soon)
-			}
+	none := Capabilities{}.CardFeatures(pro)
+	if len(none) != 1 || none[0] != "90 days of history in the data API" {
+		t.Errorf("with nothing live, the Pro card = %q", none)
+	}
+
+	live := Capabilities{Mail: true, SignIn: true, buy: map[Plan]bool{Pro: true}}.CardFeatures(pro)
+	if len(live) != len(pro)-1 {
+		t.Errorf("with alerts and the API live, the Pro card = %q", live)
+	}
+
+	for _, f := range append(none, live...) {
+		if strings.Contains(f, "coming soon") || f == NoAdsFeature {
+			t.Errorf("a card line reads %q", f)
 		}
 	}
 }

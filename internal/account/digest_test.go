@@ -513,6 +513,44 @@ func TestDigestCapResumeAndStop(t *testing.T) {
 	}
 }
 
+// The weekly email shares the site's daily email cap: past it the run stops,
+// gives its claim back, and a later run sends the rest.
+func TestDigestStopsAtTheDailyEmailCap(t *testing.T) {
+	r := newDigestRig(mailOn)
+	want := r.subscribers(5)
+
+	left := 3
+	j := r.job()
+	j.Budget = func(context.Context) bool {
+		if left == 0 {
+			return false
+		}
+
+		left--
+
+		return true
+	}
+
+	if n, _ := j.Run(context.Background(), nil); n != 3 {
+		t.Fatalf("run sent %d, want the 3 the cap allows", n)
+	}
+
+	if claimed, done := r.repo.digestSends("2026-W41"); claimed != done {
+		t.Fatalf("the capped run left %d claims without a send", claimed-done)
+	}
+
+	left = 90
+	r.clk.add(time.Minute)
+
+	if n, _ := j.Run(context.Background(), nil); n != 2 {
+		t.Fatalf("the next run sent %d, want 2", n)
+	}
+
+	if got := sorted(r.mail.to()); !slices.Equal(got, want) {
+		t.Fatalf("%d mails for %d subscribers", len(got), len(want))
+	}
+}
+
 // When no mail can leave, or no unsubscribe link can be built, the job sends
 // nothing and claims nothing; for the missing secret it says why.
 func TestDigestDoesNothingWithoutMailOrUnsubscribeLink(t *testing.T) {

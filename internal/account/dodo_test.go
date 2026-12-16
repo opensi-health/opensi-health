@@ -183,6 +183,12 @@ func TestDodoCheckout(t *testing.T) {
 				body["return_url"] != "https://health.example/app?msg=billing_ok" {
 				t.Fatalf("%s yearly=%v: request auth %q body %v", mode, yearly, auth, body)
 			}
+
+			// The trial is the product's own: the checkout adds none, so
+			// the two cannot add up.
+			if _, ok := body["subscription_data"]; ok {
+				t.Fatalf("%s yearly=%v: subscription_data = %v, want none", mode, yearly, body["subscription_data"])
+			}
 		}
 
 		before := hits

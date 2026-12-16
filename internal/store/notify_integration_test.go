@@ -456,3 +456,87 @@ func TestITDeliveries(t *testing.T) {
 		t.Fatalf("after sending: %s", got)
 	}
 }
+
+// A free team's email alert is kept with its line until the digest, which
+// lists it once per channel, oldest first; a digest and each email sent on
+// its own count against the day's cap, a Slack message does not.
+func TestITDigestAndDailyEmailCount(t *testing.T) {
+	s, db := itStore(t)
+
+	_, team := itTeam(t, s, "ada@example.com", "free")
+
+	email, err := s.CreateAlertChannel(itCtx, AlertChannel{TeamID: team, Kind: "email", Target: "ada@example.com"}, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	discord, err := s.CreateAlertChannel(itCtx, AlertChannel{TeamID: team, Kind: "discord", Target: "discord.com …x", SecretEnc: []byte{1}}, at)
+	if err != nil {
+		t.Fatalf("a Discord channel is not stored: %v", err)
+	}
+
+	claim := func(n int, channel uint64, when time.Time) uint64 {
+		id, fresh, err := s.InsertDelivery(itCtx, Delivery{TeamID: team, RuleID: 1, ChannelID: channel, Event: "opened",
+			DedupeKey: fmt.Sprintf("%064d", n)}, when)
+		if err != nil || !fresh {
+			t.Fatalf("InsertDelivery %d: %v", n, err)
+		}
+
+		return id
+	}
+
+	first, second := claim(1, email, at), claim(2, email, at.Add(time.Minute))
+	later := claim(3, email, at.Add(2*time.Hour))
+	slack := claim(4, discord, at)
+
+	for i, id := range []uint64{second, first, later} {
+		if err := s.HoldForDigest(itCtx, id, fmt.Sprintf("line %d %s", i, strings.Repeat("é", 300))); err != nil {
+			t.Fatalf("HoldForDigest: %v", err)
+		}
+	}
+
+	if err := s.FinishDelivery(itCtx, slack, DeliverySent, "", at); err != nil {
+		t.Fatal(err)
+	}
+
+	due, err := s.DigestDue(itCtx, at.Add(time.Hour))
+	if err != nil || len(due) != 2 || due[0].ID != first || due[1].ID != second || due[0].To != "ada@example.com" ||
+		due[0].ChannelID != email || due[0].TeamID != team || !strings.HasPrefix(due[0].Line, "line 1 ") {
+		t.Fatalf("DigestDue = %+v, %v", due, err)
+	}
+
+	if err := s.FinishDigest(itCtx, []uint64{first, second}, at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := itCount(t, db, `SELECT COUNT(*) FROM alert_deliveries WHERE status = 'digested' AND sent_at IS NOT NULL`); n != 2 {
+		t.Fatalf("%d deliveries marked as carried by the digest", n)
+	}
+
+	// One digest so far; the Discord message is no email.
+	if n, err := s.AlertEmailsSince(itCtx, at.Add(-time.Hour)); err != nil || n != 1 {
+		t.Fatalf("AlertEmailsSince = %d, %v; want 1 digest", n, err)
+	}
+
+	// The weekly email shares the cap: one sent counts, one only claimed
+	// does not.
+	for i, sub := range []uint64{7, 8} {
+		if won, err := s.ClaimDigest(itCtx, sub, "2026-W41", at); err != nil || !won {
+			t.Fatalf("ClaimDigest %d: %v", sub, err)
+		}
+
+		if i == 0 {
+			if err := s.MarkDigestSent(itCtx, sub, "2026-W41", at); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	if n, err := s.AlertEmailsSince(itCtx, at.Add(-time.Hour)); err != nil || n != 2 {
+		t.Fatalf("AlertEmailsSince = %d, %v; want 1 digest and 1 weekly email", n, err)
+	}
+
+	if due, err := s.DigestDue(itCtx, at.Add(3*time.Hour)); err != nil || len(due) != 1 || due[0].ID != later {
+		t.Fatalf("DigestDue after the digest = %+v, %v", due, err)
+	}
+}

@@ -859,17 +859,8 @@ func homeFAQ(s *engine.Snapshot, cost *config.Cost, today string) []QA {
 		{"How do you know a provider is down?", how + " We also count how many people report problems, and we always tell you which signal a status comes from."},
 		{"Is OpenSI Health affiliated with any provider?", "No. We are independent. Where we make our own calls the numbers are ours; where we cannot, we show the provider’s own status page and say so."},
 		{"What is quality drift?", fmt.Sprintf("Models sometimes change without notice. We run the same %d graded tasks on a schedule and flag a model whose score moves %s points or more from the average of its earlier runs.", len(drift.EvalSet), strconv.FormatFloat(drift.Threshold, 'f', -1, 64))},
-		{"Can I monitor my own calls and deployments?", ownKeyAnswer},
 	}
 }
-
-// ownKeyAnswer is the home page's answer about your own calls, where Pro is
-// live. It says what the Pro card says; homeQuestions swaps in ownKeySoon
-// where the checks do not run yet.
-const (
-	ownKeyAnswer = "Yes, with OpenSI Pro, and your key stays with you. A short script you run calls your provider as often as every minute and sends us only the status code and how long it took. We show it next to the provider's official status, only to your team."
-	ownKeySoon   = "Not yet: OpenSI Pro is coming soon. A short script you run will call your provider with your own key, which stays with you, and send us only the status code and how long it took. We will show it next to the provider's official status, only to your team."
-)
 
 // isDownSteps is what to try when a service does not work for a visitor. An
 // app has no API key to check. app says the page asks about a provider's

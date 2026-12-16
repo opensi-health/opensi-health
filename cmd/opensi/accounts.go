@@ -61,14 +61,16 @@ func (a *accounts) plans(caps account.Capabilities) []web.Plan {
 		case i == 0:
 			p.CTA, p.Href = "Start free", "/signin"
 		default:
+			// The dollar price is the one shown: checkout states the total
+			// in rupees, with GST, to a buyer in India.
 			p.Suffix = " /mo"
-			// A rupee price is shown only where a provider charges it;
-			// elsewhere the dollar price is the one a buyer pays.
-			if c.PriceINR != "" && caps.Rupees {
-				p.Suffix += " · " + c.PriceINR
-			}
 
 			p.CTA, p.Href = "Choose "+c.Name, "/app/billing/checkout?plan="+string(c.Plan)
+			p.Trial = account.Trial()
+
+			if c.PerYear != "" {
+				p.YearPrice, p.YearSuffix, p.YearHref, p.Save = c.PerYear, " /yr", p.Href+"&period=year", c.Save()
+			}
 		}
 
 		if key := account.PlanFeature(c.Plan); key != "" && !caps.Live(key) {
@@ -77,8 +79,11 @@ func (a *accounts) plans(caps account.Capabilities) []web.Plan {
 			// A paid plan that cannot be bought shows no price until its
 			// features exist.
 			if c.Plan != account.Free {
-				p.Price, p.Suffix = "", ""
+				p.Price, p.Suffix, p.Trial = "", "", ""
 			}
+
+			// A waitlist button is one button: no yearly price to switch to.
+			p.YearPrice, p.YearSuffix, p.YearHref, p.Save = "", "", "", ""
 		}
 
 		out = append(out, p)
@@ -204,6 +209,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	opts.Social = notify.NewSocial(st, func() bool { return holder.Get().Cost.Flags.SocialPosting }, notify.SocialConfigFrom(app.Config), opts)
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
 	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)
+	a.h.Digest.Budget = a.disp.TakeEmail
 
 	// A customer's own check that fails three times in a row, or passes
 	// again, is told to the team. Sending talks to mail servers and
@@ -499,6 +505,19 @@ func (a *accounts) mail(ctx *gofr.Context, stop <-chan struct{}) {
 		a.log.Errorf("weekly email: %v", err)
 	} else if n > 0 {
 		a.log.Infof("weekly email: sent to %d subscribers", n)
+	}
+}
+
+// digests sends the day's alert digests to free teams' email channels.
+func (a *accounts) digests(ctx *gofr.Context) {
+	if a.disp == nil || a.st == nil || a.st.DB == nil {
+		return
+	}
+
+	if n, err := a.disp.SendDigests(ctx); err != nil {
+		a.log.Errorf("alert digest: %v", err)
+	} else if n > 0 {
+		a.log.Infof("alert digest: %d emails sent", n)
 	}
 }
 

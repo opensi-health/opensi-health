@@ -287,8 +287,12 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app Remove channel: at %s, notice %q, rows %q", p.location(), p.notice(), p.rows("#channels"))
 	}
 
-	if got := p.str(`[...document.querySelectorAll("#channel-kind option")].map(o => o.value).join(",")`); got != "email" {
-		failf(t, "/app channel form on Free: offers %q, want email only", got)
+	if got := p.str(`[...document.querySelectorAll("#channel-kind option")].map(o => o.value).join(",")`); got != "email,slack,discord,webhook" {
+		failf(t, "/app channel form on Free: offers %q, want email,slack,discord,webhook", got)
+	}
+
+	if got := p.text("#channels"); !strings.Contains(got, "email alerts come as one digest a day") {
+		failf(t, "/app channels on Free: %q; want it to say email alerts come once a day", firstLine(got))
 	}
 
 	p.submit("/app channel form: Add channel", `form[action="/app/channels"] button[type="submit"]`, 200)
@@ -309,8 +313,9 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	p.clean("/app channels", "HTTP 400")
 
-	p.refused("/app webhook channel on Free", "/app/channels", url.Values{"kind": {"webhook"}, "url": {"https://127.0.0.1/hook"}}, "does not include webhook alerts")
-	p.refused("/app slack channel on Free", "/app/channels", url.Values{"kind": {"slack"}, "url": {"https://127.0.0.1/hook"}}, "does not include Slack alerts")
+	// Free may post to Slack, Discord and webhooks, never to a private address.
+	p.refused("/app webhook channel on Free", "/app/channels", url.Values{"kind": {"webhook"}, "url": {"https://127.0.0.1/hook"}}, "not on the public internet")
+	p.refused("/app discord channel on Free", "/app/channels", url.Values{"kind": {"discord"}, "url": {"https://127.0.0.1/api/webhooks/1/x"}}, "not on the public internet")
 
 	// --- what Free does not have ---
 	p.goTo("/app")
@@ -356,18 +361,36 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	p.see("/pricing", p.goTo("/pricing"), 200, "Simple plans")
 
 	got := p.str(`[...document.querySelectorAll("main a.mt-auto")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
-	if want := "Start free=/signin | Choose Pro=/app/billing/checkout?plan=pro | Choose Team=/app/billing/checkout?plan=team"; got != want {
+	if want := "Start free=/signin | Choose Pro=/app/billing/checkout?plan=pro | Choose Pro=/app/billing/checkout?plan=pro&period=year | Choose Team=/app/billing/checkout?plan=team"; got != want {
 		failf(t, "/pricing: the plan buttons are %q, want %q", got, want)
 	}
 
-	// The Pro card says what Pro is sold as (checks of your own key, alerts
-	// when your own calls fail) and no allowance it is not sold for.
-	pro := p.str(`[...document.querySelectorAll("main span")].filter(s => s.textContent.trim() === "Pro").map(s => [...s.closest("div.rounded-3xl").querySelectorAll("li")].map(li => li.textContent.trim()).join(" | ")).join("")`)
-	if !strings.Contains(pro, "Checks your own calls") || !strings.Contains(pro, "when your own calls fail") {
-		failf(t, "/pricing: the Pro card reads %q; want checks of your own calls and an alert when your own calls fail", pro)
+	// The page opens on the yearly price: its button shows, the monthly one
+	// waits behind the switch, and the switch shows it.
+	shown := `[...document.querySelectorAll("main [data-period]")].filter(e => e.offsetParent !== null).map(e => e.dataset.period + ":" + e.textContent.trim()).join(" | ")`
+	if got := p.str(shown); got != "year:$79 /yr | year:Choose Pro" {
+		failf(t, "/pricing opens on %q, want the yearly price and its button", got)
 	}
 
-	for _, old := range []string{"private probe", "api call", "history"} {
+	if !strings.Contains(p.text(".period-pick"), "Save 27%") || !strings.Contains(p.body(), "14-day free trial") {
+		failf(t, "/pricing: the switch does not say what a year saves, or the card does not name the trial")
+	}
+
+	p.click("/pricing Monthly", `label[for="period-month"]`)
+
+	if got := p.str(shown); got != "month:$9 /mo | month:Choose Pro" {
+		failf(t, "/pricing after Monthly shows %q, want the monthly price and its button", got)
+	}
+
+	p.shot("/pricing monthly")
+
+	// The Pro card lists what works on this instance, and no private checks.
+	pro := p.str(`[...document.querySelectorAll("main span")].filter(s => s.textContent.trim() === "Pro").map(s => [...s.closest("div.rounded-3xl").querySelectorAll("li")].map(li => li.textContent.trim()).join(" | ")).join("")`)
+	if !strings.Contains(pro, "Alerts for unlimited services (Free: 3)") || !strings.Contains(pro, "Drift alerts") || !strings.Contains(pro, "10,000 API calls a month") {
+		failf(t, "/pricing: the Pro card reads %q", pro)
+	}
+
+	for _, old := range []string{"private probe", "coming soon", "your own calls"} {
 		if strings.Contains(strings.ToLower(pro), old) {
 			failf(t, "/pricing: the Pro card still offers %q: %q", old, pro)
 		}
@@ -383,9 +406,9 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	}
 
 	// Signed out, a plan button asks you to sign in first.
-	for _, plan := range []string{"pro", "team"} {
+	for _, href := range []string{"/app/billing/checkout?plan=pro&period=year", "/app/billing/checkout?plan=team"} {
 		p.goTo("/pricing")
-		p.see("/pricing Choose "+plan+", signed out", p.clickThrough("/pricing Choose "+plan, `main a[href="/app/billing/checkout?plan=`+plan+`"]`), 200, "Sign in")
+		p.see("/pricing "+href+", signed out", p.clickThrough("/pricing "+href, `main a[href="`+href+`"]`), 200, "Sign in")
 	}
 
 	p.goTo("/pricing")
@@ -413,7 +436,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	for _, path := range []string{"/pricing"} {
 		p.goTo(path)
 
-		st := p.clickThrough(path+" Choose Pro, signed in", `a[href="/app/billing/checkout?plan=pro"]`)
+		st := p.clickThrough(path+" Choose Pro, signed in", `a[href="/app/billing/checkout?plan=pro&period=year"]`)
 		p.shot(path + " choose pro with billing unconfigured")
 		if st != 400 || p.h1() != "Dashboard" || p.alert() != "Billing is not configured" {
 			failf(t, "%s Choose Pro, signed in: HTTP %d, heading %q, alert %q; want the dashboard saying \"Billing is not configured\"", path, st, p.h1(), p.alert())
@@ -583,8 +606,8 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 
 	// --- webhook and Slack channels: only the refusals. A channel that was
 	// accepted would be called when an incident opens. ---
-	if got := p.str(`[...document.querySelectorAll("#channel-kind option")].map(o => o.value).join(",")`); got != "email,slack,webhook" {
-		failf(t, "/app channel form on Pro: offers %q, want email,slack,webhook", got)
+	if got := p.str(`[...document.querySelectorAll("#channel-kind option")].map(o => o.value).join(",")`); got != "email,slack,discord,webhook" {
+		failf(t, "/app channel form on Pro: offers %q, want email,slack,discord,webhook", got)
 	}
 
 	p.pick("/app channel form", "#channel-kind", "webhook")

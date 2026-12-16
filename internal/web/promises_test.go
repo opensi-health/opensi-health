@@ -17,7 +17,7 @@ func TestTermsAboutAndPricingPromiseOnlyWhatIsLive(t *testing.T) {
 	}{
 		{"/terms", []string{"Paid plans", "Private probes may only", "Respect the quota of your plan"}},
 		{"/about", []string{"Paid plans add", "paying customers never see ads"}},
-		{"/pricing", []string{"Can I pay in rupees?", "Razorpay", "Can I cancel any time?"}},
+		{"/pricing", []string{"How does pricing work in India?", "Is there a free trial?", "Can I cancel any time?"}},
 	}
 
 	for _, tc := range tests {

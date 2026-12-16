@@ -22,6 +22,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/notify"
 	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
+	"github.com/opensi-health/opensi-health/internal/web"
 )
 
 var testNow = time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
@@ -182,7 +183,7 @@ func TestPricingCards(t *testing.T) {
 		case account.SelfServe(c.Plan):
 			// The link names the plan the checkout handler will parse back.
 			if to.Path != "/app/billing/checkout" || account.ParsePlan(to.Query().Get("plan")) != c.Plan ||
-				card.Price != c.PriceUSD || strings.Contains(card.Suffix, "₹") != everythingLive.Rupees {
+				card.Price != c.PriceUSD || strings.Contains(card.Suffix, "₹") {
 				t.Errorf("%s card = %+v", c.Name, card)
 			}
 		default:
@@ -354,15 +355,19 @@ func TestOnIncident(t *testing.T) {
 		a.onIncident(context.Background(), sample)
 	}
 
-	// The real one: one rule of a Free team, one email channel, one claim.
+	// The real one: one rule of a Pro team, one email channel, one claim,
+	// and the day's count of alert emails, under the cap.
 	m.ExpectQuery(`FROM alert_rules r JOIN teams t ON t\.id = r\.team_id\s+WHERE r\.service_id = \? AND r\.enabled = 1 AND r\.kind = \? AND r\.min_severity <= \?`).
 		WithArgs(uint32(7), store.RuleStatus, uint8(status.Major)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position"}).AddRow(11, 2, "free", 1))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position"}).AddRow(11, 2, "pro", 1))
 	m.ExpectQuery(`FROM alert_channels\s+WHERE team_id = \? AND enabled = 1`).WithArgs(uint64(2)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "target", "secret_enc"}).AddRow(3, 2, "email", "ada@example.com", nil))
 	m.ExpectExec(`INSERT IGNORE INTO alert_deliveries`).
 		WithArgs(uint64(2), uint64(11), uint64(3), uint64(177000000000007), "opened", notify.DedupeKey(11, 3, 177000000000007, "opened"), store.DeliveryPending, "2026-10-04 12:00:00.000").
 		WillReturnResult(sqlmock.NewResult(77, 1))
+	m.ExpectQuery(`SELECT\s+\(SELECT COUNT\(\*\) FROM alert_deliveries`).
+		WithArgs(store.DeliverySent, "2026-10-04 00:00:00.000", store.DeliveryDigested, "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").
+		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(3))
 
 	finished := make(chan struct{})
 	m.ExpectExec(`UPDATE alert_deliveries SET status = \?, error = \?, sent_at = \? WHERE id = \?`).
@@ -416,51 +421,54 @@ func TestOnIncident(t *testing.T) {
 	}
 }
 
-// The Pro card on /pricing says what Pro is sold as, checks of your own key
-// and alerts when your calls fail, and nothing else. While Pro cannot be
-// bought here, both lines say "coming soon".
-func TestProPricingCardIsTheOwnKeyOffer(t *testing.T) {
-	pro := func(caps account.Capabilities) string {
+// The Pro pricing card lists what works here and nothing more: before Pro
+// can be bought, no API quota and no "coming soon"; once it can, the API
+// too. It never lists private checks. A plan that can be bought shows its
+// yearly price, what that saves, and the trial.
+func TestProPricingCardListsOnlyWhatWorks(t *testing.T) {
+	pro := func(caps account.Capabilities) web.Plan {
 		for _, c := range (&accounts{}).plans(caps) {
 			if c.Name == account.Name(account.Pro) {
-				return strings.Join(c.Features, "\n")
+				return c
 			}
 		}
 
 		t.Fatal("no Pro card")
 
-		return ""
+		return web.Plan{}
 	}
 
 	// Mail works, nothing can be bought: the state of a site whose checkout
 	// is not open yet.
-	soon := account.Deps{ResendAPIKey: "re_1", SessionSecret: "s"}.Capabilities()
-	want := "Checks your own calls as often as every minute, on up to 5 models you use (coming soon)\n" +
-		"Your key stays with you: a script you run sends only status and timing (coming soon)\n" +
-		"Email, Slack or webhook alert when your own calls fail (coming soon)"
+	soon := pro(account.Deps{ResendAPIKey: "re_1", SessionSecret: "s"}.Capabilities())
+	want := "Alerts for unlimited services (Free: 3)\nInstant email alerts\nDrift alerts\n90 days of history in the data API"
 
-	if got := pro(soon); got != want {
+	if got := strings.Join(soon.Features, "\n"); got != want {
 		t.Errorf("Pro card before checkout opens:\n%s\nwant\n%s", got, want)
 	}
 
-	c, err := account.NewCipher(strings.Repeat("ab", 32))
-	if err != nil {
-		t.Fatal(err)
+	if soon.Price != "" || soon.YearPrice != "" || soon.Trial != "" || soon.YearHref != "" {
+		t.Errorf("a Pro card that cannot be bought shows a price or trial: %+v", soon)
 	}
 
-	live := account.Deps{
-		ResendAPIKey: "re_1", SessionSecret: "s", Cipher: c,
+	live := pro(account.Deps{
+		ResendAPIKey: "re_1", SessionSecret: "s",
 		Billing: account.BillingConfig{StripeSecretKey: "sk", StripePricePro: "price_pro"},
-	}.Capabilities()
+	}.Capabilities())
 
-	got := pro(live)
-	if strings.Contains(got, "coming soon") || !strings.Contains(got, "Checks your own calls") {
+	got := strings.Join(live.Features, "\n")
+	if !strings.Contains(got, "10,000 API calls a month") {
 		t.Errorf("Pro card once it can be bought: %s", got)
 	}
 
-	for _, never := range []string{"private probe", "API calls", "history", "Drift"} {
-		if strings.Contains(got, never) || strings.Contains(pro(soon), never) {
-			t.Errorf("the Pro card says %q, which Pro is not sold for", never)
+	for _, never := range []string{"private probe", "coming soon", "Checks your own calls"} {
+		if strings.Contains(got, never) || strings.Contains(want, never) {
+			t.Errorf("the Pro card says %q", never)
 		}
+	}
+
+	if live.Price != "$9" || live.YearPrice != "$79" || live.Save != "Save 27%" || live.Trial != "14-day free trial" ||
+		live.YearHref != "/app/billing/checkout?plan=pro&period=year" {
+		t.Errorf("Pro card once it can be bought = %+v", live)
 	}
 }

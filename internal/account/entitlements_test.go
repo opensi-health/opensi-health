@@ -8,26 +8,26 @@ import (
 	"time"
 )
 
-var allChannels = []string{ChannelEmail, ChannelSlack, ChannelWebhook}
+var allChannels = []string{ChannelEmail, ChannelSlack, ChannelDiscord, ChannelWebhook}
 
 // TestLimitsTable pins every limit of every plan to the published pricing.
 // A change to a plan must change this table too.
 func TestLimitsTable(t *testing.T) {
 	want := map[Plan]Limits{
 		Free: {
-			MaxAlertServices: 3, Channels: []string{ChannelEmail}, DriftAlerts: false, PrivateProbes: 0, Seats: 1,
+			MaxAlertServices: 3, Channels: allChannels, InstantEmail: false, DriftAlerts: false, PrivateProbes: 0, Seats: 1,
 			HistoryDays: 7, APICallsPerMonth: 0, SLAReports: false, Ads: true, Exports: false,
 		},
 		Pro: {
-			MaxAlertServices: Unlimited, Channels: allChannels, DriftAlerts: true, PrivateProbes: 5, Seats: 1,
+			MaxAlertServices: Unlimited, Channels: allChannels, InstantEmail: true, DriftAlerts: true, PrivateProbes: 5, Seats: 1,
 			HistoryDays: 90, APICallsPerMonth: 10_000, SLAReports: false, Ads: false, Exports: false,
 		},
 		Team: {
-			MaxAlertServices: Unlimited, Channels: allChannels, DriftAlerts: true, PrivateProbes: 15, Seats: 10,
+			MaxAlertServices: Unlimited, Channels: allChannels, InstantEmail: true, DriftAlerts: true, PrivateProbes: 15, Seats: 10,
 			HistoryDays: 365, APICallsPerMonth: 200_000, SLAReports: true, Ads: false, Exports: false,
 		},
 		Enterprise: {
-			MaxAlertServices: Unlimited, Channels: allChannels, DriftAlerts: true, PrivateProbes: Unlimited,
+			MaxAlertServices: Unlimited, Channels: allChannels, InstantEmail: true, DriftAlerts: true, PrivateProbes: Unlimited,
 			Seats: Unlimited, HistoryDays: Unlimited, APICallsPerMonth: Unlimited, SLAReports: true, Ads: false,
 			Exports: true,
 		},
@@ -54,9 +54,9 @@ func TestLimitsForUnknownPlanIsFree(t *testing.T) {
 
 func TestLimitsForReturnsACopy(t *testing.T) {
 	l := LimitsFor(Free)
-	l.Channels[0] = ChannelWebhook
+	l.Channels[0] = "sms"
 
-	if CanUseChannel(Free, ChannelWebhook) == nil {
+	if CanUseChannel(Free, "sms") == nil || CanUseChannel(Free, ChannelEmail) != nil {
 		t.Fatal("mutating a returned Limits changed the plan table")
 	}
 }
@@ -124,10 +124,10 @@ func TestAlertActive(t *testing.T) {
 
 func TestCanUseChannel(t *testing.T) {
 	allowed := map[Plan]map[string]bool{
-		Free:       {ChannelEmail: true},
-		Pro:        {ChannelEmail: true, ChannelSlack: true, ChannelWebhook: true},
-		Team:       {ChannelEmail: true, ChannelSlack: true, ChannelWebhook: true},
-		Enterprise: {ChannelEmail: true, ChannelSlack: true, ChannelWebhook: true},
+		Free:       {ChannelEmail: true, ChannelSlack: true, ChannelDiscord: true, ChannelWebhook: true},
+		Pro:        {ChannelEmail: true, ChannelSlack: true, ChannelDiscord: true, ChannelWebhook: true},
+		Team:       {ChannelEmail: true, ChannelSlack: true, ChannelDiscord: true, ChannelWebhook: true},
+		Enterprise: {ChannelEmail: true, ChannelSlack: true, ChannelDiscord: true, ChannelWebhook: true},
 	}
 
 	for _, p := range Plans {
@@ -284,8 +284,8 @@ func TestCatalogue(t *testing.T) {
 		contact  bool
 		feature  string
 	}{
-		{Free, "$0", "₹0", false, "Email alerts for 3 services"},
-		{Pro, "$19", "₹999", false, "Checks your own calls as often as every minute, on up to 5 models you use"},
+		{Free, "$0", "₹0", false, "Email alerts as one daily digest"},
+		{Pro, "$9", "₹749", false, "Alerts for unlimited services (Free: 3)"},
 		{Team, "$99", "₹4,999", false, "10 seats"},
 		{Enterprise, "", "", true, "Unlimited seats"},
 	}
@@ -300,9 +300,14 @@ func TestCatalogue(t *testing.T) {
 			t.Errorf("%s card lacks %q: %v", c.Plan, w.feature, c.Features)
 		}
 
-		// Pro is the plan sold by the year too: ten months' price.
-		if year := map[Plan]string{Pro: "$190"}[c.Plan]; c.PerYear != year {
+		// Pro is the plan sold by the year too, for 27% less than twelve
+		// months.
+		if year := map[Plan]string{Pro: "$79"}[c.Plan]; c.PerYear != year {
 			t.Errorf("%s card PerYear = %q, want %q", c.Plan, c.PerYear, year)
+		}
+
+		if save := map[Plan]string{Pro: "Save 27%"}[c.Plan]; c.Save() != save {
+			t.Errorf("%s card Save() = %q, want %q", c.Plan, c.Save(), save)
 		}
 	}
 }

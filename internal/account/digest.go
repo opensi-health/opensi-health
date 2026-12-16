@@ -193,6 +193,11 @@ type Digest struct {
 	running   sync.Mutex
 	after     uint64
 	afterWeek string
+
+	// Budget, when set, spends one of the site's emails for the day and
+	// reports false when the daily cap is reached: the weekly email shares
+	// the cap with alert emails.
+	Budget func(context.Context) bool
 }
 
 // NewDigest builds the job. facts may be nil: then there is nothing to send.
@@ -475,6 +480,18 @@ func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err e
 
 			if !won {
 				continue
+			}
+
+			// Past the day's cap the claim is given back: a later run in
+			// the week's window, after 00:00 UTC, sends it.
+			if d.Budget != nil && !d.Budget(ctx) {
+				if rerr := d.repo.ReleaseDigest(context.WithoutCancel(ctx), r.ID, week); rerr != nil {
+					d.log.Errorf("weekly email: the claim of subscriber %d could not be released: %v", r.ID, rerr)
+				}
+
+				d.after = 0
+
+				return sent, nil
 			}
 
 			if err := d.mail.Send(ctx, Message{To: r.Email, Subject: subject, Text: body + footer(link)}); err != nil {

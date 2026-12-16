@@ -49,13 +49,21 @@ const Unlimited = -1
 const (
 	ChannelEmail   = "email"
 	ChannelSlack   = "slack"
+	ChannelDiscord = "discord"
 	ChannelWebhook = "webhook"
 )
+
+// ChannelKinds lists every channel kind, in the order the dashboard offers
+// them.
+var ChannelKinds = []string{ChannelEmail, ChannelSlack, ChannelDiscord, ChannelWebhook}
 
 // Limits is what one plan includes. Numeric fields may be Unlimited.
 type Limits struct {
 	MaxAlertServices int      // services a team can have alert rules for
 	Channels         []string // alert channel kinds the plan may send to
+	// InstantEmail: an email alert is sent when it happens. Without it the
+	// plan's email alerts wait for one daily digest.
+	InstantEmail     bool
 	DriftAlerts      bool
 	PrivateProbes    int
 	Seats            int
@@ -68,20 +76,20 @@ type Limits struct {
 
 var limits = map[Plan]Limits{
 	Free: {
-		MaxAlertServices: 3, Channels: []string{ChannelEmail}, PrivateProbes: 0, Seats: 1,
+		MaxAlertServices: 3, Channels: ChannelKinds, PrivateProbes: 0, Seats: 1,
 		HistoryDays: 7, APICallsPerMonth: 0, Ads: true,
 	},
 	Pro: {
-		MaxAlertServices: Unlimited, Channels: []string{ChannelEmail, ChannelSlack, ChannelWebhook},
+		MaxAlertServices: Unlimited, Channels: ChannelKinds, InstantEmail: true,
 		DriftAlerts: true, PrivateProbes: 5, Seats: 1, HistoryDays: 90, APICallsPerMonth: 10_000,
 	},
 	Team: {
-		MaxAlertServices: Unlimited, Channels: []string{ChannelEmail, ChannelSlack, ChannelWebhook},
+		MaxAlertServices: Unlimited, Channels: ChannelKinds, InstantEmail: true,
 		DriftAlerts: true, PrivateProbes: 15, Seats: 10, HistoryDays: 365, APICallsPerMonth: 200_000,
 		SLAReports: true,
 	},
 	Enterprise: {
-		MaxAlertServices: Unlimited, Channels: []string{ChannelEmail, ChannelSlack, ChannelWebhook},
+		MaxAlertServices: Unlimited, Channels: ChannelKinds, InstantEmail: true,
 		DriftAlerts: true, PrivateProbes: Unlimited, Seats: Unlimited, HistoryDays: Unlimited,
 		APICallsPerMonth: Unlimited, SLAReports: true, Exports: true,
 	},
@@ -155,18 +163,26 @@ func CanUseChannel(p Plan, kind string) error {
 		}
 	}
 
-	switch kind {
-	case ChannelEmail, ChannelSlack, ChannelWebhook:
-		return refuse("The %s plan does not include %s alerts. Upgrade to Pro to add them.", Name(p), channelName(kind))
+	for _, k := range ChannelKinds {
+		if k == kind {
+			return refuse("The %s plan does not include %s alerts. Upgrade to Pro to add them.", Name(p), channelName(kind))
+		}
 	}
 
-	return refuse("That kind of channel is not known. Choose email, Slack or webhook.")
+	return refuse("That kind of channel is not known. Choose email, Slack, Discord or webhook.")
 }
+
+// InstantEmail reports whether a plan's email alerts go out when they
+// happen. Otherwise they wait for the daily digest.
+func InstantEmail(p Plan) bool { return LimitsFor(p).InstantEmail }
 
 // channelName is a channel kind as it is written in a sentence.
 func channelName(kind string) string {
-	if kind == ChannelSlack {
+	switch kind {
+	case ChannelSlack:
 		return "Slack"
+	case ChannelDiscord:
+		return "Discord"
 	}
 
 	return kind
@@ -308,14 +324,41 @@ func Name(p Plan) string {
 type Card struct {
 	Plan     Plan
 	Name     string
-	PriceUSD string // "$19", or "" when sold by contact
-	PriceINR string // "₹999"
+	PriceUSD string // "$9", or "" when sold by contact
+	PriceINR string // "₹749"
 	Period   string // "per month", or ""
-	// PerYear is the price when paid a year at a time ("$190"), or "" when
+	// PerYear is the price when paid a year at a time ("$79"), or "" when
 	// the plan is only sold by the month.
 	PerYear  string
 	Contact  bool
 	Features []string
+}
+
+// The card lines about email alerts: a plan sends them when they happen, or
+// in one email a day.
+const (
+	InstantEmailFeature = "Instant email alerts"
+	DigestEmailFeature  = "Email alerts as one daily digest"
+)
+
+// TrialDays is the free trial a paid plan bought through checkout starts
+// with, monthly or yearly alike.
+const TrialDays = 14
+
+// Trial is the card's line about the free trial.
+func Trial() string { return fmt.Sprintf("%d-day free trial", TrialDays) }
+
+// Save is what paying a year at a time saves on twelve months, in words
+// ("Save 27%"), or "" when the card has no yearly price.
+func (c Card) Save() string {
+	month, err1 := strconv.Atoi(strings.TrimPrefix(c.PriceUSD, "$"))
+	year, err2 := strconv.Atoi(strings.TrimPrefix(c.PerYear, "$"))
+
+	if err1 != nil || err2 != nil || month <= 0 || year >= 12*month {
+		return ""
+	}
+
+	return fmt.Sprintf("Save %d%%", (100*(12*month-year)+6*month)/(12*month))
 }
 
 // Catalogue returns the plan cards for the pricing page.
@@ -325,7 +368,7 @@ func Catalogue() []Card {
 			Plan: Free, Name: Name(Free), PriceUSD: "$0", PriceINR: "₹0",
 			Features: append([]string{"Public status site", "Status badges", "RSS feed", WeeklyFeature}, allowances(Free, "")...),
 		},
-		{Plan: Pro, Name: Name(Pro), PriceUSD: "$19", PriceINR: "₹999", Period: "per month", PerYear: "$190", Features: ownKey(Pro)},
+		{Plan: Pro, Name: Name(Pro), PriceUSD: "$9", PriceINR: "₹749", Period: "per month", PerYear: "$79", Features: proFeatures()},
 		{
 			Plan: Team, Name: Name(Team), PriceUSD: "$99", PriceINR: "₹4,999", Period: "per month",
 			Features: append([]string{"Everything in " + Name(Pro)}, allowances(Team, Pro)...),
@@ -337,47 +380,19 @@ func Catalogue() []Card {
 	}
 }
 
-// What Pro is sold as: checks of the customer's own calls on their models,
-// with their key kept on their side, and alerts when those calls fail. The
-// card says that and nothing else; the plan's other allowances are not what
-// it is sold for.
-const (
-	OwnKeyChecks = "Checks your own calls"
-	OwnKeyStays  = "Your key stays with you: a script you run sends only status and timing"
-	OwnKeyAlerts = "when your own calls fail"
-)
+// proFeatures is the Pro card: what Pro adds to Free that works today,
+// written from its Limits. Private checks of the buyer's own calls are not
+// on it: the card sells only what a buyer can use the day they pay.
+func proFeatures() []string {
+	var out []string
 
-// ownKey is the card of the plan sold for checks of the customer's own key,
-// written from its Limits: how many models, how often at most, and where the
-// alerts go.
-func ownKey(p Plan) []string {
-	l := LimitsFor(p)
-	if l.PrivateProbes == 0 {
-		return nil
-	}
-
-	models := "on up to " + quantity(l.PrivateProbes, "model", "models") + " you use"
-	if l.PrivateProbes == 1 {
-		models = "on 1 model you use"
-	} else if l.PrivateProbes == Unlimited {
-		models = "on every model you use"
-	}
-
-	every := "as often as every minute"
-	if MinPrivateEvery != time.Minute {
-		every = "as often as every " + MinPrivateEvery.String()
-	}
-
-	where := "Email alert "
-	for _, k := range l.Channels {
-		if k == ChannelSlack || k == ChannelWebhook {
-			where = "Email, Slack or webhook alert "
-
-			break
+	for _, f := range allowances(Pro, Free) {
+		if !strings.HasSuffix(f, "private probes") && !strings.HasSuffix(f, "private probe") {
+			out = append(out, f)
 		}
 	}
 
-	return []string{OwnKeyChecks + " " + every + ", " + models, OwnKeyStays, where + OwnKeyAlerts}
+	return out
 }
 
 // grouped writes a count with its thousands grouped: "10,000".
@@ -414,29 +429,43 @@ func allowances(p, above Plan) []string {
 
 	var out []string
 
-	paid := func(kinds []string) bool {
+	has := func(kinds []string, kind string) bool {
 		for _, k := range kinds {
-			if k == ChannelSlack || k == ChannelWebhook {
+			if k == kind {
 				return true
 			}
 		}
 
 		return false
 	}
+	posted := func(kinds []string) bool { return has(kinds, ChannelSlack) || has(kinds, ChannelWebhook) }
 
 	if !building || l.MaxAlertServices != base.MaxAlertServices {
 		switch {
+		case l.MaxAlertServices == Unlimited && building && base.MaxAlertServices != Unlimited:
+			out = append(out, fmt.Sprintf("Alerts for unlimited services (%s: %d)", Name(above), base.MaxAlertServices))
 		case l.MaxAlertServices == Unlimited:
 			out = append(out, "Alerts for unlimited services")
-		case paid(l.Channels):
+		case posted(l.Channels):
 			out = append(out, "Alerts for "+quantity(l.MaxAlertServices, "service", "services"))
 		default:
 			out = append(out, "Email alerts for "+quantity(l.MaxAlertServices, "service", "services"))
 		}
 	}
 
-	if paid(l.Channels) && !paid(base.Channels) {
-		out = append(out, "Slack and webhook alerts")
+	if posted(l.Channels) && !posted(base.Channels) {
+		if has(l.Channels, ChannelDiscord) {
+			out = append(out, "Slack, Discord and webhook alerts")
+		} else {
+			out = append(out, "Slack and webhook alerts")
+		}
+	}
+
+	switch {
+	case l.InstantEmail && !base.InstantEmail:
+		out = append(out, InstantEmailFeature)
+	case has(l.Channels, ChannelEmail) && !l.InstantEmail && !building:
+		out = append(out, DigestEmailFeature)
 	}
 
 	if l.DriftAlerts && !base.DriftAlerts {

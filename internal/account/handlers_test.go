@@ -504,13 +504,12 @@ func TestEntitlementRefusalIsShownAs403(t *testing.T) {
 	r := newHandlerRig(t, "https://health.example")
 	cookie, s := r.signIn("ada@example.com")
 
-	// Free: no API keys, no Slack, no private probes, one seat.
+	// Free: no API keys, no private probes, one seat.
 	cases := map[string]struct {
 		h    gofr.Handler
 		form url.Values
 	}{
 		"api key": {r.h.KeyAdd, url.Values{"name": {"x"}}},
-		"slack":   {r.h.ChannelAdd, url.Values{"kind": {"slack"}, "url": {"https://hooks.slack.com/services/x"}}},
 		"probe":   {r.h.ProbeAdd, url.Values{"name": {"p"}, "kind": {"http"}, "base_url": {"https://api.example.com"}}},
 		"invite":  {r.h.TeamInvite, url.Values{"email": {"bob@example.com"}}},
 	}
@@ -1751,11 +1750,11 @@ func TestSmallViewHelpers(t *testing.T) {
 		t.Error("count")
 	}
 
-	if got := channelKinds(Free); !reflect.DeepEqual(got, []string{ChannelEmail}) {
+	if got := channelKinds(Free); !reflect.DeepEqual(got, ChannelKinds) {
 		t.Errorf("Free channels = %v", got)
 	}
 
-	if got := channelKinds(Pro); !reflect.DeepEqual(got, []string{ChannelEmail, ChannelSlack, ChannelWebhook}) {
+	if got := channelKinds(Pro); !reflect.DeepEqual(got, []string{ChannelEmail, ChannelSlack, ChannelDiscord, ChannelWebhook}) {
 		t.Errorf("Pro channels = %v", got)
 	}
 
@@ -2141,8 +2140,8 @@ func TestAlertAndChannelHandlers(t *testing.T) {
 		t.Fatalf("email channel goes to %q", got)
 	}
 
-	// What the Free plan does not include is refused, and nothing is stored.
-	for _, kind := range []string{ChannelSlack, ChannelWebhook, "sms", ""} {
+	// A kind that is not known is refused, and nothing is stored.
+	for _, kind := range []string{"sms", ""} {
 		out, err := post(r.h.ChannelAdd, url.Values{"kind": {kind}, "url": {"https://hooks.example.com/in/SECRETPATH9"}}, "")
 		if statusOf(err) != http.StatusForbidden || strings.Contains(html(t, out), "SECRETPATH9") {
 			t.Errorf("%q channel on Free: %v", kind, err)
@@ -2302,6 +2301,42 @@ func TestDodoTestCheckoutIsForOperators(t *testing.T) {
 	out, err := checkout("root@example.com")
 	if err != nil || hits != 1 || location(t, out) != "https://test.checkout.dodopayments.com/session/cks_1" {
 		t.Fatalf("the operator's test checkout: %v, %d calls", err, hits)
+	}
+}
+
+// In Dodo's test mode an operator's billing section is a test card, with a
+// monthly and a yearly test checkout and a bar that says no money moves.
+// Anyone else sees no card, no bar and no checkout link.
+func TestOperatorsSeeTheTestModeBillingCard(t *testing.T) {
+	r := newHandlerRig(t, "https://health.example")
+	r.h.Billing = NewBilling(r.repo, dodoConfig(DodoTest), "https://health.example", r.clk.now, nil)
+
+	page := func(email string) string {
+		cookie, _ := r.signIn(email)
+
+		out, err := r.req(r.h.Dashboard, exchange(cookie, nil), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return html(t, out)
+	}
+
+	admin := page("root@example.com")
+	for _, want := range []string{
+		`id="test-mode"`, `id="test-billing"`, "no money moves", "Test: $9 a month", "Test: $79 a year", "14-day free trial",
+		`href="/app/billing/checkout?plan=pro&amp;provider=dodo"`, `href="/app/billing/checkout?plan=pro&amp;provider=dodo&amp;period=year"`,
+	} {
+		if !strings.Contains(admin, want) {
+			t.Errorf("the operator's dashboard lacks %q", want)
+		}
+	}
+
+	visitor := page("ada@example.com")
+	for _, never := range []string{`id="test-mode"`, `id="test-billing"`, "/app/billing/checkout"} {
+		if strings.Contains(visitor, never) {
+			t.Errorf("a visitor's dashboard has %q", never)
+		}
 	}
 }
 

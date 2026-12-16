@@ -5,10 +5,39 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## v0.1.3 (2026-12-15)
+## v0.1.3 (2026-12-16)
 
 ### Changed
 
+- **Pro is $9 a month or $79 a year.** The pricing page opens on the yearly
+  price, which saves 27%, and a switch shows the monthly one. Both start
+  with a 14-day free trial, charged when the trial ends. With Dodo Payments
+  the trial is set on the Dodo product, and the checkout adds none. Prices
+  are shown in dollars; checkout shows an Indian buyer the total in rupees
+  with GST.
+- **The Pro card lists only what works.** Alerts for unlimited services
+  (Free: 3), instant email alerts, drift alerts, 10,000 API calls a month
+  and 90 days of history in the data API. A card no longer marks a
+  line "coming soon": a feature that does not work here is left out.
+- **Pricing questions** answer the trial, cancelling, refunds, tax and
+  paying from India. They appear only where a plan can be bought, and the
+  refund policy states the trial.
+- **Your dashboard offers the yearly price** next to the monthly one.
+- **Free alerts go to Slack, Discord or a webhook at once, or by email
+  once a day.** A free team's email alerts wait for one daily digest
+  (07:31 UTC), one email per address. Instant email alerts are part of Pro.
+- **The site sends at most 90 emails a day** (UTC): email alerts, alert
+  digests and the weekly email together, counted from the database so a
+  restart does not reset it. Past that, an email alert is recorded as
+  capped and logged once, and the team's Slack, Discord and webhook
+  channels still get it. The weekly email stops and goes on after 00:00
+  UTC.
+- **The free digest's line about Pro** names what Pro adds to it: each
+  email alert when it happens.
+- **More room on the public pages.** The home page, pricing, status pages,
+  the tools board and sign-in have more space between sections, a body
+  line height of 1.6 and softer card borders. Sign-in is one centred
+  column, and on a phone no text is smaller than 14px.
 - **A figure from once-a-day model calls is no longer called uptime.** A
   service whose model calls run once an hour or less (Anthropic's daily
   Haiku check) shows its API endpoint checks as its figures, labelled "API
@@ -25,7 +54,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **The drift section waits for data.** The home page's drift section, the
   header's Drift link and `/drift` in the sitemap appear once 5 models have
   4 weeks of runs.
-- **The home page says what you get**, in the hero's first sentence.
+- **The home page says what you get**, in the hero's first sentence, and
+  its questions no longer offer checks of your own calls.
 - **On a phone the header is one row**: the name and a Menu button. Your
   account's links are in the menu.
 - **An incident title posted in Chinese** (DeepSeek's page) is shown beside
@@ -33,6 +63,15 @@ first. A new section here, merged to `main`, is a release: CI tags it
   words.
 - **The admin page on a phone**: each day's spend folds, with the newest
   open, and rows that cost nothing are counted, not listed.
+
+### Added
+
+- **Discord alert channels**, on every plan: a channel webhook from
+  `discord.com/api/webhooks/`. A Discord alert pings nobody.
+- **Test-mode billing for operators.** With `DODO_MODE=test`, an admin's
+  dashboard shows a "Test mode" bar and a test card that opens Dodo's test
+  checkout, monthly or yearly. Visitors still see that checkout is not
+  open, and `/admin` lists Dodo test mode among the capabilities.
 
 ### Removed
 
