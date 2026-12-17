@@ -5,6 +5,44 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.4 (2026-12-17)
+
+### Changed
+
+- **A figure that only shows the API server answers is called API
+  reachability everywhere.** Status page titles, the model table, the model
+  page, the alternatives and compare pages and the monthly figures hub say
+  "API reachability" or "API endpoint answered" for such a service, and the
+  methodology is titled "how we check Super Intelligence services". The
+  monthly report shows its Uptime column only while some row has an uptime
+  figure.
+- **The count of official status pages is the count of providers.** The
+  home page, /tools, /about and /methodology say "N providers' official
+  status pages", counted from the providers that show one.
+- **One name per provider.** An incident page, its breadcrumb and the home
+  page's "When we noticed first" list name a provider as its tile does
+  ("OpenAI · ChatGPT").
+- **The pricing card promises a trial only where it can be bought.** While
+  Pro's button says "Coming soon", its card shows the price and no trial
+  line.
+- **Tables on a phone.** On a status page the model table and the failed
+  checks list each row as a block with every value labelled, so no column
+  is off the screen. A model without a figure says "not enough data".
+- **Sign-in** has room between its heading and the line under it.
+
+### Added
+
+- **An "A" tag on /tools**, "API checked by us", for a provider whose API
+  server we check without calling its models, such as OpenRouter.
+- **The privacy page names who handles your data**: the email service
+  (Resend, while mail is sent) and the host, from the new `HOSTED_BY`
+  setting. The terms and the privacy page say when they last changed.
+
+### Fixed
+
+- **An image built from `main` without a tag** reports the newest release
+  of CHANGELOG.md as its version, not "dev" (`scripts/version.sh`).
+
 ## v0.1.3 (2026-12-16)
 
 ### Changed

@@ -67,7 +67,7 @@
 <section class="flex flex-wrap items-center justify-between gap-4">
 <div class="flex flex-wrap gap-2.5">
 <button type="button" class="btn" data-copy="{{$d.Share}}" data-done="Link copied" data-event="incident_link_shared">Copy link to this incident</button>
-<a href="/status/{{$i.Service}}" class="btn-ghost">{{$i.ServiceName}} status</a>
+<a href="/status/{{$i.Service}}" class="btn-ghost">{{or $d.Name $i.ServiceName}} status</a>
 </div>
 {{if $.Can "alerts"}}<a href="/alerts" class="tap text-[15px] no-underline">Be first to know next time →</a>{{end}}
 </section>

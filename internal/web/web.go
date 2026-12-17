@@ -125,6 +125,10 @@ type Deps struct {
 	// write. The footer, the about page and the privacy page show them when
 	// both are set and the address is one.
 	MakerName, ContactEmail string
+	// HostedBy names who hosts this instance (HOSTED_BY), and MailVia the
+	// service that delivers its email. The privacy page names each one
+	// that is set.
+	HostedBy, MailVia string
 	// Seller is who sells the paid plans (SELLER); empty sells nothing
 	// (see offer.go).
 	Seller string

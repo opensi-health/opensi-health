@@ -1111,9 +1111,9 @@ func (w *Web) alternativesOf(s *engine.Snapshot, v *engine.Service) ([]AltRow, b
 		r := AltRow{V: o, Uptime: up, Span: span, Compare: compareURL(s, v, o)}
 
 		if span == ownSpan {
-			r.Line = fmt.Sprintf("Uptime %s over %s against %s for %s", engine.Pct(up), span, engine.Pct(own), v.Def.Name)
+			r.Line = fmt.Sprintf("%s %s over %s against %s for %s", figureTitle(o), engine.Pct(up), span, engine.Pct(own), v.Def.Name)
 		} else {
-			r.Line = fmt.Sprintf("Uptime %s over %s; %s had %s over %s", engine.Pct(up), span, v.Def.Name, engine.Pct(own), ownSpan)
+			r.Line = fmt.Sprintf("%s %s over %s; %s had %s over %s", figureTitle(o), engine.Pct(up), span, v.Def.Name, engine.Pct(own), ownSpan)
 		}
 
 		if o.P95Hour > 0 && v.P95Hour > 0 {
@@ -1179,9 +1179,9 @@ func (w *Web) alternatives(ctx *gofr.Context) (any, error) {
 		name := v.Def.Name
 		own, span := longUptime(v)
 
-		p.Title = titled(name+" alternatives by uptime and speed", name+" alternatives")
-		p.Desc = fmt.Sprintf("%s to %s, ranked by the uptime and speed of our own checks. Independent Super Intelligence (AI) data, not vendor claims.",
-			Count(len(rows), "alternative", "alternatives"), name)
+		p.Title = titled(name+" alternatives by "+figureWord(v)+" and speed", name+" alternatives")
+		p.Desc = fmt.Sprintf("%s to %s, ranked by the %s and speed of our own checks. Independent Super Intelligence (AI) data, not vendor claims.",
+			Count(len(rows), "alternative", "alternatives"), name, figureWord(v))
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
 		p.Nav, p.Live, p.LiveURL = "tools", true, path
 		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{name, "/status/" + v.Def.Slug}, Crumb{"Alternatives", ""})

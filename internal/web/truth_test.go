@@ -840,9 +840,9 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 			called++
 		}
 
-		// Counted from the catalog: a service with an official source.
+		// Counted by provider: each service with an official source.
 		if v.Def.Official != nil {
-			pages[v.Def.OfficialPage()] = true
+			pages[v.Def.Slug] = true
 		}
 	}
 
@@ -851,7 +851,7 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 	}
 
 	p := w.Config.Get().Cost.Active()
-	want := fmt.Sprintf("Today we read %d official status pages and count user reports.", len(pages))
+	want := fmt.Sprintf("Today we read %d providers’ official status pages and count user reports.", len(pages))
 
 	got := todayLine(s, w.Config.Get().Cost)
 	if !strings.HasPrefix(got, want) || !strings.Contains(got, " We call the models of ") || strings.Contains(got, "We don’t run model calls") {
@@ -867,13 +867,13 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 	one := &engine.Snapshot{Services: []*engine.Service{svc("groq", "Groq", "GroqCloud API", catalog.CatLLM, status.Operational)}}
 	one.Services[0].Def.Official = s.Service("openai").Def.Official
 
-	if got := todayLine(one, w.Config.Get().Cost); got != "Today we read 1 official status page and count user reports. We don’t run model calls yet." {
+	if got := todayLine(one, w.Config.Get().Cost); got != "Today we read 1 provider’s official status page and count user reports. We don’t run model calls yet." {
 		t.Errorf("with nothing called the line is %q", got)
 	}
 
 	one.Services[0].Reached = true
 
-	if got := todayLine(one, noCrowd(w.Config.Get().Cost)); got != "Today we read 1 official status page. For Groq we also check "+Every(p.Liveness.D())+" that the API server answers. We don’t run model calls yet." {
+	if got := todayLine(one, noCrowd(w.Config.Get().Cost)); got != "Today we read 1 provider’s official status page. For Groq we also check "+Every(p.Liveness.D())+" that the API server answers. We don’t run model calls yet." {
 		t.Errorf("with one API server checked and no reports the line is %q", got)
 	}
 

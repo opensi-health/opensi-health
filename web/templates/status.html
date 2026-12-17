@@ -147,20 +147,20 @@
 <section id="models" class="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-7">
 <h2 class="h2">Models we probe</h2>
 <div class="table-wrap">
-<table class="table">
+<table class="table table-stack">
 <thead><tr>
 <th scope="col">Model</th><th scope="col">Tier</th><th scope="col">Status</th>
-<th scope="col" class="!text-right">Uptime · 24h</th><th scope="col" class="!text-right">p95 first token</th>{{if $drift}}<th scope="col" class="!text-right">Drift score</th>{{end}}
+<th scope="col" class="!text-right">{{figureTitle $v}} · 24h</th><th scope="col" class="!text-right">p95 first token</th>{{if $drift}}<th scope="col" class="!text-right">Drift score</th>{{end}}
 </tr></thead>
 <tbody>
 {{range $v.Models}}
 <tr>
-<td><a href="/status/{{$v.Def.Slug}}/{{.Slug}}" class="text-ink no-underline hover:underline">{{.Name}}{{if .Via}} via {{.Via}}{{end}}</a></td>
-<td class="text-sub">{{.Tier}} · {{every .Every}}</td>
-<td>{{template "pill" .Status}}</td>
-<td class="num">{{if .HasUptime}}{{pct .Uptime24h}}{{end}}</td>
-<td class="num">{{if .P95Hour}}{{ms .P95Hour}}{{end}}</td>
-{{if $drift}}<td class="num">{{if .HasDrift}}{{score .Drift.Score}}{{end}}</td>{{end}}
+<td data-label="Model"><a href="/status/{{$v.Def.Slug}}/{{.Slug}}" class="text-ink no-underline hover:underline">{{.Name}}{{if .Via}} via {{.Via}}{{end}}</a></td>
+<td data-label="Tier" class="text-sub">{{.Tier}} · {{every .Every}}</td>
+<td data-label="Status">{{template "pill" .Status}}</td>
+<td data-label="{{figureTitle $v}} · 24h" class="num">{{if .HasUptime}}{{pct .Uptime24h}}{{else}}<span class="font-body text-sub">not enough data</span>{{end}}</td>
+<td data-label="p95 first token" class="num">{{if .P95Hour}}{{ms .P95Hour}}{{else}}<span class="font-body text-sub">not enough data</span>{{end}}</td>
+{{if $drift}}<td data-label="Drift score" class="num">{{if .HasDrift}}{{score .Drift.Score}}{{else}}<span class="font-body text-sub">not enough data</span>{{end}}</td>{{end}}
 </tr>
 {{end}}
 </tbody>
@@ -178,14 +178,14 @@
 <p class="m-0 text-[15px] text-sub">{{if $d.Website}}The latest checks of its public website that failed (up to {{$d.FailShow}}), newest first. They are a note: a website check never decides the status.{{else}}The latest checks of ours that failed (up to {{$d.FailShow}}), newest first.{{if not (reachOnly $v)}} The error rate above counts every failed call and endpoint check of the last 24 hours.{{end}}{{if $v.Def.HTTP}} A failed check of its public website is listed here as a note: it is not in the error rate.{{end}}{{end}}</p>
 </div>
 <div class="table-wrap">
-<table class="table">
+<table class="table table-stack">
 <thead><tr><th scope="col">When</th><th scope="col">What we checked</th><th scope="col">What happened</th></tr></thead>
 <tbody>
 {{range $v.Failures}}
 <tr>
-<td class="whitespace-nowrap"><span class="font-mono text-[15px]">{{clock .At}}</span> <span class="text-sub">· {{ago .At $.Now}}</span></td>
-<td>{{.Check}}{{if .Via}} <span class="text-sub">via {{.Via}}</span>{{end}}</td>
-<td>{{failText .}}</td>
+<td data-label="When" class="whitespace-nowrap"><span class="font-mono text-[15px]">{{clock .At}}</span> <span class="text-sub">· {{ago .At $.Now}}</span></td>
+<td data-label="What we checked">{{.Check}}{{if .Via}} <span class="text-sub">via {{.Via}}</span>{{end}}</td>
+<td data-label="What happened">{{failText .}}</td>
 </tr>
 {{end}}
 </tbody>

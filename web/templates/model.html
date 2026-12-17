@@ -16,8 +16,8 @@
 </section>
 
 {{if or $m.HasUptime $m.Has90d $m.P95Hour $m.HasDrift}}<section aria-label="Key numbers" class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr))">
-{{if $m.HasUptime}}<div class="tile"><span class="text-[13px] text-sub">Uptime · 24 hours</span><span class="font-mono text-3xl">{{pct $m.Uptime24h}}</span></div>{{end}}
-{{if $m.Has90d}}<div class="tile"><span class="text-[13px] text-sub">Uptime · {{daySpan (figureDays $m.Days)}}</span><span class="font-mono text-3xl">{{pct $m.Uptime90d}}</span></div>{{end}}
+{{if $m.HasUptime}}<div class="tile"><span class="text-[13px] text-sub">{{figureTitle $v}} · 24 hours</span><span class="font-mono text-3xl">{{pct $m.Uptime24h}}</span></div>{{end}}
+{{if $m.Has90d}}<div class="tile"><span class="text-[13px] text-sub">{{figureTitle $v}} · {{daySpan (figureDays $m.Days)}}</span><span class="font-mono text-3xl">{{pct $m.Uptime90d}}</span></div>{{end}}
 {{if $m.P95Hour}}<div class="tile"><span class="text-[13px] text-sub">p95 first token · 1 hour</span><span class="font-mono text-3xl">{{ms $m.P95Hour}}</span></div>{{end}}
 {{if $m.HasDrift}}<div class="tile"><span class="text-[13px] text-sub">Drift score</span><span class="font-mono text-3xl">{{score $m.Drift.Score}}</span></div>{{end}}
 </section>{{end}}
@@ -25,7 +25,7 @@
 
 {{with or (figureStrip $m.Days) (knownDays $m.Days)}}
 <section class="flex flex-col gap-[18px] rounded-3xl border border-line bg-surface p-7">
-<h2 class="h2">{{daySpan (len .)}} of uptime</h2>
+<h2 class="h2">{{daySpan (len .)}} of {{figureWord $v}}</h2>
 {{template "days" .}}
 </section>
 {{end}}

@@ -654,3 +654,14 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 
 	return f
 }
+
+// mailVia names the service that delivers this instance's email, for the
+// privacy page: Resend is the one transport (account.NewMailer), and dev
+// mode only writes mail to the log.
+func mailVia(caps account.Capabilities) string {
+	if caps.Delivers() {
+		return "Resend"
+	}
+
+	return ""
+}

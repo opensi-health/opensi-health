@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/engine"
@@ -120,6 +121,25 @@ func problems(tiles []tile) int {
 	}
 
 	return n
+}
+
+// shownIncident is an incident's service name and title as the site shows
+// them: under the name on the service's tile ("OpenAI · ChatGPT"), as its
+// incident lists do, not the provider's short name.
+func shownIncident(s *engine.Snapshot, inc *incident.Incident) (name, title string) {
+	name, title = inc.ServiceName, incident.Title(inc)
+
+	if inc.OtherLabel() != "" {
+		return name, title
+	}
+
+	if v := s.Service(inc.Service); v != nil {
+		full := v.Def.FullName()
+		title = full + strings.TrimPrefix(title, inc.ServiceName)
+		name = full
+	}
+
+	return name, title
 }
 
 // incidentRow is one line of an incident list: the incident it opens, and

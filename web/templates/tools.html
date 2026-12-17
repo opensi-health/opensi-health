@@ -14,6 +14,7 @@
 </div>
 <div class="flex flex-wrap gap-[18px] text-[13px] text-sub">
 {{if $d.AnyM}}<span class="flex items-center gap-1.5"><span class="tag bg-tint text-accent-dark">M</span>Measured by us</span>{{end}}
+{{if $d.AnyA}}<span class="flex items-center gap-1.5"><span class="tag bg-tint text-sub">A</span>API checked by us</span>{{end}}
 {{if $d.AnyO}}<span class="flex items-center gap-1.5"><span class="tag bg-official-bg text-official-fg">O</span>Official status page</span>{{end}}
 {{if $d.AnyR}}<span class="flex items-center gap-1.5"><span class="tag bg-crowd-bg text-crowd-fg">R</span>User reports in the last 24 hours</span>{{end}}
 </div>
