@@ -1045,8 +1045,8 @@ func TestAdmin(t *testing.T) {
 	out.see("/admin signed out", out.goTo("/admin"), 200, "Sign in")
 
 	out.shot("admin signed out goes to sign in")
-	if out.location() != "/signin" {
-		failf(t, "/admin signed out: at %s, want /signin", out.location())
+	if out.location() != "/signin?next=%2Fadmin" {
+		failf(t, "/admin signed out: at %s, want /signin?next=%%2Fadmin", out.location())
 	}
 
 	if r := out.post("/admin/reload", url.Values{}); r.URL != "/signin" {

@@ -43,8 +43,8 @@ module.exports = {
         30: "120px", 45: "180px", 50: "200px", 55: "220px", 160: "640px",
       },
       borderRadius: { bar: "3px", chip: "14px", tile: "20px", panel: "28px" },
-      letterSpacing: { display: "-0.02em", heading: "-0.015em", label: "0.08em", eyebrow: "0.14em" },
-      lineHeight: { display: "1.08", heading: "1.15", read: "1.65" },
+      letterSpacing: { hero: "-0.025em", display: "-0.02em", heading: "-0.015em", label: "0.08em", eyebrow: "0.14em" },
+      lineHeight: { hero: "1.05", display: "1.08", heading: "1.15", read: "1.65" },
       flex: {
         "card-sm": "1 1 180px", card: "1 1 220px", "card-md": "1 1 260px", "card-lg": "1 1 340px", "card-xl": "1 1 420px",
         "fixed": "0 0 120px", "fixed-lg": "0 0 200px",

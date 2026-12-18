@@ -1,7 +1,7 @@
 {{define "content"}}
 {{$d := .D}}
 <section class="hero wrap flex flex-col items-center gap-6 pb-12 pt-8 text-center md:pb-16 md:pt-16">
-<h1 class="hero-title m-0 max-w-col-2xl font-head text-hero font-medium leading-display tracking-display">{{with $d.Question}}{{tie .}}{{end}}<br><span class="text-accent">{{$d.Claim.Line}}</span></h1>
+<h1 class="hero-title m-0 max-w-col-2xl font-head text-hero font-medium leading-hero tracking-hero">{{with $d.Question}}{{tie .}}{{end}}<br><span class="text-accent">{{$d.Claim.Line}}</span></h1>
 <p class="hero-intro m-0 max-w-col-lg text-h5 leading-relaxed text-ink-3">{{with $d.Claim.Intro}}{{tie .}}{{end}}</p>
 
 <div id="live" class="contents"{{template "live" .}}>
