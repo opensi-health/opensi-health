@@ -115,7 +115,7 @@ func TestPublicPagesLoad(t *testing.T) {
 		{"/drift", "Did your model quietly change?"},
 		{"/reports/" + s.month, "Super Intelligence reliability"},
 		{"/methodology", ""},
-		{"/pricing", "Simple plans"},
+		{"/pricing", "Pricing"},
 		{"/about", ""},
 		{"/privacy", ""},
 		{"/terms", ""},
@@ -131,7 +131,12 @@ func TestPublicPagesLoad(t *testing.T) {
 			failf(t, "%s: the browser ended on %s", pg.path, loc)
 		}
 
-		if !p.has(`header a[href="/"]`) || !p.has(`footer nav[aria-label="Footer"]`) {
+		// Sign-in stands on its own, centered, with the logo as its way home.
+		if pg.path == "/signin" {
+			if p.has("header") || p.has("footer") || !p.has(`main.auth a.brand[href="/"]`) {
+				failf(t, "/signin: want its own layout, with the logo and no site header or footer")
+			}
+		} else if !p.has(`header a[href="/"]`) || !p.has(`footer nav[aria-label="Footer"]`) {
 			failf(t, "%s: the page is missing the site header or footer", pg.path)
 		}
 
@@ -488,12 +493,13 @@ func TestUnknownPathIsAStyledPage(t *testing.T) {
 }
 
 // The addresses people type or guess for a part of their account lead to
-// that part of the dashboard, never to a 404; with nobody signed in /app goes
-// on to the sign-in page.
+// that part of the dashboard, never to a 404; with nobody signed in a page of
+// the dashboard goes on to the sign-in page, which comes back to it.
 func TestAccountAddressesLeadToTheDashboard(t *testing.T) {
 	for path, want := range map[string]string{
-		"/alerts": "/app#alerts", "/account": "/app", "/app/alerts": "/app#alerts",
-		"/app/billing": "/app#billing", "/app/settings": "/app#team",
+		"/alerts": "/app/alerts", "/account": "/app/settings",
+		"/app/alerts": "/signin?next=%2Fapp%2Falerts", "/app/billing": "/signin?next=%2Fapp%2Fbilling",
+		"/app/settings": "/signin?next=%2Fapp%2Fsettings", "/app/keys": "/signin?next=%2Fapp%2Fkeys",
 	} {
 		a := call(t, "GET", path, nil, nil)
 		if a.Status/100 != 3 || a.Location != want {

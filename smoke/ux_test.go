@@ -331,11 +331,20 @@ func TestUXAccountPagesNameThemselves(t *testing.T) {
 
 		p.signIn(email("ux-title"))
 
-		if got := p.str(`document.title`); !strings.HasPrefix(got, "Dashboard · OpenSI Super Intelligence") {
+		if got := p.str(`document.title`); !strings.HasPrefix(got, "Overview · OpenSI Super Intelligence") {
 			failf(t, "/app at %s: the tab reads %q", vp, got)
 		}
 
-		p.shot("dashboard " + vp + ", the tab is named Dashboard")
+		p.shot("dashboard " + vp + ", the tab is named Overview")
+
+		// Each page of the dashboard names itself.
+		for path, want := range map[string]string{"/app/alerts": "Alerts", "/app/keys": "API keys", "/app/settings": "Settings"} {
+			p.goTo(path)
+
+			if got := p.str(`document.title`); !strings.HasPrefix(got, want+" · OpenSI Super Intelligence") {
+				failf(t, "%s at %s: the tab reads %q", path, vp, got)
+			}
+		}
 	})
 }
 
@@ -452,14 +461,20 @@ func TestUXAPIDocsLandOnTheKeys(t *testing.T) {
 		p.signIn(email("ux-keys"))
 		p.see("/docs/api", p.goTo("/docs/api"), 200, "Data API")
 
-		const link = `main a[href="/app#keys"]`
+		const link = `main a[href="/app/keys"]`
 
-		if st := p.clickThrough("/docs/api: your account", link); st != 200 || p.location() != "/app#keys" {
-			fatalf(t, "/docs/api at %s: \"your account\" gave HTTP %d at %s, want /app#keys", vp, st, p.location())
+		if st := p.clickThrough("/docs/api: your account", link); st != 200 || p.location() != "/app/keys" || p.h1() != "API keys" {
+			fatalf(t, "/docs/api at %s: \"your account\" gave HTTP %d at %s, heading %q, want /app/keys", vp, st, p.location(), p.h1())
 		}
 
-		p.until("/app#keys: the API keys section is on screen", `(function(){ var r = document.getElementById("keys").getBoundingClientRect(); return r.top >= -1 && r.top < innerHeight / 2; })()`)
+		p.until("/app/keys: the API keys section is on screen", `(function(){ var r = document.getElementById("keys").getBoundingClientRect(); return r.top >= -1 && r.top < innerHeight; })()`)
 		p.shot("dashboard " + vp + ", landed on API keys from the docs")
+
+		// An old link to the keys' section of the one-page dashboard still
+		// lands on them.
+		p.goTo("/docs/api")
+		p.run("open /app#keys", waitFor, script(`location.href = "/app#keys"`))
+		p.until("/app#keys: moved on to /app/keys", `location.pathname === "/app/keys" && document.readyState === "complete" && !!document.getElementById("keys")`)
 	})
 }
 

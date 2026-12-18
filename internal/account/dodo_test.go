@@ -180,7 +180,7 @@ func TestDodoCheckout(t *testing.T) {
 			if auth != "Bearer dodo-key" || cart["product_id"] != want || cart["quantity"] != 1.0 ||
 				meta["team_id"] != fmt.Sprint(r.team) || meta["plan"] != "pro" ||
 				body["customer"].(map[string]any)["email"] != "ada@example.com" ||
-				body["return_url"] != "https://health.example/app?msg=billing_ok" {
+				body["return_url"] != "https://health.example/app/billing?msg=billing_ok" {
 				t.Fatalf("%s yearly=%v: request auth %q body %v", mode, yearly, auth, body)
 			}
 

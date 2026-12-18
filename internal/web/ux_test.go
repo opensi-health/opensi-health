@@ -326,8 +326,8 @@ func TestAPIDocsLinkStraightToTheKeys(t *testing.T) {
 	w, _ := site(t)
 
 	docs, _, _ := call(t, w.static_("docs_api"), nil, "")
-	if !strings.Contains(docs, `<a href="/app#keys">your account</a>`) {
-		t.Error("/docs/api does not link to /app#keys")
+	if !strings.Contains(docs, `<a href="/app/keys">your account</a>`) {
+		t.Error("/docs/api does not link to /app/keys")
 	}
 }
 

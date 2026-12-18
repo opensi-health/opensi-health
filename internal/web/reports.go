@@ -685,6 +685,12 @@ type adminDay struct {
 	Free int
 }
 
+// burst is a service being probed faster, as /admin lists it.
+type burst struct {
+	Service, Reason string
+	Since           time.Time
+}
+
 func (w *Web) adminViewer(ctx *gofr.Context) (Viewer, any, error) {
 	var v Viewer
 	if w.Viewer != nil {
@@ -712,8 +718,20 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		return page, err
 	}
 
-	p := w.page(titled("Admin"), "Operators' view of OpenSI Health: checks, spend, sign-ups and billing.", "/admin")
-	p.Viewer, p.Nav = v, "admin"
+	// /admin, /admin/spend and /admin/config are three pages of one view.
+	path := httpx.From(ctx).Path
+
+	section, title := "admin", "Operations"
+
+	switch path {
+	case "/admin/spend":
+		section, title = "admin-spend", "Spend"
+	case "/admin/config":
+		section, title = "admin-config", "Config"
+	}
+
+	p := w.page(titled("Admin: "+title), "Operators' view of OpenSI Health: checks, spend, sign-ups and billing.", path)
+	p.Viewer, p.Nav, p.Section = v, "admin", section
 
 	b := w.Config.Get()
 	now := p.Now
@@ -725,7 +743,7 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		"Reloaded": httpx.From(ctx).Query.Get("reloaded"), "Region": w.Region,
 		// What an instance without a scheduler, a writer or account numbers
 		// still has to give the template.
-		"SpendToday": 0.0, "Used": 0.0, "Guard": "off", "Dispatched": 0, "Pending": 0, "Users": 0, "MRR": 0.0,
+		"SpendToday": 0.0, "Used": 0.0, "Guard": "off", "Dispatched": 0, "Pending": 0, "Users": 0, "MRR": 0.0, "Week": 0.0,
 	}
 
 	if at, rerr := w.Config.LastReload(); !at.IsZero() {
@@ -757,11 +775,6 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		for _, r := range rows {
 			today = append(today, adminSpend{Service: name(r.Service), Kind: r.Kind, Calls: r.Calls, USD: r.USD})
 			byKind[r.Kind] += r.Calls
-		}
-
-		type burst struct {
-			Service, Reason string
-			Since           time.Time
 		}
 
 		var bursts []burst
@@ -806,9 +819,10 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		}
 	}
 
-	if w.Store != nil {
-		// /admin is the one page that reads MySQL on request: it is private,
-		// rare, and wants the persisted truth rather than the snapshot.
+	if w.Store != nil && section == "admin-spend" {
+		// /admin/spend is the one page that reads MySQL on request: it is
+		// private, rare, and wants the persisted truth rather than the
+		// snapshot.
 		if rows, serr := w.Store.Spend(ctx, now.AddDate(0, 0, -7)); serr == nil {
 			var days []adminDay
 
@@ -829,7 +843,12 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 				d.Rows = append(d.Rows, adminSpend{Service: name(r.Service), Kind: r.Kind, Calls: r.Calls, USD: r.USD})
 			}
 
-			data["Days"] = days
+			week := 0.0
+			for _, d := range days {
+				week += d.Total
+			}
+
+			data["Days"], data["Week"] = days, week
 		}
 	}
 
@@ -848,6 +867,23 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 	}
 
 	data["Open"] = open
+
+	// What needs a person: a stale heartbeat, refused keys, bursts and open
+	// incidents. The Operations page lists them first.
+	attention := len(open)
+	if kp, ok := data["KeyProblems"].([]adminKey); ok {
+		attention += len(kp)
+	}
+
+	if bs, ok := data["Bursts"].([]burst); ok {
+		attention += len(bs)
+	}
+
+	if ok, _ := data["HeartbeatOK"].(bool); !ok && w.Sched != nil {
+		attention++
+	}
+
+	data["Attention"] = attention
 	p.D = data
 
 	return w.private(ctx, "admin", p)
@@ -869,10 +905,10 @@ func (w *Web) adminReload(ctx *gofr.Context) (any, error) {
 	if err := w.Config.Reload(); err != nil {
 		ctx.Logger.Errorf("config reload refused, keeping the running config: %v", err)
 
-		return response.Redirect{URL: "/admin?reloaded=failed"}, nil
+		return response.Redirect{URL: "/admin/config?reloaded=failed"}, nil
 	}
 
 	w.Engine.Invalidate()
 
-	return response.Redirect{URL: "/admin?reloaded=ok"}, nil
+	return response.Redirect{URL: "/admin/config?reloaded=ok"}, nil
 }

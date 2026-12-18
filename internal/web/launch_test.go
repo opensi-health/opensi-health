@@ -330,7 +330,7 @@ func TestHomeIsShorter(t *testing.T) {
 		home := with(t, w, caps, w.home, nil)
 
 		main := home[strings.Index(home, `<div id="main"`):strings.Index(home, "<footer")]
-		mustLack(t, name, main, `id="pricing"`, "Simple plans", "Start free")
+		mustLack(t, name, main, `id="pricing"`, "Pro alerts your team the moment", "Start free")
 
 		// The plans are one click away.
 		mustHave(t, name, headOf(t, home), `href="/pricing"`)

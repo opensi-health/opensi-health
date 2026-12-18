@@ -25,15 +25,43 @@ func (p *tab) rows(section string) []string {
 	return out
 }
 
-func (p *tab) notice() string { return p.text(`main [role="status"]`) }
-func (p *tab) alert() string  { return p.text(`main [role="alert"]`) }
+// notice is the toast a finished action leaves. It fades out after a few
+// seconds, so it is read from the page, not from what is still on screen.
+func (p *tab) notice() string {
+	return strings.TrimSpace(p.strSafe(`(document.querySelector('main [role="status"]') || {}).textContent || ""`))
+}
 
-// submit clicks a dashboard button and expects the dashboard back.
+func (p *tab) alert() string { return p.text(`main [role="alert"]`) }
+
+// sections is the heading of each signed-in page, by the path a form posts
+// to or a page is at.
+var sections = []struct{ prefix, heading string }{
+	{"/app/alerts", "Alerts"}, {"/app/channels", "Channels"}, {"/app/checks", "Your own calls"},
+	{"/app/probes", "Your own calls"}, {"/app/keys", "API keys"}, {"/app/billing", "Billing"},
+	{"/app/settings", "Settings"}, {"/app/team", "Settings"}, {"/app", "Overview"},
+}
+
+// heading is the <h1> of the dashboard page a path belongs to.
+func heading(path string) string {
+	path, _, _ = strings.Cut(path, "?")
+
+	for _, s := range sections {
+		if path == s.prefix || strings.HasPrefix(path, s.prefix+"/") {
+			return s.heading
+		}
+	}
+
+	return ""
+}
+
+// submit clicks a dashboard button and expects a dashboard page back: the
+// page of the section the form belongs to, under its own heading.
 func (p *tab) submit(where, sel string, wantStatus int) {
 	p.t.Helper()
 
-	if st := p.clickThrough(where, sel); st != wantStatus || p.h1() != "Dashboard" {
-		fatalf(p.t, "%s: HTTP %d and heading %q (alert %q), want %d and the dashboard", where, st, p.h1(), p.alert(), wantStatus)
+	st := p.clickThrough(where, sel)
+	if want := heading(p.landed()); st != wantStatus || want == "" || p.h1() != want || !p.is(`document.body.classList.contains("app")`) {
+		fatalf(p.t, "%s: HTTP %d at %s with heading %q (alert %q), want %d and that section's page", where, st, p.location(), p.h1(), p.alert(), wantStatus)
 	}
 
 	p.shot(where)
@@ -51,8 +79,8 @@ func (p *tab) refused(where, path string, form url.Values, want string) {
 		failf(p.t, "%s: HTTP %d with alert %q, want a 4xx saying %q", where, r.Status, r.Alert, want)
 	}
 
-	if r.Title != "Dashboard" {
-		failf(p.t, "%s: the refusal is shown on %q, want the dashboard", where, r.Title)
+	if want := heading(path); r.Title != want {
+		failf(p.t, "%s: the refusal is shown on %q, want the %q page", where, r.Title, want)
 	}
 
 	p.clean(where, fmt.Sprintf("HTTP %d", r.Status))
@@ -99,8 +127,8 @@ func TestSignInAndOneTimeLink(t *testing.T) {
 	p.useLink(addr, link)
 	p.clean("sign in")
 
-	if got := p.body(); !strings.Contains(got, "Signed in as "+addr) || !strings.Contains(got, "Free plan") {
-		failf(t, "/app: the dashboard does not say \"Signed in as %s\" on the Free plan", addr)
+	if me, team := p.text(".side .me"), p.text(".side .ws"); !strings.Contains(me, addr) || !strings.Contains(team, "Free plan") {
+		failf(t, "/app: the sidebar names %q in team %q, want %s on the Free plan", me, team, addr)
 	}
 
 	if _, ok := p.cookies()[sessionCookie]; !ok {
@@ -112,7 +140,7 @@ func TestSignInAndOneTimeLink(t *testing.T) {
 	}
 
 	// Signed in, the sign-in page has nothing to offer.
-	p.see("/signin signed in", p.goTo("/signin"), 200, "Dashboard")
+	p.see("/signin signed in", p.goTo("/signin"), 200, "Overview")
 
 	// Public pages now carry the signed-in header.
 	p.goTo("/")
@@ -125,7 +153,7 @@ func TestSignInAndOneTimeLink(t *testing.T) {
 		failf(t, "/ signed in as %s: the header offers Admin to someone who is not one", addr)
 	}
 
-	p.see("header link Your alerts", p.clickThrough("header link Your alerts", `header a[href="/app"]`), 200, "Dashboard")
+	p.see("header link Your alerts", p.clickThrough("header link Your alerts", `header a[href="/app"]`), 200, "Overview")
 	p.clean("signed-in header")
 
 	// The same link a second time, in a browser that has no session.
@@ -196,50 +224,64 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	p.signIn(addr)
 
-	// The owner's seat is neither given up nor taken away, so its cell in
-	// the seat column is empty.
-	if got := p.rows("#team"); len(got) != 1 || got[0] != addr+" owner —" {
-		failf(t, "/app team: the members are %q, want only %q as owner", got, addr)
+	// The owner's seat is neither given up nor taken away: its cell in the
+	// seat column says it is you.
+	p.goTo("/app/settings?tab=team")
+
+	if got := p.rows("#team"); len(got) != 1 || got[0] != addr+" owner You" {
+		failf(t, "/app/settings team: the members are %q, want only %q as owner", got, addr)
 	}
 
 	// --- alerts: add, listed, duplicate, limit, delete ---
-	add := func(slug string, wantStatus int) {
+	// add opens the Add alert panel, ticks each service and sends the form.
+	add := func(wantStatus int, slugs ...string) {
 		t.Helper()
-		p.pick("/app alert form", "#alert-service", slug)
-		p.pick("/app alert form", "#alert-severity", "major-outage")
-		p.submit("/app alert form: Add alert ("+slug+")", `form[action="/app/alerts"] button[type="submit"]`, wantStatus)
+		p.goTo("/app/alerts#add-alert")
+
+		for _, slug := range slugs {
+			p.click("/app/alerts Add alert: pick "+slug, `#add-alert label.popt:has(input[name="service"][value="`+slug+`"])`)
+		}
+
+		p.click("/app/alerts Add alert: Major outage only", `#add-alert label.ropt:has(input[name="min_severity"][value="major-outage"])`)
+		p.submit("/app/alerts Add alert ("+strings.Join(slugs, ", ")+")", `#alert-form button[type="submit"]`, wantStatus)
 	}
 
-	if got := p.text("#alerts"); !strings.Contains(got, "No alerts yet") || !strings.Contains(got, "Your plan covers 3 services") {
-		failf(t, "/app alerts: a new account should have no alerts and room for 3: %q", firstLine(got))
+	p.goTo("/app/alerts")
+
+	if got := p.text("main"); !strings.Contains(got, "No alerts yet") || !strings.Contains(got, "Your plan covers 3 services") {
+		failf(t, "/app/alerts: a new account should have no alerts and room for 3: %q", firstLine(got))
 	}
 
-	name := p.str(`document.querySelector('#alert-service option[value="` + s.slug + `"]').textContent`)
+	name := p.str(`document.querySelector('#add-alert input[name="service"][value="` + s.slug + `"]').closest(".popt").querySelector(".svc").textContent`)
 
-	add(s.slug, 200)
+	add(200, s.slug)
 
-	if p.location() != "/app?msg=alert_added" || p.notice() != "Alert added." {
-		failf(t, "/app Add alert: at %s with notice %q, want /app?msg=alert_added and \"Alert added.\"", p.location(), p.notice())
+	if p.landed() != "/app/alerts" || p.notice() != "Alert added." {
+		failf(t, "/app/alerts Add alert: at %s with notice %q, want /app/alerts and \"Alert added.\"", p.location(), p.notice())
 	}
 
-	if got := p.rows("#alerts"); len(got) != 1 || got[0] != name+" status Major outage Remove" {
-		failf(t, "/app Add alert: the alerts are %q, want one row %q", got, name+" status Major outage Remove")
+	if got := p.rows("#alerts"); len(got) != 1 || !strings.HasPrefix(got[0], name+" ") || !strings.HasSuffix(got[0], " Major outage and worse Status changes") {
+		failf(t, "/app/alerts Add alert: the alerts are %q, want one row for %s from a major outage", got, name)
 	}
+
+	p.clean("/app/alerts Add alert")
 
 	// The first alert adds the email channel, as the page promises.
-	if got := p.rows("#channels"); len(got) != 1 || got[0] != "email "+addr+" Remove" {
-		failf(t, "/app Add alert: the channels are %q, want the visitor's own address", got)
+	p.goTo("/app/channels")
+
+	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr {
+		failf(t, "/app/channels after the first alert: the channels are %q, want the visitor's own address", got)
 	}
 
-	p.clean("/app Add alert")
+	// A service that has its alert cannot be picked again, and the form
+	// sent anyway is refused.
+	p.goTo("/app/alerts#add-alert")
 
-	add(s.slug, 400)
-
-	if !strings.Contains(p.alert(), "You already have that alert") || len(p.rows("#alerts")) != 1 {
-		failf(t, "/app Add alert, same again: alert %q with %d rows, want a refusal and one row", p.alert(), len(p.rows("#alerts")))
+	if !p.is(`document.querySelector('#add-alert input[name="service"][value="` + s.slug + `"]').disabled`) {
+		failf(t, "/app/alerts Add alert: %s, which has its alert, can be picked again", s.slug)
 	}
 
-	p.clean("/app duplicate alert", "HTTP 400")
+	p.refused("/app/alerts Add alert, same again", "/app/alerts", url.Values{"service": {s.slug}, "min_severity": {"major-outage"}}, "You already have that alert")
 
 	var more []string
 
@@ -249,91 +291,121 @@ func TestFreePlanDashboard(t *testing.T) {
 		}
 	}
 
-	add(more[0], 200)
-	add(more[1], 200)
-	add(more[2], 403)
+	// Three more would make four: the pick is refused whole.
+	p.refused("/app/alerts Add alert, three more on Free", "/app/alerts", url.Values{"service": more, "min_severity": {"major-outage"}},
+		"The Free plan includes alerts for 3 services. You can add 2 services more.")
 
-	if !strings.Contains(p.alert(), "The Free plan includes alerts for 3 services") || len(p.rows("#alerts")) != 3 {
-		failf(t, "/app Add alert, fourth service: alert %q with %d rows, want the plan limit and three rows", p.alert(), len(p.rows("#alerts")))
+	p.goTo("/app/alerts")
+
+	if got := p.rows("#alerts"); len(got) != 1 {
+		failf(t, "/app/alerts after a refused pick of three: %d rows, want the one alert", len(got))
 	}
 
-	p.clean("/app alert limit", "HTTP 403")
+	// Two at once fill the plan.
+	add(200, more[0], more[1])
 
-	p.goTo("/app")
-	p.submit("/app alert row: Remove", `#alerts tbody tr:first-child form button[type="submit"]`, 200)
+	if p.notice() != "Alerts added." || len(p.rows("#alerts")) != 3 {
+		failf(t, "/app/alerts Add alert, two at once: notice %q with %d rows, want \"Alerts added.\" and three rows", p.notice(), len(p.rows("#alerts")))
+	}
 
-	if p.location() != "/app?msg=alert_deleted" || p.notice() != "Alert removed." || len(p.rows("#alerts")) != 2 {
-		failf(t, "/app Remove alert: at %s, notice %q, %d rows; want /app?msg=alert_deleted, \"Alert removed.\", 2 rows", p.location(), p.notice(), len(p.rows("#alerts")))
+	// Full, the picker says so and offers nothing more to tick.
+	p.goTo("/app/alerts#add-alert")
+
+	if got := p.text("#pick-count"); !strings.Contains(got, "That is the Free limit") ||
+		!p.is(`[...document.querySelectorAll('#add-alert input[name="service"]')].every(i => i.disabled)`) {
+		failf(t, "/app/alerts Add alert on a full Free plan: says %q, and a service can still be ticked", got)
+	}
+
+	p.refused("/app/alerts Add alert, fourth service", "/app/alerts", url.Values{"service": {more[2]}, "min_severity": {"major-outage"}}, "The Free plan includes alerts for 3 services")
+	p.clean("/app/alerts alert limit", "HTTP 400", "HTTP 403")
+
+	p.goTo("/app/alerts")
+	p.submit("/app/alerts alert row: Remove", `#alerts tbody tr:first-child form button[type="submit"]`, 200)
+
+	if p.landed() != "/app/alerts" || p.notice() != "Alert removed." || len(p.rows("#alerts")) != 2 {
+		failf(t, "/app/alerts Remove alert: at %s, notice %q, %d rows; want /app/alerts, \"Alert removed.\", 2 rows", p.location(), p.notice(), len(p.rows("#alerts")))
 	}
 
 	for _, r := range p.rows("#alerts") {
 		if strings.HasPrefix(r, name+" ") {
-			failf(t, "/app Remove alert: the removed alert for %s is still listed", name)
+			failf(t, "/app/alerts Remove alert: the removed alert for %s is still listed", name)
 		}
 	}
 
-	if p.has(`#alert-kind option[value="drift"]`) || !strings.Contains(p.text("#alerts"), "Drift alerts are part of Pro") {
-		failf(t, "/app alert form: drift alerts should be offered only on Pro")
+	if !p.is(`document.querySelector('#add-alert input[name="kind"][value="drift"]').disabled`) ||
+		!strings.Contains(p.text(`#add-alert label.ropt:has(input[value="drift"])`), "Pro") {
+		failf(t, "/app/alerts Add alert: drift alerts should be offered only on Pro")
 	}
 
 	p.refused("/app drift alert on Free", "/app/alerts", url.Values{"service": {s.slug}, "kind": {"drift"}, "min_severity": {"degraded"}}, "does not include drift alerts")
 	p.refused("/app alert for an unknown service", "/app/alerts", url.Values{"service": {"no-such-service"}}, "Pick a service")
 
 	// --- channels: delete, add, duplicate ---
-	p.goTo("/app")
-	p.submit("/app channel row: Remove", `#channels tbody tr:first-child form button[type="submit"]`, 200)
+	p.goTo("/app/channels")
+	p.submit("/app/channels channel row: Remove", `#channels tbody tr:first-child form button[type="submit"]`, 200)
 
-	if p.location() != "/app?msg=channel_deleted" || p.notice() != "Channel removed." || len(p.rows("#channels")) != 0 {
-		failf(t, "/app Remove channel: at %s, notice %q, rows %q", p.location(), p.notice(), p.rows("#channels"))
+	if p.landed() != "/app/channels" || p.notice() != "Channel removed." || len(p.rows("#channels")) != 0 || !strings.Contains(p.text("#channels"), "No channels yet") {
+		failf(t, "/app/channels Remove channel: at %s, notice %q, rows %q", p.location(), p.notice(), p.rows("#channels"))
 	}
 
-	if got := p.str(`[...document.querySelectorAll("#channel-kind option")].map(o => o.value).join(",")`); got != "email,slack,discord,webhook" {
-		failf(t, "/app channel form on Free: offers %q, want email,slack,discord,webhook", got)
+	if got := p.str(`[...document.querySelectorAll('#add-channel input[name="kind"]')].map(o => o.value).join(",")`); got != "email,slack,discord,webhook" {
+		failf(t, "/app/channels form on Free: offers %q, want email,slack,discord,webhook", got)
 	}
 
-	if got := p.text("#channels"); !strings.Contains(got, "email alerts come as one digest a day") {
-		failf(t, "/app channels on Free: %q; want it to say email alerts come once a day", firstLine(got))
+	if got := p.text("main .ph"); !strings.Contains(got, "email alerts come as one digest a day") {
+		failf(t, "/app/channels on Free: %q; want it to say email alerts come once a day", got)
 	}
 
-	p.submit("/app channel form: Add channel", `form[action="/app/channels"] button[type="submit"]`, 200)
+	p.goTo("/app/channels#add-channel")
+	p.submit("/app/channels Add channel", `#add-channel button[type="submit"]`, 200)
 
-	if p.location() != "/app?msg=channel_added" || p.notice() != "Channel added." {
-		failf(t, "/app Add channel: at %s with notice %q", p.location(), p.notice())
+	if p.landed() != "/app/channels" || p.notice() != "Channel added." {
+		failf(t, "/app/channels Add channel: at %s with notice %q", p.location(), p.notice())
 	}
 
-	if got := p.rows("#channels"); len(got) != 1 || got[0] != "email "+addr+" Remove" {
-		failf(t, "/app Add channel: the channels are %q, want email to %s", got, addr)
+	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr {
+		failf(t, "/app/channels Add channel: the channels are %q, want email to %s", got, addr)
 	}
 
-	p.submit("/app channel form: Add channel, same again", `form[action="/app/channels"] button[type="submit"]`, 400)
+	p.goTo("/app/channels#add-channel")
+	p.submit("/app/channels Add channel, same again", `#add-channel button[type="submit"]`, 400)
 
 	if !strings.Contains(p.alert(), "You already have that channel") {
-		failf(t, "/app Add channel, same again: alert %q", p.alert())
+		failf(t, "/app/channels Add channel, same again: alert %q", p.alert())
 	}
 
-	p.clean("/app channels", "HTTP 400")
+	p.clean("/app/channels", "HTTP 400")
 
 	// Free may post to Slack, Discord and webhooks, never to a private address.
 	p.refused("/app webhook channel on Free", "/app/channels", url.Values{"kind": {"webhook"}, "url": {"https://127.0.0.1/hook"}}, "not on the public internet")
 	p.refused("/app discord channel on Free", "/app/channels", url.Values{"kind": {"discord"}, "url": {"https://127.0.0.1/api/webhooks/1/x"}}, "not on the public internet")
 
 	// --- what Free does not have ---
-	p.goTo("/app")
-
-	for section, want := range map[string]string{
-		"#probes":  "Checks of your own calls are part of Pro (5).",
-		"#keys":    "API keys are part of Pro (10,000 calls a month).",
-		"#sla":     "SLA reports are part of Team.",
-		"#team":    "More seats are part of Team (10 seats).",
-		"#billing": "Billing is not configured",
+	for _, gate := range []struct{ path, section, want string }{
+		{"/app/checks", "#probes", "5 checks on Pro."},
+		{"/app/keys", "#keys", "10,000 calls a month on Pro."},
+		{"/app/settings?tab=team", "#team", "Your plan includes 1 seat."},
+		{"/app/billing", "main", "Billing is not configured"},
 	} {
-		if !strings.Contains(p.text(section), want) {
-			failf(t, "/app %s on Free: does not say %q", section, want)
+		p.goTo(gate.path)
+
+		if !strings.Contains(p.text(gate.section), gate.want) {
+			failf(t, "%s on Free: does not say %q", gate.path, gate.want)
 		}
 
-		if section != "#billing" && p.has(section+" form:not([action$=\"/delete\"])") {
-			failf(t, "/app %s on Free: shows a form the plan cannot use", section)
+		if p.has(`main form:not([action$="/delete"]):not([action="/signout"])`) {
+			failf(t, "%s on Free: shows a form the plan cannot use", gate.path)
 		}
+	}
+
+	if p.goTo("/app"); p.has("#sla") {
+		failf(t, "/app on Free: shows the SLA reports, which Free does not include")
+	}
+
+	p.goTo("/app/settings?tab=team")
+
+	if !strings.Contains(p.text("main"), "Your plan has one seat.") {
+		failf(t, "/app/settings team on Free: does not say the plan has one seat")
 	}
 
 	p.refused("/app API key on Free", "/app/keys", url.Values{"name": {"ci"}}, "does not include API keys")
@@ -345,11 +417,12 @@ func TestFreePlanDashboard(t *testing.T) {
 		bug(t, "/app team section on the Free and Pro plans reads \"Your plan includes 1 seats.\"; one seat is singular")
 	}
 
-	if got := p.rows("#keys"); len(got) != 0 {
-		failf(t, "/app: refused requests left API keys behind: %q", got)
+	if p.goTo("/app/keys"); len(p.rows("#keys")) != 0 {
+		failf(t, "/app/keys: refused requests left API keys behind: %q", p.rows("#keys"))
 	}
 
-	p.page("the dashboard on the Free plan, with its plan gates")
+	p.goTo("/app")
+	p.page("the overview on the Free plan")
 	p.clean("/app Free plan")
 }
 
@@ -358,10 +431,10 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	discover(t)
 	p := open(t)
 
-	p.see("/pricing", p.goTo("/pricing"), 200, "Simple plans")
+	p.see("/pricing", p.goTo("/pricing"), 200, "Pricing")
 
 	got := p.str(`[...document.querySelectorAll("main a.mt-auto")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
-	if want := "Start free=/signin | Choose Pro=/app/billing/checkout?plan=pro | Choose Pro=/app/billing/checkout?plan=pro&period=year | Choose Team=/app/billing/checkout?plan=team"; got != want {
+	if want := "Start free=/signin | Choose Pro=/app/billing/checkout?plan=pro | Choose Pro=/app/billing/checkout?plan=pro&period=year"; got != want {
 		failf(t, "/pricing: the plan buttons are %q, want %q", got, want)
 	}
 
@@ -396,18 +469,19 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 		}
 	}
 
-	// Enterprise is sold by contact: its button leads to a page of the site, not to a checkout.
-	ent := p.str(`[...document.querySelectorAll("main section > a")].map(a => a.getAttribute("href")).join(" ")`)
-	if !strings.HasPrefix(ent, "/") || strings.Contains(ent, "checkout") {
-		failf(t, "/pricing: the Enterprise button goes to %q, want a contact page of this site", ent)
-	} else {
-		p.see("/pricing Enterprise button", p.clickThrough("/pricing Enterprise button", `main section > a`), 200, "")
-		p.goTo("/pricing")
+	// Free and Pro are the plans on sale: no Team, no Enterprise.
+	if main := p.text("main"); strings.Contains(main, "Team") || strings.Contains(main, "Enterprise") {
+		failf(t, "/pricing still offers a Team or Enterprise plan")
 	}
 
 	// Signed out, a plan button asks you to sign in first.
-	for _, href := range []string{"/app/billing/checkout?plan=pro&period=year", "/app/billing/checkout?plan=team"} {
+	for _, href := range []string{"/app/billing/checkout?plan=pro&period=year", "/app/billing/checkout?plan=pro"} {
 		p.goTo("/pricing")
+
+		if !strings.Contains(href, "period=year") {
+			p.click("/pricing Monthly", `label[for="period-month"]`)
+		}
+
 		p.see("/pricing "+href+", signed out", p.clickThrough("/pricing "+href, `main a[href="`+href+`"]`), 200, "Sign in")
 	}
 
@@ -428,7 +502,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 		failf(t, "/: the answer about your own API keys still offers private probes against your endpoints")
 	}
 
-	p.see("/ link See Pro plans", p.clickThrough("/ link See Pro plans", `#weekly a[href="/pricing"]`), 200, "Simple plans")
+	p.see("/ link See Pro plans", p.clickThrough("/ link See Pro plans", `#weekly a[href="/pricing"]`), 200, "Pricing")
 
 	// Signed in: no provider is configured, and the page says so.
 	p.signIn(email("buyer"))
@@ -438,23 +512,25 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 
 		st := p.clickThrough(path+" Choose Pro, signed in", `a[href="/app/billing/checkout?plan=pro&period=year"]`)
 		p.shot(path + " choose pro with billing unconfigured")
-		if st != 400 || p.h1() != "Dashboard" || p.alert() != "Billing is not configured" {
-			failf(t, "%s Choose Pro, signed in: HTTP %d, heading %q, alert %q; want the dashboard saying \"Billing is not configured\"", path, st, p.h1(), p.alert())
+		if st != 400 || p.h1() != "Billing" || p.alert() != "Billing is not configured" {
+			failf(t, "%s Choose Pro, signed in: HTTP %d, heading %q, alert %q; want the billing page saying \"Billing is not configured\"", path, st, p.h1(), p.alert())
 		}
 
 		p.clean(path+" checkout", "HTTP 400")
 	}
 
 	for _, query := range []string{"plan=team&provider=stripe", "plan=pro&provider=razorpay", "plan=enterprise", ""} {
-		if st := p.goTo("/app/billing/checkout?" + query); st != 400 || p.alert() == "" || p.h1() != "Dashboard" {
-			failf(t, "/app/billing/checkout?%s: HTTP %d, alert %q; want a refusal on the dashboard", query, st, p.alert())
+		if st := p.goTo("/app/billing/checkout?" + query); st != 400 || p.alert() == "" || p.h1() != "Billing" {
+			failf(t, "/app/billing/checkout?%s: HTTP %d, alert %q; want a refusal on the billing page", query, st, p.alert())
 		}
 	}
 
 	p.clean("/app/billing/checkout", "HTTP 400")
 
-	if got := p.text("#billing"); !strings.Contains(got, "You are on the Free plan") || strings.Contains(got, "Pay ") {
-		failf(t, "/app billing: %q; want the Free plan and no pay button", firstLine(got))
+	p.goTo("/app/billing")
+
+	if got := p.text("main"); !strings.Contains(got, "You are on the Free plan") || strings.Contains(got, "Pay ") || strings.Contains(got, "Team") {
+		failf(t, "/app/billing: %q; want the Free plan, no pay button and no Team plan", firstLine(got))
 	}
 }
 
@@ -469,8 +545,8 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	promote(t, addr, "pro")
 	p.goTo("/app")
 
-	if !strings.Contains(p.body(), "Pro plan") {
-		fatalf(t, "/app: the team was promoted but the dashboard does not say Pro")
+	if !strings.Contains(p.text(".side .ws"), "Pro plan") {
+		fatalf(t, "/app: the team was promoted but the sidebar does not say Pro")
 	}
 
 	// --- API keys ---
@@ -478,10 +554,17 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 		return call(t, "GET", path, nil, map[string]string{"X-API-Key": key})
 	}
 
-	p.fill("/app key form", "#key-name", "CI pipeline")
-	p.submit("/app key form: Create API key", `form[action="/app/keys"] button[type="submit"]`, 200)
+	p.goTo("/app/keys")
 
-	secret := p.text("main pre")
+	if !strings.Contains(p.text("#keys"), "No API keys") {
+		failf(t, "/app/keys on Pro with no key: %q, want the empty state", firstLine(p.text("#keys")))
+	}
+
+	p.click("/app/keys Create API key", `main .ph a[href="#add-key"]`)
+	p.fill("/app/keys key form", "#key-name", "CI pipeline")
+	p.submit("/app/keys key form: Create key", `#add-key button[type="submit"]`, 200)
+
+	secret := p.text("#reveal pre")
 	if n := p.num(`document.querySelectorAll("main pre").length`); n != 1 || len(secret) < 24 {
 		fatalf(t, "/app Create API key: %v secrets shown (%d characters), want exactly one", n, len(secret))
 	}
@@ -506,7 +589,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 
 	p.clean("/app Create API key")
 
-	p.goTo("/app")
+	p.goTo("/app/keys")
 
 	p.shot("api key after a reload, the secret is gone")
 	if p.has("main pre") || strings.Contains(p.str(`document.documentElement.outerHTML`), secret) {
@@ -554,9 +637,9 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 		failf(t, "GET /api/v1/services/%s with a wrong key: HTTP %d, want 401", s.slug, a.Status)
 	}
 
-	p.goTo("/app")
+	p.goTo("/app/keys")
 
-	if got := p.text("#keys p"); !strings.Contains(got, "of 10000 calls this month") && !strings.Contains(got, "of 10,000 calls this month") {
+	if got := p.text("#usage .help"); !strings.Contains(got, "of 10000 calls this month") && !strings.Contains(got, "of 10,000 calls this month") {
 		failf(t, "/app keys on Pro: %q, want the 10,000-call quota", got)
 	} else if used := strings.Fields(strings.TrimPrefix(got, "Used "))[0]; used == "0" {
 		failf(t, "/app keys: %d calls were just made with the key and the page still says \"Used 0\"", calls)
@@ -566,7 +649,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	used := false
 
 	for deadline := time.Now().Add(80 * time.Second); time.Now().Before(deadline) && !used; {
-		p.goTo("/app")
+		p.goTo("/app/keys")
 
 		if got := p.rows("#keys"); len(got) == 1 && !strings.Contains(got[0], " never Revoke") {
 			used = true
@@ -581,7 +664,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 
 	p.submit("/app key row: Revoke", `#keys tbody form[action$="/revoke"] button[type="submit"]`, 200)
 
-	if p.location() != "/app?msg=key_revoked" || p.notice() != "API key revoked." {
+	if p.landed() != "/app/keys" || p.notice() != "API key revoked." {
 		failf(t, "/app Revoke: at %s with notice %q", p.location(), p.notice())
 	}
 
@@ -596,23 +679,31 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	p.clean("/app keys")
 
 	// --- drift alerts come with Pro ---
-	p.pick("/app alert form", "#alert-service", s.slug)
-	p.pick("/app alert form", "#alert-kind", "drift")
-	p.submit("/app alert form: Add drift alert", `form[action="/app/alerts"] button[type="submit"]`, 200)
+	p.goTo("/app/alerts#add-alert")
 
-	if got := p.rows("#alerts"); len(got) != 1 || !strings.Contains(got[0], " drift ") {
-		failf(t, "/app Add drift alert on Pro: the alerts are %q", got)
+	if got := p.text("#pick-count"); got != "Pick any number." {
+		failf(t, "/app/alerts Add alert on Pro: the picker says %q, want no limit", got)
+	}
+
+	p.click("/app/alerts Add alert: pick "+s.slug, `#add-alert label.popt:has(input[name="service"][value="`+s.slug+`"])`)
+	p.click("/app/alerts Add alert: Model drift", `#add-alert label.ropt:has(input[name="kind"][value="drift"])`)
+	p.submit("/app/alerts Add drift alert", `#alert-form button[type="submit"]`, 200)
+
+	if got := p.rows("#alerts"); len(got) != 1 || !strings.HasSuffix(got[0], " Model drift") {
+		failf(t, "/app/alerts Add drift alert on Pro: the alerts are %q", got)
 	}
 
 	// --- webhook and Slack channels: only the refusals. A channel that was
 	// accepted would be called when an incident opens. ---
-	if got := p.str(`[...document.querySelectorAll("#channel-kind option")].map(o => o.value).join(",")`); got != "email,slack,discord,webhook" {
-		failf(t, "/app channel form on Pro: offers %q, want email,slack,discord,webhook", got)
+	p.goTo("/app/channels#add-channel")
+
+	if got := p.str(`[...document.querySelectorAll('#add-channel input[name="kind"]')].map(o => o.value).join(",")`); got != "email,slack,discord,webhook" {
+		failf(t, "/app/channels form on Pro: offers %q, want email,slack,discord,webhook", got)
 	}
 
-	p.pick("/app channel form", "#channel-kind", "webhook")
-	p.fill("/app channel form", "#channel-url", "https://127.0.0.1/hook")
-	p.submit("/app channel form: Add webhook to 127.0.0.1", `form[action="/app/channels"] button[type="submit"]`, 400)
+	p.click("/app/channels form: Webhook", `#add-channel label.ropt:has(input[name="kind"][value="webhook"])`)
+	p.fill("/app/channels form", "#channel-url", "https://127.0.0.1/hook")
+	p.submit("/app/channels form: Add webhook to 127.0.0.1", `#add-channel button[type="submit"]`, 400)
 
 	if p.alert() != "The URL was refused: address is not on the public internet." {
 		failf(t, "/app webhook to https://127.0.0.1/hook: alert %q, want the private-address refusal", p.alert())
@@ -639,37 +730,39 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	}
 
 	p.clean("/app channel refusals", "HTTP 4")
-	p.goTo("/app")
+	p.goTo("/app/channels")
 
 	for _, r := range p.rows("#channels") {
-		if !strings.HasPrefix(r, "email ") {
+		if !strings.HasPrefix(r, "Email ") {
 			failf(t, "/app channels: a refused webhook was stored: %q", r)
 		}
 	}
 
 	// --- private probes: only the refusals. A stored probe would call the
 	// address it was given. ---
-	if !strings.Contains(p.text("#probes"), "Your plan includes 5") || !p.has(`form[action="/app/probes"]`) {
-		fatalf(t, "/app probes on Pro: want the form and a limit of 5")
+	p.goTo("/app/checks")
+
+	if !strings.Contains(p.text("main .ph"), "Your plan includes 5") || !p.has(`form[action="/app/probes"]`) || !strings.Contains(p.text("#probes"), "No checks yet") {
+		fatalf(t, "/app/checks on Pro: want the empty state, the forms and a limit of 5")
 	}
 
-	// Key mode sits under the way that keeps the key with the customer, in a
-	// closed <details>: open it the way a visitor would.
-	p.click("/app key mode", "#key-mode > summary")
+	// Key mode sits under the way that keeps the key with the customer: a
+	// link below the list opens its panel.
+	p.click("/app/checks key mode", `main a[href="#add-probe"]`)
 
 	kind := p.str(`document.querySelector("#probe-kind").value`)
 
-	p.click("/app probe form, empty", `form[action="/app/probes"] button[type="submit"]`)
+	p.click("/app/checks probe form, empty", `#add-probe button[type="submit"]`)
 
-	if !p.is(`document.querySelector("#probe-name").validity.valueMissing`) || p.location() != "/app" {
-		failf(t, "/app probe form, empty name: the browser did not hold the form back")
+	if !p.is(`document.querySelector("#probe-name").validity.valueMissing`) || p.location() != "/app/checks#add-probe" {
+		failf(t, "/app/checks probe form, empty name: the browser did not hold the form back (at %s)", p.location())
 	}
 
 	p.fill("/app probe form", "#probe-name", "Smoke probe")
 	p.fill("/app probe form", "#probe-model", "smoke-model")
 	p.fill("/app probe form", "#probe-url", "https://127.0.0.1/")
 	p.fill("/app probe form", "#probe-key", "sk-smoke-not-a-key")
-	p.submit("/app probe form: Add private probe to 127.0.0.1", `form[action="/app/probes"] button[type="submit"]`, 400)
+	p.submit("/app/checks probe form: Add private probe to 127.0.0.1", `#add-probe button[type="submit"]`, 400)
 
 	if p.alert() != "The URL was refused: address is not on the public internet." {
 		failf(t, "/app private probe to https://127.0.0.1/: alert %q, want the private-address refusal", p.alert())
@@ -701,30 +794,32 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	}
 
 	p.clean("/app probe refusals", "HTTP 4")
-	p.goTo("/app")
+	p.goTo("/app/checks")
 
 	if got := p.rows("#probes"); len(got) != 0 {
-		failf(t, "/app probes: a refused probe was stored: %q", got)
+		failf(t, "/app/checks: a refused probe was stored: %q", got)
 	}
 
 	// --- a check you run: the key never reaches us. Adding one shows a
 	// report token once and the setup; a report sent with it shows in the
 	// row, and nothing on the page holds the token again. ---
-	p.fill("/app check form", "#check-name", "Smoke check")
-	p.fill("/app check form", "#check-model", "smoke-model")
-	p.submit("/app check form: Add check", `form[action="/app/checks"] button[type="submit"]`, 200)
+	p.click("/app/checks Add check", `main .ph a[href="#add-check"]`)
+	p.fill("/app/checks check form", "#check-name", "Smoke check")
+	p.fill("/app/checks check form", "#check-model", "smoke-model")
+	p.submit("/app/checks check form: Add check", `#add-check button[type="submit"]`, 200)
 
 	if !strings.HasPrefix(p.notice(), "Check added.") {
-		failf(t, "/app Add check: notice %q, want \"Check added.\"", p.notice())
+		failf(t, "/app/checks Add check: notice %q, want \"Check added.\"", p.notice())
 	}
 
-	token := p.text(".card-tint pre.code")
+	token := p.text("#reveal pre")
 	if !strings.HasPrefix(token, "opensi_report_") {
-		fatalf(t, "/app Add check: the token shown is %q", token)
+		fatalf(t, "/app/checks Add check: the token shown is %q", token)
 	}
 
-	if got := p.text("#probes"); !strings.Contains(got, "You run it") || !strings.Contains(got, "OPENSI_REPORT_TOKEN") || strings.Contains(got, token) {
-		failf(t, "/app Add check: the row and its setup read %q", firstLine(got))
+	setup := p.strSafe(`[...document.querySelectorAll('[id^="setup-"]')].map(e => e.textContent).join(" ")`)
+	if got := p.text("#probes"); !strings.Contains(got, "You run it") || !strings.Contains(setup, "OPENSI_REPORT_TOKEN") || strings.Contains(got+setup, token) {
+		failf(t, "/app/checks Add check: the row reads %q and its setup %q", firstLine(got), firstLine(setup))
 	}
 
 	sent, err := eval[float64](p, `fetch("/api/v1/checks/results", {method: "POST", headers: {"Authorization": "Bearer " + `+q(token)+`, "Content-Type": "application/json"}, body: JSON.stringify({status: 200, latency_ms: 321, error: ""})}).then(r => r.status)`)
@@ -732,7 +827,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 		failf(t, "POST /api/v1/checks/results with the new token: HTTP %v (%v), want 202", sent, err)
 	}
 
-	p.goTo("/app")
+	p.goTo("/app/checks")
 
 	if got := p.text("#probes"); !strings.Contains(got, "321 ms") || strings.Contains(got, token) {
 		failf(t, "/app after a report: the check reads %q, want its 321 ms", firstLine(got))
@@ -752,14 +847,17 @@ func TestTeamPlanInvite(t *testing.T) {
 
 	p.signIn(owner)
 	promote(t, owner, "team")
-	p.goTo("/app")
 
-	if !strings.Contains(p.text("#team"), "Your plan includes 10 seats") || !p.has(`form[action="/app/team/invite"]`) {
-		fatalf(t, "/app team on the Team plan: want 10 seats and the invite form: %q", firstLine(p.text("#team")))
+	// A team already on the Team plan keeps what it has: the SLA reports on
+	// the overview, and its seats.
+	if p.goTo("/app"); !p.has("#sla") {
+		failf(t, "/app on the Team plan: no SLA reports")
 	}
 
-	if got := p.text("#sla"); strings.Contains(got, "part of Team") {
-		failf(t, "/app SLA reports on the Team plan: still says %q", got)
+	p.goTo("/app/settings?tab=team")
+
+	if !strings.Contains(p.text("#team"), "Your plan includes 10 seats") || !p.has(`form[action="/app/team/invite"]`) {
+		fatalf(t, "/app/settings team on the Team plan: want 10 seats and the invite form: %q", firstLine(p.text("#team")))
 	}
 
 	p.click("/app invite form, empty", `form[action="/app/team/invite"] button[type="submit"]`)
@@ -771,13 +869,13 @@ func TestTeamPlanInvite(t *testing.T) {
 	p.fill("/app invite form", "#invite-email", guest)
 	p.submit("/app invite form: Invite", `form[action="/app/team/invite"] button[type="submit"]`, 200)
 
-	if p.location() != "/app?msg=invited" || !strings.HasPrefix(p.notice(), "Added to the team.") {
-		failf(t, "/app Invite: at %s with notice %q", p.location(), p.notice())
+	if p.landed() != "/app/settings?tab=team" || !strings.HasPrefix(p.notice(), "Added to the team.") {
+		failf(t, "/app Invite: at %s with notice %q, want the Team tab of Settings", p.location(), p.notice())
 	}
 
-	// The third cell of each row is the seat control: nothing for the owner,
+	// The third cell of each row is the seat control: "You" for the owner,
 	// "Remove" for a member the owner can take a seat back from.
-	if got := p.rows("#team"); len(got) != 2 || got[0] != owner+" owner —" || got[1] != guest+" member Remove" {
+	if got := p.rows("#team"); len(got) != 2 || got[0] != owner+" owner You" || got[1] != guest+" member Remove" {
 		failf(t, "/app Invite: the members are %q, want the owner and %s as member", got, guest)
 	}
 
@@ -800,12 +898,13 @@ func TestTeamPlanInvite(t *testing.T) {
 	// The guest signs in and lands in the owner's team, without the owner's powers.
 	g := open(t)
 	g.signIn(guest)
+	g.goTo("/app/settings?tab=team")
 
-	if got := g.rows("#team"); len(got) != 2 {
+	if got := g.rows("#team"); len(got) != 2 || got[0] != owner+" owner —" || got[1] != guest+" member Leave" {
 		failf(t, "/app as the invited member: the team is %q, want the owner's team of two", got)
 	}
 
-	if !strings.Contains(g.text("#team"), "Only the team owner can invite people") || g.has(`form[action="/app/team/invite"]`) {
+	if !strings.Contains(g.text("main"), "Only the team owner can invite people") || g.has(`form[action="/app/team/invite"]`) {
 		failf(t, "/app as the invited member: a member is offered the invite form")
 	}
 
@@ -829,6 +928,7 @@ func TestFormsNeedTheirToken(t *testing.T) {
 		"/app/alerts/1/delete":   {},
 		"/app/channels":          {"kind": {"email"}},
 		"/app/channels/1/delete": {},
+		"/app/checks":            {"name": {"c"}, "service": {s.slug}, "model": {"m"}},
 		"/app/keys":              {"name": {"ci"}},
 		"/app/keys/1/revoke":     {},
 		"/app/probes":            {"name": {"p"}, "kind": {"http"}, "base_url": {"https://127.0.0.1/"}},
@@ -837,16 +937,20 @@ func TestFormsNeedTheirToken(t *testing.T) {
 		"/signout":               {},
 	}
 
-	// The list above is every form on the dashboard.
-	onPage := strings.Fields(p.str(`[...new Set([...document.querySelectorAll('form[method="post"]')].map(f => f.getAttribute("action").replace(/\/[0-9]+\//, "/1/")))].join(" ")`))
-	for _, action := range onPage {
-		if _, ok := forms[action]; !ok {
-			failf(t, "/app: the form %s is not in this test's list", action)
-		}
-	}
+	// The list above holds every form on the dashboard's pages.
+	for _, page := range []string{"/app", "/app/alerts", "/app/channels", "/app/checks", "/app/keys", "/app/billing", "/app/settings", "/app/settings?tab=team", "/app/settings?tab=activity"} {
+		p.goTo(page)
 
-	if n := p.num(`[...document.querySelectorAll('form[method="post"]')].filter(f => !f.querySelector('input[name="csrf"]')).length`); n != 0 {
-		failf(t, "/app: %v forms carry no CSRF token", n)
+		onPage := strings.Fields(p.str(`[...new Set([...document.querySelectorAll('form[method="post"]')].map(f => f.getAttribute("action").replace(/\/[0-9]+\//, "/1/")))].join(" ")`))
+		for _, action := range onPage {
+			if _, ok := forms[action]; !ok {
+				failf(t, "%s: the form %s is not in this test's list", page, action)
+			}
+		}
+
+		if n := p.num(`[...document.querySelectorAll('form[method="post"]')].filter(f => !f.querySelector('input[name="csrf"]')).length`); n != 0 {
+			failf(t, "%s: %v forms carry no CSRF token", page, n)
+		}
 	}
 
 	for path, form := range forms {
@@ -870,13 +974,20 @@ func TestFormsNeedTheirToken(t *testing.T) {
 	p.clean("POSTs without a token", "HTTP 403")
 
 	// Nothing happened: still signed in, nothing created.
-	p.see("/app after the refused POSTs", p.goTo("/app"), 200, "Dashboard")
+	p.see("/app after the refused POSTs", p.goTo("/app"), 200, "Overview")
 
-	if len(p.rows("#alerts"))+len(p.rows("#channels"))+len(p.rows("#keys"))+len(p.rows("#probes")) != 0 || len(p.rows("#team")) != 1 {
-		failf(t, "/app after the refused POSTs: something was created: alerts %q channels %q team %q", p.rows("#alerts"), p.rows("#channels"), p.rows("#team"))
+	created := 0
+	for page, section := range map[string]string{"/app/alerts": "#alerts", "/app/channels": "#channels", "/app/keys": "#keys", "/app/checks": "#probes"} {
+		p.goTo(page)
+		created += len(p.rows(section))
+	}
+
+	if p.goTo("/app/settings?tab=team"); created != 0 || len(p.rows("#team")) != 1 {
+		failf(t, "/app after the refused POSTs: %d alerts, channels, keys or checks were created; team %q", created, p.rows("#team"))
 	}
 
 	// The same through the page: the token is taken out of a form, the button is clicked.
+	p.goTo("/app/alerts#add-alert")
 	p.run("remove the token", waitFor, script(`document.querySelector('form[action="/app/alerts"] input[name="csrf"]').remove()`))
 
 	if st := p.clickThrough("/app alert form without its token", `form[action="/app/alerts"] button[type="submit"]`); st != 403 || p.h1() != "That form has expired" {
@@ -888,7 +999,7 @@ func TestFormsNeedTheirToken(t *testing.T) {
 		failf(t, "refusal page: does not say what to do next")
 	}
 
-	p.see("refusal page link Back to the dashboard", p.clickThrough("refusal page link Back to the dashboard", `main a[href="/app"]`), 200, "Dashboard")
+	p.see("refusal page link Back to the dashboard", p.clickThrough("refusal page link Back to the dashboard", `main a[href="/app"]`), 200, "Overview")
 	p.clean("form without a token", "HTTP 403")
 
 	// Signed out, a POST to the app goes to the sign-in page.
@@ -941,34 +1052,48 @@ func TestAdmin(t *testing.T) {
 	p := open(t)
 	p.signIn(adminEmail)
 
-	// The header carries Admin and Sign out; the dashboard does not repeat them.
+	// The sidebar carries the admin pages and Sign out; the overview does not
+	// repeat them.
 	if p.has(`main a[href="/admin"]`) || p.has(`main form[action="/signout"]`) {
-		failf(t, "/app: the dashboard repeats the header's Admin or Sign out")
+		failf(t, "/app: the overview repeats the sidebar's Admin or Sign out")
 	}
 
-	p.see("dashboard header link Admin", p.clickThrough("dashboard header link Admin", `header a[href="/admin"]`), 200, "Admin")
+	if got := p.str(`[...document.querySelectorAll('.side a[href^="/admin"]')].map(a => a.getAttribute("href")).join(" ")`); got != "/admin /admin/spend /admin/config /admin/waitlist /admin/audit /admin/digest" {
+		failf(t, "/app: the sidebar's admin group links %q", got)
+	}
+
+	if p.has("#test-mode") {
+		failf(t, "/app: the test-mode bar shows on a server with no payment provider")
+	}
+
+	p.see("sidebar link Operations", p.clickThrough("sidebar link Operations", `.side a[href="/admin"]`), 200, "Operations")
 	p.goTo("/")
-	p.see("header link Admin", p.clickThrough("header link Admin", `header a[href="/admin"]`), 200, "Admin")
+	p.see("header link Admin", p.clickThrough("header link Admin", `header a[href="/admin"]`), 200, "Operations")
 
-	p.page("the admin page")
-	body := p.body()
-
-	for _, want := range []string{
-		"on: monitors without a key are generated",              // simulation is on
-		"No real calls today. Simulated probes are not counted", // and nothing real ran
-		"No spend recorded in the last 7 days",
-		"Dispatch heartbeat", "Running config", "social posting false",
+	for path, wants := range map[string][]string{
+		"/admin": {
+			"No real calls today. Simulated probes are not counted", // nothing real ran
+			"Dispatch heartbeat", "Needs attention",
+		},
+		"/admin/spend":  {"No spend recorded", "Nothing was spent on probe calls in the last 7 days."},
+		"/admin/config": {"on: monitors without a key are generated", "Running config", "social posting false"}, // simulation is on
 	} {
-		if !strings.Contains(body, want) {
-			failf(t, "/admin: the page does not say %q", want)
+		p.see(path, p.goTo(path), 200, "")
+		p.page("the admin page " + path)
+		body := p.body()
+
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				failf(t, "%s: the page does not say %q", path, want)
+			}
 		}
-	}
 
-	if strings.Contains(body, "Monitoring degraded") || !strings.Contains(body, "Healthy") {
-		failf(t, "/admin: the dispatch heartbeat is not healthy")
-	}
+		if path == "/admin" && (strings.Contains(body, "Monitoring degraded") || !strings.Contains(body, "Healthy")) {
+			failf(t, "/admin: the dispatch heartbeat is not healthy")
+		}
 
-	p.clean("/admin")
+		p.clean(path)
+	}
 
 	if r := p.post("/admin/reload", url.Values{}); r.Status != 403 || r.Title != "Not allowed" || !strings.Contains(r.Text, "This form has expired") {
 		failf(t, "POST /admin/reload without the token: HTTP %d, heading %q; want the 403 page", r.Status, r.Title)
@@ -976,14 +1101,15 @@ func TestAdmin(t *testing.T) {
 
 	p.clean("/admin reload without a token", "HTTP 403")
 
-	p.see("/admin Reload config", p.clickThrough("/admin Reload config", `form[action="/admin/reload"] button[type="submit"]`), 200, "Admin")
+	p.goTo("/admin/config")
+	p.see("/admin/config Reload config", p.clickThrough("/admin/config Reload config", `form[action="/admin/reload"] button[type="submit"]`), 200, "Config")
 
 	p.shot("admin, config reloaded")
-	if p.location() != "/admin?reloaded=ok" {
-		failf(t, "/admin Reload config: landed on %s, want /admin?reloaded=ok", p.location())
+	if p.location() != "/admin/config?reloaded=ok" {
+		failf(t, "/admin/config Reload config: landed on %s, want /admin/config?reloaded=ok", p.location())
 	}
 
-	if got := p.text(`main [role="status"]`); !strings.HasPrefix(got, "Config reloaded.") {
+	if got := p.notice(); !strings.HasPrefix(got, "Config reloaded.") {
 		failf(t, "/admin Reload config: the page says %q, want \"Config reloaded.\"", got)
 	}
 
@@ -1004,7 +1130,8 @@ func TestSignOut(t *testing.T) {
 
 	for _, c := range []struct{ from, button string }{
 		{"/", `header form[action="/signout"] button[type="submit"]`},
-		{"/app", `header form[action="/signout"] button[type="submit"]`},
+		{"/app", `.side form[action="/signout"] button[type="submit"]`},
+		{"/app/settings", `main form[action="/signout"] button[type="submit"]`},
 	} {
 		where := c.from + " button Sign out"
 		p := open(t)

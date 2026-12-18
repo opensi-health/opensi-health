@@ -422,18 +422,18 @@ func TestAdminNamesTheRefusedKeyAndNeverShowsIt(t *testing.T) {
 		t.Fatalf("admin: %d", page.code)
 	}
 
-	i := strings.Index(page.body, "Keys being refused")
+	i := strings.Index(page.body, "Key refused")
 	if i < 0 {
-		t.Fatal("the admin page has no section about refused keys")
+		t.Fatal("the admin page names no refused key")
 	}
 
-	section := page.body[i:]
-	section = section[:strings.Index(section, "</section>")]
+	step := page.body[i:]
+	step = step[:strings.Index(step, "</small>")]
 
 	// Which key, which status, how many monitors, since when, the back-off.
 	for _, want := range []string{"OPENROUTER_API_KEY", "HTTP 402", "20 monitors", "since ", "one call every 60 min", "no credit"} {
-		if !strings.Contains(section, want) {
-			t.Errorf("the refused-key section does not show %q:\n%s", want, section)
+		if !strings.Contains(step, want) {
+			t.Errorf("the refused-key step does not show %q:\n%s", want, step)
 		}
 	}
 
@@ -446,17 +446,16 @@ func TestAdminNamesTheRefusedKeyAndNeverShowsIt(t *testing.T) {
 	}
 
 	// No burst is running for the gateway or the providers behind it.
-	bursts := page.body[strings.Index(page.body, "Adaptive bursts"):]
-	if bursts = bursts[:strings.Index(bursts, "Open incidents")]; strings.Contains(bursts, "OpenRouter") {
-		t.Errorf("OpenRouter is in a burst:\n%s", bursts)
+	if strings.Contains(page.body, "OpenRouter probed faster") {
+		t.Error("OpenRouter is in a burst")
 	}
 
-	// With nothing refused the section says so.
+	// With nothing refused no key is named.
 	clean, _ := site(t)
 	clean.Viewer = w.Viewer
 	clean.Sched = sched.New(sched.Options{Config: clean.Config})
 
-	if body := do(t, clean.admin, in{}).body; !strings.Contains(body, "No key is being refused.") {
-		t.Error("an instance with no refused key must say so")
+	if body := do(t, clean.admin, in{}).body; !strings.Contains(body, `id="attention"`) || strings.Contains(body, "Key refused") {
+		t.Error("an instance with no refused key names one")
 	}
 }

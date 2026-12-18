@@ -577,7 +577,9 @@ func TestTheSiteOverHTTP(t *testing.T) {
 			t.Errorf("not an admin: %d", r.code)
 		}
 
-		r := e.do(t, "GET", "/admin", map[string]string{"Cookie": "opensi_session=admin"}, nil)
+		// The reload button is on /admin/config, one of the three pages of
+		// the operators' view.
+		r := e.do(t, "GET", "/admin/config", map[string]string{"Cookie": "opensi_session=admin"}, nil)
 		if r.code != 200 || r.header.Get("Cache-Control") != "no-store" || !strings.Contains(r.body, `action="/admin/reload"`) {
 			t.Errorf("admin: %d, Cache-Control %q", r.code, r.header.Get("Cache-Control"))
 		}
@@ -599,7 +601,7 @@ func TestTheSiteOverHTTP(t *testing.T) {
 			t.Errorf("reload signed out: %d to %q", r.code, r.header.Get("Location"))
 		}
 
-		if r := post("admin", "tok"); r.code != 303 || r.header.Get("Location") != "/admin?reloaded=ok" {
+		if r := post("admin", "tok"); r.code != 303 || r.header.Get("Location") != "/admin/config?reloaded=ok" {
 			t.Errorf("reload: %d to %q", r.code, r.header.Get("Location"))
 		}
 	})

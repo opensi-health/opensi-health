@@ -97,20 +97,32 @@ func (r *teamsRig) mustSwitch(cookie string, teamID uint64) *Session {
 	return r.look(cookie)
 }
 
+// dashboard is every page of the dashboard, joined.
 func (r *teamsRig) dashboard(cookie string) string {
 	r.t.Helper()
 
-	out, err := r.req(r.h.Dashboard, exchange(cookie, nil), "")
-	if err != nil {
-		r.t.Fatalf("dashboard: %v", err)
+	var b strings.Builder
+
+	for _, p := range []string{"/app", "/app/alerts", "/app/channels", "/app/checks", "/app/keys", "/app/billing", "/app/settings?tab=team"} {
+		path, query, _ := strings.Cut(p, "?")
+		ex := exchange(cookie, nil)
+		ex.Path = path
+		ex.Query, _ = url.ParseQuery(query)
+
+		out, err := r.req(r.h.Dashboard, ex, "")
+		if err != nil {
+			r.t.Fatalf("dashboard %s: %v", p, err)
+		}
+
+		b.WriteString(stdhtml.UnescapeString(html(r.t, out)))
 	}
 
-	return stdhtml.UnescapeString(html(r.t, out))
+	return b.String()
 }
 
 // section cuts one <section id="..."> out of a page.
 func section(page, id string) string {
-	_, rest, ok := strings.Cut(page, `<section class="card stack" id="`+id+`"`)
+	_, rest, ok := strings.Cut(page, `<section class="pane" id="`+id+`"`)
 	if !ok {
 		return ""
 	}
@@ -561,7 +573,7 @@ func TestSwitchPassesStorageErrorsOn(t *testing.T) {
 		// The list on the dashboard fails soft: the page still renders.
 		if fail == "Memberships" {
 			out, err := r.req(r.h.Dashboard, exchange(cookie, nil), "")
-			if statusOf(err) != http.StatusInternalServerError || !strings.Contains(html(t, out), "Dashboard") {
+			if statusOf(err) != http.StatusInternalServerError || !strings.Contains(html(t, out), "Overview") {
 				t.Fatalf("dashboard when the team list cannot be read: %v", err)
 			}
 		}
@@ -645,13 +657,14 @@ func TestTeamScopedDataFollowsTheSwitch(t *testing.T) {
 	// In her own team: her rows, her plan, her billing; nothing of Ada's.
 	own := r.dashboard(cookie)
 
-	for _, want := range []string{"carol-key", "carol-probe", "Pro plan", "Your plan includes 1 seat.", "You are on the Pro plan.", "/app/billing/checkout?plan=team"} {
+	// Team is not offered, so her Pro team is offered no upgrade.
+	for _, want := range []string{"carol-key", "carol-probe", "Pro plan", "Your plan includes 1 seat.", "You are on the Pro plan."} {
 		if !strings.Contains(own, want) {
 			t.Errorf("her own dashboard does not show %q", want)
 		}
 	}
 
-	for _, leak := range []string{"ada-key", "ada-probe", "dave@example.com", "past_due", "sla-of-"} {
+	for _, leak := range []string{"ada-key", "ada-probe", "dave@example.com", "past_due", "sla-of-", "plan=team"} {
 		if strings.Contains(own, leak) {
 			t.Errorf("her own dashboard shows %q of Ada's team", leak)
 		}

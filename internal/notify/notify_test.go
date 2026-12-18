@@ -896,7 +896,7 @@ func TestMessages(t *testing.T) {
 
 	for _, want := range []string{
 		"OpenAI has a major outage.", "Elevated error rates on chat completions.",
-		"Started: 4 Oct 2026 11:40 UTC", "Affected: gpt-x, gpt-y", "Live details: " + link, "Manage alerts: https://health.example/app",
+		"Started: 4 Oct 2026 11:40 UTC", "Affected: gpt-x, gpt-y", "Live details: " + link, "Manage alerts: https://health.example/app/alerts",
 	} {
 		if !strings.Contains(opened.Text, want) {
 			t.Errorf("opened body lacks %q:\n%s", want, opened.Text)

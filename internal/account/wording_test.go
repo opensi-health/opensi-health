@@ -33,12 +33,7 @@ func TestDashboardWordsThePlansLimits(t *testing.T) {
 		cookie, s := r.signIn("ada@example.com")
 		r.repo.teams[s.TeamID] = teamRow(s.TeamID, string(tc.plan))
 
-		out, err := r.req(r.h.Dashboard, exchange(cookie, nil), "")
-		if err != nil {
-			t.Fatalf("%s: %v", tc.plan, err)
-		}
-
-		page := html(t, out)
+		page := r.pages(cookie, "/app/alerts", "/app/settings?tab=team")
 
 		for _, want := range tc.want {
 			if !strings.Contains(page, want) {

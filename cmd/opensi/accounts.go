@@ -53,6 +53,10 @@ func (a *accounts) plans(caps account.Capabilities) []web.Plan {
 	var out []web.Plan
 
 	for i, c := range account.Catalogue() {
+		if !account.Offered(c.Plan) {
+			continue
+		}
+
 		p := web.Plan{Name: c.Name, Price: c.PriceUSD, Features: caps.CardFeatures(c.Features), Featured: i == 1, Quota: account.QuotaLine(c.Plan)}
 
 		switch {
@@ -102,7 +106,13 @@ func (a *accounts) viewer(ctx *gofr.Context) web.Viewer {
 		return web.Viewer{}
 	}
 
-	return web.Viewer{SignedIn: true, ID: account.DistinctID(s), Email: s.Email, Admin: a.h.IsAdmin(s), NoAds: !account.ShowAds(s.Plan), CSRF: s.CSRF}
+	admin := a.h.IsAdmin(s)
+
+	return web.Viewer{
+		SignedIn: true, ID: account.DistinctID(s), Email: s.Email, Admin: admin, NoAds: !account.ShowAds(s.Plan), CSRF: s.CSRF,
+		Team: s.TeamName, Plan: account.Name(s.Plan), Pro: s.Plan != account.Free,
+		TestMode: admin && a.h.Billing != nil && a.h.Billing.DodoTesting(),
+	}
 }
 
 // upgradeLine is the line a free team's email alerts carry about Pro, or ""

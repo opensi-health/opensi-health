@@ -81,12 +81,34 @@ func (r *auditRig) post(h gofr.Handler, cookie, path string, form url.Values, id
 func (r *auditRig) get(h gofr.Handler, cookie string, query url.Values) (any, error) {
 	r.t.Helper()
 
+	return r.getAt(h, cookie, "", query)
+}
+
+// getAt is get at a path: the page of the dashboard to render.
+func (r *auditRig) getAt(h gofr.Handler, cookie, path string, query url.Values) (any, error) {
+	r.t.Helper()
+
 	ex := exchange(cookie, nil)
+	ex.Path = path
+
 	if query != nil {
 		ex.Query = query
 	}
 
 	return r.req(h, ex, "")
+}
+
+// settingsActivity is the query of the Activity tab of /app/settings, with
+// the query given added.
+func settingsActivity(query url.Values) url.Values {
+	q := url.Values{}
+	for k, v := range query {
+		q[k] = v
+	}
+
+	q.Set("tab", "activity")
+
+	return q
 }
 
 // stripe delivers a signed subscription event for a team.
@@ -410,7 +432,7 @@ func lifecycle(t *testing.T, r *auditRig) (want []wantRow, secrets []string) {
 
 	// ---- ada takes the seat back ----
 	if out, err := r.post(r.h.TeamRemove, adaCookie, "/app/team/remove", url.Values{"user": {id(bob.UserID)}}, ""); err != nil ||
-		location(t, out) != "/app?msg=removed" {
+		location(t, out) != "/app/settings?tab=team&msg=removed" {
 		t.Fatalf("remove: %v, %v", out, err)
 	}
 
@@ -571,7 +593,7 @@ func (r *auditRig) seed(team, actor uint64, n int, action string) {
 func (r *auditRig) activity(cookie string, query url.Values) string {
 	r.t.Helper()
 
-	out, err := r.get(r.h.Dashboard, cookie, query)
+	out, err := r.getAt(r.h.Dashboard, cookie, "/app/settings", settingsActivity(query))
 	if err != nil {
 		r.t.Fatalf("dashboard: %v", err)
 	}
@@ -587,7 +609,7 @@ func TestActivityIsHiddenWithoutRows(t *testing.T) {
 	r := newAuditRig(t, 365)
 	cookie, s := r.signIn("ada@example.com")
 
-	out, err := r.get(r.h.Dashboard, cookie, nil)
+	out, err := r.getAt(r.h.Dashboard, cookie, "/app/settings", settingsActivity(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -650,17 +672,17 @@ func TestActivityPaging(t *testing.T) {
 				seen = append(seen, name)
 			}
 
-			if (query != nil) != strings.Contains(got, `href="/app#activity"`) {
+			if (query != nil) != strings.Contains(got, `href="/app/settings?tab=activity">Newest`) {
 				t.Fatalf("%d rows, page %d: the Newest link is wrong:\n%s", total, pages, got)
 			}
 
-			_, link, ok := strings.Cut(got, `href="/app?before=`)
+			_, link, ok := strings.Cut(got, `href="/app/settings?tab=activity&before=`)
 			if !ok {
 				break
 			}
 
-			before, rest, _ := strings.Cut(link, "#activity")
-			if !strings.HasPrefix(rest, `">Older`) {
+			before, rest, _ := strings.Cut(link, `"`)
+			if !strings.HasPrefix(rest, `>Older`) {
 				t.Fatalf("%d rows, page %d: the link is not the Older link: %q", total, pages, rest[:20])
 			}
 
@@ -721,7 +743,7 @@ func TestActivityOwnerAndMember(t *testing.T) {
 	for _, want := range []string{
 		`Created the API key "ada's key".`, `Created the API key "bob's key".`, "The plan changed.", "OpenSI Health",
 		"Tried to revoke an API key. It was refused.", "Tried to add a private probe. It failed on our side.",
-		"b***@example.com", "<td>You</td>", "What was done in this team, and what was refused.",
+		"b***@example.com", `<td data-l="Who">You</td>`, "What was done in this team, and what was refused.",
 		"Times are UTC.", "Rows are kept for 365 days.", "Done", "Refused", "Failed", "UTC",
 	} {
 		if !strings.Contains(owner, want) {
@@ -787,7 +809,7 @@ func TestActivityCannotReachAnotherTeam(t *testing.T) {
 				q[k] = v
 			}
 
-			out, err := r.get(r.h.Dashboard, evaCookie, q)
+			out, err := r.getAt(r.h.Dashboard, evaCookie, "/app/settings", settingsActivity(q))
 			if err != nil {
 				t.Fatalf("before=%q: %v", before, err)
 			}
@@ -992,11 +1014,11 @@ func TestAnAuditWriteThatFailsDoesNotFailTheAction(t *testing.T) {
 		t.Fatalf("revoke: %v, %v", out, err)
 	}
 
-	if out, err := r.post(r.h.AlertAdd, cookie, "/app/alerts", url.Values{"service": {"openai"}}, ""); err != nil || location(t, out) != "/app?msg=alert_added" {
+	if out, err := r.post(r.h.AlertAdd, cookie, "/app/alerts", url.Values{"service": {"openai"}}, ""); err != nil || location(t, out) != "/app/alerts?msg=alert_added" {
 		t.Fatalf("alert: %v, %v", out, err)
 	}
 
-	if out, err := r.post(r.h.TeamInvite, cookie, "/app/team/invite", url.Values{"email": {"bob@example.com"}}, ""); err != nil || location(t, out) != "/app?msg=invited" {
+	if out, err := r.post(r.h.TeamInvite, cookie, "/app/team/invite", url.Values{"email": {"bob@example.com"}}, ""); err != nil || location(t, out) != "/app/settings?tab=team&msg=invited" {
 		t.Fatalf("invite: %v, %v", out, err)
 	}
 

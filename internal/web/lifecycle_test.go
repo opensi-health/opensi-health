@@ -39,6 +39,7 @@ import (
 // in is one request to a handler.
 type in struct {
 	method string
+	url    string // the request path, "/" when empty
 	path   map[string]string
 	query  map[string]string
 	header map[string]string
@@ -73,7 +74,11 @@ func do(t *testing.T, h gofr.Handler, r in) out {
 		r.host = "opensi.health"
 	}
 
-	ex := &httpx.Exchange{Method: r.method, Path: "/", IP: r.ip, Host: r.host, Body: r.body}
+	if r.url == "" {
+		r.url = "/"
+	}
+
+	ex := &httpx.Exchange{Method: r.method, Path: r.url, IP: r.ip, Host: r.host, Body: r.body}
 	ctx := httpx.With(context.Background(), ex)
 
 	for k, v := range r.query {
@@ -984,7 +989,8 @@ func TestAdminIsForAdminsOnly(t *testing.T) {
 			t.Errorf("not an admin: %d, redirect %q", res.code, res.location)
 		}
 
-		if strings.Contains(res.body, "Cost profile") || strings.Contains(res.body, "42") {
+		// 42 users, as shown text: an asset's hash may hold those digits.
+		if strings.Contains(res.body, "Cost profile") || strings.Contains(res.body, ">42<") {
 			t.Errorf("the 404 of a non-admin carries admin content")
 		}
 	}
@@ -996,10 +1002,16 @@ func TestAdminIsForAdminsOnly(t *testing.T) {
 		t.Fatalf("admin: %d, Cache-Control %q", page.code, page.ex.ResponseHeader("Cache-Control"))
 	}
 
+	if !strings.Contains(page.body, ">42<") {
+		t.Error("the admin page does not show the number of users")
+	}
+
 	b := w.Config.Get()
-	for _, want := range []string{b.Cost.Cost.Profile, "42", `name="csrf" value="tok"`, `action="/admin/reload"`} {
-		if !strings.Contains(page.body, want) {
-			t.Errorf("the admin page does not show %q", want)
+	config := do(t, w.admin, in{url: "/admin/config"})
+
+	for _, want := range []string{b.Cost.Cost.Profile, `name="csrf" value="tok"`, `action="/admin/reload"`} {
+		if !strings.Contains(config.body, want) {
+			t.Errorf("the config page does not show %q", want)
 		}
 	}
 
@@ -1057,7 +1069,7 @@ func TestAdminReloadNeedsTheSessionTokenAndKeepsTheConfigWhenItFails(t *testing.
 		t.Fatal("a refused reload replaced the config")
 	}
 
-	if res := reload("tok"); res.location != "/admin?reloaded=ok" || holder.Get() == running {
+	if res := reload("tok"); res.location != "/admin/config?reloaded=ok" || holder.Get() == running {
 		t.Fatalf("reload: redirect %q, config replaced %v", res.location, holder.Get() != running)
 	}
 
@@ -1068,7 +1080,7 @@ func TestAdminReloadNeedsTheSessionTokenAndKeepsTheConfigWhenItFails(t *testing.
 		t.Fatal(err)
 	}
 
-	if res := reload("tok"); res.location != "/admin?reloaded=failed" || res.code != 200 {
+	if res := reload("tok"); res.location != "/admin/config?reloaded=failed" || res.code != 200 {
 		t.Fatalf("failed reload: %d, redirect %q", res.code, res.location)
 	}
 
@@ -1077,7 +1089,7 @@ func TestAdminReloadNeedsTheSessionTokenAndKeepsTheConfigWhenItFails(t *testing.
 	}
 
 	// The page still renders, from the running config, and says why.
-	page := do(t, w.admin, in{query: map[string]string{"reloaded": "failed"}})
+	page := do(t, w.admin, in{url: "/admin/config", query: map[string]string{"reloaded": "failed"}})
 	if page.code != 200 || !strings.Contains(page.body, "Reload refused; the running config was kept.") || !strings.Contains(page.body, running.Cost.Cost.Profile) {
 		t.Errorf("admin after a failed reload: %d", page.code)
 	}

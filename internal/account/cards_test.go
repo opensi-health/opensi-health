@@ -206,12 +206,7 @@ func TestDashboardStatesProbesAndAPICallsAsThePlanHoldsThem(t *testing.T) {
 		cookie, s := r.signIn("ada@example.com")
 		r.repo.teams[s.TeamID] = teamRow(s.TeamID, string(p))
 
-		out, err := r.req(r.h.Dashboard, exchange(cookie, nil), "")
-		if err != nil {
-			t.Fatalf("%s: %v", p, err)
-		}
-
-		page := strings.Join(strings.Fields(plain.ReplaceAllString(html(t, out), " ")), " ")
+		page := strings.Join(strings.Fields(plain.ReplaceAllString(r.pages(cookie, "/app/checks", "/app/keys"), " ")), " ")
 
 		// Private probes: a number with its noun, or nothing on a plan with none.
 		probes := "Your plan includes " + quantity(l.PrivateProbes, "private probe", "private probes") + "."

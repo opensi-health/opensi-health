@@ -373,6 +373,13 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.POST("/signout", h.Signout)
 
 	app.GET("/app", h.Dashboard)
+
+	for _, sec := range sections {
+		if sec.Path != "/app" {
+			app.GET(sec.Path, h.Dashboard)
+		}
+	}
+
 	app.POST("/app/alerts", h.tracked("alert_rule_created", h.AlertAdd))
 	app.POST("/app/alerts/{id}/delete", h.tracked("alert_rule_deleted", h.AlertDelete))
 	app.POST("/app/channels", h.tracked("alert_channel_added", h.ChannelAdd))
@@ -435,13 +442,47 @@ func (h *Handlers) IsAdmin(s *Session) bool {
 	return s != nil && s.Email != "" && h.admins[strings.ToLower(s.Email)]
 }
 
-// appAliases are the addresses that lead to a section of the dashboard.
+// appAliases are the addresses that lead to a page of the dashboard.
 var appAliases = map[string]string{
-	"/alerts":       "/app#alerts",
-	"/account":      "/app",
-	"/app/alerts":   "/app#alerts",
-	"/app/billing":  "/app#billing",
-	"/app/settings": "/app#team",
+	"/alerts":  "/app/alerts",
+	"/account": "/app/settings",
+}
+
+// appPage is one page of the signed-in app.
+type appPage struct {
+	Key, Path, Title string
+}
+
+// sections are the pages of the signed-in app, each with its own address. A
+// form posts to an address under its page's, and is answered on that page.
+var sections = []appPage{
+	{"overview", "/app", "Overview"},
+	{"alerts", "/app/alerts", "Alerts"},
+	{"channels", "/app/channels", "Channels"},
+	{"checks", "/app/checks", "Your own calls"},
+	{"keys", "/app/keys", "API keys"},
+	{"billing", "/app/billing", "Billing"},
+	{"settings", "/app/settings", "Settings"},
+}
+
+// sectionOf is the page of the signed-in app a path belongs to: the page
+// itself, or a form posted under it. Checks are also added at /app/probes,
+// and the team's forms post under /app/team.
+func sectionOf(path string) appPage {
+	switch {
+	case strings.HasPrefix(path, "/app/probes"):
+		path = "/app/checks"
+	case strings.HasPrefix(path, "/app/team"):
+		path = "/app/settings"
+	}
+
+	for _, sec := range sections[1:] {
+		if path == sec.Path || strings.HasPrefix(path, sec.Path+"/") {
+			return sec
+		}
+	}
+
+	return sections[0]
 }
 
 // ---- helpers ----
@@ -924,6 +965,7 @@ func (h *Handlers) Signout(ctx *gofr.Context) (any, error) {
 // query carries a code, never text, so a link cannot put words on the page.
 var notices = map[string]string{
 	"alert_added":     "Alert added.",
+	"alerts_added":    "Alerts added.",
 	"alert_deleted":   "Alert removed.",
 	"channel_added":   "Channel added.",
 	"channel_deleted": "Channel removed.",
@@ -943,6 +985,16 @@ type alertView struct {
 	Service     string
 	Kind        string
 	MinSeverity string
+	// Status is the service's official status now; nil when not read.
+	Status *status.Status
+}
+
+// pickView is one service in the alert picker. Added marks one that already
+// has a status alert.
+type pickView struct {
+	Slug, Name string
+	Status     *status.Status
+	Added      bool
 }
 
 type channelView struct {
@@ -1002,6 +1054,9 @@ type upgradeView struct {
 type linkView struct {
 	Label string
 	URL   string
+	// Year marks the link that pays for a year; Rupees one that pays in
+	// rupees.
+	Year, Rupees bool
 }
 
 // reveal is a secret shown exactly once, straight after it was created.
@@ -1068,7 +1123,13 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 	lim := LimitsFor(s.Plan)
 	names, services := h.serviceNames()
 
+	sec := sectionOf(httpx.From(ctx).Path)
+	used := h.Keys.Usage(s.TeamID)
+
 	data := map[string]any{
+		"Section":       sec.Key,
+		"Title":         sec.Title,
+		"Tab":           settingsTab(httpx.From(ctx).Path, httpx.From(ctx).Query.Get("tab")),
 		"PlanName":      Name(s.Plan),
 		"ProProbes":     LimitsFor(Pro).PrivateProbes,
 		"ProCalls":      grouped(LimitsFor(Pro).APICallsPerMonth),
@@ -1090,8 +1151,10 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		"ProbeKinds":    h.Probes.Kinds(),
 		"CheckServices": h.checkServices(),
 		"ReportURL":     strings.TrimRight(h.d.BaseURL, "/") + ReportPath,
+		"BaseURL":       strings.TrimRight(h.d.BaseURL, "/"),
 		"HasAlerts":     h.d.Alerts != nil,
-		"APIUsed":       grouped(int(h.Keys.Usage(s.TeamID))),
+		"APIUsed":       grouped(int(used)),
+		"APIPct":        apiPct(used, lim.APICallsPerMonth),
 		"APIQuota":      count(lim.APICallsPerMonth),
 		"ChannelKind":   channelKinds(s.Plan),
 		"InstantEmail":  InstantEmail(s.Plan),
@@ -1110,6 +1173,8 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		note(err)
 
 		alerts := make([]alertView, 0, len(rules))
+		covered, statusRule := map[uint32]bool{}, map[uint32]bool{}
+		troubled := 0
 
 		for _, r := range rules {
 			name := names[r.ServiceID]
@@ -1117,12 +1182,43 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 				name = fmt.Sprintf("Service %d", r.ServiceID)
 			}
 
-			alerts = append(alerts, alertView{
-				ID: r.ID, Service: name, Kind: r.Kind, MinSeverity: status.Status(r.MinSeverity).Label(),
-			})
+			v := alertView{ID: r.ID, Service: name, Kind: r.Kind, MinSeverity: status.Status(r.MinSeverity).Label()}
+			if st, ok := h.officialNow(r.ServiceID); ok {
+				v.Status = &st
+
+				if st.Bad() && !covered[r.ServiceID] {
+					troubled++
+				}
+			}
+
+			covered[r.ServiceID] = true
+			statusRule[r.ServiceID] = statusRule[r.ServiceID] || r.Kind == store.RuleStatus
+
+			alerts = append(alerts, v)
 		}
 
 		data["Alerts"] = alerts
+		data["Watched"], data["Troubled"] = len(covered), troubled
+
+		// The Free plan's limit, as the picker and the overview show it.
+		if lim.MaxAlertServices != Unlimited {
+			room := max(lim.MaxAlertServices-len(covered), 0)
+			data["Limit"], data["Room"] = lim.MaxAlertServices, room
+			data["LimitPct"] = min(100, len(covered)*100/max(lim.MaxAlertServices, 1))
+		}
+
+		picks := make([]pickView, 0, len(services))
+
+		for _, ref := range services {
+			v := pickView{Slug: ref.Slug, Name: ref.Name, Added: statusRule[ref.ID]}
+			if st, ok := h.officialNow(ref.ID); ok {
+				v.Status = &st
+			}
+
+			picks = append(picks, v)
+		}
+
+		data["Picks"] = picks
 
 		chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
 		note(err)
@@ -1177,6 +1273,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 	}
 
 	data["Probes"] = probes
+	data["ProbeMax"] = lim.PrivateProbes
 
 	keys, err := h.Keys.List(ctx, s.TeamID)
 	note(err)
@@ -1238,6 +1335,38 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 	return h.page(ctx, pageDashboard, s, data, failure)
 }
 
+// apiPct is how much of a month's API calls are used, 0 to 100.
+func apiPct[N int64 | uint64 | int](used N, quota int) int {
+	if quota <= 0 {
+		return 0
+	}
+
+	return min(100, int(used)*100/quota)
+}
+
+// settingsTab is the tab of the Settings page a query asks for: profile,
+// team or activity. The team's own forms are answered on the Team tab.
+func settingsTab(path, q string) string {
+	switch {
+	case q == "team", q == "activity":
+		return q
+	case strings.HasPrefix(path, "/app/team"):
+		return "team"
+	}
+
+	return "profile"
+}
+
+// tabQuery starts the query of the page a form is answered on: the team's
+// forms go back to the Team tab of Settings.
+func tabQuery(path string) string {
+	if strings.HasPrefix(path, "/app/team") {
+		return "?tab=team&"
+	}
+
+	return "?"
+}
+
 func channelKinds(p Plan) []string {
 	var out []string
 
@@ -1251,6 +1380,17 @@ func channelKinds(p Plan) []string {
 }
 
 func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]any, note func(error)) {
+	// The plans offered, as cards: the Billing page compares them.
+	var cards []Card
+
+	for _, c := range Catalogue() {
+		if Offered(c.Plan) {
+			cards = append(cards, c)
+		}
+	}
+
+	data["Cards"] = cards
+	data["Pro"] = s.Plan != Free
 	data["BillingOn"] = h.Billing.Configured()
 	data["Trial"] = Trial()
 	// No paid plan can be bought on this instance: the section says "coming
@@ -1294,10 +1434,10 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 			}
 
 			href := "/app/billing/checkout?plan=" + string(card.Plan) + "&provider=" + p
-			u.Links = append(u.Links, linkView{Label: label, URL: href})
+			u.Links = append(u.Links, linkView{Label: label, URL: href, Rupees: p == Razorpay})
 
 			if p != Razorpay && h.Billing.OffersYearly(p, card.Plan) {
-				u.Links = append(u.Links, linkView{Label: "Pay " + card.PerYear + " a year", URL: href + "&period=year"})
+				u.Links = append(u.Links, linkView{Label: "Pay " + card.PerYear + " a year", URL: href + "&period=year", Year: true})
 			}
 		}
 
@@ -1326,7 +1466,7 @@ func (h *Handlers) testUpgrades(s *Session) []upgradeView {
 
 		u.Links = append(u.Links, linkView{Label: "Test: " + card.PriceUSD + " a month", URL: href})
 		if yearly {
-			u.Links = append(u.Links, linkView{Label: "Test: " + card.PerYear + " a year", URL: href + "&period=year"})
+			u.Links = append(u.Links, linkView{Label: "Test: " + card.PerYear + " a year", URL: href + "&period=year", Year: true})
 		}
 
 		ups = append(ups, u)
@@ -1345,45 +1485,131 @@ func (h *Handlers) Dashboard(ctx *gofr.Context) (any, error) {
 	return h.dashboard(ctx, s, nil, nil)
 }
 
-// done ends a POST: back to the dashboard with a notice, or the dashboard
-// re-rendered with the error.
+// done ends a POST: back to the page of the dashboard the form is on, with a
+// notice, or that page re-rendered with the error.
 func (h *Handlers) done(ctx *gofr.Context, s *Session, notice string, err error) (any, error) {
 	if err != nil {
 		return h.dashboard(ctx, s, nil, err)
 	}
 
-	return redirect("/app?msg=" + notice)
+	return redirect(sectionOf(httpx.From(ctx).Path).Path + tabQuery(httpx.From(ctx).Path) + "msg=" + notice)
 }
 
 // ---- alerts and channels ----
 
 var errNoAlerts = httpx.NotFound("Alerts are not available.")
 
-// AlertAdd is POST /app/alerts.
+// AlertAdd is POST /app/alerts. The form can pick several services at once.
 func (h *Handlers) AlertAdd(ctx *gofr.Context) (any, error) {
 	s, out, err := h.posted(ctx)
 	if s == nil {
 		return out, err
 	}
 
-	return h.done(ctx, s, "alert_added", h.addAlert(ctx, s))
+	n, err := h.addAlerts(ctx, s)
+
+	notice := "alert_added"
+	if n > 1 {
+		notice = "alerts_added"
+	}
+
+	return h.done(ctx, s, notice, err)
 }
 
-func (h *Handlers) addAlert(ctx *gofr.Context, s *Session) error {
+// addAlerts adds an alert for each service the form picked, and says how
+// many it added. A pick that would take the team past its plan's number of
+// services is refused whole, before anything is added.
+func (h *Handlers) addAlerts(ctx *gofr.Context, s *Session) (int, error) {
 	if h.d.Alerts == nil || h.d.Services == nil {
-		return errNoAlerts
+		return 0, errNoAlerts
 	}
 
 	form := httpx.From(ctx).Form
 
-	id, _, ok := h.d.Services(strings.TrimSpace(form.Get("service")))
-	if !ok {
-		return httpx.BadRequest("Pick a service to be alerted about.")
+	var (
+		ids  []uint32
+		seen = map[uint32]bool{}
+	)
+
+	for _, slug := range form["service"] {
+		id, _, ok := h.d.Services(strings.TrimSpace(slug))
+		if !ok {
+			continue
+		}
+
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
 	}
 
+	if len(ids) == 0 {
+		return 0, httpx.BadRequest("Pick a service to be alerted about.")
+	}
+
+	kind, sev := form.Get("kind"), status.Parse(form.Get("min_severity"))
+	if kind == "" {
+		kind = store.RuleStatus
+	}
+
+	// One service is added as it always was: a second alert of the same
+	// kind is refused. From a pick of several, a service that already has
+	// that alert is left as it is.
+	if len(ids) == 1 {
+		return 1, h.addAlert(ctx, s, ids[0], kind, sev)
+	}
+
+	rules, err := h.d.Alerts.Rules(ctx, s.TeamID)
+	if err != nil {
+		return 0, err
+	}
+
+	covered, have := map[uint32]bool{}, map[uint32]bool{}
+	for _, r := range rules {
+		covered[r.ServiceID] = true
+		if r.Kind == kind {
+			have[r.ServiceID] = true
+		}
+	}
+
+	added := 0
+
+	for _, id := range ids {
+		if !covered[id] {
+			added++
+		}
+	}
+
+	if lim := LimitsFor(s.Plan).MaxAlertServices; lim != Unlimited && len(covered)+added > lim {
+		room := max(lim-len(covered), 0)
+
+		return 0, refuse("The %s plan includes alerts for %s. You can add %s more. Upgrade to Pro for unlimited alerts.",
+			Name(s.Plan), quantity(lim, "service", "services"), quantity(room, "service", "services"))
+	}
+
+	n := 0
+
+	for _, id := range ids {
+		if have[id] {
+			continue
+		}
+
+		if err := h.addAlert(ctx, s, id, kind, sev); err != nil {
+			return n, err
+		}
+
+		n++
+	}
+
+	return n, nil
+}
+
+// addAlert adds one alert rule, and the first channel when the team has
+// none.
+func (h *Handlers) addAlert(ctx *gofr.Context, s *Session, id uint32, kind string, sev status.Status) error {
 	in := RuleInput{
 		TeamID: s.TeamID, UserID: s.UserID, Plan: s.Plan, ServiceID: id,
-		Kind: form.Get("kind"), MinSeverity: status.Parse(form.Get("min_severity")),
+		Kind: kind, MinSeverity: sev,
 	}
 
 	if err := h.d.Alerts.AddRule(ctx, in); err != nil {
@@ -1661,6 +1887,15 @@ func (h *Handlers) CheckAdd(ctx *gofr.Context) (any, error) {
 }
 
 // official puts the provider's own status beside a check that names one.
+// officialNow is a service's official status right now, when it is read.
+func (h *Handlers) officialNow(serviceID uint32) (status.Status, bool) {
+	if serviceID == 0 || h.d.Official == nil {
+		return 0, false
+	}
+
+	return h.d.Official(serviceID)
+}
+
 func (h *Handlers) official(v *probeView, serviceID uint32) {
 	if serviceID == 0 || h.d.Official == nil || h.d.ServiceList == nil {
 		return

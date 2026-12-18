@@ -858,7 +858,7 @@ func (h *Handlers) activity(ctx *gofr.Context, s *Session, data map[string]any, 
 	}
 
 	if more && len(rows) > 0 {
-		data["ActivityOlder"] = "/app?before=" + strconv.FormatUint(rows[len(rows)-1].ID, 10) + "#activity"
+		data["ActivityOlder"] = "/app/settings?tab=activity&before=" + strconv.FormatUint(rows[len(rows)-1].ID, 10)
 	}
 }
 

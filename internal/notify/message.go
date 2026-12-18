@@ -273,7 +273,7 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 	v := view{
 		Name: name, Status: inc.Current.Label(), Worst: inc.Severity.Label(), Summary: strings.TrimSpace(inc.Summary),
 		Started: inc.StartedAt.UTC().Format(stamp), Duration: Span(inc.Duration(now)),
-		Models: strings.Join(inc.Detail.Models, ", "), URL: link, Manage: baseURL + "/app",
+		Models: strings.Join(inc.Detail.Models, ", "), URL: link, Manage: baseURL + "/app/alerts",
 	}
 
 	p := &IncidentPayload{
@@ -323,7 +323,7 @@ func driftMessage(ev DriftEvent, link, baseURL string, now time.Time) (Message, 
 
 	v := view{
 		Name: name, Summary: strings.TrimSpace(ev.Summary), Started: ev.At.UTC().Format(stamp),
-		URL: link, Manage: baseURL + "/app",
+		URL: link, Manage: baseURL + "/app/alerts",
 	}
 
 	return build("drift", v, Payload{Event: "drift.detected", SentAt: now.UTC(), Drift: &DriftPayload{
