@@ -185,7 +185,8 @@ func TestWaitlistRefusalStaysWithTheServiceForm(t *testing.T) {
 
 // The operators' list shows which service a row asked about.
 func TestAdminWaitlistShowsTheService(t *testing.T) {
-	r := newLaunchRig(t, func(d *Deps) { d.Services = nil })
+	// No mail: alerts are not live, so their list is on the page.
+	r := newLaunchRig(t, func(d *Deps) { d.Services, d.Mailer = nil, nil })
 
 	if err := r.repo.InsertWaitlist(context.Background(), "ada@example.com", FeatureAlerts, "/status/{id}", "openai", r.clk.now()); err != nil {
 		t.Fatal(err)
@@ -299,6 +300,7 @@ func TestAlertsJoinAnswerNamesTheServiceAndOffersTwoLinks(t *testing.T) {
 // A row whose service left the catalog keeps what was stored.
 func TestAdminWaitlistShowsANamedAliasAsItsService(t *testing.T) {
 	r := newLaunchRig(t, func(d *Deps) {
+		d.Mailer = nil // alerts not live: their list is on the page
 		d.Services = func(slug string) (uint32, string, bool) {
 			if slug == "openai" || slug == "chatgpt" {
 				return 7, "OpenAI", true

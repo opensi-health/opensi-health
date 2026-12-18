@@ -108,11 +108,33 @@ func (a *accounts) viewer(ctx *gofr.Context) web.Viewer {
 
 	admin := a.h.IsAdmin(s)
 
+	// A plan with one seat has no team to speak of: the sidebar names the
+	// account by its email address, unless the visitor shares a team (is in
+	// more than one, or kept members after a downgrade) and the name says
+	// which one they act in.
+	team := s.TeamName
+	if account.LimitsFor(s.Plan).Seats == 1 && a.solo(ctx, s) {
+		team = s.Email
+	}
+
 	return web.Viewer{
 		SignedIn: true, ID: account.DistinctID(s), Email: s.Email, Admin: admin, NoAds: !account.ShowAds(s.Plan), CSRF: s.CSRF,
-		Team: s.TeamName, Plan: account.Name(s.Plan), Pro: s.Plan != account.Free,
+		Team: team, Plan: account.Name(s.Plan), Pro: s.Plan != account.Free,
 		TestMode: admin && a.h.Billing != nil && a.h.Billing.DodoTesting(),
 	}
+}
+
+// solo reports whether the visitor is alone: in one team, its only member.
+// When either cannot be read, the team keeps its name.
+func (a *accounts) solo(ctx *gofr.Context, s *account.Session) bool {
+	teams, err := a.h.Auth.Teams(ctx, s)
+	if err != nil || len(teams) > 1 || a.st == nil || a.st.DB == nil {
+		return false
+	}
+
+	n, err := a.st.CountMembers(ctx, s.TeamID)
+
+	return err == nil && n <= 1
 }
 
 // upgradeLine is the line a free team's email alerts carry about Pro, or ""
@@ -236,6 +258,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
 	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)
 	a.h.Digest.Budget = a.disp.TakeEmail
+	a.h.SetChannelTest(a.disp.SendTest)
 
 	// A customer's own check that fails three times in a row, or passes
 	// again, is told to the team. Sending talks to mail servers and

@@ -308,10 +308,12 @@ type Handlers struct {
 	Waitlist   *Waitlist
 	Digest     *Digest
 
-	d      Deps
-	caps   Capabilities
-	secure bool
-	admins map[string]bool
+	d Deps
+	// channelTest sends a channel's test alert; nil hides the button.
+	channelTest func(ctx context.Context, teamID, channelID uint64) error
+	caps        Capabilities
+	secure      bool
+	admins      map[string]bool
 }
 
 // NewHandlers wires the services.
@@ -386,6 +388,7 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.POST("/app/alerts/{id}/delete", h.tracked("alert_rule_deleted", h.AlertDelete))
 	app.POST("/app/channels", h.tracked("alert_channel_added", h.ChannelAdd))
 	app.POST("/app/channels/{id}/delete", h.ChannelDelete)
+	app.POST("/app/channels/{id}/test", h.ChannelTest)
 	app.POST("/app/keys", h.tracked("api_key_created", h.KeyAdd))
 	app.POST("/app/keys/{id}/revoke", h.KeyRevoke)
 	app.POST("/app/probes", h.tracked("private_probe_added", h.ProbeAdd))
@@ -408,6 +411,7 @@ func (h *Handlers) Register(app *gofr.App) {
 	// The operators' view of the audit log. /admin itself belongs to the site.
 	app.GET("/admin/audit", h.AdminAudit)
 	app.GET("/admin/waitlist", h.AdminWaitlist)
+	app.GET("/admin/waitlist/export", h.AdminWaitlistExport)
 	app.GET("/admin/digest", h.AdminDigest)
 
 	// "Coming soon": the page and the form of every feature that is not
@@ -973,6 +977,7 @@ var notices = map[string]string{
 	"alert_deleted":   "Alert removed.",
 	"channel_added":   "Channel added.",
 	"channel_deleted": "Channel removed.",
+	"channel_tested":  "Test sent. It should be in your channel now.",
 	"key_revoked":     "API key revoked.",
 	"probe_added":     "Private probe added. The first result appears within a few minutes.",
 	"probe_deleted":   "Private probe removed.",
@@ -1007,6 +1012,34 @@ type channelView struct {
 	ID     uint64
 	Kind   string
 	Target string
+	// Last says how the latest alert or test to the channel went, Pill
+	// colours it, and LastError says why it failed.
+	Last      string
+	Pill      string
+	LastError string
+}
+
+// lastDelivery words a channel's latest delivery for the channel list.
+func lastDelivery(c store.AlertChannel) (text, pill string) {
+	at := ""
+	if !c.LastAt.IsZero() {
+		at = " " + c.LastAt.UTC().Format("2 Jan 15:04") + " UTC"
+	}
+
+	switch c.LastStatus {
+	case "":
+		return "Nothing sent yet", "pill-nodata"
+	case store.DeliverySent, store.DeliveryDigested:
+		return "Delivered" + at, "pill-ok"
+	case store.DeliveryFailed:
+		return "Failed" + at, "pill-major"
+	case store.DeliveryCapped:
+		return "Skipped" + at + ": the day's email limit was reached", "pill-degraded"
+	case store.DeliveryDigest:
+		return "Waiting for the daily email", "pill-nodata"
+	}
+
+	return "Sending", "pill-nodata"
 }
 
 type probeView struct {
@@ -1249,10 +1282,13 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 		views := make([]channelView, 0, len(chans))
 		for _, c := range chans {
-			views = append(views, channelView{ID: c.ID, Kind: c.Kind, Target: c.Target})
+			last, pill := lastDelivery(c)
+			views = append(views, channelView{ID: c.ID, Kind: c.Kind, Target: c.Target,
+				Last: last, Pill: pill, LastError: c.LastError})
 		}
 
 		data["Channels"] = views
+		data["CanTest"] = h.channelTest != nil
 	}
 
 	targets, err := h.Probes.List(ctx, s.TeamID)
@@ -1343,6 +1379,16 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 	if len(teams) > 1 {
 		data["Teams"] = teams
+	}
+
+	// Free and Pro have one seat: no Team tab and no talk of a team, unless
+	// the visitor already shares a team (one bought on Team, or members kept
+	// after a downgrade).
+	showTeam := lim.Seats != 1 || len(teams) > 1 || len(rows) > 1
+	data["ShowTeam"] = showTeam
+
+	if !showTeam && data["Tab"] == "team" {
+		data["Tab"] = "profile"
 	}
 
 	if lim.SLAReports && h.d.SLA != nil {
@@ -1847,6 +1893,37 @@ func (h *Handlers) ChannelDelete(ctx *gofr.Context) (any, error) {
 	h.audit(ctx, s, ActChannelDelete, targetChannel, id, hint, err)
 
 	return h.done(ctx, s, "channel_deleted", err)
+}
+
+// ChannelTest is POST /app/channels/{id}/test: one test alert, sent now,
+// so a team can see the channel works without waiting for an outage.
+func (h *Handlers) ChannelTest(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	if h.d.Alerts == nil || h.channelTest == nil {
+		return h.done(ctx, s, "", errNoAlerts)
+	}
+
+	id, err := pathID(ctx)
+	if err == nil {
+		// A refusal is already worded for the page; anything else is why
+		// the endpoint did not take the test.
+		var refusal httpx.Error
+		if err = h.channelTest(ctx, s.TeamID, id); err != nil && !errors.As(err, &refusal) {
+			err = httpx.BadRequest("The test did not go through: " + strings.TrimSuffix(err.Error(), ".") + ".")
+		}
+	}
+
+	return h.done(ctx, s, "channel_tested", err)
+}
+
+// SetChannelTest sets what sends a channel's test alert. The dispatcher is
+// built after the handlers, so it is set here rather than in Deps.
+func (h *Handlers) SetChannelTest(f func(ctx context.Context, teamID, channelID uint64) error) {
+	h.channelTest = f
 }
 
 // ---- API keys ----

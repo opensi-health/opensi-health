@@ -540,3 +540,70 @@ func TestITDigestAndDailyEmailCount(t *testing.T) {
 		t.Fatalf("DigestDue after the digest = %+v, %v", due, err)
 	}
 }
+
+// Each channel is listed with its latest delivery, alert or test, and no
+// other team's.
+func TestITChannelsCarryTheirLastDelivery(t *testing.T) {
+	s, _ := itStore(t)
+	_, team := itTeam(t, s, "last@example.test", "pro")
+	_, other := itTeam(t, s, "other@example.test", "pro")
+
+	hook, err := s.CreateAlertChannel(itCtx, AlertChannel{TeamID: team, Kind: "webhook", Target: "hooks.example.com ••••abcd", SecretEnc: []byte{1}}, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mail, err := s.CreateAlertChannel(itCtx, AlertChannel{TeamID: team, Kind: "email", Target: "last@example.test"}, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	deliver := func(teamID, channel uint64, key, status, errText string, when time.Time) {
+		t.Helper()
+
+		id, fresh, err := s.InsertDelivery(itCtx, Delivery{TeamID: teamID, RuleID: 0, ChannelID: channel, Event: "test", DedupeKey: key}, when)
+		if err != nil || !fresh {
+			t.Fatalf("InsertDelivery: %v %v", fresh, err)
+		}
+
+		if status != DeliveryPending {
+			if err := s.FinishDelivery(itCtx, id, status, errText, when.Add(time.Second)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	key := func(n int) string { return fmt.Sprintf("%064d", n) }
+
+	deliver(team, hook, key(1), DeliverySent, "", at)
+	deliver(team, hook, key(2), DeliveryFailed, "endpoint answered 404", at.Add(time.Hour))
+	// Another team's row with the same channel ID is not this channel's.
+	deliver(other, hook, key(3), DeliverySent, "", at.Add(2*time.Hour))
+
+	cs, err := s.AlertChannels(itCtx, team)
+	if err != nil || len(cs) != 2 {
+		t.Fatalf("AlertChannels = %+v, %v", cs, err)
+	}
+
+	byID := map[uint64]AlertChannel{cs[0].ID: cs[0], cs[1].ID: cs[1]}
+
+	// A failure has no sent time: it is shown at the time it was tried.
+	if c := byID[hook]; c.LastStatus != DeliveryFailed || c.LastError != "endpoint answered 404" ||
+		!c.LastAt.Equal(at.Add(time.Hour)) {
+		t.Errorf("webhook = %+v", c)
+	}
+
+	if c := byID[mail]; c.LastStatus != "" || c.LastError != "" || !c.LastAt.IsZero() {
+		t.Errorf("email = %+v", c)
+	}
+
+	// A delivery still pending shows its claim time.
+	deliver(team, mail, key(4), DeliveryPending, "", at.Add(3*time.Hour))
+
+	cs, _ = s.AlertChannels(itCtx, team)
+	for _, c := range cs {
+		if c.ID == mail && (c.LastStatus != DeliveryPending || !c.LastAt.Equal(at.Add(3*time.Hour))) {
+			t.Errorf("pending email = %+v", c)
+		}
+	}
+}

@@ -51,6 +51,20 @@ first. A new section here, merged to `main`, is a release: CI tags it
   when a model's answers change", adds a drift alert for the picked services
   we run drift checks on. Services you already have alerts for fold into
   one "Already alerting" line.
+- **Channels show whether alerts arrive.** Each channel on the Channels page
+  shows its last alert: delivered, failed with the reason (for example
+  "endpoint answered 404"), or nothing sent yet. A **Send test** button sends
+  a test alert at once, signed like a real one, and says whether it went
+  through. Failed deliveries are now also written to the server log.
+- **No team settings on one-seat plans.** Free and Pro have one seat, so
+  Settings no longer shows a Team tab, seat counts or an invite form, and the
+  sidebar names the account by its email address. A team on the Team plan,
+  or someone who already shares a team, sees them as before.
+- **Admin waitlist is one list.** Each feature not open yet is one row with
+  "Waiting" and "Not emailed yet" counts; the row opens in place to its
+  newest addresses, an **Export CSV** and an **Email them** link. Live
+  features and the Team plan are no longer listed, and an empty list says
+  "No one is waiting yet".
 
 ### Added
 

@@ -721,29 +721,44 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 	a.see("/admin/config Pro plan link", a.clickThrough("/admin/config Pro plan link", `#waitlist a[href="/admin/waitlist?feature=plan_pro"]`), 200, "Waitlist")
 	a.see("/admin Waitlist link", a.clickThrough("/admin Waitlist link", `.side a[href="/admin/waitlist"]`), 200, "Waitlist")
 
-	if got := a.text("#counts"); !strings.Contains(got, "Pro plan") || !strings.Contains(got, "Sign-in") {
-		failf(t, "/admin/waitlist counts: %q", firstLine(got))
+	// One row per list not open yet: Pro (payments are off here), never
+	// Sign-in, which is live. The ?feature= link opened Pro's row.
+	if got := a.text("#lists"); !strings.Contains(got, "Pro plan") || strings.Contains(got, "Sign-in") {
+		failf(t, "/admin/waitlist lists: %q", firstLine(got))
 	}
 
-	if n := a.num(`document.querySelectorAll("#rows tbody tr").length`); n != 50 {
-		failf(t, "/admin/waitlist: %v rows on the first page, want 50", n)
+	a.goTo("/admin/waitlist")
+
+	if a.has("#wl-plan_pro[open]") || a.has("#rows") {
+		failf(t, "/admin/waitlist: a list is open with no ?feature=, or the old address table is back")
 	}
 
-	if got := a.text("#rows tbody tr td:nth-child(1)"); !strings.HasPrefix(got, tag+"-59@") {
+	a.click("/admin/waitlist Pro plan row", "#wl-plan_pro > summary")
+
+	n := a.num(`document.querySelectorAll("#wl-plan_pro tbody tr").length`)
+	if !a.has("#wl-plan_pro[open]") || n < 40 || n > 50 {
+		failf(t, "/admin/waitlist Pro plan row: open %v, %v addresses, want the 40 just added at least", a.has("#wl-plan_pro[open]"), n)
+	}
+
+	if got := a.text("#wl-plan_pro tbody tr td:nth-child(1)"); !strings.HasPrefix(got, tag+"-59@") {
 		failf(t, "/admin/waitlist: the first row is %q, want the newest address in full", got)
 	}
 
-	a.shot("admin: waitlist")
-	a.see("/admin/waitlist Older", a.clickThrough("/admin/waitlist Older", `#rows .pane-f a`), 200, "Waitlist")
-
-	if n := a.num(`document.querySelectorAll("#rows tbody tr").length`); n < 10 {
-		failf(t, "/admin/waitlist second page: %v rows, want the 10 older ones at least", n)
+	if !a.has(`#wl-plan_pro a[href="/admin/waitlist/export?feature=plan_pro"]`) {
+		failf(t, "/admin/waitlist Pro plan row: no export")
 	}
 
-	a.see("/admin/waitlist?feature=signin", a.goTo("/admin/waitlist?feature=signin"), 200, "Waitlist")
+	a.shot("admin: waitlist")
 
-	if n := a.num(`[...document.querySelectorAll("#rows tbody tr td:nth-child(3)")].filter(td => td.textContent.trim() !== "Sign-in").length`); n != 0 {
-		failf(t, "/admin/waitlist?feature=signin: %v rows of another feature", n)
+	if a.goTo("/admin/waitlist?feature=plan_pro"); !a.has("#wl-plan_pro[open]") {
+		failf(t, "/admin/waitlist?feature=plan_pro: the Pro row is not open")
+	}
+
+	// The export is a download, so it is fetched as the page's own script
+	// would, with the session's cookie.
+	got, err := eval[string](a, `fetch("/admin/waitlist/export?feature=plan_pro", {credentials: "same-origin"}).then(async r => r.status + "|" + r.headers.get("Content-Type") + "|" + await r.text())`)
+	if err != nil || !strings.HasPrefix(got, "200|text/csv; charset=utf-8|email,joined_utc,") || !strings.Contains(got, tag+"-59@example.test") {
+		failf(t, "/admin/waitlist/export: %q, %v", firstLine(got), err)
 	}
 
 	a.see("/admin/waitlist?feature=nope", a.goTo("/admin/waitlist?feature=nope"), 400, "Waitlist")

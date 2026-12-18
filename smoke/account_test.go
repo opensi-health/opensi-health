@@ -218,12 +218,13 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	p.signIn(addr)
 
-	// The owner's seat is neither given up nor taken away: its cell in the
-	// seat column says it is you.
+	// Free has one seat: Settings has no Team tab and does not talk of a
+	// team or seats, and the Team tab's address shows the profile.
 	p.goTo("/app/settings?tab=team")
 
-	if got := p.rows("#team"); len(got) != 1 || got[0] != addr+" owner You" {
-		failf(t, "/app/settings team: the members are %q, want only %q as owner", got, addr)
+	if p.has("#team") || p.has(`a[href="/app/settings?tab=team"]`) || !p.has("#profile") ||
+		strings.Contains(p.text("main"), "seat") || strings.Contains(p.text(".side .ws"), "team") {
+		failf(t, "/app/settings on Free: shows a team: %q", firstLine(p.text("main")))
 	}
 
 	// --- alerts: add, listed, duplicate, limit, delete ---
@@ -263,7 +264,7 @@ func TestFreePlanDashboard(t *testing.T) {
 	// The first alert adds the email channel, as the page promises.
 	p.goTo("/app/channels")
 
-	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr {
+	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr+" Nothing sent yet Send test" {
 		failf(t, "/app/channels after the first alert: the channels are %q, want the visitor's own address", got)
 	}
 
@@ -335,7 +336,21 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	// --- channels: delete, add, duplicate ---
 	p.goTo("/app/channels")
-	p.submit("/app/channels channel row: Remove", `#channels tbody tr:first-child form button[type="submit"]`, 200)
+
+	if got := p.text(`#channels tbody tr:first-child td[data-l="Last alert"]`); !strings.Contains(got, "Nothing sent yet") {
+		failf(t, "/app/channels channel row: last alert %q, want Nothing sent yet", got)
+	}
+
+	// A test goes out at once and the row says it was delivered. The smoke
+	// server sends no mail: its mailer only writes to the log.
+	p.submit("/app/channels channel row: Send test", `#channels tbody tr:first-child form[action$="/test"] button`, 200)
+
+	if p.landed() != "/app/channels" || p.notice() != "Test sent. It should be in your channel now." ||
+		!strings.Contains(p.text(`#channels tbody tr:first-child td[data-l="Last alert"]`), "Delivered") {
+		failf(t, "/app/channels Send test: at %s, notice %q, row %q", p.location(), p.notice(), p.rows("#channels"))
+	}
+
+	p.submit("/app/channels channel row: Remove", `#channels tbody tr:first-child form[action$="/delete"] button[type="submit"]`, 200)
 
 	if p.landed() != "/app/channels" || p.notice() != "Channel removed." || len(p.rows("#channels")) != 0 || !strings.Contains(p.text("#channels"), "No channels yet") {
 		failf(t, "/app/channels Remove channel: at %s, notice %q, rows %q", p.location(), p.notice(), p.rows("#channels"))
@@ -356,7 +371,7 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app/channels Add channel: at %s with notice %q", p.location(), p.notice())
 	}
 
-	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr {
+	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr+" Nothing sent yet Send test" {
 		failf(t, "/app/channels Add channel: the channels are %q, want email to %s", got, addr)
 	}
 
@@ -377,7 +392,6 @@ func TestFreePlanDashboard(t *testing.T) {
 	for _, gate := range []struct{ path, section, want string }{
 		{"/app/checks", "#probes", "5 checks on Pro."},
 		{"/app/keys", "#keys", "10,000 calls a month on Pro."},
-		{"/app/settings?tab=team", "#team", "Your plan includes 1 seat."},
 		{"/app/billing", "main", "Billing is not configured"},
 	} {
 		p.goTo(gate.path)
@@ -395,20 +409,9 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app on Free: shows the SLA reports, which Free does not include")
 	}
 
-	p.goTo("/app/settings?tab=team")
-
-	if !strings.Contains(p.text("main"), "Your plan has one seat.") {
-		failf(t, "/app/settings team on Free: does not say the plan has one seat")
-	}
-
 	p.refused("/app API key on Free", "/app/keys", url.Values{"name": {"ci"}}, "does not include API keys")
 	p.refused("/app private probe on Free", "/app/probes", url.Values{"name": {"p"}, "kind": {"http"}, "base_url": {"https://127.0.0.1/"}}, "does not include private probes")
 	p.refused("/app team invite on Free", "/app/team/invite", url.Values{"email": {email("invitee")}}, "The Free plan has a single seat. Contact us for more seats.")
-
-	if got := p.text("#team"); strings.Contains(got, "1 seats") {
-		p.run("show the team section", waitFor, script(`document.querySelector("#team").scrollIntoView()`))
-		bug(t, "/app team section on the Free and Pro plans reads \"Your plan includes 1 seats.\"; one seat is singular")
-	}
 
 	if p.goTo("/app/keys"); len(p.rows("#keys")) != 0 {
 		failf(t, "/app/keys: refused requests left API keys behind: %q", p.rows("#keys"))
@@ -933,6 +936,7 @@ func TestFormsNeedTheirToken(t *testing.T) {
 	stranger.signIn(email("csrf-other"))
 	foreign := stranger.csrf()
 
+	invitee := email("csrf-invitee")
 	forms := map[string]url.Values{
 		"/app/alerts":            {"service": {s.slug}, "kind": {"status"}, "min_severity": {"degraded"}},
 		"/app/alerts/1/delete":   {},
@@ -943,7 +947,7 @@ func TestFormsNeedTheirToken(t *testing.T) {
 		"/app/keys/1/revoke":     {},
 		"/app/probes":            {"name": {"p"}, "kind": {"http"}, "base_url": {"https://127.0.0.1/"}},
 		"/app/probes/1/delete":   {},
-		"/app/team/invite":       {"email": {email("csrf-invitee")}},
+		"/app/team/invite":       {"email": {invitee}},
 		"/signout":               {},
 	}
 
@@ -992,8 +996,14 @@ func TestFormsNeedTheirToken(t *testing.T) {
 		created += len(p.rows(section))
 	}
 
-	if p.goTo("/app/settings?tab=team"); created != 0 || len(p.rows("#team")) != 1 {
-		failf(t, "/app after the refused POSTs: %d alerts, channels, keys or checks were created; team %q", created, p.rows("#team"))
+	if created != 0 {
+		failf(t, "/app after the refused POSTs: %d alerts, channels, keys or checks were created", created)
+	}
+
+	// Free has no Team tab to look at: an invite that got through would be
+	// a user for the invited address, so that is looked for where it is kept.
+	if n := smokeSQL(t, `SELECT COUNT(*) FROM users WHERE email = '`+invitee+`'`); n != "0" {
+		failf(t, "/app after the refused POSTs: the invite created %s users", n)
 	}
 
 	// The same through the page: the token is taken out of a form, the button is clicked.

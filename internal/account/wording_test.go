@@ -18,22 +18,32 @@ func TestQuantity(t *testing.T) {
 	}
 }
 
-// The dashboard words each limit of the plan: one seat is singular.
+// The dashboard words each limit of the plan. A one-seat plan, Free or Pro,
+// has no Team tab and does not talk of seats or a team.
 func TestDashboardWordsThePlansLimits(t *testing.T) {
+	solo := []string{"seat", `href="/app/settings?tab=team"`, "Your account and team.", "<dt>Team</dt>", "Invite", "Members"}
+
 	for _, tc := range []struct {
-		plan Plan
-		want []string
+		plan  Plan
+		want  []string
+		never []string
 	}{
-		{Free, []string{"Your plan includes 1 seat.", "Your plan covers 3 services."}},
-		{Pro, []string{"Your plan includes 1 seat.", "Your plan covers unlimited services."}},
-		{Team, []string{"Your plan includes 10 seats.", "Your plan covers unlimited services."}},
-		{Enterprise, []string{"Your plan includes unlimited seats."}},
+		{Free, []string{"Your plan covers 3 services.", "Your account.", "<dt>Plan</dt><dd>Free</dd>"}, solo},
+		{Pro, []string{"Your plan covers unlimited services.", "Your account."}, solo},
+		{Team, []string{"Your plan includes 10 seats.", "Your plan covers unlimited services.", `href="/app/settings?tab=team"`}, nil},
+		{Enterprise, []string{"Your plan includes unlimited seats."}, nil},
 	} {
 		r := newHandlerRig(t, "https://health.example")
 		cookie, s := r.signIn("ada@example.com")
 		r.repo.teams[s.TeamID] = teamRow(s.TeamID, string(tc.plan))
 
-		page := r.pages(cookie, "/app/alerts", "/app/settings?tab=team")
+		page := r.pages(cookie, "/app/alerts", "/app/settings", "/app/settings?tab=team")
+
+		for _, no := range tc.never {
+			if strings.Contains(page, no) {
+				t.Errorf("%s: the dashboard says %q", tc.plan, no)
+			}
+		}
 
 		for _, want := range tc.want {
 			if !strings.Contains(page, want) {

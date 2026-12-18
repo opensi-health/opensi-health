@@ -400,3 +400,38 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .app .pill-tint { background: var(--tint); color: var(--accent-d); }
   .app input[type=checkbox][role=switch]::before { background: #E3EBE9; }
 }
+
+/* A channel's last alert: the outcome, and under it why one failed. */
+.app td.last .why { display: block; margin-top: 4px; font-size: 12.5px; color: var(--maj); overflow-wrap: anywhere; }
+.app .row-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.app .bt-sm { height: 32px; padding: 0 10px; font-size: 13px; }
+@media (max-width: 640px) { .app .bt-sm { min-height: 44px; } .app .row-acts .ib { width: 44px; height: 44px; } }
+
+/* Admin waitlist: one row per feature that opens in place. */
+.app .wls { padding: 0; }
+.app .wl-head, .app .wl > summary { display: grid; grid-template-columns: minmax(0, 1fr) 110px 140px 32px; align-items: center; gap: 12px; padding: 0 20px; }
+.app .wl-head { min-height: 40px; font-size: 12.5px; font-weight: 500; color: var(--sub); border-bottom: 1px solid var(--line); }
+.app .wl-head .n, .app .wl > summary .n { text-align: right; font-variant-numeric: tabular-nums; }
+.app .wl { border-bottom: 1px solid var(--line); }
+.app .wl:last-child { border-bottom: 0; }
+.app .wl > summary { min-height: 56px; cursor: pointer; list-style: none; }
+.app .wl > summary::-webkit-details-marker { display: none; }
+.app .wl > summary:hover { background: var(--ground); }
+.app .wl > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.app .wl .nm { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.app .wl .chev { display: grid; place-items: center; color: var(--sub); }
+.app .wl .chev svg.i { width: 16px; height: 16px; stroke-width: 2; transition: transform .15s; }
+.app .wl[open] .chev svg.i { transform: rotate(180deg); }
+.app .wl-b { display: flex; flex-direction: column; gap: 12px; padding: 4px 20px 20px; }
+.app .wl-b .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 640px) {
+  .app .wl-head { display: none; }
+  .app .wl > summary { grid-template-columns: minmax(0, 1fr) 32px; grid-template-rows: auto auto auto; padding: 12px 16px; gap: 4px 12px; min-height: 44px; }
+  .app .wl > summary .nm { grid-column: 1; }
+  .app .wl > summary .n { grid-column: 1; text-align: left; color: var(--sub); font-size: 13px; }
+  .app .wl > summary .n::before { content: attr(data-l) ": "; }
+  .app .wl > summary .chev { grid-column: 2; grid-row: 1 / span 3; }
+  .app .wl-b { padding: 4px 16px 16px; }
+  .app .wl-b .bt { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .app .wl .chev svg.i { transition: none; } }

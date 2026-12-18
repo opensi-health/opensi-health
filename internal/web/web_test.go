@@ -288,7 +288,7 @@ func TestEveryPublicPageRenders(t *testing.T) {
 		{"fastest", w.fastest, nil, "", []string{"Fastest LLM API right now", "Ranking from Mumbai"}},
 		{"drift", w.drift, nil, "", []string{"Did your model quietly change?", "88.4", "−4.1"}},
 		{"methodology", w.static_("methodology"), nil, "", []string{"Three signals, always labelled", "is not retried"}},
-		{"pricing", w.static_("pricing"), nil, "", []string{"Pro alerts your team the moment a provider you rely on has trouble.", "Start free"}},
+		{"pricing", w.static_("pricing"), nil, "", []string{"Pro alerts you on email, Slack, Discord or a webhook the moment a provider you rely on has trouble.", "Start free"}},
 		{"api docs", w.static_("docs_api"), nil, "", []string{"X-API-Key", "/api/v1/openapi.json"}},
 		{"privacy", w.static_("privacy"), nil, "", []string{"not the address it came from"}},
 		{"embed", w.embed, map[string]string{"slug": "openai"}, "", []string{"OpenSI Health", "https://opensi.health/status/openai"}},

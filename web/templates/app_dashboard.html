@@ -73,9 +73,10 @@
 {{if .HasAlerts}}<div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a></div>{{end}}</div>
 {{if .HasAlerts}}
 <section class="pane" id="channels">
-{{if .Channels}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Type</th><th scope="col">Destination</th><th scope="col" class="r"><span class="sr">Remove</span></th></tr></thead><tbody>
+{{if .Channels}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Type</th><th scope="col">Destination</th><th scope="col">Last alert</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Channels}}<tr><td data-l="Type"><span class="svc">{{if eq .Kind "email"}}{{icon "mail"}}{{else}}{{icon "send"}}{{end}}{{kindName .Kind}}</span></td><td data-l="Destination" class="mono">{{.Target}}</td>
-<td class="r"><form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
+<td data-l="Last alert" class="last"><span class="pill {{.Pill}}">{{.Last}}</span>{{if .LastError}}<small class="why">{{.LastError}}</small>{{end}}</td>
+<td class="r"><div class="row-acts">{{if $.CanTest}}<form method="post" action="/app/channels/{{.ID}}/test" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Send a test alert to the {{kindName .Kind}} channel {{.Target}}">Send test</button></form>{{end}}<form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
 </tbody></table></div>
 {{else}}<div class="blank"><span class="ic">{{icon "send"}}</span><h3>No channels yet</h3><p>Your first alert adds your sign-in email. Add Slack, Discord or a webhook here.</p><div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a></div></div>{{end}}
 </section>
@@ -115,7 +116,7 @@
 <div class="rr"><span class="lbl">What you see</span><div class="cmp"><div class="rw"><span class="svc">Chat in production</span></div><div class="rw"><span class="sub">Your calls</span><span class="pill pill-operational"><i></i>Operational</span></div><div class="rw"><span class="sub">Official status</span><span class="pill pill-degraded"><i></i>Degraded</span></div><div class="rw"><span class="sub">Time</span><span class="mono">412 ms</span></div></div><span class="help">An example, not your data</span></div>
 </section>
 {{else}}
-<div class="ph"><div><h1>Your own calls</h1><p>Checks of the calls your app makes, beside the provider’s official status. Only your team sees them. When one fails three times in a row, your alert channels hear it once, and again when it passes. Your plan includes {{.ProbeLimit}}.</p></div>
+<div class="ph"><div><h1>Your own calls</h1><p>Checks of the calls your app makes, beside the provider’s official status. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them. When one fails three times in a row, your alert channels hear it once, and again when it passes. Your plan includes {{.ProbeLimit}}.</p></div>
 <div class="acts"><a class="bt bt-p" href="#add-check">{{icon "plus"}}Add check</a></div></div>
 <section class="pane" id="probes">
 {{if .Probes}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Check</th><th scope="col">Your calls</th><th scope="col">Official status</th><th scope="col">Time</th><th scope="col">Last result</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
@@ -253,10 +254,10 @@
 
 {{/* ---------------------------------------------------------------- settings */}}
 {{if eq .Section "settings"}}
-<div class="ph"><div><h1>Settings</h1><p>Your account and team.</p></div></div>
+<div class="ph"><div><h1>Settings</h1><p>{{if .ShowTeam}}Your account and team.{{else}}Your account.{{end}}</p></div></div>
 <nav class="tabs" aria-label="Settings">
 <a href="/app/settings"{{if eq .Tab "profile"}} aria-current="page"{{end}}>Profile</a>
-<a href="/app/settings?tab=team"{{if eq .Tab "team"}} aria-current="page"{{end}}>Team</a>
+{{if .ShowTeam}}<a href="/app/settings?tab=team"{{if eq .Tab "team"}} aria-current="page"{{end}}>Team</a>{{end}}
 {{if .ShowActivity}}<a href="/app/settings?tab=activity"{{if eq .Tab "activity"}} aria-current="page"{{end}}>Activity</a>{{end}}
 </nav>
 
@@ -264,7 +265,7 @@
 <section class="pane" id="profile"><dl class="dl">
 <dt>Email</dt><dd class="mono">{{.Session.Email}}</dd>
 <dt>Sign-in</dt><dd>Email link <span class="faint">(no password)</span></dd>
-<dt>Team</dt><dd>{{.Session.TeamName}}</dd>
+{{if .ShowTeam}}<dt>Team</dt><dd>{{.Session.TeamName}}</dd>{{end}}<dt>Plan</dt><dd>{{.PlanName}}</dd>
 <dt>Time zone</dt><dd>Times are shown in UTC</dd>
 </dl></section>
 <section class="pane"><div class="pane-h"><h2>Sign out</h2></div><div class="pane-b" style="flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap"><p class="sub">Signs you out on this device.</p><form method="post" action="/signout" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="bt bt-s">Sign out</button></form></div></section>

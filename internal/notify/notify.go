@@ -320,6 +320,26 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 		}
 	}
 
+	err = d.attempt(ctx, j.channel, msg)
+
+	outcome, text := store.DeliverySent, ""
+	if err != nil {
+		outcome, text = store.DeliveryFailed, safeError(err)
+		// A failure is also logged: it is the only sign an operator gets.
+		d.o.Logger.Errorf("notify: %s alert to %s channel %d of team %d failed: %s",
+			event, j.channel.Kind, j.channel.ID, j.match.TeamID, text)
+	}
+
+	if err := d.repo.FinishDelivery(rec, id, outcome, text, d.o.Now()); err != nil {
+		d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
+	}
+}
+
+// attempt sends msg, and tries once more after a pause when the failure is
+// one a second try can fix.
+func (d *Dispatcher) attempt(ctx context.Context, c store.AlertChannel, msg Message) error {
+	var err error
+
 	for i := 0; i < attempts; i++ {
 		if i > 0 {
 			select {
@@ -328,19 +348,12 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 			}
 		}
 
-		if err = d.send(ctx, j.channel, msg); err == nil || !retryable(err) {
+		if err = d.send(ctx, c, msg); err == nil || !retryable(err) {
 			break
 		}
 	}
 
-	outcome, text := store.DeliverySent, ""
-	if err != nil {
-		outcome, text = store.DeliveryFailed, safeError(err)
-	}
-
-	if err := d.repo.FinishDelivery(rec, id, outcome, text, d.o.Now()); err != nil {
-		d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
-	}
+	return err
 }
 
 // recording is the context an outcome is written under. The claim has spent

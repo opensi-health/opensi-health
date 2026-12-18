@@ -121,6 +121,17 @@ func (c Capabilities) Delivers() bool { return c.Mail && !c.Dev }
 // question an entry point asks: live, or "coming soon" with the waitlist.
 // MODE=dev forces every entry point on, as it always did for local work.
 func (c Capabilities) Live(feature string) bool {
+	if _, known := FeatureOf(feature); !known {
+		return false
+	}
+
+	return c.Open(feature) || c.Dev
+}
+
+// Open reports whether a feature is open by the configuration alone: what
+// Live says without development mode, which opens everything on a
+// developer's machine. The operators' waitlist goes by it.
+func (c Capabilities) Open(feature string) bool {
 	var live bool
 
 	switch feature {
@@ -147,7 +158,7 @@ func (c Capabilities) Live(feature string) bool {
 		return false
 	}
 
-	return live || c.Dev
+	return live
 }
 
 // WeeklyPromise is the one sentence the site says about the weekly email.

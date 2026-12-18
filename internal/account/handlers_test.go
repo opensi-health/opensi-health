@@ -306,7 +306,7 @@ func TestAppRequiresSignIn(t *testing.T) {
 	gets := map[string]gofr.Handler{"/app": r.h.Dashboard, "/app/billing/checkout": r.h.Checkout}
 	posts := map[string]gofr.Handler{
 		"/app/alerts": r.h.AlertAdd, "/app/alerts/1/delete": r.h.AlertDelete, "/app/channels": r.h.ChannelAdd,
-		"/app/channels/1/delete": r.h.ChannelDelete, "/app/keys": r.h.KeyAdd, "/app/keys/1/revoke": r.h.KeyRevoke,
+		"/app/channels/1/delete": r.h.ChannelDelete, "/app/channels/1/test": r.h.ChannelTest, "/app/keys": r.h.KeyAdd, "/app/keys/1/revoke": r.h.KeyRevoke,
 		"/app/probes": r.h.ProbeAdd, "/app/probes/1/delete": r.h.ProbeDelete, "/app/team/invite": r.h.TeamInvite,
 		"/app/team/switch": r.h.TeamSwitch, "/signout": r.h.Signout,
 	}
@@ -2542,5 +2542,90 @@ func TestAddAlertDialog(t *testing.T) {
 
 	if len(r.alerts.rules) != 1 || r.alerts.rules[0].Kind != store.RuleStatus {
 		t.Fatalf("Free with the drift box: rules = %+v", r.alerts.rules)
+	}
+}
+
+// Each channel shows how its last alert went, and a test can be sent to it
+// from the page: success says so, a failure says why.
+func TestChannelTestAndLastDelivery(t *testing.T) {
+	r := newHandlerRig(t, "https://health.example")
+	r.h.d.Alerts = scopedAlerts{fakeAlerts: r.alerts}
+
+	cookie, s := r.signIn("ada@example.com")
+	at := time.Date(2026, 12, 18, 11, 22, 0, 0, time.UTC)
+	r.alerts.channels = []store.AlertChannel{
+		{ID: 1, TeamID: s.TeamID, Kind: ChannelEmail, Target: "ada@example.com"},
+		{ID: 2, TeamID: s.TeamID, Kind: ChannelWebhook, Target: "hooks.example.com ••••wxyz",
+			LastStatus: store.DeliveryFailed, LastError: "endpoint answered 404", LastAt: at},
+		{ID: 3, TeamID: s.TeamID, Kind: ChannelSlack, Target: "hooks.slack.com ••••abcd", LastStatus: store.DeliverySent, LastAt: at},
+	}
+
+	// No sender: no button.
+	if page := r.pages(cookie, "/app/channels"); strings.Contains(page, "Send test") {
+		t.Fatal("a Send test button without anything to send it")
+	}
+
+	var tested []uint64
+
+	r.h.SetChannelTest(func(_ context.Context, team, id uint64) error {
+		if team != s.TeamID {
+			t.Errorf("test for team %d", team)
+		}
+
+		tested = append(tested, id)
+
+		switch id {
+		case 2:
+			return errors.New("endpoint answered 404")
+		case 1:
+			return httpx.TooMany("Wait a minute and try again.")
+		}
+
+		return nil
+	})
+
+	page := r.pages(cookie, "/app/channels")
+	for _, want := range []string{
+		"Last alert", "Nothing sent yet", "Failed 18 Dec 11:22 UTC", "endpoint answered 404", "Delivered 18 Dec 11:22 UTC",
+		`action="/app/channels/2/test"`, "Send test",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("channels page lacks %q", want)
+		}
+	}
+
+	post := func(id string) (any, error) {
+		ex := exchange(cookie, url.Values{"csrf": {s.CSRF}})
+		ex.Path = "/app/channels/" + id + "/test"
+
+		return r.req(r.h.ChannelTest, ex, id)
+	}
+
+	if out, err := post("3"); err != nil || location(t, out) != "/app/channels?msg=channel_tested" {
+		t.Fatalf("test to Slack: %v, %v", out, err)
+	}
+
+	out, err := post("2")
+	if statusOf(err) != http.StatusBadRequest || !strings.Contains(html(t, out), "The test did not go through: endpoint answered 404.") {
+		t.Fatalf("failed test: %v", err)
+	}
+
+	// A refusal is shown as it is worded.
+	out, err = post("1")
+	if statusOf(err) != http.StatusTooManyRequests || !strings.Contains(html(t, out), "Wait a minute and try again.") ||
+		strings.Contains(html(t, out), "did not go through") {
+		t.Fatalf("refused test: %v", err)
+	}
+
+	if _, err := post("abc"); statusOf(err) != http.StatusNotFound {
+		t.Fatalf("bad id: %v", err)
+	}
+
+	if !slices.Equal(tested, []uint64{3, 2, 1}) {
+		t.Fatalf("tested %v", tested)
+	}
+
+	if notices["channel_tested"] == "" {
+		t.Fatal("no notice for a sent test")
 	}
 }

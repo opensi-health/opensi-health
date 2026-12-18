@@ -1,7 +1,9 @@
 package account
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
 	"errors"
 	htmlesc "html"
 	"net/http"
@@ -698,8 +700,46 @@ func (h *Handlers) WaitlistCounts(ctx context.Context) ([]WaitlistLine, error) {
 // WaitlistLine is one feature's list as the operators' pages show it.
 type WaitlistLine = waitCountView
 
-// AdminWaitlist is GET /admin/waitlist: the operators' list, newest first.
-// Addresses are shown in full: it is the list they will write to.
+// waitListView is one feature's list on /admin/waitlist: a row that opens
+// to its newest addresses, an export and a way to write to them.
+type waitListView struct {
+	waitCountView
+	Rows []waitRowView
+	// More: the list is longer than the rows shown; the export has it all.
+	More bool
+	// Mailto writes to the addresses not emailed yet, in Bcc. Empty when
+	// there are none, or too many for a link.
+	Mailto string
+}
+
+// mailtoMax is the longest "Email them" link: past it mail clients cut the
+// link, and the export is the way.
+const mailtoMax = 1800
+
+// adminLists are the features an operator can still act on: not open by
+// the configuration (development mode opens everything, and would hide
+// them all), and not the Team plan, which is sold by talking to us.
+func (h *Handlers) adminLists(ctx context.Context) ([]waitCountView, error) {
+	counts, err := h.WaitlistCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	out := counts[:0]
+
+	for _, c := range counts {
+		if !h.caps.Open(c.Key) && c.Key != FeaturePlanTeam {
+			out = append(out, c)
+		}
+	}
+
+	return out, nil
+}
+
+// AdminWaitlist is GET /admin/waitlist: one row per feature that is not live
+// yet, with how many wait and how many were not emailed. A row opens to its
+// newest addresses, an export and an "Email them" link. Addresses are shown
+// in full: it is the list the operators will write to.
 func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
 	s, out, err := h.signedIn(ctx)
 	if s == nil {
@@ -710,10 +750,8 @@ func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
 		return h.notHere(ctx)
 	}
 
-	q := httpx.From(ctx).Query
-	feature := strings.TrimSpace(q.Get("feature"))
-
-	data := map[string]any{"Title": "Waitlist", "Features": features, "Feature": feature}
+	feature := strings.TrimSpace(httpx.From(ctx).Query.Get("feature"))
+	data := map[string]any{"Title": "Waitlist", "Feature": feature}
 
 	if _, ok := FeatureOf(feature); feature != "" && !ok {
 		data["Feature"] = ""
@@ -721,60 +759,131 @@ func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
 		return h.page(ctx, pageWaitlistAdmin, s, data, httpx.BadRequest("That is not a feature with a waitlist."))
 	}
 
-	var before uint64
-
-	if v := strings.TrimSpace(q.Get("before")); v != "" {
-		if before, err = strconv.ParseUint(v, 10, 64); err != nil || before == 0 {
-			return h.page(ctx, pageWaitlistAdmin, s, data, httpx.BadRequest(`"before" must be the number of a row.`))
-		}
-	}
-
-	counts, err := h.WaitlistCounts(ctx)
+	counts, err := h.adminLists(ctx)
 	if err != nil {
 		return h.page(ctx, pageWaitlistAdmin, s, data, err)
 	}
 
-	data["Counts"] = counts
+	var lists []waitListView
 
-	rows, more, err := h.d.Store.WaitlistList(ctx, feature, before, waitlistPage)
-	if err != nil {
-		return h.page(ctx, pageWaitlistAdmin, s, data, err)
-	}
-
-	views := make([]waitRowView, 0, len(rows))
-
-	for _, r := range rows {
-		f, _ := FeatureOf(r.Feature)
-		v := waitRowView{ID: r.ID, Email: r.Email, Feature: f.Name, Source: r.Source, Service: r.Service, Asks: r.Asks, Joined: r.CreatedAt.UTC().Format(auditLayout)}
-
-		// A row stored under an alias (an app that is now a name of its
-		// provider) is shown as the service it stands for. A service the
-		// catalog no longer knows keeps what was stored.
-		if slug, _ := h.Waitlist.About(f.Key, r.Service); slug != "" {
-			v.Service = slug
+	for _, c := range counts {
+		if c.Total == 0 {
+			continue
 		}
 
-		switch {
-		case !r.NotifiedAt.IsZero():
-			v.Notified = r.NotifiedAt.UTC().Format(auditLayout)
-		case !r.ClaimedAt.IsZero():
-			v.Notified = "claimed, not sent"
+		rows, more, err := h.d.Store.WaitlistList(ctx, c.Key, 0, waitlistPage)
+		if err != nil {
+			return h.page(ctx, pageWaitlistAdmin, s, data, err)
 		}
 
-		views = append(views, v)
-	}
+		l := waitListView{waitCountView: c, More: more}
 
-	data["Rows"] = views
+		var bcc []string
 
-	if more && len(rows) > 0 {
-		next := url.Values{}
-		if feature != "" {
-			next.Set("feature", feature)
+		for _, r := range rows {
+			l.Rows = append(l.Rows, h.waitRow(r))
+
+			if r.NotifiedAt.IsZero() {
+				bcc = append(bcc, r.Email)
+			}
 		}
 
-		next.Set("before", strconv.FormatUint(rows[len(rows)-1].ID, 10))
-		data["Older"] = "/admin/waitlist?" + next.Encode()
+		// The link holds only the rows shown; a longer list is written to
+		// from the export.
+		if len(bcc) > 0 && !more {
+			f, _ := FeatureOf(c.Key)
+			link := "mailto:?bcc=" + url.PathEscape(strings.Join(bcc, ",")) + "&subject=" + url.PathEscape(f.Name+" on OpenSI Health")
+
+			if len(link) <= mailtoMax {
+				l.Mailto = link
+			}
+		}
+
+		lists = append(lists, l)
 	}
+
+	data["Lists"] = lists
 
 	return h.page(ctx, pageWaitlistAdmin, s, data, nil)
+}
+
+// waitRow is one address as the operators' page shows it.
+func (h *Handlers) waitRow(r store.WaitlistRow) waitRowView {
+	f, _ := FeatureOf(r.Feature)
+	v := waitRowView{ID: r.ID, Email: r.Email, Feature: f.Name, Source: r.Source, Service: r.Service, Asks: r.Asks, Joined: r.CreatedAt.UTC().Format(auditLayout)}
+
+	// A row stored under an alias (an app that is now a name of its
+	// provider) is shown as the service it stands for. A service the
+	// catalog no longer knows keeps what was stored.
+	if slug, _ := h.Waitlist.About(f.Key, r.Service); slug != "" {
+		v.Service = slug
+	}
+
+	switch {
+	case !r.NotifiedAt.IsZero():
+		v.Notified = r.NotifiedAt.UTC().Format(auditLayout)
+	case !r.ClaimedAt.IsZero():
+		v.Notified = "claimed, not sent"
+	}
+
+	return v
+}
+
+// AdminWaitlistExport is GET /admin/waitlist/export?feature=…: every address
+// on one feature's list as CSV, newest first.
+func (h *Handlers) AdminWaitlistExport(ctx *gofr.Context) (any, error) {
+	s, out, err := h.signedIn(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	if !h.IsAdmin(s) {
+		return h.notHere(ctx)
+	}
+
+	f, ok := FeatureOf(strings.TrimSpace(httpx.From(ctx).Query.Get("feature")))
+	if !ok {
+		return nil, httpx.BadRequest("That is not a feature with a waitlist.")
+	}
+
+	var buf bytes.Buffer
+
+	w := csv.NewWriter(&buf)
+	_ = w.Write([]string{"email", "joined_utc", "service", "from_page", "times_asked", "emailed_utc"})
+
+	for before := uint64(0); ; {
+		rows, more, err := h.d.Store.WaitlistList(ctx, f.Key, before, waitlistPage)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, r := range rows {
+			v := h.waitRow(r)
+			_ = w.Write([]string{cell(v.Email), v.Joined, cell(v.Service), cell(v.Source), strconv.FormatUint(uint64(v.Asks), 10), v.Notified})
+		}
+
+		if !more || len(rows) == 0 {
+			break
+		}
+
+		before = rows[len(rows)-1].ID
+	}
+
+	w.Flush()
+
+	if err := w.Error(); err != nil {
+		return nil, err
+	}
+
+	return httpx.Bytes("text/csv; charset=utf-8", buf.Bytes()), nil
+}
+
+// cell keeps a spreadsheet from reading a value as a formula: text people
+// typed is data, never something a sheet runs.
+func cell(v string) string {
+	if v != "" && strings.ContainsRune("=+-@\t\r", rune(v[0])) {
+		return "'" + v
+	}
+
+	return v
 }
