@@ -1206,7 +1206,7 @@ func proAnswer(p *Page, plans []Plan) string {
 
 // legalUpdated is when the terms and the privacy page last changed. Change
 // it with either page.
-const legalUpdated = "17 December 2026"
+const legalUpdated = "18 December 2026"
 
 // pricingDesc is the pricing page's description, so it never says Pro
 // can be bought before it can.
