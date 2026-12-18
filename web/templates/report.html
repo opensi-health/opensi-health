@@ -14,14 +14,14 @@
 {{/* Every provider we watch is a row, so the columns are always the same:
      a quiet month reads 0 and None, not a missing row. */}}
 <div class="table-wrap"><table class="table">
-<thead><tr><th scope="col">Service</th><th scope="col">Category</th><th scope="col">Source</th><th scope="col" class="!text-right">Uptime</th><th scope="col" class="!text-right">Incidents</th><th scope="col" class="whitespace-nowrap !text-right">Time in incident</th><th scope="col" class="whitespace-nowrap">Worst day</th></tr></thead>
+<thead><tr><th scope="col">Service</th><th scope="col">Category</th><th scope="col">Source</th>{{if $r.Measured}}<th scope="col" class="!text-right">Uptime</th>{{end}}<th scope="col" class="!text-right">Incidents</th><th scope="col" class="whitespace-nowrap !text-right">Time in incident</th><th scope="col" class="whitespace-nowrap">Worst day</th></tr></thead>
 <tbody>
 {{range $row := $r.Rows}}
 <tr>
 <td><a href="/status/{{.Slug}}" class="text-ink no-underline hover:underline">{{.Name}}</a></td>
 <td class="text-sub">{{catLabel .Category}}</td>
 <td>{{with .SourceTag}}{{if .Letter}}<span class="tag tip tip-l {{.Class}}" data-tip="{{.Tip}}"><span aria-hidden="true">{{.Letter}}</span><span class="sr">{{.Tip}}</span></span>{{end}}{{end}}</td>
-<td class="num">{{if not .HasUptime}}<span class="text-sub" aria-hidden="true">—</span><span class="sr">No uptime figure of ours</span>{{else}}{{with index $d.Monthly .Slug}}<a href="{{.}}" class="text-ink no-underline hover:underline">{{pct $row.Uptime}}</a>{{else}}{{pct .Uptime}}{{end}}{{end}}</td>
+{{if $r.Measured}}<td class="num">{{if not .HasUptime}}<span class="text-sub" aria-hidden="true">—</span><span class="sr">No uptime figure of ours</span>{{else}}{{with index $d.Monthly .Slug}}<a href="{{.}}" class="text-ink no-underline hover:underline">{{pct $row.Uptime}}</a>{{else}}{{pct .Uptime}}{{end}}{{end}}</td>{{end}}
 <td class="num">{{.Incidents}}</td>
 <td class="num whitespace-nowrap">{{if .Incidents}}{{human .Downtime}}{{else}}<span class="text-sub">None</span>{{end}}</td>
 <td class="whitespace-nowrap text-sub">{{with .WorstLine}}{{.}}{{else}}<span aria-hidden="true">—</span><span class="sr">{{$row.NoWorst}}</span>{{end}}</td>
@@ -29,11 +29,11 @@
 {{end}}
 </tbody></table></div>
 <p id="report-legend" class="m-0 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-sub">
-<span class="flex items-center gap-1.5"><span class="tag bg-official-bg text-official-fg">O</span>Official status page: we count its incidents and have no uptime figure of our own</span>
+<span class="flex items-center gap-1.5"><span class="tag bg-official-bg text-official-fg">O</span>Official status page: we count its incidents{{if $r.Measured}} and have no uptime figure of our own{{end}}</span>
 {{if $r.Measured}}<span class="flex items-center gap-1.5"><span class="tag bg-tint text-accent-dark">M</span>Measured by us with real model calls</span>{{end}}
-{{if $r.AnyReach}}<span class="flex items-center gap-1.5"><span class="tag bg-tint text-sub">A</span>{{reachTitle}} checks: {{reachNote}} We show no uptime figure for it.</span>{{end}}
+{{if $r.AnyReach}}<span class="flex items-center gap-1.5"><span class="tag bg-tint text-sub">A</span>{{reachTitle}} checks: {{reachNote}}{{if $r.Measured}} We show no uptime figure for it.{{end}}</span>{{end}}
 </p>
-<p class="m-0 text-[13px] text-sub">Uptime is the mean of each day’s success rate on the days we have data for. A dash is a provider with no uptime figure of ours. {{$r.WorstNote}} Generated {{stamp $r.Generated}}. Free to cite with a link.</p>
+<p class="m-0 text-[13px] text-sub">{{if $r.Measured}}Uptime is the mean of each day’s success rate on the days we have data for. A dash is a provider with no uptime figure of ours. {{end}}{{$r.WorstNote}} Generated {{stamp $r.Generated}}. Free to cite with a link.</p>
 </section>
 
 {{/* The address goes on the weekly email's list: the report is sent with

@@ -85,16 +85,16 @@ func TestI18NoPageClaimsModelCallsWhenNoneRun(t *testing.T) {
 		t.Fatalf("the fixture calls %d providers: the test proves nothing", n)
 	}
 
-	pages := map[string]bool{}
+	official := 0
 
-	for _, c := range w.Config.Get().Catalog.Services {
-		if c.Official != nil {
-			pages[c.OfficialPage()] = true
+	for _, v := range s.Services {
+		if v.Def.Official != nil {
+			official++
 		}
 	}
 
-	want := Count(len(pages), "official status page", "official status pages")
-	sentence := "Today we read " + want + " and count user reports. For Anthropic and OpenRouter we also check " + Every(p.Liveness.D()) + " that the API server answers. We don’t run model calls yet."
+	want := Count(official, "provider", "providers")
+	sentence := "Today we read " + want + "’ official status pages and count user reports. For Anthropic and OpenRouter we also check " + Every(p.Liveness.D()) + " that the API server answers. We don’t run model calls yet."
 
 	if got := w.whatWeDo(s); got != sentence {
 		t.Fatalf("the sentence is\n%q, want\n%q", got, sentence)

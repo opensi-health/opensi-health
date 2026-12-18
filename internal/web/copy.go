@@ -124,6 +124,11 @@ func measuredHow(v *engine.Service) how {
 // model, so it is not a measurement of the service.
 func measuredByUs(v *engine.Service) bool { return v != nil && measuredHow(v) == howCalls }
 
+// apiChecked reports whether a service's only figures of ours come from
+// checks that its API server answers. The directory tags it A, "API checked
+// by us": a check of ours, but not a measurement of its models.
+func apiChecked(v *engine.Service) bool { return v != nil && measuredHow(v) == howEndpoint }
+
 // reachOnly reports whether the figures of ours that a service has come only
 // from checks that its API server answers: no model call stands behind them.
 // Such a figure is not uptime. Pages call it what it is (reachLine) and never
@@ -156,6 +161,26 @@ func figureTitle(v *engine.Service) string {
 	}
 
 	return "Uptime"
+}
+
+// figureWord is figureTitle as a sentence says it: "uptime", or "API
+// reachability" where the figure only shows that the API server answers.
+func figureWord(v *engine.Service) string {
+	if reachOnly(v) {
+		return "API reachability"
+	}
+
+	return "uptime"
+}
+
+// pairWord is figureWord for two services side by side: "uptime" only when
+// both figures are uptime.
+func pairWord(a, b *engine.Service) string {
+	if reachOnly(a) || reachOnly(b) {
+		return "API reachability"
+	}
+
+	return "uptime"
 }
 
 // noSource reports whether a service has no status because nothing could
@@ -567,12 +592,12 @@ func calledCount(s *engine.Snapshot, cost *config.Cost) int { return len(callers
 // home page's hero, its first question, /tools, /methodology, /about and
 // /llms.txt all say it, and none of them says it any other way:
 //
-//	Today we read N official status pages and count user reports. For
+//	Today we read N providers’ official status pages and count user reports. For
 //	Anthropic and OpenRouter we also check every 60 s that the API server
 //	answers. We don’t run model calls yet.
 //
-// Every part is counted, never written in: the status pages from the catalog
-// (a page that two services read a part of, Cloudflare's, is one), the
+// Every part is counted, never written in: the providers whose official
+// status page we read (each provider once, as the pages list them), the
 // providers whose own reachability check holds its key here, its interval
 // from the profile, and the model calls from what runs (calledCount, the
 // mechanism of I12). When calls run, the last sentence says which and how
@@ -580,13 +605,15 @@ func calledCount(s *engine.Snapshot, cost *config.Cost) int { return len(callers
 func todayLine(s *engine.Snapshot, cost *config.Cost) string {
 	p, crowd := cost.Active(), cost.Flags.Crowd
 	calls := callers(s, cost)
-	pages := map[string]bool{}
+	official := 0
 
 	var reached, called []string
 
 	for _, v := range s.Services {
+		// Counted by provider, as the pages show them: two providers that
+		// read parts of one page (Cloudflare's) are two.
 		if v.Def.Official != nil {
-			pages[v.Def.OfficialPage()] = true
+			official++
 		}
 
 		if v.Reached {
@@ -600,7 +627,11 @@ func todayLine(s *engine.Snapshot, cost *config.Cost) string {
 
 	var b strings.Builder
 
-	b.WriteString("Today we read " + Count(len(pages), "official status page", "official status pages"))
+	if official == 1 {
+		b.WriteString("Today we read 1 provider’s official status page")
+	} else {
+		b.WriteString("Today we read " + Count(official, "provider", "providers") + "’ official status pages")
+	}
 
 	if crowd {
 		b.WriteString(" and count user reports")

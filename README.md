@@ -328,14 +328,19 @@ Set `MAKER_NAME` and `CONTACT_EMAIL`. The footer, the about page and the
 privacy page then say who makes this instance and where to write. Set both
 or neither.
 
+Set `HOSTED_BY` to the company that hosts the instance (for example
+"ZopCloud"). The privacy page then names it, beside the email service when
+mail is sent (Resend).
+
 ### Selling the paid plans
 
 Set `SELLER` (who sells, for example "Ada Example, an individual in India"),
 with `MAKER_NAME` and `CONTACT_EMAIL`. The footer then links the refund and
 cancellation policy at `/refund`, the terms and privacy pages say how a
 purchase is paid, and the pricing page shows the free plan and Pro, the one
-paid plan sold ($9 a month, or $79 a year, each with a 14-day free trial), even before checkout opens, with
-one line that says nobody can be charged yet. A payment
+paid plan sold ($9 a month, or $79 a year), even before checkout opens,
+with one line that says nobody can be charged yet. Its 14-day free trial is
+shown once checkout is open. A payment
 provider checks these pages before it lets the site take a payment.
 
 Payments go through Dodo Payments with `DODO_MODE` (`test` or `live`),

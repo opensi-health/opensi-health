@@ -452,6 +452,13 @@ func funcs() template.FuncMap {
 		"reachNote":    func() string { return reachNote },
 		"reachTitle":   func() string { return reachTitle },
 		"figureTitle":  figureTitle,
+		"figureWord":   figureWord,
+		"apiChecked":   apiChecked,
+		"incName": func(s *engine.Snapshot, inc *incident.Incident) string {
+			name, _ := shownIncident(s, inc)
+
+			return name
+		},
 		"sampleNote": func(sample bool) string {
 			if sample {
 				return "Sample data"

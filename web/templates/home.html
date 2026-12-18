@@ -2,7 +2,7 @@
 {{$d := .D}}
 <section class="hero wrap flex flex-col items-center gap-6 pb-12 pt-8 text-center md:pb-16 md:pt-16">
 <h1 class="hero-title m-0 max-w-[880px] font-head text-[68px] font-medium leading-[1.05] tracking-[-0.025em]">{{with $d.Question}}{{tie .}}{{end}}<br><span class="text-accent">{{$d.Claim.Line}}</span></h1>
-<p class="hero-intro m-0 max-w-[640px] text-[19px] leading-relaxed text-ink-3">{{with $d.Claim.Intro}}{{tie .}}{{end}}</p>
+<p class="hero-intro m-0 max-w-[680px] text-[19px] leading-relaxed text-ink-3">{{with $d.Claim.Intro}}{{tie .}}{{end}}</p>
 
 <div id="live" class="contents"{{template "live" .}}>
 {{with $d.Chips}}<ul class="hero-chips" aria-label="Status of ChatGPT, Claude and Cursor">
@@ -175,7 +175,7 @@
 <span class="text-[12px] uppercase tracking-[0.08em] text-night-sub">min early</span>
 </div>
 <div class="flex flex-1 flex-col gap-[3px]">
-<span class="text-base text-white">{{.ServiceName}} · {{lower .Severity.Label}}</span>
+<span class="text-base text-white">{{incName $.S .}} · {{lower .Severity.Label}}</span>
 <span class="text-[13px] text-night-sub">{{incMeta . $.Now}}</span>
 </div>
 </a>

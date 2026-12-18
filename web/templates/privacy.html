@@ -7,6 +7,7 @@
 <main class="mx-auto flex max-w-[820px] flex-col gap-4 px-6 pb-[72px] pt-8">
 <h1 class="h1">{{tie .D.Heading}}</h1>
 <p class="lead">{{.D.Lead}}</p>
+<p class="m-0 text-sm text-sub">Last updated {{.D.Updated}}</p>
 <div class="prose-page flex flex-col gap-3">
 <h2>What we collect</h2>
 <ul>
@@ -28,6 +29,11 @@
 {{if .D.Consent}}<li><strong>Cookie choice:</strong> Analytics cookies are set only after you accept them in the cookie notice. If you decline, or make no choice, your visit is counted without a cookie and no recording of page use is made. Your choice is kept in your browser’s storage and is sent to nobody. You can change it with “Cookie choices” at the foot of every page.</li>{{end}}
 {{if .D.GoogleAnalytics}}<li><strong>Google Analytics:</strong> We use Google Analytics to count visits and to see which sites and searches send them. Its library is loaded from Google’s servers and, after you accept, sets cookies in your browser (their names start with <code>_ga</code>) to tell one visitor from another. Google receives the page address, the address you came from, facts about your browser and device, and your IP address.</li>{{end}}
 </ul>
+{{if or .D.HostedBy .D.MailVia}}<h2>Who else handles it</h2>
+<ul>
+{{with .D.HostedBy}}<li><strong>Hosting:</strong> the site, its database and its logs run on {{.}}.</li>{{end}}
+{{with .D.MailVia}}<li><strong>Email:</strong> we send email, such as sign-in links{{if $weekly}}, the weekly email{{end}} and alerts, through {{.}}. It receives the address and the message so that it can deliver them.</li>{{end}}
+</ul>{{end}}
 {{if $v.RawDays}}
 <h2>How long we keep it</h2>
 <ul>

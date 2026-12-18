@@ -537,7 +537,8 @@ func onSale(ps []Plan) []Plan {
 
 // priced gives each paid card that hides its price (its checkout is not open)
 // the price of the plan it names, from account.Catalogue, where prices are
-// defined. The button stays as it is.
+// defined. The button stays as it is, and so does the trial line: a card
+// that cannot be bought promises no trial.
 func priced(ps []Plan) []Plan {
 	prices := map[string]account.Card{}
 	for _, c := range account.Catalogue() {
@@ -553,7 +554,7 @@ func priced(ps []Plan) []Plan {
 		}
 
 		if ok && c.Plan == sold && p.Price == "" && c.PriceUSD != "" {
-			p.Price, p.Suffix, p.Trial = c.PriceUSD, " /mo", account.Trial()
+			p.Price, p.Suffix = c.PriceUSD, " /mo"
 			if c.PerYear != "" {
 				p.YearPrice, p.YearSuffix, p.Save = c.PerYear, " /yr", c.Save()
 			}
@@ -690,7 +691,7 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 
 		// An alias renders the same page; the canonical URL points at the slug.
 		p.Canonical = w.BaseURL + "/status/" + v.Def.Slug
-		p.Title = titled(v.Def.Name+" status and uptime", v.Def.Name+" status")
+		p.Title = titled(v.Def.Name+" status and "+figureWord(v), v.Def.Name+" status")
 		p.Desc = statusDesc(v, p.Now)
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
 		p.Nav, p.Live, p.LiveURL = "status", true, "/status/"+v.Def.Slug
@@ -1203,6 +1204,10 @@ func proAnswer(p *Page, plans []Plan) string {
 	return "Pro is coming soon. Join the waitlist and we’ll tell you when it opens."
 }
 
+// legalUpdated is when the terms and the privacy page last changed. Change
+// it with either page.
+const legalUpdated = "18 December 2026"
+
 // pricingDesc is the pricing page's description, so it never says Pro
 // can be bought before it can.
 func pricingDesc(p *Page) string {
@@ -1346,8 +1351,8 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 		}
 
 		var (
-			items            []*engine.Service
-			anyM, anyO, anyR bool
+			items                  []*engine.Service
+			anyM, anyA, anyO, anyR bool
 		)
 
 		for _, v := range listed(p.S) {
@@ -1363,6 +1368,7 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 			v := t.V
 
 			anyM = anyM || measuredByUs(v)
+			anyA = anyA || apiChecked(v)
 			anyO = anyO || v.Official != status.NoData
 			anyR = anyR || v.Crowd.Peak > 0
 		}
@@ -1379,7 +1385,7 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 		p.D = map[string]any{
 			"Soon": soon,
 			"Tabs": tabs, "Items": tiles, "Heading": heading, "Lede": lede, "Cat": cat, "Suggested": suggested,
-			"AnyM": anyM, "AnyO": anyO, "AnyR": anyR, "Query": q,
+			"AnyM": anyM, "AnyA": anyA, "AnyO": anyO, "AnyR": anyR, "Query": q,
 			"Checks": downChecks(p.S, cat, q),
 		}
 
@@ -1692,17 +1698,18 @@ func (w *Web) incident(ctx *gofr.Context) (any, error) {
 			return "", nil, httpx.NotFound("There is no incident with that number.")
 		}
 
-		title := incident.Title(inc)
+		name, title := shownIncident(p.S, inc)
 		p.Title = titled(fmt.Sprintf("%s, %s", title, inc.StartedAt.UTC().Format("2 Jan 2006")),
 			fmt.Sprintf("%s, %s", title, inc.StartedAt.UTC().Format("2 Jan")))
 		p.Desc = incidentDesc(inc, p.Now)
 		p.Nav = "incidents"
 		p.Live, p.LiveURL = inc.Open(), "/incidents/"+raw
 		p.OG = w.BaseURL + "/og/" + inc.Service + ".png"
-		p.crumbs(Crumb{"Incidents", "/incidents"}, Crumb{inc.ServiceName, "/status/" + inc.Service}, Crumb{title, ""})
+		p.crumbs(Crumb{"Incidents", "/incidents"}, Crumb{name, "/status/" + inc.Service}, Crumb{title, ""})
 
 		d := incidentData(inc, p.Now, w.BaseURL+"/incidents/"+raw)
 		d["Path"] = "/incidents/" + raw
+		d["Title"], d["Name"] = title, name
 
 		// The page is about one service: its alerts form and the header's
 		// "Get alerts" carry it, while the service is one the site shows.
@@ -1754,13 +1761,14 @@ func (w *Web) compare(ctx *gofr.Context) (any, error) {
 			}
 		}
 
-		uptime := "24-hour and 90-day uptime"
+		word := pairWord(va, vb)
+		uptime := "24-hour and 90-day " + word
 		if young(since, p.Now) {
-			uptime = "uptime over 24 hours and " + historySpan(since, p.Now)
+			uptime = word + " over 24 hours and " + historySpan(since, p.Now)
 		}
 
 		p.Canonical = w.BaseURL + "/compare/" + va.Def.Slug + "-vs-" + vb.Def.Slug
-		p.Title = titled(fmt.Sprintf("%s vs %s: uptime and speed", va.Def.Name, vb.Def.Name), va.Def.Name+" vs "+vb.Def.Name)
+		p.Title = titled(fmt.Sprintf("%s vs %s: %s and speed", va.Def.Name, vb.Def.Name, word), va.Def.Name+" vs "+vb.Def.Name)
 		p.Desc = fmt.Sprintf("%s vs %s: live Super Intelligence (AI) status, %s, first-token latency and incidents, from the same independent probes.",
 			va.Def.Name, vb.Def.Name, uptime)
 		p.Nav, p.Live, p.LiveURL = "tools", true, "/compare/"+va.Def.Slug+"-vs-"+vb.Def.Slug
@@ -1854,7 +1862,7 @@ func (w *Web) static_(name string) gofr.Handler {
 	// only one of the four that says "AI".
 	titles := map[string][4]string{
 		"methodology": {
-			"Methodology: how we measure Super Intelligence uptime", "Methodology · How OpenSI measures Super Intelligence uptime",
+			"Methodology: how we check Super Intelligence services", "Methodology · How OpenSI checks Super Intelligence services",
 			"Exactly what we send to each service, how often, what counts as an outage, and what we do not claim.",
 			"Exactly what we send to each Super Intelligence (AI) service, how often, what counts as an outage, and what we do not claim.",
 		},
@@ -1907,6 +1915,7 @@ func (w *Web) static_(name string) gofr.Handler {
 			p.D = map[string]any{
 				"Plans": selfServe(w.Plans), "AllPlans": w.Plans, "Enterprise": contactPlan(w.Plans), "Profile": asCalled(p.S, b.Cost.Active()), "ProfileName": b.Cost.Cost.Profile, "Heading": t[0], "Lead": t[2],
 				"FAQ": faq, "F": w.facts(b, p.S), "Analytics": w.PostHogKey != "", "SiteAnalytics": w.ahrefsKey() != "", "GoogleAnalytics": w.googleTagID() != "", "Consent": w.setsCookies(), "AnalyticsProxied": w.PostHogProxy != "", "Crowd": b.Cost.Flags.Crowd,
+				"HostedBy": w.HostedBy, "MailVia": w.MailVia, "Updated": legalUpdated,
 				"Today": w.whatWeDo(p.S), "Calls": calledCount(p.S, b.Cost), "Reached": reachedAny(p.S),
 				"Sold": soldPlans(), "TrialDays": account.TrialDays,
 			}

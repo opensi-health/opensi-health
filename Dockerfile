@@ -4,8 +4,10 @@
 FROM golang:1.26-bookworm AS build
 ARG TARGETARCH
 ARG TAILWIND_VERSION=v3.4.17
-# The release the image is built from; ci passes the tag ("v0.1.0").
-ARG VERSION=dev
+# The release the image is built from; ci passes the tag ("v0.1.0"). A build
+# without one (a platform that builds main) takes the newest release heading
+# of CHANGELOG.md, which is the release main is at.
+ARG VERSION=
 WORKDIR /src
 
 RUN arch=$([ "$TARGETARCH" = "arm64" ] && echo arm64 || echo x64) \
@@ -18,7 +20,9 @@ RUN go mod download
 
 COPY . .
 RUN tailwindcss -c web/tailwind.config.js -i web/input.css -o web/static/app.css --minify
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/opensi ./cmd/opensi
+RUN v="${VERSION}"; \
+    if [ -z "$v" ] || [ "$v" = dev ]; then v="$(sh scripts/version.sh)"; fi; \
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${v}" -o /out/opensi ./cmd/opensi
 
 # --- run: distroless, static binary only ------------------------------------
 FROM gcr.io/distroless/static-debian12:nonroot

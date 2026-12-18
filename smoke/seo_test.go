@@ -312,7 +312,7 @@ func TestFamilyPagesWithoutJavaScript(t *testing.T) {
 	p := open(t, noScript())
 
 	for path, want := range map[string]string{
-		f.outages: "Is ", f.latency: "Total response time", f.uptime: "Day by day", f.alternatives: "Ranked by measured uptime and speed",
+		f.outages: "Is ", f.latency: "Total response time", f.uptime: "Day by day", f.alternatives: "Ranked by ",
 	} {
 		p.see(path+" without JavaScript", p.goTo(path), 200, "")
 

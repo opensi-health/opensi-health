@@ -1,7 +1,7 @@
 {{define "app_signin"}}
 {{if .Confirm}}
 <div class="stack auth-box">
-  <div>
+  <div class="flex flex-col gap-3">
     <p class="eyebrow">Account</p>
     <h1 class="h1">Sign in</h1>
     <p class="lead">Press the button to finish signing in to OpenSI Health.</p>
@@ -20,7 +20,7 @@
 </div>
 {{else}}
 <div class="stack auth-box">
-  <div>
+  <div class="flex flex-col gap-3">
     <p class="eyebrow">Account</p>
     <h1 class="h1">Sign in</h1>
     <p class="lead">Get alerts when the Super Intelligence services you depend on have problems.{{if not .NoMail}} No password: we email you a link.{{end}}</p>
