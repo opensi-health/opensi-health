@@ -2629,3 +2629,48 @@ func TestChannelTestAndLastDelivery(t *testing.T) {
 		t.Fatal("no notice for a sent test")
 	}
 }
+
+func TestAddingAStatusAlertReportsIt(t *testing.T) {
+	r := newHandlerRig(t, "https://health.example")
+	cookie, s := r.signIn("ada@example.com")
+
+	fail := map[string]error{}
+	r.h.d.Alerts = scopedAlerts{fakeAlerts: r.alerts, fail: fail}
+
+	type added struct {
+		team    uint64
+		service uint32
+	}
+
+	var got []added
+
+	r.h.SetStatusAlertAdded(func(_ context.Context, team uint64, service uint32) {
+		got = append(got, added{team, service})
+	})
+
+	// An add that fails is not reported.
+	fail["add channel"] = errors.New("database is down")
+
+	form := url.Values{"csrf": {s.CSRF}, "service": {"openai"}}
+	if _, err := r.req(r.h.AlertAdd, exchange(cookie, form), ""); err == nil || len(got) != 0 {
+		t.Fatalf("failed add: %v, reported %v", err, got)
+	}
+
+	delete(fail, "add channel")
+
+	if out, err := r.req(r.h.AlertAdd, exchange(cookie, form), ""); err != nil || location(t, out) != "/app?msg=alert_added" {
+		t.Fatalf("add: %v, %v", out, err)
+	}
+
+	if len(got) != 1 || got[0].team != s.TeamID || got[0].service != r.alerts.rules[0].ServiceID {
+		t.Fatalf("reported %v, want one for team %d and the alert's service", got, s.TeamID)
+	}
+
+	// A drift alert is not about an outage.
+	form.Set("kind", store.RuleDrift)
+	_, _ = r.req(r.h.AlertAdd, exchange(cookie, form), "")
+
+	if len(got) != 1 {
+		t.Fatalf("a drift alert was reported: %v", got)
+	}
+}

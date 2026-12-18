@@ -259,6 +259,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)
 	a.h.Digest.Budget = a.disp.TakeEmail
 	a.h.SetChannelTest(a.disp.SendTest)
+	a.h.SetStatusAlertAdded(a.alertAdded)
 
 	// A customer's own check that fails three times in a row, or passes
 	// again, is told to the team. Sending talks to mail servers and
@@ -398,6 +399,38 @@ func (a *accounts) onIncident(ctx context.Context, ev incident.Event) {
 	}
 
 	go a.disp.HandleIncident(ctx, ev)
+}
+
+// alertAdded sends one alert about an incident that was already open on
+// the service when the team added an alert for it. Without it the team
+// would hear nothing until the incident changed.
+func (a *accounts) alertAdded(ctx context.Context, teamID uint64, serviceID uint32) {
+	if a.disp == nil || a.eng == nil {
+		return
+	}
+
+	inc, ok := openIncident(a.eng.Snapshot(), serviceID)
+	if !ok {
+		return
+	}
+
+	go a.disp.HandleOngoing(context.WithoutCancel(ctx), teamID, inc)
+}
+
+// openIncident is the open incident of a service on its own status, not a
+// sample and not another product's.
+func openIncident(s *engine.Snapshot, serviceID uint32) (incident.Incident, bool) {
+	if s == nil {
+		return incident.Incident{}, false
+	}
+
+	for _, inc := range s.Incidents {
+		if inc.ServiceID == serviceID && inc.Open() && !inc.Detail.Sample && inc.Detail.Other == "" {
+			return *inc, true
+		}
+	}
+
+	return incident.Incident{}, false
 }
 
 func (a *accounts) everyMinute(ctx *gofr.Context, now time.Time) {

@@ -486,3 +486,40 @@ func TestProPricingCardListsOnlyWhatWorks(t *testing.T) {
 		t.Errorf("Pro card once it can be bought = %+v", live)
 	}
 }
+
+func TestOpenIncidentForANewAlert(t *testing.T) {
+	at := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	mk := func(id uint64, service uint32, open bool, edit func(*incident.Incident)) *incident.Incident {
+		inc := &incident.Incident{ID: id, ServiceID: service, Severity: status.Major, Current: status.Major, StartedAt: at}
+		if !open {
+			inc.ResolvedAt = at.Add(time.Hour)
+		}
+
+		if edit != nil {
+			edit(inc)
+		}
+
+		return inc
+	}
+
+	s := &engine.Snapshot{Incidents: []*incident.Incident{
+		mk(1, 7, false, nil),
+		mk(2, 8, true, func(i *incident.Incident) { i.Detail.Sample = true }),
+		mk(3, 9, true, func(i *incident.Incident) { i.Detail.Other = "Sora" }),
+		mk(4, 7, true, nil),
+	}}
+
+	if inc, ok := openIncident(s, 7); !ok || inc.ID != 4 {
+		t.Fatalf("service 7: %+v, %v; want the open incident 4", inc, ok)
+	}
+
+	for _, service := range []uint32{8, 9, 10} {
+		if inc, ok := openIncident(s, service); ok {
+			t.Errorf("service %d: %+v; want none", service, inc)
+		}
+	}
+
+	if _, ok := openIncident(nil, 7); ok {
+		t.Error("an open incident from no snapshot")
+	}
+}

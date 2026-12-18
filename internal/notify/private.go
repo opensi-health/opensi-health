@@ -175,7 +175,8 @@ func (d *Dispatcher) HandlePrivate(ctx context.Context, a account.PrivateAlert) 
 			continue
 		}
 
-		d.deliver(ctx, job{match: store.RuleMatch{TeamID: a.TeamID, Plan: string(a.Plan)}, channel: c}, msg, a.TargetID, event, []string{since})
+		d.deliver(ctx, job{match: store.RuleMatch{TeamID: a.TeamID, Plan: string(a.Plan)}, channel: c}, msg, a.TargetID, event,
+			DedupeKey(0, c.ID, a.TargetID, event, since))
 	}
 }
 

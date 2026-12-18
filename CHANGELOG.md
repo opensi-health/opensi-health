@@ -51,6 +51,12 @@ first. A new section here, merged to `main`, is a release: CI tags it
   when a model's answers change", adds a drift alert for the picked services
   we run drift checks on. Services you already have alerts for fold into
   one "Already alerting" line.
+- **An outage already under way is alerted at once.** Adding an alert for
+  a service that has an open incident at its severity or worse now sends
+  one alert right away, marked "already in progress". Before, nothing came
+  until the incident changed. It is sent once per incident and channel,
+  even if the alert is removed and added again. Webhooks receive it as
+  `incident.ongoing`.
 - **Channels show whether alerts arrive.** Each channel on the Channels page
   shows its last alert: delivered, failed with the reason (for example
   "endpoint answered 404"), or nothing sent yet. A **Send test** button sends

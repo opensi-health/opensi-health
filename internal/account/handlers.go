@@ -311,9 +311,13 @@ type Handlers struct {
 	d Deps
 	// channelTest sends a channel's test alert; nil hides the button.
 	channelTest func(ctx context.Context, teamID, channelID uint64) error
-	caps        Capabilities
-	secure      bool
-	admins      map[string]bool
+	// statusAlertAdded is told about each status alert added, so a service
+	// that already has an open incident is alerted about it now. It must
+	// not block.
+	statusAlertAdded func(ctx context.Context, teamID uint64, serviceID uint32)
+	caps             Capabilities
+	secure           bool
+	admins           map[string]bool
 }
 
 // NewHandlers wires the services.
@@ -1780,6 +1784,10 @@ func (h *Handlers) addAlert(ctx *gofr.Context, s *Session, id uint32, kind strin
 		h.audit(ctx, s, ActChannelAdd, targetChannel, chanID, hint, nil)
 	}
 
+	if kind == store.RuleStatus && h.statusAlertAdded != nil {
+		h.statusAlertAdded(ctx, s.TeamID, id)
+	}
+
 	return nil
 }
 
@@ -1918,6 +1926,13 @@ func (h *Handlers) ChannelTest(ctx *gofr.Context) (any, error) {
 	}
 
 	return h.done(ctx, s, "channel_tested", err)
+}
+
+// SetStatusAlertAdded sets what is told about each status alert added. The
+// dispatcher is in a package that imports this one, so it is set after
+// both are built.
+func (h *Handlers) SetStatusAlertAdded(f func(ctx context.Context, teamID uint64, serviceID uint32)) {
+	h.statusAlertAdded = f
 }
 
 // SetChannelTest sets what sends a channel's test alert. The dispatcher is

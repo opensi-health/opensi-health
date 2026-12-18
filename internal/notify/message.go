@@ -79,6 +79,20 @@ We saw this {{.Lead}} before the vendor's status page did.{{end}}
 Live details: {{.URL}}
 {{end}}
 
+{{- define "ongoing.subject"}}{{.Name}}: {{.Status}}, already in progress{{end}}
+{{- define "ongoing.body"}}{{.Name}} {{.Has}}. This started before you set up this alert, so it is already in progress.
+{{if .Summary}}
+{{.Summary}}
+{{end}}
+Started: {{.Started}}
+{{- if ne .Worst .Status}}
+Worst so far: {{.Worst}}{{end}}
+{{- if .Models}}
+Affected: {{.Models}}{{end}}
+
+Live details: {{.URL}}
+{{end}}
+
 {{- define "updated.subject"}}{{.Name}}: now {{.Status}}{{end}}
 {{- define "updated.body"}}The incident on {{.Name}} changed: it {{.Now}}.
 {{if .Summary}}
@@ -312,7 +326,7 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 	kind := string(ev.Kind)
 
 	switch ev.Kind {
-	case incident.Opened, incident.Updated, incident.Resolved:
+	case incident.Opened, incident.Updated, incident.Resolved, Ongoing:
 	default:
 		return Message{}, fmt.Errorf("unknown event kind %q", ev.Kind)
 	}
@@ -386,6 +400,19 @@ func alertEmail(kind string, v view) mailtpl.Email {
 		fact("Started", v.Started)
 		fact("Affected", v.Models)
 		fact("Seen first", lead)
+	case string(Ongoing):
+		e.Chip = mailtpl.Chip{Label: v.Status, Slug: v.Slug}
+		e.Heading = v.Name + " " + v.Has
+		e.Preheader = "Already in progress: it started " + v.Started + ", before you set up this alert."
+		e.Lead = append([]string{"This started before you set up this alert, so it is already in progress."}, e.Lead...)
+		e.Facts = append(e.Facts, provider)
+		fact("Status", v.Status)
+
+		if v.Worst != v.Status {
+			fact("Worst so far", v.Worst)
+		}
+		fact("Started", v.Started)
+		fact("Affected", v.Models)
 	case "updated":
 		e.Chip = mailtpl.Chip{Label: v.Status, Slug: v.Slug}
 		e.Heading = v.Name + " " + v.Now

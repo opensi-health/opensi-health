@@ -231,9 +231,19 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 		return
 	}
 
-	var jobs []job
+	d.run(ctx, d.jobs(ctx, matches, planOK), msg, subjectID, event, func(j job) string {
+		return DedupeKey(j.match.RuleID, j.channel.ID, subjectID, event, extra...)
+	})
+}
 
-	channels := map[uint64][]store.AlertChannel{}
+// jobs pairs each match whose plan allows it with the team's channels the
+// plan includes.
+func (d *Dispatcher) jobs(ctx context.Context, matches []store.RuleMatch, planOK func(account.Plan) bool) []job {
+	var (
+		jobs     []job
+		err      error
+		channels = map[uint64][]store.AlertChannel{}
+	)
 
 	for _, m := range matches {
 		plan := account.ParsePlan(m.Plan)
@@ -259,6 +269,12 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 		}
 	}
 
+	return jobs
+}
+
+// run delivers msg for every job, a few at a time, and returns when all
+// have been tried.
+func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID uint64, event string, key func(job) string) {
 	var (
 		wg  sync.WaitGroup
 		sem = make(chan struct{}, workers)
@@ -273,7 +289,7 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			d.deliver(ctx, j, msg, subjectID, event, extra)
+			d.deliver(ctx, j, msg, subjectID, event, key(j))
 		}(j)
 	}
 
@@ -283,10 +299,10 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 // deliver claims the delivery, sends it, and records the outcome. The claim
 // comes first: if the row already exists the alert was sent, or is being
 // sent, and nothing happens.
-func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID uint64, event string, extra []string) {
+func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID uint64, event, key string) {
 	id, fresh, err := d.repo.InsertDelivery(ctx, store.Delivery{
 		TeamID: j.match.TeamID, RuleID: j.match.RuleID, ChannelID: j.channel.ID, IncidentID: subjectID, Event: event,
-		DedupeKey: DedupeKey(j.match.RuleID, j.channel.ID, subjectID, event, extra...),
+		DedupeKey: key,
 	}, d.o.Now())
 	if err != nil {
 		d.o.Logger.Errorf("notify: claiming delivery: %v", err)
