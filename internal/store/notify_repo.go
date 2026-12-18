@@ -35,6 +35,11 @@ type AlertChannel struct {
 	HasSecret bool
 	Enabled   bool
 	CreatedAt time.Time
+	// The channel's latest delivery, alert or test, as AlertChannels reads
+	// it: its status ("" when nothing was sent yet), error and time.
+	LastStatus string
+	LastError  string
+	LastAt     time.Time
 }
 
 // RuleMatch is a rule that fires for an event, with what the entitlement
@@ -141,8 +146,12 @@ func (s *Store) DeleteAlertRule(ctx context.Context, teamID, id uint64) (bool, e
 // AlertChannels lists a team's channels without their secrets.
 func (s *Store) AlertChannels(ctx context.Context, teamID uint64) ([]AlertChannel, error) {
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT id, team_id, kind, target, secret_enc IS NOT NULL, enabled, created_at
-		 FROM alert_channels WHERE team_id = ? ORDER BY id`, teamID)
+		`SELECT c.id, c.team_id, c.kind, c.target, c.secret_enc IS NOT NULL, c.enabled, c.created_at,
+		   COALESCE(d.status, ''), COALESCE(d.error, ''), COALESCE(d.sent_at, d.created_at)
+		 FROM alert_channels c
+		 LEFT JOIN alert_deliveries d ON d.id =
+		   (SELECT MAX(x.id) FROM alert_deliveries x WHERE x.team_id = c.team_id AND x.channel_id = c.id)
+		 WHERE c.team_id = ? ORDER BY c.id`, teamID)
 	if err != nil {
 		return nil, err
 	}
@@ -154,13 +163,16 @@ func (s *Store) AlertChannels(ctx context.Context, teamID uint64) ([]AlertChanne
 		var (
 			c       AlertChannel
 			created Time
+			last    Time
 		)
 
-		if err := rows.Scan(&c.ID, &c.TeamID, &c.Kind, &c.Target, &c.HasSecret, &c.Enabled, &created); err != nil {
+		if err := rows.Scan(&c.ID, &c.TeamID, &c.Kind, &c.Target, &c.HasSecret, &c.Enabled, &created,
+			&c.LastStatus, &c.LastError, &last); err != nil {
 			return nil, err
 		}
 
 		c.CreatedAt = created.Time
+		c.LastAt = last.Time
 		out = append(out, c)
 	}
 

@@ -9,14 +9,23 @@ import (
 	"testing"
 )
 
-func TestSafeNextAcceptsOnlyAppPages(t *testing.T) {
+func TestSafeNextAcceptsOnlyKnownPages(t *testing.T) {
 	for next, want := range map[string]string{
 		"/app":                             "/app",
 		"/app/billing/checkout?plan=pro":   "/app/billing/checkout?plan=pro",
 		"/app?tab=keys":                    "/app?tab=keys",
 		"":                                 "",
 		"/":                                "",
-		"/pricing":                         "",
+		"/pricing":                         "/pricing",
+		"/pricing?period=year":             "/pricing?period=year",
+		"/status/openai":                   "/status/openai",
+		"/admin/config":                    "/admin/config",
+		"/waitlist?feature=api":            "/waitlist?feature=api",
+		"/statusx":                         "",
+		"/terms":                           "",
+		"/\\evil.example":                  "",
+		"//evil.example":                   "",
+		"/status//evil.example":            "",
 		"/application":                     "",
 		"//evil.example/app":               "",
 		"https://evil.example/app":         "",

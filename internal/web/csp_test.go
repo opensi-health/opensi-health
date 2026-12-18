@@ -436,7 +436,7 @@ func TestEveryPageSatisfiesItsContentSecurityPolicy(t *testing.T) {
 			// The scripts the pages load are files we serve.
 			files := scriptSrcURL.FindAllStringSubmatch(home, -1)
 			// With PostHog on there are two more: the cookie choice and the loader.
-			if want := map[bool]int{false: 3, true: 5}[w.PostHogKey != ""]; len(files) != want {
+			if want := map[bool]int{false: 4, true: 6}[w.PostHogKey != ""]; len(files) != want {
 				t.Errorf("the home page loads %d scripts, want %d: %v", len(files), want, files)
 			}
 

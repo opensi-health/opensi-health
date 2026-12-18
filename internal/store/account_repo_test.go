@@ -221,10 +221,10 @@ func TestListsBindTheTeam(t *testing.T) {
 
 	// The channel listing never selects the ciphertext itself.
 	s, m = mock(t)
-	m.ExpectQuery(`SELECT id, team_id, kind, target, secret_enc IS NOT NULL, enabled, created_at\s+FROM alert_channels WHERE team_id = \?`).
+	m.ExpectQuery(`SELECT c.id, c.team_id, c.kind, c.target, c.secret_enc IS NOT NULL, c.enabled, c.created_at,.*FROM alert_channels c.*WHERE c.team_id = \?`).
 		WithArgs(uint64(2)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "target", "has", "enabled", "created_at"}).
-			AddRow(3, 2, "webhook", "hooks.example.com ••••abcd", true, true, "2026-10-01 08:00:00"))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "target", "has", "enabled", "created_at", "st", "err", "at"}).
+			AddRow(3, 2, "webhook", "hooks.example.com ••••abcd", true, true, "2026-10-01 08:00:00", "", "", nil))
 
 	chans, err := s.AlertChannels(ctx, 2)
 	if err != nil || len(chans) != 1 || !chans[0].HasSecret || chans[0].SecretEnc != nil {

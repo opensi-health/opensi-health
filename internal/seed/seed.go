@@ -134,6 +134,12 @@ func Run(ctx context.Context, o Options) (Result, error) {
 				}
 			}
 
+			// As the scheduler does: a check that runs rarely on purpose is
+			// never burst.
+			if b.Sparse(m) {
+				burst = false
+			}
+
 			every, ok := sched.Interval(m, b, sched.GuardNormal, burst)
 			if !ok {
 				continue

@@ -993,3 +993,68 @@ func historyPages(t *testing.T, like *Web) map[string]string {
 
 	return out
 }
+
+// The speed section says how many of our calls its figures are made of, and a
+// model called once a day says that a failed call is tried again: a page that
+// says "called every 24 h" must not show figures that read as a day of calls.
+func TestModelSpeedSaysHowManyCalls(t *testing.T) {
+	w, now := seoSite(t)
+	h := w.Engine.History()
+
+	text := func(slug string) (head, speed string) {
+		body := page(t, w, slug)
+		head = strings.Join(strings.Fields(visible(meta(body, `(?s)(<h1.*?</p>)`))), " ")
+		speed = strings.Join(strings.Fields(visible(meta(body, `(?s)<section id="speed"[^>]*>(.*?)</section>`))), " ")
+
+		return head, speed
+	}
+
+	// A model called all day: its count, and its percentiles.
+	m := w.Engine.Snapshot().Public().Service("openai").Models[0]
+	calls := 0
+
+	for _, b := range h.Span(m.Monitor.ID, engine.Grain1h, now.Add(-24*time.Hour), now.Add(time.Hour)) {
+		calls += int(b.N)
+	}
+
+	head, speed := text("/status/openai/" + m.Slug)
+	if want := "from our " + Count(calls, "call", "calls") + " in the last 24 hours"; calls < 2 || !strings.Contains(speed, want) || !strings.Contains(speed, "p95") {
+		t.Errorf("openai: want %q and percentiles: %q", want, speed)
+	}
+
+	if strings.Contains(head, "when a call fails") {
+		t.Errorf("openai: a model called often says it is retried: %q", head)
+	}
+
+	// The once-a-day model: one call in the window shows one figure each,
+	// not a p50 and a p95 of a single call.
+	haiku := w.Engine.Snapshot().Public().Service("anthropic")
+	var hm *engine.Model
+
+	for _, x := range haiku.Models {
+		if x.Monitor != nil && x.Monitor.Target == "claude-haiku-5-5" {
+			hm = x
+		}
+	}
+
+	if hm == nil {
+		t.Fatal("no Claude Haiku 5.5 in the fixture")
+	}
+
+	// Its last day holds one call: every hour of the window is emptied first.
+	for i := -1; i <= 25; i++ {
+		h.Load(hm.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-time.Duration(i) * time.Hour)})
+	}
+
+	h.Load(hm.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-5 * time.Hour), N: 1, OK: 1, P50: 300, P95: 300, T50: 450, T95: 450, T99: 450})
+
+	head, speed = text("/status/anthropic/" + hm.Slug)
+	if !strings.Contains(head, "called every 24 h, and again after 5 min, 15 min and 60 min when a call fails") {
+		t.Errorf("haiku header: %q", head)
+	}
+
+	if !strings.Contains(speed, "from our one call in the last 24 hours") || strings.Contains(speed, "p50") || strings.Contains(speed, "p95") ||
+		!strings.Contains(speed, "Time to first token 300 ms") || !strings.Contains(speed, "Total response time 450 ms") {
+		t.Errorf("haiku speed: %q", speed)
+	}
+}

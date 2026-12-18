@@ -612,6 +612,7 @@ var icons = map[string]string{
 	"book":    `<path d="M4 4h10a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M4 16a4 4 0 0 1 4-4h10"/>`,
 	"plus":    `<path d="M12 5v14M5 12h14"/>`,
 	"x":       `<path d="M6 6l12 12M18 6L6 18"/>`,
+	"chevron": `<path d="M6 9l6 6 6-6"/>`,
 	"menu":    `<path d="M4 7h16M4 12h16M4 17h16"/>`,
 	"check":   `<path d="M5 12l5 5 9-10"/>`,
 	"out":     `<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>`,

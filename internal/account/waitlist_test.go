@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"encoding/csv"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -423,10 +424,15 @@ func TestWaitlistPageInBothStates(t *testing.T) {
 		t.Error("a foreign referer became the source")
 	}
 
-	for _, q := range []url.Values{{"feature": {"everything"}}, {"joined": {"everything"}}, {}} {
+	for _, q := range []url.Values{{"feature": {"everything"}}, {"joined": {"everything"}}} {
 		if _, err := get(off, q, ""); statusOf(err) != http.StatusNotFound {
 			t.Errorf("GET /waitlist?%s: %v, want the 404 page", q.Encode(), err)
 		}
+	}
+
+	// /waitlist with no feature leads to the pricing page.
+	if out, err := get(off, url.Values{}, ""); err != nil || out != (response.Redirect{URL: "/pricing"}) {
+		t.Errorf("GET /waitlist = %v, %v; want a redirect to /pricing", out, err)
 	}
 }
 
@@ -592,12 +598,17 @@ func TestDashboardPaidNoticesInBothStates(t *testing.T) {
 
 	off := render(func(d *Deps) { d.Billing = BillingConfig{} })
 	for _, want := range []string{
-		`href="/waitlist?feature=api"`, `href="/waitlist?feature=private_probes"`, `href="/waitlist?feature=plan_pro"`,
-		"Paid plans are coming soon.",
+		`name="feature" value="api"`, `name="feature" value="private_probes"`, `name="feature" value="plan_pro"`,
+		`action="/app/waitlist"`, "Paid plans are coming soon.",
 	} {
 		if !strings.Contains(off, want) {
 			t.Errorf("without payments the dashboard lacks %q", want)
 		}
+	}
+
+	// The app joins in place: no button leaves for the public page.
+	if strings.Contains(off, "/waitlist?feature=") {
+		t.Error("the dashboard sends a signed-in person to the public waitlist page")
 	}
 
 	if strings.Contains(off, "/app/billing/checkout") {
@@ -614,15 +625,34 @@ func adminGet(r *launchRig, h gofr.Handler, cookie string, q url.Values) (any, e
 	return r.req(h, ex, "")
 }
 
-// /admin/waitlist: who may read it, the counts, newest first, 50 a page, the
-// filter, and a filter that is not a feature.
+// /admin/waitlist: who may read it, one row per feature not open yet (never
+// a live one, never the Team plan), its counts, the newest addresses, the
+// export and the "Email them" link.
 func TestAdminWaitlist(t *testing.T) {
-	r := newLaunchRig(t, nil)
+	// Mail is on and nothing can be bought: sign-in and alerts are live, the
+	// plans and API keys are not.
+	r := newLaunchRig(t, func(d *Deps) { d.Billing = BillingConfig{} })
+
+	if out, err := adminGet(r, r.h.AdminWaitlist, "", nil); err != nil || location(t, out) != "/signin" {
+		t.Fatalf("signed out: %v, %v", bodyOf(out), err)
+	}
+
+	admin, _ := r.signIn("root@example.com")
+
+	// Nobody yet.
+	out, err := adminGet(r, r.h.AdminWaitlist, admin, nil)
+	if err != nil || !strings.Contains(html(t, out), "No one is waiting yet") {
+		t.Fatalf("empty: %v", err)
+	}
 
 	for i := 1; i <= 120; i++ {
-		feature := FeatureSignin
-		if i%4 == 0 {
+		feature := FeatureAPI
+
+		switch i % 4 {
+		case 0:
 			feature = FeaturePlanPro
+		case 1:
+			feature = FeatureSignin
 		}
 
 		if err := r.repo.InsertWaitlist(context.Background(), fmt.Sprintf("p%03d@example.com", i), feature, "/pricing", "", r.clk.now()); err != nil {
@@ -630,22 +660,18 @@ func TestAdminWaitlist(t *testing.T) {
 		}
 	}
 
-	// Two of the Pro rows were told already.
+	_ = r.repo.InsertWaitlist(context.Background(), "team@example.com", FeaturePlanTeam, "/pricing", "", r.clk.now())
+
+	// Two of the Pro rows were emailed already.
 	_ = r.repo.MarkWaitlistNotified(context.Background(), 4, r.clk.now())
 	_ = r.repo.MarkWaitlistNotified(context.Background(), 8, r.clk.now())
 
-	if out, err := adminGet(r, r.h.AdminWaitlist, "", nil); err != nil || location(t, out) != "/signin" {
-		t.Fatalf("signed out: %v, %v", bodyOf(out), err)
-	}
-
 	member, _ := r.signIn("ada@example.com")
 
-	out, err := adminGet(r, r.h.AdminWaitlist, member, nil)
+	out, err = adminGet(r, r.h.AdminWaitlist, member, nil)
 	if statusOf(err) != http.StatusNotFound || strings.Contains(bodyOf(out), "p120@example.com") {
 		t.Fatalf("a member: %v; want the 404 page and no row", err)
 	}
-
-	admin, _ := r.signIn("root@example.com")
 
 	out, err = adminGet(r, r.h.AdminWaitlist, admin, nil)
 	if err != nil {
@@ -654,54 +680,114 @@ func TestAdminWaitlist(t *testing.T) {
 
 	page := html(t, out)
 
-	// Newest first, 50 rows, addresses in full, a link to the older page.
-	if strings.Count(page, "@example.com</td>") != 50 || !strings.Contains(page, "p120@example.com") || !strings.Contains(page, "p071@example.com") ||
-		strings.Contains(page, "p070@example.com") {
-		t.Fatalf("first page: %d rows", strings.Count(page, "@example.com</td>"))
+	// One row per list, its numbers right-aligned under "Waiting" and "Not
+	// emailed yet".
+	for _, want := range []string{
+		`<b>Pro plan</b>`, `<span class="n" data-l="Waiting">30</span><span class="n" data-l="Not emailed yet">28</span>`,
+		`<b>API keys</b>`, `<span class="n" data-l="Waiting">60</span><span class="n" data-l="Not emailed yet">60</span>`,
+		`<details class="wl" id="wl-plan_pro">`, "Export CSV", `href="/admin/waitlist/export?feature=plan_pro"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q", want)
+		}
 	}
 
-	if strings.Index(page, "p120@example.com") > strings.Index(page, "p119@example.com") {
+	// Live features and the Team plan are not listed; nor is the old
+	// separate list of addresses.
+	for _, never := range []string{"<b>Sign-in</b>", "<b>Team plan</b>", "team@example.com", "p001@example.com", `id="rows"`, "Live"} {
+		if strings.Contains(page, never) {
+			t.Errorf("the page has %q", never)
+		}
+	}
+
+	// Newest first, 50 at most, with a note that the export has the rest.
+	api := page[strings.Index(page, `id="wl-api"`):]
+	if n := strings.Count(api, "@example.com</td>"); n != 50 || !strings.Contains(api, "The export has all 60.") {
+		t.Errorf("API list: %d rows", n)
+	}
+
+	if strings.Index(page, "p119@example.com") > strings.Index(page, "p118@example.com") {
 		t.Error("the list is not newest first")
 	}
 
-	if !strings.Contains(page, `href="/admin/waitlist?before=71"`) {
-		t.Error("no link to the older page")
+	// "Email them" writes, in Bcc, to the Pro addresses not emailed yet. A
+	// list longer than the page has no such link.
+	pro := page[strings.Index(page, `id="wl-plan_pro"`):strings.Index(page, `id="wl-api"`)]
+	if !strings.Contains(pro, `href="mailto:?bcc=p120@example.com%2Cp116@example.com%2C`) || strings.Contains(pro, "p004@example.com%2C") ||
+		!strings.Contains(pro, ">Email them</a>") {
+		t.Errorf("Pro list: no Email them link to the 28 not emailed")
 	}
 
-	// The counts: total and still waiting, per feature.
-	for _, want := range []string{`Pro plan</a></td><td data-l="On the list" class="n">30</td><td data-l="Not yet told" class="n">28</td>`, `Sign-in</a></td><td data-l="On the list" class="n">90</td><td data-l="Not yet told" class="n">90</td>`} {
-		if !strings.Contains(page, want) {
-			t.Errorf("counts: the page lacks %q", want)
-		}
+	if strings.Contains(api, "mailto:") || !strings.Contains(api, "use the export") {
+		t.Error("the API list, longer than the page, offers a mail link")
 	}
 
-	// The last page has no "Older" link.
-	out, _ = adminGet(r, r.h.AdminWaitlist, admin, url.Values{"before": {"21"}})
-	page = html(t, out)
-
-	if strings.Count(page, "@example.com</td>") != 20 || strings.Contains(page, "?before=") || strings.Contains(page, "&amp;before=") {
-		t.Fatalf("last page: %d rows", strings.Count(page, "@example.com</td>"))
+	// ?feature= opens that list.
+	out, _ = adminGet(r, r.h.AdminWaitlist, admin, url.Values{"feature": {FeatureAPI}})
+	if !strings.Contains(html(t, out), `<details class="wl" id="wl-api" open>`) {
+		t.Error("?feature=api does not open its list")
 	}
 
-	// The filter is kept across pages.
-	out, _ = adminGet(r, r.h.AdminWaitlist, admin, url.Values{"feature": {FeaturePlanPro}})
-	page = html(t, out)
-
-	if strings.Count(page, "@example.com</td>") != 30 || strings.Contains(page, "p119@example.com") || !strings.Contains(page, "p120@example.com") {
-		t.Fatalf("filtered: %d rows", strings.Count(page, "@example.com</td>"))
-	}
-
-	for _, q := range []url.Values{{"feature": {"everything"}}, {"before": {"abc"}}, {"before": {"-1"}}} {
-		out, err = adminGet(r, r.h.AdminWaitlist, admin, q)
-		if statusOf(err) != http.StatusBadRequest || strings.Contains(bodyOf(out), "@example.com</td>") {
-			t.Errorf("?%s: %v; want 400 and no rows", q.Encode(), err)
-		}
+	out, err = adminGet(r, r.h.AdminWaitlist, admin, url.Values{"feature": {"everything"}})
+	if statusOf(err) != http.StatusBadRequest || strings.Contains(bodyOf(out), "@example.com</td>") {
+		t.Errorf("?feature=everything: %v; want 400 and no rows", err)
 	}
 
 	r.repo.launch.failRead = errStorage
 
 	if _, err = adminGet(r, r.h.AdminWaitlist, admin, nil); statusOf(err) != http.StatusInternalServerError {
 		t.Errorf("storage down: %v, want 500", err)
+	}
+}
+
+// The export is every address on one list as CSV, and only for operators.
+func TestAdminWaitlistExport(t *testing.T) {
+	r := newLaunchRig(t, func(d *Deps) { d.Billing = BillingConfig{} })
+
+	for i := 1; i <= 70; i++ {
+		_ = r.repo.InsertWaitlist(context.Background(), fmt.Sprintf("e%03d@example.com", i), FeatureAPI, "/docs/api", "", r.clk.now())
+	}
+
+	// Text people typed never runs as a formula in a spreadsheet.
+	_ = r.repo.InsertWaitlist(context.Background(), "x@example.com", FeatureAPI, "=HYPERLINK(\"http://evil\")", "", r.clk.now())
+	_ = r.repo.MarkWaitlistNotified(context.Background(), 1, r.clk.now())
+
+	member, _ := r.signIn("ada@example.com")
+	if _, err := adminGet(r, r.h.AdminWaitlistExport, member, url.Values{"feature": {FeatureAPI}}); statusOf(err) != http.StatusNotFound {
+		t.Fatalf("a member: %v, want 404", err)
+	}
+
+	admin, _ := r.signIn("root@example.com")
+
+	out, err := adminGet(r, r.h.AdminWaitlistExport, admin, url.Values{"feature": {FeatureAPI}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f, ok := out.(response.File)
+	if !ok || f.ContentType != "text/csv; charset=utf-8" {
+		t.Fatalf("export is %T %q", out, f.ContentType)
+	}
+
+	rows, err := csv.NewReader(strings.NewReader(string(f.Content))).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(rows) != 72 || strings.Join(rows[0], ",") != "email,joined_utc,service,from_page,times_asked,emailed_utc" {
+		t.Fatalf("%d lines, header %q", len(rows), rows[0])
+	}
+
+	if rows[1][0] != "x@example.com" || rows[1][3] != `'=HYPERLINK("http://evil")` {
+		t.Errorf("newest row = %q: not first, or its page reads as a formula", rows[1])
+	}
+
+	if last := rows[71]; last[0] != "e001@example.com" || last[5] == "" {
+		t.Errorf("oldest row = %q, want e001 with the time it was emailed", last)
+	}
+
+	if _, err := adminGet(r, r.h.AdminWaitlistExport, admin, url.Values{"feature": {"nope"}}); statusOf(err) != http.StatusBadRequest {
+		t.Errorf("unknown feature: %v, want 400", err)
 	}
 }
 
@@ -750,5 +836,98 @@ func TestWaitlistJoinIsCountedForTheVisitor(t *testing.T) {
 		if strings.Contains(e, "@") {
 			t.Errorf("the event carries an address: %q", e)
 		}
+	}
+}
+
+// The signed-in app's waitlist: one press, the session's address, back to
+// the same page with a toast, and "You're on the list" in place of the
+// button from then on.
+func TestAppWaitlistJoinsInPlace(t *testing.T) {
+	r := newLaunchRig(t, func(d *Deps) { d.Billing = BillingConfig{} })
+	cookie, s := r.signIn("ada@example.com")
+
+	join := func(form url.Values) (any, error) {
+		ex := exchange(cookie, form)
+		ex.Path = "/app/waitlist"
+
+		return r.req(r.h.AppWaitlistJoin, ex, "")
+	}
+
+	// Without the form's token nothing is added.
+	if _, err := join(url.Values{"feature": {FeatureAPI}, "from": {"/app/keys"}}); statusOf(err) != http.StatusForbidden || len(r.repo.launch.rows) != 0 {
+		t.Fatalf("no CSRF token: %v, %d rows", err, len(r.repo.launch.rows))
+	}
+
+	// A feature with no in-app waitlist is refused.
+	if _, err := join(url.Values{"csrf": {s.CSRF}, "feature": {FeatureSignin}, "from": {"/app/keys"}}); statusOf(err) != http.StatusBadRequest {
+		t.Fatalf("a feature the app has no button for: %v", err)
+	}
+
+	cases := []struct{ feature, from, want, page string }{
+		{FeatureAPI, "/app/keys", "/app/keys?msg=waitlist_joined#keys", "/app/keys"},
+		{FeatureProbes, "/app/checks", "/app/checks?msg=waitlist_joined#probes", "/app/checks"},
+		{FeaturePlanPro, "/app/billing", "/app/billing?msg=waitlist_joined#plans-soon", "/app/billing"},
+		// A from that is not a page of the app is the overview.
+		{FeatureAPI, "https://evil.example/app/keys", "/app?msg=waitlist_joined#keys", ""},
+	}
+
+	for _, c := range cases {
+		out, err := join(url.Values{"csrf": {s.CSRF}, "feature": {c.feature}, "from": {c.from}, "email": {"mallory@example.com"}})
+		if err != nil || location(t, out) != c.want {
+			t.Fatalf("%s from %s: %v, %v; want %s", c.feature, c.from, bodyOf(out), err, c.want)
+		}
+
+		if c.page == "" {
+			continue
+		}
+
+		page := r.pages(cookie, c.page)
+		if !strings.Contains(page, "You’re on the list") || strings.Contains(page, `name="feature" value="`+c.feature+`"`) {
+			t.Errorf("%s after joining: no \"You’re on the list\", or the button is still there", c.page)
+		}
+	}
+
+	// The address is the session's, whatever the form says, and a second
+	// press adds no row.
+	for _, row := range r.repo.launch.rows {
+		if row.Email != "ada@example.com" {
+			t.Errorf("a row for %s", row.Email)
+		}
+	}
+
+	if n := len(r.repo.launch.rows); n != 3 {
+		t.Errorf("%d rows, want 3 (one per feature)", n)
+	}
+
+	// The toast.
+	ex := exchange(cookie, nil)
+	ex.Path = "/app/keys"
+	ex.Query = url.Values{"msg": {"waitlist_joined"}}
+
+	out, err := r.req(r.h.Dashboard, ex, "")
+	if err != nil || !strings.Contains(html(t, out), `<div class="toast" id="toast" role="status">You’re on the list.`) {
+		t.Fatalf("the toast after joining: %v", err)
+	}
+
+	// Signed out, the form sends the visitor to sign in and adds nothing.
+	ex = exchange("", url.Values{"feature": {FeatureAPI}})
+	ex.Path = "/app/waitlist"
+
+	if out, _ := r.req(r.h.AppWaitlistJoin, ex, ""); !strings.HasPrefix(location(t, out), "/signin") || len(r.repo.launch.rows) != 3 {
+		t.Fatal("signed out, the in-app waitlist did not send the visitor to sign in")
+	}
+}
+
+// A paid team sees no waitlist button for paid plans.
+func TestPaidTeamSeesNoPlanWaitlist(t *testing.T) {
+	r := newLaunchRig(t, func(d *Deps) { d.Billing = BillingConfig{} })
+	cookie, s := r.signIn("ada@example.com")
+
+	if err := r.repo.SetTeamPlan(context.Background(), s.TeamID, string(Pro)); err != nil {
+		t.Skip("the fake has no plan setter:", err)
+	}
+
+	if page := r.pages(cookie, "/app/billing"); strings.Contains(page, `name="feature" value="plan_pro"`) {
+		t.Error("a Pro team is offered the Pro waitlist")
 	}
 }

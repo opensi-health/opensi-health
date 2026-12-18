@@ -231,9 +231,19 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 		return
 	}
 
-	var jobs []job
+	d.run(ctx, d.jobs(ctx, matches, planOK), msg, subjectID, event, func(j job) string {
+		return DedupeKey(j.match.RuleID, j.channel.ID, subjectID, event, extra...)
+	})
+}
 
-	channels := map[uint64][]store.AlertChannel{}
+// jobs pairs each match whose plan allows it with the team's channels the
+// plan includes.
+func (d *Dispatcher) jobs(ctx context.Context, matches []store.RuleMatch, planOK func(account.Plan) bool) []job {
+	var (
+		jobs     []job
+		err      error
+		channels = map[uint64][]store.AlertChannel{}
+	)
 
 	for _, m := range matches {
 		plan := account.ParsePlan(m.Plan)
@@ -259,6 +269,12 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 		}
 	}
 
+	return jobs
+}
+
+// run delivers msg for every job, a few at a time, and returns when all
+// have been tried.
+func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID uint64, event string, key func(job) string) {
 	var (
 		wg  sync.WaitGroup
 		sem = make(chan struct{}, workers)
@@ -273,7 +289,7 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			d.deliver(ctx, j, msg, subjectID, event, extra)
+			d.deliver(ctx, j, msg, subjectID, event, key(j))
 		}(j)
 	}
 
@@ -283,10 +299,10 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 // deliver claims the delivery, sends it, and records the outcome. The claim
 // comes first: if the row already exists the alert was sent, or is being
 // sent, and nothing happens.
-func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID uint64, event string, extra []string) {
+func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID uint64, event, key string) {
 	id, fresh, err := d.repo.InsertDelivery(ctx, store.Delivery{
 		TeamID: j.match.TeamID, RuleID: j.match.RuleID, ChannelID: j.channel.ID, IncidentID: subjectID, Event: event,
-		DedupeKey: DedupeKey(j.match.RuleID, j.channel.ID, subjectID, event, extra...),
+		DedupeKey: key,
 	}, d.o.Now())
 	if err != nil {
 		d.o.Logger.Errorf("notify: claiming delivery: %v", err)
@@ -320,6 +336,26 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 		}
 	}
 
+	err = d.attempt(ctx, j.channel, msg)
+
+	outcome, text := store.DeliverySent, ""
+	if err != nil {
+		outcome, text = store.DeliveryFailed, safeError(err)
+		// A failure is also logged: it is the only sign an operator gets.
+		d.o.Logger.Errorf("notify: %s alert to %s channel %d of team %d failed: %s",
+			event, j.channel.Kind, j.channel.ID, j.match.TeamID, text)
+	}
+
+	if err := d.repo.FinishDelivery(rec, id, outcome, text, d.o.Now()); err != nil {
+		d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
+	}
+}
+
+// attempt sends msg, and tries once more after a pause when the failure is
+// one a second try can fix.
+func (d *Dispatcher) attempt(ctx context.Context, c store.AlertChannel, msg Message) error {
+	var err error
+
 	for i := 0; i < attempts; i++ {
 		if i > 0 {
 			select {
@@ -328,19 +364,12 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 			}
 		}
 
-		if err = d.send(ctx, j.channel, msg); err == nil || !retryable(err) {
+		if err = d.send(ctx, c, msg); err == nil || !retryable(err) {
 			break
 		}
 	}
 
-	outcome, text := store.DeliverySent, ""
-	if err != nil {
-		outcome, text = store.DeliveryFailed, safeError(err)
-	}
-
-	if err := d.repo.FinishDelivery(rec, id, outcome, text, d.o.Now()); err != nil {
-		d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
-	}
+	return err
 }
 
 // recording is the context an outcome is written under. The claim has spent
@@ -379,7 +408,7 @@ type endpoint struct {
 
 func (d *Dispatcher) send(ctx context.Context, c store.AlertChannel, msg Message) error {
 	if c.Kind == account.ChannelEmail {
-		return d.mail.Send(ctx, account.Message{To: c.Target, Subject: msg.Subject, Text: msg.Text})
+		return d.mail.Send(ctx, account.Message{To: c.Target, Subject: msg.Subject, Text: msg.Text, HTML: msg.HTML})
 	}
 
 	raw, err := d.cipher.Open(c.SecretEnc)

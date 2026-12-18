@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	stdhtml "html"
 	"net/http"
 	"slices"
 	"sort"
@@ -282,6 +283,10 @@ func TestDigestGoesToConfirmedSubscribersWithTheirOwnUnsubscribeLink(t *testing.
 
 		if strings.Count(m.Text, "/newsletter/unsubscribe?token=") != 1 || !strings.Contains(m.Text, "Unsubscribe: "+want+"\n") {
 			t.Errorf("%s: the mail does not carry its own unsubscribe link %s:\n%s", m.To, want, m.Text[len(body):])
+		}
+
+		if !strings.Contains(m.HTML, `href="`+stdhtml.EscapeString(want)+`"`) || !strings.Contains(m.HTML, ">Unsubscribe</a>") {
+			t.Errorf("%s: the HTML part does not carry its own unsubscribe link %s", m.To, want)
 		}
 
 		links[want] = true

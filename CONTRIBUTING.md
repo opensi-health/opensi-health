@@ -59,5 +59,7 @@ The suites that need MySQL and a browser are described under
 
 ## Licence
 
-By contributing you agree that your contribution is licensed under the
-[MIT licence](LICENSE).
+The project is source-available under the
+[PolyForm Noncommercial 1.0.0](LICENSE) licence. By submitting a
+contribution you agree that it may be distributed under the project's
+licence and under commercial licences offered by the maintainer.

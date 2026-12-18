@@ -5,6 +5,87 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.6 (2026-12-18)
+
+### Changed
+
+- **Licence:** from this release the code is under the PolyForm
+  Noncommercial 1.0.0 licence (free to self-host for non-commercial use;
+  commercial use needs a licence). Releases up to v0.1.5 stay under MIT.
+- **A model page says how many calls its speed figures come from.** The
+  speed section reads "from our N calls in the last 24 hours" (and how many
+  answered). A model called once in the window shows one time to first
+  token and one total time, not a p50 and a p95. A model called once a day
+  says in its header that a failed call is tried again after 5, 15 and 60
+  minutes.
+- **The monthly report counts what we call as measured by us,** as the home
+  page does: a provider whose models we called in the month is counted and
+  tagged M, even when the calls are too few to be its uptime figure. Its
+  uptime column still stays empty.
+- **The contribute page no longer offers sponsorship.** It offers API
+  credits and help with the code.
+- **A new API key or report token wraps in full** in the box that shows it
+  once, with the Copy button under it. On a phone the confirmation message
+  stays above the panel's buttons.
+- **Every email is a designed page** with a plain-text copy: a header, one
+  button with the link written out under it, and a footer with a link to
+  manage or stop it. Alerts show the service, a status chip, when it started
+  in UTC and the affected models.
+- **A sign-in link lands straight in the dashboard,** or on the page you
+  started from. The page it opens signs you in on its own; without
+  JavaScript it shows a Sign in button. The link still works once and
+  expires in 15 minutes.
+- **Joining a waitlist inside the dashboard happens in place:** one press,
+  a confirmation, and the button turns into "You're on the list".
+- **Form controls are restyled:** dropdowns open a styled list (with search
+  when it is long) that works with the keyboard, checkboxes, radios and
+  inputs have clear focus, hover, disabled and invalid states, a field that
+  is refused says why under itself, and a button shows it is working after
+  you press it.
+- **The dashboard and sign-in pages follow the device's dark mode.**
+- **`/waitlist` on its own** opens the pricing page instead of a missing
+  page.
+- **The Add alert dialog asks less.** An alert covers any problem by
+  default; one "Only serious problems" switch limits it to partial and major
+  outages. Status alerts are always on, and on Pro one box, "Also tell me
+  when a model's answers change", adds a drift alert for the picked services
+  we run drift checks on. Services you already have alerts for fold into
+  one "Already alerting" line.
+- **An outage already under way is alerted at once.** Adding an alert for
+  a service that has an open incident at its severity or worse now sends
+  one alert right away, marked "already in progress". Before, nothing came
+  until the incident changed. It is sent once per incident and channel,
+  even if the alert is removed and added again. Webhooks receive it as
+  `incident.ongoing`.
+- **Channels show whether alerts arrive.** Each channel on the Channels page
+  shows its last alert: delivered, failed with the reason (for example
+  "endpoint answered 404"), or nothing sent yet. A **Send test** button sends
+  a test alert at once, signed like a real one, and says whether it went
+  through. Failed deliveries are now also written to the server log.
+- **No team settings on one-seat plans.** Free and Pro have one seat, so
+  Settings no longer shows a Team tab, seat counts or an invite form, and the
+  sidebar names the account by its email address. A team on the Team plan,
+  or someone who already shares a team, sees them as before.
+- **Admin waitlist is one list.** Each feature not open yet is one row with
+  "Waiting" and "Not emailed yet" counts; the row opens in place to its
+  newest addresses, an **Export CSV** and an **Email them** link. Live
+  features and the Team plan are no longer listed, and an empty list says
+  "No one is waiting yet".
+
+### Added
+
+- **`KEEP_WARM`**: set it (for example `5m`) and the instance asks its own
+  `BASE_URL` for `/.well-known/alive` that often. A host that stops idle
+  instances then keeps this one running, so its checks go on and the first
+  visitor does not wait for a start. Off unless set; at least one minute.
+- **Manage subscription** on the Billing page: the team owner can change the
+  card or cancel the plan on Dodo Payments' own pages.
+
+### Fixed
+
+- **Sample data** (`opensi seed`) no longer probes a once-a-day model faster
+  during a burst, as the scheduler never does.
+
 ## v0.1.5 (2026-12-18)
 
 ### Changed

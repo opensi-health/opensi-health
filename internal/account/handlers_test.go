@@ -51,6 +51,7 @@ func newRenderer(t *testing.T) tmplRenderer {
 		"icon":     func(string) template.HTML { return "" },
 		"kindName": func(k string) string { return k },
 		"lower":    strings.ToLower,
+		"join":     strings.Join,
 		"dict": func(kv ...any) map[string]any {
 			m := map[string]any{}
 			for i := 0; i+1 < len(kv); i += 2 {
@@ -103,8 +104,13 @@ func (f *fakeAlerts) AddRule(_ context.Context, in RuleInput) error {
 	}
 
 	f.next++
+	kind := in.Kind
+	if kind == "" {
+		kind = store.RuleStatus
+	}
+
 	f.rules = append(f.rules, store.AlertRule{
-		ID: f.next, TeamID: in.TeamID, ServiceID: in.ServiceID, Kind: "status", MinSeverity: uint8(in.MinSeverity),
+		ID: f.next, TeamID: in.TeamID, ServiceID: in.ServiceID, Kind: kind, MinSeverity: uint8(in.MinSeverity),
 	})
 
 	return nil
@@ -300,7 +306,7 @@ func TestAppRequiresSignIn(t *testing.T) {
 	gets := map[string]gofr.Handler{"/app": r.h.Dashboard, "/app/billing/checkout": r.h.Checkout}
 	posts := map[string]gofr.Handler{
 		"/app/alerts": r.h.AlertAdd, "/app/alerts/1/delete": r.h.AlertDelete, "/app/channels": r.h.ChannelAdd,
-		"/app/channels/1/delete": r.h.ChannelDelete, "/app/keys": r.h.KeyAdd, "/app/keys/1/revoke": r.h.KeyRevoke,
+		"/app/channels/1/delete": r.h.ChannelDelete, "/app/channels/1/test": r.h.ChannelTest, "/app/keys": r.h.KeyAdd, "/app/keys/1/revoke": r.h.KeyRevoke,
 		"/app/probes": r.h.ProbeAdd, "/app/probes/1/delete": r.h.ProbeDelete, "/app/team/invite": r.h.TeamInvite,
 		"/app/team/switch": r.h.TeamSwitch, "/signout": r.h.Signout,
 	}
@@ -2450,5 +2456,221 @@ func TestSectionOf(t *testing.T) {
 		if got := sectionOf(path).Path; got != want {
 			t.Errorf("sectionOf(%q) = %q, want %q", path, got, want)
 		}
+	}
+}
+
+// The Add alert dialog: any problem by default, "Only serious problems" for
+// partial outages and worse, a drift box only for services drift checks run
+// on, and services already alerted folded into one line.
+func TestAddAlertDialog(t *testing.T) {
+	r := newHandlerRig(t, "https://health.example")
+	r.h.d.ServiceList = func() []ServiceRef {
+		return []ServiceRef{{ID: 7, Slug: "openai", Name: "OpenAI", Drift: true}, {ID: 8, Slug: "status-only", Name: "Status Only"}}
+	}
+	r.h.d.Services = func(slug string) (uint32, string, bool) {
+		switch slug {
+		case "openai":
+			return 7, "OpenAI", true
+		case "status-only":
+			return 8, "Status Only", true
+		}
+
+		return 0, "", false
+	}
+
+	cookie, s := r.signIn("ada@example.com")
+	_ = r.repo.SetTeamPlan(context.Background(), s.TeamID, "pro")
+
+	page := r.pages(cookie, "/app/alerts")
+	for _, gone := range []string{`name="min_severity"`, `name="kind"`, "Pick any number", "Alert me from"} {
+		if strings.Contains(page, gone) {
+			t.Errorf("the dialog still has %q", gone)
+		}
+	}
+
+	if !strings.Contains(page, `name="serious"`) || !strings.Contains(page, "Only serious problems") ||
+		!strings.Contains(page, `id="drift-box"`) || strings.Contains(page, "Already alerting") {
+		t.Fatal("the dialog lacks the serious toggle or the drift box, or shows an empty already line")
+	}
+
+	post := func(form url.Values) {
+		t.Helper()
+		form.Set("csrf", s.CSRF)
+
+		if _, err := r.req(r.h.AlertAdd, exchange(cookie, form), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Any problem, by default; the drift box adds a drift alert only where
+	// drift checks run.
+	post(url.Values{"service": {"openai", "status-only"}, "drift": {"1"}})
+
+	got := map[string]uint8{}
+	for _, rule := range r.alerts.rules {
+		got[fmt.Sprintf("%d/%s", rule.ServiceID, rule.Kind)] = rule.MinSeverity
+	}
+
+	want := map[string]uint8{"7/status": uint8(status.Degraded), "8/status": uint8(status.Degraded), "7/drift": uint8(status.Degraded)}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("rules = %v, want %v", got, want)
+	}
+
+	// Picked services leave the list and fold into one line.
+	page = r.pages(cookie, "/app/alerts")
+	if strings.Contains(page, `name="service" value="openai"`) || !strings.Contains(page, "Already alerting: 2") {
+		t.Error("services already alerted are still in the list, or not folded into one line")
+	}
+
+	// Only serious problems: partial outage and worse.
+	r.alerts.rules = nil
+	post(url.Values{"service": {"status-only"}, "serious": {"1"}})
+
+	if len(r.alerts.rules) != 1 || r.alerts.rules[0].MinSeverity != uint8(status.Partial) || r.alerts.rules[0].Kind != store.RuleStatus {
+		t.Fatalf("serious: rules = %+v", r.alerts.rules)
+	}
+
+	// Free has no drift alerts: no box, and a posted box adds none.
+	_ = r.repo.SetTeamPlan(context.Background(), s.TeamID, "free")
+	r.alerts.rules = nil
+
+	if page := r.pages(cookie, "/app/alerts"); strings.Contains(page, `id="drift-box"`) {
+		t.Error("Free sees the drift box")
+	}
+
+	post(url.Values{"service": {"openai"}, "drift": {"1"}})
+
+	if len(r.alerts.rules) != 1 || r.alerts.rules[0].Kind != store.RuleStatus {
+		t.Fatalf("Free with the drift box: rules = %+v", r.alerts.rules)
+	}
+}
+
+// Each channel shows how its last alert went, and a test can be sent to it
+// from the page: success says so, a failure says why.
+func TestChannelTestAndLastDelivery(t *testing.T) {
+	r := newHandlerRig(t, "https://health.example")
+	r.h.d.Alerts = scopedAlerts{fakeAlerts: r.alerts}
+
+	cookie, s := r.signIn("ada@example.com")
+	at := time.Date(2026, 12, 18, 11, 22, 0, 0, time.UTC)
+	r.alerts.channels = []store.AlertChannel{
+		{ID: 1, TeamID: s.TeamID, Kind: ChannelEmail, Target: "ada@example.com"},
+		{ID: 2, TeamID: s.TeamID, Kind: ChannelWebhook, Target: "hooks.example.com ••••wxyz",
+			LastStatus: store.DeliveryFailed, LastError: "endpoint answered 404", LastAt: at},
+		{ID: 3, TeamID: s.TeamID, Kind: ChannelSlack, Target: "hooks.slack.com ••••abcd", LastStatus: store.DeliverySent, LastAt: at},
+	}
+
+	// No sender: no button.
+	if page := r.pages(cookie, "/app/channels"); strings.Contains(page, "Send test") {
+		t.Fatal("a Send test button without anything to send it")
+	}
+
+	var tested []uint64
+
+	r.h.SetChannelTest(func(_ context.Context, team, id uint64) error {
+		if team != s.TeamID {
+			t.Errorf("test for team %d", team)
+		}
+
+		tested = append(tested, id)
+
+		switch id {
+		case 2:
+			return errors.New("endpoint answered 404")
+		case 1:
+			return httpx.TooMany("Wait a minute and try again.")
+		}
+
+		return nil
+	})
+
+	page := r.pages(cookie, "/app/channels")
+	for _, want := range []string{
+		"Last alert", "Nothing sent yet", "Failed 18 Dec 11:22 UTC", "endpoint answered 404", "Delivered 18 Dec 11:22 UTC",
+		`action="/app/channels/2/test"`, "Send test",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("channels page lacks %q", want)
+		}
+	}
+
+	post := func(id string) (any, error) {
+		ex := exchange(cookie, url.Values{"csrf": {s.CSRF}})
+		ex.Path = "/app/channels/" + id + "/test"
+
+		return r.req(r.h.ChannelTest, ex, id)
+	}
+
+	if out, err := post("3"); err != nil || location(t, out) != "/app/channels?msg=channel_tested" {
+		t.Fatalf("test to Slack: %v, %v", out, err)
+	}
+
+	out, err := post("2")
+	if statusOf(err) != http.StatusBadRequest || !strings.Contains(html(t, out), "The test did not go through: endpoint answered 404.") {
+		t.Fatalf("failed test: %v", err)
+	}
+
+	// A refusal is shown as it is worded.
+	out, err = post("1")
+	if statusOf(err) != http.StatusTooManyRequests || !strings.Contains(html(t, out), "Wait a minute and try again.") ||
+		strings.Contains(html(t, out), "did not go through") {
+		t.Fatalf("refused test: %v", err)
+	}
+
+	if _, err := post("abc"); statusOf(err) != http.StatusNotFound {
+		t.Fatalf("bad id: %v", err)
+	}
+
+	if !slices.Equal(tested, []uint64{3, 2, 1}) {
+		t.Fatalf("tested %v", tested)
+	}
+
+	if notices["channel_tested"] == "" {
+		t.Fatal("no notice for a sent test")
+	}
+}
+
+func TestAddingAStatusAlertReportsIt(t *testing.T) {
+	r := newHandlerRig(t, "https://health.example")
+	cookie, s := r.signIn("ada@example.com")
+
+	fail := map[string]error{}
+	r.h.d.Alerts = scopedAlerts{fakeAlerts: r.alerts, fail: fail}
+
+	type added struct {
+		team    uint64
+		service uint32
+	}
+
+	var got []added
+
+	r.h.SetStatusAlertAdded(func(_ context.Context, team uint64, service uint32) {
+		got = append(got, added{team, service})
+	})
+
+	// An add that fails is not reported.
+	fail["add channel"] = errors.New("database is down")
+
+	form := url.Values{"csrf": {s.CSRF}, "service": {"openai"}}
+	if _, err := r.req(r.h.AlertAdd, exchange(cookie, form), ""); err == nil || len(got) != 0 {
+		t.Fatalf("failed add: %v, reported %v", err, got)
+	}
+
+	delete(fail, "add channel")
+
+	if out, err := r.req(r.h.AlertAdd, exchange(cookie, form), ""); err != nil || location(t, out) != "/app?msg=alert_added" {
+		t.Fatalf("add: %v, %v", out, err)
+	}
+
+	if len(got) != 1 || got[0].team != s.TeamID || got[0].service != r.alerts.rules[0].ServiceID {
+		t.Fatalf("reported %v, want one for team %d and the alert's service", got, s.TeamID)
+	}
+
+	// A drift alert is not about an outage.
+	form.Set("kind", store.RuleDrift)
+	_, _ = r.req(r.h.AlertAdd, exchange(cookie, form), "")
+
+	if len(got) != 1 {
+		t.Fatalf("a drift alert was reported: %v", got)
 	}
 }

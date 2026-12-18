@@ -201,6 +201,17 @@ document.querySelectorAll('.combo').forEach(function (box) {
     var q = search.value.trim().toLowerCase();
     form.querySelectorAll('.popt').forEach(function (o) { o.style.display = o.getAttribute('data-name').indexOf(q) >= 0 ? '' : 'none'; });
   });
+  /* The drift box shows once a picked service has drift checks. */
+  var driftBox = document.getElementById('drift-box');
+  if (driftBox) {
+    var showDrift = function () {
+      var on = !!form.querySelector('.popt[data-drift] input:checked');
+      driftBox.hidden = !on;
+      if (!on) driftBox.querySelector('input').checked = false;
+    };
+    form.addEventListener('change', showDrift);
+    showDrift();
+  }
   var room = form.hasAttribute('data-room') ? parseInt(form.getAttribute('data-room'), 10) : -1;
   if (room < 0) return;
   form.addEventListener('change', function () {
@@ -212,4 +223,19 @@ document.querySelectorAll('.combo').forEach(function (box) {
     count.textContent = picked >= room ? 'That is the Free limit. Pro covers every service.' : 'You can add ' + (room - picked) + ' more on Free.';
   });
   form.dispatchEvent(new Event('change'));
+})();
+
+/* The page a sign-in link opens finishes signing in at once: it sends its
+   one form. Opening the link (a GET) uses nothing; this POST does. Without
+   JavaScript the form's button does the same. */
+(function () {
+  var f = document.getElementById('magic-confirm');
+  if (!f) return;
+  var b = f.querySelector('button[type="submit"]');
+  if (b) {
+    b.disabled = true; b.textContent = 'Signing you in…';
+    /* A send that never answers gives the button back. */
+    setTimeout(function () { b.disabled = false; b.textContent = 'Sign in'; }, 8000);
+  }
+  f.submit();
 })();

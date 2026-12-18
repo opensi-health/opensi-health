@@ -17,6 +17,9 @@
     outline: 2px solid #2F6B5E; outline-offset: 3px;
   }
   summary { list-style: none; cursor: pointer; }
+  /* Checkboxes and radios in the site's colour, at a size a finger finds. */
+  input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: #2F6B5E; cursor: pointer; }
+  input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: not-allowed; }
 
   /* A search box with its own list of suggestions (site.js). The ring is
      on the whole box, not on the text field inside it, and the browser's
@@ -99,7 +102,26 @@
   .periods:has(#period-month:checked) [data-period="year"] { display: none; }
   .btn-danger { @apply inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-major-bg bg-transparent px-4 text-[14px] text-major-fg no-underline; font-family: inherit; }
   .btn-danger:hover { @apply bg-major-bg; }
-  .input, .select { @apply min-h-[48px] w-full rounded-full border border-line bg-ground px-5 text-base text-ink; font-family: inherit; }
+  .input, .select { @apply min-h-[48px] w-full rounded-full border border-line bg-ground px-5 text-base text-ink; font-family: inherit; transition: border-color 120ms ease, box-shadow 120ms ease; }
+  .input::placeholder { @apply text-sub; opacity: .8; }
+  .input:hover:not(:focus):not(:disabled), .select:hover:not(:focus):not(:disabled) { @apply border-line-strong; }
+  .input:focus, .select:focus { @apply border-accent; outline: none; box-shadow: 0 0 0 3px rgba(47, 107, 94, 0.18); }
+  .input:disabled, .select:disabled { @apply cursor-not-allowed opacity-60; }
+  .input[aria-invalid="true"], .select[aria-invalid="true"] { @apply border-major-fg; }
+
+  /* A button whose form is on its way (static/ui.js): a spinner in its
+     place, and no second press. */
+  .btn, .btn-accent, .btn-ghost, .btn-danger { position: relative; --spin: #fff; }
+  .btn-ghost { --spin: #17262A; }
+  .btn-danger { --spin: currentColor; }
+  .btn:disabled, .btn-accent:disabled, .btn-ghost:disabled, .btn-danger:disabled { @apply cursor-not-allowed opacity-60; }
+  .btn[aria-busy="true"], .btn-accent[aria-busy="true"], .btn-ghost[aria-busy="true"] { color: transparent !important; opacity: 1; cursor: progress; pointer-events: none; }
+  .btn[aria-busy="true"]::after, .btn-accent[aria-busy="true"]::after, .btn-ghost[aria-busy="true"]::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px;
+    border-radius: 50%; border: 2px solid var(--spin); border-right-color: transparent; animation: btn-spin .7s linear infinite;
+  }
+  @keyframes btn-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .btn[aria-busy="true"]::after, .btn-accent[aria-busy="true"]::after, .btn-ghost[aria-busy="true"]::after { animation-duration: 2s; } }
   .label { @apply text-[13px] font-medium text-sub; }
   .field { @apply flex min-w-[220px] flex-1 flex-col gap-1.5; }
   .seg { @apply flex gap-1.5 rounded-full bg-ground p-1; }

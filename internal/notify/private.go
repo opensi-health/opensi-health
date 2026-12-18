@@ -8,8 +8,10 @@ import (
 	"strings"
 	"text/template"
 	"time"
+	"unicode"
 
 	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/notify/mailtpl"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
@@ -133,6 +135,7 @@ func privateMessage(a account.PrivateAlert, baseURL string, now time.Time) (Mess
 	return Message{
 		Subject: subject,
 		Text:    body + footer,
+		HTML:    mailtpl.Part(privateEmail(a.Failing, subject, v)),
 		Slack:   "*" + slackEscape(subject) + "*\n" + slackEscape(strings.TrimSpace(body)),
 		Discord: discordText(subject, body),
 		Payload: raw,
@@ -172,6 +175,47 @@ func (d *Dispatcher) HandlePrivate(ctx context.Context, a account.PrivateAlert) 
 			continue
 		}
 
-		d.deliver(ctx, job{match: store.RuleMatch{TeamID: a.TeamID, Plan: string(a.Plan)}, channel: c}, msg, a.TargetID, event, []string{since})
+		d.deliver(ctx, job{match: store.RuleMatch{TeamID: a.TeamID, Plan: string(a.Plan)}, channel: c}, msg, a.TargetID, event,
+			DedupeKey(0, c.ID, a.TargetID, event, since))
 	}
+}
+
+// privateEmail is the HTML part of an alert about a team's own check.
+func privateEmail(failing bool, subject string, v privateView) mailtpl.Email {
+	e := mailtpl.Email{
+		Heading: subject,
+		Button:  mailtpl.Link{Label: "Open your checks", URL: v.Manage},
+		Why:     "You get this because you added this check on OpenSI Health.",
+		Manage:  mailtpl.Link{Label: "Your checks and alert channels", URL: v.Manage},
+	}
+
+	on := ""
+	if v.Model != "" {
+		on = " on " + v.Model
+	}
+
+	if failing {
+		e.Chip = mailtpl.Chip{Label: "Failing", Slug: "major-outage"}
+		e.Preheader = "Last result: " + v.Reason + "."
+		e.Lead = []string{"Your own check \u201c" + v.Name + "\u201d" + on + " failed " + strconv.Itoa(v.Count) + " times in a row."}
+		e.Facts = []mailtpl.Fact{{Key: "Last result", Value: capital(v.Reason)}, {Key: "First failed", Value: v.Since}}
+		e.Secondary = mailtpl.Link{Label: "Is it the provider, or only your key? See every provider's status", URL: v.Status}
+	} else {
+		e.Chip = mailtpl.Chip{Label: "Recovered", Slug: "operational"}
+		e.Preheader = "It was failing for " + v.Lasted + "."
+		e.Lead = []string{"Your own check \u201c" + v.Name + "\u201d" + on + " passes again."}
+		e.Facts = []mailtpl.Fact{{Key: "Failing for", Value: v.Lasted}, {Key: "From", Value: v.Since}}
+	}
+
+	return e
+}
+
+// capital is s with its first letter in upper case.
+func capital(s string) string {
+	r := []rune(s)
+	if len(r) > 0 {
+		r[0] = unicode.ToUpper(r[0])
+	}
+
+	return string(r)
 }

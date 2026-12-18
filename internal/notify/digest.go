@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/notify/mailtpl"
+	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
@@ -157,5 +159,62 @@ func digestMessage(items []store.DigestItem, baseURL, upgrade string) account.Me
 		To:      items[0].To,
 		Subject: oneLine(fmt.Sprintf("OpenSI Health: %d %s today", len(items), noun)),
 		Text:    b.String(),
+		HTML:    mailtpl.Part(digestEmail(items, baseURL, upgrade, noun)),
 	}
+}
+
+// digestItem reads back one line that digestLine wrote.
+func digestItem(line string) mailtpl.Item {
+	head, link, _ := strings.Cut(line, "\n")
+	when, title, ok := strings.Cut(head, "  ")
+
+	if !ok {
+		when, title = "", head
+	}
+
+	it := mailtpl.Item{When: when, Title: title, URL: strings.TrimSpace(link)}
+
+	switch {
+	case strings.HasPrefix(title, "Resolved: "), strings.HasPrefix(title, "Recovered: "):
+		it.Chip = mailtpl.Chip{Label: "Resolved", Slug: "operational"}
+	case strings.HasSuffix(title, " is failing"):
+		it.Chip = mailtpl.Chip{Label: "Failing", Slug: status.Major.Slug()}
+	case strings.HasSuffix(title, status.Major.Label()):
+		it.Chip = mailtpl.Chip{Label: status.Major.Label(), Slug: status.Major.Slug()}
+	case strings.HasSuffix(title, status.Partial.Label()):
+		it.Chip = mailtpl.Chip{Label: status.Partial.Label(), Slug: status.Partial.Slug()}
+	case strings.HasSuffix(title, status.Degraded.Label()):
+		it.Chip = mailtpl.Chip{Label: status.Degraded.Label(), Slug: status.Degraded.Slug()}
+	}
+
+	return it
+}
+
+// digestEmail is the HTML part of a daily digest.
+func digestEmail(items []store.DigestItem, baseURL, upgrade, noun string) mailtpl.Email {
+	base := strings.TrimRight(baseURL, "/")
+
+	e := mailtpl.Email{
+		Preheader: fmt.Sprintf("%d %s since the last digest.", len(items), noun),
+		Heading:   fmt.Sprintf("Your %s today", noun),
+		Lead:      []string{"Every alert since the last digest, oldest first."},
+		Button:    mailtpl.Link{Label: "Open your dashboard", URL: base + "/app"},
+		Why:       "Your plan sends email alerts once a day. Slack, Discord and webhook alerts go out at once.",
+		Manage:    mailtpl.Link{Label: "Manage or turn off alerts", URL: base + "/app/alerts"},
+	}
+
+	for _, it := range items {
+		e.Items = append(e.Items, digestItem(it.Line))
+	}
+
+	if upgrade = oneLine(upgrade); upgrade != "" {
+		if i := strings.LastIndex(upgrade, ": http"); i > 0 {
+			e.Note = upgrade[:i] + "."
+			e.Secondary = mailtpl.Link{Label: "See the Pro plan", URL: upgrade[i+2:]}
+		} else {
+			e.Note = upgrade
+		}
+	}
+
+	return e
 }

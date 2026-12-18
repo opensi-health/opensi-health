@@ -76,6 +76,40 @@ func (s *Store) InsertWaitlist(ctx context.Context, email, feature, source, serv
 	return err
 }
 
+// WaitlistFeatures is which of features the address is on the list for,
+// whatever service each row names.
+func (s *Store) WaitlistFeatures(ctx context.Context, email string, features []string) (map[string]bool, error) {
+	on := map[string]bool{}
+	if len(features) == 0 {
+		return on, nil
+	}
+
+	args := make([]any, 0, len(features)+1)
+	args = append(args, email)
+
+	for _, f := range features {
+		args = append(args, f)
+	}
+
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT DISTINCT feature FROM waitlist WHERE email = ? AND feature IN (?`+strings.Repeat(", ?", len(features)-1)+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var f string
+		if err := rows.Scan(&f); err != nil {
+			return nil, err
+		}
+
+		on[f] = true
+	}
+
+	return on, rows.Err()
+}
+
 // WaitlistCounts is the size of every feature's list, by feature name.
 func (s *Store) WaitlistCounts(ctx context.Context) ([]WaitlistCount, error) {
 	rows, err := s.DB.QueryContext(ctx,

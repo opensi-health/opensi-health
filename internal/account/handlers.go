@@ -60,6 +60,8 @@ type ServiceRef struct {
 	ID   uint32
 	Slug string
 	Name string
+	// Drift: drift checks run on the service, so a drift alert can be set.
+	Drift bool
 	// Kind is how a check of the customer's own calls this service: the
 	// prober kind of its first model monitor. Empty when it has none, and
 	// then the service is not offered for such a check. BaseURL and Model
@@ -306,10 +308,16 @@ type Handlers struct {
 	Waitlist   *Waitlist
 	Digest     *Digest
 
-	d      Deps
-	caps   Capabilities
-	secure bool
-	admins map[string]bool
+	d Deps
+	// channelTest sends a channel's test alert; nil hides the button.
+	channelTest func(ctx context.Context, teamID, channelID uint64) error
+	// statusAlertAdded is told about each status alert added, so a service
+	// that already has an open incident is alerted about it now. It must
+	// not block.
+	statusAlertAdded func(ctx context.Context, teamID uint64, serviceID uint32)
+	caps             Capabilities
+	secure           bool
+	admins           map[string]bool
 }
 
 // NewHandlers wires the services.
@@ -384,6 +392,7 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.POST("/app/alerts/{id}/delete", h.tracked("alert_rule_deleted", h.AlertDelete))
 	app.POST("/app/channels", h.tracked("alert_channel_added", h.ChannelAdd))
 	app.POST("/app/channels/{id}/delete", h.ChannelDelete)
+	app.POST("/app/channels/{id}/test", h.ChannelTest)
 	app.POST("/app/keys", h.tracked("api_key_created", h.KeyAdd))
 	app.POST("/app/keys/{id}/revoke", h.KeyRevoke)
 	app.POST("/app/probes", h.tracked("private_probe_added", h.ProbeAdd))
@@ -395,6 +404,7 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.POST("/app/team/remove", h.TeamRemove)
 	app.POST("/app/team/leave", h.TeamLeave)
 	app.GET("/app/billing/checkout", h.tracked("checkout_started", h.Checkout))
+	app.POST("/app/billing/portal", h.BillingPortal)
 
 	// Addresses people type or guess for a part of the account lead to that
 	// part of the dashboard; /app sends a visitor with no session to sign in.
@@ -405,12 +415,14 @@ func (h *Handlers) Register(app *gofr.App) {
 	// The operators' view of the audit log. /admin itself belongs to the site.
 	app.GET("/admin/audit", h.AdminAudit)
 	app.GET("/admin/waitlist", h.AdminWaitlist)
+	app.GET("/admin/waitlist/export", h.AdminWaitlistExport)
 	app.GET("/admin/digest", h.AdminDigest)
 
 	// "Coming soon": the page and the form of every feature that is not
 	// connected yet.
 	app.GET("/waitlist", h.WaitlistPage)
 	app.POST("/waitlist", h.WaitlistJoin)
+	app.POST("/app/waitlist", h.AppWaitlistJoin)
 
 	app.POST("/webhooks/stripe", h.StripeWebhook)
 	app.POST("/webhooks/razorpay", h.RazorpayWebhook)
@@ -969,6 +981,7 @@ var notices = map[string]string{
 	"alert_deleted":   "Alert removed.",
 	"channel_added":   "Channel added.",
 	"channel_deleted": "Channel removed.",
+	"channel_tested":  "Test sent. It should be in your channel now.",
 	"key_revoked":     "API key revoked.",
 	"probe_added":     "Private probe added. The first result appears within a few minutes.",
 	"probe_deleted":   "Private probe removed.",
@@ -978,6 +991,7 @@ var notices = map[string]string{
 	"left":            "You left that team. You are now working in your own.",
 	"billing_ok":      "Thank you. Your plan updates as soon as the payment is confirmed.",
 	"billing_cancel":  "Checkout was cancelled. Nothing was charged.",
+	"waitlist_joined": "You’re on the list. We’ll email you once when it’s ready.",
 }
 
 type alertView struct {
@@ -995,12 +1009,41 @@ type pickView struct {
 	Slug, Name string
 	Status     *status.Status
 	Added      bool
+	Drift      bool // drift checks run on it
 }
 
 type channelView struct {
 	ID     uint64
 	Kind   string
 	Target string
+	// Last says how the latest alert or test to the channel went, Pill
+	// colours it, and LastError says why it failed.
+	Last      string
+	Pill      string
+	LastError string
+}
+
+// lastDelivery words a channel's latest delivery for the channel list.
+func lastDelivery(c store.AlertChannel) (text, pill string) {
+	at := ""
+	if !c.LastAt.IsZero() {
+		at = " " + c.LastAt.UTC().Format("2 Jan 15:04") + " UTC"
+	}
+
+	switch c.LastStatus {
+	case "":
+		return "Nothing sent yet", "pill-nodata"
+	case store.DeliverySent, store.DeliveryDigested:
+		return "Delivered" + at, "pill-ok"
+	case store.DeliveryFailed:
+		return "Failed" + at, "pill-major"
+	case store.DeliveryCapped:
+		return "Skipped" + at + ": the day's email limit was reached", "pill-degraded"
+	case store.DeliveryDigest:
+		return "Waiting for the daily email", "pill-nodata"
+	}
+
+	return "Sending", "pill-nodata"
 }
 
 type probeView struct {
@@ -1160,6 +1203,12 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		"InstantEmail":  InstantEmail(s.Plan),
 	}
 
+	// The waitlists this person is on, for the sections that offer one.
+	data["OnList"] = map[string]bool{}
+	if h.Waitlist != nil && (sec.Key == "checks" || sec.Key == "keys" || sec.Key == "billing") {
+		data["OnList"] = h.Waitlist.OnList(ctx, s.Email, FeatureProbes, FeatureAPI, FeaturePlanPro)
+	}
+
 	// A section that fails to load must not take the page down with it; the
 	// first such error is shown instead.
 	note := func(err error) {
@@ -1207,28 +1256,43 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 			data["LimitPct"] = min(100, len(covered)*100/max(lim.MaxAlertServices, 1))
 		}
 
+		// The picker lists the services with no status alert yet; the ones
+		// that have one fold into a single "Already alerting" line.
 		picks := make([]pickView, 0, len(services))
+		var already []string
+		anyDrift := false
 
 		for _, ref := range services {
-			v := pickView{Slug: ref.Slug, Name: ref.Name, Added: statusRule[ref.ID]}
+			if statusRule[ref.ID] {
+				already = append(already, ref.Name)
+
+				continue
+			}
+
+			v := pickView{Slug: ref.Slug, Name: ref.Name, Drift: ref.Drift}
 			if st, ok := h.officialNow(ref.ID); ok {
 				v.Status = &st
 			}
 
+			anyDrift = anyDrift || ref.Drift
 			picks = append(picks, v)
 		}
 
-		data["Picks"] = picks
+		data["Picks"], data["Already"] = picks, already
+		data["DriftBox"] = anyDrift && lim.DriftAlerts
 
 		chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
 		note(err)
 
 		views := make([]channelView, 0, len(chans))
 		for _, c := range chans {
-			views = append(views, channelView{ID: c.ID, Kind: c.Kind, Target: c.Target})
+			last, pill := lastDelivery(c)
+			views = append(views, channelView{ID: c.ID, Kind: c.Kind, Target: c.Target,
+				Last: last, Pill: pill, LastError: c.LastError})
 		}
 
 		data["Channels"] = views
+		data["CanTest"] = h.channelTest != nil
 	}
 
 	targets, err := h.Probes.List(ctx, s.TeamID)
@@ -1321,6 +1385,16 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		data["Teams"] = teams
 	}
 
+	// Free and Pro have one seat: no Team tab and no talk of a team, unless
+	// the visitor already shares a team (one bought on Team, or members kept
+	// after a downgrade).
+	showTeam := lim.Seats != 1 || len(teams) > 1 || len(rows) > 1
+	data["ShowTeam"] = showTeam
+
+	if !showTeam && data["Tab"] == "team" {
+		data["Tab"] = "profile"
+	}
+
 	if lim.SLAReports && h.d.SLA != nil {
 		data["SLA"] = h.d.SLA(ctx, s)
 	}
@@ -1404,6 +1478,7 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 		data["Subscription"] = map[string]string{
 			"Status": sub.Status, "Provider": sub.Provider, "Renews": day(sub.CurrentPeriodEnd),
 		}
+		data["Manage"] = s.Owner() && h.Billing.ManagesSubscription(sub)
 	}
 
 	// Dodo's test mode is for operators: they see a card that opens a
@@ -1548,9 +1623,71 @@ func (h *Handlers) addAlerts(ctx *gofr.Context, s *Session) (int, error) {
 	}
 
 	kind, sev := form.Get("kind"), status.Parse(form.Get("min_severity"))
+
+	// The dialog adds a status alert for any problem; "Only serious
+	// problems" makes it partial outages and worse. Its drift box adds a
+	// drift alert too, for the picked services drift checks run on.
+	withDrift := false
+
 	if kind == "" {
 		kind = store.RuleStatus
+		withDrift = form.Get("drift") != "" && LimitsFor(s.Plan).DriftAlerts
 	}
+
+	switch {
+	case form.Get("serious") != "":
+		sev = status.Partial
+	case sev < status.Degraded || sev > status.Major:
+		sev = status.Degraded // any problem
+	}
+
+	n, err := h.addRules(ctx, s, ids, kind, sev)
+	if err != nil || !withDrift {
+		return n, err
+	}
+
+	return n, h.addDrift(ctx, s, ids, sev)
+}
+
+// addDrift adds a drift alert for each of the services that drift checks
+// run on and that has none yet.
+func (h *Handlers) addDrift(ctx *gofr.Context, s *Session, ids []uint32, sev status.Status) error {
+	checked := map[uint32]bool{}
+
+	if h.d.ServiceList != nil {
+		for _, ref := range h.d.ServiceList() {
+			checked[ref.ID] = ref.Drift
+		}
+	}
+
+	rules, err := h.d.Alerts.Rules(ctx, s.TeamID)
+	if err != nil {
+		return err
+	}
+
+	have := map[uint32]bool{}
+
+	for _, r := range rules {
+		if r.Kind == store.RuleDrift {
+			have[r.ServiceID] = true
+		}
+	}
+
+	for _, id := range ids {
+		if !checked[id] || have[id] {
+			continue
+		}
+
+		if err := h.addAlert(ctx, s, id, store.RuleDrift, sev); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// addRules adds an alert of one kind for each service picked.
+func (h *Handlers) addRules(ctx *gofr.Context, s *Session, ids []uint32, kind string, sev status.Status) (int, error) {
 
 	// One service is added as it always was: a second alert of the same
 	// kind is refused. From a pick of several, a service that already has
@@ -1645,6 +1782,10 @@ func (h *Handlers) addAlert(ctx *gofr.Context, s *Session, id uint32, kind strin
 	if first {
 		chanID, hint := h.newChannel(ctx, s, nil)
 		h.audit(ctx, s, ActChannelAdd, targetChannel, chanID, hint, nil)
+	}
+
+	if kind == store.RuleStatus && h.statusAlertAdded != nil {
+		h.statusAlertAdded(ctx, s.TeamID, id)
 	}
 
 	return nil
@@ -1760,6 +1901,44 @@ func (h *Handlers) ChannelDelete(ctx *gofr.Context) (any, error) {
 	h.audit(ctx, s, ActChannelDelete, targetChannel, id, hint, err)
 
 	return h.done(ctx, s, "channel_deleted", err)
+}
+
+// ChannelTest is POST /app/channels/{id}/test: one test alert, sent now,
+// so a team can see the channel works without waiting for an outage.
+func (h *Handlers) ChannelTest(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	if h.d.Alerts == nil || h.channelTest == nil {
+		return h.done(ctx, s, "", errNoAlerts)
+	}
+
+	id, err := pathID(ctx)
+	if err == nil {
+		// A refusal is already worded for the page; anything else is why
+		// the endpoint did not take the test.
+		var refusal httpx.Error
+		if err = h.channelTest(ctx, s.TeamID, id); err != nil && !errors.As(err, &refusal) {
+			err = httpx.BadRequest("The test did not go through: " + strings.TrimSuffix(err.Error(), ".") + ".")
+		}
+	}
+
+	return h.done(ctx, s, "channel_tested", err)
+}
+
+// SetStatusAlertAdded sets what is told about each status alert added. The
+// dispatcher is in a package that imports this one, so it is set after
+// both are built.
+func (h *Handlers) SetStatusAlertAdded(f func(ctx context.Context, teamID uint64, serviceID uint32)) {
+	h.statusAlertAdded = f
+}
+
+// SetChannelTest sets what sends a channel's test alert. The dispatcher is
+// built after the handlers, so it is set here rather than in Deps.
+func (h *Handlers) SetChannelTest(f func(ctx context.Context, teamID, channelID uint64) error) {
+	h.channelTest = f
 }
 
 // ---- API keys ----
@@ -2084,12 +2263,7 @@ func (h *Handlers) invite(ctx context.Context, s *Session, rawEmail string) erro
 			"\", sign in and choose it under \"Your teams\" on your dashboard:"
 	}
 
-	return h.Mailer.Send(ctx, Message{
-		To:      email,
-		Subject: "You were added to " + s.TeamName + " on OpenSI Health",
-		Text: s.Email + " added you to the team \"" + s.TeamName + "\" on OpenSI Health.\n\n" +
-			how + "\n\n" + h.d.BaseURL + "/signin\n",
-	})
+	return h.Mailer.Send(ctx, inviteMail(email, s.Email, s.TeamName, how, h.d.BaseURL+"/signin"))
 }
 
 // TeamRemove is POST /app/team/remove: the owner takes back a seat. An owner
@@ -2259,6 +2433,29 @@ func (h *Handlers) Checkout(ctx *gofr.Context) (any, error) {
 	if err != nil {
 		if statusOf(err) == http.StatusInternalServerError {
 			h.d.Logger.Errorf("account: checkout: %v", err)
+
+			err = httpx.Error{Code: http.StatusBadGateway, Message: "The payment provider did not answer. Please try again."}
+		}
+
+		return h.dashboard(ctx, s, nil, err)
+	}
+
+	return redirect(to)
+}
+
+// BillingPortal is POST /app/billing/portal: it sends the owner to the
+// payment provider's own pages, where the card can be changed and the plan
+// cancelled.
+func (h *Handlers) BillingPortal(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	to, err := h.Billing.Portal(ctx, s)
+	if err != nil {
+		if statusOf(err) == http.StatusInternalServerError {
+			h.d.Logger.Errorf("account: billing portal: %v", err)
 
 			err = httpx.Error{Code: http.StatusBadGateway, Message: "The payment provider did not answer. Please try again."}
 		}

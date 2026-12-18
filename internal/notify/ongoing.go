@@ -1,0 +1,72 @@
+package notify
+
+import (
+	"context"
+
+	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/status"
+	"github.com/opensi-health/opensi-health/internal/store"
+)
+
+// Ongoing is the alert a team gets when it sets up an alert for a service
+// that already has an open incident: without it, nothing would be sent
+// until the incident changed. The incident package never emits it.
+const Ongoing incident.EventKind = "ongoing"
+
+// HandleOngoing tells one team about an incident that was already open when
+// the team added an alert for its service. It goes to the channels of the
+// team's matching status alert, once per incident and channel, however
+// often the alert is removed and added again. It returns when every
+// delivery has been tried.
+func (d *Dispatcher) HandleOngoing(ctx context.Context, teamID uint64, inc incident.Incident) {
+	// A recovering incident has no problem right now, and one of another
+	// product on the provider's page is not this service.
+	if !inc.Open() || inc.Current < status.Degraded || inc.Detail.Sample || inc.Detail.Other != "" {
+		return
+	}
+
+	matches, err := d.repo.MatchingRules(ctx, inc.ServiceID, store.RuleStatus, uint8(inc.Current))
+	if err != nil {
+		d.o.Logger.Errorf("notify: matching rules for service %d: %v", inc.ServiceID, err)
+
+		return
+	}
+
+	var mine []store.RuleMatch
+
+	for _, m := range matches {
+		if m.TeamID == teamID {
+			mine = append(mine, m)
+		}
+	}
+
+	if len(mine) == 0 {
+		return
+	}
+
+	msg, err := incidentMessage(incident.Event{Kind: Ongoing, At: d.o.Now(), Incident: inc},
+		d.o.IncidentURL(&inc), d.o.BaseURL, d.o.Now())
+	if err != nil {
+		d.o.Logger.Errorf("notify: incident %d: %v", inc.ID, err)
+
+		return
+	}
+
+	jobs := d.jobs(ctx, mine, func(account.Plan) bool { return true })
+
+	// One channel gets one such alert per incident, whichever rule led to it.
+	seen := map[uint64]bool{}
+	once := jobs[:0]
+
+	for _, j := range jobs {
+		if !seen[j.channel.ID] {
+			seen[j.channel.ID] = true
+			once = append(once, j)
+		}
+	}
+
+	d.run(ctx, once, msg, inc.ID, string(Ongoing), func(j job) string {
+		return DedupeKey(0, j.channel.ID, inc.ID, string(Ongoing))
+	})
+}

@@ -9,7 +9,7 @@
 <div class="dh"><h2 id="reveal-title">Copy it now</h2><a class="ib" href="?" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db">
 <p class="sub">{{.Reveal.Label}}</p>
-<div class="codebox"><pre>{{.Reveal.Value}}</pre><button class="bt" type="button" data-copy="">Copy</button></div>
+<div class="codebox key"><pre id="reveal-value">{{.Reveal.Value}}</pre><button class="bt" type="button" data-copy="">Copy</button></div>
 </div>
 <div class="df"><a class="bt bt-p" href="?">Done</a></div>
 </div>
@@ -73,9 +73,10 @@
 {{if .HasAlerts}}<div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a></div>{{end}}</div>
 {{if .HasAlerts}}
 <section class="pane" id="channels">
-{{if .Channels}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Type</th><th scope="col">Destination</th><th scope="col" class="r"><span class="sr">Remove</span></th></tr></thead><tbody>
+{{if .Channels}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Type</th><th scope="col">Destination</th><th scope="col">Last alert</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Channels}}<tr><td data-l="Type"><span class="svc">{{if eq .Kind "email"}}{{icon "mail"}}{{else}}{{icon "send"}}{{end}}{{kindName .Kind}}</span></td><td data-l="Destination" class="mono">{{.Target}}</td>
-<td class="r"><form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
+<td data-l="Last alert" class="last"><span class="pill {{.Pill}}">{{.Last}}</span>{{if .LastError}}<small class="why">{{.LastError}}</small>{{end}}</td>
+<td class="r"><div class="row-acts">{{if $.CanTest}}<form method="post" action="/app/channels/{{.ID}}/test" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Send a test alert to the {{kindName .Kind}} channel {{.Target}}">Send test</button></form>{{end}}<form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
 </tbody></table></div>
 {{else}}<div class="blank"><span class="ic">{{icon "send"}}</span><h3>No channels yet</h3><p>Your first alert adds your sign-in email. Add Slack, Discord or a webhook here.</p><div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a></div></div>{{end}}
 </section>
@@ -115,7 +116,7 @@
 <div class="rr"><span class="lbl">What you see</span><div class="cmp"><div class="rw"><span class="svc">Chat in production</span></div><div class="rw"><span class="sub">Your calls</span><span class="pill pill-operational"><i></i>Operational</span></div><div class="rw"><span class="sub">Official status</span><span class="pill pill-degraded"><i></i>Degraded</span></div><div class="rw"><span class="sub">Time</span><span class="mono">412 ms</span></div></div><span class="help">An example, not your data</span></div>
 </section>
 {{else}}
-<div class="ph"><div><h1>Your own calls</h1><p>Checks of the calls your app makes, beside the provider’s official status. Only your team sees them. When one fails three times in a row, your alert channels hear it once, and again when it passes. Your plan includes {{.ProbeLimit}}.</p></div>
+<div class="ph"><div><h1>Your own calls</h1><p>Checks of the calls your app makes, beside the provider’s official status. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them. When one fails three times in a row, your alert channels hear it once, and again when it passes. Your plan includes {{.ProbeLimit}}.</p></div>
 <div class="acts"><a class="bt bt-p" href="#add-check">{{icon "plus"}}Add check</a></div></div>
 <section class="pane" id="probes">
 {{if .Probes}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Check</th><th scope="col">Your calls</th><th scope="col">Official status</th><th scope="col">Time</th><th scope="col">Last result</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
@@ -226,7 +227,7 @@
 {{if ne .Renews "never"}}<dt>Paid through</dt><dd>{{.Renews}}</dd>{{end}}
 <dt>Payments by</dt><dd>{{.Provider}}</dd>
 <dt>Receipts</dt><dd>Sent by email after each payment</dd>
-</dl></section>
+</dl>{{if $.Manage}}<form method="post" action="/app/billing/portal" class="pane-f"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt" type="submit">Manage subscription</button><span class="help">Change the card or cancel the plan, on Dodo Payments.</span></form>{{end}}</section>
 {{end}}
 
 {{$buy := .Upgrades}}{{if .TestUpgrades}}{{$buy = .TestUpgrades}}{{end}}
@@ -246,17 +247,17 @@
 </section>
 {{end}}
 </div>
-{{if .TestUpgrades}}{{else if .PlansSoon}}<p class="help" id="plans-soon">Paid plans are coming soon. <a href="/waitlist?feature=plan_pro">Join the waitlist</a></p>
+{{if .TestUpgrades}}{{else if .PlansSoon}}<div class="help" id="plans-soon">Paid plans are coming soon.{{if .Pro}}{{else if index .OnList "plan_pro"}} <span class="pill pill-ok onlist"><i></i>You’re on the list</span> We’ll email you once when they’re ready.{{else}} <form method="post" action="/app/waitlist" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="feature" value="plan_pro"><input type="hidden" name="from" value="/app/billing"><button class="bt bt-s" type="submit">Join the waitlist</button></form>{{end}}</div>
 {{else if not .BillingOn}}<p class="help" id="billing-off">Billing is not configured on this server.</p>
 {{else if not .Owner}}<p class="help">Only the team owner can change the plan.</p>{{end}}
 {{end}}
 
 {{/* ---------------------------------------------------------------- settings */}}
 {{if eq .Section "settings"}}
-<div class="ph"><div><h1>Settings</h1><p>Your account and team.</p></div></div>
+<div class="ph"><div><h1>Settings</h1><p>{{if .ShowTeam}}Your account and team.{{else}}Your account.{{end}}</p></div></div>
 <nav class="tabs" aria-label="Settings">
 <a href="/app/settings"{{if eq .Tab "profile"}} aria-current="page"{{end}}>Profile</a>
-<a href="/app/settings?tab=team"{{if eq .Tab "team"}} aria-current="page"{{end}}>Team</a>
+{{if .ShowTeam}}<a href="/app/settings?tab=team"{{if eq .Tab "team"}} aria-current="page"{{end}}>Team</a>{{end}}
 {{if .ShowActivity}}<a href="/app/settings?tab=activity"{{if eq .Tab "activity"}} aria-current="page"{{end}}>Activity</a>{{end}}
 </nav>
 
@@ -264,7 +265,7 @@
 <section class="pane" id="profile"><dl class="dl">
 <dt>Email</dt><dd class="mono">{{.Session.Email}}</dd>
 <dt>Sign-in</dt><dd>Email link <span class="faint">(no password)</span></dd>
-<dt>Team</dt><dd>{{.Session.TeamName}}</dd>
+{{if .ShowTeam}}<dt>Team</dt><dd>{{.Session.TeamName}}</dd>{{end}}<dt>Plan</dt><dd>{{.PlanName}}</dd>
 <dt>Time zone</dt><dd>Times are shown in UTC</dd>
 </dl></section>
 <section class="pane"><div class="pane-h"><h2>Sign out</h2></div><div class="pane-b" style="flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap"><p class="sub">Signs you out on this device.</p><form method="post" action="/signout" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="bt bt-s">Sign out</button></form></div></section>
@@ -336,17 +337,13 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <fieldset class="fld" style="border:0;margin:0;padding:0"><legend class="lbl" style="margin-bottom:6px">Services</legend>
 <div class="picker"><label class="sr" for="pick-search">Search services</label><input class="in" id="pick-search" type="search" placeholder="Search {{len .Picks}} services" autocomplete="off" hidden>
-<div class="plist">{{range .Picks}}<label class="popt" data-name="{{lower .Name}}"{{if .Added}} aria-disabled="true"{{end}}><input type="checkbox" name="service" value="{{.Slug}}"{{if .Added}} checked disabled{{end}}><span class="svc">{{.Name}}</span>{{if .Added}}<span class="help">Added</span>{{else}}{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}{{end}}</label>
+<div class="plist">{{range .Picks}}<label class="popt" data-name="{{lower .Name}}"{{if .Drift}} data-drift=""{{end}}><input type="checkbox" name="service" value="{{.Slug}}"><span class="svc">{{.Name}}</span>{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}</label>
 {{end}}</div></div>
-<span class="help" id="pick-count" aria-live="polite">{{if .Limit}}{{if eq .Room 0}}That is the Free limit. Pro covers every service.{{else}}You can add {{.Room}} more on {{.PlanName}}.{{end}}{{else}}Pick any number.{{end}}</span>
+{{with .Already}}<details class="already"><summary>Already alerting: {{len .}}</summary><p class="help">{{join . ", "}}</p></details>{{end}}
+{{if .Limit}}<span class="help" id="pick-count" aria-live="polite">{{if eq .Room 0}}That is the Free limit. Pro covers every service.{{else}}You can add {{.Room}} more on {{.PlanName}}.{{end}}</span>{{end}}
 </fieldset>
-<fieldset class="fld" style="border:0;margin:0;padding:0"><legend class="lbl" style="margin-bottom:6px">Alert me from</legend><div class="radio">
-{{range $i, $s := .Severities}}<label class="ropt"><input type="radio" name="min_severity" value="{{$s.Slug}}"{{if eq $i 0}} checked{{end}}><span><b>{{if eq $i 0}}Degraded and worse{{else if eq $i 1}}Partial outage and worse{{else}}Major outage only{{end}}</b><small>{{if eq $i 0}}Every problem the provider posts.{{else if eq $i 1}}Skips slowdowns.{{else}}Only when it is down.{{end}}</small></span></label>
-{{end}}</div></fieldset>
-<fieldset class="fld" style="border:0;margin:0;padding:0"><legend class="lbl" style="margin-bottom:6px">Type</legend><div class="radio">
-<label class="ropt"><input type="radio" name="kind" value="status" checked><span><b>Status changes</b><small>From the provider’s official status page.</small></span></label>
-<label class="ropt"{{if not .CanDrift}} aria-disabled="true"{{end}}><input type="radio" name="kind" value="drift"{{if not .CanDrift}} disabled{{end}}><span><b>Model drift {{if not .CanDrift}}<span class="badge">Pro</span>{{end}}</b><small>When our scheduled runs see a model’s answers change.</small></span></label>
-</div></fieldset>
+<label class="tgl"><input type="checkbox" role="switch" name="serious" value="1"><span>Only serious problems</span></label>
+{{if .DriftBox}}<label class="tgl" id="drift-box"><input type="checkbox" name="drift" value="1"><span>Also tell me when a model’s answers change</span></label>{{end}}
 </div>
 <div class="df"><a class="bt bt-g" href="#">Cancel</a><button class="bt bt-p" type="submit">Add alert</button></div>
 </form>
@@ -354,5 +351,6 @@
 {{end}}
 
 {{define "pro-acts"}}{{$live := true}}{{with .D.Caps}}{{$live = .Live $.Feature}}{{end}}
-{{if not $live}}<p class="help">Paid plans are coming soon.</p>{{end}}
-<div class="acts">{{if $live}}<a class="bt bt-a" href="/app/billing">Upgrade to Pro</a>{{else}}<a class="bt bt-a" href="/waitlist?feature={{.Feature}}">Join the waitlist</a>{{end}}<a class="bt bt-g" href="/pricing">Compare plans</a></div>{{end}}
+{{$on := and (not $live) (index .D.OnList .Feature)}}
+{{if $on}}<p class="help">Paid plans are coming soon. We’ll email you once when they’re ready.</p>{{else if not $live}}<p class="help">Paid plans are coming soon.</p>{{end}}
+<div class="acts">{{if $live}}<a class="bt bt-a" href="/app/billing">Upgrade to Pro</a>{{else if $on}}<span class="pill pill-ok onlist"><i></i>You’re on the list</span>{{else}}<form method="post" action="/app/waitlist" class="inline"><input type="hidden" name="csrf" value="{{.D.CSRF}}"><input type="hidden" name="feature" value="{{.Feature}}"><input type="hidden" name="from" value="/app/{{.D.Section}}"><button class="bt bt-a" type="submit">Join the waitlist</button></form>{{end}}<a class="bt bt-g" href="/pricing">Compare plans</a></div>{{end}}

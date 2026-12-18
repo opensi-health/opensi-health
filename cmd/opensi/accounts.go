@@ -108,11 +108,33 @@ func (a *accounts) viewer(ctx *gofr.Context) web.Viewer {
 
 	admin := a.h.IsAdmin(s)
 
+	// A plan with one seat has no team to speak of: the sidebar names the
+	// account by its email address, unless the visitor shares a team (is in
+	// more than one, or kept members after a downgrade) and the name says
+	// which one they act in.
+	team := s.TeamName
+	if account.LimitsFor(s.Plan).Seats == 1 && a.solo(ctx, s) {
+		team = s.Email
+	}
+
 	return web.Viewer{
 		SignedIn: true, ID: account.DistinctID(s), Email: s.Email, Admin: admin, NoAds: !account.ShowAds(s.Plan), CSRF: s.CSRF,
-		Team: s.TeamName, Plan: account.Name(s.Plan), Pro: s.Plan != account.Free,
+		Team: team, Plan: account.Name(s.Plan), Pro: s.Plan != account.Free,
 		TestMode: admin && a.h.Billing != nil && a.h.Billing.DodoTesting(),
 	}
+}
+
+// solo reports whether the visitor is alone: in one team, its only member.
+// When either cannot be read, the team keeps its name.
+func (a *accounts) solo(ctx *gofr.Context, s *account.Session) bool {
+	teams, err := a.h.Auth.Teams(ctx, s)
+	if err != nil || len(teams) > 1 || a.st == nil || a.st.DB == nil {
+		return false
+	}
+
+	n, err := a.st.CountMembers(ctx, s.TeamID)
+
+	return err == nil && n <= 1
 }
 
 // upgradeLine is the line a free team's email alerts carry about Pro, or ""
@@ -181,9 +203,25 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 
 	d.Unwatched = func(slug string) bool { return web.ComingSoon(eng.Snapshot().Service(slug)) }
 	d.ServiceList = func() []account.ServiceRef {
+		b := holder.Get()
+
+		// A drift alert can be set for a service drift checks run on, or
+		// one that has drift scores already.
+		checked := drift.Services(b, s.getenv)
+
+		for _, v := range eng.Snapshot().Services {
+			for _, m := range v.Models {
+				if m.HasDrift {
+					checked[v.Def.ID] = true
+				}
+			}
+		}
+
 		var out []account.ServiceRef
-		for _, def := range holder.Get().Catalog.Services {
-			out = append(out, callable(def))
+		for _, def := range b.Catalog.Services {
+			ref := callable(def)
+			ref.Drift = checked[def.ID]
+			out = append(out, ref)
 		}
 
 		return out
@@ -220,6 +258,8 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
 	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)
 	a.h.Digest.Budget = a.disp.TakeEmail
+	a.h.SetChannelTest(a.disp.SendTest)
+	a.h.SetStatusAlertAdded(a.alertAdded)
 
 	// A customer's own check that fails three times in a row, or passes
 	// again, is told to the team. Sending talks to mail servers and
@@ -359,6 +399,38 @@ func (a *accounts) onIncident(ctx context.Context, ev incident.Event) {
 	}
 
 	go a.disp.HandleIncident(ctx, ev)
+}
+
+// alertAdded sends one alert about an incident that was already open on
+// the service when the team added an alert for it. Without it the team
+// would hear nothing until the incident changed.
+func (a *accounts) alertAdded(ctx context.Context, teamID uint64, serviceID uint32) {
+	if a.disp == nil || a.eng == nil {
+		return
+	}
+
+	inc, ok := openIncident(a.eng.Snapshot(), serviceID)
+	if !ok {
+		return
+	}
+
+	go a.disp.HandleOngoing(context.WithoutCancel(ctx), teamID, inc)
+}
+
+// openIncident is the open incident of a service on its own status, not a
+// sample and not another product's.
+func openIncident(s *engine.Snapshot, serviceID uint32) (incident.Incident, bool) {
+	if s == nil {
+		return incident.Incident{}, false
+	}
+
+	for _, inc := range s.Incidents {
+		if inc.ServiceID == serviceID && inc.Open() && !inc.Detail.Sample && inc.Detail.Other == "" {
+			return *inc, true
+		}
+	}
+
+	return incident.Incident{}, false
 }
 
 func (a *accounts) everyMinute(ctx *gofr.Context, now time.Time) {

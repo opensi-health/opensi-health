@@ -48,6 +48,7 @@
 {{end}}<script src="{{asset "htmx.min.js"}}" defer></script>
 <script src="{{asset "charts.js"}}" defer></script>
 <script src="{{asset "site.js"}}" defer></script>
+<script src="{{asset "ui.js"}}" defer></script>
 {{if .Consent}}<script src="{{asset "consent.js"}}"></script>
 {{end}}{{if .PostHogKey}}<script src="{{asset "pulse.js"}}" defer data-posthog-key="{{.PostHogKey}}" data-posthog-host="{{.PostHogHost}}" data-posthog-assets="{{.PostHogAssets}}"{{with .PostHogUI}} data-posthog-ui="{{.}}"{{end}}{{if .Viewer.SignedIn}} data-posthog-id="{{.Viewer.ID}}"{{end}}></script>{{end}}
 {{with .AhrefsKey}}<script src="https://analytics.ahrefs.com/analytics.js" data-key="{{.}}" async></script>{{end}}

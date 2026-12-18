@@ -172,18 +172,7 @@ func Due(b *config.Bundle, last map[uint32]time.Time, getenv func(string) string
 	var out []*catalog.Monitor
 
 	for _, m := range b.Catalog.Monitors {
-		if m.Mode != catalog.ModeInference || m.Provider != "" || !Supported(m.Kind) || !m.Keyed(getenv) {
-			continue
-		}
-
-		// A model whose checks are switched off is not called at all. One
-		// that is checked rarely still gets the eval set: the set has its
-		// own cadence, and whether it runs is the drift flag's to say.
-		if m.Off() {
-			continue
-		}
-
-		if s := b.Catalog.ServiceByID(m.ServiceID); s == nil || s.HideComparisons {
+		if !checked(b, m, getenv) {
 			continue
 		}
 
@@ -199,6 +188,43 @@ func Due(b *config.Bundle, last map[uint32]time.Time, getenv func(string) string
 	}
 
 	return out
+}
+
+// Services lists the services that have a model drift checks run on: the
+// ones a drift alert can be set for. None while the drift flag is off.
+func Services(b *config.Bundle, getenv func(string) string) map[uint32]bool {
+	out := map[uint32]bool{}
+
+	if !b.Cost.Flags.Drift {
+		return out
+	}
+
+	for _, m := range b.Catalog.Monitors {
+		if checked(b, m, getenv) {
+			out[m.ServiceID] = true
+		}
+	}
+
+	return out
+}
+
+// checked reports whether drift checks run on a model: keyed, direct (not
+// through a gateway), of a kind we can grade, and allowed to be compared.
+func checked(b *config.Bundle, m *catalog.Monitor, getenv func(string) string) bool {
+	if m.Mode != catalog.ModeInference || m.Provider != "" || !Supported(m.Kind) || !m.Keyed(getenv) {
+		return false
+	}
+
+	// A model whose checks are switched off is not called at all. One that
+	// is checked rarely still gets the eval set: the set has its own
+	// cadence, and whether it runs is the drift flag's to say.
+	if m.Off() {
+		return false
+	}
+
+	s := b.Catalog.ServiceByID(m.ServiceID)
+
+	return s != nil && !s.HideComparisons
 }
 
 // Score grades answers. It returns the 0..100 score and the per-prompt rows.

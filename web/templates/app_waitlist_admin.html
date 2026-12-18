@@ -1,27 +1,21 @@
 {{define "app_waitlist_admin"}}
-<div class="ph"><div><span class="over">Admin</span><h1>Waitlist</h1><p>Addresses left for a feature that is not connected yet, newest first, 50 a page. Times are UTC. Addresses are shown in full here and nowhere else. A row holds no IP address and no user agent.</p></div></div>
+<div class="ph"><div><span class="over">Admin</span><h1>Waitlist</h1><p>People waiting for a feature that is not open yet. Open a row to see its addresses, export them or write to them. Times are UTC.</p></div></div>
 
 {{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
 
-{{if .Counts}}
-<section class="pane" id="counts" aria-labelledby="counts-title">
-<div class="pane-h"><h2 id="counts-title">Per feature</h2></div>
-<div class="tw"><table class="t st"><thead><tr><th scope="col">Feature</th><th scope="col" class="n">On the list</th><th scope="col" class="n">Not yet told</th><th scope="col">State</th></tr></thead><tbody>
-{{range .Counts}}<tr><td data-l="Feature"><a href="/admin/waitlist?feature={{.Key}}">{{.Name}}</a></td><td data-l="On the list" class="n">{{.Total}}</td><td data-l="Not yet told" class="n">{{.Waiting}}</td>
-<td data-l="State">{{if .Live}}<span class="pill pill-ok"><i></i>Live</span>{{else}}<span class="pill pill-no-data"><i></i>Coming soon</span>{{end}}{{if .Stuck}} <span class="sub">{{.Stuck}} claimed, not sent</span>{{end}}</td></tr>{{end}}
+{{if .Lists}}
+<section class="pane wls" id="lists" aria-label="Waiting lists">
+<div class="wl-head" aria-hidden="true"><span>Feature</span><span class="n">Waiting</span><span class="n">Not emailed yet</span><span></span></div>
+{{range .Lists}}<details class="wl" id="wl-{{.Key}}"{{if eq .Key $.Feature}} open{{end}}>
+<summary><span class="nm"><b>{{.Name}}</b><span class="pill pill-nodata">Coming soon</span></span><span class="n" data-l="Waiting">{{.Total}}</span><span class="n" data-l="Not emailed yet">{{.Waiting}}</span><span class="chev">{{icon "chevron"}}</span></summary>
+<div class="wl-b">
+<div class="acts"><a class="bt bt-s" href="/admin/waitlist/export?feature={{.Key}}" download="waitlist-{{.Key}}.csv">Export CSV</a>{{if .Mailto}}<a class="bt bt-p" href="{{.Mailto}}">Email them</a>{{else if .Waiting}}<span class="help">Too many for one email link: use the export.</span>{{end}}</div>
+<div class="tw"><table class="t st"><thead><tr><th scope="col">Address</th><th scope="col">Joined (UTC)</th><th scope="col">Service</th><th scope="col">From page</th><th scope="col" class="n">Times asked</th><th scope="col">Emailed</th></tr></thead><tbody>
+{{range .Rows}}<tr><td data-l="Address" class="mono">{{.Email}}</td><td data-l="Joined" class="sub">{{.Joined}}</td><td data-l="Service" class="mono">{{or .Service "—"}}</td><td data-l="From page" class="mono">{{.Source}}</td><td data-l="Times asked" class="n">{{.Asks}}</td><td data-l="Emailed" class="sub">{{if .Notified}}{{.Notified}}{{else}}Not yet{{end}}</td></tr>{{end}}
 </tbody></table></div>
+{{if .More}}<p class="help">The newest {{len .Rows}} are shown. The export has all {{.Total}}.</p>{{end}}
+</div>
+</details>{{end}}
 </section>
-{{end}}
-
-<section class="pane" id="rows" aria-labelledby="rows-title">
-<div class="pane-h"><h2 id="rows-title">Addresses</h2>
-<form method="get" action="/admin/waitlist" class="chips" style="align-items:center"><label class="sr" for="waitlist-feature">Feature</label>
-<select class="in" id="waitlist-feature" name="feature" style="width:auto"><option value="">All features</option>{{range .Features}}<option value="{{.Key}}"{{if eq .Key $.Feature}} selected{{end}}>{{.Name}}</option>{{end}}</select>
-<button class="bt bt-s" type="submit">Apply</button></form></div>
-{{if .Rows}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Address</th><th scope="col">Joined (UTC)</th><th scope="col">Feature</th><th scope="col">Service</th><th scope="col">From page</th><th scope="col" class="n">Times asked</th><th scope="col">Told</th></tr></thead><tbody>
-{{range .Rows}}<tr><td data-l="Address" class="mono">{{.Email}}</td><td data-l="Joined" class="sub">{{.Joined}}</td><td data-l="Feature">{{.Feature}}</td><td data-l="Service" class="mono">{{.Service}}</td><td data-l="From page" class="mono">{{.Source}}</td><td data-l="Times asked" class="n">{{.Asks}}</td><td data-l="Told" class="sub">{{if .Notified}}{{.Notified}}{{else}}not yet{{end}}</td></tr>{{end}}
-</tbody></table></div>
-{{else if not .Error}}<div class="blank"><span class="ic">{{icon "list"}}</span><h3>Nobody is on {{if .Feature}}this list{{else}}the waitlist{{end}}</h3><p>An address appears here when someone asks for a feature that is not on yet.</p></div>{{end}}
-{{if .Older}}<div class="pane-f"><span></span><a class="bt bt-s" href="{{.Older}}">Older</a></div>{{end}}
-</section>
+{{else if not .Error}}<section class="pane"><div class="blank"><span class="ic">{{icon "list"}}</span><h3>No one is waiting yet</h3><p>A feature appears here when someone asks for it before it is open.</p></div></section>{{end}}
 {{end}}

@@ -93,8 +93,8 @@ type Viewer struct {
 	Admin    bool
 	NoAds    bool
 	CSRF     string
-	// Team and Plan are the team the visitor is acting in and its plan's
-	// name; Pro is set when that plan has the Pro features. The sidebar of
+	// Team and Plan are the team the visitor is acting in (its owner's
+	// email on a one-seat plan) and its plan's name; Pro is set when that plan has the Pro features. The sidebar of
 	// the signed-in pages shows them.
 	Team string
 	Plan string

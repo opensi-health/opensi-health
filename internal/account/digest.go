@@ -494,7 +494,8 @@ func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err e
 				return sent, nil
 			}
 
-			if err := d.mail.Send(ctx, Message{To: r.Email, Subject: subject, Text: body + footer(link)}); err != nil {
+			if err := d.mail.Send(ctx, Message{To: r.Email, Subject: subject, Text: body + footer(link),
+				HTML: DigestHTML(f, d.baseURL, link)}); err != nil {
 				d.log.Errorf("weekly email to %s was not sent and will be tried again: %v", MaskEmail(r.Email), err)
 
 				if rerr := d.repo.ReleaseDigest(context.WithoutCancel(ctx), r.ID, week); rerr != nil {

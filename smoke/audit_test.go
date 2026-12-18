@@ -90,7 +90,7 @@ func TestAuditLogActivity(t *testing.T) {
 
 	p.goTo("/app/alerts#add-alert")
 	p.click("/app/alerts Add alert: pick "+s.slug, `#add-alert label.popt:has(input[name="service"][value="`+s.slug+`"])`)
-	p.click("/app/alerts Add alert: Major outage only", `#add-alert label.ropt:has(input[name="min_severity"][value="major-outage"])`)
+	p.click("/app/alerts Add alert: Only serious problems", `#add-alert label.tgl:has(input[name="serious"])`)
 
 	service := p.str(`document.querySelector('#add-alert input[name="service"][value="` + s.slug + `"]').closest(".popt").querySelector(".svc").textContent`)
 
@@ -271,12 +271,12 @@ func TestAuditLogActivity(t *testing.T) {
 	z.clean("/app as another customer")
 
 	// ---- the operators' page ----
-	// Signed out: the sign-in page.
+	// Signed out: the sign-in page, which brings the operator back here.
 	out := open(t)
 	out.see("/admin/audit signed out", out.goTo("/admin/audit"), 200, "Sign in")
 
-	if out.location() != "/signin" {
-		failf(t, "/admin/audit signed out: at %s, want /signin", out.location())
+	if out.location() != "/signin?next=%2Fadmin%2Faudit" {
+		failf(t, "/admin/audit signed out: at %s, want /signin?next=%%2Fadmin%%2Faudit", out.location())
 	}
 
 	// Signed in, not an operator, the team's owner included: the 404 page.

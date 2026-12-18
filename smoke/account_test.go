@@ -114,15 +114,9 @@ func TestSignInAndOneTimeLink(t *testing.T) {
 
 	link := p.requestLink(addr)
 
-	// A work mail system opens every link in a message before the person
-	// does. Its visit, in a browser of its own, must leave the link working.
-	scanner := open(t)
-	scanner.openLink(addr, link)
-	scanner.goTo("/app")
-
-	if scanner.location() != "/signin" {
-		failf(t, "magic link opened by a mail scanner: it signed the scanner in (at %s)", scanner.location())
-	}
+	// A work mail system fetches every link in a message before the person
+	// does. Its fetch must sign nobody in and leave the link working.
+	openLink(t, addr, link)
 
 	p.useLink(addr, link)
 	p.clean("sign in")
@@ -224,12 +218,13 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	p.signIn(addr)
 
-	// The owner's seat is neither given up nor taken away: its cell in the
-	// seat column says it is you.
+	// Free has one seat: Settings has no Team tab and does not talk of a
+	// team or seats, and the Team tab's address shows the profile.
 	p.goTo("/app/settings?tab=team")
 
-	if got := p.rows("#team"); len(got) != 1 || got[0] != addr+" owner You" {
-		failf(t, "/app/settings team: the members are %q, want only %q as owner", got, addr)
+	if p.has("#team") || p.has(`a[href="/app/settings?tab=team"]`) || !p.has("#profile") ||
+		strings.Contains(p.text("main"), "seat") || strings.Contains(p.text(".side .ws"), "team") {
+		failf(t, "/app/settings on Free: shows a team: %q", firstLine(p.text("main")))
 	}
 
 	// --- alerts: add, listed, duplicate, limit, delete ---
@@ -242,7 +237,7 @@ func TestFreePlanDashboard(t *testing.T) {
 			p.click("/app/alerts Add alert: pick "+slug, `#add-alert label.popt:has(input[name="service"][value="`+slug+`"])`)
 		}
 
-		p.click("/app/alerts Add alert: Major outage only", `#add-alert label.ropt:has(input[name="min_severity"][value="major-outage"])`)
+		p.click("/app/alerts Add alert: Only serious problems", `#add-alert label.tgl:has(input[name="serious"])`)
 		p.submit("/app/alerts Add alert ("+strings.Join(slugs, ", ")+")", `#alert-form button[type="submit"]`, wantStatus)
 	}
 
@@ -260,8 +255,8 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app/alerts Add alert: at %s with notice %q, want /app/alerts and \"Alert added.\"", p.location(), p.notice())
 	}
 
-	if got := p.rows("#alerts"); len(got) != 1 || !strings.HasPrefix(got[0], name+" ") || !strings.HasSuffix(got[0], " Major outage and worse Status changes") {
-		failf(t, "/app/alerts Add alert: the alerts are %q, want one row for %s from a major outage", got, name)
+	if got := p.rows("#alerts"); len(got) != 1 || !strings.HasPrefix(got[0], name+" ") || !strings.HasSuffix(got[0], " Partial outage and worse Status changes") {
+		failf(t, "/app/alerts Add alert: the alerts are %q, want one row for %s from a partial outage", got, name)
 	}
 
 	p.clean("/app/alerts Add alert")
@@ -269,16 +264,16 @@ func TestFreePlanDashboard(t *testing.T) {
 	// The first alert adds the email channel, as the page promises.
 	p.goTo("/app/channels")
 
-	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr {
+	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr+" Nothing sent yet Send test" {
 		failf(t, "/app/channels after the first alert: the channels are %q, want the visitor's own address", got)
 	}
 
-	// A service that has its alert cannot be picked again, and the form
-	// sent anyway is refused.
+	// A service that has its alert leaves the list for one folded "Already
+	// alerting" line, and the form sent anyway is refused.
 	p.goTo("/app/alerts#add-alert")
 
-	if !p.is(`document.querySelector('#add-alert input[name="service"][value="` + s.slug + `"]').disabled`) {
-		failf(t, "/app/alerts Add alert: %s, which has its alert, can be picked again", s.slug)
+	if p.has(`#add-alert input[name="service"][value="`+s.slug+`"]`) || !strings.Contains(p.text(`#add-alert details.already summary`), "Already alerting: 1") {
+		failf(t, "/app/alerts Add alert: %s, which has its alert, is still in the list or not folded into the Already alerting line", s.slug)
 	}
 
 	p.refused("/app/alerts Add alert, same again", "/app/alerts", url.Values{"service": {s.slug}, "min_severity": {"major-outage"}}, "You already have that alert")
@@ -332,8 +327,7 @@ func TestFreePlanDashboard(t *testing.T) {
 		}
 	}
 
-	if !p.is(`document.querySelector('#add-alert input[name="kind"][value="drift"]').disabled`) ||
-		!strings.Contains(p.text(`#add-alert label.ropt:has(input[value="drift"])`), "Pro") {
+	if p.has(`#drift-box`) {
 		failf(t, "/app/alerts Add alert: drift alerts should be offered only on Pro")
 	}
 
@@ -342,7 +336,21 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	// --- channels: delete, add, duplicate ---
 	p.goTo("/app/channels")
-	p.submit("/app/channels channel row: Remove", `#channels tbody tr:first-child form button[type="submit"]`, 200)
+
+	if got := p.text(`#channels tbody tr:first-child td[data-l="Last alert"]`); !strings.Contains(got, "Nothing sent yet") {
+		failf(t, "/app/channels channel row: last alert %q, want Nothing sent yet", got)
+	}
+
+	// A test goes out at once and the row says it was delivered. The smoke
+	// server sends no mail: its mailer only writes to the log.
+	p.submit("/app/channels channel row: Send test", `#channels tbody tr:first-child form[action$="/test"] button`, 200)
+
+	if p.landed() != "/app/channels" || p.notice() != "Test sent. It should be in your channel now." ||
+		!strings.Contains(p.text(`#channels tbody tr:first-child td[data-l="Last alert"]`), "Delivered") {
+		failf(t, "/app/channels Send test: at %s, notice %q, row %q", p.location(), p.notice(), p.rows("#channels"))
+	}
+
+	p.submit("/app/channels channel row: Remove", `#channels tbody tr:first-child form[action$="/delete"] button[type="submit"]`, 200)
 
 	if p.landed() != "/app/channels" || p.notice() != "Channel removed." || len(p.rows("#channels")) != 0 || !strings.Contains(p.text("#channels"), "No channels yet") {
 		failf(t, "/app/channels Remove channel: at %s, notice %q, rows %q", p.location(), p.notice(), p.rows("#channels"))
@@ -363,7 +371,7 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app/channels Add channel: at %s with notice %q", p.location(), p.notice())
 	}
 
-	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr {
+	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr+" Nothing sent yet Send test" {
 		failf(t, "/app/channels Add channel: the channels are %q, want email to %s", got, addr)
 	}
 
@@ -384,7 +392,6 @@ func TestFreePlanDashboard(t *testing.T) {
 	for _, gate := range []struct{ path, section, want string }{
 		{"/app/checks", "#probes", "5 checks on Pro."},
 		{"/app/keys", "#keys", "10,000 calls a month on Pro."},
-		{"/app/settings?tab=team", "#team", "Your plan includes 1 seat."},
 		{"/app/billing", "main", "Billing is not configured"},
 	} {
 		p.goTo(gate.path)
@@ -402,20 +409,9 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app on Free: shows the SLA reports, which Free does not include")
 	}
 
-	p.goTo("/app/settings?tab=team")
-
-	if !strings.Contains(p.text("main"), "Your plan has one seat.") {
-		failf(t, "/app/settings team on Free: does not say the plan has one seat")
-	}
-
 	p.refused("/app API key on Free", "/app/keys", url.Values{"name": {"ci"}}, "does not include API keys")
 	p.refused("/app private probe on Free", "/app/probes", url.Values{"name": {"p"}, "kind": {"http"}, "base_url": {"https://127.0.0.1/"}}, "does not include private probes")
 	p.refused("/app team invite on Free", "/app/team/invite", url.Values{"email": {email("invitee")}}, "The Free plan has a single seat. Contact us for more seats.")
-
-	if got := p.text("#team"); strings.Contains(got, "1 seats") {
-		p.run("show the team section", waitFor, script(`document.querySelector("#team").scrollIntoView()`))
-		bug(t, "/app team section on the Free and Pro plans reads \"Your plan includes 1 seats.\"; one seat is singular")
-	}
 
 	if p.goTo("/app/keys"); len(p.rows("#keys")) != 0 {
 		failf(t, "/app/keys: refused requests left API keys behind: %q", p.rows("#keys"))
@@ -681,16 +677,33 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	// --- drift alerts come with Pro ---
 	p.goTo("/app/alerts#add-alert")
 
-	if got := p.text("#pick-count"); got != "Pick any number." {
-		failf(t, "/app/alerts Add alert on Pro: the picker says %q, want no limit", got)
+	if p.has("#pick-count") {
+		failf(t, "/app/alerts Add alert on Pro: the picker shows a limit: %q", p.text("#pick-count"))
+	}
+
+	// The drift box shows once a service drift checks run on is picked.
+	if p.is(`!document.getElementById("drift-box").hidden`) {
+		failf(t, "/app/alerts Add alert on Pro: the drift box shows before a service is picked")
 	}
 
 	p.click("/app/alerts Add alert: pick "+s.slug, `#add-alert label.popt:has(input[name="service"][value="`+s.slug+`"])`)
-	p.click("/app/alerts Add alert: Model drift", `#add-alert label.ropt:has(input[name="kind"][value="drift"])`)
-	p.submit("/app/alerts Add drift alert", `#alert-form button[type="submit"]`, 200)
+	p.click("/app/alerts Add alert: Also tell me when a model's answers change", `#drift-box`)
+	p.submit("/app/alerts Add alert with drift", `#alert-form button[type="submit"]`, 200)
 
-	if got := p.rows("#alerts"); len(got) != 1 || !strings.HasSuffix(got[0], " Model drift") {
-		failf(t, "/app/alerts Add drift alert on Pro: the alerts are %q", got)
+	got := p.rows("#alerts")
+	drifts, statuses := 0, 0
+
+	for _, r := range got {
+		switch {
+		case strings.HasSuffix(r, " Model drift"):
+			drifts++
+		case strings.HasSuffix(r, " Status changes"):
+			statuses++
+		}
+	}
+
+	if drifts != 1 || statuses < 1 {
+		failf(t, "/app/alerts Add alert with drift on Pro: the alerts are %q, want a status alert and a drift alert", got)
 	}
 
 	// --- webhook and Slack channels: only the refusals. A channel that was
@@ -923,6 +936,7 @@ func TestFormsNeedTheirToken(t *testing.T) {
 	stranger.signIn(email("csrf-other"))
 	foreign := stranger.csrf()
 
+	invitee := email("csrf-invitee")
 	forms := map[string]url.Values{
 		"/app/alerts":            {"service": {s.slug}, "kind": {"status"}, "min_severity": {"degraded"}},
 		"/app/alerts/1/delete":   {},
@@ -933,7 +947,7 @@ func TestFormsNeedTheirToken(t *testing.T) {
 		"/app/keys/1/revoke":     {},
 		"/app/probes":            {"name": {"p"}, "kind": {"http"}, "base_url": {"https://127.0.0.1/"}},
 		"/app/probes/1/delete":   {},
-		"/app/team/invite":       {"email": {email("csrf-invitee")}},
+		"/app/team/invite":       {"email": {invitee}},
 		"/signout":               {},
 	}
 
@@ -982,8 +996,14 @@ func TestFormsNeedTheirToken(t *testing.T) {
 		created += len(p.rows(section))
 	}
 
-	if p.goTo("/app/settings?tab=team"); created != 0 || len(p.rows("#team")) != 1 {
-		failf(t, "/app after the refused POSTs: %d alerts, channels, keys or checks were created; team %q", created, p.rows("#team"))
+	if created != 0 {
+		failf(t, "/app after the refused POSTs: %d alerts, channels, keys or checks were created", created)
+	}
+
+	// Free has no Team tab to look at: an invite that got through would be
+	// a user for the invited address, so that is looked for where it is kept.
+	if n := smokeSQL(t, `SELECT COUNT(*) FROM users WHERE email = '`+invitee+`'`); n != "0" {
+		failf(t, "/app after the refused POSTs: the invite created %s users", n)
 	}
 
 	// The same through the page: the token is taken out of a form, the button is clicked.
