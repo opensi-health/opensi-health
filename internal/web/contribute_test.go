@@ -22,7 +22,7 @@ func TestContributePageExplainsAndAsks(t *testing.T) {
 	for _, want := range []string{
 		`<form method="post" action="/contribute/send"`, `name="kind"`, `value="tokens"`, `value="code"`,
 		`name="email"`, `name="provider"`, `name="note"`,
-		"Source-available: free to self-host for non-commercial use under the PolyForm Noncommercial 1.0.0 licence", "aryan@opensi.health", "never changes a status", "Do not put a key in this form",
+		"Source-available: free to self-host for non-commercial use under the <a href=\"https://polyformproject.org/licenses/noncommercial/1.0.0/\" rel=\"noopener\">PolyForm Noncommercial 1.0.0</a> licence", "contact <a href=\"mailto:aryan@opensi.health\">aryan@opensi.health</a>", "never changes a status", "Do not put a key in this form",
 		// The code is public now: the page links to its one repository and
 		// says nothing about a repository yet to open.
 		`href="https://github.com/opensi-health/opensi-health"`,

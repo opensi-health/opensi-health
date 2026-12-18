@@ -67,7 +67,7 @@ func TestReportFormSaysItIsTheWeeklyEmail(t *testing.T) {
 	soon := with(t, w, capsNone, h, params)
 	block := squeeze(soon[strings.Index(soon, `id="report-email"`):strings.Index(soon, "</main>")])
 
-	if !strings.Contains(block, "The report is sent with the weekly email.") {
+	if !strings.Contains(block, "The report comes once a month, in the weekly email.") {
 		t.Errorf("%s: the block beside the form does not say the report comes with the weekly email: %q", path, block)
 	}
 }

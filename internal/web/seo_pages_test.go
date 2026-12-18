@@ -1058,6 +1058,20 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 		t.Errorf("haiku speed: want %q and no figure: %q", want, speed)
 	}
 
+	// No p95 figure, so the first-token chart draws no p95 line and its
+	// legend names none.
+	if ttft := meta(page(t, w, "/status/anthropic/"+hm.Slug), `(?s)(<section id="ttft".*?</section>)`); ttft != "" {
+		if strings.Contains(visible(ttft), "p95") || strings.Count(ttft, "<polyline") > 1 {
+			t.Errorf("haiku chart: p95 drawn or named under the minimum sample: %q", visible(ttft))
+		}
+	} else {
+		t.Error("haiku: no first-token chart in the fixture to check")
+	}
+
+	if ttft := meta(page(t, w, "/status/openai/"+m.Slug), `(?s)(<section id="ttft".*?</section>)`); !strings.Contains(visible(ttft), "p95") || strings.Count(ttft, "<polyline") != 2 {
+		t.Errorf("openai chart: want the p50 and p95 lines and both in the legend: %q", visible(ttft))
+	}
+
 	// Enough calls: the figures come back.
 	h.Load(hm.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-5 * time.Hour), N: 6, OK: 6, P50: 518, P95: 597, T50: 650, T95: 700, T99: 700})
 	w.cache = map[string]cached{}

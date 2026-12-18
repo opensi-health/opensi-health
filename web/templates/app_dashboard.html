@@ -337,7 +337,7 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <fieldset class="fld fs"><legend class="lbl">Services</legend>
 <div class="picker"><label class="sr" for="pick-search">Search services</label><input class="in" id="pick-search" type="search" placeholder="Search {{len .Picks}} services" autocomplete="off" hidden>
-<div class="plist">{{range .Picks}}<label class="popt" data-name="{{lower .Name}}"{{if .Drift}} data-drift=""{{end}}><input type="checkbox" name="service" value="{{.Slug}}"><span class="svc">{{.Name}}</span>{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}</label>
+<div class="plist">{{range .Picks}}<label class="popt" data-name="{{lower .Name}}"{{if .Drift}} data-drift=""{{end}}><input type="checkbox" name="service" value="{{.Slug}}"{{if .Picked}} checked{{end}}><span class="svc">{{.Name}}</span>{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}</label>
 {{end}}</div></div>
 {{with .Already}}<details class="already"><summary>Already alerting: {{len .}}</summary><p class="help">{{join . ", "}}</p></details>{{end}}
 {{if .Limit}}<span class="help" id="pick-count" aria-live="polite">{{if eq .Room 0}}That is the Free limit. Pro covers every service.{{else}}You can add {{.Room}} more on {{.PlanName}}.{{end}}</span>{{end}}

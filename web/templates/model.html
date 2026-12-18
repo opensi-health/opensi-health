@@ -16,8 +16,8 @@
 </section>
 
 {{if or $m.HasUptime $m.Has90d $m.P95Hour $m.HasDrift}}<section aria-label="Key numbers" class="cols-tiles grid gap-4">
-{{if $m.HasUptime}}<div class="tile"><span class="text-meta text-sub">{{figureTitle $v}} · 24 hours</span><span class="font-mono text-3xl">{{pct $m.Uptime24h}}</span></div>{{end}}
-{{if $m.Has90d}}<div class="tile"><span class="text-meta text-sub">{{figureTitle $v}} · {{daySpan (figureDays $m.Days)}}</span><span class="font-mono text-3xl">{{pct $m.Uptime90d}}</span></div>{{end}}
+{{if $m.HasUptime}}<div class="tile"><span class="text-meta text-sub">Uptime · 24 hours</span><span class="font-mono text-3xl">{{pct $m.Uptime24h}}</span></div>{{end}}
+{{if $m.Has90d}}<div class="tile"><span class="text-meta text-sub">Uptime · {{daySpan (figureDays $m.Days)}}</span><span class="font-mono text-3xl">{{pct $m.Uptime90d}}</span></div>{{end}}
 {{if $m.P95Hour}}<div class="tile"><span class="text-meta text-sub">p95 first token · 1 hour</span><span class="font-mono text-3xl">{{ms $m.P95Hour}}</span></div>{{end}}
 {{if $m.HasDrift}}<div class="tile"><span class="text-meta text-sub">Drift score</span><span class="font-mono text-3xl">{{score $m.Drift.Score}}</span></div>{{end}}
 </section>{{end}}
@@ -25,7 +25,7 @@
 
 {{with or (figureStrip $m.Days) (knownDays $m.Days)}}
 <section class="frame gap-4.5">
-<h2 class="h2">{{daySpan (len .)}} of {{figureWord $v}}</h2>
+<h2 class="h2">{{daySpan (len .)}} of uptime</h2>
 {{template "days" .}}
 </section>
 {{end}}
@@ -37,7 +37,7 @@
 <h2 class="h2">Time to first token</h2>
 <div class="flex gap-4.5 text-meta text-sub">
 <span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-accent"></span>p50</span>
-<span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-accent-soft"></span>p95</span>
+{{if not $d.Chart.NoP95}}<span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-accent-soft"></span>p95</span>{{end}}
 </div>
 </div>
 {{if $d.RangeTabs}}{{template "seg" dict "Label" "Range" "Tabs" $d.RangeTabs "Target" "#ttft" "Anchor" "#ttft"}}{{end}}

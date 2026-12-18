@@ -128,6 +128,10 @@ type Chart struct {
 	Has      bool
 	P50, P95 string
 	Top, Mid string // axis labels
+	// NoP95 leaves the p95 line and its legend out: the page shows no p95
+	// figure, because the model has fewer than engine.MinSpeedCalls
+	// answered calls in the last 24 hours.
+	NoP95 bool
 }
 
 // TTFTChart lays out a p50/p95 chart in an 800x220 box.
@@ -452,14 +456,16 @@ func funcs() template.FuncMap {
 		"hasPrefix": strings.HasPrefix,
 		// The M tag, "Measured by us", is said only of a service whose model
 		// calls of ours ran: measuredByUs decides, for every page.
-		"measuredByUs": measuredByUs,
-		"reachOnly":    reachOnly,
-		"reachLine":    reachLine,
-		"reachNote":    func() string { return reachNote },
-		"reachTitle":   func() string { return reachTitle },
-		"figureTitle":  figureTitle,
-		"figureWord":   figureWord,
-		"apiChecked":   apiChecked,
+		"measuredByUs":   measuredByUs,
+		"reachOnly":      reachOnly,
+		"reachLine":      reachLine,
+		"reachNote":      func() string { return reachNote },
+		"reachTitle":     func() string { return reachTitle },
+		"licenceContact": func() string { return licenceContact },
+		"licenceURL":     func() string { return licenceURL },
+		"figureTitle":    figureTitle,
+		"figureWord":     figureWord,
+		"apiChecked":     apiChecked,
 		"incName": func(s *engine.Snapshot, inc *incident.Incident) string {
 			name, _ := shownIncident(s, inc)
 

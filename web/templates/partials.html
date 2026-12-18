@@ -53,7 +53,7 @@
 <line x1="0" y1="1" x2="800" y2="1" stroke="#E3EAE8"></line>
 <line x1="0" y1="110" x2="800" y2="110" stroke="#E3EAE8"></line>
 <line x1="0" y1="219" x2="800" y2="219" stroke="#D9E3E0"></line>
-<polyline points="{{.Chart.P95}}" fill="none" stroke="#9DBFB5" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"></polyline>
+{{if not .Chart.NoP95}}<polyline points="{{.Chart.P95}}" fill="none" stroke="#9DBFB5" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"></polyline>{{end}}
 <polyline points="{{.Chart.P50}}" fill="none" stroke="#2F6B5E" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"></polyline>
 </svg>
 </div>

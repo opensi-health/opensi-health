@@ -70,8 +70,8 @@ func TestSendTestReportsWhyItFailed(t *testing.T) {
 		hits    int
 		wantErr string
 	}{
-		{"404 is final", http.StatusNotFound, 1, "endpoint answered 404"},
-		{"500 is tried again", http.StatusInternalServerError, attempts, "endpoint answered 500"},
+		{"404 is final", http.StatusNotFound, 1, "endpoint answered 404 (127.0.0.1)"},
+		{"500 is tried again", http.StatusInternalServerError, attempts, "endpoint answered 500 (127.0.0.1)"},
 	}
 
 	for _, tc := range tests {
@@ -150,7 +150,7 @@ func TestSendTestTimesOut(t *testing.T) {
 	id := r.channel(t, 1, account.ChannelWebhook, srv.URL, "s3cret-s3cret-s3cret")
 
 	err := r.d.SendTest(context.Background(), 1, id)
-	if err == nil || !strings.Contains(err.Error(), "Timeout") && !strings.Contains(err.Error(), "deadline") {
+	if err == nil || err.Error() != "127.0.0.1 did not answer in time" {
 		t.Fatalf("SendTest = %v, want a timeout", err)
 	}
 

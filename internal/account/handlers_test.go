@@ -2697,3 +2697,32 @@ func TestAddingAStatusAlertReportsIt(t *testing.T) {
 		t.Fatalf("a drift alert was reported: %v", got)
 	}
 }
+
+// "Alert me about X" on a status page signs in with next set to the alerts
+// page for X: the sign-in may come back there, and X is already ticked.
+func TestAlertMeComesBackWithTheServicePicked(t *testing.T) {
+	const next = "/app/alerts?service=openai"
+	if got := SafeNext(next); got != next {
+		t.Fatalf("SafeNext(%q) = %q: the sign-in would not come back", next, got)
+	}
+
+	r := newHandlerRig(t, "https://health.example")
+	r.h.d.ServiceList = func() []ServiceRef {
+		return []ServiceRef{{ID: 7, Slug: "openai", Name: "OpenAI"}, {ID: 8, Slug: "status-only", Name: "Status Only"}}
+	}
+
+	cookie, _ := r.signIn("ada@example.com")
+
+	page := r.pages(cookie, next)
+	if !strings.Contains(page, `name="service" value="openai" checked`) {
+		t.Error("the service named in the link is not ticked")
+	}
+
+	if strings.Contains(page, `value="status-only" checked`) {
+		t.Error("a service the link does not name is ticked")
+	}
+
+	if strings.Contains(r.pages(cookie, "/app/alerts"), `value="openai" checked`) {
+		t.Error("a service is ticked with none named in the link")
+	}
+}

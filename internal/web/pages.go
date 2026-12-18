@@ -838,6 +838,11 @@ func (w *Web) model(ctx *gofr.Context) (any, error) {
 			// provider's page does, and shows no figure.
 			d["SpeedShort"] = r
 			d["SpeedMin"] = engine.MinSpeedCalls
+
+			if c, ok := d["Chart"].(Chart); ok {
+				c.NoP95 = true
+				d["Chart"] = c
+			}
 		}
 
 		p.D = d
@@ -1885,8 +1890,8 @@ func (w *Web) static_(name string) gofr.Handler {
 		},
 		"privacy": {
 			"Privacy", titled("Privacy"),
-			"What this status site collects (very little), what it never stores (your IP address), and how long it keeps the rest.",
-			"What our Super Intelligence (AI) status site collects (very little), what it never stores (your IP address), and how long it keeps the rest.",
+			"What this status site collects (very little), how long it keeps it, and who else sees your IP address: we never write it to our database.",
+			"What our Super Intelligence (AI) status site collects, how long it keeps it, and which services receive your IP address. We never write it to our database.",
 		},
 		"terms": {
 			"Terms", titled("Terms"),

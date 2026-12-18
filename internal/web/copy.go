@@ -138,6 +138,14 @@ func reachOnly(v *engine.Service) bool { return v != nil && v.Reach }
 // reachNote is said beside every figure that reachOnly describes.
 const reachNote = "This only tests that the server answers. It does not run a model."
 
+// licenceContact is where to ask for a commercial licence of the code. It
+// belongs to the licence, not to an instance, so it is not a setting: every
+// copy of the site names the same address.
+const licenceContact = "aryan@opensi.health"
+
+// licenceURL is the text of the licence the code is under.
+const licenceURL = "https://polyformproject.org/licenses/noncommercial/1.0.0/"
+
 // reachTitle names a figure of reachability checks in place of "Uptime".
 const reachTitle = "API endpoint answered"
 

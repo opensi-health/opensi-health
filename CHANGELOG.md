@@ -29,10 +29,28 @@ first. A new section here, merged to `main`, is a release: CI tags it
   pages. Tests now refuse a one-off value, an inline style, a colour
   outside the palette or a class no stylesheet defines.
 
+- **A failed alert says why in Last alert:** the status code the endpoint
+  answered, that it did not answer in time, refused or closed the
+  connection, failed the secure connection or does not resolve. It names
+  the endpoint's host and nothing else of its address.
+- **The licence and its contact are links** on About and Contribute.
+- **The monthly report's email box says monthly:** the report comes once a
+  month, in the weekly email.
+- **The privacy page's summary is exact:** we never write your IP address
+  to our database, and it names who else receives it.
+
 ### Fixed
 
 - **Signing in from /admin brings you back to /admin.** A signed-out visit
   to an admin page now goes to the sign-in with the return path kept.
+- **"Alert me about X" comes back to Add alert with X ticked** after
+  sign-in, as does "Turn on alerts" on the is-it-down pages.
+- **A model's figures are named for the model calls.** On a provider we
+  measure by its API endpoint, the "Models we probe" rows and the model
+  page said "API endpoint answered"; they now say Uptime, and the day
+  strip's text matches its heading.
+- **The model chart draws no p95 line, and names none in its legend,**
+  when there are too few calls for a p95 figure.
 
 ## v0.1.6 (2026-12-18)
 
