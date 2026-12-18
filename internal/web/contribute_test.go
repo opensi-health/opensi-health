@@ -20,7 +20,7 @@ func TestContributePageExplainsAndAsks(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		`<form method="post" action="/contribute/send"`, `name="kind"`, `value="tokens"`, `value="sponsor"`, `value="code"`,
+		`<form method="post" action="/contribute/send"`, `name="kind"`, `value="tokens"`, `value="code"`,
 		`name="email"`, `name="provider"`, `name="note"`,
 		"open source", "never changes a status", "Do not put a key in this form",
 		// The code is public now: the page links to its one repository and
@@ -36,6 +36,11 @@ func TestContributePageExplainsAndAsks(t *testing.T) {
 
 	if strings.Contains(page.body, "Thank you") {
 		t.Errorf("/contribute thanks a visitor who sent nothing")
+	}
+
+	// Sponsorship is not offered.
+	if strings.Contains(strings.ToLower(page.body), "sponsor") {
+		t.Errorf("/contribute offers sponsorship")
 	}
 
 	// Every page says the same of the code: it is published, in one place.
@@ -95,11 +100,12 @@ func TestContributeStoresAnOfferAndNeverAKey(t *testing.T) {
 	refused := []struct{ why, kind, email, provider, note string }{
 		{"no kind", "", "a@b.example", "", ""},
 		{"unknown kind", "bribe", "a@b.example", "", ""},
+		{"sponsorship, which is not offered", "sponsor", "a@b.example", "", ""},
 		{"no address", "tokens", "", "OpenAI", ""},
 		{"not an address", "tokens", "not-an-address", "OpenAI", ""},
 		{"address with a name", "tokens", "Ann <a@b.example>", "OpenAI", ""},
 		{"provider too long", "tokens", "a@b.example", strings.Repeat("p", 121), ""},
-		{"note too long", "sponsor", "a@b.example", "", strings.Repeat("n", 1001)},
+		{"note too long", "code", "a@b.example", "", strings.Repeat("n", 1001)},
 		{"a key in the note", "tokens", "a@b.example", "OpenAI", "here it is: sk-proj-abcdefghijklmnopqrstuvwx"},
 		{"a key as the provider", "tokens", "a@b.example", "sk-ant-api03-abcdefghijklmnopqrstuvwx", ""},
 		{"a long token in the note", "tokens", "a@b.example", "", "use " + strings.Repeat("A1b2", 12)},
@@ -123,7 +129,7 @@ func TestContributeStoresAnOfferAndNeverAKey(t *testing.T) {
 
 	accepted := []struct{ kind, email, provider, note, wantEmail, wantProvider, wantNote string }{
 		{"tokens", "  Ann@Example.COM ", " OpenAI ", " $50 of credit ", "ann@example.com", "OpenAI", "$50 of credit"},
-		{"sponsor", "b@c.example", "", "", "b@c.example", "", ""},
+		{"code", "b@c.example", "", "", "b@c.example", "", ""},
 		{"code", "d@e.example", "", strings.Repeat("note ", 199) + "note.", "d@e.example", "", strings.Repeat("note ", 199) + "note."},
 	}
 
@@ -140,7 +146,7 @@ func TestContributeStoresAnOfferAndNeverAKey(t *testing.T) {
 	}
 
 	// Another site cannot fill the table through a visitor's browser.
-	if res := post("sponsor", "a@b.example", "", "", map[string]string{"Origin": "https://evil.example"}); res.code != 403 {
+	if res := post("code", "a@b.example", "", "", map[string]string{"Origin": "https://evil.example"}); res.code != 403 {
 		t.Errorf("cross-site offer: %d, want 403", res.code)
 	}
 
@@ -150,7 +156,7 @@ func TestContributeStoresAnOfferAndNeverAKey(t *testing.T) {
 			mock.ExpectExec("INSERT INTO contributions").WillReturnResult(sqlmock.NewResult(1, 1))
 		}
 
-		res := do(t, w.contributeSend, in{method: "POST", ip: "203.0.113.9", form: map[string]string{"kind": "sponsor", "email": "a@b.example"}})
+		res := do(t, w.contributeSend, in{method: "POST", ip: "203.0.113.9", form: map[string]string{"kind": "code", "email": "a@b.example"}})
 		if want := map[bool]int{true: 303, false: 429}[i < 3]; res.code != want && !(i < 3 && res.location != "") {
 			t.Errorf("offer %d from one visitor: %d, want %d", i+1, res.code, want)
 		}
@@ -163,7 +169,7 @@ func TestContributeStoresAnOfferAndNeverAKey(t *testing.T) {
 	// The database being away is our problem, said in our words.
 	mock.ExpectExec("INSERT INTO contributions").WillReturnError(errors.New("Error 1146 (42S02): Table 'opensi.contributions' doesn't exist"))
 
-	down := post("sponsor", "a@b.example", "", "", nil)
+	down := post("code", "a@b.example", "", "", nil)
 	if down.code != 500 || down.location != "" || leaks(down.body) != "" || strings.Contains(down.body, "contributions") {
 		t.Errorf("store error: %d", down.code)
 	}
@@ -184,7 +190,7 @@ func TestOnlyAnOfferIsCountedForTheVisitor(t *testing.T) {
 
 	header := map[string]string{"Cookie": `ph_phc_test_posthog=%7B%22distinct_id%22%3A%22` + visitor + `%22%7D`}
 
-	if res := do(t, w.contributeSend, in{method: "POST", header: header, ip: "198.51.100.77", form: map[string]string{"kind": "sponsor", "email": "a@b.example"}}); res.location != "/contribute?sent=1" {
+	if res := do(t, w.contributeSend, in{method: "POST", header: header, ip: "198.51.100.77", form: map[string]string{"kind": "code", "email": "a@b.example"}}); res.location != "/contribute?sent=1" {
 		t.Fatalf("offer: %d", res.code)
 	}
 
@@ -208,7 +214,7 @@ func TestAnAutomatedBrowserIsNotCountedForAForm(t *testing.T) {
 
 	header := map[string]string{"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36"}
 
-	if res := do(t, w.contributeSend, in{method: "POST", header: header, ip: "198.51.100.80", form: map[string]string{"kind": "sponsor", "email": "a@b.example"}}); res.location != "/contribute?sent=1" {
+	if res := do(t, w.contributeSend, in{method: "POST", header: header, ip: "198.51.100.80", form: map[string]string{"kind": "code", "email": "a@b.example"}}); res.location != "/contribute?sent=1" {
 		t.Fatalf("offer: %d", res.code)
 	}
 

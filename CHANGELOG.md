@@ -5,6 +5,38 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.6 (2026-12-19)
+
+### Changed
+
+- **A model page says how many calls its speed figures come from.** The
+  speed section reads "from our N calls in the last 24 hours" (and how many
+  answered). A model called once in the window shows one time to first
+  token and one total time, not a p50 and a p95. A model called once a day
+  says in its header that a failed call is tried again after 5, 15 and 60
+  minutes.
+- **The monthly report counts what we call as measured by us,** as the home
+  page does: a provider whose models we called in the month is counted and
+  tagged M, even when the calls are too few to be its uptime figure. Its
+  uptime column still stays empty.
+- **The contribute page no longer offers sponsorship.** It offers API
+  credits and help with the code.
+- **A new API key or report token wraps in full** in the box that shows it
+  once, with the Copy button under it. On a phone the confirmation message
+  stays above the panel's buttons.
+
+### Added
+
+- **`KEEP_WARM`**: set it (for example `5m`) and the instance asks its own
+  `BASE_URL` for `/.well-known/alive` that often. A host that stops idle
+  instances then keeps this one running, so its checks go on and the first
+  visitor does not wait for a start. Off unless set; at least one minute.
+
+### Fixed
+
+- **Sample data** (`opensi seed`) no longer probes a once-a-day model faster
+  during a burst, as the scheduler never does.
+
 ## v0.1.5 (2026-12-18)
 
 ### Changed

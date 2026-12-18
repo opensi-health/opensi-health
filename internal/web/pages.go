@@ -824,6 +824,10 @@ func (w *Web) model(ctx *gofr.Context) (any, error) {
 			"DriftSpark": Spark(m.Drift.Trend, "success"),
 			"DriftTasks": w.facts(w.Config.Get(), p.S).DriftTasks,
 			"Links":      w.familyLinks(p.S, v, p.Now),
+			// A model called rarely on purpose is tried again after a failed
+			// call; the header says so, as the methodology does.
+			"Retried": m.Monitor != nil && w.Config.Get().Sparse(m.Monitor),
+			"Retries": retryLadder(),
 		}
 
 		// The model's own speed, where the model's data already is.

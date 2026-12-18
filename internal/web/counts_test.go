@@ -330,3 +330,56 @@ func TestIncidentListsNameAnIncidentOnceLikeItsTile(t *testing.T) {
 		mustHave(t, name, string(body), `<span class="font-medium">OpenAI · ChatGPT</span>`)
 	}
 }
+
+// A provider whose models we call is "measured by us" in the monthly report as
+// on the home page, even when the calls run too rarely to be its uptime: the
+// report then counts it, tags it M and still shows no uptime figure for it.
+func TestReportCountsWhatWeCallAsMeasured(t *testing.T) {
+	w, now := site(t)
+	s := w.Engine.Snapshot().Public()
+	month := now.Format("2006-01")
+
+	called, checked := s.Service("anthropic"), s.Service("openrouter")
+	if called == nil || checked == nil {
+		t.Fatal("no anthropic or openrouter in the fixture")
+	}
+
+	// Both have figures of checks that the API server answers only; model
+	// calls ran on the days of one of them.
+	for _, v := range []*engine.Service{called, checked} {
+		v.Reach = true
+
+		for i := range v.Days {
+			v.Days[i].Calls = v == called && v.Days[i].Measured
+		}
+	}
+
+	rep := Build(s, month, now)
+	if rep == nil {
+		t.Fatal("no report")
+	}
+
+	rows := map[string]ReportRow{}
+	for _, r := range rep.Rows {
+		rows[r.Slug] = r
+	}
+
+	if r := rows["anthropic"]; !r.Called || r.HasUptime() || r.SourceTag().Letter != "M" {
+		t.Errorf("anthropic: called %v, uptime %v, tag %q; want called, no uptime figure, M", r.Called, r.HasUptime(), r.SourceTag().Letter)
+	}
+
+	if r := rows["openrouter"]; r.Called || r.SourceTag().Letter == "M" {
+		t.Errorf("openrouter: called %v, tag %q; no model call ran", r.Called, r.SourceTag().Letter)
+	}
+
+	n := 0
+	for _, r := range rep.Rows {
+		if r.Called || r.Source == "Our calls" {
+			n++
+		}
+	}
+
+	if rep.Measured() != n || n == 0 {
+		t.Errorf("measured = %d, want %d (at least anthropic)", rep.Measured(), n)
+	}
+}

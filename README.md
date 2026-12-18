@@ -332,6 +332,12 @@ Set `HOSTED_BY` to the company that hosts the instance (for example
 "ZopCloud"). The privacy page then names it, beside the email service when
 mail is sent (Resend).
 
+A host that stops an instance after a spell with no traffic (scale to zero)
+also stops its checks, and its next visitor waits for a start. `KEEP_WARM=5m`
+has the instance ask its own `BASE_URL` for `/.well-known/alive` every five
+minutes, which the host counts as traffic. Set it shorter than the host's
+idle window. It is off unless set; a value under a minute is refused.
+
 ### Selling the paid plans
 
 Set `SELLER` (who sells, for example "Ada Example, an individual in India"),

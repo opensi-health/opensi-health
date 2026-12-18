@@ -17,7 +17,7 @@ import (
 // The three things a visitor can offer. The form stores the offer and an
 // address to answer it at, and nothing else: a key is handed over later, by
 // a channel we agree on, never through this form.
-var contributeKinds = map[string]bool{"tokens": true, "sponsor": true, "code": true}
+var contributeKinds = map[string]bool{"tokens": true, "code": true}
 
 // looksLikeAKey matches what a pasted credential looks like: a known key
 // prefix, or one unbroken run of 40 or more key characters.
@@ -33,7 +33,7 @@ func (w *Web) contribute(ctx *gofr.Context) (any, error) {
 
 	return w.public(ctx, key, func() (string, *Page, error) {
 		p := w.page(titled("Contribute"),
-			"Help keep independent Super Intelligence (AI) status measurements running: offer API credits, sponsor the project, or help with the open-source code on GitHub.",
+			"Help keep independent Super Intelligence (AI) status measurements running: offer API credits, or help with the open-source code on GitHub.",
 			"/contribute")
 		p.Nav = "contribute"
 		p.crumbs(Crumb{"Contribute", ""})

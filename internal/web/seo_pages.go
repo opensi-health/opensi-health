@@ -457,6 +457,10 @@ type LatencyRow struct {
 	Name     string
 	P50, P95 time.Duration // time to first token
 	T50, T95 time.Duration // total response time
+	// Calls is how many of our calls the figures are made of, and Good how
+	// many of them answered: the page says so, so that a model called once
+	// a day is not read as one called all day.
+	Calls, Good int
 }
 
 // bucketQuantile is a weighted nearest-rank quantile of one field across
@@ -516,6 +520,11 @@ func (w *Web) latencyRow(m *engine.Model, now time.Time) (LatencyRow, bool) {
 		P95: bucketQuantile(bs, 0.95, func(b engine.Bucket) uint32 { return b.P95 }, good),
 		T50: bucketQuantile(bs, 0.50, func(b engine.Bucket) uint32 { return b.T50 }, all),
 		T95: bucketQuantile(bs, 0.95, func(b engine.Bucket) uint32 { return b.T95 }, all),
+	}
+
+	for _, b := range bs {
+		r.Calls += int(b.N)
+		r.Good += int(b.OK)
 	}
 
 	if m.Via != "" {

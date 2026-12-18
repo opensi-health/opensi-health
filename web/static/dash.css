@@ -186,6 +186,11 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .codebox { position: relative; }
 .codebox pre { padding-right: 80px; }
 .app .codebox .bt { position: absolute; top: 8px; right: 8px; height: 28px; font-size: 12px; background: #2F4E47; color: #E8F0ED; }
+/* A secret shown once wraps in full, with its button under it: nothing of it
+   is behind the button or off the box. */
+.codebox.key { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.codebox.key pre { width: 100%; padding-right: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.app .codebox.key .bt { position: static; height: 36px; font-size: 13px; }
 
 /* toast and side panels. A panel is a :target: the link that opens it is
    #panel-…, and its close link goes back to the page. No script needed. */
@@ -274,6 +279,9 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .df { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
   .df .bt { flex: 1; }
   .codebox .bt { height: 36px; }
+  .app .codebox.key .bt { height: 44px; }
+  /* Above a full-screen panel's footer, so it never covers its buttons. */
+  .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
   .app table.t th, .app table.t td { padding-left: 14px; padding-right: 14px; }
   /* A table of rows becomes a list of cards: each row a grid, its cells
      labelled, its action on the right. */

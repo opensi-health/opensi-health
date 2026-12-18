@@ -44,6 +44,12 @@ type ReportRow struct {
 	// report shows none, and the row's own monthly page names it for what
 	// it is.
 	Reach bool `json:"reach,omitempty"`
+	// Called says that model calls of ours ran for the service on a day of
+	// the month, directly or through a gateway: it is measured by us, as the
+	// home page says (measuredByUs), whether or not those calls are frequent
+	// enough to be its uptime figure. A report stored before the field
+	// existed says it through its Source.
+	Called bool `json:"called,omitempty"`
 }
 
 // Report is the monthly reliability report.
@@ -209,6 +215,10 @@ type SourceTag struct{ Letter, Tip, Class string }
 // SourceTag gives the tag of the row's source. A row with no source (a report
 // stored before the column existed) has none.
 func (r ReportRow) SourceTag() SourceTag {
+	if r.Called {
+		return SourceTag{"M", "Measured by us with real calls", "bg-tint text-accent-dark"}
+	}
+
 	switch r.Source {
 	case "Official status page":
 		return SourceTag{"O", "Official status page", "bg-official-bg text-official-fg"}
@@ -227,12 +237,14 @@ func (r ReportRow) SourceTag() SourceTag {
 // model calls, not of checks that the API server answers.
 func (r ReportRow) HasUptime() bool { return r.Days > 0 && !r.Reach && r.Source != "Our checks" }
 
-// Measured is how many rows carry an uptime figure of ours.
+// Measured is how many rows are measured by us: our model calls ran for
+// them in the month, whether or not they are frequent enough to be an uptime
+// figure (HasUptime).
 func (r *Report) Measured() int {
 	n := 0
 
 	for _, row := range r.Rows {
-		if row.HasUptime() {
+		if row.Called || row.Source == "Our calls" {
 			n++
 		}
 	}
@@ -330,6 +342,14 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 		}
 
 		row := ReportRow{Slug: v.Def.Slug, Name: v.Def.FullName(), Category: v.Def.Category, Source: "Official status page"}
+
+		for _, d := range v.Days {
+			if d.Calls && !d.Date.Before(start) && d.Date.Before(end) {
+				row.Called = true
+
+				break
+			}
+		}
 
 		if n, mean := days(v); n > 0 {
 			row.Days, row.Uptime = n, mean

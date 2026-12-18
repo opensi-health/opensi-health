@@ -536,6 +536,16 @@ func serve() {
 
 	go tick(root, eng, scheduler, holder, app, now)
 
+	// KEEP_WARM: off unless set. See keepwarm.go.
+	switch every, ok := keepWarmEvery(app.Config.Get("KEEP_WARM")); {
+	case !ok:
+		log.Errorf("KEEP_WARM %q is not a duration of at least %s: keep-warm is off", app.Config.Get("KEEP_WARM"), keepWarmMin)
+	case every > 0:
+		log.Infof("keep-warm: asking %s every %s", s.baseURL+keepWarmPath, every)
+
+		go keepWarm(root, &http.Client{Timeout: 30 * time.Second}, s.baseURL, every, log.Errorf)
+	}
+
 	// IndexNow: every address of the sitemap, once after a start (a deploy
 	// changes pages) and then once a day. Off unless INDEXNOW_KEY is set.
 	if inow := (&indexnow.Client{Key: app.Config.Get("INDEXNOW_KEY"), BaseURL: s.baseURL}); inow.On() {
