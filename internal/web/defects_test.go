@@ -114,7 +114,7 @@ func TestAnOpenIncidentSaysOneDurationEverywhere(t *testing.T) {
 		}
 	}
 
-	if page := pages["/incidents/"+jsonNumber(inc.ID)]; !strings.Contains(page, `Duration so far</span><span class="font-mono text-[32px]">`+want+`<`) {
+	if page := pages["/incidents/"+jsonNumber(inc.ID)]; !strings.Contains(page, `Duration so far</span><span class="font-mono text-h2">`+want+`<`) {
 		t.Errorf("the incident page's duration tile does not say %s", want)
 	}
 }

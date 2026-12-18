@@ -2,9 +2,9 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>{{.Title}}</title><link rel="stylesheet" href="{{asset "app.css"}}"><meta http-equiv="refresh" content="60"></head>
 <body class="bg-transparent p-1">
 {{$v := .D.V}}
-<a href="{{.Base}}/status/{{$v.Def.Slug}}" target="_blank" rel="noopener" class="flex items-center gap-3.5 rounded-[18px] border border-line bg-surface px-5 py-4 text-ink no-underline hover:text-ink">
+<a href="{{.Base}}/status/{{$v.Def.Slug}}" target="_blank" rel="noopener" class="flex items-center gap-3.5 rounded-tile border border-line bg-surface px-5 py-4 text-ink no-underline hover:text-ink">
 {{if not .D.Soon}}<span class="relative flex h-5 w-5 flex-none items-center justify-center"><span class="breathe absolute h-3.5 w-3.5 rounded-full dot-{{$v.Status.Slug}}"></span><span class="relative h-3 w-3 rounded-full dot-{{$v.Status.Slug}}"></span></span>{{end}}
-<span class="flex min-w-0 flex-1 flex-col gap-0.5"><span class="text-[17px] font-medium">{{$v.Def.Name}}</span><span class="text-[13px] text-sub">{{if .D.Soon}}Coming soon{{else}}{{$v.Status.Label}}{{if and $v.HasUptime (not (reachOnly $v))}} · {{pct $v.Uptime24h}} uptime, 24h{{end}}{{end}}</span></span>
+<span class="flex min-w-0 flex-1 flex-col gap-0.5"><span class="text-lead font-medium">{{$v.Def.Name}}</span><span class="text-meta text-sub">{{if .D.Soon}}Coming soon{{else}}{{$v.Status.Label}}{{if and $v.HasUptime (not (reachOnly $v))}} · {{pct $v.Uptime24h}} uptime, 24h{{end}}{{end}}</span></span>
 <span class="text-xs text-sub">OpenSI Health</span>
 </a>
 </body></html>{{end}}

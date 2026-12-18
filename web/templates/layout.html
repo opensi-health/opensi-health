@@ -127,14 +127,14 @@
 
 {{define "header"}}
 <header class="site-header wrap flex flex-wrap items-center justify-between gap-6 py-6">
-<a href="/" class="flex min-h-[44px] items-center gap-2.5 text-ink no-underline hover:text-ink">
+<a href="/" class="flex min-h-11 items-center gap-2.5 text-ink no-underline hover:text-ink">
 <span class="relative flex h-7 w-7 items-center justify-center">
 <span class="breathe absolute h-3.5 w-3.5 rounded-full bg-accent"></span>
 <span class="relative h-3 w-3 rounded-full bg-accent"></span>
 </span>
-<span class="font-head text-xl font-semibold tracking-[-0.01em]">OpenSI <span class="font-normal text-sub">Health</span></span>
+<span class="font-head text-xl font-semibold tracking-heading">OpenSI <span class="font-normal text-sub">Health</span></span>
 </a>
-<nav class="navlinks items-center gap-7 text-[15px]" aria-label="Main">
+<nav class="navlinks items-center gap-7 text-body" aria-label="Main">
 {{template "navlink" dict "Href" "/" "Label" "Status" "On" (eq .Nav "status")}}
 {{template "navlink" dict "Href" "/tools" "Label" "Tools" "On" (eq .Nav "tools")}}
 {{template "navlink" dict "Href" "/incidents" "Label" "Incidents" "On" (eq .Nav "incidents")}}
@@ -146,17 +146,17 @@
 </nav>
 <div class="site-actions flex items-center gap-2.5">
 {{if .Viewer.SignedIn}}
-{{if .Viewer.Admin}}<a href="/admin" class="px-3.5 py-3 text-[15px] text-ink-2 no-underline">Admin</a>{{end}}
-<a href="/app" class="px-3.5 py-3 text-[15px] text-ink-2 no-underline">Your alerts</a>
+{{if .Viewer.Admin}}<a href="/admin" class="px-3.5 py-3 text-body text-ink-2 no-underline">Admin</a>{{end}}
+<a href="/app" class="px-3.5 py-3 text-body text-ink-2 no-underline">Your alerts</a>
 <form method="post" action="/signout" class="m-0"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit" class="btn-ghost">Sign out</button></form>
 {{else}}
-{{if .Can "signin"}}<a href="/signin" class="px-3.5 py-3 text-[15px] text-ink-2 no-underline">Sign in</a>{{end}}
-<a href="{{.AlertsHref}}" class="rounded-full bg-accent px-5 py-3 text-[15px] font-medium text-white no-underline hover:bg-accent-dark hover:text-white header-alerts">{{if .Can "alerts"}}Get alerts{{else}}Join alerts waitlist{{end}}</a>
+{{if .Can "signin"}}<a href="/signin" class="px-3.5 py-3 text-body text-ink-2 no-underline">Sign in</a>{{end}}
+<a href="{{.AlertsHref}}" class="rounded-full bg-accent px-5 py-3 text-body font-medium text-white no-underline hover:bg-accent-dark hover:text-white header-alerts">{{if .Can "alerts"}}Get alerts{{else}}Join alerts waitlist{{end}}</a>
 {{end}}
 </div>
 <details class="mobile-nav group">
 <summary class="btn-ghost justify-between gap-2"><span>Menu</span><span class="font-mono text-lg text-sub group-open:hidden" aria-hidden="true">+</span><span class="hidden font-mono text-lg text-sub group-open:inline" aria-hidden="true">−</span></summary>
-<nav aria-label="Main, mobile" class="mt-2 flex flex-col rounded-[20px] border border-line bg-surface px-5 py-2 text-base">
+<nav aria-label="Main, mobile" class="mt-2 flex flex-col rounded-tile border border-line bg-surface px-5 py-2 text-base">
 {{template "navrow" dict "Href" "/" "Label" "Status" "On" (eq .Nav "status")}}
 {{template "navrow" dict "Href" "/tools" "Label" "Tools" "On" (eq .Nav "tools")}}
 {{template "navrow" dict "Href" "/incidents" "Label" "Incidents" "On" (eq .Nav "incidents")}}
@@ -168,14 +168,14 @@
 {{if .Viewer.SignedIn}}
 {{template "navrow" dict "Href" "/app" "Label" "Your alerts" "On" false}}
 {{if .Viewer.Admin}}{{template "navrow" dict "Href" "/admin" "Label" "Admin" "On" false}}{{end}}
-<form method="post" action="/signout" class="m-0"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit" class="flex min-h-[48px] w-full cursor-pointer items-center border-0 bg-transparent p-0 text-left text-base text-ink-2" style="font-family: inherit">Sign out</button></form>
+<form method="post" action="/signout" class="m-0"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit" class="flex min-h-12 w-full cursor-pointer items-center border-0 bg-transparent p-0 text-left text-base text-ink-2">Sign out</button></form>
 {{else if .Can "signin"}}{{template "navrow" dict "Href" "/signin" "Label" "Sign in" "On" false}}{{end}}
 </nav>
 </details>
 </header>
 {{end}}
 
-{{define "navrow"}}<a href="{{.Href}}" class="flex min-h-[48px] items-center border-b border-line-soft no-underline last:border-b-0 {{if .On}}font-semibold text-ink{{else}}text-ink-2{{end}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+{{define "navrow"}}<a href="{{.Href}}" class="flex min-h-12 items-center border-b border-line-soft no-underline last:border-b-0 {{if .On}}font-semibold text-ink{{else}}text-ink-2{{end}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
 
 {{define "navlink"}}<a href="{{.Href}}" class="py-3 no-underline {{if .On}}font-semibold text-ink{{else}}text-ink-2{{end}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
 
@@ -184,7 +184,7 @@
 <div class="wrap flex flex-col gap-5 py-10">
 <div class="flex flex-wrap items-center justify-between gap-6">
 <span class="font-head text-lg font-semibold">OpenSI <span class="font-normal text-sub">Health</span></span>
-<nav aria-label="Footer" class="flex flex-wrap gap-x-[22px] gap-y-1 text-sm">
+<nav aria-label="Footer" class="flex flex-wrap gap-x-5.5 gap-y-1 text-sm">
 <a href="/methodology" class="py-3 text-ink-2 no-underline">Methodology</a>
 <a href="/docs/api" class="py-3 text-ink-2 no-underline">API</a>
 <a href="/rss/incidents.xml" class="py-3 text-ink-2 no-underline">RSS</a>
@@ -199,8 +199,8 @@
 {{end}}<a href="https://gofr.dev" class="py-3 text-ink-2 no-underline" rel="noopener">Built with GoFr</a>
 </nav>
 </div>
-<p class="m-0 text-[13px] leading-relaxed text-sub">OpenSI stands for Open Super Intelligence. Independent. Not affiliated with any provider. Names and marks belong to their owners.</p>
-{{if .ContactEmail}}<p id="maker" class="m-0 text-[13px] leading-relaxed text-sub">Made by {{.MakerName}} · Contact: <a href="mailto:{{.ContactEmail}}" class="text-ink-2">{{.ContactEmail}}</a></p>{{end}}
+<p class="m-0 text-meta leading-relaxed text-sub">OpenSI stands for Open Super Intelligence. Independent. Not affiliated with any provider. Names and marks belong to their owners.</p>
+{{if .ContactEmail}}<p id="maker" class="m-0 text-meta leading-relaxed text-sub">Made by {{.MakerName}} · Contact: <a href="mailto:{{.ContactEmail}}" class="text-ink-2">{{.ContactEmail}}</a></p>{{end}}
 </div>
 </footer>
 {{if .Consent}}<div id="consent" hidden role="region" aria-label="Cookie choices" class="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-foot">

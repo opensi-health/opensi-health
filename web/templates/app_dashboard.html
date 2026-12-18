@@ -89,7 +89,7 @@
 <div class="dh"><h2 id="add-channel-title">Add channel</h2><a class="ib" href="#" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<fieldset class="fld" style="border:0;margin:0;padding:0"><legend class="lbl" style="margin-bottom:6px">Type</legend><div class="radio">
+<fieldset class="fld fs"><legend class="lbl">Type</legend><div class="radio">
 {{range $i, $k := .ChannelKind}}<label class="ropt"><input type="radio" name="kind" value="{{$k}}"{{if eq $i 0}} checked{{end}}><span><b>{{kindName $k}}</b><small>{{if eq $k "email"}}Goes to {{$.Session.Email}}{{else if eq $k "webhook"}}A signed POST to your URL.{{else}}An incoming webhook URL from your {{kindName $k}}.{{end}}</small></span></label>
 {{end}}</div></fieldset>
 {{if .CanStore}}
@@ -197,10 +197,10 @@
 {{else}}
 <div class="ph"><div><h1>API keys</h1><p>Keys for the OpenSI API. A key is shown once, when you create it. <a href="/docs/api">API docs</a></p></div>
 <div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a></div></div>
-<section class="pane stat" id="usage"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><span class="k">Calls this month</span><span class="mono">{{.APIUsed}} / {{.APIQuota}}</span></div><div class="meter"><i style="width:{{.APIPct}}%"></i></div><span class="help">Used {{.APIUsed}} of {{.APIQuota}} calls this month.</span></section>
+<section class="pane stat" id="usage"><div class="spread"><span class="k">Calls this month</span><span class="mono">{{.APIUsed}} / {{.APIQuota}}</span></div><div class="meter"><i style="width:{{.APIPct}}%"></i></div><span class="help">Used {{.APIUsed}} of {{.APIQuota}} calls this month.</span></section>
 <section class="pane" id="keys">
 {{if .Keys}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Name</th><th scope="col">Key</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col" class="r"><span class="sr">Revoke</span></th></tr></thead><tbody>
-{{range .Keys}}<tr><td data-l="Name" style="font-weight:500">{{.Name}}</td><td data-l="Key" class="mono">{{.Prefix}}…</td><td data-l="Created" class="sub">{{.Created}}</td><td data-l="Last used" class="sub">{{.LastUsed}}</td>
+{{range .Keys}}<tr><td data-l="Name" class="strong">{{.Name}}</td><td data-l="Key" class="mono">{{.Prefix}}…</td><td data-l="Created" class="sub">{{.Created}}</td><td data-l="Last used" class="sub">{{.LastUsed}}</td>
 <td class="r">{{if .Revoked}}<span class="pill pill-nodata">Revoked</span>{{else}}<form method="post" action="/app/keys/{{.ID}}/revoke" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-d" type="submit" aria-label="Revoke the API key {{.Name}}">Revoke</button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{else}}<div class="blank"><span class="ic">{{icon "key"}}</span><h3>No API keys</h3><p>Create a key to read OpenSI data from your own code.</p><div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a></div></div>{{end}}
@@ -231,7 +231,7 @@
 {{end}}
 
 {{$buy := .Upgrades}}{{if .TestUpgrades}}{{$buy = .TestUpgrades}}{{end}}
-<div class="period ph" style="align-items:center"><h2 style="font:600 14.5px var(--body)">Plans</h2>
+<div class="period ph mid"><h2 class="h-sm">Plans</h2>
 <span class="sg" role="radiogroup" aria-label="Billing period"><input type="radio" name="period" id="per-month"><label for="per-month">Monthly</label><input type="radio" name="period" id="per-year" checked><label for="per-year">Yearly{{range .Cards}}{{with .Save}}, {{lower .}}{{end}}{{end}}</label></span></div>
 <div class="plans" id="{{if .TestUpgrades}}test-billing{{else}}plans{{end}}">
 {{range .Cards}}{{$cur := eq .Name $.PlanName}}
@@ -268,7 +268,7 @@
 {{if .ShowTeam}}<dt>Team</dt><dd>{{.Session.TeamName}}</dd>{{end}}<dt>Plan</dt><dd>{{.PlanName}}</dd>
 <dt>Time zone</dt><dd>Times are shown in UTC</dd>
 </dl></section>
-<section class="pane"><div class="pane-h"><h2>Sign out</h2></div><div class="pane-b" style="flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap"><p class="sub">Signs you out on this device.</p><form method="post" action="/signout" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="bt bt-s">Sign out</button></form></div></section>
+<section class="pane"><div class="pane-h"><h2>Sign out</h2></div><div class="pane-b pane-row spread"><p class="sub">Signs you out on this device.</p><form method="post" action="/signout" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="bt bt-s">Sign out</button></form></div></section>
 {{end}}
 
 {{if eq .Tab "team"}}
@@ -296,8 +296,8 @@
 </section>
 {{if and .HasSeats .Owner}}
 <section class="pane"><div class="pane-h"><h2>Invite</h2></div>
-<form method="post" action="/app/team/invite" class="pane-b" style="flex-direction:row;align-items:flex-end;flex-wrap:wrap"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<div class="fld" style="flex:1;min-width:220px"><label for="invite-email">Email address</label><input class="in" id="invite-email" type="email" name="email" autocomplete="off" required></div>
+<form method="post" action="/app/team/invite" class="pane-b pane-row end"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="fld grow"><label for="invite-email">Email address</label><input class="in" id="invite-email" type="email" name="email" autocomplete="off" required></div>
 <button class="bt bt-p" type="submit">Invite</button></form></section>
 {{else if .HasSeats}}<p class="help">Only the team owner can invite people.</p>
 {{else}}<p class="help">Your plan has one seat.</p>{{end}}
@@ -335,7 +335,7 @@
 <div class="dh"><h2 id="add-alert-title">Add alert</h2><a class="ib" href="#" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<fieldset class="fld" style="border:0;margin:0;padding:0"><legend class="lbl" style="margin-bottom:6px">Services</legend>
+<fieldset class="fld fs"><legend class="lbl">Services</legend>
 <div class="picker"><label class="sr" for="pick-search">Search services</label><input class="in" id="pick-search" type="search" placeholder="Search {{len .Picks}} services" autocomplete="off" hidden>
 <div class="plist">{{range .Picks}}<label class="popt" data-name="{{lower .Name}}"{{if .Drift}} data-drift=""{{end}}><input type="checkbox" name="service" value="{{.Slug}}"><span class="svc">{{.Name}}</span>{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}</label>
 {{end}}</div></div>

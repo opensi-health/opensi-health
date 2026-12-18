@@ -1,12 +1,12 @@
 {{define "content"}}
 {{$d := .D}}
-<main class="mx-auto flex max-w-[960px] flex-col gap-6 px-6 pb-[72px] pt-8">
+<main class="page-col max-w-col-3xl gap-6 pt-8">
 <section class="flex flex-col gap-3">
 <h1 class="h1">{{tie $d.Heading}}</h1>
 <p class="lead">p95 time to first token over the last 15 minutes, from the same tiny streaming request sent to each provider we call. {{template "sample" .S.Sample}}</p>
 </section>
 
-<section id="live" class="flex flex-col gap-5 rounded-3xl border border-line bg-surface p-7"{{template "live" .}}>
+<section id="live" class="frame gap-5"{{template "live" .}}>
 <div class="flex flex-wrap items-center justify-between gap-3">
 <h2 class="h2">Ranking from {{regionName $d.Region}}</h2>
 {{if $d.RegionTabs}}{{template "seg" dict "Label" "Region" "Tabs" $d.RegionTabs "Target" "#live" "Anchor" ""}}{{end}}
@@ -15,9 +15,9 @@
 {{range $i, $f := $d.Fastest}}
 <li class="flex items-center gap-4 border-t border-line-soft py-1.5">
 <span class="w-6 font-mono text-sm text-sub">{{add $i 1}}</span>
-<div class="flex flex-1 flex-col"><a href="/status/{{$f.Service.Slug}}" class="tap text-base text-ink no-underline">{{$f.Service.Name}}</a><span class="text-[13px] text-sub">{{$f.Model}}</span></div>
-<div class="hidden h-1.5 flex-[0_0_200px] overflow-hidden rounded-full bg-line-soft sm:block"><div class="h-full rounded-full bg-accent opacity-75" style="width: {{barWidth $f.P95 $d.FastTop}}%"></div></div>
-<span class="w-[80px] text-right font-mono text-[15px]">{{ms $f.P95}}</span>
+<div class="flex flex-1 flex-col"><a href="/status/{{$f.Service.Slug}}" class="tap text-base text-ink no-underline">{{$f.Service.Name}}</a><span class="text-meta text-sub">{{$f.Model}}</span></div>
+<div class="hidden h-1.5 flex-fixed-lg overflow-hidden rounded-full bg-line-soft sm:block"><div class="h-full rounded-full bg-accent opacity-75" style="width: {{barWidth $f.P95 $d.FastTop}}%"></div></div>
+<span class="w-20 text-right font-mono text-body">{{ms $f.P95}}</span>
 </li>
 {{end}}
 </ol>
@@ -31,7 +31,7 @@
 
 {{with $d.Others}}
 <section class="flex flex-col gap-3">
-<h2 class="m-0 font-head text-[22px] font-medium">Other rankings</h2>
+<h2 class="title">Other rankings</h2>
 <div class="flex flex-wrap gap-2.5">{{range .}}<a href="{{.URL}}" class="chip">{{.Label}}</a>{{end}}</div>
 </section>
 {{end}}

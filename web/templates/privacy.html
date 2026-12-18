@@ -4,7 +4,7 @@
      left out: accounts need a sign-in, payments a plan that can be bought,
      and so on. Google sign-in is named when the program gives its cookie. */}}
 {{$signin := .Can "signin"}}{{$paid := or (.Can "plan_pro") (.Can "plan_team")}}{{$keys := .Can "api"}}{{$probes := .Can "private_probes"}}{{$keep := .KeepsKeys}}{{$weekly := .Can "weekly_email"}}
-<main class="mx-auto flex max-w-[820px] flex-col gap-4 px-6 pb-[72px] pt-8">
+<main class="page-col max-w-col-xl gap-4 pt-8">
 <h1 class="h1">{{tie .D.Heading}}</h1>
 <p class="lead">{{.D.Lead}}</p>
 <p class="m-0 text-sm text-sub">Last updated {{.D.Updated}}</p>

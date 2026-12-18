@@ -1,19 +1,19 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}
-<main class="mx-auto max-w-[880px] px-6 page-main">
-<h1 class="m-0 text-center font-head text-[22px] font-medium text-ink-3">Is {{$d.Name}} down right now?</h1>
+<main class="mx-auto max-w-col-2xl px-6 page-main">
+<h1 class="m-0 text-center font-head text-h4 font-medium text-ink-3">Is {{$d.Name}} down right now?</h1>
 <p class="m-0 text-center text-sm text-sub">Live Super Intelligence status from OpenSI Health</p>
 
 <div id="live" class="contents"{{template "live" .}}>
-<section class="flex flex-col items-center gap-[18px] rounded-[28px] border border-line bg-surface px-8 py-12 text-center shadow-lift">
+<section class="flex flex-col items-center gap-4.5 rounded-panel border border-line bg-surface px-8 py-12 text-center shadow-lift">
 <span class="relative flex h-16 w-16 items-center justify-center">
 <span class="breathe absolute h-9 w-9 rounded-full dot-{{$v.Status.Slug}}"></span>
 <span class="relative h-7 w-7 rounded-full dot-{{$v.Status.Slug}}"></span>
 </span>
-<p class="answer m-0 font-head text-[56px] font-medium leading-[1.05] tracking-[-0.02em]">{{$d.Answer}}</p>
-<p class="m-0 max-w-[560px] text-lg text-ink-3">{{$d.Detail}}</p>
-{{with $d.From}}<p id="named-from" class="m-0 max-w-[560px] text-[15px] text-sub">{{.}}</p>{{end}}
-{{with $d.Verdict}}{{if .Text}}<p id="verdict" class="m-0 max-w-[560px] text-[15px] {{if .Agree}}text-sub{{else}}text-degraded-fg{{end}}">{{.Text}}</p>{{end}}{{end}}
+<p class="answer m-0 font-head text-d1 font-medium leading-display tracking-display">{{$d.Answer}}</p>
+<p class="m-0 max-w-col text-lg text-ink-3">{{$d.Detail}}</p>
+{{with $d.From}}<p id="named-from" class="m-0 max-w-col text-body text-sub">{{.}}</p>{{end}}
+{{with $d.Verdict}}{{if .Text}}<p id="verdict" class="m-0 max-w-col text-body {{if .Agree}}text-sub{{else}}text-degraded-fg{{end}}">{{.Text}}</p>{{end}}{{end}}
 <div class="flex flex-wrap items-center justify-center gap-2">
 {{template "pill" $v.Status}}
 {{if $v.Crowd.Spike}}<span class="pill pill-degraded">Users reporting problems</span>{{end}}
@@ -25,19 +25,19 @@
      time. With alerts live the steps below link to them instead. */}}
 {{if not ($.Can "alerts")}}{{template "service-alerts" dict "V" $v "Name" $d.Short "Source" (print "/is-" $d.Own "-down")}}{{end}}
 
-<section aria-label="Three signals" class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr))">
-{{if not (nodata $v.Measured)}}<div class="flex flex-col gap-1.5 rounded-[20px] border border-line bg-surface p-5"><span class="text-[13px] text-sub">Our measurements</span><span class="text-[17px] font-medium">{{$d.MeasuredHead}}</span><span class="text-sm text-sub">{{$d.MeasuredSub}}</span></div>{{end}}
-{{if not (nodata $v.Official)}}<div class="flex flex-col gap-1.5 rounded-[20px] border border-line bg-surface p-5"><span class="text-[13px] text-sub">Official status page</span><span class="text-[17px] font-medium">{{$d.OfficialHead}}</span><span class="text-sm text-sub">{{$d.OfficialSub}}</span></div>{{end}}
-{{with $d.WebsiteHead}}<div id="website-note" class="flex flex-col gap-1.5 rounded-[20px] border border-line bg-surface p-5"><span class="text-[13px] text-sub">Website check</span><span class="text-[17px] font-medium">{{.}}</span><span class="text-sm text-sub">A note on the public website. It never decides the status</span></div>{{end}}
-{{if $d.CrowdOn}}<div class="flex flex-col gap-1.5 rounded-[20px] border border-line bg-surface p-5"><span class="text-[13px] text-sub">User reports</span><span class="text-[17px] font-medium">{{$d.CrowdHead}}</span><span class="text-sm text-sub">{{$d.CrowdSub}}</span></div>{{end}}
+<section aria-label="Three signals" class="cols-tiles grid gap-3">
+{{if not (nodata $v.Measured)}}<div class="tile-sm"><span class="text-meta text-sub">Our measurements</span><span class="text-lead font-medium">{{$d.MeasuredHead}}</span><span class="text-sm text-sub">{{$d.MeasuredSub}}</span></div>{{end}}
+{{if not (nodata $v.Official)}}<div class="tile-sm"><span class="text-meta text-sub">Official status page</span><span class="text-lead font-medium">{{$d.OfficialHead}}</span><span class="text-sm text-sub">{{$d.OfficialSub}}</span></div>{{end}}
+{{with $d.WebsiteHead}}<div id="website-note" class="tile-sm"><span class="text-meta text-sub">Website check</span><span class="text-lead font-medium">{{.}}</span><span class="text-sm text-sub">A note on the public website. It never decides the status</span></div>{{end}}
+{{if $d.CrowdOn}}<div class="tile-sm"><span class="text-meta text-sub">User reports</span><span class="text-lead font-medium">{{$d.CrowdHead}}</span><span class="text-sm text-sub">{{$d.CrowdSub}}</span></div>{{end}}
 </section>
 </div>
 
 {{if $d.CrowdOn}}
-<section class="flex flex-col gap-[18px] rounded-3xl border border-line bg-surface p-7">
+<section class="frame gap-4.5">
 <div class="flex flex-wrap items-center justify-between gap-4">
 <div class="flex flex-col gap-1">
-<h2 class="m-0 font-head text-[22px] font-medium">Problem reports, last 24 hours</h2>
+<h2 class="title">Problem reports, last 24 hours</h2>
 <span class="text-sm text-sub">Reports per hour from visitors</span>
 </div>
 {{if $d.Reported}}
@@ -49,25 +49,25 @@
 {{end}}
 </div>
 {{if $v.Crowd.Peak}}
-<div class="flex h-[120px] items-end gap-1 border-b border-line" role="img" aria-label="{{$d.CrowdLabel}}">
+<div class="flex h-30 items-end gap-1 border-b border-line" role="img" aria-label="{{$d.CrowdLabel}}">
 {{/* An hour with no reports keeps its slot and has no bar: nothing to point at, so no tip. */}}
 {{range $i, $b := $d.Bars}}{{if $b.Tip}}<span data-tip="{{$b.Tip}}" class="tip {{if lt $i 4}}tip-l{{else if gt $i 19}}tip-r{{end}} flex-1 rounded-t {{if $b.Now}}bg-accent{{else}}bg-accent-soft{{end}}" style="height: {{$b.Height}}%"></span>{{else}}<span class="flex-1"></span>{{end}}{{end}}
 </div>
-<div class="flex justify-between text-[13px] text-sub"><span>24 hours ago</span><span>Now</span></div>
+<div class="flex justify-between text-meta text-sub"><span>24 hours ago</span><span>Now</span></div>
 {{else}}
-<p class="m-0 text-[15px] text-sub">Nobody has reported a problem with {{$d.Name}} in the last 24 hours.</p>
+<p class="m-0 text-body text-sub">Nobody has reported a problem with {{$d.Name}} in the last 24 hours.</p>
 {{end}}
 </section>
 {{end}}
 
-<section class="flex flex-col gap-3.5 rounded-3xl border border-line bg-surface p-7">
-<h2 class="m-0 font-head text-[22px] font-medium">If {{$d.Name}} isn’t working for you</h2>
+<section class="frame gap-3.5">
+<h2 class="title">If {{$d.Name}} isn’t working for you</h2>
 <ol class="m-0 flex list-decimal flex-col gap-2.5 pl-5 text-base leading-relaxed text-ink-2">
 {{range $d.Steps}}<li>{{.}}</li>
 {{end}}
 {{if $.Can "alerts"}}<li><a href="/signin" class="no-underline">Turn on alerts</a> so you hear the moment it recovers.</li>{{else}}<li>Alerts are coming soon. <a href="/waitlist?feature=alerts&amp;service={{$v.Def.Slug}}" class="no-underline">Join the waitlist</a> and we will send one email when they are ready.</li>{{end}}
 </ol>
-<div class="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-[15px]">
+<div class="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-body">
 <a href="/status/{{$v.Def.Slug}}" class="tap no-underline">Full {{$v.Def.Name}} status and history →</a>
 {{if $d.Links.Outages}}<a href="{{$d.Links.Outages}}" class="tap no-underline">{{$v.Def.Name}} outage history →</a>{{end}}
 {{if $d.Links.Errors}}<a href="{{$d.Links.Errors}}" class="tap no-underline">{{$v.Def.Name}} errors explained →</a>{{end}}
@@ -78,15 +78,15 @@
 {{template "ad" .}}
 
 <section class="flex flex-col gap-3">
-<h2 class="m-0 font-head text-[22px] font-medium">Check other services</h2>
+<h2 class="title">Check other services</h2>
 <div class="flex flex-wrap gap-2.5">
 {{range $v.Related}}<a href="/is-{{.Slug}}-down" class="chip">Is {{.ShortName}} down?</a>{{end}}
-<a href="/tools" class="tap px-2 text-[15px] no-underline">All Super&nbsp;Intelligence services →</a>
+<a href="/tools" class="tap px-2 text-body no-underline">All Super&nbsp;Intelligence services →</a>
 </div>
 </section>
 
 <section class="flex flex-col gap-2">
-<h2 class="m-0 font-head text-[22px] font-medium">Questions</h2>
+<h2 class="title">Questions</h2>
 {{template "faq" $d.FAQ}}
 </section>
 </main>

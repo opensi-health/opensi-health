@@ -540,7 +540,7 @@ func TestHeroAlertsAnswerStaysOnItsLine(t *testing.T) {
 	line := home[strings.Index(home, `id="hero-alerts"`):]
 	line = line[:strings.Index(line, "</form>")]
 
-	if !strings.Contains(line, `id="waitlist-alerts"`) || !strings.Contains(line, `min-h-[44px]`) {
+	if !strings.Contains(line, `id="waitlist-alerts"`) || !strings.Contains(line, `min-h-11`) {
 		t.Fatalf("the alerts form is not inside the hero's alerts line at a height of 44px")
 	}
 

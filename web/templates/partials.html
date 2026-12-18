@@ -3,28 +3,28 @@
 
 {{define "pill-live"}}<span class="pill pill-lg pill-{{.Slug}}"><span class="relative flex h-2.5 w-2.5 items-center justify-center"><span class="breathe absolute h-2.5 w-2.5 rounded-full dot-{{.Slug}}"></span><span class="relative h-2 w-2 rounded-full dot-{{.Slug}}"></span></span>{{.Label}}</span>{{end}}
 
-{{define "sample"}}{{if .}}<span class="pill pill-tint text-[13px] font-normal">Sample data</span>{{end}}{{end}}
+{{define "sample"}}{{if .}}<span class="pill pill-tint text-meta font-normal">Sample data</span>{{end}}{{end}}
 
 {{define "crumbs"}}{{if .}}<nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-2 text-sm text-sub">{{range $i, $c := .}}{{if $i}}<span aria-hidden="true">/</span>{{end}}{{if $c.URL}}<a href="{{$c.URL}}" class="py-3 text-sub no-underline">{{$c.Name}}</a>{{else}}<span class="py-3">{{$c.Name}}</span>{{end}}{{end}}</nav>{{end}}{{end}}
 
 {{define "seg"}}<div role="group" aria-label="{{.Label}}" class="seg">{{range .Tabs}}<a href="{{.URL}}{{$.Anchor}}" {{if .On}}aria-current="true"{{end}} hx-get="{{.URL}}" hx-select="{{$.Target}}" hx-target="{{$.Target}}" hx-swap="outerHTML"{{if $.Also}} hx-select-oob="{{$.Also}}"{{end}} hx-push-url="true">{{.Label}}</a>{{end}}</div>{{end}}
 
-{{define "service-row"}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="service-row tip flex min-h-[76px] items-center gap-3.5 rounded-[18px] border border-line bg-surface px-5 py-[18px] text-ink no-underline hover:text-ink">
+{{define "service-row"}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="service-row tip flex min-h-19 items-center gap-3.5 rounded-tile border border-line bg-surface px-5 py-4.5 text-ink no-underline hover:text-ink">
 <span class="h-3 w-3 flex-none rounded-full dot-{{.Status.Slug}}"></span>
 <div class="flex min-w-0 flex-1 flex-col gap-1">
-<span class="text-[17px] font-medium">{{.Name}}</span>
-<span class="text-[13px] text-sub">{{.Line}}</span>
+<span class="text-lead font-medium">{{.Name}}</span>
+<span class="text-meta text-sub">{{.Line}}</span>
 </div>
 {{template "tags" .V}}
 </a>
 {{end}}
 
-{{define "service-chip"}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="board-chip board-{{.Status.Slug}} tip flex min-h-[52px] items-center gap-2.5 rounded-[14px] border border-line bg-surface px-3.5 py-2 text-ink no-underline hover:text-ink">
+{{define "service-chip"}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="board-chip board-{{.Status.Slug}} tip flex min-h-13 items-center gap-2.5 rounded-chip border border-line bg-surface px-3.5 py-2 text-ink no-underline hover:text-ink">
 <span class="h-2.5 w-2.5 flex-none rounded-full dot-{{.Status.Slug}}"></span>
 <span class="flex min-w-0 flex-1 flex-col">
-<span class="line-clamp-2 break-words text-[15px] font-medium leading-tight">{{.Name}}</span>
-<span class="truncate text-[12px] text-sub">{{.Detail}}</span>
-{{with .Note}}<span class="truncate text-[12px] font-medium text-degraded-fg">{{.}}</span>{{end}}
+<span class="line-clamp-2 break-words text-body font-medium leading-tight">{{.Name}}</span>
+<span class="truncate text-micro text-sub">{{.Detail}}</span>
+{{with .Note}}<span class="truncate text-micro font-medium text-degraded-fg">{{.}}</span>{{end}}
 </span>
 </a>
 {{end}}
@@ -38,16 +38,16 @@
 {{/* bars is one bar per day. What says what the bars are. */}}
 {{define "bars"}}
 {{$n := len .Days}}{{$days := .Days}}
-<div class="flex h-10 items-stretch gap-[3px]" role="img" aria-label="{{.What}}, day by day, over {{daySpan $n}}">
-{{range $i, $d := $days}}<span data-tip="{{$d.Tip}}" class="tip {{tipSide $i $n}} max-w-[28px] flex-1 rounded-[3px] bar-{{$d.Status.Slug}}"></span>{{end}}
+<div class="flex h-10 items-stretch gap-0.75" role="img" aria-label="{{.What}}, day by day, over {{daySpan $n}}">
+{{range $i, $d := $days}}<span data-tip="{{$d.Tip}}" class="tip {{tipSide $i $n}} max-w-7 flex-1 rounded-bar bar-{{$d.Status.Slug}}"></span>{{end}}
 </div>
-<div class="flex justify-between text-[13px] text-sub">{{if gt $n 1}}<span>{{(index $days 0).Date | date}}</span>{{end}}<span>Today</span></div>
+<div class="flex justify-between text-meta text-sub">{{if gt $n 1}}<span>{{(index $days 0).Date | date}}</span>{{end}}<span>Today</span></div>
 {{end}}
 
 {{define "ttft"}}
 {{if .Chart.Has}}
 <div class="flex gap-3">
-<div class="flex h-[220px] w-[52px] flex-none flex-col justify-between whitespace-nowrap pb-1 font-mono text-xs text-sub"><span>{{.Chart.Top}}</span><span>{{.Chart.Mid}}</span><span>0 ms</span></div>
+<div class="flex h-55 w-13 flex-none flex-col justify-between whitespace-nowrap pb-1 font-mono text-xs text-sub"><span>{{.Chart.Top}}</span><span>{{.Chart.Mid}}</span><span>0 ms</span></div>
 <div class="chart min-w-0 flex-1" data-chart="{{.Hover}}">
 <svg viewBox="0 0 800 220" width="100%" height="220" preserveAspectRatio="none" role="img" aria-label="First-token latency over the selected range">
 <line x1="0" y1="1" x2="800" y2="1" stroke="#E3EAE8"></line>
@@ -58,13 +58,13 @@
 </svg>
 </div>
 </div>
-<div class="flex justify-between pl-16 text-[13px] text-sub"><span>{{.RangeStart}}</span><span>Now</span></div>
+<div class="flex justify-between pl-16 text-meta text-sub"><span>{{.RangeStart}}</span><span>Now</span></div>
 {{else}}
-<p class="m-0 py-10 text-center text-[15px] text-sub">No first-token measurements for this range yet. This chart needs real inference calls.</p>
+<p class="m-0 py-10 text-center text-body text-sub">No first-token measurements for this range yet. This chart needs real inference calls.</p>
 {{end}}
 {{end}}
 
-{{define "badge-preview"}}<div class="flex w-fit overflow-hidden rounded-md font-mono text-[13px]"><span class="bg-ink-2 px-2.5 py-1.5 text-white">{{.Def.Slug}}</span><span class="px-2.5 py-1.5 text-white dot-{{.Status.Slug}}">{{lower .Status.Label}}</span></div>{{end}}
+{{define "badge-preview"}}<div class="flex w-fit overflow-hidden rounded-md font-mono text-meta"><span class="bg-ink-2 px-2.5 py-1.5 text-white">{{.Def.Slug}}</span><span class="px-2.5 py-1.5 text-white dot-{{.Status.Slug}}">{{lower .Status.Label}}</span></div>{{end}}
 
 {{define "incident-row"}}{{$l := rowLine .I .Now}}
 <a href="/incidents/{{.I.ID}}" class="flex flex-col gap-1 border-t border-line-soft py-3.5 text-ink no-underline">
@@ -78,27 +78,27 @@
 {{if $year}}<input type="radio" name="period" id="period-year" value="year" class="sr" checked>
 <input type="radio" name="period" id="period-month" value="month" class="sr">
 <div class="period-pick"><label for="period-year">Yearly{{with $save}} <span class="period-save">{{.}}</span>{{end}}</label><label for="period-month">Monthly</label></div>{{end}}
-<div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr))">
+<div class="cols-cards grid gap-4">
 {{range .}}
 {{if .Featured}}
-<div class="flex flex-col gap-4 rounded-3xl bg-night p-[30px] text-night-text">
+<div class="flex flex-col gap-4 rounded-3xl bg-night p-7.5 text-night-text">
 <div class="flex items-center justify-between"><span class="font-head text-xl font-medium text-white">{{.Name}}</span></div>
-{{if .Price}}<span{{if .YearPrice}} data-period="month"{{end}} class="font-head text-[40px] font-medium text-white">{{.Price}}<span class="text-base text-night-sub">{{.Suffix}}</span></span>{{end}}
-{{if .YearPrice}}<span data-period="year" class="font-head text-[40px] font-medium text-white">{{.YearPrice}}<span class="text-base text-night-sub">{{.YearSuffix}}</span></span>{{end}}
-{{with .Trial}}<span class="text-[15px] text-mint">{{.}}</span>{{end}}
-<ul class="m-0 flex list-disc flex-col gap-2.5 pl-[18px] text-[15px] leading-normal text-night-soft">{{range .Features}}<li>{{.}}</li>{{end}}</ul>
-<a href="{{.Href}}"{{if .YearHref}} data-period="month"{{end}} class="mt-auto rounded-full bg-mint px-5 py-3.5 text-center text-[15px] font-medium text-[#10201C] no-underline hover:text-[#10201C]">{{.CTA}}</a>
-{{if .YearHref}}<a href="{{.YearHref}}" data-period="year" class="mt-auto rounded-full bg-mint px-5 py-3.5 text-center text-[15px] font-medium text-[#10201C] no-underline hover:text-[#10201C]">{{.CTA}}</a>{{end}}
+{{if .Price}}<span{{if .YearPrice}} data-period="month"{{end}} class="font-head text-d3 font-medium text-white">{{.Price}}<span class="text-base text-night-sub">{{.Suffix}}</span></span>{{end}}
+{{if .YearPrice}}<span data-period="year" class="font-head text-d3 font-medium text-white">{{.YearPrice}}<span class="text-base text-night-sub">{{.YearSuffix}}</span></span>{{end}}
+{{with .Trial}}<span class="text-body text-mint">{{.}}</span>{{end}}
+<ul class="m-0 flex list-disc flex-col gap-2.5 pl-4.5 text-body leading-normal text-night-soft">{{range .Features}}<li>{{.}}</li>{{end}}</ul>
+<a href="{{.Href}}"{{if .YearHref}} data-period="month"{{end}} class="btn-mint mt-auto">{{.CTA}}</a>
+{{if .YearHref}}<a href="{{.YearHref}}" data-period="year" class="btn-mint mt-auto">{{.CTA}}</a>{{end}}
 </div>
 {{else}}
-<div class="flex flex-col gap-4 rounded-3xl border border-line bg-surface p-[30px]">
+<div class="frame gap-4.5">
 <span class="font-head text-xl font-medium">{{.Name}}</span>
-{{if .Price}}<span{{if .YearPrice}} data-period="month"{{end}} class="font-head text-[40px] font-medium">{{.Price}}<span class="text-base text-sub">{{.Suffix}}</span></span>{{end}}
-{{if .YearPrice}}<span data-period="year" class="font-head text-[40px] font-medium">{{.YearPrice}}<span class="text-base text-sub">{{.YearSuffix}}</span></span>{{end}}
-{{with .Trial}}<span class="text-[15px] text-accent-dark">{{.}}</span>{{end}}
-<ul class="m-0 flex list-disc flex-col gap-2.5 pl-[18px] text-[15px] leading-normal text-ink-3">{{range .Features}}<li>{{.}}</li>{{end}}</ul>
-<a href="{{.Href}}"{{if .YearHref}} data-period="month"{{end}} class="mt-auto rounded-full border border-line-strong px-5 py-3.5 text-center text-[15px] text-ink no-underline hover:text-ink">{{.CTA}}</a>
-{{if .YearHref}}<a href="{{.YearHref}}" data-period="year" class="mt-auto rounded-full border border-line-strong px-5 py-3.5 text-center text-[15px] text-ink no-underline hover:text-ink">{{.CTA}}</a>{{end}}
+{{if .Price}}<span{{if .YearPrice}} data-period="month"{{end}} class="font-head text-d3 font-medium">{{.Price}}<span class="text-base text-sub">{{.Suffix}}</span></span>{{end}}
+{{if .YearPrice}}<span data-period="year" class="font-head text-d3 font-medium">{{.YearPrice}}<span class="text-base text-sub">{{.YearSuffix}}</span></span>{{end}}
+{{with .Trial}}<span class="text-body text-accent-dark">{{.}}</span>{{end}}
+<ul class="m-0 flex list-disc flex-col gap-2.5 pl-4.5 text-body leading-normal text-ink-3">{{range .Features}}<li>{{.}}</li>{{end}}</ul>
+<a href="{{.Href}}"{{if .YearHref}} data-period="month"{{end}} class="btn-ghost mt-auto">{{.CTA}}</a>
+{{if .YearHref}}<a href="{{.YearHref}}" data-period="year" class="btn-ghost mt-auto">{{.CTA}}</a>{{end}}
 </div>
 {{end}}
 {{end}}
@@ -116,7 +116,7 @@
 
 {{define "pager"}}{{with .}}<nav aria-label="Pages" class="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">
 {{if .Prev}}<a href="{{.Prev}}" rel="prev" class="btn-ghost">← Newer</a>{{else}}<span></span>{{end}}
-<span class="text-[15px] text-sub">Page {{.Page}} of {{.Pages}}</span>
+<span class="text-body text-sub">Page {{.Page}} of {{.Pages}}</span>
 {{if .Next}}<a href="{{.Next}}" rel="next" class="btn-ghost">Older →</a>{{else}}<span></span>{{end}}
 </nav>{{end}}{{end}}
 
@@ -124,8 +124,8 @@
 <div class="flex flex-col">
 {{range .}}
 <details class="group border-b border-line">
-<summary class="flex min-h-[44px] items-center justify-between gap-4 py-[22px] text-left text-lg text-ink"><span>{{.Q}}</span><span class="font-mono text-xl text-sub group-open:hidden" aria-hidden="true">+</span><span class="hidden font-mono text-xl text-sub group-open:inline" aria-hidden="true">−</span></summary>
-<p class="m-0 mb-[22px] text-base leading-[1.65] text-ink-3">{{.A}}</p>
+<summary class="flex min-h-11 items-center justify-between gap-4 py-5.5 text-left text-lg text-ink"><span>{{.Q}}</span><span class="font-mono text-xl text-sub group-open:hidden" aria-hidden="true">+</span><span class="hidden font-mono text-xl text-sub group-open:inline" aria-hidden="true">−</span></summary>
+<p class="m-0 mb-5.5 text-base leading-read text-ink-3">{{.A}}</p>
 </details>
 {{end}}
 </div>
@@ -133,7 +133,7 @@
 
 {{define "live"}}{{if .Live}} hx-get="{{.LiveURL}}" hx-trigger="every 30s, live-refresh" hx-select="#live" hx-target="#live" hx-swap="outerHTML"{{end}}{{end}}
 
-{{define "ad"}}{{if and .Ads .AdsID (not .Viewer.NoAds)}}<aside class="wrap py-4" aria-label="Sponsored"><div class="rounded-2xl border border-dashed border-line-strong px-5 py-4 text-center text-[13px] text-sub" data-ads-provider="{{.AdsProvider}}" data-ads-id="{{.AdsID}}">Sponsored</div></aside>{{end}}{{end}}
+{{define "ad"}}{{if and .Ads .AdsID (not .Viewer.NoAds)}}<aside class="wrap py-4" aria-label="Sponsored"><div class="rounded-2xl border border-dashed border-line-strong px-5 py-4 text-center text-meta text-sub" data-ads-provider="{{.AdsProvider}}" data-ads-id="{{.AdsID}}">Sponsored</div></aside>{{end}}{{end}}
 
 {{/* The one "report a problem" icon: a flag. It is decoration; the control
      it sits in carries the name. */}}
@@ -155,20 +155,20 @@
 {{define "provider-card"}}
 {{$report := .Report}}{{with .V}}
 {{if $report}}<div class="relative">{{end}}
-<a href="/status/{{.Def.Slug}}" class="flex flex-col gap-[18px] rounded-[20px] border border-line bg-surface p-[22px] {{if $report}}pb-[78px] {{end}}text-ink no-underline hover:text-ink">
+<a href="/status/{{.Def.Slug}}" class="flex flex-col gap-4.5 rounded-tile border border-line bg-surface p-5.5 {{if $report}}pb-19 {{end}}text-ink no-underline hover:text-ink">
 <div class="flex items-center justify-between gap-2.5">
-<span class="font-head text-[19px] font-medium">{{.Def.Name}}</span>
+<span class="font-head text-h5 font-medium">{{.Def.Name}}</span>
 {{template "pill" .Status}}
 </div>
 {{if ge .SparkPoints 2}}<div class="chart" data-chart="{{sparkHover .Spark .SparkKind .SparkEnd .SparkStep}}"><svg viewBox="0 0 200 40" width="100%" height="40" preserveAspectRatio="none" aria-hidden="true" class="text-st-{{.Status.Slug}}"><polyline points="{{spark .Spark .SparkKind}}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></polyline></svg></div>{{end}}
 {{if or .HasUptime .P95Hour}}<div class="grid grid-cols-2 gap-2">
-{{if .HasUptime}}<div class="flex flex-col gap-0.5"><span class="text-xs text-sub">{{figureTitle .}} · 24h</span><span class="font-mono text-[17px]">{{pct .Uptime24h}}</span></div>{{end}}
-{{if .P95Hour}}<div class="flex flex-col gap-0.5"><span class="text-xs text-sub">p95 first token</span><span class="font-mono text-[17px]">{{ms .P95Hour}}</span></div>{{end}}
+{{if .HasUptime}}<div class="flex flex-col gap-0.5"><span class="text-xs text-sub">{{figureTitle .}} · 24h</span><span class="font-mono text-lead">{{pct .Uptime24h}}</span></div>{{end}}
+{{if .P95Hour}}<div class="flex flex-col gap-0.5"><span class="text-xs text-sub">p95 first token</span><span class="font-mono text-lead">{{ms .P95Hour}}</span></div>{{end}}
 </div>{{end}}
 {{if or (ne .Source "measured") .EndpointOnly}}<span class="text-xs text-sub">{{sourceNote .}}</span>{{end}}
 {{if $report}}{{with reportsNote .Crowd.LastHour}}<span class="text-xs text-crowd-fg" data-reports="{{$.V.Def.Slug}}">{{.}}</span>{{end}}{{end}}
 </a>
-{{if $report}}{{template "report-form" dict "V" . "ID" "report-card" "Label" "Report" "Wrap" "absolute bottom-[18px] left-[22px] [&>.pill]:px-3 [&>.pill]:text-[13px]" "Class" "inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-line-strong bg-surface px-4 text-sm text-ink hover:bg-ground"}}
+{{if $report}}{{template "report-form" dict "V" . "ID" "report-card" "Label" "Report" "Wrap" "absolute bottom-4.5 left-5.5 [&>.pill]:px-3 [&>.pill]:text-meta" "Class" "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-line-strong bg-surface px-4 text-sm text-ink hover:bg-ground"}}
 </div>{{end}}
 {{end}}{{end}}
 
@@ -183,8 +183,8 @@
 <input type="hidden" name="feature" value="alerts">
 <input type="hidden" name="source" value="{{.Source}}">
 <label for="waitlist-email-alerts" class="sr">Email address for alerts</label>
-<input id="waitlist-email-alerts" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="min-h-[44px] w-[210px] flex-auto rounded-full border border-line bg-ground px-4 text-[15px] text-ink" style="font-family: inherit">
-<button type="submit" class="min-h-[44px] flex-auto cursor-pointer rounded-full border border-accent px-5 text-[15px] font-medium sm:flex-none {{if .Filled}}bg-accent text-white hover:bg-accent-dark{{else}}bg-transparent text-accent-dark{{end}}" style="font-family: inherit">{{or .Label "Tell me when alerts start"}}</button>
+<input id="waitlist-email-alerts" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="min-h-11 w-52 flex-auto rounded-full border border-line bg-ground px-4 text-body text-ink">
+<button type="submit" class="min-h-11 flex-auto cursor-pointer rounded-full border border-accent px-5 text-body font-medium sm:flex-none {{if .Filled}}bg-accent text-white hover:bg-accent-dark{{else}}bg-transparent text-accent-dark{{end}}">{{or .Label "Tell me when alerts start"}}</button>
 <div id="waitlist-alerts-answer" class="w-full empty:hidden"></div>
 </form></div>{{end}}
 
@@ -196,15 +196,15 @@
      answer replaces the form inside the wrapper; see .service-alerts in
      input.css for how it keeps the line. With .Soon the service is one we
      have no status source for: the address waits for the day we watch it. */}}
-{{define "service-alerts"}}<div class="service-alerts flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[20px] border border-line bg-surface px-5 py-3 text-left text-[15px] text-ink-2">
+{{define "service-alerts"}}<div class="service-alerts flex flex-wrap items-center gap-x-3 gap-y-2 rounded-tile border border-line bg-surface px-5 py-3 text-left text-body text-ink-2">
 <span class="flex-1 leading-tight">{{if .Soon}}Get one email when we watch {{or .Name .V.Def.ShortName}}.{{else}}{{template "alerts-not-live"}}{{end}}</span>
 <div id="waitlist-alerts-{{.V.Def.Slug}}" hx-preserve="true"><form method="post" action="/waitlist" hx-post="/waitlist" hx-swap="outerHTML" hx-target="this" hx-select="unset" class="flex flex-wrap items-center gap-2">
 <input type="hidden" name="feature" value="alerts">
 <input type="hidden" name="source" value="{{.Source}}">
 <input type="hidden" name="service" value="{{.V.Def.Slug}}">
 <label for="waitlist-email-alerts-{{.V.Def.Slug}}" class="sr">{{if .Soon}}Email address to hear when we watch {{.V.Def.Name}}{{else}}Email address for alerts about {{.V.Def.Name}}{{end}}</label>
-<input id="waitlist-email-alerts-{{.V.Def.Slug}}" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="min-h-[44px] w-[210px] flex-auto rounded-full border border-line bg-ground px-4 text-[15px] text-ink" style="font-family: inherit">
-<button type="submit" class="min-h-[44px] cursor-pointer rounded-full border border-accent bg-transparent px-5 text-[15px] font-medium text-accent-dark" style="font-family: inherit">{{if .Soon}}Tell me when {{or .Name .V.Def.ShortName}} is watched{{else}}Tell me when alerts start{{end}}</button>
+<input id="waitlist-email-alerts-{{.V.Def.Slug}}" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="min-h-11 w-52 flex-auto rounded-full border border-line bg-ground px-4 text-body text-ink">
+<button type="submit" class="min-h-11 cursor-pointer rounded-full border border-accent bg-transparent px-5 text-body font-medium text-accent-dark">{{if .Soon}}Tell me when {{or .Name .V.Def.ShortName}} is watched{{else}}Tell me when alerts start{{end}}</button>
 <div id="waitlist-alerts-{{.V.Def.Slug}}-answer" class="w-full empty:hidden"></div>
 </form></div>
 </div>{{end}}
@@ -213,7 +213,7 @@
      service: the foot of the incident list and the "not here" page. The
      argument is the path of the page. The bar keeps its line when the answer
      arrives, as a service's bar does. */}}
-{{define "alerts-bar"}}<div class="service-alerts flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[20px] border border-line bg-surface px-5 py-3 text-left text-[15px] text-ink-2">
+{{define "alerts-bar"}}<div class="service-alerts flex flex-wrap items-center gap-x-3 gap-y-2 rounded-tile border border-line bg-surface px-5 py-3 text-left text-body text-ink-2">
 <span class="flex-1 leading-tight">{{template "alerts-not-live"}}</span>
 {{template "alerts-form" dict "Source" . "Label" "Tell me when alerts start"}}
 </div>{{end}}
@@ -230,7 +230,7 @@
 <input type="hidden" name="feature" value="{{.Feature}}">
 <input type="hidden" name="source" value="{{.Source}}">
 <label for="waitlist-email-{{.Feature}}" class="sr">Email address</label>
-<input id="waitlist-email-{{.Feature}}" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="min-h-[52px] flex-[1_1_220px] rounded-full border border-line bg-ground px-5 text-base text-ink" style="font-family: inherit">
-<button type="submit" class="min-h-[52px] cursor-pointer rounded-full border-0 bg-accent px-6 text-base font-medium text-white" style="font-family: inherit">{{or .Label "Join the waitlist"}}</button>
+<input id="waitlist-email-{{.Feature}}" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="min-h-13 flex-card rounded-full border border-line bg-ground px-5 text-base text-ink">
+<button type="submit" class="min-h-13 cursor-pointer rounded-full border-0 bg-accent px-6 text-base font-medium text-white">{{or .Label "Join the waitlist"}}</button>
 <div id="waitlist-{{.Feature}}-answer" class="w-full"></div>
 </form></div>{{end}}

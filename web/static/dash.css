@@ -3,16 +3,19 @@
    only, and every rule is under .app or .auth, so the public site is not
    touched. Class names that app.css already uses for the public pages
    (btn, card, input, field, kv) have names of their own here. */
+/* Every colour here is in the one palette, web/tailwind.config.js (the
+   public pages' tokens); internal/web/tokens_test.go checks it. The dark
+   theme further down is the only other set. */
 .app, .auth {
   --side: #F3F6F5; --bg: #FAFCFB; --card: #FFFFFF;
-  --line: #E1E8E6; --line2: #CFDAD6; --ink: #17262A; --ink2: #2C3D3A; --sub: #4D5F5C; --faint: #61716E;
-  --accent: #2F6B5E; --accent-d: #1E4A40; --tint: #E3EFEA; --ground: #EEF3F1;
+  --line: #E3EAE8; --line2: #C9D6D2; --ink: #17262A; --ink2: #2C3D3A; --sub: #4D5F5C; --faint: #61716E;
+  --accent: #2F6B5E; --accent-d: #1E4A40; --tint: #DDEBE6; --ground: #EEF3F1;
   --deg-bg: #F6EAD2; --deg: #7A4F0A; --maj-bg: #F5DADA; --maj: #7F2323;
   --r: 8px; --rc: 12px;
   /* The colours below change with the theme; nothing else needs to. */
   --hover: #E7EEEB; --thead: #FBFCFC; --sel: #F7FBF9; --av2: #DCE6E2; --brand-ring: #CFE3DC; --deg-line: #EBD6AE;
   --pbg: #17262A; --pfg: #FFFFFF; --phover: #26383C; --on-accent: #FFFFFF; --bd-danger: #E9C4C4;
-  --code-bg: #17262A; --code-fg: #CFE3DC; --code-bt: #2F4E47;
+  --code-bg: #17262A; --code-fg: #CFE3DC; --code-bt: #2F4E47; --code-text: #E8F0ED;
   --ring: rgba(47, 107, 94, .18); --maj-ring: rgba(127, 35, 35, .16); --scrim: rgba(23, 38, 42, .32);
   --pop: 0 12px 32px rgba(23, 38, 42, .14), 0 2px 6px rgba(23, 38, 42, .06);
   color-scheme: light;
@@ -205,6 +208,22 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .blank p { color: var(--sub); max-width: 46ch; }
 .blank .acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
 .lock { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+/* Small layout helpers, so a template never needs a style attribute. */
+.app .fs { border: 0; margin: 0; padding: 0; }
+.app .fs > legend { margin-bottom: 6px; }
+.app .spread { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.app .pane-row { flex-direction: row; flex-wrap: wrap; }
+.app .pane-row.spread { align-items: center; }
+.app .pane-row.end { align-items: flex-end; }
+.app .mid { align-items: center; }
+.app .grow { flex: 1; min-width: 220px; }
+.app .strong { font-weight: 500; }
+.app .h-sm { font: 600 14.5px var(--body); }
+.app .rule { border-top: 1px solid var(--line); }
+.app .center, .auth .center { text-align: center; }
+.auth .pane.center { align-items: center; }
+.auth .ic-tile { width: 44px; height: 44px; border-radius: 11px; background: var(--tint); display: grid; place-items: center; color: var(--accent); }
+
 /* Two equal choices side by side, stacked on a phone. */
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 20px; }
 .choice { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 20px; background: var(--card); border: 1px solid var(--line); border-radius: var(--rc); }
@@ -263,7 +282,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .app pre.light { white-space: pre-wrap; background: var(--ground); color: var(--ink); border: 1px solid var(--line); }
 .codebox { position: relative; }
 .codebox pre { padding-right: 80px; }
-.app .codebox .bt { position: absolute; top: 8px; right: 8px; height: 28px; font-size: 12px; background: var(--code-bt); color: #E8F0ED; }
+.app .codebox .bt { position: absolute; top: 8px; right: 8px; height: 28px; font-size: 12px; background: var(--code-bt); color: var(--code-text); }
 /* A secret shown once wraps in full, with its button under it: nothing of it
    is behind the button or off the box. */
 .codebox.key { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }

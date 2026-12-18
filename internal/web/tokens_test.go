@@ -1,0 +1,155 @@
+package web
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// The design tokens are web/tailwind.config.js: one palette, one type scale,
+// one set of radii and spacing steps. These tests keep pages on them, so a
+// page cannot drift into sizes and colours of its own. A size or colour a
+// page needs is added to the config (and to the components in
+// web/input.css or web/static/dash.css), never written into a template.
+
+var (
+	// A Tailwind value written in brackets: text-[15px], rounded-[20px].
+	oneOff = regexp.MustCompile(`[a-z]-\[[^\]\s"]+\]`)
+	hexRGB = regexp.MustCompile(`#[0-9A-Fa-f]{6}\b`)
+	styleA = regexp.MustCompile(`style="([^"]*)"`)
+	// A data-driven style: a bar or meter whose size is a figure.
+	dataStyle = regexp.MustCompile(`^\s*(width|height):\s*\{\{[^}]+\}\}%\s*$`)
+)
+
+func readGlob(t *testing.T, pattern string) map[string]string {
+	t.Helper()
+
+	files, err := filepath.Glob(pattern)
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no files for %s: %v", pattern, err)
+	}
+
+	out := map[string]string{}
+
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		out[f] = string(b)
+	}
+
+	return out
+}
+
+// palette is every colour in the config.
+func palette(t *testing.T) map[string]bool {
+	t.Helper()
+
+	b, err := os.ReadFile("../../web/tailwind.config.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out := map[string]bool{}
+	for _, h := range hexRGB.FindAllString(string(b), -1) {
+		out[strings.ToUpper(h)] = true
+	}
+
+	return out
+}
+
+func lineOf(s string, at int) int { return strings.Count(s[:at], "\n") + 1 }
+
+func TestPagesUseTheTokens(t *testing.T) {
+	sources := readGlob(t, "../../web/templates/*.html")
+	for f, s := range readGlob(t, "*.go") {
+		sources[f] = s
+	}
+
+	for f, s := range readGlob(t, "../account/*.go") {
+		sources[f] = s
+	}
+
+	for f, s := range readGlob(t, "../../web/static/*.js") {
+		if !strings.HasSuffix(f, ".min.js") {
+			sources[f] = s
+		}
+	}
+
+	for f, s := range sources {
+		for _, at := range oneOff.FindAllStringIndex(s, -1) {
+			t.Errorf("%s:%d: %q is a one-off value: use a token from web/tailwind.config.js", f, lineOf(s, at[0]), s[at[0]:at[1]])
+		}
+	}
+}
+
+func TestTemplatesHaveNoStylesOfTheirOwn(t *testing.T) {
+	pal := palette(t)
+
+	for f, s := range readGlob(t, "../../web/templates/*.html") {
+		for _, m := range styleA.FindAllStringSubmatchIndex(s, -1) {
+			if v := s[m[2]:m[3]]; !dataStyle.MatchString(v) {
+				t.Errorf("%s:%d: style=%q: use a class from web/input.css or web/static/dash.css", f, lineOf(s, m[0]), v)
+			}
+		}
+
+		// An SVG stroke or fill may name a colour, but only one of the
+		// palette's.
+		for _, at := range hexRGB.FindAllStringIndex(s, -1) {
+			if h := strings.ToUpper(s[at[0]:at[1]]); !pal[h] {
+				t.Errorf("%s:%d: %s is not in the palette", f, lineOf(s, at[0]), h)
+			}
+		}
+	}
+}
+
+// The signed-in app has its own stylesheet; its light theme takes every
+// colour from the same palette, and its rules name colours only through
+// its custom properties.
+func TestTheAppStylesheetUsesThePalette(t *testing.T) {
+	pal := palette(t)
+
+	b, err := os.ReadFile("../../web/static/dash.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	css := string(b)
+
+	start := strings.Index(css, ".app, .auth {")
+	if start < 0 {
+		t.Fatal("dash.css has no .app, .auth token block")
+	}
+
+	block := css[start : start+strings.Index(css[start:], "}")]
+	if n := len(hexRGB.FindAllString(block, -1)); n < 20 {
+		t.Fatalf("the token block names %d colours; the test reads the wrong block", n)
+	}
+
+	for _, h := range hexRGB.FindAllString(block, -1) {
+		if !pal[strings.ToUpper(h)] {
+			t.Errorf("dash.css light theme: %s is not in web/tailwind.config.js", h)
+		}
+	}
+
+	// The dark theme is the one other colour set, and stays in its block.
+	light := css
+	if dark := strings.Index(css, "@media (prefers-color-scheme: dark)"); dark > 0 {
+		light = css[:dark]
+	}
+
+	decl := regexp.MustCompile(`^\s*--[a-z0-9-]+:|;\s*--[a-z0-9-]+:`)
+	for i, line := range strings.Split(light, "\n") {
+		if hexRGB.MatchString(line) && !decl.MatchString(line) {
+			t.Errorf("dash.css:%d: a colour outside a custom property: %s", i+1, strings.TrimSpace(line))
+		}
+	}
+}

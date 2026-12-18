@@ -1,10 +1,10 @@
 {{define "content"}}
 <main class="wrap page-main">
 <div class="flex flex-col items-center gap-2 text-center">
-<h1 class="m-0 font-head text-[46px] font-medium tracking-[-0.02em]">Pricing</h1>
-<p class="m-0 max-w-[640px] text-[17px] text-sub">Live status for every Super Intelligence provider is free for everyone.{{if not .D.PaidSoon}} Free alerts you about up to {{.D.FreeAlerts}} services on Slack, Discord or a webhook the moment one has trouble, and by email once a day. Pro covers every service you use and emails you the moment trouble starts.{{end}}</p>
+<h1 class="m-0 font-head text-d2 font-medium tracking-display">Pricing</h1>
+<p class="m-0 max-w-col-md text-lead text-sub">Live status for every Super Intelligence provider is free for everyone.{{if not .D.PaidSoon}} Free alerts you about up to {{.D.FreeAlerts}} services on Slack, Discord or a webhook the moment one has trouble, and by email once a day. Pro covers every service you use and emails you the moment trouble starts.{{end}}</p>
 </div>
-{{if .D.PaidSoon}}<div class="mx-auto flex w-full max-w-[480px] flex-col gap-4">
+{{if .D.PaidSoon}}<div class="mx-auto flex w-full max-w-col-sm flex-col gap-4">
 {{template "plans" .D.Plans}}
 <div id="paid-soon" class="flex flex-col items-center gap-3 text-center">
 <p class="m-0 text-base text-ink-2">Pro is coming. Join the waitlist and we’ll tell you when it opens.</p>
@@ -13,15 +13,15 @@
 </div>{{else if .D.CheckoutSoon}}{{template "plans" .D.Plans}}
 <p id="checkout-soon" class="m-0 text-center text-base text-ink-2">Checkout is not open yet, so nobody can be charged today. The buttons lead to the waitlist, and we’ll write to you when it opens.</p>
 {{else}}{{template "plans" .D.Plans}}{{end}}
-{{if .Selling}}<p id="tax" class="m-0 text-center text-[15px] text-sub">Prices are in US dollars. Dodo Payments, our merchant of record, adds sales tax or VAT where it applies and shows the total before you pay.</p>{{end}}
+{{if .Selling}}<p id="tax" class="m-0 text-center text-body text-sub">Prices are in US dollars. Dodo Payments, our merchant of record, adds sales tax or VAT where it applies and shows the total before you pay.</p>{{end}}
 {{with .D.Enterprise}}
-<section class="flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-tint px-8 py-7">
+<section class="band">
 <div class="flex flex-col gap-1.5"><h2 class="h2">{{.Name}}</h2><p class="m-0 text-base text-ink-2">{{join .Features " · "}}</p></div>
 <a href="{{.Href}}" class="btn">{{.CTA}}</a>
 </section>
 {{end}}
-<section class="mx-auto flex w-full max-w-[720px] flex-col gap-2">
-<h2 class="m-0 text-center font-head text-[28px] font-medium">Questions</h2>
+<section class="mx-auto flex w-full max-w-col-lg flex-col gap-2">
+<h2 class="m-0 text-center font-head text-h3 font-medium">Questions</h2>
 {{template "faq" .D.FAQ}}
 </section>
 </main>

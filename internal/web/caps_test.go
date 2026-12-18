@@ -92,7 +92,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 	t.Run("header and footer", func(t *testing.T) {
 		live := with(t, w, capsMail, w.static_("methodology"), nil)
 		mustHave(t, "live", live,
-			`<a href="/signin" class="px-3.5 py-3 text-[15px] text-ink-2 no-underline">Sign in</a>`,
+			`<a href="/signin" class="px-3.5 py-3 text-body text-ink-2 no-underline">Sign in</a>`,
 			`<a href="/alerts" class="rounded-full bg-accent`, `>Get alerts</a>`, `href="/pricing"`,
 			`<a href="/#weekly" class="py-3 text-ink-2 no-underline">Weekly email</a>`)
 		mustLack(t, "live", live, "/waitlist")
@@ -172,7 +172,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 			path := map[string]string{"id": incidentID}
 
 			live := with(t, w, capsMail, h, path)
-			mustHave(t, name+" live", live, `<a href="/alerts" class="tap text-[15px] no-underline">Be first to know next time →</a>`)
+			mustHave(t, name+" live", live, `<a href="/alerts" class="link">Be first to know next time →</a>`)
 
 			// The address is taken on the page; no link leads to a box
 			// that is not there.

@@ -3,16 +3,16 @@
 {{/* The page of a provider with no source of a status. It shows no status,
      no figure and no history: what is missing, the note of a website check
      if there is one, a form for an address and the way to help. */}}
-<main class="mx-auto flex max-w-[820px] flex-col gap-6 px-6 pb-[72px] pt-8">
+<main class="page-col max-w-col-xl gap-6 pt-8">
 {{template "crumbs" .Crumbs}}
 <section class="flex flex-col gap-3">
 <h1 class="h1">{{$d.Heading}}</h1>
-{{with $d.Answer}}<p class="answer m-0 font-head text-[40px] font-medium leading-[1.1] tracking-[-0.02em]">{{.}}</p>{{end}}
+{{with $d.Answer}}<p class="answer m-0 font-head text-d3 font-medium leading-display tracking-display">{{.}}</p>{{end}}
 <div><span class="pill pill-lg pill-tint">Coming soon</span></div>
 <p class="lead">{{$d.Why}}</p>
 </section>
 
-{{with $d.Website}}<p id="website-note" class="m-0 flex flex-col gap-1 rounded-[20px] border border-line bg-surface px-5 py-4"><span class="text-base font-semibold">Website check</span><span class="text-[15px] text-ink-3">{{.}}</span></p>{{end}}
+{{with $d.Website}}<p id="website-note" class="m-0 flex flex-col gap-1 rounded-tile border border-line bg-surface px-5 py-4"><span class="text-base font-semibold">Website check</span><span class="text-body text-ink-3">{{.}}</span></p>{{end}}
 
 {{template "service-alerts" dict "V" $v "Name" $d.Short "Source" $d.Path "Soon" true}}
 

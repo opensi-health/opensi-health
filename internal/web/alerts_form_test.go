@@ -50,7 +50,7 @@ func TestServicePagesAskForAnAlertAddress(t *testing.T) {
 			`hx-preserve="true"`, `method="post" action="/waitlist"`, `hx-post="/waitlist"`, `hx-swap="outerHTML"`, `hx-target="this"`, `hx-select="unset"`,
 			`<input type="hidden" name="feature" value="alerts">`, `<input type="hidden" name="source" value="` + path + `">`,
 			`<input type="hidden" name="service" value="openai">`, `name="email" type="email" required`,
-			">Tell me when alerts start</button>", `id="waitlist-alerts-openai-answer"`, `min-h-[44px]`,
+			">Tell me when alerts start</button>", `id="waitlist-alerts-openai-answer"`, `min-h-11`,
 		} {
 			if !strings.Contains(bar, want) {
 				t.Errorf("%s: the alerts form has no %s", path, want)

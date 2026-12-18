@@ -17,6 +17,8 @@
     outline: 2px solid #2F6B5E; outline-offset: 3px;
   }
   summary { list-style: none; cursor: pointer; }
+  /* Controls take the page's font, so no template has to say so. */
+  button, input, select, textarea { font-family: inherit; }
   /* Checkboxes and radios in the site's colour, at a size a finger finds. */
   input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; margin: 0; flex: none; accent-color: #2F6B5E; cursor: pointer; }
   input[type="checkbox"]:disabled, input[type="radio"]:disabled { cursor: not-allowed; }
@@ -28,8 +30,8 @@
   .combo:focus-within { border-color: #2F6B5E; box-shadow: 0 0 0 3px rgba(47, 107, 94, 0.18); }
   .combo input:focus-visible { outline: none; }
   .combo input::-webkit-calendar-picker-indicator { display: none !important; }
-  .combo-list { @apply absolute left-0 right-0 top-full z-30 m-0 mt-2 max-h-[320px] list-none overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 text-left shadow-card; }
-  .combo-list li { @apply cursor-pointer rounded-xl px-3.5 py-2.5 text-[15px] text-ink; }
+  .combo-list { @apply absolute left-0 right-0 top-full z-30 m-0 mt-2 max-h-80 list-none overflow-y-auto rounded-2xl border border-line bg-surface p-1.5 text-left shadow-card; }
+  .combo-list li { @apply cursor-pointer rounded-xl px-3.5 py-2.5 text-body text-ink; }
   .combo-list li:hover, .combo-list li[aria-selected="true"] { @apply bg-ground; }
   summary::-webkit-details-marker { display: none; }
 }
@@ -48,22 +50,47 @@
   /* A breadcrumb sits close to the heading it leads to, and the page starts higher. */
   .page-main:has(> nav[aria-label="Breadcrumb"]:first-child) { @apply pt-4 md:pt-6; }
   .page-main > nav[aria-label="Breadcrumb"]:first-child { @apply -mb-8 md:-mb-12; }
-  .stack.auth-box { @apply mx-auto w-full max-w-[520px] gap-8 pt-6 md:pt-12; }
+  .stack.auth-box { @apply mx-auto w-full max-w-col-sm gap-8 pt-6 md:pt-12; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   /* Layout helpers used by the signed-in pages. */
   .stack { @apply flex flex-col gap-6; }
   .row { @apply flex flex-wrap items-center gap-3; }
   .grid-cards { @apply grid gap-4; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  /* Column sets for a grid: a template picks one by what it holds, and
+     never writes its own grid-template-columns. */
+  .cols-chips { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+  .cols-tiles { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .cols-tiles-fill { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .cols-cards { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .cols-list { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .cols-panels { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .cols-list-wide { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  /* On a phone a 340px column would overflow: one column instead. */
+  @media (max-width: 400px) { .cols-panels, .cols-list-wide { grid-template-columns: minmax(0, 1fr); } }
 
   /* Surfaces. */
   .card { @apply rounded-3xl border border-line-soft bg-surface p-7 md:p-8; }
   .card-dark { @apply rounded-3xl bg-night p-7 text-night-text; }
   .card-tint { @apply rounded-3xl bg-tint p-7; }
-  .tile { @apply flex flex-col gap-2 rounded-[20px] border border-line-soft bg-surface p-6; }
+  .tile { @apply flex flex-col gap-2 rounded-tile border border-line-soft bg-surface p-6; }
+
+  /* A bordered panel: the box most sections of a public page sit in.
+     Its gap is chosen where it is used (gap-3, gap-4.5...). */
+  .frame { @apply flex flex-col rounded-3xl border border-line bg-surface p-7; }
+  /* A small figure box, and a tinted band that closes a section. */
+  .tile-sm { @apply flex flex-col gap-1.5 rounded-tile border border-line bg-surface p-5; }
+  .band { @apply flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-tint px-8 py-7; }
+  /* A page held to one column (legal pages, docs, forms), and the stacked
+     page of a hub. Width and gap are chosen where it is used. */
+  .page-col { @apply mx-auto flex flex-col px-6 pb-18; }
+  .page-stack { @apply flex flex-col gap-6 pb-18 pt-4; }
 
   /* Type. */
-  .h1 { @apply m-0 font-head text-[46px] font-medium leading-[1.08] tracking-[-0.02em]; }
+  .title { @apply m-0 font-head text-h4 font-medium; }
+  .title-lg { @apply m-0 font-head text-h3 font-medium tracking-heading; }
+  .link { @apply inline-flex min-h-11 items-center text-body no-underline; }
+  .h1 { @apply m-0 font-head text-d2 font-medium leading-display tracking-display; }
   .h2 { @apply m-0 font-head text-2xl font-medium; }
   .h3 { @apply m-0 font-head text-lg font-medium; }
   .lead { @apply m-0 text-lg leading-relaxed text-ink-3; }
@@ -71,38 +98,40 @@
   /* The "(as posted)" after an incident's duration, and the line that explains it. */
   .dur-src { @apply whitespace-nowrap text-sub; }
   .mono { @apply font-mono; }
-  .eyebrow { @apply text-[13px] uppercase tracking-[0.14em] text-sub; }
-  .prose-page p, .prose-page li { @apply text-base leading-[1.65] text-ink-3; }
+  .eyebrow { @apply text-meta uppercase tracking-eyebrow text-sub; }
+  .prose-page p, .prose-page li { @apply text-base leading-read text-ink-3; }
   .prose-page h2 { @apply mb-2 mt-8 font-head text-2xl font-medium text-ink; }
   .prose-page h3 { @apply mb-1 mt-5 font-head text-lg font-medium text-ink; }
   .prose-page ul, .prose-page ol { @apply flex flex-col gap-2 pl-5; }
   .prose-page ul { list-style: disc; }
   .prose-page ol { list-style: decimal; }
-  .prose-page code { @apply rounded-md bg-tint px-1.5 py-0.5 font-mono text-[13px] text-accent-dark; }
+  .prose-page code { @apply rounded-md bg-tint px-1.5 py-0.5 font-mono text-meta text-accent-dark; }
 
   /* Controls: every one is at least 44px tall. */
-  .btn { @apply inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-full border-0 bg-night px-[22px] text-[15px] font-medium text-white no-underline; font-family: inherit; }
+  .btn { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full border-0 bg-night px-5.5 text-body font-medium text-white no-underline; font-family: inherit; }
   .btn:hover { @apply text-white opacity-90; }
-  .btn-accent { @apply inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-full border-0 bg-accent px-[22px] text-[15px] font-medium text-white no-underline; font-family: inherit; }
+  .btn-accent { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full border-0 bg-accent px-5.5 text-body font-medium text-white no-underline; font-family: inherit; }
   .btn-accent:hover { @apply bg-accent-dark text-white; }
-  .btn-ghost { @apply inline-flex min-h-[46px] cursor-pointer items-center justify-center rounded-full border border-line-strong bg-transparent px-5 text-[15px] text-ink no-underline; font-family: inherit; }
+  .btn-ghost { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full border border-line-strong bg-transparent px-5 text-body text-ink no-underline; font-family: inherit; }
   .btn-ghost:hover { @apply bg-ground text-ink; }
 
   /* The pricing page's yearly/monthly switch: two radios ahead of the
      cards, and each price or button marked with the period it is for.
      Yearly is checked when the page opens. */
   .period-pick { @apply mx-auto inline-flex gap-1 rounded-full border border-line-strong bg-surface p-1; }
-  .period-pick label { @apply inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full px-5 text-[15px] text-ink-3; }
+  .period-pick label { @apply inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-5 text-body text-ink-3; }
   .periods:has(#period-year:checked) label[for="period-year"],
   .periods:has(#period-month:checked) label[for="period-month"] { @apply bg-night text-white; }
   .periods:has(#period-year:focus-visible) label[for="period-year"],
   .periods:has(#period-month:focus-visible) label[for="period-month"] { outline: 2px solid currentColor; outline-offset: 2px; }
-  .period-save { @apply rounded-full bg-mint px-2 py-0.5 text-[12px] font-medium text-[#10201C]; }
+  .period-save { @apply rounded-full bg-mint px-2 py-0.5 text-micro font-medium text-mint-ink; }
   .periods:not(:has(#period-month:checked)) [data-period="month"],
   .periods:has(#period-month:checked) [data-period="year"] { display: none; }
-  .btn-danger { @apply inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-major-bg bg-transparent px-4 text-[14px] text-major-fg no-underline; font-family: inherit; }
+  .btn-mint { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full bg-mint px-5 text-center text-body font-medium text-mint-ink no-underline; }
+  .btn-mint:hover { @apply text-mint-ink opacity-90; }
+  .btn-danger { @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-major-bg bg-transparent px-4 text-ui text-major-fg no-underline; font-family: inherit; }
   .btn-danger:hover { @apply bg-major-bg; }
-  .input, .select { @apply min-h-[48px] w-full rounded-full border border-line bg-ground px-5 text-base text-ink; font-family: inherit; transition: border-color 120ms ease, box-shadow 120ms ease; }
+  .input, .select { @apply min-h-12 w-full rounded-full border border-line bg-ground px-5 text-base text-ink; font-family: inherit; transition: border-color 120ms ease, box-shadow 120ms ease; }
   .input::placeholder { @apply text-sub; opacity: .8; }
   .input:hover:not(:focus):not(:disabled), .select:hover:not(:focus):not(:disabled) { @apply border-line-strong; }
   .input:focus, .select:focus { @apply border-accent; outline: none; box-shadow: 0 0 0 3px rgba(47, 107, 94, 0.18); }
@@ -122,24 +151,24 @@
   }
   @keyframes btn-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .btn[aria-busy="true"]::after, .btn-accent[aria-busy="true"]::after, .btn-ghost[aria-busy="true"]::after { animation-duration: 2s; } }
-  .label { @apply text-[13px] font-medium text-sub; }
-  .field { @apply flex min-w-[220px] flex-1 flex-col gap-1.5; }
+  .label { @apply text-meta font-medium text-sub; }
+  .field { @apply flex min-w-55 flex-1 flex-col gap-1.5; }
   .seg { @apply flex gap-1.5 rounded-full bg-ground p-1; }
-  .seg a { @apply inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm text-sub no-underline; }
+  .seg a { @apply inline-flex min-h-11 items-center rounded-full px-3.5 text-sm text-sub no-underline; }
   .seg a[aria-current="true"] { @apply bg-surface text-ink shadow-seg; }
-  .chip { @apply inline-flex min-h-[44px] items-center rounded-full border border-line bg-surface px-[18px] text-[15px] text-ink-2 no-underline; }
+  .chip { @apply inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4.5 text-body text-ink-2 no-underline; }
   .chip[aria-current="true"] { @apply border-night bg-night text-white; }
 
   /* Status pills. Colour is never the only signal: the label is always there. */
-  .pill { @apply inline-flex items-center gap-2 whitespace-nowrap rounded-full px-[11px] py-[5px] text-xs font-medium; }
-  .pill-lg { @apply px-3.5 py-2 text-[15px]; }
+  .pill { @apply inline-flex items-center gap-2 whitespace-nowrap rounded-full px-2.75 py-1.25 text-xs font-medium; }
+  .pill-lg { @apply px-3.5 py-2 text-body; }
   .pill-ok, .pill-operational { @apply bg-ok-bg text-ok-fg; }
   .pill-degraded { @apply bg-degraded-bg text-degraded-fg; }
   .pill-partial, .pill-partial-outage { @apply bg-partial-bg text-partial-fg; }
   .pill-major, .pill-major-outage { @apply bg-major-bg text-major-fg; }
   .pill-nodata, .pill-no-data { @apply bg-nodata-bg text-nodata-fg; }
   .pill-tint { @apply bg-tint text-accent-dark; }
-  .tag { @apply rounded-md px-[7px] py-0.5 font-mono text-[12px]; }
+  .tag { @apply rounded-md px-2 py-0.5 font-mono text-micro; }
 
   .dot-operational { @apply bg-ok; } .dot-degraded { @apply bg-degraded; } .dot-partial-outage { @apply bg-partial; }
   .dot-major-outage { @apply bg-major; } .dot-no-data { @apply bg-nodata; }
@@ -153,8 +182,8 @@
      text for screen readers) scrolls with the table and does not widen the
      page. */
   .table-wrap { @apply relative overflow-x-auto; }
-  .table { @apply w-full min-w-[640px] border-collapse text-[15px]; }
-  .table th { @apply px-2 py-3 text-left text-[13px] font-medium text-sub; }
+  .table { @apply w-full min-w-160 border-collapse text-body; }
+  .table th { @apply px-2 py-3 text-left text-meta font-medium text-sub; }
   .table td { @apply border-t border-line-soft px-2 py-4; }
   .table .num { @apply text-right font-mono; }
   /* On a phone a table-stack table is a list: each row a block, each cell a
@@ -166,15 +195,15 @@
     .table-stack, .table-stack tbody, .table-stack tr, .table-stack td { display: block; }
     .table-stack tr { @apply border-t border-line-soft py-3; }
     .table-stack td { @apply flex items-baseline justify-between gap-4 border-0 px-0 py-1 text-right; white-space: normal !important; }
-    .table-stack td::before { content: attr(data-label); @apply shrink-0 text-left font-body text-[14px] text-sub; }
+    .table-stack td::before { content: attr(data-label); @apply shrink-0 text-left font-body text-ui text-sub; }
   }
 
   .notice { @apply flex items-center gap-3 rounded-2xl px-5 py-4 text-base; }
   .notice-ok { @apply bg-ok-bg text-ok-fg; }
   .notice-warn { @apply bg-degraded-bg text-degraded-fg; }
-  .code { @apply overflow-x-auto whitespace-nowrap rounded-[14px] bg-night px-[18px] py-4 font-mono text-[13px] leading-relaxed text-night-code; }
+  .code { @apply overflow-x-auto whitespace-nowrap rounded-chip bg-night px-4.5 py-4 font-mono text-meta leading-relaxed text-night-code; }
   pre.code { white-space: pre; }
-  .kv { @apply grid gap-x-6 gap-y-2 text-[15px]; grid-template-columns: max-content 1fr; }
+  .kv { @apply grid gap-x-6 gap-y-2 text-body; grid-template-columns: max-content 1fr; }
   .kv dt { @apply text-sub; }
   .kv dd { @apply m-0; }
 
@@ -212,7 +241,7 @@
   /* The answer to the hero's alerts form takes the place of the form: the
      same height, a label beside the form gone. Nothing below it moves. The
      answer may run to two lines, which the tight leading fits in 44px. */
-  #hero-alerts .notice { @apply m-0 w-full rounded-full px-4 py-1 text-[14px] leading-tight; min-height: 44px; }
+  #hero-alerts .notice { @apply m-0 w-full rounded-full px-4 py-1 text-ui leading-tight; min-height: 44px; }
   #hero-alerts .notice a, .service-alerts .notice a { @apply text-ok-fg underline; }
   #hero-alerts:has(.notice) > span { display: none; }
   #hero-alerts:has(.notice) #waitlist-alerts { flex: 1 1 100%; }
@@ -221,7 +250,7 @@
   /* The alerts form of one service, on its status page and its "is it
      down" page, keeps its line the same way. So does the form at the foot
      of the incident pages and on the "not here" page. */
-  .service-alerts .notice { @apply m-0 w-full rounded-full px-4 py-1 text-[14px] leading-tight; min-height: 44px; }
+  .service-alerts .notice { @apply m-0 w-full rounded-full px-4 py-1 text-ui leading-tight; min-height: 44px; }
   .service-alerts:has(.notice) > span { display: none; }
   .service-alerts:has(.notice) > div { flex: 1 1 100%; }
   /* In a narrow column (the "not here" page) the words would be squeezed
@@ -267,9 +296,9 @@
   /* The three services the home headline names, each with its status, on
      the first screen. On a phone a chip is two short lines: the name, then
      the status word. */
-  .hero-chips { @apply m-0 flex w-full max-w-[720px] list-none justify-center gap-3 p-0; }
-  .hero-chip { @apply flex min-h-[52px] flex-col justify-center gap-0.5 rounded-[14px] border border-line bg-surface px-3.5 py-2 text-left text-[15px] leading-tight; }
-  .hero-chip .hc-sub { @apply text-[13px] text-sub; }
+  .hero-chips { @apply m-0 flex w-full max-w-col-lg list-none justify-center gap-3 p-0; }
+  .hero-chip { @apply flex min-h-13 flex-col justify-center gap-0.5 rounded-chip border border-line bg-surface px-3.5 py-2 text-left text-body leading-tight; }
+  .hero-chip .hc-sub { @apply text-meta text-sub; }
   .hero-chip .hc-narrow { display: none; }
   @media (max-width: 1099px) {
     .hero-chips > li { flex: 1 1 0; min-width: 0; }
@@ -294,7 +323,7 @@
   .navlinks { @apply flex; }
   .mobile-nav { display: none; }
   /* A text link that stands alone gets a full-size touch target. */
-  .tap { @apply inline-flex min-h-[44px] items-center; }
+  .tap { @apply inline-flex min-h-11 items-center; }
   @media (max-width: 760px) {
     .navlinks { display: none; }
     /* One row on a phone: the name and the Menu button. The account links

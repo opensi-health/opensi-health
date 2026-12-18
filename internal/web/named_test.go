@@ -119,7 +119,7 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 		}
 
 		// The provider's page leads to the page of each of its names.
-		if want := `<a href="` + path + `" class="tap text-[15px] no-underline">Is ` + n.Name + ` down right now? →</a>`; !strings.Contains(st.body, want) {
+		if want := `<a href="` + path + `" class="link">Is ` + n.Name + ` down right now? →</a>`; !strings.Contains(st.body, want) {
 			t.Errorf("/status/%s does not link to %s", v.Def.Slug, path)
 		}
 	}
