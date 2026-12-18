@@ -267,6 +267,31 @@ func Ratio(bs []Bucket) (ratio float64, ok bool) {
 	return float64(good) / float64(n), true
 }
 
+// MinSpeedCalls is how many answered calls a window needs before any page
+// shows a speed figure for it. Below it every page says there is not enough
+// data, so a model page and its provider's page never disagree.
+const MinSpeedCalls = 5
+
+// Answered is how many calls in bs were answered.
+func Answered(bs []Bucket) int {
+	n := 0
+	for _, b := range bs {
+		n += int(b.OK)
+	}
+
+	return n
+}
+
+// SpeedP95 is WeightedP95, or zero when the window holds fewer than
+// MinSpeedCalls answered calls.
+func SpeedP95(bs []Bucket) time.Duration {
+	if Answered(bs) < MinSpeedCalls {
+		return 0
+	}
+
+	return WeightedP95(bs)
+}
+
 // WeightedP95 is the p95 first-token time over a set of buckets: the 95th
 // percentile of the buckets' own p95 values, each weighted by its number of
 // successful calls. A mean would hide the slow tail the figure exists to show.

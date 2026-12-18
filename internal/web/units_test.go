@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -490,4 +491,18 @@ func itoa(n int) string {
 	b, _ := json.Marshal(n)
 
 	return string(b)
+}
+
+// A signed-out visitor sent to sign in from an admin page is brought back
+// to that page.
+func TestAdminSignInComesBack(t *testing.T) {
+	w, _ := site(t)
+	w.Viewer = func(*gofr.Context) Viewer { return Viewer{} }
+
+	for _, path := range []string{"/admin", "/admin/spend", "/admin/config"} {
+		page := do(t, w.admin, in{url: path})
+		if want := "/signin?next=" + url.QueryEscape(path); page.location != want {
+			t.Errorf("%s signed out: sent to %q, want %q", path, page.location, want)
+		}
+	}
 }

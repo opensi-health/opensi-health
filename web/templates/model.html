@@ -50,17 +50,24 @@
 <section id="speed" class="flex flex-col gap-4">
 <div class="flex flex-col gap-1">
 <h2 class="h2">Speed and latency</h2>
-<p class="m-0 text-[15px] text-sub" id="speed-calls">How fast {{$d.Name}} answers on {{$v.Def.Name}}, from {{if eq .Calls 1}}our one call{{else}}our {{count .Calls "call" "calls"}}{{end}} in the last 24 hours{{if lt .Good .Calls}}, {{.Good}} of them answered{{end}}.</p>
+<p class="m-0 text-[15px] text-sub" id="speed-calls">How fast {{$d.Name}} answers on {{$v.Def.Name}}, from our {{count .Calls "call" "calls"}} in the last 24 hours{{if lt .Good .Calls}}, {{.Good}} of them answered{{end}}.</p>
 </div>
 <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr))">
-{{if eq .Good 1}}<div class="tile"><span class="text-[13px] text-sub">Time to first token</span><span class="font-mono text-3xl">{{ms .P50}}</span></div>
-{{else}}<div class="tile"><span class="text-[13px] text-sub">Time to first token · p50</span><span class="font-mono text-3xl">{{ms .P50}}</span></div>
-<div class="tile"><span class="text-[13px] text-sub">Time to first token · p95</span><span class="font-mono text-3xl">{{ms .P95}}</span></div>{{end}}
-{{if eq .Calls 1}}{{if .T50}}<div class="tile"><span class="text-[13px] text-sub">Total response time</span><span class="font-mono text-3xl">{{ms .T50}}</span></div>{{end}}
-{{else}}{{if .T50}}<div class="tile"><span class="text-[13px] text-sub">Total response time · p50</span><span class="font-mono text-3xl">{{ms .T50}}</span></div>{{end}}
-{{if .T95}}<div class="tile"><span class="text-[13px] text-sub">Total response time · p95</span><span class="font-mono text-3xl">{{ms .T95}}</span></div>{{end}}{{end}}
+<div class="tile"><span class="text-[13px] text-sub">Time to first token · p50</span><span class="font-mono text-3xl">{{ms .P50}}</span></div>
+<div class="tile"><span class="text-[13px] text-sub">Time to first token · p95</span><span class="font-mono text-3xl">{{ms .P95}}</span></div>
+{{if .T50}}<div class="tile"><span class="text-[13px] text-sub">Total response time · p50</span><span class="font-mono text-3xl">{{ms .T50}}</span></div>{{end}}
+{{if .T95}}<div class="tile"><span class="text-[13px] text-sub">Total response time · p95</span><span class="font-mono text-3xl">{{ms .T95}}</span></div>{{end}}
 </div>
 <p class="m-0 text-sm text-sub">Time to first token is the wait for the first word of a short streamed answer; total response time is until that answer is complete. We do not measure tokens per second.{{if $l.Latency}} <a href="{{$l.Latency}}" class="no-underline">All {{$v.Def.Name}} models, side by side →</a>{{end}}</p>
+</section>
+{{end}}
+
+{{with $d.SpeedShort}}
+<section id="speed" class="flex flex-col gap-4">
+<div class="flex flex-col gap-1">
+<h2 class="h2">Speed and latency</h2>
+<p class="m-0 text-[15px] text-sub" id="speed-calls">Not enough data yet. Speed figures need at least {{$d.SpeedMin}} answered calls in the last 24 hours. We have {{if eq .Good 0}}none{{else if eq .Good 1}}one{{else}}{{.Good}}{{end}} for {{$d.Name}}.</p>
+</div>
 </section>
 {{end}}
 

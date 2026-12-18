@@ -372,6 +372,16 @@ func TestReportCountsWhatWeCallAsMeasured(t *testing.T) {
 		t.Errorf("openrouter: called %v, tag %q; no model call ran", r.Called, r.SourceTag().Letter)
 	}
 
+	// Its API is checked every minute: the row says so beside the official
+	// page, and the legend explains the tag.
+	if r := rows["openrouter"]; r.SourceTag().Letter == "O" && !r.AlsoChecked() {
+		t.Errorf("openrouter: stands on the official page with no sign of our API checks: %+v", r)
+	}
+
+	if !rep.AnyReach() {
+		t.Error("the legend does not explain the A tag")
+	}
+
 	n := 0
 	for _, r := range rep.Rows {
 		if r.Called || r.Source == "Our calls" {

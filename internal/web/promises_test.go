@@ -16,7 +16,7 @@ func TestTermsAboutAndPricingPromiseOnlyWhatIsLive(t *testing.T) {
 		paid []string
 	}{
 		{"/terms", []string{"Paid plans", "Private probes may only", "Respect the quota of your plan"}},
-		{"/about", []string{"Paid plans add", "paying customers never see ads"}},
+		{"/about", []string{"Paid plans add", "email alerts the moment trouble starts"}},
 		{"/pricing", []string{"How does pricing work in India?", "Is there a free trial?", "Can I cancel any time?"}},
 	}
 
@@ -36,6 +36,12 @@ func TestTermsAboutAndPricingPromiseOnlyWhatIsLive(t *testing.T) {
 				t.Errorf("%s with everything live does not say %q", tc.path, s)
 			}
 		}
+	}
+
+	// The sponsor line went with v0.1.7: nothing on the about page sells
+	// a slot.
+	if h, params := route(w, "/about"); strings.Contains(with(t, w, capsAll, h, params), "sponsor") {
+		t.Error("/about still mentions a sponsor slot")
 	}
 
 	// The about page still says how the site is paid for.

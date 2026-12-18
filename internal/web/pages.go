@@ -833,6 +833,11 @@ func (w *Web) model(ctx *gofr.Context) (any, error) {
 		// The model's own speed, where the model's data already is.
 		if r, ok := w.latencyRow(m, p.Now); ok {
 			d["Speed"] = r
+		} else if m.Monitor != nil {
+			// Too few answered calls: the section says so, as the
+			// provider's page does, and shows no figure.
+			d["SpeedShort"] = r
+			d["SpeedMin"] = engine.MinSpeedCalls
 		}
 
 		p.D = d
@@ -1216,10 +1221,10 @@ const legalUpdated = "18 December 2026"
 // can be bought before it can.
 func pricingDesc(p *Page) string {
 	if !p.Can("plan_pro") {
-		return "The public Super Intelligence (AI) status site is free. OpenSI Pro, with Slack, webhook and drift alerts and the data API, is coming soon."
+		return "The public Super Intelligence (AI) status site is free. OpenSI Pro, with instant alerts for every service, drift alerts and the data API, is coming soon."
 	}
 
-	return fmt.Sprintf("The public Super Intelligence (AI) status site is free. OpenSI Pro adds Slack, webhook and drift alerts and the data API, with a %d-day free trial.", account.TrialDays)
+	return fmt.Sprintf("The public Super Intelligence (AI) status site is free. Pro adds instant alerts for every service, drift alerts and the data API, with a %d-day free trial.", account.TrialDays)
 }
 
 // pricingPaidFAQ is asked only where a plan can be bought. Its answers
@@ -1932,6 +1937,7 @@ func (w *Web) static_(name string) gofr.Handler {
 
 			if name == "pricing" {
 				p.JSONLD = append(p.JSONLD, JSONLD(faqLD(faq)))
+				p.D.(map[string]any)["FreeAlerts"] = account.LimitsFor(account.Free).MaxAlertServices
 
 				// A paid plan that cannot be bought is no card: a card with
 				// no price and a waitlist button reads like a plan on sale.
