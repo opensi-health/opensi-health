@@ -283,7 +283,7 @@ func New(d Deps) (*Web, error) {
 		// Templates of the signed-in app define "app_<name>" and are wrapped
 		// in the page chrome here.
 		if strings.HasPrefix(name, "app_") {
-			wrap := `{{define "content"}}{{if or .Section .Auth}}{{template "` + name + `" .D}}{{else}}<main class="wrap stack pb-[72px] pt-4">{{template "` + name + `" .D}}</main>{{end}}{{end}}`
+			wrap := `{{define "content"}}{{if or .Section .Auth}}{{template "` + name + `" .D}}{{else}}<main class="wrap stack pb-18 pt-4">{{template "` + name + `" .D}}</main>{{end}}{{end}}`
 			if _, err := t.Parse(wrap); err != nil {
 				return nil, fmt.Errorf("template %s: %w", n, err)
 			}

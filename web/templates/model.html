@@ -1,43 +1,43 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$m := $d.M}}{{$l := $d.Links}}
-<main class="wrap flex flex-col gap-6 pb-[72px] pt-4">
+<main class="wrap page-stack">
 {{template "crumbs" .Crumbs}}
 
 <div id="live" class="contents"{{template "live" .}}>
 <section class="flex flex-wrap items-end justify-between gap-6">
 <div class="flex flex-col gap-3">
 <div class="flex flex-wrap items-center gap-4">
-<h1 class="m-0 font-head text-[44px] font-medium leading-[1.1] tracking-[-0.02em]">{{$d.Name}}</h1>
+<h1 class="m-0 font-head text-d2 font-medium leading-display tracking-display">{{$d.Name}}</h1>
 {{template "pill-live" $m.Status}}
 </div>
-<p class="m-0 text-[17px] text-ink-3">Super Intelligence model · {{$v.Def.Name}} · {{lower $m.Tier}} tier · called {{every $m.Every}}{{if $d.Retried}}, and again after {{$d.Retries}} when a call fails{{end}} {{template "sample" $m.Sample}}</p>
+<p class="m-0 text-lead text-ink-3">Super Intelligence model · {{$v.Def.Name}} · {{lower $m.Tier}} tier · called {{every $m.Every}}{{if $d.Retried}}, and again after {{$d.Retries}} when a call fails{{end}} {{template "sample" $m.Sample}}</p>
 </div>
 <a href="/status/{{$v.Def.Slug}}" class="btn-ghost">All {{$v.Def.Name}} models</a>
 </section>
 
-{{if or $m.HasUptime $m.Has90d $m.P95Hour $m.HasDrift}}<section aria-label="Key numbers" class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr))">
-{{if $m.HasUptime}}<div class="tile"><span class="text-[13px] text-sub">{{figureTitle $v}} · 24 hours</span><span class="font-mono text-3xl">{{pct $m.Uptime24h}}</span></div>{{end}}
-{{if $m.Has90d}}<div class="tile"><span class="text-[13px] text-sub">{{figureTitle $v}} · {{daySpan (figureDays $m.Days)}}</span><span class="font-mono text-3xl">{{pct $m.Uptime90d}}</span></div>{{end}}
-{{if $m.P95Hour}}<div class="tile"><span class="text-[13px] text-sub">p95 first token · 1 hour</span><span class="font-mono text-3xl">{{ms $m.P95Hour}}</span></div>{{end}}
-{{if $m.HasDrift}}<div class="tile"><span class="text-[13px] text-sub">Drift score</span><span class="font-mono text-3xl">{{score $m.Drift.Score}}</span></div>{{end}}
+{{if or $m.HasUptime $m.Has90d $m.P95Hour $m.HasDrift}}<section aria-label="Key numbers" class="cols-tiles grid gap-4">
+{{if $m.HasUptime}}<div class="tile"><span class="text-meta text-sub">Uptime · 24 hours</span><span class="font-mono text-3xl">{{pct $m.Uptime24h}}</span></div>{{end}}
+{{if $m.Has90d}}<div class="tile"><span class="text-meta text-sub">Uptime · {{daySpan (figureDays $m.Days)}}</span><span class="font-mono text-3xl">{{pct $m.Uptime90d}}</span></div>{{end}}
+{{if $m.P95Hour}}<div class="tile"><span class="text-meta text-sub">p95 first token · 1 hour</span><span class="font-mono text-3xl">{{ms $m.P95Hour}}</span></div>{{end}}
+{{if $m.HasDrift}}<div class="tile"><span class="text-meta text-sub">Drift score</span><span class="font-mono text-3xl">{{score $m.Drift.Score}}</span></div>{{end}}
 </section>{{end}}
 </div>
 
 {{with or (figureStrip $m.Days) (knownDays $m.Days)}}
-<section class="flex flex-col gap-[18px] rounded-3xl border border-line bg-surface p-7">
-<h2 class="h2">{{daySpan (len .)}} of {{figureWord $v}}</h2>
+<section class="frame gap-4.5">
+<h2 class="h2">{{daySpan (len .)}} of uptime</h2>
 {{template "days" .}}
 </section>
 {{end}}
 
 {{if $d.Chart.Has}}
-<section id="ttft" class="flex flex-col gap-[18px] rounded-3xl border border-line bg-surface p-7">
+<section id="ttft" class="frame gap-4.5">
 <div class="flex flex-wrap items-center justify-between gap-3">
 <div class="flex flex-col gap-1">
 <h2 class="h2">Time to first token</h2>
-<div class="flex gap-[18px] text-[13px] text-sub">
+<div class="flex gap-4.5 text-meta text-sub">
 <span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-accent"></span>p50</span>
-<span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-accent-soft"></span>p95</span>
+{{if not $d.Chart.NoP95}}<span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-accent-soft"></span>p95</span>{{end}}
 </div>
 </div>
 {{if $d.RangeTabs}}{{template "seg" dict "Label" "Range" "Tabs" $d.RangeTabs "Target" "#ttft" "Anchor" "#ttft"}}{{end}}
@@ -50,17 +50,24 @@
 <section id="speed" class="flex flex-col gap-4">
 <div class="flex flex-col gap-1">
 <h2 class="h2">Speed and latency</h2>
-<p class="m-0 text-[15px] text-sub" id="speed-calls">How fast {{$d.Name}} answers on {{$v.Def.Name}}, from {{if eq .Calls 1}}our one call{{else}}our {{count .Calls "call" "calls"}}{{end}} in the last 24 hours{{if lt .Good .Calls}}, {{.Good}} of them answered{{end}}.</p>
+<p class="m-0 text-body text-sub" id="speed-calls">How fast {{$d.Name}} answers on {{$v.Def.Name}}, from our {{count .Calls "call" "calls"}} in the last 24 hours{{if lt .Good .Calls}}, {{.Good}} of them answered{{end}}.</p>
 </div>
-<div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr))">
-{{if eq .Good 1}}<div class="tile"><span class="text-[13px] text-sub">Time to first token</span><span class="font-mono text-3xl">{{ms .P50}}</span></div>
-{{else}}<div class="tile"><span class="text-[13px] text-sub">Time to first token · p50</span><span class="font-mono text-3xl">{{ms .P50}}</span></div>
-<div class="tile"><span class="text-[13px] text-sub">Time to first token · p95</span><span class="font-mono text-3xl">{{ms .P95}}</span></div>{{end}}
-{{if eq .Calls 1}}{{if .T50}}<div class="tile"><span class="text-[13px] text-sub">Total response time</span><span class="font-mono text-3xl">{{ms .T50}}</span></div>{{end}}
-{{else}}{{if .T50}}<div class="tile"><span class="text-[13px] text-sub">Total response time · p50</span><span class="font-mono text-3xl">{{ms .T50}}</span></div>{{end}}
-{{if .T95}}<div class="tile"><span class="text-[13px] text-sub">Total response time · p95</span><span class="font-mono text-3xl">{{ms .T95}}</span></div>{{end}}{{end}}
+<div class="cols-tiles grid gap-4">
+<div class="tile"><span class="text-meta text-sub">Time to first token · p50</span><span class="font-mono text-3xl">{{ms .P50}}</span></div>
+<div class="tile"><span class="text-meta text-sub">Time to first token · p95</span><span class="font-mono text-3xl">{{ms .P95}}</span></div>
+{{if .T50}}<div class="tile"><span class="text-meta text-sub">Total response time · p50</span><span class="font-mono text-3xl">{{ms .T50}}</span></div>{{end}}
+{{if .T95}}<div class="tile"><span class="text-meta text-sub">Total response time · p95</span><span class="font-mono text-3xl">{{ms .T95}}</span></div>{{end}}
 </div>
 <p class="m-0 text-sm text-sub">Time to first token is the wait for the first word of a short streamed answer; total response time is until that answer is complete. We do not measure tokens per second.{{if $l.Latency}} <a href="{{$l.Latency}}" class="no-underline">All {{$v.Def.Name}} models, side by side →</a>{{end}}</p>
+</section>
+{{end}}
+
+{{with $d.SpeedShort}}
+<section id="speed" class="flex flex-col gap-4">
+<div class="flex flex-col gap-1">
+<h2 class="h2">Speed and latency</h2>
+<p class="m-0 text-body text-sub" id="speed-calls">Not enough data yet. Speed figures need at least {{$d.SpeedMin}} answered calls in the last 24 hours. We have {{if eq .Good 0}}none{{else if eq .Good 1}}one{{else}}{{.Good}}{{end}} for {{$d.Name}}.</p>
+</div>
 </section>
 {{end}}
 
@@ -68,13 +75,13 @@
 <section class="flex flex-col gap-4 rounded-3xl bg-tint p-7">
 <h2 class="h2">Quality drift</h2>
 <div class="flex flex-wrap items-center gap-8">
-<div class="flex flex-col gap-1"><span class="text-[13px] text-accent-dark">Latest score</span><span class="font-mono text-4xl">{{score $m.Drift.Score}}</span></div>
-<div class="flex flex-col gap-1"><span class="text-[13px] text-accent-dark">14-day average</span><span class="font-mono text-2xl">{{score $m.Drift.Avg14}}</span></div>
+<div class="flex flex-col gap-1"><span class="text-meta text-accent-dark">Latest score</span><span class="font-mono text-4xl">{{score $m.Drift.Score}}</span></div>
+<div class="flex flex-col gap-1"><span class="text-meta text-accent-dark">14-day average</span><span class="font-mono text-2xl">{{score $m.Drift.Avg14}}</span></div>
 <span class="rounded-full px-3 py-1.5 font-mono text-sm {{if neg $m.Drift.Delta}}bg-degraded-bg text-degraded-fg{{else}}bg-ok-bg text-ok-fg{{end}}">{{delta $m.Drift.Delta}}</span>
-<div class="chart min-w-[200px] flex-1" data-chart="{{driftHover $m.Drift.Trend}}"><svg viewBox="0 0 200 40" width="100%" height="56" preserveAspectRatio="none" role="img" aria-label="Drift score trend"><polyline points="{{$d.DriftSpark}}" fill="none" stroke="#2F6B5E" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></polyline></svg></div>
+<div class="chart min-w-50 flex-1" data-chart="{{driftHover $m.Drift.Trend}}"><svg viewBox="0 0 200 40" width="100%" height="56" preserveAspectRatio="none" role="img" aria-label="Drift score trend"><polyline points="{{$d.DriftSpark}}" fill="none" stroke="#2F6B5E" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></polyline></svg></div>
 </div>
-<p class="m-0 text-[15px] text-ink-2">The same {{$d.DriftTasks}} graded tasks, run on a schedule. The score is the share of them the model passed, so a falling line means it passed fewer; last run {{ago $m.Drift.At .Now}}.</p>
-<a href="/drift" class="tap text-[15px] font-medium text-accent-dark no-underline">Drift leaderboard →</a>
+<p class="m-0 text-body text-ink-2">The same {{$d.DriftTasks}} graded tasks, run on a schedule. The score is the share of them the model passed, so a falling line means it passed fewer; last run {{ago $m.Drift.At .Now}}.</p>
+<a href="/drift" class="tap text-body font-medium text-accent-dark no-underline">Drift leaderboard →</a>
 </section>
 {{end}}
 </main>

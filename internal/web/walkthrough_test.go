@@ -142,7 +142,7 @@ func TestHomeAnswersItsHeadlineFirst(t *testing.T) {
 		mustHave(t, "hero chips", chips, want)
 	}
 
-	chipsAt, card, alerts := strings.Index(home, `class="hero-chips"`), strings.Index(home, `font-head text-[22px]`), strings.Index(home, `id="hero-alerts"`)
+	chipsAt, card, alerts := strings.Index(home, `class="hero-chips"`), strings.Index(home, `font-head text-h4`), strings.Index(home, `id="hero-alerts"`)
 	if chipsAt > card || alerts < card || alerts < strings.Index(home, `id="watched"`) {
 		t.Errorf("order: chips %d, answer card %d, alerts %d; want chips first and alerts after the board", chipsAt, card, alerts)
 	}

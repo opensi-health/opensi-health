@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/url"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -233,6 +236,13 @@ func (r ReportRow) SourceTag() SourceTag {
 	return SourceTag{}
 }
 
+// AlsoChecked reports whether a row that stands on the official page is also
+// one whose API we check answers (OpenRouter): it shows the A tag beside
+// the O, so the report does not read as if we only read the official page.
+func (r ReportRow) AlsoChecked() bool {
+	return r.Reach && r.Source == "Official status page" && !r.Called
+}
+
 // HasUptime reports whether the row carries an uptime figure of ours: days of
 // model calls, not of checks that the API server answers.
 func (r ReportRow) HasUptime() bool { return r.Days > 0 && !r.Reach && r.Source != "Our checks" }
@@ -256,7 +266,7 @@ func (r *Report) Measured() int {
 // answers, so that the legend explains the tag only when it is there.
 func (r *Report) AnyReach() bool {
 	for _, row := range r.Rows {
-		if row.SourceTag().Letter == "A" {
+		if row.SourceTag().Letter == "A" || row.AlsoChecked() {
 			return true
 		}
 	}
@@ -717,8 +727,17 @@ func (w *Web) adminViewer(ctx *gofr.Context) (Viewer, any, error) {
 		v = w.Viewer(ctx)
 	}
 
+	// The sign-in brings the visitor back to the admin page they asked for.
 	if !v.SignedIn {
-		return v, response.Redirect{URL: "/signin"}, nil
+		to := "/signin"
+		// Only a page is returned to: a form posted while signed out is
+		// not sent again.
+		if ex := httpx.From(ctx); (ex.Method == "" || ex.Method == http.MethodGet) &&
+			(ex.Path == "/admin" || strings.HasPrefix(ex.Path, "/admin/")) {
+			to += "?next=" + url.QueryEscape(ex.Path)
+		}
+
+		return v, response.Redirect{URL: to}, nil
 	}
 
 	// A signed-in visitor who is not on the allow list is told the page does

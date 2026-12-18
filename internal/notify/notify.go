@@ -8,16 +8,20 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/account"
@@ -478,13 +482,15 @@ func (d *Dispatcher) post(ctx context.Context, target string, body []byte, heade
 		req.Header.Set(k, v)
 	}
 
+	host := req.URL.Hostname()
+
 	resp, err := d.o.HTTP.Do(req)
 	if err != nil {
 		if errors.Is(err, account.ErrBlockedAddress) {
 			return permanent{account.ErrBlockedAddress}
 		}
 
-		return err
+		return transportError(err, host)
 	}
 	defer resp.Body.Close()
 
@@ -494,9 +500,44 @@ func (d *Dispatcher) post(ctx context.Context, target string, body []byte, heade
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
 		return nil
 	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
-		return fmt.Errorf("endpoint answered %d", resp.StatusCode)
+		return fmt.Errorf("endpoint answered %d (%s)", resp.StatusCode, host)
 	}
 
 	// 3xx lands here too: redirects are not followed.
-	return permanent{fmt.Errorf("endpoint answered %d", resp.StatusCode)}
+	return permanent{fmt.Errorf("endpoint answered %d (%s)", resp.StatusCode, host)}
+}
+
+// transportError says in a few words why a request got no answer, naming
+// only the endpoint's host: the rest of a Slack, Discord or webhook URL can
+// be its secret, and Go's own error text can carry an address or a path. It
+// is what Last alert shows beside a failed delivery.
+func transportError(err error, host string) error {
+	var (
+		dns  *net.DNSError
+		op   *net.OpError
+		cert *tls.CertificateVerificationError
+		rec  tls.RecordHeaderError
+	)
+
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded):
+		return fmt.Errorf("%s did not answer in time", host)
+	case errors.As(err, &dns):
+		return fmt.Errorf("%s does not resolve", host)
+	case errors.As(err, &cert) || errors.As(err, &rec) || strings.Contains(err.Error(), "tls:") || strings.Contains(err.Error(), "x509:"):
+		return fmt.Errorf("secure connection to %s failed", host)
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return fmt.Errorf("%s refused the connection", host)
+	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		return fmt.Errorf("%s closed the connection", host)
+	case errors.As(err, &op):
+		return fmt.Errorf("could not reach %s", host)
+	}
+
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return fmt.Errorf("%s did not answer in time", host)
+	}
+
+	return fmt.Errorf("could not reach %s", host)
 }

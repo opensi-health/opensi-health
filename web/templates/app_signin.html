@@ -2,7 +2,7 @@
 {{if .Confirm}}
 <div class="pane">
 <h1>Signing you in…</h1>
-<p class="sub" style="text-align:center">One moment: you go straight to OpenSI Health.</p>
+<p class="sub center">One moment: you go straight to OpenSI Health.</p>
 <form method="post" action="/auth/magic/confirm" id="magic-confirm">
 {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
 <button class="bt bt-p bt-w" type="submit">Sign in</button>

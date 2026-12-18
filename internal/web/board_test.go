@@ -469,7 +469,7 @@ func TestHomeBoardWithNothingDown(t *testing.T) {
 	all := len(tiles)
 
 	mustHave(t, "board", board, ">What is down right now</h2>", fmt.Sprintf("Nothing is down. %d of %d providers are operational.", all, all),
-		fmt.Sprintf(`<a href="/tools" class="tap text-[15px] no-underline">All %d providers →</a>`, all))
+		fmt.Sprintf(`<a href="/tools" class="link">All %d providers →</a>`, all))
 	// The board asks for no money: no credits or sponsor link.
 	mustLack(t, "board", board, `id="down-now"`, `href="/contribute"`, "sponsor")
 

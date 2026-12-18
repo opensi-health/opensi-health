@@ -26,13 +26,15 @@ func TestReportSourceTipIsNotClipped(t *testing.T) {
 	s := discover(t)
 	path := "/reports/" + s.month
 
-	// The three short clauses of the Source column: the official status
-	// page, and the two kinds of measurement. A website check is not a
+	// The short clauses of the Source column: the official status page,
+	// the two kinds of measurement, and the endpoint check shown beside an
+	// official page. A website check is not a
 	// source. The longer explanation is the legend under the table.
 	short := map[string]bool{
-		"Official status page":                 true,
-		"Measured by us with real calls":       true,
-		"Measured by us: its endpoint answers": true,
+		"Official status page":                   true,
+		"Measured by us with real calls":         true,
+		"Measured by us: its endpoint answers":   true,
+		"API endpoint answered: no model is run": true,
 	}
 
 	for _, at := range []struct {

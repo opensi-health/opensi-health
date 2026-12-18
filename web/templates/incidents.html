@@ -1,19 +1,19 @@
 {{define "content"}}
 {{$d := .D}}
-<main class="mx-auto flex max-w-[960px] flex-col gap-6 px-6 pb-[72px] pt-8">
+<main class="page-col max-w-col-3xl gap-6 pt-8">
 <section class="flex flex-col gap-3">
 <h1 class="h1">Incidents we recorded</h1>
 <p class="lead">{{$d.Lead}} {{template "sample" .S.Sample}}</p>
 </section>
 
 <div id="live" class="contents"{{template "live" .}}>
-<section class="flex flex-col gap-1.5 rounded-3xl border border-line bg-surface p-7">
+<section class="frame gap-1.5">
 <h2 class="h2 mb-2">Happening now</h2>
-{{range $d.Open}}{{template "incident-row" dict "I" .I "Name" .Name "Now" $.Now "Service" true}}{{else}}<p class="m-0 border-t border-line-soft py-3.5 text-[15px] text-sub">No open incidents right now.</p>{{end}}
+{{range $d.Open}}{{template "incident-row" dict "I" .I "Name" .Name "Now" $.Now "Service" true}}{{else}}<p class="m-0 border-t border-line-soft py-3.5 text-body text-sub">No open incidents right now.</p>{{end}}
 </section>
 
 {{if $d.Past}}
-<section class="flex flex-col gap-1.5 rounded-3xl border border-line bg-surface p-7">
+<section class="frame gap-1.5">
 <h2 class="h2 mb-2">{{$d.Since}}</h2>
 {{range $d.Past}}{{template "incident-row" dict "I" .I "Name" .Name "Now" $.Now "Service" true}}{{end}}
 {{template "pager" $d.Pager}}
@@ -26,7 +26,7 @@
 
 <section class="flex flex-wrap items-center justify-between gap-4">
 <a href="/rss/incidents.xml" class="btn-ghost">Subscribe by RSS</a>
-{{if $.Can "alerts"}}<a href="/alerts" class="tap text-[15px] no-underline">Be first to know next time →</a>{{end}}
+{{if $.Can "alerts"}}<a href="/alerts" class="link">Be first to know next time →</a>{{end}}
 </section>
 </main>
 {{end}}

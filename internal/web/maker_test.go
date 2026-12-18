@@ -21,7 +21,9 @@ func TestTheSiteNamesItsMakerAndAContactAddress(t *testing.T) {
 
 	// Not set: no maker line, and the privacy page says there is no address.
 	for _, path := range []string{"/", "/about", "/privacy"} {
-		if body := page(path); strings.Contains(body, `id="maker"`) || strings.Contains(body, "mailto:") {
+		// The licence's own address is named on /about whatever is set.
+		body := strings.ReplaceAll(page(path), `href="mailto:`+licenceContact+`"`, "")
+		if strings.Contains(body, `id="maker"`) || strings.Contains(body, "mailto:") {
 			t.Errorf("%s names a maker or an address with none set", path)
 		}
 	}

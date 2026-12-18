@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -1026,8 +1027,8 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 		t.Errorf("openai: a model called often says it is retried: %q", head)
 	}
 
-	// The once-a-day model: one call in the window shows one figure each,
-	// not a p50 and a p95 of a single call.
+	// The once-a-day model: below the minimum sample its page shows no
+	// figure, as its provider's page does not.
 	haiku := w.Engine.Snapshot().Public().Service("anthropic")
 	var hm *engine.Model
 
@@ -1041,20 +1042,41 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 		t.Fatal("no Claude Haiku 5.5 in the fixture")
 	}
 
-	// Its last day holds one call: every hour of the window is emptied first.
+	// Its last day holds two calls: every hour of the window is emptied first.
 	for i := -1; i <= 25; i++ {
 		h.Load(hm.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-time.Duration(i) * time.Hour)})
 	}
 
-	h.Load(hm.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-5 * time.Hour), N: 1, OK: 1, P50: 300, P95: 300, T50: 450, T95: 450, T99: 450})
+	h.Load(hm.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-5 * time.Hour), N: 2, OK: 2, P50: 518, P95: 597, T50: 650, T95: 700, T99: 700})
 
 	head, speed = text("/status/anthropic/" + hm.Slug)
 	if !strings.Contains(head, "called every 24 h, and again after 5 min, 15 min and 60 min when a call fails") {
 		t.Errorf("haiku header: %q", head)
 	}
 
-	if !strings.Contains(speed, "from our one call in the last 24 hours") || strings.Contains(speed, "p50") || strings.Contains(speed, "p95") ||
-		!strings.Contains(speed, "Time to first token 300 ms") || !strings.Contains(speed, "Total response time 450 ms") {
-		t.Errorf("haiku speed: %q", speed)
+	if want := fmt.Sprintf("Not enough data yet. Speed figures need at least %d answered calls in the last 24 hours. We have 2 for", engine.MinSpeedCalls); !strings.Contains(speed, want) || strings.Contains(speed, "ms") {
+		t.Errorf("haiku speed: want %q and no figure: %q", want, speed)
+	}
+
+	// No p95 figure, so the first-token chart draws no p95 line and its
+	// legend names none.
+	if ttft := meta(page(t, w, "/status/anthropic/"+hm.Slug), `(?s)(<section id="ttft".*?</section>)`); ttft != "" {
+		if strings.Contains(visible(ttft), "p95") || strings.Count(ttft, "<polyline") > 1 {
+			t.Errorf("haiku chart: p95 drawn or named under the minimum sample: %q", visible(ttft))
+		}
+	} else {
+		t.Error("haiku: no first-token chart in the fixture to check")
+	}
+
+	if ttft := meta(page(t, w, "/status/openai/"+m.Slug), `(?s)(<section id="ttft".*?</section>)`); !strings.Contains(visible(ttft), "p95") || strings.Count(ttft, "<polyline") != 2 {
+		t.Errorf("openai chart: want the p50 and p95 lines and both in the legend: %q", visible(ttft))
+	}
+
+	// Enough calls: the figures come back.
+	h.Load(hm.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-5 * time.Hour), N: 6, OK: 6, P50: 518, P95: 597, T50: 650, T95: 700, T99: 700})
+	w.cache = map[string]cached{}
+
+	if _, speed = text("/status/anthropic/" + hm.Slug); !strings.Contains(speed, "from our 6 calls in the last 24 hours") || !strings.Contains(speed, "p95 597 ms") {
+		t.Errorf("haiku speed with 6 calls: %q", speed)
 	}
 }

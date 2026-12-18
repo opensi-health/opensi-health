@@ -569,7 +569,9 @@ func TestTheSiteOverHTTP(t *testing.T) {
 	})
 
 	t.Run("admin", func(t *testing.T) {
-		if r := e.get(t, "/admin"); r.code != 302 || r.header.Get("Location") != "/signin" {
+		// A signed-out visitor is brought back to the admin page after
+		// signing in.
+		if r := e.get(t, "/admin"); r.code != 302 || r.header.Get("Location") != "/signin?next=%2Fadmin" {
 			t.Errorf("signed out: %d to %q", r.code, r.header.Get("Location"))
 		}
 

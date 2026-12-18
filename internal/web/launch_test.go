@@ -213,7 +213,7 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 
 	card := home[from:to]
 
-	answer, search := strings.Index(card, `font-head text-[22px]`), strings.Index(card, `role="search"`)
+	answer, search := strings.Index(card, `font-head text-h4`), strings.Index(card, `role="search"`)
 	if answer < 0 || search < answer || strings.Contains(card, `id="hero-alerts"`) {
 		t.Fatalf("the card's order is answer %d, search %d, and alerts must not be in it", answer, search)
 	}
@@ -330,7 +330,7 @@ func TestHomeIsShorter(t *testing.T) {
 		home := with(t, w, caps, w.home, nil)
 
 		main := home[strings.Index(home, `<div id="main"`):strings.Index(home, "<footer")]
-		mustLack(t, name, main, `id="pricing"`, "Pro alerts you on email, Slack, Discord or a webhook", "Start free")
+		mustLack(t, name, main, `id="pricing"`, "Free alerts you about up to", "Start free")
 
 		// The plans are one click away.
 		mustHave(t, name, headOf(t, home), `href="/pricing"`)
@@ -797,7 +797,7 @@ func TestBoardTileNameWraps(t *testing.T) {
 	w, _ := site(t)
 	board := section(do(t, w.home, in{}).body, `id="board"`)
 
-	names := regexp.MustCompile(`<span class="([^"]*)">([^<]+)</span>\s*<span class="[^"]*text-\[12px\] text-sub">`).FindAllStringSubmatch(board, -1)
+	names := regexp.MustCompile(`<span class="([^"]*)">([^<]+)</span>\s*<span class="[^"]*text-micro text-sub">`).FindAllStringSubmatch(board, -1)
 	if len(names) < 10 {
 		t.Fatalf("only %d tile names were found on the board", len(names))
 	}
@@ -934,7 +934,7 @@ func TestHomeGridNeedsThreeCards(t *testing.T) {
 	mustLack(t, "two providers", home, `id="status"`, "Measured by us right now", `"#status"`, "We have no measurement of our own yet", `id="report-card-`)
 	mustHave(t, "two providers", home, `<section id="board"`)
 
-	if strings.Contains(home, `id="report"`) && !strings.Contains(home, `<a href="#board" class="tap text-[15px] text-ink-2 no-underline">Close</a>`) {
+	if strings.Contains(home, `id="report"`) && !strings.Contains(home, `<a href="#board" class="tap text-body text-ink-2 no-underline">Close</a>`) {
 		t.Errorf("the report panel does not close to the board")
 	}
 
@@ -1226,7 +1226,7 @@ func TestIncidentPagesTakeAnAlertAddress(t *testing.T) {
 	// With alerts live both link to them and take no address.
 	for name, hp := range map[string]gofr.Handler{"/incidents": w.incidents, one: h} {
 		live := with(t, w, capsMail, hp, params)
-		if strings.Contains(live, `action="/waitlist"`) || strings.Contains(live, "/waitlist?") || !strings.Contains(live, `<a href="/alerts" class="tap text-[15px] no-underline">Be first to know next time →</a>`) {
+		if strings.Contains(live, `action="/waitlist"`) || strings.Contains(live, "/waitlist?") || !strings.Contains(live, `<a href="/alerts" class="link">Be first to know next time →</a>`) {
 			t.Errorf("%s with alerts live: it still shows the waitlist, or no link to alerts", name)
 		}
 	}
@@ -1330,7 +1330,7 @@ func TestStatusPageHasOneAlertsControl(t *testing.T) {
 	}
 
 	live := with(t, w, capsMail, w.status, path)
-	mustHave(t, "live", live, `<a href="/signin" class="btn">Alert me about OpenAI</a>`)
+	mustHave(t, "live", live, `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai" class="btn">Alert me about OpenAI</a>`)
 
 	w.Caps = testCaps
 }

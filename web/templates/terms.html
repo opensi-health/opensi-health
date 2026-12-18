@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$paid := or (.Can "plan_pro") (.Can "plan_team")}}
-<main class="mx-auto flex max-w-[820px] flex-col gap-4 px-6 pb-[72px] pt-8">
+<main class="page-col max-w-col-xl gap-4 pt-8">
 <h1 class="h1">{{tie .D.Heading}}</h1>
 <p class="lead">{{.D.Lead}}</p>
 <p class="m-0 text-sm text-sub">Last updated {{.D.Updated}}</p>

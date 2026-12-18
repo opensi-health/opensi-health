@@ -1311,12 +1311,14 @@ func TestSlowEndpointDoesNotHoldBackOthers(t *testing.T) {
 			continue
 		}
 
-		if d.status != store.DeliveryFailed || !strings.Contains(d.err, "deadline exceeded") {
+		if d.status != store.DeliveryFailed || d.err != "127.0.0.1 did not answer in time" {
 			t.Fatalf("delivery = %s %q", d.status, d.err)
 		}
 
-		if strings.Contains(d.err, "SECRETTOKEN") || strings.Contains(d.err, "127.0.0.1") {
-			t.Fatalf("the stored error names the endpoint: %q", d.err)
+		// The host is named so the cause shows; the path, which can hold
+		// the endpoint's token, is not.
+		if strings.Contains(d.err, "SECRETTOKEN") || strings.Contains(d.err, "/") {
+			t.Fatalf("the stored error quotes more of the URL than its host: %q", d.err)
 		}
 	}
 }
@@ -1458,10 +1460,10 @@ func TestSendOutcomes(t *testing.T) {
 		wantSent bool
 	}{
 		{"2xx", http.StatusNoContent, nil, 1, "", true},
-		{"429 is tried again", http.StatusTooManyRequests, nil, attempts, "endpoint answered 429", false},
-		{"503 is tried again", http.StatusServiceUnavailable, nil, attempts, "endpoint answered 503", false},
-		{"404 is final", http.StatusNotFound, nil, 1, "endpoint answered 404", false},
-		{"301 is final", http.StatusMovedPermanently, nil, 1, "endpoint answered 301", false},
+		{"429 is tried again", http.StatusTooManyRequests, nil, attempts, "endpoint answered 429 (127.0.0.1)", false},
+		{"503 is tried again", http.StatusServiceUnavailable, nil, attempts, "endpoint answered 503 (127.0.0.1)", false},
+		{"404 is final", http.StatusNotFound, nil, 1, "endpoint answered 404 (127.0.0.1)", false},
+		{"301 is final", http.StatusMovedPermanently, nil, 1, "endpoint answered 301 (127.0.0.1)", false},
 		{"a secret that does not decrypt", http.StatusOK, func(r *rig, _ string) store.AlertChannel {
 			return store.AlertChannel{Kind: account.ChannelWebhook, SecretEnc: []byte("not a ciphertext, long enough to try")}
 		}, 0, "channel secret cannot be decrypted", false},

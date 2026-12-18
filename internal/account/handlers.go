@@ -1010,6 +1010,7 @@ type pickView struct {
 	Status     *status.Status
 	Added      bool
 	Drift      bool // drift checks run on it
+	Picked     bool // named in the link that led here ("Alert me about X")
 }
 
 type channelView struct {
@@ -1269,7 +1270,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 				continue
 			}
 
-			v := pickView{Slug: ref.Slug, Name: ref.Name, Drift: ref.Drift}
+			v := pickView{Slug: ref.Slug, Name: ref.Name, Drift: ref.Drift, Picked: ref.Slug == httpx.From(ctx).Query.Get("service")}
 			if st, ok := h.officialNow(ref.ID); ok {
 				v.Status = &st
 			}

@@ -1460,6 +1460,27 @@ func TestPlanChangesThroughTheWholeApp(t *testing.T) {
 		return r.pages(cookie, "/app/keys", "/app/checks")
 	}
 
+	// Both ways a check can run are offered side by side, as equals.
+	choices := func(page string, locked bool) {
+		t.Helper()
+
+		for _, want := range []string{`id="choice-self"`, "Run it yourself", `id="choice-managed"`, "We run it with your key"} {
+			if !strings.Contains(page, want) {
+				t.Errorf("checks page lacks %q", want)
+			}
+		}
+
+		if got := strings.Count(page, `<span class="badge">Pro</span></div>`); locked && got != 2 || !locked && got != 0 {
+			t.Errorf("Pro is marked on %d of the two choices, want %v", got, locked)
+		}
+
+		if has := strings.Contains(page, `href="#add-check"`) && strings.Contains(page, `href="#add-probe"`); has == locked {
+			t.Errorf("the choices open the add forms: %v, want %v", has, !locked)
+		}
+	}
+
+	choices(dashboard(), true)
+
 	// Free: neither a key nor a probe.
 	if _, err := post(r.h.KeyAdd, url.Values{"name": {"ci"}}, ""); statusOf(err) != http.StatusForbidden {
 		t.Fatalf("Free created a key: %v", err)
@@ -1475,6 +1496,8 @@ func TestPlanChangesThroughTheWholeApp(t *testing.T) {
 	if now, _ := r.h.Session(&gofr.Context{Context: httpx.With(ctx, exchange(cookie, nil))}); now == nil || now.Plan != Team {
 		t.Fatalf("the open session is on %+v after the upgrade", now)
 	}
+
+	choices(dashboard(), false)
 
 	out, err := post(r.h.KeyAdd, url.Values{"name": {"ci"}}, "")
 	if err != nil {
@@ -2672,5 +2695,34 @@ func TestAddingAStatusAlertReportsIt(t *testing.T) {
 
 	if len(got) != 1 {
 		t.Fatalf("a drift alert was reported: %v", got)
+	}
+}
+
+// "Alert me about X" on a status page signs in with next set to the alerts
+// page for X: the sign-in may come back there, and X is already ticked.
+func TestAlertMeComesBackWithTheServicePicked(t *testing.T) {
+	const next = "/app/alerts?service=openai"
+	if got := SafeNext(next); got != next {
+		t.Fatalf("SafeNext(%q) = %q: the sign-in would not come back", next, got)
+	}
+
+	r := newHandlerRig(t, "https://health.example")
+	r.h.d.ServiceList = func() []ServiceRef {
+		return []ServiceRef{{ID: 7, Slug: "openai", Name: "OpenAI"}, {ID: 8, Slug: "status-only", Name: "Status Only"}}
+	}
+
+	cookie, _ := r.signIn("ada@example.com")
+
+	page := r.pages(cookie, next)
+	if !strings.Contains(page, `name="service" value="openai" checked`) {
+		t.Error("the service named in the link is not ticked")
+	}
+
+	if strings.Contains(page, `value="status-only" checked`) {
+		t.Error("a service the link does not name is ticked")
+	}
+
+	if strings.Contains(r.pages(cookie, "/app/alerts"), `value="openai" checked`) {
+		t.Error("a service is ticked with none named in the link")
 	}
 }

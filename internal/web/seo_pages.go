@@ -531,7 +531,8 @@ func (w *Web) latencyRow(m *engine.Model, now time.Time) (LatencyRow, bool) {
 		r.Name += " via " + m.Via
 	}
 
-	return r, r.P50 > 0 && r.P95 > 0
+	// Below the minimum sample no page shows a speed figure (MinSpeedCalls).
+	return r, r.P50 > 0 && r.P95 > 0 && r.Good >= engine.MinSpeedCalls
 }
 
 func (w *Web) latencyRows(v *engine.Service, now time.Time) []LatencyRow {

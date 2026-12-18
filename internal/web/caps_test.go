@@ -92,7 +92,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 	t.Run("header and footer", func(t *testing.T) {
 		live := with(t, w, capsMail, w.static_("methodology"), nil)
 		mustHave(t, "live", live,
-			`<a href="/signin" class="px-3.5 py-3 text-[15px] text-ink-2 no-underline">Sign in</a>`,
+			`<a href="/signin" class="px-3.5 py-3 text-body text-ink-2 no-underline">Sign in</a>`,
 			`<a href="/alerts" class="rounded-full bg-accent`, `>Get alerts</a>`, `href="/pricing"`,
 			`<a href="/#weekly" class="py-3 text-ink-2 no-underline">Weekly email</a>`)
 		mustLack(t, "live", live, "/waitlist")
@@ -147,11 +147,11 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 	t.Run("status page", func(t *testing.T) {
 		path := map[string]string{"slug": "openai"}
 
-		mustHave(t, "live", with(t, w, capsMail, w.status, path), `<a href="/signin" class="btn">Alert me about OpenAI</a>`)
+		mustHave(t, "live", with(t, w, capsMail, w.status, path), `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai" class="btn">Alert me about OpenAI</a>`)
 		soon := with(t, w, capsNone, w.status, path)
 		// The button leads to the page's own form, which carries the service.
 		mustHave(t, "coming soon", soon, `<a href="#waitlist-alerts-openai" class="btn">Tell me when alerts start</a>`, `<input type="hidden" name="service" value="openai">`)
-		mustLack(t, "coming soon", soon, `<a href="/signin" class="btn">`)
+		mustLack(t, "coming soon", soon, `<a href="/signin`)
 	})
 
 	t.Run("is it down", func(t *testing.T) {
@@ -159,7 +159,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 		path := map[string]string{"slug": "chatgpt"}
 
 		live := with(t, w, capsMail, w.isDown, path)
-		mustHave(t, "live", live, `<a href="/signin" class="no-underline">Turn on alerts</a> so you hear the moment it recovers.`)
+		mustHave(t, "live", live, `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai" class="no-underline">Turn on alerts</a> so you hear the moment it recovers.`)
 		mustLack(t, "live", live, "/waitlist")
 
 		soon := with(t, w, capsNone, w.isDown, path)
@@ -172,7 +172,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 			path := map[string]string{"id": incidentID}
 
 			live := with(t, w, capsMail, h, path)
-			mustHave(t, name+" live", live, `<a href="/alerts" class="tap text-[15px] no-underline">Be first to know next time →</a>`)
+			mustHave(t, name+" live", live, `<a href="/alerts" class="link">Be first to know next time →</a>`)
 
 			// The address is taken on the page; no link leads to a box
 			// that is not there.

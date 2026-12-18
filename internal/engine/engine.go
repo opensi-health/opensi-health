@@ -1153,9 +1153,9 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 		out.Has90d, out.Uptime90d = true, r
 	}
 
-	out.P95Hour = WeightedP95(after(minutes, now.Add(-time.Hour)))
+	out.P95Hour = SpeedP95(after(minutes, now.Add(-time.Hour)))
 	if out.P95Hour == 0 {
-		out.P95Hour = WeightedP95(after(hours, now.Add(-2*time.Hour)))
+		out.P95Hour = SpeedP95(after(hours, now.Add(-2*time.Hour)))
 	}
 
 	// Sparkline: 24 hourly values.

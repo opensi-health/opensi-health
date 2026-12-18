@@ -179,7 +179,7 @@ func TestHomeHasNoReportControlsWhenCrowdReportsAreSwitchedOff(t *testing.T) {
 
 	// With no report action the search button is still an outline: the
 	// card's one filled button is the one that takes an address.
-	if !strings.Contains(home, `class="btn-ghost min-h-[52px] flex-auto px-[26px] text-base sm:flex-none" style="font-family: inherit">Check status</button>`) {
+	if !strings.Contains(home, `class="btn-ghost min-h-13 flex-auto px-6.5 text-base sm:flex-none">Check status</button>`) {
 		t.Error("with the crowd flag off Check status is not the outline button it is beside Report a problem")
 	}
 }

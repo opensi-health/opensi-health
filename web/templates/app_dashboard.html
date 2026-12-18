@@ -89,7 +89,7 @@
 <div class="dh"><h2 id="add-channel-title">Add channel</h2><a class="ib" href="#" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<fieldset class="fld" style="border:0;margin:0;padding:0"><legend class="lbl" style="margin-bottom:6px">Type</legend><div class="radio">
+<fieldset class="fld fs"><legend class="lbl">Type</legend><div class="radio">
 {{range $i, $k := .ChannelKind}}<label class="ropt"><input type="radio" name="kind" value="{{$k}}"{{if eq $i 0}} checked{{end}}><span><b>{{kindName $k}}</b><small>{{if eq $k "email"}}Goes to {{$.Session.Email}}{{else if eq $k "webhook"}}A signed POST to your URL.{{else}}An incoming webhook URL from your {{kindName $k}}.{{end}}</small></span></label>
 {{end}}</div></fieldset>
 {{if .CanStore}}
@@ -109,6 +109,7 @@
 {{if eq .Section "checks"}}
 {{if not .HasProbes}}
 <div class="ph"><div><h1>Your own calls</h1><p>See your own calls to a provider beside its official status page.</p></div></div>
+{{template "check-choices" dict "D" . "Locked" true}}
 <section class="pane lock" id="probes">
 <div class="l"><span class="badge">Pro</span><h3>Know when it is your calls failing, not just the provider’s page</h3>
 <ul><li>A short GitHub Action or cron calls your provider with your key and sends us only the status code and time taken.</li><li>Your key never leaves your systems.</li><li>Three failures in a row alert your channels once, and again when it passes.</li><li>{{.ProProbes}} checks on Pro.</li></ul>
@@ -116,8 +117,8 @@
 <div class="rr"><span class="lbl">What you see</span><div class="cmp"><div class="rw"><span class="svc">Chat in production</span></div><div class="rw"><span class="sub">Your calls</span><span class="pill pill-operational"><i></i>Operational</span></div><div class="rw"><span class="sub">Official status</span><span class="pill pill-degraded"><i></i>Degraded</span></div><div class="rw"><span class="sub">Time</span><span class="mono">412 ms</span></div></div><span class="help">An example, not your data</span></div>
 </section>
 {{else}}
-<div class="ph"><div><h1>Your own calls</h1><p>Checks of the calls your app makes, beside the provider’s official status. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them. When one fails three times in a row, your alert channels hear it once, and again when it passes. Your plan includes {{.ProbeLimit}}.</p></div>
-<div class="acts"><a class="bt bt-p" href="#add-check">{{icon "plus"}}Add check</a></div></div>
+<div class="ph"><div><h1>Your own calls</h1><p>Checks of the calls your app makes, beside the provider’s official status. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them. When one fails three times in a row, your alert channels hear it once, and again when it passes. Your plan includes {{.ProbeLimit}}.</p></div></div>
+{{template "check-choices" dict "D" . "Locked" false}}
 <section class="pane" id="probes">
 {{if .Probes}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Check</th><th scope="col">Your calls</th><th scope="col">Official status</th><th scope="col">Time</th><th scope="col">Last result</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Probes}}<tr><td data-l="Check"><span class="svc"><span>{{.Name}}<br><span class="mono faint">{{.Target}}</span> <br><span class="faint">{{if .Reported}}You run it{{else}}We run it with your key{{end}}</span></span></span></td>
@@ -126,9 +127,8 @@
 <td data-l="Time" class="mono">{{or .TTFT "—"}}</td><td data-l="Last result" class="sub">{{.Checked}}</td>
 <td class="r">{{if .Setup}}<a class="bt bt-g" href="#setup-{{.ID}}">Set up</a>{{end}}<form method="post" action="/app/probes/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the check {{.Name}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
 </tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No checks yet</h3><p>Add a check, then paste the GitHub Action or cron we give you. Your key stays with you.</p><div class="acts"><a class="bt bt-p" href="#add-check">{{icon "plus"}}Add check</a></div></div>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No checks yet</h3><p>Choose how a check runs above. Each one appears here beside the provider’s official status.</p></div>{{end}}
 </section>
-<p class="help">Rather not run it yourself? <a href="#add-probe">Let us run the check with a key</a>.</p>
 
 {{range $p := .Probes}}{{with .Setup}}
 <div class="panel{{if eq $p.Checked "never"}} first{{end}}" id="setup-{{$p.ID}}" role="dialog" aria-modal="true" aria-labelledby="setup-{{$p.ID}}-title">
@@ -197,10 +197,10 @@
 {{else}}
 <div class="ph"><div><h1>API keys</h1><p>Keys for the OpenSI API. A key is shown once, when you create it. <a href="/docs/api">API docs</a></p></div>
 <div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a></div></div>
-<section class="pane stat" id="usage"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><span class="k">Calls this month</span><span class="mono">{{.APIUsed}} / {{.APIQuota}}</span></div><div class="meter"><i style="width:{{.APIPct}}%"></i></div><span class="help">Used {{.APIUsed}} of {{.APIQuota}} calls this month.</span></section>
+<section class="pane stat" id="usage"><div class="spread"><span class="k">Calls this month</span><span class="mono">{{.APIUsed}} / {{.APIQuota}}</span></div><div class="meter"><i style="width:{{.APIPct}}%"></i></div><span class="help">Used {{.APIUsed}} of {{.APIQuota}} calls this month.</span></section>
 <section class="pane" id="keys">
 {{if .Keys}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Name</th><th scope="col">Key</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col" class="r"><span class="sr">Revoke</span></th></tr></thead><tbody>
-{{range .Keys}}<tr><td data-l="Name" style="font-weight:500">{{.Name}}</td><td data-l="Key" class="mono">{{.Prefix}}…</td><td data-l="Created" class="sub">{{.Created}}</td><td data-l="Last used" class="sub">{{.LastUsed}}</td>
+{{range .Keys}}<tr><td data-l="Name" class="strong">{{.Name}}</td><td data-l="Key" class="mono">{{.Prefix}}…</td><td data-l="Created" class="sub">{{.Created}}</td><td data-l="Last used" class="sub">{{.LastUsed}}</td>
 <td class="r">{{if .Revoked}}<span class="pill pill-nodata">Revoked</span>{{else}}<form method="post" action="/app/keys/{{.ID}}/revoke" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-d" type="submit" aria-label="Revoke the API key {{.Name}}">Revoke</button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{else}}<div class="blank"><span class="ic">{{icon "key"}}</span><h3>No API keys</h3><p>Create a key to read OpenSI data from your own code.</p><div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a></div></div>{{end}}
@@ -231,7 +231,7 @@
 {{end}}
 
 {{$buy := .Upgrades}}{{if .TestUpgrades}}{{$buy = .TestUpgrades}}{{end}}
-<div class="period ph" style="align-items:center"><h2 style="font:600 14.5px var(--body)">Plans</h2>
+<div class="period ph mid"><h2 class="h-sm">Plans</h2>
 <span class="sg" role="radiogroup" aria-label="Billing period"><input type="radio" name="period" id="per-month"><label for="per-month">Monthly</label><input type="radio" name="period" id="per-year" checked><label for="per-year">Yearly{{range .Cards}}{{with .Save}}, {{lower .}}{{end}}{{end}}</label></span></div>
 <div class="plans" id="{{if .TestUpgrades}}test-billing{{else}}plans{{end}}">
 {{range .Cards}}{{$cur := eq .Name $.PlanName}}
@@ -268,7 +268,7 @@
 {{if .ShowTeam}}<dt>Team</dt><dd>{{.Session.TeamName}}</dd>{{end}}<dt>Plan</dt><dd>{{.PlanName}}</dd>
 <dt>Time zone</dt><dd>Times are shown in UTC</dd>
 </dl></section>
-<section class="pane"><div class="pane-h"><h2>Sign out</h2></div><div class="pane-b" style="flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap"><p class="sub">Signs you out on this device.</p><form method="post" action="/signout" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="bt bt-s">Sign out</button></form></div></section>
+<section class="pane"><div class="pane-h"><h2>Sign out</h2></div><div class="pane-b pane-row spread"><p class="sub">Signs you out on this device.</p><form method="post" action="/signout" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="bt bt-s">Sign out</button></form></div></section>
 {{end}}
 
 {{if eq .Tab "team"}}
@@ -296,8 +296,8 @@
 </section>
 {{if and .HasSeats .Owner}}
 <section class="pane"><div class="pane-h"><h2>Invite</h2></div>
-<form method="post" action="/app/team/invite" class="pane-b" style="flex-direction:row;align-items:flex-end;flex-wrap:wrap"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<div class="fld" style="flex:1;min-width:220px"><label for="invite-email">Email address</label><input class="in" id="invite-email" type="email" name="email" autocomplete="off" required></div>
+<form method="post" action="/app/team/invite" class="pane-b pane-row end"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="fld grow"><label for="invite-email">Email address</label><input class="in" id="invite-email" type="email" name="email" autocomplete="off" required></div>
 <button class="bt bt-p" type="submit">Invite</button></form></section>
 {{else if .HasSeats}}<p class="help">Only the team owner can invite people.</p>
 {{else}}<p class="help">Your plan has one seat.</p>{{end}}
@@ -335,9 +335,9 @@
 <div class="dh"><h2 id="add-alert-title">Add alert</h2><a class="ib" href="#" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<fieldset class="fld" style="border:0;margin:0;padding:0"><legend class="lbl" style="margin-bottom:6px">Services</legend>
+<fieldset class="fld fs"><legend class="lbl">Services</legend>
 <div class="picker"><label class="sr" for="pick-search">Search services</label><input class="in" id="pick-search" type="search" placeholder="Search {{len .Picks}} services" autocomplete="off" hidden>
-<div class="plist">{{range .Picks}}<label class="popt" data-name="{{lower .Name}}"{{if .Drift}} data-drift=""{{end}}><input type="checkbox" name="service" value="{{.Slug}}"><span class="svc">{{.Name}}</span>{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}</label>
+<div class="plist">{{range .Picks}}<label class="popt" data-name="{{lower .Name}}"{{if .Drift}} data-drift=""{{end}}><input type="checkbox" name="service" value="{{.Slug}}"{{if .Picked}} checked{{end}}><span class="svc">{{.Name}}</span>{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}</label>
 {{end}}</div></div>
 {{with .Already}}<details class="already"><summary>Already alerting: {{len .}}</summary><p class="help">{{join . ", "}}</p></details>{{end}}
 {{if .Limit}}<span class="help" id="pick-count" aria-live="polite">{{if eq .Room 0}}That is the Free limit. Pro covers every service.{{else}}You can add {{.Room}} more on {{.PlanName}}.{{end}}</span>{{end}}
@@ -349,6 +349,20 @@
 </form>
 </div>
 {{end}}
+
+{{define "check-choices"}}{{$d := .D}}
+<section class="choices" aria-label="How a check runs">
+<div class="choice" id="choice-self">
+<div class="choice-h"><h2>Run it yourself</h2>{{if .Locked}}<span class="badge">Pro</span>{{end}}</div>
+<p>A GitHub Action or cron calls your provider with your key and sends us only the status and time. Your key never leaves your systems.</p>
+{{if .Locked}}<a class="bt bt-s" href="/app/billing">See Pro</a>{{else}}<a class="bt bt-s" href="#add-check">{{icon "plus"}}Add a check you run</a>{{end}}
+</div>
+<div class="choice" id="choice-managed">
+<div class="choice-h"><h2>We run it with your key</h2>{{if .Locked}}<span class="badge">Pro</span>{{end}}</div>
+<p>Give us a key and we call your provider on a schedule. The key is stored encrypted and used only for this check.</p>
+{{if .Locked}}<a class="bt bt-s" href="/app/billing">See Pro</a>{{else if $d.CanStore}}<a class="bt bt-s" href="#add-probe">{{icon "plus"}}Add a check we run</a>{{else}}<span class="help">Not available here: this site does not store keys.</span>{{end}}
+</div>
+</section>{{end}}
 
 {{define "pro-acts"}}{{$live := true}}{{with .D.Caps}}{{$live = .Live $.Feature}}{{end}}
 {{$on := and (not $live) (index .D.OnList .Feature)}}

@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$l := $d.Links}}
-<main class="wrap flex flex-col gap-6 pb-[72px] pt-4">
+<main class="wrap page-stack">
 {{template "crumbs" .Crumbs}}
 
 <section class="flex flex-col gap-3">
@@ -9,7 +9,7 @@
 </section>
 
 <div id="live" class="contents"{{template "live" .}}>
-<section class="flex flex-col gap-4 rounded-3xl border border-line bg-surface p-7">
+<section class="frame gap-4">
 <div class="flex flex-wrap items-center justify-between gap-3">
 <h2 class="h2">{{$v.Def.Name}}, for reference</h2>
 {{template "pill" $v.Status}}
@@ -20,7 +20,7 @@
 </dl>
 </section>
 
-<section class="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-7">
+<section class="frame gap-3">
 <h2 class="h2">Ranked by {{figureWord $v}} and speed</h2>
 <ol class="m-0 flex list-none flex-col p-0">
 {{range $i, $r := $d.Rows}}
@@ -28,10 +28,10 @@
 <div class="flex flex-col gap-2 border-t border-line-soft py-4">
 <div class="flex flex-wrap items-center justify-between gap-3">
 <span class="flex flex-wrap items-center gap-3"><span class="w-6 font-mono text-sm text-sub">{{add $i 1}}</span><a href="/status/{{$r.V.Def.Slug}}" class="tap text-base font-medium text-ink no-underline">{{$r.V.Def.Name}}</a>{{template "pill" $r.V.Status}}</span>
-<span class="flex flex-wrap items-center gap-4 font-mono text-[15px]"><span>{{pct $r.Uptime}}</span>{{if $r.V.P95Hour}}<span>{{ms $r.V.P95Hour}}</span>{{end}}</span>
+<span class="flex flex-wrap items-center gap-4 font-mono text-body"><span>{{pct $r.Uptime}}</span>{{if $r.V.P95Hour}}<span>{{ms $r.V.P95Hour}}</span>{{end}}</span>
 </div>
-<p class="m-0 text-[15px] text-ink-3">{{$r.Line}}</p>
-{{if $r.Compare}}<a href="{{$r.Compare}}" class="tap text-[15px] no-underline">{{$v.Def.Name}} and {{$r.V.Def.Name}} side by side →</a>{{end}}
+<p class="m-0 text-body text-ink-3">{{$r.Line}}</p>
+{{if $r.Compare}}<a href="{{$r.Compare}}" class="link">{{$v.Def.Name}} and {{$r.V.Def.Name}} side by side →</a>{{end}}
 </div>
 </li>
 {{end}}
@@ -41,13 +41,13 @@
 </div>
 
 <section class="flex flex-col gap-3">
-<h2 class="m-0 font-head text-[22px] font-medium">More on {{$v.Def.Name}}</h2>
+<h2 class="title">More on {{$v.Def.Name}}</h2>
 <div class="flex flex-wrap gap-2.5">
 <a href="/status/{{$v.Def.Slug}}" class="chip">{{$v.Def.Name}} status</a>
 {{if $l.Latency}}<a href="{{$l.Latency}}" class="chip">{{$v.Def.Name}} latency and performance</a>{{end}}
 {{if $l.Outages}}<a href="{{$l.Outages}}" class="chip">{{$v.Def.Name}} outage history</a>{{end}}
 {{if $l.Fastest}}<a href="{{$l.Fastest}}" class="chip">{{$l.FastestLabel}}</a>{{end}}
-<a href="/methodology" class="tap px-2 text-[15px] no-underline">How we measure →</a>
+<a href="/methodology" class="tap px-2 text-body no-underline">How we measure →</a>
 </div>
 </section>
 </main>
