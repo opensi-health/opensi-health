@@ -60,6 +60,8 @@ type ServiceRef struct {
 	ID   uint32
 	Slug string
 	Name string
+	// Drift: drift checks run on the service, so a drift alert can be set.
+	Drift bool
 	// Kind is how a check of the customer's own calls this service: the
 	// prober kind of its first model monitor. Empty when it has none, and
 	// then the service is not offered for such a check. BaseURL and Model
@@ -998,6 +1000,7 @@ type pickView struct {
 	Slug, Name string
 	Status     *status.Status
 	Added      bool
+	Drift      bool // drift checks run on it
 }
 
 type channelView struct {
@@ -1216,18 +1219,30 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 			data["LimitPct"] = min(100, len(covered)*100/max(lim.MaxAlertServices, 1))
 		}
 
+		// The picker lists the services with no status alert yet; the ones
+		// that have one fold into a single "Already alerting" line.
 		picks := make([]pickView, 0, len(services))
+		var already []string
+		anyDrift := false
 
 		for _, ref := range services {
-			v := pickView{Slug: ref.Slug, Name: ref.Name, Added: statusRule[ref.ID]}
+			if statusRule[ref.ID] {
+				already = append(already, ref.Name)
+
+				continue
+			}
+
+			v := pickView{Slug: ref.Slug, Name: ref.Name, Drift: ref.Drift}
 			if st, ok := h.officialNow(ref.ID); ok {
 				v.Status = &st
 			}
 
+			anyDrift = anyDrift || ref.Drift
 			picks = append(picks, v)
 		}
 
-		data["Picks"] = picks
+		data["Picks"], data["Already"] = picks, already
+		data["DriftBox"] = anyDrift && lim.DriftAlerts
 
 		chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
 		note(err)
@@ -1558,9 +1573,71 @@ func (h *Handlers) addAlerts(ctx *gofr.Context, s *Session) (int, error) {
 	}
 
 	kind, sev := form.Get("kind"), status.Parse(form.Get("min_severity"))
+
+	// The dialog adds a status alert for any problem; "Only serious
+	// problems" makes it partial outages and worse. Its drift box adds a
+	// drift alert too, for the picked services drift checks run on.
+	withDrift := false
+
 	if kind == "" {
 		kind = store.RuleStatus
+		withDrift = form.Get("drift") != "" && LimitsFor(s.Plan).DriftAlerts
 	}
+
+	switch {
+	case form.Get("serious") != "":
+		sev = status.Partial
+	case sev < status.Degraded || sev > status.Major:
+		sev = status.Degraded // any problem
+	}
+
+	n, err := h.addRules(ctx, s, ids, kind, sev)
+	if err != nil || !withDrift {
+		return n, err
+	}
+
+	return n, h.addDrift(ctx, s, ids, sev)
+}
+
+// addDrift adds a drift alert for each of the services that drift checks
+// run on and that has none yet.
+func (h *Handlers) addDrift(ctx *gofr.Context, s *Session, ids []uint32, sev status.Status) error {
+	checked := map[uint32]bool{}
+
+	if h.d.ServiceList != nil {
+		for _, ref := range h.d.ServiceList() {
+			checked[ref.ID] = ref.Drift
+		}
+	}
+
+	rules, err := h.d.Alerts.Rules(ctx, s.TeamID)
+	if err != nil {
+		return err
+	}
+
+	have := map[uint32]bool{}
+
+	for _, r := range rules {
+		if r.Kind == store.RuleDrift {
+			have[r.ServiceID] = true
+		}
+	}
+
+	for _, id := range ids {
+		if !checked[id] || have[id] {
+			continue
+		}
+
+		if err := h.addAlert(ctx, s, id, store.RuleDrift, sev); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// addRules adds an alert of one kind for each service picked.
+func (h *Handlers) addRules(ctx *gofr.Context, s *Session, ids []uint32, kind string, sev status.Status) (int, error) {
 
 	// One service is added as it always was: a second alert of the same
 	// kind is refused. From a pick of several, a service that already has

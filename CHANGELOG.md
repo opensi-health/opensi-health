@@ -45,6 +45,12 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **The dashboard and sign-in pages follow the device's dark mode.**
 - **`/waitlist` on its own** opens the pricing page instead of a missing
   page.
+- **The Add alert dialog asks less.** An alert covers any problem by
+  default; one "Only serious problems" switch limits it to partial and major
+  outages. Status alerts are always on, and on Pro one box, "Also tell me
+  when a model's answers change", adds a drift alert for the picked services
+  we run drift checks on. Services you already have alerts for fold into
+  one "Already alerting" line.
 
 ### Added
 

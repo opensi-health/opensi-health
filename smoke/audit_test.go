@@ -90,7 +90,7 @@ func TestAuditLogActivity(t *testing.T) {
 
 	p.goTo("/app/alerts#add-alert")
 	p.click("/app/alerts Add alert: pick "+s.slug, `#add-alert label.popt:has(input[name="service"][value="`+s.slug+`"])`)
-	p.click("/app/alerts Add alert: Major outage only", `#add-alert label.ropt:has(input[name="min_severity"][value="major-outage"])`)
+	p.click("/app/alerts Add alert: Only serious problems", `#add-alert label.tgl:has(input[name="serious"])`)
 
 	service := p.str(`document.querySelector('#add-alert input[name="service"][value="` + s.slug + `"]').closest(".popt").querySelector(".svc").textContent`)
 

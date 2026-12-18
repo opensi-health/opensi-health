@@ -201,6 +201,17 @@ document.querySelectorAll('.combo').forEach(function (box) {
     var q = search.value.trim().toLowerCase();
     form.querySelectorAll('.popt').forEach(function (o) { o.style.display = o.getAttribute('data-name').indexOf(q) >= 0 ? '' : 'none'; });
   });
+  /* The drift box shows once a picked service has drift checks. */
+  var driftBox = document.getElementById('drift-box');
+  if (driftBox) {
+    var showDrift = function () {
+      var on = !!form.querySelector('.popt[data-drift] input:checked');
+      driftBox.hidden = !on;
+      if (!on) driftBox.querySelector('input').checked = false;
+    };
+    form.addEventListener('change', showDrift);
+    showDrift();
+  }
   var room = form.hasAttribute('data-room') ? parseInt(form.getAttribute('data-room'), 10) : -1;
   if (room < 0) return;
   form.addEventListener('change', function () {

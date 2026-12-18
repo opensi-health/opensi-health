@@ -181,9 +181,25 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 
 	d.Unwatched = func(slug string) bool { return web.ComingSoon(eng.Snapshot().Service(slug)) }
 	d.ServiceList = func() []account.ServiceRef {
+		b := holder.Get()
+
+		// A drift alert can be set for a service drift checks run on, or
+		// one that has drift scores already.
+		checked := drift.Services(b, s.getenv)
+
+		for _, v := range eng.Snapshot().Services {
+			for _, m := range v.Models {
+				if m.HasDrift {
+					checked[v.Def.ID] = true
+				}
+			}
+		}
+
 		var out []account.ServiceRef
-		for _, def := range holder.Get().Catalog.Services {
-			out = append(out, callable(def))
+		for _, def := range b.Catalog.Services {
+			ref := callable(def)
+			ref.Drift = checked[def.ID]
+			out = append(out, ref)
 		}
 
 		return out

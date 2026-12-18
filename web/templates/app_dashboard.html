@@ -336,17 +336,13 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <fieldset class="fld" style="border:0;margin:0;padding:0"><legend class="lbl" style="margin-bottom:6px">Services</legend>
 <div class="picker"><label class="sr" for="pick-search">Search services</label><input class="in" id="pick-search" type="search" placeholder="Search {{len .Picks}} services" autocomplete="off" hidden>
-<div class="plist">{{range .Picks}}<label class="popt" data-name="{{lower .Name}}"{{if .Added}} aria-disabled="true"{{end}}><input type="checkbox" name="service" value="{{.Slug}}"{{if .Added}} checked disabled{{end}}><span class="svc">{{.Name}}</span>{{if .Added}}<span class="help">Added</span>{{else}}{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}{{end}}</label>
+<div class="plist">{{range .Picks}}<label class="popt" data-name="{{lower .Name}}"{{if .Drift}} data-drift=""{{end}}><input type="checkbox" name="service" value="{{.Slug}}"><span class="svc">{{.Name}}</span>{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}</label>
 {{end}}</div></div>
-<span class="help" id="pick-count" aria-live="polite">{{if .Limit}}{{if eq .Room 0}}That is the Free limit. Pro covers every service.{{else}}You can add {{.Room}} more on {{.PlanName}}.{{end}}{{else}}Pick any number.{{end}}</span>
+{{with .Already}}<details class="already"><summary>Already alerting: {{len .}}</summary><p class="help">{{join . ", "}}</p></details>{{end}}
+{{if .Limit}}<span class="help" id="pick-count" aria-live="polite">{{if eq .Room 0}}That is the Free limit. Pro covers every service.{{else}}You can add {{.Room}} more on {{.PlanName}}.{{end}}</span>{{end}}
 </fieldset>
-<fieldset class="fld" style="border:0;margin:0;padding:0"><legend class="lbl" style="margin-bottom:6px">Alert me from</legend><div class="radio">
-{{range $i, $s := .Severities}}<label class="ropt"><input type="radio" name="min_severity" value="{{$s.Slug}}"{{if eq $i 0}} checked{{end}}><span><b>{{if eq $i 0}}Degraded and worse{{else if eq $i 1}}Partial outage and worse{{else}}Major outage only{{end}}</b><small>{{if eq $i 0}}Every problem the provider posts.{{else if eq $i 1}}Skips slowdowns.{{else}}Only when it is down.{{end}}</small></span></label>
-{{end}}</div></fieldset>
-<fieldset class="fld" style="border:0;margin:0;padding:0"><legend class="lbl" style="margin-bottom:6px">Type</legend><div class="radio">
-<label class="ropt"><input type="radio" name="kind" value="status" checked><span><b>Status changes</b><small>From the provider’s official status page.</small></span></label>
-<label class="ropt"{{if not .CanDrift}} aria-disabled="true"{{end}}><input type="radio" name="kind" value="drift"{{if not .CanDrift}} disabled{{end}}><span><b>Model drift {{if not .CanDrift}}<span class="badge">Pro</span>{{end}}</b><small>When our scheduled runs see a model’s answers change.</small></span></label>
-</div></fieldset>
+<label class="tgl"><input type="checkbox" role="switch" name="serious" value="1"><span>Only serious problems</span></label>
+{{if .DriftBox}}<label class="tgl" id="drift-box"><input type="checkbox" name="drift" value="1"><span>Also tell me when a model’s answers change</span></label>{{end}}
 </div>
 <div class="df"><a class="bt bt-g" href="#">Cancel</a><button class="bt bt-p" type="submit">Add alert</button></div>
 </form>

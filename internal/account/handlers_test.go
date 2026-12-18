@@ -51,6 +51,7 @@ func newRenderer(t *testing.T) tmplRenderer {
 		"icon":     func(string) template.HTML { return "" },
 		"kindName": func(k string) string { return k },
 		"lower":    strings.ToLower,
+		"join":     strings.Join,
 		"dict": func(kv ...any) map[string]any {
 			m := map[string]any{}
 			for i := 0; i+1 < len(kv); i += 2 {
@@ -103,8 +104,13 @@ func (f *fakeAlerts) AddRule(_ context.Context, in RuleInput) error {
 	}
 
 	f.next++
+	kind := in.Kind
+	if kind == "" {
+		kind = store.RuleStatus
+	}
+
 	f.rules = append(f.rules, store.AlertRule{
-		ID: f.next, TeamID: in.TeamID, ServiceID: in.ServiceID, Kind: "status", MinSeverity: uint8(in.MinSeverity),
+		ID: f.next, TeamID: in.TeamID, ServiceID: in.ServiceID, Kind: kind, MinSeverity: uint8(in.MinSeverity),
 	})
 
 	return nil
@@ -2450,5 +2456,91 @@ func TestSectionOf(t *testing.T) {
 		if got := sectionOf(path).Path; got != want {
 			t.Errorf("sectionOf(%q) = %q, want %q", path, got, want)
 		}
+	}
+}
+
+// The Add alert dialog: any problem by default, "Only serious problems" for
+// partial outages and worse, a drift box only for services drift checks run
+// on, and services already alerted folded into one line.
+func TestAddAlertDialog(t *testing.T) {
+	r := newHandlerRig(t, "https://health.example")
+	r.h.d.ServiceList = func() []ServiceRef {
+		return []ServiceRef{{ID: 7, Slug: "openai", Name: "OpenAI", Drift: true}, {ID: 8, Slug: "status-only", Name: "Status Only"}}
+	}
+	r.h.d.Services = func(slug string) (uint32, string, bool) {
+		switch slug {
+		case "openai":
+			return 7, "OpenAI", true
+		case "status-only":
+			return 8, "Status Only", true
+		}
+
+		return 0, "", false
+	}
+
+	cookie, s := r.signIn("ada@example.com")
+	_ = r.repo.SetTeamPlan(context.Background(), s.TeamID, "pro")
+
+	page := r.pages(cookie, "/app/alerts")
+	for _, gone := range []string{`name="min_severity"`, `name="kind"`, "Pick any number", "Alert me from"} {
+		if strings.Contains(page, gone) {
+			t.Errorf("the dialog still has %q", gone)
+		}
+	}
+
+	if !strings.Contains(page, `name="serious"`) || !strings.Contains(page, "Only serious problems") ||
+		!strings.Contains(page, `id="drift-box"`) || strings.Contains(page, "Already alerting") {
+		t.Fatal("the dialog lacks the serious toggle or the drift box, or shows an empty already line")
+	}
+
+	post := func(form url.Values) {
+		t.Helper()
+		form.Set("csrf", s.CSRF)
+
+		if _, err := r.req(r.h.AlertAdd, exchange(cookie, form), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Any problem, by default; the drift box adds a drift alert only where
+	// drift checks run.
+	post(url.Values{"service": {"openai", "status-only"}, "drift": {"1"}})
+
+	got := map[string]uint8{}
+	for _, rule := range r.alerts.rules {
+		got[fmt.Sprintf("%d/%s", rule.ServiceID, rule.Kind)] = rule.MinSeverity
+	}
+
+	want := map[string]uint8{"7/status": uint8(status.Degraded), "8/status": uint8(status.Degraded), "7/drift": uint8(status.Degraded)}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("rules = %v, want %v", got, want)
+	}
+
+	// Picked services leave the list and fold into one line.
+	page = r.pages(cookie, "/app/alerts")
+	if strings.Contains(page, `name="service" value="openai"`) || !strings.Contains(page, "Already alerting: 2") {
+		t.Error("services already alerted are still in the list, or not folded into one line")
+	}
+
+	// Only serious problems: partial outage and worse.
+	r.alerts.rules = nil
+	post(url.Values{"service": {"status-only"}, "serious": {"1"}})
+
+	if len(r.alerts.rules) != 1 || r.alerts.rules[0].MinSeverity != uint8(status.Partial) || r.alerts.rules[0].Kind != store.RuleStatus {
+		t.Fatalf("serious: rules = %+v", r.alerts.rules)
+	}
+
+	// Free has no drift alerts: no box, and a posted box adds none.
+	_ = r.repo.SetTeamPlan(context.Background(), s.TeamID, "free")
+	r.alerts.rules = nil
+
+	if page := r.pages(cookie, "/app/alerts"); strings.Contains(page, `id="drift-box"`) {
+		t.Error("Free sees the drift box")
+	}
+
+	post(url.Values{"service": {"openai"}, "drift": {"1"}})
+
+	if len(r.alerts.rules) != 1 || r.alerts.rules[0].Kind != store.RuleStatus {
+		t.Fatalf("Free with the drift box: rules = %+v", r.alerts.rules)
 	}
 }

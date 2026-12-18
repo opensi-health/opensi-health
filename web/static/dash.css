@@ -285,6 +285,10 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .popt:hover { background: var(--hover); }
 .popt .svc { flex: 1; font-weight: 400; }
 .popt[aria-disabled=true] { opacity: .5; cursor: not-allowed; }
+.already summary { cursor: pointer; font-size: 13px; color: var(--sub); min-height: 32px; display: flex; align-items: center; }
+.already p { margin: 4px 0 0; }
+.tgl { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; font-size: 14px; }
+.tgl[hidden] { display: none; }
 .radio { display: flex; flex-direction: column; gap: 8px; }
 .ropt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line2); border-radius: var(--r); padding: 10px 12px; cursor: pointer; }
 .ropt:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--sel); }
@@ -332,7 +336,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .brand { min-height: 44px; }
   .sg a, .sg label { min-height: 44px; padding: 4px 12px; }
   .tabs a { min-height: 44px; }
-  .popt { min-height: 44px; }
+  .popt, .tgl, .already summary { min-height: 44px; }
   .dd-l li { min-height: 44px; }
   .dd-p .in.dd-s { height: 44px; }
   .dd-l { max-height: min(320px, 50vh); }

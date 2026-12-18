@@ -236,7 +236,7 @@ func TestFreePlanDashboard(t *testing.T) {
 			p.click("/app/alerts Add alert: pick "+slug, `#add-alert label.popt:has(input[name="service"][value="`+slug+`"])`)
 		}
 
-		p.click("/app/alerts Add alert: Major outage only", `#add-alert label.ropt:has(input[name="min_severity"][value="major-outage"])`)
+		p.click("/app/alerts Add alert: Only serious problems", `#add-alert label.tgl:has(input[name="serious"])`)
 		p.submit("/app/alerts Add alert ("+strings.Join(slugs, ", ")+")", `#alert-form button[type="submit"]`, wantStatus)
 	}
 
@@ -254,8 +254,8 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app/alerts Add alert: at %s with notice %q, want /app/alerts and \"Alert added.\"", p.location(), p.notice())
 	}
 
-	if got := p.rows("#alerts"); len(got) != 1 || !strings.HasPrefix(got[0], name+" ") || !strings.HasSuffix(got[0], " Major outage and worse Status changes") {
-		failf(t, "/app/alerts Add alert: the alerts are %q, want one row for %s from a major outage", got, name)
+	if got := p.rows("#alerts"); len(got) != 1 || !strings.HasPrefix(got[0], name+" ") || !strings.HasSuffix(got[0], " Partial outage and worse Status changes") {
+		failf(t, "/app/alerts Add alert: the alerts are %q, want one row for %s from a partial outage", got, name)
 	}
 
 	p.clean("/app/alerts Add alert")
@@ -267,12 +267,12 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app/channels after the first alert: the channels are %q, want the visitor's own address", got)
 	}
 
-	// A service that has its alert cannot be picked again, and the form
-	// sent anyway is refused.
+	// A service that has its alert leaves the list for one folded "Already
+	// alerting" line, and the form sent anyway is refused.
 	p.goTo("/app/alerts#add-alert")
 
-	if !p.is(`document.querySelector('#add-alert input[name="service"][value="` + s.slug + `"]').disabled`) {
-		failf(t, "/app/alerts Add alert: %s, which has its alert, can be picked again", s.slug)
+	if p.has(`#add-alert input[name="service"][value="`+s.slug+`"]`) || !strings.Contains(p.text(`#add-alert details.already summary`), "Already alerting: 1") {
+		failf(t, "/app/alerts Add alert: %s, which has its alert, is still in the list or not folded into the Already alerting line", s.slug)
 	}
 
 	p.refused("/app/alerts Add alert, same again", "/app/alerts", url.Values{"service": {s.slug}, "min_severity": {"major-outage"}}, "You already have that alert")
@@ -326,8 +326,7 @@ func TestFreePlanDashboard(t *testing.T) {
 		}
 	}
 
-	if !p.is(`document.querySelector('#add-alert input[name="kind"][value="drift"]').disabled`) ||
-		!strings.Contains(p.text(`#add-alert label.ropt:has(input[value="drift"])`), "Pro") {
+	if p.has(`#drift-box`) {
 		failf(t, "/app/alerts Add alert: drift alerts should be offered only on Pro")
 	}
 
@@ -675,16 +674,33 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	// --- drift alerts come with Pro ---
 	p.goTo("/app/alerts#add-alert")
 
-	if got := p.text("#pick-count"); got != "Pick any number." {
-		failf(t, "/app/alerts Add alert on Pro: the picker says %q, want no limit", got)
+	if p.has("#pick-count") {
+		failf(t, "/app/alerts Add alert on Pro: the picker shows a limit: %q", p.text("#pick-count"))
+	}
+
+	// The drift box shows once a service drift checks run on is picked.
+	if p.is(`!document.getElementById("drift-box").hidden`) {
+		failf(t, "/app/alerts Add alert on Pro: the drift box shows before a service is picked")
 	}
 
 	p.click("/app/alerts Add alert: pick "+s.slug, `#add-alert label.popt:has(input[name="service"][value="`+s.slug+`"])`)
-	p.click("/app/alerts Add alert: Model drift", `#add-alert label.ropt:has(input[name="kind"][value="drift"])`)
-	p.submit("/app/alerts Add drift alert", `#alert-form button[type="submit"]`, 200)
+	p.click("/app/alerts Add alert: Also tell me when a model's answers change", `#drift-box`)
+	p.submit("/app/alerts Add alert with drift", `#alert-form button[type="submit"]`, 200)
 
-	if got := p.rows("#alerts"); len(got) != 1 || !strings.HasSuffix(got[0], " Model drift") {
-		failf(t, "/app/alerts Add drift alert on Pro: the alerts are %q", got)
+	got := p.rows("#alerts")
+	drifts, statuses := 0, 0
+
+	for _, r := range got {
+		switch {
+		case strings.HasSuffix(r, " Model drift"):
+			drifts++
+		case strings.HasSuffix(r, " Status changes"):
+			statuses++
+		}
+	}
+
+	if drifts != 1 || statuses < 1 {
+		failf(t, "/app/alerts Add alert with drift on Pro: the alerts are %q, want a status alert and a drift alert", got)
 	}
 
 	// --- webhook and Slack channels: only the refusals. A channel that was

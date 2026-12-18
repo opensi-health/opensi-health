@@ -168,7 +168,17 @@ func TestMobile(t *testing.T) {
 		failf(t, "/app/alerts at 390px: the Add alert panel is %vpx wide, want the whole screen", w)
 	}
 
-	if short := p.str(`[...document.querySelectorAll("#add-alert .popt, #add-alert .ropt, #add-alert .bt, #add-alert .ib")].filter(e => e.getBoundingClientRect().height && e.getBoundingClientRect().height < 44).map(e => e.textContent.trim().slice(0, 30)).join(" | ")`); short != "" {
+	// The whole dialog fits the screen: the list scrolls inside it, and the
+	// toggles and the one primary button, Add alert, are in view.
+	if off := p.str(`[...document.querySelectorAll("#add-alert .picker, #add-alert .tgl:not([hidden]), #add-alert .df .bt")].filter(e => e.getBoundingClientRect().bottom > innerHeight).map(e => e.textContent.trim().slice(0, 30) || e.className).join(" | ")`); off != "" {
+		failf(t, "/app/alerts at 390px: parts of the Add alert panel are below the screen: %s", off)
+	}
+
+	if prim := p.str(`[...document.querySelectorAll("#add-alert .bt-p, #add-alert .bt-a")].map(e => e.textContent.trim()).join(" | ")`); prim != "Add alert" {
+		failf(t, "/app/alerts at 390px: the Add alert panel's primary buttons are %q, want only Add alert", prim)
+	}
+
+	if short := p.str(`[...document.querySelectorAll("#add-alert .popt, #add-alert .tgl:not([hidden]), #add-alert .bt, #add-alert .ib")].filter(e => e.getBoundingClientRect().height && e.getBoundingClientRect().height < 44).map(e => e.textContent.trim().slice(0, 30)).join(" | ")`); short != "" {
 		failf(t, "/app/alerts at 390px: controls in the Add alert panel are under 44px tall: %s", short)
 	}
 
