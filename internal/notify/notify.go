@@ -379,7 +379,7 @@ type endpoint struct {
 
 func (d *Dispatcher) send(ctx context.Context, c store.AlertChannel, msg Message) error {
 	if c.Kind == account.ChannelEmail {
-		return d.mail.Send(ctx, account.Message{To: c.Target, Subject: msg.Subject, Text: msg.Text})
+		return d.mail.Send(ctx, account.Message{To: c.Target, Subject: msg.Subject, Text: msg.Text, HTML: msg.HTML})
 	}
 
 	raw, err := d.cipher.Open(c.SecretEnc)

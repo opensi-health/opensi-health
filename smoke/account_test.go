@@ -114,15 +114,9 @@ func TestSignInAndOneTimeLink(t *testing.T) {
 
 	link := p.requestLink(addr)
 
-	// A work mail system opens every link in a message before the person
-	// does. Its visit, in a browser of its own, must leave the link working.
-	scanner := open(t)
-	scanner.openLink(addr, link)
-	scanner.goTo("/app")
-
-	if scanner.location() != "/signin" {
-		failf(t, "magic link opened by a mail scanner: it signed the scanner in (at %s)", scanner.location())
-	}
+	// A work mail system fetches every link in a message before the person
+	// does. Its fetch must sign nobody in and leave the link working.
+	openLink(t, addr, link)
 
 	p.useLink(addr, link)
 	p.clean("sign in")

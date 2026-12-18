@@ -21,7 +21,7 @@
 <div class="fld"><label for="audit-team">Team ID</label><input class="in" id="audit-team" name="team" inputmode="numeric" placeholder="every team" value="{{.Filter.Team}}"></div>
 <div class="fld"><label for="audit-actor">Actor (user ID, 0 = system)</label><input class="in" id="audit-actor" name="actor" inputmode="numeric" placeholder="everyone" value="{{.Filter.Actor}}"></div>
 <div class="fld"><label for="audit-action">Action starts with</label><input class="in" id="audit-action" name="action" maxlength="48" placeholder="apikey." value="{{.Filter.Action}}"></div>
-<div class="fld"><label for="audit-outcome">Outcome</label><select class="in" id="audit-outcome" name="outcome"><option value="">all</option>{{range .Outcomes}}<option value="{{.}}"{{if eq . $.Filter.Outcome}} selected{{end}}>{{.}}</option>{{end}}</select></div>
+<div class="fld"><label for="audit-outcome">Outcome</label><select class="in" id="audit-outcome" name="outcome"><option value="">All outcomes</option>{{range .Outcomes}}<option value="{{.}}"{{if eq . $.Filter.Outcome}} selected{{end}}>{{.}}</option>{{end}}</select></div>
 <div class="grid2">
 <div class="fld"><label for="audit-from">From (UTC day)</label><input class="in" id="audit-from" name="from" placeholder="2026-10-01" value="{{.Filter.From}}"></div>
 <div class="fld"><label for="audit-to">To (UTC day, included)</label><input class="in" id="audit-to" name="to" placeholder="2026-10-06" value="{{.Filter.To}}"></div>

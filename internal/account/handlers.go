@@ -395,6 +395,7 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.POST("/app/team/remove", h.TeamRemove)
 	app.POST("/app/team/leave", h.TeamLeave)
 	app.GET("/app/billing/checkout", h.tracked("checkout_started", h.Checkout))
+	app.POST("/app/billing/portal", h.BillingPortal)
 
 	// Addresses people type or guess for a part of the account lead to that
 	// part of the dashboard; /app sends a visitor with no session to sign in.
@@ -411,6 +412,7 @@ func (h *Handlers) Register(app *gofr.App) {
 	// connected yet.
 	app.GET("/waitlist", h.WaitlistPage)
 	app.POST("/waitlist", h.WaitlistJoin)
+	app.POST("/app/waitlist", h.AppWaitlistJoin)
 
 	app.POST("/webhooks/stripe", h.StripeWebhook)
 	app.POST("/webhooks/razorpay", h.RazorpayWebhook)
@@ -978,6 +980,7 @@ var notices = map[string]string{
 	"left":            "You left that team. You are now working in your own.",
 	"billing_ok":      "Thank you. Your plan updates as soon as the payment is confirmed.",
 	"billing_cancel":  "Checkout was cancelled. Nothing was charged.",
+	"waitlist_joined": "You’re on the list. We’ll email you once when it’s ready.",
 }
 
 type alertView struct {
@@ -1158,6 +1161,12 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		"APIQuota":      count(lim.APICallsPerMonth),
 		"ChannelKind":   channelKinds(s.Plan),
 		"InstantEmail":  InstantEmail(s.Plan),
+	}
+
+	// The waitlists this person is on, for the sections that offer one.
+	data["OnList"] = map[string]bool{}
+	if h.Waitlist != nil && (sec.Key == "checks" || sec.Key == "keys" || sec.Key == "billing") {
+		data["OnList"] = h.Waitlist.OnList(ctx, s.Email, FeatureProbes, FeatureAPI, FeaturePlanPro)
 	}
 
 	// A section that fails to load must not take the page down with it; the
@@ -1404,6 +1413,7 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 		data["Subscription"] = map[string]string{
 			"Status": sub.Status, "Provider": sub.Provider, "Renews": day(sub.CurrentPeriodEnd),
 		}
+		data["Manage"] = s.Owner() && h.Billing.ManagesSubscription(sub)
 	}
 
 	// Dodo's test mode is for operators: they see a card that opens a
@@ -2084,12 +2094,7 @@ func (h *Handlers) invite(ctx context.Context, s *Session, rawEmail string) erro
 			"\", sign in and choose it under \"Your teams\" on your dashboard:"
 	}
 
-	return h.Mailer.Send(ctx, Message{
-		To:      email,
-		Subject: "You were added to " + s.TeamName + " on OpenSI Health",
-		Text: s.Email + " added you to the team \"" + s.TeamName + "\" on OpenSI Health.\n\n" +
-			how + "\n\n" + h.d.BaseURL + "/signin\n",
-	})
+	return h.Mailer.Send(ctx, inviteMail(email, s.Email, s.TeamName, how, h.d.BaseURL+"/signin"))
 }
 
 // TeamRemove is POST /app/team/remove: the owner takes back a seat. An owner
@@ -2259,6 +2264,29 @@ func (h *Handlers) Checkout(ctx *gofr.Context) (any, error) {
 	if err != nil {
 		if statusOf(err) == http.StatusInternalServerError {
 			h.d.Logger.Errorf("account: checkout: %v", err)
+
+			err = httpx.Error{Code: http.StatusBadGateway, Message: "The payment provider did not answer. Please try again."}
+		}
+
+		return h.dashboard(ctx, s, nil, err)
+	}
+
+	return redirect(to)
+}
+
+// BillingPortal is POST /app/billing/portal: it sends the owner to the
+// payment provider's own pages, where the card can be changed and the plan
+// cancelled.
+func (h *Handlers) BillingPortal(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	to, err := h.Billing.Portal(ctx, s)
+	if err != nil {
+		if statusOf(err) == http.StatusInternalServerError {
+			h.d.Logger.Errorf("account: billing portal: %v", err)
 
 			err = httpx.Error{Code: http.StatusBadGateway, Message: "The payment provider did not answer. Please try again."}
 		}

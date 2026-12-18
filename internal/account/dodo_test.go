@@ -407,3 +407,67 @@ func TestADodoActivationThatFailsIsAppliedOnTheRetry(t *testing.T) {
 		t.Fatalf("the redelivery = %v, plan %q", err, r2.repo.plan(r2.team))
 	}
 }
+
+func TestDodoPortal(t *testing.T) {
+	ctx := context.Background()
+
+	var (
+		auth, path, ret string
+		hits            int
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		hits++
+		auth, path, ret = req.Header.Get("Authorization"), req.URL.Path, req.URL.Query().Get("return_url")
+
+		if req.Method != http.MethodPost {
+			http.NotFound(w, req)
+
+			return
+		}
+
+		_, _ = io.WriteString(w, `{"link":"https://customer.dodopayments.com/session/abc"}`)
+	}))
+	defer srv.Close()
+
+	r := newBillingRig(t)
+	r.b = NewBilling(r.repo, dodoConfig(DodoLive), "https://health.example", r.clk.now, nil)
+	r.b.dodoAPI = srv.URL
+
+	owner := &Session{TeamID: r.team, Email: "ada@example.com", Role: store.RoleOwner}
+
+	// No subscription yet: nothing to manage, and Dodo is not asked.
+	if _, err := r.b.Portal(ctx, owner); statusOf(err) != http.StatusBadRequest || hits != 0 {
+		t.Fatalf("Portal with no subscription = %v after %d calls", err, hits)
+	}
+
+	if err := r.dodo(t, "evt_portal", r.dodoEvent("subscription.active", "active", "pdt_monthly",
+		map[string]string{"team_id": fmt.Sprint(r.team), "plan": "pro"})); err != nil {
+		t.Fatal(err)
+	}
+
+	sub, ok, _ := r.repo.SubscriptionByTeam(ctx, r.team)
+	if !ok || !r.b.ManagesSubscription(sub) {
+		t.Fatalf("subscription %+v cannot be managed", sub)
+	}
+
+	member := &Session{TeamID: r.team, Email: "bob@example.com", Role: store.RoleMember}
+	if _, err := r.b.Portal(ctx, member); statusOf(err) != http.StatusForbidden || hits != 0 {
+		t.Fatalf("a member opened the portal: %v", err)
+	}
+
+	to, err := r.b.Portal(ctx, owner)
+	if err != nil || to != "https://customer.dodopayments.com/session/abc" {
+		t.Fatalf("Portal = %q, %v", to, err)
+	}
+
+	if auth != "Bearer dodo-key" || path != "/customers/cus_dodo_1/customer-portal/session" || ret != "https://health.example/app/billing" {
+		t.Fatalf("request auth %q path %q return %q", auth, path, ret)
+	}
+
+	// A subscription paid some other way is not sent to Dodo.
+	sub.Provider = "stripe"
+	if r.b.ManagesSubscription(sub) {
+		t.Error("a Stripe subscription would open Dodo's portal")
+	}
+}

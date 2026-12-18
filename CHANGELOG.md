@@ -24,6 +24,24 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **A new API key or report token wraps in full** in the box that shows it
   once, with the Copy button under it. On a phone the confirmation message
   stays above the panel's buttons.
+- **Every email is a designed page** with a plain-text copy: a header, one
+  button with the link written out under it, and a footer with a link to
+  manage or stop it. Alerts show the service, a status chip, when it started
+  in UTC and the affected models.
+- **A sign-in link lands straight in the dashboard,** or on the page you
+  started from. The page it opens signs you in on its own; without
+  JavaScript it shows a Sign in button. The link still works once and
+  expires in 15 minutes.
+- **Joining a waitlist inside the dashboard happens in place:** one press,
+  a confirmation, and the button turns into "You're on the list".
+- **Form controls are restyled:** dropdowns open a styled list (with search
+  when it is long) that works with the keyboard, checkboxes, radios and
+  inputs have clear focus, hover, disabled and invalid states, a field that
+  is refused says why under itself, and a button shows it is working after
+  you press it.
+- **The dashboard and sign-in pages follow the device's dark mode.**
+- **`/waitlist` on its own** opens the pricing page instead of a missing
+  page.
 
 ### Added
 
@@ -31,6 +49,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
   `BASE_URL` for `/.well-known/alive` that often. A host that stops idle
   instances then keeps this one running, so its checks go on and the first
   visitor does not wait for a start. Off unless set; at least one minute.
+- **Manage subscription** on the Billing page: the team owner can change the
+  card or cancel the plan on Dodo Payments' own pages.
 
 ### Fixed
 

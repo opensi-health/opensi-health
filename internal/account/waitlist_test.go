@@ -423,10 +423,15 @@ func TestWaitlistPageInBothStates(t *testing.T) {
 		t.Error("a foreign referer became the source")
 	}
 
-	for _, q := range []url.Values{{"feature": {"everything"}}, {"joined": {"everything"}}, {}} {
+	for _, q := range []url.Values{{"feature": {"everything"}}, {"joined": {"everything"}}} {
 		if _, err := get(off, q, ""); statusOf(err) != http.StatusNotFound {
 			t.Errorf("GET /waitlist?%s: %v, want the 404 page", q.Encode(), err)
 		}
+	}
+
+	// /waitlist with no feature leads to the pricing page.
+	if out, err := get(off, url.Values{}, ""); err != nil || out != (response.Redirect{URL: "/pricing"}) {
+		t.Errorf("GET /waitlist = %v, %v; want a redirect to /pricing", out, err)
 	}
 }
 
@@ -592,12 +597,17 @@ func TestDashboardPaidNoticesInBothStates(t *testing.T) {
 
 	off := render(func(d *Deps) { d.Billing = BillingConfig{} })
 	for _, want := range []string{
-		`href="/waitlist?feature=api"`, `href="/waitlist?feature=private_probes"`, `href="/waitlist?feature=plan_pro"`,
-		"Paid plans are coming soon.",
+		`name="feature" value="api"`, `name="feature" value="private_probes"`, `name="feature" value="plan_pro"`,
+		`action="/app/waitlist"`, "Paid plans are coming soon.",
 	} {
 		if !strings.Contains(off, want) {
 			t.Errorf("without payments the dashboard lacks %q", want)
 		}
+	}
+
+	// The app joins in place: no button leaves for the public page.
+	if strings.Contains(off, "/waitlist?feature=") {
+		t.Error("the dashboard sends a signed-in person to the public waitlist page")
 	}
 
 	if strings.Contains(off, "/app/billing/checkout") {
@@ -750,5 +760,98 @@ func TestWaitlistJoinIsCountedForTheVisitor(t *testing.T) {
 		if strings.Contains(e, "@") {
 			t.Errorf("the event carries an address: %q", e)
 		}
+	}
+}
+
+// The signed-in app's waitlist: one press, the session's address, back to
+// the same page with a toast, and "You're on the list" in place of the
+// button from then on.
+func TestAppWaitlistJoinsInPlace(t *testing.T) {
+	r := newLaunchRig(t, func(d *Deps) { d.Billing = BillingConfig{} })
+	cookie, s := r.signIn("ada@example.com")
+
+	join := func(form url.Values) (any, error) {
+		ex := exchange(cookie, form)
+		ex.Path = "/app/waitlist"
+
+		return r.req(r.h.AppWaitlistJoin, ex, "")
+	}
+
+	// Without the form's token nothing is added.
+	if _, err := join(url.Values{"feature": {FeatureAPI}, "from": {"/app/keys"}}); statusOf(err) != http.StatusForbidden || len(r.repo.launch.rows) != 0 {
+		t.Fatalf("no CSRF token: %v, %d rows", err, len(r.repo.launch.rows))
+	}
+
+	// A feature with no in-app waitlist is refused.
+	if _, err := join(url.Values{"csrf": {s.CSRF}, "feature": {FeatureSignin}, "from": {"/app/keys"}}); statusOf(err) != http.StatusBadRequest {
+		t.Fatalf("a feature the app has no button for: %v", err)
+	}
+
+	cases := []struct{ feature, from, want, page string }{
+		{FeatureAPI, "/app/keys", "/app/keys?msg=waitlist_joined#keys", "/app/keys"},
+		{FeatureProbes, "/app/checks", "/app/checks?msg=waitlist_joined#probes", "/app/checks"},
+		{FeaturePlanPro, "/app/billing", "/app/billing?msg=waitlist_joined#plans-soon", "/app/billing"},
+		// A from that is not a page of the app is the overview.
+		{FeatureAPI, "https://evil.example/app/keys", "/app?msg=waitlist_joined#keys", ""},
+	}
+
+	for _, c := range cases {
+		out, err := join(url.Values{"csrf": {s.CSRF}, "feature": {c.feature}, "from": {c.from}, "email": {"mallory@example.com"}})
+		if err != nil || location(t, out) != c.want {
+			t.Fatalf("%s from %s: %v, %v; want %s", c.feature, c.from, bodyOf(out), err, c.want)
+		}
+
+		if c.page == "" {
+			continue
+		}
+
+		page := r.pages(cookie, c.page)
+		if !strings.Contains(page, "You’re on the list") || strings.Contains(page, `name="feature" value="`+c.feature+`"`) {
+			t.Errorf("%s after joining: no \"You’re on the list\", or the button is still there", c.page)
+		}
+	}
+
+	// The address is the session's, whatever the form says, and a second
+	// press adds no row.
+	for _, row := range r.repo.launch.rows {
+		if row.Email != "ada@example.com" {
+			t.Errorf("a row for %s", row.Email)
+		}
+	}
+
+	if n := len(r.repo.launch.rows); n != 3 {
+		t.Errorf("%d rows, want 3 (one per feature)", n)
+	}
+
+	// The toast.
+	ex := exchange(cookie, nil)
+	ex.Path = "/app/keys"
+	ex.Query = url.Values{"msg": {"waitlist_joined"}}
+
+	out, err := r.req(r.h.Dashboard, ex, "")
+	if err != nil || !strings.Contains(html(t, out), `<div class="toast" id="toast" role="status">You’re on the list.`) {
+		t.Fatalf("the toast after joining: %v", err)
+	}
+
+	// Signed out, the form sends the visitor to sign in and adds nothing.
+	ex = exchange("", url.Values{"feature": {FeatureAPI}})
+	ex.Path = "/app/waitlist"
+
+	if out, _ := r.req(r.h.AppWaitlistJoin, ex, ""); !strings.HasPrefix(location(t, out), "/signin") || len(r.repo.launch.rows) != 3 {
+		t.Fatal("signed out, the in-app waitlist did not send the visitor to sign in")
+	}
+}
+
+// A paid team sees no waitlist button for paid plans.
+func TestPaidTeamSeesNoPlanWaitlist(t *testing.T) {
+	r := newLaunchRig(t, func(d *Deps) { d.Billing = BillingConfig{} })
+	cookie, s := r.signIn("ada@example.com")
+
+	if err := r.repo.SetTeamPlan(context.Background(), s.TeamID, string(Pro)); err != nil {
+		t.Skip("the fake has no plan setter:", err)
+	}
+
+	if page := r.pages(cookie, "/app/billing"); strings.Contains(page, `name="feature" value="plan_pro"`) {
+		t.Error("a Pro team is offered the Pro waitlist")
 	}
 }

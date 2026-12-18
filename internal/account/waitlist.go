@@ -88,6 +88,7 @@ func FeatureOf(key string) (Feature, bool) {
 type WaitlistRepo interface {
 	InsertWaitlist(ctx context.Context, email, feature, source, service string, now time.Time) error
 	WaitlistCounts(ctx context.Context) ([]store.WaitlistCount, error)
+	WaitlistFeatures(ctx context.Context, email string, features []string) (map[string]bool, error)
 	WaitlistList(ctx context.Context, feature string, before uint64, limit int) ([]store.WaitlistRow, bool, error)
 	WaitlistPending(ctx context.Context, features []string, after uint64, limit int) ([]store.WaitlistRow, error)
 	ClaimWaitlist(ctx context.Context, id uint64, now time.Time) (bool, error)
@@ -352,12 +353,7 @@ func (w *Waitlist) notice(ctx context.Context, r store.WaitlistRow) error {
 		return w.news.Invite(ctx, r.Email)
 	}
 
-	return w.mail.Send(ctx, Message{
-		To:      r.Email,
-		Subject: f.Subject,
-		Text: f.Ready + "\n\n" + w.baseURL + f.Path +
-			"\n\nYou asked us to tell you when this was ready. This is the only email the waitlist sends.\n",
-	})
+	return w.mail.Send(ctx, waitlistMail(r.Email, f, w.baseURL+f.Path))
 }
 
 // sourceWords are the path words of our own pages that a waitlist form or a
@@ -515,6 +511,12 @@ func (h *Handlers) WaitlistPage(ctx *gofr.Context) (any, error) {
 		return h.page(ctx, pageWaitlist, nil, data, nil)
 	}
 
+	// /waitlist on its own, typed or shared without its feature, leads to
+	// the pricing page, which says what is live and what is coming.
+	if !ex.Query.Has("feature") && !ex.Query.Has("joined") {
+		return redirect("/pricing")
+	}
+
 	f, ok := FeatureOf(ex.Query.Get("feature"))
 	if !ok {
 		return h.notHere(ctx)
@@ -600,6 +602,67 @@ func (h *Handlers) WaitlistJoin(ctx *gofr.Context) (any, error) {
 	}
 
 	return redirect(waitlistPath + "?joined=" + f.Key)
+}
+
+// OnList is which of features the address is on the list for. A read that
+// fails is logged and answers none: the page then offers the button again,
+// and pressing it twice adds no second row.
+func (w *Waitlist) OnList(ctx context.Context, rawEmail string, features ...string) map[string]bool {
+	email, ok := NormalizeEmail(rawEmail)
+	if !ok {
+		return map[string]bool{}
+	}
+
+	on, err := w.repo.WaitlistFeatures(ctx, email, features)
+	if err != nil {
+		w.log.Errorf("reading the waitlist of a signed-in user: %v", err)
+
+		return map[string]bool{}
+	}
+
+	return on
+}
+
+// inApp are the features the signed-in app offers a waitlist for, and the
+// part of the page each button sits in.
+var inApp = map[string]string{
+	FeatureProbes:   "#probes",
+	FeatureAPI:      "#keys",
+	FeaturePlanPro:  "#plans-soon",
+	FeaturePlanTeam: "#plans-soon",
+}
+
+// AppWaitlistJoin is POST /app/waitlist: the one-press waitlist of the
+// signed-in app. The address is the session's, so the form holds none, and
+// the answer is the page the button was on, with a toast and the button
+// replaced by "You're on the list".
+func (h *Handlers) AppWaitlistJoin(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	ex := httpx.From(ctx)
+	feature := ex.Form.Get("feature")
+	sec := sectionOf(ex.Form.Get("from"))
+
+	anchor, ok := inApp[feature]
+	if !ok {
+		return h.message(ctx, s, "Not added to the waitlist", "", httpx.BadRequest("That is not something we have a waitlist for."))
+	}
+
+	err = h.Waitlist.Join(ctx, s.Email, feature, "/app", "", ex.IP)
+
+	switch {
+	case errors.Is(err, ErrWaitlistLive):
+		return redirect(sec.Path + anchor)
+	case err != nil:
+		return h.message(ctx, s, "Not added to the waitlist", "", err)
+	}
+
+	h.track(s, "waitlist_joined", map[string]any{"feature": feature})
+
+	return redirect(sec.Path + "?msg=waitlist_joined" + anchor)
 }
 
 // waitCountView is one line of the counts on the operators' pages.

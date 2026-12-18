@@ -11,16 +11,30 @@ import (
 // home is where a sign-in lands when it carries nowhere to go.
 const home = "/app"
 
-// SafeNext is next if it is a page of the signed-in app on this site, and
-// "" otherwise. It is the only check between a query string and a redirect,
-// so it accepts a path under /app and nothing that could leave the site:
-// no scheme, no host, no "//" or backslash, no control character.
+// returnTo is the pages a sign-in may come back to: the app, the admin
+// pages, and the public pages a visitor starts a sign-in from.
+var returnTo = []string{home, "/admin", "/status", "/pricing", "/waitlist"}
+
+// SafeNext is next if it is one of the returnTo pages on this site, and ""
+// otherwise. It is the only check between a query string and a redirect, so
+// it accepts a path under those and nothing that could leave the site: no
+// scheme, no host, no "//" or backslash, no control character.
 func SafeNext(next string) string {
 	if next == "" || len(next) > 512 || strings.ContainsAny(next, "\\\r\n\t") {
 		return ""
 	}
 
-	if next != home && !strings.HasPrefix(next, home+"/") && !strings.HasPrefix(next, home+"?") {
+	known := false
+
+	for _, p := range returnTo {
+		if next == p || strings.HasPrefix(next, p+"/") || strings.HasPrefix(next, p+"?") {
+			known = true
+
+			break
+		}
+	}
+
+	if !known {
 		return ""
 	}
 

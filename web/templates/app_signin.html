@@ -1,14 +1,14 @@
 {{define "app_signin"}}
 {{if .Confirm}}
 <div class="pane">
-<h1>Sign in</h1>
-<p class="sub" style="text-align:center">Press the button to finish signing in to OpenSI Health.</p>
-<form method="post" action="/auth/magic/confirm">
+<h1>Signing you in…</h1>
+<p class="sub" style="text-align:center">One moment: you go straight to OpenSI Health.</p>
+<form method="post" action="/auth/magic/confirm" id="magic-confirm">
 {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
 <button class="bt bt-p bt-w" type="submit">Sign in</button>
 </form>
 </div>
-<p class="fine">Some email systems open every link in a message to check it. This step keeps your link from being used up before you get to it.</p>
+<p class="fine">If nothing happens, press Sign in.</p>
 {{else}}
 <div class="pane">
 <h1>Sign in</h1>

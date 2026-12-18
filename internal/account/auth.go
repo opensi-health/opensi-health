@@ -187,12 +187,7 @@ func (a *Auth) RequestMagicLinkTo(ctx context.Context, rawEmail, ip, next string
 		link += "&next=" + url.QueryEscape(next)
 	}
 
-	return a.mail.Send(ctx, Message{
-		To:      email,
-		Subject: "Your OpenSI Health sign-in link",
-		Text: "To sign in to OpenSI Health, open this link and press Sign in:\n\n" + link +
-			"\n\nIt works once and expires in 15 minutes. If you did not ask for it, ignore this email.\n",
-	})
+	return a.mail.Send(ctx, signInMail(email, link))
 }
 
 // CheckMagicLink answers ErrLinkInvalid for a link that is unknown, used or

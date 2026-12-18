@@ -104,14 +104,7 @@ func (n *Newsletter) invite(ctx context.Context, email string) error {
 		return err
 	}
 
-	return n.mail.Send(ctx, Message{
-		To:      email,
-		Subject: "Confirm your OpenSI Health weekly digest",
-		Text: "Confirm that you want the weekly digest of Super Intelligence service reliability:\n\n" +
-			n.baseURL + "/newsletter/confirm?token=" + token +
-			"\n\n" + weeklyLive + " Every one has an unsubscribe link." +
-			"\n\nIf you did not ask for it, ignore this email and you will hear nothing more.\n",
-	})
+	return n.mail.Send(ctx, newsletterConfirmMail(email, n.baseURL+"/newsletter/confirm?token="+token))
 }
 
 // Confirm completes the double opt-in.

@@ -134,9 +134,11 @@ type hit struct {
 // tab is one browser tab in a browser context of its own (own cookies), with
 // everything that went wrong on it collected as it happens.
 type tab struct {
-	t      *testing.T
-	ctx    context.Context
-	client string
+	t *testing.T
+	// noScript: JavaScript is off in this tab.
+	noScript bool
+	ctx      context.Context
+	client   string
 
 	width, height int64
 
@@ -182,7 +184,7 @@ func open(t *testing.T, opts ...tabOption) *tab {
 
 	t.Cleanup(func() { stop(); cancel() })
 
-	p := &tab{t: t, ctx: ctx, client: address(), width: cfg.width, height: cfg.height, sent: map[network.RequestID]hit{}}
+	p := &tab{t: t, ctx: ctx, client: address(), width: cfg.width, height: cfg.height, sent: map[network.RequestID]hit{}, noScript: cfg.noScript}
 	p.touched()
 
 	p.listen()
@@ -745,42 +747,41 @@ func (p *tab) requestLink(addr string) string {
 	return mail(p.t, addr, "/auth/magic?token=")
 }
 
-// openLink opens a sign-in link and expects the confirm page, signed in
-// nowhere yet: what a mail scanner sees, and what the person sees first.
-func (p *tab) openLink(addr, link string) {
-	p.t.Helper()
+// openLink fetches a sign-in link without a browser, as a mail scanner does:
+// the GET hands over to the confirm page and signs nobody in.
+func openLink(t *testing.T, addr, link string) {
+	t.Helper()
 
-	if st := p.goTo(link); st != 200 {
-		fatalf(p.t, "magic link for %s: HTTP %d, heading %q, alert %q", addr, st, p.h1(), p.text(`[role="alert"]`))
+	r := call(t, http.MethodGet, strings.TrimPrefix(link, baseURL), nil, nil)
+	if r.Status != http.StatusSeeOther && r.Status != http.StatusFound {
+		fatalf(t, "magic link for %s, fetched: HTTP %d, want a redirect to /auth/magic/confirm", addr, r.Status)
 	}
 
-	if loc := p.location(); loc != "/auth/magic/confirm" {
-		fatalf(p.t, "magic link for %s: landed on %s, want the confirm page /auth/magic/confirm", addr, loc)
+	if loc := r.Location; !strings.HasPrefix(loc, "/auth/magic/confirm") || strings.Contains(loc, "token") {
+		fatalf(t, "magic link for %s, fetched: redirect to %q, want /auth/magic/confirm without the token", addr, loc)
 	}
 
-	if h := p.h1(); h != "Sign in" || !p.has(`form[action="/auth/magic/confirm"] button[type="submit"]`) {
-		fatalf(p.t, "magic link for %s: the confirm page has heading %q and no Sign in button", addr, h)
-	}
-
-	if strings.Contains(p.location(), "token") {
-		failf(p.t, "magic link for %s: the confirm page's address holds the token", addr)
+	for _, c := range r.Header.Values("Set-Cookie") {
+		if strings.HasPrefix(c, "opensi_session=") && !strings.Contains(c, "Max-Age=0") {
+			fatalf(t, "magic link for %s, fetched: the GET set a session cookie", addr)
+		}
 	}
 }
 
-// useLink opens a sign-in link and presses "Sign in", as a person does.
+// useLink opens a sign-in link in the browser, as a person does: the page
+// it opens finishes signing in on its own and lands on the overview.
 func (p *tab) useLink(addr, link string) {
 	p.t.Helper()
 
-	p.openLink(addr, link)
-	p.shot("sign-in link opened, the confirm page")
+	p.goTo(link)
 
-	if st := p.clickThrough("confirm page: Sign in", `form[action="/auth/magic/confirm"] button[type="submit"]`); st != 200 {
-		fatalf(p.t, "confirm page for %s: pressing Sign in gave HTTP %d, heading %q, alert %q", addr, st, p.h1(), p.text(`[role="alert"]`))
+	// Without JavaScript the page cannot sign in on its own: the person
+	// presses its Sign in button.
+	if p.noScript {
+		p.clickThrough("sign-in link without JavaScript: Sign in", `form#magic-confirm button[type="submit"]`)
 	}
 
-	if loc := p.location(); loc != "/app" {
-		fatalf(p.t, "magic link for %s: landed on %s, want /app", addr, loc)
-	}
+	p.until("signed in by the link", `location.pathname === "/app" && document.querySelector("h1") !== null`)
 
 	if h := p.h1(); h != "Overview" {
 		fatalf(p.t, "magic link for %s: /app heading is %q, want \"Overview\"", addr, h)

@@ -12,11 +12,13 @@ import (
 	"time"
 )
 
-// Message is one plain-text email.
+// Message is one email: a plain-text part, and an HTML part when HTML is set.
 type Message struct {
 	To      string
 	Subject string
 	Text    string
+	// HTML is the same email laid out for a mail client that shows HTML.
+	HTML string
 }
 
 // Mailer sends email. Alerts, sign-in links and newsletter confirmations all
@@ -97,9 +99,14 @@ const resendURL = "https://api.resend.com/emails"
 
 // Send implements Mailer.
 func (r *Resend) Send(ctx context.Context, m Message) error {
-	body, err := json.Marshal(map[string]any{
+	fields := map[string]any{
 		"from": r.From, "to": []string{m.To}, "subject": m.Subject, "text": m.Text,
-	})
+	}
+	if m.HTML != "" {
+		fields["html"] = m.HTML
+	}
+
+	body, err := json.Marshal(fields)
 	if err != nil {
 		return err
 	}

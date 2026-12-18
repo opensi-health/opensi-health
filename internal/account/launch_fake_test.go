@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -56,6 +57,25 @@ func (f *fakeRepo) InsertWaitlist(_ context.Context, email, feature, source, ser
 	})
 
 	return nil
+}
+
+func (f *fakeRepo) WaitlistFeatures(_ context.Context, email string, features []string) (map[string]bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.launch.failRead != nil {
+		return nil, f.launch.failRead
+	}
+
+	on := map[string]bool{}
+
+	for _, r := range f.launch.rows {
+		if r.Email == email && slices.Contains(features, r.Feature) {
+			on[r.Feature] = true
+		}
+	}
+
+	return on, nil
 }
 
 func (f *fakeRepo) WaitlistCounts(context.Context) ([]store.WaitlistCount, error) {

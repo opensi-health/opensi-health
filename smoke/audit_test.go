@@ -271,12 +271,12 @@ func TestAuditLogActivity(t *testing.T) {
 	z.clean("/app as another customer")
 
 	// ---- the operators' page ----
-	// Signed out: the sign-in page.
+	// Signed out: the sign-in page, which brings the operator back here.
 	out := open(t)
 	out.see("/admin/audit signed out", out.goTo("/admin/audit"), 200, "Sign in")
 
-	if out.location() != "/signin" {
-		failf(t, "/admin/audit signed out: at %s, want /signin", out.location())
+	if out.location() != "/signin?next=%2Fadmin%2Faudit" {
+		failf(t, "/admin/audit signed out: at %s, want /signin?next=%%2Fadmin%%2Faudit", out.location())
 	}
 
 	// Signed in, not an operator, the team's owner included: the 404 page.

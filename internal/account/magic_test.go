@@ -103,8 +103,8 @@ func TestOpeningTheLinkSignsNobodyIn(t *testing.T) {
 
 		token := r.mailedToken()
 
-		if !strings.Contains(r.mail.last().Text, "open this link and press Sign in") {
-			t.Errorf("the email does not say to press Sign in:\n%s", r.mail.last().Text)
+		if !strings.Contains(r.mail.last().Text, "To sign in to OpenSI Health, open this link:") {
+			t.Errorf("the email does not say to open the link:\n%s", r.mail.last().Text)
 		}
 
 		// The scanner, then the person: both only look.
@@ -178,8 +178,8 @@ func TestConfirmPage(t *testing.T) {
 
 	page := html(t, out)
 	for _, want := range []string{
-		`action="/auth/magic/confirm"`, `>Sign in</button>`,
-		`name="next" value="/app/billing/checkout?plan=pro"`, "Some email systems open every link",
+		`<form method="post" action="/auth/magic/confirm" id="magic-confirm">`, `>Sign in</button>`,
+		`name="next" value="/app/billing/checkout?plan=pro"`, "Signing you in",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the confirm page lacks %q", want)

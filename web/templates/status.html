@@ -42,7 +42,7 @@
 {{if $v.HasUptime}}<div class="tile"><span class="text-[13px] text-sub">Uptime · 24 hours</span><span class="font-mono text-3xl">{{pct $v.Uptime24h}}</span></div>{{end}}
 {{if $v.Has90d}}<div class="tile"><span class="text-[13px] text-sub">Uptime · {{daySpan (figureDays $v.Days)}}</span><span class="font-mono text-3xl">{{pct $v.Uptime90d}}</span></div>{{end}}
 {{if $v.P95Hour}}<div class="tile"><span class="text-[13px] text-sub">p95 first token · 1 hour</span><span class="font-mono text-3xl">{{ms $v.P95Hour}}</span></div>{{end}}
-{{if $v.HasUptime}}<div class="tile"><span class="text-[13px] text-sub">Errors · 24 hours</span><span class="font-mono text-3xl">{{pct $v.Errors24h}}</span>{{if $v.Failures}}<a href="#failures" class="text-[13px] no-underline">See the latest failed checks →</a>{{end}}</div>{{end}}
+{{if $v.HasUptime}}<div class="tile"><span class="text-[13px] text-sub">Errors · 24 hours</span><span class="font-mono text-3xl">{{pct $v.Errors24h}}</span>{{if $v.Failures}}<a href="#failures" class="inline-flex min-h-[44px] items-center text-[13px] no-underline">See the latest failed checks →</a>{{end}}</div>{{end}}
 </section>{{end}}
 
 <section aria-label="Signals" class="grid gap-6 rounded-3xl border border-line bg-surface px-7 py-6" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr))">

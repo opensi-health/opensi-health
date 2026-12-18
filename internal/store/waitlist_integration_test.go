@@ -100,6 +100,16 @@ func TestWaitlistInsertCountsAndPagingOnRealMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Which lists one address is on.
+	on, err := s.WaitlistFeatures(ctx, "p001@example.com", []string{"signin", "alerts", "plan_pro", "api"})
+	if err != nil || len(on) != 2 || !on["signin"] || !on["alerts"] {
+		t.Fatalf("WaitlistFeatures: %v, %v; want signin and alerts", on, err)
+	}
+
+	if on, err := s.WaitlistFeatures(ctx, "p001@example.com", nil); err != nil || len(on) != 0 {
+		t.Fatalf("WaitlistFeatures of no features: %v, %v", on, err)
+	}
+
 	// The same address asks about another service: no error, and each
 	// service has a row of its own. Before 20261008120002 the second was
 	// dropped, and a person who asked about Anthropic was on record for

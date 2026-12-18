@@ -8,11 +8,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/store"
 )
 
 // Dodo is Dodo Payments, the merchant of record: it sells the plan to the
@@ -114,6 +116,50 @@ func (b *Billing) dodoCheckout(ctx context.Context, s *Session, plan Plan, yearl
 	}
 
 	return checkoutURL(out.CheckoutURL)
+}
+
+// ManagesSubscription reports whether the owner can change or cancel the
+// team's plan on Dodo's own pages: the team pays through Dodo and Dodo is
+// set up on this instance.
+func (b *Billing) ManagesSubscription(sub store.Subscription) bool {
+	return b.dodoReady() && sub.Provider == Dodo && sub.CustomerID != ""
+}
+
+// Portal opens a session on Dodo's customer portal for the team's payer,
+// where the card can be changed and the plan cancelled, and returns its URL.
+func (b *Billing) Portal(ctx context.Context, s *Session) (string, error) {
+	if !s.Owner() {
+		return "", httpx.Forbidden("Only the team owner can manage the subscription.")
+	}
+
+	sub, ok, err := b.repo.SubscriptionByTeam(ctx, s.TeamID)
+	if err != nil {
+		return "", err
+	}
+
+	if !ok || !b.ManagesSubscription(sub) {
+		return "", httpx.BadRequest("This team has no subscription to manage here. Write to us and we will help.")
+	}
+
+	q := url.Values{"return_url": {b.baseURL + "/app/billing"}}
+	u := b.dodoAPI + "/customers/" + url.PathEscape(sub.CustomerID) + "/customer-portal/session?" + q.Encode()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, http.NoBody)
+	if err != nil {
+		return "", err
+	}
+
+	req.Header.Set("Authorization", "Bearer "+b.cfg.DodoAPIKey)
+
+	var out struct {
+		Link string `json:"link"`
+	}
+
+	if err := b.call(req, &out); err != nil {
+		return "", err
+	}
+
+	return checkoutURL(out.Link)
 }
 
 // dodoKey is the HMAC key of a Dodo webhook secret: Standard Webhooks

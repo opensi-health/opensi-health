@@ -3,12 +3,14 @@ package notify
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"text/template"
 	"time"
 	"unicode"
 
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/notify/mailtpl"
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
@@ -19,6 +21,7 @@ import (
 type Message struct {
 	Subject string // email subject
 	Text    string // email body
+	HTML    string // the email body laid out for a mail client that shows HTML
 	Slack   string // Slack mrkdwn
 	Discord string // Discord markdown, at most discordMax characters
 	Payload []byte // webhook JSON body
@@ -55,6 +58,10 @@ type view struct {
 	Models string
 	URL    string
 	Manage string
+	// Slug is the current status's slug, which colours the HTML part's chip,
+	// and Page the service's own page on the site.
+	Slug string
+	Page string
 }
 
 var texts = template.Must(template.New("alerts").Parse(`
@@ -201,6 +208,7 @@ func build(kind string, v view, payload any) (Message, error) {
 	return Message{
 		Subject: subject,
 		Text:    body + footer,
+		HTML:    mailtpl.Part(alertEmail(kind, v)),
 		Slack:   "*" + slackEscape(subject) + "*\n" + slackEscape(strings.TrimSpace(body)),
 		Discord: discordText(subject, body),
 		Payload: raw,
@@ -274,6 +282,7 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 		Name: name, Status: inc.Current.Label(), Worst: inc.Severity.Label(), Summary: strings.TrimSpace(inc.Summary),
 		Started: inc.StartedAt.UTC().Format(stamp), Duration: Span(inc.Duration(now)),
 		Models: strings.Join(inc.Detail.Models, ", "), URL: link, Manage: baseURL + "/app/alerts",
+		Slug: inc.Current.Slug(), Page: baseURL + "/status/" + url.PathEscape(inc.Service),
 	}
 
 	p := &IncidentPayload{
@@ -323,11 +332,93 @@ func driftMessage(ev DriftEvent, link, baseURL string, now time.Time) (Message, 
 
 	v := view{
 		Name: name, Summary: strings.TrimSpace(ev.Summary), Started: ev.At.UTC().Format(stamp),
-		URL: link, Manage: baseURL + "/app/alerts",
+		URL: link, Manage: baseURL + "/app/alerts", Page: baseURL + "/status/" + url.PathEscape(ev.Service),
 	}
 
 	return build("drift", v, Payload{Event: "drift.detected", SentAt: now.UTC(), Drift: &DriftPayload{
 		Service: ev.Service, ServiceName: ev.ServiceName, Model: ev.Model, Score: ev.Score, Baseline: ev.Baseline,
 		At: ev.At.UTC(), Summary: v.Summary, URL: link,
 	}})
+}
+
+// alertWhy is the footer line of every alert email.
+const alertWhy = "You get this because of an alert rule on OpenSI Health."
+
+// alertEmail is the HTML part of an incident or drift alert: the status as a
+// coloured chip, the facts as a table, a button to the incident and a link to
+// the service's page. It says what the text part says.
+func alertEmail(kind string, v view) mailtpl.Email {
+	e := mailtpl.Email{
+		Button:    mailtpl.Link{Label: "View the incident", URL: v.URL},
+		Secondary: mailtpl.Link{Label: "All of " + v.Name + " on OpenSI Health", URL: v.Page},
+		Why:       alertWhy,
+		Manage:    mailtpl.Link{Label: "Manage or turn off alerts", URL: v.Manage},
+	}
+
+	if v.Page == "" {
+		e.Secondary = mailtpl.Link{}
+	}
+
+	if v.Summary != "" {
+		e.Lead = append(e.Lead, v.Summary)
+	}
+
+	fact := func(k, val string) {
+		if val != "" {
+			e.Facts = append(e.Facts, mailtpl.Fact{Key: k, Value: val})
+		}
+	}
+
+	provider := mailtpl.Fact{Key: "Service", Value: v.Name, URL: v.Page}
+	lead := ""
+
+	if v.Lead != "" {
+		lead = v.Lead + " before the vendor's status page"
+	}
+
+	switch kind {
+	case "opened":
+		e.Chip = mailtpl.Chip{Label: v.Status, Slug: v.Slug}
+		e.Heading = v.Name + " " + v.Has
+		e.Preheader = "Started " + v.Started + "."
+		e.Facts = append(e.Facts, provider)
+		fact("Status", v.Status)
+		fact("Started", v.Started)
+		fact("Affected", v.Models)
+		fact("Seen first", lead)
+	case "updated":
+		e.Chip = mailtpl.Chip{Label: v.Status, Slug: v.Slug}
+		e.Heading = v.Name + " " + v.Now
+		e.Preheader = "The incident changed. Worst so far: " + v.Worst + "."
+		e.Facts = append(e.Facts, provider)
+		fact("Status", v.Status)
+
+		if v.Worst != v.Status {
+			fact("Worst so far", v.Worst)
+		}
+		fact("Started", v.Started)
+		fact("Affected", v.Models)
+		fact("Seen first", lead)
+	case "resolved":
+		e.Chip = mailtpl.Chip{Label: "Resolved", Slug: "operational"}
+		e.Heading = v.Name + " has recovered"
+		e.Preheader = "It lasted " + v.Duration + "."
+		e.Lead = nil
+		e.Button.Label = "See the full timeline"
+		e.Facts = append(e.Facts, provider)
+		fact("Started", v.Started)
+		fact("Lasted", v.Duration)
+		fact("Worst status", v.Worst)
+		fact("Seen first", lead)
+	case "drift":
+		e.Chip = mailtpl.Chip{Label: "Quality change", Slug: "degraded"}
+		e.Heading = v.Name + ": answer quality changed"
+		e.Preheader = "Our evaluation moved away from its baseline."
+		e.Lead = append([]string{"Our evaluation of " + v.Name + " moved away from its baseline."}, e.Lead...)
+		e.Button.Label = "See the details"
+		e.Facts = append(e.Facts, provider)
+		fact("Measured", v.Started)
+	}
+
+	return e
 }

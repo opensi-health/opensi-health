@@ -213,3 +213,18 @@ document.querySelectorAll('.combo').forEach(function (box) {
   });
   form.dispatchEvent(new Event('change'));
 })();
+
+/* The page a sign-in link opens finishes signing in at once: it sends its
+   one form. Opening the link (a GET) uses nothing; this POST does. Without
+   JavaScript the form's button does the same. */
+(function () {
+  var f = document.getElementById('magic-confirm');
+  if (!f) return;
+  var b = f.querySelector('button[type="submit"]');
+  if (b) {
+    b.disabled = true; b.textContent = 'Signing you in…';
+    /* A send that never answers gives the button back. */
+    setTimeout(function () { b.disabled = false; b.textContent = 'Sign in'; }, 8000);
+  }
+  f.submit();
+})();
