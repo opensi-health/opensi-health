@@ -40,10 +40,10 @@ module.exports = {
       // Spacing steps the 4px Tailwind scale lacks.
       spacing: {
         0.75: "3px", 1.25: "5px", 2.75: "11px", 4.5: "18px", 5.5: "22px", 6.5: "26px", 7.5: "30px", 13: "52px", 18: "72px", 19: "76px",
-        45: "180px", 50: "200px", 55: "220px", 160: "640px",
+        30: "120px", 45: "180px", 50: "200px", 55: "220px", 160: "640px",
       },
       borderRadius: { bar: "3px", chip: "14px", tile: "20px", panel: "28px" },
-      letterSpacing: { display: "-0.02em", heading: "-0.01em", label: "0.08em", eyebrow: "0.14em" },
+      letterSpacing: { display: "-0.02em", heading: "-0.015em", label: "0.08em", eyebrow: "0.14em" },
       lineHeight: { display: "1.08", heading: "1.15", read: "1.65" },
       flex: {
         "card-sm": "1 1 180px", card: "1 1 220px", "card-md": "1 1 260px", "card-lg": "1 1 340px", "card-xl": "1 1 420px",

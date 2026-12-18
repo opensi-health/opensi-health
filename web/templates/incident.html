@@ -15,7 +15,7 @@
 <p class="m-0 text-sm text-sub">Super Intelligence incident · started {{stamp $i.StartedAt}}{{if not $i.Open}} · resolved {{stamp $i.ResolvedAt}}{{end}}</p>
 </section>
 
-<section class="cols-tiles grid gap-3">
+<section class="cols-stats grid gap-3">
 {{/* A tile is shown only for a figure there is: no dash, and no zero that was never counted. */}}
 {{if $d.Lead}}<div class="flex flex-col gap-1.5 rounded-tile bg-night p-5.5 text-night-text"><span class="text-meta text-night-sub">Detected before the official page</span><span class="font-mono text-h2 text-mint">{{$d.Lead}} min</span></div>{{else}}<div class="flex flex-col gap-1.5 rounded-tile bg-night p-5.5 text-night-text"><span class="text-meta text-night-sub">Official status page</span><span class="text-h4 text-mint">{{$d.LeadNote}}</span></div>{{end}}
 <div class="tile"><span class="text-meta text-sub">Duration{{if $i.Open}} so far{{end}}</span><span class="font-mono text-h2">{{$d.Duration}}</span>{{if $i.AsPosted}}<span class="text-meta text-sub">Duration runs from when the provider posted the incident to when they marked it resolved.</span>{{end}}</div>

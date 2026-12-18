@@ -11,6 +11,8 @@
 
 @layer base {
   body { @apply m-0 bg-ground font-body text-ink antialiased; line-height: 1.6; }
+  /* A heading that wraps keeps its lines together. */
+  h1, h2, h3, h4 { line-height: 1.2; }
   a { @apply text-accent; }
   a:hover { @apply text-accent-dark; }
   input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible, textarea:focus-visible {
@@ -60,6 +62,7 @@
   /* Column sets for a grid: a template picks one by what it holds, and
      never writes its own grid-template-columns. */
   .cols-chips { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+  .cols-stats { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
   .cols-tiles { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
   .cols-tiles-fill { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
   .cols-cards { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
@@ -337,7 +340,7 @@
     .answer { font-size: 40px !important; }
     .card, .card-dark, .card-tint { @apply p-5; }
     /* No text under 14px on a phone. */
-    .text-xs, .text-\[11px\], .text-\[12px\], .text-\[13px\], .tag, .pill, .eyebrow, .label,
+    .text-xs, .text-micro, .text-meta, .tag, .pill, .eyebrow, .label,
     .period-save, .table th, .code, .prose-page code, .hero-chip .hc-sub { font-size: 14px !important; }
     /* A phone's first screen holds the answer and the two actions. */
     /* The utilities on these elements set the desktop sizes and come later

@@ -153,3 +153,44 @@ func TestTheAppStylesheetUsesThePalette(t *testing.T) {
 		}
 	}
 }
+
+// Every class a template names is one a stylesheet defines: a token the
+// Tailwind build did not make (h-30 when the scale has no 30) styles
+// nothing, and the page breaks with no error anywhere.
+func TestEveryClassATemplateNamesExists(t *testing.T) {
+	var css strings.Builder
+
+	for _, f := range []string{"../../web/static/app.css", "../../web/static/dash.css"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		css.Write(b)
+	}
+
+	defined := map[string]bool{}
+	for _, m := range regexp.MustCompile(`\.((?:\\.|[A-Za-z0-9_-])+)`).FindAllStringSubmatch(css.String(), -1) {
+		defined[strings.ReplaceAll(m[1], `\`, "")] = true
+	}
+
+	// Hooks for scripts and tests, and prefixes a template completes at
+	// run time (pill-{{.Slug}}).
+	hooks := map[string]bool{
+		"bar-": true, "board-": true, "dot-": true, "pill-": true, "text-st-": true,
+		"first": true, "hero-answer": true, "onlist": true,
+	}
+
+	expr := regexp.MustCompile(`\{\{.*?\}\}`)
+	classes := regexp.MustCompile(`class="([^"]*)"`)
+
+	for f, s := range readGlob(t, "../../web/templates/*.html") {
+		for _, m := range classes.FindAllStringSubmatch(expr.ReplaceAllString(s, " "), -1) {
+			for _, c := range strings.Fields(m[1]) {
+				if !defined[c] && !hooks[c] {
+					t.Errorf("%s: class %q is defined by no stylesheet", f, c)
+				}
+			}
+		}
+	}
+}
