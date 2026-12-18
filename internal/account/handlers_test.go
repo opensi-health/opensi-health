@@ -1460,6 +1460,27 @@ func TestPlanChangesThroughTheWholeApp(t *testing.T) {
 		return r.pages(cookie, "/app/keys", "/app/checks")
 	}
 
+	// Both ways a check can run are offered side by side, as equals.
+	choices := func(page string, locked bool) {
+		t.Helper()
+
+		for _, want := range []string{`id="choice-self"`, "Run it yourself", `id="choice-managed"`, "We run it with your key"} {
+			if !strings.Contains(page, want) {
+				t.Errorf("checks page lacks %q", want)
+			}
+		}
+
+		if got := strings.Count(page, `<span class="badge">Pro</span></div>`); locked && got != 2 || !locked && got != 0 {
+			t.Errorf("Pro is marked on %d of the two choices, want %v", got, locked)
+		}
+
+		if has := strings.Contains(page, `href="#add-check"`) && strings.Contains(page, `href="#add-probe"`); has == locked {
+			t.Errorf("the choices open the add forms: %v, want %v", has, !locked)
+		}
+	}
+
+	choices(dashboard(), true)
+
 	// Free: neither a key nor a probe.
 	if _, err := post(r.h.KeyAdd, url.Values{"name": {"ci"}}, ""); statusOf(err) != http.StatusForbidden {
 		t.Fatalf("Free created a key: %v", err)
@@ -1475,6 +1496,8 @@ func TestPlanChangesThroughTheWholeApp(t *testing.T) {
 	if now, _ := r.h.Session(&gofr.Context{Context: httpx.With(ctx, exchange(cookie, nil))}); now == nil || now.Plan != Team {
 		t.Fatalf("the open session is on %+v after the upgrade", now)
 	}
+
+	choices(dashboard(), false)
 
 	out, err := post(r.h.KeyAdd, url.Values{"name": {"ci"}}, "")
 	if err != nil {

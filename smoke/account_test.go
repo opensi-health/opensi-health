@@ -816,7 +816,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	// --- a check you run: the key never reaches us. Adding one shows a
 	// report token once and the setup; a report sent with it shows in the
 	// row, and nothing on the page holds the token again. ---
-	p.click("/app/checks Add check", `main .ph a[href="#add-check"]`)
+	p.click("/app/checks Add check", `#choice-self a[href="#add-check"]`)
 	p.fill("/app/checks check form", "#check-name", "Smoke check")
 	p.fill("/app/checks check form", "#check-model", "smoke-model")
 	p.submit("/app/checks check form: Add check", `#add-check button[type="submit"]`, 200)

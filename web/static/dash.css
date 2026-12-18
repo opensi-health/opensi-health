@@ -205,6 +205,12 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .blank p { color: var(--sub); max-width: 46ch; }
 .blank .acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
 .lock { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+/* Two equal choices side by side, stacked on a phone. */
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 20px; }
+.choice { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 20px; background: var(--card); border: 1px solid var(--line); border-radius: var(--rc); }
+.choice-h { display: flex; align-items: center; gap: 8px; }
+.choice h2 { font: 500 17px/1.3 var(--head); margin: 0; }
+.choice p { margin: 0; color: var(--sub); font-size: 14px; flex: 1; }
 .lock .l { padding: 28px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .lock .l h3 { font: 500 20px/1.25 var(--head); }
 .lock .l ul { list-style: disc; margin: 0; padding: 0 0 0 18px; color: var(--ink2); display: flex; flex-direction: column; gap: 4px; }
