@@ -45,7 +45,23 @@ type tmplRenderer struct {
 func newRenderer(t *testing.T) tmplRenderer {
 	t.Helper()
 
-	tm, err := template.ParseGlob("../../web/templates/app_*.html")
+	// The functions the site gives these templates (internal/web funcs.go),
+	// as far as the tests need them: icons draw nothing here.
+	fm := template.FuncMap{
+		"icon":     func(string) template.HTML { return "" },
+		"kindName": func(k string) string { return k },
+		"lower":    strings.ToLower,
+		"dict": func(kv ...any) map[string]any {
+			m := map[string]any{}
+			for i := 0; i+1 < len(kv); i += 2 {
+				m[kv[i].(string)] = kv[i+1]
+			}
+
+			return m
+		},
+	}
+
+	tm, err := template.New("app").Funcs(fm).ParseGlob("../../web/templates/app_*.html")
 	if err != nil {
 		t.Fatalf("content templates do not parse: %v", err)
 	}
@@ -202,6 +218,34 @@ func (r *handlerRig) req(h gofr.Handler, ex *httpx.Exchange, pathID string) (any
 	return out, err
 }
 
+// page renders a page of the dashboard: path is its address, /app/keys.
+func (r *handlerRig) page(path, cookie string) (any, error) {
+	ex := exchange(cookie, nil)
+	path, query, _ := strings.Cut(path, "?")
+	ex.Path = path
+	ex.Query, _ = url.ParseQuery(query)
+
+	return r.req(r.h.Dashboard, ex, "")
+}
+
+// pages renders pages of the dashboard and joins them.
+func (r *handlerRig) pages(cookie string, paths ...string) string {
+	r.t.Helper()
+
+	var b strings.Builder
+
+	for _, p := range paths {
+		out, err := r.page(p, cookie)
+		if err != nil {
+			r.t.Fatalf("%s: %v", p, err)
+		}
+
+		b.WriteString(html(r.t, out))
+	}
+
+	return b.String()
+}
+
 // signIn creates an account and returns its cookie and session.
 func (r *handlerRig) signIn(email string) (string, *Session) {
 	r.t.Helper()
@@ -321,7 +365,7 @@ func TestSignedInPostNeedsCSRF(t *testing.T) {
 	raw := page[at : at+len(KeyPrefix)+48]
 
 	// It is shown once: the next page load has only the prefix.
-	out, err = r.req(r.h.Dashboard, exchange(cookie, nil), "")
+	out, err = r.page("/app/keys", cookie)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -466,16 +510,11 @@ func TestDashboardRendersEverySection(t *testing.T) {
 		t.Fatalf("add probe: %v, %v", out, err)
 	}
 
-	out, err = r.req(r.h.Dashboard, exchange(cookie, nil), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	page := html(t, out)
+	page := r.pages(cookie, "/app", "/app/alerts", "/app/channels", "/app/checks", "/app/keys", "/app/billing", "/app/settings")
 
 	for _, want := range []string{
-		"Alerts", "Channels", "Your own calls", "API keys", "SLA reports", "Billing", "Team",
-		"OpenAI", "Major outage", "ada@example.com", "Team plan", `name="csrf" value="` + s.CSRF + `"`,
+		"Alerts", "Channels", "Your own calls", "API keys", "SLA reports", "Billing", "Settings",
+		"OpenAI", "Major outage", "ada@example.com", `<span class="v">Team</span>`, `name="csrf" value="` + s.CSRF + `"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("dashboard lacks %q", want)
@@ -692,7 +731,7 @@ func TestBillingSectionWithoutKeys(t *testing.T) {
 
 	cookie, _ := r.signIn("ada@example.com")
 
-	out, _ := r.req(r.h.Dashboard, exchange(cookie, nil), "")
+	out, _ := r.page("/app/billing", cookie)
 	if page := html(t, out); !strings.Contains(page, "Billing is not configured") || strings.Contains(page, "/app/billing/checkout") {
 		t.Fatal("without keys the billing section should say so and offer no checkout")
 	}
@@ -928,7 +967,7 @@ func TestSignInLifecycle(t *testing.T) {
 		t.Fatalf("session = %+v, %v", s, err)
 	}
 
-	out, err = r.req(r.h.Dashboard, exchange(c.Value, nil), "")
+	out, err = r.page("/app/settings", c.Value)
 	if err != nil || !strings.Contains(html(t, out), "ada@example.com") {
 		t.Fatalf("dashboard: %v", err)
 	}
@@ -1342,9 +1381,16 @@ func TestTeamInviteRefusals(t *testing.T) {
 		t.Fatalf("carol switching to the team she was invited to: %v, %v", out, err)
 	}
 
-	out, err := r.req(r.h.Dashboard, exchange(cookieC, nil), "")
-	if err != nil || !strings.Contains(html(t, out), "ada@example.com") || strings.Contains(html(t, out), "/app/billing/checkout") {
+	ex := exchange(cookieC, nil)
+	ex.Path, ex.Query = "/app/settings", url.Values{"tab": {"team"}}
+
+	out, err := r.req(r.h.Dashboard, ex, "")
+	if err != nil || !strings.Contains(html(t, out), "ada@example.com") {
 		t.Fatalf("member dashboard: %v", err)
+	}
+
+	if strings.Contains(r.pages(cookieC, "/app/billing"), "/app/billing/checkout") {
+		t.Fatal("a member is offered checkout")
 	}
 }
 
@@ -1405,12 +1451,7 @@ func TestPlanChangesThroughTheWholeApp(t *testing.T) {
 	dashboard := func() string {
 		t.Helper()
 
-		out, err := r.req(r.h.Dashboard, exchange(cookie, nil), "")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		return html(t, out)
+		return r.pages(cookie, "/app/keys", "/app/checks")
 	}
 
 	// Free: neither a key nor a probe.
@@ -2231,7 +2272,7 @@ func TestAlertForAServiceThatLeftTheCatalog(t *testing.T) {
 
 	_ = r.alerts.AddRule(context.Background(), RuleInput{TeamID: s.TeamID, Plan: Free, ServiceID: 99, MinSeverity: status.Major})
 
-	out, err := r.req(r.h.Dashboard, exchange(cookie, nil), "")
+	out, err := r.page("/app/alerts", cookie)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2314,7 +2355,7 @@ func TestOperatorsSeeTheTestModeBillingCard(t *testing.T) {
 	page := func(email string) string {
 		cookie, _ := r.signIn(email)
 
-		out, err := r.req(r.h.Dashboard, exchange(cookie, nil), "")
+		out, err := r.page("/app/billing", cookie)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2322,9 +2363,10 @@ func TestOperatorsSeeTheTestModeBillingCard(t *testing.T) {
 		return html(t, out)
 	}
 
+	// The bar that says so is the shell's (internal/web), over every page.
 	admin := page("root@example.com")
 	for _, want := range []string{
-		`id="test-mode"`, `id="test-billing"`, "no money moves", "Test: $9 a month", "Test: $79 a year", "14-day free trial",
+		`id="test-billing"`, "no money moves", "Test: $9 a month", "Test: $79 a year", "14-day free trial",
 		`href="/app/billing/checkout?plan=pro&amp;provider=dodo"`, `href="/app/billing/checkout?plan=pro&amp;provider=dodo&amp;period=year"`,
 	} {
 		if !strings.Contains(admin, want) {
@@ -2373,18 +2415,40 @@ func TestAnAutomatedBrowserSendsNoProductEvents(t *testing.T) {
 	}
 }
 
-// Every address that leads to a section of the dashboard names a section
-// the dashboard has.
+// Every address that leads to a page of the dashboard names a page the
+// dashboard has, and the template has a part for every page.
 func TestAppAliasesLeadToSectionsThatExist(t *testing.T) {
 	page, err := os.ReadFile("../../web/templates/app_dashboard.html")
 	if err != nil {
 		t.Fatal(err)
 	}
 
+	paths := map[string]bool{}
+	for _, sec := range sections {
+		paths[sec.Path] = true
+
+		if !strings.Contains(string(page), `{{if eq .Section "`+sec.Key+`"}}`) {
+			t.Errorf("the dashboard template has no part for %s", sec.Key)
+		}
+	}
+
 	for path, to := range appAliases {
-		_, frag, _ := strings.Cut(to, "#")
-		if !strings.HasPrefix(to, "/app") || (frag != "" && !strings.Contains(string(page), `id="`+frag+`"`)) {
-			t.Errorf("%s leads to %s, which is no section of the dashboard", path, to)
+		if !paths[to] {
+			t.Errorf("%s leads to %s, which is no page of the dashboard", path, to)
+		}
+	}
+}
+
+// A form is answered on the page it is on.
+func TestSectionOf(t *testing.T) {
+	for path, want := range map[string]string{
+		"": "/app", "/app": "/app", "/app/alerts": "/app/alerts", "/app/alerts/7/delete": "/app/alerts",
+		"/app/channels/3/delete": "/app/channels", "/app/probes": "/app/checks", "/app/probes/2/delete": "/app/checks",
+		"/app/checks": "/app/checks", "/app/keys/1/revoke": "/app/keys", "/app/team/invite": "/app/settings",
+		"/app/billing/checkout": "/app/billing", "/app/settingsx": "/app",
+	} {
+		if got := sectionOf(path).Path; got != want {
+			t.Errorf("sectionOf(%q) = %q, want %q", path, got, want)
 		}
 	}
 }

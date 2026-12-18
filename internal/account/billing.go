@@ -268,8 +268,8 @@ func (b *Billing) stripeCheckout(ctx context.Context, s *Session, plan Plan) (st
 
 	form := url.Values{
 		"mode":                                 {"subscription"},
-		"success_url":                          {b.baseURL + "/app?msg=billing_ok"},
-		"cancel_url":                           {b.baseURL + "/app?msg=billing_cancel"},
+		"success_url":                          {b.baseURL + "/app/billing?msg=billing_ok"},
+		"cancel_url":                           {b.baseURL + "/app/billing?msg=billing_cancel"},
 		"client_reference_id":                  {team},
 		"customer_email":                       {s.Email},
 		"line_items[0][price]":                 {b.prices[Stripe][plan]},

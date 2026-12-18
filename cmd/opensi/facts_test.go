@@ -14,7 +14,7 @@ import (
 func TestPricingCardsCarryThePlansQuota(t *testing.T) {
 	cards := (&accounts{}).plans(everythingLive)
 
-	for i, c := range account.Catalogue() {
+	for i, c := range offered() {
 		if got, want := cards[i].Quota, account.QuotaLine(c.Plan); got != want || got == "" {
 			t.Errorf("%s card: quota %q, want %q", c.Name, got, want)
 		}

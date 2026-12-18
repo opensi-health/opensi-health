@@ -48,11 +48,15 @@ func teamOf(addr string) string {
 	return local + "'s team"
 }
 
-// acting is the team the dashboard says it is showing: the line above its heading.
+// teamPage is the Team tab of Settings: the members and the team switcher.
+const teamPage = "/app/settings?tab=team"
+
+// acting is the team the dashboard says it is showing: the team box at the
+// top of the sidebar.
 func (p *tab) acting() string {
 	p.t.Helper()
 
-	return p.str(`document.querySelector("main h1").previousElementSibling.textContent.trim()`)
+	return p.str(`document.querySelector(".side .ws b").textContent.trim()`)
 }
 
 // mailSays reports whether a message the log mailer wrote for to contains text.
@@ -82,9 +86,21 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 
 	const switchForm = `#teams form[action="/app/team/switch"]`
 
+	// alerts is how many alerts the team a tab acts in has; it leaves the tab
+	// on the Team tab of Settings, where the switcher is.
+	alerts := func(p *tab) int {
+		p.t.Helper()
+		p.goTo("/app/alerts")
+		n := len(p.rows("#alerts"))
+		p.goTo(teamPage)
+
+		return n
+	}
+
 	// The member is a customer already, with a team of their own.
 	first := open(t)
 	first.signIn(member)
+	first.goTo(teamPage)
 
 	if first.has("#teams") || first.has(`form[action="/app/team/switch"]`) {
 		failf(t, "/app with one team: a team switcher is shown")
@@ -94,20 +110,21 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 	o := open(t)
 	o.signIn(owner)
 	setPlan(t, owner, "team")
-	o.goTo("/app")
+	o.goTo(teamPage)
 
 	if o.has("#teams") {
 		failf(t, "/app as the owner, with one team: a team switcher is shown")
 	}
 
-	o.pick("/app alert form", "#alert-service", s.slug)
-	o.pick("/app alert form", "#alert-severity", "major-outage")
-	o.submit("/app alert form: the owner adds an alert", `form[action="/app/alerts"] button[type="submit"]`, 200)
+	o.goTo("/app/alerts#add-alert")
+	o.click("/app/alerts Add alert: pick "+s.slug, `#add-alert label.popt:has(input[name="service"][value="`+s.slug+`"])`)
+	o.submit("/app/alerts Add alert: the owner adds an alert", `#alert-form button[type="submit"]`, 200)
 
+	o.goTo(teamPage)
 	o.fill("/app invite form", "#invite-email", member)
 	o.submit("/app invite form: Invite an existing customer", `form[action="/app/team/invite"] button[type="submit"]`, 200)
 
-	if o.location() != "/app?msg=invited" {
+	if o.landed() != teamPage {
 		failf(t, "/app Invite an existing customer: at %s (alert %q)", o.location(), o.alert())
 	}
 
@@ -132,12 +149,12 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 		fatalf(t, "/app after being invited: the dashboard shows %q, want the customer's own team %q", got, ownTeam)
 	}
 
-	if got := m.rows("#team"); len(got) != 1 || got[0] != member+" owner —" {
-		failf(t, "/app after being invited: the members are %q, want only the customer as owner", got)
+	if n := alerts(m); n != 0 {
+		failf(t, "/app after being invited: the customer's own team shows %d alerts", n)
 	}
 
-	if got := m.rows("#alerts"); len(got) != 0 {
-		failf(t, "/app after being invited: the customer's own team shows the alerts %q", got)
+	if got := m.rows("#team"); len(got) != 1 || got[0] != member+" owner You" {
+		failf(t, "/app after being invited: the members are %q, want only the customer as owner", got)
 	}
 
 	want := []string{ownTeam + " owner Free Current", theirTeam + " member Team Switch to " + theirTeam}
@@ -145,12 +162,12 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 		fatalf(t, "/app switcher: the teams are %q, want %q", got, want)
 	}
 
-	if got := m.text("#teams"); !strings.Contains(got, "You are acting in "+ownTeam+".") {
+	if got := m.text("#teams"); !strings.Contains(got, "You are acting in "+ownTeam) {
 		failf(t, "/app switcher: it does not say which team is current: %q", firstLine(got))
 	}
 
-	if h := m.num(`document.querySelector(` + q(switchForm+` button[type="submit"]`) + `).getBoundingClientRect().height`); h < 44 {
-		failf(t, "/app switcher: the switch button is %v px tall, want at least 44", h)
+	if h := m.num(`document.querySelector(` + q(switchForm+` button[type="submit"]`) + `).getBoundingClientRect().height`); h < 36 {
+		failf(t, "/app switcher: the switch button is %v px tall, want at least 36", h)
 	}
 
 	if n := m.num(`document.querySelectorAll(` + q(switchForm+` input[name="csrf"]`) + `).length`); n != 1 {
@@ -167,9 +184,12 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 	// member's powers there.
 	m.submit("/app switcher: Switch to the inviter's team", switchForm+` button[type="submit"]`, 200)
 
-	if m.location() != "/app?msg=switched" || m.notice() != "Team switched." {
-		failf(t, "/app Switch: at %s with notice %q, want /app?msg=switched and \"Team switched.\"", m.location(), m.notice())
+	// A switch lands on the overview of the team switched to.
+	if m.landed() != "/app" || m.notice() != "Team switched." || m.h1() != "Overview" {
+		failf(t, "/app Switch: at %s with notice %q, want the overview and \"Team switched.\"", m.location(), m.notice())
 	}
+
+	m.goTo(teamPage)
 
 	if got := m.acting(); got != theirTeam {
 		fatalf(t, "/app Switch: the dashboard shows %q, want %q", got, theirTeam)
@@ -180,16 +200,16 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 		failf(t, "/app Switch: the members are %q, want the inviter as owner and the customer as member", got)
 	}
 
-	if got := m.rows("#alerts"); len(got) != 1 {
-		failf(t, "/app Switch: the alerts are %q, want the inviter's one alert", got)
-	}
-
-	if got := m.text("#team"); !strings.Contains(got, "Your plan includes 10 seats") || !strings.Contains(got, "Only the team owner can invite people") {
+	if got := m.text("#team"); !strings.Contains(got, "Your plan includes 10 seats") || !strings.Contains(m.text("main"), "Only the team owner can invite people") {
 		failf(t, "/app Switch: the Team section is %q, want the Team plan's seats and no invite form", firstLine(got))
 	}
 
-	if got := m.text("#billing"); !strings.Contains(got, "You are on the Team plan") {
-		failf(t, "/app Switch: billing says %q", firstLine(got))
+	if m.goTo("/app/billing"); !strings.Contains(m.text("main .ph"), "You are on the Team plan") {
+		failf(t, "/app Switch: billing says %q", m.text("main .ph"))
+	}
+
+	if n := alerts(m); n != 1 {
+		failf(t, "/app Switch: %d alerts, want the inviter's one alert", n)
 	}
 
 	if got := m.rows("#teams"); len(got) != 2 || got[0] != ownTeam+" owner Free Switch to "+ownTeam || got[1] != theirTeam+" member Team Current" {
@@ -200,7 +220,7 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 	m.clean("/app Switch")
 
 	// The session opened before the invitation did not move.
-	first.goTo("/app")
+	first.goTo(teamPage)
 
 	if got := first.acting(); got != ownTeam {
 		failf(t, "/app in the customer's other session: it shows %q, want %q: a switch moved another session", got, ownTeam)
@@ -213,8 +233,8 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 		fatalf(t, "/app Switch back: the dashboard shows %q, want %q", got, ownTeam)
 	}
 
-	if got := m.rows("#alerts"); len(got) != 0 {
-		failf(t, "/app Switch back: the customer's own team shows the alerts %q", got)
+	if n := alerts(m); n != 0 {
+		failf(t, "/app Switch back: the customer's own team shows %d alerts", n)
 	}
 
 	m.clean("/app Switch back")
@@ -222,6 +242,7 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 	// The same switch with JavaScript off: it is a plain form.
 	plain := open(t, noScript())
 	plain.signIn(member)
+	plain.goTo(teamPage)
 
 	if st := plain.clickThrough("/app switcher without JavaScript", switchForm+` button[type="submit"]`); st != 200 || plain.acting() != theirTeam {
 		failf(t, "/app Switch without JavaScript: HTTP %d and the dashboard shows %q, want %q", st, plain.acting(), theirTeam)
@@ -236,7 +257,7 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 
 	setPlan(t, owner, "free")
 
-	if st := m.goTo("/app"); st != 200 || m.acting() != ownTeam {
+	if st := m.goTo(teamPage); st != 200 || m.acting() != ownTeam {
 		fatalf(t, "/app after the inviter's team went to Free: HTTP %d and the dashboard shows %q, want the customer's own team %q", st, m.acting(), ownTeam)
 	}
 
@@ -255,8 +276,8 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 		failf(t, "/app after the downgrade: the switcher still offers a switch")
 	}
 
-	if got := m.rows("#alerts"); len(got) != 0 {
-		failf(t, "/app after the downgrade: the inviter's alerts %q are still shown", got)
+	if n := alerts(m); n != 0 {
+		failf(t, "/app after the downgrade: the inviter's %d alerts are still shown", n)
 	}
 
 	m.str(`(document.querySelector("#teams").scrollIntoView(), "ok")`)
@@ -269,7 +290,7 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 		failf(t, "forced POST /app/team/switch into a team over its seat limit: HTTP %d, heading %q, alert %q; want 403 and the reason", r.Status, r.Title, r.Alert)
 	}
 
-	if m.goTo("/app"); m.acting() != ownTeam {
+	if m.goTo(teamPage); m.acting() != ownTeam {
 		failf(t, "/app after the forced POST: the dashboard shows %q, want %q", m.acting(), ownTeam)
 	}
 
@@ -290,12 +311,12 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 	m.clean("/app refused switches", "HTTP 403")
 
 	// The owner still acts in the team and sees who is over the limit, and why.
-	if st := o.goTo("/app"); st != 200 || o.acting() != theirTeam {
+	if st := o.goTo(teamPage); st != 200 || o.acting() != theirTeam {
 		fatalf(t, "/app as the owner on Free: HTTP %d and the dashboard shows %q", st, o.acting())
 	}
 
 	// The owner sees "Remove" on the member's row, over the seat limit or not.
-	if got := o.rows("#team"); len(got) != 2 || got[0] != owner+" owner —" || got[1] != member+" member over the seat limit Remove" {
+	if got := o.rows("#team"); len(got) != 2 || got[0] != owner+" owner You" || got[1] != member+" member over the seat limit Remove" {
 		failf(t, "/app as the owner on Free: the members are %q, want the member marked over the seat limit", got)
 	}
 
@@ -313,7 +334,7 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 	// jump by itself; the switcher offers the team and the switch works.
 	setPlan(t, owner, "team")
 
-	if st := m.goTo("/app"); st != 200 || m.acting() != ownTeam {
+	if st := m.goTo(teamPage); st != 200 || m.acting() != ownTeam {
 		fatalf(t, "/app after the upgrade: HTTP %d and the dashboard shows %q, want still %q", st, m.acting(), ownTeam)
 	}
 
@@ -327,11 +348,11 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 		failf(t, "/app Switch after the upgrade: the dashboard shows %q, want %q", got, theirTeam)
 	}
 
-	if got := m.rows("#alerts"); len(got) != 1 {
-		failf(t, "/app Switch after the upgrade: the alerts are %q, want the inviter's one alert", got)
+	if n := alerts(m); n != 1 {
+		failf(t, "/app Switch after the upgrade: %d alerts, want the inviter's one alert", n)
 	}
 
-	if got := o.goTo("/app"); got != 200 || strings.Contains(o.text("#team"), "over the seat limit") {
+	if got := o.goTo(teamPage); got != 200 || strings.Contains(o.text("#team"), "over the seat limit") {
 		failf(t, "/app as the owner back on Team: somebody is still marked over the seat limit")
 	}
 

@@ -6,7 +6,10 @@ document.addEventListener('click', function (e) {
   if (!b) return;
   var done = b.getAttribute('data-done') || 'Copied';
   /* Only a write that happened is called done. A refused one leaves the button as it was. */
-  try { navigator.clipboard.writeText(b.getAttribute('data-copy')).then(function () { b.textContent = done; }, function () {}); } catch (err) {}
+  /* An empty data-copy copies the text just before the button: a secret
+     shown once is in the page once. */
+  var text = b.getAttribute('data-copy') || (b.previousElementSibling ? b.previousElementSibling.textContent : '');
+  try { navigator.clipboard.writeText(text).then(function () { b.textContent = done; }, function () {}); } catch (err) {}
 });
 
 /* The live refresh replaces a block of the page every 30 seconds. What the
@@ -149,3 +152,64 @@ document.querySelectorAll('.combo').forEach(function (box) {
     if (li) pick(li);
   });
 });
+
+/* The signed-in pages. Everything here only helps: the pages work without it. */
+(function () {
+  if (!document.body.classList.contains('app')) return;
+
+  /* The dashboard was one page with a section per #anchor. An old link to
+     /app#keys goes to the page that section became. */
+  var old = { alerts: '/app/alerts', channels: '/app/channels', probes: '/app/checks', checks: '/app/checks', keys: '/app/keys',
+    billing: '/app/billing', team: '/app/settings?tab=team', activity: '/app/settings?tab=activity', sla: '/app' };
+  if (location.pathname === '/app' && old[location.hash.slice(1)]) { location.replace(old[location.hash.slice(1)]); return; }
+
+  /* A notice comes as ?msg=…; once shown, the address loses it, so a reload
+     does not show it again. */
+  if (/[?&]msg=/.test(location.search) && history.replaceState) {
+    var rest = location.search.slice(1).split('&').filter(function (kv) { return kv.split('=')[0] !== 'msg'; }).join('&');
+    history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  }
+
+  /* A side panel or the phone's menu is open while the address names it.
+     Escape closes it, and opening one puts the cursor in its first field. */
+  function openPanel() {
+    var t = location.hash && document.getElementById(location.hash.slice(1));
+    return t && (t.classList.contains('panel') || t.id === 'menu') ? t : null;
+  }
+  function focusPanel() {
+    var p = openPanel();
+    if (!p) return;
+    var f = p.querySelector('.drawer input:not([type=hidden]):not([disabled]), .drawer select, .side .nav');
+    if (f) f.focus({ preventScroll: true });
+  }
+  window.addEventListener('hashchange', focusPanel);
+  focusPanel();
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var open = document.querySelector('.panel.open');
+    if (open) { open.classList.remove('open'); return; }
+    if (openPanel()) history.back();
+  });
+
+  /* The alert picker: a search box, and the Free plan's limit kept as you
+     pick. The server checks the limit as well. */
+  var form = document.getElementById('alert-form');
+  if (!form) return;
+  var search = document.getElementById('pick-search'), count = document.getElementById('pick-count');
+  search.hidden = false;
+  search.addEventListener('input', function () {
+    var q = search.value.trim().toLowerCase();
+    form.querySelectorAll('.popt').forEach(function (o) { o.style.display = o.getAttribute('data-name').indexOf(q) >= 0 ? '' : 'none'; });
+  });
+  var room = form.hasAttribute('data-room') ? parseInt(form.getAttribute('data-room'), 10) : -1;
+  if (room < 0) return;
+  form.addEventListener('change', function () {
+    var picked = form.querySelectorAll('input[name=service]:checked:not([disabled])').length;
+    form.querySelectorAll('input[name=service]:not(:checked)').forEach(function (i) {
+      i.disabled = picked >= room;
+      i.closest('.popt').toggleAttribute('aria-disabled', picked >= room);
+    });
+    count.textContent = picked >= room ? 'That is the Free limit. Pro covers every service.' : 'You can add ' + (room - picked) + ' more on Free.';
+  });
+  form.dispatchEvent(new Event('change'));
+})();

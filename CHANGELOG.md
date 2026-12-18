@@ -5,6 +5,39 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.5 (2026-12-18)
+
+### Changed
+
+- **The signed-in app has its own layout.** /app and /admin open in an app
+  shell with a left sidebar (Overview, Alerts, Channels; Pro: Your own
+  calls, API keys; Account: Billing, Settings; and an Admin group for
+  operators) in place of the site's header and footer. On a phone the
+  sidebar is a menu that slides in, table rows stack with every value
+  labelled, add forms open full screen and every control is at least 44px
+  tall.
+- **One page per section.** Overview, /app/alerts, /app/channels,
+  /app/checks, /app/keys, /app/billing and /app/settings (profile, team
+  and activity) each have a page header and one main action. Adding opens
+  a side panel, an empty section says what to do next, and a short message
+  replaces the notice banner after a change.
+- **Several alerts at once.** The alert picker takes a search and several
+  services in one go, and shows how many of the Free plan's 3 services are
+  left.
+- **Admin is three pages**: Operations (heartbeat, spend today, users, MRR
+  and what needs attention), Spend (the last 7 days) and Config (the
+  running config, reload, capabilities and the waitlist per feature). While
+  payments run in test mode, operators see a bar that says so.
+- **Sign-in stands on its own**, centered, without the site's header.
+- **Pricing and billing offer Free and Pro.** Pro is $9 a month or $79 a
+  year (save 27%) with a 14-day trial; billing opens on yearly. Each plan
+  lists only what it includes today. The pricing page is titled "Pricing"
+  and says what is free and what Pro adds.
+- **Old addresses still work.** /account goes to /app/settings, /alerts to
+  /app/alerts when signed in, and /app#keys and the other old section links
+  to their new pages. Alert emails link to /app/alerts, emails about your
+  own checks to /app/checks, and the API docs to /app/keys.
+
 ## v0.1.4 (2026-12-18)
 
 ### Changed

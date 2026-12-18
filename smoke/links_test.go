@@ -102,7 +102,12 @@ func TestEveryLinkOnEveryPageResolves(t *testing.T) {
 	}
 
 	p.signIn(email("links"))
-	collect(p, "/app")
+
+	for _, page := range []string{"/app", "/app/alerts", "/app/channels", "/app/checks", "/app/keys", "/app/billing", "/app/settings", "/app/settings?tab=team", "/app/settings?tab=activity"} {
+		p.goTo(page)
+		collect(p, page)
+	}
+
 	p.goTo("/")
 	collect(p, "/ signed in")
 
@@ -151,7 +156,12 @@ func TestEveryLinkOnEveryPageResolves(t *testing.T) {
 
 		body, ok := bodies[path]
 		if !ok {
-			body = get(t, path).Body
+			headers := map[string]string{}
+			if strings.HasPrefix(path, "/app") || strings.HasPrefix(path, "/admin") {
+				headers["Cookie"] = cookie
+			}
+
+			body = call(t, "GET", path, nil, headers).Body
 			bodies[path] = body
 		}
 
@@ -196,14 +206,16 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 
 		p.see(where, p.clickThrough(where, sel), 200, heading)
 
-		// Three links are answered by a redirect: /reports goes to the newest
-		// month, and /app and /alerts, with nobody signed in, to the sign-in
-		// page.
+		// Some links are answered by a redirect: /reports goes to the newest
+		// month, and the dashboard and /alerts, with nobody signed in, to the
+		// sign-in page, which comes back to them.
 		want, _, _ := strings.Cut(href, "#")
 		got, _, _ := strings.Cut(p.location(), "#")
+		signin, _, _ := strings.Cut(got, "?")
 
 		switch {
-		case want == "/reports" && strings.HasPrefix(got, "/reports/"), (want == "/app" || want == "/alerts") && got == "/signin":
+		case want == "/reports" && strings.HasPrefix(got, "/reports/"),
+			(want == "/app" || strings.HasPrefix(want, "/app/") || want == "/alerts") && signin == "/signin":
 		case got != want:
 			failf(t, "%s (%q): landed on %s, want %s", where, firstLine(label), p.location(), href)
 		}
@@ -285,10 +297,10 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	// Speed, drift, reports, docs.
 	follow("/fastest-llm-api", "ranking row", `#live a[href^="/status/"]`, "")
 	follow("/drift", "model row", `main a[href^="/status/"]`, "")
-	follow("/drift", "link pricing", `main a[href="/pricing"]`, "Simple plans")
+	follow("/drift", "link pricing", `main a[href="/pricing"]`, "Pricing")
 	follow("/reports/"+s.month, "service row", `main table a[href^="/status/"]`, "")
 	follow("/reports/"+s.month, "month link", `main a[href^="/reports/"]`, "Super Intelligence reliability")
-	follow("/docs/api", "link to the dashboard for a key", `main a[href="/app#keys"]`, "Sign in")
+	follow("/docs/api", "link to the dashboard for a key", `main a[href="/app/keys"]`, "Sign in")
 	follow("/about", "link methodology", `main a[href="/methodology"]`, "")
 	follow("/privacy", "link to the dashboard", `main a[href="/app"]`, "Sign in")
 

@@ -576,12 +576,7 @@ func TestDashboardPaidNoticesInBothStates(t *testing.T) {
 		r := newLaunchRig(t, change)
 		cookie, _ := r.signIn("ada@example.com")
 
-		out, err := r.req(r.h.Dashboard, exchange(cookie, nil), "")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		return html(t, out)
+		return r.pages(cookie, "/app/checks", "/app/keys", "/app/billing")
 	}
 
 	on := render(nil)
@@ -674,7 +669,7 @@ func TestAdminWaitlist(t *testing.T) {
 	}
 
 	// The counts: total and still waiting, per feature.
-	for _, want := range []string{"Pro plan</a></td><td class=\"num\">30</td><td class=\"num\">28</td>", "Sign-in</a></td><td class=\"num\">90</td><td class=\"num\">90</td>"} {
+	for _, want := range []string{`Pro plan</a></td><td data-l="On the list" class="n">30</td><td data-l="Not yet told" class="n">28</td>`, `Sign-in</a></td><td data-l="On the list" class="n">90</td><td data-l="Not yet told" class="n">90</td>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("counts: the page lacks %q", want)
 		}

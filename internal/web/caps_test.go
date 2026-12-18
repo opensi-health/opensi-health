@@ -184,7 +184,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 
 	t.Run("data API keys", func(t *testing.T) {
 		live := with(t, w, capsPaid, w.static_("docs_api"), nil)
-		mustHave(t, "live", live, `Create keys in <a href="/app#keys">your account</a>; a key is shown once.`)
+		mustHave(t, "live", live, `Create keys in <a href="/app/keys">your account</a>; a key is shown once.`)
 		mustLack(t, "live", live, "/waitlist?feature=api")
 
 		// Sign-in works but no plan with keys can be bought: a key cannot be made.
@@ -259,24 +259,26 @@ func TestAdminShowsCapabilitiesAndWaitlist(t *testing.T) {
 			}, nil
 	}
 
-	body, code, _ := call(t, w.admin, nil, "")
-	if code != 200 {
-		t.Fatalf("status %d", code)
+	// Every admin page links the waitlist, the audit log and the weekly
+	// email from its sidebar.
+	body := do(t, w.admin, in{}).body
+	mustHave(t, "admin", body, `href="/admin/waitlist"`, `href="/admin/audit"`, `href="/admin/digest"`)
+
+	page := do(t, w.admin, in{url: "/admin/config"})
+	if page.code != 200 {
+		t.Fatalf("status %d", page.code)
 	}
 
-	mustHave(t, "admin", body,
-		`<a class="btn-ghost" href="/admin/waitlist">Waitlist</a>`, `<a class="btn-ghost" href="/admin/audit">Audit log</a>`,
-		`<a class="btn-ghost" href="/admin/digest">Weekly email</a>`,
+	mustHave(t, "admin config", page.body,
 		"mail: off", "sign-in: on", "payments: off",
-		`<td><a href="/admin/waitlist?feature=plan_pro">Pro plan</a></td><td class="num">31</td><td class="num">29</td>`,
-		`<td><a href="/admin/waitlist?feature=signin">Sign-in</a></td><td class="num">12</td><td class="num">0</td>`,
+		`<td data-l="Feature"><a href="/admin/waitlist?feature=plan_pro">Pro plan</a></td><td class="n" data-l="Signed up">31</td><td class="n" data-l="Waiting">29</td>`,
+		`<td data-l="Feature"><a href="/admin/waitlist?feature=signin">Sign-in</a></td><td class="n" data-l="Signed up">12</td><td class="n" data-l="Waiting">0</td>`,
 		"2 claimed, not sent")
 
 	// Without the account numbers the section is left out, not drawn empty.
 	w.Launch = nil
 
-	body, _, _ = call(t, w.admin, nil, "")
-	mustLack(t, "admin without launch", body, "Capabilities", "/admin/waitlist")
+	mustLack(t, "admin without launch", do(t, w.admin, in{url: "/admin/config"}).body, "Capabilities", `id="waitlist"`)
 }
 
 // testCaps is the capability set the shared fixture runs with: everything

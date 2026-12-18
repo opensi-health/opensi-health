@@ -29,6 +29,9 @@ func (p *tab) activity() []string {
 	return p.rows("#activity")
 }
 
+// activityPage is where a team's activity is listed.
+const activityPage = "/app/settings?tab=activity"
+
 var activityWhen = regexp.MustCompile(`^\d{1,2} [A-Z][a-z]{2} \d{2}:\d{2} UTC `)
 
 func TestAuditLogActivity(t *testing.T) {
@@ -46,6 +49,7 @@ func TestAuditLogActivity(t *testing.T) {
 	// The member is a customer already, with a team of their own.
 	m := open(t)
 	m.signIn(member)
+	m.goTo(activityPage)
 
 	if got := m.activity(); len(got) != 1 || !strings.HasSuffix(got[0], " You Signed in with a sign-in link. Done") {
 		fatalf(t, "/app after the first sign-in: the activity is %q, want the sign-in alone", got)
@@ -55,45 +59,49 @@ func TestAuditLogActivity(t *testing.T) {
 	p := open(t)
 	p.signIn(owner)
 	setPlan(t, owner, "team")
-	p.goTo("/app")
+	p.goTo("/app/keys#add-key")
 
-	p.fill("/app key form", "#key-name", keyName)
-	p.submit("/app key form: Create API key", `form[action="/app/keys"] button[type="submit"]`, 200)
+	p.fill("/app/keys key form", "#key-name", keyName)
+	p.submit("/app/keys key form: Create key", `#add-key button[type="submit"]`, 200)
 
-	secret := p.text("main pre")
+	secret := p.text("#reveal pre")
 	if len(secret) < 24 {
-		fatalf(t, "/app Create API key: no key was shown")
+		fatalf(t, "/app/keys Create API key: no key was shown")
 	}
 
-	// The page that shows the key once already lists the action, and the key
-	// is on it exactly once: in the box, not in the log.
+	// The page that shows the key holds it exactly once: in the box.
+	if n := strings.Count(p.str(`document.documentElement.outerHTML`), secret); n != 1 {
+		failf(t, "/app/keys Create API key: the secret appears %d times in the page, want once", n)
+	}
+
+	// The activity lists the action, without the key.
+	p.goTo(activityPage)
+
 	if got := p.activity(); len(got) != 2 || !strings.HasSuffix(got[0], ` Created the API key "`+keyName+`". Done`) {
 		failf(t, "/app Create API key: the activity is %q, want the new key first", got)
-	}
-
-	if n := strings.Count(p.str(`document.documentElement.outerHTML`), secret); n != 1 {
-		failf(t, "/app Create API key: the secret appears %d times in the page, want once", n)
 	}
 
 	if got := p.text("#activity"); strings.Contains(got, secret) || strings.Contains(got, secret[:12]) {
 		failf(t, "/app Create API key: the Activity section shows the key or its prefix")
 	}
 
-	p.goTo("/app")
-	p.submit("/app key row: Revoke", `#keys tbody tr:first-child form button[type="submit"]`, 200)
+	p.goTo("/app/keys")
+	p.submit("/app/keys key row: Revoke", `#keys tbody tr:first-child form button[type="submit"]`, 200)
 
-	p.pick("/app alert form", "#alert-service", s.slug)
-	p.pick("/app alert form", "#alert-severity", "major-outage")
+	p.goTo("/app/alerts#add-alert")
+	p.click("/app/alerts Add alert: pick "+s.slug, `#add-alert label.popt:has(input[name="service"][value="`+s.slug+`"])`)
+	p.click("/app/alerts Add alert: Major outage only", `#add-alert label.ropt:has(input[name="min_severity"][value="major-outage"])`)
 
-	service := p.str(`document.querySelector('#alert-service option[value="` + s.slug + `"]').textContent`)
+	service := p.str(`document.querySelector('#add-alert input[name="service"][value="` + s.slug + `"]').closest(".popt").querySelector(".svc").textContent`)
 
-	p.submit("/app alert form: Add alert", `form[action="/app/alerts"] button[type="submit"]`, 200)
-	p.submit("/app alert row: Remove", `#alerts tbody tr:first-child form button[type="submit"]`, 200)
+	p.submit("/app/alerts Add alert", `#alert-form button[type="submit"]`, 200)
+	p.submit("/app/alerts alert row: Remove", `#alerts tbody tr:first-child form button[type="submit"]`, 200)
 
+	p.goTo("/app/settings?tab=team")
 	p.fill("/app invite form", "#invite-email", member)
 	p.submit("/app invite form: Invite", `form[action="/app/team/invite"] button[type="submit"]`, 200)
 
-	if p.location() != "/app?msg=invited" {
+	if p.landed() != "/app/settings?tab=team" {
 		fatalf(t, "/app Invite: at %s (alert %q)", p.location(), p.alert())
 	}
 
@@ -112,7 +120,7 @@ func TestAuditLogActivity(t *testing.T) {
 	p.clean("/app refused posts", "HTTP 403", "HTTP 404")
 
 	// ---- the owner's Activity: everything, newest first, in plain words ----
-	p.goTo("/app")
+	p.goTo(activityPage)
 
 	want := []string{
 		"Tried to revoke an API key. Refused: nothing with that ID belongs to this team. Refused",
@@ -171,7 +179,7 @@ func TestAuditLogActivity(t *testing.T) {
 	p.clean("/app Activity")
 
 	// ---- the member: nothing of it in their own team, their own rows in the owner's ----
-	m.goTo("/app")
+	m.goTo(activityPage)
 
 	if got := m.activity(); len(got) != 1 {
 		failf(t, "/app as the invited customer, in their own team: the activity is %q, want their sign-in alone", got)
@@ -181,11 +189,14 @@ func TestAuditLogActivity(t *testing.T) {
 		failf(t, "/app as the invited customer, in their own team: the page shows the other team's key")
 	}
 
+	m.goTo("/app/settings?tab=team")
 	m.submit("/app switcher: Switch to the owner's team", `#teams form[action="/app/team/switch"] button[type="submit"]`, 200)
 
 	if m.acting() != teamOf(owner) {
 		fatalf(t, "/app Switch: the dashboard shows %q, want %q", m.acting(), teamOf(owner))
 	}
+
+	m.goTo(activityPage)
 
 	mine := m.activity()
 	if len(mine) != 1 || !strings.HasSuffix(mine[0], " You Switched to this team. Done") {
@@ -200,8 +211,10 @@ func TestAuditLogActivity(t *testing.T) {
 	m.shot("a member's activity, their own rows only")
 
 	// Something the member does lands in the team they act in.
-	m.pick("/app alert form", "#alert-service", s.slug)
-	m.submit("/app alert form: the member adds an alert", `form[action="/app/alerts"] button[type="submit"]`, 200)
+	m.goTo("/app/alerts#add-alert")
+	m.click("/app/alerts Add alert: pick "+s.slug, `#add-alert label.popt:has(input[name="service"][value="`+s.slug+`"])`)
+	m.submit("/app/alerts Add alert: the member adds an alert", `#alert-form button[type="submit"]`, 200)
+	m.goTo(activityPage)
 
 	if got := m.activity(); len(got) != 2 || !strings.HasSuffix(got[0], ` Added the alert "`+service+`, status". Done`) {
 		failf(t, "/app as a member, after adding an alert: the activity is %q", got)
@@ -210,7 +223,7 @@ func TestAuditLogActivity(t *testing.T) {
 	m.clean("/app as a member")
 
 	// The owner sees both, by the member.
-	p.goTo("/app")
+	p.goTo(activityPage)
 
 	now := p.activity()
 	if len(now) != len(want)+2 || !strings.HasSuffix(now[0], " "+masked(member)+` Added the alert "`+service+`, status". Done`) ||
@@ -225,7 +238,8 @@ func TestAuditLogActivity(t *testing.T) {
 	z := open(t)
 	z.signIn(stranger)
 
-	for _, path := range []string{"/app", "/app?before=1", "/app?before=2", "/app?before=999999", "/app?before=x", "/app?team=1&before=3", "/app?team_id=1"} {
+	for _, path := range []string{"/app", activityPage, activityPage + "&before=1", activityPage + "&before=2", activityPage + "&before=999999",
+		activityPage + "&before=x", activityPage + "&team=1&before=3", activityPage + "&team_id=1", "/app/alerts?team_id=1"} {
 		if st := z.goTo(path); st != 200 {
 			failf(t, "%s as another customer: HTTP %d", path, st)
 		}
@@ -247,7 +261,7 @@ func TestAuditLogActivity(t *testing.T) {
 		}
 	}
 
-	z.goTo("/app")
+	z.goTo(activityPage)
 
 	if got := z.activity(); len(got) != 1 {
 		failf(t, "/app as another customer: the activity is %q, want their sign-in alone", got)
@@ -298,7 +312,8 @@ func TestAuditLogActivity(t *testing.T) {
 
 	a.page("the audit log, all rows")
 
-	// Filter by action: the form, not a typed URL.
+	// Filter by action: the form, not a typed URL. It is in a side panel.
+	a.click("/admin/audit Filter", `main .ph a[href="#filters"]`)
 	a.fill("/admin/audit filter", "#audit-action", "apikey.")
 	a.see("/admin/audit filter: Apply", a.clickThrough("/admin/audit filter: Apply", `form[action="/admin/audit"] button[type="submit"]`), 200, "Audit log")
 

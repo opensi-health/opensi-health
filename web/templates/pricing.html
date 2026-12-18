@@ -1,8 +1,8 @@
 {{define "content"}}
 <main class="wrap page-main">
 <div class="flex flex-col items-center gap-2 text-center">
-<h1 class="m-0 font-head text-[46px] font-medium tracking-[-0.02em]">{{if .D.PaidSoon}}Pricing{{else}}Simple plans{{end}}</h1>
-<p class="m-0 text-[17px] text-sub">The public status site is free.</p>
+<h1 class="m-0 font-head text-[46px] font-medium tracking-[-0.02em]">Pricing</h1>
+<p class="m-0 max-w-[640px] text-[17px] text-sub">Live status for every Super Intelligence provider is free for everyone.{{if not .D.PaidSoon}} Pro alerts your team the moment a provider you rely on has trouble.{{end}}</p>
 </div>
 {{if .D.PaidSoon}}<div class="mx-auto flex w-full max-w-[480px] flex-col gap-4">
 {{template "plans" .D.Plans}}

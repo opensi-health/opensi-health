@@ -150,16 +150,30 @@ func TestAuthorizeCountsAgainstTheMonth(t *testing.T) {
 	a.everyMinute(ctx, testNow)
 }
 
+// offered is the catalogue's cards of the plans that are offered: Free and
+// Pro. Team and Enterprise stay in the code and get no card.
+func offered() []account.Card {
+	var out []account.Card
+
+	for _, c := range account.Catalogue() {
+		if account.Offered(c.Plan) {
+			out = append(out, c)
+		}
+	}
+
+	return out
+}
+
 func TestPricingCards(t *testing.T) {
 	cards := (&accounts{}).plans(everythingLive)
 
-	if len(cards) != len(account.Catalogue()) {
-		t.Fatalf("%d cards for %d plans", len(cards), len(account.Catalogue()))
+	if len(cards) != len(offered()) || len(cards) != 2 {
+		t.Fatalf("%d cards for %d plans offered", len(cards), len(offered()))
 	}
 
 	featured := 0
 
-	for i, c := range account.Catalogue() {
+	for i, c := range offered() {
 		card := cards[i]
 		if card.Name != c.Name || len(card.Features) != len(everythingLive.CardFeatures(c.Features)) {
 			t.Errorf("card %d = %+v, want the %s plan", i, card, c.Name)

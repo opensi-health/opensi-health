@@ -1,17 +1,9 @@
 {{define "app_signin_sent"}}
-<div class="stack auth-box">
-  <div class="flex flex-col gap-3">
-    <p class="eyebrow">Account</p>
-    <h1 class="h1">Check your inbox</h1>
-    <p class="lead">If <span class="mono">{{.Email}}</span> can receive mail, a sign-in link is on its way.</p>
-  </div>
-
-  <div class="card stack">
-    <p class="notice notice-ok">The link works once and expires in 15 minutes.</p>
-    <p class="muted">Nothing after a minute or two? Check the spam folder, or ask for another link.</p>
-    <div class="row">
-      <a class="btn-ghost" href="/signin">Send another link</a>
-    </div>
-  </div>
+<div class="pane" style="align-items:center;text-align:center">
+<span class="ic" style="width:44px;height:44px;border-radius:11px;background:var(--tint);display:grid;place-items:center;color:var(--accent)">{{icon "mail"}}</span>
+<h1>Check your inbox</h1>
+<p class="sub">If <b>{{.Email}}</b> can receive mail, a sign-in link is on its way. It works once and expires in 15 minutes.</p>
+<p class="sub">Nothing after a minute or two? Check the spam folder, or ask for another link.</p>
+<a class="bt bt-g" href="/signin">Send another link</a>
 </div>
 {{end}}

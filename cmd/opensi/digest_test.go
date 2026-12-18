@@ -236,11 +236,11 @@ func TestPricingCardsInBothStates(t *testing.T) {
 		got[c.Name] = c.CTA + " -> " + c.Href
 	}
 
-	// Pro has a price, Team has none: one button is live, the other waits.
+	// Pro has a price and a live button; Team is not offered at all.
 	for name, want := range map[string]string{
 		"Free": "Start free -> /signin",
 		"Pro":  "Choose Pro -> /app/billing/checkout?plan=pro",
-		"Team": account.ComingSoon + " -> /waitlist?feature=plan_team",
+		"Team": "",
 	} {
 		if got[name] != want {
 			t.Errorf("%s button = %q, want %q", name, got[name], want)

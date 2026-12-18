@@ -637,7 +637,7 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 		"/status/" + s.slug:       `main a.btn[href="/signin"]`,
 		"/is-" + s.slug + "-down": `main ol a[href="/signin"]`,
 		"/incidents":              `main a[href="/alerts"]`,
-		"/docs/api":               `main a[href="/app#keys"]`,
+		"/docs/api":               `main a[href="/app/keys"]`,
 		"/signin":                 `main form[action="/signin"]`,
 	} {
 		p.see(path, p.goTo(path), 200, "")
@@ -647,7 +647,7 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 		}
 	}
 
-	p.see("/pricing", p.goTo("/pricing"), 200, "Simple plans")
+	p.see("/pricing", p.goTo("/pricing"), 200, "Pricing")
 
 	if strings.Contains(p.body(), "coming soon") || !strings.Contains(p.body(), "Weekly digest") {
 		failf(t, "/pricing: says \"coming soon\" with every capability on")
@@ -655,7 +655,7 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 
 	// A feature that is live has no waitlist: its page sends the visitor on,
 	// and a join stores nothing.
-	for feature, heading := range map[string]string{"signin": "Sign in", "plan_pro": "Simple plans", "api": "Data API"} {
+	for feature, heading := range map[string]string{"signin": "Sign in", "plan_pro": "Pricing", "api": "Data API"} {
 		p.see("/waitlist?feature="+feature, p.goTo("/waitlist?feature="+feature), 200, heading)
 	}
 
@@ -696,7 +696,7 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 	a := open(t)
 	a.signIn(adminEmail)
 
-	a.see("/admin", a.goTo("/admin"), 200, "Admin")
+	a.see("/admin/config", a.goTo("/admin/config"), 200, "Config")
 
 	caps := a.text("#capabilities")
 	for _, want := range []string{"mail: on", "sign-in: on", "payments: off", "dev mode: on"} {
@@ -705,31 +705,36 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 		}
 	}
 
-	if !a.has(`#launch a.btn-ghost[href="/admin/waitlist"]`) || !a.has(`#launch a.btn-ghost[href="/admin/audit"]`) || !a.has(`#launch a.btn-ghost[href="/admin/digest"]`) {
-		failf(t, "/admin: want the links to the waitlist, the audit log and the weekly email")
+	if !a.has(`.side a[href="/admin/waitlist"]`) || !a.has(`.side a[href="/admin/audit"]`) || !a.has(`.side a[href="/admin/digest"]`) {
+		failf(t, "/admin/config: want the sidebar's links to the waitlist, the audit log and the weekly email")
 	}
 
-	if got := a.text("#launch table"); !strings.Contains(got, "Pro plan") || !strings.Contains(got, "Sign-in") {
-		failf(t, "/admin waitlist counts: %q", firstLine(got))
+	if got := a.text("#waitlist"); !strings.Contains(got, "Pro plan") || !strings.Contains(got, "Sign-in") {
+		failf(t, "/admin/config waitlist counts: %q", firstLine(got))
 	}
 
-	a.run("/admin: scroll to the capabilities", waitFor, script(`document.querySelector("#launch").scrollIntoView()`))
+	a.run("/admin/config: scroll to the capabilities", waitFor, script(`document.querySelector("#launch").scrollIntoView()`))
 	a.shot("admin: capabilities and waitlist counts")
 
-	a.see("/admin Audit log link", a.clickThrough("/admin Audit log link", `#launch a[href="/admin/audit"]`), 200, "Audit log")
-	a.goTo("/admin")
-	a.see("/admin Waitlist link", a.clickThrough("/admin Waitlist link", `#launch a[href="/admin/waitlist"]`), 200, "Waitlist")
+	a.see("/admin Audit log link", a.clickThrough("/admin Audit log link", `.side a[href="/admin/audit"]`), 200, "Audit log")
+	a.goTo("/admin/config")
+	a.see("/admin/config Pro plan link", a.clickThrough("/admin/config Pro plan link", `#waitlist a[href="/admin/waitlist?feature=plan_pro"]`), 200, "Waitlist")
+	a.see("/admin Waitlist link", a.clickThrough("/admin Waitlist link", `.side a[href="/admin/waitlist"]`), 200, "Waitlist")
+
+	if got := a.text("#counts"); !strings.Contains(got, "Pro plan") || !strings.Contains(got, "Sign-in") {
+		failf(t, "/admin/waitlist counts: %q", firstLine(got))
+	}
 
 	if n := a.num(`document.querySelectorAll("#rows tbody tr").length`); n != 50 {
 		failf(t, "/admin/waitlist: %v rows on the first page, want 50", n)
 	}
 
-	if got := a.text("#rows tbody tr td:nth-child(2)"); !strings.HasPrefix(got, tag+"-59@") {
+	if got := a.text("#rows tbody tr td:nth-child(1)"); !strings.HasPrefix(got, tag+"-59@") {
 		failf(t, "/admin/waitlist: the first row is %q, want the newest address in full", got)
 	}
 
 	a.shot("admin: waitlist")
-	a.see("/admin/waitlist Older", a.clickThrough("/admin/waitlist Older", `#rows a.btn-ghost`), 200, "Waitlist")
+	a.see("/admin/waitlist Older", a.clickThrough("/admin/waitlist Older", `#rows .pane-f a`), 200, "Waitlist")
 
 	if n := a.num(`document.querySelectorAll("#rows tbody tr").length`); n < 10 {
 		failf(t, "/admin/waitlist second page: %v rows, want the 10 older ones at least", n)

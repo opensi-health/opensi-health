@@ -284,7 +284,10 @@ func TestCheckAddShowsTheTokenOnceAndReportsShowBesideOfficial(t *testing.T) {
 	add := func(form url.Values) (any, error) {
 		form.Set("csrf", s.CSRF)
 
-		return r.req(r.h.CheckAdd, exchange(cookie, form), "")
+		ex := exchange(cookie, form)
+		ex.Path = "/app/checks"
+
+		return r.req(r.h.CheckAdd, ex, "")
 	}
 
 	// A provider we cannot call, or none, is refused.
@@ -362,7 +365,7 @@ func TestCheckAddShowsTheTokenOnceAndReportsShowBesideOfficial(t *testing.T) {
 		t.Fatalf("answer %v", out)
 	}
 
-	out, err = r.req(r.h.Dashboard, exchange(cookie, nil), "")
+	out, err = r.page("/app/checks", cookie)
 	if err != nil {
 		t.Fatal(err)
 	}

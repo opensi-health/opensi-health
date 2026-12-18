@@ -322,7 +322,8 @@ func TestUpgrades(t *testing.T) {
 		return strings.Join(out, ",")
 	}
 
-	for plan, want := range map[Plan]string{Free: "pro,team", Pro: "team", Team: "", Enterprise: "", "bogus": "pro,team"} {
+	// Team is not offered: nobody is upgraded to it.
+	for plan, want := range map[Plan]string{Free: "pro", Pro: "", Team: "", Enterprise: "", "bogus": "pro"} {
 		if got := names(plan); got != want {
 			t.Errorf("Upgrades(%s) = %q, want %q", plan, got, want)
 		}

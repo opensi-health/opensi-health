@@ -93,6 +93,15 @@ type Viewer struct {
 	Admin    bool
 	NoAds    bool
 	CSRF     string
+	// Team and Plan are the team the visitor is acting in and its plan's
+	// name; Pro is set when that plan has the Pro features. The sidebar of
+	// the signed-in pages shows them.
+	Team string
+	Plan string
+	Pro  bool
+	// TestMode: payments run in the provider's test mode. Only admins see
+	// it, as a bar over the signed-in pages.
+	TestMode bool
 }
 
 // Deps is everything the site needs.
@@ -274,7 +283,7 @@ func New(d Deps) (*Web, error) {
 		// Templates of the signed-in app define "app_<name>" and are wrapped
 		// in the page chrome here.
 		if strings.HasPrefix(name, "app_") {
-			wrap := `{{define "content"}}<main class="wrap stack pb-[72px] pt-4">{{template "` + name + `" .D}}</main>{{end}}`
+			wrap := `{{define "content"}}{{if or .Section .Auth}}{{template "` + name + `" .D}}{{else}}<main class="wrap stack pb-[72px] pt-4">{{template "` + name + `" .D}}</main>{{end}}{{end}}`
 			if _, err := t.Parse(wrap); err != nil {
 				return nil, fmt.Errorf("template %s: %w", n, err)
 			}
@@ -302,8 +311,14 @@ type Page struct {
 	OG        string // share image URL
 	Nav       string // which nav item is current
 	NoIndex   bool
-	JSONLD    []template.HTML
-	Crumbs    []Crumb
+	// Section is set on the pages of the signed-in app and of /admin: they
+	// render in the sidebar shell, and Section is the sidebar item that is
+	// current. Auth renders a page on its own, centred, with no site chrome:
+	// the sign-in pages.
+	Section string
+	Auth    bool
+	JSONLD  []template.HTML
+	Crumbs  []Crumb
 
 	S    *engine.Snapshot
 	Base string
@@ -512,8 +527,14 @@ func (w *Web) html(name string, p *Page) ([]byte, error) {
 	p.describe()
 
 	entry := "layout"
-	if t.Lookup("bare") != nil {
+
+	switch {
+	case t.Lookup("bare") != nil:
 		entry = "bare"
+	case p.Section != "":
+		entry = "shell"
+	case p.Auth:
+		entry = "auth"
 	}
 
 	var buf bytes.Buffer
@@ -683,6 +704,27 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		p.Viewer = w.Viewer(ctx)
 	}
 
+	// Signed in, a page is in the app's shell: the dashboard says which
+	// section it is, and an admin page is its own section. Signed out, an
+	// account page stands on its own, as the sign-in page always does.
+	switch {
+	case name == "app_waitlist":
+		// The waitlist form is a public page, whoever opens it.
+	case name == "app_signin" || name == "app_signin_sent":
+		// Signing in stands on its own, signed in or not: it carries
+		// nothing of the visitor's account.
+		p.Auth = true
+	case p.Viewer.SignedIn && adminSections[name] != "" && p.Viewer.Admin:
+		p.Section = adminSections[name]
+	case p.Viewer.SignedIn:
+		p.Section, _ = data["Section"].(string)
+		if p.Section == "" {
+			p.Section = "none"
+		}
+	default:
+		p.Auth = true
+	}
+
 	return w.private(ctx, name, p)
 }
 
@@ -778,6 +820,8 @@ func (w *Web) Register(app *gofr.App) {
 	app.POST("/contribute/send", w.contributeSend)
 
 	app.GET("/admin", w.admin)
+	app.GET("/admin/spend", w.admin)
+	app.GET("/admin/config", w.admin)
 	app.POST("/admin/reload", w.adminReload)
 
 	app.POST("/internal/ingest", w.ingest)
@@ -805,6 +849,14 @@ var pageDescs = map[string]string{
 	"app_signin":      "Sign in to OpenSI Health to choose the Super Intelligence services you get alerts for.",
 	"app_signin_sent": "We emailed you a sign-in link for OpenSI Health.",
 	"app_dashboard":   "Your OpenSI Health alerts, channels, API keys, checks of your own calls and plan.",
+}
+
+// adminSections is the sidebar item of each account page that is an
+// operators' page.
+var adminSections = map[string]string{
+	"app_audit":          "admin-audit",
+	"app_waitlist_admin": "admin-waitlist",
+	"app_digest":         "admin-digest",
 }
 
 var pageNames = map[string]string{

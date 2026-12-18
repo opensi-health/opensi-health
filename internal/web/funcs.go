@@ -370,6 +370,9 @@ func LeadNote(inc *incident.Incident) string {
 func funcs() template.FuncMap {
 	return template.FuncMap{
 		"ms":           MS,
+		"icon":         Icon,
+		"sectionName":  SectionName,
+		"initial":      Initial,
 		"pct":          engine.Pct,
 		"ago":          Ago,
 		"every":        Every,
@@ -401,6 +404,7 @@ func funcs() template.FuncMap {
 		"incTitle":     incident.Title,
 		"regionName":   incident.RegionName,
 		"lower":        strings.ToLower,
+		"kindName":     KindName,
 		"tie":          Tie,
 		"join":         strings.Join,
 		"date":         func(t time.Time) string { return t.UTC().Format("2 Jan 2006") },
@@ -422,7 +426,9 @@ func funcs() template.FuncMap {
 		"bad":     func(s status.Status) bool { return s.Bad() },
 		"nodata":  func(s status.Status) bool { return s == status.NoData },
 		"percent": func(f float64) string { return fmt.Sprintf("%.0f%%", f*100) },
-		"add":     func(a, b int) int { return a + b },
+		// meter is a fraction as the width of a bar, 0 to 100.
+		"meter": func(f float64) string { return fmt.Sprintf("%.0f", math.Max(0, math.Min(1, f))*100) },
+		"add":   func(a, b int) int { return a + b },
 		"barWidth": func(p, top time.Duration) int {
 			if top <= 0 {
 				return 0
@@ -590,4 +596,75 @@ func usd(f float64) string {
 	}
 
 	return fmt.Sprintf("$%.4f", f)
+}
+
+// icons are the line icons of the signed-in pages: 24×24 paths, drawn in the
+// current text colour by the stylesheet.
+var icons = map[string]string{
+	"home":    `<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>`,
+	"bell":    `<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/>`,
+	"send":    `<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>`,
+	"pulse":   `<path d="M3 12h4l3-8 4 16 3-8h4"/>`,
+	"key":     `<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>`,
+	"card":    `<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>`,
+	"gear":    `<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>`,
+	"ext":     `<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>`,
+	"book":    `<path d="M4 4h10a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M4 16a4 4 0 0 1 4-4h10"/>`,
+	"plus":    `<path d="M12 5v14M5 12h14"/>`,
+	"x":       `<path d="M6 6l12 12M18 6L6 18"/>`,
+	"menu":    `<path d="M4 7h16M4 12h16M4 17h16"/>`,
+	"check":   `<path d="M5 12l5 5 9-10"/>`,
+	"out":     `<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>`,
+	"mail":    `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>`,
+	"gauge":   `<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/>`,
+	"coin":    `<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1.3 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>`,
+	"sliders": `<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>`,
+	"list":    `<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>`,
+	"shield":  `<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>`,
+}
+
+// Icon is an inline SVG icon for the signed-in pages; an unknown name is none.
+func Icon(name string) template.HTML {
+	p, ok := icons[name]
+	if !ok {
+		return ""
+	}
+
+	return template.HTML(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">` + p + `</svg>`) //nolint:gosec // fixed markup from the table above
+}
+
+// sectionNames is what the phone's top bar says each section of the
+// signed-in pages is.
+var sectionNames = map[string]string{
+	"overview": "Overview", "alerts": "Alerts", "channels": "Channels", "checks": "Your own calls", "keys": "API keys",
+	"billing": "Billing", "settings": "Settings", "admin": "Operations", "admin-spend": "Spend", "admin-config": "Config",
+	"admin-waitlist": "Waitlist", "admin-audit": "Audit log", "admin-digest": "Weekly email",
+}
+
+// SectionName names a section of the signed-in pages; "" for none.
+func SectionName(s string) string { return sectionNames[s] }
+
+// Initial is the first letter of a name, for an avatar: "?" for none.
+func Initial(s string) string {
+	for _, r := range strings.TrimSpace(s) {
+		return strings.ToUpper(string(r))
+	}
+
+	return "?"
+}
+
+// KindName is how a channel kind is written for people: "slack" → "Slack".
+func KindName(kind string) string {
+	switch kind {
+	case "email":
+		return "Email"
+	case "slack":
+		return "Slack"
+	case "discord":
+		return "Discord"
+	case "webhook":
+		return "Webhook"
+	}
+
+	return kind
 }

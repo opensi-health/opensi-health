@@ -101,7 +101,7 @@ func TestOwnCheckMessages(t *testing.T) {
 		"Last result: the provider refused your key: it may be revoked, out of credit, or not allowed this model",
 		"First failed check: " + t0.Add(-3*time.Minute).UTC().Format(stamp),
 		"next to our own checks: https://health.example/",
-		"You get this because you added this check. Your checks and alert channels: https://health.example/app",
+		"You get this because you added this check. Your checks and alert channels: https://health.example/app/checks",
 	} {
 		if !strings.Contains(msg.Text, want) {
 			t.Errorf("the email lacks %q:\n%s", want, msg.Text)

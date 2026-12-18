@@ -87,7 +87,7 @@ func privateMessage(a account.PrivateAlert, baseURL string, now time.Time) (Mess
 
 	v := privateView{
 		Name: oneLine(a.Name), Model: oneLine(a.Model), Reason: reason(a.Class), Since: a.Since.UTC().Format(stamp),
-		Lasted: Span(a.At.Sub(a.Since)), Status: baseURL + "/", Manage: baseURL + "/app", Count: account.FailAlertAfter,
+		Lasted: Span(a.At.Sub(a.Since)), Status: baseURL + "/", Manage: baseURL + "/app/checks", Count: account.FailAlertAfter,
 	}
 
 	text := func(name string) (string, error) {

@@ -127,22 +127,72 @@ func TestMobile(t *testing.T) {
 	// --- the dashboard ---
 	p.signIn(email("phone"))
 	fits("/app")
-	p.page("mobile dashboard")
+	p.page("mobile overview")
 
-	p.pick("/app alert form at 390px", "#alert-service", s.slug)
+	// The sidebar is off the screen until the menu button opens it.
+	if p.is(`document.querySelector(".side").getBoundingClientRect().right > 0`) {
+		failf(t, "/app at 390px: the sidebar is on the screen with the menu closed")
+	}
+
+	if h := p.num(`document.querySelector('.topbar a[href="#menu"]').getBoundingClientRect().height`); h < 44 {
+		failf(t, "/app at 390px: the menu button is %vpx tall, want at least 44", h)
+	}
+
+	p.run("tap the menu button", waitFor, chromedp.Tap(chromedp.CSS(`.topbar a[href="#menu"]`)))
+	p.until("/app at 390px, menu: the sidebar slides in with tall links",
+		`(function(){ var r = document.querySelector(".side").getBoundingClientRect(), a = document.querySelector('.side a[href="/app/alerts"]').getBoundingClientRect(); return r.left >= 0 && r.right > 200 && a.height >= 44; })()`)
+	p.shot("mobile dashboard menu open")
+	fits("/app with the menu open")
 
 	ctx, cancel = contextFor(p, 20*time.Second)
-	resp, err = chromedp.RunResponse(ctx, chromedp.Tap(chromedp.CSS(`form[action="/app/alerts"] button[type="submit"]`)))
+	resp, err = chromedp.RunResponse(ctx, chromedp.Tap(chromedp.CSS(`.side a[href="/app/alerts"]`)))
+
+	cancel()
+
+	if err != nil || resp == nil || resp.Status != 200 || p.location() != "/app/alerts" || p.h1() != "Alerts" {
+		failf(t, "/app at 390px, menu > Alerts: did not open /app/alerts (%v, at %s)", err, p.location())
+	}
+
+	// Every page of the dashboard fits.
+	for _, path := range []string{"/app/alerts", "/app/channels", "/app/checks", "/app/keys", "/app/billing", "/app/settings", "/app/settings?tab=team", "/app/settings?tab=activity"} {
+		p.see(path+" at 390px", p.goTo(path), 200, "")
+		p.page("mobile " + path)
+		fits(path)
+		p.clean(path + " at 390px")
+	}
+
+	// A side panel takes the whole screen, and its controls are a thumb tall.
+	p.goTo("/app/alerts#add-alert")
+
+	if w := p.num(`document.querySelector("#add-alert .drawer").getBoundingClientRect().width`); w != 390 {
+		failf(t, "/app/alerts at 390px: the Add alert panel is %vpx wide, want the whole screen", w)
+	}
+
+	if short := p.str(`[...document.querySelectorAll("#add-alert .popt, #add-alert .ropt, #add-alert .bt, #add-alert .ib")].filter(e => e.getBoundingClientRect().height && e.getBoundingClientRect().height < 44).map(e => e.textContent.trim().slice(0, 30)).join(" | ")`); short != "" {
+		failf(t, "/app/alerts at 390px: controls in the Add alert panel are under 44px tall: %s", short)
+	}
+
+	p.run("tap a service", waitFor, chromedp.Tap(chromedp.CSS(`#add-alert label.popt:has(input[name="service"][value="`+s.slug+`"])`)))
+
+	ctx, cancel = contextFor(p, 20*time.Second)
+	resp, err = chromedp.RunResponse(ctx, chromedp.Tap(chromedp.CSS(`#alert-form button[type="submit"]`)))
 
 	cancel()
 
 	if err != nil || resp == nil || resp.Status != 200 || p.notice() != "Alert added." {
-		failf(t, "/app at 390px, Add alert by touch: %v, notice %q", err, p.notice())
+		failf(t, "/app/alerts at 390px, Add alert by touch: %v, notice %q", err, p.notice())
 	}
 
-	// With rows in the tables the page still fits; a table may scroll inside its own box.
-	fits("/app with an alert and a channel")
-	p.page("mobile dashboard with an alert added by touch")
+	// With rows the tables stack: no header row, one card per row.
+	if !p.is(`getComputedStyle(document.querySelector("#alerts thead")).display === "none" && getComputedStyle(document.querySelector("#alerts tbody tr")).display === "grid"`) {
+		failf(t, "/app/alerts at 390px: the alert table does not stack its rows")
+	}
+
+	fits("/app/alerts with an alert")
+	p.page("mobile alerts with an alert added by touch")
+
+	p.goTo("/app/channels")
+	fits("/app/channels with a channel")
 	p.clean("/app at 390px")
 
 	// The signed-in header, opened.

@@ -1,89 +1,33 @@
 {{define "app_audit"}}
-<div class="stack">
-  <div class="row">
-    <div>
-      <p class="eyebrow">Operators</p>
-      <h1 class="h1">Audit log</h1>
-    </div>
-    <a class="btn-ghost" href="/admin">Admin</a>
-  </div>
+<div class="ph"><div><span class="over">Admin</span><h1>Audit log</h1><p>Account actions in every team, newest first, 50 a page. Times are UTC. {{.Kept}} A row holds no secret, no IP address and no user agent.</p></div>
+<div class="acts"><a class="bt bt-s" href="#filters">Filters{{if .Filtered}} (on){{end}}</a>{{if .Filtered}}<a class="bt bt-g" href="/admin/audit">Clear</a>{{end}}</div></div>
 
-  <p class="muted">Account actions in every team, newest first, 50 a page. Times are UTC. {{.Kept}} A row holds no secret, no IP address and no user agent.</p>
+{{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
 
-  {{if .Error}}<p class="notice notice-warn" role="alert">{{.Error}}</p>{{end}}
+<section class="pane" id="rows" aria-labelledby="rows-title">
+<h2 class="sr" id="rows-title">Rows</h2>
+{{if .Rows}}<div class="tw"><table class="t st"><thead><tr><th scope="col">When (UTC)</th><th scope="col">Team</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Outcome</th></tr></thead><tbody>
+{{range .Rows}}<tr><td data-l="When" class="sub">{{.When}}</td><td data-l="Team" class="mono">{{.Team}}</td><td data-l="Actor">{{.Actor}}</td><td data-l="Action"><span class="mono">{{.Action}}</span><br><span class="sub">{{.What}}</span></td><td data-l="Target" class="mono">{{.Target}}</td><td data-l="Outcome"><span class="pill {{.Pill}}">{{.Outcome}}</span>{{if .Reason}} <span class="mono faint">{{.Reason}}</span>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{else if not .Error}}<div class="blank"><span class="ic">{{icon "shield"}}</span><h3>{{if .Filtered}}No rows match{{else}}No rows yet{{end}}</h3><p>{{if .Filtered}}Try fewer filters.{{else}}Actions in any team appear here as they happen.{{end}}</p></div>{{end}}
+<div class="pane-f"><span class="help">Since this process started: <span class="mono">{{.Dropped}}</span> refused or failed actions not recorded (flood limit), <span class="mono">{{.Failed}}</span> rows the database did not take.</span>{{if .Older}}<a class="bt bt-s" href="{{.Older}}">Older</a>{{end}}</div>
+</section>
 
-  <section class="card stack" id="filters" aria-labelledby="filters-title">
-    <h2 class="h2" id="filters-title">Filter</h2>
-    <form method="get" action="/admin/audit" class="stack">
-      <div class="row">
-        <div class="field">
-          <label class="label" for="audit-team">Team ID</label>
-          <input class="input" id="audit-team" name="team" inputmode="numeric" placeholder="every team" value="{{.Filter.Team}}">
-        </div>
-        <div class="field">
-          <label class="label" for="audit-actor">Actor (user ID, 0 = system)</label>
-          <input class="input" id="audit-actor" name="actor" inputmode="numeric" placeholder="everyone" value="{{.Filter.Actor}}">
-        </div>
-        <div class="field">
-          <label class="label" for="audit-action">Action starts with</label>
-          <input class="input" id="audit-action" name="action" maxlength="48" placeholder="apikey." value="{{.Filter.Action}}">
-        </div>
-      </div>
-      <div class="row">
-        <div class="field">
-          <label class="label" for="audit-outcome">Outcome</label>
-          <select class="select" id="audit-outcome" name="outcome">
-            <option value="">all</option>
-            {{range .Outcomes}}<option value="{{.}}"{{if eq . $.Filter.Outcome}} selected{{end}}>{{.}}</option>{{end}}
-          </select>
-        </div>
-        <div class="field">
-          <label class="label" for="audit-from">From (UTC day)</label>
-          <input class="input" id="audit-from" name="from" placeholder="2026-10-01" value="{{.Filter.From}}">
-        </div>
-        <div class="field">
-          <label class="label" for="audit-to">To (UTC day, included)</label>
-          <input class="input" id="audit-to" name="to" placeholder="2026-10-06" value="{{.Filter.To}}">
-        </div>
-      </div>
-      <div class="row">
-        <button class="btn" type="submit">Apply</button>
-        <a class="btn-ghost" href="/admin/audit">Clear</a>
-      </div>
-    </form>
-  </section>
-
-  <section class="card stack" id="rows" aria-labelledby="rows-title">
-    <div>
-      <h2 class="h2" id="rows-title">Rows</h2>
-      <p class="muted">Since this process started: <span class="mono">{{.Dropped}}</span> refused or failed actions not recorded (flood limit), <span class="mono">{{.Failed}}</span> rows the database did not take.</p>
-    </div>
-
-    {{if .Rows}}
-    <div class="table-wrap">
-      <table class="table">
-        <thead><tr><th scope="col">When (UTC)</th><th scope="col">Team</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Outcome</th></tr></thead>
-        <tbody>
-          {{range .Rows}}
-          <tr>
-            <td class="muted">{{.When}}</td>
-            <td class="mono">{{.Team}}</td>
-            <td>{{.Actor}}</td>
-            <td><span class="mono">{{.Action}}</span><br><span class="muted">{{.What}}</span></td>
-            <td class="mono">{{.Target}}</td>
-            <td><span class="pill {{.Pill}}">{{.Outcome}}</span>{{if .Reason}} <span class="muted mono">{{.Reason}}</span>{{end}}</td>
-          </tr>
-          {{end}}
-        </tbody>
-      </table>
-    </div>
-    {{else if not .Error}}
-    <p class="muted">{{if .Filtered}}No rows match.{{else}}No rows yet.{{end}}</p>
-    {{end}}
-
-    {{if .Older}}
-    <div class="row"><a class="btn-ghost" href="{{.Older}}">Older</a></div>
-    {{end}}
-  </section>
+<div class="panel" id="filters" role="dialog" aria-modal="true" aria-labelledby="filters-title">
+<a class="scrim" href="#" aria-label="Close" tabindex="-1"></a>
+<form class="drawer" method="get" action="/admin/audit">
+<div class="dh"><h2 id="filters-title">Filter the audit log</h2><a class="ib" href="#" aria-label="Close">{{icon "x"}}</a></div>
+<div class="db">
+<div class="fld"><label for="audit-team">Team ID</label><input class="in" id="audit-team" name="team" inputmode="numeric" placeholder="every team" value="{{.Filter.Team}}"></div>
+<div class="fld"><label for="audit-actor">Actor (user ID, 0 = system)</label><input class="in" id="audit-actor" name="actor" inputmode="numeric" placeholder="everyone" value="{{.Filter.Actor}}"></div>
+<div class="fld"><label for="audit-action">Action starts with</label><input class="in" id="audit-action" name="action" maxlength="48" placeholder="apikey." value="{{.Filter.Action}}"></div>
+<div class="fld"><label for="audit-outcome">Outcome</label><select class="in" id="audit-outcome" name="outcome"><option value="">all</option>{{range .Outcomes}}<option value="{{.}}"{{if eq . $.Filter.Outcome}} selected{{end}}>{{.}}</option>{{end}}</select></div>
+<div class="grid2">
+<div class="fld"><label for="audit-from">From (UTC day)</label><input class="in" id="audit-from" name="from" placeholder="2026-10-01" value="{{.Filter.From}}"></div>
+<div class="fld"><label for="audit-to">To (UTC day, included)</label><input class="in" id="audit-to" name="to" placeholder="2026-10-06" value="{{.Filter.To}}"></div>
+</div>
+</div>
+<div class="df"><a class="bt bt-g" href="/admin/audit">Clear</a><button class="bt bt-p" type="submit">Apply</button></div>
+</form>
 </div>
 {{end}}

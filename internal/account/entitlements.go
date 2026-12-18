@@ -529,8 +529,13 @@ func QuotaLine(p Plan) string {
 	return fmt.Sprintf("%s calls a month, history window %d days", grouped(l.APICallsPerMonth), l.HistoryDays)
 }
 
+// Offered reports whether a plan is offered to anyone: Free and Pro. Team and
+// Enterprise stay in the code, for teams already on them, and are not shown
+// on the pricing page, in billing or in any upsell.
+func Offered(p Plan) bool { return p == Free || p == Pro }
+
 // Upgrades returns the cards of the plans a team on p can buy through
-// checkout: the self-serve plans above its own.
+// checkout: the offered self-serve plans above its own.
 func Upgrades(p Plan) []Card {
 	rank := map[Plan]int{}
 	for i, q := range Plans {
@@ -540,7 +545,7 @@ func Upgrades(p Plan) []Card {
 	var out []Card
 
 	for _, c := range Catalogue() {
-		if SelfServe(c.Plan) && rank[c.Plan] > rank[ParsePlan(string(p))] {
+		if SelfServe(c.Plan) && Offered(c.Plan) && rank[c.Plan] > rank[ParsePlan(string(p))] {
 			out = append(out, c)
 		}
 	}

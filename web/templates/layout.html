@@ -1,7 +1,29 @@
 {{define "layout"}}<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
+{{template "head" .}}
+</head>
+<body>
+<a href="#main" class="sr focus:not-sr-only">Skip to content</a>
+<div class="min-h-screen bg-ground font-body text-ink">
+{{template "header" .}}
+{{with .LaunchURL}}
+<div id="launch-strip" class="wrap pb-2"><a href="{{.}}" rel="noopener" class="notice notice-ok block no-underline"><span class="font-medium">We are on Product Hunt today.</span> Come and tell us which provider is missing →</a></div>
+{{end}}
+{{if and .S .S.MonitoringDegraded}}
+<div class="wrap pb-2" role="status">
+<div class="notice notice-warn"><span class="font-medium">Monitoring degraded.</span> Our own checks are running late, so the statuses on this page may be stale. This is our problem, not the providers’.</div>
+</div>
+{{end}}
+<div id="main" tabindex="-1">
+{{template "content" .}}
+</div>
+{{template "footer" .}}
+</div>
+</body>
+</html>{{end}}
+
+{{define "head"}}<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}}</title>
 {{if .Desc}}<meta name="description" content="{{.Desc}}">{{end}}
@@ -31,24 +53,74 @@
 {{with .AhrefsKey}}<script src="https://analytics.ahrefs.com/analytics.js" data-key="{{.}}" async></script>{{end}}
 {{with .GoogleTagID}}<script async src="https://www.googletagmanager.com/gtag/js?id={{.}}"></script>
 <script src="{{asset "gtag.js"}}" data-id="{{.}}"></script>{{end}}
+{{end}}
+
+{{define "shell"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+{{template "head" .}}<link rel="stylesheet" href="{{asset "dash.css"}}">
+</head>
+<body class="app">
+<a href="#main" class="sr focus:not-sr-only">Skip to content</a>
+<div class="shell" id="menu">
+<a href="#" class="menu-scrim" aria-label="Close menu" tabindex="-1"></a>
+{{template "sidebar" .}}
+<div class="main">
+{{if and .Viewer.Admin .Viewer.TestMode}}<div class="testbar" id="test-mode" role="status"><b>Test mode.</b> Payments use Dodo test cards and charge nothing. Only admins see this bar.</div>{{end}}
+<div class="topbar"><a class="ib menu-open" href="#menu" aria-label="Open menu">{{icon "menu"}}</a><a class="brand" href="/app"><i></i><b>OpenSI <span>Health</span></b></a><span class="where">{{sectionName .Section}}</span></div>
+<main class="page" id="main" tabindex="-1">
+{{template "content" .}}
+</main>
+</div>
+</div>
+</body>
+</html>{{end}}
+
+{{define "sidebar"}}{{$s := .Section}}
+<aside class="side" aria-label="Dashboard">
+<a class="brand" href="/app"><i></i><b>OpenSI <span>Health</span></b></a>
+<a class="ib side-x" href="#" aria-label="Close menu">{{icon "x"}}</a>
+<div class="ws"><span class="av" aria-hidden="true">{{initial .Viewer.Team}}</span><span class="t"><b>{{.Viewer.Team}}</b><small>{{.Viewer.Plan}} plan</small></span></div>
+<nav aria-label="Dashboard" class="contents">
+{{template "sidenav" dict "Href" "/app" "Label" "Overview" "Icon" "home" "On" (eq $s "overview")}}
+{{template "sidenav" dict "Href" "/app/alerts" "Label" "Alerts" "Icon" "bell" "On" (eq $s "alerts")}}
+{{template "sidenav" dict "Href" "/app/channels" "Label" "Channels" "Icon" "send" "On" (eq $s "channels")}}
+<div class="grp">Pro</div>
+{{template "sidenav" dict "Href" "/app/checks" "Label" "Your own calls" "Icon" "pulse" "On" (eq $s "checks") "Pro" (not .Viewer.Pro)}}
+{{template "sidenav" dict "Href" "/app/keys" "Label" "API keys" "Icon" "key" "On" (eq $s "keys") "Pro" (not .Viewer.Pro)}}
+<div class="grp">Account</div>
+{{template "sidenav" dict "Href" "/app/billing" "Label" "Billing" "Icon" "card" "On" (eq $s "billing")}}
+{{template "sidenav" dict "Href" "/app/settings" "Label" "Settings" "Icon" "gear" "On" (eq $s "settings")}}
+{{if .Viewer.Admin}}<div class="grp">Admin <span class="faint">· only admins see this</span></div>
+{{template "sidenav" dict "Href" "/admin" "Label" "Operations" "Icon" "gauge" "On" (eq $s "admin")}}
+{{template "sidenav" dict "Href" "/admin/spend" "Label" "Spend" "Icon" "coin" "On" (eq $s "admin-spend")}}
+{{template "sidenav" dict "Href" "/admin/config" "Label" "Config" "Icon" "sliders" "On" (eq $s "admin-config")}}
+{{template "sidenav" dict "Href" "/admin/waitlist" "Label" "Waitlist" "Icon" "list" "On" (eq $s "admin-waitlist")}}
+{{template "sidenav" dict "Href" "/admin/audit" "Label" "Audit log" "Icon" "shield" "On" (eq $s "admin-audit")}}
+{{template "sidenav" dict "Href" "/admin/digest" "Label" "Weekly email" "Icon" "mail" "On" (eq $s "admin-digest")}}
+{{end}}</nav>
+<div class="foot">
+<a class="nav" href="/">{{icon "ext"}}Status site</a>
+<a class="nav" href="/docs/api">{{icon "book"}}API docs</a>
+<div class="me"><span class="av" aria-hidden="true">{{initial .Viewer.Email}}</span><span class="t" title="{{.Viewer.Email}}">{{.Viewer.Email}}</span><form method="post" action="/signout"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit" class="ib" aria-label="Sign out" title="Sign out">{{icon "out"}}</button></form></div>
+</div>
+</aside>
+{{end}}
+
+{{define "sidenav"}}<a class="nav" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{icon .Icon}}{{.Label}}{{if .Pro}}<span class="badge">Pro</span>{{end}}</a>{{end}}
+
+{{define "auth"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+{{template "head" .}}<link rel="stylesheet" href="{{asset "dash.css"}}">
 </head>
 <body>
-<a href="#main" class="sr focus:not-sr-only">Skip to content</a>
-<div class="min-h-screen bg-ground font-body text-ink">
-{{template "header" .}}
-{{with .LaunchURL}}
-<div id="launch-strip" class="wrap pb-2"><a href="{{.}}" rel="noopener" class="notice notice-ok block no-underline"><span class="font-medium">We are on Product Hunt today.</span> Come and tell us which provider is missing →</a></div>
-{{end}}
-{{if and .S .S.MonitoringDegraded}}
-<div class="wrap pb-2" role="status">
-<div class="notice notice-warn"><span class="font-medium">Monitoring degraded.</span> Our own checks are running late, so the statuses on this page may be stale. This is our problem, not the providers’.</div>
-</div>
-{{end}}
-<div id="main" tabindex="-1">
+<main class="auth" id="main">
+<div class="box">
+<a class="brand" href="/"><i></i><b>OpenSI <span>Health</span></b></a>
 {{template "content" .}}
 </div>
-{{template "footer" .}}
-</div>
+</main>
 </body>
 </html>{{end}}
 

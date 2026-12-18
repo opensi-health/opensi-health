@@ -150,7 +150,7 @@ func digestMessage(items []store.DigestItem, baseURL, upgrade string) account.Me
 		b.WriteString("\n\n")
 	}
 
-	fmt.Fprintf(&b, "Your plan sends email alerts once a day. Slack, Discord and webhook alerts go out at once. Manage alerts: %s/app#alerts\n",
+	fmt.Fprintf(&b, "Your plan sends email alerts once a day. Slack, Discord and webhook alerts go out at once. Manage alerts: %s/app/alerts\n",
 		strings.TrimRight(baseURL, "/"))
 
 	return account.Message{

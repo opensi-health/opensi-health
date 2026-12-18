@@ -1,43 +1,30 @@
 {{define "app_digest"}}
-<div class="stack">
-  <div class="row">
-    <div>
-      <p class="eyebrow">Operators</p>
-      <h1 class="h1">Weekly email</h1>
-    </div>
-    <a class="btn-ghost" href="/admin">Admin</a>
-  </div>
+<div class="ph"><div><span class="over">Admin</span><h1>Weekly email</h1><p>The weekly email as it would be sent. This page sends nothing. Times are UTC.</p></div></div>
 
-  <p class="muted">The weekly email as it would be sent. This page sends nothing. Times are UTC.</p>
+{{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+{{if .Preview.Sample}}<p class="err">This preview is built from sample data. Sample data is never mailed.</p>{{end}}
 
-  {{if .Error}}<p class="notice notice-warn" role="alert">{{.Error}}</p>{{end}}
-  {{if .Preview.State}}<p class="notice" id="digest-state">{{.Preview.State}}</p>{{end}}
-  {{if .Preview.Sample}}<p class="notice notice-warn">This preview is built from sample data. Sample data is never mailed.</p>{{end}}
+<section class="pane" id="sending" aria-labelledby="sending-title">
+<div class="pane-h"><h2 id="sending-title">Sending</h2>{{if .Preview.State}}<span class="sub" id="digest-state">{{.Preview.State}}</span>{{end}}</div>
+<dl class="dl">
+<dt>Schedule</dt><dd class="mono">{{.Schedule}}</dd>
+<dt>Week</dt><dd class="mono">{{.Preview.Week}}</dd>
+{{if .Preview.Due}}<dt>Being sent since</dt><dd>{{.SlotAt}}</dd>{{else}}<dt>Next send</dt><dd>{{.NextAt}}</dd>{{end}}
+{{if not .Error}}
+<dt>Recipients</dt><dd id="digest-recipients">{{.Recipients}}</dd>
+<dt>Sent this week</dt><dd id="digest-sent">{{.Sent}}</dd>
+{{if .Stuck}}<dt>Claimed, not sent</dt><dd>{{.Stuck}}</dd>{{end}}
+<dt>Last send</dt><dd id="digest-last">{{.Last}}</dd>
+{{end}}
+</dl>
+<div class="pane-f"><span class="help">Recipients are the confirmed subscribers who have not unsubscribed. Each mail ends with that subscriber’s own unsubscribe link.</span></div>
+</section>
 
-  <section class="card stack" id="sending" aria-labelledby="sending-title">
-    <h2 class="h2" id="sending-title">Sending</h2>
-    <dl class="kv">
-      <dt>Schedule</dt><dd class="mono">{{.Schedule}}</dd>
-      <dt>Week</dt><dd class="mono">{{.Preview.Week}}</dd>
-      {{if .Preview.Due}}<dt>Being sent since</dt><dd>{{.SlotAt}}</dd>{{else}}<dt>Next send</dt><dd>{{.NextAt}}</dd>{{end}}
-      {{if not .Error}}
-      <dt>Recipients</dt><dd id="digest-recipients">{{.Recipients}}</dd>
-      <dt>Sent this week</dt><dd id="digest-sent">{{.Sent}}</dd>
-      {{if .Stuck}}<dt>Claimed, not sent</dt><dd>{{.Stuck}}</dd>{{end}}
-      <dt>Last send</dt><dd id="digest-last">{{.Last}}</dd>
-      {{end}}
-    </dl>
-    <p class="muted">Recipients are the confirmed subscribers who have not unsubscribed. Each mail ends with that subscriber’s own unsubscribe link.</p>
-  </section>
-
-  {{if .Preview.Subject}}
-  <section class="card stack" id="mail" aria-labelledby="mail-title">
-    <h2 class="h2" id="mail-title">The mail</h2>
-    <dl class="kv">
-      <dt>Subject</dt><dd id="digest-subject">{{.Preview.Subject}}</dd>
-    </dl>
-    <pre class="code" id="digest-body" style="white-space: pre-wrap">{{.Preview.Body}}</pre>
-  </section>
-  {{end}}
-</div>
+{{if .Preview.Subject}}
+<section class="pane" id="mail" aria-labelledby="mail-title">
+<div class="pane-h"><h2 id="mail-title">The mail</h2></div>
+<dl class="dl"><dt>Subject</dt><dd id="digest-subject">{{.Preview.Subject}}</dd></dl>
+<div class="pane-b" style="border-top:1px solid var(--line)"><pre class="light" id="digest-body">{{.Preview.Body}}</pre></div>
+</section>
+{{end}}
 {{end}}

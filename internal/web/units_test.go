@@ -435,36 +435,45 @@ func TestAdminShowsTheRunningInstance(t *testing.T) {
 		AddRow("2026-10-04", uint32(999), "llm.gemini", 10, 0.08).
 		AddRow("2026-10-03", openai.ID, "llm.openai", 300, 1.5))
 
-	page := do(t, w.admin, in{query: map[string]string{"reloaded": "ok"}})
-	if page.code != 200 {
-		t.Fatalf("admin: %d %.300s", page.code, page.body)
+	pages := map[string][]string{
+		"/admin": {
+			"Healthy", ">42<", "$1234", "pro 7", "team 2", "1 results",
+			"Checks last minute", ">" + itoa(started) + "<",
+			// The burst started above is listed under its service.
+			"OpenAI probed faster",
+		},
+		"/admin/spend": {
+			"2026-10-04", "2026-10-03", "OpenAI", "#999", // a service that left the catalog keeps its spend row
+		},
+		"/admin/config": {"Config reloaded.", "on: monitors without a key are generated"},
 	}
 
-	for _, want := range []string{
-		"Config reloaded.", "Healthy", "Users · MRR", "42 · $1234", "pro 7", "team 2",
-		"1 results pending", "on: monitors without a key are generated",
-		"2026-10-04", "2026-10-03", "OpenAI", "#999", // a service that left the catalog keeps its spend row
-		"Checks last minute", ">" + itoa(started) + "<",
-	} {
-		if !strings.Contains(page.body, want) {
-			t.Errorf("the admin page does not show %q", want)
+	for _, url := range []string{"/admin", "/admin/spend", "/admin/config"} {
+		page := do(t, w.admin, in{url: url, query: map[string]string{"reloaded": "ok"}})
+		if page.code != 200 {
+			t.Fatalf("%s: %d %.300s", url, page.code, page.body)
+		}
+
+		for _, want := range pages[url] {
+			if !strings.Contains(page.body, want) {
+				t.Errorf("%s does not show %q", url, want)
+			}
+		}
+
+		if s := leaks(page.body); s != "" {
+			t.Errorf("%s shows %q", url, s)
 		}
 	}
 
-	// The burst started above is listed under its service.
-	if !strings.Contains(page.body, "Adaptive bursts") || strings.Contains(page.body, "No service is being probed faster right now.") {
-		t.Errorf("the adaptive burst is not listed")
-	}
-
-	if s := leaks(page.body); s != "" {
-		t.Errorf("the admin page shows %q", s)
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Errorf("only /admin/spend reads MySQL: %v", err)
 	}
 
 	// The spend table being unreadable costs that table, not the page.
 	mock.ExpectQuery("FROM spend_daily").WillReturnError(errors.New("mysql is away"))
 
-	page = do(t, w.admin, in{})
-	if page.code != 200 || !strings.Contains(page.body, "No spend recorded in the last 7 days.") || leaks(page.body) != "" {
+	page := do(t, w.admin, in{url: "/admin/spend"})
+	if page.code != 200 || !strings.Contains(page.body, "No spend recorded") || leaks(page.body) != "" {
 		t.Errorf("admin with the database away: %d", page.code)
 	}
 }

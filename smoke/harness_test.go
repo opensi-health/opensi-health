@@ -404,8 +404,19 @@ func (p *tab) run(what string, d time.Duration, actions ...chromedp.Action[chrom
 }
 
 // goTo navigates and returns the HTTP status of the document that answered.
+// A path with a #fragment loads the page first and then names the fragment,
+// as following a link to it on that page does: that also opens a side panel
+// on the page already shown, which a navigation by fragment alone would not
+// load again.
 func (p *tab) goTo(path string) int {
 	p.t.Helper()
+
+	if base, frag, ok := strings.Cut(path, "#"); ok && strings.HasPrefix(path, "/") && frag != "" {
+		st := p.goTo(base)
+		p.run("open #"+frag, waitFor, script(`location.hash = `+q(frag)))
+
+		return st
+	}
 
 	target := path
 	if strings.HasPrefix(path, "/") {
@@ -547,6 +558,23 @@ func (p *tab) soon(js string, d time.Duration) bool {
 
 // location is the path, query and fragment the browser is on.
 func (p *tab) location() string { return strings.TrimPrefix(p.strSafe(`location.href`), baseURL) }
+
+// landed is where a form sent the browser, without the ?msg= that names the
+// notice: the page drops it from the address once the notice is shown, so
+// whether it is still there depends only on timing. The notice itself is
+// read with notice().
+func (p *tab) landed() string {
+	u, err := url.Parse(p.location())
+	if err != nil {
+		return p.location()
+	}
+
+	q := u.Query()
+	q.Del("msg")
+	u.RawQuery = q.Encode()
+
+	return u.String()
+}
 
 // text is the visible text of the first match, or "" when there is none. The
 // non-breaking space that ties "Super Intelligence" together in a heading or
@@ -754,11 +782,11 @@ func (p *tab) useLink(addr, link string) {
 		fatalf(p.t, "magic link for %s: landed on %s, want /app", addr, loc)
 	}
 
-	if h := p.h1(); h != "Dashboard" {
-		fatalf(p.t, "magic link for %s: /app heading is %q, want \"Dashboard\"", addr, h)
+	if h := p.h1(); h != "Overview" {
+		fatalf(p.t, "magic link for %s: /app heading is %q, want \"Overview\"", addr, h)
 	}
 
-	p.shot("signed in, the dashboard")
+	p.shot("signed in, the overview")
 }
 
 // csrf is the token in the dashboard's forms.
