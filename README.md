@@ -6,14 +6,14 @@
 
 <p align="center">
   <b>Is ChatGPT, Claude or Cursor down?</b><br>
-  One open-source page with the live status of Super Intelligence (AI) providers.
+  One page with the live status of Super Intelligence (AI) providers.
 </p>
 
 <p align="center">
   <a href="https://opensi.health"><img src="https://img.shields.io/website?url=https%3A%2F%2Fopensi.health&label=opensi.health&up_message=live&up_color=2F6B5E" alt="opensi.health is live"></a>
   <a href="https://github.com/opensi-health/opensi-health/actions/workflows/ci.yml"><img src="https://github.com/opensi-health/opensi-health/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go 1.26">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2F6B5E" alt="MIT licence"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-2F6B5E" alt="PolyForm Noncommercial 1.0.0 licence"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/pull%20requests-welcome-2F6B5E" alt="Pull requests welcome"></a>
 </p>
 
@@ -435,4 +435,10 @@ Adding a service is a YAML change. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Licence
 
-[MIT](LICENSE).
+Source-available: free to self-host for non-commercial use under the
+[PolyForm Noncommercial 1.0.0](LICENSE) licence. Commercial use needs a
+licence: contact [aryan@opensi.health](mailto:aryan@opensi.health).
+
+Releases up to and including v0.1.5 were published under the MIT licence
+and stay under it. From v0.1.6 on, releases are under PolyForm
+Noncommercial 1.0.0.

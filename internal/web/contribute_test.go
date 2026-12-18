@@ -22,7 +22,7 @@ func TestContributePageExplainsAndAsks(t *testing.T) {
 	for _, want := range []string{
 		`<form method="post" action="/contribute/send"`, `name="kind"`, `value="tokens"`, `value="code"`,
 		`name="email"`, `name="provider"`, `name="note"`,
-		"open source", "never changes a status", "Do not put a key in this form",
+		"Source-available: free to self-host for non-commercial use under the PolyForm Noncommercial 1.0.0 licence", "aryan@opensi.health", "never changes a status", "Do not put a key in this form",
 		// The code is public now: the page links to its one repository and
 		// says nothing about a repository yet to open.
 		`href="https://github.com/opensi-health/opensi-health"`,
@@ -45,7 +45,7 @@ func TestContributePageExplainsAndAsks(t *testing.T) {
 
 	// Every page says the same of the code: it is published, in one place.
 	for name, body := range map[string]string{"contribute": page.body, "about": do(t, w.static_("about"), in{}).body} {
-		for _, stale := range []string{"will publish the code", "when the repository opens", "will be open source", "aryanmehrotra"} {
+		for _, stale := range []string{"will publish the code", "when the repository opens", "will be open source", "open source", "open-source", "MIT", "aryanmehrotra"} {
 			if strings.Contains(untied(body), stale) {
 				t.Errorf("%s says %q", name, stale)
 			}

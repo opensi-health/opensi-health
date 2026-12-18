@@ -9,6 +9,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Changed
 
+- **Licence:** from this release the code is under the PolyForm
+  Noncommercial 1.0.0 licence (free to self-host for non-commercial use;
+  commercial use needs a licence). Releases up to v0.1.5 stay under MIT.
 - **A model page says how many calls its speed figures come from.** The
   speed section reads "from our N calls in the last 24 hours" (and how many
   answered). A model called once in the window shows one time to first

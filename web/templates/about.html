@@ -11,7 +11,7 @@
 {{end}}<h2>How it is funded</h2>
 <p>The public status site is free. {{if or (.Can "plan_pro") (.Can "plan_team")}}Paid plans add alerts for more services and on Slack and webhooks, checks of your own calls with your key kept on your side, and a data API with a longer history window. Pages may carry a clearly marked sponsor slot; paying customers never see ads. {{else}}Nothing is for sale here yet. {{end}}</p>
 <h2>How it is built</h2>
-<p>The site is a single Go program built on <a href="https://gofr.dev" rel="noopener">GoFr</a>. The service catalog is plain YAML: adding a service is a YAML change. The code is open source under the MIT licence, on <a href="{{.Repo}}" rel="noopener">GitHub</a>; <a href="/contribute">here is how to help</a>. See the <a href="/methodology">methodology</a> for exactly what we measure and what we do not claim.</p>
+<p>The site is a single Go program built on <a href="https://gofr.dev" rel="noopener">GoFr</a>. The service catalog is plain YAML: adding a service is a YAML change. The code is on <a href="{{.Repo}}" rel="noopener">GitHub</a>. Source-available: free to self-host for non-commercial use under the PolyForm Noncommercial 1.0.0 licence. Commercial use needs a licence: contact aryan@opensi.health. <a href="/contribute">Here is how to help</a>. See the <a href="/methodology">methodology</a> for exactly what we measure and what we do not claim.</p>
 </div>
 </main>
 {{end}}
