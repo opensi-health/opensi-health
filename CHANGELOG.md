@@ -5,7 +5,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## v0.1.5 (2026-12-19)
+## v0.1.5 (2026-12-18)
 
 ### Changed
 
