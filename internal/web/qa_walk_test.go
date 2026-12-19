@@ -79,3 +79,101 @@ func TestLicenceAndItsContactAreLinks(t *testing.T) {
 		}
 	}
 }
+
+// The report's table is a list on a phone, as "Models we probe" is: every
+// cell names its column, so Incidents, Time in incident and Worst day stay
+// on screen.
+func TestReportTableStacksOnAPhone(t *testing.T) {
+	w, now := seoSite(t)
+	months := w.Reports.Months(w.Engine.Snapshot().Public(), now)
+
+	body := page(t, w, "/reports/"+months[0])
+	table := meta(body, `(?s)(<table class="table table-stack">.*?</table>)`)
+
+	if table == "" {
+		t.Fatal("the report's table is not a table-stack table")
+	}
+
+	for _, label := range []string{"Service", "Category", "Source", "Incidents", "Time in incident", "Worst day"} {
+		if !strings.Contains(table, `data-label="`+label+`"`) {
+			t.Errorf("no cell is labelled %q", label)
+		}
+	}
+
+	if cells, labelled := strings.Count(table, "<td"), strings.Count(table, "<td data-label="); cells != labelled {
+		t.Errorf("%d of %d cells have no label", cells-labelled, cells)
+	}
+}
+
+// The month picker is there only when there is more than one month to pick.
+func TestReportMonthPickerNeedsTwoMonths(t *testing.T) {
+	w, now := seoSite(t)
+	months := w.Reports.Months(w.Engine.Snapshot().Public(), now)
+
+	picker := func(n int) bool {
+		d := map[string]any{"Months": months[:n], "Month": months[0]}
+		var b strings.Builder
+
+		if err := w.sets["report"].ExecuteTemplate(&b, "report-months", d); err != nil {
+			t.Fatal(err)
+		}
+
+		return strings.Contains(b.String(), `class="chip"`)
+	}
+
+	if len(months) < 2 {
+		t.Fatalf("the fixture has %d months, want two or more", len(months))
+	}
+
+	if picker(1) {
+		t.Error("one month shows a picker")
+	}
+
+	if !picker(2) {
+		t.Error("two months show no picker")
+	}
+}
+
+// A provider we call, with too few calls for an uptime figure, says so in
+// its Uptime cell; one we do not call says the figure is not ours.
+func TestReportUptimeCellSaysWhyItIsEmpty(t *testing.T) {
+	w, _ := seoSite(t)
+
+	cell := func(row ReportRow) string {
+		var b strings.Builder
+		if err := w.sets["report"].ExecuteTemplate(&b, "report-uptime", map[string]any{"Row": row, "Link": ""}); err != nil {
+			t.Fatal(err)
+		}
+
+		return b.String()
+	}
+
+	if got := cell(ReportRow{Slug: "anthropic", Called: true}); !strings.Contains(got, `data-tip="Not enough calls yet for an uptime figure"`) || strings.Contains(got, "No uptime figure of ours") {
+		t.Errorf("a provider we call with too few calls: %q", got)
+	}
+
+	if got := cell(ReportRow{Slug: "cursor"}); !strings.Contains(got, "No uptime figure of ours") || strings.Contains(got, "Not enough calls") {
+		t.Errorf("a provider we do not call: %q", got)
+	}
+
+	if got := cell(ReportRow{Slug: "groq", Days: 10, Uptime: 0.999}); !strings.Contains(got, "99.90%") {
+		t.Errorf("a provider with a figure: %q", got)
+	}
+}
+
+// Free email alerts are a daily digest, so the home band promises an alert,
+// not an email; the is-it-down page says the official page has no open
+// incident, not that it never had one.
+func TestAlertAndOpenIncidentWording(t *testing.T) {
+	w, _ := seoSite(t)
+
+	home := page(t, w, "/")
+	if strings.Contains(home, "Get an email when a provider goes down") || !strings.Contains(home, "Get an alert when a provider goes down") {
+		t.Error("the home band does not promise an alert")
+	}
+
+	down := visible(page(t, w, "/is-claude-down"))
+	if !strings.Contains(down, "No open incidents") {
+		t.Errorf("/is-claude-down does not say No open incidents")
+	}
+}

@@ -228,7 +228,7 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 
 	for _, want := range []string{
 		"Know before your users do.",
-		"Get an email when a provider goes down. Alerts are being built now; people on this list get them first.",
+		"Get an alert when a provider goes down. Alerts are being built now; people on this list get them first.",
 		`id="waitlist-alerts"`, `name="feature" value="alerts"`, `name="source" value="/"`, `name="email" type="email" required`,
 		">Email me when it is down</button>",
 	} {

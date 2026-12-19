@@ -1058,11 +1058,16 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 		t.Errorf("haiku speed: want %q and no figure: %q", want, speed)
 	}
 
-	// No p95 figure, so the first-token chart draws no p95 line and its
-	// legend names none.
+	// Below the minimum sample the first-token chart draws each measured
+	// time as a dot: no p50 or p95 line, and neither in its legend.
 	if ttft := meta(page(t, w, "/status/anthropic/"+hm.Slug), `(?s)(<section id="ttft".*?</section>)`); ttft != "" {
-		if strings.Contains(visible(ttft), "p95") || strings.Count(ttft, "<polyline") > 1 {
-			t.Errorf("haiku chart: p95 drawn or named under the minimum sample: %q", visible(ttft))
+		if v := visible(ttft); strings.Contains(v, "p50") || strings.Contains(v, "p95") || strings.Contains(ttft, "<polyline") ||
+			!strings.Contains(ttft, `stroke-linecap="round"`) || !strings.Contains(v, "each dot is a time we measured") {
+			t.Errorf("haiku chart: want dots and no line or percentile under the minimum sample: %q", ttft)
+		}
+
+		if strings.Contains(ttft, "p50") || strings.Contains(ttft, "p95") {
+			t.Errorf("haiku chart: the hover data names a percentile under the minimum sample")
 		}
 	} else {
 		t.Error("haiku: no first-token chart in the fixture to check")

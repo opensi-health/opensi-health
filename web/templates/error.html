@@ -16,7 +16,7 @@
 </div>
 <button type="submit" class="btn-ghost min-h-12">Check status</button>
 </form>
-{{if .Can "alerts"}}<a href="/alerts" class="link">Get an email when a provider goes down →</a>{{else}}<div class="alerts-stack w-full">{{template "alerts-bar" .D.Path}}</div>{{end}}
+{{if .Can "alerts"}}<a href="/alerts" class="link">Get an alert when a provider goes down →</a>{{else}}<div class="alerts-stack w-full">{{template "alerts-bar" .D.Path}}</div>{{end}}
 {{end}}
 </main>
 {{end}}

@@ -129,48 +129,20 @@ func TestReportSourceTipIsNotClipped(t *testing.T) {
 			p.until(where+": the tooltip hides when the pointer leaves", after+` === "none"`)
 		}
 
-		// On a phone the table is wider than its card. The tag is then also
-		// hovered with the card scrolled so that it sits at either edge.
+		// On a phone the table is a list: each row stacks, so the card
+		// never scrolls sideways and every column stays on screen.
 		if at.where == "390" {
-			sel := fmt.Sprintf("main .table-wrap tbody tr:nth-child(%d) .tag.tip", rows[0])
+			wider, err := eval[float64](p, `(function () { var c = document.querySelector("main .table-wrap"); return c.scrollWidth - c.clientWidth; })()`)
+			if err != nil || wider > 0 {
+				failf(t, "%s at %s: the table is %.0fpx wider than its card (%v); want its rows stacked", path, at.where, wider, err)
+			}
 
-			for _, edge := range []string{"left", "right"} {
-				where := fmt.Sprintf("%s at %s, tag at the %s edge of the card", path, at.where, edge)
-
-				scrolled, err := eval[float64](p, `(function () {
-					var el = document.querySelector(`+q(sel)+`), card = el.closest(".table-wrap");
-					el.scrollIntoView({block: "center", inline: "nearest"});
-					var r = el.getBoundingClientRect(), c = card.getBoundingClientRect();
-					card.scrollLeft += `+map[string]string{"left": "r.left - c.left - 2", "right": "r.right - c.right + 2"}[edge]+`;
-					return card.scrollWidth - card.clientWidth;
-				})()`)
-				if err != nil || scrolled <= 0 {
-					fatalf(t, "%s: the table does not scroll inside its card (%v, %v); the edges are not exercised", where, scrolled, err)
-				}
-
-				after := `getComputedStyle(document.querySelector(` + q(sel) + `), "::after")`
-
-				type pt struct{ X, Y float64 }
-
-				mid, err := eval[pt](p, `(function () { var r = document.querySelector(`+q(sel)+`).getBoundingClientRect(); return {X: r.left + r.width / 2, Y: r.top + r.height / 2}; })()`)
-				if err != nil {
-					fatalf(t, "%s: %v", where, err)
-				}
-
-				p.mouseTo(where, mid.X, mid.Y)
-				p.until(where+": the tooltip shows", after+`.content !== "none"`)
-				p.shot("report source tip 390 " + edge + " edge")
-
-				if !p.is(`(function () {
-					var el = document.querySelector(` + q(sel) + `), cs = ` + after + `, r = el.getBoundingClientRect(), card = el.closest(".table-wrap"), c = card.getBoundingClientRect();
-					var l = r.left + el.clientLeft + parseFloat(cs.left), w = parseFloat(cs.width);
-					return w > 0 && cs.transform === "none" && l >= Math.max(0, c.left) && l + w <= Math.min(document.documentElement.clientWidth, c.left + card.clientLeft + card.clientWidth);
-				})()`) {
-					failf(t, "%s: the tooltip is cut at the side of the card or the screen", where)
-				}
-
-				hx, hy := p.point(where, "h1", 0.5, 0.5)
-				p.mouseTo(where, hx, hy)
+			if !p.is(`(function () {
+				var cell = document.querySelector('main .table-wrap tbody tr td[data-label="Worst day"]');
+				var r = cell && cell.getBoundingClientRect();
+				return !!r && r.right <= document.documentElement.clientWidth && getComputedStyle(cell, "::before").content.indexOf("Worst day") >= 0;
+			})()`) {
+				failf(t, "%s at %s: the Worst day cell is off screen or does not name its column", path, at.where)
 			}
 		}
 

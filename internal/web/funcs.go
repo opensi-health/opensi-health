@@ -128,10 +128,14 @@ type Chart struct {
 	Has      bool
 	P50, P95 string
 	Top, Mid string // axis labels
-	// NoP95 leaves the p95 line and its legend out: the page shows no p95
-	// figure, because the model has fewer than engine.MinSpeedCalls
-	// answered calls in the last 24 hours.
-	NoP95 bool
+	// Few draws each measured time as a dot, with no p50 or p95 line and
+	// no legend for them: the model has fewer than engine.MinSpeedCalls
+	// answered calls in the last 24 hours, too few for a line or a
+	// percentile.
+	Few bool
+	// Dots is the measured times as an SVG path of zero-length segments,
+	// drawn as round dots by a round line cap.
+	Dots string
 }
 
 // TTFTChart lays out a p50/p95 chart in an 800x220 box.
@@ -148,7 +152,7 @@ func TTFTChart(pts []engine.Pt) Chart {
 	// Round the axis up to a tidy number.
 	scale := niceCeil(top * 1.15)
 
-	var p50, p95 strings.Builder
+	var p50, p95, dots strings.Builder
 
 	t0, t1 := pts[0].At, pts[len(pts)-1].At
 	span := t1.Sub(t0).Seconds()
@@ -157,9 +161,10 @@ func TTFTChart(pts []engine.Pt) Chart {
 		x := 800 * p.At.Sub(t0).Seconds() / span
 		fmt.Fprintf(&p50, "%.0f,%.1f ", x, 219-p.P50/scale*218)
 		fmt.Fprintf(&p95, "%.0f,%.1f ", x, 219-p.P95/scale*218)
+		fmt.Fprintf(&dots, "M%.0f %.1fh0 ", x, 219-p.P50/scale*218)
 	}
 
-	return Chart{Has: true, P50: strings.TrimSpace(p50.String()), P95: strings.TrimSpace(p95.String()),
+	return Chart{Has: true, P50: strings.TrimSpace(p50.String()), P95: strings.TrimSpace(p95.String()), Dots: strings.TrimSpace(dots.String()),
 		Top: fmt.Sprintf("%.0f ms", scale), Mid: fmt.Sprintf("%.0f ms", scale/2)}
 }
 
