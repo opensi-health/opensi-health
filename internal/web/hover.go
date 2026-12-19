@@ -48,6 +48,34 @@ func stampFor(span time.Duration, t time.Time) string {
 	return t.UTC().Format("15:04 UTC")
 }
 
+// TTFTHoverFew is TTFTHover for a chart of a few calls (Chart.Few): one
+// series, the time measured, with no percentile named.
+func TTFTHoverFew(pts []engine.Pt) string {
+	if len(pts) < 2 {
+		return ""
+	}
+
+	var top float64
+	for _, p := range pts {
+		top = math.Max(top, p.P95)
+	}
+
+	scale := niceCeil(top * 1.15)
+	t0, t1 := pts[0].At, pts[len(pts)-1].At
+	span := t1.Sub(t0)
+
+	h := hover{Y: make([][]float64, 1), Value: make([][]string, 1), Name: []string{"First token"}, Colour: []string{"#2F6B5E"}}
+
+	for _, p := range pts {
+		h.X = append(h.X, round(p.At.Sub(t0).Seconds()/span.Seconds()))
+		h.Y[0] = append(h.Y[0], round((219-p.P50/scale*218)/220))
+		h.Label = append(h.Label, stampFor(span, p.At))
+		h.Value[0] = append(h.Value[0], fmt.Sprintf("%.0f ms", p.P50))
+	}
+
+	return h.String()
+}
+
 // TTFTHover describes the points of the TTFT chart drawn by TTFTChart.
 func TTFTHover(pts []engine.Pt) string {
 	if len(pts) < 2 {

@@ -6,25 +6,25 @@
 <span class="eyebrow">Monthly reliability report</span>
 <h1 class="h1">Super&nbsp;Intelligence reliability, {{$r.Heading}}</h1>
 <p class="lead">{{count (len $r.Rows) "provider" "providers"}} watched · {{$r.Measured}} measured by us · {{count $r.Incidents "incident" "incidents"}}{{if $r.LeadCount}}, {{$r.LeadCount}} of them seen before the official status page (median {{$r.LeadMed}} min early){{end}}. {{if not $r.Complete}}This month is still in progress. {{end}}{{template "sample" $r.Sample}}</p>
-<div class="flex flex-wrap gap-2">{{range $d.Months}}<a href="/reports/{{.}}" class="chip" {{if eq . $r.Month}}aria-current="true"{{end}}>{{.}}</a>{{end}}</div>
+{{template "report-months" dict "Months" $d.Months "Month" $r.Month}}
 </section>
 
 <section class="frame gap-3">
 <h2 class="h2">Reliability by provider</h2>
 {{/* Every provider we watch is a row, so the columns are always the same:
      a quiet month reads 0 and None, not a missing row. */}}
-<div class="table-wrap"><table class="table">
+<div class="table-wrap"><table class="table table-stack">
 <thead><tr><th scope="col">Service</th><th scope="col">Category</th><th scope="col">Source</th>{{if $r.Measured}}<th scope="col" class="!text-right">Uptime</th>{{end}}<th scope="col" class="!text-right">Incidents</th><th scope="col" class="whitespace-nowrap !text-right">Time in incident</th><th scope="col" class="whitespace-nowrap">Worst day</th></tr></thead>
 <tbody>
 {{range $row := $r.Rows}}
 <tr>
-<td><a href="/status/{{.Slug}}" class="text-ink no-underline hover:underline">{{.Name}}</a></td>
-<td class="text-sub">{{catLabel .Category}}</td>
-<td><span class="inline-flex gap-1">{{if .AlsoChecked}}<span class="tag tip tip-l bg-tint text-sub" data-tip="{{reachTitle}}: no model is run"><span aria-hidden="true">A</span><span class="sr">{{reachTitle}}: no model is run</span></span>{{end}}{{with .SourceTag}}{{if .Letter}}<span class="tag tip tip-l {{.Class}}" data-tip="{{.Tip}}"><span aria-hidden="true">{{.Letter}}</span><span class="sr">{{.Tip}}</span></span>{{end}}{{end}}</span></td>
-{{if $r.Measured}}<td class="num">{{if not .HasUptime}}<span class="text-sub" aria-hidden="true">—</span><span class="sr">No uptime figure of ours</span>{{else}}{{with index $d.Monthly .Slug}}<a href="{{.}}" class="text-ink no-underline hover:underline">{{pct $row.Uptime}}</a>{{else}}{{pct .Uptime}}{{end}}{{end}}</td>{{end}}
-<td class="num">{{.Incidents}}</td>
-<td class="num whitespace-nowrap">{{if .Incidents}}{{human .Downtime}}{{else}}<span class="text-sub">None</span>{{end}}</td>
-<td class="whitespace-nowrap text-sub">{{with .WorstLine}}{{.}}{{else}}<span aria-hidden="true">—</span><span class="sr">{{$row.NoWorst}}</span>{{end}}</td>
+<td data-label="Service"><a href="/status/{{.Slug}}" class="text-ink no-underline hover:underline">{{.Name}}</a></td>
+<td data-label="Category" class="text-sub">{{catLabel .Category}}</td>
+<td data-label="Source"><span class="inline-flex gap-1">{{if .AlsoChecked}}<span class="tag tip tip-l bg-tint text-sub" data-tip="{{reachTitle}}: no model is run"><span aria-hidden="true">A</span><span class="sr">{{reachTitle}}: no model is run</span></span>{{end}}{{with .SourceTag}}{{if .Letter}}<span class="tag tip tip-l {{.Class}}" data-tip="{{.Tip}}"><span aria-hidden="true">{{.Letter}}</span><span class="sr">{{.Tip}}</span></span>{{end}}{{end}}</span></td>
+{{if $r.Measured}}<td data-label="Uptime" class="num">{{template "report-uptime" dict "Row" . "Link" (index $d.Monthly .Slug)}}</td>{{end}}
+<td data-label="Incidents" class="num">{{.Incidents}}</td>
+<td data-label="Time in incident" class="num whitespace-nowrap">{{if .Incidents}}{{human .Downtime}}{{else}}<span class="text-sub">None</span>{{end}}</td>
+<td data-label="Worst day" class="whitespace-nowrap text-sub">{{with .WorstLine}}{{.}}{{else}}<span aria-hidden="true">—</span><span class="sr">{{$row.NoWorst}}</span>{{end}}</td>
 </tr>
 {{end}}
 </tbody></table></div>
@@ -50,3 +50,11 @@
 </section>
 </main>
 {{end}}
+
+{{/* report-months is the month picker, shown only when there is more than
+     one month to pick. */}}
+{{define "report-months"}}{{if gt (len .Months) 1}}<div class="flex flex-wrap gap-2">{{$m := .Month}}{{range .Months}}<a href="/reports/{{.}}" class="chip" {{if eq . $m}}aria-current="true"{{end}}>{{.}}</a>{{end}}</div>{{end}}{{end}}
+
+{{/* report-uptime is a row's Uptime cell: the month's figure, linked to its
+     month page when there is one, or a dash that says why there is none. */}}
+{{define "report-uptime"}}{{$row := .Row}}{{if not $row.HasUptime}}{{if $row.Called}}<span class="tip tip-l text-sub" data-tip="Not enough calls yet for an uptime figure"><span aria-hidden="true">—</span><span class="sr">Not enough calls yet for an uptime figure</span></span>{{else}}<span class="text-sub" aria-hidden="true">—</span><span class="sr">No uptime figure of ours</span>{{end}}{{else}}{{with .Link}}<a href="{{.}}" class="text-ink no-underline hover:underline">{{pct $row.Uptime}}</a>{{else}}{{pct $row.Uptime}}{{end}}{{end}}{{end}}

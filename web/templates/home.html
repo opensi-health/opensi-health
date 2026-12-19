@@ -72,7 +72,7 @@
      first screen answers the headline, and the form asks once they have seen
      the board. Its id stays, so the header's link still lands on it. */}}
 <div id="hero-alerts" class="flex w-full scroll-mt-6 flex-wrap items-center gap-x-4 gap-y-2 rounded-3xl border border-line bg-surface p-7 text-left shadow-card">
-<div class="flex min-w-55 flex-1 flex-col gap-0.5"><span class="font-head text-h5 font-medium text-ink">Know before your users do.</span><span class="text-ui leading-snug text-sub">{{if .Can "alerts"}}Get an email when a provider goes down.{{else}}Get an email when a provider goes down. Alerts are being built now; people on this list get them first.{{end}}</span></div>
+<div class="flex min-w-55 flex-1 flex-col gap-0.5"><span class="font-head text-h5 font-medium text-ink">Know before your users do.</span><span class="text-ui leading-snug text-sub">{{if .Can "alerts"}}Get an alert when a provider goes down.{{else}}Get an alert when a provider goes down. Alerts are being built now; people on this list get them first.{{end}}</span></div>
 {{if .Can "alerts"}}<a href="/alerts" class="tap text-body font-medium no-underline">Get alerts →</a>{{else}}{{template "alerts-form" dict "Source" "/" "Label" "Email me when it is down" "Filled" true}}{{end}}
 </div>
 

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/config"
@@ -977,10 +978,60 @@ func (e *Engine) refreshSlow(c *catalog.Catalog, now time.Time) {
 
 		for _, m := range s.Monitors {
 			if m.Mode == catalog.ModeInference && has(m.ID) {
-				e.slow[m.ID] = e.history([]uint32{m.ID}, incs, now)
+				e.slow[m.ID] = e.history([]uint32{m.ID}, modelIncidents(incs, m), now)
 			}
 		}
 	}
+}
+
+// modelIncidents is the incidents that colour a model's days: those our
+// calls to the model opened (they list it among the models affected), and
+// those the provider's page filed for that model. An incident of the whole
+// service, or of another model, leaves the model's days to its own calls: a
+// model that answered every call that day is not shown in an outage.
+func modelIncidents(incs []*incident.Incident, m *catalog.Monitor) []*incident.Incident {
+	var out []*incident.Incident
+
+	for _, inc := range incs {
+		if namesModel(inc, m) {
+			out = append(out, inc)
+		}
+	}
+
+	return out
+}
+
+// namesModel reports whether an incident is about the model m: one of the
+// models our calls saw fail, or the model the provider's incident title
+// names. Names are compared without case, spaces or punctuation, so
+// "Claude Haiku 5.5" on the provider's page is the catalog's model.
+func namesModel(inc *incident.Incident, m *catalog.Monitor) bool {
+	name, target := squash(m.Name), squash(m.Target)
+
+	same := func(s string) bool {
+		s = squash(s)
+
+		return s != "" && (s == name || s == target)
+	}
+
+	for _, a := range inc.Detail.Models {
+		if same(a) {
+			return true
+		}
+	}
+
+	return same(inc.Detail.Model)
+}
+
+// squash is a name in lower case with only its letters and digits.
+func squash(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+
+		return -1
+	}, s)
 }
 
 // callsCoverTheDay keeps a service's figures from mixing two kinds of

@@ -840,8 +840,8 @@ func (w *Web) model(ctx *gofr.Context) (any, error) {
 			d["SpeedMin"] = engine.MinSpeedCalls
 
 			if c, ok := d["Chart"].(Chart); ok {
-				c.NoP95 = true
-				d["Chart"] = c
+				c.Few = true
+				d["Chart"], d["Hover"] = c, TTFTHoverFew(m.Series[rng])
 			}
 		}
 
@@ -1137,7 +1137,7 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 			case v.Official == status.NoData:
 				oHead, oSub = "Not reachable", "We could not read the page"
 			case v.Official == status.Operational:
-				oHead = "No incidents"
+				oHead = "No open incidents"
 			default:
 				oHead = v.Official.Label()
 			}

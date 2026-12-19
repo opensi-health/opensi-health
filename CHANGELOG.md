@@ -5,6 +5,29 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.8 (2026-12-19)
+
+### Changed
+
+- **The home page promises an alert, not an email,** when a provider goes
+  down: on Free, email alerts come as one daily digest.
+- **The report's month picker shows once there are two months to pick.**
+- **A provider we call with too few calls for an uptime figure** says "Not
+  enough calls yet" in the report's Uptime column.
+- **Is it down pages say "No open incidents"** for an official status page
+  with nothing open.
+
+### Fixed
+
+- **A model's day bar follows that model.** Only incidents filed for the
+  model, or opened by our own calls to it, colour its days, so a model at
+  100% is no longer shown beside an outage of the whole service.
+- **The first-token chart draws no line from a few calls.** Below 5
+  answered calls in 24 hours, each measured time is a dot, with no p50 or
+  p95 line, and the hover names no percentile.
+- **The monthly report fits a phone.** Its rows stack, each cell named, so
+  Incidents, Time in incident and Worst day stay on screen.
+
 ## v0.1.7 (2026-12-18)
 
 ### Changed

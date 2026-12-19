@@ -11,7 +11,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
-var reportRow = regexp.MustCompile(`(?s)<tr>\s*<td><a href="/status/([a-z0-9-]+)".*?</tr>`)
+var reportRow = regexp.MustCompile(`(?s)<tr>\s*<td data-label="Service"><a href="/status/([a-z0-9-]+)".*?</tr>`)
 
 // reportRows is the rows of a rendered report, by the slug each one links.
 func reportRows(t *testing.T, body string) (order []string, rows map[string]string) {
