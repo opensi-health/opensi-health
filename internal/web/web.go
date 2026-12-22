@@ -276,7 +276,7 @@ func New(d Deps) (*Web, error) {
 		return "/static/" + name + "?v=" + v
 	}
 
-	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html"}
+	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "logo.html"}
 
 	for _, n := range names {
 		if slices.Contains(shared, n) || n == "placeholder.html" {
@@ -293,7 +293,7 @@ func New(d Deps) (*Web, error) {
 		// Templates of the signed-in app define "app_<name>" and are wrapped
 		// in the page chrome here.
 		if strings.HasPrefix(name, "app_") {
-			wrap := `{{define "content"}}{{if or .Section .Auth}}{{template "` + name + `" .D}}{{else}}<main class="wrap stack pb-18 pt-4">{{template "` + name + `" .D}}</main>{{end}}{{end}}`
+			wrap := `{{define "content"}}{{if or .Section .Auth}}{{template "` + name + `" .D}}{{else}}<div class="wrap text">{{template "` + name + `" .D}}</div>{{end}}{{end}}`
 			if _, err := t.Parse(wrap); err != nil {
 				return nil, fmt.Errorf("template %s: %w", n, err)
 			}

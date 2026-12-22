@@ -55,7 +55,9 @@
   if (q && bad && none && count) {
     var said = count.textContent;
     var filter = function () {
-      var w = q.value.trim().toLowerCase(), on = !!w || bad.checked, n = 0, all = 0;
+      /* A search the server has answered is not a filter: the page says what
+         it found, above the whole list. */
+      var w = q.value === q.defaultValue ? '' : q.value.trim().toLowerCase(), on = !!w || bad.checked, n = 0, all = 0;
       q.closest('.dir').classList.toggle('hit', on);
       each('.group', function (g) {
         var k = 0;
@@ -84,6 +86,6 @@
       open.forEach(function (id) { var i = document.getElementById(id); if (i) i.checked = true; });
       filter();
     });
-    if (q.value) filter();
+    if (q.value !== q.defaultValue || bad.checked) filter();
   }
 })();

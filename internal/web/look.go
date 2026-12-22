@@ -15,7 +15,10 @@ import (
 // app.css and stands in "look-layout"; every other page is as it was. The
 // two stylesheets are never on one page.
 
-// lookPages are the templates written for the new look.
+// lookPages are the templates written for the new look. To move a page here,
+// write its "content" with the parts of look_parts.html and with no <main> of
+// its own (the frame has it), then add its name. A page not named here keeps
+// the old frame and app.css, and works as before.
 var lookPages = map[string]bool{}
 
 // lookFuncs is what those templates need from Go.

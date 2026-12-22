@@ -21,7 +21,7 @@
 
 {{define "look-link"}}<a {{with .Class}}class="{{.}}" {{end}}href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{with .Icon}}{{icon .}}{{end}}{{.Label}}</a>{{end}}
 
-{{define "look-brand"}}<a class="brand" href="/"><i></i>OpenSI <span>Health</span></a>{{end}}
+{{define "look-brand"}}<a class="brand" href="/">{{template "logo"}}</a>{{end}}
 
 {{/* Signed in, "More" is there at every width: it holds Admin and Sign out. */}}
 {{define "look-top"}}<header class="top"><div class="wrap">

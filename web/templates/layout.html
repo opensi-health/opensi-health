@@ -73,7 +73,7 @@
 {{template "sidebar" .}}
 <div class="main">
 {{if and .Viewer.Admin .Viewer.TestMode}}<div class="testbar" id="test-mode" role="status"><b>Test mode.</b> Payments use Dodo test cards and charge nothing. Only admins see this bar.</div>{{end}}
-<div class="topbar"><a class="ib menu-open" href="#menu" aria-label="Open menu">{{icon "menu"}}</a><a class="brand" href="/app"><i></i><b>OpenSI <span>Health</span></b></a><span class="where">{{sectionName .Section}}</span></div>
+<div class="topbar"><a class="ib menu-open" href="#menu" aria-label="Open menu">{{icon "menu"}}</a><a class="brand" href="/app">{{template "logo"}}</a><span class="where">{{sectionName .Section}}</span></div>
 <main class="page" id="main" tabindex="-1">
 {{template "content" .}}
 </main>
@@ -84,7 +84,7 @@
 
 {{define "sidebar"}}{{$s := .Section}}
 <aside class="side" aria-label="Dashboard">
-<a class="brand" href="/app"><i></i><b>OpenSI <span>Health</span></b></a>
+<a class="brand" href="/app">{{template "logo"}}</a>
 <a class="ib side-x" href="#" aria-label="Close menu">{{icon "x"}}</a>
 <div class="ws"><span class="av" aria-hidden="true">{{initial .Viewer.Team}}</span><span class="t"><b>{{.Viewer.Team}}</b><small>{{.Viewer.Plan}} plan</small></span></div>
 <nav aria-label="Dashboard" class="contents">
@@ -123,7 +123,7 @@
 <body>
 <main class="auth" id="main">
 <div class="box">
-<a class="brand" href="/"><i></i><b>OpenSI <span>Health</span></b></a>
+<a class="brand" href="/">{{template "logo"}}</a>
 {{template "content" .}}
 </div>
 </main>

@@ -28,17 +28,17 @@
 
 {{/* One service in a list. . is a tile. The whole row is the link. The tags
      say where its status comes from, each in words for a screen reader. */}}
-{{define "row-svc"}}<a class="row svc" href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} title="{{.}}"{{end}}>{{template "mark" dict "D" .V.Def "Size" ""}}
-<span class="t"><b>{{.Name}}</b>{{with .V.Open}}<small class="bad {{sk .Current}}">{{or .Detail.OfficialTitle .Current.Label}}</small>{{else}}<small>{{.V.Def.Product}}</small>{{end}}{{if .V.LongRunning}}{{with .Note}}<small>{{.}}</small>{{end}}{{end}}</span>
+{{define "row-svc"}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="row svc">{{template "mark" dict "D" .V.Def "Size" ""}}
+<span class="t"><b>{{.Name}}</b>{{with .V.Open}}<small class="bad {{sk .Current}}">{{or .Detail.OfficialTitle .Current.Label}}</small>{{else}}<small>{{.V.Def.Category.Label}} · {{.V.Def.Product}}</small>{{end}}{{if .V.LongRunning}}{{with .Note}}<small>{{.}}</small>{{end}}{{end}}</span>
 <span class="s">{{template "st" .Status}}{{template "look-tags" .V}}</span>
 {{if .V.Days}}{{stripSVG .V.Days 30}}{{else}}<span class="strip"></span>{{end}}{{icon "next"}}</a>{{end}}
 
 {{/* M is model calls of ours: see measuredByUs. A check that the API
      server answers is not one. */}}
-{{define "look-tags"}}<span class="tags">{{if measuredByUs .}}<span class="tag" title="Measured by us"><span aria-hidden="true">M</span><span class="sr">Measured by us</span></span>{{else if apiChecked .}}<span class="tag" title="API checked by us"><span aria-hidden="true">A</span><span class="sr">API checked by us</span></span>{{end}}{{if not (nodata .Official)}}<span class="tag" title="Official status page"><span aria-hidden="true">O</span><span class="sr">Official status page</span></span>{{end}}{{if .Crowd.Peak}}<span class="tag" title="User reports"><span aria-hidden="true">R</span><span class="sr">User reports</span></span>{{end}}</span>{{end}}
+{{define "look-tags"}}<span class="tags">{{if measuredByUs .}}<span class="tag" data-tip="Measured by us"><span aria-hidden="true">M</span><span class="sr">Measured by us</span></span>{{else if apiChecked .}}<span class="tag" data-tip="API checked by us"><span aria-hidden="true">A</span><span class="sr">API checked by us</span></span>{{end}}{{if not (nodata .Official)}}<span class="tag" data-tip="Official status page"><span aria-hidden="true">O</span><span class="sr">Official status page</span></span>{{end}}{{if .Crowd.Peak}}<span class="tag" data-tip="User reports"><span aria-hidden="true">R</span><span class="sr">User reports</span></span>{{end}}</span>{{end}}
 
 {{/* One service as a small card. . is a tile. */}}
-{{define "tile-svc"}}<a class="tile" href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} title="{{.}}"{{end}}><span class="hd">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span>{{with .Note}}<small class="note">{{.}}</small>{{end}}</span></span>{{if .V.Days}}{{stripSVG .V.Days 30}}{{end}}</a>{{end}}
+{{define "tile-svc"}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="tile"><span class="hd">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span>{{with .Note}}<small class="note">{{.}}</small>{{end}}</span></span>{{if .V.Days}}{{stripSVG .V.Days 30}}{{end}}</a>{{end}}
 
 {{/* One incident in a list. .I the incident, .Now, .Name what its service is
      called, .D its *catalog.Service (nil when it is not in the catalog any
@@ -156,3 +156,68 @@
 {{end}}{{end}}{{end}}
 
 {{define "look-status-pill"}}<span class="st {{sk (statusOf .Status)}}">{{glyph (statusOf .Status)}}{{.StatusLabel}}</span>{{end}}
+
+{{/* A use case or a guide: its problem, what is not live yet, the steps and
+     one next step. */}}
+{{define "look-howto"}}{{$h := .D.H}}
+<div class="wrap text stack xl">
+<section class="stack">
+{{template "look-crumbs" .Crumbs}}
+<h1>{{$h.Name}}</h1>
+<p class="lead">{{$h.Problem}}</p>
+{{range $h.Notices}}<p class="notice"><span>{{.Text}} <a href="/waitlist?feature={{.Feature}}">Join the waitlist</a></span></p>
+{{end}}{{if $h.ProSoon}}<p class="notice"><span>Paid plans are coming soon. Steps marked Pro are not open yet. <a href="/waitlist?feature=plan_pro">Join the waitlist</a></span></p>
+{{end}}</section>
+<ol class="rows lined steps">
+{{range $h.Steps}}<li data-step class="stack">
+<h2 class="line"><span>{{.Num}}. {{.Title}}</span>{{if .Pro}}<span class="pill plain">Pro</span>{{end}}</h2>
+{{range .Text}}<p>{{.}}</p>
+{{end}}{{range .Blocks}}<div class="stack sm">
+<span class="small">{{.Label}}</span>
+<pre class="code" tabindex="0" aria-label="{{.Label}}"{{with .ID}} data-block="{{.}}"{{end}}>{{.Text}}</pre>
+<button type="button" data-copy="{{.Text}}" class="btn2 start" aria-label="Copy: {{.Label}}">Copy</button>
+</div>
+{{end}}{{with .Links}}<div class="line">{{range .}}<a href="{{.Href}}" class="go wrap-ok">{{.Label}} →</a>{{end}}</div>{{end}}
+</li>
+{{end}}</ol>
+<section class="stack sm">
+<h2>Next step</h2>
+<div><a data-next href="{{$h.Next.Href}}" class="go wrap-ok">{{$h.Next.Label}} →</a></div>
+<div><a href="{{.D.Path}}" class="go">All {{lower .D.Kind}}</a></div>
+</section>
+</div>
+{{end}}
+
+{{/* Lists of who uses whom, as impact_parts.html says them. */}}
+{{define "look-link-row"}}<li class="linkrow">
+<span class="line">{{if .URL}}<b><a href="{{.URL}}">{{.Label}}</a></b>{{else}}<b>{{.Label}}</b>{{end}} {{template "look-status-pill" .}}</span>
+{{if .Words}}<span>{{with .Seen}}In {{.}} · {{end}}{{.Words}}{{with .Region}} ({{.}}){{end}}</span>{{end}}
+{{range .Notes}}<span>{{.}}</span>{{end}}
+{{with .Statement}}<span>Its status page says: {{template "vendor-quote" .}}</span>{{end}}
+{{with .Quote}}<span>{{template "vendor-quote" .}}</span>{{end}}
+<span class="line small">{{with .According}}<span>{{.}}</span>{{end}}{{with .Source}}<a href="{{.}}" rel="noopener nofollow">Source{{with $.Dated}}, {{.}}{{end}}</a>{{end}}{{with .StatementURL}}<a href="{{.}}" rel="noopener nofollow">Status page</a>{{end}}{{with .Incident}}<a href="{{.}}">Our incident page →</a>{{end}}</span>
+</li>{{end}}
+
+{{define "look-rows"}}<ul class="rows lined">{{range .}}{{template "look-link-row" .}}
+{{end}}</ul>{{end}}
+
+{{/* Every section after the one for the services that named the cause. */}}
+{{define "look-other-rows"}}
+{{if .Both}}<section class="stack">
+<h2>Also have trouble</h2>
+<p>They use {{.Name}} and have an open incident too. We haven’t found {{.Name}} named as the cause on their status pages.</p>
+{{template "look-rows" .Both}}
+</section>{{end}}
+{{if .Also}}<section class="stack">
+<h2>Also use {{.Name}}</h2>
+{{template "look-rows" .Also}}
+</section>{{end}}
+{{if .Quiet}}<section class="stack">
+<h2>{{.QuietTitle}}</h2>
+{{template "look-rows" .Quiet}}
+</section>{{end}}
+{{if .Above}}<section class="stack">
+<h2>What {{.Name}} itself uses</h2>
+{{template "look-rows" .Above}}
+</section>{{end}}
+{{end}}
