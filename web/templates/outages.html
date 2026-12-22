@@ -1,71 +1,68 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$o := $d.Log}}{{$l := $d.Links}}
-<main class="wrap page-stack">
-{{template "crumbs" .Crumbs}}
+<div class="wrap mid stack page">
+{{template "look-crumbs" .Crumbs}}
 
-<div id="live" class="contents"{{template "live" .}}>
-<section class="flex flex-col gap-3">
-<div class="flex flex-wrap items-center gap-4">
-<h1 class="h1">{{$v.Def.Name}} outages and incident history</h1>
-{{template "pill-live" $v.Status}}
-</div>
-<p class="lead">{{$d.Lede}} {{template "sample" $v.Sample}}</p>
+<div id="live" class="stack lg"{{template "live" .}}>
+<section class="stack">
+<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div class="stack sm"><h1>{{$v.Def.Name}} outages and incident history</h1>
+<div class="line">{{template "st-pill" $v.Status}}</div></div></div>
+<p class="lead">{{$d.Lede}} {{template "look-sample" $v.Sample}}</p>
+{{with $d.Long}}{{template "look-long" .}}{{end}}
 </section>
 
-{{with $d.Long}}{{template "long-notice" .}}{{end}}
-
-<section aria-label="Key numbers" class="cols-tiles grid gap-4">
+<section aria-label="Key numbers"><dl class="facts">
 {{if $o.List}}
-<div class="tile"><span class="text-meta text-sub">Recorded in {{$o.Span}}</span><span class="font-mono text-3xl">{{len $o.List}} {{if eq (len $o.List) 1}}incident{{else}}incidents{{end}}</span></div>
-<div class="tile"><span class="text-meta text-sub">Since the last one ended</span><span class="font-mono text-3xl">{{if $o.Since}}{{$o.Since}}{{else}}Ongoing now{{end}}</span></div>
-{{if $o.Longest}}<div class="tile"><span class="text-meta text-sub">Longest</span><span class="font-mono text-3xl">{{human $o.Longest}}{{if $o.LongestAsPosted}} <span class="dur-src text-base">(as posted)</span>{{end}}</span>{{if $o.LongestSince}}<span class="text-meta text-sub">since the provider’s start time</span>{{end}}</div>{{end}}
-{{if $o.Leads}}<div class="tile"><span class="text-meta text-sub">Seen before the official page</span><span class="font-mono text-3xl">{{$o.Leads}} of {{len $o.List}}</span></div>{{end}}
+<div><dt>Recorded in {{$o.Span}}</dt><dd>{{len $o.List}} {{if eq (len $o.List) 1}}incident{{else}}incidents{{end}}</dd></div>
+<div><dt>Since the last one ended</dt><dd>{{if $o.Since}}{{$o.Since}}{{else}}Ongoing now{{end}}</dd></div>
+{{if $o.Longest}}<div><dt>Longest</dt><dd>{{human $o.Longest}}{{if $o.LongestAsPosted}} <small class="dur-src">(as posted)</small>{{end}}{{if $o.LongestSince}}<small>since the provider’s start time</small>{{end}}</dd></div>{{end}}
+{{if $o.Leads}}<div><dt>Seen before the official page</dt><dd>{{$o.Leads}} of {{len $o.List}}</dd></div>{{end}}
 {{else}}
-<div class="tile"><span class="text-meta text-sub">{{if $o.Watched}}Days watched{{else}}Days of data{{end}} without an incident</span><span class="font-mono text-3xl">{{$o.Days}}</span></div>
-{{if and $v.Has90d (not (reachOnly $v))}}<div class="tile"><span class="text-meta text-sub">Uptime · {{daySpan (figureDays $v.Days)}}</span><span class="font-mono text-3xl">{{pct $v.Uptime90d}}</span></div>{{end}}
+<div><dt>{{if $o.Watched}}Days watched{{else}}Days of data{{end}} without an incident</dt><dd>{{$o.Days}}</dd></div>
+{{if and $v.Has90d (not (reachOnly $v))}}<div><dt>Uptime · {{daySpan (figureDays $v.Days)}}</dt><dd>{{pct $v.Uptime90d}}</dd></div>{{end}}
 {{end}}
-</section>
+</dl></section>
 
-<section class="frame gap-2">
-<h2 class="h2">Is {{$d.Short}} down today?</h2>
-<p class="m-0 text-lead text-ink-2"><span class="font-medium">{{$d.Answer}}.</span> {{$d.Detail}}</p>
-<a href="/is-{{$v.Def.Slug}}-down" class="link">Is {{$d.Short}} down right now? →</a>
+<section class="card pad stack sm">
+<h2 class="h3">Is {{$d.Short}} down today?</h2>
+<p><strong>{{$d.Answer}}.</strong> {{$d.Detail}}</p>
+<a href="/is-{{$v.Def.Slug}}-down" class="go wraps">Is {{$d.Short}} down right now? →</a>
 </section>
 </div>
 
 {{if $o.List}}
-<section class="frame gap-1.5">
-<h2 class="h2 mb-2">Every {{$v.Def.Name}} incident we recorded</h2>
-{{range $d.Shown}}{{template "incident-row" dict "I" . "Now" $.Now}}{{end}}
-{{template "pager" $d.Pager}}
+<section class="stack">
+<h2>Every {{$v.Def.Name}} incident we recorded</h2>
+<ul class="rows lined">{{range $d.Shown}}<li>{{template "row-inc" dict "I" . "Now" $.Now "Service" false}}</li>{{end}}</ul>
+{{template "look-pager" $d.Pager}}
 </section>
 
-<section class="frame gap-1.5">
-<h2 class="h2 mb-2">Incidents by month</h2>
-{{range $o.Months}}
-<div class="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft py-3.5">
-<span class="font-medium">{{if .URL}}<a href="{{.URL}}" class="text-ink no-underline hover:underline">{{.Label}}</a>{{else}}{{.Label}}{{end}}</span>
-<span class="font-mono text-body">{{.Count}} {{if eq .Count 1}}incident{{else}}incidents{{end}}{{if .Timed}} · {{human .Downtime}} affected{{end}}{{if .Already}} · {{.Already}} already open when we started watching{{end}}</span>
-</div>
+<section class="stack">
+<h2>Incidents by month</h2>
+<ul class="rows lined">{{range $o.Months}}
+<li class="between month-row">
+<span>{{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</span>
+<span class="small num">{{.Count}} {{if eq .Count 1}}incident{{else}}incidents{{end}}{{if .Timed}} · {{human .Downtime}} affected{{end}}{{if .Already}} · {{.Already}} already open when we started watching{{end}}</span>
+</li>
+{{end}}</ul>
+<p class="fine">An incident opens after {{$d.OpenAfter}} bad windows of our own checks in a row, or from the provider’s status page for a service we do not call. It closes after {{$d.ResolveAfter}} of operational checks. Months without one are not listed.</p>
+</section>
 {{end}}
-<p class="m-0 text-meta text-sub">An incident opens after {{$d.OpenAfter}} bad windows of our own checks in a row, or from the provider’s status page for a service we do not call. It closes after {{$d.ResolveAfter}} of operational checks. Months without one are not listed.</p>
-</section>
-{{end}}
 
-<section class="flex flex-col gap-3">
-<h2 class="title">More on {{$v.Def.Name}}</h2>
-<div class="flex flex-wrap gap-2.5">
-<a href="/status/{{$v.Def.Slug}}" class="chip">{{$v.Def.Name}} status</a>
-{{range $l.Months}}<a href="{{.URL}}" class="chip">{{figureTitle $v}}, {{.Label}}</a>{{end}}
-{{if $l.Latency}}<a href="{{$l.Latency}}" class="chip">{{$v.Def.Name}} latency and performance</a>{{end}}
-{{if $l.Alternatives}}<a href="{{$l.Alternatives}}" class="chip">{{$v.Def.Name}} alternatives</a>{{end}}
-<a href="/incidents" class="tap px-2 text-body no-underline">All incidents →</a>
+<section class="stack">
+<h2>More on {{$v.Def.Name}}</h2>
+<div class="line tight">
+<a href="/status/{{$v.Def.Slug}}" class="tab">{{$v.Def.Name}} status</a>
+{{range $l.Months}}<a href="{{.URL}}" class="tab">{{figureTitle $v}}, {{.Label}}</a>{{end}}
+{{if $l.Latency}}<a href="{{$l.Latency}}" class="tab">{{$v.Def.Name}} latency and performance</a>{{end}}
+{{if $l.Alternatives}}<a href="{{$l.Alternatives}}" class="tab">{{$v.Def.Name}} alternatives</a>{{end}}
+<a href="/incidents" class="go">All incidents →</a>
 </div>
 </section>
 
-<section class="flex flex-col gap-2">
-<h2 class="title">Questions</h2>
-{{template "faq" $d.FAQ}}
+<section class="stack">
+<h2>Questions</h2>
+{{template "look-faq" $d.FAQ}}
 </section>
-</main>
+</div>
 {{end}}
