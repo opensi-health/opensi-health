@@ -73,6 +73,17 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 	b.WriteString("- [API](" + w.BaseURL + "/docs/api): the same data as JSON\n")
 	b.WriteString("- [About](" + w.BaseURL + "/about): who makes this and why\n")
 
+	b.WriteString("\n## Guides\n\n")
+
+	p := w.page("", "", "/")
+	for _, k := range []howtoKind{guideKind, useCaseKind} {
+		b.WriteString("- [" + k.Name + "](" + w.BaseURL + k.Path + "): " + k.Lead + "\n")
+
+		for _, h := range k.Items(w, p) {
+			b.WriteString("- [" + h.Name + "](" + w.BaseURL + k.Path + "/" + h.Slug + "): " + h.Problem + "\n")
+		}
+	}
+
 	b.WriteString("\n## Optional\n\n")
 	b.WriteString("- [Incident feed](" + w.BaseURL + "/rss/incidents.xml): RSS of new incidents\n")
 	b.WriteString("- [Sitemap](" + w.BaseURL + "/sitemap.xml): every page\n")

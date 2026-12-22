@@ -7,6 +7,7 @@
 <h2>Authentication</h2>
 <p>Send your key in the <code>X-API-Key</code> header. {{if $.Can "api"}}Create keys in <a href="/app/keys">your account</a>; a key is shown once.{{else}}API keys are coming soon. <a href="/waitlist?feature=api">Join the waitlist</a>.{{end}} <code>GET /status</code> and <code>POST /report/{slug}</code> need no key. Each address may send <code>GET /status</code> {{$f.APIPublicMax}} requests every {{$f.APIPublicPer}}{{if .D.Crowd}}, and {{count $f.ReportMax "report" "reports"}} per service every {{$f.ReportWindow}}; a report sent from another site’s page is refused with <code>403</code>{{end}}.</p>
 <pre class="code">curl -H "X-API-Key: opensi_..." {{.Base}}/api/v1/services/{slug}</pre>
+<p>Step by step: <a href="/guides/api-key">use the API with a key</a>. For a coding agent: <a href="/guides/mcp">connect the MCP server</a>.</p>
 <h2>Endpoints</h2>
 </div>
 <div class="table-wrap rounded-3xl border border-line bg-surface p-5"><table class="table">

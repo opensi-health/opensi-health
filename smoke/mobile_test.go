@@ -35,7 +35,7 @@ func TestMobile(t *testing.T) {
 	for _, path := range []string{
 		"/", "/status/" + s.slug, "/status/" + s.slug + "/" + s.model, "/is-" + s.slug + "-down", "/tools",
 		"/incidents", "/incidents/" + s.incident, "/compare/" + s.slug + "-vs-" + s.other, "/fastest-llm-api",
-		"/drift", "/reports/" + s.month, "/pricing", "/methodology", "/docs/api", "/signin", "/about", "/privacy", "/terms",
+		"/drift", "/reports/" + s.month, "/pricing", "/methodology", "/docs/api", "/guides", "/guides/channels", "/guides/own-calls", "/use-cases/model-teams", "/signin", "/about", "/privacy", "/terms",
 	} {
 		p.see(path+" at 390px", p.goTo(path), 200, "")
 		p.page("mobile " + path)

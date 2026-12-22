@@ -239,3 +239,35 @@
 <button type="submit" class="min-h-13 cursor-pointer rounded-full border-0 bg-accent px-6 text-base font-medium text-white">{{or .Label "Join the waitlist"}}</button>
 <div id="waitlist-{{.Feature}}-answer" class="w-full"></div>
 </form></div>{{end}}
+
+{{/* A use case or a guide: its problem, what is not live yet, the steps and
+     one next step. */}}
+{{define "howto"}}{{$h := .D.H}}
+<main class="page-col max-w-col-xl gap-6 pt-8">
+{{template "crumbs" .Crumbs}}
+<section class="flex flex-col gap-3">
+<h1 class="h1">{{$h.Name}}</h1>
+<p class="lead">{{$h.Problem}}</p>
+</section>
+{{range $h.Notices}}<p class="notice notice-info m-0 flex-wrap">{{.Text}} <a href="/waitlist?feature={{.Feature}}">Join the waitlist</a></p>
+{{end}}{{if $h.ProSoon}}<p class="notice notice-info m-0 flex-wrap">Paid plans are coming soon. Steps marked Pro are not open yet. <a href="/waitlist?feature=plan_pro">Join the waitlist</a></p>
+{{end}}
+<ol class="m-0 flex list-none flex-col gap-4 p-0">
+{{range $h.Steps}}<li data-step class="frame min-w-0 gap-3">
+<h2 class="title flex flex-wrap items-center gap-2.5"><span>{{.Num}}. {{.Title}}</span>{{if .Pro}}<span class="pill pill-tint">Pro</span>{{end}}</h2>
+{{range .Text}}<p class="m-0 break-words text-base leading-relaxed text-ink-2">{{.}}</p>
+{{end}}{{range .Blocks}}<div class="flex min-w-0 flex-col gap-2">
+<span class="text-meta text-sub">{{.Label}}</span>
+<pre class="code m-0" tabindex="0" aria-label="{{.Label}}"{{with .ID}} data-block="{{.}}"{{end}}>{{.Text}}</pre>
+<button type="button" data-copy="{{.Text}}" class="btn-ghost self-start" aria-label="Copy: {{.Label}}">Copy</button>
+</div>
+{{end}}{{with .Links}}<p class="m-0 flex flex-wrap gap-x-5 gap-y-1 text-base">{{range .}}<a href="{{.Href}}" class="tap">{{.Label}} →</a>{{end}}</p>{{end}}
+</li>
+{{end}}</ol>
+<section class="flex flex-col gap-2 rounded-3xl bg-tint px-7 py-6">
+<h2 class="title">Next step</h2>
+<p class="m-0 text-base"><a data-next href="{{$h.Next.Href}}" class="tap">{{$h.Next.Label}} →</a></p>
+</section>
+<p class="m-0 text-base"><a href="{{.D.Path}}" class="tap">All {{lower .D.Kind}}</a></p>
+</main>
+{{end}}

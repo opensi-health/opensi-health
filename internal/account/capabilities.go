@@ -166,6 +166,10 @@ func (c Capabilities) Open(feature string) bool {
 // own key: checks of their own calls are live and the key can be stored.
 func (c Capabilities) KeepsKeys() bool { return c.Live(FeatureProbes) && (c.Vault || c.Dev) }
 
+// StoresSecrets reports whether a Slack, Discord or webhook address can be
+// kept: it is stored encrypted, so it needs ENCRYPTION_KEY.
+func (c Capabilities) StoresSecrets() bool { return c.Vault }
+
 func (c Capabilities) WeeklyPromise() string {
 	if c.Live(FeatureWeeklyEmail) {
 		return weeklyLive
