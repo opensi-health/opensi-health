@@ -416,21 +416,19 @@ func (p *ImpactPage) headline(s *engine.Snapshot, u engine.Upstream, v *engine.S
 		p.Heading = name + " incident: who says it affects them"
 		p.Lead = count(n, "1 service we track says "+name+" caused its trouble.", "services we track say "+name+" caused their trouble.")
 
-		if u.Supplier {
+		// Beside what the services say goes what the provider itself says.
+		switch {
+		case u.Supplier:
 			p.LeadAfter = "We can’t read " + name + "’s status."
+		case trouble:
+			p.reported(u, v)
+		default:
+			p.LeadAfter = ownReport(s, u, v)
 		}
 	case trouble:
 		p.Heading = name + " incident: who says it affects them"
 		p.Lead = "Nobody we track so far."
-
-		switch {
-		case u.IncidentTitle != "":
-			p.Reports = strings.TrimRight(u.IncidentTitle, ".")
-		case v != nil && v.HasO && v.Official.Bad():
-			p.LeadAfter = name + "’s status page reports a problem."
-		default:
-			p.LeadAfter = "Our own checks found a problem with " + name + "."
-		}
+		p.reported(u, v)
 	case u.Supplier:
 		p.Heading, p.Lead = quietHeading, unread
 	default:
@@ -438,19 +436,36 @@ func (p *ImpactPage) headline(s *engine.Snapshot, u engine.Upstream, v *engine.S
 		uses := len(u.Links)
 		p.Lead = count(uses, "1 service we track uses "+name+", by its own word or a supplier’s. Using it does not mean it fails with it.",
 			"services we track use "+name+", by their own word or a supplier’s. Using it does not mean they fail with it.")
+		p.LeadAfter = ownReport(s, u, v)
+	}
+}
 
-		def := s.Catalog().Service(u.Slug)
+// reported is a provider's trouble, in its own words where it has any.
+func (p *ImpactPage) reported(u engine.Upstream, v *engine.Service) {
+	switch {
+	case u.IncidentTitle != "":
+		p.Reports = strings.TrimRight(u.IncidentTitle, ".")
+	case v != nil && v.HasO && v.Official.Bad():
+		p.LeadAfter = u.Name + "’s status page reports a problem."
+	default:
+		p.LeadAfter = "Our own checks found a problem with " + u.Name + "."
+	}
+}
 
-		switch {
-		case s.MonitoringDegraded:
-			p.LeadAfter = "Our own checks are running late, so we can’t say how " + name + " is right now."
-		case def == nil || def.Official == nil || (v != nil && v.Def.Official == nil):
-			p.LeadAfter = "We read no status page of " + name + "’s."
-		case v == nil || !v.HasO || v.Official != status.Operational:
-			p.LeadAfter = "We can’t read " + name + "’s status page right now."
-		default:
-			p.LeadAfter = name + " reports no broad incident right now."
-		}
+// ownReport is what a provider with no trouble says of itself, or why that
+// can't be said.
+func ownReport(s *engine.Snapshot, u engine.Upstream, v *engine.Service) string {
+	def := s.Catalog().Service(u.Slug)
+
+	switch {
+	case s.MonitoringDegraded:
+		return "Our own checks are running late, so we can’t say how " + u.Name + " is right now."
+	case def == nil || def.Official == nil || (v != nil && v.Def.Official == nil):
+		return "We read no status page for " + u.Name + "."
+	case v == nil || !v.HasO || v.Official != status.Operational:
+		return "We can’t read " + u.Name + "’s status page right now."
+	default:
+		return u.Name + " reports no broad incident right now."
 	}
 }
 

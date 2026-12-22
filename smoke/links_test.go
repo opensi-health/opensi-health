@@ -215,7 +215,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 
 		switch {
 		case want == "/reports" && strings.HasPrefix(got, "/reports/"),
-			(want == "/app" || strings.HasPrefix(want, "/app/") || want == "/alerts") && signin == "/signin":
+			(want == "/app" || strings.HasPrefix(want, "/app/") || strings.HasPrefix(want, "/alerts")) && signin == "/signin":
 		case got != want:
 			failf(t, "%s (%q): landed on %s, want %s", where, firstLine(label), p.location(), href)
 		}

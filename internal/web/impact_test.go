@@ -109,7 +109,7 @@ func TestI77AndI79ACauseIsSaidInTheServicesOwnSentence(t *testing.T) {
 
 	res := affected(t, w, "aws")
 	mustHave(t, "named", res.body,
-		">AWS incident: who says it affects them</h1>", "1 service we track says AWS caused its trouble.",
+		">AWS incident: who says it affects them</h1>", "1 service we track says AWS caused its trouble. AWS reports no broad incident right now.",
 		"Say AWS caused it", "Hugging Face", "Hub, Git hosting",
 		`<q class="vendor-quote">This is due to an ongoing AWS outage.</q>`,
 		"from Hugging Face Inference’s status page, ", "UTC", `href="/incidents/`+strconv.FormatUint(id, 10)+`"`,

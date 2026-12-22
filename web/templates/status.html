@@ -37,7 +37,7 @@
 {{template "named-lines" $d.RunsOn}}
 
 {{with $v.Open}}
-<a href="/incidents/{{.ID}}" class="notice notice-warn no-underline hover:text-degraded-fg"><span class="font-medium">Ongoing incident:</span> {{summary . $.Now}}<span class="underline">Details →</span></a>
+<a href="/incidents/{{.ID}}" class="notice notice-warn no-underline hover:text-degraded-fg"><span><span class="font-medium">Ongoing incident:</span> {{summary . $.Now}} <span class="whitespace-nowrap underline">Details →</span></span></a>
 {{end}}
 
 {{/* Key numbers are figures of model calls. A figure of checks that the

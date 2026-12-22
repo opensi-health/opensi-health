@@ -70,7 +70,7 @@
   .cols-panels { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
   .cols-list-wide { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
   /* On a phone a 340px column would overflow: one column instead. */
-  @media (max-width: 400px) { .cols-panels, .cols-list-wide { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 400px) { .grid-cards, .cols-cards, .cols-list, .cols-panels, .cols-list-wide { grid-template-columns: minmax(0, 1fr); } }
 
   /* Surfaces. */
   .card { @apply rounded-3xl border border-line-soft bg-surface p-7 md:p-8; }
@@ -109,13 +109,15 @@
   .prose-page ul { list-style: disc; }
   .prose-page ol { list-style: decimal; }
   .prose-page code { @apply rounded-md bg-tint px-1.5 py-0.5 font-mono text-meta text-accent-dark; }
+  .prose-page p code, .prose-page li code { overflow-wrap: anywhere; }
+  @media (max-width: 400px) { .speed-bar { display: none; } }
 
   /* Controls: every one is at least 44px tall. */
-  .btn { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full border-0 bg-night px-5.5 text-body font-medium text-white no-underline; font-family: inherit; }
+  .btn { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full text-center border-0 bg-night px-5.5 py-1.5 text-body font-medium text-white no-underline; font-family: inherit; }
   .btn:hover { @apply text-white opacity-90; }
-  .btn-accent { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full border-0 bg-accent px-5.5 text-body font-medium text-white no-underline; font-family: inherit; }
+  .btn-accent { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full text-center border-0 bg-accent px-5.5 py-1.5 text-body font-medium text-white no-underline; font-family: inherit; }
   .btn-accent:hover { @apply bg-accent-dark text-white; }
-  .btn-ghost { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full border border-line-strong bg-transparent px-5 text-body text-ink no-underline; font-family: inherit; }
+  .btn-ghost { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full text-center border border-line-strong bg-transparent px-5 text-body text-ink no-underline; font-family: inherit; }
   .btn-ghost:hover { @apply bg-ground text-ink; }
 
   /* The pricing page's yearly/monthly switch: two radios ahead of the

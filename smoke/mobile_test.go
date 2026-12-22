@@ -59,7 +59,7 @@ func TestMobile(t *testing.T) {
 		`document.querySelector("details.mobile-nav").open && document.querySelector('nav[aria-label="Main, mobile"] a[href="/tools"]').getBoundingClientRect().height >= 44`)
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main, mobile"] a')].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join("|")`),
-		"Status=/|Tools=/tools|Incidents=/incidents|Drift=/drift|Reports=/reports/"+s.month+"|API=/docs/api|Pricing=/pricing|Get alerts=/alerts|Sign in=/signin"; got != want {
+		"Status=/|Tools=/tools|Incidents=/incidents|Map=/map|Drift=/drift|Reports=/reports/"+s.month+"|API=/docs/api|Pricing=/pricing|Get alerts=/alerts|Sign in=/signin"; got != want {
 		failf(t, "/ at 390px, Menu: the links are %q, want %q", got, want)
 	}
 

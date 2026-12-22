@@ -33,7 +33,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	// The menus are exactly the ones this test clicks: a new item fails here
 	// until it is given a destination to check.
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Status|Tools|Incidents|Drift|Reports|API|Pricing|Get alerts"; got != want {
+		"Status|Tools|Incidents|Map|Drift|Reports|API|Pricing|Get alerts"; got != want {
 		failf(t, "header: the main menu is %q, want %q", got, want)
 	}
 
