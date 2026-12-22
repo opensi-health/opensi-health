@@ -285,7 +285,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 // one. A service with no such monitor, or one whose address comes only from
 // our own environment, gets no kind and is not offered.
 func callable(def *catalog.Service) account.ServiceRef {
-	ref := account.ServiceRef{ID: def.ID, Slug: def.Slug, Name: def.Name}
+	ref := account.ServiceRef{ID: def.ID, Slug: def.Slug, Name: def.Name, Category: def.Category, Aliases: otherNames(def)}
 
 	var pick *catalog.Monitor
 
@@ -309,6 +309,18 @@ func callable(def *catalog.Service) account.ServiceRef {
 	}
 
 	return ref
+}
+
+// otherNames are the names beside its own that a service is searched by: its
+// products ("ChatGPT"), as on the home page, and the spellings that resolve
+// to it.
+func otherNames(def *catalog.Service) []string {
+	out := []string{def.ShortName(), def.Slug}
+	for _, n := range def.Also {
+		out = append(out, n.Name, n.Slug)
+	}
+
+	return append(out, def.Aliases...)
 }
 
 // slaRows is the SLA section of the dashboard: the last 30 days of each API

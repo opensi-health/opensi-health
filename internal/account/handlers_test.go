@@ -84,9 +84,14 @@ type fakeAlerts struct {
 	next     uint64
 	rules    []store.AlertRule
 	channels []store.AlertChannel
+	// How often the rules and channels were read, and each batch added.
+	ruleReads, channelReads int
+	batches                 []int
 }
 
 func (f *fakeAlerts) Rules(_ context.Context, teamID uint64) ([]store.AlertRule, error) {
+	f.ruleReads++
+
 	var out []store.AlertRule
 
 	for _, r := range f.rules {
@@ -128,7 +133,76 @@ func (f *fakeAlerts) DeleteRule(_ context.Context, teamID, id uint64) error {
 	return httpx.NotFound("No such alert.")
 }
 
+// AddRules mirrors notify.Manager: a pick past the plan is refused whole, and
+// a service that has the alert is left as it is.
+func (f *fakeAlerts) AddRules(_ context.Context, in []RuleInput) ([]store.AlertRule, error) {
+	f.batches = append(f.batches, len(in))
+
+	covered, have := map[uint32]bool{}, map[string]bool{}
+
+	for _, r := range f.rules {
+		if r.TeamID == in[0].TeamID {
+			covered[r.ServiceID] = true
+			have[fmt.Sprintf("%d/%s", r.ServiceID, r.Kind)] = true
+		}
+	}
+
+	adding := 0
+
+	for _, r := range in {
+		if !covered[r.ServiceID] {
+			adding++
+		}
+	}
+
+	if err := CanAddAlerts(in[0].Plan, len(covered), adding); err != nil {
+		return nil, err
+	}
+
+	var out []store.AlertRule
+
+	for _, r := range in {
+		kind := r.Kind
+		if kind == "" {
+			kind = store.RuleStatus
+		}
+
+		if have[fmt.Sprintf("%d/%s", r.ServiceID, kind)] {
+			continue
+		}
+
+		f.next++
+		rule := store.AlertRule{ID: f.next, TeamID: r.TeamID, ServiceID: r.ServiceID, Kind: kind, MinSeverity: uint8(r.MinSeverity)}
+		f.rules = append(f.rules, rule)
+		out = append(out, rule)
+	}
+
+	return out, nil
+}
+
+func (f *fakeAlerts) DeleteRules(_ context.Context, teamID uint64, ids []uint64) (int, error) {
+	n := len(f.rules)
+	f.rules = slices.DeleteFunc(f.rules, func(r store.AlertRule) bool { return r.TeamID == teamID && slices.Contains(ids, r.ID) })
+
+	return n - len(f.rules), nil
+}
+
+func (f *fakeAlerts) SetRuleSeverity(_ context.Context, teamID uint64, ids []uint64, sev status.Status) (int, error) {
+	n := 0
+
+	for i, r := range f.rules {
+		if r.TeamID == teamID && slices.Contains(ids, r.ID) {
+			f.rules[i].MinSeverity = uint8(sev)
+			n++
+		}
+	}
+
+	return n, nil
+}
+
 func (f *fakeAlerts) Channels(_ context.Context, teamID uint64) ([]store.AlertChannel, error) {
+	f.channelReads++
+
 	var out []store.AlertChannel
 
 	for _, c := range f.channels {

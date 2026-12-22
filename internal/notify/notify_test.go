@@ -265,6 +265,74 @@ func (f *fakeRepo) CreateAlertRule(_ context.Context, r store.AlertRule, _ time.
 	return true, nil
 }
 
+// CreateAlertRules mirrors the store's: one kind, counted and added at once.
+func (f *fakeRepo) CreateAlertRules(_ context.Context, rules []store.AlertRule, limit int, _ time.Time) ([]store.AlertRule, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	covered, have := map[uint32]bool{}, map[uint32]bool{}
+
+	for _, r := range f.rules {
+		if r.TeamID == rules[0].TeamID {
+			covered[r.ServiceID] = true
+			have[r.ServiceID] = have[r.ServiceID] || r.Kind == rules[0].Kind
+		}
+	}
+
+	var (
+		add    []store.AlertRule
+		adding int
+	)
+
+	for _, r := range rules {
+		if !covered[r.ServiceID] {
+			adding++
+		}
+
+		if !have[r.ServiceID] {
+			add = append(add, r)
+		}
+	}
+
+	if limit >= 0 && len(covered)+adding > limit {
+		return nil, &store.AlertLimitError{Covered: len(covered), Adding: adding}
+	}
+
+	for i := range add {
+		f.next++
+		add[i].ID, add[i].Enabled = f.next, true
+		f.rules = append(f.rules, add[i])
+	}
+
+	return add, nil
+}
+
+func (f *fakeRepo) DeleteAlertRules(_ context.Context, teamID uint64, ids []uint64) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	n := len(f.rules)
+	f.rules = slices.DeleteFunc(f.rules, func(r store.AlertRule) bool { return r.TeamID == teamID && slices.Contains(ids, r.ID) })
+
+	return n - len(f.rules), nil
+}
+
+func (f *fakeRepo) SetAlertRulesSeverity(_ context.Context, teamID uint64, ids []uint64, sev uint8) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	n := 0
+
+	for i, r := range f.rules {
+		if r.TeamID == teamID && slices.Contains(ids, r.ID) {
+			f.rules[i].MinSeverity = sev
+			n++
+		}
+	}
+
+	return n, nil
+}
+
 func (f *fakeRepo) DeleteAlertRule(_ context.Context, teamID, id uint64) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -1862,20 +1930,12 @@ func (b brokenManage) AlertRules(ctx context.Context, teamID uint64) ([]store.Al
 	return b.fakeRepo.AlertRules(ctx, teamID)
 }
 
-func (b brokenManage) CountAlertServices(ctx context.Context, teamID uint64, except uint32) (int, error) {
-	if err := b.fail["count"]; err != nil {
-		return 0, err
+func (b brokenManage) CreateAlertRules(ctx context.Context, rules []store.AlertRule, limit int, now time.Time) ([]store.AlertRule, error) {
+	if err := b.fail["create rules"]; err != nil {
+		return nil, err
 	}
 
-	return b.fakeRepo.CountAlertServices(ctx, teamID, except)
-}
-
-func (b brokenManage) CreateAlertRule(ctx context.Context, r store.AlertRule, now time.Time) (bool, error) {
-	if err := b.fail["create rule"]; err != nil {
-		return false, err
-	}
-
-	return b.fakeRepo.CreateAlertRule(ctx, r, now)
+	return b.fakeRepo.CreateAlertRules(ctx, rules, limit, now)
 }
 
 func (b brokenManage) DeleteAlertRule(ctx context.Context, teamID, id uint64) (bool, error) {
@@ -1922,8 +1982,7 @@ func TestManagerStorageFailures(t *testing.T) {
 		call func(m *Manager) error
 	}{
 		{"listing rules", "rules", func(m *Manager) error { _, err := m.Rules(ctx, 1); return err }},
-		{"counting covered services", "count", func(m *Manager) error { return m.AddRule(ctx, rule(1, account.Pro, 7)) }},
-		{"storing a rule", "create rule", func(m *Manager) error { return m.AddRule(ctx, rule(1, account.Pro, 7)) }},
+		{"counting and storing a rule", "create rules", func(m *Manager) error { return m.AddRule(ctx, rule(1, account.Pro, 7)) }},
 		{"deleting a rule", "delete rule", func(m *Manager) error { return m.DeleteRule(ctx, 1, 1) }},
 		{"listing channels", "channels", func(m *Manager) error { _, err := m.Channels(ctx, 1); return err }},
 		{"listing channels before adding one", "channels", func(m *Manager) error { _, err := m.AddChannel(ctx, email); return err }},
@@ -2419,5 +2478,38 @@ func TestFanOutReadsChannelsOnce(t *testing.T) {
 
 	if hook.hits() != 6 || r.repo.batches != 1 {
 		t.Fatalf("%d posts from %d channel reads; want 6 from 1", hook.hits(), r.repo.batches)
+	}
+}
+
+// A batch past the plan's allowance is refused whole, with the room left.
+func TestI56ABatchPastThePlanIsRefusedWhole(t *testing.T) {
+	ctx := context.Background()
+	m := NewManager(&fakeRepo{plans: map[uint64]string{}, deliveries: map[string]*delivery{}}, nil, nil)
+
+	batch := func(services ...uint32) []account.RuleInput {
+		var in []account.RuleInput
+		for _, s := range services {
+			in = append(in, rule(1, account.Free, s))
+		}
+
+		return in
+	}
+
+	if added, err := m.AddRules(ctx, batch(1, 2)); err != nil || len(added) != 2 {
+		t.Fatalf("%v, %v", added, err)
+	}
+
+	var refusal account.Refusal
+	if _, err := m.AddRules(ctx, batch(2, 3, 4)); !errors.As(err, &refusal) || !strings.Contains(refusal.Message, "You can add 1 more service.") {
+		t.Fatalf("%v", err)
+	}
+
+	if rs, _ := m.Rules(ctx, 1); len(rs) != 2 {
+		t.Fatalf("%d rules", len(rs))
+	}
+
+	// A service that has its alert is left as it is.
+	if added, err := m.AddRules(ctx, batch(1, 3)); err != nil || len(added) != 1 || added[0].ServiceID != 3 {
+		t.Fatalf("%v, %v", added, err)
 	}
 }

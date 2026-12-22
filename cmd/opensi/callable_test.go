@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	opensi "github.com/opensi-health/opensi-health"
@@ -47,5 +48,19 @@ func TestCallableServicesComeFromTheCatalog(t *testing.T) {
 
 	if offered < 5 || offered == len(b.Catalog.Services) {
 		t.Errorf("%d of %d services offered", offered, len(b.Catalog.Services))
+	}
+}
+
+// A product's name finds its service in a search, as on the home page.
+func TestI57ServicesCarryTheirProductNames(t *testing.T) {
+	b, err := (&config.Loader{Embedded: opensi.ConfigFS, Kinds: probe.Kinds()}).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for slug, want := range map[string]string{"openai": "ChatGPT", "anthropic": "Claude", "xai": "Grok"} {
+		if got := callable(b.Catalog.Resolve(slug)).Aliases; !slices.Contains(got, want) {
+			t.Errorf("%s is searched by %v, not %s", slug, got, want)
+		}
 	}
 }

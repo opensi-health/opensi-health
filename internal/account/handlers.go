@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"net/mail"
@@ -19,6 +18,7 @@ import (
 	"gofr.dev/pkg/gofr/http/response"
 
 	"github.com/opensi-health/opensi-health/internal/analytics"
+	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -60,6 +60,10 @@ type ServiceRef struct {
 	ID   uint32
 	Slug string
 	Name string
+	// Category is the one /tools files the service under.
+	Category catalog.Category
+	// Aliases are the other names the service is searched by.
+	Aliases []string
 	// Drift: drift checks run on the service, so a drift alert can be set.
 	Drift bool
 	// Kind is how a check of the customer's own calls this service: the
@@ -107,6 +111,14 @@ type Alerts interface {
 	Rules(ctx context.Context, teamID uint64) ([]store.AlertRule, error)
 	AddRule(ctx context.Context, in RuleInput) error
 	DeleteRule(ctx context.Context, teamID, id uint64) error
+	// AddRules adds the alerts of one team, kind and severity in one write
+	// and returns those it added: a service that has the alert is left as it
+	// is, and a pick past the plan's limit is refused whole.
+	AddRules(ctx context.Context, in []RuleInput) ([]store.AlertRule, error)
+	// DeleteRules and SetRuleSeverity reach the team's own rules among ids
+	// and say how many those were.
+	DeleteRules(ctx context.Context, teamID uint64, ids []uint64) (int, error)
+	SetRuleSeverity(ctx context.Context, teamID uint64, ids []uint64, sev status.Status) (int, error)
 	Channels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
 	// AddChannel returns the signing secret when it generated one, so the
 	// dashboard can show it once.
@@ -389,6 +401,7 @@ func (h *Handlers) Register(app *gofr.App) {
 	}
 
 	app.POST("/app/alerts", h.tracked("alert_rule_created", h.AlertAdd))
+	app.POST("/app/alerts/bulk", h.AlertBulk)
 	app.POST("/app/alerts/{id}/delete", h.tracked("alert_rule_deleted", h.AlertDelete))
 	app.POST("/app/channels", h.tracked("alert_channel_added", h.ChannelAdd))
 	app.POST("/app/channels/{id}/delete", h.ChannelDelete)
@@ -997,16 +1010,27 @@ var notices = map[string]string{
 type alertView struct {
 	ID          uint64
 	Service     string
+	Category    catalog.Category
 	Kind        string
 	MinSeverity string
 	// Status is the service's official status now; nil when not read.
 	Status *status.Status
+	// Terms is what the search looks in.
+	Terms string
+}
+
+// searchTerms are a service's names, lower-cased, for a search to look in.
+// The bar keeps a match from running over two names.
+func searchTerms(name string, other []string) string {
+	return strings.ToLower(strings.Join(append([]string{name}, other...), "|"))
 }
 
 // pickView is one service in the alert picker. Added marks one that already
 // has a status alert.
 type pickView struct {
+	Terms      string
 	Slug, Name string
+	Category   catalog.Category
 	Status     *status.Status
 	Added      bool
 	Drift      bool // drift checks run on it
@@ -1180,7 +1204,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		"ProCalls":      grouped(LimitsFor(Pro).APICallsPerMonth),
 		"Owner":         s.Owner(),
 		"Admin":         h.IsAdmin(s),
-		"Notice":        notices[httpx.From(ctx).Query.Get("msg")],
+		"Notice":        noticeOf(httpx.From(ctx).Query),
 		"Services":      services,
 		"Severities":    []status.Status{status.Degraded, status.Partial, status.Major},
 		"CanDrift":      lim.DriftAlerts,
@@ -1223,32 +1247,25 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		rules, err := h.d.Alerts.Rules(ctx, s.TeamID)
 		note(err)
 
-		alerts := make([]alertView, 0, len(rules))
+		alerts := h.alertViews(rules, names, services)
 		covered, statusRule := map[uint32]bool{}, map[uint32]bool{}
 		troubled := 0
 
 		for _, r := range rules {
-			name := names[r.ServiceID]
-			if name == "" {
-				name = fmt.Sprintf("Service %d", r.ServiceID)
-			}
-
-			v := alertView{ID: r.ID, Service: name, Kind: r.Kind, MinSeverity: status.Status(r.MinSeverity).Label()}
-			if st, ok := h.officialNow(r.ServiceID); ok {
-				v.Status = &st
-
-				if st.Bad() && !covered[r.ServiceID] {
-					troubled++
-				}
+			if st, ok := h.officialNow(r.ServiceID); ok && st.Bad() && !covered[r.ServiceID] {
+				troubled++
 			}
 
 			covered[r.ServiceID] = true
 			statusRule[r.ServiceID] = statusRule[r.ServiceID] || r.Kind == store.RuleStatus
-
-			alerts = append(alerts, v)
 		}
 
 		data["Alerts"] = alerts
+
+		// Said wherever an alert is added on a plan whose email waits.
+		if !InstantEmail(s.Plan) {
+			data["EmailNote"] = "On " + Name(s.Plan) + ", email alerts come as one digest a day. Slack, Discord and webhook alerts go out at once."
+		}
 		data["Watched"], data["Troubled"] = len(covered), troubled
 
 		// The Free plan's limit, as the picker and the overview show it.
@@ -1260,6 +1277,14 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 		// The picker lists the services with no status alert yet; the ones
 		// that have one fold into a single "Already alerting" line.
+		// After a refused add, what was ticked stays ticked.
+		picked := map[string]bool{}
+		if extra["PickOpen"] == true {
+			for _, slug := range httpx.From(ctx).Form["service"] {
+				picked[slug] = true
+			}
+		}
+
 		picks := make([]pickView, 0, len(services))
 		var already []string
 		anyDrift := false
@@ -1271,7 +1296,14 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 				continue
 			}
 
-			v := pickView{Slug: ref.Slug, Name: ref.Name, Drift: ref.Drift, Picked: ref.Slug == httpx.From(ctx).Query.Get("service")}
+			// Nothing gives it a status, so an alert would never be sent.
+			if h.unwatched(ref.Slug) {
+				continue
+			}
+
+			v := pickView{Slug: ref.Slug, Name: ref.Name, Category: ref.Category, Drift: ref.Drift,
+				Terms:  searchTerms(ref.Name, ref.Aliases),
+				Picked: ref.Slug == httpx.From(ctx).Query.Get("service") || picked[ref.Slug]}
 			if st, ok := h.officialNow(ref.ID); ok {
 				v.Status = &st
 			}
@@ -1281,6 +1313,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		}
 
 		data["Picks"], data["Already"] = picks, already
+		data["PickCats"] = presentCategories(picks, func(p pickView) catalog.Category { return p.Category })
 		data["DriftBox"] = anyDrift && lim.DriftAlerts
 
 		chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
@@ -1295,6 +1328,10 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 		data["Channels"] = views
 		data["CanTest"] = h.channelTest != nil
+		data["Delivery"] = alertDelivery(s, chans, len(rules) > 0)
+
+		list := listAlerts(alerts, alertQueryOf(httpx.From(ctx).Query), sec.Key == "overview")
+		data["List"] = list
 	}
 
 	targets, err := h.Probes.List(ctx, s.TeamID)
@@ -1569,7 +1606,22 @@ func (h *Handlers) done(ctx *gofr.Context, s *Session, notice string, err error)
 		return h.dashboard(ctx, s, nil, err)
 	}
 
-	return redirect(sectionOf(httpx.From(ctx).Path).Path + tabQuery(httpx.From(ctx).Path) + "msg=" + notice)
+	path := httpx.From(ctx).Path
+
+	// The alerts page keeps its search, filters and page: every form on it
+	// posts to an address that carries them.
+	keep := ""
+	if sectionOf(path).Key == "alerts" {
+		if q := alertQueryOf(httpx.From(ctx).Query).encode(); q != "" {
+			keep = q + "&"
+		}
+	}
+
+	if notice == "" {
+		return redirect(sectionOf(path).Path + tabQuery(path) + strings.TrimSuffix(keep, "&"))
+	}
+
+	return redirect(sectionOf(path).Path + tabQuery(path) + keep + "msg=" + notice)
 }
 
 // ---- alerts and channels ----
@@ -1584,6 +1636,14 @@ func (h *Handlers) AlertAdd(ctx *gofr.Context) (any, error) {
 	}
 
 	n, err := h.addAlerts(ctx, s)
+	if err != nil && !errors.Is(err, errNoAlerts) {
+		// The drawer stays open with the picks and the reason in it.
+		form := httpx.From(ctx).Form
+
+		return h.dashboard(ctx, s, map[string]any{
+			"PickOpen": true, "PickSerious": form.Get("serious") != "", "PickDrift": form.Get("drift") != "",
+		}, err)
+	}
 
 	notice := "alert_added"
 	if n > 1 {
@@ -1592,6 +1652,9 @@ func (h *Handlers) AlertAdd(ctx *gofr.Context) (any, error) {
 
 	return h.done(ctx, s, notice, err)
 }
+
+// unwatched reports whether nothing gives a service a status.
+func (h *Handlers) unwatched(slug string) bool { return h.d.Unwatched != nil && h.d.Unwatched(slug) }
 
 // addAlerts adds an alert for each service the form picked, and says how
 // many it added. A pick that would take the team past its plan's number of
@@ -1609,9 +1672,15 @@ func (h *Handlers) addAlerts(ctx *gofr.Context, s *Session) (int, error) {
 	)
 
 	for _, slug := range form["service"] {
-		id, _, ok := h.d.Services(strings.TrimSpace(slug))
+		slug = strings.TrimSpace(slug)
+
+		id, name, ok := h.d.Services(slug)
 		if !ok {
 			continue
+		}
+
+		if h.unwatched(slug) {
+			return 0, httpx.BadRequest("We have no status source for " + name + " yet, so no alert can be sent for it. Nothing was added.")
 		}
 
 		if !seen[id] {
@@ -1662,35 +1731,25 @@ func (h *Handlers) addDrift(ctx *gofr.Context, s *Session, ids []uint32, sev sta
 		}
 	}
 
-	rules, err := h.d.Alerts.Rules(ctx, s.TeamID)
-	if err != nil {
-		return err
-	}
-
-	have := map[uint32]bool{}
-
-	for _, r := range rules {
-		if r.Kind == store.RuleDrift {
-			have[r.ServiceID] = true
-		}
-	}
+	var drifting []uint32
 
 	for _, id := range ids {
-		if !checked[id] || have[id] {
-			continue
-		}
-
-		if err := h.addAlert(ctx, s, id, store.RuleDrift, sev); err != nil {
-			return err
+		if checked[id] {
+			drifting = append(drifting, id)
 		}
 	}
 
-	return nil
+	if len(drifting) == 0 {
+		return nil
+	}
+
+	_, err := h.addBatch(ctx, s, drifting, store.RuleDrift, sev)
+
+	return err
 }
 
 // addRules adds an alert of one kind for each service picked.
 func (h *Handlers) addRules(ctx *gofr.Context, s *Session, ids []uint32, kind string, sev status.Status) (int, error) {
-
 	// One service is added as it always was: a second alert of the same
 	// kind is refused. From a pick of several, a service that already has
 	// that alert is left as it is.
@@ -1698,49 +1757,73 @@ func (h *Handlers) addRules(ctx *gofr.Context, s *Session, ids []uint32, kind st
 		return 1, h.addAlert(ctx, s, ids[0], kind, sev)
 	}
 
-	rules, err := h.d.Alerts.Rules(ctx, s.TeamID)
+	return h.addBatch(ctx, s, ids, kind, sev)
+}
+
+// addBatch adds the alerts of a pick in one write, and says how many it
+// added. The rules and channels are read a fixed number of times, however
+// many services were picked.
+func (h *Handlers) addBatch(ctx *gofr.Context, s *Session, ids []uint32, kind string, sev status.Status) (int, error) {
+	in := make([]RuleInput, len(ids))
+	for i, id := range ids {
+		in[i] = RuleInput{TeamID: s.TeamID, UserID: s.UserID, Plan: s.Plan, ServiceID: id, Kind: kind, MinSeverity: sev}
+	}
+
+	added, err := h.d.Alerts.AddRules(ctx, in)
 	if err != nil {
+		h.audit(ctx, s, ActAlertAdd, targetAlert, 0, "", err)
+
 		return 0, err
 	}
 
-	covered, have := map[uint32]bool{}, map[uint32]bool{}
-	for _, r := range rules {
-		covered[r.ServiceID] = true
-		if r.Kind == kind {
-			have[r.ServiceID] = true
+	if len(added) == 0 {
+		return 0, nil
+	}
+
+	first, err := h.firstChannel(ctx, s)
+	if err != nil {
+		// As for one alert: what was just stored is taken back, so that the
+		// retry is not answered with alerts that send nowhere.
+		taken := make([]uint64, len(added))
+		for i, r := range added {
+			taken[i] = r.ID
+		}
+
+		_, _ = h.d.Alerts.DeleteRules(ctx, s.TeamID, taken)
+		h.audit(ctx, s, ActAlertAdd, targetAlert, 0, "", err)
+
+		return 0, err
+	}
+
+	h.auditRules(ctx, s, ActAlertAdd, added, Detail{})
+
+	// The channel that came with the alerts is a change of its own.
+	if first {
+		chanID, hint := h.newChannel(ctx, s, nil)
+		h.audit(ctx, s, ActChannelAdd, targetChannel, chanID, hint, nil)
+	}
+
+	if kind == store.RuleStatus && h.statusAlertAdded != nil {
+		for _, r := range added {
+			h.statusAlertAdded(ctx, s.TeamID, r.ServiceID)
 		}
 	}
 
-	added := 0
+	return len(added), nil
+}
 
-	for _, id := range ids {
-		if !covered[id] {
-			added++
-		}
+// firstChannel adds email to the visitor's own address when the team has no
+// channel, and reports whether it did. A first alert with nowhere to go
+// would be silent, and email is in every plan.
+func (h *Handlers) firstChannel(ctx *gofr.Context, s *Session) (bool, error) {
+	chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
+	if err != nil || len(chans) > 0 {
+		return false, err
 	}
 
-	if lim := LimitsFor(s.Plan).MaxAlertServices; lim != Unlimited && len(covered)+added > lim {
-		room := max(lim-len(covered), 0)
+	_, err = h.d.Alerts.AddChannel(ctx, ChannelInput{TeamID: s.TeamID, Plan: s.Plan, Kind: ChannelEmail, Email: s.Email})
 
-		return 0, refuse("The %s plan includes alerts for %s. You can add %s more. Upgrade to Pro for unlimited alerts.",
-			Name(s.Plan), quantity(lim, "service", "services"), quantity(room, "service", "services"))
-	}
-
-	n := 0
-
-	for _, id := range ids {
-		if have[id] {
-			continue
-		}
-
-		if err := h.addAlert(ctx, s, id, kind, sev); err != nil {
-			return n, err
-		}
-
-		n++
-	}
-
-	return n, nil
+	return err == nil, err
 }
 
 // addAlert adds one alert rule, and the first channel when the team has
@@ -1757,16 +1840,7 @@ func (h *Handlers) addAlert(ctx *gofr.Context, s *Session, id uint32, kind strin
 		return err
 	}
 
-	// A first alert with nowhere to go would be silent. Email to the
-	// visitor's own address is in every plan, so it is the default.
-	first := false
-
-	chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
-	if err == nil && len(chans) == 0 {
-		_, err = h.d.Alerts.AddChannel(ctx, ChannelInput{TeamID: s.TeamID, Plan: s.Plan, Kind: ChannelEmail, Email: s.Email})
-		first = err == nil
-	}
-
+	first, err := h.firstChannel(ctx, s)
 	if err != nil {
 		// The visitor is told the alert was not added, so the rule stored a
 		// moment ago is taken back: left behind, it would answer the retry

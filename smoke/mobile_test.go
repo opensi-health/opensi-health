@@ -193,8 +193,9 @@ func TestMobile(t *testing.T) {
 		failf(t, "/app/alerts at 390px, Add alert by touch: %v, notice %q", err, p.notice())
 	}
 
-	// With rows the tables stack: no header row, one card per row.
-	if !p.is(`getComputedStyle(document.querySelector("#alerts thead")).display === "none" && getComputedStyle(document.querySelector("#alerts tbody tr")).display === "grid"`) {
+	// With rows the tables stack: of the header only the box that selects the
+	// page is left, and each row is a card.
+	if !p.is(`getComputedStyle(document.querySelector("#alerts thead th:not(.ck)")).display === "none" && getComputedStyle(document.querySelector("#alerts tbody tr")).display === "grid"`) {
 		failf(t, "/app/alerts at 390px: the alert table does not stack its rows")
 	}
 

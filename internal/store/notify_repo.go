@@ -2,6 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -141,6 +144,207 @@ func (s *Store) CreateAlertRule(ctx context.Context, r AlertRule, now time.Time)
 // DeleteAlertRule removes one of the team's rules.
 func (s *Store) DeleteAlertRule(ctx context.Context, teamID, id uint64) (bool, error) {
 	return affected(s.DB.ExecContext(ctx, `DELETE FROM alert_rules WHERE team_id = ? AND id = ?`, teamID, id))
+}
+
+// AlertLimitError is a pick that would take a team past its limit of
+// services: Covered have alerts and the pick brings Adding more.
+type AlertLimitError struct{ Covered, Adding int }
+
+func (e *AlertLimitError) Error() string {
+	return fmt.Sprintf("store: %d services have alerts and %d more are past the limit", e.Covered, e.Adding)
+}
+
+// beginner is a DB that can open a transaction: *sql.DB, and GoFr's SQL
+// datasource, which embeds one.
+type beginner interface {
+	BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
+}
+
+// placeholders is "?, ?, ?" for n values.
+func placeholders(n int) string { return strings.TrimSuffix(strings.Repeat("?, ", n), ", ") }
+
+// CreateAlertRules adds the rules of one team and one kind with one INSERT,
+// and returns those it added: a rule the team has is left as it is. limit is
+// the most services the team may have rules for, negative for no limit; past
+// it nothing is added and the error is an *AlertLimitError.
+//
+// The count and the insert are one transaction that locks the team's row
+// first, so two requests at once are counted one after the other.
+func (s *Store) CreateAlertRules(ctx context.Context, rules []AlertRule, limit int, now time.Time) ([]AlertRule, error) {
+	if len(rules) == 0 {
+		return nil, nil
+	}
+
+	db, ok := s.DB.(beginner)
+	if !ok {
+		return nil, errors.New("store: the database cannot open a transaction")
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() { _ = tx.Rollback() }() // nothing to undo once committed
+
+	team, kind := rules[0].TeamID, rules[0].Kind
+
+	var locked uint64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM teams WHERE id = ? FOR UPDATE`, team).Scan(&locked); err != nil {
+		return nil, err
+	}
+
+	covered, have := map[uint32]bool{}, map[uint32]bool{}
+
+	rows, err := tx.QueryContext(ctx, `SELECT service_id, kind FROM alert_rules WHERE team_id = ?`, team)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			id uint32
+			k  string
+		)
+
+		if err := rows.Scan(&id, &k); err != nil {
+			return nil, err
+		}
+
+		covered[id] = true
+		have[id] = have[id] || k == kind
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	var (
+		add    []AlertRule
+		adding int
+		args   []any
+	)
+
+	for _, r := range rules {
+		if !covered[r.ServiceID] {
+			adding++
+		}
+
+		if !have[r.ServiceID] {
+			add = append(add, r)
+			have[r.ServiceID] = true
+			args = append(args, team, r.UserID, r.ServiceID, kind, r.MinSeverity, T(now))
+		}
+	}
+
+	if limit >= 0 && len(covered)+adding > limit {
+		return nil, &AlertLimitError{Covered: len(covered), Adding: adding}
+	}
+
+	if len(add) == 0 {
+		return nil, tx.Commit()
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`INSERT IGNORE INTO alert_rules (team_id, user_id, service_id, kind, min_severity, created_at) VALUES `+
+			strings.TrimSuffix(strings.Repeat(`(?, ?, ?, ?, ?, ?),`, len(add)), `,`), args...); err != nil {
+		return nil, err
+	}
+
+	ids, err := ruleIDs(ctx, tx, team, kind, add)
+	if err != nil {
+		return nil, err
+	}
+
+	for i := range add {
+		add[i].ID, add[i].TeamID, add[i].Enabled, add[i].CreatedAt = ids[add[i].ServiceID], team, true, now
+	}
+
+	return add, tx.Commit()
+}
+
+// ruleIDs reads the IDs of the team's rules of a kind for the services of
+// rules, by service.
+func ruleIDs(ctx context.Context, tx *sql.Tx, team uint64, kind string, rules []AlertRule) (map[uint32]uint64, error) {
+	args := []any{team, kind}
+	for _, r := range rules {
+		args = append(args, r.ServiceID)
+	}
+
+	rows, err := tx.QueryContext(ctx, `SELECT service_id, id FROM alert_rules WHERE team_id = ? AND kind = ? AND service_id IN (`+
+		placeholders(len(rules))+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := map[uint32]uint64{}
+
+	for rows.Next() {
+		var (
+			service uint32
+			id      uint64
+		)
+
+		if err := rows.Scan(&service, &id); err != nil {
+			return nil, err
+		}
+
+		out[service] = id
+	}
+
+	return out, rows.Err()
+}
+
+// teamAndIDs are the arguments of a statement on some of a team's rules.
+func teamAndIDs(teamID uint64, ids []uint64, before ...any) []any {
+	args := append(before, teamID)
+	for _, id := range ids {
+		args = append(args, id)
+	}
+
+	return args
+}
+
+// DeleteAlertRules removes those of ids that are the team's rules and says
+// how many it removed.
+func (s *Store) DeleteAlertRules(ctx context.Context, teamID uint64, ids []uint64) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM alert_rules WHERE team_id = ? AND id IN (`+placeholders(len(ids))+`)`,
+		teamAndIDs(teamID, ids)...)
+	if err != nil {
+		return 0, err
+	}
+
+	n, err := res.RowsAffected()
+
+	return int(n), err
+}
+
+// SetAlertRulesSeverity sets what those of ids that are the team's rules alert
+// from, and returns how many they are. MySQL's count of an UPDATE leaves out
+// a row that already had the value, so they are counted afterwards.
+func (s *Store) SetAlertRulesSeverity(ctx context.Context, teamID uint64, ids []uint64, sev uint8) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+
+	in := placeholders(len(ids))
+	if _, err := s.DB.ExecContext(ctx, `UPDATE alert_rules SET min_severity = ? WHERE team_id = ? AND id IN (`+in+`)`,
+		teamAndIDs(teamID, ids, sev)...); err != nil {
+		return 0, err
+	}
+
+	var n int
+
+	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM alert_rules WHERE team_id = ? AND id IN (`+in+`)`,
+		teamAndIDs(teamID, ids)...).Scan(&n)
+
+	return n, err
 }
 
 // AlertChannels lists a team's channels without their secrets.

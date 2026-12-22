@@ -1,6 +1,6 @@
 {{define "app_dashboard"}}{{$ := .}}
 {{if .Notice}}<div class="toast" id="toast" role="status">{{.Notice}}</div>{{end}}
-{{if .Error}}<p class="err" id="error" role="alert">{{.Error}}</p>{{end}}
+{{/* A refused add says why in the drawer, which covers the page. */}}{{if and .Error (not .PickOpen)}}<p class="err" id="error" role="alert">{{.Error}}</p>{{end}}
 
 {{if .Reveal}}
 <div class="panel open" id="reveal" role="dialog" aria-modal="true" aria-labelledby="reveal-title">
@@ -13,6 +13,25 @@
 </div>
 <div class="df"><a class="bt bt-p" href="?">Done</a></div>
 </div>
+</div>
+{{end}}
+
+{{with .Confirm}}
+<div class="panel open" id="confirm-remove" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+<a class="scrim" href="/app/alerts{{.Query}}" aria-label="Cancel" tabindex="-1"></a>
+<form class="drawer" method="post" action="/app/alerts/bulk{{.Query}}">
+<div class="dh"><h2 id="confirm-title">Remove {{.Count}} alerts?</h2><a class="ib" href="/app/alerts{{.Query}}" aria-label="Cancel">{{icon "x"}}</a></div>
+<div class="db" id="confirm-body">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="action" value="remove">
+<input type="hidden" name="confirm" value="1">
+{{range .IDs}}<input type="hidden" name="id" value="{{.}}">{{end}}
+{{with .Changed}}<p class="err">{{.}}</p>{{end}}
+<ul class="names">{{range .Names}}<li>{{.}}</li>{{end}}</ul>
+{{if .More}}<p class="sub">and {{.More}} more</p>{{end}}
+</div>
+<div class="df"><a class="bt bt-g" href="/app/alerts{{.Query}}" autofocus>Cancel</a><button class="bt bt-d" type="submit">Remove {{.Count}} alerts</button></div>
+</form>
 </div>
 {{end}}
 
@@ -42,6 +61,7 @@
 <section class="pane" aria-labelledby="services-title">
 <div class="pane-h"><h2 id="services-title">Your services</h2>{{if .Alerts}}<a href="/app/alerts" class="help">Manage alerts</a>{{end}}</div>
 {{template "alert-table" dict "D" . "Compact" true}}
+{{with .List}}{{if gt .Total (len .Rows)}}<div class="pane-f"><a href="/app/alerts">See all {{.Total}} alerts</a></div>{{end}}{{end}}
 </section>
 
 {{if .HasSLA}}
@@ -56,7 +76,7 @@
 
 {{/* ------------------------------------------------------------------ alerts */}}
 {{if eq .Section "alerts"}}
-<div class="ph"><div><h1>Alerts</h1><p>We email you when the official status of a service you pick changes. Your plan covers {{.AlertLimit}}.</p></div>
+<div class="ph"><div><h1>Alerts</h1><p>{{with .Delivery}}{{.}} {{end}}Your plan covers {{.AlertLimit}}.</p></div>
 {{if and .HasAlerts .Alerts}}<div class="acts"><a class="bt bt-p" href="#add-alert">{{icon "plus"}}Add alert</a></div>{{end}}</div>
 {{if not .HasAlerts}}
 <section class="pane"><div class="blank"><span class="ic">{{icon "bell"}}</span><h3>Alerts are not available here</h3><p>This server has no alert sender set up.</p></div></section>
@@ -310,7 +330,7 @@
 {{range .Activity}}<tr><td data-l="When" class="sub">{{.When}}</td><td data-l="Who">{{.Who}}</td><td data-l="What">{{.What}}</td><td data-l="Outcome"><span class="pill {{.Pill}}">{{.Outcome}}</span></td></tr>{{end}}
 </tbody></table></div>
 {{else}}<div class="pane-b"><p class="sub">No older activity.</p></div>{{end}}
-{{if or .ActivityNewest .ActivityOlder}}<div class="pane-f"><span></span><span class="chips">{{if .ActivityNewest}}<a class="bt bt-s" href="/app/settings?tab=activity">Newest</a>{{end}}{{if .ActivityOlder}}<a class="bt bt-s" href="{{.ActivityOlder}}">Older</a>{{end}}</span></div>{{end}}
+{{if or .ActivityNewest .ActivityOlder}}<div class="pane-f"><span></span><span class="chips">{{if .ActivityNewest}}<a class="bt bt-s" href="/app/settings?tab=activity">Newest</a>{{end}}{{with .ActivityNewer}}<a class="bt bt-s" href="{{.}}" rel="prev">Newer</a>{{end}}{{if .ActivityOlder}}<a class="bt bt-s" href="{{.ActivityOlder}}">Older</a>{{end}}</span></div>{{end}}
 </section>
 {{end}}
 {{end}}
@@ -318,34 +338,69 @@
 {{if eq .Section "none"}}{{end}}
 {{end}}
 
-{{define "alert-table"}}{{$d := .D}}
-{{if $d.Alerts}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Service</th><th scope="col">Status now</th><th scope="col">Alert from</th>{{if not .Compact}}<th scope="col">Type</th>{{end}}<th scope="col" class="r"><span class="sr">Remove</span></th></tr></thead><tbody>
-{{range $d.Alerts}}<tr><td data-l="Service"><span class="svc">{{.Service}}</span></td>
+{{define "alert-table"}}{{$d := .D}}{{$l := $d.List}}{{$compact := .Compact}}
+{{if $d.Alerts}}
+{{if not $compact}}
+<form class="filters" method="get" action="/app/alerts" role="search" aria-label="Your alerts">
+<div class="fld grow"><label for="alert-q">Search by name</label><input class="in" id="alert-q" type="search" name="q" value="{{$l.Q}}" maxlength="100" autocomplete="off"></div>
+<div class="fld"><label for="alert-status">Status</label><select class="in" id="alert-status" name="status"><option value="">Any status</option>{{range $l.Statuses}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="fld"><label for="alert-category">Category</label><select class="in" id="alert-category" name="category"><option value="">All categories</option>{{range $l.Categories}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<button class="bt bt-s" type="submit">Filter</button>{{if $l.Filtered}}<a class="bt bt-g" href="/app/alerts">Clear</a>{{end}}
+</form>
+{{end}}
+{{if $l.Rows}}
+{{if not $compact}}
+<form class="bulk" id="bulk-form" method="post" action="/app/alerts/bulk{{$l.Query}}" data-total="{{$l.Matching}}">
+<input type="hidden" name="csrf" value="{{$d.CSRF}}">
+<input type="hidden" name="shown" value="{{$l.Matching}}">
+<input type="hidden" name="scope" value="all" id="bulk-scope" disabled>
+{{/* Enter on a checkbox presses the first button, so the first one changes nothing. Disabled would not do: a browser skips it. */}}<button type="submit" name="action" value="keep" hidden tabindex="-1"></button>
+<span class="bulk-n" id="bulk-count" role="status"></span>
+<button class="bt bt-s" type="button" id="bulk-all" hidden>Select all {{$l.Matching}}</button>
+<span class="bulk-acts">
+<label class="sr" for="bulk-sev">Alert from, for the alerts you picked</label><select class="in" id="bulk-sev" name="min_severity">{{range $d.Severities}}<option value="{{.Slug}}">{{.Label}} and worse</option>{{end}}</select>
+<button class="bt bt-s" type="submit" name="action" value="severity">Change “Alert from”</button>
+<button class="bt bt-d" type="submit" name="action" value="remove">Remove selected</button>
+</span>
+</form>
+{{end}}
+<div class="tw"><table class="t st{{if not $compact}} sel{{end}}"><thead><tr>{{if not $compact}}<th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every alert on this page</span></label></th>{{end}}<th scope="col">Service</th><th scope="col">Status now</th><th scope="col">Alert from</th>{{if not $compact}}<th scope="col">Type</th>{{end}}<th scope="col" class="r"><span class="sr">Remove</span></th></tr></thead><tbody>
+{{range $l.Rows}}<tr>{{if not $compact}}<td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select the {{.Kind}} alert for {{.Service}}"></td>{{end}}<td><span class="svc">{{.Service}}</span></td>
 <td data-l="Status now">{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{else}}<span class="sub">Not read</span>{{end}}</td>
-<td data-l="Alert from" class="sub">{{.MinSeverity}} and worse</td>{{if not $.Compact}}<td data-l="Type" class="sub">{{if eq .Kind "drift"}}Model drift{{else}}Status changes{{end}}</td>{{end}}
-<td class="r"><form method="post" action="/app/alerts/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} alert for {{.Service}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
+<td data-l="Alert from" class="sub">{{.MinSeverity}} and worse</td>{{if not $compact}}<td data-l="Type" class="sub">{{if eq .Kind "drift"}}Model drift{{else}}Status changes{{end}}</td>{{end}}
+<td class="r"><form method="post" action="/app/alerts/{{.ID}}/delete{{$l.Query}}" class="inline"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} alert for {{.Service}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
 </tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "bell"}}</span><h3>No alerts yet</h3><p>Pick {{if $d.Limit}}up to {{$d.Limit}}{{else}}the{{end}} services you depend on. We email you when their official status changes.</p><div class="acts"><a class="bt bt-p" href="/app/alerts#add-alert">{{icon "plus"}}Add alert</a></div></div>{{end}}
+{{if not $compact}}<div class="pane-f"><span class="help">{{$l.From}} to {{$l.To}} of {{$l.Matching}}</span>
+{{if gt $l.Pages 1}}<nav class="pages" aria-label="Pages of alerts">{{if $l.Prev}}<a class="bt bt-s" href="{{$l.Prev}}" rel="prev">Previous</a>{{end}}{{range $l.Links}}<a class="bt bt-s" href="{{.URL}}" aria-label="Page {{.N}}"{{if .On}} aria-current="page"{{end}}>{{.N}}</a>{{end}}{{if $l.Next}}<a class="bt bt-s" href="{{$l.Next}}" rel="next">Next</a>{{end}}</nav>{{end}}
+</div>{{end}}
+{{else}}<div class="blank"><h3>No alert matches.</h3><div class="acts"><a class="bt bt-s" href="/app/alerts">Clear the search</a></div></div>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "bell"}}</span><h3>No alerts yet</h3><p>Pick {{if $d.Limit}}up to {{$d.Limit}}{{else}}the{{end}} services you depend on.{{with $d.EmailNote}} {{.}}{{end}}</p><div class="acts"><a class="bt bt-p" href="/app/alerts#add-alert">{{icon "plus"}}Add alert</a></div></div>{{end}}
 {{end}}
 
 {{define "alert-panel"}}
-<div class="panel" id="add-alert" role="dialog" aria-modal="true" aria-labelledby="add-alert-title">
-<a class="scrim" href="#" aria-label="Close" tabindex="-1"></a>
-<form class="drawer" method="post" action="/app/alerts" id="alert-form"{{if .Limit}} data-room="{{.Room}}"{{end}}>
-<div class="dh"><h2 id="add-alert-title">Add alert</h2><a class="ib" href="#" aria-label="Close">{{icon "x"}}</a></div>
+{{$close := "#"}}{{if .PickOpen}}{{$close = "/app/alerts"}}{{with .List}}{{$close = printf "/app/alerts%s" .Query}}{{end}}{{end}}<div class="panel{{if .PickOpen}} open{{end}}" id="add-alert" role="dialog" aria-modal="true" aria-labelledby="add-alert-title">
+<a class="scrim" href="{{$close}}" aria-label="Close" tabindex="-1"></a>
+<form class="drawer" method="post" action="/app/alerts{{with .List}}{{.Query}}{{end}}" id="alert-form"{{if .Limit}} data-room="{{.Room}}"{{end}}>
+<div class="dh"><h2 id="add-alert-title">Add alert</h2><a class="ib" href="{{$close}}" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
+{{if and .PickOpen .Error}}<p class="err" id="pick-error" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
+{{with .EmailNote}}<p class="help">{{.}}</p>{{end}}
 <fieldset class="fld fs"><legend class="lbl">Services</legend>
+<div class="pick-tools" id="pick-tools" hidden>
+<div class="fld"><label for="pick-cat">Category</label><select class="in" id="pick-cat"><option value="">All categories</option>{{range .PickCats}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
+<div class="pick-row"><button class="bt bt-s" type="button" id="pick-all">Select all</button><button class="bt bt-g" type="button" id="pick-clear">Clear</button><span class="help" id="pick-selected" aria-live="polite"></span></div>
+</div>
 <div class="picker"><label class="sr" for="pick-search">Search services</label><input class="in" id="pick-search" type="search" placeholder="Search {{len .Picks}} services" autocomplete="off" hidden>
-<div class="plist">{{range .Picks}}<label class="popt" data-name="{{lower .Name}}"{{if .Drift}} data-drift=""{{end}}><input type="checkbox" name="service" value="{{.Slug}}"{{if .Picked}} checked{{end}}><span class="svc">{{.Name}}</span>{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}</label>
-{{end}}</div></div>
+<div class="plist">{{range .Picks}}<label class="popt" data-name="{{.Terms}}" data-cat="{{.Category}}"{{if .Drift}} data-drift=""{{end}}><input type="checkbox" name="service" value="{{.Slug}}"{{if .Picked}} checked{{end}}><span class="svc">{{.Name}}</span>{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}</label>
+{{end}}</div><p class="help pick-none" id="pick-none" hidden>No service matches.</p></div>
 {{with .Already}}<details class="already"><summary>Already alerting: {{len .}}</summary><p class="help">{{join . ", "}}</p></details>{{end}}
 {{if .Limit}}<span class="help" id="pick-count" aria-live="polite">{{if eq .Room 0}}That is the Free limit. Pro covers every service.{{else}}You can add {{.Room}} more on {{.PlanName}}.{{end}}</span>{{end}}
 </fieldset>
-<label class="tgl"><input type="checkbox" role="switch" name="serious" value="1"><span>Only serious problems</span></label>
-{{if .DriftBox}}<label class="tgl" id="drift-box"><input type="checkbox" name="drift" value="1"><span>Also tell me when a model’s answers change</span></label>{{end}}
+<label class="tgl"><input type="checkbox" role="switch" name="serious" value="1"{{if $.PickSerious}} checked{{end}}><span>Only serious problems</span></label>
+{{if .DriftBox}}<label class="tgl" id="drift-box"><input type="checkbox" name="drift" value="1"{{if .PickDrift}} checked{{end}}><span>Also tell me when a model’s answers change</span></label>{{end}}
 </div>
-<div class="df"><a class="bt bt-g" href="#">Cancel</a><button class="bt bt-p" type="submit">Add alert</button></div>
+<div class="df"><a class="bt bt-g" href="{{$close}}">Cancel</a><button class="bt bt-p" type="submit" id="pick-submit">Add alert</button></div>
 </form>
 </div>
 {{end}}

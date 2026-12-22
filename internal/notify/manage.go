@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"strings"
 	"time"
@@ -24,9 +25,10 @@ const minSecret = 16
 // implements it. Every method takes the team ID and filters on it.
 type ManageRepo interface {
 	AlertRules(ctx context.Context, teamID uint64) ([]store.AlertRule, error)
-	CountAlertServices(ctx context.Context, teamID uint64, except uint32) (int, error)
-	CreateAlertRule(ctx context.Context, r store.AlertRule, now time.Time) (bool, error)
+	CreateAlertRules(ctx context.Context, rules []store.AlertRule, limit int, now time.Time) ([]store.AlertRule, error)
 	DeleteAlertRule(ctx context.Context, teamID, id uint64) (bool, error)
+	DeleteAlertRules(ctx context.Context, teamID uint64, ids []uint64) (int, error)
+	SetAlertRulesSeverity(ctx context.Context, teamID uint64, ids []uint64, sev uint8) (int, error)
 	AlertChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
 	EnabledChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
 	CreateAlertChannel(ctx context.Context, c store.AlertChannel, now time.Time) (uint64, error)
@@ -64,44 +66,81 @@ func (m *Manager) Rules(ctx context.Context, teamID uint64) ([]store.AlertRule, 
 
 // AddRule adds an alert rule, within the plan's allowance.
 func (m *Manager) AddRule(ctx context.Context, in account.RuleInput) error {
-	switch in.Kind {
-	case "":
-		in.Kind = store.RuleStatus
-	case store.RuleStatus:
-	case store.RuleDrift:
-		if err := account.CanUseDriftAlerts(in.Plan); err != nil {
-			return err
-		}
-	default:
-		return httpx.BadRequest("Unknown alert kind.")
-	}
-
-	// Operational and No data are not things to be alerted about.
-	if in.MinSeverity < status.Degraded || in.MinSeverity > status.Major {
-		in.MinSeverity = status.Degraded
-	}
-
-	covered, err := m.repo.CountAlertServices(ctx, in.TeamID, in.ServiceID)
+	added, err := m.AddRules(ctx, []account.RuleInput{in})
 	if err != nil {
 		return err
 	}
 
-	if err := account.CanAddAlert(in.Plan, covered); err != nil {
-		return err
-	}
-
-	created, err := m.repo.CreateAlertRule(ctx, store.AlertRule{
-		TeamID: in.TeamID, UserID: in.UserID, ServiceID: in.ServiceID, Kind: in.Kind, MinSeverity: uint8(in.MinSeverity),
-	}, m.now())
-	if err != nil {
-		return err
-	}
-
-	if !created {
+	if len(added) == 0 {
 		return httpx.BadRequest("You already have that alert.")
 	}
 
 	return nil
+}
+
+// AddRules adds the alerts of one team, kind and severity, as the first of in
+// gives them, in one write. It returns those it added: a service that has the
+// alert is left as it is. A pick past the plan's allowance is refused whole.
+func (m *Manager) AddRules(ctx context.Context, in []account.RuleInput) ([]store.AlertRule, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+
+	kind, sev, plan := in[0].Kind, in[0].MinSeverity, in[0].Plan
+
+	switch kind {
+	case "":
+		kind = store.RuleStatus
+	case store.RuleStatus:
+	case store.RuleDrift:
+		if err := account.CanUseDriftAlerts(plan); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, httpx.BadRequest("Unknown alert kind.")
+	}
+
+	// Operational and No data are not things to be alerted about.
+	if sev < status.Degraded || sev > status.Major {
+		sev = status.Degraded
+	}
+
+	rules := make([]store.AlertRule, len(in))
+	for i, r := range in {
+		rules[i] = store.AlertRule{
+			TeamID: in[0].TeamID, UserID: in[0].UserID, ServiceID: r.ServiceID, Kind: kind, MinSeverity: uint8(sev),
+		}
+	}
+
+	// The store counts and inserts under a lock on the team, so two requests
+	// at once cannot pass the limit between them.
+	added, err := m.repo.CreateAlertRules(ctx, rules, account.LimitsFor(plan).MaxAlertServices, m.now())
+
+	var over *store.AlertLimitError
+	if errors.As(err, &over) {
+		if len(rules) == 1 {
+			return nil, account.CanAddAlert(plan, over.Covered)
+		}
+
+		return nil, account.CanAddAlerts(plan, over.Covered, over.Adding)
+	}
+
+	return added, err
+}
+
+// DeleteRules removes those of ids that are the team's rules.
+func (m *Manager) DeleteRules(ctx context.Context, teamID uint64, ids []uint64) (int, error) {
+	return m.repo.DeleteAlertRules(ctx, teamID, ids)
+}
+
+// SetRuleSeverity changes what those of ids that are the team's rules alert
+// from, and says how many they are.
+func (m *Manager) SetRuleSeverity(ctx context.Context, teamID uint64, ids []uint64, sev status.Status) (int, error) {
+	if sev < status.Degraded || sev > status.Major {
+		return 0, httpx.BadRequest("Choose what to be alerted from.")
+	}
+
+	return m.repo.SetAlertRulesSeverity(ctx, teamID, ids, uint8(sev))
 }
 
 // DeleteRule removes one of the team's rules.
