@@ -39,7 +39,7 @@
   product: LangSmith
   category: agents
   aliases: [lang-smith, langchain]
-  official: { format: incidentio, url: "https://global.status.smith.langchain.com/gcp-us/api/v1/summary", page: "https://status.smith.langchain.com" }
+  official: { format: incidentio, url: "https://global.status.smith.langchain.com/gcp-us/api/v1/summary", page: "https://status.smith.langchain.com", covers: "the GCP US region only" }
   http:
     - { name: API, url: "https://api.smith.langchain.com/ok" }
 

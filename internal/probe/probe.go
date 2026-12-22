@@ -55,6 +55,12 @@ const (
 	OfficialUnknown     = "unknown"
 )
 
+// The vendor's marks of OfficialState.IncidentImpact.
+const (
+	ImpactMinor  = "minor"
+	ImpactHigher = "higher"
+)
+
 // OfficialState is what a vendor status page says right now.
 type OfficialState struct {
 	State           string    // one of the Official* constants
@@ -65,6 +71,14 @@ type OfficialState struct {
 	// files an incident per model (catalog per_model_incidents), taken from
 	// its title. Empty when the title names no one model.
 	IncidentModel string
+	// IncidentImpact is the vendor's own mark of how bad the incidents it
+	// holds open are: ImpactMinor when every one is marked at its lowest,
+	// ImpactHigher when one is marked above that, and empty when the format
+	// or the page gives no mark.
+	IncidentImpact string
+	// IncidentParts is the parts of the page those incidents name, in the
+	// page's own words, one to a line. Empty when they name none.
+	IncidentParts string
 
 	// Other is the latest unresolved incident on a product of the page that
 	// is not this service: it names components and none is on the catalog's

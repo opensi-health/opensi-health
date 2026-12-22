@@ -95,7 +95,4 @@ func (w *Web) registerHubs(app *gofr.App) {
 	for _, h := range hubs {
 		app.GET(h.Path, w.hubPage(h))
 	}
-
-	// /report is the reports' address said in the singular.
-	app.GET("/report", func(ctx *gofr.Context) (any, error) { return w.moved(ctx, "/reports") })
 }

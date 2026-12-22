@@ -5,8 +5,14 @@
 <section class="flex max-w-col-xl flex-col gap-3">
 <h1 class="m-0 font-head text-d1 font-medium leading-display tracking-display">{{tie $d.Heading}}</h1>
 <p class="m-0 text-lg leading-relaxed text-ink-3">{{$d.Lede}}</p>
-{{with $d.Query}}<p class="notice notice-warn m-0" role="status"><span>No service matches “{{.}}”. Check the spelling, pick one from the list below, or <a href="#suggest" class="text-degraded-fg underline hover:text-degraded-fg">tell us which one is missing</a>.</span></p>{{end}}
+{{with $d.Query}}{{if not $d.Matches}}<p class="notice notice-warn m-0" role="status"><span>No service matches “{{.}}”. Check the spelling, pick one from the list below, or <a href="#suggest" class="text-degraded-fg underline hover:text-degraded-fg">tell us which one is missing</a>.</span></p>{{end}}{{end}}
 </section>
+{{if $d.Matches}}<section id="matches" class="flex flex-col gap-3" aria-labelledby="matches-h">
+<h2 id="matches-h" class="h2">Services that match “{{$d.Query}}”</h2>
+<div class="cols-list-wide grid gap-3">
+{{range $d.Matches}}{{template "service-row" .}}{{end}}
+</div>
+</section>{{end}}
 
 <section class="flex flex-col gap-4">
 <form method="get" action="/tools" role="search" class="m-0 flex max-w-col-md gap-2.5">

@@ -117,8 +117,8 @@ func TestStatusDaysAreTheWorstIncidentOfEachDay(t *testing.T) {
 }
 
 // Every status page of a service with a status has the history card, in the
-// same place, with the same legend. Its heading says what the bars are: our
-// uptime, or the provider's own page.
+// same place, with the same legend. Its heading says what the bars are: a
+// status for each day, whether the days are ours or the provider's page's.
 func TestEveryStatusPageHasTheHistoryCard(t *testing.T) {
 	w, now := seoSiteFrom(t, fixture{unmeasured: []string{"openai"}})
 	s := w.Engine.Snapshot().Public()
@@ -134,19 +134,16 @@ func TestEveryStatusPageHasTheHistoryCard(t *testing.T) {
 		body := page(t, w, path)
 		card, heading, bars := historyIn(t, path, body)
 
-		var what string
+		what, kind := "Status by day", "ours"
 
 		n := len(KnownDays(v.Days))
 
-		switch {
-		case officialOnly(v):
-			what = "Status by day"
+		if officialOnly(v) {
+			kind = "official"
 			n = int(now.Truncate(24*time.Hour).Sub(watchedSince(s).Truncate(24*time.Hour))/(24*time.Hour)) + 1
-		default:
-			what = "Uptime"
 		}
 
-		seen[what]++
+		seen[kind]++
 
 		if want := what + " · " + DaySpan(n); heading != want || len(bars) != n {
 			t.Errorf("%s: the card is headed %q with %d bars, want %q with %d", path, heading, len(bars), want, n)
@@ -175,9 +172,9 @@ func TestEveryStatusPageHasTheHistoryCard(t *testing.T) {
 		}
 	}
 
-	for _, what := range []string{"Uptime", "Status by day"} {
-		if seen[what] == 0 {
-			t.Fatalf("the fixture has no %q page: %v", what, seen)
+	for _, kind := range []string{"ours", "official"} {
+		if seen[kind] == 0 {
+			t.Fatalf("the fixture has no %q page: %v", kind, seen)
 		}
 	}
 }

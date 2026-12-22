@@ -418,7 +418,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 			lede = fmt.Sprintf("Every %s outage and slowdown we recorded in %s: when it started, how long it lasted, how bad it got, and whether we saw it before the official status page. %s",
 				name, o.Span, closing)
 
-			severity := strings.ToLower(last.Severity.Label())
+			severity := strings.ToLower(last.SeverityWord())
 
 			switch {
 			case apartStart(last) && last.Open():
@@ -702,7 +702,7 @@ func (w *Web) latency(ctx *gofr.Context) (any, error) {
 			return "", nil, httpx.NotFound("We have no first-token measurements for " + v.Def.Name + ".")
 		}
 
-		name := v.Def.Name
+		name := v.Def.CallsName()
 
 		fastest := rows[0]
 		for _, r := range rows {
@@ -1045,6 +1045,8 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 		incidents := "no incidents"
 		if row.Incidents > 0 {
 			incidents = fmt.Sprintf("%d %s", row.Incidents, plural(row.Incidents, "incident", "incidents"))
+		} else if row.Minor > 0 {
+			incidents = Count(row.Minor, "minor incident", "minor incidents")
 		}
 
 		links := w.familyLinks(p.S, v, p.Now)

@@ -91,11 +91,14 @@ type Signal struct {
 
 // ServiceJSON is a service as the API returns it.
 type ServiceJSON struct {
-	Slug     string  `json:"slug"`
-	Name     string  `json:"name"`
-	Category string  `json:"category"`
-	Status   string  `json:"status"`
-	Source   string  `json:"source"`
+	Slug     string `json:"slug"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+	Status   string `json:"status"`
+	Source   string `json:"source"`
+	// Covers says which part of the service its official status page reports,
+	// when that is not all of it.
+	Covers   string  `json:"covers,omitempty"`
 	Measured *Signal `json:"measured,omitempty"`
 	Official *Signal `json:"official,omitempty"`
 	Reports  struct {
@@ -161,8 +164,10 @@ type IncidentJSON struct {
 	Sample             bool       `json:"sample_data,omitempty"`
 	// OtherProduct marks an incident of another product on the provider's
 	// status page: listed, never counted against the service.
-	OtherProduct bool   `json:"other_product,omitempty"`
-	URL          string `json:"url"`
+	OtherProduct bool `json:"other_product,omitempty"`
+	// VendorMinor marks an incident the provider itself marks minor.
+	VendorMinor bool   `json:"vendor_minor,omitempty"`
+	URL         string `json:"url"`
 }
 
 // What a service's uptime figures were measured with (I28).
@@ -187,6 +192,10 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 		Slug: v.Def.Slug, Name: v.Def.Name, Category: string(v.Def.Category), Status: v.Status.Slug(),
 		Source: v.Source, Sample: v.Sample, URL: a.BaseURL + "/status/" + v.Def.Slug,
 	}
+	if o := v.Def.Official; o != nil {
+		out.Covers = o.Covers
+	}
+
 	out.Reports.LastHour, out.Reports.Spike = v.Crowd.LastHour, v.Crowd.Spike
 
 	if v.HasM || v.Measured.Slug() != "no-data" {
@@ -284,7 +293,7 @@ func (a *API) incidentJSON(inc *incident.Incident) IncidentJSON {
 		FirstSeenAt: inc.StartedAt, AlreadyOpen: inc.Detail.AlreadyOpen,
 		LongRunning: inc.Detail.LongRunning, LongRegions: inc.Detail.LongRegions,
 		MinSuccess: inc.Detail.MinSuccess, PeakReportsPerHour: inc.Detail.PeakReports, Sample: inc.Detail.Sample,
-		OtherProduct: inc.Detail.Other != "", URL: fmt.Sprintf("%s/incidents/%d", a.BaseURL, inc.ID),
+		OtherProduct: inc.Detail.Other != "", VendorMinor: inc.Minor(), URL: fmt.Sprintf("%s/incidents/%d", a.BaseURL, inc.ID),
 	}
 
 	if !inc.Open() {

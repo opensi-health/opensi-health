@@ -508,7 +508,7 @@ func TestTheEmbeddedCatalogHasOneServicePerProvider(t *testing.T) {
 	for slug, want := range map[string]struct{ provider, name, full string }{
 		"chatgpt":    {"openai", "ChatGPT", "OpenAI · ChatGPT"},
 		"claude":     {"anthropic", "Claude", "Anthropic · Claude"},
-		"gemini":     {"gemini-api", "Gemini", "Google Gemini"},
+		"gemini":     {"gemini-api", "Gemini", "Gemini app"},
 		"perplexity": {"perplexity-api", "Perplexity", "Perplexity"},
 	} {
 		if c.Service(slug) != nil {

@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
@@ -50,6 +51,10 @@ type Observation struct {
 	// OfficialModel is the one model the vendor's incident is about, on a
 	// page that files an incident per model.
 	OfficialModel string
+	// OfficialImpact is the vendor's own mark of it (probe.OfficialState).
+	OfficialImpact string
+	// OfficialParts is the parts the page names on it, one to a line.
+	OfficialParts string
 	// What the vendor's page says about the incident it closed last: its
 	// title and its own end time. Zero when the page has said nothing.
 	OfficialResolved      time.Time
@@ -339,6 +344,11 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		inc.Detail.Source = SourceOfficial
 		inc.Detail.OfficialTitle = titled(o.OfficialTitle)
 		inc.Detail.Model = o.OfficialModel
+		inc.Detail.Impact = o.OfficialImpact
+		inc.Detail.Parts = lines(o.OfficialParts)
+		if inc.Detail.Impact == "" {
+			inc.Detail.Impact = ImpactUnmarked
+		}
 	}
 
 	if o.Other != "" {
@@ -417,6 +427,23 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 	return Event{Kind: Opened, At: now, Incident: clone(inc)}
 }
 
+// mark keeps the highest mark the vendor gave an open incident, and reports
+// whether it changed. A problem that our own checks see is more than the
+// vendor's minor one. An incident stored without a mark takes none.
+func mark(inc *Incident, o Observation) bool {
+	was := inc.Detail.Impact
+
+	switch {
+	case was == "" || was == probe.ImpactHigher:
+	case o.Status.Bad() && o.Source != SourceOfficial, o.OfficialBad && o.OfficialImpact == probe.ImpactHigher:
+		inc.Detail.Impact = probe.ImpactHigher
+	case o.OfficialBad && o.OfficialImpact == probe.ImpactMinor:
+		inc.Detail.Impact = probe.ImpactMinor
+	}
+
+	return inc.Detail.Impact != was
+}
+
 func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Event {
 	inc := s.open
 
@@ -442,7 +469,15 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 		inc.Detail.Model = o.OfficialModel
 	}
 
+	if inc.FromOfficial() && o.OfficialBad {
+		inc.Detail.Parts = union(inc.Detail.Parts, lines(o.OfficialParts))
+	}
+
 	var events []Event
+
+	if mark(inc, o) {
+		events = append(events, Event{Kind: Updated, At: now, Incident: clone(inc)})
+	}
 
 	switch {
 	case o.Status.Bad():
@@ -886,6 +921,11 @@ func capitalise(s string) string {
 	return string(unicode.ToUpper(r)) + s[n:]
 }
 
+// lines is the lines of s that hold something.
+func lines(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == '\n' })
+}
+
 func union(a, b []string) []string {
 	seen := map[string]bool{}
 	for _, x := range a {
@@ -909,6 +949,7 @@ func clone(i *Incident) Incident {
 	c.Detail.Regions = append([]string(nil), i.Detail.Regions...)
 	c.Detail.Timeline = append([]Entry(nil), i.Detail.Timeline...)
 	c.Detail.Series = append([]Point(nil), i.Detail.Series...)
+	c.Detail.Parts = append([]string(nil), i.Detail.Parts...)
 
 	return c
 }

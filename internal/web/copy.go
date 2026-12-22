@@ -323,8 +323,8 @@ func namedFrom(n *catalog.Named, v *engine.Service) string {
 
 	// A product the provider's name holds is not "its app" in so many words.
 	switch {
-	case strings.EqualFold(owner, n.Name):
-		lead = ""
+	case strings.EqualFold(owner, n.Name), strings.EqualFold(owner, n.Name+" app"):
+		lead, owner = "", theName(owner)
 	case strings.Contains(strings.ToLower(owner), strings.ToLower(n.Name)):
 		lead = n.Name + " is part of " + owner + ". "
 	}
@@ -343,6 +343,10 @@ func namedFrom(n *catalog.Named, v *engine.Service) string {
 		from = ", from our real calls to its API through " + v.MeasuredVia
 	default:
 		from = ", from our real calls to its API"
+	}
+
+	if e := v.Def.Excludes(); e != nil && e.Called && v.Source == engine.SourceMeasured {
+		from = strings.Replace(from, "its API", theName(e.Name), 1)
 	}
 
 	return lead + "This is " + owner + "’s status" + from + "."
@@ -905,6 +909,9 @@ func homeFAQ(s *engine.Snapshot, cost *config.Cost, today string) []QA {
 // app has no API key to check. app says the page asks about a provider's
 // app (a named alias), whatever the category of the provider's service.
 func isDownSteps(v *engine.Service, app bool) []string {
+	// A service whose own page is an app's ("Gemini app") is advised as one.
+	app = app || v.Def.CallsName() != v.Def.Name
+
 	if !app && platform(v) {
 		return platformSteps(v)
 	}

@@ -852,7 +852,7 @@ func TestStatusPageNamesItsSections(t *testing.T) {
 	}
 
 	body := page(t, w, "/status/openai")
-	for id, heading := range map[string]string{"uptime": "Uptime", "latency": "Latency and performance", "outages": "Outages and incidents"} {
+	for id, heading := range map[string]string{"uptime": "Status by day", "latency": "Latency and performance", "outages": "Outages and incidents"} {
 		if !regexp.MustCompile(`(?s)<h2[^>]*>\s*`+heading).MatchString(body) || !strings.Contains(body, ` id="`+id+`"`) {
 			t.Errorf("/status/openai has no %q section with id %q", heading, id)
 		}

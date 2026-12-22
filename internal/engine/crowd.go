@@ -50,6 +50,22 @@ func (c *Crowd) Add(service uint32, n uint32, t time.Time) {
 	c.dirty[service][k] = true
 }
 
+// Remove takes back one report counted at time t. A bucket never goes below
+// nothing, and the change is stored like any other.
+func (c *Crowd) Remove(service uint32, t time.Time) {
+	k := t.UTC().Truncate(CrowdBucket).Unix()
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.buckets[service][k] == 0 {
+		return
+	}
+
+	c.buckets[service][k]--
+	c.dirty[service][k] = true
+}
+
 // Load puts a stored bucket in place without marking it dirty.
 func (c *Crowd) Load(service uint32, bucket time.Time, n uint32) {
 	c.mu.Lock()

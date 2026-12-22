@@ -185,7 +185,9 @@ type IncidentOut struct {
 	Service  string `json:"service"`
 	Name     string `json:"name"`
 	Severity string `json:"severity"`
-	Open     bool   `json:"open"`
+	// VendorMinor marks an incident the provider itself marks minor.
+	VendorMinor bool `json:"vendor_minor,omitempty"`
+	Open        bool `json:"open"`
 	// StartedAt is the provider's start of an incident that was already open
 	// when we started watching (or of a long-running event), when it gives
 	// one. FirstSeenAt is always our own first reading of it.
@@ -221,8 +223,9 @@ func find(snap *engine.Snapshot, name string) (*engine.Service, string) {
 	}
 
 	for _, v := range snap.Services {
+		// Found by its name: no other address was asked about.
 		if strings.EqualFold(v.Def.Name, q) || strings.EqualFold(v.Def.ShortName(), q) {
-			return v, v.Def.Slug
+			return v, ""
 		}
 
 		for _, n := range v.Def.Also {
@@ -242,6 +245,19 @@ func (s *Server) serviceOut(snap *engine.Snapshot, v *engine.Service, asked stri
 	out := ServiceOut{
 		Slug: v.Def.Slug, Name: v.Def.Name, Category: string(v.Def.Category), Status: v.Status.Slug(),
 		Answer: r.Answer, Source: r.Source, URL: s.BaseURL + "/status/" + v.Def.Slug, Sample: v.Sample,
+	}
+
+	// The address asked about a product the official page leaves out: nothing
+	// of the service's is said of it.
+	if r.Unseen {
+		return ServiceOut{
+			Slug: v.Def.Slug, Name: r.Name, Category: string(v.Def.Category), Status: r.Status.Slug(),
+			Answer: r.Answer, Detail: r.Detail, URL: s.BaseURL + "/is-" + asked + "-down", OfficialURL: v.Def.OfficialPage(),
+		}
+	}
+
+	if asked != "" {
+		out.Name, out.Status = r.Name, r.Status.Slug()
 	}
 
 	if v.LongRunning != nil {
@@ -289,7 +305,7 @@ func (s *Server) incidentOut(snap *engine.Snapshot, inc *incident.Incident, now 
 	out := IncidentOut{
 		FirstSeenAt: inc.StartedAt, AlreadyOpen: inc.Detail.AlreadyOpen,
 		LongRunning: inc.Detail.LongRunning, LongRegions: inc.Detail.LongRegions,
-		ID: inc.ID, Service: inc.Service, Name: inc.ServiceName, Severity: inc.Severity.Slug(), Open: inc.Open(),
+		ID: inc.ID, Service: inc.Service, Name: inc.ServiceName, Severity: inc.Severity.Slug(), Open: inc.Open(), VendorMinor: inc.Minor(),
 		StartedAt: started, From: "our checks", Summary: web.Summary(inc, now),
 		URL: fmt.Sprintf("%s/incidents/%d", s.BaseURL, inc.ID), Sample: inc.Detail.Sample,
 	}
@@ -581,7 +597,7 @@ func (s *Server) getIncidents(raw json.RawMessage) toolResult {
 			started += " (the provider's time; already open when we started watching)"
 		}
 
-		fmt.Fprintf(&b, "- %s, %s, %s, %s, %s: %s %s\n", o.Name, inc.Severity.Label(),
+		fmt.Fprintf(&b, "- %s, %s, %s, %s, %s: %s %s\n", o.Name, inc.SeverityWord(),
 			started, state, from, o.Summary, o.URL)
 	}
 

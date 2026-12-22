@@ -91,7 +91,9 @@ func TestI40TheStripAndTheFigureCountTheSameDays(t *testing.T) {
 		t.Errorf("the strip shows %d days and the figure says %d, want 67 and 67", len(h.Days), FigureDays(days))
 	}
 
-	if h.What != reachTitle {
+	// The strip is coloured by each day's status, so it is titled as that;
+	// the figure beside it says what was checked.
+	if h.What != "Status by day" {
 		t.Errorf("the strip of endpoint checks is called %q", h.What)
 	}
 

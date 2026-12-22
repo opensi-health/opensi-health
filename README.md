@@ -88,7 +88,7 @@ Each badge is an image you can copy into your own README; the snippet is on each
 
 [![OpenAI status](https://opensi.health/badge/openai.svg)](https://opensi.health/status/openai)
 [![Anthropic status](https://opensi.health/badge/anthropic.svg)](https://opensi.health/status/anthropic)
-[![Google Gemini status](https://opensi.health/badge/gemini-api.svg)](https://opensi.health/status/gemini-api)
+[![Gemini app status](https://opensi.health/badge/gemini-api.svg)](https://opensi.health/status/gemini-api)
 [![Azure OpenAI status](https://opensi.health/badge/azure-openai.svg)](https://opensi.health/status/azure-openai)
 [![AWS Bedrock status](https://opensi.health/badge/bedrock.svg)](https://opensi.health/status/bedrock)
 [![Mistral AI status](https://opensi.health/badge/mistral.svg)](https://opensi.health/status/mistral)

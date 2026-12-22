@@ -21,7 +21,7 @@ type dayBar struct {
 // history is the card of a status page that shows one bar per day.
 type history struct {
 	ID   string // the section's id, which the in-page nav links to
-	What string // what the bars are: "Uptime", "API endpoint answered" or "Status by day"
+	What string // what the bars are
 	Days []dayBar
 }
 
@@ -62,7 +62,9 @@ func historyOf(s *engine.Snapshot, v *engine.Service, now time.Time) *history {
 	}
 
 	if len(days) > 0 {
-		h := &history{ID: "uptime", What: figureTitle(v), Days: make([]dayBar, 0, len(days))}
+		// The bars are coloured by each day's status, which incidents set, not
+		// by the figure beside them.
+		h := &history{ID: "uptime", What: "Status by day", Days: make([]dayBar, 0, len(days))}
 
 		for _, d := range days {
 			h.Days = append(h.Days, dayBar{Date: d.Date, Status: d.Status, Tip: d.Tip})
@@ -112,6 +114,7 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 			worst   status.Status
 			total   time.Duration
 			already bool
+			minor   bool
 		)
 
 		for _, inc := range incs {
@@ -125,6 +128,11 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 			}
 
 			if !start.Before(next) || !end.After(d) {
+				continue
+			}
+
+			if inc.Minor() {
+				minor = true
 				continue
 			}
 
@@ -157,6 +165,10 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 			if already {
 				bar.Tip = d.Format("2 Jan") + ": " + strings.ToLower(worst.Label()) + ", " + alreadyOpenNote
 			}
+		}
+
+		if minor && !worst.Bad() {
+			bar.Tip = d.Format("2 Jan") + ": " + engine.MinorTip
 		}
 
 		out = append(out, bar)

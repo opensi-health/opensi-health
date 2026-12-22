@@ -62,9 +62,9 @@
 # this id, never by name ("Gemini Admin Console" is another product). Every
 # link to it says that it covers the Gemini app, not the API.
 - slug: gemini-api
-  name: Google Gemini
-  short: Gemini API
-  product: Gemini API and the Gemini app
+  name: Gemini app
+  short: Gemini app
+  product: Gemini app
   category: llm-api
   aliases: [google-gemini, google-ai, google-ai-studio, gemini-app, google-gemini-app, bard]
   also:
@@ -75,6 +75,9 @@
     page: "https://www.google.com/appsstatus/dashboard/"
     owner: Google Workspace
     covers: "the Gemini app, not the Gemini API"
+    # These addresses ask about the API. It answers from our own checks when
+    # they run, and else says that its status cannot be seen.
+    excludes: { name: "Gemini API", slugs: [gemini-api, google-ai-studio], called: true, see: gemini }
   monitors:
     - kind: llm.gemini
       base_url: "https://generativelanguage.googleapis.com/v1beta"
@@ -91,7 +94,7 @@
   product: Azure OpenAI Service
   category: llm-api
   aliases: [azure-open-ai, azure-ai]
-  official: { format: rss, url: "https://azure.status.microsoft/en-us/status/feed/", page: "https://azure.status.microsoft/en-us/status", owner: Microsoft Azure }
+  official: { format: rss, url: "https://azure.status.microsoft/en-us/status/feed/", page: "https://azure.status.microsoft/en-us/status", owner: Microsoft Azure, covers: "all of Microsoft Azure, not only Azure OpenAI" }
   monitors:
     - kind: llm.openai
       base_url_env: AZURE_OPENAI_ENDPOINT
@@ -107,7 +110,7 @@
   product: Amazon Bedrock
   category: llm-api
   aliases: [aws-bedrock, amazon-bedrock]
-  official: { format: rss, url: "https://status.aws.amazon.com/rss/bedrock-us-east-1.rss", page: "https://health.aws.amazon.com/health/status" }
+  official: { format: rss, url: "https://status.aws.amazon.com/rss/bedrock-us-east-1.rss", page: "https://health.aws.amazon.com/health/status", covers: "Amazon Bedrock in us-east-1 only" }
   monitors:
     - kind: llm.bedrock
       key_env: AWS_ACCESS_KEY_ID
@@ -174,7 +177,12 @@
   also:
     - { slug: grok, name: Grok }
   # status.x.ai is shared with Cursor ("Grok Build"); only "Grok API" is this.
-  official: { format: rss, url: "https://status.x.ai/feed.xml#component=Grok%20API", page: "https://status.x.ai" }
+  official:
+    format: rss
+    url: "https://status.x.ai/feed.xml#component=Grok%20API"
+    page: "https://status.x.ai"
+    covers: "the Grok API, not the Grok app"
+    excludes: { name: "Grok app", slugs: [grok], see: xai }
   monitors:
     - kind: llm.openai
       base_url: "https://api.x.ai/v1"

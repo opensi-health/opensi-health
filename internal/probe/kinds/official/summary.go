@@ -121,6 +121,17 @@ func (i incident) titleWithComponents() string {
 	return firstFew(names) + ": " + i.Name
 }
 
+// addParts adds the components the incident names to parts.
+func (i incident) addParts(parts []string) []string {
+	for _, c := range append(i.Components, i.Affected...) {
+		if c.Name != "" && !containsFold(parts, c.Name) {
+			parts = append(parts, c.Name)
+		}
+	}
+
+	return parts
+}
+
 // impact is the state the incident's own impact word says, "minor" when it
 // gives none.
 func (i incident) impact() string {
@@ -292,6 +303,17 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 			out.OtherTitle, out.OtherStarted, out.OtherState = other.Name, other.started(), other.impact()
 		}
 	}
+
+	var said, parts []string
+
+	for _, i := range open {
+		if i.open() && counts(i) {
+			said = append(said, firstNonEmpty(i.WorstImpact, i.Impact))
+			parts = i.addParts(parts)
+		}
+	}
+
+	out.IncidentImpact, out.IncidentParts = marks(said), strings.Join(parts, "\n")
 
 	if latest, ok := latestOpen(open, counts); ok {
 		out.IncidentTitle, out.IncidentStarted = latest.Name, latest.started()
@@ -470,7 +492,11 @@ func parseInstatus(body []byte) (probe.OfficialState, error) {
 		out.State, out.Description = probe.OfficialUnknown, s.Page.Status
 	}
 
+	var said []string
+
 	for _, inc := range s.ActiveIncidents {
+		said = append(said, inc.Impact)
+		out.IncidentImpact = marks(said)
 		started, _ := time.Parse(time.RFC3339, inc.Started)
 		if out.IncidentTitle == "" || started.After(out.IncidentStarted) {
 			out.IncidentTitle, out.IncidentStarted = inc.Name, started.UTC()

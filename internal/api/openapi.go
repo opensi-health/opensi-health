@@ -112,6 +112,7 @@ func (a *API) Spec() obj {
 					"summary":             obj{"type": "string"}, "min_success": obj{"type": "number"},
 					"peak_reports_per_hour": obj{"type": "integer"}, "url": obj{"type": "string"},
 					"other_product": obj{"type": "boolean", "description": "An incident of another product on the provider's status page; it does not count against the service"},
+					"vendor_minor":  obj{"type": "boolean", "description": "An incident the provider itself marks minor"},
 				}},
 			},
 		},

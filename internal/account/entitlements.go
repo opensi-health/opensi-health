@@ -342,6 +342,24 @@ const (
 	DigestEmailFeature  = "Email alerts as one daily digest"
 )
 
+// DriftAlertsFeature is the card's line about drift alerts. A page shows it
+// only once a model has a drift score (WithoutDriftAlerts).
+const DriftAlertsFeature = "Drift alerts"
+
+// WithoutDriftAlerts is a card's lines without the one about drift alerts,
+// for while there are no drift scores to alert on.
+func WithoutDriftAlerts(features []string) []string {
+	out := make([]string, 0, len(features))
+
+	for _, f := range features {
+		if f != DriftAlertsFeature {
+			out = append(out, f)
+		}
+	}
+
+	return out
+}
+
 // TrialDays is the free trial a paid plan bought through checkout starts
 // with, monthly or yearly alike.
 const TrialDays = 14
@@ -381,11 +399,26 @@ func Catalogue() []Card {
 	}
 }
 
+// EverythingInFree starts the Pro card.
+const EverythingInFree = "Everything in Free, plus"
+
+// ownCallsSuffix ends the card's line about checks of the buyer's own calls.
+const ownCallsSuffix = " of your own calls"
+
+// CancelWords is how a paid plan is cancelled, as the pricing page and the
+// Billing page both say it.
+const CancelWords = "The team owner can cancel under Billing in the dashboard, with Manage subscription, " +
+	"or you can write to us from the address you signed in with and we cancel within one working day. " +
+	"The plan stays active until the end of the month or year you paid for, and you are not charged again."
+
 // proFeatures is the Pro card: what Pro adds to Free that works today,
-// written from its Limits. Private checks of the buyer's own calls are not
-// on it: the card sells only what a buyer can use the day they pay.
+// written from its Limits. The checks of the buyer's own calls come first.
 func proFeatures() []string {
-	var out []string
+	out := []string{EverythingInFree}
+
+	if n := LimitsFor(Pro).PrivateProbes; n > 0 {
+		out = append(out, quantity(n, "check", "checks")+ownCallsSuffix)
+	}
 
 	for _, f := range allowances(Pro, Free) {
 		if !strings.HasSuffix(f, "private probes") && !strings.HasSuffix(f, "private probe") {
@@ -470,7 +503,7 @@ func allowances(p, above Plan) []string {
 	}
 
 	if l.DriftAlerts && !base.DriftAlerts {
-		out = append(out, "Drift alerts")
+		out = append(out, DriftAlertsFeature)
 	}
 
 	if l.Seats != base.Seats {
