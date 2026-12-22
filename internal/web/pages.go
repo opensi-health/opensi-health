@@ -1160,10 +1160,6 @@ func liveDetail(v *engine.Service, now time.Time) string {
 		return noSourceWhy(v)
 	}
 
-	if why := endless(v); why != "" {
-		return why + " We do not call " + v.Def.Name + "."
-	}
-
 	return "We have no fresh signal for " + v.Def.Name + " at the moment."
 }
 

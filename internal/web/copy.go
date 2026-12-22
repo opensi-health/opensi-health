@@ -261,6 +261,10 @@ func endless(v *engine.Service) string {
 
 // noSourceWhy is the one sentence that says why a service has no status.
 func noSourceWhy(v *engine.Service) string {
+	if why := endless(v); why != "" {
+		return why + " We do not call " + v.Def.Name + "."
+	}
+
 	if page, ok := unreadPage[v.Def.Slug]; ok {
 		return "We don't read " + page + " yet, and we do not call " + v.Def.Name + "."
 	}

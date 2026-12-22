@@ -5,6 +5,70 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.11 (2026-12-23)
+
+This release corrects v0.1.10: what the site, the API, the MCP server and the
+alerts say now goes no further than the source behind it.
+
+### Changed
+
+- **An incident is the provider's own incident.** Each one on a status page is
+  followed by the provider's id, with its own title, severity, start, end and
+  address. A second one opens beside the first. A rename and a corrected
+  start are followed.
+- **The provider's times are the ones shown.** The start is the provider's,
+  with "we first read it at" beside it when ours is later. The end is the
+  notice's own: a component that turns green no longer ends it. Where a page
+  gives no end, the page says that it is our own reading. A start is never
+  later than the first update or the end.
+- **A reopened incident continues** under the same address. The time it was
+  closed is not counted, and an alert says that it is open again.
+- **Two outages are related only when one company's own notice names the
+  other.** Two linked services that are down at the same time are no longer
+  shown as related, on the pages, in 3D, in the API or in MCP. The status,
+  times and incident of a linked service are shown beside a provider only
+  when its own page names that provider as the cause.
+- **A cause that is in doubt is not one.** "Appears to be", "possibly", a
+  question, or a correction in the next sentence names nobody.
+- **"Working" needs our own calls:** at least 100 in 24 hours, all successful.
+  Otherwise the answer is that the provider's status page reports no problem,
+  with the time we read it, or that we could not read it.
+- **A provider's page is quoted**, and then we say what we show it as. Our
+  labels are no longer worded as the provider's, on pages, in the API, in MCP,
+  in alerts or in posts.
+- **No uptime figure from fewer than 100 calls.** A check that runs once a day
+  is called one test call a day.
+- **Search says when we do not track something**, and offers close names only
+  as other services we do track.
+- Alert timing, plan and home page texts say what happens: alerts go out
+  within minutes of the provider posting, and history starts at our first
+  reading.
+- The methodology page explains how a status page's mark becomes our status.
+- "Hugging Face Inference" is now "Hugging Face", as its status page covers
+  the Hub, Git hosting, Spaces and the CDN. Ten more services say what
+  their status page covers.
+- AWS incidents are titled with the event's own summary.
+
+### Added
+
+- `uptime_90d_days` in the API: how many days `uptime_90d` covers.
+
+### Removed
+
+- **`both_in_trouble`** from `GET /api/v1/impact`, `GET /api/v1/impact/{slug}`
+  and the MCP tool `get_impact`. `incident_id`, `incident_started_at`,
+  `upstream_incident_started_at` and `vendor_statement` are sent only for a
+  service whose own page names the provider.
+- **21 of the 66 links between services**, because their source does not
+  support them or could not be opened. Others are narrowed to what their
+  source says. A provider left with no link has no page.
+- **The status of Fireflies**, whose feed never says when an incident ends.
+  Entries that a page titles "Test incident" are no longer read.
+
+### Fixed
+
+- Updates and ends are read from Better Stack pages as those pages give them.
+
 ## v0.1.10 (2026-12-22)
 
 ### Added

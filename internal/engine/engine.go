@@ -971,7 +971,7 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 	v := &Service{
 		Def: s, Status: se.headline, Source: se.source, Measured: se.measured, MeasuredVia: se.via,
 		LiveModels: se.live, Official: se.official, LastCheck: se.last, P95Now: se.p95, Sample: se.sample,
-		Trend: e.slowSvc[s.ID], HasO: s.Official != nil, HasR: b.Cost.Flags.Crowd,
+		Trend: e.slowSvc[s.ID], HasO: s.Official != nil && !s.Official.NoEnds, HasR: b.Cost.Flags.Crowd,
 		Crowd: e.o.Crowd.View(s.ID, now), Failures: e.failures(s.ID, now), Since: e.firstRead(c, s),
 	}
 

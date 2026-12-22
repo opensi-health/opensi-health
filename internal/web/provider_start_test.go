@@ -40,4 +40,9 @@ func TestI105AFeedThatNeverEndsIsSaid(t *testing.T) {
 	if _, official, _ := signalText(v, time.Time{}); !strings.Contains(official, "its feed never says when one ends") {
 		t.Errorf("official = %q", official)
 	}
+
+	// The site has no status source for it, and says so with the reason.
+	if v.HasO = false; !noSource(v) || !strings.Contains(liveDetail(v, time.Time{}), "its feed never says when one ends") {
+		t.Errorf("detail = %q", liveDetail(v, time.Time{}))
+	}
 }
