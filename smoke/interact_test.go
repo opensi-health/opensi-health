@@ -6,6 +6,8 @@ import (
 	"math"
 	"net/url"
 	"os/exec"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -289,6 +291,12 @@ func swap(t *testing.T, p *tab, where, sel, wantLoc, done string) {
 	p.shot(where + " swapped in place")
 }
 
+// groupShownOnAll and tilesPerPage are internal/web's groupShown and perPage.
+const groupShownOnAll, tilesPerPage = 6, 18
+
+// pagerTotal reads how many a paged list holds from its pager, "1–18 of 24".
+var pagerTotal = regexp.MustCompile(`\d+–\d+ of (\d+)<`)
+
 // TestToolsDirectoryFilter: the category chips swap #directory in place.
 func TestToolsDirectoryFilter(t *testing.T) {
 	discover(t)
@@ -296,23 +304,25 @@ func TestToolsDirectoryFilter(t *testing.T) {
 
 	p.see("/tools", p.goTo("/tools"), 200, "Every Super Intelligence service")
 
-	count := `document.querySelectorAll("#directory #live > a").length`
+	// The tiles of #live: on All a few of each category, grouped; on a
+	// category page that category, a page at a time.
+	count := `document.querySelectorAll("#directory #live a[data-service]").length`
 	all := p.num(count)
 
 	// A tile is one service: each names its own, and none is there twice.
-	services := p.num(`new Set([...document.querySelectorAll("#directory #live > a")].map(a => a.dataset.service).filter(s => s && !s.includes(" "))).size`)
+	services := p.num(`new Set([...document.querySelectorAll("#directory #live a[data-service]")].map(a => a.dataset.service).filter(s => s && !s.includes(" "))).size`)
 	if services != all || all == 0 {
 		fatalf(t, "/tools: %v tiles hold %v services, want one service on each tile", all, services)
 	}
 
-	chips := p.str(`[...document.querySelectorAll("#directory .chip")].map(a => a.getAttribute("href")).join(" ")`)
+	chips := p.str(`[...document.querySelectorAll("#directory [aria-label='Category'] .chip")].map(a => a.getAttribute("href")).join(" ")`)
 	hrefs := strings.Fields(chips)
 
 	if len(hrefs) < 3 || hrefs[0] != "/tools" {
 		fatalf(t, "/tools: the category chips are %q, want All plus at least two categories", chips)
 	}
 
-	total, soonTotal := 0.0, 0.0
+	total, soonTotal, grouped := 0.0, 0.0, 0.0
 
 	for _, href := range hrefs[1:] {
 		where := "/tools chip " + href
@@ -322,11 +332,9 @@ func TestToolsDirectoryFilter(t *testing.T) {
 			`document.querySelector('#directory .chip[aria-current="true"]').getAttribute("href") === `+q(href))
 
 		n := p.num(count)
-		if n == 0 || n >= all {
-			failf(t, "%s: shows %v services, want some but fewer than all %v", where, n, all)
+		if n == 0 || n > float64(tilesPerPage) {
+			failf(t, "%s: shows %v services, want some and at most a page of %d", where, n, tilesPerPage)
 		}
-
-		total += n
 
 		// Every card left is of the chosen category. The cards are the
 		// tiles of #live: a provider that is coming soon is listed under
@@ -337,6 +345,16 @@ func TestToolsDirectoryFilter(t *testing.T) {
 		if n != wantCards {
 			failf(t, "%s: the swapped list has %v services, the page loaded directly has %v", where, n, wantCards)
 		}
+
+		// How many the category holds: the pager says, or the one page
+		// shows them all. All shows a few of each.
+		inCat := n
+		if m := pagerTotal.FindStringSubmatch(direct.Body); m != nil {
+			inCat, _ = strconv.ParseFloat(m[1], 64)
+		}
+
+		total += inCat
+		grouped += min(inCat, float64(groupShownOnAll))
 
 		// The group is swapped with the directory, and holds no card.
 		wantSoon := float64(strings.Count(between(direct.Body, `id="live"`, `id="suggest"`), `<a href="/status/`)) - wantCards
@@ -363,12 +381,17 @@ func TestToolsDirectoryFilter(t *testing.T) {
 		p.clean(where)
 	}
 
-	// Every service is in exactly one category: none is lost, none is twice.
-	if total != all {
-		failf(t, "/tools: the categories add up to %v services, All holds %v", total, all)
+	// Every service is in exactly one category, and All shows a few of each.
+	if grouped != all {
+		failf(t, "/tools: All shows %v tiles, want %v: up to %d of each category", all, grouped, groupShownOnAll)
 	}
 
+
 	swap(t, p, "/tools chip All", `#directory .chip[href="/tools"]`, "/tools", count+` === `+fmt.Sprint(all))
+
+	if listed := p.num(`[...document.querySelectorAll("#directory #live section[id^='cat-']")].length`); listed < 3 || total <= all {
+		failf(t, "/tools: %v category sections, %v services in all for %v tiles: All does not group them", listed, total, all)
+	}
 
 	// So is every provider that is coming soon, and there is one to show.
 	if n := p.num(`document.querySelectorAll("#directory #coming-soon a[href^='/status/']").length`); n == 0 || n != soonTotal {
@@ -380,8 +403,8 @@ func TestToolsDirectoryFilter(t *testing.T) {
 	}
 
 	// A card leads to the service.
-	first := p.str(`document.querySelector("#directory #live > a").getAttribute("href")`)
-	p.see("/tools first card", p.clickThrough("/tools first card", `#directory #live > a`), 200, "")
+	first := p.str(`document.querySelector("#directory #live a[data-service]").getAttribute("href")`)
+	p.see("/tools first card", p.clickThrough("/tools first card", `#directory #live a[data-service]`), 200, "")
 
 	if p.location() != first {
 		failf(t, "/tools first card: landed on %s, want %s", p.location(), first)
