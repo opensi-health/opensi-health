@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -48,8 +49,9 @@ type AuditFilter struct {
 }
 
 const (
-	auditInsertSQL = `INSERT INTO audit_log (at, team_id, actor_user_id, action, target_type, target_id, outcome, detail) ` +
-		`VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+	auditInsertHead = `INSERT INTO audit_log (at, team_id, actor_user_id, action, target_type, target_id, outcome, detail) ` +
+		`VALUES`
+	auditInsertSQL = auditInsertHead + ` (?, ?, ?, ?, ?, ?, ?, ?)`
 
 	// The list reads audit_log alone, so that MySQL walks the index in order
 	// and stops at the LIMIT. With users joined in, MySQL 8 collected every
@@ -81,6 +83,16 @@ func (s *Store) InsertAudit(ctx context.Context, r AuditRow) error {
 	return err
 }
 
+// InsertAuditRows appends the rows of one action with one statement.
+func (s *Store) InsertAuditRows(ctx context.Context, rows []AuditRow) error {
+	args := make([]any, 0, 8*len(rows))
+	for _, r := range rows {
+		args = append(args, T(r.At), r.TeamID, r.ActorUserID, r.Action, r.TargetType, r.TargetID, r.Outcome, r.Detail)
+	}
+
+	return s.bulk(ctx, auditInsertHead, `(?, ?, ?, ?, ?, ?, ?, ?)`, ``, args, 8)
+}
+
 // AuditByTeam lists a team's rows, newest first: at most limit of them, and
 // whether there are older ones. actor narrows the list to one member's rows;
 // 0 lists the whole team's. before is the ID of the last row of the page
@@ -109,11 +121,24 @@ func (s *Store) AuditByTeam(ctx context.Context, teamID, actor, before uint64, l
 // AuditSearch is system: the operators' view of every team's rows, newest
 // first, with the same paging as AuditByTeam.
 func (s *Store) AuditSearch(ctx context.Context, f AuditFilter, before uint64, limit int) ([]AuditRow, bool, error) {
-	var (
-		where []string
-		args  []any
-	)
+	where, args := f.conditions()
 
+	if before != 0 {
+		var pos Time
+
+		ok, err := found(s.DB.QueryRowContext(ctx, auditCursorSQL, before).Scan(&pos))
+		if err != nil || !ok {
+			return nil, false, err
+		}
+
+		where, args = append(where, auditAfterSQL), append(args, T(pos.Time), T(pos.Time), before)
+	}
+
+	return s.auditPage(ctx, where, args, limit)
+}
+
+// conditions are the WHERE terms of a filter and their arguments.
+func (f AuditFilter) conditions() (where []string, args []any) {
 	add := func(cond string, arg any) { where, args = append(where, cond), append(args, arg) }
 
 	if f.HasTeam {
@@ -140,18 +165,41 @@ func (s *Store) AuditSearch(ctx context.Context, f AuditFilter, before uint64, l
 		add(`a.at < ?`, T(f.To))
 	}
 
-	if before != 0 {
-		var pos Time
+	return where, args
+}
 
-		ok, err := found(s.DB.QueryRowContext(ctx, auditCursorSQL, before).Scan(&pos))
-		if err != nil || !ok {
-			return nil, false, err
-		}
+// AuditPrev is the cursor of the page before the one that starts after the row
+// before, for a list of this filter with limit rows a page: 0 when that page
+// is the first one. With a team in the filter the cursor row must be its own.
+func (s *Store) AuditPrev(ctx context.Context, f AuditFilter, before uint64, limit int) (uint64, error) {
+	var (
+		pos Time
+		row *sql.Row
+	)
 
-		where, args = append(where, auditAfterSQL), append(args, T(pos.Time), T(pos.Time), before)
+	if f.HasTeam {
+		row = s.DB.QueryRowContext(ctx, auditCursorTeamSQL, before, f.TeamID)
+	} else {
+		row = s.DB.QueryRowContext(ctx, auditCursorSQL, before)
 	}
 
-	return s.auditPage(ctx, where, args, limit)
+	ok, err := found(row.Scan(&pos))
+	if err != nil || !ok {
+		return 0, err
+	}
+
+	// Counting up from the cursor row, itself the last of that page: the row
+	// past its limit rows is the one it follows.
+	where, args := f.conditions()
+	where = append(where, `a.at >= ? AND (a.at > ? OR a.id >= ?)`)
+	args = append(args, T(pos.Time), T(pos.Time), before, limit)
+
+	var prev uint64
+
+	_, err = found(s.DB.QueryRowContext(ctx, `SELECT a.id FROM audit_log a WHERE `+strings.Join(where, ` AND `)+
+		` ORDER BY a.at ASC, a.id ASC LIMIT 1 OFFSET ?`, args...).Scan(&prev))
+
+	return prev, err
 }
 
 // likePrefix turns a literal prefix into a LIKE pattern: the characters LIKE

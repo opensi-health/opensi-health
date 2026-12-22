@@ -846,6 +846,46 @@ type fakeAuditRepo struct {
 	fail error
 	// prunes is the size of every batch PruneAudit removed.
 	prunes []int64
+	// batches is the size of every InsertAuditRows.
+	batches []int
+}
+
+func (f *fakeAuditRepo) InsertAuditRows(ctx context.Context, rows []store.AuditRow) error {
+	for _, r := range rows {
+		if err := f.InsertAudit(ctx, r); err != nil {
+			return err
+		}
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.batches = append(f.batches, len(rows))
+
+	return nil
+}
+
+func (f *fakeAuditRepo) AuditPrev(_ context.Context, q store.AuditFilter, before uint64, limit int) (uint64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	cursor := f.find(before)
+	if cursor == nil || (q.HasTeam && cursor.TeamID != q.TeamID) {
+		return 0, nil
+	}
+
+	rows, _ := f.page(func(r store.AuditRow) bool {
+		return (!q.HasTeam || r.TeamID == q.TeamID) && (!q.HasActor || r.ActorUserID == q.Actor) &&
+			(q.ActionPrefix == "" || strings.HasPrefix(r.Action, q.ActionPrefix)) && (q.Outcome == "" || r.Outcome == q.Outcome)
+	}, nil, len(f.rows))
+
+	// rows is newest first; count up from the cursor row.
+	at := slices.IndexFunc(rows, func(r store.AuditRow) bool { return r.ID == cursor.ID })
+	if at-limit < 0 {
+		return 0, nil
+	}
+
+	return rows[at-limit].ID, nil
 }
 
 func (f *fakeAuditRepo) InsertAudit(ctx context.Context, r store.AuditRow) error {

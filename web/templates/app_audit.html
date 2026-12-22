@@ -10,7 +10,7 @@
 {{range .Rows}}<tr><td data-l="When" class="sub">{{.When}}</td><td data-l="Team" class="mono">{{.Team}}</td><td data-l="Actor">{{.Actor}}</td><td data-l="Action"><span class="mono">{{.Action}}</span><br><span class="sub">{{.What}}</span></td><td data-l="Target" class="mono">{{.Target}}</td><td data-l="Outcome"><span class="pill {{.Pill}}">{{.Outcome}}</span>{{if .Reason}} <span class="mono faint">{{.Reason}}</span>{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{else if not .Error}}<div class="blank"><span class="ic">{{icon "shield"}}</span><h3>{{if .Filtered}}No rows match{{else}}No rows yet{{end}}</h3><p>{{if .Filtered}}Try fewer filters.{{else}}Actions in any team appear here as they happen.{{end}}</p></div>{{end}}
-<div class="pane-f"><span class="help">Since this process started: <span class="mono">{{.Dropped}}</span> refused or failed actions not recorded (flood limit), <span class="mono">{{.Failed}}</span> rows the database did not take.</span>{{if .Older}}<a class="bt bt-s" href="{{.Older}}">Older</a>{{end}}</div>
+<div class="pane-f"><span class="help">Since this process started: <span class="mono">{{.Dropped}}</span> refused or failed actions not recorded (flood limit), <span class="mono">{{.Failed}}</span> rows the database did not take.</span>{{if or .Newer .Older}}<span class="chips">{{if .Newer}}<a class="bt bt-s" href="{{.Newest}}">Newest</a><a class="bt bt-s" href="{{.Newer}}" rel="prev">Newer</a>{{end}}{{if .Older}}<a class="bt bt-s" href="{{.Older}}">Older</a>{{end}}</span>{{end}}</div>
 </section>
 
 <div class="panel" id="filters" role="dialog" aria-modal="true" aria-labelledby="filters-title">

@@ -149,6 +149,25 @@ func CanAddAlert(p Plan, current int) error {
 	return refuse("The %s plan includes alerts for %s. Upgrade to Pro for unlimited alerts.", Name(p), quantity(l.MaxAlertServices, "service", "services"))
 }
 
+// CanAddAlerts reports whether a team with alerts for covered services may
+// add a pick that brings adding new ones. The pick is taken whole or not at
+// all; a pick of one is refused in the words of CanAddAlert.
+func CanAddAlerts(p Plan, covered, adding int) error {
+	lim := LimitsFor(p).MaxAlertServices
+	if lim == Unlimited || covered+adding <= lim {
+		return nil
+	}
+
+	// With no room left, the words of CanAddAlert: there is no number to give.
+	room := lim - covered
+	if room <= 0 {
+		return CanAddAlert(p, covered)
+	}
+
+	return refuse("The %s plan includes alerts for %s. You can add %s. Upgrade to Pro for unlimited alerts.",
+		Name(p), quantity(lim, "service", "services"), quantity(room, "more service", "more services"))
+}
+
 // AlertActive reports whether the rule for a team's position-th service
 // (1-based, oldest first) still fires. After a downgrade the rules stay; the
 // ones beyond the plan's allowance go quiet.

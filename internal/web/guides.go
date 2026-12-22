@@ -201,7 +201,7 @@ func (w *Web) guides(p *Page) []howto {
 				"Enter your email address and press “Email me a sign-in link”. Open the link in the mail to sign in; if nothing happens, press “Sign in”. There is no password.",
 			}, Links: []guideLink{{"Open the sign-in page", "/signin?next=%2Fapp%2Falerts"}}},
 			{needs: alerts, Title: "Pick your services", Text: []string{
-				"On the Alerts page press “Add alert”, tick the services you use and press “Add alert” again. “Only serious problems” keeps to partial and major outages.",
+				"On the Alerts page press “Add alert”, tick the services you use and press the button under the list. “Only serious problems” keeps to partial and major outages.",
 				"The Free plan covers up to " + freeN + " services. Pro covers every service.",
 			}, Links: []guideLink{{"Open your alerts", "/app/alerts"}}},
 			{needs: alerts, Title: "Know when it arrives", Text: []string{

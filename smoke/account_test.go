@@ -288,7 +288,7 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	// Three more would make four: the pick is refused whole.
 	p.refused("/app/alerts Add alert, three more on Free", "/app/alerts", url.Values{"service": more, "min_severity": {"major-outage"}},
-		"The Free plan includes alerts for 3 services. You can add 2 services more.")
+		"The Free plan includes alerts for 3 services. You can add 2 more services.")
 
 	p.goTo("/app/alerts")
 
@@ -315,7 +315,7 @@ func TestFreePlanDashboard(t *testing.T) {
 	p.clean("/app/alerts alert limit", "HTTP 400", "HTTP 403")
 
 	p.goTo("/app/alerts")
-	p.submit("/app/alerts alert row: Remove", `#alerts tbody tr:first-child form button[type="submit"]`, 200)
+	p.submit("/app/alerts alert row: Remove", `#alerts tbody tr form button[aria-label$=`+q("for "+name)+`]`, 200)
 
 	if p.landed() != "/app/alerts" || p.notice() != "Alert removed." || len(p.rows("#alerts")) != 2 {
 		failf(t, "/app/alerts Remove alert: at %s, notice %q, %d rows; want /app/alerts, \"Alert removed.\", 2 rows", p.location(), p.notice(), len(p.rows("#alerts")))

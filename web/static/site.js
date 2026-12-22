@@ -166,7 +166,7 @@ document.querySelectorAll('.combo').forEach(function (box) {
   /* A notice comes as ?msg=…; once shown, the address loses it, so a reload
      does not show it again. */
   if (/[?&]msg=/.test(location.search) && history.replaceState) {
-    var rest = location.search.slice(1).split('&').filter(function (kv) { return kv.split('=')[0] !== 'msg'; }).join('&');
+    var rest = location.search.slice(1).split('&').filter(function (kv) { var k = kv.split('=')[0]; return k !== 'msg' && k !== 'n'; }).join('&');
     history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
   }
 
@@ -179,11 +179,12 @@ document.querySelectorAll('.combo').forEach(function (box) {
   function focusPanel() {
     var p = openPanel();
     if (!p) return;
-    var f = p.querySelector('.drawer input:not([type=hidden]):not([disabled]), .drawer select, .side .nav');
+    var f = p.querySelector('.drawer input[type=search]:not([hidden])') || p.querySelector('.drawer input:not([type=hidden]):not([disabled]), .drawer select, .side .nav');
     if (f) f.focus({ preventScroll: true });
   }
   window.addEventListener('hashchange', focusPanel);
-  focusPanel();
+  /* After the rest of this script, which shows the picker's search box. */
+  setTimeout(focusPanel, 0);
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     var open = document.querySelector('.panel.open');
@@ -191,16 +192,103 @@ document.querySelectorAll('.combo').forEach(function (box) {
     if (openPanel()) history.back();
   });
 
-  /* The alert picker: a search box, and the Free plan's limit kept as you
-     pick. The server checks the limit as well. */
+  /* The alerts table: the header box selects the page, and then offers
+     every alert that matches. Without this each box and the form's buttons
+     work as they are. */
+  (function () {
+    var bulk = document.getElementById('bulk-form');
+    if (!bulk) return;
+    var page = document.getElementById('bulk-page'), allBt = document.getElementById('bulk-all');
+    var scope = document.getElementById('bulk-scope'), says = document.getElementById('bulk-count');
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('input[name=id][form=bulk-form]'));
+    var total = parseInt(bulk.getAttribute('data-total'), 10);
+    function show() {
+      var n = boxes.filter(function (b) { return b.checked; }).length;
+      page.checked = n === boxes.length;
+      page.indeterminate = n > 0 && n < boxes.length;
+      allBt.hidden = !(scope.disabled && n === boxes.length && total > n);
+      says.textContent = !scope.disabled ? 'All ' + total + ' selected' : n ? n + ' selected' : '';
+    }
+    page.hidden = false;
+    page.addEventListener('change', function () {
+      scope.disabled = true;
+      boxes.forEach(function (b) { b.checked = page.checked; });
+      show();
+    });
+    boxes.forEach(function (b) { b.addEventListener('change', function () { scope.disabled = true; show(); }); });
+    /* Enter on a box sends nothing: the ticks stay. */
+    boxes.concat(page).forEach(function (b) {
+      b.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    });
+    allBt.addEventListener('click', function () {
+      scope.disabled = false;
+      show();
+      page.focus();
+    });
+    /* A page come back to keeps its ticks but not what was offered. */
+    window.addEventListener('pageshow', show);
+    show();
+  })();
+
+  /* The alert picker: search, category, select all, and the Free plan's limit
+     kept as you pick. The server checks the limit as well. */
   var form = document.getElementById('alert-form');
   if (!form) return;
   var search = document.getElementById('pick-search'), count = document.getElementById('pick-count');
+  var cat = document.getElementById('pick-cat'), allPick = document.getElementById('pick-all');
+  var clearPick = document.getElementById('pick-clear'), selected = document.getElementById('pick-selected');
+  var submit = document.getElementById('pick-submit'), none = document.getElementById('pick-none');
+  var options = Array.prototype.slice.call(form.querySelectorAll('.popt'));
+  var room = form.hasAttribute('data-room') ? parseInt(form.getAttribute('data-room'), 10) : -1;
   search.hidden = false;
-  search.addEventListener('input', function () {
-    var q = search.value.trim().toLowerCase();
-    form.querySelectorAll('.popt').forEach(function (o) { o.style.display = o.getAttribute('data-name').indexOf(q) >= 0 ? '' : 'none'; });
+  document.getElementById('pick-tools').hidden = false;
+
+  function box(o) { return o.querySelector('input'); }
+  /* What the search and the category show now. A hidden pick stays picked. */
+  function shown() { return options.filter(function (o) { return o.style.display !== 'none'; }); }
+  function picked() { return options.filter(function (o) { return box(o).checked; }).length; }
+
+  function update() {
+    var n = picked();
+    if (room >= 0) {
+      options.forEach(function (o) {
+        var i = box(o), full = !i.checked && n >= room;
+        i.disabled = full;
+        o.toggleAttribute('aria-disabled', full);
+      });
+      count.textContent = n > room ? 'Untick ' + (n - room) + ' to fit the Free limit.' :
+        n === room ? 'That is the Free limit. Pro covers every service.' : 'You can add ' + (room - n) + ' more on Free.';
+    }
+    var list = shown(), filtered = search.value.trim() !== '' || cat.value !== '';
+    var want = list.filter(function (o) { return !box(o).checked; }).length;
+    var tooMany = room >= 0 && want > room - n;
+    allPick.textContent = tooMany ? list.length + ' match, ' + Math.max(room - n, 0) + ' fit' :
+      'Select all ' + list.length + (filtered ? ' shown' : '');
+    allPick.setAttribute('aria-disabled', String(tooMany || want === 0));
+    selected.textContent = n + ' selected';
+    submit.textContent = n > 1 ? 'Add ' + n + ' alerts' : 'Add alert';
+    none.hidden = list.length > 0 || options.length === 0;
+  }
+  function filter() {
+    var q = search.value.trim().toLowerCase(), c = cat.value;
+    options.forEach(function (o) {
+      var on = o.getAttribute('data-name').indexOf(q) >= 0 && (c === '' || o.getAttribute('data-cat') === c);
+      o.style.display = on ? '' : 'none';
+    });
+    update();
+  }
+  search.addEventListener('input', filter);
+  /* Enter in the search box is not "add what is picked". */
+  search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+  cat.addEventListener('change', filter);
+  function tick(list, on) {
+    list.forEach(function (o) { box(o).checked = on; box(o).disabled = false; });
+    form.dispatchEvent(new Event('change'));
+  }
+  allPick.addEventListener('click', function () {
+    if (allPick.getAttribute('aria-disabled') !== 'true') tick(shown(), true);
   });
+  clearPick.addEventListener('click', function () { tick(options, false); });
   /* The drift box shows once a picked service has drift checks. */
   var driftBox = document.getElementById('drift-box');
   if (driftBox) {
@@ -212,17 +300,8 @@ document.querySelectorAll('.combo').forEach(function (box) {
     form.addEventListener('change', showDrift);
     showDrift();
   }
-  var room = form.hasAttribute('data-room') ? parseInt(form.getAttribute('data-room'), 10) : -1;
-  if (room < 0) return;
-  form.addEventListener('change', function () {
-    var picked = form.querySelectorAll('input[name=service]:checked:not([disabled])').length;
-    form.querySelectorAll('input[name=service]:not(:checked)').forEach(function (i) {
-      i.disabled = picked >= room;
-      i.closest('.popt').toggleAttribute('aria-disabled', picked >= room);
-    });
-    count.textContent = picked >= room ? 'That is the Free limit. Pro covers every service.' : 'You can add ' + (room - picked) + ' more on Free.';
-  });
-  form.dispatchEvent(new Event('change'));
+  form.addEventListener('change', update);
+  filter();
 })();
 
 /* The page a sign-in link opens finishes signing in at once: it sends its
