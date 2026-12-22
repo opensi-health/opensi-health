@@ -1,5 +1,28 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}
+{{if $d.Unseen}}
+<main class="mx-auto max-w-col-2xl px-6 page-main">
+<h1 class="m-0 text-center font-head text-h4 font-medium text-ink-3">{{$d.Question}}</h1>
+<p class="m-0 text-center text-sm text-sub">Live Super Intelligence status from OpenSI Health</p>
+<section class="flex flex-col items-center gap-4.5 rounded-panel border border-line bg-surface px-8 py-12 text-center shadow-lift">
+<p class="answer m-0 font-head text-h2 font-medium">{{$d.Answer}}</p>
+<p class="m-0 max-w-col text-lg text-ink-3">{{$d.Detail}}</p>
+<p class="m-0"><a href="{{$d.See}}" class="btn no-underline">Is {{$d.SeeName}} down?</a></p>
+<p class="m-0 text-body"><a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="tap no-underline">{{$v.Def.OfficialLink}} →</a></p>
+</section>
+<section class="flex flex-col gap-3">
+<h2 class="title">Check other services</h2>
+<div class="flex flex-wrap gap-2.5">
+{{range $v.Related}}<a href="/is-{{.Slug}}-down" class="chip">Is {{.DownName}} down?</a>{{end}}
+<a href="/tools" class="tap px-2 text-body no-underline">All Super&nbsp;Intelligence services →</a>
+</div>
+</section>
+<section class="flex flex-col gap-2">
+<h2 class="title">Questions</h2>
+{{template "faq" $d.FAQ}}
+</section>
+</main>
+{{else}}
 <main class="mx-auto max-w-col-2xl px-6 page-main">
 <h1 class="m-0 text-center font-head text-h4 font-medium text-ink-3">Is {{$d.Name}} down right now?</h1>
 <p class="m-0 text-center text-sm text-sub">Live Super Intelligence status from OpenSI Health</p>
@@ -20,6 +43,7 @@
 {{template "sample" $v.Sample}}
 </div>
 </section>
+{{template "named-lines" $d.RunsOn}}
 
 {{/* Directly under the answer: who asks "is it down" wants to hear the next
      time. With alerts live the steps below link to them instead. */}}
@@ -41,7 +65,9 @@
 <span class="text-sm text-sub">Reports per hour from visitors</span>
 </div>
 {{if $d.Reported}}
-<span class="pill pill-lg pill-ok" role="status">Thanks, your report is counted</span>
+<span class="flex flex-wrap items-center gap-2"><span class="pill pill-lg pill-ok" role="status">Thanks, your report is counted</span><form method="post" action="/report/{{$d.Own}}/undo" class="m-0"><button type="submit" class="tap cursor-pointer border-0 bg-transparent text-body text-accent underline">Undo</button></form></span>
+{{else if $d.Undone}}
+<span class="pill pill-lg pill-tint" role="status">Your report is taken back</span>
 {{else}}
 <form method="post" action="/report/{{$d.Own}}" hx-post="/report/{{$d.Own}}" hx-swap="outerHTML" class="m-0">
 <button type="submit" class="btn">I’m having a problem</button>
@@ -60,12 +86,14 @@
 </section>
 {{end}}
 
+{{template "runs-on" $d.RunsOn}}
+
 <section class="frame gap-3.5">
 <h2 class="title">If {{$d.Name}} isn’t working for you</h2>
 <ol class="m-0 flex list-decimal flex-col gap-2.5 pl-5 text-base leading-relaxed text-ink-2">
 {{range $d.Steps}}<li>{{.}}</li>
 {{end}}
-{{if $.Can "alerts"}}<li><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}" class="no-underline">Turn on alerts</a> so you hear the moment it recovers.</li>{{else}}<li>Alerts are coming soon. <a href="/waitlist?feature=alerts&amp;service={{$v.Def.Slug}}" class="no-underline">Join the waitlist</a> and we will send one email when they are ready.</li>{{end}}
+{{if $.Can "alerts"}}<li><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}" class="no-underline">Turn on alerts</a> to hear when it recovers: at once on Slack, Discord or a webhook, and by email once a day on the Free plan.</li>{{else}}<li>Alerts are coming soon. <a href="/waitlist?feature=alerts&amp;service={{$v.Def.Slug}}" class="no-underline">Join the waitlist</a> and we will send one email when they are ready.</li>{{end}}
 </ol>
 <div class="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-body">
 <a href="/status/{{$v.Def.Slug}}" class="tap no-underline">Full {{$v.Def.Name}} status and history →</a>
@@ -80,7 +108,7 @@
 <section class="flex flex-col gap-3">
 <h2 class="title">Check other services</h2>
 <div class="flex flex-wrap gap-2.5">
-{{range $v.Related}}<a href="/is-{{.Slug}}-down" class="chip">Is {{.ShortName}} down?</a>{{end}}
+{{range $v.Related}}<a href="/is-{{.Slug}}-down" class="chip">Is {{.DownName}} down?</a>{{end}}
 <a href="/tools" class="tap px-2 text-body no-underline">All Super&nbsp;Intelligence services →</a>
 </div>
 </section>
@@ -90,4 +118,5 @@
 {{template "faq" $d.FAQ}}
 </section>
 </main>
+{{end}}
 {{end}}

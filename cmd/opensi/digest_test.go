@@ -334,7 +334,11 @@ func TestI42TheWeeklyEmailSaysHowMuchDataAndNoMore(t *testing.T) {
 	console.Detail.OfficialTitle = "Console unavailable"
 	console.Detail.Other = "Anthropic"
 
-	s := &engine.Snapshot{Services: []*engine.Service{anthropic, mistral}, Incidents: []*incident.Incident{console, opus}}
+	// A long-running regional event is in no week's incidents.
+	long := &incident.Incident{ID: 3, Service: "anthropic", ServiceName: "Anthropic", Severity: status.Degraded, StartedAt: start}
+	long.Detail.LongRunning, long.Detail.OfficialTitle = true, "Long-running region"
+
+	s := &engine.Snapshot{Services: []*engine.Service{anthropic, mistral}, Incidents: []*incident.Incident{console, opus, long}}
 
 	f := digestFacts(s, digestFrom, digestTo, false)
 	if f.Days != 7 {
@@ -343,6 +347,10 @@ func TestI42TheWeeklyEmailSaysHowMuchDataAndNoMore(t *testing.T) {
 
 	if f.Lowest == nil || f.Lowest.Service != "Mistral" || f.Lowest.Days != 3 || f.Highest == nil || f.Highest.Days != 7 {
 		t.Fatalf("lowest %+v, highest %+v", f.Lowest, f.Highest)
+	}
+
+	if len(f.Incidents) != 1 {
+		t.Errorf("incidents = %+v, want the one of the service's own", f.Incidents)
 	}
 
 	subject, body := account.DigestText(f, "https://health.example")

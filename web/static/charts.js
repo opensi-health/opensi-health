@@ -56,6 +56,8 @@
     o.head.textContent = d.label[best];
     for (var s = 0; s < o.dots.length; s++) {
       o.dots[s].style.left = x + 'px';
+      // A point below 0 has no data: it draws no dot.
+      o.dots[s].style.display = d.y[s][best] < 0 ? 'none' : '';
       o.dots[s].style.top = (d.y[s][best] * box.height) + 'px';
       o.rows[s].textContent = d.value[s][best];
     }

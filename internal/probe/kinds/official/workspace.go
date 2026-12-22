@@ -59,6 +59,8 @@ func parseWorkspace(body []byte, product string) (probe.OfficialState, error) {
 
 	out := probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents"}
 
+	var said []string
+
 	for _, inc := range list {
 		if !inc.open() {
 			continue
@@ -72,6 +74,9 @@ func parseWorkspace(body []byte, product string) (probe.OfficialState, error) {
 		if !ours {
 			continue
 		}
+
+		said = append(said, inc.StatusImpact)
+		out.IncidentImpact = marks(said)
 
 		if started := inc.started(); out.IncidentTitle == "" || started.After(out.IncidentStarted) {
 			out.IncidentTitle, out.IncidentStarted = workspaceTitle(inc.ExternalDesc), started
@@ -106,41 +111,125 @@ const (
 // in one product or place must not read as the cloud being down, so how bad
 // it is goes by how many products it touches, and its title names them and
 // the places.
-func parseGCloud(body []byte) (probe.OfficialState, error) {
+//
+// An incident open for more than LongRunningAfter, on a few products in named
+// places, is read apart, into the Long* fields.
+func parseGCloud(body []byte, now time.Time) (probe.OfficialState, error) {
 	var list []googleIncident
 
 	if err := json.Unmarshal(body, &list); err != nil {
 		return probe.OfficialState{}, errFormat
 	}
 
-	out := probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents"}
+	var (
+		current, long []googleIncident
+		places        = map[string]time.Time{}
+		wide          = map[string]bool{}
+	)
 
 	for _, inc := range list {
 		if !inc.open() {
 			continue
 		}
 
-		if started := inc.started(); out.IncidentTitle == "" || started.After(out.IncidentStarted) {
-			out.IncidentTitle, out.IncidentStarted = gcloudTitle(inc), started
+		if !inc.longRunning(now) {
+			current = append(current, inc)
+			continue
+		}
+
+		long = append(long, inc)
+
+		disrupted := strings.EqualFold(inc.StatusImpact, "SERVICE_OUTAGE") || strings.EqualFold(inc.StatusImpact, "SERVICE_DISRUPTION")
+
+		for _, l := range inc.Current {
+			seenAt(places, l.Title, inc.started())
+
+			if disrupted {
+				wide[l.Title] = true
+			}
+		}
+	}
+
+	if len(wide) >= awsMajorRegions {
+		current, long = append(current, long...), nil
+	}
+
+	out := probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents"}
+
+	if len(current) > 0 {
+		out.State, out.IncidentTitle, out.IncidentStarted = gcloudSummary(current)
+
+		var said []string
+		for _, inc := range current {
+			said = append(said, inc.StatusImpact)
+		}
+
+		out.IncidentImpact = marks(said)
+		out.Description = out.IncidentTitle
+	}
+
+	if len(long) > 0 {
+		out.LongState, out.LongTitle, out.LongStarted = gcloudSummary(long)
+		out.LongRegions = longRegions(places)
+
+		if len(current) == 0 {
+			out.Description = "No other open incidents"
+		}
+
+		if n := len(long) - 1; n > 0 {
+			more := " (and 1 more event)"
+			if n > 1 {
+				more = " (and " + strconv.Itoa(n) + " more events)"
+			}
+
+			out.LongTitle = clip(out.LongTitle, titleLimit-len(more)) + more
+		}
+	}
+
+	return out, nil
+}
+
+// longRunning reports whether an open incident is a long-running regional
+// one: older than LongRunningAfter, on fewer products than a disruption of
+// the cloud, and in places that are all named.
+func (i googleIncident) longRunning(now time.Time) bool {
+	if !isOld(i.started(), now) || len(i.Current) == 0 || len(i.Affected) >= gcloudPartialDisruption {
+		return false
+	}
+
+	for _, l := range i.Current {
+		name := strings.ToLower(strings.TrimSpace(l.Title))
+		if name == "global" || strings.HasPrefix(name, "multi-region") {
+			return false
+		}
+	}
+
+	return true
+}
+
+// gcloudSummary is the state, the title and the start of a set of open
+// incidents: the worst of their states, the title and start of the newest.
+func gcloudSummary(list []googleIncident) (state, title string, started time.Time) {
+	state = probe.OfficialOperational
+
+	for _, inc := range list {
+		if at := inc.started(); title == "" || at.After(started) {
+			title, started = gcloudTitle(inc), at
 		}
 
 		impact, n := strings.ToUpper(inc.StatusImpact), len(inc.Affected)
 
 		switch {
 		case impact == "SERVICE_OUTAGE" && n >= gcloudMajorOutage:
-			out.State = worse(out.State, probe.OfficialMajor)
+			state = worse(state, probe.OfficialMajor)
 		case impact == "SERVICE_OUTAGE", impact == "SERVICE_DISRUPTION" && n >= gcloudPartialDisruption:
-			out.State = worse(out.State, probe.OfficialPartial)
+			state = worse(state, probe.OfficialPartial)
 		default:
-			out.State = worse(out.State, probe.OfficialDegraded)
+			state = worse(state, probe.OfficialDegraded)
 		}
 	}
 
-	if out.IncidentTitle != "" {
-		out.Description = out.IncidentTitle
-	}
-
-	return out, nil
+	return state, title, started
 }
 
 // gcloudTitle is the incident's headline, then the products and places it is
@@ -293,8 +382,14 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 			} `json:"attributes"`
 		} `json:"data"`
 		Included []struct {
+			ID         string `json:"id"`
 			Type       string `json:"type"`
 			Attributes struct {
+				// The fields of a status_update.
+				Message     string      `json:"message"`
+				PublishedAt string      `json:"published_at"`
+				ReportID    json.Number `json:"status_report_id"`
+
 				Title      string `json:"title"`
 				ReportType string `json:"report_type"`
 				StartsAt   string `json:"starts_at"`
@@ -311,7 +406,12 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 
 	parts, down := 0, 0
 
-	var out probe.OfficialState
+	var (
+		out  probe.OfficialState
+		said []string
+	)
+
+	var newest string // the id of the report that is the incident
 
 	for _, it := range s.Included {
 		a := it.Attributes
@@ -327,9 +427,13 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 				continue
 			}
 
+			said = append(said, a.State)
+			out.IncidentImpact = marks(said)
+
 			started, _ := time.Parse(time.RFC3339, a.StartsAt)
 			if out.IncidentTitle == "" || started.After(out.IncidentStarted) {
 				out.IncidentTitle, out.IncidentStarted = strings.TrimSpace(a.Title), started.UTC()
+				newest = it.ID
 			}
 		}
 	}
@@ -353,11 +457,23 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 	if out.State == probe.OfficialOperational {
 		// A report the page still holds open while every part is up says
 		// nothing about the state; it is not shown as an incident.
-		out.IncidentTitle, out.IncidentStarted = "", time.Time{}
+		out.IncidentTitle, out.IncidentStarted, out.IncidentImpact = "", time.Time{}, ""
 	}
 
 	if out.IncidentTitle != "" {
 		out.Description = out.IncidentTitle
+
+		words := probe.Words{Title: out.IncidentTitle, Started: out.IncidentStarted}
+
+		for _, it := range s.Included {
+			a := it.Attributes
+			if it.Type == "status_update" && newest != "" && a.ReportID.String() == newest {
+				at, _ := time.Parse(time.RFC3339, a.PublishedAt)
+				words.Updates = append(words.Updates, probe.Said{At: at.UTC(), Text: strings.TrimSpace(plain(a.Message))})
+			}
+		}
+
+		out.Said = words.Pack()
 	}
 
 	return out, nil

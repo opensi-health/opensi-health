@@ -13,7 +13,8 @@
 <span class="h-3 w-3 flex-none rounded-full dot-{{.Status.Slug}}"></span>
 <div class="flex min-w-0 flex-1 flex-col gap-1">
 <span class="text-lead font-medium">{{.Name}}</span>
-<span class="text-meta text-sub">{{.Line}}</span>
+<span class="text-meta text-sub">{{.Line}}</span>{{if .V.LongRunning}}{{with .Note}}
+<span class="text-meta text-sub">{{.}}</span>{{end}}{{end}}
 </div>
 {{template "tags" .V}}
 </a>
@@ -38,10 +39,14 @@
 {{/* bars is one bar per day. What says what the bars are. */}}
 {{define "bars"}}
 {{$n := len .Days}}{{$days := .Days}}
+{{/* The bars and their two dates are one width, so that the last bar is over
+     "Today". A short strip is not stretched across the whole card. */}}
+<div class="flex flex-col gap-3{{if lt $n 14}} max-w-col-sm{{end}}">
 <div class="flex h-10 items-stretch gap-0.75" role="img" aria-label="{{.What}}, day by day, over {{daySpan $n}}">
-{{range $i, $d := $days}}<span data-tip="{{$d.Tip}}" class="tip {{tipSide $i $n}} max-w-7 flex-1 rounded-bar bar-{{$d.Status.Slug}}"></span>{{end}}
+{{range $i, $d := $days}}<span data-tip="{{$d.Tip}}" class="tip {{tipSide $i $n}} flex-1 rounded-bar bar-{{$d.Status.Slug}}"></span>{{end}}
 </div>
 <div class="flex justify-between text-meta text-sub">{{if gt $n 1}}<span>{{(index $days 0).Date | date}}</span>{{end}}<span>Today</span></div>
+</div>
 {{end}}
 
 {{define "ttft"}}
@@ -66,10 +71,14 @@
 
 {{define "badge-preview"}}<div class="flex w-fit overflow-hidden rounded-md font-mono text-meta"><span class="bg-ink-2 px-2.5 py-1.5 text-white">{{.Def.Slug}}</span><span class="px-2.5 py-1.5 text-white dot-{{.Status.Slug}}">{{lower .Status.Label}}</span></div>{{end}}
 
+{{/* A long-running regional event of the service of a page: said, and in no
+     colour of a problem. */}}
+{{define "long-notice"}}<a id="long-running" href="{{.URL}}" class="notice notice-info no-underline"><span><span class="font-medium">Long-running regional event:</span> {{.Title}}. {{.Since}}.</span><span class="whitespace-nowrap underline">Details →</span></a>{{end}}
+
 {{define "incident-row"}}{{$l := rowLine .I .Now}}
 <a href="/incidents/{{.I.ID}}" class="flex flex-col gap-1 border-t border-line-soft py-3.5 text-ink no-underline">
 <span class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">{{if .Service}}<span class="font-medium">{{or .Name .I.ServiceName}}</span>{{else}}{{with .I.OtherLabel}}<span class="font-medium">{{.}}</span>{{end}}{{end}}<span class="min-w-0 break-words">{{$l.Title}}</span>{{with $l.Posted}}<span class="min-w-0 break-words text-sm text-sub">Posted as <span lang="{{$l.Lang}}">{{.}}</span></span>{{end}}</span>
-<span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-sub"><span>{{$l.When}}{{if $l.AsPosted}} <span class="dur-src">(as posted)</span>{{end}}{{$l.Rest}}</span>{{if .I.Recovering}}<span class="pill pill-tint">Recovering</span>{{else if .I.Open}}<span class="pill pill-{{.I.Current.Slug}}">Ongoing</span>{{end}}<span>{{leadNote .I}}</span></span>
+<span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-sub"><span>{{$l.When}}{{if $l.AsPosted}} <span class="dur-src">(as posted)</span>{{end}}{{$l.Rest}}</span>{{if .I.Recovering}}<span class="pill pill-tint">Recovering</span>{{else if and .I.Open .I.Detail.LongRunning}}<span class="pill pill-tint">Long-running</span>{{else if .I.Open}}<span class="pill pill-{{.I.Current.Slug}}">Ongoing</span>{{end}}<span>{{leadNote .I}}</span></span>
 </a>
 {{end}}
 
@@ -234,3 +243,35 @@
 <button type="submit" class="min-h-13 cursor-pointer rounded-full border-0 bg-accent px-6 text-base font-medium text-white">{{or .Label "Join the waitlist"}}</button>
 <div id="waitlist-{{.Feature}}-answer" class="w-full"></div>
 </form></div>{{end}}
+
+{{/* A use case or a guide: its problem, what is not live yet, the steps and
+     one next step. */}}
+{{define "howto"}}{{$h := .D.H}}
+<main class="page-col max-w-col-xl gap-6 pt-8">
+{{template "crumbs" .Crumbs}}
+<section class="flex flex-col gap-3">
+<h1 class="h1">{{$h.Name}}</h1>
+<p class="lead">{{$h.Problem}}</p>
+</section>
+{{range $h.Notices}}<p class="notice notice-info m-0 flex-wrap">{{.Text}} <a href="/waitlist?feature={{.Feature}}">Join the waitlist</a></p>
+{{end}}{{if $h.ProSoon}}<p class="notice notice-info m-0 flex-wrap">Paid plans are coming soon. Steps marked Pro are not open yet. <a href="/waitlist?feature=plan_pro">Join the waitlist</a></p>
+{{end}}
+<ol class="m-0 flex list-none flex-col gap-4 p-0">
+{{range $h.Steps}}<li data-step class="frame min-w-0 gap-3">
+<h2 class="title flex flex-wrap items-center gap-2.5"><span>{{.Num}}. {{.Title}}</span>{{if .Pro}}<span class="pill pill-tint">Pro</span>{{end}}</h2>
+{{range .Text}}<p class="m-0 break-words text-base leading-relaxed text-ink-2">{{.}}</p>
+{{end}}{{range .Blocks}}<div class="flex min-w-0 flex-col gap-2">
+<span class="text-meta text-sub">{{.Label}}</span>
+<pre class="code m-0" tabindex="0" aria-label="{{.Label}}"{{with .ID}} data-block="{{.}}"{{end}}>{{.Text}}</pre>
+<button type="button" data-copy="{{.Text}}" class="btn-ghost self-start" aria-label="Copy: {{.Label}}">Copy</button>
+</div>
+{{end}}{{with .Links}}<p class="m-0 flex flex-wrap gap-x-5 gap-y-1 text-base">{{range .}}<a href="{{.Href}}" class="tap">{{.Label}} →</a>{{end}}</p>{{end}}
+</li>
+{{end}}</ol>
+<section class="flex flex-col gap-2 rounded-3xl bg-tint px-7 py-6">
+<h2 class="title">Next step</h2>
+<p class="m-0 text-base"><a data-next href="{{$h.Next.Href}}" class="tap">{{$h.Next.Label}} →</a></p>
+</section>
+<p class="m-0 text-base"><a href="{{.D.Path}}" class="tap">All {{lower .D.Kind}}</a></p>
+</main>
+{{end}}

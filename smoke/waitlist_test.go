@@ -98,7 +98,7 @@ func TestComingSoon(t *testing.T) {
 	// The box about the weekly email is not on the page, and nothing leads to
 	// it. The footer's Weekly email says it is coming soon and leads to its
 	// own waitlist.
-	if p.has("#weekly") || p.has(`a[href="/alerts"]`) || p.has(`nav[aria-label="Footer"] a[href="/#hero-alerts"]`) ||
+	if p.has("#weekly") || p.has(`a[href^="/alerts"]`) || p.has(`nav[aria-label="Footer"] a[href="/#hero-alerts"]`) ||
 		p.str(`(document.querySelector('nav[aria-label="Footer"] a[href="/waitlist?feature=weekly_email"]') || {textContent: ""}).textContent.trim()`) != "Weekly email (coming soon)" {
 		failf(t, "/: the #alerts box is shown, or a link still leads to it, or the footer's Weekly email is not marked coming soon with its own waitlist")
 	}
@@ -244,7 +244,7 @@ func TestComingSoon(t *testing.T) {
 			continue
 		}
 
-		if p.has(`main a[href="/signin"]`) || p.has(`main a[href="/alerts"]`) {
+		if p.has(`main a[href="/signin"]`) || p.has(`main a[href^="/alerts"]`) {
 			failf(t, "%s: still links to a sign-in or a newsletter form that cannot work", name)
 		}
 
@@ -350,7 +350,7 @@ func TestComingSoon(t *testing.T) {
 			failf(t, "%s: the alerts bar reads %q, want it to say alerts aren\u2019t live yet", c.path, p.text(".service-alerts"))
 		}
 
-		if p.has(`main a[href="/signin"]`) || p.has(`a[href="/alerts"]`) || p.has(`a[href="/waitlist?feature=alerts"]`) {
+		if p.has(`main a[href="/signin"]`) || p.has(`a[href^="/alerts"]`) || p.has(`a[href="/waitlist?feature=alerts"]`) {
 			failf(t, "%s: a link leads to a sign-in, to a box that is not there, or to the alerts waitlist without its service", c.path)
 		}
 

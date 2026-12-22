@@ -1,0 +1,23 @@
+# Past outages in the providers' own words, from before we kept records.
+# Shown only on that provider's page. Quotes seen on the live page on 2026-12-22.
+- uses: microsoft-365
+  service: anthropic
+  date: '2026-11-12'
+  text: "Claude's Microsoft 365 connector and Claude for Outlook failed for many requests."
+  quote: 'because of a Microsoft 365 service incident'
+  source: 'https://status.claude.com/incidents/sqn3fg1l96dl'
+  checked: '2026-12-22'
+- uses: aws
+  service: huggingface
+  date: '2026-07-16'
+  text: "Hugging Face's Hub was unavailable."
+  quote: 'Root cause confirmed to global Amazon Web Services outage.'
+  source: 'https://status.huggingface.co/incident/965809'
+  checked: '2026-12-22'
+- uses: cloudflare
+  service: groq
+  date: '2025-11-18'
+  text: "Groq's API and website had errors."
+  quote: 'due to an ongoing global cloudflare outage'
+  source: 'https://groqstatus.com/incidents/01KABCZ1QN9SA5AYR73FZKVH46'
+  checked: '2026-12-22'

@@ -127,13 +127,13 @@ func TestFormats(t *testing.T) {
 			want: probe.OfficialState{State: probe.OfficialOperational, Description: "All Systems Operational"}},
 		{name: "statuspage unresolved incident", format: "statuspage", body: statuspageIncident,
 			want: probe.OfficialState{State: probe.OfficialPartial, Description: "Partial System Outage",
-				IncidentTitle: "Elevated API errors", IncidentStarted: ts("2026-10-04T10:00:00Z")}},
+				IncidentParts: "API", IncidentImpact: probe.ImpactHigher, IncidentTitle: "Elevated API errors", IncidentStarted: ts("2026-10-04T10:00:00Z")}},
 		{name: "statuspage maintenance in progress", format: "statuspage", body: statuspageMaintenance,
 			want: probe.OfficialState{State: probe.OfficialMaintenance, Description: "Database upgrade",
 				IncidentTitle: "Database upgrade", IncidentStarted: ts("2026-10-04T11:00:00Z")}},
 		{name: "statuspage one component, affected", format: "statuspage", body: statuspageIncident, fragment: "#component=API",
 			want: probe.OfficialState{State: probe.OfficialPartial, Description: "API: partial outage",
-				IncidentTitle: "Elevated API errors", IncidentStarted: ts("2026-10-04T10:00:00Z")}},
+				IncidentParts: "API", IncidentImpact: probe.ImpactHigher, IncidentTitle: "Elevated API errors", IncidentStarted: ts("2026-10-04T10:00:00Z")}},
 		{name: "statuspage one component, unaffected", format: "statuspage", body: statuspageIncident, fragment: "#component=docs",
 			want: probe.OfficialState{State: probe.OfficialOperational, Description: "docs: operational"}},
 		{name: "statuspage component gone", format: "statuspage", body: statuspageIncident, fragment: "#component=Billing",
@@ -143,12 +143,12 @@ func TestFormats(t *testing.T) {
 			want: probe.OfficialState{State: probe.OfficialOperational, Description: "All Systems Operational"}},
 		{name: "incidentio compat incident", format: "incidentio", body: incidentioCompatIncident,
 			want: probe.OfficialState{State: probe.OfficialDegraded, Description: "Partially Degraded Service",
-				IncidentTitle: "Elevated latency on chat completions", IncidentStarted: ts("2026-10-04T11:30:00Z")}},
+				IncidentImpact: probe.ImpactMinor, IncidentTitle: "Elevated latency on chat completions", IncidentStarted: ts("2026-10-04T11:30:00Z")}},
 		{name: "incidentio native operational", format: "incidentio", body: incidentioNativeOK,
 			want: probe.OfficialState{State: probe.OfficialOperational, Description: "All Systems Operational"}},
 		{name: "incidentio native incident", format: "incidentio", body: incidentioNativeIncident,
 			want: probe.OfficialState{State: probe.OfficialPartial, Description: "Trace ingestion delayed",
-				IncidentTitle: "Trace ingestion delayed", IncidentStarted: ts("2026-10-04T09:15:00Z")}},
+				IncidentImpact: probe.ImpactHigher, IncidentTitle: "Trace ingestion delayed", IncidentStarted: ts("2026-10-04T09:15:00Z")}},
 		{name: "incidentio native maintenance", format: "incidentio", body: incidentioNativeMaintenance,
 			want: probe.OfficialState{State: probe.OfficialMaintenance, Description: "Storage migration",
 				IncidentTitle: "Storage migration", IncidentStarted: ts("2026-10-04T08:00:00Z")}},
@@ -157,7 +157,7 @@ func TestFormats(t *testing.T) {
 			want: probe.OfficialState{State: probe.OfficialOperational, Description: "All Systems Operational"}},
 		{name: "instatus incident", format: "instatus", body: instatusIncident,
 			want: probe.OfficialState{State: probe.OfficialPartial, Description: "Queue delays",
-				IncidentTitle: "Queue delays", IncidentStarted: ts("2026-10-04T07:45:00Z")}},
+				IncidentImpact: probe.ImpactHigher, IncidentTitle: "Queue delays", IncidentStarted: ts("2026-10-04T07:45:00Z")}},
 		{name: "instatus maintenance", format: "instatus", body: instatusMaintenance,
 			want: probe.OfficialState{State: probe.OfficialMaintenance, Description: "Network work",
 				IncidentTitle: "Network work", IncidentStarted: ts("2026-10-04T06:00:00Z")}},
@@ -204,6 +204,9 @@ func TestFormats(t *testing.T) {
 			}
 
 			got.Official.IncidentStarted = tc.want.IncidentStarted
+			// The page's words are tested in said_test.go.
+			got.Official.Said, got.Official.ClosedSaid = "", ""
+
 			if *got.Official != tc.want {
 				t.Errorf("state =\n %+v\nwant\n %+v", *got.Official, tc.want)
 			}
@@ -212,8 +215,15 @@ func TestFormats(t *testing.T) {
 				t.Errorf("result = %+v", got)
 			}
 
-			if hits.Load() != 1 {
-				t.Errorf("requests = %d", hits.Load())
+			// An open problem on a summary page also reads the incident list.
+			want := int64(1)
+			if (tc.format == "statuspage" || tc.format == "incidentio") && got.Official.IncidentTitle != "" &&
+				severity[got.Official.State] >= severity[probe.OfficialDegraded] {
+				want = 2
+			}
+
+			if hits.Load() != want {
+				t.Errorf("requests = %d, want %d", hits.Load(), want)
 			}
 		})
 	}

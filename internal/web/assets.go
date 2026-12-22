@@ -79,11 +79,18 @@ func (w *Web) badge(ctx *gofr.Context) (any, error) {
 		return nil, httpx.NotFound("unknown service")
 	}
 
+	// A slug that names a product the official page leaves out is not the
+	// badge's label.
+	label := v.Def.Slug
+	if v.Def.Unseen(label) != nil {
+		label = strings.ToLower(v.Def.Name)
+	}
+
 	// No source is not a status: the badge says so, in the neutral colour.
 	if noSource(v) {
 		httpx.From(ctx).SetHeader("Cache-Control", "public, max-age=60")
 
-		return httpx.Bytes("image/svg+xml; charset=utf-8", NamedBadge(v.Def.Slug, "coming soon", statusHex[status.NoData], BadgeName(v.Def.Slug, "coming soon"))), nil
+		return httpx.Bytes("image/svg+xml; charset=utf-8", NamedBadge(label, "coming soon", statusHex[status.NoData], BadgeName(label, "coming soon"))), nil
 	}
 
 	st := v.Status
@@ -96,7 +103,7 @@ func (w *Web) badge(ctx *gofr.Context) (any, error) {
 
 	value := strings.ToLower(st.Label())
 
-	return httpx.Bytes("image/svg+xml; charset=utf-8", NamedBadge(v.Def.Slug, value, statusHex[st], BadgeName(v.Def.Slug, value))), nil
+	return httpx.Bytes("image/svg+xml; charset=utf-8", NamedBadge(label, value, statusHex[st], BadgeName(label, value))), nil
 }
 
 func (w *Web) embed(ctx *gofr.Context) (any, error) {
@@ -346,7 +353,9 @@ type sitemapURL struct {
 // SitemapPaths lists every public URL worth indexing. A page is only listed
 // when real data or a real official signal exists for it.
 func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
-	out := []string{"/", "/tools", "/incidents", "/methodology", "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
+	out := []string{"/", "/tools", "/incidents", "/map", "/methodology", "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
+
+	out = append(out, w.howtoPaths()...)
 
 	// The refund policy is a page only where something is sold.
 	if w.Selling() {
@@ -440,8 +449,10 @@ func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
 		}
 	}
 
-	for _, inc := range s.Incidents {
-		out = append(out, incidentPath(inc))
+	for _, list := range [][]*incident.Incident{s.Incidents, s.LongRunning} {
+		for _, inc := range list {
+			out = append(out, incidentPath(inc))
+		}
 	}
 
 	// The incident list shows the past incidents a page at a time.
@@ -549,7 +560,7 @@ func (w *Web) lastChanges(s *engine.Snapshot, paths []string) map[string]string 
 	byService := map[uint32]time.Time{}
 	byPath := map[string]time.Time{}
 
-	for _, list := range [][]*incident.Incident{s.Incidents, s.Others} {
+	for _, list := range [][]*incident.Incident{s.Incidents, s.Others, s.LongRunning} {
 		for _, inc := range list {
 			at := incidentUpdated(inc)
 
@@ -619,7 +630,7 @@ func (w *Web) lastChanges(s *engine.Snapshot, paths []string) map[string]string 
 		seg := strings.Split(strings.Trim(p, "/"), "/")
 
 		switch {
-		case p == "/" || p == "/tools" || strings.HasPrefix(p, "/tools/") || p == "/incidents" || strings.HasPrefix(p, "/incidents?"):
+		case p == "/" || p == "/map" || p == "/tools" || strings.HasPrefix(p, "/tools/") || p == "/incidents" || strings.HasPrefix(p, "/incidents?"):
 			out[p] = build
 			if !newest.IsZero() {
 				out[p] = stamp(newest)
@@ -627,6 +638,11 @@ func (w *Web) lastChanges(s *engine.Snapshot, paths []string) map[string]string 
 		case strings.HasPrefix(p, "/incidents/"):
 			out[p] = build
 			if at, ok := byPath[p]; ok {
+				out[p] = stamp(at)
+			}
+		case seg[0] == "affected-by" && len(seg) == 2:
+			out[p] = build
+			if at := impactUpdated(s, seg[1], byService); !at.IsZero() {
 				out[p] = stamp(at)
 			}
 		case seg[0] == "status" && len(seg) >= 2:
@@ -772,10 +788,11 @@ func (w *Web) feed(ctx *gofr.Context, path, title, link, desc string, only *uint
 			break
 		}
 
-		// Another product's incident is listed on the pages, and is not
-		// sent to those who follow this service's incidents.
+		// Another product's incident and a long-running regional event are
+		// listed on the pages, and are not sent to those who follow this
+		// service's incidents.
 		inc := row.I
-		if (only != nil && inc.ServiceID != *only) || inc.Detail.Other != "" {
+		if (only != nil && inc.ServiceID != *only) || inc.Detail.Other != "" || inc.Detail.LongRunning {
 			continue
 		}
 
@@ -839,16 +856,31 @@ func (w *Web) Report(ctx *gofr.Context, slug string) (*engine.Service, error) {
 
 	// The limit is per visitor and per service, held in memory. The IP is
 	// used as a counter key for ten minutes and is never written anywhere.
-	if !w.reportLimit.Allow(ex.IP + "|" + v.Def.Slug) {
+	key, now := ex.IP+"|"+v.Def.Slug, w.Now()
+	if !w.reportLimit.Allow(key) {
+		if w.sent.wasTaken(key) {
+			return nil, httpx.TooMany("You took your report back. You can report this again in a few minutes.")
+		}
+
 		return nil, httpx.TooMany("You have already reported this. Thanks, it is counted.")
 	}
 
-	w.Engine.Report(v.Def.ID, w.Now().UTC())
+	w.Engine.Report(v.Def.ID, now.UTC())
+	w.sent.add(key, ex.Header.Get("User-Agent"), now)
 
 	// Anonymous on purpose: which service, never who.
 	w.track(ex, "", "problem_reported", map[string]any{"service": v.Def.Slug, "category": string(v.Def.Category), "status": v.Status.Slug()})
 
 	return v, nil
+}
+
+// serviceSlug is the slug of the service an address names, or "".
+func (w *Web) serviceSlug(slug string) string {
+	if v := w.Engine.Snapshot().Public().Service(slug); v != nil {
+		return v.Def.Slug
+	}
+
+	return ""
 }
 
 func (w *Web) reportProblem(ctx *gofr.Context) (any, error) {
@@ -860,7 +892,12 @@ func (w *Web) reportProblem(ctx *gofr.Context) (any, error) {
 		if he, ok := err.(httpx.Error); ok && he.Code == 429 && ex.IsHTMX() { //nolint:errorlint // unwrapped
 			ex.SetStatus(200)
 
-			return httpx.HTML([]byte(`<span class="pill pill-lg pill-tint">Already counted, thank you</span>`)), nil
+			said := "Already counted, thank you"
+			if w.sent.wasTaken(ex.IP + "|" + w.serviceSlug(slug)) {
+				said = "Taken back. Try again in a few minutes"
+			}
+
+			return httpx.HTML([]byte(`<span class="pill pill-lg pill-tint">` + said + `</span>`)), nil
 		}
 
 		return w.fail(ctx, err)
@@ -869,16 +906,11 @@ func (w *Web) reportProblem(ctx *gofr.Context) (any, error) {
 	if ex.IsHTMX() {
 		ex.SetStatus(200)
 
-		return httpx.HTML([]byte(`<span class="pill pill-lg pill-ok" role="status">Thanks, your report is counted</span>`)), nil
+		return httpx.HTML(countedFragment(v.Def.Slug)), nil
 	}
 
 	// A report from the page of a named alias goes back to that page.
-	back := v.Def.Slug
-	if n := w.Config.Get().Catalog.Named(slug); n != nil {
-		back = n.Slug
-	}
-
-	return response.Redirect{URL: "/is-" + back + "-down?reported=1"}, nil
+	return response.Redirect{URL: "/is-" + w.backTo(slug, v) + "-down?reported=1"}, nil
 }
 
 func (w *Web) suggest(ctx *gofr.Context) (any, error) {

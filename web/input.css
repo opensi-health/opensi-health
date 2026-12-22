@@ -70,7 +70,7 @@
   .cols-panels { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
   .cols-list-wide { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
   /* On a phone a 340px column would overflow: one column instead. */
-  @media (max-width: 400px) { .cols-panels, .cols-list-wide { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 400px) { .grid-cards, .cols-cards, .cols-list, .cols-panels, .cols-list-wide { grid-template-columns: minmax(0, 1fr); } }
 
   /* Surfaces. */
   .card { @apply rounded-3xl border border-line-soft bg-surface p-7 md:p-8; }
@@ -109,13 +109,15 @@
   .prose-page ul { list-style: disc; }
   .prose-page ol { list-style: decimal; }
   .prose-page code { @apply rounded-md bg-tint px-1.5 py-0.5 font-mono text-meta text-accent-dark; }
+  .prose-page p code, .prose-page li code { overflow-wrap: anywhere; }
+  @media (max-width: 400px) { .speed-bar { display: none; } }
 
   /* Controls: every one is at least 44px tall. */
-  .btn { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full border-0 bg-night px-5.5 text-body font-medium text-white no-underline; font-family: inherit; }
+  .btn { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full text-center border-0 bg-night px-5.5 py-1.5 text-body font-medium text-white no-underline; font-family: inherit; }
   .btn:hover { @apply text-white opacity-90; }
-  .btn-accent { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full border-0 bg-accent px-5.5 text-body font-medium text-white no-underline; font-family: inherit; }
+  .btn-accent { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full text-center border-0 bg-accent px-5.5 py-1.5 text-body font-medium text-white no-underline; font-family: inherit; }
   .btn-accent:hover { @apply bg-accent-dark text-white; }
-  .btn-ghost { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full border border-line-strong bg-transparent px-5 text-body text-ink no-underline; font-family: inherit; }
+  .btn-ghost { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full text-center border border-line-strong bg-transparent px-5 text-body text-ink no-underline; font-family: inherit; }
   .btn-ghost:hover { @apply bg-ground text-ink; }
 
   /* The pricing page's yearly/monthly switch: two radios ahead of the
@@ -159,6 +161,8 @@
   .seg { @apply flex gap-1.5 rounded-full bg-ground p-1; }
   .seg a { @apply inline-flex min-h-11 items-center rounded-full px-3.5 text-sm text-sub no-underline; }
   .seg a[aria-current="true"] { @apply bg-surface text-ink shadow-seg; }
+  /* A vendor's own words, quoted. */
+  .vendor-quote { quotes: "\201C" "\201D"; }
   .chip { @apply inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4.5 text-body text-ink-2 no-underline; }
   .chip[aria-current="true"], .chip[aria-current="page"] { @apply border-night bg-night text-white; }
   /* A row of chips that scrolls sideways on a phone and wraps on a wider
@@ -193,6 +197,12 @@
   .table th { @apply px-2 py-3 text-left text-meta font-medium text-sub; }
   .table td { @apply border-t border-line-soft px-2 py-4; }
   .table .num { @apply text-right font-mono; }
+  /* A row's note sits under its name. */
+  .table td:has(> .row-note) { @apply leading-snug; }
+  .row-note { @apply block text-meta text-sub; white-space: normal; }
+  /* The monthly report's quiet rows are folded on a phone only. */
+  @media (min-width: 641px) { .quiet-fold, .quiet-none { display: none; } }
+  .quiet-fold li .row-note { flex-basis: 100%; }
   /* A cell can say a thing in words on a phone, where a tooltip cannot be
      read (on-stack), and as a mark with a tooltip on a wider screen
      (off-stack). */
@@ -209,9 +219,13 @@
     .table-stack td::before { content: attr(data-label); @apply shrink-0 text-left font-body text-ui text-sub; }
     .table-stack .off-stack { display: none; }
     .table-stack .on-stack { display: inline; }
+    .table-stack tr.quiet-row { display: none; }
+    .table-stack .row-note { flex-basis: 100%; text-align: right; }
+    .table-stack td[data-label="Service"] { flex-wrap: wrap; row-gap: 0; }
   }
 
   .notice { @apply flex items-center gap-3 rounded-2xl px-5 py-4 text-base; }
+  .notice-info { @apply border border-line bg-surface text-ink-2; }
   .notice-ok { @apply bg-ok-bg text-ok-fg; }
   .notice-warn { @apply bg-degraded-bg text-degraded-fg; }
   .code { @apply overflow-x-auto whitespace-nowrap rounded-chip bg-night px-4.5 py-4 font-mono text-meta leading-relaxed text-night-code; }
@@ -331,6 +345,12 @@
   @media (max-width: 899px) {
     .site-actions .header-alerts { display: none; }
     .navlinks .nav-alerts { display: inline-flex; }
+  }
+  /* Nine links with "Map" still keep one row on a tablet. */
+  @media (min-width: 761px) and (max-width: 899px) {
+    .site-header { gap: 8px !important; }
+    .navlinks { gap: 8px !important; }
+    .site-actions a, .site-actions button { padding-left: 4px !important; padding-right: 4px !important; }
   }
 
   .navlinks { @apply flex; }

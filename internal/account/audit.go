@@ -37,6 +37,7 @@ const (
 	ActProbeDelete   = "probe.delete"
 	ActAlertAdd      = "alert.add"
 	ActAlertDelete   = "alert.delete"
+	ActAlertSeverity = "alert.severity"
 	ActChannelAdd    = "channel.add"
 	ActChannelDelete = "channel.delete"
 	ActInvite        = "team.invite"
@@ -45,6 +46,7 @@ const (
 	ActPlanChanged   = "billing.plan_changed"
 	ActSeatLost      = "seat.lost"
 	ActConfigReload  = "admin.config_reload"
+	ActCauseHidden   = "admin.cause_hide"
 	ActCSRFRefused   = "csrf.refused"
 )
 
@@ -92,6 +94,8 @@ const (
 	DefaultAuditRetentionDays = 365
 
 	auditWriteTimeout = 300 * time.Millisecond
+	// auditBatchTimeout is for the one insert of an action on many targets.
+	auditBatchTimeout = 2 * time.Second
 	auditDetailMax    = 512 // the width of audit_log.detail
 	auditNameMax      = 120
 	// A visitor may leave this many rows that are not "ok" per action and
@@ -105,6 +109,8 @@ const (
 // AuditRepo is the storage the audit log needs. *store.Store implements it.
 type AuditRepo interface {
 	InsertAudit(ctx context.Context, r store.AuditRow) error
+	InsertAuditRows(ctx context.Context, rows []store.AuditRow) error
+	AuditPrev(ctx context.Context, f store.AuditFilter, before uint64, limit int) (uint64, error)
 	AuditByTeam(ctx context.Context, teamID, actor, before uint64, limit int) ([]store.AuditRow, bool, error)
 	AuditSearch(ctx context.Context, f store.AuditFilter, before uint64, limit int) ([]store.AuditRow, bool, error)
 	PruneAudit(ctx context.Context, before time.Time, batch int) (int64, error)
@@ -281,24 +287,9 @@ func parseDetail(s string) Detail {
 // visitor and action. The visitor's IP is the key of that limit and is not
 // written anywhere.
 func (a *Audit) Record(ctx context.Context, e Entry) {
-	if !a.Enabled() || e.Action == "" {
+	row, ok := a.row(ctx, e)
+	if !ok {
 		return
-	}
-
-	if e.Outcome == "" {
-		e.Outcome = OutcomeOK
-	}
-
-	if e.Outcome != OutcomeOK && !a.flood.Allow(httpx.From(ctx).IP+"|"+e.Action) {
-		a.dropped.Add(1)
-
-		return
-	}
-
-	row := store.AuditRow{
-		At: a.now(), TeamID: e.TeamID, ActorUserID: e.Actor, Action: cut(e.Action, 48),
-		TargetType: cut(e.TargetType, 24), TargetID: cut(e.TargetID, 64), Outcome: cut(e.Outcome, 8),
-		Detail: e.Detail.encode(),
 	}
 
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditWriteTimeout)
@@ -308,6 +299,78 @@ func (a *Audit) Record(ctx context.Context, e Entry) {
 		a.failed.Add(1)
 		a.log.Errorf("account: audit row for %s (%s) was not written: %v", row.Action, row.Outcome, err)
 	}
+}
+
+// RecordAll writes the rows of one action on many targets, as Record does,
+// in one insert.
+func (a *Audit) RecordAll(ctx context.Context, entries []Entry) {
+	var rows []store.AuditRow
+
+	for _, e := range entries {
+		if row, ok := a.row(ctx, e); ok {
+			rows = append(rows, row)
+		}
+	}
+
+	if len(rows) == 0 {
+		return
+	}
+
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditBatchTimeout)
+	defer cancel()
+
+	if err := a.repo.InsertAuditRows(wctx, rows); err != nil {
+		a.failed.Add(int64(len(rows)))
+		a.log.Errorf("account: %d audit rows for %s were not written: %v", len(rows), rows[0].Action, err)
+	}
+}
+
+// row is the row an entry becomes. ok is false when nothing is to be written:
+// the log is off, or the flood limit kept a row that is not "ok" out.
+func (a *Audit) row(ctx context.Context, e Entry) (store.AuditRow, bool) {
+	if !a.Enabled() || e.Action == "" {
+		return store.AuditRow{}, false
+	}
+
+	if e.Outcome == "" {
+		e.Outcome = OutcomeOK
+	}
+
+	if e.Outcome != OutcomeOK && !a.flood.Allow(httpx.From(ctx).IP+"|"+e.Action) {
+		a.dropped.Add(1)
+
+		return store.AuditRow{}, false
+	}
+
+	return store.AuditRow{
+		At: a.now(), TeamID: e.TeamID, ActorUserID: e.Actor, Action: cut(e.Action, 48),
+		TargetType: cut(e.TargetType, 24), TargetID: cut(e.TargetID, 64), Outcome: cut(e.Outcome, 8),
+		Detail: e.Detail.encode(),
+	}, true
+}
+
+// TeamPrev is the cursor of the page before the one TeamPage gives for
+// before: 0 when that page is the first.
+func (a *Audit) TeamPrev(ctx context.Context, s *Session, before uint64) (uint64, error) {
+	if !a.Enabled() || s == nil {
+		return 0, nil
+	}
+
+	f := store.AuditFilter{HasTeam: true, TeamID: s.TeamID}
+	if !s.Owner() {
+		f.HasActor, f.Actor = true, s.UserID
+	}
+
+	return a.repo.AuditPrev(ctx, f, before, AuditPage)
+}
+
+// SearchPrev is TeamPrev for the operators' list.
+func (a *Audit) SearchPrev(ctx context.Context, f store.AuditFilter, before uint64) (uint64, error) {
+	if !a.Enabled() {
+		return 0, nil
+	}
+
+	return a.repo.AuditPrev(ctx, f, before, AuditAdminPage)
 }
 
 // TeamPage lists the rows the session may see in the team it is acting in:
@@ -402,6 +465,25 @@ func idText(id uint64) string {
 	return strconv.FormatUint(id, 10)
 }
 
+// auditRules records one row for each alert an action changed.
+func (h *Handlers) auditRules(ctx context.Context, s *Session, action string, rules []store.AlertRule, d Detail) {
+	if !h.d.Audit.Enabled() || len(rules) == 0 {
+		return
+	}
+
+	names, _ := h.serviceNames()
+	entries := make([]Entry, len(rules))
+
+	for i, r := range rules {
+		d.Name = ruleName(names, r)
+		entries[i] = Entry{
+			TeamID: s.TeamID, Actor: s.UserID, Action: action, TargetType: targetAlert, TargetID: idText(r.ID), Detail: d,
+		}
+	}
+
+	h.d.Audit.RecordAll(ctx, entries)
+}
+
 // audit records what a signed-in visitor did to one target. id and name may
 // be empty: a refused action often has neither.
 func (h *Handlers) audit(ctx context.Context, s *Session, action, targetType string, id uint64, name string, err error) {
@@ -452,7 +534,7 @@ func (h *Handlers) auditSigninFailed(ctx context.Context, err, refusal error, re
 // path segment is an ID the visitor chose and is not kept.
 var routeWords = map[string]bool{
 	"app": true, "alerts": true, "channels": true, "keys": true, "probes": true, "team": true,
-	"invite": true, "switch": true, "delete": true, "revoke": true, "signout": true,
+	"invite": true, "switch": true, "delete": true, "revoke": true, "signout": true, "bulk": true,
 }
 
 // routeOf is a request path with everything but the route's own words
@@ -545,6 +627,10 @@ func (h *Handlers) newestProbe(ctx context.Context, s *Session, name string) uin
 func (h *Handlers) ruleName(r store.AlertRule) string {
 	names, _ := h.serviceNames()
 
+	return ruleName(names, r)
+}
+
+func ruleName(names map[uint32]string, r store.AlertRule) string {
 	name := names[r.ServiceID]
 	if name == "" {
 		name = "Service " + strconv.FormatUint(uint64(r.ServiceID), 10)
@@ -722,6 +808,7 @@ var wordings = map[string]wording{
 	ActProbeDelete:   {"Removed the private probe %s", "Removed a private probe", "Tried to remove a private probe"},
 	ActAlertAdd:      {"Added the alert %s", "Added an alert", "Tried to add an alert"},
 	ActAlertDelete:   {"Removed the alert %s", "Removed an alert", "Tried to remove an alert"},
+	ActAlertSeverity: {"", "Changed “Alert from” of an alert", "Tried to change “Alert from”"},
 	ActChannelAdd:    {"Added the channel %s", "Added a channel", "Tried to add a channel"},
 	ActChannelDelete: {"Removed the channel %s", "Removed a channel", "Tried to remove a channel"},
 	ActInvite:        {"Invited %s to the team", "Invited someone to the team", "Tried to invite someone to the team"},
@@ -730,6 +817,7 @@ var wordings = map[string]wording{
 	ActPlanChanged:   {"", "The plan changed", "A plan change from the payment provider was not applied"},
 	ActSeatLost:      {"", "The plan no longer includes a member's seat", ""},
 	ActConfigReload:  {"", "The configuration was reloaded", "A configuration reload was tried"},
+	ActCauseHidden:   {"", "A named cause was hidden from every page", "Hiding a named cause was tried"},
 	ActCSRFRefused:   {"", "", "Sent a form that was not accepted"},
 }
 
@@ -803,6 +891,10 @@ func describe(r store.AuditRow) string {
 		}
 	}
 
+	if r.Action == ActAlertSeverity && d.Name != "" && d.To != "" {
+		return "Changed “Alert from” of the alert \"" + d.Name + "\" to " + d.To + "."
+	}
+
 	if w.named != "" && d.Name != "" {
 		return strings.Replace(w.named, "%s", `"`+d.Name+`"`, 1) + "."
 	}
@@ -846,6 +938,18 @@ func (h *Handlers) activity(ctx *gofr.Context, s *Session, data map[string]any, 
 	data["ShowActivity"] = true
 	data["Activity"] = views
 	data["ActivityNewest"] = before != 0
+
+	if before != 0 {
+		prev, err := h.d.Audit.TeamPrev(ctx, s, before)
+		note(err)
+
+		if err == nil {
+			data["ActivityNewer"] = "/app/settings?tab=activity"
+			if prev != 0 {
+				data["ActivityNewer"] = "/app/settings?tab=activity&before=" + strconv.FormatUint(prev, 10)
+			}
+		}
+	}
 
 	data["ActivityScope"] = "What you did in this team."
 	if s.Owner() {
@@ -1041,7 +1145,8 @@ func (h *Handlers) AdminAudit(ctx *gofr.Context) (any, error) {
 	data["Rows"] = views
 	data["Filtered"] = f != (store.AuditFilter{}) || before != 0
 
-	if more && len(rows) > 0 {
+	// link is this list from another cursor, with its filters.
+	link := func(cursor uint64) string {
 		next := url.Values{}
 
 		for _, k := range []string{"team", "actor", "action", "outcome", "from", "to"} {
@@ -1050,8 +1155,28 @@ func (h *Handlers) AdminAudit(ctx *gofr.Context) (any, error) {
 			}
 		}
 
-		next.Set("before", strconv.FormatUint(rows[len(rows)-1].ID, 10))
-		data["Older"] = "/admin/audit?" + next.Encode()
+		if cursor != 0 {
+			next.Set("before", strconv.FormatUint(cursor, 10))
+		}
+
+		if len(next) == 0 {
+			return "/admin/audit"
+		}
+
+		return "/admin/audit?" + next.Encode()
+	}
+
+	if more && len(rows) > 0 {
+		data["Older"] = link(rows[len(rows)-1].ID)
+	}
+
+	if before != 0 {
+		prev, err := h.d.Audit.SearchPrev(ctx, f, before)
+		if err != nil {
+			return h.page(ctx, pageAudit, s, data, err)
+		}
+
+		data["Newest"], data["Newer"] = link(0), link(prev)
 	}
 
 	return h.page(ctx, pageAudit, s, data, nil)

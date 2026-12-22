@@ -9,13 +9,13 @@
 <h1 class="h1">{{tie $d.Heading}}</h1>
 {{template "pill-live" $v.Status}}
 </div>
-<p class="lead">How fast {{$v.Def.Name}} answers, from real calls: time to first token and total response time for every model we probe. This is the speed of a Super Intelligence service as a caller sees it{{if $v.MeasuredVia}}, measured through {{$v.MeasuredVia}}{{end}}. {{template "sample" $v.Sample}}</p>
+<p class="lead">How fast {{$v.Def.CallsName}} answers, from real calls: time to first token and total response time for every model we probe. This is the speed of a Super Intelligence service as a caller sees it{{if $v.MeasuredVia}}, measured through {{$v.MeasuredVia}}{{end}}. {{template "sample" $v.Sample}}</p>
 </section>
 
 <section aria-label="Key numbers" class="cols-tiles grid gap-4">
 {{if $v.P95Hour}}<div class="tile"><span class="text-meta text-sub">p95 first token · 1 hour</span><span class="font-mono text-3xl">{{ms $v.P95Hour}}</span></div>{{end}}
 <div class="tile"><span class="text-meta text-sub">Fastest model · p95 first token · 24 hours</span><span class="font-mono text-3xl">{{ms $d.Fastest.P95}}</span><span class="text-meta text-sub">{{$d.Fastest.Name}}</span></div>
-{{if $d.Median}}<div class="tile"><span class="text-meta text-sub">Median of the {{$d.MedianN}} {{catPlural $v.Def.Category}} we measure</span><span class="font-mono text-3xl">{{ms $d.Median}}</span><span class="text-meta text-sub">{{$v.Def.Name}} is {{$d.Against}} the median</span></div>{{end}}
+{{if $d.Median}}<div class="tile"><span class="text-meta text-sub">Median of the {{$d.MedianN}} {{catPlural $v.Def.Category}} we measure</span><span class="font-mono text-3xl">{{ms $d.Median}}</span><span class="text-meta text-sub">{{$v.Def.CallsName}} is {{$d.Against}} the median</span></div>{{end}}
 </section>
 
 <section class="frame gap-3">
@@ -62,11 +62,11 @@
 {{end}}
 
 <section class="flex flex-col gap-3">
-<h2 class="title">More on {{$v.Def.Name}}</h2>
+<h2 class="title">More on {{$v.Def.CallsName}}</h2>
 <div class="flex flex-wrap gap-2.5">
-<a href="/status/{{$v.Def.Slug}}" class="chip">{{$v.Def.Name}} status and uptime</a>
-{{if $l.Outages}}<a href="{{$l.Outages}}" class="chip">{{$v.Def.Name}} outage history</a>{{end}}
-{{if $l.Alternatives}}<a href="{{$l.Alternatives}}" class="chip">{{$v.Def.Name}} alternatives</a>{{end}}
+<a href="/status/{{$v.Def.Slug}}" class="chip">{{$v.Def.CallsName}} status and uptime</a>
+{{if $l.Outages}}<a href="{{$l.Outages}}" class="chip">{{$v.Def.CallsName}} outage history</a>{{end}}
+{{if $l.Alternatives}}<a href="{{$l.Alternatives}}" class="chip">{{$v.Def.CallsName}} alternatives</a>{{end}}
 {{if $l.Fastest}}<a href="{{$l.Fastest}}" class="chip">{{$l.FastestLabel}}</a>{{end}}
 <a href="/methodology" class="tap px-2 text-body no-underline">How we measure →</a>
 </div>

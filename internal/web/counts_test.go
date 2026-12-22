@@ -179,7 +179,7 @@ func TestAYoungSiteSaysSinceWhenItHasWatched(t *testing.T) {
 	for name, got := range map[string][2]string{
 		"no incidents, young":  {noIncidents(first, now), "No incidents since we started watching on " + on + "."},
 		"no incidents, old":    {noIncidents(old, now), "No incidents in the last 90 days."},
-		"no incidents, no day": {noIncidents(time.Time{}, now), "No incidents in the last 90 days."},
+		"no incidents, no day": {noIncidents(time.Time{}, now), "No incidents since we started watching."},
 		"period, young":        {incidentsPeriod(first, now), "since " + on},
 		"period, old":          {incidentsPeriod(old, now), "of the last 90 days"},
 	} {

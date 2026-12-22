@@ -29,12 +29,17 @@ type Snapshot struct {
 	// Others are incidents of a provider's other products on its status
 	// page (incident.Detail.Other), newest first. Incident lists show them;
 	// no status, uptime, count or report total reads them.
-	Others  []*incident.Incident
-	Fastest map[string][]Fast // region → ranking, fastest first
-	Regions []string
-	Drift   []Drift // the models whose score moved most
-	Totals  Totals
+	Others []*incident.Incident
+	// LongRunning are the long-running regional events (incident.Detail.
+	// LongRunning), newest first: open ones and those resolved in the last 90
+	// days. Like Others they are listed and counted by nothing.
+	LongRunning []*incident.Incident
+	Fastest     map[string][]Fast // region → ranking, fastest first
+	Regions     []string
+	Drift       []Drift // the models whose score moved most
+	Totals      Totals
 
+	impact     []Upstream // see Impact
 	bySlug     map[string]*Service
 	byIncident map[uint64]*incident.Incident
 	byMonitor  map[uint32]*Model
@@ -74,10 +79,20 @@ type Service struct {
 	Official    status.Status
 	OfficialAt  time.Time
 	OfficialMsg string
+	// OfficialTitle is the page's title of the incident it reports now, ""
+	// when it reports none or gives none.
+	OfficialTitle string
 	// Maintenance says that the official page reports scheduled maintenance
 	// running now; OfficialMsg names it. It is not a problem (OfficialStatus).
 	Maintenance bool
 	Crowd       CrowdView
+
+	// Since is the first moment we read this service; zero when we never
+	// have. Nothing before it is known to us.
+	Since time.Time
+	// LongRunningMsg is the official page's live title of its long-running
+	// regional events, "" when it holds none.
+	LongRunningMsg string
 
 	// Which signals this service has at all. HasM is a call or an endpoint
 	// check of ours; a website check is not one.
@@ -106,6 +121,9 @@ type Service struct {
 	Models []*Model
 	Open   *incident.Incident
 	Recent []*incident.Incident
+	// LongRunning is the open long-running regional event, or nil. It is in
+	// neither Open nor Recent.
+	LongRunning *incident.Incident
 	// Failures are the failed checks of the last 24 hours, newest first:
 	// what "Errors · 24 hours" is made of.
 	Failures []Failure

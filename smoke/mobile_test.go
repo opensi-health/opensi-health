@@ -35,7 +35,7 @@ func TestMobile(t *testing.T) {
 	for _, path := range []string{
 		"/", "/status/" + s.slug, "/status/" + s.slug + "/" + s.model, "/is-" + s.slug + "-down", "/tools",
 		"/incidents", "/incidents/" + s.incident, "/compare/" + s.slug + "-vs-" + s.other, "/fastest-llm-api",
-		"/drift", "/reports/" + s.month, "/pricing", "/methodology", "/docs/api", "/signin", "/about", "/privacy", "/terms",
+		"/drift", "/reports/" + s.month, "/pricing", "/methodology", "/docs/api", "/guides", "/guides/channels", "/guides/own-calls", "/use-cases/model-teams", "/signin", "/about", "/privacy", "/terms",
 	} {
 		p.see(path+" at 390px", p.goTo(path), 200, "")
 		p.page("mobile " + path)
@@ -59,7 +59,7 @@ func TestMobile(t *testing.T) {
 		`document.querySelector("details.mobile-nav").open && document.querySelector('nav[aria-label="Main, mobile"] a[href="/tools"]').getBoundingClientRect().height >= 44`)
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main, mobile"] a')].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join("|")`),
-		"Status=/|Tools=/tools|Incidents=/incidents|Drift=/drift|Reports=/reports/"+s.month+"|API=/docs/api|Pricing=/pricing|Get alerts=/alerts|Sign in=/signin"; got != want {
+		"Status=/|Tools=/tools|Incidents=/incidents|Map=/map|Drift=/drift|Reports=/reports/"+s.month+"|API=/docs/api|Pricing=/pricing|Get alerts=/alerts|Sign in=/signin"; got != want {
 		failf(t, "/ at 390px, Menu: the links are %q, want %q", got, want)
 	}
 
@@ -193,8 +193,9 @@ func TestMobile(t *testing.T) {
 		failf(t, "/app/alerts at 390px, Add alert by touch: %v, notice %q", err, p.notice())
 	}
 
-	// With rows the tables stack: no header row, one card per row.
-	if !p.is(`getComputedStyle(document.querySelector("#alerts thead")).display === "none" && getComputedStyle(document.querySelector("#alerts tbody tr")).display === "grid"`) {
+	// With rows the tables stack: of the header only the box that selects the
+	// page is left, and each row is a card.
+	if !p.is(`getComputedStyle(document.querySelector("#alerts thead th:not(.ck)")).display === "none" && getComputedStyle(document.querySelector("#alerts tbody tr")).display === "grid"`) {
 		failf(t, "/app/alerts at 390px: the alert table does not stack its rows")
 	}
 

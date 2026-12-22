@@ -369,6 +369,15 @@ func TestOnIncident(t *testing.T) {
 		a.onIncident(context.Background(), sample)
 	}
 
+	// A long-running regional event sends no alert either.
+	long := ev
+	long.Incident.Detail.LongRunning = true
+
+	for _, kind := range []incident.EventKind{incident.Opened, incident.Updated, incident.Resolved} {
+		long.Kind = kind
+		a.onIncident(context.Background(), long)
+	}
+
 	// The real one: one rule of a Pro team, one email channel, one claim,
 	// and the day's count of alert emails, under the cap.
 	m.ExpectQuery(`FROM alert_rules r JOIN teams t ON t\.id = r\.team_id\s+WHERE r\.service_id = \? AND r\.enabled = 1 AND r\.kind = \? AND r\.min_severity <= \?`).
@@ -436,8 +445,8 @@ func TestOnIncident(t *testing.T) {
 }
 
 // The Pro pricing card lists what works here and nothing more: before Pro
-// can be bought, no API quota and no "coming soon"; once it can, the API
-// too. It never lists private checks. A plan that can be bought shows its
+// can be bought, nothing of the API or of checks of your own calls, and no
+// "coming soon"; once it can, both. A plan that can be bought shows its
 // yearly price, what that saves, and the trial.
 func TestProPricingCardListsOnlyWhatWorks(t *testing.T) {
 	pro := func(caps account.Capabilities) web.Plan {
@@ -455,7 +464,7 @@ func TestProPricingCardListsOnlyWhatWorks(t *testing.T) {
 	// Mail works, nothing can be bought: the state of a site whose checkout
 	// is not open yet.
 	soon := pro(account.Deps{ResendAPIKey: "re_1", SessionSecret: "s"}.Capabilities())
-	want := "Alerts for unlimited services (Free: 3)\nInstant email alerts\nDrift alerts\n90 days of history in the data API"
+	want := "Everything in Free, plus\nAlerts for unlimited services (Free: 3)\nInstant email alerts\nDrift alerts"
 
 	if got := strings.Join(soon.Features, "\n"); got != want {
 		t.Errorf("Pro card before checkout opens:\n%s\nwant\n%s", got, want)
@@ -473,6 +482,10 @@ func TestProPricingCardListsOnlyWhatWorks(t *testing.T) {
 	got := strings.Join(live.Features, "\n")
 	if !strings.Contains(got, "10,000 API calls a month") {
 		t.Errorf("Pro card once it can be bought: %s", got)
+	}
+
+	if !strings.HasPrefix(got, "Everything in Free, plus\n5 checks of your own calls\n") {
+		t.Errorf("Pro card once it can be bought does not start with the checks of your own calls: %s", got)
 	}
 
 	for _, never := range []string{"private probe", "coming soon", "Checks your own calls"} {
@@ -507,6 +520,7 @@ func TestOpenIncidentForANewAlert(t *testing.T) {
 		mk(2, 8, true, func(i *incident.Incident) { i.Detail.Sample = true }),
 		mk(3, 9, true, func(i *incident.Incident) { i.Detail.Other = "Sora" }),
 		mk(4, 7, true, nil),
+		mk(5, 10, true, func(i *incident.Incident) { i.Detail.LongRunning = true }),
 	}}
 
 	if inc, ok := openIncident(s, 7); !ok || inc.ID != 4 {

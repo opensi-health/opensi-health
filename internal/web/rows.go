@@ -71,12 +71,29 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 		layout = "2 Jan 2006 15:04 UTC"
 	}
 
-	severity := inc.Severity.Label()
+	severity := inc.SeverityWord()
 	if m := inc.Detail.Model; m != "" && !strings.Contains(title, m) {
 		severity += " on " + m
 	}
 
-	l := IncidentLine{Title: title, Posted: posted, Lang: lang, When: start.Format(layout) + " · " + incident.Human(inc.ShownDuration(now)), AsPosted: inc.AsPosted()}
+	l := IncidentLine{Title: title, Posted: posted, Lang: lang}
+
+	// One already open, or a long-running event still open, says since when
+	// from the provider, and no duration.
+	if inc.Detail.AlreadyOpen || (inc.Detail.LongRunning && inc.Open()) {
+		l.When = startNote(inc, func(t time.Time) string { return listDay(t, now) })
+	} else {
+		if inc.Detail.LongRunning {
+			start, _ = inc.Began()
+			start = start.UTC()
+
+			if start.Year() != now.UTC().Year() {
+				layout = "2 Jan 2006 15:04 UTC"
+			}
+		}
+
+		l.When, l.AsPosted = start.Format(layout)+" · "+incident.Human(inc.ShownDuration(now)), inc.AsPosted()
+	}
 
 	l.Rest = " · " + severity
 	if !inc.Open() {

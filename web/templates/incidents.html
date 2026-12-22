@@ -12,6 +12,13 @@
 {{range $d.Open}}{{template "incident-row" dict "I" .I "Name" .Name "Now" $.Now "Service" true}}{{else}}<p class="m-0 border-t border-line-soft py-3.5 text-body text-sub">No open incidents right now.</p>{{end}}
 </section>
 
+{{if $d.Long}}
+<section id="regional" class="frame gap-1.5">
+<h2 class="h2 mb-2">Long-running regional events</h2>
+{{range $d.Long}}{{template "incident-row" dict "I" .I "Name" .Name "Now" $.Now "Service" true}}{{end}}
+</section>
+{{end}}
+
 {{if $d.Past}}
 <section class="frame gap-1.5">
 <h2 class="h2 mb-2">{{$d.Since}}</h2>

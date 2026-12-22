@@ -774,7 +774,7 @@ func TestIncidents(t *testing.T) {
 
 	// Open: no resolved_at; the vendor never acknowledged it, so no
 	// official_started_at and no lead.
-	if got := keys(open); got != "id min_success peak_reports_per_hour service severity started_at summary url" {
+	if got := keys(open); got != "already_open first_seen_at id min_success peak_reports_per_hour service severity started_at summary url" {
 		t.Errorf("open incident fields = %s", got)
 	}
 
@@ -804,7 +804,7 @@ func TestIncidents(t *testing.T) {
 		t.Errorf("url = %v, want %s", open["url"], want)
 	}
 
-	if got := keys(closed); got != "id lead_seconds min_success official_started_at peak_reports_per_hour resolved_at sample_data service severity started_at summary url" {
+	if got := keys(closed); got != "already_open first_seen_at id lead_seconds min_success official_started_at peak_reports_per_hour resolved_at sample_data service severity started_at summary url" {
 		t.Errorf("closed incident fields = %s", got)
 	}
 
@@ -1169,8 +1169,8 @@ func TestTheOpenAPIDocumentMatchesTheRoutes(t *testing.T) {
 				t.Errorf("%s %s: path parameters documented %q, in the pattern %q", method, p, keysOf(inPath), keysOf(inPattern))
 			}
 
-			// The two public endpoints, and only they, need no key.
-			public := p == "/status" || p == "/report/{slug}"
+			// The public endpoints, and only they, need no key.
+			public := p == "/status" || p == "/report/{slug}" || p == "/impact" || p == "/impact/{slug}"
 			if public == (len(op.Security) > 0) {
 				t.Errorf("%s %s: security = %v, public = %v", method, p, op.Security, public)
 			}

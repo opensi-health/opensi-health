@@ -55,6 +55,12 @@ const (
 	OfficialUnknown     = "unknown"
 )
 
+// The vendor's marks of OfficialState.IncidentImpact.
+const (
+	ImpactMinor  = "minor"
+	ImpactHigher = "higher"
+)
+
 // OfficialState is what a vendor status page says right now.
 type OfficialState struct {
 	State           string    // one of the Official* constants
@@ -65,6 +71,14 @@ type OfficialState struct {
 	// files an incident per model (catalog per_model_incidents), taken from
 	// its title. Empty when the title names no one model.
 	IncidentModel string
+	// IncidentImpact is the vendor's own mark of how bad the incidents it
+	// holds open are: ImpactMinor when every one is marked at its lowest,
+	// ImpactHigher when one is marked above that, and empty when the format
+	// or the page gives no mark.
+	IncidentImpact string
+	// IncidentParts is the parts of the page those incidents name, in the
+	// page's own words, one to a line. Empty when they name none.
+	IncidentParts string
 
 	// Other is the latest unresolved incident on a product of the page that
 	// is not this service: it names components and none is on the catalog's
@@ -73,6 +87,27 @@ type OfficialState struct {
 	OtherTitle   string
 	OtherStarted time.Time
 	OtherState   string
+
+	// The long-running regional events the page holds open (see the official
+	// package): they never set State, IncidentTitle or IncidentStarted.
+	// LongTitle and LongStarted are of the newest of them, LongRegions says
+	// in words where they are ("Bahrain and UAE"), and LongState is their
+	// impact, one of the Official* constants. All empty when there is none.
+	LongTitle   string
+	LongRegions string
+	LongStarted time.Time
+	LongState   string
+
+	// Said is what the page wrote about the incident named above, and
+	// ClosedSaid what it wrote about the one it closed last: a Words packed
+	// into a string (see UnpackWords), so that the state stays comparable.
+	Said       string
+	ClosedSaid string
+
+	// Restored is set on a state rebuilt at boot from what was stored. It
+	// says nothing of other products or of long-running events: only a page
+	// read now does.
+	Restored bool
 
 	// What the page says about the incident it closed last: its title and
 	// when the page's own list says it began and ended. Set on the readings

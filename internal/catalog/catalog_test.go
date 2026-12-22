@@ -228,6 +228,7 @@ func TestEveryValidationRuleRejectsWhatItShould(t *testing.T) {
 		{"slug starting with a dash", "- {slug: \"-a\", name: X, category: app}", "slug may only contain"},
 		{"slug ending with a dash", "- {slug: \"a-\", name: X, category: app}", "slug may only contain"},
 		{"unknown category", "- {slug: x, name: X, category: robots}", `unknown category "robots"`},
+		{"a model API marked a platform", "- {slug: x, name: X, category: llm-api, platform: true}", "platform is for a coding, infra or agents service"},
 		{"missing category", "- {slug: x, name: X}", `unknown category ""`},
 		{"duplicate slug", ok + "- {slug: fine, name: Again, category: app}", "fine: duplicate slug or alias"},
 		{"slug that is another service's alias", "- {slug: a, name: A, category: app, aliases: [b]}\n- {slug: b, name: B, category: app}", "b: duplicate slug or alias"},
@@ -507,7 +508,7 @@ func TestTheEmbeddedCatalogHasOneServicePerProvider(t *testing.T) {
 	for slug, want := range map[string]struct{ provider, name, full string }{
 		"chatgpt":    {"openai", "ChatGPT", "OpenAI · ChatGPT"},
 		"claude":     {"anthropic", "Claude", "Anthropic · Claude"},
-		"gemini":     {"gemini-api", "Gemini", "Google Gemini"},
+		"gemini":     {"gemini-api", "Gemini", "Gemini app"},
 		"perplexity": {"perplexity-api", "Perplexity", "Perplexity"},
 	} {
 		if c.Service(slug) != nil {

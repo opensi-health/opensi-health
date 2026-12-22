@@ -94,12 +94,29 @@ var tools = []tool{
 		},
 		Annotations: reads("Recent incidents"),
 	},
+	{
+		Name:  "get_impact",
+		Title: "Who uses a provider",
+		Description: "Which services use a provider, such as aws, cloudflare or anthropic, each by a published quote with its source; " +
+			"which of them have trouble now; and which say on their own status page that the provider caused it. " +
+			"Using a provider does not mean a service fails with it.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"provider": map[string]any{"type": "string", "description": "A slug or a name, such as aws or Cloudflare."},
+			},
+			"required":             []string{"provider"},
+			"additionalProperties": false,
+		},
+		Annotations: reads("Who uses a provider"),
+	},
 }
 
 var handlers = map[string]func(*Server, json.RawMessage) toolResult{
 	"list_services": (*Server).listServices,
 	"get_status":    (*Server).getStatus,
 	"get_incidents": (*Server).getIncidents,
+	"get_impact":    (*Server).getImpact,
 }
 
 func categories() []string {
@@ -172,19 +189,31 @@ type ServiceOut struct {
 	Whose       string       `json:"whose,omitempty"`
 	OfficialURL string       `json:"official_page_url,omitempty"`
 	Open        *IncidentOut `json:"open_incident,omitempty"`
+	// LongRunning is the open long-running regional event: not counted in
+	// Status.
+	LongRunning *IncidentOut `json:"long_running_event,omitempty"`
 	URL         string       `json:"url"`
 	Sample      bool         `json:"sample_data,omitempty"`
 }
 
 // IncidentOut is an incident as the tools return it.
 type IncidentOut struct {
-	ID         uint64     `json:"id"`
-	Service    string     `json:"service"`
-	Name       string     `json:"name"`
-	Severity   string     `json:"severity"`
-	Open       bool       `json:"open"`
-	StartedAt  time.Time  `json:"started_at"`
-	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
+	ID       uint64 `json:"id"`
+	Service  string `json:"service"`
+	Name     string `json:"name"`
+	Severity string `json:"severity"`
+	// VendorMinor marks an incident the provider itself marks minor.
+	VendorMinor bool `json:"vendor_minor,omitempty"`
+	Open        bool `json:"open"`
+	// StartedAt is the provider's start of an incident that was already open
+	// when we started watching (or of a long-running event), when it gives
+	// one. FirstSeenAt is always our own first reading of it.
+	StartedAt   time.Time  `json:"started_at"`
+	FirstSeenAt time.Time  `json:"first_seen_at"`
+	AlreadyOpen bool       `json:"already_open"`
+	LongRunning bool       `json:"long_running,omitempty"`
+	LongRegions string     `json:"long_regions,omitempty"`
+	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
 	// From is "official status page" for an incident we learned of from the
 	// provider's page, "our checks" for one our checks found first.
 	From        string `json:"from"`
@@ -211,8 +240,9 @@ func find(snap *engine.Snapshot, name string) (*engine.Service, string) {
 	}
 
 	for _, v := range snap.Services {
+		// Found by its name: no other address was asked about.
 		if strings.EqualFold(v.Def.Name, q) || strings.EqualFold(v.Def.ShortName(), q) {
-			return v, v.Def.Slug
+			return v, ""
 		}
 
 		for _, n := range v.Def.Also {
@@ -232,6 +262,23 @@ func (s *Server) serviceOut(snap *engine.Snapshot, v *engine.Service, asked stri
 	out := ServiceOut{
 		Slug: v.Def.Slug, Name: v.Def.Name, Category: string(v.Def.Category), Status: v.Status.Slug(),
 		Answer: r.Answer, Source: r.Source, URL: s.BaseURL + "/status/" + v.Def.Slug, Sample: v.Sample,
+	}
+
+	// The address asked about a product the official page leaves out: nothing
+	// of the service's is said of it.
+	if r.Unseen {
+		return ServiceOut{
+			Slug: v.Def.Slug, Name: r.Name, Category: string(v.Def.Category), Status: r.Status.Slug(),
+			Answer: r.Answer, Detail: r.Detail, URL: s.BaseURL + "/is-" + asked + "-down", OfficialURL: v.Def.OfficialPage(),
+		}
+	}
+
+	if asked != "" {
+		out.Name, out.Status = r.Name, r.Status.Slug()
+	}
+
+	if v.LongRunning != nil {
+		out.LongRunning = ptr(s.incidentOut(snap, v.LongRunning, now))
 	}
 
 	if !full {
@@ -267,9 +314,16 @@ func (s *Server) serviceOut(snap *engine.Snapshot, v *engine.Service, asked stri
 }
 
 func (s *Server) incidentOut(snap *engine.Snapshot, inc *incident.Incident, now time.Time) IncidentOut {
+	started, known := inc.Began()
+	if !known {
+		started = inc.StartedAt
+	}
+
 	out := IncidentOut{
-		ID: inc.ID, Service: inc.Service, Name: inc.ServiceName, Severity: inc.Severity.Slug(), Open: inc.Open(),
-		StartedAt: inc.StartedAt, From: "our checks", Summary: web.Summary(inc, now),
+		FirstSeenAt: inc.StartedAt, AlreadyOpen: inc.Detail.AlreadyOpen,
+		LongRunning: inc.Detail.LongRunning, LongRegions: inc.Detail.LongRegions,
+		ID: inc.ID, Service: inc.Service, Name: inc.ServiceName, Severity: inc.Severity.Slug(), Open: inc.Open(), VendorMinor: inc.Minor(),
+		StartedAt: started, From: "our checks", Summary: web.Summary(inc, now),
 		URL: fmt.Sprintf("%s/incidents/%d", s.BaseURL, inc.ID), Sample: inc.Detail.Sample,
 	}
 
@@ -331,7 +385,12 @@ func (s *Server) listServices(raw json.RawMessage) toolResult {
 
 		o := s.serviceOut(snap, v, "", false)
 		list = append(list, o)
-		fmt.Fprintf(&b, "- %s (%s): %s, %s.\n", o.Name, o.Slug, o.Answer, o.Source)
+		also := ""
+		if v.LongRunning != nil {
+			also = " Also a long-running regional event, not counted as down."
+		}
+
+		fmt.Fprintf(&b, "- %s (%s): %s, %s.%s\n", o.Name, o.Slug, o.Answer, o.Source, also)
 	}
 
 	verb := "have"
@@ -429,6 +488,20 @@ func (s *Server) getStatus(raw json.RawMessage) toolResult {
 
 	if o.Open != nil {
 		b.WriteString("\nOpen incident: " + o.Open.Summary + " " + o.Open.URL + "\n")
+	}
+
+	if l := v.LongRunning; l != nil {
+		title := v.LongRunningMsg
+		if title == "" {
+			title = l.Detail.OfficialTitle
+		}
+
+		since := "already open when we started watching on " + l.StartedAt.UTC().Format("2006-01-02")
+		if at, known := l.Began(); known {
+			since = "open since " + at.UTC().Format("2006-01-02")
+		}
+
+		fmt.Fprintf(&b, "\nLong-running regional event, not counted as down: %s, %s. %s\n", title, since, o.LongRunning.URL)
 	}
 
 	b.WriteString("\nPage: " + o.URL + "\n")
@@ -534,8 +607,15 @@ func (s *Server) getIncidents(raw json.RawMessage) toolResult {
 			}
 		}
 
-		fmt.Fprintf(&b, "- %s, %s, started %s, %s, %s: %s %s\n", o.Name, inc.Severity.Label(),
-			o.StartedAt.Format("2006-01-02 15:04 UTC"), state, from, o.Summary, o.URL)
+		started := "started " + o.StartedAt.Format("2006-01-02 15:04 UTC")
+		if _, known := inc.Began(); !known {
+			started = "already open when we started watching on " + o.FirstSeenAt.UTC().Format("2006-01-02")
+		} else if inc.Detail.AlreadyOpen {
+			started += " (the provider's time; already open when we started watching)"
+		}
+
+		fmt.Fprintf(&b, "- %s, %s, %s, %s, %s: %s %s\n", o.Name, inc.SeverityWord(),
+			started, state, from, o.Summary, o.URL)
 	}
 
 	whose := "any service"

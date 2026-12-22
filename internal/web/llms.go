@@ -53,6 +53,7 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 	b.WriteString("\n## Questions these pages answer\n\n")
 	b.WriteString("- [Is a service down right now?](" + w.BaseURL + "/): the home page answers for every service; `/is-{service}-down` answers for one, for example " + w.BaseURL + "/is-chatgpt-down\n")
 	b.WriteString("- [Outages and incidents](" + w.BaseURL + "/incidents): each incident with its start, its end and what was affected\n")
+	b.WriteString("- [What runs on what](" + w.BaseURL + "/map): which services say they use which provider, and who says it affects them\n")
 	b.WriteString("- [All services by kind](" + w.BaseURL + "/tools): the directory of every service we watch\n")
 
 	has := map[string]bool{}
@@ -72,6 +73,17 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 	b.WriteString("- [Methodology](" + w.BaseURL + "/methodology): what we check, how often, and the rule behind each status\n")
 	b.WriteString("- [API](" + w.BaseURL + "/docs/api): the same data as JSON\n")
 	b.WriteString("- [About](" + w.BaseURL + "/about): who makes this and why\n")
+
+	b.WriteString("\n## Guides\n\n")
+
+	p := w.page("", "", "/")
+	for _, k := range []howtoKind{guideKind, useCaseKind} {
+		b.WriteString("- [" + k.Name + "](" + w.BaseURL + k.Path + "): " + k.Lead + "\n")
+
+		for _, h := range k.Items(w, p) {
+			b.WriteString("- [" + h.Name + "](" + w.BaseURL + k.Path + "/" + h.Slug + "): " + h.Problem + "\n")
+		}
+	}
 
 	b.WriteString("\n## Optional\n\n")
 	b.WriteString("- [Incident feed](" + w.BaseURL + "/rss/incidents.xml): RSS of new incidents\n")

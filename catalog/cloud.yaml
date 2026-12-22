@@ -10,6 +10,7 @@
   short: AWS
   product: Amazon Web Services
   category: infra
+  called: [AWS, Amazon Web Services, CloudFront, Amazon CloudFront, AWS CloudFront]
   aliases: [amazon-web-services, amazon-aws]
   official: { format: awshealth, url: "https://health.aws.amazon.com/public/currentevents", page: "https://health.aws.amazon.com/health/status" }
 
@@ -20,6 +21,7 @@
   short: Azure
   product: Microsoft Azure
   category: infra
+  called: [Azure, Microsoft Azure]
   aliases: [microsoft-azure, azure-cloud]
   official: { format: rss, url: "https://azure.status.microsoft/en-us/status/feed/", page: "https://azure.status.microsoft/en-us/status", whole: true }
 
@@ -28,6 +30,7 @@
   short: Google Cloud
   product: Google Cloud
   category: infra
+  called: [Google Cloud, GCP, Google Cloud Platform]
   aliases: [gcp, google-cloud-platform]
   official: { format: gcloud, url: "https://status.cloud.google.com/incidents.json", page: "https://status.cloud.google.com/" }
 
@@ -37,6 +40,16 @@
   product: Cloudflare
   category: infra
   official: { format: statuspage, url: "https://www.cloudflarestatus.com/api/v2/summary.json", page: "https://www.cloudflarestatus.com", whole: true }
+
+# Vercel's own page, without the two products that have entries of their own
+# (vercel-ai-gateway, and v0, which has its own page).
+- slug: vercel
+  name: Vercel
+  short: Vercel
+  product: Vercel
+  category: infra
+  platform: true
+  official: { format: statuspage, url: "https://www.vercel-status.com/api/v2/summary.json", page: "https://www.vercel-status.com", whole: true, exclude_components: [AI Gateway, v0] }
 
 - slug: digitalocean
   name: DigitalOcean
@@ -58,4 +71,5 @@
   short: GitHub
   product: GitHub
   category: coding
+  platform: true            # advised as a developer platform, not as an app
   official: { format: statuspage, url: "https://www.githubstatus.com/api/v2/summary.json", page: "https://www.githubstatus.com", whole: true }

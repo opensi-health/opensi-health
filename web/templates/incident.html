@@ -6,19 +6,19 @@
 <div id="live" class="contents"{{template "live" .}}>
 <section class="flex flex-col gap-3.5">
 <div class="flex flex-wrap gap-2.5">
-<span class="pill pill-{{$i.Severity.Slug}} px-3 py-1.5 text-meta">{{$i.Severity.Label}}</span>
-{{if $i.Recovering}}<span class="pill pill-tint px-3 py-1.5 text-meta">Recovering</span>{{else if $i.Open}}<span class="pill pill-degraded px-3 py-1.5 text-meta">Ongoing</span>{{else}}<span class="pill pill-ok px-3 py-1.5 text-meta">Resolved</span>{{end}}
+<span class="pill pill-{{$i.Severity.Slug}} px-3 py-1.5 text-meta">{{$i.SeverityWord}}</span>
+{{if $i.Recovering}}<span class="pill pill-tint px-3 py-1.5 text-meta">Recovering</span>{{else if and $i.Open $i.Detail.LongRunning}}<span class="pill pill-tint px-3 py-1.5 text-meta">Long-running</span>{{else if $i.Open}}<span class="pill pill-degraded px-3 py-1.5 text-meta">Ongoing</span>{{else}}<span class="pill pill-ok px-3 py-1.5 text-meta">Resolved</span>{{end}}
 {{if $i.Detail.Sample}}<span class="pill pill-tint px-3 py-1.5 text-meta font-normal">Sample data</span>{{end}}
 </div>
 <h1 class="h1">{{$d.Title}}</h1>
 <p class="lead">{{summary $i $.Now}}</p>
-<p class="m-0 text-sm text-sub">Super Intelligence incident · started {{stamp $i.StartedAt}}{{if not $i.Open}} · resolved {{stamp $i.ResolvedAt}}{{end}}</p>
+<p class="m-0 text-sm text-sub">{{if $d.Official}}{{$d.Name}} · Super Intelligence incident · {{$d.LeadNote}}{{else}}Super Intelligence incident{{end}} · {{$d.Started}}{{if not $i.Open}} · resolved {{stamp $i.ResolvedAt}}{{end}}</p>
 </section>
 
 <section class="cols-stats grid gap-3">
 {{/* A tile is shown only for a figure there is: no dash, and no zero that was never counted. */}}
-{{if $d.Lead}}<div class="flex flex-col gap-1.5 rounded-tile bg-night p-5.5 text-night-text"><span class="text-meta text-night-sub">Detected before the official page</span><span class="font-mono text-h2 text-mint">{{$d.Lead}} min</span></div>{{else}}<div class="flex flex-col gap-1.5 rounded-tile bg-night p-5.5 text-night-text"><span class="text-meta text-night-sub">Official status page</span><span class="text-h4 text-mint">{{$d.LeadNote}}</span></div>{{end}}
-<div class="tile"><span class="text-meta text-sub">Duration{{if $i.Open}} so far{{end}}</span><span class="font-mono text-h2">{{$d.Duration}}</span>{{if $i.AsPosted}}<span class="text-meta text-sub">Duration runs from when the provider posted the incident to when they marked it resolved.</span>{{end}}</div>
+{{if $d.Lead}}<div class="flex flex-col gap-1.5 rounded-tile bg-night p-5.5 text-night-text"><span class="text-meta text-night-sub">Detected before the official page</span><span class="font-mono text-h2 text-mint">{{$d.Lead}} min</span></div>{{else if $d.Official}}{{with $d.Parts}}<div class="tile"><span class="text-meta text-sub">Affected</span><span class="text-h4">{{.}}</span></div>{{end}}{{else}}<div class="flex flex-col gap-1.5 rounded-tile bg-night p-5.5 text-night-text"><span class="text-meta text-night-sub">Official status page</span><span class="text-h4 text-mint">{{$d.LeadNote}}</span></div>{{end}}
+{{if $d.Duration}}<div class="tile"><span class="text-meta text-sub">Duration{{if $i.Open}} so far{{end}}</span><span class="font-mono text-h2">{{$d.Duration}}</span>{{if $d.FromVendor}}<span class="text-meta text-sub">since the provider’s start time</span>{{else if $i.AsPosted}}<span class="text-meta text-sub">Duration runs from when the provider posted the incident to when they marked it resolved.</span>{{end}}</div>{{end}}
 {{if $d.HasSuccess}}<div class="tile"><span class="text-meta text-sub">Lowest success rate</span><span class="font-mono text-h2">{{$d.MinSuccess}}</span></div>{{end}}
 {{if $d.PeakReports}}<div class="tile"><span class="text-meta text-sub">User reports at peak</span><span class="font-mono text-h2">{{$d.PeakReports}}</span></div>{{end}}
 </section>
@@ -53,7 +53,7 @@
 </div>
 <div class="flex flex-col gap-1 pb-5">
 <span class="font-mono text-meta text-sub">{{if $d.MultiDay}}{{stamp .At}}{{else}}{{clock .At}}{{end}}</span>
-<span class="text-base">{{.Text}}</span>
+<span class="text-base">{{with vendorSaid .Text}}{{.Before}} {{template "vendor-quote" .Quote}}{{else}}{{.Text}}{{end}}</span>
 </div>
 </div>
 {{end}}
@@ -69,7 +69,7 @@
 <button type="button" class="btn" data-copy="{{$d.Share}}" data-done="Link copied" data-event="incident_link_shared">Copy link to this incident</button>
 <a href="/status/{{$i.Service}}" class="btn-ghost">{{or $d.Name $i.ServiceName}} status</a>
 </div>
-{{if $.Can "alerts"}}<a href="/alerts" class="link">Be first to know next time →</a>{{end}}
+{{if $.Can "alerts"}}<a href="{{.AlertsHref}}" class="link">Be first to know next time →</a>{{end}}
 </section>
 <noscript><p class="m-0 text-sm text-sub">Link to this incident: <span class="font-mono">{{$d.Share}}</span></p></noscript>
 </main>

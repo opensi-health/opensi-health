@@ -1,0 +1,162 @@
+/* OpenSI Health: the 3D outage view. Colours are variables, so the picture
+   (a canvas) and the panel beside it always use the same ones. */
+.o3d {
+  --o3d-bg0: #22393d; --o3d-bg1: #101c1f; --o3d-deep: #0b1517; --o3d-slab: rgba(12, 24, 26, .55);
+  --o3d-line: #8fd6bd; --o3d-hot: #e9fff6; --o3d-veil: .3; --o3d-glow: .13; --o3d-dim: .3;
+  --o3d-ok: #6fce9f; --o3d-warn: #efb64c; --o3d-part: #f0884a; --o3d-bad: #ff6459; --o3d-none: #8b9f9b;
+  --o3d-shade: #050b0c; --o3d-text: #f1f8f5; --o3d-text2: #b9cbc6; --o3d-halo: rgba(16, 28, 31, .85);
+  --o3d-tagbg: #b3322f; --o3d-tagfg: #ffffff; --o3d-top: .05 .1 .24; --o3d-tint: #8fc3dc #a9dccb #d9e6b4; --o3d-pool: .32; --o3d-mirror: .16;
+  --o3d-head: Outfit, system-ui, sans-serif; --o3d-body: "DM Sans", system-ui, sans-serif;
+  --o3d-panel: #17262a; --o3d-edge: rgba(207, 224, 218, .16); --o3d-raise: rgba(207, 224, 218, .08); --o3d-raise2: rgba(207, 224, 218, .15); --o3d-link: #9fd8c0; --o3d-badtext: #ff9d95;
+  color: var(--o3d-text); background: var(--o3d-panel); font: 400 15px/1.5 var(--o3d-body); border-radius: 24px; overflow: clip;
+}
+.o3d[data-theme="light"] {
+  --o3d-bg0: #ffffff; --o3d-bg1: #e3ecea; --o3d-deep: #17262a; --o3d-slab: rgba(120, 150, 143, .3);
+  --o3d-line: #2f6b5e; --o3d-hot: #123b32; --o3d-veil: .34; --o3d-glow: .1; --o3d-dim: .34;
+  --o3d-ok: #2e8b61; --o3d-warn: #b57510; --o3d-part: #cf6a2b; --o3d-bad: #c23232; --o3d-none: #6b7a77;
+  --o3d-shade: #17262a; --o3d-text: #17262a; --o3d-text2: #4d5f5c; --o3d-halo: rgba(247, 251, 250, .9);
+  --o3d-tagbg: #b33a3a; --o3d-top: .35 .45 .62; --o3d-tint: #6d9fb8 #6f9f92 #9aa564; --o3d-pool: .12; --o3d-mirror: .12;
+  --o3d-panel: #fafcfb; --o3d-edge: #d9e3e0; --o3d-raise: #eef3f1; --o3d-raise2: #ddebe6; --o3d-link: #1e4a40; --o3d-badtext: #9c2b2b;
+  box-shadow: inset 0 0 0 1px #d9e3e0;
+}
+.o3d *, .o3d *::before { box-sizing: border-box; }
+.o3d [hidden] { display: none !important; }
+.o3d.o3d-on { display: grid; grid-template-columns: minmax(0, 1fr) 384px; height: clamp(600px, calc(100vh - 56px), 740px); }
+.o3d-sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.o3d :where(h2, h3, p, ul, ol) { margin: 0; padding: 0; }
+.o3d :where(ul, ol) { list-style: none; }
+
+/* the picture */
+.o3d-stage { position: relative; min-width: 0; outline: 0; background: var(--o3d-bg1); overflow: hidden; }
+.o3d-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+.o3d-stage:focus-visible::after { content: ""; position: absolute; inset: 3px; border: 2px solid var(--o3d-link); border-radius: 21px; pointer-events: none; }
+.o3d-badge { position: absolute; left: 24px; top: 20px; pointer-events: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.o3d-badge b { display: block; font: 500 28px/1.1 var(--o3d-head); letter-spacing: -.015em; }
+.o3d-badge p { display: none; margin: 4px 0 0; font-size: 15px; line-height: 1.4; color: var(--o3d-text); text-wrap: pretty; }
+.o3d-tag { display: inline-block; margin: 0; padding: 3px 11px; border-radius: 99px; background: var(--o3d-text); color: var(--o3d-panel); font-size: 13px; font-weight: 600; }
+.o3d-legend { position: absolute; left: 24px; bottom: 20px; margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; max-width: calc(100% - 340px); font-size: 13px; color: var(--o3d-text2); pointer-events: none; }
+.o3d-legend li { display: flex; align-items: center; gap: 8px; }
+.o3d-legend i { width: 24px; border-top: 2px solid var(--o3d-line); }
+.o3d-legend .o3d-k-part { border-top-style: dashed; }
+.o3d-legend .o3d-k-named { border-top: 4px solid var(--o3d-bad); border-radius: 2px; }
+.o3d-tools { position: absolute; right: 18px; bottom: 14px; display: flex; gap: 2px; padding: 3px; border-radius: 99px; background: var(--o3d-panel); box-shadow: 0 0 0 1px var(--o3d-edge); }
+.o3d-btn { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 99px; background: none; color: var(--o3d-text); cursor: pointer; display: grid; place-items: center; }
+.o3d-btn:hover { background: var(--o3d-raise2); }
+.o3d-btn[aria-disabled="true"] { opacity: .35; cursor: default; background: none; }
+.o3d svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.o3d-keys { display: none; position: absolute; left: 50%; bottom: 78px; transform: translateX(-50%); margin: 0; padding: 7px 16px; border-radius: 99px; background: var(--o3d-text); color: var(--o3d-panel); font-size: 13px; white-space: pre; pointer-events: none; }
+.o3d-stage:focus-visible .o3d-keys { display: block; }
+.o3d-tip { position: absolute; transform: translate(-50%, -100%); max-width: 240px; padding: 7px 12px; border-radius: 10px; background: var(--o3d-text); color: var(--o3d-panel); font-size: 13px; line-height: 1.35; pointer-events: none; }
+
+.o3d-cta { position: absolute; left: 24px; top: 18px; display: flex; align-items: center; gap: 11px; min-height: 48px; max-width: calc(100% - 48px); padding: 6px 20px 7px 15px; border: 0; border-radius: 24px; background: var(--o3d-link); color: var(--o3d-panel); text-align: left; cursor: pointer; }
+.o3d-cta:hover { background: var(--o3d-text); } .o3d-cta svg { width: 22px; height: 22px; fill: currentColor; } .o3d-cta span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.o3d-cta b { font: 500 16px/1.3 var(--o3d-head); } .o3d-cta small { font-size: 13px; line-height: 1.35; }
+
+/* the panel */
+.o3d-panel { position: relative; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 22px 24px; border-left: 1px solid var(--o3d-edge); scrollbar-width: thin; scrollbar-color: var(--o3d-raise2) transparent; }
+.o3d h2 { font: 500 23px/1.2 var(--o3d-head); letter-spacing: -.01em; text-wrap: balance; outline: 0; }
+.o3d h3 { font: 500 16px/1.3 var(--o3d-head); }
+.o3d a { color: var(--o3d-link); text-underline-offset: 3px; }
+.o3d a:hover { color: var(--o3d-text); }
+.o3d button { font-family: inherit; }
+.o3d button:focus-visible, .o3d a:focus-visible, .o3d summary:focus-visible { outline: 2px solid var(--o3d-link); outline-offset: 2px; }
+.o3d-note { color: var(--o3d-text2); font-size: 14px; line-height: 1.45; }
+.o3d-lead { font-size: 16px; line-height: 1.4; }
+.o3d-search { position: sticky; top: 0; z-index: 3; margin: 0 -22px 18px; padding: 18px 22px 12px; background: var(--o3d-panel); }
+.o3d-search input { width: 100%; height: 48px; padding: 0 20px; border: 1px solid var(--o3d-edge); border-radius: 99px; background: var(--o3d-raise); color: var(--o3d-text); font: 400 16px var(--o3d-body); outline: 0; appearance: none; }
+.o3d-search input::placeholder { color: var(--o3d-text2); opacity: 1; }
+.o3d-search input:focus { border-color: var(--o3d-link); box-shadow: 0 0 0 3px color-mix(in srgb, var(--o3d-link) 28%, transparent); }
+.o3d .combo-list { position: absolute; left: 22px; right: 22px; top: 70px; z-index: 4; max-height: 380px; overflow-y: auto; padding: 6px; border: 1px solid var(--o3d-edge); border-radius: 18px; background: var(--o3d-panel); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+.o3d .combo-list li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border-radius: 12px; font-size: 15px; color: var(--o3d-text); cursor: pointer; }
+.o3d .combo-list li b { font-weight: 500; }
+.o3d .combo-list small { margin-left: auto; font-size: 13px; color: var(--o3d-text2); }
+.o3d .combo-list li[aria-selected="true"], .o3d .combo-list li[role]:hover { background: var(--o3d-raise2); }
+.o3d .combo-list .o3d-none { cursor: default; color: var(--o3d-text2); }
+.o3d-dot { width: 9px; height: 9px; border-radius: 9px; flex: none; background: var(--o3d-none); }
+.o3d-dot.o3d-st-operational { background: var(--o3d-ok); } .o3d-dot.o3d-st-degraded { background: var(--o3d-warn); } .o3d-dot.o3d-st-partial-outage { background: var(--o3d-part); } .o3d-dot.o3d-st-major-outage { background: var(--o3d-bad); }
+
+.o3d-home { display: grid; gap: 12px; }
+.o3d-home h2:not(:first-child) { margin-top: 18px; }
+.o3d-top button, .o3d-replays button { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font-size: 15px; }
+.o3d-top button { min-height: 46px; padding: 0 2px 4px; }
+.o3d-top b { font-weight: 500; } .o3d-n { margin-left: auto; font-size: 14px; color: var(--o3d-text2); font-variant-numeric: tabular-nums; }
+.o3d-top i { position: absolute; left: 0; bottom: 3px; height: 2px; border-radius: 2px; background: var(--o3d-line); opacity: .55; }
+.o3d-top button:hover b { color: var(--o3d-link); } .o3d-top button:hover i { opacity: 1; }
+.o3d-all summary { min-height: 44px; color: var(--o3d-link); } .o3d-all h3 { margin: 10px 0 2px; font-size: 15px; color: var(--o3d-text2); } .o3d-all ul { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.o3d-all button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--o3d-text); font-size: 15px; cursor: pointer; } .o3d-all button:hover { color: var(--o3d-link); }
+.o3d-replays { display: grid; gap: 8px; }
+.o3d-replays button { align-items: flex-start; padding: 13px 14px; border-radius: 16px; background: var(--o3d-raise); }
+.o3d-replays button:hover { background: var(--o3d-raise2); }
+.o3d-replays svg { margin-top: 1px; color: var(--o3d-link); }
+.o3d-replays b { display: block; font-weight: 500; line-height: 1.35; } .o3d-replays small { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.4; color: var(--o3d-text2); }
+
+.o3d-view { display: grid; gap: 10px; justify-items: start; }
+.o3d-view > * { max-width: 100%; }
+.o3d-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin: -10px 0 -4px -6px; padding: 0 10px 0 0; border: 0; background: none; color: var(--o3d-link); font-size: 15px; cursor: pointer; }
+.o3d-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.o3d-pill { padding: 3px 11px; border-radius: 99px; font-size: 13px; font-weight: 500; color: var(--o3d-text); box-shadow: inset 0 0 0 1px var(--o3d-edge); }
+.o3d-pill::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 8px; background: var(--o3d-none); }
+.o3d-pill.o3d-st-operational::before { background: var(--o3d-ok); } .o3d-pill.o3d-st-degraded::before { background: var(--o3d-warn); } .o3d-pill.o3d-st-partial-outage::before { background: var(--o3d-part); } .o3d-pill.o3d-st-major-outage::before { background: var(--o3d-bad); }
+.o3d-count { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 -4px; font: 500 18px/1.2 var(--o3d-head); }
+.o3d-count b { font-size: 46px; line-height: 1; font-weight: 500; letter-spacing: -.02em; }
+.o3d-group { width: 100%; margin-top: 14px; } .o3d-group h3 { margin-bottom: 6px; } .o3d-group .o3d-note { margin-bottom: 6px; }
+.o3d-bad h3 { color: var(--o3d-badtext); }
+.o3d-more { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* one link: who uses what, how much of it, and the words that prove it */
+.o3d [data-link] { border-top: 1px solid var(--o3d-edge); transition: background .5s; }
+.o3d summary { display: grid; grid-template-columns: minmax(0, 1fr) 20px; gap: 0 10px; align-items: center; min-height: 48px; padding: 8px 0; cursor: pointer; list-style: none; font-size: 15px; line-height: 1.35; }
+.o3d summary::-webkit-details-marker { display: none; }
+.o3d summary::after { content: ""; grid-area: 1 / 2 / span 2; width: 8px; height: 8px; margin: -4px 5px 0; border: solid var(--o3d-text2); border-width: 0 1.7px 1.7px 0; transform: rotate(45deg); }
+.o3d details[open] summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.o3d summary b { font-weight: 500; } .o3d summary small { grid-column: 1; font-size: 13.5px; color: var(--o3d-text2); }
+.o3d summary:hover b { color: var(--o3d-link); }
+.o3d-in [data-link] .o3d-to, .o3d-out:not(.o3d-both) [data-link] .o3d-from { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.o3d-proof { padding: 0 0 14px; font-size: 14.5px; }
+.o3d-proof q { display: block; padding: 10px 14px; border-radius: 12px; background: var(--o3d-raise); line-height: 1.45; overflow-wrap: anywhere; }
+.o3d-proof p { margin-top: 8px; font-size: 13.5px; color: var(--o3d-text2); overflow-wrap: anywhere; }
+.o3d-jump { min-height: 44px; padding: 0; border: 0; background: none; color: var(--o3d-link); font-size: 14.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.o3d-flash { background: var(--o3d-raise2); }
+
+/* a past outage */
+.o3d-play { display: flex; align-items: center; gap: 2px; margin-left: -10px; } .o3d-pos { margin-left: 8px; font-size: 14px; color: var(--o3d-text2); font-variant-numeric: tabular-nums; }
+.o3d-play .o3d-btn:nth-child(2) { background: var(--o3d-link); color: var(--o3d-panel); }
+.o3d-steps { width: 100%; } .o3d [data-step] { position: relative; padding: 9px 0 9px 24px; cursor: pointer; color: var(--o3d-text2); font-size: 14.5px; line-height: 1.45; }
+.o3d [data-step]::before { content: ""; position: absolute; left: 3px; top: 15px; width: 9px; height: 9px; border-radius: 9px; background: var(--o3d-panel); box-shadow: 0 0 0 2px var(--o3d-text2); }
+.o3d [data-step] + [data-step]::after { content: ""; position: absolute; left: 7px; top: -14px; height: 26px; width: 1px; background: var(--o3d-edge); }
+.o3d [data-step] time { display: block; font-weight: 600; font-variant-numeric: tabular-nums; }
+.o3d .o3d-now { color: var(--o3d-text); } .o3d .o3d-now::before { background: var(--o3d-link); box-shadow: 0 0 0 2px var(--o3d-link), 0 0 0 6px color-mix(in srgb, var(--o3d-link) 25%, transparent); }
+.o3d .o3d-done::before { background: var(--o3d-text2); }
+.o3d [data-end] { padding: 14px 16px; border-radius: 16px; background: var(--o3d-raise); font-size: 15px; line-height: 1.45; }
+
+/* No script: the same facts as plain lists, in the page's own light colours.
+   The colours are set on the lists, not on the section: the script reads the
+   section's before it marks it as mounted. */
+.o3d:not(.o3d-on) { border-radius: 0; background: none; color: inherit; font: inherit; overflow: visible; }
+.o3d:not(.o3d-on) > * {
+  --o3d-panel: #fafcfb; --o3d-edge: #d9e3e0; --o3d-raise: #eef3f1; --o3d-raise2: #ddebe6; --o3d-link: #1e4a40;
+  --o3d-text: #17262a; --o3d-text2: #4d5f5c; color: var(--o3d-text);
+}
+.o3d:not(.o3d-on) [data-rest] { display: grid; gap: 24px; }
+
+/* the site's own search box styles (app.css) must not reach this one */
+.o3d .o3d-search.combo:focus-within { box-shadow: none; }
+.o3d .combo-list { margin: 0; }
+
+/* a proof's links are tapped with a finger */
+.o3d-proof p a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 12px; }
+
+@media (min-width: 1500px) { .o3d.o3d-on { height: clamp(600px, calc(100vh - 56px), 840px); grid-template-columns: minmax(0, 1fr) 420px; } }
+@media (max-width: 1080px) {
+  .o3d-badge { max-width: calc(100% - 48px); } .o3d-badge p { display: block; width: 100%; }
+  .o3d.o3d-on { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .o3d-stage { height: 620px; } .o3d-panel { overflow: visible; border-left: 0; border-top: 1px solid var(--o3d-edge); } .o3d-search { position: relative; }
+}
+@media (max-width: 640px) {
+  .o3d { border-radius: 20px; } .o3d-stage { height: 560px; } .o3d-legend { left: 14px; right: 14px; bottom: 66px; max-width: none; gap: 0 14px; font-size: 12px; } .o3d-legend i { width: 18px; }
+  .o3d-tools { right: 50%; transform: translateX(50%); bottom: 10px; } .o3d-badge { left: 14px; top: 12px; max-width: calc(100% - 28px); } .o3d-badge b { font-size: 20px; }
+  .o3d-open .o3d-legend { display: none; } .o3d-cta { left: 14px; right: 14px; top: auto; bottom: 68px; max-width: none; padding: 9px 18px 10px 14px; }
+  .o3d-panel { padding: 0 16px 20px; } .o3d-search { margin: 0 -16px 12px; padding: 14px 16px 8px; } .o3d .combo-list { left: 16px; right: 16px; top: 64px; }
+  .o3d-past .o3d-search { display: none; } .o3d-past .o3d-panel { padding-top: 14px; }
+}
+.o3d-to i { font-style: normal; } .o3d-out:not(.o3d-both) .o3d-to i { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

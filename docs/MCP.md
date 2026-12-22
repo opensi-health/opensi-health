@@ -68,6 +68,7 @@ A self-hosted instance answers at its own `BASE_URL` followed by `/mcp`.
 | `list_services` | `problems_only` (boolean), `category` | Every service with a status right now, its answer to "is it down?" and where that comes from. `problems_only` keeps only what is degraded or down. |
 | `get_status` | `service` (required): a slug or a name such as `claude`, `openai`, `chatgpt`, `openrouter`, `cursor` | The answer; what the official status page says; what our own checks found and whether they are endpoint checks or real calls; whether the two agree; any open incident; the page addresses. |
 | `get_incidents` | `service`, `since` (RFC 3339 or `YYYY-MM-DD`, default 7 days ago, at most 90), `limit` (1 to 50, default 10) | Incidents newest first, each with its start, its end, and whether it came from the official status page or from our own checks (with how many minutes before the official page, when we were first). |
+| `get_impact` | `provider` (required): a slug or a name such as `aws` or `Cloudflare` | Which services use the provider, each by a published quote with its source and claim (`vendor_named_it`, `both_in_trouble` or `uses`), the words its page shows at `/affected-by/{slug}`, and what the provider itself uses. |
 
 Each result carries the text an agent reads and the same facts as
 `structuredContent`.

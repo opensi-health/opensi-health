@@ -38,7 +38,12 @@ func TestI25ASharedPageIsReadPerProductAndLabelledAsShared(t *testing.T) {
 		t.Errorf("Claude Code's link says %q", got)
 	}
 
-	for _, slug := range []string{"xai", "openrouter"} {
+	// xAI's source says what it covers: the API's entries, not the app's.
+	if got := c.Service("xai").OfficialLink(); got != "Official status page (status.x.ai, for the Grok API, not the Grok app)" {
+		t.Errorf("xAI's link says %q", got)
+	}
+
+	for _, slug := range []string{"openrouter"} {
 		if got := c.Service(slug).OfficialLink(); got != "Official status page" {
 			t.Errorf("%s's own page is linked as %q", slug, got)
 		}

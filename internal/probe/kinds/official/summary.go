@@ -16,13 +16,13 @@ import (
 //     there are none
 //   - incident.io's own /api/v1/summary (page_title, ongoing_incidents)
 type summary struct {
-	Status *struct {
-		Indicator   string `json:"indicator"`
-		Description string `json:"description"`
-	} `json:"status"`
+	Status     *headline `json:"status"`
 	Components []struct {
 		Name   string `json:"name"`
 		Status string `json:"status"`
+		// Group is set on a heading over other components: its status is
+		// theirs.
+		Group bool `json:"group"`
 	} `json:"components"`
 	Incidents    []incident `json:"incidents"`
 	Maintenances []incident `json:"scheduled_maintenances"`
@@ -30,6 +30,29 @@ type summary struct {
 	PageTitle  *string    `json:"page_title"`
 	Ongoing    []incident `json:"ongoing_incidents"`
 	InProgress []incident `json:"in_progress_maintenances"`
+}
+
+// headline is what a Statuspage says of itself as a whole.
+type headline struct {
+	Indicator   string `json:"indicator"`
+	Description string `json:"description"`
+}
+
+// indicator and description are empty on a page with no headline.
+func (h *headline) indicator() string {
+	if h == nil {
+		return ""
+	}
+
+	return h.Indicator
+}
+
+func (h *headline) description() string {
+	if h == nil {
+		return ""
+	}
+
+	return h.Description
 }
 
 type incident struct {
@@ -121,6 +144,17 @@ func (i incident) titleWithComponents() string {
 	return firstFew(names) + ": " + i.Name
 }
 
+// addParts adds the components the incident names to parts.
+func (i incident) addParts(parts []string) []string {
+	for _, c := range append(i.Components, i.Affected...) {
+		if c.Name != "" && !containsFold(parts, c.Name) {
+			parts = append(parts, c.Name)
+		}
+	}
+
+	return parts
+}
+
 // impact is the state the incident's own impact word says, "minor" when it
 // gives none.
 func (i incident) impact() string {
@@ -187,6 +221,9 @@ type scope struct {
 	// components is the allow-list of the page's components that are the
 	// service (catalog OfficialSpec.Components); empty counts everything.
 	components []string
+	// excluded are components that are not the service (catalog
+	// OfficialSpec.ExcludeComponents).
+	excluded []string
 	// perModel is set for a page that files an incident per model.
 	perModel bool
 	// perRoute is set for a gateway's page that files an incident per route:
@@ -198,10 +235,12 @@ type scope struct {
 }
 
 func scopeOf(m *catalog.Monitor) scope {
-	return scope{components: m.Components, perModel: m.PerModel, perRoute: m.PerRoute, whole: m.Whole}
+	return scope{components: m.Components, excluded: m.Excluded, perModel: m.PerModel, perRoute: m.PerRoute, whole: m.Whole}
 }
 
-func (sc scope) set() bool { return len(sc.components) > 0 || sc.perModel || sc.perRoute || sc.whole }
+func (sc scope) set() bool {
+	return len(sc.components) > 0 || len(sc.excluded) > 0 || sc.perModel || sc.perRoute || sc.whole
+}
 
 // narrow reports whether an incident with this title is about one model or
 // one route of the service, so that it says no more than degraded service.
@@ -256,6 +295,16 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 	}
 
 	allow := listed(s, sc.components)
+	excluding := len(sc.excluded) > 0
+
+	if excluding {
+		for _, c := range s.Components {
+			if !c.Group && !containsFold(sc.excluded, c.Name) {
+				allow = append(allow, c.Name)
+			}
+		}
+	}
+
 	if component != "" {
 		allow = nil // the component's own state is the state
 	}
@@ -274,8 +323,10 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 		out.State = probe.OfficialOperational
 
 		for _, c := range s.Components {
-			if containsFold(allow, c.Name) {
-				out.State = worse(out.State, impactState(c.Status))
+			state := impactState(c.Status)
+			// Maintenance in one place does not change a whole platform.
+			if containsFold(allow, c.Name) && !(sc.whole && state == probe.OfficialMaintenance) {
+				out.State = worse(out.State, state)
 			}
 		}
 
@@ -287,11 +338,38 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 
 		out.Description = strings.Join(allow, ", ") + ": " + strings.ReplaceAll(out.State, "_", " ")
 
+		// What is excluded has its own entry, so it is not listed here as
+		// another product's.
+		if excluding {
+			// The page's own headline covers what is excluded too: the
+			// service is never worse than it, when it says there is a
+			// problem.
+			if head := impactState(s.Status.indicator()); severity[head] >= severity[probe.OfficialDegraded] {
+				out.State = atMost(out.State, head)
+			}
+
+			out.Description = "All Systems Operational"
+			if out.State != probe.OfficialOperational {
+				out.Description = s.Status.description()
+			}
+		}
+
 		other, ok := latestOpen(open, func(i incident) bool { return !counts(i) })
-		if ok {
+		if ok && !excluding {
 			out.OtherTitle, out.OtherStarted, out.OtherState = other.Name, other.started(), other.impact()
 		}
 	}
+
+	var said, parts []string
+
+	for _, i := range open {
+		if i.open() && counts(i) {
+			said = append(said, firstNonEmpty(i.WorstImpact, i.Impact))
+			parts = i.addParts(parts)
+		}
+	}
+
+	out.IncidentImpact, out.IncidentParts = marks(said), strings.Join(parts, "\n")
 
 	if latest, ok := latestOpen(open, counts); ok {
 		out.IncidentTitle, out.IncidentStarted = latest.Name, latest.started()
@@ -470,7 +548,11 @@ func parseInstatus(body []byte) (probe.OfficialState, error) {
 		out.State, out.Description = probe.OfficialUnknown, s.Page.Status
 	}
 
+	var said []string
+
 	for _, inc := range s.ActiveIncidents {
+		said = append(said, inc.Impact)
+		out.IncidentImpact = marks(said)
 		started, _ := time.Parse(time.RFC3339, inc.Started)
 		if out.IncidentTitle == "" || started.After(out.IncidentStarted) {
 			out.IncidentTitle, out.IncidentStarted = inc.Name, started.UTC()

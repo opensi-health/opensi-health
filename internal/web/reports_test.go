@@ -11,7 +11,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
-var reportRow = regexp.MustCompile(`(?s)<tr>\s*<td data-label="Service"><a href="/status/([a-z0-9-]+)".*?</tr>`)
+var reportRow = regexp.MustCompile(`(?s)<tr(?: class="quiet-row")?>\s*<td data-label="Service"><a href="/status/([a-z0-9-]+)".*?</tr>`)
 
 // reportRows is the rows of a rendered report, by the slug each one links.
 func reportRows(t *testing.T, body string) (order []string, rows map[string]string) {
@@ -29,8 +29,8 @@ func reportRows(t *testing.T, body string) (order []string, rows map[string]stri
 		rows[m[1]] = m[0]
 	}
 
-	if len(order) == 0 || len(order) != strings.Count(table, "<tr>") {
-		t.Fatalf("%d rows read of %d in the table", len(order), strings.Count(table, "<tr>"))
+	if len(order) == 0 || len(order) != strings.Count(table, "<tr") {
+		t.Fatalf("%d rows read of %d in the table", len(order), strings.Count(table, "<tr"))
 	}
 
 	return order, rows

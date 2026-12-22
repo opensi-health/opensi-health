@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
@@ -50,6 +51,10 @@ type Observation struct {
 	// OfficialModel is the one model the vendor's incident is about, on a
 	// page that files an incident per model.
 	OfficialModel string
+	// OfficialImpact is the vendor's own mark of it (probe.OfficialState).
+	OfficialImpact string
+	// OfficialParts is the parts the page names on it, one to a line.
+	OfficialParts string
 	// What the vendor's page says about the incident it closed last: its
 	// title and its own end time. Zero when the page has said nothing.
 	OfficialResolved      time.Time
@@ -69,6 +74,24 @@ type Observation struct {
 	// from the service's own incidents, and what it opens never sets the
 	// service's status.
 	Other string
+
+	// LongRunning is set on the observation of the long-running regional
+	// events of the provider's page (see Detail.LongRunning), followed apart
+	// like Other. LongRegions says where they are. OfficialStarted is the
+	// start of the newest of them.
+	LongRunning bool
+	LongRegions string
+
+	// FirstRead is when we first read the service; zero when we never have.
+	FirstRead time.Time
+
+	// Remarks are what the page's words about its open incident say of other
+	// providers. ClosedRemarks are those of the incident it closed last,
+	// which ClosedTitle and ClosedStarted name.
+	Remarks       []Remark
+	ClosedRemarks []Remark
+	ClosedTitle   string
+	ClosedStarted time.Time
 }
 
 type state struct {
@@ -81,6 +104,10 @@ type state struct {
 	ack      time.Time // when the vendor's page first said so in this bad run
 	crowd    bool      // the crowd-spike line has been written
 	recover  bool      // the "recovering" line has been written
+	seenOK   bool      // this lane has had an operational observation
+	// parked are further open long-running incidents of the service. They
+	// close when open does: one reading covers all long-running events.
+	parked []*Incident
 }
 
 // Manager is the incident state machine. Observe must be called once a minute
@@ -89,14 +116,20 @@ type Manager struct {
 	mu    sync.Mutex
 	st    map[uint32]*state
 	other map[uint32]*state // incidents of the provider's other products
+	long  map[uint32]*state // long-running regional events
 }
 
 // NewManager returns an empty manager.
-func NewManager() *Manager { return &Manager{st: map[uint32]*state{}, other: map[uint32]*state{}} }
+func NewManager() *Manager {
+	return &Manager{st: map[uint32]*state{}, other: map[uint32]*state{}, long: map[uint32]*state{}}
+}
 
-// lane is where the state of an observation is kept.
-func (m *Manager) lane(other string) map[uint32]*state {
-	if other != "" {
+// lane is where the state of an observation or an incident is kept.
+func (m *Manager) lane(other string, long bool) map[uint32]*state {
+	switch {
+	case long:
+		return m.long
+	case other != "":
 		return m.other
 	}
 
@@ -114,7 +147,34 @@ func (m *Manager) Restore(open []Incident) {
 			continue
 		}
 
-		m.lane(inc.Detail.Other)[inc.ServiceID] = &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt}
+		lane := m.lane(inc.Detail.Other, inc.Detail.LongRunning)
+		if inc.Detail.LongRunning {
+			keepLong(lane, &inc)
+			continue
+		}
+
+		lane[inc.ServiceID] = &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt}
+	}
+}
+
+// keepLong puts an open long-running incident in its lane. The oldest is the
+// one the readings are followed on; any other is parked beside it.
+func keepLong(lane map[uint32]*state, inc *Incident) {
+	s := lane[inc.ServiceID]
+	if s == nil {
+		s = &state{}
+		lane[inc.ServiceID] = s
+	}
+
+	switch {
+	case s.open == nil:
+		s.open, s.bad, s.firstBad = inc, OpenAfter, inc.StartedAt
+		s.okSince, s.recover = time.Time{}, false
+	case inc.StartedAt.Before(s.open.StartedAt):
+		s.parked = append(s.parked, s.open)
+		s.open, s.firstBad = inc, inc.StartedAt
+	default:
+		s.parked = append(s.parked, inc)
 	}
 }
 
@@ -143,6 +203,19 @@ func (m *Manager) OpenOther(service uint32) (Incident, bool) {
 	return Incident{}, false
 }
 
+// OpenLong returns a copy of the open long-running regional event of a
+// service, if any.
+func (m *Manager) OpenLong(service uint32) (Incident, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if s := m.long[service]; s != nil && s.open != nil {
+		return clone(s.open), true
+	}
+
+	return Incident{}, false
+}
+
 // ID derives the incident ID from its start and its service. It is needed
 // for a URL before the row reaches MySQL, so it cannot be auto-incremented.
 func ID(service uint32, started time.Time) uint64 {
@@ -155,7 +228,13 @@ func (m *Manager) Observe(o Observation, now time.Time) []Event {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	lane := m.lane(o.Other)
+	if o.LongRunning {
+		if ev, ok := m.graduate(o, now); ok {
+			return []Event{ev}
+		}
+	}
+
+	lane := m.lane(o.Other, o.LongRunning)
 
 	s := lane[o.ServiceID]
 	if s == nil {
@@ -186,6 +265,7 @@ func (m *Manager) Observe(o Observation, now time.Time) []Event {
 
 		if !o.Status.Bad() {
 			if o.Status == status.Operational {
+				s.seenOK = true
 				s.bad, s.firstBad, s.ack = 0, time.Time{}, time.Time{}
 			}
 
@@ -213,6 +293,51 @@ func (m *Manager) Observe(o Observation, now time.Time) []Event {
 	return m.advance(s, o, pt, now)
 }
 
+// graduate moves the service's open incident to the long-running lane when it
+// is the event the page's reading now holds as long-running: the same incident
+// under the same ID, not a resolved one. The service's own lane starts again,
+// so an event elsewhere opens an incident of its own.
+func (m *Manager) graduate(o Observation, now time.Time) (Event, bool) {
+	main := m.st[o.ServiceID]
+	if main == nil || main.open == nil || o.OfficialStarted.IsZero() || !main.open.FromOfficial() {
+		return Event{}, false
+	}
+
+	inc := main.open
+
+	start := inc.Detail.VendorStarted
+	if start.IsZero() {
+		start = inc.OfficialStartedAt
+	}
+
+	// The database keeps milliseconds, so a stored start is compared to the
+	// second.
+	if start.IsZero() || start.Sub(o.OfficialStarted).Abs() >= time.Second {
+		return Event{}, false
+	}
+
+	inc.Detail.Source = SourceOfficial
+	inc.Detail.LongRunning, inc.Detail.LongRegions = true, o.LongRegions
+	inc.Detail.VendorStarted = o.OfficialStarted.UTC()
+	inc.Detail.RecoveringSince = time.Time{}
+
+	where := ""
+	if o.LongRegions != "" {
+		where = " in " + o.LongRegions
+	}
+
+	inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
+		At: now, Tone: ToneInfo,
+		Text: fmt.Sprintf("Open for more than %d days%s: now followed as a long-running regional event.", LongRunningAfter/(24*time.Hour), where),
+	})
+	inc.Summary = Summarise(inc, now)
+
+	keepLong(m.long, inc)
+	m.st[o.ServiceID] = &state{seenOK: main.seenOK}
+
+	return Event{Kind: Updated, At: now, Incident: clone(inc)}, true
+}
+
 func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 	inc := &Incident{
 		ID: ID(o.ServiceID, s.firstBad), ServiceID: o.ServiceID, Service: o.Service, ServiceName: o.Name,
@@ -227,6 +352,11 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		inc.Detail.Source = SourceOfficial
 		inc.Detail.OfficialTitle = titled(o.OfficialTitle)
 		inc.Detail.Model = o.OfficialModel
+		inc.Detail.Impact = o.OfficialImpact
+		inc.Detail.Parts = lines(o.OfficialParts)
+		if inc.Detail.Impact == "" {
+			inc.Detail.Impact = ImpactUnmarked
+		}
 	}
 
 	if o.Other != "" {
@@ -235,6 +365,22 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		// later keeps the derived IDs apart. Readings are a minute apart,
 		// so no incident of the service's own starts then.
 		inc.ID = ID(o.ServiceID, s.firstBad.Add(time.Second))
+	}
+
+	if o.LongRunning {
+		inc.Detail.LongRunning, inc.Detail.LongRegions = true, o.LongRegions
+		inc.ID = ID(o.ServiceID, s.firstBad.Add(2*time.Second))
+	}
+
+	if o.Source == SourceOfficial {
+		if !o.OfficialStarted.IsZero() {
+			inc.Detail.VendorStarted = o.OfficialStarted.UTC()
+		}
+
+		// The page reported it at our first reading of the service: we did
+		// not see it start.
+		inc.Detail.AlreadyOpen = !s.seenOK && !o.FirstRead.IsZero() && s.firstBad.Sub(o.FirstRead) <= FirstReadWindow &&
+			!o.OfficialStarted.After(o.FirstRead)
 	}
 
 	if o.Region != "" {
@@ -277,12 +423,34 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		{At: now, Text: opened, Tone: ToneBad},
 	}
 
+	if inc.Detail.AlreadyOpen {
+		inc.Detail.Timeline = alreadyLines(inc)
+	}
+
 	s.open, s.okSince, s.crowd, s.recover = inc, time.Time{}, false, false
 	m.note(s, o, now)
+	remark(inc, o.Remarks, now)
 
 	inc.Summary = Summarise(inc, now)
 
 	return Event{Kind: Opened, At: now, Incident: clone(inc)}
+}
+
+// mark keeps the highest mark the vendor gave an open incident, and reports
+// whether it changed. A problem that our own checks see is more than the
+// vendor's minor one. An incident stored without a mark takes none.
+func mark(inc *Incident, o Observation) bool {
+	was := inc.Detail.Impact
+
+	switch {
+	case was == "" || was == probe.ImpactHigher:
+	case o.Status.Bad() && o.Source != SourceOfficial, o.OfficialBad && o.OfficialImpact == probe.ImpactHigher:
+		inc.Detail.Impact = probe.ImpactHigher
+	case o.OfficialBad && o.OfficialImpact == probe.ImpactMinor:
+		inc.Detail.Impact = probe.ImpactMinor
+	}
+
+	return inc.Detail.Impact != was
 }
 
 func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Event {
@@ -300,13 +468,30 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 
 	m.note(s, o, now)
 
+	noted := remark(inc, o.Remarks, now)
+	if closedIs(inc, o.ClosedTitle, o.ClosedStarted) {
+		noted = remark(inc, o.ClosedRemarks, now) || noted
+	}
+
+	if o.LongRunning && o.LongRegions != "" {
+		inc.Detail.LongRegions = o.LongRegions
+	}
+
 	// The page may name the incident a reading or two after it shows it.
 	if inc.FromOfficial() && inc.Detail.OfficialTitle == "" {
 		inc.Detail.OfficialTitle = titled(o.OfficialTitle)
 		inc.Detail.Model = o.OfficialModel
 	}
 
+	if inc.FromOfficial() && o.OfficialBad {
+		inc.Detail.Parts = union(inc.Detail.Parts, lines(o.OfficialParts))
+	}
+
 	var events []Event
+
+	if mark(inc, o) {
+		events = append(events, Event{Kind: Updated, At: now, Incident: clone(inc)})
+	}
 
 	switch {
 	case o.Status.Bad():
@@ -380,16 +565,27 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 				}
 			}
 
-			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
-				At:   now,
-				Text: fmt.Sprintf("Resolved after 10 calm minutes. Total %s.", inc.DurationText(now)),
-				Tone: ToneOK,
-			})
+			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{At: now, Text: resolvedText(inc, now), Tone: ToneOK})
 			inc.Summary = Summarise(inc, now)
 
 			events = append(events, Event{Kind: Resolved, At: now, Incident: clone(inc)})
-			*s = state{}
+
+			for _, p := range s.parked {
+				p.ResolvedAt, p.Current = end, status.Operational
+				p.Detail.RecoveringSince = time.Time{}
+				p.Detail.DurationSource = DurationPosted
+				p.Detail.Timeline = append(p.Detail.Timeline, Entry{At: now, Text: resolvedText(p, now), Tone: ToneOK})
+				p.Summary = Summarise(p, now)
+
+				events = append(events, Event{Kind: Resolved, At: now, Incident: clone(p)})
+			}
+
+			*s = state{seenOK: true}
 		}
+	}
+
+	if noted && len(events) == 0 {
+		events = append(events, Event{Kind: Noted, At: now, Incident: clone(inc)})
 	}
 
 	// status.NoData: we know nothing, so the incident neither worsens nor heals.
@@ -510,7 +706,7 @@ func Summarise(inc *Incident, now time.Time) string {
 	dur := inc.DurationText(now)
 
 	switch {
-	case inc.Detail.MinSuccess < 1 && len(inc.Detail.Series) > 0:
+	case inc.Detail.MinSuccess < 1 && len(inc.Detail.Series) > 0 && !inc.Detail.AlreadyOpen:
 		failed := 1 - inc.Detail.MinSuccess
 		fmt.Fprintf(&b, "%s requests%s failed at the worst point", share(failed), to(inc.Detail.Models))
 	case inc.FromOfficial():
@@ -538,6 +734,21 @@ func Summarise(inc *Incident, now time.Time) string {
 	}
 
 	switch {
+	case inc.Detail.AlreadyOpen:
+		// We did not see it start, so no duration is given.
+		fmt.Fprintf(&b, ". It was already open when we started watching on %s.", inc.StartedAt.UTC().Format(dayFormat))
+
+		if at := inc.Detail.VendorStarted; !at.IsZero() {
+			fmt.Fprintf(&b, " The provider says it started on %s.", at.UTC().Format(dayFormat))
+		}
+
+		switch {
+		case inc.Recovering():
+			fmt.Fprintf(&b, " No problem for %s now. The incident closes after %s with no problem.",
+				Human(now.Sub(inc.Detail.RecoveringSince)), Human(ResolveAfter))
+		case !inc.Open():
+			fmt.Fprintf(&b, " It was resolved on %s.", inc.ResolvedAt.UTC().Format(dayFormat))
+		}
 	case inc.Recovering():
 		fmt.Fprintf(&b, "; no problem for %s now. The incident closes after %s with no problem.",
 			Human(now.Sub(inc.Detail.RecoveringSince)), Human(ResolveAfter))
@@ -547,7 +758,16 @@ func Summarise(inc *Incident, now time.Time) string {
 		fmt.Fprintf(&b, "; the incident lasted %s.", dur)
 	}
 
-	if inc.Detail.Other != "" {
+	if inc.Detail.LongRunning {
+		where := ""
+		if inc.Detail.LongRegions != "" {
+			where = " in " + inc.Detail.LongRegions
+		}
+
+		fmt.Fprintf(&b, " It is a long-running regional event%s.", where)
+	}
+
+	if inc.Detail.Other != "" || inc.Detail.LongRunning {
 		fmt.Fprintf(&b, " It does not count against %s's status.", inc.ServiceName)
 	}
 
@@ -565,6 +785,10 @@ func Summarise(inc *Incident, now time.Time) string {
 
 // Title is the page heading of an incident.
 func Title(inc *Incident) string {
+	if inc.Detail.LongRunning {
+		return inc.ServiceName + " long-running regional event"
+	}
+
 	if l := inc.OtherLabel(); l != "" {
 		return l + " " + strings.ToLower(inc.Severity.Label())
 	}
@@ -715,6 +939,11 @@ func capitalise(s string) string {
 	return string(unicode.ToUpper(r)) + s[n:]
 }
 
+// lines is the lines of s that hold something.
+func lines(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == '\n' })
+}
+
 func union(a, b []string) []string {
 	seen := map[string]bool{}
 	for _, x := range a {
@@ -738,6 +967,14 @@ func clone(i *Incident) Incident {
 	c.Detail.Regions = append([]string(nil), i.Detail.Regions...)
 	c.Detail.Timeline = append([]Entry(nil), i.Detail.Timeline...)
 	c.Detail.Series = append([]Point(nil), i.Detail.Series...)
+	c.Detail.Parts = append([]string(nil), i.Detail.Parts...)
+	c.Detail.Mentions = append([]Mention(nil), i.Detail.Mentions...)
+	c.Detail.Denials = append([]Denial(nil), i.Detail.Denials...)
+
+	if i.Detail.Cause != nil {
+		cause := *i.Detail.Cause
+		c.Detail.Cause = &cause
+	}
 
 	return c
 }

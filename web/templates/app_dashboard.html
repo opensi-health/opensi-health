@@ -1,6 +1,6 @@
 {{define "app_dashboard"}}{{$ := .}}
 {{if .Notice}}<div class="toast" id="toast" role="status">{{.Notice}}</div>{{end}}
-{{if .Error}}<p class="err" id="error" role="alert">{{.Error}}</p>{{end}}
+{{/* A refused add says why in the drawer, which covers the page. */}}{{if and .Error (not .PickOpen)}}<p class="err" id="error" role="alert">{{.Error}}</p>{{end}}
 
 {{if .Reveal}}
 <div class="panel open" id="reveal" role="dialog" aria-modal="true" aria-labelledby="reveal-title">
@@ -13,6 +13,37 @@
 </div>
 <div class="df"><a class="bt bt-p" href="?">Done</a></div>
 </div>
+</div>
+{{end}}
+
+{{with .Confirm}}
+<div class="panel open" id="confirm-remove" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+<a class="scrim" href="/app/alerts{{.Query}}" aria-label="Cancel" tabindex="-1"></a>
+<form class="drawer" method="post" action="/app/alerts/bulk{{.Query}}">
+<div class="dh"><h2 id="confirm-title">Remove {{.Count}} {{if eq .Count 1}}alert{{else}}alerts{{end}}?</h2><a class="ib" href="/app/alerts{{.Query}}" aria-label="Cancel">{{icon "x"}}</a></div>
+<div class="db" id="confirm-body">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="action" value="remove">
+<input type="hidden" name="confirm" value="1">
+{{range .IDs}}<input type="hidden" name="id" value="{{.}}">{{end}}
+{{with .Changed}}<p class="err">{{.}}</p>{{end}}
+<ul class="names">{{range .Names}}<li>{{.}}</li>{{end}}</ul>
+{{if .More}}<p class="sub">and {{.More}} more</p>{{end}}
+</div>
+<div class="df"><a class="bt bt-g" href="/app/alerts{{.Query}}" autofocus>Cancel</a><button class="bt bt-d" type="submit">Remove {{.Count}} {{if eq .Count 1}}alert{{else}}alerts{{end}}</button></div>
+</form>
+</div>
+{{end}}
+
+{{with .Ask}}
+<div class="panel open" id="ask" role="alertdialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby="ask-body">
+<a class="scrim" href="{{.Cancel}}" aria-label="Cancel" tabindex="-1"></a>
+<form class="drawer" method="post" action="{{.Action}}">
+<div class="dh"><h2 id="ask-title">{{.Title}}</h2><a class="ib" href="{{.Cancel}}" aria-label="Cancel">{{icon "x"}}</a></div>
+<div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{with .User}}<input type="hidden" name="user" value="{{.}}">{{end}}
+<p id="ask-body">{{.Body}}</p></div>
+<div class="df"><a class="bt bt-g" href="{{.Cancel}}" autofocus>Cancel</a><button class="bt bt-d" type="submit">{{.Button}}</button></div>
+</form>
 </div>
 {{end}}
 
@@ -42,6 +73,7 @@
 <section class="pane" aria-labelledby="services-title">
 <div class="pane-h"><h2 id="services-title">Your services</h2>{{if .Alerts}}<a href="/app/alerts" class="help">Manage alerts</a>{{end}}</div>
 {{template "alert-table" dict "D" . "Compact" true}}
+{{with .List}}{{if gt .Total (len .Rows)}}<div class="pane-f"><a href="/app/alerts">See all {{.Total}} alerts</a></div>{{end}}{{end}}
 </section>
 
 {{if .HasSLA}}
@@ -56,7 +88,7 @@
 
 {{/* ------------------------------------------------------------------ alerts */}}
 {{if eq .Section "alerts"}}
-<div class="ph"><div><h1>Alerts</h1><p>We email you when the official status of a service you pick changes. Your plan covers {{.AlertLimit}}.</p></div>
+<div class="ph"><div><h1>Alerts</h1><p>{{with .Delivery}}{{.}} {{end}}Your plan covers {{.AlertLimit}}.</p></div>
 {{if and .HasAlerts .Alerts}}<div class="acts"><a class="bt bt-p" href="#add-alert">{{icon "plus"}}Add alert</a></div>{{end}}</div>
 {{if not .HasAlerts}}
 <section class="pane"><div class="blank"><span class="ic">{{icon "bell"}}</span><h3>Alerts are not available here</h3><p>This server has no alert sender set up.</p></div></section>
@@ -76,9 +108,9 @@
 {{if .Channels}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Type</th><th scope="col">Destination</th><th scope="col">Last alert</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Channels}}<tr><td data-l="Type"><span class="svc">{{if eq .Kind "email"}}{{icon "mail"}}{{else}}{{icon "send"}}{{end}}{{.Name}}</span></td><td data-l="Destination" class="mono">{{.Target}}</td>
 <td data-l="Last alert" class="last"><span class="pill {{.Pill}}">{{.Last}}</span>{{if .LastError}}<small class="why">{{.LastError}}</small>{{end}}</td>
-<td class="r"><div class="row-acts">{{if $.CanTest}}<form method="post" action="/app/channels/{{.ID}}/test" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Send a test alert to the {{.Name}} channel {{.Target}}">Send test</button></form>{{end}}<form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Name}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
+<td class="r"><div class="row-acts">{{if $.CanTest}}<form method="post" action="/app/channels/{{.ID}}/test" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Send a test alert to the {{.Name}} channel {{.Target}}">Send test</button></form>{{end}}<form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Name}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
 </tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "send"}}</span><h3>No channels yet</h3><p>Your first alert adds your sign-in email. Add Slack, Discord or a webhook here.</p><div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a></div></div>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "send"}}</span><h3>No channels yet</h3><p>Your first alert adds your sign-in email. Add Slack, Discord or a webhook here.</p><div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a><a class="bt bt-g" href="/guides/channels" aria-label="How to add a channel">How to</a></div></div>{{end}}
 </section>
 <details class="pane" id="signing"><summary class="pane-h"><h2>How webhooks are signed</h2><span class="sub">Show</span></summary>
 <div class="pane-b"><p class="sub">Each request carries <span class="mono">X-OpenSI-Timestamp</span> and <span class="mono">X-OpenSI-Signature: sha256=…</span>, the hex HMAC-SHA256 of <span class="mono">timestamp + "." + body</span> with your signing secret. URLs and secrets are stored encrypted and never shown again. <a href="/docs/api#webhooks">How to check a signature</a></p></div></details>
@@ -113,7 +145,7 @@
 <section class="pane lock" id="probes">
 <div class="l"><span class="badge">Pro</span><h3>Know when it is your calls failing, not just the provider’s page</h3>
 <ul><li>A short GitHub Action or cron calls your provider with your key and sends us only the status code and time taken.</li><li>Your key never leaves your systems.</li><li>Three failures in a row alert your channels once, and again when it passes.</li><li>{{.ProProbes}} checks on Pro.</li></ul>
-{{template "pro-acts" dict "D" . "Feature" "private_probes"}}</div>
+{{template "pro-acts" dict "D" . "Feature" "private_probes"}}<a class="help" href="/guides/own-calls" aria-label="How to check your own calls">How to</a></div>
 <div class="rr"><span class="lbl">What you see</span><div class="cmp"><div class="rw"><span class="svc">Chat in production</span></div><div class="rw"><span class="sub">Your calls</span><span class="pill pill-operational"><i></i>Operational</span></div><div class="rw"><span class="sub">Official status</span><span class="pill pill-degraded"><i></i>Degraded</span></div><div class="rw"><span class="sub">Time</span><span class="mono">412 ms</span></div></div><span class="help">An example, not your data</span></div>
 </section>
 {{else}}
@@ -125,9 +157,9 @@
 <td data-l="Your calls"><span class="pill {{.Pill}}"><i></i>{{.Status}}</span></td>
 <td data-l="Official status">{{if .Official}}<a class="no-underline" href="{{.OfficialURL}}"><span class="pill pill-{{.Official.Slug}}"><i></i>{{.Official.Label}}</span></a>{{else}}<span class="sub">Not read</span>{{end}}</td>
 <td data-l="Time" class="mono">{{or .TTFT "—"}}</td><td data-l="Last result" class="sub">{{.Checked}}</td>
-<td class="r">{{if .Setup}}<a class="bt bt-g" href="#setup-{{.ID}}">Set up</a>{{end}}<form method="post" action="/app/probes/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the check {{.Name}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
+<td class="r">{{if .Setup}}<a class="bt bt-g" href="#setup-{{.ID}}">Set up</a>{{end}}<form method="post" action="/app/probes/{{.ID}}/delete" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the check {{.Name}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
 </tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No checks yet</h3><p>Choose how a check runs above. Each one appears here beside the provider’s official status.</p></div>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No checks yet</h3><p>Choose how a check runs above. Each one appears here beside the provider’s official status.</p><div class="acts"><a class="bt bt-g" href="/guides/own-calls" aria-label="How to check your own calls">How to</a></div></div>{{end}}
 </section>
 
 {{range $p := .Probes}}{{with .Setup}}
@@ -190,7 +222,7 @@
 <section class="pane lock" id="keys">
 <div class="l"><span class="badge">Pro</span><h3>Use OpenSI data in your own tools</h3>
 <ul><li>Status, incidents and latency for every service we measure.</li><li>{{.ProCalls}} calls a month on Pro.</li><li>Create and revoke keys any time.</li></ul>
-{{template "pro-acts" dict "D" . "Feature" "api"}}</div>
+{{template "pro-acts" dict "D" . "Feature" "api"}}<a class="help" href="/guides/api-key" aria-label="How to use the API with a key">How to</a></div>
 <div class="rr"><span class="lbl">Example</span><pre>curl -H "X-API-Key: $OPENSI_KEY" \
   {{.BaseURL}}/api/v1/services/openai</pre></div>
 </section>
@@ -201,9 +233,10 @@
 <section class="pane" id="keys">
 {{if .Keys}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Name</th><th scope="col">Key</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col" class="r"><span class="sr">Revoke</span></th></tr></thead><tbody>
 {{range .Keys}}<tr><td data-l="Name" class="strong">{{.Name}}</td><td data-l="Key" class="mono">{{.Prefix}}…</td><td data-l="Created" class="sub">{{.Created}}</td><td data-l="Last used" class="sub">{{.LastUsed}}</td>
-<td class="r">{{if .Revoked}}<span class="pill pill-nodata">Revoked</span>{{else}}<form method="post" action="/app/keys/{{.ID}}/revoke" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-d" type="submit" aria-label="Revoke the API key {{.Name}}">Revoke</button></form>{{end}}</td></tr>{{end}}
+<td class="r">{{if .Revoked}}<span class="pill pill-nodata">Revoked</span>{{else}}<form method="post" action="/app/keys/{{.ID}}/revoke" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-d" type="submit" aria-label="Revoke the API key {{.Name}}">Revoke</button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "key"}}</span><h3>No API keys</h3><p>Create a key to read OpenSI data from your own code.</p><div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a></div></div>{{end}}
+{{with .KeysMore}}<p class="help" id="keys-more">{{.}} older revoked {{if eq . 1}}key is{{else}}keys are{{end}} not shown.</p>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "key"}}</span><h3>No API keys</h3><p>Create a key to read OpenSI data from your own code.</p><div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a><a class="bt bt-g" href="/guides/api-key" aria-label="How to use the API with a key">How to</a></div></div>{{end}}
 </section>
 <div class="panel" id="add-key" role="dialog" aria-modal="true" aria-labelledby="add-key-title">
 <a class="scrim" href="#" aria-label="Close" tabindex="-1"></a>
@@ -247,6 +280,7 @@
 </section>
 {{end}}
 </div>
+{{if or .Subscription (not .PlansSoon)}}<p class="help" id="cancelling">{{.CancelWords}}</p>{{end}}
 {{if .TestUpgrades}}{{else if .PlansSoon}}<div class="help" id="plans-soon">Paid plans are coming soon.{{if .Pro}}{{else if index .OnList "plan_pro"}} <span class="pill pill-ok onlist"><i></i>You’re on the list</span> We’ll email you once when they’re ready.{{else}} <form method="post" action="/app/waitlist" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="feature" value="plan_pro"><input type="hidden" name="from" value="/app/billing"><button class="bt bt-s" type="submit">Join the waitlist</button></form>{{end}}</div>
 {{else if not .BillingOn}}<p class="help" id="billing-off">Billing is not configured on this server.</p>
 {{else if not .Owner}}<p class="help">Only the team owner can change the plan.</p>{{end}}
@@ -288,8 +322,8 @@
 {{$owner := .Owner}}{{$csrf := .CSRF}}
 {{range .Members}}<tr><td data-l="Member" class="mono">{{.Email}}</td><td data-l="Role"><span class="badge">{{.Role}}</span>{{if .Over}} <span class="pill pill-degraded">over the seat limit</span>{{end}}</td>
 <td class="r">{{/* The owner's seat is the team: it is neither given up nor taken away. Everyone else can leave, and the owner can take a seat back. */}}{{if eq .Role "owner"}}<span class="faint">{{if .Self}}You{{else}}&mdash;{{end}}</span>
-{{else if .Self}}<form method="post" action="/app/team/leave" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="bt bt-d" type="submit">Leave</button></form>
-{{else if $owner}}<form method="post" action="/app/team/remove" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="user" value="{{.ID}}"><button class="bt bt-d" type="submit" aria-label="Remove {{.Email}} from the team">Remove</button></form>
+{{else if .Self}}<form method="post" action="/app/team/leave" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="bt bt-d" type="submit">Leave</button></form>
+{{else if $owner}}<form method="post" action="/app/team/remove" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="user" value="{{.ID}}"><button class="bt bt-d" type="submit" aria-label="Remove {{.Email}} from the team">Remove</button></form>
 {{else}}<span class="faint">&mdash;</span>{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{if .OverSeats}}<div class="pane-f"><span class="help">{{.OverSeats}} over the seat limit and cannot act in this team. The {{.PlanName}} plan includes {{.SeatLimit}}: the owner first, then members in the order they joined. Nothing was removed; they get access back when the plan includes their seat.</span></div>{{end}}
@@ -310,7 +344,7 @@
 {{range .Activity}}<tr><td data-l="When" class="sub">{{.When}}</td><td data-l="Who">{{.Who}}</td><td data-l="What">{{.What}}</td><td data-l="Outcome"><span class="pill {{.Pill}}">{{.Outcome}}</span></td></tr>{{end}}
 </tbody></table></div>
 {{else}}<div class="pane-b"><p class="sub">No older activity.</p></div>{{end}}
-{{if or .ActivityNewest .ActivityOlder}}<div class="pane-f"><span></span><span class="chips">{{if .ActivityNewest}}<a class="bt bt-s" href="/app/settings?tab=activity">Newest</a>{{end}}{{if .ActivityOlder}}<a class="bt bt-s" href="{{.ActivityOlder}}">Older</a>{{end}}</span></div>{{end}}
+{{if or .ActivityNewest .ActivityOlder}}<div class="pane-f"><span></span><span class="chips">{{if .ActivityNewest}}<a class="bt bt-s" href="/app/settings?tab=activity">Newest</a>{{end}}{{with .ActivityNewer}}<a class="bt bt-s" href="{{.}}" rel="prev">Newer</a>{{end}}{{if .ActivityOlder}}<a class="bt bt-s" href="{{.ActivityOlder}}">Older</a>{{end}}</span></div>{{end}}
 </section>
 {{end}}
 {{end}}
@@ -318,34 +352,69 @@
 {{if eq .Section "none"}}{{end}}
 {{end}}
 
-{{define "alert-table"}}{{$d := .D}}
-{{if $d.Alerts}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Service</th><th scope="col">Status now</th><th scope="col">Alert from</th>{{if not .Compact}}<th scope="col">Type</th>{{end}}<th scope="col" class="r"><span class="sr">Remove</span></th></tr></thead><tbody>
-{{range $d.Alerts}}<tr><td data-l="Service"><span class="svc">{{.Service}}</span></td>
+{{define "alert-table"}}{{$d := .D}}{{$l := $d.List}}{{$compact := .Compact}}
+{{if $d.Alerts}}
+{{if not $compact}}
+<form class="filters" method="get" action="/app/alerts" role="search" aria-label="Your alerts">
+<div class="fld grow"><label for="alert-q">Search by name</label><input class="in" id="alert-q" type="search" name="q" value="{{$l.Q}}" maxlength="100" autocomplete="off"></div>
+<div class="fld"><label for="alert-status">Status</label><select class="in" id="alert-status" name="status"><option value="">Any status</option>{{range $l.Statuses}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="fld"><label for="alert-category">Category</label><select class="in" id="alert-category" name="category"><option value="">All categories</option>{{range $l.Categories}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<button class="bt bt-s" type="submit">Filter</button>{{if $l.Filtered}}<a class="bt bt-g" href="/app/alerts">Clear</a>{{end}}
+</form>
+{{end}}
+{{if $l.Rows}}
+{{if not $compact}}
+<form class="bulk" id="bulk-form" method="post" action="/app/alerts/bulk{{$l.Query}}" data-total="{{$l.Matching}}">
+<input type="hidden" name="csrf" value="{{$d.CSRF}}">
+<input type="hidden" name="shown" value="{{$l.Matching}}">
+<input type="hidden" name="scope" value="all" id="bulk-scope" disabled>
+{{/* Enter on a checkbox presses the first button, so the first one changes nothing. Disabled would not do: a browser skips it. */}}<button type="submit" name="action" value="keep" hidden tabindex="-1"></button>
+<span class="bulk-n" id="bulk-count" role="status"></span>
+<button class="bt bt-s" type="button" id="bulk-all" hidden>Select all {{$l.Matching}}</button>
+<span class="bulk-acts">
+<label class="sr" for="bulk-sev">Alert from, for the alerts you picked</label><select class="in" id="bulk-sev" name="min_severity">{{range $d.Severities}}<option value="{{.Slug}}">{{.Label}} and worse</option>{{end}}</select>
+<button class="bt bt-s" type="submit" name="action" value="severity">Change “Alert from”</button>
+<button class="bt bt-d" type="submit" name="action" value="remove">Remove selected</button>
+</span>
+</form>
+{{end}}
+<div class="tw"><table class="t st{{if not $compact}} sel{{end}}"><thead><tr>{{if not $compact}}<th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every alert on this page</span></label></th>{{end}}<th scope="col">Service</th><th scope="col">Status now</th><th scope="col">Alert from</th>{{if not $compact}}<th scope="col">Type</th>{{end}}<th scope="col" class="r"><span class="sr">Remove</span></th></tr></thead><tbody>
+{{range $l.Rows}}<tr>{{if not $compact}}<td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select the {{.Kind}} alert for {{.Service}}"></td>{{end}}<td><span class="svc">{{.Service}}</span></td>
 <td data-l="Status now">{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{else}}<span class="sub">Not read</span>{{end}}</td>
-<td data-l="Alert from" class="sub">{{.MinSeverity}} and worse</td>{{if not $.Compact}}<td data-l="Type" class="sub">{{if eq .Kind "drift"}}Model drift{{else}}Status changes{{end}}</td>{{end}}
-<td class="r"><form method="post" action="/app/alerts/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} alert for {{.Service}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
+<td data-l="Alert from" class="sub">{{.MinSeverity}} and worse</td>{{if not $compact}}<td data-l="Type" class="sub">{{if eq .Kind "drift"}}Model drift{{else}}Status changes{{end}}</td>{{end}}
+<td class="r"><form method="post" action="/app/alerts/{{.ID}}/delete{{$l.Query}}" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} alert for {{.Service}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
 </tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "bell"}}</span><h3>No alerts yet</h3><p>Pick {{if $d.Limit}}up to {{$d.Limit}}{{else}}the{{end}} services you depend on. We email you when their official status changes.</p><div class="acts"><a class="bt bt-p" href="/app/alerts#add-alert">{{icon "plus"}}Add alert</a></div></div>{{end}}
+{{if not $compact}}<div class="pane-f"><span class="help">{{$l.From}} to {{$l.To}} of {{$l.Matching}}</span>
+{{if gt $l.Pages 1}}<nav class="pages" aria-label="Pages of alerts">{{if $l.Prev}}<a class="bt bt-s" href="{{$l.Prev}}" rel="prev">Previous</a>{{end}}{{range $l.Links}}<a class="bt bt-s" href="{{.URL}}" aria-label="Page {{.N}}"{{if .On}} aria-current="page"{{end}}>{{.N}}</a>{{end}}{{if $l.Next}}<a class="bt bt-s" href="{{$l.Next}}" rel="next">Next</a>{{end}}</nav>{{end}}
+</div>{{end}}
+{{else}}<div class="blank"><h3>No alert matches.</h3><div class="acts"><a class="bt bt-s" href="/app/alerts">Clear the search</a></div></div>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "bell"}}</span><h3>No alerts yet</h3><p>Pick {{if $d.Limit}}up to {{$d.Limit}}{{else}}the{{end}} services you depend on.{{with $d.EmailNote}} {{.}}{{end}}</p><div class="acts"><a class="bt bt-p" href="/app/alerts#add-alert">{{icon "plus"}}Add alert</a><a class="bt bt-g" href="/guides/first-alert" aria-label="How to set up your first alert">How to</a></div></div>{{end}}
 {{end}}
 
 {{define "alert-panel"}}
-<div class="panel" id="add-alert" role="dialog" aria-modal="true" aria-labelledby="add-alert-title">
-<a class="scrim" href="#" aria-label="Close" tabindex="-1"></a>
-<form class="drawer" method="post" action="/app/alerts" id="alert-form"{{if .Limit}} data-room="{{.Room}}"{{end}}>
-<div class="dh"><h2 id="add-alert-title">Add alert</h2><a class="ib" href="#" aria-label="Close">{{icon "x"}}</a></div>
+{{$close := "#"}}{{if .PickOpen}}{{$close = "/app/alerts"}}{{with .List}}{{$close = printf "/app/alerts%s" .Query}}{{end}}{{end}}<div class="panel{{if .PickOpen}} open{{end}}" id="add-alert" role="dialog" aria-modal="true" aria-labelledby="add-alert-title">
+<a class="scrim" href="{{$close}}" aria-label="Close" tabindex="-1"></a>
+<form class="drawer" method="post" action="/app/alerts{{with .List}}{{.Query}}{{end}}" id="alert-form"{{if .Limit}} data-room="{{.Room}}"{{end}}>
+<div class="dh"><h2 id="add-alert-title">Add alert</h2><a class="ib" href="{{$close}}" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
+{{if and .PickOpen .Error}}<p class="err" id="pick-error" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
+{{with .EmailNote}}<p class="help">{{.}}</p>{{end}}
 <fieldset class="fld fs"><legend class="lbl">Services</legend>
+<div class="pick-tools" id="pick-tools" hidden>
+<div class="fld"><label for="pick-cat">Category</label><select class="in" id="pick-cat"><option value="">All categories</option>{{range .PickCats}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
+<div class="pick-row"><button class="bt bt-s" type="button" id="pick-all">Select all</button><button class="bt bt-g" type="button" id="pick-clear">Clear</button><span class="help" id="pick-selected" aria-live="polite"></span></div>
+</div>
 <div class="picker"><label class="sr" for="pick-search">Search services</label><input class="in" id="pick-search" type="search" placeholder="Search {{len .Picks}} services" autocomplete="off" hidden>
-<div class="plist">{{range .Picks}}<label class="popt" data-name="{{lower .Name}}"{{if .Drift}} data-drift=""{{end}}><input type="checkbox" name="service" value="{{.Slug}}"{{if .Picked}} checked{{end}}><span class="svc">{{.Name}}</span>{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}</label>
-{{end}}</div></div>
+<div class="plist">{{range .Picks}}<label class="popt" data-name="{{.Terms}}" data-cat="{{.Category}}"{{if .Drift}} data-drift=""{{end}}><input type="checkbox" name="service" value="{{.Slug}}"{{if .Picked}} checked{{end}}><span class="svc">{{.Name}}</span>{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}</label>
+{{end}}</div><p class="help pick-none" id="pick-none" hidden>No service matches.</p></div>
 {{with .Already}}<details class="already"><summary>Already alerting: {{len .}}</summary><p class="help">{{join . ", "}}</p></details>{{end}}
 {{if .Limit}}<span class="help" id="pick-count" aria-live="polite">{{if eq .Room 0}}That is the Free limit. Pro covers every service.{{else}}You can add {{.Room}} more on {{.PlanName}}.{{end}}</span>{{end}}
 </fieldset>
-<label class="tgl"><input type="checkbox" role="switch" name="serious" value="1"><span>Only serious problems</span></label>
-{{if .DriftBox}}<label class="tgl" id="drift-box"><input type="checkbox" name="drift" value="1"><span>Also tell me when a model’s answers change</span></label>{{end}}
+<label class="tgl"><input type="checkbox" role="switch" name="serious" value="1"{{if $.PickSerious}} checked{{end}}><span>Only serious problems</span></label>
+{{if .DriftBox}}<label class="tgl" id="drift-box"><input type="checkbox" name="drift" value="1"{{if .PickDrift}} checked{{end}}><span>Also tell me when a model’s answers change</span></label>{{end}}
 </div>
-<div class="df"><a class="bt bt-g" href="#">Cancel</a><button class="bt bt-p" type="submit">Add alert</button></div>
+<div class="df"><a class="bt bt-g" href="{{$close}}">Cancel</a><button class="bt bt-p" type="submit" id="pick-submit">Add alert</button></div>
 </form>
 </div>
 {{end}}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
@@ -22,6 +23,9 @@ type Entry struct {
 	Text string    `json:"text"`
 	// Tone picks the dot colour: bad, ok, official or info.
 	Tone string `json:"tone"`
+	// Cause is the provider a line names as the cause, so that hiding the
+	// cause takes the line with it.
+	Cause string `json:"cause,omitempty"`
 }
 
 // Timeline tones.
@@ -31,6 +35,12 @@ const (
 	ToneOfficial = "official"
 	ToneInfo     = "info"
 )
+
+// LongRunningAfter is how long an event in named regions is open before it is
+// followed apart from what is wrong right now (Detail.LongRunning). A
+// provider's page can hold one open for months, and the provider is not down
+// for all of that time.
+const LongRunningAfter = 14 * 24 * time.Hour
 
 // Detail is everything about an incident beyond its header. It is stored in
 // the `affected` JSON column.
@@ -78,10 +88,37 @@ type Detail struct {
 	// against the service, though the page did not say which product it
 	// was on.
 	ByPage bool `json:"by_page,omitempty"`
+	// Impact is the highest mark the vendor's page gave an incident read
+	// from it (probe.ImpactMinor or ImpactHigher), ImpactUnmarked when it
+	// gave none. An incident stored before the mark was kept has "".
+	Impact string `json:"vendor_impact,omitempty"`
+	// Parts is the parts of the provider's product that its page named on
+	// an incident read from it.
+	Parts []string `json:"affected_parts,omitempty"`
+	// AlreadyOpen is set on an incident the provider's page already reported
+	// at our first reading of the service. StartedAt is then our reading, and
+	// says nothing of when it began.
+	AlreadyOpen bool `json:"already_open,omitempty"`
+	// VendorStarted is the provider's own start time of an incident read from
+	// its page; zero when it gives none.
+	VendorStarted time.Time `json:"vendor_started_at,omitzero"`
+	// LongRunning is set on a long-running regional event: open for more
+	// than LongRunningAfter in named regions. It is listed, and never counts
+	// against the service: not in its status, uptime, incident counts, report
+	// totals or the colour of a day. No alert is sent for it.
+	LongRunning bool `json:"long_running,omitempty"`
+	// LongRegions says in words where a long-running event is.
+	LongRegions string `json:"long_regions,omitempty"`
 	// RecoveringSince is the first reading with no problem of an open
 	// incident. The incident stays open for ResolveAfter from then; a problem
 	// that comes back clears it. Zero while the problem is there.
 	RecoveringSince time.Time `json:"recovering_since,omitzero"`
+	// Cause is the provider the service's own status page names as the
+	// cause, with its words. Mentions are sentences that name a provider and
+	// no more, and Denials the providers the page has ruled out.
+	Cause    *Cause    `json:"cause,omitempty"`
+	Mentions []Mention `json:"mentions,omitempty"`
+	Denials  []Denial  `json:"denials,omitempty"`
 }
 
 // SourceOfficial is the Source of an incident we learned of from the
@@ -102,6 +139,27 @@ const asPostedLabel = "(as posted)"
 // officialFirstLine starts the first timeline line of such an incident. It
 // identifies the ones stored before Source was recorded.
 const officialFirstLine = "The official status page reports "
+
+// ImpactUnmarked is the Detail.Impact of an incident read from a page that
+// marked it with nothing.
+const ImpactUnmarked = "unmarked"
+
+// Minor reports whether the vendor itself marks an incident read from its
+// page as minor, and never marked it higher. Such an incident is listed, and
+// opens and alerts like any other; it colours no day and is not counted in a
+// report's ranking.
+func (i *Incident) Minor() bool {
+	return i.Detail.Impact == probe.ImpactMinor && i.FromOfficial() && i.Detail.Other == "" && !i.Detail.LongRunning
+}
+
+// SeverityWord is the one word a list says of how bad an incident was.
+func (i *Incident) SeverityWord() string {
+	if i.Minor() {
+		return "Minor"
+	}
+
+	return i.Severity.Label()
+}
 
 // FromOfficial reports whether the incident was opened from the provider's
 // status page alone. Its series is then a drawn step, not a success rate, and
@@ -149,7 +207,37 @@ func (i *Incident) Open() bool { return i.ResolvedAt.IsZero() }
 // says "recovering" for it and not "ongoing".
 func (i *Incident) Recovering() bool { return i.Open() && !i.Detail.RecoveringSince.IsZero() }
 
-// Duration is how long the incident lasted, or has lasted so far.
+// Began is when the incident began, as far as we can say. An incident we saw
+// start began at StartedAt. One that was already open when we started
+// watching, and a long-running event, began when the provider says it did;
+// known is false when it was already open and the provider gives no start.
+func (i *Incident) Began() (at time.Time, known bool) {
+	if !i.Detail.AlreadyOpen && !i.Detail.LongRunning {
+		return i.StartedAt, true
+	}
+
+	if !i.Detail.VendorStarted.IsZero() {
+		return i.Detail.VendorStarted, true
+	}
+
+	if !i.Detail.AlreadyOpen {
+		return i.StartedAt, true
+	}
+
+	return time.Time{}, false
+}
+
+// HasDuration reports whether there is a duration to show: whether we know
+// when the incident began.
+func (i *Incident) HasDuration() bool {
+	_, known := i.Began()
+
+	return known
+}
+
+// Duration is our own span of the incident, from StartedAt to its end or to
+// now. It is never shown for one that is AlreadyOpen or LongRunning: pages
+// use ShownDuration and HasDuration.
 func (i *Incident) Duration(now time.Time) time.Duration {
 	if i.Open() {
 		return now.Sub(i.StartedAt)
@@ -165,14 +253,22 @@ func (i *Incident) hasImpact() bool {
 }
 
 // ShownDuration is the duration the pages show: the window of impact the
-// provider stated, when there is one, and otherwise Duration. Report totals
-// and uptime keep Duration, the incident's own span.
+// provider stated, when there is one, and otherwise the time from Began. It
+// is zero when the start is not known (see HasDuration). Report totals and
+// uptime keep Duration, the incident's own span.
 func (i *Incident) ShownDuration(now time.Time) time.Duration {
-	if !i.Open() && i.hasImpact() {
+	at, known := i.Began()
+
+	switch {
+	case !known:
+		return 0
+	case !i.Open() && i.hasImpact():
 		return i.Detail.ImpactEnd.Sub(i.Detail.ImpactStart)
+	case i.Open():
+		return now.Sub(at)
 	}
 
-	return i.Duration(now)
+	return i.ResolvedAt.Sub(at)
 }
 
 // AsPosted reports whether the duration shown for a resolved incident is
@@ -181,13 +277,18 @@ func (i *Incident) ShownDuration(now time.Time) time.Duration {
 // source was recorded. An open incident's duration is "so far" and an
 // incident we measured has our own, so neither is.
 func (i *Incident) AsPosted() bool {
-	return !i.Open() && i.FromOfficial() && !i.hasImpact()
+	return !i.Open() && i.FromOfficial() && !i.hasImpact() && i.HasDuration()
 }
 
 // DurationText is the duration the pages show, in words, followed by "(as
 // posted)" when AsPosted: "27 min (as posted)". A page that sets the label
-// apart builds it from ShownDuration and AsPosted instead.
+// apart builds it from ShownDuration and AsPosted instead. It is "" when the
+// start is not known.
 func (i *Incident) DurationText(now time.Time) string {
+	if !i.HasDuration() {
+		return ""
+	}
+
 	text := Human(i.ShownDuration(now))
 	if i.AsPosted() {
 		text += " " + asPostedLabel
@@ -213,6 +314,9 @@ const (
 	Opened   EventKind = "opened"
 	Updated  EventKind = "updated" // severity changed
 	Resolved EventKind = "resolved"
+	// Noted says that what the incident records changed and nothing else
+	// did: it is saved, and no alert is sent for it.
+	Noted EventKind = "noted"
 )
 
 // Event is emitted by the manager. Incident is a copy: receivers may keep it.

@@ -215,7 +215,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 
 		switch {
 		case want == "/reports" && strings.HasPrefix(got, "/reports/"),
-			(want == "/app" || strings.HasPrefix(want, "/app/") || want == "/alerts") && signin == "/signin":
+			(want == "/app" || strings.HasPrefix(want, "/app/") || strings.HasPrefix(want, "/alerts")) && signin == "/signin":
 		case got != want:
 			failf(t, "%s (%q): landed on %s, want %s", where, firstLine(label), p.location(), href)
 		}
@@ -242,7 +242,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	// Status page.
 	st := "/status/" + s.slug
 	follow(st, "breadcrumb", `nav[aria-label="Breadcrumb"] a`, "")
-	follow(st, "button Alert me", `main a.btn[href^="/signin?next=%2Fapp%2Falerts%3Fservice%3D"]`, "Sign in")
+	follow(st, "button Alert me", `main a.btn[href^="/signin?next=%2Fapp%2Falerts%3Fservice%3D"]`, "Get alerts for ")
 	follow(st, "model row", `table a[href^="`+st+`/"]`, "")
 	follow(st, "link Is it down right now", `a[href="/is-`+s.slug+`-down"]`, "down right now?")
 	follow(st, "chip to another status", `main a.chip[href^="/status/"]`, "")
@@ -265,7 +265,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 
 	// Is-it-down page.
 	down := "/is-" + s.slug + "-down"
-	follow(down, "link Turn on alerts", `main ol a[href^="/signin?next=%2Fapp%2Falerts%3Fservice%3D"]`, "Sign in")
+	follow(down, "link Turn on alerts", `main ol a[href^="/signin?next=%2Fapp%2Falerts%3Fservice%3D"]`, "Get alerts for ")
 	follow(down, "link Full status and history", `main a[href="`+st+`"]`, "")
 	follow(down, "chip Is another service down", `main a.chip[href^="/is-"]`, "down right now?")
 	follow(down, "link All Super Intelligence services", `main a[href="/tools"]`, "Every Super Intelligence service")
@@ -284,7 +284,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	if inc != "" {
 		follow(inc, "breadcrumb", `nav[aria-label="Breadcrumb"] a`, "")
 		follow(inc, "button to the service status", `main section a[href^="/status/"]`, "")
-		follow(inc, "link Be first to know", `main a[href="/alerts"]`, "Sign in")
+		follow(inc, "link Be first to know", `main a[href^="/alerts?service="]`, "Get alerts for ")
 	}
 
 	// Comparison.

@@ -239,7 +239,7 @@ func SuccessChart(inc *incident.Incident, now time.Time) IncidentChart {
 
 	// The series of an incident opened from the official page is a step
 	// drawn from the page's status, not a success rate: there is no chart.
-	if len(s) < 2 || inc.FromOfficial() {
+	if len(s) < 2 || inc.FromOfficial() || apartStart(inc) {
 		return IncidentChart{}
 	}
 
@@ -322,9 +322,22 @@ func IncidentMeta(inc *incident.Incident, now time.Time) string {
 		parts = append(parts, fmt.Sprintf("%d regions", n))
 	}
 
-	if inc.Open() {
-		parts = append(parts, "ongoing", incident.Human(inc.Duration(now))+" so far")
-	} else {
+	switch {
+	case apartStart(inc):
+		// Counted from the provider's start, when it gives one.
+		state := "resolved"
+		if inc.Open() {
+			state = "ongoing"
+		}
+
+		parts = append(parts, state)
+
+		if fromVendor(inc) {
+			parts = append(parts, incident.Human(inc.ShownDuration(now))+" "+sinceVendor)
+		}
+	case inc.Open():
+		parts = append(parts, "ongoing", incident.Human(inc.ShownDuration(now))+" so far")
+	default:
 		parts = append(parts, "resolved in "+inc.DurationText(now))
 	}
 
@@ -408,6 +421,8 @@ func funcs() template.FuncMap {
 		"lead":         LeadMinutes,
 		"leadNote":     LeadNote,
 		"rowLine":      RowLine,
+		"openSince":    openSince,
+		"longDays":     func() int { return int(incident.LongRunningAfter / (24 * time.Hour)) },
 		"incMeta":      IncidentMeta,
 		"summary":      Summary,
 		"incTitle":     incident.Title,
@@ -453,8 +468,9 @@ func funcs() template.FuncMap {
 
 			return m
 		},
-		"catLabel":  func(c catalog.Category) string { return c.Label() },
-		"catPlural": func(c catalog.Category) string { return c.Plural() },
+		"catLabel":   func(c catalog.Category) string { return c.Label() },
+		"catPlural":  func(c catalog.Category) string { return c.Plural() },
+		"vendorSaid": vendorSaid,
 		"toneOf": func(t string) string {
 			return map[string]string{"bad": "bg-partial", "ok": "bg-ok", "official": "bg-official", "info": "bg-accent-soft"}[t]
 		},
@@ -679,4 +695,18 @@ func KindName(kind string) string {
 	}
 
 	return kind
+}
+
+// said is a timeline entry that ends in a sentence of the provider's page.
+type said struct{ Before, Quote string }
+
+// vendorSaid takes such an entry apart, so that the page marks the quote as
+// the provider's words. It is nil for an entry that is all our own.
+func vendorSaid(text string) *said {
+	before, quote, ok := strings.Cut(text, ": “")
+	if !ok || !strings.HasSuffix(quote, "”") {
+		return nil
+	}
+
+	return &said{Before: before + ":", Quote: strings.TrimSuffix(quote, "”")}
 }

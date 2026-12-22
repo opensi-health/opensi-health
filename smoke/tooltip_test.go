@@ -47,12 +47,15 @@ func TestReportSourceTipIsNotClipped(t *testing.T) {
 		// One row for each tooltip the table has, and the first and the last
 		// row: the edges of the card are where a tooltip gets cut.
 		rows, err := eval[[]int](p, `(function () {
-			var seen = {}, out = [], trs = document.querySelectorAll("main .table-wrap tbody tr");
+			var seen = {}, out = [], last = 0, trs = document.querySelectorAll("main .table-wrap tbody tr");
+			// On a phone the rows with no incident are not in the table.
+			trs.forEach(function (tr, i) { if (tr.getClientRects().length) last = i; });
 			trs.forEach(function (tr, i) {
+				if (!tr.getClientRects().length) return;
 				var tag = tr.querySelector(".tag.tip[data-tip]");
 				if (!tag) return;
 				var tip = tag.getAttribute("data-tip");
-				if (!seen[tip] || i === trs.length - 1) { seen[tip] = true; out.push(i + 1); }
+				if (!seen[tip] || i === last) { seen[tip] = true; out.push(i + 1); }
 			});
 			return out;
 		})()`)

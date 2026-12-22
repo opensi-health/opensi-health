@@ -16,11 +16,30 @@
 {{if and $d.Heartbeat (not $d.HeartbeatOK)}}<div class="step"><span class="pill pill-major"><i></i>Heartbeat</span><span class="t"><b>Dispatch is late</b><small>Last dispatch {{ago $d.Heartbeat .Now}}. The public pages say “Monitoring degraded” until it runs.</small></span></div>{{end}}
 {{range $d.KeyProblems}}<div class="step"><span class="pill pill-major"><i></i>Key refused</span><span class="t"><b class="mono">{{.Key}}</b><small>HTTP {{.HTTP}} · {{.What}} · {{.Monitors}} {{if eq .Monitors 1}}monitor{{else}}monitors{{end}} · since {{stamp .Since}} · {{if .Backoff}}backed off to one call every {{span .Every}} per monitor{{else}}not backed off yet (after 3 refusals in a row){{end}}</small></span></div>{{end}}
 {{range $d.Bursts}}<div class="step"><span class="pill pill-degraded"><i></i>Burst</span><span class="t"><b>{{.Service}} probed faster</b><small>{{.Reason}} · last trigger {{ago .Since $.Now}}</small></span></div>{{end}}
-{{range $d.Open}}{{$l := rowLine . $.Now}}<div class="step"><span class="pill pill-{{.Current.Slug}}"><i></i>Incident</span><span class="t"><b>{{.ServiceName}}: {{$l.Title}}</b><small>Open since {{stamp .StartedAt}}{{if .Recovering}} · recovering{{end}}</small></span><a class="bt bt-g" href="/incidents/{{.ID}}">Open</a></div>{{end}}
+{{range $d.Open}}{{$l := rowLine . $.Now}}<div class="step"><span class="pill pill-{{.Current.Slug}}"><i></i>Incident</span><span class="t"><b>{{.ServiceName}}: {{$l.Title}}</b><small>{{openSince . $.Now}}{{if .Recovering}} · recovering{{end}}</small></span><a class="bt bt-g" href="/incidents/{{.ID}}">Open</a></div>{{end}}
 {{if not $d.Attention}}<div class="step"><span class="t"><b>All clear</b><small>No key is being refused, no service is being probed faster and no incident is open.</small></span></div>{{end}}
 </div>
 <div class="pane-f"><span class="help">A key is named by its environment variable; the value is never shown. A refused call says nothing about the provider: it is left out of every status and figure, starts no burst, and after 3 in a row the monitor is called less often, down to once an hour. “Since” is counted from the last restart.</span></div>
 </section>
+
+<section class="pane" id="causes">
+<div class="pane-h"><h2>Named causes</h2><span class="sub">last 90 days</span></div>
+<div class="steps">
+{{range $d.Causes}}<div class="step"><span class="pill {{if .Cause.Hidden}}pill-no-data{{else}}pill-degraded{{end}}"><i></i>{{if .Cause.Hidden}}Hidden{{else}}Shown{{end}}</span><span class="t"><b>{{.Service}} names {{.Upstream}}</b><small>“{{.Cause.Sentence}}” {{if .Cause.URL}}<a href="{{.Cause.URL}}" rel="noopener">Source</a> · {{end}}<a href="/incidents/{{.Incident}}">Incident</a></small></span>{{if not .Cause.Hidden}}<form method="post" action="/admin/cause/{{.Incident}}/hide" class="inline"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button type="submit" class="bt bt-g">Hide</button></form>{{end}}</div>{{else}}<div class="step"><span class="t"><b>None</b><small>No status page has named another provider as a cause.</small></span></div>{{end}}
+</div>
+<div class="pane-f"><span class="help">A cause is the service’s own sentence, shown without waiting for anyone. Hide one that was read wrongly; it stays hidden.</span></div>
+</section>
+
+<div class="two">
+<section class="pane" id="unlinked"><div class="pane-h"><h2>Named with no link</h2></div>
+<div class="steps">{{range $d.Unlinked}}<div class="step"><span class="t"><b>{{.Service}} → {{.Upstream}}</b><small><a href="/incidents/{{.Incident}}">Incident</a></small></span></div>{{else}}<div class="step"><span class="t"><small>Every named provider has a link.</small></span></div>{{end}}</div>
+<div class="pane-f"><span class="help">Add the link to catalog/links.yaml if the words hold.</span></div>
+</section>
+<section class="pane" id="due"><div class="pane-h"><h2>Links due for a check</h2></div>
+<div class="steps">{{range $d.DueLinks}}<div class="step">{{if .Gone}}<span class="pill pill-major"><i></i>No longer shown</span>{{end}}<span class="t"><b>{{.Service}} → {{.Upstream}}</b><small>checked {{.Checked}} · <a href="{{.Source}}" rel="noopener">Source</a></small></span></div>{{else}}<div class="step"><span class="t"><small>No link is due.</small></span></div>{{end}}</div>
+<div class="pane-f"><span class="help">Open the source, find the quote, then move the checked date.</span></div>
+</section>
+</div>
 
 <div class="two">
 <section class="pane"><div class="pane-h"><h2>Calls per kind, today</h2></div>

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/opensi-health/opensi-health/internal/engine"
 	"gofr.dev/pkg/gofr"
 	"gofr.dev/pkg/gofr/http/response"
 
@@ -89,8 +90,29 @@ func (a *API) Spec() obj {
 					"endpoint_answered_90d": obj{"type": "number"},
 					"p95_ttft_ms":           obj{"type": "integer"}, "open_incident_id": obj{"type": "integer"},
 					"sample_data": obj{"type": "boolean"}, "url": obj{"type": "string"},
-					"models":           obj{"type": "array", "items": ref("Model")},
-					"recent_incidents": obj{"type": "array", "items": ref("Incident")},
+					"models":             obj{"type": "array", "items": ref("Model")},
+					"recent_incidents":   obj{"type": "array", "items": ref("Incident")},
+					"long_running_event": ref("Incident"),
+					"uses":               obj{"type": "array", "items": ref("Use"), "description": "What the service uses, on /services/{slug}."},
+					"used_by":            obj{"type": "array", "items": ref("Use"), "description": "The services that use it, on /services/{slug}."},
+				}},
+				"Use": obj{"type": "object", "properties": obj{"slug": obj{"type": "string"}, "claim": ref("Claim")}},
+				"Claim": obj{"type": "string", "enum": []string{string(engine.ClaimNamed), string(engine.ClaimBoth), string(engine.ClaimUses)},
+					"description": "vendor_named_it: the service's status page names the provider as the cause. both_in_trouble: both have an open incident, and nothing more is claimed. uses: it uses the provider."},
+				"Impact": obj{"type": "object", "properties": obj{
+					"slug": obj{"type": "string"}, "name": obj{"type": "string"}, "status": ref("Status"), "status_known": obj{"type": "boolean"},
+					"links": obj{"type": "array", "items": ref("Link")},
+				}},
+				"Link": obj{"type": "object", "properties": obj{
+					"service": obj{"type": "string"}, "claim": ref("Claim"), "strength": obj{"type": "string", "enum": []string{"whole", "part", "one-of-several"}},
+					"part": obj{"type": "string"}, "region": obj{"type": "string"}, "seen_in": obj{"type": "string"},
+					"source": obj{"type": "string"}, "quote": obj{"type": "string", "description": "The words of the source."},
+					"said_by": obj{"type": "string", "enum": []string{"service", "upstream", "partner"}}, "checked": obj{"type": "string", "format": "date"},
+					"incident_id": obj{"type": "integer"}, "incident_started_at": obj{"type": "string", "format": "date-time"},
+					"upstream_incident_started_at": obj{"type": "string", "format": "date-time"}, "same_incident": obj{"type": "boolean"},
+					"vendor_statement": obj{"type": "object", "description": "A sentence of the service's status page that names the provider.", "properties": obj{
+						"text": obj{"type": "string"}, "url": obj{"type": "string"}, "at": obj{"type": "string", "format": "date-time"}, "names_cause": obj{"type": "boolean"},
+					}},
 				}},
 				"Model": obj{"type": "object", "properties": obj{
 					"monitor_id": obj{"type": "integer"}, "name": obj{"type": "string"}, "model": obj{"type": "string"},
@@ -100,13 +122,18 @@ func (a *API) Spec() obj {
 				}},
 				"Incident": obj{"type": "object", "properties": obj{
 					"id": obj{"type": "integer"}, "service": obj{"type": "string"}, "severity": ref("Status"),
-					"started_at":          obj{"type": "string", "format": "date-time"},
+					"started_at":          obj{"type": "string", "format": "date-time", "description": "When it began. For one already_open or long_running, the provider's own start time when it gives one, else first_seen_at."},
+					"first_seen_at":       obj{"type": "string", "format": "date-time", "description": "Our own first reading of it."},
+					"already_open":        obj{"type": "boolean", "description": "The provider's page already reported it when we started watching the service. Do not count a duration from first_seen_at."},
+					"long_running":        obj{"type": "boolean", "description": "A long-running regional event: listed, and never counted against the service."},
+					"long_regions":        obj{"type": "string"},
 					"resolved_at":         obj{"type": "string", "format": "date-time"},
 					"official_started_at": obj{"type": "string", "format": "date-time"},
 					"lead_seconds":        obj{"type": "integer", "description": "How long before the official status page we detected it"},
 					"summary":             obj{"type": "string"}, "min_success": obj{"type": "number"},
 					"peak_reports_per_hour": obj{"type": "integer"}, "url": obj{"type": "string"},
 					"other_product": obj{"type": "boolean", "description": "An incident of another product on the provider's status page; it does not count against the service"},
+					"vendor_minor":  obj{"type": "boolean", "description": "An incident the provider itself marks minor"},
 				}},
 			},
 		},
@@ -116,6 +143,13 @@ func (a *API) Spec() obj {
 					"generated_at": obj{"type": "string", "format": "date-time"}, "monitoring_degraded": obj{"type": "boolean"},
 					"sample_data": obj{"type": "boolean"}, "services": obj{"type": "array", "items": ref("Service")},
 				}}))},
+			"/impact": obj{"get": op("Who uses whom (public, rate-limited)", false, nil, jsonBody(obj{
+				"type": "object", "properties": obj{
+					"generated_at": obj{"type": "string", "format": "date-time"}, "monitoring_degraded": obj{"type": "boolean"},
+					"sample_data": obj{"type": "boolean"}, "providers": obj{"type": "array", "items": ref("Impact")},
+				}}))},
+			"/impact/{slug}": obj{"get": op("One provider and the services that use it (public, rate-limited)", false,
+				[]obj{param("slug", "path", "string", "Provider slug or alias", true)}, jsonBody(ref("Impact")))},
 			"/services/{slug}": obj{"get": op("One service with its models and recent incidents", true,
 				[]obj{param("slug", "path", "string", "Service slug or alias", true)}, jsonBody(ref("Service")))},
 			"/monitors/{id}/metrics": obj{"get": refuses(op("Rollups of one monitor; the history window is limited by plan", true,

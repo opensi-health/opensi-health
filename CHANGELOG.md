@@ -5,6 +5,77 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.10 (2026-12-22)
+
+### Added
+
+- **Who uses whom.** `/affected-by/{provider}` lists the services that use a
+  provider such as AWS, Cloudflare or Anthropic, each with a quote and its
+  source. During an incident it leads with the services whose own status
+  page names that provider as the cause, in their own sentence. `/map` lists
+  every provider. A service's page shows what it runs on, and the home page
+  has one line when a cause is named. A cause is never inferred: with no such
+  sentence the page says that nobody we track has said so. How it is read is
+  on the methodology page. `/map` and each provider's page draw the links in
+  a 3D view you can turn and search, with the proof for each link beside it.
+  Without a script they are plain lists.
+- **The same for programs:** `GET /api/v1/impact`, `GET /api/v1/impact/{slug}`,
+  `uses` and `used_by` on a service, and the MCP tool `get_impact`. An alert
+  gains one line, and the webhook a `vendor_statement`, when the service's own
+  page names a cause.
+- **An operator can hide a named cause** on `/admin`. It stays hidden.
+- **Vercel** is a service of its own, read from its status page.
+- **Use cases and how-to guides** at `/use-cases` and `/guides`: the first
+  alert, channels, checks of your own calls, API keys, the MCP server, and
+  badges.
+- **Alerts, many at once.** The Add alert panel has a category filter and
+  Select all. The alerts table has pages of 25, a search and filters, and
+  removes or changes many alerts in one step.
+- **Report a problem with any service**, from a search on the home page, and
+  take a report back within five minutes.
+
+### Changed
+
+- **Every removal in the dashboard asks first:** an alert, a channel, a check,
+  an API key, a team member, and leaving a team.
+- **Google Gemini is now called Gemini app**, because its status page covers
+  only the app. `/is-gemini-api-down` says that the API's status can't be seen
+  unless our own checks run, and `/is-grok-down` says the same of the Grok app.
+  Addresses are unchanged.
+- **An incident the vendor marks minor** is listed as Minor and no longer
+  colours a day.
+- **An incident's page goes by the vendor's own title**, with the parts it
+  names.
+- **Search** goes straight to a service only on its exact name or another name
+  it is known by. Anything else is listed.
+- **A long-running event in named regions**, such as AWS in Bahrain and the
+  UAE, is listed apart and no longer counted as down.
+- **The advice on a cloud platform's page** is about a cloud platform, and
+  names the region of the incident.
+- **Drift scores and drift alerts are hidden** until a model has a score.
+- **The Pro card, Pricing and Billing** list the same things and say the same
+  about cancelling.
+- **The alerts pages say when you will hear:** on Free, email is one digest a
+  day, and Slack, Discord and webhooks are at once.
+- On a phone, the monthly report folds the providers with no incidents.
+- The alias `vercel` now leads to the platform, not to Vercel AI Gateway.
+- Checks no longer follow redirects to another site.
+- For those who run their own instance: a catalog of your own that leaves out a
+  service named in `catalog/links.yaml` needs its own `links.yaml` too, or the
+  server does not start.
+
+### Fixed
+
+- A maintenance announced for a later day no longer reads as maintenance
+  today, and no longer hides an outage that is open now.
+- A service shows no history from before we first read its status page.
+- An incident already open at our first reading is dated from the provider's
+  start, not from ours.
+- Two alerts added at the same moment can't pass the Free plan's limit.
+- The alert picker finds ChatGPT and Grok, leaves out services that nothing
+  gives a status, and keeps what was picked when it refuses.
+- The bars of a short history end over "Today".
+
 ## v0.1.9 (2026-12-22)
 
 ### Added

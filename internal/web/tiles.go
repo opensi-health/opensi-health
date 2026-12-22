@@ -161,9 +161,9 @@ func incidentRows(s *engine.Snapshot) []incidentRow {
 		names[v.Def.ID] = v.Def.FullName()
 	}
 
-	out := make([]incidentRow, 0, len(s.Incidents)+len(s.Others))
+	out := make([]incidentRow, 0, len(s.Incidents)+len(s.Others)+len(s.LongRunning))
 
-	for _, inc := range withOthers(s.Incidents, s.Others) {
+	for _, inc := range withOthers(s.Incidents, withOthers(s.Others, s.LongRunning)) {
 		row := incidentRow{I: inc, Name: inc.ServiceName}
 		if n := names[inc.ServiceID]; n != "" {
 			row.Name = n
@@ -184,6 +184,10 @@ func incidentRows(s *engine.Snapshot) []incidentRow {
 func withOthers(own, others []*incident.Incident) []*incident.Incident {
 	if len(others) == 0 {
 		return own
+	}
+
+	if len(own) == 0 {
+		return others
 	}
 
 	all := append(append(make([]*incident.Incident, 0, len(own)+len(others)), own...), others...)

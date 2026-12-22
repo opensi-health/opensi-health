@@ -74,7 +74,11 @@ func (e awsEvent) resolved() bool {
 // region, with status 3 a disruption, 2 a degradation and 1 information. A
 // disruption in one or two regions is not AWS being down: how bad it reads
 // goes by how many regions are disrupted, and the title names one.
-func parseAWSHealth(body []byte) (probe.OfficialState, error) {
+//
+// An event open for more than LongRunningAfter in a named region is read
+// apart, into the Long* fields, unless the old disruptions are so wide that
+// they are what AWS is like right now.
+func parseAWSHealth(body []byte, now time.Time) (probe.OfficialState, error) {
 	var list []awsEvent
 
 	text, ok := decodeText(body)
@@ -83,9 +87,9 @@ func parseAWSHealth(body []byte) (probe.OfficialState, error) {
 	}
 
 	var (
-		newest    awsEvent
-		open      int
-		disrupted = map[string]bool{}
+		current, long []awsEvent
+		places        = map[string]time.Time{}
+		wide          = map[string]bool{}
 	)
 
 	for _, e := range list {
@@ -97,28 +101,84 @@ func parseAWSHealth(body []byte) (probe.OfficialState, error) {
 			continue
 		}
 
-		if open == 0 || e.Date > newest.Date {
-			newest = e
+		if e.Date > 0 && e.Region != "Global" && isOld(e.started(), now) {
+			long = append(long, e)
+			seenAt(places, e.Region, e.started())
+
+			if *e.Status >= 3 {
+				wide[e.Region] = true
+			}
+
+			continue
 		}
 
-		open++
+		current = append(current, e)
+	}
+
+	if len(wide) >= awsMajorRegions {
+		current, long = append(current, long...), nil
+	}
+
+	out := probe.OfficialState{State: probe.OfficialOperational, Description: "No open events"}
+
+	if len(current) > 0 {
+		out.State, out.IncidentTitle, out.IncidentStarted = awsSummary(current)
+		out.Description = out.IncidentTitle
+
+		var said []string
+		for _, e := range current {
+			said = append(said, strconv.Itoa(int(*e.Status)))
+		}
+
+		out.IncidentImpact = marks(said)
+	}
+
+	if len(long) > 0 {
+		out.LongState, out.LongTitle, out.LongStarted = awsSummary(long)
+		out.LongRegions = longRegions(places)
+
+		if len(current) == 0 {
+			out.Description = "No other open events"
+		}
+	}
+
+	return out, nil
+}
+
+// started is when the event began; zero when AWS gives no date.
+func (e awsEvent) started() time.Time {
+	if e.Date <= 0 {
+		return time.Time{}
+	}
+
+	return time.Unix(int64(e.Date), 0).UTC()
+}
+
+// awsSummary is the state, the title and the start of a set of open events:
+// how bad by the number of regions disrupted, the title and start of the
+// newest.
+func awsSummary(events []awsEvent) (state, title string, started time.Time) {
+	var newest awsEvent
+
+	disrupted := map[string]bool{}
+
+	for i, e := range events {
+		if i == 0 || e.Date > newest.Date {
+			newest = e
+		}
 
 		if *e.Status >= 3 {
 			disrupted[e.Region] = true
 		}
 	}
 
-	if open == 0 {
-		return probe.OfficialState{State: probe.OfficialOperational, Description: "No open events"}, nil
-	}
-
-	out := probe.OfficialState{State: probe.OfficialDegraded}
+	state = probe.OfficialDegraded
 
 	switch {
 	case len(disrupted) >= awsMajorRegions:
-		out.State = probe.OfficialMajor
+		state = probe.OfficialMajor
 	case len(disrupted) >= awsPartialRegions || disrupted["Global"]:
-		out.State = probe.OfficialPartial
+		state = probe.OfficialPartial
 	}
 
 	what := newest.Summary
@@ -128,7 +188,7 @@ func parseAWSHealth(body []byte) (probe.OfficialState, error) {
 
 	more := ""
 
-	switch n := open - 1; {
+	switch n := len(events) - 1; {
 	case n == 1:
 		more = " (and 1 more event)"
 	case n > 1:
@@ -136,14 +196,8 @@ func parseAWSHealth(body []byte) (probe.OfficialState, error) {
 	}
 
 	head := newest.Service + " in " + newest.Region + ": " + strings.TrimSpace(what)
-	out.IncidentTitle = clip(head, titleLimit-len(more)) + more
-	out.Description = out.IncidentTitle
 
-	if newest.Date > 0 {
-		out.IncidentStarted = time.Unix(int64(newest.Date), 0).UTC()
-	}
-
-	return out, nil
+	return state, clip(head, titleLimit-len(more)) + more, newest.started()
 }
 
 // decodeText turns a document into UTF-8. AWS serves its events as UTF-16

@@ -49,8 +49,8 @@ func TestTheReadingAfterACloseCarriesTheProvidersEndTime(t *testing.T) {
 		t.Fatalf("reading with the incident open = %+v", open.Official)
 	}
 
-	if listHits.Load() != 0 {
-		t.Fatalf("the incident list was read %d times while the incident was open", listHits.Load())
+	if listHits.Load() != 1 {
+		t.Fatalf("the incident list was read %d times when the incident appeared, want 1 (its words)", listHits.Load())
 	}
 
 	phase.Store(1)
@@ -76,8 +76,8 @@ func TestTheReadingAfterACloseCarriesTheProvidersEndTime(t *testing.T) {
 		t.Errorf("the next reading lost the end time: %+v", again.Official)
 	}
 
-	if listHits.Load() != 1 {
-		t.Errorf("the incident list was read %d times, want 1", listHits.Load())
+	if listHits.Load() != 2 {
+		t.Errorf("the incident list was read %d times, want 2", listHits.Load())
 	}
 }
 

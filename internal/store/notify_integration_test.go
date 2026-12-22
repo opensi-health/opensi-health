@@ -3,6 +3,7 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -307,101 +308,54 @@ func TestITMatchingRulesPositionIsPerTeam(t *testing.T) {
 	}
 }
 
-// Adding a rule is "count the services, then insert" (notify.Manager.AddRule).
-// Nothing ties the two statements together, so two requests at the limit can
-// both pass the count.
+// Two requests at the limit cannot both pass: AddRule counts and inserts
+// through CreateAlertRules, in one transaction that locks the team.
 func TestITAlertServiceLimitUnderConcurrentAdds(t *testing.T) {
 	s, _ := itStore(t)
-	user, team := itTeam(t, s, "race@example.test", "")
 
 	const limit = 3 // account.LimitsFor(Free).MaxAlertServices
 
-	for svc := uint32(1); svc <= limit-1; svc++ {
-		if ok, err := s.CreateAlertRule(itCtx, AlertRule{TeamID: team, UserID: user, ServiceID: svc, Kind: RuleStatus, MinSeverity: 2}, at); err != nil || !ok {
-			t.Fatal(ok, err)
-		}
-	}
+	for round := range 10 {
+		user, team := itTeam(t, s, fmt.Sprintf("race%d@example.test", round), "")
 
-	// The same steps as AddRule, with both requests past the count before
-	// either inserts.
-	add := func(svc uint32, counted, insert *sync.WaitGroup) bool {
-		n, err := s.CountAlertServices(itCtx, team, svc)
-		if err != nil {
-			t.Error(err)
-		}
-
-		counted.Done()
-		insert.Wait()
-
-		if n >= limit {
-			return false
-		}
-
-		ok, err := s.CreateAlertRule(itCtx, AlertRule{TeamID: team, UserID: user, ServiceID: svc, Kind: RuleStatus, MinSeverity: 2}, at)
-		if err != nil {
-			t.Error(err)
-		}
-
-		return ok
-	}
-
-	var (
-		counted, insert, done sync.WaitGroup
-		added                 atomic.Int32
-	)
-
-	counted.Add(2)
-	insert.Add(1)
-
-	for _, svc := range []uint32{50, 60} {
-		done.Add(1)
-
-		go func() {
-			defer done.Done()
-
-			if add(svc, &counted, &insert) {
-				added.Add(1)
+		for svc := uint32(1); svc <= limit-1; svc++ {
+			if ok, err := s.CreateAlertRule(itCtx, AlertRule{TeamID: team, UserID: user, ServiceID: svc, Kind: RuleStatus, MinSeverity: 2}, at); err != nil || !ok {
+				t.Fatal(ok, err)
 			}
-		}()
-	}
-
-	counted.Wait()
-	insert.Done()
-	done.Wait()
-
-	n, err := s.CountAlertServices(itCtx, team, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// What limits the damage: the dispatcher alerts by position, so the
-	// service over the limit never sends.
-	var over []string
-
-	for _, svc := range []uint32{50, 60} {
-		ms, err := s.MatchingRules(itCtx, svc, RuleStatus, 4)
-		if err != nil || len(ms) != 1 {
-			t.Fatalf("MatchingRules(%d) = %+v, %v", svc, ms, err)
 		}
 
-		if ms[0].Position > limit {
-			over = append(over, fmt.Sprint(svc))
+		var (
+			done  sync.WaitGroup
+			added atomic.Int32
+			start = make(chan struct{})
+		)
+
+		for _, svc := range []uint32{50, 60} {
+			done.Add(1)
+
+			go func() {
+				defer done.Done()
+
+				<-start
+
+				got, err := s.CreateAlertRules(itCtx, []AlertRule{{TeamID: team, UserID: user, ServiceID: svc, Kind: RuleStatus, MinSeverity: 2}}, limit, at)
+
+				var over *AlertLimitError
+				if err != nil && !errors.As(err, &over) {
+					t.Error(err)
+				}
+
+				added.Add(int32(len(got)))
+			}()
 		}
-	}
 
-	if n == limit+1 && added.Load() == 2 {
-		if len(over) != 1 {
-			t.Fatalf("the team has %d services and %d of the two new ones are past the limit; exactly one must be", n, len(over))
+		close(start)
+		done.Wait()
+
+		n, err := s.CountAlertServices(itCtx, team, 0)
+		if err != nil || n != limit || added.Load() != 1 {
+			t.Fatalf("round %d: %d services (limit %d), %d added, %v", round, n, limit, added.Load(), err)
 		}
-
-		itDefect(t, "internal/notify/manage.go AddRule: two concurrent adds at the limit both succeed; a Free team now has rules for %d services (limit %d). "+
-			"The rule past the limit stays silent (MatchingRules position %d > %d, service %s), so nothing is sent that the plan does not include; the list on the dashboard shows one rule too many. "+
-			"Fix outside the store: do the count and the insert in one transaction with `SELECT ... FOR UPDATE` on the team row, or one INSERT ... SELECT with the count in its WHERE",
-			n, limit, limit+1, limit, strings.Join(over, ","))
-	}
-
-	if n != limit {
-		t.Fatalf("the team has rules for %d services, limit %d", n, limit)
 	}
 }
 

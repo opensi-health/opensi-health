@@ -1,0 +1,5 @@
+# Suppliers whose status we can't read. Grey on the map; no status page, no badge.
+- slug: microsoft-365
+  name: Microsoft 365
+  called: ["Microsoft 365"]
+  why_no_status: "Microsoft's public page changes only when admins can't reach their own status page."

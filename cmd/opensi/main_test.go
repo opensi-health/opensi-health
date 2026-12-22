@@ -402,6 +402,13 @@ func TestTheSiteOverHTTP(t *testing.T) {
 		t.Fatal("no service with a dash in its slug")
 	}
 
+	// A slug that names a product the official page leaves out is not the
+	// badge's label.
+	badgeLabel := dashed
+	if v := snap.Service(dashed); v.Def.Unseen(dashed) != nil {
+		badgeLabel = strings.ToLower(v.Def.Name)
+	}
+
 	page, app := e.site.CSP(false), e.site.CSP(true)
 
 	t.Run("every route answers, with the security headers", func(t *testing.T) {
@@ -441,7 +448,7 @@ func TestTheSiteOverHTTP(t *testing.T) {
 			{"/docs/api", 200, "text/html", "X-API-Key"},
 			// A literal dot after the parameter.
 			{"/badge/openai.svg", 200, "image/svg+xml", "<svg"},
-			{"/badge/" + dashed + ".svg", 200, "image/svg+xml", dashed},
+			{"/badge/" + dashed + ".svg", 200, "image/svg+xml", badgeLabel},
 			{"/og/openai.png", 200, "image/png", "PNG"},
 			{"/og/site.png", 200, "image/png", "PNG"},
 			{"/sitemap.xml", 200, "application/xml", "<urlset"},

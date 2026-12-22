@@ -9,14 +9,14 @@
 {{$t := "Uptime"}}{{if $d.Reach}}{{$t = reachTitle}}{{end}}
 <span class="eyebrow">{{if $d.Reach}}Monthly API endpoint report{{else}}Monthly uptime report{{end}}</span>
 <h1 class="h1">{{$v.Def.Name}} {{if $d.Reach}}API endpoint checks{{else}}uptime{{end}}, {{$d.Label}}</h1>
-<p class="lead">{{if $d.Reach}}The {{$v.Def.Name}} API server{{else}}{{$v.Def.Name}}{{end}} answered {{pct $row.Uptime}} of our checks in {{$d.Label}}, over {{daySpan $row.Days}} with data{{if $row.Incidents}}, with {{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}{{else}}, with no incident{{end}}. {{if $d.Reach}}{{reachNote}} {{end}}{{if not $d.R.Complete}}This month is still in progress. {{end}}{{$d.Closing}} {{template "sample" $d.R.Sample}}</p>
+<p class="lead">{{if $d.Reach}}The {{$v.Def.Name}} API server{{else}}{{$v.Def.Name}}{{end}} answered {{pct $row.Uptime}} of our checks in {{$d.Label}}, over {{daySpan $row.Days}} with data{{if $row.Incidents}}, with {{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}{{else}}, with no incident{{end}}. {{if $d.Reach}}{{reachNote}} {{end}}{{if not $d.R.Complete}}This month is still in progress. {{end}}{{with $row.WatchedFrom}}{{.}}. {{end}}{{with $row.OpenSince}}{{.}}. {{end}}{{with $row.LongRunning}}{{.}}. {{end}}{{$d.Closing}} {{template "sample" $d.R.Sample}}</p>
 {{if gt (len $d.Months) 1}}<div class="flex flex-wrap gap-2">{{range $d.Months}}<a href="{{.URL}}" class="chip" {{if .On}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
 </section>
 
 <section aria-label="Key numbers" class="cols-tiles grid gap-4">
 <div class="tile"><span class="text-meta text-sub">{{$t}} · {{$d.Label}}</span><span class="font-mono text-3xl">{{pct $row.Uptime}}</span></div>
 <div class="tile"><span class="text-meta text-sub">{{if $d.Reach}}Checked{{else}}Measured{{end}}</span><span class="font-mono text-3xl">{{daySpan $row.Days}}</span></div>
-{{if $row.Incidents}}<div class="tile"><span class="text-meta text-sub">Recorded · {{human $row.Downtime}} affected</span><span class="font-mono text-3xl">{{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}</span></div>{{else}}<div class="tile"><span class="text-meta text-sub">Recorded</span><span class="font-mono text-3xl">No incidents</span></div>{{end}}
+{{if $row.Incidents}}<div class="tile"><span class="text-meta text-sub">Recorded{{if $row.Timed}} · {{human $row.Downtime}} affected{{end}}{{with $row.OpenSince}} · {{.}}{{end}}</span><span class="font-mono text-3xl">{{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}</span></div>{{else}}<div class="tile"><span class="text-meta text-sub">Recorded</span><span class="font-mono text-3xl">No incidents</span></div>{{end}}
 {{if $row.WorstDay}}<div class="tile"><span class="text-meta text-sub">Worst day{{with $row.WorstWhat}} · {{.}}{{end}}</span><span class="font-mono text-3xl">{{$row.WorstDay}}</span></div>{{end}}
 </section>
 
@@ -32,10 +32,12 @@
 <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-bar bg-major-bar"></span>Major outage</span>
 </div>
 </div>
+<div class="flex flex-col gap-3{{if lt $n 14}} max-w-col-sm{{end}}">
 <div class="flex h-10 items-stretch gap-0.75" role="img" aria-label="{{$t}}, day by day, over {{daySpan $n}} of {{$d.Label}}">
-{{range $i, $day := $d.Days}}<span data-day="{{$day.Date.Format "2006-01-02"}}" data-tip="{{$day.Tip}}" class="tip {{tipSide $i $n}} max-w-7 flex-1 rounded-bar bar-{{$day.Status.Slug}}"></span>{{end}}
+{{range $i, $day := $d.Days}}<span data-day="{{$day.Date.Format "2006-01-02"}}" data-tip="{{$day.Tip}}" class="tip {{tipSide $i $n}} flex-1 rounded-bar bar-{{$day.Status.Slug}}"></span>{{end}}
 </div>
 <div class="flex justify-between text-meta text-sub"><span>{{(index $d.Days 0).Date | date}}</span>{{if gt $n 1}}<span>{{(index $d.Days (add $n -1)).Date | date}}</span>{{end}}</div>
+</div>
 </section>
 {{else}}
 <p class="m-0 text-body text-sub">Day-by-day bars are kept for 90 days. The figures above are from the report stored when the month ended.</p>

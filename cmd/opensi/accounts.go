@@ -237,6 +237,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 		return status.NoData, false
 	}
 
+	d.DriftScored = func() bool { return len(eng.Snapshot().Public().Drift) > 0 }
 	d.SLA = func(context.Context, *account.Session) []account.SLARow { return slaRows(eng.Snapshot(), s.baseURL) }
 
 	// What the weekly email says comes from the snapshot in memory. Generated
@@ -285,7 +286,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 // one. A service with no such monitor, or one whose address comes only from
 // our own environment, gets no kind and is not offered.
 func callable(def *catalog.Service) account.ServiceRef {
-	ref := account.ServiceRef{ID: def.ID, Slug: def.Slug, Name: def.Name}
+	ref := account.ServiceRef{ID: def.ID, Slug: def.Slug, Name: def.Name, Category: def.Category, Aliases: otherNames(def)}
 
 	var pick *catalog.Monitor
 
@@ -309,6 +310,18 @@ func callable(def *catalog.Service) account.ServiceRef {
 	}
 
 	return ref
+}
+
+// otherNames are the names beside its own that a service is searched by: its
+// products ("ChatGPT"), as on the home page, and the spellings that resolve
+// to it.
+func otherNames(def *catalog.Service) []string {
+	out := []string{def.ShortName(), def.Slug}
+	for _, n := range def.Also {
+		out = append(out, n.Name, n.Slug)
+	}
+
+	return append(out, def.Aliases...)
 }
 
 // slaRows is the SLA section of the dashboard: the last 30 days of each API
@@ -393,8 +406,8 @@ func (a *accounts) onIncident(ctx context.Context, ev incident.Event) {
 	}
 
 	// Another product on the provider's page is not the service people
-	// subscribed to.
-	if ev.Incident.Detail.Other != "" {
+	// subscribed to, and a long-running regional event sends no alert.
+	if ev.Incident.Detail.Other != "" || ev.Incident.Detail.LongRunning {
 		return
 	}
 
@@ -425,7 +438,7 @@ func openIncident(s *engine.Snapshot, serviceID uint32) (incident.Incident, bool
 	}
 
 	for _, inc := range s.Incidents {
-		if inc.ServiceID == serviceID && inc.Open() && !inc.Detail.Sample && inc.Detail.Other == "" {
+		if inc.ServiceID == serviceID && inc.Open() && !inc.Detail.Sample && inc.Detail.Other == "" && !inc.Detail.LongRunning {
 			return *inc, true
 		}
 	}
@@ -480,6 +493,23 @@ func (a *accounts) configReloaded(*config.Bundle) {
 	}
 
 	a.audit.Record(context.Background(), account.Entry{Action: account.ActConfigReload, TargetType: "config"})
+}
+
+// causeHidden puts an operator's Hide of a named cause in the audit log.
+func (a *accounts) causeHidden(ctx *gofr.Context, incident uint64) {
+	if a.audit == nil {
+		return
+	}
+
+	e := account.Entry{Action: account.ActCauseHidden, TargetType: "incident", TargetID: strconv.FormatUint(incident, 10)}
+
+	if a.h != nil {
+		if s, err := a.h.Session(ctx); err == nil && s != nil {
+			e.Actor, e.TeamID = s.UserID, s.TeamID
+		}
+	}
+
+	a.audit.Record(ctx, e)
 }
 
 // pruneAudit is the audit log's part of the daily retention job.
@@ -623,15 +653,21 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 		inc := s.Incidents[i]
 		// An incident of another product on the provider's page never counts
 		// against the service (I20); the email does not list it as one.
-		if inc.StartedAt.Before(from) || !inc.StartedAt.Before(to) || (inc.Detail.Sample && !sample) || inc.Detail.Other != "" {
+		if inc.StartedAt.Before(from) || !inc.StartedAt.Before(to) || (inc.Detail.Sample && !sample) || inc.Detail.Other != "" || inc.Detail.LongRunning {
 			continue
 		}
 
 		f.Sample = f.Sample || inc.Detail.Sample
 
 		line := account.DigestIncident{
-			Service: inc.ServiceName, Severity: inc.Severity.Label(), Started: inc.StartedAt, Open: inc.Open(),
+			Service: inc.ServiceName, Severity: inc.SeverityWord(), Started: inc.StartedAt, Open: inc.Open(),
 			Official: inc.FromOfficial(), Model: inc.Detail.Model, ByPage: inc.Detail.ByPage,
+		}
+
+		// Already open when we started watching: the start is the provider's.
+		if inc.Detail.AlreadyOpen {
+			at, _ := inc.Began()
+			line.Started, line.AlreadyOpen, line.FirstSeen = at, true, inc.StartedAt
 		}
 
 		if line.Official {

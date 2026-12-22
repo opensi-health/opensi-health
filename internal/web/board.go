@@ -126,6 +126,10 @@ type homeBoard struct {
 	Watched []tile    // the rest, by interest, at most watchedMax
 	Counted bool      // an open or a search stands behind the order
 	Cats    []Tab     // each category with a status to show, with its count
+	// Long is the open long-running regional events, and Note the rule said
+	// over them. They are in neither Down nor any count of problems.
+	Long []LongEvent
+	Note string
 }
 
 // earlier is one provider on the "Had an incident today" line.
@@ -140,7 +144,7 @@ type earlier struct {
 // keep the catalog's order, so a site with no counts shows the catalog's.
 func boardFor(s *engine.Snapshot, now time.Time, week func(service uint32) engine.InterestCount) homeBoard {
 	tiles := boardOf(s, now, boardNotes(s.Incidents, now))
-	b := homeBoard{All: len(tiles)}
+	b := homeBoard{All: len(tiles), Long: longEvents(s), Note: longRule}
 
 	var rest []tile
 

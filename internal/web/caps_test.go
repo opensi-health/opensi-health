@@ -159,7 +159,8 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 		path := map[string]string{"slug": "chatgpt"}
 
 		live := with(t, w, capsMail, w.isDown, path)
-		mustHave(t, "live", live, `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai" class="no-underline">Turn on alerts</a> so you hear the moment it recovers.`)
+		mustHave(t, "live", live, `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai" class="no-underline">Turn on alerts</a> to hear when it recovers: at once on Slack, Discord or a webhook, and by email once a day on the Free plan.`)
+		mustLack(t, "live", live, "so you hear the moment it recovers")
 		mustLack(t, "live", live, "/waitlist")
 
 		soon := with(t, w, capsNone, w.isDown, path)
@@ -172,7 +173,9 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 			path := map[string]string{"id": incidentID}
 
 			live := with(t, w, capsMail, h, path)
-			mustHave(t, name+" live", live, `<a href="/alerts" class="link">Be first to know next time →</a>`)
+			if !alertsLink.MatchString(live) || (name == "incident") != strings.Contains(live, `<a href="/alerts?service=`) {
+				t.Errorf("%s live: the link to alerts does not carry the service the page is about", name)
+			}
 
 			// The address is taken on the page; no link leads to a box
 			// that is not there.

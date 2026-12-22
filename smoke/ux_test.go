@@ -284,10 +284,13 @@ func TestUXSearchForgivesAndExplains(t *testing.T) {
 		name := s.slug
 		slip := name[:1] + name[2:]
 
-		for _, words := range []string{slip, strings.ToUpper(name)} {
-			if st := search(words); st != 200 || p.location() != "/status/"+s.slug {
-				failf(t, "/ at %s: searching %q gave HTTP %d at %s, want /status/%s", vp, words, st, p.location(), s.slug)
-			}
+		if st := search(strings.ToUpper(name)); st != 200 || p.location() != "/status/"+s.slug {
+			failf(t, "/ at %s: searching %q gave HTTP %d at %s, want /status/%s", vp, strings.ToUpper(name), st, p.location(), s.slug)
+		}
+
+		// A slip is a guess of ours, so it is listed and not jumped to.
+		if st := search(slip); st != 200 || p.location() != "/tools?q="+slip || !p.has(`#matches a[href="/status/`+s.slug+`"]`) {
+			failf(t, "/ at %s: searching %q gave HTTP %d at %s, want %s listed", vp, slip, st, p.location(), s.slug)
 		}
 
 		const nothing = "notathing"
@@ -428,8 +431,13 @@ func TestUXTableLinksAreTouchTargets(t *testing.T) {
 				fatalf(t, "%s at %s: HTTP %d", path, vp, st)
 			}
 
+			// On a phone the report's rows with no incident are in a list to open.
 			bad := p.str(`(function(){ var out = [], n = 0;
-				[...document.querySelectorAll(".table td > a")].forEach(function (a) { n++;
+				document.querySelectorAll("details.quiet-fold").forEach(function (d) { d.open = true; });
+				[...document.querySelectorAll(".quiet-fold li a")].forEach(function (a) {
+					var h = a.getBoundingClientRect().height;
+					if (a.getClientRects().length && h < 44) out.push(a.textContent.trim() + " is " + Math.round(h) + "px tall in the folded list"); });
+				[...document.querySelectorAll(".table td > a")].forEach(function (a) { if (!a.getClientRects().length) return; n++;
 					var r = a.getBoundingClientRect(), tr = a.closest("tr"), with44 = tr.getBoundingClientRect().height;
 					if (r.height < 44) out.push(a.textContent.trim() + " is " + Math.round(r.height) + "px tall");
 					// The same row with the link as plain text: the target must not have made it taller.

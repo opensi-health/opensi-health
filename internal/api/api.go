@@ -61,6 +61,8 @@ func New(d Deps) *API {
 // Register adds the routes.
 func (a *API) Register(app *gofr.App) {
 	app.GET("/api/v1/status", a.status)
+	app.GET("/api/v1/impact", a.impactAll)
+	app.GET("/api/v1/impact/{slug}", a.impactOne)
 	app.GET("/api/v1/services/{slug}", a.service)
 	app.GET("/api/v1/monitors/{id}/metrics", a.metrics)
 	app.GET("/api/v1/incidents", a.incidents)
@@ -91,11 +93,14 @@ type Signal struct {
 
 // ServiceJSON is a service as the API returns it.
 type ServiceJSON struct {
-	Slug     string  `json:"slug"`
-	Name     string  `json:"name"`
-	Category string  `json:"category"`
-	Status   string  `json:"status"`
-	Source   string  `json:"source"`
+	Slug     string `json:"slug"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+	Status   string `json:"status"`
+	Source   string `json:"source"`
+	// Covers says which part of the service its official status page reports,
+	// when that is not all of it.
+	Covers   string  `json:"covers,omitempty"`
 	Measured *Signal `json:"measured,omitempty"`
 	Official *Signal `json:"official,omitempty"`
 	Reports  struct {
@@ -120,6 +125,12 @@ type ServiceJSON struct {
 	URL                 string         `json:"url"`
 	Models              []ModelJSON    `json:"models,omitempty"`
 	Incidents           []IncidentJSON `json:"recent_incidents,omitempty"`
+	// LongRunning is the open long-running regional event. It sets no status
+	// and no figure of the service's, and is not among the recent incidents.
+	LongRunning *IncidentJSON `json:"long_running_event,omitempty"`
+	// Uses and UsedBy are the links of the service, on its own endpoint.
+	Uses   []UseJSON `json:"uses,omitempty"`
+	UsedBy []UseJSON `json:"used_by,omitempty"`
 }
 
 // ModelJSON is one probed model.
@@ -138,10 +149,17 @@ type ModelJSON struct {
 
 // IncidentJSON is an incident as the API returns it.
 type IncidentJSON struct {
-	ID                 uint64     `json:"id"`
-	Service            string     `json:"service"`
-	Severity           string     `json:"severity"`
+	ID       uint64 `json:"id"`
+	Service  string `json:"service"`
+	Severity string `json:"severity"`
+	// StartedAt is the provider's start of an incident that was already open
+	// when we started watching (or of a long-running event), when it gives
+	// one. FirstSeenAt is always our own first reading of it.
 	StartedAt          time.Time  `json:"started_at"`
+	FirstSeenAt        time.Time  `json:"first_seen_at"`
+	AlreadyOpen        bool       `json:"already_open"`
+	LongRunning        bool       `json:"long_running,omitempty"`
+	LongRegions        string     `json:"long_regions,omitempty"`
 	ResolvedAt         *time.Time `json:"resolved_at,omitempty"`
 	OfficialStartedAt  *time.Time `json:"official_started_at,omitempty"`
 	LeadSeconds        *int64     `json:"lead_seconds,omitempty"`
@@ -151,8 +169,10 @@ type IncidentJSON struct {
 	Sample             bool       `json:"sample_data,omitempty"`
 	// OtherProduct marks an incident of another product on the provider's
 	// status page: listed, never counted against the service.
-	OtherProduct bool   `json:"other_product,omitempty"`
-	URL          string `json:"url"`
+	OtherProduct bool `json:"other_product,omitempty"`
+	// VendorMinor marks an incident the provider itself marks minor.
+	VendorMinor bool   `json:"vendor_minor,omitempty"`
+	URL         string `json:"url"`
 }
 
 // What a service's uptime figures were measured with (I28).
@@ -177,6 +197,10 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 		Slug: v.Def.Slug, Name: v.Def.Name, Category: string(v.Def.Category), Status: v.Status.Slug(),
 		Source: v.Source, Sample: v.Sample, URL: a.BaseURL + "/status/" + v.Def.Slug,
 	}
+	if o := v.Def.Official; o != nil {
+		out.Covers = o.Covers
+	}
+
 	out.Reports.LastHour, out.Reports.Spike = v.Crowd.LastHour, v.Crowd.Spike
 
 	if v.HasM || v.Measured.Slug() != "no-data" {
@@ -223,6 +247,10 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 		out.OpenInc = ptr(v.Open.ID)
 	}
 
+	if v.LongRunning != nil {
+		out.LongRunning = ptr(a.incidentJSON(v.LongRunning))
+	}
+
 	if !full {
 		return out
 	}
@@ -260,10 +288,17 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 }
 
 func (a *API) incidentJSON(inc *incident.Incident) IncidentJSON {
+	started, known := inc.Began()
+	if !known {
+		started = inc.StartedAt
+	}
+
 	out := IncidentJSON{
-		ID: inc.ID, Service: inc.Service, Severity: inc.Severity.Slug(), StartedAt: inc.StartedAt, Summary: a.summary(inc),
+		ID: inc.ID, Service: inc.Service, Severity: inc.Severity.Slug(), StartedAt: started, Summary: a.summary(inc),
+		FirstSeenAt: inc.StartedAt, AlreadyOpen: inc.Detail.AlreadyOpen,
+		LongRunning: inc.Detail.LongRunning, LongRegions: inc.Detail.LongRegions,
 		MinSuccess: inc.Detail.MinSuccess, PeakReportsPerHour: inc.Detail.PeakReports, Sample: inc.Detail.Sample,
-		OtherProduct: inc.Detail.Other != "", URL: fmt.Sprintf("%s/incidents/%d", a.BaseURL, inc.ID),
+		OtherProduct: inc.Detail.Other != "", VendorMinor: inc.Minor(), URL: fmt.Sprintf("%s/incidents/%d", a.BaseURL, inc.ID),
 	}
 
 	if !inc.Open() {
@@ -320,12 +355,17 @@ func (a *API) service(ctx *gofr.Context) (any, error) {
 		return nil, err
 	}
 
-	v := a.Engine.Snapshot().Service(ctx.PathParam("slug"))
+	s := a.Engine.Snapshot()
+
+	v := s.Service(ctx.PathParam("slug"))
 	if v == nil {
 		return nil, httpx.NotFound("unknown service")
 	}
 
-	return a.serviceJSON(v, true), nil
+	out := a.serviceJSON(v, true)
+	a.links(&out, s)
+
+	return out, nil
 }
 
 // window parses from/to and clamps them to the plan's history window.

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -255,6 +256,14 @@ func lifecycle(t *testing.T, r *auditRig) (want []wantRow, secrets []string) {
 		wantRow{ada.TeamID, ada.UserID, ActAlertAdd, "alert", id(ruleID), "ok", Detail{Name: "OpenAI, status"}},
 		wantRow{ada.TeamID, ada.UserID, ActChannelAdd, "channel", id(mailChan), "ok", Detail{Name: "email a***@example.com"}})
 
+	bulk := url.Values{"action": {"severity"}, "id": {id(ruleID)}, "min_severity": {"major-outage"}}
+	if _, err := r.post(r.h.AlertBulk, adaCookie, "/app/alerts/bulk", bulk, ""); err != nil {
+		t.Fatalf("alert severity: %v", err)
+	}
+
+	want = append(want, wantRow{ada.TeamID, ada.UserID, ActAlertSeverity, "alert", id(ruleID), "ok",
+		Detail{Name: "OpenAI, status", To: "Major outage"}})
+
 	if _, err := r.post(r.h.AlertDelete, adaCookie, "/app/alerts/"+id(ruleID)+"/delete", nil, id(ruleID)); err != nil {
 		t.Fatalf("delete alert: %v", err)
 	}
@@ -474,8 +483,8 @@ func TestAuditLifecycle(t *testing.T) {
 		return
 	}
 
-	// Every action the package defines was driven, except the one that is
-	// wired in main (a config reload).
+	// Every action the package defines was driven, except those that are
+	// wired in main (a config reload, a hidden cause).
 	seen := map[string]bool{}
 	for _, row := range got {
 		seen[row.Action] = true
@@ -490,7 +499,7 @@ func TestAuditLifecycle(t *testing.T) {
 	}
 
 	for action := range wordings {
-		if !seen[action] && action != ActConfigReload {
+		if !seen[action] && action != ActConfigReload && action != ActCauseHidden {
 			t.Errorf("the lifecycle never recorded %q", action)
 		}
 	}
@@ -676,17 +685,13 @@ func TestActivityPaging(t *testing.T) {
 				t.Fatalf("%d rows, page %d: the Newest link is wrong:\n%s", total, pages, got)
 			}
 
-			_, link, ok := strings.Cut(got, `href="/app/settings?tab=activity&before=`)
-			if !ok {
+			// The one "Older" link; "Newer" beside it leads the other way.
+			m := regexp.MustCompile(`href="/app/settings\?tab=activity&before=(\d+)">Older`).FindStringSubmatch(got)
+			if m == nil {
 				break
 			}
 
-			before, rest, _ := strings.Cut(link, `"`)
-			if !strings.HasPrefix(rest, `>Older`) {
-				t.Fatalf("%d rows, page %d: the link is not the Older link: %q", total, pages, rest[:20])
-			}
-
-			query = url.Values{"before": {before}}
+			query = url.Values{"before": {m[1]}}
 
 			if pages > 5 {
 				t.Fatalf("%d rows: paging does not end", total)
@@ -1363,12 +1368,12 @@ func TestAdminAuditPaging(t *testing.T) {
 			t.Fatal("the team filter was lost on a later page")
 		}
 
-		_, link, ok := strings.Cut(rows, `href="/admin/audit?`)
-		if !ok {
+		m := regexp.MustCompile(`href="/admin/audit\?([^"]*)">Older`).FindStringSubmatch(rows)
+		if m == nil {
 			break
 		}
 
-		link, _, _ = strings.Cut(link, `"`)
+		link := m[1]
 
 		next, err := url.ParseQuery(link)
 		if err != nil || next.Get("team") != uintString(ada.TeamID) || next.Get("action") != "apikey." || next.Get("before") == "" {
@@ -1533,6 +1538,7 @@ func TestAuditWording(t *testing.T) {
 		"A plan change from the payment provider was not applied. It failed on our side.":       row(ActPlanChanged, OutcomeError, Detail{}),
 		"The Free plan no longer includes the seat of b***@example.com. Nothing was removed.":   row(ActSeatLost, OutcomeOK, Detail{Name: "b***@example.com", Plan: "free"}),
 		"The configuration was reloaded.":                                                       row(ActConfigReload, OutcomeOK, Detail{}),
+		"A named cause was hidden from every page.":                                             row(ActCauseHidden, OutcomeOK, Detail{}),
 		"Sent a form that was not accepted. Refused: the form had expired.":                     row(ActCSRFRefused, OutcomeRefused, Detail{Reason: ReasonCSRF}),
 		"Tried to add an alert. It was refused.":                                                row(ActAlertAdd, OutcomeRefused, Detail{Reason: "a-reason-from-a-later-version"}),
 		"Something this version cannot describe (later.action).":                                row("later.action", OutcomeOK, Detail{}),

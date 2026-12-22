@@ -166,6 +166,10 @@ func (c Capabilities) Open(feature string) bool {
 // own key: checks of their own calls are live and the key can be stored.
 func (c Capabilities) KeepsKeys() bool { return c.Live(FeatureProbes) && (c.Vault || c.Dev) }
 
+// StoresSecrets reports whether a Slack, Discord or webhook address can be
+// kept: it is stored encrypted, so it needs ENCRYPTION_KEY.
+func (c Capabilities) StoresSecrets() bool { return c.Vault }
+
 func (c Capabilities) WeeklyPromise() string {
 	if c.Live(FeatureWeeklyEmail) {
 		return weeklyLive
@@ -243,10 +247,16 @@ func (c Capabilities) CardFeatures(features []string) []string {
 		case f == NoAdsFeature:
 		case f == WeeklyFeature && !c.Live(FeatureWeeklyEmail):
 		case alertLine(f) && !c.Live(FeatureAlerts):
-		case strings.HasSuffix(f, "API calls a month") && !c.Live(FeatureAPI):
+		case (strings.HasSuffix(f, "API calls a month") || strings.HasSuffix(f, "in the data API")) && !c.Live(FeatureAPI):
+		case strings.HasSuffix(f, ownCallsSuffix) && !c.Live(FeatureProbes):
 		default:
 			out = append(out, f)
 		}
+	}
+
+	// A card with nothing under its first line has no first line either.
+	if len(out) == 1 && out[0] == EverythingInFree {
+		return out[:0]
 	}
 
 	return out

@@ -160,7 +160,7 @@ func TestTheAppStylesheetUsesThePalette(t *testing.T) {
 func TestEveryClassATemplateNamesExists(t *testing.T) {
 	var css strings.Builder
 
-	for _, f := range []string{"../../web/static/app.css", "../../web/static/dash.css"} {
+	for _, f := range []string{"../../web/static/app.css", "../../web/static/dash.css", "../../web/static/outage3d.css"} {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

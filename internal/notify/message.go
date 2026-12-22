@@ -46,10 +46,12 @@ func discordText(subject, body string) string {
 }
 
 type view struct {
-	Name     string
-	Status   string // label of the current status
-	Worst    string // label of the worst status reached
-	Summary  string
+	Name    string
+	Status  string // label of the current status
+	Worst   string // label of the worst status reached
+	Summary string
+	// Said is the line for a cause the provider's page names, or "".
+	Said     string
 	Started  string
 	Duration string
 	Lead     string // "12 minutes", or ""
@@ -72,6 +74,9 @@ var texts = template.Must(template.New("alerts").Parse(`
 {{if .Summary}}
 {{.Summary}}
 {{end}}
+{{- if .Said}}
+{{.Said}}
+{{end}}
 Started: {{.Started}}
 {{- if .Models}}
 Affected: {{.Models}}{{end}}
@@ -85,6 +90,9 @@ Live details: {{.URL}}
 {{- define "ongoing.body"}}{{.Name}} {{.Has}}. This started before you set up this alert, so it is already in progress.
 {{if .Summary}}
 {{.Summary}}
+{{end}}
+{{- if .Said}}
+{{.Said}}
 {{end}}
 Started: {{.Started}}
 {{- if ne .Worst .Status}}
@@ -100,6 +108,9 @@ Live details: {{.URL}}
 {{if .Summary}}
 {{.Summary}}
 {{end}}
+{{- if .Said}}
+{{.Said}}
+{{end}}
 Started: {{.Started}}
 Worst so far: {{.Worst}}
 {{- if .Models}}
@@ -114,7 +125,8 @@ Live details: {{.URL}}
 {{- define "resolved.body"}}{{.Name}} has recovered.
 
 Started: {{.Started}}
-Lasted: {{.Duration}}
+{{- if .Duration}}
+Lasted: {{.Duration}}{{end}}
 Worst status: {{.Worst}}
 {{- if .Lead}}
 We saw this {{.Lead}} before the vendor's status page did.{{end}}
@@ -267,17 +279,33 @@ type Payload struct {
 
 // IncidentPayload describes an incident to a webhook receiver.
 type IncidentPayload struct {
-	ID          string     `json:"id"` // a string: the ID does not fit a JSON number
-	Service     string     `json:"service"`
-	ServiceName string     `json:"service_name"`
-	Status      string     `json:"status"`
-	Severity    string     `json:"severity"`
+	ID          string `json:"id"` // a string: the ID does not fit a JSON number
+	Service     string `json:"service"`
+	ServiceName string `json:"service_name"`
+	Status      string `json:"status"`
+	Severity    string `json:"severity"`
+	// StartedAt is the provider's start of an incident that was already open
+	// when we started watching, when it gives one. FirstSeenAt is always our
+	// own first reading of it.
 	StartedAt   time.Time  `json:"started_at"`
+	FirstSeenAt time.Time  `json:"first_seen_at"`
+	AlreadyOpen bool       `json:"already_open"`
 	ResolvedAt  *time.Time `json:"resolved_at"`
 	LeadSeconds *int64     `json:"lead_seconds"`
 	Summary     string     `json:"summary"`
 	Models      []string   `json:"models,omitempty"`
 	URL         string     `json:"url"`
+	// VendorStatement is there only when the service's status page names a
+	// cause, on an opened, updated or ongoing incident.
+	VendorStatement *VendorStatement `json:"vendor_statement,omitempty"`
+}
+
+// VendorStatement is the sentence of a status page that names a cause.
+type VendorStatement struct {
+	Text       string    `json:"text"`
+	URL        string    `json:"url"`
+	At         time.Time `json:"at"`
+	NamesCause bool      `json:"names_cause"`
 }
 
 // DriftPayload describes a drift finding to a webhook receiver.
@@ -309,6 +337,41 @@ func clauses(s status.Status) (has, now string) {
 	return "has no fresh data", "now has no fresh data"
 }
 
+// startedText is when the incident began, as far as we can say: never our own
+// first reading of a page that already reported it.
+func startedText(inc *incident.Incident) string {
+	at, known := inc.Began()
+	if !known {
+		return "before we started watching"
+	}
+
+	return at.UTC().Format(stamp)
+}
+
+// startedAt is the start a webhook gives: the one Began knows, else our first
+// reading, which the payload's already_open says not to count from.
+func startedAt(inc *incident.Incident) time.Time {
+	at, known := inc.Began()
+	if !known {
+		at = inc.StartedAt
+	}
+
+	return at.UTC()
+}
+
+// lastedText is how long the incident lasted, "" when its start is not known.
+func lastedText(inc *incident.Incident, now time.Time) string {
+	if !inc.HasDuration() {
+		return ""
+	}
+
+	if inc.Detail.AlreadyOpen {
+		return Span(inc.ShownDuration(now))
+	}
+
+	return Span(inc.Duration(now))
+}
+
 func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Message, error) {
 	inc := &ev.Incident
 
@@ -319,14 +382,15 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 
 	v := view{
 		Name: name, Status: inc.Current.Label(), Worst: inc.Severity.Label(), Summary: strings.TrimSpace(inc.Summary),
-		Started: inc.StartedAt.UTC().Format(stamp), Duration: Span(inc.Duration(now)),
+		Started: startedText(inc), Duration: lastedText(inc, now),
 		Models: strings.Join(inc.Detail.Models, ", "), URL: link, Manage: baseURL + "/app/alerts",
 		Slug: inc.Current.Slug(), Page: baseURL + "/status/" + url.PathEscape(inc.Service),
 	}
 
 	p := &IncidentPayload{
 		ID: fmt.Sprint(inc.ID), Service: inc.Service, ServiceName: name, Status: inc.Current.Slug(),
-		Severity: inc.Severity.Slug(), StartedAt: inc.StartedAt.UTC(), Summary: v.Summary,
+		Severity: inc.Severity.Slug(), StartedAt: startedAt(inc), Summary: v.Summary,
+		FirstSeenAt: inc.StartedAt.UTC(), AlreadyOpen: inc.Detail.AlreadyOpen,
 		Models: inc.Detail.Models, URL: link,
 	}
 
@@ -346,6 +410,22 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 	if !inc.Open() {
 		at := inc.ResolvedAt.UTC()
 		p.ResolvedAt = &at
+	}
+
+	// An alert gains one line, and only when the provider's own page names
+	// a cause at the time of sending. It never makes an alert of its own.
+	if c := inc.Detail.Cause; c != nil && !c.Hidden && ev.Kind != incident.Resolved {
+		upstream := c.Name
+		if upstream == "" {
+			upstream = c.Upstream
+		}
+
+		v.Said = oneLine(name + " says " + upstream + " caused this: \"" + c.Sentence + "\"")
+		if c.URL != "" {
+			v.Said += " (source: " + oneLine(c.URL) + ")"
+		}
+
+		p.VendorStatement = &VendorStatement{Text: c.Sentence, URL: c.URL, At: c.At.UTC(), NamesCause: true}
 	}
 
 	kind := string(ev.Kind)
@@ -402,6 +482,10 @@ func alertEmail(kind string, v view) mailtpl.Email {
 		e.Lead = append(e.Lead, v.Summary)
 	}
 
+	if v.Said != "" {
+		e.Lead = append(e.Lead, v.Said)
+	}
+
 	fact := func(k, val string) {
 		if val != "" {
 			e.Facts = append(e.Facts, mailtpl.Fact{Key: k, Value: val})
@@ -455,6 +539,9 @@ func alertEmail(kind string, v view) mailtpl.Email {
 		e.Chip = mailtpl.Chip{Label: "Resolved", Slug: "operational"}
 		e.Heading = v.Name + " has recovered"
 		e.Preheader = "It lasted " + v.Duration + "."
+		if v.Duration == "" {
+			e.Preheader = "It has recovered."
+		}
 		e.Lead = nil
 		e.Button.Label = "See the full timeline"
 		e.Facts = append(e.Facts, provider)

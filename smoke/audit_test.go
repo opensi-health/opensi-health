@@ -87,6 +87,7 @@ func TestAuditLogActivity(t *testing.T) {
 
 	p.goTo("/app/keys")
 	p.submit("/app/keys key row: Revoke", `#keys tbody tr:first-child form button[type="submit"]`, 200)
+	p.submit("/app/keys key row: Revoke, confirmed", `#ask button[type="submit"]`, 200)
 
 	p.goTo("/app/alerts#add-alert")
 	p.click("/app/alerts Add alert: pick "+s.slug, `#add-alert label.popt:has(input[name="service"][value="`+s.slug+`"])`)
@@ -96,6 +97,7 @@ func TestAuditLogActivity(t *testing.T) {
 
 	p.submit("/app/alerts Add alert", `#alert-form button[type="submit"]`, 200)
 	p.submit("/app/alerts alert row: Remove", `#alerts tbody tr:first-child form button[type="submit"]`, 200)
+	p.submit("/app/alerts alert row: Remove, confirmed", `#ask button[type="submit"]`, 200)
 
 	p.goTo("/app/settings?tab=team")
 	p.fill("/app invite form", "#invite-email", member)

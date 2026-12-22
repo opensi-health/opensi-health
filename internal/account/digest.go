@@ -51,6 +51,11 @@ type DigestIncident struct {
 	// ByPage is set for one read from a page shared by several products
 	// before the page was split by product: the product is not known.
 	ByPage bool
+	// AlreadyOpen is set on one the provider's page already reported when we
+	// started watching, on FirstSeen. Started is then the provider's start,
+	// zero when it gives none, and Lasted is counted from it.
+	AlreadyOpen bool
+	FirstSeen   time.Time
 }
 
 // DigestUptime is one service's measured uptime over the week.
@@ -321,11 +326,21 @@ func incidentLine(inc DigestIncident) string {
 		line += ": \"" + inc.Title + "\""
 	}
 
-	line += ". Started " + inc.Started.UTC().Format(digestStamp) + " UTC"
-
-	if inc.Open {
-		line += ", still open."
+	if inc.AlreadyOpen {
+		line += ". Already open when we started watching on " + inc.FirstSeen.UTC().Format("2 Jan")
+		if !inc.Started.IsZero() {
+			line += "; the provider gives " + inc.Started.UTC().Format("2 Jan 2006") + " as the start"
+		}
 	} else {
+		line += ". Started " + inc.Started.UTC().Format(digestStamp) + " UTC"
+	}
+
+	switch {
+	case inc.Open:
+		line += ", still open."
+	case inc.Lasted == "":
+		line += ", resolved."
+	default:
 		line += ", lasted " + inc.Lasted + "."
 	}
 

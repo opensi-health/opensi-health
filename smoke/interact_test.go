@@ -33,7 +33,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	// The menus are exactly the ones this test clicks: a new item fails here
 	// until it is given a destination to check.
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Status|Tools|Incidents|Drift|Reports|API|Pricing|Get alerts"; got != want {
+		"Status|Tools|Incidents|Map|Drift|Reports|API|Pricing|Get alerts"; got != want {
 		failf(t, "header: the main menu is %q, want %q", got, want)
 	}
 
@@ -49,7 +49,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	}
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Footer"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Methodology|API|RSS|Weekly email|About|Contribute|Source on GitHub|Privacy|Terms|Built with GoFr"; got != want {
+		"Methodology|API|Guides|Use cases|RSS|Weekly email|About|Contribute|Source on GitHub|Privacy|Terms|Built with GoFr"; got != want {
 		failf(t, "footer: the menu is %q, want %q", got, want)
 	}
 
@@ -84,6 +84,8 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	footer := []struct{ label, href, heading string }{
 		{"Methodology", "/methodology", ""},
 		{"API", "/docs/api", "Data API"},
+		{"Guides", "/guides", "How-to guides"},
+		{"Use cases", "/use-cases", "Use cases"},
 		{"About", "/about", ""},
 		{"Contribute", "/contribute", "Help us measure more"},
 		{"Privacy", "/privacy", ""},
@@ -125,7 +127,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 
 	where = "header button Get alerts"
 	p.goTo("/about")
-	p.see(where, p.clickThrough(where, `header a.header-alerts[href="/alerts"]`), 200, "Sign in")
+	p.see(where, p.clickThrough(where, `header a.header-alerts[href="/alerts"]`), 200, "Get alerts")
 	p.clean(where)
 
 	// Sign in, and the logo.
@@ -886,6 +888,22 @@ func TestCopyButtonWhenClipboardRefuses(t *testing.T) {
 	p.clean("/status copy button with the clipboard refused", "NotAllowedError", "permission denied", "Write permission")
 }
 
+// steadyHour waits until no five-minute step begins or has just begun. "The
+// last hour" moves on in those steps: across one, an old report can leave the
+// count as a new one joins it, and a before and after look the same. The
+// server works its numbers out every 10 seconds, so a count read right after
+// a step may still be of the hour before it.
+func steadyHour() {
+	const step, settle, room = 5 * time.Minute, 15 * time.Second, 45 * time.Second
+
+	switch into := time.Duration(time.Now().UnixNano()) % step; {
+	case into < settle:
+		time.Sleep(settle - into)
+	case into > step-room:
+		time.Sleep(step - into + settle)
+	}
+}
+
 // reports reads how many problem reports the API counts for a service.
 func reports(t *testing.T, slug string) int {
 	t.Helper()
@@ -923,6 +941,9 @@ func TestReportProblem(t *testing.T) {
 
 	path := "/is-" + s.slug + "-down"
 	form := `form[action="/report/` + s.slug + `"]`
+
+	steadyHour()
+
 	before := reports(t, s.slug)
 
 	p.goTo(path)
@@ -1038,8 +1059,8 @@ func TestReportProblem(t *testing.T) {
 	}
 
 	// Scripts are off in this tab, so the page is read from the server.
-	if a := get(t, other+"?reported=1"); !strings.Contains(a.Body, "Thanks, your report is counted") || strings.Contains(a.Body, `action="/report/`) {
-		failf(t, "%s?reported=1: want the thanks pill in place of the form", other)
+	if a := get(t, other+"?reported=1"); !strings.Contains(a.Body, "Thanks, your report is counted") || strings.Contains(a.Body, `action="/report/`+s.other+`"`) || !strings.Contains(a.Body, `action="/report/`+s.other+`/undo"`) {
+		failf(t, "%s?reported=1: want the thanks pill and Undo in place of the form", other)
 	}
 
 	if a := call(t, "POST", "/report/"+s.other, url.Values{}, nil); (a.Status != 302 && a.Status != 303) || a.Location != other+"?reported=1" {
@@ -1126,7 +1147,7 @@ func TestSuggestAService(t *testing.T) {
 	}
 
 	if got := p.text(`#suggest [role="status"]`); got != "Thanks, we’ve got it" || p.has(`form[action="/suggest"]`) {
-		failf(t, "/tools suggest form, valid: the section shows %q and form=%v, want the thanks pill in place of the form", got, p.has(`form[action="/suggest"]`))
+		failf(t, "/tools suggest form, valid: the section shows %q and form=%v, want the thanks pill and Undo in place of the form", got, p.has(`form[action="/suggest"]`))
 	}
 
 	p.shot("suggest form, thanks")

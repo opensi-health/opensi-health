@@ -37,6 +37,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/mcp"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	_ "github.com/opensi-health/opensi-health/internal/probe/kinds/all" // registers every prober kind
+	"github.com/opensi-health/opensi-health/internal/probe/kinds/official"
 	"github.com/opensi-health/opensi-health/internal/probe/sim"
 	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/seed"
@@ -87,7 +88,7 @@ type settings struct {
 	workers, retention               int
 	simulate                         bool
 	simRegions                       []string
-	simIncident                      string
+	simIncident, simCause            string
 	ingestSecret, mainURL            string
 	ipHeader                         string
 	getenv                           func(string) string
@@ -109,7 +110,7 @@ func read(app *gofr.App) settings {
 		baseURL:   strings.TrimRight(c.GetOrDefault("BASE_URL", "http://localhost:"+c.GetOrDefault("HTTP_PORT", "8000")), "/"),
 		intervals: c.Get("PROBE_INTERVALS"),
 		configDir: c.Get("CONFIG_DIR"), workers: num("PROBE_WORKERS", 32), retention: num("RETENTION_DAYS", 14),
-		simulate: c.Get("SIMULATE") == "true" || c.Get("MODE") == "dev", simIncident: c.Get("SIMULATE_INCIDENT"),
+		simulate: c.Get("SIMULATE") == "true" || c.Get("MODE") == "dev", simIncident: c.Get("SIMULATE_INCIDENT"), simCause: c.Get("SIMULATE_CAUSE"),
 		ingestSecret: c.Get("INGEST_SECRET"), mainURL: strings.TrimRight(c.Get("MAIN_URL"), "/"),
 		ipHeader: c.Get("CLIENT_IP_HEADER"), getenv: c.Get,
 	}
@@ -338,7 +339,7 @@ func serve() {
 
 	gen := &sim.Sim{
 		Catalog: func() *catalog.Catalog { return holder.Get().Catalog }, Getenv: s.getenv,
-		RegionList: s.simRegions, Force: s.simIncident, ForceFrom: now().Add(2 * time.Minute),
+		RegionList: s.simRegions, Force: s.simIncident, ForceFrom: now().Add(2 * time.Minute), Cause: s.simCause,
 	}
 
 	if app.Config.Get("MODE") == "dev" {
@@ -399,7 +400,11 @@ func serve() {
 		},
 		OnIncident: func(ev incident.Event) {
 			writer.AddIncident(ev)
-			acct.onIncident(root, ev)
+
+			// Something noted on an incident is saved and alerts nobody.
+			if ev.Kind != incident.Noted {
+				acct.onIncident(root, ev)
+			}
 		},
 	})
 
@@ -463,7 +468,7 @@ func serve() {
 	site, err := web.New(web.Deps{
 		Engine: eng, Config: holder, Sched: scheduler, Store: st, Writer: writer, Files: opensi.WebFS,
 		BaseURL: s.baseURL, Region: s.region, Now: now, Plans: acct.plans(caps),
-		Viewer: acct.viewer, Admin: acct.admin(st), SessionCookie: account.SessionCookie,
+		Viewer: acct.viewer, Admin: acct.admin(st), CauseHidden: acct.causeHidden, SessionCookie: account.SessionCookie,
 		AdsProvider: app.Config.Get("ADS_PROVIDER"), AdsID: app.Config.Get("ADS_ID"), Sponsor: app.Config.Get("NEWSLETTER_SPONSOR"), LaunchURL: app.Config.Get("LAUNCH_URL"), AhrefsKey: app.Config.Get("AHREFS_KEY"), IndexNowKey: app.Config.Get("INDEXNOW_KEY"), GoogleTagID: app.Config.Get("GOOGLE_TAG_ID"),
 		MakerName: app.Config.Get("MAKER_NAME"), ContactEmail: app.Config.Get("CONTACT_EMAIL"), Seller: seller,
 		HostedBy: app.Config.Get("HOSTED_BY"), MailVia: mailVia(caps),
@@ -731,7 +736,13 @@ func boot(ctx *gofr.Context, s settings, st *store.Store, holder *config.Holder,
 		return fmt.Errorf("load incidents: %w", err)
 	}
 
-	eng.LoadIncidents(incs)
+	// Incidents put right on loading are saved with the next flush. They are
+	// not events: no alert is sent for them.
+	for _, inc := range eng.LoadIncidents(incs) {
+		if writer != nil {
+			writer.AddIncident(incident.Event{Kind: incident.Updated, At: now, Incident: inc})
+		}
+	}
 
 	if err := st.LoadCrowd(ctx, eng.Crowd(), now); err != nil {
 		return fmt.Errorf("load crowd: %w", err)
@@ -783,11 +794,7 @@ func boot(ctx *gofr.Context, s settings, st *store.Store, holder *config.Holder,
 		r := &recent[i]
 
 		if m := b.Catalog.Monitor(r.MonitorID); m != nil && m.Mode == catalog.ModeOfficial && r.Class == probe.OK {
-			state := probe.OfficialState{State: probe.OfficialOperational, Description: "All Systems Operational"}
-			if o, ok := open[m.Service]; ok {
-				state = o
-			}
-
+			state := restoredState(open, b.Catalog.Service(m.Service), m, now)
 			r.Official = &state
 		}
 
@@ -813,6 +820,26 @@ func boot(ctx *gofr.Context, s settings, st *store.Store, holder *config.Holder,
 	ctx.Logger.Infof("provider keys set: %s", keysSet(b.Catalog, s.getenv))
 
 	return nil
+}
+
+// restoredState is what a status page's stored result is taken to have said:
+// the open vendor incident if there is one, otherwise no problem. An event old
+// enough to be a long-running regional one is not taken for the service's
+// status: until the page is read again, the state is unknown.
+func restoredState(open map[string]probe.OfficialState, s *catalog.Service, m *catalog.Monitor, now time.Time) probe.OfficialState {
+	state := probe.OfficialState{State: probe.OfficialOperational, Description: "All Systems Operational"}
+
+	if o, ok := open[m.Service]; ok {
+		state = o
+
+		if s != nil && s.Official != nil && official.MayBeLongRunning(s.Official.Format, o.IncidentStarted, now) {
+			state = probe.OfficialState{State: probe.OfficialUnknown}
+		}
+	}
+
+	state.Restored = true
+
+	return state
 }
 
 // tick runs the engine: a snapshot every 10 seconds, and the minute logic

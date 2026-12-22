@@ -159,7 +159,7 @@ func shown(t *testing.T, path, body string) string {
 	})
 
 	// Text reaches a reader escaped for HTML, and for a URL in a share link.
-	return strings.ReplaceAll(html.UnescapeString(body), "%20", " ")
+	return strings.ReplaceAll(html.UnescapeString(wording.WithoutQuotes(body)), "%20", " ")
 }
 
 // everyPage is the site rendered every way a person can meet it: signed out,

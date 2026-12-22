@@ -251,6 +251,37 @@ func (h *History) Sum(monitors []uint32, grain string, from, to time.Time) []Buc
 	return out
 }
 
+// Earliest is the start and the end of the first bucket of one monitor that
+// counts, at the finest grain that still holds it: a minute, an hour or a
+// day. Both are zero when no bucket counts.
+func (h *History) Earliest(monitor uint32, counts func(Bucket) bool) (from, to time.Time) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	mh := h.m[monitor]
+	if mh == nil {
+		return from, to
+	}
+
+	for _, s := range []*series{mh.day, mh.hour, mh.minute} {
+		var first time.Time
+
+		for _, b := range s.slots {
+			if b.N > 0 && counts(b) && (first.IsZero() || b.At.Before(first)) {
+				first = b.At
+			}
+		}
+
+		// A finer bucket within, or before, the coarser one says more
+		// exactly when.
+		if !first.IsZero() && (from.IsZero() || first.Before(to)) {
+			from, to = first, first.Add(s.grain)
+		}
+	}
+
+	return from, to
+}
+
 // Ratio is OK/N over a set of buckets; ok is false when there is no data.
 func Ratio(bs []Bucket) (ratio float64, ok bool) {
 	var n, good uint64

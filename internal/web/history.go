@@ -21,18 +21,27 @@ type dayBar struct {
 // history is the card of a status page that shows one bar per day.
 type history struct {
 	ID   string // the section's id, which the in-page nav links to
-	What string // what the bars are: "Uptime", "API endpoint answered" or "Status by day"
+	What string // what the bars are
 	Days []dayBar
 }
 
-// sinceFor is the first day we watched one service: its own first day with
-// data, or the site's when we hold no data of its own.
+// sinceFor is when we first read one service, or else the start of its
+// earliest incident, and zero when we have neither. It never looks at another
+// service (I45).
 func sinceFor(s *engine.Snapshot, v *engine.Service) time.Time {
-	if days := KnownDays(v.Days); len(days) > 0 {
-		return days[0].Date
+	if !v.Since.IsZero() {
+		return v.Since
 	}
 
-	return watchedSince(s)
+	var first time.Time
+
+	for _, inc := range s.Incidents {
+		if inc.ServiceID == v.Def.ID && (first.IsZero() || inc.StartedAt.Before(first)) {
+			first = inc.StartedAt
+		}
+	}
+
+	return first
 }
 
 // unmeasured reports whether a service has a status and no day of data of
@@ -53,7 +62,9 @@ func historyOf(s *engine.Snapshot, v *engine.Service, now time.Time) *history {
 	}
 
 	if len(days) > 0 {
-		h := &history{ID: "uptime", What: figureTitle(v), Days: make([]dayBar, 0, len(days))}
+		// The bars are coloured by each day's status, which incidents set, not
+		// by the figure beside them.
+		h := &history{ID: "uptime", What: "Status by day", Days: make([]dayBar, 0, len(days))}
 
 		for _, d := range days {
 			h.Days = append(h.Days, dayBar{Date: d.Date, Status: d.Status, Tip: d.Tip})
@@ -66,7 +77,9 @@ func historyOf(s *engine.Snapshot, v *engine.Service, now time.Time) *history {
 		return nil
 	}
 
-	return &history{ID: "status-by-day", What: "Status by day", Days: statusDays(v, s.Incidents, sinceFor(s, v), now)}
+	bars := markLongDays(statusDays(v, s.Incidents, sinceFor(s, v), now), longOf(s, v), now)
+
+	return &history{ID: "status-by-day", What: "Status by day", Days: bars}
 }
 
 // statusDays is one bar for each day from since to today, at most the days
@@ -98,8 +111,10 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 		next := d.Add(24 * time.Hour)
 
 		var (
-			worst status.Status
-			total time.Duration
+			worst   status.Status
+			total   time.Duration
+			already bool
+			minor   bool
 		)
 
 		for _, inc := range incs {
@@ -116,6 +131,11 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 				continue
 			}
 
+			if inc.Minor() {
+				minor = true
+				continue
+			}
+
 			// Only the part of the incident inside this day is the day's.
 			if start.Before(d) {
 				start = d
@@ -127,6 +147,8 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 
 			worst = status.Worst(worst, inc.Severity)
 			total += end.Sub(start)
+			// One we did not see start has no time of ours to show.
+			already = already || inc.Detail.AlreadyOpen
 		}
 
 		bar := dayBar{Date: d, Status: status.Operational, Tip: d.Format("2 Jan") + ": " + none}
@@ -139,6 +161,14 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 
 			bar.Status = worst
 			bar.Tip = d.Format("2 Jan") + ": " + strings.ToLower(worst.Label()) + " " + long + from
+
+			if already {
+				bar.Tip = d.Format("2 Jan") + ": " + strings.ToLower(worst.Label()) + ", " + alreadyOpenNote
+			}
+		}
+
+		if minor && !worst.Bad() {
+			bar.Tip = d.Format("2 Jan") + ": " + engine.MinorTip
 		}
 
 		out = append(out, bar)
