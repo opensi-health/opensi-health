@@ -64,6 +64,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Fixed
 
+- A maintenance announced for a later day no longer reads as maintenance
+  today, and no longer hides an outage that is open now.
 - A service shows no history from before we first read its status page.
 - An incident already open at our first reading is dated from the provider's
   start, not from ours.

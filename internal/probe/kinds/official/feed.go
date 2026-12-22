@@ -155,6 +155,22 @@ func (i feedItem) hasCategory(names ...string) bool {
 	return false
 }
 
+// clockSlack is how far a provider's clock may run ahead of ours.
+const clockSlack = 10 * time.Minute
+
+// begun drops the entries dated after now. An entry with no date is kept.
+func begun(items []feedItem, now time.Time) []feedItem {
+	var out []feedItem
+
+	for _, it := range items {
+		if !it.when().After(now.Add(clockSlack)) {
+			out = append(out, it)
+		}
+	}
+
+	return out
+}
+
 func parseFeed(body []byte, component string, now time.Time) (probe.OfficialState, error) {
 	var f feed
 
@@ -177,6 +193,10 @@ func parseFeed(body []byte, component string, now time.Time) (probe.OfficialStat
 	if component != "" {
 		items = inGroup(items, component)
 	}
+
+	// A plan for later is not news of now: a maintenance announced for next
+	// month would read as maintenance today, and hide an outage under it.
+	items = begun(items, now)
 
 	operational := probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents"}
 
