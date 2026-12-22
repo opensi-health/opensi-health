@@ -215,7 +215,7 @@ func TestI96OnlyANamedClaimIsMarkedNamed(t *testing.T) {
 				// Its proof is the service's own sentence, not the link's quote.
 				n++
 
-				mustHave(t, name, row.html, `<q class="vendor-quote">`+l.Statement.Text+`</q>`, "status page, ", "Our incident page →")
+				mustHave(t, name, row.html, "Says "+u.Name+" caused its trouble.", `<q class="vendor-quote">`+l.Statement.Text+`</q>`, "status page, ", "Our incident page →")
 
 				if l.Quote != "" && strings.Contains(row.html, template.HTMLEscapeString(l.Quote)) {
 					t.Errorf("%s: a named row shows the link's quote", name)

@@ -293,7 +293,7 @@
   uses: azure
   kind: hosting
   strength: one-of-several
-  region: 'Central US (second region started)'
+  region: 'Central US, a second region started'
   source: 'https://blog.github.com/news-insights/company-news/github-availability-report-november-2026/'
   said_by: service
   dated: '2026-12-09'

@@ -9,10 +9,10 @@
 </section>
 {{with $d.Long}}{{template "long-notice" .}}{{end}}
 {{template "named-rows" $d}}
-<nav aria-label="Choose a provider" class="flex flex-wrap gap-2.5">{{range $d.Chooser}}<a href="/affected-by/{{.Slug}}" class="chip"{{if eq .Slug $d.Slug}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>
 </div>
 {{template "outage-3d" $d.View}}
 <div id="live-after" class="contents">
+<nav aria-label="Choose a provider" class="flex flex-wrap gap-2.5">{{range $d.Chooser}}<a href="/affected-by/{{.Slug}}" class="chip"{{if eq .Slug $d.Slug}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>
 <section class="flex flex-col gap-2">
 <h2 class="title">How we know</h2>
 <p class="m-0 max-w-col-lg text-base text-ink-3">Each link rests on words published by the company, its supplier or a partner. We never guess a cause. Many companies don’t publish what they run on, so this list is not complete.</p>

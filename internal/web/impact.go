@@ -142,7 +142,8 @@ func (r *ImpactRow) Line() string {
 // clouds and suppliers at the bottom, models in the middle, the rest on top.
 func floorOf(c *catalog.Catalog, slug string) int {
 	def := c.Service(slug)
-	if def == nil {
+	// GitHub is filed under coding tools, but here it is what others run on.
+	if def == nil || slug == "github" {
 		return 0
 	}
 

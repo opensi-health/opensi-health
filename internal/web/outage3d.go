@@ -87,7 +87,8 @@ func row3D(s *engine.Snapshot, u engine.Upstream, l engine.ImpactLink, now time.
 	r.Claim, r.UpName = claim3D[l.Claim], u.Name
 
 	if l.Claim == engine.ClaimNamed {
-		r.Quote, r.Source, r.According = "", "", ""
+		r.Quote, r.Source, r.According, r.Seen = "", "", "", ""
+		r.Words = strings.TrimSuffix("Says "+u.Name+" caused its trouble. "+r.Words, " ")
 
 		return r
 	}
