@@ -132,7 +132,8 @@ func resolvedIn(body []byte, title string, started time.Time) (begin, end time.T
 	}
 
 	for _, inc := range doc.Incidents {
-		if inc.Name != title || inc.open() {
+		// A whole platform's title may open with the components' names.
+		if (inc.Name != title && !strings.HasSuffix(title, ": "+inc.Name)) || inc.open() {
 			continue
 		}
 

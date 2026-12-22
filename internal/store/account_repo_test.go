@@ -52,6 +52,8 @@ var system = map[string]string{
 	"DuePrivateTargets":      "probe cron: reads every team's due targets",
 	"ReportedTarget":         "report endpoint: the token hash is the credential",
 	"MatchingRules":          "dispatcher: finds every team's rules for a service",
+	"matchingRules":          "MatchingRules and TeamMatchingRules, which adds `r.team_id = ?`",
+	"ChannelsOfTeams":        "dispatcher: the channels of the teams whose rules matched, by team_id IN (...)",
 	"DigestDue":              "digest cron: reads every team's alerts kept for the daily digest",
 	"AlertEmailsSince":       "dispatcher: counts the site's alert emails against the daily cap",
 	"SubscriptionByExternal": "billing webhook: finds the team by the provider's ID",

@@ -744,7 +744,7 @@ func TestOnlyWhatWeCallCarriesTheTagM(t *testing.T) {
 			t.Fatalf("/tools/%s lists nothing", cat)
 		}
 
-		legend := body[strings.Index(body, `aria-label="Category"`):strings.Index(body, `<section id="live"`)]
+		legend := body[strings.Index(body, `aria-label="Category"`):strings.Index(body, ` id="live"`)]
 
 		if strings.Contains(legend, ">W</span>") || strings.Contains(legend, "Website check") {
 			t.Errorf("/tools/%s: the legend explains a tag for a website check", cat)

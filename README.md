@@ -84,6 +84,8 @@ Adding a service is a YAML change: see [Adding a service](#adding-a-service-yaml
 The status of every service we track, live from [opensi.health](https://opensi.health).
 Each badge is an image you can copy into your own README; the snippet is on each service's page.
 
+<details open><summary><b>LLM APIs</b> (16)</summary>
+
 [![OpenAI status](https://opensi.health/badge/openai.svg)](https://opensi.health/status/openai)
 [![Anthropic status](https://opensi.health/badge/anthropic.svg)](https://opensi.health/status/anthropic)
 [![Google Gemini status](https://opensi.health/badge/gemini-api.svg)](https://opensi.health/status/gemini-api)
@@ -100,22 +102,129 @@ Each badge is an image you can copy into your own README; the snippet is on each
 [![Perplexity status](https://opensi.health/badge/perplexity-api.svg)](https://opensi.health/status/perplexity-api)
 [![Alibaba Qwen status](https://opensi.health/badge/qwen.svg)](https://opensi.health/status/qwen)
 [![Moonshot Kimi status](https://opensi.health/badge/kimi.svg)](https://opensi.health/status/kimi)
+
+</details>
+
+<details><summary><b>Gateways</b> (4)</summary>
+
 [![OpenRouter status](https://opensi.health/badge/openrouter.svg)](https://opensi.health/status/openrouter)
 [![Vercel AI Gateway status](https://opensi.health/badge/vercel-ai-gateway.svg)](https://opensi.health/status/vercel-ai-gateway)
 [![Cloudflare AI Gateway status](https://opensi.health/badge/cloudflare-ai-gateway.svg)](https://opensi.health/status/cloudflare-ai-gateway)
+[![Portkey status](https://opensi.health/badge/portkey.svg)](https://opensi.health/status/portkey)
+
+</details>
+
+<details><summary><b>Inference platforms</b> (7)</summary>
+
 [![Hugging Face Inference status](https://opensi.health/badge/huggingface.svg)](https://opensi.health/status/huggingface)
 [![Replicate status](https://opensi.health/badge/replicate.svg)](https://opensi.health/status/replicate)
 [![fal status](https://opensi.health/badge/fal.svg)](https://opensi.health/status/fal)
+[![Baseten status](https://opensi.health/badge/baseten.svg)](https://opensi.health/status/baseten)
+[![Modal status](https://opensi.health/badge/modal.svg)](https://opensi.health/status/modal)
+[![RunPod status](https://opensi.health/badge/runpod.svg)](https://opensi.health/status/runpod)
+[![Anyscale status](https://opensi.health/badge/anyscale.svg)](https://opensi.health/status/anyscale)
+
+</details>
+
+<details><summary><b>Coding tools</b> (16)</summary>
+
 [![GitHub Copilot status](https://opensi.health/badge/github-copilot.svg)](https://opensi.health/status/github-copilot)
 [![Cursor status](https://opensi.health/badge/cursor.svg)](https://opensi.health/status/cursor)
 [![Claude Code status](https://opensi.health/badge/claude-code.svg)](https://opensi.health/status/claude-code)
 [![Windsurf status](https://opensi.health/badge/windsurf.svg)](https://opensi.health/status/windsurf)
+[![Replit status](https://opensi.health/badge/replit.svg)](https://opensi.health/status/replit)
+[![Bolt status](https://opensi.health/badge/bolt.svg)](https://opensi.health/status/bolt)
+[![Lovable status](https://opensi.health/badge/lovable.svg)](https://opensi.health/status/lovable)
+[![v0 status](https://opensi.health/badge/v0.svg)](https://opensi.health/status/v0)
+[![OpenAI Codex status](https://opensi.health/badge/openai-codex.svg)](https://opensi.health/status/openai-codex)
+[![Warp status](https://opensi.health/badge/warp.svg)](https://opensi.health/status/warp)
+[![Sourcegraph status](https://opensi.health/badge/sourcegraph.svg)](https://opensi.health/status/sourcegraph)
+[![Amp status](https://opensi.health/badge/amp-code.svg)](https://opensi.health/status/amp-code)
+[![CodeRabbit status](https://opensi.health/badge/coderabbit.svg)](https://opensi.health/status/coderabbit)
+[![Tabnine status](https://opensi.health/badge/tabnine.svg)](https://opensi.health/status/tabnine)
+[![Mintlify status](https://opensi.health/badge/mintlify.svg)](https://opensi.health/status/mintlify)
+[![GitHub status](https://opensi.health/badge/github.svg)](https://opensi.health/status/github)
+
+</details>
+
+<details><summary><b>Apps</b> (11)</summary>
+
+[![NotebookLM status](https://opensi.health/badge/notebooklm.svg)](https://opensi.health/status/notebooklm)
+[![Canva status](https://opensi.health/badge/canva.svg)](https://opensi.health/status/canva)
+[![Notion status](https://opensi.health/badge/notion.svg)](https://opensi.health/status/notion)
+[![Grammarly status](https://opensi.health/badge/grammarly.svg)](https://opensi.health/status/grammarly)
+[![Poe status](https://opensi.health/badge/poe.svg)](https://opensi.health/status/poe)
+[![Gamma status](https://opensi.health/badge/gamma.svg)](https://opensi.health/status/gamma)
+[![Manus status](https://opensi.health/badge/manus.svg)](https://opensi.health/status/manus)
+[![Otter.ai status](https://opensi.health/badge/otter.svg)](https://opensi.health/status/otter)
+[![Fireflies.ai status](https://opensi.health/badge/fireflies.svg)](https://opensi.health/status/fireflies)
+[![Writer status](https://opensi.health/badge/writer.svg)](https://opensi.health/status/writer)
+[![Jasper status](https://opensi.health/badge/jasper.svg)](https://opensi.health/status/jasper)
+
+</details>
+
+<details><summary><b>Voice, image and video</b> (14)</summary>
+
 [![Midjourney status](https://opensi.health/badge/midjourney.svg)](https://opensi.health/status/midjourney)
 [![ElevenLabs status](https://opensi.health/badge/elevenlabs.svg)](https://opensi.health/status/elevenlabs)
 [![Runway status](https://opensi.health/badge/runway.svg)](https://opensi.health/status/runway)
+[![HeyGen status](https://opensi.health/badge/heygen.svg)](https://opensi.health/status/heygen)
+[![Synthesia status](https://opensi.health/badge/synthesia.svg)](https://opensi.health/status/synthesia)
+[![Descript status](https://opensi.health/badge/descript.svg)](https://opensi.health/status/descript)
+[![VEED status](https://opensi.health/badge/veed.svg)](https://opensi.health/status/veed)
+[![Ideogram status](https://opensi.health/badge/ideogram.svg)](https://opensi.health/status/ideogram)
+[![Stability AI status](https://opensi.health/badge/stability-ai.svg)](https://opensi.health/status/stability-ai)
+[![Higgsfield status](https://opensi.health/badge/higgsfield.svg)](https://opensi.health/status/higgsfield)
+[![Luma AI status](https://opensi.health/badge/luma.svg)](https://opensi.health/status/luma)
+[![Deepgram status](https://opensi.health/badge/deepgram.svg)](https://opensi.health/status/deepgram)
+[![AssemblyAI status](https://opensi.health/badge/assemblyai.svg)](https://opensi.health/status/assemblyai)
+[![Cartesia status](https://opensi.health/badge/cartesia.svg)](https://opensi.health/status/cartesia)
+
+</details>
+
+<details><summary><b>Agent and context tools</b> (24)</summary>
+
+[![Qdrant status](https://opensi.health/badge/qdrant.svg)](https://opensi.health/status/qdrant)
+[![Zilliz status](https://opensi.health/badge/zilliz.svg)](https://opensi.health/status/zilliz)
+[![Chroma status](https://opensi.health/badge/chroma.svg)](https://opensi.health/status/chroma)
+[![Jina AI status](https://opensi.health/badge/jina.svg)](https://opensi.health/status/jina)
+[![Exa status](https://opensi.health/badge/exa.svg)](https://opensi.health/status/exa)
+[![Tavily status](https://opensi.health/badge/tavily.svg)](https://opensi.health/status/tavily)
+[![Firecrawl status](https://opensi.health/badge/firecrawl.svg)](https://opensi.health/status/firecrawl)
+[![Browserbase status](https://opensi.health/badge/browserbase.svg)](https://opensi.health/status/browserbase)
+[![E2B status](https://opensi.health/badge/e2b.svg)](https://opensi.health/status/e2b)
+[![Composio status](https://opensi.health/badge/composio.svg)](https://opensi.health/status/composio)
+[![Smithery status](https://opensi.health/badge/smithery.svg)](https://opensi.health/status/smithery)
+[![Zapier status](https://opensi.health/badge/zapier.svg)](https://opensi.health/status/zapier)
+[![CrewAI status](https://opensi.health/badge/crewai.svg)](https://opensi.health/status/crewai)
+[![Letta status](https://opensi.health/badge/letta.svg)](https://opensi.health/status/letta)
+[![Relevance AI status](https://opensi.health/badge/relevance-ai.svg)](https://opensi.health/status/relevance-ai)
+[![Vapi status](https://opensi.health/badge/vapi.svg)](https://opensi.health/status/vapi)
+[![LiveKit status](https://opensi.health/badge/livekit.svg)](https://opensi.health/status/livekit)
+[![Retell AI status](https://opensi.health/badge/retell.svg)](https://opensi.health/status/retell)
+[![Langfuse status](https://opensi.health/badge/langfuse.svg)](https://opensi.health/status/langfuse)
+[![Braintrust status](https://opensi.health/badge/braintrust.svg)](https://opensi.health/status/braintrust)
+[![Arize status](https://opensi.health/badge/arize.svg)](https://opensi.health/status/arize)
+[![Helicone status](https://opensi.health/badge/helicone.svg)](https://opensi.health/status/helicone)
 [![Pinecone status](https://opensi.health/badge/pinecone.svg)](https://opensi.health/status/pinecone)
 [![LangSmith status](https://opensi.health/badge/langsmith.svg)](https://opensi.health/status/langsmith)
 
+</details>
+
+<details><summary><b>Cloud and data</b> (10)</summary>
+
+[![AWS status](https://opensi.health/badge/aws.svg)](https://opensi.health/status/aws)
+[![Microsoft Azure status](https://opensi.health/badge/azure.svg)](https://opensi.health/status/azure)
+[![Google Cloud status](https://opensi.health/badge/google-cloud.svg)](https://opensi.health/status/google-cloud)
+[![Cloudflare status](https://opensi.health/badge/cloudflare.svg)](https://opensi.health/status/cloudflare)
+[![DigitalOcean status](https://opensi.health/badge/digitalocean.svg)](https://opensi.health/status/digitalocean)
+[![Netlify status](https://opensi.health/badge/netlify.svg)](https://opensi.health/status/netlify)
+[![Supabase status](https://opensi.health/badge/supabase.svg)](https://opensi.health/status/supabase)
+[![Upstash status](https://opensi.health/badge/upstash.svg)](https://opensi.health/status/upstash)
+[![Neon status](https://opensi.health/badge/neon.svg)](https://opensi.health/status/neon)
+[![ZopDev status](https://opensi.health/badge/zopdev.svg)](https://opensi.health/status/zopdev)
+
+</details>
 
 ## Architecture
 
@@ -229,7 +338,7 @@ running instance, then press **Reload config** on `/admin` or send `SIGHUP`):
 - slug: example
   name: Example AI
   short: Example            # the name people type into "is X down"
-  category: llm-api         # llm-api | gateway | inference | app | infra
+  category: llm-api         # llm-api | gateway | inference | coding | app | media | agents | infra
   aliases: [example-ai]     # extra /is-<alias>-down pages
   hide_comparisons: false   # true if the provider's terms forbid published benchmarks
   official: { format: statuspage, url: "https://status.example.com/api/v2/summary.json", page: "https://status.example.com" }
@@ -243,6 +352,19 @@ running instance, then press **Reload config** on `/admin` or send `SIGHUP`):
         - { id: example-small, tier: cheap }          # tier: cheap, standard or flagship
         - { id: example-large, tier: flagship, max_tokens: 64 }
         - { id: example-daily, tier: cheap, every: 24h }  # optional: this model's own interval
+```
+
+`official.format` is the kind of status page: `statuspage` (Atlassian),
+`incidentio`, `instatus`, `betterstack` (its `/index.json`), `rss` (RSS or
+Atom), `gworkspace` (Google's Workspace dashboard, with
+`#component=<product id>`), `gcloud` (Google Cloud's `incidents.json`, read for
+the whole cloud), `awshealth` (AWS Health's `/public/currentevents`) or
+`rhealth`. A `statuspage`, `incidentio` or `rss` page of a whole platform takes
+`whole: true`. Before adding a source, read it live
+through the prober:
+
+```sh
+OPENSI_LIVE_CATALOG=1 go test ./internal/probe/kinds/official -run Live -v
 ```
 
 Validation runs at boot and on every reload: unknown kind, duplicate slug or

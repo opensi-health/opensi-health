@@ -5,7 +5,6 @@ import (
 
 	"gofr.dev/pkg/gofr"
 
-	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
 )
 
@@ -131,7 +130,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 
 		p.D = map[string]any{
 			"V": v, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "FAQ": faq,
-			"Links": w.familyLinks(p.S, v, p.Now), "App": v.Def.Category == catalog.CatApp,
+			"Links": w.familyLinks(p.S, v, p.Now), "App": v.Def.Category.App(),
 		}
 
 		return "errors", p, nil

@@ -1186,7 +1186,7 @@ func TestTheOpenAPIDocumentMatchesTheRoutes(t *testing.T) {
 	}
 
 	// The category enum is the catalog's.
-	if !strings.Contains(string(b), `"enum":["llm-api","gateway","inference","app","infra"]`) {
+	if !strings.Contains(string(b), `"enum":["llm-api","gateway","inference","coding","app","media","agents","infra"]`) {
 		t.Error("the category enum is not the catalog's list")
 	}
 

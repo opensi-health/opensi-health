@@ -5,6 +5,54 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.9 (2026-12-22)
+
+### Added
+
+- **Many more Super Intelligence apps and tools.** The catalog has 102
+  services in eight categories: LLM APIs, gateways, inference platforms,
+  coding tools, apps, voice, image and video, agent and context tools, and
+  cloud and data. Among the new ones are OpenAI Codex, Replit, Bolt, Lovable,
+  v0, Warp, Sourcegraph, Amp, CodeRabbit, NotebookLM, Notion, Canva, Gamma,
+  HeyGen, Synthesia, Deepgram, AssemblyAI, Qdrant, Chroma, Zilliz, Exa,
+  Tavily, Firecrawl, Browserbase, E2B, Composio, Langfuse, Supabase, Neon,
+  Upstash and ZopDev. Each is read from its official status page; `docs/DECISIONS-catalog.md` lists every source and
+  the apps left out, with the reason.
+- **Cloud and developer platforms:** AWS, Microsoft Azure, Google Cloud,
+  Cloudflare, GitHub, DigitalOcean and Netlify, each read from its own
+  status source. These pages cover many products and regions, so an
+  incident is shown with the product or region it is on, and one in a
+  single product or region never reads as the whole platform being down.
+  AWS goes by how many regions are disrupted, Google Cloud by how many
+  products an incident touches, and the others by the page's own headline.
+- **Five more status source formats:** Better Stack pages, rhealth.dev
+  pages, Google Workspace's and Google Cloud's incident lists, and AWS
+  Health's current events (`official.format` `betterstack`, `rhealth`,
+  `gworkspace`, `gcloud` and `awshealth`).
+- **Mistral AI is read from its official status page**, and **Google Gemini
+  shows the Gemini app's incidents** from the Google Workspace status page;
+  the page says it covers the Gemini app, not the Gemini API.
+- **Google Chat alerts.** A webhook channel with a Google Chat incoming
+  webhook URL is sent the text Chat reads, with no signing secret to keep,
+  and is listed as Google Chat.
+
+### Changed
+
+- **The directory is grouped by category.** `/tools` shows a few services of
+  each category, those with a problem first, with a link to see all of
+  them. A category page is cut into pages of 18, each its own address.
+- **The home page stays short on a bad day:** it lists up to 12 providers
+  with a problem and links to the rest, and offers every category.
+- **On a phone, the report's Uptime cell says "Not enough calls yet"** in
+  words where a desktop shows a dash with a tooltip.
+
+### Fixed
+
+- **An old incident link finds its service.** A link to an incident no
+  longer held moves to that service's outages, or its status page.
+- **Alerts for a busy service read the channels of every watching team in
+  one query,** and a channel's latest delivery is found by an index.
+
 ## v0.1.8 (2026-12-19)
 
 ### Changed

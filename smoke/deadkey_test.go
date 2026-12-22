@@ -100,7 +100,9 @@ func TestADeadKeyShowsNoZeroFigure(t *testing.T) {
 	p.shot("the home page with a service whose key is refused")
 
 	// Its own page, and the list of every service.
-	for _, path := range []string{"/status/" + slug, "/tools", "/is-" + slug + "-down"} {
+	// The directory shows a few of each category; the category's own page
+	// lists every one of it.
+	for _, path := range []string{"/status/" + slug, "/tools/llm-api", "/is-" + slug + "-down"} {
 		p.see(path, p.goTo(path), 200, "")
 
 		body := p.body()
@@ -117,15 +119,15 @@ func TestADeadKeyShowsNoZeroFigure(t *testing.T) {
 
 		// The directory lists every service: its entry has the status, and
 		// no figure that it cannot have.
-		if path == "/tools" {
+		if path == "/tools/llm-api" {
 			entry := `document.querySelector('main a[href="/status/` + slug + `"]')`
 			if !p.is(entry) {
-				fatalf(t, "/tools: no entry for %s", slug)
+				fatalf(t, "/tools/llm-api: no entry for %s", slug)
 			}
 
 			text := p.strSafe(entry + `.innerText`)
 			if !strings.Contains(text, "Operational") || strings.Contains(text, "p95 first token") || zeroFigure.MatchString(text) {
-				failf(t, "/tools: the %s entry does not say Operational, or shows a figure it cannot have: %q", slug, text)
+				failf(t, "/tools/llm-api: the %s entry does not say Operational, or shows a figure it cannot have: %q", slug, text)
 			}
 		}
 

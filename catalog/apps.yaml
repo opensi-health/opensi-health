@@ -13,7 +13,7 @@
   name: GitHub Copilot
   short: GitHub Copilot
   product: GitHub Copilot
-  category: app
+  category: coding
   aliases: [copilot, gh-copilot, githubcopilot]
   official: { format: statuspage, url: "https://www.githubstatus.com/api/v2/summary.json#component=Copilot", page: "https://www.githubstatus.com", owner: GitHub }
   http:
@@ -25,7 +25,7 @@
   name: Cursor
   short: Cursor
   product: Cursor editor
-  category: app
+  category: coding
   aliases: [cursor-ai, cursor-ide]
   official: { format: rss, url: "https://status.x.ai/feed.xml#component=Grok%20Build", page: "https://status.x.ai", owner: xAI }
   http:
@@ -36,7 +36,7 @@
   name: Claude Code
   short: Claude Code
   product: Claude Code
-  category: app
+  category: coding
   aliases: [claudecode, claude-cli]
   official: { format: statuspage, url: "https://status.claude.com/api/v2/summary.json#component=Claude%20Code", page: "https://status.claude.com", owner: Anthropic }
 
@@ -44,7 +44,7 @@
   name: Windsurf
   short: Windsurf
   product: Windsurf editor
-  category: app
+  category: coding
   aliases: [codeium, windsurf-ide, windsurf-ai]
   official: { format: statuspage, url: "https://status.windsurf.com/api/v2/summary.json", page: "https://status.windsurf.com" }
   http:
@@ -58,7 +58,97 @@
   name: Midjourney
   short: Midjourney
   product: Midjourney
-  category: app
+  category: media
   aliases: [mid-journey, mj]
   http:
     - { name: Status page, url: "https://status.midjourney.com/", expect: Midjourney }
+
+# Google's dashboard lists NotebookLM as "Gemini Notebook"; its incidents there name
+# NotebookLM in their text.
+- slug: notebooklm
+  name: NotebookLM
+  short: NotebookLM
+  product: NotebookLM
+  category: app
+  aliases: [notebook-lm, google-notebooklm, gemini-notebook]
+  official: { format: gworkspace, url: "https://www.google.com/appsstatus/dashboard/incidents.json#component=sqTm5ZmzCmb66kvyzcNS", page: "https://www.google.com/appsstatus/dashboard/", owner: Google Workspace }
+
+- slug: canva
+  name: Canva
+  short: Canva
+  product: Canva
+  category: app
+  aliases: [canva-ai, canva-magic]
+  official: { format: statuspage, url: "https://www.canvastatus.com/api/v2/summary.json", page: "https://www.canvastatus.com" }
+
+- slug: notion
+  name: Notion
+  short: Notion
+  product: Notion and Notion AI
+  category: app
+  aliases: [notion-ai, notion-so]
+  official: { format: incidentio, url: "https://www.notion-status.com/api/v2/summary.json", page: "https://www.notion-status.com" }
+
+- slug: grammarly
+  name: Grammarly
+  short: Grammarly
+  product: Grammarly
+  category: app
+  aliases: [grammarly-ai, grammarly-go]
+  official: { format: statuspage, url: "https://status.grammarly.com/api/v2/summary.json", page: "https://status.grammarly.com" }
+
+- slug: poe
+  name: Poe
+  short: Poe
+  product: Poe
+  category: app
+  aliases: [poe-ai, quora-poe]
+  official: { format: incidentio, url: "https://status.poe.com/api/v2/summary.json", page: "https://status.poe.com" }
+
+- slug: gamma
+  name: Gamma
+  short: Gamma
+  product: Gamma
+  category: app
+  aliases: [gamma-app, gamma-ai]
+  official: { format: instatus, url: "https://status.gamma.app/summary.json", page: "https://status.gamma.app" }
+
+- slug: manus
+  name: Manus
+  short: Manus
+  product: Manus agent
+  category: app
+  aliases: [manus-ai, manus-im]
+  official: { format: statuspage, url: "https://status.manus.im/api/v2/summary.json", page: "https://status.manus.im" }
+
+- slug: otter
+  name: Otter.ai
+  short: Otter
+  product: Otter.ai meeting notes
+  category: app
+  aliases: [otter-ai, otterai]
+  official: { format: incidentio, url: "https://status.otter.ai/api/v2/summary.json", page: "https://status.otter.ai" }
+
+- slug: fireflies
+  name: Fireflies.ai
+  short: Fireflies
+  product: Fireflies.ai meeting notes
+  category: app
+  aliases: [fireflies-ai, firefliesai]
+  official: { format: rss, url: "https://status.fireflies.ai/rss", page: "https://status.fireflies.ai" }
+
+- slug: writer
+  name: Writer
+  short: Writer
+  product: Writer
+  category: app
+  aliases: [writer-ai, writer-com]
+  official: { format: statuspage, url: "https://status.writer.com/api/v2/summary.json", page: "https://status.writer.com" }
+
+- slug: jasper
+  name: Jasper
+  short: Jasper
+  product: Jasper
+  category: app
+  aliases: [jasper-ai]
+  official: { format: rss, url: "https://status.jasper.ai/history.rss", page: "https://status.jasper.ai" }

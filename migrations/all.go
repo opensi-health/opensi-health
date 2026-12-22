@@ -26,6 +26,8 @@ func All() map[int64]migration.Migrate {
 		reportedKey:      run(reportedChecks...),
 		dodoProviderKey:  run(dodoProvider...),
 		emailLimitsKey:   run(emailLimits...),
+		deliveryIndexKey: run(deliveryIndex...),
+		categoriesKey:    run(categories...),
 	}
 }
 
@@ -158,6 +160,24 @@ var emailLimits = []string{
 	`ALTER TABLE alert_channels MODIFY kind ENUM('email','slack','webhook','discord') NOT NULL`,
 	`ALTER TABLE alert_deliveries ADD COLUMN line VARCHAR(512) NOT NULL DEFAULT '' AFTER error, ` +
 		`ADD KEY ix_alert_deliveries_status (status, created_at)`,
+}
+
+// categoriesKey adds the categories of coding tools, voice, image and video,
+// and agent and context tools. A service of a category the column does not
+// take cannot be stored, and the catalog sync that boots the server fails.
+const categoriesKey = 20261222120002
+
+var categories = []string{
+	`ALTER TABLE services MODIFY category ENUM('llm-api','gateway','inference','coding','app','media','agents','infra') NOT NULL`,
+}
+
+// deliveryIndexKey indexes a channel's deliveries, so the latest delivery of
+// each channel, which the dashboard shows as Last alert, is one lookup and
+// not a scan of every delivery the team ever had.
+const deliveryIndexKey = 20261222120001
+
+var deliveryIndex = []string{
+	`ALTER TABLE alert_deliveries ADD KEY ix_alert_deliveries_channel (team_id, channel_id, id)`,
 }
 
 // The service a waitlist row asks about: "alert me about OpenAI" is kept as

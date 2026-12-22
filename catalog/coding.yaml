@@ -1,0 +1,96 @@
+# Coding agents, editors and app builders. Each status is the vendor's own status page.
+
+- slug: replit
+  name: Replit
+  short: Replit
+  product: Replit and Replit Agent
+  category: coding
+  aliases: [replit-agent, repl-it]
+  official: { format: statuspage, url: "https://status.replit.com/api/v2/summary.json", page: "https://status.replit.com" }
+
+- slug: bolt
+  name: Bolt
+  short: Bolt
+  product: Bolt.new
+  category: coding
+  aliases: [bolt-new, boltnew]
+  official: { format: incidentio, url: "https://status.bolt.new/api/v2/summary.json", page: "https://status.bolt.new" }
+
+- slug: lovable
+  name: Lovable
+  short: Lovable
+  product: Lovable app builder
+  category: coding
+  aliases: [lovable-dev, lovable-ai]
+  official: { format: incidentio, url: "https://status.lovable.dev/api/v2/summary.json", page: "https://status.lovable.dev" }
+
+- slug: v0
+  name: v0
+  short: v0
+  product: v0 by Vercel
+  category: coding
+  aliases: [v0-dev, vercel-v0, v0-app]
+  official: { format: incidentio, url: "https://v0-status.com/api/v2/summary.json", page: "https://v0-status.com" }
+
+# Codex is a group of components on OpenAI's page: incidents on them count, the rest of
+# the page is another OpenAI product's.
+- slug: openai-codex
+  name: OpenAI Codex
+  short: Codex
+  product: OpenAI Codex
+  category: coding
+  aliases: [codex, codex-cli, chatgpt-codex]
+  official:
+    format: incidentio
+    url: "https://status.openai.com/api/v2/summary.json"
+    page: "https://status.openai.com"
+    owner: OpenAI
+    components: ["Codex on Web", "Codex API", "CLI", "VS Code extension", "Codex in ChatGPT Desktop"]
+
+- slug: warp
+  name: Warp
+  short: Warp
+  product: Warp terminal
+  category: coding
+  aliases: [warp-terminal, warp-dev]
+  official: { format: statuspage, url: "https://status.warp.dev/api/v2/summary.json", page: "https://status.warp.dev" }
+
+- slug: sourcegraph
+  name: Sourcegraph
+  short: Sourcegraph
+  product: Sourcegraph and Cody
+  category: coding
+  aliases: [cody, sourcegraph-cody]
+  official: { format: incidentio, url: "https://sourcegraphstatus.com/api/v2/summary.json", page: "https://sourcegraphstatus.com" }
+
+- slug: amp-code
+  name: Amp
+  short: Amp
+  product: Amp coding agent
+  category: coding
+  aliases: [ampcode, amp-agent]
+  official: { format: incidentio, url: "https://ampcodestatus.com/api/v2/summary.json", page: "https://ampcodestatus.com" }
+
+- slug: coderabbit
+  name: CodeRabbit
+  short: CodeRabbit
+  product: CodeRabbit code review
+  category: coding
+  aliases: [code-rabbit]
+  official: { format: instatus, url: "https://status.coderabbit.ai/summary.json", page: "https://status.coderabbit.ai" }
+
+- slug: tabnine
+  name: Tabnine
+  short: Tabnine
+  product: Tabnine
+  category: coding
+  aliases: [tab-nine]
+  official: { format: statuspage, url: "https://status.tabnine.com/api/v2/summary.json", page: "https://status.tabnine.com" }
+
+- slug: mintlify
+  name: Mintlify
+  short: Mintlify
+  product: Mintlify docs
+  category: coding
+  aliases: [mintlify-docs]
+  official: { format: incidentio, url: "https://status.mintlify.com/api/v2/summary.json", page: "https://status.mintlify.com" }

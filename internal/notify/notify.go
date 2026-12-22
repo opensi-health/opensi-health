@@ -43,7 +43,9 @@ const workers = 8
 // Repo is the storage the dispatcher needs. *store.Store implements it.
 type Repo interface {
 	MatchingRules(ctx context.Context, serviceID uint32, kind string, severity uint8) ([]store.RuleMatch, error)
+	TeamMatchingRules(ctx context.Context, teamID uint64, serviceID uint32, kind string, severity uint8) ([]store.RuleMatch, error)
 	EnabledChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
+	ChannelsOfTeams(ctx context.Context, teamIDs []uint64) (map[uint64][]store.AlertChannel, error)
 	InsertDelivery(ctx context.Context, d store.Delivery, now time.Time) (id uint64, fresh bool, err error)
 	FinishDelivery(ctx context.Context, id uint64, status, errText string, at time.Time) error
 	HoldForDigest(ctx context.Context, id uint64, line string) error
@@ -244,9 +246,10 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 // plan includes.
 func (d *Dispatcher) jobs(ctx context.Context, matches []store.RuleMatch, planOK func(account.Plan) bool) []job {
 	var (
-		jobs     []job
-		err      error
-		channels = map[uint64][]store.AlertChannel{}
+		jobs  []job
+		teams []uint64
+		seen  = map[uint64]bool{}
+		keep  = matches[:0:0]
 	)
 
 	for _, m := range matches {
@@ -255,16 +258,37 @@ func (d *Dispatcher) jobs(ctx context.Context, matches []store.RuleMatch, planOK
 			continue
 		}
 
-		list, seen := channels[m.TeamID]
-		if !seen {
-			if list, err = d.repo.EnabledChannels(ctx, m.TeamID); err != nil {
-				d.o.Logger.Errorf("notify: channels of team %d: %v", m.TeamID, err)
+		keep = append(keep, m)
+
+		if !seen[m.TeamID] {
+			seen[m.TeamID] = true
+			teams = append(teams, m.TeamID)
+		}
+	}
+
+	// The channels of every team are read at once, however many teams
+	// watch the service. If that read fails, each team's is read alone, so
+	// one team's trouble does not keep the others' alerts back.
+	channels, err := d.repo.ChannelsOfTeams(ctx, teams)
+	if err != nil {
+		d.o.Logger.Errorf("notify: channels of %d teams: %v", len(teams), err)
+
+		channels = map[uint64][]store.AlertChannel{}
+
+		for _, id := range teams {
+			list, err := d.repo.EnabledChannels(ctx, id)
+			if err != nil {
+				d.o.Logger.Errorf("notify: channels of team %d: %v", id, err)
 			}
 
-			channels[m.TeamID] = list
+			channels[id] = list
 		}
+	}
 
-		for _, c := range list {
+	for _, m := range keep {
+		plan := account.ParsePlan(m.Plan)
+
+		for _, c := range channels[m.TeamID] {
 			// A channel kind the plan no longer includes stays stored and
 			// goes quiet.
 			if account.CanUseChannel(plan, c.Kind) == nil {
@@ -442,6 +466,18 @@ func (d *Dispatcher) send(ctx context.Context, c store.AlertChannel, msg Message
 
 		return d.post(ctx, ep.URL, body, nil)
 	case account.ChannelWebhook:
+		// A Google Chat incoming webhook takes {"text": ...} and answers our
+		// event JSON with 400. It is posted what it reads, unsigned: Chat
+		// has no use for our signature, and the URL is its own secret.
+		if account.IsGoogleChat(ep.URL) {
+			body, err := json.Marshal(map[string]string{"text": msg.Chat})
+			if err != nil {
+				return permanent{err}
+			}
+
+			return d.post(ctx, ep.URL, body, nil)
+		}
+
 		ts := strconv.FormatInt(d.o.Now().Unix(), 10)
 
 		return d.post(ctx, ep.URL, msg.Payload, map[string]string{

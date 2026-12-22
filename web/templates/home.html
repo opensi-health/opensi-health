@@ -273,7 +273,7 @@
 </div>
 {{if .Down}}<div id="down-now" class="cols-chips grid gap-2">
 {{range .Down}}{{template "service-chip" .}}{{end}}
-</div>{{end}}
+</div>{{if .DownMore}}<a id="down-more" href="/tools" class="link self-start">{{.DownMore}} more with a problem now →</a>{{end}}{{end}}
 {{if .Earlier}}<p id="earlier" class="m-0 flex flex-wrap items-center gap-x-2.5 text-body text-sub"><span>Had an incident today:</span>{{range .Earlier}}<a href="{{.URL}}" class="tap no-underline">{{.Name}} · {{.Ago}}</a>{{end}}</p>{{end}}
 {{if .Watched}}<div id="watched" class="flex flex-col gap-4 pt-3">
 <div class="flex flex-col gap-1">
@@ -283,6 +283,9 @@
 <div class="cols-chips grid gap-3">
 {{range .Watched}}{{template "service-chip" .}}{{end}}
 </div>
+{{with .Cats}}<nav aria-label="Browse by category" class="tabs-scroll">
+{{range .}}<a href="{{.URL}}" class="chip flex-none">{{.Label}}</a>{{end}}
+</nav>{{end}}
 <a href="/tools" class="link">{{.AllLink}}</a>
 </div>{{end}}
 </section>

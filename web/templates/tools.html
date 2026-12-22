@@ -8,9 +8,14 @@
 {{with $d.Query}}<p class="notice notice-warn m-0" role="status"><span>No service matches “{{.}}”. Check the spelling, pick one from the list below, or <a href="#suggest" class="text-degraded-fg underline hover:text-degraded-fg">tell us which one is missing</a>.</span></p>{{end}}
 </section>
 
-<section class="flex flex-wrap items-center justify-between gap-4">
-<div role="group" aria-label="Category" class="flex flex-wrap gap-2">
-{{range $d.Tabs}}<a href="{{.URL}}" class="chip" {{if .On}}aria-current="true"{{end}} hx-get="{{.URL}}" hx-select="#directory" hx-target="#directory" hx-swap="outerHTML" hx-push-url="true">{{.Label}}</a>{{end}}
+<section class="flex flex-col gap-4">
+<form method="get" action="/tools" role="search" class="m-0 flex max-w-col-md gap-2.5">
+<label for="tools-q" class="sr">Find a service</label>
+<input id="tools-q" name="q" type="search" maxlength="80" placeholder="Find a service: Cursor, Pinecone, Notion…" autocomplete="off" class="input flex-1 !bg-surface"{{with $d.Query}} value="{{.}}"{{end}}>
+<button type="submit" class="btn">Find</button>
+</form>
+<div role="group" aria-label="Category" class="tabs-scroll">
+{{range $d.Tabs}}<a href="{{.URL}}" class="chip flex-none" {{if .On}}aria-current="true"{{end}} hx-get="{{.URL}}" hx-select="#directory" hx-target="#directory" hx-swap="outerHTML" hx-push-url="true">{{.Label}}</a>{{end}}
 </div>
 <div class="flex flex-wrap gap-4.5 text-meta text-sub">
 {{if $d.AnyM}}<span class="flex items-center gap-1.5"><span class="tag bg-tint text-accent-dark">M</span>Measured by us</span>{{end}}
@@ -20,9 +25,36 @@
 </div>
 </section>
 
+{{if $d.Groups}}
+{{/* The whole directory: one section per category, its first tiles with
+     trouble first, and a link to the category's own pages. */}}
+<div id="live" class="flex flex-col gap-12"{{template "live" .}}>
+{{range $d.Groups}}
+<section id="cat-{{.Cat}}" class="flex flex-col gap-4" aria-labelledby="cat-{{.Cat}}-h">
+<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
+<h2 id="cat-{{.Cat}}-h" class="h2">{{.Name}} <span class="font-normal text-sub">{{.Total}}</span></h2>
+{{if .Bad}}<span class="pill pill-degraded">{{.Bad}} with trouble now</span>{{end}}
+</div>
+<div class="cols-list-wide grid gap-3">
+{{range .Tiles}}{{template "service-row" .}}{{end}}
+</div>
+{{if .More}}<a href="{{.URL}}" class="link self-start" hx-get="{{.URL}}" hx-select="#directory" hx-target="#directory" hx-swap="outerHTML" hx-push-url="true">See all {{.Total}} {{.Name}} →</a>{{end}}
+</section>
+{{end}}
+</div>
+{{else}}
 <section id="live" class="cols-list-wide grid gap-3"{{template "live" .}}>
 {{range $d.Items}}{{template "service-row" .}}{{end}}
 </section>
+{{with $d.Pager}}<nav aria-label="Pages" class="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">
+{{if .Prev}}<a href="{{.Prev}}" rel="prev" class="btn-ghost" hx-get="{{.Prev}}" hx-select="#directory" hx-target="#directory" hx-swap="outerHTML" hx-push-url="true">← Previous</a>{{else}}<span></span>{{end}}
+<span class="flex flex-wrap items-center gap-1.5">
+{{range .Links}}<a href="{{.URL}}" class="chip !min-h-10 !px-3.5"{{if .On}} aria-current="page"{{end}} hx-get="{{.URL}}" hx-select="#directory" hx-target="#directory" hx-swap="outerHTML" hx-push-url="true"><span class="sr">Page </span>{{.Label}}</a>{{end}}
+<span class="ml-2 text-body text-sub">{{.From}}–{{.To}} of {{.Total}}</span>
+</span>
+{{if .Next}}<a href="{{.Next}}" rel="next" class="btn-ghost" hx-get="{{.Next}}" hx-select="#directory" hx-target="#directory" hx-swap="outerHTML" hx-push-url="true">Next →</a>{{else}}<span></span>{{end}}
+</nav>{{end}}
+{{end}}
 
 {{/* Providers with no source of a status. They are not tiles of #live: a
      tile is a status, and #live is what is counted. */}}
@@ -53,12 +85,13 @@
 {{end}}
 </section>
 {{with $d.Checks}}
-<section id="down-checks" class="flex flex-col gap-3">
-<h2 class="title">Is it down?</h2>
-<div class="flex flex-wrap gap-2.5">
+{{/* Folded on the whole directory, where it is one chip per service. */}}
+<details id="down-checks" class="group flex flex-col gap-3"{{if $d.Cat}} open{{end}}>
+<summary class="flex min-h-11 cursor-pointer items-center gap-3 text-ink"><h2 class="title m-0">Is it down?</h2><span class="text-body text-sub">{{len .}} quick checks</span><span class="font-mono text-xl text-sub group-open:hidden" aria-hidden="true">+</span><span class="hidden font-mono text-xl text-sub group-open:inline" aria-hidden="true">−</span></summary>
+<div class="flex flex-wrap gap-2.5 pt-3">
 {{range .}}<a href="{{.URL}}" class="chip">{{.Name}}</a>{{end}}
 </div>
-</section>
+</details>
 {{end}}
 </main>
 {{end}}

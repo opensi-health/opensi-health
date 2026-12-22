@@ -64,5 +64,13 @@
   short: Cloudflare AI Gateway
   product: Cloudflare AI Gateway
   category: gateway
-  aliases: [cloudflare, cloudflare-gateway, cf-ai-gateway]
+  aliases: [cloudflare-gateway, cf-ai-gateway]
   official: { format: statuspage, url: "https://www.cloudflarestatus.com/api/v2/summary.json#component=AI%20Gateway", page: "https://www.cloudflarestatus.com", owner: Cloudflare }
+
+- slug: portkey
+  name: Portkey
+  short: Portkey
+  product: Portkey AI gateway
+  category: gateway
+  aliases: [portkey-ai]
+  official: { format: rss, url: "https://status.portkey.ai/feed.rss", page: "https://status.portkey.ai" }

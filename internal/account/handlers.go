@@ -1016,6 +1016,7 @@ type pickView struct {
 type channelView struct {
 	ID     uint64
 	Kind   string
+	Name   string // what the channel is listed as: Slack, Google Chat, ...
 	Target string
 	// Last says how the latest alert or test to the channel went, Pill
 	// colours it, and LastError says why it failed.
@@ -1288,7 +1289,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		views := make([]channelView, 0, len(chans))
 		for _, c := range chans {
 			last, pill := lastDelivery(c)
-			views = append(views, channelView{ID: c.ID, Kind: c.Kind, Target: c.Target,
+			views = append(views, channelView{ID: c.ID, Kind: c.Kind, Name: ChannelLabel(c.Kind, c.Target), Target: c.Target,
 				Last: last, Pill: pill, LastError: c.LastError})
 		}
 

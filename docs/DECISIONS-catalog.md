@@ -38,6 +38,12 @@ provider, so every model ID is "listed by the vendor", never "answered OK".
 | `official` | `per_model_incidents: true` on `official:` is for a page that files an incident per model. An open incident whose title names one model (the words after its last " for " or " on ", holding a digit and not the word "model") makes the state degraded at most, while every open incident is one model's; the incident is shown with the model's name (I21). For a feed or Instatus, which give only the latest incident, the rule applies to that one. | Fireworks posted "Service Degradation for DeepSeek V4.1 Flash 1017 Flex" and the whole provider showed degraded or worse. Only Fireworks is flagged: the per-model titles of the others (Together, Groq, fal) were not checked. The title rule is a heuristic; a title it cannot read is not capped. |
 | `official` | `rss` reads RSS 2.0 and Atom. State comes from the newest entry: closed if the title says resolved/operational/completed or the body uses a closing phrase; otherwise open. An open entry older than 7 days (24 h for maintenance) is treated as closed. | A feed is a history, not a state. The age limit stops a vendor that never posts a closing entry from showing an incident forever. The limits are a judgement call. |
 | `official` | Feed incident start = oldest entry sharing the newest entry's link. | BetterStack posts one entry per update. |
+| `official` | `betterstack` reads a Better Stack page's `/index.json` (2026-12-22): the page's `aggregate_state` is the state, the newest status report that is not `resolved` is the incident. `downtime` is a partial outage unless every part is down. | Better Stack's RSS closes an incident only in prose ("operations have resumed", "back on for all organizations"). On 2026-12-22 the `rss` reader showed Modal and Relevance AI in major outage for incidents their pages had resolved days before; the JSON said `resolved`. |
+| `official` | `gworkspace` reads Google's Workspace dashboard `incidents.json` for one product, named by its id in `#component=<id>`, never by name. An incident is open while it has no `end` and its latest update is not `AVAILABLE`. `status_impact` gives the state: `SERVICE_OUTAGE` major, `SERVICE_DISRUPTION` partial, anything else degraded. The title is the first line of `external_desc` after its "Title"/"Summary" heading. | The list covers every Workspace product; "Gemini Admin Console" holds the word Gemini and is another product. Field names fetched live on 2026-12-22. |
+| `official` | `gcloud` reads Google Cloud's `incidents.json` (the shape of the Workspace one) for the whole cloud, so it takes no `#component`. Per open incident: `SERVICE_OUTAGE` on 10 or more products is major; any other `SERVICE_OUTAGE`, or `SERVICE_DISRUPTION` on 5 or more, partial; anything else degraded. The worst open incident is the state, the latest-begun one the title, which names up to three products and three places. | The list covers every product and region: a problem in one of them must not read as Google Cloud being down. The thresholds are a judgement call. |
+| `official` | `awshealth` reads AWS Health's `/public/currentevents` (UTF-16 with a byte order mark; UTF-8 is taken too). Every listed event is current unless it, or its newest log entry, has status 0. Status 3 in 10 or more regions is major; in 3 or more, or in "Global", partial; any other open event degraded. The title names the service and region of the most recently started event and counts the rest. | AWS listed disruptions in UAE and Bahrain that had been open since March 2026: two regions, not an AWS outage. The thresholds are a judgement call. |
+| `official` | `whole: true` on `official:` marks the page of a whole platform (statuspage, incidentio or rss; never narrowed to components). On a summary page the state is the page's indicator (major only when it says critical), an incident's title is opened by the components it lists unless its name already holds the first, and a running maintenance window does not change the state. On a feed, whose state is read from words, it is partial at most. | Cloudflare has dozens of places in partial outage or maintenance on any day; Azure's feed gives no impact, so a one-region "outage" read as major. |
+| `official` | `rhealth` reads an rhealth.dev public status page (`/api/v1/public/status/<page>`): every part up is operational, some down partial, all down major, any other part status degraded. | zop.dev's own status page (`zop.dev/status`) reads this endpoint. |
 | `official` | AWS feed dates carry zone names ("PDT"); Go parses an unknown zone name as UTC. | Incident start from the AWS feed can be off by the zone offset. Not fixed. |
 | `http` | 2xx and 3xx are up; the expected text is searched in the first 256 KiB. | As specified. Redirects are followed by the shared client. |
 
@@ -49,11 +55,12 @@ provider, so every model ID is "listed by the vendor", never "answered OK".
 | `anthropic`, `perplexity-api` | The `#component=` filter is gone: the one check reads the whole status page, for the API and the app. The page's own headline state is the status, so a problem with one component (claude.ai, say) shows as the provider's status, with the vendor's incident title. The monitor ID holds the URL, so the status-page history of both starts again from this change; the old rows stay in the database under the old monitor ID. |
 | `anthropic` (2026-12-12) | `components: ["Claude API (api.anthropic.com)", "claude.ai"]`: the API and the app still both count; the page's other products no longer do (I20). |
 | `gemini-api` | The API is `gemini-api` (alias `google-gemini`); `gemini`, which is what people type, is its named alias. The website check of `gemini.google.com` went with the app: a website that answers is not a status. |
-| `gemini-api` | **No `official`.** Gemini API status is an HTML page (`aistudio.google.com/status`); the Google Cloud and Workspace Atom feeds cover every product and would report unrelated incidents. |
-| `mistral` | **No `official`.** `status.mistral.ai` answered every non-browser request with a Cloudflare challenge (403). |
-| `qwen` | **No `official`.** No machine-readable status found for Alibaba Cloud Model Studio. |
+| `gemini-api` | ~~No `official`.~~ Changed 2026-12-22: the official source is the **Gemini app's**, Google's Workspace dashboard read for product id `npdyhgECDJ6tB66MxXyo` (format `gworkspace`). Gemini API status is still HTML only (`aistudio.google.com/status`, fetched 2026-12-22). Every link to the page says "for the Gemini app, not the Gemini API" (`covers:`). The product list (`products.json`) names the id "Gemini"; its incidents on 2026-02-18, 2026-05-04, 2026-06-10 and 2026-09-11 are about gemini.google.com and the Gemini apps. |
+| `notebooklm` (2026-12-22) | Same dashboard, product id `sqTm5ZmzCmb66kvyzcNS`, which Google lists as "Gemini Notebook". It is NotebookLM: its incidents (2026-05-19) say "NotebookLM customers are experiencing…". |
+| `mistral` | ~~No `official`~~ (`status.mistral.ai` answered with a Cloudflare challenge on 2026-10-04). Retried 2026-12-22: `status.mistral.ai/api/v2/summary.json` answers JSON and parses as `statuspage`. Added. |
+| `qwen` | **No `official`.** No machine-readable status found for Alibaba Cloud Model Studio. Not retried on 2026-12-22: no status host to try. |
 | `openrouter` | **No `official`** (the placeholder's `api/v2/summary.json` returns 403 AccessDenied; no feed found). An `http` check on the website is kept as a note; it is never the status, which is our calls through its API. |
-| `midjourney` | **No `official`**: the status page is hand-written HTML. The only monitor is an `http` fetch of that page expecting the word "Midjourney", which shows the page is up, not that Midjourney is. It is a note on Midjourney's own page: Midjourney has no status and is shown as "coming soon" (2026-10-07). |
+| `midjourney` | Retried 2026-12-22: `status.midjourney.com` is still hand-written HTML (`/feed` and `/api/v2/summary.json` answer 404). Moved to the voice, image and video category. **No `official`**: the status page is hand-written HTML. The only monitor is an `http` fetch of that page expecting the word "Midjourney", which shows the page is up, not that Midjourney is. It is a note on Midjourney's own page: Midjourney has no status and is shown as "coming soon" (2026-10-07). |
 | `openai`, `anthropic`, `perplexity-api`, `midjourney` | No `http` check on the app itself: `chatgpt.com`, `claude.ai`, `www.perplexity.ai` and `www.midjourney.com` returned 403 to a non-browser client. |
 | `openai` | Reads the whole OpenAI status page. The component names seen ("Chat Completions", "ChatGPT Work", ...) did not give one clean component per product. |
 | `azure-openai` | Official feed is the global Azure status feed: it only carries broad Azure incidents, not Azure OpenAI ones specifically. Model IDs are deployment names and must match the operator's own deployments. |
@@ -196,3 +203,114 @@ the class chosen is the one that cannot blame the provider.
 | Any other 4xx on a model call | `inconclusive`, as before | `kit.InferStatus` | Our request was refused (model ID, token limit): our catalog, not their outage. |
 | An error that names the provider's own state (`overloaded_error`, a 5xx, a 529) | unchanged: `bad_response` or `server_error`, counted against the provider | | It is theirs. |
 | Bedrock stream exceptions other than `throttlingException` (`validationException`, access or quota exceptions) | unchanged: `bad_response` | `exceptionClass` in `kinds/bedrock` | **Not changed.** An existing test fixes `validationException` as `bad_response`, and the exception names for access and quota in a ConverseStream are not verified. Initial-response refusals from Bedrock arrive as HTTP 403 and 429 and are covered above. |
+
+## 8. Added on 2026-12-22
+
+Each source below was fetched live on 2026-12-22 from the vendor's own status
+host (no third-party tracker) and read through the `official` prober by
+`TestLiveCatalogSources` (`OPENSI_LIVE_CATALOG=1`), which also checks that a
+shared page has every component the catalog narrows it to. No new key, no
+model call, no website check: each service has its official source only, read
+at the usual official interval.
+
+New categories: Coding tools (`coding`), Apps (`app`), Voice, image and video
+(`media`), Agent and context tools (`agents`), Cloud and data (`infra`).
+Existing services moved: GitHub Copilot, Cursor, Claude Code and Windsurf to
+Coding tools; Midjourney, ElevenLabs and Runway to Voice, image and video;
+Pinecone and LangSmith to Agent and context tools. Their slugs, sources and
+monitor IDs are unchanged.
+
+| Service | Category | Source (format) | Note |
+|---------|----------|-----------------|------|
+| Replit | coding | status.replit.com summary (statuspage) | |
+| Bolt | coding | status.bolt.new summary (incidentio) | |
+| Lovable | coding | status.lovable.dev summary (incidentio) | |
+| v0 | coding | v0-status.com summary (incidentio) | Vercel's main page also has a "v0" component; v0's own page is used. |
+| OpenAI Codex | coding | status.openai.com summary (incidentio), components "Codex on Web", "Codex API", "CLI", "VS Code extension", "Codex in ChatGPT Desktop" | A part of OpenAI's page, like Claude Code of Anthropic's. Sora has no component there and is not added. |
+| Warp | coding | status.warp.dev summary (statuspage) | |
+| Sourcegraph | coding | sourcegraphstatus.com summary (incidentio) | status.sourcegraph.com redirects there. |
+| Amp | coding | ampcodestatus.com summary (incidentio) | |
+| CodeRabbit | coding | status.coderabbit.ai/summary.json (instatus) | |
+| Tabnine | coding | status.tabnine.com summary (statuspage) | |
+| Mintlify | coding | status.mintlify.com summary (incidentio) | |
+| NotebookLM | app | Google Workspace incidents.json (gworkspace) | See section 3. |
+| Canva | app | www.canvastatus.com summary (statuspage) | |
+| Notion | app | www.notion-status.com summary (incidentio) | status.notion.so redirects there. |
+| Grammarly | app | status.grammarly.com summary (statuspage) | |
+| Poe | app | status.poe.com summary (incidentio) | |
+| Gamma | app | status.gamma.app/summary.json (instatus) | |
+| Manus | app | status.manus.im summary (statuspage) | |
+| Otter.ai | app | status.otter.ai summary (incidentio) | |
+| Fireflies.ai | app | status.fireflies.ai/rss (rss) | |
+| Writer | app | status.writer.com summary (statuspage) | |
+| Jasper | app | status.jasper.ai/history.rss (rss) | |
+| HeyGen | media | status.heygen.com summary (incidentio) | |
+| Synthesia | media | status.synthesia.io summary (statuspage) | |
+| Descript | media | status.descript.com summary (incidentio) | |
+| VEED | media | status.veed.io summary (incidentio) | |
+| Ideogram | media | status.ideogram.ai summary (statuspage) | |
+| Stability AI | media | status.stability.ai summary (incidentio) | |
+| Higgsfield | media | status.higgsfield.ai/index.json (betterstack) | |
+| Luma AI | media | status.lumalabs.ai/index.json (betterstack) | |
+| Deepgram | media | status.deepgram.com summary (statuspage) | |
+| AssemblyAI | media | status.assemblyai.com summary (statuspage) | |
+| Cartesia | media | status.cartesia.ai summary (incidentio) | |
+| Qdrant | agents | status.qdrant.io/index.json (betterstack) | |
+| Zilliz (Milvus) | agents | status.zilliz.com summary (statuspage) | |
+| Chroma | agents | status.trychroma.com/summary.json (instatus) | |
+| Jina AI | agents | status.jina.ai summary (statuspage) | |
+| Exa | agents | status.exa.ai/summary.json (instatus) | |
+| Tavily | agents | status.tavily.com summary (incidentio) | |
+| Firecrawl | agents | status.firecrawl.dev/index.json (betterstack) | |
+| Browserbase | agents | status.browserbase.com summary (incidentio) | |
+| E2B | agents | status.e2b.dev summary (incidentio) | |
+| Composio | agents | status.composio.dev/summary.json (instatus) | |
+| Smithery | agents | status.smithery.ai/index.json (betterstack) | |
+| Zapier | agents | status.zapier.com summary (incidentio) | |
+| CrewAI | agents | status.crewai.com summary (incidentio) | |
+| Letta | agents | status.letta.com/index.json (betterstack) | |
+| Relevance AI | agents | status.relevanceai.com/index.json (betterstack) | |
+| Vapi | agents | status.vapi.ai/index.json (betterstack) | |
+| LiveKit | agents | status.livekit.io summary (statuspage) | |
+| Retell AI | agents | status.retellai.com summary (statuspage) | |
+| Langfuse | agents | status.langfuse.com summary (incidentio) | |
+| Braintrust | agents | status.braintrust.dev summary (incidentio) | |
+| Arize | agents | status.arize.com/history.rss (rss) | |
+| Helicone | agents | status.helicone.ai/index.json (betterstack) | |
+| Portkey | gateway | status.portkey.ai/feed.rss (rss) | |
+| Baseten | inference | status.baseten.co summary (statuspage) | |
+| Modal | inference | status.modal.com/index.json (betterstack) | |
+| RunPod | inference | uptime.runpod.io/index.json (betterstack) | |
+| Anyscale | inference | status.anyscale.com summary (statuspage) | |
+| Supabase | infra | status.supabase.com summary (incidentio) | |
+| Upstash | infra | status.upstash.com summary (statuspage) | Also serves Context7. |
+| Neon | infra | neonstatus.com RSS (rss) | status.neon.tech redirects there. |
+| ZopDev | infra | rhealth.dev/api/v1/public/status/zopdev (rhealth) | The endpoint zop.dev/status reads. |
+| AWS | infra | health.aws.amazon.com/public/currentevents (awshealth) | fetched 2026-12-22; degraded: two disruptions, "Multiple services in Bahrain" and in UAE, open since March 2026. Bedrock keeps its own feed. |
+| Microsoft Azure | infra | azure.status.microsoft/en-us/status/feed/ (rss, whole) | fetched 2026-12-22; operational, an empty feed. Azure OpenAI reads the same feed and names Microsoft Azure as its owner. The alias `azure` is now this service's slug. |
+| Google Cloud | infra | status.cloud.google.com/incidents.json (gcloud) | fetched 2026-12-22; operational, no open incidents. |
+| Cloudflare | infra | www.cloudflarestatus.com summary (statuspage, whole) | fetched 2026-12-22; degraded, "Minor Service Outage" headline with open incidents. The alias `cloudflare` moved here from Cloudflare AI Gateway. |
+| GitHub | coding | www.githubstatus.com summary (statuspage, whole) | fetched 2026-12-22; operational. GitHub Copilot keeps its component. |
+| DigitalOcean | infra | status.digitalocean.com summary (statuspage, whole) | fetched 2026-12-22; operational. |
+| Netlify | infra | www.netlifystatus.com summary (statuspage, whole) | fetched 2026-12-22; operational. |
+
+### Checked on 2026-12-22 and left out
+
+| Service | Why |
+|---------|-----|
+| Character.AI, Suno, Freepik, Photoroom, Genspark, LMArena, Kling, CapCut, Weaviate, LlamaIndex, Cognition (Devin), Pydantic Logfire, Unstructured, Lambda | `status.<domain>` did not answer (the name did not resolve from here). No other official address was found; a vendor that has one can be added once it is read live. |
+| QuillBot | `status.quillbot.com` redirects to a Google sign-in page. |
+| Civitai | `status.civitai.com/api/status.json` is a format of its own; no prober reads it yet. |
+| JetBrains AI, StackBlitz, n8n, Mem0, Dify | Status page is HTML with no feed or JSON. |
+| Meta AI | `metastatus.com` is HTML only. |
+| Microsoft Copilot | No public status page was found for the consumer app. |
+| Google AI Studio | `aistudio.google.com/status` is HTML only; it remains an alias of `gemini-api`. |
+| Sora | No Sora component on `status.openai.com`. |
+| Weights & Biases | `status.wandb.com` redirects to CoreWeave's page, which covers another company's products. |
+| Augment Code | `status.augmentcode.com` redirects to Harness's status page. |
+| Voyage AI | Redirects to `voyageai-status.statuspage.io`, which this session's network did not allow; not checked. |
+| Midjourney | Still HTML (section 3). |
+| Adult companion apps | Not considered. |
+| Heroku | A format of its own (`/api/v4/current-status`, green, yellow or red per system); not built this release. |
+| Oracle Cloud | No JSON summary found at `ocistatus.oraclecloud.com`. |
+| Fastly | The `www.fastlystatus.com` summary answered 403/404. |

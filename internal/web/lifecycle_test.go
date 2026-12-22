@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"image/png"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -137,6 +138,28 @@ func leaks(body string) string {
 
 // route maps a site path to its handler, the way Register does.
 func route(w *Web, path string) (gofr.Handler, map[string]string) {
+	// A later page of a list, "/tools/agents?page=2": the page of the list
+	// at the path, with the query the router would hand it.
+	if base, raw, ok := strings.Cut(path, "?"); ok {
+		h, params := route(w, base)
+		if h == nil {
+			return nil, nil
+		}
+
+		query, err := url.ParseQuery(raw)
+		if err != nil {
+			return nil, nil
+		}
+
+		return func(ctx *gofr.Context) (any, error) {
+			for k, v := range query {
+				httpx.From(ctx).Query[k] = v
+			}
+
+			return h(ctx)
+		}, params
+	}
+
 	seg := strings.Split(strings.Trim(path, "/"), "/")
 
 	switch {

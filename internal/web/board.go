@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,6 +39,9 @@ const (
 // watchedMax is how many tiles the second part of the board shows. The
 // directory has them all.
 const watchedMax = 12
+
+// downMax is how many services with a problem the board shows.
+const downMax = 12
 
 // earlierSpan is how long after its end an incident is still named on the
 // board.
@@ -116,10 +120,12 @@ func interestScore(v *engine.Service, incs []*incident.Incident, now time.Time, 
 // incident today, and the providers people look at most.
 type homeBoard struct {
 	All     int       // every provider with a status: what the hero counts
-	Down    []tile    // with a problem now, the worst first
+	Down    []tile    // with a problem now, the worst first, at most downMax
+	DownAll int       // how many have a problem now, shown or not
 	Earlier []earlier // an incident that ended in the last 24 hours
 	Watched []tile    // the rest, by interest, at most watchedMax
 	Counted bool      // an open or a search stands behind the order
+	Cats    []Tab     // each category with a status to show, with its count
 }
 
 // earlier is one provider on the "Had an incident today" line.
@@ -155,9 +161,27 @@ func boardFor(s *engine.Snapshot, now time.Time, week func(service uint32) engin
 	}
 
 	sort.SliceStable(b.Down, func(i, j int) bool { return b.Down[i].Status > b.Down[j].Status })
+
+	// A bad day for many at once must not push the page down: the worst
+	// are shown, and the directory, trouble first, has the rest.
+	b.DownAll = len(b.Down)
+	if len(b.Down) > downMax {
+		b.Down = b.Down[:downMax]
+	}
 	sort.SliceStable(rest, func(i, j int) bool { return scores[rest[i].V.Def.Slug] > scores[rest[j].V.Def.Slug] })
 
 	b.Earlier = earlierOf(s.Incidents, rest, now)
+
+	inCat := map[catalog.Category]int{}
+	for _, t := range tiles {
+		inCat[t.V.Def.Category]++
+	}
+
+	for _, c := range catalog.Categories {
+		if n := inCat[c]; n > 0 {
+			b.Cats = append(b.Cats, Tab{Label: c.Plural() + " · " + strconv.Itoa(n), URL: "/tools/" + string(c)})
+		}
+	}
 
 	if len(rest) > watchedMax {
 		rest = rest[:watchedMax]
@@ -206,8 +230,11 @@ func (b homeBoard) Sentence() string {
 
 // DownLine counts what is down, when something is.
 func (b homeBoard) DownLine() string {
-	return fmt.Sprintf("%d of %s %s a problem", len(b.Down), Count(b.All, "provider", "providers"), plural(len(b.Down), "has", "have"))
+	return fmt.Sprintf("%d of %s %s a problem", b.DownAll, Count(b.All, "provider", "providers"), plural(b.DownAll, "has", "have"))
 }
+
+// DownMore is how many with a problem the board does not show.
+func (b homeBoard) DownMore() int { return b.DownAll - len(b.Down) }
 
 // Heading names the second part. "Most watched" is said only when an open
 // or a search was counted: without one the order is the catalog's, moved by

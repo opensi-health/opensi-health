@@ -369,8 +369,19 @@ func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
 	// bought yet is shown as "coming soon".
 	out = append(out, "/pricing")
 
+	// A category and each page of it after the first: each is a page of
+	// its own address.
+	inCat := map[catalog.Category]int{}
+	for _, v := range listed(s) {
+		inCat[v.Def.Category]++
+	}
+
 	for _, c := range catalog.Categories {
 		out = append(out, "/tools/"+string(c))
+
+		for page := 2; (page-1)*perPage < inCat[c]; page++ {
+			out = append(out, pageURL("/tools/"+string(c), page))
+		}
 	}
 
 	var comparable []*engine.Service

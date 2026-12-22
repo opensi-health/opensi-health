@@ -27,6 +27,7 @@
 <p>No key needed: <code>/badge/{slug}.svg</code> for a README, <code>/embed/{slug}</code> for an iframe, <a href="/rss/incidents.xml">/rss/incidents.xml</a> for a feed of every incident, and <code>/rss/{slug}.xml</code> for one provider's. The badge is an image only: the snippet on each status page wraps it in a link back to that page.</p>
 <h2 id="webhooks">Webhook alerts</h2>
 <p>An alert sent to a webhook is a JSON <code>POST</code> signed with the secret you gave: <code>X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>, where the timestamp is the <code>X-OpenSI-Timestamp</code> header and the HMAC is SHA-256 in hex. Compare the two in constant time, and refuse a timestamp more than a few minutes old.</p>
+<p>A Google Chat incoming webhook (an <code>https://chat.googleapis.com/v1/spaces/…</code> URL) is sent what Chat reads instead: <code>{"text": "…"}</code>, unsigned, with no signing secret to keep.</p>
 </div>
 </main>
 {{end}}

@@ -161,7 +161,7 @@ func (s *Sim) Episode(svc *catalog.Service, t time.Time) *Episode {
 	r := rng(uint64(svc.ID), uint64(day.Unix()))
 
 	chance := 0.045
-	if svc.Category == catalog.CatApp || svc.Category == catalog.CatInfra {
+	if svc.Category != catalog.CatLLM && svc.Category != catalog.CatGateway && svc.Category != catalog.CatInference {
 		chance = 0.03
 	}
 
@@ -355,7 +355,7 @@ func (s *Sim) Reports(svc *catalog.Service, t time.Time) uint32 {
 
 	// Popular consumer apps get more background noise than APIs.
 	rate := 0.04
-	if svc.Category == catalog.CatApp {
+	if svc.Category.App() {
 		rate = 0.12
 	}
 

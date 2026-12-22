@@ -116,6 +116,15 @@ func TestITAlertRulesAndChannels(t *testing.T) {
 		t.Fatalf("MatchingRules at severity 4 = %+v", ms)
 	}
 
+	// TeamMatchingRules: the same, for one team.
+	if ms, _ := s.TeamMatchingRules(itCtx, other, 7, RuleStatus, 4); len(ms) != 1 || ms[0].TeamID != other || ms[0].Position != 1 {
+		t.Fatalf("TeamMatchingRules of the other team = %+v", ms)
+	}
+
+	if ms, _ := s.TeamMatchingRules(itCtx, team, 7, RuleStatus, 2); len(ms) != 1 || ms[0].TeamID != team {
+		t.Fatalf("TeamMatchingRules of the team = %+v", ms)
+	}
+
 	if ms, _ := s.MatchingRules(itCtx, 7, RuleStatus, 1); len(ms) != 0 {
 		t.Fatalf("MatchingRules below every rule's severity = %+v", ms)
 	}
@@ -184,6 +193,17 @@ func TestITAlertRulesAndChannels(t *testing.T) {
 	en, err := s.EnabledChannels(itCtx, team)
 	if err != nil || len(en) != 1 || en[0].ID != hook || string(en[0].SecretEnc) != string(secret) || !en[0].HasSecret || !en[0].Enabled {
 		t.Fatalf("EnabledChannels = %+v, %v", en, err)
+	}
+
+	// ChannelsOfTeams: the same rows, for many teams in one query.
+	byTeam, err := s.ChannelsOfTeams(itCtx, []uint64{team, other, 999999})
+	if err != nil || len(byTeam) != 2 || len(byTeam[team]) != 1 || byTeam[team][0].ID != hook ||
+		string(byTeam[team][0].SecretEnc) != string(secret) || len(byTeam[other]) != 1 || byTeam[other][0].TeamID != other {
+		t.Fatalf("ChannelsOfTeams = %+v, %v", byTeam, err)
+	}
+
+	if none, err := s.ChannelsOfTeams(itCtx, nil); err != nil || len(none) != 0 {
+		t.Fatalf("ChannelsOfTeams of no team = %+v, %v", none, err)
 	}
 
 	if ok, err := s.DeleteAlertChannel(itCtx, other, hook); err != nil || ok {

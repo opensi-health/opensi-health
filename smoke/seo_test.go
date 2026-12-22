@@ -371,6 +371,19 @@ func TestFamilyPagesOnlyExistWithData(t *testing.T) {
 		failf(t, "/errors/%s: HTTP %d, or no table of codes", main, e.Status)
 	}
 
+	// An incident we do not hold, from an old link: Fireworks' ID ends with
+	// 67918, so the link finds Fireworks, and the page it moves to answers.
+	if a := get(t, "/incidents/179377254667918"); a.Status != 301 ||
+		(a.Location != "/outages/fireworks" && a.Location != "/status/fireworks") {
+		failf(t, "/incidents/179377254667918: HTTP %d to %q, want 301 to Fireworks", a.Status, a.Location)
+	} else if to := get(t, a.Location); to.Status != 200 {
+		failf(t, "%s: HTTP %d", a.Location, to.Status)
+	}
+
+	if a := get(t, "/incidents/179377254600000"); a.Status != 404 {
+		failf(t, "/incidents/179377254600000: HTTP %d, want 404", a.Status)
+	}
+
 	if a := get(t, "/fastest/llm-api"); a.Status != 301 || a.Location != "/fastest-llm-api" {
 		failf(t, "/fastest/llm-api: HTTP %d to %q, want 301 to /fastest-llm-api", a.Status, a.Location)
 	}

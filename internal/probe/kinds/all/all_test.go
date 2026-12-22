@@ -53,12 +53,25 @@ func TestEmbeddedCatalog(t *testing.T) {
 		t.Fatalf("catalog does not parse:\n%v", err)
 	}
 
+	// No two services end their IDs alike: an incident ID keeps the last
+	// five digits of its service's, and an old incident link finds its
+	// service by them.
+	suffix := map[uint32]string{}
+
+	for _, v := range c.Services {
+		if other, ok := suffix[v.ID%100000]; ok {
+			t.Errorf("%s and %s both end their IDs with %05d: an old incident link of either finds neither", other, v.Slug, v.ID%100000)
+		}
+
+		suffix[v.ID%100000] = v.Slug
+	}
+
 	// One service per provider: an app of a provider in llm.yaml is a name
 	// of that service, not a service. Claude Code is the exception with a
 	// reason: it is a component of its own on Anthropic's status page, with
-	// a state of its own.
-	if len(c.Services) != 31 {
-		t.Errorf("services = %d, want 31", len(c.Services))
+	// a state of its own, and so is Codex on OpenAI's.
+	if len(c.Services) != 102 {
+		t.Errorf("services = %d, want 102", len(c.Services))
 	}
 
 	perCategory := map[catalog.Category]int{}
@@ -75,7 +88,8 @@ func TestEmbeddedCatalog(t *testing.T) {
 	}
 
 	want := map[catalog.Category]int{
-		catalog.CatLLM: 16, catalog.CatGateway: 3, catalog.CatInference: 3, catalog.CatApp: 5, catalog.CatInfra: 4,
+		catalog.CatLLM: 16, catalog.CatGateway: 4, catalog.CatInference: 7, catalog.CatCoding: 16,
+		catalog.CatApp: 11, catalog.CatMedia: 14, catalog.CatAgents: 24, catalog.CatInfra: 10,
 	}
 
 	for cat, n := range want {

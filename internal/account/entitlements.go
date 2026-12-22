@@ -4,6 +4,7 @@ package account
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -551,4 +552,41 @@ func Upgrades(p Plan) []Card {
 	}
 
 	return out
+}
+
+// googleChatHost is the host of every Google Chat incoming webhook.
+const googleChatHost = "chat.googleapis.com"
+
+// IsGoogleChat reports whether a webhook URL is a Google Chat incoming
+// webhook: https, the host exactly chat.googleapis.com and a path under
+// /v1/spaces/. Such a channel is posted Chat's own {"text": ...}, unsigned;
+// a host that only looks like it gets the signed event JSON.
+func IsGoogleChat(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+
+	return u.Scheme == "https" && strings.EqualFold(u.Host, googleChatHost) && strings.HasPrefix(u.Path, "/v1/spaces/")
+}
+
+// ChannelLabel is the name a channel is listed by. A webhook to Google Chat
+// is named for it; its target, the host and the end of the URL, says so.
+func ChannelLabel(kind, target string) string {
+	switch kind {
+	case ChannelEmail:
+		return "Email"
+	case ChannelSlack:
+		return "Slack"
+	case ChannelDiscord:
+		return "Discord"
+	case ChannelWebhook:
+		if strings.HasPrefix(strings.ToLower(target), googleChatHost+" ") {
+			return "Google Chat"
+		}
+
+		return "Webhook"
+	}
+
+	return kind
 }

@@ -143,15 +143,16 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 		t.Fatal("the fixture's board or directory is empty: the checks below prove nothing")
 	}
 
-	tiles := section(tools.body, `id="live"`)
+	tiles := wholeDirectory(t, w)
 	if len(tileTag.FindAllString(tiles, -1)) != len(listed(s)) {
-		t.Fatalf("/tools has %d provider tiles for %d listed services", len(tileTag.FindAllString(tiles, -1)), len(listed(s)))
+		t.Fatalf("the directory has %d provider tiles for %d listed services", len(tileTag.FindAllString(tiles, -1)), len(listed(s)))
 	}
 
 	// The group is in the directory, which a category tab swaps, and
 	// outside #live, which holds the provider tiles that are counted.
 	group := regexp.MustCompile(`(?s)<section id="coming-soon".*?</section>`).FindString(tools.body)
-	if group == "" || strings.Index(tools.body, `id="coming-soon"`) < strings.Index(tools.body, `<section id="live"`)+len(tiles) ||
+	live := section(tools.body, `id="live"`)
+	if group == "" || strings.Index(tools.body, `id="coming-soon"`) < strings.Index(tools.body, live)+len(live) ||
 		strings.Index(tools.body, `id="coming-soon"`) > strings.Index(tools.body, `<section id="suggest"`) {
 		t.Fatalf("/tools has no Coming soon group under its tiles: %q", group)
 	}
@@ -518,7 +519,7 @@ func TestAProviderWithAnOfficialPageStandsOnIt(t *testing.T) {
 
 	tags := map[string]string{}
 
-	for _, m := range tileTag.FindAllStringSubmatch(section(tools.body, `id="live"`), -1) {
+	for _, m := range tileTag.FindAllStringSubmatch(wholeDirectory(t, w), -1) {
 		tags[strings.Fields(m[2])[0]] = m[4]
 	}
 

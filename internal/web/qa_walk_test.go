@@ -1,6 +1,8 @@
 package web
 
 import (
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -150,6 +152,23 @@ func TestReportUptimeCellSaysWhyItIsEmpty(t *testing.T) {
 
 	if got := cell(ReportRow{Slug: "anthropic", Called: true}); !strings.Contains(got, `data-tip="Not enough calls yet for an uptime figure"`) || strings.Contains(got, "No uptime figure of ours") {
 		t.Errorf("a provider we call with too few calls: %q", got)
+	}
+
+	// On a phone, where the tooltip cannot be read, the cell says it in
+	// words; on a wider screen it is the dash with its tooltip.
+	if got := cell(ReportRow{Slug: "anthropic", Called: true}); !strings.Contains(got, `<span class="on-stack font-body text-sub">Not enough calls yet</span>`) ||
+		!strings.Contains(got, `class="off-stack tip`) {
+		t.Errorf("a provider we call with too few calls has no words for a phone: %q", got)
+	}
+
+	css, err := os.ReadFile("../../web/static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !regexp.MustCompile(`@media \(max-width:\s?640px\)\{[^@]*\.table-stack \.off-stack\{display:none\}[^@]*\.table-stack \.on-stack\{display:inline\}`).Match(css) ||
+		!strings.Contains(string(css), ".table-stack .on-stack{display:none}") {
+		t.Error("app.css does not swap the dash for the words on a phone")
 	}
 
 	if got := cell(ReportRow{Slug: "cursor"}); !strings.Contains(got, "No uptime figure of ours") || strings.Contains(got, "Not enough calls") {
