@@ -905,6 +905,10 @@ func homeFAQ(s *engine.Snapshot, cost *config.Cost, today string) []QA {
 // app has no API key to check. app says the page asks about a provider's
 // app (a named alias), whatever the category of the provider's service.
 func isDownSteps(v *engine.Service, app bool) []string {
+	if !app && platform(v) {
+		return platformSteps(v)
+	}
+
 	if app || v.Def.Category.App() {
 		return []string{
 			"Check your own connection, sign-in and plan first: sign out and in again, or try another browser or device.",
@@ -917,6 +921,141 @@ func isDownSteps(v *engine.Service, app bool) []string {
 		"Try a different model from the same provider, or route through a gateway as a fallback.",
 		"Look at your region: if only some regions fail, a retry from another region may work.",
 	}
+}
+
+// platform reports whether a service is a cloud, data or developer platform
+// or tool, which runs no model a visitor picks: advice about models does not
+// fit it.
+func platform(v *engine.Service) bool {
+	c := v.Def.Category
+
+	return v.Def.Platform || c == catalog.CatInfra || c == catalog.CatAgents
+}
+
+// platformSteps is isDownSteps for a platform. The agents tools do not all
+// let a customer pick a region, so their second step names none.
+func platformSteps(v *engine.Service) []string {
+	first := "Check your own account, credentials, quotas and limits first; a 401, 403 or 429 usually means the problem is on your side."
+
+	if v.Def.Category == catalog.CatAgents {
+		return []string{
+			first,
+			"Look at the error message and your own logs: they often say which request or setting was refused.",
+			"Look at the official status page for the product you use.",
+		}
+	}
+
+	region := "Look at your region: when the official status page names one, use another region you are set up in, or wait."
+
+	var named []string
+
+	if t := v.OfficialTitle; v.Official.Bad() && namesRegion(v.Def, t) {
+		named = append(named, "The official status page names a region now: “"+t+"”.")
+	}
+
+	if e := v.LongRunning; e != nil && e.Detail.LongRegions != "" {
+		s := "A long-running event is open in " + e.Detail.LongRegions
+		if t := longTitleOf(v); t != "" {
+			s += ": “" + t + "”"
+		}
+
+		named = append(named, s+".")
+	}
+
+	if len(named) > 0 {
+		region = strings.Join(named, " ") + " If you use a region named there, use another one you are set up in, or wait."
+	}
+
+	return []string{first, region, "Look at the official status page for the product and region you use."}
+}
+
+// namesRegion reports whether an incident title says where the incident is.
+// Only AWS's and Google Cloud's titles are built to: "Amazon EC2 in
+// us-east-1: …" and "… (Compute Engine in us-central1)". AWS files what is
+// everywhere under "Global".
+func namesRegion(s *catalog.Service, title string) bool {
+	if s.Official == nil || (s.Official.Format != "awshealth" && s.Official.Format != "gcloud") {
+		return false
+	}
+
+	t := strings.ToLower(title)
+
+	// The places come after the service's name in an AWS title, and in the
+	// brackets at the end of a Google Cloud one: a headline of its own can
+	// hold an "in" that names no place.
+	if s.Official.Format == "gcloud" {
+		t = lastBrackets(t)
+	} else {
+		t, _, _ = strings.Cut(t, ":")
+	}
+
+	return strings.Contains(t, " in ") && !strings.Contains(t, " in global") && !strings.Contains(t, " in multi-region")
+}
+
+// lastBrackets is what the brackets that close a title hold, "" when it ends
+// with none. A place can have brackets of its own: "Iowa (us-central1)".
+func lastBrackets(title string) string {
+	if !strings.HasSuffix(title, ")") {
+		return ""
+	}
+
+	for i, depth := len(title)-1, 0; i >= 0; i-- {
+		switch title[i] {
+		case ')':
+			depth++
+		case '(':
+			if depth--; depth == 0 {
+				return title[i:]
+			}
+		}
+	}
+
+	return ""
+}
+
+// longTitleOf is the title of the service's open long-running event: the
+// page's live one, or else the incident's.
+func longTitleOf(v *engine.Service) string {
+	if v.LongRunningMsg != "" {
+		return v.LongRunningMsg
+	}
+
+	if v.LongRunning != nil {
+		return v.LongRunning.Detail.OfficialTitle
+	}
+
+	return ""
+}
+
+// longSentence says the open long-running event after an answer's detail.
+func longSentence(v *engine.Service) string {
+	e := v.LongRunning
+	if e == nil {
+		return ""
+	}
+
+	s := " A long-running event is still open"
+	if t := longTitleOf(v); t != "" {
+		s += ": “" + t + "”"
+	}
+
+	if at, known := e.Began(); known {
+		s += ", since " + at.UTC().Format("2 Jan 2006")
+	}
+
+	return s + "."
+}
+
+// outsideRegions is where a service with a long-running event still works:
+// outside its regions, or "a few regions" when they are not known or too
+// many to name in a headline.
+func outsideRegions(e *incident.Incident) string {
+	r := e.Detail.LongRegions
+	if r == "" || len(r) > 40 || strings.Contains(r, " more region") {
+		return "outside a few regions"
+	}
+
+	return "outside " + r
 }
 
 // multiDay reports whether an incident's timeline crosses midnight UTC, in

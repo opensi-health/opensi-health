@@ -918,6 +918,10 @@ func answerFor(v *engine.Service, name string, monitoringDegraded bool) string {
 
 	switch v.Status {
 	case status.Operational:
+		if v.LongRunning != nil {
+			return "No, " + name + " is working " + outsideRegions(v.LongRunning)
+		}
+
 		return "No, " + name + " is working"
 	case status.Degraded:
 		return "Partly: " + name + " is degraded"
@@ -1017,6 +1021,15 @@ func theName(name string) string {
 }
 
 func answerDetail(v *engine.Service, now time.Time, monitoringDegraded bool) string {
+	if monitoringDegraded {
+		return "Our own monitoring is running late, so we would rather not guess. Check the official status page below."
+	}
+
+	return liveDetail(v, now) + longSentence(v)
+}
+
+// liveDetail is what the readings of right now say.
+func liveDetail(v *engine.Service, now time.Time) string {
 	what := v.Def.Product
 	if what == "" {
 		what = v.Def.Name
@@ -1026,10 +1039,6 @@ func answerDetail(v *engine.Service, now time.Time, monitoringDegraded bool) str
 	// names the app too, and we do not call the app.
 	if len(v.Def.Also) > 0 {
 		what = v.Def.ShortName()
-	}
-
-	if monitoringDegraded {
-		return "Our own monitoring is running late, so we would rather not guess. Check the official status page below."
 	}
 
 	last := ""
@@ -1055,7 +1064,17 @@ func answerDetail(v *engine.Service, now time.Time, monitoringDegraded bool) str
 	case v.Source == engine.SourceMeasured:
 		return fmt.Sprintf("%s show %s right now.%s", ours, statusNoun(v.Measured), last)
 	case v.Source == engine.SourceOfficial && v.Official == status.Operational:
-		return fmt.Sprintf("The official %s status page reports no incidents. We don’t make our own calls to this service.%s", v.Def.Name, last)
+		none := "no incidents"
+		if v.LongRunning != nil {
+			none = "no other incident"
+		}
+
+		return fmt.Sprintf("The official %s status page reports %s. We don’t make our own calls to this service.%s", v.Def.Name, none, last)
+	case v.Source == engine.SourceOfficial && platform(v) && v.OfficialTitle != "":
+		// The title says which product and, where the page names it, which
+		// region.
+		return fmt.Sprintf("The official %s status page reports %s: “%s”. We don’t make our own calls to this service.%s",
+			v.Def.Name, statusNoun(v.Official), v.OfficialTitle, last)
 	case v.Source == engine.SourceOfficial:
 		return fmt.Sprintf("The official %s status page reports %s. We don’t make our own calls to this service.%s", v.Def.Name, statusNoun(v.Official), last)
 	}
@@ -1165,6 +1184,8 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 			switch {
 			case v.Official == status.NoData:
 				oHead, oSub = "Not reachable", "We could not read the page"
+			case v.Official == status.Operational && v.LongRunning != nil:
+				oHead, oSub = "Long-running event open", "No other open incidents. "+oSub
 			case v.Official == status.Operational:
 				oHead = "No open incidents"
 			default:

@@ -340,6 +340,8 @@ running instance, then press **Reload config** on `/admin` or send `SIGHUP`):
   short: Example            # the name people type into "is X down"
   category: llm-api         # llm-api | gateway | inference | coding | app | media | agents | infra
   aliases: [example-ai]     # extra /is-<alias>-down pages
+  # platform: true          # category coding only: a developer platform that runs no
+  #                         # model (GitHub); infra and agents services always are one
   hide_comparisons: false   # true if the provider's terms forbid published benchmarks
   official: { format: statuspage, url: "https://status.example.com/api/v2/summary.json", page: "https://status.example.com" }
   http: [{ url: "https://example.com/", expect: "Example" }]

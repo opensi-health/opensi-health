@@ -58,4 +58,5 @@
   short: GitHub
   product: GitHub
   category: coding
+  platform: true            # advised as a developer platform, not as an app
   official: { format: statuspage, url: "https://www.githubstatus.com/api/v2/summary.json", page: "https://www.githubstatus.com", whole: true }

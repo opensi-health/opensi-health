@@ -53,7 +53,35 @@ type ReportRow struct {
 	// enough to be its uptime figure. A report stored before the field
 	// existed says it through its Source.
 	Called bool `json:"called,omitempty"`
+	// Since is the day the service was first read, as YYYY-MM-DD, when that
+	// is after the report's From day: the row speaks for no earlier day.
+	Since string `json:"since,omitempty"`
+	// AlreadyOpen counts the incidents among Incidents that the official
+	// page already reported at our first reading. They add nothing to
+	// Downtime or the worst day, as we do not know how long they lasted in
+	// the month. OpenSince is what the time cell says of them: "Open since 1
+	// Mar 2026", or "Already open on 22 Dec" when the provider gives no start.
+	AlreadyOpen int    `json:"already_open,omitempty"`
+	OpenSince   string `json:"open_since,omitempty"`
+	// LongRunning notes a long-running regional event of the month:
+	// "Long-running regional event since 1 Mar 2026". It is no incident of
+	// the row.
+	LongRunning string `json:"long_running,omitempty"`
 }
+
+// WatchedFrom is the row's note of a first reading later than the report's
+// first day: "Watched from 22 Dec", or "".
+func (r ReportRow) WatchedFrom() string {
+	at, err := time.Parse("2006-01-02", r.Since)
+	if err != nil {
+		return ""
+	}
+
+	return "Watched from " + at.Format("2 Jan")
+}
+
+// Timed reports whether the row has incidents with a time of ours to show.
+func (r ReportRow) Timed() bool { return r.Incidents > r.AlreadyOpen }
 
 // Report is the monthly reliability report.
 type Report struct {
@@ -127,6 +155,97 @@ func (r ReportRow) NoWorst() string {
 	}
 
 	return "No worst day recorded"
+}
+
+// earlierBegun is whichever of two already open incidents began first; one
+// with a start from the provider goes before one without.
+func earlierBegun(a, b *incident.Incident) *incident.Incident {
+	if a == nil {
+		return b
+	}
+
+	at, known := a.Began()
+	bt, bknown := b.Began()
+
+	if bknown && (!known || bt.Before(at)) || (!known && !bknown && b.StartedAt.Before(a.StartedAt)) {
+		return b
+	}
+
+	return a
+}
+
+// reportOpenSince is what a row says of an incident that was already open, and of
+// its end when it ended in the month.
+func reportOpenSince(inc *incident.Incident, end time.Time) string {
+	if inc == nil {
+		return ""
+	}
+
+	at, known := inc.Began()
+
+	switch {
+	case endedBy(inc, end) && known:
+		return "Open " + fromTo(at, inc.ResolvedAt)
+	case known:
+		return "Open since " + at.UTC().Format("2 Jan 2006")
+	case endedBy(inc, end):
+		return "Already open on " + inc.StartedAt.UTC().Format("2 Jan") + ", resolved on " + inc.ResolvedAt.UTC().Format("2 Jan")
+	}
+
+	return "Already open on " + inc.StartedAt.UTC().Format("2 Jan")
+}
+
+// endedBy reports whether an incident was over before end, the end of the
+// report's month.
+func endedBy(inc *incident.Incident, end time.Time) bool {
+	return !inc.Open() && inc.ResolvedAt.Before(end)
+}
+
+// fromTo is a span in days: "from 1 Mar 2026 to 23 Dec 2026".
+func fromTo(from, to time.Time) string {
+	return "from " + from.UTC().Format("2 Jan 2006") + " to " + to.UTC().Format("2 Jan 2006")
+}
+
+// longNote is the row's note of the long-running regional event that was open
+// in the month while we watched: the one that began first.
+func longNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) string {
+	var event *incident.Incident
+
+	for _, inc := range s.LongRunning {
+		if inc.ServiceID != v.Def.ID || !inc.StartedAt.Before(end) || (!inc.Open() && inc.ResolvedAt.Before(start)) {
+			continue
+		}
+
+		event = earlierBegun(event, inc)
+	}
+
+	if event == nil {
+		return ""
+	}
+
+	at, known := event.Began()
+	if !known {
+		at = event.StartedAt
+	}
+
+	if endedBy(event, end) {
+		return "Long-running regional event " + fromTo(at, event.ResolvedAt)
+	}
+
+	return "Long-running regional event since " + at.UTC().Format("2 Jan 2006")
+}
+
+// Quiet is the rows with no incident in the month. A phone folds them.
+func (r *Report) Quiet() []ReportRow {
+	var out []ReportRow
+
+	for _, row := range r.Rows {
+		if row.Incidents == 0 {
+			out = append(out, row)
+		}
+	}
+
+	return out
 }
 
 // worstOf picks the day of [start, end) that went worst for a service. With
@@ -342,7 +461,24 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 		}
 	}
 
+	// The first reading of each row's service, set beside From once it is known.
+	since := map[string]time.Time{}
+
 	for _, v := range watched(s) {
+		// A service we first read after the month ended has nothing to say of
+		// it. A first reading older than the history we keep is only the
+		// oldest one still held, and says nothing of the month.
+		read := time.Time{}
+		if young(v.Since, now) {
+			read = v.Since.UTC()
+		}
+
+		if !read.Before(end) {
+			continue
+		}
+
+		since[v.Def.Slug] = read
+
 		for _, d := range v.Days {
 			if !d.Date.Before(start) && d.Date.Before(end) && d.Status != status.NoData {
 				first(d.Date)
@@ -379,23 +515,36 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 
 		// A service has one incident at a time, so its incidents never
 		// overlap and each is counted whole.
-		var counted []*incident.Incident
+		var (
+			counted []*incident.Incident
+			open    *incident.Incident // the already open one that began first
+		)
 
 		for _, inc := range s.Incidents {
 			if inc.ServiceID != v.Def.ID || inc.StartedAt.Before(start) || !inc.StartedAt.Before(end) {
 				continue
 			}
 
-			counted = append(counted, inc)
 			row.Incidents++
-			row.Downtime += inc.Duration(now)
-
 			first(inc.StartedAt)
+
+			if inc.Detail.AlreadyOpen {
+				row.AlreadyOpen++
+				open = earlierBegun(open, inc)
+
+				continue
+			}
+
+			counted = append(counted, inc)
+			row.Downtime += inc.Duration(now)
 
 			if m := LeadMinutes(inc); m > 0 {
 				leads = append(leads, m)
 			}
 		}
+
+		row.OpenSince = reportOpenSince(open, end)
+		row.LongRunning = longNote(s, v, start, end)
 
 		ours := row.Source == "Our calls" || row.Source == "Our checks"
 		row.WorstDay, row.WorstWhat = worstOf(v, counted, ours, start, end, now)
@@ -410,6 +559,12 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 	}
 
 	rep.From = from.UTC().Format("2006-01-02")
+
+	for i := range rep.Rows {
+		if day := since[rep.Rows[i].Slug]; !day.IsZero() && day.Format("2006-01-02") > rep.From {
+			rep.Rows[i].Since = day.Format("2006-01-02")
+		}
+	}
 
 	troubled := func(r ReportRow) bool { return r.Incidents > 0 || (r.HasUptime() && r.Uptime < 0.99995) }
 
@@ -443,6 +598,9 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			return rank(a) < rank(b)
 		case rank(a) != 0:
 			return false
+		case (a.Incidents > 0) != (b.Incidents > 0):
+			// Rows with incidents first: the others fold on a phone.
+			return a.Incidents > 0
 		case a.Downtime != b.Downtime:
 			return a.Downtime > b.Downtime
 		}

@@ -43,8 +43,25 @@ var httpCodes = []ErrorCode{
 // 2026-10-08: "529 - overloaded_error: The API is temporarily overloaded").
 var anthropic529 = ErrorCode{"529", "Overloaded", "Anthropic’s own code: the API is temporarily overloaded, under high traffic from all users.", "Try again with a growing pause. It is not about your account.", true}
 
+// platformCodes replaces, for a platform, the rows whose words are about a
+// model API.
+var platformCodes = map[string]ErrorCode{
+	"404": {"404", "Not found", "The address, or the resource named in the request, does not exist or this account cannot see it.", "Check the address, the name of the resource, the region and what the account may see.", false},
+	"429": {"429", "Too many requests", "A limit was reached: requests in a stretch of time, or a quota of the account or region.", "Wait as long as the Retry-After header says, then try again with a growing pause. If it does not pass, look at the quotas and limits of the account.", false},
+	"504": {"504", "Gateway timeout", httpCodes[8].Means, "Try again. A long request may need to be split or made smaller.", true},
+}
+
 func errorCodes(v *engine.Service) []ErrorCode {
 	out := append([]ErrorCode{}, httpCodes...)
+
+	if platform(v) {
+		for i, c := range out {
+			if p, ok := platformCodes[c.Code]; ok {
+				out[i] = p
+			}
+		}
+	}
+
 	if v.Def.Slug == "anthropic" {
 		out = append(out, anthropic529)
 	}
@@ -117,9 +134,9 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 
 		faq := []QA{
 			{"Is it " + asked + " or my request?", sides + " Right now: " + answer + ". " + detail},
-			{"What does " + name + " error 429 mean?", httpCodes[4].Means + " " + httpCodes[4].Do},
-			{"What does " + name + " error 500 or 503 mean?", httpCodes[5].Means + " " + httpCodes[7].Means + " " + httpCodes[7].Do},
-			{"Why do I get " + name + " error 401?", httpCodes[1].Means + " " + httpCodes[1].Do},
+			{"What does " + name + " error 429 mean?", codes[4].Means + " " + codes[4].Do},
+			{"What does " + name + " error 500 or 503 mean?", codes[5].Means + " " + codes[7].Means + " " + codes[7].Do},
+			{"Why do I get " + name + " error 401?", codes[1].Means + " " + codes[1].Do},
 		}
 
 		if v.Def.Slug == "anthropic" {
@@ -130,7 +147,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 
 		p.D = map[string]any{
 			"V": v, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "FAQ": faq,
-			"Links": w.familyLinks(p.S, v, p.Now), "App": v.Def.Category.App(),
+			"Links": w.familyLinks(p.S, v, p.Now), "App": v.Def.Category.App() && !platform(v),
 		}
 
 		return "errors", p, nil

@@ -902,7 +902,7 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 		v.OfficialAt, v.OfficialMsg = se.offSeen.at, se.offSeen.state.Description
 		v.Maintenance = se.offSeen.state.State == probe.OfficialMaintenance
 		if t := se.offSeen.state.IncidentTitle; t != "" && se.official.Bad() {
-			v.OfficialMsg = t
+			v.OfficialMsg, v.OfficialTitle = t, t
 		}
 
 		v.LongRunningMsg = se.offSeen.state.LongTitle
