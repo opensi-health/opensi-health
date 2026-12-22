@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -165,6 +166,9 @@ type OfficialSpec struct {
 	// is not all of it: Google reports the Gemini app, not the Gemini API.
 	// It is said wherever the page is linked.
 	Covers string `yaml:"covers"`
+	// Excludes is a product people ask about at this service that the page
+	// does not report. No answer about that product is read from the page.
+	Excludes *Excluded `yaml:"excludes"`
 	// Components is the allow-list of the page's components that are this
 	// service: Anthropic's page also covers products that are not the Claude
 	// API or claude.ai. An incident that names its components, none of them
@@ -189,6 +193,54 @@ type OfficialSpec struct {
 	// impact of its own, the state read from the words is a partial outage
 	// at most. Not for a source narrowed to components.
 	Whole bool `yaml:"whole"`
+}
+
+// Excluded is a product that a service's official page leaves out.
+type Excluded struct {
+	Name string `yaml:"name"` // "Gemini API"
+	// Slugs are the addresses of the service that ask about the product.
+	Slugs []string `yaml:"slugs"`
+	// Called says that our own checks, with a key, reach the product.
+	Called bool `yaml:"called"`
+	// See is the slug of the "is it down" page about what the page covers.
+	See string `yaml:"see"`
+}
+
+// Excludes is what the official page leaves out, or nil.
+func (s *Service) Excludes() *Excluded {
+	if s.Official == nil {
+		return nil
+	}
+
+	return s.Official.Excludes
+}
+
+// Unseen is the excluded product that slug asks about, or nil.
+func (s *Service) Unseen(slug string) *Excluded {
+	if e := s.Excludes(); e != nil && slices.Contains(e.Slugs, slug) {
+		return e
+	}
+
+	return nil
+}
+
+// CallsName is the name under which our own calls to the service are spoken
+// of: "Gemini API" for the service called "Gemini app".
+func (s *Service) CallsName() string {
+	if e := s.Excludes(); e != nil && e.Called {
+		return e.Name
+	}
+
+	return s.Name
+}
+
+// DownName is what the "is it down" page at the service's own slug asks about.
+func (s *Service) DownName() string {
+	if e := s.Unseen(s.Slug); e != nil {
+		return e.Name
+	}
+
+	return s.ShortName()
 }
 
 // HTTPSpec is a plain endpoint check.

@@ -221,6 +221,15 @@ func parseFeed(body []byte, component string, now time.Time) (probe.OfficialStat
 	title := strings.TrimSpace(spaceRE.ReplaceAllString(newest.Title, " "))
 	out := probe.OfficialState{Description: title, IncidentTitle: title, IncidentStarted: started}
 
+	// The severity the page files the newest entry under is its mark.
+	for _, mark := range []string{"outage", "major outage", "major", "disruption", "partial outage", "partial", "info", "degraded", "degraded performance", "minor"} {
+		if newest.hasCategory(mark) {
+			out.IncidentImpact = markOf(mark)
+
+			break
+		}
+	}
+
 	// A page that files its entries under a severity is taken at its word
 	// before any keyword in the text.
 	switch {

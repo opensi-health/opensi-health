@@ -39,10 +39,14 @@
 {{/* bars is one bar per day. What says what the bars are. */}}
 {{define "bars"}}
 {{$n := len .Days}}{{$days := .Days}}
+{{/* The bars and their two dates are one width, so that the last bar is over
+     "Today". A short strip is not stretched across the whole card. */}}
+<div class="flex flex-col gap-3{{if lt $n 14}} max-w-col-sm{{end}}">
 <div class="flex h-10 items-stretch gap-0.75" role="img" aria-label="{{.What}}, day by day, over {{daySpan $n}}">
-{{range $i, $d := $days}}<span data-tip="{{$d.Tip}}" class="tip {{tipSide $i $n}} max-w-7 flex-1 rounded-bar bar-{{$d.Status.Slug}}"></span>{{end}}
+{{range $i, $d := $days}}<span data-tip="{{$d.Tip}}" class="tip {{tipSide $i $n}} flex-1 rounded-bar bar-{{$d.Status.Slug}}"></span>{{end}}
 </div>
 <div class="flex justify-between text-meta text-sub">{{if gt $n 1}}<span>{{(index $days 0).Date | date}}</span>{{end}}<span>Today</span></div>
+</div>
 {{end}}
 
 {{define "ttft"}}

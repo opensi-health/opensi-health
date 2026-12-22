@@ -282,6 +282,10 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 	}
 }
 
+// alertsLink is an incident page's link to alerts, with the service when the
+// page is about one.
+var alertsLink = regexp.MustCompile(`<a href="/alerts(\?service=[a-z0-9-]+)?" class="link">Be first to know next time →</a>`)
+
 // "Get alerts" in the header leads to where an address is taken: the hero's
 // form while alerts are coming soon, with the service on a service's page.
 // "Sign in" is offered only where a visitor can sign in.
@@ -304,7 +308,7 @@ func TestHeaderLeadsToTheAlertsForm(t *testing.T) {
 		{"/is-chat-gpt-down", capsNone, "/waitlist?feature=alerts&amp;service=openai", "no", "nothing connected, by an alias"},
 		{"/", capsGoogle, "/#hero-alerts", "yes", "Google only"},
 		{"/", capsMail, "/alerts", "yes", "mail"},
-		{"/status/openai", capsMail, "/alerts", "yes", "mail"},
+		{"/status/openai", capsMail, "/alerts?service=openai", "yes", "mail"},
 	} {
 		h, params := route(w, tc.path)
 		head := headOf(t, with(t, w, tc.caps, h, params))
@@ -832,7 +836,13 @@ func TestIsDownHeadingTakesTheArticle(t *testing.T) {
 			continue
 		}
 
-		name := v.Def.ShortName()
+		// The page of an address that asks about the API (gemini-api) is
+		// headed and answered as the API's.
+		name := v.Def.DownName()
+		if view, unseen := askedView(v, v.Def.Slug); unseen == nil {
+			v = view
+		}
+
 		body := page(t, w, "/is-"+v.Def.Slug+"-down")
 		h1 := strings.Join(strings.Fields(visible(meta(body, `(?s)<h1[^>]*>(.*?)</h1>`))), " ")
 
@@ -1226,7 +1236,7 @@ func TestIncidentPagesTakeAnAlertAddress(t *testing.T) {
 	// With alerts live both link to them and take no address.
 	for name, hp := range map[string]gofr.Handler{"/incidents": w.incidents, one: h} {
 		live := with(t, w, capsMail, hp, params)
-		if strings.Contains(live, `action="/waitlist"`) || strings.Contains(live, "/waitlist?") || !strings.Contains(live, `<a href="/alerts" class="link">Be first to know next time →</a>`) {
+		if strings.Contains(live, `action="/waitlist"`) || strings.Contains(live, "/waitlist?") || !alertsLink.MatchString(live) {
 			t.Errorf("%s with alerts live: it still shows the waitlist, or no link to alerts", name)
 		}
 	}

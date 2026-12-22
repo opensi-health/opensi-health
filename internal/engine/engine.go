@@ -238,6 +238,9 @@ func (e *Engine) Report(service uint32, now time.Time) {
 	}
 }
 
+// Unreport takes back one report counted at time at.
+func (e *Engine) Unreport(service uint32, at time.Time) { e.o.Crowd.Remove(service, at) }
+
 // monitorEval is the live judgement of one monitor.
 type monitorEval struct {
 	m      *catalog.Monitor
@@ -603,6 +606,8 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 			o.OfficialStarted = se.offSeen.state.IncidentStarted
 			o.OfficialTitle = se.offSeen.state.IncidentTitle
 			o.OfficialModel = se.offSeen.state.IncidentModel
+			o.OfficialImpact = se.offSeen.state.IncidentImpact
+			o.OfficialParts = se.offSeen.state.IncidentParts
 		}
 
 		if o.Fresh {
@@ -1344,6 +1349,7 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 			worst   status.Status
 			total   time.Duration
 			untimed bool
+			minor   bool
 		)
 
 		for _, inc := range incs {
@@ -1353,6 +1359,12 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 			}
 
 			if inc.StartedAt.Before(d.Add(24*time.Hour)) && endAt.After(d) {
+				// The vendor's minor one colours no day; the tip says so.
+				if inc.Minor() {
+					minor = true
+					continue
+				}
+
 				worst = status.Worst(worst, inc.Severity)
 				total += inc.Duration(now)
 				// One we did not see start has no duration of ours to show.
@@ -1368,11 +1380,18 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 			}
 		}
 
+		if minor && !worst.Bad() {
+			day.Tip += " · " + MinorTip
+		}
+
 		out.Days = append(out.Days, day)
 	}
 
 	return out
 }
+
+// MinorTip says in a day's tooltip why an incident left the day uncoloured.
+const MinorTip = "minor incident on the official status page, not coloured"
 
 func after(bs []Bucket, t time.Time) []Bucket {
 	for i, b := range bs {

@@ -679,7 +679,7 @@ func TestTheSearchBoxGoesStraightToAService(t *testing.T) {
 	w, _ := site(t)
 
 	for q, want := range map[string]string{
-		"chatgpt": "/status/openai", "ChatGPT": "/status/openai", " chat gpt ": "/status/openai", "open": "/status/openai",
+		"chatgpt": "/status/openai", "ChatGPT": "/status/openai", " chat gpt ": "/status/openai",
 		"Anthropic": "/status/anthropic",
 	} {
 		if res := do(t, w.tools, in{query: map[string]string{"q": q}}); res.location != want {

@@ -236,9 +236,11 @@ func TestDashboardStatesProbesAndAPICallsAsThePlanHoldsThem(t *testing.T) {
 }
 
 // The Pro card lists what Pro adds to Free that works today, written from
-// the plan's limits, and nothing else: no private checks of your own key.
+// the plan's limits, and nothing else, with the checks of your own calls first.
 func TestProCardIsWhatProIsSoldAs(t *testing.T) {
 	want := []string{
+		EverythingInFree,
+		"5 checks of your own calls",
 		"Alerts for unlimited services (Free: 3)",
 		InstantEmailFeature,
 		"Drift alerts",
@@ -272,12 +274,12 @@ func TestCardsLeaveOutWhatIsNotLive(t *testing.T) {
 	}
 
 	none := Capabilities{}.CardFeatures(pro)
-	if len(none) != 1 || none[0] != "90 days of history in the data API" {
+	if len(none) != 0 {
 		t.Errorf("with nothing live, the Pro card = %q", none)
 	}
 
 	live := Capabilities{Mail: true, SignIn: true, buy: map[Plan]bool{Pro: true}}.CardFeatures(pro)
-	if len(live) != len(pro)-1 {
+	if len(live) != len(pro)-1 { // all but "No ads"
 		t.Errorf("with alerts and the API live, the Pro card = %q", live)
 	}
 

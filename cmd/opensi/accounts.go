@@ -237,6 +237,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 		return status.NoData, false
 	}
 
+	d.DriftScored = func() bool { return len(eng.Snapshot().Public().Drift) > 0 }
 	d.SLA = func(context.Context, *account.Session) []account.SLARow { return slaRows(eng.Snapshot(), s.baseURL) }
 
 	// What the weekly email says comes from the snapshot in memory. Generated
@@ -642,7 +643,7 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 		f.Sample = f.Sample || inc.Detail.Sample
 
 		line := account.DigestIncident{
-			Service: inc.ServiceName, Severity: inc.Severity.Label(), Started: inc.StartedAt, Open: inc.Open(),
+			Service: inc.ServiceName, Severity: inc.SeverityWord(), Started: inc.StartedAt, Open: inc.Open(),
 			Official: inc.FromOfficial(), Model: inc.Detail.Model, ByPage: inc.Detail.ByPage,
 		}
 

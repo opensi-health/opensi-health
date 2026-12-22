@@ -57,6 +57,10 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 			continue
 		}
 
+		// An app the provider's official page leaves out (Grok) has its own
+		// page too, and no answer on it (TestNoPageClaimsAProductItsSourceExcludes).
+		view, unseen := askedView(v, n.Slug)
+
 		// Its own search intent: its own canonical address.
 		if m := canonicalLink.FindStringSubmatch(page.body); m == nil || m[1] != "https://opensi.health"+path {
 			t.Errorf("%s: canonical %v, want the page itself", path, m)
@@ -67,6 +71,12 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 		}
 
 		mustHave(t, path, page.body, "<title>Is "+n.Name+" down right now?")
+
+		if unseen != nil {
+			continue
+		}
+
+		v = view
 
 		// The big answer is the provider's status, said of the alias.
 		want := map[status.Status]string{
@@ -84,7 +94,7 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 
 		// One plain sentence says whose status this is.
 		from := section(page.body, `id="named-from"`)
-		if !strings.Contains(from, "This is "+v.Def.Name+"’s status") {
+		if !strings.Contains(from, "This is "+v.Def.Name+"’s status") && !strings.Contains(from, "This is the "+v.Def.Name+"’s status") {
 			t.Errorf("%s: the page does not say that this is the status of %s: %q", path, v.Def.Name, from)
 		}
 
@@ -294,9 +304,15 @@ func TestCallsAreSaidOfTheAPINotOfTheApp(t *testing.T) {
 
 		checked++
 
+		// Where the official page is an app's, our calls are said of the API.
+		reach := v.Def.ShortName()
+		if v.Def.CallsName() != v.Def.Name {
+			reach = v.Def.CallsName()
+		}
+
 		detail := answerDetail(v, now, false)
-		if !strings.Contains(detail, "Our real calls to "+v.Def.ShortName()+" ") {
-			t.Errorf("%s: %q does not say what our calls reach, %q", v.Def.Slug, detail, v.Def.ShortName())
+		if !strings.Contains(detail, "Our real calls to "+reach+" ") {
+			t.Errorf("%s: %q does not say what our calls reach, %q", v.Def.Slug, detail, reach)
 		}
 
 		for _, n := range v.Def.Also {

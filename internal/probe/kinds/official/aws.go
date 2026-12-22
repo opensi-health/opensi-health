@@ -124,6 +124,13 @@ func parseAWSHealth(body []byte, now time.Time) (probe.OfficialState, error) {
 	if len(current) > 0 {
 		out.State, out.IncidentTitle, out.IncidentStarted = awsSummary(current)
 		out.Description = out.IncidentTitle
+
+		var said []string
+		for _, e := range current {
+			said = append(said, strconv.Itoa(int(*e.Status)))
+		}
+
+		out.IncidentImpact = marks(said)
 	}
 
 	if len(long) > 0 {

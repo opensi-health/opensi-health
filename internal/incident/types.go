@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
@@ -84,6 +85,13 @@ type Detail struct {
 	// against the service, though the page did not say which product it
 	// was on.
 	ByPage bool `json:"by_page,omitempty"`
+	// Impact is the highest mark the vendor's page gave an incident read
+	// from it (probe.ImpactMinor or ImpactHigher), ImpactUnmarked when it
+	// gave none. An incident stored before the mark was kept has "".
+	Impact string `json:"vendor_impact,omitempty"`
+	// Parts is the parts of the provider's product that its page named on
+	// an incident read from it.
+	Parts []string `json:"affected_parts,omitempty"`
 	// AlreadyOpen is set on an incident the provider's page already reported
 	// at our first reading of the service. StartedAt is then our reading, and
 	// says nothing of when it began.
@@ -122,6 +130,27 @@ const asPostedLabel = "(as posted)"
 // officialFirstLine starts the first timeline line of such an incident. It
 // identifies the ones stored before Source was recorded.
 const officialFirstLine = "The official status page reports "
+
+// ImpactUnmarked is the Detail.Impact of an incident read from a page that
+// marked it with nothing.
+const ImpactUnmarked = "unmarked"
+
+// Minor reports whether the vendor itself marks an incident read from its
+// page as minor, and never marked it higher. Such an incident is listed, and
+// opens and alerts like any other; it colours no day and is not counted in a
+// report's ranking.
+func (i *Incident) Minor() bool {
+	return i.Detail.Impact == probe.ImpactMinor && i.FromOfficial() && i.Detail.Other == "" && !i.Detail.LongRunning
+}
+
+// SeverityWord is the one word a list says of how bad an incident was.
+func (i *Incident) SeverityWord() string {
+	if i.Minor() {
+		return "Minor"
+	}
+
+	return i.Severity.Label()
+}
 
 // FromOfficial reports whether the incident was opened from the provider's
 // status page alone. Its series is then a drawn step, not a success rate, and

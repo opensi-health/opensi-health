@@ -6,6 +6,7 @@ import (
 	"gofr.dev/pkg/gofr"
 
 	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/status"
 )
 
 // The errors family: /errors/{slug}. "{name} error" is the third largest
@@ -104,18 +105,30 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		p := w.page("", "", path)
 
 		v := p.S.Service(main)
-		name, short := v.Def.Name, v.Def.ShortName()
+		// An error code is an API's: where the official page leaves the API
+		// out, the answer beside the codes is not read from it.
+		name, short := v.Def.CallsName(), v.Def.ShortName()
+		if v.Def.Excludes() != nil && v.Def.Excludes().Called {
+			short = name
+		}
+
 		asked := theName(name)
+		live := v
+		view, unseen := askedView(v, v.Def.Slug)
+		v = view
 
 		p.Title = titled(name+" errors: what each code means", name+" errors explained", name+" errors")
 		p.Desc = name + " errors explained: 429, 500, 503 and more, with a live Super Intelligence (AI) check of whether " + name + " is failing now."
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
 		p.Nav, p.Live, p.LiveURL = "status", true, path
 		p.Service = v.Def.Slug
-		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{name, "/status/" + v.Def.Slug}, Crumb{"Errors", ""})
+		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{name, "/status/" + live.Def.Slug}, Crumb{"Errors", ""})
 
 		answer := Answer(v, p.S.MonitoringDegraded)
 		detail := answerDetail(v, p.Now, p.S.MonitoringDegraded)
+		if unseen != nil {
+			answer, detail = unseenAnswer(unseen), unseenDetail(live.Def, unseen)
+		}
 		codes := errorCodes(v)
 
 		// Which side a code points at, said once, in words.
@@ -145,8 +158,15 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 
 		p.JSONLD = append(p.JSONLD, JSONLD(faqLD(faq)))
 
+		shown := *live
+		if unseen != nil {
+			shown.Status = status.NoData
+		} else {
+			shown.Status = v.Status
+		}
+
 		p.D = map[string]any{
-			"V": v, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "FAQ": faq,
+			"V": &shown, "Name": name, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "FAQ": faq,
 			"Links": w.familyLinks(p.S, v, p.Now), "App": v.Def.Category.App() && !platform(v),
 		}
 

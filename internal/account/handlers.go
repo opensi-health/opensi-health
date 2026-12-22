@@ -173,6 +173,8 @@ type Deps struct {
 	// Unwatched reports whether a service is one we have no source of a
 	// status for. An address left for it waits for the day we watch it.
 	Unwatched func(slug string) bool
+	// DriftScored reports whether a model has a drift score. Nil: none does.
+	DriftScored func() bool
 	// SLA fills the SLA section for teams whose plan includes it.
 	SLA func(ctx context.Context, s *Session) []SLARow
 
@@ -422,7 +424,7 @@ func (h *Handlers) Register(app *gofr.App) {
 	// Addresses people type or guess for a part of the account lead to that
 	// part of the dashboard; /app sends a visitor with no session to sign in.
 	for path, to := range appAliases {
-		app.GET(path, func(*gofr.Context) (any, error) { return redirect(to) })
+		app.GET(path, h.alias(to))
 	}
 
 	// The operators' view of the audit log. /admin itself belongs to the site.
@@ -471,6 +473,44 @@ func (h *Handlers) IsAdmin(s *Session) bool {
 var appAliases = map[string]string{
 	"/alerts":  "/app/alerts",
 	"/account": "/app/settings",
+}
+
+// alias leads an address to its page of the dashboard, with the service it
+// was asked about.
+func (h *Handlers) alias(to string) gofr.Handler {
+	return func(ctx *gofr.Context) (any, error) {
+		if slug := httpx.From(ctx).Query.Get("service"); slug != "" {
+			return redirect(to + "?service=" + url.QueryEscape(slug))
+		}
+
+		return redirect(to)
+	}
+}
+
+// alertsAsked is what the sign-in page says to a visitor on the way to their
+// alerts: what an alert is, what is free, and the service they came from.
+type alertsAsked struct {
+	Heading string
+	Free    int // how many services Free alerts about
+}
+
+// alertsFor is alertsAsked for a sign-in that goes on to next, or nil.
+func (h *Handlers) alertsFor(next string) *alertsAsked {
+	u, err := url.Parse(next)
+	if err != nil || u.Path != "/app/alerts" || !h.caps.Live(FeatureAlerts) {
+		return nil
+	}
+
+	a := &alertsAsked{Heading: "Get alerts", Free: LimitsFor(Free).MaxAlertServices}
+
+	// Only a service we know is named: the address is anyone's to write.
+	if h.d.Services != nil {
+		if _, name, ok := h.d.Services(u.Query().Get("service")); ok {
+			a.Heading += " for " + name
+		}
+	}
+
+	return a
 }
 
 // appPage is one page of the signed-in app.
@@ -766,7 +806,7 @@ func (h *Handlers) clearCookie(ctx *gofr.Context, name, path string) {
 func (h *Handlers) signinData(email, next string) map[string]any {
 	// NoMail hides the email form: without mail a sign-in link reaches nobody.
 	// Next is where the visitor was going, carried through the sign-in.
-	return map[string]any{"Google": h.Auth.GoogleEnabled(), "Email": email, "NoMail": !h.caps.Mail, "Next": next}
+	return map[string]any{"Google": h.Auth.GoogleEnabled(), "Email": email, "NoMail": !h.caps.Mail, "Next": next, "Alerts": h.alertsFor(next)}
 }
 
 // SigninPage is GET /signin.
@@ -1496,11 +1536,22 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 	// The plans offered, as cards: the Billing page compares them.
 	var cards []Card
 
+	// The lines are the pricing card's: what works here, and drift alerts
+	// only once there is a score to alert on.
 	for _, c := range Catalogue() {
-		if Offered(c.Plan) {
-			cards = append(cards, c)
+		if !Offered(c.Plan) {
+			continue
 		}
+
+		if h.d.DriftScored == nil || !h.d.DriftScored() {
+			c.Features = WithoutDriftAlerts(c.Features)
+		}
+
+		c.Features = h.caps.CardFeatures(c.Features)
+		cards = append(cards, c)
 	}
+
+	data["CancelWords"] = CancelWords
 
 	data["Cards"] = cards
 	data["Pro"] = s.Plan != Free

@@ -63,6 +63,9 @@ type ReportRow struct {
 	// Mar 2026", or "Already open on 22 Dec" when the provider gives no start.
 	AlreadyOpen int    `json:"already_open,omitempty"`
 	OpenSince   string `json:"open_since,omitempty"`
+	// Minor counts the incidents the vendor itself marks minor. They are
+	// listed, and are in none of Incidents, Downtime or the worst day.
+	Minor int `json:"minor,omitempty"`
 	// LongRunning notes a long-running regional event of the month:
 	// "Long-running regional event since 1 Mar 2026". It is no incident of
 	// the row.
@@ -78,6 +81,26 @@ func (r ReportRow) WatchedFrom() string {
 	}
 
 	return "Watched from " + at.Format("2 Jan")
+}
+
+// MinorNote is the row's note of incidents its figures leave out, or "".
+func (r ReportRow) MinorNote() string {
+	if r.Minor == 0 {
+		return ""
+	}
+
+	return Count(r.Minor, "minor incident", "minor incidents") + ", not counted"
+}
+
+// AnyMinor reports whether a row has incidents the figures leave out.
+func (r *Report) AnyMinor() bool {
+	for _, row := range r.Rows {
+		if row.Minor > 0 {
+			return true
+		}
+	}
+
+	return false
 }
 
 // Timed reports whether the row has incidents with a time of ours to show.
@@ -150,6 +173,10 @@ func (r ReportRow) WorstLine() string {
 
 // NoWorst is what a screen reader hears for a row with no worst day.
 func (r ReportRow) NoWorst() string {
+	if r.Incidents == 0 && r.Minor > 0 {
+		return "Only minor incidents this month"
+	}
+
 	if r.Incidents == 0 {
 		return "No incidents this month"
 	}
@@ -525,8 +552,14 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 				continue
 			}
 
-			row.Incidents++
 			first(inc.StartedAt)
+
+			if inc.Minor() {
+				row.Minor++
+				continue
+			}
+
+			row.Incidents++
 
 			if inc.Detail.AlreadyOpen {
 				row.AlreadyOpen++

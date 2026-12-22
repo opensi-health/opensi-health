@@ -5,6 +5,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/status"
 )
 
 // Reading is one service's status in the site's own words, for a reader that
@@ -35,6 +36,14 @@ type Reading struct {
 	Whose string
 	// ComingSoon is set for a service we have no source of a status for.
 	ComingSoon bool
+	// Unseen is set when the slug asked about a product that the official
+	// page leaves out and nothing of ours reaches. Name is then that
+	// product, and Answer says that its status cannot be seen.
+	Unseen bool
+	// Name is the name the answer is about.
+	Name string
+	// Status is the status the answer gives.
+	Status status.Status
 }
 
 // Listed reports whether a service is one the site lists with a status: it
@@ -45,7 +54,19 @@ func Listed(v *engine.Service) bool { return v != nil && present(v) && !noSource
 // ReadingOf is a service's reading at now. asked is the slug it was asked
 // for by, which may name an app of the provider; "" is the service itself.
 func ReadingOf(c *catalog.Catalog, v *engine.Service, asked string, now time.Time, monitoringDegraded bool) Reading {
+	// Without an address asked for, the reading is the service's own.
+	if asked != "" {
+		view, e := askedView(v, asked)
+		if e != nil {
+			return Reading{Unseen: true, Name: e.Name, Status: status.NoData, Answer: unseenAnswer(e), Detail: unseenDetail(v.Def, e)}
+		}
+
+		v = view
+	}
+
 	r := Reading{
+		Name:       v.Def.Name,
+		Status:     v.Status,
 		Answer:     answerFor(v, v.Def.Name, monitoringDegraded),
 		Detail:     answerDetail(v, now, monitoringDegraded),
 		Source:     sourceLine(v),
@@ -62,7 +83,7 @@ func ReadingOf(c *catalog.Catalog, v *engine.Service, asked string, now time.Tim
 	}
 
 	if c != nil && asked != "" {
-		if n := c.Named(asked); n != nil && n.Of == v.Def {
+		if n := c.Named(asked); n != nil && n.Of.Slug == v.Def.Slug {
 			r.Whose = namedFrom(n, v)
 		}
 	}

@@ -59,6 +59,8 @@ func parseWorkspace(body []byte, product string) (probe.OfficialState, error) {
 
 	out := probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents"}
 
+	var said []string
+
 	for _, inc := range list {
 		if !inc.open() {
 			continue
@@ -72,6 +74,9 @@ func parseWorkspace(body []byte, product string) (probe.OfficialState, error) {
 		if !ours {
 			continue
 		}
+
+		said = append(said, inc.StatusImpact)
+		out.IncidentImpact = marks(said)
 
 		if started := inc.started(); out.IncidentTitle == "" || started.After(out.IncidentStarted) {
 			out.IncidentTitle, out.IncidentStarted = workspaceTitle(inc.ExternalDesc), started
@@ -153,6 +158,13 @@ func parseGCloud(body []byte, now time.Time) (probe.OfficialState, error) {
 
 	if len(current) > 0 {
 		out.State, out.IncidentTitle, out.IncidentStarted = gcloudSummary(current)
+
+		var said []string
+		for _, inc := range current {
+			said = append(said, inc.StatusImpact)
+		}
+
+		out.IncidentImpact = marks(said)
 		out.Description = out.IncidentTitle
 	}
 
@@ -388,7 +400,10 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 
 	parts, down := 0, 0
 
-	var out probe.OfficialState
+	var (
+		out  probe.OfficialState
+		said []string
+	)
 
 	for _, it := range s.Included {
 		a := it.Attributes
@@ -403,6 +418,9 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 			if a.State == "" || strings.EqualFold(a.State, "resolved") {
 				continue
 			}
+
+			said = append(said, a.State)
+			out.IncidentImpact = marks(said)
 
 			started, _ := time.Parse(time.RFC3339, a.StartsAt)
 			if out.IncidentTitle == "" || started.After(out.IncidentStarted) {
@@ -430,7 +448,7 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 	if out.State == probe.OfficialOperational {
 		// A report the page still holds open while every part is up says
 		// nothing about the state; it is not shown as an incident.
-		out.IncidentTitle, out.IncidentStarted = "", time.Time{}
+		out.IncidentTitle, out.IncidentStarted, out.IncidentImpact = "", time.Time{}, ""
 	}
 
 	if out.IncidentTitle != "" {

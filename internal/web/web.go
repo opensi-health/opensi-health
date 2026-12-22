@@ -198,7 +198,9 @@ type Web struct {
 	suggestLimit *httpx.Limiter
 	// contributeLimit bounds the offers one visitor can send from /contribute.
 	contributeLimit *httpx.Limiter
-	apiLimit        *httpx.Limiter
+	// sent is the reports that may still be taken back.
+	sent     sentReports
+	apiLimit *httpx.Limiter
 
 	ingestSeen replayGuard
 	versions   sync.Map // asset name -> content hash
@@ -375,6 +377,8 @@ func (p *Page) AlertsBox() bool { return p.Can("alerts") || p.Can("weekly_email"
 // is taken: the waitlist with this page's service, or the hero's form.
 func (p *Page) AlertsHref() string {
 	switch {
+	case p.Can("alerts") && p.Service != "":
+		return "/alerts?service=" + p.Service
 	case p.Can("alerts"):
 		return "/alerts"
 	case p.Service != "":
@@ -815,7 +819,9 @@ func (w *Web) Register(app *gofr.App) {
 	app.GET("/rss/incidents.xml", w.rss)
 	app.GET("/rss/{slug}.xml", w.rssService)
 
+	app.GET("/report", w.reportFind)
 	app.POST("/report/{slug}", w.reportProblem)
+	app.POST("/report/{slug}/undo", w.reportUndo)
 	app.POST("/suggest", w.suggest)
 	app.GET("/contribute", w.contribute)
 	app.POST("/contribute/send", w.contributeSend)
