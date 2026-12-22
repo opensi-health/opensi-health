@@ -205,6 +205,11 @@ func parseFeed(body []byte, component string, now time.Time) (probe.OfficialStat
 		resolvedTitleRE.MatchString(strings.ToLower(newest.Title)) || resolvedBodyRE.MatchString(text)
 
 	if resolved || (!at.IsZero() && now.Sub(at) > stale) {
+		// The closing entry may be the one that says what the cause was.
+		if resolved && !maintenance && now.Sub(at) <= stale {
+			operational.ClosedSaid = feedWords(items, newest).Pack()
+		}
+
 		return operational, nil
 	}
 
@@ -220,6 +225,9 @@ func parseFeed(body []byte, component string, now time.Time) (probe.OfficialStat
 
 	title := strings.TrimSpace(spaceRE.ReplaceAllString(newest.Title, " "))
 	out := probe.OfficialState{Description: title, IncidentTitle: title, IncidentStarted: started}
+	if !maintenance {
+		out.Said = feedWords(items, newest).Pack()
+	}
 
 	// A page that files its entries under a severity is taken at its word
 	// before any keyword in the text.

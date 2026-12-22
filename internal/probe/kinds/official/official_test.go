@@ -204,6 +204,9 @@ func TestFormats(t *testing.T) {
 			}
 
 			got.Official.IncidentStarted = tc.want.IncidentStarted
+			// The page's words are tested in said_test.go.
+			got.Official.Said, got.Official.ClosedSaid = "", ""
+
 			if *got.Official != tc.want {
 				t.Errorf("state =\n %+v\nwant\n %+v", *got.Official, tc.want)
 			}
@@ -212,8 +215,15 @@ func TestFormats(t *testing.T) {
 				t.Errorf("result = %+v", got)
 			}
 
-			if hits.Load() != 1 {
-				t.Errorf("requests = %d", hits.Load())
+			// An open problem on a summary page also reads the incident list.
+			want := int64(1)
+			if (tc.format == "statuspage" || tc.format == "incidentio") && got.Official.IncidentTitle != "" &&
+				severity[got.Official.State] >= severity[probe.OfficialDegraded] {
+				want = 2
+			}
+
+			if hits.Load() != want {
+				t.Errorf("requests = %d, want %d", hits.Load(), want)
 			}
 		})
 	}

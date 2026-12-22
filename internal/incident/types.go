@@ -22,6 +22,9 @@ type Entry struct {
 	Text string    `json:"text"`
 	// Tone picks the dot colour: bad, ok, official or info.
 	Tone string `json:"tone"`
+	// Cause is the provider a line names as the cause, so that hiding the
+	// cause takes the line with it.
+	Cause string `json:"cause,omitempty"`
 }
 
 // Timeline tones.
@@ -102,6 +105,12 @@ type Detail struct {
 	// incident. The incident stays open for ResolveAfter from then; a problem
 	// that comes back clears it. Zero while the problem is there.
 	RecoveringSince time.Time `json:"recovering_since,omitzero"`
+	// Cause is the provider the service's own status page names as the
+	// cause, with its words. Mentions are sentences that name a provider and
+	// no more, and Denials the providers the page has ruled out.
+	Cause    *Cause    `json:"cause,omitempty"`
+	Mentions []Mention `json:"mentions,omitempty"`
+	Denials  []Denial  `json:"denials,omitempty"`
 }
 
 // SourceOfficial is the Source of an incident we learned of from the
@@ -276,6 +285,9 @@ const (
 	Opened   EventKind = "opened"
 	Updated  EventKind = "updated" // severity changed
 	Resolved EventKind = "resolved"
+	// Noted says that what the incident records changed and nothing else
+	// did: it is saved, and no alert is sent for it.
+	Noted EventKind = "noted"
 )
 
 // Event is emitted by the manager. Incident is a copy: receivers may keep it.

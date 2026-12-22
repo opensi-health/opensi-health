@@ -46,7 +46,7 @@
   short: Vercel AI Gateway
   product: Vercel AI Gateway
   category: gateway
-  aliases: [vercel, vercel-gateway, ai-gateway]
+  aliases: [vercel-gateway, ai-gateway]
   official: { format: statuspage, url: "https://www.vercel-status.com/api/v2/summary.json#component=AI%20Gateway", page: "https://www.vercel-status.com", owner: Vercel }
   monitors:
     - kind: llm.openai

@@ -165,6 +165,7 @@ Models on the other 19 keys are still untested.
 | The seed generates 90 days by default (`-days=30` for the spec's 30) | The 90-day strip would otherwise be two-thirds grey |
 | Raw probe rows are seeded for 2 days, rollups for the full range | 90 days of raw rows is millions of rows the pages never read |
 | `SIMULATE_INCIDENT=<slug>` forces an episode 2 minutes after boot | Makes an open incident reproducible for a demo |
+| `SIMULATE_CAUSE=<service>:<upstream>` does the same and has the service's simulated status page name the upstream as the cause | Makes a named cause reproducible: the pages, `/admin` and Hide can be tried with no real outage |
 | `SIMULATE_DEAD_KEY_OF=<slug>` makes the simulator refuse every model call of one service with HTTP 402, from six hours before the process started; its model list still answers (`Sim.DeadKey`, `sim.DeadKeySpan`). `opensi seed` and the server both read it | Stages a key without credit with no real call. The smoke server sets it for one service (`smoke/deadkey_test.go`). The name does not end in `_KEY` on purpose: the smoke runner refuses to start a server with a value in any `*_KEY` setting |
 
 ## Analytics

@@ -12,6 +12,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
@@ -54,6 +55,9 @@ type Sim struct {
 	// makes an open incident reproducible for a demo or a test.
 	Force     string
 	ForceFrom time.Time
+	// Cause is "service:upstream": from ForceFrom the service has an
+	// incident whose status page names the upstream as its cause.
+	Cause string
 	// DeadKey names a service whose key is refused from DeadFrom on: its
 	// model list still answers and every model call is HTTP 402, which is
 	// what a key without credit looks like. Unset, both come from the
@@ -61,6 +65,16 @@ type Sim struct {
 	// the process started, so that `opensi seed` and the server agree.
 	DeadKey  string
 	DeadFrom time.Time
+}
+
+// namedCause is the upstream the service's forced incident names, or "".
+func (s *Sim) namedCause(slug string) string {
+	service, upstream, _ := strings.Cut(s.Cause, ":")
+	if service != slug {
+		return ""
+	}
+
+	return upstream
 }
 
 // DeadKeyEnv is the switch the smoke test sets for one service.
@@ -147,11 +161,17 @@ func regionFactor(region string) float64 {
 // Episode returns the episode a service is in at t, or nil. At most one
 // episode starts per service per day, and none crosses midnight.
 func (s *Sim) Episode(svc *catalog.Service, t time.Time) *Episode {
-	if s.Force != "" && svc.Slug == s.Force && !s.ForceFrom.IsZero() {
+	named := s.namedCause(svc.Slug) != ""
+	if (named || s.Force != "" && svc.Slug == s.Force) && !s.ForceFrom.IsZero() {
 		e := &Episode{
 			Start: s.ForceFrom, End: s.ForceFrom.Add(40 * time.Minute), Kind: kindErrors,
 			FailProb: 0.42, LatencyX: 1.4, FlagshipOnly: true, Ack: 9 * time.Minute,
 		}
+		// A page that names a cause says so soon.
+		if named {
+			e.Ack = time.Minute
+		}
+
 		if e.active(t) || (t.After(e.Start) && t.Before(e.End.Add(10*time.Minute))) {
 			return e
 		}
@@ -343,6 +363,12 @@ func (s *Sim) official(svc *catalog.Service, at time.Time) *probe.OfficialState 
 		st.State, st.Description, st.IncidentTitle = probe.OfficialPartial, "Partial System Outage", "Elevated error rates"
 	default:
 		st.State, st.Description, st.IncidentTitle = probe.OfficialMajor, "Major System Outage", "Service unavailable"
+	}
+
+	if names := s.Catalog().CalledNames(s.namedCause(svc.Slug)); len(names) > 0 {
+		st.Said = probe.Words{Title: st.IncidentTitle, Started: ack, Updates: []probe.Said{
+			{At: ack, Text: "This is due to an ongoing " + names[0] + " outage."},
+		}}.Pack()
 	}
 
 	return st

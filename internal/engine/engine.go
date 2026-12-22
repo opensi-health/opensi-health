@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/cause"
 	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/probe"
@@ -47,6 +48,11 @@ type officialSeen struct {
 // Engine holds the live state.
 type Engine struct {
 	o Options
+
+	// stepping is held while a step applies its readings to the incidents.
+	stepping sync.Mutex
+	causes   *cause.Matcher // the cause rule for causesOf's names
+	causesOf *catalog.Catalog
 
 	mu        sync.Mutex
 	rings     map[uint32][]probe.Result
@@ -550,6 +556,9 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 	b := e.o.Config.Get()
 	c := b.Catalog
 
+	e.stepping.Lock()
+	defer e.stepping.Unlock()
+
 	e.mu.Lock()
 
 	e.lastStep = now
@@ -603,6 +612,16 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 			o.OfficialStarted = se.offSeen.state.IncidentStarted
 			o.OfficialTitle = se.offSeen.state.IncidentTitle
 			o.OfficialModel = se.offSeen.state.IncidentModel
+
+			if st := se.offSeen.state; st.IncidentTitle != "" {
+				o.Remarks = e.remarks(c, s, st.IncidentTitle, st.IncidentStarted, probe.UnpackWords(st.Said))
+			}
+		}
+
+		if se.hasOff && se.offSeen.state.ClosedSaid != "" {
+			words := probe.UnpackWords(se.offSeen.state.ClosedSaid)
+			o.ClosedTitle, o.ClosedStarted = words.Title, words.Started
+			o.ClosedRemarks = e.remarks(c, s, words.Title, words.Started, words)
 		}
 
 		if o.Fresh {
@@ -880,6 +899,10 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 	e.related(snap)
 	e.fastest(c, snap, now)
 	e.driftLeaders(snap)
+
+	// Last, from what is already in the snapshot: a link changes nothing
+	// above.
+	snap.impact = impactOf(snap, c.Links)
 
 	snap.public = snap.Public()
 	e.snap.Store(snap)

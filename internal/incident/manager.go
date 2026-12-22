@@ -79,6 +79,14 @@ type Observation struct {
 
 	// FirstRead is when we first read the service; zero when we never have.
 	FirstRead time.Time
+
+	// Remarks are what the page's words about its open incident say of other
+	// providers. ClosedRemarks are those of the incident it closed last,
+	// which ClosedTitle and ClosedStarted name.
+	Remarks       []Remark
+	ClosedRemarks []Remark
+	ClosedTitle   string
+	ClosedStarted time.Time
 }
 
 type state struct {
@@ -411,6 +419,7 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 
 	s.open, s.okSince, s.crowd, s.recover = inc, time.Time{}, false, false
 	m.note(s, o, now)
+	remark(inc, o.Remarks, now)
 
 	inc.Summary = Summarise(inc, now)
 
@@ -431,6 +440,11 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 	}
 
 	m.note(s, o, now)
+
+	noted := remark(inc, o.Remarks, now)
+	if closedIs(inc, o.ClosedTitle, o.ClosedStarted) {
+		noted = remark(inc, o.ClosedRemarks, now) || noted
+	}
 
 	if o.LongRunning && o.LongRegions != "" {
 		inc.Detail.LongRegions = o.LongRegions
@@ -533,6 +547,10 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 
 			*s = state{seenOK: true}
 		}
+	}
+
+	if noted && len(events) == 0 {
+		events = append(events, Event{Kind: Noted, At: now, Incident: clone(inc)})
 	}
 
 	// status.NoData: we know nothing, so the incident neither worsens nor heals.
@@ -909,6 +927,13 @@ func clone(i *Incident) Incident {
 	c.Detail.Regions = append([]string(nil), i.Detail.Regions...)
 	c.Detail.Timeline = append([]Entry(nil), i.Detail.Timeline...)
 	c.Detail.Series = append([]Point(nil), i.Detail.Series...)
+	c.Detail.Mentions = append([]Mention(nil), i.Detail.Mentions...)
+	c.Detail.Denials = append([]Denial(nil), i.Detail.Denials...)
+
+	if i.Detail.Cause != nil {
+		cause := *i.Detail.Cause
+		c.Detail.Cause = &cause
+	}
 
 	return c
 }

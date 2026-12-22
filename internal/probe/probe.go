@@ -84,6 +84,12 @@ type OfficialState struct {
 	LongStarted time.Time
 	LongState   string
 
+	// Said is what the page wrote about the incident named above, and
+	// ClosedSaid what it wrote about the one it closed last: a Words packed
+	// into a string (see UnpackWords), so that the state stays comparable.
+	Said       string
+	ClosedSaid string
+
 	// Restored is set on a state rebuilt at boot from what was stored. It
 	// says nothing of other products or of long-running events: only a page
 	// read now does.

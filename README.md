@@ -219,6 +219,7 @@ Each badge is an image you can copy into your own README; the snippet is on each
 [![Cloudflare status](https://opensi.health/badge/cloudflare.svg)](https://opensi.health/status/cloudflare)
 [![DigitalOcean status](https://opensi.health/badge/digitalocean.svg)](https://opensi.health/status/digitalocean)
 [![Netlify status](https://opensi.health/badge/netlify.svg)](https://opensi.health/status/netlify)
+[![Vercel status](https://opensi.health/badge/vercel.svg)](https://opensi.health/status/vercel)
 [![Supabase status](https://opensi.health/badge/supabase.svg)](https://opensi.health/status/supabase)
 [![Upstash status](https://opensi.health/badge/upstash.svg)](https://opensi.health/status/upstash)
 [![Neon status](https://opensi.health/badge/neon.svg)](https://opensi.health/status/neon)
@@ -356,13 +357,17 @@ running instance, then press **Reload config** on `/admin` or send `SIGHUP`):
         - { id: example-daily, tier: cheap, every: 24h }  # optional: this model's own interval
 ```
 
+`called: [Name, ...]` lists the names a status page may use for the service
+when it blames an incident on it; without it, the service's `name`.
+
 `official.format` is the kind of status page: `statuspage` (Atlassian),
 `incidentio`, `instatus`, `betterstack` (its `/index.json`), `rss` (RSS or
 Atom), `gworkspace` (Google's Workspace dashboard, with
 `#component=<product id>`), `gcloud` (Google Cloud's `incidents.json`, read for
 the whole cloud), `awshealth` (AWS Health's `/public/currentevents`) or
 `rhealth`. A `statuspage`, `incidentio` or `rss` page of a whole platform takes
-`whole: true`. Before adding a source, read it live
+`whole: true`. A `statuspage` or `incidentio` page read whole can leave
+components out with `exclude_components: [name, ...]`. Before adding a source, read it live
 through the prober:
 
 ```sh
@@ -382,6 +387,23 @@ running config** and shows why on `/admin`.
 4. Follow the rules in `internal/probe/probe.go`: 30-second timeout, no
    retries, time the first content token, pass only if the reply contains
    `OK`, use the shared `probe.Client`, never put a key in a URL.
+
+## Links between services
+
+Three files in `catalog/` are not lists of services. Each is read by name, and
+a file of the same name in `$CONFIG_DIR/catalog/` replaces it.
+
+| File | What it lists |
+|---|---|
+| `links.yaml` | which service uses which: `service`, `uses`, `kind`, `strength` (`whole`, `part` or `one-of-several`), `part`, `region`, `seen_in`, `source`, `said_by` (`service`, `upstream` or `partner`), `dated`, `checked`, `quote` |
+| `suppliers.yaml` | providers whose status we cannot read: `slug`, `name`, `called`, `why_no_status` |
+| `past.yaml` | past incidents in which a provider was named |
+
+A link with no source, quote or checked date, or one that names an unknown
+service, stops the boot. A link is due for a check after 90 days (a model
+provider) or 180 days (any other), and is no longer shown after twice that.
+`/admin` lists the links that are due, the causes status pages have named,
+each with a Hide button, and named providers with no link.
 
 ## Cost profiles
 

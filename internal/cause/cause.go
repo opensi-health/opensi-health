@@ -1,0 +1,238 @@
+// Package cause reads a vendor's own words about its own trouble and says
+// whether they name another provider as the cause. It imports nothing from
+// this program.
+//
+// Cause, name and trouble must sit together as one phrase: "due to an ongoing
+// AWS outage", or "due to an outage with Cloudflare". A match is dropped when
+// the clause before it denies, hedges or speaks of side effects, when the
+// sentence speaks of the past, when a longer name follows, or when two
+// providers match. Unsure means no match.
+package cause
+
+import (
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+)
+
+// Name is one name a vendor may use for a provider.
+type Name struct{ Slug, Name string }
+
+// Match is a provider and the sentence that names it. The zero Match is none.
+type Match struct{ Slug, Sentence string }
+
+// MaxSentence bounds a sentence as it is shown.
+const MaxSentence = 240
+
+const (
+	trouble = `(?:service )?(?:outage|incident|disruption|failure|degradation)`
+	fill    = `(?:(?:a|an|the|this|today's|ongoing|current|global|large|larger|wider|widespread|major|unexpected|regional|external|upstream|underlying|large-scale) ){0,5}`
+	region  = `(?: (?:us|eu|ap|ca|sa|me|af)-[a-z]+-\d)?`
+	because = `(?:caused by|due to|because of|as a result of|as a result from|following|downstream effect of|root cause (?:(?:has been |was |is )?(?:confirmed|identified|traced) (?:to|as)|was|is))`
+	our     = `(?:our (?:upstream |hosting |cloud |infrastructure |service )?provider,? |the provider )?`
+)
+
+var (
+	// What the clause before a match must not say.
+	negated = regexp.MustCompile(`(?i)\b(?:not|no|never|without|unrelated|ruled? out|rather than|nothing|unlike)\b|n't\b|n’t\b`)
+	hedged  = regexp.MustCompile(`(?i)\b(?:may|might|could|possibl[ey]|potential(?:ly)?|likely|appears?|seems?|suspect\w*|believ\w*|think|reports? of|investigating (?:whether|if)|if|mistaken|assumed)\b`)
+	// The effect is more visitors, or work put off, not a fault.
+	side   = regexp.MustCompile(`(?i)\b(?:traffic|load|demand|surge|capacity|usage|volume|maintenance|postponed|paused|moved|migrat\w*|our own)\b`)
+	impact = regexp.MustCompile(`(?i)\b(?:unavailable|down|errors?|failing|fail|impact\w*|degraded|inaccessible|issues?)\b`)
+	past   = regexp.MustCompile(`(?i)\b(?:last (?:week|month|year)|yesterday|previous(?:ly)?|earlier this|back in|in (?:January|February|March|April|May|June|July|August|September|October|November|December))\b`)
+	// What follows a name or a match and makes it something else.
+	afterBad = regexp.MustCompile(`(?i)^\s*(?:handling|response|test|drill|page|simulation|code|playbook)\b`)
+	// "GitHub Actions", "our us-east-1 cluster": a longer name, or a part
+	// of their own.
+	longer = regexp.MustCompile(`^ (?:[A-Z]\w+|connector|integration|config\w*|sdk|account|cluster|client|api key)`)
+	clause = regexp.MustCompile(`[;:]|, but | but `)
+)
+
+// Matcher knows the names of the providers. It is safe for concurrent use.
+type Matcher struct {
+	slugs    map[string]string // lower-case name → slug
+	named    *regexp.Regexp    // any name, whole words
+	phrases  [2]*regexp.Regexp // cause name trouble; cause trouble from name
+	denials  []*regexp.Regexp
+	hasNames bool
+}
+
+// New builds a matcher. The longest name wins, so "Azure OpenAI" is neither
+// Azure nor OpenAI.
+func New(names []Name) *Matcher {
+	m := &Matcher{slugs: map[string]string{}}
+
+	sorted := slices.Clone(names)
+	sort.SliceStable(sorted, func(i, j int) bool { return len(sorted[i].Name) > len(sorted[j].Name) })
+
+	var quoted []string
+
+	for _, n := range sorted {
+		key := strings.ToLower(n.Name)
+		if _, ok := m.slugs[key]; ok || key == "" {
+			continue
+		}
+
+		m.slugs[key] = n.Slug
+		quoted = append(quoted, regexp.QuoteMeta(n.Name))
+	}
+
+	if len(quoted) == 0 {
+		return m
+	}
+
+	m.hasNames = true
+	name := `(?P<name>` + strings.Join(quoted, "|") + `)(?:'s|’s)?`
+
+	m.named = regexp.MustCompile(`(?i)\b` + name + `\b`)
+	m.phrases[0] = regexp.MustCompile(`(?i)\b(?P<because>` + because + `) ` + fill + name + region + ` ` + trouble + `\b`)
+	m.phrases[1] = regexp.MustCompile(`(?i)\b(?P<because>` + because + `) ` + fill + trouble + ` (?:from|at|with|in) ` + our + name + region)
+
+	// The outright denials: "not caused by AWS", "AWS has been ruled out".
+	thing := `(?:` + trouble + `|problem|issue)`
+	m.denials = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)\b(?:not (?:caused by|due to|related to|the result of)|unrelated to|ruled out) ` +
+			fill + `(?:` + thing + ` (?:from|at|with|in) ` + our + `)?` + name + `\b`),
+		regexp.MustCompile(`(?i)\b` + name + region + `(?: ` + thing + `)? (?:has been |have been |was |is )?(?:ruled out|unrelated)\b`),
+	}
+
+	return m
+}
+
+// Sentences splits a text into its sentences, with its spaces collapsed.
+func Sentences(text string) []string {
+	text = strings.Join(strings.Fields(text), " ")
+
+	var out []string
+
+	from := 0
+
+	for i := 0; i+1 < len(text); i++ {
+		if (text[i] == '.' || text[i] == '!' || text[i] == '?') && text[i+1] == ' ' {
+			out = append(out, text[from:i+1])
+			from = i + 2
+		}
+	}
+
+	if from < len(text) {
+		out = append(out, text[from:])
+	}
+
+	return out
+}
+
+// Find is the one provider the text names as a cause, with the first sentence
+// that does. self is the slug of whoever wrote the text, which is never its
+// own cause. Two providers are none.
+func (m *Matcher) Find(text, self string) Match {
+	if !m.hasNames {
+		return Match{}
+	}
+
+	var got Match
+
+	for _, s := range Sentences(text) {
+		for i, p := range m.phrases {
+			for _, x := range p.FindAllStringSubmatchIndex(s, -1) {
+				group := func(name string) string {
+					n := p.SubexpIndex(name)
+
+					return s[x[2*n]:x[2*n+1]]
+				}
+
+				before := last(clause.Split(s[:x[0]], -1))
+				after := s[x[1]:]
+
+				switch {
+				case negated.MatchString(before), hedged.MatchString(before), side.MatchString(before),
+					past.MatchString(s), afterBad.MatchString(after):
+					continue
+				case strings.EqualFold(group("because"), "following") && !impact.MatchString(before):
+					continue
+				case i == 1 && longer.MatchString(after) && !strings.HasPrefix(after, " Services"):
+					continue
+				}
+
+				slug := m.slugs[strings.ToLower(group("name"))]
+
+				switch {
+				case slug == "" || slug == self || slug == got.Slug:
+				case got.Slug != "":
+					return Match{}
+				default:
+					got = Match{Slug: slug, Sentence: s}
+				}
+			}
+		}
+	}
+
+	return got
+}
+
+// Denies is the sentence of the text that outright denies that the provider
+// was the cause, or "".
+func (m *Matcher) Denies(text, slug string) string {
+	for _, s := range Sentences(text) {
+		for _, p := range m.denials {
+			for _, x := range p.FindAllStringSubmatchIndex(s, -1) {
+				n := p.SubexpIndex("name")
+				if m.slugs[strings.ToLower(s[x[2*n]:x[2*n+1]])] != slug {
+					continue
+				}
+
+				before := last(clause.Split(s[:x[0]], -1))
+				if !negated.MatchString(before) && !hedged.MatchString(before) {
+					return s
+				}
+			}
+		}
+	}
+
+	return ""
+}
+
+// Mentions is every provider the text names, each with the first sentence
+// that does. It says nothing of causes. self is left out.
+func (m *Matcher) Mentions(text, self string) []Match {
+	if !m.hasNames {
+		return nil
+	}
+
+	var out []Match
+
+	seen := map[string]bool{self: true}
+
+	for _, s := range Sentences(text) {
+		for _, x := range m.named.FindAllStringSubmatch(s, -1) {
+			name := x[m.named.SubexpIndex("name")]
+			slug := m.slugs[strings.ToLower(name)]
+			// In small letters a name can be an everyday word: "replicate".
+			if name != strings.ToLower(name) && slug != "" && !seen[slug] {
+				seen[slug] = true
+
+				out = append(out, Match{Slug: slug, Sentence: s})
+			}
+		}
+	}
+
+	return out
+}
+
+// Cut is a sentence as it is shown: word for word, cut at a word to
+// MaxSentence characters.
+func Cut(s string) string {
+	r := []rune(s)
+	if len(r) <= MaxSentence {
+		return s
+	}
+
+	out := string(r[:MaxSentence-1])
+	if i := strings.LastIndexByte(out, ' '); i > 0 {
+		out = out[:i]
+	}
+
+	return strings.TrimRight(out, " ,;:") + "…"
+}
+
+func last(s []string) string { return s[len(s)-1] }

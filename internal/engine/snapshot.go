@@ -39,6 +39,7 @@ type Snapshot struct {
 	Drift       []Drift // the models whose score moved most
 	Totals      Totals
 
+	impact     []Upstream // see Impact
 	bySlug     map[string]*Service
 	byIncident map[uint64]*incident.Incident
 	byMonitor  map[uint32]*Model

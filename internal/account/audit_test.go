@@ -474,8 +474,8 @@ func TestAuditLifecycle(t *testing.T) {
 		return
 	}
 
-	// Every action the package defines was driven, except the one that is
-	// wired in main (a config reload).
+	// Every action the package defines was driven, except those that are
+	// wired in main (a config reload, a hidden cause).
 	seen := map[string]bool{}
 	for _, row := range got {
 		seen[row.Action] = true
@@ -490,7 +490,7 @@ func TestAuditLifecycle(t *testing.T) {
 	}
 
 	for action := range wordings {
-		if !seen[action] && action != ActConfigReload {
+		if !seen[action] && action != ActConfigReload && action != ActCauseHidden {
 			t.Errorf("the lifecycle never recorded %q", action)
 		}
 	}
@@ -1533,6 +1533,7 @@ func TestAuditWording(t *testing.T) {
 		"A plan change from the payment provider was not applied. It failed on our side.":       row(ActPlanChanged, OutcomeError, Detail{}),
 		"The Free plan no longer includes the seat of b***@example.com. Nothing was removed.":   row(ActSeatLost, OutcomeOK, Detail{Name: "b***@example.com", Plan: "free"}),
 		"The configuration was reloaded.":                                                       row(ActConfigReload, OutcomeOK, Detail{}),
+		"A named cause was hidden from every page.":                                             row(ActCauseHidden, OutcomeOK, Detail{}),
 		"Sent a form that was not accepted. Refused: the form had expired.":                     row(ActCSRFRefused, OutcomeRefused, Detail{Reason: ReasonCSRF}),
 		"Tried to add an alert. It was refused.":                                                row(ActAlertAdd, OutcomeRefused, Detail{Reason: "a-reason-from-a-later-version"}),
 		"Something this version cannot describe (later.action).":                                row("later.action", OutcomeOK, Detail{}),

@@ -1065,6 +1065,10 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 
 	data["Open"] = open
 
+	if section == "admin" {
+		data["Causes"], data["Unlinked"], data["DueLinks"] = adminLinks(p.S, now)
+	}
+
 	// What needs a person: a stale heartbeat, refused keys, bursts and open
 	// incidents. The Operations page lists them first.
 	attention := len(open)
