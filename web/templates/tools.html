@@ -1,103 +1,113 @@
 {{define "content"}}
 {{$d := .D}}
-<main class="wrap page-main">
-<div id="directory" class="contents">
-<section class="flex max-w-col-xl flex-col gap-3">
-<h1 class="m-0 font-head text-d1 font-medium leading-display tracking-display">{{tie $d.Heading}}</h1>
-<p class="m-0 text-lg leading-relaxed text-ink-3">{{$d.Lede}}</p>
-{{with $d.Query}}{{if not $d.Matches}}<p class="notice notice-warn m-0" role="status"><span>No service matches “{{.}}”. Check the spelling, pick one from the list below, or <a href="#suggest" class="text-degraded-fg underline hover:text-degraded-fg">tell us which one is missing</a>.</span></p>{{end}}{{end}}
+<div class="wrap stack page">
+<div id="directory" class="stack lg">
+<section class="stack sm">
+<h1>{{tie $d.Heading}}</h1>
+<p class="lead">{{$d.Lede}}</p>
+{{with $d.Query}}{{if not $d.Matches}}<p class="notice notice-warn" role="status"><span>No service matches “{{.}}”. Check the spelling, pick one from the list below, or <a href="#suggest">tell us which one is missing</a>.</span></p>{{end}}{{end}}
 </section>
-{{if $d.Matches}}<section id="matches" class="flex flex-col gap-3" aria-labelledby="matches-h">
-<h2 id="matches-h" class="h2">Services that match “{{$d.Query}}”</h2>
-<div class="cols-list-wide grid gap-3">
-{{range $d.Matches}}{{template "service-row" .}}{{end}}
-</div>
+{{if $d.Matches}}<section id="matches" class="stack" aria-labelledby="matches-h">
+<h2 id="matches-h">Services that match “{{$d.Query}}”</h2>
+<ul class="rows lined">{{range $d.Matches}}<li>{{template "row-svc" .}}</li>{{end}}</ul>
 </section>{{end}}
 
-<section class="flex flex-col gap-4">
-<form method="get" action="/tools" role="search" class="m-0 flex max-w-col-md gap-2.5">
-<label for="tools-q" class="sr">Find a service</label>
-<input id="tools-q" name="q" type="search" maxlength="80" placeholder="Find a service: Cursor, Pinecone, Notion…" autocomplete="off" class="input flex-1 !bg-surface"{{with $d.Query}} value="{{.}}"{{end}}>
-<button type="submit" class="btn">Find</button>
+<div class="dir">
+<nav class="side" aria-label="Category, side menu">{{range $d.Tabs}}<a href="{{.URL}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}<span>{{.N}}</span></a>{{end}}</nav>
+<div>
+<div class="tools">
+<div role="group" aria-label="Category" class="tabs">
+{{range $d.Tabs}}<a href="{{.URL}}" class="tab" {{if .On}}aria-current="true"{{end}}>{{.Label}} <span>{{.N}}</span></a>{{end}}
+</div>
+<div class="line">
+<form class="find" method="get" action="/tools" role="search">
+{{icon "search"}}<label for="tools-q" class="sr">Find a service</label>
+<input id="tools-q" name="q" type="search" maxlength="80" placeholder="Find a service: Cursor, Pinecone, Notion…" autocomplete="off" data-find{{with $d.Query}} value="{{.}}"{{end}}>
+<button type="submit" class="btn2">Find</button>
 </form>
-<div role="group" aria-label="Category" class="tabs-scroll">
-{{range $d.Tabs}}<a href="{{.URL}}" class="chip flex-none" {{if .On}}aria-current="true"{{end}} hx-get="{{.URL}}" hx-select="#directory" hx-target="#directory" hx-swap="outerHTML" hx-push-url="true">{{.Label}}</a>{{end}}
+{{/* The filter as you type works on the whole list (static/look.js). A
+     category page holds a page of its category, so there the box is the form. */}}
+{{if $d.Groups}}<label class="check" data-js hidden><input type="checkbox" id="bad">Problems only</label>
+<div class="seg" role="group" aria-label="View" data-js hidden><label><input type="radio" name="view" id="v-list" checked>{{icon "list"}}List</label><label><input type="radio" name="view" id="v-grid">{{icon "grid"}}Grid</label></div>{{end}}
 </div>
-<div class="flex flex-wrap gap-4.5 text-meta text-sub">
-{{if $d.AnyM}}<span class="flex items-center gap-1.5"><span class="tag bg-tint text-accent-dark">M</span>Measured by us</span>{{end}}
-{{if $d.AnyA}}<span class="flex items-center gap-1.5"><span class="tag bg-tint text-sub">A</span>API checked by us</span>{{end}}
-{{if $d.AnyO}}<span class="flex items-center gap-1.5"><span class="tag bg-official-bg text-official-fg">O</span>Official status page</span>{{end}}
-{{if $d.AnyR}}<span class="flex items-center gap-1.5"><span class="tag bg-crowd-bg text-crowd-fg">R</span>User reports in the last 24 hours</span>{{end}}
+{{if $d.Groups}}<p class="small" id="count" role="status">{{count $d.Total "service" "services"}}</p>{{end}}
 </div>
-</section>
+<div class="key legend">
+{{if $d.AnyM}}<span><b class="tag">M</b>Measured by us</span>{{end}}
+{{if $d.AnyA}}<span><b class="tag">A</b>API checked by us</span>{{end}}
+{{if $d.AnyO}}<span><b class="tag">O</b>Official status page</span>{{end}}
+{{if $d.AnyR}}<span><b class="tag">R</b>User reports in the last 24 hours</span>{{end}}
+</div>
 
 {{if $d.Groups}}
-{{/* The whole directory: one section per category, its first tiles with
-     trouble first, and a link to the category's own pages. */}}
-<div id="live" class="flex flex-col gap-12"{{template "live" .}}>
+{{/* The whole directory: one section per category, trouble first. A long one
+     shows its first eight until it is asked for all: a checkbox, no script. */}}
+<div id="live"{{template "live" .}}>
 {{range $d.Groups}}
-<section id="cat-{{.Cat}}" class="flex flex-col gap-4" aria-labelledby="cat-{{.Cat}}-h">
-<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
-<h2 id="cat-{{.Cat}}-h" class="h2">{{.Name}} <span class="font-normal text-sub">{{.Total}}</span></h2>
-{{if .Bad}}<span class="pill pill-degraded">{{.Bad}} with trouble now</span>{{end}}
-</div>
-<div class="cols-list-wide grid gap-3">
-{{range .Tiles}}{{template "service-row" .}}{{end}}
-</div>
-{{if .More}}<a href="{{.URL}}" class="link self-start" hx-get="{{.URL}}" hx-select="#directory" hx-target="#directory" hx-swap="outerHTML" hx-push-url="true">See all {{.Total}} {{.Name}} →</a>{{end}}
+<section id="cat-{{.Cat}}" class="group" aria-labelledby="cat-{{.Cat}}-h">
+<div class="between"><h2 id="cat-{{.Cat}}-h">{{.Name}}</h2><span class="small" data-count>{{count .Total "service" "services"}}{{if .Bad}}, {{.Bad}} with trouble now{{end}}</span></div>
+<ul class="rows lined view">
+{{range .Tiles}}<li data-n="{{lower (print .Name " " .V.Def.Name " " .V.Def.Product " " .V.Def.Slug)}}{{range .V.Def.Also}} {{lower .Name}}{{end}}"{{if bad .Status}} data-bad{{end}}>{{template "row-svc" .}}</li>
+{{end}}</ul>
+<label class="btn2 all"><input type="checkbox" id="all-{{.Cat}}">Show all {{.Total}}<span class="sr"> in {{.Name}}</span></label>
 </section>
 {{end}}
 </div>
+<div class="empty" id="none" hidden>{{icon "search"}}<h3>No service matches</h3><p>Check the spelling, or <a href="#suggest">tell us which one is missing</a>.</p><button class="btn2" type="button">Clear</button></div>
 {{else}}
-<section id="live" class="cols-list-wide grid gap-3"{{template "live" .}}>
-{{range $d.Items}}{{template "service-row" .}}{{end}}
+<section id="live"{{template "live" .}}>
+<ul class="rows lined view">
+{{range $d.Items}}<li>{{template "row-svc" .}}</li>
+{{end}}</ul>
 </section>
-{{with $d.Pager}}<nav aria-label="Pages" class="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">
-{{if .Prev}}<a href="{{.Prev}}" rel="prev" class="btn-ghost" hx-get="{{.Prev}}" hx-select="#directory" hx-target="#directory" hx-swap="outerHTML" hx-push-url="true">← Previous</a>{{else}}<span></span>{{end}}
-<span class="flex flex-wrap items-center gap-1.5">
-{{range .Links}}<a href="{{.URL}}" class="chip !min-h-10 !px-3.5"{{if .On}} aria-current="page"{{end}} hx-get="{{.URL}}" hx-select="#directory" hx-target="#directory" hx-swap="outerHTML" hx-push-url="true"><span class="sr">Page </span>{{.Label}}</a>{{end}}
-<span class="ml-2 text-body text-sub">{{.From}}–{{.To}} of {{.Total}}</span>
+{{with $d.Pager}}<nav aria-label="Pages" class="pager">
+{{if .Prev}}<a href="{{.Prev}}" rel="prev" class="btn2">← Previous</a>{{else}}<span></span>{{end}}
+<span class="line">
+{{range .Links}}<a href="{{.URL}}"{{if .On}} aria-current="page"{{end}}><span><span class="sr">Page </span>{{.Label}}</span></a>{{end}}
+<span class="small">{{.From}}–{{.To}} of {{.Total}}</span>
 </span>
-{{if .Next}}<a href="{{.Next}}" rel="next" class="btn-ghost" hx-get="{{.Next}}" hx-select="#directory" hx-target="#directory" hx-swap="outerHTML" hx-push-url="true">Next →</a>{{else}}<span></span>{{end}}
+{{if .Next}}<a href="{{.Next}}" rel="next" class="btn2">Next →</a>{{else}}<span></span>{{end}}
 </nav>{{end}}
 {{end}}
 
-{{/* Providers with no source of a status. They are not tiles of #live: a
-     tile is a status, and #live is what is counted. */}}
-{{with $d.Soon}}<section id="coming-soon" class="flex flex-col gap-3">
-<h2 class="h2">Coming soon</h2>
-<p class="m-0 text-body text-sub">We have no status source for these yet.</p>
-<div class="cols-list-wide grid gap-3">
-{{range .}}<a href="/status/{{.Def.Slug}}" class="flex min-h-19 items-center justify-between gap-3.5 rounded-tile border border-line bg-surface px-5 py-4.5 text-ink no-underline hover:text-ink"><span class="text-lead font-medium">{{.Def.FullName}}</span><span class="pill pill-tint">Coming soon</span></a>
-{{end}}</div>
+{{/* Providers with no source of a status. They are not rows of #live: a
+     row there is a status, and #live is what is counted. */}}
+{{with $d.Soon}}<section id="coming-soon" class="stack">
+<div class="stack sm"><h2>Coming soon</h2>
+<p class="small">We have no status source for these yet.</p></div>
+<ul class="soon-list">
+{{range .}}<li><a href="/status/{{.Def.Slug}}">{{template "mark" dict "D" .Def "Size" "s"}}<span>{{.Def.FullName}}</span><span class="pill plain">Coming soon</span></a></li>
+{{end}}</ul>
 </section>{{end}}
 </div>
+</div>
+</div>
 
-<section id="suggest" class="band">
-<div class="flex flex-col gap-1.5">
-<h2 class="h2">Missing a tool you rely on?</h2>
-<p class="m-0 text-base text-ink-2">Tell us which one. We keep a list of what people ask for.</p>
+<section id="suggest" class="card pad between">
+<div class="stack sm">
+<h2>Missing a tool you rely on?</h2>
+<p class="fine">Tell us which one. We keep a list of what people ask for.</p>
 </div>
 {{if $d.Suggested}}
-<span class="pill pill-lg pill-ok" role="status">Thanks, we’ve got it</span>
+<span class="pill ok" role="status">Thanks, we’ve got it</span>
 {{else}}
-<form method="post" action="/suggest" class="m-0 flex flex-card-xl flex-wrap gap-2.5">
+<form method="post" action="/suggest" class="ask-form grow-form">
 <label for="suggest-name" class="sr">Service name</label>
-<input id="suggest-name" name="name" required maxlength="120" placeholder="Service name"{{with $d.Query}} value="{{.}}"{{end}} class="input flex-card-sm !bg-surface">
+<input id="suggest-name" name="name" required maxlength="120" placeholder="Service name"{{with $d.Query}} value="{{.}}"{{end}} class="in">
 <label for="suggest-url" class="sr">Link (optional)</label>
-<input id="suggest-url" name="url" type="url" maxlength="500" placeholder="https://… (optional)" class="input flex-card-sm !bg-surface">
+<input id="suggest-url" name="url" type="url" maxlength="500" placeholder="https://… (optional)" class="in">
 <button type="submit" class="btn">Suggest a service</button>
 </form>
 {{end}}
 </section>
 {{with $d.Checks}}
-{{/* Folded on the whole directory, where it is one chip per service. */}}
-<details id="down-checks" class="group flex flex-col gap-3"{{if $d.Cat}} open{{end}}>
-<summary class="flex min-h-11 cursor-pointer items-center gap-3 text-ink"><h2 class="title m-0">Is it down?</h2><span class="text-body text-sub">{{len .}} quick checks</span><span class="font-mono text-xl text-sub group-open:hidden" aria-hidden="true">+</span><span class="hidden font-mono text-xl text-sub group-open:inline" aria-hidden="true">−</span></summary>
-<div class="flex flex-wrap gap-2.5 pt-3">
-{{range .}}<a href="{{.URL}}" class="chip">{{.Name}}</a>{{end}}
+{{/* Folded on the whole directory, where it is one link per service. */}}
+<details id="down-checks" class="folded"{{if $d.Cat}} open{{end}}>
+<summary><h2>Is it down?</h2><span class="small">{{len .}} quick checks</span>{{icon "down"}}</summary>
+<div class="line tight">
+{{range .}}<a href="{{.URL}}" class="tab">{{.Name}}</a>{{end}}
 </div>
 </details>
 {{end}}
-</main>
+</div>
 {{end}}

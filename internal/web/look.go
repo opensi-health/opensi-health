@@ -19,7 +19,9 @@ import (
 // write its "content" with the parts of look_parts.html and with no <main> of
 // its own (the frame has it), then add its name. A page not named here keeps
 // the old frame and app.css, and works as before.
-var lookPages = map[string]bool{}
+var lookPages = map[string]bool{
+	"tools": true,
+}
 
 // lookFuncs is what those templates need from Go.
 func lookFuncs() template.FuncMap {
