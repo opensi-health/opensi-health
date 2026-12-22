@@ -494,7 +494,13 @@ func TestITDigestAndDailyEmailCount(t *testing.T) {
 
 	// The weekly email shares the cap: one sent counts, one only claimed
 	// does not.
-	for i, sub := range []uint64{7, 8} {
+	for i, mail := range []string{"w1@example.com", "w2@example.com"} {
+		if err := s.JoinNewsletter(itCtx, mail, strings.Repeat(string(rune('a'+i)), 64), at); err != nil {
+			t.Fatal(err)
+		}
+
+		sub := uint64(itCount(t, db, `SELECT id FROM newsletter_subscribers WHERE email = ?`, mail))
+
 		if won, err := s.ClaimDigest(itCtx, sub, "2026-W41", at); err != nil || !won {
 			t.Fatalf("ClaimDigest %d: %v", sub, err)
 		}
