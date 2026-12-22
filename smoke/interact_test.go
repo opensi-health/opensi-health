@@ -888,14 +888,19 @@ func TestCopyButtonWhenClipboardRefuses(t *testing.T) {
 	p.clean("/status copy button with the clipboard refused", "NotAllowedError", "permission denied", "Write permission")
 }
 
-// steadyHour waits out the end of a five-minute step. "The last hour" moves on
-// in those steps: across one, an old report can leave the count as a new one
-// joins it, and a before and after look the same.
+// steadyHour waits until no five-minute step begins or has just begun. "The
+// last hour" moves on in those steps: across one, an old report can leave the
+// count as a new one joins it, and a before and after look the same. The
+// server works its numbers out every 10 seconds, so a count read right after
+// a step may still be of the hour before it.
 func steadyHour() {
-	const step, room = 5 * time.Minute, 45 * time.Second
+	const step, settle, room = 5 * time.Minute, 15 * time.Second, 45 * time.Second
 
-	if left := step - time.Duration(time.Now().UnixNano())%step; left < room {
-		time.Sleep(left + 3*time.Second)
+	switch into := time.Duration(time.Now().UnixNano()) % step; {
+	case into < settle:
+		time.Sleep(settle - into)
+	case into > step-room:
+		time.Sleep(step - into + settle)
 	}
 }
 
