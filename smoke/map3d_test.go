@@ -71,6 +71,17 @@ func TestMap3D(t *testing.T) {
 				want = "AWS"
 
 				links3D(t, p, at+" as opened", "aws")
+
+				// Another service down at the same time shows no trouble beside
+				// it, unless one of the two names the other as the cause.
+				got := p.str(`(() => { const s = ` + o3d + `.o3d.scene, n = s.w.by.anthropic, l = n.link.find(l => l.to === "aws"), was = [n.state, l.nm];
+					n.state = "major-outage"; l.nm = false; const alone = s.stateOf(n);
+					l.nm = true; const named = s.stateOf(n);
+					[n.state, l.nm] = was; return alone + " " + named; })()`)
+				if got != "past major-outage" {
+					failf(t, "%s: beside AWS a service that is down shows %q alone and named", at, got)
+				}
+
 				p.click(at, ".o3d-view .o3d-back")
 			}
 

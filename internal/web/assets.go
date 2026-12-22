@@ -405,7 +405,7 @@ func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
 		out = append(out, "/status/"+v.Def.Slug, "/is-"+v.Def.Slug+"-down")
 
 		for _, m := range v.Models {
-			if m.Status != status.NoData || m.HasUptime {
+			if m.Status != status.NoData || m.Called24h() {
 				out = append(out, "/status/"+v.Def.Slug+"/"+m.Slug)
 			}
 		}

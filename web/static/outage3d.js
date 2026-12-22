@@ -84,7 +84,12 @@
   var P = Scene.prototype;
 
   P.setTheme = function (t) { this.theme = t; this.sprites = {}; };
-  P.stateOf = function (n) { return this.states ? this.states[n.id] || 'past' : n.state; };
+  /* Beside a chosen service no other shows its own status, unless one of the
+     two names the other as the cause: down at once is not related (I78). */
+  P.stateOf = function (n) {
+    if (this.states) return this.states[n.id] || 'past';
+    return !this.focus || n === this.focus || n.link.some(function (l) { return l.nm; }) ? n.state : 'past';
+  };
   P.claimOf = function (l) { return this.claims ? this.claims[l.from + '>' + l.to] || 'uses' : l.claim; };
   P.colorOf = function (st) {
     var t = this.theme;

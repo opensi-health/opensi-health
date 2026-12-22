@@ -68,6 +68,8 @@ alerts say now goes no further than the source behind it.
 ### Fixed
 
 - Updates and ends are read from Better Stack pages as those pages give them.
+- A model tested once a day has its own page again; the links to it from the
+  drift page led nowhere.
 
 ## v0.1.10 (2026-12-22)
 

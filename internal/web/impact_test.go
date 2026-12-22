@@ -120,7 +120,7 @@ func TestI77AndI79ACauseIsSaidInTheServicesOwnSentence(t *testing.T) {
 
 	res := affected(t, w, "aws")
 	mustHave(t, "named", res.body,
-		">AWS incident: who names it as the cause</h1>", "1 service we track says AWS caused its trouble. AWS reports no broad incident right now.",
+		">Who names AWS as the cause</h1>", "1 service we track says AWS caused its trouble. AWS reports no broad incident right now.",
 		"Say AWS caused it", "Vercel", "Compute, CDN and Firewall",
 		`<q class="vendor-quote">This is due to an ongoing AWS outage.</q>`,
 		"from Vercel’s status page, ", "UTC", `href="/incidents/`+strconv.FormatUint(id, 10)+`"`,
@@ -129,7 +129,7 @@ func TestI77AndI79ACauseIsSaidInTheServicesOwnSentence(t *testing.T) {
 	mustLack(t, "named", res.body, "What past outages showed", "is affected right now")
 
 	home := do(t, w.home, in{}).body
-	mustHave(t, "home", home, "1 service says an AWS incident affects it.", `href="/affected-by/aws"`, "See who")
+	mustHave(t, "home", home, "1 service names AWS as the cause of its trouble.", `href="/affected-by/aws"`, "See who")
 
 	for _, path := range []string{"status", "isdown"} {
 		h := w.status
@@ -167,7 +167,7 @@ func TestI79NobodyNamedSaysSoAndNothingOfTheUsers(t *testing.T) {
 	home := do(t, w.home, in{}).body
 
 	for name, body := range map[string]string{"status": page, "home": home, "feed": do(t, w.rss, in{}).body} {
-		if causedRe.MatchString(body) || strings.Contains(body, "incident affects them") || strings.Contains(body, "incident affects it") {
+		if causedRe.MatchString(body) || strings.Contains(body, "as the cause of") {
 			t.Errorf("%s: a shared bad hour is worded as a cause", name)
 		}
 	}

@@ -879,7 +879,7 @@ func (w *Web) model(ctx *gofr.Context) (any, error) {
 		}
 
 		m := v.Model(model)
-		if m == nil || (m.Status == status.NoData && !m.HasUptime) {
+		if m == nil || (m.Status == status.NoData && !m.Called24h()) {
 			return "", nil, httpx.NotFound("We have no data for that model of " + v.Def.Name + ".")
 		}
 

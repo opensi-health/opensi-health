@@ -2,7 +2,6 @@ package web
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -390,7 +389,12 @@ func (p *ImpactPage) headline(s *engine.Snapshot, u engine.Upstream, v *engine.S
 
 	switch n := len(p.Named); {
 	case n > 0:
-		p.Heading = name + " incident: who names it as the cause"
+		// "AWS incident" is said only when the provider reports one itself.
+		p.Heading = "Who names " + name + " as the cause"
+		if trouble {
+			p.Heading = name + " incident: who names it as the cause"
+		}
+
 		p.Lead = count(n, "1 service we track says "+name+" caused its trouble.", "services we track say "+name+" caused their trouble.")
 
 		// Beside what the services say goes what the provider itself says.
@@ -676,19 +680,8 @@ func impactStrip(s *engine.Snapshot) *Strip {
 		return nil
 	}
 
-	incident := article(top.Name) + " " + top.Name + " incident"
-
 	return &Strip{
-		Text: count(most, "1 service says "+incident+" affects it.", "services say "+incident+" affects them."),
+		Text: count(most, "1 service names "+top.Name+" as the cause of its trouble.", "services name "+top.Name+" as the cause of their trouble."),
 		URL:  "/affected-by/" + top.Slug,
 	}
-}
-
-// article is "a" or "an" before a provider's name, as it is said aloud.
-func article(name string) string {
-	if slices.Contains([]string{"AWS", "AWS Bedrock", "xAI"}, name) || strings.ContainsRune("AEIOU", []rune(name + "x")[0]) {
-		return "an"
-	}
-
-	return "a"
 }
