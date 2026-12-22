@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -147,6 +148,10 @@ func shownIncident(s *engine.Snapshot, inc *incident.Incident) (name, title stri
 type incidentRow struct {
 	I    *incident.Incident
 	Name string
+	// D is the service's catalog entry, for its mark. It is nil for a service
+	// that is not in the catalog any more, and for another product of the
+	// provider, which is not the service's.
+	D *catalog.Service
 }
 
 // incidentRows is the snapshot's incidents as a list names them, newest
@@ -156,21 +161,21 @@ type incidentRow struct {
 // ("Other Anthropic product"): it is on the page people read, and it is not
 // the service's.
 func incidentRows(s *engine.Snapshot) []incidentRow {
-	names := make(map[uint32]string, len(s.Services))
+	defs := make(map[uint32]*catalog.Service, len(s.Services))
 	for _, v := range s.Services {
-		names[v.Def.ID] = v.Def.FullName()
+		defs[v.Def.ID] = v.Def
 	}
 
 	out := make([]incidentRow, 0, len(s.Incidents)+len(s.Others)+len(s.LongRunning))
 
 	for _, inc := range withOthers(s.Incidents, withOthers(s.Others, s.LongRunning)) {
 		row := incidentRow{I: inc, Name: inc.ServiceName}
-		if n := names[inc.ServiceID]; n != "" {
-			row.Name = n
+		if d := defs[inc.ServiceID]; d != nil {
+			row.Name, row.D = d.FullName(), d
 		}
 
 		if l := inc.OtherLabel(); l != "" {
-			row.Name = l
+			row.Name, row.D = l, nil
 		}
 
 		out = append(out, row)

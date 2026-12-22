@@ -24,7 +24,7 @@
 </html>{{end}}
 
 {{define "head"}}<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1{{if .Look}}, viewport-fit=cover{{end}}">
 <title>{{.Title}}</title>
 {{if .Desc}}<meta name="description" content="{{.Desc}}">{{end}}
 {{if .NoIndex}}<meta name="robots" content="noindex">{{else}}<link rel="canonical" href="{{.Canonical}}">{{end}}
@@ -38,18 +38,21 @@
 <meta name="twitter:title" content="{{.Title}}">
 <meta name="twitter:image" content="{{.OG}}">
 {{if .Desc}}<meta name="twitter:description" content="{{.Desc}}">{{end}}
-<meta name="theme-color" content="#EEF3F1">
+{{if .Look}}<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1416" media="(prefers-color-scheme: dark)">
+<script src="{{asset "theme.js"}}"></script>{{else}}<meta name="theme-color" content="#EEF3F1">{{end}}
 <link rel="alternate" type="application/rss+xml" title="OpenSI Health: Super Intelligence incidents" href="{{.Base}}/rss/incidents.xml">
 <link rel="preload" href="/static/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/dmsans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{{asset "app.css"}}">
+<link rel="stylesheet" href="{{if .Look}}{{asset "look.css"}}{{else}}{{asset "app.css"}}{{end}}">
 <link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
 {{range .JSONLD}}{{.}}
 {{end}}<script src="{{asset "htmx.min.js"}}" defer></script>
 <script src="{{asset "charts.js"}}" defer></script>
 <script src="{{asset "site.js"}}" defer></script>
 <script src="{{asset "ui.js"}}" defer></script>
-{{if .Outage3D}}<link rel="stylesheet" href="{{asset "outage3d.css"}}">
+{{if .Look}}<script src="{{asset "look.js"}}" defer></script>
+{{end}}{{if .Outage3D}}<link rel="stylesheet" href="{{asset "outage3d.css"}}">
 <script src="{{asset "outage3d.js"}}" defer></script>
 {{end}}{{if .Consent}}<script src="{{asset "consent.js"}}"></script>
 {{end}}{{if .PostHogKey}}<script src="{{asset "pulse.js"}}" defer data-posthog-key="{{.PostHogKey}}" data-posthog-host="{{.PostHogHost}}" data-posthog-assets="{{.PostHogAssets}}"{{with .PostHogUI}} data-posthog-ui="{{.}}"{{end}}{{if .Viewer.SignedIn}} data-posthog-id="{{.Viewer.ID}}"{{end}}></script>{{end}}

@@ -649,6 +649,15 @@ var icons = map[string]string{
 	"sliders": `<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>`,
 	"list":    `<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>`,
 	"shield":  `<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>`,
+	"search":  `<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>`,
+	"next":    `<path d="m9.5 6 6 6-6 6"/>`,
+	"prev":    `<path d="m14.5 6-6 6 6 6"/>`,
+	"down":    `<path d="m6 9.5 6 6 6-6"/>`,
+	"grid":    `<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>`,
+	"layers":  `<ellipse cx="12" cy="6.5" rx="7.5" ry="3"/><path d="M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/><path d="M4.5 17c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/>`,
+	"alert":   `<path d="M12 4 3.5 19h17z"/><path d="M12 10v4M12 16.6v.01"/>`,
+	"flag":    `<path d="M6 20V4.5M6 5h11l-2.5 3.8L17 12.5H6"/>`,
+	"play":    `<path d="M8 5.5v13l11-6.5z"/>`,
 }
 
 // Icon is an inline SVG icon for the signed-in pages; an unknown name is none.

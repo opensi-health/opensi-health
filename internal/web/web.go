@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -262,6 +263,10 @@ func New(d Deps) (*Web, error) {
 	// Asset URLs carry a hash of the file, so a new build is never served
 	// from a browser's cache of the old one.
 	fm := funcs()
+	for name, f := range lookFuncs() {
+		fm[name] = f
+	}
+
 	fm["asset"] = func(name string) string {
 		v := w.version(name)
 		if v == "" {
@@ -271,10 +276,10 @@ func New(d Deps) (*Web, error) {
 		return "/static/" + name + "?v=" + v
 	}
 
-	shared := []string{"layout.html", "partials.html", "impact_parts.html"}
+	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html"}
 
 	for _, n := range names {
-		if n == "layout.html" || n == "partials.html" || n == "impact_parts.html" || n == "placeholder.html" {
+		if slices.Contains(shared, n) || n == "placeholder.html" {
 			continue
 		}
 
@@ -351,6 +356,10 @@ type Page struct {
 
 	// Outage3D loads the 3D view's script and styles.
 	Outage3D bool
+
+	// Look is set on a page of the new look: it loads look.css in place of
+	// app.css and stands in "look-layout" (lookPages).
+	Look bool
 
 	// Service is the slug of the one service a page is about, or "". The
 	// header's "Get alerts" carries it to the waitlist.
@@ -545,6 +554,8 @@ func (w *Web) html(name string, p *Page) ([]byte, error) {
 		entry = "shell"
 	case p.Auth:
 		entry = "auth"
+	case lookPages[name]:
+		entry, p.Look = "look-layout", true
 	}
 
 	var buf bytes.Buffer
