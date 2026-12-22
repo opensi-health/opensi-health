@@ -214,6 +214,9 @@ type OutageMonth struct {
 	URL      string // the service's uptime page for that month, if there is one
 	Count    int
 	Downtime time.Duration
+	// Timed counts the incidents Downtime is made of, Already those already
+	// open when we started watching, which have no time of ours in it.
+	Timed, Already int
 }
 
 // OutageLog is everything we hold about one service's incidents.
@@ -229,7 +232,10 @@ type OutageLog struct {
 	// LongestAsPosted is set when the longest one's duration runs from when
 	// the provider posted it to when it marked it resolved.
 	LongestAsPosted bool
-	Leads           int // seen before the official status page
+	// LongestSince is set when the longest one's duration is counted from
+	// the provider's start time.
+	LongestSince bool
+	Leads        int // seen before the official status page
 }
 
 // outagesOf collects a service's incidents. ok is false when there is neither
@@ -267,6 +273,9 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 		o.Span = fmt.Sprintf("the last %d days", watched)
 	case watched == 1:
 		o.Span = "the first day we watched"
+	case !sinceFor(s, v).IsZero() && young(sinceFor(s, v), now):
+		// No status now, and read for less than the days the site keeps.
+		o.Span = "the time since " + sinceFor(s, v).UTC().Format("2 Jan 2006")
 	default:
 		// No status now: the list holds as many days as the site keeps.
 		o.Span = fmt.Sprintf("the last %d days", engine.DaySlots)
@@ -283,9 +292,9 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 
 		o.List = append(o.List, inc)
 
-		d := inc.Duration(now)
 		if shown := inc.ShownDuration(now); shown > o.Longest {
-			o.Longest, o.LongestAsPosted = shown, inc.AsPosted()
+			o.Longest, o.LongestSince = shown, fromVendor(inc)
+			o.LongestAsPosted = inc.AsPosted() && !o.LongestSince
 		}
 
 		if LeadMinutes(inc) > 0 {
@@ -299,7 +308,13 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 		}
 
 		byMonth[key].Count++
-		byMonth[key].Downtime += d
+		// Our own span, which one already open has none of.
+		if inc.Detail.AlreadyOpen {
+			byMonth[key].Already++
+		} else {
+			byMonth[key].Downtime += inc.Duration(now)
+			byMonth[key].Timed++
+		}
 	}
 
 	sort.Sort(sort.Reverse(sort.StringSlice(order)))
@@ -384,20 +399,36 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 
 		var lede, lastA, countA string
 
+		long := len(longOf(p.S, v)) > 0
+
 		closing, tail := followed(v)
 
 		if n > 0 {
 			last := o.Last
-			when := last.StartedAt.UTC().Format("2 Jan 2006")
+			at, known := last.Began()
+			when := at.UTC().Format("2 Jan 2006")
+			lastOn := "the last on " + when
 
-			p.Desc = fmt.Sprintf("%s outages: %d %s in %s, the last on %s. %s and incident history.",
-				name, n, plural(n, "incident", "incidents"), o.Span, when, tail)
+			if !known {
+				lastOn = "the last one " + alreadyOpenNote + " on " + last.StartedAt.UTC().Format("2 Jan 2006")
+			}
+
+			p.Desc = fmt.Sprintf("%s outages: %d %s in %s, %s. %s and incident history.",
+				name, n, plural(n, "incident", "incidents"), o.Span, lastOn, tail)
 			lede = fmt.Sprintf("Every %s outage and slowdown we recorded in %s: when it started, how long it lasted, how bad it got, and whether we saw it before the official status page. %s",
 				name, o.Span, closing)
 
-			lastA = fmt.Sprintf("On %s: %s for %s.", when, strings.ToLower(last.Severity.Label()), last.DurationText(p.Now))
-			if last.Open() {
-				lastA = fmt.Sprintf("It is happening now: %s since %s, %s so far.", strings.ToLower(last.Severity.Label()), when, incident.Human(last.Duration(p.Now)))
+			severity := strings.ToLower(last.Severity.Label())
+
+			switch {
+			case apartStart(last) && last.Open():
+				lastA = fmt.Sprintf("It is happening now: %s. %s.", severity, longSince(last))
+			case apartStart(last):
+				lastA = fmt.Sprintf("%s: %s.", longSince(last), severity)
+			case last.Open():
+				lastA = fmt.Sprintf("It is happening now: %s since %s, %s so far.", severity, when, incident.Human(last.ShownDuration(p.Now)))
+			default:
+				lastA = fmt.Sprintf("On %s: %s for %s.", when, severity, last.DurationText(p.Now))
 			}
 
 			parts := make([]string, 0, len(o.Months))
@@ -421,6 +452,13 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 			countA = fmt.Sprintf("None in the %s of history we hold.", DaySpan(o.Days))
 		}
 
+		if n == 0 {
+			// There was no other incident where a long-running event is
+			// listed (I47).
+			p.Desc, lede = otherIncidents(p.Desc, long), otherIncidents(lede, long)
+			lastA, countA = otherIncidents(lastA, long), otherIncidents(countA, long)
+		}
+
 		faq := []QA{
 			{"When was the last " + name + " outage?", lastA},
 			{"How many " + name + " outages have there been?", countA},
@@ -440,7 +478,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 		}
 
 		p.D = map[string]any{
-			"Shown": shown, "Pager": pager,
+			"Shown": shown, "Pager": pager, "Long": longEventOf(v),
 			"V": v, "Log": o, "Lede": lede, "FAQ": faq, "Short": short, "Answer": answer, "Detail": detail, "Links": links,
 			"OpenAfter": incident.OpenAfter, "ResolveAfter": Span(incident.ResolveAfter),
 		}

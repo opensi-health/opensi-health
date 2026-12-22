@@ -268,12 +268,17 @@ type Payload struct {
 
 // IncidentPayload describes an incident to a webhook receiver.
 type IncidentPayload struct {
-	ID          string     `json:"id"` // a string: the ID does not fit a JSON number
-	Service     string     `json:"service"`
-	ServiceName string     `json:"service_name"`
-	Status      string     `json:"status"`
-	Severity    string     `json:"severity"`
+	ID          string `json:"id"` // a string: the ID does not fit a JSON number
+	Service     string `json:"service"`
+	ServiceName string `json:"service_name"`
+	Status      string `json:"status"`
+	Severity    string `json:"severity"`
+	// StartedAt is the provider's start of an incident that was already open
+	// when we started watching, when it gives one. FirstSeenAt is always our
+	// own first reading of it.
 	StartedAt   time.Time  `json:"started_at"`
+	FirstSeenAt time.Time  `json:"first_seen_at"`
+	AlreadyOpen bool       `json:"already_open"`
 	ResolvedAt  *time.Time `json:"resolved_at"`
 	LeadSeconds *int64     `json:"lead_seconds"`
 	Summary     string     `json:"summary"`
@@ -321,6 +326,17 @@ func startedText(inc *incident.Incident) string {
 	return at.UTC().Format(stamp)
 }
 
+// startedAt is the start a webhook gives: the one Began knows, else our first
+// reading, which the payload's already_open says not to count from.
+func startedAt(inc *incident.Incident) time.Time {
+	at, known := inc.Began()
+	if !known {
+		at = inc.StartedAt
+	}
+
+	return at.UTC()
+}
+
 // lastedText is how long the incident lasted, "" when its start is not known.
 func lastedText(inc *incident.Incident, now time.Time) string {
 	if !inc.HasDuration() {
@@ -351,7 +367,8 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 
 	p := &IncidentPayload{
 		ID: fmt.Sprint(inc.ID), Service: inc.Service, ServiceName: name, Status: inc.Current.Slug(),
-		Severity: inc.Severity.Slug(), StartedAt: inc.StartedAt.UTC(), Summary: v.Summary,
+		Severity: inc.Severity.Slug(), StartedAt: startedAt(inc), Summary: v.Summary,
+		FirstSeenAt: inc.StartedAt.UTC(), AlreadyOpen: inc.Detail.AlreadyOpen,
 		Models: inc.Detail.Models, URL: link,
 	}
 

@@ -1364,7 +1364,7 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 			day.Status = worst
 			day.Tip = fmt.Sprintf("%s · %s, %s", d.Format("2 Jan"), worst.Label(), incident.Human(total))
 			if untimed {
-				day.Tip = fmt.Sprintf("%s · %s", d.Format("2 Jan"), worst.Label())
+				day.Tip = fmt.Sprintf("%s · %s, already open when we started watching", d.Format("2 Jan"), worst.Label())
 			}
 		}
 

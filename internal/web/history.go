@@ -25,14 +25,23 @@ type history struct {
 	Days []dayBar
 }
 
-// sinceFor is the first day we watched one service: its own first day with
-// data, or the site's when we hold no data of its own.
+// sinceFor is when we first read one service, or else the start of its
+// earliest incident, and zero when we have neither. It never looks at another
+// service (I45).
 func sinceFor(s *engine.Snapshot, v *engine.Service) time.Time {
-	if days := KnownDays(v.Days); len(days) > 0 {
-		return days[0].Date
+	if !v.Since.IsZero() {
+		return v.Since
 	}
 
-	return watchedSince(s)
+	var first time.Time
+
+	for _, inc := range s.Incidents {
+		if inc.ServiceID == v.Def.ID && (first.IsZero() || inc.StartedAt.Before(first)) {
+			first = inc.StartedAt
+		}
+	}
+
+	return first
 }
 
 // unmeasured reports whether a service has a status and no day of data of
@@ -66,7 +75,9 @@ func historyOf(s *engine.Snapshot, v *engine.Service, now time.Time) *history {
 		return nil
 	}
 
-	return &history{ID: "status-by-day", What: "Status by day", Days: statusDays(v, s.Incidents, sinceFor(s, v), now)}
+	bars := markLongDays(statusDays(v, s.Incidents, sinceFor(s, v), now), longOf(s, v), now)
+
+	return &history{ID: "status-by-day", What: "Status by day", Days: bars}
 }
 
 // statusDays is one bar for each day from since to today, at most the days
@@ -98,8 +109,9 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 		next := d.Add(24 * time.Hour)
 
 		var (
-			worst status.Status
-			total time.Duration
+			worst   status.Status
+			total   time.Duration
+			already bool
 		)
 
 		for _, inc := range incs {
@@ -127,6 +139,8 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 
 			worst = status.Worst(worst, inc.Severity)
 			total += end.Sub(start)
+			// One we did not see start has no time of ours to show.
+			already = already || inc.Detail.AlreadyOpen
 		}
 
 		bar := dayBar{Date: d, Status: status.Operational, Tip: d.Format("2 Jan") + ": " + none}
@@ -139,6 +153,10 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 
 			bar.Status = worst
 			bar.Tip = d.Format("2 Jan") + ": " + strings.ToLower(worst.Label()) + " " + long + from
+
+			if already {
+				bar.Tip = d.Format("2 Jan") + ": " + strings.ToLower(worst.Label()) + ", " + alreadyOpenNote
+			}
 		}
 
 		out = append(out, bar)

@@ -44,3 +44,26 @@ func TestAnAlertForAnIncidentAlreadyOpenUsesTheProvidersStart(t *testing.T) {
 		}
 	}
 }
+
+// I46: a webhook gives the provider's start as started_at, and says that our
+// own reading is only when we first saw it.
+func TestI46TheWebhookGivesTheProvidersStart(t *testing.T) {
+	ev := event(incident.Opened, status.Major)
+	vendor := t0.Add(-200 * 24 * time.Hour)
+	ev.Incident.Detail = incident.Detail{Source: incident.SourceOfficial, AlreadyOpen: true, VendorStarted: vendor}
+
+	m, err := incidentMessage(ev, incLink, "https://health.example", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{
+		`"started_at":"` + vendor.UTC().Format(time.RFC3339Nano) + `"`,
+		`"first_seen_at":"` + ev.Incident.StartedAt.UTC().Format(time.RFC3339Nano) + `"`,
+		`"already_open":true`,
+	} {
+		if !strings.Contains(string(m.Payload), want) {
+			t.Errorf("payload lacks %s: %s", want, m.Payload)
+		}
+	}
+}

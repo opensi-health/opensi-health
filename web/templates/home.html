@@ -275,6 +275,11 @@
 {{range .Down}}{{template "service-chip" .}}{{end}}
 </div>{{if .DownMore}}<a id="down-more" href="/tools" class="link self-start">{{.DownMore}} more with a problem now →</a>{{end}}{{end}}
 {{if .Earlier}}<p id="earlier" class="m-0 flex flex-wrap items-center gap-x-2.5 text-body text-sub"><span>Had an incident today:</span>{{range .Earlier}}<a href="{{.URL}}" class="tap no-underline">{{.Name}} · {{.Ago}}</a>{{end}}</p>{{end}}
+{{if .Long}}<section id="regional" class="flex flex-col gap-2 pt-3" aria-labelledby="regional-title">
+<h3 id="regional-title" class="title-lg">Long-running regional events</h3>
+<p class="m-0 text-body text-sub">{{.Note}}</p>
+{{range .Long}}<a href="{{.URL}}" class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 border-t border-line-soft py-3 text-ink no-underline"><span class="font-medium">{{.Service}}</span><span class="min-w-0 break-words">{{.Title}}</span><span class="text-sm text-sub">{{.Since}}</span></a>
+{{end}}</section>{{end}}
 {{if .Watched}}<div id="watched" class="flex flex-col gap-4 pt-3">
 <div class="flex flex-col gap-1">
 <h3 class="title-lg">{{.Heading}}</h3>

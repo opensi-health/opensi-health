@@ -440,8 +440,10 @@ func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
 		}
 	}
 
-	for _, inc := range s.Incidents {
-		out = append(out, incidentPath(inc))
+	for _, list := range [][]*incident.Incident{s.Incidents, s.LongRunning} {
+		for _, inc := range list {
+			out = append(out, incidentPath(inc))
+		}
 	}
 
 	// The incident list shows the past incidents a page at a time.
@@ -772,10 +774,11 @@ func (w *Web) feed(ctx *gofr.Context, path, title, link, desc string, only *uint
 			break
 		}
 
-		// Another product's incident is listed on the pages, and is not
-		// sent to those who follow this service's incidents.
+		// Another product's incident and a long-running regional event are
+		// listed on the pages, and are not sent to those who follow this
+		// service's incidents.
 		inc := row.I
-		if (only != nil && inc.ServiceID != *only) || inc.Detail.Other != "" {
+		if (only != nil && inc.ServiceID != *only) || inc.Detail.Other != "" || inc.Detail.LongRunning {
 			continue
 		}
 

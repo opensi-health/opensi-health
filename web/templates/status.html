@@ -29,6 +29,8 @@
      have a reading. The headline is the worse of the two. */}}
 {{with $d.Verdict}}{{if .Text}}<p id="verdict" class="notice {{if .Agree}}notice-ok{{else}}notice-warn{{end}} m-0" role="status">{{.Text}}</p>{{end}}{{end}}
 
+{{with $d.Long}}{{template "long-notice" .}}{{end}}
+
 {{with $v.Open}}
 <a href="/incidents/{{.ID}}" class="notice notice-warn no-underline hover:text-degraded-fg"><span class="font-medium">Ongoing incident:</span> {{summary . $.Now}}<span class="underline">Details →</span></a>
 {{end}}
@@ -87,7 +89,7 @@
 <section id="by-hour" class="frame gap-4.5">
 <div class="flex flex-wrap items-baseline justify-between gap-3">
 <h2 class="h2">Problems by hour · last 24 hours</h2>
-<span class="text-body text-sub">{{if .Any}}{{.Total}} with a problem{{else}}No problem in the last 24 hours{{end}}</span>
+<span class="text-body text-sub">{{if .Any}}{{.Total}} with a problem{{else}}{{.Quiet}}{{end}}</span>
 </div>
 <div class="flex gap-3">
 <div class="flex h-40 w-13 flex-none flex-col justify-between whitespace-nowrap pb-1 font-mono text-xs text-sub"><span>60 min</span><span>30 min</span><span>0 min</span></div>
@@ -103,6 +105,7 @@
 </div>
 <div class="flex justify-between pl-16 text-meta text-sub">{{range .Ticks}}<span>{{.}}</span>{{end}}</div>
 <p class="m-0 text-meta text-sub">Each point is one hour: the minutes of it in which an incident was open. Times are UTC.</p>
+{{with .NoData}}<p class="m-0 text-meta text-sub">{{.}}</p>{{end}}
 </section>
 {{end}}
 

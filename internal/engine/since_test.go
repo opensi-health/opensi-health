@@ -401,7 +401,7 @@ func TestTheDayTipGivesNoDurationForAnIncidentAlreadyOpen(t *testing.T) {
 		Detail: incident.Detail{Source: incident.SourceOfficial, AlreadyOpen: true}}})
 
 	days := f.eng.Build(sinceStart.Add(2 * time.Hour)).Service("acme").Days
-	if got := days[len(days)-1].Tip; got != "22 Dec · Degraded" {
+	if got := days[len(days)-1].Tip; got != "22 Dec · Degraded, already open when we started watching" {
 		t.Errorf("tip = %q", got)
 	}
 }

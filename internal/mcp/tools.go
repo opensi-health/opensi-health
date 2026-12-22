@@ -172,19 +172,29 @@ type ServiceOut struct {
 	Whose       string       `json:"whose,omitempty"`
 	OfficialURL string       `json:"official_page_url,omitempty"`
 	Open        *IncidentOut `json:"open_incident,omitempty"`
+	// LongRunning is the open long-running regional event: not counted in
+	// Status.
+	LongRunning *IncidentOut `json:"long_running_event,omitempty"`
 	URL         string       `json:"url"`
 	Sample      bool         `json:"sample_data,omitempty"`
 }
 
 // IncidentOut is an incident as the tools return it.
 type IncidentOut struct {
-	ID         uint64     `json:"id"`
-	Service    string     `json:"service"`
-	Name       string     `json:"name"`
-	Severity   string     `json:"severity"`
-	Open       bool       `json:"open"`
-	StartedAt  time.Time  `json:"started_at"`
-	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
+	ID       uint64 `json:"id"`
+	Service  string `json:"service"`
+	Name     string `json:"name"`
+	Severity string `json:"severity"`
+	Open     bool   `json:"open"`
+	// StartedAt is the provider's start of an incident that was already open
+	// when we started watching (or of a long-running event), when it gives
+	// one. FirstSeenAt is always our own first reading of it.
+	StartedAt   time.Time  `json:"started_at"`
+	FirstSeenAt time.Time  `json:"first_seen_at"`
+	AlreadyOpen bool       `json:"already_open"`
+	LongRunning bool       `json:"long_running,omitempty"`
+	LongRegions string     `json:"long_regions,omitempty"`
+	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
 	// From is "official status page" for an incident we learned of from the
 	// provider's page, "our checks" for one our checks found first.
 	From        string `json:"from"`
@@ -234,6 +244,10 @@ func (s *Server) serviceOut(snap *engine.Snapshot, v *engine.Service, asked stri
 		Answer: r.Answer, Source: r.Source, URL: s.BaseURL + "/status/" + v.Def.Slug, Sample: v.Sample,
 	}
 
+	if v.LongRunning != nil {
+		out.LongRunning = ptr(s.incidentOut(snap, v.LongRunning, now))
+	}
+
 	if !full {
 		return out
 	}
@@ -267,9 +281,16 @@ func (s *Server) serviceOut(snap *engine.Snapshot, v *engine.Service, asked stri
 }
 
 func (s *Server) incidentOut(snap *engine.Snapshot, inc *incident.Incident, now time.Time) IncidentOut {
+	started, known := inc.Began()
+	if !known {
+		started = inc.StartedAt
+	}
+
 	out := IncidentOut{
+		FirstSeenAt: inc.StartedAt, AlreadyOpen: inc.Detail.AlreadyOpen,
+		LongRunning: inc.Detail.LongRunning, LongRegions: inc.Detail.LongRegions,
 		ID: inc.ID, Service: inc.Service, Name: inc.ServiceName, Severity: inc.Severity.Slug(), Open: inc.Open(),
-		StartedAt: inc.StartedAt, From: "our checks", Summary: web.Summary(inc, now),
+		StartedAt: started, From: "our checks", Summary: web.Summary(inc, now),
 		URL: fmt.Sprintf("%s/incidents/%d", s.BaseURL, inc.ID), Sample: inc.Detail.Sample,
 	}
 
@@ -331,7 +352,12 @@ func (s *Server) listServices(raw json.RawMessage) toolResult {
 
 		o := s.serviceOut(snap, v, "", false)
 		list = append(list, o)
-		fmt.Fprintf(&b, "- %s (%s): %s, %s.\n", o.Name, o.Slug, o.Answer, o.Source)
+		also := ""
+		if v.LongRunning != nil {
+			also = " Also a long-running regional event, not counted as down."
+		}
+
+		fmt.Fprintf(&b, "- %s (%s): %s, %s.%s\n", o.Name, o.Slug, o.Answer, o.Source, also)
 	}
 
 	verb := "have"
@@ -429,6 +455,20 @@ func (s *Server) getStatus(raw json.RawMessage) toolResult {
 
 	if o.Open != nil {
 		b.WriteString("\nOpen incident: " + o.Open.Summary + " " + o.Open.URL + "\n")
+	}
+
+	if l := v.LongRunning; l != nil {
+		title := v.LongRunningMsg
+		if title == "" {
+			title = l.Detail.OfficialTitle
+		}
+
+		since := "already open when we started watching on " + l.StartedAt.UTC().Format("2006-01-02")
+		if at, known := l.Began(); known {
+			since = "open since " + at.UTC().Format("2006-01-02")
+		}
+
+		fmt.Fprintf(&b, "\nLong-running regional event, not counted as down: %s, %s. %s\n", title, since, o.LongRunning.URL)
 	}
 
 	b.WriteString("\nPage: " + o.URL + "\n")
@@ -534,8 +574,15 @@ func (s *Server) getIncidents(raw json.RawMessage) toolResult {
 			}
 		}
 
-		fmt.Fprintf(&b, "- %s, %s, started %s, %s, %s: %s %s\n", o.Name, inc.Severity.Label(),
-			o.StartedAt.Format("2006-01-02 15:04 UTC"), state, from, o.Summary, o.URL)
+		started := "started " + o.StartedAt.Format("2006-01-02 15:04 UTC")
+		if _, known := inc.Began(); !known {
+			started = "already open when we started watching on " + o.FirstSeenAt.UTC().Format("2006-01-02")
+		} else if inc.Detail.AlreadyOpen {
+			started += " (the provider's time; already open when we started watching)"
+		}
+
+		fmt.Fprintf(&b, "- %s, %s, %s, %s, %s: %s %s\n", o.Name, inc.Severity.Label(),
+			started, state, from, o.Summary, o.URL)
 	}
 
 	whose := "any service"

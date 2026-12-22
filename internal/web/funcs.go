@@ -239,7 +239,7 @@ func SuccessChart(inc *incident.Incident, now time.Time) IncidentChart {
 
 	// The series of an incident opened from the official page is a step
 	// drawn from the page's status, not a success rate: there is no chart.
-	if len(s) < 2 || inc.FromOfficial() {
+	if len(s) < 2 || inc.FromOfficial() || apartStart(inc) {
 		return IncidentChart{}
 	}
 
@@ -322,9 +322,22 @@ func IncidentMeta(inc *incident.Incident, now time.Time) string {
 		parts = append(parts, fmt.Sprintf("%d regions", n))
 	}
 
-	if inc.Open() {
-		parts = append(parts, "ongoing", incident.Human(inc.Duration(now))+" so far")
-	} else {
+	switch {
+	case apartStart(inc):
+		// Counted from the provider's start, when it gives one.
+		state := "resolved"
+		if inc.Open() {
+			state = "ongoing"
+		}
+
+		parts = append(parts, state)
+
+		if fromVendor(inc) {
+			parts = append(parts, incident.Human(inc.ShownDuration(now))+" "+sinceVendor)
+		}
+	case inc.Open():
+		parts = append(parts, "ongoing", incident.Human(inc.ShownDuration(now))+" so far")
+	default:
 		parts = append(parts, "resolved in "+inc.DurationText(now))
 	}
 
@@ -408,6 +421,8 @@ func funcs() template.FuncMap {
 		"lead":         LeadMinutes,
 		"leadNote":     LeadNote,
 		"rowLine":      RowLine,
+		"openSince":    openSince,
+		"longDays":     func() int { return int(incident.LongRunningAfter / (24 * time.Hour)) },
 		"incMeta":      IncidentMeta,
 		"summary":      Summary,
 		"incTitle":     incident.Title,

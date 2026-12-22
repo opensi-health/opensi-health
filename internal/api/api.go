@@ -120,6 +120,9 @@ type ServiceJSON struct {
 	URL                 string         `json:"url"`
 	Models              []ModelJSON    `json:"models,omitempty"`
 	Incidents           []IncidentJSON `json:"recent_incidents,omitempty"`
+	// LongRunning is the open long-running regional event. It sets no status
+	// and no figure of the service's, and is not among the recent incidents.
+	LongRunning *IncidentJSON `json:"long_running_event,omitempty"`
 }
 
 // ModelJSON is one probed model.
@@ -138,10 +141,17 @@ type ModelJSON struct {
 
 // IncidentJSON is an incident as the API returns it.
 type IncidentJSON struct {
-	ID                 uint64     `json:"id"`
-	Service            string     `json:"service"`
-	Severity           string     `json:"severity"`
+	ID       uint64 `json:"id"`
+	Service  string `json:"service"`
+	Severity string `json:"severity"`
+	// StartedAt is the provider's start of an incident that was already open
+	// when we started watching (or of a long-running event), when it gives
+	// one. FirstSeenAt is always our own first reading of it.
 	StartedAt          time.Time  `json:"started_at"`
+	FirstSeenAt        time.Time  `json:"first_seen_at"`
+	AlreadyOpen        bool       `json:"already_open"`
+	LongRunning        bool       `json:"long_running,omitempty"`
+	LongRegions        string     `json:"long_regions,omitempty"`
 	ResolvedAt         *time.Time `json:"resolved_at,omitempty"`
 	OfficialStartedAt  *time.Time `json:"official_started_at,omitempty"`
 	LeadSeconds        *int64     `json:"lead_seconds,omitempty"`
@@ -223,6 +233,10 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 		out.OpenInc = ptr(v.Open.ID)
 	}
 
+	if v.LongRunning != nil {
+		out.LongRunning = ptr(a.incidentJSON(v.LongRunning))
+	}
+
 	if !full {
 		return out
 	}
@@ -260,8 +274,15 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 }
 
 func (a *API) incidentJSON(inc *incident.Incident) IncidentJSON {
+	started, known := inc.Began()
+	if !known {
+		started = inc.StartedAt
+	}
+
 	out := IncidentJSON{
-		ID: inc.ID, Service: inc.Service, Severity: inc.Severity.Slug(), StartedAt: inc.StartedAt, Summary: a.summary(inc),
+		ID: inc.ID, Service: inc.Service, Severity: inc.Severity.Slug(), StartedAt: started, Summary: a.summary(inc),
+		FirstSeenAt: inc.StartedAt, AlreadyOpen: inc.Detail.AlreadyOpen,
+		LongRunning: inc.Detail.LongRunning, LongRegions: inc.Detail.LongRegions,
 		MinSuccess: inc.Detail.MinSuccess, PeakReportsPerHour: inc.Detail.PeakReports, Sample: inc.Detail.Sample,
 		OtherProduct: inc.Detail.Other != "", URL: fmt.Sprintf("%s/incidents/%d", a.BaseURL, inc.ID),
 	}

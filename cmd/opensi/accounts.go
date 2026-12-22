@@ -634,6 +634,12 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 			Official: inc.FromOfficial(), Model: inc.Detail.Model, ByPage: inc.Detail.ByPage,
 		}
 
+		// Already open when we started watching: the start is the provider's.
+		if inc.Detail.AlreadyOpen {
+			at, _ := inc.Began()
+			line.Started, line.AlreadyOpen, line.FirstSeen = at, true, inc.StartedAt
+		}
+
 		if line.Official {
 			line.Title = inc.Detail.OfficialTitle
 		}

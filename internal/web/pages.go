@@ -150,6 +150,12 @@ func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 
 	h.Sub = sub
 
+	// Long-running regional events are counted apart, never as a problem.
+	long := ""
+	if n := len(longEvents(s)); n > 0 {
+		long = " · " + Count(n, "long-running regional event", "long-running regional events")
+	}
+
 	switch {
 	case t.Bad() == 0:
 		h.Title = "All systems operational"
@@ -166,9 +172,11 @@ func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 		// The title names what is down: the line under it does not say it
 		// again, only how long when it is one open incident.
 		if v := t.Worst; len(down) == 1 && v != nil && v.Open != nil {
-			h.Sub += " · for " + incident.Human(v.Open.Duration(now))
+			h.Sub += " · " + heroSince(v.Open, now)
 		}
 	}
+
+	h.Sub += long
 
 	// The worst service gives the card its colour and its incident link.
 	// The line does not name it: the title or the list above already does.
@@ -181,6 +189,21 @@ func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 	}
 
 	return h
+}
+
+// heroSince says how long the one open incident of the hero has run, or,
+// for one already open, since when by the provider's word.
+func heroSince(inc *incident.Incident, now time.Time) string {
+	at, known := inc.Began()
+
+	switch {
+	case !known:
+		return alreadyOpenNote
+	case inc.Detail.AlreadyOpen:
+		return "open since " + listDay(at, now)
+	}
+
+	return "for " + incident.Human(inc.ShownDuration(now))
 }
 
 // homeQuestions leaves out the question about a part of the site that is not
@@ -313,7 +336,8 @@ func homeIncidents(all []incidentRow) []incidentRow {
 
 	for _, open := range []bool{true, false} {
 		for _, row := range all {
-			if row.I.Open() == open && len(out) < 5 {
+			// An open long-running event has a section of its own on the board.
+			if row.I.Open() == open && len(out) < 5 && !(open && row.I.Detail.LongRunning) {
 				out = append(out, row)
 			}
 		}
@@ -352,6 +376,10 @@ func young(since, now time.Time) bool {
 // noIncidents is what an empty incident list says: since when, while that is
 // less than the 90 days it will later cover.
 func noIncidents(since, now time.Time) string {
+	if since.IsZero() {
+		return "No incidents since we started watching."
+	}
+
 	if young(since, now) {
 		return "No incidents since we started watching on " + since.UTC().Format("2 Jan 2006") + "."
 	}
@@ -724,7 +752,8 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 
 		// An empty incident list covers the time we have watched this
 		// service, and so does its history card.
-		p.D.(map[string]any)["NoIncidents"] = noIncidents(sinceFor(p.S, v), p.Now)
+		p.D.(map[string]any)["NoIncidents"] = otherIncidents(noIncidents(sinceFor(p.S, v), p.Now), len(longOf(p.S, v)) > 0)
+		p.D.(map[string]any)["Long"] = longEventOf(v)
 		p.D.(map[string]any)["History"] = historyOf(p.S, v, p.Now)
 
 		// A related service gets a comparison link only when both have
@@ -1383,7 +1412,17 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 
 		// The legend explains a tag only when a tile on the page carries
 		// it.
-		tiles := troubleFirst(tilesOf(items, p.Now, nil))
+		// A tile says of a long-running regional event, which is not part
+		// of its status.
+		notes := map[string]string{}
+
+		for _, v := range items {
+			if v.LongRunning != nil {
+				notes[v.Def.Slug] = "Long-running regional event"
+			}
+		}
+
+		tiles := troubleFirst(tilesOf(items, p.Now, notes))
 		for _, t := range tiles {
 			v := t.V
 
@@ -1648,10 +1687,12 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 		rows := incidentRows(p.S)
 		p.Desc = incidentsLead("Super Intelligence (AI)", period, rows)
 
-		var open, past []incidentRow
+		var open, long, past []incidentRow
 
 		for _, row := range rows {
-			if row.I.Open() {
+			if row.I.Open() && row.I.Detail.LongRunning {
+				long = append(long, row)
+			} else if row.I.Open() {
 				open = append(open, row)
 			} else {
 				past = append(past, row)
@@ -1670,7 +1711,7 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 		}
 
 		p.crumbs(Crumb{"Incidents", "/incidents"})
-		p.D = map[string]any{"Pager": pager, "Open": open, "Past": past, "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading}
+		p.D = map[string]any{"Long": long, "Pager": pager, "Open": open, "Past": past, "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading}
 
 		return "incidents", p, nil
 	})
@@ -1714,7 +1755,7 @@ func incidentsLead(subject, period string, rows []incidentRow) string {
 func incidentData(inc *incident.Incident, now time.Time, share string) map[string]any {
 	d := map[string]any{
 		"I": inc, "Title": incident.Title(inc), "Chart": SuccessChart(inc, now), "Lead": LeadMinutes(inc), "LeadNote": LeadNote(inc),
-		"Duration": incident.Human(inc.ShownDuration(now)), "MinSuccess": fmt.Sprintf("%.0f%%", inc.Detail.MinSuccess*100),
+		"Duration": shownDuration(inc, now), "FromVendor": fromVendor(inc), "Started": startedLine(inc), "MinSuccess": fmt.Sprintf("%.0f%%", inc.Detail.MinSuccess*100),
 		"HasSuccess": !inc.FromOfficial() && len(inc.Detail.Series) > 0 && inc.Detail.MinSuccess < 1,
 		"Share":      share, "Official": inc.FromOfficial(), "MultiDay": multiDay(inc, now),
 	}
@@ -1724,6 +1765,16 @@ func incidentData(inc *incident.Incident, now time.Time, share string) map[strin
 	}
 
 	return d
+}
+
+// shownDuration is the Duration tile of an incident's page, "" when its
+// start is not known.
+func shownDuration(inc *incident.Incident, now time.Time) string {
+	if !inc.HasDuration() {
+		return ""
+	}
+
+	return incident.Human(inc.ShownDuration(now))
 }
 
 // incidentDesc ends an incident's summary, as of now, with where it comes from.
@@ -1769,8 +1820,16 @@ func (w *Web) incident(ctx *gofr.Context) (any, error) {
 		}
 
 		name, title := shownIncident(p.S, inc)
-		p.Title = titled(fmt.Sprintf("%s, %s", title, inc.StartedAt.UTC().Format("2 Jan 2006")),
-			fmt.Sprintf("%s, %s", title, inc.StartedAt.UTC().Format("2 Jan")))
+		// The title's date is the incident's start, as far as we can say.
+		at, known := inc.Began()
+		on := ""
+
+		if !known {
+			at, on = inc.StartedAt, "already open "
+		}
+
+		p.Title = titled(fmt.Sprintf("%s, %s%s", title, on, at.UTC().Format("2 Jan 2006")),
+			fmt.Sprintf("%s, %s%s", title, on, at.UTC().Format("2 Jan")))
 		p.Desc = incidentDesc(inc, p.Now)
 		p.Nav = "incidents"
 		p.Live, p.LiveURL = inc.Open(), "/incidents/"+raw
