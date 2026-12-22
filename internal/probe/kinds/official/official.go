@@ -140,7 +140,7 @@ func parse(format string, body []byte, component string, now time.Time) (probe.O
 	case "rhealth":
 		return parseRHealth(body)
 	case "betterstack":
-		return parseBetterStack(body)
+		return parseBetterStack(body, now)
 	}
 
 	return probe.OfficialState{}, errFormat

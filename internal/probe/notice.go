@@ -32,6 +32,16 @@ type Notice struct {
 	Model string `json:"model,omitempty"`
 	// Updates is what the page wrote about it, oldest first.
 	Updates []Said `json:"updates,omitempty"`
+	// Earlier are the stretches before the page closed it and opened it
+	// again, and Since when the latest one began.
+	Earlier []Span    `json:"earlier,omitempty"`
+	Since   time.Time `json:"since,omitzero"`
+}
+
+// Span is one stretch of an incident.
+type Span struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
 }
 
 // Ended is an incident the page says is over, by the page's own end time.
@@ -44,6 +54,9 @@ type Ended struct {
 	ImpactStart time.Time `json:"impact_start,omitzero"`
 	ImpactEnd   time.Time `json:"impact_end,omitzero"`
 	Updates     []Said    `json:"updates,omitempty"`
+	// Earlier and Since are as in Notice.
+	Earlier []Span    `json:"earlier,omitempty"`
+	Since   time.Time `json:"since,omitzero"`
 }
 
 // keyMark starts an ID made by NoticeKey.

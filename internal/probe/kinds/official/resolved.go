@@ -31,6 +31,7 @@ type closing struct {
 	n     probe.Notice // as the summary last listed it
 	reads int          // readings since it first appeared
 	said  []probe.Said // what the page wrote about it
+	began time.Time    // the start the list gives
 	tries int          // readings that asked for its end
 
 	found  bool
@@ -134,7 +135,16 @@ func (p *prober) resolve(ctx context.Context, m *catalog.Monitor, target string,
 
 		if body != nil {
 			if words := saidIn(body, n.Title, n.Started, true); words.Pack() != "" {
-				c.said = probe.UnpackWords(words.Pack()).Updates
+				c.said, c.began = probe.UnpackWords(words.Pack()).Updates, words.Started
+			}
+		}
+
+		// The list may date the first update before the summary's start.
+		if !c.began.IsZero() && (n.Started.IsZero() || c.began.Before(n.Started)) {
+			open[i].Started = c.began
+
+			if n.Title == state.IncidentTitle {
+				state.IncidentStarted = c.began
 			}
 		}
 
@@ -157,10 +167,10 @@ func (p *prober) resolve(ctx context.Context, m *catalog.Monitor, target string,
 		}
 
 		if !c.found && body != nil {
-			if begin, end, impact, ok := resolvedNotice(body, c.n); ok {
-				c.found = true
-				c.ended = probe.Ended{ID: id, Title: c.n.Title, Started: begin, End: end, ImpactStart: impact.from, ImpactEnd: impact.to}
-				words := saidIn(body, c.n.Title, begin, false)
+			if e, ok := resolvedNotice(body, c.n); ok {
+				c.found, c.ended = true, e
+				c.ended.ID, c.ended.Title = id, c.n.Title
+				words := saidIn(body, c.n.Title, e.Started, false)
 				c.closed, c.ended.Updates, c.left = words.Pack(), words.Updates, listRepeats
 			}
 		}
@@ -191,95 +201,98 @@ func (p *prober) resolve(ctx context.Context, m *catalog.Monitor, target string,
 	}
 }
 
-// resolvedNotice is resolvedIn for an incident of the summary's list: by the
+// resolvedNotice is closedIn for an incident of the summary's list: by the
 // page's own id where both give one, else by title and start.
-func resolvedNotice(body []byte, n probe.Notice) (begin, end time.Time, impact impactSpan, ok bool) {
+func resolvedNotice(body []byte, n probe.Notice) (probe.Ended, bool) {
 	if !probe.MadeKey(n.ID) {
-		var doc struct {
-			Incidents []map[string]json.RawMessage `json:"incidents"`
-		}
-
-		if json.Unmarshal(body, &doc) != nil {
-			return time.Time{}, time.Time{}, impactSpan{}, false
-		}
-
-		id, _ := json.Marshal(n.ID)
-
-		for _, inc := range doc.Incidents {
-			if string(inc["id"]) != string(id) {
-				continue
-			}
-
-			var name string
-
-			_ = json.Unmarshal(inc["name"], &name)
-			one, _ := json.Marshal(map[string]any{"incidents": []any{inc}})
-
-			return resolvedIn(one, name, time.Time{})
+		if e, listed, ok := closedIn(body, func(i incident) bool { return i.ID == n.ID }); listed {
+			return e, ok
 		}
 	}
 
-	return resolvedIn(body, n.Title, n.Started)
+	e, _, ok := closedIn(body, sameNotice(n.Title, n.Started))
+
+	return e, ok
+}
+
+// sameNotice finds an incident by its title and, where one is known, start.
+func sameNotice(title string, started time.Time) func(incident) bool {
+	return func(i incident) bool {
+		// A whole platform's title may open with the components' names.
+		return (i.Name == title || strings.HasSuffix(title, ": "+i.Name)) && (started.IsZero() || i.beganAt(started))
+	}
 }
 
 // resolvedIn finds, in a page's incident list, the closed incident of that
-// title that began at started, and returns when the page says it began and
-// ended, and the window of impact its resolved or postmortem updates state,
-// if any (impactWindow). An entry whose end is not after its start is not
-// believed: a page's times are typed by people and some cannot be true.
+// title that began at started, and returns when it began and ended, and the
+// window of impact its updates state.
 func resolvedIn(body []byte, title string, started time.Time) (begin, end time.Time, impact impactSpan, ok bool) {
+	e, _, ok := closedIn(body, sameNotice(title, started))
+
+	return e.Started, e.End, impactSpan{e.ImpactStart, e.ImpactEnd}, ok
+}
+
+// closedIn finds the newest closed incident of a page's list that is the one
+// asked for: when it began and ended by its updates (incident.ended), and the
+// window of impact its resolved or postmortem updates state, if any
+// (impactWindow). listed says that the list holds it, open or closed. One
+// whose end cannot be told is not ok.
+func closedIn(body []byte, is func(incident) bool) (out probe.Ended, listed, ok bool) {
 	var doc struct {
 		Incidents []struct {
 			incident
 			ResolvedAt string `json:"resolved_at"`
-			Updates    []struct {
-				Status string `json:"status"`
-				Body   string `json:"body"`
-			} `json:"incident_updates"`
 		} `json:"incidents"`
 	}
 
 	if json.Unmarshal(body, &doc) != nil {
-		return time.Time{}, time.Time{}, impactSpan{}, false
+		return out, false, false
 	}
 
 	for _, inc := range doc.Incidents {
-		// A whole platform's title may open with the components' names.
-		if (inc.Name != title && !strings.HasSuffix(title, ": "+inc.Name)) || inc.open() {
+		if !is(inc.incident) {
 			continue
 		}
 
-		from := inc.started()
+		listed = true
 
-		to, err := time.Parse(time.RFC3339, inc.ResolvedAt)
-		if err != nil || from.IsZero() || !to.After(from) {
+		if inc.open() {
 			continue
 		}
 
-		if !started.IsZero() && (from.Sub(started) > sameStart || started.Sub(from) > sameStart) {
+		spans, known := inc.ended(inc.ResolvedAt)
+		if !known {
 			continue
 		}
+
+		last := len(spans) - 1
 
 		// The list is newest first; without a start to match, the newest.
-		if !ok || from.After(begin) {
-			begin, end, ok = from, to.UTC(), true
-			impact = impactSpan{}
+		if ok && !spans[0].From.After(out.Started) {
+			continue
+		}
 
-			// Only what the provider said once the incident was over: an
-			// earlier update may name a window it was still looking into.
-			for _, u := range inc.Updates {
-				if s := strings.ToLower(u.Status); s != "resolved" && s != "postmortem" {
-					continue
-				}
+		ok = true
+		out = probe.Ended{ID: inc.ID, Title: inc.Name, Started: spans[0].From, End: spans[last].To}
 
-				if a, b, found := impactWindow(plain(u.Body), from, end); found {
-					impact = impactSpan{a, b}
+		if last > 0 {
+			out.Earlier, out.Since = spans[:last], spans[last].From
+		}
 
-					break
-				}
+		// Only what the provider said once the incident was over: an
+		// earlier update may name a window it was still looking into.
+		for _, u := range inc.Updates {
+			if s := strings.ToLower(u.Status); s != "resolved" && s != "postmortem" {
+				continue
+			}
+
+			if a, b, found := impactWindow(plain(u.Body), out.Started, out.End); found {
+				out.ImpactStart, out.ImpactEnd = a, b
+
+				break
 			}
 		}
 	}
 
-	return begin, end, impact, ok
+	return out, listed, ok
 }

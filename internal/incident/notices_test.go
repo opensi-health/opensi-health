@@ -332,3 +332,29 @@ func TestI101APartAddedToATitleIsNotARename(t *testing.T) {
 		t.Errorf("title %q:\n%s", inc.Detail.OfficialTitle, story(inc))
 	}
 }
+
+// A close and a reopening that fell between two of our readings, or before
+// the first, are taken from the page's own updates, and not counted.
+func TestI106ThePagesOwnStretchesAreCounted(t *testing.T) {
+	earlier, since := []probe.Span{{From: at(-300), To: at(-240)}}, at(-5)
+
+	for _, open := range []bool{true, false} {
+		m := NewManager()
+		m.Observe(read(status.Operational), at(-2))
+
+		a := note("a", "Errors", probe.OfficialDegraded, at(-300))
+		if open {
+			a.Earlier, a.Since = earlier, since
+		}
+
+		run(m, 0, 1, read(status.Degraded, a))
+
+		o := read(status.Operational)
+		o.Ended = []EndedNotice{{Ended: probe.Ended{ID: "a", Title: "Errors", Started: at(-300), End: at(30), Earlier: earlier, Since: since}}}
+
+		done := only(t, m.Observe(o, at(31)), Resolved)
+		if len(done) != 1 || done[0].Duration(at(40)) != 95*time.Minute || done[0].DurationText(at(40)) != "2 periods, 1 h 35 min in all" {
+			t.Errorf("open %v: %+v", open, done)
+		}
+	}
+}

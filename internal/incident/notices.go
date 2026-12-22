@@ -160,7 +160,7 @@ func endedFor(inc *Incident, list []EndedNotice, now time.Time) (EndedNotice, bo
 	for _, e := range list {
 		same := inc.Detail.VendorID != "" && e.ID == inc.Detail.VendorID ||
 			(inc.Detail.VendorID == "" || probe.MadeKey(e.ID)) && sameStarts(inc.Detail.VendorStarted, e.Started)
-		if same && e.End.After(inc.periodStart()) && !e.End.After(now.Add(endSlack)) {
+		if from := inc.periodStart(); same && (e.End.After(from) || !e.Since.IsZero() && e.Since.Before(from)) && !e.End.After(now.Add(endSlack)) {
 			return e, true
 		}
 	}
@@ -324,7 +324,13 @@ func (m *Manager) openNotice(set *noticeSet, base *state, p *pending, o Observat
 			set.closed = slices.Delete(set.closed, i, i+1)
 			set.tracks = append(set.tracks, &state{open: inc, bad: OpenAfter, firstBad: p.firstBad})
 
-			return reopen(inc, sev, p.firstBad, now)
+			ev := reopen(inc, sev, p.firstBad, now)
+			if stretches(inc, n.Earlier, n.Since) {
+				inc.Summary = Summarise(inc, now)
+				ev.Incident = clone(inc)
+			}
+
+			return ev
 		}
 	}
 
@@ -346,6 +352,11 @@ func (m *Manager) openNotice(set *noticeSet, base *state, p *pending, o Observat
 	ev := m.open(t, o, now)
 	t.open.Detail.VendorID, t.open.Detail.VendorName = n.ID, titled(n.Name)
 	t.open.Detail.Parts = slices.Clone(n.Parts)
+
+	if stretches(t.open, n.Earlier, n.Since) {
+		t.open.Summary = Summarise(t.open, now)
+	}
+
 	ev.Incident = clone(t.open)
 	set.tracks = append(set.tracks, t)
 
@@ -368,6 +379,29 @@ func reopen(inc *Incident, sev status.Status, from, now time.Time) Event {
 
 	// Whoever was told that it was over is told that it is not.
 	return Event{Kind: Updated, Reopened: true, At: now, Incident: clone(inc)}
+}
+
+// stretches takes over what the page's own updates say of when an incident was
+// closed and opened again, which is truer than our readings of it.
+func stretches(inc *Incident, earlier []probe.Span, since time.Time) bool {
+	if len(earlier) == 0 || since.IsZero() {
+		return false
+	}
+
+	list := make([]Period, 0, len(earlier))
+	for _, s := range earlier {
+		list = append(list, Period{From: s.From.UTC(), To: s.To.UTC()})
+	}
+
+	if inc.Detail.ReopenedAt.Equal(since) && slices.EqualFunc(inc.Detail.Periods, list, func(a, b Period) bool {
+		return a.From.Equal(b.From) && a.To.Equal(b.To)
+	}) {
+		return false
+	}
+
+	inc.Detail.Periods, inc.Detail.ReopenedAt = list, since.UTC()
+
+	return true
 }
 
 // follow brings an open incident up to what its notice says now.
@@ -411,6 +445,7 @@ func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Po
 		inc.Detail.Parts, changed = parts, true
 	}
 
+	changed = stretches(inc, n.Earlier, n.Since) || changed
 	noted := changed
 	o.OfficialBad, o.OfficialImpact = true, n.Impact
 	marked := mark(inc, o)
@@ -499,6 +534,12 @@ func (m *Manager) gone(set *noticeSet, t *state, o Observation, others bool, pt 
 		inc.Detail.DurationSource = DurationRead
 	} else {
 		remark(inc, end.Remarks, now)
+		stretches(inc, end.Earlier, end.Since)
+
+		// Its last updates may say that it began earlier than its first did.
+		if at := end.Started; !at.IsZero() && (inc.Detail.VendorStarted.IsZero() || at.Before(inc.Detail.VendorStarted)) {
+			inc.Detail.VendorStarted = at.UTC()
+		}
 
 		inc.ResolvedAt = end.End.UTC()
 		inc.Detail.OfficialResolvedAt = inc.ResolvedAt

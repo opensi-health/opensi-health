@@ -69,6 +69,7 @@ type incident struct {
 	Affected []struct {
 		Name string `json:"name"`
 	} `json:"affected_components"`
+	Updates []update `json:"incident_updates"`
 }
 
 func (i incident) open() bool {
@@ -80,14 +81,40 @@ func (i incident) open() bool {
 	return true
 }
 
+// started is when the page says the incident began: the start it gives, or
+// its first update where that is dated earlier. People type these times, and
+// a start after the first update cannot be one.
 func (i incident) started() time.Time {
+	var out time.Time
+
 	for _, s := range []string{i.StartedAt, i.CreatedAt} {
 		if t, err := time.Parse(time.RFC3339, s); err == nil {
-			return t.UTC()
+			out = t.UTC()
+
+			break
 		}
 	}
 
-	return time.Time{}
+	for _, u := range i.Updates {
+		if at := u.at(); !at.IsZero() && (out.IsZero() || at.Before(out)) {
+			out = at
+		}
+	}
+
+	return out
+}
+
+// beganAt reports whether a start read before is one the page gives for it.
+func (i incident) beganAt(at time.Time) bool {
+	near := func(t time.Time) bool { return t.Sub(at).Abs() <= sameStart }
+
+	for _, s := range []string{i.StartedAt, i.CreatedAt} {
+		if t, err := time.Parse(time.RFC3339, s); err == nil && near(t) {
+			return true
+		}
+	}
+
+	return near(i.started())
 }
 
 func (i incident) touches(component string) bool {
@@ -187,6 +214,8 @@ func (i incident) notice(sc scope, title string) probe.Notice {
 	if title != i.Name {
 		n.Name = i.Name
 	}
+
+	n.Earlier, n.Since = i.stretches()
 
 	if sc.perModel || sc.perRoute {
 		n.Model = modelOf(i.Name)

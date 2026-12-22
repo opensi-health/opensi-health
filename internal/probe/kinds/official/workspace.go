@@ -2,6 +2,7 @@ package official
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -436,51 +437,191 @@ func parseRHealth(body []byte) (probe.OfficialState, error) {
 	return out, nil
 }
 
+// betterItem is one object of a Better Stack page: a part, a report or an
+// update of a report.
+type betterItem struct {
+	ID         string `json:"id"`
+	Type       string `json:"type"`
+	Attributes struct {
+		// The fields of a status_update.
+		Message     string `json:"message"`
+		PublishedAt string `json:"published_at"`
+		Affected    []struct {
+			ID     json.RawMessage `json:"status_page_resource_id"`
+			Status string          `json:"status"`
+		} `json:"affected_resources"`
+
+		// The fields of a status_report.
+		Title    string `json:"title"`
+		StartsAt string `json:"starts_at"`
+		EndsAt   string `json:"ends_at"`
+		State    string `json:"aggregate_state"`
+
+		Status string `json:"status"`
+	} `json:"attributes"`
+	// A report names its updates here; an update does not name its report.
+	Relationships struct {
+		Updates struct {
+			Data []struct {
+				ID string `json:"id"`
+			} `json:"data"`
+		} `json:"status_updates"`
+	} `json:"relationships"`
+}
+
+func (it betterItem) published() time.Time {
+	at, _ := time.Parse(time.RFC3339, it.Attributes.PublishedAt)
+
+	return at.UTC()
+}
+
+// betterReport is a report with its updates, oldest first.
+type betterReport struct {
+	betterItem
+	updates []betterItem
+}
+
+// started is the start the page gives, or the first update where that is
+// earlier.
+func (r betterReport) started() time.Time {
+	var out time.Time
+	if at, err := time.Parse(time.RFC3339, r.Attributes.StartsAt); err == nil {
+		out = at.UTC()
+	}
+
+	if len(r.updates) > 0 {
+		if at := r.updates[0].published(); !at.IsZero() && (out.IsZero() || at.Before(out)) {
+			out = at
+		}
+	}
+
+	return out
+}
+
+func (r betterReport) said() []probe.Said {
+	var out []probe.Said
+
+	for _, u := range r.updates {
+		out = append(out, probe.Said{At: u.published(), Text: strings.TrimSpace(plain(u.Attributes.Message))})
+	}
+
+	return out
+}
+
+// marks are the moments at which the updates leave every part they name
+// resolved, or leave one that is not.
+func (r betterReport) marks() []mark {
+	var out []mark
+
+	parts := map[string]bool{} // resolved, by part
+
+	for _, u := range r.updates {
+		if len(u.Attributes.Affected) == 0 || u.published().IsZero() {
+			continue
+		}
+
+		for _, a := range u.Attributes.Affected {
+			parts[strings.Trim(string(a.ID), `"`)] = strings.EqualFold(a.Status, "resolved")
+		}
+
+		over := true
+		for _, ok := range parts {
+			over = over && ok
+		}
+
+		out = append(out, mark{u.published(), over})
+	}
+
+	return ordered(out)
+}
+
+func (r betterReport) notice() probe.Notice {
+	state := strings.ToLower(r.Attributes.State)
+	n := probe.Notice{
+		ID: r.ID, Title: strings.TrimSpace(r.Attributes.Title), Started: r.started(),
+		Status: state, Impact: markOf(state), Updates: r.said(),
+	}
+
+	switch state {
+	case "degraded":
+		n.State = probe.OfficialDegraded
+	case "downtime":
+		n.State = probe.OfficialPartial
+	}
+
+	if spans, open := spansOf(n.Started, r.marks()); open && len(spans) > 1 {
+		last := len(spans) - 1
+		n.Earlier, n.Since = spans[:last], spans[last].From
+	}
+
+	if n.ID == "" {
+		n.ID = probe.NoticeKey(n.Title, n.Started)
+	}
+
+	return n
+}
+
+// ended is a closed report. ends_at is null on most: the end is then the
+// update that left its parts resolved, and where no update says so there is
+// none to give.
+func (r betterReport) ended(now time.Time) (probe.Ended, bool) {
+	out := probe.Ended{ID: r.ID, Title: strings.TrimSpace(r.Attributes.Title), Started: r.started(), Updates: r.said()}
+
+	spans, open := spansOf(out.Started, r.marks())
+	last := len(spans) - 1
+
+	if open {
+		end, err := time.Parse(time.RFC3339, r.Attributes.EndsAt)
+		if err != nil || !end.After(spans[last].From) {
+			return out, false
+		}
+
+		spans[last].To = end.UTC()
+	}
+
+	out.End = spans[last].To
+	if last > 0 {
+		out.Earlier, out.Since = spans[:last], spans[last].From
+	}
+
+	return out, r.ID != "" && !out.Started.IsZero() && now.Sub(out.End) <= endedRecently
+}
+
 // parseBetterStack reads a Better Stack status page's /index.json. Its RSS
 // feed says an incident is over only in free text ("operations have
 // resumed"), so the JSON is read instead: the page's own aggregate state, and
 // the status reports that are not resolved. A part down is a partial outage
 // unless every part is down.
-func parseBetterStack(body []byte) (probe.OfficialState, error) {
+func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 	var s struct {
 		Data *struct {
 			Attributes struct {
 				State string `json:"aggregate_state"`
 			} `json:"attributes"`
 		} `json:"data"`
-		Included []struct {
-			ID         string `json:"id"`
-			Type       string `json:"type"`
-			Attributes struct {
-				// The fields of a status_update.
-				Message     string      `json:"message"`
-				PublishedAt string      `json:"published_at"`
-				ReportID    json.Number `json:"status_report_id"`
-
-				Title      string `json:"title"`
-				ReportType string `json:"report_type"`
-				StartsAt   string `json:"starts_at"`
-				State      string `json:"aggregate_state"`
-				Status     string `json:"status"`
-				Name       string `json:"public_name"`
-			} `json:"attributes"`
-		} `json:"included"`
+		Included []betterItem `json:"included"`
 	}
 
 	if err := json.Unmarshal(body, &s); err != nil || s.Data == nil || s.Data.Attributes.State == "" {
 		return probe.OfficialState{}, errFormat
 	}
 
+	updates := map[string]betterItem{}
+
+	for _, it := range s.Included {
+		if it.Type == "status_update" {
+			updates[it.ID] = it
+		}
+	}
+
 	parts, down := 0, 0
 
 	var (
-		out  probe.OfficialState
-		said []string
-	)
-
-	var (
-		newest  string // the id of the report that is the incident
+		out     probe.OfficialState
+		said    []string
 		notices []probe.Notice
+		ended   []probe.Ended
+		newest  *probe.Notice // the report that is shown
 	)
 
 	for _, it := range s.Included {
@@ -493,19 +634,39 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 				down++
 			}
 		case "status_report":
-			if a.State == "" || strings.EqualFold(a.State, "resolved") || probe.TestTitle(a.Title) {
+			if a.State == "" || probe.TestTitle(a.Title) {
+				continue
+			}
+
+			r := betterReport{betterItem: it}
+
+			for _, u := range it.Relationships.Updates.Data {
+				if x, ok := updates[u.ID]; ok {
+					r.updates = append(r.updates, x)
+				}
+			}
+
+			slices.SortStableFunc(r.updates, func(a, b betterItem) int { return a.published().Compare(b.published()) })
+
+			if strings.EqualFold(a.State, "resolved") {
+				if e, ok := r.ended(now); ok {
+					ended = append(ended, e)
+				}
+
 				continue
 			}
 
 			said = append(said, a.State)
 			out.IncidentImpact = marks(said)
 
-			started, _ := time.Parse(time.RFC3339, a.StartsAt)
-			notices = append(notices, betterNotice(it.ID, strings.TrimSpace(a.Title), started, a.State))
+			n := r.notice()
+			// Maintenance is no incident.
+			if !strings.EqualFold(a.State, "maintenance") {
+				notices = append(notices, n)
+			}
 
-			if out.IncidentTitle == "" || started.After(out.IncidentStarted) {
-				out.IncidentTitle, out.IncidentStarted = strings.TrimSpace(a.Title), started.UTC()
-				newest = it.ID
+			if newest == nil || n.Started.After(newest.Started) {
+				newest = &n
 			}
 		}
 	}
@@ -526,61 +687,18 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 		out.State, out.Description = probe.OfficialUnknown, s.Data.Attributes.State
 	}
 
+	// A report the page still holds open while every part is up says nothing
+	// about the state, and opens no incident; one that is open stays open.
 	if out.State == probe.OfficialOperational {
-		// A report the page still holds open while every part is up says
-		// nothing about the state; it is not shown as an incident.
-		out.IncidentTitle, out.IncidentStarted, out.IncidentImpact = "", time.Time{}, ""
-		notices = nil
+		newest, out.IncidentImpact = nil, ""
 	}
 
-	for i := range notices {
-		for _, it := range s.Included {
-			a := it.Attributes
-			if it.Type == "status_update" && a.ReportID.String() == notices[i].ID {
-				at, _ := time.Parse(time.RFC3339, a.PublishedAt)
-				notices[i].Updates = append(notices[i].Updates, probe.Said{At: at.UTC(), Text: strings.TrimSpace(plain(a.Message))})
-			}
-		}
+	out.Listed, out.Notices, out.Ended = true, probe.PackNotices(notices), probe.PackEnded(ended)
 
-		if notices[i].ID == "" {
-			notices[i].ID = probe.NoticeKey(notices[i].Title, notices[i].Started)
-		}
-	}
-
-	out.Listed, out.Notices = true, probe.PackNotices(notices)
-
-	if out.IncidentTitle != "" {
-		out.Description = out.IncidentTitle
-
-		words := probe.Words{Title: out.IncidentTitle, Started: out.IncidentStarted}
-
-		for _, it := range s.Included {
-			a := it.Attributes
-			if it.Type == "status_update" && newest != "" && a.ReportID.String() == newest {
-				at, _ := time.Parse(time.RFC3339, a.PublishedAt)
-				words.Updates = append(words.Updates, probe.Said{At: at.UTC(), Text: strings.TrimSpace(plain(a.Message))})
-			}
-		}
-
-		out.Said = words.Pack()
+	if newest != nil {
+		out.IncidentTitle, out.IncidentStarted, out.Description = newest.Title, newest.Started, newest.Title
+		out.Said = probe.Words{Title: newest.Title, Started: newest.Started, Updates: newest.Updates}.Pack()
 	}
 
 	return out, nil
-}
-
-// betterNotice is one open report of a Better Stack page.
-func betterNotice(id, title string, started time.Time, state string) probe.Notice {
-	n := probe.Notice{ID: id, Title: title, Status: strings.ToLower(state), Impact: markOf(state)}
-	if !started.IsZero() {
-		n.Started = started.UTC()
-	}
-
-	switch strings.ToLower(state) {
-	case "degraded":
-		n.State = probe.OfficialDegraded
-	case "downtime":
-		n.State = probe.OfficialPartial
-	}
-
-	return n
 }
