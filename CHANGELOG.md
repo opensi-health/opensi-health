@@ -16,7 +16,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
   every provider. A service's page shows what it runs on, and the home page
   has one line when a cause is named. A cause is never inferred: with no such
   sentence the page says that nobody we track has said so. How it is read is
-  on the methodology page.
+  on the methodology page. `/map` and each provider's page draw the links in
+  a 3D view you can turn and search, with the proof for each link beside it.
+  Without a script they are plain lists.
 - **The same for programs:** `GET /api/v1/impact`, `GET /api/v1/impact/{slug}`,
   `uses` and `used_by` on a service, and the MCP tool `get_impact`. An alert
   gains one line, and the webhook a `vendor_statement`, when the service's own

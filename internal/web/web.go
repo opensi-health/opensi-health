@@ -349,6 +349,9 @@ type Page struct {
 	HasReports, HasFastest bool
 	ReportsHref            string // the newest report; set with HasReports
 
+	// Outage3D loads the 3D view's script and styles.
+	Outage3D bool
+
 	// Service is the slug of the one service a page is about, or "". The
 	// header's "Get alerts" carries it to the waitlist.
 	Service string

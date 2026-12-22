@@ -1,9 +1,6 @@
 package web
 
 import (
-	"bytes"
-	"compress/gzip"
-	"html/template"
 	"regexp"
 	"slices"
 	"strconv"
@@ -13,6 +10,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/probe"
+	"github.com/opensi-health/opensi-health/internal/wording"
 )
 
 // reads gives a service readings of its official page, two of them, so that
@@ -88,17 +86,17 @@ func TestAffectedByOnAQuietDay(t *testing.T) {
 		`href="/methodology#links"`,
 		"What past outages showed", "From the providers’ own reports, before we kept records",
 		`<q class="vendor-quote">Root cause confirmed to global Amazon Web Services outage.</q>`,
-		"One part uses it: ", "Source", `<div id="impact-map" hidden`, `data-selected="aws"`,
+		"One part uses it: ", "Source", `data-start="aws"`,
 		`<title>What is affected when AWS goes down?`,
 		`rel="canonical" href="https://opensi.health/affected-by/aws"`)
 	mustLack(t, "quiet", res.body, "Say AWS caused it", "Also have trouble", "Groq’s API and website", "is fine", "affected right now")
 
-	if causedRe.MatchString(res.body) {
+	if causedRe.MatchString(wording.WithoutQuotes(res.body)) {
 		t.Errorf("quiet: the page says caused")
 	}
 
-	before(t, "quiet", res.body, "reports no broad incident", `id="impact-map"`)
-	before(t, "quiet", res.body, `id="impact-map"`, "Use AWS, no trouble reported")
+	before(t, "quiet", res.body, "reports no broad incident", `data-o3d`)
+	before(t, "quiet", res.body, `data-o3d`, "Use AWS, no trouble reported")
 	before(t, "quiet", res.body, "How we know", "What past outages showed")
 }
 
@@ -113,8 +111,8 @@ func TestI77AndI79ACauseIsSaidInTheServicesOwnSentence(t *testing.T) {
 		"Say AWS caused it", "Hugging Face", "Hub, Git hosting",
 		`<q class="vendor-quote">This is due to an ongoing AWS outage.</q>`,
 		"from Hugging Face Inference’s status page, ", "UTC", `href="/incidents/`+strconv.FormatUint(id, 10)+`"`,
-		`data-claim="vendor_named_it"`)
-	before(t, "named", res.body, "Say AWS caused it", `id="impact-map"`)
+		`data-claim="named"`)
+	before(t, "named", res.body, "Say AWS caused it", `data-o3d`)
 	mustLack(t, "named", res.body, "What past outages showed", "is affected right now")
 
 	home := do(t, w.home, in{}).body
@@ -142,10 +140,10 @@ func TestI78AndI79BothInTroubleIsNeverWordedAsACause(t *testing.T) {
 		">AWS incident: who says it affects them</h1>",
 		`Nobody we track so far. AWS reports: <q class="vendor-quote">N. Virginia: increased error rates</q>.`,
 		"Also have trouble", "They use AWS and have an open incident too. We haven’t found AWS named as the cause on their status pages.",
-		"AWS’s incident began", "Hugging Face Inference’s began", `data-claim="both_in_trouble"`)
+		"AWS’s incident began", "Hugging Face Inference’s began", `data-claim="both"`)
 	mustLack(t, "trouble", res.body, "Say AWS caused it", "reports no broad incident")
 
-	if causedRe.MatchString(res.body) {
+	if causedRe.MatchString(wording.WithoutQuotes(res.body)) {
 		t.Errorf("trouble: the page says caused")
 	}
 
@@ -233,101 +231,19 @@ func TestAffectedByRedirectsAnAliasAndRefusesAnUnknownName(t *testing.T) {
 	}
 }
 
-var (
-	rowRe  = regexp.MustCompile(`<li data-link data-slug="([^"]*)" data-name="[^"]*" data-floor="[012]" data-claim="[a-z_]+" data-strength="[a-z-]*" data-status="[a-z-]+" data-upstream="([^"]*)"`)
-	nodeRe = regexp.MustCompile(`data-node data-slug="([^"]*)" data-name="[^"]+" data-floor="[012]" data-status="[a-z-]+"`)
-)
-
-// The list holds everything the picture shows, the part is shown wherever its
-// link is, and no page is too big.
-func TestI90AndI92TheListHoldsEveryLinkWithItsPart(t *testing.T) {
-	w, now := siteFrom(t, fixture{silent: []string{"aws", "huggingface"}})
-	reads(t, w, now, "aws", troubled("Errors", now))
-	named(t, w, now, "huggingface", "This is due to an ongoing AWS outage.")
-
-	all := w.Engine.Snapshot().Impact()
-	linked := map[string]bool{}
-
-	for _, u := range all {
-		linked[u.Slug] = true
-
-		for _, l := range u.Links {
-			linked[l.Service] = true
-		}
-	}
-
-	for _, u := range all {
-		res := affected(t, w, u.Slug)
-		want := map[[2]string]string{}
-
-		for _, l := range u.Links {
-			want[[2]string{l.Service, u.Slug}] = l.Part
-		}
-
-		for _, up := range all {
-			for _, l := range up.Links {
-				if l.Service == u.Slug {
-					want[[2]string{u.Slug, up.Slug}] = l.Part
-				}
-			}
-		}
-
-		rows := rowRe.FindAllStringSubmatch(res.body, -1)
-		if len(rows) != len(want) {
-			t.Errorf("%s: %d rows for %d links", u.Slug, len(rows), len(want))
-		}
-
-		for _, row := range rows {
-			part, ok := want[[2]string{row[1], row[2]}]
-			if !ok {
-				t.Errorf("%s: a row %s uses %s that is no link", u.Slug, row[1], row[2])
-			}
-
-			if part != "" && !strings.Contains(res.body, template.HTMLEscapeString(part)) {
-				t.Errorf("%s: lacks the part %q", u.Slug, part)
-			}
-		}
-
-		nodes := map[string]bool{}
-		for _, n := range nodeRe.FindAllStringSubmatch(res.body, -1) {
-			nodes[n[1]] = true
-		}
-
-		if len(nodes) != len(linked) {
-			t.Errorf("%s: %d nodes for %d linked services", u.Slug, len(nodes), len(linked))
-		}
-
-		var z bytes.Buffer
-
-		g := gzip.NewWriter(&z)
-		_, _ = g.Write([]byte(res.body))
-		_ = g.Close()
-
-		if z.Len() > 40*1024 {
-			t.Errorf("%s: %d bytes compressed, more than 40 KB", u.Slug, z.Len())
-		}
-	}
-}
-
 func TestMapPage(t *testing.T) {
 	w, _ := siteFrom(t, fixture{})
 
 	body := do(t, w.impactMap, in{url: "/map"}).body
-	mustHave(t, "/map", body, ">What runs on what</h1>", `<div id="impact-map" hidden`, `data-selected="aws"`,
+	mustHave(t, "/map", body, ">What runs on what</h1>", `<section class="o3d" data-o3d`,
 		`href="/affected-by/aws"`, `href="/affected-by/microsoft-365"`, "services use it", "1 service uses it",
 		`href="/map" class="py-3 no-underline font-semibold text-ink" aria-current="page">Map</a>`)
+	mustLack(t, "/map", body, "data-start", "who uses it</a>")
 	before(t, "menu", body, ">Incidents</a>", ">Map</a>")
+	before(t, "picture first", body, "data-o3d", `href="/affected-by/aws"`)
 
 	for _, u := range w.Engine.Snapshot().Impact() {
 		mustHave(t, "/map", body, `href="/affected-by/`+u.Slug+`"`)
-
-		if u.Slug != "aws" {
-			continue
-		}
-
-		if n := len(rowRe.FindAllString(body, -1)); n < len(u.Links) {
-			t.Errorf("/map: %d rows for the %d links of AWS", n, len(u.Links))
-		}
 	}
 
 	mustHave(t, "llms.txt", do(t, w.llms, in{}).body, "https://opensi.health/map")

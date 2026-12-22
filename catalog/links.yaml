@@ -175,7 +175,7 @@
   uses: aws
   kind: hosting
   strength: part
-  part: 'functions, dashboard, snapshots (us-east-1)'
+  part: 'functions, dashboard, snapshots'
   region: 'us-east-1'
   seen_in: '2025-10-20'
   source: 'https://status.modal.com/incident/746748'

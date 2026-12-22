@@ -2,19 +2,14 @@
 {{$d := .D}}
 <main class="wrap page-main">
 {{template "crumbs" .Crumbs}}
-<div id="live" class="contents"{{template "live" .}}>
 <section class="flex flex-col gap-3">
 <h1 class="h1">What runs on what</h1>
 <p class="lead max-w-col-lg">Each provider below is one that a service we track says it uses, or names as a cause. Using a provider does not mean a service fails with it.</p>
 </section>
-<ul class="cols-tiles m-0 grid list-none gap-3 p-0">{{range $d.Providers}}<li><a href="/affected-by/{{.Slug}}" data-node data-slug="{{.Slug}}" data-name="{{.Name}}" data-floor="{{.Floor}}" data-status="{{.Status}}" class="tile-sm h-full items-start text-ink no-underline">
+{{template "outage-3d" $d.View}}
+<div id="live" class="contents"{{template "live" .}}>
+<ul class="cols-tiles m-0 grid list-none gap-3 p-0">{{range $d.Providers}}<li><a href="/affected-by/{{.Slug}}" class="tile-sm h-full items-start text-ink no-underline">
 <span class="text-lead font-medium">{{.Name}}</span>{{template "status-pill" .}}<span class="text-sm text-sub">{{.Count}}</span></a></li>{{end}}</ul>
-{{template "impact-picture" $d.Picture}}
-{{with $d.Shown}}
-<h2 class="title-lg"><a href="/affected-by/{{.Slug}}" class="tap text-ink">{{.Name}}: who uses it</a></h2>
-{{template "named-rows" .}}
-{{template "other-rows" .}}
-{{end}}
 <a href="/methodology#links" class="link self-start">How links and causes are read →</a>
 </div>
 </main>

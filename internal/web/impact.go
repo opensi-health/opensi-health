@@ -22,7 +22,7 @@ import (
 // a search engine.
 const impactMin = 3
 
-// ImpactNode is one service or supplier as a dot of the picture.
+// ImpactNode is one service or supplier.
 type ImpactNode struct {
 	Slug, Name, Status, StatusLabel string
 	Floor                           int
@@ -31,10 +31,9 @@ type ImpactNode struct {
 
 // ImpactRow is one link as a list shows it.
 type ImpactRow struct {
-	// Slug uses Upstream. Name and Floor are of the service.
-	Slug, Upstream, Name string
-	Floor                int
-	Claim, Strength      string
+	// Slug uses Upstream. Name is of the service, UpName of what it uses.
+	Slug, Upstream, Name, UpName string
+	Claim, Strength              string
 	// Label and URL name the other end, the one the row is about.
 	Label, URL          string
 	Status, StatusLabel string
@@ -68,13 +67,7 @@ type ImpactPage struct {
 	Past                            []PastOutage
 
 	Chooser []ImpactNode
-	Picture ImpactPicture
-}
-
-// ImpactPicture is the hidden place of the picture.
-type ImpactPicture struct {
-	Selected string
-	Dots     []ImpactNode // the dots that no link of the page's lists names
+	View    *Outage3D
 }
 
 // LeadLine is the line under the heading as plain text.
@@ -259,7 +252,7 @@ func linkRow(s *engine.Snapshot, upstream string, l engine.ImpactLink, about str
 	upName := c.NameOf(upstream)
 
 	r := ImpactRow{
-		Slug: l.Service, Upstream: upstream, Name: l.ServiceName, Floor: floorOf(c, l.Service),
+		Slug: l.Service, Upstream: upstream, Name: l.ServiceName,
 		Claim: string(l.Claim), Strength: l.Strength,
 		Label: c.NameOf(about), URL: pageOfService(s, about), Status: st.Slug(), StatusLabel: st.Label(),
 		Words: strengthWords(l.Strength, l.Part), Region: l.Region, Quote: l.Quote, Source: l.Source,
@@ -320,44 +313,22 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 	for _, l := range u.Links {
 		r := linkRow(s, u.Slug, l, l.Service, now)
 
-		switch {
-		case l.Claim == engine.ClaimNamed:
-			r.Part, r.Words, r.Source, r.Quote = l.Part, "", "", ""
-			p.Named = append(p.Named, r)
-
-			continue
-		case l.Claim == engine.ClaimBoth:
-			r.Notes = []string{bothStarted(l, u.Name, now)}
-			p.Both = append(p.Both, r)
-
-			continue
-		case s.MonitoringDegraded:
-		case l.SameIncident:
-			r.Notes = []string{"Reported in the same incident, on " + u.Name + "’s page."}
-			p.Also = append(p.Also, r)
-
-			continue
-		case l.IncidentID != 0:
-			note := "It has an open incident."
-			if !l.IncidentStartedAt.IsZero() {
-				note = "It has an open incident, begun " + whenAt(l.IncidentStartedAt, now) + "."
-			}
-
+		group, note := standing(s, u.Name, l, now)
+		if note != "" {
 			r.Notes = []string{note}
-			p.Also = append(p.Also, r)
-
-			continue
-		case serviceStatus(s, l.Service) != status.Operational:
-			if serviceStatus(s, l.Service) == status.NoData {
-				r.Notes = []string{"We have no status for it."}
-			}
-
-			p.Also = append(p.Also, r)
-
-			continue
 		}
 
-		p.Quiet = append(p.Quiet, r)
+		switch group {
+		case groupNamed:
+			r.Part, r.Words, r.Source, r.Quote = l.Part, "", "", ""
+			p.Named = append(p.Named, r)
+		case groupBoth:
+			p.Both = append(p.Both, r)
+		case groupAlso:
+			p.Also = append(p.Also, r)
+		default:
+			p.Quiet = append(p.Quiet, r)
+		}
 	}
 
 	// What the provider itself uses.
@@ -387,6 +358,38 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 	}
 
 	return p, true
+}
+
+// The lists a provider's page sorts its links into.
+const (
+	groupNamed = iota
+	groupBoth
+	groupAlso
+	groupQuiet
+)
+
+// standing is the list a link stands in right now, and what is noted of it.
+func standing(s *engine.Snapshot, upName string, l engine.ImpactLink, now time.Time) (group int, note string) {
+	switch {
+	case l.Claim == engine.ClaimNamed:
+		return groupNamed, ""
+	case l.Claim == engine.ClaimBoth:
+		return groupBoth, bothStarted(l, upName, now)
+	case s.MonitoringDegraded:
+		return groupQuiet, ""
+	case l.SameIncident:
+		return groupAlso, "Reported in the same incident, on " + upName + "’s page."
+	case l.IncidentID != 0 && !l.IncidentStartedAt.IsZero():
+		return groupAlso, "It has an open incident, begun " + whenAt(l.IncidentStartedAt, now) + "."
+	case l.IncidentID != 0:
+		return groupAlso, "It has an open incident."
+	case serviceStatus(s, l.Service) == status.NoData:
+		return groupAlso, "We have no status for it."
+	case serviceStatus(s, l.Service) != status.Operational:
+		return groupAlso, ""
+	}
+
+	return groupQuiet, ""
 }
 
 // bothStarted gives both starts, the one that began first first.
@@ -507,13 +510,6 @@ func impactNodes(s *engine.Snapshot) (providers, others []ImpactNode) {
 	return providers, others
 }
 
-// picture fills the page's chooser and the dots no row of it names.
-func (p *ImpactPage) picture(s *engine.Snapshot) {
-	providers, others := impactNodes(s)
-	p.Chooser = providers
-	p.Picture = ImpactPicture{Selected: p.Slug, Dots: others}
-}
-
 func (w *Web) affectedBy(ctx *gofr.Context) (any, error) {
 	slug := ctx.PathParam("slug")
 	s := w.Engine.Snapshot().Public()
@@ -535,7 +531,10 @@ func (w *Web) affectedBy(ctx *gofr.Context) (any, error) {
 			return "", nil, httpx.NotFound("We know of no service that uses “" + slug + "”.")
 		}
 
-		view.picture(p.S)
+		view.Chooser, _ = impactNodes(p.S)
+		view.View = outage3D(p.S, p.Now)
+		view.View.Start, view.View.Rest = view.Slug, &view
+		p.Outage3D = true
 
 		now, _ := p.S.ImpactOf(slug)
 		p.NoIndex = listedLinks(now) < impactMin
@@ -617,19 +616,9 @@ func (w *Web) impactMap(ctx *gofr.Context) (any, error) {
 		p.Nav, p.Live, p.LiveURL = "map", true, "/map"
 		p.crumbs(Crumb{"Map", "/map"})
 
-		providers, others := impactNodes(p.S)
-		picture := ImpactPicture{Selected: "aws", Dots: others}
-
-		if _, ok := p.S.ImpactOf("aws"); !ok && len(providers) > 0 {
-			picture.Selected = providers[0].Slug
-		}
-
-		var shown *ImpactPage
-		if view, ok := ImpactPageOf(p.S, picture.Selected, p.Now); ok {
-			shown = &view
-		}
-
-		p.D = map[string]any{"Providers": providers, "Picture": picture, "Shown": shown}
+		providers, _ := impactNodes(p.S)
+		p.Outage3D = true
+		p.D = map[string]any{"Providers": providers, "View": outage3D(p.S, p.Now)}
 
 		return "map", p, nil
 	})
