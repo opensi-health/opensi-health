@@ -120,9 +120,9 @@ func parse(format string, body []byte, component string, now time.Time) (probe.O
 	case "gworkspace":
 		return parseWorkspace(body, component)
 	case "gcloud":
-		return parseGCloud(body)
+		return parseGCloud(body, now)
 	case "awshealth":
-		return parseAWSHealth(body)
+		return parseAWSHealth(body, now)
 	case "rhealth":
 		return parseRHealth(body)
 	case "betterstack":

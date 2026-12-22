@@ -95,7 +95,10 @@ func SocialText(ev incident.Event, link string, now time.Time) (text, moment str
 	switch {
 	case ev.Kind == incident.Resolved:
 		moment = momentResolved
-		head = fmt.Sprintf("Resolved: %s is back after a major outage that lasted %s.", name, Span(inc.Duration(now)))
+		head = fmt.Sprintf("Resolved: %s is back after a major outage.", name)
+		if d := lastedText(inc, now); d != "" {
+			head = fmt.Sprintf("Resolved: %s is back after a major outage that lasted %s.", name, d)
+		}
 
 		if lead, ok := inc.Lead(); ok {
 			head += fmt.Sprintf(" We saw it %s before the vendor's status page.", Span(lead))
@@ -103,6 +106,9 @@ func SocialText(ev incident.Event, link string, now time.Time) (text, moment str
 	case inc.Open() && inc.Current == status.Major:
 		moment = momentOpen
 		head = fmt.Sprintf("Major outage: %s. Detected %s.", name, inc.StartedAt.UTC().Format("15:04 UTC"))
+		if inc.Detail.AlreadyOpen {
+			head = fmt.Sprintf("Major outage: %s. Already open when we started watching.", name)
+		}
 	default:
 		return "", "", false
 	}

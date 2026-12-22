@@ -58,6 +58,7 @@ type Engine struct {
 	official  map[uint32]officialSeen // by service ID
 	refused   map[uint32]*refusal     // monitors whose key is being refused
 	seen      map[uint32]time.Time    // newest result per service
+	since     map[uint32]time.Time    // first reading per service
 	observed  map[uint32]time.Time    // newest result already counted by Step
 	incidents []*incident.Incident    // newest first
 	drift     map[uint32]DriftScore
@@ -94,7 +95,7 @@ func New(o Options) *Engine {
 	return &Engine{
 		o: o, rings: map[uint32][]probe.Result{}, baseline: map[uint32]time.Duration{}, fails: map[uint32][]Failure{},
 		streak: map[uint32]int{}, streakAt: map[uint32]time.Time{}, official: map[uint32]officialSeen{},
-		seen: map[uint32]time.Time{}, observed: map[uint32]time.Time{}, drift: map[uint32]DriftScore{}, refused: map[uint32]*refusal{},
+		seen: map[uint32]time.Time{}, since: map[uint32]time.Time{}, observed: map[uint32]time.Time{}, drift: map[uint32]DriftScore{}, refused: map[uint32]*refusal{},
 	}
 }
 
@@ -124,9 +125,16 @@ func (e *Engine) SetDrift(d map[uint32]DriftScore) {
 }
 
 // LoadIncidents installs stored incidents at boot and re-opens the open ones.
-func (e *Engine) LoadIncidents(list []incident.Incident) {
+// History is loaded before it. It returns the incidents it had to put right
+// (see markAlreadyOpen), for the caller to save.
+func (e *Engine) LoadIncidents(list []incident.Incident) []incident.Incident {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+
+	clear(e.since)
+
+	list = append([]incident.Incident(nil), list...)
+	changed := e.markAlreadyOpen(list)
 
 	e.incidents = e.incidents[:0]
 
@@ -138,6 +146,8 @@ func (e *Engine) LoadIncidents(list []incident.Incident) {
 	sort.SliceStable(e.incidents, func(i, j int) bool { return e.incidents[i].StartedAt.After(e.incidents[j].StartedAt) })
 	e.o.Incidents.Restore(list)
 	e.slowAt = time.Time{}
+
+	return changed
 }
 
 // Invalidate forces the slow parts of the view to be rebuilt on the next Build.
@@ -580,6 +590,7 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 			Success: se.minSuccess, HasSuccess: se.hasSuccess && se.source == SourceMeasured,
 			Reports: cv.LastHour, Baseline: cv.Baseline, CrowdSpike: cv.Spike,
 			Affected: se.affected, Healthy: se.healthy, Region: e.o.Region, Sample: se.sample,
+			FirstRead: e.firstRead(c, s),
 		}
 
 		if se.hasOff {
@@ -596,6 +607,12 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 
 		if o.Fresh {
 			e.observed[s.ID] = se.last
+		}
+
+		// The long-running events go first: the service's open incident may
+		// move to their lane before the reading without them is applied.
+		if long, ok := longObservation(s, se, o); ok {
+			obs = append(obs, long)
 		}
 
 		obs = append(obs, o)
@@ -647,10 +664,10 @@ func otherObservation(s *catalog.Service, se serviceEval, o incident.Observation
 
 	other := incident.Observation{
 		ServiceID: s.ID, Service: s.Slug, Name: s.Name, Status: status.NoData, Source: SourceOfficial,
-		Fresh: o.Fresh, Region: o.Region, Sample: o.Sample, Other: s.OfficialOwner(),
+		Fresh: o.Fresh, Region: o.Region, Sample: o.Sample, Other: s.OfficialOwner(), FirstRead: o.FirstRead,
 	}
 
-	if se.hasOff {
+	if se.hasOff && !se.offSeen.state.Restored {
 		st := se.offSeen.state
 		other.Status = status.Operational
 
@@ -666,6 +683,36 @@ func otherObservation(s *catalog.Service, se serviceEval, o incident.Observation
 	}
 
 	return other, true
+}
+
+// longObservation is what the official page says of long-running regional
+// events. Like otherObservation it is followed apart and never sets the
+// service's status, and a stale or missing reading is no data.
+func longObservation(s *catalog.Service, se serviceEval, o incident.Observation) (incident.Observation, bool) {
+	if s.Official == nil {
+		return incident.Observation{}, false
+	}
+
+	long := incident.Observation{
+		ServiceID: s.ID, Service: s.Slug, Name: s.Name, Status: status.NoData, Source: SourceOfficial,
+		Fresh: o.Fresh, Region: o.Region, Sample: o.Sample, FirstRead: o.FirstRead, LongRunning: true,
+	}
+
+	if st := se.offSeen.state; se.hasOff && !st.Restored && se.official != status.NoData {
+		long.Status = status.Operational
+
+		if st.LongTitle != "" {
+			long.Status = status.Degraded
+			if sev := OfficialStatus(st.LongState); sev.Bad() {
+				long.Status = sev
+			}
+
+			long.OfficialBad, long.OfficialTitle = true, st.LongTitle
+			long.OfficialStarted, long.LongRegions = st.LongStarted, st.LongRegions
+		}
+	}
+
+	return long, true
 }
 
 // record inserts or replaces an incident in the newest-first list. e.mu held.
@@ -712,11 +759,19 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 	cutoff := now.Add(-90 * 24 * time.Hour)
 
 	for _, inc := range e.incidents {
-		if inc.Open() || inc.StartedAt.After(cutoff) {
+		recent := inc.StartedAt.After(cutoff)
+		if inc.Detail.LongRunning {
+			recent = inc.ResolvedAt.After(cutoff)
+		}
+
+		if inc.Open() || recent {
 			// Open incidents show the live copy held by the manager.
 			if inc.Open() {
 				live, ok := e.o.Incidents.Open(inc.ServiceID)
-				if inc.Detail.Other != "" {
+				switch {
+				case inc.Detail.LongRunning:
+					live, ok = e.o.Incidents.OpenLong(inc.ServiceID)
+				case inc.Detail.Other != "":
 					live, ok = e.o.Incidents.OpenOther(inc.ServiceID)
 				}
 
@@ -727,6 +782,12 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 			}
 
 			snap.byIncident[inc.ID] = inc
+
+			// So is a long-running regional event.
+			if inc.Detail.LongRunning {
+				snap.LongRunning = append(snap.LongRunning, inc)
+				continue
+			}
 
 			// Another product's incident is listed apart: nothing that
 			// counts incidents or works out a status reads that list.
@@ -753,6 +814,16 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 
 			if len(v.Recent) < 5 {
 				v.Recent = append(v.Recent, inc)
+			}
+		}
+
+		for _, inc := range snap.LongRunning {
+			if inc.ServiceID == s.ID && inc.Open() {
+				// The one the readings are followed on, else the newest.
+				live, ok := e.o.Incidents.OpenLong(s.ID)
+				if v.LongRunning == nil || ok && live.ID == inc.ID {
+					v.LongRunning = inc
+				}
 			}
 		}
 
@@ -824,7 +895,7 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 		Def: s, Status: se.headline, Source: se.source, Measured: se.measured, MeasuredVia: se.via,
 		LiveModels: se.live, Official: se.official, LastCheck: se.last, P95Now: se.p95, Sample: se.sample,
 		Trend: e.slowSvc[s.ID], HasO: s.Official != nil, HasR: b.Cost.Flags.Crowd,
-		Crowd: e.o.Crowd.View(s.ID, now), Failures: e.failures(s.ID, now),
+		Crowd: e.o.Crowd.View(s.ID, now), Failures: e.failures(s.ID, now), Since: e.firstRead(c, s),
 	}
 
 	if se.hasOff {
@@ -833,6 +904,8 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 		if t := se.offSeen.state.IncidentTitle; t != "" && se.official.Bad() {
 			v.OfficialMsg = t
 		}
+
+		v.LongRunningMsg = se.offSeen.state.LongTitle
 	}
 
 	var hasAPI, anyKeyed bool
@@ -949,7 +1022,7 @@ func (e *Engine) refreshSlow(c *catalog.Catalog, now time.Time) {
 		// Another product's incident colours no day of this service's strip
 		// (I20): it counts for nothing of the service's.
 		for _, inc := range e.incidents {
-			if inc.ServiceID == s.ID && inc.Detail.Other == "" {
+			if inc.ServiceID == s.ID && inc.Detail.Other == "" && !inc.Detail.LongRunning {
 				incs = append(incs, inc)
 			}
 		}
@@ -1268,8 +1341,9 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 		}
 
 		var (
-			worst status.Status
-			total time.Duration
+			worst   status.Status
+			total   time.Duration
+			untimed bool
 		)
 
 		for _, inc := range incs {
@@ -1281,12 +1355,17 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 			if inc.StartedAt.Before(d.Add(24*time.Hour)) && endAt.After(d) {
 				worst = status.Worst(worst, inc.Severity)
 				total += inc.Duration(now)
+				// One we did not see start has no duration of ours to show.
+				untimed = untimed || inc.Detail.AlreadyOpen
 			}
 		}
 
 		if worst.Bad() {
 			day.Status = worst
 			day.Tip = fmt.Sprintf("%s · %s, %s", d.Format("2 Jan"), worst.Label(), incident.Human(total))
+			if untimed {
+				day.Tip = fmt.Sprintf("%s · %s", d.Format("2 Jan"), worst.Label())
+			}
 		}
 
 		out.Days = append(out.Days, day)

@@ -21,8 +21,9 @@ const Ongoing incident.EventKind = "ongoing"
 // delivery has been tried.
 func (d *Dispatcher) HandleOngoing(ctx context.Context, teamID uint64, inc incident.Incident) {
 	// A recovering incident has no problem right now, and one of another
-	// product on the provider's page is not this service.
-	if !inc.Open() || inc.Current < status.Degraded || inc.Detail.Sample || inc.Detail.Other != "" {
+	// product on the provider's page is not this service. A long-running
+	// regional event sends no alert.
+	if !inc.Open() || inc.Current < status.Degraded || inc.Detail.Sample || inc.Detail.Other != "" || inc.Detail.LongRunning {
 		return
 	}
 

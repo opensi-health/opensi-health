@@ -393,8 +393,8 @@ func (a *accounts) onIncident(ctx context.Context, ev incident.Event) {
 	}
 
 	// Another product on the provider's page is not the service people
-	// subscribed to.
-	if ev.Incident.Detail.Other != "" {
+	// subscribed to, and a long-running regional event sends no alert.
+	if ev.Incident.Detail.Other != "" || ev.Incident.Detail.LongRunning {
 		return
 	}
 
@@ -425,7 +425,7 @@ func openIncident(s *engine.Snapshot, serviceID uint32) (incident.Incident, bool
 	}
 
 	for _, inc := range s.Incidents {
-		if inc.ServiceID == serviceID && inc.Open() && !inc.Detail.Sample && inc.Detail.Other == "" {
+		if inc.ServiceID == serviceID && inc.Open() && !inc.Detail.Sample && inc.Detail.Other == "" && !inc.Detail.LongRunning {
 			return *inc, true
 		}
 	}
@@ -623,7 +623,7 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 		inc := s.Incidents[i]
 		// An incident of another product on the provider's page never counts
 		// against the service (I20); the email does not list it as one.
-		if inc.StartedAt.Before(from) || !inc.StartedAt.Before(to) || (inc.Detail.Sample && !sample) || inc.Detail.Other != "" {
+		if inc.StartedAt.Before(from) || !inc.StartedAt.Before(to) || (inc.Detail.Sample && !sample) || inc.Detail.Other != "" || inc.Detail.LongRunning {
 			continue
 		}
 

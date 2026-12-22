@@ -74,6 +74,21 @@ type OfficialState struct {
 	OtherStarted time.Time
 	OtherState   string
 
+	// The long-running regional events the page holds open (see the official
+	// package): they never set State, IncidentTitle or IncidentStarted.
+	// LongTitle and LongStarted are of the newest of them, LongRegions says
+	// in words where they are ("Bahrain and UAE"), and LongState is their
+	// impact, one of the Official* constants. All empty when there is none.
+	LongTitle   string
+	LongRegions string
+	LongStarted time.Time
+	LongState   string
+
+	// Restored is set on a state rebuilt at boot from what was stored. It
+	// says nothing of other products or of long-running events: only a page
+	// read now does.
+	Restored bool
+
 	// What the page says about the incident it closed last: its title and
 	// when the page's own list says it began and ended. Set on the readings
 	// that follow a close, and zero otherwise.

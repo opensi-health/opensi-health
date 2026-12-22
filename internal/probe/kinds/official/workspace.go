@@ -106,41 +106,114 @@ const (
 // in one product or place must not read as the cloud being down, so how bad
 // it is goes by how many products it touches, and its title names them and
 // the places.
-func parseGCloud(body []byte) (probe.OfficialState, error) {
+//
+// An incident open for more than LongRunningAfter, on a few products in named
+// places, is read apart, into the Long* fields.
+func parseGCloud(body []byte, now time.Time) (probe.OfficialState, error) {
 	var list []googleIncident
 
 	if err := json.Unmarshal(body, &list); err != nil {
 		return probe.OfficialState{}, errFormat
 	}
 
-	out := probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents"}
+	var (
+		current, long []googleIncident
+		places        = map[string]time.Time{}
+		wide          = map[string]bool{}
+	)
 
 	for _, inc := range list {
 		if !inc.open() {
 			continue
 		}
 
-		if started := inc.started(); out.IncidentTitle == "" || started.After(out.IncidentStarted) {
-			out.IncidentTitle, out.IncidentStarted = gcloudTitle(inc), started
+		if !inc.longRunning(now) {
+			current = append(current, inc)
+			continue
+		}
+
+		long = append(long, inc)
+
+		disrupted := strings.EqualFold(inc.StatusImpact, "SERVICE_OUTAGE") || strings.EqualFold(inc.StatusImpact, "SERVICE_DISRUPTION")
+
+		for _, l := range inc.Current {
+			seenAt(places, l.Title, inc.started())
+
+			if disrupted {
+				wide[l.Title] = true
+			}
+		}
+	}
+
+	if len(wide) >= awsMajorRegions {
+		current, long = append(current, long...), nil
+	}
+
+	out := probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents"}
+
+	if len(current) > 0 {
+		out.State, out.IncidentTitle, out.IncidentStarted = gcloudSummary(current)
+		out.Description = out.IncidentTitle
+	}
+
+	if len(long) > 0 {
+		out.LongState, out.LongTitle, out.LongStarted = gcloudSummary(long)
+		out.LongRegions = longRegions(places)
+
+		if n := len(long) - 1; n > 0 {
+			more := " (and 1 more event)"
+			if n > 1 {
+				more = " (and " + strconv.Itoa(n) + " more events)"
+			}
+
+			out.LongTitle = clip(out.LongTitle, titleLimit-len(more)) + more
+		}
+	}
+
+	return out, nil
+}
+
+// longRunning reports whether an open incident is a long-running regional
+// one: older than LongRunningAfter, on fewer products than a disruption of
+// the cloud, and in places that are all named.
+func (i googleIncident) longRunning(now time.Time) bool {
+	if !isOld(i.started(), now) || len(i.Current) == 0 || len(i.Affected) >= gcloudPartialDisruption {
+		return false
+	}
+
+	for _, l := range i.Current {
+		name := strings.ToLower(strings.TrimSpace(l.Title))
+		if name == "global" || strings.HasPrefix(name, "multi-region") {
+			return false
+		}
+	}
+
+	return true
+}
+
+// gcloudSummary is the state, the title and the start of a set of open
+// incidents: the worst of their states, the title and start of the newest.
+func gcloudSummary(list []googleIncident) (state, title string, started time.Time) {
+	state = probe.OfficialOperational
+
+	for _, inc := range list {
+		if at := inc.started(); title == "" || at.After(started) {
+			title, started = gcloudTitle(inc), at
 		}
 
 		impact, n := strings.ToUpper(inc.StatusImpact), len(inc.Affected)
 
 		switch {
 		case impact == "SERVICE_OUTAGE" && n >= gcloudMajorOutage:
-			out.State = worse(out.State, probe.OfficialMajor)
+			state = worse(state, probe.OfficialMajor)
 		case impact == "SERVICE_OUTAGE", impact == "SERVICE_DISRUPTION" && n >= gcloudPartialDisruption:
-			out.State = worse(out.State, probe.OfficialPartial)
+			state = worse(state, probe.OfficialPartial)
 		default:
-			out.State = worse(out.State, probe.OfficialDegraded)
+			state = worse(state, probe.OfficialDegraded)
 		}
 	}
 
-	if out.IncidentTitle != "" {
-		out.Description = out.IncidentTitle
-	}
-
-	return out, nil
+	return state, title, started
 }
 
 // gcloudTitle is the incident's headline, then the products and places it is

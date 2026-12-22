@@ -369,6 +369,15 @@ func TestOnIncident(t *testing.T) {
 		a.onIncident(context.Background(), sample)
 	}
 
+	// A long-running regional event sends no alert either.
+	long := ev
+	long.Incident.Detail.LongRunning = true
+
+	for _, kind := range []incident.EventKind{incident.Opened, incident.Updated, incident.Resolved} {
+		long.Kind = kind
+		a.onIncident(context.Background(), long)
+	}
+
 	// The real one: one rule of a Pro team, one email channel, one claim,
 	// and the day's count of alert emails, under the cap.
 	m.ExpectQuery(`FROM alert_rules r JOIN teams t ON t\.id = r\.team_id\s+WHERE r\.service_id = \? AND r\.enabled = 1 AND r\.kind = \? AND r\.min_severity <= \?`).
@@ -507,6 +516,7 @@ func TestOpenIncidentForANewAlert(t *testing.T) {
 		mk(2, 8, true, func(i *incident.Incident) { i.Detail.Sample = true }),
 		mk(3, 9, true, func(i *incident.Incident) { i.Detail.Other = "Sora" }),
 		mk(4, 7, true, nil),
+		mk(5, 10, true, func(i *incident.Incident) { i.Detail.LongRunning = true }),
 	}}
 
 	if inc, ok := openIncident(s, 7); !ok || inc.ID != 4 {

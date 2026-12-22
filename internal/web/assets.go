@@ -549,7 +549,7 @@ func (w *Web) lastChanges(s *engine.Snapshot, paths []string) map[string]string 
 	byService := map[uint32]time.Time{}
 	byPath := map[string]time.Time{}
 
-	for _, list := range [][]*incident.Incident{s.Incidents, s.Others} {
+	for _, list := range [][]*incident.Incident{s.Incidents, s.Others, s.LongRunning} {
 		for _, inc := range list {
 			at := incidentUpdated(inc)
 

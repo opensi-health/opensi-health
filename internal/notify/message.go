@@ -114,7 +114,8 @@ Live details: {{.URL}}
 {{- define "resolved.body"}}{{.Name}} has recovered.
 
 Started: {{.Started}}
-Lasted: {{.Duration}}
+{{- if .Duration}}
+Lasted: {{.Duration}}{{end}}
 Worst status: {{.Worst}}
 {{- if .Lead}}
 We saw this {{.Lead}} before the vendor's status page did.{{end}}
@@ -309,6 +310,30 @@ func clauses(s status.Status) (has, now string) {
 	return "has no fresh data", "now has no fresh data"
 }
 
+// startedText is when the incident began, as far as we can say: never our own
+// first reading of a page that already reported it.
+func startedText(inc *incident.Incident) string {
+	at, known := inc.Began()
+	if !known {
+		return "before we started watching"
+	}
+
+	return at.UTC().Format(stamp)
+}
+
+// lastedText is how long the incident lasted, "" when its start is not known.
+func lastedText(inc *incident.Incident, now time.Time) string {
+	if !inc.HasDuration() {
+		return ""
+	}
+
+	if inc.Detail.AlreadyOpen {
+		return Span(inc.ShownDuration(now))
+	}
+
+	return Span(inc.Duration(now))
+}
+
 func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Message, error) {
 	inc := &ev.Incident
 
@@ -319,7 +344,7 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 
 	v := view{
 		Name: name, Status: inc.Current.Label(), Worst: inc.Severity.Label(), Summary: strings.TrimSpace(inc.Summary),
-		Started: inc.StartedAt.UTC().Format(stamp), Duration: Span(inc.Duration(now)),
+		Started: startedText(inc), Duration: lastedText(inc, now),
 		Models: strings.Join(inc.Detail.Models, ", "), URL: link, Manage: baseURL + "/app/alerts",
 		Slug: inc.Current.Slug(), Page: baseURL + "/status/" + url.PathEscape(inc.Service),
 	}
@@ -455,6 +480,9 @@ func alertEmail(kind string, v view) mailtpl.Email {
 		e.Chip = mailtpl.Chip{Label: "Resolved", Slug: "operational"}
 		e.Heading = v.Name + " has recovered"
 		e.Preheader = "It lasted " + v.Duration + "."
+		if v.Duration == "" {
+			e.Preheader = "It has recovered."
+		}
 		e.Lead = nil
 		e.Button.Label = "See the full timeline"
 		e.Facts = append(e.Facts, provider)

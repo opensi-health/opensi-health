@@ -94,11 +94,12 @@ func TestGCloudClosedIncidentsAndTheWorstOpenOne(t *testing.T) {
 	}
 }
 
-// awsEventJSON is one entry of /public/currentevents, trimmed.
+// awsEventJSON is one entry of /public/currentevents, trimmed. It began an
+// hour before now, plus date seconds: a recent event, not a long-running one.
 func awsEventJSON(date int, region, status, logStatus string) string {
 	return fmt.Sprintf(`{"date":"%d","region_name":%q,"status":%q,"service_name":"Amazon EC2","summary":"Region Availability",
 	"event_log":[{"summary":"Older","status":3,"timestamp":1},{"summary":"Increased Error Rates","message":"m","status":%s,"timestamp":2}]}`,
-		date, region, status, logStatus)
+		int(now.Add(-time.Hour).Unix())+date, region, status, logStatus)
 }
 
 func awsList(events ...string) []byte { return []byte("[" + strings.Join(events, ",") + "]") }
@@ -137,11 +138,11 @@ func TestAWSStateGoesByHowManyRegionsAreDisrupted(t *testing.T) {
 }
 
 func TestAWSTitleNamesTheServiceAndRegion(t *testing.T) {
-	st, err := parse("awshealth", awsList(awsEventJSON(1772369485, "UAE", "3", "3")), "", now)
+	st, err := parse("awshealth", awsList(awsEventJSON(0, "UAE", "3", "3")), "", now)
 	want := "Amazon EC2 in UAE: Increased Error Rates"
 
 	if err != nil || st.State != probe.OfficialDegraded || st.IncidentTitle != want || st.Description != want ||
-		!st.IncidentStarted.Equal(time.Unix(1772369485, 0)) {
+		!st.IncidentStarted.Equal(now.Add(-time.Hour)) {
 		t.Errorf("one region reads %+v, %v", st, err)
 	}
 

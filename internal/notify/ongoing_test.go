@@ -83,6 +83,9 @@ func TestOngoingIncidentIsSkipped(t *testing.T) {
 	sample := openIncident(status.Major)
 	sample.Detail.Sample = true
 
+	long := openIncident(status.Major)
+	long.Detail.LongRunning = true
+
 	minor := openIncident(status.Degraded)
 
 	tests := []struct {
@@ -94,6 +97,7 @@ func TestOngoingIncidentIsSkipped(t *testing.T) {
 		{"resolved", 1, resolved},
 		{"another product", 1, other},
 		{"sample", 1, sample},
+		{"long-running regional event", 1, long},
 		{"below the alert's severity", 1, minor},
 		{"team without an alert for it", 2, openIncident(status.Major)},
 	}

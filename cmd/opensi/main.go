@@ -37,6 +37,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/mcp"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	_ "github.com/opensi-health/opensi-health/internal/probe/kinds/all" // registers every prober kind
+	"github.com/opensi-health/opensi-health/internal/probe/kinds/official"
 	"github.com/opensi-health/opensi-health/internal/probe/sim"
 	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/seed"
@@ -731,7 +732,13 @@ func boot(ctx *gofr.Context, s settings, st *store.Store, holder *config.Holder,
 		return fmt.Errorf("load incidents: %w", err)
 	}
 
-	eng.LoadIncidents(incs)
+	// Incidents put right on loading are saved with the next flush. They are
+	// not events: no alert is sent for them.
+	for _, inc := range eng.LoadIncidents(incs) {
+		if writer != nil {
+			writer.AddIncident(incident.Event{Kind: incident.Updated, At: now, Incident: inc})
+		}
+	}
 
 	if err := st.LoadCrowd(ctx, eng.Crowd(), now); err != nil {
 		return fmt.Errorf("load crowd: %w", err)
@@ -783,11 +790,7 @@ func boot(ctx *gofr.Context, s settings, st *store.Store, holder *config.Holder,
 		r := &recent[i]
 
 		if m := b.Catalog.Monitor(r.MonitorID); m != nil && m.Mode == catalog.ModeOfficial && r.Class == probe.OK {
-			state := probe.OfficialState{State: probe.OfficialOperational, Description: "All Systems Operational"}
-			if o, ok := open[m.Service]; ok {
-				state = o
-			}
-
+			state := restoredState(open, b.Catalog.Service(m.Service), m, now)
 			r.Official = &state
 		}
 
@@ -813,6 +816,26 @@ func boot(ctx *gofr.Context, s settings, st *store.Store, holder *config.Holder,
 	ctx.Logger.Infof("provider keys set: %s", keysSet(b.Catalog, s.getenv))
 
 	return nil
+}
+
+// restoredState is what a status page's stored result is taken to have said:
+// the open vendor incident if there is one, otherwise no problem. An event old
+// enough to be a long-running regional one is not taken for the service's
+// status: until the page is read again, the state is unknown.
+func restoredState(open map[string]probe.OfficialState, s *catalog.Service, m *catalog.Monitor, now time.Time) probe.OfficialState {
+	state := probe.OfficialState{State: probe.OfficialOperational, Description: "All Systems Operational"}
+
+	if o, ok := open[m.Service]; ok {
+		state = o
+
+		if s != nil && s.Official != nil && official.MayBeLongRunning(s.Official.Format, o.IncidentStarted, now) {
+			state = probe.OfficialState{State: probe.OfficialUnknown}
+		}
+	}
+
+	state.Restored = true
+
+	return state
 }
 
 // tick runs the engine: a snapshot every 10 seconds, and the minute logic
