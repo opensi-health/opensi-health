@@ -1,9 +1,9 @@
 {{define "content"}}
-<main class="page-col max-w-col-xl gap-4 pt-8">
-<h1 class="h1">{{tie .D.Heading}}</h1>
+<div class="wrap text stack">
+<h1>{{tie .D.Heading}}</h1>
 {{if .Selling}}
 <p class="lead">{{.D.Lead}}</p>
-<div id="refund-policy" class="prose-page flex flex-col gap-3">
+<div id="refund-policy" class="prose">
 <h2>Who you pay</h2>
 <p>OpenSI Health is run by {{.Seller}}. Payments are taken by Dodo Payments, our merchant of record: Dodo Payments is the seller of record for the purchase, charges any sales tax, and is the name on your card statement.</p>
 <h2>What you pay for</h2>
@@ -29,5 +29,5 @@
 {{else}}
 <p class="lead">Nothing is sold on this site, so there is nothing to cancel or refund.</p>
 {{end}}
-</main>
+</div>
 {{end}}

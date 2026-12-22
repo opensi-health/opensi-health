@@ -1,28 +1,51 @@
 {{define "content"}}
-<main class="wrap page-main">
-<div class="flex flex-col items-center gap-2 text-center">
-<h1 class="m-0 font-head text-d2 font-medium tracking-display">Pricing</h1>
-<p class="m-0 max-w-col-md text-lead text-sub">Live status for every Super Intelligence provider is free for everyone.{{if not .D.PaidSoon}} Free alerts you about up to {{.D.FreeAlerts}} services on Slack, Discord or a webhook the moment one has trouble, and by email once a day. Pro covers every service you use and emails you the moment trouble starts.{{end}}</p>
+<div class="wrap mid stack page">
+<section class="stack lg">
+<div class="stack sm">
+<h1>Pricing</h1>
+<p class="lead">Live status for every Super Intelligence provider is free for everyone.{{if not .D.PaidSoon}} Free alerts you about up to {{.D.FreeAlerts}} services on Slack, Discord or a webhook the moment one has trouble, and by email once a day. Pro covers every service you use and emails you the moment trouble starts.{{end}}</p>
 </div>
-{{if .D.PaidSoon}}<div class="mx-auto flex w-full max-w-col-sm flex-col gap-4">
-{{template "plans" .D.Plans}}
-<div id="paid-soon" class="flex flex-col items-center gap-3 text-center">
-<p class="m-0 text-base text-ink-2">Pro is coming. Join the waitlist and we’ll tell you when it opens.</p>
-<a href="/waitlist?feature=plan_pro" class="btn-ghost">Join the waitlist</a>
+{{if .D.PaidSoon}}<div class="narrow stack">
+{{template "look-plans" .D.Plans}}
+<div id="paid-soon" class="stack">
+<p>Pro is coming. Join the waitlist and we’ll tell you when it opens.</p>
+<div><a href="/waitlist?feature=plan_pro" class="btn2">Join the waitlist</a></div>
 </div>
-</div>{{else if .D.CheckoutSoon}}{{template "plans" .D.Plans}}
-<p id="checkout-soon" class="m-0 text-center text-base text-ink-2">Checkout is not open yet, so nobody can be charged today. The buttons lead to the waitlist, and we’ll write to you when it opens.</p>
-{{else}}{{template "plans" .D.Plans}}{{end}}
-{{if .Selling}}<p id="tax" class="m-0 text-center text-body text-sub">Prices are in US dollars. Dodo Payments, our merchant of record, adds sales tax or VAT where it applies and shows the total before you pay.</p>{{end}}
+</div>{{else if .D.CheckoutSoon}}{{template "look-plans" .D.Plans}}
+<p id="checkout-soon" class="fine">Checkout is not open yet, so nobody can be charged today. The buttons lead to the waitlist, and we’ll write to you when it opens.</p>
+{{else}}{{template "look-plans" .D.Plans}}{{end}}
+{{if .Selling}}<p id="tax" class="fine">Prices are in US dollars. Dodo Payments, our merchant of record, adds sales tax or VAT where it applies and shows the total before you pay.</p>{{end}}
+</section>
 {{with .D.Enterprise}}
-<section class="band">
-<div class="flex flex-col gap-1.5"><h2 class="h2">{{.Name}}</h2><p class="m-0 text-base text-ink-2">{{join .Features " · "}}</p></div>
+<section class="card pad between">
+<div class="stack sm"><h2>{{.Name}}</h2><p>{{join .Features " · "}}</p></div>
 <a href="{{.Href}}" class="btn">{{.CTA}}</a>
 </section>
 {{end}}
-<section class="mx-auto flex w-full max-w-col-lg flex-col gap-2">
-<h2 class="m-0 text-center font-head text-h3 font-medium">Questions</h2>
-{{template "faq" .D.FAQ}}
+<section class="stack">
+<h2>Questions</h2>
+{{template "look-faq" .D.FAQ}}
 </section>
-</main>
+</div>
+{{end}}
+
+{{/* The plans, and the yearly/monthly switch when one of them is sold a year
+     at a time. Each price and button carries the period it is for; look.css
+     shows those of the period that is picked. Yearly is, when the page opens. */}}
+{{define "look-plans"}}{{$year := false}}{{$save := ""}}{{range .}}{{if .YearPrice}}{{$year = true}}{{with .Save}}{{$save = .}}{{end}}{{end}}{{end}}
+<div class="periods stack">
+{{if $year}}<div><div class="seg" role="group" aria-label="Billing period"><label for="period-year"><input type="radio" name="period" id="period-year" value="year" checked>Yearly{{with $save}} <span class="save">{{.}}</span>{{end}}</label><label for="period-month"><input type="radio" name="period" id="period-month" value="month">Monthly</label></div></div>{{end}}
+<div class="{{if gt (len .) 1}}plans{{end}}">
+{{range .}}{{$bt := "btn2"}}{{if .Featured}}{{$bt = "btn"}}{{end}}<div class="plan {{if .Featured}}night{{else}}card{{end}}">
+<h2>{{.Name}}</h2>
+{{if .Price}}<p class="price"{{if .YearPrice}} data-period="month"{{end}}>{{.Price}}<small>{{.Suffix}}</small></p>{{end}}
+{{if .YearPrice}}<p class="price" data-period="year">{{.YearPrice}}<small>{{.YearSuffix}}</small></p>{{end}}
+{{with .Trial}}<p class="fine">{{.}}</p>{{end}}
+<ul>{{range .Features}}<li>{{icon "check"}}<span>{{.}}</span></li>{{end}}</ul>
+<a href="{{.Href}}"{{if .YearHref}} data-period="month"{{end}} class="{{$bt}} big">{{.CTA}}</a>
+{{if .YearHref}}<a href="{{.YearHref}}" data-period="year" class="{{$bt}} big">{{.CTA}}</a>{{end}}
+</div>
+{{end}}
+</div>
+</div>
 {{end}}
