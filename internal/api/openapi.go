@@ -97,8 +97,8 @@ func (a *API) Spec() obj {
 					"used_by":            obj{"type": "array", "items": ref("Use"), "description": "The services that use it, on /services/{slug}."},
 				}},
 				"Use": obj{"type": "object", "properties": obj{"slug": obj{"type": "string"}, "claim": ref("Claim")}},
-				"Claim": obj{"type": "string", "enum": []string{string(engine.ClaimNamed), string(engine.ClaimBoth), string(engine.ClaimUses)},
-					"description": "vendor_named_it: the service's status page names the provider as the cause. both_in_trouble: both have an open incident, and nothing more is claimed. uses: it uses the provider."},
+				"Claim": obj{"type": "string", "enum": []string{string(engine.ClaimNamed), string(engine.ClaimUses)},
+					"description": "vendor_named_it: the service's status page names the provider as the cause. uses: it uses the provider; nothing is said of its own status or incidents."},
 				"Impact": obj{"type": "object", "properties": obj{
 					"slug": obj{"type": "string"}, "name": obj{"type": "string"}, "status": ref("Status"), "status_known": obj{"type": "boolean"},
 					"links": obj{"type": "array", "items": ref("Link")},
@@ -108,9 +108,11 @@ func (a *API) Spec() obj {
 					"part": obj{"type": "string"}, "region": obj{"type": "string"}, "seen_in": obj{"type": "string"},
 					"source": obj{"type": "string"}, "quote": obj{"type": "string", "description": "The words of the source."},
 					"said_by": obj{"type": "string", "enum": []string{"service", "upstream", "partner"}}, "checked": obj{"type": "string", "format": "date"},
-					"incident_id": obj{"type": "integer"}, "incident_started_at": obj{"type": "string", "format": "date-time"},
-					"upstream_incident_started_at": obj{"type": "string", "format": "date-time"}, "same_incident": obj{"type": "boolean"},
-					"vendor_statement": obj{"type": "object", "description": "A sentence of the service's status page that names the provider.", "properties": obj{
+					"incident_id":                  obj{"type": "integer", "description": "Only on a vendor_named_it link."},
+					"incident_started_at":          obj{"type": "string", "format": "date-time", "description": "Only on a vendor_named_it link."},
+					"upstream_incident_started_at": obj{"type": "string", "format": "date-time", "description": "Only on a vendor_named_it link."},
+					"same_incident":                obj{"type": "boolean", "description": "Both read one status page and give one incident on it the same title."},
+					"vendor_statement": obj{"type": "object", "description": "The sentence of the service's status page that names the provider as the cause.", "properties": obj{
 						"text": obj{"type": "string"}, "url": obj{"type": "string"}, "at": obj{"type": "string", "format": "date-time"}, "names_cause": obj{"type": "boolean"},
 					}},
 				}},

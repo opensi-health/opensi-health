@@ -49,6 +49,7 @@
   product: Supabase
   category: infra
   aliases: [supa-base]
+  called: [Supabase]
   official: { format: incidentio, url: "https://status.supabase.com/api/v2/summary.json", page: "https://status.supabase.com" }
 
 - slug: upstash

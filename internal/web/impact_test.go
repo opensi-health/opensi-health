@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/wording"
 )
@@ -51,6 +53,15 @@ func quiet(t *testing.T, w *Web, now time.Time, slugs ...string) {
 	}
 }
 
+// addLink puts a link of the test's own in the catalog, for a case the
+// shipped links no longer hold. It counts from the next snapshot built.
+func addLink(w *Web, service, uses string) {
+	c := w.Engine.Snapshot().Catalog()
+	c.Links = append(c.Links, &catalog.Link{Service: service, Uses: uses, Kind: "other", Strength: catalog.StrengthOneOf,
+		Source: "https://a.example.test/s", SaidBy: "service", Quote: "q", Checked: "2026-10-01",
+		CheckedAt: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)})
+}
+
 func affected(t *testing.T, w *Web, slug string) out {
 	t.Helper()
 
@@ -70,6 +81,8 @@ func before(t *testing.T, name, body, a, b string) {
 	}
 }
 
+var feedIDRe = regexp.MustCompile(`(?s)<guid[^>]*>.*?</guid>|<link>[^<]*</link>`)
+
 var causedRe = regexp.MustCompile(`(?i)\bcaused\b`)
 
 func TestAffectedByOnAQuietDay(t *testing.T) {
@@ -81,7 +94,7 @@ func TestAffectedByOnAQuietDay(t *testing.T) {
 		">What is affected when AWS goes down?</h1>",
 		"services we track use AWS, by their own word or a supplier’s. Using it does not mean they fail with it.",
 		"AWS reports no broad incident right now.",
-		"Use AWS, no trouble reported", "How we know",
+		">Use AWS</h2>", "How we know",
 		"Each link rests on words published by the company, its supplier or a partner. We never guess a cause. Many companies don’t publish what they run on, so this list is not complete.",
 		`href="/methodology#links"`,
 		"What past outages showed", "From the providers’ own reports, before we kept records",
@@ -89,28 +102,28 @@ func TestAffectedByOnAQuietDay(t *testing.T) {
 		"One part uses it: ", "Source", `data-start="aws"`,
 		`<title>What is affected when AWS goes down?`,
 		`rel="canonical" href="https://opensi.health/affected-by/aws"`)
-	mustLack(t, "quiet", res.body, "Say AWS caused it", "Also have trouble", "Groq’s API and website", "is fine", "affected right now")
+	mustLack(t, "quiet", res.body, "Say AWS caused it", "Also have trouble", "Also use AWS", "Groq’s API and website", "is fine", "affected right now", "no trouble")
 
 	if causedRe.MatchString(wording.WithoutQuotes(res.body)) {
 		t.Errorf("quiet: the page says caused")
 	}
 
 	before(t, "quiet", res.body, "reports no broad incident", `data-o3d`)
-	before(t, "quiet", res.body, `data-o3d`, "Use AWS, no trouble reported")
+	before(t, "quiet", res.body, `data-o3d`, ">Use AWS</h2>")
 	before(t, "quiet", res.body, "How we know", "What past outages showed")
 }
 
 func TestI77AndI79ACauseIsSaidInTheServicesOwnSentence(t *testing.T) {
-	w, now := siteFrom(t, fixture{silent: []string{"aws", "huggingface"}})
+	w, now := siteFrom(t, fixture{silent: []string{"aws", "vercel"}})
 	quiet(t, w, now, "aws")
-	id := named(t, w, now, "huggingface", "This is due to an ongoing AWS outage.")
+	id := named(t, w, now, "vercel", "This is due to an ongoing AWS outage.")
 
 	res := affected(t, w, "aws")
 	mustHave(t, "named", res.body,
-		">AWS incident: who says it affects them</h1>", "1 service we track says AWS caused its trouble. AWS reports no broad incident right now.",
-		"Say AWS caused it", "Hugging Face", "Hub, Git hosting",
+		">AWS incident: who names it as the cause</h1>", "1 service we track says AWS caused its trouble. AWS reports no broad incident right now.",
+		"Say AWS caused it", "Vercel", "Compute, CDN and Firewall",
 		`<q class="vendor-quote">This is due to an ongoing AWS outage.</q>`,
-		"from Hugging Face Inference’s status page, ", "UTC", `href="/incidents/`+strconv.FormatUint(id, 10)+`"`,
+		"from Vercel’s status page, ", "UTC", `href="/incidents/`+strconv.FormatUint(id, 10)+`"`,
 		`data-claim="named"`)
 	before(t, "named", res.body, "Say AWS caused it", `data-o3d`)
 	mustLack(t, "named", res.body, "What past outages showed", "is affected right now")
@@ -124,37 +137,141 @@ func TestI77AndI79ACauseIsSaidInTheServicesOwnSentence(t *testing.T) {
 			h = w.isDown
 		}
 
-		page := do(t, h, in{path: map[string]string{"slug": "huggingface"}}).body
-		mustHave(t, path, page, "Hugging Face Inference says AWS caused this", "Hub, Git hosting",
-			`<q class="vendor-quote">This is due to an ongoing AWS outage.</q>`, "What it runs on", `href="/affected-by/aws"`)
+		page := do(t, h, in{path: map[string]string{"slug": "vercel"}}).body
+		mustHave(t, path, page, "Vercel says AWS caused this", "Compute, CDN and Firewall",
+			`<q class="vendor-quote">This is due to an ongoing AWS outage.</q>`, "What it runs on", `href="/affected-by/aws"`,
+			`rounded-full dot-`)
 	}
 }
 
-func TestI78AndI79BothInTroubleIsNeverWordedAsACause(t *testing.T) {
-	w, now := siteFrom(t, fixture{silent: []string{"aws", "huggingface"}})
+// A provider in trouble, and a service that uses it in trouble too: the page
+// gives the provider's own report and says nothing of the other.
+func TestI79NobodyNamedSaysSoAndNothingOfTheUsers(t *testing.T) {
+	w, now := siteFrom(t, fixture{silent: []string{"aws", "vercel"}})
 	reads(t, w, now, "aws", troubled("N. Virginia: increased error rates", now))
-	reads(t, w, now, "huggingface", troubled("Errors", now))
+	reads(t, w, now, "vercel", troubled("Errors on Vercel", now))
 
 	res := affected(t, w, "aws")
 	mustHave(t, "trouble", res.body,
-		">AWS incident: who says it affects them</h1>",
-		`Nobody we track so far. AWS reports: <q class="vendor-quote">N. Virginia: increased error rates</q>.`,
-		"Also have trouble", "They use AWS and have an open incident too. We haven’t found AWS named as the cause on their status pages.",
-		"AWS’s incident began", "Hugging Face Inference’s began", `data-claim="both"`)
-	mustLack(t, "trouble", res.body, "Say AWS caused it", "reports no broad incident")
+		">AWS incident</h1>",
+		`We have found no service we track that names AWS as the cause. AWS reports: <q class="vendor-quote">N. Virginia: increased error rates</q>.`,
+		">Use AWS</h2>")
+	mustLack(t, "trouble", res.body, "Say AWS caused it", "reports no broad incident", "affects", "have trouble",
+		"incident began", "open incident", "Our incident page", `data-claim="both"`)
 
 	if causedRe.MatchString(wording.WithoutQuotes(res.body)) {
 		t.Errorf("trouble: the page says caused")
 	}
 
-	// Nothing is said of Both on the service's own page or the home page.
-	page := do(t, w.status, in{path: map[string]string{"slug": "huggingface"}}).body
+	page := do(t, w.status, in{path: map[string]string{"slug": "vercel"}}).body
 	home := do(t, w.home, in{}).body
 
 	for name, body := range map[string]string{"status": page, "home": home, "feed": do(t, w.rss, in{}).body} {
 		if causedRe.MatchString(body) || strings.Contains(body, "incident affects them") || strings.Contains(body, "incident affects it") {
 			t.Errorf("%s: a shared bad hour is worded as a cause", name)
 		}
+	}
+}
+
+var (
+	mainRe    = regexp.MustCompile(`(?s)<main.*</main>`)
+	nodesRe   = regexp.MustCompile(`(?s)<ul data-nodes hidden>.*?</ul>`)
+	runsOnRe  = regexp.MustCompile(`(?s)<section id="runs-on".*?</section>`)
+	nodeLiRe  = regexp.MustCompile(`(?m)^<li data-node="([^"]*)".*$`)
+	mapTileRe = regexp.MustCompile(`(?s)<li><a href="/affected-by/([^"]*)" class="tile-sm.*?</li>`)
+)
+
+// Two linked services down at once, neither naming the other: nothing on the
+// pages, in the 3D data, the feeds or the records alerts are written from
+// sets one beside the other. Each output for the pair is that of one alone,
+// or of none.
+func TestI78TwoLinkedServicesDownAtOnceAreNotRelated(t *testing.T) {
+	type seen struct {
+		provider, runsOn, rows string
+		nodes, tiles           map[string]string
+		records, feed          map[string]string
+		lastmod                string
+	}
+
+	look := func(down ...string) seen {
+		w, now := siteFrom(t, fixture{silent: []string{"aws", "vercel"}})
+		quiet(t, w, now, "aws", "vercel")
+
+		for _, slug := range down {
+			reads(t, w, now, slug, troubled("Errors on "+slug, now))
+		}
+
+		out := seen{nodes: map[string]string{}, tiles: map[string]string{}, records: map[string]string{}, feed: map[string]string{}}
+
+		page := affected(t, w, "aws").body
+		out.provider = verRe.ReplaceAllString(nodesRe.ReplaceAllString(mainRe.FindString(page), ""), "")
+
+		for _, m := range nodeLiRe.FindAllStringSubmatch(page, -1) {
+			out.nodes[m[1]] = m[0]
+		}
+
+		body := mapPage(t, w)
+		for _, m := range mapTileRe.FindAllStringSubmatch(body, -1) {
+			out.tiles[m[1]] = m[0]
+		}
+
+		for _, m := range row3dRe.FindAllString(body, -1) {
+			out.rows += m + "\n"
+		}
+
+		out.runsOn = runsOnRe.FindString(do(t, w.status, in{path: map[string]string{"slug": "vercel"}}).body)
+
+		s := w.Engine.Snapshot()
+		for _, slug := range []string{"aws", "vercel"} {
+			if v := s.Service(slug); v.Open != nil {
+				x := *v.Open
+				x.ID = 0
+				out.records[slug] = fmt.Sprintf("%+v", x)
+			}
+
+			feed := do(t, w.rssService, in{path: map[string]string{"slug": slug}}).body
+			out.feed[slug] = feedIDRe.ReplaceAllString(feed, "")
+		}
+
+		out.lastmod = w.lastChanges(s.Public(), []string{"/affected-by/aws"})["/affected-by/aws"]
+
+		if out.provider == "" || out.runsOn == "" || out.rows == "" || len(out.nodes) == 0 || len(out.tiles) == 0 {
+			t.Fatalf("%v: nothing to compare", down)
+		}
+
+		return out
+	}
+
+	none, user, provider, both := look(), look("vercel"), look("aws"), look("aws", "vercel")
+
+	same := func(what, got, want string) {
+		t.Helper()
+
+		if got != want {
+			t.Errorf("%s differs:\n%s\n---\n%s", what, got, want)
+		}
+	}
+
+	same("the provider's page, the user down", user.provider, none.provider)
+	same("the provider's page, both down", both.provider, provider.provider)
+	same("what it runs on, the provider down", provider.runsOn, none.runsOn)
+	same("what it runs on, both down", both.runsOn, none.runsOn)
+
+	same("the sitemap's date, the user down", user.lastmod, none.lastmod)
+	same("the sitemap's date, both down", both.lastmod, provider.lastmod)
+
+	for name, x := range map[string]seen{"user": user, "provider": provider, "both": both} {
+		same("the 3D links, "+name+" down", x.rows, none.rows)
+	}
+
+	for _, each := range []struct {
+		slug  string
+		alone seen
+	}{{"aws", provider}, {"vercel", user}} {
+		same(each.slug+"'s node", both.nodes[each.slug], each.alone.nodes[each.slug])
+		same(each.slug+"'s tile", both.tiles[each.slug], each.alone.tiles[each.slug])
+		same(each.slug+"'s incident", both.records[each.slug], each.alone.records[each.slug])
+		same(each.slug+"'s feed", both.feed[each.slug], each.alone.feed[each.slug])
 	}
 }
 
@@ -247,5 +364,42 @@ func TestMapPage(t *testing.T) {
 	}
 
 	mustHave(t, "llms.txt", do(t, w.llms, in{}).body, "https://opensi.health/map")
-	mustHave(t, "methodology", do(t, w.static_("methodology"), in{}).body, `id="links"`, "Uses it", "Both have trouble now", "The service says it was the cause")
+	mustHave(t, "methodology", do(t, w.static_("methodology"), in{}).body, `id="links"`, "Uses it", "Two claims are kept apart", "The service says it was the cause")
+	mustLack(t, "methodology", do(t, w.static_("methodology"), in{}).body, "Both have trouble")
+}
+
+// A source dated more than a year ago says its date beside the words.
+func TestAnOldDatedLinkSaysWhen(t *testing.T) {
+	w, _ := siteFrom(t, fixture{})
+	s := w.Engine.Snapshot()
+	l := engine.ImpactLink{Strength: catalog.StrengthPart, Part: "apps", Dated: "2025-09-04"}
+	now := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+
+	if got, want := linkRow(s, "aws", l, "vercel", now).Words, "One part uses it: apps, as of "+dayOrRaw("2025-09-04"); got != want {
+		t.Errorf("old: %q, want %q", got, want)
+	}
+
+	l.Dated = "2026-11-02"
+	if got := linkRow(s, "aws", l, "vercel", now).Words; got != "One part uses it: apps" {
+		t.Errorf("new: %q", got)
+	}
+}
+
+// A provider that no link names any more has no page and no place in the
+// sitemap.
+func TestAProviderWithNoLinkHasNoPage(t *testing.T) {
+	w, _ := siteFrom(t, fixture{})
+	paths := w.SitemapPaths(w.Engine.Snapshot().Public())
+
+	for _, slug := range []string{"supabase", "gemini-api", "neon"} {
+		if res := affected(t, w, slug); res.code != 404 {
+			t.Errorf("%s: %d", slug, res.code)
+		}
+
+		if slices.Contains(paths, "/affected-by/"+slug) {
+			t.Errorf("%s is in the sitemap", slug)
+		}
+
+		mustLack(t, "/map", mapPage(t, w), `href="/affected-by/`+slug+`"`)
+	}
 }

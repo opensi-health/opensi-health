@@ -14,23 +14,18 @@ import (
 // words and lines: no link changes a status, an uptime figure, an incident
 // count or a day of either end.
 
-// Claim is what can be said of a service that uses a provider. The three are
-// never mixed.
+// Claim is what can be said of a service that uses a provider. The two are
+// never mixed. Two linked services that are in trouble at once are not related
+// by that: only a service's own notice relates them.
 type Claim string
 
 const (
 	// ClaimNamed: the service's own status page names the provider as the
 	// cause of its open incident.
 	ClaimNamed Claim = "vendor_named_it"
-	// ClaimBoth: both have an open incident, begun within a day of each
-	// other. Nothing more is claimed.
-	ClaimBoth Claim = "both_in_trouble"
 	// ClaimUses: the service uses the provider.
 	ClaimUses Claim = "uses"
 )
-
-// bothWithin is how far apart the two incidents of ClaimBoth may have begun.
-const bothWithin = 24 * time.Hour
 
 // Upstream is a service or a supplier that others use, with its links.
 type Upstream struct {
@@ -70,16 +65,17 @@ type ImpactLink struct {
 	Dated    string
 	Checked  string
 
-	// The service's open incident and when each side's began; zero when
-	// there is none or the start is not known.
+	// The service's open incident and when each side's began. Only a link
+	// whose service named the provider (ClaimNamed) carries them; they are
+	// zero on every other, and when a start is not known.
 	IncidentID                uint64
 	IncidentStartedAt         time.Time
 	UpstreamIncidentStartedAt time.Time
-	// SameIncident says that both ends read one status page and report one
-	// incident on it, which is not two services in trouble.
+	// SameIncident says that both ends read one status page and give one
+	// incident on it the same title.
 	SameIncident bool
-	// Statement is what the service's status page says of the provider, or
-	// nil.
+	// Statement is the sentence of the service's status page that names the
+	// provider as the cause, or nil.
 	Statement *Statement
 }
 
@@ -239,16 +235,14 @@ func namedBy(inc *incident.Incident) *incident.Cause {
 	return inc.Detail.Cause
 }
 
-// judge puts a service that uses a provider under the first claim that fits.
-// up is nil for a supplier.
+// judge says what may be said of a service that uses a provider. up is nil
+// for a supplier. Unless the service's own page names the provider as the
+// cause, nothing of its incident is carried: only that both ends report one.
 func judge(row *ImpactLink, v, up *Service, slug string) {
 	inc := v.Open
 	if inc == nil {
 		return
 	}
-
-	row.IncidentID = inc.ID
-	row.IncidentStartedAt, _ = inc.Began()
 
 	var upInc *incident.Incident
 	if up != nil {
@@ -256,38 +250,28 @@ func judge(row *ImpactLink, v, up *Service, slug string) {
 	}
 
 	if upInc != nil {
-		row.UpstreamIncidentStartedAt, _ = upInc.Began()
 		row.SameIncident = sameIncident(v.Def, inc, up.Def, upInc)
 	}
 
-	if c := inc.Detail.Cause; c != nil && c.Upstream == slug {
-		// A hidden cause is shown nowhere, and nor is its sentence.
-		if !c.Hidden {
-			row.Claim = ClaimNamed
-			row.Statement = &Statement{Text: c.Sentence, URL: c.URL, At: c.At, NamesCause: true}
-
-			return
-		}
-	} else {
-		for _, m := range inc.Detail.Mentions {
-			if m.Upstream == slug {
-				row.Statement = &Statement{Text: m.Sentence, URL: m.URL, At: m.At}
-			}
-		}
-	}
-
-	if upInc == nil || row.SameIncident {
+	// A hidden cause is shown nowhere, and nor is its sentence.
+	c := namedBy(inc)
+	if c == nil || c.Upstream != slug {
 		return
 	}
 
-	a, b := row.IncidentStartedAt, row.UpstreamIncidentStartedAt
-	if !a.IsZero() && !b.IsZero() && a.Sub(b).Abs() <= bothWithin {
-		row.Claim = ClaimBoth
+	row.Claim = ClaimNamed
+	row.Statement = &Statement{Text: c.Sentence, URL: c.URL, At: c.At, NamesCause: true}
+	row.IncidentID = inc.ID
+	row.IncidentStartedAt, _ = inc.Began()
+
+	if upInc != nil {
+		row.UpstreamIncidentStartedAt, _ = upInc.Began()
 	}
 }
 
 // sameIncident reports whether two services read one status page and their
-// open incidents are one on it: the same title or the same start.
+// open incidents are one on it: the same title of the vendor's. A start
+// alone does not show it.
 func sameIncident(a *catalog.Service, x *incident.Incident, b *catalog.Service, y *incident.Incident) bool {
 	host := func(s *catalog.Service) string {
 		u, err := url.Parse(s.OfficialPage())
@@ -304,19 +288,6 @@ func sameIncident(a *catalog.Service, x *incident.Incident, b *catalog.Service, 
 
 	// A whole platform's title may open with the components' names.
 	s, t := x.Detail.OfficialTitle, y.Detail.OfficialTitle
-	if s != "" && t != "" && (s == t || strings.HasSuffix(s, ": "+t) || strings.HasSuffix(t, ": "+s)) {
-		return true
-	}
 
-	start := func(i *incident.Incident) time.Time {
-		if !i.Detail.VendorStarted.IsZero() {
-			return i.Detail.VendorStarted
-		}
-
-		return i.OfficialStartedAt
-	}
-
-	p, q := start(x), start(y)
-
-	return !p.IsZero() && !q.IsZero() && p.Sub(q).Abs() < time.Minute
+	return s != "" && t != "" && (s == t || strings.HasSuffix(s, ": "+t) || strings.HasSuffix(t, ": "+s))
 }

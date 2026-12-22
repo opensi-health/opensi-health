@@ -128,40 +128,52 @@ func TestTheServiceNamingTheCauseComesFirst(t *testing.T) {
 	}
 }
 
-func TestBothInTroubleNeedsBothBegunWithinADay(t *testing.T) {
+// Two linked services in trouble at once are not related by it: what is said
+// of the link is what is said when only one, or neither, is in trouble.
+func TestI78TwoLinkedServicesDownAtOnceAreNotRelated(t *testing.T) {
+	said := func(down ...string) string {
+		s := impactFixture(t)
+
+		for _, slug := range down {
+			inc := trouble(s, slug, time.Hour)
+			inc.Detail.Mentions = []incident.Mention{{Upstream: "aws", Sentence: "AWS is having trouble.", At: s.At}}
+		}
+
+		s.impact = impactOf(s, s.catalog.Links)
+		u, _ := s.ImpactOf("aws")
+
+		b, err := json.Marshal(u.JSON().Links)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return string(b)
+	}
+
+	quiet := said()
+
+	for name, down := range map[string][]string{"the user": {"hub"}, "the provider": {"aws"}, "both": {"aws", "hub"}} {
+		if got := said(down...); got != quiet {
+			t.Errorf("%s down: the link reads %s, quiet %s", name, got, quiet)
+		}
+	}
+}
+
+// The incident and its starts go with a named cause, and with nothing else.
+func TestOnlyANamedLinkCarriesTheIncidentAndItsStarts(t *testing.T) {
 	s := impactFixture(t)
 	up := trouble(s, "aws", time.Hour)
 	down := trouble(s, "hub", 2*time.Hour)
-	down.Detail.Mentions = []incident.Mention{{Upstream: "aws", Sentence: "AWS is having trouble.", At: s.At}}
+
+	if got := row(t, s, "aws", "hub"); got.IncidentID != 0 || !got.IncidentStartedAt.IsZero() || !got.UpstreamIncidentStartedAt.IsZero() {
+		t.Errorf("unnamed: %+v", got)
+	}
+
+	down.Detail.Cause = &incident.Cause{Upstream: "aws", Sentence: "Due to an AWS outage.", At: s.At}
 
 	got := row(t, s, "aws", "hub")
-	if got.Claim != ClaimBoth || got.SameIncident || !got.IncidentStartedAt.Equal(down.StartedAt) || !got.UpstreamIncidentStartedAt.Equal(up.StartedAt) {
-		t.Errorf("row = %+v", got)
-	}
-
-	if got.Statement == nil || got.Statement.NamesCause || got.Statement.Text != "AWS is having trouble." {
-		t.Errorf("statement = %+v", got.Statement)
-	}
-
-	trouble(s, "hub", 26*time.Hour)
-
-	if got := row(t, s, "aws", "hub"); got.Claim != ClaimUses {
-		t.Errorf("26 hours apart: %s", got.Claim)
-	}
-
-	// Two that both began long ago, within a day of each other.
-	trouble(s, "aws", 30*time.Hour)
-
-	if got := row(t, s, "aws", "hub"); got.Claim != ClaimBoth {
-		t.Errorf("4 hours apart, a day ago: %s", got.Claim)
-	}
-
-	// A start we do not know says nothing.
-	v := trouble(s, "aws", time.Hour)
-	v.Detail.AlreadyOpen, v.Detail.VendorStarted = true, time.Time{}
-
-	if got := row(t, s, "aws", "hub"); got.Claim != ClaimUses {
-		t.Errorf("unknown start: %s", got.Claim)
+	if got.Claim != ClaimNamed || got.IncidentID != down.ID || !got.IncidentStartedAt.Equal(down.StartedAt) || !got.UpstreamIncidentStartedAt.Equal(up.StartedAt) {
+		t.Errorf("named: %+v", got)
 	}
 }
 
@@ -182,7 +194,7 @@ func TestI75ALongRunningEventIsNoTrouble(t *testing.T) {
 	}
 }
 
-func TestI73OneIncidentOnASharedPageIsNotTwoServicesInTrouble(t *testing.T) {
+func TestI73OneIncidentOnASharedPageIsSaidToBeOne(t *testing.T) {
 	s := impactFixture(t)
 	a, b := trouble(s, "azure", time.Hour), trouble(s, "azure-openai", time.Hour)
 	a.Detail.OfficialTitle, b.Detail.OfficialTitle = "Virtual Machines: Errors", "Errors"
@@ -192,17 +204,18 @@ func TestI73OneIncidentOnASharedPageIsNotTwoServicesInTrouble(t *testing.T) {
 		t.Errorf("same title: %+v", got)
 	}
 
+	// A start alone does not make two incidents one.
 	a.Detail.OfficialTitle = "Something else"
 	b.Detail.VendorStarted = a.Detail.VendorStarted
 
-	if got := row(t, s, "azure", "azure-openai"); got.Claim != ClaimUses || !got.SameIncident {
+	if got := row(t, s, "azure", "azure-openai"); got.Claim != ClaimUses || got.SameIncident {
 		t.Errorf("same start: %+v", got)
 	}
 
-	b.Detail.VendorStarted = a.Detail.VendorStarted.Add(-time.Hour)
+	a.Detail.OfficialTitle, b.Detail.OfficialTitle = "", ""
 
-	if got := row(t, s, "azure", "azure-openai"); got.Claim != ClaimBoth || got.SameIncident {
-		t.Errorf("two incidents: %+v", got)
+	if got := row(t, s, "azure", "azure-openai"); got.SameIncident {
+		t.Errorf("no titles: %+v", got)
 	}
 }
 
@@ -324,7 +337,7 @@ func TestI70ALinkChangesNothingButImpact(t *testing.T) {
 		t.Errorf("a link changed something:\n%s\n%s", a, b)
 	}
 
-	if u, ok := with.ImpactOf("cloud"); !ok || u.Links[0].Claim != ClaimBoth || u.IncidentTitle != "Down" || !u.StatusKnown {
+	if u, ok := with.ImpactOf("cloud"); !ok || u.Links[0].Claim != ClaimUses || u.IncidentTitle != "Down" || !u.StatusKnown {
 		t.Errorf("impact of cloud = %+v", u)
 	}
 }

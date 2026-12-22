@@ -106,9 +106,7 @@ func (s *Server) getImpact(raw json.RawMessage) toolResult {
 		}
 
 		section("Say "+name+" caused it", "", page.Named)
-		section("Also have trouble", "They use "+name+" and have an open incident too. We haven’t found "+name+" named as the cause on their status pages.", page.Both)
-		section("Also use "+name, "", page.Also)
-		section(page.QuietTitle, "", page.Quiet)
+		section("Use "+name, "", page.Uses)
 		section("What "+name+" itself uses", "", page.Above)
 
 		if len(page.Past) > 0 {

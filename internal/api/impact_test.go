@@ -13,7 +13,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/httpx"
 )
 
-func TestTheImpactAPIKeepsTheThreeClaimsApart(t *testing.T) {
+func TestTheImpactAPIKeepsTheClaimsApart(t *testing.T) {
 	f := newFixture(t)
 	f.cat.Links = []*catalog.Link{{Service: "hush", Uses: "acme", Kind: "hosting", Strength: "part", Part: "the dashboard",
 		Source: "https://hush.example.test/s", Quote: "We run on Acme.", SaidBy: "service", Checked: "2026-12-12", CheckedAt: now}}
@@ -68,5 +68,9 @@ func TestTheImpactAPIKeepsTheThreeClaimsApart(t *testing.T) {
 		if !strings.Contains(string(spec), want) {
 			t.Errorf("the OpenAPI document lacks %s", want)
 		}
+	}
+
+	if strings.Contains(string(spec), "both_in_trouble") {
+		t.Error("the OpenAPI document still holds both_in_trouble")
 	}
 }

@@ -12,6 +12,7 @@ import (
 // it that page's incident.
 func TestI81TheMapDoesNotReadTheGeminiAPIFromTheAppsPage(t *testing.T) {
 	w, now := siteFrom(t, fixture{silent: []string{"gemini-api"}})
+	addLink(w, "elevenlabs", "gemini-api")
 	reads(t, w, now, "gemini-api", troubled("Gemini app trouble", now))
 
 	s := w.Engine.Snapshot().Public()
