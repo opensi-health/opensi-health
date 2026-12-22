@@ -22,6 +22,8 @@
 <tr><td class="font-mono text-meta">POST /report/{slug}</td><td>Public, per-IP limit</td><td>Counts one problem report</td></tr>
 </tbody></table></div>
 <div class="prose-page flex flex-col gap-3">
+<h2>Uptime figures</h2>
+<p><code>uptime_24h</code> and <code>uptime_90d</code> are left out when fewer than 100 checks of ours ran in their window. <code>uptime_90d</code> covers the days we have checks for, up to 90, and <code>uptime_90d_days</code> says how many.</p>
 <h2>Quotas</h2>
 <ul>{{range .D.AllPlans}}{{if .Quota}}<li><strong>{{.Name}}:</strong> {{.Quota}}</li>{{end}}{{end}}</ul>
 <p>A request over quota answers <code>429</code>. Minute figures are kept for a shorter time than hourly and daily ones, whatever the plan. Times are RFC 3339 in UTC. Errors use the shape <code>{"error":{"message":"…"}}</code>.</p>

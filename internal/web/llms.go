@@ -46,8 +46,13 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 			continue
 		}
 
+		read := ReadAt(v)
+		if read != "" {
+			read = " (" + read + ")"
+		}
+
 		b.WriteString("- [" + v.Def.Name + " status](" + w.BaseURL + "/status/" + v.Def.Slug + "): " +
-			answerFor(v, v.Def.Name, s.MonitoringDegraded) + ". Checked by " + checkedBy(v) + ".\n")
+			answerFor(v, v.Def.Name, s.MonitoringDegraded) + read + ". Checked by " + checkedBy(v) + ".\n")
 	}
 
 	b.WriteString("\n## Questions these pages answer\n\n")

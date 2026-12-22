@@ -76,7 +76,8 @@
 {{template "report-form" dict "V" $v "ID" "report-status" "Label" "I'm having a problem" "Wrap" "flex" "Class" "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-line-strong bg-surface px-4 text-sm text-ink hover:bg-ground"}}</div>
 </div>{{end}}
 </section>
-{{if reachOnly $v}}<p id="reach" class="m-0 text-body text-ink-3"><span class="font-mono">{{reachLine $v}}</span>. {{reachNote}}{{if $v.Failures}} <a href="#failures" class="no-underline">See the latest failed checks →</a>{{end}}</p>{{end}}
+{{with fewNote $v}}<p id="few" class="m-0 text-body text-sub">{{.}}.</p>{{end}}
+{{if and (reachOnly $v) (or $v.HasUptime $v.Has90d)}}<p id="reach" class="m-0 text-body text-ink-3"><span class="font-mono">{{reachLine $v}}</span>. {{reachNote}}{{if $v.Failures}} <a href="#failures" class="no-underline">See the latest failed checks →</a>{{end}}</p>{{end}}
 </div>
 
 <nav aria-label="On this page" class="flex flex-wrap gap-2.5">
@@ -166,7 +167,7 @@
 <td data-label="Model"><a href="/status/{{$v.Def.Slug}}/{{.Slug}}" class="text-ink no-underline hover:underline">{{.Name}}{{if .Via}} via {{.Via}}{{end}}</a></td>
 <td data-label="Tier" class="text-sub">{{.Tier}} · {{every .Every}}</td>
 <td data-label="Status">{{template "pill" .Status}}</td>
-<td data-label="Uptime · 24h" class="num">{{if .HasUptime}}{{pct .Uptime24h}}{{else}}<span class="font-body text-sub">not enough data</span>{{end}}</td>
+<td data-label="Uptime · 24h" class="num">{{if .HasUptime}}{{pct .Uptime24h}}{{else}}<span class="font-body text-sub">{{if .Few24h}}too few calls{{else}}not enough data{{end}}</span>{{end}}</td>
 <td data-label="p95 first token" class="num">{{if .P95Hour}}{{ms .P95Hour}}{{else}}<span class="font-body text-sub">not enough data</span>{{end}}</td>
 {{if $drift}}<td data-label="Drift score" class="num">{{if .HasDrift}}{{score .Drift.Score}}{{else}}<span class="font-body text-sub">not enough data</span>{{end}}</td>{{end}}
 </tr>

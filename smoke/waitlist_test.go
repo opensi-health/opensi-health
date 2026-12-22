@@ -142,7 +142,7 @@ func TestComingSoon(t *testing.T) {
 		failf(t, "/ hero: the form's button reads %q", got)
 	}
 
-	if block := p.text("#hero-alerts"); !strings.Contains(block, "Know before your users do.") || !strings.Contains(block, "Alerts are being built now; people on this list get them first.") {
+	if block := p.text("#hero-alerts"); !strings.Contains(block, "Hear when a provider has trouble.") || !strings.Contains(block, "Alerts are being built now; people on this list get them first.") {
 		failf(t, "/ hero: the alerts row reads %q", firstLine(block))
 	}
 
@@ -576,7 +576,7 @@ func TestComingSoon(t *testing.T) {
 	}
 
 	if got := m.top("#board h2"); got < 0 || got > 1250 {
-		failf(t, "/ at 390: \"What is down right now\" starts at %vpx, want within 1250px", got)
+		failf(t, "/ at 390: \"What has a problem right now\" starts at %vpx, want within 1250px", got)
 	}
 
 	// The answer is as high as the form it replaces, on a phone too: what

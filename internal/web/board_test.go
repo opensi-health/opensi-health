@@ -297,7 +297,7 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 	b := boardFor(fleet(nil), now, none)
 	body := renderBoard(t, w, b)
 
-	if !strings.Contains(body, "Nothing is down. 4 of 4 providers are operational.") {
+	if !strings.Contains(body, "No provider reports a problem. 4 providers listed with a status.") {
 		t.Errorf("with nothing down the board does not say so:\n%s", body)
 	}
 
@@ -335,7 +335,7 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 	b = boardFor(fleet(map[string]status.Status{"delta": status.Major}), now, none)
 	body = renderBoard(t, w, b)
 
-	if strings.Contains(body, "Nothing is down") {
+	if strings.Contains(body, "No provider reports a problem.") {
 		t.Errorf("with a provider down the board says nothing is:\n%s", body)
 	}
 
@@ -468,13 +468,13 @@ func TestHomeBoardWithNothingDown(t *testing.T) {
 	board := homeBoardOf(t, w)
 	all := len(tiles)
 
-	mustHave(t, "board", board, ">What is down right now</h2>", fmt.Sprintf("Nothing is down. %d of %d providers are operational.", all, all),
+	mustHave(t, "board", board, ">What has a problem right now</h2>", fmt.Sprintf("No provider reports a problem. %d providers listed with a status.", all),
 		fmt.Sprintf(`<a href="/tools" class="link">All %d providers →</a>`, all))
 	// The board asks for no money: no credits or sponsor link.
 	mustLack(t, "board", board, `id="down-now"`, `href="/contribute"`, "sponsor")
 
 	// The hero counts the same providers.
-	if want := fmt.Sprintf("%d of %d providers operational", all, all); !strings.Contains(w.hero(s, now).Sub, want) {
+	if want := fmt.Sprintf("%d providers listed", all); !strings.Contains(w.hero(s, now).Sub, want) {
 		t.Errorf("the hero says %q, the board counts %d", w.hero(s, now).Sub, all)
 	}
 

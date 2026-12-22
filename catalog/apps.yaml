@@ -46,7 +46,7 @@
   product: Windsurf editor
   category: coding
   aliases: [codeium, windsurf-ide, windsurf-ai]
-  official: { format: statuspage, url: "https://status.windsurf.com/api/v2/summary.json", page: "https://status.windsurf.com" }
+  official: { format: statuspage, url: "https://status.windsurf.com/api/v2/summary.json", page: "https://status.windsurf.com", covers: "Windsurf and also Netlify parts, so a problem there can show here" }
   http:
     - { name: Website, url: "https://windsurf.com/" }
 
@@ -95,7 +95,7 @@
   product: Grammarly
   category: app
   aliases: [grammarly-ai, grammarly-go]
-  official: { format: statuspage, url: "https://status.grammarly.com/api/v2/summary.json", page: "https://status.grammarly.com" }
+  official: { format: statuspage, url: "https://status.grammarly.com/api/v2/summary.json", page: "https://status.grammarly.com", covers: "Grammarly and also Superhuman Go, so a problem there can show here" }
 
 - slug: poe
   name: Poe
@@ -144,7 +144,7 @@
   product: Writer
   category: app
   aliases: [writer-ai, writer-com]
-  official: { format: statuspage, url: "https://status.writer.com/api/v2/summary.json", page: "https://status.writer.com" }
+  official: { format: statuspage, url: "https://status.writer.com/api/v2/summary.json", page: "https://status.writer.com", covers: "Writer and also AWS and Google Cloud parts, so a problem there can show here" }
 
 - slug: jasper
   name: Jasper

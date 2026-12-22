@@ -118,7 +118,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		v = view
 
 		p.Title = titled(name+" errors: what each code means", name+" errors explained", name+" errors")
-		p.Desc = name + " errors explained: 429, 500, 503 and more, with a live Super Intelligence (AI) check of whether " + name + " is failing now."
+		p.Desc = name + " errors explained: 429, 500, 503 and more, with what we read about " + name + " now, as a live Super Intelligence (AI) status."
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
 		p.Nav, p.Live, p.LiveURL = "status", true, path
 		p.Service = v.Def.Slug

@@ -1834,7 +1834,7 @@ func TestHeroClaimsOnlyWhatTheSiteDoes(t *testing.T) {
 		t.Errorf("with no provider called the hero still says %q", official.Line)
 	}
 
-	for _, want := range []string{"See in one look whether the Super Intelligence providers you use are working, and what is wrong when one is not.", "official status page", "report", "We don’t run model calls yet."} {
+	for _, want := range []string{"See in one look which Super Intelligence providers you use have a problem, and what it is.", "official status page", "report", "We don’t run model calls yet."} {
 		if !strings.Contains(official.Intro, want) {
 			t.Errorf("the intro without measurements does not say %q: %q", want, official.Intro)
 		}

@@ -120,7 +120,7 @@
   product: Relevance AI agents
   category: agents
   aliases: [relevanceai, relevance]
-  official: { format: betterstack, url: "https://status.relevanceai.com/index.json", page: "https://status.relevanceai.com" }
+  official: { format: betterstack, url: "https://status.relevanceai.com/index.json", page: "https://status.relevanceai.com", covers: "Relevance AI and also groups for other companies’ models and services, so a problem there can show here" }
 
 - slug: vapi
   name: Vapi
@@ -128,7 +128,7 @@
   product: Vapi voice agents
   category: agents
   aliases: [vapi-ai]
-  official: { format: betterstack, url: "https://status.vapi.ai/index.json", page: "https://status.vapi.ai" }
+  official: { format: betterstack, url: "https://status.vapi.ai/index.json", page: "https://status.vapi.ai", covers: "Vapi and also Twilio, Telnyx and Vonage parts, so a problem there can show here" }
 
 - slug: livekit
   name: LiveKit
@@ -136,7 +136,7 @@
   product: LiveKit Cloud
   category: agents
   aliases: [live-kit, livekit-cloud]
-  official: { format: statuspage, url: "https://status.livekit.io/api/v2/summary.json", page: "https://status.livekit.io" }
+  official: { format: statuspage, url: "https://status.livekit.io/api/v2/summary.json", page: "https://status.livekit.io", covers: "every region LiveKit lists, so a problem in one region can show here" }
 
 - slug: retell
   name: Retell AI
@@ -168,7 +168,7 @@
   product: Arize AI observability
   category: agents
   aliases: [arize-ai, arize-phoenix]
-  official: { format: rss, url: "https://status.arize.com/history.rss", page: "https://status.arize.com" }
+  official: { format: rss, url: "https://status.arize.com/history.rss", page: "https://status.arize.com", covers: "the US region of Arize AX only" }
 
 - slug: helicone
   name: Helicone

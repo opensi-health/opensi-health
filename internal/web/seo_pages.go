@@ -947,7 +947,7 @@ func (w *Web) monthRow(s *engine.Snapshot, v *engine.Service, month string, now 
 	}
 
 	for i := range rep.Rows {
-		if rep.Rows[i].Slug == v.Def.Slug && rep.Rows[i].Days >= monthDays(rep) {
+		if rep.Rows[i].Slug == v.Def.Slug && rep.Rows[i].Days >= monthDays(rep) && !rep.Rows[i].Few {
 			return rep, &rep.Rows[i]
 		}
 	}
@@ -964,7 +964,7 @@ func (w *Web) monthlyLinks(s *engine.Snapshot, rep *Report) map[string]string {
 	}
 
 	for _, row := range rep.Rows {
-		if v := s.Service(row.Slug); row.Days >= monthDays(rep) && present(v) && v.Def.Slug == row.Slug {
+		if v := s.Service(row.Slug); row.Days >= monthDays(rep) && !row.Few && present(v) && v.Def.Slug == row.Slug {
 			out[row.Slug] = "/uptime/" + row.Slug + "/" + rep.Month
 		}
 	}

@@ -116,7 +116,7 @@ Each badge is an image you can copy into your own README; the snippet is on each
 
 <details><summary><b>Inference platforms</b> (7)</summary>
 
-[![Hugging Face Inference status](https://opensi.health/badge/huggingface.svg)](https://opensi.health/status/huggingface)
+[![Hugging Face status](https://opensi.health/badge/huggingface.svg)](https://opensi.health/status/huggingface)
 [![Replicate status](https://opensi.health/badge/replicate.svg)](https://opensi.health/status/replicate)
 [![fal status](https://opensi.health/badge/fal.svg)](https://opensi.health/status/fal)
 [![Baseten status](https://opensi.health/badge/baseten.svg)](https://opensi.health/status/baseten)

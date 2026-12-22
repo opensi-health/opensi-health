@@ -93,7 +93,7 @@
 <ol class="m-0 flex list-decimal flex-col gap-2.5 pl-5 text-base leading-relaxed text-ink-2">
 {{range $d.Steps}}<li>{{.}}</li>
 {{end}}
-{{if $.Can "alerts"}}<li><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}" class="no-underline">Turn on alerts</a> to hear when it recovers: at once on Slack, Discord or a webhook, and by email once a day on the Free plan.</li>{{else}}<li>Alerts are coming soon. <a href="/waitlist?feature=alerts&amp;service={{$v.Def.Slug}}" class="no-underline">Join the waitlist</a> and we will send one email when they are ready.</li>{{end}}
+{{if $.Can "alerts"}}<li><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}" class="no-underline">Turn on alerts</a> to hear when it recovers: as it happens on Slack, Discord or a webhook, and by email once a day on the Free plan.</li>{{else}}<li>Alerts are coming soon. <a href="/waitlist?feature=alerts&amp;service={{$v.Def.Slug}}" class="no-underline">Join the waitlist</a> and we will send one email when they are ready.</li>{{end}}
 </ol>
 <div class="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-body">
 <a href="/status/{{$v.Def.Slug}}" class="tap no-underline">Full {{$v.Def.Name}} status and history →</a>

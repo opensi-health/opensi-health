@@ -17,7 +17,7 @@ func TestAResolvedMessageSaysWhenTheServiceStillHasAProblem(t *testing.T) {
 	now := time.Date(2026, 10, 4, 15, 0, 0, 0, time.UTC)
 	inc := incident.Incident{
 		ID: 1, Service: "acme", ServiceName: "Acme", Severity: status.Partial, Current: status.Operational,
-		StartedAt: now.Add(-time.Hour), ResolvedAt: now,
+		StartedAt: now.Add(-time.Hour), ResolvedAt: now, Detail: incident.Detail{Source: incident.SourceOfficial},
 	}
 
 	for _, still := range []bool{false, true} {
@@ -28,7 +28,8 @@ func TestAResolvedMessageSaysWhenTheServiceStillHasAProblem(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if got := strings.Contains(m.Text, "still has a problem"); got != still || strings.Contains(m.Text, "has recovered") == still {
+		if strings.Contains(m.Text, "still reports a problem") != still || strings.Contains(m.Text, "has recovered") ||
+			!strings.Contains(m.Text, "Acme’s status page says the incident is resolved.") {
 			t.Errorf("still %v: %s", still, m.Text)
 		}
 	}
@@ -51,6 +52,13 @@ func TestI103AReopenedIncidentIsAlertedAgain(t *testing.T) {
 
 	for _, ev := range []incident.Event{first, end, again, end2, again, end2} {
 		r.d.HandleIncident(context.Background(), ev)
+	}
+
+	again.Incident.Detail.Source = incident.SourceOfficial
+
+	m, err := incidentMessage(again, "https://x.test/1", "https://x.test", again.At)
+	if err != nil || !strings.Contains(m.Text, "lists the incident as open again. We show it as Major outage.") {
+		t.Errorf("reopened: %v %s", err, m.Text)
 	}
 
 	if n := r.mail.count(); n != 4 {

@@ -42,6 +42,10 @@ func heroDown(s *engine.Snapshot, now time.Time) (string, []tile) {
 	case 0:
 		return "", nil
 	case 1:
+		if v := down[0].V; !ownSays(v) {
+			return capital(readingClause(v, down[0].Name)), down
+		}
+
 		return down[0].Name + " " + statusClause(down[0].Status), down
 	}
 

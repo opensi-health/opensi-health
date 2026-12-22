@@ -1351,13 +1351,21 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 	}
 
 	if r, ok := Ratio(last24); ok {
-		out.HasUptime, out.Uptime24h, out.Errors24h = true, r, 1-r
+		if calls(last24) >= MinFigureCalls {
+			out.HasUptime, out.Uptime24h, out.Errors24h = true, r, 1-r
+		} else {
+			out.Few24h = true
+		}
 	}
 
 	// The long-run figure starts at two days and is labelled with the span
 	// it covers; with one day it would only repeat the 24-hour figure.
 	if r, ok := Ratio(days); ok && len(days) >= 2 {
-		out.Has90d, out.Uptime90d = true, r
+		if calls(days) >= MinFigureCalls {
+			out.Has90d, out.Uptime90d = true, r
+		} else {
+			out.FewLong = true
+		}
 	}
 
 	out.P95Hour = SpeedP95(after(minutes, now.Add(-time.Hour)))
@@ -1384,7 +1392,8 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 		bs := between(last24, from, from.Add(step))
 		out.Spark[i] = math.NaN()
 
-		if len(bs) == 0 {
+		// A line of success rates is uptime drawn: it needs the same calls.
+		if len(bs) == 0 || (out.SparkKind == "success" && !out.HasUptime) {
 			continue
 		}
 
@@ -1419,8 +1428,19 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 
 		if b, ok := byDay[d.Unix()]; ok && b.N > 0 {
 			day.Uptime, day.Measured, day.Failed = float64(b.OK)/float64(b.N), true, int(b.N-b.OK)
+			day.Checks, day.Few = int(b.N), b.N < MinFigureCalls
 			day.Status = status.Operational
 			day.Tip = fmt.Sprintf("%s · Operational · %s", d.Format("2 Jan"), Pct(day.Uptime))
+
+			// A share of too few calls is not said; what failed is.
+			if day.Few {
+				what := "no failed check"
+				if day.Failed > 0 {
+					what = fmt.Sprintf("%d of %d checks failed", day.Failed, day.Checks)
+				}
+
+				day.Tip = fmt.Sprintf("%s · Operational · %s", d.Format("2 Jan"), what)
+			}
 		}
 
 		var (

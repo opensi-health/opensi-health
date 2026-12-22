@@ -28,6 +28,18 @@
 <h3>Planned</h3>
 <p>Once we call a provider’s models, a small model is called {{every $p.Inference.D}} and a flagship model {{every $p.Flagship.D}}.{{if $burst}} When an API check or a model call fails, an official page reports an incident, or user reports spike, that service’s models will be called every {{$f.Burst}} until {{$f.Quiet}} pass without a new trigger.{{end}} At {{$f.ThrottleAt}} of the daily budget the intervals between model calls double, and no call starts that could take the day past its budget.</p>
 {{end}}<h2 id="statuses" class="scroll-mt-6">What the statuses mean</h2>
+<h3>From a provider’s status page</h3>
+<p>Where the status is the provider’s, it is the page’s own mark in our words:</p>
+<ul>
+<li><strong>Operational:</strong> the page reports no problem. Maintenance the page announces is shown as Operational.</li>
+<li><strong>Degraded:</strong> the page marks it “minor” or “degraded performance”.</li>
+<li><strong>Partial outage:</strong> the page marks it “major” or “partial outage”.</li>
+<li><strong>Major outage:</strong> the page marks it “critical”, “major outage” or “full outage”.</li>
+</ul>
+<p>An incident with no mark counts as minor. Where only some parts of a page are the service, the worst of those parts and of their open incidents is the status. Where a page files an incident for each model, such an incident shows no more than Degraded.</p>
+<p>Some pages give no such mark. In a feed we read the entry’s category or, without one, its words: “partial outage” or “elevated errors” is Partial outage; “major outage”, “service disruption”, “outage”, “unavailable” or “down” is Major outage; anything else is Degraded. On a page made of parts that are up or down, some down is Partial outage and all down is Major outage. For AWS, Google Cloud and Google Workspace we go by what the event says and how many regions or products it names.</p>
+<p>A page we have not been able to read for 15 minutes gives no status.</p>
+<h3>From our calls, for a service we call</h3>
 <ul>
 <li><strong>Operational:</strong> at least {{$f.Operational}} of calls in the last {{$f.Window}} succeeded, and p95 first-token time is at most {{$f.LatencyFactor}} times the 7-day baseline.</li>
 <li><strong>Degraded:</strong> {{$f.Degraded}} to {{$f.Operational}} success, or p95 above {{$f.LatencyFactor}} times the baseline, or more than {{$f.BadReplies}} wrong replies.</li>

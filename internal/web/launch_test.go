@@ -159,7 +159,7 @@ func TestHeroParagraphSaysTheTermOnce(t *testing.T) {
 	}
 
 	for name, c := range map[string]claim{"measured": measured, "official": official} {
-		if !strings.HasPrefix(c.Intro, "See in one look whether the Super Intelligence providers you use are working, and what is wrong when one is not. ") {
+		if !strings.HasPrefix(c.Intro, "See in one look which Super Intelligence providers you use have a problem, and what it is. ") {
 			t.Errorf("%s: the paragraph starts %q", name, c.Intro)
 		}
 
@@ -227,7 +227,7 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 	row = row[:strings.Index(row, "</form>")]
 
 	for _, want := range []string{
-		"Know before your users do.",
+		"Hear when a provider has trouble.",
 		"Get an alert when a provider goes down. Alerts are being built now; people on this list get them first.",
 		`id="waitlist-alerts"`, `name="feature" value="alerts"`, `name="source" value="/"`, `name="email" type="email" required`,
 		">Email me when it is down</button>",
@@ -277,14 +277,14 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 	row = live[strings.Index(live, `id="hero-alerts"`):]
 	row = row[:strings.Index(row, "</div>\n</div>")]
 
-	if strings.Contains(row, `action="/waitlist"`) || !strings.Contains(row, `<a href="/alerts"`) || !strings.Contains(row, "Know before your users do.") {
+	if strings.Contains(row, `action="/waitlist"`) || !strings.Contains(row, `<a href="/alerts"`) || !strings.Contains(row, "Hear when a provider has trouble.") {
 		t.Errorf("with alerts live the row is %q", visible(row))
 	}
 }
 
 // alertsLink is an incident page's link to alerts, with the service when the
 // page is about one.
-var alertsLink = regexp.MustCompile(`<a href="/alerts(\?service=[a-z0-9-]+)?" class="link">Be first to know next time →</a>`)
+var alertsLink = regexp.MustCompile(`<a href="/alerts(\?service=[a-z0-9-]+)?" class="link">Get an alert next time →</a>`)
 
 // "Get alerts" in the header leads to where an address is taken: the hero's
 // form while alerts are coming soon, with the service on a service's page.
@@ -487,15 +487,15 @@ func TestHeroSubLineSaysEachFactOnce(t *testing.T) {
 	}{
 		"none down": {
 			&engine.Snapshot{Services: []*engine.Service{ok("a", "Alpha"), ok("b", "Beta"), ok("c", "Gamma")}, Totals: engine.Totals{Monitored: 3, Operational: 3}},
-			"3 of 3 providers operational", "",
+			"3 providers listed", "",
 		},
 		"one down with an open incident": {
 			&engine.Snapshot{Services: []*engine.Service{bad, ok("b", "Beta"), ok("c", "Gamma")}, Totals: engine.Totals{Monitored: 3, Operational: 2, Degraded: 1, Worst: bad}},
-			"2 of 3 providers operational · for 2 h 44 min", "/incidents/7",
+			"2 of 3 providers with no problem · for 2 h 44 min", "/incidents/7",
 		},
 		"several down": {
 			&engine.Snapshot{Services: []*engine.Service{bad, other, ok("c", "Gamma")}, Totals: engine.Totals{Monitored: 3, Operational: 1, Degraded: 1, Major: 1, Worst: other}},
-			"1 of 3 providers operational", "",
+			"1 of 3 providers with no problem", "",
 		},
 	} {
 		h := w.hero(tc.s, now)
@@ -851,7 +851,7 @@ func TestIsDownHeadingTakesTheArticle(t *testing.T) {
 			articled++
 			want = "Is the " + name + " down right now?"
 
-			if v.Status == status.Operational && !strings.Contains(body, "No, the "+name+" is working") {
+			if working(v) && !strings.Contains(body, "No, the "+name+" is working") {
 				t.Errorf("%s: the answer does not say \"the %s\"", v.Def.Slug, name)
 			}
 		}

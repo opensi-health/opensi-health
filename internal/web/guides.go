@@ -207,10 +207,10 @@ func (w *Web) guides(p *Page) []howto {
 			}, Links: []guideLink{{"Open your alerts", "/app/alerts"}}},
 			{needs: alerts, Title: "Know when it arrives", Text: []string{
 				"Your first alert adds your sign-in email as a channel. An alert is about an incident: one on the provider’s official status page, or one our checks found.",
-				"On the Free plan, email alerts come together in one mail a day. Slack, Discord, Google Chat and webhook alerts go out at once.",
+				"On the Free plan, email alerts come together in one mail a day. Slack, Discord, Google Chat and webhook alerts go out as they happen.",
 				"If the service already has a problem when you add it, you are told about that one too.",
 			}, Links: []guideLink{{"See your channels", "/app/channels"}}},
-			{needs: alerts, Pro: true, Title: "Get each email at once", Text: []string{
+			{needs: alerts, Pro: true, Title: "Get each email as it happens", Text: []string{
 				"Pro sends each email alert when it happens.",
 			}, Links: []guideLink{{"Compare the plans", "/pricing"}}},
 			{needs: alerts, Title: "Send a test", Text: []string{
@@ -349,7 +349,7 @@ func (w *Web) guides(p *Page) []howto {
 			}, Links: []guideLink{{"Find your service", "/tools"}, {"The OpenAI status page", "/status/openai"}}},
 			{Title: "Add the badge", Text: []string{
 				"The badge is a small image with the slug and the status now. The link around it opens the status page.",
-				"When the provider is down it reads “major outage” in red. A smaller problem reads “degraded” or “partial outage”. It updates every minute.",
+				"When the provider is down it reads “major outage” in red. A smaller problem reads “degraded” or “partial outage”. It is cached for one minute; a site that keeps its own copy of images may show it later.",
 			}, Blocks: []guideBlock{{Label: "Markdown", Text: badgeMarkdown(base)}}},
 			{Title: "Embed the card", Text: []string{
 				"The card shows the name and the status, and reloads itself every minute. When the provider is down it says so, with a coloured dot. A click opens the status page.",
@@ -471,7 +471,7 @@ func (w *Web) useCases(p *Page) []howto {
 				"A card with the name and the status. While the provider is down it shows the outage in words and colour.",
 			}, Blocks: []guideBlock{{Label: "HTML", Text: embedHTML(base)}},
 				Links: []guideLink{{"See the card", "/embed/openai"}}},
-			{needs: alerts, Title: "Hear about it before customers ask", Text: []string{
+			{needs: alerts, Title: "Hear when a provider has trouble", Text: []string{
 				"Add an alert for the providers your product uses.",
 			}, Links: []guideLink{{"Set up your first alert", "/guides/first-alert"}}},
 		},

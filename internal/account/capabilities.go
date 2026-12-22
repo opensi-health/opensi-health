@@ -247,7 +247,7 @@ func (c Capabilities) CardFeatures(features []string) []string {
 		case f == NoAdsFeature:
 		case f == WeeklyFeature && !c.Live(FeatureWeeklyEmail):
 		case alertLine(f) && !c.Live(FeatureAlerts):
-		case (strings.HasSuffix(f, "API calls a month") || strings.HasSuffix(f, "in the data API")) && !c.Live(FeatureAPI):
+		case (strings.HasSuffix(f, "API calls a month") || strings.HasSuffix(f, "in the data API") || strings.HasPrefix(f, "Data API history")) && !c.Live(FeatureAPI):
 		case strings.HasSuffix(f, ownCallsSuffix) && !c.Live(FeatureProbes):
 		default:
 			out = append(out, f)

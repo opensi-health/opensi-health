@@ -631,9 +631,7 @@ func TestAFailedWebsiteCheckIsANoteBesideTheOfficialPage(t *testing.T) {
 
 	v.WebsiteCheck = status.Major
 
-	name := v.Def.ShortName()
-
-	if got := Answer(&v, false); got != "No, "+name+" is working" {
+	if got := Answer(&v, false); got != "xAI’s status page reports no problem" {
 		t.Errorf("the answer is %q; want the official page's", got)
 	}
 
@@ -649,7 +647,7 @@ func TestAFailedWebsiteCheckIsANoteBesideTheOfficialPage(t *testing.T) {
 		t.Errorf("the website note is %q, want %q", websiteNote(&v), want)
 	}
 
-	if got := statusDesc(&v, now); !strings.HasPrefix(got, v.Def.Name+" is operational.") {
+	if got := statusDesc(&v, now); !strings.HasPrefix(got, v.Def.Name+": xAI’s status page reports no problem.") {
 		t.Errorf("the description is %q", got)
 	}
 }

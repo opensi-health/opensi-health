@@ -93,7 +93,7 @@ func TestPlanCardsStateTheLimitsInForce(t *testing.T) {
 				t.Errorf("%s card does not say %q: %s", p, want, text)
 			}
 
-			if want := fmt.Sprintf("%d days of history in the data API", l.HistoryDays); !has(want) {
+			if want := fmt.Sprintf("Data API history from our first reading, up to %d days", l.HistoryDays); !has(want) {
 				t.Errorf("%s card does not say %q: %s", p, want, text)
 			}
 		}
@@ -131,7 +131,7 @@ func TestPlanCardsStateTheLimitsInForce(t *testing.T) {
 	limits[Pro] = changed
 
 	text := card(t, Pro)
-	for _, want := range []string{"25,000 API calls a month", "30 days of history in the data API"} {
+	for _, want := range []string{"25,000 API calls a month", "Data API history from our first reading, up to 30 days"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("after the change the Pro card does not say %q: %s", want, text)
 		}
@@ -245,7 +245,7 @@ func TestProCardIsWhatProIsSoldAs(t *testing.T) {
 		InstantEmailFeature,
 		"Drift alerts",
 		"10,000 API calls a month",
-		"90 days of history in the data API",
+		"Data API history from our first reading, up to 90 days",
 		NoAdsFeature,
 	}
 

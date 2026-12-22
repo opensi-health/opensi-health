@@ -139,6 +139,10 @@ type Trend struct {
 	Uptime90d float64
 	Has90d    bool
 	Errors24h float64
+	// Few24h and FewLong say that calls of ours ran in the window and are
+	// fewer than a figure needs (MinFigureCalls): HasUptime or Has90d is then
+	// false, and a page says why.
+	Few24h, FewLong bool
 	// Reach says that the figures above come only from checks that the
 	// service's API server answers: no model call stands behind them. Such a
 	// figure is not uptime, and a page must not call it that.
@@ -154,6 +158,10 @@ type Trend struct {
 	Days        []Day  // 90 days, oldest first
 	Series      map[string][]Pt
 }
+
+// Called24h reports whether checks of ours ran in the last 24 hours, whether
+// or not there are enough of them for a figure.
+func (t Trend) Called24h() bool { return t.HasUptime || t.Few24h }
 
 // Day is one bar of the 90-day strip.
 type Day struct {
@@ -172,6 +180,10 @@ type Day struct {
 	// Failed is how many of our checks failed on the day: the checks that
 	// count against the provider, not those whose failure was ours.
 	Failed int
+	// Checks is how many checks Uptime is a share of, and Few says they are
+	// fewer than a figure needs (MinFigureCalls).
+	Checks int
+	Few    bool
 	Tip    string
 }
 
@@ -312,7 +324,7 @@ func (v *Service) Sourceless() bool {
 		return false
 	}
 
-	return !v.HasM || (v.Measured == status.NoData && !v.HasUptime && !v.Has90d)
+	return !v.HasM || (v.Measured == status.NoData && !v.Called24h() && !v.Has90d && !v.FewLong)
 }
 
 // Present reports whether the service has anything to show: a current status
@@ -322,12 +334,12 @@ func (v *Service) Sourceless() bool {
 // all is: it is shown as coming soon, whether or not a website check of it
 // has a fresh result. Present is not "has a status".
 func (v *Service) Present() bool {
-	return v != nil && (v.Status != status.NoData || v.HasUptime || len(v.Recent) > 0 || v.WebsiteCheck != status.NoData || v.Sourceless())
+	return v != nil && (v.Status != status.NoData || v.Called24h() || len(v.Recent) > 0 || v.WebsiteCheck != status.NoData || v.Sourceless())
 }
 
 // Present reports whether the model has a current result or history.
 func (m *Model) Present() bool {
-	return m != nil && (m.Status != status.NoData || m.HasUptime)
+	return m != nil && (m.Status != status.NoData || m.Called24h())
 }
 
 // Public returns the snapshot as pages show it: without the services and

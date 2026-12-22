@@ -1,0 +1,209 @@
+package web
+
+import (
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/status"
+)
+
+// reportsAside follows the list of what a status comes from.
+const reportsAside = " We also count problem reports from visitors, which never set a status."
+
+// An answer says no more than was read (I98). "X is working", "X is
+// degraded" and "X is down" are said on our own word only, and that word
+// needs model calls of ours, enough of them in the last 24 hours
+// (engine.MinFigureCalls). Otherwise the answer says whose page reports what,
+// what our checks showed, or that we could not read the page.
+
+// callsSpeak reports whether our model calls are enough to speak of the
+// service in our own name.
+func callsSpeak(v *engine.Service) bool {
+	return measuredByUs(v) && !reachOnly(v) && v.HasUptime
+}
+
+// working reports whether the answer may say the service is working: it is
+// operational, and every one of enough recent calls of ours succeeded.
+func working(v *engine.Service) bool {
+	return v.Status == status.Operational && v.Measured == status.Operational && callsSpeak(v) && v.Uptime24h >= 1
+}
+
+// ownSays reports whether a bad status is said in the service's name: our
+// calls found it, and there are enough of them.
+func ownSays(v *engine.Service) bool {
+	return v.Status.Bad() && v.Source == engine.SourceMeasured && callsSpeak(v)
+}
+
+// pageSays reports whether the answer is the word of the official page.
+func pageSays(v *engine.Service) bool {
+	return v.HasO && v.Official == v.Status && v.Status != status.NoData && !working(v) && !ownSays(v)
+}
+
+// pageName is the possessive of who publishes the official page a service is
+// read from: "OpenAI’s".
+func pageName(v *engine.Service) string { return v.Def.OfficialOwner() + "’s" }
+
+// readingClause is what was read of a service, under name, as a clause with
+// no "yes" or "no" before it: "OpenAI’s status page reports no problem".
+func readingClause(v *engine.Service, name string) string {
+	name = theName(name)
+
+	switch {
+	case v.Status == status.Operational:
+		except := ""
+		if v.LongRunning != nil {
+			except = ", " + exceptRegions(v.LongRunning)
+		}
+
+		switch {
+		case working(v):
+			return name + " is working" + except
+		case pageSays(v):
+			return pageName(v) + " status page reports no problem" + except
+		case v.HasO:
+			// The page was not read: nothing of ours stands in for it.
+			return "we couldn’t read " + pageName(v) + " status page"
+		case measuredHow(v) == howCalls:
+			return "our calls to " + name + " show no problem" + except
+		}
+
+		return "our checks of " + name + " show no problem" + except
+	case v.Status.Bad():
+		switch {
+		case ownSays(v) && v.Status == status.Major:
+			return name + " is down"
+		case ownSays(v):
+			return name + " " + statusClause(v.Status)
+		case pageSays(v):
+			return pageName(v) + " status page reports a problem"
+		case measuredHow(v) == howCalls:
+			return "our calls to " + name + " show " + statusNoun(v.Status)
+		}
+
+		return "our checks of " + name + " show " + statusNoun(v.Status)
+	case v.HasO:
+		return "we couldn’t read " + pageName(v) + " status page"
+	}
+
+	return "we can’t tell right now"
+}
+
+// capital starts a clause that opens a line with a capital letter. A name
+// keeps its own spelling: only "we", "our" and "the" are raised.
+func capital(s string) string {
+	for _, w := range []string{"we ", "our ", "the "} {
+		if strings.HasPrefix(s, w) {
+			r, n := utf8.DecodeRuneInString(s)
+
+			return string(unicode.ToUpper(r)) + s[n:]
+		}
+	}
+
+	return s
+}
+
+// ReadAt says when the reading behind an answer was taken, as a time that
+// stays true in a file kept for later: "status page read 4 Oct 14:58 UTC".
+// It is empty when nothing was read.
+func ReadAt(v *engine.Service) string {
+	const layout = "2 Jan 15:04 UTC"
+
+	// Beside an answer that only says the page reports a problem, the level
+	// we show it as is said too.
+	level := ""
+	if pageSays(v) && v.Status.Bad() {
+		level = "shown here as " + v.Status.Label() + ", "
+	}
+
+	switch {
+	case v.HasO && v.Official != status.NoData && !v.OfficialAt.IsZero():
+		return level + "status page read " + v.OfficialAt.UTC().Format(layout)
+	case v.Measured != status.NoData && !v.LastCheck.IsZero():
+		return "last check " + v.LastCheck.UTC().Format(layout)
+	}
+
+	return ""
+}
+
+// embedLine is the line of the embedded card under the service's name.
+func embedLine(v *engine.Service, now time.Time) string {
+	line := v.Status.Label()
+
+	switch {
+	case v.Status == status.Operational && !working(v):
+		line = capital(readingClause(v, v.Def.Name))
+		if pageSays(v) {
+			line = "Status page reports no problem"
+		}
+	case v.Status.Bad() && pageSays(v):
+		line = "Status page reports a problem · we show it as " + v.Status.Label()
+	case v.Status == status.NoData && v.HasO:
+		line = "Status page not read"
+	}
+
+	if pageSays(v) && !v.OfficialAt.IsZero() {
+		line += " · read " + Ago(v.OfficialAt, now)
+	}
+
+	if v.HasUptime && !reachOnly(v) {
+		line += fmt.Sprintf(" · %s uptime, 24h", engine.Pct(v.Uptime24h))
+	}
+
+	return line
+}
+
+// Unread is how many services have an official status page that we could not
+// read just now. Nothing about them is said to be fine (I98).
+func Unread(s *engine.Snapshot) int {
+	n := 0
+
+	for _, v := range s.Services {
+		if present(v) && !noSource(v) && v.HasO && v.Official == status.NoData {
+			n++
+		}
+	}
+
+	return n
+}
+
+// unreadLine is "we couldn’t read 2 status pages", or nothing.
+func unreadLine(s *engine.Snapshot) string {
+	n := Unread(s)
+	if n == 0 {
+		return ""
+	}
+
+	return "we couldn’t read " + Count(n, "status page", "status pages")
+}
+
+// dailyCalls is how a page words calls of ours that run once a day or less:
+// "one test call a day". It is "" when a model is called more often, or none
+// is called.
+func dailyCalls(v *engine.Service) string {
+	n := 0
+
+	for _, m := range v.Models {
+		if !realCall(m) {
+			continue
+		}
+
+		if m.Every < 24*time.Hour {
+			return ""
+		}
+
+		n++
+	}
+
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "one test call a day"
+	}
+
+	return "one test call a day to each of " + Count(n, "model", "models")
+}

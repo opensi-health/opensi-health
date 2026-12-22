@@ -87,11 +87,11 @@ func TestI48APlatformIsAdvisedAsAPlatform(t *testing.T) {
 	// and in the advice.
 	v := officialOnlyView(c.Service("aws"), status.Degraded, awsTitle)
 
-	if got := Answer(v, false); got != "Partly: AWS is degraded" {
+	if got := Answer(v, false); got != "Partly: AWS’s status page reports a problem" {
 		t.Errorf("answer %q", got)
 	}
 
-	want := "The official AWS status page reports degraded service: “" + awsTitle + "”."
+	want := "AWS’s status page reports “" + awsTitle + "”. We show it as Degraded."
 	if got := answerDetail(v, now, false); !strings.HasPrefix(got, want) {
 		t.Errorf("detail %q", got)
 	}
@@ -100,9 +100,9 @@ func TestI48APlatformIsAdvisedAsAPlatform(t *testing.T) {
 		t.Errorf("steps do not name the incident: %s", got)
 	}
 
-	// A model API's answer is as before.
+	// A model API's page is quoted the same way.
 	o := officialOnlyView(c.Service("openai"), status.Degraded, "Elevated errors")
-	if got := answerDetail(o, now, false); strings.Contains(got, "Elevated errors") {
+	if got := answerDetail(o, now, false); !strings.HasPrefix(got, "OpenAI’s status page reports “Elevated errors”. We show it as Degraded.") {
 		t.Errorf("openai detail %q", got)
 	}
 }
@@ -116,7 +116,7 @@ func TestI48ALongRunningEventIsSaidInTheAnswer(t *testing.T) {
 	v := officialOnlyView(def, status.Operational, "")
 	v.LongRunning, v.LongRunningMsg = longEventIn("Bahrain and UAE", longTitle), longTitle
 
-	if got := Answer(v, false); got != "No, AWS is working, except in Bahrain and UAE" {
+	if got := Answer(v, false); got != "AWS’s status page reports no problem, except in Bahrain and UAE" {
 		t.Errorf("answer %q", got)
 	}
 
@@ -134,7 +134,7 @@ func TestI48ALongRunningEventIsSaidInTheAnswer(t *testing.T) {
 
 	for _, regions := range []string{"", "Bahrain, UAE and 2 more regions"} {
 		v.LongRunning = longEventIn(regions, longTitle)
-		if got := Answer(v, false); got != "No, AWS is working, except in a few regions" {
+		if got := Answer(v, false); got != "AWS’s status page reports no problem, except in a few regions" {
 			t.Errorf("answer for %q: %q", regions, got)
 		}
 	}
@@ -162,7 +162,7 @@ func TestI48ThePlatformPagesSayIt(t *testing.T) {
 	v.LongRunning, v.LongRunningMsg = longEventIn("Bahrain and UAE", longTitle), longTitle
 
 	down := squeeze(page(t, w, "/is-aws-down"))
-	mustHave(t, "/is-aws-down", down, "No, AWS is working, except in Bahrain and UAE", "A long-running event is still open", "Long-running event open")
+	mustHave(t, "/is-aws-down", down, "AWS’s status page reports no problem, except in Bahrain and UAE", "A long-running event is still open", "Long-running event open")
 
 	if strings.Contains(down, "No open incidents") {
 		t.Error("the official card says there are no open incidents")

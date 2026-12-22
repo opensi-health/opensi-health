@@ -412,7 +412,7 @@ func TestTheHomeHeroSaysTheTermInFull(t *testing.T) {
 	for class, want := range map[string][]string{
 		"hero-title": {"Is ChatGPT, Claude or Cursor down?", "Measured, not reported."},
 		// What it does is the one sentence every page says (I18).
-		"hero-intro": {"See in one look whether the Super Intelligence providers you use are working, and what is wrong when one is not. " + w.whatWeDo(w.Engine.Snapshot().Public())},
+		"hero-intro": {"See in one look which Super Intelligence providers you use have a problem, and what it is. " + w.whatWeDo(w.Engine.Snapshot().Public())},
 	} {
 		if got := heroPart(body, class); strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Errorf("the hero's %s reads %q, want %q", class, got, want)

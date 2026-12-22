@@ -181,7 +181,7 @@ func TestSearchForgivesSlipsAndSaysWhenNothingMatches(t *testing.T) {
 		t.Fatalf("/tools?q=notathing: HTTP %d", code)
 	}
 
-	for _, want := range []string{`role="status"`, "No service matches “notathing &lt;b&gt;”", `href="#suggest"`, `name="robots" content="noindex"`, `value="notathing &lt;b&gt;"`} {
+	for _, want := range []string{`role="status"`, "We don’t track “notathing &lt;b&gt;”", `href="#suggest"`, `name="robots" content="noindex"`, `value="notathing &lt;b&gt;"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("/tools?q=notathing does not carry %s", want)
 		}
@@ -193,7 +193,7 @@ func TestSearchForgivesSlipsAndSaysWhenNothingMatches(t *testing.T) {
 
 	// The directory without a search says nothing of the kind.
 	plain, _, _ := call(t, w.tools, nil, "")
-	if strings.Contains(plain, "No service matches") {
+	if strings.Contains(plain, "We don’t track") {
 		t.Error("/tools without a search says that nothing matches")
 	}
 }

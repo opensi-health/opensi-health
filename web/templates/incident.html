@@ -69,7 +69,7 @@
 <button type="button" class="btn" data-copy="{{$d.Share}}" data-done="Link copied" data-event="incident_link_shared">Copy link to this incident</button>
 <a href="/status/{{$i.Service}}" class="btn-ghost">{{or $d.Name $i.ServiceName}} status</a>
 </div>
-{{if $.Can "alerts"}}<a href="{{.AlertsHref}}" class="link">Be first to know next time →</a>{{end}}
+{{if $.Can "alerts"}}<a href="{{.AlertsHref}}" class="link">Get an alert next time →</a>{{end}}
 </section>
 <noscript><p class="m-0 text-sm text-sub">Link to this incident: <span class="font-mono">{{$d.Share}}</span></p></noscript>
 </main>

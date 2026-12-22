@@ -74,7 +74,7 @@ func heroClaim(s *engine.Snapshot, cost *config.Cost, today string) claim {
 
 // heroIs opens the hero's one paragraph: what a visitor gets here. It is the only
 // place in the hero that says "Super Intelligence".
-const heroIs = "See in one look whether the Super Intelligence providers you use are working, and what is wrong when one is not."
+const heroIs = "See in one look which Super Intelligence providers you use have a problem, and what it is."
 
 // heroFallback is the headline of a catalog without one of heroProducts.
 const heroFallback = "Is your Super Intelligence provider down?"
@@ -134,6 +134,43 @@ func apiChecked(v *engine.Service) bool { return v != nil && measuredHow(v) == h
 // Such a figure is not uptime. Pages call it what it is (reachLine) and never
 // make it the headline number.
 func reachOnly(v *engine.Service) bool { return v != nil && v.Reach }
+
+// fewCalls is said where a figure would stand and the window holds fewer
+// calls of ours than one needs (engine.MinFigureCalls). fewChecks is the same
+// for a figure of checks that the API server answers.
+const (
+	fewCalls  = "Too few calls for an uptime figure"
+	fewChecks = "Too few checks for a figure"
+)
+
+// fewNote says why a figure of ours is missing, or nothing when none is
+// missing for want of calls.
+func fewNote(v *engine.Service) string {
+	if v == nil {
+		return ""
+	}
+
+	return fewNoteOf(v.Trend, reachOnly(v))
+}
+
+// fewModelNote is fewNote for one model: its figures are its own calls.
+func fewModelNote(m engine.Model) string { return fewNoteOf(m.Trend, false) }
+
+func fewNoteOf(t engine.Trend, reach bool) string {
+	note := fewCalls
+	if reach {
+		note = fewChecks
+	}
+
+	switch {
+	case (t.Few24h && !t.Has90d) || (t.FewLong && !t.HasUptime):
+		return note
+	case t.Few24h:
+		return note + " over the last 24 hours"
+	}
+
+	return ""
+}
 
 // reachNote is said beside every figure that reachOnly describes.
 const reachNote = "This only tests that the server answers. It does not run a model."
@@ -317,6 +354,10 @@ func sourceLine(v *engine.Service) string {
 		return "from our checks that its API server answers, and a few model calls a day"
 	}
 
+	if d := dailyCalls(v); d != "" {
+		return "measured with " + d
+	}
+
 	if v.MeasuredVia != "" {
 		return "measured with real calls through " + v.MeasuredVia
 	}
@@ -349,6 +390,8 @@ func namedFrom(n *catalog.Named, v *engine.Service) string {
 		from = ", from our checks of its API endpoint"
 	case reachOnly(v) && v.MeasuredVia == "":
 		from = ", from our checks of its API endpoint and a few model calls a day"
+	case dailyCalls(v) != "":
+		from = ", from our " + dailyCalls(v)
 	case v.MeasuredVia != "":
 		from = ", from our real calls to its API through " + v.MeasuredVia
 	default:
@@ -368,7 +411,12 @@ func checkedBy(v *engine.Service) string {
 
 	switch measuredHow(v) {
 	case howCalls:
-		parts = append(parts, "our own real API calls")
+		calls := "our own real API calls"
+		if d := dailyCalls(v); d != "" {
+			calls = d + " of our own"
+		}
+
+		parts = append(parts, calls)
 	case howEndpoint:
 		parts = append(parts, "our own checks that its API server answers")
 	}
@@ -377,7 +425,13 @@ func checkedBy(v *engine.Service) string {
 		parts = append(parts, v.Def.OfficialOwner()+"’s official status page")
 	}
 
-	return joinAnd(append(parts, "problem reports from visitors"))
+	// Problem reports are a signal beside these, and never set a status: they
+	// are named only where there is nothing else.
+	if len(parts) == 0 {
+		parts = []string{"problem reports from visitors"}
+	}
+
+	return joinAnd(parts)
 }
 
 func joinAnd(xs []string) string {

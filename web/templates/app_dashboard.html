@@ -101,7 +101,7 @@
 
 {{/* ---------------------------------------------------------------- channels */}}
 {{if eq .Section "channels"}}
-<div class="ph"><div><h1>Channels</h1><p>Where your alerts go. Every alert goes to every channel.{{if not .InstantEmail}} On your plan, email alerts come as one digest a day; Slack, Discord and webhook alerts go out at once.{{end}}</p></div>
+<div class="ph"><div><h1>Channels</h1><p>Where your alerts go. Every alert goes to every channel.{{if not .InstantEmail}} On your plan, email alerts come as one digest a day; Slack, Discord and webhook alerts go out as they happen.{{end}}</p></div>
 {{if .HasAlerts}}<div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a></div>{{end}}</div>
 {{if .HasAlerts}}
 <section class="pane" id="channels">

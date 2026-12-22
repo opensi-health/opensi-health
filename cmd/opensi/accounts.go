@@ -237,6 +237,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 		return status.NoData, false
 	}
 
+	d.HistorySince = func() time.Time { return web.FirstRead(eng.Snapshot().Public()) }
 	d.DriftScored = func() bool { return len(eng.Snapshot().Public().Drift) > 0 }
 	d.SLA = func(context.Context, *account.Session) []account.SLARow { return slaRows(eng.Snapshot(), s.baseURL) }
 
@@ -336,8 +337,9 @@ func slaRows(s *engine.Snapshot, base string) []account.SLARow {
 		}
 
 		var (
-			sum float64
-			n   int
+			sum      float64
+			n        int
+			measured []engine.Day
 		)
 
 		days := v.Days
@@ -346,13 +348,15 @@ func slaRows(s *engine.Snapshot, base string) []account.SLARow {
 		}
 
 		for _, d := range days {
-			if d.Status != status.NoData {
+			if d.Measured && d.Status != status.NoData {
 				sum += d.Uptime
 				n++
+				measured = append(measured, d)
 			}
 		}
 
-		if n == 0 {
+		// Too few calls in the window for a figure (MinFigureCalls).
+		if n == 0 || engine.TooFewCalls(measured) {
 			continue
 		}
 
@@ -703,18 +707,20 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 		}
 
 		var (
-			sum float64
-			n   int
+			sum      float64
+			n        int
+			measured []engine.Day
 		)
 
 		for _, d := range v.Days {
-			if d.Status != status.NoData && !d.Date.Before(firstDay) && d.Date.Before(endDay) {
+			if d.Measured && d.Status != status.NoData && !d.Date.Before(firstDay) && d.Date.Before(endDay) {
 				sum += d.Uptime
 				n++
+				measured = append(measured, d)
 			}
 		}
 
-		if n == 0 {
+		if n == 0 || engine.TooFewCalls(measured) {
 			continue
 		}
 

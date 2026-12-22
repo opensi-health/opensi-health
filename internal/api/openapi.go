@@ -83,8 +83,9 @@ func (a *API) Spec() obj {
 					"source":   obj{"type": "string", "enum": []string{"measured", "official", "none"}},
 					"measured": ref("Signal"), "official": ref("Signal"),
 					"user_reports":          obj{"type": "object", "properties": obj{"last_hour": obj{"type": "integer"}, "spike": obj{"type": "boolean"}}},
-					"uptime_24h":            obj{"type": "number", "description": "Share of our checks that succeeded. With uptime_basis endpoint_answered it is not uptime; read endpoint_answered_24h, as this field will stop carrying it in a later release."},
-					"uptime_90d":            obj{"type": "number", "description": "As uptime_24h, over 90 days."},
+					"uptime_24h":            obj{"type": "number", "description": "Share of our checks that succeeded. Left out when fewer than 100 checks ran in the window. With uptime_basis endpoint_answered it is not uptime; read endpoint_answered_24h, as this field will stop carrying it in a later release."},
+					"uptime_90d":            obj{"type": "number", "description": "As uptime_24h, over the days we have checks for, up to 90: uptime_90d_days says how many."},
+					"uptime_90d_days":       obj{"type": "integer", "description": "Days uptime_90d and endpoint_answered_90d cover. Below 90 while our history is younger."},
 					"uptime_basis":          obj{"type": "string", "enum": []string{"model_calls", "endpoint_answered"}, "description": "What the uptime figures were measured with. endpoint_answered: only that the API server answers; no model ran."},
 					"endpoint_answered_24h": obj{"type": "number", "description": "Share of checks in which the API server answered. No model ran."},
 					"endpoint_answered_90d": obj{"type": "number"},
@@ -119,7 +120,7 @@ func (a *API) Spec() obj {
 				"Model": obj{"type": "object", "properties": obj{
 					"monitor_id": obj{"type": "integer"}, "name": obj{"type": "string"}, "model": obj{"type": "string"},
 					"tier": obj{"type": "string"}, "via": obj{"type": "string"}, "status": obj{"type": "string"},
-					"every_seconds": obj{"type": "integer"}, "uptime_24h": obj{"type": "number"},
+					"every_seconds": obj{"type": "integer"}, "uptime_24h": obj{"type": "number", "description": "Left out when fewer than 100 calls ran in the last 24 hours."},
 					"p95_ttft_ms": obj{"type": "integer"}, "drift_score": obj{"type": "number"},
 				}},
 				"Incident": obj{"type": "object", "properties": obj{

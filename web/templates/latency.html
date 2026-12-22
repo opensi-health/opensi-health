@@ -9,7 +9,7 @@
 <h1 class="h1">{{tie $d.Heading}}</h1>
 {{template "pill-live" $v.Status}}
 </div>
-<p class="lead">How fast {{$v.Def.CallsName}} answers, from real calls: time to first token and total response time for every model we probe. This is the speed of a Super Intelligence service as a caller sees it{{if $v.MeasuredVia}}, measured through {{$v.MeasuredVia}}{{end}}. {{template "sample" $v.Sample}}</p>
+<p class="lead">How fast {{$v.Def.CallsName}} answers, from real calls: time to first token and total response time for every model we probe. This is the speed as our probe sees it{{if $v.MeasuredVia}}, measured through {{$v.MeasuredVia}}{{end}}. {{template "sample" $v.Sample}}</p>
 </section>
 
 <section aria-label="Key numbers" class="cols-tiles grid gap-4">

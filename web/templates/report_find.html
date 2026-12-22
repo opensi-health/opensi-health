@@ -13,7 +13,8 @@
 </form>
 {{if $d.Matches}}
 <section class="frame gap-3">
-<h2 class="h2">Services that match “{{$d.Query}}”</h2>
+{{if $d.Guessed}}<p class="notice notice-warn m-0" role="status"><span>We don’t track anything called “{{$d.Query}}”. A name close to it is below.</span></p>
+<h2 class="h2">We do track</h2>{{else}}<h2 class="h2">Services that match “{{$d.Query}}”</h2>{{end}}
 <div class="flex flex-col gap-3">
 {{range $d.Matches}}<div class="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft pb-3">
 <a href="/status/{{.Def.Slug}}" class="tap text-lead text-ink no-underline hover:underline">{{.Def.Name}}</a>
@@ -22,7 +23,7 @@
 </div>
 </section>
 {{else if $d.Query}}
-<p class="notice notice-warn m-0" role="status"><span>No service matches “{{$d.Query}}”. Check the spelling, or <a href="/tools" class="text-degraded-fg underline hover:text-degraded-fg">see all services</a>.</span></p>
+<p class="notice notice-warn m-0" role="status"><span>We don’t track “{{$d.Query}}”. Check the spelling, or <a href="/tools" class="text-degraded-fg underline hover:text-degraded-fg">see all services</a>.</span></p>
 {{end}}
 </main>
 {{end}}
