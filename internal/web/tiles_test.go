@@ -806,7 +806,7 @@ func TestReportSourceIsATagThatExplainsItself(t *testing.T) {
 	body := page.body[strings.Index(page.body, "<tbody>"):]
 	body = body[:strings.Index(body, "</tbody>")]
 
-	rows := strings.Count(body, "<tr>")
+	rows := strings.Count(body, "<tr")
 	if rows == 0 || strings.Count(body, `class="tag tip `) != rows {
 		t.Errorf("%d rows and %d source tags", rows, strings.Count(body, `class="tag tip `))
 	}

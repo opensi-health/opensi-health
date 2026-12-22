@@ -193,6 +193,12 @@
   .table th { @apply px-2 py-3 text-left text-meta font-medium text-sub; }
   .table td { @apply border-t border-line-soft px-2 py-4; }
   .table .num { @apply text-right font-mono; }
+  /* A row's note sits under its name. */
+  .table td:has(> .row-note) { @apply leading-snug; }
+  .row-note { @apply block text-meta text-sub; white-space: normal; }
+  /* The monthly report's quiet rows are folded on a phone only. */
+  @media (min-width: 641px) { .quiet-fold, .quiet-none { display: none; } }
+  .quiet-fold li .row-note { flex-basis: 100%; }
   /* A cell can say a thing in words on a phone, where a tooltip cannot be
      read (on-stack), and as a mark with a tooltip on a wider screen
      (off-stack). */
@@ -209,6 +215,9 @@
     .table-stack td::before { content: attr(data-label); @apply shrink-0 text-left font-body text-ui text-sub; }
     .table-stack .off-stack { display: none; }
     .table-stack .on-stack { display: inline; }
+    .table-stack tr.quiet-row { display: none; }
+    .table-stack .row-note { flex-basis: 100%; text-align: right; }
+    .table-stack td[data-label="Service"] { flex-wrap: wrap; row-gap: 0; }
   }
 
   .notice { @apply flex items-center gap-3 rounded-2xl px-5 py-4 text-base; }

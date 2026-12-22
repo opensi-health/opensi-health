@@ -253,13 +253,17 @@ type Service struct {
 	Category Category `yaml:"category"`
 	// Aliases are other spellings of the slug. Also are the named aliases:
 	// the provider's products that people ask about by name.
-	Aliases         []string      `yaml:"aliases"`
-	Also            []*Named      `yaml:"also"`
-	HideComparisons bool          `yaml:"hide_comparisons"`
-	Official        *OfficialSpec `yaml:"official"`
-	HTTP            []HTTPSpec    `yaml:"http"`
-	Specs           []MonitorSpec `yaml:"monitors"`
-	Intervals       Intervals     `yaml:"intervals"`
+	Aliases         []string `yaml:"aliases"`
+	Also            []*Named `yaml:"also"`
+	HideComparisons bool     `yaml:"hide_comparisons"`
+	// Platform marks a service of another category that is a cloud, data or
+	// developer platform and runs no model a visitor picks (GitHub). Every
+	// infra and agents service is one without the flag.
+	Platform  bool          `yaml:"platform"`
+	Official  *OfficialSpec `yaml:"official"`
+	HTTP      []HTTPSpec    `yaml:"http"`
+	Specs     []MonitorSpec `yaml:"monitors"`
+	Intervals Intervals     `yaml:"intervals"`
 
 	Monitors []*Monitor `yaml:"-"`
 }
@@ -533,6 +537,10 @@ func (c *Catalog) add(s *Service, kinds map[string]bool) error {
 
 	if !s.Category.valid() {
 		return fmt.Errorf("%s: unknown category %q", s.Slug, s.Category)
+	}
+
+	if s.Platform && s.Category != CatCoding && s.Category != CatInfra && s.Category != CatAgents {
+		return fmt.Errorf("%s: platform is for a coding, infra or agents service, not %q", s.Slug, s.Category)
 	}
 
 	if c.taken(s.Slug) {

@@ -78,6 +78,9 @@ type Service struct {
 	Official    status.Status
 	OfficialAt  time.Time
 	OfficialMsg string
+	// OfficialTitle is the page's title of the incident it reports now, ""
+	// when it reports none or gives none.
+	OfficialTitle string
 	// Maintenance says that the official page reports scheduled maintenance
 	// running now; OfficialMsg names it. It is not a problem (OfficialStatus).
 	Maintenance bool
