@@ -60,6 +60,8 @@ func TestHomeReportAProblem(t *testing.T) {
 		}
 	}
 
+	steadyHour()
+
 	before := map[string]int{}
 	for _, slug := range []string{byKeyboard, inSection, onCard, noScriptSlug, plainSlug, onPhone} {
 		before[slug] = reports(t, slug)

@@ -888,6 +888,17 @@ func TestCopyButtonWhenClipboardRefuses(t *testing.T) {
 	p.clean("/status copy button with the clipboard refused", "NotAllowedError", "permission denied", "Write permission")
 }
 
+// steadyHour waits out the end of a five-minute step. "The last hour" moves on
+// in those steps: across one, an old report can leave the count as a new one
+// joins it, and a before and after look the same.
+func steadyHour() {
+	const step, room = 5 * time.Minute, 45 * time.Second
+
+	if left := step - time.Duration(time.Now().UnixNano())%step; left < room {
+		time.Sleep(left + 3*time.Second)
+	}
+}
+
 // reports reads how many problem reports the API counts for a service.
 func reports(t *testing.T, slug string) int {
 	t.Helper()
@@ -925,6 +936,9 @@ func TestReportProblem(t *testing.T) {
 
 	path := "/is-" + s.slug + "-down"
 	form := `form[action="/report/` + s.slug + `"]`
+
+	steadyHour()
+
 	before := reports(t, s.slug)
 
 	p.goTo(path)
