@@ -428,8 +428,13 @@ func TestUXTableLinksAreTouchTargets(t *testing.T) {
 				fatalf(t, "%s at %s: HTTP %d", path, vp, st)
 			}
 
+			// On a phone the report's rows with no incident are in a list to open.
 			bad := p.str(`(function(){ var out = [], n = 0;
-				[...document.querySelectorAll(".table td > a")].forEach(function (a) { n++;
+				document.querySelectorAll("details.quiet-fold").forEach(function (d) { d.open = true; });
+				[...document.querySelectorAll(".quiet-fold li a")].forEach(function (a) {
+					var h = a.getBoundingClientRect().height;
+					if (a.getClientRects().length && h < 44) out.push(a.textContent.trim() + " is " + Math.round(h) + "px tall in the folded list"); });
+				[...document.querySelectorAll(".table td > a")].forEach(function (a) { if (!a.getClientRects().length) return; n++;
 					var r = a.getBoundingClientRect(), tr = a.closest("tr"), with44 = tr.getBoundingClientRect().height;
 					if (r.height < 44) out.push(a.textContent.trim() + " is " + Math.round(r.height) + "px tall");
 					// The same row with the link as plain text: the target must not have made it taller.
