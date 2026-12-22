@@ -2578,6 +2578,13 @@ func TestAddAlertDialog(t *testing.T) {
 	cookie, s := r.signIn("ada@example.com")
 	_ = r.repo.SetTeamPlan(context.Background(), s.TeamID, "pro")
 
+	// With no drift score there is nothing to alert on, on Pro too.
+	if page := r.pages(cookie, "/app/alerts"); strings.Contains(page, `id="drift-box"`) {
+		t.Error("the drift box shows while no model has a drift score")
+	}
+
+	r.h.d.DriftScored = func() bool { return true }
+
 	page := r.pages(cookie, "/app/alerts")
 	for _, gone := range []string{`name="min_severity"`, `name="kind"`, "Pick any number", "Alert me from"} {
 		if strings.Contains(page, gone) {

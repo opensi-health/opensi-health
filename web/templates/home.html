@@ -235,7 +235,7 @@
 <input id="alert-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="min-h-13 flex-card rounded-full border border-line bg-ground px-5 text-base text-ink">
 <button type="submit" class="min-h-13 cursor-pointer rounded-full border-0 bg-accent px-6 text-base font-medium text-white">Subscribe</button>
 </form>
-{{if $.Can "alerts"}}<p class="m-0 flex flex-wrap items-center gap-x-1.5 text-sm text-sub"><span>This form is the weekly email.</span><span>For an alert the moment a service changes,</span><a href="/alerts" class="tap no-underline">set up alerts</a></p>{{end}}
+{{if $.Can "alerts"}}<p class="m-0 flex flex-wrap items-center gap-x-1.5 text-sm text-sub"><span>This form is the weekly email.</span><span>For an alert when a service changes,</span><a href="/alerts" class="tap no-underline">set up alerts</a></p>{{end}}
 {{else}}
 {{template "waitlist-form" dict "Feature" "weekly_email" "Source" "/"}}
 {{end}}

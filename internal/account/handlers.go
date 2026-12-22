@@ -1354,7 +1354,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 		data["Picks"], data["Already"] = picks, already
 		data["PickCats"] = presentCategories(picks, func(p pickView) catalog.Category { return p.Category })
-		data["DriftBox"] = anyDrift && lim.DriftAlerts
+		data["DriftBox"] = anyDrift && lim.DriftAlerts && h.driftScored()
 
 		chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
 		note(err)
@@ -1543,7 +1543,7 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 			continue
 		}
 
-		if h.d.DriftScored == nil || !h.d.DriftScored() {
+		if !h.driftScored() {
 			c.Features = WithoutDriftAlerts(c.Features)
 		}
 
@@ -1703,6 +1703,9 @@ func (h *Handlers) AlertAdd(ctx *gofr.Context) (any, error) {
 
 	return h.done(ctx, s, notice, err)
 }
+
+// driftScored reports whether a model has a drift score to alert on.
+func (h *Handlers) driftScored() bool { return h.d.DriftScored != nil && h.d.DriftScored() }
 
 // unwatched reports whether nothing gives a service a status.
 func (h *Handlers) unwatched(slug string) bool { return h.d.Unwatched != nil && h.d.Unwatched(slug) }
