@@ -111,6 +111,12 @@ func parse(format string, body []byte, component string, now time.Time) (probe.O
 		return parseInstatus(body)
 	case "rss":
 		return parseFeed(body, component, now)
+	case "gworkspace":
+		return parseWorkspace(body, component)
+	case "rhealth":
+		return parseRHealth(body)
+	case "betterstack":
+		return parseBetterStack(body)
 	}
 
 	return probe.OfficialState{}, errFormat

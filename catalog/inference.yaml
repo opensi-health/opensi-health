@@ -41,3 +41,35 @@
   official: { format: instatus, url: "https://status.fal.ai/summary.json", page: "https://status.fal.ai" }
   http:
     - { name: Website, url: "https://fal.ai/" }
+
+- slug: baseten
+  name: Baseten
+  short: Baseten
+  product: Baseten model inference
+  category: inference
+  aliases: [base-ten]
+  official: { format: statuspage, url: "https://status.baseten.co/api/v2/summary.json", page: "https://status.baseten.co" }
+
+- slug: modal
+  name: Modal
+  short: Modal
+  product: Modal serverless GPUs
+  category: inference
+  aliases: [modal-labs, modal-com]
+  official: { format: betterstack, url: "https://status.modal.com/index.json", page: "https://status.modal.com" }
+
+- slug: runpod
+  name: RunPod
+  short: RunPod
+  product: RunPod GPU cloud
+  category: inference
+  aliases: [run-pod]
+  official: { format: betterstack, url: "https://uptime.runpod.io/index.json", page: "https://uptime.runpod.io" }
+
+- slug: anyscale
+  name: Anyscale
+  short: Anyscale
+  product: Anyscale (Ray)
+  category: inference
+  aliases: [any-scale, ray]
+  official: { format: statuspage, url: "https://status.anyscale.com/api/v2/summary.json", page: "https://status.anyscale.com" }

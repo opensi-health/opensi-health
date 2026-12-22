@@ -56,9 +56,9 @@ func TestEmbeddedCatalog(t *testing.T) {
 	// One service per provider: an app of a provider in llm.yaml is a name
 	// of that service, not a service. Claude Code is the exception with a
 	// reason: it is a component of its own on Anthropic's status page, with
-	// a state of its own.
-	if len(c.Services) != 31 {
-		t.Errorf("services = %d, want 31", len(c.Services))
+	// a state of its own, and so is Codex on OpenAI's.
+	if len(c.Services) != 95 {
+		t.Errorf("services = %d, want 95", len(c.Services))
 	}
 
 	perCategory := map[catalog.Category]int{}
@@ -75,7 +75,8 @@ func TestEmbeddedCatalog(t *testing.T) {
 	}
 
 	want := map[catalog.Category]int{
-		catalog.CatLLM: 16, catalog.CatGateway: 3, catalog.CatInference: 3, catalog.CatApp: 5, catalog.CatInfra: 4,
+		catalog.CatLLM: 16, catalog.CatGateway: 4, catalog.CatInference: 7, catalog.CatCoding: 15,
+		catalog.CatApp: 11, catalog.CatMedia: 14, catalog.CatAgents: 24, catalog.CatInfra: 4,
 	}
 
 	for cat, n := range want {

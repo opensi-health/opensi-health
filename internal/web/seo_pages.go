@@ -717,8 +717,11 @@ func (w *Web) latency(ctx *gofr.Context) (any, error) {
 var fastestKinds = map[catalog.Category]string{
 	catalog.CatGateway:   "LLM gateway",
 	catalog.CatInference: "inference API",
+	catalog.CatCoding:    "coding tool",
 	catalog.CatApp:       "app",
-	catalog.CatInfra:     "media and infrastructure API",
+	catalog.CatMedia:     "voice, image and video API",
+	catalog.CatAgents:    "agent and context tool",
+	catalog.CatInfra:     "cloud and data service",
 }
 
 // fastIn is the ranking of one region narrowed to one category, or nil when

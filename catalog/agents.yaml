@@ -1,0 +1,179 @@
+# Agent and context tools: vector databases, search and scraping APIs, sandboxes,
+# browsers, agent platforms, voice agents and observability. Each status is the
+# vendor's own status page.
+
+- slug: qdrant
+  name: Qdrant
+  short: Qdrant
+  product: Qdrant Cloud vector database
+  category: agents
+  aliases: [qdrant-cloud]
+  official: { format: betterstack, url: "https://status.qdrant.io/index.json", page: "https://status.qdrant.io" }
+
+- slug: zilliz
+  name: Zilliz
+  short: Zilliz
+  product: Zilliz Cloud (Milvus)
+  category: agents
+  aliases: [milvus, zilliz-cloud]
+  official: { format: statuspage, url: "https://status.zilliz.com/api/v2/summary.json", page: "https://status.zilliz.com" }
+
+- slug: chroma
+  name: Chroma
+  short: Chroma
+  product: Chroma Cloud vector database
+  category: agents
+  aliases: [chromadb, trychroma]
+  official: { format: instatus, url: "https://status.trychroma.com/summary.json", page: "https://status.trychroma.com" }
+
+- slug: jina
+  name: Jina AI
+  short: Jina
+  product: Jina AI search and embeddings
+  category: agents
+  aliases: [jina-ai, jinaai]
+  official: { format: statuspage, url: "https://status.jina.ai/api/v2/summary.json", page: "https://status.jina.ai" }
+
+- slug: exa
+  name: Exa
+  short: Exa
+  product: Exa search API
+  category: agents
+  aliases: [exa-ai, exa-search, metaphor]
+  official: { format: instatus, url: "https://status.exa.ai/summary.json", page: "https://status.exa.ai" }
+
+- slug: tavily
+  name: Tavily
+  short: Tavily
+  product: Tavily search API
+  category: agents
+  aliases: [tavily-ai, tavily-search]
+  official: { format: incidentio, url: "https://status.tavily.com/api/v2/summary.json", page: "https://status.tavily.com" }
+
+- slug: firecrawl
+  name: Firecrawl
+  short: Firecrawl
+  product: Firecrawl web scraping API
+  category: agents
+  aliases: [fire-crawl]
+  official: { format: betterstack, url: "https://status.firecrawl.dev/index.json", page: "https://status.firecrawl.dev" }
+
+- slug: browserbase
+  name: Browserbase
+  short: Browserbase
+  product: Browserbase headless browsers
+  category: agents
+  aliases: [browser-base, stagehand]
+  official: { format: incidentio, url: "https://status.browserbase.com/api/v2/summary.json", page: "https://status.browserbase.com" }
+
+- slug: e2b
+  name: E2B
+  short: E2B
+  product: E2B code sandboxes
+  category: agents
+  aliases: [e2b-dev, e2b-sandbox]
+  official: { format: incidentio, url: "https://status.e2b.dev/api/v2/summary.json", page: "https://status.e2b.dev" }
+
+- slug: composio
+  name: Composio
+  short: Composio
+  product: Composio agent tools
+  category: agents
+  aliases: [composio-dev]
+  official: { format: instatus, url: "https://status.composio.dev/summary.json", page: "https://status.composio.dev" }
+
+- slug: smithery
+  name: Smithery
+  short: Smithery
+  product: Smithery MCP registry
+  category: agents
+  aliases: [smithery-ai, smithery-mcp]
+  official: { format: betterstack, url: "https://status.smithery.ai/index.json", page: "https://status.smithery.ai" }
+
+- slug: zapier
+  name: Zapier
+  short: Zapier
+  product: Zapier automation
+  category: agents
+  aliases: [zapier-ai, zapier-agents]
+  official: { format: incidentio, url: "https://status.zapier.com/api/v2/summary.json", page: "https://status.zapier.com" }
+
+- slug: crewai
+  name: CrewAI
+  short: CrewAI
+  product: CrewAI
+  category: agents
+  aliases: [crew-ai]
+  official: { format: incidentio, url: "https://status.crewai.com/api/v2/summary.json", page: "https://status.crewai.com" }
+
+- slug: letta
+  name: Letta
+  short: Letta
+  product: Letta agent memory
+  category: agents
+  aliases: [letta-ai, memgpt]
+  official: { format: betterstack, url: "https://status.letta.com/index.json", page: "https://status.letta.com" }
+
+- slug: relevance-ai
+  name: Relevance AI
+  short: Relevance AI
+  product: Relevance AI agents
+  category: agents
+  aliases: [relevanceai, relevance]
+  official: { format: betterstack, url: "https://status.relevanceai.com/index.json", page: "https://status.relevanceai.com" }
+
+- slug: vapi
+  name: Vapi
+  short: Vapi
+  product: Vapi voice agents
+  category: agents
+  aliases: [vapi-ai]
+  official: { format: betterstack, url: "https://status.vapi.ai/index.json", page: "https://status.vapi.ai" }
+
+- slug: livekit
+  name: LiveKit
+  short: LiveKit
+  product: LiveKit Cloud
+  category: agents
+  aliases: [live-kit, livekit-cloud]
+  official: { format: statuspage, url: "https://status.livekit.io/api/v2/summary.json", page: "https://status.livekit.io" }
+
+- slug: retell
+  name: Retell AI
+  short: Retell
+  product: Retell AI voice agents
+  category: agents
+  aliases: [retell-ai, retellai]
+  official: { format: statuspage, url: "https://status.retellai.com/api/v2/summary.json", page: "https://status.retellai.com" }
+
+- slug: langfuse
+  name: Langfuse
+  short: Langfuse
+  product: Langfuse Cloud
+  category: agents
+  aliases: [lang-fuse]
+  official: { format: incidentio, url: "https://status.langfuse.com/api/v2/summary.json", page: "https://status.langfuse.com" }
+
+- slug: braintrust
+  name: Braintrust
+  short: Braintrust
+  product: Braintrust evals
+  category: agents
+  aliases: [braintrust-dev]
+  official: { format: incidentio, url: "https://status.braintrust.dev/api/v2/summary.json", page: "https://status.braintrust.dev" }
+
+- slug: arize
+  name: Arize
+  short: Arize
+  product: Arize AI observability
+  category: agents
+  aliases: [arize-ai, arize-phoenix]
+  official: { format: rss, url: "https://status.arize.com/history.rss", page: "https://status.arize.com" }
+
+- slug: helicone
+  name: Helicone
+  short: Helicone
+  product: Helicone observability
+  category: agents
+  aliases: [helicone-ai]
+  official: { format: betterstack, url: "https://status.helicone.ai/index.json", page: "https://status.helicone.ai" }

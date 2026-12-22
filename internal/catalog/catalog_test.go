@@ -538,11 +538,14 @@ func TestTheEmbeddedCatalogHasOneServicePerProvider(t *testing.T) {
 		}
 	}
 
-	// One status page is read once, for everything it covers.
+	// One status page is read once, for everything it covers. A product
+	// that is a part of a provider's page (Claude Code, Codex) reads the
+	// same page narrowed to its components: that is another reading, never
+	// a second service of the whole page.
 	read := map[string]string{}
 
 	for _, s := range c.Services {
-		if s.Official == nil {
+		if s.Official == nil || len(s.Official.Components) > 0 {
 			continue
 		}
 

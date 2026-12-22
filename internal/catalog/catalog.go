@@ -21,12 +21,15 @@ const (
 	CatLLM       Category = "llm-api"
 	CatGateway   Category = "gateway"
 	CatInference Category = "inference"
+	CatCoding    Category = "coding"
 	CatApp       Category = "app"
+	CatMedia     Category = "media"
+	CatAgents    Category = "agents"
 	CatInfra     Category = "infra"
 )
 
 // Categories is the display order used by the directory.
-var Categories = []Category{CatLLM, CatGateway, CatInference, CatApp, CatInfra}
+var Categories = []Category{CatLLM, CatGateway, CatInference, CatCoding, CatApp, CatMedia, CatAgents, CatInfra}
 
 // Label is the singular name shown beside a service.
 func (c Category) Label() string {
@@ -37,10 +40,16 @@ func (c Category) Label() string {
 		return "Gateway"
 	case CatInference:
 		return "Inference platform"
+	case CatCoding:
+		return "Coding tool"
 	case CatApp:
-		return "App or tool"
+		return "App"
+	case CatMedia:
+		return "Voice, image or video"
+	case CatAgents:
+		return "Agent and context tool"
 	case CatInfra:
-		return "Media and infrastructure"
+		return "Cloud and data"
 	}
 
 	return string(c)
@@ -55,14 +64,25 @@ func (c Category) Plural() string {
 		return "Gateways"
 	case CatInference:
 		return "Inference platforms"
+	case CatCoding:
+		return "Coding tools"
 	case CatApp:
-		return "Apps and tools"
+		return "Apps"
+	case CatMedia:
+		return "Voice, image and video"
+	case CatAgents:
+		return "Agent and context tools"
 	case CatInfra:
-		return "Media and infrastructure"
+		return "Cloud and data"
 	}
 
 	return string(c)
 }
+
+// App reports whether the services of the category are used as an app, in a
+// browser or an editor, rather than called as an API: such a service has no
+// API key a visitor could check.
+func (c Category) App() bool { return c == CatApp || c == CatCoding }
 
 func (c Category) valid() bool {
 	for _, k := range Categories {
@@ -135,12 +155,16 @@ type Intervals struct {
 
 // OfficialSpec points at a vendor status page.
 type OfficialSpec struct {
-	Format string `yaml:"format"` // statuspage | incidentio | instatus | rss
+	Format string `yaml:"format"` // statuspage | incidentio | instatus | rss | gworkspace | rhealth | betterstack
 	URL    string `yaml:"url"`    // machine-readable endpoint we poll
 	Page   string `yaml:"page"`   // human page we link to; defaults to URL
 	// Owner is whose status page this is, when it is not the service's own:
 	// Claude Code is a component of Anthropic's page. Empty means its own.
 	Owner string `yaml:"owner"`
+	// Covers says which part of the service the page reports on, when that
+	// is not all of it: Google reports the Gemini app, not the Gemini API.
+	// It is said wherever the page is linked.
+	Covers string `yaml:"covers"`
 	// Components is the allow-list of the page's components that are this
 	// service: Anthropic's page also covers products that are not the Claude
 	// API or claude.ai. An incident that names its components, none of them
@@ -274,7 +298,7 @@ func (s *Service) OfficialOwner() string {
 func (s *Service) OfficialLink() string {
 	const label = "Official status page"
 
-	if s.Official == nil || s.Official.Owner == "" {
+	if s.Official == nil || (s.Official.Owner == "" && s.Official.Covers == "") {
 		return label
 	}
 
@@ -283,7 +307,16 @@ func (s *Service) OfficialLink() string {
 		host = strings.TrimPrefix(u.Host, "www.")
 	}
 
-	return label + " (" + host + ", shared with " + s.Official.Owner + ")"
+	parts := []string{host}
+	if s.Official.Owner != "" {
+		parts = append(parts, "shared with "+s.Official.Owner)
+	}
+
+	if s.Official.Covers != "" {
+		parts = append(parts, "for "+s.Official.Covers)
+	}
+
+	return label + " (" + strings.Join(parts, ", ") + ")"
 }
 
 func (s *Service) OfficialPage() string {
@@ -594,7 +627,13 @@ func (s *Service) expand(kinds map[string]bool) error {
 		}
 
 		switch o.Format {
-		case "statuspage", "incidentio", "instatus", "rss":
+		case "statuspage", "incidentio", "instatus", "rss", "rhealth", "betterstack":
+		case "gworkspace":
+			// One incident list covers every Workspace product: it is read
+			// for the one product named by its id.
+			if !strings.Contains(o.URL, "#component=") {
+				return fmt.Errorf("%s: a gworkspace source names its product with #component=<product id>", s.Slug)
+			}
 		default:
 			return fmt.Errorf("%s: unknown official format %q", s.Slug, o.Format)
 		}

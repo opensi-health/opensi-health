@@ -1,0 +1,89 @@
+# Voice, image and video: apps and APIs. Each status is the vendor's own status page.
+
+- slug: heygen
+  name: HeyGen
+  short: HeyGen
+  product: HeyGen video
+  category: media
+  aliases: [hey-gen]
+  official: { format: incidentio, url: "https://status.heygen.com/api/v2/summary.json", page: "https://status.heygen.com" }
+
+- slug: synthesia
+  name: Synthesia
+  short: Synthesia
+  product: Synthesia video
+  category: media
+  aliases: [synthesia-io]
+  official: { format: statuspage, url: "https://status.synthesia.io/api/v2/summary.json", page: "https://status.synthesia.io" }
+
+- slug: descript
+  name: Descript
+  short: Descript
+  product: Descript
+  category: media
+  aliases: [descript-app]
+  official: { format: incidentio, url: "https://status.descript.com/api/v2/summary.json", page: "https://status.descript.com" }
+
+- slug: veed
+  name: VEED
+  short: VEED
+  product: VEED video editor
+  category: media
+  aliases: [veed-io]
+  official: { format: incidentio, url: "https://status.veed.io/api/v2/summary.json", page: "https://status.veed.io" }
+
+- slug: ideogram
+  name: Ideogram
+  short: Ideogram
+  product: Ideogram image generation
+  category: media
+  aliases: [ideogram-ai]
+  official: { format: statuspage, url: "https://status.ideogram.ai/api/v2/summary.json", page: "https://status.ideogram.ai" }
+
+- slug: stability-ai
+  name: Stability AI
+  short: Stability AI
+  product: Stability AI image API
+  category: media
+  aliases: [stability, stable-diffusion, dreamstudio]
+  official: { format: incidentio, url: "https://status.stability.ai/api/v2/summary.json", page: "https://status.stability.ai" }
+
+- slug: higgsfield
+  name: Higgsfield
+  short: Higgsfield
+  product: Higgsfield video
+  category: media
+  aliases: [higgsfield-ai]
+  official: { format: betterstack, url: "https://status.higgsfield.ai/index.json", page: "https://status.higgsfield.ai" }
+
+- slug: luma
+  name: Luma AI
+  short: Luma
+  product: Luma Dream Machine
+  category: media
+  aliases: [luma-ai, lumalabs, dream-machine]
+  official: { format: betterstack, url: "https://status.lumalabs.ai/index.json", page: "https://status.lumalabs.ai" }
+
+- slug: deepgram
+  name: Deepgram
+  short: Deepgram
+  product: Deepgram speech API
+  category: media
+  aliases: [deep-gram]
+  official: { format: statuspage, url: "https://status.deepgram.com/api/v2/summary.json", page: "https://status.deepgram.com" }
+
+- slug: assemblyai
+  name: AssemblyAI
+  short: AssemblyAI
+  product: AssemblyAI speech API
+  category: media
+  aliases: [assembly-ai, assembly]
+  official: { format: statuspage, url: "https://status.assemblyai.com/api/v2/summary.json", page: "https://status.assemblyai.com" }
+
+- slug: cartesia
+  name: Cartesia
+  short: Cartesia
+  product: Cartesia voice API
+  category: media
+  aliases: [cartesia-ai, sonic-tts]
+  official: { format: incidentio, url: "https://status.cartesia.ai/api/v2/summary.json", page: "https://status.cartesia.ai" }

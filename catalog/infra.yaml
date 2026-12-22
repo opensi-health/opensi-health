@@ -1,10 +1,11 @@
-# Media models and the infrastructure around LLM apps.
+# Media models, agent tools, and the cloud and data services AI apps are built on.
+# Each entry names its own category.
 
 - slug: elevenlabs
   name: ElevenLabs
   short: ElevenLabs
   product: ElevenLabs voice generation
-  category: infra
+  category: media
   aliases: [eleven-labs, 11labs]
   official: { format: incidentio, url: "https://status.elevenlabs.io/api/v2/summary.json", page: "https://status.elevenlabs.io" }
   http:
@@ -14,7 +15,7 @@
   name: Runway
   short: Runway
   product: Runway video generation
-  category: infra
+  category: media
   aliases: [runwayml, runway-ml]
   official: { format: statuspage, url: "https://status.runwayml.com/api/v2/summary.json", page: "https://status.runwayml.com" }
   http:
@@ -24,7 +25,7 @@
   name: Pinecone
   short: Pinecone
   product: Pinecone vector database
-  category: infra
+  category: agents
   aliases: [pinecone-db, pinecone-io]
   official: { format: statuspage, url: "https://status.pinecone.io/api/v2/summary.json", page: "https://status.pinecone.io" }
   http:
@@ -36,8 +37,41 @@
   name: LangSmith
   short: LangSmith
   product: LangSmith
-  category: infra
+  category: agents
   aliases: [lang-smith, langchain]
   official: { format: incidentio, url: "https://global.status.smith.langchain.com/gcp-us/api/v1/summary", page: "https://status.smith.langchain.com" }
   http:
     - { name: API, url: "https://api.smith.langchain.com/ok" }
+
+- slug: supabase
+  name: Supabase
+  short: Supabase
+  product: Supabase
+  category: infra
+  aliases: [supa-base]
+  official: { format: incidentio, url: "https://status.supabase.com/api/v2/summary.json", page: "https://status.supabase.com" }
+
+- slug: upstash
+  name: Upstash
+  short: Upstash
+  product: Upstash (Redis, Vector, Context7)
+  category: infra
+  aliases: [upstash-redis, upstash-vector, context7]
+  official: { format: statuspage, url: "https://status.upstash.com/api/v2/summary.json", page: "https://status.upstash.com" }
+
+- slug: neon
+  name: Neon
+  short: Neon
+  product: Neon serverless Postgres
+  category: infra
+  aliases: [neon-tech, neon-db, neon-postgres]
+  official: { format: rss, url: "https://neonstatus.com/pages/6878fc85709daa75be6c7e3c/rss", page: "https://neonstatus.com" }
+
+# zop.dev/status reads this endpoint: the vendor's own checks of each of its parts.
+- slug: zopdev
+  name: ZopDev
+  short: ZopDev
+  product: ZopNight, ZopDay and ZopCloud
+  category: infra
+  aliases: [zop-dev, zop, zopnight, zopday, zopcloud]
+  official: { format: rhealth, url: "https://rhealth.dev/api/v1/public/status/zopdev", page: "https://zop.dev/status" }

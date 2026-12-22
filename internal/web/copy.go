@@ -905,7 +905,7 @@ func homeFAQ(s *engine.Snapshot, cost *config.Cost, today string) []QA {
 // app has no API key to check. app says the page asks about a provider's
 // app (a named alias), whatever the category of the provider's service.
 func isDownSteps(v *engine.Service, app bool) []string {
-	if app || v.Def.Category == catalog.CatApp {
+	if app || v.Def.Category.App() {
 		return []string{
 			"Check your own connection, sign-in and plan first: sign out and in again, or try another browser or device.",
 			"Look at the official status page for a notice about your region or your plan.",
