@@ -5,6 +5,24 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.12 (2026-12-23)
+
+### Added
+
+- **A switch for the weekly email**, on Alerts and in Settings. Until now only
+  the form on the home page could add anyone, so people who signed in never
+  got it. It is off until you turn it on, it is offered once, and it needs no
+  second confirmation. The unsubscribe link in each email turns it off.
+
+### Changed
+
+- The weekly email quotes the provider's page and then says what we show it
+  as. Starts are the provider's, and an end the page did not give is called
+  our own reading.
+- For those who run their own instance: `/admin/digest` says what became of
+  the latest slot, how many sends failed, and why nothing went out. The log
+  has one line for a slot with nobody on the list.
+
 ## v0.1.11 (2026-12-23)
 
 This release corrects v0.1.10: what the site, the API, the MCP server and the

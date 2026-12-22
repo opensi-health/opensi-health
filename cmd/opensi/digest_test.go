@@ -359,7 +359,7 @@ func TestI42TheWeeklyEmailSaysHowMuchDataAndNoMore(t *testing.T) {
 		"Lowest: Mistral, " + engine.Pct((0.98+1+0.96)/3) + " (3 of 7 days with data)",
 		"Highest: Anthropic, 100.00% (7 days of data)",
 		"mean of the days we have data for",
-		`- Anthropic (Claude Opus 5.5 only), degraded, reported by the provider's status page: "Elevated errors on Claude Opus 5.5"`,
+		`- Anthropic (Claude Opus 5.5 only), reported by the provider's status page: "Elevated errors on Claude Opus 5.5". We show it as degraded.`,
 		"lasted 40 min (as posted).",
 		"Incidents: 1\n",
 	} {

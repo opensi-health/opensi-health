@@ -23,6 +23,9 @@ type fakeLaunch struct {
 
 	subscriber map[string]uint64 // email -> newsletter_subscribers.id
 	sends      map[digestKey]*time.Time
+	asked      map[uint64]bool   // users who answered the offer
+	failed     map[string]int    // week -> failed sends
+	notes      map[string]string // week -> why
 
 	// failInsert makes InsertWaitlist fail, failRead the reads.
 	failInsert, failRead error
@@ -325,11 +328,79 @@ func (f *fakeRepo) MarkDigestSent(_ context.Context, id uint64, week string, now
 	return nil
 }
 
+func (f *fakeRepo) JoinNewsletter(_ context.Context, email, hash string, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.news[email] = &fakeNews{hash: hash, confirmed: true}
+	f.subscriberID(email)
+
+	return nil
+}
+
+func (f *fakeRepo) LeaveNewsletter(_ context.Context, email string, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if n := f.news[email]; n != nil {
+		n.unsubscribed = true
+	}
+
+	return nil
+}
+
+func (f *fakeRepo) WeeklyAsked(_ context.Context, id uint64) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return f.launch.asked[id], nil
+}
+
+func (f *fakeRepo) MarkWeeklyAsked(_ context.Context, id uint64, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.launch.asked == nil {
+		f.launch.asked = map[uint64]bool{}
+	}
+
+	f.launch.asked[id] = true
+
+	return nil
+}
+
+func (f *fakeRepo) CountDigestFailure(_ context.Context, week string, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.launch.failed == nil {
+		f.launch.failed = map[string]int{}
+	}
+
+	f.launch.failed[week]++
+
+	return nil
+}
+
+func (f *fakeRepo) NoteDigest(_ context.Context, week, note string, _ time.Time) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.launch.notes == nil {
+		f.launch.notes = map[string]string{}
+	}
+
+	fresh := f.launch.notes[week] != note
+	f.launch.notes[week] = note
+
+	return fresh, nil
+}
+
 func (f *fakeRepo) DigestStatus(_ context.Context, week string) (store.DigestProgress, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	var p store.DigestProgress
+	p := store.DigestProgress{Failed: f.launch.failed[week], Note: f.launch.notes[week]}
 
 	if f.launch.failRead != nil {
 		return p, f.launch.failRead

@@ -449,6 +449,8 @@ the "You are subscribed" page; the Free plan's feature line ("Weekly digest",
 | No database read per subscriber | Recipients are read 50 at a time; the text is built once per run. |
 | Recipients | `confirmed_at IS NOT NULL AND unsubscribed_at IS NULL` and no `digest_sends` row for the week. |
 | Unsubscribe | `Newsletter.UnsubscribeURL(email)` in every mail. If it cannot be built the job sends nothing and logs why. |
+| Who is asked | A signed-in person has a switch on Alerts and in Settings, off until they turn it on, and one offer of it on the overview and Alerts until they answer (`users.weekly_asked_at`). Nobody is added by a release or a sign-in. |
+| A week with no mail | The reason is kept in `digest_weeks`, logged once and shown on `/admin/digest`, with the failed sends. |
 | Exactly once | Insert `digest_sends` (claim), send, set `sent_at`. A failed send deletes the claim. A crash leaves the claim: that subscriber is skipped for that week (at most one per running job). |
 | Bounds | 200 mails a run, 50 ms apart, so about 12,000 an hour; resumed every minute until the list is done or the 24 hours are over; stops when the process is told to stop. |
 | `Mail` absent, or dev | Nothing is read, claimed or sent. In dev the text is rendered on `/admin/digest` only. |

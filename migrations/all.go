@@ -28,6 +28,7 @@ func All() map[int64]migration.Migrate {
 		emailLimitsKey:   run(emailLimits...),
 		deliveryIndexKey: run(deliveryIndex...),
 		categoriesKey:    run(categories...),
+		weeklyKey:        run(weekly...),
 	}
 }
 
@@ -169,6 +170,23 @@ const categoriesKey = 20261222120002
 
 var categories = []string{
 	`ALTER TABLE services MODIFY category ENUM('llm-api','gateway','inference','coding','app','media','agents','infra') NOT NULL`,
+}
+
+// weeklyKey keeps two things about the weekly email. users.weekly_asked_at is
+// when a signed-in person answered the offer of it, either way, so it is
+// never offered twice. digest_weeks says what became of a week: how many
+// sends failed and were tried again, and why nothing, or not all, went out.
+const weeklyKey = 20261223120001
+
+var weekly = []string{
+	`ALTER TABLE users ADD COLUMN weekly_asked_at DATETIME(3) NULL AFTER last_login_at`,
+	`CREATE TABLE IF NOT EXISTS digest_weeks (
+		week     CHAR(8)      NOT NULL,
+		failed   INT UNSIGNED NOT NULL DEFAULT 0,
+		note     VARCHAR(255) NOT NULL DEFAULT '',
+		noted_at DATETIME(3)  NOT NULL,
+		PRIMARY KEY (week)
+	)` + tableOpts,
 }
 
 // deliveryIndexKey indexes a channel's deliveries, so the latest delivery of

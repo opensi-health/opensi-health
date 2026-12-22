@@ -112,7 +112,7 @@ func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
 		Heading:     "Your weekly reliability digest",
 		Lead:        []string{f.From.UTC().Format(digestStamp) + " to " + f.To.UTC().Format(digestStamp) + " UTC"},
 		Button:      mailtpl.Link{Label: "See live status", URL: base + "/"},
-		Why:         "You get this email because this address was confirmed on OpenSI Health.",
+		Why:         digestWhy,
 		Unsubscribe: unsubscribe,
 	}
 
@@ -122,7 +122,7 @@ func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
 	case len(f.Incidents) == 0 && !measured:
 		e.Lead = append(e.Lead, "Nothing to report this week: we recorded no incident and have no measurement to compare.")
 	case len(f.Incidents) == 0:
-		e.Sections = append(e.Sections, mailtpl.Section{Title: "Incidents", Lines: []string{"None this week."}})
+		e.Sections = append(e.Sections, mailtpl.Section{Title: "Incidents", Lines: []string{"None recorded this week."}})
 	default:
 		s := mailtpl.Section{Title: "Incidents (" + strconv.Itoa(len(f.Incidents)) + ")"}
 		for _, inc := range f.Incidents {

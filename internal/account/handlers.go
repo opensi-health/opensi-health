@@ -416,6 +416,11 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.POST("/app/probes/{id}/delete", h.asks(h.askProbe(), h.ProbeDelete))
 	app.POST("/app/checks", h.tracked("reported_check_added", h.CheckAdd))
 	app.POST(ReportPath, h.CheckReport)
+	// The switch of the weekly email, on each page that shows it.
+	for _, page := range []string{"/app", "/app/alerts", "/app/settings"} {
+		app.POST(page+"/weekly", h.WeeklySet)
+	}
+
 	app.POST("/app/team/invite", h.tracked("team_member_invited", h.TeamInvite))
 	app.POST("/app/team/switch", h.TeamSwitch)
 	app.POST("/app/team/remove", h.asks(askMember, h.TeamRemove))
@@ -1046,6 +1051,8 @@ var notices = map[string]string{
 	"left":            "You left that team. You are now working in your own.",
 	"billing_ok":      "Thank you. Your plan updates as soon as the payment is confirmed.",
 	"billing_cancel":  "Checkout was cancelled. Nothing was charged.",
+	"weekly_on":       "The weekly email is on.",
+	"weekly_off":      "The weekly email is off.",
 	"waitlist_joined": "You’re on the list. We’ll email you once when it’s ready.",
 }
 
@@ -1498,6 +1505,16 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 	h.billingData(ctx, s, data, note)
 	h.activity(ctx, s, data, note)
+
+	// The weekly email: its switch, and the one offer of it.
+	if h.caps.Live(FeatureWeeklyEmail) && (sec.Key == "overview" || sec.Key == "alerts" || sec.Key == "settings") {
+		weekly, err := h.Newsletter.For(ctx, s)
+		note(err)
+
+		if err == nil {
+			data["Weekly"], data["WeeklyPath"], data["WeeklyDay"] = weekly, sec.Path+"/weekly", h.d.WeeklyAt.Day.String()
+		}
+	}
 
 	for k, v := range extra {
 		data[k] = v
@@ -2662,6 +2679,32 @@ func (h *Handlers) DodoWebhook(ctx *gofr.Context) (any, error) {
 }
 
 // ---- newsletter ----
+
+// WeeklySet is POST /app/weekly, /app/alerts/weekly and /app/settings/weekly:
+// a signed-in person turns the weekly email on or off for their own address.
+func (h *Handlers) WeeklySet(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	if !h.caps.Live(FeatureWeeklyEmail) {
+		return h.done(ctx, s, "", httpx.NotFound("The weekly email is not available here."))
+	}
+
+	on := httpx.From(ctx).Form.Get("weekly") == "on"
+	if err := h.Newsletter.Set(ctx, s, on); err != nil {
+		return h.done(ctx, s, "", err)
+	}
+
+	if on {
+		h.track(s, "newsletter_confirmed", nil)
+
+		return h.done(ctx, s, "weekly_on", nil)
+	}
+
+	return h.done(ctx, s, "weekly_off", nil)
+}
 
 // NewsletterSubscribe is POST /newsletter.
 func (h *Handlers) NewsletterSubscribe(ctx *gofr.Context) (any, error) {

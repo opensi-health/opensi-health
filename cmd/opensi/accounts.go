@@ -678,6 +678,8 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 			line.Title = inc.Detail.OfficialTitle
 		}
 
+		line.EndRead = line.Official && !line.Open && inc.Detail.DurationSource == incident.DurationRead
+
 		// The duration the pages show: the provider's stated window of
 		// impact, or "(as posted)" when it runs from posted to resolved (I36).
 		if !line.Open {
