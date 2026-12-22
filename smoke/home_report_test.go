@@ -12,6 +12,9 @@ import (
 
 const thanks = "Thanks, your report is counted"
 
+// asking is the form that reports, as against the one that takes it back.
+const asking = ` form:not([action$="/undo"])`
+
 // TestHomeReportAProblem: "Report a problem" on the home page, in the hero,
 // in its own section and on every provider card; with HTMX, without
 // JavaScript, by plain POST, on a phone and from the keyboard.
@@ -71,7 +74,7 @@ func TestHomeReportAProblem(t *testing.T) {
 	swapped := func(p *tab, where, wrap, slug, born, at string) {
 		t.Helper()
 
-		p.until(where+": the button becomes the thanks pill", `!document.querySelector(`+q(wrap+" form")+`) && document.querySelector(`+q(pill(wrap))+`)`)
+		p.until(where+": the button becomes the thanks pill", `!document.querySelector(`+q(wrap+asking)+`) && document.querySelector(`+q(pill(wrap))+`)`)
 
 		if got := p.text(pill(wrap)); got != thanks {
 			failf(t, "%s: the pill reads %q, want %q", where, got, thanks)
@@ -165,7 +168,7 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	p.until(where+": the live block is replaced by a fresh copy", `document.getElementById("live") && !document.getElementById("live").hasAttribute("data-smoke")`)
 
-	if got := p.text(pill(ask(inSection))); got != thanks || p.has(ask(inSection)+" form") {
+	if got := p.text(pill(ask(inSection))); got != thanks || p.has(ask(inSection)+asking) {
 		failf(t, "%s: after the 30-second refresh of #live the thanks pill is gone (%q) and the button is back", where, got)
 	}
 
@@ -208,9 +211,9 @@ func TestHomeReportAProblem(t *testing.T) {
 	swapped(c, where, card(onCard), onCard, born, "/")
 	c.shot("provider card after a click")
 
-	if !c.is(`(function(){ var r = document.querySelector(` + q(pill(card(onCard))) + `).getBoundingClientRect(), k = document.querySelector(` + q(link) + `).getBoundingClientRect();
+	if !c.is(`(function(){ var r = document.querySelector(` + q(card(onCard)+" [data-report]") + `).getBoundingClientRect(), k = document.querySelector(` + q(link) + `).getBoundingClientRect();
 		return r.left >= k.left && r.right <= k.right - 8 && r.bottom <= k.bottom; })()`) {
-		failf(t, "%s: the thanks pill does not fit inside the card", where)
+		failf(t, "%s: the thanks pill and its Undo do not fit inside the card", where)
 	}
 	c.clean(where)
 
@@ -338,7 +341,7 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	if !m.is(`(function(){ var r = document.querySelector(` + q(pill(card(onPhone))) + `).getBoundingClientRect(), k = document.querySelector('#status a[href="/status/` + onPhone + `"]').getBoundingClientRect();
 		return r.left >= k.left && r.right <= k.right - 8 && r.bottom <= k.bottom; })()`) {
-		failf(t, "%s: the thanks pill does not fit inside the card", where)
+		failf(t, "%s: the thanks pill and its Undo do not fit inside the card", where)
 	}
 
 	if over := m.overflow(); over > 0 {

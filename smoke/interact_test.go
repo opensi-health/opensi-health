@@ -127,7 +127,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 
 	where = "header button Get alerts"
 	p.goTo("/about")
-	p.see(where, p.clickThrough(where, `header a.header-alerts[href="/alerts"]`), 200, "Sign in")
+	p.see(where, p.clickThrough(where, `header a.header-alerts[href="/alerts"]`), 200, "Get alerts")
 	p.clean(where)
 
 	// Sign in, and the logo.
@@ -1040,8 +1040,8 @@ func TestReportProblem(t *testing.T) {
 	}
 
 	// Scripts are off in this tab, so the page is read from the server.
-	if a := get(t, other+"?reported=1"); !strings.Contains(a.Body, "Thanks, your report is counted") || strings.Contains(a.Body, `action="/report/`) {
-		failf(t, "%s?reported=1: want the thanks pill in place of the form", other)
+	if a := get(t, other+"?reported=1"); !strings.Contains(a.Body, "Thanks, your report is counted") || strings.Contains(a.Body, `action="/report/`+s.other+`"`) || !strings.Contains(a.Body, `action="/report/`+s.other+`/undo"`) {
+		failf(t, "%s?reported=1: want the thanks pill and Undo in place of the form", other)
 	}
 
 	if a := call(t, "POST", "/report/"+s.other, url.Values{}, nil); (a.Status != 302 && a.Status != 303) || a.Location != other+"?reported=1" {
@@ -1128,7 +1128,7 @@ func TestSuggestAService(t *testing.T) {
 	}
 
 	if got := p.text(`#suggest [role="status"]`); got != "Thanks, we’ve got it" || p.has(`form[action="/suggest"]`) {
-		failf(t, "/tools suggest form, valid: the section shows %q and form=%v, want the thanks pill in place of the form", got, p.has(`form[action="/suggest"]`))
+		failf(t, "/tools suggest form, valid: the section shows %q and form=%v, want the thanks pill and Undo in place of the form", got, p.has(`form[action="/suggest"]`))
 	}
 
 	p.shot("suggest form, thanks")
