@@ -74,9 +74,9 @@
 {{if .HasAlerts}}
 <section class="pane" id="channels">
 {{if .Channels}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Type</th><th scope="col">Destination</th><th scope="col">Last alert</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .Channels}}<tr><td data-l="Type"><span class="svc">{{if eq .Kind "email"}}{{icon "mail"}}{{else}}{{icon "send"}}{{end}}{{kindName .Kind}}</span></td><td data-l="Destination" class="mono">{{.Target}}</td>
+{{range .Channels}}<tr><td data-l="Type"><span class="svc">{{if eq .Kind "email"}}{{icon "mail"}}{{else}}{{icon "send"}}{{end}}{{.Name}}</span></td><td data-l="Destination" class="mono">{{.Target}}</td>
 <td data-l="Last alert" class="last"><span class="pill {{.Pill}}">{{.Last}}</span>{{if .LastError}}<small class="why">{{.LastError}}</small>{{end}}</td>
-<td class="r"><div class="row-acts">{{if $.CanTest}}<form method="post" action="/app/channels/{{.ID}}/test" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Send a test alert to the {{kindName .Kind}} channel {{.Target}}">Send test</button></form>{{end}}<form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
+<td class="r"><div class="row-acts">{{if $.CanTest}}<form method="post" action="/app/channels/{{.ID}}/test" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Send a test alert to the {{.Name}} channel {{.Target}}">Send test</button></form>{{end}}<form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Name}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
 </tbody></table></div>
 {{else}}<div class="blank"><span class="ic">{{icon "send"}}</span><h3>No channels yet</h3><p>Your first alert adds your sign-in email. Add Slack, Discord or a webhook here.</p><div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a></div></div>{{end}}
 </section>
@@ -90,11 +90,11 @@
 <div class="db">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <fieldset class="fld fs"><legend class="lbl">Type</legend><div class="radio">
-{{range $i, $k := .ChannelKind}}<label class="ropt"><input type="radio" name="kind" value="{{$k}}"{{if eq $i 0}} checked{{end}}><span><b>{{kindName $k}}</b><small>{{if eq $k "email"}}Goes to {{$.Session.Email}}{{else if eq $k "webhook"}}A signed POST to your URL.{{else}}An incoming webhook URL from your {{kindName $k}}.{{end}}</small></span></label>
+{{range $i, $k := .ChannelKind}}<label class="ropt"><input type="radio" name="kind" value="{{$k}}"{{if eq $i 0}} checked{{end}}><span><b>{{kindName $k}}</b><small>{{if eq $k "email"}}Goes to {{$.Session.Email}}{{else if eq $k "webhook"}}A signed POST to your URL, or a Google Chat webhook.{{else}}An incoming webhook URL from your {{kindName $k}}.{{end}}</small></span></label>
 {{end}}</div></fieldset>
 {{if .CanStore}}
 <div class="fld"><label for="channel-url">Slack, Discord or webhook URL</label><input class="in" id="channel-url" type="url" name="url" placeholder="https://" autocomplete="off"><span class="help">Not needed for email. Stored encrypted and never shown again.</span></div>
-<div class="fld"><label for="channel-secret">Webhook signing secret (optional)</label><input class="in" id="channel-secret" type="password" name="secret" autocomplete="off"><span class="help">Leave it empty and we make one, shown to you once.</span></div>
+<div class="fld"><label for="channel-secret">Webhook signing secret (optional)</label><input class="in" id="channel-secret" type="password" name="secret" autocomplete="off"><span class="help">Leave it empty and we make one, shown to you once. A Google Chat webhook needs none.</span></div>
 {{else}}<p class="err">{{.NoKey}}</p>{{end}}
 </div>
 <div class="df"><a class="bt bt-g" href="#">Cancel</a><button class="bt bt-p" type="submit">Add channel</button></div>

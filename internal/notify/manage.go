@@ -174,6 +174,12 @@ func (m *Manager) AddChannel(ctx context.Context, in account.ChannelInput) (stri
 				return "", httpx.BadRequest("A Discord channel needs a webhook URL from discord.com/api/webhooks/.")
 			}
 		default:
+			// Google Chat reads its own {"text": ...} and no signature:
+			// a secret would be shown once and never used.
+			if account.IsGoogleChat(in.URL) {
+				break
+			}
+
 			if ep.Secret = in.Secret; ep.Secret == "" {
 				ep.Secret = httpx.Token(32)
 				generated = ep.Secret

@@ -5,6 +5,7 @@ import (
 	"html"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -120,7 +121,7 @@ func TestBoardAndDirectoryShowOneTilePerProvider(t *testing.T) {
 		t.Fatalf("the board shows %d of %d providers: the test needs a fixture with more than it shows", len(onBoard), ranked.All)
 	}
 
-	for name, body := range map[string]string{"home board": section(do(t, w.home, in{}).body, `id="board"`), "directory": section(do(t, w.tools, in{}).body, `id="live"`)} {
+	for name, body := range map[string]string{"home board": section(do(t, w.home, in{}).body, `id="board"`), "directory": wholeDirectory(t, w)} {
 		shown := func(v *engine.Service) bool { return name == "directory" || onBoard[v.Def.Slug] }
 		named := 0
 
@@ -190,9 +191,41 @@ func section(body, marker string) string {
 		return ""
 	}
 
+	// The element the marker is in: from its own "<" to its matching close,
+	// counting the elements of its name nested in it. One that is not a
+	// section or a div ends at the first "</section>", as it always did.
+	open := strings.LastIndex(body[:at], "<")
+	name := ""
+
+	if open >= 0 {
+		rest := body[open+1:]
+		if end := strings.IndexAny(rest, " >"); end > 0 {
+			name = rest[:end]
+		}
+	}
+
 	body = body[at:]
-	if end := strings.Index(body, "</section>"); end > 0 {
-		body = body[:end]
+
+	if name != "section" && name != "div" {
+		if end := strings.Index(body, "</section>"); end > 0 {
+			body = body[:end]
+		}
+
+		return body
+	}
+
+	depth := 1
+
+	for i := 0; i < len(body); i++ {
+		switch {
+		case strings.HasPrefix(body[i:], "<"+name+" ") || strings.HasPrefix(body[i:], "<"+name+">"):
+			depth++
+		case strings.HasPrefix(body[i:], "</"+name+">"):
+			depth--
+			if depth == 0 {
+				return body[:i]
+			}
+		}
 	}
 
 	return body
@@ -271,7 +304,7 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 			unmeasuredOne.Def.Slug, onBoard[unmeasuredOne.Def.Slug], otherOne.Def.Slug, onBoard[otherOne.Def.Slug], len(onBoard), ranked.All)
 	}
 
-	pages := map[string]string{"home board": section(do(t, w.home, in{}).body, `id="board"`), "directory": section(do(t, w.tools, in{}).body, `id="live"`)}
+	pages := map[string]string{"home board": section(do(t, w.home, in{}).body, `id="board"`), "directory": wholeDirectory(t, w)}
 	classes := map[string]string{"home board": "board-chip", "directory": "service-row"}
 
 	for name, body := range pages {
@@ -810,4 +843,30 @@ func TestReportSourceIsATagThatExplainsItself(t *testing.T) {
 	if text := squeeze(section(legend, `id="report-legend"`)); strings.Contains(text, "Website") || strings.Contains(text, " W ") {
 		t.Errorf("the legend still explains a website check: %q", text)
 	}
+}
+
+// wholeDirectory is every tile of the directory: the tiles of each category,
+// page after page. The directory's first page shows a few of each category;
+// a category's own pages show all of it.
+func wholeDirectory(t *testing.T, w *Web) string {
+	t.Helper()
+
+	var b strings.Builder
+
+	for _, c := range catalog.Categories {
+		for page := 1; ; page++ {
+			res := do(t, w.tools, in{path: map[string]string{"category": string(c)}, query: map[string]string{"page": strconv.Itoa(page)}})
+			if res.code != 200 {
+				break
+			}
+
+			b.WriteString(section(res.body, `id="live"`))
+
+			if !strings.Contains(res.body, `rel="next"`) {
+				break
+			}
+		}
+	}
+
+	return b.String()
 }

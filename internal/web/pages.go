@@ -1320,6 +1320,12 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 
 	suggested := httpx.From(ctx).Query.Get("suggested") != ""
 
+	// A category is cut into pages; the whole directory is not.
+	page := 1
+	if cat != "" {
+		page = pageOf(ctx)
+	}
+
 	build := func() (string, *Page, error) {
 		path := "/tools"
 		// The board lists every service. It does not measure every one, and
@@ -1377,7 +1383,7 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 
 		// The legend explains a tag only when a tile on the page carries
 		// it.
-		tiles := tilesOf(items, p.Now, nil)
+		tiles := troubleFirst(tilesOf(items, p.Now, nil))
 		for _, t := range tiles {
 			v := t.V
 
@@ -1385,6 +1391,31 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 			anyA = anyA || apiChecked(v)
 			anyO = anyO || v.Official != status.NoData
 			anyR = anyR || v.Crowd.Peak > 0
+		}
+
+		// The whole directory is one section per category, each showing
+		// its first tiles and a link to the rest; a category is a page of
+		// its own, cut into pages. Either way a page holds a bounded
+		// number of tiles, however long the catalog grows.
+		var (
+			groups []toolGroup
+			pg     *pager
+		)
+
+		if cat == "" {
+			groups = groupTools(tiles)
+		} else {
+			var ok bool
+
+			if tiles, pg, ok = tilePage(tiles, page, path); !ok {
+				return "", nil, httpx.NotFound("There is no page " + strconv.Itoa(page) + " of " + cat.Plural() + ".")
+			}
+
+			if page > 1 {
+				p.Title = titled(heading+", page "+strconv.Itoa(page), cat.Plural()+" status, page "+strconv.Itoa(page))
+				p.Canonical += "?page=" + strconv.Itoa(page)
+				p.LiveURL += "?page=" + strconv.Itoa(page)
+			}
 		}
 
 		p.crumbs(Crumb{"Super Intelligence services", "/tools"})
@@ -1398,7 +1429,8 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 
 		p.D = map[string]any{
 			"Soon": soon,
-			"Tabs": tabs, "Items": tiles, "Heading": heading, "Lede": lede, "Cat": cat, "Suggested": suggested,
+			"Tabs": tabs, "Items": tiles, "Groups": groups, "Pager": pg, "Total": len(listed(p.S)),
+			"Heading": heading, "Lede": lede, "Cat": cat, "Suggested": suggested,
 			"AnyM": anyM, "AnyA": anyA, "AnyO": anyO, "AnyR": anyR, "Query": q,
 			"Checks": downChecks(p.S, cat, q),
 		}
@@ -1421,7 +1453,7 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 		return w.private(ctx, name, p)
 	}
 
-	return w.public(ctx, "tools|"+string(cat)+"|"+strconv.FormatBool(suggested), build)
+	return w.public(ctx, "tools|"+string(cat)+"|"+strconv.Itoa(page)+"|"+strconv.FormatBool(suggested), build)
 }
 
 // searchShown is how much of a search that found nothing is repeated back.

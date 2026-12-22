@@ -113,6 +113,7 @@ func testMessage(baseURL string, now time.Time) (Message, error) {
 		}),
 		Slack:   "*" + slackEscape(subject) + "*\n" + slackEscape(body),
 		Discord: discordText(subject, body),
+		Chat:    chatText(subject, body),
 		Payload: raw,
 		Link:    manage,
 	}, nil

@@ -26,19 +26,13 @@ func (d *Dispatcher) HandleOngoing(ctx context.Context, teamID uint64, inc incid
 		return
 	}
 
-	matches, err := d.repo.MatchingRules(ctx, inc.ServiceID, store.RuleStatus, uint8(inc.Current))
+	// Only this team's rules: the other teams' were told when the
+	// incident opened.
+	mine, err := d.repo.TeamMatchingRules(ctx, teamID, inc.ServiceID, store.RuleStatus, uint8(inc.Current))
 	if err != nil {
 		d.o.Logger.Errorf("notify: matching rules for service %d: %v", inc.ServiceID, err)
 
 		return
-	}
-
-	var mine []store.RuleMatch
-
-	for _, m := range matches {
-		if m.TeamID == teamID {
-			mine = append(mine, m)
-		}
 	}
 
 	if len(mine) == 0 {

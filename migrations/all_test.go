@@ -9,6 +9,7 @@ import (
 	"gofr.dev/pkg/gofr/migration"
 
 	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/catalog"
 )
 
 // The service a waitlist row asks about is a column added by a migration of
@@ -62,7 +63,7 @@ func TestServiceInterestIsANewMigration(t *testing.T) {
 
 	// later holds the migrations added after this one; each has its own test.
 	later := map[int64]bool{launchCheckKey: true, waitlistPerServiceKey: true, waitlistAsksKey: true, sharedPageKey: true, unprefixedKey: true,
-		privateStreakKey: true, reportedKey: true, dodoProviderKey: true, emailLimitsKey: true}
+		privateStreakKey: true, reportedKey: true, dodoProviderKey: true, emailLimitsKey: true, deliveryIndexKey: true, categoriesKey: true}
 
 	for k := range all {
 		if k > shipped && k != key && !later[k] {
@@ -131,7 +132,7 @@ func TestLaunchCheckCleanupOnlyDeletesNamedRows(t *testing.T) {
 
 	for k := range all {
 		if k > launchCheckKey && k != waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey {
 			t.Errorf("migration %d is newer than the cleanup and has no test here", k)
 		}
 	}
@@ -172,7 +173,7 @@ func TestWaitlistPerServiceKeyIsOneWideningStatement(t *testing.T) {
 
 	for k := range all {
 		if k > waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey {
 			t.Errorf("migration %d is newer than the waitlist key and has no test here", k)
 		}
 	}
@@ -201,7 +202,7 @@ func TestWaitlistAsksColumnStartsAtOne(t *testing.T) {
 
 	for k := range all {
 		if k > waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey {
 			t.Errorf("migration %d is newer than the asks column and has no test here", k)
 		}
 	}
@@ -278,7 +279,7 @@ func TestI34UnprefixedSharedPageIncidentsAreSorted(t *testing.T) {
 	}
 
 	for k := range all {
-		if k > unprefixedKey && k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey {
+		if k > unprefixedKey && k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, unprefixedKey)
 		}
 	}
@@ -346,7 +347,7 @@ func TestReportedChecksAddOneNullableUniqueColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > reportedKey && k != dodoProviderKey && k != emailLimitsKey {
+		if k > reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, reportedKey)
 		}
 	}
@@ -368,7 +369,7 @@ func TestEveryPaymentProviderIsAValueOfTheProviderColumns(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > dodoProviderKey && k != emailLimitsKey {
+		if k > dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, dodoProviderKey)
 		}
 	}
@@ -397,7 +398,7 @@ func TestEveryChannelKindIsAValueOfTheKindColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > emailLimitsKey {
+		if k > emailLimitsKey && k != deliveryIndexKey && k != categoriesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, emailLimitsKey)
 		}
 	}
@@ -410,5 +411,43 @@ func TestEveryChannelKindIsAValueOfTheKindColumn(t *testing.T) {
 
 	if !strings.HasPrefix(emailLimits[1], "ALTER TABLE alert_deliveries ADD COLUMN line VARCHAR(512) NOT NULL DEFAULT ''") {
 		t.Errorf("statement = %q", emailLimits[1])
+	}
+}
+
+// A channel's latest delivery is found by an index on the team, the channel
+// and the delivery, not by scanning the team's deliveries.
+func TestAChannelsDeliveriesAreIndexed(t *testing.T) {
+	if _, ok := All()[deliveryIndexKey]; !ok || deliveryIndexKey <= emailLimitsKey {
+		t.Fatalf("there is no migration %d after %d", deliveryIndexKey, emailLimitsKey)
+	}
+
+	for k := range All() {
+		if k > deliveryIndexKey && k != categoriesKey {
+			t.Errorf("migration %d is newer than %d and has no test here", k, deliveryIndexKey)
+		}
+	}
+
+	if len(deliveryIndex) != 1 || !strings.Contains(deliveryIndex[0], "ADD KEY ix_alert_deliveries_channel (team_id, channel_id, id)") {
+		t.Errorf("statements = %q", deliveryIndex)
+	}
+}
+
+// Every category of the catalog is a value of services.category: the catalog
+// sync stores every service at boot, and one the column refuses stops it.
+func TestEveryCategoryIsAValueOfTheCategoryColumn(t *testing.T) {
+	if _, ok := All()[categoriesKey]; !ok || categoriesKey <= deliveryIndexKey {
+		t.Fatalf("there is no migration %d after %d", categoriesKey, deliveryIndexKey)
+	}
+
+	for k := range All() {
+		if k > categoriesKey {
+			t.Errorf("migration %d is newer than %d and has no test here", k, categoriesKey)
+		}
+	}
+
+	for _, c := range catalog.Categories {
+		if !strings.Contains(categories[0], "'"+string(c)+"'") {
+			t.Errorf("services.category does not take %q: %s", c, categories[0])
+		}
 	}
 }

@@ -41,6 +41,7 @@ type fakeRepo struct {
 	deliveries map[string]*delivery
 
 	emailsToday int
+	batches     int // ChannelsOfTeams calls
 }
 
 type delivery struct {
@@ -89,6 +90,37 @@ func (f *fakeRepo) EnabledChannels(_ context.Context, teamID uint64) ([]store.Al
 	for _, c := range f.channels {
 		if c.TeamID == teamID && c.Enabled {
 			out = append(out, c)
+		}
+	}
+
+	return out, nil
+}
+
+func (f *fakeRepo) TeamMatchingRules(ctx context.Context, teamID uint64, serviceID uint32, kind string, severity uint8) ([]store.RuleMatch, error) {
+	all, err := f.MatchingRules(ctx, serviceID, kind, severity)
+
+	var out []store.RuleMatch
+
+	for _, m := range all {
+		if m.TeamID == teamID {
+			out = append(out, m)
+		}
+	}
+
+	return out, err
+}
+
+func (f *fakeRepo) ChannelsOfTeams(ctx context.Context, teamIDs []uint64) (map[uint64][]store.AlertChannel, error) {
+	f.mu.Lock()
+	f.batches++
+	f.mu.Unlock()
+
+	out := map[uint64][]store.AlertChannel{}
+
+	for _, id := range teamIDs {
+		list, _ := f.EnabledChannels(ctx, id)
+		if len(list) > 0 {
+			out[id] = list
 		}
 	}
 
@@ -1338,12 +1370,30 @@ func (f failingRepo) MatchingRules(ctx context.Context, serviceID uint32, kind s
 	return f.fakeRepo.MatchingRules(ctx, serviceID, kind, severity)
 }
 
+func (f failingRepo) TeamMatchingRules(ctx context.Context, teamID uint64, serviceID uint32, kind string, severity uint8) ([]store.RuleMatch, error) {
+	if f.match != nil {
+		return nil, f.match
+	}
+
+	return f.fakeRepo.TeamMatchingRules(ctx, teamID, serviceID, kind, severity)
+}
+
 func (f failingRepo) EnabledChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error) {
 	if f.channels != nil && teamID == 1 {
 		return nil, f.channels
 	}
 
 	return f.fakeRepo.EnabledChannels(ctx, teamID)
+}
+
+// ChannelsOfTeams fails as the per-team read does, so the dispatcher falls
+// back to reading each team alone.
+func (f failingRepo) ChannelsOfTeams(ctx context.Context, teamIDs []uint64) (map[uint64][]store.AlertChannel, error) {
+	if f.channels != nil && slices.Contains(teamIDs, 1) {
+		return nil, f.channels
+	}
+
+	return f.fakeRepo.ChannelsOfTeams(ctx, teamIDs)
 }
 
 func (f failingRepo) InsertDelivery(ctx context.Context, d store.Delivery, now time.Time) (uint64, bool, error) {
@@ -2351,5 +2401,23 @@ func TestFreeDigestCarriesOneLineAboutPro(t *testing.T) {
 		if strings.Contains(string(slack.bodies[0]), "OpenSI Pro") {
 			t.Error("a Slack message carries the upgrade line")
 		}
+	}
+}
+
+// One event reads the channels of every team that watches the service in one
+// query, however many teams there are.
+func TestFanOutReadsChannelsOnce(t *testing.T) {
+	r := newRig(t)
+	hook := newReceiver(t)
+
+	for team := uint64(1); team <= 6; team++ {
+		r.team(team, "pro", 7)
+		r.channel(t, team, account.ChannelWebhook, hook.URL, "webhook-signing-secret")
+	}
+
+	r.d.HandleIncident(context.Background(), event(incident.Opened, status.Major))
+
+	if hook.hits() != 6 || r.repo.batches != 1 {
+		t.Fatalf("%d posts from %d channel reads; want 6 from 1", hook.hits(), r.repo.batches)
 	}
 }

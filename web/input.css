@@ -160,7 +160,11 @@
   .seg a { @apply inline-flex min-h-11 items-center rounded-full px-3.5 text-sm text-sub no-underline; }
   .seg a[aria-current="true"] { @apply bg-surface text-ink shadow-seg; }
   .chip { @apply inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4.5 text-body text-ink-2 no-underline; }
-  .chip[aria-current="true"] { @apply border-night bg-night text-white; }
+  .chip[aria-current="true"], .chip[aria-current="page"] { @apply border-night bg-night text-white; }
+  /* A row of chips that scrolls sideways on a phone and wraps on a wider
+     screen, so a long list of filters never stacks into a wall. */
+  .tabs-scroll { @apply -mx-5 flex gap-2 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0; scrollbar-width: none; }
+  .tabs-scroll::-webkit-scrollbar { display: none; }
 
   /* Status pills. Colour is never the only signal: the label is always there. */
   .pill { @apply inline-flex items-center gap-2 whitespace-nowrap rounded-full px-2.75 py-1.25 text-xs font-medium; }

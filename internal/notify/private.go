@@ -138,6 +138,7 @@ func privateMessage(a account.PrivateAlert, baseURL string, now time.Time) (Mess
 		HTML:    mailtpl.Part(privateEmail(a.Failing, subject, v)),
 		Slack:   "*" + slackEscape(subject) + "*\n" + slackEscape(strings.TrimSpace(body)),
 		Discord: discordText(subject, body),
+		Chat:    chatText(subject, body),
 		Payload: raw,
 		Link:    v.Manage,
 	}, nil

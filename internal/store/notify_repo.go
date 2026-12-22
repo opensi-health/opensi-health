@@ -205,6 +205,53 @@ func (s *Store) EnabledChannels(ctx context.Context, teamID uint64) ([]AlertChan
 	return out, rows.Err()
 }
 
+// ChannelsOfTeams is EnabledChannels for many teams in one query per
+// teamsChunk teams: the channels of every team a rule matched, for one
+// event. A team with no enabled channel has no entry.
+func (s *Store) ChannelsOfTeams(ctx context.Context, teamIDs []uint64) (map[uint64][]AlertChannel, error) {
+	out := map[uint64][]AlertChannel{}
+
+	for start := 0; start < len(teamIDs); start += teamsChunk {
+		chunk := teamIDs[start:min(start+teamsChunk, len(teamIDs))]
+		args := make([]any, len(chunk))
+
+		for i, id := range chunk {
+			args[i] = id
+		}
+
+		rows, err := s.DB.QueryContext(ctx,
+			`SELECT id, team_id, kind, target, secret_enc FROM alert_channels
+			 WHERE team_id IN (?`+strings.Repeat(", ?", len(chunk)-1)+`) AND enabled = 1 ORDER BY team_id, id`, args...)
+		if err != nil {
+			return nil, err
+		}
+
+		for rows.Next() {
+			c := AlertChannel{Enabled: true}
+			if err := rows.Scan(&c.ID, &c.TeamID, &c.Kind, &c.Target, &c.SecretEnc); err != nil {
+				rows.Close()
+
+				return nil, err
+			}
+
+			c.HasSecret = len(c.SecretEnc) > 0
+			out[c.TeamID] = append(out[c.TeamID], c)
+		}
+
+		err = rows.Err()
+		rows.Close()
+
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return out, nil
+}
+
+// teamsChunk is how many team IDs one ChannelsOfTeams query names.
+const teamsChunk = 500
+
 // CreateAlertChannel adds a channel. secretEnc may be nil (email).
 func (s *Store) CreateAlertChannel(ctx context.Context, c AlertChannel, now time.Time) (uint64, error) {
 	var secret any
@@ -238,13 +285,23 @@ func (s *Store) DeleteAlertChannel(ctx context.Context, teamID, id uint64) (bool
 // service added in between, and after a downgrade that rule went quiet while
 // the allowance was not used up.
 func (s *Store) MatchingRules(ctx context.Context, serviceID uint32, kind string, severity uint8) ([]RuleMatch, error) {
+	return s.matchingRules(ctx, "", serviceID, kind, severity)
+}
+
+// TeamMatchingRules is MatchingRules for one team: its rules that fire for
+// an event on a service, with the same positions.
+func (s *Store) TeamMatchingRules(ctx context.Context, teamID uint64, serviceID uint32, kind string, severity uint8) ([]RuleMatch, error) {
+	return s.matchingRules(ctx, " AND r.team_id = ?", serviceID, kind, severity, teamID)
+}
+
+func (s *Store) matchingRules(ctx context.Context, where string, serviceID uint32, kind string, severity uint8, more ...any) ([]RuleMatch, error) {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT r.id, r.team_id, t.plan,
 		   (SELECT COUNT(DISTINCT o.service_id) FROM alert_rules o WHERE o.team_id = r.team_id AND o.id <=
 		     (SELECT MIN(f.id) FROM alert_rules f WHERE f.team_id = r.team_id AND f.service_id = r.service_id))
 		 FROM alert_rules r JOIN teams t ON t.id = r.team_id
-		 WHERE r.service_id = ? AND r.enabled = 1 AND r.kind = ? AND r.min_severity <= ?
-		 ORDER BY r.id`, serviceID, kind, severity)
+		 WHERE r.service_id = ? AND r.enabled = 1 AND r.kind = ? AND r.min_severity <= ?`+where+`
+		 ORDER BY r.id`, append([]any{serviceID, kind, severity}, more...)...)
 	if err != nil {
 		return nil, err
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"text/template"
 	"time"
@@ -24,6 +25,7 @@ type Message struct {
 	HTML    string // the email body laid out for a mail client that shows HTML
 	Slack   string // Slack mrkdwn
 	Discord string // Discord markdown, at most discordMax characters
+	Chat    string // Google Chat text, at most chatMax characters
 	Payload []byte // webhook JSON body
 	// Link is the page the alert points to; the daily digest lists it.
 	Link string
@@ -183,6 +185,28 @@ func Span(d time.Duration) string {
 	return unit(h, "hour") + " " + unit(m, "minute")
 }
 
+// chatMax is the length of a Google Chat message's text that we send. Chat
+// takes far more; an alert never needs it.
+const chatMax = 4000
+
+// chatMention opens Google Chat's mention syntax, "<users/all>" or
+// "<users/123>". A vendor's incident title must not ping a whole space, so
+// its "<" is made a look-alike that Chat does not read.
+var chatMention = regexp.MustCompile(`(?i)<(\s*users/)`)
+
+// chatText is a Google Chat message: the subject in bold over the body, with
+// every mention made plain text, cut to chatMax.
+func chatText(subject, body string) string {
+	text := chatMention.ReplaceAllString("*"+subject+"*\n"+strings.TrimSpace(body), "‹$1")
+
+	r := []rune(text)
+	if len(r) > chatMax {
+		r = append(r[:chatMax-1], '…')
+	}
+
+	return string(r)
+}
+
 // slackEscape makes text safe inside Slack mrkdwn, where &, < and > are
 // control characters.
 func slackEscape(s string) string {
@@ -225,6 +249,7 @@ func build(kind string, v view, payload any) (Message, error) {
 		HTML:    mailtpl.Part(alertEmail(kind, v)),
 		Slack:   "*" + slackEscape(subject) + "*\n" + slackEscape(strings.TrimSpace(body)),
 		Discord: discordText(subject, body),
+		Chat:    chatText(subject, body),
 		Payload: raw,
 		Link:    v.URL,
 	}, nil

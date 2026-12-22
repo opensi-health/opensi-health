@@ -1,0 +1,122 @@
+package web
+
+import (
+	"sort"
+	"strconv"
+
+	"github.com/opensi-health/opensi-health/internal/catalog"
+)
+
+const (
+	// groupShown is how many tiles a category shows on the whole
+	// directory; its own page has the rest.
+	groupShown = 6
+	// perPage is how many tiles a category page holds.
+	perPage = 18
+)
+
+// toolGroup is one category of the whole directory: its first tiles, trouble
+// first, and how many there are in all.
+type toolGroup struct {
+	Cat   catalog.Category
+	Name  string
+	URL   string
+	Total int
+	Bad   int
+	Tiles []tile
+	More  int // tiles not shown here
+}
+
+// pager is where a page of a list stands, with a link to each page.
+type pager struct {
+	Page, Pages     int
+	From, To, Total int
+	Prev, Next      string
+	Links           []Tab
+}
+
+// troubleFirst puts the tiles with a problem first, the worst first, and
+// keeps catalog order otherwise.
+func troubleFirst(tiles []tile) []tile {
+	out := append([]tile(nil), tiles...)
+
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i].Status.Bad(), out[j].Status.Bad()
+		if a != b {
+			return a
+		}
+
+		return a && out[i].Status > out[j].Status
+	})
+
+	return out
+}
+
+// groupTools cuts the directory into its categories, in catalog order.
+func groupTools(tiles []tile) []toolGroup {
+	var out []toolGroup
+
+	for _, c := range catalog.Categories {
+		g := toolGroup{Cat: c, Name: c.Plural(), URL: "/tools/" + string(c)}
+
+		for _, t := range tiles {
+			if t.V.Def.Category != c {
+				continue
+			}
+
+			g.Total++
+
+			if t.Status.Bad() {
+				g.Bad++
+			}
+
+			if len(g.Tiles) < groupShown {
+				g.Tiles = append(g.Tiles, t)
+			}
+		}
+
+		if g.Total > 0 {
+			g.More = g.Total - len(g.Tiles)
+			out = append(out, g)
+		}
+	}
+
+	return out
+}
+
+// tilePage is page n of the tiles, perPage to a page, and the pager under it.
+// A page past the last does not exist. One page needs no pager.
+func tilePage(tiles []tile, n int, path string) ([]tile, *pager, bool) {
+	pages := (len(tiles) + perPage - 1) / perPage
+	if pages < 1 {
+		pages = 1
+	}
+
+	if n < 1 || n > pages {
+		return nil, nil, false
+	}
+
+	from := (n - 1) * perPage
+	to := min(from+perPage, len(tiles))
+
+	if pages == 1 {
+		return tiles, nil, true
+	}
+
+	url := func(i int) string { return pageURL(path, i) }
+
+	pg := &pager{Page: n, Pages: pages, From: from + 1, To: to, Total: len(tiles)}
+	if n > 1 {
+		pg.Prev = url(n - 1)
+	}
+
+	if n < pages {
+		pg.Next = url(n + 1)
+	}
+
+	for i := 1; i <= pages; i++ {
+		pg.Links = append(pg.Links, Tab{Label: strconv.Itoa(i), URL: url(i), On: i == n})
+	}
+
+	return tiles[from:to], pg, true
+}
