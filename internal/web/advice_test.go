@@ -107,7 +107,7 @@ func TestI48APlatformIsAdvisedAsAPlatform(t *testing.T) {
 	}
 }
 
-// A long-running regional event alone leaves the service working outside its
+// A long-running regional event alone leaves the service working, except in its
 // regions, and the answer says both that and the event.
 func TestI48ALongRunningEventIsSaidInTheAnswer(t *testing.T) {
 	w, now := site(t)
@@ -116,7 +116,7 @@ func TestI48ALongRunningEventIsSaidInTheAnswer(t *testing.T) {
 	v := officialOnlyView(def, status.Operational, "")
 	v.LongRunning, v.LongRunningMsg = longEventIn("Bahrain and UAE", longTitle), longTitle
 
-	if got := Answer(v, false); got != "No, AWS is working outside Bahrain and UAE" {
+	if got := Answer(v, false); got != "No, AWS is working, except in Bahrain and UAE" {
 		t.Errorf("answer %q", got)
 	}
 
@@ -134,7 +134,7 @@ func TestI48ALongRunningEventIsSaidInTheAnswer(t *testing.T) {
 
 	for _, regions := range []string{"", "Bahrain, UAE and 2 more regions"} {
 		v.LongRunning = longEventIn(regions, longTitle)
-		if got := Answer(v, false); got != "No, AWS is working outside a few regions" {
+		if got := Answer(v, false); got != "No, AWS is working, except in a few regions" {
 			t.Errorf("answer for %q: %q", regions, got)
 		}
 	}
@@ -162,7 +162,7 @@ func TestI48ThePlatformPagesSayIt(t *testing.T) {
 	v.LongRunning, v.LongRunningMsg = longEventIn("Bahrain and UAE", longTitle), longTitle
 
 	down := squeeze(page(t, w, "/is-aws-down"))
-	mustHave(t, "/is-aws-down", down, "No, AWS is working outside Bahrain and UAE", "A long-running event is still open", "Long-running event open")
+	mustHave(t, "/is-aws-down", down, "No, AWS is working, except in Bahrain and UAE", "A long-running event is still open", "Long-running event open")
 
 	if strings.Contains(down, "No open incidents") {
 		t.Error("the official card says there are no open incidents")

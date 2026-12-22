@@ -160,6 +160,10 @@ func parseGCloud(body []byte, now time.Time) (probe.OfficialState, error) {
 		out.LongState, out.LongTitle, out.LongStarted = gcloudSummary(long)
 		out.LongRegions = longRegions(places)
 
+		if len(current) == 0 {
+			out.Description = "No other open incidents"
+		}
+
 		if n := len(long) - 1; n > 0 {
 			more := " (and 1 more event)"
 			if n > 1 {

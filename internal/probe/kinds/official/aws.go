@@ -129,6 +129,10 @@ func parseAWSHealth(body []byte, now time.Time) (probe.OfficialState, error) {
 	if len(long) > 0 {
 		out.LongState, out.LongTitle, out.LongStarted = awsSummary(long)
 		out.LongRegions = longRegions(places)
+
+		if len(current) == 0 {
+			out.Description = "No other open events"
+		}
 	}
 
 	return out, nil

@@ -1046,16 +1046,16 @@ func longSentence(v *engine.Service) string {
 	return s + "."
 }
 
-// outsideRegions is where a service with a long-running event still works:
-// outside its regions, or "a few regions" when they are not known or too
+// exceptRegions is where a service with a long-running event does not all
+// work: its regions, or "a few regions" when they are not known or too
 // many to name in a headline.
-func outsideRegions(e *incident.Incident) string {
+func exceptRegions(e *incident.Incident) string {
 	r := e.Detail.LongRegions
 	if r == "" || len(r) > 40 || strings.Contains(r, " more region") {
-		return "outside a few regions"
+		return "except in a few regions"
 	}
 
-	return "outside " + r
+	return "except in " + r
 }
 
 // multiDay reports whether an incident's timeline crosses midnight UTC, in

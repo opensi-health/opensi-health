@@ -919,7 +919,7 @@ func answerFor(v *engine.Service, name string, monitoringDegraded bool) string {
 	switch v.Status {
 	case status.Operational:
 		if v.LongRunning != nil {
-			return "No, " + name + " is working " + outsideRegions(v.LongRunning)
+			return "No, " + name + " is working, " + exceptRegions(v.LongRunning)
 		}
 
 		return "No, " + name + " is working"

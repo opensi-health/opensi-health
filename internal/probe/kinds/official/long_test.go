@@ -30,7 +30,7 @@ func readAWS(t *testing.T, events ...string) probe.OfficialState {
 func TestAWSSetsLongRunningRegionalEventsApart(t *testing.T) {
 	st := readAWS(t, awsOld(290*day, "UAE", "3"), awsOld(291*day, "Bahrain", "3"))
 
-	if st.State != probe.OfficialOperational || st.IncidentTitle != "" || !st.IncidentStarted.IsZero() || st.Description != "No open events" {
+	if st.State != probe.OfficialOperational || st.IncidentTitle != "" || !st.IncidentStarted.IsZero() || st.Description != "No other open events" {
 		t.Errorf("only long events leave AWS operational: %+v", st)
 	}
 
@@ -102,7 +102,7 @@ func TestGCloudSetsLongRunningRegionalIncidentsApart(t *testing.T) {
 
 	st := read(old(gcloudIncident("SERVICE_DISRUPTION", 2, []string{iowa}, nil)))
 	if st.State != probe.OfficialOperational || st.IncidentTitle != "" || st.LongRegions != iowa ||
-		st.LongState != probe.OfficialDegraded || !strings.Contains(st.LongTitle, "in Iowa") || !st.LongStarted.Equal(now.Add(-30*day)) {
+		st.Description != "No other open incidents" || st.LongState != probe.OfficialDegraded || !strings.Contains(st.LongTitle, "in Iowa") || !st.LongStarted.Equal(now.Add(-30*day)) {
 		t.Errorf("a long regional incident: %+v", st)
 	}
 
