@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -165,8 +166,22 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 		t.Errorf("an entry of the group has a status dot or is marked as a provider tile: %s", group)
 	}
 
-	if n := strings.Count(group, `<a href="/status/`); n != len(alone) {
-		t.Errorf("the group has %d entries for %d providers with no source", n, len(alone))
+	// A service whose feed never says when an incident ends is in it too.
+	want := slices.Clone(alone)
+	for _, def := range s.Catalog().Services {
+		if def.Official != nil && def.Official.NoEnds {
+			want = append(want, def.Slug)
+		}
+	}
+
+	for _, slug := range want {
+		if !strings.Contains(group, `<a href="/status/`+slug+`"`) {
+			t.Errorf("the group lacks %s, which has no source", slug)
+		}
+	}
+
+	if n := strings.Count(group, `<a href="/status/`); n != len(want) {
+		t.Errorf("the group has %d entries for %d providers with no source", n, len(want))
 	}
 
 	for _, v := range quickChecks(s, 8) {
