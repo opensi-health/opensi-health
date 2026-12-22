@@ -45,7 +45,7 @@ provider, so every model ID is "listed by the vendor", never "answered OK".
 | `official` | `whole: true` on `official:` marks the page of a whole platform (statuspage, incidentio or rss; never narrowed to components). On a summary page the state is the page's indicator (major only when it says critical), an incident's title is opened by the components it lists unless its name already holds the first, and a running maintenance window does not change the state. On a feed, whose state is read from words, it is partial at most. | Cloudflare has dozens of places in partial outage or maintenance on any day; Azure's feed gives no impact, so a one-region "outage" read as major. |
 | `official` | `rhealth` reads an rhealth.dev public status page (`/api/v1/public/status/<page>`): every part up is operational, some down partial, all down major, any other part status degraded. | zop.dev's own status page (`zop.dev/status`) reads this endpoint. |
 | `official` | AWS feed dates carry zone names ("PDT"); Go parses an unknown zone name as UTC. | Incident start from the AWS feed can be off by the zone offset. Not fixed. |
-| `http` | 2xx and 3xx are up; the expected text is searched in the first 256 KiB. | As specified. Redirects are followed by the shared client. |
+| `http` | 2xx and 3xx are up; the expected text is searched in the first 256 KiB. | As specified. A redirect is followed only within the host; any other 3xx is the answer. |
 
 ## 3. Catalog decisions
 

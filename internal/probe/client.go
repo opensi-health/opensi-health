@@ -40,11 +40,25 @@ func NewClient(rt http.RoundTripper) *Client {
 	}
 
 	return &Client{
-		// No client-level timeout: the context carries the 30 s budget, and a
-		// redirect is never followed into another host silently.
-		http:  &http.Client{Transport: rt},
+		// No client-level timeout: the context carries the 30 s budget.
+		http:  &http.Client{Transport: rt, CheckRedirect: sameHost},
 		gates: map[string]chan struct{}{},
 	}
+}
+
+// sameHost follows a redirect only within the host first asked, and never from
+// https to http. Any other redirect is the answer itself, read as its 3xx.
+func sameHost(req *http.Request, via []*http.Request) error {
+	first := via[0].URL
+	if !strings.EqualFold(req.URL.Host, first.Host) || (first.Scheme == "https" && req.URL.Scheme != "https") {
+		return http.ErrUseLastResponse
+	}
+
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+
+	return nil
 }
 
 func (c *Client) gate(host string) chan struct{} {
