@@ -1,39 +1,51 @@
 {{define "content"}}
 {{$d := .D}}
-<main class="page-col max-w-col-3xl gap-6 pt-8">
-<section class="flex flex-col gap-3">
-<h1 class="h1">Incidents we recorded</h1>
-<p class="lead">{{$d.Lead}} {{template "sample" .S.Sample}}</p>
+<div class="wrap mid stack page">
+<section class="stack sm">
+<h1>Incidents we recorded</h1>
+<p class="lead">{{$d.Lead}} {{template "look-sample" .S.Sample}}</p>
 </section>
 
-<div id="live" class="contents"{{template "live" .}}>
-<section class="frame gap-1.5">
-<h2 class="h2 mb-2">Happening now</h2>
-{{range $d.Open}}{{template "incident-row" dict "I" .I "Name" .Name "Now" $.Now "Service" true}}{{else}}<p class="m-0 border-t border-line-soft py-3.5 text-body text-sub">No open incidents right now.</p>{{end}}
+<div id="live" class="stack page"{{template "live" .}}>
+<section class="stack">
+<h2>Happening now</h2>
+<ul class="rows lined">
+{{range $d.Open}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true}}</li>
+{{else}}<li><p class="empty-line small">No open incidents right now.</p></li>{{end}}
+</ul>
 </section>
 
 {{if $d.Long}}
-<section id="regional" class="frame gap-1.5">
-<h2 class="h2 mb-2">Long-running regional events</h2>
-{{range $d.Long}}{{template "incident-row" dict "I" .I "Name" .Name "Now" $.Now "Service" true}}{{end}}
+<section id="regional" class="stack">
+<h2>Long-running regional events</h2>
+<ul class="rows lined">
+{{range $d.Long}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true}}</li>
+{{end}}</ul>
 </section>
 {{end}}
 
+{{/* The past ones, under the day each began (byDay). */}}
 {{if $d.Past}}
-<section class="frame gap-1.5">
-<h2 class="h2 mb-2">{{$d.Since}}</h2>
-{{range $d.Past}}{{template "incident-row" dict "I" .I "Name" .Name "Now" $.Now "Service" true}}{{end}}
-{{template "pager" $d.Pager}}
+<section class="stack lg">
+<h2>{{$d.Since}}</h2>
+{{range $d.Days}}<div class="stack sm">
+<h3>{{.Label}}</h3>
+<ul class="rows lined">
+{{range .Rows}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true}}</li>
+{{end}}</ul>
+</div>
+{{end}}
+{{template "look-pager" $d.Pager}}
 </section>
 {{end}}
 </div>
 
 {{/* Alerts are coming soon: the address is taken here. */}}
-{{if not ($.Can "alerts")}}{{template "alerts-bar" "/incidents"}}{{end}}
+{{if not ($.Can "alerts")}}{{template "look-alerts-bar" "/incidents"}}{{end}}
 
-<section class="flex flex-wrap items-center justify-between gap-4">
-<a href="/rss/incidents.xml" class="btn-ghost">Subscribe by RSS</a>
-{{if $.Can "alerts"}}<a href="/alerts" class="link">Be first to know next time →</a>{{end}}
+<section class="line">
+<a href="/rss/incidents.xml" class="btn2">Subscribe by RSS</a>
+{{if $.Can "alerts"}}<a href="/alerts" class="go">Be first to know next time →</a>{{end}}
 </section>
-</main>
+</div>
 {{end}}

@@ -21,7 +21,8 @@ import (
 // the old frame and app.css, and works as before.
 var lookPages = map[string]bool{
 	"tools": true, "home": true, "report_find": true, "status": true, "isdown": true, "outages": true,
-	"soon": true, "model": true, "latency": true, "uptime": true, "errors": true,
+	"soon": true, "model": true, "latency": true, "uptime": true, "errors": true, "incidents": true,
+	"incident": true,
 }
 
 // lookFuncs is what those templates need from Go.
