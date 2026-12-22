@@ -240,6 +240,10 @@ func TestEveryValidationRuleRejectsWhatItShould(t *testing.T) {
 		{"interval under the minimum", "- {slug: a, name: A, category: app, intervals: {liveness: 10s}}", "liveness interval 10s is under 30s"},
 		{"bad duration", "- {slug: a, name: A, category: app, intervals: {http: soon}}", `bad duration "soon"`},
 		{"unknown official format", "- {slug: a, name: A, category: app, official: {format: html, url: \"https://s.example/\"}}", `unknown official format "html"`},
+		{"gcloud with a #component=", "- {slug: a, name: A, category: infra, official: {format: gcloud, url: \"https://s.example/incidents.json#component=x\"}}", "takes no #component="},
+		{"whole on another format", "- {slug: a, name: A, category: infra, official: {format: instatus, url: \"https://s.example/summary.json\", whole: true}}", "whole is for"},
+		{"whole with a #component=", "- {slug: a, name: A, category: infra, official: {format: statuspage, url: \"https://s.example/summary.json#component=API\", whole: true}}", "not narrowed to a component"},
+		{"whole with components", "- {slug: a, name: A, category: infra, official: {format: incidentio, url: \"https://s.example/summary.json\", components: [API], whole: true}}", "not narrowed to a component"},
 		{"official url without a scheme", "- {slug: a, name: A, category: app, official: {format: rss, url: \"s.example/feed\"}}", "official url: bad URL"},
 		{"official url with another scheme", "- {slug: a, name: A, category: app, official: {format: rss, url: \"ftp://s.example/feed\"}}", "official url: bad URL"},
 		{"official page not a URL", "- {slug: a, name: A, category: app, official: {format: rss, url: \"https://s.example/feed\", page: \"javascript:alert(1)\"}}", "official page: bad URL"},
@@ -542,22 +546,20 @@ func TestTheEmbeddedCatalogHasOneServicePerProvider(t *testing.T) {
 	// that is a part of a provider's page (Claude Code, Codex) reads the
 	// same page narrowed to its components: that is another reading, never
 	// a second service of the whole page.
-	read := map[string]string{}
+	for _, msg := range sharedPages(c.Services) {
+		t.Error(msg)
+	}
+
+	read := map[string]bool{}
 
 	for _, s := range c.Services {
-		if s.Official == nil || len(s.Official.Components) > 0 {
-			continue
+		if s.Official != nil && len(s.Official.Components) == 0 {
+			read[s.Official.URL] = true
 		}
-
-		if other := read[s.Official.URL]; other != "" {
-			t.Errorf("%s and %s both read %s", other, s.Slug, s.Official.URL)
-		}
-
-		read[s.Official.URL] = s.Slug
 	}
 
 	if len(read) < 10 {
-		t.Fatalf("%d services read a status page: the test proves nothing", len(read))
+		t.Fatalf("%d status pages are read: the test proves nothing", len(read))
 	}
 
 	for _, slug := range []string{"openai", "anthropic", "perplexity-api"} {
@@ -568,6 +570,87 @@ func TestTheEmbeddedCatalogHasOneServicePerProvider(t *testing.T) {
 
 	if p := c.Service("perplexity-api"); p == nil || p.Name != "Perplexity" {
 		t.Errorf("perplexity-api is named %+v, want Perplexity", p)
+	}
+}
+
+// sharedPages reports the status pages two services read without saying whose
+// they are. A URL may be shared only when one service owns it and every other
+// one reading it says so with "owner:" naming that service.
+func sharedPages(services []*Service) []string {
+	read := map[string][]*Service{}
+
+	var urls []string
+
+	for _, s := range services {
+		if s.Official == nil || len(s.Official.Components) > 0 {
+			continue
+		}
+
+		if read[s.Official.URL] == nil {
+			urls = append(urls, s.Official.URL)
+		}
+
+		read[s.Official.URL] = append(read[s.Official.URL], s)
+	}
+
+	var out []string
+
+	for _, u := range urls {
+		list := read[u]
+		if len(list) < 2 {
+			continue
+		}
+
+		var owners []*Service
+
+		for _, s := range list {
+			if s.Official.Owner == "" {
+				owners = append(owners, s)
+			}
+		}
+
+		ok := len(owners) == 1
+
+		for _, s := range list {
+			ok = ok && (s.Official.Owner == "" || s.Official.Owner == owners[0].Name)
+		}
+
+		if !ok {
+			var slugs []string
+			for _, s := range list {
+				slugs = append(slugs, s.Slug)
+			}
+
+			out = append(out, strings.Join(slugs, " and ")+" both read "+u)
+		}
+	}
+
+	return out
+}
+
+func TestAPageIsSharedOnlyWithItsNamedOwner(t *testing.T) {
+	const feed = `official: {format: rss, url: "https://s.example/feed"`
+
+	cloud := "- {slug: cloud, name: Big Cloud, category: infra, " + feed + "}}\n"
+
+	for name, c := range map[string]struct {
+		yaml string
+		ok   bool
+	}{
+		"the owner is named":      {cloud + "- {slug: part, name: Part, category: app, " + feed + ", owner: Big Cloud}}", true},
+		"no owner":                {cloud + "- {slug: part, name: Part, category: app, " + feed + "}}", false},
+		"another owner":           {cloud + "- {slug: part, name: Part, category: app, " + feed + ", owner: Other}}", false},
+		"nobody is the owner":     {"- {slug: a, name: A, category: app, " + feed + ", owner: B}}\n- {slug: b, name: B, category: app, " + feed + ", owner: A}}", false},
+		"one of two names it not": {cloud + "- {slug: a, name: A, category: app, " + feed + ", owner: Big Cloud}}\n- {slug: b, name: B, category: app, " + feed + "}}", false},
+	} {
+		got, err := parse(t, c.yaml)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if msgs := sharedPages(got.Services); (len(msgs) == 0) != c.ok {
+			t.Errorf("%s: %v", name, msgs)
+		}
 	}
 }
 

@@ -90,8 +90,8 @@
   short: Azure OpenAI
   product: Azure OpenAI Service
   category: llm-api
-  aliases: [azure-open-ai, azure-ai, azure]
-  official: { format: rss, url: "https://azure.status.microsoft/en-us/status/feed/", page: "https://azure.status.microsoft/en-us/status" }
+  aliases: [azure-open-ai, azure-ai]
+  official: { format: rss, url: "https://azure.status.microsoft/en-us/status/feed/", page: "https://azure.status.microsoft/en-us/status", owner: Microsoft Azure }
   monitors:
     - kind: llm.openai
       base_url_env: AZURE_OPENAI_ENDPOINT

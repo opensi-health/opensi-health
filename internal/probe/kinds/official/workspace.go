@@ -2,11 +2,47 @@ package official
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/probe"
 )
+
+// googleIncident is one entry of Google's incident lists: the Workspace
+// dashboard's and Google Cloud's have the same shape.
+type googleIncident struct {
+	Begin        string `json:"begin"`
+	End          string `json:"end"`
+	ExternalDesc string `json:"external_desc"`
+	Severity     string `json:"severity"`
+	StatusImpact string `json:"status_impact"`
+	Affected     []struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+	} `json:"affected_products"`
+	Current  []googleLocation `json:"currently_affected_locations"`
+	Previous []googleLocation `json:"previously_affected_locations"`
+	Recent   struct {
+		Status string `json:"status"`
+	} `json:"most_recent_update"`
+}
+
+type googleLocation struct {
+	Title string `json:"title"`
+}
+
+// open reports whether the incident has no end and its latest update does
+// not say the service is available again.
+func (i googleIncident) open() bool {
+	return strings.TrimSpace(i.End) == "" && !strings.EqualFold(i.Recent.Status, "AVAILABLE")
+}
+
+func (i googleIncident) started() time.Time {
+	t, _ := time.Parse(time.RFC3339, i.Begin)
+
+	return t.UTC()
+}
 
 // parseWorkspace reads Google's Workspace status dashboard incident list
 // (www.google.com/appsstatus/dashboard/incidents.json). The list covers every
@@ -14,21 +50,8 @@ import (
 // the catalog URL's "#component=": an incident counts only when that id is
 // among its affected products. A product's name is not matched, so an
 // incident on "Gemini Admin Console" never counts against the Gemini app.
-// An incident is open while it has no end.
 func parseWorkspace(body []byte, product string) (probe.OfficialState, error) {
-	var list []struct {
-		Begin        string `json:"begin"`
-		End          string `json:"end"`
-		ExternalDesc string `json:"external_desc"`
-		Severity     string `json:"severity"`
-		StatusImpact string `json:"status_impact"`
-		Affected     []struct {
-			ID string `json:"id"`
-		} `json:"affected_products"`
-		Recent struct {
-			Status string `json:"status"`
-		} `json:"most_recent_update"`
-	}
+	var list []googleIncident
 
 	if err := json.Unmarshal(body, &list); err != nil || product == "" {
 		return probe.OfficialState{}, errFormat
@@ -37,7 +60,7 @@ func parseWorkspace(body []byte, product string) (probe.OfficialState, error) {
 	out := probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents"}
 
 	for _, inc := range list {
-		if strings.TrimSpace(inc.End) != "" || strings.EqualFold(inc.Recent.Status, "AVAILABLE") {
+		if !inc.open() {
 			continue
 		}
 
@@ -50,11 +73,8 @@ func parseWorkspace(body []byte, product string) (probe.OfficialState, error) {
 			continue
 		}
 
-		started, _ := time.Parse(time.RFC3339, inc.Begin)
-		title := workspaceTitle(inc.ExternalDesc)
-
-		if out.IncidentTitle == "" || started.After(out.IncidentStarted) {
-			out.IncidentTitle, out.IncidentStarted = title, started.UTC()
+		if started := inc.started(); out.IncidentTitle == "" || started.After(out.IncidentStarted) {
+			out.IncidentTitle, out.IncidentStarted = workspaceTitle(inc.ExternalDesc), started
 		}
 
 		switch strings.ToUpper(inc.StatusImpact) {
@@ -72,6 +92,109 @@ func parseWorkspace(body []byte, product string) (probe.OfficialState, error) {
 	}
 
 	return out, nil
+}
+
+// How many products of Google Cloud an incident must touch to read as more
+// than a problem in a part of the cloud.
+const (
+	gcloudMajorOutage       = 10
+	gcloudPartialDisruption = 5
+)
+
+// parseGCloud reads Google Cloud's incident list
+// (status.cloud.google.com/incidents.json) for the whole cloud. An incident
+// in one product or place must not read as the cloud being down, so how bad
+// it is goes by how many products it touches, and its title names them and
+// the places.
+func parseGCloud(body []byte) (probe.OfficialState, error) {
+	var list []googleIncident
+
+	if err := json.Unmarshal(body, &list); err != nil {
+		return probe.OfficialState{}, errFormat
+	}
+
+	out := probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents"}
+
+	for _, inc := range list {
+		if !inc.open() {
+			continue
+		}
+
+		if started := inc.started(); out.IncidentTitle == "" || started.After(out.IncidentStarted) {
+			out.IncidentTitle, out.IncidentStarted = gcloudTitle(inc), started
+		}
+
+		impact, n := strings.ToUpper(inc.StatusImpact), len(inc.Affected)
+
+		switch {
+		case impact == "SERVICE_OUTAGE" && n >= gcloudMajorOutage:
+			out.State = worse(out.State, probe.OfficialMajor)
+		case impact == "SERVICE_OUTAGE", impact == "SERVICE_DISRUPTION" && n >= gcloudPartialDisruption:
+			out.State = worse(out.State, probe.OfficialPartial)
+		default:
+			out.State = worse(out.State, probe.OfficialDegraded)
+		}
+	}
+
+	if out.IncidentTitle != "" {
+		out.Description = out.IncidentTitle
+	}
+
+	return out, nil
+}
+
+// gcloudTitle is the incident's headline, then the products and places it is
+// on. The headline is what is cut to keep the title short.
+func gcloudTitle(inc googleIncident) string {
+	var products, places []string
+
+	for _, p := range inc.Affected {
+		products = append(products, p.Title)
+	}
+
+	locations := inc.Current
+	if len(locations) == 0 {
+		locations = inc.Previous
+	}
+
+	for _, l := range locations {
+		places = append(places, l.Title)
+	}
+
+	where := firstFew(products)
+	if len(places) > 0 {
+		where = strings.TrimSpace(where + " in " + firstFew(places))
+	}
+
+	head := workspaceTitle(inc.ExternalDesc)
+	if where == "" {
+		return clip(head, titleLimit)
+	}
+
+	suffix := " (" + where + ")"
+
+	return clip(clip(head, max(titleLimit-len([]rune(suffix)), titleLimit/4))+suffix, titleLimit)
+}
+
+// titleLimit is the longest title, in runes, built from a list of names.
+const titleLimit = 240
+
+// firstFew joins the first three names and counts the rest.
+func firstFew(names []string) string {
+	if len(names) <= 3 {
+		return strings.Join(names, ", ")
+	}
+
+	return strings.Join(names[:3], ", ") + " and " + strconv.Itoa(len(names)-3) + " more"
+}
+
+// clip cuts s to at most n runes, ending a cut one with an ellipsis.
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return strings.TrimSpace(string(r[:n-1])) + "…"
+	}
+
+	return s
 }
 
 // workspaceTitle is the first line of an incident's text that says

@@ -1,0 +1,61 @@
+# The large clouds and developer platforms, read from each vendor's own
+# status source. One page covers many products and regions, so an incident
+# is shown with the product or region it is on, and a small one never reads
+# as the whole platform being down.
+
+# AWS Health's current events, one per service and region. Bedrock is its
+# own service (llm.yaml), read from its own feed.
+- slug: aws
+  name: AWS
+  short: AWS
+  product: Amazon Web Services
+  category: infra
+  aliases: [amazon-web-services, amazon-aws]
+  official: { format: awshealth, url: "https://health.aws.amazon.com/public/currentevents", page: "https://health.aws.amazon.com/health/status" }
+
+# The same feed Azure OpenAI reads; that service names Microsoft Azure as the
+# page's owner. A feed gives no impact, so it reads partial at most (whole).
+- slug: azure
+  name: Microsoft Azure
+  short: Azure
+  product: Microsoft Azure
+  category: infra
+  aliases: [microsoft-azure, azure-cloud]
+  official: { format: rss, url: "https://azure.status.microsoft/en-us/status/feed/", page: "https://azure.status.microsoft/en-us/status", whole: true }
+
+- slug: google-cloud
+  name: Google Cloud
+  short: Google Cloud
+  product: Google Cloud
+  category: infra
+  aliases: [gcp, google-cloud-platform]
+  official: { format: gcloud, url: "https://status.cloud.google.com/incidents.json", page: "https://status.cloud.google.com/" }
+
+- slug: cloudflare
+  name: Cloudflare
+  short: Cloudflare
+  product: Cloudflare
+  category: infra
+  official: { format: statuspage, url: "https://www.cloudflarestatus.com/api/v2/summary.json", page: "https://www.cloudflarestatus.com", whole: true }
+
+- slug: digitalocean
+  name: DigitalOcean
+  short: DigitalOcean
+  product: DigitalOcean
+  category: infra
+  aliases: [digital-ocean]
+  official: { format: statuspage, url: "https://status.digitalocean.com/api/v2/summary.json", page: "https://status.digitalocean.com", whole: true }
+
+- slug: netlify
+  name: Netlify
+  short: Netlify
+  product: Netlify
+  category: infra
+  official: { format: statuspage, url: "https://www.netlifystatus.com/api/v2/summary.json", page: "https://www.netlifystatus.com", whole: true }
+
+- slug: github
+  name: GitHub
+  short: GitHub
+  product: GitHub
+  category: coding
+  official: { format: statuspage, url: "https://www.githubstatus.com/api/v2/summary.json", page: "https://www.githubstatus.com", whole: true }

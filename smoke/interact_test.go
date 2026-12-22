@@ -386,7 +386,6 @@ func TestToolsDirectoryFilter(t *testing.T) {
 		failf(t, "/tools: All shows %v tiles, want %v: up to %d of each category", all, grouped, groupShownOnAll)
 	}
 
-
 	swap(t, p, "/tools chip All", `#directory .chip[href="/tools"]`, "/tools", count+` === `+fmt.Sprint(all))
 
 	if listed := p.num(`[...document.querySelectorAll("#directory #live section[id^='cat-']")].length`); listed < 3 || total <= all {

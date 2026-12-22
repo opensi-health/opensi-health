@@ -71,6 +71,12 @@ func (p *prober) Probe(ctx context.Context, m *catalog.Monitor) probe.Result {
 		}
 	}
 
+	// A feed of a whole platform says in words what happened, not how much
+	// of the platform it took: never read as all of it being down.
+	if err == nil && m.Whole && m.Format == "rss" {
+		state.State = atMost(state.State, probe.OfficialPartial)
+	}
+
 	if err != nil {
 		r.Class = probe.BadResponse
 
@@ -113,6 +119,10 @@ func parse(format string, body []byte, component string, now time.Time) (probe.O
 		return parseFeed(body, component, now)
 	case "gworkspace":
 		return parseWorkspace(body, component)
+	case "gcloud":
+		return parseGCloud(body)
+	case "awshealth":
+		return parseAWSHealth(body)
 	case "rhealth":
 		return parseRHealth(body)
 	case "betterstack":

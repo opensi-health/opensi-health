@@ -40,6 +40,9 @@ provider, so every model ID is "listed by the vendor", never "answered OK".
 | `official` | Feed incident start = oldest entry sharing the newest entry's link. | BetterStack posts one entry per update. |
 | `official` | `betterstack` reads a Better Stack page's `/index.json` (2026-12-22): the page's `aggregate_state` is the state, the newest status report that is not `resolved` is the incident. `downtime` is a partial outage unless every part is down. | Better Stack's RSS closes an incident only in prose ("operations have resumed", "back on for all organizations"). On 2026-12-22 the `rss` reader showed Modal and Relevance AI in major outage for incidents their pages had resolved days before; the JSON said `resolved`. |
 | `official` | `gworkspace` reads Google's Workspace dashboard `incidents.json` for one product, named by its id in `#component=<id>`, never by name. An incident is open while it has no `end` and its latest update is not `AVAILABLE`. `status_impact` gives the state: `SERVICE_OUTAGE` major, `SERVICE_DISRUPTION` partial, anything else degraded. The title is the first line of `external_desc` after its "Title"/"Summary" heading. | The list covers every Workspace product; "Gemini Admin Console" holds the word Gemini and is another product. Field names fetched live on 2026-12-22. |
+| `official` | `gcloud` reads Google Cloud's `incidents.json` (the shape of the Workspace one) for the whole cloud, so it takes no `#component`. Per open incident: `SERVICE_OUTAGE` on 10 or more products is major; any other `SERVICE_OUTAGE`, or `SERVICE_DISRUPTION` on 5 or more, partial; anything else degraded. The worst open incident is the state, the latest-begun one the title, which names up to three products and three places. | The list covers every product and region: a problem in one of them must not read as Google Cloud being down. The thresholds are a judgement call. |
+| `official` | `awshealth` reads AWS Health's `/public/currentevents` (UTF-16 with a byte order mark; UTF-8 is taken too). Every listed event is current unless it, or its newest log entry, has status 0. Status 3 in 10 or more regions is major; in 3 or more, or in "Global", partial; any other open event degraded. The title names the service and region of the most recently started event and counts the rest. | AWS listed disruptions in UAE and Bahrain that had been open since March 2026: two regions, not an AWS outage. The thresholds are a judgement call. |
+| `official` | `whole: true` on `official:` marks the page of a whole platform (statuspage, incidentio or rss; never narrowed to components). On a summary page the state is the page's indicator (major only when it says critical), an incident's title is opened by the components it lists unless its name already holds the first, and a running maintenance window does not change the state. On a feed, whose state is read from words, it is partial at most. | Cloudflare has dozens of places in partial outage or maintenance on any day; Azure's feed gives no impact, so a one-region "outage" read as major. |
 | `official` | `rhealth` reads an rhealth.dev public status page (`/api/v1/public/status/<page>`): every part up is operational, some down partial, all down major, any other part status degraded. | zop.dev's own status page (`zop.dev/status`) reads this endpoint. |
 | `official` | AWS feed dates carry zone names ("PDT"); Go parses an unknown zone name as UTC. | Incident start from the AWS feed can be off by the zone offset. Not fixed. |
 | `http` | 2xx and 3xx are up; the expected text is searched in the first 256 KiB. | As specified. Redirects are followed by the shared client. |
@@ -283,6 +286,13 @@ monitor IDs are unchanged.
 | Upstash | infra | status.upstash.com summary (statuspage) | Also serves Context7. |
 | Neon | infra | neonstatus.com RSS (rss) | status.neon.tech redirects there. |
 | ZopDev | infra | rhealth.dev/api/v1/public/status/zopdev (rhealth) | The endpoint zop.dev/status reads. |
+| AWS | infra | health.aws.amazon.com/public/currentevents (awshealth) | fetched 2026-12-22; degraded: two disruptions, "Multiple services in Bahrain" and in UAE, open since March 2026. Bedrock keeps its own feed. |
+| Microsoft Azure | infra | azure.status.microsoft/en-us/status/feed/ (rss, whole) | fetched 2026-12-22; operational, an empty feed. Azure OpenAI reads the same feed and names Microsoft Azure as its owner. The alias `azure` is now this service's slug. |
+| Google Cloud | infra | status.cloud.google.com/incidents.json (gcloud) | fetched 2026-12-22; operational, no open incidents. |
+| Cloudflare | infra | www.cloudflarestatus.com summary (statuspage, whole) | fetched 2026-12-22; degraded, "Minor Service Outage" headline with open incidents. The alias `cloudflare` moved here from Cloudflare AI Gateway. |
+| GitHub | coding | www.githubstatus.com summary (statuspage, whole) | fetched 2026-12-22; operational. GitHub Copilot keeps its component. |
+| DigitalOcean | infra | status.digitalocean.com summary (statuspage, whole) | fetched 2026-12-22; operational. |
+| Netlify | infra | www.netlifystatus.com summary (statuspage, whole) | fetched 2026-12-22; operational. |
 
 ### Checked on 2026-12-22 and left out
 
@@ -301,3 +311,6 @@ monitor IDs are unchanged.
 | Voyage AI | Redirects to `voyageai-status.statuspage.io`, which this session's network did not allow; not checked. |
 | Midjourney | Still HTML (section 3). |
 | Adult companion apps | Not considered. |
+| Heroku | A format of its own (`/api/v4/current-status`, green, yellow or red per system); not built this release. |
+| Oracle Cloud | No JSON summary found at `ocistatus.oraclecloud.com`. |
+| Fastly | The `www.fastlystatus.com` summary answered 403/404. |

@@ -126,7 +126,7 @@ Each badge is an image you can copy into your own README; the snippet is on each
 
 </details>
 
-<details><summary><b>Coding tools</b> (15)</summary>
+<details><summary><b>Coding tools</b> (16)</summary>
 
 [![GitHub Copilot status](https://opensi.health/badge/github-copilot.svg)](https://opensi.health/status/github-copilot)
 [![Cursor status](https://opensi.health/badge/cursor.svg)](https://opensi.health/status/cursor)
@@ -143,6 +143,7 @@ Each badge is an image you can copy into your own README; the snippet is on each
 [![CodeRabbit status](https://opensi.health/badge/coderabbit.svg)](https://opensi.health/status/coderabbit)
 [![Tabnine status](https://opensi.health/badge/tabnine.svg)](https://opensi.health/status/tabnine)
 [![Mintlify status](https://opensi.health/badge/mintlify.svg)](https://opensi.health/status/mintlify)
+[![GitHub status](https://opensi.health/badge/github.svg)](https://opensi.health/status/github)
 
 </details>
 
@@ -210,8 +211,14 @@ Each badge is an image you can copy into your own README; the snippet is on each
 
 </details>
 
-<details><summary><b>Cloud and data</b> (4)</summary>
+<details><summary><b>Cloud and data</b> (10)</summary>
 
+[![AWS status](https://opensi.health/badge/aws.svg)](https://opensi.health/status/aws)
+[![Microsoft Azure status](https://opensi.health/badge/azure.svg)](https://opensi.health/status/azure)
+[![Google Cloud status](https://opensi.health/badge/google-cloud.svg)](https://opensi.health/status/google-cloud)
+[![Cloudflare status](https://opensi.health/badge/cloudflare.svg)](https://opensi.health/status/cloudflare)
+[![DigitalOcean status](https://opensi.health/badge/digitalocean.svg)](https://opensi.health/status/digitalocean)
+[![Netlify status](https://opensi.health/badge/netlify.svg)](https://opensi.health/status/netlify)
 [![Supabase status](https://opensi.health/badge/supabase.svg)](https://opensi.health/status/supabase)
 [![Upstash status](https://opensi.health/badge/upstash.svg)](https://opensi.health/status/upstash)
 [![Neon status](https://opensi.health/badge/neon.svg)](https://opensi.health/status/neon)
@@ -350,7 +357,10 @@ running instance, then press **Reload config** on `/admin` or send `SIGHUP`):
 `official.format` is the kind of status page: `statuspage` (Atlassian),
 `incidentio`, `instatus`, `betterstack` (its `/index.json`), `rss` (RSS or
 Atom), `gworkspace` (Google's Workspace dashboard, with
-`#component=<product id>`) or `rhealth`. Before adding a source, read it live
+`#component=<product id>`), `gcloud` (Google Cloud's `incidents.json`, read for
+the whole cloud), `awshealth` (AWS Health's `/public/currentevents`) or
+`rhealth`. A `statuspage`, `incidentio` or `rss` page of a whole platform takes
+`whole: true`. Before adding a source, read it live
 through the prober:
 
 ```sh

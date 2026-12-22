@@ -9,18 +9,26 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Added
 
-- **Many more Super Intelligence apps and tools.** The catalog has 95
+- **Many more Super Intelligence apps and tools.** The catalog has 102
   services in eight categories: LLM APIs, gateways, inference platforms,
   coding tools, apps, voice, image and video, agent and context tools, and
   cloud and data. Among the new ones are OpenAI Codex, Replit, Bolt, Lovable,
   v0, Warp, Sourcegraph, Amp, CodeRabbit, NotebookLM, Notion, Canva, Gamma,
   HeyGen, Synthesia, Deepgram, AssemblyAI, Qdrant, Chroma, Zilliz, Exa,
-  Tavily, Firecrawl, Browserbase, E2B, Composio, Langfuse, Supabase, Neon, Upstash and ZopDev. Each is read from its
-  official status page; `docs/DECISIONS-catalog.md` lists every source and
+  Tavily, Firecrawl, Browserbase, E2B, Composio, Langfuse, Supabase, Neon,
+  Upstash and ZopDev. Each is read from its official status page; `docs/DECISIONS-catalog.md` lists every source and
   the apps left out, with the reason.
-- **Three more status page formats:** Better Stack pages, rhealth.dev pages
-  and Google Workspace's incident feed (`official.format` `betterstack`,
-  `rhealth` and `gworkspace`).
+- **Cloud and developer platforms:** AWS, Microsoft Azure, Google Cloud,
+  Cloudflare, GitHub, DigitalOcean and Netlify, each read from its own
+  status source. These pages cover many products and regions, so an
+  incident is shown with the product or region it is on, and one in a
+  single product or region never reads as the whole platform being down.
+  AWS goes by how many regions are disrupted, Google Cloud by how many
+  products an incident touches, and the others by the page's own headline.
+- **Five more status source formats:** Better Stack pages, rhealth.dev
+  pages, Google Workspace's and Google Cloud's incident lists, and AWS
+  Health's current events (`official.format` `betterstack`, `rhealth`,
+  `gworkspace`, `gcloud` and `awshealth`).
 - **Mistral AI is read from its official status page**, and **Google Gemini
   shows the Gemini app's incidents** from the Google Workspace status page;
   the page says it covers the Gemini app, not the Gemini API.

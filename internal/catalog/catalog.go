@@ -155,7 +155,7 @@ type Intervals struct {
 
 // OfficialSpec points at a vendor status page.
 type OfficialSpec struct {
-	Format string `yaml:"format"` // statuspage | incidentio | instatus | rss | gworkspace | rhealth | betterstack
+	Format string `yaml:"format"` // statuspage | incidentio | instatus | rss | gworkspace | gcloud | awshealth | rhealth | betterstack
 	URL    string `yaml:"url"`    // machine-readable endpoint we poll
 	Page   string `yaml:"page"`   // human page we link to; defaults to URL
 	// Owner is whose status page this is, when it is not the service's own:
@@ -182,6 +182,13 @@ type OfficialSpec struct {
 	// Provider") or one model. Such an incident is one route of many: it
 	// makes the gateway degraded at most, never a partial or major outage.
 	PerRouteIncidents bool `yaml:"per_route_incidents"`
+	// Whole is set for the page of a whole platform (a cloud): many products
+	// and places, one page. On a summary page the title of an incident names
+	// the components the incident lists, and a maintenance window in one
+	// place does not change the platform's state. On a feed, which gives no
+	// impact of its own, the state read from the words is a partial outage
+	// at most. Not for a source narrowed to components.
+	Whole bool `yaml:"whole"`
 }
 
 // HTTPSpec is a plain endpoint check.
@@ -352,7 +359,9 @@ type Monitor struct {
 	// PerModel is OfficialSpec.PerModelIncidents.
 	PerModel bool
 	// PerRoute is OfficialSpec.PerRouteIncidents.
-	PerRoute  bool
+	PerRoute bool
+	// Whole is OfficialSpec.Whole.
+	Whole     bool
 	Expect    string // http body substring
 	Provider  string // slug of the real provider when probed through a gateway
 	MaxTokens int    // output-token limit of an inference probe; 0 means the default
@@ -627,7 +636,12 @@ func (s *Service) expand(kinds map[string]bool) error {
 		}
 
 		switch o.Format {
-		case "statuspage", "incidentio", "instatus", "rss", "rhealth", "betterstack":
+		case "statuspage", "incidentio", "instatus", "rss", "rhealth", "betterstack", "awshealth":
+		case "gcloud":
+			// The same list as gworkspace, read for the whole cloud.
+			if strings.Contains(o.URL, "#component=") {
+				return fmt.Errorf("%s: a gcloud source is read for the whole cloud; it takes no #component=", s.Slug)
+			}
 		case "gworkspace":
 			// One incident list covers every Workspace product: it is read
 			// for the one product named by its id.
@@ -660,8 +674,19 @@ func (s *Service) expand(kinds map[string]bool) error {
 			return fmt.Errorf("%s: official components and a #component= in the url are two ways to say one thing; use one", s.Slug)
 		}
 
+		if o.Whole {
+			if o.Format != "statuspage" && o.Format != "incidentio" && o.Format != "rss" {
+				return fmt.Errorf("%s: whole is for a statuspage, incidentio or rss source", s.Slug)
+			}
+
+			if len(o.Components) > 0 || strings.Contains(o.URL, "#component=") {
+				return fmt.Errorf("%s: a whole platform is not narrowed to a component", s.Slug)
+			}
+		}
+
 		add(&Monitor{Kind: KindOfficial, Mode: ModeOfficial, Target: o.URL, Name: "Official status page",
-			Format: o.Format, Components: o.Components, PerModel: o.PerModelIncidents, PerRoute: o.PerRouteIncidents, Every: s.Intervals.Official.D()})
+			Format: o.Format, Components: o.Components, PerModel: o.PerModelIncidents, PerRoute: o.PerRouteIncidents,
+			Whole: o.Whole, Every: s.Intervals.Official.D()})
 	}
 
 	for _, h := range s.HTTP {

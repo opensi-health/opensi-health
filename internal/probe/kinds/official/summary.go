@@ -97,6 +97,30 @@ func (i incident) touchesAny(names []string) bool {
 // incident is on.
 func (i incident) namesComponents() bool { return len(i.Components)+len(i.Affected) > 0 }
 
+// titleWithComponents names the components an incident lists before its
+// name, so that an incident of one product of a platform is read as that
+// product's: "Workers, Queues: Events are delayed". A name that already
+// holds the first of them is left as it is.
+func (i incident) titleWithComponents() string {
+	var names []string
+
+	for _, c := range i.Components {
+		names = append(names, c.Name)
+	}
+
+	for _, c := range i.Affected {
+		if !containsFold(names, c.Name) {
+			names = append(names, c.Name)
+		}
+	}
+
+	if len(names) == 0 || strings.Contains(strings.ToLower(i.Name), strings.ToLower(names[0])) {
+		return i.Name
+	}
+
+	return firstFew(names) + ": " + i.Name
+}
+
 // impact is the state the incident's own impact word says, "minor" when it
 // gives none.
 func (i incident) impact() string {
@@ -168,13 +192,16 @@ type scope struct {
 	// perRoute is set for a gateway's page that files an incident per route:
 	// one upstream provider or one model.
 	perRoute bool
+	// whole is set for the page of a whole platform (catalog
+	// OfficialSpec.Whole).
+	whole bool
 }
 
 func scopeOf(m *catalog.Monitor) scope {
-	return scope{components: m.Components, perModel: m.PerModel, perRoute: m.PerRoute}
+	return scope{components: m.Components, perModel: m.PerModel, perRoute: m.PerRoute, whole: m.Whole}
 }
 
-func (sc scope) set() bool { return len(sc.components) > 0 || sc.perModel || sc.perRoute }
+func (sc scope) set() bool { return len(sc.components) > 0 || sc.perModel || sc.perRoute || sc.whole }
 
 // narrow reports whether an incident with this title is about one model or
 // one route of the service, so that it says no more than degraded service.
@@ -268,6 +295,9 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 
 	if latest, ok := latestOpen(open, counts); ok {
 		out.IncidentTitle, out.IncidentStarted = latest.Name, latest.started()
+		if sc.whole {
+			out.IncidentTitle = latest.titleWithComponents()
+		}
 
 		// incident.io's own summary carries the impact on the incident.
 		if s.Status == nil {
@@ -291,6 +321,12 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 		if strings.EqualFold(mt.Status, "in_progress") || strings.EqualFold(mt.Status, "verifying") {
 			running = append(running, mt)
 		}
+	}
+
+	// A whole platform has maintenance in some place most of the time; only
+	// the page's own headline says that the platform is under it.
+	if sc.whole {
+		running = nil
 	}
 
 	for _, mt := range running {
