@@ -20,7 +20,7 @@ import (
 // its own (the frame has it), then add its name. A page not named here keeps
 // the old frame and app.css, and works as before.
 var lookPages = map[string]bool{
-	"tools": true,
+	"tools": true, "home": true, "report_find": true,
 }
 
 // lookFuncs is what those templates need from Go.
