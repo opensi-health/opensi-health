@@ -135,6 +135,49 @@ func TestI72ASentenceThatDeniesHedgesOrOnlyMentionsAProviderNamesNobody(t *testi
 	}
 }
 
+// A question, a condition, a plan or a guess taken back names nobody. What the
+// vendor plainly says still counts.
+func TestI72AnUnsettledSentenceNamesNobody(t *testing.T) {
+	m := New(names)
+
+	for _, text := range []string{
+		"Is this due to an AWS outage?",
+		"We are checking whether errors are due to an AWS outage.",
+		"We are investigating errors, initially attributed due to an AWS outage, that we now know came from our own deploy.",
+		"Failover would be triggered due to an AWS outage.",
+		"In the event of errors due to an AWS outage, traffic fails over.",
+		"In case of errors due to an AWS outage, traffic fails over.",
+		"This will happen again only due to an AWS outage.",
+		"Requests should fail only due to an AWS outage.",
+		"It is unclear if errors are due to an AWS outage.",
+		"Errors are due to an AWS outage, we first thought.",
+		"Requests to Claude are failing due to an outage at Anthropic and an outage at AWS.",
+		"Requests are failing due to an outage at AWS, Cloudflare and GitHub.",
+		"Requests are failing due to an AWS outage and a Cloudflare outage.",
+	} {
+		if got := m.Find(text, ""); got.Slug != "" {
+			t.Errorf("Find(%q) = %q, want nobody", text, got.Slug)
+		}
+	}
+
+	for text, slug := range map[string]string{
+		"Requests are failing due to an AWS outage.":                             "aws",
+		"Root cause was a Cloudflare outage.":                                    "cloudflare",
+		"Errors are due to an outage at our upstream provider, Cloudflare.":      "cloudflare",
+		"What happened? Errors are due to an AWS outage.":                        "aws",
+		"Errors are due to an AWS outage and we are waiting for AWS to recover.": "aws",
+		"Due to an ongoing AWS outage, requests to OpenAI models fail.":          "aws",
+	} {
+		if got := m.Find(text, ""); got.Slug != slug {
+			t.Errorf("Find(%q) = %q, want %q", text, got.Slug, slug)
+		}
+	}
+
+	if m.Denies("We initially saw errors, not caused by AWS.", "aws") == "" {
+		t.Error("a denial that says initially is lost")
+	}
+}
+
 func TestTwoProvidersOrTheServiceItselfNameNobody(t *testing.T) {
 	m := New(names)
 

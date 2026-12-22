@@ -5,7 +5,7 @@
 // Cause, name and trouble must sit together as one phrase: "due to an ongoing
 // AWS outage", or "due to an outage with Cloudflare". A match is dropped when
 // the clause before it denies, hedges or speaks of side effects, when the
-// sentence speaks of the past, when a longer name follows, or when two
+// sentence is a question or speaks of the past, when a longer name follows, or when two
 // providers match. Unsure means no match.
 package cause
 
@@ -37,6 +37,11 @@ var (
 	// What the clause before a match must not say.
 	negated = regexp.MustCompile(`(?i)\b(?:not|no|never|without|unrelated|ruled? out|rather than|nothing|unlike)\b|n't\b|n’t\b`)
 	hedged  = regexp.MustCompile(`(?i)\b(?:may|might|could|possibl[ey]|potential(?:ly)?|likely|appears?|seems?|suspect\w*|believ\w*|think|reports? of|investigating (?:whether|if)|if|mistaken|assumed)\b`)
+	// A question, a plan, a condition or a first guess. Only a cause is dropped
+	// for these: a denial that says "initially" still denies.
+	unsettled = regexp.MustCompile(`(?i)\b(?:whether|would|will|should|in the event of|in case of|initially|originally|at first|first thought|unclear|checking)\b`)
+	// The guess taken back after it is made.
+	takenBack = regexp.MustCompile(`(?i)\b(?:(?:initially|originally|first) (?:thought|attributed|reported|assumed|suspected)|at first|now know|turned out|whether|unclear)\b`)
 	// The effect is more visitors, or work put off, not a fault.
 	side   = regexp.MustCompile(`(?i)\b(?:traffic|load|demand|surge|capacity|usage|volume|maintenance|postponed|paused|moved|migrat\w*|our own)\b`)
 	impact = regexp.MustCompile(`(?i)\b(?:unavailable|down|errors?|failing|fail|impact\w*|degraded|inaccessible|issues?)\b`)
@@ -54,6 +59,7 @@ type Matcher struct {
 	slugs    map[string]string // lower-case name → slug
 	named    *regexp.Regexp    // any name, whole words
 	phrases  [2]*regexp.Regexp // cause name trouble; cause trouble from name
+	joined   *regexp.Regexp    // what follows a match and may add a second name
 	denials  []*regexp.Regexp
 	hasNames bool
 }
@@ -88,6 +94,9 @@ func New(names []Name) *Matcher {
 	m.named = regexp.MustCompile(`(?i)\b` + name + `\b`)
 	m.phrases[0] = regexp.MustCompile(`(?i)\b(?P<because>` + because + `) ` + fill + name + region + ` ` + trouble + `\b`)
 	m.phrases[1] = regexp.MustCompile(`(?i)\b(?P<because>` + because + `) ` + fill + trouble + ` (?:from|at|with|in) ` + our + name + region)
+
+	m.joined = regexp.MustCompile(`(?i)^(?:,? (?:and|or|&|as well as|along with|together with|plus)\b[^;:]*|, ` +
+		fill + `(?:` + trouble + ` (?:from|at|with|in) ` + our + `)?` + name + `\b[^;:]*)`)
 
 	// The outright denials: "not caused by AWS", "AWS has been ruled out".
 	thing := `(?:` + trouble + `|problem|issue)`
@@ -133,6 +142,10 @@ func (m *Matcher) Find(text, self string) Match {
 	var got Match
 
 	for _, s := range Sentences(text) {
+		if strings.HasSuffix(strings.TrimRight(s, ` "')”’`), "?") {
+			continue
+		}
+
 		for i, p := range m.phrases {
 			for _, x := range p.FindAllStringSubmatchIndex(s, -1) {
 				group := func(name string) string {
@@ -146,6 +159,7 @@ func (m *Matcher) Find(text, self string) Match {
 
 				switch {
 				case negated.MatchString(before), hedged.MatchString(before), side.MatchString(before),
+					unsettled.MatchString(before), takenBack.MatchString(after),
 					past.MatchString(s), afterBad.MatchString(after):
 					continue
 				case strings.EqualFold(group("because"), "following") && !impact.MatchString(before):
@@ -158,7 +172,7 @@ func (m *Matcher) Find(text, self string) Match {
 
 				switch {
 				case slug == "" || slug == self || slug == got.Slug:
-				case got.Slug != "":
+				case got.Slug != "", m.second(after, slug, self):
 					return Match{}
 				default:
 					got = Match{Slug: slug, Sentence: s}
@@ -168,6 +182,19 @@ func (m *Matcher) Find(text, self string) Match {
 	}
 
 	return got
+}
+
+// second says whether the words right after a match add another provider:
+// "an outage at Anthropic and an outage at AWS".
+func (m *Matcher) second(after, slug, self string) bool {
+	for _, x := range m.named.FindAllStringSubmatch(m.joined.FindString(after), -1) {
+		name := x[m.named.SubexpIndex("name")]
+		if other := m.slugs[strings.ToLower(name)]; name != strings.ToLower(name) && other != slug && other != self {
+			return true
+		}
+	}
+
+	return false
 }
 
 // Denies is the sentence of the text that outright denies that the provider

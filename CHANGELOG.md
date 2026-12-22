@@ -5,7 +5,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## v0.1.10 (2026-12-23)
+## v0.1.10 (2026-12-22)
 
 ### Added
 
@@ -59,7 +59,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
   day, and Slack, Discord and webhooks are at once.
 - On a phone, the monthly report folds the providers with no incidents.
 - The alias `vercel` now leads to the platform, not to Vercel AI Gateway.
-- Checks no longer follow redirects.
+- Checks no longer follow redirects to another site.
 - For those who run their own instance: a catalog of your own that leaves out a
   service named in `catalog/links.yaml` needs its own `links.yaml` too, or the
   server does not start.
