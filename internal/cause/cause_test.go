@@ -1,0 +1,212 @@
+package cause
+
+import (
+	"strings"
+	"testing"
+)
+
+// The names and the sentences of the reference rule.
+var names = []Name{
+	{"azure-openai", "Azure OpenAI"},
+	{"aws", "AWS"},
+	{"aws", "Amazon Web Services"},
+	{"aws", "Amazon CloudFront"},
+	{"aws", "AWS CloudFront"},
+	{"azure", "Azure"},
+	{"azure", "Microsoft Azure"},
+	{"google-cloud", "Google Cloud"},
+	{"google-cloud", "Google Cloud Platform"},
+	{"google-cloud", "GCP"},
+	{"cloudflare", "Cloudflare"},
+	{"github", "GitHub"},
+	{"vercel", "Vercel"},
+	{"supabase", "Supabase"},
+	{"openai", "OpenAI"},
+	{"anthropic", "Anthropic"},
+	{"microsoft-365", "Microsoft 365"},
+	{"xai", "xAI"},
+	{"xai", "SpaceXAI"},
+	{"openrouter", "OpenRouter"},
+	{"bedrock", "Amazon Bedrock"},
+	{"bedrock", "AWS Bedrock"},
+}
+
+var yes = []struct{ text, slug string }{
+	{"Root cause confirmed to global Amazon Web Services outage.", "aws"},
+	{"Hugging Face platform is unavailable from most regions in the world due following a global outage from Amazon Web Services.", "aws"},
+	{"mail, calendar and search tools in the Microsoft 365 connector and Claude for Outlook returned errors for many requests because of a Microsoft 365 service incident.", "microsoft-365"},
+	{"This issue is caused by a Microsoft 365 service incident, and mail, calendar and search tools in the Microsoft 365 connector are still failing", "microsoft-365"},
+	{"We are continuing to monitor an issue with our services that is impacting customer experiences due to an ongoing global cloudflare outage .", "cloudflare"},
+	{"Our team is has identified that is due to a global cloudflare outage and is working", "cloudflare"},
+	{"caused by an ongoing GitHub incident affecting Git operations.", "github"},
+	{"This is due to an unexpected outage in our provider Supabase.", "supabase"},
+	{"We're currently experiencing intermittent issues due to an ongoing AWS service disruption.", "aws"},
+	{"API services unavailable as a downstream effect of the large AWS outage", "aws"},
+	{"This is due to an ongoing outage with Cloudflare.", "cloudflare"},
+	{"This is due to an ongoing AWS outage and we do not have an ETA.", "aws"},
+}
+
+// mention: sentences that name a provider and may or may not name a cause.
+var mention = []struct{ text, slug string }{
+	{"There is an ongoing outage with cloudflare that are degrading or blocking Runpod products.", ""},
+	{"AWS us-east-1 is experiencing an outage and many of our services are affected.", ""},
+	{"The AWS outage today has had a partial impact on Gamma.", ""},
+	{"We have identified an impact to batch processing related to the current Google Cloud outage.", ""},
+	{"due to the outage with Cloudflare services, some API requests were impacted", "cloudflare"},
+}
+
+// no: sentences that deny, hedge or only mention a provider.
+var no = []string{
+	"We have identified an issue with an upstream provider affecting the Microsoft 365 connector.",
+	"The errors stemmed from a faulty configuration rollout by an upstream third-party networking provider.",
+	"Our routing system incorrectly interpreted a configuration update and stopped directing requests.",
+	"This was not caused by the AWS outage.",
+	"We believe this may be due to an AWS issue.",
+	"Errors caused by our migration to AWS.",
+	"We moved traffic to Azure because of an incident in our own cluster.",
+	"We are still investigating the root cause and are in contact with AWS about the incident.",
+	"The root cause is a bad deploy on our side; AWS reports no issues.",
+	"Because of an incident in our own cluster, we moved traffic to Azure.",
+	"Errors were caused by an issue during our migration to AWS.",
+	"Requests are failing due to an issue in our Microsoft 365 connector.",
+	"Queries are slow due to a storage failure on our us-east-1 cluster.",
+	"Project creation is failing due to an issue with our control plane in AWS us-east-1.",
+	"Sign-in fails because of an issue with our GitHub integration.",
+	"Webhooks are delayed because of a problem in our Cloudflare configuration.",
+	"Elevated errors are due to a surge in traffic following an OpenAI outage.",
+	"Errors are due to an issue parsing requests from OpenAI SDK clients.",
+	"Latency rose as a result of our own failover test, run ahead of any AWS outage.",
+	"We have postponed maintenance because of the AWS outage; our services are healthy.",
+	"Errors were caused by our bug, first mistaken for an Azure problem.",
+	"Monitoring the AWS outage: no impact on our services",
+	"Not affected by the Cloudflare outage",
+	"Investigating reports linked to possible Azure outage",
+	"We are no longer seeing errors from the AWS outage.",
+	"Requests fail because of an outage in our Azure cluster.",
+	"We saw more traffic because of the OpenAI outage.",
+	"Capacity is tight because of the Anthropic outage as users moved to us.",
+	"Errors are due to a failure in our GitHub Actions pipeline.",
+	"Errors are due to a failure in GitHub Actions workflow we maintain.",
+	"Sign-ups are paused due to the AWS incident last month.",
+	"The root cause was AWS outage handling code that we shipped on Monday.",
+	"The outage at our data centre was due to a failure in cooling, not AWS.",
+	"Requests to Claude models fail because of Anthropic rate limits.",
+	"Unlike the errors caused by the AWS outage in October, this one is ours.",
+}
+
+func TestASentenceThatNamesACause(t *testing.T) {
+	m := New(names)
+
+	for _, c := range yes {
+		got := m.Find(c.text, "")
+		if got.Slug != c.slug || got.Sentence == "" {
+			t.Errorf("Find(%q) = %q, want %q", c.text, got.Slug, c.slug)
+		}
+	}
+
+	for _, c := range mention {
+		if got := m.Find(c.text, ""); got.Slug != c.slug {
+			t.Errorf("Find(%q) = %q, want %q", c.text, got.Slug, c.slug)
+		}
+	}
+
+	if got := m.Find("Errors are due to an Azure OpenAI incident.", ""); got.Slug != "azure-openai" {
+		t.Errorf("the longest name wins: got %q", got.Slug)
+	}
+
+	// "with the" is not one of the reference's ways to say "our provider":
+	// it names nobody, and above all not Azure or OpenAI.
+	if got := m.Find("Errors are due to an incident with the Azure OpenAI service.", ""); got.Slug != "" {
+		t.Errorf("got %q", got.Slug)
+	}
+}
+
+func TestI72ASentenceThatDeniesHedgesOrOnlyMentionsAProviderNamesNobody(t *testing.T) {
+	m := New(names)
+
+	for _, text := range no {
+		if got := m.Find(text, ""); got.Slug != "" {
+			t.Errorf("Find(%q) = %q, want nobody", text, got.Slug)
+		}
+	}
+
+	if len(yes)+len(no) != 47 {
+		t.Errorf("%d sentences", len(yes)+len(no))
+	}
+}
+
+func TestTwoProvidersOrTheServiceItselfNameNobody(t *testing.T) {
+	m := New(names)
+
+	if got := m.Find("Errors are due to an AWS outage. They are also due to a Cloudflare outage.", ""); got.Slug != "" {
+		t.Errorf("two providers: got %q", got.Slug)
+	}
+
+	if got := m.Find("Errors are due to an AWS outage.", "aws"); got.Slug != "" {
+		t.Errorf("a provider's own words about itself: got %q", got.Slug)
+	}
+}
+
+func TestOnlyAnOutrightDenialDenies(t *testing.T) {
+	m := New(names)
+
+	for _, text := range []string{
+		"This was not caused by the AWS outage.",
+		"The errors are unrelated to AWS.",
+		"We have ruled out AWS.",
+		"We have ruled out an issue with our provider AWS.",
+		"An AWS outage has been ruled out.",
+		"This was not due to an Amazon Web Services incident.",
+	} {
+		if s := m.Denies(text, "aws"); s == "" {
+			t.Errorf("Denies(%q) found nothing", text)
+		}
+	}
+
+	for _, text := range []string{
+		"AWS has not yet recovered.",
+		"We have not ruled out AWS.",
+		"This may not be caused by AWS.",
+		"This was not caused by our deploy. AWS is down.",
+		"This was not caused by the Cloudflare outage.",
+		"Errors are due to an AWS outage.",
+	} {
+		if s := m.Denies(text, "aws"); s != "" {
+			t.Errorf("Denies(%q) = %q, want nothing", text, s)
+		}
+	}
+}
+
+func TestAMentionIsTheSentenceThatNamesTheProvider(t *testing.T) {
+	m := New(names)
+
+	got := m.Mentions("We see errors. The AWS outage today has had a partial impact on Gamma. More soon.", "")
+	if len(got) != 1 || got[0].Slug != "aws" || got[0].Sentence != "The AWS outage today has had a partial impact on Gamma." {
+		t.Errorf("mentions = %+v", got)
+	}
+
+	if got := m.Mentions("Errors on Azure OpenAI.", ""); len(got) != 1 || got[0].Slug != "azure-openai" {
+		t.Errorf("a longer name is one provider: %+v", got)
+	}
+
+	if got := m.Mentions("Lawsuits and jaws are not AWSome.", ""); len(got) != 0 {
+		t.Errorf("a name inside a word: %+v", got)
+	}
+
+	long := strings.Repeat("word ", 80) + "about AWS."
+	if got := Cut(long); len([]rune(got)) > MaxSentence || !strings.HasSuffix(got, "…") || strings.HasSuffix(got, " …") {
+		t.Errorf("cut = %q", got)
+	}
+}
+
+func TestANameInSmallLettersIsNoMention(t *testing.T) {
+	m := New([]Name{{"replicate", "Replicate"}})
+
+	if got := m.Mentions("We could not replicate the problem.", ""); len(got) != 0 {
+		t.Errorf("an everyday word is a mention: %v", got)
+	}
+
+	if got := m.Mentions("Models on Replicate fail.", ""); len(got) != 1 {
+		t.Errorf("the name is a mention: %v", got)
+	}
+}

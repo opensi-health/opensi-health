@@ -53,7 +53,7 @@
 </div>
 <div class="flex flex-col gap-1 pb-5">
 <span class="font-mono text-meta text-sub">{{if $d.MultiDay}}{{stamp .At}}{{else}}{{clock .At}}{{end}}</span>
-<span class="text-base">{{.Text}}</span>
+<span class="text-base">{{with vendorSaid .Text}}{{.Before}} {{template "vendor-quote" .Quote}}{{else}}{{.Text}}{{end}}</span>
 </div>
 </div>
 {{end}}

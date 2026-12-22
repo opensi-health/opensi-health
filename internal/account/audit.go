@@ -46,6 +46,7 @@ const (
 	ActPlanChanged   = "billing.plan_changed"
 	ActSeatLost      = "seat.lost"
 	ActConfigReload  = "admin.config_reload"
+	ActCauseHidden   = "admin.cause_hide"
 	ActCSRFRefused   = "csrf.refused"
 )
 
@@ -816,6 +817,7 @@ var wordings = map[string]wording{
 	ActPlanChanged:   {"", "The plan changed", "A plan change from the payment provider was not applied"},
 	ActSeatLost:      {"", "The plan no longer includes a member's seat", ""},
 	ActConfigReload:  {"", "The configuration was reloaded", "A configuration reload was tried"},
+	ActCauseHidden:   {"", "A named cause was hidden from every page", "Hiding a named cause was tried"},
 	ActCSRFRefused:   {"", "", "Sent a form that was not accepted"},
 }
 

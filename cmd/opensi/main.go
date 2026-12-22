@@ -88,7 +88,7 @@ type settings struct {
 	workers, retention               int
 	simulate                         bool
 	simRegions                       []string
-	simIncident                      string
+	simIncident, simCause            string
 	ingestSecret, mainURL            string
 	ipHeader                         string
 	getenv                           func(string) string
@@ -110,7 +110,7 @@ func read(app *gofr.App) settings {
 		baseURL:   strings.TrimRight(c.GetOrDefault("BASE_URL", "http://localhost:"+c.GetOrDefault("HTTP_PORT", "8000")), "/"),
 		intervals: c.Get("PROBE_INTERVALS"),
 		configDir: c.Get("CONFIG_DIR"), workers: num("PROBE_WORKERS", 32), retention: num("RETENTION_DAYS", 14),
-		simulate: c.Get("SIMULATE") == "true" || c.Get("MODE") == "dev", simIncident: c.Get("SIMULATE_INCIDENT"),
+		simulate: c.Get("SIMULATE") == "true" || c.Get("MODE") == "dev", simIncident: c.Get("SIMULATE_INCIDENT"), simCause: c.Get("SIMULATE_CAUSE"),
 		ingestSecret: c.Get("INGEST_SECRET"), mainURL: strings.TrimRight(c.Get("MAIN_URL"), "/"),
 		ipHeader: c.Get("CLIENT_IP_HEADER"), getenv: c.Get,
 	}
@@ -339,7 +339,7 @@ func serve() {
 
 	gen := &sim.Sim{
 		Catalog: func() *catalog.Catalog { return holder.Get().Catalog }, Getenv: s.getenv,
-		RegionList: s.simRegions, Force: s.simIncident, ForceFrom: now().Add(2 * time.Minute),
+		RegionList: s.simRegions, Force: s.simIncident, ForceFrom: now().Add(2 * time.Minute), Cause: s.simCause,
 	}
 
 	if app.Config.Get("MODE") == "dev" {
@@ -400,7 +400,11 @@ func serve() {
 		},
 		OnIncident: func(ev incident.Event) {
 			writer.AddIncident(ev)
-			acct.onIncident(root, ev)
+
+			// Something noted on an incident is saved and alerts nobody.
+			if ev.Kind != incident.Noted {
+				acct.onIncident(root, ev)
+			}
 		},
 	})
 
@@ -464,7 +468,7 @@ func serve() {
 	site, err := web.New(web.Deps{
 		Engine: eng, Config: holder, Sched: scheduler, Store: st, Writer: writer, Files: opensi.WebFS,
 		BaseURL: s.baseURL, Region: s.region, Now: now, Plans: acct.plans(caps),
-		Viewer: acct.viewer, Admin: acct.admin(st), SessionCookie: account.SessionCookie,
+		Viewer: acct.viewer, Admin: acct.admin(st), CauseHidden: acct.causeHidden, SessionCookie: account.SessionCookie,
 		AdsProvider: app.Config.Get("ADS_PROVIDER"), AdsID: app.Config.Get("ADS_ID"), Sponsor: app.Config.Get("NEWSLETTER_SPONSOR"), LaunchURL: app.Config.Get("LAUNCH_URL"), AhrefsKey: app.Config.Get("AHREFS_KEY"), IndexNowKey: app.Config.Get("INDEXNOW_KEY"), GoogleTagID: app.Config.Get("GOOGLE_TAG_ID"),
 		MakerName: app.Config.Get("MAKER_NAME"), ContactEmail: app.Config.Get("CONTACT_EMAIL"), Seller: seller,
 		HostedBy: app.Config.Get("HOSTED_BY"), MailVia: mailVia(caps),

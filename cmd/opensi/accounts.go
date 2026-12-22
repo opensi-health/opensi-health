@@ -495,6 +495,23 @@ func (a *accounts) configReloaded(*config.Bundle) {
 	a.audit.Record(context.Background(), account.Entry{Action: account.ActConfigReload, TargetType: "config"})
 }
 
+// causeHidden puts an operator's Hide of a named cause in the audit log.
+func (a *accounts) causeHidden(ctx *gofr.Context, incident uint64) {
+	if a.audit == nil {
+		return
+	}
+
+	e := account.Entry{Action: account.ActCauseHidden, TargetType: "incident", TargetID: strconv.FormatUint(incident, 10)}
+
+	if a.h != nil {
+		if s, err := a.h.Session(ctx); err == nil && s != nil {
+			e.Actor, e.TeamID = s.UserID, s.TeamID
+		}
+	}
+
+	a.audit.Record(ctx, e)
+}
+
 // pruneAudit is the audit log's part of the daily retention job.
 func (a *accounts) pruneAudit(ctx *gofr.Context) {
 	if a.st == nil || a.st.DB == nil {

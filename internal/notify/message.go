@@ -46,10 +46,12 @@ func discordText(subject, body string) string {
 }
 
 type view struct {
-	Name     string
-	Status   string // label of the current status
-	Worst    string // label of the worst status reached
-	Summary  string
+	Name    string
+	Status  string // label of the current status
+	Worst   string // label of the worst status reached
+	Summary string
+	// Said is the line for a cause the provider's page names, or "".
+	Said     string
 	Started  string
 	Duration string
 	Lead     string // "12 minutes", or ""
@@ -72,6 +74,9 @@ var texts = template.Must(template.New("alerts").Parse(`
 {{if .Summary}}
 {{.Summary}}
 {{end}}
+{{- if .Said}}
+{{.Said}}
+{{end}}
 Started: {{.Started}}
 {{- if .Models}}
 Affected: {{.Models}}{{end}}
@@ -86,6 +91,9 @@ Live details: {{.URL}}
 {{if .Summary}}
 {{.Summary}}
 {{end}}
+{{- if .Said}}
+{{.Said}}
+{{end}}
 Started: {{.Started}}
 {{- if ne .Worst .Status}}
 Worst so far: {{.Worst}}{{end}}
@@ -99,6 +107,9 @@ Live details: {{.URL}}
 {{- define "updated.body"}}The incident on {{.Name}} changed: it {{.Now}}.
 {{if .Summary}}
 {{.Summary}}
+{{end}}
+{{- if .Said}}
+{{.Said}}
 {{end}}
 Started: {{.Started}}
 Worst so far: {{.Worst}}
@@ -284,6 +295,17 @@ type IncidentPayload struct {
 	Summary     string     `json:"summary"`
 	Models      []string   `json:"models,omitempty"`
 	URL         string     `json:"url"`
+	// VendorStatement is there only when the service's status page names a
+	// cause, on an opened, updated or ongoing incident.
+	VendorStatement *VendorStatement `json:"vendor_statement,omitempty"`
+}
+
+// VendorStatement is the sentence of a status page that names a cause.
+type VendorStatement struct {
+	Text       string    `json:"text"`
+	URL        string    `json:"url"`
+	At         time.Time `json:"at"`
+	NamesCause bool      `json:"names_cause"`
 }
 
 // DriftPayload describes a drift finding to a webhook receiver.
@@ -390,6 +412,22 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 		p.ResolvedAt = &at
 	}
 
+	// An alert gains one line, and only when the provider's own page names
+	// a cause at the time of sending. It never makes an alert of its own.
+	if c := inc.Detail.Cause; c != nil && !c.Hidden && ev.Kind != incident.Resolved {
+		upstream := c.Name
+		if upstream == "" {
+			upstream = c.Upstream
+		}
+
+		v.Said = oneLine(name + " says " + upstream + " caused this: \"" + c.Sentence + "\"")
+		if c.URL != "" {
+			v.Said += " (source: " + oneLine(c.URL) + ")"
+		}
+
+		p.VendorStatement = &VendorStatement{Text: c.Sentence, URL: c.URL, At: c.At.UTC(), NamesCause: true}
+	}
+
 	kind := string(ev.Kind)
 
 	switch ev.Kind {
@@ -442,6 +480,10 @@ func alertEmail(kind string, v view) mailtpl.Email {
 
 	if v.Summary != "" {
 		e.Lead = append(e.Lead, v.Summary)
+	}
+
+	if v.Said != "" {
+		e.Lead = append(e.Lead, v.Said)
 	}
 
 	fact := func(k, val string) {

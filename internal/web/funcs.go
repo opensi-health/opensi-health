@@ -468,8 +468,9 @@ func funcs() template.FuncMap {
 
 			return m
 		},
-		"catLabel":  func(c catalog.Category) string { return c.Label() },
-		"catPlural": func(c catalog.Category) string { return c.Plural() },
+		"catLabel":   func(c catalog.Category) string { return c.Label() },
+		"catPlural":  func(c catalog.Category) string { return c.Plural() },
+		"vendorSaid": vendorSaid,
 		"toneOf": func(t string) string {
 			return map[string]string{"bad": "bg-partial", "ok": "bg-ok", "official": "bg-official", "info": "bg-accent-soft"}[t]
 		},
@@ -694,4 +695,18 @@ func KindName(kind string) string {
 	}
 
 	return kind
+}
+
+// said is a timeline entry that ends in a sentence of the provider's page.
+type said struct{ Before, Quote string }
+
+// vendorSaid takes such an entry apart, so that the page marks the quote as
+// the provider's words. It is nil for an entry that is all our own.
+func vendorSaid(text string) *said {
+	before, quote, ok := strings.Cut(text, ": “")
+	if !ok || !strings.HasSuffix(quote, "”") {
+		return nil
+	}
+
+	return &said{Before: before + ":", Quote: strings.TrimSuffix(quote, "”")}
 }

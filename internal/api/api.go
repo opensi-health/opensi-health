@@ -61,6 +61,8 @@ func New(d Deps) *API {
 // Register adds the routes.
 func (a *API) Register(app *gofr.App) {
 	app.GET("/api/v1/status", a.status)
+	app.GET("/api/v1/impact", a.impactAll)
+	app.GET("/api/v1/impact/{slug}", a.impactOne)
 	app.GET("/api/v1/services/{slug}", a.service)
 	app.GET("/api/v1/monitors/{id}/metrics", a.metrics)
 	app.GET("/api/v1/incidents", a.incidents)
@@ -126,6 +128,9 @@ type ServiceJSON struct {
 	// LongRunning is the open long-running regional event. It sets no status
 	// and no figure of the service's, and is not among the recent incidents.
 	LongRunning *IncidentJSON `json:"long_running_event,omitempty"`
+	// Uses and UsedBy are the links of the service, on its own endpoint.
+	Uses   []UseJSON `json:"uses,omitempty"`
+	UsedBy []UseJSON `json:"used_by,omitempty"`
 }
 
 // ModelJSON is one probed model.
@@ -350,12 +355,17 @@ func (a *API) service(ctx *gofr.Context) (any, error) {
 		return nil, err
 	}
 
-	v := a.Engine.Snapshot().Service(ctx.PathParam("slug"))
+	s := a.Engine.Snapshot()
+
+	v := s.Service(ctx.PathParam("slug"))
 	if v == nil {
 		return nil, httpx.NotFound("unknown service")
 	}
 
-	return a.serviceJSON(v, true), nil
+	out := a.serviceJSON(v, true)
+	a.links(&out, s)
+
+	return out, nil
 }
 
 // window parses from/to and clamps them to the plan's history window.

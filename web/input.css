@@ -159,6 +159,8 @@
   .seg { @apply flex gap-1.5 rounded-full bg-ground p-1; }
   .seg a { @apply inline-flex min-h-11 items-center rounded-full px-3.5 text-sm text-sub no-underline; }
   .seg a[aria-current="true"] { @apply bg-surface text-ink shadow-seg; }
+  /* A vendor's own words, quoted. */
+  .vendor-quote { quotes: "\201C" "\201D"; }
   .chip { @apply inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4.5 text-body text-ink-2 no-underline; }
   .chip[aria-current="true"], .chip[aria-current="page"] { @apply border-night bg-night text-white; }
   /* A row of chips that scrolls sideways on a phone and wraps on a wider
@@ -341,6 +343,12 @@
   @media (max-width: 899px) {
     .site-actions .header-alerts { display: none; }
     .navlinks .nav-alerts { display: inline-flex; }
+  }
+  /* Nine links with "Map" still keep one row on a tablet. */
+  @media (min-width: 761px) and (max-width: 899px) {
+    .site-header { gap: 8px !important; }
+    .navlinks { gap: 8px !important; }
+    .site-actions a, .site-actions button { padding-left: 4px !important; padding-right: 4px !important; }
   }
 
   .navlinks { @apply flex; }

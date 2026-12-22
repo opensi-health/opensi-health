@@ -455,13 +455,13 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 
 	p.shot("/pricing monthly")
 
-	// The Pro card lists what works on this instance, and no private checks.
+	// The Pro card lists what works on this instance, the own calls first.
 	pro := p.str(`[...document.querySelectorAll("main span")].filter(s => s.textContent.trim() === "Pro").map(s => [...s.closest("div.rounded-3xl").querySelectorAll("li")].map(li => li.textContent.trim()).join(" | ")).join("")`)
-	if !strings.Contains(pro, "Alerts for unlimited services (Free: 3)") || !strings.Contains(pro, "Drift alerts") || !strings.Contains(pro, "10,000 API calls a month") {
+	if !strings.Contains(pro, "5 checks of your own calls") || !strings.Contains(pro, "Alerts for unlimited services (Free: 3)") || !strings.Contains(pro, "Drift alerts") || !strings.Contains(pro, "10,000 API calls a month") {
 		failf(t, "/pricing: the Pro card reads %q", pro)
 	}
 
-	for _, old := range []string{"private probe", "coming soon", "your own calls"} {
+	for _, old := range []string{"private probe", "coming soon"} {
 		if strings.Contains(strings.ToLower(pro), old) {
 			failf(t, "/pricing: the Pro card still offers %q: %q", old, pro)
 		}

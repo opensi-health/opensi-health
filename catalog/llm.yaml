@@ -66,6 +66,7 @@
   short: Gemini app
   product: Gemini app
   category: llm-api
+  called: [Gemini API]
   aliases: [google-gemini, google-ai, google-ai-studio, gemini-app, google-gemini-app, bard]
   also:
     - { slug: gemini, name: Gemini }
@@ -109,6 +110,7 @@
   short: AWS Bedrock
   product: Amazon Bedrock
   category: llm-api
+  called: [AWS Bedrock, Amazon Bedrock]
   aliases: [aws-bedrock, amazon-bedrock]
   official: { format: rss, url: "https://status.aws.amazon.com/rss/bedrock-us-east-1.rss", page: "https://health.aws.amazon.com/health/status", covers: "Amazon Bedrock in us-east-1 only" }
   monitors:
@@ -173,6 +175,7 @@
   short: Grok API
   product: xAI API
   category: llm-api
+  called: [xAI, SpaceXAI]
   aliases: [x-ai, grok-api]
   also:
     - { slug: grok, name: Grok }

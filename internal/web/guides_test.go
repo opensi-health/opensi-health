@@ -384,6 +384,12 @@ func TestI60TheWebhookExampleIsWhatTheCodeSends(t *testing.T) {
 	typ := reflect.TypeOf(notify.IncidentPayload{})
 	for i := 0; i < typ.NumField(); i++ {
 		name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
+
+		// Said beside the example: most incidents have none.
+		if name == "vendor_statement" {
+			continue
+		}
+
 		want = append(want, name)
 	}
 
@@ -393,7 +399,7 @@ func TestI60TheWebhookExampleIsWhatTheCodeSends(t *testing.T) {
 		t.Errorf("the example has %v, the struct %v", keys, want)
 	}
 
-	mustHave(t, "channels", body, "X-OpenSI-Signature", "X-OpenSI-Timestamp", "already_open", "first_seen_at",
+	mustHave(t, "channels", body, "X-OpenSI-Signature", "X-OpenSI-Timestamp", "vendor_statement", "already_open", "first_seen_at",
 		"incident.opened", "incident.updated", "incident.resolved", "incident.ongoing", "check.failing", "check.recovered", "drift.detected")
 
 	python, err := exec.LookPath("python3")

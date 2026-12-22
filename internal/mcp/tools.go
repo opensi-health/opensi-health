@@ -94,12 +94,29 @@ var tools = []tool{
 		},
 		Annotations: reads("Recent incidents"),
 	},
+	{
+		Name:  "get_impact",
+		Title: "Who uses a provider",
+		Description: "Which services use a provider, such as aws, cloudflare or anthropic, each by a published quote with its source; " +
+			"which of them have trouble now; and which say on their own status page that the provider caused it. " +
+			"Using a provider does not mean a service fails with it.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"provider": map[string]any{"type": "string", "description": "A slug or a name, such as aws or Cloudflare."},
+			},
+			"required":             []string{"provider"},
+			"additionalProperties": false,
+		},
+		Annotations: reads("Who uses a provider"),
+	},
 }
 
 var handlers = map[string]func(*Server, json.RawMessage) toolResult{
 	"list_services": (*Server).listServices,
 	"get_status":    (*Server).getStatus,
 	"get_incidents": (*Server).getIncidents,
+	"get_impact":    (*Server).getImpact,
 }
 
 func categories() []string {

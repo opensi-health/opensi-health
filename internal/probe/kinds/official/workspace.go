@@ -382,8 +382,14 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 			} `json:"attributes"`
 		} `json:"data"`
 		Included []struct {
+			ID         string `json:"id"`
 			Type       string `json:"type"`
 			Attributes struct {
+				// The fields of a status_update.
+				Message     string      `json:"message"`
+				PublishedAt string      `json:"published_at"`
+				ReportID    json.Number `json:"status_report_id"`
+
 				Title      string `json:"title"`
 				ReportType string `json:"report_type"`
 				StartsAt   string `json:"starts_at"`
@@ -405,6 +411,8 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 		said []string
 	)
 
+	var newest string // the id of the report that is the incident
+
 	for _, it := range s.Included {
 		a := it.Attributes
 
@@ -425,6 +433,7 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 			started, _ := time.Parse(time.RFC3339, a.StartsAt)
 			if out.IncidentTitle == "" || started.After(out.IncidentStarted) {
 				out.IncidentTitle, out.IncidentStarted = strings.TrimSpace(a.Title), started.UTC()
+				newest = it.ID
 			}
 		}
 	}
@@ -453,6 +462,18 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 
 	if out.IncidentTitle != "" {
 		out.Description = out.IncidentTitle
+
+		words := probe.Words{Title: out.IncidentTitle, Started: out.IncidentStarted}
+
+		for _, it := range s.Included {
+			a := it.Attributes
+			if it.Type == "status_update" && newest != "" && a.ReportID.String() == newest {
+				at, _ := time.Parse(time.RFC3339, a.PublishedAt)
+				words.Updates = append(words.Updates, probe.Said{At: at.UTC(), Text: strings.TrimSpace(plain(a.Message))})
+			}
+		}
+
+		out.Said = words.Pack()
 	}
 
 	return out, nil

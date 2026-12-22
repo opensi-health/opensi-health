@@ -1,5 +1,6 @@
 // Package catalog turns catalog/*.yaml into the services and monitors the rest
-// of the program works with. Adding a service is a YAML change only.
+// of the program works with, and into the links between services (links.go).
+// Adding a service is a YAML change only.
 package catalog
 
 import (
@@ -7,6 +8,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"net/url"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -176,6 +178,10 @@ type OfficialSpec struct {
 	// against this service. An incident that names no component counts.
 	// Empty counts every incident. Names match without regard to case.
 	Components []string `yaml:"components"`
+	// ExcludeComponents are components of the page that are not this service
+	// because they have entries of their own. Their statuses are not read,
+	// and an incident that names only them does not count.
+	ExcludeComponents []string `yaml:"exclude_components"`
 	// PerModelIncidents is set for a provider whose page files an incident
 	// per model it serves ("Service Degradation for <model>"). Such an
 	// incident is one model of many: it makes the service degraded at most,
@@ -311,7 +317,10 @@ type Service struct {
 	// Platform marks a service of another category that is a cloud, data or
 	// developer platform and runs no model a visitor picks (GitHub). Every
 	// infra and agents service is one without the flag.
-	Platform  bool          `yaml:"platform"`
+	Platform bool `yaml:"platform"`
+	// Called are the names a vendor may use for the service in an incident;
+	// empty means its Name. See Catalog.CalledNames.
+	Called    []string      `yaml:"called"`
 	Official  *OfficialSpec `yaml:"official"`
 	HTTP      []HTTPSpec    `yaml:"http"`
 	Specs     []MonitorSpec `yaml:"monitors"`
@@ -412,6 +421,8 @@ type Monitor struct {
 	Format    string // official page format
 	// Components is the official page's allow-list (OfficialSpec.Components).
 	Components []string
+	// Excluded is OfficialSpec.ExcludeComponents.
+	Excluded []string
 	// PerModel is OfficialSpec.PerModelIncidents.
 	PerModel bool
 	// PerRoute is OfficialSpec.PerRouteIncidents.
@@ -453,6 +464,11 @@ func (m *Monitor) Keyed(getenv func(string) string) bool {
 type Catalog struct {
 	Services []*Service
 	Monitors []*Monitor
+
+	// Links, Suppliers and Past are links.yaml, suppliers.yaml and past.yaml.
+	Links     []*Link
+	Suppliers []*Supplier
+	Past      []*Past
 
 	bySlug    map[string]*Service
 	byAlias   map[string]*Service
@@ -519,8 +535,15 @@ func Hash(parts ...string) uint32 {
 // set of registered prober kinds.
 func Parse(files map[string][]byte, kinds map[string]bool) (*Catalog, error) {
 	names := make([]string, 0, len(files))
+	other := map[string][]byte{}
+
 	for n := range files {
-		names = append(names, n)
+		switch base := path.Base(n); base {
+		case LinksFile, SuppliersFile, PastFile:
+			other[base] = files[n]
+		default:
+			names = append(names, n)
+		}
 	}
 
 	sort.Strings(names)
@@ -569,6 +592,11 @@ func Parse(files map[string][]byte, kinds map[string]bool) (*Catalog, error) {
 		if m.Provider != "" && c.bySlug[m.Provider] == nil {
 			errs = append(errs, fmt.Errorf("%s: model %q names unknown provider %q", m.Service, m.Target, m.Provider))
 		}
+	}
+
+	// Links name services, so they are read once those are known to be good.
+	if len(errs) == 0 {
+		errs = c.addLinks(other)
 	}
 
 	if len(errs) > 0 {
@@ -734,6 +762,16 @@ func (s *Service) expand(kinds map[string]bool) error {
 			return fmt.Errorf("%s: official components and a #component= in the url are two ways to say one thing; use one", s.Slug)
 		}
 
+		if len(o.ExcludeComponents) > 0 {
+			if o.Format != "statuspage" && o.Format != "incidentio" {
+				return fmt.Errorf("%s: exclude_components is for a statuspage or incidentio source", s.Slug)
+			}
+
+			if len(o.Components) > 0 || strings.Contains(o.URL, "#component=") {
+				return fmt.Errorf("%s: exclude_components is not used with components or #component=", s.Slug)
+			}
+		}
+
 		if o.Whole {
 			if o.Format != "statuspage" && o.Format != "incidentio" && o.Format != "rss" {
 				return fmt.Errorf("%s: whole is for a statuspage, incidentio or rss source", s.Slug)
@@ -745,7 +783,7 @@ func (s *Service) expand(kinds map[string]bool) error {
 		}
 
 		add(&Monitor{Kind: KindOfficial, Mode: ModeOfficial, Target: o.URL, Name: "Official status page",
-			Format: o.Format, Components: o.Components, PerModel: o.PerModelIncidents, PerRoute: o.PerRouteIncidents,
+			Format: o.Format, Components: o.Components, Excluded: o.ExcludeComponents, PerModel: o.PerModelIncidents, PerRoute: o.PerRouteIncidents,
 			Whole: o.Whole, Every: s.Intervals.Official.D()})
 	}
 

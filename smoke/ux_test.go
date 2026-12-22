@@ -284,10 +284,13 @@ func TestUXSearchForgivesAndExplains(t *testing.T) {
 		name := s.slug
 		slip := name[:1] + name[2:]
 
-		for _, words := range []string{slip, strings.ToUpper(name)} {
-			if st := search(words); st != 200 || p.location() != "/status/"+s.slug {
-				failf(t, "/ at %s: searching %q gave HTTP %d at %s, want /status/%s", vp, words, st, p.location(), s.slug)
-			}
+		if st := search(strings.ToUpper(name)); st != 200 || p.location() != "/status/"+s.slug {
+			failf(t, "/ at %s: searching %q gave HTTP %d at %s, want /status/%s", vp, strings.ToUpper(name), st, p.location(), s.slug)
+		}
+
+		// A slip is a guess of ours, so it is listed and not jumped to.
+		if st := search(slip); st != 200 || p.location() != "/tools?q="+slip || !p.has(`#matches a[href="/status/`+s.slug+`"]`) {
+			failf(t, "/ at %s: searching %q gave HTTP %d at %s, want %s listed", vp, slip, st, p.location(), s.slug)
 		}
 
 		const nothing = "notathing"

@@ -1,0 +1,702 @@
+# What runs on what. One entry per link, each with the words that prove it.
+# Every quote was seen on the live page on 2026-12-22. Recheck: open the source, find the quote,
+# then move `checked`. A quote we can't find any more means the link comes out.
+# Fields: strength is whole | part | one-of-several. seen_in: the proof is that one incident.
+# said_by: service | upstream | partner. dated: the date printed on the page, or empty.
+
+- service: bolt
+  uses: anthropic
+  kind: model-provider
+  strength: part
+  part: 'design system agent'
+  source: 'https://claude.com/customers/bolt'
+  said_by: upstream
+  checked: '2026-12-22'
+  quote: 'Built by StackBlitz and powered by the Claude Agent SDK'
+
+- service: claude-code
+  uses: anthropic
+  kind: model-provider
+  strength: whole
+  part: 'all model calls, unless set up through a cloud'
+  source: 'https://code.claude.com/docs/en/network-config.md'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'api.anthropic.com | Claude API requests, including the WebFetch domain safety check, feature flag fetches, and telemetry event logging.'
+
+- service: github-copilot
+  uses: anthropic
+  kind: model-provider
+  strength: one-of-several
+  part: 'Claude models'
+  source: 'https://docs.github.com/en/copilot/reference/ai-models/model-hosting'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'These models are hosted by Amazon Web Services, Anthropic PBC, and Google Cloud Platform.'
+
+- service: notion
+  uses: anthropic
+  kind: model-provider
+  strength: part
+  part: 'Notion AI'
+  source: 'https://claude.com/customers/notion'
+  said_by: upstream
+  checked: '2026-12-22'
+  quote: 'Claude powers AI features across the product, helping users write, search, and automate data entry.'
+
+- service: openrouter
+  uses: anthropic
+  kind: model-provider
+  strength: one-of-several
+  part: 'Claude Code used through OpenRouter'
+  source: 'https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Claude Code with OpenRouter is only guaranteed to work with the Anthropic first-party provider.'
+
+- service: v0
+  uses: anthropic
+  kind: model-provider
+  strength: part
+  part: 'v0 Max'
+  source: 'https://v0.app/changelog'
+  said_by: service
+  dated: '2026-06-08'
+  checked: '2026-12-22'
+  quote: 'v0 Max now runs on Claude Opus 4.8, and Max Fast on Opus 4.8 Fast at about a third of its previous price.'
+
+- service: vercel-ai-gateway
+  uses: anthropic
+  kind: model-provider
+  strength: one-of-several
+  part: 'Claude models'
+  source: 'https://vercel.com/docs/ai-gateway/models-and-providers/provider-filtering-and-ordering'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Selecting a Claude model alone doesn''t ensure Anthropic serves it; credits in a Claude Console organization don''t pay for requests through Bedrock or Vertex AI.'
+
+- service: anthropic
+  uses: aws
+  kind: hosting
+  strength: one-of-several
+  source: 'https://www.anthropic.com/news/anthropic-amazon-compute'
+  said_by: service
+  dated: '2026-04-20'
+  checked: '2026-12-22'
+  quote: 'currently use over one million Trainium2 chips to train and serve Claude'
+
+- service: assemblyai
+  uses: aws
+  kind: hosting
+  strength: whole
+  region: 'several AWS regions in the US and EU'
+  source: 'https://www.assemblyai.com/docs/faq/where-are-your-servers-located'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'AssemblyAI processes audio and transcript data in AWS regions in the United States and the European Union'
+
+- service: bedrock
+  uses: aws
+  kind: hosting
+  strength: whole
+  source: 'https://platform.claude.com/docs/en/build-with-claude/claude-platform-on-aws'
+  said_by: partner
+  checked: '2026-12-22'
+  quote: 'Bedrock runs entirely on AWS-controlled infrastructure with AWS as the operating party.'
+
+- service: canva
+  uses: aws
+  kind: hosting
+  strength: one-of-several
+  region: 'United States & EU (subprocessor list)'
+  seen_in: '2026-05-08'
+  source: 'https://www.canvastatus.com/incidents/jw1fqn5zf4bx'
+  said_by: service
+  dated: '2026-05-08'
+  checked: '2026-12-22'
+  quote: 'We''re currently experiencing intermittent issues due to an ongoing AWS service disruption.'
+
+- service: deepgram
+  uses: aws
+  kind: hosting
+  strength: part
+  part: 'Deepgram Dedicated'
+  region: 'customer-chosen'
+  source: 'https://deepgram.com/dedicated'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Deepgram Dedicated runs on AWS infrastructure in your preferred region'
+
+- service: gamma
+  uses: aws
+  kind: hosting
+  strength: part
+  part: 'some features'
+  seen_in: '2025-10-20'
+  source: 'https://status.gamma.app/cmgzb3gmp03b51wzrw010xfvx'
+  said_by: service
+  dated: '2025-10-20'
+  checked: '2026-12-22'
+  quote: 'The AWS outage today has had a partial impact on Gamma. Some features may be intermittently broken or unavailable.'
+
+- service: github-copilot
+  uses: aws
+  kind: model-provider
+  strength: one-of-several
+  part: 'Claude models'
+  source: 'https://docs.github.com/en/copilot/reference/ai-models/model-hosting'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'These models are hosted by Amazon Web Services, Anthropic PBC, and Google Cloud Platform.'
+
+- service: huggingface
+  uses: aws
+  kind: hosting
+  strength: part
+  part: 'Hub, Git hosting, Inference Endpoints UI'
+  seen_in: '2026-07-16'
+  source: 'https://status.huggingface.co/incident/965809'
+  said_by: service
+  dated: '2026-07-16'
+  checked: '2026-12-22'
+  quote: 'Root cause confirmed to global Amazon Web Services outage.'
+
+- service: langfuse
+  uses: aws
+  kind: hosting
+  strength: whole
+  region: 'one AWS region per customer area: Ireland, Oregon, Tokyo'
+  source: 'https://langfuse.com/security/data-regions'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Our database and application run on AWS infrastructure, partly managed by Clickhouse.'
+
+- service: modal
+  uses: aws
+  kind: hosting
+  strength: part
+  part: 'functions, dashboard, snapshots (us-east-1)'
+  region: 'us-east-1'
+  seen_in: '2025-10-20'
+  source: 'https://status.modal.com/incident/746748'
+  said_by: service
+  dated: '2025-10-20'
+  checked: '2026-12-22'
+  quote: 'AWS us-east-1 is experiencing an outage and many of our services are affected.'
+
+- service: neon
+  uses: aws
+  kind: hosting
+  strength: whole
+  region: 'the AWS region chosen for each project'
+  source: 'https://neon.com/docs/introduction/regions'
+  said_by: service
+  dated: '2026-11-21'
+  checked: '2026-12-22'
+  quote: 'Neon offers project deployment in multiple AWS regions.'
+
+- service: openai
+  uses: aws
+  kind: hosting
+  strength: one-of-several
+  source: 'https://openai.com/index/aws-and-openai-partnership/'
+  said_by: service
+  dated: '2025-11-03'
+  checked: '2026-12-22'
+  quote: 'The clusters are designed to support various workloads, from serving inference for ChatGPT to training next generation models'
+
+- service: perplexity-api
+  uses: aws
+  kind: hosting
+  strength: one-of-several
+  source: 'https://aws.amazon.com/solutions/case-studies/perplexity-bedrock-case-study/'
+  said_by: upstream
+  checked: '2026-12-22'
+  quote: 'The company chose to build Perplexity AI on Amazon Web Services (AWS)'
+
+- service: pinecone
+  uses: aws
+  kind: hosting
+  strength: one-of-several
+  source: 'https://docs.pinecone.io/guides/get-started/architecture'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Pinecone runs as a managed service on AWS, GCP, and Azure.'
+
+- service: runpod
+  uses: aws
+  kind: hosting
+  strength: part
+  part: 'control plane'
+  region: 'us-east-1 at the time; now several AWS regions'
+  seen_in: '2025-10-20'
+  source: 'https://www.runpod.io/blog/building-for-resilience-runpods-response-to-the-aws-us-east-1-outage'
+  said_by: service
+  dated: '2026-09-13'
+  checked: '2026-12-22'
+  quote: 'we leverage AWS infrastructure to host critical portions of our control plane'
+
+- service: supabase
+  uses: aws
+  kind: hosting
+  strength: whole
+  region: 'the AWS region chosen for each project'
+  source: 'https://supabase.com/docs/guides/platform/regions'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Supabase will deploy your project to an available AWS region within that area based on current infrastructure capacity.'
+
+- service: vercel
+  uses: aws
+  kind: hosting
+  strength: whole
+  region: '19 AWS regions'
+  source: 'https://vercel.com/blog/update-regarding-vercel-service-disruption-on-october-20-2025'
+  said_by: service
+  dated: '2025-10-21'
+  checked: '2026-12-22'
+  quote: 'We operate our Compute, CDN, and Firewall services across 19 AWS regions'
+
+- service: vercel-ai-gateway
+  uses: aws
+  kind: hosting
+  strength: whole
+  region: 'multiple AWS regions'
+  source: 'https://vercel.com/blog/how-ai-gateway-runs-on-fluid-compute'
+  said_by: service
+  dated: '2025-11-06'
+  checked: '2026-12-22'
+  quote: 'across the Vercel distributed infrastructure in multiple AWS regions'
+
+- service: anthropic
+  uses: azure
+  kind: hosting
+  strength: one-of-several
+  region: 'Worldwide'
+  source: 'https://www.anthropic.com/news/microsoft-nvidia-anthropic-announce-strategic-partnerships'
+  said_by: service
+  dated: '2025-11-18'
+  checked: '2026-12-22'
+  quote: 'Anthropic is scaling its rapidly-growing Claude AI model on Microsoft Azure, powered by NVIDIA'
+
+- service: azure-openai
+  uses: azure
+  kind: hosting
+  strength: whole
+  source: 'https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy'
+  said_by: service
+  dated: '2026-12-15'
+  checked: '2026-12-22'
+  quote: 'Microsoft hosts the Models sold by Azure in Microsoft''s Azure environment;'
+
+- service: github
+  uses: azure
+  kind: hosting
+  strength: one-of-several
+  region: 'Central US (second region started)'
+  source: 'https://blog.github.com/news-insights/company-news/github-availability-report-november-2026/'
+  said_by: service
+  dated: '2026-12-09'
+  checked: '2026-12-22'
+  quote: 'github.com runs mostly on independently scalable Azure capacity'
+
+- service: github-copilot
+  uses: azure
+  kind: model-provider
+  strength: part
+  part: 'inline suggestions, Business and Enterprise'
+  source: 'https://docs.github.com/en/copilot/reference/ai-models/model-hosting'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Inline suggestions, including ghost text and next edit suggestions, are powered by models hosted on Azure for Copilot Business and Copilot Enterprise plans.'
+
+- service: openai
+  uses: azure
+  kind: hosting
+  strength: one-of-several
+  source: 'https://openai.com/index/next-phase-of-microsoft-partnership/'
+  said_by: service
+  dated: '2026-04-27'
+  checked: '2026-12-22'
+  quote: 'Microsoft remains OpenAI''s primary cloud partner, and OpenAI products will ship first on Azure, unless Microsoft cannot and chooses not to support the necessary capabilities.'
+
+- service: pinecone
+  uses: azure
+  kind: hosting
+  strength: one-of-several
+  source: 'https://docs.pinecone.io/guides/get-started/architecture'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Pinecone runs as a managed service on AWS, GCP, and Azure.'
+
+- service: perplexity-api
+  uses: bedrock
+  kind: model-provider
+  strength: one-of-several
+  part: 'Claude models'
+  source: 'https://aws.amazon.com/solutions/case-studies/perplexity-bedrock-case-study'
+  said_by: upstream
+  checked: '2026-12-22'
+  quote: 'In addition to running its own models on AWS, Perplexity offers its users access to Claude through Amazon Bedrock'
+
+- service: vercel-ai-gateway
+  uses: bedrock
+  kind: model-provider
+  strength: one-of-several
+  part: 'Claude models'
+  source: 'https://vercel.com/docs/ai-gateway/models-and-providers/provider-filtering-and-ordering'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Selecting a Claude model alone doesn''t ensure Anthropic serves it; credits in a Claude Console organization don''t pay for requests through Bedrock or Vertex AI.'
+
+- service: huggingface
+  uses: cerebras
+  kind: model-provider
+  strength: one-of-several
+  part: 'language models'
+  source: 'https://huggingface.co/docs/inference-providers/index'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'you get access to models from Cerebras, Fireworks, Together AI, Replicate, and more'
+
+- service: claude-code
+  uses: cloudflare
+  kind: sign-in
+  strength: part
+  part: 'browser sign-in'
+  source: 'https://code.claude.com/docs/en/network-config.md'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Cloudflare browser checks that claude.ai can show in your browser before a page loads, including during claude.ai account sign-in.'
+
+- service: cloudflare-ai-gateway
+  uses: cloudflare
+  kind: data-store
+  strength: whole
+  seen_in: '2025-06-12'
+  source: 'https://blog.cloudflare.com/cloudflare-service-outage-june-12-2025/'
+  said_by: service
+  dated: '2025-06-12'
+  checked: '2026-12-22'
+  quote: 'AI Gateway is built on top of Workers and relies on Workers KV for client and internal configurations.'
+
+- service: groq
+  uses: cloudflare
+  kind: cdn
+  strength: part
+  part: 'API and website, by one incident'
+  seen_in: '2025-11-18'
+  source: 'https://groqstatus.com/incidents/01KABCZ1QN9SA5AYR73FZKVH46'
+  said_by: service
+  dated: '2025-11-18'
+  checked: '2026-12-22'
+  quote: 'due to an ongoing global cloudflare outage'
+
+- service: helicone
+  uses: cloudflare
+  kind: gateway
+  strength: part
+  part: 'proxy'
+  source: 'https://docs.helicone.ai/references/availability'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Our proxy is deployed on Cloudflare Workers, providing a fully distributed and fault-tolerant infrastructure.'
+
+- service: openai
+  uses: cloudflare
+  kind: cdn
+  strength: part
+  part: 'some API requests (Mar 2025)'
+  seen_in: '2025-03-27'
+  source: 'https://status.openai.com/incidents/01JQCWT3ZG1ZGNDPX99G0QF0XX'
+  said_by: service
+  dated: '2025-03-27'
+  checked: '2026-12-22'
+  quote: 'due to the outage with Cloudflare services, some API requests were impacted'
+
+- service: openrouter
+  uses: cloudflare
+  kind: cdn
+  strength: part
+  part: 'request edge'
+  source: 'https://openrouter.ai/docs/guides/best-practices/latency-and-performance'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Edge computing using Cloudflare Workers to stay as close as possible to your application'
+
+- service: runpod
+  uses: cloudflare
+  kind: cdn
+  strength: part
+  part: 'serverless API, console, CPU Cloud'
+  seen_in: '2025-11-18'
+  source: 'https://uptime.runpod.io/incident/768920'
+  said_by: service
+  dated: '2025-11-18'
+  checked: '2026-12-22'
+  quote: 'There is an ongoing outage with cloudflare that are degrading or blocking Runpod products.'
+
+- service: supabase
+  uses: cloudflare
+  kind: cdn
+  strength: part
+  part: 'edge protection'
+  source: 'https://supabase.com/docs/guides/security'
+  said_by: service
+  dated: '2026-11-02'
+  checked: '2026-12-22'
+  quote: 'Supabase protects against Distributed Denial of Service (DDoS) attacks at the edge via Cloudflare.'
+
+- service: huggingface
+  uses: fireworks
+  kind: model-provider
+  strength: one-of-several
+  part: 'language models'
+  source: 'https://huggingface.co/docs/inference-providers/index'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'you get access to models from Cerebras, Fireworks, Together AI, Replicate, and more'
+
+- service: elevenlabs
+  uses: gemini-api
+  kind: model-provider
+  strength: one-of-several
+  part: 'Agents platform'
+  source: 'https://www.googlecloudpresscorner.com/2026-02-26-ElevenLabs-Partners-with-Google-Cloud-for-Cloud-Services-and-the-Latest-NVIDIA-Blackwell-GPUs,1'
+  said_by: upstream
+  dated: '2026-02-26'
+  checked: '2026-12-22'
+  quote: 'ElevenLabs is also integrating Gemini models directly into its Agents Platform'
+
+- service: claude-code
+  uses: github
+  kind: other
+  strength: part
+  part: 'cloud sessions and pull requests'
+  source: 'https://code.claude.com/docs/en/claude-code-on-the-web'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'repository cloning in Anthropic-hosted environments and pull request creation require GitHub.'
+
+- service: cursor
+  uses: github
+  kind: other
+  strength: part
+  part: 'cloud agents cloning repositories'
+  seen_in: '2026-11-03'
+  source: 'https://status.x.ai/feed.xml'
+  said_by: service
+  dated: '2026-11-03'
+  checked: '2026-12-22'
+  quote: 'caused by an ongoing GitHub incident affecting Git operations.'
+
+- service: anthropic
+  uses: google-cloud
+  kind: hosting
+  strength: one-of-several
+  source: 'https://www.anthropic.com/news/higher-limits-spacex'
+  said_by: service
+  dated: '2026-05-06'
+  checked: '2026-12-22'
+  quote: 'We train and run Claude on a range of AI hardware—AWS Trainium, Google TPUs, and NVIDIA GPUs'
+
+- service: baseten
+  uses: google-cloud
+  kind: hosting
+  strength: one-of-several
+  source: 'https://cloud.google.com/blog/products/ai-machine-learning/how-baseten-achieves-better-cost-performance-for-ai-inference'
+  said_by: upstream
+  dated: '2025-09-05'
+  checked: '2026-12-22'
+  quote: 'Baseten delivers production-grade inference by leveraging a wide range of NVIDIA GPUs on Google Cloud'
+
+- service: github-copilot
+  uses: google-cloud
+  kind: model-provider
+  strength: part
+  part: 'Gemini models, and Claude as one of three hosts'
+  source: 'https://docs.github.com/en/copilot/reference/ai-models/model-hosting'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'GitHub Copilot uses Gemini models hosted on Google Cloud Platform (GCP).'
+
+- service: groq
+  uses: google-cloud
+  kind: hosting
+  strength: part
+  part: 'batch processing'
+  seen_in: '2025-06-12'
+  source: 'https://groqstatus.com/incidents/01K053E4DJXA8AVB1S8P0AGTXE'
+  said_by: service
+  dated: '2025-06-12'
+  checked: '2026-12-22'
+  quote: 'We have identified an impact to batch processing related to the current Google Cloud outage.'
+
+- service: langsmith
+  uses: google-cloud
+  kind: hosting
+  strength: one-of-several
+  region: 'USA, Netherlands or Australia'
+  source: 'https://trust.langchain.com/subprocessors'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'GCP is LangChain''s Cloud hosting provider and provides LLM inference for AI-powered features for applicable features and plans.'
+
+- service: openrouter
+  uses: google-cloud
+  kind: hosting
+  strength: part
+  part: 'hosting'
+  region: 'US regions'
+  source: 'https://openrouter.ai/assets/data-processing-agreement.pdf'
+  said_by: service
+  dated: '2026-12-02'
+  checked: '2026-12-22'
+  quote: 'Google Cloud Platform hosting in US regions; data at rest is region-restricted.'
+
+- service: pinecone
+  uses: google-cloud
+  kind: hosting
+  strength: one-of-several
+  source: 'https://docs.pinecone.io/guides/get-started/architecture'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Pinecone runs as a managed service on AWS, GCP, and Azure.'
+
+- service: replit
+  uses: google-cloud
+  kind: hosting
+  strength: part
+  part: 'deployed apps'
+  source: 'https://replit.com/blog/replit-expands-google-cloud-collaboration-with-new-google-cloud-marketplace-listing'
+  said_by: service
+  dated: '2025-09-04'
+  checked: '2026-12-22'
+  quote: 'Replit app deployments run on Google Cloud'
+
+- service: vercel-ai-gateway
+  uses: google-cloud
+  kind: model-provider
+  strength: one-of-several
+  part: 'Claude models'
+  source: 'https://vercel.com/docs/ai-gateway/models-and-providers/provider-filtering-and-ordering'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Selecting a Claude model alone doesn''t ensure Anthropic serves it; credits in a Claude Console organization don''t pay for requests through Bedrock or Vertex AI.'
+
+- service: anthropic
+  uses: microsoft-365
+  kind: other
+  strength: part
+  part: 'Microsoft 365 connector and Claude for Outlook'
+  seen_in: '2026-11-12'
+  source: 'https://status.claude.com/incidents/sqn3fg1l96dl'
+  said_by: service
+  dated: '2026-11-13'
+  checked: '2026-12-22'
+  quote: 'returned errors for many requests because of a Microsoft 365 service incident'
+
+- service: cursor
+  uses: openai
+  kind: model-provider
+  strength: one-of-several
+  source: 'https://openai.com/index/our-decision-on-cursor-following-its-acquisition-by-spacex/'
+  said_by: upstream
+  dated: '2026-12-02'
+  checked: '2026-12-22'
+  quote: 'We''ve reached a new agreement with SpaceX that keeps OpenAI models available in Grok Build (formerly Cursor)'
+
+- service: github-copilot
+  uses: openai
+  kind: model-provider
+  strength: one-of-several
+  part: 'GPT models'
+  source: 'https://docs.github.com/en/copilot/reference/ai-models/model-hosting'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'These models are hosted by OpenAI and GitHub''s Azure infrastructure.'
+
+- service: notion
+  uses: openai
+  kind: model-provider
+  strength: part
+  part: 'Notion AI'
+  source: 'https://www.notion.com/customers/openai'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'powered by OpenAI’s APIs and shaped by real-world usage patterns'
+
+- service: huggingface
+  uses: openrouter
+  kind: gateway
+  strength: part
+  part: 'language model routing'
+  source: 'https://huggingface.co/docs/inference-providers/index'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'Routing is powered by OpenRouter, the unified interface for LLMs trusted by millions: each request goes to a provider serving the model'
+
+- service: huggingface
+  uses: replicate
+  kind: model-provider
+  strength: one-of-several
+  part: 'image, video and speech models'
+  source: 'https://huggingface.co/docs/inference-providers/index'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'you get access to models from Cerebras, Fireworks, Together AI, Replicate, and more'
+
+- service: lovable
+  uses: supabase
+  kind: data-store
+  strength: part
+  part: 'editing projects on Lovable Cloud'
+  seen_in: '2026-03-04'
+  source: 'https://status.lovable.dev/incidents/01KJW5JBFX0VBN198SJ7CA2A6F'
+  said_by: service
+  dated: '2026-03-04'
+  checked: '2026-12-22'
+  quote: 'This is due to an unexpected outage in our provider Supabase.'
+
+- service: huggingface
+  uses: together
+  kind: model-provider
+  strength: one-of-several
+  part: 'language models'
+  source: 'https://huggingface.co/docs/inference-providers/index'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'you get access to models from Cerebras, Fireworks, Together AI, Replicate, and more'
+
+- service: runpod
+  uses: vercel
+  kind: hosting
+  strength: part
+  part: 'console'
+  region: 'us-east-1'
+  seen_in: '2025-10-20'
+  source: 'https://www.runpod.io/blog/building-for-resilience-runpods-response-to-the-aws-us-east-1-outage'
+  said_by: service
+  dated: '2026-09-13'
+  checked: '2026-12-22'
+  quote: 'During the outage, Runpod console availability was impacted as our upstream provider, Vercel, depended on this region.'
+
+- service: vercel-ai-gateway
+  uses: vercel
+  kind: hosting
+  strength: whole
+  source: 'https://vercel.com/blog/how-ai-gateway-runs-on-fluid-compute'
+  said_by: service
+  dated: '2025-11-06'
+  checked: '2026-12-22'
+  quote: 'a Node.js app deployed on Vercel using Next.js'
+
+- service: github-copilot
+  uses: xai
+  kind: model-provider
+  strength: part
+  part: 'Grok models'
+  source: 'https://docs.github.com/en/copilot/reference/ai-models/model-hosting'
+  said_by: service
+  checked: '2026-12-22'
+  quote: 'These models are hosted on xAI.'

@@ -31,6 +31,7 @@ var MCPTools = []struct{ Name, Does string }{
 	{"list_services", "Every service and its status now. problems_only keeps what is degraded or down, category keeps one kind."},
 	{"get_status", "One service: is it down, what its official status page says, what our checks found, and any open incident."},
 	{"get_incidents", "Outages and slowdowns, newest first, up to 90 days back."},
+	{"get_impact", "Who uses a provider, with a source for each, and which services say it caused their trouble."},
 }
 
 // MCPCurlBody is the request of the guide's curl command.
@@ -261,6 +262,7 @@ func (w *Web) guides(p *Page) []howto {
 			{needs: alerts, Title: "Read the body", Text: []string{
 				"event is one of incident.opened, incident.updated, incident.resolved, incident.ongoing (a problem that was already open when you added the alert), drift.detected (Pro), check.failing and check.recovered (your own checks, Pro), or test.",
 				"already_open is true when the provider’s page already reported the incident when we started watching it. started_at is then the provider’s start, if it gives one. first_seen_at is always our first reading.",
+				"vendor_statement is there only when the service’s own status page names a provider as the cause: its sentence, the page and the time.",
 				"An incident body looks like this. The values are made up. resolved_at and lead_seconds are null until they are known.",
 			}, Blocks: []guideBlock{{ID: "payload", Label: "An example body", Text: webhookExample(base)}},
 				Links: []guideLink{{"Webhooks in the API documentation", "/docs/api#webhooks"}}},
@@ -299,7 +301,7 @@ func (w *Web) guides(p *Page) []howto {
 			{Title: "Try it without a client", Text: []string{
 				"This asks for the status of Claude. The answer is JSON, with the text in result.content.",
 			}, Blocks: []guideBlock{{Label: "curl", Text: "curl -s " + mcpURL + " \\\n  -H 'Content-Type: application/json' \\\n  -H 'Accept: application/json, text/event-stream' \\\n  -d '" + MCPCurlBody + "'"}}},
-			{Title: "Ask your agent", Text: append([]string{"The server has three tools."}, tools...),
+			{Title: "Ask your agent", Text: append([]string{"The server has four tools."}, tools...),
 				Blocks: []guideBlock{{Label: "Example questions", Text: "Is OpenAI down right now?\nWhich model APIs have a problem right now?\nDid Claude have an incident in the last week?"}},
 				Links:  []guideLink{{"What each status means", "/methodology#statuses"}}},
 		},
@@ -492,7 +494,7 @@ func (w *Web) useCases(p *Page) []howto {
 			}, Links: []guideLink{{"Model APIs", "/tools/llm-api"}, {"Alternatives by provider", "/alternatives"}}},
 			{Title: "Ask in plain words", Text: []string{"Questions your agent can answer with these tools."},
 				Blocks: []guideBlock{{Label: "Example questions", Text: "Is Anthropic down? Check before you retry.\nOpenAI is failing. Which model APIs are operational?\nDid OpenRouter have an incident this week?"}},
-				Links:  []guideLink{{"The three tools", "/guides/mcp"}}},
+				Links:  []guideLink{{"The four tools", "/guides/mcp"}}},
 			{Title: "Without MCP", Text: []string{
 				"Read the status as JSON, with no key. Or read llms.txt, which gives the answer for each service in plain text.",
 			}, Blocks: []guideBlock{{Label: "curl", Text: curl(base, "/api/v1/status") + "\n" + curl(base, "/llms.txt")}},

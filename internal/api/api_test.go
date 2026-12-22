@@ -1169,8 +1169,8 @@ func TestTheOpenAPIDocumentMatchesTheRoutes(t *testing.T) {
 				t.Errorf("%s %s: path parameters documented %q, in the pattern %q", method, p, keysOf(inPath), keysOf(inPattern))
 			}
 
-			// The two public endpoints, and only they, need no key.
-			public := p == "/status" || p == "/report/{slug}"
+			// The public endpoints, and only they, need no key.
+			public := p == "/status" || p == "/report/{slug}" || p == "/impact" || p == "/impact/{slug}"
 			if public == (len(op.Security) > 0) {
 				t.Errorf("%s %s: security = %v, public = %v", method, p, op.Security, public)
 			}

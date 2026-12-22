@@ -127,6 +127,9 @@ type Deps struct {
 	// Launch supplies the capability set and the waitlist counts shown on
 	// /admin.
 	Launch func(ctx *gofr.Context) ([]Switch, []WaitCount, error)
+	// CauseHidden records in the audit log that an operator hid the cause
+	// an incident names. Nil records nothing.
+	CauseHidden func(ctx *gofr.Context, incident uint64)
 	// Ads: empty Provider means no ads at all.
 	AdsProvider, AdsID string
 	Sponsor            string
@@ -268,10 +271,10 @@ func New(d Deps) (*Web, error) {
 		return "/static/" + name + "?v=" + v
 	}
 
-	shared := []string{"layout.html", "partials.html"}
+	shared := []string{"layout.html", "partials.html", "impact_parts.html"}
 
 	for _, n := range names {
-		if n == "layout.html" || n == "partials.html" || n == "placeholder.html" {
+		if n == "layout.html" || n == "partials.html" || n == "impact_parts.html" || n == "placeholder.html" {
 			continue
 		}
 
@@ -796,6 +799,7 @@ func (w *Web) Register(app *gofr.App) {
 	w.registerFamilies(app)
 	w.registerHubs(app)
 	app.GET("/drift", w.drift)
+	app.GET("/map", w.impactMap)
 	app.GET("/reports", w.report)
 	app.GET("/reports/{month}", w.report)
 
@@ -830,6 +834,7 @@ func (w *Web) Register(app *gofr.App) {
 	app.GET("/admin/spend", w.admin)
 	app.GET("/admin/config", w.admin)
 	app.POST("/admin/reload", w.adminReload)
+	app.POST("/admin/cause/{incident}/hide", w.adminHideCause)
 
 	app.POST("/internal/ingest", w.ingest)
 }
