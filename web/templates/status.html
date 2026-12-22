@@ -31,6 +31,8 @@
 
 {{with $d.Long}}{{template "long-notice" .}}{{end}}
 
+{{template "named-lines" $d.RunsOn}}
+
 {{with $v.Open}}
 <a href="/incidents/{{.ID}}" class="notice notice-warn no-underline hover:text-degraded-fg"><span class="font-medium">Ongoing incident:</span> {{summary . $.Now}}<span class="underline">Details →</span></a>
 {{end}}
@@ -197,6 +199,8 @@
 <p class="m-0 text-sm text-sub">A timeout or a failed connection can be on the path between us and the provider. When many unrelated services fail at the same moment we treat it as our own outage and leave it out.</p>
 </section>
 {{end}}
+
+{{template "runs-on" $d.RunsOn}}
 
 <section class="cols-panels grid gap-4">
 <div id="outages" class="frame gap-1.5">

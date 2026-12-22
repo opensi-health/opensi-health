@@ -519,6 +519,7 @@ func (w *Web) home(ctx *gofr.Context) (any, error) {
 			"Grid": gridShown(route, direct, reported),
 			"F":    w.facts(b, s), "Board": board, "Recent": homeIncidents(incidentRows(s)), "Claim": heroClaim(s, b.Cost, today),
 			"Quick": quickChecks(s, 5), "Question": question, "Chips": heroChips(s, p.Now),
+			"Strip": impactStrip(s),
 		}
 
 		// "Report a problem" is asked for in the hero, in a section of its
@@ -754,6 +755,7 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 		// service, and so does its history card.
 		p.D.(map[string]any)["NoIncidents"] = otherIncidents(noIncidents(sinceFor(p.S, v), p.Now), len(longOf(p.S, v)) > 0)
 		p.D.(map[string]any)["Long"] = longEventOf(v)
+		p.D.(map[string]any)["RunsOn"] = runsOn(p.S, v)
 		p.D.(map[string]any)["History"] = historyOf(p.S, v, p.Now)
 
 		// A related service gets a comparison link only when both have
@@ -1097,6 +1099,7 @@ func (w *Web) soon(p *Page, v *engine.Service, heading, answer, short, path stri
 	p.Live, p.LiveURL = false, ""
 	p.D = map[string]any{
 		"V": v, "Heading": heading, "Answer": answer, "Why": noSourceWhy(v), "Website": websiteNote(v), "Short": short, "Path": path,
+		"RunsOn": runsOn(p.S, v),
 	}
 
 	return "soon", p, nil
@@ -1217,6 +1220,7 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 			"Verdict":    verdictOf(v),
 			"CrowdLabel": fmt.Sprintf("%s in the last hour; peak of %d per hour in the last 24 hours", Count(v.Crowd.LastHour, "report", "reports"), v.Crowd.Peak),
 			"Links":      w.familyLinks(p.S, v, p.Now),
+			"RunsOn":     runsOn(p.S, v),
 		}
 
 		return "isdown", p, nil

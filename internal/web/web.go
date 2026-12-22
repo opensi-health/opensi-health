@@ -269,10 +269,10 @@ func New(d Deps) (*Web, error) {
 		return "/static/" + name + "?v=" + v
 	}
 
-	shared := []string{"layout.html", "partials.html"}
+	shared := []string{"layout.html", "partials.html", "impact_parts.html"}
 
 	for _, n := range names {
-		if n == "layout.html" || n == "partials.html" || n == "placeholder.html" {
+		if n == "layout.html" || n == "partials.html" || n == "impact_parts.html" || n == "placeholder.html" {
 			continue
 		}
 
@@ -795,6 +795,7 @@ func (w *Web) Register(app *gofr.App) {
 	w.registerFamilies(app)
 	w.registerHubs(app)
 	app.GET("/drift", w.drift)
+	app.GET("/map", w.impactMap)
 	app.GET("/reports", w.report)
 	app.GET("/reports/{month}", w.report)
 

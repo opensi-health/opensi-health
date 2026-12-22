@@ -65,8 +65,8 @@ read-only MCP server:
 claude mcp add --transport http opensi https://opensi.health/mcp
 ```
 
-Tools: `list_services`, `get_status`, `get_incidents`. Each answer says
-whether it comes from the official status page or our own checks. Config for
+Tools: `list_services`, `get_status`, `get_incidents`, `get_impact`. A status
+answer says whether it comes from the official status page or our own checks. Config for
 Claude Desktop, Cursor and VS Code is in [docs/MCP.md](docs/MCP.md).
 
 ## Run it

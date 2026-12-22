@@ -47,6 +47,7 @@ func init() {
 		{"uptime", "/uptime/{slug}/{month}", (*Web).uptimeMonth, (*Web).uptimePaths},
 		{"alternatives", "/alternatives/{slug}", (*Web).alternatives, (*Web).alternativePaths},
 		{"errors", "/errors/{slug}", (*Web).errorsPage, (*Web).errorPaths},
+		{"affected-by", "/affected-by/{slug}", (*Web).affectedBy, (*Web).affectedPaths},
 	}
 }
 

@@ -20,6 +20,7 @@
 {{template "sample" $v.Sample}}
 </div>
 </section>
+{{template "named-lines" $d.RunsOn}}
 
 {{/* Directly under the answer: who asks "is it down" wants to hear the next
      time. With alerts live the steps below link to them instead. */}}
@@ -59,6 +60,8 @@
 {{end}}
 </section>
 {{end}}
+
+{{template "runs-on" $d.RunsOn}}
 
 <section class="frame gap-3.5">
 <h2 class="title">If {{$d.Name}} isn’t working for you</h2>

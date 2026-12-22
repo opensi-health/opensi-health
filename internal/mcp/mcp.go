@@ -209,7 +209,7 @@ func Howto(base string) string {
 	return "This is the MCP server of OpenSI Health: live status of model APIs, gateways and tools, for coding agents.\n\n" +
 		"It answers POST requests with JSON-RPC (Streamable HTTP). Add it to Claude Code with:\n\n" +
 		"  claude mcp add --transport http opensi " + base + Path + "\n\n" +
-		"Tools: list_services, get_status, get_incidents. They only read.\n"
+		"Tools: list_services, get_status, get_incidents, get_impact. They only read.\n"
 }
 
 type initResult struct {
@@ -224,7 +224,7 @@ const instructions = "OpenSI Health reports the live status of model APIs, gatew
 	"Each answer says where it comes from: the provider's official status page, our own checks of its API, or both. " +
 	"An endpoint check only shows that the API answers; it is not a model call. " +
 	"Use get_status before blaming your own code for a provider error, list_services with problems_only to see what is down, " +
-	"and get_incidents for what happened recently."
+	"get_incidents for what happened recently, and get_impact for who uses a provider."
 
 func (s *Server) call(m message) (any, *rpcError) {
 	switch m.Method {

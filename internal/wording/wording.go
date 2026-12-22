@@ -21,7 +21,7 @@ const Term = "Super Intelligence"
 // A caller with a catalog adds the catalog's names to these.
 var ThirdParty = []string{
 	"Azure OpenAI", "Vercel AI Gateway", "Cloudflare AI Gateway", "Together AI", "Mistral AI", "Fireworks AI",
-	"Google AI Studio", "Workers AI",
+	"Google AI Studio", "Workers AI", "Notion AI",
 }
 
 var banned = []*regexp.Regexp{
@@ -52,6 +52,13 @@ func Misspelt(text string) []string {
 
 // Count is how many times the text uses the term, spelt right.
 func Count(text string) int { return strings.Count(plain(text), Term) }
+
+// vendorQuote is a sentence of somebody else's, as the pages mark it. It is
+// their wording, so the rule does not read it. Nothing else is skipped.
+var vendorQuote = regexp.MustCompile(`(?s)<q class="vendor-quote">.*?</q>`)
+
+// WithoutQuotes is a page without the vendors' quoted words.
+func WithoutQuotes(page string) string { return vendorQuote.ReplaceAllString(page, " ") }
 
 // Without is the text with the given names (and ThirdParty) taken out,
 // longest first, so that what is left is our own words.

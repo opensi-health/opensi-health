@@ -169,6 +169,10 @@ func route(w *Web, path string) (gofr.Handler, map[string]string) {
 		return w.tools, nil
 	case path == "/incidents":
 		return w.incidents, nil
+	case path == "/map":
+		return w.impactMap, nil
+	case len(seg) == 2 && seg[0] == "affected-by":
+		return w.affectedBy, map[string]string{"slug": seg[1]}
 	case path == "/fastest-llm-api":
 		return w.fastest, nil
 	case path == "/drift":

@@ -346,7 +346,7 @@ type sitemapURL struct {
 // SitemapPaths lists every public URL worth indexing. A page is only listed
 // when real data or a real official signal exists for it.
 func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
-	out := []string{"/", "/tools", "/incidents", "/methodology", "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
+	out := []string{"/", "/tools", "/incidents", "/map", "/methodology", "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
 
 	// The refund policy is a page only where something is sold.
 	if w.Selling() {
@@ -621,7 +621,7 @@ func (w *Web) lastChanges(s *engine.Snapshot, paths []string) map[string]string 
 		seg := strings.Split(strings.Trim(p, "/"), "/")
 
 		switch {
-		case p == "/" || p == "/tools" || strings.HasPrefix(p, "/tools/") || p == "/incidents" || strings.HasPrefix(p, "/incidents?"):
+		case p == "/" || p == "/map" || p == "/tools" || strings.HasPrefix(p, "/tools/") || p == "/incidents" || strings.HasPrefix(p, "/incidents?"):
 			out[p] = build
 			if !newest.IsZero() {
 				out[p] = stamp(newest)
@@ -629,6 +629,11 @@ func (w *Web) lastChanges(s *engine.Snapshot, paths []string) map[string]string 
 		case strings.HasPrefix(p, "/incidents/"):
 			out[p] = build
 			if at, ok := byPath[p]; ok {
+				out[p] = stamp(at)
+			}
+		case seg[0] == "affected-by" && len(seg) == 2:
+			out[p] = build
+			if at := impactUpdated(s, seg[1], byService); !at.IsZero() {
 				out[p] = stamp(at)
 			}
 		case seg[0] == "status" && len(seg) >= 2:

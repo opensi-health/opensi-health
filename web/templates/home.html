@@ -5,6 +5,7 @@
 <p class="hero-intro m-0 max-w-col-lg text-h5 leading-relaxed text-ink-3">{{with $d.Claim.Intro}}{{tie .}}{{end}}</p>
 
 <div id="live" class="contents"{{template "live" .}}>
+{{template "impact-strip" $d.Strip}}
 {{with $d.Chips}}<ul class="hero-chips" aria-label="Status of ChatGPT, Claude and Cursor">
 {{range .}}<li><a href="{{.Href}}" class="hero-chip text-ink no-underline hover:text-ink">
 <span class="flex items-center gap-2"><span class="h-2.5 w-2.5 flex-none rounded-full dot-{{.Slug}}"></span><span class="font-semibold">{{.Name}}</span><span class="hc-wide"> · {{.Status}}</span></span>

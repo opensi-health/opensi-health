@@ -12,6 +12,7 @@ import (
 // Cause is the provider an incident's own status page names as its cause.
 type Cause struct {
 	Upstream string    `json:"upstream"` // catalog slug of a service or a supplier
+	Name     string    `json:"name,omitempty"`
 	Sentence string    `json:"sentence"` // the page's words
 	URL      string    `json:"url,omitempty"`
 	At       time.Time `json:"at,omitzero"`
@@ -133,7 +134,7 @@ func remark(inc *Incident, remarks []Remark, now time.Time) bool {
 				at = now
 			}
 
-			d.Cause = &Cause{Upstream: r.Upstream, Sentence: r.Sentence, URL: r.URL, At: at}
+			d.Cause = &Cause{Upstream: r.Upstream, Name: r.Name, Sentence: r.Sentence, URL: r.URL, At: at}
 			d.Mentions = slices.DeleteFunc(d.Mentions, func(x Mention) bool { return x.Upstream == r.Upstream })
 			d.Timeline = append(d.Timeline, Entry{
 				At: now, Tone: ToneOfficial, Cause: r.Upstream,

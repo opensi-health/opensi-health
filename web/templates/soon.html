@@ -16,6 +16,9 @@
 
 {{template "service-alerts" dict "V" $v "Name" $d.Short "Source" $d.Path "Soon" true}}
 
+{{template "named-lines" $d.RunsOn}}
+{{template "runs-on" $d.RunsOn}}
+
 <p class="m-0 text-base text-ink-2">A key or credits lets us watch it. <a href="/contribute">Help us watch {{$v.Def.Name}}</a></p>
 </main>
 {{end}}

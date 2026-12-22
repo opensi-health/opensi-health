@@ -1,0 +1,81 @@
+{{/* Who uses whom: the parts that several pages show. The words of a
+     vendor are always inside <q class="vendor-quote">. */}}
+{{define "vendor-quote"}}<q class="vendor-quote">{{.}}</q>{{end}}
+
+{{define "named-lines"}}{{with .}}{{range .Named}}
+<p class="notice notice-info m-0 block text-left"><span class="font-medium">{{.Line}}.</span>{{with .Part}} {{.}}.{{end}} {{template "vendor-quote" .Quote}} {{with .Source}}<a href="{{.}}" rel="noopener nofollow">Source</a>{{end}}</p>
+{{end}}{{end}}{{end}}
+
+{{define "runs-on"}}{{with .}}{{if .List}}
+<section id="runs-on" class="frame gap-1.5">
+<h2 class="h2 mb-2">What it runs on</h2>
+{{range .List}}<p class="m-0 flex flex-wrap items-center gap-x-2.5 border-t border-line-soft py-3 text-body">
+<span class="h-2.5 w-2.5 flex-none rounded-full dot-{{.Status}}"></span><a href="{{.URL}}" class="tap font-medium no-underline">{{.Name}}</a><span class="sr">, {{.StatusLabel}}.</span><span class="text-ink-3">{{.Words}}{{with .Region}} ({{.}}){{end}}</span></p>{{end}}
+</section>
+{{end}}{{end}}{{end}}
+
+{{define "impact-strip"}}{{with .}}<a id="impact-strip" href="{{.URL}}" class="notice notice-warn no-underline">{{.Text}} <span class="underline">See who →</span></a>{{end}}{{end}}
+
+{{define "status-pill"}}<span class="pill pill-{{.Status}}">{{.StatusLabel}}</span>{{end}}
+
+{{define "row-data"}}data-link data-slug="{{.Slug}}" data-name="{{.Name}}" data-floor="{{.Floor}}" data-claim="{{.Claim}}" data-strength="{{.Strength}}" data-status="{{.Status}}" data-upstream="{{.Upstream}}"{{end}}
+
+{{define "named-rows"}}{{if .Named}}
+<section class="flex flex-col gap-3">
+<h2 class="title">Say {{.Name}} caused it</h2>
+<ul class="m-0 flex list-none flex-col gap-3 p-0">
+{{range .Named}}<li {{template "row-data" .}} class="flex flex-col items-start gap-1.5 rounded-tile border border-line bg-surface p-5">
+<span class="flex flex-wrap items-center gap-2.5"><span>{{if .URL}}<a href="{{.URL}}" class="tap font-medium no-underline">{{.Label}}</a>{{else}}<span class="font-medium">{{.Label}}</span>{{end}}{{with .Part}}<span class="text-ink-3">: {{.}}</span>{{end}}</span> {{template "status-pill" .}}</span>
+{{template "vendor-quote" .Statement}}
+<span class="flex flex-wrap items-center gap-x-4 text-sm text-sub"><span>{{.From}}</span>{{with .StatementURL}}<a href="{{.}}" rel="noopener nofollow" class="tap">Source</a>{{end}}{{with .Incident}}<a href="{{.}}" class="tap">Our incident page →</a>{{end}}</span>
+</li>{{end}}
+</ul>
+</section>
+{{end}}{{end}}
+
+{{define "link-row"}}<li {{template "row-data" .}} class="flex flex-col items-start gap-1.5 rounded-tile border border-line bg-surface p-5">
+<span class="flex flex-wrap items-center gap-2.5">{{if .URL}}<a href="{{.URL}}" class="tap font-medium no-underline">{{.Label}}</a>{{else}}<span class="font-medium">{{.Label}}</span>{{end}} {{template "status-pill" .}}</span>
+{{if .Words}}<span class="text-body text-ink-2">{{with .Seen}}In {{.}} · {{end}}{{.Words}}{{with .Region}} ({{.}}){{end}}</span>{{end}}
+{{range .Notes}}<span class="text-body text-ink-3">{{.}}</span>{{end}}
+{{with .Statement}}<span class="text-body text-ink-3">Its status page says: {{template "vendor-quote" .}}</span>{{end}}
+{{with .Quote}}<span class="text-body text-sub">{{template "vendor-quote" .}}</span>{{end}}
+<span class="flex flex-wrap items-center gap-x-4 text-sm text-sub">{{with .According}}<span>{{.}}</span>{{end}}{{with .Source}}<a href="{{.}}" rel="noopener nofollow" class="tap">Source{{with $.Dated}}, {{.}}{{end}}</a>{{end}}{{with .StatementURL}}<a href="{{.}}" rel="noopener nofollow" class="tap">Status page</a>{{end}}{{with .Incident}}<a href="{{.}}" class="tap">Our incident page →</a>{{end}}</span>
+</li>{{end}}
+
+{{define "rows"}}<ul class="m-0 flex list-none flex-col gap-3 p-0">{{range .}}{{template "link-row" .}}
+{{end}}</ul>{{end}}
+
+{{/* Every section after the one for the services that named the cause. */}}
+{{define "other-rows"}}
+{{if .Both}}<section class="flex flex-col gap-3">
+<h2 class="title">Also have trouble</h2>
+<p class="m-0 text-body text-ink-3">They use {{.Name}} and have an open incident too. We haven’t found {{.Name}} named as the cause on their status pages.</p>
+{{template "rows" .Both}}
+</section>{{end}}
+{{if .Also}}<section class="flex flex-col gap-3">
+<h2 class="title">Also use {{.Name}}</h2>
+{{template "rows" .Also}}
+</section>{{end}}
+{{if .Quiet}}<section class="flex flex-col gap-3">
+<h2 class="title">{{.QuietTitle}}</h2>
+{{template "rows" .Quiet}}
+</section>{{end}}
+{{if .Above}}<section class="flex flex-col gap-3">
+<h2 class="title">What {{.Name}} itself uses</h2>
+{{template "rows" .Above}}
+</section>{{end}}
+{{end}}
+
+{{/* The place of the picture. It stays hidden until a script draws in it,
+     from the data- attributes above and those of the dots that no link of
+     the list names. */}}
+{{define "impact-picture"}}<div id="impact-map" hidden data-selected="{{.Selected}}">{{range .Dots}}<span data-node data-slug="{{.Slug}}" data-name="{{.Name}}" data-floor="{{.Floor}}" data-status="{{.Status}}"></span>{{end}}</div>{{end}}
+
+{{define "method-links"}}<h2 id="links" class="scroll-mt-6">Who uses whom, and who says why</h2>
+<p>The <a href="/map">map</a> and the pages of each provider rest on words published by the company, its supplier or a partner, each with its source and the day we checked it. Many companies don’t publish what they run on, so the list is not complete. A link never changes a status, an uptime figure, an incident count or a day bar. Three claims are kept apart:</p>
+<ul>
+<li><strong>Uses it:</strong> the service uses the provider. That does not mean it fails with it.</li>
+<li><strong>Both have trouble now:</strong> both have an open incident, begun within a day of each other. Nothing more is claimed.</li>
+<li><strong>The service says it was the cause:</strong> the service’s own status page names the provider as the cause, and we show that sentence word for word.</li>
+</ul>
+<p>We read the last claim from a status page only where the phrase of cause, the provider’s name and the word for the trouble stand together, as in “due to an outage with” and then the name. A sentence that denies it, only suspects it, speaks of traffic, load or maintenance, speaks of the past or names two providers names nobody. We never infer a cause from timing, from a supplier two services share or from our own checks. The rule can miss a sentence, and it can be wrong: the sentence is always shown, and a person can take a cause down.</p>{{end}}

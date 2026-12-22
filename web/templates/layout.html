@@ -138,6 +138,7 @@
 {{template "navlink" dict "Href" "/" "Label" "Status" "On" (eq .Nav "status")}}
 {{template "navlink" dict "Href" "/tools" "Label" "Tools" "On" (eq .Nav "tools")}}
 {{template "navlink" dict "Href" "/incidents" "Label" "Incidents" "On" (eq .Nav "incidents")}}
+{{template "navlink" dict "Href" "/map" "Label" "Map" "On" (eq .Nav "map")}}
 {{if .DriftReady}}{{template "navlink" dict "Href" "/drift" "Label" "Drift" "On" (eq .Nav "drift")}}{{end}}
 {{if .HasReports}}{{template "navlink" dict "Href" .ReportsHref "Label" "Reports" "On" (eq .Nav "reports")}}{{end}}
 {{template "navlink" dict "Href" "/docs/api" "Label" "API" "On" (eq .Nav "docs_api")}}
@@ -160,6 +161,7 @@
 {{template "navrow" dict "Href" "/" "Label" "Status" "On" (eq .Nav "status")}}
 {{template "navrow" dict "Href" "/tools" "Label" "Tools" "On" (eq .Nav "tools")}}
 {{template "navrow" dict "Href" "/incidents" "Label" "Incidents" "On" (eq .Nav "incidents")}}
+{{template "navrow" dict "Href" "/map" "Label" "Map" "On" (eq .Nav "map")}}
 {{if .DriftReady}}{{template "navrow" dict "Href" "/drift" "Label" "Drift" "On" (eq .Nav "drift")}}{{end}}
 {{if .HasReports}}{{template "navrow" dict "Href" .ReportsHref "Label" "Reports" "On" (eq .Nav "reports")}}{{end}}
 {{template "navrow" dict "Href" "/docs/api" "Label" "API" "On" (eq .Nav "docs_api")}}

@@ -39,3 +39,16 @@ func TestSlips(t *testing.T) {
 		}
 	}
 }
+
+// A vendor's own words, marked as a quote, are not read; anything else is.
+func TestOnlyAVendorQuoteIsSkipped(t *testing.T) {
+	page := `<p>Our AI<q class="vendor-quote">Claude AI model</q> and <q>an AI</q> and <q class="vendor-quote">more AI</q></p>`
+
+	if got := Slips(WithoutQuotes(page)); len(got) != 2 {
+		t.Errorf("slips = %q, want our own two", got)
+	}
+
+	if len(Slips("One part uses it: Notion AI.")) != 0 {
+		t.Error("Notion AI is a third party's name")
+	}
+}
