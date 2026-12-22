@@ -800,6 +800,7 @@ func (w *Web) Register(app *gofr.App) {
 	}
 
 	app.GET("/docs/api", w.static_("docs_api"))
+	w.registerHowtos(app)
 
 	app.GET("/badge/{slug}.svg", w.badge)
 	app.GET("/embed/{slug}", w.embed)

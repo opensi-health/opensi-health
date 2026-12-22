@@ -175,6 +175,14 @@ func route(w *Web, path string) (gofr.Handler, map[string]string) {
 		return w.drift, nil
 	case path == "/docs/api":
 		return w.static_("docs_api"), nil
+	case path == "/use-cases":
+		return w.howtoIndex(useCaseKind), nil
+	case path == "/guides":
+		return w.howtoIndex(guideKind), nil
+	case len(seg) == 2 && seg[0] == "use-cases":
+		return w.howtoPage(useCaseKind), map[string]string{"slug": seg[1]}
+	case len(seg) == 2 && seg[0] == "guides":
+		return w.howtoPage(guideKind), map[string]string{"slug": seg[1]}
 	case path == "/contribute":
 		return w.contribute, nil
 	case len(seg) == 1 && strings.HasPrefix(seg[0], "is-") && strings.HasSuffix(seg[0], "-down"):

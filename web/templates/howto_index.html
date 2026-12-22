@@ -1,0 +1,13 @@
+{{define "content"}}{{$d := .D}}
+<main class="page-col max-w-col-xl gap-6 pt-8">
+{{template "crumbs" .Crumbs}}
+<section class="flex flex-col gap-3">
+<h1 class="h1">{{$d.Name}}</h1>
+<p class="lead">{{$d.Lead}}</p>
+</section>
+<ul class="m-0 flex list-none flex-col gap-3 p-0">
+{{range $d.Items}}<li><a href="{{$d.Path}}/{{.Slug}}" class="flex flex-col gap-1 rounded-tile border border-line bg-surface px-5 py-4 text-ink no-underline hover:text-ink"><span class="text-lead font-medium">{{.Name}}</span><span class="text-base text-ink-3">{{.Problem}}</span></a></li>
+{{end}}</ul>
+<p class="m-0 text-base">{{if eq $d.Path "/guides"}}<a href="/use-cases" class="tap">Use cases →</a>{{else}}<a href="/guides" class="tap">How-to guides →</a>{{end}}</p>
+</main>
+{{end}}

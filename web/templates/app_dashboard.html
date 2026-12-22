@@ -78,7 +78,7 @@
 <td data-l="Last alert" class="last"><span class="pill {{.Pill}}">{{.Last}}</span>{{if .LastError}}<small class="why">{{.LastError}}</small>{{end}}</td>
 <td class="r"><div class="row-acts">{{if $.CanTest}}<form method="post" action="/app/channels/{{.ID}}/test" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Send a test alert to the {{.Name}} channel {{.Target}}">Send test</button></form>{{end}}<form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Name}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
 </tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "send"}}</span><h3>No channels yet</h3><p>Your first alert adds your sign-in email. Add Slack, Discord or a webhook here.</p><div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a></div></div>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "send"}}</span><h3>No channels yet</h3><p>Your first alert adds your sign-in email. Add Slack, Discord or a webhook here.</p><div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a><a class="bt bt-g" href="/guides/channels" aria-label="How to add a channel">How to</a></div></div>{{end}}
 </section>
 <details class="pane" id="signing"><summary class="pane-h"><h2>How webhooks are signed</h2><span class="sub">Show</span></summary>
 <div class="pane-b"><p class="sub">Each request carries <span class="mono">X-OpenSI-Timestamp</span> and <span class="mono">X-OpenSI-Signature: sha256=…</span>, the hex HMAC-SHA256 of <span class="mono">timestamp + "." + body</span> with your signing secret. URLs and secrets are stored encrypted and never shown again. <a href="/docs/api#webhooks">How to check a signature</a></p></div></details>
@@ -113,7 +113,7 @@
 <section class="pane lock" id="probes">
 <div class="l"><span class="badge">Pro</span><h3>Know when it is your calls failing, not just the provider’s page</h3>
 <ul><li>A short GitHub Action or cron calls your provider with your key and sends us only the status code and time taken.</li><li>Your key never leaves your systems.</li><li>Three failures in a row alert your channels once, and again when it passes.</li><li>{{.ProProbes}} checks on Pro.</li></ul>
-{{template "pro-acts" dict "D" . "Feature" "private_probes"}}</div>
+{{template "pro-acts" dict "D" . "Feature" "private_probes"}}<a class="help" href="/guides/own-calls" aria-label="How to check your own calls">How to</a></div>
 <div class="rr"><span class="lbl">What you see</span><div class="cmp"><div class="rw"><span class="svc">Chat in production</span></div><div class="rw"><span class="sub">Your calls</span><span class="pill pill-operational"><i></i>Operational</span></div><div class="rw"><span class="sub">Official status</span><span class="pill pill-degraded"><i></i>Degraded</span></div><div class="rw"><span class="sub">Time</span><span class="mono">412 ms</span></div></div><span class="help">An example, not your data</span></div>
 </section>
 {{else}}
@@ -127,7 +127,7 @@
 <td data-l="Time" class="mono">{{or .TTFT "—"}}</td><td data-l="Last result" class="sub">{{.Checked}}</td>
 <td class="r">{{if .Setup}}<a class="bt bt-g" href="#setup-{{.ID}}">Set up</a>{{end}}<form method="post" action="/app/probes/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the check {{.Name}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
 </tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No checks yet</h3><p>Choose how a check runs above. Each one appears here beside the provider’s official status.</p></div>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No checks yet</h3><p>Choose how a check runs above. Each one appears here beside the provider’s official status.</p><div class="acts"><a class="bt bt-g" href="/guides/own-calls" aria-label="How to check your own calls">How to</a></div></div>{{end}}
 </section>
 
 {{range $p := .Probes}}{{with .Setup}}
@@ -190,7 +190,7 @@
 <section class="pane lock" id="keys">
 <div class="l"><span class="badge">Pro</span><h3>Use OpenSI data in your own tools</h3>
 <ul><li>Status, incidents and latency for every service we measure.</li><li>{{.ProCalls}} calls a month on Pro.</li><li>Create and revoke keys any time.</li></ul>
-{{template "pro-acts" dict "D" . "Feature" "api"}}</div>
+{{template "pro-acts" dict "D" . "Feature" "api"}}<a class="help" href="/guides/api-key" aria-label="How to use the API with a key">How to</a></div>
 <div class="rr"><span class="lbl">Example</span><pre>curl -H "X-API-Key: $OPENSI_KEY" \
   {{.BaseURL}}/api/v1/services/openai</pre></div>
 </section>
@@ -203,7 +203,7 @@
 {{range .Keys}}<tr><td data-l="Name" class="strong">{{.Name}}</td><td data-l="Key" class="mono">{{.Prefix}}…</td><td data-l="Created" class="sub">{{.Created}}</td><td data-l="Last used" class="sub">{{.LastUsed}}</td>
 <td class="r">{{if .Revoked}}<span class="pill pill-nodata">Revoked</span>{{else}}<form method="post" action="/app/keys/{{.ID}}/revoke" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-d" type="submit" aria-label="Revoke the API key {{.Name}}">Revoke</button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "key"}}</span><h3>No API keys</h3><p>Create a key to read OpenSI data from your own code.</p><div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a></div></div>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "key"}}</span><h3>No API keys</h3><p>Create a key to read OpenSI data from your own code.</p><div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a><a class="bt bt-g" href="/guides/api-key" aria-label="How to use the API with a key">How to</a></div></div>{{end}}
 </section>
 <div class="panel" id="add-key" role="dialog" aria-modal="true" aria-labelledby="add-key-title">
 <a class="scrim" href="#" aria-label="Close" tabindex="-1"></a>
@@ -325,7 +325,7 @@
 <td data-l="Alert from" class="sub">{{.MinSeverity}} and worse</td>{{if not $.Compact}}<td data-l="Type" class="sub">{{if eq .Kind "drift"}}Model drift{{else}}Status changes{{end}}</td>{{end}}
 <td class="r"><form method="post" action="/app/alerts/{{.ID}}/delete" class="inline"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} alert for {{.Service}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
 </tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "bell"}}</span><h3>No alerts yet</h3><p>Pick {{if $d.Limit}}up to {{$d.Limit}}{{else}}the{{end}} services you depend on. We email you when their official status changes.</p><div class="acts"><a class="bt bt-p" href="/app/alerts#add-alert">{{icon "plus"}}Add alert</a></div></div>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "bell"}}</span><h3>No alerts yet</h3><p>Pick {{if $d.Limit}}up to {{$d.Limit}}{{else}}the{{end}} services you depend on. We email you when their official status changes.</p><div class="acts"><a class="bt bt-p" href="/app/alerts#add-alert">{{icon "plus"}}Add alert</a><a class="bt bt-g" href="/guides/first-alert" aria-label="How to set up your first alert">How to</a></div></div>{{end}}
 {{end}}
 
 {{define "alert-panel"}}

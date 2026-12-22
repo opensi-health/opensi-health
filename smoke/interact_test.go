@@ -49,7 +49,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	}
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Footer"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Methodology|API|RSS|Weekly email|About|Contribute|Source on GitHub|Privacy|Terms|Built with GoFr"; got != want {
+		"Methodology|API|Guides|Use cases|RSS|Weekly email|About|Contribute|Source on GitHub|Privacy|Terms|Built with GoFr"; got != want {
 		failf(t, "footer: the menu is %q, want %q", got, want)
 	}
 
@@ -84,6 +84,8 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	footer := []struct{ label, href, heading string }{
 		{"Methodology", "/methodology", ""},
 		{"API", "/docs/api", "Data API"},
+		{"Guides", "/guides", "How-to guides"},
+		{"Use cases", "/use-cases", "Use cases"},
 		{"About", "/about", ""},
 		{"Contribute", "/contribute", "Help us measure more"},
 		{"Privacy", "/privacy", ""},

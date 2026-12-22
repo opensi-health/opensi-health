@@ -348,6 +348,8 @@ type sitemapURL struct {
 func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
 	out := []string{"/", "/tools", "/incidents", "/methodology", "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
 
+	out = append(out, w.howtoPaths()...)
+
 	// The refund policy is a page only where something is sold.
 	if w.Selling() {
 		out = append(out, "/refund")
