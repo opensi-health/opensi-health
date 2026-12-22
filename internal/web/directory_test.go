@@ -189,3 +189,67 @@ func TestTheHomeBoardStaysShortOnABadDay(t *testing.T) {
 		t.Errorf("a bad day reads %q, %d more", big.DownLine(), big.DownMore())
 	}
 }
+
+// An incident we no longer hold sends the visitor to its service: the last
+// five digits of its ID are its service's.
+func TestAnOldIncidentLinkFindsItsService(t *testing.T) {
+	w, _ := site(t)
+	s := w.Engine.Snapshot().Public()
+
+	get := func(id string) out {
+		return do(t, w.incident, in{path: map[string]string{"id": id}})
+	}
+
+	// The Fireworks incident of a link that was shared, gone from memory.
+	fw := s.Service("fireworks")
+	if !present(fw) || fw.Def.ID%100000 != 67918 || s.Incident(179377254667918) != nil {
+		t.Fatalf("the fixture does not hold Fireworks as the link expects: %+v", fw)
+	}
+
+	want := "/status/fireworks"
+	if _, ok := outagesOf(s, fw, w.Now().UTC()); ok {
+		want = "/outages/fireworks"
+	}
+
+	// The status of the move (301) is checked on a running server, in smoke.
+	if loc := get("179377254667918").ex.ResponseHeader("Location"); loc != want {
+		t.Fatalf("the Fireworks link moves to %q, want %q", loc, want)
+	}
+
+	// Where it is sent answers, and does not send the visitor back.
+	if want == "/outages/fireworks" {
+		if res := do(t, w.outages, in{path: map[string]string{"slug": "fireworks"}}); res.code != 200 {
+			t.Fatalf("%s answers %d", want, res.code)
+		}
+	}
+
+	// An ID no service ends with is not a page.
+	taken := map[uint32]bool{}
+	for _, v := range s.Services {
+		taken[v.Def.ID%100000] = true
+	}
+
+	free := uint32(0)
+	for taken[free] {
+		free++
+	}
+
+	if res := get(strconv.FormatUint(179377200000000+uint64(free), 10)); res.code != 404 {
+		t.Errorf("an ID of no service answers %d, want 404", res.code)
+	}
+
+	if res := get("not-a-number"); res.code != 404 {
+		t.Errorf("a word answers %d, want 404", res.code)
+	}
+
+	// An incident we hold is its own page, not a redirect.
+	if len(s.Incidents) == 0 {
+		t.Fatal("the fixture holds no incident")
+	}
+
+	if inc := s.Incidents[0]; true {
+		if res := get(strconv.FormatUint(inc.ID, 10)); res.code != 200 || res.ex.ResponseHeader("Location") != "" {
+			t.Errorf("incident %d answers %d to %q", inc.ID, res.code, res.ex.ResponseHeader("Location"))
+		}
+	}
+}

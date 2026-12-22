@@ -193,6 +193,10 @@
   .table th { @apply px-2 py-3 text-left text-meta font-medium text-sub; }
   .table td { @apply border-t border-line-soft px-2 py-4; }
   .table .num { @apply text-right font-mono; }
+  /* A cell can say a thing in words on a phone, where a tooltip cannot be
+     read (on-stack), and as a mark with a tooltip on a wider screen
+     (off-stack). */
+  .table-stack .on-stack { display: none; }
   /* On a phone a table-stack table is a list: each row a block, each cell a
      line with its column's name (data-label) on the left, so no column is
      off the screen. */
@@ -203,6 +207,8 @@
     .table-stack tr { @apply border-t border-line-soft py-3; }
     .table-stack td { @apply flex items-baseline justify-between gap-4 border-0 px-0 py-1 text-right; white-space: normal !important; }
     .table-stack td::before { content: attr(data-label); @apply shrink-0 text-left font-body text-ui text-sub; }
+    .table-stack .off-stack { display: none; }
+    .table-stack .on-stack { display: inline; }
   }
 
   .notice { @apply flex items-center gap-3 rounded-2xl px-5 py-4 text-base; }

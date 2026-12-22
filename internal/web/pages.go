@@ -1413,6 +1413,14 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 
 			if page > 1 {
 				p.Title = titled(heading+", page "+strconv.Itoa(page), cat.Plural()+" status, page "+strconv.Itoa(page))
+				// A later page is a page of its own: it says which services it holds.
+				var names []string
+				for _, tl := range tiles[:min(3, len(tiles))] {
+					names = append(names, tl.V.Def.FullName())
+				}
+
+				p.Desc = clipDesc(fmt.Sprintf("Live Super Intelligence (AI) status of %s, page %d of %d: %s and more.",
+					inSentence(cat.Plural()), page, pg.Pages, strings.Join(names, ", ")))
 				p.Canonical += "?page=" + strconv.Itoa(page)
 				p.LiveURL += "?page=" + strconv.Itoa(page)
 			}
@@ -1731,6 +1739,22 @@ func incidentDesc(inc *incident.Incident, now time.Time) string {
 func (w *Web) incident(ctx *gofr.Context) (any, error) {
 	raw := ctx.PathParam("id")
 
+	// An incident we no longer hold, from an old link, a shared post or a
+	// search result: its ID ends with its service's, so the visitor is sent
+	// to that service's outages, or its status page, while one service the
+	// site shows ends that way.
+	if id, err := strconv.ParseUint(raw, 10, 64); err == nil {
+		if s := w.Engine.Snapshot().Public(); s.Incident(id) == nil {
+			if v := incidentService(s, id); v != nil {
+				if _, ok := outagesOf(s, v, w.Now().UTC()); ok {
+					return w.moved(ctx, "/outages/"+v.Def.Slug)
+				}
+
+				return w.moved(ctx, "/status/"+v.Def.Slug)
+			}
+		}
+	}
+
 	return w.public(ctx, "incident|"+raw, func() (string, *Page, error) {
 		id, err := strconv.ParseUint(raw, 10, 64)
 		if err != nil {
@@ -1767,6 +1791,38 @@ func (w *Web) incident(ctx *gofr.Context) (any, error) {
 
 		return "incident", p, nil
 	})
+}
+
+// inSentence is a label as it reads mid-sentence: "Agent and context tools"
+// becomes "agent and context tools", while "LLM APIs" keeps its capitals.
+func inSentence(label string) string {
+	r := []rune(label)
+	if len(r) < 2 || unicode.IsUpper(r[1]) {
+		return label
+	}
+
+	return string(unicode.ToLower(r[0])) + string(r[1:])
+}
+
+// incidentService is the one service the site shows whose ID ends as an
+// incident ID does (incident.ID keeps the last five digits of the service's),
+// or nil when none or more than one does.
+func incidentService(s *engine.Snapshot, id uint64) *engine.Service {
+	var found *engine.Service
+
+	for _, v := range s.Services {
+		if !present(v) || uint64(v.Def.ID%100000) != id%100000 {
+			continue
+		}
+
+		if found != nil {
+			return nil
+		}
+
+		found = v
+	}
+
+	return found
 }
 
 func (w *Web) compare(ctx *gofr.Context) (any, error) {

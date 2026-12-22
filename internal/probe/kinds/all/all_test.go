@@ -53,6 +53,19 @@ func TestEmbeddedCatalog(t *testing.T) {
 		t.Fatalf("catalog does not parse:\n%v", err)
 	}
 
+	// No two services end their IDs alike: an incident ID keeps the last
+	// five digits of its service's, and an old incident link finds its
+	// service by them.
+	suffix := map[uint32]string{}
+
+	for _, v := range c.Services {
+		if other, ok := suffix[v.ID%100000]; ok {
+			t.Errorf("%s and %s both end their IDs with %05d: an old incident link of either finds neither", other, v.Slug, v.ID%100000)
+		}
+
+		suffix[v.ID%100000] = v.Slug
+	}
+
 	// One service per provider: an app of a provider in llm.yaml is a name
 	// of that service, not a service. Claude Code is the exception with a
 	// reason: it is a component of its own on Anthropic's status page, with
