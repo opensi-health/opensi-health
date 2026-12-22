@@ -837,6 +837,10 @@ func restoredState(open map[string]probe.OfficialState, s *catalog.Service, m *c
 		}
 	}
 
+	if s != nil && s.Official != nil && s.Official.NoEnds {
+		state = probe.OfficialState{State: probe.OfficialUnknown}
+	}
+
 	state.Restored = true
 
 	return state

@@ -112,7 +112,7 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 
 		var (
 			worst   status.Status
-			total   time.Duration
+			spans   []incident.Period
 			already bool
 			minor   bool
 		)
@@ -122,12 +122,9 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 				continue
 			}
 
-			start, end := inc.StartedAt, inc.ResolvedAt
-			if inc.Open() {
-				end = now
-			}
-
-			if !start.Before(next) || !end.After(d) {
+			// Only the part of the incident inside this day is the day's.
+			own := inc.CountedSpans(now)
+			if incident.Covered(own, d, next) <= 0 {
 				continue
 			}
 
@@ -136,20 +133,14 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 				continue
 			}
 
-			// Only the part of the incident inside this day is the day's.
-			if start.Before(d) {
-				start = d
-			}
-
-			if end.After(next) {
-				end = next
-			}
-
 			worst = status.Worst(worst, inc.Severity)
-			total += end.Sub(start)
+			spans = append(spans, own...)
 			// One we did not see start has no time of ours to show.
 			already = already || inc.Detail.AlreadyOpen
 		}
+
+		// Time two incidents share is one time.
+		total := incident.Covered(spans, d, next)
 
 		bar := dayBar{Date: d, Status: status.Operational, Tip: d.Format("2 Jan") + ": " + none}
 

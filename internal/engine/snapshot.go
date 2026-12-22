@@ -120,7 +120,9 @@ type Service struct {
 
 	Models []*Model
 	Open   *incident.Incident
-	Recent []*incident.Incident
+	// AlsoOpen are its other open incidents: a page may list several at once.
+	AlsoOpen []*incident.Incident
+	Recent   []*incident.Incident
 	// LongRunning is the open long-running regional event, or nil. It is in
 	// neither Open nor Recent.
 	LongRunning *incident.Incident

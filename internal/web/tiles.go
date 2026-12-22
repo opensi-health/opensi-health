@@ -191,7 +191,7 @@ func withOthers(own, others []*incident.Incident) []*incident.Incident {
 	}
 
 	all := append(append(make([]*incident.Incident, 0, len(own)+len(others)), own...), others...)
-	sort.SliceStable(all, func(i, j int) bool { return all[i].StartedAt.After(all[j].StartedAt) })
+	sort.SliceStable(all, func(i, j int) bool { return all[i].CountStart().After(all[j].CountStart()) })
 
 	return all
 }

@@ -32,11 +32,11 @@ func TestOfficialIncidentNamesWhatThePageCalledIt(t *testing.T) {
 		t.Errorf("official title = %q, want %q", inc.Detail.OfficialTitle, title)
 	}
 
-	if first := inc.Detail.Timeline[0].Text; first != "The official status page reports degraded: "+title+"." {
+	if first := inc.Detail.Timeline[0].Text; first != "The official status page lists an incident: “"+title+"”. We show it as Degraded." {
 		t.Errorf("first timeline line = %q", first)
 	}
 
-	if got := Summarise(&inc, at(3)); !strings.HasPrefix(got, "The official Acme status page reported degraded service (“"+title+"”); ongoing for ") {
+	if got := Summarise(&inc, at(3)); !strings.HasPrefix(got, "The official Acme status page lists an incident: “"+title+"”. We show it as Degraded. Ongoing for ") {
 		t.Errorf("summary = %q", got)
 	}
 
@@ -96,12 +96,12 @@ func TestAnIncidentEndsAtTheFirstGoodReading(t *testing.T) {
 		t.Errorf("duration = %v, want 30m: the ten minutes of waiting are not outage", d)
 	}
 
-	if !strings.Contains(Summarise(&done, at(90)), "the incident lasted 30 min (as posted).") {
+	if !strings.Contains(Summarise(&done, at(90)), "The incident lasted 30 min. The end is our own reading.") {
 		t.Errorf("summary = %q", Summarise(&done, at(90)))
 	}
 
 	end := done.Detail.Timeline[len(done.Detail.Timeline)-1]
-	if !end.At.Equal(at(40)) || !strings.Contains(end.Text, "Total 30 min (as posted).") {
+	if !end.At.Equal(at(40)) || !strings.Contains(end.Text, "Total 30 min.") {
 		t.Errorf("closing line = %v %q, want it written at the close with the total of 30 min", end.At, end.Text)
 	}
 }

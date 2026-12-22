@@ -805,7 +805,7 @@ func (w *Web) feed(ctx *gofr.Context, path, title, link, desc string, only *uint
 
 		f.Channel.Items = append(f.Channel.Items, rssItem{
 			Title: row.Name + strings.TrimPrefix(incident.Title(inc), inc.ServiceName) + " (" + state + ")", Link: link, GUID: link,
-			PubDate: inc.StartedAt.UTC().Format(time.RFC1123Z), Description: Summary(inc, now),
+			PubDate: inc.CountStart().UTC().Format(time.RFC1123Z), Description: Summary(inc, now),
 		})
 	}
 

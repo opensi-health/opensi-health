@@ -52,7 +52,8 @@ func TestI36AnOfficialIncidentSaysWhereItsDurationComesFrom(t *testing.T) {
 	}
 
 	// The provider stated the window: its 7 minutes are the duration shown,
-	// with no label, while the incident's own times stay as they were.
+	// with no label, while the incident's own times stay as they were. Reports
+	// add up the same window.
 	impact := run(bad, closed(true))
 
 	if impact.Detail.DurationSource != DurationImpact || !impact.Detail.ImpactStart.Equal(at(2)) || !impact.Detail.ImpactEnd.Equal(at(9)) {
@@ -64,8 +65,8 @@ func TestI36AnOfficialIncidentSaysWhereItsDurationComesFrom(t *testing.T) {
 		t.Errorf("shown %v, as posted %v, text %q; want 7 min with no label", impact.ShownDuration(at(99)), impact.AsPosted(), impact.DurationText(at(99)))
 	}
 
-	if impact.Duration(at(99)) != 11*time.Minute {
-		t.Errorf("Duration = %v: the incident's own span, which reports add up, changed", impact.Duration(at(99)))
+	if impact.Duration(at(99)) != 7*time.Minute || !impact.ResolvedAt.Equal(at(11)) {
+		t.Errorf("Duration = %v, resolved %v: reports add up the span the page shows", impact.Duration(at(99)), impact.ResolvedAt)
 	}
 
 	if !strings.Contains(impact.Summary, "lasted 7 min.") {

@@ -212,6 +212,16 @@ var unreadPage = map[string]string{
 	"mistral":    "Mistral's status page",
 }
 
+// endless says why a service whose feed never says when an incident ends has
+// no status from it, or "".
+func endless(v *engine.Service) string {
+	if o := v.Def.Official; o == nil || !o.NoEnds {
+		return ""
+	}
+
+	return "We can’t read incidents from " + v.Def.Name + "’s status page: its feed never says when one ends."
+}
+
 // noSourceWhy is the one sentence that says why a service has no status.
 func noSourceWhy(v *engine.Service) string {
 	if page, ok := unreadPage[v.Def.Slug]; ok {
@@ -1073,7 +1083,7 @@ func multiDay(inc *incident.Incident, now time.Time) bool {
 		end = now
 	}
 
-	a, b := inc.StartedAt.UTC(), end.UTC()
+	a, b := inc.CountStart().UTC(), end.UTC()
 
 	return a.YearDay() != b.YearDay() || a.Year() != b.Year()
 }

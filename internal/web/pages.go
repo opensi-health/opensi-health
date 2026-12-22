@@ -688,6 +688,8 @@ func signalText(v *engine.Service, now time.Time) (measured, official, crowd str
 	switch {
 	case !v.HasO:
 		official = "No official status feed"
+	case endless(v) != "":
+		official = endless(v)
 	case v.Official == status.NoData:
 		official = "Not reachable right now"
 	case v.Maintenance && v.OfficialMsg != "":
@@ -1102,6 +1104,10 @@ func liveDetail(v *engine.Service, now time.Time) string {
 
 	if noSource(v) {
 		return noSourceWhy(v)
+	}
+
+	if why := endless(v); why != "" {
+		return why + " We do not call " + v.Def.Name + "."
 	}
 
 	return "We have no fresh signal for " + v.Def.Name + " at the moment."
@@ -1871,7 +1877,7 @@ func shownDuration(inc *incident.Incident, now time.Time) string {
 		return ""
 	}
 
-	return incident.Human(inc.ShownDuration(now))
+	return inc.DurationWords(now)
 }
 
 // incidentDesc ends an incident's summary, as of now, with where it comes from.

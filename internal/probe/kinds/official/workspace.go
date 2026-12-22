@@ -12,6 +12,7 @@ import (
 // googleIncident is one entry of Google's incident lists: the Workspace
 // dashboard's and Google Cloud's have the same shape.
 type googleIncident struct {
+	ID           string `json:"id"`
 	Begin        string `json:"begin"`
 	End          string `json:"end"`
 	ExternalDesc string `json:"external_desc"`
@@ -44,6 +45,32 @@ func (i googleIncident) started() time.Time {
 	return t.UTC()
 }
 
+// notice is the incident as the list of open ones carries it.
+func (i googleIncident) notice(title, state string) probe.Notice {
+	n := probe.Notice{ID: i.ID, Title: title, Started: i.started(), Impact: markOf(i.StatusImpact), State: state}
+	if n.ID == "" {
+		n.ID = probe.NoticeKey(title, n.Started)
+	}
+
+	return n
+}
+
+// endedRecently is how long after its end a list's incident is still said to
+// be over: long enough for a reading of ours to take it up.
+const endedRecently = 24 * time.Hour
+
+// ended is the incident as one the page says is over, when it gives an end.
+func (i googleIncident) ended(title string, now time.Time) (probe.Ended, bool) {
+	end, err := time.Parse(time.RFC3339, strings.TrimSpace(i.End))
+	if err != nil || now.Sub(end) > endedRecently || !end.After(i.started()) {
+		return probe.Ended{}, false
+	}
+
+	n := i.notice(title, "")
+
+	return probe.Ended{ID: n.ID, Title: title, Started: n.Started, End: end.UTC()}, true
+}
+
 // parseWorkspace reads Google's Workspace status dashboard incident list
 // (www.google.com/appsstatus/dashboard/incidents.json). The list covers every
 // Workspace product, so it is read for one product only, named by its id in
@@ -51,6 +78,12 @@ func (i googleIncident) started() time.Time {
 // among its affected products. A product's name is not matched, so an
 // incident on "Gemini Admin Console" never counts against the Gemini app.
 func parseWorkspace(body []byte, product string) (probe.OfficialState, error) {
+	return parseWorkspaceAt(body, product, time.Now())
+}
+
+// parseWorkspaceAt is parseWorkspace as of now, which says which of the
+// list's ends are recent.
+func parseWorkspaceAt(body []byte, product string, now time.Time) (probe.OfficialState, error) {
 	var list []googleIncident
 
 	if err := json.Unmarshal(body, &list); err != nil || product == "" {
@@ -59,19 +92,27 @@ func parseWorkspace(body []byte, product string) (probe.OfficialState, error) {
 
 	out := probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents"}
 
-	var said []string
+	var (
+		said    []string
+		notices []probe.Notice
+		ended   []probe.Ended
+	)
 
 	for _, inc := range list {
-		if !inc.open() {
-			continue
-		}
-
 		ours := false
 		for _, a := range inc.Affected {
 			ours = ours || a.ID == product
 		}
 
-		if !ours {
+		if !ours || probe.TestTitle(workspaceTitle(inc.ExternalDesc)) {
+			continue
+		}
+
+		if !inc.open() {
+			if e, ok := inc.ended(workspaceTitle(inc.ExternalDesc), now); ok {
+				ended = append(ended, e)
+			}
+
 			continue
 		}
 
@@ -82,15 +123,20 @@ func parseWorkspace(body []byte, product string) (probe.OfficialState, error) {
 			out.IncidentTitle, out.IncidentStarted = workspaceTitle(inc.ExternalDesc), started
 		}
 
+		state := probe.OfficialDegraded
+
 		switch strings.ToUpper(inc.StatusImpact) {
 		case "SERVICE_OUTAGE":
-			out.State = worse(out.State, probe.OfficialMajor)
+			state = probe.OfficialMajor
 		case "SERVICE_DISRUPTION":
-			out.State = worse(out.State, probe.OfficialPartial)
-		default:
-			out.State = worse(out.State, probe.OfficialDegraded)
+			state = probe.OfficialPartial
 		}
+
+		out.State = worse(out.State, state)
+		notices = append(notices, inc.notice(workspaceTitle(inc.ExternalDesc), state))
 	}
+
+	out.Listed, out.Notices, out.Ended = true, probe.PackNotices(notices), probe.PackEnded(ended)
 
 	if out.IncidentTitle != "" {
 		out.Description = out.IncidentTitle
@@ -127,8 +173,18 @@ func parseGCloud(body []byte, now time.Time) (probe.OfficialState, error) {
 		wide          = map[string]bool{}
 	)
 
+	var ended []probe.Ended
+
 	for _, inc := range list {
+		if probe.TestTitle(workspaceTitle(inc.ExternalDesc)) {
+			continue
+		}
+
 		if !inc.open() {
+			if e, ok := inc.ended(gcloudTitle(inc), now); ok {
+				ended = append(ended, e)
+			}
+
 			continue
 		}
 
@@ -167,6 +223,17 @@ func parseGCloud(body []byte, now time.Time) (probe.OfficialState, error) {
 		out.IncidentImpact = marks(said)
 		out.Description = out.IncidentTitle
 	}
+
+	var notices []probe.Notice
+
+	for _, inc := range current {
+		state, title, _ := gcloudSummary([]googleIncident{inc})
+		n := inc.notice(title, state)
+		n.Name = workspaceTitle(inc.ExternalDesc)
+		notices = append(notices, n)
+	}
+
+	out.Listed, out.Notices, out.Ended = true, probe.PackNotices(notices), probe.PackEnded(ended)
 
 	if len(long) > 0 {
 		out.LongState, out.LongTitle, out.LongStarted = gcloudSummary(long)
@@ -411,7 +478,10 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 		said []string
 	)
 
-	var newest string // the id of the report that is the incident
+	var (
+		newest  string // the id of the report that is the incident
+		notices []probe.Notice
+	)
 
 	for _, it := range s.Included {
 		a := it.Attributes
@@ -423,7 +493,7 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 				down++
 			}
 		case "status_report":
-			if a.State == "" || strings.EqualFold(a.State, "resolved") {
+			if a.State == "" || strings.EqualFold(a.State, "resolved") || probe.TestTitle(a.Title) {
 				continue
 			}
 
@@ -431,6 +501,8 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 			out.IncidentImpact = marks(said)
 
 			started, _ := time.Parse(time.RFC3339, a.StartsAt)
+			notices = append(notices, betterNotice(it.ID, strings.TrimSpace(a.Title), started, a.State))
+
 			if out.IncidentTitle == "" || started.After(out.IncidentStarted) {
 				out.IncidentTitle, out.IncidentStarted = strings.TrimSpace(a.Title), started.UTC()
 				newest = it.ID
@@ -458,7 +530,24 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 		// A report the page still holds open while every part is up says
 		// nothing about the state; it is not shown as an incident.
 		out.IncidentTitle, out.IncidentStarted, out.IncidentImpact = "", time.Time{}, ""
+		notices = nil
 	}
+
+	for i := range notices {
+		for _, it := range s.Included {
+			a := it.Attributes
+			if it.Type == "status_update" && a.ReportID.String() == notices[i].ID {
+				at, _ := time.Parse(time.RFC3339, a.PublishedAt)
+				notices[i].Updates = append(notices[i].Updates, probe.Said{At: at.UTC(), Text: strings.TrimSpace(plain(a.Message))})
+			}
+		}
+
+		if notices[i].ID == "" {
+			notices[i].ID = probe.NoticeKey(notices[i].Title, notices[i].Started)
+		}
+	}
+
+	out.Listed, out.Notices = true, probe.PackNotices(notices)
 
 	if out.IncidentTitle != "" {
 		out.Description = out.IncidentTitle
@@ -477,4 +566,21 @@ func parseBetterStack(body []byte) (probe.OfficialState, error) {
 	}
 
 	return out, nil
+}
+
+// betterNotice is one open report of a Better Stack page.
+func betterNotice(id, title string, started time.Time, state string) probe.Notice {
+	n := probe.Notice{ID: id, Title: title, Status: strings.ToLower(state), Impact: markOf(state)}
+	if !started.IsZero() {
+		n.Started = started.UTC()
+	}
+
+	switch strings.ToLower(state) {
+	case "degraded":
+		n.State = probe.OfficialDegraded
+	case "downtime":
+		n.State = probe.OfficialPartial
+	}
+
+	return n
 }

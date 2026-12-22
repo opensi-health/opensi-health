@@ -86,6 +86,21 @@ func (m *Manager) HideCause(id uint64) (Incident, bool) {
 		}
 	}
 
+	// A closed one is remembered too: opened again, it keeps the cause hidden.
+	for _, set := range m.sets {
+		for _, inc := range set.closed {
+			if inc.ID == id && inc.HideCause() {
+				return clone(inc), true
+			}
+		}
+
+		for _, s := range set.tracks {
+			if s.open.ID == id && s.open.HideCause() {
+				return clone(s.open), true
+			}
+		}
+	}
+
 	return Incident{}, false
 }
 

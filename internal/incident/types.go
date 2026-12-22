@@ -102,6 +102,22 @@ type Detail struct {
 	// VendorStarted is the provider's own start time of an incident read from
 	// its page; zero when it gives none.
 	VendorStarted time.Time `json:"vendor_started_at,omitzero"`
+	// VendorID is the provider's id of the incident (probe.Notice.ID). It is
+	// "" for a measured one, and for one stored before the id was kept.
+	VendorID string `json:"vendor_id,omitempty"`
+	// Headline is the page's own headline when the incident opened, when the
+	// page had one and listed nothing else.
+	Headline string `json:"vendor_headline,omitempty"`
+	// VendorName is the provider's own name of the incident, where
+	// OfficialTitle adds to it.
+	VendorName string `json:"vendor_name,omitempty"`
+	// Periods are the earlier stretches of an incident the provider opened
+	// again after closing it, and ReopenedAt is when the latest one began.
+	Periods    []Period  `json:"periods,omitempty"`
+	ReopenedAt time.Time `json:"reopened_at,omitzero"`
+	// StillBad is set on an incident that closed while the service still had
+	// a problem: another incident of it was open, or the page said so.
+	StillBad bool `json:"still_bad,omitempty"`
 	// LongRunning is set on a long-running regional event: open for more
 	// than LongRunningAfter in named regions. It is listed, and never counts
 	// against the service: not in its status, uptime, incident counts, report
@@ -130,6 +146,9 @@ const SourceOfficial = "official"
 const (
 	DurationImpact = "impact"
 	DurationPosted = "posted"
+	// DurationRead: the page's list gave no end, so the end is our own
+	// reading: when the page no longer listed the incident.
+	DurationRead = "read"
 )
 
 // asPostedLabel follows the duration of an incident that runs from when the
@@ -207,24 +226,32 @@ func (i *Incident) Open() bool { return i.ResolvedAt.IsZero() }
 // says "recovering" for it and not "ongoing".
 func (i *Incident) Recovering() bool { return i.Open() && !i.Detail.RecoveringSince.IsZero() }
 
-// Began is when the incident began, as far as we can say. An incident we saw
-// start began at StartedAt. One that was already open when we started
-// watching, and a long-running event, began when the provider says it did;
-// known is false when it was already open and the provider gives no start.
+// Began is when the incident began, as far as we can say. One read from the
+// provider's page began when the provider says it did, where the page gives a
+// start that is not after our own reading of it; else at StartedAt. For one
+// that was already open when we started watching, and a long-running event,
+// only the provider's start will do: known is false when it was already open
+// and the page gives none.
 func (i *Incident) Began() (at time.Time, known bool) {
-	if !i.Detail.AlreadyOpen && !i.Detail.LongRunning {
+	vendor := i.Detail.VendorStarted
+
+	if i.Detail.AlreadyOpen || i.Detail.LongRunning {
+		if !vendor.IsZero() {
+			return vendor, true
+		}
+
+		if i.Detail.AlreadyOpen {
+			return time.Time{}, false
+		}
+
 		return i.StartedAt, true
 	}
 
-	if !i.Detail.VendorStarted.IsZero() {
-		return i.Detail.VendorStarted, true
+	if !vendor.IsZero() && vendor.Before(i.StartedAt) && i.FromOfficial() {
+		return vendor, true
 	}
 
-	if !i.Detail.AlreadyOpen {
-		return i.StartedAt, true
-	}
-
-	return time.Time{}, false
+	return i.StartedAt, true
 }
 
 // HasDuration reports whether there is a duration to show: whether we know
@@ -235,15 +262,11 @@ func (i *Incident) HasDuration() bool {
 	return known
 }
 
-// Duration is our own span of the incident, from StartedAt to its end or to
+// Duration is the time the incident counts (CountedSpans), to its end or to
 // now. It is never shown for one that is AlreadyOpen or LongRunning: pages
 // use ShownDuration and HasDuration.
 func (i *Incident) Duration(now time.Time) time.Duration {
-	if i.Open() {
-		return now.Sub(i.StartedAt)
-	}
-
-	return i.ResolvedAt.Sub(i.StartedAt)
+	return total(i.CountedSpans(now))
 }
 
 // hasImpact reports whether the incident carries a window of impact the
@@ -253,43 +276,47 @@ func (i *Incident) hasImpact() bool {
 }
 
 // ShownDuration is the duration the pages show: the window of impact the
-// provider stated, when there is one, and otherwise the time from Began. It
-// is zero when the start is not known (see HasDuration). Report totals and
-// uptime keep Duration, the incident's own span.
+// provider stated, when there is one, and otherwise the time from Began, the
+// time between periods left out. It is zero when the start is not known (see
+// HasDuration).
 func (i *Incident) ShownDuration(now time.Time) time.Duration {
-	at, known := i.Began()
-
-	switch {
-	case !known:
+	if !i.HasDuration() {
 		return 0
-	case !i.Open() && i.hasImpact():
-		return i.Detail.ImpactEnd.Sub(i.Detail.ImpactStart)
-	case i.Open():
-		return now.Sub(at)
 	}
 
-	return i.ResolvedAt.Sub(at)
+	if !i.Open() && i.hasImpact() && len(i.Detail.Periods) == 0 {
+		return i.Detail.ImpactEnd.Sub(i.Detail.ImpactStart)
+	}
+
+	end := i.ResolvedAt
+	if i.Open() {
+		end = now
+	}
+
+	return total(i.Detail.Periods) + end.Sub(i.periodStart())
 }
 
 // AsPosted reports whether the duration shown for a resolved incident is
 // the provider's posted-to-resolved time: one we learned of from its page
 // that states no window of impact, including those stored before the
-// source was recorded. An open incident's duration is "so far" and an
-// incident we measured has our own, so neither is.
+// source was recorded. An open incident's duration is "so far", and an
+// incident we measured, one whose end is our own reading and one of several
+// periods are not that, so none of them is.
 func (i *Incident) AsPosted() bool {
-	return !i.Open() && i.FromOfficial() && !i.hasImpact() && i.HasDuration()
+	return !i.Open() && i.FromOfficial() && !i.hasImpact() && i.HasDuration() &&
+		i.Detail.DurationSource != DurationRead && len(i.Detail.Periods) == 0
 }
 
-// DurationText is the duration the pages show, in words, followed by "(as
-// posted)" when AsPosted: "27 min (as posted)". A page that sets the label
-// apart builds it from ShownDuration and AsPosted instead. It is "" when the
-// start is not known.
+// DurationText is the duration the pages show, in words (DurationWords),
+// followed by "(as posted)" when AsPosted: "27 min (as posted)". A page that
+// sets the label apart builds it from DurationWords and AsPosted instead. It
+// is "" when the start is not known.
 func (i *Incident) DurationText(now time.Time) string {
 	if !i.HasDuration() {
 		return ""
 	}
 
-	text := Human(i.ShownDuration(now))
+	text := i.DurationWords(now)
 	if i.AsPosted() {
 		text += " " + asPostedLabel
 	}
@@ -324,4 +351,6 @@ type Event struct {
 	Kind     EventKind
 	At       time.Time
 	Incident Incident
+	// Reopened marks the update that opens a closed incident again.
+	Reopened bool
 }

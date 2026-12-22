@@ -50,12 +50,7 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 	if title != "" && hasHan(title) {
 		// We do not translate a provider's words: the row says in English
 		// what we know, and shows theirs as posted.
-		what := "degraded service"
-		if sev := strings.ToLower(inc.Severity.Label()); strings.HasSuffix(sev, "outage") {
-			what = "a " + sev
-		}
-
-		title, posted, lang = "The official "+inc.ServiceName+" status page reported "+what, cut(title, rowTitleMax), "zh"
+		title, posted, lang = "The official "+inc.ServiceName+" status page lists an incident", cut(title, rowTitleMax), "zh"
 	}
 
 	if title == "" {
@@ -64,7 +59,7 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 
 	title = cut(title, rowTitleMax)
 
-	start := inc.StartedAt.UTC()
+	start := inc.CountStart().UTC()
 
 	layout := "2 Jan 15:04 UTC"
 	if start.Year() != now.UTC().Year() {
@@ -92,7 +87,7 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 			}
 		}
 
-		l.When, l.AsPosted = start.Format(layout)+" · "+incident.Human(inc.ShownDuration(now)), inc.AsPosted()
+		l.When, l.AsPosted = start.Format(layout)+" · "+inc.DurationWords(now), inc.AsPosted()
 	}
 
 	l.Rest = " · " + severity

@@ -5,7 +5,9 @@ import (
 	"encoding/xml"
 	"html"
 	"io"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -48,15 +50,40 @@ func (i feedItem) text() string {
 	return i.Title + " " + plain(i.Description+" "+i.Summary+" "+i.Content)
 }
 
-// key ties together the updates of one incident: they share a link.
-func (i feedItem) key() string {
-	for _, k := range []string{strings.TrimSpace(i.Link.Text), i.Link.Href} {
-		if k != "" {
-			return k
-		}
+// link is the entry's link.
+func (i feedItem) link() string {
+	return firstNonEmpty(strings.TrimSpace(i.Link.Text), i.Link.Href)
+}
+
+// incidentLink is the link without the fragment that, after a path of its
+// own, names one update of the incident.
+func (i feedItem) incidentLink() string {
+	u, err := url.Parse(i.link())
+	if err != nil || strings.Trim(u.Path, "/") == "" {
+		return i.link()
 	}
 
-	return i.Title
+	u.Fragment = ""
+
+	return u.String()
+}
+
+// ownLink reports whether the entry's link is one incident's own, and not
+// the page's front that every entry points at.
+func (i feedItem) ownLink() bool {
+	u, err := url.Parse(i.link())
+
+	return err == nil && (strings.Trim(u.Path, "/") != "" || u.Fragment != "" || u.RawQuery != "")
+}
+
+// key ties together the updates of one incident: they share its link, or,
+// where the link is the page's front or there is none, its title.
+func (i feedItem) key() string {
+	if i.ownLink() {
+		return i.incidentLink()
+	}
+
+	return strings.TrimSpace(spaceRE.ReplaceAllString(i.Title, " "))
 }
 
 var feedDates = []string{
@@ -198,25 +225,94 @@ func parseFeed(body []byte, component string, now time.Time) (probe.OfficialStat
 	// month would read as maintenance today, and hide an outage under it.
 	items = begun(items, now)
 
-	operational := probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents"}
+	// An entry the page titles as a test is no incident.
+	items = slices.DeleteFunc(items, func(i feedItem) bool { return probe.TestTitle(i.Title) })
+
+	operational := probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents", Listed: true}
 
 	if len(items) == 0 {
 		return operational, nil
 	}
 
-	newest := items[0]
-	for _, it := range items[1:] {
-		if it.when().After(newest.when()) {
-			newest = it
+	// The newest entry of each incident, the newest incident first.
+	var latest []feedItem
+
+	at := map[string]int{}
+
+	for _, it := range items {
+		switch j, ok := at[it.key()]; {
+		case !ok:
+			at[it.key()] = len(latest)
+			latest = append(latest, it)
+		case it.when().After(latest[j].when()):
+			latest[j] = it
 		}
 	}
 
+	slices.SortStableFunc(latest, func(a, b feedItem) int { return b.when().Compare(a.when()) })
+
+	newest := latest[0]
+	out := operational
+	head := feedReading(items, newest, now)
+
+	var notices []probe.Notice
+
+	if head.open {
+		out = probe.OfficialState{
+			State: head.notice.State, Description: head.notice.Title, IncidentTitle: head.notice.Title,
+			IncidentStarted: head.notice.Started, IncidentImpact: head.notice.Impact, Listed: true,
+		}
+
+		if !head.maintenance {
+			out.Said = feedWords(items, newest).Pack()
+			notices = append(notices, head.notice)
+		}
+	} else if head.over {
+		// The closing entry may be the one that says what the cause was.
+		out.ClosedSaid = feedWords(items, newest).Pack()
+	}
+
+	// An earlier incident of its own link that the feed still has as being
+	// worked on is open too, whatever the newest entry is about.
+	for _, it := range latest[1:] {
+		r := feedReading(items, it, now)
+		if !r.open || r.maintenance || !it.ownLink() || !workedOnRE.MatchString(strings.ToLower(it.text())) {
+			continue
+		}
+
+		notices = append(notices, r.notice)
+
+		if severity[r.notice.State] > severity[out.State] {
+			out.State = r.notice.State
+		}
+
+		if out.IncidentTitle == "" {
+			out.IncidentTitle, out.IncidentStarted, out.Description = r.notice.Title, r.notice.Started, r.notice.Title
+			out.IncidentImpact = r.notice.Impact
+		}
+	}
+
+	out.Notices = probe.PackNotices(notices)
+
+	return out, nil
+}
+
+// workedOnRE is the words of an entry whose incident is still being worked on.
+var workedOnRE = regexp.MustCompile(`\b(investigating|identified|monitoring)\b`)
+
+type reading struct {
+	open, over, maintenance bool
+	notice                  probe.Notice
+}
+
+// feedReading is what the newest entry of one incident says of it.
+func feedReading(items []feedItem, newest feedItem, now time.Time) reading {
 	text := strings.ToLower(newest.text())
-	maintenance := newest.hasCategory("maintenance") ||
-		maintenanceRE.MatchString(strings.ToLower(newest.Title))
+	out := reading{maintenance: newest.hasCategory("maintenance") ||
+		maintenanceRE.MatchString(strings.ToLower(newest.Title))}
 
 	stale := incidentStale
-	if maintenance {
+	if out.maintenance {
 		stale = maintenanceStale
 	}
 
@@ -225,34 +321,50 @@ func parseFeed(body []byte, component string, now time.Time) (probe.OfficialStat
 		resolvedTitleRE.MatchString(strings.ToLower(newest.Title)) || resolvedBodyRE.MatchString(text)
 
 	if resolved || (!at.IsZero() && now.Sub(at) > stale) {
-		// The closing entry may be the one that says what the cause was.
-		if resolved && !maintenance && now.Sub(at) <= stale {
-			operational.ClosedSaid = feedWords(items, newest).Pack()
-		}
+		out.over = resolved && !out.maintenance && now.Sub(at) <= stale
 
-		return operational, nil
+		return out
 	}
 
+	out.open = true
+
 	// The incident began with its first update, which is the oldest entry
-	// that shares the newest one's link.
-	started := at
+	// of it. That entry's own id names the incident where its link does not.
+	started, guid := at, ""
+
+	var oldest time.Time
 
 	for _, it := range items {
-		if it.key() == newest.key() && !it.when().IsZero() && it.when().Before(started) {
-			started = it.when()
+		if it.key() != newest.key() {
+			continue
+		}
+
+		when := it.when()
+		if !when.IsZero() && when.Before(started) {
+			started = when
+		}
+
+		if id := firstNonEmpty(strings.TrimSpace(it.GUID), strings.TrimSpace(it.ID)); id != "" && (guid == "" || when.Before(oldest)) {
+			guid, oldest = id, when
 		}
 	}
 
 	title := strings.TrimSpace(spaceRE.ReplaceAllString(newest.Title, " "))
-	out := probe.OfficialState{Description: title, IncidentTitle: title, IncidentStarted: started}
-	if !maintenance {
-		out.Said = feedWords(items, newest).Pack()
+	n := probe.Notice{Title: title, Started: started, Updates: feedWords(items, newest).Updates}
+
+	switch {
+	case newest.ownLink():
+		n.ID = newest.incidentLink()
+	case guid != "":
+		n.ID = guid
+	default:
+		n.ID = probe.NoticeKey(title, started)
 	}
 
 	// The severity the page files the newest entry under is its mark.
 	for _, mark := range []string{"outage", "major outage", "major", "disruption", "partial outage", "partial", "info", "degraded", "degraded performance", "minor"} {
 		if newest.hasCategory(mark) {
-			out.IncidentImpact = markOf(mark)
+			n.Impact = markOf(mark)
 
 			break
 		}
@@ -261,21 +373,23 @@ func parseFeed(body []byte, component string, now time.Time) (probe.OfficialStat
 	// A page that files its entries under a severity is taken at its word
 	// before any keyword in the text.
 	switch {
-	case maintenance:
-		out.State = probe.OfficialMaintenance
+	case out.maintenance:
+		n.State = probe.OfficialMaintenance
 	case newest.hasCategory("outage", "major outage", "major"):
-		out.State = probe.OfficialMajor
+		n.State = probe.OfficialMajor
 	case newest.hasCategory("disruption", "partial outage", "partial"):
-		out.State = probe.OfficialPartial
+		n.State = probe.OfficialPartial
 	case newest.hasCategory("info", "degraded", "degraded performance", "minor"):
-		out.State = probe.OfficialDegraded
+		n.State = probe.OfficialDegraded
 	case partialRE.MatchString(text):
-		out.State = probe.OfficialPartial
+		n.State = probe.OfficialPartial
 	case majorRE.MatchString(text):
-		out.State = probe.OfficialMajor
+		n.State = probe.OfficialMajor
 	default:
-		out.State = probe.OfficialDegraded
+		n.State = probe.OfficialDegraded
 	}
 
-	return out, nil
+	out.notice = n
+
+	return out
 }

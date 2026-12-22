@@ -60,7 +60,7 @@ func startNote(inc *incident.Incident, day func(time.Time) string) string {
 // openSince is the line of an open incident in the admin's list.
 func openSince(inc *incident.Incident, now time.Time) string {
 	if !apartStart(inc) {
-		return "Open since " + inc.StartedAt.UTC().Format(stampLayout)
+		return "Open since " + inc.CountStart().UTC().Format(stampLayout)
 	}
 
 	return startNote(inc, func(t time.Time) string { return listDay(t, now) })
@@ -83,13 +83,26 @@ func startedLine(inc *incident.Incident) string {
 		return "started " + at.UTC().Format(stampLayout) + " · " + watched
 	}
 
-	return "started " + at.UTC().Format(stampLayout)
+	line := "started " + at.UTC().Format(stampLayout)
+	// The provider's start, and beside it when we first saw it.
+	if inc.StartedAt.Sub(at) >= time.Minute && !inc.Detail.LongRunning {
+		layout := "15:04 UTC"
+		if at.UTC().Format(fullDay) != inc.StartedAt.UTC().Format(fullDay) {
+			layout = stampLayout
+		}
+
+		line += " · we first read it at " + inc.StartedAt.UTC().Format(layout)
+	}
+
+	return line
 }
 
 // fromVendor reports whether the duration shown for inc is counted from the
 // provider's start time, and so is labelled as such.
 func fromVendor(inc *incident.Incident) bool {
-	return apartStart(inc) && !inc.Detail.VendorStarted.IsZero() &&
+	at, known := inc.Began()
+
+	return known && (apartStart(inc) || at.Before(inc.StartedAt)) &&
 		(inc.Open() || inc.Detail.DurationSource != incident.DurationImpact)
 }
 

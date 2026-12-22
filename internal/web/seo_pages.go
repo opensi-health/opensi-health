@@ -283,6 +283,7 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 	}
 
 	byMonth := map[string]*OutageMonth{}
+	spans := map[string][]incident.Period{}
 
 	var order []string
 
@@ -302,7 +303,7 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 			o.Leads++
 		}
 
-		key := inc.StartedAt.UTC().Format("2006-01")
+		key := inc.CountStart().UTC().Format("2006-01")
 		if byMonth[key] == nil {
 			byMonth[key] = &OutageMonth{Label: monthLabel(key)}
 			order = append(order, key)
@@ -313,7 +314,9 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 		if inc.Detail.AlreadyOpen {
 			byMonth[key].Already++
 		} else {
-			byMonth[key].Downtime += inc.Duration(now)
+			spans[key] = append(spans[key], inc.CountedSpans(now)...)
+			// Time two incidents share is one time.
+			byMonth[key].Downtime = incident.CoveredAll(spans[key])
 			byMonth[key].Timed++
 		}
 	}
@@ -1038,7 +1041,7 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 		var incs []*incident.Incident
 
 		for _, inc := range p.S.Incidents {
-			if inc.ServiceID == v.Def.ID && !inc.StartedAt.Before(start) && inc.StartedAt.Before(end) {
+			if at := inc.CountStart(); inc.ServiceID == v.Def.ID && !at.Before(start) && at.Before(end) {
 				incs = append(incs, inc)
 			}
 		}

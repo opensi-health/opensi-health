@@ -583,7 +583,7 @@ func (s *Server) getIncidents(raw json.RawMessage) toolResult {
 			break
 		}
 
-		if (only != "" && inc.Service != only) || (!inc.Open() && inc.StartedAt.Before(since)) {
+		if (only != "" && inc.Service != only) || (!inc.Open() && inc.CountStart().Before(since)) {
 			continue
 		}
 

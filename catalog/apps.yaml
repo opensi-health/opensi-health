@@ -135,7 +135,8 @@
   product: Fireflies.ai meeting notes
   category: app
   aliases: [fireflies-ai, firefliesai]
-  official: { format: rss, url: "https://status.fireflies.ai/rss", page: "https://status.fireflies.ai" }
+  # Its feed never says when an incident ends, and holds a "Test incident".
+  official: { format: rss, url: "https://status.fireflies.ai/rss", page: "https://status.fireflies.ai", feed_never_ends: true }
 
 - slug: writer
   name: Writer

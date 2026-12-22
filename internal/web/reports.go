@@ -285,33 +285,29 @@ func worstOf(v *engine.Service, incs []*incident.Incident, ours bool, start, end
 	if len(incs) > 0 {
 		in := map[time.Time]time.Duration{}
 
+		var spans []incident.Period
+
 		for _, inc := range incs {
-			from, to := inc.StartedAt.UTC(), inc.ResolvedAt.UTC()
-			if inc.Open() {
-				to = now.UTC()
+			// An incident is a candidate on the day it started, even when it
+			// lasted under a minute.
+			in[inc.CountStart().UTC().Truncate(24*time.Hour)] += 0
+
+			spans = append(spans, inc.CountedSpans(now)...)
+		}
+
+		for _, p := range spans {
+			from, to := p.From.UTC(), p.To.UTC()
+			if from.Before(start) {
+				from = start
 			}
 
 			if to.After(end) {
 				to = end
 			}
 
-			// An incident is a candidate on the day it started, even when it
-			// lasted under a minute.
-			in[from.Truncate(24*time.Hour)] += 0
-
 			for d := from.Truncate(24 * time.Hour); d.Before(to); d = d.Add(24 * time.Hour) {
-				a, b := from, to
-				if a.Before(d) {
-					a = d
-				}
-
-				if next := d.Add(24 * time.Hour); b.After(next) {
-					b = next
-				}
-
-				if b.After(a) {
-					in[d] += b.Sub(a)
-				}
+				// Time two incidents share is one time.
+				in[d] = incident.Covered(spans, latest(d, start), earliest(d.Add(24*time.Hour), end))
 			}
 		}
 
@@ -540,19 +536,21 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 		}
 
-		// A service has one incident at a time, so its incidents never
-		// overlap and each is counted whole.
+		// Two incidents of a service may run side by side: each is counted,
+		// and the time they share once.
+		var spans []incident.Period
+
 		var (
 			counted []*incident.Incident
 			open    *incident.Incident // the already open one that began first
 		)
 
 		for _, inc := range s.Incidents {
-			if inc.ServiceID != v.Def.ID || inc.StartedAt.Before(start) || !inc.StartedAt.Before(end) {
+			if at := inc.CountStart(); inc.ServiceID != v.Def.ID || at.Before(start) || !at.Before(end) {
 				continue
 			}
 
-			first(inc.StartedAt)
+			first(inc.CountStart())
 
 			if inc.Minor() {
 				row.Minor++
@@ -569,7 +567,8 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 
 			counted = append(counted, inc)
-			row.Downtime += inc.Duration(now)
+			spans = append(spans, inc.CountedSpans(now)...)
+			row.Downtime = incident.CoveredAll(spans)
 
 			if m := LeadMinutes(inc); m > 0 {
 				leads = append(leads, m)
@@ -1145,4 +1144,20 @@ func (w *Web) adminReload(ctx *gofr.Context) (any, error) {
 	w.Engine.Invalidate()
 
 	return response.Redirect{URL: "/admin/config?reloaded=ok"}, nil
+}
+
+func latest(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+
+	return b
+}
+
+func earliest(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+
+	return b
 }

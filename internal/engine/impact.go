@@ -2,11 +2,13 @@ package engine
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
@@ -154,14 +156,19 @@ func impactOf(s *Snapshot, links []*catalog.Link) []Upstream {
 	for _, v := range s.Services {
 		v = services[v.Def.Slug]
 
-		cause := namedBy(v.Open)
-		if s.MonitoringDegraded || cause == nil || listed[[2]string{v.Def.Slug, cause.Upstream}] || c.NameOf(cause.Upstream) == "" {
-			continue
-		}
+		for _, inc := range v.open() {
+			cause := namedBy(inc)
+			if s.MonitoringDegraded || cause == nil || listed[[2]string{v.Def.Slug, cause.Upstream}] || c.NameOf(cause.Upstream) == "" {
+				continue
+			}
 
-		row := ImpactLink{Service: v.Def.Slug, ServiceName: v.Def.Name, ServiceStatus: v.Status, Claim: ClaimUses}
-		judge(&row, v, services[cause.Upstream], cause.Upstream)
-		rows[cause.Upstream] = append(rows[cause.Upstream], row)
+			// Two of its incidents may name one provider: one row.
+			listed[[2]string{v.Def.Slug, cause.Upstream}] = true
+
+			row := ImpactLink{Service: v.Def.Slug, ServiceName: v.Def.Name, ServiceStatus: v.Status, Claim: ClaimUses}
+			judge(&row, v, services[cause.Upstream], cause.Upstream)
+			rows[cause.Upstream] = append(rows[cause.Upstream], row)
+		}
 	}
 
 	var out []Upstream
@@ -210,8 +217,13 @@ func linked(v *Service) *Service {
 		out.Status = v.Measured
 	}
 
-	if v.Open != nil && v.Open.FromOfficial() {
-		out.Open = nil
+	// Only an incident our own calls opened is of it.
+	out.Open, out.AlsoOpen = nil, nil
+
+	for _, inc := range v.open() {
+		if !inc.FromOfficial() {
+			out.Open = inc
+		}
 	}
 
 	return &out
@@ -226,6 +238,15 @@ func (s *Snapshot) Linked(slug string) *Service {
 	return nil
 }
 
+// open are all the open incidents of the service, the one shown first.
+func (v *Service) open() []*incident.Incident {
+	if v.Open == nil {
+		return nil
+	}
+
+	return append([]*incident.Incident{v.Open}, v.AlsoOpen...)
+}
+
 // namedBy is the cause an open incident's page names, unless it was hidden.
 func namedBy(inc *incident.Incident) *incident.Cause {
 	if inc == nil || inc.Detail.Cause == nil || inc.Detail.Cause.Hidden {
@@ -237,41 +258,45 @@ func namedBy(inc *incident.Incident) *incident.Cause {
 
 // judge says what may be said of a service that uses a provider. up is nil
 // for a supplier. Unless the service's own page names the provider as the
-// cause, nothing of its incident is carried: only that both ends report one.
+// cause, nothing of its incident is carried.
 func judge(row *ImpactLink, v, up *Service, slug string) {
-	inc := v.Open
-	if inc == nil {
-		return
+	for _, inc := range v.open() {
+		if up == nil {
+			break
+		}
+
+		for _, x := range up.open() {
+			row.SameIncident = row.SameIncident || sameIncident(v.Def, inc, up.Def, x)
+		}
 	}
 
-	var upInc *incident.Incident
-	if up != nil {
-		upInc = up.Open
-	}
-
-	if upInc != nil {
-		row.SameIncident = sameIncident(v.Def, inc, up.Def, upInc)
-	}
-
+	// The incident that names it need not be the one shown for the service.
 	// A hidden cause is shown nowhere, and nor is its sentence.
-	c := namedBy(inc)
-	if c == nil || c.Upstream != slug {
+	at := slices.IndexFunc(v.open(), func(inc *incident.Incident) bool {
+		c := namedBy(inc)
+
+		return c != nil && c.Upstream == slug
+	})
+	if at < 0 {
 		return
 	}
+
+	inc := v.open()[at]
+	c := namedBy(inc)
 
 	row.Claim = ClaimNamed
 	row.Statement = &Statement{Text: c.Sentence, URL: c.URL, At: c.At, NamesCause: true}
 	row.IncidentID = inc.ID
 	row.IncidentStartedAt, _ = inc.Began()
 
-	if upInc != nil {
-		row.UpstreamIncidentStartedAt, _ = upInc.Began()
+	if up != nil && up.Open != nil {
+		row.UpstreamIncidentStartedAt, _ = up.Open.Began()
 	}
 }
 
 // sameIncident reports whether two services read one status page and their
-// open incidents are one on it: the same title of the vendor's. A start
-// alone does not show it.
+// open incidents are one on it: the vendor's own id, or where it gives none,
+// its title. A start alone does not show it.
 func sameIncident(a *catalog.Service, x *incident.Incident, b *catalog.Service, y *incident.Incident) bool {
 	host := func(s *catalog.Service) string {
 		u, err := url.Parse(s.OfficialPage())
@@ -284,6 +309,11 @@ func sameIncident(a *catalog.Service, x *incident.Incident, b *catalog.Service, 
 
 	if h := host(a); h == "" || h != host(b) {
 		return false
+	}
+
+	// The page's own ids settle it, where it gives them to both.
+	if m, n := x.Detail.VendorID, y.Detail.VendorID; m != "" && n != "" && !probe.MadeKey(m) && !probe.MadeKey(n) {
+		return m == n
 	}
 
 	// A whole platform's title may open with the components' names.

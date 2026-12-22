@@ -104,6 +104,18 @@ type OfficialState struct {
 	Said       string
 	ClosedSaid string
 
+	// Listed is set when the page was read in a format that lists its open
+	// incidents. Notices is then all of them that count for the service,
+	// packed (see UnpackNotices), OtherNotices those of the page's other
+	// products, and Ended those the page says are over.
+	Listed       bool
+	Notices      string
+	OtherNotices string
+	Ended        string
+	// Headline is the page's own words for how it is as a whole, when it says
+	// there is a problem; "" when the page has none of its own.
+	Headline string
+
 	// Restored is set on a state rebuilt at boot from what was stored. It
 	// says nothing of other products or of long-running events: only a page
 	// read now does.

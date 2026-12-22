@@ -36,11 +36,11 @@ type prober struct {
 	d probe.Deps
 
 	mu   sync.Mutex
-	seen map[uint32]*closing // by monitor: the page's latest incident
+	seen map[uint32]map[string]*closing // by monitor and incident id
 }
 
 // New builds the prober.
-func New(d probe.Deps) probe.Prober { return &prober{d: d, seen: map[uint32]*closing{}} }
+func New(d probe.Deps) probe.Prober { return &prober{d: d, seen: map[uint32]map[string]*closing{}} }
 
 func (*prober) Kind() string { return Kind }
 
@@ -68,6 +68,7 @@ func (p *prober) Probe(ctx context.Context, m *catalog.Monitor) probe.Result {
 			state, err = parseSummaryIn(body, component, sc)
 		} else {
 			capNarrow(&state, sc)
+			narrowNotices(&state, sc)
 		}
 	}
 
@@ -75,6 +76,13 @@ func (p *prober) Probe(ctx context.Context, m *catalog.Monitor) probe.Result {
 	// of the platform it took: never read as all of it being down.
 	if err == nil && m.Whole && m.Format == "rss" {
 		state.State = atMost(state.State, probe.OfficialPartial)
+
+		list := probe.UnpackNotices(state.Notices)
+		for i := range list {
+			list[i].State = atMost(list[i].State, probe.OfficialPartial)
+		}
+
+		state.Notices = probe.PackNotices(list)
 	}
 
 	if err != nil {
@@ -84,6 +92,12 @@ func (p *prober) Probe(ctx context.Context, m *catalog.Monitor) probe.Result {
 	}
 
 	p.resolve(ctx, m, target, &state)
+
+	// A feed that never says when an incident ends would hold one open for as
+	// long as we choose to believe it: nothing is read from it.
+	if m.NoEnds {
+		state = probe.OfficialState{State: probe.OfficialUnknown, Description: "We can’t read incidents from this page: its feed never says when one ends."}
+	}
 
 	r.Official = &state
 
@@ -118,7 +132,7 @@ func parse(format string, body []byte, component string, now time.Time) (probe.O
 	case "rss":
 		return parseFeed(body, component, now)
 	case "gworkspace":
-		return parseWorkspace(body, component)
+		return parseWorkspaceAt(body, component, now)
 	case "gcloud":
 		return parseGCloud(body, now)
 	case "awshealth":

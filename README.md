@@ -367,7 +367,9 @@ Atom), `gworkspace` (Google's Workspace dashboard, with
 the whole cloud), `awshealth` (AWS Health's `/public/currentevents`) or
 `rhealth`. A `statuspage`, `incidentio` or `rss` page of a whole platform takes
 `whole: true`. A `statuspage` or `incidentio` page read whole can leave
-components out with `exclude_components: [name, ...]`. Before adding a source, read it live
+components out with `exclude_components: [name, ...]`. A feed whose entries never say when an
+incident ends takes `feed_never_ends: true`: no status and no incident are read from it, and the
+service says why. Before adding a source, read it live
 through the prober:
 
 ```sh

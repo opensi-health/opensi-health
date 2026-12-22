@@ -66,6 +66,9 @@ type view struct {
 	// and Page the service's own page on the site.
 	Slug string
 	Page string
+	// StillBad: another problem of the service was still there when this
+	// incident closed.
+	StillBad bool
 }
 
 var texts = template.Must(template.New("alerts").Parse(`
@@ -122,7 +125,7 @@ Live details: {{.URL}}
 {{end}}
 
 {{- define "resolved.subject"}}Resolved: {{.Name}}{{end}}
-{{- define "resolved.body"}}{{.Name}} has recovered.
+{{- define "resolved.body"}}{{if .StillBad}}An incident on {{.Name}} is resolved. {{.Name}} still has a problem.{{else}}{{.Name}} has recovered.{{end}}
 
 Started: {{.Started}}
 {{- if .Duration}}
@@ -369,6 +372,10 @@ func lastedText(inc *incident.Incident, now time.Time) string {
 		return Span(inc.ShownDuration(now))
 	}
 
+	if n := len(inc.Detail.Periods); n > 0 {
+		return fmt.Sprintf("%s in all, over %d periods", Span(inc.Duration(now)), n+1)
+	}
+
 	return Span(inc.Duration(now))
 }
 
@@ -384,7 +391,8 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 		Name: name, Status: inc.Current.Label(), Worst: inc.Severity.Label(), Summary: strings.TrimSpace(inc.Summary),
 		Started: startedText(inc), Duration: lastedText(inc, now),
 		Models: strings.Join(inc.Detail.Models, ", "), URL: link, Manage: baseURL + "/app/alerts",
-		Slug: inc.Current.Slug(), Page: baseURL + "/status/" + url.PathEscape(inc.Service),
+		StillBad: inc.Detail.StillBad,
+		Slug:     inc.Current.Slug(), Page: baseURL + "/status/" + url.PathEscape(inc.Service),
 	}
 
 	p := &IncidentPayload{
@@ -541,6 +549,12 @@ func alertEmail(kind string, v view) mailtpl.Email {
 		e.Preheader = "It lasted " + v.Duration + "."
 		if v.Duration == "" {
 			e.Preheader = "It has recovered."
+		}
+		// Another problem of the service is still there: it has not recovered.
+		if v.StillBad {
+			e.Chip.Slug = v.Slug
+			e.Heading = "An incident on " + v.Name + " is resolved"
+			e.Preheader = v.Name + " still has a problem."
 		}
 		e.Lead = nil
 		e.Button.Label = "See the full timeline"
