@@ -154,6 +154,24 @@ func TestI72AnUnsettledSentenceNamesNobody(t *testing.T) {
 		"Requests to Claude are failing due to an outage at Anthropic and an outage at AWS.",
 		"Requests are failing due to an outage at AWS, Cloudflare and GitHub.",
 		"Requests are failing due to an AWS outage and a Cloudflare outage.",
+		"Errors are due to an AWS outage or a Cloudflare outage.",
+		"Errors are due to an AWS outage, we suspect.",
+		"Errors are due to an AWS outage, we believe.",
+		"Errors are possibly due to an AWS outage.",
+		"Errors are due to an AWS outage, possibly.",
+		"Errors are due to an AWS outage, most likely.",
+		"Errors are due to an AWS outage, although this is not confirmed.",
+		"Errors are due to an AWS outage (not yet confirmed).",
+		"Errors are due to an AWS outage. This has not yet been confirmed.",
+		"Errors are due to an AWS outage. We haven’t confirmed it.",
+		"We initially thought this was due to an AWS outage.",
+		"Customers report that this is due to an AWS outage.",
+		"We are verifying that the errors are due to an AWS outage.",
+		"We are working to confirm the errors are due to an AWS outage.",
+		"Should errors occur due to an AWS outage, retry.",
+		"Errors due to an AWS outage would be shown here.",
+		"Neither errors nor delays are due to an AWS outage.",
+		"We doubt this is due to an AWS outage.",
 	} {
 		if got := m.Find(text, ""); got.Slug != "" {
 			t.Errorf("Find(%q) = %q, want nobody", text, got.Slug)
@@ -161,12 +179,19 @@ func TestI72AnUnsettledSentenceNamesNobody(t *testing.T) {
 	}
 
 	for text, slug := range map[string]string{
-		"Requests are failing due to an AWS outage.":                             "aws",
-		"Root cause was a Cloudflare outage.":                                    "cloudflare",
-		"Errors are due to an outage at our upstream provider, Cloudflare.":      "cloudflare",
-		"What happened? Errors are due to an AWS outage.":                        "aws",
-		"Errors are due to an AWS outage and we are waiting for AWS to recover.": "aws",
-		"Due to an ongoing AWS outage, requests to OpenAI models fail.":          "aws",
+		"Requests are failing due to an AWS outage.":                                            "aws",
+		"Root cause was a Cloudflare outage.":                                                   "cloudflare",
+		"Errors are due to an outage at our upstream provider, Cloudflare.":                     "cloudflare",
+		"Requests are failing again due to an AWS outage.":                                      "aws",
+		"We will continue to monitor as requests fail due to an AWS outage.":                    "aws",
+		"Users will see errors due to an AWS outage.":                                           "aws",
+		"Due to an ongoing Cloudflare outage, some requests are failing.":                       "cloudflare",
+		"Health checks are failing due to an AWS outage and we will post an update in an hour.": "aws",
+		"Requests are failing due to an outage at Anthropic and we are routing to AWS.":         "anthropic",
+		"Errors are due to an AWS outage. We are waiting for AWS to recover.":                   "aws",
+		"What happened? Errors are due to an AWS outage.":                                       "aws",
+		"Errors are due to an AWS outage and we are waiting for AWS to recover.":                "aws",
+		"Due to an ongoing AWS outage, requests to OpenAI models fail.":                         "aws",
 	} {
 		if got := m.Find(text, ""); got.Slug != slug {
 			t.Errorf("Find(%q) = %q, want %q", text, got.Slug, slug)

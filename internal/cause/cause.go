@@ -37,11 +37,14 @@ var (
 	// What the clause before a match must not say.
 	negated = regexp.MustCompile(`(?i)\b(?:not|no|never|without|unrelated|ruled? out|rather than|nothing|unlike)\b|n't\b|n’t\b`)
 	hedged  = regexp.MustCompile(`(?i)\b(?:may|might|could|possibl[ey]|potential(?:ly)?|likely|appears?|seems?|suspect\w*|believ\w*|think|reports? of|investigating (?:whether|if)|if|mistaken|assumed)\b`)
-	// A question, a plan, a condition or a first guess. Only a cause is dropped
-	// for these: a denial that says "initially" still denies.
-	unsettled = regexp.MustCompile(`(?i)\b(?:whether|would|will|should|in the event of|in case of|initially|originally|at first|first thought|unclear|checking)\b`)
-	// The guess taken back after it is made.
-	takenBack = regexp.MustCompile(`(?i)\b(?:(?:initially|originally|first) (?:thought|attributed|reported|assumed|suspected)|at first|now know|turned out|whether|unclear)\b`)
+	// A question, a plan, a condition, a first guess or somebody else's word.
+	// Only a cause is dropped for these: a denial that says "initially" still
+	// denies.
+	unsettled = regexp.MustCompile(`(?i)\b(?:whether|would|should|in the event of|in case of|initially|originally|at first|first (?:thought|attributed)|unclear|unconfirmed|checking|verifying|(?:working|trying|waiting) to confirm|report(?:s|ed|ing)? that|according to (?:users|customers|reports)|doubt\w*|hardly|neither|contrary to|probably|presumably|perhaps|apparently|rumou?r\w*|example|test|drill)\b|\bonly\s*$`)
+	// Doubt that comes after the name.
+	doubted = regexp.MustCompile(`(?i)\b(?:suspect\w*|believ\w*|think|thought|assum\w*|unconfirmed|unverified|not (?:yet |been |yet been )?(?:confirmed|verified|certain|sure|clear)|(?:to be|awaiting|pending|waiting for) confirm\w*|would|might|possibly|probably|presumably|perhaps|apparently|it (?:seems|appears)|if so|initially|originally|at first|now know|turned out|whether|unclear)\b|, (?:most |very )?likely\b|n't (?:yet )?(?:been )?confirmed|n’t (?:yet )?(?:been )?confirmed`)
+	// The next sentence takes it back: "This is not yet confirmed."
+	retracted = regexp.MustCompile(`(?i)^(?:but |however,? )?(?:this|that|it|we|the cause)\b.*(?:\bnot (?:yet |been |yet been )?(?:confirmed|verified|certain|sure)|n['’]t (?:yet )?(?:been )?(?:confirmed|verified)|\bunconfirmed|\bsuspicion)\b`)
 	// The effect is more visitors, or work put off, not a fault.
 	side   = regexp.MustCompile(`(?i)\b(?:traffic|load|demand|surge|capacity|usage|volume|maintenance|postponed|paused|moved|migrat\w*|our own)\b`)
 	impact = regexp.MustCompile(`(?i)\b(?:unavailable|down|errors?|failing|fail|impact\w*|degraded|inaccessible|issues?)\b`)
@@ -95,8 +98,8 @@ func New(names []Name) *Matcher {
 	m.phrases[0] = regexp.MustCompile(`(?i)\b(?P<because>` + because + `) ` + fill + name + region + ` ` + trouble + `\b`)
 	m.phrases[1] = regexp.MustCompile(`(?i)\b(?P<because>` + because + `) ` + fill + trouble + ` (?:from|at|with|in) ` + our + name + region)
 
-	m.joined = regexp.MustCompile(`(?i)^(?:,? (?:and|or|&|as well as|along with|together with|plus)\b[^;:]*|, ` +
-		fill + `(?:` + trouble + ` (?:from|at|with|in) ` + our + `)?` + name + `\b[^;:]*)`)
+	m.joined = regexp.MustCompile(`(?i)^(?:,? (?:and|or|&|as well as|along with|together with|plus)|,) (?:(?:also )?` + because + ` )?` +
+		fill + `(?:` + trouble + ` (?:from|at|with|in) ` + our + `)?` + name + `\b`)
 
 	// The outright denials: "not caused by AWS", "AWS has been ruled out".
 	thing := `(?:` + trouble + `|problem|issue)`
@@ -141,8 +144,10 @@ func (m *Matcher) Find(text, self string) Match {
 
 	var got Match
 
-	for _, s := range Sentences(text) {
-		if strings.HasSuffix(strings.TrimRight(s, ` "')”’`), "?") {
+	sentences := Sentences(text)
+
+	for at, s := range sentences {
+		if strings.HasSuffix(strings.TrimRight(s, ` "')”’`), "?") || (at+1 < len(sentences) && retracted.MatchString(sentences[at+1])) {
 			continue
 		}
 
@@ -159,7 +164,7 @@ func (m *Matcher) Find(text, self string) Match {
 
 				switch {
 				case negated.MatchString(before), hedged.MatchString(before), side.MatchString(before),
-					unsettled.MatchString(before), takenBack.MatchString(after),
+					unsettled.MatchString(before), doubted.MatchString(after),
 					past.MatchString(s), afterBad.MatchString(after):
 					continue
 				case strings.EqualFold(group("because"), "following") && !impact.MatchString(before):
@@ -185,16 +190,21 @@ func (m *Matcher) Find(text, self string) Match {
 }
 
 // second says whether the words right after a match add another provider:
-// "an outage at Anthropic and an outage at AWS".
+// "an outage at Anthropic and an outage at AWS", "AWS, Cloudflare and GitHub".
 func (m *Matcher) second(after, slug, self string) bool {
-	for _, x := range m.named.FindAllStringSubmatch(m.joined.FindString(after), -1) {
-		name := x[m.named.SubexpIndex("name")]
-		if other := m.slugs[strings.ToLower(name)]; name != strings.ToLower(name) && other != slug && other != self {
+	for {
+		x := m.joined.FindStringSubmatchIndex(after)
+		if x == nil {
+			return false
+		}
+
+		n := m.joined.SubexpIndex("name")
+		if other := m.slugs[strings.ToLower(after[x[2*n]:x[2*n+1]])]; other != slug && other != self {
 			return true
 		}
-	}
 
-	return false
+		after = after[x[1]:]
+	}
 }
 
 // Denies is the sentence of the text that outright denies that the provider
