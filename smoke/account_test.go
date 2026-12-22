@@ -316,6 +316,7 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	p.goTo("/app/alerts")
 	p.submit("/app/alerts alert row: Remove", `#alerts tbody tr form button[aria-label$=`+q("for "+name)+`]`, 200)
+	p.submit("/app/alerts alert row: Remove, confirmed", `#ask button[type="submit"]`, 200)
 
 	if p.landed() != "/app/alerts" || p.notice() != "Alert removed." || len(p.rows("#alerts")) != 2 {
 		failf(t, "/app/alerts Remove alert: at %s, notice %q, %d rows; want /app/alerts, \"Alert removed.\", 2 rows", p.location(), p.notice(), len(p.rows("#alerts")))
@@ -351,6 +352,7 @@ func TestFreePlanDashboard(t *testing.T) {
 	}
 
 	p.submit("/app/channels channel row: Remove", `#channels tbody tr:first-child form[action$="/delete"] button[type="submit"]`, 200)
+	p.submit("/app/channels channel row: Remove, confirmed", `#ask button[type="submit"]`, 200)
 
 	if p.landed() != "/app/channels" || p.notice() != "Channel removed." || len(p.rows("#channels")) != 0 || !strings.Contains(p.text("#channels"), "No channels yet") {
 		failf(t, "/app/channels Remove channel: at %s, notice %q, rows %q", p.location(), p.notice(), p.rows("#channels"))
@@ -659,6 +661,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	}
 
 	p.submit("/app key row: Revoke", `#keys tbody form[action$="/revoke"] button[type="submit"]`, 200)
+	p.submit("/app key row: Revoke, confirmed", `#ask button[type="submit"]`, 200)
 
 	if p.landed() != "/app/keys" || p.notice() != "API key revoked." {
 		failf(t, "/app Revoke: at %s with notice %q", p.location(), p.notice())

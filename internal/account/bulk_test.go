@@ -418,8 +418,17 @@ func TestI54RemovingMoreThanOneAsksFirst(t *testing.T) {
 		t.Errorf("more than five names, or something was done: %d rules", len(r.alerts.rules))
 	}
 
-	// One is removed at once.
-	out, err = r.bulk("page=2&q=service", url.Values{"action": {"remove"}, "id": {"3"}})
+	// One is asked about too, and goes when that is confirmed.
+	out, err = r.bulk("", url.Values{"action": {"remove"}, "id": {"3"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if page := html(t, out); !strings.Contains(page, "Remove 1 alert?") || len(r.alerts.rules) != 30 {
+		t.Errorf("one alert was not asked about; %d rules left", len(r.alerts.rules))
+	}
+
+	out, err = r.bulk("page=2&q=service", url.Values{"action": {"remove"}, "id": {"3"}, "confirm": {"1"}})
 	if err != nil {
 		t.Fatal(err)
 	}

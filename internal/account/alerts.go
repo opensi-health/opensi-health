@@ -361,7 +361,7 @@ func noticeOf(q url.Values) string {
 
 // ---- many at once ----
 
-// confirmRemove is the question asked before more than one alert goes.
+// confirmRemove is the question asked before the alerts that were picked go.
 type confirmRemove struct {
 	Count, More int
 	Names       []string
@@ -421,7 +421,7 @@ func (h *Handlers) AlertBulk(ctx *gofr.Context) (any, error) {
 
 	// "All matching" is confirmed whatever the form says: the question
 	// carries the IDs, so that what goes is what was counted.
-	if len(picked) > 1 && (all || form.Get("confirm") != "1") {
+	if len(picked) > 0 && (all || form.Get("confirm") != "1") {
 		return h.askRemove(ctx, s, picked)
 	}
 

@@ -404,20 +404,20 @@ func (h *Handlers) Register(app *gofr.App) {
 
 	app.POST("/app/alerts", h.tracked("alert_rule_created", h.AlertAdd))
 	app.POST("/app/alerts/bulk", h.AlertBulk)
-	app.POST("/app/alerts/{id}/delete", h.tracked("alert_rule_deleted", h.AlertDelete))
+	app.POST("/app/alerts/{id}/delete", h.asks(h.askAlert(), h.tracked("alert_rule_deleted", h.AlertDelete)))
 	app.POST("/app/channels", h.tracked("alert_channel_added", h.ChannelAdd))
-	app.POST("/app/channels/{id}/delete", h.ChannelDelete)
+	app.POST("/app/channels/{id}/delete", h.asks(h.askChannel(), h.ChannelDelete))
 	app.POST("/app/channels/{id}/test", h.ChannelTest)
 	app.POST("/app/keys", h.tracked("api_key_created", h.KeyAdd))
-	app.POST("/app/keys/{id}/revoke", h.KeyRevoke)
+	app.POST("/app/keys/{id}/revoke", h.asks(h.askKey(), h.KeyRevoke))
 	app.POST("/app/probes", h.tracked("private_probe_added", h.ProbeAdd))
-	app.POST("/app/probes/{id}/delete", h.ProbeDelete)
+	app.POST("/app/probes/{id}/delete", h.asks(h.askProbe(), h.ProbeDelete))
 	app.POST("/app/checks", h.tracked("reported_check_added", h.CheckAdd))
 	app.POST(ReportPath, h.CheckReport)
 	app.POST("/app/team/invite", h.tracked("team_member_invited", h.TeamInvite))
 	app.POST("/app/team/switch", h.TeamSwitch)
-	app.POST("/app/team/remove", h.TeamRemove)
-	app.POST("/app/team/leave", h.TeamLeave)
+	app.POST("/app/team/remove", h.asks(askMember, h.TeamRemove))
+	app.POST("/app/team/leave", h.asks(askLeave, h.TeamLeave))
 	app.GET("/app/billing/checkout", h.tracked("checkout_started", h.Checkout))
 	app.POST("/app/billing/portal", h.BillingPortal)
 
@@ -1065,6 +1065,9 @@ func searchTerms(name string, other []string) string {
 	return strings.ToLower(strings.Join(append([]string{name}, other...), "|"))
 }
 
+// revokedShown is how many revoked keys the API keys page lists.
+const revokedShown = 10
+
 // pickView is one service in the alert picker. Added marks one that already
 // has a status alert.
 type pickView struct {
@@ -1421,8 +1424,20 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 	keys, err := h.Keys.List(ctx, s.TeamID)
 	note(err)
 
+	// Active keys first. The revoked ones are never deleted and have no limit,
+	// so the page shows the newest few and says how many more there are.
+	sort.SliceStable(keys, func(i, j int) bool { return keys[i].RevokedAt.IsZero() && !keys[j].RevokedAt.IsZero() })
+
 	keyViews := make([]keyView, 0, len(keys))
+	revoked := 0
+
 	for _, k := range keys {
+		if !k.RevokedAt.IsZero() {
+			if revoked++; revoked > revokedShown {
+				continue
+			}
+		}
+
 		keyViews = append(keyViews, keyView{
 			ID: k.ID, Name: k.Name, Prefix: k.Prefix, Created: day(k.CreatedAt), LastUsed: day(k.LastUsedAt),
 			Revoked: !k.RevokedAt.IsZero(),
@@ -1430,6 +1445,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 	}
 
 	data["Keys"] = keyViews
+	data["KeysMore"] = max(revoked-revokedShown, 0)
 
 	members, err := h.d.Store.Members(ctx, s.TeamID)
 	note(err)

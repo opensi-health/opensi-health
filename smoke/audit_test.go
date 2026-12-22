@@ -96,6 +96,7 @@ func TestAuditLogActivity(t *testing.T) {
 
 	p.submit("/app/alerts Add alert", `#alert-form button[type="submit"]`, 200)
 	p.submit("/app/alerts alert row: Remove", `#alerts tbody tr:first-child form button[type="submit"]`, 200)
+	p.submit("/app/alerts alert row: Remove, confirmed", `#ask button[type="submit"]`, 200)
 
 	p.goTo("/app/settings?tab=team")
 	p.fill("/app invite form", "#invite-email", member)
