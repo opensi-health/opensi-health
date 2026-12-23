@@ -393,8 +393,6 @@ func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
 		}
 	}
 
-	var comparable []*engine.Service
-
 	for _, v := range s.Services {
 		// A service that is coming soon has no status to answer with: its pages
 		// answer a visitor and are not offered to a search engine (see soon).
@@ -410,9 +408,6 @@ func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
 			}
 		}
 
-		if w.ranked(v) {
-			comparable = append(comparable, v)
-		}
 	}
 
 	// Alias pages ("is chat gpt down") answer, and carry a canonical link to
@@ -433,13 +428,17 @@ func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
 	}
 
 	// A comparison is listed when a status page links to it: a pair of
-	// related services that both have figures of ours (see status). Any
-	// other pair still answers, and no page leads to it, so it is not here.
-	pairs := map[string]bool{}
+	// related services with something to set side by side (comparePair). Any
+	// other pair may still answer, and no page leads to it, so it is not here.
+	pairs, now := map[string]bool{}, w.Now().UTC()
 
-	for _, a := range comparable {
+	for _, a := range s.Services {
+		if !present(a) || noSource(a) {
+			continue
+		}
+
 		for _, r := range a.Related {
-			if b := s.Service(r.Slug); b != nil && w.ranked(b) {
+			if b := s.Service(r.Slug); b != nil && w.comparePair(s, a, b, now) {
 				if u := compareURL(s, a, b); !pairs[u] {
 					pairs[u] = true
 

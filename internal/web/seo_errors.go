@@ -39,11 +39,6 @@ var httpCodes = []ErrorCode{
 	{"504", "Gateway timeout", "A server in front of the service waited too long for the one behind it.", "Try again. A long request may need streaming or a smaller size.", true},
 }
 
-// anthropic529 is the one code outside the standard that this site states,
-// as Anthropic documents it (platform.claude.com/docs/en/api/errors, read
-// 2026-10-08: "529 - overloaded_error: The API is temporarily overloaded").
-var anthropic529 = ErrorCode{"529", "Overloaded", "Anthropic’s own code: the API is temporarily overloaded, under high traffic from all users.", "Try again with a growing pause. It is not about your account.", true}
-
 // platformCodes replaces, for a platform, the rows whose words are about a
 // model API.
 var platformCodes = map[string]ErrorCode{
@@ -63,10 +58,6 @@ func errorCodes(v *engine.Service) []ErrorCode {
 		}
 	}
 
-	if v.Def.Slug == "anthropic" {
-		out = append(out, anthropic529)
-	}
-
 	return out
 }
 
@@ -80,7 +71,9 @@ func (w *Web) errorPaths(s *engine.Snapshot) []string {
 	var out []string
 
 	for _, v := range s.Services {
-		if errorsOf(v) {
+		// The standard meanings are the same on every page: a page is
+		// offered to a search engine when it says something of its own.
+		if _, own := ownErrors[v.Def.Slug]; own && errorsOf(v) {
 			out = append(out, "/errors/"+v.Def.Slug)
 		}
 	}
@@ -130,11 +123,24 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 			answer, detail = unseenAnswer(unseen), unseenDetail(live.Def, unseen)
 		}
 		codes := errorCodes(v)
+		own, named := ownErrors[v.Def.Slug]
+		if named {
+			codes = own.Codes
+			p.Desc = name + " API error names and what they mean, from its own documentation, with a live Super Intelligence (AI) check of whether " + name + " is failing now."
+		}
 
 		// Which side a code points at, said once, in words.
 		var theirs, yours []string
 
+		seen := map[string]bool{}
+
 		for _, c := range codes {
+			if seen[c.Code] {
+				continue
+			}
+
+			seen[c.Code] = true
+
 			if c.Theirs {
 				theirs = append(theirs, c.Code)
 			} else {
@@ -145,15 +151,20 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		sides := "A code from " + list(yours) + " is about the request, the key or a limit of your account, and the same request fails again until that changes. " +
 			"A code from " + list(theirs) + " is a fault on the side of " + asked + ", and trying again later can pass."
 
-		faq := []QA{
-			{"Is it " + asked + " or my request?", sides + " Right now: " + answer + ". " + detail},
-			{"What does " + name + " error 429 mean?", codes[4].Means + " " + codes[4].Do},
-			{"What does " + name + " error 500 or 503 mean?", codes[5].Means + " " + codes[7].Means + " " + codes[7].Do},
-			{"Why do I get " + name + " error 401?", codes[1].Means + " " + codes[1].Do},
-		}
+		faq := []QA{{"Is it " + asked + " or my request?", sides + " Right now: " + answer + ". " + detail}}
 
-		if v.Def.Slug == "anthropic" {
-			faq = append(faq, QA{"What does " + name + " error 529 mean?", anthropic529.Means + " " + anthropic529.Do})
+		for _, q := range []struct {
+			ask   string
+			codes []string
+		}{
+			{"What does " + name + " error 429 mean?", []string{"429"}},
+			{"What does " + name + " error 500 or 503 mean?", []string{"500", "503"}},
+			{"Why do I get " + name + " error 401?", []string{"401"}},
+			{"What does " + name + " error 529 mean?", []string{"529"}},
+		} {
+			if a := codeAnswer(codes, named, name, q.codes); a != "" {
+				faq = append(faq, QA{q.ask, a})
+			}
 		}
 
 		p.JSONLD = append(p.JSONLD, JSONLD(faqLD(faq)))
@@ -166,12 +177,60 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		}
 
 		p.D = map[string]any{
-			"V": &shown, "Name": name, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "FAQ": faq,
+			"V": &shown, "Own": named, "From": own, "Name": name, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "FAQ": faq,
 			"Links": w.familyLinks(p.S, v, p.Now), "App": v.Def.Category.App() && !platform(v),
 		}
 
 		return "errors", p, nil
 	})
+}
+
+// codeAnswer is what the table says of the codes asked about, "" when it has
+// none of them. A provider's own words are given as its own.
+func codeAnswer(codes []ErrorCode, named bool, name string, asked []string) string {
+	var out []string
+
+	for _, want := range asked {
+		var rows []ErrorCode
+
+		for _, c := range codes {
+			if c.Code == want {
+				rows = append(rows, c)
+			}
+		}
+
+		// Several errors under one status: their names, and the table has
+		// the rest.
+		if len(rows) > 1 {
+			var names []string
+			for _, c := range rows {
+				names = append(names, "“"+c.Name+"”")
+			}
+
+			out = append(out, "Under "+want+", "+name+"’s page lists "+strings.Join(names, ", ")+". The table above gives what each one means.")
+
+			continue
+		}
+
+		for _, c := range rows {
+
+			if named {
+				out = append(out, name+" calls "+c.Code+" "+c.Name+": “"+c.Means+"”")
+			} else {
+				out = append(out, c.Means)
+			}
+
+			if c.Do != "" && c.Code != "500" {
+				if named {
+					out = append(out, "It suggests: “"+c.Do+"”")
+				} else {
+					out = append(out, c.Do)
+				}
+			}
+		}
+	}
+
+	return strings.Join(out, " ")
 }
 
 // list joins codes as a sentence does: "400, 401 or 403".

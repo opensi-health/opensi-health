@@ -28,12 +28,13 @@
 
 <section class="frame gap-3">
 <h2 class="h2">What each error code means</h2>
-<p class="m-0 text-body text-sub">{{if $d.App}}{{$name}} talks to its servers over HTTP, and an error it shows often carries one of these codes.{{else}}These are the HTTP status codes an API call can come back with.{{end}} The meaning is the one of the HTTP standard{{range $d.Codes}}{{if eq .Code "529"}}; 529 is the provider’s own{{end}}{{end}}.</p>
-<div class="table-wrap">
-<table class="table">
+{{if $d.Own}}<p class="m-0 text-body text-sub">The names, meanings and suggestions below are quoted from {{$name}}’s own page, <a href="{{$d.From.Source}}" rel="noopener nofollow">{{$d.From.Page}}</a>, as we read it on {{$d.From.Read}}. {{with $d.From.Note}}{{.}} {{end}}“Whose side” is our reading of the HTTP status.</p>
+{{else}}<p class="m-0 text-body text-sub">{{if $d.App}}{{$name}} talks to its servers over HTTP, and an error it shows often carries one of these codes.{{else}}These are the HTTP status codes an API call can come back with.{{end}} The meaning is the one of the HTTP standard.</p>
+{{end}}<div class="table-wrap">
+<table class="table table-stack">
 <thead><tr><th scope="col">Code</th><th scope="col">What it means</th><th scope="col">What to do</th><th scope="col">Whose side</th></tr></thead>
 <tbody>
-{{range $d.Codes}}<tr><td class="font-mono whitespace-nowrap">{{.Code}} <span class="text-sub">{{.Name}}</span></td><td>{{.Means}}</td><td>{{.Do}}</td><td class="whitespace-nowrap">{{if .Theirs}}Theirs{{else}}Yours{{end}}</td></tr>
+{{range $d.Codes}}<tr><td data-label="Code" class="font-mono whitespace-nowrap"><span>{{.Code}} <span class="text-sub">{{.Name}}</span></span></td><td data-label="What it means"><span class="text-left">{{.Means}}</span></td><td data-label="What to do"><span class="text-left">{{if .Do}}{{.Do}}{{else}}<span class="text-sub">No suggestion on that page</span>{{end}}</span></td><td data-label="Whose side" class="whitespace-nowrap">{{if .Theirs}}Theirs{{else}}Yours{{end}}</td></tr>
 {{end}}
 </tbody>
 </table>

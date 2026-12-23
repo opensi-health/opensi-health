@@ -17,8 +17,23 @@ func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
 		listed[p] = true
 	}
 
-	if !listed["/errors/openai"] || !listed["/errors/anthropic"] {
-		t.Fatal("the sitemap does not list the errors pages")
+	// Only a page with the provider's own error names is offered.
+	if !listed["/errors/anthropic"] {
+		t.Fatal("the sitemap does not list the Anthropic errors page")
+	}
+
+	for p := range listed {
+		if slug, ok := strings.CutPrefix(p, "/errors/"); ok {
+			if _, own := ownErrors[slug]; !own {
+				t.Errorf("the sitemap lists %s, which says nothing of its own", p)
+			}
+		}
+	}
+
+	for slug, own := range ownErrors {
+		if !strings.HasPrefix(own.Source, "https://") || own.Page == "" || own.Read == "" || len(own.Codes) == 0 {
+			t.Errorf("%s: its error names have no source, date or rows", slug)
+		}
 	}
 
 	h, params := route(w, "/errors/openai")
@@ -32,15 +47,21 @@ func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
 		t.Errorf("the title is %q", title)
 	}
 
-	for _, code := range []string{"400", "401", "403", "404", "429", "500", "502", "503", "504"} {
-		if n := strings.Count(body, `<td class="font-mono whitespace-nowrap">`+code+" "); n != 1 {
-			t.Errorf("code %s has %d rows, want 1", code, n)
+	// A provider with a table of its own shows its names and their source.
+	for _, want := range []string{"credit_balance_exhausted", "server_is_overloaded", `href="https://developers.openai.com/api/docs/guides/error-codes"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the OpenAI page lacks %q", want)
 		}
 	}
 
-	// 529 is Anthropic's own code. It is stated of Anthropic and of nobody else.
-	if strings.Contains(body, "529") {
-		t.Error("the OpenAI page states 529, which is Anthropic's code")
+	// Any other has the standard codes, one row each.
+	gh, gparams := route(w, "/errors/mistral")
+	generic := with(t, w, capsNone, gh, gparams)
+
+	for _, code := range []string{"400", "401", "403", "404", "429", "500", "502", "503", "504"} {
+		if n := strings.Count(generic, `<td data-label="Code" class="font-mono whitespace-nowrap"><span>`+code+" "); n != 1 {
+			t.Errorf("code %s has %d rows, want 1", code, n)
+		}
 	}
 
 	for _, q := range []string{"Is it OpenAI or my request?", "What does OpenAI error 429 mean?", "What does OpenAI error 500 or 503 mean?", "Why do I get OpenAI error 401?"} {
@@ -56,8 +77,16 @@ func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
 	ah, aparams := route(w, "/errors/anthropic")
 	anthropic := with(t, w, capsNone, ah, aparams)
 
-	if !strings.Contains(anthropic, `<td class="font-mono whitespace-nowrap">529 `) || !strings.Contains(anthropic, "What does Anthropic error 529 mean?") {
+	if !strings.Contains(anthropic, `<td data-label="Code" class="font-mono whitespace-nowrap"><span>529 `) || !strings.Contains(anthropic, "What does Anthropic error 529 mean?") {
 		t.Error("the Anthropic page does not explain 529")
+	}
+
+	for slug, own := range ownErrors {
+		for _, c := range own.Codes {
+			if c.Code == "" || c.Name == "" || c.Means == "" {
+				t.Errorf("%s: a row lacks its code, name or meaning: %+v", slug, c)
+			}
+		}
 	}
 
 	// The status page and the answer page lead to it.
@@ -82,7 +111,8 @@ func TestErrorsPageNeedsASourceAndOneAddress(t *testing.T) {
 			has = has || p == "/errors/"+v.Def.Slug
 		}
 
-		if want := present(v) && !noSource(v); has != want {
+		_, own := ownErrors[v.Def.Slug]
+		if want := own && present(v) && !noSource(v); has != want {
 			t.Errorf("%s: errors page listed = %v, want %v", v.Def.Slug, has, want)
 		}
 	}

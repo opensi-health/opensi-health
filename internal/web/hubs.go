@@ -27,12 +27,12 @@ var hubs = []hub{
 		"Monthly uptime and API reachability of Super Intelligence (AI) providers, from OpenSI Health's own checks."},
 	{"/latency", "Latency", "How fast each provider answers our calls.",
 		"How fast each Super Intelligence (AI) provider answers, from OpenSI Health's own calls."},
-	{"/errors", "Error codes by provider", "What an error from each provider means, and whether the provider is having a problem now.",
-		"What an error from each Super Intelligence (AI) provider means, and whether it is down now."},
+	{"/errors", "Error codes by provider", "The error names a provider gives in its own documentation, and whether the provider is having a problem now.",
+		"What a Super Intelligence (AI) provider’s own error names mean, and whether it is down now."},
 	{"/alternatives", "Alternatives", "Providers to switch to while one is down.",
 		"Alternatives to each Super Intelligence (AI) provider, ranked by OpenSI Health's measurements."},
 	{"/compare", "Comparisons", "Two related providers side by side.",
-		"Super Intelligence (AI) providers compared side by side, from OpenSI Health's measurements."},
+		"Super Intelligence (AI) providers compared side by side: our own figures, or the incidents of their official status pages."},
 }
 
 // hubLink is one row of a hub.

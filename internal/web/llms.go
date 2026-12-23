@@ -5,6 +5,7 @@ import (
 
 	"gofr.dev/pkg/gofr"
 
+	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 )
 
@@ -39,6 +40,8 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 	b.WriteString("The answers below are the readings at the moment this file was requested. A page address gives the detail: " + detail + ". " +
 		"When a check of ours and the official page do not agree, the page says so in one sentence. How each number is made is on the methodology page.\n\n")
 
+	w.llmsAPI(&b, w.page("", "", "/").Can(account.FeatureAPI))
+
 	b.WriteString("## Live status by service\n\n")
 
 	for _, v := range s.Services {
@@ -71,7 +74,6 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 
 	b.WriteString("\n## How it works\n\n")
 	b.WriteString("- [Methodology](" + w.BaseURL + "/methodology): what we check, how often, and the rule behind each status\n")
-	b.WriteString("- [API](" + w.BaseURL + "/docs/api): the same data as JSON\n")
 	b.WriteString("- [About](" + w.BaseURL + "/about): who makes this and why\n")
 
 	b.WriteString("\n## Guides\n\n")

@@ -60,7 +60,12 @@ func TestLLMSTxtListsEveryServiceWithItsAnswer(t *testing.T) {
 		t.Fatalf("the fixture lists %d services; the test proves nothing", services)
 	}
 
-	for _, m := range regexp.MustCompile(regexp.QuoteMeta(w.BaseURL)+`(/[^)\s]*)?`).FindAllStringSubmatch(body, -1) {
+	// The code samples and the MCP address are what a program calls, not
+	// pages a sitemap lists.
+	prose := regexp.MustCompile("(?s)```.*?```").ReplaceAllString(body, "")
+	prose = strings.ReplaceAll(prose, w.BaseURL+MCPPath, "")
+
+	for _, m := range regexp.MustCompile(regexp.QuoteMeta(w.BaseURL)+`(/[^)\s]*)?`).FindAllStringSubmatch(prose, -1) {
 		path := m[1]
 		if path == "" {
 			path = "/"

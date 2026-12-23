@@ -773,12 +773,12 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 		p.D.(map[string]any)["RunsOn"] = runsOn(p.S, v)
 		p.D.(map[string]any)["History"] = historyOf(p.S, v, p.Now)
 
-		// A related service gets a comparison link only when both have
-		// figures of ours, spelt the way the sitemap spells it.
+		// A related service gets a comparison link when the comparison has
+		// something to show (comparePair), spelt the way the sitemap spells it.
 		versus := map[string]string{}
 
 		for _, r := range v.Related {
-			if o := p.S.Service(r.Slug); w.ranked(v) && w.ranked(o) {
+			if o := p.S.Service(r.Slug); o != nil && w.comparePair(p.S, v, o, p.Now) {
 				versus[r.Slug] = compareURL(p.S, v, o)
 			}
 		}
@@ -2005,15 +2005,15 @@ func (w *Web) compare(ctx *gofr.Context) (any, error) {
 			return "", nil, httpx.NotFound("One of those services does not allow published comparisons.")
 		}
 
-		// A comparison sets our figures beside our figures. A service we hold
-		// no measured uptime for has nothing to set beside the other.
-		if !measured(va) || !measured(vb) {
-			return "", nil, httpx.NotFound("We don’t have measured figures for both of those services yet.")
-		}
-
-		// A few days of figures rank nothing: the page waits for more.
+		// Our figures are set beside our figures. Where one of the two has
+		// none, or only a few days of them (which rank nothing), the page
+		// compares what the official status pages reported.
 		if !w.ranked(va) || !w.ranked(vb) {
-			return "", nil, httpx.NotFound("We don’t have enough days of figures for both of those services yet.")
+			if name, page, ok := w.compareOfficial(p, va, vb); ok {
+				return name, page, nil
+			}
+
+			return "", nil, httpx.NotFound("We don’t have figures of our own, or a day of both official status pages, for those two services yet.")
 		}
 
 		// The page covers the history we hold, and says since when while
@@ -2163,8 +2163,8 @@ func (w *Web) static_(name string) gofr.Handler {
 		},
 		"docs_api": {
 			"Data API", titled("Data API"),
-			"Status, metrics, incidents and drift as JSON.",
-			"Super Intelligence (AI) status, metrics, incidents and drift as JSON, for your own dashboards and alerts. OpenAPI document included.",
+			"Status as JSON and over MCP, with no key.",
+			"Live status of Super Intelligence (AI) services as JSON and over MCP, free with no key: a request to copy and the setup for Claude Code, Cursor and VS Code.",
 		},
 	}
 
@@ -2220,6 +2220,12 @@ func (w *Web) static_(name string) gofr.Handler {
 						d["Plans"], d["Enterprise"], d["PaidSoon"] = onSale(plans), (*Plan)(nil), true
 					}
 				}
+			}
+
+			if name == "docs_api" {
+				d := p.D.(map[string]any)
+				d["Curl"], d["MCPURL"], d["Setups"] = statusCurl(w.BaseURL), w.BaseURL+MCPPath, mcpSetups(w.BaseURL)
+				d["Sample"], d["SampleOf"] = w.statusSample()
 			}
 
 			return name, p, nil
