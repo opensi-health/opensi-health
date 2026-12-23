@@ -358,9 +358,23 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 	return p, true
 }
 
-// pastOutages is what a provider's page quotes of outages from before our
-// records, each a notice naming the provider as the cause. It quotes none
-// while a service names the provider or the provider is in trouble.
+// pastNotices is the notices of outages from before our records that name a
+// provider as the cause. Whether its page is offered to search engines turns
+// on these, whatever is going on (affectedIndexed).
+func pastNotices(s *engine.Snapshot, slug string) []PastOutage {
+	var out []PastOutage
+
+	for _, x := range s.Catalog().Past {
+		if x.Uses == slug {
+			out = append(out, PastOutage{Date: dayOrRaw(x.Date), Text: x.Text, Quote: x.Quote, Source: x.Source})
+		}
+	}
+
+	return out
+}
+
+// pastOutages is what the page quotes of them this minute: none while a
+// service names the provider or the provider is in trouble.
 func pastOutages(s *engine.Snapshot, u engine.Upstream) []PastOutage {
 	v := s.Linked(u.Slug)
 	if u.IncidentID != 0 || (v != nil && v.Status.Bad()) ||
@@ -368,15 +382,7 @@ func pastOutages(s *engine.Snapshot, u engine.Upstream) []PastOutage {
 		return nil
 	}
 
-	var out []PastOutage
-
-	for _, x := range s.Catalog().Past {
-		if x.Uses == u.Slug {
-			out = append(out, PastOutage{Date: dayOrRaw(x.Date), Text: x.Text, Quote: x.Quote, Source: x.Source})
-		}
-	}
-
-	return out
+	return pastNotices(s, u.Slug)
 }
 
 // sameIncidentNote is what is noted of a link whose two ends report one

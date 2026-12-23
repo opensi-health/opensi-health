@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/engine"
-	"github.com/opensi-health/opensi-health/internal/incident"
 )
 
 // I94: a provider's page that quotes a company's notice of a past outage is
@@ -52,33 +51,42 @@ func TestI94APageThatQuotesAPastNoticeIsOfferedToSearch(t *testing.T) {
 	}
 }
 
-// The page hides the past notices while a service names the provider or it is
-// in trouble, and is then offered only for a cause we recorded.
-func TestI94APageThatHidesItsPastNoticesIsNotOfferedForThem(t *testing.T) {
-	w, _ := siteFrom(t, fixture{})
-	s := *w.Engine.Snapshot().Public()
-	s.Incidents = nil
+// The rule does not turn on the minute: while the provider is in trouble, or a
+// service names it, the page hides its past notices and is still offered, with
+// the same last change.
+func TestI94ATroubledProvidersPageStaysOffered(t *testing.T) {
+	for name, trouble := range map[string]func(u *engine.Upstream){
+		"in trouble": func(u *engine.Upstream) { u.IncidentID = 7 },
+		"named":      func(u *engine.Upstream) { u.Links[0].Claim = engine.ClaimNamed },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, _ := siteFrom(t, fixture{})
+			s := w.Engine.Snapshot().Public()
+			s.Incidents = nil
 
-	aws, _ := s.ImpactOf("aws")
-	if !affectedIndexed(&s, aws) {
-		t.Fatal("aws quotes a past notice and is not offered")
-	}
+			const path = "/affected-by/aws"
 
-	troubled := aws
-	troubled.IncidentID = 7
+			before := w.lastChanges(s, []string{path})[path]
 
-	named := aws
-	named.Links = append([]engine.ImpactLink{}, aws.Links...)
-	named.Links[0].Claim = engine.ClaimNamed
+			for i := range s.Impact() {
+				if u := &s.Impact()[i]; u.Slug == "aws" {
+					trouble(u)
+				}
+			}
 
-	for name, u := range map[string]engine.Upstream{"in trouble": troubled, "named": named} {
-		if affectedIndexed(&s, u) {
-			t.Errorf("%s: offered", name)
-		}
-	}
+			p, _ := ImpactPageOf(s, "aws", w.Now())
+			if len(p.Past) != 0 {
+				t.Fatal("the page still shows its past notices")
+			}
 
-	s.Incidents = []*incident.Incident{{ID: 1, Detail: incident.Detail{Cause: &incident.Cause{Upstream: "aws"}}}}
-	if !affectedIndexed(&s, troubled) {
-		t.Error("a recorded cause no longer offers the page")
+			aws, _ := s.ImpactOf("aws")
+			if !affectedIndexed(s, aws) || !slices.Contains(w.SitemapPaths(s), path) {
+				t.Error("the page is no longer offered")
+			}
+
+			if got := w.lastChanges(s, []string{path})[path]; got != before {
+				t.Errorf("lastmod moved from %s to %s", before, got)
+			}
+		})
 	}
 }

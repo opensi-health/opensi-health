@@ -650,7 +650,7 @@ func (w *Web) lastChanges(s *engine.Snapshot, paths []string) map[string]string 
 			out[p] = build
 			at := impactUpdated(s, seg[1], byService)
 			// A past notice the page quotes came with this build.
-			if u, ok := s.ImpactOf(seg[1]); ok && len(pastOutages(s, u)) > 0 && builtAt().After(at) {
+			if u, ok := s.ImpactOf(seg[1]); ok && len(pastNotices(s, u.Slug)) > 0 && builtAt().After(at) {
 				at = builtAt()
 			}
 
