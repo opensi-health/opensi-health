@@ -70,8 +70,8 @@ func TestEmbeddedCatalog(t *testing.T) {
 	// of that service, not a service. Claude Code is the exception with a
 	// reason: it is a component of its own on Anthropic's status page, with
 	// a state of its own, and so is Codex on OpenAI's.
-	if len(c.Services) != 213 {
-		t.Errorf("services = %d, want 213", len(c.Services))
+	if len(c.Services) != 205 {
+		t.Errorf("services = %d, want 205", len(c.Services))
 	}
 
 	perCategory := map[catalog.Category]int{}
@@ -88,8 +88,8 @@ func TestEmbeddedCatalog(t *testing.T) {
 	}
 
 	want := map[catalog.Category]int{
-		catalog.CatLLM: 16, catalog.CatGateway: 7, catalog.CatInference: 41, catalog.CatCoding: 19,
-		catalog.CatApp: 27, catalog.CatMedia: 26, catalog.CatAgents: 49, catalog.CatInfra: 28,
+		catalog.CatLLM: 16, catalog.CatGateway: 6, catalog.CatInference: 39, catalog.CatCoding: 18,
+		catalog.CatApp: 26, catalog.CatMedia: 26, catalog.CatAgents: 48, catalog.CatInfra: 26,
 	}
 
 	for cat, n := range want {

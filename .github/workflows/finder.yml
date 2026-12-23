@@ -3,22 +3,10 @@
 # Monday, 14 hours apart, because a page counts only after two good runs.
 # Nothing is merged by itself.
 #
-# Two branches, neither of them a person's to edit:
-#   finder/results         the workflow's own: data/finder/state.json,
-#                          person.csv and missing.csv and nothing else, written
-#                          over on each run. It is never a pull request, so
-#                          those files do not reach main.
-#   finder/found-<UTC time> made from main, holding the services that are ready
-#                          (catalog/zz_found.yaml only), with its pull request.
-#                          It is never written over; while such a pull request
-#                          is open, no other is made and it is left as it is.
-#                          Nor is one made when the newest such branch already
-#                          holds the same file: its pull request is opened.
-#
-# The pull request needs "Allow GitHub Actions to create and approve pull
-# requests" in the repository's Actions settings. Without it the results are
-# still on those branches and in the run's artifact. A pull request opened with
-# this token does not start ci: close and reopen it, or push to it.
+# Everything it finds is on one branch, finder/results: data/finder/state.json,
+# person.csv, missing.csv and found.yaml, the services that are ready. It is
+# written over on each run and is nobody's to edit. It opens no pull request: a
+# person compares each reading with its public page, then adds the service.
 name: finder
 
 on:
@@ -29,7 +17,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 concurrency:
   group: finder
@@ -82,47 +69,13 @@ jobs:
           cat "$RUNNER_TEMP/out/report.md" >> "$GITHUB_STEP_SUMMARY"
 
           # finder/results is made anew each time, with no parent and only
-          # these three files, from an index of its own.
+          # these four files, from an index of its own.
           index="$RUNNER_TEMP/results.index"
           rm -f "$index"
-          for f in "$RUNNER_TEMP/state.json" "$RUNNER_TEMP/out/person.csv" "$RUNNER_TEMP/out/missing.csv"; do
+          for f in "$RUNNER_TEMP/state.json" "$RUNNER_TEMP/out/person.csv" "$RUNNER_TEMP/out/missing.csv" "$RUNNER_TEMP/out/found.yaml"; do
             blob=$(git hash-object -w "$f")
             GIT_INDEX_FILE="$index" git update-index --add --cacheinfo "100644,$blob,data/finder/$(basename "$f")"
           done
           tree=$(GIT_INDEX_FILE="$index" git write-tree)
           commit=$(git commit-tree "$tree" -m "Finder: what the last run saw")
           push --force origin "$commit:refs/heads/finder/results"
-
-          if ! grep -q '^- slug' "$RUNNER_TEMP/out/found.yaml"; then
-            echo "No service is ready."
-            exit 0
-          fi
-          if ! open=$(gh pr list --state open --limit 1000 --json headRefName,isCrossRepository \
-            --jq '[.[] | select((.isCrossRepository | not) and (.headRefName | startswith("finder/found-")))] | length'); then
-            echo "::warning::Could not list the pull requests, so none was made; the reason is in the log. The run's results are on finder/results."
-            exit 0
-          fi
-          if [ "$open" != 0 ]; then
-            echo "A finder pull request is open; it is left as it is, and no other is made."
-            exit 0
-          fi
-          # The command wrote the whole file: what main had, and the new ones.
-          # The names end in the time they were made, so the last is newest.
-          heads=$(git ls-remote --heads origin 'refs/heads/finder/found-*')
-          branch=$(printf '%s\n' "$heads" | sed -n 's|^.*\trefs/heads/||p' | sort | tail -n 1)
-          if [ -n "$branch" ]; then
-            git fetch --depth=1 origin "$branch"
-            git show FETCH_HEAD:catalog/zz_found.yaml | cmp -s - "$RUNNER_TEMP/out/zz_found.yaml" || branch=""
-          fi
-          if [ -n "$branch" ]; then
-            echo "$branch already holds these services; no other branch is made."
-          else
-            branch="finder/found-$(date -u +%Y%m%d-%H%M)"
-            git checkout -b "$branch"
-            cp "$RUNNER_TEMP/out/zz_found.yaml" catalog/zz_found.yaml
-            git add catalog/zz_found.yaml
-            git commit -m "Finder: services that are ready"
-            push origin "$branch"
-          fi
-          gh pr create --base main --head "$branch" --title "Services the finder found" --body-file "$RUNNER_TEMP/out/report.md" \
-            || echo "::warning::The results are on $branch; opening the pull request failed, and the reason is in the log."

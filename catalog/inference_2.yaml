@@ -47,14 +47,6 @@
   aliases: [sarvam-ai]
   official: { format: incidentio, url: "https://status.sarvam.ai/api/v2/summary.json", page: "https://status.sarvam.ai" }
 
-- slug: nomic
-  name: Nomic
-  short: Nomic
-  product: Nomic embedding models and platform
-  category: inference
-  aliases: [nomic-ai]
-  official: { format: incidentio, url: "https://status.nomic.ai/api/v2/summary.json", page: "https://status.nomic.ai" }
-
 - slug: typesafe-ai
   name: TypeSafe AI
   short: TypeSafe AI
@@ -157,14 +149,6 @@
   aliases: [wavespeed, wavespeed-ai]
   official: { format: betterstack, url: "https://status.wavespeed.ai/index.json", page: "https://status.wavespeed.ai" }
 
-- slug: chutes
-  name: Chutes
-  short: Chutes
-  product: Chutes serverless inference
-  category: inference
-  aliases: [chutes-ai]
-  official: { format: betterstack, url: "https://status.chutes.ai/index.json", page: "https://status.chutes.ai" }
-
 - slug: relace
   name: Relace
   short: Relace
@@ -232,7 +216,7 @@
 - slug: ornn
   name: Ornn
   short: Ornn
-  product: Ornn inference
+  product: Ornn compute marketplace
   category: inference
   aliases: [ornn-ai]
   official: { format: incidentio, url: "https://status.ornn.com/api/v2/summary.json", page: "https://status.ornn.com" }

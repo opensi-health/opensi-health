@@ -8,14 +8,6 @@
   aliases: [llm-gateway, llmgateway-io]
   official: { format: betterstack, url: "https://status.llmgateway.io/index.json", page: "https://status.llmgateway.io" }
 
-- slug: respan
-  name: Respan
-  short: Respan
-  product: Respan gateway and logging
-  category: gateway
-  aliases: [respan-ai, keywords-ai]
-  official: { format: betterstack, url: "https://status.respan.ai/index.json", page: "https://status.respan.ai" }
-
 - slug: kong
   name: Kong Konnect
   short: Kong

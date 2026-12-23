@@ -32,14 +32,6 @@
   aliases: [cockroach, cockroach-labs]
   official: { format: rss, url: "https://status.cockroachlabs.cloud/history.rss", page: "https://status.cockroachlabs.cloud", whole: true }
 
-- slug: influxdb
-  name: InfluxDB Cloud
-  short: InfluxDB
-  product: InfluxDB Cloud
-  category: infra
-  aliases: [influxdata, influx]
-  official: { format: rss, url: "https://status.influxdata.com/history.rss", page: "https://status.influxdata.com", whole: true }
-
 - slug: aiven
   name: Aiven
   short: Aiven
@@ -95,14 +87,6 @@
   category: infra
   aliases: [north-flank]
   official: { format: instatus, url: "https://status.northflank.com/summary.json", page: "https://status.northflank.com" }
-
-- slug: linode
-  name: Akamai Cloud (Linode)
-  short: Linode
-  product: Akamai Cloud
-  category: infra
-  aliases: [akamai-cloud, akamai-linode]
-  official: { format: rss, url: "https://status.linode.com/history.rss", page: "https://status.linode.com", whole: true }
 
 - slug: clerk
   name: Clerk

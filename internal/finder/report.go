@@ -159,18 +159,17 @@ func (r *Report) Summary() string {
 		r.Looked, len(r.Ready), len(r.Wait), len(r.Person), len(r.Missing))
 
 	if len(r.Ready) > 0 {
-		b.WriteString("\nBefore merging, a person compares each service's reading with its public status page: " +
+		b.WriteString("\nBefore adding a service, a person compares each service's reading with its public status page: " +
 			"a feed is read by its newest entry, which may hide an open one.\n")
-		b.WriteString("\nThe ready services are offered in a pull request from a finder/found- branch; while one is open, no other is made. " +
-			"Before merging: give each a badge line in README.md and update the counts in internal/probe/kinds/all/all_test.go and smoke/terms_test.go. " +
-			"To turn one down for good, add it to data/finder/declined.csv: closing the pull request alone does not.\n\n")
+		b.WriteString("\nThe ready services are in found.yaml. To add them, put them in the catalog, give each a badge line in README.md and update the counts in internal/probe/kinds/all/all_test.go and smoke/terms_test.go. " +
+			"To turn one down for good, add it to data/finder/declined.csv.\n\n")
 	}
 
 	if len(r.Dead) > 0 {
 		fmt.Fprintf(&b, "- Sources we read that failed %d runs in a row: %s\n", DeadRuns, strings.Join(r.Dead, ", "))
 	}
 
-	b.WriteString("\nThe lists for a person, person.csv and missing.csv, are in data/finder/ on the finder/results branch.\n")
+	b.WriteString("\nThe lists for a person, found.yaml, person.csv and missing.csv, are in data/finder/ on the finder/results branch.\n")
 
 	return b.String()
 }

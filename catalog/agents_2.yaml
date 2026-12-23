@@ -24,14 +24,6 @@
   aliases: [gorgias-ai]
   official: { format: rss, url: "https://status.gorgias.com/history.rss", page: "https://status.gorgias.com" }
 
-- slug: bland
-  name: Bland AI
-  short: Bland
-  product: Bland phone agents
-  category: agents
-  aliases: [bland-ai]
-  official: { format: rss, url: "https://status.bland.ai/history.rss", page: "https://status.bland.ai", whole: true }
-
 - slug: synthflow
   name: Synthflow
   short: Synthflow
@@ -43,9 +35,9 @@
 - slug: daily
   name: Daily
   short: Daily
-  product: Daily and Pipecat Cloud
+  product: Daily
   category: agents
-  aliases: [daily-co, pipecat-cloud]
+  aliases: [daily-co]
   official: { format: rss, url: "https://status.daily.co/history.rss", page: "https://status.daily.co" }
 
 - slug: gumloop

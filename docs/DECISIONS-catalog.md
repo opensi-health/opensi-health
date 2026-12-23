@@ -317,11 +317,14 @@ monitor IDs are unchanged.
 
 ## 9. Added on 2026-12-22: a second batch
 
-110 services in `catalog/*_2.yaml`, each with its official status source only:
+102 services in `catalog/*_2.yaml`, each with its official status source only:
 no key, no model call, no website check. All of them were read on 2026-12-23
 through the site's own reader (`TestLiveCatalogSources`), and what it said was
-compared with the vendor's public status page. Three pages did not open to a
-program (Base44, Copy.ai, Glean); their sources state the page's state outright.
+compared with the vendor's public status page where that page opens to a
+program. Three do not (Base44, Copy.ai, Glean), so those were not compared;
+their sources state the page's state outright. The comparison was not complete:
+a review found that Nomic and Akamai Cloud (Linode) did not match their pages,
+and they were taken out.
 A feed has no severity of its own: it is judged by the words of its newest
 entry.
 
@@ -339,12 +342,13 @@ Voyage AI, left out in section 8, is in this batch, read from the feed of
 
 | Choice | Why |
 |--------|-----|
-| A source that is a whole platform, with many products or places, is marked `whole: true`: for example Crusoe, Nebius, Temporal and Bland (regions). | One page covers many products and places. An incident in one of them is not all of the platform being down. |
+| A source that is a whole platform, with many products or places, is marked `whole: true`: for example Crusoe, Nebius, Temporal and Fly.io. | One page covers many products and places. An incident in one of them is not all of the platform being down. |
 | Picsart is `picsart-api`, "Picsart API", and does not answer to names of the app. | Its status page covers the API and Enterprise, not the app. |
+| Mem says it covers the API only. | That is what its page lists. |
 | Workato says it covers the Americas data center only. | `status.workato.com` calls itself "Workato Americas". |
 | Lambda's entry is called Lambda Cloud. | It is the name of the product the page covers. |
-| `kafka`, `elasticsearch`, `pip`, `lightning`, `pytorch-lightning`, `particle`, `reflection`, `fly`, `pipecat`, `deepeval` and `typesafe` are not aliases. | Each is the name of a piece of software or an everyday word, not of the service watched. |
-| The finder keeps its own results on `finder/results` and offers ready services from a new `finder/found-` branch each time. | A branch that a person may edit is never written over, and the finder's state does not reach `main`. |
+| `kafka`, `elasticsearch`, `pip`, `lightning`, `pytorch-lightning`, `particle`, `reflection`, `fly`, `pipecat`, `pipecat-cloud`, `deepeval` and `typesafe` are not aliases. | Each is the name of a piece of software or an everyday word, not of the service watched. Daily's page lists no Pipecat Cloud. |
+| The finder leaves everything on the `finder/results` branch, the ready services too (`data/finder/found.yaml`), and opens no pull request. | A person adds a service, after comparing its reading with its public page. |
 | The finder leaves to a person: a title with only part of the name, a platform's page in a format without `whole` (the `whole` column of `data/finder/names.csv` marks platforms outside infra), a feed that does not read like a status feed, and a name known only from OpenRouter's list. A name in `data/finder/declined.csv` is not looked up. | Each of these would be a guess, or has been decided already. |
 
 ### In the batch, then left out
@@ -356,6 +360,11 @@ Voyage AI, left out in section 8, is in this batch, read from the feed of
 | Slack | Its feed read degraded from a notice while its page said "up and running". |
 | Elastic Cloud | Its feed's newest entry read as closed while the page listed two open incidents. |
 | MongoDB Atlas | Its feed read operational while the page still listed an open incident marked major. |
+| Nomic | Its page showed an incident open since 4 December and its summary read operational. |
+| Akamai Cloud (Linode) | Its page held a block storage incident open since 28 October that its feed no longer lists. |
+| Bland AI | Its page had an incident open since 14 December; a feed entry stops counting after 7 days without an update, so it would have read operational too early. |
+| Motion, Chutes, Respan | The parts to rely on are marked `not_monitored` on their Better Stack pages, so the page says nothing about them. |
+| npm, InfluxDB Cloud | Not close enough to AI. |
 | Kilo Code | Its feed read operational while the page said maintenance. |
 | Dodo Payments, Vultr | Their feeds carry nothing that says an incident is over. |
 | Paperspace, Confluent, NVIDIA NGC | Their feeds gave another severity than their pages: degraded and partial where the page said major, partial where it said minor. |

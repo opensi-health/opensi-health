@@ -1,1 +1,46 @@
 name,why
+# Not looked up. docs/DECISIONS-catalog.md, section 9, says more.
+Docker,its page counts an incident that names no component
+PyPI,its page covers all Python infrastructure
+Slack,its feed read degraded while its page said up and running
+Elastic Cloud,its feed hid two open incidents
+Kilo Code,its feed read operational while its page said maintenance
+Dodo Payments,its feed does not say when an incident is over
+Vultr,its feed does not say when an incident is over
+Calendly,its feed moved and was not read; assistants only connect to it
+Paperspace,its feed gave another severity than its page
+Confluent,its feed gave another severity than its page
+Confluent Cloud,as Confluent
+NVIDIA NGC,its feed gave another severity than its page
+MongoDB,its feed hid an open incident
+MongoDB Atlas,as MongoDB
+Nomic,its summary read operational while its page showed an open incident
+Akamai Cloud (Linode),its feed no longer lists an incident its page holds open
+Linode,as Akamai Cloud (Linode)
+Bland AI,an incident open for more than 7 days would read as over
+Motion,its page does not monitor its only part
+Chutes,its page does not monitor its parts
+Respan,its page does not monitor its gateway and logging
+npm,not close enough to AI
+InfluxDB Cloud,not close enough to AI
+InfluxDB,as InfluxDB Cloud
+Sentry,assistants only connect to it
+Apollo.io,assistants only connect to it
+Mixpanel,assistants only connect to it
+New Relic,assistants only connect to it
+Linear,assistants only connect to it
+Jira,assistants only connect to it
+Confluence,assistants only connect to it
+Asana,assistants only connect to it
+monday.com,assistants only connect to it
+HubSpot,assistants only connect to it
+Box,assistants only connect to it
+Dropbox,assistants only connect to it
+Webflow,assistants only connect to it
+Postman,assistants only connect to it
+Buildkite,assistants only connect to it
+Cloudinary,assistants only connect to it
+Pulumi,assistants only connect to it
+Contentful,assistants only connect to it
+Sanity,assistants only connect to it
+Plaid,assistants only connect to it

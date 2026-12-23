@@ -38,15 +38,7 @@
   product: Mem notes
   category: app
   aliases: [mem-ai]
-  official: { format: incidentio, url: "https://status.mem.ai/api/v2/summary.json", page: "https://status.mem.ai" }
-
-- slug: motion
-  name: Motion
-  short: Motion
-  product: Motion
-  category: app
-  aliases: [usemotion, motion-ai]
-  official: { format: betterstack, url: "https://status.usemotion.com/index.json", page: "https://status.usemotion.com" }
+  official: { format: incidentio, url: "https://status.mem.ai/api/v2/summary.json", page: "https://status.mem.ai", covers: "the API only" }
 
 - slug: reclaim
   name: Reclaim
