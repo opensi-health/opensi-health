@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	mathrand "math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -127,38 +128,42 @@ func (h *harness) newDB() (string, *sql.DB) {
 	return name, h.open(name)
 }
 
-// handedOut is every port freePort has returned in this test binary. The
-// kernel may give a port it just gave again once its listener is closed, and
-// a server launched with the same HTTP and metrics port answers /metrics with
-// a 404 from its HTTP side, which reads as a metric of 0.
+// handedOut is every port freePort has returned in this test binary: a server
+// launched with the same HTTP and metrics port answers /metrics with a 404
+// from its HTTP side, which reads as a metric of 0.
 var handedOut = struct {
 	sync.Mutex
 	ports map[int]bool
 }{ports: map[int]bool{}}
 
 // freePort returns a port nothing listens on and that no earlier call
-// returned. The kernel picks it from the ephemeral range, far from the
-// developer's server (8765/2765) and from the sandbox ports.
+// returned. It is below the range the kernel takes the ports of outgoing
+// connections from (32768 and up): one of those could take the port between
+// this call and the server's start. The developer's server (8765/2765) and
+// the sandbox ports (20000 to 21000) are outside it too.
 func freePort(t *testing.T) int {
 	t.Helper()
 
 	handedOut.Lock()
 	defer handedOut.Unlock()
 
-	for range 50 {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
+	for range 200 {
+		port := 21001 + mathrand.IntN(32000-21001)
+		if handedOut.ports[port] {
+			continue
 		}
 
-		port := l.Addr().(*net.TCPAddr).Port
+		// The server listens on every address, so that is what is tried.
+		l, err := net.Listen("tcp", ":"+strconv.Itoa(port))
+		if err != nil {
+			continue
+		}
+
 		l.Close()
 
-		if port != 8765 && port != 2765 && (port < 20000 || port > 21000) && !handedOut.ports[port] {
-			handedOut.ports[port] = true
+		handedOut.ports[port] = true
 
-			return port
-		}
+		return port
 	}
 
 	t.Fatal("no free port")
