@@ -10,7 +10,7 @@ import (
 // viewport and the table card it sits in, which scrolls sideways and so cuts
 // whatever leaves it. All in viewport pixels.
 type tipBox struct {
-	Text, Space, Transform   string
+	Text, Space              string
 	L, T, W, H               float64 // the tooltip
 	VW, VH                   float64 // the viewport
 	CL, CT, CR, CB           float64 // the visible part of the table card
@@ -47,12 +47,12 @@ func TestReportSourceTipIsNotClipped(t *testing.T) {
 		// One row for each tooltip the table has, and the first and the last
 		// row: the edges of the card are where a tooltip gets cut.
 		rows, err := eval[[]int](p, `(function () {
-			var seen = {}, out = [], last = 0, trs = document.querySelectorAll("main .table-wrap tbody tr");
+			var seen = {}, out = [], last = 0, trs = document.querySelectorAll("main .scroll-x tbody tr");
 			// On a phone the rows with no incident are not in the table.
 			trs.forEach(function (tr, i) { if (tr.getClientRects().length) last = i; });
 			trs.forEach(function (tr, i) {
 				if (!tr.getClientRects().length) return;
-				var tag = tr.querySelector(".tag.tip[data-tip]");
+				var tag = tr.querySelector(".tag[data-tip]");
 				if (!tag) return;
 				var tip = tag.getAttribute("data-tip");
 				if (!seen[tip] || i === last) { seen[tip] = true; out.push(i + 1); }
@@ -66,7 +66,7 @@ func TestReportSourceTipIsNotClipped(t *testing.T) {
 		tips := map[string]bool{}
 
 		for _, row := range rows {
-			sel := fmt.Sprintf("main .table-wrap tbody tr:nth-child(%d) .tag.tip", row)
+			sel := fmt.Sprintf("main .scroll-x tbody tr:nth-child(%d) .tag[data-tip]", row)
 			where := fmt.Sprintf("%s at %s, row %d", path, at.where, row)
 			after := `getComputedStyle(document.querySelector(` + q(sel) + `), "::after").content`
 
@@ -76,10 +76,11 @@ func TestReportSourceTipIsNotClipped(t *testing.T) {
 
 			box, err := eval[tipBox](p, `(function () {
 				var el = document.querySelector(`+q(sel)+`), cs = getComputedStyle(el, "::after");
-				var r = el.getBoundingClientRect(), card = el.closest(".table-wrap"), c = card.getBoundingClientRect();
+				var r = el.getBoundingClientRect(), card = el.closest(".scroll-x"), c = card.getBoundingClientRect();
 				return {
-					Text: el.getAttribute("data-tip"), Space: cs.whiteSpace, Transform: cs.transform,
-					L: r.left + el.clientLeft + parseFloat(cs.left), T: r.top + el.clientTop + parseFloat(cs.top),
+					Text: el.getAttribute("data-tip"), Space: cs.whiteSpace,
+					// The tooltip is centred on its tag by a transform.
+					L: r.left + el.clientLeft + parseFloat(cs.left) + new DOMMatrixReadOnly(cs.transform).m41, T: r.top + el.clientTop + parseFloat(cs.top),
 					W: parseFloat(cs.width), H: parseFloat(cs.height),
 					VW: document.documentElement.clientWidth, VH: window.innerHeight,
 					CL: c.left + card.clientLeft, CT: c.top + card.clientTop,
@@ -91,12 +92,6 @@ func TestReportSourceTipIsNotClipped(t *testing.T) {
 			})()`)
 			if err != nil || !(box.W > 0) || !(box.H > 0) || box.L != box.L || box.T != box.T {
 				fatalf(t, "%s: the tooltip's box could not be measured: %+v (%v)", where, box, err)
-			}
-
-			// The measurement adds the tooltip's offsets to the tag's box,
-			// which is only right while nothing transforms the tooltip.
-			if box.Transform != "none" {
-				fatalf(t, "%s: the tooltip is transformed (%s); its box is not where the test computes it", where, box.Transform)
 			}
 
 			tips[box.Text] = true
@@ -135,13 +130,13 @@ func TestReportSourceTipIsNotClipped(t *testing.T) {
 		// On a phone the table is a list: each row stacks, so the card
 		// never scrolls sideways and every column stays on screen.
 		if at.where == "390" {
-			wider, err := eval[float64](p, `(function () { var c = document.querySelector("main .table-wrap"); return c.scrollWidth - c.clientWidth; })()`)
+			wider, err := eval[float64](p, `(function () { var c = document.querySelector("main .scroll-x"); return c.scrollWidth - c.clientWidth; })()`)
 			if err != nil || wider > 0 {
 				failf(t, "%s at %s: the table is %.0fpx wider than its card (%v); want its rows stacked", path, at.where, wider, err)
 			}
 
 			if !p.is(`(function () {
-				var cell = document.querySelector('main .table-wrap tbody tr td[data-label="Worst day"]');
+				var cell = document.querySelector('main .scroll-x tbody tr td[data-l="Worst day"]');
 				var r = cell && cell.getBoundingClientRect();
 				return !!r && r.right <= document.documentElement.clientWidth && getComputedStyle(cell, "::before").content.indexOf("Worst day") >= 0;
 			})()`) {

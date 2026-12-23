@@ -431,7 +431,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 
 	p.see("/pricing", p.goTo("/pricing"), 200, "Pricing")
 
-	got := p.str(`[...document.querySelectorAll("main a.mt-auto")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
+	got := p.str(`[...document.querySelectorAll("main .plan > a")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
 	if want := "Start free=/signin | Choose Pro=/app/billing/checkout?plan=pro | Choose Pro=/app/billing/checkout?plan=pro&period=year"; got != want {
 		failf(t, "/pricing: the plan buttons are %q, want %q", got, want)
 	}
@@ -443,7 +443,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 		failf(t, "/pricing opens on %q, want the yearly price and its button", got)
 	}
 
-	if !strings.Contains(p.text(".period-pick"), "Save 27%") || !strings.Contains(p.body(), "14-day free trial") {
+	if !strings.Contains(p.text(".periods"), "Save 27%") || !strings.Contains(p.body(), "14-day free trial") {
 		failf(t, "/pricing: the switch does not say what a year saves, or the card does not name the trial")
 	}
 
@@ -456,7 +456,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	p.shot("/pricing monthly")
 
 	// The Pro card lists what works on this instance, the own calls first.
-	pro := p.str(`[...document.querySelectorAll("main span")].filter(s => s.textContent.trim() === "Pro").map(s => [...s.closest("div.rounded-3xl").querySelectorAll("li")].map(li => li.textContent.trim()).join(" | ")).join("")`)
+	pro := p.str(`[...document.querySelectorAll("main .plan h2")].filter(s => s.textContent.trim() === "Pro").map(s => [...s.closest(".plan").querySelectorAll("li")].map(li => li.textContent.trim()).join(" | ")).join("")`)
 	if !strings.Contains(pro, "5 checks of your own calls") || !strings.Contains(pro, "Alerts for unlimited services (Free: 3)") || !strings.Contains(pro, "Drift alerts") || !strings.Contains(pro, "10,000 API calls a month") {
 		failf(t, "/pricing: the Pro card reads %q", pro)
 	}
@@ -484,7 +484,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	}
 
 	p.goTo("/pricing")
-	p.see("/pricing Start free", p.clickThrough("/pricing Start free", `main a.mt-auto[href="/signin"]`), 200, "Sign in")
+	p.see("/pricing Start free", p.clickThrough("/pricing Start free", `main .plan > a[href="/signin"]`), 200, "Sign in")
 	p.clean("/pricing signed out")
 
 	// The home page leaves the plans to /pricing, and links to it.
