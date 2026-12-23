@@ -56,6 +56,7 @@ func (h *headline) description() string {
 }
 
 type incident struct {
+	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Status      string `json:"status"`
 	Impact      string `json:"impact"`
@@ -68,6 +69,7 @@ type incident struct {
 	Affected []struct {
 		Name string `json:"name"`
 	} `json:"affected_components"`
+	Updates []update `json:"incident_updates"`
 }
 
 func (i incident) open() bool {
@@ -79,14 +81,40 @@ func (i incident) open() bool {
 	return true
 }
 
+// started is when the page says the incident began: the start it gives, or
+// its first update where that is dated earlier. People type these times, and
+// a start after the first update cannot be one.
 func (i incident) started() time.Time {
+	var out time.Time
+
 	for _, s := range []string{i.StartedAt, i.CreatedAt} {
 		if t, err := time.Parse(time.RFC3339, s); err == nil {
-			return t.UTC()
+			out = t.UTC()
+
+			break
 		}
 	}
 
-	return time.Time{}
+	for _, u := range i.Updates {
+		if at := u.at(); !at.IsZero() && (out.IsZero() || at.Before(out)) {
+			out = at
+		}
+	}
+
+	return out
+}
+
+// beganAt reports whether a start read before is one the page gives for it.
+func (i incident) beganAt(at time.Time) bool {
+	near := func(t time.Time) bool { return t.Sub(at).Abs() <= sameStart }
+
+	for _, s := range []string{i.StartedAt, i.CreatedAt} {
+		if t, err := time.Parse(time.RFC3339, s); err == nil && near(t) {
+			return true
+		}
+	}
+
+	return near(i.started())
 }
 
 func (i incident) touches(component string) bool {
@@ -170,6 +198,30 @@ func (i incident) impactIn(sc scope) string {
 	}
 
 	return i.impact()
+}
+
+// notice is the incident as the list of open ones carries it.
+func (i incident) notice(sc scope, title string) probe.Notice {
+	n := probe.Notice{
+		ID: i.ID, Title: title, Started: i.started(), Impact: markOf(firstNonEmpty(i.WorstImpact, i.Impact)),
+		State: i.impactIn(sc), Parts: i.addParts(nil), Status: strings.ToLower(i.Status),
+	}
+
+	if n.ID == "" {
+		n.ID = probe.NoticeKey(i.Name, n.Started)
+	}
+
+	if title != i.Name {
+		n.Name = i.Name
+	}
+
+	n.Earlier, n.Since = i.stretches()
+
+	if sc.perModel || sc.perRoute {
+		n.Model = modelOf(i.Name)
+	}
+
+	return n
 }
 
 // onlyNarrow reports whether there is an open incident that counts and every
@@ -317,7 +369,28 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 		return !i.namesComponents() || i.touchesAny(allow)
 	}
 
-	open := append(append([]incident{}, s.Incidents...), s.Ongoing...)
+	var (
+		open       []incident
+		real, test bool // an open entry that is an incident, or a test
+	)
+
+	for _, i := range append(append([]incident{}, s.Incidents...), s.Ongoing...) {
+		// An entry the page titles as a test is no incident.
+		if probe.TestTitle(i.Name) {
+			test = test || i.open()
+
+			continue
+		}
+
+		open, real = append(open, i), real || i.open()
+	}
+
+	// A test entry puts the page's own mark on too. With no other one open
+	// and every part up, the page reports no problem.
+	if test && !real && component == "" && severity[out.State] >= severity[probe.OfficialDegraded] && allUp(s) {
+		out.State, out.Description = probe.OfficialOperational, onlyTests
+		s.Status = &headline{Indicator: "none", Description: onlyTests}
+	}
 
 	if len(allow) > 0 {
 		out.State = probe.OfficialOperational
@@ -357,19 +430,44 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 		other, ok := latestOpen(open, func(i incident) bool { return !counts(i) })
 		if ok && !excluding {
 			out.OtherTitle, out.OtherStarted, out.OtherState = other.Name, other.started(), other.impact()
+
+			var others []probe.Notice
+
+			for _, i := range open {
+				if i.open() && !counts(i) {
+					others = append(others, i.notice(scope{}, i.Name))
+				}
+			}
+
+			out.OtherNotices = probe.PackNotices(others)
 		}
 	}
 
-	var said, parts []string
+	var (
+		said, parts []string
+		notices     []probe.Notice
+	)
 
 	for _, i := range open {
 		if i.open() && counts(i) {
+			title := i.Name
+			if sc.whole {
+				title = i.titleWithComponents()
+			}
+
+			notices = append(notices, i.notice(sc, title))
 			said = append(said, firstNonEmpty(i.WorstImpact, i.Impact))
 			parts = i.addParts(parts)
 		}
 	}
 
 	out.IncidentImpact, out.IncidentParts = marks(said), strings.Join(parts, "\n")
+	out.Listed, out.Notices = true, probe.PackNotices(notices)
+
+	// The page's own headline, not one worked out here.
+	if s.Status != nil && component == "" && len(allow) == 0 && impactState(s.Status.Indicator) != probe.OfficialOperational {
+		out.Headline = strings.TrimSpace(s.Status.Description)
+	}
 
 	if latest, ok := latestOpen(open, counts); ok {
 		out.IncidentTitle, out.IncidentStarted = latest.Name, latest.started()
@@ -425,6 +523,20 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 	}
 
 	return out, nil
+}
+
+// onlyTests describes a page whose only open entries are titled as tests.
+const onlyTests = "No open incidents but a test entry"
+
+// allUp reports whether no part of the page has a problem.
+func allUp(s summary) bool {
+	for _, c := range s.Components {
+		if severity[impactState(c.Status)] >= severity[probe.OfficialDegraded] {
+			return false
+		}
+	}
+
+	return true
 }
 
 func componentState(s summary, component string) (string, bool) {
@@ -521,6 +633,9 @@ func parseInstatus(body []byte) (probe.OfficialState, error) {
 			Status string `json:"status"`
 		} `json:"page"`
 		ActiveIncidents []struct {
+			ID      string `json:"id"`
+			URL     string `json:"url"`
+			Status  string `json:"status"`
 			Name    string `json:"name"`
 			Started string `json:"started"`
 			Impact  string `json:"impact"`
@@ -548,9 +663,20 @@ func parseInstatus(body []byte) (probe.OfficialState, error) {
 		out.State, out.Description = probe.OfficialUnknown, s.Page.Status
 	}
 
-	var said []string
+	var (
+		said    []string
+		notices []probe.Notice
+	)
+
+	tests := 0
 
 	for _, inc := range s.ActiveIncidents {
+		if probe.TestTitle(inc.Name) {
+			tests++
+
+			continue
+		}
+
 		said = append(said, inc.Impact)
 		out.IncidentImpact = marks(said)
 		started, _ := time.Parse(time.RFC3339, inc.Started)
@@ -558,15 +684,43 @@ func parseInstatus(body []byte) (probe.OfficialState, error) {
 			out.IncidentTitle, out.IncidentStarted = inc.Name, started.UTC()
 		}
 
+		state := ""
+
 		switch strings.ToUpper(inc.Impact) {
 		case "MAJOROUTAGE":
-			out.State = worse(out.State, probe.OfficialMajor)
+			state = probe.OfficialMajor
 		case "PARTIALOUTAGE":
-			out.State = worse(out.State, probe.OfficialPartial)
+			state = probe.OfficialPartial
 		case "DEGRADEDPERFORMANCE":
-			out.State = worse(out.State, probe.OfficialDegraded)
+			state = probe.OfficialDegraded
 		}
+
+		if state != "" {
+			out.State = worse(out.State, state)
+		}
+
+		n := probe.Notice{
+			ID: firstNonEmpty(inc.ID, inc.URL), Title: inc.Name, Started: started.UTC(),
+			Impact: markOf(inc.Impact), State: state, Status: strings.ToLower(inc.Status),
+		}
+		if started.IsZero() {
+			n.Started = time.Time{}
+		}
+
+		if n.ID == "" {
+			n.ID = probe.NoticeKey(n.Title, n.Started)
+		}
+
+		notices = append(notices, n)
 	}
+
+	// The summary lists no parts: with only a test entry open, the page's
+	// issues are that entry's.
+	if tests > 0 && len(notices) == 0 && out.State == probe.OfficialDegraded {
+		out.State, out.Description = probe.OfficialOperational, onlyTests
+	}
+
+	out.Listed, out.Notices = true, probe.PackNotices(notices)
 
 	if out.IncidentTitle != "" {
 		out.Description = out.IncidentTitle

@@ -480,6 +480,9 @@ func funcs() template.FuncMap {
 		"measuredByUs":   measuredByUs,
 		"reachOnly":      reachOnly,
 		"reachLine":      reachLine,
+		"embedLine":      embedLine,
+		"fewNote":        fewNote,
+		"fewModelNote":   fewModelNote,
 		"reachNote":      func() string { return reachNote },
 		"reachTitle":     func() string { return reachTitle },
 		"licenceContact": func() string { return licenceContact },
@@ -538,25 +541,13 @@ func KnownDays(days []engine.Day) []engine.Day {
 	return nil
 }
 
-// FigureDays is the number of days a long-run figure covers: from the first
-// day with a figure of ours (Day.Measured) to today. A day that has only an
+// FigureDays and FigureStrip are the engine's: a day that has only an
 // incident from the provider's page has a colour on the strip but no figure,
 // so it does not lengthen the span a figure states (I33).
-func FigureDays(days []engine.Day) int { return len(FigureStrip(days)) }
+func FigureDays(days []engine.Day) int { return engine.FigureDays(days) }
 
-// FigureStrip is the days a service's strip shows beside its figures: from
-// the first day with a figure of ours to today, so that the strip and the
-// "· N days" of the figure count the same days (I40). A service with no
-// figure of ours shows the days it has a status for (KnownDays).
-func FigureStrip(days []engine.Day) []engine.Day {
-	for i, d := range days {
-		if d.Measured {
-			return days[i:]
-		}
-	}
-
-	return nil
-}
+// FigureStrip: see engine.FigureStrip.
+func FigureStrip(days []engine.Day) []engine.Day { return engine.FigureStrip(days) }
 
 // DaySpan words a number of days: "1 day", "37 days".
 func DaySpan(n int) string {

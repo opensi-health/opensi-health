@@ -84,6 +84,18 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 			status.Partial: "Partly: " + n.Name + " has a partial outage", status.Major: "Yes, " + n.Name + " is down",
 		}[v.Status]
 
+		// Without enough calls of ours, all good, the word is the page's.
+		if !working(v) && !ownSays(v) {
+			want = v.Def.OfficialOwner() + "’s status page reports " + statusNoun(v.Status)
+
+			switch {
+			case v.Status == status.Major:
+				want = "Yes, " + want
+			case v.Status.Bad():
+				want = "Partly: " + want
+			}
+		}
+
 		if want == "" {
 			t.Fatalf("%s: the fixture's %s has the status %v: the test proves nothing", path, v.Def.Slug, v.Status)
 		}

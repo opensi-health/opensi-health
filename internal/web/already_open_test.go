@@ -164,7 +164,7 @@ func TestI46AListDatesAnAlreadyOpenIncidentFromTheProvider(t *testing.T) {
 		"resolved":  {&resolved, "Started 1 Mar 2025, already open when we started watching"},
 		"long":      {&long, "Open since 1 Mar 2025"},
 	} {
-		if got := RowLine(tc.inc, now); got.When != tc.want || got.AsPosted || strings.Contains(got.Facts, "min") {
+		if got := RowLine(tc.inc, now); got.When != tc.want || got.Label != "" || strings.Contains(got.Facts, "min") {
 			t.Errorf("%s: %q, want %q", name, got.Facts, tc.want)
 		}
 	}

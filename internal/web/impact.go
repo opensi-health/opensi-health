@@ -2,7 +2,6 @@ package web
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -62,9 +61,8 @@ type ImpactPage struct {
 	Lead, Reports, LeadAfter string
 	Long                     *LongEvent
 
-	Named, Both, Also, Quiet, Above []ImpactRow
-	QuietTitle                      string
-	Past                            []PastOutage
+	Named, Uses, Above []ImpactRow
+	Past               []PastOutage
 
 	Chooser []ImpactNode
 	View    *Outage3D
@@ -94,7 +92,9 @@ func (r *ImpactRow) Line() string {
 		b.WriteString(": " + r.Part)
 	}
 
-	b.WriteString(" (" + r.StatusLabel + ")")
+	if r.StatusLabel != "" {
+		b.WriteString(" (" + r.StatusLabel + ")")
+	}
 
 	if r.Words != "" {
 		b.WriteString(". ")
@@ -116,11 +116,8 @@ func (r *ImpactRow) Line() string {
 		b.WriteString(" " + n)
 	}
 
-	switch {
-	case r.Claim == string(engine.ClaimNamed) && r.Statement != "":
+	if r.Statement != "" {
 		b.WriteString(" “" + r.Statement + "” " + r.From + ": " + r.StatementURL)
-	case r.Statement != "":
-		b.WriteString(" Its status page says: “" + r.Statement + "” " + r.StatementURL)
 	}
 
 	if r.Quote != "" {
@@ -245,19 +242,41 @@ func whenAt(at, now time.Time) string {
 	return at.Format(stampLayout)
 }
 
-// linkRow words one link. about is the slug of the end the row names, and
-// st the status shown beside it.
+// oldAfter is how old the date printed on a source may be before the words of
+// its link say what that date is.
+const oldYears = 1
+
+// linkWords is strengthWords, with the source's date when it is more than a
+// year old. A link seen in one incident already says when.
+func linkWords(l engine.ImpactLink, now time.Time) string {
+	words := strengthWords(l.Strength, l.Part)
+
+	at, err := time.Parse(time.DateOnly, l.Dated)
+	if words == "" || l.SeenIn != "" || err != nil || !at.Before(now.AddDate(-oldYears, 0, 0)) {
+		return words
+	}
+
+	return words + ", as of " + dayOrRaw(l.Dated)
+}
+
+// linkRow words one link. about is the slug of the end the row names. A
+// status stands beside it only where the service's own notice names the
+// provider: else a row would set one company's trouble beside another's.
 func linkRow(s *engine.Snapshot, upstream string, l engine.ImpactLink, about string, now time.Time) ImpactRow {
 	c := s.Catalog()
-	st := serviceStatus(s, about)
 	upName := c.NameOf(upstream)
 
 	r := ImpactRow{
 		Slug: l.Service, Upstream: upstream, Name: l.ServiceName,
 		Claim: string(l.Claim), Strength: l.Strength,
-		Label: c.NameOf(about), URL: pageOfService(s, about), Status: st.Slug(), StatusLabel: st.Label(),
-		Words: strengthWords(l.Strength, l.Part), Region: l.Region, Quote: l.Quote, Source: l.Source,
+		Label: c.NameOf(about), URL: pageOfService(s, about),
+		Words: linkWords(l, now), Region: l.Region, Quote: l.Quote, Source: l.Source,
 		According: accordingTo(l, upName),
+	}
+
+	if l.Claim == engine.ClaimNamed {
+		st := serviceStatus(s, about)
+		r.Status, r.StatusLabel = st.Slug(), st.Label()
 	}
 
 	if l.SeenIn != "" {
@@ -303,33 +322,18 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 	p := ImpactPage{Slug: u.Slug, Name: u.Name}
 	v := s.Linked(u.Slug)
 
-	// The services that have no trouble of their own stand under the spec's
-	// heading; one that has, or that we have no status of, is not said to
-	// report none.
-	p.QuietTitle = "Use " + u.Name + ", no trouble reported"
-	if s.MonitoringDegraded {
-		p.QuietTitle = "Use " + u.Name
-	}
-
 	for _, l := range u.Links {
 		r := linkRow(s, u.Slug, l, l.Service, now)
 
-		group, note := standing(s, u.Name, l, now)
-		if note != "" {
-			r.Notes = []string{note}
-		}
-
-		switch group {
-		case groupNamed:
+		if l.Claim == engine.ClaimNamed {
 			r.Part, r.Words, r.Source, r.Quote = l.Part, "", "", ""
 			p.Named = append(p.Named, r)
-		case groupBoth:
-			p.Both = append(p.Both, r)
-		case groupAlso:
-			p.Also = append(p.Also, r)
-		default:
-			p.Quiet = append(p.Quiet, r)
+
+			continue
 		}
+
+		r.Notes = sameIncidentNote(u.Name, l)
+		p.Uses = append(p.Uses, r)
 	}
 
 	// What the provider itself uses.
@@ -361,46 +365,14 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 	return p, true
 }
 
-// The lists a provider's page sorts its links into.
-const (
-	groupNamed = iota
-	groupBoth
-	groupAlso
-	groupQuiet
-)
-
-// standing is the list a link stands in right now, and what is noted of it.
-func standing(s *engine.Snapshot, upName string, l engine.ImpactLink, now time.Time) (group int, note string) {
-	switch {
-	case l.Claim == engine.ClaimNamed:
-		return groupNamed, ""
-	case l.Claim == engine.ClaimBoth:
-		return groupBoth, bothStarted(l, upName, now)
-	case s.MonitoringDegraded:
-		return groupQuiet, ""
-	case l.SameIncident:
-		return groupAlso, "Reported in the same incident, on " + upName + "’s page."
-	case l.IncidentID != 0 && !l.IncidentStartedAt.IsZero():
-		return groupAlso, "It has an open incident, begun " + whenAt(l.IncidentStartedAt, now) + "."
-	case l.IncidentID != 0:
-		return groupAlso, "It has an open incident."
-	case serviceStatus(s, l.Service) == status.NoData:
-		return groupAlso, "We have no status for it."
-	case serviceStatus(s, l.Service) != status.Operational:
-		return groupAlso, ""
+// sameIncidentNote is what is noted of a link whose two ends report one
+// incident on one status page.
+func sameIncidentNote(upName string, l engine.ImpactLink) []string {
+	if !l.SameIncident {
+		return nil
 	}
 
-	return groupQuiet, ""
-}
-
-// bothStarted gives both starts, the one that began first first.
-func bothStarted(l engine.ImpactLink, upstream string, now time.Time) string {
-	own, theirs := whenAt(l.IncidentStartedAt, now), whenAt(l.UpstreamIncidentStartedAt, now)
-	if l.IncidentStartedAt.Before(l.UpstreamIncidentStartedAt) {
-		return l.ServiceName + "’s incident began " + own + "; " + upstream + "’s began " + theirs + "."
-	}
-
-	return upstream + "’s incident began " + theirs + "; " + l.ServiceName + "’s began " + own + "."
+	return []string{"Reported in the same incident, on " + upName + "’s page."}
 }
 
 // headline is the heading and the line under it for this moment. It never
@@ -417,7 +389,12 @@ func (p *ImpactPage) headline(s *engine.Snapshot, u engine.Upstream, v *engine.S
 
 	switch n := len(p.Named); {
 	case n > 0:
-		p.Heading = name + " incident: who says it affects them"
+		// "AWS incident" is said only when the provider reports one itself.
+		p.Heading = "Who names " + name + " as the cause"
+		if trouble {
+			p.Heading = name + " incident: who names it as the cause"
+		}
+
 		p.Lead = count(n, "1 service we track says "+name+" caused its trouble.", "services we track say "+name+" caused their trouble.")
 
 		// Beside what the services say goes what the provider itself says.
@@ -430,8 +407,8 @@ func (p *ImpactPage) headline(s *engine.Snapshot, u engine.Upstream, v *engine.S
 			p.LeadAfter = ownReport(s, u, v)
 		}
 	case trouble:
-		p.Heading = name + " incident: who says it affects them"
-		p.Lead = "Nobody we track so far."
+		p.Heading = name + " incident"
+		p.Lead = "We have found no service we track that names " + name + " as the cause."
 		p.reported(u, v)
 	case u.Supplier:
 		p.Heading, p.Lead = quietHeading, unread
@@ -468,6 +445,8 @@ func ownReport(s *engine.Snapshot, u engine.Upstream, v *engine.Service) string 
 		return "We read no status page for " + u.Name + "."
 	case v == nil || !v.HasO || v.Official != status.Operational:
 		return "We can’t read " + u.Name + "’s status page right now."
+	case stillListed(v):
+		return u.Name + "’s status page " + stillOpen + "."
 	default:
 		return u.Name + " reports no broad incident right now."
 	}
@@ -550,7 +529,7 @@ func (w *Web) affectedBy(ctx *gofr.Context) (any, error) {
 // affectedDesc is the page's description, as long as a search result shows.
 func affectedDesc(name string) string {
 	ask := "Which AI services use " + name + ", in their own words, with sources."
-	during := " During an incident: who says it affects them."
+	during := " During an incident: who names it as the cause."
 	by := " Super Intelligence status by OpenSI Health."
 
 	for _, d := range []string{ask + during + by, ask + during + " Super Intelligence status.", ask + by} {
@@ -587,7 +566,7 @@ func (w *Web) affectedPaths(s *engine.Snapshot) []string {
 }
 
 // impactUpdated is the newest incident update of a provider or of a service
-// that uses it, or zero.
+// that names it as the cause, or zero.
 func impactUpdated(s *engine.Snapshot, slug string, byService map[uint32]time.Time) time.Time {
 	u, ok := s.ImpactOf(slug)
 	if !ok {
@@ -596,7 +575,9 @@ func impactUpdated(s *engine.Snapshot, slug string, byService map[uint32]time.Ti
 
 	slugs := []string{u.Slug}
 	for _, l := range u.Links {
-		slugs = append(slugs, l.Service)
+		if l.Claim == engine.ClaimNamed {
+			slugs = append(slugs, l.Service)
+		}
 	}
 
 	var newest time.Time
@@ -649,9 +630,13 @@ func runsOn(s *engine.Snapshot, v *engine.Service) RunsOn {
 				continue
 			}
 
-			st := serviceStatus(s, u.Slug)
-			out.List = append(out.List, RunsOnRow{Name: u.Name, URL: "/affected-by/" + u.Slug, Status: st.Slug(), StatusLabel: st.Label(),
-				Words: strengthWords(l.Strength, l.Part), Region: l.Region})
+			row := RunsOnRow{Name: u.Name, URL: "/affected-by/" + u.Slug, Words: linkWords(l, s.At), Region: l.Region}
+			if l.Claim == engine.ClaimNamed {
+				st := serviceStatus(s, u.Slug)
+				row.Status, row.StatusLabel = st.Slug(), st.Label()
+			}
+
+			out.List = append(out.List, row)
 
 			if l.Claim == engine.ClaimNamed && l.Statement != nil {
 				part := ""
@@ -697,19 +682,8 @@ func impactStrip(s *engine.Snapshot) *Strip {
 		return nil
 	}
 
-	incident := article(top.Name) + " " + top.Name + " incident"
-
 	return &Strip{
-		Text: count(most, "1 service says "+incident+" affects it.", "services say "+incident+" affects them."),
+		Text: count(most, "1 service names "+top.Name+" as the cause of its trouble.", "services name "+top.Name+" as the cause of their trouble."),
 		URL:  "/affected-by/" + top.Slug,
 	}
-}
-
-// article is "a" or "an" before a provider's name, as it is said aloud.
-func article(name string) string {
-	if slices.Contains([]string{"AWS", "AWS Bedrock", "xAI"}, name) || strings.ContainsRune("AEIOU", []rune(name + "x")[0]) {
-		return "an"
-	}
-
-	return "a"
 }

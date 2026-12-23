@@ -34,6 +34,7 @@ func (n *awsNumber) UnmarshalJSON(b []byte) error {
 }
 
 type awsEvent struct {
+	ARN     string     `json:"arn"`
 	Date    awsNumber  `json:"date"`
 	Region  string     `json:"region_name"`
 	Status  *awsNumber `json:"status"`
@@ -88,6 +89,7 @@ func parseAWSHealth(body []byte, now time.Time) (probe.OfficialState, error) {
 
 	var (
 		current, long []awsEvent
+		ended         []probe.Ended
 		places        = map[string]time.Time{}
 		wide          = map[string]bool{}
 	)
@@ -97,7 +99,15 @@ func parseAWSHealth(body []byte, now time.Time) (probe.OfficialState, error) {
 			return probe.OfficialState{}, errFormat
 		}
 
+		if probe.TestTitle(e.Summary) {
+			continue
+		}
+
 		if e.resolved() {
+			if x, ok := e.ended(now); ok {
+				ended = append(ended, x)
+			}
+
 			continue
 		}
 
@@ -133,6 +143,18 @@ func parseAWSHealth(body []byte, now time.Time) (probe.OfficialState, error) {
 		out.IncidentImpact = marks(said)
 	}
 
+	var notices []probe.Notice
+
+	for _, e := range current {
+		state, title, started := awsSummary([]awsEvent{e})
+		status := strconv.Itoa(int(*e.Status))
+		notices = append(notices, probe.Notice{
+			ID: e.id(), Title: title, Name: strings.TrimSpace(e.Summary), Started: started, Impact: markOf(status), State: state,
+		})
+	}
+
+	out.Listed, out.Notices, out.Ended = true, probe.PackNotices(notices), probe.PackEnded(ended)
+
 	if len(long) > 0 {
 		out.LongState, out.LongTitle, out.LongStarted = awsSummary(long)
 		out.LongRegions = longRegions(places)
@@ -143,6 +165,31 @@ func parseAWSHealth(body []byte, now time.Time) (probe.OfficialState, error) {
 	}
 
 	return out, nil
+}
+
+// id is AWS's id of the event, or else one made of what stays the same
+// through it: the service, the region and the date.
+func (e awsEvent) id() string {
+	if e.ARN != "" {
+		return e.ARN
+	}
+
+	return probe.NoticeKey(e.Service+" "+e.Region, e.started())
+}
+
+// ended is a resolved event, by the time of the log entry that resolved it.
+func (e awsEvent) ended(now time.Time) (probe.Ended, bool) {
+	l, ok := e.latest()
+	if !ok || l.Timestamp <= 0 {
+		return probe.Ended{}, false
+	}
+
+	end := time.Unix(int64(l.Timestamp), 0).UTC()
+	if now.Sub(end) > endedRecently || !end.After(e.started()) {
+		return probe.Ended{}, false
+	}
+
+	return probe.Ended{ID: e.id(), Title: e.Service + " in " + e.Region + ": " + strings.TrimSpace(e.Summary), Started: e.started(), End: end}, true
 }
 
 // started is when the event began; zero when AWS gives no date.
@@ -181,8 +228,10 @@ func awsSummary(events []awsEvent) (state, title string, started time.Time) {
 		state = probe.OfficialPartial
 	}
 
+	// The event's own summary ("Region Availability") is its title; the
+	// newest line of its log is not.
 	what := newest.Summary
-	if l, ok := newest.latest(); ok && strings.TrimSpace(l.Summary) != "" {
+	if l, ok := newest.latest(); ok && strings.TrimSpace(what) == "" {
 		what = l.Summary
 	}
 

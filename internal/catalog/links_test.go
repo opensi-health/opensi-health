@@ -110,7 +110,7 @@ func TestAnOldLinkIsNotABootErrorButIsDueAndThenLeaves(t *testing.T) {
 func TestI71EveryEmbeddedLinkHasASourceAQuoteAndACheckedDate(t *testing.T) {
 	c := embedded(t)
 
-	if len(c.Links) != 66 || len(c.Suppliers) != 1 || len(c.Past) != 3 {
+	if len(c.Links) != 45 || len(c.Suppliers) != 1 || len(c.Past) != 3 {
 		t.Fatalf("%d links, %d suppliers, %d past outages", len(c.Links), len(c.Suppliers), len(c.Past))
 	}
 
@@ -133,6 +133,45 @@ func TestI71EveryEmbeddedLinkHasASourceAQuoteAndACheckedDate(t *testing.T) {
 	} {
 		if got := c.CalledNames(slug); !slices.Equal(got, want) {
 			t.Errorf("%s is called %v, want %v", slug, got, want)
+		}
+	}
+}
+
+// Links that no source we hold backs stay out, and the words of the others
+// say no more than their quotes.
+func TestTheLinksSayNoMoreThanTheirQuotes(t *testing.T) {
+	links := map[string]*Link{}
+	for _, l := range embedded(t).Links {
+		links[l.Service+" "+l.Uses] = l
+	}
+
+	for _, pair := range []string{
+		"perplexity-api aws", "perplexity-api bedrock", "elevenlabs gemini-api", "groq google-cloud", "runpod cloudflare",
+		"runpod vercel", "openrouter google-cloud", "notion openai", "canva aws", "gamma aws", "modal aws", "groq cloudflare",
+		"huggingface aws", "openai aws", "openai azure", "openai cloudflare", "anthropic azure", "anthropic google-cloud",
+		"cursor github", "lovable supabase", "openrouter anthropic",
+	} {
+		if links[pair] != nil {
+			t.Errorf("%s is back", pair)
+		}
+	}
+
+	for pair, part := range map[string]string{
+		"assemblyai aws":              "speech to text",
+		"vercel aws":                  "Compute, CDN and Firewall",
+		"github azure":                "most of github.com",
+		"claude-code cloudflare":      "the browser check that can appear at sign-in",
+		"claude-code github":          "cloning a repository into a cloud session, and pull requests",
+		"langfuse aws":                "Langfuse Cloud",
+		"claude-code anthropic":       "Claude API requests",
+		"neon aws":                    "projects in AWS regions",
+		"supabase aws":                "the projects it hosts",
+		"vercel-ai-gateway aws":       "the gateway app itself",
+		"vercel-ai-gateway vercel":    "the gateway app itself",
+		"github-copilot google-cloud": "Gemini models",
+	} {
+		if l := links[pair]; l == nil || l.Strength != StrengthPart || l.Part != part {
+			t.Errorf("%s: %+v, want the part %q", pair, l, part)
 		}
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/status"
 )
 
 // The interest score orders the second part of the home board. It is made of
@@ -130,6 +131,10 @@ type homeBoard struct {
 	// over them. They are in neither Down nor any count of problems.
 	Long []LongEvent
 	Note string
+	// Checks says that a status here also comes from checks of ours, and
+	// Unread names the status pages we could not read, or is empty.
+	Checks bool
+	Unread string
 }
 
 // earlier is one provider on the "Had an incident today" line.
@@ -144,7 +149,13 @@ type earlier struct {
 // keep the catalog's order, so a site with no counts shows the catalog's.
 func boardFor(s *engine.Snapshot, now time.Time, week func(service uint32) engine.InterestCount) homeBoard {
 	tiles := boardOf(s, now, boardNotes(s.Incidents, now))
-	b := homeBoard{All: len(tiles), Long: longEvents(s), Note: longRule}
+	checks := false
+
+	for _, t := range tiles {
+		checks = checks || t.V.Measured != status.NoData
+	}
+
+	b := homeBoard{Checks: checks, Unread: unreadLine(s), All: len(tiles), Long: longEvents(s), Note: longRule}
 
 	var rest []tile
 
@@ -229,7 +240,26 @@ func earlierOf(incs []*incident.Incident, rest []tile, now time.Time) []earlier 
 // Sentence is what the board says in place of tiles when nothing is down.
 // The number is the hero's.
 func (b homeBoard) Sentence() string {
-	return fmt.Sprintf("Nothing is down. %d of %s %s operational.", b.All, Count(b.All, "provider", "providers"), plural(b.All, "is", "are"))
+	wide := ""
+	if len(b.Long) > 0 {
+		wide = "wide "
+	}
+
+	line := "No provider reports a " + wide + "problem. " + Count(b.All, "provider", "providers") + " listed with a status."
+	if b.Unread != "" {
+		line = fmt.Sprintf("No %sproblem in what we could read; %s.", wide, b.Unread)
+	}
+
+	return line
+}
+
+// From says where the board's statuses come from. User reports set none.
+func (b homeBoard) From() string {
+	if b.Checks {
+		return "from the providers’ own status pages, and our checks where we have them"
+	}
+
+	return "from the providers’ own status pages"
 }
 
 // DownLine counts what is down, when something is.

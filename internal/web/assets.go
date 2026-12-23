@@ -289,7 +289,12 @@ func (w *Web) shareText(s *engine.Snapshot, slug string) (title, line, label str
 		}
 	} else if t := s.Totals; t.Monitored > 0 {
 		tiles := boardOf(s, w.Now(), nil)
-		line = fmt.Sprintf("%d of %d Super Intelligence providers operational right now", len(tiles)-problems(tiles), len(tiles))
+		wide := ""
+		if len(longEvents(s)) > 0 {
+			wide = "wide "
+		}
+
+		line = fmt.Sprintf("%d of %d Super Intelligence providers with no %sproblem right now", len(tiles)-problems(tiles), len(tiles), wide)
 		if t.Worst != nil {
 			st = t.Worst.Status
 		}
@@ -405,7 +410,7 @@ func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
 		out = append(out, "/status/"+v.Def.Slug, "/is-"+v.Def.Slug+"-down")
 
 		for _, m := range v.Models {
-			if m.Status != status.NoData || m.HasUptime {
+			if m.Status != status.NoData || m.Called24h() {
 				out = append(out, "/status/"+v.Def.Slug+"/"+m.Slug)
 			}
 		}
@@ -750,7 +755,7 @@ type rssItem struct {
 
 func (w *Web) rss(ctx *gofr.Context) (any, error) {
 	return w.feed(ctx, "/rss/incidents.xml", "OpenSI Health: Super Intelligence incidents", w.BaseURL+"/incidents",
-		"Outages and slowdowns of Super Intelligence services, as measured by OpenSI Health.", nil)
+		"Outages and slowdowns of Super Intelligence services, from official status pages and our own checks.", nil)
 }
 
 // rssService is one provider's incident feed: what /rss/incidents.xml lists,
@@ -765,7 +770,7 @@ func (w *Web) rssService(ctx *gofr.Context) (any, error) {
 	name := v.Def.FullName()
 
 	return w.feed(ctx, "/rss/"+v.Def.Slug+".xml", "OpenSI Health: "+name+" incidents", w.BaseURL+"/status/"+v.Def.Slug,
-		"Outages and slowdowns of "+name+", as measured by OpenSI Health.", &v.Def.ID)
+		"Outages and slowdowns of "+name+", from its official status page and our own checks.", &v.Def.ID)
 }
 
 // feed writes the incident feed at path, of one service when only is set.
@@ -805,7 +810,7 @@ func (w *Web) feed(ctx *gofr.Context, path, title, link, desc string, only *uint
 
 		f.Channel.Items = append(f.Channel.Items, rssItem{
 			Title: row.Name + strings.TrimPrefix(incident.Title(inc), inc.ServiceName) + " (" + state + ")", Link: link, GUID: link,
-			PubDate: inc.StartedAt.UTC().Format(time.RFC1123Z), Description: Summary(inc, now),
+			PubDate: inc.CountStart().UTC().Format(time.RFC1123Z), Description: Summary(inc, now),
 		})
 	}
 

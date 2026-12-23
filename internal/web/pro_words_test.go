@@ -34,8 +34,8 @@ func TestProWordsMatchTheCard(t *testing.T) {
 		desc  string
 		trial bool
 	}{
-		{"before Pro is sold", capsMail, "OpenSI Pro, with instant alerts for every service, drift alerts and the data API, is coming soon.", false},
-		{"Pro sold", live, "Pro adds instant alerts for every service, drift alerts and the data API, with a 14-day free trial.", true},
+		{"before Pro is sold", capsMail, "OpenSI Pro, with alerts as they happen for every service we track, drift alerts and the data API, is coming soon.", false},
+		{"Pro sold", live, "Pro adds alerts as they happen for every service we track, drift alerts and the data API, with a 14-day free trial.", true},
 	} {
 		pricing := with(t, w, tc.caps, w.static_("pricing"), nil)
 

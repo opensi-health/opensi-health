@@ -139,7 +139,7 @@ func TestTheAPIPageDoesNotAnswerFromTheAppsPage(t *testing.T) {
 	}
 
 	// The app's own page answers from the app's status page.
-	if text := squeeze(fetch(t, w, "/is-gemini-down").body); !strings.Contains(text, "No, Gemini is working") {
+	if text := squeeze(fetch(t, w, "/is-gemini-down").body); !strings.Contains(text, "Google Workspace’s status page reports no problem") {
 		t.Errorf("/is-gemini-down gives no answer")
 	}
 

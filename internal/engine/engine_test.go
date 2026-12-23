@@ -690,7 +690,7 @@ func TestInvalidateRebuildsTheSlowViewInTheSameMinute(t *testing.T) {
 		t.Fatal("uptime before any history")
 	}
 
-	f.eng.History().AddMinute(m.ID, Bucket{At: f.now.Add(-time.Minute), N: 4, OK: 3})
+	f.eng.History().AddMinute(m.ID, Bucket{At: f.now.Add(-time.Minute), N: 400, OK: 300})
 
 	if f.eng.Build(f.now.Add(time.Second)).Service("quiet").HasUptime {
 		t.Fatal("the slow view was rebuilt inside the minute without being asked")

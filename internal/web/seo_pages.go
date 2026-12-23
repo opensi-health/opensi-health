@@ -230,9 +230,9 @@ type OutageLog struct {
 	Last    *incident.Incident
 	Since   string        // "6 days", "Today", or "" while one is open
 	Longest time.Duration // the longest one, as the pages show it (I36)
-	// LongestAsPosted is set when the longest one's duration runs from when
-	// the provider posted it to when it marked it resolved.
-	LongestAsPosted bool
+	// LongestLabel says where the longest one's duration comes from, "" for
+	// nothing to add (incident.DurationLabel).
+	LongestLabel string
 	// LongestSince is set when the longest one's duration is counted from
 	// the provider's start time.
 	LongestSince bool
@@ -283,6 +283,7 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 	}
 
 	byMonth := map[string]*OutageMonth{}
+	spans := map[string][]incident.Period{}
 
 	var order []string
 
@@ -295,14 +296,17 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 
 		if shown := inc.ShownDuration(now); shown > o.Longest {
 			o.Longest, o.LongestSince = shown, fromVendor(inc)
-			o.LongestAsPosted = inc.AsPosted() && !o.LongestSince
+			o.LongestLabel = inc.DurationLabel()
+			if o.LongestSince {
+				o.LongestLabel = ""
+			}
 		}
 
 		if LeadMinutes(inc) > 0 {
 			o.Leads++
 		}
 
-		key := inc.StartedAt.UTC().Format("2006-01")
+		key := inc.CountStart().UTC().Format("2006-01")
 		if byMonth[key] == nil {
 			byMonth[key] = &OutageMonth{Label: monthLabel(key)}
 			order = append(order, key)
@@ -313,7 +317,9 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 		if inc.Detail.AlreadyOpen {
 			byMonth[key].Already++
 		} else {
-			byMonth[key].Downtime += inc.Duration(now)
+			spans[key] = append(spans[key], inc.CountedSpans(now)...)
+			// Time two incidents share is one time.
+			byMonth[key].Downtime = incident.CoveredAll(spans[key])
 			byMonth[key].Timed++
 		}
 	}
@@ -441,8 +447,13 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 		} else if o.Watched {
 			// Nothing of ours to cite: the days are days of its own page.
 			p.Desc = fmt.Sprintf("%s outages: none in the %s we have watched it. %s and incident history.", name, DaySpan(o.Days), tail)
-			lede = fmt.Sprintf("No incident in the %s we have watched the official status page of %s. When one starts it is listed here with its length and how bad it got. %s",
-				DaySpan(o.Days), name, closing)
+			page := "the official status page of " + name
+			if owner := v.Def.OfficialOwner(); owner != v.Def.Name {
+				page = owner + "’s official status page for " + name
+			}
+
+			lede = fmt.Sprintf("No incident in the %s we have watched %s. When one starts it is listed here with its length and how bad it got. %s",
+				DaySpan(o.Days), page, closing)
 			lastA = fmt.Sprintf("Its official status page has reported none in the %s we have watched it.", DaySpan(o.Days))
 			countA = fmt.Sprintf("None in the %s of history we hold.", DaySpan(o.Days))
 		} else {
@@ -944,7 +955,7 @@ func (w *Web) monthRow(s *engine.Snapshot, v *engine.Service, month string, now 
 	}
 
 	for i := range rep.Rows {
-		if rep.Rows[i].Slug == v.Def.Slug && rep.Rows[i].Days >= monthDays(rep) {
+		if rep.Rows[i].Slug == v.Def.Slug && rep.Rows[i].Days >= monthDays(rep) && !rep.Rows[i].Few {
 			return rep, &rep.Rows[i]
 		}
 	}
@@ -961,7 +972,7 @@ func (w *Web) monthlyLinks(s *engine.Snapshot, rep *Report) map[string]string {
 	}
 
 	for _, row := range rep.Rows {
-		if v := s.Service(row.Slug); row.Days >= monthDays(rep) && present(v) && v.Def.Slug == row.Slug {
+		if v := s.Service(row.Slug); row.Days >= monthDays(rep) && !row.Few && present(v) && v.Def.Slug == row.Slug {
 			out[row.Slug] = "/uptime/" + row.Slug + "/" + rep.Month
 		}
 	}
@@ -1038,7 +1049,7 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 		var incs []*incident.Incident
 
 		for _, inc := range p.S.Incidents {
-			if inc.ServiceID == v.Def.ID && !inc.StartedAt.Before(start) && inc.StartedAt.Before(end) {
+			if at := inc.CountStart(); inc.ServiceID == v.Def.ID && !at.Before(start) && at.Before(end) {
 				incs = append(incs, inc)
 			}
 		}

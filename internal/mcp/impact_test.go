@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,5 +61,59 @@ func TestGetImpactUsesThePagesSentences(t *testing.T) {
 
 	if c := f.call(t, "get_impact", map[string]any{"provider": "acme"}); c.IsError || !strings.Contains(c.text(), "What Acme itself uses") {
 		t.Errorf("acme: %s", c.text())
+	}
+}
+
+// Two linked services down at once, neither naming the other: get_impact says
+// what it says when only one of them, or neither, is down.
+func TestI78GetImpactDoesNotRelateTwoServicesDownAtOnce(t *testing.T) {
+	said := func(down ...string) string {
+		f := newFixture(t)
+		f.cat.Links = []*catalog.Link{{Service: "acme", Uses: "gate", Kind: "gateway", Strength: "part", Part: "the chat",
+			Source: "https://acme.example.test/s", Quote: "Our AI chat goes through Gate.", SaidBy: "service", Checked: "2026-12-12", CheckedAt: now}}
+
+		var open []incident.Incident
+
+		for i, slug := range down {
+			open = append(open, incident.Incident{ID: uint64(i + 1), ServiceID: f.cat.Service(slug).ID, Service: slug,
+				Severity: status.Partial, Current: status.Partial, StartedAt: now.Add(-time.Minute),
+				Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Errors on " + slug}})
+		}
+
+		f.eng.LoadIncidents(open)
+		f.eng.Build(now)
+
+		if got := f.eng.Snapshot().Service("acme").Open != nil; got != slices.Contains(down, "acme") {
+			t.Fatalf("%v: acme has an open incident: %v", down, got)
+		}
+
+		out := f.call(t, "get_impact", map[string]any{"provider": "gate"})
+		b, err := json.Marshal(out.Structured)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// The provider's own report is its own; the rest is about the link.
+		var v struct {
+			Links json.RawMessage `json:"links"`
+		}
+		if err := json.Unmarshal(b, &v); err != nil {
+			t.Fatal(err)
+		}
+
+		_, rows, ok := strings.Cut(out.text(), "\nUse Gate API:\n")
+		if !ok {
+			t.Fatalf("%v: no list:\n%s", down, out.text())
+		}
+
+		return rows + string(v.Links)
+	}
+
+	quiet := said()
+
+	for name, down := range map[string][]string{"the user": {"acme"}, "the provider": {"gate"}, "both": {"acme", "gate"}} {
+		if got := said(down...); got != quiet {
+			t.Errorf("%s down:\n%s\nquiet:\n%s", name, got, quiet)
+		}
 	}
 }

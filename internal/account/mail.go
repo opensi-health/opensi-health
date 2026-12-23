@@ -10,6 +10,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Message is one email: a plain-text part, and an HTML part when HTML is set.
@@ -139,10 +140,18 @@ func (r *Resend) Send(ctx context.Context, m Message) error {
 	return nil
 }
 
-// NormalizeEmail lower-cases and validates an address. It accepts a bare
-// address only, so "Name <a@b>" and header injection are both refused.
+// NormalizeEmail lower-cases and validates an address. It accepts a bare,
+// plain ASCII address only, so "Name <a@b>" and header injection are both refused.
 func NormalizeEmail(s string) (string, bool) {
-	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.TrimSpace(s)
+
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return "", false
+		}
+	}
+
+	s = strings.ToLower(s)
 	if s == "" || len(s) > 254 || strings.ContainsAny(s, " \r\n\t<>,;") {
 		return "", false
 	}

@@ -59,7 +59,7 @@ func TestI59AServiceWithNoStatusSourceCannotBeAlertedOn(t *testing.T) {
 // Free email is a daily digest, and the header, the empty state and the
 // picker all say so. A plan with instant email says nothing of a digest.
 func TestI51FreeSaysThatEmailComesOnceADay(t *testing.T) {
-	const note = "On Free, email alerts come as one digest a day. Slack, Discord and webhook alerts go out at once."
+	const note = "On Free, email alerts come as one digest a day. Slack, Discord and webhook alerts go out as they happen."
 
 	r := newListRig(t, 5, Free)
 	page := stdhtml.UnescapeString(r.view("/app/alerts"))

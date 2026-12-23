@@ -402,7 +402,7 @@ func serve() {
 			writer.AddIncident(ev)
 
 			// Something noted on an incident is saved and alerts nobody.
-			if ev.Kind != incident.Noted {
+			if !ev.Silent() {
 				acct.onIncident(root, ev)
 			}
 		},
@@ -835,6 +835,10 @@ func restoredState(open map[string]probe.OfficialState, s *catalog.Service, m *c
 		if s != nil && s.Official != nil && official.MayBeLongRunning(s.Official.Format, o.IncidentStarted, now) {
 			state = probe.OfficialState{State: probe.OfficialUnknown}
 		}
+	}
+
+	if s != nil && s.Official != nil && s.Official.NoEnds {
+		state = probe.OfficialState{State: probe.OfficialUnknown}
 	}
 
 	state.Restored = true

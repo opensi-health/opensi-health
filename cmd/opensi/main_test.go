@@ -236,7 +236,10 @@ func startSite(t *testing.T) *e2e {
 		eng.Step(ts.Add(59 * time.Second))
 	}
 
+	// Each rollup of this short run stands for ten times its calls, so that a
+	// figure has enough of them (MinFigureCalls) and every share is as it was.
 	for _, r := range store.MinuteRollups(fed) {
+		r.Bucket.N, r.Bucket.OK = 10*r.Bucket.N, 10*r.Bucket.OK
 		eng.History().AddMinute(r.Monitor, r.Bucket)
 	}
 

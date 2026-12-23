@@ -173,6 +173,8 @@ type Deps struct {
 	// Unwatched reports whether a service is one we have no source of a
 	// status for. An address left for it waits for the day we watch it.
 	Unwatched func(slug string) bool
+	// HistorySince is the first reading we hold, or zero. Nil: unknown.
+	HistorySince func() time.Time
 	// DriftScored reports whether a model has a drift score. Nil: none does.
 	DriftScored func() bool
 	// SLA fills the SLA section for teams whose plan includes it.
@@ -1307,7 +1309,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 		// Said wherever an alert is added on a plan whose email waits.
 		if !InstantEmail(s.Plan) {
-			data["EmailNote"] = "On " + Name(s.Plan) + ", email alerts come as one digest a day. Slack, Discord and webhook alerts go out at once."
+			data["EmailNote"] = "On " + Name(s.Plan) + ", email alerts come as one digest a day. Slack, Discord and webhook alerts go out as they happen."
 		}
 		data["Watched"], data["Troubled"] = len(covered), troubled
 
@@ -1561,6 +1563,10 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 
 		if !h.driftScored() {
 			c.Features = WithoutDriftAlerts(c.Features)
+		}
+
+		if h.d.HistorySince != nil {
+			c.Features = WithHistorySince(c.Features, h.d.HistorySince(), h.d.Now())
 		}
 
 		c.Features = h.caps.CardFeatures(c.Features)

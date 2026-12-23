@@ -159,7 +159,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 		path := map[string]string{"slug": "chatgpt"}
 
 		live := with(t, w, capsMail, w.isDown, path)
-		mustHave(t, "live", live, `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai" class="no-underline">Turn on alerts</a> to hear when it recovers: at once on Slack, Discord or a webhook, and by email once a day on the Free plan.`)
+		mustHave(t, "live", live, `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai" class="no-underline">Turn on alerts</a> to hear when it recovers: as it happens on Slack, Discord or a webhook, and by email once a day on the Free plan.`)
 		mustLack(t, "live", live, "so you hear the moment it recovers")
 		mustLack(t, "live", live, "/waitlist")
 
@@ -181,7 +181,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 			// that is not there.
 			soon := with(t, w, capsNone, h, path)
 			mustHave(t, name+" coming soon", soon, `action="/waitlist"`, `<input type="hidden" name="feature" value="alerts">`)
-			mustLack(t, name+" coming soon", soon, `<a href="/alerts" class="tap`, "Be first to know next time", `href="/waitlist?feature=alerts"`)
+			mustLack(t, name+" coming soon", soon, `<a href="/alerts" class="tap`, "Get an alert next time", `href="/waitlist?feature=alerts"`)
 		}
 	})
 

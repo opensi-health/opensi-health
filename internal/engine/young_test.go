@@ -88,6 +88,8 @@ func TestAYoungDeploymentHasUptimeAndASparkline(t *testing.T) {
 	e := New(Options{})
 
 	for _, b := range youngBuckets(now, 20*time.Minute, 5*time.Minute) {
+		// Enough calls in them for a figure (MinFigureCalls).
+		b.N, b.OK = 30, 30
 		e.o.History.AddMinute(7, b)
 	}
 

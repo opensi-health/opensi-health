@@ -53,7 +53,7 @@ func TestVisitorFactsAreTheConstantsInForce(t *testing.T) {
 func TestSLARowsWordOneDay(t *testing.T) {
 	snap := &engine.Snapshot{Services: []*engine.Service{{
 		Def: &catalog.Service{Slug: "new", Name: "New"}, HasM: true,
-		Trend: engine.Trend{Days: []engine.Day{{Status: status.Operational, Uptime: 1}}},
+		Trend: engine.Trend{Days: []engine.Day{{Status: status.Operational, Uptime: 1, Measured: true}}},
 	}}}
 
 	rows := slaRows(snap, "")

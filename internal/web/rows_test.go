@@ -22,7 +22,7 @@ func TestI22AnIncidentRowSaysWhatWhenHowLongAndHowBad(t *testing.T) {
 	start := time.Date(2026, 12, 7, 7, 30, 0, 0, time.UTC)
 
 	closed := &incident.Incident{ServiceName: "Fireworks AI", Severity: status.Partial, StartedAt: start, ResolvedAt: start.Add(49 * time.Minute),
-		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Elevated errors for multiple models"}}
+		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Elevated errors for multiple models", VendorStarted: start}}
 
 	if got := RowLine(closed, now); got.Title != "Elevated errors for multiple models" || got.Facts != "7 Dec 07:30 UTC · 49 min (as posted) · Partial outage · Resolved" {
 		t.Errorf("row = %+v", got)

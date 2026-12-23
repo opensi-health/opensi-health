@@ -21,7 +21,7 @@ type hub struct {
 var hubs = []hub{
 	{"/status", "Status pages", "The live status page of every provider we follow.",
 		"The live status page of every Super Intelligence (AI) provider OpenSI Health follows."},
-	{"/outages", "Outage history", "Every provider's outages, from our checks and its official page.",
+	{"/outages", "Outage history", "Outages of each provider we track, from our checks and its official page.",
 		"The outage history of every Super Intelligence (AI) provider OpenSI Health follows."},
 	{"/uptime", "Monthly figures", "Each provider's figure for a month, from our own checks: uptime where we call its models, API reachability where we check that its server answers.",
 		"Monthly uptime and API reachability of Super Intelligence (AI) providers, from OpenSI Health's own checks."},

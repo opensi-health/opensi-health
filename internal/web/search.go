@@ -3,6 +3,7 @@ package web
 import (
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/opensi-health/opensi-health/internal/engine"
 )
@@ -36,17 +37,34 @@ func asksAbout(word string) bool {
 // matchServices is what q names. exact is the service whose name or alias q
 // is, whatever its case, spaces and hyphens, or nil. matches is every service
 // whose name or one of whose models holds q, exact first; with none, the one
-// a small typing slip away.
-func matchServices(s *engine.Snapshot, q string) (exact *engine.Service, matches []*engine.Service) {
+// a small typing slip away. What is not exact is a suggestion, and a page
+// says first that it does not track what was asked (I99).
+func matchServices(s *engine.Snapshot, q string) (exact *engine.Service, matches []*engine.Service, guessed bool) {
 	q = searchQuery(q)
 	sq := plainName(q)
 
 	if sq == "" {
-		return nil, nil
+		return nil, nil, false
 	}
 
+	// A name holds q where q starts it or one of its words: letters in the
+	// middle of another word are not that product's name.
 	holds := func(name string) bool {
-		return strings.Contains(strings.ToLower(name), q) || strings.Contains(plainName(name), sq)
+		if strings.HasPrefix(plainName(name), sq) {
+			return true
+		}
+
+		words := strings.FieldsFunc(strings.ToLower(name), func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+		})
+
+		for i := range words {
+			if strings.HasPrefix(strings.Join(words[i:], " "), q) || strings.HasPrefix(strings.Join(words[i:], ""), sq) {
+				return true
+			}
+		}
+
+		return false
 	}
 
 	for _, v := range s.Services {
@@ -66,14 +84,14 @@ func matchServices(s *engine.Snapshot, q string) (exact *engine.Service, matches
 	}
 
 	if exact != nil {
-		return exact, append([]*engine.Service{exact}, matches...)
+		return exact, append([]*engine.Service{exact}, matches...), false
 	}
 
 	if len(matches) == 0 {
 		if v := nearest(s, q); v != nil {
-			matches = append(matches, v)
+			matches, guessed = append(matches, v), true
 		}
 	}
 
-	return nil, matches
+	return nil, matches, guessed
 }

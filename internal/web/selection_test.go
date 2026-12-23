@@ -261,7 +261,7 @@ func TestTheDirectoryHeadingIsInsideTheSwappedRegion(t *testing.T) {
 			t.Errorf("%v: %d headings", p, strings.Count(body, "<h1"))
 		}
 
-		want := "Every Super Intelligence service on one live board"
+		want := "Every Super Intelligence service we track, on one live board"
 		if p != nil {
 			want = catalog.Category(p["category"]).Plural() + ": live status"
 		}

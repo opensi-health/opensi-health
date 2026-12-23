@@ -274,6 +274,7 @@ func TestI97TheVersionFollowsTheData(t *testing.T) {
 
 func TestThe3DNodesCarryWhatSearchAndTheViewNeed(t *testing.T) {
 	w, now := siteFrom(t, fixture{silent: []string{"aws"}})
+	addLink(w, "elevenlabs", "gemini-api")
 	reads(t, w, now, "gemini-api", troubled("The app is slow", now))
 
 	s := w.Engine.Snapshot().Public()

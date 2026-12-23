@@ -57,20 +57,24 @@ type view struct {
 	Lead     string // "12 minutes", or ""
 	// Has finishes "<Name> …" and Now "it …" for the current status, so that
 	// the first line is a sentence: "has a major outage", "is now degraded".
-	Has    string
-	Now    string
-	Models string
-	URL    string
-	Manage string
+	// The sentences of an incident alert (say).
+	Head, NowHead, Changed, Gone, GoneHead string
+	Models                                 string
+	URL                                    string
+	Manage                                 string
 	// Slug is the current status's slug, which colours the HTML part's chip,
 	// and Page the service's own page on the site.
 	Slug string
 	Page string
+	// StillBad: another problem of the service was still there when this
+	// incident closed, and Still says so.
+	StillBad bool
+	Still    string
 }
 
 var texts = template.Must(template.New("alerts").Parse(`
 {{- define "opened.subject"}}{{.Name}}: {{.Status}}{{end}}
-{{- define "opened.body"}}{{.Name}} {{.Has}}.
+{{- define "opened.body"}}{{.Head}}.
 {{if .Summary}}
 {{.Summary}}
 {{end}}
@@ -87,7 +91,7 @@ Live details: {{.URL}}
 {{end}}
 
 {{- define "ongoing.subject"}}{{.Name}}: {{.Status}}, already in progress{{end}}
-{{- define "ongoing.body"}}{{.Name}} {{.Has}}. This started before you set up this alert, so it is already in progress.
+{{- define "ongoing.body"}}{{.Head}}. This started before you set up this alert, so it is already in progress.
 {{if .Summary}}
 {{.Summary}}
 {{end}}
@@ -104,7 +108,7 @@ Live details: {{.URL}}
 {{end}}
 
 {{- define "updated.subject"}}{{.Name}}: now {{.Status}}{{end}}
-{{- define "updated.body"}}The incident on {{.Name}} changed: it {{.Now}}.
+{{- define "updated.body"}}{{.Changed}}
 {{if .Summary}}
 {{.Summary}}
 {{end}}
@@ -121,8 +125,8 @@ We saw this {{.Lead}} before the vendor's status page did.{{end}}
 Live details: {{.URL}}
 {{end}}
 
-{{- define "resolved.subject"}}Resolved: {{.Name}}{{end}}
-{{- define "resolved.body"}}{{.Name}} has recovered.
+{{- define "resolved.subject"}}{{if .StillBad}}{{.Name}}: one incident resolved, a problem remains{{else}}Resolved: {{.Name}}{{end}}{{end}}
+{{- define "resolved.body"}}{{.Gone}}
 
 Started: {{.Started}}
 {{- if .Duration}}
@@ -153,7 +157,7 @@ You get this because of an alert rule. Manage alerts: {{.Manage}}
 // paid plan: what it adds to the digest, its price, and where to read more.
 // price is the monthly price ("$9").
 func UpgradeLine(baseURL, price string) string {
-	return "Want each email alert the moment it happens, for every service you follow? OpenSI Pro sends them instantly, from " +
+	return "Want each email alert as it happens, for every service you follow? OpenSI Pro sends them that way, from " +
 		price + " a month: " + strings.TrimRight(baseURL, "/") + "/pricing"
 }
 
@@ -345,6 +349,12 @@ func startedText(inc *incident.Incident) string {
 		return "before we started watching"
 	}
 
+	// Of a page's incident with no start of the provider's, the time is when
+	// we first read it, and says so.
+	if inc.FromOfficial() && !inc.Detail.AlreadyOpen && inc.OfficialStartedAt.IsZero() {
+		return at.UTC().Format(stamp) + " (when we first read it)"
+	}
+
 	return at.UTC().Format(stamp)
 }
 
@@ -369,6 +379,10 @@ func lastedText(inc *incident.Incident, now time.Time) string {
 		return Span(inc.ShownDuration(now))
 	}
 
+	if n := len(inc.Detail.Periods); n > 0 {
+		return fmt.Sprintf("%s in all, over %d periods", Span(inc.Duration(now)), n+1)
+	}
+
 	return Span(inc.Duration(now))
 }
 
@@ -384,7 +398,8 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 		Name: name, Status: inc.Current.Label(), Worst: inc.Severity.Label(), Summary: strings.TrimSpace(inc.Summary),
 		Started: startedText(inc), Duration: lastedText(inc, now),
 		Models: strings.Join(inc.Detail.Models, ", "), URL: link, Manage: baseURL + "/app/alerts",
-		Slug: inc.Current.Slug(), Page: baseURL + "/status/" + url.PathEscape(inc.Service),
+		StillBad: inc.Detail.StillBad,
+		Slug:     inc.Current.Slug(), Page: baseURL + "/status/" + url.PathEscape(inc.Service),
 	}
 
 	p := &IncidentPayload{
@@ -394,7 +409,7 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 		Models: inc.Detail.Models, URL: link,
 	}
 
-	v.Has, v.Now = clauses(inc.Current)
+	v.say(inc, ev.Reopened)
 
 	if lead, ok := inc.Lead(); ok {
 		// A lead of seconds is in the data; a sentence claims only a minute
@@ -502,7 +517,7 @@ func alertEmail(kind string, v view) mailtpl.Email {
 	switch kind {
 	case "opened":
 		e.Chip = mailtpl.Chip{Label: v.Status, Slug: v.Slug}
-		e.Heading = v.Name + " " + v.Has
+		e.Heading = v.Head
 		e.Preheader = "Started " + v.Started + "."
 		e.Facts = append(e.Facts, provider)
 		fact("Status", v.Status)
@@ -511,7 +526,7 @@ func alertEmail(kind string, v view) mailtpl.Email {
 		fact("Seen first", lead)
 	case string(Ongoing):
 		e.Chip = mailtpl.Chip{Label: v.Status, Slug: v.Slug}
-		e.Heading = v.Name + " " + v.Has
+		e.Heading = v.Head
 		e.Preheader = "Already in progress: it started " + v.Started + ", before you set up this alert."
 		e.Lead = append([]string{"This started before you set up this alert, so it is already in progress."}, e.Lead...)
 		e.Facts = append(e.Facts, provider)
@@ -524,7 +539,7 @@ func alertEmail(kind string, v view) mailtpl.Email {
 		fact("Affected", v.Models)
 	case "updated":
 		e.Chip = mailtpl.Chip{Label: v.Status, Slug: v.Slug}
-		e.Heading = v.Name + " " + v.Now
+		e.Heading = v.NowHead
 		e.Preheader = "The incident changed. Worst so far: " + v.Worst + "."
 		e.Facts = append(e.Facts, provider)
 		fact("Status", v.Status)
@@ -537,10 +552,14 @@ func alertEmail(kind string, v view) mailtpl.Email {
 		fact("Seen first", lead)
 	case "resolved":
 		e.Chip = mailtpl.Chip{Label: "Resolved", Slug: "operational"}
-		e.Heading = v.Name + " has recovered"
+		e.Heading = v.GoneHead
 		e.Preheader = "It lasted " + v.Duration + "."
 		if v.Duration == "" {
-			e.Preheader = "It has recovered."
+			e.Preheader = v.Gone
+		}
+		if v.StillBad {
+			e.Chip.Slug = v.Slug
+			e.Preheader = v.Still
 		}
 		e.Lead = nil
 		e.Button.Label = "See the full timeline"

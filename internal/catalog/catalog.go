@@ -199,6 +199,10 @@ type OfficialSpec struct {
 	// impact of its own, the state read from the words is a partial outage
 	// at most. Not for a source narrowed to components.
 	Whole bool `yaml:"whole"`
+	// NoEnds is set for a feed whose entries never say when an incident
+	// ends. No incident can be read from it truthfully, so none is: the page
+	// is fetched, and the service says why it has no status from it.
+	NoEnds bool `yaml:"feed_never_ends"`
 }
 
 // Excluded is a product that a service's official page leaves out.
@@ -428,7 +432,9 @@ type Monitor struct {
 	// PerRoute is OfficialSpec.PerRouteIncidents.
 	PerRoute bool
 	// Whole is OfficialSpec.Whole.
-	Whole     bool
+	Whole bool
+	// NoEnds is OfficialSpec.NoEnds.
+	NoEnds    bool
 	Expect    string // http body substring
 	Provider  string // slug of the real provider when probed through a gateway
 	MaxTokens int    // output-token limit of an inference probe; 0 means the default
@@ -784,7 +790,7 @@ func (s *Service) expand(kinds map[string]bool) error {
 
 		add(&Monitor{Kind: KindOfficial, Mode: ModeOfficial, Target: o.URL, Name: "Official status page",
 			Format: o.Format, Components: o.Components, Excluded: o.ExcludeComponents, PerModel: o.PerModelIncidents, PerRoute: o.PerRouteIncidents,
-			Whole: o.Whole, Every: s.Intervals.Official.D()})
+			Whole: o.Whole, NoEnds: o.NoEnds, Every: s.Intervals.Official.D()})
 	}
 
 	for _, h := range s.HTTP {

@@ -296,7 +296,7 @@ func TestOfficialOnlyIncidentReportsNoSuccessRate(t *testing.T) {
 				t.Errorf("summary states a failure share nobody measured: %q", inc.Summary)
 			}
 
-			if !strings.HasPrefix(inc.Summary, "The official Acme status page reported a major outage; ongoing for ") {
+			if !strings.HasPrefix(inc.Summary, "The official Acme status page reports a problem. We show it as Major outage. Ongoing for ") {
 				t.Errorf("summary = %q", inc.Summary)
 			}
 		})
@@ -674,7 +674,7 @@ func TestTimelineNotes(t *testing.T) {
 	m.Observe(o, at(1))
 
 	inc, _ = m.Open(8)
-	if got := inc.Detail.Timeline[0].Text; got != "The official status page reports degraded." {
+	if got := inc.Detail.Timeline[0].Text; got != "The official status page reports a problem. We show it as Degraded." {
 		t.Errorf("first line = %q", got)
 	}
 
@@ -682,7 +682,7 @@ func TestTimelineNotes(t *testing.T) {
 		t.Errorf("crowd line = %q", got)
 	}
 
-	if len(inc.Detail.Regions) != 0 || inc.Summary != "The official App status page reported degraded service; ongoing for 1 min." {
+	if len(inc.Detail.Regions) != 0 || inc.Summary != "The official App status page reports a problem. We show it as Degraded. Ongoing for 1 min." {
 		t.Errorf("regions %v, summary %q", inc.Detail.Regions, inc.Summary)
 	}
 
@@ -942,7 +942,7 @@ func TestAnIncidentKnowsItCameFromTheOfficialPage(t *testing.T) {
 		}
 	}
 
-	if !strings.HasPrefix(inc.Summary, "The official Acme status page reported a major outage; the incident lasted ") {
+	if !strings.HasPrefix(inc.Summary, "The official Acme status page reported a problem. We show it as Major outage. The incident lasted ") {
 		t.Errorf("summary = %q", inc.Summary)
 	}
 

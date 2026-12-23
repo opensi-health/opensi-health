@@ -416,7 +416,7 @@ func TestI15AnAnswerSaysWhereItComesFromAndNeverClaimsAModelCall(t *testing.T) {
 		t.Errorf("pages: source %q, ours %+v, status %s", pages.Source, pages.Ours, pages.Status)
 	}
 
-	if !strings.HasPrefix(txt, "Yes, Pages is down.") || !strings.Contains(txt, "We don’t make our own calls to this service.") {
+	if !strings.HasPrefix(txt, "Yes, Pages’s status page reports a problem.") || !strings.Contains(txt, "We don’t make our own calls to this service.") {
 		t.Errorf("pages text:\n%s", txt)
 	}
 

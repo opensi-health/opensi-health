@@ -12,7 +12,7 @@
 {{else}}
 <div class="pane">
 {{with .Alerts}}<h1>{{.Heading}}</h1>
-<p class="sub">An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services: on Slack, Discord or a webhook the moment it happens, and by email once a day.</p>
+<p class="sub">An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services: on Slack, Discord or a webhook as it happens, and by email once a day.</p>
 <p class="sub">Sign in to turn alerts on.</p>
 {{else}}<h1>Sign in</h1>{{end}}
 {{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}

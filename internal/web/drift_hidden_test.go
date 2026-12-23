@@ -16,7 +16,7 @@ func TestDriftIsHiddenUntilAModelHasAScore(t *testing.T) {
 
 	plans := w.Plans
 	t.Cleanup(func() { w.Plans = plans })
-	w.Plans = []Plan{{Name: "Free", Price: "$0"}, {Name: "Pro", Price: "$9", Features: []string{"Instant email alerts", account.DriftAlertsFeature}}}
+	w.Plans = []Plan{{Name: "Free", Price: "$0"}, {Name: "Pro", Price: "$9", Features: []string{"Email alerts as they happen", account.DriftAlertsFeature}}}
 
 	w.Engine.SetDrift(map[uint32]engine.DriftScore{})
 	w.Engine.Build(now)

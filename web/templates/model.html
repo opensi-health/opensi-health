@@ -15,6 +15,7 @@
 <a href="/status/{{$v.Def.Slug}}" class="btn-ghost">All {{$v.Def.Name}} models</a>
 </section>
 
+{{with fewModelNote $m}}<p class="m-0 text-body text-sub">{{.}}.</p>{{end}}
 {{if or $m.HasUptime $m.Has90d $m.P95Hour $m.HasDrift}}<section aria-label="Key numbers" class="cols-tiles grid gap-4">
 {{if $m.HasUptime}}<div class="tile"><span class="text-meta text-sub">Uptime · 24 hours</span><span class="font-mono text-3xl">{{pct $m.Uptime24h}}</span></div>{{end}}
 {{if $m.Has90d}}<div class="tile"><span class="text-meta text-sub">Uptime · {{daySpan (figureDays $m.Days)}}</span><span class="font-mono text-3xl">{{pct $m.Uptime90d}}</span></div>{{end}}

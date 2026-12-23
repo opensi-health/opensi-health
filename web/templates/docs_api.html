@@ -13,8 +13,8 @@
 <div class="table-wrap rounded-3xl border border-line bg-surface p-5"><table class="table">
 <thead><tr><th scope="col">Endpoint</th><th scope="col">Access</th><th scope="col">Returns</th></tr></thead>
 <tbody>
-<tr><td class="font-mono text-meta">GET /status</td><td>Public, rate-limited</td><td>Every service: headline status and the signals we have for it. <code>measured</code> is our own check: model calls or an API endpoint check. A check of a public website is not one: it never sets <code>status</code> or an uptime figure, and a service with nothing else has the status <code>no-data</code></td></tr>
-<tr><td class="font-mono text-meta">GET /impact, GET /impact/{slug}</td><td>Public, rate-limited</td><td>Who uses whom: each link with its source and quote, and its claim (<code>vendor_named_it</code>, <code>both_in_trouble</code> or <code>uses</code>)</td></tr>
+<tr><td class="font-mono text-meta">GET /status</td><td>Public, rate-limited</td><td>Every service we track: headline status and the signals we have for it. <code>measured</code> is our own check: model calls or an API endpoint check. A check of a public website is not one: it never sets <code>status</code> or an uptime figure, and a service with nothing else has the status <code>no-data</code></td></tr>
+<tr><td class="font-mono text-meta">GET /impact, GET /impact/{slug}</td><td>Public, rate-limited</td><td>Who uses whom: each link with its source and quote, and its claim (<code>vendor_named_it</code> or <code>uses</code>). A <code>uses</code> link says nothing of the service’s own status or incidents</td></tr>
 <tr><td class="font-mono text-meta">GET /services/{slug}</td><td>API key</td><td>One service with its models, uptime, open incident, and what it uses and is used by</td></tr>
 <tr><td class="font-mono text-meta">GET /monitors/{id}/metrics?from&amp;to&amp;grain=1m|1h|1d</td><td>API key</td><td>Rollups. A <code>from</code> older than your plan’s history window is moved up to it</td></tr>
 <tr><td class="font-mono text-meta">GET /incidents?service&amp;from&amp;to</td><td>API key</td><td>Incidents with lead time</td></tr>
@@ -22,6 +22,8 @@
 <tr><td class="font-mono text-meta">POST /report/{slug}</td><td>Public, per-IP limit</td><td>Counts one problem report</td></tr>
 </tbody></table></div>
 <div class="prose-page flex flex-col gap-3">
+<h2>Uptime figures</h2>
+<p><code>uptime_24h</code> and <code>uptime_90d</code> are left out when fewer than 100 checks of ours ran in their window. <code>uptime_90d</code> covers the days we have checks for, up to 90, and <code>uptime_90d_days</code> says how many.</p>
 <h2>Quotas</h2>
 <ul>{{range .D.AllPlans}}{{if .Quota}}<li><strong>{{.Name}}:</strong> {{.Quota}}</li>{{end}}{{end}}</ul>
 <p>A request over quota answers <code>429</code>. Minute figures are kept for a shorter time than hourly and daily ones, whatever the plan. Times are RFC 3339 in UTC. Errors use the shape <code>{"error":{"message":"…"}}</code>.</p>

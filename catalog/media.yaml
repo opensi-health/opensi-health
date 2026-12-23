@@ -22,7 +22,7 @@
   product: Descript
   category: media
   aliases: [descript-app]
-  official: { format: incidentio, url: "https://status.descript.com/api/v2/summary.json", page: "https://status.descript.com" }
+  official: { format: incidentio, url: "https://status.descript.com/api/v2/summary.json", page: "https://status.descript.com", covers: "Descript and also Stripe and other companies’ parts, so a problem there can show here" }
 
 - slug: veed
   name: VEED

@@ -26,13 +26,16 @@ import (
 
 // ReportRow is one service in a monthly reliability report.
 type ReportRow struct {
-	Slug      string           `json:"slug"`
-	Name      string           `json:"name"`
-	Category  catalog.Category `json:"category"`
-	Uptime    float64          `json:"uptime"`
-	Days      int              `json:"days"` // days with data
-	Incidents int              `json:"incidents"`
-	Downtime  time.Duration    `json:"downtime_ns"`
+	Slug     string           `json:"slug"`
+	Name     string           `json:"name"`
+	Category catalog.Category `json:"category"`
+	Uptime   float64          `json:"uptime"`
+	Days     int              `json:"days"` // days with data
+	// Few says the month holds fewer checks of ours than a figure needs
+	// (engine.MinFigureCalls): the row then shows none.
+	Few       bool          `json:"few,omitempty"`
+	Incidents int           `json:"incidents"`
+	Downtime  time.Duration `json:"downtime_ns"`
 	// WorstDay is the day of the month that went worst, as "11 Dec", and
 	// WorstWhat says why: "2 h 54 min in incident" or "3 failed checks"
 	// (worstOf). A report stored before WorstWhat named the day with the
@@ -285,33 +288,29 @@ func worstOf(v *engine.Service, incs []*incident.Incident, ours bool, start, end
 	if len(incs) > 0 {
 		in := map[time.Time]time.Duration{}
 
+		var spans []incident.Period
+
 		for _, inc := range incs {
-			from, to := inc.StartedAt.UTC(), inc.ResolvedAt.UTC()
-			if inc.Open() {
-				to = now.UTC()
+			// An incident is a candidate on the day it started, even when it
+			// lasted under a minute.
+			in[inc.CountStart().UTC().Truncate(24*time.Hour)] += 0
+
+			spans = append(spans, inc.CountedSpans(now)...)
+		}
+
+		for _, p := range spans {
+			from, to := p.From.UTC(), p.To.UTC()
+			if from.Before(start) {
+				from = start
 			}
 
 			if to.After(end) {
 				to = end
 			}
 
-			// An incident is a candidate on the day it started, even when it
-			// lasted under a minute.
-			in[from.Truncate(24*time.Hour)] += 0
-
 			for d := from.Truncate(24 * time.Hour); d.Before(to); d = d.Add(24 * time.Hour) {
-				a, b := from, to
-				if a.Before(d) {
-					a = d
-				}
-
-				if next := d.Add(24 * time.Hour); b.After(next) {
-					b = next
-				}
-
-				if b.After(a) {
-					in[d] += b.Sub(a)
-				}
+				// Time two incidents share is one time.
+				in[d] = incident.Covered(spans, latest(d, start), earliest(d.Add(24*time.Hour), end))
 			}
 		}
 
@@ -391,7 +390,9 @@ func (r ReportRow) AlsoChecked() bool {
 
 // HasUptime reports whether the row carries an uptime figure of ours: days of
 // model calls, not of checks that the API server answers.
-func (r ReportRow) HasUptime() bool { return r.Days > 0 && !r.Reach && r.Source != "Our checks" }
+func (r ReportRow) HasUptime() bool {
+	return r.Days > 0 && !r.Few && !r.Reach && r.Source != "Our checks"
+}
 
 // Measured is how many rows are measured by us: our model calls ran for
 // them in the month, whether or not they are frequent enough to be an uptime
@@ -456,8 +457,10 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 	end := start.AddDate(0, 1, 0)
 	rep := &Report{Month: month, Generated: now.UTC(), Complete: !now.Before(end), Sample: s.Sample, WorstByTrouble: true}
 
-	days := func(v *engine.Service) (n int, mean float64) {
+	days := func(v *engine.Service) (n int, mean float64, few bool) {
 		sum := 0.0
+
+		var measured []engine.Day
 
 		for _, d := range v.Days {
 			// Only a day we measured has an uptime: see engine.Day.Measured.
@@ -467,13 +470,14 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 
 			n++
 			sum += d.Uptime
+			measured = append(measured, d)
 		}
 
 		if n == 0 {
-			return 0, 0
+			return 0, 0, false
 		}
 
-		return n, sum / float64(n)
+		return n, sum / float64(n), engine.TooFewCalls(measured)
 	}
 
 	var (
@@ -524,8 +528,8 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 		}
 
-		if n, mean := days(v); n > 0 {
-			row.Days, row.Uptime = n, mean
+		if n, mean, few := days(v); n > 0 {
+			row.Days, row.Uptime, row.Few = n, mean, few
 
 			// The engine knows what the days are made of (reachOnly).
 			switch {
@@ -540,19 +544,21 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 		}
 
-		// A service has one incident at a time, so its incidents never
-		// overlap and each is counted whole.
+		// Two incidents of a service may run side by side: each is counted,
+		// and the time they share once.
+		var spans []incident.Period
+
 		var (
 			counted []*incident.Incident
 			open    *incident.Incident // the already open one that began first
 		)
 
 		for _, inc := range s.Incidents {
-			if inc.ServiceID != v.Def.ID || inc.StartedAt.Before(start) || !inc.StartedAt.Before(end) {
+			if at := inc.CountStart(); inc.ServiceID != v.Def.ID || at.Before(start) || !at.Before(end) {
 				continue
 			}
 
-			first(inc.StartedAt)
+			first(inc.CountStart())
 
 			if inc.Minor() {
 				row.Minor++
@@ -569,7 +575,8 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 
 			counted = append(counted, inc)
-			row.Downtime += inc.Duration(now)
+			spans = append(spans, inc.CountedSpans(now)...)
+			row.Downtime = incident.CoveredAll(spans)
 
 			if m := LeadMinutes(inc); m > 0 {
 				leads = append(leads, m)
@@ -1145,4 +1152,20 @@ func (w *Web) adminReload(ctx *gofr.Context) (any, error) {
 	w.Engine.Invalidate()
 
 	return response.Redirect{URL: "/admin/config?reloaded=ok"}, nil
+}
+
+func latest(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+
+	return b
+}
+
+func earliest(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+
+	return b
 }

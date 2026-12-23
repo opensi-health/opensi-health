@@ -67,7 +67,7 @@ func TestHomeCountsProvidersEverywhere(t *testing.T) {
 	all, ok := len(tiles), len(tiles)-bad
 	home := do(t, w.home, in{}).body
 
-	mustHave(t, "hero", section(home, `id="live"`), fmt.Sprintf(`<span class="text-body text-sub">%d of %d providers operational`, ok, all))
+	mustHave(t, "hero", section(home, `id="live"`), fmt.Sprintf(`<span class="text-body text-sub">%d of %d providers with no problem`, ok, all))
 	// The board shows the providers that are down and at most twelve of the
 	// rest, and still counts them all: what is down out of the total, and the
 	// total again on its link to the directory.
@@ -92,7 +92,7 @@ func TestHomeCountsProvidersEverywhere(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if want := fmt.Sprintf("%d of %d Super Intelligence providers operational right now", ok, all); line != want {
+	if want := fmt.Sprintf("%d of %d Super Intelligence providers with no problem right now", ok, all); line != want {
 		t.Errorf("the share image says %q, want %q", line, want)
 	}
 

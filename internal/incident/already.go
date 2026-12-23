@@ -22,12 +22,14 @@ const (
 // alreadyLines are the first timeline lines of an incident that was already
 // open when we started watching.
 func alreadyLines(inc *Incident) []Entry {
-	text := officialAlreadyLine + strings.ToLower(inc.Severity.Label()) + " when we started watching"
+	text := "The official status page already listed an incident when we started watching"
 	if inc.Detail.OfficialTitle != "" {
-		text += ": " + inc.Detail.OfficialTitle
+		text += ": “" + inc.Detail.OfficialTitle + "”"
 	}
 
-	out := []Entry{{At: inc.StartedAt, Text: text + ".", Tone: ToneOfficial}}
+	text += ". We show it as " + inc.Severity.Label() + "."
+
+	out := []Entry{{At: inc.StartedAt, Text: text, Tone: ToneOfficial}}
 
 	if at := inc.Detail.VendorStarted; !at.IsZero() {
 		out = append(out, Entry{
@@ -37,8 +39,6 @@ func alreadyLines(inc *Incident) []Entry {
 
 	return out
 }
-
-const officialAlreadyLine = "The official status page already reported "
 
 // MarkAlreadyOpen puts right an incident stored before AlreadyOpen was
 // recorded: the provider's page reported it at our first reading, and gives
