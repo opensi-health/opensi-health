@@ -43,7 +43,7 @@ func TestTheDaysListedAreDaysWithAProblem(t *testing.T) {
 	w, _ := seoSiteFrom(t, fixture{})
 	body := do(t, w.uptimeMonth, in{path: map[string]string{"slug": "anthropic", "month": "2026-10"}}).body
 
-	if !strings.Contains(body, "Days with a problem</h2>") || strings.Contains(body, "Days below 100%") {
+	if !strings.Contains(body, "Checked days with a problem</h2>") || strings.Contains(body, "Days below 100%") {
 		t.Errorf("the month page's list of days is headed wrongly")
 	}
 }
