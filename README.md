@@ -21,8 +21,8 @@
   <a href="https://opensi.health"><img src="docs/assets/home.png" width="860" alt="The home page, run with sample data: the question, three products and how many providers report a problem"></a>
 </p>
 
-OpenSI stands for Open Super Intelligence. The status is open, and so is the
-code.
+OpenSI stands for Open Super Intelligence. The status is open, and the code is
+source available.
 
 ## What it does
 
