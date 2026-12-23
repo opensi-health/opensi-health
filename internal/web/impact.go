@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -318,7 +319,6 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 		return ImpactPage{}, false
 	}
 
-	c := s.Catalog()
 	p := ImpactPage{Slug: u.Slug, Name: u.Name}
 	v := s.Linked(u.Slug)
 
@@ -353,16 +353,30 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 	}
 
 	p.headline(s, u, v)
+	p.Past = pastOutages(s, u)
 
-	if len(p.Named) == 0 && u.IncidentID == 0 && (v == nil || !v.Status.Bad()) {
-		for _, x := range c.Past {
-			if x.Uses == u.Slug {
-				p.Past = append(p.Past, PastOutage{Date: dayOrRaw(x.Date), Text: x.Text, Quote: x.Quote, Source: x.Source})
-			}
+	return p, true
+}
+
+// pastOutages is what a provider's page quotes of outages from before our
+// records, each a notice naming the provider as the cause. It quotes none
+// while a service names the provider or the provider is in trouble.
+func pastOutages(s *engine.Snapshot, u engine.Upstream) []PastOutage {
+	v := s.Linked(u.Slug)
+	if u.IncidentID != 0 || (v != nil && v.Status.Bad()) ||
+		slices.ContainsFunc(u.Links, func(l engine.ImpactLink) bool { return l.Claim == engine.ClaimNamed }) {
+		return nil
+	}
+
+	var out []PastOutage
+
+	for _, x := range s.Catalog().Past {
+		if x.Uses == u.Slug {
+			out = append(out, PastOutage{Date: dayOrRaw(x.Date), Text: x.Text, Quote: x.Quote, Source: x.Source})
 		}
 	}
 
-	return p, true
+	return out
 }
 
 // sameIncidentNote is what is noted of a link whose two ends report one

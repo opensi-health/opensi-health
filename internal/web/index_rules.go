@@ -55,10 +55,15 @@ func hasIncident(s *engine.Snapshot, v *engine.Service) bool {
 	return slices.ContainsFunc(s.Incidents, func(inc *incident.Incident) bool { return inc.ServiceID == v.Def.ID })
 }
 
-// affectedIndexed: enough services say that they use the provider, and the
-// notice of at least one, in the history we keep, names it as the cause.
+// affectedIndexed: enough services say that they use the provider, and a
+// company's notice names it as the cause: one the page quotes of a past outage
+// (pastOutages), or one in the history we keep.
 func affectedIndexed(s *engine.Snapshot, u engine.Upstream) bool {
-	return listedLinks(u) >= impactMin && slices.ContainsFunc(s.Incidents, func(inc *incident.Incident) bool {
+	if listedLinks(u) < impactMin {
+		return false
+	}
+
+	return len(pastOutages(s, u)) > 0 || slices.ContainsFunc(s.Incidents, func(inc *incident.Incident) bool {
 		c := inc.Detail.Cause
 
 		return c != nil && !c.Hidden && c.Upstream == u.Slug

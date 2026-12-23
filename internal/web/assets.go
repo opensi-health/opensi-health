@@ -648,7 +648,13 @@ func (w *Web) lastChanges(s *engine.Snapshot, paths []string) map[string]string 
 			}
 		case seg[0] == "affected-by" && len(seg) == 2:
 			out[p] = build
-			if at := impactUpdated(s, seg[1], byService); !at.IsZero() {
+			at := impactUpdated(s, seg[1], byService)
+			// A past notice the page quotes came with this build.
+			if u, ok := s.ImpactOf(seg[1]); ok && len(pastOutages(s, u)) > 0 && builtAt().After(at) {
+				at = builtAt()
+			}
+
+			if !at.IsZero() {
 				out[p] = stamp(at)
 			}
 		case seg[0] == "status" && len(seg) >= 2:
