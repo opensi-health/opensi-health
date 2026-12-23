@@ -20,7 +20,10 @@ alerts say now goes no further than the source behind it.
   with "we first read it at" beside it when ours is later. The end is the
   notice's own: a component that turns green no longer ends it. Where a page
   gives no end, the page says that it is our own reading. A start is never
-  later than the first update or the end.
+  later than the first update or the end. Incidents that had already closed
+  start at the provider's time too where we had stored it, so some lengths
+  change; their titles stay. Where we had no start from the provider, the
+  length says "(by our own readings)" and not "(as posted)".
 - **A reopened incident continues** under the same address. The time it was
   closed is not counted, and an alert says that it is open again.
 - **Two outages are related only when one company's own notice names the
@@ -29,13 +32,21 @@ alerts say now goes no further than the source behind it.
   times and incident of a linked service are shown beside a provider only
   when its own page names that provider as the cause.
 - **A cause that is in doubt is not one.** "Appears to be", "possibly", a
-  question, or a correction in the next sentence names nobody.
+  question, or a correction names nobody, and a later update that takes the
+  cause back removes it.
 - **"Working" needs our own calls:** at least 100 in 24 hours, all successful.
   Otherwise the answer is that the provider's status page reports no problem,
   with the time we read it, or that we could not read it.
 - **A provider's page is quoted**, and then we say what we show it as. Our
   labels are no longer worded as the provider's, on pages, in the API, in MCP,
-  in alerts or in posts.
+  in alerts or in posts. A product that shares its company's status page
+  names that company's page as the source.
+- **A resolved alert names the incident that ended**, and says when the page
+  still lists another one or when only our own calls still show a problem.
+- An incident's text gives the page's headline and our status as they are
+  now, and as they last were once it is over.
+- A page that lists many incidents at once can open only 5 of them in a
+  reading and 20 in an hour, the most severe first.
 - **No uptime figure from fewer than 100 calls.** A check that runs once a day
   is called one test call a day.
 - **Search says when we do not track something**, and offers close names only
@@ -63,11 +74,17 @@ alerts say now goes no further than the source behind it.
   support them or could not be opened. Others are narrowed to what their
   source says. A provider left with no link has no page.
 - **The status of Fireflies**, whose feed never says when an incident ends.
-  Entries that a page titles "Test incident" are no longer read.
+  Entries that a page titles "Test incident" are no longer read, and a page
+  with nothing else open and every part up reports no problem. The API leaves
+  out the stored incidents of both.
 
 ### Fixed
 
 - Updates and ends are read from Better Stack pages as those pages give them.
+- The end of an incident in an RSS feed is the date of the entry that closed
+  it.
+- After the upgrade, incidents that a page already listed send no new alert,
+  and are not said to be renamed.
 - A model tested once a day has its own page again; the links to it from the
   drift page led nowhere.
 
