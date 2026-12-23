@@ -8,6 +8,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/probe"
+	"github.com/opensi-health/opensi-health/internal/status"
 )
 
 // A company that takes its first word back leaves nobody named, whether it
@@ -120,5 +121,33 @@ func TestLoadingPutsAFalseAsPostedRight(t *testing.T) {
 
 	if again := eng.LoadIncidents(saved); len(again) != 0 {
 		t.Errorf("saved again: %+v", again)
+	}
+}
+
+// A reading of a page that monitors none of its parts gives no status, opens
+// no incident, and is known to be a reading.
+func TestAPageThatMonitorsNothingGivesNoStatus(t *testing.T) {
+	b, err := (&config.Loader{Embedded: fstest.MapFS{
+		"configs/cost.yaml": {Data: []byte(testCost)},
+		"catalog/c.yaml":    {Data: []byte("\n- { slug: hub, name: Hub, category: inference, official: { format: betterstack, url: \"https://status.hub.test/index.json\", page: \"https://status.hub.test\" } }\n")},
+	}, Kinds: map[string]bool{"official": true}}).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	eng := New(Options{Config: config.Static(b), OnIncident: func(ev incident.Event) { t.Errorf("incident: %+v", ev) }})
+	hub := b.Catalog.Service("hub")
+
+	for i := range 6 {
+		at := now.Add(time.Duration(i) * time.Minute)
+		eng.Ingest(probe.Result{MonitorID: hub.Monitors[0].ID, At: at, Class: probe.OK,
+			Official: &probe.OfficialState{State: probe.OfficialUnknown, Unmonitored: true, Listed: true}})
+		eng.Step(at)
+	}
+
+	v := eng.Build(now.Add(6 * time.Minute)).Services[0]
+	if v.Status != status.NoData || !v.Unmonitored || v.OfficialAt.IsZero() {
+		t.Errorf("status %v, unmonitored %v, read %v", v.Status, v.Unmonitored, v.OfficialAt)
 	}
 }

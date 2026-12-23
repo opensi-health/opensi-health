@@ -720,6 +720,8 @@ func signalText(v *engine.Service, now time.Time) (measured, official, crowd str
 		official = "No official status feed"
 	case endless(v) != "":
 		official = endless(v)
+	case unmonitored(v):
+		official = "Doesn’t monitor the parts it lists"
 	case v.Official == status.NoData:
 		official = "Not reachable right now"
 	case v.Maintenance && v.OfficialMsg != "":
@@ -1192,6 +1194,10 @@ func liveDetail(v *engine.Service, now time.Time) string {
 		return noSourceWhy(v)
 	}
 
+	if unmonitored(v) {
+		return "We read " + pageName(v) + " status page, and it doesn’t monitor the parts it lists. So we can’t tell from it whether " + theName(v.Def.Name) + " has a problem. We last read it " + Ago(v.OfficialAt, now) + "."
+	}
+
 	return "We have no fresh signal for " + v.Def.Name + " at the moment."
 }
 
@@ -1315,6 +1321,8 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 			oSub = "Checked " + Ago(v.OfficialAt, p.Now)
 
 			switch {
+			case unmonitored(v):
+				oHead, oSub = "Gives no status", "It doesn’t monitor the parts it lists. "+oSub
 			case v.Official == status.NoData:
 				oHead, oSub = "Not reachable", "We could not read the page"
 			case stillListed(v):

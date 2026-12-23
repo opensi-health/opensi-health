@@ -664,7 +664,7 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 		f.Sample = f.Sample || inc.Detail.Sample
 
 		line := account.DigestIncident{
-			Service: inc.ServiceName, Severity: inc.SeverityWord(), Started: inc.CountStart(), Open: inc.Open(),
+			Service: inc.ServiceName, Severity: inc.ShownAs().Label(), Started: inc.CountStart(), Open: inc.Open(),
 			Official: inc.FromOfficial(), Model: inc.Detail.Model, ByPage: inc.Detail.ByPage,
 		}
 
@@ -675,7 +675,9 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 		}
 
 		if line.Official {
-			line.Title = inc.Detail.OfficialTitle
+			line.Title = incident.OneLine(inc.Detail.OfficialTitle)
+			vendor := inc.Detail.VendorStarted
+			line.StartRead = !line.AlreadyOpen && (vendor.IsZero() || vendor.After(inc.StartedAt))
 		}
 
 		line.EndRead = line.Official && !line.Open && inc.Detail.DurationSource == incident.DurationRead

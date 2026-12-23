@@ -56,6 +56,9 @@ type DigestIncident struct {
 	// zero when it gives none, and Lasted is counted from it.
 	AlreadyOpen bool
 	FirstSeen   time.Time
+	// StartRead is set when the provider's page gave no start, or one after
+	// our own first reading of it: Started is then that reading.
+	StartRead bool
 	// EndRead is set when the provider's page gave no end: the end that
 	// Lasted runs to is our own reading.
 	EndRead bool
@@ -346,6 +349,9 @@ func incidentLine(inc DigestIncident) string {
 		}
 	} else {
 		line += ". Started " + inc.Started.UTC().Format(digestStamp) + " UTC"
+		if inc.StartRead {
+			line += " (our first reading of it)"
+		}
 	}
 
 	switch {

@@ -17,8 +17,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 ### Changed
 
 - The weekly email quotes the provider's page and then says what we show it
-  as. Starts are the provider's, and an end the page did not give is called
-  our own reading.
+  as: as it is now for one still open, and at its worst for one that is over.
+  A start or an end that the page did not give is called our own reading.
 - For those who run their own instance: `/admin/digest` says what became of
   the latest slot, how many tries failed, and why nothing went out. The log
   has one line for a slot with nobody on the list.
@@ -64,7 +64,9 @@ alerts say now goes no further than the source behind it.
 - An incident's text gives the page's headline and our status as they are
   now, and as they last were once it is over.
 - A page that lists many incidents at once can open only 5 of them in a
-  reading and 20 in an hour, the most severe first.
+  reading and 20 in an hour, and hold 20 open, the most severe first. The last
+  5 of each 20 are kept for major outages.
+- An incident that a page lists twice is one incident.
 - **No uptime figure from fewer than 100 calls.** A check that runs once a day
   is called one test call a day.
 - **Search says when we do not track something**, and offers close names only
@@ -99,10 +101,14 @@ alerts say now goes no further than the source behind it.
 ### Fixed
 
 - Updates and ends are read from Better Stack pages as those pages give them.
+- A part that a Better Stack page marks "not monitored" is no longer read as
+  working. A page that monitors none of its parts, as Smithery's, gives no
+  status, and we say why.
 - The end of an incident in an RSS feed is the date of the entry that closed
   it.
-- After the upgrade, incidents that a page already listed send no new alert,
-  and are not said to be renamed.
+- After the upgrade, what a page already listed beside an incident we had open
+  sends no new alert unless it is worse, and that incident is not said to be
+  renamed.
 - A model tested once a day has its own page again; the links to it from the
   drift page led nowhere.
 

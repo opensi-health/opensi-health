@@ -990,6 +990,7 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 	if se.hasOff {
 		v.OfficialAt, v.OfficialMsg = se.offSeen.at, se.offSeen.state.Description
 		v.Maintenance = se.offSeen.state.State == probe.OfficialMaintenance
+		v.Unmonitored = se.offSeen.state.Unmonitored
 		if t := se.offSeen.state.IncidentTitle; t != "" && se.official.Bad() {
 			// The title is of one of the incidents the page holds open: say
 			// how many more there are, as AWS's title does.

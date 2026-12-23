@@ -905,13 +905,9 @@ func quoted(inc *Incident) string {
 
 	// What the page says now of an open one, and what it said of one that is
 	// over.
-	says, lists, reports, label := "says", "lists", "reports", inc.Current
+	says, lists, reports := "says", "lists", "reports"
 	if !inc.Open() {
 		says, lists, reports = "said", "listed", "reported"
-	}
-
-	if !inc.Open() || !label.Bad() {
-		label = inc.Severity
 	}
 
 	var out string
@@ -928,7 +924,7 @@ func quoted(inc *Incident) string {
 		out = page + reports + " a problem" + other + "."
 	}
 
-	return out + " We show it as " + label.Label() + "."
+	return out + " We show it as " + inc.ShownAs().Label() + "."
 }
 
 // recovering is what is said of an open incident that had no problem at its

@@ -213,3 +213,73 @@ func TestARedatedEntryDoesNotMoveTheStart(t *testing.T) {
 		t.Errorf("lasted %v, as posted %v: %s", inc.ShownDuration(at(13)), inc.AsPosted(), story(inc))
 	}
 }
+
+// At the switch only what is worse than the incident we had open, and had
+// told of, alerts.
+func TestI111WhatIsWorseThanTheStoredIncidentAlerts(t *testing.T) {
+	m := NewManager()
+	m.Restore([]Incident{stored()})
+
+	evs := run(m, 0, 3, read(status.Major, note("a", "API errors", probe.OfficialPartial, at(-61)),
+		note("b", "Everything is down", probe.OfficialMajor, at(-30)), note("c", "Batch slow", probe.OfficialPartial, at(-20))))
+
+	var told []string
+	for _, e := range evs {
+		if !e.Silent() {
+			told = append(told, e.Incident.Detail.VendorID)
+		}
+	}
+
+	if len(only(t, evs, Opened)) != 2 || len(told) != 1 || told[0] != "b" {
+		t.Errorf("%d opened, alerts for %v; want 2 and b", len(only(t, evs, Opened)), told)
+	}
+}
+
+// Many small incidents do not keep a major one from opening.
+func TestI112AMajorOutageStillOpens(t *testing.T) {
+	var list []Notice
+	for i := range 30 {
+		list = append(list, note(fmt.Sprint("s", i), "Small", probe.OfficialDegraded, at(0)))
+	}
+
+	m := NewManager()
+	if got := len(only(t, run(m, 0, 20, read(status.Degraded, list...)), Opened)); got != openAtOnce-keptForMajor {
+		t.Fatalf("%d small ones opened", got)
+	}
+
+	evs := run(m, 21, 23, read(status.Major, append(list, note("big", "Down", probe.OfficialMajor, at(21)))...))
+	if got := only(t, evs, Opened); len(got) != 1 || got[0].Detail.VendorID != "big" || got[0].Detail.Untold {
+		t.Errorf("the major one: %+v", got)
+	}
+}
+
+func TestI112AnIDListedTwiceIsOneIncident(t *testing.T) {
+	for _, n := range []int{2, 3} {
+		list := []Notice{note("a", "API errors", probe.OfficialDegraded, at(0)), note("a", "API errors", probe.OfficialPartial, at(0)), note("a", "API errors", probe.OfficialDegraded, at(0))}[:n]
+
+		// It takes two readings to open, however often it is listed.
+		m := NewManager()
+		if got := only(t, m.Observe(read(status.Partial, list...), at(0)), Opened); len(got) != 0 {
+			t.Fatal("opened on its first reading")
+		}
+
+		got := only(t, run(m, 1, 4, read(status.Partial, list...)), Opened)
+		if len(got) != 1 || got[0].Severity != status.Partial {
+			t.Errorf("listed %d times: %+v", n, got)
+		}
+	}
+}
+
+// Of two that end together, neither is said to leave the other open.
+func TestTwoThatEndTogetherLeaveNothingOpen(t *testing.T) {
+	m := NewManager()
+	run(m, 0, 1, read(status.Partial, note("a", "API errors", probe.OfficialPartial, at(0)), note("b", "Console slow", probe.OfficialDegraded, at(0))))
+
+	o := read(status.Operational)
+	o.Ended = []EndedNotice{{Ended: probe.Ended{ID: "a", Started: at(0), End: at(3)}}, {Ended: probe.Ended{ID: "b", Started: at(0), End: at(3)}}}
+
+	got := only(t, run(m, 4, 4, o), Resolved)
+	if len(got) != 2 || got[0].Detail.StillBad || got[1].Detail.StillBad {
+		t.Errorf("%+v", got)
+	}
+}

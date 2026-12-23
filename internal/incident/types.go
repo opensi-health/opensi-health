@@ -201,6 +201,16 @@ func (i *Incident) SeverityWord() string {
 	return i.Severity.Label()
 }
 
+// ShownAs is the level a sentence says we show the incident as: that of now
+// while it is open, and the worst it had once it is over.
+func (i *Incident) ShownAs() status.Status {
+	if i.Open() && i.Current.Bad() {
+		return i.Current
+	}
+
+	return i.Severity
+}
+
 // FromOfficial reports whether the incident was opened from the provider's
 // status page alone. Its series is then a drawn step, not a success rate, and
 // no page may call it measured.

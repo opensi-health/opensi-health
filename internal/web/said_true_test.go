@@ -151,3 +151,36 @@ func TestHowAnIncidentIsDatedIsSaid(t *testing.T) {
 		t.Errorf("the provider's start reads %q", got)
 	}
 }
+
+// A page that monitors none of its parts was read: it is not called unread,
+// and nothing says that the service works.
+func TestAPageThatMonitorsNothingIsSaidSo(t *testing.T) {
+	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	v := svc("smithery", "Smithery", "", catalog.CatAgents, status.NoData)
+	v.Def.Official = &catalog.OfficialSpec{}
+	v.HasO, v.Official, v.Source, v.Unmonitored, v.OfficialAt = true, status.NoData, "", true, now
+	_, signal, _ := signalText(v, now)
+
+	for name, got := range map[string]string{
+		"the detail": answerDetail(v, now, false), "the answer": Answer(v, false), "the signal": signal,
+		"the card": embedLine(v, now), "the source": sourceLine(v),
+	} {
+		if !strings.Contains(got, "oesn’t monitor the parts it lists") || strings.Contains(got, "couldn’t read") {
+			t.Errorf("%s is %q", name, got)
+		}
+	}
+
+	s := &engine.Snapshot{Services: []*engine.Service{v}}
+	if n := Unread(s); n != 0 {
+		t.Errorf("%d pages counted as not read", n)
+	}
+
+	if !present(v) {
+		t.Error("its page is gone")
+	}
+
+	v.Unmonitored, v.Recent = false, []*incident.Incident{{StartedAt: now}}
+	if got := Answer(v, false); Unread(s) != 1 || !strings.Contains(got, "couldn’t read") {
+		t.Errorf("a page that was not read: %q", got)
+	}
+}

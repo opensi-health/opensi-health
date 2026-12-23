@@ -378,3 +378,30 @@ func TestI42TheWeeklyEmailSaysHowMuchDataAndNoMore(t *testing.T) {
 		t.Errorf("subject %q does not say how much data the lowest figure covers", subject)
 	}
 }
+
+// The email shows an incident as its page on the site does: one still open as
+// it is now, one that is over at its worst, and a start of ours as ours.
+func TestTheWeeklyEmailShowsAnIncidentAsTheSiteDoes(t *testing.T) {
+	start := digestTo.Add(-50 * time.Hour)
+	page := func(id uint64, title string, vendor time.Time, end time.Time) *incident.Incident {
+		return &incident.Incident{ID: id, Service: "acme", ServiceName: "Acme", Severity: status.Major, Current: status.Degraded, StartedAt: start, ResolvedAt: end,
+			Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: title, VendorStarted: vendor, Impact: "minor"}}
+	}
+
+	s := &engine.Snapshot{Incidents: []*incident.Incident{
+		page(3, "Over", start, start.Add(time.Hour)), page(2, "Open,\nno start", time.Time{}, time.Time{}), page(1, "Open", start, time.Time{}),
+	}}
+	_, body := account.DigestText(digestFacts(s, digestFrom, digestTo, false), "https://health.example")
+
+	for _, want := range []string{
+		`"Open". We show it as degraded. Started `, `"Open, no start". We show it as degraded. Started `, `"Over". We show it as major outage. Started `,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the text lacks %q:\n%s", want, body)
+		}
+	}
+
+	if strings.Count(body, "UTC (our first reading of it), still open") != 1 || strings.Count(body, "our first reading") != 1 {
+		t.Errorf("one start is ours:\n%s", body)
+	}
+}

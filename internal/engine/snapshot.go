@@ -85,6 +85,9 @@ type Service struct {
 	// Maintenance says that the official page reports scheduled maintenance
 	// running now; OfficialMsg names it. It is not a problem (OfficialStatus).
 	Maintenance bool
+	// Unmonitored says that the official page was read and monitors none of
+	// the parts it lists, so it gives no status.
+	Unmonitored bool
 	Crowd       CrowdView
 
 	// Since is the first moment we read this service; zero when we never
@@ -330,11 +333,12 @@ func (v *Service) Sourceless() bool {
 // Present reports whether the service has anything to show: a current status
 // from any signal, history, a recent incident, or the note of a website
 // check. A service that waits for its first result (a status page not read
-// yet, a key with no answer yet) is not present. One that has no source at
+// yet, a key with no answer yet) is not present. One whose page was read and
+// monitors nothing is: its page says so. One that has no source at
 // all is: it is shown as coming soon, whether or not a website check of it
 // has a fresh result. Present is not "has a status".
 func (v *Service) Present() bool {
-	return v != nil && (v.Status != status.NoData || v.Called24h() || len(v.Recent) > 0 || v.WebsiteCheck != status.NoData || v.Sourceless())
+	return v != nil && (v.Status != status.NoData || v.Called24h() || len(v.Recent) > 0 || v.WebsiteCheck != status.NoData || v.Unmonitored || v.Sourceless())
 }
 
 // Present reports whether the model has a current result or history.
