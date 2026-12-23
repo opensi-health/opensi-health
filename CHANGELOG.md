@@ -9,11 +9,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Fixed
 
-- **A cause goes only when the provider takes the cause back.** We now read
-  what an update says was wrong. "Our previous report of an AWS outage was
-  incorrect" takes it back; an update that corrects a time, a place, a count
-  or a state does not. Nor does a denial of one product or region, or words
-  that may be someone else's. Where the words are unclear, the cause stays.
+- **A few more ways of taking a cause back are read.** "AWS was not at fault"
+  and "We no longer suspect AWS" now take AWS off the incident. "Our previous
+  update was incorrect. AWS is still down." no longer does.
 - **A total outage alerts on a busy status page too.** When a Better Stack page
   says it is down and every part it monitors is down, the open report of that
   downtime counts as a major outage. It opens as one at the second reading that
