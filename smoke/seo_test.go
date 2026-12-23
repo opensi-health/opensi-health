@@ -344,7 +344,7 @@ func TestFamilyPagesOnlyExistWithData(t *testing.T) {
 	sitemap := get(t, "/sitemap.xml").Body
 
 	for _, c := range []string{main + "-api", main + "-ai", "open-ai", "chat-gpt", "anthropic-api", "claude-ai"} {
-		if c != main && strings.Contains(get(t, "/is-"+c+"-down").Body, `<link rel="canonical" href="`+baseURL+`/is-`+main+`-down">`) {
+		if c != main && strings.Contains(get(t, "/is-"+c+"-down").Body, `<link rel="canonical" href="`+baseURL+`/status/`+main+`">`) {
 			alias = c
 
 			break
@@ -352,7 +352,7 @@ func TestFamilyPagesOnlyExistWithData(t *testing.T) {
 	}
 
 	if alias != "" && strings.Contains(sitemap, `<loc>`+baseURL+`/is-`+alias+`-down</loc>`) {
-		failf(t, "the sitemap lists /is-%s-down, whose canonical page is /is-%s-down", alias, main)
+		failf(t, "the sitemap lists /is-%s-down, whose canonical page is /status/%s", alias, main)
 	}
 
 	if alias == "" {

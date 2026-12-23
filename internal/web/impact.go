@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -318,7 +319,6 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 		return ImpactPage{}, false
 	}
 
-	c := s.Catalog()
 	p := ImpactPage{Slug: u.Slug, Name: u.Name}
 	v := s.Linked(u.Slug)
 
@@ -353,16 +353,54 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 	}
 
 	p.headline(s, u, v)
+	p.Past = pastOutages(s, u)
 
-	if len(p.Named) == 0 && u.IncidentID == 0 && (v == nil || !v.Status.Bad()) {
-		for _, x := range c.Past {
-			if x.Uses == u.Slug {
-				p.Past = append(p.Past, PastOutage{Date: dayOrRaw(x.Date), Text: x.Text, Quote: x.Quote, Source: x.Source})
-			}
+	return p, true
+}
+
+// pastNotices is the notices of outages from before our records that name a
+// provider as the cause. Whether its page is offered to search engines turns
+// on these, whatever is going on (affectedIndexed).
+func pastNotices(s *engine.Snapshot, slug string) []PastOutage {
+	var out []PastOutage
+
+	for _, x := range s.Catalog().Past {
+		if x.Uses == slug {
+			out = append(out, PastOutage{Date: dayOrRaw(x.Date), Text: x.Text, Quote: x.Quote, Source: x.Source})
 		}
 	}
 
-	return p, true
+	return out
+}
+
+// noticesChecked is the newest day a provider's past notices were checked,
+// never later than now, or zero when it has none.
+func noticesChecked(s *engine.Snapshot, slug string, now time.Time) time.Time {
+	var newest time.Time
+
+	for _, x := range s.Catalog().Past {
+		if at, err := time.Parse(time.DateOnly, x.Checked); x.Uses == slug && err == nil && at.After(newest) {
+			newest = at
+		}
+	}
+
+	if newest.After(now) {
+		return now
+	}
+
+	return newest
+}
+
+// pastOutages is what the page quotes of them this minute: none while a
+// service names the provider or the provider is in trouble.
+func pastOutages(s *engine.Snapshot, u engine.Upstream) []PastOutage {
+	v := s.Linked(u.Slug)
+	if u.IncidentID != 0 || (v != nil && v.Status.Bad()) ||
+		slices.ContainsFunc(u.Links, func(l engine.ImpactLink) bool { return l.Claim == engine.ClaimNamed }) {
+		return nil
+	}
+
+	return pastNotices(s, u.Slug)
 }
 
 // sameIncidentNote is what is noted of a link whose two ends report one
@@ -517,7 +555,7 @@ func (w *Web) affectedBy(ctx *gofr.Context) (any, error) {
 		p.Outage3D = true
 
 		now, _ := p.S.ImpactOf(slug)
-		p.NoIndex = listedLinks(now) < impactMin
+		p.NoIndex = !affectedIndexed(p.S, now)
 		p.Nav, p.Live, p.LiveURL = "map", true, "/affected-by/"+slug
 		p.crumbs(Crumb{"Map", "/map"}, Crumb{u.Name, ""})
 		p.D = &view

@@ -11,9 +11,9 @@ import (
 
 // A hub is the page at the top of a family of URLs: /status lists every
 // /status/{slug} page, /outages every /outages/{slug}, and so on. A visitor
-// who shortens a URL by hand lands on a list, not a 404. Each hub lists the
-// pages of its family that the sitemap lists, so it links to nothing that is
-// not indexed, and a family with no page has an empty hub that says so.
+// who shortens a URL by hand lands on a list, not a 404. Each hub lists every
+// page of its family, in the sitemap or not, and a family with no page has an
+// empty hub that says so.
 type hub struct {
 	Path, Heading, Lead, Desc string
 }
@@ -38,7 +38,7 @@ var hubs = []hub{
 // hubLink is one row of a hub.
 type hubLink struct{ Href, Label string }
 
-// hubLinks are the sitemap's pages under a hub, with words for each.
+// hubLinks are the pages under a hub, with words for each.
 func (w *Web) hubLinks(s *engine.Snapshot, h hub) []hubLink {
 	name := func(slug string) string {
 		if v := s.Service(slug); v != nil {
@@ -50,7 +50,7 @@ func (w *Web) hubLinks(s *engine.Snapshot, h hub) []hubLink {
 
 	var out []hubLink
 
-	for _, p := range w.SitemapPaths(s) {
+	for _, p := range w.pagePaths(s) {
 		rest, ok := strings.CutPrefix(p, h.Path+"/")
 		if !ok || rest == "" {
 			continue

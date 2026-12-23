@@ -355,9 +355,10 @@ type sitemapURL struct {
 	Freq    string   `xml:"changefreq,omitempty"`
 }
 
-// SitemapPaths lists every public URL worth indexing. A page is only listed
-// when real data or a real official signal exists for it.
-func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
+// pagePaths lists every public page that answers under its own address. A page
+// is only listed when real data or a real official signal exists for it. The
+// sitemap has those of them that a search engine is offered (SitemapPaths).
+func (w *Web) pagePaths(s *engine.Snapshot) []string {
 	out := []string{"/", "/tools", "/incidents", "/map", "/methodology", "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
 
 	out = append(out, w.howtoPaths()...)
@@ -647,7 +648,16 @@ func (w *Web) lastChanges(s *engine.Snapshot, paths []string) map[string]string 
 			}
 		case seg[0] == "affected-by" && len(seg) == 2:
 			out[p] = build
-			if at := impactUpdated(s, seg[1], byService); !at.IsZero() {
+			at := impactUpdated(s, seg[1], byService)
+			// What a past notice adds to the page changed last when its words
+			// were checked: a build or a restart changes none of it.
+			if u, ok := s.ImpactOf(seg[1]); ok {
+				if checked := noticesChecked(s, u.Slug, w.Now()); checked.After(at) {
+					at = checked
+				}
+			}
+
+			if !at.IsZero() {
 				out[p] = stamp(at)
 			}
 		case seg[0] == "status" && len(seg) >= 2:
