@@ -123,7 +123,7 @@ func SocialText(ev incident.Event, link string, now time.Time) (text, moment str
 		case momentResolved:
 			head = v.Gone
 		default:
-			head = name + "’s status page reports a problem. We show it as " + status.Major.Label() + "."
+			head = v.NowHead + "."
 		}
 	}
 

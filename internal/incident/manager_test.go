@@ -942,7 +942,7 @@ func TestAnIncidentKnowsItCameFromTheOfficialPage(t *testing.T) {
 		}
 	}
 
-	if !strings.HasPrefix(inc.Summary, "The official Acme status page reports a problem. We show it as Major outage. The incident lasted ") {
+	if !strings.HasPrefix(inc.Summary, "The official Acme status page reported a problem. We show it as Major outage. The incident lasted ") {
 		t.Errorf("summary = %q", inc.Summary)
 	}
 

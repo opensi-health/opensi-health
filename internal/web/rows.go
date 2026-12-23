@@ -31,9 +31,10 @@ type IncidentLine struct {
 	// When is the line up to the duration and Rest what follows the
 	// duration's label, for the row, which sets the label apart.
 	When, Rest string
-	// AsPosted is set when the duration runs from when the provider posted
-	// the incident to when it marked it resolved (I36).
-	AsPosted bool
+	// Label follows the duration and says where it comes from, "" for none:
+	// "(as posted)" from when the provider posted the incident to when it
+	// marked it resolved (I36), or "(by our own readings)".
+	Label string
 }
 
 // RowLine is the line of an incident in a list. The title is the one the
@@ -87,7 +88,7 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 			}
 		}
 
-		l.When, l.AsPosted = start.Format(layout)+" · "+inc.DurationWords(now), inc.AsPosted()
+		l.When, l.Label = start.Format(layout)+" · "+inc.DurationWords(now), inc.DurationLabel()
 	}
 
 	l.Rest = " · " + severity
@@ -96,18 +97,14 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 	}
 
 	l.Facts = l.When
-	if l.AsPosted {
-		l.Facts += " " + asPosted
+	if l.Label != "" {
+		l.Facts += " " + l.Label
 	}
 
 	l.Facts += l.Rest
 
 	return l
 }
-
-// asPosted follows the duration of an incident in a list when the duration
-// runs from when the provider posted it to when it marked it resolved.
-const asPosted = "(as posted)"
 
 // firstClause is a summary up to its first full stop or semicolon.
 func firstClause(s string) string {

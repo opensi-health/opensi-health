@@ -4,6 +4,7 @@
 package incident
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -116,8 +117,17 @@ type Detail struct {
 	Periods    []Period  `json:"periods,omitempty"`
 	ReopenedAt time.Time `json:"reopened_at,omitzero"`
 	// StillBad is set on an incident that closed while the service still had
-	// a problem: another incident of it was open, or the page said so.
-	StillBad bool `json:"still_bad,omitempty"`
+	// a problem, and StillBy says who shows it: StillListed, StillPage or
+	// StillCalls.
+	StillBad bool   `json:"still_bad,omitempty"`
+	StillBy  string `json:"still_by,omitempty"`
+	// PageOwner is whose status page it was read from, where the page is not
+	// the service's own: "OpenAI" for one of its products.
+	PageOwner string `json:"page_owner,omitempty"`
+	// Untold is set on an incident that opened with no alert: the page
+	// already listed it when we began to follow its incidents one by one. It
+	// is cleared when the incident gets worse than it was then.
+	Untold bool `json:"untold,omitempty"`
 	// LongRunning is set on a long-running regional event: open for more
 	// than LongRunningAfter in named regions. It is listed, and never counts
 	// against the service: not in its status, uptime, incident counts, report
@@ -150,6 +160,17 @@ const (
 	// reading: when the page no longer listed the incident.
 	DurationRead = "read"
 )
+
+// Who shows the problem that is left when an incident closes (Detail.StillBy).
+const (
+	StillListed = "listed" // the page lists another open incident
+	StillPage   = "page"   // the page reports a problem
+	StillCalls  = "calls"  // only our own calls see one
+)
+
+// ourReadingsLabel follows the duration of a resolved incident read from the
+// provider's page whose start the page did not give, or we did not keep.
+const ourReadingsLabel = "(by our own readings)"
 
 // asPostedLabel follows the duration of an incident that runs from when the
 // provider posted it to when it marked it resolved.
@@ -298,8 +319,8 @@ func (i *Incident) ShownDuration(now time.Time) time.Duration {
 
 // AsPosted reports whether the duration shown for a resolved incident is
 // the provider's posted-to-resolved time: one we learned of from its page
-// that states no window of impact, including those stored before the
-// source was recorded. An open incident's duration is "so far", and an
+// that states no window of impact. One with no start of the provider's runs
+// from our own reading, and is not that (OurReadings). An open incident's duration is "so far", and an
 // incident we measured, one whose end is our own reading and one of several
 // periods are not that, so none of them is.
 func (i *Incident) AsPosted() bool {
@@ -313,21 +334,70 @@ func (i *Incident) AsPosted() bool {
 func (i *Incident) startIsVendors() bool {
 	at, known := i.Began()
 
-	return known && (i.Detail.VendorStarted.IsZero() || !at.Before(i.Detail.VendorStarted))
+	return known && !i.Detail.VendorStarted.IsZero() && !at.Before(i.Detail.VendorStarted)
+}
+
+// StartIsOurs reports whether the duration shown for a resolved incident read
+// from the provider's page runs from our own reading.
+func (i *Incident) StartIsOurs() bool {
+	return !i.Open() && i.FromOfficial() && !i.hasImpact() && i.HasDuration() && !i.startIsVendors()
+}
+
+// OurReadings reports whether such an incident has no start of the
+// provider's at all, so that its duration is "(by our own readings)".
+func (i *Incident) OurReadings() bool {
+	return i.StartIsOurs() && i.Detail.VendorStarted.IsZero() && i.Detail.DurationSource != DurationRead && len(i.Detail.Periods) == 0
+}
+
+// DurationLabel says where the duration comes from, in the words that follow
+// it: "(as posted)", "(by our own readings)", or "".
+func (i *Incident) DurationLabel() string {
+	switch {
+	case i.AsPosted():
+		return asPostedLabel
+	case i.OurReadings():
+		return ourReadingsLabel
+	}
+
+	return ""
+}
+
+// Relabel puts right the texts of an incident stored with "(as posted)" after
+// a duration that runs from our own reading, and reports whether it did.
+func Relabel(inc *Incident) bool {
+	if !inc.OurReadings() {
+		return false
+	}
+
+	changed := false
+	fix := func(s string) string {
+		out := strings.ReplaceAll(s, asPostedLabel, ourReadingsLabel)
+		changed = changed || out != s
+
+		return out
+	}
+
+	inc.Summary = fix(inc.Summary)
+	inc.Detail.Timeline = slices.Clone(inc.Detail.Timeline)
+
+	for i := range inc.Detail.Timeline {
+		inc.Detail.Timeline[i].Text = fix(inc.Detail.Timeline[i].Text)
+	}
+
+	return changed
 }
 
 // DurationText is the duration the pages show, in words (DurationWords),
-// followed by "(as posted)" when AsPosted: "27 min (as posted)". A page that
-// sets the label apart builds it from DurationWords and AsPosted instead. It
-// is "" when the start is not known.
+// followed by its label (DurationLabel): "27 min (as posted)". A page that
+// sets the label apart builds it from DurationWords and DurationLabel. It is "" when the start is not known.
 func (i *Incident) DurationText(now time.Time) string {
 	if !i.HasDuration() {
 		return ""
 	}
 
 	text := i.DurationWords(now)
-	if i.AsPosted() {
-		text += " " + asPostedLabel
+	if label := i.DurationLabel(); label != "" {
+		text += " " + label
 	}
 
 	return text
@@ -363,3 +433,6 @@ type Event struct {
 	// Reopened marks the update that opens a closed incident again.
 	Reopened bool
 }
+
+// Silent reports whether the event is saved and alerts nobody.
+func (e Event) Silent() bool { return e.Kind == Noted || e.Incident.Detail.Untold }

@@ -614,7 +614,7 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 		}
 	}
 
-	parts, down := 0, 0
+	parts, down, bad, tests := 0, 0, 0, 0
 
 	var (
 		out     probe.OfficialState
@@ -633,8 +633,20 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 			if a.Status == "downtime" {
 				down++
 			}
+
+			if a.Status == "downtime" || a.Status == "degraded" {
+				bad++
+			}
 		case "status_report":
-			if a.State == "" || probe.TestTitle(a.Title) {
+			if a.State == "" {
+				continue
+			}
+
+			if probe.TestTitle(a.Title) {
+				if !strings.EqualFold(a.State, "resolved") {
+					tests++
+				}
+
 				continue
 			}
 
@@ -685,6 +697,11 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 		out.State, out.Description = probe.OfficialMaintenance, "Under maintenance"
 	default:
 		out.State, out.Description = probe.OfficialUnknown, s.Data.Attributes.State
+	}
+
+	// Only a test entry is open and every part is up: no problem is reported.
+	if tests > 0 && bad == 0 && len(said) == 0 && severity[out.State] >= severity[probe.OfficialDegraded] {
+		out.State, out.Description = probe.OfficialOperational, onlyTests
 	}
 
 	// A report the page still holds open while every part is up says nothing

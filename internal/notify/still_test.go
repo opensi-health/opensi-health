@@ -69,3 +69,28 @@ func TestI103AReopenedIncidentIsAlertedAgain(t *testing.T) {
 		t.Errorf("%d emails, want 4", n)
 	}
 }
+
+// Who still shows a problem is said as it is: the page's list, the page, or
+// only our own calls. A page that is another company's is named as theirs, and
+// no title breaks the line.
+func TestAResolvedMessageSaysWhoStillShowsAProblem(t *testing.T) {
+	now := time.Date(2026, 10, 4, 15, 0, 0, 0, time.UTC)
+
+	for by, want := range map[string]string{
+		incident.StillListed: "It still lists another open incident.",
+		incident.StillPage:   "It still reports a problem.",
+		incident.StillCalls:  "Our own calls to Codex still show a problem.",
+	} {
+		m, err := incidentMessage(incident.Event{Kind: incident.Resolved, At: now, Incident: incident.Incident{
+			ID: 1, Service: "codex", ServiceName: "Codex", Severity: status.Partial, StartedAt: now.Add(-time.Hour), ResolvedAt: now,
+			Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Slow\r\nanswers", PageOwner: "OpenAI", StillBad: true, StillBy: by},
+		}}, "https://x.test/1", "https://x.test", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !strings.HasPrefix(m.Text, "OpenAI’s status page says the incident “Slow answers” is resolved. "+want) || strings.HasPrefix(m.Subject, "Resolved") {
+			t.Errorf("%s: %q\n%s", by, m.Subject, m.Text)
+		}
+	}
+}

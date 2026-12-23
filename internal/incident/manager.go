@@ -102,6 +102,9 @@ type Observation struct {
 	Notices  []Notice
 	Ended    []EndedNotice
 	Headline string
+
+	// Owner is whose status page it is, where it is not the service's own.
+	Owner string
 }
 
 type state struct {
@@ -120,6 +123,8 @@ type state struct {
 	parked []*Incident
 	// green: the page lists the incident while it shows no problem.
 	green bool
+	// restored: its incident was open when the process started.
+	restored bool
 }
 
 // Manager is the incident state machine. Observe must be called once a minute
@@ -184,7 +189,7 @@ func (m *Manager) Restore(open []Incident) {
 			continue
 		}
 
-		lane[inc.ServiceID] = &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt}
+		lane[inc.ServiceID] = &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true}
 	}
 }
 
@@ -409,7 +414,8 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		inc.Detail.Model = o.OfficialModel
 		inc.Detail.Impact = o.OfficialImpact
 		inc.Detail.Parts = lines(o.OfficialParts)
-		inc.Detail.Headline = o.Headline
+		inc.Detail.Headline = OneLine(o.Headline)
+		inc.Detail.PageOwner = o.Owner
 		if inc.Detail.Impact == "" {
 			inc.Detail.Impact = ImpactUnmarked
 		}
@@ -733,10 +739,16 @@ func (m *Manager) officialEnd(s *state, o Observation, now time.Time) {
 // officialTitleMax bounds the provider's own name for an incident.
 const officialTitleMax = 160
 
-// titled is a provider's name for an incident as the pages show it: trimmed,
-// without a closing full stop, and cut to officialTitleMax characters.
+// OneLine is a provider's words on one line: every line break, control
+// character and run of spaces is one space.
+func OneLine(s string) string {
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+}
+
+// titled is a provider's name for an incident as the pages show it: on one
+// line, without a closing full stop, and cut to officialTitleMax characters.
 func titled(s string) string {
-	s = strings.TrimRight(strings.TrimSpace(s), ".")
+	s = strings.TrimRight(OneLine(s), ". ")
 	if r := []rune(s); len(r) > officialTitleMax {
 		s = strings.TrimSpace(string(r[:officialTitleMax-1])) + "…"
 	}
@@ -835,6 +847,10 @@ func Summarise(inc *Incident, now time.Time) string {
 		b.WriteString(" The end is our own reading.")
 	}
 
+	if official && inc.StartIsOurs() && !inc.Detail.VendorStarted.IsZero() {
+		b.WriteString(" The start is our own reading.")
+	}
+
 	// Beside the provider's start, when we first saw it.
 	if at, known := inc.Began(); official && known && !inc.Detail.AlreadyOpen && !inc.Detail.LongRunning &&
 		inc.StartedAt.Sub(at) >= time.Minute {
@@ -880,23 +896,39 @@ func quoted(inc *Incident) string {
 	}
 
 	title, head := inc.Detail.OfficialTitle, inc.Detail.Headline
-	page := "The official " + inc.ServiceName + " status page "
+	name := inc.ServiceName
+	if inc.Detail.PageOwner != "" {
+		name = inc.Detail.PageOwner
+	}
+
+	page := "The official " + name + " status page "
+
+	// What the page says now of an open one, and what it said of one that is
+	// over.
+	says, lists, reports, label := "says", "lists", "reports", inc.Current
+	if !inc.Open() {
+		says, lists, reports = "said", "listed", "reported"
+	}
+
+	if !inc.Open() || !label.Bad() {
+		label = inc.Severity
+	}
 
 	var out string
 
 	switch {
 	case head != "" && other == "":
-		out = page + "says: “" + head + "”."
+		out = page + says + ": “" + head + "”."
 		if title != "" {
 			out += " Its incident: “" + title + "”."
 		}
 	case title != "":
-		out = page + "lists an incident" + other + ": “" + title + "”."
+		out = page + lists + " an incident" + other + ": “" + title + "”."
 	default:
-		out = page + "reports a problem" + other + "."
+		out = page + reports + " a problem" + other + "."
 	}
 
-	return out + " We show it as " + inc.Severity.Label() + "."
+	return out + " We show it as " + label.Label() + "."
 }
 
 // recovering is what is said of an open incident that had no problem at its
@@ -904,7 +936,7 @@ func quoted(inc *Incident) string {
 func recovering(inc *Incident, now time.Time) string {
 	what := "No problem for "
 	if inc.Detail.VendorID != "" {
-		what = "The page has not listed it for "
+		what = "The page has not listed it as open for "
 	}
 
 	return what + Human(now.Sub(inc.Detail.RecoveringSince)) + " now. The incident closes after " +

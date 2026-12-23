@@ -29,10 +29,10 @@ func TestI36AnIncidentRowSaysWhereItsDurationComesFrom(t *testing.T) {
 
 	// Posted 00:26, resolved 00:53; the provider's update says 00:26 to 00:48.
 	impact := &incident.Incident{ServiceName: "Anthropic", Severity: status.Degraded, StartedAt: posted, ResolvedAt: posted.Add(27 * time.Minute),
-		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Elevated errors on Claude Opus",
+		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Elevated errors on Claude Opus", VendorStarted: posted,
 			DurationSource: incident.DurationImpact, ImpactStart: posted, ImpactEnd: posted.Add(22 * time.Minute)}}
 
-	if got := RowLine(impact, now); got.Facts != "7 Dec 00:26 UTC · 22 min · Degraded · Resolved" || got.AsPosted {
+	if got := RowLine(impact, now); got.Facts != "7 Dec 00:26 UTC · 22 min · Degraded · Resolved" || got.Label != "" {
 		t.Errorf("with a window: row = %+v", got)
 	}
 
@@ -40,7 +40,7 @@ func TestI36AnIncidentRowSaysWhereItsDurationComesFrom(t *testing.T) {
 	asPosted.Detail.DurationSource, asPosted.Detail.ImpactStart, asPosted.Detail.ImpactEnd = incident.DurationPosted, time.Time{}, time.Time{}
 
 	got := RowLine(&asPosted, now)
-	if got.Facts != "7 Dec 00:26 UTC · 27 min (as posted) · Degraded · Resolved" || !got.AsPosted ||
+	if got.Facts != "7 Dec 00:26 UTC · 27 min (as posted) · Degraded · Resolved" || got.Label != "(as posted)" ||
 		got.When != "7 Dec 00:26 UTC · 27 min" || got.Rest != " · Degraded · Resolved" {
 		t.Errorf("as posted: row = %+v", got)
 	}
@@ -48,14 +48,14 @@ func TestI36AnIncidentRowSaysWhereItsDurationComesFrom(t *testing.T) {
 	open := &incident.Incident{ServiceName: "Anthropic", Severity: status.Degraded, StartedAt: now.Add(-27 * time.Minute),
 		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Elevated errors"}}
 
-	if got := RowLine(open, now); got.AsPosted || got.Facts != "12 Dec 11:33 UTC · 27 min · Degraded" {
+	if got := RowLine(open, now); got.Label != "" || got.Facts != "12 Dec 11:33 UTC · 27 min · Degraded" {
 		t.Errorf("open: row = %+v", got)
 	}
 
 	measured := &incident.Incident{ServiceName: "Anthropic", Severity: status.Partial, StartedAt: posted, ResolvedAt: posted.Add(time.Hour),
 		Summary: "About half of requests failed at the worst point; the incident lasted 1 h."}
 
-	if got := RowLine(measured, now); got.AsPosted || strings.Contains(got.Facts, "as posted") {
+	if got := RowLine(measured, now); got.Label != "" {
 		t.Errorf("measured: row = %+v", got)
 	}
 }
@@ -80,10 +80,11 @@ func TestI36EveryIncidentListAndPageSayWhereTheDurationComesFrom(t *testing.T) {
 	posted := incident.Incident{
 		ID: 9201, ServiceID: cursor.ID, Service: cursor.Slug, ServiceName: cursor.Name, Severity: status.Degraded, Current: status.Operational,
 		StartedAt: start, ResolvedAt: start.Add(27 * time.Minute), Summary: "The official status page reported degraded service.",
-		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Elevated errors as posted", DurationSource: incident.DurationPosted},
+		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Elevated errors as posted", VendorStarted: start, DurationSource: incident.DurationPosted},
 	}
 	impact := posted
 	impact.ID, impact.StartedAt, impact.ResolvedAt = 9202, start.Add(time.Hour), start.Add(time.Hour+27*time.Minute)
+	impact.Detail.VendorStarted = impact.StartedAt
 	impact.Detail.OfficialTitle, impact.Detail.DurationSource = "Elevated errors with a window", incident.DurationImpact
 	impact.Detail.ImpactStart, impact.Detail.ImpactEnd = impact.StartedAt, impact.StartedAt.Add(22*time.Minute)
 

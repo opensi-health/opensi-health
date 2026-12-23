@@ -94,3 +94,31 @@ func TestACauseTakenBackNamesNobody(t *testing.T) {
 		}
 	}
 }
+
+// A stored incident whose start is our own reading loses "(as posted)" when it
+// is loaded, once, and is handed back to be saved.
+func TestLoadingPutsAFalseAsPostedRight(t *testing.T) {
+	b, err := (&config.Loader{Embedded: fstest.MapFS{
+		"configs/cost.yaml": {Data: []byte(testCost)},
+		"catalog/c.yaml":    {Data: []byte("\n- { slug: hub, name: Hub, category: inference, official: { format: statuspage, url: \"https://status.hub.test/api/v2/summary.json\", page: \"https://status.hub.test\" } }\n")},
+	}, Kinds: map[string]bool{"official": true}}).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC)
+	inc := incident.Incident{
+		ID: 5, ServiceID: b.Catalog.Service("hub").ID, Service: "hub", ServiceName: "Hub", StartedAt: start, ResolvedAt: start.Add(4 * time.Minute),
+		Summary: "The incident lasted 4 min (as posted).", Detail: incident.Detail{Source: incident.SourceOfficial, DurationSource: incident.DurationPosted},
+	}
+	eng := New(Options{Config: config.Static(b), OnIncident: func(incident.Event) {}})
+
+	saved := eng.LoadIncidents([]incident.Incident{inc})
+	if len(saved) != 1 || saved[0].Summary != "The incident lasted 4 min (by our own readings)." {
+		t.Fatalf("to save: %+v", saved)
+	}
+
+	if again := eng.LoadIncidents(saved); len(again) != 0 {
+		t.Errorf("saved again: %+v", again)
+	}
+}

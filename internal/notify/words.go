@@ -22,6 +22,9 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 	}
 
 	page := v.Name + "’s status page"
+	if inc.Detail.PageOwner != "" {
+		page = inc.Detail.PageOwner + "’s status page"
+	}
 
 	v.Head = page + " reports a problem. We show it as " + inc.Current.Label()
 	if !inc.Current.Bad() {
@@ -39,19 +42,30 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 
 	// The page may hold several open at once: say which one ended.
 	which := "the incident"
-	if t := inc.Detail.OfficialTitle; t != "" {
+	if t := incident.OneLine(inc.Detail.OfficialTitle); t != "" {
 		which += " “" + t + "”"
 	}
 
 	v.Gone = page + " says " + which + " is resolved."
 	if inc.Detail.DurationSource == "read" {
-		v.Gone = page + " no longer lists " + which + "."
+		v.Gone = page + " no longer lists " + which + " as open."
 	}
 
 	v.GoneHead = strings.TrimSuffix(v.Gone, ".")
 
 	// Another problem of the service is still there.
-	if v.StillBad {
+	if !v.StillBad {
+		return
+	}
+
+	switch inc.Detail.StillBy {
+	case incident.StillListed:
+		v.Still = page + " still lists another open incident."
+		v.Gone += " It still lists another open incident."
+	case incident.StillCalls:
+		v.Still = "Our own calls to " + v.Name + " still show a problem."
+		v.Gone += " " + v.Still
+	default:
 		v.Still = page + " still reports a problem."
 		v.Gone += " It still reports a problem."
 	}

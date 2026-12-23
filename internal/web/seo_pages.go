@@ -230,9 +230,9 @@ type OutageLog struct {
 	Last    *incident.Incident
 	Since   string        // "6 days", "Today", or "" while one is open
 	Longest time.Duration // the longest one, as the pages show it (I36)
-	// LongestAsPosted is set when the longest one's duration runs from when
-	// the provider posted it to when it marked it resolved.
-	LongestAsPosted bool
+	// LongestLabel says where the longest one's duration comes from, "" for
+	// nothing to add (incident.DurationLabel).
+	LongestLabel string
 	// LongestSince is set when the longest one's duration is counted from
 	// the provider's start time.
 	LongestSince bool
@@ -296,7 +296,10 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 
 		if shown := inc.ShownDuration(now); shown > o.Longest {
 			o.Longest, o.LongestSince = shown, fromVendor(inc)
-			o.LongestAsPosted = inc.AsPosted() && !o.LongestSince
+			o.LongestLabel = inc.DurationLabel()
+			if o.LongestSince {
+				o.LongestLabel = ""
+			}
 		}
 
 		if LeadMinutes(inc) > 0 {

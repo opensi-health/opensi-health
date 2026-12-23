@@ -294,50 +294,51 @@ func parseFeed(body []byte, component string, now time.Time) (probe.OfficialStat
 
 	out.Notices = probe.PackNotices(notices)
 
+	var ended []probe.Ended
+
+	for _, it := range latest {
+		if e, ok := feedEnded(items, it, now); ok {
+			ended = append(ended, e)
+		}
+	}
+
+	out.Ended = probe.PackEnded(ended)
+
 	return out, nil
 }
 
 // workedOnRE is the words of an entry whose incident is still being worked on.
 var workedOnRE = regexp.MustCompile(`\b(investigating|identified|monitoring)\b`)
 
-type reading struct {
-	open, over, maintenance bool
-	notice                  probe.Notice
+// feedOver reports whether an entry says that its incident is over.
+func feedOver(it feedItem) bool {
+	return it.hasCategory("resolved", "completed") || resolvedTitleRE.MatchString(strings.ToLower(it.Title)) ||
+		resolvedBodyRE.MatchString(strings.ToLower(it.text()))
 }
 
-// feedReading is what the newest entry of one incident says of it.
-func feedReading(items []feedItem, newest feedItem, now time.Time) reading {
-	text := strings.ToLower(newest.text())
-	out := reading{maintenance: newest.hasCategory("maintenance") ||
-		maintenanceRE.MatchString(strings.ToLower(newest.Title))}
+// feedMaintenance reports whether an entry is about maintenance.
+func feedMaintenance(it feedItem) bool {
+	return it.hasCategory("maintenance") || maintenanceRE.MatchString(strings.ToLower(it.Title))
+}
 
-	stale := incidentStale
-	if out.maintenance {
-		stale = maintenanceStale
-	}
+// feedBegan is what the entries of one incident say of its start: the date of
+// the oldest, which is its first update, and that entry's own id. A feed that
+// keeps one entry per incident may date it anew at each update: single is set.
+func feedBegan(items []feedItem, newest feedItem) (started time.Time, id string, single bool) {
+	started = newest.when()
 
-	at := newest.when()
-	resolved := newest.hasCategory("resolved", "completed") ||
-		resolvedTitleRE.MatchString(strings.ToLower(newest.Title)) || resolvedBodyRE.MatchString(text)
-
-	if resolved || (!at.IsZero() && now.Sub(at) > stale) {
-		out.over = resolved && !out.maintenance && now.Sub(at) <= stale
-
-		return out
-	}
-
-	out.open = true
-
-	// The incident began with its first update, which is the oldest entry
-	// of it. That entry's own id names the incident where its link does not.
-	started, guid := at, ""
-
-	var oldest time.Time
+	var (
+		oldest time.Time
+		n      int
+		guid   string
+	)
 
 	for _, it := range items {
 		if it.key() != newest.key() {
 			continue
 		}
+
+		n++
 
 		when := it.when()
 		if !when.IsZero() && when.Before(started) {
@@ -349,17 +350,90 @@ func feedReading(items []feedItem, newest feedItem, now time.Time) reading {
 		}
 	}
 
-	title := strings.TrimSpace(spaceRE.ReplaceAllString(newest.Title, " "))
-	n := probe.Notice{Title: title, Started: started, Updates: feedWords(items, newest).Updates}
-
 	switch {
 	case newest.ownLink():
-		n.ID = newest.incidentLink()
+		id = newest.incidentLink()
 	case guid != "":
-		n.ID = guid
+		id = guid
 	default:
-		n.ID = probe.NoticeKey(title, started)
+		id = probe.NoticeKey(spaceRE.ReplaceAllString(newest.Title, " "), started)
 	}
+
+	return started, id, n == 1
+}
+
+// feedEnded is a closed incident of the feed, which ended at the date of the
+// entry that closed it. With one entry per incident that date may be its
+// start: the reader takes it only when it is after the start it has read.
+func feedEnded(items []feedItem, newest feedItem, now time.Time) (probe.Ended, bool) {
+	at := newest.when()
+	if !feedOver(newest) || feedMaintenance(newest) || at.IsZero() || now.Sub(at) > incidentStale {
+		return probe.Ended{}, false
+	}
+
+	started, id, single := feedBegan(items, newest)
+	words := feedWords(items, newest)
+	out := probe.Ended{ID: id, Title: words.Title, End: at, Updates: words.Updates}
+
+	if single {
+		return out, true
+	}
+
+	var marks []mark
+
+	for _, it := range items {
+		if when := it.when(); it.key() == newest.key() && !when.IsZero() {
+			marks = append(marks, mark{when, feedOver(it)})
+		}
+	}
+
+	spans, open := spansOf(started, ordered(marks))
+	if open {
+		return probe.Ended{}, false
+	}
+
+	last := len(spans) - 1
+	out.Started, out.End = started, spans[last].To
+
+	if last > 0 {
+		out.Earlier, out.Since = spans[:last], spans[last].From
+	}
+
+	return out, true
+}
+
+type reading struct {
+	open, over, maintenance bool
+	notice                  probe.Notice
+}
+
+// feedReading is what the newest entry of one incident says of it.
+func feedReading(items []feedItem, newest feedItem, now time.Time) reading {
+	text := strings.ToLower(newest.text())
+	out := reading{maintenance: feedMaintenance(newest)}
+
+	stale := incidentStale
+	if out.maintenance {
+		stale = maintenanceStale
+	}
+
+	at := newest.when()
+	resolved := feedOver(newest)
+
+	if resolved || (!at.IsZero() && now.Sub(at) > stale) {
+		out.over = resolved && !out.maintenance && now.Sub(at) <= stale
+
+		return out
+	}
+
+	out.open = true
+
+	// The incident began with its first update, which is the oldest entry
+	// of it. That entry's own id names the incident where its link does not.
+	started, id, single := feedBegan(items, newest)
+
+	title := strings.TrimSpace(spaceRE.ReplaceAllString(newest.Title, " "))
+	n := probe.Notice{ID: id, Title: title, Started: started, Redated: single, Updates: feedWords(items, newest).Updates}
 
 	// The severity the page files the newest entry under is its mark.
 	for _, mark := range []string{"outage", "major outage", "major", "disruption", "partial outage", "partial", "info", "degraded", "degraded performance", "minor"} {

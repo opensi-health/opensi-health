@@ -36,7 +36,7 @@ func TestI36AnOfficialIncidentSaysWhereItsDurationComesFrom(t *testing.T) {
 	}
 
 	bad := official(status.Degraded)
-	bad.OfficialTitle = title
+	bad.OfficialTitle, bad.OfficialStarted = title, at(0)
 
 	closed := func(window bool) func() Observation {
 		return func() Observation {
@@ -98,10 +98,22 @@ func TestI36AnOfficialIncidentSaysWhereItsDurationComesFrom(t *testing.T) {
 		t.Errorf("measured: source %q, as posted %v, window %v; want none", measured.Detail.DurationSource, measured.AsPosted(), measured.Detail.ImpactStart)
 	}
 
-	// One stored before the source was recorded is as posted too, and an
-	// open one is not labelled: its duration is "so far".
-	old := Incident{StartedAt: at(0), ResolvedAt: at(20), Detail: Detail{Source: SourceOfficial}}
-	if !old.AsPosted() || old.DurationText(at(99)) != "20 min (as posted)" {
+	// One stored before the source was recorded is as posted too, with the
+	// provider's start; without it, its start is our own reading, and stored
+	// texts that say otherwise are put right. An open one is not labelled:
+	// its duration is "so far".
+	ours := Incident{StartedAt: at(0), ResolvedAt: at(4), Summary: "It lasted 4 min (as posted).",
+		Detail: Detail{Source: SourceOfficial, DurationSource: DurationPosted, Timeline: []Entry{{Text: "Resolved. Total 4 min (as posted)."}}}}
+	if ours.AsPosted() || ours.DurationText(at(99)) != "4 min (by our own readings)" {
+		t.Errorf("with no start of the provider's: as posted %v, text %q", ours.AsPosted(), ours.DurationText(at(99)))
+	}
+
+	if !Relabel(&ours) || ours.Summary != "It lasted 4 min (by our own readings)." || strings.Contains(ours.Detail.Timeline[0].Text, "as posted") || Relabel(&ours) {
+		t.Errorf("relabelled: %q, %q", ours.Summary, ours.Detail.Timeline[0].Text)
+	}
+
+	old := Incident{StartedAt: at(0), ResolvedAt: at(20), Detail: Detail{Source: SourceOfficial, VendorStarted: at(0)}}
+	if Relabel(&old) || !old.AsPosted() || old.DurationText(at(99)) != "20 min (as posted)" {
 		t.Errorf("an official incident stored before: as posted %v, text %q", old.AsPosted(), old.DurationText(at(99)))
 	}
 
