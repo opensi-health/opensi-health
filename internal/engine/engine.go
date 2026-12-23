@@ -655,6 +655,7 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 		if st := se.offSeen.state; se.hasOff && st.Listed && !st.Restored {
 			o.Listed, o.Headline = true, st.Headline
 			o.Notices = e.notices(c, s, probe.UnpackNotices(st.Notices))
+			o.Quiet = st.Unmonitored && len(o.Notices) == 0
 
 			for _, x := range probe.UnpackEnded(st.Ended) {
 				o.Ended = append(o.Ended, incident.EndedNotice{

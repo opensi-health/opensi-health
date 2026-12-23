@@ -95,7 +95,7 @@ func (m *Manager) listed(o Observation) bool {
 	}
 
 	if base := m.lane(o.Other, false)[o.ServiceID]; base != nil && base.open != nil {
-		if !base.open.FromOfficial() || base.open.Detail.VendorID != "" || len(o.Notices) == 0 {
+		if !base.open.FromOfficial() || base.open.Detail.VendorID != "" || len(o.Notices) == 0 && !o.Quiet {
 			return false
 		}
 
@@ -604,7 +604,7 @@ func (m *Manager) gone(set *noticeSet, t *state, o Observation, others bool, pt 
 
 	// With nothing else listed, a page that still reports a problem has not
 	// said that this one is over.
-	if !known && !others && o.Status != status.Operational {
+	if !known && !others && o.Status != status.Operational && !o.Quiet {
 		t.okSince, inc.Detail.RecoveringSince = time.Time{}, time.Time{}
 
 		return nil

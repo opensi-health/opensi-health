@@ -102,6 +102,10 @@ type Observation struct {
 	Notices  []Notice
 	Ended    []EndedNotice
 	Headline string
+	// Quiet is set when that page was read, lists no open incident, and
+	// gives no status because it monitors none of its parts: what it no
+	// longer lists is over, though it does not call the service fine.
+	Quiet bool
 
 	// Owner is whose status page it is, where it is not the service's own.
 	Owner string
