@@ -357,6 +357,8 @@ func TestMachineEndpoints(t *testing.T) {
 	check("/static/charts.js", "text/javascript", "data-chart")
 	check("/static/htmx.min.js", "text/javascript", "htmx")
 	check("/static/favicon.svg", "image/svg+xml", "<svg")
+	check("/static/apple-touch-icon.png", "image/png", "PNG")
+	check("/favicon.ico", "image/x-icon", "PNG")
 
 	if a := get(t, "/static/nope.css"); a.Status != 404 {
 		failf(t, "/static/nope.css: HTTP %d, want 404", a.Status)
