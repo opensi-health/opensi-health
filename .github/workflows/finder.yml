@@ -43,7 +43,12 @@ jobs:
           git ls-remote --exit-code --heads origin finder/results > /dev/null || found=$?
           if [ "$found" = 0 ]; then
             git fetch --depth=1 origin finder/results
-            git show FETCH_HEAD:data/finder/state.json > "$RUNNER_TEMP/state.json" || rm -f "$RUNNER_TEMP/state.json"
+            # A branch without the file has no saved state yet. A file that is
+            # there and cannot be read stops the run too.
+            saved=$(git ls-tree --name-only FETCH_HEAD data/finder/state.json)
+            if [ -n "$saved" ]; then
+              git show FETCH_HEAD:data/finder/state.json > "$RUNNER_TEMP/state.json"
+            fi
           elif [ "$found" != 2 ]; then
             exit "$found"
           fi

@@ -46,7 +46,7 @@
   product: Convex
   category: infra
   aliases: [convex-dev]
-  official: { format: rss, url: "https://status.convex.dev/history.rss", page: "https://status.convex.dev" }
+  official: { format: rss, url: "https://status.convex.dev/history.rss", page: "https://status.convex.dev", whole: true }
 
 - slug: firebase
   name: Firebase
@@ -94,7 +94,7 @@
   product: Clerk sign-in
   category: infra
   aliases: [clerk-dev, clerk-auth]
-  official: { format: incidentio, url: "https://status.clerk.com/api/v2/summary.json", page: "https://status.clerk.com" }
+  official: { format: incidentio, url: "https://status.clerk.com/api/v2/summary.json", page: "https://status.clerk.com", whole: true }
 
 - slug: workos
   name: WorkOS
@@ -102,7 +102,7 @@
   product: WorkOS and AuthKit
   category: infra
   aliases: [work-os, authkit]
-  official: { format: rss, url: "https://status.workos.com/history.rss", page: "https://status.workos.com" }
+  official: { format: rss, url: "https://status.workos.com/history.rss", page: "https://status.workos.com", whole: true }
 
 - slug: stytch
   name: Stytch
