@@ -866,7 +866,7 @@ func TestNewsletterHandlers(t *testing.T) {
 	ex.Query.Set("token", token)
 
 	out, err = r.req(r.h.NewsletterUnsubscribePage, ex, "")
-	if err != nil || r.repo.news["ada@example.com"].unsubscribed {
+	if err != nil || !strings.Contains(html(t, out), "Unsubscribe") || r.repo.news["ada@example.com"].unsubscribed {
 		t.Fatalf("unsubscribe page: %v", err)
 	}
 
