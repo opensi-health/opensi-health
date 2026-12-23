@@ -664,7 +664,7 @@
     /* the opening panel */
     (function () {
       var top = nodes.slice().sort(function (a, b) { return b.up.length - a.up.length || b.rank - a.rank; }).filter(function (n) { return n.up.length; }).slice(0, 5), max = top[0] ? top[0].up.length : 1, ul = el('ul', 'o3d-top'), rl = el('ul', 'o3d-replays');
-      var h0 = el('h2', '', 'Pick one to see what stands on it'); h0.tabIndex = -1; home.appendChild(h0);
+      var h0 = el('h2', '', 'Pick one to see who uses it'); h0.tabIndex = -1; home.appendChild(h0);
       home.appendChild(el('p', 'o3d-note', w.nodes.length + ' services, ' + w.links.length + ' proven connections. Open any one for its source.'));
       top.forEach(function (n) { var li = el('li'), b = el('button'), m = el('i'); m.style.width = n.up.length / max * 100 + '%'; b.onclick = function () { go(n.id); }; add(b, el('span', 'o3d-dot o3d-st-' + n.state), el('b', '', n.name), el('span', 'o3d-n', n.up.length + (n.up.length === 1 ? ' uses it' : ' use it')), m); add(ul, add(li, b)); });
       home.appendChild(ul);

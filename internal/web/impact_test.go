@@ -352,7 +352,7 @@ func TestMapPage(t *testing.T) {
 	w, _ := siteFrom(t, fixture{})
 
 	body := do(t, w.impactMap, in{url: "/map"}).body
-	mustHave(t, "/map", body, ">What runs on what</h1>", `<section class="o3d" data-o3d`,
+	mustHave(t, "/map", body, ">Who uses whom</h1>", `<section class="o3d" data-o3d`,
 		`href="/affected-by/aws"`, `href="/affected-by/microsoft-365"`, "services use it", "1 service uses it",
 		`href="/map" class="py-3 no-underline font-semibold text-ink" aria-current="page">Map</a>`)
 	mustLack(t, "/map", body, "data-start", "who uses it</a>")

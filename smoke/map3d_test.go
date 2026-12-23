@@ -156,7 +156,7 @@ func TestMap3DArrows(t *testing.T) {
 			p.run(at, waitFor, command(emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
 				Features: []*emulation.MediaFeature{{Name: "prefers-reduced-motion", Value: reduce}},
 			}))
-			p.see(at, p.goTo("/map#vercel-ai-gateway"), 200, "What runs on what")
+			p.see(at, p.goTo("/map#vercel-ai-gateway"), 200, "Who uses whom")
 			p.until(at+": the view mounts", mounted3D)
 			p.run(at, waitFor, chromedp.ScrollIntoView(chromedp.CSS(".o3d-stage canvas")))
 
@@ -199,7 +199,7 @@ func TestMap3DReducedMotion(t *testing.T) {
 		p.run("motion "+reduce, waitFor, command(emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
 			Features: []*emulation.MediaFeature{{Name: "prefers-reduced-motion", Value: reduce}},
 		}))
-		p.see("/map", p.goTo("/map"), 200, "What runs on what")
+		p.see("/map", p.goTo("/map"), 200, "Who uses whom")
 		p.until("the view mounts", mounted3D)
 		time.Sleep(2500 * time.Millisecond) // past the opening animation and the fonts
 
@@ -275,7 +275,7 @@ const counted = `(function () {
 func TestMap3DFollowsTheRefresh(t *testing.T) {
 	p := open(t, fastPoll())
 	p.run("count", waitFor, command(cdppage.AddScriptToEvaluateOnNewDocument, cdppage.AddScriptToEvaluateOnNewDocumentParams{Source: counted}))
-	p.see("/map", p.goTo("/map#openai"), 200, "What runs on what")
+	p.see("/map", p.goTo("/map#openai"), 200, "Who uses whom")
 	p.until("OpenAI is shown", mounted3D+` && `+heading3D+` === "OpenAI"`)
 
 	version := p.str(o3d + `.dataset.version`)

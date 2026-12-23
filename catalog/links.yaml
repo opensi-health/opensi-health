@@ -1,4 +1,4 @@
-# What runs on what. One entry per link, each with the words that prove it.
+# Who uses whom. One entry per link, each with the words that prove it.
 # Every quote was seen on the live page on the day in `checked`. Recheck: open the source, find the quote,
 # then move `checked`. A quote we can't find any more means the link comes out.
 # Fields: strength is whole | part | one-of-several. seen_in: the proof is that one incident.
@@ -6,7 +6,7 @@
 # A past incident proves only that day: seen_in makes the row say when. Don't add a link on one alone.
 # can: the source shows only that the service can use it. note: our own sentence beside the quote.
 # strength whole needs the source to say all of it; say only the part it does say.
-# The quote must name the product the link is from, and the words of a link say no more than it.
+# The quote, or the note beside it, must name the product the link is from, and the words of a link say no more than it.
 
 - service: bolt
   uses: anthropic
@@ -58,7 +58,7 @@
   said_by: service
   checked: '2026-12-23'
   can: true
-  note: 'From the page’s example of a chosen provider order: AWS Bedrock first, then Anthropic.'
+  note: 'From the Vercel AI Gateway documentation, for its example of a chosen provider order: Amazon Bedrock first, then Anthropic.'
   quote: 'If Amazon Bedrock is unavailable or fails, it will fall back to Anthropic'
 
 - service: anthropic
@@ -219,7 +219,7 @@
   said_by: service
   checked: '2026-12-23'
   can: true
-  note: 'From the page’s example of a chosen provider order: AWS Bedrock first, then Anthropic.'
+  note: 'From the Vercel AI Gateway documentation, for its example of a chosen provider order: Amazon Bedrock first, then Anthropic.'
   quote: 'AI Gateway will first attempt to use Amazon Bedrock to serve the Claude Sonnet 5 model'
 
 - service: huggingface
@@ -366,7 +366,7 @@
   said_by: service
   checked: '2026-12-23'
   can: true
-  note: 'Vertex AI is Google Cloud’s service. From the page’s example of a chosen provider order.'
+  note: 'From the Vercel AI Gateway documentation, for its example of a chosen provider order for a Claude model. Vertex AI is Google Cloud’s service.'
   quote: 'Other providers (like Vertex AI) are still available but will only be used after the specified providers'
 
 - service: anthropic

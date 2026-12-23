@@ -17,6 +17,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
   requests to a provider, not to use it outright.
 - **New words of proof for the three Claude routes of Vercel AI Gateway**,
   from the example of a chosen provider order on its documentation page.
+- The map's title is "Who uses whom" (it was "What runs on what").
 - A service's page heads its list "What it uses" (it was "What it runs on").
 - The impact API gives `can_use_only` and `note` on a link that has them.
 

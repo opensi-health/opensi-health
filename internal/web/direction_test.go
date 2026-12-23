@@ -18,7 +18,7 @@ var sameFloor = map[[2]string]bool{
 	{"huggingface", "openrouter"}: true,
 }
 
-// I98: no service stands below one it uses, and it stands level with one only
+// I109: no service stands below one it uses, and it stands level with one only
 // where named here.
 func TestNoLinkPointsUpTheFloors(t *testing.T) {
 	w, _ := siteFrom(t, fixture{})
@@ -55,7 +55,7 @@ var (
 	titleTagRe = regexp.MustCompile(`<[^>]*>`)
 )
 
-// I99: every row's title names both ends, the user first, and says no more
+// I110: every row's title names both ends, the user first, and says no more
 // than its link.
 func TestARowSaysWhoUsesWhom(t *testing.T) {
 	w, _ := siteFrom(t, fixture{})

@@ -657,7 +657,7 @@ func impactUpdated(s *engine.Snapshot, slug string, byService map[uint32]time.Ti
 
 func (w *Web) impactMap(ctx *gofr.Context) (any, error) {
 	return w.public(ctx, "map", func() (string, *Page, error) {
-		p := w.page(titled("What runs on what"),
+		p := w.page(titled("Who uses whom"),
 			"Which AI services use AWS, Azure, Cloudflare and other providers, with sources. Super Intelligence status by OpenSI Health.", "/map")
 		p.Nav, p.Live, p.LiveURL = "map", true, "/map"
 		p.crumbs(Crumb{"Map", "/map"})

@@ -62,7 +62,7 @@
 
 {{/* The 3D view and the lists it draws from (web/static/outage3d.js). It
      stands outside #live: a swap there would take the picture with it. */}}
-{{define "outage-3d"}}<section class="o3d" data-o3d data-version="{{.Version}}"{{with .Start}} data-start="{{.}}"{{end}} aria-label="What runs on what">
+{{define "outage-3d"}}<section class="o3d" data-o3d data-version="{{.Version}}"{{with .Start}} data-start="{{.}}"{{end}} aria-label="Who uses whom">
 <ul data-nodes hidden>
 {{range .Nodes}}<li data-node="{{.Slug}}" data-floor="{{.Floor}}" data-state="{{.State}}"{{with .Short}} data-short="{{.}}"{{end}}{{with .Alias}} data-alias="{{.}}"{{end}}{{with .Detail}} data-detail="{{.}}"{{end}}>{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</li>
 {{end}}</ul>
