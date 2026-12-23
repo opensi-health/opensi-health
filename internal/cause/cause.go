@@ -45,6 +45,14 @@ var (
 	doubted = regexp.MustCompile(`(?i)\b(?:suspect\w*|believ\w*|think|thought|assum\w*|unconfirmed|unverified|not (?:yet |been |yet been )?(?:confirmed|verified|certain|sure|clear)|(?:to be|awaiting|pending|waiting for) confirm\w*|would|might|possibly|probably|presumably|perhaps|apparently|it (?:seems|appears)|if so|initially|originally|at first|now know|turned out|whether|unclear)\b|, (?:most |very )?likely\b|n't (?:yet )?(?:been )?confirmed|n’t (?:yet )?(?:been )?confirmed`)
 	// The next sentence takes it back: "This is not yet confirmed."
 	retracted = regexp.MustCompile(`(?i)^(?:but |however,? )?(?:this|that|it|we|the cause)\b.*(?:\bnot (?:yet |been |yet been )?(?:confirmed|verified|certain|sure)|n['’]t (?:yet )?(?:been )?(?:confirmed|verified)|\bunconfirmed|\bsuspicion)\b`)
+	// Or says so outright: "Correction: this was caused by our own deploy."
+	corrected = regexp.MustCompile(`(?i)^(?:update: |edit: )?(?:correction\b|(?:this|that|it) (?:was|is) (?:incorrect|wrong|inaccurate|a mistake|an error)\b|we (?:were|are) (?:wrong|mistaken)\b|(?:we |i )?(?:have |had )?(?:since |now |later )?(?:found|learned|determined|confirmed|established)\b.*\b(?:cause|caused by|due to)\b.*\bour own\b)`)
+	// Or puts the fault with the writer: "Actually, the problem was on our side."
+	ours = regexp.MustCompile(`(?i)^(?:update: |edit: )?(?:actually,? |in fact,? )?(?:we (?:now |have since )?(?:know|see|found) (?:that )?)?(?:it|this|that|the (?:actual |real |root )?(?:cause|problem|issue|fault|error)) (?:was|is|came|comes) (?:caused by |due to |from |on |in |with )?our (?:own|side|end)\b`)
+	// The cause is said to be the writer's own, or an earlier update wrong.
+	ownFault = regexp.MustCompile(`(?i)\b(?:root cause|caused by|due to|because of|result of|came from|traced to)\b.*\b(?:our own (?:deploy\w*|release|change|config\w*|code|error|mistake|system\w*|infrastructure|network|database)|on our (?:side|end)|we (?:deployed|released|made|introduced))\b`)
+	earlier  = regexp.MustCompile(`(?i)\b(?:earlier|previous|initial|first|last) (?:update|statement|post|assessment|report)\b.*\b(?:incorrect|wrong|inaccurate|mistaken|in error)\b`)
+	notOurs  = regexp.MustCompile(`(?i)\b(?:not|no longer|never|nothing)\b|n['’]t\b`)
 	// The effect is more visitors, or work put off, not a fault.
 	side   = regexp.MustCompile(`(?i)\b(?:traffic|load|demand|surge|capacity|usage|volume|maintenance|postponed|paused|moved|migrat\w*|our own)\b`)
 	impact = regexp.MustCompile(`(?i)\b(?:unavailable|down|errors?|failing|fail|impact\w*|degraded|inaccessible|issues?)\b`)
@@ -107,6 +115,7 @@ func New(names []Name) *Matcher {
 		regexp.MustCompile(`(?i)\b(?:not (?:caused by|due to|related to|the result of)|unrelated to|ruled out) ` +
 			fill + `(?:` + thing + ` (?:from|at|with|in) ` + our + `)?` + name + `\b`),
 		regexp.MustCompile(`(?i)\b` + name + region + `(?: ` + thing + `)? (?:has been |have been |was |is )?(?:ruled out|unrelated)\b`),
+		regexp.MustCompile(`(?i)\b` + name + region + `(?: ` + thing + `)? (?:was|is) not (?:the |a )?(?:root )?(?:cause|source|reason|to blame|responsible)\b`),
 	}
 
 	return m
@@ -147,7 +156,7 @@ func (m *Matcher) Find(text, self string) Match {
 	sentences := Sentences(text)
 
 	for at, s := range sentences {
-		if strings.HasSuffix(strings.TrimRight(s, ` "')”’`), "?") || (at+1 < len(sentences) && retracted.MatchString(sentences[at+1])) {
+		if strings.HasSuffix(strings.TrimRight(s, ` "')”’`), "?") || (at+1 < len(sentences) && takesBack(sentences[at+1])) {
 			continue
 		}
 
@@ -186,7 +195,29 @@ func (m *Matcher) Find(text, self string) Match {
 		}
 	}
 
+	if got.Slug != "" && m.Denies(text, got.Slug) != "" {
+		return Match{}
+	}
+
 	return got
+}
+
+// TakesBack is the first sentence of a text that takes an earlier cause back
+// without naming anybody: it calls an earlier update wrong, or says that the
+// cause was the writer's own. "" when none does.
+func TakesBack(text string) string {
+	for _, s := range Sentences(text) {
+		if ours.MatchString(s) || corrected.MatchString(s) || earlier.MatchString(s) ||
+			ownFault.MatchString(s) && !notOurs.MatchString(s) && !hedged.MatchString(s) && !unsettled.MatchString(s) {
+			return s
+		}
+	}
+
+	return ""
+}
+
+func takesBack(s string) bool {
+	return ours.MatchString(s) || retracted.MatchString(s) || corrected.MatchString(s)
 }
 
 // second says whether the words right after a match add another provider:

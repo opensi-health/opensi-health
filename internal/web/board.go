@@ -240,9 +240,14 @@ func earlierOf(incs []*incident.Incident, rest []tile, now time.Time) []earlier 
 // Sentence is what the board says in place of tiles when nothing is down.
 // The number is the hero's.
 func (b homeBoard) Sentence() string {
-	line := "No provider reports a problem. " + Count(b.All, "provider", "providers") + " listed with a status."
+	wide := ""
+	if len(b.Long) > 0 {
+		wide = "wide "
+	}
+
+	line := "No provider reports a " + wide + "problem. " + Count(b.All, "provider", "providers") + " listed with a status."
 	if b.Unread != "" {
-		line = fmt.Sprintf("No problem in what we could read; %s.", b.Unread)
+		line = fmt.Sprintf("No %sproblem in what we could read; %s.", wide, b.Unread)
 	}
 
 	return line

@@ -16,6 +16,9 @@ type Notice struct {
 	ID      string    `json:"id"`
 	Title   string    `json:"title"`
 	Started time.Time `json:"started,omitzero"`
+	// Redated is set where the page keeps one entry for the incident and may
+	// date it anew at each update, so that a later Started is not its start.
+	Redated bool `json:"redated,omitempty"`
 	// Name is the provider's own name of it, where Title adds to it (the
 	// parts or places it names). "" when they are the same.
 	Name string `json:"name,omitempty"`

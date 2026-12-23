@@ -787,7 +787,7 @@ func TestDirectoryHeadingDoesNotOverclaim(t *testing.T) {
 	w, _ := site(t)
 	body := untied(do(t, w.tools, in{}).body)
 
-	if !strings.Contains(body, ">Every Super Intelligence service on one live board</h1>") {
+	if !strings.Contains(body, ">Every Super Intelligence service we track, on one live board</h1>") {
 		t.Errorf("the directory's heading is %q", visible(meta(body, `(?s)<h1[^>]*>(.*?)</h1>`)))
 	}
 

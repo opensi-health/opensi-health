@@ -30,7 +30,7 @@ func TestI108AnAlertFromAPageSaysWhatThePageDoes(t *testing.T) {
 	}{
 		{incident.Opened, "", "OpenAI’s status page reports a problem. We show it as Major outage."},
 		{incident.Resolved, "posted", "OpenAI’s status page says the incident is resolved."},
-		{incident.Resolved, "read", "OpenAI’s status page no longer lists the incident."},
+		{incident.Resolved, "read", "OpenAI’s status page no longer lists the incident as open."},
 	} {
 		got := say(c.kind, c.duration)
 		if !strings.HasPrefix(got, c.want) || strings.Contains(got, "OpenAI has ") {

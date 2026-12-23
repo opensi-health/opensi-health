@@ -692,7 +692,7 @@ func todayLine(s *engine.Snapshot, cost *config.Cost) string {
 	for _, v := range s.Services {
 		// Counted by provider, as the pages show them: two providers that
 		// read parts of one page (Cloudflare's) are two.
-		if v.Def.Official != nil {
+		if v.Def.Official != nil && !v.Def.Official.NoEnds {
 			official++
 		}
 
@@ -1176,7 +1176,7 @@ func verdictOf(v *engine.Service) Verdict {
 		return Verdict{}
 	}
 
-	page := "The official " + v.Def.Name + " status page"
+	page := "The official " + v.Def.OfficialOwner() + " status page"
 
 	// A check that the API server answers runs no model: it can agree that
 	// the server is up, never that the service works.
@@ -1186,8 +1186,12 @@ func verdictOf(v *engine.Service) Verdict {
 			return Verdict{Text: page + " reports a problem, and its API server does not answer our checks.", Agree: true}
 		case theirs:
 			return Verdict{Text: page + " reports a problem. Its API server still answers our checks, which run no model."}
+		case ours && stillListed(v):
+			return Verdict{Text: "Its API server does not answer our checks. " + page + " " + stillOpen + "."}
 		case ours:
 			return Verdict{Text: "Its API server does not answer our checks. " + page + " reports no problem."}
+		case stillListed(v):
+			return Verdict{Text: page + " " + stillOpen + ". Its API server answers our checks. " + reachNote, Agree: true}
 		}
 
 		return Verdict{Text: page + " reports no problem, and its API server answers our checks. " + reachNote, Agree: true}
@@ -1198,8 +1202,12 @@ func verdictOf(v *engine.Service) Verdict {
 		return Verdict{Text: page + " and our own checks agree: there is a problem.", Agree: true}
 	case theirs:
 		return Verdict{Text: page + " reports a problem. Our own checks are answered normally."}
+	case ours && stillListed(v):
+		return Verdict{Text: "Our own checks find a problem. " + page + " " + stillOpen + "."}
 	case ours:
 		return Verdict{Text: "Our own checks find a problem. " + page + " reports none."}
+	case stillListed(v):
+		return Verdict{Text: page + " " + stillOpen + ". Our own checks find no problem.", Agree: true}
 	}
 
 	return Verdict{Text: page + " and our own checks agree: no problem.", Agree: true}

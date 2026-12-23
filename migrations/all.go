@@ -176,7 +176,7 @@ var categories = []string{
 // when a signed-in person answered the offer of it, either way, so it is
 // never offered twice. digest_weeks says what became of a week: how many
 // sends failed and were tried again, and why nothing, or not all, went out.
-const weeklyKey = 20261223120001
+const weeklyKey = 20261223000001
 
 var weekly = []string{
 	`ALTER TABLE users ADD COLUMN weekly_asked_at DATETIME(3) NULL AFTER last_login_at`,

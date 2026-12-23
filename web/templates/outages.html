@@ -18,7 +18,7 @@
 {{if $o.List}}
 <div class="tile"><span class="text-meta text-sub">Recorded in {{$o.Span}}</span><span class="font-mono text-3xl">{{len $o.List}} {{if eq (len $o.List) 1}}incident{{else}}incidents{{end}}</span></div>
 <div class="tile"><span class="text-meta text-sub">Since the last one ended</span><span class="font-mono text-3xl">{{if $o.Since}}{{$o.Since}}{{else}}Ongoing now{{end}}</span></div>
-{{if $o.Longest}}<div class="tile"><span class="text-meta text-sub">Longest</span><span class="font-mono text-3xl">{{human $o.Longest}}{{if $o.LongestAsPosted}} <span class="dur-src text-base">(as posted)</span>{{end}}</span>{{if $o.LongestSince}}<span class="text-meta text-sub">since the provider’s start time</span>{{end}}</div>{{end}}
+{{if $o.Longest}}<div class="tile"><span class="text-meta text-sub">Longest</span><span class="font-mono text-3xl">{{human $o.Longest}}{{if $o.LongestLabel}} <span class="dur-src text-base">{{$o.LongestLabel}}</span>{{end}}</span>{{if $o.LongestSince}}<span class="text-meta text-sub">since the provider’s start time</span>{{end}}</div>{{end}}
 {{if $o.Leads}}<div class="tile"><span class="text-meta text-sub">Seen before the official page</span><span class="font-mono text-3xl">{{$o.Leads}} of {{len $o.List}}</span></div>{{end}}
 {{else}}
 <div class="tile"><span class="text-meta text-sub">{{if $o.Watched}}Days watched{{else}}Days of data{{end}} without an incident</span><span class="font-mono text-3xl">{{$o.Days}}</span></div>
@@ -48,7 +48,7 @@
 <span class="font-mono text-body">{{.Count}} {{if eq .Count 1}}incident{{else}}incidents{{end}}{{if .Timed}} · {{human .Downtime}} affected{{end}}{{if .Already}} · {{.Already}} already open when we started watching{{end}}</span>
 </div>
 {{end}}
-<p class="m-0 text-meta text-sub">An incident opens after {{$d.OpenAfter}} bad windows of our own checks in a row, or from the provider’s status page for a service we do not call. It closes after {{$d.ResolveAfter}} of operational checks. Months without one are not listed.</p>
+<p class="m-0 text-meta text-sub">An incident opens after {{$d.OpenAfter}} bad windows of our own checks in a row, or from the provider’s status page. One we measured closes after {{$d.ResolveAfter}} of operational checks. One from a status page ends when the page says; where the page gives no end, the end is our own reading. Months without one are not listed.</p>
 </section>
 {{end}}
 

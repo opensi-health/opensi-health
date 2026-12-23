@@ -160,8 +160,11 @@ func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 	h.Sub = sub
 
 	// Long-running regional events are counted apart, never as a problem.
-	long := ""
+	// While one is open, what is said of every provider is that none has a
+	// wide one.
+	long, wide := "", ""
 	if n := len(longEvents(s)); n > 0 {
+		wide = "wide "
 		long = " · " + Count(n, "long-running regional event", "long-running regional events")
 	}
 
@@ -169,9 +172,9 @@ func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 	// "No provider reports a problem" is a word about every provider, so it
 	// is said only when every status page was read.
 	case t.Bad() == 0 && unread != "":
-		h.Title = "No problem in what we could read"
+		h.Title = "No " + wide + "problem in what we could read"
 	case t.Bad() == 0:
-		h.Title = "No provider reports a problem"
+		h.Title = "No provider reports a " + wide + "problem"
 	case t.Bad()*4 <= t.Monitored:
 		h.Title = "Most providers have no problem"
 	default:
@@ -723,6 +726,8 @@ func signalText(v *engine.Service, now time.Time) (measured, official, crowd str
 		official = "Scheduled maintenance: " + v.OfficialMsg
 	case v.Maintenance:
 		official = "Scheduled maintenance"
+	case stillListed(v):
+		official = "Shows no problem now, and still lists an incident as open"
 	case v.Official.Bad():
 		official = v.PageReport()
 		if v.PageTitle() != "" {
@@ -992,9 +997,30 @@ func answerFor(v *engine.Service, name string, monitoringDegraded bool) string {
 	return capital(clause)
 }
 
-// theName is a service's name as a sentence takes it: "the OpenAI API is
-// working", "Is the OpenAI API down". A name that ends in "API" takes an
-// article; a product's name ("ChatGPT") does not.
+// officialPageQA says where the official page is. A page that is another
+// owner's is never called the service's own, and our checks are named only
+// beside a service that has them.
+func officialPageQA(v *engine.Service, page string) QA {
+	name, owner := v.Def.Name, v.Def.OfficialOwner()
+
+	q, a := "Where is the official "+name+" status page?", "The official "+name+" status page is "+page+"."
+	if owner != name {
+		q = "Where is the official status page for " + theName(name) + "?"
+		a = name + " is reported on " + owner + "’s official status page: " + page + "."
+	}
+
+	switch why := endless(v); {
+	case why != "":
+		a += " " + why
+	case measuredHow(v) != howNone:
+		a += " We read it and show what it reports beside our own checks, so you can see when the two do not agree."
+	default:
+		a += " We read it and show what it reports."
+	}
+
+	return QA{q, a}
+}
+
 // statusFAQ is the questions block of a status page, and its structured
 // data. The questions are the ones people type about a service ("is it
 // down", "not working", "status page"); each answer is the live reading.
@@ -1009,8 +1035,7 @@ func (w *Web) statusFAQ(p *Page, v *engine.Service) []QA {
 	}
 
 	if page := v.Def.OfficialPage(); page != "" {
-		faq = append(faq, QA{"Where is the official " + name + " status page?",
-			"The official " + name + " status page is " + page + ". We read it and show what it reports beside our own checks, so you can see when the two do not agree."})
+		faq = append(faq, officialPageQA(v, page))
 	}
 
 	p.JSONLD = append(p.JSONLD, JSONLD(faqLD(faq)))
@@ -1070,6 +1095,9 @@ func clipDesc(d string) string {
 	return strings.TrimRight(head, " ,;:.") + "…"
 }
 
+// theName is a service's name as a sentence takes it: "the OpenAI API is
+// working", "Is the OpenAI API down". A name that ends in "API" takes an
+// article; a product's name ("ChatGPT") does not.
 func theName(name string) string {
 	if strings.HasSuffix(name, " API") || strings.HasSuffix(name, " app") {
 		return "the " + name
@@ -1146,12 +1174,16 @@ func liveDetail(v *engine.Service, now time.Time) string {
 	case v.Source == engine.SourceMeasured:
 		return fmt.Sprintf("%s show %s right now.%s", ours, statusNoun(v.Measured), last)
 	case v.Source == engine.SourceOfficial && v.Official == status.Operational:
-		none := "no incidents"
-		if v.LongRunning != nil {
-			none = "no other incident"
+		says := "reports no incidents"
+
+		switch {
+		case stillListed(v):
+			says = stillOpen
+		case v.LongRunning != nil:
+			says = "reports no other incident"
 		}
 
-		return fmt.Sprintf("The official %s status page reports %s. We don’t make our own calls to this service.%s", v.Def.Name, none, read)
+		return fmt.Sprintf("The official %s status page %s. We don’t make our own calls to this service.%s", v.Def.OfficialOwner(), says, read)
 	case v.Source == engine.SourceOfficial:
 		return v.PageReport() + " We don’t make our own calls to this service." + read
 	}
@@ -1285,6 +1317,8 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 			switch {
 			case v.Official == status.NoData:
 				oHead, oSub = "Not reachable", "We could not read the page"
+			case stillListed(v):
+				oHead, oSub = "No problem shown now", "Still lists an incident as open. "+oSub
 			case v.Official == status.Operational && v.LongRunning != nil:
 				oHead, oSub = "Long-running event open", "No other open incidents. "+oSub
 			case v.Official == status.Operational:
@@ -1388,10 +1422,10 @@ func pricingDesc(p *Page) string {
 	}
 
 	if !p.Can("plan_pro") {
-		return "The public Super Intelligence (AI) status site is free. OpenSI Pro, with alerts as they happen for every service" + drift + " and the data API, is coming soon."
+		return "Super Intelligence (AI) status is free. OpenSI Pro, with alerts as they happen for every service we track" + drift + " and the data API, is coming soon."
 	}
 
-	return fmt.Sprintf("Public Super Intelligence (AI) status is free. Pro adds alerts as they happen for every service%s and the data API, with a %d-day free trial.", drift, account.TrialDays)
+	return fmt.Sprintf("Super Intelligence (AI) status is free. Pro adds alerts as they happen for every service we track%s and the data API, with a %d-day free trial.", drift, account.TrialDays)
 }
 
 // pricingPaidFAQ is asked only where a plan can be bought. Its answers
@@ -1504,9 +1538,9 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 		path := "/tools"
 		// The board lists every service. It does not measure every one, and
 		// the heading does not say so.
-		heading, title := "Every Super Intelligence service on one live board", "Super Intelligence status directory"+brand
+		heading, title := "Every Super Intelligence service we track, on one live board", "Super Intelligence status directory"+brand
 		// The first words are the owner's; the rest says which signal covers what.
-		lede := "Live status for every Super Intelligence service: model APIs, gateways, and the apps and tools you use every day. " + w.whatWeDo(w.Engine.Snapshot().Public())
+		lede := "Live status for every Super Intelligence service we track: model APIs, gateways, and the apps and tools you use every day. " + w.whatWeDo(w.Engine.Snapshot().Public())
 		desc := "Live Super Intelligence (AI) status of APIs, gateways, inference platforms and apps, from official status pages and our own checks."
 
 		if cat != "" {
@@ -1821,7 +1855,7 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 
 	return w.public(ctx, "incidents|"+strconv.Itoa(page), func() (string, *Page, error) {
 		here := pageURL("/incidents", page)
-		p := w.page(titled("Outages and incidents, measured"), "", here)
+		p := w.page(titled("Outages and incidents"), "", here)
 		p.Nav, p.Live, p.LiveURL = "incidents", true, here
 
 		if page > 1 {

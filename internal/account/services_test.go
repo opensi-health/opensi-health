@@ -1219,6 +1219,7 @@ func TestMailers(t *testing.T) {
 func TestNormalizeEmail(t *testing.T) {
 	for in, want := range map[string]string{
 		"ada@example.com": "ada@example.com", "  Ada@Example.COM\n": "ada@example.com", "a.b+tag@sub.example.co": "a.b+tag@sub.example.co",
+		"KIM@EXAMPLE.COM": "kim@example.com", "o'neil_1%x@example.com": "o'neil_1%x@example.com",
 	} {
 		if got, ok := NormalizeEmail(in); !ok || got != want {
 			t.Errorf("NormalizeEmail(%q) = %q, %v; want %q", in, got, ok, want)
@@ -1228,6 +1229,9 @@ func TestNormalizeEmail(t *testing.T) {
 	for _, in := range []string{
 		"", " ", "@example.com", "ada@", "ada@localhost", "ada@@example.com", "ada@example.com;bob@example.com",
 		"<ada@example.com>", "ada@exa mple.com", "ada\t@example.com", strings.Repeat("a", 250) + "@example.com",
+		// Plain ASCII only.
+		"jos\u00e9@example.com", "ada@ex\u00e4mple.com", "\u212aim@example.com", "kim@example.\u212aom", "\u0130da@example.com",
+		"\u0430da@example.com", "ada\u200b@example.com", "ada@example.com\u200b", "\ufeffada@example.com", "ada\u00ad@example.com", "ada\xff@example.com",
 	} {
 		if got, ok := NormalizeEmail(in); ok {
 			t.Errorf("NormalizeEmail(%q) accepted it as %q", in, got)

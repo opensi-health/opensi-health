@@ -134,15 +134,21 @@ func (e *Engine) SetDrift(d map[uint32]DriftScore) {
 
 // LoadIncidents installs stored incidents at boot and re-opens the open ones.
 // History is loaded before it. It returns the incidents it had to put right
-// (see markAlreadyOpen), for the caller to save.
+// (see markAlreadyOpen and incident.Relabel), for the caller to save.
 func (e *Engine) LoadIncidents(list []incident.Incident) []incident.Incident {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
 	clear(e.since)
 
-	list = slices.DeleteFunc(slices.Clone(list), e.unreadable)
+	list = slices.DeleteFunc(slices.Clone(list), e.Unreadable)
 	changed := e.markAlreadyOpen(list)
+
+	for i := range list {
+		if incident.Relabel(&list[i]) && !slices.ContainsFunc(changed, func(x incident.Incident) bool { return x.ID == list[i].ID }) {
+			changed = append(changed, list[i])
+		}
+	}
 
 	e.incidents = e.incidents[:0]
 
@@ -158,10 +164,12 @@ func (e *Engine) LoadIncidents(list []incident.Incident) []incident.Incident {
 	return changed
 }
 
-// unreadable reports whether a stored incident is one we would not open
+// Unreadable reports whether a stored incident is one we would not open
 // today, and so is not shown: read from a feed that never says when an
-// incident ends, or titled by the page as a test.
-func (e *Engine) unreadable(inc incident.Incident) bool {
+// incident ends, or titled by the page as a test. Everything that reads
+// stored incidents leaves these out; their rows stay as they are, so that no
+// end is made up for them.
+func (e *Engine) Unreadable(inc incident.Incident) bool {
 	if !inc.FromOfficial() {
 		return false
 	}
@@ -620,6 +628,10 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 			FirstRead: e.firstRead(c, s),
 		}
 
+		if owner := s.OfficialOwner(); owner != s.Name {
+			o.Owner = owner
+		}
+
 		if se.hasOff {
 			o.OfficialResolved, o.OfficialResolvedTitle = se.offSeen.state.ResolvedAt, se.offSeen.state.ResolvedTitle
 			o.OfficialImpactStart, o.OfficialImpactEnd = se.offSeen.state.ResolvedImpactStart, se.offSeen.state.ResolvedImpactEnd
@@ -716,7 +728,7 @@ func otherObservation(s *catalog.Service, se serviceEval, o incident.Observation
 
 	other := incident.Observation{
 		ServiceID: s.ID, Service: s.Slug, Name: s.Name, Status: status.NoData, Source: SourceOfficial,
-		Fresh: o.Fresh, Region: o.Region, Sample: o.Sample, Other: s.OfficialOwner(), FirstRead: o.FirstRead,
+		Fresh: o.Fresh, Region: o.Region, Sample: o.Sample, Other: s.OfficialOwner(), Owner: o.Owner, FirstRead: o.FirstRead,
 	}
 
 	if se.hasOff && !se.offSeen.state.Restored {
@@ -769,7 +781,7 @@ func longObservation(s *catalog.Service, se serviceEval, o incident.Observation)
 
 	long := incident.Observation{
 		ServiceID: s.ID, Service: s.Slug, Name: s.Name, Status: status.NoData, Source: SourceOfficial,
-		Fresh: o.Fresh, Region: o.Region, Sample: o.Sample, FirstRead: o.FirstRead, LongRunning: true,
+		Fresh: o.Fresh, Region: o.Region, Sample: o.Sample, FirstRead: o.FirstRead, LongRunning: true, Owner: o.Owner,
 	}
 
 	if st := se.offSeen.state; se.hasOff && !st.Restored && se.official != status.NoData {

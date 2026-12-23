@@ -369,13 +369,27 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 		return !i.namesComponents() || i.touchesAny(allow)
 	}
 
-	var open []incident
+	var (
+		open       []incident
+		real, test bool // an open entry that is an incident, or a test
+	)
 
 	for _, i := range append(append([]incident{}, s.Incidents...), s.Ongoing...) {
 		// An entry the page titles as a test is no incident.
-		if !probe.TestTitle(i.Name) {
-			open = append(open, i)
+		if probe.TestTitle(i.Name) {
+			test = test || i.open()
+
+			continue
 		}
+
+		open, real = append(open, i), real || i.open()
+	}
+
+	// A test entry puts the page's own mark on too. With no other one open
+	// and every part up, the page reports no problem.
+	if test && !real && component == "" && severity[out.State] >= severity[probe.OfficialDegraded] && allUp(s) {
+		out.State, out.Description = probe.OfficialOperational, onlyTests
+		s.Status = &headline{Indicator: "none", Description: onlyTests}
 	}
 
 	if len(allow) > 0 {
@@ -511,6 +525,20 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 	return out, nil
 }
 
+// onlyTests describes a page whose only open entries are titled as tests.
+const onlyTests = "No open incidents but a test entry"
+
+// allUp reports whether no part of the page has a problem.
+func allUp(s summary) bool {
+	for _, c := range s.Components {
+		if severity[impactState(c.Status)] >= severity[probe.OfficialDegraded] {
+			return false
+		}
+	}
+
+	return true
+}
+
 func componentState(s summary, component string) (string, bool) {
 	for _, c := range s.Components {
 		if strings.EqualFold(c.Name, component) {
@@ -640,8 +668,12 @@ func parseInstatus(body []byte) (probe.OfficialState, error) {
 		notices []probe.Notice
 	)
 
+	tests := 0
+
 	for _, inc := range s.ActiveIncidents {
 		if probe.TestTitle(inc.Name) {
+			tests++
+
 			continue
 		}
 
@@ -680,6 +712,12 @@ func parseInstatus(body []byte) (probe.OfficialState, error) {
 		}
 
 		notices = append(notices, n)
+	}
+
+	// The summary lists no parts: with only a test entry open, the page's
+	// issues are that entry's.
+	if tests > 0 && len(notices) == 0 && out.State == probe.OfficialDegraded {
+		out.State, out.Description = probe.OfficialOperational, onlyTests
 	}
 
 	out.Listed, out.Notices = true, probe.PackNotices(notices)

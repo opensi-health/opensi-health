@@ -1441,3 +1441,40 @@ func TestAWebsiteCheckIsNeitherAStatusNorAnUptimeFigure(t *testing.T) {
 		})
 	}
 }
+
+// A stored row we would not open today is not served, and takes no place in
+// the list: the rows behind it are read.
+func TestIncidentsLeaveOutWhatNoPageShows(t *testing.T) {
+	f := newFixture(t)
+	acme := f.cat.Service("acme")
+	rows := func(extra int) *sqlmock.Rows {
+		r := sqlmock.NewRows(incidentCols)
+		for i := range 500 {
+			r.AddRow(1000+i, acme.ID, 2, "2026-10-01 09:00:00", nil, nil, "a test", `{"source":"official","official_title":"Test incident"}`)
+		}
+
+		for i := range extra {
+			r.AddRow(1+i, acme.ID, 2, "2026-09-30 09:00:00", "2026-09-30 09:20:00", nil, "Acme AI: slow", `{}`)
+		}
+
+		return r
+	}
+
+	q := regexp.QuoteMeta("ORDER BY started_at DESC LIMIT ?")
+	f.mock.ExpectQuery(q).WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), 500).WillReturnRows(rows(0))
+	f.mock.ExpectQuery(q).WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), 2000).WillReturnRows(rows(2))
+
+	body, code, _ := f.get(t, f.incidents, "good", nil, nil)
+	if code != 200 {
+		t.Fatalf("status %d: %v", code, body)
+	}
+
+	list := body["incidents"].([]any)
+	if len(list) != 2 || list[0].(map[string]any)["id"] != float64(1) {
+		t.Fatalf("incidents = %v", list)
+	}
+
+	if err := f.mock.ExpectationsWereMet(); err != nil {
+		t.Error(err)
+	}
+}

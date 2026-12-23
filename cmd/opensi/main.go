@@ -402,7 +402,7 @@ func serve() {
 			writer.AddIncident(ev)
 
 			// Something noted on an incident is saved and alerts nobody.
-			if ev.Kind != incident.Noted {
+			if !ev.Silent() {
 				acct.onIncident(root, ev)
 			}
 		},

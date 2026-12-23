@@ -386,7 +386,7 @@ func TestAWebsiteCheckIsNotCalledARealCall(t *testing.T) {
 
 		want := "xAI’s status page reports a problem. We show it as " + tc.official.Label() + "."
 		if tc.official == status.Operational {
-			want = "The official " + v.Def.Name + " status page reports no incidents"
+			want = "The official " + v.Def.OfficialOwner() + " status page reports no incidents"
 		}
 
 		if !strings.HasPrefix(detail, want) {
@@ -839,8 +839,8 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 			called++
 		}
 
-		// Counted by provider: each service with an official source.
-		if v.Def.Official != nil {
+		// Counted by provider: each service with an official source we use.
+		if v.Def.Official != nil && !v.Def.Official.NoEnds {
 			pages[v.Def.Slug] = true
 		}
 	}

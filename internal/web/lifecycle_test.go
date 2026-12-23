@@ -694,7 +694,7 @@ func TestTheSearchBoxGoesStraightToAService(t *testing.T) {
 	// No match: the directory, not an error.
 	for _, q := range []string{"zzzz-no-such-thing", "<script>alert(1)</script>", strings.Repeat("a", 5000)} {
 		res := do(t, w.tools, in{query: map[string]string{"q": q}})
-		if res.code != 200 || res.location != "" || !strings.Contains(untied(res.body), "Every Super Intelligence service on one live board") {
+		if res.code != 200 || res.location != "" || !strings.Contains(untied(res.body), "Every Super Intelligence service we track, on one live board") {
 			t.Errorf("q=%.20q: %d, redirect %q", q, res.code, res.location)
 		}
 

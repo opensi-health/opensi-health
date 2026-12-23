@@ -498,7 +498,7 @@ func TestTheOwnersStringsAreOnThePage(t *testing.T) {
 		want []string
 	}{
 		"/tools": {do(t, w.tools, in{}).body, []string{
-			`>Every Super Intelligence service on one live board</h1>`, "Live status for every Super Intelligence service: ",
+			`>Every Super Intelligence service we track, on one live board</h1>`, "Live status for every Super Intelligence service we track: ",
 		}},
 		"/": {do(t, w.home, in{}).body, []string{
 			`>Having a problem with a Super Intelligence provider?</h2>`,

@@ -84,6 +84,13 @@ func startedLine(inc *incident.Incident) string {
 	}
 
 	line := "started " + at.UTC().Format(stampLayout)
+	// Where the page gave no start of its own, this one is ours, and is said
+	// to be.
+	if inc.FromOfficial() && !inc.Detail.LongRunning &&
+		(inc.Detail.VendorStarted.IsZero() || inc.Detail.VendorStarted.After(inc.StartedAt)) {
+		line += " (our first reading of it)"
+	}
+
 	// The provider's start, and beside it when we first saw it.
 	if inc.StartedAt.Sub(at) >= time.Minute && !inc.Detail.LongRunning {
 		layout := "15:04 UTC"
