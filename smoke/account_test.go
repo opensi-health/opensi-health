@@ -1149,6 +1149,14 @@ func TestAdmin(t *testing.T) {
 	}
 
 	p.clean("/admin reload")
+
+	// An amount of money is not cut in two on a narrow stat card.
+	resize(p, 900)
+	p.goTo("/admin")
+
+	if cut := p.str(`[...document.querySelectorAll(".stat .v")].filter(e => getComputedStyle(e).overflowWrap !== "normal").map(e => e.innerText).join(" | ")`); cut != "" {
+		failf(t, "/admin at 900px: these figures may be broken inside a word: %s", cut)
+	}
 }
 
 // TestSignOut: both buttons, and what the old cookie is worth afterwards.

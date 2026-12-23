@@ -121,16 +121,6 @@ func TestNarrowLongWords(t *testing.T) {
 	p = o
 	fits("ordinary data", []int64{861, 900, 1024}, paths...)
 	nameColumns(t, o, "ordinary data", []int64{861, 900, 1024})
-
-	// An amount of money is not cut in two on a narrow stat card.
-	a := open(t)
-	a.signIn(adminEmail)
-	resize(a, 900)
-	a.goTo("/admin")
-
-	if cut := a.str(`[...document.querySelectorAll(".stat .v")].filter(e => getComputedStyle(e).overflowWrap !== "normal").map(e => e.innerText).join(" | ")`); cut != "" {
-		failf(t, "/admin at 900px: these figures may be broken inside a word: %s", cut)
-	}
 }
 
 // resize sets the viewport width: a phone below 800px, a desktop from there.

@@ -474,10 +474,10 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .app input[type=checkbox][role=switch]::before { background: #E3EBE9; }
 }
 
-/* A channel's last alert: the outcome, and under it why one failed. */
 /* Side by side, a check's name and model keep a readable column; the table
    scrolls instead of squeezing it. */
 @media (min-width: 861px) { .app .t td[data-l=Check] { min-width: 170px; } }
+/* A channel's last alert: the outcome, and under it why one failed. */
 .app td.last .why { display: block; margin-top: 4px; font-size: 12.5px; color: var(--maj); overflow-wrap: anywhere; }
 .app .row-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .app .bt-sm { height: 32px; padding: 0 10px; font-size: 13px; }
