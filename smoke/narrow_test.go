@@ -26,7 +26,7 @@ func TestNarrowLongWords(t *testing.T) {
 
 		for _, w := range widths {
 			p.run("resize", waitFor, command(emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
-				Width: w, Height: 844, DeviceScaleFactor: 1, Mobile: w < 1000,
+				Width: w, Height: 844, DeviceScaleFactor: 1, Mobile: w < 800,
 			}))
 
 			for _, path := range paths {
@@ -35,6 +35,11 @@ func TestNarrowLongWords(t *testing.T) {
 
 				if over := p.overflow(); over > 0 {
 					failf(t, "%s: the page scrolls sideways by %vpx", where, over)
+				}
+
+				// Stacked, a table has nothing to scroll to inside its box either.
+				if in := p.num(`Math.max(0, ...[...document.querySelectorAll(".tw")].map(e => e.scrollWidth - e.clientWidth))`); w < 800 && in > 0 {
+					failf(t, "%s: a table scrolls sideways inside its box by %vpx", where, in)
 				}
 
 				p.clean(where)
@@ -98,26 +103,100 @@ func TestNarrowLongWords(t *testing.T) {
 
 	fits("at the Free limit", phones, "/app", "/app/alerts", "/app/channels")
 
-	// --- a name with no place to break, in the tables of a paid plan ---
-	promote(t, addr, "pro")
+	// --- the tables of a paid plan, stacked on a phone and side by side above ---
+	long := strings.Repeat("unbrokenname", 8)
+	tables(t, p, addr, "bartholomewmaximilianfeatherstonehaugh"+runID+"@engineeringexamplecompany.test", long, long, long)
 
-	name := strings.Repeat("unbrokenname", 8)
+	paths := []string{"/app/channels", "/app/checks", "/app/keys", "/app/settings?tab=team"}
+	fits("long names", []int64{390, 320, 900, 1024, 1280}, paths...)
+	nameColumns(t, p, "long names", []int64{900, 1024})
 
-	p.goTo("/app/keys#add-key")
-	p.fill("Add key", "#key-name", name)
-	p.submit("Add key", `#add-key button[type="submit"]`, 200)
-	p.goTo("/app/checks#add-check")
-	p.fill("Add check", "#check-name", name)
-	p.fill("Add check", "#check-model", name)
-	p.submit("Add check", `#add-check button[type="submit"]`, 200)
+	// Ordinary data, on the narrowest of the side-by-side widths: nothing to
+	// break, and nothing may be broken or widen the page either.
+	o := open(t)
+	plain := fmt.Sprintf("jane.doe%d@example.test", serial.Add(1))
+	o.signIn(plain)
+	tables(t, o, plain, fmt.Sprintf("sam.lee%d@example.test", serial.Add(1)), "Production", "Chat in production", "gpt-4o-mini-2024-07-18")
 
-	for path, sel := range map[string]string{"/app/keys": `td[data-l="Name"]`, "/app/checks": `td[data-l="Check"]`} {
-		p.goTo(path)
+	p = o
+	fits("ordinary data", []int64{861, 900, 1024}, paths...)
+	nameColumns(t, o, "ordinary data", []int64{861, 900, 1024})
 
-		if !strings.Contains(p.text(sel), name[:12]) {
-			fatalf(t, "%s: the long name is not in the table", path)
-		}
+	// An amount of money is not cut in two on a narrow stat card.
+	a := open(t)
+	a.signIn(adminEmail)
+	resize(a, 900)
+	a.goTo("/admin")
+
+	if cut := a.str(`[...document.querySelectorAll(".stat .v")].filter(e => getComputedStyle(e).overflowWrap !== "normal").map(e => e.innerText).join(" | ")`); cut != "" {
+		failf(t, "/admin at 900px: these figures may be broken inside a word: %s", cut)
+	}
+}
+
+// resize sets the viewport width: a phone below 800px, a desktop from there.
+func resize(p *tab, w int64) {
+	p.t.Helper()
+	p.run("resize", waitFor, command(emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{
+		Width: w, Height: 844, DeviceScaleFactor: 1, Mobile: w < 800,
+	}))
+}
+
+// tables puts one row in each table of a Team plan: a key, a check and a
+// member (the channel is added with the alert the caller may already have).
+func tables(t *testing.T, p *tab, addr, member, key, check, model string) {
+	t.Helper()
+	resize(p, 1280)
+
+	p.goTo("/app/alerts#add-alert")
+
+	if p.has(`#add-alert input[name="service"]:not([disabled])`) {
+		p.click("Add alert: pick a service", `#add-alert label.popt:has(input[name="service"]:not([disabled]))`)
+		p.submit("Add alert", `#alert-form button[type="submit"]`, 200)
 	}
 
-	fits("long names", []int64{390, 320, 1280}, "/app/keys", "/app/checks")
+	promote(t, addr, "team")
+
+	p.goTo("/app/settings?tab=team")
+	p.fill("Invite", "#invite-email", member)
+	p.submit("Invite", `form[action="/app/team/invite"] button[type="submit"]`, 200)
+	p.goTo("/app/keys#add-key")
+	p.fill("Add key", "#key-name", key)
+	p.submit("Add key", `#add-key button[type="submit"]`, 200)
+	p.goTo("/app/checks#add-check")
+	p.fill("Add check", "#check-name", check)
+	p.fill("Add check", "#check-model", model)
+	p.submit("Add check", `#add-check button[type="submit"]`, 200)
+
+	for path, want := range map[string]string{"/app/keys": key, "/app/checks": check, "/app/channels": addr, "/app/settings?tab=team": member} {
+		p.goTo(path)
+
+		if !strings.Contains(p.text("main"), want[:min(8, len(want))]) {
+			fatalf(t, "%s: %q, just added, is not on the page", path, want)
+		}
+	}
+}
+
+// nameColumns checks, where the columns are side by side, that the column that
+// names a row is wide enough to read: 150px for a check, which holds a name
+// and a model, and 90px for a key.
+func nameColumns(t *testing.T, p *tab, data string, widths []int64) {
+	t.Helper()
+
+	for _, w := range widths {
+		resize(p, w)
+
+		for _, c := range []struct {
+			path, sel string
+			least     float64
+		}{
+			{"/app/checks", `td[data-l="Check"]`, 150},
+			{"/app/keys", `td[data-l="Name"]`, 90},
+		} {
+			p.goTo(c.path)
+
+			if got := p.num(`document.querySelector(` + q(c.sel) + `).getBoundingClientRect().width`); got < c.least {
+				failf(t, "%s, %s at %dpx: the name column is %.0fpx wide, want at least %.0f", c.path, data, w, got, c.least)
+			}
+		}
+	}
 }
