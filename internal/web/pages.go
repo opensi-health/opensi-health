@@ -776,6 +776,7 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 
 		// An alias renders the same page; the canonical URL points at the slug.
 		p.Canonical = w.BaseURL + "/status/" + v.Def.Slug
+		p.NoIndex = !statusIndexed(p.S, v)
 		p.Title = titled(v.Def.Name+" status and "+figureWord(v), v.Def.Name+" status")
 		p.Desc = statusDesc(v, p.Now)
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
@@ -1270,6 +1271,12 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 		detail := answerDetail(v, p.Now, p.S.MonitoringDegraded)
 
 		p.Canonical = w.BaseURL + "/is-" + own + "-down"
+		if named == nil {
+			// The status page gives the same answer, with more under it.
+			p.Canonical = w.BaseURL + "/status/" + v.Def.Slug
+			p.NoIndex = !statusIndexed(p.S, v)
+		}
+
 		p.Title = titled("Is "+name+" down right now?", "Is "+name+" down?")
 		p.Desc = fmt.Sprintf("Is %s down or not working? A live Super Intelligence (AI) answer from %s.", name, checkedBy(v))
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"

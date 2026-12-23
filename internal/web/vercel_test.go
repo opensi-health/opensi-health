@@ -29,7 +29,8 @@ func TestTheVercelNameMovedFromTheGatewayToVercel(t *testing.T) {
 			t.Errorf("%s: %d, moved to %q", path, res.code, res.ex.ResponseHeader("Location"))
 		}
 
-		if m := canonicalLink.FindStringSubmatch(res.body); m == nil || !strings.HasSuffix(m[1], path) {
+		// Its status page is the canonical of both.
+		if m := canonicalLink.FindStringSubmatch(res.body); m == nil || !strings.HasSuffix(m[1], "/status/vercel") {
 			t.Errorf("%s: canonical %v", path, m)
 		}
 	}

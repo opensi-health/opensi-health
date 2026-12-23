@@ -105,6 +105,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		p := w.page("", "", path)
 
 		v := p.S.Service(main)
+		p.NoIndex = !errorPagesKept[main]
 		// An error code is an API's: where the official page leaves the API
 		// out, the answer beside the codes is not read from it.
 		name, short := v.Def.CallsName(), v.Def.ShortName()

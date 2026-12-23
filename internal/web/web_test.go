@@ -283,7 +283,7 @@ func TestEveryPublicPageRenders(t *testing.T) {
 		{"status by a named alias", w.status, map[string]string{"slug": "chatgpt"}, "", []string{"OpenAI status", "OpenAI API and ChatGPT", `rel="canonical" href="https://opensi.health/status/openai"`}},
 		{"model", w.model, map[string]string{"slug": "openai", "model": model}, "", []string{"Quality drift", "Drift leaderboard"}},
 		{"is it down", w.isDown, map[string]string{"slug": "chatgpt"}, "", []string{"Is ChatGPT down right now?", "No, ChatGPT is working", "I’m having a problem", `"@type":"FAQPage"`, "If ChatGPT isn’t working for you"}},
-		{"is it down via alias", w.isDown, map[string]string{"slug": "chat-gpt"}, "", []string{`rel="canonical" href="https://opensi.health/is-openai-down"`, "Is the OpenAI API down right now?"}},
+		{"is it down via alias", w.isDown, map[string]string{"slug": "chat-gpt"}, "", []string{`rel="canonical" href="https://opensi.health/status/openai"`, "Is the OpenAI API down right now?"}},
 		{"tools", w.tools, nil, "", []string{"Every Super Intelligence service we track, on one live board", "Cursor", "Suggest a service", "Measured by us"}},
 		{"tools category", w.tools, map[string]string{"category": "gateway"}, "", []string{"Gateways: live status", "OpenRouter"}},
 		{"incidents", w.incidents, nil, "", []string{"Incidents we recorded", "Anthropic"}},
@@ -405,10 +405,10 @@ func TestBadgeSitemapAndRSS(t *testing.T) {
 	// An alias page answers and points at its main page; a sitemap lists
 	// canonical pages only.
 	if has("/is-chat-gpt-down") {
-		t.Error("the sitemap lists /is-chat-gpt-down, whose canonical page is /is-openai-down")
+		t.Error("the sitemap lists /is-chat-gpt-down, whose canonical page is /status/openai")
 	}
 
-	for _, p := range []string{"/", "/status/openai", "/is-openai-down", "/tools/gateway", "/compare/openai-vs-anthropic", "/methodology"} {
+	for _, p := range []string{"/", "/status/openai", "/is-chatgpt-down", "/tools/gateway", "/compare/openai-vs-anthropic", "/methodology"} {
 		if !has(p) {
 			t.Errorf("sitemap is missing %s", p)
 		}
