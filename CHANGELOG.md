@@ -5,6 +5,13 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## Unreleased
+
+### Changed
+
+- A new logo: four bars, one out of line. The dot beside our name looked
+  like a live status.
+
 ## v0.1.12 (2026-12-23)
 
 ### Changed

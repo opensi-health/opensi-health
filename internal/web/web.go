@@ -271,10 +271,10 @@ func New(d Deps) (*Web, error) {
 		return "/static/" + name + "?v=" + v
 	}
 
-	shared := []string{"layout.html", "partials.html", "impact_parts.html"}
+	shared := []string{"layout.html", "logo.html", "partials.html", "impact_parts.html"}
 
 	for _, n := range names {
-		if n == "layout.html" || n == "partials.html" || n == "impact_parts.html" || n == "placeholder.html" {
+		if n == "layout.html" || n == "logo.html" || n == "partials.html" || n == "impact_parts.html" || n == "placeholder.html" {
 			continue
 		}
 
@@ -664,9 +664,10 @@ func (w *Web) fail(ctx *gofr.Context, err error) (any, error) {
 }
 
 // unrouted is the path parameter of the catch-all: every path except the ones
-// GoFr answers itself, which it registers after ours and so behind this one.
-// Those are /favicon.ico and everything under /.well-known. The router's
-// regexp has no "not", so the pattern lists every way of not being them.
+// GoFr answers itself, which it registers after ours and so behind this one:
+// everything under /.well-known. /favicon.ico has a route of its own, and the
+// pattern leaves it out as well. The router's regexp has no "not", so the
+// pattern lists every way of not being that word.
 var unrouted = func() string {
 	const word = "favicon.ico"
 
@@ -785,9 +786,23 @@ func (w *Web) asset(ctx *gofr.Context) (any, error) {
 	return httpx.Bytes(ct, b), nil
 }
 
+// favicon answers the address a browser, a feed reader or a search engine asks
+// for by itself. Without it GoFr answers with its own icon.
+func (w *Web) favicon(ctx *gofr.Context) (any, error) {
+	b, err := fs.ReadFile(w.static, "favicon.ico")
+	if err != nil {
+		return nil, httpx.NotFound("no such file")
+	}
+
+	httpx.From(ctx).SetHeader("Cache-Control", "public, max-age=3600")
+
+	return httpx.Bytes("image/x-icon", b), nil
+}
+
 // Register adds every route of the public site.
 func (w *Web) Register(app *gofr.App) {
 	app.GET("/static/{path:.*}", w.asset)
+	app.GET("/favicon.ico", w.favicon)
 
 	app.GET("/", w.home)
 	app.GET("/status/{slug}", w.status)

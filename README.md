@@ -18,11 +18,11 @@
 </p>
 
 <p align="center">
-  <a href="https://opensi.health"><img src="docs/assets/home.png" width="860" alt="The home page: the question, and under it the providers that have a problem right now"></a>
+  <a href="https://opensi.health"><img src="docs/assets/home.png" width="860" alt="The home page, run with sample data: the question, three products and how many providers report a problem"></a>
 </p>
 
-OpenSI stands for Open Super Intelligence. The status is open, and so is the
-code.
+OpenSI stands for Open Super Intelligence. The status is open, and the code is
+source available.
 
 ## What it does
 
@@ -33,7 +33,7 @@ code.
 - **Says where each status comes from.** Nothing is a guess.
 
 <p align="center">
-  <a href="https://opensi.health/#board"><img src="docs/assets/board.png" width="860" alt="The board: four providers degraded at the same time, then the most watched providers"></a>
+  <a href="https://opensi.health/#board"><img src="docs/assets/board.png" width="860" alt="The board, run with sample data (the incidents shown are not real): providers with an incident today, then the list of providers and tools"></a>
 </p>
 
 ## Where a status comes from
