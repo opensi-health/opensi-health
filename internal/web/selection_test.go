@@ -121,11 +121,12 @@ func TestTheLiveRegionRefetchesTheChosenTab(t *testing.T) {
 				t.Fatalf("%s: asked for 7 days, the current tab is %q of %d", base, got, len(tabs))
 			}
 
-			_, region, _ := strings.Cut(body, `<div id="live"`)
-			region, _, _ = strings.Cut(region, `id="ttft"`)
+			region := section(body, `id="live"`)
+			if region == "" || !strings.Contains(body, `id="ttft"`) {
+				t.Fatalf("%s: no live region, or no chart", base)
+			}
 
-			// Every <div> up to the chart is closed again, the region's own included.
-			if strings.Count(region, "<div")+1 != strings.Count(region, "</div>") {
+			if strings.Contains(region, `id="ttft"`) || strings.Contains(region, `aria-label="Range"`) {
 				t.Errorf("%s: the range tabs are inside the live region; it must then refetch the chosen range", base)
 			}
 
@@ -228,8 +229,8 @@ func TestHomeTabsCarryEachOthersChoice(t *testing.T) {
 	}
 }
 
-// A category chip swaps #directory, so the heading that names the category
-// has to be inside it: the swapped page and the loaded page then agree.
+// The heading that names the category is part of the directory, beside the
+// menu that picks it.
 func TestTheDirectoryHeadingIsInsideTheSwappedRegion(t *testing.T) {
 	w, _ := site(t)
 
@@ -252,7 +253,7 @@ func TestTheDirectoryHeadingIsInsideTheSwappedRegion(t *testing.T) {
 
 		m := regexp.MustCompile(`(?s)<h1[^>]*>(.*?)</h1>`).FindStringSubmatch(region)
 		if m == nil {
-			t.Errorf("%v: the <h1> is outside #directory, so a chip leaves the old heading", p)
+			t.Errorf("%v: the <h1> is outside #directory, away from the menu it answers", p)
 
 			continue
 		}

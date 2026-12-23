@@ -32,6 +32,18 @@ func builtCSS(t *testing.T) string {
 	return string(b)
 }
 
+// lookCSS is the stylesheet of the new look, which is served as it is written.
+func lookCSS(t *testing.T) string {
+	t.Helper()
+
+	b, err := os.ReadFile("../../web/static/look.css")
+	if err != nil {
+		t.Fatalf("read the stylesheet: %v", err)
+	}
+
+	return string(b)
+}
+
 func siteJS(t *testing.T) string {
 	t.Helper()
 
@@ -55,10 +67,10 @@ func TestHomeReportSectionIsAPanelTheHeroButtonOpens(t *testing.T) {
 		t.Fatalf("the report section is not a report-panel: %s", open)
 	}
 
-	css := builtCSS(t)
-	for _, rule := range []string{".report-panel{display:none}", ".report-panel:target{display:flex}"} {
+	css := lookCSS(t)
+	for _, rule := range []string{".report-panel { display: none; }", ".report-panel:target { display: flex; }"} {
 		if !strings.Contains(css, rule) {
-			t.Errorf("the built stylesheet has no %q: the panel would not open, or would never be closed", rule)
+			t.Errorf("the stylesheet has no %q: the panel would not open, or would never be closed", rule)
 		}
 	}
 
@@ -90,8 +102,8 @@ func TestHomeReportSectionIsAPanelTheHeroButtonOpens(t *testing.T) {
 		t.Error("no report-ask items in the panel")
 	}
 
-	if !strings.Contains(css, ".report-ask-counted{") {
-		t.Error("the built stylesheet has no .report-ask-counted")
+	if !strings.Contains(css, ".report-ask-counted {") {
+		t.Error("the stylesheet has no .report-ask-counted")
 	}
 }
 
@@ -102,23 +114,36 @@ func TestPhoneHeaderAndHeroAreTightened(t *testing.T) {
 
 	home, _, _ := call(t, w.home, nil, "")
 
-	for _, want := range []string{`<header class="site-header `, `<div class="site-actions `, `<section class="hero `, `class="hero-title `, `class="hero-intro `} {
+	for _, want := range []string{`<header class="top"`, `<section class="hero night"`, `class="hero-title"`, `class="hero-intro"`} {
 		if !strings.Contains(home, want) {
 			t.Errorf("the home page has no %s", want)
 		}
 	}
 
-	css := builtCSS(t)
-	i := strings.Index(css, "@media (max-width:760px){")
+	// What the stylesheet has for a phone, from each of its phone blocks.
+	phone := ""
 
-	if i < 0 {
-		t.Fatal("the built stylesheet has no phone block")
+	for _, b := range strings.Split(lookCSS(t), "@media (max-width: 759px) {")[1:] {
+		end, depth := len(b), 1
+
+		for i, c := range b {
+			if c == '{' {
+				depth++
+			} else if c == '}' {
+				if depth--; depth == 0 {
+					end = i
+
+					break
+				}
+			}
+		}
+
+		phone += b[:end]
 	}
 
-	phone := css[i:]
-	for _, rule := range []string{".site-header{", ".site-actions a", ".hero{", ".hero .hero-title{", ".hero-intro{"} {
+	for _, rule := range []string{".top > div { height: 56px;", ".top .nav, .top .signin { display: none; }", " .hero { padding: 22px 18px 18px;", " .hero-intro { font-size: 16px; }"} {
 		if !strings.Contains(phone, rule) {
-			t.Errorf("the phone block of the stylesheet has no %q", rule)
+			t.Errorf("the phone blocks of the stylesheet have no %q", rule)
 		}
 	}
 }
@@ -264,7 +289,7 @@ func TestStatusPagesLinkToWhatAStatusMeans(t *testing.T) {
 	home, _, _ := call(t, w.home, nil, "")
 
 	grid := home[strings.Index(home, `<section id="status"`):]
-	grid = grid[:strings.Index(grid, `<div class="grid`)]
+	grid = grid[:strings.Index(grid, `<div class="tiles`)]
 
 	if !strings.Contains(grid, `<a href="/methodology"`) || !strings.Contains(grid, "How we measure") {
 		t.Error("the home grid's heading does not link to the methodology")
@@ -294,11 +319,11 @@ func TestPrivacyDoesNotPointAtAnAddressThatIsNotThere(t *testing.T) {
 // U8. A link in a table row is a full-size touch target without making the
 // row taller.
 func TestTableLinksAreFullSizeTouchTargets(t *testing.T) {
-	css := builtCSS(t)
-
-	rule := regexp.MustCompile(`\.table td>a\{[^}]*\}`).FindString(css)
-	if !strings.Contains(rule, "min-height:44px") || !strings.Contains(rule, "margin-top:-12px") || !strings.Contains(rule, "margin-bottom:-12px") {
-		t.Errorf("links in table cells are not 44px targets inside the row: %q", rule)
+	for name, css := range map[string]string{"app.css": builtCSS(t), "look.css": strings.ReplaceAll(strings.ReplaceAll(lookCSS(t), ": ", ":"), " > a", ">a")} {
+		rule := regexp.MustCompile(`\.table td>a[^{},]*\{[^}]*\}`).FindString(css)
+		if !strings.Contains(rule, "min-height:44px") || !(strings.Contains(rule, "margin-block:-12px") || strings.Contains(rule, "margin-top:-12px") && strings.Contains(rule, "margin-bottom:-12px")) {
+			t.Errorf("%s: links in table cells are not 44px targets inside the row: %q", name, rule)
+		}
 	}
 
 	w, _ := site(t)

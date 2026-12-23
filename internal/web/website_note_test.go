@@ -161,7 +161,7 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 		t.Errorf("the group reads %q", text)
 	}
 
-	if strings.Contains(group, "dot-") || strings.Contains(group, "data-service=") {
+	if strings.Contains(group, `class="st `) || strings.Contains(group, "data-service=") {
 		t.Errorf("an entry of the group has a status dot or is marked as a provider tile: %s", group)
 	}
 
@@ -231,7 +231,7 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 
 		// Its entry in the group: its name, the pill, a link to its page.
 		entry := regexp.MustCompile(`(?s)<a href="/status/` + slug + `"[^>]*>.*?</a>`).FindString(group)
-		if !strings.Contains(entry, `<span class="pill pill-tint">Coming soon</span>`) || !strings.Contains(squeeze(entry), v.Def.FullName()) {
+		if !strings.Contains(entry, `<span class="pill plain">Coming soon</span>`) || !strings.Contains(squeeze(entry), v.Def.FullName()) {
 			t.Errorf("the group's entry for %s is %q", slug, entry)
 		}
 
@@ -294,7 +294,7 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 				}
 			}
 
-			for _, want := range append(form, `<a href="/contribute"`, `<span class="pill pill-lg pill-tint">Coming soon</span>`) {
+			for _, want := range append(form, `<a href="/contribute"`, `<span class="pill plain">Coming soon</span>`) {
 				if !strings.Contains(h.body, want) {
 					t.Errorf("%s lacks %s", path, want)
 				}
@@ -307,7 +307,7 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 
 			// No status of a real status, no figure, no history, no list
 			// of incidents, and nothing that refreshes a status.
-			for _, never := range []string{"dot-", "pill-operational", "pill-no-data", `id="outages"`, `id="uptime"`, `id="status-by-day"`, `id="failures"`, "hx-trigger"} {
+			for _, never := range []string{`class="st `, `class="verdict ok`, `class="pill ok`, `class="strip`, `id="outages"`, `id="uptime"`, `id="status-by-day"`, `id="failures"`, "hx-trigger"} {
 				if strings.Contains(main, never) {
 					t.Errorf("%s holds %q", path, never)
 				}

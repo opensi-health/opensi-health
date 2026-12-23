@@ -67,7 +67,7 @@ func TestHomeCountsProvidersEverywhere(t *testing.T) {
 	all, ok := len(tiles), len(tiles)-bad
 	home := do(t, w.home, in{}).body
 
-	mustHave(t, "hero", section(home, `id="live"`), fmt.Sprintf(`<span class="text-body text-sub">%d of %d providers operational`, ok, all))
+	mustHave(t, "hero", section(home, `id="live"`), fmt.Sprintf(`<p>%d of %d providers operational`, ok, all))
 	// The board shows the providers that are down and at most twelve of the
 	// rest, and still counts them all: what is down out of the total, and the
 	// total again on its link to the directory.
@@ -170,7 +170,7 @@ func TestAYoungSiteSaysSinceWhenItHasWatched(t *testing.T) {
 	mustLack(t, "/status/"+quiet, page, "No incidents in the last 90 days")
 
 	list := do(t, w.incidents, in{}).body
-	mustHave(t, "/incidents", list, "outages and slowdowns since "+on+",", `<h2 class="h2 mb-2">Since `+on+`</h2>`)
+	mustHave(t, "/incidents", list, "outages and slowdowns since "+on+",", `<h2>Since `+on+`</h2>`)
 	mustLack(t, "/incidents", list, "90 days")
 
 	// With 90 days behind it the site says so, as before.
@@ -310,7 +310,7 @@ func TestIncidentListsNameAnIncidentOnceLikeItsTile(t *testing.T) {
 		p := w.page("t", "d", "/")
 		p.Now = now
 		rows := incidentRows(s)
-		p.D = map[string]any{"Hero": Hero{}, "Recent": homeIncidents(rows), "Past": rows, "Lead": "l", "Since": "Last 90 days"}
+		p.D = map[string]any{"Hero": Hero{}, "Recent": homeIncidents(rows), "Past": rows, "Days": byDay(rows, now), "Lead": "l", "Since": "Last 90 days"}
 
 		body, err := w.html(name, p)
 		if err != nil {
@@ -327,7 +327,7 @@ func TestIncidentListsNameAnIncidentOnceLikeItsTile(t *testing.T) {
 			t.Errorf("%s: %d incident links for %d incidents", name, n, len(rows))
 		}
 
-		mustHave(t, name, string(body), `<span class="font-medium">OpenAI · ChatGPT</span>`)
+		mustHave(t, name, string(body), `<b>OpenAI · ChatGPT</b>`)
 	}
 }
 

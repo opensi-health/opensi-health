@@ -415,7 +415,7 @@ func TestBoardHeadingClaimsOnlyWhatWasCounted(t *testing.T) {
 	}
 
 	body := renderBoard(t, w, counted)
-	if !strings.Contains(body, ">Most watched</h3>") {
+	if !strings.Contains(body, ">Most watched</h2>") {
 		t.Errorf("the board has no “Most watched” heading:\n%s", body)
 	}
 
@@ -469,7 +469,7 @@ func TestHomeBoardWithNothingDown(t *testing.T) {
 	all := len(tiles)
 
 	mustHave(t, "board", board, ">What is down right now</h2>", fmt.Sprintf("Nothing is down. %d of %d providers are operational.", all, all),
-		fmt.Sprintf(`<a href="/tools" class="link">All %d providers →</a>`, all))
+		fmt.Sprintf(`<a href="/tools" class="go">All %d providers →</a>`, all))
 	// The board asks for no money: no credits or sponsor link.
 	mustLack(t, "board", board, `id="down-now"`, `href="/contribute"`, "sponsor")
 
@@ -736,7 +736,7 @@ func TestACrawlerCannotMoveTheOrder(t *testing.T) {
 		t.Fatalf("crawlers moved the board:\n   %s\nwas\n   %s", strings.Join(after, " "), strings.Join(before, " "))
 	}
 
-	if strings.Contains(homeBoardOf(t, w), ">Most watched</h3>") {
+	if strings.Contains(homeBoardOf(t, w), ">Most watched</h2>") {
 		t.Error("the board says “Most watched” although no person opened a page")
 	}
 
@@ -757,7 +757,7 @@ func TestACrawlerCannotMoveTheOrder(t *testing.T) {
 		t.Errorf("the other tiles changed their order:\n   %s\nwas\n   %s", strings.Join(after[1:], " "), strings.Join(before, " "))
 	}
 
-	if !strings.Contains(board, ">Most watched</h3>") {
+	if !strings.Contains(board, ">Most watched</h2>") {
 		t.Error("the board does not say “Most watched” once people's opens rank it")
 	}
 }

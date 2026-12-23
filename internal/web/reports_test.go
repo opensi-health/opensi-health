@@ -11,7 +11,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
-var reportRow = regexp.MustCompile(`(?s)<tr(?: class="quiet-row")?>\s*<td data-label="Service"><a href="/status/([a-z0-9-]+)".*?</tr>`)
+var reportRow = regexp.MustCompile(`(?s)<tr(?: class="quiet-row")?>\s*<td><a href="/status/([a-z0-9-]+)".*?</tr>`)
 
 // reportRows is the rows of a rendered report, by the slug each one links.
 func reportRows(t *testing.T, body string) (order []string, rows map[string]string) {
@@ -96,7 +96,7 @@ func TestThisMonthsReportListsEveryProviderTheBoardCounts(t *testing.T) {
 		t.Fatalf("the home page does not count %d providers", board.All)
 	}
 
-	if !strings.Contains(body, `<h2 class="h2">Reliability by provider</h2>`) || strings.Contains(text, "Uptime by service") {
+	if !strings.Contains(body, `<h2>Reliability by provider</h2>`) || strings.Contains(text, "Uptime by service") {
 		t.Errorf("the table is not headed Reliability by provider")
 	}
 

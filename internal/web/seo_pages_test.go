@@ -1062,7 +1062,7 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 	// time as a dot: no p50 or p95 line, and neither in its legend.
 	if ttft := meta(page(t, w, "/status/anthropic/"+hm.Slug), `(?s)(<section id="ttft".*?</section>)`); ttft != "" {
 		if v := visible(ttft); strings.Contains(v, "p50") || strings.Contains(v, "p95") || strings.Contains(ttft, "<polyline") ||
-			!strings.Contains(ttft, `stroke-linecap="round"`) || !strings.Contains(v, "each dot is a time we measured") {
+			!strings.Contains(ttft, `<path class="dots"`) || !strings.Contains(v, "each dot is a time we measured") {
 			t.Errorf("haiku chart: want dots and no line or percentile under the minimum sample: %q", ttft)
 		}
 

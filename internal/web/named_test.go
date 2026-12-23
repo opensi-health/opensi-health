@@ -14,8 +14,8 @@ import (
 var (
 	canonicalLink = regexp.MustCompile(`<link rel="canonical" href="([^"]*)"`)
 	h1Text        = regexp.MustCompile(`(?s)<h1[^>]*>(.*?)</h1>`)
-	answerText    = regexp.MustCompile(`(?s)<p class="answer [^>]*>(.*?)</p>`)
-	quickChip     = regexp.MustCompile(`<a href="/is-([a-z0-9-]+)-down" class="chip">([^<]*)</a>`)
+	answerText    = regexp.MustCompile(`(?s)<p class="answer[^>]*>(.*?)</p>`)
+	quickChip     = regexp.MustCompile(`<a href="/is-([a-z0-9-]+)-down" class="tab">([^<]*)</a>`)
 )
 
 // namedOf is every named alias of the fixture's catalog whose service has a
@@ -129,7 +129,7 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 		}
 
 		// The provider's page leads to the page of each of its names.
-		if want := `<a href="` + path + `" class="link">Is ` + n.Name + ` down right now? →</a>`; !strings.Contains(st.body, want) {
+		if want := `<a href="` + path + `">Is ` + n.Name + ` down right now? →</a>`; !strings.Contains(st.body, want) {
 			t.Errorf("/status/%s does not link to %s", v.Def.Slug, path)
 		}
 	}

@@ -49,7 +49,7 @@ func TestEveryOngoingPillKnowsRecovering(t *testing.T) {
 		}
 
 		for _, line := range strings.Split(string(b), "\n") {
-			if !strings.Contains(line, ">Ongoing<") {
+			if !strings.Contains(line, ">Ongoing<") && !strings.Contains(line, "}}Ongoing<") {
 				continue
 			}
 

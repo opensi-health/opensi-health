@@ -632,7 +632,7 @@ func TestEntryPointsWithNothingBehindThemAreHidden(t *testing.T) {
 		}
 	}
 
-	for _, kept := range []string{"Measured by us right now", `href="/tools"`, `href="/incidents"`, ">Join alerts waitlist<", `href="/pricing"`, `id="hero-alerts"`, "Alerts are being built now"} {
+	for _, kept := range []string{"Measured by us right now", `href="/tools"`, `href="/incidents"`, ">Alerts waitlist<", `href="/pricing"`, `id="hero-alerts"`, "Alerts are being built now"} {
 		if !strings.Contains(home, kept) {
 			t.Errorf("home lost %q", kept)
 		}
