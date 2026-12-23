@@ -75,7 +75,7 @@ var (
 	// Parts of a sentence that stand on their own.
 	clauses = regexp.MustCompile(`; |: |,? but |, and |, and, `)
 	// What is left of the trouble, or is no part of it.
-	left    = regexp.MustCompile(`(?i)\b(?:remain(?:s|ed|ing)?|residual|persist\w*|some|a (?:small|few|handful)|recovery|backlog|late notice|emails?|in this update|rate limits)\b`)
+	left    = regexp.MustCompile(`(?i)\b(?:remain(?:s|ed|ing)?|residual|persist\w*|recovery|backlog|late notice|emails?|in this update|rate limits)\b`)
 	another = regexp.MustCompile(`(?i)\btheir `)
 	notOurs = regexp.MustCompile(`(?i)\b(?:not|no longer|never|nothing)\b|n['’]t\b`)
 
