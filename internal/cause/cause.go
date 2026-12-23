@@ -65,6 +65,9 @@ type Matcher struct {
 	joined   *regexp.Regexp    // what follows a match and may add a second name
 	denials  []*regexp.Regexp
 	notName  *regexp.Regexp // "not AWS", "not an AWS issue"
+	blame    *regexp.Regexp // no more than the name, or trouble of its
+	cleared  *regexp.Regexp // "AWS was not at fault"
+	well     *regexp.Regexp // "AWS is healthy": no cause, or over
 	hasNames bool
 }
 
@@ -96,7 +99,14 @@ func New(names []Name) *Matcher {
 	name := `(?P<name>` + strings.Join(quoted, "|") + `)(?:'s|’s)?`
 
 	m.named = regexp.MustCompile(`(?i)\b` + name + `\b`)
-	m.notName = regexp.MustCompile(`(?i),? (?:and |but )?(?:not|nothing to do with|unrelated to) (?:caused by |due to |related to )?(?:an? |the )?` + name + `(?: (?:outage|incident|problem|issue))?`)
+	ill := `(?: (?:outage|incident|problem|issue|disruption|failure|attribution))`
+	m.notName = regexp.MustCompile(`(?i),? (?:and |but )?(?:not|nothing to do with|unrelated to|rather than) (?:caused by |due to |related to |by |with |from )?(?:an? |the )?` + name + ill + `?`)
+	m.blame = regexp.MustCompile(`(?i)^\s*(?:(?:of|about|regarding|on|to|naming|blaming|that|this|it|there|was|is|were|named|blamed|identified|reported|said|stated|listed|pointed) )*(?:an? |the )?` + name + ill + `?(?: as .*)?\s*(?:in our earlier update)?$`)
+	m.cleared = regexp.MustCompile(`(?i)\b` + name + ` (?:was|is|were) not (?:at fault|involved|responsible|to blame|the (?:root )?cause)\b|` +
+		`\bthere (?:was|is|were) no ` + name + ill + `\b|\b(?:was|is|were) not (?:with|by|from) ` + name + `\b|` +
+		`\bnot an? (?:[\w-]+ ){0,3}(?:issue|problem|outage|fault) (?:with|from|at|of) ` + name + `\b`)
+	m.well = regexp.MustCompile(`(?i)\b` + name + `(?: (?:status|services?|systems?))? (?:(?:is|was|were|are|has been|remained) (?:fully |completely )?(?:healthy|operational|fine|working|operating|not experiencing)|(?:has )?confirmed (?:that )?(?:there (?:is|was) no|no))\b|` +
+		`\b(?:not|rather than) (?:by |with |from |caused by |due to )?(?:an? |the )?` + name + `\b`)
 	m.phrases[0] = regexp.MustCompile(`(?i)\b(?P<because>` + because + `) ` + fill + name + region + ` ` + trouble + `\b`)
 	m.phrases[1] = regexp.MustCompile(`(?i)\b(?P<because>` + because + `) ` + fill + trouble + ` (?:from|at|with|in) ` + our + name + region)
 

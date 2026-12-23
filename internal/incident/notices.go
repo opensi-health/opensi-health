@@ -294,14 +294,8 @@ func (m *Manager) observeNotices(o Observation, now time.Time) []Event {
 
 	slices.SortStableFunc(ready, func(a, b Notice) int { return int(statusOf(b.State)) - int(statusOf(a.State)) })
 
-	// A page that is down as a whole while no incident of it is marked so: the
-	// first to open has the places kept for major outages too.
-	whole := o.Status == status.Major &&
-		!slices.ContainsFunc(notices, func(n Notice) bool { return statusOf(n.State) == status.Major }) &&
-		!slices.ContainsFunc(set.tracks, func(t *state) bool { return t.open.Current == status.Major })
-
 	for i, n := range ready {
-		if i == openPerReading || !set.room(statusOf(n.State) == status.Major || i == 0 && whole, now) {
+		if i == openPerReading || !set.room(statusOf(n.State) == status.Major, now) {
 			break
 		}
 

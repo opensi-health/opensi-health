@@ -2,6 +2,7 @@ package official
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -545,14 +546,19 @@ func (r betterReport) down() map[string]bool {
 		}
 	}
 
+	maps.DeleteFunc(out, func(_ string, isDown bool) bool { return !isDown })
+
 	return out
 }
 
 // gradeDown marks the reports of a page whose every monitored part is down:
-// each that takes them all down by itself or, where none does, the newest that
-// says a part is down, for with it nothing is left.
+// each that takes them all down by itself or, where none does, the one with
+// which, in the order of their starts, nothing is left. One that names no part
+// may be about them all. A later report does not move the mark.
 func gradeDown(notices []probe.Notice, down []map[string]bool, parts []string) {
-	newest, found := -1, false
+	var order []int
+
+	found := false
 
 	for i := range notices {
 		if notices[i].State != probe.OfficialPartial {
@@ -561,14 +567,30 @@ func gradeDown(notices []probe.Notice, down []map[string]bool, parts []string) {
 
 		if !slices.ContainsFunc(parts, func(id string) bool { return !down[i][id] }) {
 			notices[i].State, found = probe.OfficialMajor, true
-		} else if newest < 0 || notices[i].Started.After(notices[newest].Started) {
-			newest = i
+		}
+
+		order = append(order, i)
+	}
+
+	if found || len(order) == 0 {
+		return
+	}
+
+	slices.SortStableFunc(order, func(a, b int) int { return notices[a].Started.Compare(notices[b].Started) })
+
+	pick, gone := order[len(order)-1], map[string]bool{}
+
+	for _, i := range order {
+		maps.Copy(gone, down[i])
+
+		if len(down[i]) == 0 || !slices.ContainsFunc(parts, func(id string) bool { return !gone[id] }) {
+			pick = i
+
+			break
 		}
 	}
 
-	if !found && newest >= 0 {
-		notices[newest].State = probe.OfficialMajor
-	}
+	notices[pick].State = probe.OfficialMajor
 }
 
 func (r betterReport) notice() probe.Notice {

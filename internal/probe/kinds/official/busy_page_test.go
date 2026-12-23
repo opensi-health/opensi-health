@@ -35,7 +35,7 @@ func TestATotalOutageOpensOnABusyBetterStackPage(t *testing.T) {
 		return []byte(`{"data":{"id":"1","type":"status_page","attributes":{"aggregate_state":"` + state + `"}},"included":[` + strings.Join(list, ",") + `]}`)
 	}
 
-	for _, kept := range []int{0, 15, 19, 40} { // of the small ones, still listed
+	for _, kept := range []int{0, 15, 19, 40, -1} { // of the small ones, still listed; -1: all of them, and the parts went red before the report was written
 		b, err := (&config.Loader{Embedded: fstest.MapFS{
 			"configs/cost.yaml": {Data: []byte("cost: { profile: lean, daily_budget_usd: 1 }\nprofiles: { lean: { liveness: 1m, inference: 1m, flagship: 3m, drift: daily, official: 1m, http: 1m } }\nadaptive: { enabled: false }\nprices: { default: { in: 1, out: 4 } }\n")},
 			"catalog/c.yaml":    {Data: []byte("- { slug: hub, name: Hub, category: inference, official: { format: betterstack, url: \"https://status.hub.test/index.json\", page: \"https://status.hub.test\" } }\n")},
@@ -70,11 +70,48 @@ func TestATotalOutageOpensOnABusyBetterStackPage(t *testing.T) {
 		run(body("operational", "operational", at, 0, false), 2)
 		run(body("degraded", "degraded", at, 40, false), 10)
 
+		if kept < 0 {
+			kept = 40
+
+			run(body("downtime", "downtime", at, kept, false), 6)
+		}
+
 		s := run(body("downtime", "downtime", now, kept, true), 2)
 
 		v := s.Service("hub")
 		if v.Open == nil || v.Open.Detail.VendorID != "big" || v.Open.Current != status.Major || v.Open.Detail.Untold {
 			t.Errorf("%d small ones listed: shown %+v", kept, v.Open)
+		}
+	}
+}
+
+// The report with which nothing is left is the major one, and stays it when a
+// later one is added.
+func TestTheReportThatTakesTheLastPartDownIsTheMajorOne(t *testing.T) {
+	at := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	parts := []string{"p1", "p2"}
+
+	for name, c := range map[string]struct {
+		down []map[string]bool // by report, oldest first
+		want int
+	}{
+		"two halves":              {[]map[string]bool{{"p1": true}, {"p2": true}}, 1},
+		"and a later one":         {[]map[string]bool{{"p1": true}, {"p2": true}, {"p1": true}}, 1},
+		"one that names no part":  {[]map[string]bool{{}, {"p1": true}}, 0},
+		"one that takes down all": {[]map[string]bool{{"p1": true}, {"p2": true}, {"p1": true, "p2": true}}, 2},
+		"none that says it all":   {[]map[string]bool{{"p1": true}, {"p1": true}}, 1},
+	} {
+		var list []probe.Notice
+		for i := range c.down {
+			list = append(list, probe.Notice{State: probe.OfficialPartial, Started: at.Add(time.Duration(i) * time.Minute)})
+		}
+
+		gradeDown(list, c.down, parts)
+
+		for i, n := range list {
+			if (n.State == probe.OfficialMajor) != (i == c.want) {
+				t.Errorf("%s: report %d is %s", name, i, n.State)
+			}
 		}
 	}
 }
