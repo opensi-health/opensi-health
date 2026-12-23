@@ -49,6 +49,9 @@ var (
 	side   = regexp.MustCompile(`(?i)\b(?:traffic|load|demand|surge|capacity|usage|volume|maintenance|postponed|paused|moved|migrat\w*|our own)\b`)
 	impact = regexp.MustCompile(`(?i)\b(?:unavailable|down|errors?|failing|fail|impact\w*|degraded|inaccessible|issues?)\b`)
 	past   = regexp.MustCompile(`(?i)\b(?:last (?:week|month|year)|yesterday|previous(?:ly)?|earlier this|back in|in (?:January|February|March|April|May|June|July|August|September|October|November|December))\b`)
+	// What follows a denial and narrows it: "AWS was not to blame for the
+	// slow recovery", "not an AWS issue in all regions".
+	narrowed = regexp.MustCompile(`(?i)^ (?:for (?:the |our |this )?(?:slow\w*|delay\w*|backlog|retr(?:y|ies)|late\w*|length|duration)|(?:in|for) (?:all|every))\b`)
 	// What follows a name or a match and makes it something else.
 	afterBad = regexp.MustCompile(`(?i)^\s*(?:handling|response|test|drill|page|simulation|code|playbook)\b`)
 	// "GitHub Actions", "our us-east-1 cluster": a longer name, or a part
@@ -238,7 +241,7 @@ func (m *Matcher) Denies(text, slug string) string {
 				}
 
 				before := last(clause.Split(s[:x[0]], -1))
-				if !negated.MatchString(before) && !hedged.MatchString(before) {
+				if !negated.MatchString(before) && !hedged.MatchString(before) && !narrowed.MatchString(s[x[1]:]) {
 					return s
 				}
 			}

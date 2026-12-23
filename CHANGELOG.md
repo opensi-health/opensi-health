@@ -12,10 +12,12 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **A cause goes only when the provider takes the cause back.** We now read
   what an update says was wrong. "Our previous report of an AWS outage was
   incorrect" takes it back; an update that corrects a time, a place, a count
-  or a state does not. Where the words are unclear, the cause stays.
-- **A total outage alerts on a busy status page too.** When every part of a
-  Better Stack page is down, the report behind it is a major outage and opens
-  at once, however many small incidents the page had in the hour.
+  or a state does not. Nor does a denial of one product or region, or words
+  that may be someone else's. Where the words are unclear, the cause stays.
+- **A total outage alerts on a busy status page too.** When a Better Stack page
+  says it is down and every part it monitors is down, the open report of that
+  downtime counts as a major outage. It opens as one at the second reading that
+  shows it, even after many small incidents that hour.
 
 ## v0.1.11 (2026-12-23)
 
