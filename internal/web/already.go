@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -118,23 +119,57 @@ type LongEvent struct {
 	Service, Title, Since, URL string
 }
 
-// longEventOf is the open long-running event of a service, or nil.
-func longEventOf(v *engine.Service) *LongEvent {
-	inc := v.LongRunning
-	if inc == nil {
-		return nil
+// openLong is the open long-running events of a service, the one that began
+// first ahead.
+func openLong(v *engine.Service) []*incident.Incident {
+	switch {
+	case len(v.LongEvents) > 0:
+		return v.LongEvents
+	case v.LongRunning != nil:
+		return []*incident.Incident{v.LongRunning}
 	}
 
-	title := v.LongRunningMsg
-	if title == "" {
-		title = inc.Detail.OfficialTitle
+	return nil
+}
+
+// eventTitle is one event's title: its own, or else the page's live one.
+func eventTitle(v *engine.Service, inc *incident.Incident) string {
+	if inc.Detail.OfficialTitle != "" {
+		return inc.Detail.OfficialTitle
 	}
 
-	if title == "" {
-		title = incident.Title(inc)
+	return v.LongRunningMsg
+}
+
+// longRegionsOf says where the open long-running events of a service are:
+// the places of all of them, each once.
+func longRegionsOf(v *engine.Service) string {
+	var places []string
+
+	for _, inc := range openLong(v) {
+		if r := inc.Detail.LongRegions; r != "" && !slices.Contains(places, r) {
+			places = append(places, r)
+		}
 	}
 
-	return &LongEvent{Service: v.Def.FullName(), Title: strings.TrimRight(title, "."), Since: eventSince(inc), URL: incidentPath(inc)}
+	return joinAnd(places)
+}
+
+// longEventsOf is the open long-running events of a service, each by its own
+// name and start.
+func longEventsOf(v *engine.Service) []LongEvent {
+	var out []LongEvent
+
+	for _, inc := range openLong(v) {
+		title := eventTitle(v, inc)
+		if title == "" {
+			title = incident.Title(inc)
+		}
+
+		out = append(out, LongEvent{Service: v.Def.FullName(), Title: strings.TrimRight(title, "."), Since: eventSince(inc), URL: incidentPath(inc)})
+	}
+
+	return out
 }
 
 // eventSince is what a long-running event says of its start: since when it
@@ -147,14 +182,12 @@ func eventSince(inc *incident.Incident) string {
 	return longSince(inc)
 }
 
-// longEvents is one row for each service with an open long-running event.
+// longEvents is one row for each open long-running event.
 func longEvents(s *engine.Snapshot) []LongEvent {
 	var out []LongEvent
 
 	for _, v := range s.Services {
-		if e := longEventOf(v); e != nil {
-			out = append(out, *e)
-		}
+		out = append(out, longEventsOf(v)...)
 	}
 
 	return out

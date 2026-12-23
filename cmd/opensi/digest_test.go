@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -379,13 +380,14 @@ func TestI42TheWeeklyEmailSaysHowMuchDataAndNoMore(t *testing.T) {
 	}
 }
 
-// The email shows an incident as its page on the site does: at its worst,
-// open or over, and a start of ours as ours.
+// The email shows an incident as its page on the site does: the provider's
+// minor mark, an eased one as it is now and at its worst, and a start of ours
+// as ours.
 func TestTheWeeklyEmailShowsAnIncidentAsTheSiteDoes(t *testing.T) {
 	start := digestTo.Add(-50 * time.Hour)
 	page := func(id uint64, title string, vendor time.Time, end time.Time) *incident.Incident {
 		return &incident.Incident{ID: id, Service: "acme", ServiceName: "Acme", Severity: status.Major, Current: status.Degraded, StartedAt: start, ResolvedAt: end,
-			Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: title, VendorStarted: vendor}}
+			Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: title, VendorStarted: vendor, Impact: "minor"}}
 	}
 
 	s := &engine.Snapshot{Incidents: []*incident.Incident{
@@ -394,7 +396,9 @@ func TestTheWeeklyEmailShowsAnIncidentAsTheSiteDoes(t *testing.T) {
 	_, body := account.DigestText(digestFacts(s, digestFrom, digestTo, false), "https://health.example")
 
 	for _, want := range []string{
-		`"Open". We show it as major outage. Started `, `"Open, no start". We show it as major outage. Started `, `"Over". We show it as major outage. Started `,
+		`"Open". The provider marks it minor; we show it as degraded now, major outage at its worst. Started `,
+		`"Open, no start". The provider marks it minor; we show it as degraded now, major outage at its worst. Started `,
+		`"Over". The provider marks it minor; we show it as major outage. Started `,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the text lacks %q:\n%s", want, body)
@@ -406,9 +410,10 @@ func TestTheWeeklyEmailShowsAnIncidentAsTheSiteDoes(t *testing.T) {
 	}
 }
 
-// The word of severity in the email is the one the site's incident list and
-// the incident's page show (Incident.SeverityWord): measured or read from the
-// provider's page, open or over, and recovered to less than its worst or not.
+// The email says how bad an incident is as the site does: one read from the
+// provider's page in the sentence of its page (Incident.ShownLine), one we
+// measured in the list's word (Incident.SeverityWord), open or over, and
+// recovered to less than its worst or not.
 func TestTheWeeklyEmailUsesTheSitesWordOfSeverity(t *testing.T) {
 	start := digestTo.Add(-50 * time.Hour)
 	bad := []status.Status{status.Degraded, status.Partial, status.Major}
@@ -436,7 +441,7 @@ func TestTheWeeklyEmailUsesTheSitesWordOfSeverity(t *testing.T) {
 
 						want := "- Acme, " + word + ". "
 						if official {
-							want = "We show it as " + word + ". "
+							want = ". " + inc.ShownLine() + " Started "
 						}
 
 						if _, body := account.DigestText(f, "https://health.example"); !strings.Contains(body, want) {
@@ -529,5 +534,73 @@ func TestAWeekOfSampleDataOnlyIsNotAQuietWeek(t *testing.T) {
 		if f := digestFacts(s, digestFrom, digestTo, false); !f.Sample {
 			t.Errorf("%s: not marked as sample: %+v", name, f)
 		}
+	}
+}
+
+// The sentence of the email is the one of the incident's summary on the site,
+// and one we measured carries the level its summary names.
+func TestTheWeeklyEmailSaysTheSummarysSentence(t *testing.T) {
+	start := digestTo.Add(-50 * time.Hour)
+	sentence := regexp.MustCompile(`(The provider marks it minor; we show|We show) it as [^.]*\.`)
+
+	for _, c := range []struct {
+		name           string
+		current        status.Status
+		impact         string
+		over, measured bool
+		want           string
+	}{
+		{name: "unchanged", current: status.Major, want: "We show it as major outage."},
+		{name: "eased", current: status.Degraded, want: "We show it as degraded now, major outage at its worst."},
+		{name: "minor", current: status.Major, impact: "minor", want: "The provider marks it minor; we show it as major outage."},
+		{name: "minor and eased", current: status.Degraded, impact: "minor",
+			want: "The provider marks it minor; we show it as degraded now, major outage at its worst."},
+		{name: "closed", current: status.Operational, over: true, want: "We show it as major outage."},
+		{name: "measured", current: status.Degraded, measured: true},
+	} {
+		inc := &incident.Incident{ID: 1, Service: "acme", ServiceName: "Acme", Severity: status.Major, Current: c.current, StartedAt: start}
+		if c.over {
+			inc.ResolvedAt = start.Add(time.Hour)
+		}
+
+		if !c.measured {
+			inc.Detail = incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Errors", VendorStarted: start, Impact: c.impact, MinSuccess: 1}
+		} else {
+			inc.Detail.MinSuccess = 1
+		}
+
+		summary := incident.Summarise(inc, digestTo)
+		_, body := account.DigestText(digestFacts(&engine.Snapshot{Incidents: []*incident.Incident{inc}}, digestFrom, digestTo, false), "https://health.example")
+
+		if c.measured {
+			if !strings.Contains(summary, "had a major outage") || !strings.Contains(body, "- Acme, major outage. ") || sentence.MatchString(body) {
+				t.Errorf("%s: summary %q\n%s", c.name, summary, body)
+			}
+
+			continue
+		}
+
+		if got, site := sentence.FindString(body), sentence.FindString(summary); got != c.want || site != c.want {
+			t.Errorf("%s: the email says %q, the site %q, want %q", c.name, got, site, c.want)
+		}
+	}
+}
+
+// Long-running regional events, however many are open, are listed by none of
+// the email's incidents and counted by none.
+func TestSeveralLongRunningEventsAreNotTheWeeksIncidents(t *testing.T) {
+	long := func(id uint64, title string) *incident.Incident {
+		i := &incident.Incident{ID: id, Service: "acme", ServiceName: "Acme", Severity: status.Degraded, Current: status.Degraded, StartedAt: digestFrom.Add(time.Hour)}
+		i.Detail = incident.Detail{Source: incident.SourceOfficial, LongRunning: true, OfficialTitle: title}
+
+		return i
+	}
+
+	events := []*incident.Incident{long(1, "Region one"), long(2, "Region two")}
+	s := &engine.Snapshot{Services: []*engine.Service{svc("Acme", true, false, days(1, 1, 1))}, LongRunning: events}
+	_, body := account.DigestText(digestFacts(s, digestFrom, digestTo, false), "https://health.example")
+
+	if strings.Contains(body, "Region") || !strings.Contains(body, "Incidents: none that counts against a service was open in these days.") {
+		t.Errorf("%s", body)
 	}
 }

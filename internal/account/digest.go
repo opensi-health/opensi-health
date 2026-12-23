@@ -37,10 +37,13 @@ type DigestFacts struct {
 // DigestIncident is one incident that was open in the week.
 type DigestIncident struct {
 	Service  string
-	Severity string // "Major outage"
-	Started  time.Time
-	Lasted   string // "42 min"; empty while Open
-	Open     bool
+	Severity string // "Major outage", the list's word for one we measured
+	// Shown is the sentence that says what we show one read from the
+	// provider's page as, the one its page on the site has.
+	Shown   string
+	Started time.Time
+	Lasted  string // "42 min"; empty while Open
+	Open    bool
 	// Recovering is set on an open one with no problem at its last reading.
 	Recovering bool
 	// Earlier is set on one that did not start in the week: it began before
@@ -394,8 +397,6 @@ func incidentLine(inc DigestIncident, to time.Time) string {
 		line += " (" + inc.Model + " only)"
 	}
 
-	severity := strings.ToLower(inc.Severity)
-
 	switch {
 	case inc.ByPage:
 		line += ", from the provider's shared status page; product not known"
@@ -404,16 +405,17 @@ func incidentLine(inc DigestIncident, to time.Time) string {
 		// Its own title says what it was, in its own words.
 		line += ", reported by the provider's status page"
 	default:
-		line += ", " + severity
+		line += ", " + strings.ToLower(inc.Severity)
 	}
 
 	if inc.Official && inc.Title != "" {
 		line += ": \"" + inc.Title + "\""
 	}
 
-	// The severity is our label for the provider's report, not its word.
-	if inc.ByPage || inc.Official {
-		line += ". We show it as " + severity
+	// The severity is our label for the provider's report, not its word. The
+	// line goes on after the sentence, so its full stop is left to what follows.
+	if (inc.ByPage || inc.Official) && inc.Shown != "" {
+		line += ". " + strings.TrimSuffix(inc.Shown, ".")
 	}
 
 	if inc.AlreadyOpen {

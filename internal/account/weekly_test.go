@@ -242,7 +242,7 @@ func TestI110TheDaysEmailLimitIsNoted(t *testing.T) {
 // and an end of our own reading is called that.
 func TestTheWeeklyEmailKeepsOurLabelApart(t *testing.T) {
 	line := incidentLine(DigestIncident{Service: "Mistral", Severity: "Partial outage", Started: monday, Lasted: "2 h",
-		Official: true, Title: "API errors", EndRead: true}, monday)
+		Shown: "We show it as partial outage.", Official: true, Title: "API errors", EndRead: true}, monday)
 
 	want := `- Mistral, reported by the provider's status page: "API errors". We show it as partial outage. ` +
 		`Started 5 Oct 09:00 UTC, lasted 2 h. The end is our own reading.`

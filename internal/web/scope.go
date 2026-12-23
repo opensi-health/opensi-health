@@ -46,7 +46,7 @@ func askedView(v *engine.Service, slug string) (view *engine.Service, unseen *ca
 	api := *v
 	api.Def, api.Status, api.Source = &def, v.Measured, engine.SourceMeasured
 	api.Official, api.HasO, api.OfficialMsg, api.OfficialTitle = status.NoData, false, "", ""
-	api.LongRunning, api.LongRunningMsg, api.Open, api.Recent = nil, "", nil, nil
+	api.LongRunning, api.LongRunningMsg, api.LongEvents, api.Open, api.Recent = nil, "", nil, nil, nil
 
 	return &api, nil
 }

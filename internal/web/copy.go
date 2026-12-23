@@ -354,10 +354,10 @@ func sourceLine(v *engine.Service) string {
 		return "from our checks that its API server answers"
 	}
 
-	// Its figures are the endpoint checks: its few model calls a day are
-	// not uptime (I44).
+	// Its figures are the endpoint checks: its model calls, made now and
+	// then, are not uptime (I44).
 	if reachOnly(v) && v.MeasuredVia == "" {
-		return "from our checks that its API server answers, and a few model calls a day"
+		return "from our checks that its API server answers" + andCalls(v)
 	}
 
 	if d := dailyCalls(v); d != "" {
@@ -395,7 +395,7 @@ func namedFrom(n *catalog.Named, v *engine.Service) string {
 	case measuredHow(v) == howEndpoint:
 		from = ", from our checks of its API endpoint"
 	case reachOnly(v) && v.MeasuredVia == "":
-		from = ", from our checks of its API endpoint and a few model calls a day"
+		from = ", from our checks of its API endpoint" + andCalls(v)
 	case dailyCalls(v) != "":
 		from = ", from our " + dailyCalls(v)
 	case v.MeasuredVia != "":
@@ -411,6 +411,15 @@ func namedFrom(n *catalog.Named, v *engine.Service) string {
 	return lead + "This is " + owner + "’s status" + from + "."
 }
 
+// andCalls adds the model calls that run beside the endpoint checks.
+func andCalls(v *engine.Service) string {
+	if d := callsPhrase(v); d != "" {
+		return ", and " + d
+	}
+
+	return ""
+}
+
 // checkedBy lists, for one service, the signals its pages are built from.
 func checkedBy(v *engine.Service) string {
 	var parts []string
@@ -418,11 +427,24 @@ func checkedBy(v *engine.Service) string {
 	switch measuredHow(v) {
 	case howCalls:
 		calls := "our own real API calls"
-		if d := dailyCalls(v); d != "" {
-			calls = d + " of our own"
+
+		// Few calls are said with how often they run, beside the checks the
+		// figures are made of.
+		if reachOnly(v) && v.MeasuredVia == "" {
+			parts = append(parts, "our own checks that its API server answers")
+
+			if d := callsPhrase(v); d != "" {
+				calls = "our own " + strings.TrimPrefix(d, "one ")
+			} else {
+				calls = ""
+			}
+		} else if d := dailyCalls(v); d != "" {
+			calls = "our own " + strings.TrimPrefix(d, "one ")
 		}
 
-		parts = append(parts, calls)
+		if calls != "" {
+			parts = append(parts, calls)
+		}
 	case howEndpoint:
 		parts = append(parts, "our own checks that its API server answers")
 	}
@@ -1030,10 +1052,24 @@ func platformSteps(v *engine.Service) []string {
 		named = append(named, "The official status page names a region now: “"+t+"”.")
 	}
 
-	if e := v.LongRunning; e != nil && e.Detail.LongRegions != "" {
-		s := "A long-running event is open in " + e.Detail.LongRegions
-		if t := longTitleOf(v); t != "" {
-			s += ": “" + t + "”"
+	if regions := longRegionsOf(v); regions != "" {
+		events := openLong(v)
+
+		s := "A long-running event is open in " + regions
+		if len(events) > 1 {
+			s = "Long-running events are open in " + regions
+		}
+
+		var titles []string
+
+		for _, e := range events {
+			if t := eventTitle(v, e); t != "" {
+				titles = append(titles, "“"+t+"”")
+			}
+		}
+
+		if len(titles) > 0 {
+			s += ": " + joinAnd(titles)
 		}
 
 		named = append(named, s+".")
@@ -1090,44 +1126,46 @@ func lastBrackets(title string) string {
 	return ""
 }
 
-// longTitleOf is the title of the service's open long-running event: the
-// page's live one, or else the incident's.
-func longTitleOf(v *engine.Service) string {
-	if v.LongRunningMsg != "" {
-		return v.LongRunningMsg
-	}
-
-	if v.LongRunning != nil {
-		return v.LongRunning.Detail.OfficialTitle
-	}
-
-	return ""
-}
-
-// longSentence says the open long-running event after an answer's detail.
+// longSentence says each open long-running event after an answer's detail,
+// by its own title and start.
 func longSentence(v *engine.Service) string {
-	e := v.LongRunning
-	if e == nil {
+	var events []string
+
+	for _, e := range openLong(v) {
+		s := ""
+		if t := eventTitle(v, e); t != "" {
+			s = "“" + t + "”"
+		}
+
+		if at, known := e.Began(); known {
+			if s != "" {
+				s += ", "
+			}
+
+			s += "since " + at.UTC().Format("2 Jan 2006")
+		}
+
+		events = append(events, s)
+	}
+
+	switch {
+	case len(events) == 0:
 		return ""
+	case len(events) > 1:
+		return " Long-running events are still open: " + strings.Join(events, "; ") + "."
+	case events[0] == "":
+		return " A long-running event is still open."
+	case strings.HasPrefix(events[0], "since "):
+		return " A long-running event is still open, " + events[0] + "."
 	}
 
-	s := " A long-running event is still open"
-	if t := longTitleOf(v); t != "" {
-		s += ": “" + t + "”"
-	}
-
-	if at, known := e.Began(); known {
-		s += ", since " + at.UTC().Format("2 Jan 2006")
-	}
-
-	return s + "."
+	return " A long-running event is still open: " + events[0] + "."
 }
 
 // exceptRegions is where a service with a long-running event does not all
 // work: its regions, or "a few regions" when they are not known or too
 // many to name in a headline.
-func exceptRegions(e *incident.Incident) string {
-	r := e.Detail.LongRegions
+func exceptRegions(r string) string {
 	if r == "" || len(r) > 40 || strings.Contains(r, " more region") {
 		return "except in a few regions"
 	}

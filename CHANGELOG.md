@@ -17,7 +17,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 ### Changed
 
 - The weekly email quotes the provider's page and then says what we show it
-  as, in the word the list of incidents uses. A start or an end that is our
+  as, in the sentence the incident's page uses; an incident we measured has
+  the word the list of incidents gives it. A start or an end that is our
   own reading is called that. An incident that began before the week and was
   open in it is listed apart from those that started in it. No mail is sent
   before the server has read its history after a start.
@@ -26,6 +27,29 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - For those who run their own instance: `/admin/digest` says what became of
   the latest slot, how many tries failed, and why nothing went out. The log
   has one line for a slot with nobody on the list.
+
+### Fixed
+
+- **A total outage alerts on a busy status page too.** When a Better Stack page
+  says it is down and every part it monitors is down, the open report of that
+  downtime counts as a major outage. It opens as one at the second reading that
+  shows it, even after many small incidents that hour.
+- **A month's list of days says what it holds.** It is headed "Days with a
+  problem": every such day is listed, and it can read 100.00% of calls.
+- **One sentence for how bad an incident is.** "We show it as major outage.",
+  "We show it as degraded now, major outage at its worst.", or "The provider
+  marks it minor; we show it as degraded." A list reads "Minor (provider's
+  mark)".
+- **An end we worked out is called our own reading**, and nothing is said of
+  what the official page gave.
+- **The test call's interval is said the same everywhere** ("one model call
+  every 24 h").
+- **A page that monitors nothing is not read as a clean record.** Such a
+  service is not said to have had no incident.
+- **Each long-running event keeps its own title and start.** Two events on one
+  page are two incidents, and a feed date with a zone name such as "PDT" is
+  read in that zone. The API and MCP add `long_running_events` when more than
+  one is open.
 
 ## v0.1.11 (2026-12-23)
 

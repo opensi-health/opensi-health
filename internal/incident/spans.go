@@ -37,6 +37,16 @@ func (i *Incident) CountStart() time.Time {
 	return i.StartedAt
 }
 
+// LongSince orders long-running events: when the provider says one began, or
+// else when we first read it.
+func (i *Incident) LongSince() time.Time {
+	if at, known := i.Began(); known {
+		return at
+	}
+
+	return i.StartedAt
+}
+
 // CountedSpans is the time an incident counts, in uptime figures, day tips
 // and report totals: the same span its page shows, except that nothing from
 // before our first reading is counted for one that was already open then. An

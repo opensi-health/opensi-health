@@ -153,14 +153,14 @@ func TestASummaryFollowsThePage(t *testing.T) {
 	o.Status, o.Headline = status.Degraded, "Minor\nissues"
 	evs := run(m, 2, 2, o)
 
-	if got := evs[0].Incident.Summary; !strings.HasPrefix(got, "The official Acme Corp status page says: “Minor issues”. Its incident: “API errors”. We show it as Degraded.") {
+	if got := evs[0].Incident.Summary; !strings.HasPrefix(got, "The official Acme Corp status page says: “Minor issues”. Its incident: “API errors”. We show it as degraded now, major outage at its worst.") {
 		t.Errorf("milder: %q", got)
 	}
 
 	done := read(status.Operational)
 	done.Owner, done.Ended = "Acme Corp", []EndedNotice{{Ended: probe.Ended{ID: "a", Started: at(0), End: at(3)}}}
 
-	if got := only(t, run(m, 4, 4, done), Resolved)[0].Summary; !strings.HasPrefix(got, "The official Acme Corp status page said: “Minor issues”.") || !strings.Contains(got, "We show it as Major outage.") {
+	if got := only(t, run(m, 4, 4, done), Resolved)[0].Summary; !strings.HasPrefix(got, "The official Acme Corp status page said: “Minor issues”.") || !strings.Contains(got, "We show it as major outage.") {
 		t.Errorf("over: %q", got)
 	}
 }

@@ -59,7 +59,7 @@ type ImpactPage struct {
 	// The line under the heading: Lead, then what the provider's page
 	// reports, quoted, then LeadAfter.
 	Lead, Reports, LeadAfter string
-	Long                     *LongEvent
+	Long                     []LongEvent
 
 	Named, Uses, Above []ImpactRow
 	Past               []PastOutage
@@ -384,7 +384,7 @@ func (p *ImpactPage) headline(s *engine.Snapshot, u engine.Upstream, v *engine.S
 	unread := "We can’t read " + name + "’s status. We show what other providers say about it."
 
 	if v != nil {
-		p.Long = longEventOf(v)
+		p.Long = longEventsOf(v)
 	}
 
 	switch n := len(p.Named); {

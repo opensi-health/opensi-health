@@ -677,6 +677,13 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 		// The long-running events go first: the service's open incident may
 		// move to their lane before the reading without them is applied.
 		if long, ok := longObservation(s, se, o); ok {
+			// Each long-running event is followed by its own id, where the
+			// reader lists them.
+			if st := se.offSeen.state; long.Status != status.NoData && st.Listed && (st.LongNotices != "" || st.LongTitle == "") {
+				long.Listed, long.Ended = true, o.Ended
+				long.Notices = e.notices(c, s, probe.UnpackNotices(st.LongNotices))
+			}
+
 			obs = append(obs, long)
 		}
 
@@ -905,12 +912,15 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 
 		for _, inc := range snap.LongRunning {
 			if inc.ServiceID == s.ID && inc.Open() {
-				// The one the readings are followed on, else the newest.
-				live, ok := e.o.Incidents.OpenLong(s.ID)
-				if v.LongRunning == nil || ok && live.ID == inc.ID {
-					v.LongRunning = inc
-				}
+				v.LongEvents = append(v.LongEvents, inc)
 			}
+		}
+
+		// Every open one, the one that began first ahead.
+		slices.SortStableFunc(v.LongEvents, func(a, b *incident.Incident) int { return a.LongSince().Compare(b.LongSince()) })
+
+		if len(v.LongEvents) > 0 {
+			v.LongRunning = v.LongEvents[0]
 		}
 
 		snap.Services = append(snap.Services, v)

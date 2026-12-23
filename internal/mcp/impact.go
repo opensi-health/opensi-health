@@ -101,7 +101,7 @@ func (s *Server) getImpact(raw json.RawMessage) toolResult {
 		out.Heading, out.Answer, out.URL = page.Heading, page.LeadLine(), s.BaseURL+"/affected-by/"+slug
 		b.WriteString(page.Heading + "\n" + out.Answer + "\n")
 
-		if l := page.Long; l != nil {
+		for _, l := range page.Long {
 			b.WriteString("Long-running regional event, not counted as down: " + l.Title + ". " + l.Since + ".\n")
 		}
 

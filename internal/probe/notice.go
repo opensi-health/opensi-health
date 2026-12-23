@@ -22,6 +22,8 @@ type Notice struct {
 	// Name is the provider's own name of it, where Title adds to it (the
 	// parts or places it names). "" when they are the same.
 	Name string `json:"name,omitempty"`
+	// Region is where a long-running regional event is, in words.
+	Region string `json:"region,omitempty"`
 	// Impact is the page's mark of it (ImpactMinor, ImpactHigher or ""), and
 	// State that impact as one of the Official* constants, "" for none.
 	Impact string `json:"impact,omitempty"`

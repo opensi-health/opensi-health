@@ -211,7 +211,7 @@ func linked(v *Service) *Service {
 	out := *v
 	out.Def, out.Status = &def, status.NoData
 	out.Official, out.HasO, out.OfficialMsg, out.OfficialTitle = status.NoData, false, "", ""
-	out.LongRunning, out.LongRunningMsg = nil, ""
+	out.LongRunning, out.LongRunningMsg, out.LongEvents = nil, "", nil
 
 	if v.MeasuredVia == "" {
 		out.Status = v.Measured
