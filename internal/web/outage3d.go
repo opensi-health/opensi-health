@@ -88,7 +88,10 @@ func row3D(s *engine.Snapshot, u engine.Upstream, l engine.ImpactLink, now time.
 
 	if l.Claim == engine.ClaimNamed {
 		r.Quote, r.Source, r.According, r.Seen = "", "", "", ""
-		r.Words = strings.TrimSuffix("Says "+u.Name+" caused its trouble. "+r.Words, " ")
+		// An unlisted link's title already says so.
+		if l.Listed {
+			r.Words = strings.TrimSuffix("Says "+u.Name+" caused its trouble. "+r.Words, " ")
+		}
 
 		return r
 	}

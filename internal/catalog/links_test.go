@@ -175,3 +175,23 @@ func TestTheLinksSayNoMoreThanTheirQuotes(t *testing.T) {
 		}
 	}
 }
+
+// The quote of a link, the note beside it or its part names the product the
+// link is from: by name, by another name of it, or by one listed here.
+func TestEveryLinkNamesItsProduct(t *testing.T) {
+	also := map[string][]string{
+		"anthropic": {"Claude"}, "bedrock": {"Bedrock"}, "github-copilot": {"Copilot"},
+		"vercel-ai-gateway": {"AI Gateway"}, "cloudflare-ai-gateway": {"AI Gateway"},
+	}
+	c := embedded(t)
+
+	for _, l := range c.Links {
+		s := c.Service(l.Service)
+		text := strings.ToLower(l.Quote + "\n" + l.Note + "\n" + l.Part)
+		names := append([]string{s.Name, s.CallsName()}, append(s.Aliases, also[l.Service]...)...)
+
+		if !slices.ContainsFunc(names, func(n string) bool { return strings.Contains(text, strings.ToLower(n)) }) {
+			t.Errorf("%s uses %s: neither quote, note nor part names the product (%v)", l.Service, l.Uses, names)
+		}
+	}
+}

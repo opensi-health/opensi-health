@@ -2,6 +2,7 @@ package smoke
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -129,6 +130,15 @@ const arrows3D = `(() => { const s = ` + o3d + `.o3d.scene, far = (a, n) => Math
 	return s.heads.filter(a => !a.faint).map(a => { const used = s.w.by[a.l.to], user = s.w.by[a.l.from];
 		return a.l.from + ">" + a.l.to + " " + (far(a, used) < far(a, user)) + " " + (a.dx * (used.sx - a.x) + a.dy * (used.sy - a.y) > 0); }).sort().join(", "); })()`
 
+// astray3D turns the picture to the yaw given, draws it, and lists the heads
+// of the picked service's lines that do not point at the used dot, with how
+// many lines there are and how many heads.
+const astray3D = `(() => { const o = ` + o3d + `.o3d, s = o.scene; s.to.yaw = s.cam.yaw = %v; s.settle();
+	s.draw(document.querySelector(".o3d-stage canvas").getContext("2d"), s.size[0], s.size[1], Math.min(devicePixelRatio, 2));
+	const lines = s.w.links.filter(l => l.want), heads = s.heads.filter(a => !a.faint), astray = heads.filter(a => { const u = a.l.a, x = u.sx - a.x, y = u.sy - a.y;
+		return !((a.dx * x + a.dy * y) / (Math.hypot(x, y) || 1) > 0.25); }).map(a => a.l.from + ">" + a.l.to);
+	o.wake(); return lines.length > 0 && heads.length === lines.length && !astray.length ? "" : heads.length + " heads for " + lines.length + " lines, astray: " + astray.join(" "); })()`
+
 // lights3D watches the small lights for some frames: how often one moved
 // towards the used end of its line, and how often towards the user.
 const lights3D = `new Promise(done => { const s = ` + o3d + `.o3d.scene, last = new Map(); let on = 0, back = 0, n = 0;
@@ -183,6 +193,36 @@ func TestMap3DArrows(t *testing.T) {
 				failf(t, "%s: lights move: %s", at, got)
 			case reduce != "reduce" && (on < 20 || back != 0):
 				failf(t, "%s: lights moved %d times to what is used and %d times back", at, on, back)
+			}
+
+			p.clean(at)
+		}
+	}
+}
+
+// TestMap3DArrowsAtEveryTurn: however the picture is turned, a head points at
+// the dot of what is used, also on a level line seen end-on.
+func TestMap3DArrowsAtEveryTurn(t *testing.T) {
+	for where, opts := range map[string][]tabOption{"1280": nil, "390": {phone()}} {
+		for _, id := range []string{"vercel-ai-gateway", "vercel", "neon", "supabase", "aws", "openrouter"} {
+			at := id + " at " + where
+			p := open(t, opts...)
+			p.run(at, waitFor, command(emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
+				Features: []*emulation.MediaFeature{{Name: "prefers-reduced-motion", Value: "reduce"}},
+			}))
+			p.see(at, p.goTo("/map#"+id), 200, "Who uses whom")
+			p.until(at+": the view mounts", mounted3D)
+			p.run(at, waitFor, chromedp.ScrollIntoView(chromedp.CSS(".o3d-stage canvas")))
+			time.Sleep(500 * time.Millisecond) // the fonts, and the first frames
+
+			// As first shown, then all the way round.
+			first := p.num(o3d + `.o3d.scene.cam.yaw`)
+
+			for k := range 16 {
+				yaw := first + float64(k)*math.Pi/8
+				if got := p.str(fmt.Sprintf(astray3D, yaw)); got != "" {
+					failf(t, "%s, turned to %.2f: %s", at, yaw, got)
+				}
 			}
 
 			p.clean(at)

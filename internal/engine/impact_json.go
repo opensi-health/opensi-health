@@ -68,7 +68,7 @@ func (u Upstream) JSON() ImpactJSON {
 	for _, l := range u.Links {
 		j := LinkJSON{
 			Service: l.Service, Claim: l.Claim, Strength: l.Strength, Part: l.Part, Region: l.Region, SeenIn: l.SeenIn,
-			Source: l.Source, Quote: l.Quote, SaidBy: l.SaidBy, Checked: l.Checked, CanUse: l.CanUse, Note: l.Note, IncidentID: l.IncidentID,
+			Source: l.Source, Quote: l.Quote, SaidBy: l.SaidBy, Checked: l.Checked, CanUse: l.CanUse && l.Claim != ClaimNamed, Note: l.Note, IncidentID: l.IncidentID,
 			IncidentStartedAt: known(l.IncidentStartedAt), UpstreamIncidentStartedAt: known(l.UpstreamIncidentStartedAt),
 			SameIncident: l.SameIncident,
 		}

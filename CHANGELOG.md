@@ -10,16 +10,28 @@ first. A new section here, merged to `main`, is a release: CI tags it
 ### Changed
 
 - **The map shows which way each link runs.** An arrow points from a service
-  to what it uses, and the small lights travel the same way.
+  to what it uses, and the small lights travel the same way. It does so also
+  where a level line is seen end-on.
 - **Gateways have a floor of their own** in the 3D picture, above the models.
 - **Each link is titled with both names**, the user first, such as "Part of
   Notion uses Anthropic". Vercel AI Gateway is said to be able to send Claude
   requests to a provider, not to use it outright.
+- **"Can use" is not "uses".** Where a source shows only that a service can
+  use a provider, the titles, counts, lead lines and headings say so.
+- **Some links are said more narrowly.** Anthropic on AWS, Baseten and
+  LangSmith on Google Cloud, Cursor on OpenAI and Azure OpenAI on Azure are
+  now "part of", with the part their source names.
+- **A note beside a quote** names the product, or says whose page it is, where
+  the quote does not.
+- What get_impact says of what a provider itself uses has the same titles,
+  words and notes as the rest.
+- A link a service named as the cause, with no other proof, says so once.
 - **New words of proof for the three Claude routes of Vercel AI Gateway**,
   from the example of a chosen provider order on its documentation page.
 - The map's title is "Who uses whom" (it was "What runs on what").
 - A service's page heads its list "What it uses" (it was "What it runs on").
-- The impact API gives `can_use_only` and `note` on a link that has them.
+- The impact API gives `can_use_only` and `note` on a link that has them, and
+  `/api/v1/services/{slug}` gives `can_use_only` too.
 
 ## v0.1.11 (2026-12-23)
 

@@ -8,7 +8,7 @@
 
 {{define "runs-on"}}{{with .}}{{if .List}}
 <section id="runs-on" class="frame gap-1.5">
-<h2 class="h2 mb-2">What it uses</h2>
+<h2 class="h2 mb-2">{{.Title}}</h2>
 {{range .List}}<p class="m-0 flex flex-wrap items-center gap-x-2.5 border-t border-line-soft py-3 text-body">
 {{if .Status}}<span class="h-2.5 w-2.5 flex-none rounded-full dot-{{.Status}}"></span>{{end}}<span>{{.Before}}{{.User}}{{.Verb}}<a href="{{.URL}}" class="py-3 font-medium no-underline">{{.Name}}</a>{{.After}}</span>{{if .Status}}<span class="sr">, {{.Name}}: {{.StatusLabel}}.</span>{{end}}<span class="text-ink-3">{{.Words}}{{with .Region}} ({{.}}){{end}}{{with .Note}}. {{.}}{{end}}</span></p>{{end}}
 </section>
@@ -51,11 +51,11 @@
 {{/* Every section after the one for the services that named the cause. */}}
 {{define "other-rows"}}
 {{if .Uses}}<section class="flex flex-col gap-3">
-<h2 class="title">Use {{.Name}}</h2>
+<h2 class="title">{{.UsesTitle}}</h2>
 {{template "rows" .Uses}}
 </section>{{end}}
 {{if .Above}}<section class="flex flex-col gap-3">
-<h2 class="title">What {{.Name}} itself uses</h2>
+<h2 class="title">{{.AboveTitle}}</h2>
 {{template "rows" .Above}}
 </section>{{end}}
 {{end}}
@@ -73,7 +73,7 @@
 <p class="o3d-note" data-how{{if .Start}} hidden{{end}}>Each link rests on words published by the company, its supplier or a partner. We never guess a cause. Many companies don’t publish what they run on, so this is not complete.</p>
 </section>{{end}}
 
-{{define "row-3d"}}<li data-link data-from="{{.Slug}}" data-to="{{.Upstream}}" data-strength="{{.Strength}}" data-claim="{{.Claim}}"><details><summary><span>{{.Before}}<b>{{.Name}}</b>{{.Verb}}<b>{{.UpName}}</b>{{.After}}</span>{{if .Words}}<small>{{with .Seen}}In {{.}} · {{end}}{{.Words}}{{with .Region}} ({{.}}){{end}}</small>{{end}}</summary><div class="o3d-proof">
+{{define "row-3d"}}<li data-link data-from="{{.Slug}}" data-to="{{.Upstream}}" data-strength="{{.Strength}}" data-claim="{{.Claim}}"{{if .Can}} data-can{{end}}><details><summary><span>{{.Before}}<b>{{.Name}}</b>{{.Verb}}<b>{{.UpName}}</b>{{.After}}</span>{{if .Words}}<small>{{with .Seen}}In {{.}} · {{end}}{{.Words}}{{with .Region}} ({{.}}){{end}}</small>{{end}}</summary><div class="o3d-proof">
 {{- range .Notes}}<p>{{.}}</p>{{end}}
 {{- if eq .Claim "named"}}{{template "vendor-quote" .Statement}}<p><span>{{.From}}</span>{{with .StatementURL}} <a href="{{.}}" rel="noopener nofollow">Source</a>{{end}}{{with .Incident}} <a href="{{.}}">Our incident page →</a>{{end}}</p>
 {{- else}}{{with .Quote}}{{template "vendor-quote" .}}{{end}}<p>{{with .According}}<span>{{.}}</span>{{end}}{{with .Source}} <a href="{{.}}" rel="noopener nofollow">Source{{with $.Dated}}, {{.}}{{end}}</a>{{end}}</p>
@@ -82,7 +82,7 @@
 {{define "method-links"}}<h2 id="links" class="scroll-mt-6">Who uses whom, and who says why</h2>
 <p>The <a href="/map">map</a> and the pages of each provider rest on words published by the company, its supplier or a partner, each with its source and the day we checked it. Many companies don’t publish what they run on, so the list is not complete. A link never changes a status, an uptime figure, an incident count or a day bar. Two claims are kept apart:</p>
 <ul>
-<li><strong>Uses it:</strong> the service uses the provider. That does not mean it fails with it.</li>
+<li><strong>Uses it:</strong> the service uses the provider. That does not mean it fails with it. Where the source shows only that the service can use the provider, we say “can use”.</li>
 <li><strong>The service says it was the cause:</strong> the service’s own status page names the provider as the cause, and we show that sentence word for word.</li>
 </ul>
 <p>Two companies having trouble at the same time does not show that one caused it. Unless a service’s status page names the provider, we show nothing of its status or incidents beside that provider. Where two services read one status page and it gives one incident the same title for both, we say it was reported in the same incident.</p>

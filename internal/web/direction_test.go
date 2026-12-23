@@ -82,9 +82,9 @@ func TestARowSaysWhoUsesWhom(t *testing.T) {
 		{"vercel-ai-gateway", "bedrock"}:      "Vercel AI Gateway can send some Claude requests to AWS Bedrock",
 		{"vercel-ai-gateway", "google-cloud"}: "Vercel AI Gateway can send some Claude requests to Google Cloud",
 		{"notion", "anthropic"}:               "Part of Notion uses Anthropic",
-		{"pinecone", "aws"}:                   "Pinecone uses AWS among others",
-		{"cursor", "openai"}:                  "Cursor can use OpenAI among others",
-		{"huggingface", "cerebras"}:           "Hugging Face can use Cerebras among others",
+		{"pinecone", "aws"}:                   "Pinecone uses AWS, among others",
+		{"cursor", "openai"}:                  "Part of Cursor can use OpenAI",
+		{"huggingface", "cerebras"}:           "Hugging Face can use Cerebras, among others",
 		{"bedrock", "aws"}:                    "AWS Bedrock uses AWS",
 	} {
 		if titles[key] != want {
@@ -96,4 +96,36 @@ func TestARowSaysWhoUsesWhom(t *testing.T) {
 	mustHave(t, "anthropic", affected(t, w, "anthropic").body, "Vercel AI Gateway</a> can send some Claude requests to <")
 	mustHave(t, "vercel-ai-gateway", affected(t, w, "google-cloud").body,
 		"Vertex AI is Google Cloud’s service.", "can use: Claude models")
+}
+
+// I110: the status page's own list says it the same way.
+func TestAStatusPageSaysWhoUsesWhom(t *testing.T) {
+	w, _ := siteFrom(t, fixture{})
+
+	page := do(t, w.status, in{path: map[string]string{"slug": "vercel-ai-gateway"}}).body
+	list := html.UnescapeString(titleTagRe.ReplaceAllString(runsOnRe.FindString(page), ""))
+
+	for _, want := range []string{
+		"What it uses or can use",
+		"Vercel AI Gateway can send some Claude requests to Anthropic",
+		"Vertex AI is Google Cloud’s service.",
+		"Part of Vercel AI Gateway uses Vercel",
+	} {
+		if !strings.Contains(list, want) {
+			t.Errorf("the list lacks %q: %s", want, list)
+		}
+	}
+}
+
+// Where the sources show only "can", the counts do not say "uses".
+func TestACountSaysNoMoreThanCan(t *testing.T) {
+	w, _ := siteFrom(t, fixture{})
+
+	mustHave(t, "cerebras", affected(t, w, "cerebras").body,
+		"1 service we track can use Cerebras, by its own word or a supplier’s.", ">Can use Cerebras</h2>",
+		"Which AI services can use Cerebras")
+	mustHave(t, "anthropic", affected(t, w, "anthropic").body,
+		"6 services we track use or can use Anthropic, by their own word or a supplier’s.", ">Use or can use Anthropic</h2>")
+	mustHave(t, "/map", mapPage(t, w), "1 service can use it", "6 services use or can use it")
+	mustHave(t, "aws", affected(t, w, "aws").body, "services we track use AWS,", ">Use AWS</h2>")
 }

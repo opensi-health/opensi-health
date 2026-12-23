@@ -300,6 +300,10 @@
       // and the way it runs there
       while (i < N && Math.hypot(l.s[i][0] - p[0], l.s[i][1] - p[1]) < len) i++;
       var dx = p[0] - l.s[i][0], dy = p[1] - l.s[i][1], d = Math.hypot(dx, dy); if (!d) return;
+      // Seen end-on, the way a line runs can lead away from the ball: then
+      // the head points at the ball itself.
+      var ox = a.sx - p[0], oy = a.sy - p[1], o = Math.hypot(ox, oy) || 1;
+      if ((dx * ox + dy * oy) / (d * o) < 0.3) { dx = ox; dy = oy; d = o; }
       dx /= d; dy /= d;
       var bx = p[0] - dx * len, by = p[1] - dy * len, wd = len * 0.52;
       g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(bx - dy * wd, by + dx * wd); g.lineTo(bx + dx * len * 0.22, by + dy * len * 0.22); g.lineTo(bx + dy * wd, by - dx * wd); g.closePath();
@@ -351,7 +355,7 @@
       if (c === 'named') for (var i = 4; i < N - 3; i += 2) taken.push([l.s[i][0] - 6, l.s[i][1] - 6, l.s[i][0] + 6, l.s[i][1] + 6, null]);
     });
     var many = this.w.links.length / 14; // only the ones a lot stands on say so
-    if (!this.some && !small) this.w.nodes.forEach(function (n) { if (!n.floor && n.up.length > Math.max(5, many)) kid[n.id] = n.up.length + ' use it'; });
+    if (!this.some && !small) this.w.nodes.forEach(function (n) { if (!n.floor && n.up.length > Math.max(5, many)) kid[n.id] = n.up.length + ' ' + verb(users(n)) + ' it'; });
     (this.keep || []).concat(this.tb || []).forEach(function (k) { taken.push([k[0], k[1], k[2], k[3], null]); });
     // no name lies over an arrowhead
     this.heads.forEach(function (a) { if (a.faint) return; var cx = a.x - a.dx * a.len / 2, cy = a.y - a.dy * a.len / 2, r = a.len * 0.55; taken.push([cx - r, cy - r, cx + r, cy + r, null]); });
@@ -479,6 +483,18 @@
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (tag === 'button') e.type = 'button'; return e; }
   function add(p) { for (var i = 1; i < arguments.length; i++) if (arguments[i]) p.appendChild(arguments[i]); return p; }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  // The verb for these links: "can" where the sources show no more than that.
+  function verb(list) {
+    var can = list.filter(function (l) { return l.can; }).length, one = list.length === 1;
+    if (!can) return one ? 'uses' : 'use';
+    return can === list.length ? 'can use' : one ? 'uses or can use' : 'use or can use';
+  }
+  // The same of one service, for what it uses.
+  function itsVerb(list) {
+    var can = list.filter(function (l) { return l.can; }).length;
+    return !can ? 'uses' : can === list.length ? 'can use' : 'uses or can use';
+  }
+  function users(n) { return n.link.filter(function (l) { return l.a === n; }); }
   var WORDS = { operational: 'Operational', degraded: 'Degraded', 'partial-outage': 'Partial outage', 'major-outage': 'Major outage', 'no-data': 'Status not known', past: '' };
   var FLOORS = ['Clouds', 'Models', 'Gateways', 'Apps and tools'], UNDER = ['what it all runs on', 'what gets called', 'they pass requests on', 'what people use'];
   var ICON = {
@@ -509,7 +525,7 @@
       return { id: get(e, 'node'), name: (a || e).textContent.trim(), short: get(e, 'short') || (a || e).textContent.trim(), floor: +get(e, 'floor'), state: get(e, 'state') || 'no-data', detail: get(e, 'detail'), alias: get(e, 'alias'), href: a ? a.getAttribute('href') : '' };
     });
     var rows = [].slice.call(sec.querySelectorAll('[data-link]'));
-    var links = rows.map(function (e) { return { from: get(e, 'from'), to: get(e, 'to'), whole: get(e, 'strength') === 'whole', claim: get(e, 'claim') || 'uses', row: e }; });
+    var links = rows.map(function (e) { return { from: get(e, 'from'), to: get(e, 'to'), whole: get(e, 'strength') === 'whole', claim: get(e, 'claim') || 'uses', can: e.hasAttribute('data-can'), row: e }; });
     var replays = [].map.call(sec.querySelectorAll('[data-replay]'), function (e) {
       return { id: get(e, 'replay'), focus: get(e, 'focus'), el: e, title: e.querySelector('[data-title]').textContent, date: e.querySelector('[data-date]').textContent, sum: e.querySelector('[data-sum]').textContent, end: e.querySelector('[data-end]'), steps: [].slice.call(e.querySelectorAll('[data-step]')) };
     });
@@ -558,23 +574,25 @@
       h.tabIndex = -1; add(head, h, pill(n.state)); add(view, backBtn('All services'), head);
       if (n.detail) view.appendChild(el('p', 'o3d-note', 'Its status page says: “' + n.detail + '”.'));
       var big = el('p', 'o3d-count');
-      if (inn.length) { add(big, el('b', '', String(inn.length)), el('span', '', (inn.length === 1 ? ' service here uses ' : ' services here use ') + n.name)); view.appendChild(big); }
+      if (inn.length) { add(big, el('b', '', String(inn.length)), el('span', '', (inn.length === 1 ? ' service here ' : ' services here ') + verb(inn) + ' ' + n.name)); view.appendChild(big); }
       else view.appendChild(el('p', 'o3d-lead', 'We found no public proof that a service here uses ' + n.name + '.'));
       if (inn.length && (bad || named.length)) view.appendChild(el('p', 'o3d-lead', named.length ? plural(named.length, 'says', 'say') + ' ' + n.name + ' caused its trouble.' : 'We have found none of them naming ' + n.name + ' as the cause.'));
       else if (inn.length) view.appendChild(el('p', 'o3d-note', 'Using it does not mean they fail with it.'));
       var use = by('uses').sort(function (a, b) { return b.whole - a.whole || (a.b.name < b.b.name ? -1 : 1); });
       add(view, group('Say ' + n.name + ' caused it', '', named, 'o3d-in o3d-bad'),
-        group('Use ' + n.name, '', use, 'o3d-in'), group('What ' + n.name + ' uses', '', out, 'o3d-out'));
+        group((use.length && use.every(function (l) { return l.can; }) ? 'Can use ' : use.some(function (l) { return l.can; }) ? 'Use or can use ' : 'Use ') + n.name, '', use, 'o3d-in'),
+        group('What ' + n.name + ' ' + itsVerb(out), '', out, 'o3d-out'));
       if (n.href) { var a = el('a', 'o3d-more', n.name + ' status page →'); a.href = n.href; if (sec.hasAttribute('data-newtab')) { a.target = '_blank'; a.rel = 'noopener'; } view.appendChild(a); }
-      say.textContent = n.name + '. ' + plural(inn.length, 'service uses it', 'services use it') + '. It uses ' + out.length + '.';
+      say.textContent = n.name + '. ' + plural(inn.length, 'service', 'services') + ' ' + verb(inn) + ' it. It ' + itsVerb(out) + ' ' + out.length + '.';
       panel.scrollTop = 0; return h;
     }
     function subs() {
       var f = scene.focus;
       scene.subs = [0, 1, 2, 3].map(function (i) {
         if (!f || cur.replay) return UNDER[i];
-        var u = f.up.filter(function (n) { return n.floor === i; }).length, d = f.down.filter(function (n) { return n.floor === i; }).length;
-        return u ? u + ' of ' + w.floors[i].length + (u === 1 ? ' uses it' : ' use it') : d ? 'it uses ' + d + ' of ' + w.floors[i].length : 'no proven link';
+        var on = function (l) { return l.a === f && l.b.floor === i; }, of = function (l) { return l.b === f && l.a.floor === i; };
+        var u = f.link.filter(on), d = f.link.filter(of);
+        return u.length ? u.length + ' of ' + w.floors[i].length + ' ' + verb(u) + ' it' : d.length ? 'it ' + itsVerb(d) + ' ' + d.length + ' of ' + w.floors[i].length : 'no proven link';
       });
     }
     function face(n) {
@@ -666,7 +684,7 @@
       var top = nodes.slice().sort(function (a, b) { return b.up.length - a.up.length || b.rank - a.rank; }).filter(function (n) { return n.up.length; }).slice(0, 5), max = top[0] ? top[0].up.length : 1, ul = el('ul', 'o3d-top'), rl = el('ul', 'o3d-replays');
       var h0 = el('h2', '', 'Pick one to see who uses it'); h0.tabIndex = -1; home.appendChild(h0);
       home.appendChild(el('p', 'o3d-note', w.nodes.length + ' services, ' + w.links.length + ' proven connections. Open any one for its source.'));
-      top.forEach(function (n) { var li = el('li'), b = el('button'), m = el('i'); m.style.width = n.up.length / max * 100 + '%'; b.onclick = function () { go(n.id); }; add(b, el('span', 'o3d-dot o3d-st-' + n.state), el('b', '', n.name), el('span', 'o3d-n', n.up.length + (n.up.length === 1 ? ' uses it' : ' use it')), m); add(ul, add(li, b)); });
+      top.forEach(function (n) { var li = el('li'), b = el('button'), m = el('i'); m.style.width = n.up.length / max * 100 + '%'; b.onclick = function () { go(n.id); }; add(b, el('span', 'o3d-dot o3d-st-' + n.state), el('b', '', n.name), el('span', 'o3d-n', n.up.length + ' ' + verb(users(n)) + ' it'), m); add(ul, add(li, b)); });
       home.appendChild(ul);
       var all = el('details', 'o3d-all'); all.appendChild(el('summary', '', 'All ' + nodes.length + ' services'));
       [3, 2, 1, 0].forEach(function (f) { var u = el('ul'); all.appendChild(el('h3', '', FLOORS[f])); w.floors[f].slice().sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; }).forEach(function (n) { var b = el('button', '', n.name); if (BAD[n.state]) b.insertBefore(el('span', 'o3d-dot o3d-st-' + n.state), b.firstChild); b.onclick = function () { go(n.id); }; add(u, add(el('li'), b)); }); all.appendChild(u); });

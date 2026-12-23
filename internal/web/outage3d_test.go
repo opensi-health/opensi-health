@@ -13,7 +13,7 @@ import (
 )
 
 var (
-	row3dRe  = regexp.MustCompile(`(?s)<li data-link data-from="([^"]*)" data-to="([^"]*)" data-strength="[a-z-]*" data-claim="([a-z]+)">(.*?)</details></li>`)
+	row3dRe  = regexp.MustCompile(`(?s)<li data-link data-from="([^"]*)" data-to="([^"]*)" data-strength="[a-z-]*" data-claim="([a-z]+)"(?: data-can)?>(.*?)</details></li>`)
 	node3dRe = regexp.MustCompile(`<li data-node="([^"]*)" data-floor="[0-3]" data-state="([a-z-]+)"([^>]*)>`)
 	verRe    = regexp.MustCompile(`data-version="([0-9a-f]{12})"`)
 	// A row of the page's own lists, which a visitor with no script reads.
@@ -215,7 +215,14 @@ func TestI96OnlyANamedClaimIsMarkedNamed(t *testing.T) {
 				// Its proof is the service's own sentence, not the link's quote.
 				n++
 
-				mustHave(t, name, row.html, "Says "+u.Name+" caused its trouble.", `<q class="vendor-quote">`+l.Statement.Text+`</q>`, "status page, ", "Our incident page →")
+				// Said once: in the title of a link no file holds, else under it.
+				says := "Says " + u.Name + " caused its trouble."
+				if !l.Listed {
+					says = "</b> says its trouble was caused by <b>" + u.Name
+					mustLack(t, name, row.html, "Says "+u.Name+" caused its trouble.")
+				}
+
+				mustHave(t, name, row.html, says, `<q class="vendor-quote">`+l.Statement.Text+`</q>`, "status page, ", "Our incident page →")
 
 				if l.Quote != "" && strings.Contains(row.html, template.HTMLEscapeString(l.Quote)) {
 					t.Errorf("%s: a named row shows the link's quote", name)

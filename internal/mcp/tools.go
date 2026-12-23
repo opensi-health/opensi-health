@@ -98,7 +98,7 @@ var tools = []tool{
 	{
 		Name:  "get_impact",
 		Title: "Who uses a provider",
-		Description: "Which services use a provider, such as aws, cloudflare or anthropic, each by a published quote with its source; " +
+		Description: "Which services use or can use a provider, such as aws, cloudflare or anthropic, each by a published quote with its source; " +
 			"which of them have trouble now; and which say on their own status page that the provider caused it. " +
 			"Using a provider does not mean a service fails with it.",
 		InputSchema: map[string]any{
