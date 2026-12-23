@@ -21,6 +21,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
   own reading is called that. An incident that began before the week and was
   open in it is listed apart from those that started in it. No mail is sent
   before the server has read its history after a start.
+- A monthly report's page offers the weekly email as it is. It no longer says
+  that the report comes by email.
 - For those who run their own instance: `/admin/digest` says what became of
   the latest slot, how many tries failed, and why nothing went out. The log
   has one line for a slot with nobody on the list.

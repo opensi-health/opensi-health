@@ -53,16 +53,16 @@
 <p class="m-0 text-meta text-sub">{{if $r.Measured}}Uptime is the mean of each day’s success rate on the days we have data for. A dash is a provider with no uptime figure of ours. {{end}}{{$r.WorstNote}} Generated {{stamp $r.Generated}}. Free to cite with a link.</p>
 </section>
 
-{{/* The address goes on the weekly email's list: the report is sent with
-     it. No date is promised. */}}
+{{/* The address goes on the weekly email's list. That email does not carry
+     this report, and no date is promised. */}}
 <section id="report-email" class="frame gap-3">
-<h2 class="h2">Get the monthly report by email.</h2>
+<h2 class="h2">Get the weekly email.</h2>
 {{if $.Can "weekly_email"}}
-<p class="m-0 text-body text-ink-3">Once a month, when the report is ready, it comes in our weekly email.</p>
+<p class="m-0 text-body text-ink-3">Once a week: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them.</p>
 <a href="/#weekly" class="tap self-start text-body no-underline">Get the weekly email →</a>
 {{else}}
-<p class="m-0 text-body text-ink-3">The report comes once a month, in the weekly email. {{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.</p>
-{{template "waitlist-form" dict "Feature" "weekly_email" "Source" (print "/reports/" $r.Month) "Label" "Send me the report"}}
+<p class="m-0 text-body text-ink-3">{{$.WeeklyPromise}} It will come once a week: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them. Leave your address and we will send one confirmation link when it starts.</p>
+{{template "waitlist-form" dict "Feature" "weekly_email" "Source" (print "/reports/" $r.Month) "Label" "Send me the weekly email"}}
 {{end}}
 </section>
 </main>

@@ -1122,8 +1122,8 @@ func formAt(t *testing.T, name, body, id string) string {
 	return form[:end]
 }
 
-// A monthly report asks for an address for the next one. The address goes
-// on the weekly email's list: no new list and no new key.
+// A monthly report asks for an address for the weekly email: no new list and
+// no new key.
 func TestReportPageTakesAnAddress(t *testing.T) {
 	w, now := seoSite(t)
 
@@ -1141,14 +1141,14 @@ func TestReportPageTakesAnAddress(t *testing.T) {
 	for _, want := range []string{
 		`hx-preserve="true"`, `method="post" action="/waitlist"`, `hx-post="/waitlist"`,
 		`<input type="hidden" name="feature" value="weekly_email">`, `<input type="hidden" name="source" value="` + path + `">`,
-		`name="email" type="email" required`, ">Send me the report</button>", `id="waitlist-weekly_email-answer"`,
+		`name="email" type="email" required`, ">Send me the weekly email</button>", `id="waitlist-weekly_email-answer"`,
 	} {
 		if !strings.Contains(form, want) {
 			t.Errorf("%s: the form has no %s", path, want)
 		}
 	}
 
-	if !strings.Contains(soon, "Get the monthly report by email.") {
+	if !strings.Contains(soon, "Get the weekly email.") {
 		t.Errorf("%s does not ask for an address", path)
 	}
 
