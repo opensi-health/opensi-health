@@ -271,3 +271,19 @@ measured by us" through an official outage. Decided by the CEO:
 | What the site does is one sentence, counted from the catalog, the keys and the profile; the model schedule is "Planned" while no model is called | The copy claimed model calls that did not run (I18) |
 | /pricing shows no price for Pro and Team until they can be bought; email alerts and the weekly digest say "coming soon"; no card says "No ads" | A price for features that do not exist is a promise the site cannot keep |
 | A coming-soon page is noindex and never in the sitemap, under any of its addresses | Pinned as I19; the behaviour is from 2026-12-13 above |
+
+## Which generated pages a search engine is offered (2026-12-23)
+
+Only a page that holds a fact of its own. A page that differs from its
+neighbours by a name still answers and keeps its links, but says noindex, or
+names the page it repeats as its canonical, and is not in the sitemap.
+`internal/web/index_rules.go` decides it for the pages and the sitemap.
+
+| Page | Offered when |
+|---|---|
+| `/outages/{slug}` | the history holds an incident |
+| `/errors/{slug}` | the slug is in `errorPagesKept` |
+| `/is-{slug}-down` | the name is a product of its own (`also:` in the catalog). For any other the canonical is `/status/{slug}`, which answers the same question |
+| `/status/{slug}` | the service was in the catalog of v0.1.9, or its page holds an incident, a check of ours or a quoted source for what it runs on |
+| `/affected-by/{slug}` | three links (I94), and an incident we recorded that names it as the cause |
+| `/uptime/{slug}/{month}` | the month has an uptime figure |
