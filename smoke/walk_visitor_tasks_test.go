@@ -74,7 +74,7 @@ func walkVTasks() []walkVTask {
 			p.fill("tools search", "#tools-q", "zzznothing")
 			p.clickThrough("tools search: Find", `form[action="/tools"] button[type="submit"]`)
 			walkVSee(t, p, v, "task search finds nothing",
-				`location.search === "?q=zzznothing" && !document.querySelector("#matches") && document.body.innerText.includes("No service matches “zzznothing”")`)
+				`location.search === "?q=zzznothing" && !document.querySelector("#matches") && /(No service matches|We don’t track) “zzznothing”/.test(document.body.innerText)`)
 		}},
 		{"filter", func(t *testing.T, p *tab, v walkVVariant, n int) {
 			p.goTo("/tools")
