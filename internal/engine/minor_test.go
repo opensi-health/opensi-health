@@ -36,7 +36,7 @@ func TestI80AVendorsMinorIncidentColoursNoDay(t *testing.T) {
 	}
 
 	v := s.Service("acme")
-	if v.Status != status.Degraded || v.Open == nil || !v.Open.Minor() || v.Open.SeverityWord() != "Minor" {
+	if v.Status != status.Degraded || v.Open == nil || !v.Open.Minor() || v.Open.SeverityWord() != "Minor (provider’s mark)" {
 		t.Fatalf("status %v, open %+v", v.Status, v.Open)
 	}
 

@@ -90,13 +90,16 @@ type OfficialState struct {
 
 	// The long-running regional events the page holds open (see the official
 	// package): they never set State, IncidentTitle or IncidentStarted.
-	// LongTitle and LongStarted are of the newest of them, LongRegions says
-	// in words where they are ("Bahrain and UAE"), and LongState is their
-	// impact, one of the Official* constants. All empty when there is none.
+	// LongNotices is each of them, packed (PackNotices), with its own title,
+	// start and region. LongTitle and LongStarted are of the oldest, so that
+	// the title and the start are one event's; LongRegions says in words
+	// where they all are ("Bahrain and UAE"), and LongState is their impact,
+	// one of the Official* constants. All empty when there is none.
 	LongTitle   string
 	LongRegions string
 	LongStarted time.Time
 	LongState   string
+	LongNotices string
 
 	// Said is what the page wrote about the incident named above, and
 	// ClosedSaid what it wrote about the one it closed last: a Words packed

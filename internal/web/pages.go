@@ -699,7 +699,7 @@ func signalText(v *engine.Service, now time.Time) (measured, official, crowd str
 	case v.Measured != status.NoData && v.MeasuredVia != "":
 		measured = fmt.Sprintf("%s · measured through %s", v.Measured.Label(), v.MeasuredVia)
 	case v.Measured != status.NoData && len(v.Models) > 0 && reachOnly(v):
-		measured = fmt.Sprintf("%s · API endpoint checks, and a few calls a day to %d %s", v.Measured.Label(), v.LiveModels, plural(v.LiveModels, "model", "models"))
+		measured = v.Measured.Label() + " · API endpoint checks" + andCalls(v)
 	case v.Measured != status.NoData && len(v.Models) > 0:
 		measured = fmt.Sprintf("%s · %d %s, real calls", v.Measured.Label(), v.LiveModels, plural(v.LiveModels, "model", "models"))
 	case v.Measured != status.NoData:
@@ -810,7 +810,10 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 		// An empty incident list covers the time we have watched this
 		// service, and so does its history card.
 		p.D.(map[string]any)["NoIncidents"] = otherIncidents(noIncidents(sinceFor(p.S, v), p.Now), len(longOf(p.S, v)) > 0)
-		p.D.(map[string]any)["Long"] = longEventOf(v)
+		if Blind(v) {
+			p.D.(map[string]any)["NoIncidents"] = BlindNote(v)
+		}
+		p.D.(map[string]any)["Long"] = longEventsOf(v)
 		p.D.(map[string]any)["RunsOn"] = runsOn(p.S, v)
 		p.D.(map[string]any)["History"] = historyOf(p.S, v, p.Now)
 
@@ -852,6 +855,10 @@ func statusDesc(v *engine.Service, now time.Time) string {
 
 	if pageSays(v) && v.Status.Bad() {
 		clause += ". We show it as " + v.Status.Label()
+	}
+
+	if Blind(v) {
+		return clause + ". So we can’t tell from it whether there is a problem."
 	}
 
 	// A figure of checks that the API server answers is not uptime.
@@ -1161,7 +1168,7 @@ func liveDetail(v *engine.Service, now time.Time) string {
 	}
 
 	if d := dailyCalls(v); d != "" && measuredHow(v) == howCalls {
-		ours = "Our " + d + " to " + what
+		ours = "Our " + strings.TrimPrefix(d, "one ") + " to " + what
 	}
 
 	switch {
@@ -1272,6 +1279,10 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 		p.Canonical = w.BaseURL + "/is-" + own + "-down"
 		p.Title = titled("Is "+name+" down right now?", "Is "+name+" down?")
 		p.Desc = fmt.Sprintf("Is %s down or not working? A live Super Intelligence (AI) answer from %s.", name, checkedBy(v))
+		if Blind(v) {
+			p.Desc = fmt.Sprintf("Is %s down or not working? %s status page doesn’t monitor the parts it lists, so we can’t tell from it.", name, capital(pageName(v)))
+		}
+
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
 		p.Nav, p.Live, p.LiveURL = "status", true, "/is-"+own+"-down"
 		p.Service = v.Def.Slug

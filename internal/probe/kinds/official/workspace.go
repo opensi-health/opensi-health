@@ -238,20 +238,30 @@ func parseGCloud(body []byte, now time.Time) (probe.OfficialState, error) {
 	out.Listed, out.Notices, out.Ended = true, probe.PackNotices(notices), probe.PackEnded(ended)
 
 	if len(long) > 0 {
-		out.LongState, out.LongTitle, out.LongStarted = gcloudSummary(long)
+		slices.SortStableFunc(long, func(a, b googleIncident) int { return a.started().Compare(b.started()) })
+
+		each := make([]probe.Notice, 0, len(long))
+
+		for _, inc := range long {
+			state, title, _ := gcloudSummary([]googleIncident{inc})
+			n := inc.notice(title, state)
+			n.Name = workspaceTitle(inc.ExternalDesc)
+
+			var places []string
+			for _, l := range inc.Current {
+				places = append(places, l.Title)
+			}
+
+			n.Region = longRegions(seen(places, inc.started()))
+			each = append(each, n)
+		}
+
+		out.LongState, _, _ = gcloudSummary(long)
+		out.LongTitle, out.LongStarted, out.LongNotices = each[0].Title, each[0].Started, probe.PackNotices(each)
 		out.LongRegions = longRegions(places)
 
 		if len(current) == 0 {
 			out.Description = "No other open incidents"
-		}
-
-		if n := len(long) - 1; n > 0 {
-			more := " (and 1 more event)"
-			if n > 1 {
-				more = " (and " + strconv.Itoa(n) + " more events)"
-			}
-
-			out.LongTitle = clip(out.LongTitle, titleLimit-len(more)) + more
 		}
 	}
 

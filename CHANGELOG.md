@@ -16,6 +16,22 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **A total outage alerts on a busy status page too.** When every part of a
   Better Stack page is down, the report behind it is a major outage and opens
   at once, however many small incidents the page had in the hour.
+- **A month's list of days says what it holds.** It is headed "Days with a
+  problem": every such day is listed, and it can read 100.00% of calls.
+- **One sentence for how bad an incident is.** "We show it as major outage.",
+  "We show it as degraded now, major outage at its worst.", or "The provider
+  marks it minor; we show it as degraded." A list reads "Minor (provider's
+  mark)".
+- **An end we worked out is called our own reading**, and nothing is said of
+  what the official page gave.
+- **The test call's interval is said the same everywhere** ("one model call
+  every 24 h").
+- **A page that monitors nothing is not read as a clean record.** Such a
+  service is not said to have had no incident.
+- **Each long-running event keeps its own title and start.** Two events on one
+  page are two incidents, and a feed date with a zone name such as "PDT" is
+  read in that zone. The API and MCP add `long_running_events` when more than
+  one is open.
 
 ## v0.1.11 (2026-12-23)
 

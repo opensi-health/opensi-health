@@ -100,12 +100,25 @@ func (i feedItem) when() time.Time {
 
 		for _, layout := range feedDates {
 			if t, err := time.Parse(layout, raw); err == nil {
-				return t.UTC()
+				return atZone(t)
 			}
 		}
 	}
 
 	return time.Time{}
+}
+
+// zoneHours are the zone names a feed's date may carry, with their offsets
+// from UTC (RFC 822). Go reads a name it does not know as UTC.
+var zoneHours = map[string]int{"EST": -5, "EDT": -4, "CST": -6, "CDT": -5, "MST": -7, "MDT": -6, "PST": -8, "PDT": -7}
+
+// atZone is a parsed date in UTC, with the offset of its zone name applied.
+func atZone(t time.Time) time.Time {
+	if name, offset := t.Zone(); offset == 0 {
+		t = t.Add(-time.Duration(zoneHours[name]) * time.Hour)
+	}
+
+	return t.UTC()
 }
 
 var (

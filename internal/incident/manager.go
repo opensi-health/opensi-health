@@ -169,11 +169,12 @@ func (m *Manager) Restore(open []Incident) {
 
 	for i := range open {
 		inc := open[i]
-		named := inc.Detail.VendorID != "" && !inc.Detail.LongRunning
+		named := inc.Detail.VendorID != ""
+		key := setKey{service: inc.ServiceID, other: inc.Detail.Other != "", long: inc.Detail.LongRunning}
 
 		if !inc.Open() {
 			if named {
-				set := m.set(setKey{inc.ServiceID, inc.Detail.Other != ""})
+				set := m.set(key)
 				set.closed = append(set.closed, &inc)
 			}
 
@@ -181,7 +182,7 @@ func (m *Manager) Restore(open []Incident) {
 		}
 
 		if named {
-			set := m.set(setKey{inc.ServiceID, inc.Detail.Other != ""})
+			set := m.set(key)
 			set.tracks = append(set.tracks, &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt})
 
 			continue
@@ -236,16 +237,30 @@ func (m *Manager) OpenOther(service uint32) (Incident, bool) {
 }
 
 // OpenLong returns a copy of the open long-running regional event of a
-// service, if any.
+// service that began first, if any.
 func (m *Manager) OpenLong(service uint32) (Incident, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if s := m.long[service]; s != nil && s.open != nil {
-		return clone(s.open), true
+	var first *Incident
+
+	if s := m.long[service]; s != nil {
+		first = s.open
 	}
 
-	return Incident{}, false
+	if set := m.sets[setKey{service: service, long: true}]; set != nil {
+		for _, t := range set.tracks {
+			if first == nil || t.open.LongSince().Before(first.LongSince()) {
+				first = t.open
+			}
+		}
+	}
+
+	if first == nil {
+		return Incident{}, false
+	}
+
+	return clone(first), true
 }
 
 // ID derives the incident ID from its start and its service. It is needed
@@ -260,14 +275,17 @@ func (m *Manager) Observe(o Observation, now time.Time) []Event {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	var moved []Event
+
 	if o.LongRunning {
-		if ev, ok := m.graduate(o, now); ok {
-			return []Event{ev}
+		moved = m.graduate(o, now)
+		if len(moved) > 0 && !o.Listed {
+			return moved
 		}
 	}
 
-	if !o.LongRunning && m.listed(o) {
-		return m.observeNotices(o, now)
+	if m.listed(o) {
+		return append(moved, m.observeNotices(o, now)...)
 	}
 
 	lane := m.lane(o.Other, o.LongRunning)
@@ -300,7 +318,7 @@ func (m *Manager) Observe(o Observation, now time.Time) []Event {
 		}
 
 		if !o.Status.Bad() {
-			if set := m.sets[setKey{o.ServiceID, o.Other != ""}]; set != nil && !o.LongRunning && o.Status == status.Operational {
+			if set := m.sets[setKey{service: o.ServiceID, other: o.Other != ""}]; set != nil && !o.LongRunning && o.Status == status.Operational {
 				clear(set.pending)
 			}
 
@@ -333,18 +351,35 @@ func (m *Manager) Observe(o Observation, now time.Time) []Event {
 	return m.advance(s, o, pt, now)
 }
 
-// graduate moves the service's open incident to the long-running lane when it
-// is the event the page's reading now holds as long-running: the same incident
+// graduate moves each open incident of the service that the page's reading
+// now holds as long-running to the long-running events: the same incident
 // under the same ID, not a resolved one. The service's own lane starts again,
 // so an event elsewhere opens an incident of its own.
-func (m *Manager) graduate(o Observation, now time.Time) (Event, bool) {
-	if o.OfficialStarted.IsZero() {
-		return Event{}, false
+func (m *Manager) graduate(o Observation, now time.Time) []Event {
+	list := o.Notices
+	if !o.Listed {
+		list = []Notice{{Notice: probe.Notice{Started: o.OfficialStarted, Region: o.LongRegions}}}
 	}
 
+	var out []Event
+
+	for _, n := range list {
+		if ev, ok := m.graduateOne(o, n, now); ok {
+			out = append(out, ev)
+		}
+	}
+
+	return out
+}
+
+func (m *Manager) graduateOne(o Observation, n Notice, now time.Time) (Event, bool) {
 	same := func(s *state) bool {
 		if s == nil || s.open == nil || !s.open.FromOfficial() {
 			return false
+		}
+
+		if id := s.open.Detail.VendorID; id != "" && n.ID != "" {
+			return id == n.ID
 		}
 
 		start := s.open.Detail.VendorStarted
@@ -354,7 +389,7 @@ func (m *Manager) graduate(o Observation, now time.Time) (Event, bool) {
 
 		// The database keeps milliseconds, so a stored start is compared to
 		// the second.
-		return !start.IsZero() && start.Sub(o.OfficialStarted).Abs() < time.Second
+		return sameStarts(start, n.Started)
 	}
 
 	main, set := m.st[o.ServiceID], m.sets[setKey{service: o.ServiceID}]
@@ -376,13 +411,16 @@ func (m *Manager) graduate(o Observation, now time.Time) (Event, bool) {
 	}
 
 	inc.Detail.Source = SourceOfficial
-	inc.Detail.LongRunning, inc.Detail.LongRegions = true, o.LongRegions
-	inc.Detail.VendorStarted = o.OfficialStarted.UTC()
+	inc.Detail.LongRunning, inc.Detail.LongRegions = true, n.Region
+	if !n.Started.IsZero() {
+		inc.Detail.VendorStarted = n.Started.UTC()
+	}
+
 	inc.Detail.RecoveringSince = time.Time{}
 
 	where := ""
-	if o.LongRegions != "" {
-		where = " in " + o.LongRegions
+	if n.Region != "" {
+		where = " in " + n.Region
 	}
 
 	inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
@@ -391,12 +429,21 @@ func (m *Manager) graduate(o Observation, now time.Time) (Event, bool) {
 	})
 	inc.Summary = Summarise(inc, now)
 
-	keepLong(m.long, inc)
-
 	if at >= 0 && (main == nil || main.open != inc) {
 		set.tracks = slices.Delete(set.tracks, at, at+1)
 	} else {
 		m.st[o.ServiceID] = &state{seenOK: main.seenOK}
+	}
+
+	if o.Listed {
+		if n.ID != "" {
+			inc.Detail.VendorID = n.ID
+		}
+
+		long := m.set(setKey{service: o.ServiceID, long: true})
+		long.tracks = append(long.tracks, &state{open: inc, bad: OpenAfter, firstBad: inc.StartedAt})
+	} else {
+		keepLong(m.long, inc)
 	}
 
 	return Event{Kind: Updated, At: now, Incident: clone(inc)}, true
@@ -478,7 +525,7 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 			first = "The official status page lists an incident: “" + inc.Detail.OfficialTitle + "”"
 		}
 
-		first += ". We show it as " + o.Status.Label() + "."
+		first += ". " + inc.ShownLine()
 	}
 
 	// What opened it: our own windows, or the provider's page saying so on
@@ -509,8 +556,8 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 // mark keeps the highest mark the vendor gave an open incident, and reports
 // whether it changed. A problem that our own checks see is more than the
 // vendor's minor one. An incident stored without a mark takes none.
-func mark(inc *Incident, o Observation) bool {
-	was := inc.Detail.Impact
+func mark(inc *Incident, o Observation, now time.Time) bool {
+	was, minor := inc.Detail.Impact, inc.Minor()
 
 	switch {
 	case was == "" || was == probe.ImpactHigher:
@@ -518,6 +565,17 @@ func mark(inc *Incident, o Observation) bool {
 		inc.Detail.Impact = probe.ImpactHigher
 	case o.OfficialBad && o.OfficialImpact == probe.ImpactMinor:
 		inc.Detail.Impact = probe.ImpactMinor
+	}
+
+	switch {
+	case minor && !inc.Minor() && o.Status == inc.Current:
+		// The mark goes and the status does not change: say so.
+		inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
+			At: now, Text: "It is no longer counted as minor.", Tone: ToneBad,
+		})
+		inc.Summary = Summarise(inc, now)
+	case !minor && restate(inc):
+		inc.Summary = Summarise(inc, now)
 	}
 
 	return inc.Detail.Impact != was
@@ -559,7 +617,7 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 
 	var events []Event
 
-	if mark(inc, o) {
+	if mark(inc, o, now) {
 		events = append(events, Event{Kind: Updated, At: now, Incident: clone(inc)})
 	}
 
@@ -909,13 +967,9 @@ func quoted(inc *Incident) string {
 
 	// What the page says now of an open one, and what it said of one that is
 	// over.
-	says, lists, reports, label := "says", "lists", "reports", inc.Current
+	says, lists, reports := "says", "lists", "reports"
 	if !inc.Open() {
 		says, lists, reports = "said", "listed", "reported"
-	}
-
-	if !inc.Open() || !label.Bad() {
-		label = inc.Severity
 	}
 
 	var out string
@@ -932,7 +986,9 @@ func quoted(inc *Incident) string {
 		out = page + reports + " a problem" + other + "."
 	}
 
-	return out + " We show it as " + label.Label() + "."
+	// A closed one, and one with no problem at this reading, is said by its
+	// worst level.
+	return out + " " + inc.ShownLine()
 }
 
 // recovering is what is said of an open incident that had no problem at its

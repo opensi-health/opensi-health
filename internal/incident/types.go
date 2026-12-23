@@ -4,6 +4,7 @@
 package incident
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -192,13 +193,70 @@ func (i *Incident) Minor() bool {
 	return i.Detail.Impact == probe.ImpactMinor && i.FromOfficial() && i.Detail.Other == "" && !i.Detail.LongRunning
 }
 
-// SeverityWord is the one word a list says of how bad an incident was.
+// SeverityWord is the one word a list says of how bad an incident was. For
+// one the provider marks minor (Minor) it is the provider's mark, named as
+// theirs: it is not a level of ours.
 func (i *Incident) SeverityWord() string {
 	if i.Minor() {
-		return "Minor"
+		return "Minor (provider’s mark)"
 	}
 
 	return i.Severity.Label()
+}
+
+// ShownLine is the one sentence that says what we show an incident as. Its
+// summary and timeline on the page, the line of one already open and the
+// alerts all say it from here:
+//
+//	We show it as major outage.
+//	We show it as degraded now, major outage at its worst.
+//	The provider marks it minor; we show it as degraded.
+//
+// Lists and badges give SeverityWord, the worst level or the provider's mark.
+func (i *Incident) ShownLine() string {
+	level := strings.ToLower(i.Severity.Label())
+	if i.Open() && i.Current.Bad() && i.Current != i.Severity {
+		level = strings.ToLower(i.Current.Label()) + " now, " + level + " at its worst"
+	}
+
+	if i.Minor() {
+		return "The provider marks it minor; we show it as " + level + "."
+	}
+
+	return "We show it as " + level + "."
+}
+
+// statusAsShown matches a sentence of a stored text that says what an
+// incident is shown as, without the provider's mark.
+var statusAsShown = regexp.MustCompile(`We show it as (Degraded|Partial outage|Major outage|degraded|partial outage|major outage)\.`)
+
+// restate says the provider's mark in the texts of a minor incident that leave
+// it out, and reports whether it changed one.
+func restate(inc *Incident) bool {
+	if !inc.Minor() {
+		return false
+	}
+
+	changed := false
+	fix := func(s string) string {
+		out := statusAsShown.ReplaceAllStringFunc(s, func(m string) string {
+			level := strings.ToLower(statusAsShown.FindStringSubmatch(m)[1])
+
+			return "The provider marks it minor; we show it as " + level + "."
+		})
+		changed = changed || out != s
+
+		return out
+	}
+
+	inc.Summary = fix(inc.Summary)
+	inc.Detail.Timeline = slices.Clone(inc.Detail.Timeline)
+
+	for i := range inc.Detail.Timeline {
+		inc.Detail.Timeline[i].Text = fix(inc.Detail.Timeline[i].Text)
+	}
+
+	return changed
 }
 
 // FromOfficial reports whether the incident was opened from the provider's
@@ -362,14 +420,46 @@ func (i *Incident) DurationLabel() string {
 	return ""
 }
 
-// Relabel puts right the texts of an incident stored with "(as posted)" after
-// a duration that runs from our own reading, and reports whether it did.
-func Relabel(inc *Incident) bool {
-	if !inc.OurReadings() {
+// moreEvents is the count once put after a long-running event's title when
+// the page held several: ours, not the provider's.
+var moreEvents = regexp.MustCompile(` \(and \d+ more (event|incident)s?\)”`)
+
+// recount drops that count from the quotes in a long-running incident's texts.
+func recount(inc *Incident) bool {
+	if !inc.Detail.LongRunning {
 		return false
 	}
 
 	changed := false
+	fix := func(s string) string {
+		out := moreEvents.ReplaceAllString(s, "”")
+		changed = changed || out != s
+
+		return out
+	}
+
+	inc.Summary = fix(inc.Summary)
+	inc.Detail.Timeline = slices.Clone(inc.Detail.Timeline)
+
+	for i := range inc.Detail.Timeline {
+		inc.Detail.Timeline[i].Text = fix(inc.Detail.Timeline[i].Text)
+	}
+
+	return changed
+}
+
+// Relabel puts right the texts of a stored incident and reports whether it
+// did: "(as posted)" after a duration that runs from our own reading, and a
+// minor incident's level given without the provider's mark.
+func Relabel(inc *Incident) bool {
+	restated := restate(inc)
+	restated = recount(inc) || restated
+
+	if !inc.OurReadings() {
+		return restated
+	}
+
+	changed := restated
 	fix := func(s string) string {
 		out := strings.ReplaceAll(s, asPostedLabel, ourReadingsLabel)
 		changed = changed || out != s

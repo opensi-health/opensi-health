@@ -32,11 +32,11 @@ func TestOfficialIncidentNamesWhatThePageCalledIt(t *testing.T) {
 		t.Errorf("official title = %q, want %q", inc.Detail.OfficialTitle, title)
 	}
 
-	if first := inc.Detail.Timeline[0].Text; first != "The official status page lists an incident: “"+title+"”. We show it as Degraded." {
+	if first := inc.Detail.Timeline[0].Text; first != "The official status page lists an incident: “"+title+"”. We show it as degraded." {
 		t.Errorf("first timeline line = %q", first)
 	}
 
-	if got := Summarise(&inc, at(3)); !strings.HasPrefix(got, "The official Acme status page lists an incident: “"+title+"”. We show it as Degraded. Ongoing for ") {
+	if got := Summarise(&inc, at(3)); !strings.HasPrefix(got, "The official Acme status page lists an incident: “"+title+"”. We show it as degraded. Ongoing for ") {
 		t.Errorf("summary = %q", got)
 	}
 

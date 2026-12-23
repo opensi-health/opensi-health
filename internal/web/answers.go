@@ -59,6 +59,19 @@ func unmonitored(v *engine.Service) bool {
 	return v.HasO && v.Official == status.NoData && v.Unmonitored
 }
 
+// Blind reports whether nothing we have could have shown an incident of the
+// service: its status page monitors none of the parts it lists, and no check
+// of ours reaches it. An empty incident list then says nothing about whether
+// there was one, and no page or answer lets it.
+func Blind(v *engine.Service) bool {
+	return unmonitored(v) && v.Measured == status.NoData && len(KnownDays(v.Days)) == 0
+}
+
+// BlindNote is said in place of "no incidents" of a Blind service.
+func BlindNote(v *engine.Service) string {
+	return capital(pageName(v)) + " status page doesn’t monitor the parts it lists, so an empty list here does not mean there was no incident."
+}
+
 // noReading is what is said of a page that gave no status: it was not read,
 // or it monitors nothing.
 func noReading(v *engine.Service) string {
@@ -93,7 +106,7 @@ func readingClause(v *engine.Service, name string) string {
 	case v.Status == status.Operational:
 		except := ""
 		if v.LongRunning != nil {
-			except = ", " + exceptRegions(v.LongRunning)
+			except = ", " + exceptRegions(longRegionsOf(v))
 		}
 
 		switch {
@@ -224,30 +237,51 @@ func unreadLine(s *engine.Snapshot) string {
 	return "we couldn’t read " + Count(n, "status page", "status pages")
 }
 
-// dailyCalls is how a page words calls of ours that run once a day or less:
-// "one test call a day". It is "" when a model is called more often, or none
-// is called.
-func dailyCalls(v *engine.Service) string {
+// callsPhrase is how often the calls of ours that really run are made to a
+// service's models: "one model call every 24 h", or "one model call to each
+// of 2 models every 24 h". The intervals are the ones the scheduler runs
+// (engine.Model.Every: the check's own in the catalog or PROBE_INTERVALS,
+// else its tier's on the profile), as todayLine says them for the site. It is
+// "" when no call runs. Every page that says how often one service is called
+// says it from here (I32).
+func callsPhrase(v *engine.Service) string {
+	var lo, hi time.Duration
+
 	n := 0
 
 	for _, m := range v.Models {
-		if !realCall(m) {
+		if !realCall(m) || m.Every <= 0 {
 			continue
 		}
 
-		if m.Every < 24*time.Hour {
-			return ""
+		if lo == 0 || m.Every < lo {
+			lo = m.Every
 		}
 
+		hi = max(hi, m.Every)
 		n++
 	}
 
-	switch n {
-	case 0:
+	switch {
+	case n == 0:
 		return ""
-	case 1:
-		return "one test call a day"
+	case n == 1:
+		return "one model call " + Every(lo)
+	case lo == hi:
+		return "one model call to each of " + Count(n, "model", "models") + " " + Every(lo)
 	}
 
-	return "one test call a day to each of " + Count(n, "model", "models")
+	return "model calls every " + Span(lo) + " to " + Span(hi)
+}
+
+// dailyCalls is callsPhrase for a service none of whose models is called more
+// than once a day, else "": such calls are not "real calls" all day.
+func dailyCalls(v *engine.Service) string {
+	for _, m := range v.Models {
+		if realCall(m) && m.Every < 24*time.Hour {
+			return ""
+		}
+	}
+
+	return callsPhrase(v)
 }

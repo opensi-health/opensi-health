@@ -35,6 +35,7 @@ const endSlack = 10 * time.Minute
 type setKey struct {
 	service uint32
 	other   bool
+	long    bool // long-running regional events
 }
 
 type noticeSet struct {
@@ -83,25 +84,33 @@ func (m *Manager) set(k setKey) *noticeSet {
 // lists nothing. An official incident stored without the provider's id is
 // taken over here, to be matched with its notice.
 func (m *Manager) listed(o Observation) bool {
-	k := setKey{o.ServiceID, o.Other != ""}
+	k := setKey{service: o.ServiceID, other: o.Other != "", long: o.LongRunning}
 	set := m.sets[k]
+	has := set != nil && len(set.tracks) > 0
 
-	if set != nil && len(set.tracks) > 0 {
+	// A long-running event stored without the provider's id may stand
+	// beside ones followed by it.
+	if has && !o.LongRunning {
 		return true
 	}
 
 	if !o.Listed {
-		return false
+		return has
 	}
 
-	if base := m.lane(o.Other, false)[o.ServiceID]; base != nil && base.open != nil {
+	if base := m.lane(o.Other, o.LongRunning)[o.ServiceID]; base != nil && base.open != nil {
 		if !base.open.FromOfficial() || base.open.Detail.VendorID != "" || len(o.Notices) == 0 && !o.Quiet {
-			return false
+			return has
 		}
 
 		set = m.set(k)
 		t := *base
+		t.parked, t.restored = nil, t.restored || o.LongRunning
 		set.tracks = append(set.tracks, &t)
+
+		for _, p := range base.parked {
+			set.tracks = append(set.tracks, &state{open: p, bad: OpenAfter, firstBad: p.StartedAt, restored: true})
+		}
 
 		if t.restored && t.open.Detail.OfficialTitle != "" {
 			set.already, set.told = map[string]bool{}, max(t.open.Severity, t.open.Current)
@@ -112,6 +121,10 @@ func (m *Manager) listed(o Observation) bool {
 
 		*base = state{seenOK: base.seenOK}
 
+		return true
+	}
+
+	if has {
 		return true
 	}
 
@@ -196,7 +209,7 @@ func endedFor(inc *Incident, list []EndedNotice, now time.Time) (EndedNotice, bo
 }
 
 func (m *Manager) observeNotices(o Observation, now time.Time) []Event {
-	lane := m.lane(o.Other, false)
+	lane := m.lane(o.Other, o.LongRunning)
 
 	base := lane[o.ServiceID]
 	if base == nil {
@@ -204,7 +217,7 @@ func (m *Manager) observeNotices(o Observation, now time.Time) []Event {
 		lane[o.ServiceID] = base
 	}
 
-	set := m.set(setKey{o.ServiceID, o.Other != ""})
+	set := m.set(setKey{service: o.ServiceID, other: o.Other != "", long: o.LongRunning})
 	pt := point(o, now)
 
 	if len(set.tracks) == 0 && pt != nil {
@@ -413,6 +426,10 @@ func (m *Manager) openNotice(set *noticeSet, base *state, p *pending, o Observat
 	o.OfficialImpact, o.OfficialModel = n.Impact, n.Model
 	o.OfficialParts, o.Remarks = "", n.Remarks
 
+	if o.LongRunning {
+		o.LongRegions = n.Region
+	}
+
 	// The page's headline speaks of all it lists.
 	if several {
 		o.Headline = ""
@@ -526,6 +543,10 @@ func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Po
 		inc.Detail.VendorStarted, changed = at, true
 	}
 
+	if o.LongRunning && n.Region != "" && n.Region != inc.Detail.LongRegions {
+		inc.Detail.LongRegions, changed = n.Region, true
+	}
+
 	if parts := union(slices.Clone(inc.Detail.Parts), n.Parts); len(parts) != len(inc.Detail.Parts) {
 		inc.Detail.Parts, changed = parts, true
 	}
@@ -544,7 +565,7 @@ func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Po
 
 	noted := changed
 	o.OfficialBad, o.OfficialImpact = true, n.Impact
-	marked := mark(inc, o)
+	marked := mark(inc, o, now)
 
 	t.okSince = time.Time{}
 	inc.Detail.RecoveringSince = time.Time{}
@@ -660,7 +681,11 @@ func (m *Manager) gone(set *noticeSet, t *state, o Observation, others bool, pt 
 	set.tracks = slices.DeleteFunc(set.tracks, func(x *state) bool { return x == t })
 
 	inc.Current, inc.Detail.RecoveringSince = status.Operational, time.Time{}
-	inc.Detail.StillBy = stillBy(o, len(o.Notices) > 0)
+	// A long-running event is no part of the service's status.
+	inc.Detail.StillBy = ""
+	if !o.LongRunning {
+		inc.Detail.StillBy = stillBy(o, len(o.Notices) > 0)
+	}
 	inc.Detail.StillBad = inc.Detail.StillBy != ""
 
 	text := "Resolved: the official status page has not listed it as open for " + Human(ResolveAfter) + ". The end is our own reading."
@@ -713,9 +738,8 @@ func (m *Manager) taken(service uint32, id uint64) bool {
 		}
 	}
 
-	for _, other := range []bool{false, true} {
-		set := m.sets[setKey{service, other}]
-		if set == nil {
+	for k, set := range m.sets {
+		if k.service != service {
 			continue
 		}
 
@@ -759,7 +783,7 @@ func (m *Manager) shown(service uint32, other bool) (Incident, bool) {
 		best = s.open
 	}
 
-	if set := m.sets[setKey{service, other}]; set != nil {
+	if set := m.sets[setKey{service: service, other: other}]; set != nil {
 		for _, t := range set.tracks {
 			if best == nil || Before(t.open, best) {
 				best = t.open

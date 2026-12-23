@@ -34,8 +34,8 @@ func TestAWSSetsLongRunningRegionalEventsApart(t *testing.T) {
 		t.Errorf("only long events leave AWS operational: %+v", st)
 	}
 
-	if st.LongTitle != "Amazon EC2 in UAE: Region Availability (and 1 more event)" || st.LongRegions != "Bahrain and UAE" ||
-		st.LongState != probe.OfficialDegraded || !st.LongStarted.Equal(now.Add(-290*day)) {
+	if st.LongTitle != "Amazon EC2 in Bahrain: Region Availability" || st.LongRegions != "Bahrain and UAE" ||
+		st.LongState != probe.OfficialDegraded || !st.LongStarted.Equal(now.Add(-291*day)) {
 		t.Errorf("the long events: %+v", st)
 	}
 }
