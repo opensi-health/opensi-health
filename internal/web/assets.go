@@ -897,7 +897,7 @@ func (w *Web) reportProblem(ctx *gofr.Context) (any, error) {
 				said = "Taken back. Try again in a few minutes"
 			}
 
-			return httpx.HTML([]byte(`<span class="pill plain">` + said + `</span>`)), nil
+			return httpx.HTML([]byte(`<span class="pill plain" role="status">` + said + `</span>`)), nil
 		}
 
 		return w.fail(ctx, err)
