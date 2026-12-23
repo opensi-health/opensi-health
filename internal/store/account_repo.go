@@ -839,6 +839,22 @@ func (s *Store) NewsletterByEmail(ctx context.Context, email string) (Newsletter
 	return n, ok, err
 }
 
+// NewsletterByToken returns the state of the subscriber a link's token
+// stands for.
+func (s *Store) NewsletterByToken(ctx context.Context, tokenHash string) (NewsletterSub, bool, error) {
+	var (
+		n         NewsletterSub
+		conf, uns Time
+	)
+
+	ok, err := found(s.DB.QueryRowContext(ctx,
+		`SELECT email, confirmed_at, unsubscribed_at FROM newsletter_subscribers WHERE token_hash = ?`, tokenHash).
+		Scan(&n.Email, &conf, &uns))
+	n.Confirmed, n.Unsubscribed = conf.Valid, uns.Valid
+
+	return n, ok, err
+}
+
 // InsertNewsletter adds an unconfirmed subscriber.
 func (s *Store) InsertNewsletter(ctx context.Context, email, tokenHash string, now time.Time) error {
 	_, err := s.DB.ExecContext(ctx,

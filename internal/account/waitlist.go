@@ -50,7 +50,7 @@ var features = []Feature{
 	},
 	{
 		FeatureWeeklyEmail, "Weekly email", "The weekly email is coming soon",
-		"Leave your address. When the weekly email starts we send one confirmation link, and nothing more unless you open it.",
+		"Leave your address. When the weekly email starts we send one confirmation link, and nothing more unless you confirm it.",
 		"", "", "/#weekly",
 	},
 	{
@@ -344,7 +344,7 @@ func (w *Waitlist) Notify(ctx context.Context, stop <-chan struct{}) (sent int, 
 
 // notice sends the one mail of a row. Someone waiting for the weekly email
 // gets the normal confirmation link instead: nobody is subscribed without
-// opening it.
+// confirming it.
 func (w *Waitlist) notice(ctx context.Context, r store.WaitlistRow) error {
 	f, ok := FeatureOf(r.Feature)
 	if !ok {

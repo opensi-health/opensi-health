@@ -724,6 +724,12 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		// Signing in stands on its own, signed in or not: it carries
 		// nothing of the visitor's account.
 		p.Auth = true
+	case name == "app_newsletter":
+		// A link of the weekly email has its token in the address, so no
+		// analytics script is loaded: each would send the address on.
+		p.Auth = true
+		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+		data["Contact"] = p.ContactEmail
 	case p.Viewer.SignedIn && adminSections[name] != "" && p.Viewer.Admin:
 		p.Section = adminSections[name]
 	case p.Viewer.SignedIn:
@@ -863,6 +869,7 @@ func PageName(template string) string { return pageNames[template] }
 var pageDescs = map[string]string{
 	"app_signin":      "Sign in to OpenSI Health to choose the Super Intelligence services you get alerts for.",
 	"app_signin_sent": "We emailed you a sign-in link for OpenSI Health.",
+	"app_newsletter":  "Confirm or stop the OpenSI Health weekly email.",
 	"app_dashboard":   "Your OpenSI Health alerts, channels, API keys, checks of your own calls and plan.",
 }
 
@@ -877,5 +884,6 @@ var adminSections = map[string]string{
 var pageNames = map[string]string{
 	"app_signin":      "Sign in",
 	"app_signin_sent": "Check your inbox",
+	"app_newsletter":  "Weekly email",
 	"app_dashboard":   "Dashboard",
 }

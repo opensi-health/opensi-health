@@ -88,7 +88,7 @@ func newsletterConfirmMail(to, link string) Message {
 			"\n\n" + weeklyLive + " Every one has an unsubscribe link." +
 			"\n\nIf you did not ask for it, ignore this email and you will hear nothing more.\n",
 		HTML: mailtpl.Part(mailtpl.Email{
-			Preheader: "One click to start the weekly digest of Super Intelligence service reliability.",
+			Preheader: "Confirm to start the weekly digest of Super Intelligence service reliability.",
 			Heading:   "Confirm your weekly digest",
 			Lead: []string{
 				"Confirm that you want the weekly digest of Super Intelligence service reliability.",

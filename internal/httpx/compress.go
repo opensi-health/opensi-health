@@ -45,8 +45,8 @@ func compressible(ct string) bool {
 var gzipPool = sync.Pool{New: func() any { w, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed); return w }}
 
 // Compress gzips a response when the client asked for it, the body is worth
-// it and the type is text. It is the outermost middleware, so everything
-// below it writes plain bytes and knows nothing about this.
+// it and the type is text. It goes outside every middleware that writes a
+// page, so everything below it writes plain bytes and knows nothing about this.
 func Compress() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
