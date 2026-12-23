@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -120,16 +121,30 @@ func TestErrorsPageNeedsASourceAndOneAddress(t *testing.T) {
 	s := w.Engine.Snapshot().Public()
 
 	for _, v := range s.Services {
-		has := false
+		has := slices.Contains(w.errorPaths(s), "/errors/"+v.Def.Slug)
+		if want := present(v) && !noSource(v); has != want {
+			t.Errorf("%s: has an errors page = %v, want %v", v.Def.Slug, has, want)
+		}
+	}
 
-		for _, p := range w.errorPaths(s) {
-			has = has || p == "/errors/"+v.Def.Slug
+	// Every errors page says the same as the sitemap about search engines:
+	// offered when it quotes the provider's own names, noindex when not.
+	listed, seen := w.SitemapPaths(s), map[bool]int{}
+
+	for _, path := range w.errorPaths(s) {
+		_, own := ownErrors[strings.TrimPrefix(path, "/errors/")]
+		res := fetch(t, w, path)
+		noindex := strings.Contains(res.body, `<meta name="robots" content="noindex">`)
+
+		if in := slices.Contains(listed, path); res.code != 200 || in != own || noindex == own {
+			t.Errorf("%s: %d, own names %t, noindex %t, in the sitemap %t", path, res.code, own, noindex, in)
 		}
 
-		_, own := ownErrors[v.Def.Slug]
-		if want := own && present(v) && !noSource(v); has != want {
-			t.Errorf("%s: errors page listed = %v, want %v", v.Def.Slug, has, want)
-		}
+		seen[own]++
+	}
+
+	if seen[true] == 0 || seen[false] == 0 {
+		t.Errorf("the fixture does not show both kinds of errors page: %v", seen)
 	}
 
 	if got := do(t, w.errorsPage, in{path: map[string]string{"slug": "no-such-service"}}); got.code != 404 {

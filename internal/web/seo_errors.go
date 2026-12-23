@@ -76,9 +76,7 @@ func (w *Web) errorPaths(s *engine.Snapshot) []string {
 	var out []string
 
 	for _, v := range s.Services {
-		// The standard meanings are the same on every page: a page is
-		// offered to a search engine when it says something of its own.
-		if _, own := ownErrors[v.Def.Slug]; own && errorsOf(v) {
+		if errorsOf(v) {
 			out = append(out, "/errors/"+v.Def.Slug)
 		}
 	}
