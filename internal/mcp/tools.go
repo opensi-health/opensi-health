@@ -193,8 +193,10 @@ type ServiceOut struct {
 	// LongRunning is the open long-running regional event: not counted in
 	// Status.
 	LongRunning *IncidentOut `json:"long_running_event,omitempty"`
-	URL         string       `json:"url"`
-	Sample      bool         `json:"sample_data,omitempty"`
+	// LongRunningAll is the open ones we follow when there is more than one.
+	LongRunningAll []IncidentOut `json:"long_running_events,omitempty"`
+	URL            string        `json:"url"`
+	Sample         bool          `json:"sample_data,omitempty"`
 }
 
 // IncidentOut is an incident as the tools return it.
@@ -280,6 +282,12 @@ func (s *Server) serviceOut(snap *engine.Snapshot, v *engine.Service, asked stri
 
 	if v.LongRunning != nil {
 		out.LongRunning = ptr(s.incidentOut(snap, v.LongRunning, now))
+	}
+
+	if len(v.LongEvents) > 1 {
+		for _, inc := range v.LongEvents {
+			out.LongRunningAll = append(out.LongRunningAll, s.incidentOut(snap, inc, now))
+		}
 	}
 
 	if !full {
@@ -517,10 +525,16 @@ func (s *Server) getStatus(raw json.RawMessage) toolResult {
 		b.WriteString("\nOpen incident: " + o.Open.Summary + " " + o.Open.URL + "\n")
 	}
 
-	if l := v.LongRunning; l != nil {
-		title := v.LongRunningMsg
+	events := v.LongEvents
+	if len(events) == 0 && v.LongRunning != nil {
+		events = []*incident.Incident{v.LongRunning}
+	}
+
+	// Each long-running event by its own title and start.
+	for _, l := range events {
+		title := l.Detail.OfficialTitle
 		if title == "" {
-			title = l.Detail.OfficialTitle
+			title = v.LongRunningMsg
 		}
 
 		since := "already open when we started watching on " + l.StartedAt.UTC().Format("2006-01-02")
@@ -528,7 +542,7 @@ func (s *Server) getStatus(raw json.RawMessage) toolResult {
 			since = "open since " + at.UTC().Format("2006-01-02")
 		}
 
-		fmt.Fprintf(&b, "\nLong-running regional event, not counted as down: %s, %s. %s\n", title, since, o.LongRunning.URL)
+		fmt.Fprintf(&b, "\nLong-running regional event, not counted as down: %s, %s. %s\n", title, since, s.incidentOut(snap, l, now).URL)
 	}
 
 	b.WriteString("\nPage: " + o.URL + "\n")
@@ -653,6 +667,10 @@ func (s *Server) getIncidents(raw json.RawMessage) toolResult {
 	head := fmt.Sprintf("%s of %s since %s%s.", web.Count(len(list), "incident", "incidents"), whose, since.Format("2006-01-02 15:04 UTC"), note)
 	if len(list) == 0 {
 		head = fmt.Sprintf("No incidents of %s since %s%s.", whose, since.Format("2006-01-02 15:04 UTC"), note)
+
+		if v := snap.Service(only); v != nil && web.Blind(v) {
+			head = web.BlindNote(v)
+		}
 	}
 
 	return text(head+"\n\n"+b.String(), map[string]any{"since": since, "incidents": list})

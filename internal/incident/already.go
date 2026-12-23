@@ -27,7 +27,7 @@ func alreadyLines(inc *Incident) []Entry {
 		text += ": “" + inc.Detail.OfficialTitle + "”"
 	}
 
-	text += ". We show it as " + inc.Severity.Label() + "."
+	text += ". " + inc.ShownLine()
 
 	out := []Entry{{At: inc.StartedAt, Text: text, Tone: ToneOfficial}}
 

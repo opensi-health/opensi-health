@@ -26,7 +26,10 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 		page = inc.Detail.PageOwner + "’s status page"
 	}
 
-	v.Head = page + " reports a problem. We show it as " + inc.Current.Label()
+	// The incident's own sentence, without the stop the alert adds.
+	shown := strings.TrimSuffix(inc.ShownLine(), ".")
+
+	v.Head = page + " reports a problem. " + shown
 	if !inc.Current.Bad() {
 		v.Head = page + " reports no problem"
 		if inc.Current != status.Operational {
@@ -35,7 +38,7 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 	}
 
 	if reopened && inc.Current.Bad() {
-		v.Head = page + " lists the incident as open again. We show it as " + inc.Current.Label()
+		v.Head = page + " lists the incident as open again. " + shown
 	}
 
 	v.NowHead, v.Changed = v.Head, v.Head+"."

@@ -93,6 +93,12 @@ type Service struct {
 	// Since is the first moment we read this service; zero when we never
 	// have. Nothing before it is known to us.
 	Since time.Time
+	// CallsUnpaid is set while the daily budget does not hold a day of the
+	// model calls (BudgetHolds): no page then says how often one is made.
+	CallsUnpaid bool
+	// LongEvents is every open long-running regional event, each with its
+	// own title and start; LongRunning is the one of them that began first.
+	LongEvents []*incident.Incident
 	// LongRunningMsg is the official page's live title of its long-running
 	// regional events, "" when it holds none.
 	LongRunningMsg string

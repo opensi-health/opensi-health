@@ -28,7 +28,7 @@ func TestI108AnAlertFromAPageSaysWhatThePageDoes(t *testing.T) {
 		kind           incident.EventKind
 		duration, want string
 	}{
-		{incident.Opened, "", "OpenAI’s status page reports a problem. We show it as Major outage."},
+		{incident.Opened, "", "OpenAI’s status page reports a problem. We show it as major outage."},
 		{incident.Resolved, "posted", "OpenAI’s status page says the incident is resolved."},
 		{incident.Resolved, "read", "OpenAI’s status page no longer lists the incident as open."},
 	} {

@@ -155,11 +155,11 @@ func TestTheWordsSayWhatHappens(t *testing.T) {
 	}
 }
 
-// A model called once a day is one test call a day, not "real API calls".
-func TestADailyCallIsCalledOneTestCall(t *testing.T) {
+// A model called once a day is one model call every 24 h, not "real API calls".
+func TestADailyCallIsCalledByItsInterval(t *testing.T) {
 	w, _ := siteFrom(t, fixture{shipped: true})
 
-	if got := dailyCalls(w.Engine.Snapshot().Service("anthropic")); got != "one test call a day" {
+	if got := dailyCalls(w.Engine.Snapshot().Service("anthropic")); got != "one model call every 24 h" {
 		t.Errorf("anthropic: %q", got)
 	}
 }

@@ -35,6 +35,28 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - The impact API gives `can_use_only` and `note` on a link that has them, and
   `/api/v1/services/{slug}` gives `can_use_only` too.
 
+### Fixed
+
+- **A total outage alerts on a busy status page too.** When a Better Stack page
+  says it is down and every part it monitors is down, the open report of that
+  downtime counts as a major outage. It opens as one at the second reading that
+  shows it, even after many small incidents that hour.
+- **A month's list of days says what it holds.** It is headed "Days with a
+  problem": every such day is listed, and it can read 100.00% of calls.
+- **One sentence for how bad an incident is.** "We show it as major outage.",
+  "We show it as degraded now, major outage at its worst.", or "The provider
+  marks it minor; we show it as degraded." A list reads "Minor (provider's
+  mark)".
+- **An end we worked out is called our own reading**, and nothing is said of
+  what the official page gave.
+- **The test call's interval is said the same everywhere** ("one model call
+  every 24 h").
+- **A page that monitors nothing is not read as a clean record.** Such a
+  service is not said to have had no incident.
+- **Each long-running event keeps its own title and start.** Two events on one
+  page are two incidents. The API and MCP add `long_running_events` when more than
+  one is open.
+
 ## v0.1.12 (2026-12-23)
 
 ### Changed

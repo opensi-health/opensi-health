@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -146,17 +147,24 @@ func parseAWSHealth(body []byte, now time.Time) (probe.OfficialState, error) {
 	var notices []probe.Notice
 
 	for _, e := range current {
-		state, title, started := awsSummary([]awsEvent{e})
-		status := strconv.Itoa(int(*e.Status))
-		notices = append(notices, probe.Notice{
-			ID: e.id(), Title: title, Name: strings.TrimSpace(e.Summary), Started: started, Impact: markOf(status), State: state,
-		})
+		notices = append(notices, e.notice())
 	}
 
 	out.Listed, out.Notices, out.Ended = true, probe.PackNotices(notices), probe.PackEnded(ended)
 
 	if len(long) > 0 {
-		out.LongState, out.LongTitle, out.LongStarted = awsSummary(long)
+		slices.SortStableFunc(long, func(a, b awsEvent) int { return a.started().Compare(b.started()) })
+
+		each := make([]probe.Notice, 0, len(long))
+
+		for _, e := range long {
+			n := e.notice()
+			n.Region = e.Region
+			each = append(each, n)
+		}
+
+		out.LongState, _, _ = awsSummary(long)
+		out.LongTitle, out.LongStarted, out.LongNotices = each[0].Title, each[0].Started, probe.PackNotices(each)
 		out.LongRegions = longRegions(places)
 
 		if len(current) == 0 {
@@ -165,6 +173,17 @@ func parseAWSHealth(body []byte, now time.Time) (probe.OfficialState, error) {
 	}
 
 	return out, nil
+}
+
+// notice is the event as one incident of the page: its own title and start.
+// AWS gives the start in seconds since 1970, which is UTC.
+func (e awsEvent) notice() probe.Notice {
+	state, title, started := awsSummary([]awsEvent{e})
+
+	return probe.Notice{
+		ID: e.id(), Title: title, Name: strings.TrimSpace(e.Summary), Started: started,
+		Impact: markOf(strconv.Itoa(int(*e.Status))), State: state,
+	}
 }
 
 // id is AWS's id of the event, or else one made of what stays the same
