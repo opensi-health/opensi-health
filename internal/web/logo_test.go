@@ -44,7 +44,7 @@ func TestTheLogoIsNeverALiveReading(t *testing.T) {
 			t.Errorf("%s: want the mark in the colour of the text, with the name beside it: %s", name, link)
 		}
 
-		for _, live := range []string{"breathe", "animat", "dot-", "bar-", "pill", "bg-accent", "text-sub", "style="} {
+		for _, live := range []string{"breathe", "animat", "dot-", "bar-", "pill", "bg-accent", "text-sub", "style=", "var("} {
 			if strings.Contains(link, live) {
 				t.Errorf("%s: the logo holds %q, which moves or colours it", name, live)
 			}
@@ -57,7 +57,9 @@ func TestTheLogoIsNeverALiveReading(t *testing.T) {
 	}
 
 	for _, rule := range regexp.MustCompile(`[^{}]*\.(?:brand|logo-mark)\b[^{}]*\{[^{}]*\}`).FindAllString(string(css), -1) {
-		if regexp.MustCompile(`animation|transition|fill|--accent|--ok|--deg|--maj`).MatchString(rule) {
+		// Spelt with [o]: Tailwind reads this file for class names too, and the
+		// bare word would add a rule to app.css.
+		if regexp.MustCompile(`animation|transiti[o]n|fill|--accent|--ok|--deg|--maj`).MatchString(rule) {
 			t.Errorf("dash.css moves or colours the logo: %s", strings.TrimSpace(rule))
 		}
 	}

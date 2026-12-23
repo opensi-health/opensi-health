@@ -13,7 +13,7 @@
   --deg-bg: #F6EAD2; --deg: #7A4F0A; --maj-bg: #F5DADA; --maj: #7F2323;
   --r: 8px; --rc: 12px;
   /* The colours below change with the theme; nothing else needs to. */
-  --hover: #E7EEEB; --thead: #FBFCFC; --sel: #F7FBF9; --av2: #DCE6E2; --brand-ring: #CFE3DC; --deg-line: #EBD6AE;
+  --hover: #E7EEEB; --thead: #FBFCFC; --sel: #F7FBF9; --av2: #DCE6E2; --deg-line: #EBD6AE;
   --pbg: #17262A; --pfg: #FFFFFF; --phover: #26383C; --on-accent: #FFFFFF; --bd-danger: #E9C4C4;
   --code-bg: #17262A; --code-fg: #CFE3DC; --code-bt: #2F4E47; --code-text: #E8F0ED;
   --ring: rgba(47, 107, 94, .18); --maj-ring: rgba(127, 35, 35, .16); --scrim: rgba(23, 38, 42, .32);
@@ -445,7 +445,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
     --side: #111A1C; --bg: #0E1618; --card: #162124; --line: #243336; --line2: #344649; --ink: #E3EBE9; --ink2: #C6D3D0; --sub: #9BAEAA; --faint: #81938F;
     --accent: #6DB6A2; --accent-d: #8FCDBC; --tint: #1C332D; --ground: #1A2629;
     --deg-bg: #3A2D12; --deg: #F0C674; --maj-bg: #3E1E1E; --maj: #F2A5A5;
-    --hover: #1E2C2F; --thead: #192528; --sel: #182C27; --av2: #2A3A3D; --brand-ring: #1C3A32; --deg-line: #4E3D18;
+    --hover: #1E2C2F; --thead: #192528; --sel: #182C27; --av2: #2A3A3D; --deg-line: #4E3D18;
     --pbg: #E3EBE9; --pfg: #0E1618; --phover: #C6D3D0; --on-accent: #0E1618; --bd-danger: #5C2C2C;
     --code-bg: #0A1113; --code-fg: #CFE3DC; --code-bt: #24403A;
     --ring: rgba(109, 182, 162, .28); --maj-ring: rgba(242, 165, 165, .22); --scrim: rgba(0, 0, 0, .55);

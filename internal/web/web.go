@@ -665,8 +665,9 @@ func (w *Web) fail(ctx *gofr.Context, err error) (any, error) {
 
 // unrouted is the path parameter of the catch-all: every path except the ones
 // GoFr answers itself, which it registers after ours and so behind this one:
-// everything under /.well-known. /favicon.ico has a route of its own. The router's
-// regexp has no "not", so the pattern lists every way of not being them.
+// everything under /.well-known. /favicon.ico has a route of its own, and the
+// pattern leaves it out as well. The router's regexp has no "not", so the
+// pattern lists every way of not being that word.
 var unrouted = func() string {
 	const word = "favicon.ico"
 
