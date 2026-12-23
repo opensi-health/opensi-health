@@ -314,7 +314,9 @@ func TestToolsDirectoryFilter(t *testing.T) {
 		fatalf(t, "/tools: %v tiles hold %v services, want one service on each tile", all, services)
 	}
 
-	chips := p.str(`[...document.querySelectorAll("#directory .tabs .tab")].map(a => a.getAttribute("href")).join(" ")`)
+	// At 1280 the categories are the side menu; the chips are for a narrower
+	// screen (smoke/mobile_test.go walks the page there).
+	chips := p.str(`[...document.querySelectorAll("#directory .side a")].map(a => a.getAttribute("href")).join(" ")`)
 	hrefs := strings.Fields(chips)
 
 	if len(hrefs) < 3 || hrefs[0] != "/tools" {
@@ -325,12 +327,12 @@ func TestToolsDirectoryFilter(t *testing.T) {
 
 	for _, href := range hrefs[1:] {
 		where := "/tools chip " + href
-		label := p.str(`document.querySelector('#directory .tab[href="` + href + `"]').firstChild.textContent.trim()`)
+		label := p.str(`document.querySelector('#directory .side a[href="` + href + `"]').firstChild.textContent.trim()`)
 
 		p.goTo("/tools")
-		p.see(where, p.clickThrough(where, `#directory .tab[href="`+href+`"]`), 200, "")
+		p.see(where, p.clickThrough(where, `#directory .side a[href="`+href+`"]`), 200, "")
 
-		if got := p.str(`document.querySelector('#directory .tab[aria-current="true"]').getAttribute("href")`); got != href || p.location() != href {
+		if got := p.str(`document.querySelector('#directory .side a[aria-current="page"]').getAttribute("href")`); got != href || p.location() != href {
 			failf(t, "%s: landed on %s, with the tab of %s marked", where, p.location(), got)
 		}
 
@@ -388,7 +390,7 @@ func TestToolsDirectoryFilter(t *testing.T) {
 		failf(t, "/tools: All holds %v rows, the categories hold %v services", all, total)
 	}
 
-	p.see("/tools tab All", p.clickThrough("/tools tab All", `#directory .tab[href="/tools"]`), 200, "")
+	p.see("/tools tab All", p.clickThrough("/tools tab All", `#directory .side a[href="/tools"]`), 200, "")
 
 	if listed := p.num(`[...document.querySelectorAll("#directory #live section[id^='cat-']")].length`); listed < 3 {
 		failf(t, "/tools: %v category sections: All does not group them", listed)
@@ -1282,14 +1284,14 @@ func TestDisclosures(t *testing.T) {
 	for _, path := range []string{"/", "/pricing", "/is-" + s.slug + "-down"} {
 		p.goTo(path)
 
-		n := int(p.num(`document.querySelectorAll("main details, #faq details").length`))
+		n := int(p.num(`document.querySelectorAll(".faq details").length`))
 		if n == 0 {
 			failf(t, "%s: no FAQ rows", path)
 
 			continue
 		}
 
-		p.run("mark", waitFor, chromedp.Evaluate[chromedp.Void](`document.querySelectorAll("main details, #faq details").forEach(function (d, i) { d.id = "smoke-faq-" + i; })`))
+		p.run("mark", waitFor, chromedp.Evaluate[chromedp.Void](`document.querySelectorAll(".faq details").forEach(function (d, i) { d.id = "smoke-faq-" + i; })`))
 
 		for _, i := range []int{0, n - 1} {
 			where := fmt.Sprintf("%s FAQ row %d", path, i+1)

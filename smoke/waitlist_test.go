@@ -70,9 +70,8 @@ func TestComingSoon(t *testing.T) {
 	p := open(t)
 
 	// --- the header: the alerts waitlist and Pricing, and no Sign in -------------------
-	// The button says "Alerts waitlist"; below 900px the menu's last
-	// link, "Alerts waitlist", stands in for it. Nothing says "Get alerts",
-	// since alerts cannot be had yet.
+	// The button says "Alerts waitlist" and stays in the header at every width.
+	// Nothing says "Get alerts", since alerts cannot be had yet.
 	p.see("/", p.goTo("/"), 200, "")
 
 	nav := p.str(`[...document.querySelectorAll("header a")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
@@ -80,11 +79,15 @@ func TestComingSoon(t *testing.T) {
 		failf(t, "/ header: %q offers alerts that cannot be had yet", nav)
 	}
 
-	if got := p.str(`[...document.querySelectorAll('nav[aria-label="Main"] a')].map(a => a.textContent.trim()).pop()`); got != "Alerts waitlist" {
-		failf(t, "/ header: the menu's last link is %q, want \"Alerts waitlist\"", got)
+	for width, tab := range map[string]*tab{"1280": p, "390": open(t, phone())} {
+		tab.goTo("/")
+
+		if !tab.is(`[...document.querySelectorAll("header a[data-alerts]")].some(a => a.checkVisibility() && a.textContent.trim() === "Alerts waitlist")`) {
+			failf(t, "/ header at %s: no \"Alerts waitlist\" button shows", width)
+		}
 	}
 
-	for _, want := range []string{"Join alerts waitlist=/#hero-alerts", "Alerts waitlist=/#hero-alerts", "Pricing=/pricing"} {
+	for _, want := range []string{"Alerts waitlist=/#hero-alerts", "Pricing=/pricing"} {
 		if !strings.Contains(nav, want) {
 			failf(t, "/ header: %q, want it to carry %q", nav, want)
 		}
@@ -575,8 +578,8 @@ func TestComingSoon(t *testing.T) {
 		t.Logf("/ at 390, coming soon: %s ends at %vpx of %vpx", name, got, phoneFold)
 	}
 
-	if got := m.top("#board h2"); got < 0 || got > 1700 {
-		failf(t, "/ at 390: \"What has a problem right now\" starts at %vpx, want within 1700px", got)
+	if got := m.top("#board h2"); got < 0 || got > 1250 {
+		failf(t, "/ at 390: \"What has a problem right now\" starts at %vpx, want within 1250px", got)
 	}
 
 	// The answer is as high as the form it replaces, on a phone too: what

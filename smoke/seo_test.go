@@ -268,7 +268,7 @@ func TestFamilyPages(t *testing.T) {
 		status := "/status/" + s.slug
 
 		hop(status, "chip latency", `main a[href="`+f.latency+`"]`, "latency and performance")
-		hop(status, "chip alternatives", `main a.tab[href="`+f.alternatives+`"]`, "alternatives")
+		hop(status, "chip alternatives", `main .ways a[href="`+f.alternatives+`"]`, "alternatives")
 		hop(status, "uptime by month", `main a.tab[href="`+f.uptime+`"]`, "uptime, ")
 		hop(f.latency, "back to status", `main a.tab[href="`+status+`"]`, "")
 		hop(f.alternatives, "side by side", `main a[href^="/compare/"]`, " vs ")

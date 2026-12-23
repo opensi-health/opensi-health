@@ -22,6 +22,15 @@
     if (d) { d.open = false; d.querySelector('summary').focus(); }
   });
 
+  /* The answer to an alerts form takes less room than the form did: its box
+     keeps its height, so nothing under it moves. */
+  document.addEventListener('htmx:beforeSwap', function (e) {
+    var f = e.detail && e.detail.target;
+    if (!f || !f.matches || !f.matches('.grow-form > form')) return;
+    var box = f.closest('.service-alerts, #hero-alerts') || f.parentNode;
+    box.style.minHeight = box.getBoundingClientRect().height + 'px';
+  });
+
   /* Theme: the device's, or the one picked here. theme.js sets it before the page draws. */
   function show() {
     var t = root.getAttribute('data-theme') || 'auto';

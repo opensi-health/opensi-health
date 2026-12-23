@@ -31,9 +31,10 @@
 {{with $d.Long}}{{template "look-long" .}}{{end}}
 {{template "look-named-lines" $d.RunsOn}}
 
+</section>
+
 {{/* Alerts are coming soon: the address is taken here, for this service. */}}
 {{if not ($.Can "alerts")}}{{template "look-service-alerts" dict "V" $v "Source" (print "/status/" $v.Def.Slug)}}{{end}}
-</section>
 
 {{/* Key numbers are figures of model calls. A figure of checks that the
      API server answers is not uptime and is no headline: it is one line

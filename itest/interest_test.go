@@ -62,7 +62,7 @@ func (p *proc) watched() (heading string, slugs []string) {
 		page = page[:end]
 	}
 
-	if m := regexp.MustCompile(`<h3[^>]*>([^<]*)</h3>`).FindStringSubmatch(page); m != nil {
+	if m := regexp.MustCompile(`<h[23][^>]*>([^<]*)</h[23]>`).FindStringSubmatch(page); m != nil {
 		heading = m[1]
 	}
 

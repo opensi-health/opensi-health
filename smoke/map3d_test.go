@@ -62,9 +62,19 @@ func TestMap3D(t *testing.T) {
 				failf(t, "%s: the canvas is blank: %v colours", at, p.num(colours3D))
 			}
 
-			// The canvas takes the dark view's colours, not those of the lists.
-			if got := p.str(o3d + `.o3d.scene.theme.text + " " + ` + o3d + `.o3d.scene.theme.text2`); got != "#f1f8f5 #b9cbc6" {
-				failf(t, "%s: the names on the canvas are %s", at, got)
+			// The canvas takes the view's own colours, not those of the lists, in
+			// the theme of the page: light first, as this browser is, then dark.
+			names := o3d + `.o3d.scene.theme.text + " " + ` + o3d + `.o3d.scene.theme.text2`
+			if got := p.str(names); got != "#17262a #4d5f5c" {
+				failf(t, "%s: in the light theme the names on the canvas are %s", at, got)
+			}
+
+			p.run(at+": a dark device", waitFor, command(emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
+				Features: []*emulation.MediaFeature{{Name: "prefers-color-scheme", Value: "dark"}},
+			}))
+
+			if !p.soon(names+` === "#f1f8f5 #b9cbc6"`, 5*time.Second) {
+				failf(t, "%s: the names on the canvas are %s", at, p.str(names))
 			}
 
 			// A provider's page opens on its provider.

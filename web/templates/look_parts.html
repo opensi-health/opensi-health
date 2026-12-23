@@ -29,7 +29,7 @@
 {{/* One service in a list. . is a tile. The whole row is the link. The tags
      say where its status comes from, each in words for a screen reader. */}}
 {{define "row-svc"}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="row svc">{{template "mark" dict "D" .V.Def "Size" ""}}
-<span class="t"><b>{{.Name}}</b>{{with .V.Open}}<small class="bad {{sk .Current}}">{{or .Detail.OfficialTitle .Current.Label}}</small>{{else}}<small>{{.V.Def.Category.Label}} · {{.V.Def.Product}}</small>{{end}}{{if .V.LongRunning}}{{with .Note}}<small>{{.}}</small>{{end}}{{end}}</span>
+<span class="t"><b>{{.Name}}</b>{{with .V.Open}}<small class="bad {{sk .Current}}">{{or .Detail.OfficialTitle .Current.Label}}</small>{{else}}<small>{{.V.Def.Category.Label}}</small>{{end}}{{if .V.LongRunning}}{{with .Note}}<small>{{.}}</small>{{end}}{{end}}</span>
 <span class="s">{{template "st" .Status}}{{template "look-tags" .V}}</span>
 {{if .V.Days}}{{stripSVG .V.Days 30}}{{else}}<span class="strip"></span>{{end}}{{icon "next"}}</a>{{end}}
 

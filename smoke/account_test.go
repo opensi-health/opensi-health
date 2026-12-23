@@ -1091,6 +1091,8 @@ func TestAdmin(t *testing.T) {
 
 	p.see("sidebar link Operations", p.clickThrough("sidebar link Operations", `.side a[href="/admin"]`), 200, "Operations")
 	p.goTo("/")
+	// Signed in, Admin and Sign out are in the header's "More" menu.
+	p.click("header More", `header details.more summary`)
 	p.see("header link Admin", p.clickThrough("header link Admin", `header a[href="/admin"]`), 200, "Operations")
 
 	for path, wants := range map[string][]string{
@@ -1167,6 +1169,11 @@ func TestSignOut(t *testing.T) {
 		}
 
 		p.goTo(c.from)
+
+		if c.from == "/" { // in the header's "More" menu
+			p.click(where+": More", `header details.more summary`)
+		}
+
 		p.see(where, p.clickThrough(where, c.button), 200, "Is ChatGPT, Claude or Cursor down?")
 
 		p.shot(where + ", signed out")

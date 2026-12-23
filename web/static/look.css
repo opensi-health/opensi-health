@@ -228,8 +228,7 @@ svg.g { color: var(--c); } .st { color: var(--cf); } .st.ok { color: var(--sub);
 
 /* 16. loading, motion */
 .sk { border-radius: 8px; background: var(--none-bg); min-height: 14px; animation: sk 1.4s ease-in-out infinite alternate; } @keyframes sk { to { opacity: .45; } } .live { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); animation: live 2.4s ease-out infinite; } @keyframes live { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); } 70%, to { box-shadow: 0 0 0 9px transparent; } }
-@view-transition { navigation: auto; } ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } @view-transition { navigation: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (max-width: 759px) { .wrap { width: calc(100% - 32px); } main { gap: 44px; padding-block: 20px 56px; } .pad { padding: 18px 16px; } .card:not(.pad):not(.plan) > h2:first-child, .card-h { padding: 18px 16px 0; } h2 { font-size: 22px; } .lead { font-size: 17px; } .find kbd, .save { font-size: 14px; } }
 @media (forced-colors: active) { .strip i, .cells i, .hours i, .key i { forced-color-adjust: none; } }
 /* the 3D view follows the page */
@@ -335,3 +334,25 @@ fieldset { min-width: 0; } legend { padding: 0; } .fields { display: grid; grid-
 
 /* over a tag only the tag speaks */
 .row.svc:has(.tag:hover)::after { display: none; }
+
+/* a full-size target wherever a thumb or a pointer may land */
+.top .btn, .top .menu .btn3, .go, #report .btn3 { min-height: 44px; }
+.tap { display: inline-flex; align-items: center; min-height: 44px; }
+.table .svc-c { margin-block: -8px; } @media (max-width: 759px) { .table .svc-c { margin-block: -12px; } }
+/* on a narrow screen a long link takes a second line, not a wider page */
+@media (max-width: 759px) { .go { white-space: normal; } }
+
+/* The home page: what has a problem comes within the second screen. */
+#quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-block: -4px; padding-block: 4px; } #quick > * { flex: none; }
+@media (min-width: 1000px) { .hero { padding-block: 32px; } .hero > .stack.lg { gap: 20px; } }
+@media (max-width: 759px) {
+  .hero { gap: 16px; } .hero > .stack.lg { gap: 16px; } .hero-intro { font-size: 15px; }
+  .hero .trio { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hero .trio a { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: 8px 6px; }
+  .hero .trio .st { flex-wrap: wrap; gap: 4px; white-space: normal; font-size: 13px; }
+  .hero .wall { gap: 2px 20px; } .hero .wall a { padding-block: 4px; gap: 4px; }
+}
+/* The claim is a block of its own: the line break in the markup, there for a page read without styles, would add an empty line. */
+.hero-title br { display: none; }
+/* the answer to the alerts form is no taller than the form it replaces */
+.service-alerts .grow-form > .notice { padding-block: 2px; }

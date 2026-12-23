@@ -283,7 +283,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 
 	if inc != "" {
 		follow(inc, "breadcrumb", `nav[aria-label="Breadcrumb"] a`, "")
-		follow(inc, "button to the service status", `main section a[href^="/status/"]`, "")
+		follow(inc, "button to the service status", `main aside a[href^="/status/"]`, "")
 		follow(inc, "link Get an alert next time", `main a[href^="/alerts?service="]`, "Get alerts for ")
 	}
 

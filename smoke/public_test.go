@@ -344,7 +344,7 @@ func TestMachineEndpoints(t *testing.T) {
 	// Static files: hashed URLs are cacheable for good.
 	home := get(t, "/").Body
 
-	m := regexp.MustCompile(`href="(/static/app\.css\?v=[0-9a-f]+)"`).FindStringSubmatch(home)
+	m := regexp.MustCompile(`href="(/static/look\.css\?v=[0-9a-f]+)"`).FindStringSubmatch(home)
 	if m == nil {
 		fatalf(t, "/: no hashed stylesheet link")
 	}
