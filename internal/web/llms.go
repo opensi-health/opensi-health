@@ -19,7 +19,9 @@ func (w *Web) indexNowKey(*gofr.Context) (any, error) {
 // a summary in a block quote, then sections of links, each with one line of
 // description). Each service line carries the answer at this moment, so an
 // assistant that reads only this file can still answer, and knows which page
-// holds the detail. It lists what the sitemap lists and nothing else.
+// holds the detail. It names the status page of every service with a source,
+// which may be one the sitemap leaves out (index_rules.go), and of the other
+// pages only those the sitemap lists.
 func (w *Web) llms(ctx *gofr.Context) (any, error) {
 	s := w.Engine.Snapshot().Public()
 

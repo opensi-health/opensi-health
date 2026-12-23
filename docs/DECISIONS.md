@@ -285,5 +285,5 @@ names the page it repeats as its canonical, and is not in the sitemap.
 | `/errors/{slug}` | the slug is in `errorPagesKept` |
 | `/is-{slug}-down` | the name is a product of its own (`also:` in the catalog). For any other the canonical is `/status/{slug}`, which answers the same question |
 | `/status/{slug}` | the service was in the catalog of v0.1.9, or its page holds an incident, a check of ours or a quoted source for what it runs on |
-| `/affected-by/{slug}` | three links (I94), and a notice in our history that names it as the cause |
+| `/affected-by/{slug}` | three links (I94), and an incident we recorded that names it as the cause |
 | `/uptime/{slug}/{month}` | the month has an uptime figure |

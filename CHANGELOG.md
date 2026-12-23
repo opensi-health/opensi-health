@@ -11,8 +11,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 - **Search engines are offered fewer pages that repeat each other.** Outage
   histories with no incident, most error code pages and "What is affected"
-  pages that no company's notice names as a cause now say noindex and are not
-  in the sitemap. So is the status page of a service we add from now on, until
+  pages of a provider that no incident we recorded names as the cause now say
+  noindex and are not in the sitemap. So is the status page of a service we add from now on, until
   it holds an incident, a check of ours or a source we quote. Every one of
   them still answers, and the lists on the site still link to them.
 - **"Is it down?" pages point to the status page** of the same service as the
