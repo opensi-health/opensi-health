@@ -46,7 +46,9 @@ alerts say now goes no further than the source behind it.
 - An incident's text gives the page's headline and our status as they are
   now, and as they last were once it is over.
 - A page that lists many incidents at once can open only 5 of them in a
-  reading and 20 in an hour, the most severe first.
+  reading and 20 in an hour, and hold 20 open, the most severe first. The last
+  5 of each 20 are kept for major outages.
+- An incident that a page lists twice is one incident.
 - **No uptime figure from fewer than 100 calls.** A check that runs once a day
   is called one test call a day.
 - **Search says when we do not track something**, and offers close names only
@@ -86,8 +88,9 @@ alerts say now goes no further than the source behind it.
   status, and we say why.
 - The end of an incident in an RSS feed is the date of the entry that closed
   it.
-- After the upgrade, incidents that a page already listed send no new alert,
-  and are not said to be renamed.
+- After the upgrade, what a page already listed beside an incident we had open
+  sends no new alert unless it is worse, and that incident is not said to be
+  renamed.
 - A model tested once a day has its own page again; the links to it from the
   drift page led nowhere.
 

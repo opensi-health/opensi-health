@@ -45,7 +45,10 @@ type noticeSet struct {
 	// one was taken over: they were open before we followed them one by one,
 	// so they open without an alert.
 	already map[string]bool
-	opened  []time.Time // when the latest ones opened
+	// told is the severity of that stored incident, which was alerted: what
+	// is worse than it alerts too.
+	told   status.Status
+	opened []time.Time // when the latest ones opened
 }
 
 // A page opens at most openPerReading incidents in one reading, and
@@ -55,6 +58,8 @@ const (
 	openPerReading = 5
 	openPerHour    = 20
 	openAtOnce     = 20
+	// keptForMajor of each of the last two are for major outages only.
+	keptForMajor = 5
 )
 
 // pending is a notice seen bad that has not opened yet.
@@ -99,7 +104,7 @@ func (m *Manager) listed(o Observation) bool {
 		set.tracks = append(set.tracks, &t)
 
 		if t.restored && t.open.Detail.OfficialTitle != "" {
-			set.already = map[string]bool{}
+			set.already, set.told = map[string]bool{}, max(t.open.Severity, t.open.Current)
 			for _, n := range o.Notices {
 				set.already[n.ID] = true
 			}
@@ -222,7 +227,7 @@ func (m *Manager) observeNotices(o Observation, now time.Time) []Event {
 		return nil
 	}
 
-	notices := o.Notices
+	notices := oneEach(o.Notices)
 
 	// A problem the page reports with no incident listed: one of no name,
 	// which adopts the first notice the page does list.
@@ -290,7 +295,7 @@ func (m *Manager) observeNotices(o Observation, now time.Time) []Event {
 	slices.SortStableFunc(ready, func(a, b Notice) int { return int(statusOf(b.State)) - int(statusOf(a.State)) })
 
 	for i, n := range ready {
-		if i == openPerReading || !set.room(now) {
+		if i == openPerReading || !set.room(statusOf(n.State) == status.Major, now) {
 			break
 		}
 
@@ -305,10 +310,38 @@ func (m *Manager) observeNotices(o Observation, now time.Time) []Event {
 }
 
 // room reports whether one more incident of the page may open now.
-func (s *noticeSet) room(now time.Time) bool {
+func (s *noticeSet) room(major bool, now time.Time) bool {
 	s.opened = slices.DeleteFunc(s.opened, func(at time.Time) bool { return now.Sub(at) >= time.Hour })
 
-	return len(s.opened) < openPerHour && len(s.tracks) < openAtOnce
+	kept := keptForMajor
+	if major {
+		kept = 0
+	}
+
+	return len(s.opened) < openPerHour-kept && len(s.tracks) < openAtOnce-kept
+}
+
+// oneEach is the list with each id once: of notices that share one, the most
+// severe, in the place of the first.
+func oneEach(list []Notice) []Notice {
+	at := map[string]int{}
+	out := make([]Notice, 0, len(list))
+
+	for _, n := range list {
+		i, ok := at[n.ID]
+
+		switch {
+		case n.ID == "":
+			out = append(out, n)
+		case !ok:
+			at[n.ID] = len(out)
+			out = append(out, n)
+		case statusOf(n.State) > statusOf(out[i].State):
+			out[i] = n
+		}
+	}
+
+	return out
 }
 
 // point is the chart's point of a reading, nil when there is none.
@@ -393,7 +426,7 @@ func (m *Manager) openNotice(set *noticeSet, base *state, p *pending, o Observat
 	ev := m.open(t, o, now)
 	t.open.Detail.VendorID, t.open.Detail.VendorName = n.ID, titled(n.Name)
 	t.open.Detail.Parts = slices.Clone(n.Parts)
-	t.open.Detail.Untold = n.ID != "" && set.already[n.ID]
+	t.open.Detail.Untold = n.ID != "" && set.already[n.ID] && sev <= set.told
 	delete(set.already, n.ID)
 
 	if stretches(t.open, n.Earlier, n.Since) {
@@ -627,7 +660,7 @@ func (m *Manager) gone(set *noticeSet, t *state, o Observation, others bool, pt 
 	set.tracks = slices.DeleteFunc(set.tracks, func(x *state) bool { return x == t })
 
 	inc.Current, inc.Detail.RecoveringSince = status.Operational, time.Time{}
-	inc.Detail.StillBy = stillBy(o, len(set.tracks) > 0)
+	inc.Detail.StillBy = stillBy(o, len(o.Notices) > 0)
 	inc.Detail.StillBad = inc.Detail.StillBy != ""
 
 	text := "Resolved: the official status page has not listed it as open for " + Human(ResolveAfter) + ". The end is our own reading."

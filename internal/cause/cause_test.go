@@ -278,3 +278,42 @@ func TestANameInSmallLettersIsNoMention(t *testing.T) {
 		t.Errorf("the name is a mention: %v", got)
 	}
 }
+
+// A correction takes the cause back only when it is about the cause.
+func TestOnlyACorrectionOfTheCauseTakesItBack(t *testing.T) {
+	m := New(names)
+
+	const blamed = "Errors are due to an AWS outage. "
+
+	for text, back := range map[string]bool{
+		"Our earlier update was incorrect.":                                             true,
+		"Sorry, that was wrong.":                                                        true,
+		"Correction: this was caused by our own deploy.":                                true,
+		"Correction: the outage that started at 14:05 UTC was not caused by AWS.":       true,
+		"Our previous update wrongly blamed an upstream provider.":                      true,
+		"We no longer believe a provider caused this.":                                  true,
+		"The cause turned out to be our own deploy.":                                    true,
+		"We have identified the root cause: a faulty configuration change on our side.": true,
+		"The errors were caused by a change we deployed.":                               true,
+		"Correction: the start time was 14:05 UTC, not 14:15.":                          false,
+		"The previous update listed the wrong region.":                                  false,
+		"Errors have dropped since we deployed a mitigation.":                           false,
+		"Errors caused by the outage have dropped since we deployed a mitigation.":      false,
+		"Correction: the affected regions are us-east-1 and us-east-2.":                 false,
+		"The last update had a wrong link.":                                             false,
+		"We have made a change on our side to route around it.":                         false,
+	} {
+		if got := TakesBack(text) != ""; got != back {
+			t.Errorf("TakesBack(%q) = %v", text, got)
+		}
+
+		if got := m.Find(blamed+text, "").Slug; (got == "") != back {
+			t.Errorf("Find with %q after it = %q", text, got)
+		}
+
+		// Two sentences later as well.
+		if got := m.Find(blamed+"We are looking into it. "+text, "").Slug; (got == "") != back {
+			t.Errorf("Find with %q two sentences later = %q", text, got)
+		}
+	}
+}
