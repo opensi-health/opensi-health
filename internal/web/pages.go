@@ -1417,9 +1417,12 @@ func proAnswer(p *Page, plans []Plan) string {
 	return "Pro is coming soon. Join the waitlist and we’ll tell you when it opens."
 }
 
-// legalUpdated is when the terms and the privacy page last changed. Change
-// it with either page.
-const legalUpdated = "18 December 2026"
+// legalUpdated is when the terms last changed, and privacyUpdated when the
+// privacy page did. Change each with its page.
+const (
+	legalUpdated   = "18 December 2026"
+	privacyUpdated = "23 December 2026"
+)
 
 // pricingDesc is the pricing page's description, so it never says Pro
 // can be bought before it can.
@@ -2298,6 +2301,10 @@ func (w *Web) static_(name string) gofr.Handler {
 				"HostedBy": w.HostedBy, "MailVia": w.MailVia, "Updated": legalUpdated,
 				"Today": w.whatWeDo(p.S), "Calls": calledCount(p.S, b.Cost), "Reached": reachedAny(p.S),
 				"Sold": soldPlans(), "TrialDays": account.TrialDays,
+			}
+
+			if name == "privacy" {
+				p.D.(map[string]any)["Updated"] = privacyUpdated
 			}
 
 			// Where nothing is sold the refund page says so, and a search

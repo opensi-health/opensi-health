@@ -120,9 +120,9 @@ func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
 
 	switch {
 	case len(f.Incidents) == 0 && !measured:
-		e.Lead = append(e.Lead, "Nothing to report this week: we recorded no incident and have no measurement to compare.")
+		e.Lead = append(e.Lead, "Nothing to report this week: we recorded no incident as starting in these days and have no measurement to compare.")
 	case len(f.Incidents) == 0:
-		e.Sections = append(e.Sections, mailtpl.Section{Title: "Incidents", Lines: []string{"None recorded this week."}})
+		e.Sections = append(e.Sections, mailtpl.Section{Title: "Incidents", Lines: []string{"None recorded as starting in these days."}})
 	default:
 		s := mailtpl.Section{Title: "Incidents (" + strconv.Itoa(len(f.Incidents)) + ")"}
 		for _, inc := range f.Incidents {
@@ -146,7 +146,7 @@ func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
 	}
 
 	if len(f.Fastest) > 0 {
-		s := mailtpl.Section{Title: "Fastest APIs (p95 time to first token)"}
+		s := mailtpl.Section{Title: "Fastest APIs when this was written (p95 time to first token)"}
 		for i, x := range f.Fastest {
 			s.Lines = append(s.Lines, strconv.Itoa(i+1)+". "+x.Service+", "+x.Model+": "+x.Text)
 		}

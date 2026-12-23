@@ -379,13 +379,13 @@ func TestI42TheWeeklyEmailSaysHowMuchDataAndNoMore(t *testing.T) {
 	}
 }
 
-// The email shows an incident as its page on the site does: one still open as
-// it is now, one that is over at its worst, and a start of ours as ours.
+// The email shows an incident as its page on the site does: at its worst,
+// open or over, and a start of ours as ours.
 func TestTheWeeklyEmailShowsAnIncidentAsTheSiteDoes(t *testing.T) {
 	start := digestTo.Add(-50 * time.Hour)
 	page := func(id uint64, title string, vendor time.Time, end time.Time) *incident.Incident {
 		return &incident.Incident{ID: id, Service: "acme", ServiceName: "Acme", Severity: status.Major, Current: status.Degraded, StartedAt: start, ResolvedAt: end,
-			Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: title, VendorStarted: vendor, Impact: "minor"}}
+			Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: title, VendorStarted: vendor}}
 	}
 
 	s := &engine.Snapshot{Incidents: []*incident.Incident{
@@ -394,7 +394,7 @@ func TestTheWeeklyEmailShowsAnIncidentAsTheSiteDoes(t *testing.T) {
 	_, body := account.DigestText(digestFacts(s, digestFrom, digestTo, false), "https://health.example")
 
 	for _, want := range []string{
-		`"Open". We show it as degraded. Started `, `"Open, no start". We show it as degraded. Started `, `"Over". We show it as major outage. Started `,
+		`"Open". We show it as major outage. Started `, `"Open, no start". We show it as major outage. Started `, `"Over". We show it as major outage. Started `,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the text lacks %q:\n%s", want, body)
@@ -403,5 +403,49 @@ func TestTheWeeklyEmailShowsAnIncidentAsTheSiteDoes(t *testing.T) {
 
 	if strings.Count(body, "UTC (our first reading of it), still open") != 1 || strings.Count(body, "our first reading") != 1 {
 		t.Errorf("one start is ours:\n%s", body)
+	}
+}
+
+// The word of severity in the email is the one the site's incident list and
+// the incident's page show (Incident.SeverityWord): measured or read from the
+// provider's page, open or over, and recovered to less than its worst or not.
+func TestTheWeeklyEmailUsesTheSitesWordOfSeverity(t *testing.T) {
+	start := digestTo.Add(-50 * time.Hour)
+	bad := []status.Status{status.Degraded, status.Partial, status.Major}
+
+	for _, official := range []bool{false, true} {
+		for _, open := range []bool{false, true} {
+			for _, impact := range []string{"", "minor"} {
+				for _, worst := range bad {
+					for _, current := range bad {
+						if current > worst {
+							continue
+						}
+
+						inc := &incident.Incident{ID: 1, Service: "acme", ServiceName: "Acme", Severity: worst, Current: current, StartedAt: start}
+						if !open {
+							inc.ResolvedAt = start.Add(time.Hour)
+						}
+
+						if official {
+							inc.Detail = incident.Detail{Source: incident.SourceOfficial, VendorStarted: start, Impact: impact}
+						}
+
+						f := digestFacts(&engine.Snapshot{Incidents: []*incident.Incident{inc}}, digestFrom, digestTo, false)
+						word := strings.ToLower(inc.SeverityWord())
+
+						want := "- Acme, " + word + ". "
+						if official {
+							want = "We show it as " + word + ". "
+						}
+
+						if _, body := account.DigestText(f, "https://health.example"); !strings.Contains(body, want) {
+							t.Errorf("official %v, open %v, impact %q, worst %v, now %v: the text lacks %q:\n%s",
+								official, open, impact, worst, current, want, body)
+						}
+					}
+				}
+			}
+		}
 	}
 }

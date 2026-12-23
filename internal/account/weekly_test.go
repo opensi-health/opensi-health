@@ -243,8 +243,64 @@ func TestTheWeeklyEmailKeepsOurLabelApart(t *testing.T) {
 		Official: true, Title: "API errors", EndRead: true})
 
 	want := `- Mistral, reported by the provider's status page: "API errors". We show it as partial outage. ` +
-		`Started 5 Oct 09:00 UTC, lasted 2 h. The end is our own reading: the page gave none.`
+		`Started 5 Oct 09:00 UTC, lasted 2 h. The end is our own reading.`
 	if line != want {
 		t.Errorf("got  %s\nwant %s", line, want)
+	}
+}
+
+// An end of our own reading is not said to be one the page left out: the page
+// may have given an end that we could not take.
+func TestTheWeeklyEmailDoesNotSayThePageGaveNoEnd(t *testing.T) {
+	f := DigestFacts{From: monday.AddDate(0, 0, -7), To: monday, Incidents: []DigestIncident{{
+		Service: "Acme", Severity: "Major outage", Official: true, Started: monday.Add(-50 * time.Hour), Lasted: "1 h", EndRead: true,
+	}}}
+	_, text := DigestText(f, "https://health.example")
+
+	for _, part := range []string{text, DigestHTML(f, "https://health.example", "https://health.example/u")} {
+		if !strings.Contains(part, "The end is our own reading.") || strings.Contains(part, "gave none") {
+			t.Errorf("the end is not said as the site says it:\n%s", part)
+		}
+	}
+}
+
+// The incidents of the email are those that started in its days: one that
+// started earlier may still be open, so a week with none of them is not one
+// with no incident at all.
+func TestTheWeeklyEmailSaysWhichIncidentsItCounts(t *testing.T) {
+	const base = "https://health.example"
+
+	quiet := DigestFacts{From: monday.AddDate(0, 0, -7), To: monday, Services: 1}
+	subject, text := DigestText(quiet, base)
+	page := DigestHTML(quiet, base, base+"/u")
+
+	if !strings.Contains(subject, "no new incidents") {
+		t.Errorf("subject %q", subject)
+	}
+
+	if !strings.Contains(text, "Incidents: none recorded as starting in these days.") || !strings.Contains(page, "None recorded as starting in these days.") {
+		t.Errorf("the quiet week says more than it counted:\n%s\n%s", text, page)
+	}
+
+	empty := DigestFacts{From: monday.AddDate(0, 0, -7), To: monday}
+	_, text = DigestText(empty, base)
+
+	for _, part := range []string{text, DigestHTML(empty, base, base+"/u")} {
+		if !strings.Contains(part, "we recorded no incident as starting in these days") {
+			t.Errorf("the empty week says more than it counted:\n%s", part)
+		}
+	}
+}
+
+// Both parts say that the speed ranking is that of the moment of writing, not
+// of the week.
+func TestBothPartsSayWhenTheRankingWasRead(t *testing.T) {
+	f := DigestFacts{From: monday.AddDate(0, 0, -7), To: monday, Fastest: []DigestFast{{Service: "Groq", Model: "Llama", Text: "180 ms"}}}
+	_, text := DigestText(f, "https://health.example")
+
+	for _, part := range []string{text, DigestHTML(f, "https://health.example", "https://health.example/u")} {
+		if !strings.Contains(part, "Fastest APIs when this was written (p95 time to first token)") {
+			t.Errorf("the ranking is not dated:\n%s", part)
+		}
 	}
 }

@@ -17,8 +17,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
 ### Changed
 
 - The weekly email quotes the provider's page and then says what we show it
-  as: as it is now for one still open, and at its worst for one that is over.
-  A start or an end that the page did not give is called our own reading.
+  as, in the word the list of incidents uses. A start or an end that is our
+  own reading is called that. A week in which no incident started says just
+  that.
 - For those who run their own instance: `/admin/digest` says what became of
   the latest slot, how many tries failed, and why nothing went out. The log
   has one line for a slot with nobody on the list.

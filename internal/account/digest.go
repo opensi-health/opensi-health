@@ -56,11 +56,11 @@ type DigestIncident struct {
 	// zero when it gives none, and Lasted is counted from it.
 	AlreadyOpen bool
 	FirstSeen   time.Time
-	// StartRead is set when the provider's page gave no start, or one after
-	// our own first reading of it: Started is then that reading.
+	// StartRead is set when Started is our own first reading: the provider's
+	// page gave no start we could take, or a later one.
 	StartRead bool
-	// EndRead is set when the provider's page gave no end: the end that
-	// Lasted runs to is our own reading.
+	// EndRead is set when the end that Lasted runs to is our own reading:
+	// the provider's page gave none, or one we could not take.
 	EndRead bool
 }
 
@@ -248,13 +248,13 @@ func DigestText(f DigestFacts, baseURL string) (subject, body string) {
 
 	switch {
 	case len(f.Incidents) == 0 && !measured:
-		b.WriteString("Nothing to report this week: we recorded no incident and have no measurement to compare.\n\n")
+		b.WriteString("Nothing to report this week: we recorded no incident as starting in these days and have no measurement to compare.\n\n")
 
 		subject = "OpenSI Health weekly: nothing to report"
 	case len(f.Incidents) == 0:
-		b.WriteString("Incidents: none recorded this week.\n\n")
+		b.WriteString("Incidents: none recorded as starting in these days.\n\n")
 
-		subject = "OpenSI Health weekly: no incidents"
+		subject = "OpenSI Health weekly: no new incidents"
 	default:
 		b.WriteString("Incidents: " + strconv.Itoa(len(f.Incidents)) + "\n")
 
@@ -362,7 +362,7 @@ func incidentLine(inc DigestIncident) string {
 	default:
 		line += ", lasted " + inc.Lasted + "."
 		if inc.EndRead {
-			line += " The end is our own reading: the page gave none."
+			line += " The end is our own reading."
 		}
 	}
 
