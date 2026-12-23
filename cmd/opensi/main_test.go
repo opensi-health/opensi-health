@@ -976,3 +976,26 @@ func TestLastFlushWaitsForTheStopSignalAndRunsOnce(t *testing.T) {
 func untied(body string) string {
 	return strings.NewReplacer("&nbsp;", " ", " ", " ").Replace(body)
 }
+
+// The minute job that mails starts before boot has read history. A mail built
+// then would call the week empty and be marked as sent.
+func TestMailWaitsForBoot(t *testing.T) {
+	var (
+		ready atomic.Bool
+		ran   int
+		job   = whenBooted(&ready, func(*gofr.Context) { ran++ })
+	)
+
+	job(&gofr.Context{})
+
+	if ran != 0 {
+		t.Fatal("mail ran before boot finished")
+	}
+
+	ready.Store(true)
+	job(&gofr.Context{})
+
+	if ran != 1 {
+		t.Fatalf("mail ran %d times after boot, want 1", ran)
+	}
+}

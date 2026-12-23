@@ -444,14 +444,14 @@ the "You are subscribed" page; the Free plan's feature line ("Weekly digest",
 | | |
 |---|---|
 | Schedule | `WEEKLY_EMAIL_AT`, a weekday and a UTC time, default `Mon 09:00`. A value that does not parse is logged and replaced by the default. |
-| How it runs | From the same minute job. The slot is the latest scheduled instant at or before now; the job works for 24 hours after it, then waits for the next. The week of a send is the ISO week of the slot. |
-| Content | One text per slot, built in memory from the engine snapshot (`digestFacts` in `cmd/opensi`), covering the 7 days before the slot: incidents that started in them, with duration, and the lead over the provider's page where there was one; the lowest and highest measured uptime over those days; the three fastest ranked APIs; drift findings if any. Sample data is never in a mail. A week with nothing says so in one line. |
+| How it runs | From the same minute job, which does nothing until boot has read history. The slot is the latest scheduled instant at or before now; the job works for 24 hours after it, then waits for the next. The week of a send is the ISO week of the slot. |
+| Content | One text per slot, built in memory from the engine snapshot (`digestFacts` in `cmd/opensi`): the incidents that started in the 7 days before the slot, and apart from them those that began earlier and were open in those days, with duration, and the lead over the provider's page where there was one; the lowest and highest measured uptime over the whole UTC days; the three fastest ranked APIs and drift findings, both as at the time of writing. Sample data is never in a mail. A week with nothing says so in one line. |
 | No database read per subscriber | Recipients are read 50 at a time; the text is built once per run. |
 | Recipients | `confirmed_at IS NOT NULL AND unsubscribed_at IS NULL` and no `digest_sends` row for the week. |
 | Unsubscribe | `Newsletter.UnsubscribeURL(email)` in every mail. If it cannot be built the job sends nothing and logs why. |
 | Who is asked | A signed-in person has a switch on Alerts and in Settings, off until they turn it on, and one offer of it on the overview and Alerts until they answer (`users.weekly_asked_at`). Nobody is added by a release or a sign-in. |
 | A week with no mail | The reason is kept in `digest_weeks`, logged once and shown on `/admin/digest`, with the failed tries. |
-| Exactly once | Insert `digest_sends` (claim), send, set `sent_at`. A failed send deletes the claim. A crash leaves the claim: that subscriber is skipped for that week (at most one per running job). |
+| One per week, nearly always | Insert `digest_sends` (claim), send, set `sent_at`. A failed send deletes the claim and is tried again. So a send that fails here after the provider had accepted it (a timeout, a lost answer, a stop in the middle) is sent twice. A crash leaves the claim: that subscriber is skipped for that week (at most one per running job). |
 | Bounds | 200 mails a run, 50 ms apart, so about 12,000 an hour; resumed every minute until the list is done or the 24 hours are over; stops when the process is told to stop. |
 | `Mail` absent, or dev | Nothing is read, claimed or sent. In dev the text is rendered on `/admin/digest` only. |
 | Operator preview | `GET /admin/digest`: the mail as it would be sent, the number of recipients, how many of this week's are sent, and the last send. No send button. |

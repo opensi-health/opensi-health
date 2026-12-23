@@ -174,7 +174,7 @@ func TestDigestFactsAreTheEngines(t *testing.T) {
 	// The text carries those figures.
 	subject, body := account.DigestText(f, "https://health.example")
 
-	for _, want := range []string{"Incidents: 3", "4 services measured", "Lowest: Groq, " + engine.Pct(groqMean), "Highest: Anthropic, 100.00%", "1. Groq, Llama 3.3 70B: 180 ms"} {
+	for _, want := range []string{"Incidents that started in these days: 3", "4 services measured", "Lowest: Groq, " + engine.Pct(groqMean), "Highest: Anthropic, 100.00%", "1. Groq, Llama 3.3 70B: 180 ms"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the text lacks %q:\n%s", want, body)
 		}
@@ -361,7 +361,7 @@ func TestI42TheWeeklyEmailSaysHowMuchDataAndNoMore(t *testing.T) {
 		"mean of the days we have data for",
 		`- Anthropic (Claude Opus 5.5 only), reported by the provider's status page: "Elevated errors on Claude Opus 5.5". We show it as degraded.`,
 		"lasted 40 min (as posted).",
-		"Incidents: 1\n",
+		"Incidents that started in these days: 1\n",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the text lacks %q:\n%s", want, body)
@@ -446,6 +446,88 @@ func TestTheWeeklyEmailUsesTheSitesWordOfSeverity(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// An incident that began before the week and was open in it is listed, apart
+// from those that started in the week, from its true start.
+func TestTheWeeklyEmailListsWhatBeganEarlierAndWasStillOpen(t *testing.T) {
+	inc := func(id uint64, name string, start, end time.Time) *incident.Incident {
+		return &incident.Incident{ID: id, Service: strings.ToLower(name), ServiceName: name, Severity: status.Major, Current: status.Major, StartedAt: start, ResolvedAt: end}
+	}
+	open := inc(1, "Open", digestFrom.Add(-48*time.Hour), time.Time{})
+	ended := inc(2, "Ended", digestFrom.Add(-time.Hour), digestFrom.Add(time.Hour))
+	over := inc(3, "Over", digestFrom.Add(-48*time.Hour), digestFrom.Add(-time.Hour))
+	later := inc(4, "Later", digestTo.Add(time.Minute), time.Time{})
+	recent := inc(5, "Recent", digestFrom.Add(time.Hour), time.Time{})
+	recent.Current, recent.Detail.RecoveringSince = status.Operational, digestTo.Add(-time.Minute)
+	already := inc(6, "Already", digestFrom.Add(time.Hour), time.Time{})
+	already.Detail = incident.Detail{Source: incident.SourceOfficial, AlreadyOpen: true, VendorStarted: digestFrom.AddDate(0, 0, -30)}
+
+	const newHead, oldHead = "Incidents that started in these days: ", "Began earlier: "
+
+	for _, c := range []struct {
+		name, subject string
+		incs          []*incident.Incident
+		want, bad     []string
+	}{
+		{"none", "OpenSI Health weekly: nothing to report", []*incident.Incident{over, later}, []string{"Nothing to report"}, []string{"- Open", "- Over", "- Later"}},
+		{"new", "OpenSI Health weekly: 1 incident", []*incident.Incident{recent},
+			[]string{newHead + "1\n- Recent", "recovering when this was written."}, []string{oldHead, "still open"}},
+		{"older", "OpenSI Health weekly: 3 incidents that began earlier", []*incident.Incident{already, open, ended},
+			[]string{newHead + "none that counts against a service.", oldHead + "3\n", "- Ended, major outage. Started 28 Sep 08:00 UTC, lasted 2 h.",
+				"- Open, major outage. Started 26 Sep 09:00 UTC, still open when this was written.", "- Already, reported"}, []string{"Nothing to report"}},
+		{"both", "OpenSI Health weekly: 1 incident, and 1 that began earlier", []*incident.Incident{recent, open},
+			[]string{newHead + "1\n- Recent", oldHead + "1\n- Open"}, nil},
+	} {
+		f := digestFacts(&engine.Snapshot{Incidents: c.incs}, digestFrom, digestTo, false)
+		subject, body := account.DigestText(f, "https://health.example")
+
+		if subject != c.subject {
+			t.Errorf("%s: subject %q, want %q", c.name, subject, c.subject)
+		}
+
+		for _, w := range c.want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: the text lacks %q:\n%s", c.name, w, body)
+			}
+		}
+
+		for _, w := range c.bad {
+			if strings.Contains(body, w) {
+				t.Errorf("%s: the text says %q:\n%s", c.name, w, body)
+			}
+		}
+
+		page := account.DigestHTML(f, "https://health.example", "https://health.example/u")
+		if strings.Contains(body, oldHead) != strings.Contains(page, "Began earlier (") {
+			t.Errorf("%s: the two parts differ on what began earlier:\n%s", c.name, page)
+		}
+	}
+
+	// One whose start nobody gave, first seen inside the week.
+	unknown := inc(7, "Unknown", digestFrom.Add(time.Hour), time.Time{})
+	unknown.Detail = incident.Detail{Source: incident.SourceOfficial, AlreadyOpen: true}
+	subject, body := account.DigestText(digestFacts(&engine.Snapshot{Incidents: []*incident.Incident{unknown}}, digestFrom, digestTo, false), "https://health.example")
+
+	if subject != "OpenSI Health weekly: 1 incident already open" || !strings.Contains(body, "Began earlier, or before we started watching: 1\n- Unknown") {
+		t.Errorf("subject %q\n%s", subject, body)
+	}
+}
+
+// A simulated instance has nothing real to say: it is marked as sample, so
+// that nothing is mailed, and not reported as a quiet week.
+func TestAWeekOfSampleDataOnlyIsNotAQuietWeek(t *testing.T) {
+	generated := &incident.Incident{ID: 1, Service: "demo", ServiceName: "Demo", Severity: status.Major, StartedAt: digestTo.Add(-time.Hour)}
+	generated.Detail.Sample = true
+
+	for name, s := range map[string]*engine.Snapshot{
+		"with incidents": {Sample: true, Services: []*engine.Service{svc("Demo", true, true, days(1, 1))}, Incidents: []*incident.Incident{generated}},
+		"quiet":          {Sample: true, Services: []*engine.Service{svc("Demo", true, true, days(1, 1))}},
+	} {
+		if f := digestFacts(s, digestFrom, digestTo, false); !f.Sample {
+			t.Errorf("%s: not marked as sample: %+v", name, f)
 		}
 	}
 }

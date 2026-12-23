@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"gofr.dev/pkg/gofr"
@@ -602,6 +603,17 @@ func capabilityLine(c account.Capabilities) string {
 	return "capabilities: " + strings.Join(parts, ", ")
 }
 
+// whenBooted is a cron job that does nothing until ready is set (see
+// dispatch): before boot has read history the snapshot is empty, and a mail
+// built from it would report a week with nothing in it.
+func whenBooted(ready *atomic.Bool, run func(*gofr.Context)) gofr.CronFunc {
+	return func(ctx *gofr.Context) {
+		if ready.Load() {
+			run(ctx)
+		}
+	}
+}
+
 // mail is the minute job that sends on its own: the go-live notice of the
 // waitlist and the weekly email. Both do nothing unless a mail really leaves
 // (account.Capabilities.Delivers), both are bounded per run and resume at the
@@ -657,7 +669,18 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 		inc := s.Incidents[i]
 		// An incident of another product on the provider's page never counts
 		// against the service (I20); the email does not list it as one.
-		if at := inc.CountStart(); at.Before(from) || !at.Before(to) || (inc.Detail.Sample && !sample) || inc.Detail.Other != "" || inc.Detail.LongRunning {
+		if (inc.Detail.Sample && !sample) || inc.Detail.Other != "" || inc.Detail.LongRunning {
+			continue
+		}
+
+		// Every one that was open in the week, by its true start where there
+		// is one.
+		start, known := inc.Began()
+		if !known {
+			start = inc.StartedAt
+		}
+
+		if !start.Before(to) || (!inc.Open() && !inc.ResolvedAt.After(from)) {
 			continue
 		}
 
@@ -666,6 +689,7 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 		line := account.DigestIncident{
 			Service: inc.ServiceName, Severity: inc.SeverityWord(), Started: inc.CountStart(), Open: inc.Open(),
 			Official: inc.FromOfficial(), Model: inc.Detail.Model, ByPage: inc.Detail.ByPage,
+			Recovering: inc.Recovering(), Earlier: !known || start.Before(from),
 		}
 
 		// Already open when we started watching: the start is the provider's.
@@ -694,6 +718,10 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 
 		f.Incidents = append(f.Incidents, line)
 	}
+
+	// On an instance with generated data, finding no incident once that data
+	// is left out is not a quiet week: it is marked, and never mailed.
+	f.Sample = f.Sample || (s.Sample && !sample && len(f.Incidents) == 0)
 
 	firstDay, endDay := from.UTC().Truncate(24*time.Hour), to.UTC().Truncate(24*time.Hour)
 	f.Days = int(endDay.Sub(firstDay) / (24 * time.Hour))

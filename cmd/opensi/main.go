@@ -627,7 +627,7 @@ func serve() {
 	// returns; what is left is taken up after the next start.
 	mailStop, _ := signal.NotifyContext(root, os.Interrupt, syscall.SIGTERM)
 
-	app.AddCronJob("* * * * *", "mail", func(ctx *gofr.Context) { acct.mail(ctx, mailStop.Done()) })
+	app.AddCronJob("* * * * *", "mail", whenBooted(&booted, func(ctx *gofr.Context) { acct.mail(ctx, mailStop.Done()) }))
 
 	// A free team's email alerts go out once a day, in one email per
 	// address, at 07:31 UTC.

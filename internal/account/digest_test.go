@@ -140,7 +140,7 @@ func TestDigestTextStatesTheFacts(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		fmt.Sprintf("Incidents: %d", len(f.Incidents)),
+		fmt.Sprintf("Incidents that started in these days: %d", len(f.Incidents)),
 		fmt.Sprintf("%d services measured", f.Services),
 		"Lowest: " + f.Lowest.Service + ", " + f.Lowest.Text,
 		"Highest: " + f.Highest.Service + ", " + f.Highest.Text,
@@ -622,7 +622,7 @@ func TestAdminDigest(t *testing.T) {
 	}
 
 	member, _ := r.signIn("ada@example.com")
-	if out, err := adminGet(r, r.h.AdminDigest, member, nil); statusOf(err) != http.StatusNotFound || strings.Contains(bodyOf(out), "Incidents: 3") {
+	if out, err := adminGet(r, r.h.AdminDigest, member, nil); statusOf(err) != http.StatusNotFound || strings.Contains(bodyOf(out), "Incidents that started in these days: 3") {
 		t.Fatalf("a member: %v; want the 404 page", err)
 	}
 
@@ -637,7 +637,7 @@ func TestAdminDigest(t *testing.T) {
 	subject, body := DigestText(weekFacts(monday.AddDate(0, 0, -7), monday, true), "https://health.example")
 
 	for _, want := range []string{
-		subject, "Incidents: 3", "Lowest: Groq, 97.21%", "Mon 09:00", "2026-W41",
+		subject, "Incidents that started in these days: 3", "Lowest: Groq, 97.21%", "Mon 09:00", "2026-W41",
 		`<dd id="digest-recipients">3</dd>`, `<dd id="digest-sent">0 of 3</dd>`, `<dd id="digest-last">never</dd>`,
 	} {
 		if !strings.Contains(page, want) {
@@ -677,7 +677,7 @@ func TestAdminDigest(t *testing.T) {
 	cookie, _ := off.signIn("root@example.com")
 
 	out, err = adminGet(off, off.h.AdminDigest, cookie, nil)
-	if err != nil || !strings.Contains(html(t, out), "Nothing is sent") || !strings.Contains(html(t, out), "Incidents: 3") {
+	if err != nil || !strings.Contains(html(t, out), "Nothing is sent") || !strings.Contains(html(t, out), "Incidents that started in these days: 3") {
 		t.Fatalf("without mail: %v", err)
 	}
 }

@@ -224,7 +224,7 @@
 <div class="flex flex-col gap-4.5 rounded-3xl border border-line bg-surface p-8">
 <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2F6B5E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
 <h2 class="title-lg">The weekly email</h2>
-<p class="m-0 text-base leading-relaxed text-ink-3">{{if $.Can "weekly_email"}}Once a week: which providers had problems, and for how long. Unsubscribe any time.{{else}}{{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.{{end}}</p>
+<p class="m-0 text-base leading-relaxed text-ink-3">{{if $.Can "weekly_email"}}Once a week: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them. Unsubscribe any time.{{else}}{{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.{{end}}</p>
 {{if $d.Subscribed}}
 <div class="notice notice-ok" role="status">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F5A40" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>

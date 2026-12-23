@@ -205,7 +205,6 @@ project's features change (the list is also at `Web.CSP`):
 - The flush on shutdown (`lastFlush` in `cmd/opensi`) starts waiting at the first cron tick, so a process stopped within its first minute still loses what it buffered. It also leans on the framework joining running cron jobs before it closes the database; that is how v1.62.0 behaves, not a documented contract.
 - Drift evaluation supports the OpenAI-compatible, Anthropic and Gemini kinds; Bedrock models are not evaluated.
 - No `component:` field on `official:` yet; a shared status page is narrowed with a `#component=` URL fragment.
-- The weekly digest has subscribers and unsubscribe links but no sender job yet.
 - Rollup rows written before 2026-10-05 for a monitor whose key was refused hold only the calls that got no answer ("0 of N"). They are hidden while the key is still refused. Once it works again they count until they age out (minutes after 1 day, hours after 30, days after 90), unless the rows are deleted by hand.
 - A timeout or connection error from our own host is excused only when 4 or more services fail together (`Engine.blind`) or the monitor's key is refused. A single timeout of one check still counts against that service; on a host with a poor uplink that is most of the "errors" shown.
 - An adaptive burst still calls every model of the service once a minute for `calm_after` after each trigger. With a working key and a check that fails every 25 minutes that is 1,440 calls a day per model against 288; only the cost guard bounds it.

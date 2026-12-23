@@ -18,8 +18,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 - The weekly email quotes the provider's page and then says what we show it
   as, in the word the list of incidents uses. A start or an end that is our
-  own reading is called that. A week in which no incident started says just
-  that.
+  own reading is called that. An incident that began before the week and was
+  open in it is listed apart from those that started in it. No mail is sent
+  before the server has read its history after a start.
 - For those who run their own instance: `/admin/digest` says what became of
   the latest slot, how many tries failed, and why nothing went out. The log
   has one line for a slot with nobody on the list.

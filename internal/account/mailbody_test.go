@@ -93,7 +93,7 @@ func TestTheWeeklyEmailCarriesTheWeek(t *testing.T) {
 	page := DigestHTML(weekFacts(monday.AddDate(0, 0, -7), monday, false), "https://health.example", unsub)
 
 	for _, want := range []string{
-		"Incidents (3)", "OpenAI, major outage", "Lowest: Groq, 97.21%", "Fastest APIs", "1. Groq, Llama 3.3 70B: 180 ms",
+		"Incidents that started in these days (3)", "OpenAI, major outage", "Lowest: Groq, 97.21%", "Fastest APIs", "1. Groq, Llama 3.3 70B: 180 ms",
 		"Quality drift", "GPT-4o (OpenAI): score 81, 6 points below", `href="` + unsub + `"`, ">Unsubscribe</a>",
 	} {
 		if !strings.Contains(page, want) {

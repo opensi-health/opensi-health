@@ -360,7 +360,7 @@
 <section class="pane" id="weekly-offer" aria-labelledby="weekly-offer-title">
 <div class="pane-h"><h2 id="weekly-offer-title">Get the weekly email?</h2></div>
 <form class="pane-b pane-row spread" method="post" action="{{.WeeklyPath}}"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<p class="sub">Every {{.WeeklyDay}}, to {{.Session.Email}}: which providers had incidents, and for how long.</p>
+<p class="sub">Every {{.WeeklyDay}}, to {{.Session.Email}}: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them.</p>
 <span class="chips"><button class="bt bt-g" type="submit" name="weekly" value="off">No thanks</button><button class="bt bt-p" type="submit" name="weekly" value="on">Turn on</button></span></form>
 </section>{{end}}{{end}}{{end}}
 
@@ -368,7 +368,7 @@
 <section class="pane" id="weekly" aria-labelledby="weekly-title">
 <div class="pane-h"><h2 id="weekly-title">Weekly email</h2><span class="pill {{if .Weekly.On}}pill-ok{{end}}" id="weekly-state"><i></i>{{if .Weekly.On}}On{{else}}Off{{end}}</span></div>
 <form class="pane-b pane-row spread" method="post" action="{{.WeeklyPath}}"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<p class="sub">Every {{.WeeklyDay}}, to {{.Session.Email}}: which providers had incidents, and for how long.</p>
+<p class="sub">Every {{.WeeklyDay}}, to {{.Session.Email}}: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them.</p>
 {{if .Weekly.On}}<button class="bt bt-s" type="submit" name="weekly" value="off" aria-label="Turn off the weekly email">Turn off</button>{{else}}<button class="bt bt-s" type="submit" name="weekly" value="on" aria-label="Turn on the weekly email">Turn on</button>{{end}}</form>
 </section>{{end}}{{end}}
 

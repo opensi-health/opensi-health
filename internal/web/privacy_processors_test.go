@@ -47,3 +47,12 @@ func TestThePrivacyPageAndTheTermsAreDatedApart(t *testing.T) {
 		}
 	}
 }
+
+// The sentence about the weekly email names what the email carries.
+func TestTheHomePageSaysWhatTheWeeklyEmailCarries(t *testing.T) {
+	w, _ := site(t)
+	want := "Once a week: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them."
+	if body := squeeze(with(t, w, capsMail, w.home, nil)); !strings.Contains(body, want) {
+		t.Error("the home page does not say what the weekly email carries")
+	}
+}

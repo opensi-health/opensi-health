@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/opensi-health/opensi-health/internal/store"
 )
 
 // weekly posts the switch of the weekly email from a page of the dashboard.
@@ -237,10 +239,10 @@ func TestI110TheDaysEmailLimitIsNoted(t *testing.T) {
 }
 
 // An incident from a provider's page is told in its words, our label is ours,
-// and an end the page did not give is called our own reading.
+// and an end of our own reading is called that.
 func TestTheWeeklyEmailKeepsOurLabelApart(t *testing.T) {
 	line := incidentLine(DigestIncident{Service: "Mistral", Severity: "Partial outage", Started: monday, Lasted: "2 h",
-		Official: true, Title: "API errors", EndRead: true})
+		Official: true, Title: "API errors", EndRead: true}, monday)
 
 	want := `- Mistral, reported by the provider's status page: "API errors". We show it as partial outage. ` +
 		`Started 5 Oct 09:00 UTC, lasted 2 h. The end is our own reading.`
@@ -264,9 +266,9 @@ func TestTheWeeklyEmailDoesNotSayThePageGaveNoEnd(t *testing.T) {
 	}
 }
 
-// The incidents of the email are those that started in its days: one that
-// started earlier may still be open, so a week with none of them is not one
-// with no incident at all.
+// An incident of another product, or a long-running regional event, is
+// recorded and not counted: a week with none of the others says which kind it
+// has none of.
 func TestTheWeeklyEmailSaysWhichIncidentsItCounts(t *testing.T) {
 	const base = "https://health.example"
 
@@ -274,11 +276,12 @@ func TestTheWeeklyEmailSaysWhichIncidentsItCounts(t *testing.T) {
 	subject, text := DigestText(quiet, base)
 	page := DigestHTML(quiet, base, base+"/u")
 
-	if !strings.Contains(subject, "no new incidents") {
+	if !strings.Contains(subject, "no incidents counted against a service") {
 		t.Errorf("subject %q", subject)
 	}
 
-	if !strings.Contains(text, "Incidents: none recorded as starting in these days.") || !strings.Contains(page, "None recorded as starting in these days.") {
+	if !strings.Contains(text, "Incidents: none that counts against a service was open in these days.") ||
+		!strings.Contains(page, "None that counts against a service was open in these days.") {
 		t.Errorf("the quiet week says more than it counted:\n%s\n%s", text, page)
 	}
 
@@ -286,7 +289,7 @@ func TestTheWeeklyEmailSaysWhichIncidentsItCounts(t *testing.T) {
 	_, text = DigestText(empty, base)
 
 	for _, part := range []string{text, DigestHTML(empty, base, base+"/u")} {
-		if !strings.Contains(part, "we recorded no incident as starting in these days") {
+		if !strings.Contains(part, "we recorded no incident that counts against a service in these days") {
 			t.Errorf("the empty week says more than it counted:\n%s", part)
 		}
 	}
@@ -301,6 +304,32 @@ func TestBothPartsSayWhenTheRankingWasRead(t *testing.T) {
 	for _, part := range []string{text, DigestHTML(f, "https://health.example", "https://health.example/u")} {
 		if !strings.Contains(part, "Fastest APIs when this was written (p95 time to first token)") {
 			t.Errorf("the ranking is not dated:\n%s", part)
+		}
+	}
+}
+
+// The uptime is of whole UTC days, which the header's window is not, and the
+// drift is that of the moment of writing.
+func TestTheWeeklyEmailDatesItsUptimeAndDrift(t *testing.T) {
+	f := DigestFacts{From: monday.AddDate(0, 0, -7), To: monday, Services: 1, Drift: []DigestDrift{{Service: "OpenAI", Model: "GPT", Score: 80, Delta: -5}}}
+	_, text := DigestText(f, "https://health.example")
+
+	for _, part := range []string{text, DigestHTML(f, "https://health.example", "https://health.example/u")} {
+		for _, want := range []string{"on the whole UTC days 28 Sep to 4 Oct", "Quality drift when this was written"} {
+			if !strings.Contains(part, want) {
+				t.Errorf("lacks %q:\n%s", want, part)
+			}
+		}
+	}
+}
+
+// Tries that failed are a reason: the page does not say beside them that none
+// is recorded, nor, after the day is over, that they are still tried.
+func TestTheAdminPageNamesFailedSends(t *testing.T) {
+	for _, due := range []bool{true, false} {
+		got := lastSlot(store.DigestProgress{Failed: 2}, due)
+		if !strings.Contains(got, "2 tries to send failed") || strings.Contains(got, "no reason") {
+			t.Errorf("due %v: %q", due, got)
 		}
 	}
 }

@@ -101,6 +101,9 @@ func newsletterConfirmMail(to, link string) Message {
 	}
 }
 
+// capital starts a sentence that the text part says after a colon.
+func capital(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+
 // DigestHTML is the HTML part of one week's email, with the recipient's
 // unsubscribe link. It says what DigestText says.
 func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
@@ -117,24 +120,30 @@ func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
 	}
 
 	measured := f.Services > 0 || len(f.Fastest) > 0 || len(f.Drift) > 0
+	incidents, _ := digestIncidents(f)
 
 	switch {
 	case len(f.Incidents) == 0 && !measured:
-		e.Lead = append(e.Lead, "Nothing to report this week: we recorded no incident as starting in these days and have no measurement to compare.")
+		e.Lead = append(e.Lead, nothingThisWeek)
 	case len(f.Incidents) == 0:
-		e.Sections = append(e.Sections, mailtpl.Section{Title: "Incidents", Lines: []string{"None recorded as starting in these days."}})
+		e.Sections = append(e.Sections, mailtpl.Section{Title: "Incidents", Lines: []string{capital(noneOpen)}})
 	default:
-		s := mailtpl.Section{Title: "Incidents (" + strconv.Itoa(len(f.Incidents)) + ")"}
-		for _, inc := range f.Incidents {
-			s.Lines = append(s.Lines, strings.TrimPrefix(incidentLine(inc), "- "))
-		}
+		for _, sec := range incidents {
+			s := mailtpl.Section{Title: sec.title + " (" + strconv.Itoa(len(sec.lines)) + ")"}
+			for _, line := range sec.lines {
+				s.Lines = append(s.Lines, strings.TrimPrefix(line, "- "))
+			}
 
-		e.Sections = append(e.Sections, s)
+			if len(sec.lines) == 0 {
+				s.Lines = []string{capital(noneStarted)}
+			}
+
+			e.Sections = append(e.Sections, s)
+		}
 	}
 
 	if f.Services > 0 {
-		s := mailtpl.Section{Title: "Uptime over the week", Lines: []string{plural(f.Services, "service", "services") +
-			" measured by our own model calls. Each figure is the mean of the days we have data for."}}
+		s := mailtpl.Section{Title: "Uptime over the week", Lines: []string{uptimeNote(f)}}
 
 		if f.Lowest != nil && f.Highest != nil {
 			s.Lines = append(s.Lines,
@@ -146,7 +155,7 @@ func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
 	}
 
 	if len(f.Fastest) > 0 {
-		s := mailtpl.Section{Title: "Fastest APIs when this was written (p95 time to first token)"}
+		s := mailtpl.Section{Title: fastestTitle}
 		for i, x := range f.Fastest {
 			s.Lines = append(s.Lines, strconv.Itoa(i+1)+". "+x.Service+", "+x.Model+": "+x.Text)
 		}
@@ -155,7 +164,7 @@ func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
 	}
 
 	if len(f.Drift) > 0 {
-		s := mailtpl.Section{Title: "Quality drift"}
+		s := mailtpl.Section{Title: driftTitle}
 
 		for _, d := range f.Drift {
 			side, by := "above", d.Delta
