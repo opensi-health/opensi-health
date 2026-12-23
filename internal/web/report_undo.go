@@ -158,7 +158,7 @@ func (w *Web) reportFind(ctx *gofr.Context) (any, error) {
 	p := w.page(titled("Report a problem"), "Report a problem with a Super Intelligence service.", "/report")
 	p.NoIndex = true
 
-	_, matches := matchServices(p.S, q)
+	_, matches, guessed := matchServices(p.S, q)
 
 	var found []*engine.Service
 
@@ -168,7 +168,7 @@ func (w *Web) reportFind(ctx *gofr.Context) (any, error) {
 		}
 	}
 
-	p.D = map[string]any{"Query": searchQuery(q), "Matches": found, "All": p.S.Services}
+	p.D = map[string]any{"Query": searchQuery(q), "Matches": found, "Guessed": guessed, "All": p.S.Services}
 
 	if w.Viewer != nil {
 		p.Viewer = w.Viewer(ctx)

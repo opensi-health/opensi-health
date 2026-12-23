@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -487,6 +488,32 @@ func (s *Store) SaveIncident(ctx context.Context, inc *incident.Incident) error 
 // Incidents returns incidents that started in [from, to), newest first, plus
 // every open one. service 0 means all services.
 func (s *Store) Incidents(ctx context.Context, c *catalog.Catalog, service uint32, from, to time.Time, limit int) ([]incident.Incident, error) {
+	out, _, err := s.incidents(ctx, c, service, from, to, limit)
+
+	return out, err
+}
+
+// IncidentsWithout is Incidents with those skip reports left out. They take
+// no place in the limit: when they leave the list short and more rows may
+// follow, a longer one is read.
+func (s *Store) IncidentsWithout(ctx context.Context, c *catalog.Catalog, service uint32, from, to time.Time, limit int,
+	skip func(incident.Incident) bool,
+) ([]incident.Incident, error) {
+	for n := limit; ; n *= 4 {
+		list, read, err := s.incidents(ctx, c, service, from, to, n)
+		if err != nil {
+			return nil, err
+		}
+
+		list = slices.DeleteFunc(list, skip)
+		if len(list) >= limit || read < n {
+			return list[:min(len(list), limit)], nil
+		}
+	}
+}
+
+// incidents also returns how many rows were read, those left out included.
+func (s *Store) incidents(ctx context.Context, c *catalog.Catalog, service uint32, from, to time.Time, limit int) ([]incident.Incident, int, error) {
 	q := `SELECT id, service_id, severity, started_at, resolved_at, official_started_at, summary, affected
 	        FROM incidents WHERE ((started_at >= ? AND started_at < ?) OR resolved_at IS NULL)`
 	args := []any{T(from), T(to)}
@@ -501,13 +528,18 @@ func (s *Store) Incidents(ctx context.Context, c *catalog.Catalog, service uint3
 
 	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
-	var out []incident.Incident
+	var (
+		out  []incident.Incident
+		read int
+	)
 
 	for rows.Next() {
+		read++
+
 		var (
 			inc               incident.Incident
 			sev               uint8
@@ -516,7 +548,7 @@ func (s *Store) Incidents(ctx context.Context, c *catalog.Catalog, service uint3
 		)
 
 		if err := rows.Scan(&inc.ID, &inc.ServiceID, &sev, &started, &res, &off, &inc.Summary, &detail); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 
 		inc.Severity, inc.StartedAt, inc.ResolvedAt, inc.OfficialStartedAt = status.Status(sev), started.Time, res.Time, off.Time
@@ -537,7 +569,7 @@ func (s *Store) Incidents(ctx context.Context, c *catalog.Catalog, service uint3
 		out = append(out, inc)
 	}
 
-	return out, rows.Err()
+	return out, read, rows.Err()
 }
 
 // SaveOfficialEvent records a vendor incident. The (service, started) pair is

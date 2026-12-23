@@ -298,6 +298,51 @@ func Ratio(bs []Bucket) (ratio float64, ok bool) {
 	return float64(good) / float64(n), true
 }
 
+// MinFigureCalls is the fewest calls of ours a window must hold before any
+// page, the API, a badge image, a report or the MCP server shows an uptime
+// figure for it, and before an answer may say a service "is working".
+const MinFigureCalls = 100
+
+// calls is how many judged calls the buckets hold.
+func calls(bs []Bucket) int {
+	n := 0
+	for _, b := range bs {
+		n += int(b.N)
+	}
+
+	return n
+}
+
+// TooFewCalls reports whether the measured days hold fewer calls, together,
+// than a figure needs (MinFigureCalls).
+func TooFewCalls(days []Day) bool {
+	n, few := 0, false
+
+	for _, d := range days {
+		if d.Measured {
+			n, few = n+d.Checks, few || d.Few
+		}
+	}
+
+	// With no day short of the minimum, the sum cannot be either.
+	return few && n < MinFigureCalls
+}
+
+// FigureStrip is the days from the first one with a figure of ours
+// (Day.Measured) to today: the days a long-run figure covers (I33, I40).
+func FigureStrip(days []Day) []Day {
+	for i, d := range days {
+		if d.Measured {
+			return days[i:]
+		}
+	}
+
+	return nil
+}
+
+// FigureDays is the number of days a long-run figure covers.
+func FigureDays(days []Day) int { return len(FigureStrip(days)) }
+
 // MinSpeedCalls is how many answered calls a window needs before any page
 // shows a speed figure for it. Below it every page says there is not enough
 // data, so a model page and its provider's page never disagree.

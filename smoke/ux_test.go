@@ -69,7 +69,7 @@ func TestUXReportPanelOpensFromTheHero(t *testing.T) {
 		// The board comes first: what is down is what a visitor comes for,
 		// and it holds the same limit.
 		if got := p.top("#board h2"); got < 0 || got > limit {
-			failf(t, "/ at %s: \"What is down right now\" starts at %vpx, want within %vpx", vp, got, limit)
+			failf(t, "/ at %s: \"What has a problem right now\" starts at %vpx, want within %vpx", vp, got, limit)
 		}
 
 		// Reporting is still asked for in two places without opening
@@ -184,7 +184,7 @@ func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 		hero := unbroken(p.text("section.hero"))
 		at := -1
 
-		for _, want := range []string{"Is ChatGPT, Claude or Cursor down?", "Every status in one place.", "See in one look whether the Super Intelligence providers you use are working, and what is wrong when one is not.", "Know before your users do."} {
+		for _, want := range []string{"Is ChatGPT, Claude or Cursor down?", "Every status in one place.", "See in one look which Super Intelligence providers you use have a problem, and what it is.", "Hear when a provider has trouble."} {
 			i := strings.Index(hero, want)
 			if i < 0 || i < at {
 				failf(t, "/ at %s: the hero lost %q, or its place", vp, want)
@@ -299,7 +299,7 @@ func TestUXSearchForgivesAndExplains(t *testing.T) {
 			fatalf(t, "/ at %s: searching %q gave HTTP %d at %s", vp, nothing, st, p.location())
 		}
 
-		if got := p.text(`#directory [role="status"]`); !strings.Contains(got, "No service matches “"+nothing+"”") {
+		if got := p.text(`#directory [role="status"]`); !strings.Contains(got, "We don’t track “"+nothing+"”") {
 			failf(t, "/tools?q=%s at %s: the page says %q, want it to say that nothing matches", nothing, vp, got)
 		}
 

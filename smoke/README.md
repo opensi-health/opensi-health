@@ -148,7 +148,7 @@ From `grep` over `web/templates/*.html` for `<a>`, `<form>`, `<button>`,
 
 ### incidents.html, incident.html
 
-- [x] Rows, RSS, Be first to know, breadcrumbs, service status — `TestLinksLeadWhereTheySay`
+- [x] Rows, RSS, Get an alert next time, breadcrumbs, service status — `TestLinksLeadWhereTheySay`
 - [x] Share this incident (`data-copy`, `data-done`) — `TestCopyButtons`
 
 ### compare, fastest, drift, report, docs_api, about, privacy, pricing, embed, error

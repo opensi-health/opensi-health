@@ -42,6 +42,10 @@ func heroDown(s *engine.Snapshot, now time.Time) (string, []tile) {
 	case 0:
 		return "", nil
 	case 1:
+		if v := down[0].V; !ownSays(v) {
+			return capital(readingClause(v, down[0].Name)), down
+		}
+
 		return down[0].Name + " " + statusClause(down[0].Status), down
 	}
 
@@ -191,7 +195,7 @@ func withOthers(own, others []*incident.Incident) []*incident.Incident {
 	}
 
 	all := append(append(make([]*incident.Incident, 0, len(own)+len(others)), own...), others...)
-	sort.SliceStable(all, func(i, j int) bool { return all[i].StartedAt.After(all[j].StartedAt) })
+	sort.SliceStable(all, func(i, j int) bool { return all[i].CountStart().After(all[j].CountStart()) })
 
 	return all
 }

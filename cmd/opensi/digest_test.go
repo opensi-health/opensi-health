@@ -75,7 +75,7 @@ func digestFixture() *engine.Snapshot {
 	}
 
 	official := inc(4, mistral, status.Partial, digestTo.Add(-70*time.Hour), 2*time.Hour, 0)
-	official.Detail.Source = incident.SourceOfficial
+	official.Detail.Source, official.Detail.VendorStarted = incident.SourceOfficial, official.StartedAt
 
 	generated := inc(5, demo, status.Major, digestTo.Add(-20*time.Hour), time.Hour, 0)
 	generated.Detail.Sample = true
@@ -324,7 +324,7 @@ func TestI42TheWeeklyEmailSaysHowMuchDataAndNoMore(t *testing.T) {
 
 	opus := &incident.Incident{ID: 1, Service: "anthropic", ServiceName: "Anthropic", Severity: status.Degraded, Current: status.Degraded,
 		StartedAt: start, ResolvedAt: start.Add(40 * time.Minute)}
-	opus.Detail.Source = incident.SourceOfficial
+	opus.Detail.Source, opus.Detail.VendorStarted = incident.SourceOfficial, start
 	opus.Detail.OfficialTitle = "Elevated errors on Claude Opus 5.5"
 	opus.Detail.Model = "Claude Opus 5.5"
 

@@ -50,7 +50,7 @@
 <thead><tr><th scope="col">Day</th><th scope="col">Status</th><th scope="col" class="!text-right">{{if $d.Reach}}Answered{{else}}Uptime{{end}}</th></tr></thead>
 <tbody>
 {{range $d.Low}}
-<tr><td>{{date .Date}}</td><td>{{template "pill" .Status}}</td><td class="num">{{pct .Uptime}}</td></tr>
+<tr><td>{{date .Date}}</td><td>{{template "pill" .Status}}</td><td class="num">{{if .Few}}{{.Failed}} of {{.Checks}} checks failed{{else}}{{pct .Uptime}}{{end}}</td></tr>
 {{end}}
 </tbody></table></div>
 </section>

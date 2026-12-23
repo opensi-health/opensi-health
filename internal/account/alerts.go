@@ -335,10 +335,10 @@ func alertDelivery(s *Session, chans []store.AlertChannel, hasAlerts bool) strin
 	}
 
 	if hasEmail && !instant {
-		return when + "alert " + list + " at once and email you one digest a day."
+		return when + "alert " + list + " as it happens and email you one digest a day."
 	}
 
-	return when + "alert " + list + " at once."
+	return when + "alert " + list + " as it happens."
 }
 
 // noticeOf is the message a redirect asked for. The two that count take the

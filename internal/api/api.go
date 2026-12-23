@@ -114,8 +114,12 @@ type ServiceJSON struct {
 	// EndpointAnswered24h and EndpointAnswered90d, and the uptime fields
 	// also carry it for clients that read them; they will stop doing so
 	// in a later release.
-	Uptime24h           *float64       `json:"uptime_24h,omitempty"`
-	Uptime90d           *float64       `json:"uptime_90d,omitempty"`
+	Uptime24h *float64 `json:"uptime_24h,omitempty"`
+	Uptime90d *float64 `json:"uptime_90d,omitempty"`
+	// Uptime90dDays is the number of days Uptime90d covers: from the first
+	// day with a check of ours to today, up to 90. A figure is left out
+	// when its window holds fewer checks than one needs.
+	Uptime90dDays       int            `json:"uptime_90d_days,omitempty"`
 	UptimeBasis         string         `json:"uptime_basis,omitempty"`
 	EndpointAnswered24h *float64       `json:"endpoint_answered_24h,omitempty"`
 	EndpointAnswered90d *float64       `json:"endpoint_answered_90d,omitempty"`
@@ -216,7 +220,7 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 	}
 
 	if v.HasO {
-		out.Official = &Signal{Status: v.Official.Slug(), Detail: v.OfficialMsg}
+		out.Official = &Signal{Status: v.Official.Slug(), Detail: v.OfficialDetail()}
 
 		if !v.OfficialAt.IsZero() {
 			out.Official.At = ptr(v.OfficialAt)
@@ -229,6 +233,7 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 
 	if v.Has90d {
 		out.Uptime90d = ptr(v.Uptime90d)
+		out.Uptime90dDays = engine.FigureDays(v.Days)
 	}
 
 	switch {
@@ -502,7 +507,7 @@ func (a *API) incidents(ctx *gofr.Context) (any, error) {
 		service = def.ID
 	}
 
-	rows, err := a.Store.Incidents(ctx, c, service, from, to, 500)
+	rows, err := a.Store.IncidentsWithout(ctx, c, service, from, to, 500, a.Engine.Unreadable)
 	if err != nil {
 		return nil, a.failed(ctx, "incidents", err)
 	}

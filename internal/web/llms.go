@@ -49,14 +49,19 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 			continue
 		}
 
+		read := ReadAt(v)
+		if read != "" {
+			read = " (" + read + ")"
+		}
+
 		b.WriteString("- [" + v.Def.Name + " status](" + w.BaseURL + "/status/" + v.Def.Slug + "): " +
-			answerFor(v, v.Def.Name, s.MonitoringDegraded) + ". Checked by " + checkedBy(v) + ".\n")
+			answerFor(v, v.Def.Name, s.MonitoringDegraded) + read + ". Checked by " + checkedBy(v) + ".\n")
 	}
 
 	b.WriteString("\n## Questions these pages answer\n\n")
-	b.WriteString("- [Is a service down right now?](" + w.BaseURL + "/): the home page answers for every service; `/is-{service}-down` answers for one, for example " + w.BaseURL + "/is-chatgpt-down\n")
+	b.WriteString("- [Is a service down right now?](" + w.BaseURL + "/): the home page answers for every service we track; `/is-{service}-down` answers for one, for example " + w.BaseURL + "/is-chatgpt-down\n")
 	b.WriteString("- [Outages and incidents](" + w.BaseURL + "/incidents): each incident with its start, its end and what was affected\n")
-	b.WriteString("- [What runs on what](" + w.BaseURL + "/map): which services say they use which provider, and who says it affects them\n")
+	b.WriteString("- [What runs on what](" + w.BaseURL + "/map): which services say they use which provider, and which of them name it as the cause of a problem\n")
 	b.WriteString("- [All services by kind](" + w.BaseURL + "/tools): the directory of every service we watch\n")
 
 	has := map[string]bool{}

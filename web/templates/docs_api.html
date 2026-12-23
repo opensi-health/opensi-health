@@ -5,7 +5,7 @@
 <p class="lead">Start with two things that need no key: <code class="rounded-md bg-tint px-1.5 py-0.5 font-mono text-body text-accent-dark">GET /status</code> and an MCP server for coding agents. The endpoints for one service’s detail, metrics, incidents and drift are Pro and need an API key{{if not ($.Can "api")}}, and they are not open yet{{end}}. The other endpoints need no key.</p>
 
 <div class="prose-page flex flex-col gap-3">
-<h2>Get the status of every service</h2>
+<h2>Get the status of every service we track</h2>
 <pre class="code">{{.D.Curl}}</pre>
 {{if .D.Sample}}<p>A sample answer, as it reads now, cut to one of the {{count .D.SampleOf "service" "services"}} it lists:</p>
 <pre class="code">{{.D.Sample}}</pre>{{end}}
@@ -23,8 +23,8 @@
 <div class="table-wrap rounded-3xl border border-line bg-surface p-5"><table class="table">
 <thead><tr><th scope="col">Endpoint</th><th scope="col">Access</th><th scope="col">Returns</th></tr></thead>
 <tbody>
-<tr><td class="font-mono text-meta">GET /status</td><td>Public, rate-limited</td><td>Every service: headline status and the signals we have for it</td></tr>
-<tr><td class="font-mono text-meta">GET /impact, GET /impact/{slug}</td><td>Public, rate-limited</td><td>Who uses whom: each link with its source and quote, and its claim (<code>vendor_named_it</code>, <code>both_in_trouble</code> or <code>uses</code>)</td></tr>
+<tr><td class="font-mono text-meta">GET /status</td><td>Public, rate-limited</td><td>Every service we track: headline status and the signals we have for it</td></tr>
+<tr><td class="font-mono text-meta">GET /impact, GET /impact/{slug}</td><td>Public, rate-limited</td><td>Who uses whom: each link with its source and quote, and its claim (<code>vendor_named_it</code> or <code>uses</code>). A <code>uses</code> link says nothing of the service’s own status or incidents</td></tr>
 <tr><td class="font-mono text-meta">POST /report/{slug}</td><td>Public, per-IP limit</td><td>Counts one problem report</td></tr>
 </tbody></table></div>
 <div class="prose-page flex flex-col gap-3">
@@ -42,6 +42,8 @@
 <tr><td class="font-mono text-meta">GET /drift/{monitor_id}</td><td>Pro</td><td>Drift score and trend of one model</td></tr>
 </tbody></table></div>
 <div class="prose-page flex flex-col gap-3">
+<h2>Uptime figures</h2>
+<p><code>uptime_24h</code> and <code>uptime_90d</code> are left out when fewer than 100 checks of ours ran in their window. <code>uptime_90d</code> covers the days we have checks for, up to 90, and <code>uptime_90d_days</code> says how many.</p>
 <h2>Quotas</h2>
 <ul>{{range .D.AllPlans}}{{if .Quota}}<li><strong>{{.Name}}:</strong> {{.Quota}}</li>{{end}}{{end}}</ul>
 <p>A request over quota answers <code>429</code>. Minute figures are kept for a shorter time than hourly and daily ones, whatever the plan. Times are RFC 3339 in UTC. Errors use the shape <code>{"error":{"message":"…"}}</code>.</p>

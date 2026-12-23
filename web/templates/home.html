@@ -78,7 +78,7 @@
      first screen answers the headline, and the form asks once they have seen
      the board. Its id stays, so the header's link still lands on it. */}}
 <div id="hero-alerts" class="flex w-full scroll-mt-6 flex-wrap items-center gap-x-4 gap-y-2 rounded-3xl border border-line bg-surface p-7 text-left shadow-card">
-<div class="flex min-w-55 flex-1 flex-col gap-0.5"><span class="font-head text-h5 font-medium text-ink">Know before your users do.</span><span class="text-ui leading-snug text-sub">{{if .Can "alerts"}}Get an alert when a provider goes down.{{else}}Get an alert when a provider goes down. Alerts are being built now; people on this list get them first.{{end}}</span></div>
+<div class="flex min-w-55 flex-1 flex-col gap-0.5"><span class="font-head text-h5 font-medium text-ink">Hear when a provider has trouble.</span><span class="text-ui leading-snug text-sub">{{if .Can "alerts"}}Get an alert when a provider goes down.{{else}}Get an alert when a provider goes down. Alerts are being built now; people on this list get them first.{{end}}</span></div>
 {{if .Can "alerts"}}<a href="/alerts" class="tap text-body font-medium no-underline">Get alerts →</a>{{else}}{{template "alerts-form" dict "Source" "/" "Label" "Email me when it is down" "Filled" true}}{{end}}
 </div>
 
@@ -246,7 +246,7 @@
 <div id="api" class="flex flex-col gap-4.5 rounded-3xl border border-line bg-surface p-8">
 <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2F6B5E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 18l6-6-6-6"></path><path d="M8 6l-6 6 6 6"></path></svg>
 <h2 class="title-lg">Live status in your README</h2>
-<p class="m-0 text-base leading-relaxed text-ink-3">Add a badge that updates every minute, so your users know when the problem isn’t you.</p>
+<p class="m-0 text-base leading-relaxed text-ink-3">Add a status badge, so your users can see the provider’s status.</p>
 {{with $d.Badge}}
 {{template "badge-preview" .}}
 <div class="code">[![Super Intelligence status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})</div>
@@ -275,8 +275,8 @@
 {{define "home-board"}}
 <section id="board" class="flex w-full flex-col gap-5 text-left">
 <div class="flex flex-col gap-1.5">
-<h2 class="m-0 font-head text-h2 font-medium tracking-heading">What is down right now</h2>
-{{if .Down}}<p class="m-0 text-base text-sub">{{.DownLine}} · from our calls, official status pages and user reports · refreshes every 30 seconds</p>
+<h2 class="m-0 font-head text-h2 font-medium tracking-heading">What has a problem right now</h2>
+{{if .Down}}<p class="m-0 text-base text-sub">{{.DownLine}} · {{.From}} · refreshes every 30 seconds</p>
 {{else}}<p id="none-down" class="m-0 text-h5 text-ink-2">{{.Sentence}}</p>{{end}}
 </div>
 {{if .Down}}<div id="down-now" class="cols-chips grid gap-2">

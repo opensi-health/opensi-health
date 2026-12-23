@@ -360,7 +360,7 @@ func TestFastestInACategory(t *testing.T) {
 	}
 
 	text := visible(body)
-	order := []int{strings.Index(text, "Cerebras"), strings.Index(text, "Groq"), strings.Index(text, "Fireworks AI"), strings.Index(text, "Hugging Face Inference")}
+	order := []int{strings.Index(text, "Cerebras"), strings.Index(text, "Groq"), strings.Index(text, "Fireworks AI"), strings.Index(text, "Hugging Face")}
 
 	for i, at := range order {
 		if at < 0 || (i > 0 && at < order[i-1] && i < 2) {

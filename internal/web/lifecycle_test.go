@@ -694,7 +694,7 @@ func TestTheSearchBoxGoesStraightToAService(t *testing.T) {
 	// No match: the directory, not an error.
 	for _, q := range []string{"zzzz-no-such-thing", "<script>alert(1)</script>", strings.Repeat("a", 5000)} {
 		res := do(t, w.tools, in{query: map[string]string{"q": q}})
-		if res.code != 200 || res.location != "" || !strings.Contains(untied(res.body), "Every Super Intelligence service on one live board") {
+		if res.code != 200 || res.location != "" || !strings.Contains(untied(res.body), "Every Super Intelligence service we track, on one live board") {
 			t.Errorf("q=%.20q: %d, redirect %q", q, res.code, res.location)
 		}
 
@@ -1834,7 +1834,7 @@ func TestHeroClaimsOnlyWhatTheSiteDoes(t *testing.T) {
 		t.Errorf("with no provider called the hero still says %q", official.Line)
 	}
 
-	for _, want := range []string{"See in one look whether the Super Intelligence providers you use are working, and what is wrong when one is not.", "official status page", "report", "We don’t run model calls yet."} {
+	for _, want := range []string{"See in one look which Super Intelligence providers you use have a problem, and what it is.", "official status page", "report", "We don’t run model calls yet."} {
 		if !strings.Contains(official.Intro, want) {
 			t.Errorf("the intro without measurements does not say %q: %q", want, official.Intro)
 		}

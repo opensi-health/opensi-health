@@ -42,7 +42,7 @@ type Node3D struct {
 }
 
 // The claims as the script reads them.
-var claim3D = map[engine.Claim]string{engine.ClaimUses: "uses", engine.ClaimBoth: "both", engine.ClaimNamed: "named"}
+var claim3D = map[engine.Claim]string{engine.ClaimUses: "uses", engine.ClaimNamed: "named"}
 
 func node3D(s *engine.Snapshot, n ImpactNode) Node3D {
 	out := Node3D{Slug: n.Slug, Name: n.Name, Floor: n.Floor, State: n.Status}
@@ -93,9 +93,7 @@ func row3D(s *engine.Snapshot, u engine.Upstream, l engine.ImpactLink, now time.
 		return r
 	}
 
-	if _, note := standing(s, u.Name, l, now); note != "" {
-		r.Notes = []string{note}
-	}
+	r.Notes = sameIncidentNote(u.Name, l)
 
 	return r
 }

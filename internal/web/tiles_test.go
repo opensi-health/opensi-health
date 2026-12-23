@@ -19,7 +19,7 @@ import (
 func svc(slug, name, product string, cat catalog.Category, st status.Status) *engine.Service {
 	return &engine.Service{
 		Def:    &catalog.Service{Slug: slug, Name: name, Product: product, Category: cat},
-		Status: st, Official: st, Source: engine.SourceOfficial,
+		Status: st, Official: st, Source: engine.SourceOfficial, HasO: true,
 	}
 }
 
@@ -409,7 +409,7 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 			svc("quiet", "Quiet", "", catalog.CatApp, status.NoData),
 		} {
 			if st, ok := bad[v.Def.Slug]; ok {
-				v.Status = st
+				v.Status, v.Official = st, st
 			}
 
 			s.Services = append(s.Services, v)
@@ -432,8 +432,8 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 		title, down string
 	}{
 		"nothing down":               {nil, "", ""},
-		"one provider, with its app": {map[string]status.Status{"anthropic": status.Partial}, "Anthropic · Claude has a partial outage", "Anthropic · Claude→anthropic"},
-		"one tool":                   {map[string]status.Status{"cursor": status.Degraded}, "Cursor is degraded", "Cursor→cursor"},
+		"one provider, with its app": {map[string]status.Status{"anthropic": status.Partial}, "Anthropic’s status page reports a problem", "Anthropic · Claude→anthropic"},
+		"one tool":                   {map[string]status.Status{"cursor": status.Degraded}, "Cursor’s status page reports a problem", "Cursor→cursor"},
 		"several, worst first": {map[string]status.Status{"groq": status.Degraded, "openai": status.Major, "anthropic": status.Partial},
 			"3 providers have a problem", "OpenAI→openai, Anthropic · Claude→anthropic, Groq→groq"},
 	} {
@@ -547,7 +547,7 @@ func TestHeroWithOneProviderDownLinksItsTitle(t *testing.T) {
 		t.Errorf("one provider down: the hero still has a list or a separate incident link")
 	}
 
-	if !strings.Contains(body, `<a href="/status/openai" class="hero-answer`) || !strings.Contains(body, ">OpenAI is degraded</a>") {
+	if !strings.Contains(body, `<a href="/status/openai" class="hero-answer`) || !strings.Contains(body, ">OpenAI’s status page reports a problem</a>") {
 		t.Errorf("one provider down: the title is not a link to its page")
 	}
 

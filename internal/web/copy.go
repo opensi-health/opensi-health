@@ -74,7 +74,7 @@ func heroClaim(s *engine.Snapshot, cost *config.Cost, today string) claim {
 
 // heroIs opens the hero's one paragraph: what a visitor gets here. It is the only
 // place in the hero that says "Super Intelligence".
-const heroIs = "See in one look whether the Super Intelligence providers you use are working, and what is wrong when one is not."
+const heroIs = "See in one look which Super Intelligence providers you use have a problem, and what it is."
 
 // heroFallback is the headline of a catalog without one of heroProducts.
 const heroFallback = "Is your Super Intelligence provider down?"
@@ -134,6 +134,43 @@ func apiChecked(v *engine.Service) bool { return v != nil && measuredHow(v) == h
 // Such a figure is not uptime. Pages call it what it is (reachLine) and never
 // make it the headline number.
 func reachOnly(v *engine.Service) bool { return v != nil && v.Reach }
+
+// fewCalls is said where a figure would stand and the window holds fewer
+// calls of ours than one needs (engine.MinFigureCalls). fewChecks is the same
+// for a figure of checks that the API server answers.
+const (
+	fewCalls  = "Too few calls for an uptime figure"
+	fewChecks = "Too few checks for a figure"
+)
+
+// fewNote says why a figure of ours is missing, or nothing when none is
+// missing for want of calls.
+func fewNote(v *engine.Service) string {
+	if v == nil {
+		return ""
+	}
+
+	return fewNoteOf(v.Trend, reachOnly(v))
+}
+
+// fewModelNote is fewNote for one model: its figures are its own calls.
+func fewModelNote(m engine.Model) string { return fewNoteOf(m.Trend, false) }
+
+func fewNoteOf(t engine.Trend, reach bool) string {
+	note := fewCalls
+	if reach {
+		note = fewChecks
+	}
+
+	switch {
+	case (t.Few24h && !t.Has90d) || (t.FewLong && !t.HasUptime):
+		return note
+	case t.Few24h:
+		return note + " over the last 24 hours"
+	}
+
+	return ""
+}
 
 // reachNote is said beside every figure that reachOnly describes.
 const reachNote = "This only tests that the server answers. It does not run a model."
@@ -212,8 +249,22 @@ var unreadPage = map[string]string{
 	"mistral":    "Mistral's status page",
 }
 
+// endless says why a service whose feed never says when an incident ends has
+// no status from it, or "".
+func endless(v *engine.Service) string {
+	if o := v.Def.Official; o == nil || !o.NoEnds {
+		return ""
+	}
+
+	return "We can’t read incidents from " + v.Def.Name + "’s status page: its feed never says when one ends."
+}
+
 // noSourceWhy is the one sentence that says why a service has no status.
 func noSourceWhy(v *engine.Service) string {
+	if why := endless(v); why != "" {
+		return why + " We do not call " + v.Def.Name + "."
+	}
+
 	if page, ok := unreadPage[v.Def.Slug]; ok {
 		return "We don't read " + page + " yet, and we do not call " + v.Def.Name + "."
 	}
@@ -293,6 +344,8 @@ func sourceLine(v *engine.Service) string {
 	switch {
 	case v.Source == engine.SourceOfficial:
 		return "from the official status page"
+	case v.Source != engine.SourceMeasured && unmonitored(v):
+		return "its status page doesn’t monitor the parts it lists"
 	case v.Source != engine.SourceMeasured:
 		return "no fresh signal"
 	}
@@ -305,6 +358,10 @@ func sourceLine(v *engine.Service) string {
 	// not uptime (I44).
 	if reachOnly(v) && v.MeasuredVia == "" {
 		return "from our checks that its API server answers, and a few model calls a day"
+	}
+
+	if d := dailyCalls(v); d != "" {
+		return "measured with " + d
 	}
 
 	if v.MeasuredVia != "" {
@@ -339,6 +396,8 @@ func namedFrom(n *catalog.Named, v *engine.Service) string {
 		from = ", from our checks of its API endpoint"
 	case reachOnly(v) && v.MeasuredVia == "":
 		from = ", from our checks of its API endpoint and a few model calls a day"
+	case dailyCalls(v) != "":
+		from = ", from our " + dailyCalls(v)
 	case v.MeasuredVia != "":
 		from = ", from our real calls to its API through " + v.MeasuredVia
 	default:
@@ -358,7 +417,12 @@ func checkedBy(v *engine.Service) string {
 
 	switch measuredHow(v) {
 	case howCalls:
-		parts = append(parts, "our own real API calls")
+		calls := "our own real API calls"
+		if d := dailyCalls(v); d != "" {
+			calls = d + " of our own"
+		}
+
+		parts = append(parts, calls)
 	case howEndpoint:
 		parts = append(parts, "our own checks that its API server answers")
 	}
@@ -367,7 +431,13 @@ func checkedBy(v *engine.Service) string {
 		parts = append(parts, v.Def.OfficialOwner()+"’s official status page")
 	}
 
-	return joinAnd(append(parts, "problem reports from visitors"))
+	// Problem reports are a signal beside these, and never set a status: they
+	// are named only where there is nothing else.
+	if len(parts) == 0 {
+		parts = []string{"problem reports from visitors"}
+	}
+
+	return joinAnd(parts)
 }
 
 func joinAnd(xs []string) string {
@@ -624,7 +694,7 @@ func todayLine(s *engine.Snapshot, cost *config.Cost) string {
 	for _, v := range s.Services {
 		// Counted by provider, as the pages show them: two providers that
 		// read parts of one page (Cloudflare's) are two.
-		if v.Def.Official != nil {
+		if v.Def.Official != nil && !v.Def.Official.NoEnds {
 			official++
 		}
 
@@ -1073,7 +1143,7 @@ func multiDay(inc *incident.Incident, now time.Time) bool {
 		end = now
 	}
 
-	a, b := inc.StartedAt.UTC(), end.UTC()
+	a, b := inc.CountStart().UTC(), end.UTC()
 
 	return a.YearDay() != b.YearDay() || a.Year() != b.Year()
 }
@@ -1108,7 +1178,7 @@ func verdictOf(v *engine.Service) Verdict {
 		return Verdict{}
 	}
 
-	page := "The official " + v.Def.Name + " status page"
+	page := "The official " + v.Def.OfficialOwner() + " status page"
 
 	// A check that the API server answers runs no model: it can agree that
 	// the server is up, never that the service works.
@@ -1118,8 +1188,12 @@ func verdictOf(v *engine.Service) Verdict {
 			return Verdict{Text: page + " reports a problem, and its API server does not answer our checks.", Agree: true}
 		case theirs:
 			return Verdict{Text: page + " reports a problem. Its API server still answers our checks, which run no model."}
+		case ours && stillListed(v):
+			return Verdict{Text: "Its API server does not answer our checks. " + page + " " + stillOpen + "."}
 		case ours:
 			return Verdict{Text: "Its API server does not answer our checks. " + page + " reports no problem."}
+		case stillListed(v):
+			return Verdict{Text: page + " " + stillOpen + ". Its API server answers our checks. " + reachNote, Agree: true}
 		}
 
 		return Verdict{Text: page + " reports no problem, and its API server answers our checks. " + reachNote, Agree: true}
@@ -1130,8 +1204,12 @@ func verdictOf(v *engine.Service) Verdict {
 		return Verdict{Text: page + " and our own checks agree: there is a problem.", Agree: true}
 	case theirs:
 		return Verdict{Text: page + " reports a problem. Our own checks are answered normally."}
+	case ours && stillListed(v):
+		return Verdict{Text: "Our own checks find a problem. " + page + " " + stillOpen + "."}
 	case ours:
 		return Verdict{Text: "Our own checks find a problem. " + page + " reports none."}
+	case stillListed(v):
+		return Verdict{Text: page + " " + stillOpen + ". Our own checks find no problem.", Agree: true}
 	}
 
 	return Verdict{Text: page + " and our own checks agree: no problem.", Agree: true}

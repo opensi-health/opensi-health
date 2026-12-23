@@ -93,3 +93,16 @@ func capNarrow(state *probe.OfficialState, sc scope) {
 	state.IncidentModel = modelOf(state.IncidentTitle)
 	state.State = atMost(state.State, probe.OfficialDegraded)
 }
+
+// narrowNotices applies the same rules to each open incident of the list.
+func narrowNotices(state *probe.OfficialState, sc scope) {
+	list := probe.UnpackNotices(state.Notices)
+
+	for i := range list {
+		if sc.narrow(list[i].Title) {
+			list[i].Model, list[i].State = modelOf(list[i].Title), atMost(list[i].State, probe.OfficialDegraded)
+		}
+	}
+
+	state.Notices = probe.PackNotices(list)
+}

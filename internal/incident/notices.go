@@ -1,0 +1,806 @@
+package incident
+
+// Incidents read from a page that lists them are followed one by one, by the
+// provider's own id: each has its own title, severity, parts, start, end,
+// words and cause.
+
+import (
+	"slices"
+	"time"
+
+	"github.com/opensi-health/opensi-health/internal/probe"
+	"github.com/opensi-health/opensi-health/internal/status"
+)
+
+// Notice is one open incident of the provider's page, and what its words say
+// of other providers.
+type Notice struct {
+	probe.Notice
+	Remarks []Remark
+}
+
+// EndedNotice is one the page says is over.
+type EndedNotice struct {
+	probe.Ended
+	Remarks []Remark
+}
+
+// ReopenWithin is how long after its end an incident the page opens again
+// under the same id is taken to be the same one.
+const ReopenWithin = 7 * 24 * time.Hour
+
+// endSlack is how far a provider's end time may be ahead of our clock.
+const endSlack = 10 * time.Minute
+
+type setKey struct {
+	service uint32
+	other   bool
+}
+
+type noticeSet struct {
+	tracks  []*state // the open ones
+	pending map[string]*pending
+	closed  []*Incident
+	// already are the ids the page listed when an incident stored without
+	// one was taken over: they were open before we followed them one by one,
+	// so they open without an alert.
+	already map[string]bool
+	// told is the severity of that stored incident, which was alerted: what
+	// is worse than it alerts too.
+	told   status.Status
+	opened []time.Time // when the latest ones opened
+}
+
+// A page opens at most openPerReading incidents in one reading, and
+// openPerHour in an hour; no more than openAtOnce of one page are held open.
+// The most severe go first. The service's status counts them all.
+const (
+	openPerReading = 5
+	openPerHour    = 20
+	openAtOnce     = 20
+	// keptForMajor of each of the last two are for major outages only.
+	keptForMajor = 5
+)
+
+// pending is a notice seen bad that has not opened yet.
+type pending struct {
+	bad           int
+	firstBad, ack time.Time
+}
+
+func (m *Manager) set(k setKey) *noticeSet {
+	s := m.sets[k]
+	if s == nil {
+		s = &noticeSet{pending: map[string]*pending{}}
+		m.sets[k] = s
+	}
+
+	return s
+}
+
+// listed reports whether an observation is followed incident by incident.
+// While one that we measured is open it is not, and neither is a page that
+// lists nothing. An official incident stored without the provider's id is
+// taken over here, to be matched with its notice.
+func (m *Manager) listed(o Observation) bool {
+	k := setKey{o.ServiceID, o.Other != ""}
+	set := m.sets[k]
+
+	if set != nil && len(set.tracks) > 0 {
+		return true
+	}
+
+	if !o.Listed {
+		return false
+	}
+
+	if base := m.lane(o.Other, false)[o.ServiceID]; base != nil && base.open != nil {
+		if !base.open.FromOfficial() || base.open.Detail.VendorID != "" || len(o.Notices) == 0 && !o.Quiet {
+			return false
+		}
+
+		set = m.set(k)
+		t := *base
+		set.tracks = append(set.tracks, &t)
+
+		if t.restored && t.open.Detail.OfficialTitle != "" {
+			set.already, set.told = map[string]bool{}, max(t.open.Severity, t.open.Current)
+			for _, n := range o.Notices {
+				set.already[n.ID] = true
+			}
+		}
+
+		*base = state{seenOK: base.seenOK}
+
+		return true
+	}
+
+	if o.Source != SourceOfficial {
+		return false
+	}
+
+	return o.Status.Bad() || set != nil && len(set.pending) > 0
+}
+
+func statusOf(s string) status.Status {
+	switch s {
+	case probe.OfficialDegraded:
+		return status.Degraded
+	case probe.OfficialPartial:
+		return status.Partial
+	case probe.OfficialMajor:
+		return status.Major
+	}
+
+	return status.Operational
+}
+
+// sameStarts reports whether two starts the provider gave are one.
+func sameStarts(a, b time.Time) bool {
+	return !a.IsZero() && !b.IsZero() && a.Sub(b).Abs() < time.Second
+}
+
+// match pairs the open incidents with the page's notices: by the provider's
+// id; then, for one stored without it, by title or start; and, where the
+// page gives no id of its own, by start, so that a rename is not a new one.
+func match(tracks []*state, notices []Notice) map[int]*state {
+	out := map[int]*state{}
+	used := map[*state]bool{}
+
+	pass := func(same func(*Incident, Notice) bool) {
+		for i, n := range notices {
+			if out[i] != nil {
+				continue
+			}
+
+			for _, t := range tracks {
+				if !used[t] && same(t.open, n) {
+					out[i], used[t] = t, true
+
+					break
+				}
+			}
+		}
+	}
+
+	pass(func(inc *Incident, n Notice) bool { return inc.Detail.VendorID == n.ID })
+	pass(func(inc *Incident, n Notice) bool {
+		return inc.Detail.VendorID == "" && inc.Detail.OfficialTitle != "" && titled(inc.Detail.OfficialTitle) == titled(n.Title)
+	})
+	pass(func(inc *Incident, n Notice) bool {
+		return inc.Detail.VendorID == "" && sameStarts(inc.Detail.VendorStarted, n.Started)
+	})
+	pass(func(inc *Incident, n Notice) bool {
+		return inc.Detail.VendorID == "" && inc.Detail.OfficialTitle == "" && inc.Detail.VendorStarted.IsZero()
+	})
+	pass(func(inc *Incident, n Notice) bool {
+		return probe.MadeKey(inc.Detail.VendorID) && probe.MadeKey(n.ID) && sameStarts(inc.Detail.VendorStarted, n.Started) &&
+			!slices.ContainsFunc(notices, func(x Notice) bool { return x.ID == inc.Detail.VendorID })
+	})
+
+	return out
+}
+
+// endedFor is the page's word that an incident is over, if it has given one
+// that can be true: not ahead of our clock, and not before the incident began.
+func endedFor(inc *Incident, list []EndedNotice, now time.Time) (EndedNotice, bool) {
+	for _, e := range list {
+		same := inc.Detail.VendorID != "" && e.ID == inc.Detail.VendorID ||
+			(inc.Detail.VendorID == "" || probe.MadeKey(e.ID)) && sameStarts(inc.Detail.VendorStarted, e.Started)
+		if from := inc.periodStart(); same && (e.End.After(from) || !e.Since.IsZero() && e.Since.Before(from)) && !e.End.After(now.Add(endSlack)) {
+			return e, true
+		}
+	}
+
+	return EndedNotice{}, false
+}
+
+func (m *Manager) observeNotices(o Observation, now time.Time) []Event {
+	lane := m.lane(o.Other, false)
+
+	base := lane[o.ServiceID]
+	if base == nil {
+		base = &state{}
+		lane[o.ServiceID] = base
+	}
+
+	set := m.set(setKey{o.ServiceID, o.Other != ""})
+	pt := point(o, now)
+
+	if len(set.tracks) == 0 && pt != nil {
+		base.pre, base.measured = append(base.pre, *pt), append(base.measured, o.HasSuccess)
+		if len(base.pre) > seriesLead {
+			base.pre, base.measured = base.pre[len(base.pre)-seriesLead:], base.measured[len(base.measured)-seriesLead:]
+		}
+	}
+
+	if o.Status == status.Operational {
+		base.seenOK = true
+	}
+
+	if !o.Listed {
+		// Nothing was read of the list: no incident opens, changes or heals.
+		for _, t := range set.tracks {
+			series(t.open, o, pt)
+		}
+
+		return nil
+	}
+
+	notices := oneEach(o.Notices)
+
+	// A problem the page reports with no incident listed: one of no name,
+	// which adopts the first notice the page does list.
+	unnamed := slices.ContainsFunc(set.tracks, func(t *state) bool { return t.open.Detail.VendorID == "" })
+	if len(notices) == 0 && o.OfficialBad && (len(set.tracks) == 0 || unnamed) {
+		notices = []Notice{{Notice: probe.Notice{Title: o.OfficialTitle, Started: o.OfficialStarted, Impact: o.OfficialImpact}}}
+	}
+
+	matched := match(set.tracks, notices)
+	several := len(notices) > 1
+	open := slices.Clone(set.tracks)
+
+	var events []Event
+
+	// The open ones the page still lists.
+	seen := map[*state]bool{}
+	ids := map[string]bool{}
+
+	for i, n := range notices {
+		ids[n.ID] = true
+
+		if t := matched[i]; t != nil {
+			seen[t] = true
+
+			events = append(events, m.follow(t, o, n, several, pt, now)...)
+		}
+	}
+
+	// Those it no longer lists.
+	for _, t := range open {
+		if seen[t] {
+			continue
+		}
+
+		events = append(events, m.gone(set, t, o, len(notices) > 0, pt, now)...)
+	}
+
+	// Those it lists that are not open.
+	for id := range set.pending {
+		if !ids[id] || o.Status == status.Operational {
+			delete(set.pending, id)
+		}
+	}
+
+	var ready []Notice
+
+	for i, n := range notices {
+		if matched[i] != nil || !o.Status.Bad() || n.State != "" && !statusOf(n.State).Bad() {
+			continue
+		}
+
+		p := set.pending[n.ID]
+		if p == nil {
+			p = &pending{bad: 1, firstBad: now, ack: now}
+			set.pending[n.ID] = p
+		} else if o.Fresh {
+			p.bad++
+		}
+
+		if p.bad >= OpenAfter {
+			ready = append(ready, n)
+		}
+	}
+
+	slices.SortStableFunc(ready, func(a, b Notice) int { return int(statusOf(b.State)) - int(statusOf(a.State)) })
+
+	for i, n := range ready {
+		if i == openPerReading || !set.room(statusOf(n.State) == status.Major, now) {
+			break
+		}
+
+		p := set.pending[n.ID]
+		delete(set.pending, n.ID)
+
+		set.opened = append(set.opened, now)
+		events = append(events, m.openNotice(set, base, p, o, n, several, now))
+	}
+
+	return events
+}
+
+// room reports whether one more incident of the page may open now.
+func (s *noticeSet) room(major bool, now time.Time) bool {
+	s.opened = slices.DeleteFunc(s.opened, func(at time.Time) bool { return now.Sub(at) >= time.Hour })
+
+	kept := keptForMajor
+	if major {
+		kept = 0
+	}
+
+	return len(s.opened) < openPerHour-kept && len(s.tracks) < openAtOnce-kept
+}
+
+// oneEach is the list with each id once: of notices that share one, the most
+// severe, in the place of the first.
+func oneEach(list []Notice) []Notice {
+	at := map[string]int{}
+	out := make([]Notice, 0, len(list))
+
+	for _, n := range list {
+		i, ok := at[n.ID]
+
+		switch {
+		case n.ID == "":
+			out = append(out, n)
+		case !ok:
+			at[n.ID] = len(out)
+			out = append(out, n)
+		case statusOf(n.State) > statusOf(out[i].State):
+			out[i] = n
+		}
+	}
+
+	return out
+}
+
+// point is the chart's point of a reading, nil when there is none.
+func point(o Observation, now time.Time) *Point {
+	p := Point{At: now, Success: 1}
+
+	switch {
+	case o.HasSuccess:
+		p.Success = o.Success
+	case o.Status == status.NoData:
+		return nil
+	case o.Status.Bad():
+		p.Success = map[status.Status]float64{status.Degraded: 0.95, status.Partial: 0.7, status.Major: 0.2}[o.Status]
+	}
+
+	return &p
+}
+
+func series(inc *Incident, o Observation, pt *Point) {
+	if pt == nil {
+		return
+	}
+
+	if len(inc.Detail.Series) < seriesMax {
+		inc.Detail.Series = append(inc.Detail.Series, *pt)
+	}
+
+	if o.HasSuccess && pt.Success < inc.Detail.MinSuccess {
+		inc.Detail.MinSuccess = pt.Success
+	}
+}
+
+// severityOf is the status an incident is shown with: the service's, or,
+// where the page lists several, the one this notice's own impact says.
+func severityOf(o Observation, n Notice, several bool) status.Status {
+	if own := statusOf(n.State); (several || o.Other != "") && own.Bad() {
+		return own
+	}
+
+	return o.Status
+}
+
+// openNotice opens the incident of a notice, or opens again the one we closed
+// under the same id.
+func (m *Manager) openNotice(set *noticeSet, base *state, p *pending, o Observation, n Notice, several bool, now time.Time) Event {
+	sev := severityOf(o, n, several)
+
+	if n.ID != "" {
+		for i, inc := range set.closed {
+			if inc.Detail.VendorID != n.ID || now.Sub(inc.ResolvedAt) > ReopenWithin {
+				continue
+			}
+
+			set.closed = slices.Delete(set.closed, i, i+1)
+			set.tracks = append(set.tracks, &state{open: inc, bad: OpenAfter, firstBad: p.firstBad})
+
+			ev := reopen(inc, sev, p.firstBad, now)
+			if stretches(inc, n.Earlier, n.Since) {
+				inc.Summary = Summarise(inc, now)
+				ev.Incident = clone(inc)
+			}
+
+			return ev
+		}
+	}
+
+	o.Status, o.Source = sev, SourceOfficial
+	o.OfficialBad, o.OfficialTitle, o.OfficialStarted = true, n.Title, n.Started
+	o.OfficialImpact, o.OfficialModel = n.Impact, n.Model
+	o.OfficialParts, o.Remarks = "", n.Remarks
+
+	// The page's headline speaks of all it lists.
+	if several {
+		o.Headline = ""
+	}
+
+	t := &state{
+		bad: p.bad, firstBad: p.firstBad, ack: p.ack, seenOK: base.seenOK,
+		pre: slices.Clone(base.pre), measured: slices.Clone(base.measured),
+	}
+
+	ev := m.open(t, o, now)
+	t.open.Detail.VendorID, t.open.Detail.VendorName = n.ID, titled(n.Name)
+	t.open.Detail.Parts = slices.Clone(n.Parts)
+	t.open.Detail.Untold = n.ID != "" && set.already[n.ID] && sev <= set.told
+	delete(set.already, n.ID)
+
+	if stretches(t.open, n.Earlier, n.Since) {
+		t.open.Summary = Summarise(t.open, now)
+	}
+
+	ev.Incident = clone(t.open)
+	set.tracks = append(set.tracks, t)
+
+	return ev
+}
+
+// reopen takes up again an incident we closed: the time it was closed is not
+// part of it.
+func reopen(inc *Incident, sev status.Status, from, now time.Time) Event {
+	inc.Detail.Periods = append(inc.Detail.Periods, Period{From: inc.periodStart(), To: inc.ResolvedAt})
+	inc.Detail.ReopenedAt = from
+	inc.ResolvedAt, inc.Current = time.Time{}, sev
+	inc.Severity = max(inc.Severity, sev)
+	inc.Detail.DurationSource, inc.Detail.StillBad, inc.Detail.StillBy, inc.Detail.Untold = "", false, "", false
+	inc.Detail.OfficialResolvedAt, inc.Detail.ImpactStart, inc.Detail.ImpactEnd = time.Time{}, time.Time{}, time.Time{}
+	inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
+		At: now, Text: "The official status page lists this incident as open again.", Tone: ToneBad,
+	})
+	inc.Summary = Summarise(inc, now)
+
+	// Whoever was told that it was over is told that it is not.
+	return Event{Kind: Updated, Reopened: true, At: now, Incident: clone(inc)}
+}
+
+// stretches takes over what the page's own updates say of when an incident was
+// closed and opened again, which is truer than our readings of it.
+func stretches(inc *Incident, earlier []probe.Span, since time.Time) bool {
+	if len(earlier) == 0 || since.IsZero() {
+		return false
+	}
+
+	list := make([]Period, 0, len(earlier))
+	for _, s := range earlier {
+		list = append(list, Period{From: s.From.UTC(), To: s.To.UTC()})
+	}
+
+	if inc.Detail.ReopenedAt.Equal(since) && slices.EqualFunc(inc.Detail.Periods, list, func(a, b Period) bool {
+		return a.From.Equal(b.From) && a.To.Equal(b.To)
+	}) {
+		return false
+	}
+
+	inc.Detail.Periods, inc.Detail.ReopenedAt = list, since.UTC()
+
+	return true
+}
+
+// follow brings an open incident up to what its notice says now.
+func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Point, now time.Time) []Event {
+	inc := t.open
+	series(inc, o, pt)
+	m.note(t, o, now)
+
+	changed := remark(inc, n.Remarks, now)
+	line := func(text string) {
+		inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{At: now, Text: text, Tone: ToneOfficial})
+		changed = true
+	}
+
+	// One stored before the provider's id was kept: what differs at its first
+	// reading may be our own earlier choice among several, so the provider is
+	// not said to have changed it.
+	adopted := t.restored && inc.Detail.VendorID == "" && n.ID != ""
+	t.restored = false
+
+	if inc.Detail.VendorID != n.ID && n.ID != "" {
+		inc.Detail.VendorID = n.ID
+		changed = true
+	}
+
+	if title := titled(n.Title); title != "" && title != inc.Detail.OfficialTitle {
+		// A title we put together from the provider's name and the parts it
+		// names changes without the provider renaming anything.
+		old, name := vendorName(inc.Detail.VendorName, inc.Detail.OfficialTitle), vendorName(titled(n.Name), title)
+		if old != "" && titled(old) != name && !adopted {
+			line("The provider renamed it: “" + name + "”.")
+		}
+
+		inc.Detail.OfficialTitle, inc.Detail.Model, changed = title, n.Model, true
+		inc.Detail.VendorName = titled(n.Name)
+	}
+
+	// An entry that is dated anew at each update does not move the start.
+	redated := n.Redated && !inc.Detail.VendorStarted.IsZero() && n.Started.After(inc.Detail.VendorStarted)
+
+	if at := n.Started.UTC(); !n.Started.IsZero() && !redated && !sameStarts(inc.Detail.VendorStarted, at) {
+		if !inc.Detail.VendorStarted.IsZero() && !adopted {
+			line("The provider now gives " + at.Format(stampFormat) + " as the start.")
+		}
+
+		inc.Detail.VendorStarted, changed = at, true
+	}
+
+	if parts := union(slices.Clone(inc.Detail.Parts), n.Parts); len(parts) != len(inc.Detail.Parts) {
+		inc.Detail.Parts, changed = parts, true
+	}
+
+	changed = stretches(inc, n.Earlier, n.Since) || changed
+
+	// The page's headline as it is now; it speaks of all the page lists.
+	head := OneLine(o.Headline)
+	if several {
+		head = ""
+	}
+
+	if head != inc.Detail.Headline || o.Owner != inc.Detail.PageOwner {
+		inc.Detail.Headline, inc.Detail.PageOwner, changed = head, o.Owner, true
+	}
+
+	noted := changed
+	o.OfficialBad, o.OfficialImpact = true, n.Impact
+	marked := mark(inc, o)
+
+	t.okSince = time.Time{}
+	inc.Detail.RecoveringSince = time.Time{}
+
+	updated := marked
+
+	switch {
+	case o.Status.Bad():
+		t.green = false
+
+		if sev := severityOf(o, n, several); sev != inc.Current {
+			if sev > inc.Severity {
+				inc.Detail.Untold = false
+			}
+
+			// Not news where only our choice of the status differs.
+			noted, updated = true, updated || !adopted || sev > inc.Current
+			inc.Current = sev
+			inc.Severity = max(inc.Severity, sev)
+			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
+				At: now, Text: "We now show it as " + sev.Label() + ".", Tone: ToneBad,
+			})
+		}
+	case o.Status == status.Operational && !t.green:
+		// The part the page rates shows no problem, and the notice is open:
+		// the incident is not over.
+		t.green = true
+
+		line("The official status page shows no problem now, and still lists this incident as open.")
+
+		noted = true
+	}
+
+	if !updated && !noted {
+		return nil
+	}
+
+	inc.Summary = Summarise(inc, now)
+
+	kind := Noted
+	if updated {
+		kind = Updated
+	}
+
+	return []Event{{Kind: kind, At: now, Incident: clone(inc)}}
+}
+
+// gone follows an incident the page no longer lists. It closes at the page's
+// own end time where the page gives one; else after ResolveAfter, at the
+// first reading without it, which is our own.
+func (m *Manager) gone(set *noticeSet, t *state, o Observation, others bool, pt *Point, now time.Time) []Event {
+	inc := t.open
+	series(inc, o, pt)
+	m.note(t, o, now)
+
+	end, known := endedFor(inc, o.Ended, now)
+
+	// With nothing else listed, a page that still reports a problem has not
+	// said that this one is over.
+	if !known && !others && o.Status != status.Operational && !o.Quiet {
+		t.okSince, inc.Detail.RecoveringSince = time.Time{}, time.Time{}
+
+		return nil
+	}
+
+	if t.okSince.IsZero() {
+		t.okSince = now
+	}
+
+	var events []Event
+
+	if !known {
+		if inc.Detail.RecoveringSince.IsZero() {
+			inc.Detail.RecoveringSince = t.okSince
+			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
+				At: now, Text: "The official status page no longer lists this incident as open.", Tone: ToneInfo,
+			})
+			inc.Summary = Summarise(inc, now)
+			events = append(events, Event{Kind: Noted, At: now, Incident: clone(inc)})
+		}
+
+		if now.Sub(t.okSince) < ResolveAfter {
+			return events
+		}
+
+		events = nil
+		inc.ResolvedAt = t.okSince
+		inc.Detail.DurationSource = DurationRead
+	} else {
+		remark(inc, end.Remarks, now)
+		stretches(inc, end.Earlier, end.Since)
+
+		// Its last updates may say that it began earlier than its first did.
+		if at := end.Started; !at.IsZero() && (inc.Detail.VendorStarted.IsZero() || at.Before(inc.Detail.VendorStarted)) {
+			inc.Detail.VendorStarted = at.UTC()
+		}
+
+		inc.ResolvedAt = end.End.UTC()
+		inc.Detail.OfficialResolvedAt = inc.ResolvedAt
+		inc.Detail.DurationSource = DurationPosted
+
+		if from, to := end.ImpactStart, end.ImpactEnd; !from.IsZero() && to.After(from) && len(inc.Detail.Periods) == 0 {
+			inc.Detail.ImpactStart, inc.Detail.ImpactEnd = from.UTC(), to.UTC()
+			inc.Detail.DurationSource = DurationImpact
+			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
+				At:   now,
+				Text: "The provider's update puts the impact from " + from.UTC().Format("15:04") + " to " + to.UTC().Format("15:04") + " UTC.",
+				Tone: ToneOfficial,
+			})
+		}
+	}
+
+	set.tracks = slices.DeleteFunc(set.tracks, func(x *state) bool { return x == t })
+
+	inc.Current, inc.Detail.RecoveringSince = status.Operational, time.Time{}
+	inc.Detail.StillBy = stillBy(o, len(o.Notices) > 0)
+	inc.Detail.StillBad = inc.Detail.StillBy != ""
+
+	text := "Resolved: the official status page has not listed it as open for " + Human(ResolveAfter) + ". The end is our own reading."
+	if known {
+		text = "Resolved: the official status page gives " + inc.ResolvedAt.Format("15:04") + " UTC as the end."
+	}
+
+	if inc.HasDuration() {
+		text += " Total " + inc.DurationText(now) + "."
+	}
+
+	inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{At: now, Text: text, Tone: ToneOK})
+	inc.Summary = Summarise(inc, now)
+
+	if inc.Detail.VendorID != "" {
+		set.closed = slices.DeleteFunc(set.closed, func(x *Incident) bool { return now.Sub(x.ResolvedAt) > ReopenWithin })
+		set.closed = append(set.closed, inc)
+	}
+
+	return append(events, Event{Kind: Resolved, At: now, Incident: clone(inc)})
+}
+
+// stillBy says who still shows a problem of the service when one of its
+// incidents closes: "" when nobody does.
+func stillBy(o Observation, others bool) string {
+	switch {
+	case o.Other != "":
+		return ""
+	case others:
+		return StillListed
+	case o.OfficialBad || o.Source == SourceOfficial && o.Status.Bad():
+		return StillPage
+	case o.Status.Bad():
+		return StillCalls
+	}
+
+	return ""
+}
+
+// taken reports whether an incident of the service already has the ID.
+func (m *Manager) taken(service uint32, id uint64) bool {
+	for _, lane := range []map[uint32]*state{m.st, m.other, m.long} {
+		s := lane[service]
+		if s == nil {
+			continue
+		}
+
+		if s.open != nil && s.open.ID == id || slices.ContainsFunc(s.parked, func(i *Incident) bool { return i.ID == id }) {
+			return true
+		}
+	}
+
+	for _, other := range []bool{false, true} {
+		set := m.sets[setKey{service, other}]
+		if set == nil {
+			continue
+		}
+
+		if slices.ContainsFunc(set.tracks, func(s *state) bool { return s.open.ID == id }) ||
+			slices.ContainsFunc(set.closed, func(i *Incident) bool { return i.ID == id }) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func vendorName(name, title string) string {
+	if name != "" {
+		return name
+	}
+
+	return title
+}
+
+// Before orders the open incidents of a service as they are shown: the most
+// severe first, then the newest.
+func Before(a, b *Incident) bool {
+	if a.Current != b.Current {
+		return a.Current > b.Current
+	}
+
+	return a.CountStart().After(b.CountStart())
+}
+
+// shown is the open incident of a service that is shown for it. m.mu held.
+func (m *Manager) shown(service uint32, other bool) (Incident, bool) {
+	var best *Incident
+
+	lane := m.st
+	if other {
+		lane = m.other
+	}
+
+	if s := lane[service]; s != nil {
+		best = s.open
+	}
+
+	if set := m.sets[setKey{service, other}]; set != nil {
+		for _, t := range set.tracks {
+			if best == nil || Before(t.open, best) {
+				best = t.open
+			}
+		}
+	}
+
+	if best == nil {
+		return Incident{}, false
+	}
+
+	return clone(best), true
+}
+
+// Live returns a copy of the open incident with this ID that the manager
+// holds, if any.
+func (m *Manager) Live(id uint64) (Incident, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	for _, lane := range []map[uint32]*state{m.st, m.other, m.long} {
+		for _, s := range lane {
+			if s.open != nil && s.open.ID == id {
+				return clone(s.open), true
+			}
+
+			for _, p := range s.parked {
+				if p.ID == id {
+					return clone(p), true
+				}
+			}
+		}
+	}
+
+	for _, set := range m.sets {
+		for _, t := range set.tracks {
+			if t.open.ID == id {
+				return clone(t.open), true
+			}
+		}
+	}
+
+	return Incident{}, false
+}

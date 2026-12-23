@@ -113,6 +113,20 @@ func SocialText(ev incident.Event, link string, now time.Time) (text, moment str
 		return "", "", false
 	}
 
+	// An incident read from the provider's page is posted as what that page
+	// does, not in our words as if they were the provider's (I108).
+	if inc.FromOfficial() {
+		v := view{Name: name, StillBad: inc.Detail.StillBad}
+		v.say(inc, ev.Reopened)
+
+		switch moment {
+		case momentResolved:
+			head = v.Gone
+		default:
+			head = v.NowHead + "."
+		}
+	}
+
 	// The link always fits; the sentence gives way to it.
 	room := PostLimit - utf8.RuneCountInString(link) - 1
 	if room < 2 {

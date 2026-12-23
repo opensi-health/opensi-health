@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -289,7 +290,7 @@ func (s *Server) serviceOut(snap *engine.Snapshot, v *engine.Service, asked stri
 	out.OfficialURL = v.Def.OfficialPage()
 
 	if v.HasO {
-		out.Official = &Signal{Status: v.Official.Slug(), Detail: v.OfficialMsg}
+		out.Official = &Signal{Status: v.Official.Slug(), Detail: v.OfficialDetail()}
 		if !v.OfficialAt.IsZero() {
 			out.Official.CheckedAt = ptr(v.OfficialAt)
 		}
@@ -390,7 +391,12 @@ func (s *Server) listServices(raw json.RawMessage) toolResult {
 			also = " Also a long-running regional event, not counted as down."
 		}
 
-		fmt.Fprintf(&b, "- %s (%s): %s, %s.%s\n", o.Name, o.Slug, o.Answer, o.Source, also)
+		read := web.ReadAt(v)
+		if read != "" {
+			read = " (" + read + ")"
+		}
+
+		fmt.Fprintf(&b, "- %s (%s): %s%s, %s.%s\n", o.Name, o.Slug, o.Answer, read, o.Source, also)
 	}
 
 	verb := "have"
@@ -398,13 +404,27 @@ func (s *Server) listServices(raw json.RawMessage) toolResult {
 		verb = "has"
 	}
 
-	head := fmt.Sprintf("%d of the %d services OpenSI Health watches %s a problem right now.", bad, n, verb)
+	// A long-running regional event is not counted as down: while one is open,
+	// what is said of every service is that none has a wide problem.
+	wide := ""
+	if bad == 0 && slices.ContainsFunc(snap.Services, func(v *engine.Service) bool { return v.LongRunning != nil }) {
+		wide = "wide "
+	}
+
+	head := fmt.Sprintf("%d of the %d services OpenSI Health watches %s a %sproblem right now.", bad, n, verb, wide)
 
 	switch {
 	case snap.MonitoringDegraded:
 		head = "Our own monitoring is running late, so we can’t tell right now. The official status pages still say what they say."
 	case a.ProblemsOnly && bad == 0:
-		head = "No service OpenSI Health watches has a problem right now."
+		head = "No service OpenSI Health watches has a " + wide + "problem right now."
+		if web.Unread(snap) > 0 {
+			head = "No " + wide + "problem in what we could read."
+		}
+	}
+
+	if n := web.Unread(snap); n > 0 && !snap.MonitoringDegraded {
+		head += fmt.Sprintf(" We couldn’t read %s.", web.Count(n, "status page", "status pages"))
 	}
 
 	if snap.Sample {
@@ -462,7 +482,14 @@ func (s *Server) getStatus(raw json.RawMessage) toolResult {
 
 	if o.Official != nil {
 		line := "Official status page: " + v.Official.Label()
-		if o.Official.Detail != "" {
+
+		switch {
+		// Our word for a problem is never given as the page's (I108).
+		case v.Official.Bad() && v.PageTitle() != "":
+			line = "Official status page: “" + v.PageTitle() + "”, shown here as " + v.Official.Label()
+		case v.Official.Bad():
+			line = "Official status page: a problem, shown here as " + v.Official.Label()
+		case o.Official.Detail != "":
 			line += " (" + o.Official.Detail + ")"
 		}
 
@@ -583,7 +610,7 @@ func (s *Server) getIncidents(raw json.RawMessage) toolResult {
 			break
 		}
 
-		if (only != "" && inc.Service != only) || (!inc.Open() && inc.StartedAt.Before(since)) {
+		if (only != "" && inc.Service != only) || (!inc.Open() && inc.CountStart().Before(since)) {
 			continue
 		}
 

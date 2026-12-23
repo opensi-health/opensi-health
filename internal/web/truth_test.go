@@ -353,7 +353,6 @@ func TestAWebsiteCheckIsNotCalledARealCall(t *testing.T) {
 	// fuses it: the website check passing or failing changes no word of
 	// the answer.
 	v = *snap.Service(page[0])
-	name := v.Def.ShortName()
 
 	if !v.HasO || v.Source != engine.SourceOfficial {
 		t.Fatalf("%s does not stand on its official page: %q", v.Def.Slug, v.Source)
@@ -363,12 +362,12 @@ func TestAWebsiteCheckIsNotCalledARealCall(t *testing.T) {
 		site, official status.Status
 		want           string
 	}{
-		{status.Operational, status.Operational, "No, " + name + " is working"},
-		{status.Operational, status.Degraded, "Partly: " + name + " is degraded"},
-		{status.Operational, status.Partial, "Partly: " + name + " has a partial outage"},
-		{status.Operational, status.Major, "Yes, " + name + " is down"},
-		{status.Major, status.Operational, "No, " + name + " is working"},
-		{status.Major, status.Major, "Yes, " + name + " is down"},
+		{status.Operational, status.Operational, "xAI’s status page reports no problem"},
+		{status.Operational, status.Degraded, "Partly: xAI’s status page reports a problem"},
+		{status.Operational, status.Partial, "Partly: xAI’s status page reports a problem"},
+		{status.Operational, status.Major, "Yes, xAI’s status page reports a problem"},
+		{status.Major, status.Operational, "xAI’s status page reports no problem"},
+		{status.Major, status.Major, "Yes, xAI’s status page reports a problem"},
 	} {
 		v.WebsiteCheck, v.Status, v.Official = tc.site, tc.official, tc.official
 
@@ -385,9 +384,9 @@ func TestAWebsiteCheckIsNotCalledARealCall(t *testing.T) {
 			t.Errorf("website check %s, official %s: detail %q", tc.site.Slug(), tc.official.Slug(), detail)
 		}
 
-		want := "The official " + v.Def.Name + " status page reports " + statusNoun(tc.official)
+		want := "xAI’s status page reports a problem. We show it as " + tc.official.Label() + "."
 		if tc.official == status.Operational {
-			want = "The official " + v.Def.Name + " status page reports no incidents"
+			want = "The official " + v.Def.OfficialOwner() + " status page reports no incidents"
 		}
 
 		if !strings.HasPrefix(detail, want) {
@@ -408,11 +407,11 @@ func TestStatusDescriptionIsGrammatical(t *testing.T) {
 	v := *w.Engine.Snapshot().Public().Service("openai")
 
 	for st, want := range map[status.Status]string{
-		status.Operational: "OpenAI is operational.", status.Degraded: "OpenAI is degraded.",
-		status.Partial: "OpenAI has a partial outage.", status.Major: "OpenAI has a major outage.",
-		status.NoData: "OpenAI has no fresh data.",
+		status.Operational: "OpenAI is working.", status.Degraded: "OpenAI is degraded.",
+		status.Partial: "OpenAI has a partial outage.", status.Major: "OpenAI is down.",
+		status.NoData: "We couldn’t read OpenAI’s status page.",
 	} {
-		v.Status = st
+		v.Status, v.Measured, v.Source = st, st, engine.SourceMeasured
 
 		if got := statusDesc(&v, time.Now()); !strings.HasPrefix(got, want) {
 			t.Errorf("%s: %q, want it to start %q", st.Slug(), got, want)
@@ -840,8 +839,8 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 			called++
 		}
 
-		// Counted by provider: each service with an official source.
-		if v.Def.Official != nil {
+		// Counted by provider: each service with an official source we use.
+		if v.Def.Official != nil && !v.Def.Official.NoEnds {
 			pages[v.Def.Slug] = true
 		}
 	}

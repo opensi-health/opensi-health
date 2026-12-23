@@ -1,12 +1,12 @@
 # Inference platforms: they host other people's models.
 
 - slug: huggingface
-  name: Hugging Face Inference
+  name: Hugging Face
   short: Hugging Face
   product: Hugging Face Inference Providers
   category: inference
   aliases: [hugging-face, hf, hf-inference, huggingface-inference]
-  official: { format: rss, url: "https://status.huggingface.co/feed.rss", page: "https://status.huggingface.co" }
+  official: { format: rss, url: "https://status.huggingface.co/feed.rss", page: "https://status.huggingface.co", covers: "the Hub, Git hosting, Spaces and the CDN, not the inference API" }
   http:
     - { name: Website, url: "https://huggingface.co/" }
   monitors:

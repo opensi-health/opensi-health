@@ -251,9 +251,9 @@ func TestI51TheAlertsPageSaysWhereAlertsGo(t *testing.T) {
 		"alerts, no channel": {Pro, nil, 1, "You have no channel, so no alert is sent. Add one under Channels."},
 		"Free, email":        {Free, []store.AlertChannel{email}, 1, "We email you one digest a day about changes in the official status of the services you pick."},
 		"Pro, email":         {Pro, []store.AlertChannel{email}, 1, "We email you when the official status of a service you pick changes."},
-		"Free, both":         {Free, []store.AlertChannel{email, slack}, 1, "When the official status of a service you pick changes, we alert Slack at once and email you one digest a day."},
-		"Pro, three":         {Pro, []store.AlertChannel{email, slack, chat}, 1, "When the official status of a service you pick changes, we alert email, Slack and Google Chat at once."},
-		"Free, no email":     {Free, []store.AlertChannel{slack}, 1, "When the official status of a service you pick changes, we alert Slack at once."},
+		"Free, both":         {Free, []store.AlertChannel{email, slack}, 1, "When the official status of a service you pick changes, we alert Slack as it happens and email you one digest a day."},
+		"Pro, three":         {Pro, []store.AlertChannel{email, slack, chat}, 1, "When the official status of a service you pick changes, we alert email, Slack and Google Chat as it happens."},
+		"Free, no email":     {Free, []store.AlertChannel{slack}, 1, "When the official status of a service you pick changes, we alert Slack as it happens."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newListRig(t, 3, c.plan)

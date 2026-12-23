@@ -84,7 +84,12 @@
   var P = Scene.prototype;
 
   P.setTheme = function (t) { this.theme = t; this.sprites = {}; };
-  P.stateOf = function (n) { return this.states ? this.states[n.id] || 'past' : n.state; };
+  /* Beside a chosen service no other shows its own status, unless one of the
+     two names the other as the cause: down at once is not related (I78). */
+  P.stateOf = function (n) {
+    if (this.states) return this.states[n.id] || 'past';
+    return !this.focus || n === this.focus || n.link.some(function (l) { return l.nm; }) ? n.state : 'past';
+  };
   P.claimOf = function (l) { return this.claims ? this.claims[l.from + '>' + l.to] || 'uses' : l.claim; };
   P.colorOf = function (st) {
     var t = this.theme;
@@ -311,7 +316,6 @@
     if (this.focus || this.claims) this.w.links.forEach(function (l) {
       if (!l.want) return; var c = me.claimOf(l);
       if (c === 'named') { kid[l.from] = (me.claims ? 'said ' : 'says ') + l.a.name + ' caused it'; tags[l.from] = 1; if (!tags[l.to]) kid[l.to] = 'named as the cause'; }
-      else if (c === 'both' && !tags[l.from]) kid[l.from] = me.claims ? 'also had trouble' : 'also has trouble';
       if (c === 'named') for (var i = 4; i < N - 3; i += 2) taken.push([l.s[i][0] - 6, l.s[i][1] - 6, l.s[i][0] + 6, l.s[i][1] + 6, null]);
     });
     var many = this.w.links.length / 14; // only the ones a lot stands on say so
@@ -517,10 +521,10 @@ if (this.some) this.lines(g, 0, true);
       var big = el('p', 'o3d-count');
       if (inn.length) { add(big, el('b', '', String(inn.length)), el('span', '', (inn.length === 1 ? ' service here uses ' : ' services here use ') + n.name)); view.appendChild(big); }
       else view.appendChild(el('p', 'o3d-lead', 'We found no public proof that a service here uses ' + n.name + '.'));
-      if (inn.length && (bad || named.length)) view.appendChild(el('p', 'o3d-lead', named.length ? plural(named.length, 'says', 'say') + ' ' + n.name + ' caused its trouble.' : 'None of them names ' + n.name + ' as the cause of a problem right now.'));
+      if (inn.length && (bad || named.length)) view.appendChild(el('p', 'o3d-lead', named.length ? plural(named.length, 'says', 'say') + ' ' + n.name + ' caused its trouble.' : 'We have found none of them naming ' + n.name + ' as the cause.'));
       else if (inn.length) view.appendChild(el('p', 'o3d-note', 'Using it does not mean they fail with it.'));
       var use = by('uses').sort(function (a, b) { return b.whole - a.whole || (a.b.name < b.b.name ? -1 : 1); });
-      add(view, group('Say ' + n.name + ' caused it', '', named, 'o3d-in o3d-bad'), group('Also have trouble', 'We have not found ' + n.name + ' named as the cause.', by('both'), 'o3d-in'),
+      add(view, group('Say ' + n.name + ' caused it', '', named, 'o3d-in o3d-bad'),
         group('Use ' + n.name, '', use, 'o3d-in'), group('What ' + n.name + ' uses', '', out, 'o3d-out'));
       if (n.href) { var a = el('a', 'o3d-more', n.name + ' status page →'); a.href = n.href; if (sec.hasAttribute('data-newtab')) { a.target = '_blank'; a.rel = 'noopener'; } view.appendChild(a); }
       say.textContent = n.name + '. ' + plural(inn.length, 'service uses it', 'services use it') + '. It uses ' + out.length + '.';

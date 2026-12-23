@@ -150,13 +150,13 @@ func TestReportUptimeCellSaysWhyItIsEmpty(t *testing.T) {
 		return b.String()
 	}
 
-	if got := cell(ReportRow{Slug: "anthropic", Called: true}); !strings.Contains(got, `data-tip="Not enough calls yet for an uptime figure"`) || strings.Contains(got, "No uptime figure of ours") {
+	if got := cell(ReportRow{Slug: "anthropic", Called: true}); !strings.Contains(got, `data-tip="Too few calls for an uptime figure"`) || strings.Contains(got, "No uptime figure of ours") {
 		t.Errorf("a provider we call with too few calls: %q", got)
 	}
 
 	// On a phone, where the tooltip cannot be read, the cell says it in
 	// words; on a wider screen it is the dash with its tooltip.
-	if got := cell(ReportRow{Slug: "anthropic", Called: true}); !strings.Contains(got, `<span class="on-stack font-body text-sub">Not enough calls yet</span>`) ||
+	if got := cell(ReportRow{Slug: "anthropic", Called: true}); !strings.Contains(got, `<span class="on-stack font-body text-sub">Too few calls</span>`) ||
 		!strings.Contains(got, `class="off-stack tip`) {
 		t.Errorf("a provider we call with too few calls has no words for a phone: %q", got)
 	}

@@ -77,7 +77,7 @@ func TestShareImageNamesTheSubjectInFullAndFitsItsCard(t *testing.T) {
 
 	// The site's image with live totals names the count in full.
 	for _, d := range images[0].strs {
-		if strings.Contains(d.Text, "operational right now") && !strings.Contains(d.Text, "Super Intelligence providers operational right now") {
+		if strings.Contains(d.Text, "no problem right now") && !strings.Contains(d.Text, "Super Intelligence providers with no problem right now") {
 			t.Errorf("the total reads %q", d.Text)
 		}
 	}

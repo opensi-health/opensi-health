@@ -152,7 +152,7 @@ func digestMessage(items []store.DigestItem, baseURL, upgrade string) account.Me
 		b.WriteString("\n\n")
 	}
 
-	fmt.Fprintf(&b, "Your plan sends email alerts once a day. Slack, Discord and webhook alerts go out at once. Manage alerts: %s/app/alerts\n",
+	fmt.Fprintf(&b, "Your plan sends email alerts once a day. Slack, Discord and webhook alerts go out as they happen. Manage alerts: %s/app/alerts\n",
 		strings.TrimRight(baseURL, "/"))
 
 	return account.Message{
@@ -199,7 +199,7 @@ func digestEmail(items []store.DigestItem, baseURL, upgrade, noun string) mailtp
 		Heading:   fmt.Sprintf("Your %s today", noun),
 		Lead:      []string{"Every alert since the last digest, oldest first."},
 		Button:    mailtpl.Link{Label: "Open your dashboard", URL: base + "/app"},
-		Why:       "Your plan sends email alerts once a day. Slack, Discord and webhook alerts go out at once.",
+		Why:       "Your plan sends email alerts once a day. Slack, Discord and webhook alerts go out as they happen.",
 		Manage:    mailtpl.Link{Label: "Manage or turn off alerts", URL: base + "/app/alerts"},
 	}
 

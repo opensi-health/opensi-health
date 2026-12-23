@@ -190,7 +190,11 @@ func siteFrom(t *testing.T, f fixture) (*Web, time.Time) {
 		eng.Step(ts.Add(59 * time.Second))
 	}
 
+	// The fixture runs for minutes, not a day: each rollup stands for ten
+	// times its calls, so that a figure has enough of them (MinFigureCalls)
+	// and every share is as it was.
 	for _, r := range store.MinuteRollups(pending) {
+		r.Bucket.N, r.Bucket.OK = 10*r.Bucket.N, 10*r.Bucket.OK
 		eng.History().AddMinute(r.Monitor, r.Bucket)
 	}
 
@@ -270,7 +274,7 @@ func TestEveryPublicPageRenders(t *testing.T) {
 		query string
 		want  []string
 	}{
-		{"home", w.home, nil, "", []string{"Is ChatGPT, Claude or Cursor down?", "Measured by us right now", "Fastest right now", "Know before your users do.", `"@type":"FAQPage"`, "Sample data", "Not affiliated with any provider"}},
+		{"home", w.home, nil, "", []string{"Is ChatGPT, Claude or Cursor down?", "Measured by us right now", "Fastest right now", "Hear when a provider has trouble.", `"@type":"FAQPage"`, "Sample data", "Not affiliated with any provider"}},
 		{"status", w.status, map[string]string{"slug": "openai"}, "", []string{"<h1", "OpenAI", "Time to first token", "Models we probe", "via OpenRouter", "badge/openai.svg", `rel="canonical" href="https://opensi.health/status/openai"`, `"@type":"BreadcrumbList"`}},
 		// The fixture holds two hours of data, too little for a 7-day line;
 		// what must hold is that the 7-day tab is the selected one.
@@ -280,7 +284,7 @@ func TestEveryPublicPageRenders(t *testing.T) {
 		{"model", w.model, map[string]string{"slug": "openai", "model": model}, "", []string{"Quality drift", "Drift leaderboard"}},
 		{"is it down", w.isDown, map[string]string{"slug": "chatgpt"}, "", []string{"Is ChatGPT down right now?", "No, ChatGPT is working", "I’m having a problem", `"@type":"FAQPage"`, "If ChatGPT isn’t working for you"}},
 		{"is it down via alias", w.isDown, map[string]string{"slug": "chat-gpt"}, "", []string{`rel="canonical" href="https://opensi.health/is-openai-down"`, "Is the OpenAI API down right now?"}},
-		{"tools", w.tools, nil, "", []string{"Every Super Intelligence service on one live board", "Cursor", "Suggest a service", "Measured by us"}},
+		{"tools", w.tools, nil, "", []string{"Every Super Intelligence service we track, on one live board", "Cursor", "Suggest a service", "Measured by us"}},
 		{"tools category", w.tools, map[string]string{"category": "gateway"}, "", []string{"Gateways: live status", "OpenRouter"}},
 		{"incidents", w.incidents, nil, "", []string{"Incidents we recorded", "Anthropic"}},
 		{"incident", w.incident, map[string]string{"id": jsonNumber(inc.ID)}, "", []string{"Timeline", "Success rate during the incident", "Incident opened after 2 bad windows in a row", "Copy link to this incident", "data-chart="}},
@@ -288,7 +292,7 @@ func TestEveryPublicPageRenders(t *testing.T) {
 		{"fastest", w.fastest, nil, "", []string{"Fastest LLM API right now", "Ranking from Mumbai"}},
 		{"drift", w.drift, nil, "", []string{"Did your model quietly change?", "88.4", "−4.1"}},
 		{"methodology", w.static_("methodology"), nil, "", []string{"Three signals, always labelled", "is not retried"}},
-		{"pricing", w.static_("pricing"), nil, "", []string{"Free alerts you about up to 3 services on Slack, Discord or a webhook the moment one has trouble, and by email once a day. Pro covers every service you use and emails you the moment trouble starts.", "Start free"}},
+		{"pricing", w.static_("pricing"), nil, "", []string{"Free alerts you about up to 3 services on Slack, Discord or a webhook within minutes of the provider posting trouble, and by email once a day. Pro covers every service we track and sends each email alert as it happens.", "Start free"}},
 		{"api docs", w.static_("docs_api"), nil, "", []string{"X-API-Key", "/api/v1/openapi.json"}},
 		{"privacy", w.static_("privacy"), nil, "", []string{"not the address it came from"}},
 		{"embed", w.embed, map[string]string{"slug": "openai"}, "", []string{"OpenSI Health", "https://opensi.health/status/openai"}},
@@ -526,9 +530,11 @@ func TestAnswer(t *testing.T) {
 	for st, want := range map[string]string{
 		"operational": "No, %s is working", "degraded": "Partly: %s is degraded",
 		"partial-outage": "Partly: %s has a partial outage", "major-outage": "Yes, %s is down",
-		"no-data": "We can’t tell right now",
+		"no-data": "We couldn’t read OpenAI’s status page",
 	} {
-		v.Status = statusOf(st)
+		// Our own word: enough calls of ours, each of which succeeded.
+		v.Status, v.Measured, v.Official = statusOf(st), statusOf(st), statusOf(st)
+		v.Source, v.HasUptime, v.Uptime24h = engine.SourceMeasured, true, 1
 
 		// Under its own name the service takes its article; under the
 		// name of a named alias the same status is said of the alias.

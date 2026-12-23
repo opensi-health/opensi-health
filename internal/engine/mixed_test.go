@@ -43,18 +43,18 @@ func TestI33CallsYoungerThanADayAreNotUptimeOverTheEndpointsHistory(t *testing.T
 
 				// Days and hours as a restart loads them, minutes for the last day.
 				for d := from.Truncate(24 * time.Hour); d.Before(f.now); d = d.Add(24 * time.Hour) {
-					h.Load(id, Grain1d, Bucket{At: d, N: 10, OK: 10})
+					h.Load(id, Grain1d, Bucket{At: d, N: 1000, OK: 1000})
 				}
 
 				for at := from.Truncate(time.Hour); at.Before(f.now); at = at.Add(time.Hour) {
 					if f.now.Sub(at) <= 30*24*time.Hour {
-						h.Load(id, Grain1h, Bucket{At: at, N: 1, OK: 1})
+						h.Load(id, Grain1h, Bucket{At: at, N: 100, OK: 100})
 					}
 				}
 
 				for at := from.Truncate(time.Minute); at.Before(f.now); at = at.Add(30 * time.Minute) {
 					if f.now.Sub(at) < 24*time.Hour {
-						h.AddMinute(id, Bucket{At: at, N: 1, OK: 1, P50: 300, P95: 320})
+						h.AddMinute(id, Bucket{At: at, N: 100, OK: 100, P50: 300, P95: 320})
 					}
 				}
 			}
@@ -143,12 +143,14 @@ func TestI44DailyCallsAreNotUptime(t *testing.T) {
 
 			// The last day as a restart loads it: hours, and minutes.
 			for at := f.now.Add(-24 * time.Hour).Truncate(time.Hour); at.Before(f.now); at = at.Add(time.Hour) {
-				h.Load(small.ID, Grain1h, Bucket{At: at, N: 1, OK: 1})
-				h.AddMinute(small.ID, Bucket{At: at, N: 1, OK: 1, P50: 300, P95: 320})
+				// Twelve calls stand in each hour, so that a figure of the
+				// calls has enough of them (MinFigureCalls) where it is kept.
+				h.Load(small.ID, Grain1h, Bucket{At: at, N: 12, OK: 12})
+				h.AddMinute(small.ID, Bucket{At: at, N: 12, OK: 12, P50: 300, P95: 320})
 
 				if tc.live {
 					h.Load(live.ID, Grain1h, Bucket{At: at, N: 12, OK: 12})
-					h.AddMinute(live.ID, Bucket{At: at, N: 1, OK: 1, P50: 80, P95: 90})
+					h.AddMinute(live.ID, Bucket{At: at, N: 12, OK: 12, P50: 80, P95: 90})
 				}
 			}
 

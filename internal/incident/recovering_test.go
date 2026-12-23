@@ -26,7 +26,7 @@ func TestAnOpenIncidentSaysWhenItIsRecovering(t *testing.T) {
 		t.Error("an incident with a problem at its last reading says it is recovering")
 	}
 
-	if got := Summarise(&inc, at(3)); !strings.Contains(got, "; ongoing for ") {
+	if got := Summarise(&inc, at(3)); !strings.Contains(got, " Ongoing for ") {
 		t.Errorf("summary of an ongoing incident = %q", got)
 	}
 
@@ -47,7 +47,7 @@ func TestAnOpenIncidentSaysWhenItIsRecovering(t *testing.T) {
 		t.Errorf("summary of a recovering incident still says ongoing: %q", got)
 	}
 
-	if !strings.Contains(got, "; no problem for 2 min now.") || !strings.Contains(got, "The incident closes after 10 min with no problem.") {
+	if !strings.Contains(got, " No problem for 2 min now.") || !strings.Contains(got, "The incident closes after 10 min with no problem.") {
 		t.Errorf("summary of a recovering incident = %q", got)
 	}
 
@@ -73,7 +73,7 @@ func TestAnOpenIncidentSaysWhenItIsRecovering(t *testing.T) {
 		t.Fatalf("last events = %s, want one resolved", kinds(last))
 	}
 
-	if done := last[0].Incident; done.Recovering() || !strings.Contains(Summarise(&done, at(30)), "the incident lasted") {
+	if done := last[0].Incident; done.Recovering() || !strings.Contains(Summarise(&done, at(30)), "The incident lasted") {
 		t.Errorf("a resolved incident: recovering = %v, summary = %q", done.Recovering(), Summarise(&done, at(30)))
 	}
 }

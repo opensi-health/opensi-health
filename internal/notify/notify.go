@@ -194,6 +194,11 @@ func (d *Dispatcher) HandleIncident(ctx context.Context, ev incident.Event) {
 			extra = []string{strconv.Itoa(int(inc.Severity)), strconv.Itoa(int(inc.Current))}
 		}
 
+		// One its provider opened again is told of again, once a period.
+		if n := len(inc.Detail.Periods); n > 0 {
+			extra = append(extra, "period "+strconv.Itoa(n+1))
+		}
+
 		d.fanOut(ctx, inc.ServiceID, store.RuleStatus, uint8(inc.Severity), msg, inc.ID, string(ev.Kind), extra,
 			func(account.Plan) bool { return true })
 	}
