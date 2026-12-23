@@ -535,6 +535,42 @@ func (r betterReport) marks() []mark {
 	return ordered(out)
 }
 
+// down are the parts that the report's updates leave down.
+func (r betterReport) down() map[string]bool {
+	out := map[string]bool{}
+
+	for _, u := range r.updates {
+		for _, a := range u.Attributes.Affected {
+			out[strings.Trim(string(a.ID), `"`)] = strings.EqualFold(a.Status, "downtime")
+		}
+	}
+
+	return out
+}
+
+// gradeDown marks the reports of a page whose every monitored part is down:
+// each that takes them all down by itself or, where none does, the newest that
+// says a part is down, for with it nothing is left.
+func gradeDown(notices []probe.Notice, down []map[string]bool, parts []string) {
+	newest, found := -1, false
+
+	for i := range notices {
+		if notices[i].State != probe.OfficialPartial {
+			continue
+		}
+
+		if !slices.ContainsFunc(parts, func(id string) bool { return !down[i][id] }) {
+			notices[i].State, found = probe.OfficialMajor, true
+		} else if newest < 0 || notices[i].Started.After(notices[newest].Started) {
+			newest = i
+		}
+	}
+
+	if !found && newest >= 0 {
+		notices[newest].State = probe.OfficialMajor
+	}
+}
+
 func (r betterReport) notice() probe.Notice {
 	state := strings.ToLower(r.Attributes.State)
 	n := probe.Notice{
@@ -623,7 +659,9 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 		said    []string
 		notices []probe.Notice
 		ended   []probe.Ended
-		newest  *probe.Notice // the report that is shown
+		newest  *probe.Notice     // the report that is shown
+		ids     []string          // the monitored parts
+		downs   []map[string]bool // by notice
 	)
 
 	for _, it := range s.Included {
@@ -638,6 +676,7 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 			}
 
 			parts++
+			ids = append(ids, it.ID)
 
 			if a.Status == "downtime" {
 				down++
@@ -683,7 +722,7 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 			n := r.notice()
 			// Maintenance is no incident.
 			if !strings.EqualFold(a.State, "maintenance") {
-				notices = append(notices, n)
+				notices, downs = append(notices, n), append(downs, r.down())
 			}
 
 			if newest == nil || n.Started.After(newest.Started) {
@@ -701,6 +740,7 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 		out.State, out.Description = probe.OfficialPartial, "Partial outage"
 		if parts > 0 && down == parts {
 			out.State, out.Description = probe.OfficialMajor, "Major outage"
+			gradeDown(notices, downs, ids)
 		}
 	case "maintenance":
 		out.State, out.Description = probe.OfficialMaintenance, "Under maintenance"

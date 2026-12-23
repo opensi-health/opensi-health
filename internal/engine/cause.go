@@ -50,7 +50,10 @@ func (e *Engine) remarks(c *catalog.Catalog, s *catalog.Service, title string, s
 	texts = append(texts, probe.Said{At: started, Text: title})
 	texts = append(texts, words.Updates...)
 
-	var out []incident.Remark
+	var (
+		out   []incident.Remark
+		named string // the provider the words named last
+	)
 
 	for _, t := range texts {
 		link := t.URL
@@ -72,8 +75,9 @@ func (e *Engine) remarks(c *catalog.Catalog, s *catalog.Service, title string, s
 		}
 
 		if found.Slug != "" {
+			named = found.Slug
 			add(incident.RemarkCause, found.Slug, found.Sentence)
-		} else if back := cause.TakesBack(t.Text); back != "" {
+		} else if back := m.TakesBack(t.Text, named); back != "" {
 			add(incident.RemarkTakenBack, "", back)
 		}
 
