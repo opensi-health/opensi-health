@@ -98,8 +98,8 @@ func TestComingSoon(t *testing.T) {
 	// The box about the weekly email is not on the page, and nothing leads to
 	// it. The footer's Weekly email says it is coming soon and leads to its
 	// own waitlist.
-	if p.has("#weekly") || p.has(`a[href^="/alerts"]`) || p.has(`nav[aria-label="Footer"] a[href="/#hero-alerts"]`) ||
-		p.str(`(document.querySelector('nav[aria-label="Footer"] a[href="/waitlist?feature=weekly_email"]') || {textContent: ""}).textContent.trim()`) != "Weekly email (coming soon)" {
+	if p.has("#weekly") || p.has(`a[href^="/alerts"]`) || p.has(`nav[aria-label^="Footer"] a[href="/#hero-alerts"]`) ||
+		p.str(`(document.querySelector('nav[aria-label^="Footer"] a[href="/waitlist?feature=weekly_email"]') || {textContent: ""}).textContent.trim()`) != "Weekly email (coming soon)" {
 		failf(t, "/: the #alerts box is shown, or a link still leads to it, or the footer's Weekly email is not marked coming soon with its own waitlist")
 	}
 

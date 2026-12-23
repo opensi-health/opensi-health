@@ -136,7 +136,7 @@ func TestPublicPagesLoad(t *testing.T) {
 			if p.has("header") || p.has("footer") || !p.has(`main.auth a.brand[href="/"]`) {
 				failf(t, "/signin: want its own layout, with the logo and no site header or footer")
 			}
-		} else if !p.has(`header a[href="/"]`) || !p.has(`footer nav[aria-label="Footer"]`) {
+		} else if !p.has(`header a[href="/"]`) || !p.has(`footer nav[aria-label^="Footer"]`) {
 			failf(t, "%s: the page is missing the site header or footer", pg.path)
 		}
 
