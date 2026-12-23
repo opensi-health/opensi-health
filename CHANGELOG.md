@@ -30,6 +30,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Fixed
 
+- **A long email address no longer makes a signed-in page scroll sideways**
+  on a phone. An address, a URL or a name with no place to break now wraps.
 - **A total outage alerts on a busy status page too.** When a Better Stack page
   says it is down and every part it monitors is down, the open report of that
   downtime counts as a major outage. It opens as one at the second reading that

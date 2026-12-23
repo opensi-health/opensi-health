@@ -21,6 +21,9 @@
   color-scheme: light;
   --head: "Outfit", system-ui, sans-serif; --body: "DM Sans", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
   color: var(--ink); font: 14px/1.5 var(--body);
+  /* An address, a URL or a name with no place to break (a long sign-in email
+     has none) wraps inside its box rather than widening the page. */
+  overflow-wrap: break-word;
 }
 .app *, .auth * { box-sizing: border-box; min-width: 0; }
 .app { background: var(--bg); overflow-x: clip; }
@@ -241,6 +244,10 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .app .h-sm { font: 600 14.5px var(--body); }
 .app .rule { border-top: 1px solid var(--line); }
 .app .center, .auth .center { text-align: center; }
+/* A centred column sizes its lines to their longest word, so the words in it
+   must be allowed to break for the line to fit. So must a name in a table, or
+   its column grows to hold it. */
+.blank, .auth .pane.center, .app .t td.strong, .app .t td[data-l=Check] { overflow-wrap: anywhere; }
 .auth .pane.center { align-items: center; }
 .auth .ic-tile { width: 44px; height: 44px; border-radius: 11px; background: var(--tint); display: grid; place-items: center; color: var(--accent); }
 
