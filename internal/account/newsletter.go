@@ -15,6 +15,7 @@ type NewsletterRepo interface {
 	NewsletterByEmail(ctx context.Context, email string) (store.NewsletterSub, bool, error)
 	InsertNewsletter(ctx context.Context, email, tokenHash string, now time.Time) error
 	ResetNewsletter(ctx context.Context, email, tokenHash string) error
+	NewsletterByToken(ctx context.Context, tokenHash string) (store.NewsletterSub, bool, error)
 	ConfirmNewsletter(ctx context.Context, tokenHash string, now time.Time) (bool, error)
 	UnsubscribeNewsletter(ctx context.Context, tokenHash string, now time.Time) (bool, error)
 	NewsletterRecipients(ctx context.Context) ([]string, error)
@@ -109,6 +110,15 @@ func (n *Newsletter) invite(ctx context.Context, email string) error {
 	}
 
 	return n.mail.Send(ctx, newsletterConfirmMail(email, n.baseURL+"/newsletter/confirm?token="+token))
+}
+
+// Linked is the subscriber a link's token stands for. It changes nothing.
+func (n *Newsletter) Linked(ctx context.Context, token string) (store.NewsletterSub, bool, error) {
+	if token == "" {
+		return store.NewsletterSub{}, false, nil
+	}
+
+	return n.repo.NewsletterByToken(ctx, HashToken(token))
 }
 
 // Confirm completes the double opt-in.

@@ -681,9 +681,9 @@ func TestSecretsInTheQueryAreKeptOutOfTheRequestLog(t *testing.T) {
 	} {
 		var seen, logged string
 
-		inner := Middleware(Options{})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		inner := ForLog()(Middleware(Options{})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			seen = From(r.Context()).Query.Get(tc.param)
-		}))
+		})))
 
 		// Stands in for GoFr's logging middleware.
 		outer := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -745,7 +745,7 @@ func TestTheVisitorAddressIsKeptOutOfTheRequestLog(t *testing.T) {
 				entry                                  string
 			)
 
-			inner := Middleware(Options{IPHeader: tc.ipHeader})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			inner := ForLog()(Middleware(Options{IPHeader: tc.ipHeader})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				seenIP = From(r.Context()).IP
 				// Whatever runs inside still reads the request as it came.
 				innerRemote, innerXFF, innerUA = r.RemoteAddr, r.Header.Get("X-Forwarded-For"), r.UserAgent()
@@ -753,7 +753,7 @@ func TestTheVisitorAddressIsKeptOutOfTheRequestLog(t *testing.T) {
 				if got := From(r.Context()).Header.Get("X-Forwarded-For"); got != tc.headers["X-Forwarded-For"] {
 					t.Errorf("the Exchange header reads %q, want %q", got, tc.headers["X-Forwarded-For"])
 				}
-			}))
+			})))
 
 			// Stands in for GoFr's logging middleware: it reads the request
 			// after the handler has returned.
@@ -795,9 +795,9 @@ func TestTheVisitorAddressIsKeptOutOfTheRequestLog(t *testing.T) {
 // A request refused before the handler runs (the body is too large) is logged
 // too, and its address must be as absent.
 func TestTheVisitorAddressIsKeptOutOfTheLogOfARefusedRequest(t *testing.T) {
-	inner := Middleware(Options{})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	inner := ForLog()(Middleware(Options{})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("the handler ran")
-	}))
+	})))
 
 	req := form(strings.Repeat("a", MaxBody+2))
 	req.RemoteAddr = "203.0.113.9:4711"

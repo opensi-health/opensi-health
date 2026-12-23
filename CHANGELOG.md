@@ -16,6 +16,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Changed
 
+- The confirm and unsubscribe links of the weekly email open a page with one
+  button, and only the button acts, because mail programs can open links by
+  themselves.
 - The weekly email quotes the provider's page and then says what we show it
   as, in the sentence the incident's page uses; an incident we measured has
   the word the list of incidents gives it. A start or an end that is our

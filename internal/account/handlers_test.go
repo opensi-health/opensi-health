@@ -845,6 +845,12 @@ func TestNewsletterHandlers(t *testing.T) {
 	ex = exchange("", nil)
 	ex.Query.Set("token", token)
 
+	// The link opens a page; its button confirms.
+	out, err = r.req(r.h.NewsletterConfirmPage, ex, "")
+	if err != nil || !strings.Contains(html(t, out), "Confirm my address") || r.repo.news["ada@example.com"].confirmed {
+		t.Fatalf("confirm page: %v", err)
+	}
+
 	out, err = r.req(r.h.NewsletterConfirm, ex, "")
 	if err != nil || !strings.Contains(html(t, out), "You are subscribed") {
 		t.Fatalf("confirm: %v", err)
@@ -858,6 +864,11 @@ func TestNewsletterHandlers(t *testing.T) {
 	}
 
 	ex.Query.Set("token", token)
+
+	out, err = r.req(r.h.NewsletterUnsubscribePage, ex, "")
+	if err != nil || r.repo.news["ada@example.com"].unsubscribed {
+		t.Fatalf("unsubscribe page: %v", err)
+	}
 
 	out, err = r.req(r.h.NewsletterUnsubscribe, ex, "")
 	if err != nil || !strings.Contains(html(t, out), "unsubscribed") {
@@ -2019,7 +2030,10 @@ func TestPublicFormsAndLinks(t *testing.T) {
 		t.Fatalf("a cross-site form sent %d emails, made %d links and %d subscribers", r.mail.count(), len(r.repo.links), len(r.repo.news))
 	}
 
-	for name, h := range map[string]gofr.Handler{"confirm": r.h.NewsletterConfirm, "unsubscribe": r.h.NewsletterUnsubscribe} {
+	for name, h := range map[string]gofr.Handler{
+		"confirm": r.h.NewsletterConfirm, "unsubscribe": r.h.NewsletterUnsubscribe,
+		"confirm page": r.h.NewsletterConfirmPage, "unsubscribe page": r.h.NewsletterUnsubscribePage,
+	} {
 		for _, token := range []string{"", "nope", strings.Repeat("0", 64)} {
 			ex := exchange("", nil)
 			ex.Query.Set("token", token)

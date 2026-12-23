@@ -142,11 +142,11 @@ This file is the only place a plan is interpreted. Everything else calls
 
 | Decision | Why |
 |----------|-----|
-| The token is `HMAC-SHA256(SESSION_SECRET, "newsletter\|" + email)`; the table holds its hash. | The digest sender can rebuild the unsubscribe link (`Newsletter.UnsubscribeURL`) without the table holding a usable token. |
+| The token is `HMAC-SHA256(SESSION_SECRET, "newsletter\|" + email)`; the table holds its hash. | The digest sender can rebuild the unsubscribe link (`Newsletter.UnsubscribeURL`) without the table holding a usable token. After `SESSION_SECRET` changes, the unsubscribe link in a weekly email sent to an address subscribed before the change does not work until that address turns the weekly email off and on again in its account. |
 | With `SESSION_SECRET` unset the token is random and `UnsubscribeURL` reports that it cannot build a link. | **The digest must not be sent without an unsubscribe link**; set the secret. |
 | Confirm and unsubscribe use the same token. `Store.ConfirmNewsletter` confirms nothing for an address that has unsubscribed; coming back takes a new signup. | One column. An old confirm link must not undo an unsubscribe. |
+| Opening a confirm or unsubscribe link (`GET /newsletter/confirm`, `GET /newsletter/unsubscribe`, and so `HEAD`) only reads the row and shows one button; the `POST` to the same path acts, with the token as its only permission. It does not check `SameOrigin`: no session or cookie is used, and a tab opened from a webmail's frame posts as cross-site. The page loads no analytics script and sends `Referrer-Policy: strict-origin`. The emails carry no `List-Unsubscribe` header. | Mail programs can open links by themselves. |
 | Five signups per IP per hour, in memory. | |
-| Unsubscribe is a GET. | It is a link in an email. |
 
 ## 11. Audit log
 
@@ -223,7 +223,7 @@ operators see it. `actor` 0 is the system.
 | Two indexes: `(team_id, at DESC, id DESC)` and `(at DESC, id DESC)`. | One per read path, in the order both read: newest first. `id` breaks ties between rows of the same millisecond. |
 | Rows are immutable. There is no `UPDATE` and no soft delete; the only `DELETE` is retention. | |
 | **Never in a row:** an API key or its prefix, a webhook or Slack URL, a signing secret, a magic-link token, a session ID, a CSRF token, a provider key, a mail body, an error text. | `detail` is built from the struct above and nothing else; an error contributes its class only. `TestAuditRowsHoldNoSecret` scans every row of the lifecycle for the secrets that test used. |
-| **No IP address and no user agent.** | "The visitor IP is a 10-minute in-memory rate-limit key and is never written anywhere" (`DECISIONS.md`, Site). That rule stays true: the IP is the key of the flood limit below and goes nowhere else. |
+| **No IP address and no user agent.** | "The visitor IP is a 10-minute in-memory rate-limit key and is never written anywhere" (`DECISIONS.md`, Site). That rule stays true for requests this program answers itself: the IP is the key of the flood limit below and goes nowhere else. |
 | A target is its ID plus a display hint: the key's name, the probe's name, the service and kind of an alert, the channel's kind and target **as the dashboard shows it**. An email address is masked with `MaskEmail` (an email channel's target, an invited address, the member of `seat.lost`). | The hint lets the row be read after the target is gone. The dashboard shows a teammate's full address to the team; a table that outlives the membership does not need it. |
 
 ### Who can read what
@@ -435,7 +435,7 @@ the "You are subscribed" page; the Free plan's feature line ("Weekly digest",
 | One row | `UPDATE … SET claimed_at = ? WHERE id = ? AND claimed_at IS NULL AND notified_at IS NULL`; one row changed means this run owns it. Send. Then `notified_at`. A failed send clears `claimed_at`, and the row is taken again next minute. |
 | Batch | 20 rows read per statement, at most 100 mails a run, 50 ms apart; stops when the process is told to stop. |
 | The mail | Subject "{Feature} is ready on OpenSI Health". One sentence and one link (`/signin`, `/#alerts`, `/pricing`, `/docs/api`, `/app`). It says this is the one mail the waitlist sends. |
-| `weekly_email` rows | `Newsletter.Invite`: the normal double opt-in confirm mail, without the per-IP limit. An address that already confirmed gets nothing. Then `notified_at`. Nobody is subscribed without opening the link. |
+| `weekly_email` rows | `Newsletter.Invite`: the normal double opt-in confirm mail, without the per-IP limit. An address that already confirmed gets nothing. Then `notified_at`. Nobody is subscribed without pressing the button on the page the link opens. |
 | Crash between claim and mark | The row keeps its claim and is **not** sent again. `/admin` counts such rows as "claimed, not sent". At most one row per running job. | 
 | Dev mode | No notice: the log is not a mailbox. Rows wait for a real transport. |
 
