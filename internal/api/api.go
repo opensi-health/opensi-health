@@ -507,7 +507,7 @@ func (a *API) incidents(ctx *gofr.Context) (any, error) {
 		service = def.ID
 	}
 
-	rows, err := a.Store.Incidents(ctx, c, service, from, to, 500)
+	rows, err := a.Store.IncidentsWithout(ctx, c, service, from, to, 500, a.Engine.Unreadable)
 	if err != nil {
 		return nil, a.failed(ctx, "incidents", err)
 	}

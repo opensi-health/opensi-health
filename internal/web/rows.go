@@ -51,7 +51,7 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 	if title != "" && hasHan(title) {
 		// We do not translate a provider's words: the row says in English
 		// what we know, and shows theirs as posted.
-		title, posted, lang = "The official "+inc.ServiceName+" status page lists an incident", cut(title, rowTitleMax), "zh"
+		title, posted, lang = "The official status page lists an incident", cut(title, rowTitleMax), "zh"
 	}
 
 	if title == "" {

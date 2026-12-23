@@ -141,7 +141,7 @@ func (a *API) Spec() obj {
 			},
 		},
 		"paths": obj{
-			"/status": obj{"get": op("Status of every service (public, rate-limited)", false, nil, jsonBody(obj{
+			"/status": obj{"get": op("Status of every service we track (public, rate-limited)", false, nil, jsonBody(obj{
 				"type": "object", "properties": obj{
 					"generated_at": obj{"type": "string", "format": "date-time"}, "monitoring_degraded": obj{"type": "boolean"},
 					"sample_data": obj{"type": "boolean"}, "services": obj{"type": "array", "items": ref("Service")},

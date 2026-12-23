@@ -289,7 +289,12 @@ func (w *Web) shareText(s *engine.Snapshot, slug string) (title, line, label str
 		}
 	} else if t := s.Totals; t.Monitored > 0 {
 		tiles := boardOf(s, w.Now(), nil)
-		line = fmt.Sprintf("%d of %d Super Intelligence providers with no problem right now", len(tiles)-problems(tiles), len(tiles))
+		wide := ""
+		if len(longEvents(s)) > 0 {
+			wide = "wide "
+		}
+
+		line = fmt.Sprintf("%d of %d Super Intelligence providers with no %sproblem right now", len(tiles)-problems(tiles), len(tiles), wide)
 		if t.Worst != nil {
 			st = t.Worst.Status
 		}

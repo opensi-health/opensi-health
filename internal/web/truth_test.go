@@ -386,7 +386,7 @@ func TestAWebsiteCheckIsNotCalledARealCall(t *testing.T) {
 
 		want := "xAI’s status page reports a problem. We show it as " + tc.official.Label() + "."
 		if tc.official == status.Operational {
-			want = "The official " + v.Def.Name + " status page reports no incidents"
+			want = "The official " + v.Def.OfficialOwner() + " status page reports no incidents"
 		}
 
 		if !strings.HasPrefix(detail, want) {

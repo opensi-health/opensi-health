@@ -203,7 +203,7 @@ func (w *Web) guides(p *Page) []howto {
 			}, Links: []guideLink{{"Open the sign-in page", "/signin?next=%2Fapp%2Falerts"}}},
 			{needs: alerts, Title: "Pick your services", Text: []string{
 				"On the Alerts page press “Add alert”, tick the services you use and press the button under the list. “Only serious problems” keeps to partial and major outages.",
-				"The Free plan covers up to " + freeN + " services. Pro covers every service.",
+				"The Free plan covers up to " + freeN + " services. Pro covers every service we track.",
 			}, Links: []guideLink{{"Open your alerts", "/app/alerts"}}},
 			{needs: alerts, Title: "Know when it arrives", Text: []string{
 				"Your first alert adds your sign-in email as a channel. An alert is about an incident: one on the provider’s official status page, or one our checks found.",

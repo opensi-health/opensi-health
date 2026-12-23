@@ -445,6 +445,8 @@ func ownReport(s *engine.Snapshot, u engine.Upstream, v *engine.Service) string 
 		return "We read no status page for " + u.Name + "."
 	case v == nil || !v.HasO || v.Official != status.Operational:
 		return "We can’t read " + u.Name + "’s status page right now."
+	case stillListed(v):
+		return u.Name + "’s status page " + stillOpen + "."
 	default:
 		return u.Name + " reports no broad incident right now."
 	}

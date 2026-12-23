@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -403,15 +404,22 @@ func (s *Server) listServices(raw json.RawMessage) toolResult {
 		verb = "has"
 	}
 
-	head := fmt.Sprintf("%d of the %d services OpenSI Health watches %s a problem right now.", bad, n, verb)
+	// A long-running regional event is not counted as down: while one is open,
+	// what is said of every service is that none has a wide problem.
+	wide := ""
+	if bad == 0 && slices.ContainsFunc(snap.Services, func(v *engine.Service) bool { return v.LongRunning != nil }) {
+		wide = "wide "
+	}
+
+	head := fmt.Sprintf("%d of the %d services OpenSI Health watches %s a %sproblem right now.", bad, n, verb, wide)
 
 	switch {
 	case snap.MonitoringDegraded:
 		head = "Our own monitoring is running late, so we can’t tell right now. The official status pages still say what they say."
 	case a.ProblemsOnly && bad == 0:
-		head = "No service OpenSI Health watches has a problem right now."
+		head = "No service OpenSI Health watches has a " + wide + "problem right now."
 		if web.Unread(snap) > 0 {
-			head = "No problem in what we could read."
+			head = "No " + wide + "problem in what we could read."
 		}
 	}
 

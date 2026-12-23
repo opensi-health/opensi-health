@@ -620,7 +620,7 @@ func TestAProviderWithAnOfficialPageStandsOnIt(t *testing.T) {
 			t.Fatalf("/is-%s-down: %d", slug, down.code)
 		}
 
-		if got := answerDetail(v, now, false); !strings.HasPrefix(got, "The official "+v.Def.Name+" status page reports ") || strings.Contains(got, "website") {
+		if got := answerDetail(v, now, false); !strings.HasPrefix(got, "The official "+v.Def.OfficialOwner()+" status page reports ") || strings.Contains(got, "website") {
 			t.Errorf("%s: the answer's detail is %q; want what the official page reports", slug, got)
 		}
 
@@ -650,7 +650,7 @@ func TestAFailedWebsiteCheckIsANoteBesideTheOfficialPage(t *testing.T) {
 		t.Errorf("the answer is %q; want the official page's", got)
 	}
 
-	if got := answerDetail(&v, now, false); !strings.HasPrefix(got, "The official "+v.Def.Name+" status page reports no incidents.") {
+	if got := answerDetail(&v, now, false); !strings.HasPrefix(got, "The official "+v.Def.OfficialOwner()+" status page reports no incidents.") {
 		t.Errorf("the detail is %q; want the official page's", got)
 	}
 

@@ -141,7 +141,7 @@ func (e *Engine) LoadIncidents(list []incident.Incident) []incident.Incident {
 
 	clear(e.since)
 
-	list = slices.DeleteFunc(slices.Clone(list), e.unreadable)
+	list = slices.DeleteFunc(slices.Clone(list), e.Unreadable)
 	changed := e.markAlreadyOpen(list)
 
 	for i := range list {
@@ -164,10 +164,12 @@ func (e *Engine) LoadIncidents(list []incident.Incident) []incident.Incident {
 	return changed
 }
 
-// unreadable reports whether a stored incident is one we would not open
+// Unreadable reports whether a stored incident is one we would not open
 // today, and so is not shown: read from a feed that never says when an
-// incident ends, or titled by the page as a test.
-func (e *Engine) unreadable(inc incident.Incident) bool {
+// incident ends, or titled by the page as a test. Everything that reads
+// stored incidents leaves these out; their rows stay as they are, so that no
+// end is made up for them.
+func (e *Engine) Unreadable(inc incident.Incident) bool {
 	if !inc.FromOfficial() {
 		return false
 	}

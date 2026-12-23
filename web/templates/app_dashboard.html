@@ -409,7 +409,7 @@
 <div class="plist">{{range .Picks}}<label class="popt" data-name="{{.Terms}}" data-cat="{{.Category}}"{{if .Drift}} data-drift=""{{end}}><input type="checkbox" name="service" value="{{.Slug}}"{{if .Picked}} checked{{end}}><span class="svc">{{.Name}}</span>{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{end}}</label>
 {{end}}</div><p class="help pick-none" id="pick-none" hidden>No service matches.</p></div>
 {{with .Already}}<details class="already"><summary>Already alerting: {{len .}}</summary><p class="help">{{join . ", "}}</p></details>{{end}}
-{{if .Limit}}<span class="help" id="pick-count" aria-live="polite">{{if eq .Room 0}}That is the Free limit. Pro covers every service.{{else}}You can add {{.Room}} more on {{.PlanName}}.{{end}}</span>{{end}}
+{{if .Limit}}<span class="help" id="pick-count" aria-live="polite">{{if eq .Room 0}}That is the Free limit. Pro covers every service we track.{{else}}You can add {{.Room}} more on {{.PlanName}}.{{end}}</span>{{end}}
 </fieldset>
 <label class="tgl"><input type="checkbox" role="switch" name="serious" value="1"{{if $.PickSerious}} checked{{end}}><span>Only serious problems</span></label>
 {{if .DriftBox}}<label class="tgl" id="drift-box"><input type="checkbox" name="drift" value="1"{{if .PickDrift}} checked{{end}}><span>Also tell me when a model’s answers change</span></label>{{end}}

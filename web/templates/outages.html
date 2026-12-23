@@ -48,7 +48,7 @@
 <span class="font-mono text-body">{{.Count}} {{if eq .Count 1}}incident{{else}}incidents{{end}}{{if .Timed}} · {{human .Downtime}} affected{{end}}{{if .Already}} · {{.Already}} already open when we started watching{{end}}</span>
 </div>
 {{end}}
-<p class="m-0 text-meta text-sub">An incident opens after {{$d.OpenAfter}} bad windows of our own checks in a row, or from the provider’s status page for a service we do not call. It closes after {{$d.ResolveAfter}} of operational checks. Months without one are not listed.</p>
+<p class="m-0 text-meta text-sub">An incident opens after {{$d.OpenAfter}} bad windows of our own checks in a row, or from the provider’s status page. One we measured closes after {{$d.ResolveAfter}} of operational checks. One from a status page ends when the page says; where the page gives no end, the end is our own reading. Months without one are not listed.</p>
 </section>
 {{end}}
 

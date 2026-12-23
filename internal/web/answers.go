@@ -2,12 +2,14 @@ package web
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
@@ -47,6 +49,25 @@ func pageSays(v *engine.Service) bool {
 // read from: "OpenAI’s".
 func pageName(v *engine.Service) string { return v.Def.OfficialOwner() + "’s" }
 
+// stillOpen is said of a page whose parts are green while it lists an
+// incident: "no problem" alone would read as if the incident were over.
+const stillOpen = "shows no problem now, and still lists an incident as open"
+
+// stillListed reports whether the official page shows no problem while an
+// incident read from it is open and still on its list. One that is recovering
+// is no longer listed.
+func stillListed(v *engine.Service) bool {
+	if v.Official != status.Operational {
+		return false
+	}
+
+	listed := func(inc *incident.Incident) bool {
+		return inc != nil && inc.Open() && inc.FromOfficial() && !inc.Recovering()
+	}
+
+	return listed(v.Open) || slices.ContainsFunc(v.AlsoOpen, listed)
+}
+
 // readingClause is what was read of a service, under name, as a clause with
 // no "yes" or "no" before it: "OpenAI’s status page reports no problem".
 func readingClause(v *engine.Service, name string) string {
@@ -62,6 +83,8 @@ func readingClause(v *engine.Service, name string) string {
 		switch {
 		case working(v):
 			return name + " is working" + except
+		case pageSays(v) && stillListed(v):
+			return pageName(v) + " status page " + stillOpen + except
 		case pageSays(v):
 			return pageName(v) + " status page reports no problem" + except
 		case v.HasO:
@@ -136,7 +159,10 @@ func embedLine(v *engine.Service, now time.Time) string {
 	switch {
 	case v.Status == status.Operational && !working(v):
 		line = capital(readingClause(v, v.Def.Name))
-		if pageSays(v) {
+		switch {
+		case pageSays(v) && stillListed(v):
+			line = "Status page shows no problem now, incident still listed"
+		case pageSays(v):
 			line = "Status page reports no problem"
 		}
 	case v.Status.Bad() && pageSays(v):

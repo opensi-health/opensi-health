@@ -447,8 +447,13 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 		} else if o.Watched {
 			// Nothing of ours to cite: the days are days of its own page.
 			p.Desc = fmt.Sprintf("%s outages: none in the %s we have watched it. %s and incident history.", name, DaySpan(o.Days), tail)
-			lede = fmt.Sprintf("No incident in the %s we have watched the official status page of %s. When one starts it is listed here with its length and how bad it got. %s",
-				DaySpan(o.Days), name, closing)
+			page := "the official status page of " + name
+			if owner := v.Def.OfficialOwner(); owner != v.Def.Name {
+				page = owner + "’s official status page for " + name
+			}
+
+			lede = fmt.Sprintf("No incident in the %s we have watched %s. When one starts it is listed here with its length and how bad it got. %s",
+				DaySpan(o.Days), page, closing)
 			lastA = fmt.Sprintf("Its official status page has reported none in the %s we have watched it.", DaySpan(o.Days))
 			countA = fmt.Sprintf("None in the %s of history we hold.", DaySpan(o.Days))
 		} else {
