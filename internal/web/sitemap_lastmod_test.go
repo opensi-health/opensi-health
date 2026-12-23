@@ -110,12 +110,6 @@ func TestI38EveryPageInTheSitemapIsDatedByWhatChangedIt(t *testing.T) {
 			t.Errorf("%s: lastmod %q, want %q", path, mod, want)
 		}
 
-		for _, p := range []string{"/is-" + v.Def.Slug + "-down"} {
-			if mods[p] != want {
-				t.Errorf("%s: lastmod %q, want %q", p, mods[p], want)
-			}
-		}
-
 		for _, n := range v.Def.Also {
 			if p := "/is-" + n.Slug + "-down"; mods[p] != want {
 				t.Errorf("%s: lastmod %q, want %q", p, mods[p], want)

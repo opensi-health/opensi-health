@@ -517,7 +517,7 @@ func (w *Web) affectedBy(ctx *gofr.Context) (any, error) {
 		p.Outage3D = true
 
 		now, _ := p.S.ImpactOf(slug)
-		p.NoIndex = listedLinks(now) < impactMin
+		p.NoIndex = !affectedIndexed(p.S, now)
 		p.Nav, p.Live, p.LiveURL = "map", true, "/affected-by/"+slug
 		p.crumbs(Crumb{"Map", "/map"}, Crumb{u.Name, ""})
 		p.D = &view
