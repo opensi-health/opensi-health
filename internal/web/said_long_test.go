@@ -42,3 +42,20 @@ func TestI47TwoLongRunningEventsAreSaidByTheirOwnNamesAndStarts(t *testing.T) {
 		t.Errorf("steps %q", steps)
 	}
 }
+
+// A month's row counts every long-running event, not only the first.
+func TestI49ARowNotesEveryLongRunningEvent(t *testing.T) {
+	w, now := site(t)
+	v := officialOnlyView(w.Config.Get().Catalog.Service("aws"), status.Operational, "")
+
+	uae, bahrain := longEventIn("UAE", "u"), longEventIn("Bahrain", "b")
+	uae.ServiceID, bahrain.ServiceID = v.Def.ID, v.Def.ID
+	bahrain.ID, bahrain.Detail.VendorStarted = 78, uae.Detail.VendorStarted.AddDate(0, 0, 1)
+
+	s := &engine.Snapshot{LongRunning: []*incident.Incident{bahrain, uae}}
+
+	want := "2 long-running regional events, the first since 1 Mar 2026"
+	if got := longNote(s, v, now.AddDate(0, -1, 0), now.AddDate(0, 0, 1)); got != want {
+		t.Errorf("note %q", got)
+	}
+}

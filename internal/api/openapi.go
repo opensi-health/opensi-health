@@ -95,7 +95,7 @@ func (a *API) Spec() obj {
 					"recent_incidents":   obj{"type": "array", "items": ref("Incident")},
 					"long_running_event": ref("Incident"),
 					"long_running_events": obj{"type": "array", "items": ref("Incident"),
-						"description": "Every open long-running regional event, when there is more than one; long_running_event is then the one that began first."},
+						"description": "The open long-running regional events we follow (at most 20 at once), when there is more than one; long_running_event is then the one that began first."},
 					"uses":    obj{"type": "array", "items": ref("Use"), "description": "What the service uses, on /services/{slug}."},
 					"used_by": obj{"type": "array", "items": ref("Use"), "description": "The services that use it, on /services/{slug}."},
 				}},

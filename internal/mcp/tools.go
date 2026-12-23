@@ -193,7 +193,7 @@ type ServiceOut struct {
 	// LongRunning is the open long-running regional event: not counted in
 	// Status.
 	LongRunning *IncidentOut `json:"long_running_event,omitempty"`
-	// LongRunningAll is every open one when there is more than one.
+	// LongRunningAll is the open ones we follow when there is more than one.
 	LongRunningAll []IncidentOut `json:"long_running_events,omitempty"`
 	URL            string        `json:"url"`
 	Sample         bool          `json:"sample_data,omitempty"`

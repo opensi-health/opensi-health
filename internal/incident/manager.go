@@ -556,7 +556,8 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 // mark keeps the highest mark the vendor gave an open incident, and reports
 // whether it changed. A problem that our own checks see is more than the
 // vendor's minor one. An incident stored without a mark takes none.
-func mark(inc *Incident, o Observation, now time.Time) bool {
+// shown is the status this reading gives the incident (severityOf).
+func mark(inc *Incident, o Observation, shown status.Status, now time.Time) bool {
 	was, minor := inc.Detail.Impact, inc.Minor()
 
 	switch {
@@ -568,8 +569,8 @@ func mark(inc *Incident, o Observation, now time.Time) bool {
 	}
 
 	switch {
-	case minor && !inc.Minor() && o.Status == inc.Current:
-		// The mark goes and the status does not change: say so.
+	case minor && !inc.Minor() && (!o.Status.Bad() || shown == inc.Current):
+		// The mark goes and no line says the level changed: say so.
 		inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
 			At: now, Text: "It is no longer counted as minor.", Tone: ToneBad,
 		})
@@ -617,7 +618,7 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 
 	var events []Event
 
-	if mark(inc, o, now) {
+	if mark(inc, o, o.Status, now) {
 		events = append(events, Event{Kind: Updated, At: now, Incident: clone(inc)})
 	}
 
