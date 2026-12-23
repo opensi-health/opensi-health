@@ -2,8 +2,8 @@ package web
 
 // The error names a provider gives in its own documentation. Each meaning and
 // suggestion is quoted from the page named as its source, read on the date
-// given; nothing here is from memory. Where the page suggests nothing, Do is
-// empty. Only a provider with a table here has an errors page that says
+// given; nothing here is from memory. Do is empty where no
+// suggestion is quoted here, which does not say that the page has none. Only a provider with a table here has an errors page that says
 // something of its own, and only those are in the sitemap.
 
 // providerErrors is one provider's error table and where it was read.

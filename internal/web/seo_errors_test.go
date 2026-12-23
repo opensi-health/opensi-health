@@ -99,6 +99,11 @@ func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
 		t.Error("the standard codes do not say whose side they are on, with 429 apart")
 	}
 
+	// A row with no suggestion of ours does not say the provider has none.
+	if strings.Contains(anthropic, "No suggestion") {
+		t.Error("the page says the provider suggests nothing")
+	}
+
 	// The status page and the answer page lead to it.
 	for _, from := range []string{"/status/openai", "/is-openai-down"} {
 		fh, fp := route(w, from)

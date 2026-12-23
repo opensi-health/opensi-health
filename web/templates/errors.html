@@ -34,7 +34,7 @@
 <table class="table table-stack">
 <thead><tr><th scope="col">Code</th><th scope="col">What it means</th><th scope="col">What to do</th>{{if not $d.Own}}<th scope="col">Whose side</th>{{end}}</tr></thead>
 <tbody>
-{{range $d.Codes}}<tr><td data-label="Code" class="font-mono whitespace-nowrap"><span>{{.Code}} <span class="text-sub">{{range $i, $part := .NameParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span></span></td><td data-label="What it means"><span class="text-left">{{if .Means}}{{.Means}}{{else}}<span class="text-sub">—</span>{{end}}</span></td><td data-label="What to do"><span class="text-left">{{if .Do}}{{.Do}}{{else}}<span class="text-sub">No suggestion on that page</span>{{end}}</span></td>{{if not $d.Own}}<td data-label="Whose side" class="whitespace-nowrap">{{if .Theirs}}Theirs{{else}}Yours{{end}}</td>{{end}}</tr>
+{{range $d.Codes}}<tr><td data-label="Code" class="font-mono whitespace-nowrap"><span>{{.Code}} <span class="text-sub">{{range $i, $part := .NameParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span></span></td><td data-label="What it means"><span class="text-left">{{if .Means}}{{.Means}}{{else}}<span class="text-sub">—</span>{{end}}</span></td><td data-label="What to do"><span class="text-left">{{if .Do}}{{.Do}}{{else}}<span class="text-sub">—</span>{{end}}</span></td>{{if not $d.Own}}<td data-label="Whose side" class="whitespace-nowrap">{{if .Theirs}}Theirs{{else}}Yours{{end}}</td>{{end}}</tr>
 {{end}}
 </tbody>
 </table>

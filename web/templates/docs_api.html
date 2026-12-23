@@ -2,7 +2,7 @@
 {{$f := .D.F}}
 <main class="page-col max-w-col-2xl gap-4 pt-8">
 <h1 class="h1">Data API</h1>
-<p class="lead">Two things work today, free and with no key: <code class="rounded-md bg-tint px-1.5 py-0.5 font-mono text-body text-accent-dark">GET /status</code> and an MCP server for coding agents. {{if $.Can "api"}}The other endpoints are Pro and need an API key.{{else}}The other endpoints are Pro, and they are not open yet.{{end}}</p>
+<p class="lead">Start with two things that need no key: <code class="rounded-md bg-tint px-1.5 py-0.5 font-mono text-body text-accent-dark">GET /status</code> and an MCP server for coding agents. The endpoints for one service’s detail, metrics, incidents and drift are Pro and need an API key{{if not ($.Can "api")}}, and they are not open yet{{end}}. The other endpoints need no key.</p>
 
 <div class="prose-page flex flex-col gap-3">
 <h2>Get the status of every service</h2>
