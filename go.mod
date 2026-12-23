@@ -1,6 +1,6 @@
 module github.com/opensi-health/opensi-health
 
-go 1.26.8
+go 1.27.5
 
 require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2

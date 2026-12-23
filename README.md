@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://opensi.health"><img src="https://img.shields.io/website?url=https%3A%2F%2Fopensi.health&label=opensi.health&up_message=live&up_color=2F6B5E" alt="opensi.health is live"></a>
   <a href="https://github.com/opensi-health/opensi-health/actions/workflows/ci.yml"><img src="https://github.com/opensi-health/opensi-health/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go 1.26">
+  <img src="https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white" alt="Go 1.27">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-2F6B5E" alt="PolyForm Noncommercial 1.0.0 licence"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/pull%20requests-welcome-2F6B5E" alt="Pull requests welcome"></a>
 </p>
@@ -265,7 +265,7 @@ Scheduler (cron, every minute)     → worker pool → Probers ──real calls�
 
 ## Local setup
 
-Needs Go 1.26.8 or later and MySQL 8 (the compose file provides one).
+Needs Go 1.27.5 or later and MySQL 8 (the compose file provides one).
 
 ```sh
 cp configs/.env.example configs/.env     # set DB_USER=root DB_PASSWORD=opensi DB_HOST=localhost

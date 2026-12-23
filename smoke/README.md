@@ -4,8 +4,8 @@ A real-browser smoke test of OpenSI Health: headless Chrome, driven from Go,
 against a server this directory builds, isolates and tears down itself.
 
 It is a Go module of its own (`github.com/opensi-health/opensi-health/smoke`), so the browser
-driver never enters the main `go.mod`. `chromedp` v0.19.1 needs Go 1.27; the Go
-toolchain fetches it for this module only.
+driver never enters the main `go.mod`. It builds with the same Go as the main
+module.
 
 ## Run
 
