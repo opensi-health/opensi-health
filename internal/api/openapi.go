@@ -94,10 +94,10 @@ func (a *API) Spec() obj {
 					"models":             obj{"type": "array", "items": ref("Model")},
 					"recent_incidents":   obj{"type": "array", "items": ref("Incident")},
 					"long_running_event": ref("Incident"),
-					"uses":               obj{"type": "array", "items": ref("Use"), "description": "What the service uses, on /services/{slug}."},
-					"used_by":            obj{"type": "array", "items": ref("Use"), "description": "The services that use it, on /services/{slug}."},
+					"uses":               obj{"type": "array", "items": ref("Use"), "description": "What the service uses or can use, on /services/{slug}."},
+					"used_by":            obj{"type": "array", "items": ref("Use"), "description": "The services that use it or can use it, on /services/{slug}."},
 				}},
-				"Use": obj{"type": "object", "properties": obj{"slug": obj{"type": "string"}, "claim": ref("Claim")}},
+				"Use": obj{"type": "object", "properties": obj{"slug": obj{"type": "string"}, "claim": ref("Claim"), "can_use_only": canUseOnly()}},
 				"Claim": obj{"type": "string", "enum": []string{string(engine.ClaimNamed), string(engine.ClaimUses)},
 					"description": "vendor_named_it: the service's status page names the provider as the cause. uses: it uses the provider; nothing is said of its own status or incidents."},
 				"Impact": obj{"type": "object", "properties": obj{
@@ -108,6 +108,7 @@ func (a *API) Spec() obj {
 					"service": obj{"type": "string"}, "claim": ref("Claim"), "strength": obj{"type": "string", "enum": []string{"whole", "part", "one-of-several"}},
 					"part": obj{"type": "string"}, "region": obj{"type": "string"}, "seen_in": obj{"type": "string"},
 					"source": obj{"type": "string"}, "quote": obj{"type": "string", "description": "The words of the source."},
+					"can_use_only": canUseOnly(), "note": obj{"type": "string", "description": "Our own sentence beside the quote."},
 					"said_by": obj{"type": "string", "enum": []string{"service", "upstream", "partner"}}, "checked": obj{"type": "string", "format": "date"},
 					"incident_id":                  obj{"type": "integer", "description": "Only on a vendor_named_it link."},
 					"incident_started_at":          obj{"type": "string", "format": "date-time", "description": "Only on a vendor_named_it link."},
@@ -181,4 +182,8 @@ func (a *API) openapi(ctx *gofr.Context) (any, error) {
 
 	// Raw: an OpenAPI document must not be wrapped in GoFr's {"data": ...}.
 	return response.Raw{Data: a.Spec()}, nil
+}
+
+func canUseOnly() obj {
+	return obj{"type": "boolean", "description": "Present and true when the source shows only that the service can use it."}
 }

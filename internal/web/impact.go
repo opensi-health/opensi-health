@@ -33,10 +33,16 @@ type ImpactRow struct {
 	// Slug uses Upstream. Name is of the service, UpName of what it uses.
 	Slug, Upstream, Name, UpName string
 	Claim, Strength              string
-	// Label and URL name the other end, the one the row is about.
+	// The row's title is the whole relation, from the user to what it uses:
+	// Before, Name, Verb, UpName, After.
+	Before, Verb, After string
+	// Label and URL name the end the row is about: the user (AboutUser) or
+	// what it uses.
 	Label, URL          string
+	AboutUser           bool
 	Status, StatusLabel string
 
+	Can    bool   // the source shows only that the user can use it
 	Part   string // beside the name of a service that named the cause
 	Words  string // the strength in words
 	Seen   string // "March 2025"
@@ -63,6 +69,8 @@ type ImpactPage struct {
 
 	Named, Uses, Above []ImpactRow
 	Past               []PastOutage
+	// The headings of Uses and Above, which say "can" where that is all.
+	UsesTitle, AboveTitle string
 
 	Chooser []ImpactNode
 	View    *Outage3D
@@ -86,14 +94,14 @@ func (p *ImpactPage) LeadLine() string {
 func (r *ImpactRow) Line() string {
 	var b strings.Builder
 
-	b.WriteString(r.Label)
+	b.WriteString(r.Title())
 
 	if r.Part != "" {
 		b.WriteString(": " + r.Part)
 	}
 
 	if r.StatusLabel != "" {
-		b.WriteString(" (" + r.StatusLabel + ")")
+		b.WriteString(" (" + r.Label + ": " + r.StatusLabel + ")")
 	}
 
 	if r.Words != "" {
@@ -135,8 +143,110 @@ func (r *ImpactRow) Line() string {
 	return b.String()
 }
 
-// floorOf is the floor of the picture a service or a supplier stands on:
-// clouds and suppliers at the bottom, models in the middle, the rest on top.
+// Title is the row's title as plain text.
+func (r *ImpactRow) Title() string { return r.Before + r.Name + r.Verb + r.UpName + r.After }
+
+// relation words the title of a link. It says no more than the link: a part is
+// "Part of", one of several is "among others", and a source that only shows a
+// link to be possible is "can". A link no file holds rests on the service's own
+// notice, so it says that and no more.
+func relation(c *catalog.Catalog, l engine.ImpactLink) (before, verb, after string) {
+	if !l.Listed {
+		return "", " says its trouble was caused by ", ""
+	}
+
+	use, send := " uses ", " sends "
+	if canOnly(l) {
+		use, send = " can use ", " can send "
+	}
+
+	// A gateway does not run on a model's maker: it passes requests to it.
+	if def := c.Service(l.Service); def != nil && def.Category == catalog.CatGateway && l.Kind == "model-provider" {
+		what := "requests"
+		if model, ok := strings.CutSuffix(l.Part, " models"); ok {
+			what = model + " requests"
+		}
+
+		if l.Strength != catalog.StrengthWhole {
+			what = "some " + what
+		}
+
+		return "", send + what + " to ", ""
+	}
+
+	switch l.Strength {
+	case catalog.StrengthPart:
+		return "Part of ", use, ""
+	case catalog.StrengthOneOf:
+		return "", use, ", among others"
+	}
+
+	return "", use, ""
+}
+
+// canOnly says that all a link shows is that the service can use it. A
+// service that named the provider as the cause did use it.
+func canOnly(l engine.ImpactLink) bool { return l.CanUse && l.Claim != engine.ClaimNamed }
+
+// usesVerb is the verb for n links of which can show only that they can.
+func usesVerb(n, can int) string {
+	one := n == 1
+
+	switch {
+	case can == 0 && one:
+		return "uses"
+	case can == 0:
+		return "use"
+	case can == n:
+		return "can use"
+	case one:
+		return "uses or can use"
+	}
+
+	return "use or can use"
+}
+
+func canCount(links []engine.ImpactLink) int {
+	n := 0
+
+	for _, l := range links {
+		if canOnly(l) {
+			n++
+		}
+	}
+
+	return n
+}
+
+func canRows(rows []ImpactRow) int {
+	n := 0
+
+	for i := range rows {
+		if rows[i].Can {
+			n++
+		}
+	}
+
+	return n
+}
+
+// whatItUses heads the list of what one service uses.
+func whatItUses(who string, n, can int) string {
+	verb := "uses"
+
+	switch {
+	case can > 0 && can == n:
+		verb = "can use"
+	case can > 0:
+		verb = "uses or can use"
+	}
+
+	return "What " + who + " " + verb
+}
+
+// floorOf is the floor of the picture a service or a supplier stands on, from
+// the bottom: clouds and suppliers, models, gateways, apps and tools. No
+// service stands below one it uses (TestNoLinkPointsUpTheFloors).
 func floorOf(c *catalog.Catalog, slug string) int {
 	def := c.Service(slug)
 	// GitHub is filed under coding tools, but here it is what others run on.
@@ -144,14 +254,22 @@ func floorOf(c *catalog.Catalog, slug string) int {
 		return 0
 	}
 
+	// Hugging Face's product here passes requests on, to a gateway among
+	// others, so it stands with the gateways.
+	if slug == "huggingface" {
+		return 2
+	}
+
 	switch def.Category {
 	case catalog.CatInfra:
 		return 0
-	case catalog.CatLLM, catalog.CatGateway, catalog.CatInference:
+	case catalog.CatLLM, catalog.CatInference:
 		return 1
+	case catalog.CatGateway:
+		return 2
 	}
 
-	return 2
+	return 3
 }
 
 func serviceStatus(s *engine.Snapshot, slug string) status.Status {
@@ -250,6 +368,10 @@ const oldYears = 1
 // year old. A link seen in one incident already says when.
 func linkWords(l engine.ImpactLink, now time.Time) string {
 	words := strengthWords(l.Strength, l.Part)
+	if canOnly(l) {
+		words = strings.Replace(words, "it uses", "it can use", 1)
+		words = strings.Replace(words, "One part uses it", "One part can use it", 1)
+	}
 
 	at, err := time.Parse(time.DateOnly, l.Dated)
 	if words == "" || l.SeenIn != "" || err != nil || !at.Before(now.AddDate(-oldYears, 0, 0)) {
@@ -267,11 +389,18 @@ func linkRow(s *engine.Snapshot, upstream string, l engine.ImpactLink, about str
 	upName := c.NameOf(upstream)
 
 	r := ImpactRow{
-		Slug: l.Service, Upstream: upstream, Name: l.ServiceName,
+		Slug: l.Service, Upstream: upstream, Name: l.ServiceName, UpName: upName, AboutUser: about == l.Service,
 		Claim: string(l.Claim), Strength: l.Strength,
 		Label: c.NameOf(about), URL: pageOfService(s, about),
 		Words: linkWords(l, now), Region: l.Region, Quote: l.Quote, Source: l.Source,
 		According: accordingTo(l, upName),
+	}
+
+	r.Before, r.Verb, r.After = relation(c, l)
+	r.Can = canOnly(l)
+
+	if l.Note != "" {
+		r.Notes = []string{l.Note}
 	}
 
 	if l.Claim == engine.ClaimNamed {
@@ -332,25 +461,26 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 			continue
 		}
 
-		r.Notes = sameIncidentNote(u.Name, l)
+		r.Notes = append(r.Notes, sameIncidentNote(u.Name, l)...)
 		p.Uses = append(p.Uses, r)
 	}
 
-	// What the provider itself uses.
-	for _, up := range s.Impact() {
-		for _, l := range up.Links {
-			if l.Service != u.Slug {
-				continue
-			}
+	p.Above = UsedBy(s, u.Slug, now)
 
-			r := linkRow(s, up.Slug, l, up.Slug, now)
-			if l.Claim == engine.ClaimNamed {
-				r.Notes = []string{u.Name + " says " + up.Name + " caused its trouble."}
-			}
+	// Its "Use X" list is of the links that are not named.
+	n, can := len(p.Uses), canRows(p.Uses)
 
-			p.Above = append(p.Above, r)
-		}
+	switch {
+	case n > 0 && can == n:
+		p.UsesTitle = "Can use "
+	case can > 0:
+		p.UsesTitle = "Use or can use "
+	default:
+		p.UsesTitle = "Use "
 	}
+
+	p.UsesTitle += u.Name
+	p.AboveTitle = whatItUses(u.Name+" itself", len(p.Above), canRows(p.Above))
 
 	p.headline(s, u, v)
 
@@ -363,6 +493,34 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 	}
 
 	return p, true
+}
+
+// UsedBy are the rows of what one service or supplier itself uses.
+func UsedBy(s *engine.Snapshot, slug string, now time.Time) []ImpactRow {
+	var out []ImpactRow
+
+	for _, up := range s.Impact() {
+		for _, l := range up.Links {
+			if l.Service != slug {
+				continue
+			}
+
+			r := linkRow(s, up.Slug, l, up.Slug, now)
+			// An unlisted link's title is already that sentence.
+			if l.Claim == engine.ClaimNamed && l.Listed {
+				r.Notes = append(r.Notes, s.Catalog().NameOf(slug)+" says "+up.Name+" caused its trouble.")
+			}
+
+			out = append(out, r)
+		}
+	}
+
+	return out
+}
+
+// UsedHeading heads UsedBy's rows.
+func UsedHeading(name string, rows []ImpactRow) string {
+	return whatItUses(name+" itself", len(rows), canRows(rows))
 }
 
 // sameIncidentNote is what is noted of a link whose two ends report one
@@ -415,8 +573,9 @@ func (p *ImpactPage) headline(s *engine.Snapshot, u engine.Upstream, v *engine.S
 	default:
 		p.Heading = quietHeading
 		uses := len(u.Links)
-		p.Lead = count(uses, "1 service we track uses "+name+", by its own word or a supplier’s. Using it does not mean it fails with it.",
-			"services we track use "+name+", by their own word or a supplier’s. Using it does not mean they fail with it.")
+		verb := usesVerb(uses, canCount(u.Links))
+		p.Lead = count(uses, "1 service we track "+verb+" "+name+", by its own word or a supplier’s. Using it does not mean it fails with it.",
+			"services we track "+verb+" "+name+", by their own word or a supplier’s. Using it does not mean they fail with it.")
 		p.LeadAfter = ownReport(s, u, v)
 	}
 }
@@ -459,7 +618,8 @@ func impactNodes(s *engine.Snapshot) (providers, others []ImpactNode) {
 
 	for _, u := range s.Impact() {
 		n := nodeOf(s, u.Slug)
-		n.Count = count(len(u.Links), "1 service uses it", "services use it")
+		verb := usesVerb(len(u.Links), canCount(u.Links))
+		n.Count = count(len(u.Links), "1 service "+verb+" it", "services "+verb+" it")
 
 		named := 0
 		for _, l := range u.Links {
@@ -504,7 +664,7 @@ func (w *Web) affectedBy(ctx *gofr.Context) (any, error) {
 	}
 
 	return w.public(ctx, "affected|"+slug, func() (string, *Page, error) {
-		p := w.page(titled("What is affected when "+u.Name+" goes down?"), affectedDesc(u.Name), "/affected-by/"+slug)
+		p := w.page(titled("What is affected when "+u.Name+" goes down?"), affectedDesc(u.Name, usesVerb(max(2, len(u.Links)), canAll(u.Links))), "/affected-by/"+slug)
 
 		view, ok := ImpactPageOf(p.S, slug, p.Now)
 		if !ok {
@@ -526,9 +686,22 @@ func (w *Web) affectedBy(ctx *gofr.Context) (any, error) {
 	})
 }
 
+// canAll is canCount for a description, which speaks of services in the
+// plural also where there is one.
+func canAll(links []engine.ImpactLink) int {
+	switch n := canCount(links); {
+	case n == len(links):
+		return max(2, len(links))
+	case n > 0:
+		return 1
+	}
+
+	return 0
+}
+
 // affectedDesc is the page's description, as long as a search result shows.
-func affectedDesc(name string) string {
-	ask := "Which AI services use " + name + ", in their own words, with sources."
+func affectedDesc(name, verb string) string {
+	ask := "Which AI services " + verb + " " + name + ", in their own words, with sources."
 	during := " During an incident: who names it as the cause."
 	by := " Super Intelligence status by OpenSI Health."
 
@@ -593,7 +766,7 @@ func impactUpdated(s *engine.Snapshot, slug string, byService map[uint32]time.Ti
 
 func (w *Web) impactMap(ctx *gofr.Context) (any, error) {
 	return w.public(ctx, "map", func() (string, *Page, error) {
-		p := w.page(titled("What runs on what"),
+		p := w.page(titled("Who uses whom"),
 			"Which AI services use AWS, Azure, Cloudflare and other providers, with sources. Super Intelligence status by OpenSI Health.", "/map")
 		p.Nav, p.Live, p.LiveURL = "map", true, "/map"
 		p.crumbs(Crumb{"Map", "/map"})
@@ -608,6 +781,7 @@ func (w *Web) impactMap(ctx *gofr.Context) (any, error) {
 
 // RunsOn is what one service runs on, for its own pages.
 type RunsOn struct {
+	Title string
 	List  []RunsOnRow
 	Named []NamedLine
 }
@@ -615,6 +789,8 @@ type RunsOn struct {
 // RunsOnRow is one provider a service uses.
 type RunsOnRow struct {
 	Name, URL, Status, StatusLabel, Words, Region string
+	// The title is Before, User, Verb, Name, After, as ImpactRow's is.
+	Before, User, Verb, After, Note string
 }
 
 // NamedLine says that a service's status page names a provider as the cause,
@@ -624,16 +800,23 @@ type NamedLine struct{ Line, Part, Quote, Source string }
 func runsOn(s *engine.Snapshot, v *engine.Service) RunsOn {
 	var out RunsOn
 
+	can := 0
+
 	for _, u := range s.Impact() {
 		for _, l := range u.Links {
 			if l.Service != v.Def.Slug {
 				continue
 			}
 
-			row := RunsOnRow{Name: u.Name, URL: "/affected-by/" + u.Slug, Words: linkWords(l, s.At), Region: l.Region}
+			row := RunsOnRow{Name: u.Name, URL: "/affected-by/" + u.Slug, Words: linkWords(l, s.At), Region: l.Region, User: v.Def.Name, Note: l.Note}
+			row.Before, row.Verb, row.After = relation(s.Catalog(), l)
 			if l.Claim == engine.ClaimNamed {
 				st := serviceStatus(s, u.Slug)
 				row.Status, row.StatusLabel = st.Slug(), st.Label()
+			}
+
+			if canOnly(l) {
+				can++
 			}
 
 			out.List = append(out.List, row)
@@ -649,6 +832,8 @@ func runsOn(s *engine.Snapshot, v *engine.Service) RunsOn {
 			}
 		}
 	}
+
+	out.Title = whatItUses("it", len(out.List), can)
 
 	return out
 }
