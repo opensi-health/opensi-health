@@ -5,6 +5,20 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.12 (2026-12-23)
+
+### Changed
+
+- **Search engines are offered fewer pages that repeat each other.** Outage
+  histories with no incident, most error code pages and "What is affected"
+  pages that no company's notice names as a cause now say noindex and are not
+  in the sitemap. So is the status page of a service we add from now on, until
+  it holds an incident, a check of ours or a source we quote. Every one of
+  them still answers, and the lists on the site still link to them.
+- **"Is it down?" pages point to the status page** of the same service as the
+  main address, since both give the same answer. ChatGPT, Claude, Gemini, Grok
+  and Perplexity keep a page of their own.
+
 ## v0.1.11 (2026-12-23)
 
 This release corrects v0.1.10: what the site, the API, the MCP server and the

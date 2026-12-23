@@ -92,7 +92,7 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 
 	b.WriteString("\n## Optional\n\n")
 	b.WriteString("- [Incident feed](" + w.BaseURL + "/rss/incidents.xml): RSS of new incidents\n")
-	b.WriteString("- [Sitemap](" + w.BaseURL + "/sitemap.xml): every page\n")
+	b.WriteString("- [Sitemap](" + w.BaseURL + "/sitemap.xml): the pages we offer search engines\n")
 
 	return httpx.Bytes("text/plain; charset=utf-8", []byte(b.String())), nil
 }

@@ -575,7 +575,7 @@ func TestEveryFamilyPageHasItsOwnHead(t *testing.T) {
 	count := map[string]int{}
 	official := 0
 
-	for _, path := range w.SitemapPaths(w.Engine.Snapshot().Public()) {
+	for _, path := range w.pagePaths(w.Engine.Snapshot().Public()) {
 		prefix := ""
 
 		for p := range want {
@@ -596,6 +596,11 @@ func TestEveryFamilyPageHasItsOwnHead(t *testing.T) {
 			"description": meta(body, `<meta name="description" content="([^"]*)">`),
 			"h1":          h1(body),
 			"canonical":   meta(body, `<link rel="canonical" href="([^"]*)">`),
+		}
+
+		// A page that is not offered to a search engine states no canonical.
+		if strings.Contains(body, `name="robots" content="noindex"`) {
+			head["canonical"] = "https://opensi.health" + path
 		}
 
 		for k, v := range head {
@@ -698,7 +703,7 @@ func TestFamilyPagesAreInTheSitemapOnceAndAliasesNever(t *testing.T) {
 		n[p]++
 	}
 
-	for _, want := range []string{"/outages/openai", "/outages/groq", "/outages/anthropic", "/latency/openai", "/latency/openrouter", "/uptime/openai/2026-09", "/uptime/openai/2026-08", "/alternatives/openai"} {
+	for _, want := range []string{"/outages/openai", "/outages/anthropic", "/latency/openai", "/latency/openrouter", "/uptime/openai/2026-09", "/uptime/openai/2026-08", "/alternatives/openai"} {
 		if n[want] != 1 {
 			t.Errorf("the sitemap lists %s %d times", want, n[want])
 		}
@@ -721,9 +726,9 @@ func TestFamilyPagesAreInTheSitemapOnceAndAliasesNever(t *testing.T) {
 		}
 	}
 
-	for _, not := range []string{"/outages/cohere", "/latency/chatgpt", "/latency/cloudflare-ai-gateway", "/outages/chatgpt", "/uptime/cohere/2026-09", "/alternatives/chatgpt", "/alternatives/github-copilot", "/fastest/llm-api", "/fastest/gateway"} {
+	for _, not := range []string{"/outages/cohere", "/outages/groq", "/latency/chatgpt", "/latency/cloudflare-ai-gateway", "/outages/chatgpt", "/uptime/cohere/2026-09", "/alternatives/chatgpt", "/alternatives/github-copilot", "/fastest/llm-api", "/fastest/gateway"} {
 		if n[not] != 0 {
-			t.Errorf("the sitemap lists %s, which has no page", not)
+			t.Errorf("the sitemap lists %s, which has no page to offer", not)
 		}
 	}
 

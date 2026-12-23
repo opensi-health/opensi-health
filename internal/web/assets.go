@@ -355,9 +355,10 @@ type sitemapURL struct {
 	Freq    string   `xml:"changefreq,omitempty"`
 }
 
-// SitemapPaths lists every public URL worth indexing. A page is only listed
-// when real data or a real official signal exists for it.
-func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
+// pagePaths lists every public page that answers under its own address. A page
+// is only listed when real data or a real official signal exists for it. The
+// sitemap has those of them that a search engine is offered (SitemapPaths).
+func (w *Web) pagePaths(s *engine.Snapshot) []string {
 	out := []string{"/", "/tools", "/incidents", "/map", "/methodology", "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
 
 	out = append(out, w.howtoPaths()...)

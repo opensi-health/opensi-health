@@ -100,8 +100,7 @@ func TestAffectedByOnAQuietDay(t *testing.T) {
 		"What past outages showed", "From the providers’ own reports, before we kept records",
 		`<q class="vendor-quote">Root cause confirmed to global Amazon Web Services outage.</q>`,
 		"One part uses it: ", "Source", `data-start="aws"`,
-		`<title>What is affected when AWS goes down?`,
-		`rel="canonical" href="https://opensi.health/affected-by/aws"`)
+		`<title>What is affected when AWS goes down?`)
 	mustLack(t, "quiet", res.body, "Say AWS caused it", "Also have trouble", "Also use AWS", "Groq’s API and website", "is fine", "affected right now", "no trouble")
 
 	if causedRe.MatchString(wording.WithoutQuotes(res.body)) {
@@ -309,13 +308,11 @@ func TestI94APageUnderThreeLinksIsNotOfferedToSearch(t *testing.T) {
 		t.Error("a page under three links is in the sitemap")
 	}
 
-	for _, want := range []string{"/affected-by/aws", "/map"} {
-		if !slices.Contains(paths, want) {
-			t.Errorf("the sitemap lacks %s", want)
-		}
+	if !slices.Contains(paths, "/map") {
+		t.Error("the sitemap lacks /map")
 	}
 
-	if got := w.lastChanges(w.Engine.Snapshot().Public(), []string{"/affected-by/aws", "/map"}); got["/affected-by/aws"] == "" || got["/map"] == "" {
+	if got := w.lastChanges(w.Engine.Snapshot().Public(), []string{"/map"}); got["/map"] == "" {
 		t.Errorf("lastmod: %v", got)
 	}
 

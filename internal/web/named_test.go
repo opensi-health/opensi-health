@@ -149,7 +149,7 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 	chatgpt, _ := route(w, "/is-chatgpt-down")
 
 	// The provider's own page, and a plain alias of it, say nothing of the kind.
-	for slug, canonical := range map[string]string{"openai": "/is-openai-down", "chat-gpt": "/is-openai-down", "openai-api": "/is-openai-down"} {
+	for slug, canonical := range map[string]string{"openai": "/status/openai", "chat-gpt": "/status/openai", "openai-api": "/status/openai"} {
 		own := do(t, chatgpt, in{path: map[string]string{"slug": slug}})
 
 		if m := canonicalLink.FindStringSubmatch(own.body); own.code != 200 || m == nil || m[1] != "https://opensi.health"+canonical {
@@ -215,8 +215,8 @@ func TestTheSitemapListsNamedAliasPages(t *testing.T) {
 			t.Errorf("the sitemap lists /status/%s, which is the page of /status/%s", a.Slug, a.Of.Slug)
 		}
 
-		if n["/status/"+a.Of.Slug] != 1 || n["/is-"+a.Of.Slug+"-down"] != 1 {
-			t.Errorf("the sitemap does not list the pages of %s once", a.Of.Slug)
+		if n["/status/"+a.Of.Slug] != 1 || n["/is-"+a.Of.Slug+"-down"] != 0 {
+			t.Errorf("the sitemap does not list the status page of %s once, or lists the page that repeats it", a.Of.Slug)
 		}
 	}
 
@@ -274,8 +274,13 @@ func TestHeroAndPopularChecksUseTheNamesPeopleSearch(t *testing.T) {
 		}
 
 		h, params := route(w, "/is-"+c[1]+"-down")
-		if page := do(t, h, in{path: params}); page.code != 200 || !strings.Contains(page.body, `rel="canonical" href="https://opensi.health/is-`+c[1]+`-down"`) {
-			t.Errorf("the chip %q does not open a page of its own", c[2])
+		canonical := "/is-" + c[1] + "-down"
+		if s.Catalog().Named(c[1]) == nil {
+			canonical = "/status/" + v.Def.Slug
+		}
+
+		if page := do(t, h, in{path: params}); page.code != 200 || !strings.Contains(page.body, `rel="canonical" href="https://opensi.health`+canonical+`"`) {
+			t.Errorf("the chip %q does not open a page whose canonical is %s", c[2], canonical)
 		}
 	}
 

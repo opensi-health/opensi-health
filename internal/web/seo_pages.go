@@ -382,6 +382,8 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 			return "", nil, httpx.NotFound("We have not watched " + v.Def.Name + " for long enough to show an outage history.")
 		}
 
+		p.NoIndex = len(o.List) == 0
+
 		name, short := v.Def.Name, v.Def.ShortName()
 		n := len(o.List)
 
@@ -1018,6 +1020,8 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 		if row == nil {
 			return "", nil, httpx.NotFound("We do not have enough days of data for " + v.Def.Name + " in that month.")
 		}
+
+		p.NoIndex = !rep.hasFigure(main)
 
 		start, _ := time.Parse("2006-01", month)
 		end := start.AddDate(0, 1, 0)
