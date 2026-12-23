@@ -26,6 +26,10 @@ type ErrorCode struct {
 	Theirs bool
 }
 
+// NameParts is the name in the pieces it may wrap between: a provider's
+// snake_case name is one word to a browser, and wider than a small phone.
+func (c ErrorCode) NameParts() []string { return strings.SplitAfter(c.Name, "_") }
+
 // httpCodes is what each status code means in the HTTP standard (RFC 9110;
 // 429 is RFC 6585), in the order a caller meets them.
 var httpCodes = []ErrorCode{
