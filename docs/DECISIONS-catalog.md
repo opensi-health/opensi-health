@@ -329,6 +329,7 @@ partial on a day their pages said major.
 |--------|-----|
 | A service belongs when (A) AI is what it sells, or (B) AI products run on it, or (C) assistants connect to it through the company's own connector. | OpenSI Health watches AI services and what they run on. |
 | Where a status host's `robots.txt` keeps crawlers out of `/api/`, the source is its feed at `/history.rss`. | The JSON summary is under `/api/` and the feed is not. A feed gives the state through its newest entry (section 2). |
+| Base44, Copy.ai and Glean are read from their summary, though their `robots.txt` could not be read. | It answered 403 on 2026-12-23, which RFC 9309 counts as no rules. If it can be read later and closes `/api/`, their feeds answer at `/history.rss`. |
 | A model maker we do not call is under Inference platforms, not LLM APIs. | An entry under LLM APIs is one we call: it needs a cheap and a flagship model. |
 
 Voyage AI, left out in section 8, is in this batch, read from the feed of
@@ -338,14 +339,14 @@ Voyage AI, left out in section 8, is in this batch, read from the feed of
 
 | Choice | Why |
 |--------|-----|
-| A source that is a whole platform (Crusoe, Nebius, Lambda Cloud, Paperspace, Temporal, Sentry, Mixpanel, New Relic, ngrok, HubSpot, PlanetScale) is marked `whole: true`. | One page covers many products and places. An incident in one of them is not all of the platform being down. |
+| A source that is a whole platform, with many products or places, is marked `whole: true`: for example Crusoe, Nebius, Sentry, New Relic and Bland (regions). | One page covers many products and places. An incident in one of them is not all of the platform being down. |
 | Picsart is `picsart-api`, "Picsart API", and does not answer to names of the app. | Its status page covers the API and Enterprise, not the app. |
 | Workato says it covers the Americas data center only. | `status.workato.com` calls itself "Workato Americas". |
 | NVIDIA NGC does not answer to `nvidia-nim`, and says it covers NGC and NVIDIA Cloud Functions. | The page does not cover the hosted NIM API. |
 | Lambda's entry is called Lambda Cloud. | It is the name of the product the page covers. |
-| `kafka`, `elasticsearch`, `pip`, `lightning`, `pytorch-lightning`, `particle`, `reflection` and `fly` are not aliases. | Each is the name of a piece of software or an everyday word, not of the service watched. |
+| `kafka`, `elasticsearch`, `pip`, `lightning`, `pytorch-lightning`, `particle`, `reflection`, `fly`, `pipecat`, `deepeval` and `typesafe` are not aliases. | Each is the name of a piece of software or an everyday word, not of the service watched. |
 | The finder keeps its own results on `finder/results` and offers ready services from a new `finder/found-` branch each time. | A branch that a person may edit is never written over, and the finder's state does not reach `main`. |
-| The finder leaves to a person: a title with only part of the name, a platform's page in a format without `whole`, and a name known only from OpenRouter's list. A name in `data/finder/declined.csv` is not looked up. | Each of these would be a guess, or has been decided already. |
+| The finder leaves to a person: a title with only part of the name, a platform's page in a format without `whole` (the `whole` column of `data/finder/names.csv` marks platforms outside infra), a feed that does not read like a status feed, and a name known only from OpenRouter's list. A name in `data/finder/declined.csv` is not looked up. | Each of these would be a guess, or has been decided already. |
 
 ### In the batch, then left out
 

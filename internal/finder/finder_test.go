@@ -63,14 +63,10 @@ func (w web) RoundTrip(r *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-func look(w web, n Name, opt ...func(*Finder)) Result {
+func look(w web, n Name) Result {
 	c := probe.NewClient(w)
 	clock := func() time.Time { return now }
 	f := &Finder{Client: c, Reader: official.New(probe.Deps{Client: c, Getenv: os.Getenv, Now: clock}), Now: clock}
-
-	for _, o := range opt {
-		o(f)
-	}
 
 	return f.Look(context.Background(), n)
 }
@@ -165,7 +161,7 @@ func TestNoDataIsSaidAndNeverFilledIn(t *testing.T) {
 	}
 }
 
-func TestRobotsIsKeptUnlessTheOwnerDecides(t *testing.T) {
+func TestRobotsIsKept(t *testing.T) {
 	w := web{"acme.ai/": fmt.Sprintf(aiHome, "Acme", ""), "status.acme.ai/": "x",
 		"status.acme.ai/robots.txt":          "User-agent: *\nDisallow: /api/\n",
 		"status.acme.ai/api/v2/summary.json": fmt.Sprintf(statuspageDoc, "Acme", "acme.ai", "none"),
@@ -173,10 +169,6 @@ func TestRobotsIsKeptUnlessTheOwnerDecides(t *testing.T) {
 
 	if r := look(w, acme()); r.Format != "rss" {
 		t.Errorf("robots.txt says no to /api/ and it was read: %+v", r)
-	}
-
-	if r := look(w, acme(), func(f *Finder) { f.StatusAPI = true }); r.Format != "statuspage" {
-		t.Errorf("the owner allowed the status API and it was not read: %+v", r)
 	}
 }
 

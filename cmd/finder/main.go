@@ -34,11 +34,10 @@ import (
 
 func main() {
 	var (
-		names   = flag.String("names", "data/finder/names.csv", "companies to look up: name,domain,category,ai_test")
+		names   = flag.String("names", "data/finder/names.csv", "companies to look up: name,domain,category,ai_test,whole")
 		no      = flag.String("declined", "data/finder/declined.csv", "companies not to look up: name,why")
 		state   = flag.String("state", "", "what earlier runs saw; read, then written")
 		out     = flag.String("out", "finder-out", "folder for the results")
-		api     = flag.Bool("status-api", false, "read /api/v2/summary.json where robots.txt keeps crawlers out of /api/")
 		router  = flag.Bool("openrouter", true, "add the companies on OpenRouter's public provider list")
 		watched = flag.Bool("watched", true, "also look for dead sources in the catalog")
 		workers = flag.Int("workers", 8, "companies looked up at once")
@@ -46,12 +45,12 @@ func main() {
 
 	flag.Parse()
 
-	if err := run(*names, *no, *state, *out, *api, *router, *watched, *workers); err != nil {
+	if err := run(*names, *no, *state, *out, *router, *watched, *workers); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(namesPath, declinedPath, statePath, out string, api, router, watched bool, workers int) error {
+func run(namesPath, declinedPath, statePath, out string, router, watched bool, workers int) error {
 	list, err := readNames(namesPath)
 	if err != nil {
 		return err
@@ -94,7 +93,7 @@ func run(namesPath, declinedPath, statePath, out string, api, router, watched bo
 	// After every source of names, so that none brings a declined one back.
 	list = without(list, no)
 
-	f := &finder.Finder{Client: client, Reader: reader, Now: time.Now, StatusAPI: api}
+	f := &finder.Finder{Client: client, Reader: reader, Now: time.Now}
 	now := time.Now().UTC()
 
 	results := make([]finder.Result, len(list))
@@ -298,7 +297,7 @@ func readNames(path string) ([]finder.Name, error) {
 }
 
 // parseNames reads the list and refuses one that repeats a company or
-// carries a category or a test it does not know.
+// carries a category, a test or a mark it does not know.
 func parseNames(r io.Reader) ([]finder.Name, error) {
 	cr := csv.NewReader(r)
 	cr.Comment = '#'
@@ -308,8 +307,8 @@ func parseNames(r io.Reader) ([]finder.Name, error) {
 		return nil, err
 	}
 
-	if len(rows) == 0 || strings.Join(rows[0], ",") != "name,domain,category,ai_test" {
-		return nil, errors.New("the list opens with name,domain,category,ai_test")
+	if len(rows) == 0 || strings.Join(rows[0], ",") != "name,domain,category,ai_test,whole" {
+		return nil, errors.New("the list opens with name,domain,category,ai_test,whole")
 	}
 
 	ok := map[string]bool{"": true}
@@ -325,7 +324,7 @@ func parseNames(r io.Reader) ([]finder.Name, error) {
 	seen := map[string]bool{}
 
 	for _, row := range rows[1:] {
-		n := finder.Name{Name: strings.TrimSpace(row[0]), Domain: strings.ToLower(strings.TrimSpace(row[1])), Category: catalog.Category(row[2]), Test: row[3]}
+		n := finder.Name{Name: strings.TrimSpace(row[0]), Domain: strings.ToLower(strings.TrimSpace(row[1])), Category: catalog.Category(row[2]), Test: row[3], Whole: row[4] == "yes"}
 
 		switch slug := finder.Slug(n.Name); {
 		case slug == "" || n.Domain == "":
@@ -336,6 +335,8 @@ func parseNames(r io.Reader) ([]finder.Name, error) {
 			errs = append(errs, fmt.Errorf("%q: unknown category %q", n.Name, row[2]))
 		case n.Test != "" && n.Test != "A" && n.Test != "B" && n.Test != "C":
 			errs = append(errs, fmt.Errorf("%q: the AI test is A, B, C or empty, not %q", n.Name, n.Test))
+		case row[4] != "" && row[4] != "yes":
+			errs = append(errs, fmt.Errorf("%q: whole is yes or empty, not %q", n.Name, row[4]))
 		default:
 			seen[slug] = true
 

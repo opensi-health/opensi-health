@@ -60,7 +60,6 @@
   short: TypeSafe AI
   product: TypeSafe AI models
   category: inference
-  aliases: [typesafe]
   official: { format: betterstack, url: "https://status.typesafe.ai/index.json", page: "https://status.typesafe.ai" }
 
 - slug: sambanova

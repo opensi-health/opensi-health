@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -8,12 +9,15 @@ import (
 )
 
 func TestParseNames(t *testing.T) {
-	good, err := parseNames(strings.NewReader("name,domain,category,ai_test\n# a note\nZed,zed.dev,coding,A\nAcme,ACME.ai,,\n"))
-	if err != nil || len(good) != 2 || good[0].Domain != "acme.ai" || good[1].Test != "A" {
+	good, err := parseNames(strings.NewReader("name,domain,category,ai_test,whole\n# a note\nZed,zed.dev,coding,A,yes\nAcme,ACME.ai,,,\n"))
+	if err != nil || len(good) != 2 || good[0].Domain != "acme.ai" || good[1].Test != "A" || !good[1].Whole || good[0].Whole {
 		t.Errorf("%+v %v", good, err)
 	}
 
-	for _, bad := range []string{"", "name,domain\n", "name,domain,category,ai_test\nA B,x.ai,shoes,\n", "name,domain,category,ai_test\nAcme,x.ai,,D\n", "name,domain,category,ai_test\nAcme,x.ai,,\nacme,y.ai,,\n", "name,domain,category,ai_test\nAcme,,,\n"} {
+	const head = "name,domain,category,ai_test,whole\n"
+
+	for _, bad := range []string{"", "name,domain\n", "name,domain,category,ai_test\n", head + "A B,x.ai,shoes,,\n", head + "Acme,x.ai,,D,\n",
+		head + "Acme,x.ai,,,\nacme,y.ai,,,\n", head + "Acme,,,,\n", head + "Acme,x.ai,,,no\n", head + "Acme,x.ai,,,true\n"} {
 		if _, err := parseNames(strings.NewReader(bad)); err == nil {
 			t.Errorf("%q was taken", bad)
 		}
@@ -33,7 +37,13 @@ func TestTheShippedNames(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	platforms := []string{"CoreWeave", "Databricks", "Gcore", "Grafana Cloud", "Hetzner", "PagerDuty", "Salesforce", "Scaleway"}
+
 	for _, n := range list {
+		if slices.Contains(platforms, n.Name) && !n.Whole {
+			t.Errorf("%s is not marked as a whole platform", n.Name)
+		}
+
 		if v := c.Resolve(finder.Slug(n.Name)); v != nil {
 			t.Errorf("%s is in the catalog, as %s", n.Name, v.Slug)
 		}

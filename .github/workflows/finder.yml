@@ -12,6 +12,8 @@
 #                          (catalog/zz_found.yaml only), with its pull request.
 #                          It is never written over; while such a pull request
 #                          is open, no other is made and it is left as it is.
+#                          Nor is one made when the newest such branch already
+#                          holds the same file: its pull request is opened.
 #
 # The pull request needs "Allow GitHub Actions to create and approve pull
 # requests" in the repository's Actions settings. Without it the results are
@@ -24,11 +26,6 @@ on:
     - cron: "17 3 * * 1"
     - cron: "17 17 * * 1"
   workflow_dispatch:
-    inputs:
-      status_api:
-        description: Read /api/v2/summary.json where robots.txt keeps crawlers out of /api/
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -64,9 +61,7 @@ jobs:
             exit "$found"
           fi
       - name: Look
-        env:
-          STATUS_API: ${{ inputs.status_api || false }}
-        run: go run ./cmd/finder -state "$RUNNER_TEMP/state.json" -out "$RUNNER_TEMP/out" -status-api="$STATUS_API"
+        run: go run ./cmd/finder -state "$RUNNER_TEMP/state.json" -out "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@v4
         with:
           name: finder
@@ -111,12 +106,23 @@ jobs:
             echo "A finder pull request is open; it is left as it is, and no other is made."
             exit 0
           fi
-          branch="finder/found-$(date -u +%Y%m%d-%H%M)"
-          git checkout -b "$branch"
           # The command wrote the whole file: what main had, and the new ones.
-          cp "$RUNNER_TEMP/out/zz_found.yaml" catalog/zz_found.yaml
-          git add catalog/zz_found.yaml
-          git commit -m "Finder: services that are ready"
-          push origin "$branch"
+          # The names end in the time they were made, so the last is newest.
+          heads=$(git ls-remote --heads origin 'refs/heads/finder/found-*')
+          branch=$(printf '%s\n' "$heads" | sed -n 's|^.*\trefs/heads/||p' | sort | tail -n 1)
+          if [ -n "$branch" ]; then
+            git fetch --depth=1 origin "$branch"
+            git show FETCH_HEAD:catalog/zz_found.yaml | cmp -s - "$RUNNER_TEMP/out/zz_found.yaml" || branch=""
+          fi
+          if [ -n "$branch" ]; then
+            echo "$branch already holds these services; no other branch is made."
+          else
+            branch="finder/found-$(date -u +%Y%m%d-%H%M)"
+            git checkout -b "$branch"
+            cp "$RUNNER_TEMP/out/zz_found.yaml" catalog/zz_found.yaml
+            git add catalog/zz_found.yaml
+            git commit -m "Finder: services that are ready"
+            push origin "$branch"
+          fi
           gh pr create --base main --head "$branch" --title "Services the finder found" --body-file "$RUNNER_TEMP/out/report.md" \
             || echo "::warning::The results are on $branch; opening the pull request failed, and the reason is in the log."

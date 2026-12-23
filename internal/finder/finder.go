@@ -14,6 +14,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -57,6 +58,10 @@ type Name struct {
 	// products run on it, "C" assistants connect to it. A person sets it;
 	// empty means it is worked out, and B and C are never worked out.
 	Test string
+	// Whole marks a company whose status page covers many places or many
+	// products, so an incident in one of them is not all of it being down.
+	// A platform under infra is one without saying.
+	Whole bool
 	// Guessed is set for a name that is not on our own list: its category and
 	// AI test are guesses, so a person settles it.
 	Guessed bool
@@ -86,10 +91,6 @@ type Finder struct {
 	Client *probe.Client
 	Reader probe.Prober // the site's own reader of official pages
 	Now    func() time.Time
-	// StatusAPI reads /api/v2/summary.json where robots.txt asks crawlers to
-	// stay out of /api/. It is the address the status host documents for
-	// programs; whether to use it is the owner's decision, so it is off.
-	StatusAPI bool
 }
 
 type format struct{ name, path string }
@@ -152,7 +153,7 @@ func (f *Finder) Look(ctx context.Context, n Name) Result {
 		}
 	case r.Category == "":
 		r.Review = "no clear category"
-	case r.Category == catalog.CatInfra && !readsWhole(r.Format):
+	case platform(r) && !readsWhole(r.Format):
 		r.Review = "a platform's page in this format may read one region as all of it"
 	case n.Guessed:
 		r.Review = "not on our list: check its category and AI test, then add it to data/finder/names.csv"
@@ -160,6 +161,9 @@ func (f *Finder) Look(ctx context.Context, n Name) Result {
 
 	return r
 }
+
+// platform reports whether the page is of a whole platform.
+func platform(r Result) bool { return r.Category == catalog.CatInfra || r.Name.Whole }
 
 // readsWhole reports whether the catalog can mark a source of this format as
 // the page of a whole platform (OfficialSpec.Whole).
@@ -239,8 +243,10 @@ func (f *Finder) candidates(ctx context.Context, domain, home, homeAt string) []
 		}
 	}
 
+	// A status address that ends on the company's own site is no status page:
+	// it was moved there, or every name under the domain serves that site.
 	own := "https://status." + domain
-	if to := f.lands(ctx, own); to != "" {
+	if to := f.lands(ctx, own); to != "" && !sameHost(to, domain) && !sameHost(to, served) {
 		add(to, "its status address")
 	}
 
@@ -392,7 +398,7 @@ func (f *Finder) read(ctx context.Context, h host, r *Result) bool {
 	for _, fm := range formats {
 		target := h.base + fm.path
 
-		if !f.readable(ctx, target, fm.name) {
+		if !f.readable(ctx, target) {
 			r.Missing = "its robots.txt keeps programs out of the data"
 
 			continue
@@ -404,7 +410,7 @@ func (f *Finder) read(ctx context.Context, h host, r *Result) bool {
 		}
 
 		// Moved within the host: the rules are for the path that answered.
-		if at != target && !f.readable(ctx, at, fm.name) {
+		if at != target && !f.readable(ctx, at) {
 			r.Missing = "its robots.txt keeps programs out of the data"
 
 			continue
@@ -434,16 +440,11 @@ func (f *Finder) read(ctx context.Context, h host, r *Result) bool {
 	return false
 }
 
-// readable reports whether a data document may be read: robots.txt allows its
-// path, or it is the status API and the owner has decided to read it.
-func (f *Finder) readable(ctx context.Context, raw, format string) bool {
+// readable reports whether robots.txt allows a data document's path.
+func (f *Finder) readable(ctx context.Context, raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return false
-	}
-
-	if f.StatusAPI && format == "statuspage" && strings.HasSuffix(u.Path, "/api/v2/summary.json") {
-		return true
 	}
 
 	return f.allowed(ctx, "https://"+u.Host, u.RequestURI())
@@ -469,6 +470,11 @@ func (f *Finder) doubt(n Name, format, title, pageURL, state string, body []byte
 		return ""
 	}
 
+	// A blog has a feed too, and it would read as "operational".
+	if !statusFeed(title, body) {
+		return "the feed does not read like a status feed: it may be a blog or a list of releases"
+	}
+
 	newest := newestEntry(body, f.Now())
 
 	switch {
@@ -479,6 +485,51 @@ func (f *Finder) doubt(n Name, format, title, pageURL, state string, body []byte
 	}
 
 	return ""
+}
+
+var (
+	statusTitle = regexp.MustCompile(`(?i)\b(status|incidents?|uptime)\b`)
+	// The step of an incident as status pages write it: a label on its own in
+	// bold, or at the start of a line before a dash or a colon. The same words
+	// inside a sentence are a blog's too.
+	incidentUpdate = regexp.MustCompile(`(?im)(<(b|strong)>\s*(status:\s*)?|^\s*(status:\s*)?)` +
+		`(investigating|identified|monitoring|resolved|scheduled|in progress|completed)\s*(</(b|strong)>|[-:\x{2013}])`)
+)
+
+// statusFeed reports whether a feed says it is about status, by its title or
+// by an entry worded as an incident's update.
+func statusFeed(title string, body []byte) bool {
+	if statusTitle.MatchString(title) {
+		return true
+	}
+
+	type entry struct {
+		Title   string `xml:"title"`
+		Summary string `xml:"summary"`
+		Text    string `xml:"description"`
+		Content struct {
+			XML string `xml:",innerxml"`
+		} `xml:"content"`
+		Encoded string `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
+	}
+
+	var f struct {
+		Items   []entry `xml:"channel>item"`
+		Entries []entry `xml:"entry"`
+	}
+
+	if xml.Unmarshal(body, &f) != nil {
+		return false
+	}
+
+	for _, e := range append(f.Items, f.Entries...) {
+		said := strings.Join([]string{e.Title, e.Summary, e.Text, e.Content.XML, e.Encoded}, "\n")
+		if incidentUpdate.MatchString(html.UnescapeString(said)) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // get reads a data document. It has to be served by the host asked: the
@@ -571,6 +622,10 @@ func RobotsAllow(robots, path string) bool {
 
 	ours, all := rules{best: -1, allow: true}, rules{best: -1, allow: true}
 	forUs, forAll, inAgents := false, false, false
+
+	// A file may open with a byte-order mark, and may end its lines with CR
+	// alone.
+	robots = strings.ReplaceAll(strings.TrimPrefix(robots, "\ufeff"), "\r", "\n")
 
 	for _, line := range strings.Split(robots, "\n") {
 		line, _, _ = strings.Cut(line, "#")

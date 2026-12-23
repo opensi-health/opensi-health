@@ -16,6 +16,9 @@ const (
 	Apart    = 12 * time.Hour // between the first and the last of them
 	DeadRuns = 3              // failed looks in a row at a page we already read
 	keepRuns = 8
+	// Recent is how old a look may be and still count towards GoodRuns: two
+	// runs a week apart count, one from last month does not.
+	Recent = 21 * 24 * time.Hour
 )
 
 // Run is one look, as it is kept between runs.
@@ -95,7 +98,7 @@ func (s *State) Ready(slug string) (ok bool, why string, person bool) {
 
 	first, good, well := last.At, 0, false
 
-	for i := len(runs) - 1; i >= 0 && runs[i].OK && runs[i].URL == last.URL; i-- {
+	for i := len(runs) - 1; i >= 0 && runs[i].OK && runs[i].URL == last.URL && last.At.Sub(runs[i].At) <= Recent; i-- {
 		first = runs[i].At
 		good++
 
@@ -148,6 +151,16 @@ func (s *State) Prune(c *catalog.Catalog) {
 	}
 }
 
+// Forget drops the looks at companies that are not among those looked up:
+// ones now in the catalog, declined, or gone from the list.
+func (s *State) Forget(looked map[string]bool) {
+	for slug := range s.Found {
+		if !looked[slug] {
+			delete(s.Found, slug)
+		}
+	}
+}
+
 // Known reports what in the catalog a name or a source already is, or "".
 func Known(c *catalog.Catalog, r Result) string {
 	if s := c.Resolve(r.Slug); s != nil {
@@ -176,7 +189,7 @@ func YAML(r Result) string {
 
 	// A platform's page is one of many products and places.
 	whole := ""
-	if r.Category == catalog.CatInfra && readsWhole(r.Format) {
+	if platform(r) && readsWhole(r.Format) {
 		whole = ", whole: true"
 	}
 

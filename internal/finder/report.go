@@ -43,12 +43,15 @@ func Sort(c *catalog.Catalog, st *State, results []Result, now time.Time) *Repor
 		}
 	}
 
+	looked := map[string]bool{}
+
 	for _, r := range results {
 		if r.Slug == "" || Known(c, r) != "" {
 			continue
 		}
 
 		rep.Looked++
+		looked[r.Slug] = true
 
 		if r.Review == "" && r.URL != "" {
 			if s := SharedWith(c, r); s != "" {
@@ -82,6 +85,7 @@ func Sort(c *catalog.Catalog, st *State, results []Result, now time.Time) *Repor
 	// makers and AI products first: A before B before C.
 	sort.SliceStable(rep.Ready, func(i, j int) bool { return rep.Ready[i].Test < rep.Ready[j].Test })
 
+	st.Forget(looked)
 	st.Prune(c)
 
 	rep.Dead = st.Dead()
@@ -155,6 +159,8 @@ func (r *Report) Summary() string {
 		r.Looked, len(r.Ready), len(r.Wait), len(r.Person), len(r.Missing))
 
 	if len(r.Ready) > 0 {
+		b.WriteString("\nBefore merging, a person compares each service's reading with its public status page: " +
+			"a feed is read by its newest entry, which may hide an open one.\n")
 		b.WriteString("\nThe ready services are offered in a pull request from a finder/found- branch; while one is open, no other is made. " +
 			"Before merging: give each a badge line in README.md and update the counts in internal/probe/kinds/all/all_test.go and smoke/terms_test.go. " +
 			"To turn one down for good, add it to data/finder/declined.csv: closing the pull request alone does not.\n\n")
