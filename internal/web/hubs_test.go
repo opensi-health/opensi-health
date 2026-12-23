@@ -5,12 +5,11 @@ import (
 	"testing"
 )
 
-// Each hub answers with a list of exactly the sitemap's pages under it, so a
-// URL shortened by hand is a page and every link on it is indexed.
+// Each hub links every page of its family that answers, in the sitemap or not.
 func TestHubsListTheirFamily(t *testing.T) {
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
-	paths := w.SitemapPaths(s)
+	paths := w.pagePaths(s)
 
 	for _, h := range hubs {
 		body := do(t, w.hubPage(h), in{}).body
@@ -34,7 +33,7 @@ func TestHubsListTheirFamily(t *testing.T) {
 		}
 
 		if got := len(w.hubLinks(s, h)); got != want {
-			t.Errorf("%s lists %d pages, want the sitemap's %d", h.Path, got, want)
+			t.Errorf("%s lists %d pages, want all %d", h.Path, got, want)
 		}
 	}
 }
