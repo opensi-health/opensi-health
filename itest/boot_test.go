@@ -51,6 +51,40 @@ func perMonitor(t *testing.T, db *sql.DB) map[uint32]int {
 	return out
 }
 
+// failedSince counts the failed checks (any class but probe.OK, 0) of each
+// service from at on.
+func failedSince(t *testing.T, db *sql.DB, at time.Time) map[string]int {
+	t.Helper()
+
+	rows, err := db.Query(`SELECT s.slug, COUNT(*) FROM probes p JOIN monitors m ON m.id = p.monitor_id JOIN services s ON s.id = m.service_id
+		WHERE p.at >= ? AND p.class <> 0 GROUP BY s.slug`, sqlTime(at))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+
+	out := map[string]int{}
+
+	for rows.Next() {
+		var (
+			slug string
+			n    int
+		)
+
+		if err := rows.Scan(&slug, &n); err != nil {
+			t.Fatal(err)
+		}
+
+		out[slug] = n
+	}
+
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+
+	return out
+}
+
 // perService counts the stored probes of each service by slug, all of them or,
 // with a non-zero before, those taken before it.
 func perService(t *testing.T, db *sql.DB, before time.Time) map[string]int {
@@ -329,6 +363,7 @@ func TestBootStopRestart(t *testing.T) {
 	// before the stop. The figure after the restart covers all of them.
 	shared := perService(t, db, final.Add(-time.Minute))
 	all := perService(t, db, time.Time{})
+	late := failedSince(t, db, final.Add(-time.Minute))
 
 	counts := perMonitor(t, db)
 
@@ -366,8 +401,11 @@ func TestBootStopRestart(t *testing.T) {
 			continue
 		}
 
-		if a.Status != b.Status {
-			t.Errorf("%s was %q before the restart and is %q after it", slug, b.Status, a.Status)
+		// The status before the stop did not cover the last results either:
+		// where some of those failed, as when one of the sample outages is
+		// starting, they may make it worse. Nothing else may change it.
+		if a.Status != b.Status && (late[slug] == 0 || a.Status == "operational" || a.Status == "no-data") {
+			t.Errorf("%s was %q before the restart and is %q after it, with %d failed checks in the last minute", slug, b.Status, a.Status, late[slug])
 		}
 
 		// A figure that was there must still be there. One that appears only
