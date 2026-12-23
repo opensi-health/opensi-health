@@ -116,6 +116,10 @@ type OfficialState struct {
 	// there is a problem; "" when the page has none of its own.
 	Headline string
 
+	// Unmonitored is set when the page was read and its owner monitors none
+	// of the parts it lists: State is then OfficialUnknown.
+	Unmonitored bool
+
 	// Restored is set on a state rebuilt at boot from what was stored. It
 	// says nothing of other products or of long-running events: only a page
 	// read now does.

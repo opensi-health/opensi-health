@@ -591,7 +591,9 @@ func (r betterReport) ended(now time.Time) (probe.Ended, bool) {
 // feed says an incident is over only in free text ("operations have
 // resumed"), so the JSON is read instead: the page's own aggregate state, and
 // the status reports that are not resolved. A part down is a partial outage
-// unless every part is down.
+// unless every part the page monitors is down. A part it does not monitor says
+// nothing of how it is: with no other kind of part, and no open report, the
+// state is unknown.
 func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 	var s struct {
 		Data *struct {
@@ -614,7 +616,7 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 		}
 	}
 
-	parts, down, bad, tests := 0, 0, 0, 0
+	parts, unmonitored, down, bad, tests := 0, 0, 0, 0, 0 // parts: the monitored ones
 
 	var (
 		out     probe.OfficialState
@@ -629,7 +631,14 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 
 		switch it.Type {
 		case "status_page_resource":
+			if a.Status == "not_monitored" {
+				unmonitored++
+
+				continue
+			}
+
 			parts++
+
 			if a.Status == "downtime" {
 				down++
 			}
@@ -702,6 +711,14 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 	// Only a test entry is open and every part is up: no problem is reported.
 	if tests > 0 && bad == 0 && len(said) == 0 && severity[out.State] >= severity[probe.OfficialDegraded] {
 		out.State, out.Description = probe.OfficialOperational, onlyTests
+	}
+
+	switch {
+	case unmonitored == 0:
+	case parts == 0 && len(said) == 0:
+		out.State, out.Description, out.Unmonitored = probe.OfficialUnknown, "This status page doesn’t monitor the parts it lists", true
+	case out.State == probe.OfficialOperational:
+		out.Description = "No problem in the parts this page monitors"
 	}
 
 	// A report the page still holds open while every part is up says nothing

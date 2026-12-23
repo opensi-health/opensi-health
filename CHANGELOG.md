@@ -81,6 +81,9 @@ alerts say now goes no further than the source behind it.
 ### Fixed
 
 - Updates and ends are read from Better Stack pages as those pages give them.
+- A part that a Better Stack page marks "not monitored" is no longer read as
+  working. A page that monitors none of its parts, as Smithery's, gives no
+  status, and we say why.
 - The end of an incident in an RSS feed is the date of the entry that closed
   it.
 - After the upgrade, incidents that a page already listed send no new alert,

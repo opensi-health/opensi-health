@@ -344,6 +344,8 @@ func sourceLine(v *engine.Service) string {
 	switch {
 	case v.Source == engine.SourceOfficial:
 		return "from the official status page"
+	case v.Source != engine.SourceMeasured && unmonitored(v):
+		return "its status page doesn’t monitor the parts it lists"
 	case v.Source != engine.SourceMeasured:
 		return "no fresh signal"
 	}

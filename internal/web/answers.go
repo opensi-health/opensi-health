@@ -53,6 +53,22 @@ func pageName(v *engine.Service) string { return v.Def.OfficialOwner() + "’s" 
 // incident: "no problem" alone would read as if the incident were over.
 const stillOpen = "shows no problem now, and still lists an incident as open"
 
+// unmonitored reports whether the official page was read and gives no status,
+// because its owner monitors none of the parts it lists.
+func unmonitored(v *engine.Service) bool {
+	return v.HasO && v.Official == status.NoData && v.Unmonitored
+}
+
+// noReading is what is said of a page that gave no status: it was not read,
+// or it monitors nothing.
+func noReading(v *engine.Service) string {
+	if unmonitored(v) {
+		return pageName(v) + " status page doesn’t monitor the parts it lists"
+	}
+
+	return "we couldn’t read " + pageName(v) + " status page"
+}
+
 // stillListed reports whether the official page shows no problem while an
 // incident read from it is open and still on its list. One that is recovering
 // is no longer listed.
@@ -88,8 +104,8 @@ func readingClause(v *engine.Service, name string) string {
 		case pageSays(v):
 			return pageName(v) + " status page reports no problem" + except
 		case v.HasO:
-			// The page was not read: nothing of ours stands in for it.
-			return "we couldn’t read " + pageName(v) + " status page"
+			// The page gave no status: nothing of ours stands in for it.
+			return noReading(v)
 		case measuredHow(v) == howCalls:
 			return "our calls to " + name + " show no problem" + except
 		}
@@ -109,7 +125,7 @@ func readingClause(v *engine.Service, name string) string {
 
 		return "our checks of " + name + " show " + statusNoun(v.Status)
 	case v.HasO:
-		return "we couldn’t read " + pageName(v) + " status page"
+		return noReading(v)
 	}
 
 	return "we can’t tell right now"
@@ -167,6 +183,8 @@ func embedLine(v *engine.Service, now time.Time) string {
 		}
 	case v.Status.Bad() && pageSays(v):
 		line = "Status page reports a problem · we show it as " + v.Status.Label()
+	case v.Status == status.NoData && unmonitored(v):
+		line = "Its status page doesn’t monitor the parts it lists"
 	case v.Status == status.NoData && v.HasO:
 		line = "Status page not read"
 	}
@@ -188,7 +206,7 @@ func Unread(s *engine.Snapshot) int {
 	n := 0
 
 	for _, v := range s.Services {
-		if present(v) && !noSource(v) && v.HasO && v.Official == status.NoData {
+		if present(v) && !noSource(v) && v.HasO && v.Official == status.NoData && !unmonitored(v) {
 			n++
 		}
 	}
