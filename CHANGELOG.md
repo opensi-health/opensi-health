@@ -5,10 +5,20 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## Unreleased
+## v0.1.13 (2026-12-24)
 
 ### Changed
 
+- **A new look for the public pages.** The home page, tools, a service's
+  status, incidents, the map, reports, pricing, the API docs and methodology
+  share one layout with more room between parts, a light and a dark theme
+  that follows the device, and no sideways scroll on a phone. Signed-in pages
+  keep their layout.
+- On a phone the "Popular checks" are one row that scrolls sideways, and links
+  in a row wrap instead of running off the screen.
+- Every link and button is at least 44 px tall.
+- A row in the tools list names the category, not the product.
+- The 3D map follows the page's theme.
 - A new logo: four bars, one out of line. The dot beside our name looked
   like a live status.
 - **The map shows which way each link runs.** An arrow points from a service
