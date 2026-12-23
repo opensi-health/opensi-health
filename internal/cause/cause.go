@@ -45,10 +45,41 @@ var (
 	doubted = regexp.MustCompile(`(?i)\b(?:suspect\w*|believ\w*|think|thought|assum\w*|unconfirmed|unverified|not (?:yet |been |yet been )?(?:confirmed|verified|certain|sure|clear)|(?:to be|awaiting|pending|waiting for) confirm\w*|would|might|possibly|probably|presumably|perhaps|apparently|it (?:seems|appears)|if so|initially|originally|at first|now know|turned out|whether|unclear)\b|, (?:most |very )?likely\b|n't (?:yet )?(?:been )?confirmed|n’t (?:yet )?(?:been )?confirmed`)
 	// The next sentence takes it back: "This is not yet confirmed."
 	retracted = regexp.MustCompile(`(?i)^(?:but |however,? )?(?:this|that|it|we|the cause)\b.*(?:\bnot (?:yet |been |yet been )?(?:confirmed|verified|certain|sure)|n['’]t (?:yet )?(?:been )?(?:confirmed|verified)|\bunconfirmed|\bsuspicion)\b`)
+	// Or says so outright: "Correction: this was caused by our own deploy."
+	corrected = regexp.MustCompile(`(?i)^(?:update: |edit: |sorry,? |apologies,? )?(?:correction\b|(?:this|that|it)(?: information| update| statement)? (?:was|is) (?:incorrect|wrong|inaccurate|a mistake|an error)\b|we (?:were|are) (?:wrong|mistaken)\b|we no longer (?:believe|think|suspect)\b.*\b(?:caus\w*|due to|responsible)\b|we (?:have )?(?:incorrectly|wrongly|mistakenly) (?:attributed|blamed|named)\b|(?:we |i )?(?:have |had )?(?:since |now |later )?(?:found|learned|determined|confirmed|established)\b.*\b(?:cause (?:is|was)|caused by|due to) (?:(?:an?|the|one|of|some|change|fault\w*|error|issue|problem|bug|in|on|to|by|with|from|\w+ed) ){0,3}our own\b)`)
+	// Or puts the fault with the writer: "Actually, the problem was on our side."
+	ours = regexp.MustCompile(`(?i)^(?:update: |edit: )?(?:actually,? |in fact,? )?(?:we (?:now |have since )?(?:know|see|found) (?:that )?)?(?:it|this|that|the (?:actual |real |root )?(?:cause|problem|issue|fault|error)) (?:was|is|came|comes|turned out to be) (?:caused by |due to |from |on |in |with )?our (?:own|side|end)\b`)
+	// The cause is said to be the writer's own, or an earlier update wrong.
+	ownFault = regexp.MustCompile(`(?i)\b(?:root cause\b[^,;]* (?:was|is)|caused by|due to|because of|result of|came from|traced to) (?:[\w-]+ ){0,4}(?:our own (?:deploy\w*|release|change|config\w*|code|error|mistake|system\w*|infrastructure|network|database)|(?:changes?|releases?|deploy\w*|updates?|\w*config\w*|migration|bug|code|error|mistake|fault|failure|roll-?out|problem|issue|something) on our (?:side|end)|(?:changes?|releases?|deploy\w*|updates?|config\w*|migration|bug|code)(?: that| which)? we (?:deployed|released|made|introduced))\b|\bcause(?:: | (?:is|was|(?:has been|was) (?:identified|confirmed|found|traced)(?: as| to be| to)?) )[^,;:]* on our (?:side|end)\b|\b(?:changes?|releases?|deploy\w*|updates?|\w*config\w*|migration|bug|code|error|mistake|fault|failure|roll-?out|problem|issue|something) on our (?:side|end) (?:as|is|was) the (?:root )?cause\b`)
+	earlier  = regexp.MustCompile(`(?i)\b(?:(?:earlier|previous|initial|first|last) (?:update|statement|post|assessment|report)s?|(?:the|our|that|this) (?:update|statement|post)) (?:about (?:an? |the )?[\w-]+(?: [\w-]+){0,2} )?(?:was|were|is|had|gave|named|said|stated|listed|blamed|attributed|pointed|incorrectly|wrongly|mistakenly)\b|\b(?:disregard|ignore)\b.*\b(?:earlier|previous|initial|first|last) (?:update|statement|post|assessment|report)s?\b`)
+	notOurs  = regexp.MustCompile(`(?i)\b(?:not|no longer|never|nothing)\b|n['’]t\b`)
 	// The effect is more visitors, or work put off, not a fault.
-	side   = regexp.MustCompile(`(?i)\b(?:traffic|load|demand|surge|capacity|usage|volume|maintenance|postponed|paused|moved|migrat\w*|our own)\b`)
-	impact = regexp.MustCompile(`(?i)\b(?:unavailable|down|errors?|failing|fail|impact\w*|degraded|inaccessible|issues?)\b`)
-	past   = regexp.MustCompile(`(?i)\b(?:last (?:week|month|year)|yesterday|previous(?:ly)?|earlier this|back in|in (?:January|February|March|April|May|June|July|August|September|October|November|December))\b`)
+	side        = regexp.MustCompile(`(?i)\b(?:traffic|load|demand|surge|capacity|usage|volume|maintenance|postponed|paused|moved|migrat\w*|our own)\b`)
+	impact      = regexp.MustCompile(`(?i)\b(?:unavailable|down|errors?|failing|fail|impact\w*|degraded|inaccessible|issues?)\b`)
+	correction  = regexp.MustCompile(`(?i)^(?:update: |edit: |sorry,? |apologies,? )?correction\b`)
+	statedWrong = regexp.MustCompile(`(?i)\b(?:this|that|it|we) (?:was|were) (?:incorrect|wrong|inaccurate|mistaken|a mistake|an error)\b`)
+	mistaken    = regexp.MustCompile(`(?i)\b(?:incorrect(?:ly)?|wrong(?:ly)?|inaccurate(?:ly)?|mistaken(?:ly)?|in error)\b`)
+	// When the earlier update was sent is no part of what was wrong with it,
+	// and neither is what comes next.
+	sentAt = regexp.MustCompile(`(?i)\b(update|statement|post|assessment|report)(s?) (?:(?:posted |sent |published |made )?(?:at|from|on)|of \d) ?.{1,40}? (was|were|is|had)\b`)
+	ahead  = regexp.MustCompile(`(?i)(?:,|;| and| -)? (?:we will|we['’]ll|(?:the |our )?next update|more (?:information|details|updates)|an? (?:further |new )?update will)\b.*$`)
+	// A correction speaks of the cause, or of something else: a time, a
+	// place, a list, a state.
+	aboutCause = regexp.MustCompile(`(?i)\b(?:caus\w*|blam\w*|attribut\w*|fault|provider|upstream|traced|our own|our (?:side|end)|internal (?:[\w-]+ ){0,2}(?:error|issue|problem|fault|change|failure|bug|mistake|deploy\w*))\b`)
+	becauseOf  = regexp.MustCompile(`(?i)\b(?:due to|because)\b`)
+	aboutName  = regexp.MustCompile(`\b(?:[Nn]ot|[Nn]othing to do with|about) (?:an? |the )?[A-Z]`)
+	elsewhere  = regexp.MustCompile(`(?i)\b(?:start(?:s|ed|ing)?|began|begun|end(?:ed)?|times?|timestamps?|dates?|utc|regions?|titles?|links?|typos?|duration|affects|impacts|(?:is|are) down|affected (?:\w+ )?(?:products?|models?|services?|parts?|components?|customers|plans?)|listed)\b|\b\d{1,2}:\d{2}\b`)
+	aState     = regexp.MustCompile(`(?i)\b(?:resol\w*|recover\w*|restor\w*|operational|eta|estimate\w*|severity|scope)\b`)
+	// Things got better by what we did: no word of what broke them.
+	eased = regexp.MustCompile(`(?i)\b(?:drop\w*|recover\w*|improv\w*|reduc\w*|decreas\w*|declin\w*|fell|fallen|fewer|subsid\w*|lower|normal|resolved|restored|cleared|mitigated|stable|stabili\w*|better|eased|(?:flowing|succeeding|working|available|up) again)\b([^,;]*?)\b(?:due to|because of|result of|thanks to)\b(.*)`)
+	itWas = regexp.MustCompile(`(?i)\b(?:was|were|is)\b`)
+	bad   = regexp.MustCompile(`(?i)\b(?:faulty|bad|broken|bugs?|errors?|faults?|mistakes?|mis\w+|incorrect|expired)\b`)
+	fixed = regexp.MustCompile(`(?i)\bfix\w*\b`)
+	// Any fault "on our side", unless what stands between is somebody else's.
+	onOurSide = regexp.MustCompile(`(?i)\b(?:caused by|due to|because of|result of) ([^,;:]*?) on our (?:side|end)\b`)
+	theirs    = regexp.MustCompile(`(?i)\b(?:outage|incident|disruption|degradation|affect\w*|impact\w*|provider|upstream|vendor|partner|third[- ]party|at|from)\b`)
+	ourLatest = regexp.MustCompile(`(?i)\b(?:root cause\b[^,;]* (?:was|is)|caused by|due to|because of|result of) [^,;:]*\b(?:in|by|with|from) our (?:latest|most recent|recent|last|new|newest) (?:release|deploy\w*|update|version|change)\b`)
+	past      = regexp.MustCompile(`(?i)\b(?:last (?:week|month|year)|yesterday|previous(?:ly)?|earlier this|back in|in (?:January|February|March|April|May|June|July|August|September|October|November|December))\b`)
 	// What follows a name or a match and makes it something else.
 	afterBad = regexp.MustCompile(`(?i)^\s*(?:handling|response|test|drill|page|simulation|code|playbook)\b`)
 	// "GitHub Actions", "our us-east-1 cluster": a longer name, or a part
@@ -64,10 +95,6 @@ type Matcher struct {
 	phrases  [2]*regexp.Regexp // cause name trouble; cause trouble from name
 	joined   *regexp.Regexp    // what follows a match and may add a second name
 	denials  []*regexp.Regexp
-	notName  *regexp.Regexp // "not AWS", "not an AWS issue"
-	blame    *regexp.Regexp // no more than the name, or trouble of its
-	cleared  *regexp.Regexp // "AWS was not at fault"
-	well     *regexp.Regexp // "AWS is healthy": no cause, or over
 	hasNames bool
 }
 
@@ -99,14 +126,6 @@ func New(names []Name) *Matcher {
 	name := `(?P<name>` + strings.Join(quoted, "|") + `)(?:'s|’s)?`
 
 	m.named = regexp.MustCompile(`(?i)\b` + name + `\b`)
-	ill := `(?: (?:outage|incident|problem|issue|disruption|failure|attribution))`
-	m.notName = regexp.MustCompile(`(?i),? (?:and |but )?(?:not|nothing to do with|unrelated to|rather than) (?:caused by |due to |related to |by |with |from )?(?:an? |the )?` + name + ill + `?`)
-	m.blame = regexp.MustCompile(`(?i)^\s*(?:(?:of|about|regarding|on|to|naming|blaming|that|this|it|there|was|is|were|named|blamed|identified|reported|mentioned|mentioning|referenced|said|stated|listed|pointed) )*(?:an? |the )?` + name + ill + `?(?: as .*)?\s*(?:in our earlier update)?$`)
-	m.cleared = regexp.MustCompile(`(?i)\b` + name + ` (?:was|is|were) not (?:at fault|involved|responsible|to blame|the (?:root )?cause)\b|` +
-		`\bthere (?:was|is|were) no ` + name + ill + `\b|\b(?:was|is|were) not (?:with|by|from) ` + name + `\b|` +
-		`\bnot an? (?:[\w-]+ ){0,3}(?:issue|problem|outage|fault) (?:with|from|at|of) ` + name + `\b`)
-	m.well = regexp.MustCompile(`(?i)\b` + name + `(?: (?:status|services?|systems?))? (?:(?:is|was|were|are|has been|remained) (?:fully |completely )?(?:healthy|operational|fine|working|operating|not (?:experiencing|having|down|affected))|(?:has )?confirmed (?:that )?(?:there (?:is|was) no|no))\b|` +
-		`\b(?:not|rather than) (?:by |with |from |caused by |due to )?(?:an? |the )?` + name + `\b`)
 	m.phrases[0] = regexp.MustCompile(`(?i)\b(?P<because>` + because + `) ` + fill + name + region + ` ` + trouble + `\b`)
 	m.phrases[1] = regexp.MustCompile(`(?i)\b(?P<because>` + because + `) ` + fill + trouble + ` (?:from|at|with|in) ` + our + name + region)
 
@@ -161,7 +180,7 @@ func (m *Matcher) Find(text, self string) Match {
 	sentences := Sentences(text)
 
 	for at, s := range sentences {
-		if strings.HasSuffix(strings.TrimRight(s, ` "')”’`), "?") {
+		if strings.HasSuffix(strings.TrimRight(s, ` "')”’`), "?") || (at+1 < len(sentences) && takesBack(sentences[at+1:])) {
 			continue
 		}
 
@@ -191,7 +210,6 @@ func (m *Matcher) Find(text, self string) Match {
 
 				switch {
 				case slug == "" || slug == self || slug == got.Slug:
-				case m.takenBack(sentences[at+1:], slug):
 				case got.Slug != "", m.second(after, slug, self):
 					return Match{}
 				default:
@@ -206,6 +224,66 @@ func (m *Matcher) Find(text, self string) Match {
 	}
 
 	return got
+}
+
+// TakesBack is the first sentence of a text that takes an earlier cause back
+// without naming anybody: it calls an earlier update wrong, or says that the
+// cause was the writer's own. "" when none does.
+func TakesBack(text string) string {
+	for _, s := range Sentences(text) {
+		if ours.MatchString(s) || corrects(s) ||
+			(ownFault.MatchString(strings.ReplaceAll(s, " and our own ", " and, our own ")) || ourLatest.MatchString(s) || oursAlone(s)) && !improved(s) &&
+				!notOurs.MatchString(s) && !hedged.MatchString(s) && !unsettled.MatchString(s) {
+			return s
+		}
+	}
+
+	return ""
+}
+
+func takesBack(after []string) bool {
+	return retracted.MatchString(after[0]) || TakesBack(strings.Join(after, " ")) != ""
+}
+
+// oursAlone reports whether a sentence gives a fault on the writer's side as
+// the cause, and no one else's.
+func oursAlone(s string) bool {
+	x := onOurSide.FindStringSubmatch(s)
+
+	return x != nil && !theirs.MatchString(x[1])
+}
+
+// improved reports whether what a sentence explains is that things got better.
+func improved(s string) bool {
+	x := eased.FindStringSubmatch(s)
+
+	return x != nil && !itWas.MatchString(x[1]) && (!bad.MatchString(x[2]) || fixed.MatchString(x[2]))
+}
+
+// corrects reports whether a sentence calls an earlier word on the cause
+// wrong. One that only says that something was wrong does; a "Correction:"
+// has to speak of the cause, and neither may be of something else.
+func corrects(s string) bool {
+	s = sentAt.ReplaceAllString(strings.TrimSpace(s), "$1$2 $3")
+	s = ahead.ReplaceAllString(s, "")
+
+	outright := earlier.MatchString(s) && (mistaken.MatchString(s) || strings.Contains(strings.ToLower(s), "disregard"))
+	if !outright && !corrected.MatchString(s) {
+		return false
+	}
+
+	other := elsewhere.MatchString(s)
+
+	switch {
+	case aboutCause.MatchString(s):
+		return true
+	case other:
+		return false
+	case !outright && correction.MatchString(s) && !statedWrong.MatchString(s):
+		return becauseOf.MatchString(s) || aboutName.MatchString(s)
+	}
+
+	return !aState.MatchString(s)
 }
 
 // second says whether the words right after a match add another provider:
