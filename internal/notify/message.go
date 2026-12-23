@@ -125,7 +125,7 @@ We saw this {{.Lead}} before the vendor's status page did.{{end}}
 Live details: {{.URL}}
 {{end}}
 
-{{- define "resolved.subject"}}Resolved: {{.Name}}{{end}}
+{{- define "resolved.subject"}}{{if .StillBad}}{{.Name}}: one incident resolved, not all{{else}}Resolved: {{.Name}}{{end}}{{end}}
 {{- define "resolved.body"}}{{.Gone}}
 
 Started: {{.Started}}

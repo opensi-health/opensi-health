@@ -839,8 +839,8 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 			called++
 		}
 
-		// Counted by provider: each service with an official source.
-		if v.Def.Official != nil {
+		// Counted by provider: each service with an official source we use.
+		if v.Def.Official != nil && !v.Def.Official.NoEnds {
 			pages[v.Def.Slug] = true
 		}
 	}

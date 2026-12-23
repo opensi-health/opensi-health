@@ -17,7 +17,7 @@ func TestAResolvedMessageSaysWhenTheServiceStillHasAProblem(t *testing.T) {
 	now := time.Date(2026, 10, 4, 15, 0, 0, 0, time.UTC)
 	inc := incident.Incident{
 		ID: 1, Service: "acme", ServiceName: "Acme", Severity: status.Partial, Current: status.Operational,
-		StartedAt: now.Add(-time.Hour), ResolvedAt: now, Detail: incident.Detail{Source: incident.SourceOfficial},
+		StartedAt: now.Add(-time.Hour), ResolvedAt: now, Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Slow answers"},
 	}
 
 	for _, still := range []bool{false, true} {
@@ -29,8 +29,12 @@ func TestAResolvedMessageSaysWhenTheServiceStillHasAProblem(t *testing.T) {
 		}
 
 		if strings.Contains(m.Text, "still reports a problem") != still || strings.Contains(m.Text, "has recovered") ||
-			!strings.Contains(m.Text, "Acme’s status page says the incident is resolved.") {
+			!strings.Contains(m.Text, "Acme’s status page says the incident “Slow answers” is resolved.") {
 			t.Errorf("still %v: %s", still, m.Text)
+		}
+
+		if strings.HasPrefix(m.Subject, "Resolved: Acme") == still {
+			t.Errorf("still %v: subject %q", still, m.Subject)
 		}
 	}
 }

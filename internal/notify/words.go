@@ -37,9 +37,15 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 
 	v.NowHead, v.Changed = v.Head, v.Head+"."
 
-	v.Gone = page + " says the incident is resolved."
+	// The page may hold several open at once: say which one ended.
+	which := "the incident"
+	if t := inc.Detail.OfficialTitle; t != "" {
+		which += " “" + t + "”"
+	}
+
+	v.Gone = page + " says " + which + " is resolved."
 	if inc.Detail.DurationSource == "read" {
-		v.Gone = page + " no longer lists the incident."
+		v.Gone = page + " no longer lists " + which + "."
 	}
 
 	v.GoneHead = strings.TrimSuffix(v.Gone, ".")

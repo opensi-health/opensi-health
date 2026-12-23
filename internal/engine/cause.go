@@ -73,6 +73,8 @@ func (e *Engine) remarks(c *catalog.Catalog, s *catalog.Service, title string, s
 
 		if found.Slug != "" {
 			add(incident.RemarkCause, found.Slug, found.Sentence)
+		} else if back := cause.TakesBack(t.Text); back != "" {
+			add(incident.RemarkTakenBack, "", back)
 		}
 
 		for _, x := range mentions {

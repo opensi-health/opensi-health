@@ -1821,7 +1821,7 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 
 	return w.public(ctx, "incidents|"+strconv.Itoa(page), func() (string, *Page, error) {
 		here := pageURL("/incidents", page)
-		p := w.page(titled("Outages and incidents, measured"), "", here)
+		p := w.page(titled("Outages and incidents"), "", here)
 		p.Nav, p.Live, p.LiveURL = "incidents", true, here
 
 		if page > 1 {

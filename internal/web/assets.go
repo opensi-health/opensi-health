@@ -750,7 +750,7 @@ type rssItem struct {
 
 func (w *Web) rss(ctx *gofr.Context) (any, error) {
 	return w.feed(ctx, "/rss/incidents.xml", "OpenSI Health: Super Intelligence incidents", w.BaseURL+"/incidents",
-		"Outages and slowdowns of Super Intelligence services, as measured by OpenSI Health.", nil)
+		"Outages and slowdowns of Super Intelligence services, from official status pages and our own checks.", nil)
 }
 
 // rssService is one provider's incident feed: what /rss/incidents.xml lists,
@@ -765,7 +765,7 @@ func (w *Web) rssService(ctx *gofr.Context) (any, error) {
 	name := v.Def.FullName()
 
 	return w.feed(ctx, "/rss/"+v.Def.Slug+".xml", "OpenSI Health: "+name+" incidents", w.BaseURL+"/status/"+v.Def.Slug,
-		"Outages and slowdowns of "+name+", as measured by OpenSI Health.", &v.Def.ID)
+		"Outages and slowdowns of "+name+", from its official status page and our own checks.", &v.Def.ID)
 }
 
 // feed writes the incident feed at path, of one service when only is set.

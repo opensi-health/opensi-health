@@ -88,7 +88,7 @@ func TestI18NoPageClaimsModelCallsWhenNoneRun(t *testing.T) {
 	official := 0
 
 	for _, v := range s.Services {
-		if v.Def.Official != nil {
+		if v.Def.Official != nil && !v.Def.Official.NoEnds {
 			official++
 		}
 	}

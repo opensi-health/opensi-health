@@ -304,7 +304,16 @@ func (i *Incident) ShownDuration(now time.Time) time.Duration {
 // periods are not that, so none of them is.
 func (i *Incident) AsPosted() bool {
 	return !i.Open() && i.FromOfficial() && !i.hasImpact() && i.HasDuration() &&
-		i.Detail.DurationSource != DurationRead && len(i.Detail.Periods) == 0
+		i.Detail.DurationSource != DurationRead && len(i.Detail.Periods) == 0 && i.startIsVendors()
+}
+
+// startIsVendors is false where the start that is shown is before the one the
+// provider gives: a part of its page showed a problem to us before the notice
+// was posted, and the start is our own reading.
+func (i *Incident) startIsVendors() bool {
+	at, known := i.Began()
+
+	return known && (i.Detail.VendorStarted.IsZero() || !at.Before(i.Detail.VendorStarted))
 }
 
 // DurationText is the duration the pages show, in words (DurationWords),
