@@ -465,6 +465,8 @@ func TestDocumentedExamplesRun(t *testing.T) {
 			configs = append(configs, b)
 		case strings.HasPrefix(b.text, "claude mcp "):
 			commands = append(commands, b)
+		case b.page == "/docs/api" && strings.HasPrefix(b.text, `{`) && strings.Contains(b.text, `"data"`):
+			sampleAnswer(t, p, b.text)
 		case b.label == "An example body":
 			webhookBodies++
 
@@ -738,6 +740,13 @@ func TestDocumentedExamplesRun(t *testing.T) {
 	slices.Sort(links)
 
 	for _, link := range slices.Compact(links) {
+		link = strings.TrimRight(link, ".") // the full stop of the sentence it ends
+
+		// The MCP endpoint takes POST only; the handshakes above call it.
+		if link == p.base+"/mcp" {
+			continue
+		}
+
 		if code, _ := p.get(strings.TrimPrefix(link, p.base)); code != 200 {
 			t.Errorf("a snippet or llms.txt links to %s, which answers %d", strings.TrimPrefix(link, p.base), code)
 		}
@@ -789,6 +798,61 @@ func TestDocumentedExamplesRun(t *testing.T) {
 }
 
 // verifySignature runs the guide's Python on a body signed as alerts are.
+// sampleAnswer holds the sample answer printed on the API page to what
+// /api/v1/status answers: every field the sample shows is one the API sends.
+func sampleAnswer(t *testing.T, p *proc, sample string) {
+	t.Helper()
+
+	var shown, live any
+
+	if err := json.Unmarshal([]byte(sample), &shown); err != nil {
+		t.Errorf("/docs/api: the sample answer is not JSON: %v", err)
+
+		return
+	}
+
+	code, body := p.get("/api/v1/status")
+	if code != 200 {
+		t.Errorf("GET /api/v1/status = %d, want 200 to compare the sample answer with", code)
+
+		return
+	}
+
+	if err := json.Unmarshal(body, &live); err != nil {
+		t.Errorf("/api/v1/status is not JSON: %v", err)
+
+		return
+	}
+
+	sent := map[string]bool{}
+	fieldPaths(live, "", sent)
+
+	wanted := map[string]bool{}
+	fieldPaths(shown, "", wanted)
+
+	for path := range wanted {
+		if !sent[path] {
+			t.Errorf("/docs/api: the sample answer shows %s, which /api/v1/status does not send", path)
+		}
+	}
+}
+
+// fieldPaths collects the path of every field in a decoded JSON value; the
+// items of a list share one path.
+func fieldPaths(value any, at string, out map[string]bool) {
+	switch v := value.(type) {
+	case map[string]any:
+		for k, inner := range v {
+			out[at+"."+k] = true
+			fieldPaths(inner, at+"."+k, out)
+		}
+	case []any:
+		for _, inner := range v {
+			fieldPaths(inner, at+"[]", out)
+		}
+	}
+}
+
 func verifySignature(t *testing.T, code string) {
 	t.Helper()
 
