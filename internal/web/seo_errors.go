@@ -21,7 +21,8 @@ import (
 // ErrorCode is one row of the table of codes.
 type ErrorCode struct {
 	Code, Name, Means, Do string
-	// Theirs is true when the code says the fault is on the provider's side.
+	// Theirs is true when the HTTP status says the fault is on the provider's
+	// side. Only the standard codes set it.
 	Theirs bool
 }
 
@@ -129,29 +130,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 			p.Desc = name + " API error names and what they mean, from its own documentation, with a live Super Intelligence (AI) check of whether " + name + " is failing now."
 		}
 
-		// Which side a code points at, said once, in words.
-		var theirs, yours []string
-
-		seen := map[string]bool{}
-
-		for _, c := range codes {
-			if seen[c.Code] {
-				continue
-			}
-
-			seen[c.Code] = true
-
-			if c.Theirs {
-				theirs = append(theirs, c.Code)
-			} else {
-				yours = append(yours, c.Code)
-			}
-		}
-
-		sides := "A code from " + list(yours) + " is about the request, the key or a limit of your account, and the same request fails again until that changes. " +
-			"A code from " + list(theirs) + " is a fault on the side of " + asked + ", and trying again later can pass."
-
-		faq := []QA{{"Is it " + asked + " or my request?", sides + " Right now: " + answer + ". " + detail}}
+		faq := []QA{{"Is it " + asked + " or my request?", whose(codes, named, name, asked) + " Right now: " + answer + ". " + detail}}
 
 		for _, q := range []struct {
 			ask   string
@@ -185,6 +164,30 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 	})
 }
 
+// whose answers "is it them or me". The standard codes say which side each
+// points at. A provider's own errors do not follow that rule row by row, so
+// its page sends the reader to the table.
+func whose(codes []ErrorCode, named bool, name, asked string) string {
+	if named {
+		return "Find your error in the table above, which gives what " + name + "’s own page says about it."
+	}
+
+	var theirs, yours []string
+
+	for _, c := range codes {
+		switch {
+		case c.Theirs:
+			theirs = append(theirs, c.Code)
+		case c.Code != "429":
+			yours = append(yours, c.Code)
+		}
+	}
+
+	return "A code from " + list(yours) + " is about the request or the key, and the same request fails again until that changes. " +
+		"A 429 means a limit was reached: a rate limit passes after waiting. " +
+		"A code from " + list(theirs) + " is a fault on the side of " + asked + ", and trying again later can pass."
+}
+
 // codeAnswer is what the table says of the codes asked about, "" when it has
 // none of them. A provider's own words are given as its own.
 func codeAnswer(codes []ErrorCode, named bool, name string, asked []string) string {
@@ -213,9 +216,15 @@ func codeAnswer(codes []ErrorCode, named bool, name string, asked []string) stri
 		}
 
 		for _, c := range rows {
-
 			if named {
-				out = append(out, name+" calls "+c.Code+" "+c.Name+": “"+c.Means+"”")
+				said := name + " calls " + c.Code + " " + c.Name
+				if c.Means != "" {
+					said += ": “" + c.Means + "”"
+				} else {
+					said += "."
+				}
+
+				out = append(out, said)
 			} else {
 				out = append(out, c.Means)
 			}

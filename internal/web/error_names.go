@@ -15,11 +15,11 @@ type providerErrors struct {
 }
 
 // ownError is one row: the HTTP status, the provider's name for the error,
-// what its page says it means and what it says to do. A status of 500 or more
-// is a fault on the provider's side, by the HTTP standard.
+// what its page says it means and what it says to do. A row takes no side: a
+// status does not say whose fault a provider's error is (a 504 can be the
+// caller's own deadline, a 502 an upstream provider).
 func ownError(code, name, means, do string) ErrorCode {
-	// 501 says the request asks for something that is not there to be had.
-	return ErrorCode{Code: code, Name: name, Means: means, Do: do, Theirs: code >= "500" && code != "501"}
+	return ErrorCode{Code: code, Name: name, Means: means, Do: do}
 }
 
 var ownErrors = map[string]providerErrors{
@@ -42,7 +42,7 @@ var ownErrors = map[string]providerErrors{
 	"openai": {
 		Source: "https://developers.openai.com/api/docs/guides/error-codes", Page: "Error codes", Read: "23 December 2026",
 		Codes: []ErrorCode{
-			ownError("400", "Bad request", "Identify the cause before deciding whether to send another request.", ""),
+			ownError("400", "Bad request", "", "Identify the cause before deciding whether to send another request."),
 			ownError("400", "Invalid service_tier argument", "The requested or resolved service tier is not allowed for the project.", "Set service_tier to a tier allowed for the project, or update the allowed service tiers in project settings."),
 			ownError("401", "Invalid Authentication", "Invalid Authentication", "Ensure the correct API key and requesting organization are being used."),
 			ownError("401", "Incorrect API key provided", "The requesting API key is not correct.", "Ensure the API key used is correct, clear your browser cache, or generate a new one."),

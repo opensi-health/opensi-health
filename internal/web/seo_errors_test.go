@@ -83,10 +83,20 @@ func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
 
 	for slug, own := range ownErrors {
 		for _, c := range own.Codes {
-			if c.Code == "" || c.Name == "" || c.Means == "" {
-				t.Errorf("%s: a row lacks its code, name or meaning: %+v", slug, c)
+			if c.Code == "" || c.Name == "" || (c.Means == "" && c.Do == "") {
+				t.Errorf("%s: a row lacks its code or name, or says nothing: %+v", slug, c)
 			}
 		}
+	}
+
+	// A provider's own errors take no side: its page is not the HTTP standard.
+	// The standard codes do, and a rate limit is not told to fail for good.
+	if strings.Contains(body, "Whose side") || strings.Contains(body, "fails again until") {
+		t.Error("a page of a provider's own errors says whose side they are on")
+	}
+
+	if !strings.Contains(generic, "Whose side") || !strings.Contains(generic, "a rate limit passes after waiting") || strings.Contains(generic, "403, 404 or 429") {
+		t.Error("the standard codes do not say whose side they are on, with 429 apart")
 	}
 
 	// The status page and the answer page lead to it.

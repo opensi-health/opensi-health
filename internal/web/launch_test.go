@@ -597,19 +597,7 @@ func TestThinRankingsWaitForAWeekOfData(t *testing.T) {
 	w.CompareMinDays = RankMinDays
 	forget(w)
 
-	// The thin pair still compares what the two official pages reported, and
-	// puts no figure of ours on it.
-	if res := fetch(t, w, thinVs); res.code != 200 || !strings.Contains(res.body, "Official incidents") {
-		t.Errorf("%s answers %d without the official comparison", thinVs, res.code)
-	} else {
-		for _, figure := range []string{"24 hours", "first token", "data-chart"} {
-			if main := res.body[strings.Index(res.body, "<main"):strings.Index(res.body, "</main>")]; strings.Contains(main, figure) {
-				t.Errorf("%s shows %q for a service with too little data", thinVs, figure)
-			}
-		}
-	}
-
-	for _, path := range []string{"/alternatives/cohere"} {
+	for _, path := range []string{thinVs, "/alternatives/cohere"} {
 		if res := fetch(t, w, path); res.code != 404 || listed(path) {
 			t.Errorf("%s answers %d for a service with too little data, in the sitemap: %v", path, res.code, listed(path))
 		}
@@ -622,7 +610,7 @@ func TestThinRankingsWaitForAWeekOfData(t *testing.T) {
 	}
 
 	for _, p := range w.SitemapPaths(w.Engine.Snapshot().Public()) {
-		if strings.HasPrefix(p, "/alternatives/") && strings.Contains(p, "cohere") {
+		if (strings.HasPrefix(p, "/compare/") || strings.HasPrefix(p, "/alternatives/")) && strings.Contains(p, "cohere") {
 			t.Errorf("the sitemap lists %s", p)
 		}
 	}

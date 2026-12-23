@@ -32,7 +32,7 @@ var hubs = []hub{
 	{"/alternatives", "Alternatives", "Providers to switch to while one is down.",
 		"Alternatives to each Super Intelligence (AI) provider, ranked by OpenSI Health's measurements."},
 	{"/compare", "Comparisons", "Two related providers side by side.",
-		"Super Intelligence (AI) providers compared side by side: our own figures, or the incidents of their official status pages."},
+		"Super Intelligence (AI) providers compared side by side, from OpenSI Health's measurements."},
 }
 
 // hubLink is one row of a hub.
