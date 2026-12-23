@@ -715,7 +715,7 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 
 	switch {
 	case unmonitored == 0:
-	case parts == 0 && len(said) == 0:
+	case parts == 0 && (len(notices) == 0 || out.State == probe.OfficialOperational):
 		out.State, out.Description, out.Unmonitored = probe.OfficialUnknown, "This status page doesn’t monitor the parts it lists", true
 	case out.State == probe.OfficialOperational:
 		out.Description = "No problem in the parts this page monitors"
@@ -723,7 +723,7 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 
 	// A report the page still holds open while every part is up says nothing
 	// about the state, and opens no incident; one that is open stays open.
-	if out.State == probe.OfficialOperational {
+	if out.State == probe.OfficialOperational || out.Unmonitored {
 		newest, out.IncidentImpact = nil, ""
 	}
 
