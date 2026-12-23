@@ -74,6 +74,7 @@ func (w *Web) unseen(p *Page, v *engine.Service, e *catalog.Excluded, name, own 
 	answer, detail := unseenAnswer(e), unseenDetail(v.Def, e)
 
 	p.Canonical = w.BaseURL + "/is-" + own + "-down"
+	p.NoIndex = p.S.Catalog().Named(own) == nil
 	p.Title = titled("Is "+name+" down right now?", "Is "+name+" down?")
 	p.Desc = fmt.Sprintf("Is %s down? We can’t see yet: the official Super Intelligence (AI) status page we read covers %s.", asked, v.Def.Official.Covers)
 	p.Nav, p.Live, p.LiveURL = "status", true, "/is-"+own+"-down"
