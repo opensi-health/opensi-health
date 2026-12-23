@@ -5,7 +5,7 @@
  * so the picture and the list can't disagree. When the page's live refresh
  * brings newer lists, they are mounted in place of the old ones.
  *
- * Part 1 draws (a camera, three floors, a 2D canvas). Part 2 wires the page.
+ * Part 1 draws (a camera, four floors, a 2D canvas). Part 2 wires the page.
  */
 (function (root) {
   'use strict';
@@ -13,7 +13,7 @@
   /* ---------- 1. the picture ---------- */
 
   var R = 340;         // radius of a floor
-  var H = 258;         // height between floors
+  var H = 222;         // height between floors
   var D = 2300;        // how far the eye stands
   var N = 26;          // points along a link
   var TAU = Math.PI * 2;
@@ -29,11 +29,11 @@
    * the most used services take the middle, the rest take the free place
    * nearest to what they use, so links stay short. Same data, same picture. */
   function layout(nodes, links) {
-    var by = Object.create(null), floors = [[], [], []];
+    var by = Object.create(null), floors = [[], [], [], []];
     nodes.forEach(function (n) { by[n.id] = n; n.up = []; n.down = []; n.link = []; floors[n.floor].push(n); });
     links = links.filter(function (l) { return by[l.from] && by[l.to]; });
     links.forEach(function (l) {
-      l.a = by[l.to]; l.b = by[l.from];          // drawn from what is used, to who uses it
+      l.a = by[l.to]; l.b = by[l.from];          // a is what is used (never on a higher floor), b who uses it
       l.a.up.push(l.b); l.b.down.push(l.a); l.a.link.push(l); l.b.link.push(l);
     });
     floors.forEach(function (list, f) {
@@ -54,7 +54,7 @@
         var p = free.splice(best, 1)[0];
         s.x = p[0]; s.z = p[1]; s.y = f * H;
         s.r = clamp(5.6 + 2.3 * Math.sqrt(s.up.length), 5.6, 16) * Math.max(big, 0.5);
-        s.rank = s.up.length * 4 + s.link.length + (3 - f) * 0.1;
+        s.rank = s.up.length * 4 + s.link.length + (4 - f) * 0.1;
         s.e = 1; s.lift = 0; s.la = 0; s.slot = -1; s.i = i;
       });
     });
@@ -77,7 +77,8 @@
     this.w = world; this.theme = theme; this.make = makeCanvas; this.sprites = {};
     this.cam = { yaw: -0.5, pitch: 0.31, zoom: 1, px: 0, py: 0, top: 0 };
     this.to = { yaw: -0.5, pitch: 0.31, zoom: 1, px: 0, py: 0, top: 0 };
-    this.focus = null; this.hover = null; this.hot = null; this.names = ['Clouds', 'Models', 'Apps and tools']; this.subs = ['', '', ''];
+    this.focus = null; this.hover = null; this.hot = null; this.names = FLOORS; this.subs = ['', '', '', ''];
+    this.heads = []; this.lights = [];          // what the last frame drew of the direction
     this.claims = null; this.states = null;     // a past outage puts its own here
     this.rise = 1; this.time = 0; this.flow = false; this.fast = false;
   }
@@ -150,8 +151,7 @@
     this.vw = w; this.vh = h; this.wide = w >= 620;
     var side = this.wide ? 150 : 14, sp = Math.sin(0.31), cp = Math.cos(0.31);
     var top = Math.max(this.wide ? 30 : 34, this.cam.top), bottom = this.foot || (this.wide ? 62 : 26);
-    var s = Math.min((w - side - (this.wide ? 26 : 14)) / (2 * R), (h - top - bottom) / (2 * H * cp + 2 * R * sp + 24));
-    this.sx = Math.min(1, (h - top - bottom) / s / (2 * H * cp + 2 * R * sp + 24));
+    var s = Math.min((w - side - (this.wide ? 26 : 14)) / (2 * R), (h - top - bottom) / (3 * H * cp + 2 * R * sp + 24));
     this.scale = s; this.cx = side + (w - side - (this.wide ? 26 : 14)) / 2; this.cy = top + (h - top - bottom) / 2 - 6;
   };
 
@@ -162,13 +162,13 @@
   // [x, y, size, depth]
   P.at = function (x, y, z) {
     var m = this.m, X = x * m[0] + z * m[1], Z = -x * m[1] + z * m[0];
-    y -= H;
+    y -= H * 1.5;
     var Y = y * m[2] - Z * m[3], d = y * m[3] + Z * m[2], k = D / (D - d) * m[4];
     return [m[5] + X * k, m[6] - Y * k, k, d];
   };
 
-  // Clouds, then models, then apps come up when the view opens.
-  P.up = function (f) { return ease((this.rise - f * 0.27) / 0.46); };
+  // The floors come up one after another, from the bottom, when the view opens.
+  P.up = function (f) { return ease((this.rise - f * 0.18) / 0.46); };
 
   P.sprite = function (color, kind) {
     var key = color + kind, s = this.sprites[key];
@@ -232,13 +232,13 @@
 
   /* The part of every link between floor f and the next one. */
   P.lines = function (g, f, top) {
-    var me = this, t = this.theme, w = this.w, u = Math.min(this.up(f), this.up(Math.min(f + 1, 2)));
+    var me = this, t = this.theme, w = this.w, u = Math.min(this.up(f), this.up(Math.min(f + 1, 3)));
     if (!u) return;
     var z = this.m[4];
     function run(l, from, to) {
       var open = false, last = N * to, s = Math.floor(N * from), p, gap;
       for (; s <= last; s++) {
-        gap = l.same ? l.low : clamp(Math.floor((l.p[s][1] - 0.01) / H), 0, 2);
+        gap = l.same ? l.low : clamp(Math.floor((l.p[s][1] - 0.01) / H), 0, 3);
         if (!top && gap !== f) { if (open && gap > f) { p = l.s[s]; g.lineTo(p[0], p[1]); break; } continue; }
         p = l.s[s]; if (open) g.lineTo(p[0], p[1]); else { g.moveTo(p[0], p[1]); open = true; }
       }
@@ -255,28 +255,60 @@
       if (!(l.on > 0.01 && l.g) && !near) return;
       var named = me.claimOf(l) === 'named'; if (named !== !!top) return;
       var c = named ? t.bad : hot ? t.hot : t.line, a = near ? 0.75 : l.on * (me.hot && !hot ? 0.45 : 1), wd = (named ? 2.6 : l.whole ? 2.1 : 1.7) * clamp(z, 0.75, 1.5);
-      g.beginPath(); run(l, 0, near ? 1 : l.g);
+      g.beginPath(); run(l, near ? 0 : 1 - l.g, 1); // it grows from the user to what it uses
       g.setLineDash([]); g.lineCap = 'round';
       if (!me.fast) { g.strokeStyle = c; g.globalAlpha = a * (named ? 0.26 : hot ? 0.3 : t.glow) * u; g.lineWidth = wd * (named ? 5 : 4); g.stroke(); }
       if (!l.whole) { g.setLineDash([wd * 2.6, wd * 2.7]); g.lineCap = 'butt'; }
       g.globalAlpha = a * (named || hot ? 1 : 0.85) * u; g.strokeStyle = c; g.lineWidth = hot ? wd * 1.35 : wd; g.stroke(); g.setLineDash([]);
     });
     g.globalAlpha = 1;
-    // small lights that travel up, from what is used to who uses it
+    // small lights that travel the arrow's way, from the user to what it uses
     if (this.flow && this.rise === 1 && !top) {
       var many = Math.max(1, Math.round(w.links.length / 14));
       w.links.forEach(function (l) {
         var lit = l.on > 0.5 && l.g === 1;
         if (!lit && (me.some || (l.i * 7) % many)) return;
         var ph = (me.time * (l.same ? 0.2 : 0.17) + l.i * 0.618) % 1.5; if (ph >= 1) return;
-        var x = ph * N, s = Math.floor(x), p = l.s[s], q = l.s[Math.min(s + 1, N)], r = x - s;
+        var x = (1 - ph) * N, s = Math.floor(x), p = l.s[s], q = l.s[Math.min(s + 1, N)], r = x - s;
         if ((l.same ? l.low : clamp(Math.floor((l.p[s][1] - 0.01) / H), 0, 2)) !== f) return;
         var named = me.claimOf(l) === 'named', c = me.sprite(named ? t.bad : t.hot, 'glow'), d = (named ? 17 : lit ? 12 : 9) * z;
         g.globalAlpha = Math.sin(ph * Math.PI) * (lit ? 1 : 0.6) * u;
-        g.drawImage(c, p[0] + (q[0] - p[0]) * r - d / 2, p[1] + (q[1] - p[1]) * r - d / 2, d, d);
+        var lx = p[0] + (q[0] - p[0]) * r, ly = p[1] + (q[1] - p[1]) * r;
+        g.drawImage(c, lx - d / 2, ly - d / 2, d, d);
+        me.lights.push({ l: l, x: lx, y: ly });
       });
       g.globalAlpha = 1;
     }
+  };
+
+  /* An arrowhead on a line, at the end that is used, just outside its ball:
+     it points from a service to what it uses. Lit lines have a clear one; with
+     nothing picked every line has a small faint one. */
+  P.arrows = function (g) {
+    var me = this, t = this.theme, hov = !this.some && this.hover, z = clamp(this.m[4], 0.8, 1.35);
+    this.w.nodes.forEach(function (n) { n.aimed = false; });
+    this.w.links.forEach(function (l) {
+      var near = hov && (l.a === hov || l.b === hov), lit = near || l.want && l.g >= 1, faint = !lit && !me.some && me.rise === 1;
+      if (!lit && !faint) return;
+      var a = l.a, u = me.up(l.b.floor), named = me.claimOf(l) === 'named', len = (faint ? 7 : named ? 14 : 12) * z, out = a.sr + 1.5, i = 0, p, q;
+      if (!u || a.sx === undefined) return;
+      function far(p) { return Math.hypot(p[0] - a.sx, p[1] - a.sy); }
+      // where the line leaves the ball it points at
+      while (i < N && far(l.s[i]) < out) i++;
+      p = l.s[i];
+      if (i) { q = l.s[i - 1]; var k = clamp((out - far(q)) / (far(p) - far(q) || 1), 0, 1); p = [q[0] + (p[0] - q[0]) * k, q[1] + (p[1] - q[1]) * k]; }
+      // and the way it runs there
+      while (i < N && Math.hypot(l.s[i][0] - p[0], l.s[i][1] - p[1]) < len) i++;
+      var dx = p[0] - l.s[i][0], dy = p[1] - l.s[i][1], d = Math.hypot(dx, dy); if (!d) return;
+      dx /= d; dy /= d;
+      var bx = p[0] - dx * len, by = p[1] - dy * len, wd = len * 0.52;
+      g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(bx - dy * wd, by + dx * wd); g.lineTo(bx + dx * len * 0.22, by + dy * len * 0.22); g.lineTo(bx + dy * wd, by - dx * wd); g.closePath();
+      g.globalAlpha = (faint ? 0.5 : me.hot && me.hot !== l ? 0.55 : 1) * u; g.lineJoin = 'round';
+      if (!faint) { g.strokeStyle = t.halo; g.lineWidth = 3; g.stroke(); a.aimed = true; }
+      g.fillStyle = named ? t.bad : faint ? t.line : t.hot; g.fill();
+      me.heads.push({ l: l, x: p[0], y: p[1], dx: dx, dy: dy, len: len, faint: faint });
+    });
+    g.globalAlpha = 1;
   };
 
   P.dots = function (g, f, only) {
@@ -320,8 +352,10 @@
     });
     var many = this.w.links.length / 14; // only the ones a lot stands on say so
     if (!this.some && !small) this.w.nodes.forEach(function (n) { if (!n.floor && n.up.length > Math.max(5, many)) kid[n.id] = n.up.length + ' use it'; });
-    (this.keep || []).forEach(function (k) { taken.push([k[0], k[1], k[2], k[3], null]); });
-    if (small) for (var f = 0; f < 3; f++) if (this.ty) taken.push([8, this.ty[f] - 13, f > 1 ? 108 : 64, this.ty[f] + 4, null]);
+    (this.keep || []).concat(this.tb || []).forEach(function (k) { taken.push([k[0], k[1], k[2], k[3], null]); });
+    // no name lies over an arrowhead
+    this.heads.forEach(function (a) { if (a.faint) return; var cx = a.x - a.dx * a.len / 2, cy = a.y - a.dy * a.len / 2, r = a.len * 0.55; taken.push([cx - r, cy - r, cx + r, cy + r, null]); });
+    if (small) for (var f = 0; f < 4; f++) if (this.ty) taken.push([8, this.ty[f] - 13, [64, 64, 82, 108][f], this.ty[f] + 4, null]);
     var list = this.w.nodes.filter(function (n) { return me.up(n.floor) > 0.6 && (n.lit || !me.some || n === me.hover); }), ill = function (n) { return BAD[me.stateOf(n)] || n.blamed; };
     list.forEach(function (n) {
       n.want = n === me.focus ? 1e5 : n === me.hover ? 9e4 : tags[n.id] ? 8e4 : (n.lit && me.some ? 5e3 : 0) + n.rank + (ill(n) ? 500 : 0);
@@ -330,7 +364,7 @@
     });
     list.sort(function (a, b) { return b.want - a.want; });
     // on a phone each floor names its biggest few
-    if (small && !this.some) { var per = [0, 0, 0]; list = list.filter(function (n) { return n === me.hover || ill(n) || per[n.floor]++ < 6 || (n.box = null, n.slot = -1, false); }); }
+    if (small && !this.some) { var per = [0, 0, 0, 0]; list = list.filter(function (n) { return n === me.hover || ill(n) || per[n.floor]++ < 6 || (n.box = null, n.slot = -1, false); }); }
     var room = small ? 60 : list.length > 80 ? 44 : 60;
     list.forEach(function (n, idx) {
       var me1 = n === me.focus, sub = kid[n.id], tag = tags[n.id], must = me1 || n === me.hover || (n.lit && me.some);
@@ -338,7 +372,7 @@
       g.font = (me1 ? '600 ' : must ? '600 ' : '500 ') + (fs * (me1 ? 1 : z)).toFixed(1) + 'px ' + (me1 ? t.head : t.body);
       var tw = g.measureText(name).width, lh = fs * z * 1.16, sw = 0;
       if (sub) { var f1 = g.font; g.font = '500 ' + (small ? 11 : 12) + 'px ' + t.body; sw = g.measureText(sub).width; g.font = f1; }
-      var bw = Math.max(tw, sw) + (tag ? 18 : 4), bh = lh + (sub ? 14 : 0) + (tag ? 9 : 0), r = n.sr, gap = me1 ? 9 : 5, b, ok = -1, best, tries = must ? 20 : small || list.length > 80 ? 4 : 8, lo = r + gap + (me1 ? r * 0.5 : 2), above = n.lit && me.some && !me1;
+      var bw = Math.max(tw, sw) + (tag ? 18 : 4), bh = lh + (sub ? 14 : 0) + (tag ? 9 : 0), r = n.sr, gap = me1 ? 9 : 5, b, ok = -1, best, tries = must ? 20 : small || list.length > 80 ? 4 : 8, lo = r + gap + (me1 ? r * 0.5 : 2), above = n.lit && me.some && !me1 && !n.aimed; // an arrow lands on top of what is used
       function box(s) {
         var ring = Math.floor(s / 4), o = ring * 17, x = n.sx, y = n.sy;
         if (s < 4 && above) s = [3, 1, 2, 0][s];
@@ -387,13 +421,16 @@
 
   P.titles = function (g) {
     var t = this.theme;
-    for (var f = 0; f < 3; f++) {
+    this.tb = []; // where the floor names stand at the left, so no other name lies on them
+    for (var f = 0; f < 4; f++) {
       var u = this.up(f), p = this.at(0, f * H, 0), y; if (!u) continue;
       g.globalAlpha = u; g.textAlign = 'left'; g.lineJoin = 'round'; g.strokeStyle = t.halo; g.lineWidth = 5;
       if (this.wide) {
         y = clamp(p[1], 60, this.vh - 60);
         g.font = '500 20px ' + t.head; g.strokeText(this.names[f], 24, y - 3); g.fillStyle = t.text; g.fillText(this.names[f], 24, y - 3);
         g.font = '400 13px ' + t.body; g.fillStyle = t.text2; g.strokeText(this.subs[f], 24, y + 17); g.fillText(this.subs[f], 24, y + 17);
+        var sw = g.measureText(this.subs[f]).width; g.font = '500 20px ' + t.head;
+        this.tb.push([20, y - 23, 28 + Math.max(sw, g.measureText(this.names[f]).width), y + 23]);
       } else {
         y = p[1] - R * this.m[4] * this.m[3] * 0.93; (this.ty = this.ty || [])[f] = y;
         g.font = '600 13px ' + t.head; g.strokeText(this.names[f], 12, y); g.fillStyle = t.text; g.fillText(this.names[f], 12, y);
@@ -409,9 +446,11 @@
     q = g.createRadialGradient(this.cx, h * 0.42, 20, this.cx, h * 0.5, Math.max(w, h) * 0.72);
     q.addColorStop(0, t.bg0); q.addColorStop(1, t.bg1); g.fillStyle = q; g.fillRect(0, 0, w, h);
     this.w.links.forEach(function (l) { for (var i = 0; i <= N; i++) { var p = l.p[i]; l.s[i] = me.at(p[0], p[1], p[2]); } });
-    for (var f = 0; f < 3; f++) { this.floor(g, f); this.dots(g, f); this.lines(g, f); }
-if (this.some) this.lines(g, 0, true);
+    this.heads = []; this.lights = [];
+    for (var f = 0; f < 4; f++) { this.floor(g, f); this.dots(g, f); this.lines(g, f); }
+    if (this.some) this.lines(g, 0, true);
     if (this.focus) this.dots(g, this.focus.floor, this.focus); // a floor above never veils the chosen one
+    this.arrows(g);
     this.titles(g); this.labels(g);
   };
 
@@ -441,7 +480,7 @@ if (this.some) this.lines(g, 0, true);
   function add(p) { for (var i = 1; i < arguments.length; i++) if (arguments[i]) p.appendChild(arguments[i]); return p; }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   var WORDS = { operational: 'Operational', degraded: 'Degraded', 'partial-outage': 'Partial outage', 'major-outage': 'Major outage', 'no-data': 'Status not known', past: '' };
-  var FLOORS = ['Clouds', 'Models', 'Apps and tools'], UNDER = ['what it all runs on', 'what the apps call', 'what people use'];
+  var FLOORS = ['Clouds', 'Models', 'Gateways', 'Apps and tools'], UNDER = ['what it all runs on', 'what gets called', 'they pass requests on', 'what people use'];
   var ICON = {
     left: 'M9 5 4 10l5 5M4 10h8a5 5 0 0 1 5 5', right: 'm11 5 5 5-5 5m5-5H8a5 5 0 0 0-5 5', plus: 'M10 4v12M4 10h12', minus: 'M4 10h12',
     reset: 'M4 10a6 6 0 1 0 2-4.5L4 7m0-4v4h4', pause: 'M7 4v12M13 4v12', play: 'm6 4 10 6-10 6z', back: 'm12 4-6 6 6 6', next: 'm8 4 6 6-6 6'
@@ -481,12 +520,12 @@ if (this.some) this.lines(g, 0, true);
     /* the frame */
     var stage = el('div', 'o3d-stage'), cv = el('canvas'), g = cv.getContext('2d'), badge = el('div', 'o3d-badge'), tip = el('div', 'o3d-tip'), say = el('p', 'o3d-sr');
     stage.tabIndex = 0; stage.setAttribute('role', 'group');
-    stage.setAttribute('aria-label', 'Picture in three dimensions: apps stand on models, models stand on clouds. The list beside it holds the same facts. Arrow keys turn it, plus and minus zoom, N and P step through the services, Enter picks one, Escape goes back.');
+    stage.setAttribute('aria-label', 'Picture in three dimensions of four floors, from the bottom: clouds, models, gateways, apps and tools. An arrow points from a service to what it uses. The list beside it holds the same facts. Arrow keys turn it, plus and minus zoom, N and P step through the services, Enter picks one, Escape goes back.');
     cv.setAttribute('aria-hidden', 'true'); badge.hidden = tip.hidden = true; say.setAttribute('role', 'status');
     var tools = el('div', 'o3d-tools'), bl = tool('left', 'Turn left'), br = tool('right', 'Turn right'), bo = tool('minus', 'Zoom out'), bi = tool('plus', 'Zoom in'), bz = tool('reset', 'Reset the view'), bm = tool('pause', 'Pause motion');
     add(tools, bl, br, bo, bi, bz, bm);
     var legend = el('ul', 'o3d-legend');
-    [['whole', 'the whole service uses it'], ['part', 'one part, or one of several'], ['named', 'the service named it as the cause']].forEach(function (x) { var li = el('li', '', x[1]); li.insertBefore(el('i', 'o3d-k-' + x[0]), li.firstChild); legend.appendChild(li); });
+    [['arrow', 'An arrow points from a service to what it uses.'], ['whole', 'the whole service uses it'], ['part', 'one part, or one of several'], ['named', 'the service named it as the cause']].forEach(function (x) { var li = el('li', 'o3d-key-' + x[0], x[1]); li.insertBefore(el('i', 'o3d-k-' + x[0]), li.firstChild); legend.appendChild(li); });
     var keys = el('p', 'o3d-keys', '← → turn   ↑ ↓ tilt   + − zoom   N next service   Enter pick   Esc back'); keys.setAttribute('aria-hidden', 'true');
     var cta = el('button', 'o3d-cta'), ct = el('span'); cta.hidden = true;
     if (replays[0]) { cta.appendChild(icon('play')); add(ct, el('b', '', 'Watch it happen: ' + replays[0].title), el('small', '', 'Past outage, ' + replays[0].date)); cta.appendChild(ct); cta.onclick = function () { go(replays[0].id); }; }
@@ -532,7 +571,7 @@ if (this.some) this.lines(g, 0, true);
     }
     function subs() {
       var f = scene.focus;
-      scene.subs = [0, 1, 2].map(function (i) {
+      scene.subs = [0, 1, 2, 3].map(function (i) {
         if (!f || cur.replay) return UNDER[i];
         var u = f.up.filter(function (n) { return n.floor === i; }).length, d = f.down.filter(function (n) { return n.floor === i; }).length;
         return u ? u + ' of ' + w.floors[i].length + (u === 1 ? ' uses it' : ' use it') : d ? 'it uses ' + d + ' of ' + w.floors[i].length : 'no proven link';
@@ -546,7 +585,7 @@ if (this.some) this.lines(g, 0, true);
     }
     function clear() { stop(); scene.hot = scene.hover = null; tip.hidden = true; }
     function select(id) {
-      clear(); cur.id = id; cur.replay = null; scene.claims = scene.states = null; badge.hidden = true; cta.hidden = !!id || !replays.length; sec.classList.toggle('o3d-open', !id); room();
+      clear(); cur.id = id; cur.replay = null; scene.claims = scene.states = null; badge.hidden = true; cta.hidden = !!id || !replays.length; sec.classList.toggle('o3d-open', !id); room(); keepOff();
       scene.pick(id); subs(); sec.classList.remove('o3d-past'); later();
       var h = id ? showService(w.by[id]) : showHome();
       if (id) face(w.by[id]); else { scene.to.zoom = 1; scene.to.px = scene.to.py = 0; scene.to.pitch = 0.31; }
@@ -630,7 +669,7 @@ if (this.some) this.lines(g, 0, true);
       top.forEach(function (n) { var li = el('li'), b = el('button'), m = el('i'); m.style.width = n.up.length / max * 100 + '%'; b.onclick = function () { go(n.id); }; add(b, el('span', 'o3d-dot o3d-st-' + n.state), el('b', '', n.name), el('span', 'o3d-n', n.up.length + (n.up.length === 1 ? ' uses it' : ' use it')), m); add(ul, add(li, b)); });
       home.appendChild(ul);
       var all = el('details', 'o3d-all'); all.appendChild(el('summary', '', 'All ' + nodes.length + ' services'));
-      [2, 1, 0].forEach(function (f) { var u = el('ul'); all.appendChild(el('h3', '', FLOORS[f])); w.floors[f].slice().sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; }).forEach(function (n) { var b = el('button', '', n.name); if (BAD[n.state]) b.insertBefore(el('span', 'o3d-dot o3d-st-' + n.state), b.firstChild); b.onclick = function () { go(n.id); }; add(u, add(el('li'), b)); }); all.appendChild(u); });
+      [3, 2, 1, 0].forEach(function (f) { var u = el('ul'); all.appendChild(el('h3', '', FLOORS[f])); w.floors[f].slice().sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; }).forEach(function (n) { var b = el('button', '', n.name); if (BAD[n.state]) b.insertBefore(el('span', 'o3d-dot o3d-st-' + n.state), b.firstChild); b.onclick = function () { go(n.id); }; add(u, add(el('li'), b)); }); all.appendChild(u); });
       home.appendChild(all);
       if (replays.length) {
         home.appendChild(el('h2', '', 'Replay a real outage'));
@@ -707,7 +746,7 @@ if (this.some) this.lines(g, 0, true);
     function over(p) {
       var t = scene.hit(p[0], p[1]), n = t && t.node || null, l = t && t.link || null;
       cv.style.cursor = t ? 'pointer' : ''; tip.hidden = !l;
-      if (l) { tip.textContent = l.b.name + ' uses ' + l.a.name + '. Click for the source.'; tip.style.left = clamp(p[0], 120, scene.vw - 120) + 'px'; tip.style.top = p[1] - 14 + 'px'; }
+      if (l) { tip.textContent = l.row.querySelector('summary b').parentNode.textContent + '. Click for the source.'; tip.style.left = clamp(p[0], 120, scene.vw - 120) + 'px'; tip.style.top = p[1] - 14 + 'px'; }
       if (n !== scene.hover || l !== scene.hot) { scene.hover = n; scene.hot = l; wake(); }
     }
     function openLink(l) {
@@ -740,8 +779,12 @@ if (this.some) this.lines(g, 0, true);
     var dpr = 1, cap = 2, raf = 0, before = 0, slow = 0, frames = 0, odd = false;
     function size() {
       var b = stage.getBoundingClientRect(); if (!b.width) return; dpr = Math.min(root.devicePixelRatio || 1, cap);
-      cv.width = Math.round(b.width * dpr); cv.height = Math.round(b.height * dpr); scene.size = [b.width, b.height]; scene.foot = b.width < 620 ? 158 : 78; room();
-      scene.keep = [legend, tools].map(function (e) { var q = e.getBoundingClientRect(); return [q.left - b.left, q.top - b.top, q.right - b.left, q.bottom - b.top]; }); dirty = true; wake();
+      cv.width = Math.round(b.width * dpr); cv.height = Math.round(b.height * dpr); scene.size = [b.width, b.height]; scene.foot = b.width < 620 ? 178 : 124; room(); keepOff(); dirty = true; wake();
+    }
+    // no name lies under the key or the buttons
+    function keepOff() {
+      var b = stage.getBoundingClientRect();
+      scene.keep = [legend, tools].map(function (e) { var q = e.getBoundingClientRect(); return [q.left - b.left, q.top - b.top, q.right - b.left, q.bottom - b.top]; });
     }
     function wake() { dirty = true; if (!dead && !raf && seen && !document.hidden) { before = 0; raf = requestAnimationFrame(frame); } }
     function frame(t) {

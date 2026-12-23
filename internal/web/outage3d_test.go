@@ -14,7 +14,7 @@ import (
 
 var (
 	row3dRe  = regexp.MustCompile(`(?s)<li data-link data-from="([^"]*)" data-to="([^"]*)" data-strength="[a-z-]*" data-claim="([a-z]+)">(.*?)</details></li>`)
-	node3dRe = regexp.MustCompile(`<li data-node="([^"]*)" data-floor="[012]" data-state="([a-z-]+)"([^>]*)>`)
+	node3dRe = regexp.MustCompile(`<li data-node="([^"]*)" data-floor="[0-3]" data-state="([a-z-]+)"([^>]*)>`)
 	verRe    = regexp.MustCompile(`data-version="([0-9a-f]{12})"`)
 	// A row of the page's own lists, which a visitor with no script reads.
 	listedRe = regexp.MustCompile(`p-5">\n<span class="flex flex-wrap`)

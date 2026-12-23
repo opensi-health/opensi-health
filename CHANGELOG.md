@@ -5,6 +5,21 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## Unreleased
+
+### Changed
+
+- **The map shows which way each link runs.** An arrow points from a service
+  to what it uses, and the small lights travel the same way.
+- **Gateways have a floor of their own** in the 3D picture, above the models.
+- **Each link is titled with both names**, the user first, such as "Part of
+  Notion uses Anthropic". Vercel AI Gateway is said to be able to send Claude
+  requests to a provider, not to use it outright.
+- **New words of proof for the three Claude routes of Vercel AI Gateway**,
+  from the example of a chosen provider order on its documentation page.
+- A service's page heads its list "What it uses" (it was "What it runs on").
+- The impact API gives `can_use_only` and `note` on a link that has them.
+
 ## v0.1.11 (2026-12-23)
 
 This release corrects v0.1.10: what the site, the API, the MCP server and the

@@ -397,7 +397,7 @@ a file of the same name in `$CONFIG_DIR/catalog/` replaces it.
 
 | File | What it lists |
 |---|---|
-| `links.yaml` | which service uses which: `service`, `uses`, `kind`, `strength` (`whole`, `part` or `one-of-several`), `part`, `region`, `seen_in`, `source`, `said_by` (`service`, `upstream` or `partner`), `dated`, `checked`, `quote` |
+| `links.yaml` | which service uses which: `service`, `uses`, `kind`, `strength` (`whole`, `part` or `one-of-several`), `part`, `region`, `seen_in`, `source`, `said_by` (`service`, `upstream` or `partner`), `dated`, `checked`, `quote`, `can` (the source shows only that it can be used), `note` (one sentence of our own beside the quote) |
 | `suppliers.yaml` | providers whose status we cannot read: `slug`, `name`, `called`, `why_no_status` |
 | `past.yaml` | past incidents in which a provider was named |
 

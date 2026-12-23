@@ -21,7 +21,7 @@ const Term = "Super Intelligence"
 // A caller with a catalog adds the catalog's names to these.
 var ThirdParty = []string{
 	"Azure OpenAI", "Vercel AI Gateway", "Cloudflare AI Gateway", "Together AI", "Mistral AI", "Fireworks AI",
-	"Google AI Studio", "Workers AI", "Notion AI",
+	"Google AI Studio", "Vertex AI", "Workers AI", "Notion AI",
 }
 
 var banned = []*regexp.Regexp{

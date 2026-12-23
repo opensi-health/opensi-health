@@ -139,7 +139,7 @@ func TestI77AndI79ACauseIsSaidInTheServicesOwnSentence(t *testing.T) {
 
 		page := do(t, h, in{path: map[string]string{"slug": "vercel"}}).body
 		mustHave(t, path, page, "Vercel says AWS caused this", "Compute, CDN and Firewall",
-			`<q class="vendor-quote">This is due to an ongoing AWS outage.</q>`, "What it runs on", `href="/affected-by/aws"`,
+			`<q class="vendor-quote">This is due to an ongoing AWS outage.</q>`, "What it uses", `href="/affected-by/aws"`,
 			`rounded-full dot-`)
 	}
 }

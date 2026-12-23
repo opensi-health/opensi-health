@@ -1,6 +1,7 @@
 package smoke
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -114,6 +115,74 @@ func TestMap3D(t *testing.T) {
 
 			if b := p.blocked(); b != "" {
 				failf(t, "%s: the policy refused %s", at, b)
+			}
+
+			p.clean(at)
+		}
+	}
+}
+
+// arrows3D says of each arrowhead drawn for the picked service: its link,
+// whether its tip is nearer to what is used than to the user, and whether it
+// points at what is used.
+const arrows3D = `(() => { const s = ` + o3d + `.o3d.scene, far = (a, n) => Math.hypot(a.x - n.sx, a.y - n.sy);
+	return s.heads.filter(a => !a.faint).map(a => { const used = s.w.by[a.l.to], user = s.w.by[a.l.from];
+		return a.l.from + ">" + a.l.to + " " + (far(a, used) < far(a, user)) + " " + (a.dx * (used.sx - a.x) + a.dy * (used.sy - a.y) > 0); }).sort().join(", "); })()`
+
+// lights3D watches the small lights for some frames: how often one moved
+// towards the used end of its line, and how often towards the user.
+const lights3D = `new Promise(done => { const s = ` + o3d + `.o3d.scene, last = new Map(); let on = 0, back = 0, n = 0;
+	// how far along the line from the used end (0) to the user's
+	const at = a => { let best = 0, bd = 1e9; const p = a.l.s;
+		for (let i = 0; i < p.length - 1; i++) { const x = p[i + 1][0] - p[i][0], y = p[i + 1][1] - p[i][1], u = Math.max(0, Math.min(1, ((a.x - p[i][0]) * x + (a.y - p[i][1]) * y) / (x * x + y * y || 1))), d = Math.hypot(p[i][0] + x * u - a.x, p[i][1] + y * u - a.y);
+			if (d < bd) { bd = d; best = i + u; } }
+		return best; };
+	(function frame() { const now = new Map(); s.lights.forEach(a => now.set(a.l, at(a)));
+		now.forEach((v, l) => { if (last.has(l)) { const d = v - last.get(l); if (d < -0.05) on++; else if (d > 0.05) back++; } });
+		last.clear(); now.forEach((v, l) => last.set(l, v));
+		if (++n < 90) requestAnimationFrame(frame); else done(on + " " + back); })(); })`
+
+// TestMap3DArrows: a picked service's lines carry an arrowhead at the used
+// end, pointing at it, with motion reduced too, and the lights run from the
+// user to what it uses.
+func TestMap3DArrows(t *testing.T) {
+	const want = "vercel-ai-gateway>anthropic true true, vercel-ai-gateway>aws true true, vercel-ai-gateway>bedrock true true, " +
+		"vercel-ai-gateway>google-cloud true true, vercel-ai-gateway>vercel true true"
+
+	for where, opts := range map[string][]tabOption{"1280": nil, "390": {phone()}} {
+		for _, reduce := range []string{"no-preference", "reduce"} {
+			at := "arrows at " + where + ", " + reduce
+			p := open(t, opts...)
+			p.run(at, waitFor, command(emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
+				Features: []*emulation.MediaFeature{{Name: "prefers-reduced-motion", Value: reduce}},
+			}))
+			p.see(at, p.goTo("/map#vercel-ai-gateway"), 200, "What runs on what")
+			p.until(at+": the view mounts", mounted3D)
+			p.run(at, waitFor, chromedp.ScrollIntoView(chromedp.CSS(".o3d-stage canvas")))
+
+			if !p.soon(arrows3D+` === `+q(want), 8*time.Second) {
+				failf(t, "%s: the arrows are %q", at, p.str(arrows3D))
+			}
+
+			if got := p.str(o3d + `.querySelector(".o3d-legend").textContent`); !strings.Contains(got, "An arrow points from a service to what it uses.") {
+				failf(t, "%s: the key is %q", at, got)
+			}
+
+			got, err := eval[string](p, lights3D)
+			if err != nil {
+				t.Fatalf("%s: %v", at, err)
+			}
+
+			var on, back int
+			if _, err := fmt.Sscan(got, &on, &back); err != nil {
+				t.Fatalf("%s: %q: %v", at, got, err)
+			}
+
+			switch {
+			case reduce == "reduce" && on+back != 0:
+				failf(t, "%s: lights move: %s", at, got)
+			case reduce != "reduce" && (on < 20 || back != 0):
+				failf(t, "%s: lights moved %d times to what is used and %d times back", at, on, back)
 			}
 
 			p.clean(at)

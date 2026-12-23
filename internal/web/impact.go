@@ -33,8 +33,13 @@ type ImpactRow struct {
 	// Slug uses Upstream. Name is of the service, UpName of what it uses.
 	Slug, Upstream, Name, UpName string
 	Claim, Strength              string
-	// Label and URL name the other end, the one the row is about.
+	// The row's title is the whole relation, from the user to what it uses:
+	// Before, Name, Verb, UpName, After.
+	Before, Verb, After string
+	// Label and URL name the end the row is about: the user (AboutUser) or
+	// what it uses.
 	Label, URL          string
+	AboutUser           bool
 	Status, StatusLabel string
 
 	Part   string // beside the name of a service that named the cause
@@ -86,14 +91,14 @@ func (p *ImpactPage) LeadLine() string {
 func (r *ImpactRow) Line() string {
 	var b strings.Builder
 
-	b.WriteString(r.Label)
+	b.WriteString(r.Title())
 
 	if r.Part != "" {
 		b.WriteString(": " + r.Part)
 	}
 
 	if r.StatusLabel != "" {
-		b.WriteString(" (" + r.StatusLabel + ")")
+		b.WriteString(" (" + r.Label + ": " + r.StatusLabel + ")")
 	}
 
 	if r.Words != "" {
@@ -135,8 +140,50 @@ func (r *ImpactRow) Line() string {
 	return b.String()
 }
 
-// floorOf is the floor of the picture a service or a supplier stands on:
-// clouds and suppliers at the bottom, models in the middle, the rest on top.
+// Title is the row's title as plain text.
+func (r *ImpactRow) Title() string { return r.Before + r.Name + r.Verb + r.UpName + r.After }
+
+// relation words the title of a link. It says no more than the link: a part is
+// "Part of", one of several is "among others", and a source that only shows a
+// link to be possible is "can". A link no file holds rests on the service's own
+// notice, so it says that and no more.
+func relation(c *catalog.Catalog, l engine.ImpactLink) (before, verb, after string) {
+	if !l.Listed {
+		return "", " says its trouble was caused by ", ""
+	}
+
+	use, send := " uses ", " sends "
+	if l.CanUse {
+		use, send = " can use ", " can send "
+	}
+
+	// A gateway does not run on a model's maker: it passes requests to it.
+	if def := c.Service(l.Service); def != nil && def.Category == catalog.CatGateway && l.Kind == "model-provider" {
+		what := "requests"
+		if model, ok := strings.CutSuffix(l.Part, " models"); ok {
+			what = model + " requests"
+		}
+
+		if l.Strength != catalog.StrengthWhole {
+			what = "some " + what
+		}
+
+		return "", send + what + " to ", ""
+	}
+
+	switch l.Strength {
+	case catalog.StrengthPart:
+		return "Part of ", use, ""
+	case catalog.StrengthOneOf:
+		return "", use, " among others"
+	}
+
+	return "", use, ""
+}
+
+// floorOf is the floor of the picture a service or a supplier stands on, from
+// the bottom: clouds and suppliers, models, gateways, apps and tools. No
+// service stands below one it uses (TestNoLinkPointsUpTheFloors).
 func floorOf(c *catalog.Catalog, slug string) int {
 	def := c.Service(slug)
 	// GitHub is filed under coding tools, but here it is what others run on.
@@ -144,14 +191,22 @@ func floorOf(c *catalog.Catalog, slug string) int {
 		return 0
 	}
 
+	// Hugging Face's product here passes requests on, to a gateway among
+	// others, so it stands with the gateways.
+	if slug == "huggingface" {
+		return 2
+	}
+
 	switch def.Category {
 	case catalog.CatInfra:
 		return 0
-	case catalog.CatLLM, catalog.CatGateway, catalog.CatInference:
+	case catalog.CatLLM, catalog.CatInference:
 		return 1
+	case catalog.CatGateway:
+		return 2
 	}
 
-	return 2
+	return 3
 }
 
 func serviceStatus(s *engine.Snapshot, slug string) status.Status {
@@ -250,6 +305,9 @@ const oldYears = 1
 // year old. A link seen in one incident already says when.
 func linkWords(l engine.ImpactLink, now time.Time) string {
 	words := strengthWords(l.Strength, l.Part)
+	if l.CanUse {
+		words = strings.Replace(words, "it uses", "it can use", 1)
+	}
 
 	at, err := time.Parse(time.DateOnly, l.Dated)
 	if words == "" || l.SeenIn != "" || err != nil || !at.Before(now.AddDate(-oldYears, 0, 0)) {
@@ -267,11 +325,17 @@ func linkRow(s *engine.Snapshot, upstream string, l engine.ImpactLink, about str
 	upName := c.NameOf(upstream)
 
 	r := ImpactRow{
-		Slug: l.Service, Upstream: upstream, Name: l.ServiceName,
+		Slug: l.Service, Upstream: upstream, Name: l.ServiceName, UpName: upName, AboutUser: about == l.Service,
 		Claim: string(l.Claim), Strength: l.Strength,
 		Label: c.NameOf(about), URL: pageOfService(s, about),
 		Words: linkWords(l, now), Region: l.Region, Quote: l.Quote, Source: l.Source,
 		According: accordingTo(l, upName),
+	}
+
+	r.Before, r.Verb, r.After = relation(c, l)
+
+	if l.Note != "" {
+		r.Notes = []string{l.Note}
 	}
 
 	if l.Claim == engine.ClaimNamed {
@@ -332,7 +396,7 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 			continue
 		}
 
-		r.Notes = sameIncidentNote(u.Name, l)
+		r.Notes = append(r.Notes, sameIncidentNote(u.Name, l)...)
 		p.Uses = append(p.Uses, r)
 	}
 
@@ -345,7 +409,7 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 
 			r := linkRow(s, up.Slug, l, up.Slug, now)
 			if l.Claim == engine.ClaimNamed {
-				r.Notes = []string{u.Name + " says " + up.Name + " caused its trouble."}
+				r.Notes = append(r.Notes, u.Name+" says "+up.Name+" caused its trouble.")
 			}
 
 			p.Above = append(p.Above, r)
@@ -615,6 +679,8 @@ type RunsOn struct {
 // RunsOnRow is one provider a service uses.
 type RunsOnRow struct {
 	Name, URL, Status, StatusLabel, Words, Region string
+	// The title is Before, User, Verb, Name, After, as ImpactRow's is.
+	Before, User, Verb, After, Note string
 }
 
 // NamedLine says that a service's status page names a provider as the cause,
@@ -630,7 +696,8 @@ func runsOn(s *engine.Snapshot, v *engine.Service) RunsOn {
 				continue
 			}
 
-			row := RunsOnRow{Name: u.Name, URL: "/affected-by/" + u.Slug, Words: linkWords(l, s.At), Region: l.Region}
+			row := RunsOnRow{Name: u.Name, URL: "/affected-by/" + u.Slug, Words: linkWords(l, s.At), Region: l.Region, User: v.Def.Name, Note: l.Note}
+			row.Before, row.Verb, row.After = relation(s.Catalog(), l)
 			if l.Claim == engine.ClaimNamed {
 				st := serviceStatus(s, u.Slug)
 				row.Status, row.StatusLabel = st.Slug(), st.Label()

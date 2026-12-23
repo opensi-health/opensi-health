@@ -1,9 +1,10 @@
 # What runs on what. One entry per link, each with the words that prove it.
-# Every quote was seen on the live page on 2026-12-22. Recheck: open the source, find the quote,
+# Every quote was seen on the live page on the day in `checked`. Recheck: open the source, find the quote,
 # then move `checked`. A quote we can't find any more means the link comes out.
 # Fields: strength is whole | part | one-of-several. seen_in: the proof is that one incident.
 # said_by: service | upstream | partner. dated: the date printed on the page, or empty.
 # A past incident proves only that day: seen_in makes the row say when. Don't add a link on one alone.
+# can: the source shows only that the service can use it. note: our own sentence beside the quote.
 # strength whole needs the source to say all of it; say only the part it does say.
 # The quote must name the product the link is from, and the words of a link say no more than it.
 
@@ -55,8 +56,10 @@
   part: 'Claude models'
   source: 'https://vercel.com/docs/ai-gateway/models-and-providers/provider-filtering-and-ordering'
   said_by: service
-  checked: '2026-12-22'
-  quote: 'Selecting a Claude model alone doesn''t ensure Anthropic serves it; credits in a Claude Console organization don''t pay for requests through Bedrock or Vertex AI.'
+  checked: '2026-12-23'
+  can: true
+  note: 'From the page’s example of a chosen provider order: AWS Bedrock first, then Anthropic.'
+  quote: 'If Amazon Bedrock is unavailable or fails, it will fall back to Anthropic'
 
 - service: anthropic
   uses: aws
@@ -214,8 +217,10 @@
   part: 'Claude models'
   source: 'https://vercel.com/docs/ai-gateway/models-and-providers/provider-filtering-and-ordering'
   said_by: service
-  checked: '2026-12-22'
-  quote: 'Selecting a Claude model alone doesn''t ensure Anthropic serves it; credits in a Claude Console organization don''t pay for requests through Bedrock or Vertex AI.'
+  checked: '2026-12-23'
+  can: true
+  note: 'From the page’s example of a chosen provider order: AWS Bedrock first, then Anthropic.'
+  quote: 'AI Gateway will first attempt to use Amazon Bedrock to serve the Claude Sonnet 5 model'
 
 - service: huggingface
   uses: cerebras
@@ -225,6 +230,7 @@
   source: 'https://huggingface.co/docs/inference-providers/index'
   said_by: service
   checked: '2026-12-22'
+  can: true
   quote: 'you get access to models from Cerebras, Fireworks, Together AI, Replicate, and more'
 
 - service: claude-code
@@ -287,6 +293,7 @@
   source: 'https://huggingface.co/docs/inference-providers/index'
   said_by: service
   checked: '2026-12-22'
+  can: true
   quote: 'you get access to models from Cerebras, Fireworks, Together AI, Replicate, and more'
 
 - service: claude-code
@@ -327,6 +334,7 @@
   source: 'https://trust.langchain.com/subprocessors'
   said_by: service
   checked: '2026-12-22'
+  note: 'LangSmith is a LangChain product; the quoted sentence speaks of LangChain.'
   quote: 'GCP is LangChain''s Cloud hosting provider and provides LLM inference for AI-powered features for applicable features and plans.'
 
 - service: pinecone
@@ -356,8 +364,10 @@
   part: 'Claude models'
   source: 'https://vercel.com/docs/ai-gateway/models-and-providers/provider-filtering-and-ordering'
   said_by: service
-  checked: '2026-12-22'
-  quote: 'Selecting a Claude model alone doesn''t ensure Anthropic serves it; credits in a Claude Console organization don''t pay for requests through Bedrock or Vertex AI.'
+  checked: '2026-12-23'
+  can: true
+  note: 'Vertex AI is Google Cloud’s service. From the page’s example of a chosen provider order.'
+  quote: 'Other providers (like Vertex AI) are still available but will only be used after the specified providers'
 
 - service: anthropic
   uses: microsoft-365
@@ -380,6 +390,7 @@
   said_by: upstream
   dated: '2026-12-02'
   checked: '2026-12-22'
+  can: true
   quote: 'We''ve reached a new agreement with SpaceX that keeps OpenAI models available in Grok Build (formerly Cursor)'
 
 - service: github-copilot
@@ -410,6 +421,7 @@
   source: 'https://huggingface.co/docs/inference-providers/index'
   said_by: service
   checked: '2026-12-22'
+  can: true
   quote: 'you get access to models from Cerebras, Fireworks, Together AI, Replicate, and more'
 
 - service: huggingface
@@ -420,6 +432,7 @@
   source: 'https://huggingface.co/docs/inference-providers/index'
   said_by: service
   checked: '2026-12-22'
+  can: true
   quote: 'you get access to models from Cerebras, Fireworks, Together AI, Replicate, and more'
 
 - service: vercel-ai-gateway
