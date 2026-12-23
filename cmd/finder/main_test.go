@@ -16,7 +16,7 @@ func TestParseNames(t *testing.T) {
 
 	const head = "name,domain,category,ai_test,whole\n"
 
-	for _, bad := range []string{"", "name,domain\n", "name,domain,category,ai_test\n", head + "A B,x.ai,shoes,,\n", head + "Acme,x.ai,,D,\n",
+	for _, bad := range []string{"", "name,domain\n", "name,domain,category,ai_test\n", head + "A B,x.ai,shoes,,\n", head + "Acme,x.ai,,D,\n", head + "Acme,x.ai,,C,\n",
 		head + "Acme,x.ai,,,\nacme,y.ai,,,\n", head + "Acme,,,,\n", head + "Acme,x.ai,,,no\n", head + "Acme,x.ai,,,true\n"} {
 		if _, err := parseNames(strings.NewReader(bad)); err == nil {
 			t.Errorf("%q was taken", bad)
@@ -37,7 +37,7 @@ func TestTheShippedNames(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	platforms := []string{"CoreWeave", "Databricks", "Gcore", "Grafana Cloud", "Hetzner", "PagerDuty", "Salesforce", "Scaleway"}
+	platforms := []string{"CoreWeave", "Databricks", "Gcore", "Hetzner", "Scaleway"}
 
 	for _, n := range list {
 		if slices.Contains(platforms, n.Name) && !n.Whole {

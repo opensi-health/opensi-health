@@ -198,35 +198,3 @@
   category: agents
   aliases: [super-annotate]
   official: { format: rss, url: "https://status.superannotate.com/history.rss", page: "https://status.superannotate.com" }
-
-- slug: sentry
-  name: Sentry
-  short: Sentry
-  product: Sentry
-  category: agents
-  aliases: [sentry-io]
-  official: { format: rss, url: "https://status.sentry.io/history.rss", page: "https://status.sentry.io", whole: true }
-
-- slug: apollo
-  name: Apollo.io
-  short: Apollo
-  product: Apollo sales data
-  category: agents
-  aliases: [apollo-io]
-  official: { format: betterstack, url: "https://status.apollo.io/index.json", page: "https://status.apollo.io" }
-
-- slug: mixpanel
-  name: Mixpanel
-  short: Mixpanel
-  product: Mixpanel
-  category: agents
-  aliases: [mix-panel]
-  official: { format: rss, url: "https://www.mixpanelstatus.com/history.rss", page: "https://www.mixpanelstatus.com", whole: true }
-
-- slug: new-relic
-  name: New Relic
-  short: New Relic
-  product: New Relic
-  category: agents
-  aliases: [newrelic]
-  official: { format: rss, url: "https://status.newrelic.com/history.rss", page: "https://status.newrelic.com", whole: true }

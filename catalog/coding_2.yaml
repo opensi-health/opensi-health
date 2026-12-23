@@ -16,22 +16,6 @@
   aliases: [base-44]
   official: { format: statuspage, url: "https://status.base44.com/api/v2/summary.json", page: "https://status.base44.com" }
 
-- slug: postman
-  name: Postman
-  short: Postman
-  product: Postman
-  category: coding
-  aliases: [postman-api]
-  official: { format: rss, url: "https://status.postman.com/history.rss", page: "https://status.postman.com" }
-
-- slug: buildkite
-  name: Buildkite
-  short: Buildkite
-  product: Buildkite
-  category: coding
-  aliases: [build-kite]
-  official: { format: rss, url: "https://www.buildkitestatus.com/history.rss", page: "https://www.buildkitestatus.com" }
-
 - slug: npm
   name: npm
   short: npm

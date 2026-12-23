@@ -9,9 +9,10 @@ import (
 )
 
 // The AI test. OpenSI Health watches a service when (A) AI is what it sells
-// or its main feature, or (B) AI products run on it, or (C) assistants
-// connect to it. A is read off how the company's own site introduces itself.
-// B and C need a fact that a home page does not state, so a person says them.
+// or its main feature, or (B) AI products run on it. A is read off how the
+// company's own site introduces itself. B needs a fact that a home page does
+// not state, so a person says it. That assistants can connect to a service is
+// not a reason: they connect to most software.
 
 var (
 	titleRE = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)

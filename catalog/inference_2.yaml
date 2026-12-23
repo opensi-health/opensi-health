@@ -86,14 +86,6 @@
   aliases: [nebius-ai]
   official: { format: rss, url: "https://status.nebius.com/history.rss", page: "https://status.nebius.com", whole: true }
 
-- slug: nvidia-ngc
-  name: NVIDIA NGC
-  short: NVIDIA NGC
-  product: NVIDIA NGC catalog and API
-  category: inference
-  aliases: [ngc]
-  official: { format: rss, url: "https://status.ngc.nvidia.com/history.rss", page: "https://status.ngc.nvidia.com", covers: "NGC and NVIDIA Cloud Functions, not the hosted NIM API" }
-
 - slug: lambda-labs
   name: Lambda Cloud
   short: Lambda Cloud
@@ -275,11 +267,3 @@
   product: Lightning AI studios and inference
   category: inference
   official: { format: rss, url: "https://status.lightning.ai/history.rss", page: "https://status.lightning.ai" }
-
-- slug: paperspace
-  name: Paperspace
-  short: Paperspace
-  product: Paperspace GPU cloud
-  category: inference
-  aliases: [paperspace-gradient]
-  official: { format: rss, url: "https://status.paperspace.com/history.rss", page: "https://status.paperspace.com", whole: true }

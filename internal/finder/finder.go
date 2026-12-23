@@ -55,8 +55,8 @@ type Name struct {
 	Domain   string           // the company's own site, "example.com"
 	Category catalog.Category // empty: worked out from the home page
 	// Test is why the company belongs here: "A" its product is AI, "B" AI
-	// products run on it, "C" assistants connect to it. A person sets it;
-	// empty means it is worked out, and B and C are never worked out.
+	// products run on it. A person sets it; empty means it is worked out, and
+	// B is never worked out.
 	Test string
 	// Whole marks a company whose status page covers many places or many
 	// products, so an incident in one of them is not all of it being down.

@@ -333,8 +333,8 @@ func parseNames(r io.Reader) ([]finder.Name, error) {
 			errs = append(errs, fmt.Errorf("%q is listed twice", n.Name))
 		case !ok[row[2]]:
 			errs = append(errs, fmt.Errorf("%q: unknown category %q", n.Name, row[2]))
-		case n.Test != "" && n.Test != "A" && n.Test != "B" && n.Test != "C":
-			errs = append(errs, fmt.Errorf("%q: the AI test is A, B, C or empty, not %q", n.Name, n.Test))
+		case n.Test != "" && n.Test != "A" && n.Test != "B":
+			errs = append(errs, fmt.Errorf("%q: the AI test is A, B or empty, not %q", n.Name, n.Test))
 		case row[4] != "" && row[4] != "yes":
 			errs = append(errs, fmt.Errorf("%q: whole is yes or empty, not %q", n.Name, row[4]))
 		default:

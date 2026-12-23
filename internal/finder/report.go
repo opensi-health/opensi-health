@@ -82,7 +82,7 @@ func Sort(c *catalog.Catalog, st *State, results []Result, now time.Time) *Repor
 	}
 
 	// The catalog lists what it reads in the order of its files, model
-	// makers and AI products first: A before B before C.
+	// makers and AI products first: A before B.
 	sort.SliceStable(rep.Ready, func(i, j int) bool { return rep.Ready[i].Test < rep.Ready[j].Test })
 
 	st.Forget(looked)

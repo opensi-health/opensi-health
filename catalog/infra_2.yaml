@@ -1,13 +1,5 @@
 # Clouds, databases, hosting and sign-in AI products run on. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 9.
 
-- slug: mongodb
-  name: MongoDB Atlas
-  short: MongoDB
-  product: MongoDB Atlas
-  category: infra
-  aliases: [mongodb-atlas, mongo]
-  official: { format: rss, url: "https://status.mongodb.com/history.rss", page: "https://status.mongodb.com", whole: true }
-
 - slug: snowflake
   name: Snowflake
   short: Snowflake
@@ -55,14 +47,6 @@
   category: infra
   aliases: [aiven-io]
   official: { format: rss, url: "https://status.aiven.io/history.rss", page: "https://status.aiven.io", whole: true }
-
-- slug: confluent
-  name: Confluent Cloud
-  short: Confluent
-  product: Confluent Cloud
-  category: infra
-  aliases: [confluent-cloud]
-  official: { format: rss, url: "https://status.confluent.cloud/history.rss", page: "https://status.confluent.cloud", whole: true }
 
 - slug: convex
   name: Convex
@@ -151,43 +135,3 @@
   category: infra
   aliases: [ngrok-com]
   official: { format: rss, url: "https://status.ngrok.com/history.rss", page: "https://status.ngrok.com", whole: true }
-
-- slug: cloudinary
-  name: Cloudinary
-  short: Cloudinary
-  product: Cloudinary
-  category: infra
-  aliases: [cloudinary-ai]
-  official: { format: rss, url: "https://status.cloudinary.com/history.rss", page: "https://status.cloudinary.com" }
-
-- slug: pulumi
-  name: Pulumi
-  short: Pulumi
-  product: Pulumi Cloud
-  category: infra
-  aliases: [pulumi-cloud, pulumi-ai]
-  official: { format: rss, url: "https://status.pulumi.com/history.rss", page: "https://status.pulumi.com" }
-
-- slug: contentful
-  name: Contentful
-  short: Contentful
-  product: Contentful
-  category: infra
-  aliases: [contentful-cms]
-  official: { format: rss, url: "https://www.contentfulstatus.com/history.rss", page: "https://www.contentfulstatus.com" }
-
-- slug: sanity
-  name: Sanity
-  short: Sanity
-  product: Sanity
-  category: infra
-  aliases: [sanity-io]
-  official: { format: rss, url: "https://www.sanity-status.com/history.rss", page: "https://www.sanity-status.com" }
-
-- slug: plaid
-  name: Plaid
-  short: Plaid
-  product: Plaid
-  category: infra
-  aliases: [plaid-api]
-  official: { format: rss, url: "https://status.plaid.com/history.rss", page: "https://status.plaid.com", whole: true }
