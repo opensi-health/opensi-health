@@ -142,8 +142,6 @@ func New(names []Name) *Matcher {
 		regexp.MustCompile(`(?i)\b(?:this|that|it) (?:was|is) not (?:an? )?` + name + ` (?:outage|incident|problem|issue)\b`),
 	}
 
-	m.denials = append(m.denials, withdrawals(name)...)
-
 	return m
 }
 
@@ -232,17 +230,10 @@ func (m *Matcher) Find(text, self string) Match {
 // without naming anybody: it calls an earlier update wrong, or says that the
 // cause was the writer's own. "" when none does.
 func TakesBack(text string) string {
-	list := Sentences(text)
-
-	for i, s := range list {
-		next := ""
-		if i+1 < len(list) {
-			next = list[i+1]
-		}
-
-		if admitted.MatchString(s) || (ours.MatchString(s) || corrects(s) ||
+	for _, s := range Sentences(text) {
+		if ours.MatchString(s) || corrects(s) ||
 			(ownFault.MatchString(strings.ReplaceAll(s, " and our own ", " and, our own ")) || ourLatest.MatchString(s) || oursAlone(s)) && !improved(s) &&
-				!notOurs.MatchString(s) && !hedged.MatchString(s) && !unsettled.MatchString(s)) && !somethingElse(s, next) {
+				!notOurs.MatchString(s) && !hedged.MatchString(s) && !unsettled.MatchString(s) {
 			return s
 		}
 	}
