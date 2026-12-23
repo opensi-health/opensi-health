@@ -149,9 +149,8 @@
 
 {{define "look-runs-on"}}{{with .}}{{if .List}}
 <section id="runs-on" class="card pad stack">
-<h2 class="h3">What it runs on</h2>
-<ul class="signals">{{range .List}}<li>{{glyph (statusOf .Status)}}<div><b><a href="{{.URL}}">{{.Name}}</a></b><span class="sr">, {{.StatusLabel}}.</span><span>{{.Words}}{{with .Region}} ({{.}}){{end}}</span></div></li>{{end}}</ul>
-<p class="small">Using a provider does not mean a service fails with it.</p>
+<h2 class="h3">{{.Title}}</h2>
+<ul class="signals">{{range .List}}<li class="used">{{if .Status}}{{glyph (statusOf .Status)}}{{else}}<span></span>{{end}}<div><span>{{.Before}}{{.User}}{{.Verb}}<a href="{{.URL}}" class="end">{{.Name}}</a>{{.After}}</span>{{if .Status}}<span class="sr">, {{.Name}}: {{.StatusLabel}}.</span>{{end}}<span>{{.Words}}{{with .Region}} ({{.}}){{end}}{{with .Note}}. {{.}}{{end}}</span></div></li>{{end}}</ul>
 </section>
 {{end}}{{end}}{{end}}
 
@@ -188,9 +187,14 @@
 </div>
 {{end}}
 
-{{/* Lists of who uses whom, as impact_parts.html says them. */}}
+{{/* Lists of who uses whom, as impact_parts.html says them. A title is the
+     whole relation, from the user to what it uses. The end the row is about
+     links to its page. */}}
+{{define "look-relation"}}{{.Before}}{{if .AboutUser}}{{template "look-row-end" .}}{{else}}<b>{{.Name}}</b>{{end}}{{.Verb}}{{if .AboutUser}}<b>{{.UpName}}</b>{{else}}{{template "look-row-end" .}}{{end}}{{.After}}{{end}}
+{{define "look-row-end"}}{{if .URL}}<a href="{{.URL}}" class="end">{{.Label}}</a>{{else}}<b>{{.Label}}</b>{{end}}{{end}}
+
 {{define "look-link-row"}}<li class="linkrow">
-<span class="line">{{if .URL}}<b><a href="{{.URL}}">{{.Label}}</a></b>{{else}}<b>{{.Label}}</b>{{end}} {{template "look-status-pill" .}}</span>
+<span class="line"><span>{{template "look-relation" .}}</span>{{if .Status}} {{template "look-status-pill" .}}{{end}}</span>
 {{if .Words}}<span>{{with .Seen}}In {{.}} · {{end}}{{.Words}}{{with .Region}} ({{.}}){{end}}</span>{{end}}
 {{range .Notes}}<span>{{.}}</span>{{end}}
 {{with .Statement}}<span>Its status page says: {{template "vendor-quote" .}}</span>{{end}}
@@ -203,21 +207,12 @@
 
 {{/* Every section after the one for the services that named the cause. */}}
 {{define "look-other-rows"}}
-{{if .Both}}<section class="stack">
-<h2>Also have trouble</h2>
-<p>They use {{.Name}} and have an open incident too. We haven’t found {{.Name}} named as the cause on their status pages.</p>
-{{template "look-rows" .Both}}
-</section>{{end}}
-{{if .Also}}<section class="stack">
-<h2>Also use {{.Name}}</h2>
-{{template "look-rows" .Also}}
-</section>{{end}}
-{{if .Quiet}}<section class="stack">
-<h2>{{.QuietTitle}}</h2>
-{{template "look-rows" .Quiet}}
+{{if .Uses}}<section class="stack">
+<h2>{{.UsesTitle}}</h2>
+{{template "look-rows" .Uses}}
 </section>{{end}}
 {{if .Above}}<section class="stack">
-<h2>What {{.Name}} itself uses</h2>
+<h2>{{.AboveTitle}}</h2>
 {{template "look-rows" .Above}}
 </section>{{end}}
 {{end}}

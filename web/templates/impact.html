@@ -32,7 +32,7 @@
 <h2>Say {{.Name}} caused it</h2>
 <ul class="rows lined">
 {{range .Named}}<li class="linkrow">
-<span class="line"><span><b>{{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</b>{{with .Part}}<span>: {{.}}</span>{{end}}</span> {{template "look-status-pill" .}}</span>
+<span class="line"><span>{{template "look-relation" .}}{{with .Part}}<span>: {{.}}</span>{{end}}</span> {{template "look-status-pill" .}}</span>
 {{template "vendor-quote" .Statement}}
 <span class="line small"><span>{{.From}}</span>{{with .StatementURL}}<a href="{{.}}" rel="noopener nofollow">Source</a>{{end}}{{with .Incident}}<a href="{{.}}">Our incident page →</a>{{end}}</span>
 </li>{{end}}

@@ -139,7 +139,7 @@ func TestI77AndI79ACauseIsSaidInTheServicesOwnSentence(t *testing.T) {
 		page := do(t, h, in{path: map[string]string{"slug": "vercel"}}).body
 		mustHave(t, path, page, "Vercel says AWS caused this", "Compute, CDN and Firewall",
 			`<q class="vendor-quote">This is due to an ongoing AWS outage.</q>`, "What it uses", `href="/affected-by/aws"`,
-			`rounded-full dot-`)
+			`<li class="used"><svg class="g `)
 	}
 }
 
@@ -177,7 +177,7 @@ var (
 	nodesRe   = regexp.MustCompile(`(?s)<ul data-nodes hidden>.*?</ul>`)
 	runsOnRe  = regexp.MustCompile(`(?s)<section id="runs-on".*?</section>`)
 	nodeLiRe  = regexp.MustCompile(`(?m)^<li data-node="([^"]*)".*$`)
-	mapTileRe = regexp.MustCompile(`(?s)<li><a href="/affected-by/([^"]*)" class="tile-sm.*?</li>`)
+	mapTileRe = regexp.MustCompile(`(?s)<li><a href="/affected-by/([^"]*)" class="tile".*?</li>`)
 )
 
 // Two linked services down at once, neither naming the other: nothing on the
