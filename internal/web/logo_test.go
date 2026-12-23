@@ -32,7 +32,7 @@ func TestTheLogoIsNeverALiveReading(t *testing.T) {
 		}
 
 		found := brand.FindAllString(string(b), -1)
-		if want := map[string]int{"site": 1, "dashboard": 2, "sign-in": 1}[name]; len(found) != want {
+		if want := map[string]int{"site": 2, "dashboard": 2, "sign-in": 1}[name]; len(found) != want {
 			t.Errorf("%s: %d links home with the logo, want %d", name, len(found), want)
 		}
 

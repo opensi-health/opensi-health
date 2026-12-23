@@ -21,7 +21,7 @@ import (
 func heroOf(t *testing.T, body string) string {
 	t.Helper()
 
-	hero := meta(body, `(?s)<section class="hero\b[^>]*>(.*?)<div id="live"`)
+	hero := meta(body, `(?s)<section class="hero\b[^>]*>(.*?)<ul class="hero-chips`)
 	if hero == "" {
 		t.Fatal("the home page has no hero")
 	}
@@ -213,7 +213,7 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 
 	card := home[from:to]
 
-	answer, search := strings.Index(card, `font-head text-h4`), strings.Index(card, `role="search"`)
+	answer, search := strings.Index(card, `class="verdict `), strings.Index(card, `role="search"`)
 	if answer < 0 || search < answer || strings.Contains(card, `id="hero-alerts"`) {
 		t.Fatalf("the card's order is answer %d, search %d, and alerts must not be in it", answer, search)
 	}
@@ -262,20 +262,20 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 	}
 
 	form := card[search:]
-	for _, want := range []string{`class="btn-ghost `, "Check status</button>", "Report a problem</a>"} {
+	for _, want := range []string{`class="btn2"`, "Check status</button>", "Report a problem</a>"} {
 		if !strings.Contains(form, want) {
 			t.Errorf("the search row has no %s", want)
 		}
 	}
 
-	if m := regexp.MustCompile(`<a href="#report" class="([^"]*)"`).FindStringSubmatch(form); m == nil || !strings.HasPrefix(m[1], "btn-ghost ") {
+	if m := regexp.MustCompile(`<a href="#report" class="([^"]*)"`).FindStringSubmatch(form); m == nil || m[1] != "btn2" {
 		t.Errorf("Report a problem is not an outline button: %v", m)
 	}
 
 	// With alerts live the row links to them and takes no address.
 	live := with(t, w, capsMail, w.home, nil)
 	row = live[strings.Index(live, `id="hero-alerts"`):]
-	row = row[:strings.Index(row, "</div>\n</div>")]
+	row = row[:strings.Index(row, "</a>\n</div>")]
 
 	if strings.Contains(row, `action="/waitlist"`) || !strings.Contains(row, `<a href="/alerts"`) || !strings.Contains(row, "Hear when a provider has trouble.") {
 		t.Errorf("with alerts live the row is %q", visible(row))
@@ -284,7 +284,7 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 
 // alertsLink is an incident page's link to alerts, with the service when the
 // page is about one.
-var alertsLink = regexp.MustCompile(`<a href="/alerts(\?service=[a-z0-9-]+)?" class="link">Get an alert next time →</a>`)
+var alertsLink = regexp.MustCompile(`<a href="/alerts(\?service=[a-z0-9-]+)?" class="go">Get an alert next time →</a>`)
 
 // "Get alerts" in the header leads to where an address is taken: the hero's
 // form while alerts are coming soon, with the service on a service's page.
@@ -292,7 +292,7 @@ var alertsLink = regexp.MustCompile(`<a href="/alerts(\?service=[a-z0-9-]+)?" cl
 func TestHeaderLeadsToTheAlertsForm(t *testing.T) {
 	w, _ := site(t)
 
-	button := regexp.MustCompile(`<a href="([^"]*)" class="rounded-full bg-accent[^"]*">(?:Get alerts|Join alerts waitlist)</a>`)
+	button := regexp.MustCompile(`<a class="btn" data-alerts href="([^"]*)">(?:Get alerts|Alerts waitlist)</a>`)
 
 	for _, tc := range []struct {
 		path         string
@@ -333,7 +333,7 @@ func TestHomeIsShorter(t *testing.T) {
 	for name, caps := range map[string]Capabilities{"nothing": capsNone, "mail": capsMail, "paid": capsPaid} {
 		home := with(t, w, caps, w.home, nil)
 
-		main := home[strings.Index(home, `<div id="main"`):strings.Index(home, "<footer")]
+		main := home[strings.Index(home, `<main id="main"`):strings.Index(home, "<footer")]
 		mustLack(t, name, main, `id="pricing"`, "Free alerts you about up to", "Start free")
 
 		// The plans are one click away.
@@ -344,12 +344,12 @@ func TestHomeIsShorter(t *testing.T) {
 	mustLack(t, "nothing", soon, `id="weekly"`, `id="api"`, `name="feature" value="weekly_email"`, `"/alerts"`)
 	// The footer's weekly email is marked coming soon and leads to its own
 	// waitlist, not the hero's alerts form.
-	mustHave(t, "nothing", footOf(t, soon), `<a href="/waitlist?feature=weekly_email" class="py-3 text-ink-2 no-underline">Weekly email (coming soon)</a>`)
+	mustHave(t, "nothing", footOf(t, soon), `<a href="/waitlist?feature=weekly_email">Weekly email (coming soon)</a>`)
 	mustLack(t, "nothing", footOf(t, soon), `href="/#hero-alerts"`)
 
 	live := with(t, w, capsMail, w.home, nil)
 	mustHave(t, "mail", live, `<section id="weekly"`, `action="/newsletter"`, `<div id="api"`)
-	mustHave(t, "mail", footOf(t, live), `<a href="/#weekly" class="py-3 text-ink-2 no-underline">Weekly email</a>`)
+	mustHave(t, "mail", footOf(t, live), `<a href="/#weekly">Weekly email</a>`)
 }
 
 var (
@@ -750,11 +750,11 @@ func TestOnlyWhatWeCallCarriesTheTagM(t *testing.T) {
 
 		legend := body[strings.Index(body, `aria-label="Category"`):strings.Index(body, ` id="live"`)]
 
-		if strings.Contains(legend, ">W</span>") || strings.Contains(legend, "Website check") {
+		if strings.Contains(legend, ">W</b>") || strings.Contains(legend, "Website check") {
 			t.Errorf("/tools/%s: the legend explains a tag for a website check", cat)
 		}
 
-		if got := strings.Contains(legend, ">M</span>Measured by us<"); got != (nM > 0) {
+		if got := strings.Contains(legend, ">M</b>Measured by us<"); got != (nM > 0) {
 			t.Errorf("/tools/%s: the legend explains M: %v, with %d tiles that carry it", cat, got, nM)
 		}
 
@@ -801,7 +801,7 @@ func TestBoardTileNameWraps(t *testing.T) {
 	w, _ := site(t)
 	board := section(do(t, w.home, in{}).body, `id="board"`)
 
-	names := regexp.MustCompile(`<span class="([^"]*)">([^<]+)</span>\s*<span class="[^"]*text-micro text-sub">`).FindAllStringSubmatch(board, -1)
+	names := regexp.MustCompile(`<span class="hd">.*?</span><span><b>([^<]+)</b>`).FindAllStringSubmatch(board, -1)
 	if len(names) < 10 {
 		t.Fatalf("only %d tile names were found on the board", len(names))
 	}
@@ -809,18 +809,26 @@ func TestBoardTileNameWraps(t *testing.T) {
 	merged := 0
 
 	for _, m := range names {
-		class := " " + m[1] + " "
-		if strings.Contains(class, " truncate ") || strings.Contains(class, " whitespace-nowrap ") || !strings.Contains(class, " line-clamp-2 ") {
-			t.Fatalf("the name %q is cut to one line: %s", m[2], m[1])
-		}
-
-		if strings.Contains(m[2], " · ") {
+		if strings.Contains(m[1], " · ") {
 			merged++
 		}
 	}
 
 	if merged == 0 {
 		t.Fatal("the board has no merged name to wrap")
+	}
+
+	// The stylesheet cuts no name of a tile: none of its rules for one keeps
+	// it to a line.
+	rules := regexp.MustCompile(`[^{}]*\.tile[a-z. ]* b ?\{([^}]*)\}`).FindAllStringSubmatch(lookCSS(t), -1)
+	if len(rules) == 0 {
+		t.Fatal("the stylesheet has no rule for the name of a tile")
+	}
+
+	for _, r := range rules {
+		if strings.Contains(r[1], "nowrap") || strings.Contains(r[1], "ellipsis") {
+			t.Errorf("a name is cut to one line: %s", r[0])
+		}
 	}
 }
 
@@ -944,7 +952,7 @@ func TestHomeGridNeedsThreeCards(t *testing.T) {
 	mustLack(t, "two providers", home, `id="status"`, "Measured by us right now", `"#status"`, "We have no measurement of our own yet", `id="report-card-`)
 	mustHave(t, "two providers", home, `<section id="board"`)
 
-	if strings.Contains(home, `id="report"`) && !strings.Contains(home, `<a href="#board" class="tap text-body text-ink-2 no-underline">Close</a>`) {
+	if strings.Contains(home, `id="report"`) && !strings.Contains(home, `<a href="#board" class="btn3">Close</a>`) {
 		t.Errorf("the report panel does not close to the board")
 	}
 
@@ -1219,7 +1227,7 @@ func TestIncidentPagesTakeAnAlertAddress(t *testing.T) {
 		uniqueIDs(t, name, body)
 
 		// The form keeps its line when the answer arrives.
-		if !strings.Contains(body, `<div class="service-alerts `) {
+		if !strings.Contains(body, `<div class="service-alerts">`) {
 			t.Errorf("%s: the form is not in a bar that keeps its line", name)
 		}
 
@@ -1335,7 +1343,7 @@ func TestStatusPageHasOneAlertsControl(t *testing.T) {
 		t.Errorf("the page has %d waitlist forms, want 1", n)
 	}
 
-	if !regexp.MustCompile(`<div id="badge"[^>]*>\s*<h2[^>]*>Add this status to your README</h2>`).MatchString(soon) {
+	if !regexp.MustCompile(`<section id="badge"[^>]*>\s*<h2[^>]*>Add this status to your README</h2>`).MatchString(soon) {
 		t.Errorf("the README badge has no place a link can name")
 	}
 

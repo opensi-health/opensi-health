@@ -19,7 +19,7 @@ func TestAlertsSayWaitlistUntilTheyAreLive(t *testing.T) {
 	w, _ := site(t)
 
 	soon := with(t, w, capsNone, w.home, nil)
-	mustHave(t, "home, alerts off", soon, ">Join alerts waitlist</a>")
+	mustHave(t, "home, alerts off", soon, ">Alerts waitlist</a>")
 	mustLack(t, "home, alerts off", soon, ">Get alerts</a>")
 
 	live := with(t, w, capsMail, w.home, nil)
@@ -131,18 +131,18 @@ func TestHomeAnswersItsHeadlineFirst(t *testing.T) {
 	w, _ := site(t)
 	home := with(t, w, capsNone, w.home, nil)
 
-	if n := strings.Count(home, `class="hero-chips"`); n != 1 {
+	if n := strings.Count(home, `class="hero-chips trio"`); n != 1 {
 		t.Fatalf("%d hero-chips lists, want 1", n)
 	}
 
-	chips := home[strings.Index(home, `class="hero-chips"`):]
+	chips := home[strings.Index(home, `class="hero-chips trio"`):]
 	chips = chips[:strings.Index(chips, "</ul>")]
 
 	for _, want := range []string{`href="/status/openai"`, `href="/status/anthropic"`, `href="/status/cursor"`, ">ChatGPT<", ">Claude<", ">Cursor<", "checked "} {
 		mustHave(t, "hero chips", chips, want)
 	}
 
-	chipsAt, card, alerts := strings.Index(home, `class="hero-chips"`), strings.Index(home, `font-head text-h4`), strings.Index(home, `id="hero-alerts"`)
+	chipsAt, card, alerts := strings.Index(home, `class="hero-chips trio"`), strings.Index(home, `class="verdict `), strings.Index(home, `id="hero-alerts"`)
 	if chipsAt > card || alerts < card || alerts < strings.Index(home, `id="watched"`) {
 		t.Errorf("order: chips %d, answer card %d, alerts %d; want chips first and alerts after the board", chipsAt, card, alerts)
 	}
@@ -164,8 +164,9 @@ func TestHomeAnswersItsHeadlineFirst(t *testing.T) {
 	}
 }
 
-// Finding 19: below 900px the header's alerts button gives way to the nav's
-// last link, so the header stays one row on a tablet.
+// Finding 19: the header stays one row on a tablet. What does not fit there
+// goes under "More", and the search box goes; on a phone the links are the bar
+// at the bottom. The alerts button stays in the header at every width.
 func TestHeaderKeepsOneRowOnATablet(t *testing.T) {
 	w, _ := site(t)
 
@@ -174,16 +175,24 @@ func TestHeaderKeepsOneRowOnATablet(t *testing.T) {
 		label, href string
 	}{{capsNone, "Alerts waitlist", "/#hero-alerts"}, {capsMail, "Get alerts", "/alerts"}} {
 		head := headOf(t, with(t, w, c.caps, w.home, nil))
+		mustHave(t, "header", head, `<a class="btn" data-alerts href="`+c.href+`">`+c.label+"</a>")
+
 		nav := head[strings.Index(head, `aria-label="Main"`):]
 		nav = nav[:strings.Index(nav, "</nav>")]
-		mustHave(t, "desktop nav", nav, `<a href="`+c.href+`" class="nav-alerts `, ">"+c.label+"</a>")
+		wide, more, _ := strings.Cut(nav, `<details class="more">`)
 
-		menu := head[strings.Index(head, `aria-label="Main, mobile"`):]
-		menu = menu[:strings.Index(menu, "</nav>")]
-		mustHave(t, "phone menu", menu, `<a href="`+c.href+`"`, ">"+c.label+"</a>")
-		mustHave(t, "header", head, "header-alerts")
+		for _, l := range []string{"/reports/", "/docs/api", "/pricing"} {
+			mustHave(t, "wide nav", wide, `<a class="opt" href="`+l)
+			mustHave(t, "More", more, `<a class="also" href="`+l)
+		}
 	}
 
-	css := builtCSS(t)
-	mustHave(t, "stylesheet", css, ".nav-alerts{display:none}", "@media (max-width:899px){.site-actions .header-alerts{display:none}.navlinks .nav-alerts{display:inline-flex}}", "@media (max-width:1099px){.navlinks{gap:14px!important}}")
+	home := with(t, w, capsMail, w.home, nil)
+
+	bar := home[strings.Index(home, `<nav class="bar" aria-label="Main, mobile"`):]
+	bar = bar[:strings.Index(bar, "</nav>")]
+	mustHave(t, "phone bar", bar, `href="/tools"`, `href="/incidents"`, `href="/map"`, `href="/pricing"`, `href="/signin"`)
+
+	mustHave(t, "stylesheet", lookCSS(t), "@media (max-width: 1239px) { .nav .opt { display: none; } .nav .more { display: block; }",
+		"@media (max-width: 1039px) { .top .find { display: none; } }", ".top .nav, .top .signin { display: none; }")
 }

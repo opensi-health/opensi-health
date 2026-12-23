@@ -33,7 +33,7 @@ func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
 	}
 
 	for _, code := range []string{"400", "401", "403", "404", "429", "500", "502", "503", "504"} {
-		if n := strings.Count(body, `<td class="font-mono whitespace-nowrap">`+code+" "); n != 1 {
+		if n := strings.Count(body, `<td class="num code-c">`+code+" "); n != 1 {
 			t.Errorf("code %s has %d rows, want 1", code, n)
 		}
 	}
@@ -56,7 +56,7 @@ func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
 	ah, aparams := route(w, "/errors/anthropic")
 	anthropic := with(t, w, capsNone, ah, aparams)
 
-	if !strings.Contains(anthropic, `<td class="font-mono whitespace-nowrap">529 `) || !strings.Contains(anthropic, "What does Anthropic error 529 mean?") {
+	if !strings.Contains(anthropic, `<td class="num code-c">529 `) || !strings.Contains(anthropic, "What does Anthropic error 529 mean?") {
 		t.Error("the Anthropic page does not explain 529")
 	}
 

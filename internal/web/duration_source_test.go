@@ -110,7 +110,7 @@ func TestI36EveryIncidentListAndPageSayWhereTheDurationComesFrom(t *testing.T) {
 	}
 
 	// The outages page's longest incident is the one as posted, and says so.
-	if body := fetch(t, w, "/outages/cursor").body; !strings.Contains(body, `>27 min <span class="dur-src text-base">(as posted)</span></span>`) {
+	if body := fetch(t, w, "/outages/cursor").body; !strings.Contains(body, `>27 min <small class="dur-src">(as posted)</small>`) {
 		t.Error("/outages/cursor: the longest incident is not \"27 min (as posted)\"")
 	}
 
@@ -118,11 +118,11 @@ func TestI36EveryIncidentListAndPageSayWhereTheDurationComesFrom(t *testing.T) {
 		return html.UnescapeString(fetch(t, w, "/incidents/"+strconv.FormatUint(id, 10)).body)
 	}
 
-	if body := page(posted.ID); !strings.Contains(body, asPostedLine) || !strings.Contains(body, ">27 min</span>") {
+	if body := page(posted.ID); !strings.Contains(body, asPostedLine) || !strings.Contains(body, ">27 min<") {
 		t.Errorf("/incidents/%d: no %q under a 27 min Duration", posted.ID, asPostedLine)
 	}
 
-	if body := page(impact.ID); strings.Contains(body, asPostedLine) || !strings.Contains(body, ">22 min</span>") {
+	if body := page(impact.ID); strings.Contains(body, asPostedLine) || !strings.Contains(body, ">22 min<") {
 		t.Errorf("/incidents/%d: want a 22 min Duration and no line on posted times", impact.ID)
 	}
 
@@ -152,7 +152,7 @@ func TestI36EveryIncidentListAndPageSayWhereTheDurationComesFrom(t *testing.T) {
 // incident-row partial, up to its </a>. A page may link the incident
 // elsewhere too, as the home page's latest line does.
 func incidentRowOf(body string, id uint64) string {
-	at := strings.Index(body, `href="/incidents/`+strconv.FormatUint(id, 10)+`" class="flex flex-col`)
+	at := strings.Index(body, `class="row inc" href="/incidents/`+strconv.FormatUint(id, 10)+`">`)
 	if at < 0 {
 		return ""
 	}

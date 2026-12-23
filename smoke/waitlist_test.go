@@ -70,7 +70,7 @@ func TestComingSoon(t *testing.T) {
 	p := open(t)
 
 	// --- the header: the alerts waitlist and Pricing, and no Sign in -------------------
-	// The button says "Join alerts waitlist"; below 900px the menu's last
+	// The button says "Alerts waitlist"; below 900px the menu's last
 	// link, "Alerts waitlist", stands in for it. Nothing says "Get alerts",
 	// since alerts cannot be had yet.
 	p.see("/", p.goTo("/"), 200, "")
@@ -98,8 +98,8 @@ func TestComingSoon(t *testing.T) {
 	// The box about the weekly email is not on the page, and nothing leads to
 	// it. The footer's Weekly email says it is coming soon and leads to its
 	// own waitlist.
-	if p.has("#weekly") || p.has(`a[href^="/alerts"]`) || p.has(`nav[aria-label="Footer"] a[href="/#hero-alerts"]`) ||
-		p.str(`(document.querySelector('nav[aria-label="Footer"] a[href="/waitlist?feature=weekly_email"]') || {textContent: ""}).textContent.trim()`) != "Weekly email (coming soon)" {
+	if p.has("#weekly") || p.has(`a[href^="/alerts"]`) || p.has(`nav[aria-label^="Footer"] a[href="/#hero-alerts"]`) ||
+		p.str(`(document.querySelector('nav[aria-label^="Footer"] a[href="/waitlist?feature=weekly_email"]') || {textContent: ""}).textContent.trim()`) != "Weekly email (coming soon)" {
 		failf(t, "/: the #alerts box is shown, or a link still leads to it, or the footer's Weekly email is not marked coming soon with its own waitlist")
 	}
 
@@ -112,11 +112,11 @@ func TestComingSoon(t *testing.T) {
 	p.shot("coming soon: /signin at 1280")
 	p.clean("/signin coming soon")
 
-	// "Join alerts waitlist" leads to the hero's form from any page, and the
+	// "Alerts waitlist" leads to the hero's form from any page, and the
 	// form is on screen when the visitor lands.
 	p.goTo("/tools")
-	p.see("header Join alerts waitlist", p.clickThrough("header Join alerts waitlist", `header a.header-alerts[href="/#hero-alerts"]`), 200, "")
-	p.until("header Join alerts waitlist: the hero's form is on screen",
+	p.see("header Alerts waitlist", p.clickThrough("header Alerts waitlist", `header a[data-alerts][href="/#hero-alerts"]`), 200, "")
+	p.until("header Alerts waitlist: the hero's form is on screen",
 		`location.pathname === "/" && location.hash === "#hero-alerts" && (function(){ var r = document.querySelector('#waitlist-alerts input[name="email"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`)
 
 	// The feature's own page is still there for a link that names it.
@@ -134,8 +134,8 @@ func TestComingSoon(t *testing.T) {
 
 	const send, search = `#waitlist-alerts button[type="submit"]`, `form[role="search"] button[type="submit"]`
 
-	if got, quiet := paint(send), paint(search); got != "rgb(47, 107, 94)" || quiet != "rgba(0, 0, 0, 0)" {
-		failf(t, "/ hero: \"Email me when it is down\" is %s and \"Check status\" is %s; want the first filled with the accent and the second an outline", got, quiet)
+	if got, quiet := paint(send), paint(search); got != paint("header .btn") || quiet == got {
+		failf(t, "/ hero: \"Email me when it is down\" is %s and \"Check status\" is %s; want the first filled as the header's button is and the second an outline", got, quiet)
 	}
 
 	if got := p.text(send); got != "Email me when it is down" {
@@ -223,7 +223,7 @@ func TestComingSoon(t *testing.T) {
 
 	// --- alerts on the status, is-it-down and incident pages ----------------------------
 	// A service's own pages carry the service to the waitlist page, which
-	// then names it: the header's "Join alerts waitlist" on both, and the step on the
+	// then names it: the header's "Alerts waitlist" on both, and the step on the
 	// "is it down" page. The status page's own button leads to its form.
 	about := "Get an email the next time"
 
@@ -234,7 +234,7 @@ func TestComingSoon(t *testing.T) {
 	}
 
 	for name, c := range map[string][3]string{
-		"/status/" + s.slug:       {`header a.header-alerts[href="/waitlist?feature=alerts&service=` + s.slug + `"]`, "Join alerts waitlist", about},
+		"/status/" + s.slug:       {`header a[data-alerts][href="/waitlist?feature=alerts&service=` + s.slug + `"]`, "Alerts waitlist", about},
 		"/is-" + s.slug + "-down": {`main ol a[href="/waitlist?feature=alerts&service=` + s.slug + `"]`, "Join the waitlist", about},
 	} {
 		p.see(name, p.goTo(name), 200, "")
@@ -399,12 +399,12 @@ func TestComingSoon(t *testing.T) {
 
 	const soon = "Coming soon — join the waitlist"
 
-	got := p.str(`[...document.querySelectorAll("main a.mt-auto, main #paid-soon a")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
+	got := p.str(`[...document.querySelectorAll("main .plan > a, main #paid-soon a")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
 	if want := soon + "=/waitlist?feature=signin | Join the waitlist=/waitlist?feature=plan_pro"; got != want {
 		failf(t, "/pricing: the plan buttons are %q, want %q", got, want)
 	}
 
-	if p.has(`main a.mt-auto[href^="/waitlist?feature=plan_"]`) || p.has(`main a[href^="/app/billing/checkout"]`) {
+	if p.has(`main .plan > a[href^="/waitlist?feature=plan_"]`) || p.has(`main a[href^="/app/billing/checkout"]`) {
 		failf(t, "/pricing: a card for a paid plan is still offered although none can be bought")
 	}
 
@@ -416,7 +416,7 @@ func TestComingSoon(t *testing.T) {
 	p.shot("coming soon: /pricing at 1280")
 
 	for feature, c := range map[string][2]string{
-		"signin":   {`main a.mt-auto[href="/waitlist?feature=signin"]`, "Sign-in is coming soon"},
+		"signin":   {`main .plan > a[href="/waitlist?feature=signin"]`, "Sign-in is coming soon"},
 		"plan_pro": {`main #paid-soon a[href="/waitlist?feature=plan_pro"]`, "The Pro plan is coming soon"},
 	} {
 		p.goTo("/pricing")
@@ -558,13 +558,13 @@ func TestComingSoon(t *testing.T) {
 	wordingSweep(t, m, "390, coming soon", soonPages, names)
 
 	// A phone's first screen holds the status chips, the answer and the
-	// search, and the board starts within the second. The alerts form
-	// follows the board.
+	// search, and the board starts within the second, under the wall of
+	// lights. The alerts form follows the board.
 	m.see("/ at 390px", m.goTo("/"), 200, "")
 
 	phoneFold := m.num(`innerHeight`)
 	for name, sel := range map[string]string{
-		"the status chips": "ul.hero-chips", "the live answer": "#live .font-head", "the search box": "#provider-search",
+		"the status chips": "ul.hero-chips", "the live answer": "#live .verdict b", "the search box": "#provider-search",
 		"Check status": `form[role="search"] button[type="submit"]`,
 	} {
 		got := m.bottom(sel)
@@ -575,8 +575,8 @@ func TestComingSoon(t *testing.T) {
 		t.Logf("/ at 390, coming soon: %s ends at %vpx of %vpx", name, got, phoneFold)
 	}
 
-	if got := m.top("#board h2"); got < 0 || got > 1250 {
-		failf(t, "/ at 390: \"What has a problem right now\" starts at %vpx, want within 1250px", got)
+	if got := m.top("#board h2"); got < 0 || got > 1700 {
+		failf(t, "/ at 390: \"What has a problem right now\" starts at %vpx, want within 1700px", got)
 	}
 
 	// The answer is as high as the form it replaces, on a phone too: what

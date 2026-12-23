@@ -43,23 +43,23 @@ func TestMobile(t *testing.T) {
 		p.clean(path + " at 390px")
 	}
 
-	// --- the menu ---
+	// --- the bar at the bottom, and what is under "More" ---
 	p.goTo("/")
 
 	if p.is(`getComputedStyle(document.querySelector('nav[aria-label="Main"]')).display !== "none"`) {
 		failf(t, "/ at 390px: the desktop menu is still showing")
 	}
 
-	if !p.is(`getComputedStyle(document.querySelector("details.mobile-nav")).display !== "none" && !document.querySelector("details.mobile-nav").open`) {
-		fatalf(t, "/ at 390px: no closed \"Menu\" control")
+	if !p.is(`getComputedStyle(document.querySelector("nav.bar details.more")).display !== "none" && !document.querySelector("nav.bar details.more").open`) {
+		fatalf(t, "/ at 390px: no closed \"More\" control in the bar")
 	}
 
-	p.run("tap Menu", waitFor, chromedp.Tap(chromedp.CSS("details.mobile-nav summary")))
+	p.run("tap More", waitFor, chromedp.Tap(chromedp.CSS("nav.bar details.more summary")))
 	p.until("/ at 390px, Menu: opens and shows its links",
-		`document.querySelector("details.mobile-nav").open && document.querySelector('nav[aria-label="Main, mobile"] a[href="/tools"]').getBoundingClientRect().height >= 44`)
+		`document.querySelector("nav.bar details.more").open && document.querySelector('nav[aria-label="Main, mobile"] a[href="/tools"]').getBoundingClientRect().height >= 44`)
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main, mobile"] a')].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join("|")`),
-		"Status=/|Tools=/tools|Incidents=/incidents|Map=/map|Drift=/drift|Reports=/reports/"+s.month+"|API=/docs/api|Pricing=/pricing|Get alerts=/alerts|Sign in=/signin"; got != want {
+		"Status=/|Tools=/tools|Incidents=/incidents|Map=/map|Drift=/drift|Reports=/reports/"+s.month+"|API=/docs/api|Pricing=/pricing|Sign in=/signin"; got != want {
 		failf(t, "/ at 390px, Menu: the links are %q, want %q", got, want)
 	}
 

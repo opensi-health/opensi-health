@@ -19,8 +19,8 @@ func TestTheOfficialPageButtonHoldsNoSentence(t *testing.T) {
 			t.Errorf("/status/%s has a sentence in a button", slug)
 		}
 
-		mustHave(t, slug, body, `class="tap no-underline">`+v.Def.OfficialLink()+" →</a>")
+		mustHave(t, slug, body, `class="go wraps">`+v.Def.OfficialLink()+" →</a>")
 	}
 
-	mustHave(t, "its own page", do(t, w.status, in{path: map[string]string{"slug": "openai"}}).body, `class="btn-ghost">Official status page</a>`)
+	mustHave(t, "its own page", do(t, w.status, in{path: map[string]string{"slug": "openai"}}).body, `class="btn2">Official status page</a>`)
 }

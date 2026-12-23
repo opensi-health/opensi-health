@@ -1,8 +1,9 @@
 {{/* The logo, once for every page: the site, the dashboard and the sign-in
-     pages all draw it from here. "logo-mark" is the picture alone, "logo" adds the
-     name. The mark takes the colour of the text beside it, so the logo is
-     always one colour and never the colour of a status, and it never moves: it
-     must not read as a live reading. The picture of a browser tab is
+     pages all draw it from here, inside a link home. "logo-mark" is the
+     picture alone, "logo" adds the name. The mark takes the colour of the text
+     beside it, so the logo is always one colour and never the colour of a
+     status, and it never moves: it must not read as a live reading. Its name is
+     styled by .brand in look.css and dash.css. The picture of a browser tab is
      web/static/favicon.svg. */}}
 {{define "logo-mark"}}<svg class="logo-mark" viewBox="0 0 22 19" width="22" height="19" fill="currentColor" aria-hidden="true"><rect width="4" height="13" rx="1"/><rect x="6" width="4" height="13" rx="1"/><rect x="12" y="6" width="4" height="13" rx="1"/><rect x="18" width="4" height="13" rx="1"/></svg>{{end}}
 {{define "logo"}}{{template "logo-mark"}}<b>OpenSI <span>Health</span></b>{{end}}

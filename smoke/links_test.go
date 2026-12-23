@@ -229,7 +229,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	name := func(sel string) string { return p.str(`document.querySelector(` + q(sel) + `).textContent.trim()`) }
 
 	p.goTo("/")
-	card := name(`#status a[href^="/status/"] span`)
+	card := name(`#status a[href^="/status/"]`)
 	follow("/", "provider card", `#status a[href^="/status/"]`, card)
 	follow("/", "link All Super Intelligence services", `#status a[href="/tools"]`, "Every Super Intelligence service")
 	follow("/", "link Full ranking", `#fastest a[href="/fastest-llm-api"]`, "Fastest LLM API")
@@ -245,8 +245,8 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	follow(st, "button Alert me", `main a.btn[href^="/signin?next=%2Fapp%2Falerts%3Fservice%3D"]`, "Get alerts for ")
 	follow(st, "model row", `table a[href^="`+st+`/"]`, "")
 	follow(st, "link Is it down right now", `a[href="/is-`+s.slug+`-down"]`, "down right now?")
-	follow(st, "chip to another status", `main a.chip[href^="/status/"]`, "")
-	follow(st, "chip to a comparison", `main a.chip[href^="/compare/`+s.slug+`-vs-"]`, " vs ")
+	follow(st, "chip to another status", `main a.tab[href^="/status/"]`, "")
+	follow(st, "chip to a comparison", `main a.tab[href^="/compare/`+s.slug+`-vs-"]`, " vs ")
 	follow(st, "link Latest reliability report", `main a[href^="/reports/"]`, "Super Intelligence reliability")
 
 	p.goTo(st)
@@ -255,7 +255,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 		failf(t, "%s: \"See the failed checks\" points at #failures, which is not on the page", st)
 	}
 
-	if off := p.str(`(document.querySelector('main a.btn-ghost[rel~="nofollow"]') || {href: ""}).href`); off != "" && !strings.HasPrefix(off, "https://") {
+	if off := p.str(`(document.querySelector('main a.btn2[rel~="nofollow"]') || {href: ""}).href`); off != "" && !strings.HasPrefix(off, "https://") {
 		failf(t, "%s: the official status page link is %q, want an https address", st, off)
 	}
 
@@ -267,7 +267,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	down := "/is-" + s.slug + "-down"
 	follow(down, "link Turn on alerts", `main ol a[href^="/signin?next=%2Fapp%2Falerts%3Fservice%3D"]`, "Get alerts for ")
 	follow(down, "link Full status and history", `main a[href="`+st+`"]`, "")
-	follow(down, "chip Is another service down", `main a.chip[href^="/is-"]`, "down right now?")
+	follow(down, "chip Is another service down", `main a.tab[href^="/is-"]`, "down right now?")
 	follow(down, "link All Super Intelligence services", `main a[href="/tools"]`, "Every Super Intelligence service")
 
 	// Incidents.

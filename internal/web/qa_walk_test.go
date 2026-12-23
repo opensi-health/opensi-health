@@ -1,8 +1,6 @@
 package web
 
 import (
-	"os"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -26,7 +24,7 @@ func TestModelFiguresAreNamedForTheModelCalls(t *testing.T) {
 
 		found = true
 		body := page(t, w, "/status/"+v.Def.Slug)
-		models := meta(body, `(?s)(<h2 class="h2">Models we probe</h2>.*?</table>)`)
+		models := meta(body, `(?s)(<h2>Models we probe</h2>.*?</table>)`)
 
 		if !strings.Contains(models, "Uptime · 24h") || strings.Contains(models, reachTitle) {
 			t.Errorf("%s: the model rows are not labelled Uptime: %q", v.Def.Slug, visible(models))
@@ -39,7 +37,7 @@ func TestModelFiguresAreNamedForTheModelCalls(t *testing.T) {
 			t.Errorf("%s/%s: a model figure is labelled %q", v.Def.Slug, m.Slug, reachTitle)
 		}
 
-		if strip := meta(mp, `(?s)(<h2 class="h2">[^<]* of [a-z ]+</h2>.*?role="img" aria-label="[^"]*")`); strip != "" && (!strings.Contains(strip, " of uptime</h2>") || !strings.Contains(strip, `aria-label="Uptime, day by day`)) {
+		if strip := meta(mp, `(?s)(<h2>[^<]* of [a-z ]+</h2>.*?role="img" aria-label="[^"]*")`); strip != "" && (!strings.Contains(strip, " of uptime</h2>") || !strings.Contains(strip, `aria-label="Uptime, day by day`)) {
 			t.Errorf("%s/%s: the day strip's heading and text disagree: %q", v.Def.Slug, m.Slug, strip)
 		}
 	}
@@ -90,19 +88,20 @@ func TestReportTableStacksOnAPhone(t *testing.T) {
 	months := w.Reports.Months(w.Engine.Snapshot().Public(), now)
 
 	body := page(t, w, "/reports/"+months[0])
-	table := meta(body, `(?s)(<table class="table table-stack">.*?</table>)`)
+	table := meta(body, `(?s)(<table class="table fold">.*?</table>)`)
 
 	if table == "" {
-		t.Fatal("the report's table is not a table-stack table")
+		t.Fatal("the report's table is not a table that folds")
 	}
 
-	for _, label := range []string{"Service", "Category", "Source", "Incidents", "Time in incident", "Worst day"} {
-		if !strings.Contains(table, `data-label="`+label+`"`) {
+	for _, label := range []string{"Category", "Source", "Incidents", "Time in incident", "Worst day"} {
+		if !strings.Contains(table, `data-l="`+label+`"`) {
 			t.Errorf("no cell is labelled %q", label)
 		}
 	}
 
-	if cells, labelled := strings.Count(table, "<td"), strings.Count(table, "<td data-label="); cells != labelled {
+	// The first cell of a row is the service's name, which needs no label.
+	if cells, labelled := strings.Count(table, "<td")-strings.Count(table, "<td><a href="), strings.Count(table, "<td data-l="); cells != labelled || labelled == 0 {
 		t.Errorf("%d of %d cells have no label", cells-labelled, cells)
 	}
 }
@@ -120,7 +119,7 @@ func TestReportMonthPickerNeedsTwoMonths(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		return strings.Contains(b.String(), `class="chip"`)
+		return strings.Contains(b.String(), `class="tab"`)
 	}
 
 	if len(months) < 2 {
@@ -156,22 +155,16 @@ func TestReportUptimeCellSaysWhyItIsEmpty(t *testing.T) {
 
 	// On a phone, where the tooltip cannot be read, the cell says it in
 	// words; on a wider screen it is the dash with its tooltip.
-	if got := cell(ReportRow{Slug: "anthropic", Called: true}); !strings.Contains(got, `<span class="on-stack font-body text-sub">Too few calls</span>`) ||
-		!strings.Contains(got, `class="off-stack tip`) {
+	if got := cell(ReportRow{Slug: "anthropic", Called: true}); !strings.Contains(got, `<span class="on-stack">Too few calls</span>`) ||
+		!strings.Contains(got, `class="off-stack" data-tip="`) {
 		t.Errorf("a provider we call with too few calls has no words for a phone: %q", got)
 	}
 
-	css, err := os.ReadFile("../../web/static/app.css")
-	if err != nil {
-		t.Fatal(err)
+	if css := lookCSS(t); !strings.Contains(css, "@media (max-width: 759px) { .on-stack { display: inline; } .off-stack { display: none; }") || !strings.Contains(css, " .on-stack { display: none; }") {
+		t.Error("look.css does not swap the dash for the words on a phone")
 	}
 
-	if !regexp.MustCompile(`@media \(max-width:\s?640px\)\{[^@]*\.table-stack \.off-stack\{display:none\}[^@]*\.table-stack \.on-stack\{display:inline\}`).Match(css) ||
-		!strings.Contains(string(css), ".table-stack .on-stack{display:none}") {
-		t.Error("app.css does not swap the dash for the words on a phone")
-	}
-
-	if got := cell(ReportRow{Slug: "cursor"}); !strings.Contains(got, "No uptime figure of ours") || strings.Contains(got, "Not enough calls") {
+	if got := cell(ReportRow{Slug: "cursor"}); !strings.Contains(got, "No uptime figure of ours") || strings.Contains(got, "Not enough calls") || strings.Contains(got, "Too few calls") {
 		t.Errorf("a provider we do not call: %q", got)
 	}
 

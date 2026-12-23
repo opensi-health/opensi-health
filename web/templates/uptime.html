@@ -1,76 +1,69 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$row := $d.Row}}{{$l := $d.Links}}
-<main class="wrap page-stack">
-{{template "crumbs" .Crumbs}}
+<div class="wrap mid stack page">
+{{template "look-crumbs" .Crumbs}}
 
-<section class="flex flex-col gap-3">
 {{/* A month of checks that the API server answers is not uptime: with
      .Reach the page names it for what it is (reachOnly). */}}
 {{$t := "Uptime"}}{{if $d.Reach}}{{$t = reachTitle}}{{end}}
-<span class="eyebrow">{{if $d.Reach}}Monthly API endpoint report{{else}}Monthly uptime report{{end}}</span>
-<h1 class="h1">{{$v.Def.Name}} {{if $d.Reach}}API endpoint checks{{else}}uptime{{end}}, {{$d.Label}}</h1>
-<p class="lead">{{if $d.Reach}}The {{$v.Def.Name}} API server{{else}}{{$v.Def.Name}}{{end}} answered {{pct $row.Uptime}} of our checks in {{$d.Label}}, over {{daySpan $row.Days}} with data{{if $row.Incidents}}, with {{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}{{else}}, with no incident{{end}}. {{if $d.Reach}}{{reachNote}} {{end}}{{if not $d.R.Complete}}This month is still in progress. {{end}}{{with $row.WatchedFrom}}{{.}}. {{end}}{{with $row.OpenSince}}{{.}}. {{end}}{{with $row.LongRunning}}{{.}}. {{end}}{{$d.Closing}} {{template "sample" $d.R.Sample}}</p>
-{{if gt (len $d.Months) 1}}<div class="flex flex-wrap gap-2">{{range $d.Months}}<a href="{{.URL}}" class="chip" {{if .On}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
+<div class="stack lg">
+<section class="stack">
+<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div><span class="small">{{if $d.Reach}}Monthly API endpoint report{{else}}Monthly uptime report{{end}}</span>
+<h1>{{$v.Def.Name}} {{if $d.Reach}}API endpoint checks{{else}}uptime{{end}}, {{$d.Label}}</h1></div></div>
+<p class="lead">{{if $d.Reach}}The {{$v.Def.Name}} API server{{else}}{{$v.Def.Name}}{{end}} answered {{pct $row.Uptime}} of our checks in {{$d.Label}}, over {{daySpan $row.Days}} with data{{if $row.Incidents}}, with {{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}{{else}}, with no incident{{end}}. {{if $d.Reach}}{{reachNote}} {{end}}{{if not $d.R.Complete}}This month is still in progress. {{end}}{{with $row.WatchedFrom}}{{.}}. {{end}}{{with $row.OpenSince}}{{.}}. {{end}}{{with $row.LongRunning}}{{.}}. {{end}}{{$d.Closing}} {{template "look-sample" $d.R.Sample}}</p>
+{{if gt (len $d.Months) 1}}<div class="line tight">{{range $d.Months}}<a href="{{.URL}}" class="tab" {{if .On}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
 </section>
 
-<section aria-label="Key numbers" class="cols-tiles grid gap-4">
-<div class="tile"><span class="text-meta text-sub">{{$t}} · {{$d.Label}}</span><span class="font-mono text-3xl">{{pct $row.Uptime}}</span></div>
-<div class="tile"><span class="text-meta text-sub">{{if $d.Reach}}Checked{{else}}Measured{{end}}</span><span class="font-mono text-3xl">{{daySpan $row.Days}}</span></div>
-{{if $row.Incidents}}<div class="tile"><span class="text-meta text-sub">Recorded{{if $row.Timed}} · {{human $row.Downtime}} affected{{end}}{{with $row.OpenSince}} · {{.}}{{end}}</span><span class="font-mono text-3xl">{{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}</span></div>{{else}}<div class="tile"><span class="text-meta text-sub">Recorded</span><span class="font-mono text-3xl">No incidents</span></div>{{end}}
-{{if $row.WorstDay}}<div class="tile"><span class="text-meta text-sub">Worst day{{with $row.WorstWhat}} · {{.}}{{end}}</span><span class="font-mono text-3xl">{{$row.WorstDay}}</span></div>{{end}}
-</section>
+<section aria-label="Key numbers"><dl class="facts">
+<div><dt>{{$t}} · {{$d.Label}}</dt><dd>{{pct $row.Uptime}}</dd></div>
+<div><dt>{{if $d.Reach}}Checked{{else}}Measured{{end}}</dt><dd>{{daySpan $row.Days}}</dd></div>
+{{if $row.Incidents}}<div><dt>Recorded{{if $row.Timed}} · {{human $row.Downtime}} affected{{end}}{{with $row.OpenSince}} · {{.}}{{end}}</dt><dd>{{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}</dd></div>{{else}}<div><dt>Recorded</dt><dd>No incidents</dd></div>{{end}}
+{{if $row.WorstDay}}<div><dt>Worst day{{with $row.WorstWhat}} · {{.}}{{end}}</dt><dd>{{$row.WorstDay}}</dd></div>{{end}}
+</dl></section>
+</div>
 
 {{if $d.Days}}
 {{$n := len $d.Days}}
-<section class="frame gap-4.5">
-<div class="flex flex-wrap items-center justify-between gap-3">
-<h2 class="h2">Day by day</h2>
-<div class="flex flex-wrap gap-4 text-meta text-sub">
-<span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-bar bg-ok-bar"></span>Operational</span>
-<span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-bar bg-degraded-bar"></span>Degraded</span>
-<span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-bar bg-partial-bar"></span>Partial outage</span>
-<span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-bar bg-major-bar"></span>Major outage</span>
+<section class="stack">
+<div class="between"><h2>Day by day</h2>{{template "look-key"}}</div>
+<div class="{{if lt $n 14}}few-days{{end}}">
+<span class="strip big" role="img" aria-label="{{$t}}, day by day, over {{daySpan $n}} of {{$d.Label}}">{{range $d.Days}}<i class="{{sk .Status}}" data-day="{{.Date.Format "2006-01-02"}}" data-tip="{{.Tip}}"></i>{{end}}</span>
+<div class="axis"><span>{{(index $d.Days 0).Date | date}}</span>{{if gt $n 1}}<span>{{(index $d.Days (add $n -1)).Date | date}}</span>{{end}}</div>
 </div>
-</div>
-<div class="flex flex-col gap-3{{if lt $n 14}} max-w-col-sm{{end}}">
-<div class="flex h-10 items-stretch gap-0.75" role="img" aria-label="{{$t}}, day by day, over {{daySpan $n}} of {{$d.Label}}">
-{{range $i, $day := $d.Days}}<span data-day="{{$day.Date.Format "2006-01-02"}}" data-tip="{{$day.Tip}}" class="tip {{tipSide $i $n}} flex-1 rounded-bar bar-{{$day.Status.Slug}}"></span>{{end}}
-</div>
-<div class="flex justify-between text-meta text-sub"><span>{{(index $d.Days 0).Date | date}}</span>{{if gt $n 1}}<span>{{(index $d.Days (add $n -1)).Date | date}}</span>{{end}}</div>
-</div>
+<details class="days-list"><summary>See the days as a list {{icon "down"}}</summary><ul>{{range $d.Days}}<li><span>{{.Tip}}</span>{{glyph .Status}}</li>{{end}}</ul></details>
 </section>
 {{else}}
-<p class="m-0 text-body text-sub">Day-by-day bars are kept for 90 days. The figures above are from the report stored when the month ended.</p>
+<p class="fine">Day-by-day bars are kept for 90 days. The figures above are from the report stored when the month ended.</p>
 {{end}}
 
 {{if $d.Low}}
-<section class="frame gap-3">
-<h2 class="h2">Days with a problem</h2>
-<div class="table-wrap"><table class="table">
-<thead><tr><th scope="col">Day</th><th scope="col">Status</th><th scope="col" class="!text-right">{{if $d.Reach}}Answered{{else}}Uptime{{end}}</th></tr></thead>
+<section class="stack">
+<h2>Days with a problem</h2>
+<div class="card scroll-x"><table class="table">
+<thead><tr><th scope="col">Day</th><th scope="col">Status</th><th scope="col" class="r">{{if $d.Reach}}Answered{{else}}Uptime{{end}}</th></tr></thead>
 <tbody>
 {{range $d.Low}}
-<tr><td>{{date .Date}}</td><td>{{template "pill" .Status}}</td><td class="num">{{if .Few}}{{.Failed}} of {{.Checks}} checks failed{{else}}{{pct .Uptime}}{{end}}</td></tr>
+<tr><td>{{date .Date}}</td><td>{{template "st" .Status}}</td><td class="r">{{if .Few}}{{.Failed}} of {{.Checks}} checks failed{{else}}{{pct .Uptime}}{{end}}</td></tr>
 {{end}}
 </tbody></table></div>
 </section>
 {{end}}
 
 {{if $d.Incidents}}
-<section class="frame gap-1.5">
-<h2 class="h2 mb-2">Incidents in {{$d.Label}}</h2>
-{{range $d.Incidents}}{{template "incident-row" dict "I" . "Now" $.Now}}{{end}}
+<section class="stack">
+<h2>Incidents in {{$d.Label}}</h2>
+<ul class="rows lined">{{range $d.Incidents}}<li>{{template "row-inc" dict "I" . "Now" $.Now "Service" false}}</li>{{end}}</ul>
 </section>
 {{end}}
 
-<section class="flex flex-col gap-3">
-<p class="m-0 text-meta text-sub">{{if $d.Reach}}The figure is the mean of each day’s share of our checks that the API server answered, on the days we have data for. {{reachNote}}{{else}}Uptime is the mean of each day’s success rate on the days we have data for, the same figure as in the monthly report.{{end}} Generated {{stamp $d.R.Generated}}. Free to cite with a link.</p>
-<div class="flex flex-wrap gap-2.5">
-<a href="/status/{{$v.Def.Slug}}" class="chip">{{$v.Def.Name}} status</a>
-{{if $l.Outages}}<a href="{{$l.Outages}}" class="chip">{{$v.Def.Name}} outage history</a>{{end}}
-{{if $l.Latency}}<a href="{{$l.Latency}}" class="chip">{{$v.Def.Name}} latency and performance</a>{{end}}
-<a href="{{$d.ReportURL}}" class="tap px-2 text-body no-underline">Every service in {{$d.Label}} →</a>
+<section class="stack">
+<p class="fine">{{if $d.Reach}}The figure is the mean of each day’s share of our checks that the API server answered, on the days we have data for. {{reachNote}}{{else}}Uptime is the mean of each day’s success rate on the days we have data for, the same figure as in the monthly report.{{end}} Generated {{stamp $d.R.Generated}}. Free to cite with a link.</p>
+<div class="line tight">
+<a href="/status/{{$v.Def.Slug}}" class="tab">{{$v.Def.Name}} status</a>
+{{if $l.Outages}}<a href="{{$l.Outages}}" class="tab">{{$v.Def.Name}} outage history</a>{{end}}
+{{if $l.Latency}}<a href="{{$l.Latency}}" class="tab">{{$v.Def.Name}} latency and performance</a>{{end}}
+<a href="{{$d.ReportURL}}" class="go">Every service in {{$d.Label}} →</a>
 </div>
 </section>
-</main>
+</div>
 {{end}}

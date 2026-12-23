@@ -1,6 +1,7 @@
 package web
 
 import (
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -9,9 +10,9 @@ import (
 	"github.com/opensi-health/opensi-health/internal/engine"
 )
 
-// The whole directory is one section per category: a few tiles of each and a
-// link to the rest. It stays a page of bounded length however many services
-// the catalog has.
+// The whole directory is one section per category with every service of it, so
+// that the filter finds each one with no request. A long section is folded to
+// its first eight by a checkbox and the stylesheet, with no script.
 func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
@@ -23,7 +24,7 @@ func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
 
 	body := do(t, w.tools, in{}).body
 	live := section(body, `id="live"`)
-	more := 0
+	folded := 0
 
 	for _, c := range catalog.Categories {
 		n := inCat[c]
@@ -43,28 +44,38 @@ func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
 			continue
 		}
 
-		if got, want := strings.Count(group, `class="service-row`), min(n, groupShown); got != want {
-			t.Errorf("%s shows %d tiles, want %d", c, got, want)
+		if got := strings.Count(group, `class="row svc"`); got != n {
+			t.Errorf("%s shows %d rows, want all %d", c, got, n)
 		}
 
-		link := `href="/tools/` + string(c) + `"`
-		if n > groupShown {
-			more++
+		// The rest of a long one is one press away, and the press says how
+		// many there are.
+		if !strings.Contains(group, `<input type="checkbox" id="all-`+string(c)+`">Show all `+strconv.Itoa(n)+"<") {
+			t.Errorf("%s has no way to show all %d", c, n)
+		}
 
-			if !strings.Contains(group, link) || !strings.Contains(group, "See all "+strconv.Itoa(n)+" ") {
-				t.Errorf("%s has %d services and no link to all of them", c, n)
-			}
-		} else if strings.Contains(group, "See all") {
-			t.Errorf("%s shows every service and still links to see all", c)
+		if !strings.Contains(body, `href="/tools/`+string(c)+`"`) {
+			t.Errorf("%s has no link to its own page", c)
+		}
+
+		if n > 8 {
+			folded++
 		}
 	}
 
-	if more == 0 {
-		t.Fatal("no category is longer than a section shows: the test proves nothing")
+	if folded == 0 {
+		t.Fatal("no category is longer than a section shows at first: the test proves nothing")
 	}
 
-	if got := strings.Count(live, `class="service-row`); got >= len(listed(s)) {
-		t.Errorf("the directory shows %d tiles of %d: every one, not a few of each", got, len(listed(s)))
+	css, err := os.ReadFile("../../web/static/look.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, rule := range []string{".group:has(.view > :nth-child(9)) .all { display: inline-flex;", ".dir:not(.hit) .group:not(:has(.all :checked)) .view > li:nth-child(n+9) { display: none; }"} {
+		if !strings.Contains(string(css), rule) {
+			t.Errorf("the stylesheet does not fold a long section: no %q", rule)
+		}
 	}
 }
 
@@ -108,7 +119,7 @@ func TestACategoryIsCutIntoPages(t *testing.T) {
 		live := section(res.body, `id="live"`)
 		want := min(perPage, inCat[long]-(page-1)*perPage)
 
-		if got := strings.Count(live, `class="service-row`); got != want {
+		if got := strings.Count(live, `class="row svc"`); got != want {
 			t.Errorf("page %d has %d tiles, want %d", page, got, want)
 		}
 

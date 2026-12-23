@@ -151,7 +151,7 @@ func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 		fold := p.num(`innerHeight`)
 
 		for name, sel := range map[string]string{
-			"the live answer":   "#live .font-head",
+			"the live answer":   "#live .verdict b",
 			"the search box":    "#provider-search",
 			"Check status":      `form[role="search"] button[type="submit"]`,
 			"Report a problem":  `a[href="#report"]`,
@@ -168,7 +168,7 @@ func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 
 		// The three chips answer the headline's three names, each with its
 		// status, before anything else is asked of the visitor.
-		chips := p.str(`[...document.querySelectorAll("ul.hero-chips a.hero-chip")].map(a => a.innerText.replace(/\s+/g, " ").trim()).join("|")`)
+		chips := p.str(`[...document.querySelectorAll("ul.hero-chips a")].map(a => a.innerText.replace(/\s+/g, " ").trim()).join("|")`)
 		if !heroChips.MatchString(chips) {
 			failf(t, "/ at %s: the status chips read %q, want ChatGPT, Claude and Cursor, each with its status in words", vp, chips)
 		}
@@ -181,7 +181,7 @@ func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 		}
 
 		// The owner's words are all still there, in their order.
-		hero := unbroken(p.text("section.hero"))
+		hero := unbroken(p.text("main"))
 		at := -1
 
 		for _, want := range []string{"Is ChatGPT, Claude or Cursor down?", "Every status in one place.", "See in one look which Super Intelligence providers you use have a problem, and what it is.", "Hear when a provider has trouble."} {
@@ -212,10 +212,12 @@ func TestUXSignedInHeaderFitsAPhone(t *testing.T) {
 		}
 
 		// On a phone the account's links are in the menu.
-		sels := []string{`header .site-actions a[href="/app"]`, `header .site-actions form[action="/signout"] button`}
+		sels := []string{`header a.btn[href="/app"]`, `header form[action="/signout"] button`}
 		if vp == "390" {
-			p.str(`(document.querySelector("header details.mobile-nav").open = true, "ok")`)
-			sels = []string{`header .mobile-nav a[href="/app"]`, `header .mobile-nav form[action="/signout"] button`}
+			p.str(`(document.querySelector("nav.bar details.more").open = true, "ok")`)
+			sels = []string{`nav.bar a[href="/app"]`, `nav.bar form[action="/signout"] button`}
+		} else {
+			p.str(`(document.querySelector("header details.more").open = true, "ok")`)
 		}
 
 		for _, sel := range sels {

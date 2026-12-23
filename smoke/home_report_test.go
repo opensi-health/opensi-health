@@ -69,7 +69,7 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	ask := func(slug string) string { return "#report-ask-" + slug }
 	card := func(slug string) string { return "#report-card-" + slug }
-	pill := func(wrap string) string { return wrap + ` .pill-ok[role="status"]` }
+	pill := func(wrap string) string { return wrap + ` .pill.ok[role="status"]` }
 
 	// swapped waits for the thanks pill in place of a control's form, and
 	// checks that it came by an HTMX POST with no page load.
@@ -121,7 +121,7 @@ func TestHomeReportAProblem(t *testing.T) {
 		return p.str(`getComputedStyle(document.querySelector(` + q(sel) + `)).backgroundColor`)
 	}
 
-	if got, quiet := filled(hero), filled(search); got != "rgba(0, 0, 0, 0)" || quiet != "rgba(0, 0, 0, 0)" {
+	if got, quiet, full := filled(hero), filled(search), filled("header .btn"); got != quiet || got == full {
 		failf(t, "/ hero: \"Report a problem\" is %s and \"Check status\" is %s; want both outlines", got, quiet)
 	}
 
@@ -198,7 +198,7 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	// The control is beside the card's link, inside the card's box.
 	if !c.is(`(function(){ var b = document.querySelector(` + q(card(onCard)+" button") + `), a = document.querySelector(` + q(link) + `);
-		var r = b.getBoundingClientRect(), k = a.getBoundingClientRect();
+		var r = b.getBoundingClientRect(), k = a.closest(".tile").getBoundingClientRect();
 		return !a.contains(b) && r.left >= k.left && r.right <= k.right && r.top >= k.top && r.bottom <= k.bottom; })()`) {
 		failf(t, "%s: the control is inside the link, or outside the card", where)
 	}
@@ -213,7 +213,7 @@ func TestHomeReportAProblem(t *testing.T) {
 	swapped(c, where, card(onCard), onCard, born, "/")
 	c.shot("provider card after a click")
 
-	if !c.is(`(function(){ var r = document.querySelector(` + q(card(onCard)+" [data-report]") + `).getBoundingClientRect(), k = document.querySelector(` + q(link) + `).getBoundingClientRect();
+	if !c.is(`(function(){ var r = document.querySelector(` + q(card(onCard)+" [data-report]") + `).getBoundingClientRect(), k = document.querySelector(` + q(link) + `).closest(".tile").getBoundingClientRect();
 		return r.left >= k.left && r.right <= k.right - 8 && r.bottom <= k.bottom; })()`) {
 		failf(t, "%s: the thanks pill and its Undo do not fit inside the card", where)
 	}
@@ -341,7 +341,7 @@ func TestHomeReportAProblem(t *testing.T) {
 	swapped(m, where, card(onPhone), onPhone, born, "/#report")
 	m.shot("provider card 390 after a tap")
 
-	if !m.is(`(function(){ var r = document.querySelector(` + q(pill(card(onPhone))) + `).getBoundingClientRect(), k = document.querySelector('#status a[href="/status/` + onPhone + `"]').getBoundingClientRect();
+	if !m.is(`(function(){ var r = document.querySelector(` + q(pill(card(onPhone))) + `).getBoundingClientRect(), k = document.querySelector('#status a[href="/status/` + onPhone + `"]').closest(".tile").getBoundingClientRect();
 		return r.left >= k.left && r.right <= k.right - 8 && r.bottom <= k.bottom; })()`) {
 		failf(t, "%s: the thanks pill and its Undo do not fit inside the card", where)
 	}
