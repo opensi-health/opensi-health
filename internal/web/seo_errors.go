@@ -14,9 +14,9 @@ import (
 // status" and "{name} down" (Google Trends, 12 months, read 2026-10-08:
 // status 37, down 23, error 16). A person with an error in hand has two
 // questions: what does this code mean, and is it me or them. The page
-// answers the first from the HTTP standard and the second from the live
-// reading. It states nothing about a provider that is not a measurement or
-// the standard meaning of a status code.
+// answers the first from the provider's own documentation where we quote it
+// (ownErrors), else from the HTTP standard, and the second from the live
+// reading. It states nothing else about a provider.
 
 // ErrorCode is one row of the table of codes.
 type ErrorCode struct {
