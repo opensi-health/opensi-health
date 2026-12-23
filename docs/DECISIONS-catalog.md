@@ -314,3 +314,50 @@ monitor IDs are unchanged.
 | Heroku | A format of its own (`/api/v4/current-status`, green, yellow or red per system); not built this release. |
 | Oracle Cloud | No JSON summary found at `ocistatus.oraclecloud.com`. |
 | Fastly | The `www.fastlystatus.com` summary answered 403/404. |
+
+## 9. Added on 2026-12-22: a second batch
+
+134 services in `catalog/*_2.yaml`, each with its official status source only:
+no key, no model call, no website check. All of them were read on 2026-12-23
+through the site's own reader (`TestLiveCatalogSources`), and what it said was
+compared with the vendor's public status page. Three pages did not open to a
+program (Base44, Copy.ai, Glean); their sources state the page's state outright.
+A feed has no severity of its own: Paperspace read degraded and Confluent
+partial on a day their pages said major.
+
+| Choice | Why |
+|--------|-----|
+| A service belongs when (A) AI is what it sells, or (B) AI products run on it, or (C) assistants connect to it through the company's own connector. | OpenSI Health watches AI services and what they run on. |
+| Where a status host's `robots.txt` keeps crawlers out of `/api/`, the source is its feed at `/history.rss`. | The JSON summary is under `/api/` and the feed is not. A feed gives the state through its newest entry (section 2). |
+| A model maker we do not call is under Inference platforms, not LLM APIs. | An entry under LLM APIs is one we call: it needs a cheap and a flagship model. |
+
+Voyage AI, left out in section 8, is in this batch, read from the feed of
+`voyageai-status.statuspage.io`.
+
+### Choices made in review
+
+| Choice | Why |
+|--------|-----|
+| A source that is a whole platform (Crusoe, Nebius, Lambda Cloud, Paperspace, Temporal, Sentry, Mixpanel, New Relic, ngrok, HubSpot, PlanetScale) is marked `whole: true`. | One page covers many products and places. An incident in one of them is not all of the platform being down. |
+| Picsart is `picsart-api`, "Picsart API", and does not answer to names of the app. | Its status page covers the API and Enterprise, not the app. |
+| Workato says it covers the Americas data center only. | `status.workato.com` calls itself "Workato Americas". |
+| NVIDIA NGC does not answer to `nvidia-nim`, and says it covers NGC and NVIDIA Cloud Functions. | The page does not cover the hosted NIM API. |
+| Lambda's entry is called Lambda Cloud. | It is the name of the product the page covers. |
+| `kafka`, `elasticsearch`, `pip`, `lightning`, `pytorch-lightning`, `particle`, `reflection` and `fly` are not aliases. | Each is the name of a piece of software or an everyday word, not of the service watched. |
+| The finder keeps its own results on `finder/results` and offers ready services from a new `finder/found-` branch each time. | A branch that a person may edit is never written over, and the finder's state does not reach `main`. |
+| The finder leaves to a person: a title with only part of the name, a platform's page in a format without `whole`, and a name known only from OpenRouter's list. A name in `data/finder/declined.csv` is not looked up. | Each of these would be a guess, or has been decided already. |
+
+### In the batch, then left out
+
+| Service | Why |
+|---------|-----|
+| Docker | Its page counts an incident of its Sandboxes product that names no component, so narrowing to Docker Hub does not keep it out. |
+| PyPI | `status.python.org` covers all Python infrastructure, and a feed cannot be narrowed. |
+| Slack | Its feed read degraded from a notice while its page said "up and running". |
+| Elastic Cloud | Its feed's newest entry read as closed while the page listed two open incidents. |
+| Kilo Code | Its feed read operational while the page said maintenance. |
+| Dodo Payments, Vultr | Their feeds carry nothing that says an incident is over. |
+| Calendly | Its feed has moved to `calendlystatus.com`, which was not read. |
+
+Lambda, left out in section 8, is in this batch: `status.lambda.com` now
+answers.

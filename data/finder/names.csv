@@ -1,0 +1,595 @@
+name,domain,category,ai_test
+# Companies to look up: names and sites only. The status always comes from the company itself.
+# ai_test: A its product is AI, B AI products run on it, C assistants connect to it, empty: not settled, a person decides.
+11x,11x.ai,app,A
+1Password,1password.com,infra,
+Abridge,abridge.com,app,A
+Activepieces,activepieces.com,agents,A
+AdCreative.ai,adcreative.ai,app,A
+Adept,adept.ai,agents,A
+Adobe Firefly,adobe.com,media,
+Agenta,agenta.ai,agents,A
+AgentOps,agentops.ai,agents,A
+Agno,agno.com,agents,A
+Agora,agora.io,agents,
+AI/ML API,aimlapi.com,gateway,A
+AI21 Labs,ai21.com,inference,A
+Aider,aider.chat,coding,A
+AionLabs,aionlabs.ai,inference,A
+Air AI,air.ai,agents,A
+Airbyte,airbyte.com,agents,
+Airtable,airtable.com,app,C
+Airtop,airtop.ai,agents,A
+AIVA,aiva.ai,media,A
+Akamai,akamai.com,infra,B
+AkashML,akashml.com,inference,A
+Akiflow,akiflow.com,app,
+Akkio,akkio.com,app,A
+Aleph,aleph.im,inference,A
+Aleph Alpha,aleph-alpha.com,inference,A
+Algolia,algolia.com,agents,B
+Alibaba Cloud,alibabacloud.com,infra,B
+AlphaSense,alpha-sense.com,app,A
+Altered,altered.ai,media,A
+Amplitude,amplitude.com,agents,C
+Anchor Browser,anchorbrowser.io,agents,A
+Anyword,anyword.com,app,A
+Aporia,aporia.com,agents,A
+Appen,appen.com,agents,A
+Appwrite,appwrite.io,infra,B
+Aqua Voice,aquavoice.com,app,A
+Arc,arc.net,app,
+Arcads,arcads.ai,media,A
+Arcee AI,arcee.ai,inference,A
+Argil,argil.ai,media,A
+Argilla,argilla.io,agents,A
+Arthur,arthur.ai,agents,A
+Artisan,artisan.co,app,A
+Astronomer,astronomer.io,agents,
+Atlas Cloud,atlascloud.ai,inference,A
+Attio,attio.com,app,C
+Augment Code,augmentcode.com,coding,A
+Auphonic,auphonic.com,media,A
+Auth0,auth0.com,infra,B
+Avoma,avoma.com,app,A
+Backblaze,backblaze.com,infra,B
+Baidu AI Cloud,cloud.baidu.com,inference,A
+Bardeen,bardeen.ai,agents,A
+Beam AI,beam.ai,agents,A
+Beatoven,beatoven.ai,media,A
+Bitbucket,bitbucket.org,coding,B
+Bito,bito.ai,coding,A
+Black Forest Labs,bfl.ai,media,A
+Blackbox AI,blackbox.ai,coding,A
+Bluedot,bluedothq.com,app,
+Boomy,boomy.com,media,A
+Botpress,botpress.com,agents,A
+Brave Search API,brave.com,agents,A
+Bright Data,brightdata.com,agents,A
+Brisk Teaching,briskteaching.com,app,A
+Browser Use,browser-use.com,agents,A
+Bubble,bubble.io,coding,
+Builder.io,builder.io,coding,A
+Bunny,bunny.net,infra,
+Bytez,bytez.com,inference,A
+CapCut,capcut.com,media,A
+Captions,captions.ai,media,A
+Cekura,cekura.ai,agents,A
+Celeris,celeris.ai,inference,A
+Character.AI,character.ai,app,A
+Chatbase,chatbase.co,agents,A
+ChatPDF,chatpdf.com,app,A
+Circleback,circleback.ai,app,A
+CircleCI,circleci.com,coding,
+Cirrascale,cirrascale.com,inference,A
+Civitai,civitai.com,media,A
+Clarifai,clarifai.com,inference,A
+Clay,clay.com,app,
+Cleanvoice,cleanvoice.ai,media,A
+ClearML,clear.ml,agents,A
+ClickUp,clickup.com,app,C
+Cline,cline.bot,coding,A
+Clipdrop,clipdrop.co,media,A
+Clockwise,getclockwise.com,app,A
+CoCounsel,casetext.com,app,A
+Coda,coda.io,app,
+Codecov,codecov.io,coding,
+CodeGeeX,codegeex.cn,coding,A
+Codegen,codegen.com,coding,A
+Coder,coder.com,coding,
+CodeSandbox,codesandbox.io,coding,
+Cognigy,cognigy.com,agents,A
+Cognition,cognition.ai,coding,A
+Colossyan,colossyan.com,media,A
+Comet,comet.com,agents,A
+Common Room,commonroom.io,app,
+Consensus,consensus.app,app,A
+Contextual AI,contextual.ai,inference,A
+Continue,continue.dev,coding,A
+Coolify,coolify.io,infra,B
+Copyleaks,copyleaks.com,app,A
+CoreWeave,coreweave.com,inference,A
+Cosine,cosine.sh,coding,A
+Couchbase,couchbase.com,infra,B
+Coval,coval.dev,agents,A
+Create,createanything.com,coding,A
+Creatify,creatify.ai,media,A
+Crescendo,crescendo.ai,agents,A
+Cresta,cresta.com,agents,A
+CSM,csm.ai,media,A
+CustomGPT.ai,customgpt.ai,agents,A
+Dagster,dagster.io,agents,
+Databricks,databricks.com,inference,A
+Databutton,databutton.com,coding,A
+Datadog,datadoghq.com,agents,
+DataStax,datastax.com,infra,B
+Daytona,daytona.io,coding,A
+dbt,getdbt.com,agents,
+Decart,decart.ai,inference,A
+Decktopus,decktopus.com,app,A
+DeepInfra,deepinfra.com,inference,A
+DeepL,deepl.com,app,A
+DeepScribe,deepscribe.ai,app,A
+Deno Deploy,deno.com,infra,B
+Descope,descope.com,infra,B
+Devin,devin.ai,coding,A
+Dia,diabrowser.com,app,A
+Diffbot,diffbot.com,agents,A
+Dify,dify.ai,agents,A
+DocsBot,docsbot.ai,agents,A
+Domo AI,domoai.app,media,A
+Doppler,doppler.com,infra,
+Dremio,dremio.com,infra,
+Dubverse,dubverse.ai,media,A
+Duolingo,duolingo.com,app,
+Durable,durable.co,coding,A
+Dust,dust.tt,app,A
+Dzine,dzine.ai,media,A
+E2E Networks,e2enetworks.com,inference,A
+Eden AI,edenai.co,gateway,A
+Elai,elai.io,media,A
+Elicit,elicit.com,app,A
+Ellipsis,ellipsis.dev,coding,A
+Emergent,emergent.sh,coding,A
+Encord,encord.com,agents,A
+Encore,encore.cloud,infra,B
+Equals,equals.com,app,
+EvenUp,evenuplaw.com,app,A
+Expo,expo.dev,coding,
+Extend,extend.ai,agents,A
+Factory,factory.ai,coding,A
+Fastly,fastly.com,infra,B
+Featherless,featherless.ai,inference,A
+Fellow,fellow.ai,app,A
+Fiddler AI,fiddler.ai,agents,A
+Fin,fin.ai,agents,A
+Fish Audio,fish.audio,media,A
+Fivetran,fivetran.com,agents,
+Fliki,fliki.ai,media,A
+Flora,florafauna.ai,media,A
+Flowise,flowiseai.com,agents,A
+FluidStack,fluidstack.io,inference,A
+FlutterFlow,flutterflow.io,coding,
+Forethought,forethought.ai,agents,A
+Fotor,fotor.com,media,A
+Framer,framer.com,coding,
+Freed,getfreed.ai,app,A
+Freepik,freepik.com,media,A
+Fyxer,fyxer.com,app,A
+Galileo,galileo.ai,agents,A
+Gcore,gcore.com,inference,B
+Genmo,genmo.ai,media,A
+Genspark,genspark.ai,app,A
+getimg.ai,getimg.ai,media,A
+GitLab,gitlab.com,coding,B
+Gitpod,gitpod.io,coding,
+Glama,glama.ai,gateway,A
+GMI Cloud,gmicloud.ai,inference,A
+GPTZero,gptzero.me,app,A
+Grafana Cloud,grafana.com,agents,C
+Grain,grain.com,app,A
+Graphite,graphite.dev,coding,A
+Greptile,greptile.com,coding,A
+Gretel,gretel.ai,agents,A
+Griptape,griptape.ai,agents,A
+Guardrails AI,guardrailsai.com,agents,A
+Hailuo,hailuoai.video,media,A
+Haiper,haiper.ai,media,A
+Hamming,hamming.ai,agents,A
+Happy Scribe,happyscribe.com,media,A
+HashiCorp,hashicorp.com,infra,C
+Hasura,hasura.io,infra,
+Hathora,hathora.dev,agents,
+Hebbia,hebbia.com,app,A
+Heidi,heidihealth.com,app,A
+Heroku,heroku.com,infra,B
+Hetzner,hetzner.com,inference,B
+Honeycomb,honeycomb.io,agents,
+HoneyHive,honeyhive.ai,agents,A
+Hour One,hourone.ai,media,A
+Humata,humata.ai,app,A
+Hyperbolic,hyperbolic.ai,inference,A
+Hyperbrowser,hyperbrowser.ai,agents,A
+Hyperscience,hyperscience.ai,agents,A
+Hyperstack,hyperstack.cloud,inference,A
+Hypotenuse AI,hypotenuse.ai,app,A
+IBM Cloud,ibm.com,infra,B
+Imagine,imagine.art,media,A
+Inception,inceptionlabs.ai,inference,A
+Inceptron,inceptron.io,inference,A
+Induced,induced.ai,agents,A
+Infermatic,infermatic.ai,inference,A
+Infisical,infisical.com,infra,
+Inflection AI,inflection.ai,inference,A
+Inkeep,inkeep.com,agents,A
+Instabase,instabase.com,agents,A
+Instantly,instantly.ai,app,
+Intercom,intercom.com,app,C
+InVideo,invideo.io,media,A
+Inworld,inworld.ai,media,A
+Ionstream,ionstream.ai,inference,A
+Ironclad,ironcladapp.com,app,
+Jarvislabs,jarvislabs.ai,inference,A
+JetBrains,jetbrains.com,coding,A
+Julius,julius.ai,app,A
+Kaiber,kaiber.ai,media,A
+Kapa,kapa.ai,agents,A
+Kapwing,kapwing.com,media,
+Khanmigo,khanmigo.ai,app,A
+Kinde,kinde.com,infra,B
+Kiro,kiro.dev,coding,A
+Klap,klap.app,media,A
+Klavis,klavis.ai,agents,A
+Kling AI,klingai.com,media,A
+Kore.ai,kore.ai,agents,A
+Krea,krea.ai,media,A
+Krikey,krikey.ai,media,A
+Krisp,krisp.ai,app,A
+Krutrim,krutrim.com,inference,A
+Lakera,lakera.ai,agents,A
+LALAL.AI,lalal.ai,media,A
+Laminar,laminar.sh,agents,A
+LanceDB,lancedb.com,agents,A
+Landr,landr.com,media,
+Langdock,langdock.com,app,A
+Langflow,langflow.org,agents,A
+Langtrace,langtrace.ai,agents,A
+LaunchDarkly,launchdarkly.com,agents,C
+Lavender,lavender.ai,app,A
+Layer,layer.ai,media,A
+Legora,legora.com,app,A
+Leonardo.Ai,leonardo.ai,media,A
+Lepton AI,lepton.ai,inference,A
+Level AI,thelevel.ai,agents,A
+Lexica,lexica.art,media,A
+Lightpanda,lightpanda.io,agents,A
+Limitless,limitless.ai,app,A
+Lindy,lindy.ai,agents,A
+Liner,liner.com,app,A
+Linkup,linkup.so,agents,A
+Liquid AI,liquid.ai,inference,A
+Listnr,listnr.ai,media,A
+LiteLLM,litellm.ai,gateway,A
+LlamaIndex,llamaindex.ai,agents,A
+LlamaParse,cloud.llamaindex.ai,agents,A
+LMArena,lmarena.ai,app,A
+LMNT,lmnt.com,media,A
+Lokalise,lokalise.com,app,
+LOVO,lovo.ai,media,A
+LTX Studio,ltx.studio,media,A
+Lucid,lucid.co,app,
+Magic Patterns,magicpatterns.com,coding,A
+MagicSchool,magicschool.ai,app,A
+Magnific,magnific.ai,media,A
+Mancer,mancer.tech,inference,A
+Marblism,marblism.com,coding,A
+Marqo,marqo.ai,agents,A
+Martian,withmartian.com,gateway,A
+Massed Compute,massedcompute.com,inference,A
+Mastra,mastra.ai,agents,A
+Materialize,materialize.com,infra,
+Mathpix,mathpix.com,agents,A
+Maven AGI,mavenagi.com,agents,A
+MaxAI,maxai.co,app,A
+Maxim AI,getmaxim.ai,agents,A
+MeetGeek,meetgeek.ai,app,A
+Meilisearch,meilisearch.com,agents,B
+Mem0,mem0.ai,agents,A
+Merge,merge.dev,agents,
+Merlin,getmerlin.in,app,A
+Meta AI,meta.ai,app,A
+Microsoft 365,microsoft365.com,app,
+Millis AI,millis.ai,agents,A
+Mindgrasp,mindgrasp.ai,app,A
+Miro,miro.com,app,C
+Missive,missiveapp.com,app,
+Mixedbread,mixedbread.com,inference,A
+Modular,modular.com,inference,A
+Moises,moises.ai,media,A
+Monica,monica.im,app,A
+Moonvalley,moonvalley.com,media,A
+Morph,morphllm.com,inference,A
+Mostly AI,mostly.ai,agents,A
+MotherDuck,motherduck.com,agents,B
+Mubert,mubert.com,media,A
+MultiOn,multion.ai,agents,A
+Munch,getmunch.com,media,A
+Murf,murf.ai,media,A
+Mutiny,mutinyhq.com,app,
+Mux,mux.com,media,
+Mymind,mymind.com,app,
+n8n,n8n.io,agents,A
+Nabla,nabla.com,app,A
+Nanonets,nanonets.com,agents,A
+Napkin,napkin.ai,app,A
+NEAR AI,near.ai,inference,A
+Neo4j,neo4j.com,infra,B
+Neptune,neptune.ai,agents,A
+Neuphonic,neuphonic.com,media,A
+Nhost,nhost.io,infra,B
+NightCafe,nightcafe.studio,media,A
+Not Diamond,notdiamond.ai,gateway,A
+Notta,notta.ai,media,A
+Nous Research,nousresearch.com,inference,A
+NovelAI,novelai.net,app,A
+Nscale,nscale.com,inference,A
+Observe.AI,observe.ai,agents,A
+Obviously AI,obviously.ai,app,A
+OctoAI,octo.ai,inference,A
+Okta,okta.com,infra,B
+Omneky,omneky.com,app,A
+Ona,ona.com,coding,A
+OpenArt,openart.ai,media,A
+OpenEvidence,openevidence.com,app,A
+OpenPipe,openpipe.ai,inference,A
+Opera Neon,operaneon.com,app,A
+Oracle Cloud,oracle.com,infra,B
+Orchids,orchids.app,coding,A
+Originality.ai,originality.ai,app,A
+Orq.ai,orq.ai,gateway,A
+Outreach,outreach.io,app,
+OVHcloud,ovhcloud.com,infra,B
+Oxylabs,oxylabs.io,agents,A
+Paddle,paddle.com,infra,
+PagerDuty,pagerduty.com,agents,C
+Papercup,papercup.com,media,A
+Paragon,useparagon.com,agents,
+Parasail,parasail.io,inference,A
+Parloa,parloa.com,agents,A
+Patronus AI,patronus.ai,agents,A
+Perceptron,perceptron.inc,inference,A
+Phala,phala.network,inference,A
+Phind,phind.com,app,A
+Photomath,photomath.com,app,A
+Photoroom,photoroom.com,media,A
+Pi,pi.ai,app,A
+Pictory,pictory.ai,media,A
+Pieces,pieces.app,coding,A
+Pitch,pitch.com,app,
+PixAI,pixai.art,media,A
+Pixelcut,pixelcut.ai,media,A
+Pixlr,pixlr.com,media,
+PixVerse,pixverse.ai,media,A
+Plain,plain.com,agents,
+Plaud,plaud.ai,app,A
+Play.ht,play.ht,media,A
+Playground,playground.com,media,A
+Plivo,plivo.com,agents,
+Plus AI,plusai.com,app,A
+PocketBase,pocketbase.io,infra,B
+Podcastle,podcastle.ai,media,A
+Pollinations,pollinations.ai,gateway,A
+PolyAI,poly.ai,agents,A
+Porter,porter.run,infra,B
+PostHog,posthog.com,agents,C
+Predibase,predibase.com,inference,A
+Prefect,prefect.io,agents,
+Prisma,prisma.io,infra,B
+Prolific,prolific.com,agents,
+PromptLayer,promptlayer.com,agents,A
+Pydantic Logfire,pydantic.dev,agents,A
+Pylon,usepylon.com,agents,
+Qodo,qodo.ai,coding,A
+QuillBot,quillbot.com,app,A
+Quizlet,quizlet.com,app,
+Ragie,ragie.ai,agents,A
+Railway,railway.com,infra,B
+Rask,rask.ai,media,A
+Readwise,readwise.io,app,
+Recraft,recraft.ai,media,A
+Redis,redis.io,agents,B
+Reducto,reducto.ai,agents,A
+Reflect,reflect.app,app,
+Regal,regal.ai,agents,A
+Regie.ai,regie.ai,app,A
+Reka,reka.ai,inference,A
+Relume,relume.io,coding,A
+Remove.bg,remove.bg,media,A
+Rephrase,rephrase.ai,media,A
+Requesty,requesty.ai,gateway,A
+Resemble AI,resemble.ai,media,A
+Resend,resend.com,infra,
+Respeecher,respeecher.com,media,A
+Retool,retool.com,coding,
+Rev,rev.com,media,
+RevenueCat,revenuecat.com,infra,
+Rewind,rewind.ai,app,A
+Rime,rime.ai,media,A
+Riverside,riverside.com,media,
+Rivet,rivet.dev,agents,
+Roboflow,roboflow.com,agents,A
+Rockset,rockset.com,infra,
+Rodin,hyperhuman.deemos.com,media,A
+Rogo,rogo.ai,app,A
+Roo Code,roocode.com,coding,A
+Rork,rork.com,coding,A
+Rosebud,rosebud.ai,media,A
+Rossum,rossum.ai,agents,A
+Rows,rows.com,app,
+Rox,rox.com,app,A
+Rytr,rytr.me,app,A
+Sakana AI,sakana.ai,inference,A
+Salad,salad.com,inference,A
+Salesforce,salesforce.com,app,C
+Salesloft,salesloft.com,app,
+Same,same.new,coding,A
+Saner.AI,saner.ai,app,A
+Scale AI,scale.com,agents,A
+Scaleway,scaleway.com,inference,B
+Scenario,scenario.com,media,A
+SchoolAI,schoolai.com,app,A
+SciSpace,scispace.com,app,A
+Scite,scite.ai,app,A
+SeaArt,seaart.ai,media,A
+SearchApi,searchapi.io,agents,A
+Segment,segment.com,agents,
+Segmind,segmind.com,inference,A
+Sema4.ai,sema4.ai,agents,A
+Sembly,sembly.ai,app,A
+Semgrep,semgrep.dev,coding,C
+SerpApi,serpapi.com,agents,A
+Serper,serper.dev,agents,A
+Sesame,sesame.com,media,A
+SF Compute,sfcompute.com,inference,A
+Shadeform,shadeform.ai,inference,A
+Shopify,shopify.com,infra,C
+Shortwave,shortwave.com,app,A
+Shutterstock,shutterstock.com,media,
+Sider,sider.ai,app,A
+Siena,siena.cx,agents,A
+Sierra,sierra.ai,agents,A
+SignalWire,signalwire.com,agents,
+SiliconFlow,siliconflow.com,inference,A
+SingleStore,singlestore.com,agents,B
+SiteGPT,sitegpt.ai,agents,A
+Skyvern,skyvern.com,agents,A
+Slang.ai,slang.ai,agents,A
+SlidesAI,slidesai.io,app,A
+Smallest.ai,smallest.ai,media,A
+Smartcat,smartcat.com,app,
+Smartlead,smartlead.ai,app,
+Smartling,smartling.com,app,
+Snorkel AI,snorkel.ai,agents,A
+Snyk,snyk.io,coding,
+Softgen,softgen.ai,coding,A
+Softr,softr.io,coding,
+Soniox,soniox.com,media,A
+Sonix,sonix.ai,media,A
+SoundHound,soundhound.com,agents,A
+Soundraw,soundraw.io,media,A
+Sourceful,sourceful.com,media,A
+Sourcery,sourcery.ai,coding,A
+Spacelift,spacelift.io,infra,
+Spark Mail,sparkmailapp.com,app,
+Speak,speak.com,app,A
+Speakeasy,speakeasy.com,agents,
+Speechify,speechify.com,media,A
+Spellbook,spellbook.legal,app,A
+Spline,spline.design,media,
+Stable Audio,stableaudio.com,media,A
+StackBlitz,stackblitz.com,coding,A
+Stainless,stainless.com,agents,
+Starburst,starburst.io,infra,
+Statsig,statsig.com,agents,
+Steamship,steamship.com,agents,A
+Steel,steel.dev,agents,A
+StepFun,stepfun.ai,inference,A
+Steve AI,steve.ai,media,A
+Stream,getstream.io,agents,
+StreamLake,streamlake.ai,inference,A
+Stripe,stripe.com,infra,C
+Submagic,submagic.co,media,A
+Sudowrite,sudowrite.com,app,A
+Suki,suki.ai,app,A
+Suno,suno.com,media,A
+Superagent,superagent.sh,agents,A
+Superblocks,superblocks.com,coding,
+Supernormal,supernormal.com,app,A
+Superwhisper,superwhisper.com,app,A
+Surge AI,surgehq.ai,agents,A
+Sweep,sweep.dev,coding,A
+Swimm,swimm.io,coding,
+Sync Labs,sync.so,media,A
+Tactiq,tactiq.io,app,A
+Tailscale,tailscale.com,infra,
+Tana,tana.inc,app,A
+Taskade,taskade.com,app,
+Telnyx,telnyx.com,agents,C
+Tempo,tempo.new,coding,A
+Tencent Cloud,tencentcloud.com,infra,B
+Tensor.Art,tensor.art,media,A
+TensorDock,tensordock.com,inference,A
+Tidio,tidio.com,agents,
+Tigris,tigrisdata.com,agents,B
+Timescale,tigerdata.com,infra,B
+Tinybird,tinybird.co,infra,B
+tl;dv,tldv.io,app,A
+Todoist,todoist.com,app,C
+Toloka,toloka.ai,agents,A
+Tome,tome.app,app,A
+Tonic,tonic.ai,agents,
+Toolhouse,toolhouse.ai,agents,A
+Traceloop,traceloop.com,agents,A
+Trae,trae.ai,coding,A
+Tray.ai,tray.ai,agents,
+Trello,trello.com,app,
+Trevor AI,trevorai.com,app,A
+Trint,trint.com,media,
+Tripo,tripo3d.ai,media,A
+TrueFoundry,truefoundry.com,gateway,A
+Turbo AI,turbo.ai,app,A
+Turso,turso.tech,agents,B
+Twilio,twilio.com,agents,
+Typeform,typeform.com,app,
+Typesense,typesense.org,agents,B
+TypingMind,typingmind.com,app,A
+Udio,udio.com,media,A
+Uizard,uizard.io,coding,A
+Ultimate,ultimate.ai,agents,A
+Unbabel,unbabel.com,app,A
+Undetectable AI,undetectable.ai,app,A
+Unify,unify.ai,inference,A
+Unkey,unkey.com,gateway,
+Unstructured,unstructured.io,agents,A
+Upstage,upstage.ai,inference,A
+V7,v7labs.com,agents,A
+Val Town,val.town,coding,
+Vast.ai,vast.ai,inference,A
+Vectara,vectara.com,agents,A
+Vellum,vellum.ai,agents,A
+Venice,venice.ai,inference,A
+Vidu,vidu.com,media,A
+Viggle,viggle.ai,media,A
+Visual Electric,visualelectric.com,media,A
+Vizard,vizard.ai,media,A
+Vocode,vocode.dev,agents,A
+Voiceflow,voiceflow.com,agents,A
+Voicemod,voicemod.net,media,
+Volcengine,volcengine.com,inference,A
+Voltage Park,voltagepark.com,inference,A
+Vonage,vonage.com,agents,
+Wafer,wafer.ai,inference,A
+Wasabi,wasabi.com,infra,B
+Weaviate,weaviate.io,agents,A
+Weavy,weavy.ai,media,A
+Weights & Biases,wandb.ai,agents,A
+WellSaid,wellsaid.io,media,A
+Whimsical,whimsical.com,app,
+WhyLabs,whylabs.ai,agents,A
+Willow Voice,willowvoice.com,app,A
+Wix,wix.com,coding,C
+Wondershare,wondershare.com,media,
+Wordtune,wordtune.com,app,A
+Wordware,wordware.ai,agents,A
+World Labs,worldlabs.ai,media,A
+Writesonic,writesonic.com,app,A
+Xata,xata.io,infra,B
+Yellow.ai,yellow.ai,agents,A
+You.com,you.com,app,A
+YugabyteDB,yugabyte.com,infra,B
+Z.ai,z.ai,inference,A
+Zeabur,zeabur.com,infra,B
+Zendesk,zendesk.com,app,
+Zep,getzep.com,agents,A
+Zoom,zoom.us,app,C
+Zuplo,zuplo.com,gateway,

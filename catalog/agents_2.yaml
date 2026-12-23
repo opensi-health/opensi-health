@@ -1,0 +1,233 @@
+# Agent and context tools. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 9.
+
+- slug: decagon
+  name: Decagon
+  short: Decagon
+  product: Decagon support agents
+  category: agents
+  aliases: [decagon-ai]
+  official: { format: betterstack, url: "https://status.decagon.ai/index.json", page: "https://status.decagon.ai" }
+
+- slug: ada
+  name: Ada
+  short: Ada
+  product: Ada support agents
+  category: agents
+  aliases: [ada-cx, ada-support]
+  official: { format: rss, url: "https://status.ada.support/history.rss", page: "https://status.ada.support" }
+
+- slug: gorgias
+  name: Gorgias
+  short: Gorgias
+  product: Gorgias helpdesk and AI Agent
+  category: agents
+  aliases: [gorgias-ai]
+  official: { format: rss, url: "https://status.gorgias.com/history.rss", page: "https://status.gorgias.com" }
+
+- slug: bland
+  name: Bland AI
+  short: Bland
+  product: Bland phone agents
+  category: agents
+  aliases: [bland-ai]
+  official: { format: rss, url: "https://status.bland.ai/history.rss", page: "https://status.bland.ai" }
+
+- slug: synthflow
+  name: Synthflow
+  short: Synthflow
+  product: Synthflow voice agents
+  category: agents
+  aliases: [synthflow-ai]
+  official: { format: incidentio, url: "https://status.synthflow.ai/api/v2/summary.json", page: "https://status.synthflow.ai" }
+
+- slug: daily
+  name: Daily
+  short: Daily
+  product: Daily and Pipecat Cloud
+  category: agents
+  aliases: [daily-co, pipecat, pipecat-cloud]
+  official: { format: rss, url: "https://status.daily.co/history.rss", page: "https://status.daily.co" }
+
+- slug: gumloop
+  name: Gumloop
+  short: Gumloop
+  product: Gumloop
+  category: agents
+  aliases: [gumloop-ai]
+  official: { format: incidentio, url: "https://status.gumloop.com/api/v2/summary.json", page: "https://status.gumloop.com" }
+
+- slug: stackai
+  name: StackAI
+  short: StackAI
+  product: StackAI
+  category: agents
+  aliases: [stack-ai]
+  official: { format: instatus, url: "https://status.stack-ai.com/summary.json", page: "https://status.stack-ai.com" }
+
+- slug: make
+  name: Make
+  short: Make
+  product: Make automation and AI agents
+  category: agents
+  aliases: [make-com, integromat]
+  official: { format: rss, url: "https://status.make.com/history.rss", page: "https://status.make.com" }
+
+- slug: workato
+  name: Workato
+  short: Workato
+  product: Workato automation and agents
+  category: agents
+  aliases: [workato-ai]
+  official: { format: rss, url: "https://status.workato.com/history.rss", page: "https://status.workato.com", covers: "the Americas data center only" }
+
+- slug: pipedream
+  name: Pipedream
+  short: Pipedream
+  product: Pipedream Connect
+  category: agents
+  aliases: [pipedream-connect]
+  official: { format: rss, url: "https://status.pipedream.com/history.rss", page: "https://status.pipedream.com" }
+
+- slug: arcade
+  name: Arcade
+  short: Arcade
+  product: Arcade tool calling
+  category: agents
+  aliases: [arcade-dev, arcade-ai]
+  official: { format: rss, url: "https://status.arcade.dev/history.rss", page: "https://status.arcade.dev" }
+
+- slug: nango
+  name: Nango
+  short: Nango
+  product: Nango integrations
+  category: agents
+  aliases: [nango-dev]
+  official: { format: betterstack, url: "https://status.nango.dev/index.json", page: "https://status.nango.dev" }
+
+- slug: apify
+  name: Apify
+  short: Apify
+  product: Apify web data
+  category: agents
+  aliases: [apify-actors]
+  official: { format: rss, url: "https://status.apify.com/history.rss", page: "https://status.apify.com" }
+
+- slug: zyte
+  name: Zyte
+  short: Zyte
+  product: Zyte web data API
+  category: agents
+  aliases: [scrapinghub, zyte-api]
+  official: { format: rss, url: "https://status.zyte.com/history.rss", page: "https://status.zyte.com" }
+
+- slug: scrapingbee
+  name: ScrapingBee
+  short: ScrapingBee
+  product: ScrapingBee web data API
+  category: agents
+  aliases: [scraping-bee]
+  official: { format: incidentio, url: "https://status.scrapingbee.com/api/v2/summary.json", page: "https://status.scrapingbee.com" }
+
+- slug: parallel
+  name: Parallel
+  short: Parallel
+  product: Parallel web search for agents
+  category: agents
+  aliases: [parallel-web, parallel-ai]
+  official: { format: incidentio, url: "https://status.parallel.ai/api/v2/summary.json", page: "https://status.parallel.ai" }
+
+- slug: kernel
+  name: Kernel
+  short: Kernel
+  product: Kernel browsers for agents
+  category: agents
+  aliases: [kernel-sh, onkernel]
+  official: { format: incidentio, url: "https://status.kernel.sh/api/v2/summary.json", page: "https://status.kernel.sh" }
+
+- slug: turbopuffer
+  name: turbopuffer
+  short: turbopuffer
+  product: turbopuffer vector search
+  category: agents
+  aliases: [turbo-puffer]
+  official: { format: incidentio, url: "https://status.turbopuffer.com/api/v2/summary.json", page: "https://status.turbopuffer.com" }
+
+- slug: temporal
+  name: Temporal
+  short: Temporal
+  product: Temporal Cloud
+  category: agents
+  aliases: [temporal-cloud, temporal-io]
+  official: { format: rss, url: "https://status.temporal.io/history.rss", page: "https://status.temporal.io", whole: true }
+
+- slug: inngest
+  name: Inngest
+  short: Inngest
+  product: Inngest
+  category: agents
+  aliases: [inngest-dev]
+  official: { format: incidentio, url: "https://status.inngest.com/api/v2/summary.json", page: "https://status.inngest.com" }
+
+- slug: trigger-dev
+  name: Trigger.dev
+  short: Trigger.dev
+  product: Trigger.dev
+  category: agents
+  aliases: [triggerdev]
+  official: { format: betterstack, url: "https://status.trigger.dev/index.json", page: "https://status.trigger.dev" }
+
+- slug: confident-ai
+  name: Confident AI
+  short: Confident AI
+  product: Confident AI and DeepEval
+  category: agents
+  aliases: [deepeval]
+  official: { format: betterstack, url: "https://status.confident-ai.com/index.json", page: "https://status.confident-ai.com" }
+
+- slug: labelbox
+  name: Labelbox
+  short: Labelbox
+  product: Labelbox
+  category: agents
+  aliases: [label-box]
+  official: { format: rss, url: "https://status.labelbox.com/history.rss", page: "https://status.labelbox.com" }
+
+- slug: superannotate
+  name: SuperAnnotate
+  short: SuperAnnotate
+  product: SuperAnnotate
+  category: agents
+  aliases: [super-annotate]
+  official: { format: rss, url: "https://status.superannotate.com/history.rss", page: "https://status.superannotate.com" }
+
+- slug: sentry
+  name: Sentry
+  short: Sentry
+  product: Sentry
+  category: agents
+  aliases: [sentry-io]
+  official: { format: rss, url: "https://status.sentry.io/history.rss", page: "https://status.sentry.io", whole: true }
+
+- slug: apollo
+  name: Apollo.io
+  short: Apollo
+  product: Apollo sales data
+  category: agents
+  aliases: [apollo-io]
+  official: { format: betterstack, url: "https://status.apollo.io/index.json", page: "https://status.apollo.io" }
+
+- slug: mixpanel
+  name: Mixpanel
+  short: Mixpanel
+  product: Mixpanel
+  category: agents
+  aliases: [mix-panel]
+  official: { format: rss, url: "https://www.mixpanelstatus.com/history.rss", page: "https://www.mixpanelstatus.com", whole: true }
+
+- slug: new-relic
+  name: New Relic
+  short: New Relic
+  product: New Relic
+  category: agents
+  aliases: [newrelic]
+  official: { format: rss, url: "https://status.newrelic.com/history.rss", page: "https://status.newrelic.com", whole: true }

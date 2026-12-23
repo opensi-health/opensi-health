@@ -1,0 +1,122 @@
+# Looks for the status pages of companies the catalog does not have, and for
+# sources in it that have stopped answering (cmd/finder). It runs twice each
+# Monday, 14 hours apart, because a page counts only after two good runs.
+# Nothing is merged by itself.
+#
+# Two branches, neither of them a person's to edit:
+#   finder/results         the workflow's own: data/finder/state.json,
+#                          person.csv and missing.csv and nothing else, written
+#                          over on each run. It is never a pull request, so
+#                          those files do not reach main.
+#   finder/found-<UTC time> made from main, holding the services that are ready
+#                          (catalog/zz_found.yaml only), with its pull request.
+#                          It is never written over; while such a pull request
+#                          is open, no other is made and it is left as it is.
+#
+# The pull request needs "Allow GitHub Actions to create and approve pull
+# requests" in the repository's Actions settings. Without it the results are
+# still on those branches and in the run's artifact. A pull request opened with
+# this token does not start ci: close and reopen it, or push to it.
+name: finder
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+    - cron: "17 17 * * 1"
+  workflow_dispatch:
+    inputs:
+      status_api:
+        description: Read /api/v2/summary.json where robots.txt keeps crawlers out of /api/
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: finder
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: What earlier runs saw
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          # 2: there is no such branch yet. Any other failure stops the run,
+          # so that what earlier runs saw is not written over.
+          found=0
+          git ls-remote --exit-code --heads origin finder/results > /dev/null || found=$?
+          if [ "$found" = 0 ]; then
+            git fetch --depth=1 origin finder/results
+            git show FETCH_HEAD:data/finder/state.json > "$RUNNER_TEMP/state.json" || rm -f "$RUNNER_TEMP/state.json"
+          elif [ "$found" != 2 ]; then
+            exit "$found"
+          fi
+      - name: Look
+        env:
+          STATUS_API: ${{ inputs.status_api || false }}
+        run: go run ./cmd/finder -state "$RUNNER_TEMP/state.json" -out "$RUNNER_TEMP/out" -status-api="$STATUS_API"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finder
+          path: ${{ runner.temp }}/out
+      - name: Leave it for a person
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The checkout keeps no credential: only the pushes are given one,
+          # read from the environment so that it is written nowhere.
+          push() {
+            git -c credential.helper= \
+              -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' \
+              push "$@"
+          }
+          cat "$RUNNER_TEMP/out/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+          # finder/results is made anew each time, with no parent and only
+          # these three files, from an index of its own.
+          index="$RUNNER_TEMP/results.index"
+          rm -f "$index"
+          for f in "$RUNNER_TEMP/state.json" "$RUNNER_TEMP/out/person.csv" "$RUNNER_TEMP/out/missing.csv"; do
+            blob=$(git hash-object -w "$f")
+            GIT_INDEX_FILE="$index" git update-index --add --cacheinfo "100644,$blob,data/finder/$(basename "$f")"
+          done
+          tree=$(GIT_INDEX_FILE="$index" git write-tree)
+          commit=$(git commit-tree "$tree" -m "Finder: what the last run saw")
+          push --force origin "$commit:refs/heads/finder/results"
+
+          if ! grep -q '^- slug' "$RUNNER_TEMP/out/found.yaml"; then
+            echo "No service is ready."
+            exit 0
+          fi
+          if ! open=$(gh pr list --state open --limit 1000 --json headRefName,isCrossRepository \
+            --jq '[.[] | select((.isCrossRepository | not) and (.headRefName | startswith("finder/found-")))] | length'); then
+            echo "::warning::Could not list the pull requests, so none was made; the reason is in the log. The run's results are on finder/results."
+            exit 0
+          fi
+          if [ "$open" != 0 ]; then
+            echo "A finder pull request is open; it is left as it is, and no other is made."
+            exit 0
+          fi
+          branch="finder/found-$(date -u +%Y%m%d-%H%M)"
+          git checkout -b "$branch"
+          # The command wrote the whole file: what main had, and the new ones.
+          cp "$RUNNER_TEMP/out/zz_found.yaml" catalog/zz_found.yaml
+          git add catalog/zz_found.yaml
+          git commit -m "Finder: services that are ready"
+          push origin "$branch"
+          gh pr create --base main --head "$branch" --title "Services the finder found" --body-file "$RUNNER_TEMP/out/report.md" \
+            || echo "::warning::The results are on $branch; opening the pull request failed, and the reason is in the log."

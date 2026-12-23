@@ -1,0 +1,41 @@
+# Coding tools and what AI code is built with. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 9.
+
+- slug: zed
+  name: Zed
+  short: Zed
+  product: Zed editor
+  category: coding
+  aliases: [zed-editor, zed-dev]
+  official: { format: instatus, url: "https://status.zed.dev/summary.json", page: "https://status.zed.dev" }
+
+- slug: base44
+  name: Base44
+  short: Base44
+  product: Base44 app builder
+  category: coding
+  aliases: [base-44]
+  official: { format: statuspage, url: "https://status.base44.com/api/v2/summary.json", page: "https://status.base44.com" }
+
+- slug: postman
+  name: Postman
+  short: Postman
+  product: Postman
+  category: coding
+  aliases: [postman-api]
+  official: { format: rss, url: "https://status.postman.com/history.rss", page: "https://status.postman.com" }
+
+- slug: buildkite
+  name: Buildkite
+  short: Buildkite
+  product: Buildkite
+  category: coding
+  aliases: [build-kite]
+  official: { format: rss, url: "https://www.buildkitestatus.com/history.rss", page: "https://www.buildkitestatus.com" }
+
+- slug: npm
+  name: npm
+  short: npm
+  product: npm registry
+  category: coding
+  aliases: [npmjs, npm-registry]
+  official: { format: rss, url: "https://status.npmjs.org/history.rss", page: "https://status.npmjs.org" }

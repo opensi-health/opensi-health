@@ -1,0 +1,193 @@
+# Clouds, databases, hosting and sign-in AI products run on. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 9.
+
+- slug: mongodb
+  name: MongoDB Atlas
+  short: MongoDB
+  product: MongoDB Atlas
+  category: infra
+  aliases: [mongodb-atlas, mongo]
+  official: { format: rss, url: "https://status.mongodb.com/history.rss", page: "https://status.mongodb.com", whole: true }
+
+- slug: snowflake
+  name: Snowflake
+  short: Snowflake
+  product: Snowflake
+  category: infra
+  aliases: [snowflake-cortex]
+  official: { format: rss, url: "https://status.snowflake.com/history.rss", page: "https://status.snowflake.com", whole: true }
+
+- slug: clickhouse
+  name: ClickHouse Cloud
+  short: ClickHouse
+  product: ClickHouse Cloud
+  category: infra
+  aliases: [clickhouse-cloud]
+  official: { format: incidentio, url: "https://status.clickhouse.com/api/v2/summary.json", page: "https://status.clickhouse.com", whole: true }
+
+- slug: planetscale
+  name: PlanetScale
+  short: PlanetScale
+  product: PlanetScale
+  category: infra
+  aliases: [planet-scale]
+  official: { format: incidentio, url: "https://www.planetscalestatus.com/api/v2/summary.json", page: "https://www.planetscalestatus.com", whole: true }
+
+- slug: cockroachdb
+  name: CockroachDB Cloud
+  short: CockroachDB
+  product: CockroachDB Cloud
+  category: infra
+  aliases: [cockroach, cockroach-labs]
+  official: { format: rss, url: "https://status.cockroachlabs.cloud/history.rss", page: "https://status.cockroachlabs.cloud", whole: true }
+
+- slug: influxdb
+  name: InfluxDB Cloud
+  short: InfluxDB
+  product: InfluxDB Cloud
+  category: infra
+  aliases: [influxdata, influx]
+  official: { format: rss, url: "https://status.influxdata.com/history.rss", page: "https://status.influxdata.com", whole: true }
+
+- slug: aiven
+  name: Aiven
+  short: Aiven
+  product: Aiven
+  category: infra
+  aliases: [aiven-io]
+  official: { format: rss, url: "https://status.aiven.io/history.rss", page: "https://status.aiven.io", whole: true }
+
+- slug: confluent
+  name: Confluent Cloud
+  short: Confluent
+  product: Confluent Cloud
+  category: infra
+  aliases: [confluent-cloud]
+  official: { format: rss, url: "https://status.confluent.cloud/history.rss", page: "https://status.confluent.cloud", whole: true }
+
+- slug: convex
+  name: Convex
+  short: Convex
+  product: Convex
+  category: infra
+  aliases: [convex-dev]
+  official: { format: rss, url: "https://status.convex.dev/history.rss", page: "https://status.convex.dev" }
+
+- slug: firebase
+  name: Firebase
+  short: Firebase
+  product: Firebase
+  category: infra
+  aliases: [google-firebase, firebase-studio]
+  official: { format: gcloud, url: "https://status.firebase.google.com/incidents.json", page: "https://status.firebase.google.com" }
+
+- slug: render
+  name: Render
+  short: Render
+  product: Render
+  category: infra
+  aliases: [render-com]
+  official: { format: rss, url: "https://status.render.com/history.rss", page: "https://status.render.com", whole: true }
+
+- slug: fly-io
+  name: Fly.io
+  short: Fly.io
+  product: Fly.io
+  category: infra
+  aliases: [flyio]
+  official: { format: incidentio, url: "https://status.flyio.net/api/v2/summary.json", page: "https://status.flyio.net", whole: true }
+
+- slug: koyeb
+  name: Koyeb
+  short: Koyeb
+  product: Koyeb
+  category: infra
+  aliases: [koyeb-com]
+  official: { format: instatus, url: "https://status.koyeb.com/summary.json", page: "https://status.koyeb.com" }
+
+- slug: northflank
+  name: Northflank
+  short: Northflank
+  product: Northflank
+  category: infra
+  aliases: [north-flank]
+  official: { format: instatus, url: "https://status.northflank.com/summary.json", page: "https://status.northflank.com" }
+
+- slug: linode
+  name: Akamai Cloud (Linode)
+  short: Linode
+  product: Akamai Cloud
+  category: infra
+  aliases: [akamai-cloud, akamai-linode]
+  official: { format: rss, url: "https://status.linode.com/history.rss", page: "https://status.linode.com", whole: true }
+
+- slug: clerk
+  name: Clerk
+  short: Clerk
+  product: Clerk sign-in
+  category: infra
+  aliases: [clerk-dev, clerk-auth]
+  official: { format: incidentio, url: "https://status.clerk.com/api/v2/summary.json", page: "https://status.clerk.com" }
+
+- slug: workos
+  name: WorkOS
+  short: WorkOS
+  product: WorkOS and AuthKit
+  category: infra
+  aliases: [work-os, authkit]
+  official: { format: rss, url: "https://status.workos.com/history.rss", page: "https://status.workos.com" }
+
+- slug: stytch
+  name: Stytch
+  short: Stytch
+  product: Stytch sign-in
+  category: infra
+  aliases: [stytch-auth]
+  official: { format: instatus, url: "https://status.stytch.com/summary.json", page: "https://status.stytch.com" }
+
+- slug: ngrok
+  name: ngrok
+  short: ngrok
+  product: ngrok
+  category: infra
+  aliases: [ngrok-com]
+  official: { format: rss, url: "https://status.ngrok.com/history.rss", page: "https://status.ngrok.com", whole: true }
+
+- slug: cloudinary
+  name: Cloudinary
+  short: Cloudinary
+  product: Cloudinary
+  category: infra
+  aliases: [cloudinary-ai]
+  official: { format: rss, url: "https://status.cloudinary.com/history.rss", page: "https://status.cloudinary.com" }
+
+- slug: pulumi
+  name: Pulumi
+  short: Pulumi
+  product: Pulumi Cloud
+  category: infra
+  aliases: [pulumi-cloud, pulumi-ai]
+  official: { format: rss, url: "https://status.pulumi.com/history.rss", page: "https://status.pulumi.com" }
+
+- slug: contentful
+  name: Contentful
+  short: Contentful
+  product: Contentful
+  category: infra
+  aliases: [contentful-cms]
+  official: { format: rss, url: "https://www.contentfulstatus.com/history.rss", page: "https://www.contentfulstatus.com" }
+
+- slug: sanity
+  name: Sanity
+  short: Sanity
+  product: Sanity
+  category: infra
+  aliases: [sanity-io]
+  official: { format: rss, url: "https://www.sanity-status.com/history.rss", page: "https://www.sanity-status.com" }
+
+- slug: plaid
+  name: Plaid
+  short: Plaid
+  product: Plaid
+  category: infra
+  aliases: [plaid-api]
+  official: { format: rss, url: "https://status.plaid.com/history.rss", page: "https://status.plaid.com", whole: true }
