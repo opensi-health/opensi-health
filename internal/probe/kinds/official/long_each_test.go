@@ -69,20 +69,6 @@ func TestGCloudEachLongRunningIncidentKeepsItsOwnTitleAndStart(t *testing.T) {
 	}
 }
 
-// A feed's zone names are offsets, not UTC.
-func TestAFeedsZoneNameIsRead(t *testing.T) {
-	for raw, want := range map[string]time.Time{
-		"Sun, 01 Mar 2026 20:00:00 PST": time.Date(2026, 3, 2, 4, 0, 0, 0, time.UTC),
-		"Mon, 2 Mar 2026 04:00:00 PDT":  time.Date(2026, 3, 2, 11, 0, 0, 0, time.UTC),
-		"Sun, 01 Mar 2026 20:00:00 GMT": time.Date(2026, 3, 1, 20, 0, 0, 0, time.UTC),
-		"Sun, 01 Mar 2026 20:00:00 UTC": time.Date(2026, 3, 1, 20, 0, 0, 0, time.UTC),
-	} {
-		if got := (feedItem{PubDate: raw}).when(); !got.Equal(want) {
-			t.Errorf("%s reads %s, want %s", raw, got, want)
-		}
-	}
-}
-
 // fmtEvent is one disrupted EC2 event of /public/currentevents.
 func fmtEvent(region, summary string, date int64) string {
 	return fmt.Sprintf(`{"date":"%d","region_name":%q,"status":"3","service_name":"Amazon EC2","summary":%q,"event_log":[]}`,

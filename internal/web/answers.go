@@ -245,6 +245,10 @@ func unreadLine(s *engine.Snapshot) string {
 // "" when no call runs. Every page that says how often one service is called
 // says it from here (I32).
 func callsPhrase(v *engine.Service) string {
+	if v.CallsUnpaid {
+		return ""
+	}
+
 	var lo, hi time.Duration
 
 	n := 0

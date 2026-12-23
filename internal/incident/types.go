@@ -424,7 +424,29 @@ func (i *Incident) DurationLabel() string {
 // the page held several: ours, not the provider's.
 var moreEvents = regexp.MustCompile(` \(and \d+ more (event|incident)s?\)”`)
 
-// recount drops that count from the quotes in a long-running incident's texts.
+// moreEventsEnd is the same count at the end of a stored title.
+var moreEventsEnd = regexp.MustCompile(` \(and \d+ more (event|incident)s?\)$`)
+
+// ownPlaces narrows the places of an open incident that was stored for several
+// events to those its title names: the others are followed on their own.
+func ownPlaces(regions, title string) string {
+	var named []string
+
+	for _, r := range strings.Split(strings.ReplaceAll(regions, " and ", ", "), ", ") {
+		if strings.Contains(title, " in "+r+":") || strings.HasSuffix(title, " in "+r+")") {
+			named = append(named, r)
+		}
+	}
+
+	if len(named) == 0 {
+		return regions
+	}
+
+	return strings.Join(named, " and ")
+}
+
+// recount drops that count from a long-running incident's title and from the
+// quotes in its texts. The title goes into every summary written later.
 func recount(inc *Incident) bool {
 	if !inc.Detail.LongRunning {
 		return false
@@ -443,6 +465,19 @@ func recount(inc *Incident) bool {
 
 	for i := range inc.Detail.Timeline {
 		inc.Detail.Timeline[i].Text = fix(inc.Detail.Timeline[i].Text)
+	}
+
+	title := inc.Detail.OfficialTitle
+	if moreEventsEnd.MatchString(title) {
+		inc.Detail.OfficialTitle, changed = moreEventsEnd.ReplaceAllString(title, ""), true
+
+		if inc.Open() {
+			inc.Detail.LongRegions = ownPlaces(inc.Detail.LongRegions, inc.Detail.OfficialTitle)
+		}
+	}
+
+	if name := moreEventsEnd.ReplaceAllString(inc.Detail.VendorName, ""); name != inc.Detail.VendorName {
+		inc.Detail.VendorName, changed = name, true
 	}
 
 	return changed

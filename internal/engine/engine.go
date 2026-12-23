@@ -953,6 +953,13 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 		}
 	}
 
+	// Said of every service: the budget is one for all the calls.
+	if !BudgetHolds(snap, b.Cost) {
+		for _, v := range snap.Services {
+			v.CallsUnpaid = true
+		}
+	}
+
 	for _, inc := range snap.Incidents {
 		if inc.Detail.Sample {
 			snap.Sample = true
