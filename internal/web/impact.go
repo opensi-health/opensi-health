@@ -373,6 +373,24 @@ func pastNotices(s *engine.Snapshot, slug string) []PastOutage {
 	return out
 }
 
+// noticesChecked is the newest day a provider's past notices were checked,
+// never later than now, or zero when it has none.
+func noticesChecked(s *engine.Snapshot, slug string, now time.Time) time.Time {
+	var newest time.Time
+
+	for _, x := range s.Catalog().Past {
+		if at, err := time.Parse(time.DateOnly, x.Checked); x.Uses == slug && err == nil && at.After(newest) {
+			newest = at
+		}
+	}
+
+	if newest.After(now) {
+		return now
+	}
+
+	return newest
+}
+
 // pastOutages is what the page quotes of them this minute: none while a
 // service names the provider or the provider is in trouble.
 func pastOutages(s *engine.Snapshot, u engine.Upstream) []PastOutage {

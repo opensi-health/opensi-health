@@ -39,7 +39,12 @@ func TestI94APageThatQuotesAPastNoticeIsOfferedToSearch(t *testing.T) {
 
 		mustLack(t, u.Slug, affected(t, w, u.Slug).body, `name="robots" content="noindex"`)
 
-		if got := w.lastChanges(s, []string{path})[path]; got != builtAt().UTC().Format(time.RFC3339) {
+		// The day the quoted words were last checked, or now when the clock
+		// here is behind it.
+		s := *s
+		s.Incidents = nil
+
+		if got := w.lastChanges(&s, []string{path})[path]; got != min(pastChecked, w.Now().UTC().Format(time.RFC3339)) {
 			t.Errorf("%s lastmod %q", u.Slug, got)
 		}
 	}
@@ -88,5 +93,36 @@ func TestI94ATroubledProvidersPageStaysOffered(t *testing.T) {
 				t.Errorf("lastmod moved from %s to %s", before, got)
 			}
 		})
+	}
+}
+
+// pastChecked is the day the shipped catalog's past notices were last checked.
+const pastChecked = "2026-12-22T00:00:00Z"
+
+// A new build or a restart changes no past notice: the last change stays.
+func TestI94ARestartDoesNotMoveTheLastChangeOfAPastNotice(t *testing.T) {
+	w, _ := siteFrom(t, fixture{})
+	s := *w.Engine.Snapshot().Public()
+	s.Incidents = nil
+
+	const path = "/affected-by/aws"
+
+	real := builtAt()
+	defer func() { built = real }()
+
+	w.Now = func() time.Time { return time.Date(2027, 1, 9, 0, 0, 0, 0, time.UTC) }
+
+	for _, at := range []time.Time{real, time.Date(2027, 1, 8, 0, 0, 0, 0, time.UTC)} {
+		built = at
+
+		if got := w.lastChanges(&s, []string{path})[path]; got != pastChecked {
+			t.Errorf("built %s: lastmod %s", at, got)
+		}
+	}
+
+	w.Now = func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }
+
+	if got := w.lastChanges(&s, []string{path})[path]; got != "2026-12-01T00:00:00Z" {
+		t.Errorf("a date ahead of the clock: lastmod %s", got)
 	}
 }

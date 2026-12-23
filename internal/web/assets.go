@@ -649,9 +649,12 @@ func (w *Web) lastChanges(s *engine.Snapshot, paths []string) map[string]string 
 		case seg[0] == "affected-by" && len(seg) == 2:
 			out[p] = build
 			at := impactUpdated(s, seg[1], byService)
-			// A past notice the page quotes came with this build.
-			if u, ok := s.ImpactOf(seg[1]); ok && len(pastNotices(s, u.Slug)) > 0 && builtAt().After(at) {
-				at = builtAt()
+			// What a past notice adds to the page changed last when its words
+			// were checked: a build or a restart changes none of it.
+			if u, ok := s.ImpactOf(seg[1]); ok {
+				if checked := noticesChecked(s, u.Slug, w.Now()); checked.After(at) {
+					at = checked
+				}
 			}
 
 			if !at.IsZero() {

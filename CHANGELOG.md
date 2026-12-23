@@ -32,8 +32,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **A page that monitors nothing is not read as a clean record.** Such a
   service is not said to have had no incident.
 - **Each long-running event keeps its own title and start.** Two events on one
-  page are two incidents. The API and MCP add `long_running_events` when more than
-  one is open.
+  page are two incidents. The API and MCP add `long_running_events` when more
+  than one is open.
 
 ## v0.1.12 (2026-12-23)
 
