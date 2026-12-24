@@ -263,3 +263,54 @@ func TestAnOldIncidentLinkFindsItsService(t *testing.T) {
 		}
 	}
 }
+
+// The number over the list is the number of rows under it, a service with no
+// status source is in neither, and "Is it down?" counts its own links. The
+// page ends: the list, the suggest box, the folded checks, and no more.
+func TestTheEndOfTheDirectory(t *testing.T) {
+	w, _ := site(t)
+	body := do(t, w.tools, in{}).body
+
+	rows := strings.Count(section(body, `id="live"`), `class="row svc"`)
+	if rows == 0 || !strings.Contains(body, `<p class="small" id="count" role="status">`+strconv.Itoa(rows)+" services</p>") {
+		t.Errorf("the count over the list is not the %d rows listed", rows)
+	}
+
+	_, checks, ok := strings.Cut(body, `<details id="down-checks" class="folded">`)
+	checks, rest, closed := strings.Cut(checks, "</details>")
+
+	if !ok || !closed {
+		t.Fatal("/tools has no folded Is it down?")
+	}
+
+	links := strings.Count(checks, "<a href=")
+	if links == 0 || !strings.Contains(checks, `<summary><h2 class="h3">Is it down?</h2><span class="small">`+strconv.Itoa(links)+" quick checks</span>") {
+		t.Errorf("Is it down? does not count its %d links", links)
+	}
+
+	// Nothing follows it but the ends of the boxes it is in.
+	rest, _, _ = strings.Cut(rest, "</main>")
+	if left := strings.TrimSpace(strings.ReplaceAll(rest, "</div>", "")); left != "" {
+		t.Errorf("something follows the quick checks: %q", left)
+	}
+
+	// The suggest box is under the list, in the list's own column.
+	_, column, _ := strings.Cut(body, `<nav class="side"`)
+	at := strings.Index(column, `<section id="suggest"`)
+
+	if at < 0 || at < strings.Index(column, `id="live"`) || at > strings.Index(column, `id="down-checks"`) {
+		t.Fatal("the suggest box is not between the list and the quick checks")
+	}
+
+	if d := strings.Count(column[:at], "<div") - strings.Count(column[:at], "</div>"); d != 1 {
+		t.Errorf("the suggest box is %d boxes deep in the list's column, want 1", d)
+	}
+
+	mustHave(t, "suggest", column[at:], `action="/suggest"`, `name="name"`, `name="url"`)
+
+	// A search that names a service with no source does not change the count.
+	searched := do(t, w.tools, in{query: map[string]string{"q": "midjourney"}}).body
+	if got := strings.Count(section(searched, `id="live"`), `class="row svc"`); got != rows || !strings.Contains(searched, ">"+strconv.Itoa(rows)+" services</p>") {
+		t.Errorf("a search: %d rows listed, the list has %d", got, rows)
+	}
+}

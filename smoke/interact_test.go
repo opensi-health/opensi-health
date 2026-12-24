@@ -326,7 +326,7 @@ func TestToolsDirectoryFilter(t *testing.T) {
 		fatalf(t, "/tools: the category chips are %q, want All plus at least two categories", chips)
 	}
 
-	total, soonTotal := 0.0, 0.0
+	total := 0.0
 
 	for _, href := range hrefs[1:] {
 		where := "/tools chip " + href
@@ -345,8 +345,7 @@ func TestToolsDirectoryFilter(t *testing.T) {
 		}
 
 		// Every card left is of the chosen category. The cards are the
-		// tiles of #live: a provider that is coming soon is listed under
-		// them, in a group of its own, and is no card.
+		// tiles of #live.
 		direct := get(t, href)
 		wantCards := float64(strings.Count(between(direct.Body, `id="live"`, `</section>`), `<a href="/status/`))
 
@@ -363,13 +362,9 @@ func TestToolsDirectoryFilter(t *testing.T) {
 
 		total += inCat
 
-		// The group holds no card.
-		wantSoon := float64(strings.Count(between(direct.Body, `id="live"`, `id="suggest"`), `<a href="/status/`)) - wantCards
-		soon := p.num(`document.querySelectorAll("#directory #coming-soon a[href^='/status/']").length`)
-		soonTotal += soon
-
-		if soon != wantSoon || p.num(`document.querySelectorAll("#coming-soon [data-service], #live #coming-soon").length`) != 0 {
-			failf(t, "%s: the Coming soon group has %v entries, the page loaded directly has %v; none may be a provider tile", where, soon, wantSoon)
+		// A category page has no word of the services with no status source.
+		if p.has(`#coming-soon, [data-soon]`) {
+			failf(t, "%s: the page lists services with no status source", where)
 		}
 
 		if title := p.str(`document.title`); !strings.HasPrefix(title, label) {
@@ -424,14 +419,45 @@ func TestToolsDirectoryFilter(t *testing.T) {
 	p.shot("tools filtered as you type")
 	p.goTo("/tools")
 
-	// So is every provider that is coming soon, and there is one to show.
-	if n := p.num(`document.querySelectorAll("#directory #coming-soon a[href^='/status/']").length`); n == 0 || n != soonTotal {
-		failf(t, "/tools: the Coming soon group holds %v providers, the categories hold %v, want the same and at least one", n, soonTotal)
+	// A service with no status source is on no list. Typing its name says so
+	// and leads to its page, and the page does not say that nothing matches.
+	if p.has(`#coming-soon`) {
+		failf(t, "/tools: the Coming soon group is still there")
 	}
 
-	if text := p.str(`document.querySelector("#coming-soon").textContent`); !strings.Contains(text, "We have no status source for these yet.") || !strings.Contains(text, "Coming soon") {
-		failf(t, "/tools: the Coming soon group reads %q", text)
+	soon := p.str(`document.querySelector("[data-soon] a")?.getAttribute("href") || ""`)
+	name := p.str(`document.querySelector("[data-soon] a")?.textContent.replace(" page →", "") || ""`)
+
+	if soon == "" || name == "" {
+		fatalf(t, "/tools: no line for a service with no status source")
 	}
+
+	const shownLines = `[...document.querySelectorAll("[data-soon]")].filter(l => l.offsetParent !== null).length`
+
+	if n := p.num(shownLines); n != 0 {
+		failf(t, "/tools: %v lines about services with no source show before anything is typed", n)
+	}
+
+	p.run("/tools filter: a service with no source", waitFor, chromedp.SendKeys(chromedp.CSS("#tools-q"), name))
+	p.until("/tools filter: the line shows", shownLines+` >= 1`)
+
+	if !p.is(`document.querySelector('[data-soon]:not([hidden]) a').getAttribute("href") === "`+soon+`"`) || !p.is(`document.querySelector("#none").hidden`) {
+		failf(t, "/tools filter %q: want the line leading to %s and no \"No match\"", name, soon)
+	}
+
+	p.shot("tools filtered to a service with no status source")
+
+	// Spaces and marks do not count, as in the search on the server.
+	p.run("/tools filter: the name with a space in it", waitFor, script(`(function(){ var q = document.getElementById("tools-q"); q.value = `+q(name[:3]+" "+name[3:])+`; q.dispatchEvent(new Event("input", {bubbles: true})); })()`))
+	p.until("/tools filter: the line still shows", shownLines+` >= 1`)
+
+	p.goTo("/tools?q=" + url.QueryEscape(name))
+
+	if !p.has(`#matches .no-source a[href="`+soon+`"]`) || strings.Contains(p.body(), "We don’t track") {
+		failf(t, "/tools?q=%s: the page does not say we have no status source for it", name)
+	}
+
+	p.goTo("/tools")
 
 	// A card leads to the service.
 	first := p.str(`document.querySelector("#directory #live a[data-service]").getAttribute("href")`)

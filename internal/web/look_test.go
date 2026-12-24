@@ -159,7 +159,7 @@ func TestAServiceWithNoReadingShowsNone(t *testing.T) {
 	}
 
 	body := do(t, w.tools, in{}).body
-	soon := section(body, `id="coming-soon"`)
+	soon := section(body, `id="no-sources"`)
 
 	n := 0
 
@@ -171,7 +171,7 @@ func TestAServiceWithNoReadingShowsNone(t *testing.T) {
 		n++
 
 		if !strings.Contains(soon, `href="/status/`+v.Def.Slug+`"`) || strings.Contains(section(body, `id="live"`), `href="/status/`+v.Def.Slug+`"`) {
-			t.Errorf("%s has no source and is not under Coming soon alone", v.Def.Slug)
+			t.Errorf("%s has no source and is not among the lines for one alone", v.Def.Slug)
 		}
 
 		if page := do(t, w.status, in{path: map[string]string{"slug": v.Def.Slug}}).body; strings.Contains(page, `class="strip`) {

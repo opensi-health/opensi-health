@@ -215,7 +215,8 @@ project's features change (the list is also at `Web.CSP`):
 A service that waits for its first result is still hidden. A service that
 nothing can give a status (we read no status page of its own and we do not
 call it) is not hidden: it has a page that says "coming soon" and is in the
-"Coming soon" group of the directory. Until this change that was true only
+"Coming soon" group of the directory (the group left the directory on
+2026-12-24: see "The end of the Tools page"). Until this change that was true only
 while a website check of the service had a fresh result, so the service left
 the pages when the check was late, and a service with no website check had no
 page at all. Whether a service has a source comes from the catalog and the
@@ -225,7 +226,7 @@ keys (`engine.Service.Sourceless`), never from a result.
 
 It changes one part of the
 2026-10-08 decision above. The page of a provider that is coming soon still
-exists, answers and is in the directory. It now says `noindex` and is in
+exists, answers and can be found by searching the directory. It now says `noindex` and is in
 neither the sitemap nor `/llms.txt`, because it cannot answer "is it down?".
 It returns to both by itself with the first status. To undo: drop `noSource`
 from the two loops of `SitemapPaths` and from `llms.go`, and `NoIndex` from
@@ -317,3 +318,10 @@ reading, so it can read a minute long.
 | "AI" is used in the texts of `wording.Allowed`, word for word, and nowhere else a visitor reads (the owner, 2026-12-24) | It is the word visitors know |
 | Every open incident is named under "Problems now", or counted with a link to the list: one whose provider shows no problem now or can't be read, a second one of a provider that is down, and one of another product on its page (`stillOpenOf`, at most `stillMax` rows). "None" is not said beside one | A page can turn a part green and keep the incident open |
 | `/fastest-llm-api` answers with the cards alone where there is no ranking, and is then kept out of search | A site that calls only through a gateway has cards and no ranking |
+
+## The end of the Tools page (2026-12-24)
+
+| Decision | Why |
+|---|---|
+| `/tools` has no "Coming soon" group. A service with no status source is on no list there: a search for it by name, on the server or as the visitor types, says that we have no status source for it yet and links to its page. An exact name of such a service stays on `/tools` with that line; every other exact name still goes to its page | A list of services with nothing to say filled the end of the page; whoever wants one of them searches for it |
+| The suggest box is under the list, in the list's column; "Is it down?" follows it, folded, with a small heading, and the footer follows that. The bar with the search box stops where the list ends | The end of the page was mostly empty, and a bar that stayed would cover the suggest box |
