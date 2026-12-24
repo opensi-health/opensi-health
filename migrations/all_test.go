@@ -465,8 +465,35 @@ func TestTheWeeklyRecordSubscribesNobody(t *testing.T) {
 		}
 	}
 
-	if len(weekly) != 2 || !strings.HasPrefix(weekly[0], "ALTER TABLE users ADD COLUMN weekly_asked_at DATETIME(3) NULL") ||
-		!strings.HasPrefix(weekly[1], "CREATE TABLE IF NOT EXISTS digest_weeks") {
-		t.Errorf("statements = %q", weekly)
+}
+
+// MySQL commits each of these statements on its own, so a start cut off after
+// one of them runs the migration again: the column is added only where it is
+// missing.
+func TestTheWeeklyMigrationCanRunAgain(t *testing.T) {
+	for _, there := range []int{0, 1} {
+		db, m, err := sqlmock.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		m.ExpectExec(`CREATE TABLE IF NOT EXISTS digest_weeks`).WillReturnResult(sqlmock.NewResult(0, 0))
+		m.ExpectQuery(`FROM information_schema\.COLUMNS\s+WHERE TABLE_SCHEMA = DATABASE\(\) AND TABLE_NAME = 'users' AND COLUMN_NAME = 'weekly_asked_at'`).
+			WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(there))
+
+		if there == 0 {
+			m.ExpectExec(`ALTER TABLE users ADD COLUMN weekly_asked_at DATETIME\(3\) NULL AFTER last_login_at`).
+				WillReturnResult(sqlmock.NewResult(0, 0))
+		}
+
+		if err := All()[weeklyKey].UP(migration.Datasource{SQL: db}); err != nil {
+			t.Errorf("with %d column: %v", there, err)
+		}
+
+		if err := m.ExpectationsWereMet(); err != nil {
+			t.Errorf("with %d column: %v", there, err)
+		}
+
+		_ = db.Close()
 	}
 }

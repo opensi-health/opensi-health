@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -126,6 +127,10 @@ const (
 	digestCap    = 200            // mails per run
 	digestWindow = 24 * time.Hour // how long after its slot a week is still sent
 	digestDays   = 7
+
+	// After a failed send the next try waits, twice as long each time.
+	digestFirstWait = 5 * time.Minute
+	digestMaxWait   = time.Hour
 )
 
 // Schedule is when the weekly email goes out: a weekday and a UTC time.
@@ -217,10 +222,16 @@ type Digest struct {
 	afterWeek string
 	noted     string // the last note this process kept, with its week
 
-	// Budget, when set, spends one of the site's emails for the day and
-	// reports false when the daily cap is reached: the weekly email shares
-	// the cap with alert emails.
-	Budget func(context.Context) bool
+	// wait is how long the last failed send put the next try off, until
+	// retryAt. A send that goes out clears both.
+	wait    time.Duration
+	retryAt time.Time
+
+	// Budget, when set, spends one of the day's emails the weekly email may
+	// use and reports false when none is left: it shares the site's daily
+	// cap with alert emails, which keep their part of it. giveBack returns
+	// the unit of a mail that did not go out.
+	Budget func(context.Context) (giveBack func(), ok bool)
 }
 
 // NewDigest builds the job. facts may be nil: then there is nothing to send.
@@ -530,7 +541,8 @@ func (d *Digest) Status(ctx context.Context, week string) (store.DigestProgress,
 //
 // It does nothing, and reads and claims nothing, unless a mail really leaves
 // and an unsubscribe link can be built. One subscriber is claimed, mailed,
-// then marked; a failed send deletes the claim and a later run tries again.
+// then marked. A failed send deletes the claim and ends the run; after a wait
+// a later run goes on with the next subscriber and comes back to this one.
 // A run attempts at most digestCap subscribers.
 func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err error) {
 	if !d.caps.Delivers() || d.facts == nil {
@@ -560,6 +572,11 @@ func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err e
 	week := Week(slot)
 	if d.afterWeek != week {
 		d.after, d.afterWeek = 0, week
+		d.wait, d.retryAt = 0, time.Time{}
+	}
+
+	if now.Before(d.retryAt) {
+		return 0, nil
 	}
 
 	// One text for the run, built from memory.
@@ -586,6 +603,11 @@ func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err e
 			}
 
 			d.after = 0
+
+			// A run that began past the end has tried nobody yet.
+			if tried == 0 {
+				continue
+			}
 
 			return sent, nil
 		}
@@ -614,21 +636,39 @@ func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err e
 				continue
 			}
 
-			// Past the day's cap the claim is given back: a later run in
+			// Past the day's limit the claim is given back: a later run in
 			// the week's window, after 00:00 UTC, sends it.
-			if d.Budget != nil && !d.Budget(ctx) {
+			var (
+				giveBack func()
+				fits     = true
+			)
+
+			if d.Budget != nil {
+				giveBack, fits = d.Budget(ctx)
+			}
+
+			if !fits {
 				if rerr := d.repo.ReleaseDigest(context.WithoutCancel(ctx), r.ID, week); rerr != nil {
 					d.log.Errorf("weekly email: the claim of subscriber %d could not be released: %v", r.ID, rerr)
 				}
 
 				d.after = 0
-				d.note(ctx, week, "the site's email limit for the day was reached; the rest is tried again after 00:00 UTC, until 24 hours after the slot")
+				d.note(ctx, week, "the day's email limit for the weekly email (at most half of all) was reached; the rest is tried again "+
+					"after 00:00 UTC, until 24 hours after the slot, and anyone not reached by then gets none this week")
 
 				return sent, nil
 			}
 
 			if err := d.mail.Send(ctx, Message{To: r.Email, Subject: subject, Text: body + footer(link),
 				HTML: DigestHTML(f, d.baseURL, link)}); err != nil {
+				var refused *Refused
+				if errors.As(err, &refused) && giveBack != nil {
+					giveBack()
+				}
+
+				d.wait = min(max(2*d.wait, digestFirstWait), digestMaxWait)
+				d.retryAt = d.now().Add(d.wait)
+
 				d.log.Errorf("weekly email to %s was not sent and will be tried again: %v", MaskEmail(r.Email), err)
 
 				if cerr := d.repo.CountDigestFailure(context.WithoutCancel(ctx), week, d.now()); cerr != nil {
@@ -639,14 +679,19 @@ func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err e
 					d.log.Errorf("weekly email: the claim of subscriber %d could not be released: %v", r.ID, rerr)
 				}
 
-				continue
+				return sent, nil
 			}
+
+			d.wait, d.retryAt = 0, time.Time{}
 
 			if err := d.repo.MarkDigestSent(context.WithoutCancel(ctx), r.ID, week, d.now()); err != nil {
 				return sent, err
 			}
 
 			sent++
+
+			// Sending again, so a note of why not is out of date.
+			d.note(ctx, week, "")
 
 			d.sleep(mailGap)
 		}

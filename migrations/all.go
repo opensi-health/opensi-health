@@ -28,7 +28,7 @@ func All() map[int64]migration.Migrate {
 		emailLimitsKey:   run(emailLimits...),
 		deliveryIndexKey: run(deliveryIndex...),
 		categoriesKey:    run(categories...),
-		weeklyKey:        run(weekly...),
+		weeklyKey:        {UP: addWeekly},
 	}
 }
 
@@ -178,15 +178,34 @@ var categories = []string{
 // sends failed and were tried again, and why nothing, or not all, went out.
 const weeklyKey = 20261223000001
 
-var weekly = []string{
-	`ALTER TABLE users ADD COLUMN weekly_asked_at DATETIME(3) NULL AFTER last_login_at`,
-	`CREATE TABLE IF NOT EXISTS digest_weeks (
+const weeklyWeeks = `CREATE TABLE IF NOT EXISTS digest_weeks (
 		week     CHAR(8)      NOT NULL,
 		failed   INT UNSIGNED NOT NULL DEFAULT 0,
 		note     VARCHAR(255) NOT NULL DEFAULT '',
 		noted_at DATETIME(3)  NOT NULL,
 		PRIMARY KEY (week)
-	)` + tableOpts,
+	)` + tableOpts
+
+// addWeekly can run again. MySQL commits each table change on its own, so a
+// start cut off before the migration was recorded leaves a part of it done.
+// The table is made only if it is not there, and the column, which MySQL
+// cannot add that way, only if the schema does not list it.
+func addWeekly(d migration.Datasource) error {
+	if _, err := d.SQL.Exec(weeklyWeeks); err != nil {
+		return err
+	}
+
+	var there int
+
+	err := d.SQL.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'weekly_asked_at'`).Scan(&there)
+	if err != nil || there > 0 {
+		return err
+	}
+
+	_, err = d.SQL.Exec(`ALTER TABLE users ADD COLUMN weekly_asked_at DATETIME(3) NULL AFTER last_login_at`)
+
+	return err
 }
 
 // deliveryIndexKey indexes a channel's deliveries, so the latest delivery of

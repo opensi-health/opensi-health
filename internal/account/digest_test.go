@@ -344,8 +344,16 @@ func TestDigestIsSentOncePerSubscriberAndWeek(t *testing.T) {
 
 	first := r.job()
 
+	// The failure ends the first run; after the wait the others go.
 	sent, err := first.Run(context.Background(), nil)
-	if err != nil || sent != 39 {
+	if err != nil || sent != 7 {
+		t.Fatalf("first run: sent %d, %v; want 7", sent, err)
+	}
+
+	r.clk.add(5 * time.Minute)
+
+	n, err := first.Run(context.Background(), nil)
+	if sent += n; err != nil || sent != 39 {
 		t.Fatalf("first run: sent %d, %v; want 39", sent, err)
 	}
 
@@ -369,7 +377,7 @@ func TestDigestIsSentOncePerSubscriberAndWeek(t *testing.T) {
 		total += n
 	}
 
-	n, _ := r.job().Run(context.Background(), nil)
+	n, _ = r.job().Run(context.Background(), nil)
 	total += n
 
 	var wg sync.WaitGroup
@@ -526,14 +534,14 @@ func TestDigestStopsAtTheDailyEmailCap(t *testing.T) {
 
 	left := 3
 	j := r.job()
-	j.Budget = func(context.Context) bool {
+	j.Budget = func(context.Context) (func(), bool) {
 		if left == 0 {
-			return false
+			return nil, false
 		}
 
 		left--
 
-		return true
+		return func() {}, true
 	}
 
 	if n, _ := j.Run(context.Background(), nil); n != 3 {

@@ -260,7 +260,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	opts.Social = notify.NewSocial(st, func() bool { return holder.Get().Cost.Flags.SocialPosting }, notify.SocialConfigFrom(app.Config), opts)
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
 	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)
-	a.h.Digest.Budget = a.disp.TakeEmail
+	a.h.Digest.Budget = a.disp.TakeWeekly
 	a.h.SetChannelTest(a.disp.SendTest)
 	a.h.SetStatusAlertAdded(a.alertAdded)
 

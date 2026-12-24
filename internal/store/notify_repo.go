@@ -622,6 +622,16 @@ func (s *Store) FinishDigest(ctx context.Context, ids []uint64, at time.Time) er
 	return err
 }
 
+// WeeklyEmailsSince counts the weekly emails sent since a time, which may use
+// only a part of the daily cap.
+func (s *Store) WeeklyEmailsSince(ctx context.Context, since time.Time) (int, error) {
+	var n int
+
+	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM digest_sends WHERE sent_at >= ?`, T(since)).Scan(&n)
+
+	return n, err
+}
+
 // AlertEmailsSince counts the emails the site's daily cap covers, sent
 // since a time: each email alert sent on its own, each alert digest (one per
 // channel and send) and each weekly email.

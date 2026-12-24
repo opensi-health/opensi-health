@@ -52,12 +52,14 @@ type Repo interface {
 	DigestDue(ctx context.Context, until time.Time) ([]store.DigestItem, error)
 	FinishDigest(ctx context.Context, ids []uint64, at time.Time) error
 	AlertEmailsSince(ctx context.Context, since time.Time) (int, error)
+	WeeklyEmailsSince(ctx context.Context, since time.Time) (int, error)
 }
 
 // DailyEmailCap is how many alert emails the site sends in a UTC day, the
 // daily digests included. The mail provider's free tier sends 100 a day and
 // sign-in links need the rest. Past it, email alerts are recorded as capped
-// and the team's Slack, Discord and webhook channels still get them.
+// and the team's Slack, Discord and webhook channels still get them. The
+// weekly email is counted in it and may use at most half.
 const DailyEmailCap = 90
 
 var _ Repo = (*store.Store)(nil)
@@ -104,12 +106,14 @@ type Options struct {
 	EmailCap int
 }
 
-// emailBudget counts the day's alert emails. It is read from the database
-// once a day, so a restart does not reset it, and counted in memory after.
+// emailBudget counts the day's emails, and how many of them were weekly
+// emails. It is read from the database once a day, so a restart does not reset
+// it, and counted in memory after.
 type emailBudget struct {
 	mu     sync.Mutex
 	day    string
 	used   int
+	weekly int
 	logged bool
 }
 

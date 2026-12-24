@@ -197,7 +197,7 @@ func TestI115AWeekWithNoMailSaysWhy(t *testing.T) {
 	j := d.job()
 	_, _ = j.Run(context.Background(), nil)
 	d.mail.failing(nil)
-	d.clk.add(time.Minute)
+	d.clk.add(5 * time.Minute) // the wait after a failure
 
 	sent := 0
 	for range 3 {
@@ -218,11 +218,11 @@ func TestI115TheDaysEmailLimitIsNoted(t *testing.T) {
 
 	left := 1
 	j := r.job()
-	j.Budget = func(context.Context) bool { left--; return left >= 0 }
+	j.Budget = func(context.Context) (func(), bool) { left--; return func() {}, left >= 0 }
 
 	_, _ = j.Run(context.Background(), nil)
 
-	if st, _ := j.Status(context.Background(), "2026-W41"); st.Sent != 1 || !strings.Contains(lastSlot(st, true), "email limit for the day was reached") {
+	if st, _ := j.Status(context.Background(), "2026-W41"); st.Sent != 1 || !strings.Contains(lastSlot(st, true), "the day's email limit for the weekly email") {
 		t.Errorf("at the limit the page says %q", lastSlot(st, true))
 	}
 

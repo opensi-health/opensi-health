@@ -492,3 +492,18 @@ func TestWeeklySwitchAndNotesOnRealMySQL(t *testing.T) {
 		t.Fatalf("status of a week with no record = %+v, %v", p, err)
 	}
 }
+
+// A start cut off between the weekly migration's statements and the record of
+// it runs the migration again, over a column and a table that are there.
+func TestITTheWeeklyMigrationRunsAgain(t *testing.T) {
+	_, db := itStore(t)
+
+	if err := migrations.All()[20261223000001].UP(migration.Datasource{SQL: db}); err != nil {
+		t.Fatalf("the second run: %v", err)
+	}
+
+	if n := itCount(t, db, `SELECT COUNT(*) FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'weekly_asked_at'`); n != 1 {
+		t.Fatalf("%d weekly_asked_at columns", n)
+	}
+}

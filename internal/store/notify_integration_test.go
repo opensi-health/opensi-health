@@ -516,6 +516,14 @@ func TestITDigestAndDailyEmailCount(t *testing.T) {
 		t.Fatalf("AlertEmailsSince = %d, %v; want 1 digest and 1 weekly email", n, err)
 	}
 
+	if n, err := s.WeeklyEmailsSince(itCtx, at.Add(-time.Hour)); err != nil || n != 1 {
+		t.Fatalf("WeeklyEmailsSince = %d, %v; want 1", n, err)
+	}
+
+	if n, err := s.WeeklyEmailsSince(itCtx, at.Add(time.Second)); err != nil || n != 0 {
+		t.Fatalf("WeeklyEmailsSince after it = %d, %v; want 0", n, err)
+	}
+
 	if due, err := s.DigestDue(itCtx, at.Add(3*time.Hour)); err != nil || len(due) != 1 || due[0].ID != later {
 		t.Fatalf("DigestDue after the digest = %+v, %v", due, err)
 	}
