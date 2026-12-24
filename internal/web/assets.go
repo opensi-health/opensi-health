@@ -164,6 +164,15 @@ func disc(img draw.Image, cx, cy, r int, c color.RGBA) {
 	}
 }
 
+// shareMark draws the logo's mark, 30x26 with its top left corner at x, y: four
+// equal bars, the third one lower. One colour, never the colour of a status.
+func shareMark(img draw.Image, x, y int, c color.RGBA) {
+	for i, drop := range []int{0, 0, 8, 0} {
+		bar := image.Rect(0, 0, 6, 18).Add(image.Pt(x+8*i, y+drop))
+		draw.Draw(img, bar, image.NewUniform(c), image.Point{}, draw.Src)
+	}
+}
+
 // The share image is 1200x630 with a card inset by 60px; text starts 110px
 // from the left and must end before the card does.
 const (
@@ -227,7 +236,7 @@ func ShareImage(title, line, label string, st status.Status) ([]byte, error) {
 	draw.Draw(img, img.Bounds(), image.NewUniform(hexColor("#EEF3F1")), image.Point{}, draw.Src)
 	draw.Draw(img, image.Rect(60, 60, 1140, 570), image.NewUniform(hexColor("#FAFCFB")), image.Point{}, draw.Src)
 
-	disc(img, 124, 132, 14, hexColor("#2F6B5E"))
+	shareMark(img, shareLeft, 119, hexColor("#17262A"))
 	disc(img, 130, 388, 18, hexColor(statusHex[st]))
 
 	for _, d := range strs {
@@ -648,7 +657,16 @@ func (w *Web) lastChanges(s *engine.Snapshot, paths []string) map[string]string 
 			}
 		case seg[0] == "affected-by" && len(seg) == 2:
 			out[p] = build
-			if at := impactUpdated(s, seg[1], byService); !at.IsZero() {
+			at := impactUpdated(s, seg[1], byService)
+			// What a past notice adds to the page changed last when its words
+			// were checked: a build or a restart changes none of it.
+			if u, ok := s.ImpactOf(seg[1]); ok {
+				if checked := noticesChecked(s, u.Slug, w.Now()); checked.After(at) {
+					at = checked
+				}
+			}
+
+			if !at.IsZero() {
 				out[p] = stamp(at)
 			}
 		case seg[0] == "status" && len(seg) >= 2:
@@ -903,7 +921,7 @@ func (w *Web) reportProblem(ctx *gofr.Context) (any, error) {
 				said = "Taken back. Try again in a few minutes"
 			}
 
-			return httpx.HTML([]byte(`<span class="pill pill-lg pill-tint">` + said + `</span>`)), nil
+			return httpx.HTML([]byte(`<span class="pill plain" role="status">` + said + `</span>`)), nil
 		}
 
 		return w.fail(ctx, err)

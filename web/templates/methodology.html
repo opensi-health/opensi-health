@@ -1,14 +1,14 @@
 {{define "content"}}
 {{$f := .D.F}}{{$p := .D.Profile}}
-<main class="page-col max-w-col-xl gap-4 pt-8">
-<h1 class="h1">{{tie .D.Heading}}</h1>
+<div class="wrap text stack">
+<h1>{{tie .D.Heading}}</h1>
 <p class="lead">{{.D.Lead}}</p>
-<div class="prose-page flex flex-col gap-3">
+<div class="prose">
 <p>{{.D.Today}} We cover Super Intelligence services: model APIs, gateways, inference platforms, apps and tools, and media and infrastructure services.</p>
 <h2>{{if .D.Crowd}}Three{{else}}Two{{end}} signals, always labelled</h2>
 <ul>
-<li><strong>Measured:</strong> our own real calls to a provider’s models. In the directory a service whose models we call carries the tag M. A check that a provider’s API server answers is not a measurement of the service: it runs no model, so it carries no M, and its figure is shown as “API endpoint answered”, never as uptime.</li>
-<li><strong>Official:</strong> what the provider’s own status page says. It is shown beside our measurement. In the directory it is the tag O.</li>
+<li><strong>Measured:</strong> our own real calls to a provider’s models. In the directory a service whose models we call says “Measured by us”. A check that a provider’s API server answers is not a measurement of the service: it runs no model, so it is called “API checked by us”, and its figure is shown as “API endpoint answered”, never as uptime.</li>
+<li><strong>Official:</strong> what the provider’s own status page says. It is shown beside our measurement. In the directory it reads “Official status page”.</li>
 <li><strong>When we have both:</strong> the headline is the worse of the two. A problem that the provider reports is shown even when our calls are answered, and a problem we measure is shown even when the provider’s page reports none. The service’s page says in one sentence what each of them says.</li>
 {{if .D.Crowd}}<li><strong>User reports:</strong> people pressing “I’m having a problem”. A spike raises a flag; it never declares an outage on its own. A spike is at least {{$f.SpikeMin}} reports in an hour and {{$f.SpikeFactor}} times the 7-day average for that hour.</li>{{end}}
 </ul>
@@ -27,7 +27,7 @@
      and it is said under its own heading. */}}<p>We read official status pages {{every $p.Official.D}} and run website checks {{every $p.HTTP.D}}.{{if .D.Reached}} Where we hold a provider’s key we check {{every $p.Liveness.D}} that its API server answers.{{end}} No model calls run today.</p>
 <h3>Planned</h3>
 <p>Once we call a provider’s models, a small model is called {{every $p.Inference.D}} and a flagship model {{every $p.Flagship.D}}.{{if $burst}} When an API check or a model call fails, an official page reports an incident, or user reports spike, that service’s models will be called every {{$f.Burst}} until {{$f.Quiet}} pass without a new trigger.{{end}} At {{$f.ThrottleAt}} of the daily budget the intervals between model calls double, and no call starts that could take the day past its budget.</p>
-{{end}}<h2 id="statuses" class="scroll-mt-6">What the statuses mean</h2>
+{{end}}<h2 id="statuses">What the statuses mean</h2>
 <h3>From a provider’s status page</h3>
 <p>Where the status is the provider’s, it is the page’s own mark in our words:</p>
 <ul>
@@ -72,5 +72,5 @@
 </ul>
 {{if .S.Sample}}<p>Data marked “Sample data” is generated, not measured, or is measured data shown beside generated history.</p>{{end}}
 </div>
-</main>
+</div>
 {{end}}

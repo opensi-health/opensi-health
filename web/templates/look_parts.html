@@ -1,0 +1,224 @@
+{{/* The parts of the new look. Styles: web/static/look.css. Nothing here
+     names a colour or a size. A part takes what its comment says. */}}
+
+{{/* A status: a shape, a colour and a word. . is a status.Status; a slug
+     becomes one with statusOf. "st" in lists, "st-pill" for what is open. */}}
+{{define "st"}}<span class="st {{sk .}}">{{glyph .}}{{.Label}}</span>{{end}}
+{{define "st-pill"}}<span class="pill {{sk .}}">{{glyph .}}{{.Label}}</span>{{end}}
+
+{{define "look-sample"}}{{if .}}<span class="pill plain">Sample data</span>{{end}}{{end}}
+
+{{/* A service's mark. .D is its *catalog.Service; .Size is "", "s" or "xl". */}}
+{{define "mark"}}<span class="mark {{floor .D.Category}} {{.Size}}" aria-hidden="true">{{.D.Mark}}</span>{{end}}
+
+{{define "look-crumbs"}}{{if .}}<nav class="crumbs" aria-label="Breadcrumb">{{range $i, $c := .}}{{if $i}}{{icon "next"}}{{end}}{{if $c.URL}}<a href="{{$c.URL}}">{{$c.Name}}</a>{{else}}<span aria-current="page">{{$c.Name}}</span>{{end}}{{end}}</nav>{{end}}{{end}}
+
+{{/* The few choices of one thing (a range, a region): .Label, .Tabs, .Target, .Also, .Anchor. */}}
+{{define "look-seg"}}<div role="group" aria-label="{{.Label}}" class="seg links">{{range .Tabs}}<a href="{{.URL}}{{$.Anchor}}" {{if .On}}aria-current="true"{{end}} hx-get="{{.URL}}" hx-select="{{$.Target}}" hx-target="{{$.Target}}" hx-swap="outerHTML"{{if $.Also}} hx-select-oob="{{$.Also}}"{{end}} hx-push-url="true">{{.Label}}</a>{{end}}</div>{{end}}
+
+{{/* The colours of a day strip in words. */}}
+{{define "look-key"}}<div class="key"><span><i class="ok"></i>Operational</span><span><i class="deg"></i>Degraded</span><span><i class="part"></i>Partial outage</span><span><i class="maj"></i>Major outage</span><span><i class="none"></i>No data</span></div>{{end}}
+
+{{/* A big strip: .Days, .N days wide, a tip on each, and the days as a list
+     under it for touch and keyboard. .What says what the bars are. A small
+     strip in a list is stripSVG. Over 30 days, a phone shows the last 30. */}}
+{{define "strip"}}{{$d := pad .Days .N}}<div><span class="strip big{{if gt .N 30}} d90{{end}}" role="img" aria-label="{{.What}}, day by day, over {{daySpan .N}}. {{daysLabel .Days .N}}">{{range $d}}<i class="{{sk .Status}}" data-tip="{{.Tip}}"></i>{{end}}</span>
+<div class="axis">{{with $d}}{{if gt $.N 30}}<span class="w">{{(index . 0).Date | date}}</span><span class="n">30 days ago</span>{{else}}<span>{{(index . 0).Date | date}}</span>{{end}}{{end}}<span>Today</span></div></div>
+{{with .Days}}<details class="days-list"><summary>See the days as a list {{icon "down"}}</summary><ul>{{range .}}<li><span>{{.Tip}}</span>{{glyph .Status}}</li>{{end}}</ul></details>{{end}}{{end}}
+
+{{/* One service in a list. .T is a tile, .Now the time of the page. The
+     whole row is the link. It says where its status comes from and when that
+     was read. */}}
+{{define "row-svc"}}{{with .T}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="row svc">{{template "mark" dict "D" .V.Def "Size" ""}}
+<span class="t"><b>{{.Name}}</b>{{with .V.Open}}<small class="bad {{sk .Current}}">{{or .Detail.OfficialTitle .Current.Label}}</small>{{else}}<small class="what">{{.V.Def.Category.Label}}</small>{{end}}{{if .V.LongRunning}}{{with .Note}}<small>{{.}}</small>{{end}}{{end}}</span>
+<span class="s">{{template "st" .Status}}{{template "look-tags" dict "V" .V "Now" $.Now}}</span>
+<span class="hist">{{if .V.Days}}{{stripSVG .V.Days 30}}{{end}}</span>{{icon "next"}}</a>{{end}}{{end}}
+
+{{/* Where a status comes from and when it was last read. The stylesheet
+     shows the words of a tag, not its letter. "Measured
+     by us" is model calls of ours: see measuredByUs. A check that the API
+     server answers is not one. */}}
+{{define "look-tags"}}{{$now := .Now}}{{with .V}}<span class="src"><span class="tags">{{if measuredByUs .}}<span class="tag" data-tip="Measured by us"><span aria-hidden="true">M</span><span class="sr">Measured by us</span></span>{{else if apiChecked .}}<span class="tag" data-tip="API checked by us"><span aria-hidden="true">A</span><span class="sr">API checked by us</span></span>{{end}}{{if not (nodata .Official)}}<span class="tag" data-tip="Official status page"><span aria-hidden="true">O</span><span class="sr">Official status page</span></span>{{end}}{{if .Crowd.Peak}}<span class="tag" data-tip="User reports"><span aria-hidden="true">R</span><span class="sr">User reports</span></span>{{end}}</span>{{if not .LastCheck.IsZero}}<span class="nowrap"> · {{ago (readAt .) $now}}</span>{{end}}</span>{{end}}{{end}}
+
+{{/* One service as a small card. . is a tile. */}}
+{{define "tile-svc"}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="tile"><span class="hd">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span>{{with .Note}}<small class="note">{{.}}</small>{{end}}</span></span>{{if .V.Days}}{{stripSVG .V.Days 30}}{{end}}</a>{{end}}
+
+{{/* One incident in a list. .I the incident, .Now, .Name what its service is
+     called, .D its *catalog.Service (nil when it is not in the catalog any
+     more). .Service false leaves the service out, on that service's own page.
+     .Said is true where the page has already said that times and causes are
+     as posted on the official page: a row then shows only what differs, and
+     still says it to a screen reader. */}}
+{{define "row-inc"}}{{$l := rowLine .I .Now}}{{$n := leadNote .I}}{{$said := and .Said (eq $l.Label "(as posted)") (eq $n "From the official page")}}<a class="row inc" href="/incidents/{{.I.ID}}">{{if and .Service .D}}{{template "mark" dict "D" .D "Size" ""}}{{else}}{{glyph .I.Severity}}{{end}}
+<span class="t">{{if .Service}}<b>{{or .Name .I.ServiceName}}</b>{{else}}{{with .I.OtherLabel}}<b>{{.}}</b>{{end}}{{end}}<span>{{$l.Title}}</span>{{with $l.Posted}}<small>Posted as <span lang="{{$l.Lang}}">{{.}}</span></small>{{end}}</span>
+<span class="end{{if $said}} said{{end}}">{{if .I.Recovering}}<span class="pill plain">Recovering</span>{{else if and .I.Open .I.Detail.LongRunning}}<span class="pill plain">Long-running</span>{{else if .I.Open}}<span class="pill {{sk .I.Current}}">{{glyph .I.Current}}Ongoing</span>{{end}}
+<span class="num">{{if and .Service .D}}{{glyph .I.Severity}} {{end}}{{$l.When}}{{if $l.Label}} <span class="dur-src">{{$l.Label}}</span>{{end}}{{$l.Rest}}</span><span>{{$n}}{{if and .Said (not $l.Label)}}{{with notPosted .I}} · {{.}}{{end}}{{end}}</span></span></a>{{end}}
+
+{{/* The wall: one light per service, grouped by category. . is []toolGroup with every tile. */}}
+{{define "wall"}}<div class="wall">{{range .}}<a href="{{.URL}}"><span><span>{{.Name}} <em>{{.Total}}</em></span>{{if .Bad}}<span class="bad">{{.Bad}} with trouble now</span>{{end}}</span>
+<span class="cells" aria-hidden="true">{{range .Tiles}}<i class="{{sk .Status}}" data-tip="{{.Name}}{{if bad .Status}} · {{.Status.Label}}{{end}}"></i>{{end}}</span></a>{{end}}</div>{{end}}
+
+{{/* The search of the header: .ID, .Label. The home page's own is a .combo. */}}
+{{define "find"}}<form class="find" method="get" action="/tools" role="search">{{icon "search"}}<label class="sr" for="{{.ID}}">{{.Label}}</label><input id="{{.ID}}" name="q" type="search" maxlength="80" placeholder="{{.Label}}" autocomplete="off" data-find><kbd aria-hidden="true">/</kbd></form>{{end}}
+
+{{/* The answer of a page: .Status, .Title, .Text, .ID. */}}
+{{define "verdict"}}<div class="verdict {{sk .Status}}"{{with .ID}} id="{{.}}"{{end}}>{{glyph .Status}}<div><b>{{.Title}}</b>{{with .Text}}<p>{{.}}</p>{{end}}</div></div>{{end}}
+
+{{define "look-faq"}}<div class="faq">{{range .}}<details><summary><span>{{.Q}}</span>{{icon "down"}}</summary><p>{{.A}}</p></details>{{end}}</div>{{end}}
+
+{{define "look-pager"}}{{with .}}<nav aria-label="Pages" class="pager">
+{{if .Prev}}<a href="{{.Prev}}" rel="prev" class="btn2">← Newer</a>{{else}}<span></span>{{end}}
+<span class="small">Page {{.Page}} of {{.Pages}}</span>
+{{if .Next}}<a href="{{.Next}}" rel="next" class="btn2">Older →</a>{{else}}<span></span>{{end}}
+</nav>{{end}}{{end}}
+
+{{define "look-badge"}}<div class="badge-is"><span>{{.Def.Slug}}</span><span class="{{sk .Status}}">{{lower .Status.Label}}</span></div>{{end}}
+
+{{/* A long-running regional event of the service of a page: said, and in no
+     colour of a problem. */}}
+{{define "look-long"}}{{range $i, $e := .}}<a{{if not $i}} id="long-running"{{end}} href="{{$e.URL}}" class="notice"><span><b>Long-running regional event:</b> {{$e.Title}}. {{$e.Since}}. <u>Details →</u></span></a>{{end}}{{end}}
+
+{{define "look-ad"}}{{if and .Ads .AdsID (not .Viewer.NoAds)}}<aside class="wrap" aria-label="Sponsored"><div class="ad" data-ads-provider="{{.AdsProvider}}" data-ads-id="{{.AdsID}}">Sponsored</div></aside>{{end}}{{end}}
+
+{{/* First-token times. .Chart, .Hover, .RangeStart: see TTFTChart. */}}
+{{define "look-ttft"}}
+{{if .Chart.Has}}<div class="plot">
+<div class="y"><span>{{.Chart.Top}}</span><span>{{.Chart.Mid}}</span><span>0 ms</span></div>
+<div class="chart" data-chart="{{.Hover}}">
+<svg viewBox="0 0 800 220" width="100%" height="220" preserveAspectRatio="none" role="img" aria-label="First-token latency over the selected range">
+<path class="grid-l" d="M0 1H800M0 110H800M0 219H800"></path>
+{{if .Chart.Few}}<path class="dots" d="{{.Chart.Dots}}"></path>{{else}}<polyline class="l2" points="{{.Chart.P95}}"></polyline>
+<polyline class="l1" points="{{.Chart.P50}}"></polyline>{{end}}
+</svg>
+</div>
+</div>
+<div class="axis plot-x"><span>{{.RangeStart}}</span><span>Now</span></div>
+{{else}}<p class="small center">No first-token measurements for this range yet. This chart needs real inference calls.</p>{{end}}
+{{end}}
+
+{{/* A provider we measure, as a card. .V is the service. With .Report the
+     card also carries a report control beside the link, never inside it. */}}
+{{define "look-card"}}{{$report := .Report}}{{with .V}}<div class="tile cover">
+<div class="hd">{{template "mark" dict "D" .Def "Size" ""}}<span><b><a href="/status/{{.Def.Slug}}">{{.Def.Name}}</a></b>{{template "st" .Status}}</span></div>
+{{if ge .SparkPoints 2}}<div class="chart" data-chart="{{sparkHover .Spark .SparkKind .SparkEnd .SparkStep}}"><svg viewBox="0 0 200 40" width="100%" height="40" preserveAspectRatio="none" aria-hidden="true" class="{{sk .Status}}"><polyline class="spark" points="{{spark .Spark .SparkKind}}"></polyline></svg></div>{{end}}
+{{if or .HasUptime .P95Hour}}<dl class="figs">
+{{if .HasUptime}}<div><dt>{{figureTitle .}} · 24h</dt><dd>{{pct .Uptime24h}}</dd></div>{{end}}
+{{if .P95Hour}}<div><dt>p95 first token</dt><dd>{{ms .P95Hour}}</dd></div>{{end}}
+</dl>{{end}}
+{{if or (ne .Source "measured") .EndpointOnly}}<span class="small">{{sourceNote .}}</span>{{end}}
+{{if $report}}{{with reportsNote .Crowd.LastHour}}<span class="small" data-reports="{{$.V.Def.Slug}}">{{.}}</span>{{end}}
+{{template "report-form" dict "V" . "ID" "report-card" "Label" "Report" "Wrap" "over" "Class" "btn2"}}{{end}}
+</div>{{end}}{{end}}
+
+{{/* The forms of the waitlist: the same ids, fields and answers as the parts
+     of the same names in partials.html, whose comments say how they work. */}}
+{{define "look-alerts-form"}}<div id="waitlist-alerts" class="grow-form" hx-preserve="true"><form method="post" action="/waitlist" hx-post="/waitlist" hx-swap="outerHTML" hx-target="this" hx-select="unset" class="ask-form">
+<input type="hidden" name="feature" value="alerts">
+<input type="hidden" name="source" value="{{.Source}}">
+<label for="waitlist-email-alerts" class="sr">Email address for alerts</label>
+<input id="waitlist-email-alerts" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="in">
+<button type="submit" class="{{if .Filled}}btn{{else}}btn2{{end}}">{{or .Label "Tell me when alerts start"}}</button>
+<div id="waitlist-alerts-answer" class="answer-line"></div>
+</form></div>{{end}}
+
+{{define "look-service-alerts"}}<div class="service-alerts">
+<span>{{if .Soon}}Get one email when we watch {{or .Name .V.Def.ShortName}}.{{else}}{{template "alerts-not-live"}}{{end}}</span>
+<div id="waitlist-alerts-{{.V.Def.Slug}}" class="grow-form" hx-preserve="true"><form method="post" action="/waitlist" hx-post="/waitlist" hx-swap="outerHTML" hx-target="this" hx-select="unset" class="ask-form">
+<input type="hidden" name="feature" value="alerts">
+<input type="hidden" name="source" value="{{.Source}}">
+<input type="hidden" name="service" value="{{.V.Def.Slug}}">
+<label for="waitlist-email-alerts-{{.V.Def.Slug}}" class="sr">{{if .Soon}}Email address to hear when we watch {{.V.Def.Name}}{{else}}Email address for alerts about {{.V.Def.Name}}{{end}}</label>
+<input id="waitlist-email-alerts-{{.V.Def.Slug}}" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="in">
+<button type="submit" class="btn2">{{if .Soon}}Tell me when {{or .Name .V.Def.ShortName}} is watched{{else}}Tell me when alerts start{{end}}</button>
+<div id="waitlist-alerts-{{.V.Def.Slug}}-answer" class="answer-line"></div>
+</form></div>
+</div>{{end}}
+
+{{define "look-alerts-bar"}}<div class="service-alerts">
+<span>{{template "alerts-not-live"}}</span>
+{{template "look-alerts-form" dict "Source" . "Label" "Tell me when alerts start"}}
+</div>{{end}}
+
+{{define "look-waitlist-form"}}<div id="waitlist-{{.Feature}}" class="grow-form" hx-preserve="true"><form method="post" action="/waitlist" hx-post="/waitlist" hx-swap="outerHTML" hx-target="this" hx-select="unset" class="ask-form">
+<input type="hidden" name="feature" value="{{.Feature}}">
+<input type="hidden" name="source" value="{{.Source}}">
+<label for="waitlist-email-{{.Feature}}" class="sr">Email address</label>
+<input id="waitlist-email-{{.Feature}}" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="in">
+<button type="submit" class="btn">{{or .Label "Join the waitlist"}}</button>
+<div id="waitlist-{{.Feature}}-answer" class="answer-line"></div>
+</form></div>{{end}}
+
+{{/* Who uses whom, as impact_parts.html says it. */}}
+{{define "look-named-lines"}}{{with .}}{{range .Named}}
+<p class="notice"><span><b>{{.Line}}.</b>{{with .Part}} {{.}}.{{end}} {{template "vendor-quote" .Quote}} {{with .Source}}<a href="{{.}}" rel="noopener nofollow">Source</a>{{end}}</span></p>
+{{end}}{{end}}{{end}}
+
+{{define "look-runs-on"}}{{with .}}{{if .List}}
+<section id="runs-on" class="card pad stack">
+<h2 class="h3">{{.Title}}</h2>
+<ul class="signals">{{range .List}}<li class="used">{{if .Status}}{{glyph (statusOf .Status)}}{{else}}<span></span>{{end}}<div><span>{{.Before}}{{.User}}{{.Verb}}<a href="{{.URL}}" class="end">{{.Name}}</a>{{.After}}</span>{{if .Status}}<span class="sr">, {{.Name}}: {{.StatusLabel}}.</span>{{end}}<span>{{.Words}}{{with .Region}} ({{.}}){{end}}{{with .Note}}. {{.}}{{end}}</span></div></li>{{end}}</ul>
+</section>
+{{end}}{{end}}{{end}}
+
+{{define "look-status-pill"}}<span class="st {{sk (statusOf .Status)}}">{{glyph (statusOf .Status)}}{{.StatusLabel}}</span>{{end}}
+
+{{/* A use case or a guide: its problem, what is not live yet, the steps and
+     one next step. */}}
+{{define "look-howto"}}{{$h := .D.H}}
+<div class="wrap text stack xl">
+<section class="stack">
+{{template "look-crumbs" .Crumbs}}
+<h1>{{$h.Name}}</h1>
+<p class="lead">{{$h.Problem}}</p>
+{{range $h.Notices}}<p class="notice"><span>{{.Text}} <a href="/waitlist?feature={{.Feature}}">Join the waitlist</a></span></p>
+{{end}}{{if $h.ProSoon}}<p class="notice"><span>Paid plans are coming soon. Steps marked Pro are not open yet. <a href="/waitlist?feature=plan_pro">Join the waitlist</a></span></p>
+{{end}}</section>
+<ol class="rows lined steps">
+{{range $h.Steps}}<li data-step class="stack">
+<h2 class="line"><span>{{.Num}}. {{.Title}}</span>{{if .Pro}}<span class="pill plain">Pro</span>{{end}}</h2>
+{{range .Text}}<p>{{.}}</p>
+{{end}}{{range .Blocks}}<div class="stack sm">
+<span class="small">{{.Label}}</span>
+<pre class="code" tabindex="0" aria-label="{{.Label}}"{{with .ID}} data-block="{{.}}"{{end}}>{{.Text}}</pre>
+<button type="button" data-copy="{{.Text}}" class="btn2 start" aria-label="Copy: {{.Label}}">Copy</button>
+</div>
+{{end}}{{with .Links}}<div class="line">{{range .}}<a href="{{.Href}}" class="go wrap-ok">{{.Label}} →</a>{{end}}</div>{{end}}
+</li>
+{{end}}</ol>
+<section class="stack sm">
+<h2>Next step</h2>
+<div><a data-next href="{{$h.Next.Href}}" class="go wrap-ok">{{$h.Next.Label}} →</a></div>
+<div><a href="{{.D.Path}}" class="go">All {{lower .D.Kind}}</a></div>
+</section>
+</div>
+{{end}}
+
+{{/* Lists of who uses whom, as impact_parts.html says them. A title is the
+     whole relation, from the user to what it uses. The end the row is about
+     links to its page. */}}
+{{define "look-relation"}}{{.Before}}{{if .AboutUser}}{{template "look-row-end" .}}{{else}}<b>{{.Name}}</b>{{end}}{{.Verb}}{{if .AboutUser}}<b>{{.UpName}}</b>{{else}}{{template "look-row-end" .}}{{end}}{{.After}}{{end}}
+{{define "look-row-end"}}{{if .URL}}<a href="{{.URL}}" class="end">{{.Label}}</a>{{else}}<b>{{.Label}}</b>{{end}}{{end}}
+
+{{define "look-link-row"}}<li class="linkrow">
+<span class="line"><span>{{template "look-relation" .}}</span>{{if .Status}} {{template "look-status-pill" .}}{{end}}</span>
+{{if .Words}}<span>{{with .Seen}}In {{.}} · {{end}}{{.Words}}{{with .Region}} ({{.}}){{end}}</span>{{end}}
+{{range .Notes}}<span>{{.}}</span>{{end}}
+{{with .Statement}}<span>Its status page says: {{template "vendor-quote" .}}</span>{{end}}
+{{with .Quote}}<span>{{template "vendor-quote" .}}</span>{{end}}
+<span class="line small">{{with .According}}<span>{{.}}</span>{{end}}{{with .Source}}<a href="{{.}}" rel="noopener nofollow">Source{{with $.Dated}}, {{.}}{{end}}</a>{{end}}{{with .StatementURL}}<a href="{{.}}" rel="noopener nofollow">Status page</a>{{end}}{{with .Incident}}<a href="{{.}}">Our incident page →</a>{{end}}</span>
+</li>{{end}}
+
+{{define "look-rows"}}<ul class="rows lined">{{range .}}{{template "look-link-row" .}}
+{{end}}</ul>{{end}}
+
+{{/* Every section after the one for the services that named the cause. */}}
+{{define "look-other-rows"}}
+{{if .Uses}}<section class="stack">
+<h2>{{.UsesTitle}}</h2>
+{{template "look-rows" .Uses}}
+</section>{{end}}
+{{if .Above}}<section class="stack">
+<h2>{{.AboveTitle}}</h2>
+{{template "look-rows" .Above}}
+</section>{{end}}
+{{end}}

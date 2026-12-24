@@ -1,29 +1,30 @@
 {{define "content"}}
 {{$d := .D}}
-<main class="page-col max-w-col-3xl gap-6 pt-8">
-<section class="flex flex-col gap-3">
-<h1 class="h1">Report a problem</h1>
+<div class="wrap text stack lg">
+<section class="stack sm">
+<h1>Report a problem</h1>
 <p class="lead">One click adds an anonymous report to that service’s count. We keep the number, never who sent it.</p>
 </section>
-<form method="get" action="/report" role="search" class="m-0 flex max-w-col-md gap-2.5">
+<form method="get" action="/report" role="search" class="find big">
 <label for="report-q" class="sr">Find a service to report</label>
-<input id="report-q" name="q" type="search" maxlength="80" list="report-list" autocomplete="off" placeholder="Find a service" class="input flex-1 !bg-surface" value="{{$d.Query}}">
-<datalist id="report-list">{{range $d.All}}<option value="{{.Def.Name}}"></option>{{end}}</datalist>
-<button type="submit" class="btn">Find</button>
+<div class="combo">{{icon "search"}}
+<input id="report-q" name="q" type="search" maxlength="80" list="report-list" autocomplete="off" placeholder="Find a service" value="{{$d.Query}}" data-find>
+<datalist id="report-list">{{range $d.All}}<option value="{{.Def.Name}}"></option>{{end}}</datalist></div>
+<button type="submit" class="btn big">Find</button>
 </form>
 {{if $d.Matches}}
-<section class="frame gap-3">
-{{if $d.Guessed}}<p class="notice notice-warn m-0" role="status"><span>We don’t track anything called “{{$d.Query}}”. A name close to it is below.</span></p>
-<h2 class="h2">We do track</h2>{{else}}<h2 class="h2">Services that match “{{$d.Query}}”</h2>{{end}}
-<div class="flex flex-col gap-3">
-{{range $d.Matches}}<div class="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft pb-3">
-<a href="/status/{{.Def.Slug}}" class="tap text-lead text-ink no-underline hover:underline">{{.Def.Name}}</a>
-{{template "report-form" dict "V" . "ID" "report-find" "Label" "Report a problem" "Wrap" "flex" "Class" "btn-ghost gap-2 whitespace-nowrap"}}
-</div>{{end}}
-</div>
+<section class="stack">
+{{if $d.Guessed}}<p class="notice notice-warn" role="status"><span>We don’t track anything called “{{$d.Query}}”. A name close to it is below.</span></p>
+<h2>We do track</h2>{{else}}<h2>Services that match “{{$d.Query}}”</h2>{{end}}
+<ul class="rows lined picks">
+{{range $d.Matches}}<li>
+<a href="/status/{{.Def.Slug}}">{{.Def.Name}}</a>
+{{template "report-form" dict "V" . "ID" "report-find" "Label" "Report a problem" "Wrap" "" "Class" "btn2"}}
+</li>{{end}}
+</ul>
 </section>
 {{else if $d.Query}}
-<p class="notice notice-warn m-0" role="status"><span>We don’t track “{{$d.Query}}”. Check the spelling, or <a href="/tools" class="text-degraded-fg underline hover:text-degraded-fg">see all services</a>.</span></p>
+<p class="notice notice-warn" role="status"><span>We don’t track “{{$d.Query}}”. Check the spelling, <a href="/tools">see all services</a>, or <a href="/tools#suggest">tell us which one is missing</a>.</span></p>
 {{end}}
-</main>
+</div>
 {{end}}

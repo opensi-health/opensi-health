@@ -114,7 +114,7 @@ func TestAnOpenIncidentSaysOneDurationEverywhere(t *testing.T) {
 		}
 	}
 
-	if page := pages["/incidents/"+jsonNumber(inc.ID)]; !strings.Contains(page, `Duration so far</span><span class="font-mono text-h2">`+want+`<`) {
+	if page := pages["/incidents/"+jsonNumber(inc.ID)]; !strings.Contains(page, `Duration so far</dt><dd>`+want+`<`) {
 		t.Errorf("the incident page's duration tile does not say %s", want)
 	}
 }
@@ -170,7 +170,7 @@ func TestShareImageSaysWhereAStatusComesFrom(t *testing.T) {
 }
 
 var (
-	codeBlock = regexp.MustCompile(`<div class="code">([^<]*)</div>`)
+	codeBlock = regexp.MustCompile(`<div class="(?:code|snip)">(?:<code>)?([^<]*)</(?:div|code)>`)
 	copyText  = regexp.MustCompile(`data-copy="([^"]*)" data-event="badge_snippet_copied"`)
 )
 
@@ -254,9 +254,9 @@ func TestSearchBoxPromisesOnlyWhatItFinds(t *testing.T) {
 // The footer names the weekly email by what it is.
 func TestFooterNamesTheWeeklyEmail(t *testing.T) {
 	w, _ := site(t)
-	foot := section(do(t, w.home, in{}).body+"</section>", `<nav aria-label="Footer"`)
+	foot := footOf(t, do(t, w.home, in{}).body)
 
-	mustHave(t, "footer", foot, `<a href="/#weekly" class="py-3 text-ink-2 no-underline">Weekly email</a>`)
+	mustHave(t, "footer", foot, `<a href="/#weekly">Weekly email</a>`)
 	mustLack(t, "footer", foot, "Newsletter")
 }
 

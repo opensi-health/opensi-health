@@ -1,17 +1,17 @@
 {{define "content"}}
-<main class="page-col max-w-col-xl gap-4 pt-8">
-<h1 class="h1">{{tie .D.Heading}}</h1>
+<div class="wrap text stack">
+<h1>{{tie .D.Heading}}</h1>
 <p class="lead">{{.D.Lead}}</p>
-<div class="prose-page flex flex-col gap-3">
+<div class="prose">
 <p>OpenSI stands for Open Super Intelligence. OpenSI Health answers one question honestly: is the service you depend on working right now? {{.D.Today}} {{if .D.Calls}}Each call is a small real request on a schedule. {{end}}We also count the people who tell us they have a problem. We show each signal we have, side by side, and say which is which.</p>
 <h2>Independent</h2>
 <p>We are not affiliated with any provider. Nobody can pay to change a status, a ranking or a report. Names and marks belong to their owners.</p>
 {{if .ContactEmail}}<h2>Who makes it</h2>
 <p>OpenSI Health is made by {{.MakerName}}. Write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a> about a wrong status, a missing provider or anything else.</p>
 {{end}}<h2>How it is funded</h2>
-<p>The public status site is free. {{if or (.Can "plan_pro") (.Can "plan_team")}}Paid plans add alerts for every service we track, email alerts sent as they happen, checks of your own calls with your key kept on your side, and a data API with a longer history window. {{else}}Nothing is for sale here yet. {{end}}</p>
+<p>The public status site is free. {{if or (.Can "plan_pro") (.Can "plan_team")}}Paid plans add alerts for every service we track, email alerts sent as they happen, checks of your own calls with your key kept on your side, and a data API with a longer history window. {{else if .Selling}}Pro is coming soon, and nobody can be charged today. {{else}}Nothing is for sale here yet. {{end}}</p>
 <h2>How it is built</h2>
 <p>The site is a single Go program built on <a href="https://gofr.dev" rel="noopener">GoFr</a>. The service catalog is plain YAML: adding a service is a YAML change. The code is on <a href="{{.Repo}}" rel="noopener">GitHub</a>. Source-available: free to self-host for non-commercial use under the <a href="{{licenceURL}}" rel="noopener">PolyForm Noncommercial 1.0.0</a> licence. Commercial use needs a licence: contact <a href="mailto:{{licenceContact}}">{{licenceContact}}</a>. <a href="/contribute">Here is how to help</a>. See the <a href="/methodology">methodology</a> for exactly what we measure and what we do not claim.</p>
 </div>
-</main>
+</div>
 {{end}}

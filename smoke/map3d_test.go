@@ -1,6 +1,8 @@
 package smoke
 
 import (
+	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -60,9 +62,19 @@ func TestMap3D(t *testing.T) {
 				failf(t, "%s: the canvas is blank: %v colours", at, p.num(colours3D))
 			}
 
-			// The canvas takes the dark view's colours, not those of the lists.
-			if got := p.str(o3d + `.o3d.scene.theme.text + " " + ` + o3d + `.o3d.scene.theme.text2`); got != "#f1f8f5 #b9cbc6" {
-				failf(t, "%s: the names on the canvas are %s", at, got)
+			// The canvas takes the view's own colours, not those of the lists, in
+			// the theme of the page: light first, as this browser is, then dark.
+			names := o3d + `.o3d.scene.theme.text + " " + ` + o3d + `.o3d.scene.theme.text2`
+			if got := p.str(names); got != "#17262a #4d5f5c" {
+				failf(t, "%s: in the light theme the names on the canvas are %s", at, got)
+			}
+
+			p.run(at+": a dark device", waitFor, command(emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
+				Features: []*emulation.MediaFeature{{Name: "prefers-color-scheme", Value: "dark"}},
+			}))
+
+			if !p.soon(names+` === "#f1f8f5 #b9cbc6"`, 5*time.Second) {
+				failf(t, "%s: the names on the canvas are %s", at, p.str(names))
 			}
 
 			// A provider's page opens on its provider.
@@ -121,6 +133,113 @@ func TestMap3D(t *testing.T) {
 	}
 }
 
+// arrows3D says of each arrowhead drawn for the picked service: its link,
+// whether its tip is nearer to what is used than to the user, and whether it
+// points at what is used.
+const arrows3D = `(() => { const s = ` + o3d + `.o3d.scene, far = (a, n) => Math.hypot(a.x - n.sx, a.y - n.sy);
+	return s.heads.filter(a => !a.faint).map(a => { const used = s.w.by[a.l.to], user = s.w.by[a.l.from];
+		return a.l.from + ">" + a.l.to + " " + (far(a, used) < far(a, user)) + " " + (a.dx * (used.sx - a.x) + a.dy * (used.sy - a.y) > 0); }).sort().join(", "); })()`
+
+// astray3D turns the picture to the yaw given, draws it, and lists the heads
+// of the picked service's lines that do not point at the used dot, with how
+// many lines there are and how many heads.
+const astray3D = `(() => { const o = ` + o3d + `.o3d, s = o.scene; s.to.yaw = s.cam.yaw = %v; s.settle();
+	s.draw(document.querySelector(".o3d-stage canvas").getContext("2d"), s.size[0], s.size[1], Math.min(devicePixelRatio, 2));
+	const lines = s.w.links.filter(l => l.want), heads = s.heads.filter(a => !a.faint), astray = heads.filter(a => { const u = a.l.a, x = u.sx - a.x, y = u.sy - a.y;
+		return !((a.dx * x + a.dy * y) / (Math.hypot(x, y) || 1) > 0.25); }).map(a => a.l.from + ">" + a.l.to);
+	o.wake(); return lines.length > 0 && heads.length === lines.length && !astray.length ? "" : heads.length + " heads for " + lines.length + " lines, astray: " + astray.join(" "); })()`
+
+// lights3D watches the small lights for some frames: how often one moved
+// towards the used end of its line, and how often towards the user.
+const lights3D = `new Promise(done => { const s = ` + o3d + `.o3d.scene, last = new Map(); let on = 0, back = 0, n = 0;
+	// how far along the line from the used end (0) to the user's
+	const at = a => { let best = 0, bd = 1e9; const p = a.l.s;
+		for (let i = 0; i < p.length - 1; i++) { const x = p[i + 1][0] - p[i][0], y = p[i + 1][1] - p[i][1], u = Math.max(0, Math.min(1, ((a.x - p[i][0]) * x + (a.y - p[i][1]) * y) / (x * x + y * y || 1))), d = Math.hypot(p[i][0] + x * u - a.x, p[i][1] + y * u - a.y);
+			if (d < bd) { bd = d; best = i + u; } }
+		return best; };
+	(function frame() { const now = new Map(); s.lights.forEach(a => now.set(a.l, at(a)));
+		now.forEach((v, l) => { if (last.has(l)) { const d = v - last.get(l); if (d < -0.05) on++; else if (d > 0.05) back++; } });
+		last.clear(); now.forEach((v, l) => last.set(l, v));
+		if (++n < 90) requestAnimationFrame(frame); else done(on + " " + back); })(); })`
+
+// TestMap3DArrows: a picked service's lines carry an arrowhead at the used
+// end, pointing at it, with motion reduced too, and the lights run from the
+// user to what it uses.
+func TestMap3DArrows(t *testing.T) {
+	const want = "vercel-ai-gateway>anthropic true true, vercel-ai-gateway>aws true true, vercel-ai-gateway>bedrock true true, " +
+		"vercel-ai-gateway>google-cloud true true, vercel-ai-gateway>vercel true true"
+
+	for where, opts := range map[string][]tabOption{"1280": nil, "390": {phone()}} {
+		for _, reduce := range []string{"no-preference", "reduce"} {
+			at := "arrows at " + where + ", " + reduce
+			p := open(t, opts...)
+			p.run(at, waitFor, command(emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
+				Features: []*emulation.MediaFeature{{Name: "prefers-reduced-motion", Value: reduce}},
+			}))
+			p.see(at, p.goTo("/map#vercel-ai-gateway"), 200, "Who uses whom")
+			p.until(at+": the view mounts", mounted3D)
+			p.run(at, waitFor, chromedp.ScrollIntoView(chromedp.CSS(".o3d-stage canvas")))
+
+			if !p.soon(arrows3D+` === `+q(want), 8*time.Second) {
+				failf(t, "%s: the arrows are %q", at, p.str(arrows3D))
+			}
+
+			if got := p.str(o3d + `.querySelector(".o3d-legend").textContent`); !strings.Contains(got, "An arrow points from a service to what it uses.") {
+				failf(t, "%s: the key is %q", at, got)
+			}
+
+			got, err := eval[string](p, lights3D)
+			if err != nil {
+				t.Fatalf("%s: %v", at, err)
+			}
+
+			var on, back int
+			if _, err := fmt.Sscan(got, &on, &back); err != nil {
+				t.Fatalf("%s: %q: %v", at, got, err)
+			}
+
+			switch {
+			case reduce == "reduce" && on+back != 0:
+				failf(t, "%s: lights move: %s", at, got)
+			case reduce != "reduce" && (on < 20 || back != 0):
+				failf(t, "%s: lights moved %d times to what is used and %d times back", at, on, back)
+			}
+
+			p.clean(at)
+		}
+	}
+}
+
+// TestMap3DArrowsAtEveryTurn: however the picture is turned, a head points at
+// the dot of what is used, also on a level line seen end-on.
+func TestMap3DArrowsAtEveryTurn(t *testing.T) {
+	for where, opts := range map[string][]tabOption{"1280": nil, "390": {phone()}} {
+		for _, id := range []string{"vercel-ai-gateway", "vercel", "neon", "supabase", "aws", "openrouter"} {
+			at := id + " at " + where
+			p := open(t, opts...)
+			p.run(at, waitFor, command(emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
+				Features: []*emulation.MediaFeature{{Name: "prefers-reduced-motion", Value: "reduce"}},
+			}))
+			p.see(at, p.goTo("/map#"+id), 200, "Who uses whom")
+			p.until(at+": the view mounts", mounted3D)
+			p.run(at, waitFor, chromedp.ScrollIntoView(chromedp.CSS(".o3d-stage canvas")))
+			time.Sleep(500 * time.Millisecond) // the fonts, and the first frames
+
+			// As first shown, then all the way round.
+			first := p.num(o3d + `.o3d.scene.cam.yaw`)
+
+			for k := range 16 {
+				yaw := first + float64(k)*math.Pi/8
+				if got := p.str(fmt.Sprintf(astray3D, yaw)); got != "" {
+					failf(t, "%s, turned to %.2f: %s", at, yaw, got)
+				}
+			}
+
+			p.clean(at)
+		}
+	}
+}
+
 // TestMap3DReducedMotion: with reduced motion the picture stands still.
 func TestMap3DReducedMotion(t *testing.T) {
 	frame := `document.querySelector(".o3d-stage canvas").toDataURL()`
@@ -130,7 +249,7 @@ func TestMap3DReducedMotion(t *testing.T) {
 		p.run("motion "+reduce, waitFor, command(emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{
 			Features: []*emulation.MediaFeature{{Name: "prefers-reduced-motion", Value: reduce}},
 		}))
-		p.see("/map", p.goTo("/map"), 200, "What runs on what")
+		p.see("/map", p.goTo("/map"), 200, "Who uses whom")
 		p.until("the view mounts", mounted3D)
 		time.Sleep(2500 * time.Millisecond) // past the opening animation and the fonts
 
@@ -206,7 +325,7 @@ const counted = `(function () {
 func TestMap3DFollowsTheRefresh(t *testing.T) {
 	p := open(t, fastPoll())
 	p.run("count", waitFor, command(cdppage.AddScriptToEvaluateOnNewDocument, cdppage.AddScriptToEvaluateOnNewDocumentParams{Source: counted}))
-	p.see("/map", p.goTo("/map#openai"), 200, "What runs on what")
+	p.see("/map", p.goTo("/map#openai"), 200, "Who uses whom")
 	p.until("OpenAI is shown", mounted3D+` && `+heading3D+` === "OpenAI"`)
 
 	version := p.str(o3d + `.dataset.version`)

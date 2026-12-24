@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -54,36 +53,35 @@ func TestHourlyGraphCountsProblemMinutesPerHour(t *testing.T) {
 		t.Errorf("worst status per hour: 12h %v, 11h %v, an empty hour %v", got[23].Worst, got[22].Worst, got[5].Worst)
 	}
 
-	c := hourChart(got, now)
+	c := hourChart(got)
 
 	if !c.Any || c.Total != "1 h 45 min" {
 		t.Errorf("chart: any %v, total %q; want true and 1 h 45 min", c.Any, c.Total)
 	}
 
-	// 24 points on the line; the area closes on the base line.
-	if n := len(strings.Fields(c.Line)); n != 24 {
-		t.Errorf("the line has %d points, want 24", n)
+	if len(c.Bars) != 24 {
+		t.Fatalf("the graph has %d bars, want 24", len(c.Bars))
 	}
 
-	if !strings.HasPrefix(c.Area, "0,159 ") || !strings.HasSuffix(c.Area, " 800,159") {
-		t.Errorf("the area is not closed on the base line: %q", c.Area)
+	for i, want := range map[int]HourBar{
+		22: {Height: 17, Status: status.Degraded, Tip: "11:00 UTC · 10 min with a problem"},
+		21: {Height: 100, Status: got[21].Worst, Tip: "10:00 UTC · 60 min with a problem"},
+		5:  {Height: 0, Status: status.Operational, Tip: got[5].At.Format("15:04 UTC") + " · No problem"},
+	} {
+		if c.Bars[i] != want {
+			t.Errorf("bar %d is %+v, want %+v", i, c.Bars[i], want)
+		}
 	}
 
-	var h hover
-	if err := json.Unmarshal([]byte(c.Hover), &h); err != nil || len(h.X) != 24 || len(h.Value) != 1 || len(h.Value[0]) != 24 {
-		t.Fatalf("hover data: %v %+v", err, h)
-	}
-
-	if h.Label[22] != "11:00 UTC" || h.Value[0][22] != "10 min with a problem" || h.Value[0][21] != "60 min with a problem" || h.Value[0][5] != "No problem" {
-		t.Errorf("hover says %q %q, %q, %q", h.Label[22], h.Value[0][22], h.Value[0][21], h.Value[0][5])
-	}
-
-	if h.Y[0][21] >= h.Y[0][22] || h.Y[0][5] <= h.Y[0][22] {
-		t.Errorf("a longer problem is not drawn higher: 60 min at %v, 10 min at %v, none at %v", h.Y[0][21], h.Y[0][22], h.Y[0][5])
-	}
-
-	// A day with no incident is a flat line, and says so.
-	if quiet := hourChart(problemHours(nil, 7, now), now); quiet.Any || quiet.Total != "" || len(strings.Fields(quiet.Line)) != 24 {
+	// A day with no incident has 24 bars of no height, and says so.
+	quiet := hourChart(problemHours(nil, 7, now))
+	if quiet.Any || quiet.Total != "" || len(quiet.Bars) != 24 {
 		t.Errorf("a day with no problem: %+v", quiet)
+	}
+
+	for _, b := range quiet.Bars {
+		if b.Height != 0 || b.Status != status.Operational || !strings.HasSuffix(b.Tip, " · No problem") {
+			t.Errorf("an hour with no problem is %+v", b)
+		}
 	}
 }

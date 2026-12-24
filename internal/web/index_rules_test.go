@@ -94,6 +94,10 @@ func TestAnAffectedByPageIsOfferedByANamedCause(t *testing.T) {
 	s := *w.Engine.Snapshot().Public()
 	aws, _ := s.ImpactOf("aws")
 
+	// The catalog quotes a past notice naming AWS, which offers the page by
+	// itself (TestI94APageThatQuotesAPastNoticeIsOfferedToSearch).
+	s.Catalog().Past = nil
+
 	for name, tc := range map[string]struct {
 		cause *incident.Cause
 		want  bool

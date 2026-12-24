@@ -56,6 +56,16 @@ func longRegions(places map[string]time.Time) string {
 	}
 }
 
+// seen is the places of one event, all first seen at its start.
+func seen(names []string, at time.Time) map[string]time.Time {
+	out := map[string]time.Time{}
+	for _, n := range names {
+		seenAt(out, n, at)
+	}
+
+	return out
+}
+
 // seenAt keeps the earliest start seen for a place.
 func seenAt(places map[string]time.Time, name string, at time.Time) {
 	if old, ok := places[name]; !ok || at.Before(old) {

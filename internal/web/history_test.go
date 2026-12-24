@@ -16,7 +16,7 @@ import (
 
 var (
 	historyCard = regexp.MustCompile(`(?s)<section id="(uptime|status-by-day)"[^>]*>.*?</section>`)
-	historyBar  = regexp.MustCompile(`<span data-tip="([^"]*)" class="tip [^"]*\bbar-([a-z-]+)"></span>`)
+	historyBar  = regexp.MustCompile(`<i class="([a-z]+)" data-tip="([^"]*)"></i>`)
 )
 
 // historyIn is the history card of a status page: its heading, and each bar as
@@ -30,10 +30,10 @@ func historyIn(t *testing.T, path, body string) (card, heading string, bars []st
 	}
 
 	card = cards[0]
-	heading = strings.TrimSpace(meta(card, `(?s)<h2 class="h2">(.*?)</h2>`))
+	heading = strings.TrimSpace(meta(card, `(?s)<h2>(.*?)</h2>`))
 
 	for _, m := range historyBar.FindAllStringSubmatch(card, -1) {
-		bars = append(bars, m[2]+"|"+meta(m[0], `data-tip="([^"]*)"`))
+		bars = append(bars, m[1]+"|"+m[2])
 	}
 
 	if len(bars) == 0 {
@@ -149,7 +149,7 @@ func TestEveryStatusPageHasTheHistoryCard(t *testing.T) {
 			t.Errorf("%s: the card is headed %q with %d bars, want %q with %d", path, heading, len(bars), want, n)
 		}
 
-		for _, label := range []string{">Operational<", ">Degraded<", ">Partial outage<", ">Major outage<"} {
+		for _, label := range []string{"Operational</span>", "Degraded</span>", "Partial outage</span>", "Major outage</span>"} {
 			if strings.Count(card, label) != 1 {
 				t.Errorf("%s: the card's legend lacks %s", path, label)
 			}
@@ -163,7 +163,7 @@ func TestEveryStatusPageHasTheHistoryCard(t *testing.T) {
 		}
 
 		id := meta(card, `<section id="([^"]*)"`)
-		if !strings.Contains(meta(body, `(?s)<nav aria-label="On this page"[^>]*>(.*?)</nav>`), `<a href="#`+id+`" class="chip">`+what+`</a>`) {
+		if !strings.Contains(meta(body, `(?s)<nav aria-label="On this page"[^>]*>(.*?)</nav>`), `<a href="#`+id+`" class="tab">`+what+`</a>`) {
 			t.Errorf("%s: the in-page nav has no %q link to #%s", path, what, id)
 		}
 
@@ -208,15 +208,15 @@ func TestAnOfficialOnlyProviderShowsItsStatusByDay(t *testing.T) {
 	// The three incidents of the fixture, each on its day; every other day
 	// is operational and says that the provider's page reported nothing.
 	want := map[string]string{
-		"19 Aug": "partial-outage|19 Aug: partial outage for 45 min, from the official status page",
-		"12 Sep": "major-outage|12 Sep: major outage for 1 h 35 min, from the official status page",
-		"27 Sep": "degraded|27 Sep: degraded for 20 min, from the official status page",
+		"19 Aug": "part|19 Aug: partial outage for 45 min, from the official status page",
+		"12 Sep": "maj|12 Sep: major outage for 1 h 35 min, from the official status page",
+		"27 Sep": "deg|27 Sep: degraded for 20 min, from the official status page",
 	}
 
 	for i, bar := range bars {
 		day := since.Truncate(24*time.Hour).AddDate(0, 0, i).Format("2 Jan")
 
-		expect := "operational|" + day + ": no incident reported by the official status page"
+		expect := "ok|" + day + ": no incident reported by the official status page"
 		if w, ok := want[day]; ok {
 			expect = w
 

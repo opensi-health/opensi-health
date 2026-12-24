@@ -123,7 +123,15 @@ func (w *Web) subject(slug string) (v *engine.Service, main string) {
 	return v, v.Def.Slug
 }
 
-func unknownService(slug string) error {
+// unknown is the answer for a service with no page. One we do track has none
+// while nothing about it could be read yet, as after an outage of our own:
+// that passes, so it is a 503, which a search engine takes as "come back",
+// and never the claim that we do not track it.
+func (w *Web) unknown(slug string) error {
+	if v := w.Engine.Snapshot().Service(slug); v != nil {
+		return httpx.Unavailable("We track " + v.Def.Name + ", but we could not read its status just now. Try again in a few minutes.")
+	}
+
 	return httpx.NotFound("We don’t track a service called “" + slug + "”.")
 }
 
@@ -362,7 +370,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 
 	v, main := w.subject(slug)
 	if v == nil {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if _, ok := outagesOf(w.Engine.Snapshot().Public(), v, w.Now().UTC()); ok && main != slug {
@@ -428,6 +436,9 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 				name, o.Span, closing)
 
 			severity := strings.ToLower(last.SeverityWord())
+			if last.Minor() {
+				severity = "an incident the provider marks minor"
+			}
 
 			switch {
 			case apartStart(last) && last.Open():
@@ -492,7 +503,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 		}
 
 		p.D = map[string]any{
-			"Shown": shown, "Pager": pager, "Long": longEventOf(v),
+			"Shown": shown, "Pager": pager, "Long": longEventsOf(v),
 			"V": v, "Log": o, "Lede": lede, "FAQ": faq, "Short": short, "Answer": answer, "Detail": detail, "Links": links,
 			"OpenAfter": incident.OpenAfter, "ResolveAfter": Span(incident.ResolveAfter),
 		}
@@ -698,7 +709,7 @@ func (w *Web) latency(ctx *gofr.Context) (any, error) {
 
 	v, main := w.subject(slug)
 	if v == nil {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if main != slug && len(w.latencyRows(v, w.Now().UTC())) > 0 {
@@ -998,12 +1009,29 @@ func (w *Web) uptimePaths(s *engine.Snapshot) []string {
 	return out
 }
 
+// problemDays is the days of a month with a problem, the lowest first: a day
+// on which a check of ours failed, or whose status is not operational. The
+// second kind can read 100.00%, so the list is not one of days below it.
+func problemDays(days []engine.Day) []engine.Day {
+	var low []engine.Day
+
+	for _, d := range days {
+		if d.Uptime < 1 || d.Failed > 0 || d.Status.Bad() {
+			low = append(low, d)
+		}
+	}
+
+	sort.SliceStable(low, func(i, j int) bool { return low[i].Uptime < low[j].Uptime })
+
+	return low
+}
+
 func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 	slug, month := ctx.PathParam("slug"), ctx.PathParam("month")
 
 	v, main := w.subject(slug)
 	if v == nil {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if _, row := w.monthRow(w.Engine.Snapshot().Public(), v, month, w.Now().UTC()); row != nil && main != slug {
@@ -1030,7 +1058,7 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 			label += " so far"
 		}
 
-		var days, low []engine.Day
+		var days []engine.Day
 
 		for _, d := range v.Days {
 			if d.Date.Before(start) || !d.Date.Before(end) || !d.Measured {
@@ -1038,17 +1066,9 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 			}
 
 			days = append(days, d)
-
-			if d.Uptime < 0.9999 || d.Status.Bad() {
-				low = append(low, d)
-			}
 		}
 
-		sort.SliceStable(low, func(i, j int) bool { return low[i].Uptime < low[j].Uptime })
-
-		if len(low) > 10 {
-			low = low[:10]
-		}
+		low := problemDays(days)
 
 		var incs []*incident.Incident
 
@@ -1227,7 +1247,7 @@ func (w *Web) alternatives(ctx *gofr.Context) (any, error) {
 
 	v, main := w.subject(slug)
 	if v == nil {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if _, ok := w.alternativesOf(w.Engine.Snapshot().Public(), v); ok && main != slug {

@@ -66,6 +66,8 @@ type ImpactLink struct {
 	SaidBy   string
 	Dated    string
 	Checked  string
+	CanUse   bool // the source shows only that it can
+	Note     string
 
 	// The service's open incident and when each side's began. Only a link
 	// whose service named the provider (ClaimNamed) carries them; they are
@@ -142,6 +144,7 @@ func impactOf(s *Snapshot, links []*catalog.Link) []Upstream {
 			Service: l.Service, ServiceName: v.Def.Name, ServiceStatus: v.Status, Claim: ClaimUses, Listed: true,
 			Kind: l.Kind, Strength: l.Strength, Part: l.Part, Region: l.Region, SeenIn: l.SeenIn,
 			Source: l.Source, Quote: l.Quote, SaidBy: l.SaidBy, Dated: l.Dated, Checked: l.Checked,
+			CanUse: l.CanUse, Note: l.Note,
 		}
 
 		if !s.MonitoringDegraded {
@@ -211,7 +214,7 @@ func linked(v *Service) *Service {
 	out := *v
 	out.Def, out.Status = &def, status.NoData
 	out.Official, out.HasO, out.OfficialMsg, out.OfficialTitle = status.NoData, false, "", ""
-	out.LongRunning, out.LongRunningMsg = nil, ""
+	out.LongRunning, out.LongRunningMsg, out.LongEvents = nil, "", nil
 
 	if v.MeasuredVia == "" {
 		out.Status = v.Measured

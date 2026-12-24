@@ -219,7 +219,7 @@ func heroSince(inc *incident.Incident, now time.Time) string {
 		return "open since " + listDay(at, now)
 	}
 
-	return "for " + incident.Human(inc.ShownDuration(now))
+	return "open for " + incident.Human(inc.ShownDuration(now))
 }
 
 // homeQuestions leaves out the question about a part of the site that is not
@@ -549,13 +549,15 @@ func (w *Web) home(ctx *gofr.Context) (any, error) {
 			"F":    w.facts(b, s), "Board": board, "Recent": homeIncidents(incidentRows(s)), "Claim": heroClaim(s, b.Cost, today),
 			"Quick": quickChecks(s, 5), "Question": question, "Chips": heroChips(s, p.Now),
 			"Strip": impactStrip(s),
+			// One light for each service the board counts.
+			"Wall": groupTools(troubleFirst(boardOf(s, p.Now, nil))),
 		}
 
 		// "Report a problem" is asked for in the hero, in a section of its
 		// own and on every card, and only while reports are counted: a
 		// button that answers 404 is worse than none.
 		if b.Cost.Flags.Crowd {
-			if ask := reportAsks(route, append(append([]*engine.Service(nil), direct...), reported...)); ask != nil {
+			if ask := reportAsks(s, route, append(append([]*engine.Service(nil), direct...), reported...)); ask != nil {
 				d["Report"] = ask
 			}
 		}
@@ -699,7 +701,7 @@ func signalText(v *engine.Service, now time.Time) (measured, official, crowd str
 	case v.Measured != status.NoData && v.MeasuredVia != "":
 		measured = fmt.Sprintf("%s · measured through %s", v.Measured.Label(), v.MeasuredVia)
 	case v.Measured != status.NoData && len(v.Models) > 0 && reachOnly(v):
-		measured = fmt.Sprintf("%s · API endpoint checks, and a few calls a day to %d %s", v.Measured.Label(), v.LiveModels, plural(v.LiveModels, "model", "models"))
+		measured = v.Measured.Label() + " · API endpoint checks" + andCalls(v)
 	case v.Measured != status.NoData && len(v.Models) > 0:
 		measured = fmt.Sprintf("%s · %d %s, real calls", v.Measured.Label(), v.LiveModels, plural(v.LiveModels, "model", "models"))
 	case v.Measured != status.NoData:
@@ -771,7 +773,7 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 
 		v := p.S.Service(slug)
 		if !present(v) {
-			return "", nil, httpx.NotFound("We don’t track a service called “" + slug + "”.")
+			return "", nil, w.unknown(slug)
 		}
 
 		// An alias renders the same page; the canonical URL points at the slug.
@@ -811,7 +813,10 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 		// An empty incident list covers the time we have watched this
 		// service, and so does its history card.
 		p.D.(map[string]any)["NoIncidents"] = otherIncidents(noIncidents(sinceFor(p.S, v), p.Now), len(longOf(p.S, v)) > 0)
-		p.D.(map[string]any)["Long"] = longEventOf(v)
+		if Blind(v) {
+			p.D.(map[string]any)["NoIncidents"] = BlindNote(v)
+		}
+		p.D.(map[string]any)["Long"] = longEventsOf(v)
 		p.D.(map[string]any)["RunsOn"] = runsOn(p.S, v)
 		p.D.(map[string]any)["History"] = historyOf(p.S, v, p.Now)
 
@@ -855,6 +860,10 @@ func statusDesc(v *engine.Service, now time.Time) string {
 		clause += ". We show it as " + v.Status.Label()
 	}
 
+	if Blind(v) {
+		return clause + ". So we can’t tell from it whether there is a problem."
+	}
+
 	// A figure of checks that the API server answers is not uptime.
 	if v.HasUptime && !reachOnly(v) {
 		fmt.Fprintf(&b, "%s. Live Super Intelligence (AI) status from independent checks.", clause)
@@ -883,7 +892,7 @@ func (w *Web) model(ctx *gofr.Context) (any, error) {
 
 		v := p.S.Service(slug)
 		if !present(v) {
-			return "", nil, httpx.NotFound("We don’t track a service called “" + slug + "”.")
+			return "", nil, w.unknown(slug)
 		}
 
 		m := v.Model(model)
@@ -1117,6 +1126,17 @@ func answerDetail(v *engine.Service, now time.Time, monitoringDegraded bool) str
 	return liveDetail(v, now) + longSentence(v)
 }
 
+// noCalls says that a service's status rests on its official page alone. With
+// a reading of our own it says nothing: the sentence under it says what our
+// checks saw, and the two must not disagree.
+func noCalls(v *engine.Service) string {
+	if v.Measured != status.NoData {
+		return ""
+	}
+
+	return " We don’t make our own calls to this service."
+}
+
 // liveDetail is what the readings of right now say.
 func liveDetail(v *engine.Service, now time.Time) string {
 	what := v.Def.Product
@@ -1136,7 +1156,7 @@ func liveDetail(v *engine.Service, now time.Time) string {
 
 	last := ""
 	if !v.LastCheck.IsZero() {
-		last = " Last check " + Ago(v.LastCheck, now) + "."
+		last = " Last check " + Ago(readAt(v), now) + "."
 	}
 
 	// An answer that is the page's word says when we last read the page.
@@ -1162,13 +1182,13 @@ func liveDetail(v *engine.Service, now time.Time) string {
 	}
 
 	if d := dailyCalls(v); d != "" && measuredHow(v) == howCalls {
-		ours = "Our " + d + " to " + what
+		ours = "Our " + strings.TrimPrefix(d, "one ") + " to " + what
 	}
 
 	switch {
 	case v.Source == engine.SourceMeasured && v.HasUptime && reachOnly(v):
 		// Not uptime: the server answered, and no model was run.
-		return fmt.Sprintf("The %s server answered %s of our checks in the last 24 hours. %s%s", what, engine.Pct(v.Uptime24h), reachNote, last)
+		return fmt.Sprintf("The %s server answered %s of our checks in the last 24 hours. That check tests that the server answers, not that a model runs.%s", what, engine.Pct(v.Uptime24h), last)
 	case v.Source == engine.SourceMeasured && v.HasUptime && v.MeasuredVia != "":
 		return fmt.Sprintf("%s through %s succeeded %s of the time in the last 24 hours.%s",
 			ours, v.MeasuredVia, engine.Pct(v.Uptime24h), last)
@@ -1186,9 +1206,9 @@ func liveDetail(v *engine.Service, now time.Time) string {
 			says = "reports no other incident"
 		}
 
-		return fmt.Sprintf("The official %s status page %s. We don’t make our own calls to this service.%s", v.Def.OfficialOwner(), says, read)
+		return fmt.Sprintf("The official %s status page %s.%s%s", v.Def.OfficialOwner(), says, noCalls(v), read)
 	case v.Source == engine.SourceOfficial:
-		return v.PageReport() + " We don’t make our own calls to this service." + read
+		return v.PageReport() + noCalls(v) + read
 	}
 
 	if noSource(v) {
@@ -1232,7 +1252,7 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 
 		v := p.S.Service(slug)
 		if !present(v) {
-			return "", nil, httpx.NotFound("We don’t track a service called “" + slug + "”.")
+			return "", nil, w.unknown(slug)
 		}
 
 		// own is the slug this page is indexed under. A plain alias is
@@ -1279,6 +1299,10 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 
 		p.Title = titled("Is "+name+" down right now?", "Is "+name+" down?")
 		p.Desc = fmt.Sprintf("Is %s down or not working? A live Super Intelligence (AI) answer from %s.", name, checkedBy(v))
+		if Blind(v) {
+			p.Desc = fmt.Sprintf("Is %s down or not working? %s status page doesn’t monitor the parts it lists, so we can’t tell from it.", name, capital(pageName(v)))
+		}
+
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
 		p.Nav, p.Live, p.LiveURL = "status", true, "/is-"+own+"-down"
 		p.Service = v.Def.Slug
@@ -1349,6 +1373,11 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 			if v.NotMonitored {
 				mHead = "Not monitored"
 			}
+		}
+
+		// A check that the API server answers is not a status of the product.
+		if v.Measured == status.Operational && measuredHow(v) == howEndpoint {
+			mHead = "Answering"
 		}
 
 		// A website check is a card of its own, named as what it is: a note,
@@ -1580,16 +1609,16 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 		p.Nav, p.Live, p.LiveURL = "tools", true, path
 
 		// A category gets a tab only when it has a service to list.
-		filled := map[catalog.Category]bool{}
+		filled := map[catalog.Category]int{}
 		for _, v := range listed(p.S) {
-			filled[v.Def.Category] = true
+			filled[v.Def.Category]++
 		}
 
-		tabs := []Tab{{Label: "All", URL: "/tools", On: cat == ""}}
+		tabs := []countedTab{{Tab{Label: "All", URL: "/tools", On: cat == ""}, len(listed(p.S))}}
 
 		for _, c := range catalog.Categories {
-			if filled[c] {
-				tabs = append(tabs, Tab{Label: c.Plural(), URL: "/tools/" + string(c), On: c == cat})
+			if n := filled[c]; n > 0 {
+				tabs = append(tabs, countedTab{Tab{Label: c.Plural(), URL: "/tools/" + string(c), On: c == cat}, n})
 			}
 		}
 
@@ -1626,10 +1655,9 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 			anyR = anyR || v.Crowd.Peak > 0
 		}
 
-		// The whole directory is one section per category, each showing
-		// its first tiles and a link to the rest; a category is a page of
-		// its own, cut into pages. Either way a page holds a bounded
-		// number of tiles, however long the catalog grows.
+		// The whole directory is one section per category with every
+		// service in it, so that its filter answers as the visitor types; a
+		// category is a page of its own, cut into pages.
 		var (
 			groups []toolGroup
 			pg     *pager
@@ -1906,7 +1934,7 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 		}
 
 		p.crumbs(Crumb{"Incidents", "/incidents"})
-		p.D = map[string]any{"Long": long, "Pager": pager, "Open": open, "Past": past, "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading}
+		p.D = map[string]any{"Long": long, "Pager": pager, "Open": open, "Past": past, "Days": byDay(past, p.Now), "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading}
 
 		return "incidents", p, nil
 	})
@@ -2465,17 +2493,34 @@ type reportAsk struct{ First, More []*engine.Service }
 // reportAsksShown is how many services get a button before the disclosure.
 const reportAsksShown = 12
 
-// reportAsks lists the services on the home grid in the grid's own order
-// (the gateway section, then the providers called directly). It is nil when
-// the grid is empty, so that nothing on the page points at an empty section.
-func reportAsks(route *Route, direct []*engine.Service) *reportAsk {
+// reportAsks lists the three services the headline names, then those on the
+// home grid in the grid's own order (the gateway section, then the providers
+// called directly). It is nil when there is none, so that nothing on the page
+// points at an empty section.
+func reportAsks(s *engine.Snapshot, route *Route, direct []*engine.Service) *reportAsk {
 	var all []*engine.Service
 
-	if route != nil {
-		all = append(all, route.Items...)
+	seen := map[*engine.Service]bool{}
+	add := func(vs ...*engine.Service) {
+		for _, v := range vs {
+			if !seen[v] {
+				seen[v] = true
+				all = append(all, v)
+			}
+		}
 	}
 
-	all = append(all, direct...)
+	for _, slug := range [...]string{"chatgpt", "claude", "cursor"} {
+		if v := s.Service(slug); v != nil && v.Present() {
+			add(v)
+		}
+	}
+
+	if route != nil {
+		add(route.Items...)
+	}
+
+	add(direct...)
 
 	if len(all) == 0 {
 		return nil

@@ -5,18 +5,17 @@ import (
 	"strconv"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/status"
 )
 
-const (
-	// groupShown is how many tiles a category shows on the whole
-	// directory; its own page has the rest.
-	groupShown = 6
-	// perPage is how many tiles a category page holds.
-	perPage = 18
-)
+// perPage is how many tiles a category page holds.
+const perPage = 18
 
-// toolGroup is one category of the whole directory: its first tiles, trouble
-// first, and how many there are in all.
+// toolGroup is one category of the whole directory: every tile of it, trouble
+// first, how many there are, and how many have a problem. The page shows the
+// first eight of a long one until it is asked for all (.all in look.css), and
+// its filter reaches the rest with no request. The home page's wall of lights
+// is made of the same groups.
 type toolGroup struct {
 	Cat   catalog.Category
 	Name  string
@@ -24,7 +23,6 @@ type toolGroup struct {
 	Total int
 	Bad   int
 	Tiles []tile
-	More  int // tiles not shown here
 }
 
 // pager is where a page of a list stands, with a link to each page.
@@ -35,18 +33,28 @@ type pager struct {
 	Links           []Tab
 }
 
-// troubleFirst puts the tiles with a problem first, the worst first, and
-// keeps catalog order otherwise.
+// countedTab is a category of the directory's menu and how many it lists.
+type countedTab struct {
+	Tab
+	N int
+}
+
+// troubleFirst puts the tiles with a problem first, the worst first, and those
+// with no status last. It keeps catalog order otherwise.
 func troubleFirst(tiles []tile) []tile {
 	out := append([]tile(nil), tiles...)
 
 	sort.SliceStable(out, func(i, j int) bool {
-		a, b := out[i].Status.Bad(), out[j].Status.Bad()
-		if a != b {
-			return a
+		a, b := out[i].Status, out[j].Status
+
+		switch {
+		case a.Bad() != b.Bad():
+			return a.Bad()
+		case a.Bad():
+			return a > b
 		}
 
-		return a && out[i].Status > out[j].Status
+		return a != status.NoData && b == status.NoData
 	})
 
 	return out
@@ -70,13 +78,10 @@ func groupTools(tiles []tile) []toolGroup {
 				g.Bad++
 			}
 
-			if len(g.Tiles) < groupShown {
-				g.Tiles = append(g.Tiles, t)
-			}
+			g.Tiles = append(g.Tiles, t)
 		}
 
 		if g.Total > 0 {
-			g.More = g.Total - len(g.Tiles)
 			out = append(out, g)
 		}
 	}

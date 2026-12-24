@@ -5,6 +5,103 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.13 (2026-12-24)
+
+### Changed
+
+- **A new look for the public pages.** The home page, tools, a service's
+  status, incidents, the map, reports, pricing, the API docs and methodology
+  share one layout with more room between parts, a light and a dark theme
+  that follows the device, and no sideways scroll on a phone. Signed-in pages
+  keep their layout.
+- **The home page answers first.** The three names of the question, the answer
+  for all services and the search come before anything else. What a page has
+  said once it does not repeat: with nothing down there is no second "nothing
+  is down". A phone leaves out the parts that repeat others.
+- **Where a status comes from is said in words** in the tools list, with when
+  it was read, in place of the letters M, A, O and R.
+- Sign-in and "check your inbox" have the new look.
+- On a phone links in a row wrap instead of running off the screen.
+- On a phone every button, menu, form field and link that stands on its own
+  is at least 44 px tall; a link inside a sentence is the height of its line.
+  On a wider screen most are 36 to 40 px.
+- A row in the tools list names the category, not the product.
+- The 3D map follows the page's theme.
+- A new logo: four bars, one out of line. The dot beside our name looked
+  like a live status.
+- **The map shows which way each link runs.** An arrow points from a service
+  to what it uses, and the small lights travel the same way. It does so also
+  where a level line is seen end-on.
+- **Gateways have a floor of their own** in the 3D picture, above the models.
+- **Each link is titled with both names**, the user first, such as "Part of
+  Notion uses Anthropic". Vercel AI Gateway is said to be able to send Claude
+  requests to a provider, not to use it outright.
+- **"Can use" is not "uses".** Where a source shows only that a service can
+  use a provider, the titles, counts, lead lines and headings say so.
+- **Some links are said more narrowly.** Anthropic on AWS, Baseten and
+  LangSmith on Google Cloud, Cursor on OpenAI and Azure OpenAI on Azure are
+  now "part of", with the part their source names.
+- **A note beside a quote** names the product, or says whose page it is, where
+  the quote does not.
+- What get_impact says of what a provider itself uses has the same titles,
+  words and notes as the rest.
+- A link a service named as the cause, with no other proof, says so once.
+- **New words of proof for the three Claude routes of Vercel AI Gateway**,
+  from the example of a chosen provider order on its documentation page.
+- The map's title is "Who uses whom" (it was "What runs on what").
+- A service's page heads its list "What it uses" (it was "What it runs on").
+- The impact API gives `can_use_only` and `note` on a link that has them, and
+  `/api/v1/services/{slug}` gives `can_use_only` too.
+- **The Contribute page asks for an email.** The form is gone where the site
+  has a contact address.
+- The locked "Your own calls" and "API keys" pages no longer name a number
+  that the Pro card does not.
+
+### Fixed
+
+- **Time we could not read is not called time without a problem.** After a gap
+  in our own readings the hours of a service page say "No data", its headline
+  says "No problem recorded", and the note says how long the gap was.
+- **One count of providers.** A status page that gives no status is not in the
+  number of pages we read, as its provider is not in the list beside it.
+- **A service we track is never called untracked.** While nothing about it
+  could be read, its page says so and answers 503, not 404.
+- **The service you came for is kept through sign-in**, also when you are
+  signed in already or need a second link, and the list opens with it ticked.
+- **The Alerts and Channels pages say what is sent**: problems and recoveries,
+  and that nothing is sent when no channel is left.
+- A list of incidents says once that start and length are as posted on the
+  official page, and a row for which that is not so says what is ours.
+- The privacy page says that a newsletter address is stored when you enter it.
+  The report page offers the weekly email as it is.
+- "Report a problem" is on the home page also when no model provider has
+  trouble.
+- **A total outage alerts on a busy status page too.** When a Better Stack page
+  says it is down and every part it monitors is down, the open report of that
+  downtime counts as a major outage. It opens as one at the second reading that
+  shows it, even after many small incidents that hour.
+- **A month's list of days says what it holds.** It is headed "Checked days
+  with a problem": it lists the days our checks cover that had a failed check
+  or a status other than operational, so one can read 100.00%. A day only the
+  official page reports on is not in it.
+- **A provider's page that quotes a past outage is offered to search engines
+  again.** "What is affected" pages that quote a company's own notice naming
+  the provider as the cause are indexed and in the sitemap, though we recorded
+  no incident that names it. Today those are the pages of AWS and Cloudflare.
+- **One sentence for how bad an incident is.** "We show it as major outage.",
+  "We show it as degraded now, major outage at its worst.", or "The provider
+  marks it minor; we show it as degraded." A list reads "Minor (provider's
+  mark)".
+- **An end we worked out is called our own reading**, and nothing is said of
+  what the official page gave.
+- **The test call's interval is said the same everywhere** ("one model call
+  every 24 h").
+- **A page that monitors nothing is not read as a clean record.** Such a
+  service is not said to have had no incident.
+- **Each long-running event keeps its own title and start.** Two events on one
+  page are two incidents. The API and MCP add `long_running_events` when more
+  than one is open.
+
 ## v0.1.12 (2026-12-23)
 
 ### Changed

@@ -297,8 +297,8 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 	b := boardFor(fleet(nil), now, none)
 	body := renderBoard(t, w, b)
 
-	if !strings.Contains(body, "No provider reports a problem. 4 providers listed with a status.") {
-		t.Errorf("with nothing down the board does not say so:\n%s", body)
+	if strings.Contains(body, "What has a problem right now") || b.Sentence() != "No provider reports a problem. 4 providers listed with a status." {
+		t.Errorf("with nothing down the board repeats the answer card, or its sentence is %q:\n%s", b.Sentence(), body)
 	}
 
 	if strings.Contains(body, `id="down-now"`) || len(b.Down) != 0 {
@@ -335,8 +335,8 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 	b = boardFor(fleet(map[string]status.Status{"delta": status.Major}), now, none)
 	body = renderBoard(t, w, b)
 
-	if strings.Contains(body, "No provider reports a problem.") {
-		t.Errorf("with a provider down the board says nothing is:\n%s", body)
+	if strings.Contains(body, "No provider reports a problem.") || !strings.Contains(body, ">What has a problem right now</h2>") {
+		t.Errorf("with a provider down the board says nothing is, or has no heading:\n%s", body)
 	}
 
 	if got := strings.Join(tilesIn(boardPart(body, "down-now")), " "); got != "delta" {
@@ -415,7 +415,7 @@ func TestBoardHeadingClaimsOnlyWhatWasCounted(t *testing.T) {
 	}
 
 	body := renderBoard(t, w, counted)
-	if !strings.Contains(body, ">Most watched</h3>") {
+	if !strings.Contains(body, ">Most watched</h2>") {
 		t.Errorf("the board has no “Most watched” heading:\n%s", body)
 	}
 
@@ -468,8 +468,11 @@ func TestHomeBoardWithNothingDown(t *testing.T) {
 	board := homeBoardOf(t, w)
 	all := len(tiles)
 
-	mustHave(t, "board", board, ">What has a problem right now</h2>", fmt.Sprintf("No provider reports a problem. %d providers listed with a status.", all),
-		fmt.Sprintf(`<a href="/tools" class="link">All %d providers →</a>`, all))
+	// The answer card above says that nothing is down. The board does not say
+	// it a second time.
+	mustLack(t, "board", board, ">What has a problem right now</h2>", "No provider reports a problem.")
+	mustHave(t, "board", board,
+		fmt.Sprintf(`<a href="/tools" class="go">All %d providers →</a>`, all))
 	// The board asks for no money: no credits or sponsor link.
 	mustLack(t, "board", board, `id="down-now"`, `href="/contribute"`, "sponsor")
 
@@ -538,7 +541,7 @@ func TestHomeBoardWithOneDown(t *testing.T) {
 
 	board := homeBoardOf(t, w)
 
-	mustLack(t, "board", board, "Nothing is down")
+	mustLack(t, "board", board, "Nothing is down", "No provider reports a problem")
 	mustHave(t, "board", board, fmt.Sprintf("1 of %d providers has a problem", len(tiles)), fmt.Sprintf("All %d providers →", len(tiles)))
 
 	if got := strings.Join(tilesIn(boardPart(board, "down-now")), " "); got != bad[0] {
@@ -736,7 +739,7 @@ func TestACrawlerCannotMoveTheOrder(t *testing.T) {
 		t.Fatalf("crawlers moved the board:\n   %s\nwas\n   %s", strings.Join(after, " "), strings.Join(before, " "))
 	}
 
-	if strings.Contains(homeBoardOf(t, w), ">Most watched</h3>") {
+	if strings.Contains(homeBoardOf(t, w), ">Most watched</h2>") {
 		t.Error("the board says “Most watched” although no person opened a page")
 	}
 
@@ -757,7 +760,7 @@ func TestACrawlerCannotMoveTheOrder(t *testing.T) {
 		t.Errorf("the other tiles changed their order:\n   %s\nwas\n   %s", strings.Join(after[1:], " "), strings.Join(before, " "))
 	}
 
-	if !strings.Contains(board, ">Most watched</h3>") {
+	if !strings.Contains(board, ">Most watched</h2>") {
 		t.Error("the board does not say “Most watched” once people's opens rank it")
 	}
 }
