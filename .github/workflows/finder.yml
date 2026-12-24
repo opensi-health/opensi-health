@@ -1,0 +1,86 @@
+# Looks for the status pages of companies the catalog does not have, and for
+# sources in it that have stopped answering (cmd/finder). It runs twice each
+# Monday, 14 hours apart, because a page counts only after two good runs.
+# Nothing is merged by itself.
+#
+# Everything it finds is on one branch, finder/results: data/finder/state.json,
+# person.csv, missing.csv and found.yaml, the services that are ready. It is
+# written over on each run and is nobody's to edit. It opens no pull request: a
+# person compares each reading with its public page, then adds the service.
+name: finder
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+    - cron: "17 17 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: finder
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: What earlier runs saw
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          # 2: there is no such branch yet. Any other failure stops the run,
+          # so that what earlier runs saw is not written over.
+          found=0
+          git ls-remote --exit-code --heads origin finder/results > /dev/null || found=$?
+          if [ "$found" = 0 ]; then
+            git fetch --depth=1 origin finder/results
+            # A branch without the file has no saved state yet. A file that is
+            # there and cannot be read stops the run too.
+            saved=$(git ls-tree --name-only FETCH_HEAD data/finder/state.json)
+            if [ -n "$saved" ]; then
+              git show FETCH_HEAD:data/finder/state.json > "$RUNNER_TEMP/state.json"
+            fi
+          elif [ "$found" != 2 ]; then
+            exit "$found"
+          fi
+      - name: Look
+        run: go run ./cmd/finder -state "$RUNNER_TEMP/state.json" -out "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finder
+          path: ${{ runner.temp }}/out
+      - name: Leave it for a person
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The checkout keeps no credential: only the pushes are given one,
+          # read from the environment so that it is written nowhere.
+          push() {
+            git -c credential.helper= \
+              -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' \
+              push "$@"
+          }
+          cat "$RUNNER_TEMP/out/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+          # finder/results is made anew each time, with no parent and only
+          # these four files, from an index of its own.
+          index="$RUNNER_TEMP/results.index"
+          rm -f "$index"
+          for f in "$RUNNER_TEMP/state.json" "$RUNNER_TEMP/out/person.csv" "$RUNNER_TEMP/out/missing.csv" "$RUNNER_TEMP/out/found.yaml"; do
+            blob=$(git hash-object -w "$f")
+            GIT_INDEX_FILE="$index" git update-index --add --cacheinfo "100644,$blob,data/finder/$(basename "$f")"
+          done
+          tree=$(GIT_INDEX_FILE="$index" git write-tree)
+          commit=$(git commit-tree "$tree" -m "Finder: what the last run saw")
+          push --force origin "$commit:refs/heads/finder/results"

@@ -2,6 +2,7 @@ package smoke
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -238,6 +239,24 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	if got := plainTab.location(); got != "/#report" {
 		failf(t, "/ hero Report a problem without JavaScript: at %s, want /#report", got)
+	}
+
+	// The section leads with the providers in trouble, so its order can have
+	// changed since the test began. A service that has gone behind "More
+	// services", which is closed here, cannot be clicked: take one that this
+	// page shows and that nothing else here reports on.
+	shownNow := strings.Fields(plainTab.str(`[...document.querySelectorAll('#report form[action^="/report/"]')].filter(f => !f.closest("details")).map(f => f.getAttribute("action").slice(8)).join(" ")`))
+	if !slices.Contains(shownNow, noScriptSlug) {
+		taken := []string{byKeyboard, inSection, onCard, plainSlug, onPhone, s.slug, s.other}
+
+		i := slices.IndexFunc(shownNow, func(slug string) bool { return !slices.Contains(taken, slug) })
+		if i < 0 {
+			fatalf(t, "/#report without JavaScript: every service shown is used by another step: %v", shownNow)
+		}
+
+		delete(before, noScriptSlug)
+		noScriptSlug = shownNow[i]
+		before[noScriptSlug] = reports(t, noScriptSlug)
 	}
 
 	want := "/is-" + noScriptSlug + "-down?reported=1"
