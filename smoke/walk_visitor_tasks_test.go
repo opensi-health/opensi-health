@@ -52,6 +52,16 @@ func walkVCategories(p *tab) string {
 	return `[aria-label="Category"]`
 }
 
+// walkVPress presses the button a mailed link's page asks for, where it has
+// one. Opening such a link may act by itself instead.
+func walkVPress(p *tab, what string) {
+	const button = `form[method="post"][action^="/newsletter/"] button[type="submit"]`
+
+	if p.is(`!!document.querySelector(` + q(button) + `)`) {
+		p.clickThrough(what, button)
+	}
+}
+
 func walkVTasks() []walkVTask {
 	thanked := `[...document.querySelectorAll('[role="status"]')].some(e => e.textContent.includes("your report is counted"))`
 
@@ -201,8 +211,10 @@ func walkVTasks() []walkVTask {
 			walkVSee(t, p, v, "task newsletter check inbox", `document.body.innerText.includes("Check your inbox")`)
 			confirm := mail(t, addr, "/newsletter/confirm?token=")
 			p.goTo(confirm)
+			walkVPress(p, "confirm the weekly email")
 			walkVSee(t, p, v, "task newsletter confirmed", `document.body.innerText.includes("You are subscribed")`)
 			p.goTo(strings.Replace(confirm, "/newsletter/confirm?", "/newsletter/unsubscribe?", 1))
+			walkVPress(p, "stop the weekly email")
 			walkVSee(t, p, v, "task newsletter unsubscribed", `document.body.innerText.includes("You are unsubscribed")`)
 		}},
 		// run.sh never runs this task: its default server has these features
