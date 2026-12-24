@@ -98,7 +98,7 @@ func TestARegionalEventLeavesNoWideProblem(t *testing.T) {
 		t.Errorf("the hero is %q", got)
 	}
 
-	if got := (homeBoard{All: 1, Long: longEvents(s)}).Sentence(); !strings.HasPrefix(got, "No provider reports a wide problem. ") {
+	if got := (homeBoard{All: 1, Long: len(longEvents(s))}).None(); got != "No wide problem right now." {
 		t.Errorf("the board says %q", got)
 	}
 }

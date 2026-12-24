@@ -14,7 +14,6 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/catalog"
-	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/incident"
@@ -227,25 +226,6 @@ func heroSince(inc *incident.Incident, now time.Time) string {
 	return "open for " + incident.Human(inc.ShownDuration(now))
 }
 
-// homeQuestions leaves out the question about a part of the site that is not
-// on show (drift before any model has a score), and answers the one about
-// private probes for what this instance can do: while they are coming soon
-// the answer does not say "yes".
-func homeQuestions(s *engine.Snapshot, cost *config.Cost, today string, drift bool) []QA {
-	all := homeFAQ(s, cost, today)
-	out := make([]QA, 0, len(all))
-
-	for i, q := range all {
-		if i == 2 && !drift {
-			continue
-		}
-
-		out = append(out, q)
-	}
-
-	return out
-}
-
 func (w *Web) regionTabs(s *engine.Snapshot, picked, base string) (string, []Tab) {
 	if len(s.Regions) == 0 {
 		return w.Region, nil
@@ -350,23 +330,6 @@ func quickChecks(s *engine.Snapshot, n int) []quickCheck {
 	return out
 }
 
-// homeIncidents is the short list the home page names: at most five, open
-// incidents first, each group in the order the snapshot holds them.
-func homeIncidents(all []incidentRow) []incidentRow {
-	out := make([]incidentRow, 0, 5)
-
-	for _, open := range []bool{true, false} {
-		for _, row := range all {
-			// An open long-running event has a section of its own on the board.
-			if row.I.Open() == open && len(out) < 5 && !(open && row.I.Detail.LongRunning) {
-				out = append(out, row)
-			}
-		}
-	}
-
-	return out
-}
-
 // watchedSince is the first day the snapshot holds anything for: the first
 // day with data of any service, or the start of its earliest incident. It is
 // zero when the snapshot holds nothing.
@@ -444,20 +407,13 @@ func incidentsPeriod(since, now time.Time) string {
 
 func (w *Web) home(ctx *gofr.Context) (any, error) {
 	q := httpx.From(ctx).Query
-	region, via, subscribed := q.Get("region"), q.Get("via"), q.Get("subscribed") != ""
+	subscribed := q.Get("subscribed") != ""
 
-	return w.public(ctx, "home|"+region+"|"+via+"|"+strconv.FormatBool(subscribed), func() (string, *Page, error) {
-		p := w.page("Is it down? Live Super Intelligence health check · OpenSI",
-			"", "/")
+	return w.public(ctx, "home|"+strconv.FormatBool(subscribed), func() (string, *Page, error) {
+		p := w.page("", "", "/")
 		s := p.S
 		b := w.Config.Get()
-
-		// The title asks what the headline asks. The general headline says
-		// the term itself, so its title keeps the words it had.
-		question := heroQuestion(b.Catalog.Asked)
-		if question != heroFallback {
-			p.Title = titled(question)
-		}
+		p.Title = titled(heroTitle(b.Catalog.Asked))
 
 		// The board shows what is down now and, under it, the providers
 		// people look at most. It counts every service with a status,
@@ -471,98 +427,26 @@ func (w *Web) home(ctx *gofr.Context) (any, error) {
 			board.All, hero.Title, hero.Sub)
 		p.Nav, p.Live, p.LiveURL = "status", true, "/"
 
-		var providers []*engine.Service
-
-		// A card needs figures to fill it: only providers we measure get one.
-		// A provider known through its official page alone is on /tools, and
-		// comes here only while that page reports trouble.
-		for _, v := range s.Services {
-			if v.Def.Category != catalog.CatLLM && v.Def.Category != catalog.CatGateway {
-				continue
-			}
-
-			// Only model calls of ours make a card "measured by us": a
-			// check that the API server answers does not (measuredByUs).
-			measured := measuredByUs(v) && v.Source == engine.SourceMeasured && (v.HasUptime || v.P95Hour > 0)
-			if measured || (v.Status.Bad() && (measuredByUs(v) || v.Official.Bad())) {
-				providers = append(providers, v)
-			}
-		}
-
-		// Trouble first, then catalog order.
-		sort.SliceStable(providers, func(i, j int) bool { return providers[i].Status > providers[j].Status })
-
-		// A provider with no measurement of ours is known through its
-		// official page alone. It is kept apart: it was neither called
-		// directly nor through a gateway.
-		providers, reported := measuredApart(providers)
-
-		route, routeTabs, direct := routes(providers, via)
-		p.LiveURL = chosen(routeTabs, "/")
-
-		// Each control keeps the other's choice: the region tabs start from
-		// the chosen gateway's URL, and the gateway tabs carry a chosen region.
-		region, tabs := w.regionTabs(s, region, p.LiveURL)
-		if chosen(tabs, "") != "" {
-			for i := range routeTabs {
-				routeTabs[i].URL += "&region=" + region
-			}
-		}
-
-		fast := s.Fastest[region]
-		if len(fast) > 5 {
-			fast = fast[:5]
-		}
-
-		var top time.Duration
-		if len(fast) > 0 {
-			top = fast[len(fast)-1].P95 * 5 / 4
-		}
-
-		var drift []engine.Drift
-		if driftReady(s) {
-			drift = s.Drift
-		}
-
-		if len(drift) > 3 {
-			drift = drift[:3]
-		}
-
-		// The README example uses the first API in the catalog.
-		badge := ""
-		for _, v := range s.Services {
-			if v.Def.Category == catalog.CatLLM {
-				badge = v.Def.Slug
-				break
-			}
-		}
-
-		today := w.whatWeDo(s)
-		faq := homeQuestions(s, b.Cost, today, len(drift) > 0)
-
-		p.JSONLD = append(p.JSONLD, JSONLD(faqLD(faq)), JSONLD(map[string]any{
+		p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
 			"@context": "https://schema.org", "@type": "WebSite", "name": "OpenSI Health", "url": w.BaseURL + "/",
 			"alternateName": []string{"OpenSI", "Open Super Intelligence", "OpenSI Health"},
 			"description":   "Independent, live status of Super Intelligence (SI) services, which most people call artificial intelligence (AI): from official status pages and our own checks, each labelled, with user reports counted beside them.",
 		}))
 
 		d := map[string]any{
-			"Hero": hero, "Route": route, "RouteTabs": routeTabs, "Direct": direct, "Reported": reported, "Region": region, "RegionTabs": tabs, "Fastest": fast, "FastTop": top,
-			"Leads": leads(s, 3), "Drift": drift, "Badge": s.Service(badge), "FAQ": faq,
-			"Cadence": checksNow(s, b.Cost, w.Region), "Subscribed": subscribed, "DriftCadence": b.Cost.Active().Drift,
-			"Grid": gridShown(route, direct, reported),
-			"F":    w.facts(b, s), "Board": board, "Recent": homeIncidents(incidentRows(s)), "Claim": heroClaim(s, b.Cost, today),
-			"Quick": quickChecks(s, 5), "Question": question, "Chips": heroChips(s, p.Now),
-			"Strip": impactStrip(s),
+			"Hero": hero, "Board": board, "Headline": heroHeadline, "Line": heroLine(s, p.Can("alerts")), "UseWithAI": useWithAI, "Chips": heroChips(s, p.Now),
+			"Strip": impactStrip(s), "Subscribed": subscribed,
+			"FreeAlerts": account.LimitsFor(account.Free).MaxAlertServices, "ChatAlerts": storesSecrets(p.caps),
 			// One light for each service the board counts.
 			"Wall": groupTools(troubleFirst(boardOf(s, p.Now, nil))),
 		}
 
-		// "Report a problem" is asked for in the hero, in a section of its
-		// own and on every card, and only while reports are counted: a
-		// button that answers 404 is worse than none.
+		// "Report a problem" is asked for in the hero and in a panel of its
+		// own, and only while reports are counted: a button that answers 404
+		// is worse than none.
 		if b.Cost.Flags.Crowd {
-			if ask := reportAsks(s, route, append(append([]*engine.Service(nil), direct...), reported...)); ask != nil {
+			route, _, direct := routes(gridProviders(s), "")
+			if ask := reportAsks(s, route, direct); ask != nil {
 				d["Report"] = ask
 			}
 		}
@@ -571,6 +455,31 @@ func (w *Web) home(ctx *gofr.Context) (any, error) {
 
 		return "home", p, nil
 	})
+}
+
+// gridProviders is every API and gateway a card can stand for: one we
+// measure, or one with a problem now. Trouble comes first, then the
+// catalog's order.
+func gridProviders(s *engine.Snapshot) []*engine.Service {
+	var providers []*engine.Service
+
+	// A card needs figures to fill it: only providers we measure get one.
+	for _, v := range s.Services {
+		if v.Def.Category != catalog.CatLLM && v.Def.Category != catalog.CatGateway {
+			continue
+		}
+
+		// Only model calls of ours make a card "measured by us": a
+		// check that the API server answers does not (measuredByUs).
+		measured := measuredByUs(v) && v.Source == engine.SourceMeasured && (v.HasUptime || v.P95Hour > 0)
+		if measured || (v.Status.Bad() && (measuredByUs(v) || v.Official.Bad())) {
+			providers = append(providers, v)
+		}
+	}
+
+	sort.SliceStable(providers, func(i, j int) bool { return providers[i].Status > providers[j].Status })
+
+	return providers
 }
 
 // plansNow is the plans as the page may offer them today: the history line
@@ -1942,7 +1851,13 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 		}
 
 		p.crumbs(Crumb{"Incidents", "/incidents"})
-		p.D = map[string]any{"Long": long, "Pager": pager, "Open": open, "Past": past, "Days": byDay(past, p.Now), "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading,
+		// What we noticed first is said once, on the first page.
+		var noticed any
+		if page == 1 {
+			noticed = leads(p.S, 3)
+		}
+
+		p.D = map[string]any{"Long": long, "LongRule": longRule, "Leads": noticed, "Pager": pager, "Open": open, "Past": past, "Days": byDay(past, p.Now), "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading,
 			"Unread": incidentsUnread(p.S, since, p.Now)}
 
 		return "incidents", p, nil
@@ -2260,33 +2175,60 @@ func (w *Web) compare(ctx *gofr.Context) (any, error) {
 }
 
 func (w *Web) fastest(ctx *gofr.Context) (any, error) {
-	region := httpx.From(ctx).Query.Get("region")
+	q := httpx.From(ctx).Query
+	region, via := q.Get("region"), q.Get("via")
 
-	return w.public(ctx, "fastest|"+region, func() (string, *Page, error) {
+	return w.public(ctx, "fastest|"+region+"|"+via, func() (string, *Page, error) {
 		p := w.page(titled("Fastest LLM API right now"),
 			"Which LLM API answers fastest right now? A live Super Intelligence (AI) ranking by p95 time to first token over the last 15 minutes, from the same tiny request to each provider we call.",
 			"/fastest-llm-api")
 		p.Nav, p.Live, p.LiveURL = "status", true, "/fastest-llm-api"
 
-		region, tabs := w.regionTabs(p.S, region, "/fastest-llm-api")
-		p.LiveURL = chosen(tabs, "/fastest-llm-api")
+		// The providers we measure, as cards. One known through its official
+		// page alone was called neither directly nor through a gateway.
+		providers, _ := measuredApart(gridProviders(p.S))
+		route, routeTabs, direct := routes(providers, via)
+		here := chosen(routeTabs, "/fastest-llm-api")
+
+		// Each control keeps the other's choice: the region tabs start from
+		// the chosen gateway's URL, and the gateway tabs carry a chosen region.
+		region, tabs := w.regionTabs(p.S, region, here)
+		p.LiveURL = chosen(tabs, here)
+
+		if chosen(tabs, "") != "" {
+			for i := range routeTabs {
+				routeTabs[i].URL += "&region=" + region
+			}
+		}
+
 		fast := p.S.Fastest[region]
 
-		// No ranking, no page: speed is only known from a provider's own
-		// API, and nothing links here until there is one to show.
-		if len(fast) == 0 {
+		// Neither a ranking nor cards, no page: nothing links here until there
+		// is one to show.
+		if len(fast) == 0 && !gridShown(route, direct) {
 			return "", nil, httpx.NotFound("There is no speed ranking right now.")
 		}
+
+		// The cards stand without a ranking where every call goes through a
+		// gateway, or the last one was more than 15 minutes ago.
+		p.NoIndex = len(fast) == 0
 
 		var top time.Duration
 		if len(fast) > 0 {
 			top = fast[len(fast)-1].P95 * 11 / 10
 		}
 
+		heading := "Fastest LLM API right now"
+		if p.NoIndex {
+			heading = "Measured by us"
+			p.Title, p.Desc = titled(heading), "Status, uptime and time to first token of the Super Intelligence (AI) providers we call ourselves."
+		}
+
 		p.crumbs(Crumb{"Fastest LLM API", "/fastest-llm-api"})
 		p.D = map[string]any{
 			"Region": region, "RegionTabs": tabs, "Fastest": fast, "FastTop": top,
-			"Heading": "Fastest LLM API right now", "Others": otherRankings(p.S, catalog.CatLLM),
+			"Heading": heading, "Others": otherRankings(p.S, catalog.CatLLM),
+			"Route": route, "RouteTabs": routeTabs, "Direct": direct, "Grid": gridShown(route, direct), "Report": w.Config.Get().Cost.Flags.Crowd,
 		}
 
 		return "fastest", p, nil
@@ -2314,7 +2256,7 @@ func (w *Web) drift(ctx *gofr.Context) (any, error) {
 		p.D = map[string]any{
 			"Rows": rows, "Movers": p.S.Drift, "On": w.Config.Get().Cost.Flags.Drift,
 			"Cadence": w.Config.Get().Cost.Active().Drift,
-			"Tasks":   w.facts(w.Config.Get(), p.S).DriftTasks,
+			"Tasks":   w.facts(w.Config.Get(), p.S).DriftTasks, "Threshold": w.facts(w.Config.Get(), p.S).DriftThreshold,
 		}
 
 		return "drift", p, nil
@@ -2386,8 +2328,22 @@ func (w *Web) static_(name string) gofr.Handler {
 				"Sold": soldPlans(), "TrialDays": account.TrialDays,
 			}
 
-			if name == "privacy" {
-				p.D.(map[string]any)["Updated"] = privacyUpdated
+			switch d := p.D.(map[string]any); name {
+			case "privacy":
+				d["Updated"] = privacyUpdated
+			case "docs_api":
+				// The badge of the first API in the catalog is the example.
+				for _, v := range p.S.Services {
+					if v.Def.Category == catalog.CatLLM {
+						d["Badge"] = v
+
+						break
+					}
+				}
+			case "methodology", "about":
+				asked := commonQuestions(p.S, b.Cost, w.whatWeDo(p.S))[name]
+				d["Asked"], d["What"], d["Cadence"] = asked, whatHere, checksNow(p.S, b.Cost, w.Region)
+				p.JSONLD = append(p.JSONLD, JSONLD(faqLD(asked)))
 			}
 
 			// Where nothing is sold the refund page says so, and a search
@@ -2525,26 +2481,34 @@ func routes(providers []*engine.Service, picked string) (*Route, []Tab, []*engin
 
 	tabs := make([]Tab, 0, len(groups))
 	for _, g := range groups {
-		tabs = append(tabs, Tab{Label: g.Name, URL: "/?via=" + g.Slug, On: g == route})
+		tabs = append(tabs, Tab{Label: g.Name, URL: "/fastest-llm-api?via=" + g.Slug, On: g == route})
 	}
 
 	return route, tabs, direct
 }
 
-// homeGridMin is how many provider cards make the home page's grid. With
-// fewer the section is left out: the board above already shows them, and a
-// grid of one or two cards under "Measured by us" reads as all we have.
-const homeGridMin = 3
+// gridMin is how many provider cards make the grid under the ranking. With
+// fewer the section is left out: one or two cards under "Measured by us"
+// read as all we have.
+const gridMin = 3
 
-// gridShown reports whether the home page has its grid of provider cards:
-// the picked gateway's, the ones called directly and the ones reported.
-func gridShown(route *Route, direct, reported []*engine.Service) bool {
-	n := len(direct) + len(reported)
+// gridShown reports whether the ranking has its grid of provider cards: the
+// picked gateway's and the ones called directly.
+func gridShown(route *Route, direct []*engine.Service) bool {
+	n := len(direct)
 	if route != nil {
 		n += len(route.Items)
 	}
 
-	return n >= homeGridMin
+	return n >= gridMin
+}
+
+// hasGrid is gridShown for the page as it first opens.
+func hasGrid(s *engine.Snapshot) bool {
+	providers, _ := measuredApart(gridProviders(s))
+	route, _, direct := routes(providers, "")
+
+	return gridShown(route, direct)
 }
 
 // reportAsk is the services the home page asks for a problem report about:

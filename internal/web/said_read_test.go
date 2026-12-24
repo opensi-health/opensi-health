@@ -135,10 +135,8 @@ func TestTheWordsSayWhatHappens(t *testing.T) {
 	w, _ := site(t)
 
 	home, _, _ := call(t, w.home, nil, "")
-	for _, want := range []string{"so your users can see the provider’s status."} {
-		if !strings.Contains(home, want) {
-			t.Errorf("home: no %q", want)
-		}
+	if docs := do(t, w.static_("docs_api"), in{}).body; !strings.Contains(docs, "so your users can see its status:") {
+		t.Error("the API page does not say what the badge is for")
 	}
 
 	for _, not := range []string{"All systems operational", "What is down right now", "Know before your users do", "updates every minute", "user reports, "} {

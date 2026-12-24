@@ -54,7 +54,11 @@
 <p>A request over quota answers <code>429</code>. Minute figures are kept for a shorter time than hourly and daily ones, whatever the plan. Times are RFC 3339 in UTC. Errors use the shape <code>{"error":{"message":"…"}}</code>.</p>
 <h2 id="badges">Badges and widgets</h2>
 <p>No key needed: <code>/badge/{slug}.svg</code> for a README, <code>/embed/{slug}</code> for an iframe, <a href="/rss/incidents.xml">/rss/incidents.xml</a> for a feed of every incident, and <code>/rss/{slug}.xml</code> for one provider's. The badge is an image only: the snippet on each status page wraps it in a link back to that page.</p>
-<h2 id="webhooks">Webhook alerts</h2>
+{{with .D.Badge}}<div id="badge-snippet" class="stack sm"><p>For example, {{.Def.Name}}, so your users can see its status:</p>
+{{template "look-badge" .}}
+<div class="snip"><div class="code">[![Super Intelligence status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})</div>
+<button type="button" data-copy="[![Super Intelligence status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})" data-event="badge_snippet_copied" class="btn2">Copy snippet</button></div></div>
+{{end}}<h2 id="webhooks">Webhook alerts</h2>
 <p>{{if not ($.Can "alerts")}}Alerts are coming soon. {{end}}An alert sent to a webhook is a JSON <code>POST</code> signed with the secret you gave: <code>X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>, where the timestamp is the <code>X-OpenSI-Timestamp</code> header and the HMAC is SHA-256 in hex. Compare the two in constant time, and refuse a timestamp more than a few minutes old.</p>
 <p>A Google Chat incoming webhook (an <code>https://chat.googleapis.com/v1/spaces/…</code> URL) is sent what Chat reads instead: <code>{"text": "…"}</code>, unsigned, with no signing secret to keep.</p>
 </div>

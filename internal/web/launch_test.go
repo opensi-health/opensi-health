@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/xml"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -13,7 +14,6 @@ import (
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
-	"github.com/opensi-health/opensi-health/internal/wording"
 )
 
 // heroOf is the home hero above the live block: the headline and the one
@@ -53,129 +53,111 @@ func headOf(t *testing.T, body string) string {
 	return body[from:to]
 }
 
-// The headline is the question a first-time visitor has, with the three
-// products they know by name. The names are the catalog's: a service's short
-// name, or the name of a named alias (ChatGPT is a name of OpenAI). One
-// paragraph follows, and the hero says the term once.
-func TestHeroAsksAboutThreeProductsByName(t *testing.T) {
+// The first screen says what the site does before anything else: the
+// headline, one line, the search, and then the answer. Its words are the
+// owner's (2026-12-24), and the title names the three products people ask
+// about.
+func TestTheFirstScreenSaysWhatTheSiteDoes(t *testing.T) {
 	w, _ := site(t)
 	c := w.Config.Get().Catalog
+	s := w.Engine.Snapshot().Public()
 
-	var names []string
+	read := readNow(s)
+	if read < 2 {
+		t.Fatalf("the fixture reads %d status pages: the test proves nothing", read)
+	}
 
-	for _, slug := range heroProducts {
-		name := ""
+	line := Num(read) + " services, read from their own status pages. Get a message when one breaks, or ask from your AI app."
 
-		if n := c.Named(slug); n != nil {
-			name = n.Name
-		} else if v := c.Service(slug); v != nil {
-			name = v.ShortName()
+	body := with(t, w, capsAll, w.home, nil)
+	if got := heroPart(body, "hero-title"); strings.Join(got, "\n") != "See which AI services are down" {
+		t.Errorf("the headline reads %q", got)
+	}
+
+	if got := heroPart(body, "hero-line"); untied(strings.Join(got, "\n")) != line {
+		t.Errorf("the line reads %q, want %q", got, line)
+	}
+
+	// While no alert is sent, no message is promised.
+	if got := heroPart(with(t, w, capsNone, w.home, nil), "hero-line"); strings.Contains(strings.Join(got, ""), "Get a message") {
+		t.Errorf("without alerts the line reads %q", got)
+	}
+
+	// The order of the first screen, and what follows it.
+	at := -1
+	for _, part := range []string{`class="hero-title"`, `class="hero-line"`, `id="provider-search"`, `class="hero-chips trio"`, `class="verdict `, `href="/methodology"`, `id="start"`, `id="problems"`} {
+		i := strings.Index(body, part)
+		if i <= at {
+			t.Errorf("%s is at %d, want it after what stands before it (%d)", part, i, at)
 		}
 
-		if name == "" {
-			t.Fatalf("the catalog has no %s", slug)
-		}
-
-		names = append(names, name)
+		at = i
 	}
 
-	if len(names) != 3 {
-		t.Fatalf("the headline names %d products, want 3", len(names))
+	start := body[strings.Index(body, `<ul id="start"`):]
+	start = start[:strings.Index(start, "</ul>")]
+	mustHave(t, "what to do here", start, `href="/tools"`, `href="/alerts"`, `href="/guides/mcp"`, "Use with your AI", "Free for up to 3 services")
+
+	if n := strings.Count(start, "<a "); n != 3 {
+		t.Errorf("%d things to do here, want 3", n)
 	}
 
-	want := "Is " + names[0] + ", " + names[1] + " or " + names[2] + " down?"
-	if want != "Is ChatGPT, Claude or Cursor down?" {
-		t.Errorf("the catalog's names make the headline %q", want)
+	if strings.Contains(visible(heroOf(t, body)), "stands for") {
+		t.Errorf("the hero still says what OpenSI stands for")
 	}
 
-	if got := heroQuestion(c.Asked); got != want {
-		t.Errorf("the headline is %q, want %q", got, want)
+	title := meta(body, `<title>([^<]*)</title>`)
+	if want := "AI services down? ChatGPT, Claude, Cursor" + shortTail; title != want {
+		t.Errorf("the title is %q, want %q", title, want)
 	}
 
-	// A catalog without one of the three keeps the old question.
+	// A catalog without one of the three names nobody.
 	for _, gone := range heroProducts {
-		without := func(slug string) string {
+		if got := heroTitle(func(slug string) string {
 			if slug == gone {
 				return ""
 			}
 
 			return c.Asked(slug)
+		}); got != heroHeadline {
+			t.Errorf("without %s the title asks %q", gone, got)
 		}
-
-		if got := heroQuestion(without); got != "Is your Super Intelligence provider down?" {
-			t.Errorf("without %s the headline is %q", gone, got)
-		}
-	}
-
-	body := do(t, w.home, in{}).body
-	snap := w.Engine.Snapshot().Public()
-	claim := heroClaim(snap, w.Config.Get().Cost, w.whatWeDo(snap))
-
-	if got := heroPart(body, "hero-title"); strings.Join(got, "\n") != want+"\n"+claim.Line {
-		t.Errorf("the headline reads %q, want %q and %q", got, want, claim.Line)
-	}
-
-	if got := heroPart(body, "hero-intro"); strings.Join(got, "\n") != claim.Intro {
-		t.Errorf("the paragraph reads %q, want %q", got, claim.Intro)
-	}
-
-	hero := heroOf(t, body)
-	// The paragraph closes the panel, under the wall: the top of the first
-	// screen is the question and its answers.
-	if strings.Contains(hero, "hero-line") || strings.Contains(hero, "<p ") || strings.Count(body, `class="hero-intro"`) != 1 {
-		t.Errorf("the hero has a paragraph above its answers: %q", visible(hero))
-	}
-
-	if n := wording.Count(visible(hero) + claim.Intro); n != 1 {
-		t.Errorf("the hero says the term %d times, want once: %q", n, visible(hero))
-	}
-
-	if strings.Contains(visible(hero), "stands for") {
-		t.Errorf("the hero still says what OpenSI stands for")
-	}
-
-	title := meta(body, `<title>([^<]*)</title>`)
-	if !strings.HasPrefix(title, want) || !strings.Contains(title, "OpenSI") || !titleNamesTheProduct(title) {
-		t.Errorf("the title is %q, want the headline, OpenSI and the term once (or the short name, when the term does not fit)", title)
 	}
 }
 
-// Both paragraphs the hero can carry have one shape: what the site is, with
-// the term once, then what it does.
-func TestHeroParagraphSaysTheTermOnce(t *testing.T) {
-	w, _ := callingSite(t)
-	s := w.Engine.Snapshot().Public()
-
-	bare := *s
-	bare.Services = nil
+// readNow is the services whose official status page has a reading.
+func readNow(s *engine.Snapshot) int {
+	n := 0
 
 	for _, v := range s.Services {
-		c := *v
-		c.Measured, c.MeasuredVia, c.Models = status.NoData, "", nil
-		bare.Services = append(bare.Services, &c)
-	}
-
-	measured, official := heroClaim(s, w.Config.Get().Cost, w.whatWeDo(s)), heroClaim(&bare, w.Config.Get().Cost, w.whatWeDo(&bare))
-	if measured.Line == official.Line {
-		t.Fatalf("the fixture gives one claim both ways: %q", measured.Line)
-	}
-
-	for name, c := range map[string]claim{"measured": measured, "official": official} {
-		if !strings.HasPrefix(c.Intro, "See in one look which Super Intelligence providers you use have a problem, and what it is. ") {
-			t.Errorf("%s: the paragraph starts %q", name, c.Intro)
-		}
-
-		if n := wording.Count(c.Intro); n != 1 {
-			t.Errorf("%s: the paragraph says the term %d times: %q", name, n, c.Intro)
-		}
-
-		if strings.Contains(c.Intro, "stands for") {
-			t.Errorf("%s: the paragraph still says what OpenSI stands for", name)
+		if o := v.Def.Official; o != nil && !o.NoEnds && v.HasO && v.Official != status.NoData {
+			n++
 		}
 	}
 
-	if !strings.HasSuffix(official.Intro, " We don’t run model calls yet.") || !strings.Contains(official.Intro, "Today we read ") {
-		t.Errorf("the official paragraph reads %q", official.Intro)
+	return n
+}
+
+// The line counts the status pages we have a reading of. One that could not
+// be read is not counted, and with none the line gives no number.
+func TestTheHeroLineCountsWhatIsRead(t *testing.T) {
+	page := func(id uint32, official status.Status) *engine.Service {
+		v := numbered(id, fmt.Sprintf("s%d", id), official)
+		v.Def.Official, v.HasO, v.Official = &catalog.OfficialSpec{}, true, official
+
+		return v
+	}
+
+	const ask = "Get a message when one breaks, or ask from your AI app."
+
+	for want, list := range map[string][]*engine.Service{
+		"1 service, read from its own status page. " + ask:     {page(1, status.Operational), page(2, status.NoData)},
+		"2 services, read from their own status pages. " + ask: {page(1, status.Operational), page(2, status.Major)},
+		ask: {page(1, status.NoData)},
+	} {
+		if got := heroLine(&engine.Snapshot{Services: list}, true); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
 	}
 }
 
@@ -202,22 +184,22 @@ func TestFooterSaysWhatOpenSIStandsFor(t *testing.T) {
 
 // The hero card answers and offers a search; its buttons are outlines. The
 // alerts row, with the page's one filled button, comes after the providers
-// people watch most (walkthrough finding 7), so the first screen answers the
-// headline before it asks for an address.
+// people watch most (walkthrough finding 7), so the first screen answers
+// before it asks for an address.
 func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 	w, _ := site(t)
 	home := with(t, w, capsNone, w.home, nil)
 
-	from, to := strings.Index(home, `<div id="live"`), strings.Index(home, `id="quick"`)
+	from, to := strings.Index(home, `<div id="live"`), strings.Index(home, `id="board"`)
 	if from < 0 || to < from {
-		t.Fatal("the hero card is not where it was: no #live before #quick")
+		t.Fatal("the hero card is not where it was: no #live before #board")
 	}
 
 	card := home[from:to]
 
 	answer, search := strings.Index(card, `class="verdict `), strings.Index(card, `role="search"`)
-	if answer < 0 || search < answer || strings.Contains(card, `id="hero-alerts"`) {
-		t.Fatalf("the card's order is answer %d, search %d, and alerts must not be in it", answer, search)
+	if search < 0 || answer < search || strings.Contains(card, `id="hero-alerts"`) {
+		t.Fatalf("the card's order is search %d, answer %d, and alerts must not be in it", search, answer)
 	}
 
 	watched, alerts := strings.Index(home, `id="watched"`), strings.Index(home, `id="hero-alerts"`)
@@ -229,7 +211,7 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 	row = row[:strings.Index(row, "</form>")]
 
 	for _, want := range []string{
-		"Hear when a provider has trouble.",
+		"Hear when a service you use has trouble",
 		"Get an alert when a provider goes down. Alerts are being built now; people on this list get them first.",
 		`id="waitlist-alerts"`, `name="feature" value="alerts"`, `name="source" value="/"`, `name="email" type="email" required`,
 		">Email me when it is down</button>",
@@ -277,10 +259,19 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 	// With alerts live the row links to them and takes no address.
 	live := with(t, w, capsMail, w.home, nil)
 	row = live[strings.Index(live, `id="hero-alerts"`):]
-	row = row[:strings.Index(row, "</a>\n</div>")]
+	row = row[:strings.Index(row, "<details")]
 
-	if strings.Contains(row, `action="/waitlist"`) || !strings.Contains(row, `<a href="/alerts"`) || !strings.Contains(row, "Hear when a provider has trouble.") {
+	if strings.Contains(row, `action="/waitlist"`) || !strings.Contains(row, `<a href="/alerts"`) || !strings.Contains(row, "Free for up to 3 services.") || !strings.Contains(row, "again when it recovers") {
 		t.Errorf("with alerts live the row is %q", visible(row))
+	}
+
+	if n, all := count(row); n != 1 {
+		t.Errorf("with alerts live the row has filled controls %v, want one", all)
+	}
+
+	// Slack, Discord and a webhook are offered only where they can be added.
+	if strings.Contains(row, "Slack") != storesSecrets(capsMail) || !strings.Contains(row, "one email a day") {
+		t.Errorf("with alerts live the row says %q", visible(row))
 	}
 }
 
@@ -350,7 +341,7 @@ func TestHomeIsShorter(t *testing.T) {
 	mustLack(t, "nothing", footOf(t, soon), `href="/#hero-alerts"`)
 
 	live := with(t, w, capsMail, w.home, nil)
-	mustHave(t, "mail", live, `<section id="weekly"`, `action="/newsletter"`, `<div id="api"`)
+	mustHave(t, "mail", live, `<div id="weekly"`, `action="/newsletter"`)
 	mustHave(t, "mail", footOf(t, live), `<a href="/#weekly">Weekly email</a>`)
 }
 
@@ -893,44 +884,44 @@ func TestIsDownHeadingTakesTheArticle(t *testing.T) {
 	}
 }
 
-// The grid of provider cards is on the home page when it has at least three
-// cards. With fewer the board above already shows those services, and no
-// link names the section.
-func TestHomeGridNeedsThreeCards(t *testing.T) {
+// The grid of provider cards is under the ranking when it has at least three
+// cards, and never on the home page.
+func TestTheGridNeedsThreeCards(t *testing.T) {
 	a, b, c := svc("a", "Alpha", "Alpha API", catalog.CatLLM, status.Operational), svc("b", "Beta", "Beta API", catalog.CatLLM, status.Operational), svc("c", "Gamma", "Gamma API", catalog.CatLLM, status.Major)
 
-	if homeGridMin != 3 {
-		t.Fatalf("the grid needs %d cards, want 3", homeGridMin)
+	if gridMin != 3 {
+		t.Fatalf("the grid needs %d cards, want 3", gridMin)
 	}
 
 	for _, tc := range []struct {
-		route            *Route
-		direct, reported []*engine.Service
-		want             bool
+		route  *Route
+		direct []*engine.Service
+		want   bool
 	}{
-		{nil, nil, nil, false},
-		{nil, []*engine.Service{a, b}, nil, false},
-		{nil, []*engine.Service{a}, []*engine.Service{c}, false},
-		{nil, []*engine.Service{a, b}, []*engine.Service{c}, true},
-		{&Route{Items: []*engine.Service{a, b, c}}, nil, nil, true},
-		{&Route{Items: []*engine.Service{a}}, []*engine.Service{b}, nil, false},
-		{&Route{Items: []*engine.Service{a}}, []*engine.Service{b}, []*engine.Service{c}, true},
+		{nil, nil, false},
+		{nil, []*engine.Service{a, b}, false},
+		{nil, []*engine.Service{a, b, c}, true},
+		{&Route{Items: []*engine.Service{a, b, c}}, nil, true},
+		{&Route{Items: []*engine.Service{a}}, []*engine.Service{b}, false},
+		{&Route{Items: []*engine.Service{a}}, []*engine.Service{b, c}, true},
 	} {
-		if got := gridShown(tc.route, tc.direct, tc.reported); got != tc.want {
-			t.Errorf("a grid of %v, %d and %d is shown: %v", tc.route, len(tc.direct), len(tc.reported), got)
+		if got := gridShown(tc.route, tc.direct); got != tc.want {
+			t.Errorf("a grid of %v and %d is shown: %v", tc.route, len(tc.direct), got)
 		}
 	}
 
-	// The fixture measures many providers: the section is there.
+	// The fixture measures many providers: the ranking has them as cards.
 	w, _ := site(t)
-	full := do(t, w.home, in{}).body
+	full := do(t, w.fastest, in{}).body
 
-	if !strings.Contains(full, `<section id="status"`) || len(regexp.MustCompile(`id="report-card-`).FindAllString(full, -1)) < homeGridMin {
-		t.Fatal("the fixture's home page has no grid of at least three cards")
+	if !strings.Contains(full, `<section id="measured"`) || strings.Count(section(full, `id="measured"`), `class="tile cover`) < gridMin {
+		t.Fatal("the fixture's ranking has no grid of at least three cards")
 	}
 
-	// A site that hears from two providers only: no section, no sentence in
-	// its place, and the report panel closes to the board.
+	mustLack(t, "home", do(t, w.home, in{}).body, "Measured by us right now", `id="status"`)
+
+	// A site that hears from two providers only: no grid, and the home page's
+	// report panel closes to the board.
 	keep := map[string]bool{"openai": true, "anthropic": true}
 
 	var silent []string
@@ -952,11 +943,12 @@ func TestHomeGridNeedsThreeCards(t *testing.T) {
 		}
 	}
 
-	if cards == 0 || cards >= homeGridMin {
+	if cards == 0 || cards >= gridMin {
 		t.Fatalf("the reduced fixture has %d providers with a card; the test needs one or two", cards)
 	}
 
 	mustLack(t, "two providers", home, `id="status"`, "Measured by us right now", `"#status"`, "We have no measurement of our own yet", `id="report-card-`)
+	mustLack(t, "two providers, ranking", do(t, few.fastest, in{}).body, `id="measured"`)
 	mustHave(t, "two providers", home, `<section id="board"`)
 
 	if strings.Contains(home, `id="report"`) && !strings.Contains(home, `<a href="#board" class="btn3">Close</a>`) {
@@ -971,7 +963,7 @@ func TestHomeGridNeedsThreeCards(t *testing.T) {
 	}
 }
 
-// The line under the hero names the checks this instance runs right now. A
+// The line on the methodology names the checks this instance runs right now. A
 // site that calls no model does not mention model calls.
 func TestHomeNamesOnlyTheChecksItRuns(t *testing.T) {
 	w, _ := callingSite(t)
@@ -983,8 +975,8 @@ func TestHomeNamesOnlyTheChecksItRuns(t *testing.T) {
 		t.Errorf("a site that calls models says %q, want it to start and end as %q", all, want)
 	}
 
-	if !strings.Contains(squeeze(do(t, w.home, in{}).body), all) {
-		t.Errorf("the home page does not say %q", all)
+	if !strings.Contains(squeeze(do(t, w.static_("methodology"), in{}).body), all) {
+		t.Errorf("the methodology does not say %q", all)
 	}
 
 	// The same services with no model called: reachability only.

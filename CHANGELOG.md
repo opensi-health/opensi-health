@@ -5,6 +5,35 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.19 (2026-12-24)
+
+### Changed
+
+- **The home page says what the site does.** The first screen is a headline,
+  one line, the search and then the answer. Under it are three things to do:
+  check a service, get told when one breaks, and ask from your own app or
+  code. The paragraph about how we measure is on `/methodology`, one link
+  away.
+- **The home page is shorter.** After the first screen it has one list of
+  problems, the most watched providers and one block about alerts. A provider
+  with a problem is named once below the first screen, with its incident and
+  when it began. What ended in the last 24 hours is one line, and long-running
+  regional events are one line with a link to their list.
+- **The block about alerts says what you get:** an alert when a service you
+  use has a problem and again when it recovers, free for up to 3 services. The
+  weekly email is folded under it, and there is one button.
+- **An incident that is still open is listed or counted.** When a provider's
+  status shows no problem but its page still lists the incident, when the page
+  can't be read, or when a provider has a second one open, it has a row of its
+  own under "Problems now".
+- **Nothing was dropped, some things moved.** The provider cards with our own
+  figures and the gateway tabs are on `/fastest-llm-api`, now linked in the
+  footer. The README badge is on `/docs/api`. The questions are on
+  `/methodology` and `/about`. "Popular checks" are links in the footer. What
+  we noticed first is on `/incidents`.
+- The Channels page says when a channel has nothing to send because no alert
+  is set.
+
 ## v0.1.18 (2026-12-24)
 
 ### Added

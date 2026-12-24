@@ -305,3 +305,15 @@ not, or that is still unwritten when the process stops, is lost, and a later
 boot that reads the rows can record a gap that was not one. A stretch is measured from the minute of the last
 reading, so it can read a minute long.
 
+## A shorter home page (2026-12-24)
+
+| Decision | Why |
+|---|---|
+| The home page is five blocks: the first screen, "Problems now", "Most watched", one block about alerts, the footer. A provider with a problem is in one list, with its open incident's title and start; what ended in the last 24 hours is one line under it (at most 5 names), and the long-running regional events are another, with a link to their list on `/incidents`. The list shows at most 8 rows (`downMax`) and links to the rest | A service with a problem was shown in five places, and the categories and the "is it down" links twice each |
+| The cards with our own figures, the gateway tabs and "Report" on a card are on `/fastest-llm-api`; the badge snippet is on `/docs/api`; the questions are on `/methodology` and `/about`; "Popular checks" are in the footer; what we noticed first is on `/incidents` | Nothing that was only on the home page is lost |
+| The home page asks for a problem report in one place outside the panel, the hero button. This replaces "in three places" above; "Close" goes to `#board` | The cards of the home page are links only |
+| The alerts block has one filled button. The weekly email is folded under it, and `/#weekly` opens it (`unfold` in `look.js`; browsers without scripts open a folded row for its fragment) | An alert and a weekly email are two things; side by side people took one for the other |
+| The first screen says what the site does, then answers: headline, one line, search, three products, how many have a problem. The words are in one place (`heroHeadline`, `heroLine`, `useWithAI` in `copy.go`) and the number in the line is the services whose status page we have a reading of now. Three links under it name what a visitor can do today | A new visitor could not tell from the old headline, a question about three products, what the site is for |
+| "AI" is used in the texts of `wording.Allowed`, word for word, and nowhere else a visitor reads (the owner, 2026-12-24) | It is the word visitors know |
+| Every open incident is named under "Problems now", or counted with a link to the list: one whose provider shows no problem now or can't be read, a second one of a provider that is down, and one of another product on its page (`stillOpenOf`, at most `stillMax` rows). "None" is not said beside one | A page can turn a part green and keep the incident open |
+| `/fastest-llm-api` answers with the cards alone where there is no ranking, and is then kept out of search | A site that calls only through a gateway has cards and no ranking |

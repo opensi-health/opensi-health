@@ -274,7 +274,7 @@ func TestEveryPublicPageRenders(t *testing.T) {
 		query string
 		want  []string
 	}{
-		{"home", w.home, nil, "", []string{"Is ChatGPT, Claude or Cursor down?", "Measured by us right now", "Fastest right now", "Hear when a provider has trouble.", `"@type":"FAQPage"`, "Sample data", "Not affiliated with any provider"}},
+		{"home", w.home, nil, "", []string{"See which AI services are down", "Problems now", "Hear when a service you use has trouble", `"@type":"WebSite"`, "Sample data", "Not affiliated with any provider"}},
 		{"status", w.status, map[string]string{"slug": "openai"}, "", []string{"<h1", "OpenAI", "Time to first token", "Models we probe", "via OpenRouter", "badge/openai.svg", `rel="canonical" href="https://opensi.health/status/openai"`, `"@type":"BreadcrumbList"`}},
 		// The fixture holds two hours of data, too little for a 7-day line;
 		// what must hold is that the 7-day tab is the selected one.
@@ -638,7 +638,7 @@ func TestEntryPointsWithNothingBehindThemAreHidden(t *testing.T) {
 		}
 	}
 
-	for _, kept := range []string{"Measured by us right now", `href="/tools"`, `href="/incidents"`, ">Alerts waitlist<", `href="/pricing"`, `id="hero-alerts"`, "Alerts are being built now"} {
+	for _, kept := range []string{`href="/tools"`, `href="/incidents"`, ">Alerts waitlist<", `href="/pricing"`, `id="hero-alerts"`, "Alerts are being built now"} {
 		if !strings.Contains(home, kept) {
 			t.Errorf("home lost %q", kept)
 		}
@@ -708,10 +708,10 @@ func TestKnownDaysTrimsTheStripToTheHistoryThereIs(t *testing.T) {
 	}
 }
 
-func TestHomeGridShowsOnlyProvidersWithFigures(t *testing.T) {
+func TestTheGridShowsOnlyProvidersWithFigures(t *testing.T) {
 	w, _ := site(t)
 
-	home, _, _ := call(t, w.home, nil, "")
+	home, _, _ := call(t, w.fastest, nil, "")
 
 	grid := home[strings.Index(home, "Measured by us right now"):]
 	grid = grid[:strings.Index(grid, "</section>")]
@@ -749,7 +749,7 @@ func TestFailTextSaysWhatHappened(t *testing.T) {
 	}
 }
 
-func TestHomeGridIsSplitByHowProvidersWereMeasured(t *testing.T) {
+func TestTheGridIsSplitByHowProvidersWereMeasured(t *testing.T) {
 	svc := func(slug, name string, cat catalog.Category, via string) *engine.Service {
 		return &engine.Service{Def: &catalog.Service{Slug: slug, Name: name, Category: cat}, MeasuredVia: via}
 	}
@@ -783,7 +783,7 @@ func TestHomeGridIsSplitByHowProvidersWereMeasured(t *testing.T) {
 		t.Errorf("picked route = %+v, want Vercel leading Cohere", route)
 	}
 
-	if len(tabs) != 2 || tabs[0].On || !tabs[1].On || tabs[1].URL != "/?via=vercel-ai-gateway" {
+	if len(tabs) != 2 || tabs[0].On || !tabs[1].On || tabs[1].URL != "/fastest-llm-api?via=vercel-ai-gateway" {
 		t.Errorf("tabs = %+v", tabs)
 	}
 
@@ -826,14 +826,14 @@ func matureDrift(t *testing.T, w *Web, now time.Time) {
 func TestYoungDriftIsNotPutForward(t *testing.T) {
 	w, now := site(t)
 
-	if driftReady(w.Engine.Snapshot()) || strings.Contains(do(t, w.home, in{}).body, `<section id="drift"`) {
+	if driftReady(w.Engine.Snapshot()) || strings.Contains(do(t, w.home, in{}).body, `href="/drift"`) {
 		t.Fatal("the fixture's one model of drift is put forward")
 	}
 
 	matureDrift(t, w, now)
 
-	if !strings.Contains(do(t, w.home, in{}).body, `<section id="drift"`) {
-		t.Fatal("a mature leaderboard is not on the home page")
+	if !strings.Contains(do(t, w.home, in{}).body, `href="/drift"`) {
+		t.Fatal("a mature leaderboard is not in the menu")
 	}
 }
 

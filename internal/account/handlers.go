@@ -512,7 +512,7 @@ type alertsAsked struct {
 // alertsFor is alertsAsked for a sign-in that goes on to next, or nil.
 func (h *Handlers) alertsFor(next string) *alertsAsked {
 	u, err := url.Parse(next)
-	if err != nil || u.Path != "/app/alerts" || !h.caps.Live(FeatureAlerts) {
+	if err != nil || u.Path != "/app/alerts" && u.Path != "/app/channels" || !h.caps.Live(FeatureAlerts) {
 		return nil
 	}
 

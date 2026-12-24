@@ -500,7 +500,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 		failf(t, "/: the answer about your own API keys still offers private probes against your endpoints")
 	}
 
-	p.see("/ link See Pro plans", p.clickThrough("/ link See Pro plans", `#weekly a[href="/pricing"]`), 200, "Pricing")
+	p.see("/ link Pricing", p.clickThrough("/ link Pricing", `header a[href="/pricing"]`), 200, "Pricing")
 
 	// Signed in: no provider is configured, and the page says so.
 	p.signIn(email("buyer"))
@@ -1193,7 +1193,7 @@ func TestSignOut(t *testing.T) {
 			p.click(where+": More", `header details.more summary`)
 		}
 
-		p.see(where, p.clickThrough(where, c.button), 200, "Is ChatGPT, Claude or Cursor down?")
+		p.see(where, p.clickThrough(where, c.button), 200, "See which AI services are down")
 
 		p.shot(where + ", signed out")
 		if p.location() != "/" || !p.has(`header a[href="/signin"]`) || p.has(`header form[action="/signout"]`) {

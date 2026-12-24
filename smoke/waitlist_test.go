@@ -137,21 +137,24 @@ func TestComingSoon(t *testing.T) {
 
 	const send, search = `#waitlist-alerts button[type="submit"]`, `form[role="search"] button[type="submit"]`
 
-	if got, quiet := paint(send), paint(search); got != paint("header .btn") || quiet == got {
-		failf(t, "/ hero: \"Email me when it is down\" is %s and \"Check status\" is %s; want the first filled as the header's button is and the second an outline", got, quiet)
+	// A dark panel has a fill of its own for its one main button.
+	fill := p.str(`(function(){ var e = document.createElement("i"); e.style.color = "var(--btn)"; document.getElementById("hero-alerts").append(e); var c = getComputedStyle(e).color; e.remove(); return c; })()`)
+
+	if got, quiet := paint(send), paint(search); got != fill || quiet == got {
+		failf(t, "/: \"Email me when it is down\" is %s and \"Check status\" is %s; want the first filled in %s and the second an outline", got, quiet, fill)
 	}
 
 	if got := p.text(send); got != "Email me when it is down" {
 		failf(t, "/ hero: the form's button reads %q", got)
 	}
 
-	if block := p.text("#hero-alerts"); !strings.Contains(block, "Hear when a provider has trouble.") || !strings.Contains(block, "Alerts are being built now; people on this list get them first.") {
+	if block := p.text("#hero-alerts"); !strings.Contains(block, "Hear when a service you use has trouble") || !strings.Contains(block, "Alerts are being built now; people on this list get them first.") {
 		failf(t, "/ hero: the alerts row reads %q", firstLine(block))
 	}
 
 	// The first screen answers the headline: the status chips, the answer
 	// and the search. The alerts form asks once the visitor has seen the
-	// board: it comes right after the most-watched providers.
+	// board: it comes after the most-watched providers.
 	fold := p.num(`innerHeight`)
 	for name, sel := range map[string]string{"the status chips": "ul.hero-chips", "the search box": "#provider-search", "Check status": search} {
 		if got := p.bottom(sel); got < 0 || got > fold {
@@ -159,20 +162,15 @@ func TestComingSoon(t *testing.T) {
 		}
 	}
 
-	if !p.is(`(function(){ var b = document.getElementById("board"), a = document.getElementById("hero-alerts");
-		return !!b && !!a && !!b.querySelector("#watched") && a.previousElementSibling === b && !!a.querySelector("#waitlist-alerts form"); })()`) {
-		failf(t, "/: the alerts form does not come right after the board of the most-watched providers")
+	if !p.is(alertsAfterBoard) || !p.has("#hero-alerts #waitlist-alerts form") {
+		failf(t, "/: the alerts form does not come after the board of the most-watched providers")
 	}
 
 	weekly := email("hero")
 	born := p.born()
 
 	// What is under the form stays where it is when the answer arrives.
-	if !p.is(`document.getElementById("hero-alerts").nextElementSibling`) {
-		fatalf(t, "/: nothing comes after the alerts row to hold still")
-	}
-
-	const below = `document.getElementById("hero-alerts").nextElementSibling.getBoundingClientRect().top + scrollY`
+	const below = `document.querySelector("footer").getBoundingClientRect().top + scrollY`
 	before := p.num(below)
 
 	p.fill("/ hero alerts form", `#waitlist-alerts input[name="email"]`, weekly)
@@ -598,12 +596,12 @@ func TestComingSoon(t *testing.T) {
 	}
 
 	if got := m.top("#board h2"); got < 0 || got > 1250 {
-		failf(t, "/ at 390: \"What has a problem right now\" starts at %vpx, want within 1250px", got)
+		failf(t, "/ at 390: \"Problems now\" starts at %vpx, want within 1250px", got)
 	}
 
 	// The answer is as high as the form it replaces, on a phone too: what
 	// comes after the alerts row holds still.
-	const phoneBelow = `document.getElementById("hero-alerts").nextElementSibling.getBoundingClientRect().top + scrollY`
+	const phoneBelow = `document.querySelector("footer").getBoundingClientRect().top + scrollY`
 	phoneBefore, heroPhone := m.num(phoneBelow), email("herophone")
 
 	m.fill("/ hero alerts form at 390px", `#waitlist-alerts input[name="email"]`, heroPhone)

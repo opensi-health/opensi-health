@@ -45,7 +45,8 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	}
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label^="Footer"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Tools|Incidents|Map|Reports|RSS|Weekly email|Use cases|Guides|API|Contribute|Source on GitHub|Built with GoFr|Pricing|Methodology|About|Privacy|Terms"; got != want {
+		"Tools|Incidents|Map|Fastest API|Reports|RSS|Weekly email|Use cases|Guides|API|Contribute|Source on GitHub|Built with GoFr|Pricing|Methodology|About|Privacy|Terms|"+
+			"Is ChatGPT down?|Is Claude down?|Is Gemini down?|Is GitHub Copilot down?|Is Cursor down?"; got != want {
 		failf(t, "footer: the menu is %q, want %q", got, want)
 	}
 
@@ -56,7 +57,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 		{"Reports", "/reports/" + s.month, "/reports/" + s.month, "Super Intelligence reliability"},
 		{"API", "/docs/api", "/docs/api", "Data API"},
 		{"Pricing", "/pricing", "/pricing", "Pricing"},
-		{"Status", "/", "/", "Is ChatGPT, Claude or Cursor down?"},
+		{"Status", "/", "/", "See which AI services are down"},
 	}
 
 	for _, l := range header {
@@ -81,6 +82,8 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 		{"Methodology", "/methodology", ""},
 		{"API", "/docs/api", "Data API"},
 		{"Guides", "/guides", "How-to guides"},
+		{"Fastest API", "/fastest-llm-api", "Fastest LLM API"},
+		{"Is ChatGPT down?", "/is-chatgpt-down", "Is ChatGPT down"},
 		{"Use cases", "/use-cases", "Use cases"},
 		{"About", "/about", ""},
 		{"Contribute", "/contribute", "Help us measure more"},
@@ -130,8 +133,8 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	p.goTo("/about")
 	p.see("header link Sign in", p.clickThrough("header link Sign in", `header a[href="/signin"]`), 200, "Sign in")
 	// Sign-in stands on its own: no site header, its logo leads home.
-	p.see("sign-in logo", p.clickThrough("sign-in logo", `.auth main a.brand[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
-	p.see("header logo", p.clickThrough("header logo", `header a.brand[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
+	p.see("sign-in logo", p.clickThrough("sign-in logo", `.auth main a.brand[href="/"]`), 200, "See which AI services are down")
+	p.see("header logo", p.clickThrough("header logo", `header a.brand[href="/"]`), 200, "See which AI services are down")
 	p.clean("header")
 
 	// The links that leave the site, the source and GoFr, are checked, not
@@ -527,10 +530,9 @@ func TestSegmentedTabs(t *testing.T) {
 		}
 	}
 
-	tabs("/", "Gateway", "#routes", `document.querySelector("#routes h3").textContent`)
+	tabs("/fastest-llm-api", "Gateway", "#live", `document.querySelector("#routes h3").textContent`)
 	tabs("/status/"+s.slug, "Range", "#ttft", `document.querySelector("#ttft [data-chart]").getAttribute("data-chart")`)
 	tabs("/status/"+s.slug+"/"+s.model, "Range", "#ttft", `document.querySelector("#ttft [data-chart]").getAttribute("data-chart")`)
-	tabs("/", "Region", "#fastest", `document.querySelector("#fastest ol").textContent`)
 	tabs("/fastest-llm-api", "Region", "#live", `document.querySelector("#live h2").textContent`)
 }
 
@@ -540,7 +542,7 @@ func TestLiveRefreshKeepsTheChosenTab(t *testing.T) {
 	discover(t)
 
 	for _, c := range []struct{ path, group, target string }{
-		{"/", "Gateway", "#routes"},
+		{"/fastest-llm-api", "Gateway", "#live"},
 		{"/fastest-llm-api", "Region", "#live"},
 	} {
 		p := open(t, fastPoll())
@@ -671,7 +673,7 @@ func TestChartHover(t *testing.T) {
 	p := open(t)
 
 	cases := []struct{ path, sel, kind string }{
-		{"/", `#status .chart[data-chart]`, "sparkline"},
+		{"/fastest-llm-api", `#measured .chart[data-chart]`, "sparkline"},
 		{"/status/" + s.slug, `#ttft .chart[data-chart]`, "tall chart"},
 		{"/compare/" + s.slug + "-vs-" + s.other, `.chart[data-chart]`, "sparkline"},
 	}
@@ -719,18 +721,18 @@ func TestChartHover(t *testing.T) {
 	}
 
 	// From one chart to the next: only the second one is lit.
-	p.goTo("/")
+	p.goTo("/fastest-llm-api")
 
-	if p.num(`document.querySelectorAll("#status .chart[data-chart]").length`) >= 2 {
-		p.run("mark charts", waitFor, chromedp.Evaluate[chromedp.Void](`document.querySelectorAll("#status .chart[data-chart]").forEach(function (c, i) { c.id = "smoke-chart-" + i; })`))
+	if p.num(`document.querySelectorAll("#measured .chart[data-chart]").length`) >= 2 {
+		p.run("mark charts", waitFor, chromedp.Evaluate[chromedp.Void](`document.querySelectorAll("#measured .chart[data-chart]").forEach(function (c, i) { c.id = "smoke-chart-" + i; })`))
 
-		x, y := p.point("/ first sparkline", "#smoke-chart-0", 0.5, 0.5)
-		p.mouseTo("/ first sparkline", x, y)
-		p.hovered("/ first sparkline", "#smoke-chart-0", p.chart("/", "#smoke-chart-0"), 0.5)
+		x, y := p.point("/fastest-llm-api first sparkline", "#smoke-chart-0", 0.5, 0.5)
+		p.mouseTo("/fastest-llm-api first sparkline", x, y)
+		p.hovered("/fastest-llm-api first sparkline", "#smoke-chart-0", p.chart("/fastest-llm-api", "#smoke-chart-0"), 0.5)
 
-		x, y = p.point("/ second sparkline", "#smoke-chart-1", 0.5, 0.5)
-		p.mouseTo("/ second sparkline", x, y)
-		p.hovered("/ second sparkline", "#smoke-chart-1", p.chart("/", "#smoke-chart-1"), 0.5)
+		x, y = p.point("/fastest-llm-api second sparkline", "#smoke-chart-1", 0.5, 0.5)
+		p.mouseTo("/fastest-llm-api second sparkline", x, y)
+		p.hovered("/fastest-llm-api second sparkline", "#smoke-chart-1", p.chart("/fastest-llm-api", "#smoke-chart-1"), 0.5)
 		p.notHovered("/ first sparkline after the pointer moved to the second", "#smoke-chart-0")
 	}
 
@@ -822,7 +824,7 @@ func TestCopyButtons(t *testing.T) {
 	p.allowClipboard()
 
 	cases := []struct{ path, done, want string }{
-		{"/", "Copied", ""},
+		{"/docs/api", "Copied", ""},
 		{"/status/" + s.slug, "Copied", fmt.Sprintf("[![%%s](%s/badge/%s.svg)](%s/status/%s)", baseURL, s.slug, baseURL, s.slug)},
 		{"/incidents/" + s.incident, "Link copied", baseURL + "/incidents/" + s.incident},
 	}
@@ -842,7 +844,7 @@ func TestCopyButtons(t *testing.T) {
 		label := p.text("button[data-copy]")
 
 		switch {
-		case c.path == "/":
+		case c.path == "/docs/api":
 			slug := between(text, "/badge/", ".svg")
 			slug = strings.TrimPrefix(slug, "/badge/")
 
@@ -850,7 +852,7 @@ func TestCopyButtons(t *testing.T) {
 				failf(t, "%s: it would copy %q, want %q", where, text, want)
 			}
 
-			if shown := p.text("#api .code"); !strings.Contains(text, shown) || shown == "" {
+			if shown := p.text("#badge-snippet .code"); !strings.Contains(text, shown) || shown == "" {
 				failf(t, "%s: the snippet on the page (%q) is not what is copied (%q)", where, shown, text)
 			}
 		case strings.Contains(c.want, "%s"):
@@ -1193,6 +1195,7 @@ func TestNewsletter(t *testing.T) {
 	submit := `form[action="/newsletter"] button[type="submit"]`
 
 	p.goTo("/")
+	p.click("/ weekly email: open its row", "#weekly-box summary")
 
 	// Empty: stopped by the browser.
 	p.click("/ newsletter form, empty", submit)
@@ -1203,7 +1206,7 @@ func TestNewsletter(t *testing.T) {
 
 	p.fill("/ newsletter form", "#alert-email", addr)
 
-	st := p.clickThrough("/ newsletter form: Get free alerts", submit)
+	st := p.clickThrough("/ newsletter form: Subscribe", submit)
 	if st != 200 || p.h1() != "Check your inbox" || !strings.Contains(p.body(), "confirmation link") {
 		fatalf(t, "/ newsletter form: HTTP %d, heading %q, alert %q; want \"Check your inbox\" and a word about the confirmation link", st, p.h1(), p.text(`[role="alert"]`))
 	}
@@ -1265,12 +1268,13 @@ func TestNewsletter(t *testing.T) {
 	}
 
 	p.shot("newsletter confirmed")
-	p.see("message page: Go to the status page", p.clickThrough("message page: Go to the status page", `main a[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
+	p.see("message page: Go to the status page", p.clickThrough("message page: Go to the status page", `main a[href="/"]`), 200, "See which AI services are down")
 	p.clean("newsletter confirm")
 
 	// An address already subscribed is answered the same way and is not mailed again.
 	sent := mailCount(addr)
 
+	p.click("/ weekly email: open its row", "#weekly-box summary")
 	p.fill("/ newsletter form", "#alert-email", addr)
 
 	if st := p.clickThrough("/ newsletter form, same address again", submit); st != 200 || p.h1() != "Check your inbox" {
@@ -1340,7 +1344,7 @@ func TestDisclosures(t *testing.T) {
 	s := discover(t)
 	p := open(t)
 
-	for _, path := range []string{"/", "/pricing", "/is-" + s.slug + "-down"} {
+	for _, path := range []string{"/methodology", "/about", "/pricing", "/is-" + s.slug + "-down"} {
 		p.goTo(path)
 
 		n := int(p.num(`document.querySelectorAll(".faq details").length`))

@@ -51,7 +51,7 @@ func (p *tab) refreshLive(where, path string) {
 	p.until(where+": the live block is replaced by a fresh copy", `document.getElementById("live") && !document.getElementById("live").hasAttribute("data-smoke")`)
 }
 
-// U1. The provider grid is the first content under the hero; the report
+// U1. What has a problem is the first content under the hero; the report
 // section opens from the hero button and closes again.
 func TestUXReportPanelOpensFromTheHero(t *testing.T) {
 	atBoth(t, func(t *testing.T, p *tab, vp string) {
@@ -63,26 +63,23 @@ func TestUXReportPanelOpensFromTheHero(t *testing.T) {
 			failf(t, "/ at %s: the report panel is shown (at %vpx) before anyone asked for it", vp, got)
 		}
 
-		// The grid starts within the second screen; before, the report
-		// section pushed it to 1345px on a desktop and 2313px on a phone.
+		// It starts within the second screen; before, the report section
+		// pushed what came first to 1345px on a desktop and 2313px on a phone.
 		limit := map[string]float64{"1280": 1000, "390": 1250}[vp]
 		// The board comes first: what is down is what a visitor comes for,
 		// and it holds the same limit.
 		if got := p.top("#board h2"); got < 0 || got > limit {
-			failf(t, "/ at %s: \"What has a problem right now\" starts at %vpx, want within %vpx", vp, got, limit)
+			failf(t, "/ at %s: \"Problems now\" starts at %vpx, want within %vpx", vp, got, limit)
 		}
 
-		// Reporting is still asked for in two places without opening
-		// anything: the hero button and every card.
+		// Without opening anything the page asks for a report once, with
+		// the hero button; the ranking asks on every card.
 		shown := p.num(`[...document.querySelectorAll('` + hero + `, form[action^="/report/"] button')].filter(function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).length`)
-		// A phone leaves some cards out.
-		cards := p.num(`[...document.querySelectorAll('#status [id^="report-card-"] button')].filter(e => e.getClientRects().length).length`)
-
-		if cards < 3 || shown != cards+1 {
-			failf(t, "/ at %s: %v report controls are shown for %v cards, want one per card and the hero button", vp, shown, cards)
+		if shown != 1 {
+			failf(t, "/ at %s: %v report controls are shown, want the hero button alone", vp, shown)
 		}
 
-		p.shot("home " + vp + ", the grid follows the hero")
+		p.shot("home " + vp + ", what is wrong follows the hero")
 
 		born := p.born()
 
@@ -119,10 +116,10 @@ func TestUXReportPanelOpensFromTheHero(t *testing.T) {
 
 		p.shot("home " + vp + ", the report panel open")
 
-		const closeLink = `#report a[href="#status"]`
+		const closeLink = `#report a[href="#board"]`
 
 		if got := p.text(closeLink); got != "Close" {
-			fatalf(t, "/#report at %s: the link to #status reads %q, want \"Close\"", vp, got)
+			fatalf(t, "/#report at %s: the link to #board reads %q, want \"Close\"", vp, got)
 		}
 
 		if h := p.num(`document.querySelector(` + q(closeLink) + `).getBoundingClientRect().height`); h < 44 {
@@ -135,10 +132,15 @@ func TestUXReportPanelOpensFromTheHero(t *testing.T) {
 			p.click("/#report Close", closeLink)
 		}
 
-		p.until("/#report Close: closes the panel", `location.hash === "#status" && document.getElementById("report").getBoundingClientRect().height === 0`)
+		p.until("/#report Close: closes the panel", `location.hash === "#board" && document.getElementById("report").getBoundingClientRect().height === 0`)
 		p.clean("/ report panel at " + vp)
 	})
 }
+
+// alertsAfterBoard is true where the alerts block comes after the providers
+// people look at most, and next to the footer.
+const alertsAfterBoard = `(function(){ var b = document.querySelector("#board #watched"), a = document.getElementById("hero-alerts"), f = document.querySelector("footer");
+	return !!b && !!a && !!f && a.getBoundingClientRect().top >= b.getBoundingClientRect().bottom && f.getBoundingClientRect().top >= a.getBoundingClientRect().bottom; })()`
 
 // heroChips is the hero's three chips as a visitor reads them, at either
 // width: each name, then its status in words (a colour alone is not one).
@@ -174,18 +176,17 @@ func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 			failf(t, "/ at %s: the status chips read %q, want ChatGPT, Claude and Cursor, each with its status in words", vp, chips)
 		}
 
-		// The alerts row asks once the visitor has seen the board: it comes
-		// right after the most-watched providers, not on the first screen.
-		if !p.is(`(function(){ var b = document.getElementById("board"), a = document.getElementById("hero-alerts");
-			return !!b && !!a && !!b.querySelector("#watched") && a.previousElementSibling === b; })()`) {
-			failf(t, "/ at %s: the alerts row does not come right after the board of the most-watched providers", vp)
+		// The alerts block asks once the visitor has seen the board: it
+		// comes after the most-watched providers, not on the first screen.
+		if !p.is(alertsAfterBoard) {
+			failf(t, "/ at %s: the alerts block does not come after the board of the most-watched providers", vp)
 		}
 
 		// The owner's words are all still there, in their order.
 		hero := unbroken(p.text("main"))
 		at := -1
 
-		for _, want := range []string{"Is ChatGPT, Claude or Cursor down?", "Every status in one place.", "See in one look which Super Intelligence providers you use have a problem, and what it is.", "Hear when a provider has trouble."} {
+		for _, want := range []string{"See which AI services are down", "How we measure", "Get told when one breaks", "Problems now", "Hear when a service you use has trouble"} {
 			i := strings.Index(hero, want)
 			if i < 0 || i < at {
 				failf(t, "/ at %s: the hero lost %q, or its place", vp, want)
@@ -392,7 +393,7 @@ func TestUXStatusLinksToItsMeaning(t *testing.T) {
 
 		p.see("/", p.goTo("/"), 200, "")
 
-		if st := p.clickThrough("/ How we measure", `#status a[href="/methodology"]`); st != 200 || p.location() != "/methodology" {
+		if st := p.clickThrough("/ How we measure", `.hero a[href="/methodology"]`); st != 200 || p.location() != "/methodology" {
 			failf(t, "/ at %s: How we measure gave HTTP %d at %s", vp, st, p.location())
 		}
 
@@ -489,29 +490,34 @@ func TestUXAPIDocsLandOnTheKeys(t *testing.T) {
 	})
 }
 
-// U11. The box "Get alerts" leads to says which form is which.
+// U11. The alerts block asks for alerts first and says what they are; the
+// weekly email is the second choice, folded.
 func TestUXAlertsBoxLeadsToServiceAlerts(t *testing.T) {
 	atBoth(t, func(t *testing.T, p *tab, vp string) {
 		p.see("/", p.goTo("/"), 200, "")
 
-		const link = `#weekly a[href="/alerts"]`
+		const link = `#hero-alerts a.btn[href="/alerts"]`
 
 		if !p.has(link) {
-			fatalf(t, "/#weekly at %s: the box has no link to service alerts", vp)
+			fatalf(t, "/ at %s: the alerts block has no link to service alerts", vp)
 		}
 
-		if got := p.text("#weekly"); !strings.Contains(got, "This form is the weekly email.") {
-			failf(t, "/#alerts at %s: the box does not say that its form is the weekly email", vp)
+		if n := p.num(`document.querySelectorAll("#hero-alerts a.btn, #hero-alerts button.btn").length`); n != 1 {
+			failf(t, "/ at %s: the alerts block has %v filled buttons, want one", vp, n)
+		}
+
+		if p.is(`document.getElementById("weekly-box").open`) || p.text("#weekly-box summary") != "Or get one email a week" {
+			failf(t, "/ at %s: the weekly email is not a folded second choice: %q", vp, p.text("#weekly-box summary"))
 		}
 
 		if h := p.num(`document.querySelector(` + q(link) + `).getBoundingClientRect().height`); h < 44 {
 			failf(t, "/#alerts at %s: the sign-in link is %vpx tall", vp, h)
 		}
 
-		p.run("/#alerts: scroll to the box", waitFor, script(`document.getElementById("weekly").scrollIntoView()`))
+		p.run("/#alerts: scroll to the box", waitFor, script(`document.getElementById("hero-alerts").scrollIntoView()`))
 		p.shot("home " + vp + ", the alerts box says where service alerts are")
 
-		if st := p.clickThrough("/#weekly: set up alerts", link); st != 200 || !strings.HasPrefix(p.location(), "/signin") {
+		if st := p.clickThrough("/ alerts block: Email", link); st != 200 || !strings.HasPrefix(p.location(), "/signin") {
 			failf(t, "/#alerts at %s: the link gave HTTP %d at %s, want /signin", vp, st, p.location())
 		}
 

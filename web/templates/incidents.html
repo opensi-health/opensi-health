@@ -18,10 +18,28 @@
 
 {{if $d.Long}}
 <section id="regional" class="stack">
-<h2>Long-running regional events</h2>
+<div class="stack sm"><h2>Long-running regional events</h2>
+<p class="small">{{$d.LongRule}}</p></div>
 <ul class="rows lined">
 {{range $d.Long}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true}}</li>
 {{end}}</ul>
+</section>
+{{end}}
+
+{{if $d.Leads}}
+<section id="leads" class="night pad stack">
+<div class="stack sm">
+<h2>When we noticed first</h2>
+<p class="fine">Minutes between our detection and the provider’s own status page.</p>
+</div>
+<div class="early">
+{{range $d.Leads}}
+<a href="/incidents/{{.ID}}">
+<span class="mins"><b>{{lead .}}</b><small>min early</small></span>
+<span><b>{{incName $.S .}} · {{lower .SeverityWord}}</b><small>{{incMeta . $.Now}}</small></span>
+</a>
+{{end}}
+</div>
 </section>
 {{end}}
 

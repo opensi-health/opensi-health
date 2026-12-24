@@ -113,16 +113,16 @@ func TestMobile(t *testing.T) {
 		p.clean(where)
 	}
 
-	// On the home page a sparkline sits inside a card that is a link: the
+	// On the ranking a sparkline sits inside a card that is a link: the
 	// value shows while the finger is down.
-	p.goTo("/")
+	p.goTo("/fastest-llm-api")
 
-	sel := `#status .chart[data-chart]`
-	x, y := p.point("/ sparkline at 390px", sel, 0.5, 0.5)
-	p.touch("/ sparkline: finger down", input.DispatchTouchEventTypeTouchStart, x, y)
-	p.hovered("/ sparkline at 390px, finger down", sel, p.chart("/", sel), 0.5)
-	p.touch("/ sparkline: finger moves off", input.DispatchTouchEventTypeTouchCancel, x, y)
-	p.clean("/ sparkline at 390px")
+	sel := `#measured .chart[data-chart]`
+	x, y := p.point("/fastest-llm-api sparkline at 390px", sel, 0.5, 0.5)
+	p.touch("/fastest-llm-api sparkline: finger down", input.DispatchTouchEventTypeTouchStart, x, y)
+	p.hovered("/fastest-llm-api sparkline at 390px, finger down", sel, p.chart("/fastest-llm-api", sel), 0.5)
+	p.touch("/fastest-llm-api sparkline: finger moves off", input.DispatchTouchEventTypeTouchCancel, x, y)
+	p.clean("/fastest-llm-api sparkline at 390px")
 
 	// --- the dashboard ---
 	p.signIn(email("phone"))

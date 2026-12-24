@@ -52,3 +52,18 @@ func TestOnlyAVendorQuoteIsSkipped(t *testing.T) {
 		t.Error("Notion AI is a third party's name")
 	}
 }
+
+// The owner's exceptions are whole texts: the word stays a slip in any other.
+func TestOnlyTheAllowedTextsMaySayAI(t *testing.T) {
+	for _, text := range Allowed {
+		if got := Slips(text); len(got) != 0 {
+			t.Errorf("Slips(%q) = %q, want none", text, got)
+		}
+	}
+
+	for _, text := range []string{"See which AI tools are down", "Ask your AI app", "Use it with your AI"} {
+		if got := Slips(text); len(got) != 1 {
+			t.Errorf("Slips(%q) = %q, want one", text, got)
+		}
+	}
+}

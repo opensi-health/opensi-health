@@ -173,8 +173,7 @@ func TestI60GuidesAreInTheSitemapLLMsAndFooter(t *testing.T) {
 		body string
 		want []string
 	}{
-		"footer":    {do(t, w.static_("about"), in{}).body, []string{`href="/use-cases"`, `href="/guides"`}},
-		"home":      {do(t, w.home, in{}).body, []string{`id="howto"`}},
+		"footer":    {footOf(t, do(t, w.home, in{}).body), []string{`href="/use-cases"`, `href="/guides"`}},
 		"/docs/api": {do(t, w.static_("docs_api"), in{}).body, []string{`href="/guides/api-key"`, `href="/guides/mcp"`}},
 	} {
 		mustHave(t, name, h.body, h.want...)

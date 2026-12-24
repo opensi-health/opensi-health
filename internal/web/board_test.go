@@ -112,6 +112,15 @@ func tileSlugs(tiles []tile) string {
 	return strings.Join(out, " ")
 }
 
+func downTiles(b homeBoard) []tile {
+	var out []tile
+	for _, r := range b.Down {
+		out = append(out, r.Tile)
+	}
+
+	return out
+}
+
 // The board has two parts. The first is what has a problem now, the worst
 // first. The second is the rest by the interest score, ties in catalog
 // order, and a provider of the first part is not in it.
@@ -149,7 +158,7 @@ func TestBoardRanksTroubleFirstThenInterest(t *testing.T) {
 
 	b := boardFor(s, now, func(id uint32) engine.InterestCount { return counts[id] })
 
-	if got, want := tileSlugs(b.Down), "out part slow"; got != want {
+	if got, want := tileSlugs(downTiles(b)), "out part slow"; got != want {
 		t.Errorf("down now = %q, want %q: the worst first", got, want)
 	}
 
@@ -297,8 +306,8 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 	b := boardFor(fleet(nil), now, none)
 	body := renderBoard(t, w, b)
 
-	if strings.Contains(body, "What has a problem right now") || b.Sentence() != "No provider reports a problem. 4 providers listed with a status." {
-		t.Errorf("with nothing down the board repeats the answer card, or its sentence is %q:\n%s", b.Sentence(), body)
+	if !strings.Contains(body, ">Problems now</h2>") || !strings.Contains(body, ">None right now.</p>") || strings.Contains(body, "No provider reports a problem") {
+		t.Errorf("with nothing down the list does not say so, or repeats the answer card:\n%s", body)
 	}
 
 	if strings.Contains(body, `id="down-now"`) || len(b.Down) != 0 {
@@ -310,7 +319,7 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 	}
 
 	line := boardPart(body, "earlier")
-	for _, want := range []string{"Had an incident today:", `<a href="/incidents/13"`, "Gamma · 48 min ago", `<a href="/incidents/11"`, "Alpha · 2 hours ago"} {
+	for _, want := range []string{"Ended in the last 24 hours:", `<a href="/incidents/13"`, "Gamma · 48 min ago", `<a href="/incidents/11"`, "Alpha · 2 hours ago"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the line of today's incidents has no %q:\n%s", want, line)
 		}
@@ -335,7 +344,7 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 	b = boardFor(fleet(map[string]status.Status{"delta": status.Major}), now, none)
 	body = renderBoard(t, w, b)
 
-	if strings.Contains(body, "No provider reports a problem.") || !strings.Contains(body, ">What has a problem right now</h2>") {
+	if strings.Contains(body, "None right now") || !strings.Contains(body, ">Problems now</h2>") {
 		t.Errorf("with a provider down the board says nothing is, or has no heading:\n%s", body)
 	}
 
@@ -385,6 +394,67 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 	if b := boardFor(open, now, none); len(b.Earlier) != 0 {
 		t.Errorf("a provider with an open incident is on the line of ended ones: %+v", b.Earlier)
 	}
+
+	// One that is open with no problem at its last reading is recovering. It
+	// is no problem now, and it has not ended.
+	open.Incidents[0].Detail.RecoveringSince = now.Add(-3 * time.Minute)
+
+	if !open.Incidents[0].Recovering() {
+		t.Fatal("the incident is not recovering: the test proves nothing")
+	}
+
+	line = boardPart(renderBoard(t, w, boardFor(open, now, none)), "earlier")
+	if !strings.Contains(line, "Recovering, or ended in the last 24 hours:") || !strings.Contains(line, `<a href="/incidents/21">Alpha · recovering</a>`) {
+		t.Errorf("a recovering incident is not on the line:\n%s", line)
+	}
+}
+
+// What the empty list says is no more than what was read.
+func TestNoProblemsNowSaysNoMoreThanWasRead(t *testing.T) {
+	for want, b := range map[string]homeBoard{
+		"None right now.":                                          {All: 1},
+		"No wide problem right now.":                               {All: 1, Long: 2},
+		"None in what we could read right now.":                    {All: 1, Unread: "1 status page could not be read", Long: 2},
+		"We can’t say right now: our own checks are running late.": {Late: true},
+		"We have no status to show right now.":                     {},
+		"No provider’s status shows a problem right now.":          {All: 1, Still: []openRow{{}}},
+		"No status we could read shows a problem right now.":       {All: 1, Unread: "1 status page could not be read", Earlier: []earlier{{Ago: recoveringNow}}},
+	} {
+		if got := b.None(); got != want {
+			t.Errorf("%+v says %q, want %q", b, got, want)
+		}
+	}
+}
+
+// A row of the list opens the provider's incident and says what it is called
+// and since when; with no incident open yet it says the status alone and
+// opens the provider's page.
+func TestARowOfProblemsNow(t *testing.T) {
+	w, _ := site(t)
+	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
+	s := &engine.Snapshot{Services: []*engine.Service{numbered(1, "alpha", status.Major), numbered(2, "beta", status.Degraded)}}
+
+	inc := &incident.Incident{ID: 31, ServiceID: 1, Service: "alpha", ServiceName: "Alpha", Severity: status.Major, StartedAt: now.Add(-40 * time.Minute)}
+	inc.Detail.OfficialTitle = "Sign-in is failing"
+	s.Incidents, s.Services[0].Open = []*incident.Incident{inc}, inc
+
+	rows := boardPart(renderBoard(t, w, boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} })), "down-now")
+	alpha, beta, ok := strings.Cut(rows, "</li>")
+
+	if !ok {
+		t.Fatalf("no two rows:\n%s", rows)
+	}
+
+	mustHave(t, "alpha", alpha, `href="/incidents/31"`, "Sign-in is failing", status.Major.Label(), "40 min")
+	// The status is said once: the incident's severity is on its own page.
+	if n := strings.Count(alpha, status.Major.Label()); n != 1 {
+		t.Errorf("the row says %q %d times, want once:\n%s", status.Major.Label(), n, alpha)
+	}
+
+	// This start is ours, not one the provider posted, and the row says so.
+	mustHave(t, "alpha", alpha, notPosted(inc))
+	mustHave(t, "beta", beta, `href="/status/beta"`, status.Degraded.Label())
+	mustLack(t, "beta", beta, "/incidents/3", "min")
 }
 
 // The heading of the second part claims only what was counted: "Most
@@ -470,7 +540,8 @@ func TestHomeBoardWithNothingDown(t *testing.T) {
 
 	// The answer card above says that nothing is down. The board does not say
 	// it a second time.
-	mustLack(t, "board", board, ">What has a problem right now</h2>", "No provider reports a problem.")
+	mustLack(t, "board", board, "No provider reports a problem", `id="down-now"`)
+	mustHave(t, "board", board, ">Problems now</h2>", ">None right now.</p>", `<a href="/incidents" class="go">All incidents →</a>`)
 	mustHave(t, "board", board,
 		fmt.Sprintf(`<a href="/tools" class="go">All %d providers →</a>`, all))
 	// The board asks for no money: no credits or sponsor link.
@@ -514,7 +585,7 @@ func TestHomeBoardWithNothingDown(t *testing.T) {
 	}
 
 	line := boardPart(board, "earlier")
-	if !strings.Contains(line, "Had an incident today:") || !strings.Contains(line, s.Service("anthropic").Def.FullName()+" · "+strings.TrimPrefix(notes["anthropic"], "Incident ")) ||
+	if !strings.Contains(line, "Ended in the last 24 hours:") || !strings.Contains(line, s.Service("anthropic").Def.FullName()+" · "+strings.TrimPrefix(notes["anthropic"], "Incident ")) ||
 		!strings.Contains(line, `href="/incidents/`) {
 		t.Errorf("the line of today's incidents does not name the fixture's:\n%s", line)
 	}
@@ -541,7 +612,7 @@ func TestHomeBoardWithOneDown(t *testing.T) {
 
 	board := homeBoardOf(t, w)
 
-	mustLack(t, "board", board, "Nothing is down", "No provider reports a problem")
+	mustLack(t, "board", board, "None right now", "No provider reports a problem")
 	mustHave(t, "board", board, fmt.Sprintf("1 of %d providers has a problem", len(tiles)), fmt.Sprintf("All %d providers →", len(tiles)))
 
 	if got := strings.Join(tilesIn(boardPart(board, "down-now")), " "); got != bad[0] {
@@ -559,8 +630,8 @@ func TestHomeBoardWithOneDown(t *testing.T) {
 		}
 	}
 
-	if _, inner, ok := tileWith(board, bad[0]); !ok || !strings.Contains(inner, s.Service(bad[0]).Status.Label()) || !strings.Contains(inner, "Incident ongoing") {
-		t.Errorf("the tile of %s does not say its status and its incident: %s", bad[0], inner)
+	if _, inner, ok := tileWith(board, bad[0]); !ok || !strings.Contains(inner, s.Service(bad[0]).Status.Label()) || !strings.Contains(inner, " UTC") {
+		t.Errorf("the row of %s does not say its status and when its incident began: %s", bad[0], inner)
 	}
 
 	// It is down now: the line of incidents that ended does not name it.

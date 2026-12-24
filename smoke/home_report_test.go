@@ -3,6 +3,7 @@ package smoke
 import (
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +18,7 @@ const thanks = "Thanks, your report is counted"
 const asking = ` form:not([action$="/undo"])`
 
 // TestHomeReportAProblem: "Report a problem" on the home page, in the hero,
-// in its own section and on every provider card; with HTMX, without
+// in its panel, and on every card of the ranking; with HTMX, without
 // JavaScript, by plain POST, on a phone and from the keyboard.
 //
 // Every step reports a different service from a visitor of its own, so the
@@ -25,6 +26,8 @@ const asking = ` form:not([action$="/undo"])`
 func TestHomeReportAProblem(t *testing.T) {
 	s := discover(t)
 	p := open(t)
+
+	const ranking = "/fastest-llm-api"
 
 	p.see("/", p.goTo("/"), 200, "")
 
@@ -41,7 +44,10 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	// The phone taps a card nothing else here reports on, and one a phone
 	// shows: of the providers measured directly it shows the first four.
-	onPhone := p.str(`[...document.querySelectorAll('#direct .tile [id^="report-card-"]')].slice(0, 4).map(e => e.id.slice(12)).filter(slug => ` +
+	k0 := open(t)
+	k0.see(ranking, k0.goTo(ranking), 200, "")
+
+	onPhone := k0.str(`[...document.querySelectorAll('#direct .tile [id^="report-card-"]')].slice(0, 4).map(e => e.id.slice(12)).filter(slug => ` +
 		`![` + q(byKeyboard) + `, ` + q(s.slug) + `, ` + q(s.other) + `].includes(slug)).pop() || ""`)
 	if onPhone == "" {
 		fatalf(t, "/: no card a phone shows is left to report on")
@@ -52,7 +58,7 @@ func TestHomeReportAProblem(t *testing.T) {
 	var free []string
 
 	for _, slug := range listed[1:] {
-		if slug != s.slug && slug != s.other && slug != onPhone && p.has(`#report-card-`+slug) {
+		if slug != s.slug && slug != s.other && slug != onPhone && k0.has(`#report-card-`+slug) {
 			free = append(free, slug)
 		}
 	}
@@ -178,7 +184,7 @@ func TestHomeReportAProblem(t *testing.T) {
 		failf(t, "%s: after the 30-second refresh of #live the thanks pill is gone (%q) and the button is back", where, got)
 	}
 
-	if !p.has(ask(onCard)+` form button[type="submit"]`) || !p.has(card(inSection)+` form button[type="submit"]`) {
+	if !p.has(ask(onCard) + ` form button[type="submit"]`) {
 		failf(t, "%s: after the refresh of #live the other report buttons are gone", where)
 	}
 
@@ -187,10 +193,10 @@ func TestHomeReportAProblem(t *testing.T) {
 	// --- a provider card ------------------------------------------------------------
 
 	c := open(t)
-	c.goTo("/")
+	c.goTo(ranking)
 
-	where = "/ card report button for " + onCard
-	link := `#status a[href="/status/` + onCard + `"]`
+	where = ranking + " card report button for " + onCard
+	link := `#measured a[href="/status/` + onCard + `"]`
 
 	if got := c.text(card(onCard) + " button"); got != "Report" {
 		failf(t, "%s: its visible label is %q, want \"Report\"", where, got)
@@ -214,7 +220,7 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	c.requests()
 	c.click(where, card(onCard)+` button[type="submit"]`)
-	swapped(c, where, card(onCard), onCard, born, "/")
+	swapped(c, where, card(onCard), onCard, born, ranking)
 	c.shot("provider card after a click")
 
 	if !c.is(`(function(){ var r = document.querySelector(` + q(card(onCard)+" [data-report]") + `).getBoundingClientRect(), k = document.querySelector(` + q(link) + `).closest(".tile").getBoundingClientRect();
@@ -332,19 +338,22 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	// Every control: at least 44px tall, inside the viewport and inside its
 	// own box. The section and the cards do not spill.
-	bad := m.str(`(function(){ var out = [], w = document.documentElement.clientWidth;
-		var all = [...document.querySelectorAll('` + hero + `, #report button[type="submit"], #report summary, #report a, #status [id^="report-card-"] button[type="submit"]')].filter(e => e.getClientRects().length);
-		if (all.length < 5) out.push("only " + all.length + " controls found");
+	spills := func(least int) string {
+		return m.str(`(function(){ var out = [], w = document.documentElement.clientWidth;
+		var all = [...document.querySelectorAll('` + hero + `, #report button[type="submit"], #report summary, #report a, #measured [id^="report-card-"] button[type="submit"]')].filter(e => e.getClientRects().length);
+		if (all.length < ` + strconv.Itoa(least) + `) out.push("only " + all.length + " controls found");
 		all.forEach(function (e) { var r = e.getBoundingClientRect(), n = (e.getAttribute("aria-label") || e.textContent).trim();
 			if (r.height < 44) out.push(n + " is " + Math.round(r.height) + "px tall");
 			if (e.matches("button") && r.height > 56) out.push(n + " wraps its label (" + Math.round(r.height) + "px tall)");
 			if (r.left < 0 || r.right > w) out.push(n + " leaves the viewport (" + Math.round(r.left) + ".." + Math.round(r.right) + ")");
 			if (e.scrollWidth > e.clientWidth + 1) out.push(n + " clips its own label"); });
-		[...document.querySelectorAll('#report, #status [id^="report-card-"]')].filter(e => e.getClientRects().length).forEach(function (e) { var r = e.getBoundingClientRect(), box = (e.id === "report" ? e : e.parentElement).getBoundingClientRect();
+		[...document.querySelectorAll('#report, #measured [id^="report-card-"]')].filter(e => e.getClientRects().length).forEach(function (e) { var r = e.getBoundingClientRect(), box = (e.id === "report" ? e : e.parentElement).getBoundingClientRect();
 			if (e.scrollWidth > e.clientWidth + 1) out.push("#" + e.id + " overflows by " + (e.scrollWidth - e.clientWidth) + "px");
 			if (r.right > box.right + 1 || r.left < box.left - 1 || r.right > w) out.push("#" + e.id + " sticks out of its card"); });
 		return out.join("; "); })()`)
-	if bad != "" {
+	}
+
+	if bad := spills(5); bad != "" {
 		failf(t, "%s: %s", where, bad)
 	}
 
@@ -353,17 +362,24 @@ func TestHomeReportAProblem(t *testing.T) {
 	}
 
 	// A card's thanks pill is wider than its button: it must still fit.
-	where = "/ at 390px card report button for " + onPhone
+	m.clean(where)
+	m.see(ranking, m.goTo(ranking), 200, "")
+
+	where = ranking + " at 390px card report button for " + onPhone
 	born = m.born()
+
+	if bad := spills(5); bad != "" {
+		failf(t, "%s: %s", where, bad)
+	}
 
 	x, y := m.point(where, card(onPhone)+" button", 0.5, 0.5)
 	m.shot("provider card 390 before a tap")
 	m.requests()
 	m.run(where+": tap", waitFor, chromedp.TapXY(x, y))
-	swapped(m, where, card(onPhone), onPhone, born, "/#report")
+	swapped(m, where, card(onPhone), onPhone, born, ranking)
 	m.shot("provider card 390 after a tap")
 
-	if !m.is(`(function(){ var r = document.querySelector(` + q(pill(card(onPhone))) + `).getBoundingClientRect(), k = document.querySelector('#status a[href="/status/` + onPhone + `"]').closest(".tile").getBoundingClientRect();
+	if !m.is(`(function(){ var r = document.querySelector(` + q(pill(card(onPhone))) + `).getBoundingClientRect(), k = document.querySelector('#measured a[href="/status/` + onPhone + `"]').closest(".tile").getBoundingClientRect();
 		return r.left >= k.left && r.right <= k.right - 8 && r.bottom <= k.bottom; })()`) {
 		failf(t, "%s: the thanks pill and its Undo do not fit inside the card", where)
 	}

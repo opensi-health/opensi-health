@@ -121,7 +121,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 		// has is the hero's, for alerts.
 		soon := with(t, w, capsNone, w.home, nil)
 		mustHave(t, "coming soon", soon, `action="/waitlist"`, `<input type="hidden" name="feature" value="alerts">`, `<input type="hidden" name="source" value="/">`, `href="/pricing"`)
-		mustLack(t, "coming soon", soon, `id="weekly"`, `action="/newsletter"`, ">Subscribe</button>", "one email a week", "and Pro alerts tell you", `value="weekly_email"`)
+		mustLack(t, "coming soon", soon, `id="weekly"`, `action="/newsletter"`, ">Subscribe</button>", "one email a week", `value="weekly_email"`)
 
 		// Mail without a session secret: alerts work, so the box is there.
 		// No unsubscribe link, so no promise of the weekly email.
@@ -140,8 +140,8 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 
 		// Drift alerts are named only where Pro can be bought.
 		matureDrift(t, w, now)
-		mustHave(t, "paid", with(t, w, capsPaid, w.home, nil), "and Pro alerts tell you")
-		mustLack(t, "mail only", with(t, w, capsMail, w.home, nil), "and Pro alerts tell you")
+		mustHave(t, "paid", with(t, w, capsPaid, w.drift, nil), "and Pro alerts tell you")
+		mustLack(t, "mail only", with(t, w, capsMail, w.drift, nil), "and Pro alerts tell you")
 	})
 
 	t.Run("status page", func(t *testing.T) {

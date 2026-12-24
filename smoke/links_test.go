@@ -229,15 +229,20 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	name := func(sel string) string { return p.str(`document.querySelector(` + q(sel) + `).textContent.trim()`) }
 
 	p.goTo("/")
-	card := name(`#status a[href^="/status/"]`)
-	follow("/", "provider card", `#status a[href^="/status/"]`, card)
-	follow("/", "link All Super Intelligence services", `#status a[href="/tools"]`, "Every Super Intelligence service")
-	follow("/", "link Full ranking", `#fastest a[href="/fastest-llm-api"]`, "Fastest LLM API")
-	follow("/", "fastest row", `#fastest ol a[href^="/status/"]`, "")
-	follow("/", "link All incidents", `#incidents a[href="/incidents"]`, "Incidents we recorded")
-	follow("/", "incident card", `#incidents a[href^="/incidents/"]`, "")
-	follow("/", "link See the drift leaderboard", `#drift a[href="/drift"]`, "Did your model quietly change?")
-	follow("/", "drift row", `#drift a[href^="/status/"]`, "")
+	card := name(`#watched a[href^="/status/"] b`)
+	follow("/", "provider card", `#watched a[href^="/status/"]`, card)
+	follow("/", "link All Super Intelligence services", `#watched a[href="/tools"]`, "Every Super Intelligence service")
+	// What is wrong now or, with nothing wrong, what ended today.
+	follow("/", "problem row", `#down-now a[data-service], #still-open a, #earlier a`, "")
+	follow("/", "link All incidents", `#problems a[href="/incidents"]`, "Incidents we recorded")
+	follow("/", "popular check", `nav[aria-label="Footer, popular checks"] a`, "")
+	follow("/", "email alerts", `#hero-alerts a[href="/alerts"]`, "")
+	follow("/", "Check a service", `#start a[href="/tools"]`, "Every Super Intelligence service")
+	follow("/", "Get told when one breaks", `#start a[href="/alerts"]`, "Get alerts")
+	follow("/", "Use with your AI", `#start a[href="/guides/mcp"]`, "MCP")
+	follow("/", "How we measure", `.hero a[href="/methodology"]`, "")
+	follow("/fastest-llm-api", "ranked row", `#live ol a[href^="/status/"]`, "")
+	follow("/fastest-llm-api", "provider card", `#measured a[href^="/status/"]`, "")
 
 	// Status page.
 	st := "/status/" + s.slug

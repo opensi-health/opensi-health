@@ -33,7 +33,6 @@ import (
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/sched"
-	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
@@ -1624,69 +1623,6 @@ func TestCompareNeedsMeasuredFiguresOnBothSides(t *testing.T) {
 	}
 }
 
-// What broke lately is the news a visitor returns for: the home page names
-// the latest incidents and links each one, open incidents first.
-func TestHomeNamesTheLatestIncidents(t *testing.T) {
-	w, _ := site(t)
-	incs := w.Engine.Snapshot().Public().Incidents
-
-	if len(incs) == 0 {
-		t.Fatalf("the fixture has no incident: the test proves nothing")
-	}
-
-	home := do(t, w.home, in{})
-
-	start := strings.Index(home.body, `id="recent"`)
-	if start < 0 {
-		t.Fatalf("the home page has no list of recent incidents")
-	}
-
-	recent := home.body[start:]
-	if end := strings.Index(recent, "</section>"); end > 0 {
-		recent = recent[:end]
-	}
-
-	var want []*incident.Incident
-	for _, row := range homeIncidents(incidentRows(w.Engine.Snapshot().Public())) {
-		want = append(want, row.I)
-	}
-
-	if len(want) == 0 || len(want) > 5 {
-		t.Fatalf("homeIncidents gives %d incidents, want 1 to 5", len(want))
-	}
-
-	last := -1
-
-	for _, inc := range want {
-		at := strings.Index(recent, fmt.Sprintf(`href="/incidents/%v"`, inc.ID))
-		if at < 0 {
-			t.Errorf("incident %v (%s) is not linked from the home page", inc.ID, inc.ServiceName)
-
-			continue
-		}
-
-		if at < last {
-			t.Errorf("incident %v is listed out of order", inc.ID)
-		}
-
-		last = at
-	}
-
-	for i, inc := range want {
-		if i > 0 && inc.Open() && !want[i-1].Open() {
-			t.Errorf("an open incident (%v) is listed after a closed one", inc.ID)
-		}
-	}
-
-	if got := strings.Count(recent, `href="/incidents/`); got != len(want) {
-		t.Errorf("the list links %d incidents, want %d", got, len(want))
-	}
-
-	if !strings.Contains(recent, `href="/incidents"`) {
-		t.Errorf("the list does not link to the full incident history")
-	}
-}
-
 // A tile that only says "Operational" gives no reason to open it. A service
 // with an incident in the last 24 hours says so on its tile.
 func TestBoardNotesNameARecentIncident(t *testing.T) {
@@ -1778,18 +1714,18 @@ func TestMenuHidesAPageWithNothingToShow(t *testing.T) {
 	}
 }
 
-// The questions most people arrive with are one click from the search box.
+// The questions most people arrive with are one click away, in the footer.
 func TestHomeOffersQuickChecks(t *testing.T) {
 	w, _ := site(t)
 	home := do(t, w.home, in{})
 
-	start := strings.Index(home.body, `id="quick"`)
+	start := strings.Index(home.body, `aria-label="Footer, popular checks"`)
 	if start < 0 {
 		t.Fatalf("the home page has no quick checks")
 	}
 
 	quick := home.body[start:]
-	if end := strings.Index(quick, "</div>"); end > 0 {
+	if end := strings.Index(quick, "</nav>"); end > 0 {
 		quick = quick[:end]
 	}
 
@@ -1814,51 +1750,12 @@ func TestHomeOffersQuickChecks(t *testing.T) {
 	}
 }
 
-// The hero says "Measured, not reported" only while that is true of the
-// providers on the page: most of them called by us. On an instance that
-// knows most providers through their own status pages it says what it does.
-func TestHeroClaimsOnlyWhatTheSiteDoes(t *testing.T) {
+// The share image of a site with no data yet names no measurement.
+func TestTheEmptyShareImageClaimsNoMeasurement(t *testing.T) {
 	w, _ := callingSite(t)
-	s := w.Engine.Snapshot().Public()
 
-	measured := heroClaim(s, w.Config.Get().Cost, w.whatWeDo(s))
-	if measured.Line != "Measured, not reported." || !strings.Contains(measured.Intro, "We call the models of") {
-		t.Fatalf("with every provider called: %+v", measured)
-	}
-
-	// The same snapshot with no measurement of ours: official pages only.
-	bare := *s
-	bare.Services = nil
-
-	for _, v := range s.Services {
-		c := *v
-		c.Measured, c.MeasuredVia, c.Models = status.NoData, "", nil
-		bare.Services = append(bare.Services, &c)
-	}
-
-	official := heroClaim(&bare, w.Config.Get().Cost, w.whatWeDo(&bare))
-	if official.Line == measured.Line || strings.Contains(official.Line, "Measured") {
-		t.Errorf("with no provider called the hero still says %q", official.Line)
-	}
-
-	for _, want := range []string{"See in one look which Super Intelligence providers you use have a problem, and what it is.", "official status page", "report", "We don’t run model calls yet."} {
-		if !strings.Contains(official.Intro, want) {
-			t.Errorf("the intro without measurements does not say %q: %q", want, official.Intro)
-		}
-	}
-
-	if strings.Contains(official.Intro, "We measure the uptime") {
-		t.Errorf("the intro claims measurement the site does not make: %q", official.Intro)
-	}
-
-	// The page carries the claim the snapshot supports.
-	home := do(t, w.home, in{}).body
-	if !strings.Contains(untied(home), measured.Line) || !strings.Contains(untied(home), measured.Intro) {
-		t.Errorf("the home page does not carry the claim")
-	}
-
-	// The share image of a site with no data yet names no measurement.
-	if _, line, _, _, err := w.shareText(&engine.Snapshot{}, "site"); err != nil || line != official.Line {
-		t.Errorf("the share image of an empty site says %q, want %q", line, official.Line)
+	title, line, _, _, err := w.shareText(&engine.Snapshot{}, "site")
+	if err != nil || title != heroHeadline || line != "Every status in one place." {
+		t.Errorf("the share image of an empty site says %q and %q (%v)", title, line, err)
 	}
 }

@@ -5,7 +5,7 @@
 <h1 align="center">OpenSI Health</h1>
 
 <p align="center">
-  <b>Is ChatGPT, Claude or Cursor down?</b><br>
+  <b>See which AI services are down</b><br>
   One page with the live status of Super Intelligence (AI) providers.
 </p>
 
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://opensi.health"><img src="docs/assets/home.png" width="860" alt="The home page, run with sample data: the question, three products and how many providers report a problem"></a>
+  <a href="https://opensi.health"><img src="docs/assets/home.png" width="860" alt="The home page, run with sample data: the headline, the search, three products and how many providers report a problem"></a>
 </p>
 <p align="center"><sub>Sample data: the statuses and incidents in this picture are not real.</sub></p>
 
@@ -34,7 +34,7 @@ source available.
 - **Says where each status comes from.** Nothing is a guess.
 
 <p align="center">
-  <a href="https://opensi.health/#board"><img src="docs/assets/board.png" width="860" alt="The board, run with sample data (the incidents shown are not real): providers with an incident today, then the list of providers and tools"></a>
+  <a href="https://opensi.health/#board"><img src="docs/assets/board.png" width="860" alt="The board, run with sample data: the problems now, then the providers and tools"></a>
 </p>
 <p align="center"><sub>Sample data: the statuses and incidents in this picture are not real.</sub></p>
 
