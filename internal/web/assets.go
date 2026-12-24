@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -113,8 +114,13 @@ func (w *Web) embed(ctx *gofr.Context) (any, error) {
 		p := w.page("", "", "/embed/"+slug)
 
 		v := p.S.Service(slug)
+		if v == nil {
+			return "", nil, httpx.NotFound("We don’t track a service called “" + slug + "”.")
+		}
+
+		// It waits for its first reading: what other sites embed is not there.
 		if !present(v) {
-			return "", nil, httpx.NotFound("unknown service")
+			return "", nil, httpx.NotFound("We have no reading of " + theName(v.Def.Name) + " yet.")
 		}
 
 		p.Title = v.Def.Name + " status"
@@ -303,7 +309,7 @@ func (w *Web) shareText(s *engine.Snapshot, slug string) (title, line, label str
 			wide = "wide "
 		}
 
-		line = fmt.Sprintf("%d of %d Super Intelligence providers with no %sproblem right now", len(tiles)-problems(tiles), len(tiles), wide)
+		line = fmt.Sprintf("%d of %d Super Intelligence services with no %sproblem right now", len(tiles)-problems(tiles), len(tiles), wide)
 		if t.Worst != nil {
 			st = t.Worst.Status
 		}
@@ -377,12 +383,8 @@ func (w *Web) pagePaths(s *engine.Snapshot) []string {
 		out = append(out, "/refund")
 	}
 
-	for _, list := range s.Fastest {
-		if len(list) > 0 {
-			out = append(out, "/fastest-llm-api")
-
-			break
-		}
+	if FastestReady(s) {
+		out = append(out, "/fastest-llm-api")
 	}
 
 	if driftReady(s) {
@@ -723,7 +725,10 @@ var answerCrawlers = []string{
 }
 
 func (w *Web) robots(ctx *gofr.Context) (any, error) {
-	const rules = "Allow: /\nDisallow: /app\nDisallow: /admin\nDisallow: /api/\nDisallow: /internal/\nDisallow: /pulse/\nDisallow: /embed/\n"
+	// The two public, read-only endpoints and the description of the API are
+	// open: /use-cases/agents and /docs/api send an agent to them. The rest of
+	// /api/ is not for a crawler.
+	const rules = "Allow: /\nAllow: /api/v1/status\nAllow: /api/v1/impact\nAllow: /api/v1/openapi.json\nDisallow: /app\nDisallow: /admin\nDisallow: /api/\nDisallow: /internal/\nDisallow: /pulse/\nDisallow: /embed/\n"
 
 	// The crawlers of answer engines are welcome, and are told so by name: a
 	// crawler that finds its own group reads that group and not the general
@@ -789,7 +794,18 @@ func (w *Web) rssService(ctx *gofr.Context) (any, error) {
 	name := v.Def.FullName()
 
 	return w.feed(ctx, "/rss/"+v.Def.Slug+".xml", "OpenSI Health: "+name+" incidents", w.BaseURL+"/status/"+v.Def.Slug,
-		"Outages and slowdowns of "+name+", from its official status page and our own checks.", &v.Def.ID)
+		feedAbout(v), &v.Def.ID)
+}
+
+// feedAbout is the description of one service's feed: it names the sources the
+// service has, and says of one with none that nothing can come yet.
+func feedAbout(v *engine.Service) string {
+	about := "Outages and slowdowns of " + v.Def.FullName()
+	if noSource(v) {
+		return about + ". " + noSourceWhy(v)
+	}
+
+	return about + ", from " + checkedBy(v) + "."
 }
 
 // feed writes the incident feed at path, of one service when only is set.
@@ -806,8 +822,13 @@ func (w *Web) feed(ctx *gofr.Context, path, title, link, desc string, only *uint
 	f.Channel.Link = link
 	f.Channel.Description = desc
 
+	// An item is dated by our first reading of it, so that a reader's list
+	// shows it as new when it appears here; its text keeps the provider's start.
+	rows := slices.Clone(incidentRows(s))
+	slices.SortStableFunc(rows, func(a, b incidentRow) int { return b.I.StartedAt.Compare(a.I.StartedAt) })
+
 	// An item is named as /incidents names it.
-	for _, row := range incidentRows(s) {
+	for _, row := range rows {
 		if len(f.Channel.Items) == 50 {
 			break
 		}
@@ -823,18 +844,29 @@ func (w *Web) feed(ctx *gofr.Context, path, title, link, desc string, only *uint
 		link := fmt.Sprintf("%s/incidents/%d", w.BaseURL, inc.ID)
 		state := "resolved"
 
-		if inc.Open() {
+		switch {
+		case inc.Recovering():
+			state = "recovering"
+		case inc.Open():
 			state = "ongoing"
 		}
 
+		// The provider's own title tells two incidents of one service apart.
+		title := row.Name + strings.TrimPrefix(incident.Title(inc), inc.ServiceName)
+		if inc.FromOfficial() && inc.Detail.OfficialTitle != "" {
+			title += ": " + cut(inc.Detail.OfficialTitle, rowTitleMax)
+		}
+
+		text := Summary(inc, now)
+
 		f.Channel.Items = append(f.Channel.Items, rssItem{
-			Title: row.Name + strings.TrimPrefix(incident.Title(inc), inc.ServiceName) + " (" + state + ")", Link: link, GUID: link,
-			PubDate: inc.CountStart().UTC().Format(time.RFC1123Z), Description: Summary(inc, now),
+			Title: title + " (" + state + ")", Link: link, GUID: link,
+			PubDate: inc.StartedAt.UTC().Format(time.RFC1123Z), Description: text,
 		})
 	}
 
-	// The feed was last built with its newest item: the time an incident
-	// started, or, for an empty feed, now.
+	// The feed was last built with its newest item, or, for an empty feed,
+	// now.
 	built := now
 	if len(f.Channel.Items) > 0 {
 		built = time.Time{}

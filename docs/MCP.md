@@ -91,7 +91,7 @@ curl -s https://opensi.health/mcp -H 'Content-Type: application/json' \
 - Protocol revisions `2025-11-25`, `2025-06-18` and `2025-03-26`.
 - It reads the engine's snapshot, as the pages do: no database query, no call
   to a provider, nothing written. Incidents are the open ones and those of
-  the last 90 days that the snapshot holds; older ones are on `/incidents`.
+  the last 90 days.
 - 60 messages a minute per IP. A request from another site's web page
   (an `Origin` that is not ours) is refused.
 - Batches are refused; send one message per request.

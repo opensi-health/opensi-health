@@ -29,7 +29,7 @@ var ThirdParty = []string{
 // Allowed is the few texts of ours that say "AI" to a visitor, word for word
 // (the owner's decision, 2026-12-24). Any other use is still a slip.
 var Allowed = []string{
-	"See which AI services are down", "ask from your AI app", "Use with your AI",
+	"See which AI services are down", "ask from your AI app", "Use with your AI", "Ask your AI app what is down",
 	"AI services down? ChatGPT, Claude, Cursor",
 }
 

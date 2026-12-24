@@ -495,7 +495,7 @@ func TestTheOwnersStringsAreOnThePage(t *testing.T) {
 			`>Every Super Intelligence service we track, on one live board</h1>`, "Live status for every Super Intelligence service we track: ",
 		}},
 		"/": {do(t, w.home, in{}).body, []string{
-			`>Having a problem with a Super Intelligence provider?</h2>`,
+			`>Having a problem with a service?</h2>`,
 			"Not affiliated with any provider. Names and marks belong to their owners.",
 		}},
 		"the 404 page": {do(t, w.status, in{path: map[string]string{"slug": "nope"}}).body, []string{`<a href="/tools" class="btn2">All Super Intelligence services</a>`}},

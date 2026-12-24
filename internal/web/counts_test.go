@@ -67,16 +67,10 @@ func TestHomeCountsProvidersEverywhere(t *testing.T) {
 	all, ok := len(tiles), len(tiles)-bad
 	home := do(t, w.home, in{}).body
 
-	mustHave(t, "hero", section(home, `id="live"`), fmt.Sprintf(`<p>%d of %d providers with no problem`, ok, all))
+	mustHave(t, "hero", section(home, `id="live"`), fmt.Sprintf(`<p>%d of %d services with no problem`, ok, all))
 	// The board shows the providers that are down and at most twelve of the
-	// rest, and still counts them all: what is down out of the total, and the
-	// total again on its link to the directory.
-	verb := "have"
-	if bad == 1 {
-		verb = "has"
-	}
-
-	mustHave(t, "board", section(home, `id="board"`), fmt.Sprintf("%d of %d providers %s a problem", bad, all, verb), fmt.Sprintf(">All %d providers →</a>", all))
+	// rest, and still counts them all, on its link to the directory.
+	mustHave(t, "board", section(home, `id="board"`), fmt.Sprintf(">All %d services →</a>", all))
 
 	if shown := len(tileService.FindAllString(section(home, `id="board"`), -1)); shown != bad+watchedMax || all <= shown {
 		t.Errorf("the board shows %d tiles of %d providers, want the %d that are down and %d more", shown, all, bad, watchedMax)
@@ -92,7 +86,7 @@ func TestHomeCountsProvidersEverywhere(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if want := fmt.Sprintf("%d of %d Super Intelligence providers with no problem right now", ok, all); line != want {
+	if want := fmt.Sprintf("%d of %d Super Intelligence services with no problem right now", ok, all); line != want {
 		t.Errorf("the share image says %q, want %q", line, want)
 	}
 
@@ -107,8 +101,14 @@ func TestHomeCountsProvidersEverywhere(t *testing.T) {
 				t.Errorf("the %s counts %s (%q); the board has %d tiles", where, total, m[0], all)
 			}
 
-			if m[2] != "" && m[1] != fmt.Sprint(ok) {
-				t.Errorf("the %s says %s are operational (%q); %d tiles have no problem", where, m[1], m[0], ok)
+			// The description counts the providers with a problem.
+			first := ok
+			if where == "description" {
+				first = all - ok
+			}
+
+			if m[2] != "" && m[1] != fmt.Sprint(first) {
+				t.Errorf("the %s says %s (%q); %d tiles have no problem", where, m[1], m[0], ok)
 			}
 		}
 	}
@@ -170,7 +170,7 @@ func TestAYoungSiteSaysSinceWhenItHasWatched(t *testing.T) {
 	mustLack(t, "/status/"+quiet, page, "No incidents in the last 90 days")
 
 	list := do(t, w.incidents, in{}).body
-	mustHave(t, "/incidents", list, "outages and slowdowns since "+on+",", `<h2>Since `+on+`</h2>`)
+	mustHave(t, "/incidents", list, "outages and slowdowns recorded since "+on+",", `<h2>Recorded since `+on+`</h2>`)
 	mustLack(t, "/incidents", list, "90 days")
 
 	// With 90 days behind it the site says so, as before.

@@ -10,7 +10,7 @@
 <ul>
 {{range .D.Sold}}<li><strong>{{.Name}}:</strong> {{.Price}} {{.Period}}{{with .PerYear}}, or {{.}} per year{{end}}.</li>
 {{end}}</ul>
-<p>Each plan starts with a {{.D.TrialDays}}-day free trial, paid monthly or yearly. You are charged when the trial ends, and not at all if you cancel before then.</p>
+<p>{{if or (.Can "plan_pro") (.Can "plan_team")}}Pro starts with a {{.D.TrialDays}}-day free trial, paid monthly or yearly. You are charged when the trial ends, and not at all if you cancel before then.{{else}}Pro will start with a {{.D.TrialDays}}-day free trial, paid monthly or yearly. You will be charged when the trial ends, and not at all if you cancel before then.{{end}}</p>
 <p>Prices are in US dollars. Dodo Payments adds sales tax or VAT where it applies and shows the total before you pay.</p>
 <p>A plan is a subscription. It renews at the end of each month or year you paid for, and you are charged again, until you cancel. What each plan includes is on the <a href="/pricing">pricing page</a>.{{if not (or (.Can "plan_pro") (.Can "plan_team"))}} Checkout is not open yet, so nobody can be charged today.{{end}}</p>
 <h2>Cancelling</h2>

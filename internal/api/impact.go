@@ -38,7 +38,7 @@ func (a *API) links(out *ServiceJSON, s *engine.Snapshot) {
 func (a *API) open(ctx *gofr.Context) error {
 	ex := httpx.From(ctx)
 	if !a.PublicLimit.Allow(ex.IP) {
-		return httpx.TooMany("rate limit exceeded; get an API key for higher limits")
+		return a.tooMany()
 	}
 
 	ex.SetHeader("Cache-Control", "public, max-age=15")

@@ -42,6 +42,7 @@ const (
 
 	newsConfirmPath     = "/newsletter/confirm"
 	newsUnsubscribePath = "/newsletter/unsubscribe"
+	newsFormPath        = "/#weekly" // the home page's form
 )
 
 // Renderer wraps a content template in the site layout. internal/web
@@ -330,7 +331,7 @@ type Handlers struct {
 
 	d Deps
 	// channelTest sends a channel's test alert; nil hides the button.
-	channelTest func(ctx context.Context, teamID, channelID uint64) error
+	channelTest func(ctx context.Context, teamID, channelID uint64, plan Plan) error
 	// statusAlertAdded is told about each status alert added, so a service
 	// that already has an open incident is alerted about it now. It must
 	// not block.
@@ -1268,7 +1269,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		"Severities":    []status.Status{status.Degraded, status.Partial, status.Major},
 		"CanDrift":      lim.DriftAlerts,
 		"AlertLimit":    quantity(lim.MaxAlertServices, "service", "services"),
-		"ProbeLimit":    quantity(lim.PrivateProbes, "private probe", "private probes"),
+		"ProbeLimit":    quantity(lim.PrivateProbes, "check", "checks"),
 		"SeatLimit":     quantity(lim.Seats, "seat", "seats"),
 		"HasProbes":     lim.PrivateProbes != 0,
 		"HasKeys":       CanCreateAPIKey(s.Plan) == nil,
@@ -1323,7 +1324,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 		// Said wherever an alert is added on a plan whose email waits.
 		if !InstantEmail(s.Plan) {
-			data["EmailNote"] = "On " + Name(s.Plan) + ", email alerts come as one digest a day. Slack, Discord and webhook alerts go out as they happen."
+			data["EmailNote"] = "On " + Name(s.Plan) + ", email alerts come as one digest a day. Slack, Discord, Google Chat and webhook alerts go out as they happen."
 		}
 		data["Watched"], data["Troubled"] = len(covered), troubled
 
@@ -1459,8 +1460,13 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 			}
 		}
 
+		used := "Never"
+		if !k.LastUsedAt.IsZero() {
+			used = day(k.LastUsedAt)
+		}
+
 		keyViews = append(keyViews, keyView{
-			ID: k.ID, Name: k.Name, Prefix: k.Prefix, Created: day(k.CreatedAt), LastUsed: day(k.LastUsedAt),
+			ID: k.ID, Name: k.Name, Prefix: k.Prefix, Created: day(k.CreatedAt), LastUsed: used,
 			Revoked: !k.RevokedAt.IsZero(),
 		})
 	}
@@ -2101,7 +2107,7 @@ func (h *Handlers) ChannelTest(ctx *gofr.Context) (any, error) {
 		// A refusal is already worded for the page; anything else is why
 		// the endpoint did not take the test.
 		var refusal httpx.Error
-		if err = h.channelTest(ctx, s.TeamID, id); err != nil && !errors.As(err, &refusal) {
+		if err = h.channelTest(ctx, s.TeamID, id, s.Plan); err != nil && !errors.As(err, &refusal) {
 			err = httpx.BadRequest("The test did not go through: " + strings.TrimSuffix(err.Error(), ".") + ".")
 		}
 	}
@@ -2118,7 +2124,7 @@ func (h *Handlers) SetStatusAlertAdded(f func(ctx context.Context, teamID uint64
 
 // SetChannelTest sets what sends a channel's test alert. The dispatcher is
 // built after the handlers, so it is set here rather than in Deps.
-func (h *Handlers) SetChannelTest(f func(ctx context.Context, teamID, channelID uint64) error) {
+func (h *Handlers) SetChannelTest(f func(ctx context.Context, teamID, channelID uint64, plan Plan) error) {
 	h.channelTest = f
 }
 
@@ -2748,7 +2754,7 @@ func (h *Handlers) NewsletterSubscribe(ctx *gofr.Context) (any, error) {
 	}
 
 	return h.message(ctx, nil, "Check your inbox",
-		"We sent a confirmation link. The weekly digest starts once you confirm it there. "+h.caps.WeeklyPromise(), nil)
+		"We sent a confirmation link. The weekly email starts once you confirm it there. "+h.caps.WeeklyPromise(), nil)
 }
 
 // NewsletterConfirmPage is GET /newsletter/confirm?token=: one button. Like
@@ -2768,7 +2774,7 @@ func (h *Handlers) NewsletterConfirmPage(ctx *gofr.Context) (any, error) {
 	}
 
 	return h.newsletterButton(ctx, "Confirm the weekly email",
-		"Press the button to get the OpenSI Health weekly email, a digest of Super Intelligence service reliability, "+
+		"Press the button to get the OpenSI Health weekly email about Super Intelligence service reliability, "+
 			"at the address this link was sent to. "+h.weeklyNote(),
 		newsConfirmPath, token, "Confirm my address")
 }
@@ -2821,7 +2827,7 @@ func (h *Handlers) NewsletterUnsubscribe(ctx *gofr.Context) (any, error) {
 		return h.unsubscribeLinkUnknown(ctx)
 	}
 
-	return h.newsletterPage(ctx, "You are unsubscribed", "You will not get the weekly digest again.", nil)
+	return h.newsletterPage(ctx, "You are unsubscribed", "You will not get the weekly email again.", nil)
 }
 
 // newsletterToken is the token of a weekly email link: the form's field, or
@@ -2845,17 +2851,18 @@ func (h *Handlers) weeklyNote() string {
 }
 
 func (h *Handlers) confirmLinkUnknown(ctx *gofr.Context) (any, error) {
-	return h.newsletterUnknown(ctx, "This confirmation link is not valid. Sign up again to get a new one.", "For help, write to")
+	return h.newsletterUnknown(ctx, "This confirmation link is not valid. Sign up again to get a new one.", "For help, write to", newsFormPath)
 }
 
 func (h *Handlers) unsubscribeLinkUnknown(ctx *gofr.Context) (any, error) {
-	return h.newsletterUnknown(ctx, "This unsubscribe link is not valid.", "To stop the email, write to")
+	return h.newsletterUnknown(ctx, "This unsubscribe link is not valid.", "To stop the email, write to", "")
 }
 
 // newsletterUnknown is the answer to a link that does not work. write leads in
-// the contact address, which the site shows when one is configured.
-func (h *Handlers) newsletterUnknown(ctx *gofr.Context, why, write string) (any, error) {
-	return h.newsletterRender(ctx, map[string]any{"Title": "Link not recognised", "Write": write}, httpx.NotFound(why))
+// the contact address, which the site shows when one is configured. again is
+// where to sign up again, "" for a link that is not for signing up.
+func (h *Handlers) newsletterUnknown(ctx *gofr.Context, why, write, again string) (any, error) {
+	return h.newsletterRender(ctx, map[string]any{"Title": "Link not recognised", "Write": write, "Again": again}, httpx.NotFound(why))
 }
 
 // newsletterPage is a page of a weekly email link with no button.

@@ -115,7 +115,7 @@ func TestLoadingPutsAFalseAsPostedRight(t *testing.T) {
 	eng := New(Options{Config: config.Static(b), OnIncident: func(incident.Event) {}})
 
 	saved := eng.LoadIncidents([]incident.Incident{inc})
-	if len(saved) != 1 || saved[0].Summary != "The incident lasted 4 min (by our own readings)." {
+	if len(saved) != 1 || saved[0].Summary != "The incident lasted 4 min (from our first reading)." {
 		t.Fatalf("to save: %+v", saved)
 	}
 

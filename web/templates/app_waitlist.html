@@ -2,7 +2,6 @@
 <div class="stack lg">
   {{if .Joined}}
   <div class="stack sm">
-    <p class="small">Waitlist</p>
     <h1>You are on the list</h1>
     <p class="lead">{{if .Unwatched}}You are on the list for {{.ServiceName}}. {{else if .ServiceName}}You are on the list for {{.ServiceName}} alerts. {{end}}{{.Thanks}}</p>
   </div>
@@ -13,7 +12,6 @@
   </div>
   {{else}}
   <div class="stack sm">
-    <p class="small">Coming soon</p>
     <h1>{{.Heading}}</h1>
     <p class="lead">{{.Lead}}</p>
   </div>
@@ -27,10 +25,10 @@
       <input type="hidden" name="service" value="{{.Service}}">{{end}}
       <div class="stack sm">
         <label for="waitlist-email">Email address</label>
-        <input class="in short" id="waitlist-email" type="email" name="email" autocomplete="email" required>
+        <input class="in" id="waitlist-email" placeholder="you@company.com" type="email" name="email" autocomplete="email" required>
       </div>
       <div class="line">
-        <button class="btn" type="submit">Join the waitlist</button>
+        <button class="btn full" type="submit">Join the waitlist</button>
       </div>
       <div id="{{.FormID}}-answer"></div>
     </form>

@@ -12,6 +12,8 @@ import (
 // characters), and is linked from at least one other listed page.
 func TestEverySitemapPagePassesTheAudit(t *testing.T) {
 	w, _ := seoSite(t)
+	// The list and the pages are read on one instance: nothing is connected.
+	w.Caps = capsNone
 	s := w.Engine.Snapshot().Public()
 	paths := w.SitemapPaths(s)
 

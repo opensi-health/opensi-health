@@ -142,7 +142,7 @@ func TestADeadKeyShowsNoZeroFigure(t *testing.T) {
 		if path == "/status/"+slug {
 			// The status stands on checks that its API server answers, and
 			// the page says that these run no model.
-			for _, want := range []string{"from our checks that its API server answers", "API endpoint answered", "This only tests that the server answers. It does not run a model."} {
+			for _, want := range []string{"our checks that its API server answers", "API endpoint answered", "This only tests that the server answers. It does not run a model."} {
 				if !strings.Contains(body, want) {
 					failf(t, "%s does not say the status comes from endpoint checks: no %q", path, want)
 				}

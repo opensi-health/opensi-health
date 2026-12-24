@@ -1022,7 +1022,7 @@ func TestMessages(t *testing.T) {
 
 	for _, want := range []string{
 		"OpenAI has recovered.", "Lasted: 20 minutes", "Worst status: Major outage",
-		"We saw this 12 minutes before the vendor's status page did.",
+		"We saw this 12 minutes before the provider's status page did.",
 	} {
 		if !strings.Contains(resolved.Text, want) {
 			t.Errorf("resolved body lacks %q:\n%s", want, resolved.Text)
@@ -2303,7 +2303,7 @@ func TestIncidentLifecycleAlerts(t *testing.T) {
 
 	// The resolved alert carries the lead time the manager worked out.
 	last := r.mail.sent[len(r.mail.sent)-1]
-	for _, want := range []string{"Lasted: 20 minutes", "Worst status: Major outage", "We saw this 8 minutes before the vendor's status page did."} {
+	for _, want := range []string{"Lasted: 20 minutes", "Worst status: Major outage", "We saw this 8 minutes before the provider's status page did."} {
 		if !strings.Contains(last.Text, want) {
 			t.Errorf("resolved email lacks %q:\n%s", want, last.Text)
 		}

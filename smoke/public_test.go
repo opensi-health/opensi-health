@@ -168,10 +168,10 @@ func TestPublicPagesLoad(t *testing.T) {
 	path := "/status/" + s.slug + "/" + s.model
 	p.see(path, p.goTo(path), 200, "")
 
-	figure := p.str(`(([...document.querySelectorAll("main .tile span")].map(e => e.textContent.trim()).find(x => x.startsWith("Uptime · ") && !x.endsWith("hours")) || "").match(/(\d+) days?$/) || ["", ""])[1]`)
-	strip := p.str(`(([...document.querySelectorAll("main h2")].map(e => e.textContent.trim()).find(x => x.endsWith("of uptime")) || "").match(/^(\d+) days?/) || ["", ""])[1]`)
+	figure := p.str(`(([...document.querySelectorAll("main dl.facts dt")].map(e => e.textContent.trim()).find(x => x.startsWith("Uptime · ") && !x.endsWith("hours")) || "").match(/(\d+) days?$/) || ["", ""])[1]`)
+	strip := p.str(`(([...document.querySelectorAll("main h2")].map(e => e.textContent.trim()).find(x => x.startsWith("Status by day · ")) || "").match(/(\d+) days?$/) || ["", ""])[1]`)
 
-	if figure != "" && strip != "" && figure != strip {
+	if figure != "" && figure != strip {
 		failf(t, "%s: the figure says %s days and the day bars %s", path, figure, strip)
 	}
 
@@ -521,5 +521,32 @@ func TestHubsAnswer(t *testing.T) {
 
 	if a := call(t, "GET", "/report", nil, nil); a.Status != 301 || a.Location != "/reports" {
 		failf(t, "GET /report = %d to %q, want 301 to /reports", a.Status, a.Location)
+	}
+}
+
+// The pages with code and wide tables hold them, and a Copy button stands
+// under the code it copies, not over it.
+func TestCodeAndTablesKeepToTheirPage(t *testing.T) {
+	p := open(t)
+
+	const covered = `[...document.querySelectorAll("main pre + button[data-copy]")].filter(b => b.getBoundingClientRect().top < b.previousElementSibling.getBoundingClientRect().bottom).length`
+
+	for _, path := range []string{"/docs/api", "/guides/mcp"} {
+		for _, w := range []int64{390, 768, 1280} {
+			p.wide(w)
+			p.goTo(path)
+
+			if over := p.num(`document.documentElement.scrollWidth - innerWidth`); over > 0 {
+				failf(t, "%s at %dpx scrolls sideways by %v px", path, w, over)
+			}
+
+			if n := p.num(covered); n != 0 {
+				failf(t, "%s at %dpx: %v Copy buttons cover the code above them", path, w, n)
+			}
+		}
+
+		if path == "/guides/mcp" && !p.has(`main pre + button[data-copy]`) {
+			failf(t, "%s has no code with a Copy button", path)
+		}
 	}
 }

@@ -383,6 +383,7 @@ type serviceEval struct {
 	minSuccess float64
 	hasSuccess bool
 	last       time.Time
+	own        time.Time // the newest result measured stands on
 	p95        time.Duration
 	live       int
 	sample     bool
@@ -417,6 +418,7 @@ func (e *Engine) evalService(c *catalog.Catalog, s *catalog.Service, now time.Ti
 		inference, basic []monitorEval
 		site             []status.Status
 		liveness         = status.NoData
+		reached          time.Time // the newest liveness result that says something
 	)
 
 	refused := 0
@@ -443,6 +445,10 @@ func (e *Engine) evalService(c *catalog.Catalog, s *catalog.Service, now time.Ti
 
 			if ev.status != status.NoData {
 				basic = append(basic, ev)
+
+				if ev.w.Latest.After(reached) {
+					reached = ev.w.Latest
+				}
 			}
 		case catalog.ModeHTTP:
 			// A website that answers is not the product working: this
@@ -509,6 +515,10 @@ func (e *Engine) evalService(c *catalog.Catalog, s *catalog.Service, now time.Ti
 	var ttfts []time.Duration
 
 	for _, ev := range se.primary {
+		if ev.w.Latest.After(se.own) {
+			se.own = ev.w.Latest
+		}
+
 		statuses = append(statuses, ev.status)
 		se.live++
 		se.sample = se.sample || ev.sim
@@ -539,6 +549,12 @@ func (e *Engine) evalService(c *catalog.Catalog, s *catalog.Service, now time.Ti
 	}
 
 	se.measured = Combine(statuses, liveness)
+
+	// A model called once a day stands beside an API server checked every
+	// minute: the newest of the two dates what they say together.
+	if liveness != status.NoData && reached.After(se.own) {
+		se.own = reached
+	}
 
 	// A gateway's own models each sit behind a provider. Judge it by provider,
 	// so that one upstream outage is not reported as the gateway's.
@@ -635,6 +651,7 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 			Success: se.minSuccess, HasSuccess: se.hasSuccess && se.source == SourceMeasured,
 			Reports: cv.LastHour, Baseline: cv.Baseline, CrowdSpike: cv.Spike,
 			Affected: se.affected, Healthy: se.healthy, Region: e.o.Region, Sample: se.sample,
+			Reach:     se.source == SourceMeasured && len(se.affected) == 0,
 			FirstRead: e.firstRead(c, s),
 		}
 
@@ -901,17 +918,28 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 	for _, s := range c.Services {
 		v := e.view(c, b, s, now)
 
-		for _, inc := range snap.Incidents {
+		for i, inc := range snap.Incidents {
 			if inc.ServiceID != s.ID {
 				continue
 			}
 
-			// The one shown: the most severe, then the newest.
+			// The page has turned green since the manager last ran: an
+			// incident that the page never listed as one shows no more.
+			if v.Status == status.Operational && v.Official == status.Operational && !v.OfficialAt.IsZero() &&
+				inc.Open() && inc.FromOfficial() && !inc.Listed() && !inc.Recovering() {
+				over := *inc
+				over.Detail.RecoveringSince = v.OfficialAt
+				inc = &over
+				snap.Incidents[i], snap.byIncident[inc.ID] = inc, inc
+			}
+
+			// The one shown: one that still goes on before one that seems to
+			// be over, then the most severe, then the newest.
 			switch {
 			case !inc.Open():
 			case v.Open == nil:
 				v.Open = inc
-			case incident.Before(inc, v.Open):
+			case v.Open.Recovering() && !inc.Recovering(), v.Open.Recovering() == inc.Recovering() && incident.Before(inc, v.Open):
 				v.Open, v.AlsoOpen = inc, append(v.AlsoOpen, v.Open)
 			default:
 				v.AlsoOpen = append(v.AlsoOpen, inc)
@@ -1012,7 +1040,7 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 
 	v := &Service{
 		Def: s, Status: se.headline, Source: se.source, Measured: se.measured, MeasuredVia: se.via,
-		LiveModels: se.live, Official: se.official, LastCheck: se.last, P95Now: se.p95, Sample: se.sample,
+		LiveModels: se.live, Official: se.official, LastCheck: se.last, MeasuredAt: se.own, P95Now: se.p95, Sample: se.sample,
 		Trend: e.slowSvc[s.ID], HasO: s.Official != nil && !s.Official.NoEnds, HasR: b.Cost.Flags.Crowd,
 		Crowd: e.o.Crowd.View(s.ID, now), Failures: e.failures(s.ID, now), Since: e.firstRead(c, s),
 	}
@@ -1182,7 +1210,14 @@ func (e *Engine) refreshSlow(c *catalog.Catalog, now time.Time) {
 		for _, m := range s.Monitors {
 			if m.Mode == catalog.ModeInference && has(m.ID) {
 				t := e.history([]uint32{m.ID}, modelIncidents(incs, m), now)
-				noteUnread(t.Days, e.unread[s.ID])
+				ofCalls(t.Days)
+
+				// Of a model called less often than hourly, most of a day has
+				// no reading: one gap named would say we had the rest.
+				if e.o.Config.Get().Interval(m) <= time.Hour {
+					noteUnread(t.Days, e.unread[s.ID])
+				}
+
 				e.slow[m.ID] = t
 			}
 		}
@@ -1520,8 +1555,9 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 			untimed = untimed || inc.Detail.AlreadyOpen
 		}
 
-		// Time two of them share is one time.
-		total = incident.CoveredAll(spans)
+		// Time two of them share is one time, and a day holds its own part of
+		// an incident that runs over midnight.
+		total = incident.Covered(spans, d, d.Add(24*time.Hour))
 
 		if worst.Bad() {
 			day.Status = worst
@@ -1553,7 +1589,7 @@ func overlaps(spans []incident.Period, from, to time.Time) bool {
 }
 
 // MinorTip says in a day's tooltip why an incident left the day uncoloured.
-const MinorTip = "minor incident on the official status page, not coloured"
+const MinorTip = "minor incident on the official status page, not counted as a problem day"
 
 func after(bs []Bucket, t time.Time) []Bucket {
 	for i, b := range bs {

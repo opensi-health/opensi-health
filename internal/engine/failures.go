@@ -12,7 +12,7 @@ import (
 // and when instead of only giving an error rate.
 type Failure struct {
 	At     time.Time
-	Check  string // what was called: a model, the model list, a URL
+	Check  string // what was called: a model, the API endpoint, a URL
 	Via    string // the gateway the call went through, if any
 	Class  probe.ErrClass
 	HTTP   uint16
@@ -43,7 +43,7 @@ func checkName(m *catalog.Monitor) string {
 
 		return m.Target
 	case catalog.ModeLiveness:
-		return "Model list"
+		return "API endpoint check"
 	}
 
 	if u, err := url.Parse(m.Target); err == nil && u.Host != "" {

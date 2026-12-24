@@ -30,7 +30,7 @@ func TestSocialText(t *testing.T) {
 
 	text, moment, ok = SocialText(event(incident.Resolved, status.Major), incidentLink, t0)
 	want := "Resolved: OpenAI is back after a major outage that lasted 20 minutes. " +
-		"We saw it 12 minutes before the vendor's status page. " + incidentLink
+		"We saw it 12 minutes before the provider's status page. " + incidentLink
 	if !ok || moment != momentResolved || text != want {
 		t.Fatalf("resolved:\n got  %q\n want %q", text, want)
 	}

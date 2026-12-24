@@ -42,7 +42,7 @@ func TestAGreenPartWithAListedIncidentIsSaidSo(t *testing.T) {
 	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
 	v := svc("acme", "Acme", "", catalog.CatLLM, status.Operational)
 	v.OfficialAt = now
-	open := &incident.Incident{StartedAt: now.Add(-time.Hour), Detail: incident.Detail{Source: incident.SourceOfficial}}
+	open := &incident.Incident{StartedAt: now.Add(-time.Hour), Detail: incident.Detail{Source: incident.SourceOfficial, VendorID: "x1"}}
 	v.Open = open
 
 	ours := *v
@@ -50,7 +50,7 @@ func TestAGreenPartWithAListedIncidentIsSaidSo(t *testing.T) {
 	_, signal, _ := signalText(v, now)
 
 	for name, got := range map[string]string{
-		"the detail": answerDetail(v, now, false), "the answer": Answer(v, false),
+		"the answer":  Answer(v, false),
 		"the verdict": verdictOf(&ours).Text, "the signal": signal, "the card": embedLine(v, now),
 	} {
 		if !strings.Contains(strings.ToLower(got), "shows no problem now") || !strings.Contains(got, "listed") && !strings.Contains(got, "lists") {
@@ -68,10 +68,22 @@ func TestAGreenPartWithAListedIncidentIsSaidSo(t *testing.T) {
 		t.Errorf("as a supplier: %q", got)
 	}
 
-	// Once the page no longer lists it, it reports no incidents again.
+	// The detail under the answer does not say it a second time.
+	if got, want := answerDetail(v, now, false), "We last read it just now, and we don’t make our own calls to this service."; got != want {
+		t.Errorf("detail = %q, want %q", got, want)
+	}
+
+	// Once the page no longer lists it, it reports no problem again. One read
+	// from the page's headline alone was never listed.
+	headline := *open
+	headline.Detail.VendorID, headline.Detail.Headline, headline.Detail.OfficialTitle = "", "Partial System Outage", "Partial System Outage"
 	open.Detail.RecoveringSince = now
-	if got := answerDetail(v, now, false); !strings.Contains(got, "status page reports no incidents.") {
-		t.Errorf("recovering: %q", got)
+
+	for name, inc := range map[string]*incident.Incident{"recovering": open, "a headline": &headline} {
+		v.Open = inc
+		if got := Answer(v, false); got != "Acme’s status page reports no problem" {
+			t.Errorf("%s: %q", name, got)
+		}
 	}
 }
 
@@ -83,7 +95,7 @@ func TestARegionalEventLeavesNoWideProblem(t *testing.T) {
 	v := svc("acme", "Acme", "", catalog.CatInfra, status.Operational)
 	s := &engine.Snapshot{Services: []*engine.Service{v}, Totals: engine.Totals{Monitored: 1}}
 
-	if got := w.hero(s, now).Title; got != "No provider reports a problem" {
+	if got := w.hero(s, now).Title; got != "No service reports a problem" {
 		t.Errorf("with no event the hero is %q", got)
 	}
 
@@ -94,11 +106,11 @@ func TestARegionalEventLeavesNoWideProblem(t *testing.T) {
 		t.Fatal("the event is not listed: the test proves nothing")
 	}
 
-	if got := w.hero(s, now).Title; got != "No provider reports a wide problem" {
+	if got := w.hero(s, now).Title; got != "No service reports a wide problem" {
 		t.Errorf("the hero is %q", got)
 	}
 
-	if got := (homeBoard{All: 1, Long: len(longEvents(s))}).None(); got != "No wide problem right now." {
+	if got := (homeBoard{All: 1, Long: longEvents(s)}).None(); got != "No wide problem right now." {
 		t.Errorf("the board says %q", got)
 	}
 }
@@ -107,7 +119,7 @@ func TestOnlyWhatWeTrackIsPromised(t *testing.T) {
 	w, _ := site(t)
 
 	for name, tc := range map[string]struct{ body, want string }{
-		"/pricing":  {do(t, w.static_("pricing"), in{}).body, "Live status for every Super Intelligence provider we track is free"},
+		"/pricing":  {do(t, w.static_("pricing"), in{}).body, "Live status for every Super Intelligence service we track is free"},
 		"/tools":    {do(t, w.tools, in{}).body, "Live status for every Super Intelligence service we track: "},
 		"/llms.txt": {do(t, w.llms, in{}).body, "answers for every service we track;"},
 	} {
@@ -162,12 +174,16 @@ func TestAPageThatMonitorsNothingIsSaidSo(t *testing.T) {
 	_, signal, _ := signalText(v, now)
 
 	for name, got := range map[string]string{
-		"the detail": answerDetail(v, now, false), "the answer": Answer(v, false), "the signal": signal,
+		"the answer and its detail": Answer(v, false) + ". " + answerDetail(v, now, false), "the answer": Answer(v, false), "the signal": signal,
 		"the card": embedLine(v, now), "the source": sourceLine(v),
 	} {
 		if !strings.Contains(got, "oesn’t monitor the parts it lists") || strings.Contains(got, "couldn’t read") {
 			t.Errorf("%s is %q", name, got)
 		}
+	}
+
+	if got := answerDetail(v, now, false); !strings.HasPrefix(got, "So we can’t tell from it whether Smithery works.") {
+		t.Errorf("the detail is %q", got)
 	}
 
 	s := &engine.Snapshot{Services: []*engine.Service{v}}

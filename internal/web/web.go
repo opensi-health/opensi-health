@@ -320,6 +320,7 @@ type Page struct {
 	Canonical string
 	OG        string // share image URL
 	Nav       string // which nav item is current
+	OwnSearch bool   // the page has its own search field, so the header shows none
 	NoIndex   bool
 	// Section is set on the pages of the signed-in app and of /admin: they
 	// render in the sidebar shell, and Section is the sidebar item that is
@@ -505,9 +506,7 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		}
 	}
 
-	for _, ranked := range p.S.Fastest {
-		p.HasFastest = p.HasFastest || len(ranked) > 0
-	}
+	p.HasFastest = FastestReady(p.S)
 
 	p.HasSpeed = p.HasFastest || hasGrid(p.S)
 
@@ -760,7 +759,9 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 	// account page stands on its own, as the sign-in page always does.
 	switch {
 	case name == "app_waitlist":
-		// The waitlist form is a public page, whoever opens it.
+		// The waitlist form is a public page, whoever opens it. Its first
+		// sentence is its description.
+		p.Desc, _ = data["Lead"].(string)
 	case name == "app_signin" || name == "app_signin_sent":
 		// Signing in stands on its own, signed in or not: it carries
 		// nothing of the visitor's account.

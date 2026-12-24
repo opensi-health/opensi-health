@@ -773,6 +773,8 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 	// "Lowest" and "highest" of one service would be the same line twice.
 	if f.Services >= 2 {
 		f.Lowest, f.Highest = lowest, highest
+	} else {
+		f.Only = lowest
 	}
 
 	for _, x := range s.Fastest[s.Region] {
@@ -786,6 +788,11 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 
 		f.Sample = f.Sample || generated[x.Service.Slug]
 		f.Fastest = append(f.Fastest, account.DigestFast{Service: x.Service.Name, Model: x.Model, P95: x.P95, Text: web.MS(x.P95)})
+	}
+
+	// The site shows a ranking of fewer nowhere either.
+	if len(f.Fastest) < web.FastestMin {
+		f.Fastest = nil
 	}
 
 	// The snapshot lists every model with a score. A finding is a score that

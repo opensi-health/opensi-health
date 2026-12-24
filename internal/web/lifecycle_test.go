@@ -384,7 +384,7 @@ func TestRobots(t *testing.T) {
 		t.Fatalf("robots = %q", res.body)
 	}
 
-	for _, want := range []string{"Allow: /", "Disallow: /app", "Disallow: /admin", "Disallow: /api/", "Disallow: /internal/", "Disallow: /embed/"} {
+	for _, want := range []string{"Allow: /", "Allow: /api/v1/status", "Allow: /api/v1/impact", "Disallow: /app", "Disallow: /admin", "Disallow: /api/", "Disallow: /internal/", "Disallow: /embed/"} {
 		found := false
 
 		for _, l := range lines {

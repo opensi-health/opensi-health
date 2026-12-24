@@ -132,8 +132,11 @@ type Service struct {
 	WebsiteCheck status.Status
 	Sample       bool
 
-	LastCheck time.Time
-	P95Now    time.Duration // p95 TTFT of the live window
+	// LastCheck is the newest reading of any kind, the official page's too.
+	// MeasuredAt is the newest result that Measured stands on: a call or an
+	// endpoint check of ours. It is zero while there is none.
+	LastCheck, MeasuredAt time.Time
+	P95Now                time.Duration // p95 TTFT of the live window
 
 	Trend
 

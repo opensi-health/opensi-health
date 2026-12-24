@@ -31,7 +31,7 @@ func TestAnOfficialIncidentIsHeadedByTheVendorsTitle(t *testing.T) {
 		`<h1>Slow exports for some workspaces</h1>`,
 		`<title>Slow exports for some workspaces`,
 		`property="og:title" content="Slow exports for some workspaces`,
-		`href="/status/notion"`, v.Def.FullName()+" · Super Intelligence incident · From the official page",
+		`href="/status/notion"`, v.Def.FullName()+" · From the official page",
 		"Affected", "Exports, API")
 
 	without := mk(902, func(*incident.Detail) {})
@@ -42,7 +42,7 @@ func TestAnOfficialIncidentIsHeadedByTheVendorsTitle(t *testing.T) {
 	mustLack(t, "without parts", without, ">Affected<")
 
 	open := mk(903, func(d *incident.Detail) { d.AlreadyOpen = true })
-	mustHave(t, "already open", open, `<h1>`+v.Def.FullName()+" degraded</h1>")
+	mustHave(t, "already open", open, "<h1>Slow exports for some workspaces</h1>", alreadyOpenNote)
 }
 
 // incidentPage is the page of one incident the engine holds.

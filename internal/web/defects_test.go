@@ -243,7 +243,7 @@ func TestSearchBoxPromisesOnlyWhatItFinds(t *testing.T) {
 	}
 
 	home := do(t, w.home, in{}).body
-	mustHave(t, "/", home, `<label for="provider-search" class="sr">Search a provider</label>`, `placeholder="Search a provider"`)
+	mustHave(t, "/", home, `<label for="provider-search" class="sr">Find a service</label>`, `placeholder="Find a service"`)
 
 	for _, path := range []string{"/", "/tools", "/status/openai", "/is-chatgpt-down"} {
 		h, params := route(w, path)

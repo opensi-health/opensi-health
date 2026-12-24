@@ -11,10 +11,10 @@
 </div>
 {{with $d.Strip}}<a id="impact-strip" href="{{.URL}}" class="notice notice-warn"><span>{{.Text}} <u>See who →</u></span></a>{{end}}
 <form class="find big" method="get" action="/tools" role="search">
-<label for="provider-search" class="sr">Search a provider</label>
+<label for="provider-search" class="sr">Find a service</label>
 <div class="combo">
 {{icon "search"}}
-<input id="provider-search" name="q" type="search" list="provider-list" autocomplete="off" placeholder="Search a provider" data-find>
+<input id="provider-search" name="q" type="search" list="provider-list" autocomplete="off" placeholder="Find a service" data-find>
 <datalist id="provider-list">{{range .S.Services}}<option value="{{.Def.Name}}"></option>{{end}}</datalist>
 {{template "provider-options" .S.Services}}
 </div>
@@ -31,7 +31,7 @@
 <p>{{$d.Hero.Sub}}</p>
 {{/* Inside the answer: a row of its own pushed the search
      off a phone's first screen. */}}
-{{if $d.Hero.Shown}}<section id="down" aria-label="Providers with a problem right now">
+{{if $d.Hero.Shown}}<section id="down" aria-label="Services with a problem right now">
 {{range $d.Hero.Shown}}<a href="/status/{{.V.Def.Slug}}" class="go">{{glyph .Status}}{{.Name}} · {{.Detail}}</a>{{end}}
 {{if $d.Hero.More}}<a href="#board" class="go">and {{$d.Hero.More}} more →</a>{{end}}
 </section>{{end}}
@@ -52,12 +52,12 @@
 <ul id="start" class="start" aria-label="What you can do here">
 <li><a href="/tools"><b>Check a service</b><span>Its status, incidents and history</span></a></li>
 <li>{{if .Can "alerts"}}<a href="/alerts"><b>Get told when one breaks</b><span>Free for up to {{$d.FreeAlerts}} services</span></a>{{else}}<a href="#hero-alerts"><b>Get told when one breaks</b><span>Coming soon: leave your address</span></a>{{end}}</li>
-<li><a href="/guides/mcp"><b>{{$d.UseWithAI}}</b><span>Ask from your app or your code</span></a></li>
+<li><a href="/guides/mcp"><b>{{$d.UseWithAI}}</b><span>{{$d.AskYourAI}}</span></a></li>
 </ul>
 {{with $d.Report}}
 <section id="report" aria-labelledby="report-title" class="report-panel card pad stack">
 <div class="stack sm">
-<h2 id="report-title">Having a problem with a Super&nbsp;Intelligence provider?</h2>
+<h2 id="report-title">Having a problem with a service?</h2>
 <p class="fine">One click adds an anonymous report to that service’s count. We keep the number, never who sent it.</p>
 </div>
 <div class="report-asks">
@@ -97,8 +97,8 @@
 <div class="stack sm">
 <h2 id="alerts-title">Hear when a service you use has trouble</h2>
 {{if .Can "alerts"}}<p>You get an alert when it has a problem and again when it recovers. Free for up to {{$d.FreeAlerts}} services.</p>
-<p class="small">Sign in with your email address, no password. On the free plan, email alerts come together in one email a day{{if $d.ChatAlerts}}; Slack, Discord and webhook alerts go out as they happen{{end}}.</p>
-{{else}}<p>Get an alert when a provider goes down. Alerts are being built now; people on this list get them first.</p>{{end}}
+<p class="small">Sign in with your email address, no password. On the free plan, email alerts come together in one email a day{{if $d.ChatAlerts}}; Slack, Discord, Google Chat and webhook alerts go out as they happen{{end}}.</p>
+{{else}}<p>Get an alert when a service goes down. Alerts are being built now; people on this list get them first.</p>{{end}}
 </div>
 {{if .Can "alerts"}}<div class="line"><a href="/alerts" class="btn">Get alerts</a></div>{{else}}{{template "look-alerts-form" dict "Source" "/" "Label" "Email me when it is down" "Filled" true}}{{end}}
 {{/* The second choice, folded. While neither works, only the form above
@@ -137,14 +137,14 @@
 <section id="problems" class="stack" aria-labelledby="problems-title">
 <div class="stack sm">
 <h2 id="problems-title">Problems now</h2>
-<p class="small">{{if .Down}}{{.DownLine}} · {{.From}} · refreshes every 30 seconds.{{else}}{{.None}}{{end}}{{if or .Down .Still}} Times are as the provider posted them, unless a row says otherwise.{{end}}</p>
+<p class="small">{{if .Down}}{{.From}}{{else}}{{.None}}{{end}}</p>
 </div>
 {{if .Down}}<ul id="down-now" class="rows lined">
 {{range .Down}}<li>{{template "row-now" .}}</li>
 {{end}}</ul>{{end}}
 {{if .Still}}<div class="stack sm">
 <h3>{{if .Down}}Other open incidents{{else}}Open incidents{{end}}</h3>
-<p class="small">An incident can still be open while the provider’s status shows no problem.</p>
+<p class="small">An incident can still be open while the service’s status shows no problem.</p>
 <ul id="still-open" class="rows lined">
 {{range .Still}}<li><a href="{{.URL}}" data-service="{{.Slug}}" class="row inc">{{if .D}}{{template "mark" dict "D" .D "Size" ""}}{{else}}<span></span>{{end}}
 <span class="t"><b>{{.Name}}</b><span>{{.Line.Title}}</span>{{if .Line.Posted}}<small>Posted as <span lang="{{.Line.Lang}}">{{.Line.Posted}}</span></small>{{end}}</span>
@@ -154,15 +154,12 @@
 </div>{{end}}
 <div class="notes">
 {{if .Earlier}}<p id="earlier" class="line small"><span>{{.EarlierLabel}}</span>{{range .Earlier}}<a href="{{.URL}}">{{.Name}} · {{.Ago}}</a>{{end}}{{if .EarlierMore}}<a href="/incidents">and {{.EarlierMore}} more →</a>{{end}}</p>{{end}}
-{{if .Long}}<p id="regional" class="small">{{.LongLine}} <a href="/incidents#regional" class="tap">See&nbsp;{{if eq .Long 1}}it{{else}}them{{end}}&nbsp;→</a></p>{{end}}
-<p class="line">{{if .DownMore}}<a id="down-more" href="/tools" class="go">{{.DownMore}} more with a problem now →</a>{{end}}<a href="/incidents" class="go">All incidents →</a></p>
+{{if .Long}}<p id="regional" class="small">{{.LongLine}} <a href="/incidents#regional" class="tap">See&nbsp;{{if eq (len .Long) 1}}it{{else}}them{{end}}&nbsp;→</a></p>{{end}}
+<div class="line">{{if .DownMore}}<a id="down-more" href="/tools" class="go">{{.DownMore}} more with a problem now →</a>{{end}}<a href="/incidents" class="go">All incidents →</a></div>
 </div>
 </section>
 {{if .Watched}}<section id="watched" class="stack" aria-labelledby="watched-title">
-<div class="stack sm">
 <h2 id="watched-title">{{.Heading}}</h2>
-<p class="small">{{.Rule}}{{if not .Down}} Refreshes every 30 seconds.{{end}}</p>
-</div>
 <div class="tiles tight">
 {{range .Watched}}{{template "tile-svc" .}}{{end}}
 </div>

@@ -6,6 +6,7 @@ import (
 	"gofr.dev/pkg/gofr"
 
 	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 )
 
@@ -29,15 +30,10 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 	var b strings.Builder
 
 	b.WriteString("# OpenSI Health\n\n")
-	b.WriteString("> Independent, live status of Super Intelligence (AI) providers and tools: model APIs, gateways, inference platforms and apps. " +
+	b.WriteString("> Independent, live status of Super Intelligence (AI) services: model APIs, gateways, inference platforms and apps. " +
 		"OpenSI stands for Open Super Intelligence. " + w.whatWeDo(s) + " Each page says which of these it shows.\n\n")
 
-	// Time to first token is a figure of model calls: it is offered only
-	// while they run.
-	detail := "incidents and the official notice"
-	if calledCount(s, w.Config.Get().Cost) > 0 {
-		detail = "uptime, time to first token, " + detail
-	}
+	detail := w.figuresShown(s) + "incidents and the official notice"
 
 	b.WriteString("The answers below are the readings at the moment this file was requested. A page address gives the detail: " + detail + ". " +
 		"When a check of ours and the official page do not agree, the page says so in one sentence. How each number is made is on the methodology page.\n\n")
@@ -56,8 +52,11 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 			read = " (" + read + ")"
 		}
 
+		answer := answerFor(v, v.Def.Name, s.MonitoringDegraded)
+		covers := coversBeside(v, answer)
+
 		b.WriteString("- [" + v.Def.Name + " status](" + w.BaseURL + "/status/" + v.Def.Slug + "): " +
-			answerFor(v, v.Def.Name, s.MonitoringDegraded) + read + ". Checked by " + checkedBy(v) + ".\n")
+			answer + read + ". " + covers + "Source: " + checkedBy(v) + ".\n")
 	}
 
 	b.WriteString("\n## Questions these pages answer\n\n")
@@ -89,7 +88,7 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 	for _, k := range []howtoKind{guideKind, useCaseKind} {
 		b.WriteString("- [" + k.Name + "](" + w.BaseURL + k.Path + "): " + k.Lead + "\n")
 
-		for _, h := range k.Items(w, p) {
+		for _, h := range k.usable(w, p) {
 			b.WriteString("- [" + h.Name + "](" + w.BaseURL + k.Path + "/" + h.Slug + "): " + h.Problem + "\n")
 		}
 	}
@@ -99,4 +98,51 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 	b.WriteString("- [Sitemap](" + w.BaseURL + "/sitemap.xml): the pages we offer search engines\n")
 
 	return httpx.Bytes("text/plain; charset=utf-8", []byte(b.String())), nil
+}
+
+// figuresShown names the figures of model calls that some status page has now,
+// each followed by a comma: none while no model call runs, and none for a page
+// that has too few calls for one.
+func (w *Web) figuresShown(s *engine.Snapshot) string {
+	if calledCount(s, w.Config.Get().Cost) == 0 {
+		return ""
+	}
+
+	uptime, first := "", ""
+
+	for _, v := range s.Services {
+		if !present(v) || reachOnly(v) {
+			continue
+		}
+
+		if v.HasUptime || v.Has90d {
+			uptime = "uptime, "
+		}
+
+		if v.P95Hour > 0 {
+			first = "time to first token, "
+		}
+	}
+
+	return uptime + first
+}
+
+// coversBeside is pageCovers beside an answer: an answer that names the part
+// of the page we read has said it.
+func coversBeside(v *engine.Service, answer string) string {
+	if part := v.Def.OfficialPart(); part != "" && strings.Contains(answer, part) {
+		return ""
+	}
+
+	return pageCovers(v)
+}
+
+// pageCovers says what the official page behind an answer reports on, when
+// that is not exactly the service, as a sentence with a space after it.
+func pageCovers(v *engine.Service) string {
+	if v.Def.Official == nil || v.Def.Official.Covers == "" {
+		return ""
+	}
+
+	return "The official page we read is for " + v.Def.Official.Covers + ". "
 }

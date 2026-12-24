@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$m := $d.M}}{{$l := $d.Links}}
-<div class="wrap mid stack page">
+<div class="wrap stack page">
 {{template "look-crumbs" .Crumbs}}
 
 <div id="live" class="stack lg"{{template "live" .}}>
@@ -8,7 +8,7 @@
 <div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div class="stack sm"><h1>{{$d.Name}}</h1>
 <div class="line">{{template "st-pill" $m.Status}}</div></div>
 <div class="acts"><a href="/status/{{$v.Def.Slug}}" class="btn2">All {{$v.Def.Name}} models</a></div></div>
-<p class="fine">Super Intelligence model · {{$v.Def.Name}} · {{lower $m.Tier}} tier · called {{every $m.Every}}{{if $d.Retried}}, and again after {{$d.Retries}} when a call fails{{end}} {{template "look-sample" $m.Sample}}</p>
+<p class="fine">Super Intelligence model · {{$v.Def.Name}} · {{lower $m.Tier}} tier · called {{every $m.Every}}{{if $d.Retried}}, and again after {{$d.Retries}} when a call fails{{end}}{{if not $m.Window.Latest.IsZero}} · last call {{ago $m.Window.Latest .Now}}{{end}} {{template "look-sample" $m.Sample}}</p>
 </section>
 
 {{with fewModelNote $m}}<p class="small">{{.}}.</p>{{end}}
@@ -23,8 +23,8 @@
 {{/* The bars are the days of the figure and no more. */}}
 {{with or (figureStrip $m.Days) (knownDays $m.Days)}}
 <section class="stack">
-<div class="between"><h2>{{daySpan (len .)}} of uptime</h2>{{template "look-key"}}</div>
-<div class="stack{{if lt (len .) 14}} few-days{{end}}">{{template "strip" dict "Days" . "N" (len .) "What" "Uptime"}}</div>
+<div class="between"><h2>Status by day · {{daySpan (len .)}}</h2>{{template "look-key"}}</div>
+<div class="stack{{if lt (len .) 14}} few-days{{end}}">{{template "strip" dict "Days" . "N" (len .) "What" "Status"}}</div>
 </section>
 {{end}}
 
@@ -56,7 +56,8 @@
 {{with $d.SpeedShort}}
 <section id="speed" class="stack sm">
 <h2>Speed and latency</h2>
-<p class="fine" id="speed-calls">Not enough data yet. Speed figures need at least {{$d.SpeedMin}} answered calls in the last 24 hours. We have {{if eq .Good 0}}none{{else if eq .Good 1}}one{{else}}{{.Good}}{{end}} for {{$d.Name}}.</p>
+{{if $d.Rarely}}<p class="fine" id="speed-calls">We call {{$d.Name}} {{every $m.Every}}, so we show no speed figure: that needs at least {{$d.SpeedMin}} answered calls in 24 hours.</p>
+{{else}}<p class="fine" id="speed-calls">Not enough data yet. Speed figures need at least {{$d.SpeedMin}} answered calls in the last 24 hours. We have {{if eq .Good 0}}none{{else if eq .Good 1}}one{{else}}{{.Good}}{{end}} for {{$d.Name}}.</p>{{end}}
 </section>
 {{end}}
 

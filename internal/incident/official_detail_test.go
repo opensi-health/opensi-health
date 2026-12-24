@@ -96,7 +96,7 @@ func TestAnIncidentEndsAtTheFirstGoodReading(t *testing.T) {
 		t.Errorf("duration = %v, want 30m: the ten minutes of waiting are not outage", d)
 	}
 
-	if !strings.Contains(Summarise(&done, at(90)), "The incident lasted 30 min. The end is our own reading.") {
+	if !strings.Contains(Summarise(&done, at(90)), "The incident lasted 30 min. Start and end are our own readings.") {
 		t.Errorf("summary = %q", Summarise(&done, at(90)))
 	}
 

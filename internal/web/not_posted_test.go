@@ -1,6 +1,7 @@
 package web
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -24,14 +25,21 @@ func TestARowSaysWhereItsTimesAreNotAsPosted(t *testing.T) {
 	}{
 		"as posted":                 {official(theirs, end, incident.DurationPosted), ""},
 		"open, their start":         {official(theirs, time.Time{}, ""), ""},
-		"open, no start of theirs":  {official(time.Time{}, time.Time{}, ""), "start is our first reading"},
-		"we saw it before the note": {official(ours.Add(5*time.Minute), end, incident.DurationPosted), "start is our first reading"},
+		"open, no start of theirs":  {official(time.Time{}, time.Time{}, ""), ""},
+		"we saw it before the note": {official(ours.Add(5*time.Minute), end, incident.DurationPosted), ""},
 		"the page gave no end":      {official(theirs, end, incident.DurationRead), "end is our own reading"},
-		"neither is theirs":         {official(time.Time{}, end, incident.DurationRead), "start and end are our own readings"},
+		"neither is theirs":         {official(time.Time{}, end, incident.DurationRead), "end is our own reading"},
 		"measured by us":            {&incident.Incident{StartedAt: ours, ResolvedAt: end}, "times by our checks"},
 	} {
 		if got := notPosted(c.inc); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+
+		// A start of ours is marked where it stands, and its duration is not
+		// called posted.
+		seen := name == "open, no start of theirs" || name == "we saw it before the note" || name == "neither is theirs"
+		if l := RowLine(c.inc, end); l.Seen != seen || strings.HasPrefix(l.When, "First seen 24 Dec 09:00 UTC · ") != seen || seen && l.Label != "" {
+			t.Errorf("%s: row %+v, want first seen %v", name, l, seen)
 		}
 	}
 }

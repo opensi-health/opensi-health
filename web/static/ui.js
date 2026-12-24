@@ -124,8 +124,13 @@
       /* Opens upward when there is no room under the button. */
       wrap.classList.remove('up');
       var r = btn.getBoundingClientRect(), h = pop.offsetHeight;
-      var room = (window.visualViewport ? window.visualViewport.height : window.innerHeight) - r.bottom;
-      if (room < h + 12 && r.top > room) wrap.classList.add('up');
+      var top = 0, end = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      /* In a side panel the list can use the part that scrolls, not the
+         panel's heading and buttons. */
+      var part = wrap.closest('.db');
+      if (part) { var pr = part.getBoundingClientRect(); top = Math.max(top, pr.top); end = Math.min(end, pr.bottom); }
+      var room = end - r.bottom;
+      if (room < h + 12 && r.top - top > room) wrap.classList.add('up');
       if (search) { search.value = ''; filter(); }
       mark(items[sel.selectedIndex] || shown()[0]);
       (search || list).focus({ preventScroll: true });

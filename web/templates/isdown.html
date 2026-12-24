@@ -15,7 +15,7 @@
 <section class="stack">
 <h2>Check other services</h2>
 <div class="line tight">
-{{range $v.Related}}<a href="/is-{{.Slug}}-down" class="tab">Is {{.DownName}} down?</a>{{end}}
+{{range $v.Related}}<a href="/is-{{.Slug}}-down" class="tab">Is {{theName .DownName}} down?</a>{{end}}
 <a href="/tools" class="go">All Super&nbsp;Intelligence services →</a>
 </div>
 </section>
@@ -41,19 +41,20 @@
 {{if $v.Crowd.Spike}}<span class="pill deg">Users reporting problems</span>{{end}}
 {{template "look-sample" $v.Sample}}
 </div>{{end}}
-{{if $.Can "alerts"}}<div class="line"><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}" class="btn">Alert me about {{$d.Name}}</a></div>{{end}}
+{{with $v.Open}}<p><a href="/incidents/{{.ID}}"><strong>{{if .Recovering}}Incident just ending{{else}}Ongoing incident{{end}}</strong> {{openLine . $.Now}}. <u>Details →</u></a></p>{{end}}
+{{if and ($.Can "alerts") (not $d.Blind)}}<div class="line"><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}" class="btn">Alert me about {{$d.Name}}</a></div>{{end}}
 {{with $d.From}}<p id="named-from" class="fine">{{.}}</p>{{end}}
 </section>
 {{template "look-named-lines" $d.RunsOn}}
 
 {{/* Directly under the answer: who asks "is it down" wants to hear the next
      time. With alerts live the steps below link to them instead. */}}
-{{if not ($.Can "alerts")}}{{template "look-service-alerts" dict "V" $v "Name" $d.Short "Source" (print "/is-" $d.Own "-down")}}{{end}}
+{{if not (or $d.Blind ($.Can "alerts"))}}{{template "look-service-alerts" dict "V" $v "Name" $d.Short "Source" (print "/is-" $d.Own "-down")}}{{end}}
 
-<section aria-label="Three signals"><dl class="facts">
-{{if not (nodata $v.Measured)}}<div><dt>{{if eq $d.MeasuredHead "Answering"}}API endpoint check{{else}}Our measurements{{end}}</dt><dd>{{$d.MeasuredHead}}<small>{{$d.MeasuredSub}}</small></dd></div>{{end}}
+<section aria-label="Signals"><dl class="facts">
+{{if not (nodata $v.Measured)}}<div><dt>{{if measuredByUs $v}}Our measurements{{else}}API endpoint check{{end}}</dt><dd>{{$d.MeasuredHead}}<small>{{$d.MeasuredSub}}</small></dd></div>{{end}}
 {{if not (nodata $v.Official)}}<div><dt>Official status page</dt><dd>{{$d.OfficialHead}}<small>{{$d.OfficialSub}}</small></dd></div>{{end}}
-{{with $d.WebsiteHead}}<div id="website-note"><dt>Website check</dt><dd>{{.}}<small>A note on the public website. It never decides the status</small></dd></div>{{end}}
+{{with $d.WebsiteHead}}<div id="website-note"><dt>Website check</dt><dd>{{.}}<small>We only load its public website. This never sets the status</small></dd></div>{{end}}
 {{if $d.CrowdOn}}<div><dt>User reports</dt><dd>{{$d.CrowdHead}}<small>{{$d.CrowdSub}}</small></dd></div>{{end}}
 </dl></section>
 </div>
@@ -93,7 +94,7 @@
 <ol class="rows lined">
 {{range $i, $s := $d.Steps}}<li class="step"><span class="mark s n" aria-hidden="true">{{add $i 1}}</span><p>{{$s}}</p></li>
 {{end}}
-<li class="step"><span class="mark s n" aria-hidden="true">{{add (len $d.Steps) 1}}</span>{{if $.Can "alerts"}}<p><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}">Turn on alerts</a> to hear when it recovers: as it happens on Slack, Discord or a webhook, and by email once a day on the Free plan.</p>{{else}}<p>Alerts are coming soon. <a href="/waitlist?feature=alerts&amp;service={{$v.Def.Slug}}">Join the waitlist</a> and we will send one email when they are ready.</p>{{end}}</li>
+{{if not $d.Blind}}<li class="step"><span class="mark s n" aria-hidden="true">{{add (len $d.Steps) 1}}</span>{{if $.Can "alerts"}}<p><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}">Turn on alerts</a> to hear when {{if eq $v.Status.Slug "operational"}}its status changes{{else}}it recovers{{end}}: as it happens on Slack, Discord, Google Chat or a webhook, and by email once a day on the Free plan.</p>{{else}}<p>Alerts are coming soon. <a href="/waitlist?feature=alerts&amp;service={{$v.Def.Slug}}">Join the waitlist</a> and we will send one email when they are ready.</p>{{end}}</li>{{end}}
 </ol>
 <div class="ways">
 <a href="/status/{{$v.Def.Slug}}">Full {{$v.Def.Name}} status and history →</a>
@@ -108,7 +109,7 @@
 <section class="stack">
 <h2>Check other services</h2>
 <div class="line tight">
-{{range $v.Related}}<a href="/is-{{.Slug}}-down" class="tab">Is {{.DownName}} down?</a>{{end}}
+{{range $v.Related}}<a href="/is-{{.Slug}}-down" class="tab">Is {{theName .DownName}} down?</a>{{end}}
 <a href="/tools" class="go">All Super&nbsp;Intelligence services →</a>
 </div>
 </section>

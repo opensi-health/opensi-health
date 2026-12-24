@@ -207,7 +207,7 @@ func TestI50ASearchIsEscapedAndAnEmptyOneSaysSo(t *testing.T) {
 		t.Fatal("the search text is on the page unescaped")
 	}
 
-	if !strings.Contains(page, "No alert matches.") || !strings.Contains(page, `href="/app/alerts">Clear the search`) {
+	if !strings.Contains(page, "No alert matches") || !strings.Contains(page, `href="/app/alerts">Clear the search`) {
 		t.Errorf("an empty result does not say so with a link that clears it")
 	}
 }

@@ -134,7 +134,7 @@ func TestAlreadyOpenWithNoVendorStartHasNoDuration(t *testing.T) {
 		t.Errorf("resolved: %q %v", done.DurationText(at(60)), done.ShownDuration(at(60)))
 	}
 
-	if last := done.Detail.Timeline[len(done.Detail.Timeline)-1].Text; last != "Resolved after 10 calm minutes." {
+	if last := done.Detail.Timeline[len(done.Detail.Timeline)-1].Text; last != "Resolved: the official status page has shown no problem for 10 min. We take 14:51 UTC, our first reading with no problem, as the end." {
 		t.Errorf("closing line = %q", last)
 	}
 }

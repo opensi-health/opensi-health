@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$l := $d.Links}}
-<div class="wrap mid stack page">
+<div class="wrap stack page">
 {{template "look-crumbs" .Crumbs}}
 
 <div id="live" class="stack page"{{template "live" .}}>
@@ -32,10 +32,10 @@
 {{range $d.Rows}}
 <tr data-model="{{.M.Slug}}">
 <td><a href="/status/{{$v.Def.Slug}}/{{.M.Slug}}" class="svc-c">{{.Name}}</a></td>
-<td class="r" data-l="Time to first token · p50">{{ms .P50}}</td>
-<td class="r" data-l="Time to first token · p95">{{ms .P95}}</td>
-<td class="r" data-l="Total response time · p50">{{if .T50}}{{ms .T50}}{{end}}</td>
-<td class="r" data-l="Total response time · p95">{{if .T95}}{{ms .T95}}{{end}}</td>
+<td class="r" data-l="First token · p50">{{ms .P50}}</td>
+<td class="r" data-l="First token · p95">{{ms .P95}}</td>
+<td class="r" data-l="Total time · p50">{{if .T50}}{{ms .T50}}{{end}}</td>
+<td class="r" data-l="Total time · p95">{{if .T95}}{{ms .T95}}{{end}}</td>
 </tr>
 {{end}}
 </tbody>

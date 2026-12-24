@@ -12,6 +12,12 @@ import (
 // is said as what that page does, followed by the status we show it as: our
 // status words are never the provider's (I108).
 func (v *view) say(inc *incident.Incident, reopened bool) {
+	if inc.ServerCheck() {
+		v.sayServer(inc)
+
+		return
+	}
+
 	if !inc.FromOfficial() {
 		has, now := clauses(inc.Current)
 		v.Head, v.NowHead = v.Name+" "+has, v.Name+" "+now
@@ -26,10 +32,14 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 		page = inc.Detail.PageOwner + "’s status page"
 	}
 
-	// The incident's own sentence, without the stop the alert adds.
-	shown := strings.TrimSuffix(inc.ShownLine(), ".")
+	// The incident's own sentence, without the stop the alert adds. The
+	// summary under it ends with the same one: it is said once.
+	shown := ""
+	if !strings.Contains(v.Summary, inc.ShownLine()) {
+		shown = ". " + strings.TrimSuffix(inc.ShownLine(), ".")
+	}
 
-	v.Head = page + " reports a problem. " + shown
+	v.Head = page + " reports a problem" + shown
 	if !inc.Current.Bad() {
 		v.Head = page + " reports no problem"
 		if inc.Current != status.Operational {
@@ -38,7 +48,7 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 	}
 
 	if reopened && inc.Current.Bad() {
-		v.Head = page + " lists the incident as open again. " + shown
+		v.Head = page + " lists the incident as open again" + shown
 	}
 
 	v.NowHead, v.Changed = v.Head, v.Head+"."
@@ -52,6 +62,11 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 	v.Gone = page + " says " + which + " is resolved."
 	if inc.Detail.DurationSource == "read" {
 		v.Gone = page + " no longer lists " + which + " as open."
+
+		// It never listed one: it had a headline, or a part in trouble.
+		if !inc.Listed() && !v.StillBad {
+			v.Gone = page + " reports no problem any more."
+		}
 	}
 
 	v.GoneHead = strings.TrimSuffix(v.Gone, ".")
@@ -66,10 +81,29 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 		v.Still = page + " still lists another open incident."
 		v.Gone += " It still lists another open incident."
 	case incident.StillCalls:
-		v.Still = "Our own calls to " + v.Name + " still show a problem."
+		v.Still = "Our own checks of " + v.Name + " still show a problem."
 		v.Gone += " " + v.Still
 	default:
 		v.Still = page + " still reports a problem."
 		v.Gone += " It still reports a problem."
 	}
+}
+
+// sayServer is say for an incident that only our checks of the API server
+// found: whose checks, and what they check.
+func (v *view) sayServer(inc *incident.Incident) {
+	ours, back := "Our checks of "+v.Name, v.Name+"’s API server answers our checks again"
+
+	what := map[status.Status]string{
+		status.Degraded: "degraded service", status.Partial: "a partial outage", status.Major: "a major outage",
+	}[inc.Current]
+
+	v.Head, v.NowHead = ours+" show "+what+": its API server does not answer them", ours+" now show "+what
+	v.Changed = "The incident on " + v.Name + " changed: our checks now show " + what + "."
+
+	if what == "" {
+		v.Head, v.NowHead, v.Changed = back, back, back+"."
+	}
+
+	v.Gone, v.GoneHead = back+".", back
 }

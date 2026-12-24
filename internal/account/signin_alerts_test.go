@@ -35,7 +35,7 @@ func TestSignedOutAlertsSaysWhatAlertsAre(t *testing.T) {
 		return stdhtml.UnescapeString(html(t, out))
 	}
 
-	free := []string{"when it recovers", "up to 3 services", "Slack, Discord or a webhook", "email once a day", `name="next" value="/app/alerts`}
+	free := []string{"when it recovers", "up to 3 services", "Slack, Discord, Google Chat or a webhook", "email once a day", `name="next" value="/app/alerts`}
 
 	for next, heading := range map[string]string{
 		"/app/alerts?service=openai":         "<h1>Get alerts for OpenAI</h1>",

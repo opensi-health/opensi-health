@@ -87,7 +87,7 @@ func TestServicePagesAskForAnAlertAddress(t *testing.T) {
 		h, _ := route(w, "/is-"+slug+"-down")
 		page := with(t, w, capsNone, h, map[string]string{"slug": slug})
 
-		answer, form, signals := strings.Index(page, `class="answer"`), strings.Index(page, `id="waitlist-alerts-openai"`), strings.Index(page, `aria-label="Three signals"`)
+		answer, form, signals := strings.Index(page, `class="answer"`), strings.Index(page, `id="waitlist-alerts-openai"`), strings.Index(page, `aria-label="Signals"`)
 		if answer < 0 || form < answer || signals < form {
 			t.Errorf("/is-%s-down: the form is not between the answer (%d) and the signals (%d): %d", slug, answer, signals, form)
 		}

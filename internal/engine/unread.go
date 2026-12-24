@@ -2,6 +2,7 @@ package engine
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
@@ -271,6 +272,13 @@ func UnreadNote(gaps []incident.Period, day time.Time) string {
 	return "no readings for " + incident.Human(d)
 }
 
+// ofCalls says in the days of one model that its checks are calls.
+func ofCalls(days []Day) {
+	for i := range days {
+		days[i].Tip = strings.NewReplacer("no failed check", "no failed call", " checks failed", " calls failed").Replace(days[i].Tip)
+	}
+}
+
 // noteUnread adds UnreadNote to the days of a strip.
 func noteUnread(days []Day, gaps []incident.Period) {
 	if len(gaps) == 0 {
@@ -279,6 +287,12 @@ func noteUnread(days []Day, gaps []incident.Period) {
 
 	for i := range days {
 		if note := UnreadNote(gaps, days[i].Date); note != "" {
+			// "No data" over a day without a reading says it already.
+			if none := days[i].Date.Format("2 Jan") + " · No data"; days[i].Tip == none {
+				days[i].Tip = days[i].Date.Format("2 Jan") + " · N" + note[1:]
+				continue
+			}
+
 			days[i].Tip += " · " + note
 		}
 	}

@@ -28,6 +28,7 @@ type DigestFacts struct {
 	Incidents []DigestIncident
 	Lowest    *DigestUptime // nil with fewer than two measured services
 	Highest   *DigestUptime
+	Only      *DigestUptime // the one measured service, when there is one
 	Fastest   []DigestFast
 	Drift     []DigestDrift
 	// Sample is set when generated data was let in (an operator's preview on
@@ -111,6 +112,11 @@ func (u *DigestUptime) covers(week int) string {
 	}
 
 	return plural(u.Days, "day", "days") + " of data"
+}
+
+// line is the whole of what is said when it is the only measured service.
+func (u *DigestUptime) line(week int) string {
+	return u.Service + ", " + u.Text + " (" + u.covers(week) + "), measured by our own model calls."
 }
 
 // DigestFast is one line of the speed ranking.
@@ -309,7 +315,10 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 		}
 	}
 
-	if f.Services > 0 {
+	switch {
+	case f.Only != nil:
+		b.WriteString("Uptime over the week: " + f.Only.line(f.Days) + "\n\n")
+	case f.Services > 0:
 		b.WriteString("Uptime over the week, " + uptimeNote(f) + "\n")
 
 		if f.Lowest != nil && f.Highest != nil {
@@ -440,7 +449,7 @@ func incidentLine(inc DigestIncident, to time.Time) string {
 		// Its own title says what it was, in its own words.
 		line += ", reported by the provider's status page"
 	default:
-		line += ", " + strings.ToLower(inc.Severity)
+		line += ", " + strings.ToLower(inc.Severity) + ", found by our own checks"
 	}
 
 	if inc.Official && inc.Title != "" {

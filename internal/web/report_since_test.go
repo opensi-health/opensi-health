@@ -167,11 +167,11 @@ func TestI49OnAPhoneTheQuietRowsAreFolded(t *testing.T) {
 			}
 		}
 
-		if got, want := strings.TrimSpace(strings.Trim(squeeze(m[1]), "+− ")), "Show "+Count(quiet, "provider", "providers")+" with no incidents"; got != want {
+		if got, want := strings.TrimSpace(strings.Trim(squeeze(m[1]), "+− ")), "Show "+Count(quiet, "service", "services")+" with no incidents"; got != want {
 			t.Errorf("summary %q, want %q", got, want)
 		}
 
-		if none := strings.Contains(body, "No provider had an incident this month."); none != (quiet == len(rep.Rows)) {
+		if none := strings.Contains(body, "No service had an incident this month."); none != (quiet == len(rep.Rows)) {
 			t.Errorf("the no-incident line is shown: %v", none)
 		}
 	}

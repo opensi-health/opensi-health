@@ -253,6 +253,20 @@ func (s *Service) DownName() string {
 	return s.ShortName()
 }
 
+// KindLabel is the singular word for what the service is. A service whose
+// status is an app's and not its API's goes by the app, whatever its category.
+func (s *Service) KindLabel() string {
+	if s.Label != "" {
+		return s.Label
+	}
+
+	if e := s.Excludes(); e != nil && e.Called {
+		return CatApp.Label()
+	}
+
+	return s.Category.Label()
+}
+
 // HTTPSpec is a plain endpoint check.
 type HTTPSpec struct {
 	Name   string `yaml:"name"`
@@ -313,6 +327,9 @@ type Service struct {
 	Short    string   `yaml:"short"` // name used in "Is X down"; defaults to Name
 	Product  string   `yaml:"product"`
 	Category Category `yaml:"category"`
+	// Label is the word a row shows for what the service is, where its
+	// category's own word does not fit it: "Model maker".
+	Label string `yaml:"label"`
 	// Aliases are other spellings of the slug. Also are the named aliases:
 	// the provider's products that people ask about by name.
 	Aliases         []string `yaml:"aliases"`
@@ -348,15 +365,23 @@ func (s *Service) ShortName() string {
 // FullName is the name with the names of its products: "OpenAI · ChatGPT".
 // A product the name already holds is not said twice ("Google Gemini").
 func (s *Service) FullName() string {
-	name := s.Name
+	return strings.Join(append([]string{s.Name}, s.NewNames()...), " · ")
+}
+
+// NewNames are the names of its products that its own name does not hold.
+func (s *Service) NewNames() []string {
+	var out []string
+
+	said := strings.ToLower(s.Name)
 
 	for _, n := range s.Also {
-		if !strings.Contains(strings.ToLower(name), strings.ToLower(n.Name)) {
-			name += " · " + n.Name
+		if name := strings.ToLower(n.Name); !strings.Contains(said, name) {
+			out = append(out, n.Name)
+			said += " · " + name
 		}
 	}
 
-	return name
+	return out
 }
 
 // OfficialPage is the vendor page we link to, or "".
@@ -368,6 +393,38 @@ func (s *Service) OfficialOwner() string {
 	}
 
 	return s.Name
+}
+
+// OfficialPartOnly reports whether we read one part of a status page that
+// another owner publishes: Replicate on Cloudflare's. What we read then says
+// nothing about the rest of the page.
+func (s *Service) OfficialPartOnly() bool {
+	return s.Official != nil && s.OfficialOwner() != s.Name && s.Official.narrowed()
+}
+
+// OfficialPart names the part we read of the service's own status page, when
+// that is not all of it: "the Claude API and claude.ai". It is empty for a
+// page read whole. Of a page another owner publishes it is only the part that
+// covers states in so many words ("Amazon Bedrock in us-east-1 only").
+func (s *Service) OfficialPart() string {
+	o := s.Official
+	if o == nil {
+		return ""
+	}
+
+	part, only := strings.CutSuffix(o.Covers, " only")
+	if !only && (s.OfficialOwner() != s.Name || !o.narrowed()) {
+		return ""
+	}
+
+	part, _, _ = strings.Cut(part, ", ")
+
+	return part
+}
+
+// narrowed reports whether the source is told to read some parts of its page.
+func (o *OfficialSpec) narrowed() bool {
+	return strings.Contains(o.URL, "#component=") || len(o.Components) > 0
 }
 
 // OfficialLink is what a link to the official page says. A page the service
@@ -387,7 +444,7 @@ func (s *Service) OfficialLink() string {
 	}
 
 	parts := []string{host}
-	if s.Official.Owner != "" {
+	if s.Official.Owner != "" && !strings.Contains(s.Official.Covers, s.Official.Owner) {
 		parts = append(parts, "shared with "+s.Official.Owner)
 	}
 

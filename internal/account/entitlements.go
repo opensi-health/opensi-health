@@ -189,7 +189,7 @@ func CanUseChannel(p Plan, kind string) error {
 		}
 	}
 
-	return refuse("That kind of channel is not known. Choose email, Slack, Discord or webhook.")
+	return refuse("That kind of channel is not known. Choose email, Slack, Discord or webhook. For Google Chat, choose webhook.")
 }
 
 // InstantEmail reports whether a plan's email alerts go out when they
@@ -358,7 +358,7 @@ type Card struct {
 // in one email a day.
 const (
 	InstantEmailFeature = "Email alerts as they happen"
-	DigestEmailFeature  = "Email alerts as one daily digest"
+	DigestEmailFeature  = "Email alerts once a day, in one mail"
 )
 
 // DriftAlertsFeature is the card's line about drift alerts. A page shows it
@@ -508,7 +508,7 @@ func allowances(p, above Plan) []string {
 
 	if posted(l.Channels) && !posted(base.Channels) {
 		if has(l.Channels, ChannelDiscord) {
-			out = append(out, "Slack, Discord and webhook alerts")
+			out = append(out, "Slack, Discord, Google Chat and webhook alerts")
 		} else {
 			out = append(out, "Slack and webhook alerts")
 		}

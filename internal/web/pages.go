@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -150,10 +151,10 @@ func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 	// The count is of provider tiles, the board's own unit: one for each
 	// service with a status.
 	tiles := boardOf(s, now, nil)
-	sub := fmt.Sprintf("%d of %s with no problem", len(tiles)-problems(tiles), Count(len(tiles), "provider", "providers"))
+	sub := fmt.Sprintf("%d of %s with no problem", len(tiles)-problems(tiles), Count(len(tiles), "service", "services"))
 	if problems(tiles) == 0 {
 		// The title says that none has a problem: the line says how many.
-		sub = Count(len(tiles), "provider", "providers") + " listed"
+		sub = Count(len(tiles), "service", "services") + " listed"
 	}
 
 	unread := unreadLine(s)
@@ -163,26 +164,26 @@ func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 
 	h.Sub = sub
 
-	// Long-running regional events are counted apart, never as a problem.
+	// Long-running regional events are no problem of now: the list under the
+	// first screen names them.
 	// While one is open, what is said of every provider is that none has a
 	// wide one.
-	long, wide := "", ""
-	if n := len(longEvents(s)); n > 0 {
+	wide := ""
+	if len(longEvents(s)) > 0 {
 		wide = "wide "
-		long = " · " + Count(n, "long-running regional event", "long-running regional events")
 	}
 
 	switch {
-	// "No provider reports a problem" is a word about every provider, so it
+	// "No service reports a problem" is a word about every provider, so it
 	// is said only when every status page was read.
 	case t.Bad() == 0 && unread != "":
 		h.Title = "No " + wide + "problem in what we could read"
 	case t.Bad() == 0:
-		h.Title = "No provider reports a " + wide + "problem"
+		h.Title = "No service reports a " + wide + "problem"
 	case t.Bad()*4 <= t.Monitored:
-		h.Title = "Most providers have no problem"
+		h.Title = "Most services have no problem"
 	default:
-		h.Title = "Several providers have a problem"
+		h.Title = "Several services have a problem"
 	}
 
 	// What is down, by name: it is the answer a visitor came for.
@@ -195,8 +196,6 @@ func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 			h.Sub += " · " + heroSince(v.Open, now)
 		}
 	}
-
-	h.Sub += long
 
 	// The worst service gives the card its colour and its incident link.
 	// The line does not name it: the title or the list above already does.
@@ -330,6 +329,14 @@ func quickChecks(s *engine.Snapshot, n int) []quickCheck {
 	return out
 }
 
+// byShownStart puts the rows in the order of the starts they show, newest
+// first. The snapshot orders one that was already open by our own reading.
+func byShownStart(rows []incidentRow) []incidentRow {
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].I.LongSince().After(rows[j].I.LongSince()) })
+
+	return rows
+}
+
 // watchedSince is the first day the snapshot holds anything for: the first
 // day with data of any service, or the start of its earliest incident. It is
 // zero when the snapshot holds nothing.
@@ -384,6 +391,13 @@ func noIncidents(since, now time.Time) string {
 	return "No incidents in the last 90 days."
 }
 
+// unconfirmed reports whether the service shows a problem that is no incident
+// yet: one opens on the second reading that shows it. Until then no part of
+// the page may say that there is no problem.
+func unconfirmed(v *engine.Service) bool { return v.Status.Bad() && v.Open == nil }
+
+const unconfirmedNote = "A problem shows now. It is listed here once a second reading confirms it."
+
 // historySpan labels a figure with the time it covers: "since 6 Oct 2026"
 // while the history is shorter than the 90 days the site keeps, "90 days"
 // after.
@@ -423,8 +437,16 @@ func (w *Web) home(ctx *gofr.Context) (any, error) {
 
 		// The description counts what the board counts.
 		hero := w.hero(s, p.Now)
-		p.Desc = fmt.Sprintf("Live status of %d artificial intelligence (AI) providers by OpenSI (Open Super Intelligence). %s: %s.",
-			board.All, hero.Title, hero.Sub)
+		says := hero.Title + ": " + hero.Sub
+		if tiles := boardOf(s, p.Now, nil); !s.MonitoringDegraded && s.Totals.Monitored > 0 {
+			says = hero.Title
+			if bad := problems(tiles); bad > 0 {
+				says = fmt.Sprintf("%d of %s %s a problem now", bad, Count(len(tiles), "service", "services"), plural(bad, "has", "have"))
+			}
+		}
+
+		p.Desc = fmt.Sprintf("Live status of %d artificial intelligence (AI) services by OpenSI (Open Super Intelligence). %s.",
+			board.All, strings.TrimSuffix(says, "."))
 		p.Nav, p.Live, p.LiveURL = "status", true, "/"
 
 		p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
@@ -434,7 +456,7 @@ func (w *Web) home(ctx *gofr.Context) (any, error) {
 		}))
 
 		d := map[string]any{
-			"Hero": hero, "Board": board, "Headline": heroHeadline, "Line": heroLine(s, p.Can("alerts")), "UseWithAI": useWithAI, "Chips": heroChips(s, p.Now),
+			"Hero": hero, "Board": board, "Headline": heroHeadline, "Line": heroLine(s, p.Can("alerts")), "UseWithAI": useWithAI, "AskYourAI": askYourAI, "Chips": heroChips(s, p.Now),
 			"Strip": impactStrip(s), "Subscribed": subscribed,
 			"FreeAlerts": account.LimitsFor(account.Free).MaxAlertServices, "ChatAlerts": storesSecrets(p.caps),
 			// One light for each service the board counts.
@@ -647,9 +669,9 @@ func signalText(v *engine.Service, now time.Time) (measured, official, crowd str
 	case stillListed(v):
 		official = "Shows no problem now, and still lists an incident as open"
 	case v.Official.Bad():
-		official = v.PageReport()
+		official = "Reports a problem. We show it as " + strings.ToLower(v.Official.Label())
 		if v.PageTitle() != "" {
-			official = v.OfficialMsg
+			official = strings.TrimRight(v.OfficialMsg, ". ")
 		}
 	case v.OfficialMsg != "":
 		official = v.OfficialMsg
@@ -693,15 +715,23 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 		// An alias renders the same page; the canonical URL points at the slug.
 		p.Canonical = w.BaseURL + "/status/" + v.Def.Slug
 		p.NoIndex = !statusIndexed(p.S, v)
-		p.Title = titled(v.Def.Name+" status and "+figureWord(v), v.Def.Name+" status")
+		// The title promises a figure only where the page has one.
+		about := "incidents"
+		if v.HasUptime || v.Has90d || reachOnly(v) {
+			about = figureWord(v)
+		}
+
+		p.Title = titled(v.Def.Name+" status and "+about, v.Def.Name+" status")
 		p.Desc = statusDesc(v, p.Now)
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
 		p.Nav, p.Live, p.LiveURL = "status", true, "/status/"+v.Def.Slug
-		p.Service = v.Def.Slug
+		if !Blind(v) {
+			p.Service = v.Def.Slug
+		}
 		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{v.Def.Name, ""})
 
 		if noSource(v) {
-			p.Title = titled(soonHeading(v), v.Def.Name+" status")
+			p.Title = titled(soonHeading(v), v.Def.Name+" status: coming soon")
 
 			return w.soon(p, v, soonHeading(v), "", v.Def.ShortName(), "/status/"+v.Def.Slug)
 		}
@@ -709,14 +739,24 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 		rng, tabs := w.rangeTabs(rng, "/status/"+v.Def.Slug, v.Series)
 		m, o, c := signalText(v, p.Now)
 
+		// What the endpoint checks do not test is said once: beside their
+		// figure, or else in the line of the signal.
+		verdict := verdictOf(v)
+		verdict.Text = strings.TrimSuffix(verdict.Text, " "+reachNote)
+
+		if reachOnly(v) && (v.HasUptime || v.Has90d) {
+			m = strings.TrimSuffix(m, " · "+reachNote)
+		}
+
 		p.D = map[string]any{
 			"V": v, "Range": rng, "RangeTabs": tabs, "Chart": TTFTChart(v.Series[rng]), "Hover": TTFTHover(v.Series[rng]),
 			"RangeStart": rangeStart(v.Series[rng], p.Now),
-			"Measured":   m, "Official": o, "Crowd": c,
+			"Measured":   m, "Official": strings.TrimSuffix(o, "."), "Crowd": c,
 			"Website":  websiteNote(v),
 			"Links":    w.familyLinks(p.S, v, p.Now),
 			"Source":   sourceLine(v),
-			"Verdict":  verdictOf(v),
+			"Verdict":  verdict,
+			"Kind":     kindWords(v),
 			"FAQ":      w.statusFAQ(p, v),
 			"Hours":    hoursOf(p.S, v, p.Now),
 			"CrowdOn":  w.Config.Get().Cost.Flags.Crowd,
@@ -727,8 +767,14 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 		// An empty incident list covers the time we have watched this
 		// service, and so does its history card.
 		p.D.(map[string]any)["NoIncidents"] = otherIncidents(noIncidents(sinceFor(p.S, v), p.Now), len(longOf(p.S, v)) > 0)
+		if unconfirmed(v) {
+			p.D.(map[string]any)["NoIncidents"] = unconfirmedNote
+		}
+
 		if Blind(v) {
 			p.D.(map[string]any)["NoIncidents"] = BlindNote(v)
+			// The box under the heading gives the reason, once.
+			p.D.(map[string]any)["Blind"], p.D.(map[string]any)["Source"] = blindWhy(v), "its page gives no status"
 		}
 		p.D.(map[string]any)["Long"] = longEventsOf(v)
 		p.D.(map[string]any)["RunsOn"] = runsOn(p.S, v)
@@ -764,9 +810,9 @@ func statusDesc(v *engine.Service, now time.Time) string {
 	// It names only the sources this service has: "independent checks" is
 	// said of a service we call, and of no other.
 	// Services that share a status page would share the clause: the line
-	// opens with the service it is about.
+	// opens with the service it is about, unless the clause names it.
 	clause := capital(readingClause(v, v.Def.Name))
-	if pageSays(v) && v.Def.OfficialOwner() != v.Def.Name {
+	if pageSays(v) && v.Def.OfficialOwner() != v.Def.Name && !v.Def.OfficialPartOnly() {
 		clause = v.Def.Name + ": " + clause
 	}
 
@@ -782,7 +828,12 @@ func statusDesc(v *engine.Service, now time.Time) string {
 	if v.HasUptime && !reachOnly(v) {
 		fmt.Fprintf(&b, "%s. Live Super Intelligence (AI) status from independent checks.", clause)
 	} else {
-		fmt.Fprintf(&b, "%s. Live Super Intelligence (AI) status from %s, with its incidents and history.", clause, checkedBy(v))
+		// The clause has named the page already: the shorter tail loses no
+		// source.
+		b.WriteString(fitDesc(
+			fmt.Sprintf("%s. Live Super Intelligence (AI) status from %s, with its incidents and history.", clause, checkedBy(v)),
+			clause+". Live Super Intelligence (AI) status and incidents.",
+			v.Def.Name+": live Super Intelligence (AI) status from "+checkedBy(v)+"."))
 	}
 
 	if v.HasUptime && !reachOnly(v) {
@@ -832,6 +883,11 @@ func (w *Web) model(ctx *gofr.Context) (any, error) {
 			queries = append(queries, name+" status")
 		}
 
+		// Its page has no speed figure to promise.
+		if rarely(m) {
+			queries = queries[1:]
+		}
+
 		p.Title = titled(queries...)
 		p.Desc = modelDesc(v, m, name)
 		p.Nav, p.Live, p.LiveURL = "status", true, base
@@ -860,6 +916,7 @@ func (w *Web) model(ctx *gofr.Context) (any, error) {
 			// provider's page does, and shows no figure.
 			d["SpeedShort"] = r
 			d["SpeedMin"] = engine.MinSpeedCalls
+			d["Rarely"] = rarely(m)
 
 			if c, ok := d["Chart"].(Chart); ok {
 				c.Few = true
@@ -873,6 +930,15 @@ func (w *Web) model(ctx *gofr.Context) (any, error) {
 	})
 }
 
+// rarely reports whether a model is called too rarely to ever have the calls
+// in 24 hours that a speed figure needs.
+func rarely(m *engine.Model) bool {
+	return m.Every > 0 && 24*time.Hour/m.Every < engine.MinSpeedCalls
+}
+
+// oneCall is how such a model is called: "one call every 24 h".
+func oneCall(m *engine.Model) string { return "one call " + Every(m.Every) }
+
 // modelDesc is the description of a model page. It names the provider once
 // (a model reached through a gateway already carries the gateway's name) and
 // claims quality drift only for a model that has a score.
@@ -885,6 +951,11 @@ func modelDesc(v *engine.Service, m *engine.Model, name string) string {
 	on := " on " + v.Def.CallsName()
 	if m.Via != "" && strings.EqualFold(m.Via, v.Def.Name) {
 		on = ""
+	}
+
+	// A model called this rarely never has a speed figure or an uptime of a day.
+	if rarely(m) && !m.HasDrift {
+		return fmt.Sprintf("Live Super Intelligence (AI) status of %s%s, from %s.", name, on, oneCall(m))
 	}
 
 	return fmt.Sprintf("Live Super Intelligence (AI) %s for %s%s, from calls made %s.", what, name, on, Every(m.Every))
@@ -932,7 +1003,7 @@ func officialPageQA(v *engine.Service, page string) QA {
 	q, a := "Where is the official "+name+" status page?", "The official "+name+" status page is "+page+"."
 	if owner != name {
 		q = "Where is the official status page for " + theName(name) + "?"
-		a = name + " is reported on " + owner + "’s official status page: " + page + "."
+		a = capital(theName(name)) + " is reported on " + owner + "’s official status page: " + page + "."
 	}
 
 	switch why := endless(v); {
@@ -947,6 +1018,22 @@ func officialPageQA(v *engine.Service, page string) QA {
 	return QA{q, a}
 }
 
+// whyNot answers "why is it not working?": what is reported now comes first,
+// and what to look at on one's own side after it.
+func whyNot(v *engine.Service, name string, monitoringDegraded bool) string {
+	steps := strings.Join(isDownSteps(v, false), " ")
+	if monitoringDegraded || !v.Status.Bad() {
+		return steps
+	}
+
+	said := capital(readingClause(v, name)) + "."
+	if pageSays(v) {
+		said += " " + pageAdds(v)
+	}
+
+	return strings.TrimSuffix(said, ".") + ". If yours is another problem: " + steps
+}
+
 // statusFAQ is the questions block of a status page, and its structured
 // data. The questions are the ones people type about a service ("is it
 // down", "not working", "status page"); each answer is the live reading.
@@ -956,8 +1043,8 @@ func (w *Web) statusFAQ(p *Page, v *engine.Service) []QA {
 
 	faq := []QA{
 		{"Is " + asked + " down right now?", answerFor(v, name, p.S.MonitoringDegraded) + ". " + answerDetail(v, p.Now, p.S.MonitoringDegraded)},
-		{"Why is " + asked + " not working?", strings.Join(isDownSteps(v, false), " ")},
-		{"How does OpenSI Health check " + asked + "?", "We label each signal we show: " + checkedBy(v) + "." + reportsAside},
+		{"Why is " + asked + " not working?", whyNot(v, name, p.S.MonitoringDegraded)},
+		{"How does OpenSI Health check " + asked + "?", howChecked(v)},
 	}
 
 	if page := v.Def.OfficialPage(); page != "" {
@@ -986,7 +1073,7 @@ func downChecks(s *engine.Snapshot, cat catalog.Category, q string) []Crumb {
 			continue
 		}
 
-		out = append(out, Crumb{"Is " + v.Def.DownName() + " down?", "/is-" + v.Def.Slug + "-down"})
+		out = append(out, Crumb{"Is " + theName(v.Def.DownName()) + " down?", "/is-" + v.Def.Slug + "-down"})
 
 		for _, n := range v.Def.Also {
 			out = append(out, Crumb{"Is " + n.Name + " down?", "/is-" + n.Slug + "-down"})
@@ -998,6 +1085,18 @@ func downChecks(s *engine.Snapshot, cat catalog.Category, q string) []Crumb {
 
 // descMax is how much of a description a search result shows.
 const descMax = 160
+
+// fitDesc is the first of the descriptions, longest first, that a search
+// result shows whole, or the last of them.
+func fitDesc(ds ...string) string {
+	for _, d := range ds {
+		if utf8.RuneCountInString(d) <= descMax {
+			return d
+		}
+	}
+
+	return ds[len(ds)-1]
+}
 
 // clipDesc makes a description fit a search result. A long one ends at the
 // last whole sentence that fits, when that keeps most of it; if not, at the
@@ -1025,6 +1124,10 @@ func clipDesc(d string) string {
 // working", "Is the OpenAI API down". A name that ends in "API" takes an
 // article; a product's name ("ChatGPT") does not.
 func theName(name string) string {
+	if strings.HasPrefix(name, "the ") {
+		return name
+	}
+
 	if strings.HasSuffix(name, " API") || strings.HasSuffix(name, " app") {
 		return "the " + name
 	}
@@ -1037,7 +1140,30 @@ func answerDetail(v *engine.Service, now time.Time, monitoringDegraded bool) str
 		return "Our own monitoring is running late, so we would rather not guess. Check the official status page below."
 	}
 
-	return liveDetail(v, now) + longSentence(v)
+	said := liveDetail(v, now) + longSentence(v)
+
+	// A page that is not for exactly this service says so beside the answer.
+	if covers := coversBeside(v, readingClause(v, v.Def.Name)); covers != "" && v.HasO && v.Official != status.NoData {
+		said += " " + strings.TrimSpace(covers)
+	}
+
+	return said
+}
+
+// pageAdds is PageReport after an answer that has just said that the page
+// reports a problem (readingClause): it does not say so again.
+func pageAdds(v *engine.Service) string {
+	report := v.PageReport()
+	if !pageSays(v) {
+		return report
+	}
+
+	what, shown, _ := strings.Cut(strings.TrimPrefix(report, pageName(v)+" status page reports "), ". We show it as ")
+	if what == "a problem" {
+		return "We show it as " + shown
+	}
+
+	return "It lists " + what + ". We show it as " + shown
 }
 
 // noCalls says that a service's status rests on its official page alone. With
@@ -1051,22 +1177,19 @@ func noCalls(v *engine.Service) string {
 	return " We don’t make our own calls to this service."
 }
 
+// serverSilent follows a name: "The OpenRouter server does not answer our
+// checks". verdictAfter looks for it.
+const serverSilent = " server does not answer our checks"
+
+// serverFails reports whether it is the check of the API server that fails
+// now: no model of the service that we call is in trouble.
+func serverFails(v *engine.Service) bool {
+	return !slices.ContainsFunc(v.Models, func(m *engine.Model) bool { return realCall(m) && m.Status.Bad() })
+}
+
 // liveDetail is what the readings of right now say.
 func liveDetail(v *engine.Service, now time.Time) string {
-	what := v.Def.Product
-	if what == "" {
-		what = v.Def.Name
-	}
-
-	// Our calls reach the API. The product line of a provider with an app
-	// names the app too, and we do not call the app.
-	if len(v.Def.Also) > 0 {
-		what = v.Def.ShortName()
-	}
-
-	if e := v.Def.Excludes(); e != nil && e.Called {
-		what = e.Name
-	}
+	what := calledName(v)
 
 	last := ""
 	if !v.LastCheck.IsZero() {
@@ -1076,7 +1199,7 @@ func liveDetail(v *engine.Service, now time.Time) string {
 	// An answer that is the page's word says when we last read the page.
 	read := ""
 	if v.HasO && v.Official != status.NoData && !v.OfficialAt.IsZero() {
-		read = " We last read it " + Ago(v.OfficialAt, now) + "."
+		read = " We last read the page " + Ago(v.OfficialAt, now) + "."
 	}
 
 	if v.Source == engine.SourceMeasured && pageSays(v) && read != "" {
@@ -1084,9 +1207,9 @@ func liveDetail(v *engine.Service, now time.Time) string {
 	}
 
 	// What our own signal is: only model calls are "real calls".
-	ours := "Our real calls to " + what
+	ours := "Our real calls to " + theName(what)
 	if measuredHow(v) == howEndpoint {
-		ours = "Our endpoint checks of " + what
+		ours = "Our endpoint checks of " + theName(what)
 	}
 
 	// An answer that only says the page reports a problem is followed by the
@@ -1095,34 +1218,45 @@ func liveDetail(v *engine.Service, now time.Time) string {
 		last += " " + v.PageReport()
 	}
 
-	if d := dailyCalls(v); d != "" && measuredHow(v) == howCalls {
-		ours = "Our " + strings.TrimPrefix(d, "one ") + " to " + what
+	// A call a day is not "real calls" all day, and says nothing of right now.
+	daily := measuredHow(v) == howCalls && dailyCalls(v) != ""
+	if daily {
+		ours = "Our own checks of " + theName(what)
 	}
 
 	switch {
+	case v.Source == engine.SourceMeasured && v.Measured.Bad() && reachOnly(v) && serverFails(v):
+		// What fails now comes before a day's figure that may read 99%.
+		return "The " + what + serverSilent + " right now. " + reachOnlyTests + last
+	case v.Source == engine.SourceMeasured && v.Measured.Bad() && reachOnly(v):
+		return fmt.Sprintf("%s show %s right now.%s", ours, statusNoun(v.Measured), last)
 	case v.Source == engine.SourceMeasured && v.HasUptime && reachOnly(v):
 		// Not uptime: the server answered, and no model was run.
-		return fmt.Sprintf("The %s server answered %s of our checks in the last 24 hours. That check tests that the server answers, not that a model runs.%s", what, engine.Pct(v.Uptime24h), last)
+		return fmt.Sprintf("The %s server answered %s of our checks in the last 24 hours. %s%s", what, engine.Pct(v.Uptime24h), reachOnlyTests, last)
 	case v.Source == engine.SourceMeasured && v.HasUptime && v.MeasuredVia != "":
 		return fmt.Sprintf("%s through %s succeeded %s of the time in the last 24 hours.%s",
 			ours, v.MeasuredVia, engine.Pct(v.Uptime24h), last)
 	case v.Source == engine.SourceMeasured && v.HasUptime:
 		return fmt.Sprintf("%s succeeded %s of the time in the last 24 hours.%s", ours, engine.Pct(v.Uptime24h), last)
+	case v.Source == engine.SourceMeasured && daily && lastCalls(v) && v.Status == status.Operational:
+		return lastCall(v) + " got an answer, and its API server answers our checks." + last
 	case v.Source == engine.SourceMeasured:
 		return fmt.Sprintf("%s show %s right now.%s", ours, statusNoun(v.Measured), last)
 	case v.Source == engine.SourceOfficial && v.Official == status.Operational:
-		says := "reports no incidents"
-
-		switch {
-		case stillListed(v):
-			says = stillOpen
-		case v.LongRunning != nil:
-			says = "reports no other incident"
+		// The answer has said what the page reports. Only a long-running
+		// event leaves something to add.
+		if v.LongRunning != nil && !stillListed(v) {
+			return fmt.Sprintf("The official %s status page reports no other incident.%s%s", v.Def.OfficialOwner(), noCalls(v), read)
 		}
 
-		return fmt.Sprintf("The official %s status page %s.%s%s", v.Def.OfficialOwner(), says, noCalls(v), read)
+		if calls := noCalls(v); calls != "" && read != "" {
+			// The sentence before this one names the page.
+			return "We last read it " + Ago(v.OfficialAt, now) + ", and we " + strings.TrimPrefix(calls, " We ")
+		}
+
+		return strings.TrimSpace(noCalls(v) + read)
 	case v.Source == engine.SourceOfficial:
-		return v.PageReport() + noCalls(v) + read
+		return pageAdds(v) + noCalls(v) + read
 	}
 
 	if noSource(v) {
@@ -1130,7 +1264,7 @@ func liveDetail(v *engine.Service, now time.Time) string {
 	}
 
 	if unmonitored(v) {
-		return "We read " + pageName(v) + " status page, and it doesn’t monitor the parts it lists. So we can’t tell from it whether " + theName(v.Def.Name) + " has a problem. We last read it " + Ago(v.OfficialAt, now) + "."
+		return "So we can’t tell from it whether " + theName(v.Def.Name) + " works. " + blindHope(v) + " We last read it " + Ago(v.OfficialAt, now) + "."
 	}
 
 	return "We have no fresh signal for " + v.Def.Name + " at the moment."
@@ -1151,6 +1285,32 @@ func (w *Web) soon(p *Page, v *engine.Service, heading, answer, short, path stri
 	}
 
 	return "soon", p, nil
+}
+
+// verdictAfter is verdictOf under the answer of an "is it down" page. The
+// answer has said that the page reports no problem, and the detail may have
+// said what the endpoint checks do not test: neither is said again.
+func verdictAfter(v *engine.Service, detail string) Verdict {
+	verdict := verdictOf(v)
+	tested := strings.Contains(detail, reachOnlyTests)
+
+	if strings.Contains(detail, serverSilent) {
+		verdict.Text = strings.TrimPrefix(verdict.Text, "Its API server does not answer our checks. ")
+	}
+
+	switch {
+	case !tested && verdict.Agree && measuredByUs(v) && dailyCalls(v) != "" && lastCalls(v) && v.Status == status.Operational && !stillListed(v):
+		verdict.Text = "" // the detail has said both
+	case !tested && verdict.Agree && !measuredByUs(v) && v.Status == status.Operational && !stillListed(v):
+		verdict.Text = "Its API server answers our checks. " + reachNote
+	case !tested:
+	case verdict.Agree && !stillListed(v):
+		verdict.Text = "" // the answer and the detail have said both
+	default:
+		verdict.Text = strings.TrimSuffix(verdict.Text, " "+reachNote)
+	}
+
+	return verdict
 }
 
 func (w *Web) isDown(ctx *gofr.Context) (any, error) {
@@ -1211,36 +1371,37 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 			p.NoIndex = !statusIndexed(p.S, v)
 		}
 
-		p.Title = titled("Is "+name+" down right now?", "Is "+name+" down?")
-		p.Desc = fmt.Sprintf("Is %s down or not working? A live Super Intelligence (AI) answer from %s.", name, checkedBy(v))
+		asked := theName(name)
+
+		p.Title = titled("Is "+asked+" down right now?", "Is "+asked+" down?")
+		ask := "Is " + asked + " down or not working? A live Super Intelligence (AI) answer from "
+		p.Desc = fitDesc(ask+checkedBy(v)+".", ask+"our own checks and "+pageName(v)+" official status page.", ask+"our own checks and the official status page.")
 		if Blind(v) {
-			p.Desc = fmt.Sprintf("Is %s down or not working? %s status page doesn’t monitor the parts it lists, so we can’t tell from it.", name, capital(pageName(v)))
+			p.Desc = fmt.Sprintf("Is %s down or not working? %s status page doesn’t monitor the parts it lists, so we can’t tell from it.", asked, capital(pageName(v)))
 		}
 
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
 		p.Nav, p.Live, p.LiveURL = "status", true, "/is-"+own+"-down"
-		p.Service = v.Def.Slug
-
-		// The title and the description are what a searcher types. What
-		// the page itself says is a sentence, so the name takes its article.
-		asked := theName(name)
+		if !Blind(v) {
+			p.Service = v.Def.Slug
+		}
 
 		// The page keeps its question and gives "coming soon" as the answer.
 		if noSource(v) {
-			p.Desc = fmt.Sprintf("Is %s down? %s: a Super Intelligence (AI) service with no status page that we can read, and we do not call it yet.", name, answer)
+			p.Desc = fmt.Sprintf("Is %s down? %s: a Super Intelligence (AI) service with no status page that we can read, and we do not call it yet.", asked, answer)
 			p.JSONLD = append(p.JSONLD, JSONLD(faqLD([]QA{{"Is " + asked + " down right now?", answer + ". " + detail}})))
-			p.crumbs(Crumb{"Super Intelligence services", "/tools"}, Crumb{"Is " + name + " down?", ""})
+			p.crumbs(Crumb{"Super Intelligence services", "/tools"}, Crumb{"Is " + asked + " down?", ""})
 
 			return w.soon(p, v, "Is "+asked+" down right now?", answer, name, "/is-"+own+"-down")
 		}
 
 		faq := []QA{
 			{"Is " + asked + " down right now?", answer + ". " + detail},
-			{"How does OpenSI Health check " + asked + "?", "We label each signal we show: " + checkedBy(v) + "." + reportsAside},
+			{"How does OpenSI Health check " + asked + "?", howChecked(v)},
 			{"What should I do if " + asked + " isn’t working for me?", strings.Join(isDownSteps(v, named != nil), " ")},
 		}
 		p.JSONLD = append(p.JSONLD, JSONLD(faqLD(faq)))
-		p.crumbs(Crumb{"Super Intelligence services", "/tools"}, Crumb{v.Def.Name, "/status/" + v.Def.Slug}, Crumb{"Is " + name + " down?", ""})
+		p.crumbs(Crumb{"Super Intelligence services", "/tools"}, Crumb{v.Def.Name, "/status/" + v.Def.Slug}, Crumb{"Is " + asked + " down?", ""})
 
 		m, o, _ := signalText(v, p.Now)
 
@@ -1294,6 +1455,10 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 			mHead = "Answering"
 		}
 
+		if v.Measured.Bad() && measuredHow(v) == howEndpoint {
+			mHead = "Not answering"
+		}
+
 		// A website check is a card of its own, named as what it is: a note,
 		// not a measurement of the product.
 		wHead := ""
@@ -1301,13 +1466,16 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 			wHead = websiteWord(v)
 		}
 
+		verdict := verdictAfter(v, detail)
+
 		p.D = map[string]any{
 			"V": v, "Name": asked, "Short": name, "Own": own, "From": from, "Answer": answer, "Detail": detail, "Reported": reported, "Undone": undone,
 			"Bars": ReportBars(v.Crowd.Hourly), "MeasuredHead": mHead, "WebsiteHead": wHead, "MeasuredSub": mSub, "MeasuredLine": m,
 			"OfficialHead": oHead, "OfficialSub": oSub, "OfficialLine": o,
 			"CrowdHead": crowdLevel, "CrowdSub": fmt.Sprintf("%d %s in the last hour", v.Crowd.LastHour, plural(v.Crowd.LastHour, "report", "reports")),
 			"FAQ": faq, "CrowdOn": w.Config.Get().Cost.Flags.Crowd, "Steps": isDownSteps(v, named != nil),
-			"Verdict":    verdictOf(v),
+			"Verdict":    verdict,
+			"Blind":      Blind(v),
 			"CrowdLabel": fmt.Sprintf("%s in the last hour; peak of %d per hour in the last 24 hours", Count(v.Crowd.LastHour, "report", "reports"), v.Crowd.Peak),
 			"Links":      w.familyLinks(p.S, v, p.Now),
 			"RunsOn":     runsOn(p.S, v),
@@ -1339,7 +1507,7 @@ func pricingQuestions(p *Page, plans []Plan) []QA {
 }
 
 var pricingFAQ = []QA{
-	{"Is the public dashboard really free?", "Yes. Live status, history, badges, the RSS feed and the weekly digest are free and stay free."},
+	{"Is the public status site really free?", "Yes. Live status, history, badges, the RSS feed and the weekly email are free and stay free."},
 	{"What is in Pro?", ""},
 }
 
@@ -1379,14 +1547,14 @@ const (
 func pricingDesc(p *Page) string {
 	drift := ""
 	if p.S != nil && len(p.S.Drift) > 0 {
-		drift = ", drift alerts"
+		drift = " and drift alerts"
 	}
 
 	if !p.Can("plan_pro") {
-		return "Super Intelligence (AI) status is free. OpenSI Pro, with alerts as they happen for every service we track" + drift + " and the data API, is coming soon."
+		return "Super Intelligence (AI) status is free. OpenSI Pro, with alerts as they happen for every service we track" + drift + ", is coming soon."
 	}
 
-	return fmt.Sprintf("Super Intelligence (AI) status is free. Pro adds alerts as they happen for every service we track%s and the data API, with a %d-day free trial.", drift, account.TrialDays)
+	return fmt.Sprintf("Super Intelligence (AI) status is free. Pro adds alerts as they happen for every service we track%s, with a %d-day free trial.", drift, account.TrialDays)
 }
 
 // pricingPaidFAQ is asked only where a plan can be bought. Its answers
@@ -1513,7 +1681,8 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 		// the heading does not say so.
 		heading, title := "Every Super Intelligence service we track, on one live board", "Super Intelligence status directory"+brand
 		// The first words are the owner's; the rest says which signal covers what.
-		lede := "Live status for every Super Intelligence service we track: model APIs, gateways, and the apps and tools you use every day. " + w.whatWeDo(w.Engine.Snapshot().Public())
+		pub, cost := w.Engine.Snapshot().Public(), w.Config.Get().Cost
+		lede := "Live status for every Super Intelligence service we track: model APIs, gateways, and the apps and tools you use every day. " + w.whatWeDo(pub) + mutePages(pub, "")
 		desc := "Live Super Intelligence (AI) status of APIs, gateways, inference platforms and apps, from official status pages and our own checks."
 
 		if cat != "" {
@@ -1530,12 +1699,20 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 			path += "/" + string(cat)
 			heading = cat.Plural() + ": live status"
 			title = titled(heading, cat.Plural()+" status")
-			lede = cat.Plural() + " we track, each with the signals we have for it: our own checks and the official status page, with user reports beside them."
-			desc = cat.Plural() + ": live Super Intelligence (AI) status, uptime and incidents for each one, from our own checks and official status pages."
+			var own bool
+
+			lede, own = categoryLead(pub, cost, cat)
+
+			from := "official status pages"
+			if own {
+				from += " and our own checks"
+			}
+
+			desc = cat.Plural() + ": live Super Intelligence (AI) status and incidents for each one, from " + from + "."
 		}
 
 		p := w.page(title, desc, path)
-		p.Nav, p.Live, p.LiveURL = "tools", true, path
+		p.Nav, p.OwnSearch, p.Live, p.LiveURL = "tools", true, true, path
 
 		// A category gets a tab only when it has a service to list.
 		filled := map[catalog.Category]int{}
@@ -1609,8 +1786,13 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 					names = append(names, tl.V.Def.FullName())
 				}
 
-				p.Desc = clipDesc(fmt.Sprintf("Live Super Intelligence (AI) status of %s, page %d of %d: %s and more.",
-					inSentence(cat.Plural()), page, pg.Pages, strings.Join(names, ", ")))
+				holds := joinAnd(names)
+				if len(tiles) > len(names) {
+					holds = strings.Join(names, ", ") + " and more"
+				}
+
+				p.Desc = clipDesc(fmt.Sprintf("Live Super Intelligence (AI) status of %s, page %d of %d: %s.",
+					inSentence(cat.Plural()), page, pg.Pages, holds))
 				p.Canonical += "?page=" + strconv.Itoa(page)
 				p.LiveURL += "?page=" + strconv.Itoa(page)
 			}
@@ -1838,7 +2020,7 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 
 		since := watchedSince(p.S)
 		period := incidentsPeriod(since, p.Now)
-		rows := incidentRows(p.S)
+		rows := byShownStart(incidentRows(p.S))
 		p.Desc = incidentsLead("Super Intelligence (AI)", period, rows)
 
 		var open, long, past []incidentRow
@@ -1855,7 +2037,7 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 
 		heading := "Last 90 days"
 		if young(since, p.Now) {
-			heading = "Since " + since.UTC().Format("2 Jan 2006")
+			heading = "Recorded since " + since.UTC().Format("2 Jan 2006")
 		}
 
 		// Open incidents are few and are on every page; the past ones are cut.
@@ -1939,6 +2121,12 @@ func incidentsLead(subject, period string, rows []incidentRow) string {
 	}
 
 	s := subject + " outages and slowdowns posted on official status pages " + period + ". Newest first."
+	if strings.HasPrefix(period, "since ") {
+		// The provider's own dates may be from before we watched.
+		s = subject + " outages and slowdowns on official status pages that we have recorded " + period + ". Newest first."
+		period = "recorded " + period
+	}
+
 	if measured {
 		s = subject + " outages and slowdowns " + period + ", from official status pages and from our own checks. Newest first."
 	}
@@ -1957,7 +2145,7 @@ func incidentsLead(subject, period string, rows []incidentRow) string {
 // posted to resolved (I36).
 func incidentData(inc *incident.Incident, now time.Time, share string) map[string]any {
 	d := map[string]any{
-		"I": inc, "Title": incident.Title(inc), "Chart": SuccessChart(inc, now), "Lead": LeadMinutes(inc), "LeadNote": LeadNote(inc),
+		"I": inc, "Title": incident.Title(inc), "Server": inc.ServerCheck(), "ReachNote": reachNote, "Chart": SuccessChart(inc, now), "Lead": LeadMinutes(inc), "LeadNote": LeadNote(inc),
 		"Duration": shownDuration(inc, now), "FromVendor": fromVendor(inc), "Started": startedLine(inc), "MinSuccess": fmt.Sprintf("%.0f%%", inc.Detail.MinSuccess*100),
 		"HasSuccess": !inc.FromOfficial() && len(inc.Detail.Series) > 0 && inc.Detail.MinSuccess < 1,
 		"Share":      share, "Official": inc.FromOfficial(), "MultiDay": multiDay(inc, now),
@@ -1990,10 +2178,34 @@ func shownDuration(inc *incident.Incident, now time.Time) string {
 	return inc.DurationWords(now)
 }
 
-// incidentDesc ends an incident's summary, as of now, with where it comes from.
-func incidentDesc(inc *incident.Incident, now time.Time) string {
+// incidentDesc says what an incident is, as of now, and where it comes from.
+// One from a status page goes by the page's own title for it.
+func incidentDesc(name string, inc *incident.Incident, now time.Time) string {
+	if title := inc.Detail.OfficialTitle; inc.FromOfficial() && title != "" {
+		shown := " Shown as " + inc.Current.Label() + "."
+
+		switch {
+		case inc.Detail.LongRunning:
+			shown = " Not counted as down."
+		case !inc.Open():
+			shown = " It is over."
+		}
+
+		what := name + " incident: “" + strings.TrimSuffix(title, ".") + "”."
+
+		return fitDesc(
+			what+shown+" Super Intelligence (AI) status, recorded by OpenSI Health from the official status page.",
+			what+shown+" Super Intelligence (AI) status by OpenSI Health.",
+			what+" Super Intelligence (AI) status by OpenSI Health.",
+			name+" incident."+shown+" Super Intelligence (AI) status by OpenSI Health, from the official status page.")
+	}
+
 	if inc.FromOfficial() {
 		return "Super Intelligence (AI) incident, recorded by OpenSI Health from the official status page: " + Summary(inc, now)
+	}
+
+	if inc.ServerCheck() {
+		return "Super Intelligence (AI) incident, found by OpenSI Health’s own checks: " + Summary(inc, now)
 	}
 
 	// The term comes first: a long summary is cut to fit a search result.
@@ -2033,9 +2245,11 @@ func (w *Web) incident(ctx *gofr.Context) (any, error) {
 		}
 
 		name, title := shownIncident(p.S, inc)
-		// A provider's incident goes by the provider's own title. One that
-		// was already open, or has run for weeks, keeps our sentence about it.
-		if inc.FromOfficial() && inc.Detail.OfficialTitle != "" && !apartStart(inc) {
+		own := title
+
+		// A provider's incident goes by the provider's own title. One that has
+		// run for weeks keeps our sentence about it.
+		if inc.FromOfficial() && inc.Detail.OfficialTitle != "" && !inc.Detail.LongRunning {
 			title = inc.Detail.OfficialTitle
 		}
 
@@ -2047,9 +2261,14 @@ func (w *Web) incident(ctx *gofr.Context) (any, error) {
 			at, on = inc.StartedAt, "already open "
 		}
 
-		p.Title = titled(fmt.Sprintf("%s, %s%s", title, on, at.UTC().Format("2 Jan 2006")),
-			fmt.Sprintf("%s, %s%s", title, on, at.UTC().Format("2 Jan")))
-		p.Desc = incidentDesc(inc, p.Now)
+		// A shorter one leaves out the year, unless it is not this one.
+		short := fmt.Sprintf("%s, %s%s", title, on, at.UTC().Format("2 Jan"))
+		if at.UTC().Year() != p.Now.UTC().Year() {
+			short = fmt.Sprintf("%s, %s%s", own, on, at.UTC().Format("2 Jan 2006"))
+		}
+
+		p.Title = titled(fmt.Sprintf("%s, %s%s", title, on, at.UTC().Format("2 Jan 2006")), short)
+		p.Desc = incidentDesc(name, inc, p.Now)
 		p.Nav = "incidents"
 		p.Live, p.LiveURL = inc.Open(), "/incidents/"+raw
 		p.OG = w.BaseURL + "/og/" + inc.Service + ".png"
@@ -2156,8 +2375,9 @@ func (w *Web) compare(ctx *gofr.Context) (any, error) {
 			probes = ", from the same independent probes"
 		}
 
-		p.Desc = fmt.Sprintf("%s vs %s: live Super Intelligence (AI) status, %s, first-token latency and incidents%s.",
-			va.Def.Name, vb.Def.Name, uptime, probes)
+		head := va.Def.Name + " vs " + vb.Def.Name + ": live Super Intelligence (AI) status, "
+		p.Desc = fitDesc(head+uptime+", first-token latency and incidents"+probes+".",
+			head+uptime+", first-token latency and incidents.", head+word+", speed and incidents.")
 		p.Nav, p.Live, p.LiveURL = "tools", true, "/compare/"+va.Def.Slug+"-vs-"+vb.Def.Slug
 		p.crumbs(Crumb{"Super Intelligence services", "/tools"}, Crumb{va.Def.Name + " vs " + vb.Def.Name, ""})
 
@@ -2194,7 +2414,7 @@ func (w *Web) fastest(ctx *gofr.Context) (any, error) {
 
 	return w.public(ctx, "fastest|"+region+"|"+via, func() (string, *Page, error) {
 		p := w.page(titled("Fastest LLM API right now"),
-			"Which LLM API answers fastest right now? A live Super Intelligence (AI) ranking by p95 time to first token over the last 15 minutes, from the same tiny request to each provider we call.",
+			"Which LLM API answers fastest right now? A live Super Intelligence (AI) ranking by p95 time to first token over the last 15 minutes, from real calls.",
 			"/fastest-llm-api")
 		p.Nav, p.Live, p.LiveURL = "status", true, "/fastest-llm-api"
 
@@ -2206,7 +2426,15 @@ func (w *Web) fastest(ctx *gofr.Context) (any, error) {
 
 		// Each control keeps the other's choice: the region tabs start from
 		// the chosen gateway's URL, and the gateway tabs carry a chosen region.
-		region, tabs := w.regionTabs(p.S, region, here)
+		// Tabs only for the regions that have this ranking.
+		ranked := &engine.Snapshot{}
+		for _, r := range p.S.Regions {
+			if len(p.S.Fastest[r]) >= FastestMin {
+				ranked.Regions = append(ranked.Regions, r)
+			}
+		}
+
+		region, tabs := w.regionTabs(ranked, region, here)
 		p.LiveURL = chosen(tabs, here)
 
 		if chosen(tabs, "") != "" {
@@ -2215,12 +2443,16 @@ func (w *Web) fastest(ctx *gofr.Context) (any, error) {
 			}
 		}
 
+		// One or two services are no ranking.
 		fast := p.S.Fastest[region]
+		if len(fast) < FastestMin {
+			fast = nil
+		}
 
 		// Neither a ranking nor cards, no page: nothing links here until there
 		// is one to show.
 		if len(fast) == 0 && !gridShown(route, direct) {
-			return "", nil, httpx.NotFound("There is no speed ranking right now.")
+			return "", nil, httpx.NotFound("There is no speed ranking right now: it needs our own calls to at least " + strconv.Itoa(FastestMin) + " services.")
 		}
 
 		// The cards stand without a ranking where every call goes through a
@@ -2297,8 +2529,8 @@ func (w *Web) static_(name string) gofr.Handler {
 		},
 		"privacy": {
 			"Privacy", titled("Privacy"),
-			"What this status site collects (very little), how long it keeps it, and who else sees your IP address: we never write it to our database.",
-			"What our Super Intelligence (AI) status site collects, how long it keeps it, and which services receive your IP address. We never write it to our database.",
+			"What this status site collects (very little), how long it keeps it, and who else handles it. We never write your IP address to our database.",
+			"What our Super Intelligence (AI) status site collects, how long it keeps it, and who else handles it. We never write your IP address to our database.",
 		},
 		"terms": {
 			"Terms", titled("Terms"),
@@ -2325,8 +2557,11 @@ func (w *Web) static_(name string) gofr.Handler {
 			p := w.page(t[1], t[3], path)
 			p.Nav = name
 
-			if name == "pricing" {
+			switch {
+			case name == "pricing":
 				p.Desc = pricingDesc(p)
+			case name == "refund" && !p.Selling:
+				p.Desc = "Nothing is sold on OpenSI Health, the independent Super Intelligence (AI) status site, so there is nothing to cancel or refund."
 			}
 			p.crumbs(Crumb{t[0], path})
 

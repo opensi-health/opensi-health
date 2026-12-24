@@ -313,12 +313,16 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 			for _, want := range []string{
 				name + " status is coming soon",
 				why,
-				"Website check Answering · we load its public website on a schedule; we do not call the product itself. It is a note: it never decides the status",
-				"A key or credits lets us watch it.",
+				"With an API key or credits, we could watch it.",
 			} {
 				if !strings.Contains(text, want) {
 					t.Errorf("%s lacks %q", path, want)
 				}
+			}
+
+			// Its status page is all we load: no word of its website.
+			if !pageLoaded(v) || strings.Contains(text, "Website check") || strings.Contains(text, "public website") {
+				t.Errorf("%s speaks of a website that is not loaded", path)
 			}
 
 			for _, want := range append(form, `<a href="/contribute"`, `<span class="pill plain">Coming soon</span>`) {
@@ -431,7 +435,7 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 	}
 
 	// The home page counts what the board shows, and no more.
-	if want := fmt.Sprintf("Live status of %d artificial intelligence (AI) providers", len(board)); !strings.Contains(home.body, want) {
+	if want := fmt.Sprintf("Live status of %d artificial intelligence (AI) services", len(board)); !strings.Contains(home.body, want) {
 		t.Errorf("the home page does not say %q", want)
 	}
 }
@@ -634,12 +638,12 @@ func TestAProviderWithAnOfficialPageStandsOnIt(t *testing.T) {
 			t.Fatalf("/is-%s-down: %d", slug, down.code)
 		}
 
-		if got := answerDetail(v, now, false); !strings.HasPrefix(got, "The official "+v.Def.OfficialOwner()+" status page reports ") || strings.Contains(got, "website") {
+		if got := answerDetail(v, now, false); !strings.HasPrefix(got, "We last read it ") || strings.Contains(got, "website") {
 			t.Errorf("%s: the answer's detail is %q; want what the official page reports", slug, got)
 		}
 
 		if text := squeeze(down.body); strings.Contains(text, "Endpoint checks") || strings.Contains(text, "Our measurements") ||
-			!strings.Contains(text, "Website check Answering A note on the public website. It never decides the status") {
+			!strings.Contains(text, "Website check Answering We only load its public website. This never sets the status") {
 			t.Errorf("/is-%s-down does not show the website check as the note it is", slug)
 		}
 	}
@@ -660,11 +664,11 @@ func TestAFailedWebsiteCheckIsANoteBesideTheOfficialPage(t *testing.T) {
 
 	v.WebsiteCheck = status.Major
 
-	if got := Answer(&v, false); got != "xAI’s status page reports no problem" {
+	if got := Answer(&v, false); got != "xAI’s status page reports no problem with Cursor" {
 		t.Errorf("the answer is %q; want the official page's", got)
 	}
 
-	if got := answerDetail(&v, now, false); !strings.HasPrefix(got, "The official "+v.Def.OfficialOwner()+" status page reports no incidents.") {
+	if got := answerDetail(&v, now, false); !strings.HasPrefix(got, "We last read it ") || !strings.HasSuffix(got, " ago, and we don’t make our own calls to this service.") {
 		t.Errorf("the detail is %q; want the official page's", got)
 	}
 
@@ -676,7 +680,7 @@ func TestAFailedWebsiteCheckIsANoteBesideTheOfficialPage(t *testing.T) {
 		t.Errorf("the website note is %q, want %q", websiteNote(&v), want)
 	}
 
-	if got := statusDesc(&v, now); !strings.HasPrefix(got, v.Def.Name+": xAI’s status page reports no problem.") {
+	if got := statusDesc(&v, now); !strings.HasPrefix(got, "xAI’s status page reports no problem with Cursor.") {
 		t.Errorf("the description is %q", got)
 	}
 }

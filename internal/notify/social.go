@@ -101,7 +101,7 @@ func SocialText(ev incident.Event, link string, now time.Time) (text, moment str
 		}
 
 		if lead, ok := inc.Lead(); ok {
-			head += fmt.Sprintf(" We saw it %s before the vendor's status page.", Span(lead))
+			head += fmt.Sprintf(" We saw it %s before the provider's status page.", Span(lead))
 		}
 	case inc.Open() && inc.Current == status.Major:
 		moment = momentOpen
@@ -114,8 +114,9 @@ func SocialText(ev incident.Event, link string, now time.Time) (text, moment str
 	}
 
 	// An incident read from the provider's page is posted as what that page
-	// does, not in our words as if they were the provider's (I108).
-	if inc.FromOfficial() {
+	// does, not in our words as if they were the provider's (I108). One that only our
+	// checks of the API server found is posted as that.
+	if inc.FromOfficial() || inc.ServerCheck() {
 		v := view{Name: name, StillBad: inc.Detail.StillBad}
 		v.say(inc, ev.Reopened)
 
@@ -123,7 +124,7 @@ func SocialText(ev incident.Event, link string, now time.Time) (text, moment str
 		case momentResolved:
 			head = v.Gone
 		default:
-			head = v.NowHead + "."
+			head = v.Head + "."
 		}
 	}
 

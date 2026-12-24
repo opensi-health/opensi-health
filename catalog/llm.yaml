@@ -113,7 +113,7 @@
   category: llm-api
   called: [AWS Bedrock, Amazon Bedrock]
   aliases: [aws-bedrock, amazon-bedrock]
-  official: { format: rss, url: "https://status.aws.amazon.com/rss/bedrock-us-east-1.rss", page: "https://health.aws.amazon.com/health/status", covers: "Amazon Bedrock in us-east-1 only" }
+  official: { format: rss, url: "https://status.aws.amazon.com/rss/bedrock-us-east-1.rss", page: "https://health.aws.amazon.com/health/status", owner: AWS, covers: "Amazon Bedrock in us-east-1 only" }
   monitors:
     - kind: llm.bedrock
       key_env: AWS_ACCESS_KEY_ID

@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -49,6 +50,22 @@ func pageSays(v *engine.Service) bool {
 // read from: "OpenAI’s".
 func pageName(v *engine.Service) string { return v.Def.OfficialOwner() + "’s" }
 
+// forPart names what the page's word is about, joined by the word given
+// (" with Replicate"), when we read only a part of the page. Its other parts
+// may be in trouble, so "no problem" alone would be untrue of the page. It is
+// empty for a page read whole.
+func forPart(v *engine.Service, join, name string) string {
+	if part := v.Def.OfficialPart(); part != "" {
+		return " " + join + " " + part
+	}
+
+	if v.Def.OfficialPartOnly() {
+		return " " + join + " " + theName(name)
+	}
+
+	return ""
+}
+
 // stillOpen is said of a page whose parts are green while it lists an
 // incident: "no problem" alone would read as if the incident were over.
 const stillOpen = "shows no problem now, and still lists an incident as open"
@@ -72,6 +89,17 @@ func BlindNote(v *engine.Service) string {
 	return capital(pageName(v)) + " status page doesn’t monitor the parts it lists, so an empty list here does not mean there was no incident."
 }
 
+// blindHope is the one thing that would still show: a problem that the
+// provider writes on its page itself.
+func blindHope(v *engine.Service) string {
+	return "We would see a problem only if " + v.Def.OfficialOwner() + " posts one there itself."
+}
+
+// blindWhy is the reason under "No data" of a Blind service.
+func blindWhy(v *engine.Service) string {
+	return capital(noReading(v)) + ". " + blindHope(v)
+}
+
 // noReading is what is said of a page that gave no status: it was not read,
 // or it monitors nothing.
 func noReading(v *engine.Service) string {
@@ -84,14 +112,14 @@ func noReading(v *engine.Service) string {
 
 // stillListed reports whether the official page shows no problem while an
 // incident read from it is open and still on its list. One that is recovering
-// is no longer listed.
+// is no longer listed, and one read from the page's headline alone never was.
 func stillListed(v *engine.Service) bool {
 	if v.Official != status.Operational {
 		return false
 	}
 
 	listed := func(inc *incident.Incident) bool {
-		return inc != nil && inc.Open() && inc.FromOfficial() && !inc.Recovering()
+		return inc != nil && inc.Open() && inc.FromOfficial() && inc.Listed() && !inc.Recovering()
 	}
 
 	return listed(v.Open) || slices.ContainsFunc(v.AlsoOpen, listed)
@@ -115,7 +143,7 @@ func readingClause(v *engine.Service, name string) string {
 		case pageSays(v) && stillListed(v):
 			return pageName(v) + " status page " + stillOpen + except
 		case pageSays(v):
-			return pageName(v) + " status page reports no problem" + except
+			return pageName(v) + " status page reports no problem" + forPart(v, "with", name) + except
 		case v.HasO:
 			// The page gave no status: nothing of ours stands in for it.
 			return noReading(v)
@@ -131,7 +159,7 @@ func readingClause(v *engine.Service, name string) string {
 		case ownSays(v):
 			return name + " " + statusClause(v.Status)
 		case pageSays(v):
-			return pageName(v) + " status page reports a problem"
+			return pageName(v) + " status page reports a problem" + forPart(v, "with", name)
 		case measuredHow(v) == howCalls:
 			return "our calls to " + name + " show " + statusNoun(v.Status)
 		}
@@ -145,9 +173,9 @@ func readingClause(v *engine.Service, name string) string {
 }
 
 // capital starts a clause that opens a line with a capital letter. A name
-// keeps its own spelling: only "we", "our" and "the" are raised.
+// keeps its own spelling: only "we", "our", "the" and "on" are raised.
 func capital(s string) string {
-	for _, w := range []string{"we ", "our ", "the "} {
+	for _, w := range []string{"we ", "our ", "the ", "on "} {
 		if strings.HasPrefix(s, w) {
 			r, n := utf8.DecodeRuneInString(s)
 
@@ -172,10 +200,13 @@ func ReadAt(v *engine.Service) string {
 	}
 
 	switch {
+	case v.Source == engine.SourceMeasured && !pageSays(v) && !v.LastCheck.IsZero():
+		// The answer is ours, so the time is that of our own check.
+		return "last check " + readAt(v).UTC().Format(layout)
 	case v.HasO && v.Official != status.NoData && !v.OfficialAt.IsZero():
 		return level + "status page read " + v.OfficialAt.UTC().Format(layout)
 	case v.Measured != status.NoData && !v.LastCheck.IsZero():
-		return "last check " + v.LastCheck.UTC().Format(layout)
+		return "last check " + readAt(v).UTC().Format(layout)
 	}
 
 	return ""
@@ -215,11 +246,14 @@ func embedLine(v *engine.Service, now time.Time) string {
 
 // Unread is how many services have an official status page that we could not
 // read just now. Nothing about them is said to be fine (I98).
-func Unread(s *engine.Snapshot) int {
+func Unread(s *engine.Snapshot) int { return UnreadIn(s, "") }
+
+// UnreadIn is Unread for one category, or for all with "".
+func UnreadIn(s *engine.Snapshot, cat catalog.Category) int {
 	n := 0
 
 	for _, v := range s.Services {
-		if present(v) && !noSource(v) && v.HasO && v.Official == status.NoData && !unmonitored(v) {
+		if (cat == "" || v.Def.Category == cat) && present(v) && !noSource(v) && v.HasO && v.Official == status.NoData && !unmonitored(v) {
 			n++
 		}
 	}
@@ -288,4 +322,83 @@ func dailyCalls(v *engine.Service) string {
 	}
 
 	return callsPhrase(v)
+}
+
+// lastCall is our model call to a service that is called no more than once a
+// day: "Our last daily model call to the Claude API".
+func lastCall(v *engine.Service) string {
+	n, daily := 0, ""
+
+	for _, m := range v.Models {
+		if realCall(m) && m.Every > 0 {
+			n++
+
+			if m.Every == 24*time.Hour {
+				daily = "daily "
+			}
+		}
+	}
+
+	return "Our last " + daily + "model " + plural(n, "call", "calls") + " to " + theName(calledName(v))
+}
+
+// lastCalls reports whether every such call was answered the last time and
+// the API server, checked beside them, answers too.
+func lastCalls(v *engine.Service) bool {
+	if !v.Reached || v.Measured != status.Operational {
+		return false
+	}
+
+	n := 0
+
+	for _, m := range v.Models {
+		if !realCall(m) || m.Every <= 0 {
+			continue
+		}
+
+		if m.Status != status.Operational {
+			return false
+		}
+
+		n++
+	}
+
+	return n > 0
+}
+
+// calledName is what our own calls and checks reach. The product line of a
+// provider with an app names the app too, and we do not call the app.
+func calledName(v *engine.Service) string {
+	what := v.Def.Product
+	if what == "" {
+		what = v.Def.Name
+	}
+
+	if len(v.Def.Also) > 0 {
+		what = v.Def.ShortName()
+	}
+
+	if e := v.Def.Excludes(); e != nil && e.Called {
+		what = e.Name
+	}
+
+	return what
+}
+
+// howChecked answers "How does OpenSI Health check X?": what is read, by whom
+// it is published and what the readers' reports are for.
+func howChecked(v *engine.Service) string {
+	return "The status comes from " + checkedBy(v) + "." + reportsAside
+}
+
+// nowSays opens a sentence with the answer, without the "yes", "partly" or
+// "no" that answers another question.
+func nowSays(answer string) string {
+	for _, word := range []string{"Partly: ", "Yes, ", "No, "} {
+		if rest, ok := strings.CutPrefix(answer, word); ok {
+			return "Right now " + rest
+		}
+	}
+
+	return answer
 }

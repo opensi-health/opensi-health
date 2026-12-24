@@ -60,12 +60,13 @@
 </div>
 
 {{$alerts := false}}{{if .Alerts}}{{$alerts = true}}{{end}}{{$slack := false}}{{range .Channels}}{{if ne .Kind "email"}}{{$slack = true}}{{end}}{{end}}{{$checks := false}}{{if .Probes}}{{$checks = true}}{{end}}
+{{$done := 0}}{{if or $alerts $slack $checks}}{{$done = 1}}{{end}}{{if or (and $alerts $slack) (and $alerts $checks) (and $slack $checks)}}{{$done = 2}}{{end}}
 {{if not (and $alerts $slack $checks)}}
 <section class="pane" id="setup" aria-labelledby="setup-title">
-<div class="pane-h"><h2 id="setup-title">Get set up</h2><span class="sub">{{if and $alerts $slack}}2{{else if or $alerts $slack}}1{{else}}0{{end}} of 3 done</span></div>
+<div class="pane-h"><h2 id="setup-title">Get set up</h2><span class="sub">{{$done}} of 3 done</span></div>
 <div class="steps">
 <div class="step{{if $alerts}} done{{end}}"><span class="n">{{if $alerts}}{{icon "check"}}{{else}}1{{end}}</span><span class="t"><b>Add your first alert</b><small>Pick the services your app calls.</small></span>{{if not $alerts}}<a class="bt bt-s" href="/app/alerts#add-alert">Add alert</a>{{end}}</div>
-<div class="step{{if $slack}} done{{end}}"><span class="n">{{if $slack}}{{icon "check"}}{{else}}2{{end}}</span><span class="t"><b>Send alerts to Slack, Discord or a webhook</b><small>Email to you is added with your first alert.</small></span>{{if not $slack}}<a class="bt bt-s" href="/app/channels#add-channel">Add channel</a>{{end}}</div>
+<div class="step{{if $slack}} done{{end}}"><span class="n">{{if $slack}}{{icon "check"}}{{else}}2{{end}}</span><span class="t"><b>Send alerts to Slack, Discord, Google Chat or a webhook</b><small>Email to you is added with your first alert.</small></span>{{if not $slack}}<a class="bt bt-s" href="/app/channels#add-channel">Add channel</a>{{end}}</div>
 <div class="step{{if $checks}} done{{end}}"><span class="n">{{if $checks}}{{icon "check"}}{{else}}3{{end}}</span><span class="t"><b>Check your own calls</b><small>A short script in your CI reports your calls beside the official status. Your key stays with you.</small></span>{{if not $checks}}{{if .HasProbes}}<a class="bt bt-s" href="/app/checks#add-check">Add check</a>{{else}}<a class="bt bt-s" href="/app/billing">See Pro</a>{{end}}{{end}}</div>
 </div>
 </section>
@@ -103,7 +104,7 @@
 
 {{/* ---------------------------------------------------------------- channels */}}
 {{if eq .Section "channels"}}
-<div class="ph"><div><h1>Channels</h1><p>Where your alerts go. Every alert goes to every channel.{{if not .InstantEmail}} On your plan, email alerts come as one digest a day; Slack, Discord and webhook alerts go out as they happen.{{end}}</p></div>
+<div class="ph"><div><h1>Channels</h1><p>Where your alerts go. Every alert goes to every channel.{{if not .InstantEmail}} On your plan, email alerts come as one digest a day; Slack, Discord, Google Chat and webhook alerts go out as they happen.{{end}}</p></div>
 {{if .HasAlerts}}<div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a></div>{{end}}</div>
 {{if .HasAlerts}}
 <section class="pane" id="channels">
@@ -113,9 +114,9 @@
 <td class="r"><div class="row-acts">{{if $.CanTest}}<form method="post" action="/app/channels/{{.ID}}/test" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Send a test alert to the {{.Name}} channel {{.Target}}">Send test</button></form>{{end}}<form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Name}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
 </tbody></table></div>
 {{if not .Alerts}}<div class="pane-f" id="no-alert"><span class="sub">No alert is set, so nothing is sent yet.</span> <a href="/app/alerts#add-alert">Pick your services</a></div>{{end}}
-{{else}}<div class="blank"><span class="ic">{{icon "send"}}</span>{{if .Alerts}}<h3>No channel, so no alert is sent</h3><p>Add your email, Slack, Discord or a webhook to get your alerts again.</p>{{else}}<h3>No channels yet</h3><p>Your first alert adds your sign-in email. Add Slack, Discord or a webhook here.</p>{{end}}<div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a><a class="bt bt-g" href="/guides/channels" aria-label="How to add a channel">How to</a></div></div>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "send"}}</span>{{if .Alerts}}<h3>No channel, so no alert is sent</h3><p>Add your email, Slack, Discord, Google Chat or a webhook to get your alerts again.</p>{{else}}<h3>No channels yet</h3><p>Your first alert adds your sign-in email. Add Slack, Discord, Google Chat or a webhook here.</p>{{end}}<div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a><a class="bt bt-g" href="/guides/channels" aria-label="How to add a channel">How to</a></div></div>{{end}}
 </section>
-<details class="pane" id="signing"><summary class="pane-h"><h2>How webhooks are signed</h2><span class="sub">Show</span></summary>
+<details class="pane" id="signing"><summary class="pane-h"><h2>How webhooks are signed</h2><span class="sub"><span class="if-shut">Show</span><span class="if-open">Hide</span></span></summary>
 <div class="pane-b"><p class="sub">Each request carries <span class="mono">X-OpenSI-Timestamp</span> and <span class="mono">X-OpenSI-Signature: sha256=…</span>, the hex HMAC-SHA256 of <span class="mono">timestamp + "." + body</span> with your signing secret. URLs and secrets are stored encrypted and never shown again. <a href="/docs/api#webhooks">How to check a signature</a></p></div></details>
 
 <div class="panel" id="add-channel" role="dialog" aria-modal="true" aria-labelledby="add-channel-title">
@@ -128,8 +129,8 @@
 {{range $i, $k := .ChannelKind}}<label class="ropt"><input type="radio" name="kind" value="{{$k}}"{{if eq $i 0}} checked{{end}}><span><b>{{kindName $k}}</b><small>{{if eq $k "email"}}Goes to {{$.Session.Email}}{{else if eq $k "webhook"}}A signed POST to your URL, or a Google Chat webhook.{{else}}An incoming webhook URL from your {{kindName $k}}.{{end}}</small></span></label>
 {{end}}</div></fieldset>
 {{if .CanStore}}
-<div class="fld"><label for="channel-url">Slack, Discord or webhook URL</label><input class="in" id="channel-url" type="url" name="url" placeholder="https://" autocomplete="off"><span class="help">Not needed for email. Stored encrypted and never shown again.</span></div>
-<div class="fld"><label for="channel-secret">Webhook signing secret (optional)</label><input class="in" id="channel-secret" type="password" name="secret" autocomplete="off"><span class="help">Leave it empty and we make one, shown to you once. A Google Chat webhook needs none.</span></div>
+<div class="fld"><label for="channel-url">Slack, Discord, Google Chat or webhook URL</label><input class="in" id="channel-url" type="url" name="url" placeholder="https://" autocomplete="off"><span class="help">Not needed for email. Stored encrypted and never shown again.</span></div>
+<div class="fld"><label for="channel-secret">Webhook signing secret <span class="faint">(optional)</span></label><input class="in" id="channel-secret" type="password" name="secret" autocomplete="off"><span class="help">Leave it empty and we make one, shown to you once. A Google Chat webhook needs none.</span></div>
 {{else}}<p class="err">{{.NoKey}}</p>{{end}}
 </div>
 <div class="df"><a class="bt bt-g" href="#">Cancel</a><button class="bt bt-p" type="submit">Add channel</button></div>
@@ -147,7 +148,7 @@
 {{template "check-choices" dict "D" . "Locked" true}}
 <section class="pane lock" id="probes">
 <div class="l"><span class="badge">Pro</span><h3>Know when it is your calls failing, not just the provider’s page</h3>
-<ul><li>A short GitHub Action or cron calls your provider with your key and sends us only the status code and time taken.</li><li>Your key never leaves your systems.</li><li>Three failures in a row alert your channels once, and again when it passes.</li></ul>
+<p class="sub">Three failures in a row alert your channels once, and again when it passes.</p>
 {{template "pro-acts" dict "D" . "Feature" "private_probes"}}<a class="help" href="/guides/own-calls" aria-label="How to check your own calls">How to</a></div>
 <div class="rr"><span class="lbl">What you see</span><div class="cmp"><div class="rw"><span class="svc">Chat in production</span></div><div class="rw"><span class="sub">Your calls</span><span class="pill pill-operational"><i></i>Operational</span></div><div class="rw"><span class="sub">Official status</span><span class="pill pill-degraded"><i></i>Degraded</span></div><div class="rw"><span class="sub">Time</span><span class="mono">412 ms</span></div></div><span class="help">An example, not your data</span></div>
 </section>
@@ -160,7 +161,7 @@
 <td data-l="Your calls"><span class="pill {{.Pill}}"><i></i>{{.Status}}</span></td>
 <td data-l="Official status">{{if .Official}}<a class="no-underline" href="{{.OfficialURL}}"><span class="pill pill-{{.Official.Slug}}"><i></i>{{.Official.Label}}</span></a>{{else}}<span class="sub">Not read</span>{{end}}</td>
 <td data-l="Time" class="mono">{{or .TTFT "—"}}</td><td data-l="Last result" class="sub">{{.Checked}}</td>
-<td class="r">{{if .Setup}}<a class="bt bt-g" href="#setup-{{.ID}}">Set up</a>{{end}}<form method="post" action="/app/probes/{{.ID}}/delete" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the check {{.Name}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
+<td class="r"><div class="row-acts">{{if .Setup}}<a class="bt bt-s bt-sm" href="#setup-{{.ID}}" aria-label="Set up the check {{.Name}}">Set up</a>{{end}}<form method="post" action="/app/probes/{{.ID}}/delete" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the check {{.Name}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
 </tbody></table></div>
 {{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No checks yet</h3><p>Choose how a check runs above. Each one appears here beside the provider’s official status.</p><div class="acts"><a class="bt bt-g" href="/guides/own-calls" aria-label="How to check your own calls">How to</a></div></div>{{end}}
 </section>
@@ -212,7 +213,7 @@
 <div class="fld"><label for="probe-every">Every (seconds)</label><input class="in" id="probe-every" type="number" name="every_s" min="60" max="86400" value="300"></div>
 {{end}}
 </div>
-<div class="df"><a class="bt bt-g" href="#">Cancel</a>{{if .CanStore}}<button class="bt bt-p" type="submit">Add private probe</button>{{end}}</div>
+<div class="df"><a class="bt bt-g" href="#">Cancel</a>{{if .CanStore}}<button class="bt bt-p" type="submit">Add check</button>{{end}}</div>
 </form>
 </div>
 {{end}}
@@ -232,13 +233,13 @@
 {{else}}
 <div class="ph"><div><h1>API keys</h1><p>Keys for the OpenSI API. A key is shown once, when you create it. <a href="/docs/api">API docs</a></p></div>
 <div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a></div></div>
-<section class="pane stat" id="usage"><div class="spread"><span class="k">Calls this month</span><span class="mono">{{.APIUsed}} / {{.APIQuota}}</span></div><div class="meter"><i style="width:{{.APIPct}}%"></i></div><span class="help">Used {{.APIUsed}} of {{.APIQuota}} calls this month.</span></section>
+<section class="pane stat" id="usage"><div class="spread"><span class="k">Calls this month</span><span>{{.APIUsed}} of {{.APIQuota}}</span></div><div class="meter"><i style="width:{{.APIPct}}%"></i></div></section>
 <section class="pane" id="keys">
 {{if .Keys}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Name</th><th scope="col">Key</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col" class="r"><span class="sr">Revoke</span></th></tr></thead><tbody>
 {{range .Keys}}<tr><td data-l="Name" class="strong">{{.Name}}</td><td data-l="Key" class="mono">{{.Prefix}}…</td><td data-l="Created" class="sub">{{.Created}}</td><td data-l="Last used" class="sub">{{.LastUsed}}</td>
 <td class="r">{{if .Revoked}}<span class="pill pill-nodata">Revoked</span>{{else}}<form method="post" action="/app/keys/{{.ID}}/revoke" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-d" type="submit" aria-label="Revoke the API key {{.Name}}">Revoke</button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div>
-{{with .KeysMore}}<p class="help" id="keys-more">{{.}} older revoked {{if eq . 1}}key is{{else}}keys are{{end}} not shown.</p>{{end}}
+{{with .KeysMore}}<div class="pane-f"><span class="help" id="keys-more">{{.}} older revoked {{if eq . 1}}key is{{else}}keys are{{end}} not shown.</span></div>{{end}}
 {{else}}<div class="blank"><span class="ic">{{icon "key"}}</span><h3>No API keys</h3><p>Create a key to read OpenSI data from your own code.</p><div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a><a class="bt bt-g" href="/guides/api-key" aria-label="How to use the API with a key">How to</a></div></div>{{end}}
 </section>
 <div class="panel" id="add-key" role="dialog" aria-modal="true" aria-labelledby="add-key-title">
@@ -255,15 +256,13 @@
 
 {{/* ----------------------------------------------------------------- billing */}}
 {{if eq .Section "billing"}}
-<div class="ph"><div><h1>Billing</h1><p>You are on the {{.PlanName}} plan.</p></div></div>
-<span id="billing"></span>
+<div class="ph" id="billing"><div><h1>Billing</h1><p>You are on the {{.PlanName}} plan.</p></div></div>
 {{with .Subscription}}
 <section class="pane"><div class="pane-h"><h2>Subscription</h2><span class="pill pill-tint">{{.Status}}</span></div><dl class="dl">
-<dt>Plan</dt><dd>{{$.PlanName}}</dd>
 {{if ne .Renews "never"}}<dt>Paid through</dt><dd>{{.Renews}}</dd>{{end}}
 <dt>Payments by</dt><dd>{{.Provider}}</dd>
 <dt>Receipts</dt><dd>Sent by email after each payment</dd>
-</dl>{{if $.Manage}}<form method="post" action="/app/billing/portal" class="pane-f"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt" type="submit">Manage subscription</button><span class="help">Change the card or cancel the plan, on Dodo Payments.</span></form>{{end}}</section>
+</dl>{{if $.Manage}}<form method="post" action="/app/billing/portal" class="pane-f"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s" type="submit">Manage subscription</button><span class="help">Change the card or cancel the plan, on Dodo Payments.</span></form>{{end}}</section>
 {{end}}
 
 {{$buy := .Upgrades}}{{if .TestUpgrades}}{{$buy = .TestUpgrades}}{{end}}
@@ -274,8 +273,9 @@
 <section class="pane plan{{if $cur}} cur{{end}}">
 <div class="hd"><h3>{{.Name}}</h3>{{if $cur}}<span class="badge">Current plan</span>{{end}}</div>
 {{if eq .Plan "free"}}<div class="price">$0</div>{{else}}<div class="price"><span class="month">{{.PriceUSD}} <small>a month</small></span>{{with .PerYear}}<span class="year">{{.}} <small>a year</small></span>{{end}}</div>
-{{if not $cur}}<span class="help">{{$.Trial}}</span>{{end}}{{end}}
+{{end}}
 <ul>{{range .Features}}<li>{{icon "check"}}<span>{{.}}</span></li>{{end}}</ul>
+{{if and (ne .Plan "free") (not $cur)}}{{with $.Trial}}<span class="help">{{.}}</span>{{end}}{{end}}
 {{if not $cur}}{{$plan := .Plan}}{{range $buy}}{{if eq .Card.Plan $plan}}
 <div class="chips">{{range .Links}}<a class="bt {{if $.TestUpgrades}}bt-s{{else}}bt-a{{end}} bt-w{{if .Year}} year{{else if not .Rupees}} month{{end}}" href="{{.URL}}">{{if $.TestUpgrades}}{{.Label}}{{else if .Rupees}}{{.Label}}{{else}}Upgrade to Pro{{end}}</a>{{end}}</div>
 {{if $.TestUpgrades}}<span class="help">Test mode: a Dodo test card, and no money moves.</span>{{else}}<span class="help">Checkout by Dodo Payments, our merchant of record. Tax is added where it applies and shown before you pay. <a href="/refund">Refunds</a></span>{{end}}
@@ -284,7 +284,7 @@
 {{end}}
 </div>
 {{if or .Subscription (not .PlansSoon)}}<p class="help" id="cancelling">{{.CancelWords}}</p>{{end}}
-{{if .TestUpgrades}}{{else if .PlansSoon}}<div class="help" id="plans-soon">Paid plans are coming soon.{{if .Pro}}{{else if index .OnList "plan_pro"}} <span class="pill pill-ok onlist"><i></i>You’re on the list</span> We’ll email you once when they’re ready.{{else}} <form method="post" action="/app/waitlist" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="feature" value="plan_pro"><input type="hidden" name="from" value="/app/billing"><button class="bt bt-s" type="submit">Join the waitlist</button></form>{{end}}</div>
+{{if .TestUpgrades}}{{else if .PlansSoon}}<div class="help pick-row" id="plans-soon">Paid plans are coming soon.{{if .Pro}}{{else if index .OnList "plan_pro"}} <span class="pill pill-ok onlist"><i></i>You’re on the list</span> We’ll email you once when they’re ready.{{else}} <form method="post" action="/app/waitlist" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="feature" value="plan_pro"><input type="hidden" name="from" value="/app/billing"><button class="bt bt-s" type="submit">Join the waitlist</button></form>{{end}}</div>
 {{else if not .BillingOn}}<p class="help" id="billing-off">Billing is not configured on this server.</p>
 {{else if not .Owner}}<p class="help">Only the team owner can change the plan.</p>{{end}}
 {{end}}
@@ -300,7 +300,7 @@
 
 {{if eq .Tab "profile"}}
 <section class="pane" id="profile"><dl class="dl">
-<dt>Email</dt><dd class="mono">{{.Session.Email}}</dd>
+<dt>Email</dt><dd>{{.Session.Email}}</dd>
 <dt>Sign-in</dt><dd>Email link <span class="faint">(no password)</span></dd>
 {{if .ShowTeam}}<dt>Team</dt><dd>{{.Session.TeamName}}</dd>{{end}}<dt>Plan</dt><dd>{{.PlanName}}</dd>
 <dt>Time zone</dt><dd>Times are shown in UTC</dd>
@@ -315,7 +315,7 @@
 <div class="pane-h"><h2 id="teams-title">Your teams</h2><span class="sub">You are acting in <strong>{{.Session.TeamName}}</strong></span></div>
 <div class="tw"><table class="t st"><thead><tr><th scope="col">Team</th><th scope="col">Your role</th><th scope="col">Plan</th><th scope="col" class="r"><span class="sr">Switch</span></th></tr></thead><tbody>
 {{range .Teams}}<tr><td data-l="Team">{{.Name}}</td><td data-l="Your role"><span class="badge">{{.Role}}</span></td><td data-l="Plan">{{.PlanName}}</td>
-<td class="r">{{if .Current}}<span class="badge">Current</span>{{else if .Unavailable}}<span class="pill pill-degraded">Not available</span>{{else}}<form method="post" action="/app/team/switch" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="team" value="{{.ID}}"><button class="bt bt-s" type="submit">Switch to {{.Name}}</button></form>{{end}}</td></tr>{{end}}
+<td class="r">{{if .Current}}<span class="badge">Current</span>{{else if .Unavailable}}<span class="pill pill-degraded">Not available</span>{{else}}<form method="post" action="/app/team/switch" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="team" value="{{.ID}}"><button class="bt bt-s" type="submit" aria-label="Switch to {{.Name}}">Switch</button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{range .Teams}}{{if .Unavailable}}<div class="pane-f"><span class="help">{{.Unavailable}}</span></div>{{end}}{{end}}
 </section>
@@ -324,7 +324,7 @@
 <div class="pane-h"><h2 id="team-title">Members</h2><span class="sub">Your plan includes {{.SeatLimit}}.</span></div>
 <div class="tw"><table class="t st"><thead><tr><th scope="col">Member</th><th scope="col">Role</th><th scope="col" class="r"><span class="sr">Seat</span></th></tr></thead><tbody>
 {{$owner := .Owner}}{{$csrf := .CSRF}}
-{{range .Members}}<tr><td data-l="Member" class="mono">{{.Email}}</td><td data-l="Role"><span class="badge">{{.Role}}</span>{{if .Over}} <span class="pill pill-degraded">over the seat limit</span>{{end}}</td>
+{{range .Members}}<tr><td data-l="Member">{{.Email}}</td><td data-l="Role"><span class="badge">{{.Role}}</span>{{if .Over}} <span class="pill pill-degraded">over the seat limit</span>{{end}}</td>
 <td class="r">{{/* The owner's seat is the team: it is neither given up nor taken away. Everyone else can leave, and the owner can take a seat back. */}}{{if eq .Role "owner"}}<span class="faint">{{if .Self}}You{{else}}&mdash;{{end}}</span>
 {{else if .Self}}<form method="post" action="/app/team/leave" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="bt bt-d" type="submit">Leave</button></form>
 {{else if $owner}}<form method="post" action="/app/team/remove" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="user" value="{{.ID}}"><button class="bt bt-d" type="submit" aria-label="Remove {{.Email}} from the team">Remove</button></form>
@@ -337,14 +337,13 @@
 <form method="post" action="/app/team/invite" class="pane-b pane-row end"><input type="hidden" name="csrf" value="{{.CSRF}}">
 <div class="fld grow"><label for="invite-email">Email address</label><input class="in" id="invite-email" type="email" name="email" autocomplete="off" required></div>
 <button class="bt bt-p" type="submit">Invite</button></form></section>
-{{else if .HasSeats}}<p class="help">Only the team owner can invite people.</p>
-{{else}}<p class="help">Your plan has one seat.</p>{{end}}
+{{else if .HasSeats}}<p class="help">Only the team owner can invite people.</p>{{end}}
 {{end}}
 
 {{if and (eq .Tab "activity") .ShowActivity}}
 <section class="pane" id="activity" aria-labelledby="activity-title">
 <div class="pane-h"><h2 id="activity-title">Activity</h2><span class="sub">{{.ActivityScope}} Times are UTC. {{.ActivityKept}}</span></div>
-{{if .Activity}}<div class="tw"><table class="t st"><thead><tr><th scope="col">When (UTC)</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Outcome</th></tr></thead><tbody>
+{{if .Activity}}<div class="tw"><table class="t st"><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Outcome</th></tr></thead><tbody>
 {{range .Activity}}<tr><td data-l="When" class="sub">{{.When}}</td><td data-l="Who">{{.Who}}</td><td data-l="What">{{.What}}</td><td data-l="Outcome"><span class="pill {{.Pill}}">{{.Outcome}}</span></td></tr>{{end}}
 </tbody></table></div>
 {{else}}<div class="pane-b"><p class="sub">No older activity.</p></div>{{end}}
@@ -367,7 +366,7 @@
 
 {{define "weekly-switch"}}{{if .Weekly}}
 <section class="pane" id="weekly" aria-labelledby="weekly-title">
-<div class="pane-h"><h2 id="weekly-title">Weekly email</h2><span class="pill {{if .Weekly.On}}pill-ok{{end}}" id="weekly-state"><i></i>{{if .Weekly.On}}On{{else}}Off{{end}}</span></div>
+<div class="pane-h"><h2 id="weekly-title">Weekly email</h2><span class="pill {{if .Weekly.On}}pill-ok{{else}}pill-no-data{{end}}" id="weekly-state"><i></i>{{if .Weekly.On}}On{{else}}Off{{end}}</span></div>
 <form class="pane-b pane-row spread" method="post" action="{{.WeeklyPath}}"><input type="hidden" name="csrf" value="{{.CSRF}}">
 <p class="sub">Every {{.WeeklyDay}}, to {{.Session.Email}}: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them.</p>
 {{if .Weekly.On}}<button class="bt bt-s" type="submit" name="weekly" value="off" aria-label="Turn off the weekly email">Turn off</button>{{else}}<button class="bt bt-s" type="submit" name="weekly" value="on" aria-label="Turn on the weekly email">Turn on</button>{{end}}</form>
@@ -400,7 +399,7 @@
 </form>
 {{end}}
 <div class="tw"><table class="t st{{if not $compact}} sel{{end}}"><thead><tr>{{if not $compact}}<th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every alert on this page</span></label></th>{{end}}<th scope="col">Service</th><th scope="col">Status now</th><th scope="col">Alert from</th>{{if not $compact}}<th scope="col">Type</th>{{end}}<th scope="col" class="r"><span class="sr">Remove</span></th></tr></thead><tbody>
-{{range $l.Rows}}<tr>{{if not $compact}}<td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select the {{.Kind}} alert for {{.Service}}"></td>{{end}}<td><span class="svc">{{.Service}}</span></td>
+{{range $l.Rows}}<tr>{{if not $compact}}<td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select the {{.Kind}} alert for {{.Service}}"></td>{{end}}<td><span class="svc">{{.Service}}{{if and $compact (eq .Kind "drift")}} <span class="faint">model drift</span>{{end}}</span></td>
 <td data-l="Status now">{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{else}}<span class="sub">Not read</span>{{end}}</td>
 <td data-l="Alert from" class="sub">{{.MinSeverity}} and worse</td>{{if not $compact}}<td data-l="Type" class="sub">{{if eq .Kind "drift"}}Model drift{{else}}Status changes{{end}}</td>{{end}}
 <td class="r"><form method="post" action="/app/alerts/{{.ID}}/delete{{$l.Query}}" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} alert for {{.Service}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
@@ -408,7 +407,7 @@
 {{if not $compact}}<div class="pane-f"><span class="help">{{$l.From}} to {{$l.To}} of {{$l.Matching}}</span>
 {{if gt $l.Pages 1}}<nav class="pages" aria-label="Pages of alerts">{{if $l.Prev}}<a class="bt bt-s" href="{{$l.Prev}}" rel="prev">Previous</a>{{end}}{{range $l.Links}}<a class="bt bt-s" href="{{.URL}}" aria-label="Page {{.N}}"{{if .On}} aria-current="page"{{end}}>{{.N}}</a>{{end}}{{if $l.Next}}<a class="bt bt-s" href="{{$l.Next}}" rel="next">Next</a>{{end}}</nav>{{end}}
 </div>{{end}}
-{{else}}<div class="blank"><h3>No alert matches.</h3><div class="acts"><a class="bt bt-s" href="/app/alerts">Clear the search</a></div></div>{{end}}
+{{else}}<div class="blank"><h3>No alert matches</h3><div class="acts"><a class="bt bt-s" href="/app/alerts">Clear the search</a></div></div>{{end}}
 {{else}}<div class="blank"><span class="ic">{{icon "bell"}}</span><h3>No alerts yet</h3><p>Pick {{if $d.Limit}}up to {{$d.Limit}}{{else}}the{{end}} services you depend on.{{with $d.EmailNote}} {{.}}{{end}}</p><div class="acts"><a class="bt bt-p" href="/app/alerts#add-alert">{{icon "plus"}}Add alert</a><a class="bt bt-g" href="/guides/first-alert" aria-label="How to set up your first alert">How to</a></div></div>{{end}}
 {{end}}
 
@@ -445,12 +444,12 @@
 <div class="choice" id="choice-self">
 <div class="choice-h"><h2>Run it yourself</h2>{{if .Locked}}<span class="badge">Pro</span>{{end}}</div>
 <p>A GitHub Action or cron calls your provider with your key and sends us only the status and time. Your key never leaves your systems.</p>
-{{if .Locked}}<a class="bt bt-s" href="/app/billing">See Pro</a>{{else}}<a class="bt bt-s" href="#add-check">{{icon "plus"}}Add a check you run</a>{{end}}
+{{if not .Locked}}<a class="bt bt-s" href="#add-check">{{icon "plus"}}Add a check you run</a>{{end}}
 </div>
 <div class="choice" id="choice-managed">
 <div class="choice-h"><h2>We run it with your key</h2>{{if .Locked}}<span class="badge">Pro</span>{{end}}</div>
 <p>Give us a key and we call your provider on a schedule. The key is stored encrypted and used only for this check.</p>
-{{if .Locked}}<a class="bt bt-s" href="/app/billing">See Pro</a>{{else if $d.CanStore}}<a class="bt bt-s" href="#add-probe">{{icon "plus"}}Add a check we run</a>{{else}}<span class="help">Not available here: this site does not store keys.</span>{{end}}
+{{if .Locked}}{{else if $d.CanStore}}<a class="bt bt-s" href="#add-probe">{{icon "plus"}}Add a check we run</a>{{else}}<span class="help">Not available here: this site does not store keys.</span>{{end}}
 </div>
 </section>{{end}}
 

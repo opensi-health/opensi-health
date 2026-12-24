@@ -93,4 +93,4 @@
   short: Picsart API
   product: Picsart image API
   category: media
-  official: { format: rss, url: "https://status.picsart.io/history.rss", page: "https://status.picsart.io", covers: "the Picsart API and Enterprise, not the app" }
+  official: { format: rss, url: "https://status.picsart.io/history.rss", page: "https://status.picsart.io", owner: Picsart, covers: "the Picsart API and Enterprise, not the app" }

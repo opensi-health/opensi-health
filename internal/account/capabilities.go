@@ -212,7 +212,7 @@ func (c Capabilities) Unlocked() []string {
 
 // WeeklyFeature is the line of the Free plan that names the weekly email.
 // A plan card marks it "coming soon" while the email is not sent.
-const WeeklyFeature = "Weekly digest"
+const WeeklyFeature = "Weekly email"
 
 // ComingSoon is the label of a plan button whose plan cannot be bought, or
 // started, yet.

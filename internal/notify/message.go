@@ -85,7 +85,7 @@ Started: {{.Started}}
 {{- if .Models}}
 Affected: {{.Models}}{{end}}
 {{- if .Lead}}
-We saw this {{.Lead}} before the vendor's status page did.{{end}}
+We saw this {{.Lead}} before the provider's status page did.{{end}}
 
 Live details: {{.URL}}
 {{end}}
@@ -120,7 +120,7 @@ Worst so far: {{.Worst}}
 {{- if .Models}}
 Affected: {{.Models}}{{end}}
 {{- if .Lead}}
-We saw this {{.Lead}} before the vendor's status page did.{{end}}
+We saw this {{.Lead}} before the provider's status page did.{{end}}
 
 Live details: {{.URL}}
 {{end}}
@@ -133,7 +133,7 @@ Started: {{.Started}}
 Lasted: {{.Duration}}{{end}}
 Worst status: {{.Worst}}
 {{- if .Lead}}
-We saw this {{.Lead}} before the vendor's status page did.{{end}}
+We saw this {{.Lead}} before the provider's status page did.{{end}}
 
 Full timeline: {{.URL}}
 {{end}}
@@ -149,7 +149,7 @@ Details: {{.URL}}
 {{end}}
 
 {{- define "footer"}}
-You get this because of an alert rule. Manage alerts: {{.Manage}}
+You get this because you set up this alert. Manage alerts: {{.Manage}}
 {{end}}
 `))
 
@@ -476,7 +476,7 @@ func driftMessage(ev DriftEvent, link, baseURL string, now time.Time) (Message, 
 }
 
 // alertWhy is the footer line of every alert email.
-const alertWhy = "You get this because of an alert rule on OpenSI Health."
+const alertWhy = "You get this because you set up this alert on OpenSI Health."
 
 // alertEmail is the HTML part of an incident or drift alert: the status as a
 // coloured chip, the facts as a table, a button to the incident and a link to
@@ -511,7 +511,7 @@ func alertEmail(kind string, v view) mailtpl.Email {
 	lead := ""
 
 	if v.Lead != "" {
-		lead = v.Lead + " before the vendor's status page"
+		lead = v.Lead + " before the provider's status page"
 	}
 
 	switch kind {
@@ -527,7 +527,7 @@ func alertEmail(kind string, v view) mailtpl.Email {
 	case string(Ongoing):
 		e.Chip = mailtpl.Chip{Label: v.Status, Slug: v.Slug}
 		e.Heading = v.Head
-		e.Preheader = "Already in progress: it started " + v.Started + ", before you set up this alert."
+		e.Preheader = "Already in progress when you set up this alert."
 		e.Lead = append([]string{"This started before you set up this alert, so it is already in progress."}, e.Lead...)
 		e.Facts = append(e.Facts, provider)
 		fact("Status", v.Status)

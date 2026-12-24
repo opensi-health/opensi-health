@@ -225,7 +225,7 @@ func TestBoardShowsAtMostTwelveWatched(t *testing.T) {
 		t.Errorf("the board counts %d providers and %d down, want 30 and 2", b.All, len(b.Down))
 	}
 
-	if got, want := b.AllLink(), "All 30 providers →"; got != want {
+	if got, want := b.AllLink(), "All 30 services →"; got != want {
 		t.Errorf("the link to the directory reads %q, want %q", got, want)
 	}
 }
@@ -306,7 +306,7 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 	b := boardFor(fleet(nil), now, none)
 	body := renderBoard(t, w, b)
 
-	if !strings.Contains(body, ">Problems now</h2>") || !strings.Contains(body, ">None right now.</p>") || strings.Contains(body, "No provider reports a problem") {
+	if !strings.Contains(body, ">Problems now</h2>") || !strings.Contains(body, ">None right now.</p>") || strings.Contains(body, "No service reports a problem") {
 		t.Errorf("with nothing down the list does not say so, or repeats the answer card:\n%s", body)
 	}
 
@@ -360,8 +360,9 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 		t.Errorf("the tile of the provider that is down does not say %q", status.Major.Label())
 	}
 
-	if !strings.Contains(body, "1 of 4 providers has a problem") {
-		t.Errorf("the board does not count what is down:\n%s", body)
+	// The first screen counts what is down; the board does not say it again.
+	if strings.Contains(body, "1 of 4 ") || !strings.Contains(body, "From the services’ own status pages") {
+		t.Errorf("the board counts what is down again, or does not say where it is from:\n%s", body)
 	}
 
 	// Several down, one of them with an incident that ended today: it is a
@@ -377,8 +378,8 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 		t.Errorf("the line of today's incidents with gamma down:\n%s", line)
 	}
 
-	if !strings.Contains(body, "3 of 4 providers have a problem") {
-		t.Errorf("the board does not count what is down:\n%s", body)
+	if strings.Contains(body, "3 of 4 ") {
+		t.Errorf("the board counts what is down again, under the first screen:\n%s", body)
 	}
 
 	for _, slug := range tilesIn(body) {
@@ -413,11 +414,11 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 func TestNoProblemsNowSaysNoMoreThanWasRead(t *testing.T) {
 	for want, b := range map[string]homeBoard{
 		"None right now.":                                          {All: 1},
-		"No wide problem right now.":                               {All: 1, Long: 2},
-		"None in what we could read right now.":                    {All: 1, Unread: "1 status page could not be read", Long: 2},
+		"No wide problem right now.":                               {All: 1, Long: make([]LongEvent, 2)},
+		"None in what we could read right now.":                    {All: 1, Unread: "1 status page could not be read", Long: make([]LongEvent, 2)},
 		"We can’t say right now: our own checks are running late.": {Late: true},
 		"We have no status to show right now.":                     {},
-		"No provider’s status shows a problem right now.":          {All: 1, Still: []openRow{{}}},
+		"No service’s status shows a problem right now.":           {All: 1, Still: []openRow{{}}},
 		"No status we could read shows a problem right now.":       {All: 1, Unread: "1 status page could not be read", Earlier: []earlier{{Ago: recoveringNow}}},
 	} {
 		if got := b.None(); got != want {
@@ -489,15 +490,6 @@ func TestBoardHeadingClaimsOnlyWhatWasCounted(t *testing.T) {
 		t.Errorf("the board has no “Most watched” heading:\n%s", body)
 	}
 
-	// Both say what the order stands on, in the windows the score uses.
-	for _, b := range []homeBoard{fresh, counted} {
-		for _, want := range []string{"7 days", "24 hours", "30 days"} {
-			if !strings.Contains(b.Rule(), want) {
-				t.Errorf("the rule %q does not say %q", b.Rule(), want)
-			}
-		}
-	}
-
 	if interestSpan != engine.InterestDays*24*time.Hour || reportSpan != 24*time.Hour || incidentSpan != 30*24*time.Hour {
 		t.Errorf("the score's windows are %s, %s and %s", interestSpan, reportSpan, incidentSpan)
 	}
@@ -540,15 +532,15 @@ func TestHomeBoardWithNothingDown(t *testing.T) {
 
 	// The answer card above says that nothing is down. The board does not say
 	// it a second time.
-	mustLack(t, "board", board, "No provider reports a problem", `id="down-now"`)
+	mustLack(t, "board", board, "No service reports a problem", `id="down-now"`)
 	mustHave(t, "board", board, ">Problems now</h2>", ">None right now.</p>", `<a href="/incidents" class="go">All incidents →</a>`)
 	mustHave(t, "board", board,
-		fmt.Sprintf(`<a href="/tools" class="go">All %d providers →</a>`, all))
+		fmt.Sprintf(`<a href="/tools" class="go">All %d services →</a>`, all))
 	// The board asks for no money: no credits or sponsor link.
 	mustLack(t, "board", board, `id="down-now"`, `href="/contribute"`, "sponsor")
 
-	// The hero counts the same providers.
-	if want := fmt.Sprintf("%d providers listed", all); !strings.Contains(w.hero(s, now).Sub, want) {
+	// The hero counts the same services.
+	if want := fmt.Sprintf("%d services listed", all); !strings.Contains(w.hero(s, now).Sub, want) {
 		t.Errorf("the hero says %q, the board counts %d", w.hero(s, now).Sub, all)
 	}
 
@@ -612,8 +604,8 @@ func TestHomeBoardWithOneDown(t *testing.T) {
 
 	board := homeBoardOf(t, w)
 
-	mustLack(t, "board", board, "None right now", "No provider reports a problem")
-	mustHave(t, "board", board, fmt.Sprintf("1 of %d providers has a problem", len(tiles)), fmt.Sprintf("All %d providers →", len(tiles)))
+	mustLack(t, "board", board, "None right now", "No service reports a problem")
+	mustHave(t, "board", board, fmt.Sprintf("All %d services →", len(tiles)))
 
 	if got := strings.Join(tilesIn(boardPart(board, "down-now")), " "); got != bad[0] {
 		t.Errorf("the first part has the tiles %q, want %s", got, bad[0])

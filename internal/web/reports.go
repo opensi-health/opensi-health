@@ -30,6 +30,7 @@ type ReportRow struct {
 	Slug     string           `json:"slug"`
 	Name     string           `json:"name"`
 	Category catalog.Category `json:"category"`
+	Kind     string           `json:"-"` // the word for what it is
 	Uptime   float64          `json:"uptime"`
 	Days     int              `json:"days"` // days with data
 	// Few says the month holds fewer checks of ours than a figure needs
@@ -74,6 +75,10 @@ type ReportRow struct {
 	// "Long-running regional event since 1 Mar 2026". It is no incident of
 	// the row.
 	LongRunning string `json:"long_running,omitempty"`
+	// Earlier notes the incidents that began before the month and were open
+	// in it: "1 older incident, open since 10 Nov 2026, not counted here".
+	// Each counts in the month it began.
+	Earlier string `json:"earlier,omitempty"`
 	// Unread is how long in the month we had no reading of the service.
 	Unread time.Duration `json:"unread_ns,omitempty"`
 }
@@ -96,6 +101,16 @@ func (r ReportRow) MinorNote() string {
 	}
 
 	return Count(r.Minor, "minor incident", "minor incidents") + ", not counted"
+}
+
+// MinorTotal is how many incidents the figures leave out as minor.
+func (r *Report) MinorTotal() int {
+	n := 0
+	for _, row := range r.Rows {
+		n += row.Minor
+	}
+
+	return n
 }
 
 // AnyMinor reports whether a row has incidents the figures leave out.
@@ -155,9 +170,11 @@ func (r *Report) UnreadNote() string {
 		note = r.inMonth("no readings of any service", r.Unread) + " An incident in that time may be missing."
 	} else if !slices.ContainsFunc(r.Rows, func(row ReportRow) bool { return r.UnreadRow(row) != "" }) {
 		return ""
+	} else {
+		note = "For some services we had no readings for a part of the month; their rows say how long."
 	}
 
-	return strings.TrimSpace(note + unreadSince(r.UnreadSince))
+	return note + unreadSince(r.UnreadSince)
 }
 
 // UnreadRow is the row's note of time without a reading beyond what the
@@ -333,6 +350,49 @@ func longNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) strin
 	}
 
 	return what + "since " + at.UTC().Format("2 Jan 2006")
+}
+
+// earlierNote is the row's note of the incidents that began before the month
+// and were open in it: how many, and from when the first of them.
+func earlierNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) string {
+	var first *incident.Incident
+
+	n := 0
+
+	for _, inc := range s.Incidents {
+		if inc.ServiceID != v.Def.ID || !inc.CountStart().Before(start) || (!inc.Open() && !inc.ResolvedAt.After(start)) {
+			continue
+		}
+
+		if n++; first == nil || inc.CountStart().Before(first.CountStart()) {
+			first = inc
+		}
+	}
+
+	if n == 0 {
+		return ""
+	}
+
+	note := Count(n, "older incident", "older incidents")
+	if n > 1 {
+		note += ", the first"
+	}
+
+	at := first.CountStart()
+	if endedBy(first, end) {
+		return note + " " + fromTo(at, first.ResolvedAt) + ", not counted here"
+	}
+
+	return note + " open since " + at.UTC().Format("2 Jan 2006") + ", not counted here"
+}
+
+// FewCalls is the row's note of why a service we call shows no uptime, or "".
+func (r ReportRow) FewCalls() string {
+	if !r.Called || r.HasUptime() {
+		return ""
+	}
+
+	return "Too few calls for an uptime figure"
 }
 
 // Quiet is the rows with no incident in the month. A phone folds them.
@@ -593,7 +653,7 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 		}
 
-		row := ReportRow{Slug: v.Def.Slug, Name: v.Def.FullName(), Category: v.Def.Category, Source: "Official status page"}
+		row := ReportRow{Slug: v.Def.Slug, Name: v.Def.FullName(), Category: v.Def.Category, Kind: v.Def.KindLabel(), Source: "Official status page"}
 
 		for _, d := range v.Days {
 			if d.Calls && !d.Date.Before(start) && d.Date.Before(end) {
@@ -633,7 +693,11 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 				continue
 			}
 
-			first(inc.CountStart())
+			// The provider may date it from before we read its page: the
+			// report has data from our own reading.
+			if inc.StartedAt.Before(end) {
+				first(inc.StartedAt)
+			}
 
 			if inc.Minor() {
 				row.Minor++
@@ -660,6 +724,7 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 
 		row.OpenSince = reportOpenSince(open, end)
 		row.LongRunning = longNote(s, v, start, end)
+		row.Earlier = earlierNote(s, v, start, end)
 		row.Unread = incident.Covered(v.Unread, start, end)
 
 		ours := row.Source == "Our calls" || row.Source == "Our checks"
@@ -909,12 +974,17 @@ func (w *Web) report(ctx *gofr.Context) (any, error) {
 
 		rep := w.Reports.Get(p.S, month, p.Now)
 		if rep == nil {
-			return "", nil, httpx.NotFound("There is no report for that month.")
+			msg := "There is no report for that month."
+			if months := w.Reports.Months(p.S, p.Now); len(months) > 0 {
+				msg = "There is no report for that month. The latest one is " + (&Report{Month: months[0]}).Label() + "."
+			}
+
+			return "", nil, httpx.NotFound(msg)
 		}
 
 		p.Title = titled("Reliability report, " + rep.Label())
-		p.Desc = fmt.Sprintf("Reliability of %s in %s, %d %s, and how often we saw them before the official status page.",
-			Count(len(rep.Rows), "Super Intelligence (AI) provider", "Super Intelligence (AI) providers"), rep.Label(), rep.Incidents, plural(rep.Incidents, "incident", "incidents"))
+		p.Desc = fmt.Sprintf("Reliability of %s in %s: %d %s, how long each service was in trouble and its worst day.",
+			Count(len(rep.Rows), "Super Intelligence (AI) service", "Super Intelligence (AI) services"), rep.Label(), rep.Incidents, plural(rep.Incidents, "incident", "incidents"))
 		p.Nav = "reports"
 		p.crumbs(Crumb{"Reports", p.ReportsHref}, Crumb{rep.Label(), ""})
 		p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
@@ -1202,6 +1272,14 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 
 	data["Attention"] = attention
 	p.D = data
+
+	if section == "admin-config" {
+		ex := httpx.From(ctx)
+		data["Addresses"], data["AddressUsed"], data["AddressAmiss"] = ex.AddressReadings(), ex.IP, ex.AddressAmiss()
+		// The page shows the operator's own address, so nothing that could
+		// record the page is loaded.
+		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+	}
 
 	return w.private(ctx, "admin", p)
 }

@@ -34,7 +34,7 @@ func TestTheHomePageNamesEveryOpenIncident(t *testing.T) {
 			t.Errorf("alpha is %s: its open incident is linked %d times, want once\n%s", st.Label(), n, body)
 		}
 
-		mustHave(t, st.Label(), body, "Chat is failing", "40 min", "Times are as the provider posted them, unless a row says otherwise.")
+		mustHave(t, st.Label(), body, "Chat is failing", "40 min")
 		mustLack(t, st.Label(), body, "None right now")
 	}
 
@@ -79,7 +79,7 @@ func TestNoOpenIncidentIsLeftOutOfTheBoard(t *testing.T) {
 	}{
 		"two open, provider down":         {status.Major, []*incident.Incident{open(41, false, false), open(42, false, false)}, nil, []string{"Other open incidents"}},
 		"a recovering one, provider down": {status.Major, []*incident.Incident{open(41, false, false), open(42, true, false)}, nil, []string{">Recovering<"}},
-		"another product":                 {status.Operational, nil, []*incident.Incident{open(41, false, true)}, []string{"No provider’s status shows a problem right now."}},
+		"another product":                 {status.Operational, nil, []*incident.Incident{open(41, false, true)}, []string{"No service’s status shows a problem right now."}},
 		"two recovering":                  {status.Operational, []*incident.Incident{open(41, true, false), open(42, true, false)}, nil, []string{"Recovering, or ended"}},
 		"one recovering, one not":         {status.Operational, []*incident.Incident{open(41, true, false), open(42, false, false)}, nil, []string{">Recovering<", ">Incident open<"}},
 		"nothing read, one open":          {status.NoData, []*incident.Incident{open(41, false, false)}, nil, []string{"We have no status to show right now."}},

@@ -5,6 +5,64 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.21 (2026-12-25)
+
+### Changed
+
+- **Every block of a page starts and ends on the same two lines** on a wide
+  screen. Lists and tables that stopped halfway now use the whole width, and
+  a page to read, such as methodology or a guide, stands in the middle.
+- **What we track is called a service everywhere**, also in the menu, where
+  "Tools" is now "Services". The addresses stay the same.
+- **The home page has less small print.** The number of problems is said once,
+  a problem that lasts for weeks in some regions names the service it is of,
+  and the three cards keep their distance from the panel above on a tablet.
+- The box to suggest a service says what it is for above the field.
+- **Nothing is said twice.** The breadcrumb no longer ends with the name of
+  the page under it, a past incident is not also called "Resolved", an open one
+  has one icon, a list under a heading does not repeat the heading in each
+  row, and no box over a row or a source says the words already there.
+- A row in the list of services is one line for the name and one for the
+  source. The 30 days are on the service's own page.
+- The page for a wrong address starts with the search.
+- Two services side by side show the same lines in the same places, with a
+  dash where one has no figure.
+- The header's search is on the comparison pages too.
+- Links, rows and tables that answer the pointer do so in one way.
+- **The signed-in pages are tidier.** Buttons end every row on one edge,
+  fields, cards and headings line up, and on a phone names and addresses have
+  the whole width.
+- **The visitor's address can be read behind one or more proxies.** For those
+  who run their own instance: `CLIENT_IP_HOPS` is the visitor's place in the
+  header, counted from the right, and `/admin/config` shows which number is
+  right. If `CLIENT_IP_HEADER` is already `X-Forwarded-For` and your proxies add
+  more than one address, set it too.
+
+### Fixed
+
+- The error tables leave a cell empty, and out on a phone, where the provider's
+  page gives no meaning or suggestion.
+- On a phone "ago" and a tier's name no longer stand alone on a line, long
+  names wrap instead of being cut, and the map's legend is clear of its edge.
+- The footer reaches the bottom of a tall screen on a short page.
+- **A status page we read only a part of is named by that part.** Replicate's
+  page no longer says that Cloudflare reports no problem while another part of
+  Cloudflare's page shows one.
+- A day in a service's history holds only its own part of an incident that
+  runs over midnight.
+- The guides, the API description and the feeds say what works today.
+- An incident that is recovering is counted to when its page first showed no
+  problem, so its length no longer drops when it closes.
+- **A failed check of ours is called a check.** Where we only test that a
+  service answers, its pages, incidents and alerts no longer say that calls to
+  a model failed.
+- An alert says each fact once, and a feed names only the sources we read.
+- The menu on a phone lies over the cookie bar, which hid its last links on a
+  first visit.
+- A guide's Copy button stands under its code again; it covered the last line.
+- The overview tells a drift alert from a status alert, and "Get set up"
+  counts every step you have done.
+
 ## v0.1.20 (2026-12-24)
 
 ### Changed

@@ -212,7 +212,7 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 
 	for _, want := range []string{
 		"Hear when a service you use has trouble",
-		"Get an alert when a provider goes down. Alerts are being built now; people on this list get them first.",
+		"Get an alert when a service goes down. Alerts are being built now; people on this list get them first.",
 		`id="waitlist-alerts"`, `name="feature" value="alerts"`, `name="source" value="/"`, `name="email" type="email" required`,
 		">Email me when it is down</button>",
 	} {
@@ -277,7 +277,7 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 
 // alertsLink is an incident page's link to alerts, with the service when the
 // page is about one.
-var alertsLink = regexp.MustCompile(`<a href="/alerts(\?service=[a-z0-9-]+)?" class="go">Get an alert next time →</a>`)
+var alertsLink = regexp.MustCompile(`<a href="/alerts(\?service=[a-z0-9-]+)?" class="(go|btn full)">Get an alert next time( →)?</a>`)
 
 // "Get alerts" in the header leads to where an address is taken: the hero's
 // form while alerts are coming soon, with the service on a service's page.
@@ -480,15 +480,15 @@ func TestHeroSubLineSaysEachFactOnce(t *testing.T) {
 	}{
 		"none down": {
 			&engine.Snapshot{Services: []*engine.Service{ok("a", "Alpha"), ok("b", "Beta"), ok("c", "Gamma")}, Totals: engine.Totals{Monitored: 3, Operational: 3}},
-			"3 providers listed", "",
+			"3 services listed", "",
 		},
 		"one down with an open incident": {
 			&engine.Snapshot{Services: []*engine.Service{bad, ok("b", "Beta"), ok("c", "Gamma")}, Totals: engine.Totals{Monitored: 3, Operational: 2, Degraded: 1, Worst: bad}},
-			"2 of 3 providers with no problem · open for 2 h 44 min", "/incidents/7",
+			"2 of 3 services with no problem · open for 2 h 44 min", "/incidents/7",
 		},
 		"several down": {
 			&engine.Snapshot{Services: []*engine.Service{bad, other, ok("c", "Gamma")}, Totals: engine.Totals{Monitored: 3, Operational: 1, Degraded: 1, Major: 1, Worst: other}},
-			"1 of 3 providers with no problem", "",
+			"1 of 3 services with no problem", "",
 		},
 	} {
 		h := w.hero(tc.s, now)
@@ -515,13 +515,18 @@ func TestHeroSubLineSaysEachFactOnce(t *testing.T) {
 		}
 	}
 
-	// The fixture's own page: the description quotes the title and the line,
-	// and says no name and no duration twice.
+	// The fixture's own page: with no problem the description quotes the title,
+	// else it counts, and it says no name and no duration twice.
 	s := w.Engine.Snapshot().Public()
 	h := w.hero(s, w.Now())
 	desc := meta(do(t, w.home, in{}).body, `<meta name="description" content="([^"]*)">`)
 
-	if !strings.Contains(desc, h.Title+": "+h.Sub+".") {
+	want := h.Title + "."
+	if n := problems(boardOf(s, w.Now(), nil)); n > 0 {
+		want = fmt.Sprintf("%d of ", n)
+	}
+
+	if !strings.HasSuffix(desc, want) && (want == h.Title+"." || !strings.Contains(desc, want)) {
 		t.Fatalf("the description %q does not quote the hero %q: %q", desc, h.Title, h.Sub)
 	}
 

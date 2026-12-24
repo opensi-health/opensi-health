@@ -50,7 +50,11 @@ func (s *Server) getImpact(raw json.RawMessage) toolResult {
 		Provider string `json:"provider"`
 	}
 
-	if err := args(raw, &a); err != nil || strings.TrimSpace(a.Provider) == "" {
+	if err := args(raw, &a); err != nil {
+		return toolError("get_impact takes only provider, as text: " + err.Error())
+	}
+
+	if strings.TrimSpace(a.Provider) == "" {
 		return toolError("get_impact needs provider, a slug or a name such as aws")
 	}
 

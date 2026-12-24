@@ -405,12 +405,12 @@ func TestComingSoon(t *testing.T) {
 		failf(t, "/pricing: the plan buttons are %q, want %q", got, want)
 	}
 
-	if p.has(`main .plan > a[href^="/waitlist?feature=plan_"]`) || p.has(`main a[href^="/app/billing/checkout"]`) {
+	if p.has(`main .plan:not(#paid-soon) > a[href^="/waitlist?feature=plan_"]`) || p.has(`main a[href^="/app/billing/checkout"]`) {
 		failf(t, "/pricing: a card for a paid plan is still offered although none can be bought")
 	}
 
 	// The answer sits in a closed <details>, so it is read from the document.
-	if strings.Contains(p.body(), "Weekly digest") || !strings.Contains(p.strSafe(`document.body.textContent`), "The weekly email is coming soon.") {
+	if strings.Contains(p.strSafe(`[...document.querySelectorAll("main .plan")].map(c => c.textContent).join(" ")`), "Weekly email") || !strings.Contains(p.strSafe(`document.body.textContent`), "The weekly email is coming soon.") {
 		failf(t, "/pricing: the Free card should leave out the weekly email, and the first question should say it is coming soon")
 	}
 
@@ -446,7 +446,7 @@ func TestComingSoon(t *testing.T) {
 	}
 
 	p.see("/docs/api Join the waitlist", p.clickThrough("/docs/api Join the waitlist", `main a[href="/waitlist?feature=api"]`), 200, "API keys are coming soon")
-	p.see("/waitlist?feature=private_probes", p.goTo("/waitlist?feature=private_probes"), 200, "Private probes are coming soon")
+	p.see("/waitlist?feature=private_probes", p.goTo("/waitlist?feature=private_probes"), 200, "Checking your own calls is coming soon")
 	p.clean("api and private probes")
 
 	// --- the plain form, without JavaScript ----------------------------------------------
@@ -669,7 +669,7 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 
 	p.see("/pricing", p.goTo("/pricing"), 200, "Pricing")
 
-	if strings.Contains(p.body(), "coming soon") || !strings.Contains(p.body(), "Weekly digest") {
+	if strings.Contains(p.body(), "coming soon") || !strings.Contains(p.strSafe(`[...document.querySelectorAll("main .plan")].map(c => c.textContent).join(" ")`), "Weekly email") {
 		failf(t, "/pricing: says \"coming soon\" with every capability on")
 	}
 

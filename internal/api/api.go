@@ -218,8 +218,10 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 			out.Measured.Detail = "via " + v.MeasuredVia
 		}
 
-		if !v.LastCheck.IsZero() {
-			out.Measured.At = ptr(v.LastCheck)
+		// Only a result of our own has a time here: LastCheck may be the
+		// time the official page was read.
+		if !v.MeasuredAt.IsZero() {
+			out.Measured.At = ptr(v.MeasuredAt)
 		}
 	}
 
@@ -334,20 +336,31 @@ func (a *API) incidentJSON(inc *incident.Incident) IncidentJSON {
 // summary is an incident's summary as of this request. The stored one is
 // written when the incident changes, so the "ongoing for" of an open
 // incident would be as old as that write; it is worked out again here, as
-// the pages do.
+// the pages do. So is that of one read from the official page, whose stored
+// words may be older than the ones the pages say.
 func (a *API) summary(inc *incident.Incident) string {
-	if inc.Open() {
+	if inc.Open() || inc.FromOfficial() {
 		return incident.Summarise(inc, a.Now().UTC())
 	}
 
 	return inc.Summary
 }
 
+// tooMany refuses a caller over the public limit and says what the limit is.
+func (a *API) tooMany() error {
+	per := strconv.Itoa(int(a.PublicLimit.Window()/time.Second)) + " seconds"
+	if a.PublicLimit.Window() == time.Minute {
+		per = "minute"
+	}
+
+	return httpx.TooMany(fmt.Sprintf("too many requests: the limit is %d per %s for each IP address", a.PublicLimit.Max(), per))
+}
+
 // status is public: every service, headline and signals.
 func (a *API) status(ctx *gofr.Context) (any, error) {
 	ex := httpx.From(ctx)
 	if !a.PublicLimit.Allow(ex.IP) {
-		return nil, httpx.TooMany("rate limit exceeded; get an API key for higher limits")
+		return nil, a.tooMany()
 	}
 
 	s := a.Engine.Snapshot()

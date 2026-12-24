@@ -59,7 +59,7 @@ func TestMobile(t *testing.T) {
 		`document.querySelector("nav.bar details.more").open && document.querySelector('nav[aria-label="Main, mobile"] a[href="/tools"]').getBoundingClientRect().height >= 44`)
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main, mobile"] a')].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join("|")`),
-		"Status=/|Tools=/tools|Incidents=/incidents|Map=/map|Drift=/drift|Reports=/reports/"+s.month+"|API=/docs/api|Pricing=/pricing|Sign in=/signin"; got != want {
+		"Status=/|Services=/tools|Incidents=/incidents|Map=/map|Drift=/drift|Reports=/reports/"+s.month+"|API=/docs/api|Pricing=/pricing|Sign in=/signin"; got != want {
 		failf(t, "/ at 390px, Menu: the links are %q, want %q", got, want)
 	}
 
@@ -72,11 +72,11 @@ func TestMobile(t *testing.T) {
 	cancel()
 
 	if err != nil || resp == nil || resp.Status != 200 || p.location() != "/tools" {
-		failf(t, "/ at 390px, Menu > Tools: did not open /tools (%v, at %s)", err, p.location())
+		failf(t, "/ at 390px, Menu > Services: did not open /tools (%v, at %s)", err, p.location())
 	}
 
-	if cur := p.str(`document.querySelector('nav[aria-label="Main, mobile"] a[aria-current="page"]').textContent.trim()`); cur != "Tools" {
-		failf(t, "/tools at 390px: the menu marks %q as current, want Tools", cur)
+	if cur := p.str(`document.querySelector('nav[aria-label="Main, mobile"] a[aria-current="page"]').textContent.trim()`); cur != "Services" {
+		failf(t, "/tools at 390px: the menu marks %q as current, want Services", cur)
 	}
 
 	p.clean("mobile menu")

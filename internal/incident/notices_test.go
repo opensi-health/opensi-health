@@ -143,7 +143,7 @@ func TestI101ARenameAndABackdatedStartAreFollowed(t *testing.T) {
 		t.Errorf("began %v, read %v", began, inc.StartedAt)
 	}
 
-	if !strings.Contains(inc.Summary, "We first read it at 14:21 UTC.") {
+	if !strings.Contains(inc.Summary, "The provider gives 13:36 UTC as the start; we first read it at 14:21 UTC.") {
 		t.Errorf("summary = %q", inc.Summary)
 	}
 

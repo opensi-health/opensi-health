@@ -5,6 +5,7 @@
   short: MiniMax
   product: MiniMax models and API
   category: inference
+  label: Model maker
   aliases: [minimax-ai]
   official: { format: rss, url: "https://status.minimax.io/history.rss", page: "https://status.minimax.io" }
 
@@ -13,6 +14,7 @@
   short: Voyage AI
   product: Voyage embedding models
   category: inference
+  label: Model maker
   aliases: [voyage, voyageai]
   official: { format: rss, url: "https://voyageai-status.statuspage.io/history.rss", page: "https://voyageai-status.statuspage.io" }
 
@@ -21,6 +23,7 @@
   short: Thinking Machines
   product: Thinking Machines Lab models
   category: inference
+  label: Model maker
   aliases: [thinking-machines-lab, thinkingmachines]
   official: { format: incidentio, url: "https://status.thinkingmachines.ai/api/v2/summary.json", page: "https://status.thinkingmachines.ai" }
 
@@ -29,6 +32,7 @@
   short: Reflection AI
   product: Reflection models
   category: inference
+  label: Model maker
   official: { format: incidentio, url: "https://status.reflection.ai/api/v2/summary.json", page: "https://status.reflection.ai" }
 
 - slug: poolside
@@ -36,6 +40,7 @@
   short: Poolside
   product: Poolside coding models
   category: inference
+  label: Model maker
   aliases: [poolside-ai]
   official: { format: incidentio, url: "https://status.poolside.ai/api/v2/summary.json", page: "https://status.poolside.ai" }
 
@@ -44,6 +49,7 @@
   short: Sarvam
   product: Sarvam models and speech API
   category: inference
+  label: Model maker
   aliases: [sarvam-ai]
   official: { format: incidentio, url: "https://status.sarvam.ai/api/v2/summary.json", page: "https://status.sarvam.ai" }
 
@@ -52,6 +58,7 @@
   short: TypeSafe AI
   product: TypeSafe AI models
   category: inference
+  label: Model maker
   official: { format: betterstack, url: "https://status.typesafe.ai/index.json", page: "https://status.typesafe.ai" }
 
 - slug: crusoe
@@ -160,7 +167,7 @@
 - slug: makora
   name: MAKORA
   short: MAKORA
-  product: Makora inference
+  product: MAKORA inference
   category: inference
   aliases: [makora-ai]
   official: { format: rss, url: "https://status.makora.com/history.rss", page: "https://status.makora.com" }

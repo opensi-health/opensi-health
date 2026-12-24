@@ -92,14 +92,14 @@ func TestAffectedByOnAQuietDay(t *testing.T) {
 	res := affected(t, w, "aws")
 	mustHave(t, "quiet", res.body,
 		">What is affected when AWS goes down?</h1>",
-		"services we track use AWS, by their own word or a supplier’s. Using it does not mean they fail with it.",
+		"services we track use AWS, by their own word or a supplier’s or partner’s. Using it does not mean they fail with it.",
 		"AWS reports no broad incident right now.",
 		">Use AWS</h2>", "How we know",
 		"Each link rests on words published by the company, its supplier or a partner. We never guess a cause. Many companies don’t publish what they run on, so this list is not complete.",
 		`href="/methodology#links"`,
 		"What past outages showed", "From the providers’ own reports, before we kept records",
 		`<q class="vendor-quote">Root cause confirmed to global Amazon Web Services outage.</q>`,
-		"One part uses it: ", "Source", `data-start="aws"`,
+		">For ", "Source", `data-start="aws"`,
 		`<title>What is affected when AWS goes down?`)
 	mustLack(t, "quiet", res.body, "Say AWS caused it", "Also have trouble", "Also use AWS", "Groq’s API and website", "is fine", "affected right now", "no trouble")
 
@@ -153,7 +153,7 @@ func TestI79NobodyNamedSaysSoAndNothingOfTheUsers(t *testing.T) {
 	res := affected(t, w, "aws")
 	mustHave(t, "trouble", res.body,
 		">AWS incident</h1>",
-		`We have found no service we track that names AWS as the cause. AWS reports: <q class="vendor-quote">N. Virginia: increased error rates</q>.`,
+		` AWS. No service we track names AWS as the cause of a problem. AWS reports: <q class="vendor-quote">N. Virginia: increased error rates</q>.`,
 		">Use AWS</h2>")
 	mustLack(t, "trouble", res.body, "Say AWS caused it", "reports no broad incident", "affects", "have trouble",
 		"incident began", "open incident", "Our incident page", `data-claim="both"`)
@@ -298,7 +298,7 @@ func TestI94APageUnderThreeLinksIsNotOfferedToSearch(t *testing.T) {
 
 	res := affected(t, w, "microsoft-365")
 	mustHave(t, "supplier", res.body, "What is affected when Microsoft 365 goes down?",
-		"We can’t read Microsoft 365’s status. We show what other providers say about it.",
+		"We can’t read Microsoft 365’s status. We show what the services we track say about it.",
 		"Anthropic", "Microsoft 365 connector", `name="robots" content="noindex"`,
 		`<q class="vendor-quote">because of a Microsoft 365 service incident</q>`)
 	mustLack(t, "supplier", res.body, "/status/microsoft-365", "/badge/microsoft-365")
@@ -372,12 +372,12 @@ func TestAnOldDatedLinkSaysWhen(t *testing.T) {
 	l := engine.ImpactLink{Strength: catalog.StrengthPart, Part: "apps", Dated: "2025-09-04"}
 	now := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
 
-	if got, want := linkRow(s, "aws", l, "vercel", now).Words, "One part uses it: apps, as of "+dayOrRaw("2025-09-04"); got != want {
+	if got, want := linkRow(s, "aws", l, "vercel", now).Words, "For apps, as of "+dayOrRaw("2025-09-04"); got != want {
 		t.Errorf("old: %q, want %q", got, want)
 	}
 
 	l.Dated = "2026-11-02"
-	if got := linkRow(s, "aws", l, "vercel", now).Words; got != "One part uses it: apps" {
+	if got := linkRow(s, "aws", l, "vercel", now).Words; got != "For apps" {
 		t.Errorf("new: %q", got)
 	}
 }

@@ -78,7 +78,7 @@ func (d *Dispatcher) spend(ctx context.Context, weekly bool) (func(), bool) {
 		if !b.logged {
 			b.logged = true
 			d.o.Logger.Errorf("notify: the daily cap of %d emails is reached; email alerts and the weekly email stop until 00:00 UTC, "+
-				"Slack, Discord and webhook alerts still go out", limit)
+				"Slack, Discord, Google Chat and webhook alerts still go out", limit)
 		}
 
 		return nil, false
@@ -172,14 +172,14 @@ func (d *Dispatcher) SendDigests(ctx context.Context) (int, error) {
 
 // digestMessage is one channel's daily digest.
 func digestMessage(items []store.DigestItem, baseURL, upgrade string) account.Message {
-	noun := "alerts"
+	noun, order := "alerts", ", oldest first"
 	if len(items) == 1 {
-		noun = "alert"
+		noun, order = "alert", ""
 	}
 
 	var b strings.Builder
 
-	fmt.Fprintf(&b, "Your OpenSI Health %s since the last digest, oldest first.\n\n", noun)
+	fmt.Fprintf(&b, "Your OpenSI Health %s since the last digest%s.\n\n", noun, order)
 
 	for _, it := range items {
 		b.WriteString(it.Line)
@@ -191,12 +191,12 @@ func digestMessage(items []store.DigestItem, baseURL, upgrade string) account.Me
 		b.WriteString("\n\n")
 	}
 
-	fmt.Fprintf(&b, "Your plan sends email alerts once a day. Slack, Discord and webhook alerts go out as they happen. Manage alerts: %s/app/alerts\n",
+	fmt.Fprintf(&b, "Your plan sends email alerts once a day. Slack, Discord, Google Chat and webhook alerts go out as they happen. Manage alerts: %s/app/alerts\n",
 		strings.TrimRight(baseURL, "/"))
 
 	return account.Message{
 		To:      items[0].To,
-		Subject: oneLine(fmt.Sprintf("OpenSI Health: %d %s today", len(items), noun)),
+		Subject: oneLine(fmt.Sprintf("OpenSI Health: %d new %s", len(items), noun)),
 		Text:    b.String(),
 		HTML:    mailtpl.Part(digestEmail(items, baseURL, upgrade, noun)),
 	}
@@ -233,12 +233,17 @@ func digestItem(line string) mailtpl.Item {
 func digestEmail(items []store.DigestItem, baseURL, upgrade, noun string) mailtpl.Email {
 	base := strings.TrimRight(baseURL, "/")
 
+	every := "Every alert since the last digest, oldest first."
+	if len(items) == 1 {
+		every = "The one alert since the last digest."
+	}
+
 	e := mailtpl.Email{
 		Preheader: fmt.Sprintf("%d %s since the last digest.", len(items), noun),
-		Heading:   fmt.Sprintf("Your %s today", noun),
-		Lead:      []string{"Every alert since the last digest, oldest first."},
+		Heading:   fmt.Sprintf("Your new %s", noun),
+		Lead:      []string{every},
 		Button:    mailtpl.Link{Label: "Open your dashboard", URL: base + "/app"},
-		Why:       "Your plan sends email alerts once a day. Slack, Discord and webhook alerts go out as they happen.",
+		Why:       "Your plan sends email alerts once a day. Slack, Discord, Google Chat and webhook alerts go out as they happen.",
 		Manage:    mailtpl.Link{Label: "Manage or turn off alerts", URL: base + "/app/alerts"},
 	}
 

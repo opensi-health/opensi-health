@@ -58,9 +58,9 @@ func unseenAnswer(e *catalog.Excluded) string {
 
 // unseenDetail says why, under unseenAnswer.
 func unseenDetail(s *catalog.Service, e *catalog.Excluded) string {
-	ours := "we have no check of " + theName(e.Name) + " of our own"
+	ours := "we do not check " + theName(e.Name) + " ourselves"
 	if e.Called {
-		ours += " running"
+		ours += " yet"
 	}
 
 	return "The official page we read is for " + s.Official.Covers + ", and " + ours + "."
@@ -75,11 +75,11 @@ func (w *Web) unseen(p *Page, v *engine.Service, e *catalog.Excluded, name, own 
 
 	p.Canonical = w.BaseURL + "/is-" + own + "-down"
 	p.NoIndex = p.S.Catalog().Named(own) == nil
-	p.Title = titled("Is "+name+" down right now?", "Is "+name+" down?")
+	p.Title = titled("Is "+asked+" down right now?", "Is "+asked+" down?")
 	p.Desc = fmt.Sprintf("Is %s down? We can’t see yet: the official Super Intelligence (AI) status page we read covers %s.", asked, v.Def.Official.Covers)
 	p.Nav, p.Live, p.LiveURL = "status", true, "/is-"+own+"-down"
 	p.Service = v.Def.Slug
-	p.crumbs(Crumb{"Super Intelligence services", "/tools"}, Crumb{v.Def.Name, "/status/" + v.Def.Slug}, Crumb{"Is " + name + " down?", ""})
+	p.crumbs(Crumb{"Super Intelligence services", "/tools"}, Crumb{v.Def.Name, "/status/" + v.Def.Slug}, Crumb{"Is " + asked + " down?", ""})
 
 	faq := []QA{{question, answer + ". " + detail}}
 	p.JSONLD = append(p.JSONLD, JSONLD(faqLD(faq)))

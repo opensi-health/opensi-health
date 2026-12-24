@@ -154,7 +154,7 @@ func TestAuditLogActivity(t *testing.T) {
 
 	section := p.text("#activity")
 
-	for _, say := range []string{"Activity", "What was done in this team, and what was refused.", "Times are UTC.", "Rows are kept for 365 days.", "When (UTC)"} {
+	for _, say := range []string{"Activity", "What was done in this team, and what was refused.", "Times are UTC.", "Rows are kept for 365 days.", "When"} {
 		if !strings.Contains(section, say) {
 			failf(t, "/app Activity: the section does not say %q", say)
 		}

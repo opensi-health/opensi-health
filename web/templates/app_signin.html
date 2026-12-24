@@ -11,7 +11,7 @@
 <p class="small">If nothing happens, press Sign in.</p>
 {{else}}
 {{with .Alerts}}<div class="stack sm"><h1>{{.Heading}}</h1>
-<p>An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services: on Slack, Discord or a webhook as it happens, and by email once a day.</p>
+<p>An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services: on Slack, Discord, Google Chat or a webhook as it happens, and by email once a day.</p>
 <p>Sign in to turn alerts on.</p></div>
 {{else}}<h1>Sign in</h1>{{end}}
 {{if .Error}}<p class="err notice notice-warn" role="alert">{{.Error}}</p>{{end}}

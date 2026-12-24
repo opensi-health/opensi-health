@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strings"
 
 	"gofr.dev/pkg/gofr"
@@ -15,7 +16,7 @@ import (
 // status 37, down 23, error 16). A person with an error in hand has two
 // questions: what does this code mean, and is it me or them. The page
 // answers the first from the provider's own documentation where we quote it
-// (ownErrors), else from the HTTP standard, and the second from the live
+// (ownErrors), else in our own words, from the HTTP standard, and the second from the live
 // reading. It states nothing else about a provider.
 
 // ErrorCode is one row of the table of codes.
@@ -35,9 +36,9 @@ func (c ErrorCode) NameParts() []string { return strings.SplitAfter(c.Name, "_")
 var httpCodes = []ErrorCode{
 	{"400", "Bad request", "The request is not one the service can read: a field is missing, has the wrong type, or is too large.", "Read the message in the body of the answer. Sending the same request again gives the same error.", false},
 	{"401", "Unauthorized", "The key or the sign-in is missing, wrong or no longer valid.", "Check the key and how it is sent. Create a new one if it was revoked.", false},
-	{"403", "Forbidden", "The key is valid and may not do this: the plan, the region or the permission does not allow it.", "Check what the key and the account may use.", false},
+	{"403", "Forbidden", "The key is valid but may not do this: the plan, the region or the permission does not allow it.", "Check what the key and the account may use.", false},
 	{"404", "Not found", "The address, or the model named in the request, does not exist for this account.", "Check the address and the exact name of the model.", false},
-	{"429", "Too many requests", "A limit was reached: requests or tokens in a minute, or the credit of the account.", "Wait as long as the Retry-After header says, then try again with a growing pause. If it does not pass, look at the limits of the account.", false},
+	{"429", "Too many requests", "A limit was reached: requests or tokens in a minute or, with some APIs, the credit of the account.", "Wait as long as the Retry-After header says, then try again with a growing pause. If it does not pass, look at the limits of the account.", false},
 	{"500", "Internal server error", "The service failed while it handled the request.", "Try again after a short pause. If it goes on, it is an incident on their side.", true},
 	{"502", "Bad gateway", "A server in front of the service got no valid answer from the one behind it.", "Try again after a short pause.", true},
 	{"503", "Service unavailable", "The service cannot take the request now: it is overloaded or under maintenance.", "Try again with a growing pause, and look at the status on this page.", true},
@@ -115,7 +116,11 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		v = view
 
 		p.Title = titled(name+" errors: what each code means", name+" errors explained", name+" errors")
-		p.Desc = name + " errors explained: 429, 500, 503 and more, with what we read about " + name + " now, as a live Super Intelligence (AI) status."
+		p.Desc = name + " errors explained: 429, 500, 503 and more, with what we read about " + asked + " now, as a live Super Intelligence (AI) status."
+		if unseen != nil {
+			p.Desc = name + " errors explained: 429, 500, 503 and more. We can’t see " + asked + "’s live Super Intelligence (AI) status yet."
+		}
+
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
 		p.Nav, p.Live, p.LiveURL = "status", true, path
 		p.Service = v.Def.Slug
@@ -131,9 +136,12 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		if named {
 			codes = own.Codes
 			p.Desc = name + " error names and what they mean, from its own documentation, with what we read about it now, as a live Super Intelligence (AI) status."
+			if unseen != nil {
+				p.Desc = name + " error names and what they mean, from its own documentation. We can’t see " + asked + "’s live Super Intelligence (AI) status yet."
+			}
 		}
 
-		faq := []QA{{"Is it " + asked + " or my request?", whose(codes, named, name, asked) + " Right now: " + answer + ". " + detail}}
+		faq := []QA{{"Is it " + asked + " or my request?", whose(codes, named, name, asked) + " " + nowSays(answer) + ". " + detail}}
 
 		for _, q := range []struct {
 			ask   string
@@ -144,8 +152,14 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 			{"Why do I get " + name + " error 401?", []string{"401"}},
 			{"What does " + name + " error 529 mean?", []string{"529"}},
 		} {
+			// A provider's page may list only one of the two.
+			ask, has := q.ask, codesHeld(codes, q.codes)
+			if len(has) == 1 && len(q.codes) > 1 {
+				ask = "What does " + name + " error " + has[0] + " mean?"
+			}
+
 			if a := codeAnswer(codes, named, name, q.codes); a != "" {
-				faq = append(faq, QA{q.ask, a})
+				faq = append(faq, QA{ask, a})
 			}
 		}
 
@@ -160,7 +174,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 
 		p.D = map[string]any{
 			"V": &shown, "Own": named, "From": own, "Name": name, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "FAQ": faq,
-			"Links": w.familyLinks(p.S, v, p.Now), "App": v.Def.Category.App() && !platform(v),
+			"Links": w.familyLinks(p.S, v, p.Now), "App": v.Def.Category.App() && !platform(v), "Platform": platform(v), "Unseen": unseen != nil,
 		}
 
 		return "errors", p, nil
@@ -172,7 +186,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 // its page sends the reader to the table.
 func whose(codes []ErrorCode, named bool, name, asked string) string {
 	if named {
-		return "The table above gives the errors we quote from " + name + "’s own page; that page may list others."
+		return "The table above gives the errors we quote from " + asked + "’s own page; that page may list others."
 	}
 
 	var theirs, yours []string
@@ -188,7 +202,7 @@ func whose(codes []ErrorCode, named bool, name, asked string) string {
 
 	return "A code from " + list(yours) + " is about the request or the key, and the same request fails again until that changes. " +
 		"A 429 means a limit was reached: a rate limit passes after waiting. " +
-		"A code from " + list(theirs) + " is a fault on the side of " + asked + ", and trying again later can pass."
+		"A code from " + list(theirs) + " is a fault on the side of " + asked + ", so trying again later can help."
 }
 
 // codeAnswer is what the table says of the codes asked about, "" when it has
@@ -213,7 +227,7 @@ func codeAnswer(codes []ErrorCode, named bool, name string, asked []string) stri
 				names = append(names, "“"+c.Name+"”")
 			}
 
-			out = append(out, "Under "+want+", "+name+"’s page lists "+strings.Join(names, ", ")+". The table above gives what each one means.")
+			out = append(out, "Under "+want+", "+theName(name)+"’s page lists "+strings.Join(names, ", ")+". The table above gives what each one means.")
 
 			continue
 		}
@@ -225,9 +239,9 @@ func codeAnswer(codes []ErrorCode, named bool, name string, asked []string) stri
 			}
 
 			if named {
-				said := name + " calls " + c.Code + " " + c.Name
+				said := capital(theName(name)) + " calls " + c.Code + " " + c.Name
 				if c.Means != "" {
-					said += ": “" + c.Means + "”"
+					said += ": " + quoted(c.Means)
 				} else {
 					said += "."
 				}
@@ -239,7 +253,7 @@ func codeAnswer(codes []ErrorCode, named bool, name string, asked []string) stri
 
 			if c.Do != "" && c.Code != "500" {
 				if named {
-					out = append(out, "It suggests: “"+c.Do+"”")
+					out = append(out, "It suggests: "+quoted(c.Do))
 				} else {
 					out = append(out, c.Do)
 				}
@@ -248,6 +262,29 @@ func codeAnswer(codes []ErrorCode, named bool, name string, asked []string) stri
 	}
 
 	return strings.Join(out, " ")
+}
+
+// quoted is a provider's sentence in quotation marks, ended when its page
+// leaves the full stop out.
+func quoted(s string) string {
+	if strings.HasSuffix(s, ".") || strings.HasSuffix(s, "!") || strings.HasSuffix(s, "?") {
+		return "“" + s + "”"
+	}
+
+	return "“" + s + "”."
+}
+
+// codesHeld is which of the codes asked about the table has.
+func codesHeld(codes []ErrorCode, asked []string) []string {
+	var out []string
+
+	for _, want := range asked {
+		if slices.ContainsFunc(codes, func(c ErrorCode) bool { return c.Code == want }) {
+			out = append(out, want)
+		}
+	}
+
+	return out
 }
 
 // list joins codes as a sentence does: "400, 401 or 403".

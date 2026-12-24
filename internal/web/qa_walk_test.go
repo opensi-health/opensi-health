@@ -37,7 +37,7 @@ func TestModelFiguresAreNamedForTheModelCalls(t *testing.T) {
 			t.Errorf("%s/%s: a model figure is labelled %q", v.Def.Slug, m.Slug, reachTitle)
 		}
 
-		if strip := meta(mp, `(?s)(<h2>[^<]* of [a-z ]+</h2>.*?role="img" aria-label="[^"]*")`); strip != "" && (!strings.Contains(strip, " of uptime</h2>") || !strings.Contains(strip, `aria-label="Uptime, day by day`)) {
+		if strip := meta(mp, `(?s)(<h2>Status by day · [^<]*</h2>.*?role="img" aria-label="[^"]*")`); !strings.Contains(strip, `aria-label="Status, day by day`) {
 			t.Errorf("%s/%s: the day strip's heading and text disagree: %q", v.Def.Slug, m.Slug, strip)
 		}
 	}
@@ -58,7 +58,7 @@ func TestPrivacySubtitleIsTrue(t *testing.T) {
 		t.Error("/privacy still says the site never stores the IP address")
 	}
 
-	if !strings.Contains(body, "we never write it to our database") && !strings.Contains(body, "We never write it to our database") {
+	if !strings.Contains(body, "We never write your IP address to our database") {
 		t.Error("/privacy does not say the address is kept out of our database")
 	}
 }

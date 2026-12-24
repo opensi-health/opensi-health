@@ -25,7 +25,7 @@ func TestI36OurOwnEndSaysNothingOfWhatThePageGave(t *testing.T) {
 	w.Engine.Build(now)
 
 	body, code, _ := call(t, w.incident, map[string]string{"id": strconv.Itoa(4242)}, "")
-	mustHave(t, "the incident page", pageText(t, body, code), "The end is our own reading.")
+	mustHave(t, "the incident page", pageText(t, body, code), "Start and end are our own readings.")
 	if strings.Contains(body, "found no end time") {
 		t.Error("the incident page says why the end is ours")
 	}

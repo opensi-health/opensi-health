@@ -104,12 +104,18 @@ func TestI36AnOfficialIncidentSaysWhereItsDurationComesFrom(t *testing.T) {
 	// its duration is "so far".
 	ours := Incident{StartedAt: at(0), ResolvedAt: at(4), Summary: "It lasted 4 min (as posted).",
 		Detail: Detail{Source: SourceOfficial, DurationSource: DurationPosted, Timeline: []Entry{{Text: "Resolved. Total 4 min (as posted)."}}}}
-	if ours.AsPosted() || ours.DurationText(at(99)) != "4 min (by our own readings)" {
+	if ours.AsPosted() || ours.DurationText(at(99)) != "4 min (from our first reading)" {
 		t.Errorf("with no start of the provider's: as posted %v, text %q", ours.AsPosted(), ours.DurationText(at(99)))
 	}
 
-	if !Relabel(&ours) || ours.Summary != "It lasted 4 min (by our own readings)." || strings.Contains(ours.Detail.Timeline[0].Text, "as posted") || Relabel(&ours) {
+	if !Relabel(&ours) || ours.Summary != "It lasted 4 min (from our first reading)." || strings.Contains(ours.Detail.Timeline[0].Text, "as posted") || Relabel(&ours) {
 		t.Errorf("relabelled: %q, %q", ours.Summary, ours.Detail.Timeline[0].Text)
+	}
+
+	// The label had other words once.
+	ours.Summary = "It lasted 4 min (by our own readings)."
+	if !Relabel(&ours) || ours.Summary != "It lasted 4 min (from our first reading)." {
+		t.Errorf("relabelled from the old words: %q", ours.Summary)
 	}
 
 	old := Incident{StartedAt: at(0), ResolvedAt: at(20), Detail: Detail{Source: SourceOfficial, VendorStarted: at(0)}}
