@@ -47,7 +47,7 @@
 {{template "look-link" dict "Class" "also" "Href" "/docs/api" "Label" "API" "On" (eq .Nav "docs_api")}}
 {{template "look-link" dict "Class" "also" "Href" "/pricing" "Label" "Pricing" "On" (eq .Nav "pricing")}}{{end}}
 
-{{define "look-me"}}{{if .Viewer.Admin}}<a href="/admin">Admin</a>{{end}}<form method="post" action="/signout"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button class="btn3" type="submit">Sign out</button></form>{{end}}
+{{define "look-me"}}{{if .Viewer.Admin}}<a href="/admin">Admin</a>{{end}}<form method="post" action="/signout"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit">Sign out</button></form>{{end}}
 
 {{/* On a phone: the bar at the bottom. "More" holds what the top of a desktop page holds. */}}
 {{define "look-bar"}}<nav class="bar" aria-label="Main, mobile">

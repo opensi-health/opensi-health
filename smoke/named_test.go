@@ -90,6 +90,11 @@ func TestNamedAliasPage(t *testing.T) {
 			failf(t, "%s: the provider's tile reads %q, want it to name ChatGPT", at.path, text)
 		}
 
+		// The small cards of the board have no tooltip.
+		if !at.always {
+			continue
+		}
+
 		// The tooltip is one line for one check: it lists no status of a part.
 		tip := p.str(`document.querySelector(` + q(tile) + `).getAttribute("data-tip")`)
 		if !strings.HasPrefix(tip, "OpenAI · ChatGPT · ") || strings.Contains(tip, ": ") || strings.Contains(tip, "Operational") {
