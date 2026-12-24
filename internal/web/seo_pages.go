@@ -1110,6 +1110,10 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 				name, label, engine.Pct(row.Uptime), DaySpan(row.Days), incidents, tail)
 		}
 
+		if row.Unread >= time.Minute {
+			p.Desc += " No readings for " + incident.Human(row.Unread) + " of the month."
+		}
+
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
 		p.Nav = "reports"
 		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{name, "/status/" + v.Def.Slug}, Crumb{strings.ToUpper(what[:1]) + what[1:] + ", " + label, ""})

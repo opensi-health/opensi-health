@@ -35,16 +35,27 @@ func (e *Engine) gaps(c *catalog.Catalog, s *catalog.Service, first, now time.Ti
 		return nil
 	}
 
-	var (
-		reads []time.Time
-		every time.Duration
-	)
+	reads, every := e.readings(c, s, from, now, func(m *catalog.Monitor) []Bucket {
+		return e.o.History.Span(m.ID, Grain1m, from, now)
+	})
+	if every == 0 {
+		return nil
+	}
 
+	return gapsIn(reads, from, now, max(gapLeast, gapMissed*every))
+}
+
+// readings are when we read s between from and now, and how often the most
+// frequent of its checks that run here reads it; every is zero when none does.
+// history gives the minute rollups of a monitor. e.mu held.
+func (e *Engine) readings(c *catalog.Catalog, s *catalog.Service, from, now time.Time,
+	history func(*catalog.Monitor) []Bucket,
+) (reads []time.Time, every time.Duration) {
 	for _, m := range readers(c, s) {
 		n := len(reads)
 
-		for _, b := range e.o.History.Span(m.ID, Grain1m, from, now) {
-			if bucketReads(m, b) {
+		for _, b := range history(m) {
+			if !b.At.Before(from) && b.At.Before(now) && bucketReads(m, b) {
 				reads = append(reads, b.At)
 			}
 		}
@@ -65,12 +76,12 @@ func (e *Engine) gaps(c *catalog.Catalog, s *catalog.Service, first, now time.Ti
 		}
 	}
 
-	if every == 0 {
-		return nil
-	}
+	return reads, every
+}
 
-	least := max(gapLeast, gapMissed*every)
-
+// gapsIn are the stretches of [from, now] of at least least without one of
+// reads, which it sorts.
+func gapsIn(reads []time.Time, from, now time.Time, least time.Duration) []incident.Period {
 	slices.SortFunc(reads, time.Time.Compare)
 
 	var out []incident.Period

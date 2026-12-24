@@ -1942,10 +1942,53 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 		}
 
 		p.crumbs(Crumb{"Incidents", "/incidents"})
-		p.D = map[string]any{"Long": long, "Pager": pager, "Open": open, "Past": past, "Days": byDay(past, p.Now), "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading}
+		p.D = map[string]any{"Long": long, "Pager": pager, "Open": open, "Past": past, "Days": byDay(past, p.Now), "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading,
+			"Unread": incidentsUnread(p.S, since, p.Now)}
 
 		return "incidents", p, nil
 	})
+}
+
+// incidentsUnread is what the incident list says of the time we read nothing,
+// over the days it covers: the last 90, or since we started watching.
+func incidentsUnread(s *engine.Snapshot, since, now time.Time) string {
+	from := now.Add(-engine.DaySlots * 24 * time.Hour)
+	if since.After(from) {
+		from = since
+	}
+
+	total := incident.Covered(s.Unread, from, now)
+	if total < time.Minute {
+		return ""
+	}
+
+	var days []string
+
+	for d := from.UTC().Truncate(24 * time.Hour); d.Before(now); d = d.Add(24 * time.Hour) {
+		if incident.Covered(s.Unread, latest(d, from), earliest(d.Add(24*time.Hour), now)) > 0 {
+			days = append(days, d.Format("2 Jan"))
+		}
+	}
+
+	on := ""
+
+	switch n := len(days); {
+	case n == 1:
+		on = " on " + days[0]
+	case n <= 3:
+		on = " on " + strings.Join(days[:n-1], ", ") + " and " + days[n-1]
+	default:
+		on = fmt.Sprintf(" on %d days, the latest %s", n, days[n-1])
+	}
+
+	note := "We had no readings of any service for " + incident.Human(total) + on +
+		", so an incident in that time may be missing from this list."
+
+	if s.UnreadSince.After(from) {
+		note += unreadSince(s.UnreadSince.UTC().Format("2006-01-02"))
+	}
+
+	return note
 }
 
 // incidentsLead says what the incident list holds, from what is in it: an

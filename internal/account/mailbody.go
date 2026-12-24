@@ -119,6 +119,10 @@ func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
 		Unsubscribe: unsubscribe,
 	}
 
+	if line := f.unreadLine(); line != "" {
+		e.Lead = append(e.Lead, line)
+	}
+
 	measured := f.Services > 0 || len(f.Fastest) > 0 || len(f.Drift) > 0
 	incidents, _ := digestIncidents(f)
 

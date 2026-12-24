@@ -29,7 +29,21 @@ func All() map[int64]migration.Migrate {
 		deliveryIndexKey: run(deliveryIndex...),
 		categoriesKey:    run(categories...),
 		weeklyKey:        {UP: addWeekly},
+		unreadKey:        run(unreadTables...),
 	}
+}
+
+// The stretches in which we had no reading of a service (service_id), or of
+// any (0); see engine.Unread.
+const unreadKey = 20261224120001
+
+var unreadTables = []string{
+	`CREATE TABLE IF NOT EXISTS unread (
+		service_id INT UNSIGNED NOT NULL,
+		from_at    DATETIME(3)  NOT NULL,
+		to_at      DATETIME(3)  NOT NULL,
+		PRIMARY KEY (service_id, from_at)
+	)` + tableOpts,
 }
 
 // sharedPageKey is the migration that sorts the incidents read from

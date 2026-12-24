@@ -228,7 +228,7 @@ func (s *Store) AdminCounts(ctx context.Context) (users int, byPlan map[string]i
 // `opensi seed -force=true` so that a second seed does not sit on top of the
 // first; it never touches accounts.
 func (s *Store) ClearHistory(ctx context.Context) error {
-	for _, t := range []string{"eval_results", "eval_runs", "incidents", "official_events", "crowd_reports", "rollups", "probes", "spend_daily"} {
+	for _, t := range []string{"eval_results", "eval_runs", "incidents", "official_events", "crowd_reports", "rollups", "probes", "spend_daily", "unread"} {
 		q := "DELETE FROM " + t
 		if t == "probes" || t == "rollups" || t == "crowd_reports" {
 			q = "TRUNCATE TABLE " + t

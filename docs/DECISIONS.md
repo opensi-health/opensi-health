@@ -286,3 +286,20 @@ names the page it repeats as its canonical, and is not in the sitemap.
 | `/status/{slug}` | the service was in the catalog of v0.1.9, or its page holds an incident, a check of ours or a quoted source for what it runs on |
 | `/affected-by/{slug}` | three links, and a company’s notice naming it as the cause: a past one the page quotes when nothing is going on, or one in an incident we recorded (I94). It does not turn on the live state |
 | `/uptime/{slug}/{month}` | the month has an uptime figure |
+
+## The time we had no readings (2026-12-24)
+
+A month with hours unread still read "100.00%", as if we had watched all of it.
+
+| Decision | Why |
+|---|---|
+| The gaps of the last day are written to a table, `unread`, once a minute by the flush: one record per service and one for the time nothing at all was read | The rollups cannot give a month afterwards: minute rows are kept 3 days, hourly rows cannot show a stretch under an hour, and raw results are kept `RETENTION_DAYS` (14) |
+| When the record starts, and after a stop of more than 23 hours, boot works the gaps out from the stored minute rows | The history in memory reaches one day back. It is one read at boot, never on a request |
+| A month that starts before the record says from what day it runs. Nothing is said of earlier gaps | Hourly rows would give only a lower bound, and only for whole hours |
+| Uptime figures and time in incident are as before | A figure is made of the checks that ran, so time without one is neither up nor down. An incident's time is its own start and end |
+
+Limits: a minute row that was not written because MySQL was down while the
+process ran is not retried, so a later boot that reads those rows can record a
+gap that was not one. A stretch is measured from the minute of the last
+reading, so it can read a minute long.
+

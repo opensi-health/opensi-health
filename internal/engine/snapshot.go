@@ -13,6 +13,11 @@ import (
 // go and never changed afterwards. Handlers load it through an atomic pointer
 // and read it without locks.
 type Snapshot struct {
+	// Unread are the stretches in which we read no service at all, and
+	// UnreadSince is where that record starts, zero when there is none.
+	Unread      []incident.Period
+	UnreadSince time.Time
+
 	At        time.Time
 	Region    string
 	Profile   string
@@ -96,6 +101,8 @@ type Service struct {
 	// Gaps are the stretches of the last 24 hours in which we could not read
 	// this service at all. What happened in them is not known.
 	Gaps []incident.Period
+	// Unread is the same as far back as the record goes (unread.go).
+	Unread []incident.Period
 	// CallsUnpaid is set while the daily budget does not hold a day of the
 	// model calls (BudgetHolds): no page then says how often one is made.
 	CallsUnpaid bool

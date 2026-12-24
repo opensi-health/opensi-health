@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -73,6 +74,8 @@ type ReportRow struct {
 	// "Long-running regional event since 1 Mar 2026". It is no incident of
 	// the row.
 	LongRunning string `json:"long_running,omitempty"`
+	// Unread is how long in the month we had no reading of the service.
+	Unread time.Duration `json:"unread_ns,omitempty"`
 }
 
 // WatchedFrom is the row's note of a first reading later than the report's
@@ -126,6 +129,65 @@ type Report struct {
 	// time in incident, or the most failed checks. A report stored before
 	// it named the day with the lowest uptime.
 	WorstByTrouble bool `json:"worst_by_trouble,omitempty"`
+	// Unread is how long in the month we had no reading of any service.
+	// UnreadSince is the day the record of this starts, as YYYY-MM-DD, when
+	// that is after the month began: nothing is known of earlier gaps.
+	Unread      time.Duration `json:"unread_ns,omitempty"`
+	UnreadSince string        `json:"unread_since,omitempty"`
+}
+
+// unreadSince is the sentence on where the record starts, or "".
+func unreadSince(day string) string {
+	at, err := time.Parse("2006-01-02", day)
+	if err != nil {
+		return ""
+	}
+
+	return " Our record of missed readings starts on " + at.Format("2 Jan") + "."
+}
+
+// UnreadNote is what the report says of the time we read nothing, or "" when
+// the record holds none.
+func (r *Report) UnreadNote() string {
+	var note string
+
+	if r.Unread >= time.Minute {
+		when := r.Label()
+		if !r.Complete {
+			when += " so far"
+		}
+
+		note = "We had no readings of any service for " + incident.Human(r.Unread) + " in " + when +
+			", so an incident in that time may be missing."
+	} else if !slices.ContainsFunc(r.Rows, func(row ReportRow) bool { return r.UnreadRow(row) != "" }) {
+		return ""
+	}
+
+	return strings.TrimSpace(note + unreadSince(r.UnreadSince))
+}
+
+// UnreadRow is the row's note of time without a reading beyond what the
+// report's own note says of every service, or "".
+func (r *Report) UnreadRow(row ReportRow) string {
+	if row.Unread-r.Unread < 10*time.Minute {
+		return ""
+	}
+
+	return "No readings for " + incident.Human(row.Unread)
+}
+
+// UnreadNoteOf is what the row's own monthly page says, or "".
+func (r *Report) UnreadNoteOf(row ReportRow, name string) string {
+	if row.Unread < time.Minute {
+		return ""
+	}
+
+	when := r.Label()
+	if !r.Complete {
+		when += " so far"
+	}
+
+	return "We had no readings of " + name + " for " + incident.Human(row.Unread) + " in " + when + "." + unreadSince(r.UnreadSince)
 }
 
 // Label is the month as a heading: "September 2026".
@@ -465,6 +527,11 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 
 	end := start.AddDate(0, 1, 0)
 	rep := &Report{Month: month, Generated: now.UTC(), Complete: !now.Before(end), Sample: s.Sample, WorstByTrouble: true}
+	rep.Unread = incident.Covered(s.Unread, start, end)
+
+	if s.UnreadSince.After(start) && s.UnreadSince.Before(end) {
+		rep.UnreadSince = s.UnreadSince.UTC().Format("2006-01-02")
+	}
 
 	days := func(v *engine.Service) (n int, mean float64, few bool) {
 		sum := 0.0
@@ -594,6 +661,7 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 
 		row.OpenSince = reportOpenSince(open, end)
 		row.LongRunning = longNote(s, v, start, end)
+		row.Unread = incident.Covered(v.Unread, start, end)
 
 		ours := row.Source == "Our calls" || row.Source == "Our checks"
 		row.WorstDay, row.WorstWhat = worstOf(v, counted, ours, start, end, now)

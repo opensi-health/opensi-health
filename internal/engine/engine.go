@@ -75,6 +75,14 @@ type Engine struct {
 	slowAt    time.Time
 	lastStep  time.Time
 
+	// The record of the time without a reading (unread.go); nil until
+	// LoadUnread.
+	unread      map[uint32][]incident.Period
+	unreadSince time.Time
+	unreadAt    time.Time
+	unreadDirty map[uint32]time.Time // changed records, and from when
+	unreadNew   bool                 // the start of the record is not stored yet
+
 	snap atomic.Pointer[Snapshot]
 }
 
@@ -833,6 +841,7 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 	defer e.mu.Unlock()
 
 	e.forgive()
+	e.recordGaps(c, now)
 
 	if minute := now.Truncate(time.Minute); !minute.Equal(e.slowAt) {
 		e.refreshSlow(c, now)
@@ -843,6 +852,7 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 		At: now, Region: e.o.Region, Profile: b.Cost.Cost.Profile, catalog: c,
 		bySlug: map[string]*Service{}, byIncident: map[uint64]*incident.Incident{}, byMonitor: map[uint32]*Model{},
 		Fastest: map[string][]Fast{},
+		Unread:  e.unread[AllServices], UnreadSince: e.unreadSince,
 	}
 
 	if e.o.Heartbeat != nil {
@@ -1006,6 +1016,7 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 	}
 
 	v.Gaps = e.gaps(c, s, v.Since, now)
+	v.Unread = e.unread[s.ID]
 
 	if se.hasOff {
 		v.OfficialAt, v.OfficialMsg = se.offSeen.at, se.offSeen.state.Description
@@ -1147,6 +1158,7 @@ func (e *Engine) refreshSlow(c *catalog.Catalog, now time.Time) {
 		calls := ids
 		ids = e.callsCoverTheDay(c, s, ids, has, now)
 		t := e.history(ids, incs, now)
+		noteUnread(t.Days, e.unread[s.ID])
 
 		if len(calls) > 0 {
 			if m := c.Monitor(calls[0]); m != nil && m.Mode == catalog.ModeInference {
@@ -1167,7 +1179,9 @@ func (e *Engine) refreshSlow(c *catalog.Catalog, now time.Time) {
 
 		for _, m := range s.Monitors {
 			if m.Mode == catalog.ModeInference && has(m.ID) {
-				e.slow[m.ID] = e.history([]uint32{m.ID}, modelIncidents(incs, m), now)
+				t := e.history([]uint32{m.ID}, modelIncidents(incs, m), now)
+				noteUnread(t.Days, e.unread[s.ID])
+				e.slow[m.ID] = t
 			}
 		}
 	}
