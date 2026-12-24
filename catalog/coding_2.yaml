@@ -1,0 +1,17 @@
+# Coding tools and what AI code is built with. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 9.
+
+- slug: zed
+  name: Zed
+  short: Zed
+  product: Zed editor
+  category: coding
+  aliases: [zed-editor, zed-dev]
+  official: { format: instatus, url: "https://status.zed.dev/summary.json", page: "https://status.zed.dev" }
+
+- slug: base44
+  name: Base44
+  short: Base44
+  product: Base44 app builder
+  category: coding
+  aliases: [base-44]
+  official: { format: statuspage, url: "https://status.base44.com/api/v2/summary.json", page: "https://status.base44.com" }

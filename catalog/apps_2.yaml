@@ -1,0 +1,113 @@
+# AI apps. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 9.
+
+- slug: granola
+  name: Granola
+  short: Granola
+  product: Granola meeting notes
+  category: app
+  aliases: [granola-ai]
+  official: { format: incidentio, url: "https://status.granola.ai/api/v2/summary.json", page: "https://status.granola.ai" }
+
+- slug: wispr-flow
+  name: Wispr Flow
+  short: Wispr Flow
+  product: Wispr Flow dictation
+  category: app
+  aliases: [wispr, wisprflow]
+  official: { format: incidentio, url: "https://statuspage.incident.io/wispr-flow/api/v2/summary.json", page: "https://statuspage.incident.io/wispr-flow" }
+
+- slug: glean
+  name: Glean
+  short: Glean
+  product: Glean
+  category: app
+  aliases: [glean-ai]
+  official: { format: statuspage, url: "https://status.glean.com/api/v2/summary.json", page: "https://status.glean.com" }
+
+- slug: harvey
+  name: Harvey
+  short: Harvey
+  product: Harvey legal AI
+  category: app
+  aliases: [harvey-ai]
+  official: { format: incidentio, url: "https://status.harvey.ai/api/v2/summary.json", page: "https://status.harvey.ai" }
+
+- slug: mem
+  name: Mem
+  short: Mem
+  product: Mem notes
+  category: app
+  aliases: [mem-ai]
+  official: { format: incidentio, url: "https://status.mem.ai/api/v2/summary.json", page: "https://status.mem.ai", covers: "the API only" }
+
+- slug: reclaim
+  name: Reclaim
+  short: Reclaim
+  product: Reclaim calendar
+  category: app
+  aliases: [reclaim-ai]
+  official: { format: rss, url: "https://status.reclaim.ai/history.rss", page: "https://status.reclaim.ai" }
+
+- slug: raycast
+  name: Raycast
+  short: Raycast
+  product: Raycast and Raycast AI
+  category: app
+  aliases: [raycast-ai]
+  official: { format: betterstack, url: "https://status.raycast.com/index.json", page: "https://status.raycast.com" }
+
+- slug: read-ai
+  name: Read AI
+  short: Read AI
+  product: Read AI meeting notes
+  category: app
+  aliases: [readai]
+  official: { format: rss, url: "https://status.read.ai/history.rss", page: "https://status.read.ai" }
+
+- slug: fathom
+  name: Fathom
+  short: Fathom
+  product: Fathom meeting notes
+  category: app
+  aliases: [fathom-video, fathom-ai]
+  official: { format: rss, url: "https://status.fathom.video/history.rss", page: "https://status.fathom.video" }
+
+- slug: copy-ai
+  name: Copy.ai
+  short: Copy.ai
+  product: Copy.ai
+  category: app
+  aliases: [copyai]
+  official: { format: statuspage, url: "https://status.copy.ai/api/v2/summary.json", page: "https://status.copy.ai" }
+
+- slug: beautiful-ai
+  name: Beautiful.ai
+  short: Beautiful.ai
+  product: Beautiful.ai slides
+  category: app
+  aliases: [beautifulai]
+  official: { format: incidentio, url: "https://status.beautiful.ai/api/v2/summary.json", page: "https://status.beautiful.ai" }
+
+- slug: superhuman
+  name: Superhuman Mail
+  short: Superhuman
+  product: Superhuman Mail
+  category: app
+  aliases: [superhuman-mail]
+  official: { format: rss, url: "https://status.superhuman.com/history.rss", page: "https://status.superhuman.com" }
+
+- slug: gong
+  name: Gong
+  short: Gong
+  product: Gong
+  category: app
+  aliases: [gong-io]
+  official: { format: incidentio, url: "https://status.gong.io/api/v2/summary.json", page: "https://status.gong.io" }
+
+- slug: hex
+  name: Hex
+  short: Hex
+  product: Hex notebooks and agents
+  category: app
+  aliases: [hex-tech]
+  official: { format: rss, url: "https://status.hex.tech/history.rss", page: "https://status.hex.tech" }

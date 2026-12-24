@@ -110,15 +110,20 @@ func (h Hero) TitleURL() string {
 	return "/status/" + h.Down[0].V.Def.Slug
 }
 
-// Shown is the part of Down the hero lists: at most six, and nothing when
-// one provider is down, which the title already names.
+// heroNamed is how many providers with a problem the hero names. More
+// would push the search box off a phone's first screen, and the board right
+// below lists what is down.
+const heroNamed = 2
+
+// Shown is the part of Down the hero lists: at most heroNamed, and nothing
+// when one provider is down, which the title already names.
 func (h Hero) Shown() []tile {
 	if len(h.Down) < 2 {
 		return nil
 	}
 
-	if len(h.Down) > 6 {
-		return h.Down[:6]
+	if len(h.Down) > heroNamed {
+		return h.Down[:heroNamed]
 	}
 
 	return h.Down

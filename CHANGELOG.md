@@ -5,7 +5,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## v0.1.15 (2026-12-24)
+## v0.1.16 (2026-12-24)
 
 ### Fixed
 
@@ -23,6 +23,31 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **Questions fill the width of their page** instead of stopping part of the
   way across.
 - **The panel beside the map has its whole edge** in light theme.
+
+## v0.1.15 (2026-12-24)
+
+### Added
+
+- **96 more services: 199 in all.** They sell AI, or AI products run on them:
+  model makers, inference and GPU clouds, coding tools, apps, voice, image and
+  video, agent tools, and cloud and data platforms. Each is read from its own
+  official status source. Of the 142 planned, 46 are left out, most because
+  their reading was wrong or unclear or because they are not close enough to
+  AI; `docs/DECISIONS-catalog.md` has the reason for each. A new service's
+  status page is in `/llms.txt` from the start, and in the sitemap once it
+  holds an incident, a check of ours or a quoted source.
+- **A weekly look for new AI services.** A workflow reads open lists and
+  official status pages, and leaves what it finds on the `finder/results`
+  branch for a person to check. It adds nothing to the site.
+
+### Changed
+
+- **With several services down, the home page names two and counts the rest**,
+  inside the answer, so the search stays on a phone's first screen.
+- The history kept in memory for a service we know only from its status page
+  is about a quarter of the size.
+- The two letters beside some names changed, because no two services share a
+  pair while another is free.
 
 ## v0.1.14 (2026-12-24)
 

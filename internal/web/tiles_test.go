@@ -457,7 +457,7 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 		t.Fatalf("the fixture has %d providers down and the page lists them: the page half of the test assumes none", len(down))
 	}
 
-	// With a provider down the template names and links it, at most six.
+	// With a provider down the template names and links it, at most heroNamed, and counts the rest.
 	many := &engine.Snapshot{}
 	for i := range 9 {
 		many.Services = append(many.Services, svc(fmt.Sprintf("p%d", i), fmt.Sprintf("Provider %d", i), "", catalog.CatLLM, status.Major))
@@ -474,7 +474,7 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 	}
 
 	list := section(string(body), `id="down"`)
-	if title != "9 providers have a problem" || strings.Count(list, `href="/status/p`) != 6 || !strings.Contains(list, `href="#board"`) || !strings.Contains(list, "3 more") {
+	if title != "9 providers have a problem" || strings.Count(list, `href="/status/p`) != heroNamed || !strings.Contains(list, `href="#board"`) || !strings.Contains(list, "7 more") {
 		t.Errorf("nine down: title %q, list %q", title, list)
 	}
 }

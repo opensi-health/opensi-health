@@ -1,0 +1,17 @@
+# Gateways. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 9.
+
+- slug: llmgateway
+  name: LLM Gateway
+  short: LLM Gateway
+  product: LLM Gateway
+  category: gateway
+  aliases: [llm-gateway, llmgateway-io]
+  official: { format: betterstack, url: "https://status.llmgateway.io/index.json", page: "https://status.llmgateway.io" }
+
+- slug: kong
+  name: Kong Konnect
+  short: Kong
+  product: Kong Konnect and AI Gateway
+  category: gateway
+  aliases: [kong-konnect, kong-ai-gateway, konnect]
+  official: { format: rss, url: "https://status.konghq.com/history.rss", page: "https://status.konghq.com", whole: true }

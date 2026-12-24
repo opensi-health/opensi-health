@@ -1,0 +1,238 @@
+# Model makers, inference and GPU clouds. A model maker we do not call has no place under llm-api, where a test asks for two models each. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 9.
+
+- slug: minimax
+  name: MiniMax
+  short: MiniMax
+  product: MiniMax models and API
+  category: inference
+  aliases: [minimax-ai]
+  official: { format: rss, url: "https://status.minimax.io/history.rss", page: "https://status.minimax.io" }
+
+- slug: voyage-ai
+  name: Voyage AI
+  short: Voyage AI
+  product: Voyage embedding models
+  category: inference
+  aliases: [voyage, voyageai]
+  official: { format: rss, url: "https://voyageai-status.statuspage.io/history.rss", page: "https://voyageai-status.statuspage.io" }
+
+- slug: thinking-machines
+  name: Thinking Machines
+  short: Thinking Machines
+  product: Thinking Machines Lab models
+  category: inference
+  aliases: [thinking-machines-lab, thinkingmachines]
+  official: { format: incidentio, url: "https://status.thinkingmachines.ai/api/v2/summary.json", page: "https://status.thinkingmachines.ai" }
+
+- slug: reflection-ai
+  name: Reflection AI
+  short: Reflection AI
+  product: Reflection models
+  category: inference
+  official: { format: incidentio, url: "https://status.reflection.ai/api/v2/summary.json", page: "https://status.reflection.ai" }
+
+- slug: poolside
+  name: Poolside
+  short: Poolside
+  product: Poolside coding models
+  category: inference
+  aliases: [poolside-ai]
+  official: { format: incidentio, url: "https://status.poolside.ai/api/v2/summary.json", page: "https://status.poolside.ai" }
+
+- slug: sarvam
+  name: Sarvam AI
+  short: Sarvam
+  product: Sarvam models and speech API
+  category: inference
+  aliases: [sarvam-ai]
+  official: { format: incidentio, url: "https://status.sarvam.ai/api/v2/summary.json", page: "https://status.sarvam.ai" }
+
+- slug: typesafe-ai
+  name: TypeSafe AI
+  short: TypeSafe AI
+  product: TypeSafe AI models
+  category: inference
+  official: { format: betterstack, url: "https://status.typesafe.ai/index.json", page: "https://status.typesafe.ai" }
+
+- slug: crusoe
+  name: Crusoe
+  short: Crusoe
+  product: Crusoe Cloud
+  category: inference
+  aliases: [crusoe-cloud]
+  official: { format: rss, url: "https://status.crusoecloud.com/history.rss", page: "https://status.crusoecloud.com", whole: true }
+
+- slug: nebius
+  name: Nebius
+  short: Nebius
+  product: Nebius AI Cloud
+  category: inference
+  aliases: [nebius-ai]
+  official: { format: rss, url: "https://status.nebius.com/history.rss", page: "https://status.nebius.com", whole: true }
+
+- slug: lambda-labs
+  name: Lambda Cloud
+  short: Lambda Cloud
+  product: Lambda GPU cloud
+  category: inference
+  aliases: [lambda-cloud, lambda-ai]
+  official: { format: incidentio, url: "https://status.lambda.com/api/v2/summary.json", page: "https://status.lambda.com", whole: true }
+
+- slug: inference-net
+  name: Inference.net
+  short: Inference.net
+  product: Inference.net API
+  category: inference
+  aliases: [inferencenet]
+  official: { format: incidentio, url: "https://status.inference.net/api/v2/summary.json", page: "https://status.inference.net" }
+
+- slug: doubleword
+  name: Doubleword
+  short: Doubleword
+  product: Doubleword inference
+  category: inference
+  aliases: [doubleword-ai]
+  official: { format: incidentio, url: "https://status.doubleword.ai/api/v2/summary.json", page: "https://status.doubleword.ai" }
+
+- slug: sail-research
+  name: Sail Research
+  short: Sail Research
+  product: Sail inference
+  category: inference
+  aliases: [sailresearch]
+  official: { format: incidentio, url: "https://status.sailresearch.com/api/v2/summary.json", page: "https://status.sailresearch.com", per_model_incidents: true }
+
+- slug: runware
+  name: Runware
+  short: Runware
+  product: Runware image and video API
+  category: inference
+  aliases: [runware-ai]
+  official: { format: incidentio, url: "https://status.runware.ai/api/v2/summary.json", page: "https://status.runware.ai" }
+
+- slug: friendliai
+  name: FriendliAI
+  short: FriendliAI
+  product: Friendli inference
+  category: inference
+  aliases: [friendli, friendli-ai]
+  official: { format: instatus, url: "https://status.friendli.ai/summary.json", page: "https://status.friendli.ai" }
+
+- slug: particle-ai
+  name: Particle AI
+  short: Particle AI
+  product: Particle inference
+  category: inference
+  official: { format: betterstack, url: "https://status.particle.ai/index.json", page: "https://status.particle.ai" }
+
+- slug: prime-intellect
+  name: Prime Intellect
+  short: Prime Intellect
+  product: Prime Intellect compute and inference
+  category: inference
+  aliases: [primeintellect]
+  official: { format: betterstack, url: "https://status.primeintellect.ai/index.json", page: "https://status.primeintellect.ai" }
+
+- slug: wavespeedai
+  name: WaveSpeedAI
+  short: WaveSpeedAI
+  product: WaveSpeedAI image and video API
+  category: inference
+  aliases: [wavespeed, wavespeed-ai]
+  official: { format: betterstack, url: "https://status.wavespeed.ai/index.json", page: "https://status.wavespeed.ai" }
+
+- slug: relace
+  name: Relace
+  short: Relace
+  product: Relace code models
+  category: inference
+  aliases: [relace-ai]
+  official: { format: betterstack, url: "https://status.relace.ai/index.json", page: "https://status.relace.ai" }
+
+- slug: novita
+  name: Novita AI
+  short: Novita AI
+  product: Novita AI inference
+  category: inference
+  aliases: [novita-ai]
+  official: { format: betterstack, url: "https://status.novita.ai/index.json", page: "https://status.novita.ai" }
+
+- slug: makora
+  name: MAKORA
+  short: MAKORA
+  product: Makora inference
+  category: inference
+  aliases: [makora-ai]
+  official: { format: rss, url: "https://status.makora.com/history.rss", page: "https://status.makora.com" }
+
+- slug: tinfoil
+  name: Tinfoil
+  short: Tinfoil
+  product: Tinfoil private inference
+  category: inference
+  aliases: [tinfoil-sh]
+  official: { format: betterstack, url: "https://status.tinfoil.sh/index.json", page: "https://status.tinfoil.sh" }
+
+- slug: io-net
+  name: io.net
+  short: io.net
+  product: io.net GPU cloud and inference
+  category: inference
+  aliases: [ionet, io-intelligence]
+  official: { format: betterstack, url: "https://status.io.net/index.json", page: "https://status.io.net" }
+
+- slug: primalabs
+  name: PrimaLabs
+  short: PrimaLabs
+  product: PrimaLabs inference
+  category: inference
+  aliases: [primalabs-ai]
+  official: { format: betterstack, url: "https://status.primalabs.ai/index.json", page: "https://status.primalabs.ai" }
+
+- slug: confidential-ai
+  name: Confidential AI
+  short: Confidential AI
+  product: Confidential AI inference
+  category: inference
+  aliases: [confidential-inference]
+  official: { format: betterstack, url: "https://status.confidential.ai/index.json", page: "https://status.confidential.ai" }
+
+- slug: tenstorrent
+  name: Tenstorrent Cloud
+  short: Tenstorrent
+  product: Tenstorrent inference
+  category: inference
+  aliases: [tenstorrent-cloud]
+  official: { format: betterstack, url: "https://status.tenstorrent.com/index.json", page: "https://status.tenstorrent.com" }
+
+- slug: ornn
+  name: Ornn
+  short: Ornn
+  product: Ornn compute marketplace
+  category: inference
+  aliases: [ornn-ai]
+  official: { format: incidentio, url: "https://status.ornn.com/api/v2/summary.json", page: "https://status.ornn.com" }
+
+- slug: verda
+  name: Verda
+  short: Verda
+  product: Verda GPU cloud (formerly DataCrunch)
+  category: inference
+  aliases: [datacrunch, verda-cloud]
+  official: { format: betterstack, url: "https://status.verda.com/index.json", page: "https://status.verda.com" }
+
+- slug: cerebrium
+  name: Cerebrium
+  short: Cerebrium
+  product: Cerebrium serverless GPUs
+  category: inference
+  aliases: [cerebrium-ai]
+  official: { format: betterstack, url: "https://status.cerebrium.ai/index.json", page: "https://status.cerebrium.ai" }
+
+- slug: beam
+  name: Beam
+  short: Beam
+  product: Beam serverless GPUs and sandboxes
+  category: inference
+  aliases: [beam-cloud]
+  official: { format: rss, url: "https://status.beam.cloud/history.rss", page: "https://status.beam.cloud" }
