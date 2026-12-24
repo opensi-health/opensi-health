@@ -827,7 +827,7 @@ func (h *Handlers) signinData(email, next string) map[string]any {
 // SigninPage is GET /signin.
 func (h *Handlers) SigninPage(ctx *gofr.Context) (any, error) {
 	if s, _ := h.Session(ctx); s != nil {
-		return redirect("/app")
+		return redirect(landing(httpx.From(ctx).Query.Get("next")))
 	}
 
 	if !h.caps.Live(FeatureSignin) {
@@ -879,7 +879,7 @@ func (h *Handlers) SigninPost(ctx *gofr.Context) (any, error) {
 		return h.page(ctx, pageSignin, nil, h.signinData(email, next), err)
 	}
 
-	return h.page(ctx, pageSigninSent, nil, map[string]any{"Email": strings.TrimSpace(email)}, nil)
+	return h.page(ctx, pageSigninSent, nil, map[string]any{"Email": strings.TrimSpace(email), "Next": next}, nil)
 }
 
 // Magic is GET /auth/magic: the link in the email. Opening it signs nobody
@@ -923,7 +923,8 @@ func (h *Handlers) linkFailed(ctx *gofr.Context, failure error) (any, error) {
 		return h.comingSoon(ctx, f, signinPath, "", ErrLinkClosed)
 	}
 
-	return h.page(ctx, pageSignin, nil, h.signinData("", ""), failure)
+	// The link carries where the visitor was going; the next one must too.
+	return h.page(ctx, pageSignin, nil, h.signinData("", SafeNext(httpx.From(ctx).Query.Get("next"))), failure)
 }
 
 // MagicConfirmPage is GET /auth/magic/confirm: one "Sign in" button.
@@ -1260,8 +1261,6 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		"Title":         sec.Title,
 		"Tab":           settingsTab(httpx.From(ctx).Path, httpx.From(ctx).Query.Get("tab")),
 		"PlanName":      Name(s.Plan),
-		"ProProbes":     LimitsFor(Pro).PrivateProbes,
-		"ProCalls":      grouped(LimitsFor(Pro).APICallsPerMonth),
 		"Owner":         s.Owner(),
 		"Admin":         h.IsAdmin(s),
 		"Notice":        noticeOf(httpx.From(ctx).Query),
@@ -1366,6 +1365,11 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 				Picked: ref.Slug == httpx.From(ctx).Query.Get("service") || picked[ref.Slug]}
 			if st, ok := h.officialNow(ref.ID); ok {
 				v.Status = &st
+			}
+
+			// "Alert me about X" opens the picker with X ticked.
+			if v.Picked && sec.Key == "alerts" {
+				data["PickOpen"] = true
 			}
 
 			anyDrift = anyDrift || ref.Drift

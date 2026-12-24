@@ -138,7 +138,7 @@ func TestHomeAnswersItsHeadlineFirst(t *testing.T) {
 	chips := home[strings.Index(home, `class="hero-chips trio"`):]
 	chips = chips[:strings.Index(chips, "</ul>")]
 
-	for _, want := range []string{`href="/status/openai"`, `href="/status/anthropic"`, `href="/status/cursor"`, ">ChatGPT<", ">Claude<", ">Cursor<", "checked "} {
+	for _, want := range []string{`href="/is-chatgpt-down"`, `href="/is-claude-down"`, `href="/is-cursor-down"`, ">ChatGPT<", ">Claude<", ">Cursor<", "checked "} {
 		mustHave(t, "hero chips", chips, want)
 	}
 

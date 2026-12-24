@@ -157,7 +157,7 @@
 @media (max-width: 640px) {
   .o3d { border-radius: 20px; } .o3d-stage { height: 660px; } .o3d-legend { left: 14px; right: 14px; bottom: 66px; max-width: none; gap: 0 14px; font-size: 12px; } .o3d-legend i { width: 18px; }
   .o3d-tools { right: 50%; transform: translateX(50%); bottom: 10px; } .o3d-badge { left: 14px; top: 12px; max-width: calc(100% - 28px); } .o3d-badge b { font-size: 20px; }
-  .o3d-open .o3d-legend { top: 10px; bottom: auto; } .o3d-open .o3d-legend li:not(.o3d-key-arrow) { display: none; } .o3d-cta { left: 14px; right: 14px; top: auto; bottom: 68px; max-width: none; padding: 9px 18px 10px 14px; }
+  .o3d-open .o3d-legend { top: 4px; bottom: auto; } .o3d-open .o3d-legend li:not(.o3d-key-arrow) { display: none; } .o3d-cta { left: 14px; right: 14px; top: auto; bottom: 68px; max-width: none; padding: 9px 18px 10px 14px; }
   .o3d-panel { padding: 0 16px 20px; } .o3d-search { margin: 0 -16px 12px; padding: 14px 16px 8px; } .o3d .combo-list { left: 16px; right: 16px; top: 64px; }
   .o3d-past .o3d-search { display: none; } .o3d-past .o3d-panel { padding-top: 14px; }
 }

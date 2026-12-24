@@ -70,3 +70,26 @@
 {{if .Consent}}<div id="consent" hidden role="region" aria-label="Cookie choices" class="consent"><div class="wrap line">
 <p class="small">We count visits with analytics cookies. They are set only if you accept. <a href="/privacy">Privacy</a></p>
 <button type="button" class="btn2" data-consent="denied">Decline</button><button type="button" class="btn2" data-consent="granted">Accept</button></div></div>{{end}}{{end}}
+
+{{/* Signing in: a form on one side and, from 1000px,
+     the wall of lights on the other. It loads look.css alone. */}}
+{{define "look-auth"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+{{template "head" .}}
+</head>
+<body class="auth">
+<div class="night">
+<div class="stack"><p class="huge">Hear when a provider has trouble</p>
+{{if .Can "alerts"}}<p class="lead">Pick the services you depend on. We tell you when one has trouble, and again when it’s over.</p>{{end}}</div>
+{{with .Wall}}<div class="stack sm">
+<div class="line"><span class="small">Each light is one service.</span>{{if $.S.Sample}} <span class="pill plain">Sample data</span>{{end}}</div>
+{{template "wall" .}}
+</div>{{end}}
+</div>
+<main id="main">
+<a class="brand" href="/">{{template "logo"}}</a>
+{{template "content" .}}
+</main>
+</body>
+</html>{{end}}

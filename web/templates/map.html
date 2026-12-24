@@ -7,7 +7,7 @@
 </section>
 <div class="mapwrap">{{template "outage-3d" $d.View}}</div>
 <div id="live" class="wrap stack"{{template "live" .}}>
-<ul class="tiles">{{range $d.Providers}}<li><a href="/affected-by/{{.Slug}}" class="tile">
+<ul class="tiles tight">{{range $d.Providers}}<li><a href="/affected-by/{{.Slug}}" class="tile">
 <b>{{.Name}}</b><span>{{template "look-status-pill" .}}</span><span class="small">{{.Count}}</span></a></li>{{end}}</ul>
 <div><a href="/methodology#links" class="go">How links and causes are read →</a></div>
 </div>

@@ -120,11 +120,13 @@ func TestHeroAsksAboutThreeProductsByName(t *testing.T) {
 	}
 
 	hero := heroOf(t, body)
-	if strings.Contains(hero, "hero-line") || strings.Count(hero, "<p ") != 1 {
-		t.Errorf("the hero has more than its one paragraph: %q", visible(hero))
+	// The paragraph closes the panel, under the wall: the top of the first
+	// screen is the question and its answers.
+	if strings.Contains(hero, "hero-line") || strings.Contains(hero, "<p ") || strings.Count(body, `class="hero-intro"`) != 1 {
+		t.Errorf("the hero has a paragraph above its answers: %q", visible(hero))
 	}
 
-	if n := wording.Count(visible(hero)); n != 1 {
+	if n := wording.Count(visible(hero) + claim.Intro); n != 1 {
 		t.Errorf("the hero says the term %d times, want once: %q", n, visible(hero))
 	}
 
@@ -334,7 +336,7 @@ func TestHomeIsShorter(t *testing.T) {
 		home := with(t, w, caps, w.home, nil)
 
 		main := home[strings.Index(home, `<main id="main"`):strings.Index(home, "<footer")]
-		mustLack(t, name, main, `id="pricing"`, "Free alerts you about up to", "Start free")
+		mustLack(t, name, main, `id="pricing"`, "Pro covers every service you use", "Start free")
 
 		// The plans are one click away.
 		mustHave(t, name, headOf(t, home), `href="/pricing"`)
@@ -491,7 +493,7 @@ func TestHeroSubLineSaysEachFactOnce(t *testing.T) {
 		},
 		"one down with an open incident": {
 			&engine.Snapshot{Services: []*engine.Service{bad, ok("b", "Beta"), ok("c", "Gamma")}, Totals: engine.Totals{Monitored: 3, Operational: 2, Degraded: 1, Worst: bad}},
-			"2 of 3 providers with no problem · for 2 h 44 min", "/incidents/7",
+			"2 of 3 providers with no problem · open for 2 h 44 min", "/incidents/7",
 		},
 		"several down": {
 			&engine.Snapshot{Services: []*engine.Service{bad, other, ok("c", "Gamma")}, Totals: engine.Totals{Monitored: 3, Operational: 1, Degraded: 1, Major: 1, Worst: other}},
@@ -754,8 +756,13 @@ func TestOnlyWhatWeCallCarriesTheTagM(t *testing.T) {
 			t.Errorf("/tools/%s: the legend explains a tag for a website check", cat)
 		}
 
-		if got := strings.Contains(legend, ">M</b>Measured by us<"); got != (nM > 0) {
-			t.Errorf("/tools/%s: the legend explains M: %v, with %d tiles that carry it", cat, got, nM)
+		// A tag shows its own words, so no key explains a letter.
+		if strings.Contains(legend, `<b class="tag">`) {
+			t.Errorf("/tools/%s: the page still explains the letters of its tags", cat)
+		}
+
+		if got := strings.Contains(body, `<span class="sr">Measured by us</span>`); got != (nM > 0) {
+			t.Errorf("/tools/%s: a row says it is measured by us: %v, with %d tiles that carry the tag", cat, got, nM)
 		}
 
 		if cat == "" && (nSite == 0 || nM == 0) {
@@ -765,7 +772,7 @@ func TestOnlyWhatWeCallCarriesTheTagM(t *testing.T) {
 
 	text := squeeze(do(t, w.static_("methodology"), in{}).body)
 	for _, want := range []string{
-		"In the directory a service whose models we call carries the tag M.",
+		"In the directory a service whose models we call says “Measured by us”.",
 		"It shows that the site answers, not that the product works, so it is not a signal.",
 		"It is a note on the service’s own page and it never decides a status, whether the check passes or fails.",
 		"A service with a website check and nothing else has no status",

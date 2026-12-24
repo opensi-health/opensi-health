@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .D}}
-<div class="wrap mid stack page">
+<div class="wrap stack page">
 <section class="stack sm">
 <h1>Incidents we recorded</h1>
 <p class="lead">{{$d.Lead}} {{template "look-sample" .S.Sample}}</p>
@@ -10,7 +10,7 @@
 <section class="stack">
 <h2>Happening now</h2>
 <ul class="rows lined">
-{{range $d.Open}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true}}</li>
+{{range $d.Open}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true}}</li>
 {{else}}<li><p class="empty-line small">No open incidents right now.</p></li>{{end}}
 </ul>
 </section>
@@ -19,7 +19,7 @@
 <section id="regional" class="stack">
 <h2>Long-running regional events</h2>
 <ul class="rows lined">
-{{range $d.Long}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true}}</li>
+{{range $d.Long}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true}}</li>
 {{end}}</ul>
 </section>
 {{end}}
@@ -27,11 +27,12 @@
 {{/* The past ones, under the day each began (byDay). */}}
 {{if $d.Past}}
 <section class="stack lg">
-<h2>{{$d.Since}}</h2>
+<div class="stack sm"><h2>{{$d.Since}}</h2>
+<p class="small">Start and length are as posted on each official status page, unless a row says otherwise.</p></div>
 {{range $d.Days}}<div class="stack sm">
 <h3>{{.Label}}</h3>
 <ul class="rows lined">
-{{range .Rows}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true}}</li>
+{{range .Rows}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true}}</li>
 {{end}}</ul>
 </div>
 {{end}}

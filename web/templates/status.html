@@ -7,7 +7,7 @@
 <section class="stack">
 <div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}
 <div class="stack sm"><h1>{{$v.Def.Name}} status</h1>
-<p class="small">Super Intelligence service · {{if $v.Def.Product}}{{$v.Def.Product}} · {{end}}{{$d.Source}}{{if not $v.LastCheck.IsZero}} · last check {{ago $v.LastCheck .Now}}{{end}} {{template "look-sample" $v.Sample}}</p></div>
+<p class="small">Super Intelligence service · {{if $v.Def.Product}}{{$v.Def.Product}} · {{end}}{{$d.Source}}{{if not $v.LastCheck.IsZero}} · last check {{ago (readAt $v) .Now}}{{end}} {{template "look-sample" $v.Sample}}</p></div>
 <div class="acts">
 {{/* A link that has to say whose page it is, or what it leaves out, is a
      sentence: it is a line of text, not a button. */}}
@@ -23,10 +23,9 @@
 <b>{{$v.Status.Label}}</b>
 {{with $d.Verdict}}{{if .Text}}<p id="verdict" role="status">{{.Text}}</p>{{end}}{{end}}
 {{with $v.Open}}<p><a href="/incidents/{{.ID}}"><strong>Ongoing incident:</strong> {{summary . $.Now}} <u>Details →</u></a></p>{{end}}
-</div></div>
-<div class="line">{{if $v.Crowd.Spike}}<span class="pill deg">Users reporting problems</span>{{end}}
-<a href="/methodology#statuses" class="go">What “{{$v.Status.Label}}” means →</a>
-{{if and $v.Def.OfficialPage (ne $v.Def.OfficialLink "Official status page")}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="go wraps">{{$v.Def.OfficialLink}} →</a>{{end}}</div>
+</div><a href="/methodology#statuses" class="go">What “{{$v.Status.Label}}” means →</a></div>
+{{$other := and $v.Def.OfficialPage (ne $v.Def.OfficialLink "Official status page")}}{{if or $v.Crowd.Spike $other}}<div class="line">{{if $v.Crowd.Spike}}<span class="pill deg">Users reporting problems</span>{{end}}
+{{if $other}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="go wraps">{{$v.Def.OfficialLink}} →</a>{{end}}</div>{{end}}
 
 {{with $d.Long}}{{template "look-long" .}}{{end}}
 {{template "look-named-lines" $d.RunsOn}}
@@ -54,7 +53,7 @@
 {{/* A website check is a note. It is never the status, so it has no colour
      of a status and stands beside the signals that decide one. */}}
 {{with $d.Website}}<li id="website-note">{{icon "ext"}}<div><b>Website check</b><span>{{.}}</span></div></li>{{end}}
-{{if not (nodata $v.Official)}}<li>{{glyph $v.Official}}<div><b>Official status page</b><span>{{$d.Official}}</span></div></li>{{end}}
+{{if not (nodata $v.Official)}}<li>{{glyph $v.Official}}<div><b>Official status page</b><span>{{$d.Official}}{{if not $v.OfficialAt.IsZero}} · read {{ago $v.OfficialAt $.Now}}{{end}}</span></div></li>{{end}}
 {{/* The crowd signal is built from this button, and this is the page a
      visitor who thinks a service is broken lands on. Without it the only
      way to report was the "is it down" page, two clicks away. */}}

@@ -667,8 +667,10 @@ func todayLine(s *engine.Snapshot, cost *config.Cost) string {
 
 	for _, v := range s.Services {
 		// Counted by provider, as the pages show them: two providers that
-		// read parts of one page (Cloudflare's) are two.
-		if v.Def.Official != nil && !v.Def.Official.NoEnds {
+		// read parts of one page (Cloudflare's) are two. A page that gives no
+		// status is left out, as its provider is from the count of providers
+		// beside this line.
+		if v.Def.Official != nil && !v.Def.Official.NoEnds && !unmonitored(v) {
 			official++
 		}
 

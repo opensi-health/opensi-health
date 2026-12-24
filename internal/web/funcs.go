@@ -389,6 +389,31 @@ func LeadNote(inc *incident.Incident) string {
 	return "Official page was first"
 }
 
+// notPosted is what a row says of an incident whose start or length is not as
+// posted on the provider's page, in a list that has said once that they are.
+// It is "" where they are, and where the row already has a label
+// (DurationLabel).
+func notPosted(inc *incident.Incident) string {
+	if !inc.FromOfficial() {
+		return "times by our checks"
+	}
+
+	at, known := inc.Began()
+	ours := inc.StartIsOurs() || inc.Open() && known && (inc.Detail.VendorStarted.IsZero() || at.Before(inc.Detail.VendorStarted))
+	read := !inc.Open() && inc.Detail.DurationSource == incident.DurationRead
+
+	switch {
+	case ours && read:
+		return "start and end are our own readings"
+	case ours:
+		return "start is our first reading"
+	case read:
+		return "end is our own reading"
+	}
+
+	return ""
+}
+
 func funcs() template.FuncMap {
 	return template.FuncMap{
 		"ms":           MS,
@@ -420,6 +445,7 @@ func funcs() template.FuncMap {
 		"successChart": SuccessChart,
 		"lead":         LeadMinutes,
 		"leadNote":     LeadNote,
+		"readAt":       readAt,
 		"rowLine":      RowLine,
 		"openSince":    openSince,
 		"longDays":     func() int { return int(incident.LongRunningAfter / (24 * time.Hour)) },
@@ -431,12 +457,21 @@ func funcs() template.FuncMap {
 		"kindName":     KindName,
 		"tie":          Tie,
 		"join":         strings.Join,
-		"date":         func(t time.Time) string { return t.UTC().Format("2 Jan 2006") },
-		"clock":        func(t time.Time) string { return t.UTC().Format("15:04 UTC") },
-		"stamp":        func(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") },
-		"iso":          func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-		"score":        func(f float64) string { return fmt.Sprintf("%.1f", f) },
-		"usd":          usd,
+		// monthLabel is a report's month, 2026-10, in words.
+		"monthLabel": func(m string) string {
+			t, err := time.Parse("2006-01", m)
+			if err != nil {
+				return m
+			}
+
+			return t.Format("January 2006")
+		},
+		"date":  func(t time.Time) string { return t.UTC().Format("2 Jan 2006") },
+		"clock": func(t time.Time) string { return t.UTC().Format("15:04 UTC") },
+		"stamp": func(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") },
+		"iso":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"score": func(f float64) string { return fmt.Sprintf("%.1f", f) },
+		"usd":   usd,
 		// sparse: no check at this interval is ever burst. 0 is "not called".
 		"sparse": func(d time.Duration) bool { return d == 0 || d >= config.SparseFrom },
 		"delta": func(f float64) string {
@@ -471,6 +506,7 @@ func funcs() template.FuncMap {
 		"catLabel":   func(c catalog.Category) string { return c.Label() },
 		"catPlural":  func(c catalog.Category) string { return c.Plural() },
 		"vendorSaid": vendorSaid,
+		"notPosted":  notPosted,
 		"toneOf": func(t string) string {
 			return map[string]string{"bad": "bg-partial", "ok": "bg-ok", "official": "bg-official", "info": "bg-accent-soft"}[t]
 		},

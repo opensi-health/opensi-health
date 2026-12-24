@@ -27,7 +27,7 @@
 <span class="name"><a href="/status/{{$r.V.Def.Slug}}">{{$r.V.Def.Name}}</a>{{template "st" $r.V.Status}}</span>
 <span class="score"><span>{{pct $r.Uptime}}</span>{{if $r.V.P95Hour}}<span>{{ms $r.V.P95Hour}}</span>{{end}}</span>
 <p class="small says">{{$r.Line}}</p>
-{{if $r.Compare}}<div class="says"><a href="{{$r.Compare}}" class="go">{{$v.Def.Name}} and {{$r.V.Def.Name}} side by side →</a></div>{{end}}
+{{if $r.Compare}}<div class="says"><a href="{{$r.Compare}}" class="go wraps">Compare with {{$r.V.Def.Name}} →</a></div>{{end}}
 </li>
 {{end}}</ol>
 <p class="fine">{{if reachOnly $v}}API reachability is the share of our checks that the API server answered{{else}}Uptime is the share of our own checks that succeeded{{end}} over the span shown; speed is the p95 time to first token over the last hour. A service we cannot measure, or whose terms forbid published comparisons, is not listed.</p>
@@ -41,7 +41,7 @@
 {{if $l.Latency}}<a href="{{$l.Latency}}" class="tab">{{$v.Def.Name}} latency and performance</a>{{end}}
 {{if $l.Outages}}<a href="{{$l.Outages}}" class="tab">{{$v.Def.Name}} outage history</a>{{end}}
 {{if $l.Fastest}}<a href="{{$l.Fastest}}" class="tab">{{$l.FastestLabel}}</a>{{end}}
-<a href="/methodology" class="go">How we measure →</a>
+<a href="/methodology" class="go wraps">How we measure →</a>
 </div>
 </section>
 </div>

@@ -93,6 +93,9 @@ type Service struct {
 	// Since is the first moment we read this service; zero when we never
 	// have. Nothing before it is known to us.
 	Since time.Time
+	// Gaps are the stretches of the last 24 hours in which we could not read
+	// this service at all. What happened in them is not known.
+	Gaps []incident.Period
 	// CallsUnpaid is set while the daily budget does not hold a day of the
 	// model calls (BudgetHolds): no page then says how often one is made.
 	CallsUnpaid bool

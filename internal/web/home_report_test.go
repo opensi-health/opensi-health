@@ -84,7 +84,7 @@ func TestHomeAsksForProblemReportsInTheHeroASectionAndEveryCard(t *testing.T) {
 	// The section: the visitor's words, what a report does, one form each.
 	body := reportSection(home)
 
-	for _, want := range []string{"Having a problem with a Super Intelligence provider?", "anonymous", `href="/tools"`} {
+	for _, want := range []string{"Having a problem with a Super Intelligence provider?", "anonymous", `href="/tools#suggest"`} {
 		if !strings.Contains(untied(body), want) {
 			t.Errorf("the report section does not say %q", want)
 		}
@@ -119,13 +119,13 @@ func TestHomeAsksForProblemReportsInTheHeroASectionAndEveryCard(t *testing.T) {
 	}
 
 	// Nothing else is asked for: one form per listed service and place.
-	if got := strings.Count(home, `action="/report/`); got != 2*len(slugs) {
-		t.Errorf("%d report forms for %d cards", got, len(slugs))
+	if got := strings.Count(home, `action="/report/`); got != 2*len(slugs)+1 {
+		t.Errorf("%d report forms for %d cards and Cursor, which the headline names", got, len(slugs))
 	}
 
 	buttons := regexp.MustCompile(`(?s)<form method="post" action="/report/[^>]*>\s*<button type="submit"[^>]*>(.*?)</button>`).FindAllStringSubmatch(home, -1)
-	if len(buttons) != 2*len(slugs) {
-		t.Fatalf("%d report forms hold a submit button, want %d", len(buttons), 2*len(slugs))
+	if len(buttons) != 2*len(slugs)+1 {
+		t.Fatalf("%d report forms hold a submit button, want %d", len(buttons), 2*len(slugs)+1)
 	}
 
 	for _, b := range buttons {
@@ -136,8 +136,8 @@ func TestHomeAsksForProblemReportsInTheHeroASectionAndEveryCard(t *testing.T) {
 
 	// One icon, drawn the same everywhere, hidden from a screen reader.
 	icons := regexp.MustCompile(`<svg[^>]*data-icon="report"[^>]*>.*?</svg>`).FindAllString(home, -1)
-	if len(icons) != 1+2*len(slugs) {
-		t.Errorf("%d report icons, want %d", len(icons), 1+2*len(slugs))
+	if len(icons) != 2+2*len(slugs) {
+		t.Errorf("%d report icons, want %d", len(icons), 2+2*len(slugs))
 	}
 
 	for _, ic := range icons {
@@ -148,8 +148,8 @@ func TestHomeAsksForProblemReportsInTheHeroASectionAndEveryCard(t *testing.T) {
 
 	// A pill that replaced a button must outlive the 30-second refresh of
 	// the block it sits in.
-	if got := strings.Count(home, " hx-preserve"); got != 2*len(slugs) {
-		t.Errorf("%d report controls are kept across the live refresh, want %d", got, 2*len(slugs))
+	if got := strings.Count(home, " hx-preserve"); got != 2*len(slugs)+1 {
+		t.Errorf("%d report controls are kept across the live refresh, want %d", got, 2*len(slugs)+1)
 	}
 
 	for _, banned := range []string{"hx-on", "onclick="} {
@@ -336,7 +336,7 @@ func TestReportAsksListsTwelveServicesAndKeepsTheRestBehindMore(t *testing.T) {
 	}
 
 	// The page's own order: the gateway section, then the direct one.
-	ask := reportAsks(&Route{Name: "G", Items: route}, direct)
+	ask := reportAsks(&engine.Snapshot{}, &Route{Name: "G", Items: route}, direct)
 	if ask == nil || len(ask.First) != 12 || len(ask.More) != 3 {
 		t.Fatalf("15 services: %+v, want 12 and 3 more", ask)
 	}
@@ -345,12 +345,12 @@ func TestReportAsksListsTwelveServicesAndKeepsTheRestBehindMore(t *testing.T) {
 		t.Errorf("the order is not the page's: first %s..%s, more %s..%s", ask.First[0].Def.Slug, ask.First[11].Def.Slug, ask.More[0].Def.Slug, ask.More[2].Def.Slug)
 	}
 
-	if ask = reportAsks(nil, direct); ask == nil || len(ask.First) != 6 || len(ask.More) != 0 {
+	if ask = reportAsks(&engine.Snapshot{}, nil, direct); ask == nil || len(ask.First) != 6 || len(ask.More) != 0 {
 		t.Errorf("6 direct services: %+v, want all 6 and none behind More", ask)
 	}
 
 	// Nothing on the grid: no section, so no button that leads nowhere.
-	if ask = reportAsks(nil, nil); ask != nil {
+	if ask = reportAsks(&engine.Snapshot{}, nil, nil); ask != nil {
 		t.Errorf("no services: %+v, want nil", ask)
 	}
 }
@@ -379,7 +379,7 @@ func TestHomePutsServicesPastTheTwelfthBehindMoreServices(t *testing.T) {
 		t.Fatalf("%d services and no More services disclosure", len(slugs))
 	}
 
-	if got := strings.Count(more, `action="/report/`); got != len(slugs)-12 {
-		t.Errorf("%d services behind More services, want %d", got, len(slugs)-12)
+	if got := strings.Count(more, `action="/report/`); got != len(slugs)+1-12 {
+		t.Errorf("%d services behind More services, want %d (the cards, and Cursor from the headline)", got, len(slugs)+1-12)
 	}
 }

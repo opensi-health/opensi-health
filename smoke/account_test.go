@@ -354,7 +354,7 @@ func TestFreePlanDashboard(t *testing.T) {
 	p.submit("/app/channels channel row: Remove", `#channels tbody tr:first-child form[action$="/delete"] button[type="submit"]`, 200)
 	p.submit("/app/channels channel row: Remove, confirmed", `#ask button[type="submit"]`, 200)
 
-	if p.landed() != "/app/channels" || p.notice() != "Channel removed." || len(p.rows("#channels")) != 0 || !strings.Contains(p.text("#channels"), "No channels yet") {
+	if p.landed() != "/app/channels" || p.notice() != "Channel removed." || len(p.rows("#channels")) != 0 || !strings.Contains(p.text("#channels"), "No channel, so no alert is sent") {
 		failf(t, "/app/channels Remove channel: at %s, notice %q, rows %q", p.location(), p.notice(), p.rows("#channels"))
 	}
 
@@ -392,8 +392,8 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	// --- what Free does not have ---
 	for _, gate := range []struct{ path, section, want string }{
-		{"/app/checks", "#probes", "5 checks on Pro."},
-		{"/app/keys", "#keys", "10,000 calls a month on Pro."},
+		{"/app/checks", "#probes", "Your key never leaves your systems."},
+		{"/app/keys", "#keys", "Create and revoke keys any time."},
 		{"/app/billing", "main", "Billing is not configured"},
 	} {
 		p.goTo(gate.path)

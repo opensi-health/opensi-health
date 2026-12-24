@@ -9,7 +9,7 @@
 {{if .ContactEmail}}<h2>Who makes it</h2>
 <p>OpenSI Health is made by {{.MakerName}}. Write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a> about a wrong status, a missing provider or anything else.</p>
 {{end}}<h2>How it is funded</h2>
-<p>The public status site is free. {{if or (.Can "plan_pro") (.Can "plan_team")}}Paid plans add alerts for every service we track, email alerts sent as they happen, checks of your own calls with your key kept on your side, and a data API with a longer history window. {{else}}Nothing is for sale here yet. {{end}}</p>
+<p>The public status site is free. {{if or (.Can "plan_pro") (.Can "plan_team")}}Paid plans add alerts for every service we track, email alerts sent as they happen, checks of your own calls with your key kept on your side, and a data API with a longer history window. {{else if .Selling}}Pro is coming soon, and nobody can be charged today. {{else}}Nothing is for sale here yet. {{end}}</p>
 <h2>How it is built</h2>
 <p>The site is a single Go program built on <a href="https://gofr.dev" rel="noopener">GoFr</a>. The service catalog is plain YAML: adding a service is a YAML change. The code is on <a href="{{.Repo}}" rel="noopener">GitHub</a>. Source-available: free to self-host for non-commercial use under the <a href="{{licenceURL}}" rel="noopener">PolyForm Noncommercial 1.0.0</a> licence. Commercial use needs a licence: contact <a href="mailto:{{licenceContact}}">{{licenceContact}}</a>. <a href="/contribute">Here is how to help</a>. See the <a href="/methodology">methodology</a> for exactly what we measure and what we do not claim.</p>
 </div>

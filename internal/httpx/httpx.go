@@ -360,6 +360,7 @@ func BadRequest(msg string) Error   { return Error{http.StatusBadRequest, msg} }
 func Unauthorized(msg string) Error { return Error{http.StatusUnauthorized, msg} }
 func Forbidden(msg string) Error    { return Error{http.StatusForbidden, msg} }
 func TooMany(msg string) Error      { return Error{http.StatusTooManyRequests, msg} }
+func Unavailable(msg string) Error  { return Error{http.StatusServiceUnavailable, msg} }
 
 // Token returns n random bytes as hex.
 func Token(n int) string {

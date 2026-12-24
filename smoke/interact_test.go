@@ -130,7 +130,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	p.goTo("/about")
 	p.see("header link Sign in", p.clickThrough("header link Sign in", `header a[href="/signin"]`), 200, "Sign in")
 	// Sign-in stands on its own: no site header, its logo leads home.
-	p.see("sign-in logo", p.clickThrough("sign-in logo", `main.auth a.brand[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
+	p.see("sign-in logo", p.clickThrough("sign-in logo", `.auth main a.brand[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
 	p.see("header logo", p.clickThrough("header logo", `header a.brand[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
 	p.clean("header")
 

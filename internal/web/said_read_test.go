@@ -135,7 +135,7 @@ func TestTheWordsSayWhatHappens(t *testing.T) {
 	w, _ := site(t)
 
 	home, _, _ := call(t, w.home, nil, "")
-	for _, want := range []string{"What has a problem right now", "so your users can see the provider’s status."} {
+	for _, want := range []string{"so your users can see the provider’s status."} {
 		if !strings.Contains(home, want) {
 			t.Errorf("home: no %q", want)
 		}

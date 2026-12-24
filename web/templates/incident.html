@@ -59,7 +59,7 @@
      incident is about. */}}
 {{if not ($.Can "alerts")}}{{if $d.V}}{{template "look-service-alerts" dict "V" $d.V "Source" $d.Path}}{{else}}{{template "look-alerts-bar" $d.Path}}{{end}}{{end}}
 <div class="card pad stack">
-<button type="button" class="btn full" data-copy="{{$d.Share}}" data-done="Link copied" data-event="incident_link_shared">Copy link to this incident</button>
+<button type="button" class="btn2 full" data-copy="{{$d.Share}}" data-done="Link copied" data-event="incident_link_shared">Copy link to this incident</button>
 <a href="/status/{{$i.Service}}" class="btn2 full">{{or $d.Name $i.ServiceName}} status</a>
 {{if $.Can "alerts"}}<a href="{{.AlertsHref}}" class="go">Get an alert next time →</a>{{end}}
 </div>

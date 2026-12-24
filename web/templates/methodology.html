@@ -7,8 +7,8 @@
 <p>{{.D.Today}} We cover Super Intelligence services: model APIs, gateways, inference platforms, apps and tools, and media and infrastructure services.</p>
 <h2>{{if .D.Crowd}}Three{{else}}Two{{end}} signals, always labelled</h2>
 <ul>
-<li><strong>Measured:</strong> our own real calls to a provider’s models. In the directory a service whose models we call carries the tag M. A check that a provider’s API server answers is not a measurement of the service: it runs no model, so it carries no M, and its figure is shown as “API endpoint answered”, never as uptime.</li>
-<li><strong>Official:</strong> what the provider’s own status page says. It is shown beside our measurement. In the directory it is the tag O.</li>
+<li><strong>Measured:</strong> our own real calls to a provider’s models. In the directory a service whose models we call says “Measured by us”. A check that a provider’s API server answers is not a measurement of the service: it runs no model, so it is called “API checked by us”, and its figure is shown as “API endpoint answered”, never as uptime.</li>
+<li><strong>Official:</strong> what the provider’s own status page says. It is shown beside our measurement. In the directory it reads “Official status page”.</li>
 <li><strong>When we have both:</strong> the headline is the worse of the two. A problem that the provider reports is shown even when our calls are answered, and a problem we measure is shown even when the provider’s page reports none. The service’s page says in one sentence what each of them says.</li>
 {{if .D.Crowd}}<li><strong>User reports:</strong> people pressing “I’m having a problem”. A spike raises a flag; it never declares an outage on its own. A spike is at least {{$f.SpikeMin}} reports in an hour and {{$f.SpikeFactor}} times the 7-day average for that hour.</li>{{end}}
 </ul>

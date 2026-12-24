@@ -257,7 +257,7 @@ document.querySelectorAll('.combo').forEach(function (box) {
         o.toggleAttribute('aria-disabled', full);
       });
       count.textContent = n > room ? 'Untick ' + (n - room) + ' to fit the Free limit.' :
-        n === room ? 'That is the Free limit. Pro covers every service.' : 'You can add ' + (room - n) + ' more on Free.';
+        n === room ? 'That is the Free limit. Pro covers every service we track.' : 'You can add ' + (room - n) + ' more on Free.';
     }
     var list = shown(), filtered = search.value.trim() !== '' || cat.value !== '';
     var want = list.filter(function (o) { return !box(o).checked; }).length;

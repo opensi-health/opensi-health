@@ -75,7 +75,8 @@ func TestUXReportPanelOpensFromTheHero(t *testing.T) {
 		// Reporting is still asked for in two places without opening
 		// anything: the hero button and every card.
 		shown := p.num(`[...document.querySelectorAll('` + hero + `, form[action^="/report/"] button')].filter(function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).length`)
-		cards := p.num(`document.querySelectorAll('#status [id^="report-card-"] button').length`)
+		// A phone leaves some cards out.
+		cards := p.num(`[...document.querySelectorAll('#status [id^="report-card-"] button')].filter(e => e.getClientRects().length).length`)
 
 		if cards < 3 || shown != cards+1 {
 			failf(t, "/ at %s: %v report controls are shown for %v cards, want one per card and the hero button", vp, shown, cards)

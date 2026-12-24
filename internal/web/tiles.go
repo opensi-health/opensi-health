@@ -224,9 +224,21 @@ func recentOf(s *engine.Snapshot, v *engine.Service) []*incident.Incident {
 	return all
 }
 
+// readAt is when the source that decides a service's status was last read: the
+// official page's own time where the page decides it, and our last check
+// anywhere else. LastCheck alone is the newest of the two, so beside "from the
+// official page" it would give the page a time that is not its own.
+func readAt(v *engine.Service) time.Time {
+	if v.Source == engine.SourceOfficial && !v.OfficialAt.IsZero() {
+		return v.OfficialAt
+	}
+
+	return v.LastCheck
+}
+
 // heroChip is one of the three services the home headline asks about, as a
 // chip under it: its name as people say it, its status in words, and when it
-// was last checked.
+// was last checked. It leads to the page that answers for that name.
 type heroChip struct {
 	Href, Name, Status, Slug, Checked string
 }
@@ -247,12 +259,12 @@ func heroChips(s *engine.Snapshot, now time.Time) []heroChip {
 			continue
 		}
 
-		chip := heroChip{Href: "/status/" + v.Def.Slug, Name: c.name, Status: v.Status.Label(), Slug: v.Status.Slug()}
+		chip := heroChip{Href: "/is-" + c.slug + "-down", Name: c.name, Status: v.Status.Label(), Slug: v.Status.Slug()}
 
 		if v.Status == status.NoData || v.LastCheck.IsZero() || now.Sub(v.LastCheck) > heroStale {
 			chip.Status, chip.Slug = "Status unknown", status.NoData.Slug()
 		} else {
-			chip.Checked = "checked " + Ago(v.LastCheck, now)
+			chip.Checked = "checked " + Ago(readAt(v), now)
 		}
 
 		out = append(out, chip)

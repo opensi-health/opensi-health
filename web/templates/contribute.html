@@ -35,7 +35,8 @@
 
 <section id="offer" class="stack">
 <h2>Tell us what you can offer</h2>
-<p class="body">Do not put a key in this form. Tell us what you can offer and we will write to you to arrange the rest.</p>
+{{if .ContactEmail}}<p class="body">Write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>: which provider, how much and for how long, or what you would like to build. Do not send a key.</p>
+{{else}}<p class="body">Do not put a key in this form. Tell us what you can offer and we will write to you to arrange the rest.</p>
 <form method="post" action="/contribute/send" class="stack">
 <fieldset>
 <legend>I would like to</legend>
@@ -60,7 +61,7 @@
 <button type="submit" class="btn">Send my offer</button>
 <span class="small">We store what you write here and use it only to answer you. <a href="/privacy">Privacy</a></span>
 </div>
-</form>
+</form>{{end}}
 </section>
 </div>
 {{end}}

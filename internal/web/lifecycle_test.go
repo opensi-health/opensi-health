@@ -563,8 +563,15 @@ func TestReportsWithNoDataAtAll(t *testing.T) {
 		t.Errorf("the speed ranking of an empty instance: %d", res.code)
 	}
 
-	// A service that is only configured has no page yet.
-	for _, h := range []gofr.Handler{w.status, w.isDown, w.embed, w.badge, w.og} {
+	// A service that is only configured has no page yet. Its pages say so and
+	// ask for another try; what other sites embed is not there.
+	for _, h := range []gofr.Handler{w.status, w.isDown} {
+		if res := do(t, h, in{path: map[string]string{"slug": "openai"}}); res.code != 503 || !strings.Contains(res.body, "We track OpenAI") {
+			t.Errorf("a service with no data answered %d", res.code)
+		}
+	}
+
+	for _, h := range []gofr.Handler{w.embed, w.badge, w.og} {
 		if res := do(t, h, in{path: map[string]string{"slug": "openai"}}); res.code != 404 {
 			t.Errorf("a service with no data answered %d", res.code)
 		}
