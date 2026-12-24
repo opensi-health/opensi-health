@@ -33,7 +33,7 @@ func TestAReportSaysHowLongWeReadNothing(t *testing.T) {
 		incident.Period{From: at(time.September, 24, 1, 0), To: at(time.September, 24, 8, 48)})
 
 	rep := Build(s, "2026-09", now)
-	want := "We had no readings of any service for 8 h 18 min in September 2026, so an incident in that time may be missing. " +
+	want := "We had no readings of any service for 8 h 18 min in September 2026. An incident in that time may be missing. " +
 		"Our record of missed readings starts on 10 Sep."
 
 	if got := rep.UnreadNote(); got != want {
@@ -49,6 +49,13 @@ func TestAReportSaysHowLongWeReadNothing(t *testing.T) {
 	row.Unread += time.Hour
 	if got := rep.UnreadRow(row); got != "No readings for 9 h 18 min" {
 		t.Errorf("row note %q", got)
+	}
+
+	running := *rep
+	running.Complete = false
+
+	if got, want := running.UnreadNoteOf(*reportRowOf(t, rep, "openai"), "OpenAI"), "So far in September 2026 we had no readings of OpenAI for 8 h 18 min. Our record of missed readings starts on 10 Sep."; got != want {
+		t.Errorf("a running month: %q, want %q", got, want)
 	}
 
 	// The figure is stored with the report.

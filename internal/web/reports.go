@@ -152,13 +152,7 @@ func (r *Report) UnreadNote() string {
 	var note string
 
 	if r.Unread >= time.Minute {
-		when := r.Label()
-		if !r.Complete {
-			when += " so far"
-		}
-
-		note = "We had no readings of any service for " + incident.Human(r.Unread) + " in " + when +
-			", so an incident in that time may be missing."
+		note = r.inMonth("no readings of any service", r.Unread) + " An incident in that time may be missing."
 	} else if !slices.ContainsFunc(r.Rows, func(row ReportRow) bool { return r.UnreadRow(row) != "" }) {
 		return ""
 	}
@@ -182,12 +176,17 @@ func (r *Report) UnreadNoteOf(row ReportRow, name string) string {
 		return ""
 	}
 
-	when := r.Label()
+	return r.inMonth("no readings of "+name, row.Unread) + unreadSince(r.UnreadSince)
+}
+
+// inMonth is "We had no readings of X for 8 h in September 2026.", or "So far
+// in September 2026 we had …" while the month runs.
+func (r *Report) inMonth(what string, d time.Duration) string {
 	if !r.Complete {
-		when += " so far"
+		return "So far in " + r.Label() + " we had " + what + " for " + incident.Human(d) + "."
 	}
 
-	return "We had no readings of " + name + " for " + incident.Human(row.Unread) + " in " + when + "." + unreadSince(r.UnreadSince)
+	return "We had " + what + " for " + incident.Human(d) + " in " + r.Label() + "."
 }
 
 // Label is the month as a heading: "September 2026".

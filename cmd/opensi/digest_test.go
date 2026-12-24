@@ -600,7 +600,7 @@ func TestSeveralLongRunningEventsAreNotTheWeeksIncidents(t *testing.T) {
 	s := &engine.Snapshot{Services: []*engine.Service{svc("Acme", true, false, days(1, 1, 1))}, LongRunning: events}
 	_, body := account.DigestText(digestFacts(s, digestFrom, digestTo, false), "https://health.example")
 
-	if strings.Contains(body, "Region") || !strings.Contains(body, "Incidents: none that counts against a service was open in these days.") {
+	if strings.Contains(body, "Region") || !strings.Contains(body, "Incidents: none recorded in these days that counts against a service.") {
 		t.Errorf("%s", body)
 	}
 }

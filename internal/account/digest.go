@@ -357,7 +357,7 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 const (
 	nothingThisWeek = "Nothing to report this week: we recorded no incident that counts against a service in these days " +
 		"and have no measurement to compare."
-	noneOpen     = "none that counts against a service was open in these days."
+	noneOpen     = "none recorded in these days that counts against a service."
 	noneStarted  = "none that counts against a service."
 	driftTitle   = "Quality drift when this was written"
 	fastestTitle = "Fastest APIs when this was written (p95 time to first token)"
