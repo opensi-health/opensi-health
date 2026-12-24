@@ -134,7 +134,7 @@ func walkVTasks() []walkVTask {
 			s := discover(t)
 
 			for _, pg := range []struct{ path, label string }{
-				{"/", "Gateway"}, {"/", "Region"}, {"/status/" + s.slug, "Range"},
+				{"/fastest-llm-api", "Gateway"}, {"/status/" + s.slug, "Range"},
 				{"/status/" + s.slug + "/" + s.model, "Range"}, {"/fastest-llm-api", "Region"},
 			} {
 				p.goTo(pg.path)
@@ -206,6 +206,13 @@ func walkVTasks() []walkVTask {
 		{"newsletter", func(t *testing.T, p *tab, v walkVVariant, n int) {
 			addr := email("walk-news")
 			p.goTo("/")
+
+			// The weekly email may be folded under the alerts block.
+			const fold = `#weekly-box:not([open]) > summary`
+			if p.is(`!!document.querySelector(` + q(fold) + `)`) {
+				p.click("open the weekly email", fold)
+			}
+
 			p.fill("newsletter", "#alert-email", addr)
 			p.clickThrough("newsletter", `form[action="/newsletter"] button[type="submit"]`)
 			walkVSee(t, p, v, "task newsletter check inbox", `document.body.innerText.includes("Check your inbox")`)
@@ -432,7 +439,7 @@ func TestWalkVisitorCopy(t *testing.T) {
 			before := p.str(`navigator.clipboard.readText()`)
 			t.Cleanup(func() { _, _ = eval[string](p, `navigator.clipboard.writeText(`+q(before)+`).then(() => "")`) })
 
-			for _, path := range []string{"/", "/status/" + s.slug, "/incidents/" + s.incident, "/guides/mcp", "/guides/api-key"} {
+			for _, path := range []string{"/docs/api", "/status/" + s.slug, "/incidents/" + s.incident, "/guides/mcp", "/guides/api-key"} {
 				p.goTo(path)
 
 				// A phone may leave a block out, its copy button with it.
