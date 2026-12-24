@@ -162,6 +162,12 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 			bar.Tip = d.Format("2 Jan") + ": " + engine.MinorTip
 		}
 
+		// Today is not "no incident" while a problem shows and waits for the
+		// second reading that opens one.
+		if d.Equal(today) && !worst.Bad() && unconfirmed(v) {
+			bar.Status, bar.Tip = v.Status, d.Format("2 Jan")+": "+strings.ToLower(v.Status.Label())+" now, not yet confirmed"+from
+		}
+
 		// A day we did not read says nothing of the provider.
 		if note := engine.UnreadNote(v.Unread, d); note != "" {
 			to := next

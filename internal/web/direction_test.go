@@ -95,7 +95,7 @@ func TestARowSaysWhoUsesWhom(t *testing.T) {
 	// The lists say it the same way, from both ends.
 	mustHave(t, "anthropic", affected(t, w, "anthropic").body, "Vercel AI Gateway</a> can send some Claude requests to <")
 	mustHave(t, "vercel-ai-gateway", affected(t, w, "google-cloud").body,
-		"Vertex AI is Google Cloud’s service.", "can use: Claude models")
+		"Vertex AI is Google Cloud’s service.", ">For Claude models")
 }
 
 // I110: the status page's own list says it the same way.
@@ -122,10 +122,10 @@ func TestACountSaysNoMoreThanCan(t *testing.T) {
 	w, _ := siteFrom(t, fixture{})
 
 	mustHave(t, "cerebras", affected(t, w, "cerebras").body,
-		"1 service we track can use Cerebras, by its own word or a supplier’s.", ">Can use Cerebras</h2>",
+		"1 service we track can use Cerebras, by its own word or a supplier’s or partner’s.", ">Can use Cerebras</h2>",
 		"Which AI services can use Cerebras")
 	mustHave(t, "anthropic", affected(t, w, "anthropic").body,
-		"6 services we track use or can use Anthropic, by their own word or a supplier’s.", ">Use or can use Anthropic</h2>")
+		"6 services we track use or can use Anthropic, by their own word or a supplier’s or partner’s.", ">Use or can use Anthropic</h2>")
 	mustHave(t, "/map", mapPage(t, w), "1 service can use it", "6 services use or can use it")
 	mustHave(t, "aws", affected(t, w, "aws").body, "services we track use AWS,", ">Use AWS</h2>")
 }

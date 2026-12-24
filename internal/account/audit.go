@@ -1066,7 +1066,7 @@ func (h *Handlers) notHere(ctx *gofr.Context) (any, error) {
 
 	httpx.From(ctx).SetHeader("Cache-Control", "no-store")
 
-	out, err := h.d.Renderer.Page(ctx, "error", map[string]any{"Title": "404", "Code": nf.Code, "Message": nf.Message})
+	out, err := h.d.Renderer.Page(ctx, "error", map[string]any{"Title": "404", "Code": nf.Code, "Message": nf.Message, "Path": httpx.From(ctx).Path})
 	if err != nil {
 		return nil, nf
 	}

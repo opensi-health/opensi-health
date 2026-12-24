@@ -82,7 +82,7 @@ var tools = []tool{
 	{
 		Name:  "get_incidents",
 		Title: "Recent incidents",
-		Description: "Outages and slowdowns, newest first: open ones and those that started since a time, up to 90 days back. " +
+		Description: "Outages and slowdowns, the latest start first: open ones and those first seen since a time, up to 90 days back. " +
 			"Each says when it started and ended and whether it came from the official status page or from our own checks.",
 		InputSchema: map[string]any{
 			"type": "object",
@@ -183,8 +183,11 @@ type ServiceOut struct {
 	Official *Signal `json:"official_status_page,omitempty"`
 	// Ours is what our own checks found; its Detail says whether they are
 	// endpoint checks or real calls.
-	Ours        *Signal      `json:"our_checks,omitempty"`
-	Detail      string       `json:"detail,omitempty"`
+	Ours   *Signal `json:"our_checks,omitempty"`
+	Detail string  `json:"detail,omitempty"`
+	// Covers says what the official page reports on, when that is not
+	// exactly the service and Answer has not said it.
+	Covers      string       `json:"covers,omitempty"`
 	Verdict     string       `json:"verdict,omitempty"`
 	CheckedBy   string       `json:"checked_by,omitempty"`
 	Whose       string       `json:"whose,omitempty"`
@@ -264,7 +267,7 @@ func (s *Server) serviceOut(snap *engine.Snapshot, v *engine.Service, asked stri
 
 	out := ServiceOut{
 		Slug: v.Def.Slug, Name: v.Def.Name, Category: string(v.Def.Category), Status: v.Status.Slug(),
-		Answer: r.Answer, Source: r.Source, URL: s.BaseURL + "/status/" + v.Def.Slug, Sample: v.Sample,
+		Answer: r.Answer, Source: r.Source, URL: s.BaseURL + "/status/" + v.Def.Slug, Sample: v.Sample, Covers: r.Covers,
 	}
 
 	// The address asked about a product the official page leaves out: nothing
@@ -290,11 +293,16 @@ func (s *Server) serviceOut(snap *engine.Snapshot, v *engine.Service, asked stri
 		}
 	}
 
+	// Of a service that is coming soon there is no source to name.
+	if !r.ComingSoon {
+		out.CheckedBy = r.CheckedBy
+	}
+
 	if !full {
 		return out
 	}
 
-	out.Detail, out.Verdict, out.CheckedBy, out.Whose = r.Detail, r.Verdict, r.CheckedBy, r.Whose
+	out.Detail, out.Verdict, out.Whose = r.Detail, r.Verdict, r.Whose
 	out.OfficialURL = v.Def.OfficialPage()
 
 	if v.HasO {
@@ -310,8 +318,8 @@ func (s *Server) serviceOut(snap *engine.Snapshot, v *engine.Service, asked stri
 			out.Ours.Detail += " through " + v.MeasuredVia
 		}
 
-		if !v.LastCheck.IsZero() {
-			out.Ours.CheckedAt = ptr(v.LastCheck)
+		if !v.MeasuredAt.IsZero() {
+			out.Ours.CheckedAt = ptr(v.MeasuredAt)
 		}
 	}
 
@@ -404,7 +412,12 @@ func (s *Server) listServices(raw json.RawMessage) toolResult {
 			read = " (" + read + ")"
 		}
 
-		fmt.Fprintf(&b, "- %s (%s): %s%s, %s.%s\n", o.Name, o.Slug, o.Answer, read, o.Source, also)
+		covers := o.Covers
+		if covers != "" {
+			covers = " " + covers
+		}
+
+		fmt.Fprintf(&b, "- %s (%s): %s%s.%s Source: %s.%s\n", o.Name, o.Slug, o.Answer, read, covers, o.CheckedBy, also)
 	}
 
 	verb := "have"
@@ -415,24 +428,34 @@ func (s *Server) listServices(raw json.RawMessage) toolResult {
 	// A long-running regional event is not counted as down: while one is open,
 	// what is said of every service is that none has a wide problem.
 	wide := ""
-	if bad == 0 && slices.ContainsFunc(snap.Services, func(v *engine.Service) bool { return v.LongRunning != nil }) {
+	if bad == 0 && slices.ContainsFunc(snap.Services, func(v *engine.Service) bool {
+		return v.LongRunning != nil && (a.Category == "" || string(v.Def.Category) == a.Category)
+	}) {
 		wide = "wide "
 	}
 
-	head := fmt.Sprintf("%d of the %d services OpenSI Health watches %s a %sproblem right now.", bad, n, verb, wide)
+	// Asked for one category, the count is of that category and says so.
+	under := ""
+	if a.Category != "" {
+		under = " under “" + catalog.Category(a.Category).Plural() + "”"
+	}
+
+	unread := web.UnreadIn(snap, catalog.Category(a.Category))
+
+	head := fmt.Sprintf("%d of the %d services OpenSI Health watches%s %s a %sproblem right now.", bad, n, under, verb, wide)
 
 	switch {
 	case snap.MonitoringDegraded:
 		head = "Our own monitoring is running late, so we can’t tell right now. The official status pages still say what they say."
 	case a.ProblemsOnly && bad == 0:
-		head = "No service OpenSI Health watches has a " + wide + "problem right now."
-		if web.Unread(snap) > 0 {
-			head = "No " + wide + "problem in what we could read."
+		head = "No service OpenSI Health watches" + under + " has a " + wide + "problem right now."
+		if unread > 0 {
+			head = "No " + wide + "problem in what we could read" + under + "."
 		}
 	}
 
-	if n := web.Unread(snap); n > 0 && !snap.MonitoringDegraded {
-		head += fmt.Sprintf(" We couldn’t read %s.", web.Count(n, "status page", "status pages"))
+	if unread > 0 && !snap.MonitoringDegraded {
+		head += fmt.Sprintf(" We couldn’t read %s.", web.Count(unread, "status page", "status pages"))
 	}
 
 	if snap.Sample {
@@ -460,7 +483,11 @@ func (s *Server) getStatus(raw json.RawMessage) toolResult {
 		Service string `json:"service"`
 	}
 
-	if err := args(raw, &a); err != nil || strings.TrimSpace(a.Service) == "" {
+	if err := args(raw, &a); err != nil {
+		return toolError("get_status takes only service, as text: " + err.Error())
+	}
+
+	if strings.TrimSpace(a.Service) == "" {
 		return toolError("get_status needs service, a slug from list_services or a name such as Claude")
 	}
 
@@ -486,7 +513,15 @@ func (s *Server) getStatus(raw json.RawMessage) toolResult {
 		b.WriteString(o.Detail + "\n")
 	}
 
-	b.WriteString("\nWhere this comes from: " + o.Source + ".\n")
+	if o.Covers != "" && !strings.Contains(o.Detail, o.Covers) {
+		b.WriteString(o.Covers + "\n")
+	}
+
+	b.WriteString("\n")
+
+	if o.CheckedBy != "" {
+		b.WriteString("Where this comes from: " + o.CheckedBy + ".\n")
+	}
 
 	if o.Official != nil {
 		line := "Official status page: " + v.Official.Label()
@@ -593,7 +628,7 @@ func (s *Server) getIncidents(raw json.RawMessage) toolResult {
 
 	note := ""
 	if oldest := now.Add(-keptFor); since.Before(oldest) {
-		since, note = oldest, " (the oldest we keep here; older ones are on the incidents page)"
+		since, note = oldest, " (we list 90 days at most)"
 	}
 
 	switch {
@@ -615,16 +650,10 @@ func (s *Server) getIncidents(raw json.RawMessage) toolResult {
 		only = v.Def.Slug
 	}
 
-	list := []IncidentOut{}
-
-	var b strings.Builder
+	var found []*incident.Incident
 
 	for _, inc := range snap.Incidents {
-		if len(list) == a.Limit {
-			break
-		}
-
-		if (only != "" && inc.Service != only) || (!inc.Open() && inc.CountStart().Before(since)) {
+		if (only != "" && inc.Service != only) || (!inc.Open() && inc.StartedAt.Before(since)) {
 			continue
 		}
 
@@ -632,12 +661,26 @@ func (s *Server) getIncidents(raw json.RawMessage) toolResult {
 			continue
 		}
 
+		found = append(found, inc)
+	}
+
+	// In the order of the starts the lines give.
+	slices.SortStableFunc(found, func(a, b *incident.Incident) int { return b.LongSince().Compare(a.LongSince()) })
+
+	list := []IncidentOut{}
+
+	var b strings.Builder
+
+	for _, inc := range found[:min(a.Limit, len(found))] {
 		o := s.incidentOut(snap, inc, now)
 		list = append(list, o)
 
 		state := "ended " + o.ResolvedAtText()
 		if o.Open {
 			state = "ongoing"
+			if inc.Recovering() {
+				state = "recovering"
+			}
 		}
 
 		from := "from the official status page"
@@ -659,17 +702,37 @@ func (s *Server) getIncidents(raw json.RawMessage) toolResult {
 			started, state, from, o.Summary, o.URL)
 	}
 
-	whose := "any service"
-	if only != "" {
-		whose = only
+	whose, watched := "any service", web.FirstRead(snap)
+	if v := snap.Service(only); v != nil {
+		whose, watched = v.Def.Name, v.Since
 	}
 
-	head := fmt.Sprintf("%s of %s since %s%s.", web.Count(len(list), "incident", "incidents"), whose, since.Format("2006-01-02 15:04 UTC"), note)
+	count := web.Count(len(found), "incident", "incidents")
+
+	switch {
+	case len(list) == len(found):
+	case len(list) == 1:
+		count = "The newest of " + count
+	default:
+		count = fmt.Sprintf("The %d newest of %s", len(list), count)
+	}
+
+	head := fmt.Sprintf("%s of %s, open now or first seen since %s%s.", count, whose, since.Format("2006-01-02 15:04 UTC"), note)
 	if len(list) == 0 {
 		head = fmt.Sprintf("No incidents of %s since %s%s.", whose, since.Format("2006-01-02 15:04 UTC"), note)
 
-		if v := snap.Service(only); v != nil && web.Blind(v) {
-			head = web.BlindNote(v)
+		// We cannot speak for a time before our first reading.
+		if watched.After(since) {
+			head = fmt.Sprintf("No incidents of %s since we started watching on %s.", whose, watched.UTC().Format("2006-01-02"))
+		}
+
+		if v := snap.Service(only); v != nil {
+			switch {
+			case web.ComingSoon(v):
+				head = "We can’t tell. " + web.NoSourceWhy(v)
+			case web.Blind(v):
+				head = web.BlindNote(v)
+			}
 		}
 	}
 

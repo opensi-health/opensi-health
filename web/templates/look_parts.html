@@ -32,15 +32,14 @@
      whole row is the link. It says where its status comes from and when that
      was read. */}}
 {{define "row-svc"}}{{with .T}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="row svc">{{template "mark" dict "D" .V.Def "Size" ""}}
-<span class="t"><b>{{.Name}}</b>{{with .V.Open}}<small class="bad {{sk .Current}}">{{or .Detail.OfficialTitle .Current.Label}}</small>{{else}}<small class="what">{{.V.Def.Category.Label}}</small>{{end}}{{if .V.LongRunning}}{{with .Note}}<small>{{.}}</small>{{end}}{{end}}</span>
-<span class="s">{{template "st" .Status}}{{template "look-tags" dict "V" .V "Now" $.Now}}</span>
-<span class="hist">{{if .V.Days}}{{stripSVG .V.Days 30}}{{end}}</span>{{icon "next"}}</a>{{end}}{{end}}
+<span class="t"><b>{{.Name}}</b>{{$t := ""}}{{with .V.Open}}{{$t = .Detail.OfficialTitle}}{{end}}{{if $t}}<small class="bad {{sk .V.Open.Current}}">{{$t}}</small>{{else}}<small class="what">{{.V.Def.KindLabel}}</small>{{end}}{{if .V.LongRunning}}{{with .Note}}<small>{{.}}</small>{{end}}{{end}}</span>
+<span class="s">{{template "st" .Status}}{{template "look-tags" dict "V" .V "Now" $.Now}}</span>{{icon "next"}}</a>{{end}}{{end}}
 
 {{/* Where a status comes from and when it was last read. The stylesheet
      shows the words of a tag, not its letter. "Measured
      by us" is model calls of ours: see measuredByUs. A check that the API
      server answers is not one. */}}
-{{define "look-tags"}}{{$now := .Now}}{{with .V}}<span class="src"><span class="tags">{{if measuredByUs .}}<span class="tag" data-tip="Measured by us"><span aria-hidden="true">M</span><span class="sr">Measured by us</span></span>{{else if apiChecked .}}<span class="tag" data-tip="API checked by us"><span aria-hidden="true">A</span><span class="sr">API checked by us</span></span>{{end}}{{if not (nodata .Official)}}<span class="tag" data-tip="Official status page"><span aria-hidden="true">O</span><span class="sr">Official status page</span></span>{{end}}{{if .Crowd.Peak}}<span class="tag" data-tip="User reports"><span aria-hidden="true">R</span><span class="sr">User reports</span></span>{{end}}</span>{{if not .LastCheck.IsZero}}<span class="nowrap"> · {{ago (readAt .) $now}}</span>{{end}}</span>{{end}}{{end}}
+{{define "look-tags"}}{{$now := .Now}}{{with .V}}<span class="src"><span class="tags">{{if measuredByUs .}}<span class="tag" data-tip="Measured by us"><span aria-hidden="true">M</span><span class="sr">Measured by us</span></span>{{else if apiChecked .}}<span class="tag" data-tip="API checked by us"><span aria-hidden="true">A</span><span class="sr">API checked by us</span></span>{{end}}{{if not (nodata .Official)}}<span class="tag" data-tip="Official status page"><span aria-hidden="true">O</span><span class="sr">Official status page</span></span>{{end}}{{if .Crowd.Peak}}<span class="tag" data-tip="User reports"><span aria-hidden="true">R</span><span class="sr">User reports</span></span>{{end}}{{if and (nodata .Measured) (nodata .Official) (not .Crowd.Peak)}}{{if mutePage .}}Its page gives no status{{else}}No fresh reading{{end}}{{end}}</span>{{if not .LastCheck.IsZero}}&nbsp;· <span class="nowrap">{{ago (readAt .) $now}}</span>{{end}}</span>{{end}}{{end}}
 
 {{/* One service as a small card. . is a tile. */}}
 {{/* A small card says the name, the status and an incident, on every card the
@@ -53,13 +52,13 @@
      .Said is true where the page has already said that times and causes are
      as posted on the official page: a row then shows only what differs, and
      still says it to a screen reader. */}}
-{{define "row-inc"}}{{$l := rowLine .I .Now}}{{$n := leadNote .I}}{{$said := and .Said (eq $l.Label "(as posted)") (eq $n "From the official page")}}<a class="row inc" href="/incidents/{{.I.ID}}">{{if and .Service .D}}{{template "mark" dict "D" .D "Size" ""}}{{else}}{{glyph .I.Severity}}{{end}}
+{{define "row-inc"}}{{$l := rowLine .I .Now}}{{$n := leadNote .I}}{{$said := and .Said (or $l.Seen (eq $l.Label "(as posted)")) (eq $n "From the official page") (not (notPosted .I))}}<a class="row inc" href="/incidents/{{.I.ID}}">{{if and .Service .D}}{{template "mark" dict "D" .D "Size" ""}}{{else}}{{glyph .I.Severity}}{{end}}
 <span class="t">{{if .Service}}<b>{{or .Name .I.ServiceName}}</b>{{else}}{{with .I.OtherLabel}}<b>{{.}}</b>{{end}}{{end}}<span>{{$l.Title}}</span>{{with $l.Posted}}<small>Posted as <span lang="{{$l.Lang}}">{{.}}</span></small>{{end}}</span>
-<span class="end{{if $said}} said{{end}}">{{if .I.Recovering}}<span class="pill plain">Recovering</span>{{else if and .I.Open .I.Detail.LongRunning}}<span class="pill plain">Long-running</span>{{else if .I.Open}}<span class="pill {{sk .I.Current}}">{{glyph .I.Current}}Ongoing</span>{{end}}
-<span class="num">{{if and .Service .D}}{{glyph .I.Severity}} {{end}}{{$l.When}}{{if $l.Label}} <span class="dur-src">{{$l.Label}}</span>{{end}}{{$l.Rest}}</span><span>{{$n}}{{if and .Said (not $l.Label)}}{{with notPosted .I}} · {{.}}{{end}}{{end}}</span></span></a>{{end}}
+<span class="end{{if $said}} said{{end}}">{{if .I.Recovering}}<span class="pill plain">Recovering</span>{{else if and .I.Open .I.Detail.LongRunning}}<span class="pill plain">Long-running</span>{{else if .I.Open}}<span class="pill {{sk .I.Current}}">{{if ne .I.Current .I.Severity}}{{glyph .I.Current}}{{end}}Ongoing</span>{{end}}
+<span class="num">{{if and .Service .D}}{{glyph .I.Severity}} {{end}}{{$l.When}}{{if $l.Label}} <span class="dur-src">{{$l.Label}}</span>{{end}}{{if ne $l.Severity $l.Title}} · {{$l.Severity}}{{end}}{{if not .I.Open}}<span class="sr"> · Resolved</span>{{end}}</span><span>{{$n}}{{if .Said}}{{with notPosted .I}} · {{.}}{{end}}{{end}}</span></span></a>{{end}}
 
 {{/* The wall: one light per service, grouped by category. . is []toolGroup with every tile. */}}
-{{define "wall"}}<div class="wall">{{range .}}<a href="{{.URL}}"><span><span>{{.Name}} <em>{{.Total}}</em></span>{{if .Bad}}<span class="bad">{{.Bad}} with trouble now</span>{{end}}</span>
+{{define "wall"}}<div class="wall">{{range .}}<a href="{{.URL}}"><span><span>{{.Name}} <em>{{.Total}}</em></span>{{if .Bad}}<span class="bad">{{.Bad}} with a problem</span>{{end}}</span>
 <span class="cells" aria-hidden="true">{{range .Tiles}}<i class="{{sk .Status}}" data-tip="{{.Name}}{{if bad .Status}} · {{.Status.Label}}{{end}}"></i>{{end}}</span></a>{{end}}</div>{{end}}
 
 {{/* The search of the header: .ID, .Label. The home page's own is a .combo. */}}
@@ -76,7 +75,7 @@
 {{if .Next}}<a href="{{.Next}}" rel="next" class="btn2">Older →</a>{{else}}<span></span>{{end}}
 </nav>{{end}}{{end}}
 
-{{define "look-badge"}}<div class="badge-is"><span>{{.Def.Slug}}</span><span class="{{sk .Status}}">{{lower .Status.Label}}</span></div>{{end}}
+{{define "look-badge"}}<div class="badge-is"><span>{{badgeLabel .}}</span><span class="{{sk .Status}}">{{lower .Status.Label}}</span></div>{{end}}
 
 {{/* A long-running regional event of the service of a page: said, and in no
      colour of a problem. */}}
@@ -160,7 +159,7 @@
 {{define "look-runs-on"}}{{with .}}{{if .List}}
 <section id="runs-on" class="card pad stack">
 <h2 class="h3">{{.Title}}</h2>
-<ul class="signals">{{range .List}}<li class="used">{{if .Status}}{{glyph (statusOf .Status)}}{{else}}<span></span>{{end}}<div><span>{{.Before}}{{.User}}{{.Verb}}<a href="{{.URL}}" class="end">{{.Name}}</a>{{.After}}</span>{{if .Status}}<span class="sr">, {{.Name}}: {{.StatusLabel}}.</span>{{end}}<span>{{.Words}}{{with .Region}} ({{.}}){{end}}{{with .Note}}. {{.}}{{end}}</span></div></li>{{end}}</ul>
+<ul class="signals">{{range .List}}<li class="used">{{if .Status}}{{glyph (statusOf .Status)}}{{else}}<span></span>{{end}}<div><span>{{.Before}}{{.User}}{{.Verb}}<a href="{{.URL}}" class="end">{{.Name}}</a>{{.After}}</span>{{if .Status}}<span class="sr">, {{.Name}}: {{.StatusLabel}}.</span>{{end}}<span>{{with .Seen}}In {{.}} · {{end}}{{.Words}}{{with .Region}} ({{.}}){{end}}{{with .Note}}. {{.}}{{end}}</span></div></li>{{end}}</ul>
 </section>
 {{end}}{{end}}{{end}}
 
@@ -177,7 +176,7 @@
 {{range $h.Notices}}<p class="notice"><span>{{.Text}} <a href="/waitlist?feature={{.Feature}}">Join the waitlist</a></span></p>
 {{end}}{{if $h.ProSoon}}<p class="notice"><span>Paid plans are coming soon. Steps marked Pro are not open yet. <a href="/waitlist?feature=plan_pro">Join the waitlist</a></span></p>
 {{end}}</section>
-<ol class="rows lined steps">
+{{if $h.Steps}}<ol class="rows lined steps">
 {{range $h.Steps}}<li data-step class="stack">
 <h2 class="line"><span>{{.Num}}. {{.Title}}</span>{{if .Pro}}<span class="pill plain">Pro</span>{{end}}</h2>
 {{range .Text}}<p>{{.}}</p>
@@ -189,7 +188,7 @@
 {{end}}{{with .Links}}<div class="line">{{range .}}<a href="{{.Href}}" class="go wrap-ok">{{.Label}} →</a>{{end}}</div>{{end}}
 </li>
 {{end}}</ol>
-<section class="stack sm">
+{{end}}<section class="stack sm">
 <h2>Next step</h2>
 <div><a data-next href="{{$h.Next.Href}}" class="go wrap-ok">{{$h.Next.Label}} →</a></div>
 <div><a href="{{.D.Path}}" class="go">All {{lower .D.Kind}}</a></div>

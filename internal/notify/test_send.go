@@ -25,9 +25,10 @@ var (
 
 // SendTest sends one test alert to a team's channel now and records the
 // outcome like any alert, so the channel list shows it. One test per channel
-// a minute: the dedupe key holds the minute. A nil error means the endpoint
+// a minute: the dedupe key holds the minute. plan is the team's: an email
+// says when that plan's real alerts come. A nil error means the endpoint
 // accepted it; any other error is the reason, safe to show.
-func (d *Dispatcher) SendTest(ctx context.Context, teamID, channelID uint64) error {
+func (d *Dispatcher) SendTest(ctx context.Context, teamID, channelID uint64, plan account.Plan) error {
 	list, err := d.repo.EnabledChannels(ctx, teamID)
 	if err != nil {
 		return err
@@ -68,7 +69,7 @@ func (d *Dispatcher) SendTest(ctx context.Context, teamID, channelID uint64) err
 		return errors.New(capReached)
 	}
 
-	msg, err := testMessage(d.o.BaseURL, now)
+	msg, err := testMessage(d.o.BaseURL, now, c.Kind == account.ChannelEmail && !account.InstantEmail(plan))
 	if err == nil {
 		err = d.attempt(ctx, c, msg)
 	}
@@ -90,11 +91,15 @@ func (d *Dispatcher) SendTest(ctx context.Context, teamID, channelID uint64) err
 	return nil
 }
 
-// testMessage is the test alert: plainly a test, in each channel's form.
-func testMessage(baseURL string, now time.Time) (Message, error) {
+// testMessage is the test alert: plainly a test, in each channel's form. daily
+// is set for a channel whose real alerts wait for the daily email.
+func testMessage(baseURL string, now time.Time, daily bool) (Message, error) {
 	manage := strings.TrimRight(baseURL, "/") + "/app/channels"
 	subject := "Test alert from OpenSI Health"
 	body := "This is a test. Your alert channel works: real alerts will arrive here the same way."
+	if daily {
+		body = "This is a test. Your alert channel works. On your plan, alerts by email come once a day, in one mail."
+	}
 
 	raw, err := json.Marshal(Payload{Event: EventTest, SentAt: now.UTC()})
 	if err != nil {

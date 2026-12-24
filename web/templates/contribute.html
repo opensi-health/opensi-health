@@ -4,27 +4,27 @@
 <section class="stack">
 {{template "look-crumbs" .Crumbs}}
 <h1>Help us measure more</h1>
-<p class="lead">OpenSI Health is free to read. Every real call we make to a provider costs money, so we measure only the providers we can pay for. You can change that.</p>
+<p class="lead">OpenSI Health is free to read. {{if $d.Calls}}Every real call we make to a provider costs money, so we measure only the providers we can pay for.{{else}}Calling a provider’s models costs money, so we don’t call any yet.{{end}} You can change that.</p>
 {{if $d.Sent}}<p class="notice notice-ok" role="status">Thank you. We have your offer and we will write to you at the address you gave.</p>{{end}}
 </section>
 
-<section class="stack lg">
+<section class="stack xl">
 <div class="stack sm">
 <h2>Give API credits</h2>
 <p class="body">A key or credits for one provider lets us call it on a schedule and publish its real uptime and speed. A few dollars a month covers one provider.</p>
 </div>
 <div class="stack sm">
 <h2>Help with the code</h2>
-<p class="body">The code is on <a href="{{.Repo}}" rel="noopener">GitHub</a>. Source-available: free to self-host for non-commercial use under the <a href="{{licenceURL}}" rel="noopener">PolyForm Noncommercial 1.0.0</a> licence. Commercial use needs a licence: contact <a href="mailto:{{licenceContact}}">{{licenceContact}}</a>. Adding a provider is a YAML change; start with an issue labelled <a href="{{.Repo}}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22" rel="noopener">good first issue</a>, or read <a href="{{.Repo}}/blob/main/CONTRIBUTING.md" rel="noopener">how to contribute</a>. A wrong status or a fix goes in an <a href="{{.Repo}}/issues/new/choose" rel="noopener">issue</a>.</p>
+<p class="body">The code is on <a href="{{.Repo}}" rel="noopener">GitHub</a>. Source-available: free to self-host for non-commercial use under the <a href="{{licenceURL}}" rel="noopener">PolyForm Noncommercial 1.0.0</a> licence. Commercial use needs a licence: contact <a href="mailto:{{licenceContact}}">{{licenceContact}}</a>. Adding a service is a YAML change; start with an issue labelled <a href="{{.Repo}}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22" rel="noopener">good first issue</a>, or read <a href="{{.Repo}}/blob/main/CONTRIBUTING.md" rel="noopener">how to contribute</a>. A wrong status or a fix goes in an <a href="{{.Repo}}/issues/new/choose" rel="noopener">issue</a>.</p>
 </div>
 </section>
 
 {{/* The model APIs this instance does not call, from the snapshot. */}}
 {{with $d.NotCalled}}
-<section id="not-called" class="stack">
+<section id="not-called" class="stack sm">
 <h2>Not yet called by us</h2>
 <p class="body">A key or credits for one of these lets us publish its real uptime and speed.</p>
-<div class="line tight">{{range .}}<a href="/status/{{.Def.Slug}}" class="tab">{{.Def.Name}}</a>{{end}}</div>
+<div class="line tight">{{range .}}<a href="/status/{{.Def.Slug}}" class="tab">{{.Def.CallsName}}</a>{{end}}</div>
 </section>
 {{end}}
 
@@ -33,9 +33,9 @@
 <p class="body">A contribution never changes a status, a ranking or a report. We measure a contributor’s service the same way as every other service, and we publish what we measure.</p>
 </section>
 
-<section id="offer" class="stack">
+<section id="offer" class="stack{{if .ContactEmail}} sm{{end}}">
 <h2>Tell us what you can offer</h2>
-{{if .ContactEmail}}<p class="body">Write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>: which provider, how much and for how long, or what you would like to build. Do not send a key.</p>
+{{if .ContactEmail}}<p class="body">Write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>: which provider, how much and for how long, or what you would like to build. Do not put a key in the email: we will write back to arrange a safe way.</p>
 {{else}}<p class="body">Do not put a key in this form. Tell us what you can offer and we will write to you to arrange the rest.</p>
 <form method="post" action="/contribute/send" class="stack">
 <fieldset>

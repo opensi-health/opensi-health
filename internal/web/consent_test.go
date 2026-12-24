@@ -80,7 +80,7 @@ func TestCookieChoiceShowsOnlyWhenALibraryCanSetACookie(t *testing.T) {
 			h, params := route(w, "/privacy")
 			text := with(t, w, capsNone, h, params)
 
-			if has := strings.Contains(text, "Analytics cookies are set only after you accept"); has != tc.want {
+			if has := strings.Contains(text, "analytics cookies are set only after you accept"); has != tc.want {
 				t.Errorf("/privacy explains the cookie choice = %v, want %v", has, tc.want)
 			}
 		})

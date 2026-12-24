@@ -52,7 +52,7 @@
 <div id="live"{{template "live" .}}>
 {{range $d.Groups}}
 <section id="cat-{{.Cat}}" class="group" aria-labelledby="cat-{{.Cat}}-h">
-<div class="between"><h2 id="cat-{{.Cat}}-h">{{.Name}}</h2><span class="small" data-count>{{count .Total "service" "services"}}{{if .Bad}}, {{.Bad}} with trouble now{{end}}</span></div>
+<div class="between"><h2 id="cat-{{.Cat}}-h">{{.Name}}</h2><span class="small" data-count>{{count .Total "service" "services"}}{{if .Bad}}, {{.Bad}} with a problem{{end}}</span></div>
 <ul class="rows lined view">
 {{range .Tiles}}<li data-n="{{lower (print .Name " " .V.Def.Name " " .V.Def.Product " " .V.Def.Slug)}}{{range .V.Def.Also}} {{lower .Name}}{{end}}"{{if bad .Status}} data-bad{{end}}>{{template "row-svc" dict "T" . "Now" $.Now}}</li>
 {{end}}</ul>
@@ -79,7 +79,8 @@
 </div>
 
 <section id="suggest" class="card pad">
-<h2>Missing a tool you rely on?</h2>
+<h2>Missing a service you rely on?</h2>
+<p class="fine">Tell us which one. We keep a list of what people ask for.</p>
 {{if $d.Suggested}}
 <span class="pill ok" role="status">Thanks, we’ve got it</span>
 {{else}}
@@ -91,12 +92,11 @@
 <button type="submit" class="btn">Suggest a service</button>
 </form>
 {{end}}
-<p class="fine">Tell us which one. We keep a list of what people ask for.</p>
 </section>
 {{with $d.Checks}}
 {{/* Folded on the whole directory, where it is one link per service. */}}
 <details id="down-checks" class="folded"{{if $d.Cat}} open{{end}}>
-<summary><h2 class="h3">Is it down?</h2><span class="small">{{len .}} quick checks</span>{{icon "down"}}</summary>
+<summary><h2 class="h3">Is it down?</h2>{{icon "down"}}</summary>
 <div class="line tight">
 {{range .}}<a href="{{.URL}}" class="tab">{{.Name}}</a>{{end}}
 </div>

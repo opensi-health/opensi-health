@@ -12,7 +12,7 @@
   uses: anthropic
   kind: model-provider
   strength: part
-  part: 'design system agent'
+  part: 'its design system agent'
   source: 'https://claude.com/customers/bolt'
   said_by: upstream
   checked: '2026-12-22'
@@ -101,7 +101,7 @@
   kind: hosting
   strength: part
   part: 'Deepgram Dedicated'
-  region: 'customer-chosen'
+  region: 'the region the customer picks'
   source: 'https://deepgram.com/dedicated'
   said_by: service
   checked: '2026-12-22'
@@ -142,7 +142,7 @@
   uses: aws
   kind: hosting
   strength: part
-  part: 'control plane'
+  part: 'its control plane'
   region: 'us-east-1 at the time; now several AWS regions'
   seen_in: '2025-10-20'
   source: 'https://www.runpod.io/blog/building-for-resilience-runpods-response-to-the-aws-us-east-1-outage'
@@ -195,7 +195,7 @@
   kind: hosting
   strength: part
   part: 'most of github.com'
-  region: 'Central US, a second region started'
+  region: 'Central US; a second region has started'
   source: 'https://blog.github.com/news-insights/company-news/github-availability-report-november-2026/'
   said_by: service
   dated: '2026-12-09'
@@ -271,7 +271,7 @@
   uses: cloudflare
   kind: hosting
   strength: part
-  part: 'proxy'
+  part: 'its proxy'
   source: 'https://docs.helicone.ai/references/availability'
   said_by: service
   checked: '2026-12-22'
@@ -282,7 +282,7 @@
   uses: cloudflare
   kind: hosting
   strength: part
-  part: 'request edge'
+  part: 'taking in requests close to the user'
   source: 'https://openrouter.ai/docs/guides/best-practices/latency-and-performance'
   said_by: service
   checked: '2026-12-22'
@@ -293,7 +293,7 @@
   uses: cloudflare
   kind: cdn
   strength: part
-  part: 'edge protection'
+  part: 'protection against attacks'
   source: 'https://supabase.com/docs/guides/security'
   said_by: service
   dated: '2026-11-02'
@@ -348,12 +348,12 @@
   uses: google-cloud
   kind: hosting
   strength: part
-  part: 'cloud hosting'
+  part: 'its cloud hosting'
   region: 'USA, Netherlands or Australia'
   source: 'https://trust.langchain.com/subprocessors'
   said_by: service
   checked: '2026-12-22'
-  note: 'LangSmith is a LangChain product; the quoted sentence speaks of LangChain.'
+  note: 'From LangChain’s list of subprocessors. LangSmith is a LangChain product.'
   quote: 'GCP is LangChain''s Cloud hosting provider and provides LLM inference for AI-powered features for applicable features and plans.'
 
 - service: pinecone
@@ -392,7 +392,7 @@
   uses: microsoft-365
   kind: other
   strength: part
-  part: 'Microsoft 365 connector and Claude for Outlook'
+  part: 'the Microsoft 365 connector and Claude for Outlook'
   seen_in: '2026-11-12'
   source: 'https://status.claude.com/incidents/sqn3fg1l96dl'
   said_by: service
@@ -405,12 +405,13 @@
   uses: openai
   kind: model-provider
   strength: part
-  part: 'OpenAI models in Grok Build, formerly Cursor'
+  part: 'OpenAI models'
   source: 'https://openai.com/index/our-decision-on-cursor-following-its-acquisition-by-spacex/'
   said_by: upstream
   dated: '2026-12-02'
   checked: '2026-12-22'
   can: true
+  note: 'OpenAI calls the product Grok Build (formerly Cursor).'
   quote: 'We''ve reached a new agreement with SpaceX that keeps OpenAI models available in Grok Build (formerly Cursor)'
 
 - service: github-copilot

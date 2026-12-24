@@ -19,7 +19,7 @@ func TestAGapInOurReadingsIsNotAnHourWithoutAProblem(t *testing.T) {
 		hours := problemHours(incs, 7, now)
 		unread(hours, gaps, now)
 
-		c := hourChart(hours)
+		c := hourChart(hours, time.Time{})
 		c.since(now.Add(-72*time.Hour), now)
 
 		return c
@@ -28,7 +28,7 @@ func TestAGapInOurReadingsIsNotAnHourWithoutAProblem(t *testing.T) {
 	// bar 23 is the hour of 12:00.
 	c := chart(nil, incident.Period{From: at(7, 4), To: at(8, 19)})
 
-	if c.Any || c.Quiet != "No problem recorded" || c.NoData != "We have no reading for 1 h 15 min of this time." {
+	if c.Any || c.Quiet != "No problem recorded" || c.NoData != "We have no reading for 1 h 15 min of these 24 hours." {
 		t.Errorf("headline %q, note %q", c.Quiet, c.NoData)
 	}
 
@@ -52,7 +52,7 @@ func TestAGapInOurReadingsIsNotAnHourWithoutAProblem(t *testing.T) {
 	inc := &incident.Incident{ServiceID: 7, Severity: status.Major, StartedAt: at(7, 0), ResolvedAt: at(7, 30)}
 
 	c = chart([]*incident.Incident{inc}, incident.Period{From: at(7, 10), To: at(7, 50)})
-	if !c.Any || c.Bars[18].Tip != "07:00 UTC · 30 min with a problem" || c.NoData == "" {
+	if !c.Any || c.Bars[18].Tip != "07:00 UTC · 30 min with an incident open" || c.NoData != "We have no reading for 40 min of these 24 hours. An incident open before and after that gap is counted through it." {
 		t.Errorf("an incident beside a gap: bar %+v, note %q", c.Bars[18], c.NoData)
 	}
 
@@ -61,11 +61,11 @@ func TestAGapInOurReadingsIsNotAnHourWithoutAProblem(t *testing.T) {
 	unwatched(hours, at(3, 30))
 	unread(hours, []incident.Period{{From: at(9, 0), To: at(10, 0)}}, now)
 
-	c = hourChart(hours)
+	c = hourChart(hours, at(3, 30))
 	c.since(at(3, 30), now)
 
 	if c.Quiet != "No problem recorded since we started watching at 03:30 UTC" ||
-		!strings.HasPrefix(c.NoData, "No data before 24 Dec 03:00 UTC. We have no reading for 1 h") {
+		!strings.HasPrefix(c.NoData, "No data before 24 Dec 03:30 UTC. We have no reading for 1 h") {
 		t.Errorf("a new service: headline %q, note %q", c.Quiet, c.NoData)
 	}
 }

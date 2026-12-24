@@ -71,7 +71,7 @@ func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
 		}
 	}
 
-	if !strings.Contains(body, "Is OpenAI API failing right now?") && !strings.Contains(body, "Is OpenAI failing right now?") {
+	if !strings.Contains(body, "Is the OpenAI API failing right now?") && !strings.Contains(body, "Is OpenAI failing right now?") {
 		t.Error("the page does not give the live answer under its own heading")
 	}
 
@@ -80,6 +80,11 @@ func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
 
 	if !strings.Contains(anthropic, `<td class="num code-c">529 `) || !strings.Contains(anthropic, "What does Anthropic error 529 mean?") {
 		t.Error("the Anthropic page does not explain 529")
+	}
+
+	// Anthropic's page lists no 503, so the question does not name it.
+	if strings.Contains(anthropic, "error 500 or 503") || !strings.Contains(anthropic, "What does Anthropic error 500 mean?") {
+		t.Error("the Anthropic page asks about a code it does not answer for")
 	}
 
 	for slug, own := range ownErrors {
@@ -98,6 +103,11 @@ func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
 
 	if !strings.Contains(generic, "Whose side") || !strings.Contains(generic, "a rate limit passes after waiting") || strings.Contains(generic, "403, 404 or 429") {
 		t.Error("the standard codes do not say whose side they are on, with 429 apart")
+	}
+
+	// A row with nothing to say has no label over a lone dash.
+	if strings.Contains(anthropic, `data-l="What to do"></td>`) || strings.Contains(anthropic, ">—</td>") || !strings.Contains(anthropic, `<td class="wide"></td>`) {
+		t.Error("an empty cell of the table has a label or a dash")
 	}
 
 	// A row with no suggestion of ours does not say the provider has none.

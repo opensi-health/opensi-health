@@ -72,10 +72,12 @@ func (w *Web) llmsAPI(b *strings.Builder, keys bool) {
 		b.WriteString("\n" + s.Client + " (" + s.Where + "):\n\n```" + lang + "\n" + s.Snippet + "\n```\n")
 	}
 
-	b.WriteString("\nPro: /api/v1/services/{slug}, /api/v1/monitors/{id}/metrics, /api/v1/incidents and /api/v1/drift/{monitor_id} need an API key, which is part of the Pro plan and higher.")
+	b.WriteString("\nPro: /api/v1/services/{slug}, /api/v1/monitors/{id}/metrics, /api/v1/incidents and /api/v1/drift/{monitor_id} need an API key.")
 
 	if !keys {
-		b.WriteString(" They are not open yet: no API key can be created today.")
+		b.WriteString(" They will come with Pro and are not open yet: no API key can be created today.")
+	} else {
+		b.WriteString(" Keys are part of the Pro plan and higher.")
 	}
 
 	b.WriteString("\n\n- [API reference](" + w.BaseURL + "/docs/api): every endpoint, its limits and its access\n\n")

@@ -83,20 +83,20 @@ func waitlistMail(to string, f Feature, link string) Message {
 func newsletterConfirmMail(to, link string) Message {
 	return Message{
 		To:      to,
-		Subject: "Confirm your OpenSI Health weekly digest",
-		Text: "Confirm that you want the weekly digest of Super Intelligence service reliability:\n\n" + link +
+		Subject: "Confirm your OpenSI Health weekly email",
+		Text: "Confirm that you want the weekly email about Super Intelligence service reliability:\n\n" + link +
 			"\n\n" + weeklyLive + " Every one has an unsubscribe link." +
 			"\n\nIf you did not ask for it, ignore this email and you will hear nothing more.\n",
 		HTML: mailtpl.Part(mailtpl.Email{
-			Preheader: "Confirm to start the weekly digest of Super Intelligence service reliability.",
-			Heading:   "Confirm your weekly digest",
+			Preheader: "Confirm to start the weekly email about Super Intelligence service reliability.",
+			Heading:   "Confirm your weekly email",
 			Lead: []string{
-				"Confirm that you want the weekly digest of Super Intelligence service reliability.",
+				"Confirm that you want the weekly email about Super Intelligence service reliability.",
 				weeklyLive + " Every one has an unsubscribe link.",
 			},
 			Button: mailtpl.Link{Label: "Confirm my address", URL: link},
 			Note:   "If you did not ask for it, ignore this email and you will hear nothing more.",
-			Why:    "You got this email because this address was entered for the weekly digest on OpenSI Health.",
+			Why:    "You got this email because this address was entered for the weekly email on OpenSI Health.",
 		}),
 	}
 }
@@ -146,7 +146,10 @@ func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
 		}
 	}
 
-	if f.Services > 0 {
+	switch {
+	case f.Only != nil:
+		e.Sections = append(e.Sections, mailtpl.Section{Title: "Uptime over the week", Lines: []string{f.Only.line(f.Days)}})
+	case f.Services > 0:
 		s := mailtpl.Section{Title: "Uptime over the week", Lines: []string{uptimeNote(f)}}
 
 		if f.Lowest != nil && f.Highest != nil {

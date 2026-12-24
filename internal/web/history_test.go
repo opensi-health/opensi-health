@@ -91,7 +91,10 @@ func TestStatusDaysAreTheWorstIncidentOfEachDay(t *testing.T) {
 	}
 
 	// With nothing held before today there is one bar: today's.
-	if one := statusDays(v, nil, time.Time{}, now); len(one) != 1 || !one[0].Date.Equal(day(7)) || one[0].Status != status.Operational {
+	quiet := *v
+	quiet.Status = status.Operational
+
+	if one := statusDays(&quiet, nil, time.Time{}, now); len(one) != 1 || !one[0].Date.Equal(day(7)) || one[0].Status != status.Operational {
 		t.Errorf("with no first day: %+v, want one operational bar for today", one)
 	}
 

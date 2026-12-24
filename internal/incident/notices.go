@@ -641,8 +641,14 @@ func (m *Manager) gone(set *noticeSet, t *state, o Observation, others bool, pt 
 	if !known {
 		if inc.Detail.RecoveringSince.IsZero() {
 			inc.Detail.RecoveringSince = t.okSince
+
+			line := noLongerBad
+			if inc.Listed() || others {
+				line = noLongerListed
+			}
+
 			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
-				At: now, Text: "The official status page no longer lists this incident as open.", Tone: ToneInfo,
+				At: now, Text: line, Tone: ToneInfo,
 			})
 			inc.Summary = Summarise(inc, now)
 			events = append(events, Event{Kind: Noted, At: now, Incident: clone(inc)})
@@ -689,9 +695,12 @@ func (m *Manager) gone(set *noticeSet, t *state, o Observation, others bool, pt 
 	}
 	inc.Detail.StillBad = inc.Detail.StillBy != ""
 
-	text := "Resolved: the official status page has not listed it as open for " + Human(ResolveAfter) + ". The end is our own reading."
-	if known {
+	text := goneLine + endTaken(inc, now, "when it was first gone")
+	switch {
+	case known:
 		text = "Resolved: the official status page gives " + inc.ResolvedAt.Format("15:04") + " UTC as the end."
+	case !inc.Listed() && !others:
+		text = closedText(inc, now)
 	}
 
 	if inc.HasDuration() {

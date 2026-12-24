@@ -242,6 +242,10 @@ func SuccessHover(inc *incident.Incident) string {
 
 	h := hover{Y: make([][]float64, 1), Value: make([][]string, 1), Name: []string{"success"}, Colour: []string{lineA}}
 
+	if inc.ServerCheck() {
+		h.Name[0] = "answered"
+	}
+
 	for _, p := range s {
 		h.X = append(h.X, round(p.At.Sub(t0).Seconds()/span.Seconds()))
 		h.Y[0] = append(h.Y[0], round((179-p.Success*177)/180))

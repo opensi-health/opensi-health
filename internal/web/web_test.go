@@ -287,7 +287,7 @@ func TestEveryPublicPageRenders(t *testing.T) {
 		{"tools", w.tools, nil, "", []string{"Every Super Intelligence service we track, on one live board", "Cursor", "Suggest a service", "Measured by us"}},
 		{"tools category", w.tools, map[string]string{"category": "gateway"}, "", []string{"Gateways: live status", "OpenRouter"}},
 		{"incidents", w.incidents, nil, "", []string{"Incidents we recorded", "Anthropic"}},
-		{"incident", w.incident, map[string]string{"id": jsonNumber(inc.ID)}, "", []string{"Timeline", "Success rate during the incident", "Incident opened after 2 bad windows in a row", "Copy link to this incident", "data-chart="}},
+		{"incident", w.incident, map[string]string{"id": jsonNumber(inc.ID)}, "", []string{"Timeline", "Success rate during the incident", "Incident opened: our checks showed a problem on 2 readings in a row", "Copy link to this incident", "data-chart="}},
 		{"compare", w.compare, map[string]string{"a": "openai", "b": "anthropic"}, "", []string{"OpenAI vs Anthropic", "Uptime · 24 hours"}},
 		{"fastest", w.fastest, nil, "", []string{"Fastest LLM API right now", "Ranking from Mumbai"}},
 		{"drift", w.drift, nil, "", []string{"Did your model quietly change?", "88.4", "−4.1"}},

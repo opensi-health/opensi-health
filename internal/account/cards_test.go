@@ -66,7 +66,7 @@ func TestPlanCardsStateTheLimitsInForce(t *testing.T) {
 				slack = slack || k == ChannelSlack
 			}
 
-			if got := has("Slack, Discord and webhook alerts"); got != slack {
+			if got := has("Slack, Discord, Google Chat and webhook alerts"); got != slack {
 				t.Errorf("%s card: Slack listed=%v, in the plan=%v", p, got, slack)
 			}
 
@@ -209,7 +209,7 @@ func TestDashboardStatesProbesAndAPICallsAsThePlanHoldsThem(t *testing.T) {
 		page := strings.Join(strings.Fields(plain.ReplaceAllString(r.pages(cookie, "/app/checks", "/app/keys"), " ")), " ")
 
 		// Private probes: a number with its noun, or nothing on a plan with none.
-		probes := "Your plan includes " + quantity(l.PrivateProbes, "private probe", "private probes") + "."
+		probes := "Your plan includes " + quantity(l.PrivateProbes, "check", "checks") + "."
 		if got, want := strings.Contains(page, probes), l.PrivateProbes != 0; got != want {
 			t.Errorf("%s: %q shown=%v, want %v", p, probes, got, want)
 		}
@@ -224,12 +224,12 @@ func TestDashboardStatesProbesAndAPICallsAsThePlanHoldsThem(t *testing.T) {
 			quota = thousands(l.APICallsPerMonth)
 		}
 
-		usage := "Used 0 of " + quota + " calls this month."
+		usage := "Calls this month 0 of " + quota + " "
 		if got, want := strings.Contains(page, usage), l.APICallsPerMonth != 0; got != want {
 			t.Errorf("%s: %q shown=%v, want %v", p, usage, got, want)
 		}
 
-		if strings.Contains(page, "Used 0 of 0 calls") || regexp.MustCompile(`of \d{5,} calls`).MatchString(page) {
+		if strings.Contains(page, "this month 0 of 0 ") || regexp.MustCompile(`this month 0 of \d{5,}`).MatchString(page) {
 			t.Errorf("%s: the API usage line is wrong or ungrouped", p)
 		}
 	}

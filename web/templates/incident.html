@@ -7,26 +7,28 @@
 <div id="live" class="stack xl"{{template "live" .}}>
 <section class="stack">
 <div class="line">
-<span class="pill {{sk $i.Severity}}">{{glyph $i.Severity}}{{$i.SeverityWord}}</span>
-{{if $i.Recovering}}<span class="pill plain">Recovering</span>{{else if and $i.Open $i.Detail.LongRunning}}<span class="pill plain">Long-running</span>{{else if $i.Open}}<span class="pill {{sk $i.Current}}">{{glyph $i.Current}}Ongoing</span>{{else}}<span class="pill ok">{{glyph (statusOf "operational")}}Resolved</span>{{end}}
+{{/* A title that is the severity itself is not said again over it. */}}
+{{$same := eq $i.SeverityWord $d.Title}}{{if not $same}}<span class="pill {{sk $i.Severity}}">{{glyph $i.Severity}}{{$i.SeverityWord}}</span>{{end}}
+{{if $i.Recovering}}<span class="pill plain">Recovering</span>{{else if and $i.Open $i.Detail.LongRunning}}<span class="pill plain">Long-running</span>{{else if $i.Open}}<span class="pill {{sk $i.Current}}">{{if or $same (ne $i.Current $i.Severity)}}{{glyph $i.Current}}{{end}}Ongoing</span>{{else}}<span class="pill ok">{{glyph (statusOf "operational")}}Resolved</span>{{end}}
 {{if $i.Detail.Sample}}<span class="pill plain">Sample data</span>{{end}}
 </div>
 <h1>{{$d.Title}}</h1>
-<p class="lead">{{summary $i $.Now}}</p>
-<p class="small">{{if $d.Official}}{{$d.Name}} · Super Intelligence incident · {{$d.LeadNote}}{{else}}Super Intelligence incident{{end}} · {{$d.Started}}{{if not $i.Open}} · resolved {{stamp $i.ResolvedAt}}{{end}}</p>
+<p class="lead">{{summary $i $.Now}}{{if $d.Server}} {{$d.ReachNote}}{{end}}</p>
+{{with $d.V}}{{if .Def.OfficialPage}}<p><a href="{{.Def.OfficialPage}}" rel="noopener nofollow" class="go wraps">The official {{.Def.OfficialOwner}} status page →</a></p>{{end}}{{end}}
+<p class="small">{{$d.Name}} · {{if $d.Official}}{{$d.LeadNote}}{{else if $d.Server}}Found by our own checks{{else}}Measured by us{{end}} · {{$d.Started}}{{if not $i.Open}} · resolved {{stamp $i.ResolvedAt}}{{end}}</p>
 </section>
 
 {{/* A figure is shown only when there is one: no dash, and no zero that was never counted. */}}
 <dl class="facts">
 {{if $d.Lead}}<div><dt>Detected before the official page</dt><dd>{{$d.Lead}} min</dd></div>{{else if $d.Official}}{{with $d.Parts}}<div><dt>Affected</dt><dd>{{.}}</dd></div>{{end}}{{else}}<div><dt>Official status page</dt><dd>{{$d.LeadNote}}</dd></div>{{end}}
-{{if $d.Duration}}<div><dt>Duration{{if $i.Open}} so far{{end}}</dt><dd>{{$d.Duration}}{{if $d.FromVendor}}<small>since the provider’s start time</small>{{else if $i.AsPosted}}<small>Duration runs from when the provider posted the incident to when they marked it resolved.</small>{{else if $i.StartIsOurs}}<small>The duration runs from our own first reading of it.</small>{{end}}{{if eq $i.Detail.DurationSource "read"}}<small>The end is our own reading.</small>{{end}}{{if $i.Detail.Periods}}<small>The time it was closed is not counted.</small>{{end}}</dd></div>{{end}}
-{{if $d.HasSuccess}}<div><dt>Lowest success rate</dt><dd>{{$d.MinSuccess}}</dd></div>{{end}}
+{{if $d.Duration}}<div><dt>Duration{{if and $i.Open (not $i.Recovering)}} so far{{end}}</dt><dd>{{$d.Duration}}{{if $d.FromVendor}}<small>since the provider’s start time</small>{{else if $i.AsPosted}}<small>Duration runs from when the provider posted the incident to when they marked it resolved.</small>{{end}}{{if $i.Detail.Periods}}<small>The time it was closed is not counted.</small>{{end}}</dd></div>{{end}}
+{{if $d.HasSuccess}}<div><dt>{{if $d.Server}}Fewest checks answered{{else}}Lowest success rate{{end}}</dt><dd>{{$d.MinSuccess}}</dd></div>{{end}}
 {{if $d.PeakReports}}<div><dt>User reports at peak</dt><dd>{{$d.PeakReports}}</dd></div>{{end}}
 </dl>
 
 {{if $d.Chart.Has}}
 <section class="stack">
-<h2>Success rate during the incident</h2>
+<h2>{{if $d.Server}}Checks answered{{else}}Success rate{{end}} during the incident</h2>
 <div>
 <div class="plot">
 <div class="y"><span>100%</span><span>50%</span><span>0%</span></div>
@@ -49,7 +51,7 @@
 <div class="pad"><ol class="tl">
 {{range $i.Detail.Timeline}}<li>{{if eq .Tone "bad"}}{{glyph $i.Severity}}{{else if eq .Tone "ok"}}{{glyph (statusOf "operational")}}{{else}}<span class="tone {{if eq .Tone "info"}}info{{end}}"></span>{{end}}
 <time datetime="{{iso .At}}">{{if $d.MultiDay}}{{stamp .At}}{{else}}{{clock .At}}{{end}}</time>
-<p>{{with vendorSaid .Text}}{{.Before}} {{template "vendor-quote" .Quote}}{{else}}{{.Text}}{{end}}</p></li>
+<p>{{with vendorSaid (openedText $i .Text)}}{{.Before}} {{template "vendor-quote" .Quote}}{{else}}{{openedText $i .Text}}{{end}}</p></li>
 {{end}}</ol></div>
 </section>
 </div>
@@ -58,10 +60,10 @@
 {{/* Alerts are coming soon: the address is taken here, for the service this
      incident is about. */}}
 {{if not ($.Can "alerts")}}{{if $d.V}}{{template "look-service-alerts" dict "V" $d.V "Source" $d.Path}}{{else}}{{template "look-alerts-bar" $d.Path}}{{end}}{{end}}
-<div class="card pad stack">
+<div class="card pad stack side-acts">
+{{if $.Can "alerts"}}<a href="{{.AlertsHref}}" class="btn full">Get an alert next time</a>{{end}}
 <button type="button" class="btn2 full" data-copy="{{$d.Share}}" data-done="Link copied" data-event="incident_link_shared">Copy link to this incident</button>
 <a href="/status/{{$i.Service}}" class="btn2 full">{{or $d.Name $i.ServiceName}} status</a>
-{{if $.Can "alerts"}}<a href="{{.AlertsHref}}" class="go">Get an alert next time →</a>{{end}}
 </div>
 <noscript><p class="small">Link to this incident: <span class="mono">{{$d.Share}}</span></p></noscript>
 </aside>

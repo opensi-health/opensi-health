@@ -1,6 +1,7 @@
 package incident
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -19,10 +20,27 @@ const (
 	stampFormat = "2 Jan 2006, 15:04 UTC"
 )
 
+// What the page showed at our first reading: an incident it lists, or no more
+// than a problem.
+const (
+	alreadyListed   = "The official status page already listed an incident when we started watching"
+	alreadyReported = "The official status page already reported a problem when we started watching"
+)
+
+// What it shows at the first reading without the problem.
+const (
+	noLongerListed = "The official status page no longer lists this incident as open."
+	noLongerBad    = "The official status page reports no problem any more."
+)
+
 // alreadyLines are the first timeline lines of an incident that was already
 // open when we started watching.
 func alreadyLines(inc *Incident) []Entry {
-	text := "The official status page already listed an incident when we started watching"
+	text := alreadyReported
+	if inc.Listed() {
+		text = alreadyListed
+	}
+
 	if inc.Detail.OfficialTitle != "" {
 		text += ": “" + inc.Detail.OfficialTitle + "”"
 	}
@@ -54,7 +72,7 @@ func MarkAlreadyOpen(inc *Incident, vendorStarted, now time.Time) {
 		switch {
 		case i == 0 && strings.HasPrefix(e.Text, officialFirstLine), strings.HasPrefix(e.Text, openedLine):
 			continue
-		case strings.HasPrefix(e.Text, resolvedLine):
+		case strings.HasPrefix(e.Text, calmLine), strings.HasPrefix(e.Text, quietLine):
 			e.Text = resolvedText(inc, now)
 		}
 
@@ -65,13 +83,160 @@ func MarkAlreadyOpen(inc *Incident, vendorStarted, now time.Time) {
 	inc.Summary = Summarise(inc, now)
 }
 
-// resolvedLine starts the timeline line that closes an incident.
-const resolvedLine = "Resolved after 10 calm minutes."
+// quietLine and measuredLine say how an incident closed, one read from the
+// provider's page and one we measured. calmLine is what texts stored before
+// them have.
+var (
+	quietLine    = "Resolved: the official status page has shown no problem for " + Human(ResolveAfter) + "."
+	measuredLine = "Closed: our checks have found no problem for " + Human(ResolveAfter) + "."
+	goneLine     = "Resolved: the official status page has not listed it as open for " + Human(ResolveAfter) + "."
+)
 
-func resolvedText(inc *Incident, now time.Time) string {
+const (
+	calmLine = "Resolved after 10 calm minutes."
+	ownEnd   = " The end is our own reading."
+)
+
+// resolvedText is the timeline line, written at the time at, that closes an
+// incident once nothing was wrong for ResolveAfter. The incident ended when
+// that time began, so the line says which of the two is its end.
+func resolvedText(inc *Incident, at time.Time) string {
 	if !inc.HasDuration() {
-		return resolvedLine
+		return closedText(inc, at)
 	}
 
-	return resolvedLine + " Total " + inc.DurationText(now) + "."
+	return closedText(inc, at) + " Total " + inc.DurationText(at) + "."
+}
+
+func closedText(inc *Incident, at time.Time) string {
+	switch {
+	case !inc.FromOfficial():
+		return measuredLine
+	case inc.Detail.DurationSource == DurationRead:
+		return quietLine + endTaken(inc, at, "our first reading with no problem")
+	}
+
+	return quietLine
+}
+
+// endTaken says which time is the end of an incident whose page gave none.
+func endTaken(inc *Incident, at time.Time, what string) string {
+	end, layout := inc.ResolvedAt.UTC(), "15:04 UTC"
+	if end.Format(dayFormat) != at.UTC().Format(dayFormat) {
+		layout = stampFormat
+	}
+
+	return " We take " + end.Format(layout) + ", " + what + ", as the end."
+}
+
+// reclose puts right the closing line of a stored incident, and reports
+// whether it changed one: "10 calm minutes", and an end that is "our own
+// reading" without the time of it. A line that closed an earlier stretch of
+// an incident opened again since is not given the end of the last one.
+func reclose(inc *Incident) bool {
+	if inc.Open() {
+		return false
+	}
+
+	changed := false
+	lines := slices.Clone(inc.Detail.Timeline)
+
+	for i, e := range lines {
+		text := e.Text
+
+		switch {
+		case strings.HasPrefix(text, calmLine) && e.At.Before(inc.Detail.ReopenedAt) && inc.FromOfficial():
+			text = quietLine + totalOf(text)
+		case strings.HasPrefix(text, calmLine):
+			text = closedText(inc, e.At) + totalOf(text)
+		case strings.HasPrefix(text, goneLine+ownEnd) && !e.At.Before(inc.Detail.ReopenedAt):
+			text = goneLine + endTaken(inc, e.At, "when it was first gone") + totalOf(text)
+		default:
+			continue
+		}
+
+		lines[i].Text, changed = text, true
+	}
+
+	inc.Detail.Timeline = lines
+
+	return changed
+}
+
+// unlist puts right the stored lines that say of an incident the page never
+// listed as one (Listed) that it did, and reports whether it changed one.
+func unlist(inc *Incident) bool {
+	if !inc.FromOfficial() || inc.Listed() || inc.Detail.StillBad {
+		return false
+	}
+
+	changed := false
+	lines := slices.Clone(inc.Detail.Timeline)
+
+	for i, e := range lines {
+		text := e.Text
+
+		switch {
+		case strings.HasPrefix(text, alreadyListed):
+			text = alreadyReported + strings.TrimPrefix(text, alreadyListed)
+		case text == noLongerListed:
+			text = noLongerBad
+		case strings.HasPrefix(text, goneLine) && !inc.Open():
+			text = closedText(inc, e.At) + totalOf(text)
+		default:
+			continue
+		}
+
+		lines[i].Text, changed = text, true
+	}
+
+	inc.Detail.Timeline = lines
+
+	return changed
+}
+
+// retotal gives the stored texts of a closed incident the length its page
+// shows, and reports whether it changed one: they were written when seconds
+// that no page shows were counted.
+func retotal(inc *Incident) bool {
+	if inc.Open() || !inc.HasDuration() {
+		return false
+	}
+
+	long, changed := inc.DurationText(inc.ResolvedAt), false
+
+	// A measured incident's summary is kept as it was written.
+	const lasted = "he incident lasted "
+	if i := strings.Index(inc.Summary, lasted); i >= 0 {
+		head, rest := inc.Summary[:i+len(lasted)], inc.Summary[i+len(lasted):]
+		if old, tail, ok := strings.Cut(rest, "."); ok && old != long {
+			inc.Summary, changed = head+long+"."+tail, true
+		}
+	}
+
+	// The last closing line: one before it closed an earlier period.
+	for i, e := range slices.Backward(inc.Detail.Timeline) {
+		total := totalOf(e.Text)
+		if total == "" || !strings.HasPrefix(e.Text, "Resolved") && !strings.HasPrefix(e.Text, measuredLine) {
+			continue
+		}
+
+		if want := " Total " + long + "."; total != want {
+			inc.Detail.Timeline = slices.Clone(inc.Detail.Timeline)
+			inc.Detail.Timeline[i].Text, changed = strings.TrimSuffix(e.Text, total)+want, true
+		}
+
+		break
+	}
+
+	return changed
+}
+
+// totalOf is the " Total 25 min." that ends a closing line, or "".
+func totalOf(line string) string {
+	if i := strings.Index(line, " Total "); i >= 0 {
+		return line[i:]
+	}
+
+	return ""
 }

@@ -699,8 +699,8 @@
 
     /* search */
     (function () {
-      var id = 'o3d-q' + Math.random().toString(36).slice(2, 7), lab = el('label', 'o3d-sr', 'Search a service'), q = el('input'), ul = el('ul', 'combo-list'), at = -1, got = [];
-      lab.htmlFor = q.id = id; ul.id = id + 'l'; q.type = 'search'; q.placeholder = 'Search a service'; q.autocomplete = 'off'; q.spellcheck = false;
+      var id = 'o3d-q' + Math.random().toString(36).slice(2, 7), lab = el('label', 'o3d-sr', 'Find a service'), q = el('input'), ul = el('ul', 'combo-list'), at = -1, got = [];
+      lab.htmlFor = q.id = id; ul.id = id + 'l'; q.type = 'search'; q.placeholder = 'Find a service'; q.autocomplete = 'off'; q.spellcheck = false;
       q.setAttribute('role', 'combobox'); q.setAttribute('aria-expanded', 'false'); q.setAttribute('aria-controls', ul.id); q.setAttribute('aria-autocomplete', 'list'); ul.setAttribute('role', 'listbox'); ul.setAttribute('aria-label', 'Services'); ul.hidden = true;
       function paint() { [].forEach.call(ul.children, function (li, i) { if (li.getAttribute('role') === 'option') li.setAttribute('aria-selected', i === at); }); if (at >= 0) { q.setAttribute('aria-activedescendant', ul.children[at].id); ul.children[at].scrollIntoView({ block: 'nearest' }); scene.hover = got[at]; } else { q.removeAttribute('aria-activedescendant'); scene.hover = null; } wake(); }
       function open() {

@@ -3,11 +3,11 @@
 <h1>{{tie .D.Heading}}</h1>
 <p class="lead">{{.D.Lead}}</p>
 <div class="prose">
-<p>OpenSI stands for Open Super Intelligence. OpenSI Health answers one question honestly: is the service you depend on working right now? {{.D.What}} {{.D.Today}} {{if .D.Calls}}Each call is a small real request on a schedule. {{end}}We also count the people who tell us they have a problem. We show each signal we have, side by side, and say which is which.</p>
+<p>OpenSI stands for Open Super Intelligence. OpenSI Health answers one question honestly: is the service you depend on working right now? {{.D.What}} {{.D.Today}}{{if .D.Calls}} Each call is a small real request on a schedule.{{end}}</p>
 <h2>Independent</h2>
 <p>We are not affiliated with any provider. Nobody can pay to change a status, a ranking or a report. Names and marks belong to their owners.</p>
 {{if .ContactEmail}}<h2>Who makes it</h2>
-<p>OpenSI Health is made by {{.MakerName}}. Write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a> about a wrong status, a missing provider or anything else.</p>
+<p>OpenSI Health is made by {{.MakerName}}. Write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a> about a wrong status, a missing service or anything else.</p>
 {{end}}<h2>How it is funded</h2>
 <p>The public status site is free. {{if or (.Can "plan_pro") (.Can "plan_team")}}Paid plans add alerts for every service we track, email alerts sent as they happen, checks of your own calls with your key kept on your side, and a data API with a longer history window. {{else if .Selling}}Pro is coming soon, and nobody can be charged today. {{else}}Nothing is for sale here yet. {{end}}</p>
 <h2>How it is built</h2>

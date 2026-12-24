@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .D}}
-<div class="wrap mid stack lg">
+<div class="wrap stack lg">
 <section class="stack">
 <h1>{{$d.Heading}}</h1>
 <p class="lead">{{$d.Lead}}</p>
@@ -8,7 +8,7 @@
 <section>
 {{if $d.Links}}<ul class="linklist">
 {{range $d.Links}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}
-</ul>{{else}}<p class="small">No page here yet: it fills in as our checks gather data. <a href="/tools">See every provider →</a></p>{{end}}
+</ul>{{else}}<p class="small">Nothing here yet: {{$d.Waits}} <a href="/tools">See every service →</a></p>{{end}}
 </section>
 </div>
 {{end}}

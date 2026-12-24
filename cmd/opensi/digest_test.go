@@ -221,6 +221,16 @@ func TestDigestFactsOfAnEmptyWeek(t *testing.T) {
 	one := &engine.Snapshot{Services: []*engine.Service{svc("Groq", true, false, days(1, 1, 1))}}
 	if f := digestFacts(one, digestFrom, digestTo, false); f.Services != 1 || f.Lowest != nil || f.Highest != nil {
 		t.Errorf("one service: %+v", f)
+	} else if _, body := account.DigestText(f, "https://health.example"); !strings.Contains(body, "Uptime over the week: Groq, 100.00% (3 of 7 days with data), measured by our own model calls.\n") {
+		t.Errorf("one service: the text does not give its figure:\n%s", body)
+	}
+
+	// One or two providers are no ranking.
+	one.Region = digestFixture().Region
+	one.Fastest = map[string][]engine.Fast{one.Region: digestFixture().Fastest[one.Region][:2]}
+
+	if f := digestFacts(one, digestFrom, digestTo, false); len(f.Fastest) != 0 {
+		t.Errorf("a ranking of two: %+v", f.Fastest)
 	}
 }
 
@@ -360,7 +370,7 @@ func TestI42TheWeeklyEmailSaysHowMuchDataAndNoMore(t *testing.T) {
 		"Lowest: Mistral, " + engine.Pct((0.98+1+0.96)/3) + " (3 of 7 days with data)",
 		"Highest: Anthropic, 100.00% (7 days of data)",
 		"mean of the days we have data for",
-		`- Anthropic (Claude Opus 5.5 only), reported by the provider's status page: "Elevated errors on Claude Opus 5.5". We show it as degraded.`,
+		`- Anthropic (Claude Opus 5.5 only), reported by the provider's status page: "Elevated errors on Claude Opus 5.5". We showed it as degraded.`,
 		"lasted 40 min (as posted).",
 		"Incidents that started in these days: 1\n",
 	} {
@@ -398,7 +408,7 @@ func TestTheWeeklyEmailShowsAnIncidentAsTheSiteDoes(t *testing.T) {
 	for _, want := range []string{
 		`"Open". The provider marks it minor; we show it as degraded now, major outage at its worst. Started `,
 		`"Open, no start". The provider marks it minor; we show it as degraded now, major outage at its worst. Started `,
-		`"Over". The provider marks it minor; we show it as major outage. Started `,
+		`"Over". The provider marks it minor; we showed it as major outage. Started `,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the text lacks %q:\n%s", want, body)
@@ -439,7 +449,7 @@ func TestTheWeeklyEmailUsesTheSitesWordOfSeverity(t *testing.T) {
 						f := digestFacts(&engine.Snapshot{Incidents: []*incident.Incident{inc}}, digestFrom, digestTo, false)
 						word := strings.ToLower(inc.SeverityWord())
 
-						want := "- Acme, " + word + ". "
+						want := "- Acme, " + word + ", found by our own checks. "
 						if official {
 							want = ". " + inc.ShownLine() + " Started "
 						}
@@ -481,8 +491,8 @@ func TestTheWeeklyEmailListsWhatBeganEarlierAndWasStillOpen(t *testing.T) {
 		{"new", "OpenSI Health weekly: 1 incident", []*incident.Incident{recent},
 			[]string{newHead + "1\n- Recent", "recovering when this was written."}, []string{oldHead, "still open"}},
 		{"older", "OpenSI Health weekly: 3 incidents that began earlier", []*incident.Incident{already, open, ended},
-			[]string{newHead + "none that counts against a service.", oldHead + "3\n", "- Ended, major outage. Started 28 Sep 08:00 UTC, lasted 2 h.",
-				"- Open, major outage. Started 26 Sep 09:00 UTC, still open when this was written.", "- Already, reported"}, []string{"Nothing to report"}},
+			[]string{newHead + "none that counts against a service.", oldHead + "3\n", "- Ended, major outage, found by our own checks. Started 28 Sep 08:00 UTC, lasted 2 h.",
+				"- Open, major outage, found by our own checks. Started 26 Sep 09:00 UTC, still open when this was written.", "- Already, reported"}, []string{"Nothing to report"}},
 		{"both", "OpenSI Health weekly: 1 incident, and 1 that began earlier", []*incident.Incident{recent, open},
 			[]string{newHead + "1\n- Recent", oldHead + "1\n- Open"}, nil},
 	} {
@@ -541,7 +551,7 @@ func TestAWeekOfSampleDataOnlyIsNotAQuietWeek(t *testing.T) {
 // and one we measured carries the level its summary names.
 func TestTheWeeklyEmailSaysTheSummarysSentence(t *testing.T) {
 	start := digestTo.Add(-50 * time.Hour)
-	sentence := regexp.MustCompile(`(The provider marks it minor; we show|We show) it as [^.]*\.`)
+	sentence := regexp.MustCompile(`(The provider marks it minor; we show(?:ed)?|We show(?:ed)?) it as [^.]*\.`)
 
 	for _, c := range []struct {
 		name           string
@@ -555,7 +565,7 @@ func TestTheWeeklyEmailSaysTheSummarysSentence(t *testing.T) {
 		{name: "minor", current: status.Major, impact: "minor", want: "The provider marks it minor; we show it as major outage."},
 		{name: "minor and eased", current: status.Degraded, impact: "minor",
 			want: "The provider marks it minor; we show it as degraded now, major outage at its worst."},
-		{name: "closed", current: status.Operational, over: true, want: "We show it as major outage."},
+		{name: "closed", current: status.Operational, over: true, want: "We showed it as major outage."},
 		{name: "measured", current: status.Degraded, measured: true},
 	} {
 		inc := &incident.Incident{ID: 1, Service: "acme", ServiceName: "Acme", Severity: status.Major, Current: c.current, StartedAt: start}
@@ -573,7 +583,7 @@ func TestTheWeeklyEmailSaysTheSummarysSentence(t *testing.T) {
 		_, body := account.DigestText(digestFacts(&engine.Snapshot{Incidents: []*incident.Incident{inc}}, digestFrom, digestTo, false), "https://health.example")
 
 		if c.measured {
-			if !strings.Contains(summary, "had a major outage") || !strings.Contains(body, "- Acme, major outage. ") || sentence.MatchString(body) {
+			if !strings.Contains(summary, "had a major outage") || !strings.Contains(body, "- Acme, major outage, found by our own checks. ") || sentence.MatchString(body) {
 				t.Errorf("%s: summary %q\n%s", c.name, summary, body)
 			}
 

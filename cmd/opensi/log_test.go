@@ -39,7 +39,7 @@ func TestEveryRequestIsLoggedTheSameWay(t *testing.T) {
 			asks = append(asks, httpx.From(r.Context()).Query.Get("token"))
 		})
 
-		mws := chain(settings{baseURL: "https://health.example", ipHeader: ipHeader}, func(bool) string { return "" }, port, "", "")
+		mws := chain(settings{baseURL: "https://health.example", ipHeader: ipHeader, ipHops: 2}, func(bool) string { return "" }, port, "", "", nil)
 		for i := len(mws) - 1; i >= 0; i-- {
 			h = mws[i](h)
 		}
@@ -128,7 +128,7 @@ func TestTheProxyKeepsATrailingSlashBeforeAQuery(t *testing.T) {
 
 	var h http.Handler = http.NotFoundHandler()
 
-	mws := chain(settings{baseURL: "https://health.example"}, func(bool) string { return "" }, "0", upstream.URL, upstream.URL)
+	mws := chain(settings{baseURL: "https://health.example"}, func(bool) string { return "" }, "0", upstream.URL, upstream.URL, nil)
 	for i := len(mws) - 1; i >= 0; i-- {
 		h = mws[i](h)
 	}

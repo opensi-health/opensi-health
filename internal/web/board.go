@@ -137,9 +137,9 @@ type homeBoard struct {
 	EarlierAll int       // how many those are, shown or not
 	Watched    []tile    // the rest, by interest, at most watchedMax
 	Counted    bool      // an open or a search stands behind the order
-	// Long is how many long-running regional events are open. They are in
-	// neither Down nor any count of problems.
-	Long int
+	// Long is the open long-running regional events. They are in neither Down
+	// nor any count of problems.
+	Long []LongEvent
 	// Checks says that a status here also comes from checks of ours, and
 	// Unread names the status pages we could not read, or is empty.
 	Checks bool
@@ -214,7 +214,7 @@ func boardFor(s *engine.Snapshot, now time.Time, week func(service uint32) engin
 		checks = checks || t.V.Measured != status.NoData
 	}
 
-	b := homeBoard{Late: s.MonitoringDegraded, Checks: checks, Unread: unreadLine(s), All: len(tiles), Long: len(longEvents(s))}
+	b := homeBoard{Late: s.MonitoringDegraded, Checks: checks, Unread: unreadLine(s), All: len(tiles), Long: longEvents(s)}
 
 	var down, rest []tile
 
@@ -391,13 +391,28 @@ func (b homeBoard) EarlierLabel() string {
 	return "Ended in the last 24 hours:"
 }
 
-// LongLine is the one line about the long-running regional events, or "".
+// LongLine is the one line about the long-running regional events, by the
+// services they are of, or "".
 func (b homeBoard) LongLine() string {
-	if b.Long == 0 {
-		return ""
+	var names []string
+
+	for _, l := range b.Long {
+		if !slices.Contains(names, l.Service) {
+			names = append(names, l.Service)
+		}
 	}
 
-	return Count(b.Long, "regional event has", "regional events have") + " been open for more than " + strconv.Itoa(longDaysMin) + " days. Not counted as down."
+	what := "a problem in part of its regions"
+	switch {
+	case len(names) == 0:
+		return ""
+	case len(names) > 1:
+		what = "problems in part of their regions"
+	case len(b.Long) > 1:
+		what = strconv.Itoa(len(b.Long)) + " problems in part of its regions"
+	}
+
+	return joinAnd(names) + " " + plural(len(names), "has", "have") + " had " + what + " for more than " + strconv.Itoa(longDaysMin) + " days. Not counted as down."
 }
 
 // None is what "Problems now" says while its list is empty. The first screen
@@ -411,10 +426,10 @@ func (b homeBoard) None() string {
 	case b.hasOpen() && b.Unread != "":
 		return "No status we could read shows a problem right now."
 	case b.hasOpen():
-		return "No provider’s status shows a problem right now."
+		return "No service’s status shows a problem right now."
 	case b.Unread != "":
 		return "None in what we could read right now."
-	case b.Long > 0:
+	case len(b.Long) > 0:
 		return "No wide problem right now."
 	}
 
@@ -424,15 +439,10 @@ func (b homeBoard) None() string {
 // From says where the board's statuses come from. User reports set none.
 func (b homeBoard) From() string {
 	if b.Checks {
-		return "from the providers’ own status pages, and our checks where we have them"
+		return "From the services’ own status pages, and our checks where we have them."
 	}
 
-	return "from the providers’ own status pages"
-}
-
-// DownLine counts what is down, when something is.
-func (b homeBoard) DownLine() string {
-	return fmt.Sprintf("%d of %s %s a problem", b.DownAll, Count(b.All, "provider", "providers"), plural(b.DownAll, "has", "have"))
+	return "From the services’ own status pages."
 }
 
 // DownMore is how many with a problem the board does not show.
@@ -441,7 +451,7 @@ func (b homeBoard) DownMore() int { return b.DownAll - len(b.Down) }
 // Shown reports whether the board has anything to say. An open incident is
 // said even while no status could be read.
 func (b homeBoard) Shown() bool {
-	return b.All > 0 || b.Long > 0 || len(b.Still) > 0 || len(b.Earlier) > 0
+	return b.All > 0 || len(b.Long) > 0 || len(b.Still) > 0 || len(b.Earlier) > 0
 }
 
 // StillMore is how many open incidents the second list leaves out.
@@ -458,18 +468,12 @@ func (b homeBoard) Heading() string {
 		return "Most watched"
 	}
 
-	return "Providers and tools"
-}
-
-// Rule says what the second part is ordered by, in the score's own windows.
-func (b homeBoard) Rule() string {
-	return fmt.Sprintf("Ordered by page opens and searches here in the last %d days, problem reports in the last %d hours and incidents in the last %d days.",
-		int(interestSpan/(24*time.Hour)), int(reportSpan/time.Hour), int(incidentSpan/(24*time.Hour)))
+	return "Services"
 }
 
 // AllLink is the link to the directory, with the number the hero counts.
 func (b homeBoard) AllLink() string {
-	return fmt.Sprintf("All %s →", Count(b.All, "provider", "providers"))
+	return fmt.Sprintf("All %s →", Count(b.All, "service", "services"))
 }
 
 // board is the home board of a snapshot, ranked by this site's page counts.

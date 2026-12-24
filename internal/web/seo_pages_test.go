@@ -209,7 +209,7 @@ func TestOutagesPage(t *testing.T) {
 
 	for _, want := range []string{
 		"3 incidents", "6 days", "1 h 35 min", "12 min before official", "12 Sep", "27 Sep 2026", "19 Aug",
-		"September 2026", "August 2026", "Major outage", "Is OpenAI API down today?",
+		"September 2026", "August 2026", "Major outage", "Is the OpenAI API down today?",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("/outages/openai does not say %q", want)
@@ -1059,7 +1059,7 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 		t.Errorf("haiku header: %q", head)
 	}
 
-	if want := fmt.Sprintf("Not enough data yet. Speed figures need at least %d answered calls in the last 24 hours. We have 2 for", engine.MinSpeedCalls); !strings.Contains(speed, want) || strings.Contains(speed, "ms") {
+	if want := fmt.Sprintf("We call Claude Haiku 5.5 every 24 h, so we show no speed figure: that needs at least %d answered calls in 24 hours.", engine.MinSpeedCalls); !strings.Contains(speed, want) || strings.Contains(speed, "ms") {
 		t.Errorf("haiku speed: want %q and no figure: %q", want, speed)
 	}
 
@@ -1088,5 +1088,21 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 
 	if _, speed = text("/status/anthropic/" + hm.Slug); !strings.Contains(speed, "from our 6 calls in the last 24 hours") || !strings.Contains(speed, "p95 597 ms") {
 		t.Errorf("haiku speed with 6 calls: %q", speed)
+	}
+
+	if desc := meta(page(t, w, "/status/anthropic/"+hm.Slug), `<meta name="description" content="([^"]*)"`); !hm.HasDrift && (!strings.Contains(desc, "from one call every 24 h") || strings.Contains(desc, "speed")) {
+		t.Errorf("haiku: the description promises what one call a day cannot give: %q", desc)
+	}
+
+	// A model called often that has few answers yet waits for them.
+	for i := -1; i <= 25; i++ {
+		h.Load(m.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-time.Duration(i) * time.Hour)})
+	}
+
+	h.Load(m.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-5 * time.Hour), N: 2, OK: 2, P50: 518, P95: 597, T50: 650, T95: 700, T99: 700})
+	w.cache = map[string]cached{}
+
+	if _, speed = text("/status/openai/" + m.Slug); !strings.Contains(speed, fmt.Sprintf("Not enough data yet. Speed figures need at least %d answered calls in the last 24 hours. We have 2 for", engine.MinSpeedCalls)) {
+		t.Errorf("openai speed with 2 calls: %q", speed)
 	}
 }

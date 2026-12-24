@@ -34,7 +34,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	// until it is given a destination to check.
 	// On a narrower screen the last four are under "More".
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main"] a')].filter(a => a.offsetParent !== null).map(a => a.textContent.trim()).join("|")`),
-		"Status|Tools|Incidents|Map|Drift|Reports|API|Pricing"; got != want {
+		"Status|Services|Incidents|Map|Drift|Reports|API|Pricing"; got != want {
 		failf(t, "header: the main menu is %q, want %q", got, want)
 	}
 
@@ -45,13 +45,13 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	}
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label^="Footer"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Tools|Incidents|Map|Fastest API|Reports|RSS|Weekly email|Use cases|Guides|API|Contribute|Source on GitHub|Built with GoFr|Pricing|Methodology|About|Privacy|Terms|"+
+		"Services|Incidents|Map|Fastest API|Reports|RSS|Weekly email|Use cases|Guides|API|Contribute|Source on GitHub|Built with GoFr|Pricing|Methodology|About|Privacy|Terms|"+
 			"Is ChatGPT down?|Is Claude down?|Is Gemini down?|Is GitHub Copilot down?|Is Cursor down?"; got != want {
 		failf(t, "footer: the menu is %q, want %q", got, want)
 	}
 
 	header := []struct{ label, href, lands, heading string }{
-		{"Tools", "/tools", "/tools", "Every Super Intelligence service"},
+		{"Services", "/tools", "/tools", "Every Super Intelligence service"},
 		{"Incidents", "/incidents", "/incidents", "Incidents we recorded"},
 		{"Drift", "/drift", "/drift", "Did your model quietly change?"},
 		{"Reports", "/reports/" + s.month, "/reports/" + s.month, "Super Intelligence reliability"},
@@ -779,14 +779,15 @@ func TestChartHover(t *testing.T) {
 	p.clean("chart hover")
 }
 
-// TestHoverTips: the CSS tooltips of the uptime bars and the signal tags.
+// TestHoverTips: the CSS tooltips of the uptime bars and the reports per hour.
+// A source tag says its words on the page and has no tooltip: see
+// tooltip_test.go.
 func TestHoverTips(t *testing.T) {
 	s := discover(t)
 	p := open(t)
 
 	for _, c := range []struct{ path, sel, what string }{
 		{"/status/" + s.slug, `[role="img"] > [data-tip]`, "uptime day bar"},
-		{"/tools", `#live .tag[data-tip]`, "signal tag"},
 		{"/is-" + s.slug + "-down", `[role="img"] > [data-tip]`, "reports-per-hour bar"},
 	} {
 		where := c.path + " " + c.what

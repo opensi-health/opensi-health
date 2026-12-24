@@ -89,7 +89,7 @@ func TestHomeAsksForProblemReportsInTheHeroAndAPanel(t *testing.T) {
 	// The section: the visitor's words, what a report does, one form each.
 	body := reportSection(home)
 
-	for _, want := range []string{"Having a problem with a Super Intelligence provider?", "anonymous", `href="/tools#suggest"`} {
+	for _, want := range []string{"Having a problem with a service?", "anonymous", `href="/tools#suggest"`} {
 		if !strings.Contains(untied(body), want) {
 			t.Errorf("the report section does not say %q", want)
 		}

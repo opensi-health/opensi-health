@@ -71,7 +71,7 @@ func TestLLMSTxtListsEveryServiceWithItsAnswer(t *testing.T) {
 			continue
 		}
 
-		if !strings.Contains(line[1], ". Checked by ") || len(line[1]) < 30 {
+		if !strings.Contains(line[1], ". Source: ") || len(line[1]) < 30 {
 			t.Errorf("%s: the line gives no answer and source: %q", p, line[1])
 		}
 	}
@@ -223,5 +223,36 @@ func TestGrokHasItsOwnAnswerPage(t *testing.T) {
 
 	if h1 := strings.Join(strings.Fields(visible(meta(body, `(?s)<h1[^>]*>(.*?)</h1>`))), " "); h1 != "Is Grok down right now?" {
 		t.Errorf("its heading is %q", h1)
+	}
+}
+
+// Where the official page reports on something else than exactly the service,
+// the service's line in llms.txt says so, as its page does.
+func TestLLMSTxtSaysWhatAnOfficialPageCovers(t *testing.T) {
+	w, _ := seoSite(t)
+	body := do(t, w.llms, in{}).body
+	n := 0
+
+	for _, v := range w.Engine.Snapshot().Public().Services {
+		if !Listed(v) || v.Def.Official == nil || v.Def.Official.Covers == "" {
+			continue
+		}
+
+		n++
+
+		line := regexp.MustCompile(`(?m)^- .*/status/` + regexp.QuoteMeta(v.Def.Slug) + `\): .+$`).FindString(body)
+		// The answer may name the part itself; it is then not said again.
+		said := strings.Count(line, "The official page we read is for "+v.Def.Official.Covers+". Source: ")
+		if part := v.Def.OfficialPart(); part != "" && strings.Contains(line, " with "+part) {
+			said++
+		}
+
+		if said != 1 {
+			t.Errorf("%s: %q", v.Def.Slug, line)
+		}
+	}
+
+	if n == 0 {
+		t.Fatal("no service with a note of what its page covers: the test proves nothing")
 	}
 }

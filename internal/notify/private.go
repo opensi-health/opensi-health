@@ -32,7 +32,7 @@ var privateTexts = template.Must(template.New("private").Parse(`
 Last result: {{.Reason}}
 First failed check: {{.Since}}
 
-Is it the provider, or only your key? The official status of each provider, next to our own checks: {{.Status}}
+Is it the provider, or only your key? The status of every service we track: {{.Status}}
 {{end}}
 
 {{- define "recovered.subject"}}Recovered: your check "{{.Name}}"{{end}}
@@ -89,7 +89,7 @@ func privateMessage(a account.PrivateAlert, baseURL string, now time.Time) (Mess
 
 	v := privateView{
 		Name: oneLine(a.Name), Model: oneLine(a.Model), Reason: reason(a.Class), Since: a.Since.UTC().Format(stamp),
-		Lasted: Span(a.At.Sub(a.Since)), Status: baseURL + "/", Manage: baseURL + "/app/checks", Count: account.FailAlertAfter,
+		Lasted: Span(a.At.Sub(a.Since)), Status: baseURL + "/tools", Manage: baseURL + "/app/checks", Count: account.FailAlertAfter,
 	}
 
 	text := func(name string) (string, error) {
@@ -200,7 +200,7 @@ func privateEmail(failing bool, subject string, v privateView) mailtpl.Email {
 		e.Preheader = "Last result: " + v.Reason + "."
 		e.Lead = []string{"Your own check \u201c" + v.Name + "\u201d" + on + " failed " + strconv.Itoa(v.Count) + " times in a row."}
 		e.Facts = []mailtpl.Fact{{Key: "Last result", Value: capital(v.Reason)}, {Key: "First failed", Value: v.Since}}
-		e.Secondary = mailtpl.Link{Label: "Is it the provider, or only your key? See every provider's status", URL: v.Status}
+		e.Secondary = mailtpl.Link{Label: "Is it the provider, or only your key? See every service's status", URL: v.Status}
 	} else {
 		e.Chip = mailtpl.Chip{Label: "Recovered", Slug: "operational"}
 		e.Preheader = "It was failing for " + v.Lasted + "."

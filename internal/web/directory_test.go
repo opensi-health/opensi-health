@@ -139,6 +139,12 @@ func TestACategoryIsCutIntoPages(t *testing.T) {
 			t.Errorf("page %d is not its own canonical address", page)
 		}
 
+		// "And more" is said only of a page with more than the three it names.
+		head, _, _ := strings.Cut(res.body, "</head>")
+		if page > 1 && strings.Contains(head, " and more.") != (want > 3) {
+			t.Errorf("page %d holds %d services, and its description is wrong on whether there are more", page, want)
+		}
+
 		if hasPrev := strings.Contains(res.body, `rel="prev"`); hasPrev != (page > 1) {
 			t.Errorf("page %d: a link back is %v", page, hasPrev)
 		}
@@ -195,8 +201,8 @@ func TestTheHomeBoardStaysShortOnABadDay(t *testing.T) {
 		big.Down = append(big.Down, downRow{})
 	}
 
-	if big.DownMore() != 30-downMax || !strings.HasPrefix(big.DownLine(), "30 of 90 providers have") {
-		t.Errorf("a bad day reads %q, %d more", big.DownLine(), big.DownMore())
+	if big.DownMore() != 30-downMax || big.DownAll != 30 {
+		t.Errorf("a bad day has %d down, %d more", big.DownAll, big.DownMore())
 	}
 }
 
@@ -284,8 +290,8 @@ func TestTheEndOfTheDirectory(t *testing.T) {
 	}
 
 	links := strings.Count(checks, "<a href=")
-	if links == 0 || !strings.Contains(checks, `<summary><h2 class="h3">Is it down?</h2><span class="small">`+strconv.Itoa(links)+" quick checks</span>") {
-		t.Errorf("Is it down? does not count its %d links", links)
+	if links == 0 || !strings.Contains(checks, `<summary><h2 class="h3">Is it down?</h2>`) || strings.Contains(checks, "quick checks") {
+		t.Errorf("Is it down? has %d links, or counts them", links)
 	}
 
 	// Nothing follows it but the ends of the boxes it is in.

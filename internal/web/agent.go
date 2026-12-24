@@ -1,6 +1,7 @@
 package web
 
 import (
+	"strings"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
@@ -27,10 +28,13 @@ type Reading struct {
 	// Verdict says whether the official page and our checks agree. It is
 	// empty when there is only one of the two.
 	Verdict string
-	// Ours names what our own signal is: "real calls", "endpoint checks", or
+	// Ours names what our own signal is: "real calls", "endpoint checks", both, or
 	// "" when we have none. An endpoint that answers is not a model call,
 	// and this never says it is.
 	Ours string
+	// Covers says what the official page reports on, when that is not exactly
+	// the service and Answer has not said it.
+	Covers string
 	// Whose is the sentence that says whose status this is, when the service
 	// was asked for by the name of an app ("Claude is part of Anthropic").
 	Whose string
@@ -78,9 +82,14 @@ func ReadingOf(c *catalog.Catalog, v *engine.Service, asked string, now time.Tim
 	switch measuredHow(v) {
 	case howCalls:
 		r.Ours = "real calls"
+		if dailyCalls(v) != "" && v.Reached {
+			r.Ours = "that its API server answers, and one model call a day"
+		}
 	case howEndpoint:
 		r.Ours = "endpoint checks"
 	}
+
+	r.Covers = strings.TrimSpace(coversBeside(v, r.Answer))
 
 	if c != nil && asked != "" {
 		if n := c.Named(asked); n != nil && n.Of.Slug == v.Def.Slug {

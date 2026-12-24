@@ -37,7 +37,7 @@ func TestI22AnIncidentRowSaysWhatWhenHowLongAndHowBad(t *testing.T) {
 		t.Errorf("title = %q (%d characters), want at most %d ending in an ellipsis", got.Title, len(r), rowTitleMax)
 	}
 
-	if got.Facts != "12 Dec 11:33 UTC · 27 min · Degraded" {
+	if got.Facts != "First seen 12 Dec 11:33 UTC · 27 min · Degraded" {
 		t.Errorf("facts = %q", got.Facts)
 	}
 
@@ -52,6 +52,7 @@ func TestI22AnIncidentRowSaysWhatWhenHowLongAndHowBad(t *testing.T) {
 	// A year that is not this one is said.
 	old := *closed
 	old.StartedAt, old.ResolvedAt = start.AddDate(-1, 0, 0), start.AddDate(-1, 0, 0).Add(time.Hour)
+	old.Detail.VendorStarted = old.StartedAt
 
 	if got := RowLine(&old, now); !strings.HasPrefix(got.Facts, "7 Dec 2025 07:30 UTC") {
 		t.Errorf("facts = %q", got.Facts)

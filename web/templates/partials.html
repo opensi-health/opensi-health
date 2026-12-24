@@ -119,8 +119,8 @@
      visitor types and takes the browser's own list off the box; with no
      script the box keeps that list, and the form works either way. A
      product name (ChatGPT, Claude, Grok) finds its provider. */}}
-{{define "provider-options"}}<ul id="provider-options" role="listbox" aria-label="Providers" hidden class="combo-list">
-{{range .}}<li role="option" aria-selected="false" data-value="{{.Def.Name}}" data-name="{{.Def.Name}}{{range .Def.Also}} {{.Name}}{{end}}">{{.Def.Name}}{{range .Def.Also}}<span class="text-sub"> · {{.Name}}</span>{{end}}</li>
+{{define "provider-options"}}<ul id="provider-options" role="listbox" aria-label="Services" hidden class="combo-list">
+{{range .}}<li role="option" aria-selected="false" data-value="{{.Def.Name}}" data-name="{{.Def.Name}}{{range .Def.Also}} {{.Name}}{{end}}">{{.Def.Name}}{{range .Def.NewNames}}<span class="text-sub"> · {{.}}</span>{{end}}</li>
 {{end}}</ul>{{end}}
 
 {{define "pager"}}{{with .}}<nav aria-label="Pages" class="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">

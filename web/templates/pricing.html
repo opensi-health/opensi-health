@@ -1,15 +1,16 @@
 {{define "content"}}
-<div class="wrap mid stack page">
+<div class="wrap stack page">
 <section class="stack lg">
 <div class="stack sm">
 <h1>Pricing</h1>
-<p class="lead">Live status for every Super Intelligence provider we track is free for everyone.{{if not .D.PaidSoon}} Pro covers every service we track and sends each email alert as it happens.{{end}}</p>
+<p class="lead">Live status for every Super Intelligence service we track is free for everyone.{{if not .D.PaidSoon}} Pro covers every service we track and sends each email alert as it happens.{{end}}</p>
 </div>
-{{if .D.PaidSoon}}<div class="narrow stack">
+{{if .D.PaidSoon}}<div class="plans">
 {{template "look-plans" .D.Plans}}
-<div id="paid-soon" class="stack">
-<p>Pro is coming. Join the waitlist and we’ll tell you when it opens.</p>
-<div><a href="/waitlist?feature=plan_pro" class="btn2">Join the waitlist</a></div>
+<div id="paid-soon" class="plan card">
+<h2>Pro is coming.</h2>
+<p>Join the waitlist and we’ll tell you when it opens.</p>
+<a href="/waitlist?feature=plan_pro" class="btn2 big">Join the waitlist</a>
 </div>
 </div>{{else if .D.CheckoutSoon}}{{template "look-plans" .D.Plans}}
 <p id="checkout-soon" class="fine">Checkout is not open yet, so nobody can be charged today. The Pro button leads to the waitlist, and we’ll write to you when it opens.</p>

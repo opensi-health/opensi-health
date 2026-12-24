@@ -152,7 +152,7 @@ func TestHomeReportAProblem(t *testing.T) {
 		failf(t, "/ hero Report a problem: the page reloaded; it is a link to a section of the same page")
 	}
 
-	if got := p.text("#report h2"); got != "Having a problem with a Super Intelligence provider?" {
+	if got := p.text("#report h2"); got != "Having a problem with a service?" {
 		failf(t, "/#report: the heading reads %q", got)
 	}
 

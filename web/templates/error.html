@@ -3,20 +3,20 @@
 <span class="small mono">{{.D.Code}}</span>
 <h1>{{if eq .D.Code 404}}That page isn’t here{{else if eq .D.Code 429}}Slow down a little{{else if eq .D.Code 403}}Not allowed{{else if eq .D.Code 400}}That didn’t look right{{else if eq .D.Code 503}}We can’t say right now{{else}}Something went wrong{{end}}</h1>
 <p class="lead">{{.D.Message}}</p>
-<div class="line"><a href="/" class="btn">Live status</a><a href="/tools" class="btn2">All Super&nbsp;Intelligence services</a></div>
 {{/* A page that is not here: the visitor can look a provider up, or leave
      an address for alerts. Another refusal offers neither. */}}
 {{if eq .D.Code 404}}
 <form class="find big" method="get" action="/tools" role="search">
-<label for="provider-search" class="sr">Search a provider</label>
+<label for="provider-search" class="sr">Find a service</label>
 <div class="combo">{{icon "search"}}
-<input id="provider-search" name="q" type="search" list="provider-list" autocomplete="off" placeholder="Search a provider" data-find>
+<input id="provider-search" name="q" type="search" list="provider-list" autocomplete="off" placeholder="Find a service" data-find>
 <datalist id="provider-list">{{range .S.Services}}<option value="{{.Def.Name}}"></option>{{end}}</datalist>
 {{template "provider-options" .S.Services}}
 </div>
 <button type="submit" class="btn2">Check status</button>
 </form>
-{{if .Can "alerts"}}<p><a href="/alerts" class="go">Get an alert when a provider goes down →</a></p>{{else}}<div class="alerts-stack">{{template "look-alerts-bar" .D.Path}}</div>{{end}}
+{{if not (.Can "alerts")}}<div class="alerts-stack">{{template "look-alerts-bar" .D.Path}}</div>{{end}}
 {{end}}
+<div class="line"><a href="/" class="btn{{if eq .D.Code 404}}2{{end}}">Live status</a><a href="/tools" class="btn2">All Super&nbsp;Intelligence services</a>{{if and (eq .D.Code 404) (.Can "alerts")}}<a href="/alerts" class="btn2">Get alerts</a>{{end}}{{if and (eq .D.Code 404) .D.Path (hasPrefix (printf "%s" .D.Path) "/reports/") .HasReports}}<a href="{{.ReportsHref}}" class="btn2">Latest report</a>{{end}}</div>
 </div>
 {{end}}

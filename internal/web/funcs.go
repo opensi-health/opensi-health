@@ -271,7 +271,15 @@ func SuccessChart(inc *incident.Incident, now time.Time) IncidentChart {
 	}
 	c.ShadeW = x(end) - c.ShadeX
 
+	if inc.ServerCheck() {
+		c.Alt = strings.Replace(c.Alt, "Success rate", "The share of checks answered", 1)
+	}
+
 	switch {
+	case inc.ServerCheck() && inc.Detail.MinSuccess >= 1:
+		// The points are model calls that were answered, not the checks that
+		// failed.
+		return IncidentChart{}
 	case inc.Detail.MinSuccess >= 1 && inc.Open():
 		// Opened on latency: every call still succeeded.
 		c.Alt = "Success rate stayed at 100 percent"
@@ -326,7 +334,9 @@ func IncidentMeta(inc *incident.Incident, now time.Time) string {
 	case apartStart(inc):
 		// Counted from the provider's start, when it gives one.
 		state := "resolved"
-		if inc.Open() {
+		if inc.Recovering() {
+			state = "recovering"
+		} else if inc.Open() {
 			state = "ongoing"
 		}
 
@@ -335,6 +345,8 @@ func IncidentMeta(inc *incident.Incident, now time.Time) string {
 		if fromVendor(inc) {
 			parts = append(parts, incident.Human(inc.ShownDuration(now))+" "+sinceVendor)
 		}
+	case inc.Recovering():
+		parts = append(parts, "recovering", incident.Human(inc.ShownDuration(now)))
 	case inc.Open():
 		parts = append(parts, "ongoing", incident.Human(inc.ShownDuration(now))+" so far")
 	default:
@@ -389,25 +401,25 @@ func LeadNote(inc *incident.Incident) string {
 	return "Official page was first"
 }
 
-// notPosted is what a row says of an incident whose start or length is not as
-// posted on the provider's page, in a list that has said once that they are.
-// It is "" where they are, and where the row already has a label
-// (DurationLabel).
+// firstSeen reports whether the start shown for an incident read from the
+// provider's page is our own first reading of it: the page gave none, or a
+// later one. A row marks such a start with "First seen".
+func firstSeen(inc *incident.Incident) bool {
+	at, known := inc.Began()
+
+	return inc.FromOfficial() && known && !apartStart(inc) &&
+		(inc.StartIsOurs() || inc.Detail.VendorStarted.IsZero() || at.Before(inc.Detail.VendorStarted))
+}
+
+// notPosted is what a row says of an incident whose times are not as posted
+// on the provider's page, in a list that has said once that they are. A start
+// of ours is marked where it stands (firstSeen). It is "" where they are.
 func notPosted(inc *incident.Incident) string {
 	if !inc.FromOfficial() {
 		return "times by our checks"
 	}
 
-	at, known := inc.Began()
-	ours := inc.StartIsOurs() || inc.Open() && known && (inc.Detail.VendorStarted.IsZero() || at.Before(inc.Detail.VendorStarted))
-	read := !inc.Open() && inc.Detail.DurationSource == incident.DurationRead
-
-	switch {
-	case ours && read:
-		return "start and end are our own readings"
-	case ours:
-		return "start is our first reading"
-	case read:
+	if !inc.Open() && inc.Detail.DurationSource == incident.DurationRead {
 		return "end is our own reading"
 	}
 
@@ -418,7 +430,6 @@ func funcs() template.FuncMap {
 	return template.FuncMap{
 		"ms":           MS,
 		"icon":         Icon,
-		"sectionName":  SectionName,
 		"initial":      Initial,
 		"pct":          engine.Pct,
 		"ago":          Ago,
@@ -506,6 +517,11 @@ func funcs() template.FuncMap {
 		"catLabel":   func(c catalog.Category) string { return c.Label() },
 		"catPlural":  func(c catalog.Category) string { return c.Plural() },
 		"vendorSaid": vendorSaid,
+		"badgeLabel": badgeLabel,
+		"openLine":   openLine,
+		"theName":    theName,
+		"openedText": openedText,
+		"mutePage":   unmonitored,
 		"notPosted":  notPosted,
 		"toneOf": func(t string) string {
 			return map[string]string{"bad": "bg-partial", "ok": "bg-ok", "official": "bg-official", "info": "bg-accent-soft"}[t]
@@ -697,17 +713,6 @@ func Icon(name string) template.HTML {
 	return template.HTML(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">` + p + `</svg>`) //nolint:gosec // fixed markup from the table above
 }
 
-// sectionNames is what the phone's top bar says each section of the
-// signed-in pages is.
-var sectionNames = map[string]string{
-	"overview": "Overview", "alerts": "Alerts", "channels": "Channels", "checks": "Your own calls", "keys": "API keys",
-	"billing": "Billing", "settings": "Settings", "admin": "Operations", "admin-spend": "Spend", "admin-config": "Config",
-	"admin-waitlist": "Waitlist", "admin-audit": "Audit log", "admin-digest": "Weekly email",
-}
-
-// SectionName names a section of the signed-in pages; "" for none.
-func SectionName(s string) string { return sectionNames[s] }
-
 // Initial is the first letter of a name, for an avatar: "?" for none.
 func Initial(s string) string {
 	for _, r := range strings.TrimSpace(s) {
@@ -731,6 +736,16 @@ func KindName(kind string) string {
 	}
 
 	return kind
+}
+
+// badgeLabel is the word on a service's badge, as the image has it: its slug,
+// or its name where the slug names a product the official page leaves out.
+func badgeLabel(v *engine.Service) string {
+	if v.Def.Unseen(v.Def.Slug) != nil {
+		return strings.ToLower(v.Def.Name)
+	}
+
+	return v.Def.Slug
 }
 
 // said is a timeline entry that ends in a sentence of the provider's page.

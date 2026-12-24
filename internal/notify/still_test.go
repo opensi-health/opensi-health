@@ -79,7 +79,7 @@ func TestAResolvedMessageSaysWhoStillShowsAProblem(t *testing.T) {
 	for by, want := range map[string]string{
 		incident.StillListed: "It still lists another open incident.",
 		incident.StillPage:   "It still reports a problem.",
-		incident.StillCalls:  "Our own calls to Codex still show a problem.",
+		incident.StillCalls:  "Our own checks of Codex still show a problem.",
 	} {
 		m, err := incidentMessage(incident.Event{Kind: incident.Resolved, At: now, Incident: incident.Incident{
 			ID: 1, Service: "codex", ServiceName: "Codex", Severity: status.Partial, StartedAt: now.Add(-time.Hour), ResolvedAt: now,

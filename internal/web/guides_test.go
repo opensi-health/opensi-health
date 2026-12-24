@@ -300,13 +300,83 @@ func TestI60AFeatureThatIsOffIsComingSoonAndHasNoSteps(t *testing.T) {
 		}
 	}
 
-	// What needs nothing stays.
-	mustHave(t, "api-key", mainOf(t, howtoPage(t, w, capsNone, "/guides/api-key")), "/api/v1/status")
+	// What needs nothing stays, and the page is named after what is left.
+	mustHave(t, "api-key", mainOf(t, howtoPage(t, w, capsNone, "/guides/api-key")), "/api/v1/status", "<h1>Use the API</h1>")
+	mustHave(t, "model-teams", mainOf(t, howtoPage(t, w, capsNone, "/use-cases/model-teams")), "Is it you or the provider?", "Neither proves a cause.")
 
 	// Sign-in and mail work, nothing is sold: the alert guide is live, and
-	// what is Pro says so in the site's words.
+	// holds no step that nobody can do yet.
 	body := mainOf(t, howtoPage(t, w, capsMail, "/guides/first-alert"))
-	mustHave(t, "mail only", body, `href="/app/alerts`, "Paid plans are coming soon.", `href="/waitlist?feature=plan_pro"`)
+	mustHave(t, "mail only", body, `href="/app/alerts`, "The Free plan covers up to")
+	mustLack(t, "mail only", body, "Pro ", "Paid plans", "/pricing", "/waitlist")
+}
+
+// A guide none of whose steps can be done yet is in no list, the sitemap or
+// llms.txt. Its address answers, says what it will do and is not indexed.
+func TestI60AGuideWithNoStepIsInNoList(t *testing.T) {
+	w, _ := site(t)
+
+	for _, tc := range []struct {
+		name string
+		caps Capabilities
+		path string
+		says string
+		soon bool
+	}{
+		{"mail only", capsMail, "/guides/own-calls", "a script you run will report your own calls", true},
+		{"mail only", capsMail, "/guides/first-alert", "", false},
+		{"nothing", capsNone, "/guides/first-alert", "how to get an email when a service has trouble", true},
+		{"nothing", capsNone, "/guides/channels", "how to send alerts to your team’s chat", true},
+		{"everything", capsPaid, "/guides/own-calls", "", false},
+	} {
+		page := howtoPage(t, w, tc.caps, tc.path)
+
+		if got := steps(page) == 0; got != tc.soon {
+			t.Fatalf("%s, %s: no step = %v, want %v", tc.name, tc.path, got, tc.soon)
+		}
+
+		if tc.soon {
+			mustHave(t, tc.path, page, tc.says, `name="robots" content="noindex`, "/waitlist?feature=")
+			mustLack(t, tc.path, mainOf(t, page), "<ol", "team’s chat →")
+		}
+
+		listed := map[string]bool{}
+		for _, p := range w.SitemapPaths(w.Engine.Snapshot().Public()) {
+			listed[p] = true
+		}
+
+		for where, in := range map[string]bool{
+			"the sitemap": listed[tc.path],
+			"llms.txt":    strings.Contains(do(t, w.llms, in{}).body, "("+w.BaseURL+tc.path+")"),
+			"/guides":     strings.Contains(howtoPage(t, w, tc.caps, "/guides"), `href="`+tc.path+`"`),
+		} {
+			if in == tc.soon {
+				t.Errorf("%s, %s: in %s = %v, want %v", tc.name, tc.path, where, in, !tc.soon)
+			}
+		}
+	}
+}
+
+// An event that only Pro sends is named only where Pro can be bought.
+func TestTheWebhookGuideNamesTheEventsSentHere(t *testing.T) {
+	w, _ := site(t)
+
+	caps := capsMail
+	caps.Vault = true
+
+	body := mainOf(t, howtoPage(t, w, caps, "/guides/channels"))
+	mustHave(t, "mail only", body, "incident.ongoing", "or test.")
+	mustLack(t, "mail only", body, "drift.detected", "check.failing", "Pro")
+}
+
+// The list of alternatives is linked only while it has a page.
+func TestTheAgentsPageLinksAlternativesOnlyWhenThereAreSome(t *testing.T) {
+	w, _ := site(t)
+
+	some := len(w.alternativePaths(w.Engine.Snapshot().Public())) > 0
+	if got := strings.Contains(howtoPage(t, w, testCaps, "/use-cases/agents"), `href="/alternatives"`); got != some {
+		t.Errorf("the link is there = %v, there are alternatives = %v", got, some)
+	}
 }
 
 // Without ENCRYPTION_KEY no webhook address can be stored, so only email is

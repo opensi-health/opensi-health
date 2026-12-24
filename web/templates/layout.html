@@ -8,7 +8,7 @@
 <div class="min-h-screen bg-ground font-body text-ink">
 {{template "header" .}}
 {{with .LaunchURL}}
-<div id="launch-strip" class="wrap pb-2"><a href="{{.}}" rel="noopener" class="notice notice-ok block no-underline"><span class="font-medium">We are on Product Hunt today.</span> Come and tell us which provider is missing →</a></div>
+<div id="launch-strip" class="wrap pb-2"><a href="{{.}}" rel="noopener" class="notice notice-ok block no-underline"><span class="font-medium">We are on Product Hunt today.</span> Come and tell us which service is missing →</a></div>
 {{end}}
 {{if and .S .S.MonitoringDegraded}}
 <div class="wrap pb-2" role="status">
@@ -75,7 +75,7 @@
 {{template "sidebar" .}}
 <div class="main">
 {{if and .Viewer.Admin .Viewer.TestMode}}<div class="testbar" id="test-mode" role="status"><b>Test mode.</b> Payments use Dodo test cards and charge nothing. Only admins see this bar.</div>{{end}}
-<div class="topbar"><a class="ib menu-open" href="#menu" aria-label="Open menu">{{icon "menu"}}</a><a class="brand" href="/app">{{template "logo"}}</a><span class="where">{{sectionName .Section}}</span></div>
+<div class="topbar"><a class="ib menu-open" href="#menu" aria-label="Open menu">{{icon "menu"}}</a><a class="brand" href="/app">{{template "logo"}}</a></div>
 <main class="page" id="main" tabindex="-1">
 {{template "content" .}}
 </main>
@@ -88,7 +88,7 @@
 <aside class="side" aria-label="Dashboard">
 <a class="brand" href="/app">{{template "logo"}}</a>
 <a class="ib side-x" href="#" aria-label="Close menu">{{icon "x"}}</a>
-<div class="ws"><span class="av" aria-hidden="true">{{initial .Viewer.Team}}</span><span class="t"><b>{{.Viewer.Team}}</b><small>{{.Viewer.Plan}} plan</small></span></div>
+<div class="ws"><span class="av" aria-hidden="true">{{initial .Viewer.Team}}</span><span class="t" title="{{.Viewer.Team}}"><b>{{.Viewer.Team}}</b><small>{{.Viewer.Plan}} plan</small></span></div>
 <nav aria-label="Dashboard" class="contents">
 {{template "sidenav" dict "Href" "/app" "Label" "Overview" "Icon" "home" "On" (eq $s "overview")}}
 {{template "sidenav" dict "Href" "/app/alerts" "Label" "Alerts" "Icon" "bell" "On" (eq $s "alerts")}}
@@ -140,7 +140,7 @@
 </a>
 <nav class="navlinks items-center gap-7 text-body" aria-label="Main">
 {{template "navlink" dict "Href" "/" "Label" "Status" "On" (eq .Nav "status")}}
-{{template "navlink" dict "Href" "/tools" "Label" "Tools" "On" (eq .Nav "tools")}}
+{{template "navlink" dict "Href" "/tools" "Label" "Services" "On" (eq .Nav "tools")}}
 {{template "navlink" dict "Href" "/incidents" "Label" "Incidents" "On" (eq .Nav "incidents")}}
 {{template "navlink" dict "Href" "/map" "Label" "Map" "On" (eq .Nav "map")}}
 {{if .DriftReady}}{{template "navlink" dict "Href" "/drift" "Label" "Drift" "On" (eq .Nav "drift")}}{{end}}
@@ -163,7 +163,7 @@
 <summary class="btn-ghost justify-between gap-2"><span>Menu</span><span class="font-mono text-lg text-sub group-open:hidden" aria-hidden="true">+</span><span class="hidden font-mono text-lg text-sub group-open:inline" aria-hidden="true">−</span></summary>
 <nav aria-label="Main, mobile" class="mt-2 flex flex-col rounded-tile border border-line bg-surface px-5 py-2 text-base">
 {{template "navrow" dict "Href" "/" "Label" "Status" "On" (eq .Nav "status")}}
-{{template "navrow" dict "Href" "/tools" "Label" "Tools" "On" (eq .Nav "tools")}}
+{{template "navrow" dict "Href" "/tools" "Label" "Services" "On" (eq .Nav "tools")}}
 {{template "navrow" dict "Href" "/incidents" "Label" "Incidents" "On" (eq .Nav "incidents")}}
 {{template "navrow" dict "Href" "/map" "Label" "Map" "On" (eq .Nav "map")}}
 {{if .DriftReady}}{{template "navrow" dict "Href" "/drift" "Label" "Drift" "On" (eq .Nav "drift")}}{{end}}

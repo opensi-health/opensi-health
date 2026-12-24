@@ -2,29 +2,16 @@ package smoke
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 )
 
-// tipBox is the box of a tooltip under the pointer and what may clip it: the
-// viewport and the table card it sits in, which scrolls sideways and so cuts
-// whatever leaves it. All in viewport pixels.
-type tipBox struct {
-	Text, Space              string
-	L, T, W, H               float64 // the tooltip
-	VW, VH                   float64 // the viewport
-	CL, CT, CR, CB           float64 // the visible part of the table card
-	TagL, TagT, TagR, TagB   float64
-	PageWider, CardScrollsBy float64
-}
-
-// TestReportSourceTipIsNotClipped: the tooltip of a Source tag in the monthly
-// report is shown whole, on a desk and on a phone. A table card scrolls
-// sideways, so it clips what leaves it: the tooltip has to lie inside the
-// visible part of the card, and inside the viewport.
-func TestReportSourceTipIsNotClipped(t *testing.T) {
+// TestASourceIsSaidOnceInWords: a Source tag of the monthly report, and one of
+// a row in the tools list, reads in words on the page, on a desk and on a
+// phone. No box over it says the same words again, and the page does not
+// scroll sideways for one.
+func TestASourceIsSaidOnceInWords(t *testing.T) {
 	s := discover(t)
-	path := "/reports/" + s.month
+	report := "/reports/" + s.month
 
 	// The short clauses of the Source column: the official status page,
 	// the two kinds of measurement, and the endpoint check shown beside an
@@ -42,97 +29,50 @@ func TestReportSourceTipIsNotClipped(t *testing.T) {
 		opts  []tabOption
 	}{{"1280", nil}, {"390", []tabOption{phone()}}} {
 		p := open(t, at.opts...)
-		p.see(path+" at "+at.where, p.goTo(path), 200, "Super Intelligence reliability")
 
-		// One row for each tooltip the table has, and the first and the last
-		// row: the edges of the card are where a tooltip gets cut.
-		rows, err := eval[[]int](p, `(function () {
-			var seen = {}, out = [], last = 0, trs = document.querySelectorAll("main .scroll-x tbody tr");
-			// On a phone the rows with no incident are not in the table.
-			trs.forEach(function (tr, i) { if (tr.getClientRects().length) last = i; });
-			trs.forEach(function (tr, i) {
-				if (!tr.getClientRects().length) return;
-				var tag = tr.querySelector(".tag[data-tip]");
-				if (!tag) return;
-				var tip = tag.getAttribute("data-tip");
-				if (!seen[tip] || i === last) { seen[tip] = true; out.push(i + 1); }
-			});
-			return out;
-		})()`)
-		if err != nil || len(rows) == 0 {
-			fatalf(t, "%s at %s: the report table has no Source tag with a tooltip (%v)", path, at.where, err)
-		}
+		for _, c := range []struct{ path, sel string }{
+			{report, `main .scroll-x tbody tr:first-child .tag[data-tip]`},
+			{"/tools", `#live .tag[data-tip]`},
+		} {
+			where := c.path + " at " + at.where
+			p.goTo(c.path)
 
-		tips := map[string]bool{}
+			if !p.has(c.sel) {
+				fatalf(t, "%s: no source tag", where)
+			}
 
-		for _, row := range rows {
-			sel := fmt.Sprintf("main .scroll-x tbody tr:nth-child(%d) .tag[data-tip]", row)
-			where := fmt.Sprintf("%s at %s, row %d", path, at.where, row)
-			after := `getComputedStyle(document.querySelector(` + q(sel) + `), "::after").content`
+			// What the eye reads: the tag's words without the letter, which
+			// is not drawn.
+			words := p.str(`document.querySelector(` + q(c.sel) + `).innerText.trim()`)
+			if c.path == report && !short[words] {
+				failf(t, "%s: the source reads %q, want one of the short clauses", where, words)
+			}
 
-			x, y := p.point(where, sel, 0.5, 0.5)
+			if words == "" {
+				failf(t, "%s: the source is not said in words", where)
+			}
+
+			x, y := p.point(where, c.sel, 0.5, 0.5)
 			p.mouseTo(where, x, y)
-			p.until(where+": the tooltip shows", after+` !== "none"`)
+			p.shot(where + " pointer on a source")
 
-			box, err := eval[tipBox](p, `(function () {
-				var el = document.querySelector(`+q(sel)+`), cs = getComputedStyle(el, "::after");
-				var r = el.getBoundingClientRect(), card = el.closest(".scroll-x"), c = card.getBoundingClientRect();
-				return {
-					Text: el.getAttribute("data-tip"), Space: cs.whiteSpace,
-					// The tooltip is centred on its tag by a transform.
-					L: r.left + el.clientLeft + parseFloat(cs.left) + new DOMMatrixReadOnly(cs.transform).m41, T: r.top + el.clientTop + parseFloat(cs.top),
-					W: parseFloat(cs.width), H: parseFloat(cs.height),
-					VW: document.documentElement.clientWidth, VH: window.innerHeight,
-					CL: c.left + card.clientLeft, CT: c.top + card.clientTop,
-					CR: c.left + card.clientLeft + card.clientWidth, CB: c.top + card.clientTop + card.clientHeight,
-					TagL: r.left, TagT: r.top, TagR: r.right, TagB: r.bottom,
-					PageWider: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-					CardScrollsBy: card.scrollWidth - card.clientWidth
-				};
-			})()`)
-			if err != nil || !(box.W > 0) || !(box.H > 0) || box.L != box.L || box.T != box.T {
-				fatalf(t, "%s: the tooltip's box could not be measured: %+v (%v)", where, box, err)
+			if shown := p.str(`getComputedStyle(document.querySelector(` + q(c.sel) + `), "::after").display`); shown != "none" {
+				failf(t, "%s: a box over the source repeats its words (display %q)", where, shown)
 			}
 
-			tips[box.Text] = true
-			p.shot("report source tip " + at.where + " row " + fmt.Sprint(row))
-
-			t.Logf("%s: %q is %.0fx%.0f at (%.0f, %.0f); viewport %.0fx%.0f; card x %.0f to %.0f, y %.0f to %.0f; tag x %.0f to %.0f",
-				where, box.Text, box.W, box.H, box.L, box.T, box.VW, box.VH, box.CL, box.CR, box.CT, box.CB, box.TagL, box.TagR)
-
-			if !short[box.Text] {
-				failf(t, "%s: the tooltip says %q, want one of the short clauses", where, box.Text)
+			if over := p.overflow(); over > 0 {
+				failf(t, "%s: the page scrolls sideways by %vpx", where, over)
 			}
-
-			if box.L < 0 || box.T < 0 || box.L+box.W > box.VW || box.T+box.H > box.VH {
-				failf(t, "%s: the tooltip (%.0f, %.0f, %.0fx%.0f) leaves the %.0fx%.0f viewport", where, box.L, box.T, box.W, box.H, box.VW, box.VH)
-			}
-
-			if box.L < box.CL || box.L+box.W > box.CR || box.T < box.CT || box.T+box.H > box.CB {
-				failf(t, "%s: the tooltip (x %.0f to %.0f, y %.0f to %.0f) is cut by its table card (x %.0f to %.0f, y %.0f to %.0f)",
-					where, box.L, box.L+box.W, box.T, box.T+box.H, box.CL, box.CR, box.CT, box.CB)
-			}
-
-			// It wraps instead of running on, and stays a small box.
-			if box.Space == "nowrap" || box.W > 261 {
-				failf(t, "%s: the tooltip is %.0fpx wide with white-space %s; want it to wrap at 260px", where, box.W, box.Space)
-			}
-
-			if box.PageWider > 0 {
-				failf(t, "%s: the tooltip makes the page scroll sideways by %.0fpx", where, box.PageWider)
-			}
-
-			hx, hy := p.point(where, "h1", 0.5, 0.5)
-			p.mouseTo(where, hx, hy)
-			p.until(where+": the tooltip hides when the pointer leaves", after+` === "none"`)
 		}
 
 		// On a phone the table is a list: each row stacks, so the card
 		// never scrolls sideways and every column stays on screen.
 		if at.where == "390" {
+			p.goTo(report)
+
 			wider, err := eval[float64](p, `(function () { var c = document.querySelector("main .scroll-x"); return c.scrollWidth - c.clientWidth; })()`)
 			if err != nil || wider > 0 {
-				failf(t, "%s at %s: the table is %.0fpx wider than its card (%v); want its rows stacked", path, at.where, wider, err)
+				failf(t, "%s at %s: the table is %.0fpx wider than its card (%v); want its rows stacked", report, at.where, wider, err)
 			}
 
 			if !p.is(`(function () {
@@ -140,21 +80,11 @@ func TestReportSourceTipIsNotClipped(t *testing.T) {
 				var r = cell && cell.getBoundingClientRect();
 				return !!r && r.right <= document.documentElement.clientWidth && getComputedStyle(cell, "::before").content.indexOf("Worst day") >= 0;
 			})()`) {
-				failf(t, "%s at %s: the Worst day cell is off screen or does not name its column", path, at.where)
+				failf(t, "%s at %s: the Worst day cell is off screen or does not name its column", report, at.where)
 			}
 		}
 
-		if len(tips) == 0 {
-			fatalf(t, "%s at %s: no tooltip was measured", path, at.where)
-		}
-
-		names := make([]string, 0, len(tips))
-		for tip := range tips {
-			names = append(names, tip)
-		}
-
-		t.Logf("%s at %s: measured the tooltips %s", path, at.where, strings.Join(names, " | "))
-		p.clean(path + " at " + at.where)
+		p.clean(report + " and /tools at " + at.where)
 	}
 }
 
@@ -235,14 +165,24 @@ func TestTipsStayWhole(t *testing.T) {
 			}
 		}
 
-		if tried < 20 {
+		// A finger does not hover, and a bar is narrower than one: on a phone
+		// the bars open no box, and the days are a list under them.
+		if at.where == "390" {
+			p.goTo("/status/" + s.slug)
+
+			if !p.has(`.days-list summary`) || !p.is(`(b => b.length > 0 && b.every(e => getComputedStyle(e, "::after").display === "none"))([...document.querySelectorAll(".strip i[data-tip], .hours i[data-tip]")])`) {
+				failf(t, "/status/%s at 390: a bar opens a box, or its days are not in a list", s.slug)
+			}
+		}
+
+		if at.where != "390" && tried < 20 {
 			failf(t, "at %s only %d hover boxes were tried: the test proves nothing", at.where, tried)
 		}
 
 		// The pages whose boxes are always there: a page that lost them all
 		// must not pass unseen.
 		for _, path := range []string{"/status/" + s.slug, "/is-" + s.slug + "-down"} {
-			if byPage[path] == 0 {
+			if at.where != "390" && byPage[path] == 0 {
 				failf(t, "%s at %s: no hover box was tried", path, at.where)
 			}
 		}

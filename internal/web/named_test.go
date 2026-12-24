@@ -87,6 +87,7 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 		// Without enough calls of ours, all good, the word is the page's.
 		if !working(v) && !ownSays(v) {
 			want = v.Def.OfficialOwner() + "’s status page reports " + statusNoun(v.Status)
+			want += forPart(v, "with", n.Name)
 
 			switch {
 			case v.Status == status.Major:
@@ -328,7 +329,7 @@ func TestCallsAreSaidOfTheAPINotOfTheApp(t *testing.T) {
 		}
 
 		detail := answerDetail(v, now, false)
-		if !strings.Contains(detail, "Our real calls to "+reach+" ") {
+		if !strings.Contains(detail, "Our real calls to "+theName(reach)+" ") {
 			t.Errorf("%s: %q does not say what our calls reach, %q", v.Def.Slug, detail, reach)
 		}
 

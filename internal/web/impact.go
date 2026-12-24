@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gofr.dev/pkg/gofr"
 
@@ -57,7 +58,7 @@ type ImpactRow struct {
 }
 
 // PastOutage is an outage from before our records.
-type PastOutage struct{ Date, Text, Quote, Source string }
+type PastOutage struct{ Service, Date, Text, Quote, Source string }
 
 // ImpactPage is what is said of one provider.
 type ImpactPage struct {
@@ -310,13 +311,13 @@ func strengthWords(strength, part string) string {
 
 		return "The whole service runs on it"
 	case catalog.StrengthPart:
-		return "One part uses it: " + part
+		return "For " + part
 	case catalog.StrengthOneOf:
 		if part != "" {
-			return "One of several providers it uses: " + part
+			return "For " + part
 		}
 
-		return "One of several providers it uses"
+		return ""
 	}
 
 	return ""
@@ -477,6 +478,9 @@ func ImpactPageOf(s *engine.Snapshot, slug string, now time.Time) (ImpactPage, b
 		p.UsesTitle = "Use or can use "
 	default:
 		p.UsesTitle = "Use "
+		if n == 1 {
+			p.UsesTitle = "Uses "
+		}
 	}
 
 	p.UsesTitle += u.Name
@@ -496,7 +500,7 @@ func pastNotices(s *engine.Snapshot, slug string) []PastOutage {
 
 	for _, x := range s.Catalog().Past {
 		if x.Uses == slug {
-			out = append(out, PastOutage{Date: dayOrRaw(x.Date), Text: x.Text, Quote: x.Quote, Source: x.Source})
+			out = append(out, PastOutage{Service: x.Service, Date: dayOrRaw(x.Date), Text: x.Text, Quote: x.Quote, Source: x.Source})
 		}
 	}
 
@@ -530,7 +534,17 @@ func pastOutages(s *engine.Snapshot, u engine.Upstream) []PastOutage {
 		return nil
 	}
 
-	return pastNotices(s, u.Slug)
+	out := pastNotices(s, u.Slug)
+
+	// A service named here and not among those that use the provider would
+	// look like a mistake: say why it is not there.
+	for i, x := range out {
+		if !slices.ContainsFunc(u.Links, func(l engine.ImpactLink) bool { return l.Service == x.Service }) {
+			out[i].Text += " It is not in the list above: we have no page that says which of its parts use " + s.Catalog().NameOf(u.Slug) + "."
+		}
+	}
+
+	return out
 }
 
 // UsedBy are the rows of what one service or supplier itself uses.
@@ -577,7 +591,7 @@ func (p *ImpactPage) headline(s *engine.Snapshot, u engine.Upstream, v *engine.S
 	name := u.Name
 	quietHeading := "What is affected when " + name + " goes down?"
 	trouble := u.IncidentID != 0 || (v != nil && v.Status.Bad() && !s.MonitoringDegraded)
-	unread := "We can’t read " + name + "’s status. We show what other providers say about it."
+	unread := "We can’t read " + name + "’s status. We show what the services we track say about it."
 
 	if v != nil {
 		p.Long = longEventsOf(v)
@@ -604,7 +618,7 @@ func (p *ImpactPage) headline(s *engine.Snapshot, u engine.Upstream, v *engine.S
 		}
 	case trouble:
 		p.Heading = name + " incident"
-		p.Lead = "We have found no service we track that names " + name + " as the cause."
+		p.Lead = usedBy(u) + "No service we track names " + name + " as the cause of a problem."
 		p.reported(u, v)
 	case u.Supplier:
 		p.Heading, p.Lead = quietHeading, unread
@@ -612,10 +626,21 @@ func (p *ImpactPage) headline(s *engine.Snapshot, u engine.Upstream, v *engine.S
 		p.Heading = quietHeading
 		uses := len(u.Links)
 		verb := usesVerb(uses, canCount(u.Links))
-		p.Lead = count(uses, "1 service we track "+verb+" "+name+", by its own word or a supplier’s. Using it does not mean it fails with it.",
-			"services we track "+verb+" "+name+", by their own word or a supplier’s. Using it does not mean they fail with it.")
+		p.Lead = count(uses, "1 service we track "+verb+" "+name+", by its own word or a supplier’s or partner’s. Using it does not mean it fails with it.",
+			"services we track "+verb+" "+name+", by their own word or a supplier’s or partner’s. Using it does not mean they fail with it.")
 		p.LeadAfter = ownReport(s, u, v)
 	}
+}
+
+// usedBy is how many services use a provider, as a sentence before another,
+// or "".
+func usedBy(u engine.Upstream) string {
+	n := len(u.Links)
+	if n == 0 {
+		return ""
+	}
+
+	return count(n, "1 service we track ", "services we track ") + usesVerb(n, canCount(u.Links)) + " " + u.Name + ". "
 }
 
 // reported is a provider's trouble, in its own words where it has any.
@@ -702,7 +727,13 @@ func (w *Web) affectedBy(ctx *gofr.Context) (any, error) {
 	}
 
 	return w.public(ctx, "affected|"+slug, func() (string, *Page, error) {
-		p := w.page(titled("What is affected when "+u.Name+" goes down?"), affectedDesc(u.Name, usesVerb(max(2, len(u.Links)), canAll(u.Links))), "/affected-by/"+slug)
+		// A name too long for the question asks the shorter one.
+		title := titled("What is affected when " + u.Name + " goes down?")
+		if utf8.RuneCountInString(title) > TitleGuide {
+			title = titled("Who uses " + u.Name + "?")
+		}
+
+		p := w.page(title, affectedDesc(u.Name, usesVerb(max(2, len(u.Links)), canAll(u.Links))), "/affected-by/"+slug)
 
 		view, ok := ImpactPageOf(p.S, slug, p.Now)
 		if !ok {
@@ -739,7 +770,7 @@ func canAll(links []engine.ImpactLink) int {
 
 // affectedDesc is the page's description, as long as a search result shows.
 func affectedDesc(name, verb string) string {
-	ask := "Which AI services " + verb + " " + name + ", in their own words, with sources."
+	ask := "Which AI services " + verb + " " + name + ", with a source for each."
 	during := " During an incident: who names it as the cause."
 	by := " Super Intelligence status by OpenSI Health."
 
@@ -827,6 +858,8 @@ type RunsOn struct {
 // RunsOnRow is one provider a service uses.
 type RunsOnRow struct {
 	Name, URL, Status, StatusLabel, Words, Region string
+	// Seen is the month an old source is of: what it says is of then.
+	Seen string
 	// The title is Before, User, Verb, Name, After, as ImpactRow's is.
 	Before, User, Verb, After, Note string
 }
@@ -848,6 +881,11 @@ func runsOn(s *engine.Snapshot, v *engine.Service) RunsOn {
 
 			row := RunsOnRow{Name: u.Name, URL: "/affected-by/" + u.Slug, Words: linkWords(l, s.At), Region: l.Region, User: v.Def.Name, Note: l.Note}
 			row.Before, row.Verb, row.After = relation(s.Catalog(), l)
+
+			if l.SeenIn != "" {
+				row.Seen = monthOf(l.SeenIn)
+			}
+
 			if l.Claim == engine.ClaimNamed {
 				st := serviceStatus(s, u.Slug)
 				row.Status, row.StatusLabel = st.Slug(), st.Label()

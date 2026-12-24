@@ -159,7 +159,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 		path := map[string]string{"slug": "chatgpt"}
 
 		live := with(t, w, capsMail, w.isDown, path)
-		mustHave(t, "live", live, `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai">Turn on alerts</a> to hear when it recovers: as it happens on Slack, Discord or a webhook, and by email once a day on the Free plan.`)
+		mustHave(t, "live", live, `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai">Turn on alerts</a> to hear when its status changes: as it happens on Slack, Discord, Google Chat or a webhook, and by email once a day on the Free plan.`)
 		mustLack(t, "live", live, "so you hear the moment it recovers")
 		mustLack(t, "live", live, "/waitlist")
 
@@ -200,12 +200,12 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 
 	t.Run("pricing questions and sitemap", func(t *testing.T) {
 		live := with(t, w, capsMail, w.static_("pricing"), nil)
-		mustHave(t, "live", live, "the RSS feed and the weekly digest are free and stay free.")
+		mustHave(t, "live", live, "the RSS feed and the weekly email are free and stay free.")
 		mustLack(t, "live", live, "The weekly email is coming soon.")
 
 		soon := with(t, w, capsNone, w.static_("pricing"), nil)
 		mustHave(t, "coming soon", soon, ">Pricing</h1>", "The weekly email is coming soon.")
-		mustLack(t, "coming soon", soon, "and the weekly digest are free")
+		mustLack(t, "coming soon", soon, "and the weekly email are free")
 
 		// The page exists in both states, so it is listed in both.
 		for name, caps := range map[string]Capabilities{"nothing": capsNone, "mail": capsMail, "nil": nil} {

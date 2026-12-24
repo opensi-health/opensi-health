@@ -48,7 +48,7 @@ func TestI36AnIncidentRowSaysWhereItsDurationComesFrom(t *testing.T) {
 	open := &incident.Incident{ServiceName: "Anthropic", Severity: status.Degraded, StartedAt: now.Add(-27 * time.Minute),
 		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Elevated errors"}}
 
-	if got := RowLine(open, now); got.Label != "" || got.Facts != "12 Dec 11:33 UTC · 27 min · Degraded" {
+	if got := RowLine(open, now); got.Label != "" || got.Facts != "First seen 12 Dec 11:33 UTC · 27 min · Degraded" {
 		t.Errorf("open: row = %+v", got)
 	}
 

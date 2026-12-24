@@ -100,7 +100,7 @@ func TestOwnCheckMessages(t *testing.T) {
 		`Your own check "prod chat" on gpt-x failed 3 times in a row.`,
 		"Last result: the provider refused your key: it may be revoked, out of credit, or not allowed this model",
 		"First failed check: " + t0.Add(-3*time.Minute).UTC().Format(stamp),
-		"next to our own checks: https://health.example/",
+		"every service we track: https://health.example/tools",
 		"You get this because you added this check. Your checks and alert channels: https://health.example/app/checks",
 	} {
 		if !strings.Contains(msg.Text, want) {

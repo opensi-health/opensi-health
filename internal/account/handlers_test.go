@@ -2685,7 +2685,7 @@ func TestChannelTestAndLastDelivery(t *testing.T) {
 
 	var tested []uint64
 
-	r.h.SetChannelTest(func(_ context.Context, team, id uint64) error {
+	r.h.SetChannelTest(func(_ context.Context, team, id uint64, _ Plan) error {
 		if team != s.TeamID {
 			t.Errorf("test for team %d", team)
 		}

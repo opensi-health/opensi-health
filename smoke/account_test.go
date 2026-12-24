@@ -392,7 +392,7 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	// --- what Free does not have ---
 	for _, gate := range []struct{ path, section, want string }{
-		{"/app/checks", "#probes", "Your key never leaves your systems."},
+		{"/app/checks", "#choice-self", "Your key never leaves your systems."},
 		{"/app/keys", "#keys", "Create and revoke keys any time."},
 		{"/app/billing", "main", "Billing is not configured"},
 	} {
@@ -572,7 +572,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	}
 
 	keys := p.rows("#keys")
-	if len(keys) != 1 || !strings.HasPrefix(keys[0], "CI pipeline ") || !strings.HasSuffix(keys[0], "never Revoke") {
+	if len(keys) != 1 || !strings.HasPrefix(keys[0], "CI pipeline ") || !strings.HasSuffix(keys[0], "Never Revoke") {
 		fatalf(t, "/app Create API key: the keys are %q, want one \"CI pipeline\" never used", keys)
 	}
 
@@ -637,10 +637,10 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 
 	p.goTo("/app/keys")
 
-	if got := p.text("#usage .help"); !strings.Contains(got, "of 10000 calls this month") && !strings.Contains(got, "of 10,000 calls this month") {
+	if got := p.text("#usage"); !strings.Contains(got, "of 10,000") {
 		failf(t, "/app keys on Pro: %q, want the 10,000-call quota", got)
-	} else if used := strings.Fields(strings.TrimPrefix(got, "Used "))[0]; used == "0" {
-		failf(t, "/app keys: %d calls were just made with the key and the page still says \"Used 0\"", calls)
+	} else if strings.Contains(got, "\n0 of ") {
+		failf(t, "/app keys: %d calls were just made with the key and the page still says 0", calls)
 	}
 
 	// "Last used" is written by the one-minute cron, so it is polled for.
@@ -778,7 +778,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	p.fill("/app probe form", "#probe-model", "smoke-model")
 	p.fill("/app probe form", "#probe-url", "https://127.0.0.1/")
 	p.fill("/app probe form", "#probe-key", "sk-smoke-not-a-key")
-	p.submit("/app/checks probe form: Add private probe to 127.0.0.1", `#add-probe button[type="submit"]`, 400)
+	p.submit("/app/checks probe form: Add check on 127.0.0.1", `#add-probe button[type="submit"]`, 400)
 
 	if p.alert() != "The URL was refused: address is not on the public internet." {
 		failf(t, "/app private probe to https://127.0.0.1/: alert %q, want the private-address refusal", p.alert())

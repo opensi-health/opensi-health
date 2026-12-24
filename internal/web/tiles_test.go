@@ -386,7 +386,9 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 	}
 
 	css := do(t, w.asset, in{path: map[string]string{"path": "look.css"}}).body
-	for _, rule := range []string{"[data-tip]:hover::after", "[data-tip]:focus-visible::after", ".tile:hover", ".row:hover", ".row.svc:has(.tag:hover)::after { display: none; }"} {
+	// A row says its source and its last check in words, so no box over it
+	// says them again.
+	for _, rule := range []string{"[data-tip]:hover::after", "[data-tip]:focus-visible::after", ".tile:hover", ".row:hover", ".row.svc[data-tip]::after, "} {
 		if !strings.Contains(css, rule) {
 			t.Errorf("the stylesheet has no %s rule", rule)
 		}
@@ -442,7 +444,7 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 		"one provider, with its app": {map[string]status.Status{"anthropic": status.Partial}, "Anthropic’s status page reports a problem", "Anthropic · Claude→anthropic"},
 		"one tool":                   {map[string]status.Status{"cursor": status.Degraded}, "Cursor’s status page reports a problem", "Cursor→cursor"},
 		"several, worst first": {map[string]status.Status{"groq": status.Degraded, "openai": status.Major, "anthropic": status.Partial},
-			"3 providers have a problem", "OpenAI→openai, Anthropic · Claude→anthropic, Groq→groq"},
+			"3 services have a problem", "OpenAI→openai, Anthropic · Claude→anthropic, Groq→groq"},
 	} {
 		title, down := heroDown(fleet(tc.bad), now)
 		if title != tc.title || names(down) != tc.down {
@@ -475,7 +477,7 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 	}
 
 	list := section(string(body), `id="down"`)
-	if title != "9 providers have a problem" || strings.Count(list, `href="/status/p`) != heroNamed || !strings.Contains(list, `href="#board"`) || !strings.Contains(list, "7 more") {
+	if title != "9 services have a problem" || strings.Count(list, `href="/status/p`) != heroNamed || !strings.Contains(list, `href="#board"`) || !strings.Contains(list, "7 more") {
 		t.Errorf("nine down: title %q, list %q", title, list)
 	}
 }

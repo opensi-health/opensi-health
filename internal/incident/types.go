@@ -146,6 +146,9 @@ type Detail struct {
 	Cause    *Cause    `json:"cause,omitempty"`
 	Mentions []Mention `json:"mentions,omitempty"`
 	Denials  []Denial  `json:"denials,omitempty"`
+	// Reach is set on an incident that opened on our checks that the API
+	// server answers, with no model call of ours failing (ServerCheck).
+	Reach bool `json:"reach,omitempty"`
 }
 
 // SourceOfficial is the Source of an incident we learned of from the
@@ -169,9 +172,12 @@ const (
 	StillCalls  = "calls"  // only our own calls see one
 )
 
+// ourReadingsWas is that label as texts stored before it changed have it.
+const ourReadingsWas = "(by our own readings)"
+
 // ourReadingsLabel follows the duration of a resolved incident read from the
 // provider's page whose start the page did not give, or we did not keep.
-const ourReadingsLabel = "(by our own readings)"
+const ourReadingsLabel = "(from our first reading)"
 
 // asPostedLabel follows the duration of an incident that runs from when the
 // provider posted it to when it marked it resolved.
@@ -212,6 +218,8 @@ func (i *Incident) SeverityWord() string {
 //	We show it as degraded now, major outage at its worst.
 //	The provider marks it minor; we show it as degraded.
 //
+// Of one that is over, or had no problem at its last reading, it says "showed".
+//
 // Lists and badges give SeverityWord, the worst level or the provider's mark.
 func (i *Incident) ShownLine() string {
 	level := strings.ToLower(i.Severity.Label())
@@ -219,16 +227,34 @@ func (i *Incident) ShownLine() string {
 		level = strings.ToLower(i.Current.Label()) + " now, " + level + " at its worst"
 	}
 
-	if i.Minor() {
-		return "The provider marks it minor; we show it as " + level + "."
+	show := "show"
+	if i.quiet() {
+		show, level = "showed", strings.ToLower(i.Severity.Label())
 	}
 
-	return "We show it as " + level + "."
+	if i.Minor() {
+		return "The provider marks it minor; we " + show + " it as " + level + "."
+	}
+
+	return "We " + show + " it as " + level + "."
 }
+
+// Listed reports whether the provider's page lists the incident as one, under
+// an id or a name of its own. Another was read from the page's headline or
+// the state of a part, and no text says that the page lists it.
+func (i *Incident) Listed() bool {
+	title := i.Detail.OfficialTitle
+
+	return i.Detail.VendorID != "" || title != "" && !strings.EqualFold(title, titled(i.Detail.Headline))
+}
+
+// quiet reports whether nothing of the incident shows now: it is over, or
+// had no problem at its last reading. Its texts are in the past tense.
+func (i *Incident) quiet() bool { return !i.Open() || i.Recovering() }
 
 // statusAsShown matches a sentence of a stored text that says what an
 // incident is shown as, without the provider's mark.
-var statusAsShown = regexp.MustCompile(`We show it as (Degraded|Partial outage|Major outage|degraded|partial outage|major outage)\.`)
+var statusAsShown = regexp.MustCompile(`We (show|showed) it as (Degraded|Partial outage|Major outage|degraded|partial outage|major outage)\.`)
 
 // restate says the provider's mark in the texts of a minor incident that leave
 // it out, and reports whether it changed one.
@@ -240,9 +266,9 @@ func restate(inc *Incident) bool {
 	changed := false
 	fix := func(s string) string {
 		out := statusAsShown.ReplaceAllStringFunc(s, func(m string) string {
-			level := strings.ToLower(statusAsShown.FindStringSubmatch(m)[1])
+			found := statusAsShown.FindStringSubmatch(m)
 
-			return "The provider marks it minor; we show it as " + level + "."
+			return "The provider marks it minor; we " + found[1] + " it as " + strings.ToLower(found[2]) + "."
 		})
 		changed = changed || out != s
 
@@ -268,6 +294,13 @@ func (i *Incident) FromOfficial() bool {
 	}
 
 	return len(i.Detail.Timeline) > 0 && strings.HasPrefix(i.Detail.Timeline[0].Text, officialFirstLine)
+}
+
+// ServerCheck reports whether all we saw of the incident is that the API
+// server did not answer our checks. Those run no model, so no text speaks of
+// failed requests or of a success rate.
+func (i *Incident) ServerCheck() bool {
+	return i.Detail.Reach && len(i.Detail.Models) == 0 && !i.FromOfficial()
 }
 
 // OtherLabel is how a list names an incident of another product: "Other
@@ -341,8 +374,7 @@ func (i *Incident) HasDuration() bool {
 	return known
 }
 
-// Duration is the time the incident counts (CountedSpans), to its end or to
-// now. It is never shown for one that is AlreadyOpen or LongRunning: pages
+// Duration is the time the incident counts (CountedSpans), to countedEnd. It is never shown for one that is AlreadyOpen or LongRunning: pages
 // use ShownDuration and HasDuration.
 func (i *Incident) Duration(now time.Time) time.Duration {
 	return total(i.CountedSpans(now))
@@ -356,23 +388,18 @@ func (i *Incident) hasImpact() bool {
 
 // ShownDuration is the duration the pages show: the window of impact the
 // provider stated, when there is one, and otherwise the time from Began, the
-// time between periods left out. It is zero when the start is not known (see
-// HasDuration).
+// time between periods left out. It is the time between the two minutes the
+// pages show, and is zero when the start is not known (see HasDuration).
 func (i *Incident) ShownDuration(now time.Time) time.Duration {
 	if !i.HasDuration() {
 		return 0
 	}
 
 	if !i.Open() && i.hasImpact() && len(i.Detail.Periods) == 0 {
-		return i.Detail.ImpactEnd.Sub(i.Detail.ImpactStart)
+		return total([]Period{{i.Detail.ImpactStart, i.Detail.ImpactEnd}})
 	}
 
-	end := i.ResolvedAt
-	if i.Open() {
-		end = now
-	}
-
-	return total(i.Detail.Periods) + end.Sub(i.periodStart())
+	return total(append(slices.Clone(i.Detail.Periods), Period{i.periodStart(), i.countedEnd(now)}))
 }
 
 // AsPosted reports whether the duration shown for a resolved incident is
@@ -402,13 +429,14 @@ func (i *Incident) StartIsOurs() bool {
 }
 
 // OurReadings reports whether such an incident has no start of the
-// provider's at all, so that its duration is "(by our own readings)".
+// provider's at all, so that its duration is "(from our first reading)". Its
+// end is the provider's.
 func (i *Incident) OurReadings() bool {
 	return i.StartIsOurs() && i.Detail.VendorStarted.IsZero() && i.Detail.DurationSource != DurationRead && len(i.Detail.Periods) == 0
 }
 
 // DurationLabel says where the duration comes from, in the words that follow
-// it: "(as posted)", "(by our own readings)", or "".
+// it: "(as posted)", "(from our first reading)", or "".
 func (i *Incident) DurationLabel() string {
 	switch {
 	case i.AsPosted():
@@ -484,11 +512,18 @@ func recount(inc *Incident) bool {
 }
 
 // Relabel puts right the texts of a stored incident and reports whether it
-// did: "(as posted)" after a duration that runs from our own reading, and a
-// minor incident's level given without the provider's mark.
+// did: "(as posted)" after a duration that runs from our own reading, a
+// minor incident's level given without the provider's mark, an end said in our
+// own jargon (reclose), a page said to list what it does not (unlist), a
+// length that is not the one between the two minutes shown (retotal) and
+// checks of the API server told as model calls (recheck).
 func Relabel(inc *Incident) bool {
 	restated := restate(inc)
 	restated = recount(inc) || restated
+	restated = reclose(inc) || restated
+	restated = unlist(inc) || restated
+	restated = retotal(inc) || restated
+	restated = recheck(inc) || restated
 
 	if !inc.OurReadings() {
 		return restated
@@ -496,7 +531,7 @@ func Relabel(inc *Incident) bool {
 
 	changed := restated
 	fix := func(s string) string {
-		out := strings.ReplaceAll(s, asPostedLabel, ourReadingsLabel)
+		out := strings.NewReplacer(asPostedLabel, ourReadingsLabel, ourReadingsWas, ourReadingsLabel).Replace(s)
 		changed = changed || out != s
 
 		return out

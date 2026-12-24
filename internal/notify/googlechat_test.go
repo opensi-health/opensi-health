@@ -121,7 +121,7 @@ func TestGoogleChatGetsItsOwnText(t *testing.T) {
 	d.HandleDrift(ctx, DriftEvent{ID: 41, ServiceID: 7, Service: "openai", ServiceName: "OpenAI", Model: "gpt-x", At: t0, Score: 71, Baseline: 93})
 	d.HandlePrivate(ctx, checkAlert(true))
 
-	if err := d.SendTest(ctx, 1, list[0].ID); err != nil {
+	if err := d.SendTest(ctx, 1, list[0].ID, account.Pro); err != nil {
 		t.Fatalf("SendTest = %v", err)
 	}
 
@@ -156,7 +156,7 @@ func TestGoogleChatGetsItsOwnText(t *testing.T) {
 	hook.status = 400
 	hook.mu.Unlock()
 
-	err = d.SendTest(ctx, 1, list[0].ID)
+	err = d.SendTest(ctx, 1, list[0].ID, account.Pro)
 	if err == nil {
 		t.Fatal("a refused test reads as sent")
 	}

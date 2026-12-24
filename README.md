@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>See which AI services are down</b><br>
-  One page with the live status of Super Intelligence (AI) providers.
+  One page with the live status of Super Intelligence (AI) services.
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://opensi.health"><img src="docs/assets/home.png" width="860" alt="The home page, run with sample data: the headline, the search, three products and how many providers report a problem"></a>
+  <a href="https://opensi.health"><img src="docs/assets/home.png" width="860" alt="The home page, run with sample data: the headline, the search, three products and how many services have a problem"></a>
 </p>
 <p align="center"><sub>Sample data: the statuses and incidents in this picture are not real.</sub></p>
 
@@ -27,14 +27,14 @@ source available.
 
 ## What it does
 
-- **Shows what is down right now**, on one page, with the providers that have a problem at the top.
+- **Shows what is down right now**, on one page, with the services that have a problem at the top.
 - **Keeps a page for each incident**, in the provider's own words, with a timeline.
-- **Keeps a history by day** for each provider, and publishes a monthly reliability report.
+- **Keeps a history by day** for each service, and publishes a monthly reliability report.
 - **Gives every service a badge** for your README, an RSS feed of incidents and a small status API.
 - **Says where each status comes from.** Nothing is a guess.
 
 <p align="center">
-  <a href="https://opensi.health/#board"><img src="docs/assets/board.png" width="860" alt="The board, run with sample data: the problems now, then the providers and tools"></a>
+  <a href="https://opensi.health/#board"><img src="docs/assets/board.png" width="860" alt="The board, run with sample data: the problems now, then the services people watch most"></a>
 </p>
 <p align="center"><sub>Sample data: the statuses and incidents in this picture are not real.</sub></p>
 
@@ -47,9 +47,9 @@ Three signals per service, always labelled:
 - **crowd**: user problem reports
 
 The first two decide a status; user reports raise a flag. A check that a
-public website answers is a note on a provider's own page and never decides
-a status. An incident we did not measure ends when the provider's page says
-it ended.
+public website answers is a note on the service's page here and never decides
+a status. An incident we did not measure ends when the provider's own status
+page says it ended.
 
 ## Put a status badge in your README
 
@@ -438,6 +438,7 @@ running instance, then press **Reload config** on `/admin` or send `SIGHUP`):
   name: Example AI
   short: Example            # the name people type into "is X down"
   category: llm-api         # llm-api | gateway | inference | coding | app | media | agents | infra
+  # label: Model maker      # the word its row shows, where the category’s own does not fit
   aliases: [example-ai]     # extra /is-<alias>-down pages
   # platform: true          # category coding only: a developer platform that runs no
   #                         # model (GitHub); infra and agents services always are one
@@ -563,7 +564,8 @@ Everything is in `configs/.env.example`. The ones that matter first:
 | `ADMIN_EMAILS` | comma-separated allow list for `/admin` and `/admin/audit`, `/admin/waitlist` and `/admin/digest` |
 | `WEEKLY_EMAIL_AT` | when the weekly email goes out: a weekday and a UTC time, default `Mon 09:00`. It is sent to those who turned it on in their account or confirmed their address from the home page, once a week each, only when a mail sender is configured, `SESSION_SECRET` is set (every mail carries an unsubscribe link) and `MODE` is not `dev`. Of the 90 emails a day the site sends at most, alerts included, it uses no more than half |
 | `AUDIT_RETENTION_DAYS` | days an audit-log row is kept (default 365; `0` keeps rows forever). The daily retention job removes older rows in batches |
-| `CLIENT_IP_HEADER` | `CF-Connecting-IP` behind Cloudflare; empty with no proxy |
+| `CLIENT_IP_HEADER` | the header in which a proxy puts the visitor's address: `CF-Connecting-IP` behind Cloudflare, `X-Forwarded-For` behind most others; empty with no proxy. Set it only when the server is reached through that proxy alone |
+| `CLIENT_IP_HOPS` | for a header that holds a list, like `X-Forwarded-For`: the visitor's place in it, counted from the right. That is how many addresses your own proxies add: usually one each, but some add two and a TCP load balancer adds none. Empty is 1. `/admin/config` lists what each value gives for your own request, so read it off there |
 | `ROLE`, `REGION`, `MAIN_URL`, `INGEST_SECRET` | extra probe regions |
 | `*_API_KEY` | provider keys; every one is optional |
 

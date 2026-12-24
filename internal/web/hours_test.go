@@ -53,7 +53,7 @@ func TestHourlyGraphCountsProblemMinutesPerHour(t *testing.T) {
 		t.Errorf("worst status per hour: 12h %v, 11h %v, an empty hour %v", got[23].Worst, got[22].Worst, got[5].Worst)
 	}
 
-	c := hourChart(got)
+	c := hourChart(got, time.Time{})
 
 	if !c.Any || c.Total != "1 h 45 min" {
 		t.Errorf("chart: any %v, total %q; want true and 1 h 45 min", c.Any, c.Total)
@@ -64,8 +64,8 @@ func TestHourlyGraphCountsProblemMinutesPerHour(t *testing.T) {
 	}
 
 	for i, want := range map[int]HourBar{
-		22: {Height: 17, Status: status.Degraded, Tip: "11:00 UTC · 10 min with a problem"},
-		21: {Height: 100, Status: got[21].Worst, Tip: "10:00 UTC · 60 min with a problem"},
+		22: {Height: 17, Status: status.Degraded, Tip: "11:00 UTC · 10 min with an incident open"},
+		21: {Height: 100, Status: got[21].Worst, Tip: "10:00 UTC · 60 min with an incident open"},
 		5:  {Height: 0, Status: status.Operational, Tip: got[5].At.Format("15:04 UTC") + " · No problem"},
 	} {
 		if c.Bars[i] != want {
@@ -74,7 +74,7 @@ func TestHourlyGraphCountsProblemMinutesPerHour(t *testing.T) {
 	}
 
 	// A day with no incident has 24 bars of no height, and says so.
-	quiet := hourChart(problemHours(nil, 7, now))
+	quiet := hourChart(problemHours(nil, 7, now), time.Time{})
 	if quiet.Any || quiet.Total != "" || len(quiet.Bars) != 24 {
 		t.Errorf("a day with no problem: %+v", quiet)
 	}

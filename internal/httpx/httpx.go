@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,7 +45,9 @@ type Exchange struct {
 	// a signature has to be checked against the exact bytes.
 	Body []byte
 
-	req *http.Request
+	req      *http.Request
+	ipHeader string // Options.IPHeader
+	ipHops   int    // Options.IPHops
 
 	mu      sync.Mutex
 	out     http.Header
@@ -190,9 +193,17 @@ func (e *Exchange) SameOrigin(baseURL string) bool {
 type Options struct {
 	// IPHeader names the header that carries the client IP when a trusted
 	// proxy sits in front (for Cloudflare, "CF-Connecting-IP"). Empty means
-	// the socket address is used. Never set it without a proxy that
-	// overwrites the header, or any client can pick its own rate-limit key.
+	// the socket address is used. Never set it without a proxy that writes
+	// the header, or any client can pick its own rate-limit key.
 	IPHeader string
+	// IPHops is the visitor's place in a header that holds a list, counted
+	// from the right: how many addresses the proxies in front of the server
+	// add. What a visitor writes into the header before the first of them is
+	// further left. 0 is 1.
+	IPHops int
+	// Errorf, when set, is told once that IPHops does not fit a list. It is
+	// never given an address.
+	Errorf func(format string, args ...any)
 	// RawBody lists path prefixes whose raw body is kept on the Exchange.
 	RawBody []string
 }
@@ -216,11 +227,21 @@ func ForLog() func(http.Handler) http.Handler {
 
 // Middleware builds the GoFr middleware.
 func Middleware(o Options) func(http.Handler) http.Handler {
+	var told sync.Once
+
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ip, amiss := clientIP(r, o.IPHeader, o.IPHops)
+			if amiss != "" && o.Errorf != nil {
+				told.Do(func() {
+					o.Errorf("the visitor's address, place %d from the right in %s: %s. Either CLIENT_IP_HOPS does not fit, or the request did not come "+
+						"through every proxy. /admin/config shows which number is right. This is said once", max(o.IPHops, 1), o.IPHeader, amiss)
+				})
+			}
+
 			e := &Exchange{
 				Method: r.Method, Path: r.URL.Path, Host: r.Host, Query: r.URL.Query(),
-				Header: r.Header, IP: clientIP(r, o.IPHeader), Form: url.Values{}, req: r,
+				Header: r.Header, IP: ip, Form: url.Values{}, req: r, ipHeader: o.IPHeader, ipHops: o.IPHops,
 			}
 
 			r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, e))
@@ -268,21 +289,163 @@ func Middleware(o Options) func(http.Handler) http.Handler {
 	}
 }
 
-func clientIP(r *http.Request, header string) string {
-	if header != "" {
-		if v := strings.TrimSpace(strings.Split(r.Header.Get(header), ",")[0]); v != "" {
-			if ip := net.ParseIP(v); ip != nil {
-				return ip.String()
-			}
+// singleAddress are the headers that hold one address and never a list.
+var singleAddress = map[string]bool{
+	"Cf-Connecting-Ip": true, "Cf-Connecting-Ipv6": true, "True-Client-Ip": true, "X-Real-Ip": true, "Fly-Client-Ip": true,
+	"Fastly-Client-Ip": true, "Do-Connecting-Ip": true, "X-Client-Ip": true, "X-Appengine-User-Ip": true,
+}
+
+// HoldsList reports whether a header may hold a list of addresses, one from
+// each proxy, as X-Forwarded-For does. A name we do not know may.
+func HoldsList(header string) bool {
+	return header != "" && !singleAddress[http.CanonicalHeaderKey(header)]
+}
+
+// What clientIP says of a place in a list that does not give an address, or
+// gives one that is hardly a visitor's.
+const (
+	tooShort   = "the list is shorter than that"
+	unreadable = "what stands there is no address"
+	inside     = "a private address stands there, and a public one further left"
+)
+
+// clientIP reads the visitor's address: the header's, else the socket's. In a
+// list it counts from the right (Options.IPHops). A list with fewer addresses
+// than that gives its last one, which the proxy nearest to us wrote. amiss
+// says what is wrong with the place in the list, or "".
+func clientIP(r *http.Request, header string, hops int) (ip, amiss string) {
+	if list := addressList(r, header); list != nil {
+		at := len(list) - max(hops, 1)
+		if at < 0 {
+			at, amiss = len(list)-1, tooShort
+		}
+
+		a := listed(list[at])
+
+		switch {
+		case a == nil:
+			amiss = unreadable
+		case amiss == "" && private(a) && slices.ContainsFunc(list[:at], func(s string) bool { b := listed(s); return b != nil && !private(b) }):
+			amiss = inside
+		}
+
+		if a != nil {
+			return a.String(), amiss
+		}
+	} else if header != "" && !HoldsList(header) {
+		if a := net.ParseIP(strings.TrimSpace(r.Header.Get(header))); a != nil {
+			return a.String(), ""
 		}
 	}
 
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		return r.RemoteAddr, amiss
 	}
 
-	return host
+	return host, amiss
+}
+
+// addressList is what a header that may hold a list holds, or nil for
+// nothing: a request that came past the proxies, like a health check of the
+// host's. A proxy may add a line of its own instead of adding to the last.
+func addressList(r *http.Request, header string) []string {
+	if !HoldsList(header) {
+		return nil
+	}
+
+	all := strings.Join(r.Header.Values(header), ",")
+	if strings.Trim(all, ", \t") == "" {
+		return nil
+	}
+
+	return strings.Split(all, ",")
+}
+
+// listed is one entry of a list as an address, or nil. Some proxies write the
+// port behind it, and an IPv6 address in brackets.
+func listed(s string) net.IP {
+	s = strings.TrimSpace(s)
+
+	if host, _, err := net.SplitHostPort(s); err == nil {
+		s = host
+	} else if strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]") {
+		s = s[1 : len(s)-1]
+	}
+
+	return net.ParseIP(s)
+}
+
+// sharedNet is 100.64.0.0/10, which providers use inside their own networks.
+var sharedNet = net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
+
+func private(a net.IP) bool {
+	return a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || sharedNet.Contains(a)
+}
+
+// AddressReading is the address of a request as one setting would read it.
+type AddressReading struct {
+	Header string // CLIENT_IP_HEADER; "" is the connection's own address
+	Hops   int    // CLIENT_IP_HOPS; 0 for a header that holds no list
+	IP     string // "" when what stands there is no address
+	InUse  bool
+}
+
+// maxReadings bounds the readings of one list, which anyone can make long.
+// The place that is set is read too, however far it is.
+const maxReadings = 5
+
+// AddressReadings is every way to read this request's address: the
+// connection's, and each address of the headers that proxies commonly write
+// and of the one that is set. An operator finds their own among them.
+func (e *Exchange) AddressReadings() []AddressReading {
+	if e.req == nil {
+		return nil
+	}
+
+	set, hops := http.CanonicalHeaderKey(e.ipHeader), max(e.ipHops, 1)
+	socket, _ := clientIP(e.req, "", 0)
+	out := []AddressReading{{IP: socket, InUse: set == ""}}
+
+	headers := []string{"X-Forwarded-For", "X-Real-Ip", "Cf-Connecting-Ip"}
+	if set != "" && !slices.Contains(headers, set) {
+		headers = append(headers, set)
+	}
+
+	add := func(header string, n int, a net.IP, used bool) {
+		row := AddressReading{Header: header, Hops: n, InUse: used}
+		if a != nil {
+			row.IP = a.String()
+		}
+
+		out = append(out, row)
+	}
+
+	for _, h := range headers {
+		if v := e.req.Header.Get(h); !HoldsList(h) && v != "" {
+			add(h, 0, net.ParseIP(strings.TrimSpace(v)), h == set)
+		}
+
+		list := addressList(e.req, h)
+		for n := 1; n <= len(list); n++ {
+			if used := h == set && n == hops; used || n <= maxReadings {
+				add(h, n, listed(list[len(list)-n]), used)
+			}
+		}
+	}
+
+	return out
+}
+
+// AddressAmiss says what is wrong with the address in use, or "".
+func (e *Exchange) AddressAmiss() string {
+	if e.req == nil {
+		return ""
+	}
+
+	_, amiss := clientIP(e.req, e.ipHeader, e.ipHops)
+
+	return amiss
 }
 
 // writer applies the Exchange's headers, cookies and status override at the

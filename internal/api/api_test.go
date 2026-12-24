@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"reflect"
 	"regexp"
 	"sort"
 	"strconv"
@@ -1043,6 +1045,41 @@ func queryParams(t *testing.T) map[string]bool {
 }
 
 var pathParam = regexp.MustCompile(`\{([a-z_]+)\}`)
+
+// The document names every field of the bodies it describes, and holds no null
+// where OpenAPI wants a list.
+func TestTheOpenAPIDocumentNamesEveryField(t *testing.T) {
+	b, err := json.Marshal(newFixture(t).Spec())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if bytes.Contains(b, []byte(":null")) {
+		t.Error("the document holds a null")
+	}
+
+	var spec struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+
+	if err := json.Unmarshal(b, &spec); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, body := range map[string]any{"Service": ServiceJSON{}, "Model": ModelJSON{}, "Incident": IncidentJSON{}} {
+		typ := reflect.TypeOf(body)
+		for i := range typ.NumField() {
+			field, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
+			if _, ok := spec.Components.Schemas[name].Properties[field]; !ok {
+				t.Errorf("%s has no field %q in the document", name, field)
+			}
+		}
+	}
+}
 
 func TestTheOpenAPIDocumentMatchesTheRoutes(t *testing.T) {
 	f := newFixture(t)

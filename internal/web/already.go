@@ -16,6 +16,7 @@ import (
 
 const (
 	alreadyOpenNote = "already open when we started watching"
+	lateNote        = "already open when we first recorded it"
 	sinceVendor     = "since the provider’s start time"
 
 	fullDay     = "2 Jan 2006"
@@ -27,10 +28,67 @@ const longDaysMin = int(incident.LongRunningAfter / (24 * time.Hour))
 
 // longRule is said over the long-running events of the incident list.
 var longRule = "Open for more than " + strconv.Itoa(longDaysMin) +
-	" days in part of a provider’s regions. Not counted as down."
+	" days in part of a service’s regions. Not counted as down."
 
 // apartStart reports whether the start of inc is not our own reading.
 func apartStart(inc *incident.Incident) bool { return inc.Detail.AlreadyOpen || inc.Detail.LongRunning }
+
+// late reports whether the record of inc was made a day or more after the
+// provider's start.
+func late(inc *incident.Incident) bool {
+	at, known := inc.Began()
+
+	return known && inc.StartedAt.Sub(at) >= 24*time.Hour
+}
+
+// lateLong is late for a long-running event of a service that we already
+// watched: it was open before our record of it, but not before we watched.
+func lateLong(inc *incident.Incident) bool {
+	return inc.Detail.LongRunning && !inc.Detail.AlreadyOpen && late(inc)
+}
+
+// openedText is a line of an incident's timeline as the page shows it. The
+// one that says when we opened the record of an incident that began a day or
+// more before must not read as if the incident began then.
+func openedText(inc *incident.Incident, text string) string {
+	if !late(inc) || !strings.HasPrefix(text, "Incident opened: ") {
+		return text
+	}
+
+	return "We recorded it once the page had listed it on " + strconv.Itoa(incident.OpenAfter) + " readings in a row. It was already open."
+}
+
+// openLine is what the "is it down" page says of the open incident it links:
+// "since 24 Dec, 03:30 UTC, 7 h 32 min so far", and of one with no problem at
+// the last reading "that began 24 Dec, 03:30 UTC: no problem since 11:02 UTC".
+func openLine(inc *incident.Incident, now time.Time) string {
+	at, known := inc.Began()
+
+	if inc.Recovering() {
+		if !known {
+			return "that was " + alreadyOpenNote + " on " + listDay(inc.StartedAt, now) + ": " + quietSince(inc)
+		}
+
+		return "that began " + listDay(at, now) + ", " + at.UTC().Format("15:04 UTC") + ": " + quietSince(inc)
+	}
+
+	line := "since before we started watching on " + listDay(inc.StartedAt, now)
+	if known {
+		line = "since " + listDay(at, now) + ", " + at.UTC().Format("15:04 UTC") + ", " + inc.DurationWords(now) + " so far"
+	}
+
+	return line
+}
+
+// quietSince says since when a recovering incident shows no problem.
+func quietSince(inc *incident.Incident) string {
+	what := "no problem since "
+	if inc.Detail.VendorID != "" {
+		what = "the official status page has not listed it as open since "
+	}
+
+	return what + inc.Detail.RecoveringSince.UTC().Format("15:04 UTC")
+}
 
 // listDay is a day in a list: with the year only when it is not this one.
 func listDay(at, now time.Time) string {
@@ -42,6 +100,21 @@ func listDay(at, now time.Time) string {
 	return at.Format("2 Jan")
 }
 
+// rowStart is startNote as a list of now has it: a start on the day itself
+// has its time.
+func rowStart(inc *incident.Incident, now time.Time) string {
+	_, known := inc.Began()
+
+	return startNote(inc, func(t time.Time) string {
+		day := listDay(t, now)
+		if known && t.UTC().Format(fullDay) == now.UTC().Format(fullDay) {
+			day += ", " + t.UTC().Format("15:04 UTC")
+		}
+
+		return day
+	})
+}
+
 // startNote is what a list says of the start of an incident apartStart
 // reports, its days written by day.
 func startNote(inc *incident.Incident, day func(time.Time) string) string {
@@ -50,6 +123,8 @@ func startNote(inc *incident.Incident, day func(time.Time) string) string {
 	switch {
 	case !known:
 		return "Already open when we started watching on " + day(inc.StartedAt)
+	case lateLong(inc) && inc.Open():
+		return "Open since " + day(at) + ", " + lateNote
 	case !inc.Detail.AlreadyOpen && inc.Open():
 		return "Open since " + day(at)
 	case !inc.Detail.AlreadyOpen:
@@ -67,7 +142,7 @@ func openSince(inc *incident.Incident, now time.Time) string {
 		return "Open since " + inc.CountStart().UTC().Format(stampLayout)
 	}
 
-	return startNote(inc, func(t time.Time) string { return listDay(t, now) })
+	return rowStart(inc, now)
 }
 
 // longSince is startNote with every day in full, as a notice says it.
@@ -84,10 +159,15 @@ func startedLine(inc *incident.Incident) string {
 	case !known:
 		return watched
 	case inc.Detail.AlreadyOpen:
-		return "started " + at.UTC().Format(stampLayout) + " · " + watched
+		// The summary above says that it was open before we watched.
+		return "started " + at.UTC().Format(stampLayout)
 	}
 
 	line := "started " + at.UTC().Format(stampLayout)
+	if lateLong(inc) {
+		return line + " · " + lateNote + " on " + inc.StartedAt.UTC().Format(fullDay)
+	}
+
 	// Where the page gave no start of its own, this one is ours, and is said
 	// to be.
 	if inc.FromOfficial() && !inc.Detail.LongRunning &&

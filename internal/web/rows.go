@@ -14,7 +14,7 @@ import (
 const byPageNote = "From the shared page; product not known"
 
 // rowTitleMax is how many characters of an incident's title a list shows.
-const rowTitleMax = 80
+const rowTitleMax = 110
 
 // IncidentLine is what a row of an incident list says of the incident: what
 // it was, and when, for how long, how bad and whether it is over.
@@ -31,10 +31,16 @@ type IncidentLine struct {
 	// When is the line up to the duration and Rest what follows the
 	// duration's label, for the row, which sets the label apart.
 	When, Rest string
+	// Severity is the word in Rest. The row shows it and leaves "Resolved" to a
+	// screen reader: a row with no "Ongoing" is over.
+	Severity string
 	// Label follows the duration and says where it comes from, "" for none:
 	// "(as posted)" from when the provider posted the incident to when it
-	// marked it resolved (I36), or "(by our own readings)".
+	// marked it resolved (I36). A duration that runs from our own first
+	// reading has none: the row opens with "First seen".
 	Label string
+	// Seen is true where the row opens with "First seen".
+	Seen bool
 }
 
 // RowLine is the line of an incident in a list. The title is the one the
@@ -77,7 +83,7 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 	// One already open, or a long-running event still open, says since when
 	// from the provider, and no duration.
 	if inc.Detail.AlreadyOpen || (inc.Detail.LongRunning && inc.Open()) {
-		l.When = startNote(inc, func(t time.Time) string { return listDay(t, now) })
+		l.When = rowStart(inc, now)
 	} else {
 		if inc.Detail.LongRunning {
 			start, _ = inc.Began()
@@ -89,9 +95,13 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 		}
 
 		l.When, l.Label = start.Format(layout)+" · "+inc.DurationWords(now), inc.DurationLabel()
+
+		if firstSeen(inc) {
+			l.When, l.Label, l.Seen = "First seen "+l.When, "", true
+		}
 	}
 
-	l.Rest = " · " + severity
+	l.Severity, l.Rest = severity, " · "+severity
 	if !inc.Open() {
 		l.Rest += " · Resolved"
 	}

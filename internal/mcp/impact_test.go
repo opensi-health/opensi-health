@@ -105,7 +105,7 @@ func TestI78GetImpactDoesNotRelateTwoServicesDownAtOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		_, rows, ok := strings.Cut(out.text(), "\nUse Gate API:\n")
+		_, rows, ok := strings.Cut(out.text(), "\nUses Gate API:\n")
 		if !ok {
 			t.Fatalf("%v: no list:\n%s", down, out.text())
 		}
@@ -132,7 +132,7 @@ func TestI110GetImpactSaysWhoUsesWhom(t *testing.T) {
 	f.eng.Build(now)
 
 	got := f.call(t, "get_impact", map[string]any{"provider": "acme"}).text()
-	for _, want := range []string{"What Acme itself can use:", "- Acme can use Gate API, among others.", "One of several providers it can use",
+	for _, want := range []string{"What Acme itself can use:", "- Acme can use Gate API, among others.",
 		"This is our note.", "“Acme can go through Gate.”", "Source: https://acme.example.test/s"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("lacks %q:\n%s", want, got)

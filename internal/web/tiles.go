@@ -50,14 +50,14 @@ func heroDown(s *engine.Snapshot, now time.Time) (string, []tile) {
 		return down[0].Name + " " + statusClause(down[0].Status), down
 	}
 
-	return fmt.Sprintf("%d providers have a problem", len(down)), down
+	return fmt.Sprintf("%d services have a problem", len(down)), down
 }
 
 // tileOf is the tile of one service. note is its recent incident, if any.
 func tileOf(v *engine.Service, now time.Time, note string) tile {
 	t := tile{V: v, Name: v.Def.FullName(), Status: v.Status, Detail: v.Status.Label(), Note: note}
 
-	t.Line = v.Def.Category.Label() + " · " + t.Detail
+	t.Line = v.Def.KindLabel() + " · " + t.Detail
 	t.Tip = t.Name + " · " + sourceLine(v)
 
 	if !v.LastCheck.IsZero() {
@@ -231,6 +231,10 @@ func recentOf(s *engine.Snapshot, v *engine.Service) []*incident.Incident {
 func readAt(v *engine.Service) time.Time {
 	if v.Source == engine.SourceOfficial && !v.OfficialAt.IsZero() {
 		return v.OfficialAt
+	}
+
+	if v.Source == engine.SourceMeasured && !v.MeasuredAt.IsZero() {
+		return v.MeasuredAt
 	}
 
 	return v.LastCheck

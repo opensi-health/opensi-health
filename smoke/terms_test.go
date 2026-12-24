@@ -26,7 +26,7 @@ var (
 	// Names of others that carry "AI" as a word of their own; the names the
 	// status API lists are added to these.
 	// The few texts of ours that say it, word for word (wording.Allowed).
-	allowedTexts = []string{"See which AI services are down", "ask from your AI app", "Use with your AI", "AI services down? ChatGPT, Claude, Cursor"}
+	allowedTexts = []string{"See which AI services are down", "ask from your AI app", "Use with your AI", "Ask your AI app what is down", "AI services down? ChatGPT, Claude, Cursor"}
 
 	thirdPartyNames = []string{
 		"Azure OpenAI", "Vercel AI Gateway", "Cloudflare AI Gateway", "Together AI", "Mistral AI", "Fireworks AI", "Google AI Studio", "Workers AI",

@@ -537,7 +537,7 @@ func TestCheckNameSaysWhatWasCalled(t *testing.T) {
 	}{
 		{catalog.Monitor{Mode: catalog.ModeInference, Name: "Claude Big", Target: "claude-big-1"}, "Claude Big"},
 		{catalog.Monitor{Mode: catalog.ModeInference, Target: "claude-big-1"}, "claude-big-1"},
-		{catalog.Monitor{Mode: catalog.ModeLiveness, Target: "whatever"}, "Model list"},
+		{catalog.Monitor{Mode: catalog.ModeLiveness, Target: "whatever"}, "API endpoint check"},
 		{catalog.Monitor{Mode: catalog.ModeHTTP, Target: "https://app.test/login?x=1"}, "app.test/login"},
 		{catalog.Monitor{Mode: catalog.ModeHTTP, Target: "not a url"}, "not a url"},
 	}

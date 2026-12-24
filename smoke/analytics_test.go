@@ -390,6 +390,19 @@ func TestAnalyticsOn(t *testing.T) {
 		t.Fatalf("Content-Security-Policy of / = %q\n                          want %q", got, want)
 	}
 
+	// A first visit on a phone: the menu opens over the cookie choices, so
+	// every link of it can be pressed.
+	small := open(t, phone())
+	small.goTo("/")
+	small.until("the cookie choices show", `!!document.querySelector("#consent") && !document.querySelector("#consent").hidden`)
+	small.click("More", `.bar .more > summary`)
+	small.until("the menu is open", `!!document.querySelector(".bar .more[open]")`)
+	small.shot("first visit at 390 the menu over the cookie choices")
+
+	if under := small.str(`[...document.querySelectorAll(".bar .menu a, .bar .menu button")].filter(e => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map(e => e.textContent.trim()).join(", ")`); under != "" {
+		failf(t, "/ at 390, first visit: the cookie choices lie over these links of the menu: %s", under)
+	}
+
 	p := open(t)
 	p.watchCSP()
 	p.allowClipboard()

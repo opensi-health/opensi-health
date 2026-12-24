@@ -68,7 +68,10 @@ type Observation struct {
 	Affected []string
 	Healthy  []string
 	Region   string
-	Sample   bool
+	// Reach is set when the status stands on our checks that the API server
+	// answers, and on no model call (see Detail.Reach).
+	Reach  bool
+	Sample bool
 
 	// Other is set on the observation of another product on the provider's
 	// page (see Detail.Other): the owner of the page. It is followed apart
@@ -455,7 +458,7 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		Severity: o.Status, Current: o.Status, StartedAt: s.firstBad,
 		Detail: Detail{
 			Models: o.Affected, Healthy: o.Healthy, MinSuccess: 1, PeakReports: o.Reports,
-			Series: append([]Point(nil), s.pre...), Sample: o.Sample,
+			Series: append([]Point(nil), s.pre...), Sample: o.Sample, Reach: o.Reach,
 		},
 	}
 
@@ -519,6 +522,10 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 	}
 
 	first := "Our probes see " + symptom(o.Status) + on(o.Affected) + from(o.Region) + "."
+	if inc.ServerCheck() {
+		first = serverLine(o.Region)
+	}
+
 	if o.Source == "official" {
 		first = "The official status page reports a problem"
 		if inc.Detail.OfficialTitle != "" {
@@ -528,9 +535,9 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		first += ". " + inc.ShownLine()
 	}
 
-	// What opened it: our own windows, or the provider's page saying so on
+	// What opened it: our own checks, or the provider's page saying so on
 	// consecutive readings. Nothing was measured in the second case.
-	opened := fmt.Sprintf("Incident opened after %d bad windows in a row.", OpenAfter)
+	opened := measuredOpened
 	if o.Source == SourceOfficial {
 		opened = fmt.Sprintf("Incident opened: the official status page reported a problem on %d readings in a row.", OpenAfter)
 	}
@@ -660,6 +667,10 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 
 			if len(o.Healthy) > 0 && len(inc.Detail.Models) > 0 && len(inc.Detail.Healthy) > 0 {
 				text = "Success rate recovering; " + list(inc.Detail.Healthy) + " never affected."
+			}
+
+			if inc.ServerCheck() {
+				text = serverBack
 			}
 
 			// No success rate was measured: say what the page says.
@@ -848,10 +859,18 @@ func Summarise(inc *Incident, now time.Time) string {
 	switch {
 	case inc.Detail.MinSuccess < 1 && len(inc.Detail.Series) > 0 && !inc.Detail.AlreadyOpen:
 		failed := 1 - inc.Detail.MinSuccess
-		fmt.Fprintf(&b, "%s requests%s failed at the worst point", share(failed), to(inc.Detail.Models))
+
+		if inc.ServerCheck() {
+			b.WriteString(ofChecks(share(failed)))
+		} else {
+			fmt.Fprintf(&b, "%s requests%s failed at the worst point", share(failed), to(inc.Detail.Models))
+		}
 	case inc.FromOfficial():
 		official = true
 		b.WriteString(quoted(inc))
+	case inc.ServerCheck():
+		// The model calls beside the failed checks were answered.
+		fmt.Fprintf(&b, "The %s API server did not answer our checks", inc.ServiceName)
 	default:
 		if inc.Severity == status.Degraded {
 			fmt.Fprintf(&b, "%s was degraded, with slow or failing responses", inc.ServiceName)
@@ -906,15 +925,19 @@ func Summarise(inc *Incident, now time.Time) string {
 		say("the incident lasted "+long+".", "The incident lasted "+long+".")
 	}
 
-	if official && !inc.Open() && inc.Detail.DurationSource == DurationRead {
-		b.WriteString(" The end is our own reading.")
-	}
+	endOurs := !inc.Open() && inc.Detail.DurationSource == DurationRead
 
-	if official && inc.StartIsOurs() && !inc.Detail.VendorStarted.IsZero() {
+	switch {
+	case !official:
+	case endOurs && inc.StartIsOurs():
+		b.WriteString(" Start and end are our own readings.")
+	case endOurs:
+		b.WriteString(ownEnd)
+	case inc.StartIsOurs() && !inc.Detail.VendorStarted.IsZero():
 		b.WriteString(" The start is our own reading.")
 	}
 
-	// Beside the provider's start, when we first saw it.
+	// The provider's start, and beside it when we first saw it.
 	if at, known := inc.Began(); official && known && !inc.Detail.AlreadyOpen && !inc.Detail.LongRunning &&
 		inc.StartedAt.Sub(at) >= time.Minute {
 		layout := "15:04 UTC"
@@ -922,7 +945,7 @@ func Summarise(inc *Incident, now time.Time) string {
 			layout = stampFormat
 		}
 
-		fmt.Fprintf(&b, " We first read it at %s.", inc.StartedAt.UTC().Format(layout))
+		fmt.Fprintf(&b, " The provider gives %s as the start; we first read it at %s.", at.UTC().Format(layout), inc.StartedAt.UTC().Format(layout))
 	}
 
 	if inc.Detail.LongRunning {
@@ -944,7 +967,7 @@ func Summarise(inc *Incident, now time.Time) string {
 
 	// A lead that rounds to no minutes is not claimed, here or in the lists.
 	if d, ok := inc.Lead(); ok && d.Round(time.Minute) >= time.Minute {
-		fmt.Fprintf(&b, " We detected it %s before the official status page.", Human(d))
+		fmt.Fprintf(&b, " We detected it %s before the official status page.", Human(d.Round(time.Minute)))
 	}
 
 	return b.String()
@@ -966,11 +989,17 @@ func quoted(inc *Incident) string {
 
 	page := "The official " + name + " status page "
 
+	// The page's headline may be all it gives: it is not quoted a second time
+	// as an incident.
+	if strings.EqualFold(title, titled(head)) {
+		title = ""
+	}
+
 	// What the page says now of an open one, and what it said of one that is
-	// over.
-	says, lists, reports := "says", "lists", "reports"
-	if !inc.Open() {
-		says, lists, reports = "said", "listed", "reported"
+	// over, or that it reported no more at the last reading.
+	says, lists, reports, its := "says", "lists", "reports", "Its incident"
+	if inc.quiet() {
+		says, lists, reports, its = "said", "listed", "reported", "Its incident was"
 	}
 
 	var out string
@@ -979,7 +1008,7 @@ func quoted(inc *Incident) string {
 	case head != "" && other == "":
 		out = page + says + ": “" + head + "”."
 		if title != "" {
-			out += " Its incident: “" + title + "”."
+			out += " " + its + ": “" + title + "”."
 		}
 	case title != "":
 		out = page + lists + " an incident" + other + ": “" + title + "”."
@@ -989,7 +1018,13 @@ func quoted(inc *Incident) string {
 
 	// A closed one, and one with no problem at this reading, is said by its
 	// worst level.
-	return out + " " + inc.ShownLine()
+	// The page's one word is the level we show: said once.
+	shown := inc.ShownLine()
+	if title == "" && other == "" && (strings.EqualFold("We show it as "+head+".", shown) || strings.EqualFold("We showed it as "+head+".", shown)) {
+		return out
+	}
+
+	return out + " " + shown
 }
 
 // recovering is what is said of an open incident that had no problem at its
@@ -1027,10 +1062,12 @@ func Human(d time.Duration) string {
 	m := int(d.Round(time.Minute) / time.Minute)
 
 	switch {
-	case m < 1:
+	case d < time.Minute:
 		return "under a minute"
 	case m < 60:
 		return fmt.Sprintf("%d min", m)
+	case m >= 24*60 && m%(24*60) < 60:
+		return fmt.Sprintf("%d d", m/(24*60))
 	case m >= 24*60:
 		return fmt.Sprintf("%d d %d h", m/(24*60), (m%(24*60))/60)
 	case m%60 == 0:

@@ -92,6 +92,7 @@ type settings struct {
 	simIncident, simCause            string
 	ingestSecret, mainURL            string
 	ipHeader                         string
+	ipHops                           int // CLIENT_IP_HOPS; 0 is unset
 	getenv                           func(string) string
 }
 
@@ -113,7 +114,11 @@ func read(app *gofr.App) settings {
 		configDir: c.Get("CONFIG_DIR"), workers: num("PROBE_WORKERS", 32), retention: num("RETENTION_DAYS", 14),
 		simulate: c.Get("SIMULATE") == "true" || c.Get("MODE") == "dev", simIncident: c.Get("SIMULATE_INCIDENT"), simCause: c.Get("SIMULATE_CAUSE"),
 		ingestSecret: c.Get("INGEST_SECRET"), mainURL: strings.TrimRight(c.Get("MAIN_URL"), "/"),
-		ipHeader: c.Get("CLIENT_IP_HEADER"), getenv: c.Get,
+		ipHeader: c.Get("CLIENT_IP_HEADER"), ipHops: num("CLIENT_IP_HOPS", 0), getenv: c.Get,
+	}
+
+	if v := c.Get("CLIENT_IP_HOPS"); v != "" && s.ipHops == 0 {
+		app.Logger().Errorf("CLIENT_IP_HOPS is not a whole number from 1 up: it is read as 1")
 	}
 
 	for _, r := range strings.Split(c.Get("SIMULATE_REGIONS"), ",") {
@@ -224,11 +229,11 @@ func harden(app *gofr.App, s settings, site *web.Web, proxied *analytics.Tracker
 		ingest, assets = proxied.Host, proxied.AssetHost()
 	}
 
-	app.UseMiddleware(chain(s, site.CSP, app.Config.GetOrDefault("HTTP_PORT", "8000"), ingest, assets)...)
+	app.UseMiddleware(chain(s, site.CSP, app.Config.GetOrDefault("HTTP_PORT", "8000"), ingest, assets, app.Logger().Errorf)...)
 }
 
 // chain is that middleware, outermost first.
-func chain(s settings, policy func(embed bool) string, port string, ingest, assets string) []gofrHTTP.Middleware {
+func chain(s settings, policy func(embed bool) string, port string, ingest, assets string, errorf func(string, ...any)) []gofrHTTP.Middleware {
 	// httpx.ForLog is outermost: the request log is written from what it
 	// leaves, whichever middleware answers. The www redirect comes next, so
 	// its answer carries nothing else.
@@ -240,7 +245,7 @@ func chain(s settings, policy func(embed bool) string, port string, ingest, asse
 	return []gofrHTTP.Middleware{httpx.ForLog(), canonicalHost(s.baseURL), httpx.Compress(), securityHeaders(s.baseURL, policy),
 		headAsGet(port),
 		analytics.Proxy(analyticsPath, ingest, assets), httpx.Middleware(httpx.Options{
-			IPHeader: s.ipHeader, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath},
+			IPHeader: s.ipHeader, IPHops: s.ipHops, Errorf: errorf, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath},
 		})}
 }
 

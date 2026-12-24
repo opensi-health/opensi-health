@@ -68,3 +68,19 @@ func TestABadWeeklyEmailLinkShowsTheContactAddress(t *testing.T) {
 		t.Errorf("the page lacks the address: %q", page)
 	}
 }
+
+// A confirmation link that does not work leads to the form that sends a new
+// one.
+func TestABadConfirmLinkLeadsToTheForm(t *testing.T) {
+	w, _ := site(t)
+
+	render := func(again string) string {
+		return do(t, func(ctx *gofr.Context) (any, error) {
+			return w.Page(ctx, "app_newsletter", map[string]any{"Title": "Link not recognised", "Again": again})
+		}, in{}).body
+	}
+
+	mustHave(t, "confirm", render("/#weekly"), `href="/#weekly">Sign up again</a>`)
+	mustHave(t, "the home page", with(t, w, capsMail, w.home, nil), `id="weekly"`)
+	mustLack(t, "unsubscribe", render(""), "Sign up again")
+}

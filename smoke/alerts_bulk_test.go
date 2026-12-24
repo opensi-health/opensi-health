@@ -66,7 +66,7 @@ func TestBulkAlerts(t *testing.T) {
 
 			p.submit("confirm", `#confirm-remove button[type="submit"]`, 200)
 
-			if p.landed() != "/app/alerts?q=a" || !strings.Contains(p.body(), "No alert matches.") || !strings.Contains(p.notice(), "removed") {
+			if p.landed() != "/app/alerts?q=a" || !strings.Contains(p.body(), "No alert matches") || !strings.Contains(p.notice(), "removed") {
 				failf(t, "after removing: at %s with notice %q", p.location(), p.notice())
 			}
 

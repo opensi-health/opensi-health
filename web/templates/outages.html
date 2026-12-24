@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$o := $d.Log}}{{$l := $d.Links}}
-<div class="wrap mid stack page">
+<div class="wrap stack page">
 {{template "look-crumbs" .Crumbs}}
 
 <div id="live" class="stack lg"{{template "live" .}}>
@@ -24,9 +24,9 @@
 </dl></section>
 
 <section class="card pad stack sm">
-<h2 class="h3">Is {{$d.Short}} down today?</h2>
+<h2 class="h3">Is {{theName $d.Short}} down today?</h2>
 <p><strong>{{$d.Answer}}.</strong> {{$d.Detail}}</p>
-<a href="/is-{{$v.Def.Slug}}-down" class="go wraps">Is {{$d.Short}} down right now? →</a>
+<a href="/is-{{$v.Def.Slug}}-down" class="go wraps">Is {{theName $d.Short}} down right now? →</a>
 </section>
 </div>
 
@@ -45,12 +45,12 @@
 <span class="small num">{{.Count}} {{if eq .Count 1}}incident{{else}}incidents{{end}}{{if .Timed}} · {{human .Downtime}} affected{{end}}{{if .Already}} · {{.Already}} already open when we started watching{{end}}</span>
 </li>
 {{end}}</ul>
-<p class="fine">An incident opens after {{$d.OpenAfter}} bad windows of our own checks in a row, or from the provider’s status page. One we measured closes after {{$d.ResolveAfter}} of operational checks. One from a status page ends when the page says; where the page gives no end, the end is our own reading. Months without one are not listed.</p>
+<p class="fine">{{if $d.V.Reached}}An incident opens when our own checks show a problem on {{$d.OpenAfter}} readings in a row, or from the provider’s status page. One we measured closes after {{$d.ResolveAfter}} of operational checks. One from a status page{{else}}An incident opens when the provider’s status page reports it on 2 readings in a row. It{{end}} ends when the page says; where the page gives no end, the end is our own reading. Months without one are not listed.</p>
 </section>
 {{end}}
 
 <section class="stack">
-<h2>More on {{$v.Def.Name}}</h2>
+<h2>More on {{theName $v.Def.Name}}</h2>
 <div class="line tight">
 <a href="/status/{{$v.Def.Slug}}" class="tab">{{$v.Def.Name}} status</a>
 {{range $l.Months}}<a href="{{.URL}}" class="tab">{{figureTitle $v}}, {{.Label}}</a>{{end}}

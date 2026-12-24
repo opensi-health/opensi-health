@@ -47,21 +47,40 @@ func (i *Incident) LongSince() time.Time {
 	return i.StartedAt
 }
 
+// countedEnd is when the time an incident counts ends: its end, or now for an
+// open one. One that is recovering has no problem since RecoveringSince, and
+// closes with that as its end: the wait to be sure is never part of it.
+func (i *Incident) countedEnd(now time.Time) time.Time {
+	switch {
+	case !i.Open():
+		return i.ResolvedAt
+	case i.Recovering():
+		return i.Detail.RecoveringSince
+	}
+
+	return now
+}
+
+// toTheMinute cuts the ends of a span to the minutes that the pages show, so
+// that a length is the difference of the two. A span inside one minute stays.
+func toTheMinute(p Period) Period {
+	if a, b := p.From.Truncate(time.Minute), p.To.Truncate(time.Minute); b.After(a) {
+		return Period{a, b}
+	}
+
+	return p
+}
+
 // CountedSpans is the time an incident counts, in uptime figures, day tips
 // and report totals: the same span its page shows, except that nothing from
 // before our first reading is counted for one that was already open then. An
-// open one runs to now.
+// open one runs to countedEnd.
 func (i *Incident) CountedSpans(now time.Time) []Period {
-	end := i.ResolvedAt
-	if i.Open() {
-		end = now
-	}
-
 	if !i.Open() && i.hasImpact() && len(i.Detail.Periods) == 0 && !i.Detail.AlreadyOpen {
 		return []Period{{i.Detail.ImpactStart, i.Detail.ImpactEnd}}
 	}
 
-	out := append(slices.Clone(i.Detail.Periods), Period{i.periodStart(), end})
+	out := append(slices.Clone(i.Detail.Periods), Period{i.periodStart(), i.countedEnd(now)})
 
 	if i.Detail.AlreadyOpen {
 		for j := range out {
@@ -73,6 +92,10 @@ func (i *Incident) CountedSpans(now time.Time) []Period {
 		out = slices.DeleteFunc(out, func(p Period) bool { return !p.To.After(p.From) })
 	}
 
+	for j := range out {
+		out[j] = toTheMinute(out[j])
+	}
+
 	return out
 }
 
@@ -81,6 +104,7 @@ func total(spans []Period) time.Duration {
 
 	for _, p := range spans {
 		if p.To.After(p.From) {
+			p = toTheMinute(p)
 			d += p.To.Sub(p.From)
 		}
 	}
