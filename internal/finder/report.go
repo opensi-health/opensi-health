@@ -53,10 +53,10 @@ func Sort(c *catalog.Catalog, st *State, results []Result, now time.Time) *Repor
 		rep.Looked++
 		looked[r.Slug] = true
 
-		if r.Review == "" && r.URL != "" {
+		if r.URL != "" {
 			if s := SharedWith(c, r); s != "" {
 				r.Review = "the catalog already reads this page, for " + s
-			} else if pages[siteOf(r.URL)] > 1 {
+			} else if r.Review == "" && pages[siteOf(r.URL)] > 1 {
 				r.Review = "another company on the list leads to the same page"
 			}
 		}

@@ -48,14 +48,6 @@
   aliases: [convex-dev]
   official: { format: rss, url: "https://status.convex.dev/history.rss", page: "https://status.convex.dev", whole: true }
 
-- slug: firebase
-  name: Firebase
-  short: Firebase
-  product: Firebase
-  category: infra
-  aliases: [google-firebase, firebase-studio]
-  official: { format: gcloud, url: "https://status.firebase.google.com/incidents.json", page: "https://status.firebase.google.com" }
-
 - slug: render
   name: Render
   short: Render
@@ -71,14 +63,6 @@
   category: infra
   aliases: [flyio]
   official: { format: incidentio, url: "https://status.flyio.net/api/v2/summary.json", page: "https://status.flyio.net", whole: true }
-
-- slug: koyeb
-  name: Koyeb
-  short: Koyeb
-  product: Koyeb
-  category: infra
-  aliases: [koyeb-com]
-  official: { format: instatus, url: "https://status.koyeb.com/summary.json", page: "https://status.koyeb.com" }
 
 - slug: northflank
   name: Northflank

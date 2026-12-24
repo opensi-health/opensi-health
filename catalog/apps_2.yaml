@@ -111,11 +111,3 @@
   category: app
   aliases: [hex-tech]
   official: { format: rss, url: "https://status.hex.tech/history.rss", page: "https://status.hex.tech" }
-
-- slug: figma
-  name: Figma
-  short: Figma
-  product: Figma and Figma Make
-  category: app
-  aliases: [figma-make]
-  official: { format: rss, url: "https://status.figma.com/history.rss", page: "https://status.figma.com" }

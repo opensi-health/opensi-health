@@ -572,6 +572,13 @@ func publicHost(h string) bool {
 
 	low := strings.ToLower(strings.TrimSuffix(h, "."))
 
+	// A public name ends in letters: a number there is another way to write
+	// an address, and one label alone is a local name.
+	end := low[strings.LastIndex(low, ".")+1:]
+	if !strings.Contains(low, ".") || end == "" || end[0] < 'a' || end[0] > 'z' {
+		return false
+	}
+
 	return net.ParseIP(low) == nil && !strings.HasSuffix(low, ".local") && !strings.HasSuffix(low, ".internal") && !strings.HasSuffix(low, ".localhost")
 }
 

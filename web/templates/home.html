@@ -16,11 +16,11 @@
 <div class="verdict {{sk $d.Hero.Status}}">{{glyph $d.Hero.Status}}<div>
 <b>{{with $d.Hero.TitleURL}}<a href="{{.}}" class="hero-answer">{{$d.Hero.Title}}</a>{{else}}{{$d.Hero.Title}}{{end}}</b>
 <p>{{$d.Hero.Sub}}</p>
-{{/* Inside the answer and on one line: a row of its own pushed the search
+{{/* Inside the answer: a row of its own pushed the search
      off a phone's first screen. */}}
 {{if $d.Hero.Shown}}<section id="down" aria-label="Providers with a problem right now">
-{{range $d.Hero.Shown}}<a href="/status/{{.V.Def.Slug}}" title="{{.Name}} · {{.Detail}}">{{glyph .Status}}{{.Name}}<span class="sr"> · {{.Detail}}</span></a>{{end}}
-{{if $d.Hero.More}}<a href="#board">and {{$d.Hero.More}} more →</a>{{end}}
+{{range $d.Hero.Shown}}<a href="/status/{{.V.Def.Slug}}" class="go">{{glyph .Status}}{{.Name}} · {{.Detail}}</a>{{end}}
+{{if $d.Hero.More}}<a href="#board" class="go">and {{$d.Hero.More}} more →</a>{{end}}
 </section>{{end}}
 </div>
 {{if and $d.Hero.IncidentURL (not $d.Hero.Down)}}<a href="{{$d.Hero.IncidentURL}}" class="go">View incident</a>{{end}}

@@ -177,7 +177,7 @@ func TestHomeHeroIntroducesTheTerm(t *testing.T) {
 			// room for the simulated model calls, so it makes none and says so:
 			// the line that is true of it, and the one sentence of what it does.
 			"section.hero h1":          "Is ChatGPT, Claude or Cursor down?\nEvery status in one place.",
-			"section.hero .hero-intro": "See in one look which Super Intelligence providers you use have a problem, and what it is. Today we read 202 providers’ official status pages and count user reports. For 18 providers we also check every 60 s that the API server answers. We don\u2019t run model calls yet.",
+			"section.hero .hero-intro": "See in one look which Super Intelligence providers you use have a problem, and what it is. Today we read 196 providers’ official status pages and count user reports. For 18 providers we also check every 60 s that the API server answers. We don\u2019t run model calls yet.",
 		} {
 			if got := unbroken(p.text(sel)); got != want {
 				failf(t, "%s: %s reads %q, want %q", where, sel, got, want)

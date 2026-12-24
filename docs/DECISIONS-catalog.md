@@ -317,7 +317,7 @@ monitor IDs are unchanged.
 
 ## 9. Added on 2026-12-22: a second batch
 
-102 services in `catalog/*_2.yaml`, each with its official status source only:
+96 services in `catalog/*_2.yaml`, each with its official status source only:
 no key, no model call, no website check. All of them were read on 2026-12-23
 through the site's own reader (`TestLiveCatalogSources`), and what it said was
 compared with the vendor's public status page where that page opens to a
@@ -348,7 +348,7 @@ Voyage AI, left out in section 8, is in this batch, read from the feed of
 | Mem says it covers the API only. | That is what its page lists. |
 | Workato says it covers the Americas data center only. | `status.workato.com` calls itself "Workato Americas". |
 | Lambda's entry is called Lambda Cloud. | It is the name of the product the page covers. |
-| `kafka`, `elasticsearch`, `pip`, `lightning`, `pytorch-lightning`, `particle`, `reflection`, `fly`, `pipecat`, `pipecat-cloud`, `deepeval` and `typesafe` are not aliases. | Each is the name of a piece of software or an everyday word, not of the service watched. Daily's page lists no Pipecat Cloud. |
+| `kafka`, `elasticsearch`, `pip`, `particle`, `reflection`, `fly`, `pipecat`, `pipecat-cloud`, `deepeval` and `typesafe` are not aliases. | Each is the name of a piece of software or an everyday word, not of the service watched. Daily's page lists no Pipecat Cloud. |
 | The finder leaves everything on the `finder/results` branch, the ready services too (`data/finder/found.yaml`), and opens no pull request. | A person adds a service, after comparing its reading with its public page. |
 | The finder leaves to a person: a title with only part of the name, a platform's page in a format without `whole` (the `whole` column of `data/finder/names.csv` marks platforms outside infra), a feed that does not read like a status feed, and a name known only from OpenRouter's list. A name in `data/finder/declined.csv` is not looked up. | Each of these would be a guess, or has been decided already. |
 
@@ -370,6 +370,9 @@ Voyage AI, left out in section 8, is in this batch, read from the feed of
 | Dodo Payments, Vultr | Their feeds carry nothing that says an incident is over. |
 | Paperspace, Confluent, NVIDIA NGC | Their feeds gave another severity than their pages: degraded and partial where the page said major, partial where it said minor. |
 | Sentry, Apollo.io, Mixpanel, New Relic, Linear, Jira, Confluence, Asana, monday.com, HubSpot, Box, Dropbox, Webflow, Postman, Buildkite, Cloudinary, Pulumi, Contentful, Sanity, Plaid | Assistants connect to them; that is not a reason to list a service. |
+| Figma, Lightning AI, SambaNova, Labelbox | A feed has no severity, and the words of theirs read too high. Replaying the first post of each incident listed on 2026-12-24, those read as a major outage that the page itself marks minor or none: 10 of 24, 5 of 25, 2 of 14 and 2 of 14. The other feeds not marked `whole` had at most 2, and at most 1 where they list fewer than 24. |
+| Firebase | Its page sends incidents of Firestore, Authentication, Functions and Storage to the Google Cloud page, so it would have read operational during them. |
+| Koyeb | Its page lists each region, and an outage of one would have read as all of it. The Instatus format has no `whole`. |
 | Calendly | Its feed has moved to `calendlystatus.com`, which was not read. |
 
 Lambda, left out in section 8, is in this batch: `status.lambda.com` now

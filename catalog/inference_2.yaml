@@ -54,14 +54,6 @@
   category: inference
   official: { format: betterstack, url: "https://status.typesafe.ai/index.json", page: "https://status.typesafe.ai" }
 
-- slug: sambanova
-  name: SambaNova
-  short: SambaNova
-  product: SambaNova Cloud
-  category: inference
-  aliases: [sambanova-cloud]
-  official: { format: rss, url: "https://status.sambanova.ai/history.rss", page: "https://status.sambanova.ai" }
-
 - slug: crusoe
   name: Crusoe
   short: Crusoe
@@ -244,10 +236,3 @@
   category: inference
   aliases: [beam-cloud]
   official: { format: rss, url: "https://status.beam.cloud/history.rss", page: "https://status.beam.cloud" }
-
-- slug: lightning-ai
-  name: Lightning AI
-  short: Lightning AI
-  product: Lightning AI studios and inference
-  category: inference
-  official: { format: rss, url: "https://status.lightning.ai/history.rss", page: "https://status.lightning.ai" }

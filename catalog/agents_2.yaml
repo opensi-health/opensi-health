@@ -175,14 +175,6 @@
   category: agents
   official: { format: betterstack, url: "https://status.confident-ai.com/index.json", page: "https://status.confident-ai.com" }
 
-- slug: labelbox
-  name: Labelbox
-  short: Labelbox
-  product: Labelbox
-  category: agents
-  aliases: [label-box]
-  official: { format: rss, url: "https://status.labelbox.com/history.rss", page: "https://status.labelbox.com" }
-
 - slug: superannotate
   name: SuperAnnotate
   short: SuperAnnotate

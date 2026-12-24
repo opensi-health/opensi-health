@@ -118,7 +118,7 @@ Each badge is an image you can copy into your own README; the snippet is on each
 
 </details>
 
-<details><summary><b>Inference platforms</b> (39)</summary>
+<details><summary><b>Inference platforms</b> (37)</summary>
 
 [![Hugging Face status](https://opensi.health/badge/huggingface.svg)](https://opensi.health/status/huggingface)
 [![Replicate status](https://opensi.health/badge/replicate.svg)](https://opensi.health/status/replicate)
@@ -134,7 +134,6 @@ Each badge is an image you can copy into your own README; the snippet is on each
 [![Poolside status](https://opensi.health/badge/poolside.svg)](https://opensi.health/status/poolside)
 [![Sarvam AI status](https://opensi.health/badge/sarvam.svg)](https://opensi.health/status/sarvam)
 [![TypeSafe AI status](https://opensi.health/badge/typesafe-ai.svg)](https://opensi.health/status/typesafe-ai)
-[![SambaNova status](https://opensi.health/badge/sambanova.svg)](https://opensi.health/status/sambanova)
 [![Crusoe status](https://opensi.health/badge/crusoe.svg)](https://opensi.health/status/crusoe)
 [![Nebius status](https://opensi.health/badge/nebius.svg)](https://opensi.health/status/nebius)
 [![Lambda Cloud status](https://opensi.health/badge/lambda-labs.svg)](https://opensi.health/status/lambda-labs)
@@ -158,7 +157,6 @@ Each badge is an image you can copy into your own README; the snippet is on each
 [![Verda status](https://opensi.health/badge/verda.svg)](https://opensi.health/status/verda)
 [![Cerebrium status](https://opensi.health/badge/cerebrium.svg)](https://opensi.health/status/cerebrium)
 [![Beam status](https://opensi.health/badge/beam.svg)](https://opensi.health/status/beam)
-[![Lightning AI status](https://opensi.health/badge/lightning-ai.svg)](https://opensi.health/status/lightning-ai)
 
 </details>
 
@@ -185,7 +183,7 @@ Each badge is an image you can copy into your own README; the snippet is on each
 
 </details>
 
-<details><summary><b>Apps</b> (26)</summary>
+<details><summary><b>Apps</b> (25)</summary>
 
 [![NotebookLM status](https://opensi.health/badge/notebooklm.svg)](https://opensi.health/status/notebooklm)
 [![Canva status](https://opensi.health/badge/canva.svg)](https://opensi.health/status/canva)
@@ -212,7 +210,6 @@ Each badge is an image you can copy into your own README; the snippet is on each
 [![Superhuman Mail status](https://opensi.health/badge/superhuman.svg)](https://opensi.health/status/superhuman)
 [![Gong status](https://opensi.health/badge/gong.svg)](https://opensi.health/status/gong)
 [![Hex status](https://opensi.health/badge/hex.svg)](https://opensi.health/status/hex)
-[![Figma status](https://opensi.health/badge/figma.svg)](https://opensi.health/status/figma)
 
 </details>
 
@@ -247,7 +244,7 @@ Each badge is an image you can copy into your own README; the snippet is on each
 
 </details>
 
-<details><summary><b>Agent and context tools</b> (48)</summary>
+<details><summary><b>Agent and context tools</b> (47)</summary>
 
 [![Qdrant status](https://opensi.health/badge/qdrant.svg)](https://opensi.health/status/qdrant)
 [![Zilliz status](https://opensi.health/badge/zilliz.svg)](https://opensi.health/status/zilliz)
@@ -295,12 +292,11 @@ Each badge is an image you can copy into your own README; the snippet is on each
 [![Inngest status](https://opensi.health/badge/inngest.svg)](https://opensi.health/status/inngest)
 [![Trigger.dev status](https://opensi.health/badge/trigger-dev.svg)](https://opensi.health/status/trigger-dev)
 [![Confident AI status](https://opensi.health/badge/confident-ai.svg)](https://opensi.health/status/confident-ai)
-[![Labelbox status](https://opensi.health/badge/labelbox.svg)](https://opensi.health/status/labelbox)
 [![SuperAnnotate status](https://opensi.health/badge/superannotate.svg)](https://opensi.health/status/superannotate)
 
 </details>
 
-<details><summary><b>Cloud and data</b> (26)</summary>
+<details><summary><b>Cloud and data</b> (24)</summary>
 
 [![AWS status](https://opensi.health/badge/aws.svg)](https://opensi.health/status/aws)
 [![Microsoft Azure status](https://opensi.health/badge/azure.svg)](https://opensi.health/status/azure)
@@ -319,10 +315,8 @@ Each badge is an image you can copy into your own README; the snippet is on each
 [![CockroachDB Cloud status](https://opensi.health/badge/cockroachdb.svg)](https://opensi.health/status/cockroachdb)
 [![Aiven status](https://opensi.health/badge/aiven.svg)](https://opensi.health/status/aiven)
 [![Convex status](https://opensi.health/badge/convex.svg)](https://opensi.health/status/convex)
-[![Firebase status](https://opensi.health/badge/firebase.svg)](https://opensi.health/status/firebase)
 [![Render status](https://opensi.health/badge/render.svg)](https://opensi.health/status/render)
 [![Fly.io status](https://opensi.health/badge/fly-io.svg)](https://opensi.health/status/fly-io)
-[![Koyeb status](https://opensi.health/badge/koyeb.svg)](https://opensi.health/status/koyeb)
 [![Northflank status](https://opensi.health/badge/northflank.svg)](https://opensi.health/status/northflank)
 [![Clerk status](https://opensi.health/badge/clerk.svg)](https://opensi.health/status/clerk)
 [![WorkOS status](https://opensi.health/badge/workos.svg)](https://opensi.health/status/workos)

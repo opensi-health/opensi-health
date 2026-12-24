@@ -110,9 +110,9 @@ func (h Hero) TitleURL() string {
 	return "/status/" + h.Down[0].V.Def.Slug
 }
 
-// heroNamed is how many providers with a problem the hero names. They share
-// one line on a desktop: a line more would push the search box off the first
-// screen, and the board right below lists what is down.
+// heroNamed is how many providers with a problem the hero names. More
+// would push the search box off a phone's first screen, and the board right
+// below lists what is down.
 const heroNamed = 2
 
 // Shown is the part of Down the hero lists: at most heroNamed, and nothing
