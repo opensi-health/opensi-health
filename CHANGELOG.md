@@ -5,7 +5,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## v0.1.17 (2026-12-24)
+## v0.1.18 (2026-12-24)
 
 ### Added
 
@@ -18,6 +18,19 @@ first. A new section here, merged to `main`, is a release: CI tags it
   without one was never counted as up. The record reaches back to the oldest
   minute rows held when this version first starts, about three days, and the
   pages say from what day it runs. The database gets one new table, `unread`.
+
+## v0.1.17 (2026-12-24)
+
+### Changed
+
+- The API docs and `/llms.txt` start with what needs no key: `GET /status`
+  and the MCP server, with setup to copy.
+- The error pages for OpenAI, Anthropic, Gemini, OpenRouter and AWS Bedrock
+  give each provider's own error names, with the source and the date read.
+- Those five are the error pages offered to search engines. The others still
+  answer and are linked from `/errors`.
+- The container image runs on arm64 as well as amd64.
+- Building needs Go 1.27.5 or later.
 
 ## v0.1.16 (2026-12-24)
 

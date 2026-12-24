@@ -2356,8 +2356,8 @@ func (w *Web) static_(name string) gofr.Handler {
 		},
 		"docs_api": {
 			"Data API", titled("Data API"),
-			"Status, metrics, incidents and drift as JSON.",
-			"Super Intelligence (AI) status, metrics, incidents and drift as JSON, for your own dashboards and alerts. OpenAPI document included.",
+			"Status as JSON and over MCP, with no key.",
+			"Live status of Super Intelligence (AI) services as JSON and over MCP, free with no key: a request to copy and the setup for Claude Code, Cursor and VS Code.",
 		},
 	}
 
@@ -2417,6 +2417,12 @@ func (w *Web) static_(name string) gofr.Handler {
 						d["Plans"], d["Enterprise"], d["PaidSoon"] = onSale(plans), (*Plan)(nil), true
 					}
 				}
+			}
+
+			if name == "docs_api" {
+				d := p.D.(map[string]any)
+				d["Curl"], d["MCPURL"], d["Setups"] = statusCurl(w.BaseURL), w.BaseURL+MCPPath, mcpSetups(w.BaseURL)
+				d["Sample"], d["SampleOf"] = w.statusSample()
 			}
 
 			return name, p, nil

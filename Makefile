@@ -2,8 +2,9 @@
 TAILWIND ?= .local/bin/tailwindcss
 TAILWIND_VERSION ?= v3.4.17
 COMPOSE ?= docker compose
+STATICCHECK_VERSION ?= v0.8.2
 
-.PHONY: dev run seed migrate build css css-watch test itest lint vet tools db-up db-down clean
+.PHONY: dev run seed migrate build css css-watch test itest lint vet staticcheck tools db-up db-down clean
 
 ## dev: MySQL + migrations + 30 days of sample data + the server with simulated probes
 dev: db-up css build
@@ -49,8 +50,11 @@ itest:
 vet:
 	go vet ./...
 
-lint: vet
-	staticcheck ./...
+lint: vet staticcheck
+
+## staticcheck: the pinned version, the one ci runs; bump it here on purpose
+staticcheck:
+	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...
 
 db-up:
 	$(COMPOSE) up -d --wait mysql
