@@ -333,6 +333,7 @@ entry.
 | A service belongs when (A) it sells AI, or (B) AI products run on it. That assistants can connect to it is not a reason. | OpenSI Health watches AI services and what they run on, and assistants connect to most software. |
 | Where a status host's `robots.txt` keeps crawlers out of `/api/`, the source is its feed at `/history.rss`. | The JSON summary is under `/api/` and the feed is not. A feed gives the state through its newest entry (section 2). |
 | Base44, Copy.ai and Glean are read from their summary, though their `robots.txt` could not be read. | It answered 403 on 2026-12-23, which RFC 9309 counts as no rules. If it can be read later and closes `/api/`, their feeds answer at `/history.rss`. |
+| The status pages of these services are not in the sitemap at first. `/llms.txt` lists them. | The rule of v0.1.12 (`internal/web/index_rules.go`): a new page waits until it holds an incident, a check of ours or a quoted source. |
 | A model maker we do not call is under Inference platforms, not LLM APIs. | An entry under LLM APIs is one we call: it needs a cheap and a flagship model. |
 
 Voyage AI, left out in section 8, is in this batch, read from the feed of
