@@ -376,7 +376,7 @@ func TestEveryChannelTakesATestSend(t *testing.T) {
 	for _, name := range []string{"slack", "discord", "chat", "webhook", "email"} {
 		r := allChannels(t)
 
-		if err := r.d.SendTest(context.Background(), 1, r.ids[name]); err != nil {
+		if err := r.d.SendTest(context.Background(), 1, r.ids[name], account.Pro); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 

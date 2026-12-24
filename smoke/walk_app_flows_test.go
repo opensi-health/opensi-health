@@ -125,8 +125,8 @@ func walkAFree(t *testing.T, v walkAView) {
 		failf(t, "%s: a search that matches nothing lists %q", v, got)
 	}
 
-	p.says("free alerts search no match", "No alert matches.")
-	p.clickThrough("Clear", `form.filters a[href="/app/alerts"]`)
+	p.says("free alerts search no match", "No alert matches")
+	p.clickThrough("Clear", `.blank a[href="/app/alerts"]`)
 
 	if got := len(p.rows("#alerts")); got != held {
 		failf(t, "%s: after Clear there are %d alerts, want %d", v, got, held)

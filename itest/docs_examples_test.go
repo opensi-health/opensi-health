@@ -727,7 +727,7 @@ func TestDocumentedExamplesRun(t *testing.T) {
 	// ---- badges, embeds, feeds and llms.txt ----
 
 	status := p.text(t, "/status/openai")
-	snippets := first(t, `<div class="code">(\[!\[[^<]*)</div>`, status, "badge snippet")
+	snippets := first(t, `<div class="snip"><code>(\[!\[[^<]*)</code>`, status, "badge snippet")
 
 	for _, b := range blocks {
 		if b.label == "Markdown" || b.label == "HTML" || b.label == "Address" || b.label == "Feeds" {
