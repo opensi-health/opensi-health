@@ -1078,6 +1078,7 @@ func TestAdmin(t *testing.T) {
 
 	guest.shot("admin as a non-admin is the 404 page")
 	guest.clean("/admin as a non-admin", "HTTP 404")
+	menuRows(t, guest, "an ordinary person", "Sign out")
 
 	// The admin.
 	p := open(t)
@@ -1097,6 +1098,8 @@ func TestAdmin(t *testing.T) {
 		failf(t, "/app: the test-mode bar shows on a server with no payment provider")
 	}
 
+	menuRows(t, p, "an admin", "Admin", "Sign out")
+	p.goTo("/app")
 	p.see("sidebar link Operations", p.clickThrough("sidebar link Operations", `.side a[href="/admin"]`), 200, "Operations")
 	p.goTo("/")
 	// Signed in, Admin and Sign out are in the header's "More" menu.

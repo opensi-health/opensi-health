@@ -11,7 +11,9 @@
 {{/* A service's mark. .D is its *catalog.Service; .Size is "", "s" or "xl". */}}
 {{define "mark"}}<span class="mark {{floor .D.Category}} {{.Size}}" aria-hidden="true">{{.D.Mark}}</span>{{end}}
 
-{{define "look-crumbs"}}{{if .}}<nav class="crumbs" aria-label="Breadcrumb">{{range $i, $c := .}}{{if $i}}{{icon "next"}}{{end}}{{if $c.URL}}<a href="{{$c.URL}}">{{$c.Name}}</a>{{else}}<span aria-current="page">{{$c.Name}}</span>{{end}}{{end}}</nav>{{end}}{{end}}
+{{/* The way back up. A page at the top has none: its one entry would only say
+     the open tab a second time. */}}
+{{define "look-crumbs"}}{{if gt (len .) 1}}<nav class="crumbs" aria-label="Breadcrumb">{{range $i, $c := .}}{{if $i}}{{icon "next"}}{{end}}{{if $c.URL}}<a href="{{$c.URL}}">{{$c.Name}}</a>{{else}}<span aria-current="page">{{$c.Name}}</span>{{end}}{{end}}</nav>{{end}}{{end}}
 
 {{/* The few choices of one thing (a range, a region): .Label, .Tabs, .Target, .Also, .Anchor. */}}
 {{define "look-seg"}}<div role="group" aria-label="{{.Label}}" class="seg links">{{range .Tabs}}<a href="{{.URL}}{{$.Anchor}}" {{if .On}}aria-current="true"{{end}} hx-get="{{.URL}}" hx-select="{{$.Target}}" hx-target="{{$.Target}}" hx-swap="outerHTML"{{if $.Also}} hx-select-oob="{{$.Also}}"{{end}} hx-push-url="true">{{.Label}}</a>{{end}}</div>{{end}}
@@ -41,7 +43,9 @@
 {{define "look-tags"}}{{$now := .Now}}{{with .V}}<span class="src"><span class="tags">{{if measuredByUs .}}<span class="tag" data-tip="Measured by us"><span aria-hidden="true">M</span><span class="sr">Measured by us</span></span>{{else if apiChecked .}}<span class="tag" data-tip="API checked by us"><span aria-hidden="true">A</span><span class="sr">API checked by us</span></span>{{end}}{{if not (nodata .Official)}}<span class="tag" data-tip="Official status page"><span aria-hidden="true">O</span><span class="sr">Official status page</span></span>{{end}}{{if .Crowd.Peak}}<span class="tag" data-tip="User reports"><span aria-hidden="true">R</span><span class="sr">User reports</span></span>{{end}}</span>{{if not .LastCheck.IsZero}}<span class="nowrap"> · {{ago (readAt .) $now}}</span>{{end}}</span>{{end}}{{end}}
 
 {{/* One service as a small card. . is a tile. */}}
-{{define "tile-svc"}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="tile"><span class="hd">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span>{{with .Note}}<small class="note">{{.}}</small>{{end}}</span></span>{{if .V.Days}}{{stripSVG .V.Days 30}}{{end}}</a>{{end}}
+{{/* A small card says the name, the status and an incident, on every card the
+     same. The source, the last check and the days are on the page it opens. */}}
+{{define "tile-svc"}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}" class="tile"><span class="hd">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span>{{with .Note}}<small class="note">{{.}}</small>{{end}}</span></span></a>{{end}}
 
 {{/* One incident in a list. .I the incident, .Now, .Name what its service is
      called, .D its *catalog.Service (nil when it is not in the catalog any

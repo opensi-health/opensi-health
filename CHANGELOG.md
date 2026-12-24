@@ -5,7 +5,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## v0.1.16 (2026-12-24)
+## v0.1.17 (2026-12-24)
 
 ### Changed
 
@@ -17,6 +17,25 @@ first. A new section here, merged to `main`, is a release: CI tags it
   answer and are linked from `/errors`.
 - The container image runs on arm64 as well as amd64.
 - Building needs Go 1.27.5 or later.
+
+## v0.1.16 (2026-12-24)
+
+### Fixed
+
+- **The "More" menu when signed in.** "Sign out" now lines up with the rows
+  above it and has their color, weight and height, on a phone too. On a wider
+  screen the menu starts under the word "More".
+- **Hover boxes are no longer cut off.** They stay inside the window and below
+  the header, and no longer run past the edge of a list.
+- **The small provider cards on the home page are all the same height.** Each
+  shows the name, the status and any incident. The 30-day bars, the source
+  and the last check are on the provider's own page. Lines divide the cards
+  again.
+- **The name of an open page is no longer repeated above its heading**, as
+  "Map" was on the map page.
+- **Questions fill the width of their page** instead of stopping part of the
+  way across.
+- **The panel beside the map has its whole edge** in light theme.
 
 ## v0.1.15 (2026-12-24)
 
