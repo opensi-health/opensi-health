@@ -227,6 +227,14 @@ const walkAProbe = `(function () {
 		if (w > 2 && h > 2 && !a.closest(".side") === !b.closest(".side") && !a.closest(".toast") && !b.closest(".toast"))
 			out.push(["overlap", name(a) + " / " + name(b), Math.round(w) + "x" + Math.round(h)]);
 	}
+	// A bar that stays on the screen: content passes under it as it scrolls.
+	function bar(e) {
+		for (var p = e; p && p !== document.body; p = p.parentElement) {
+			var s = getComputedStyle(p).position;
+			if ((s === "fixed" || s === "sticky") && p.getBoundingClientRect().width >= W * 0.9) return p;
+		}
+		return null;
+	}
 	// Text that lies under a control: each line of text against each control
 	// that is neither its ancestor nor its descendant.
 	all.forEach(function (e) {
@@ -238,7 +246,9 @@ const walkAProbe = `(function () {
 			var range = document.createRange(); range.selectNodeContents(n);
 			[...range.getClientRects()].forEach(function (t) {
 				controls.forEach(function (c) {
-					if (c.contains(e) || e.contains(c) || c.closest(".toast") || !c.closest(".side") !== !e.closest(".side") || !c.closest(".topbar") !== !e.closest(".topbar")) return;
+					if (c.contains(e) || e.contains(c) || c.closest(".toast") || !c.closest(".side") !== !e.closest(".side") || !c.closest(".topbar") !== !e.closest(".topbar") || bar(c) !== bar(e)) return;
+					// A key hint is drawn inside the field it belongs to.
+					if (e.tagName === "KBD" && c.tagName === "INPUT" && c.parentElement === e.parentElement) return;
 					var b = seen(c);
 					var w = Math.min(t.right, b.right, clip.right) - Math.max(t.left, b.left, clip.left), h = Math.min(t.bottom, b.bottom, clip.bottom) - Math.max(t.top, b.top, clip.top);
 					if (w > 4 && h > 4) out.push(["covered", name(c) + " over " + name(e), Math.round(w) + "x" + Math.round(h)]);

@@ -43,6 +43,15 @@ func walkVSlug(t *testing.T, n int) string {
 	return s.slugs[n%len(s.slugs)]
 }
 
+// walkVCategories is the list of categories on /tools that can be seen.
+func walkVCategories(p *tab) string {
+	if p.is(`!!document.querySelector("nav.side")?.checkVisibility()`) {
+		return `nav.side`
+	}
+
+	return `[aria-label="Category"]`
+}
+
 func walkVTasks() []walkVTask {
 	thanked := `[...document.querySelectorAll('[role="status"]')].some(e => e.textContent.includes("your report is counted"))`
 
@@ -50,7 +59,10 @@ func walkVTasks() []walkVTask {
 		{"menu", func(t *testing.T, p *tab, v walkVVariant, n int) {
 			p.goTo("/")
 
-			if p.is(`document.querySelector("details.mobile-nav").checkVisibility()`) {
+			if p.is(`!!document.querySelector('nav[aria-label="Main, mobile"] a[href="/tools"]')?.checkVisibility()`) {
+				// A bar that is always on the screen.
+				p.clickThrough("bar: Tools", `nav[aria-label="Main, mobile"] a[href="/tools"]`)
+			} else if p.is(`!!document.querySelector("details.mobile-nav")?.checkVisibility()`) {
 				p.click("open the menu", "details.mobile-nav summary")
 				walkVSee(t, p, v, "task menu open", `document.querySelector("details.mobile-nav").open`)
 				p.clickThrough("menu: Tools", `nav[aria-label="Main, mobile"] a[href="/tools"]`)
@@ -78,9 +90,11 @@ func walkVTasks() []walkVTask {
 		}},
 		{"filter", func(t *testing.T, p *tab, v walkVVariant, n int) {
 			p.goTo("/tools")
-			p.click("category chip", `[aria-label="Category"] a:nth-of-type(2)`)
+			// Chips, or a side menu in their place on a wide screen.
+			chip := walkVCategories(p) + ` a:nth-of-type(2)`
+			p.click("category chip", chip)
 			walkVSee(t, p, v, "task category chosen",
-				`location.pathname.startsWith("/tools/") && document.querySelector('[aria-label="Category"] a:nth-of-type(2)[aria-current="true"]') && document.querySelector("#live a")`)
+				`location.pathname.startsWith("/tools/") && document.querySelector(`+q(chip+"[aria-current]")+`) && document.querySelector("#live a")`)
 
 			// The first category long enough to have a second page.
 			paged, err := eval[string](p, `(async function () {
@@ -236,7 +250,7 @@ func walkVTasks() []walkVTask {
 
 			// Choosing a category puts a tile under the finger.
 			p.goTo("/tools")
-			p.run("tap a category", waitFor, chromedp.Tap(chromedp.CSS(`[aria-label="Category"] a:nth-of-type(2)`)))
+			p.run("tap a category", waitFor, chromedp.Tap(chromedp.CSS(walkVCategories(p)+` a:nth-of-type(2)`)))
 			p.until("the category is shown", `location.pathname.startsWith("/tools/")`)
 			time.Sleep(300 * time.Millisecond)
 			look("on /tools after choosing a category")
