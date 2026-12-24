@@ -63,6 +63,10 @@
   var none = document.getElementById('none'), count = document.getElementById('count');
   if (q && bad && none && count) {
     var said = count.textContent;
+    /* "mid journey" and "fireflies ai" are found too: spaces and marks do
+       not count, as in the search on the server. */
+    var bare = function (t) { return t.replace(/[\s.,·_\/-]+/g, ''); };
+    var names = function (t, w) { return t.indexOf(w) >= 0 || (bare(w).length > 3 && bare(t).indexOf(bare(w)) >= 0); };
     var filter = function () {
       /* A search the server has answered is not a filter: the page says what
          it found, above the whole list. */
@@ -71,7 +75,7 @@
       each('.group', function (g) {
         var k = 0;
         Array.prototype.forEach.call(g.querySelectorAll('.view > li'), function (r) {
-          var hit = (!w || r.getAttribute('data-n').indexOf(w) >= 0) && (!bad.checked || r.hasAttribute('data-bad'));
+          var hit = (!w || names(r.getAttribute('data-n'), w)) && (!bad.checked || r.hasAttribute('data-bad'));
           r.hidden = !hit; all++;
           if (hit) { k++; n++; }
         });
@@ -82,7 +86,15 @@
           c.textContent = on ? k + ' shown' : c.dataset.all;
         }
       });
-      none.hidden = n > 0;
+      /* Services with no status source have no row. A line says so, once
+         enough is typed to mean one, or when no row is left. */
+      var soon = 0;
+      each('[data-soon]', function (l) {
+        var hit = (w.length > 2 || (!!w && !n)) && names(l.getAttribute('data-soon'), w);
+        l.hidden = !hit;
+        if (hit) soon++;
+      });
+      none.hidden = n > 0 || soon > 0;
       count.textContent = on ? n + ' of ' + all + ' services' : said;
     };
     each('[data-js]', function (e) { e.hidden = false; });

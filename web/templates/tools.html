@@ -1,3 +1,6 @@
+{{/* What a search says of a service that nothing gives a status. It is not a
+     row: a row is a status, and the count above the list is of the rows. */}}
+{{define "no-source"}}<p class="notice no-source"><span>We have no status source for {{.Def.FullName}} yet.</span><a href="/status/{{.Def.Slug}}" class="go">{{.Def.FullName}} page →</a></p>{{end}}
 {{define "content"}}
 {{$d := .D}}
 <div class="wrap stack page">
@@ -5,15 +8,19 @@
 <section class="stack sm">
 <h1>{{tie $d.Heading}}</h1>
 <p class="lead note">{{$d.Lede}} <a href="/methodology">How we measure</a></p>
-{{with $d.Query}}{{if not $d.Matches}}<p class="notice notice-warn" role="status"><span>We don’t track “{{.}}”. Check the spelling, pick one from the list below, or <a href="#suggest">tell us which one is missing</a>.</span></p>{{else if $d.Guessed}}<p class="notice notice-warn" role="status"><span>We don’t track anything called “{{.}}”. A name close to it is below.</span></p>{{end}}{{end}}
+{{with $d.Query}}{{if not (or $d.Matches $d.Unmatched)}}<p class="notice notice-warn" role="status"><span>We don’t track “{{.}}”. Check the spelling, pick one from the list below, or <a href="#suggest">tell us which one is missing</a>.</span></p>{{else if $d.Guessed}}<p class="notice notice-warn" role="status"><span>We don’t track anything called “{{.}}”. A name close to it is below.</span></p>{{end}}{{end}}
 </section>
-{{if $d.Matches}}<section id="matches" class="stack" aria-labelledby="matches-h">
-<h2 id="matches-h">{{if $d.Guessed}}We do track{{else}}Services that match “{{$d.Query}}”{{end}}</h2>
-<ul class="rows lined">{{range $d.Matches}}<li>{{template "row-svc" dict "T" . "Now" $.Now}}</li>{{end}}</ul>
-</section>{{end}}
+{{if or $d.Matches $d.Unmatched}}<section id="matches" class="stack" aria-labelledby="matches-h">
+<h2 id="matches-h">{{if not $d.Guessed}}Services that match “{{$d.Query}}”{{else if $d.Matches}}We do track{{else}}A name close to it{{end}}</h2>
+{{with $d.Matches}}<ul class="rows lined">{{range .}}<li>{{template "row-svc" dict "T" . "Now" $.Now}}</li>{{end}}</ul>{{end}}
+{{range $d.Unmatched}}{{template "no-source" .}}
+{{end}}</section>{{end}}
 
 <div class="dir">
 <nav class="side" aria-label="Category, side menu">{{range $d.Tabs}}<a href="{{.URL}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}<span>{{.N}}</span></a>{{end}}</nav>
+<div>
+{{/* The list has a box of its own, so that its bar stops with it and does
+     not stay over what follows. */}}
 <div>
 <div class="tools">
 <div role="group" aria-label="Category" class="tabs">
@@ -33,6 +40,12 @@
 <div class="line count-line">{{if $d.Groups}}<p class="small" id="count" role="status">{{count $d.Total "service" "services"}}</p>{{end}}<a href="#suggest" class="go">Missing one? Suggest it</a></div>
 </div>
 
+{{/* For the filter as you type (static/look.js): a line for each service with
+     no status source, shown when what is typed is in its name. */}}
+{{with $d.Unsourced}}<div id="no-sources" class="stack sm" aria-live="polite">{{range .}}
+<div data-soon="{{lower (print .Def.FullName " " .Def.Name " " .Def.Product " " .Def.Slug)}}{{range .Def.Also}} {{lower .Name}}{{end}}{{range .Def.Aliases}} {{lower .}}{{end}}" hidden>{{template "no-source" .}}</div>{{end}}
+</div>{{end}}
+
 {{if $d.Groups}}
 {{/* The whole directory: one section per category, trouble first. A long one
      shows its first eight until it is asked for all: a checkbox, no script. */}}
@@ -47,7 +60,7 @@
 </section>
 {{end}}
 </div>
-<div class="empty" id="none" hidden>{{icon "search"}}<h3>No match</h3><p>Check the spelling, or <a href="#suggest">tell us which one is missing</a>.</p><button class="btn2" type="button">Clear</button></div>
+<div class="empty" id="none" hidden>{{icon "search"}}<h3>No match</h3><p>Press Find to look for names close to it, or <a href="#suggest">tell us which one is missing</a>.</p><button class="btn2" type="button">Clear</button></div>
 {{else}}
 <section id="live"{{template "live" .}}>
 <ul class="rows lined view">
@@ -63,29 +76,14 @@
 {{if .Next}}<a href="{{.Next}}" rel="next" class="btn2">Next →</a>{{else}}<span></span>{{end}}
 </nav>{{end}}
 {{end}}
-
-{{/* Providers with no source of a status. They are not rows of #live: a
-     row there is a status, and #live is what is counted. */}}
-{{with $d.Soon}}<section id="coming-soon" class="stack">
-<div class="stack sm"><h2>Coming soon</h2>
-<p class="small">We have no status source for these yet.</p></div>
-<ul class="soon-list">
-{{range .}}<li><a href="/status/{{.Def.Slug}}">{{template "mark" dict "D" .Def "Size" "s"}}<span>{{.Def.FullName}}</span><span class="pill plain">Coming soon</span></a></li>
-{{end}}</ul>
-</section>{{end}}
-</div>
-</div>
 </div>
 
-<section id="suggest" class="card pad between">
-<div class="stack sm">
+<section id="suggest" class="card pad">
 <h2>Missing a tool you rely on?</h2>
-<p class="fine">Tell us which one. We keep a list of what people ask for.</p>
-</div>
 {{if $d.Suggested}}
 <span class="pill ok" role="status">Thanks, we’ve got it</span>
 {{else}}
-<form method="post" action="/suggest" class="ask-form grow-form">
+<form method="post" action="/suggest" class="ask-form">
 <label for="suggest-name" class="sr">Service name</label>
 <input id="suggest-name" name="name" required maxlength="120" placeholder="Service name"{{with $d.Query}} value="{{.}}"{{end}} class="in">
 <label for="suggest-url" class="sr">Link (optional)</label>
@@ -93,15 +91,19 @@
 <button type="submit" class="btn">Suggest a service</button>
 </form>
 {{end}}
+<p class="fine">Tell us which one. We keep a list of what people ask for.</p>
 </section>
 {{with $d.Checks}}
 {{/* Folded on the whole directory, where it is one link per service. */}}
 <details id="down-checks" class="folded"{{if $d.Cat}} open{{end}}>
-<summary><h2>Is it down?</h2><span class="small">{{len .}} quick checks</span>{{icon "down"}}</summary>
+<summary><h2 class="h3">Is it down?</h2><span class="small">{{len .}} quick checks</span>{{icon "down"}}</summary>
 <div class="line tight">
 {{range .}}<a href="{{.URL}}" class="tab">{{.Name}}</a>{{end}}
 </div>
 </details>
 {{end}}
+</div>
+</div>
+</div>
 </div>
 {{end}}

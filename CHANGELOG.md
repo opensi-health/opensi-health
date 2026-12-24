@@ -5,6 +5,15 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.20 (2026-12-24)
+
+### Changed
+
+- **The end of the Tools page is shorter.** The box to suggest a service is
+  right under the list, then the folded "Is it down?" checks, then the footer.
+- The Tools page no longer lists services we have no status source for.
+  Searching for one says so and links to its page.
+
 ## v0.1.19 (2026-12-24)
 
 ### Changed

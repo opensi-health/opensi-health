@@ -127,6 +127,7 @@ From `grep` over `web/templates/*.html` for `<a>`, `<form>`, `<button>`,
 - [x] Category chips (`hx-get` into `#directory`) — `TestToolsDirectoryFilter`
 - [x] Suggest-a-service form: empty, blank, bad link, valid — `TestSuggestAService`
 - [x] Service cards — `TestToolsDirectoryFilter`
+- [x] A service with no status source: on no list; the filter and `?q=` say so and link its page — `TestToolsDirectoryFilter`
 - [x] `?q=` that matches nothing: the notice, its link to `#suggest`, the suggest form holding the words — `TestUXSearchForgivesAndExplains`
 
 ### isdown.html

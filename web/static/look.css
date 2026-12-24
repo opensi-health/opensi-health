@@ -290,8 +290,15 @@ main:has(> #live > .hero) { padding-top: 0; } .hero-line { max-width: 46ch; marg
 /* the services list */
 [data-js][hidden] { display: none; }
 .tools .find { gap: 8px; } .tools .find input { padding-right: 14px; } .legend { margin: 4px 0 16px; } .legend .tag { font-weight: 400; }
-#directory #coming-soon { margin-top: 48px; } #directory .pager { margin-top: 20px; } #none a { text-decoration: underline; text-underline-offset: 3px; }
-.soon-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0 28px; } .soon-list a { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--line); color: var(--ink); } .soon-list a:hover { background: var(--hover); }
+#directory .pager { margin-top: 20px; } #none a { text-decoration: underline; text-underline-offset: 3px; }
+/* a service with no status source, in a search */
+.no-source { flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; padding-block: 4px; } .no-source .go { min-height: 44px; color: inherit; } #no-sources:not(:has(> :not([hidden]))) { position: absolute; }
+/* the end of the Tools page: the suggest box under the list, the quick checks, the footer */
+main:has(#directory) { padding-bottom: 24px; }
+#suggest { display: grid; gap: 10px 20px; margin-top: 24px; scroll-margin-top: 84px; } #suggest h2 { font-size: 20px; } #suggest .pill { justify-self: start; } #suggest .ask-form .in { flex: 1 1 140px; min-width: 0; }
+@media (min-width: 1200px) { #suggest { grid-template-columns: auto minmax(0, 1fr); align-items: center; } #suggest .fine { grid-column: 1 / -1; } }
+@media (max-width: 759px) { #suggest .ask-form .in, #suggest .ask-form .btn { flex: 1 1 100%; } }
+#down-checks { margin-top: 12px; }
 .folded > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; } .folded > summary svg.i { color: var(--sub); transition: transform .15s; } .folded[open] > summary svg.i { transform: rotate(180deg); } .folded > :not(summary) { margin-top: 14px; }
 
 /* 20. a service */

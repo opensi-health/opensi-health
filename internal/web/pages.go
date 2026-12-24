@@ -1468,8 +1468,8 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 	}
 
 	var (
-		matches []*engine.Service
-		guessed bool
+		matches, unmatched []*engine.Service // with a status source, and without
+		guessed            bool
 	)
 
 	if q != "" {
@@ -1477,10 +1477,22 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 		if exact != nil {
 			w.searched(ctx, exact)
 
-			return response.Redirect{URL: "/status/" + exact.Def.Slug}, nil
+			// One that nothing gives a status is answered here, in a line
+			// that says so and leads to its page.
+			if !noSource(exact) {
+				return response.Redirect{URL: "/status/" + exact.Def.Slug}, nil
+			}
 		}
 
-		matches, guessed = found, guess
+		guessed = guess
+
+		for _, v := range found {
+			if noSource(v) {
+				unmatched = append(unmatched, v)
+			} else {
+				matches = append(matches, v)
+			}
+		}
 	}
 
 	if r := []rune(q); len(r) > searchShown {
@@ -1605,16 +1617,18 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 		}
 
 		p.crumbs(Crumb{"Super Intelligence services", "/tools"})
-		var soon []*engine.Service
+		// The services with no status source are not listed. The filter of the
+		// whole directory still says of each that we have none.
+		var unsourced []*engine.Service
 
 		for _, v := range p.S.Services {
-			if noSource(v) && (cat == "" || v.Def.Category == cat) {
-				soon = append(soon, v)
+			if cat == "" && noSource(v) {
+				unsourced = append(unsourced, v)
 			}
 		}
 
 		p.D = map[string]any{
-			"Soon": soon,
+			"Unsourced": unsourced, "Unmatched": unmatched,
 			"Tabs": tabs, "Items": tiles, "Groups": groups, "Pager": pg, "Total": len(listed(p.S)),
 			"Heading": heading, "Lede": lede, "Cat": cat, "Suggested": suggested,
 			"AnyM": anyM, "AnyA": anyA, "AnyO": anyO, "AnyR": anyR, "Query": q,
