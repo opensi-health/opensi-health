@@ -67,6 +67,7 @@ type Engine struct {
 	refused   map[uint32]*refusal     // monitors whose key is being refused
 	seen      map[uint32]time.Time    // newest result per service
 	since     map[uint32]time.Time    // first reading per service
+	proven    map[uint32]time.Time    // by monitor ID, see provenBy
 	observed  map[uint32]time.Time    // newest result already counted by Step
 	incidents []*incident.Incident    // newest first
 	drift     map[uint32]DriftScore
@@ -74,6 +75,14 @@ type Engine struct {
 	slowSvc   map[uint32]Trend // per service
 	slowAt    time.Time
 	lastStep  time.Time
+
+	// The record of the time without a reading (unread.go); nil until
+	// LoadUnread.
+	unread      map[uint32][]incident.Period
+	unreadSince time.Time
+	unreadAt    time.Time
+	unreadDirty map[uint32]time.Time // changed records, and from when
+	unreadNew   bool                 // the start of the record is not stored yet
 
 	snap atomic.Pointer[Snapshot]
 }
@@ -103,7 +112,7 @@ func New(o Options) *Engine {
 	return &Engine{
 		o: o, rings: map[uint32][]probe.Result{}, baseline: map[uint32]time.Duration{}, fails: map[uint32][]Failure{},
 		streak: map[uint32]int{}, streakAt: map[uint32]time.Time{}, official: map[uint32]officialSeen{},
-		seen: map[uint32]time.Time{}, since: map[uint32]time.Time{}, observed: map[uint32]time.Time{}, drift: map[uint32]DriftScore{}, refused: map[uint32]*refusal{},
+		seen: map[uint32]time.Time{}, since: map[uint32]time.Time{}, proven: map[uint32]time.Time{}, observed: map[uint32]time.Time{}, drift: map[uint32]DriftScore{}, refused: map[uint32]*refusal{},
 	}
 }
 
@@ -140,6 +149,7 @@ func (e *Engine) LoadIncidents(list []incident.Incident) []incident.Incident {
 	defer e.mu.Unlock()
 
 	clear(e.since)
+	clear(e.proven)
 
 	list = slices.DeleteFunc(slices.Clone(list), e.Unreadable)
 	changed := e.markAlreadyOpen(list)
@@ -833,6 +843,7 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 	defer e.mu.Unlock()
 
 	e.forgive()
+	e.recordGaps(c, now)
 
 	if minute := now.Truncate(time.Minute); !minute.Equal(e.slowAt) {
 		e.refreshSlow(c, now)
@@ -843,6 +854,7 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 		At: now, Region: e.o.Region, Profile: b.Cost.Cost.Profile, catalog: c,
 		bySlug: map[string]*Service{}, byIncident: map[uint64]*incident.Incident{}, byMonitor: map[uint32]*Model{},
 		Fastest: map[string][]Fast{},
+		Unread:  e.unread[AllServices], UnreadSince: e.unreadSince,
 	}
 
 	if e.o.Heartbeat != nil {
@@ -1005,7 +1017,8 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 		Crowd: e.o.Crowd.View(s.ID, now), Failures: e.failures(s.ID, now), Since: e.firstRead(c, s),
 	}
 
-	v.Gaps = e.gaps(c, s, v.Since, now)
+	v.Gaps = e.gaps(c, s, now)
+	v.Unread = e.unread[s.ID]
 
 	if se.hasOff {
 		v.OfficialAt, v.OfficialMsg = se.offSeen.at, se.offSeen.state.Description
@@ -1147,6 +1160,7 @@ func (e *Engine) refreshSlow(c *catalog.Catalog, now time.Time) {
 		calls := ids
 		ids = e.callsCoverTheDay(c, s, ids, has, now)
 		t := e.history(ids, incs, now)
+		noteUnread(t.Days, e.unread[s.ID])
 
 		if len(calls) > 0 {
 			if m := c.Monitor(calls[0]); m != nil && m.Mode == catalog.ModeInference {
@@ -1167,7 +1181,9 @@ func (e *Engine) refreshSlow(c *catalog.Catalog, now time.Time) {
 
 		for _, m := range s.Monitors {
 			if m.Mode == catalog.ModeInference && has(m.ID) {
-				e.slow[m.ID] = e.history([]uint32{m.ID}, modelIncidents(incs, m), now)
+				t := e.history([]uint32{m.ID}, modelIncidents(incs, m), now)
+				noteUnread(t.Days, e.unread[s.ID])
+				e.slow[m.ID] = t
 			}
 		}
 	}

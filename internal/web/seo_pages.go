@@ -269,8 +269,16 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 	// are the ones its status page shows a bar for.
 	watched := 0
 	if unmeasured(v) {
-		watched = len(statusDays(v, s.Incidents, sinceFor(s, v), now))
-		o.Days, o.Watched = watched, true
+		bars := statusDays(v, s.Incidents, sinceFor(s, v), now)
+		watched = len(bars)
+		o.Days, o.Watched = 0, true
+
+		// A day without any reading was not watched.
+		for _, b := range bars {
+			if b.Status != status.NoData {
+				o.Days++
+			}
+		}
 	}
 
 	switch {
@@ -1108,6 +1116,10 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 			p.Title = titled(name+" uptime report, "+label, name+" uptime, "+label, name+" uptime, "+start.Format("Jan 2006"))
 			p.Desc = fmt.Sprintf("%s uptime in %s: %s over %s, %s. %s, day by day.",
 				name, label, engine.Pct(row.Uptime), DaySpan(row.Days), incidents, tail)
+		}
+
+		if row.Unread >= time.Minute {
+			p.Desc += " No readings for " + incident.Human(row.Unread) + " of the month." + unreadSince(rep.UnreadSince)
 		}
 
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"

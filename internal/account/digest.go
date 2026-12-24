@@ -11,6 +11,7 @@ import (
 
 	"gofr.dev/pkg/gofr"
 
+	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
@@ -33,6 +34,25 @@ type DigestFacts struct {
 	// a simulated instance), or when leaving it out left no incident to tell
 	// of. Such a text is never mailed.
 	Sample bool
+	// Unread is how long in these days we had no reading of any service.
+	// UnreadSince is where the record of this starts, when that is inside
+	// them.
+	Unread      time.Duration
+	UnreadSince time.Time
+}
+
+// unreadLine is the email's line on the time we read nothing, or "".
+func (f *DigestFacts) unreadLine() string {
+	if f.Unread < time.Minute {
+		return ""
+	}
+
+	line := "We had no readings of any service for " + incident.Human(f.Unread) + " in these days."
+	if f.UnreadSince.After(f.From) {
+		line += " Our record of missed readings starts on " + f.UnreadSince.UTC().Format("2 Jan") + "."
+	}
+
+	return line
 }
 
 // DigestIncident is one incident that was open in the week.
@@ -264,6 +284,10 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 	b.WriteString("OpenSI Health weekly email\n")
 	b.WriteString(f.From.UTC().Format(digestStamp) + " to " + f.To.UTC().Format(digestStamp) + " UTC\n\n")
 
+	if line := f.unreadLine(); line != "" {
+		b.WriteString(line + "\n\n")
+	}
+
 	measured := f.Services > 0 || len(f.Fastest) > 0 || len(f.Drift) > 0
 
 	incidents, subject := digestIncidents(f)
@@ -333,7 +357,7 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 const (
 	nothingThisWeek = "Nothing to report this week: we recorded no incident that counts against a service in these days " +
 		"and have no measurement to compare."
-	noneOpen     = "none that counts against a service was open in these days."
+	noneOpen     = "none recorded in these days that counts against a service."
 	noneStarted  = "none that counts against a service."
 	driftTitle   = "Quality drift when this was written"
 	fastestTitle = "Fastest APIs when this was written (p95 time to first token)"

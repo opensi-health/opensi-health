@@ -280,8 +280,8 @@ func TestTheWeeklyEmailSaysWhichIncidentsItCounts(t *testing.T) {
 		t.Errorf("subject %q", subject)
 	}
 
-	if !strings.Contains(text, "Incidents: none that counts against a service was open in these days.") ||
-		!strings.Contains(page, "None that counts against a service was open in these days.") {
+	if !strings.Contains(text, "Incidents: none recorded in these days that counts against a service.") ||
+		!strings.Contains(page, "None recorded in these days that counts against a service.") {
 		t.Errorf("the quiet week says more than it counted:\n%s\n%s", text, page)
 	}
 

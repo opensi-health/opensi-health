@@ -286,3 +286,22 @@ names the page it repeats as its canonical, and is not in the sitemap.
 | `/status/{slug}` | the service was in the catalog of v0.1.9, or its page holds an incident, a check of ours or a quoted source for what it runs on |
 | `/affected-by/{slug}` | three links, and a company’s notice naming it as the cause: a past one the page quotes when nothing is going on, or one in an incident we recorded (I94). It does not turn on the live state |
 | `/uptime/{slug}/{month}` | the month has an uptime figure |
+
+## The time we had no readings (2026-12-24)
+
+A month with hours unread still read "100.00%", as if we had watched all of it.
+
+| Decision | Why |
+|---|---|
+| The gaps of the last day are written to a table, `unread`, once a minute by the flush: one record per service and one for the time nothing at all was read | The rollups cannot give a month afterwards: minute rows are kept 3 days, hourly rows cannot show a stretch under an hour, and raw results are kept `RETENTION_DAYS` (14) |
+| When the record starts, and after a stop of more than 23 hours, boot works the gaps out from the stored minute rows | The history in memory reaches one day back. It is one read at boot, never on a request |
+| Where a page gives a figure for a time that starts before the record, it says from what day the record runs. Nothing is said of earlier gaps, and nothing at all where no gap is recorded | Hourly rows would give only a lower bound, and only for whole hours |
+| A gap starts no earlier than the first reading we can show of the monitors the service has now, and where only an hour or a day is known, at its end | A gap we cannot show is not claimed; an incident's start, or a status page address that has since changed, shows nothing about these monitors |
+| Uptime figures and time in incident are as before | A figure is made of the checks that ran, so time without one is neither up nor down. An incident's time is its own start and end |
+
+Limits: while raw results cannot be written, their minute rows are written
+again with the next flush. A minute row that fails when the raw results did
+not, or that is still unwritten when the process stops, is lost, and a later
+boot that reads the rows can record a gap that was not one. A stretch is measured from the minute of the last
+reading, so it can read a minute long.
+

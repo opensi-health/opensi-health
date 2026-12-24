@@ -63,7 +63,7 @@ func TestServiceInterestIsANewMigration(t *testing.T) {
 
 	// later holds the migrations added after this one; each has its own test.
 	later := map[int64]bool{launchCheckKey: true, waitlistPerServiceKey: true, waitlistAsksKey: true, sharedPageKey: true, unprefixedKey: true,
-		privateStreakKey: true, reportedKey: true, dodoProviderKey: true, emailLimitsKey: true, deliveryIndexKey: true, categoriesKey: true, weeklyKey: true}
+		privateStreakKey: true, reportedKey: true, dodoProviderKey: true, emailLimitsKey: true, deliveryIndexKey: true, categoriesKey: true, weeklyKey: true, unreadKey: true}
 
 	for k := range all {
 		if k > shipped && k != key && !later[k] {
@@ -132,7 +132,7 @@ func TestLaunchCheckCleanupOnlyDeletesNamedRows(t *testing.T) {
 
 	for k := range all {
 		if k > launchCheckKey && k != waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey {
 			t.Errorf("migration %d is newer than the cleanup and has no test here", k)
 		}
 	}
@@ -173,7 +173,7 @@ func TestWaitlistPerServiceKeyIsOneWideningStatement(t *testing.T) {
 
 	for k := range all {
 		if k > waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey {
 			t.Errorf("migration %d is newer than the waitlist key and has no test here", k)
 		}
 	}
@@ -202,7 +202,7 @@ func TestWaitlistAsksColumnStartsAtOne(t *testing.T) {
 
 	for k := range all {
 		if k > waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey {
 			t.Errorf("migration %d is newer than the asks column and has no test here", k)
 		}
 	}
@@ -279,7 +279,7 @@ func TestI34UnprefixedSharedPageIncidentsAreSorted(t *testing.T) {
 	}
 
 	for k := range all {
-		if k > unprefixedKey && k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey {
+		if k > unprefixedKey && k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, unprefixedKey)
 		}
 	}
@@ -347,7 +347,7 @@ func TestReportedChecksAddOneNullableUniqueColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey {
+		if k > reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, reportedKey)
 		}
 	}
@@ -369,7 +369,7 @@ func TestEveryPaymentProviderIsAValueOfTheProviderColumns(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey {
+		if k > dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, dodoProviderKey)
 		}
 	}
@@ -398,7 +398,7 @@ func TestEveryChannelKindIsAValueOfTheKindColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey {
+		if k > emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, emailLimitsKey)
 		}
 	}
@@ -422,7 +422,7 @@ func TestAChannelsDeliveriesAreIndexed(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > deliveryIndexKey && k != categoriesKey && k != weeklyKey {
+		if k > deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, deliveryIndexKey)
 		}
 	}
@@ -440,7 +440,7 @@ func TestEveryCategoryIsAValueOfTheCategoryColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > categoriesKey && k != weeklyKey {
+		if k > categoriesKey && k != weeklyKey && k != unreadKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, categoriesKey)
 		}
 	}
@@ -460,7 +460,7 @@ func TestTheWeeklyRecordSubscribesNobody(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > weeklyKey {
+		if k > weeklyKey && k != unreadKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, weeklyKey)
 		}
 	}
@@ -495,5 +495,24 @@ func TestTheWeeklyMigrationCanRunAgain(t *testing.T) {
 		}
 
 		_ = db.Close()
+	}
+}
+
+// The record of the time without a reading is a new table: nothing shipped is
+// changed.
+func TestTheRecordOfGapsIsANewTable(t *testing.T) {
+	if _, ok := All()[unreadKey]; !ok || unreadKey <= weeklyKey {
+		t.Fatalf("there is no migration %d after %d", unreadKey, weeklyKey)
+	}
+
+	for k := range All() {
+		if k > unreadKey {
+			t.Errorf("migration %d is newer than %d and has no test here", k, unreadKey)
+		}
+	}
+
+	if len(unreadTables) != 1 || !strings.Contains(unreadTables[0], "CREATE TABLE IF NOT EXISTS unread (") ||
+		!strings.Contains(unreadTables[0], "PRIMARY KEY (service_id, from_at)") {
+		t.Errorf("statements = %q", unreadTables)
 	}
 }

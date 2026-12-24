@@ -23,28 +23,33 @@ const gapMissed = 3
 // gaps are the stretches of the last GapSpan in which we have no reading of s,
 // oldest first: this site was down, or the provider's status page could not be
 // read and we had no other check. Nothing is known of such a stretch, so no
-// page may say that it had no problem. The time before first, our first
-// reading of the service, is no gap. e.mu held.
-func (e *Engine) gaps(c *catalog.Catalog, s *catalog.Service, first, now time.Time) []incident.Period {
+// page may say that it had no problem. The time before the first reading we
+// can show is no gap (watchedFrom). e.mu held.
+func (e *Engine) gaps(c *catalog.Catalog, s *catalog.Service, now time.Time) []incident.Period {
 	from := now.Add(-GapSpan)
-	if first.After(from) {
-		from = first
-	}
 
-	if first.IsZero() {
+	reads, every := e.readings(c, s, from, now, func(m *catalog.Monitor) []Bucket {
+		return e.o.History.Span(m.ID, Grain1m, from, now)
+	})
+	start := e.watchedFrom(c, s, from, reads)
+	if every == 0 || start.IsZero() {
 		return nil
 	}
 
-	var (
-		reads []time.Time
-		every time.Duration
-	)
+	return gapsIn(reads, start, now, max(gapLeast, gapMissed*every))
+}
 
+// readings are when we read s between from and now, and how often the most
+// frequent of its checks that run here reads it; every is zero when none does.
+// history gives the minute rollups of a monitor. e.mu held.
+func (e *Engine) readings(c *catalog.Catalog, s *catalog.Service, from, now time.Time,
+	history func(*catalog.Monitor) []Bucket,
+) (reads []time.Time, every time.Duration) {
 	for _, m := range readers(c, s) {
 		n := len(reads)
 
-		for _, b := range e.o.History.Span(m.ID, Grain1m, from, now) {
-			if bucketReads(m, b) {
+		for _, b := range history(m) {
+			if !b.At.Before(from) && b.At.Before(now) && bucketReads(m, b) {
 				reads = append(reads, b.At)
 			}
 		}
@@ -59,18 +64,23 @@ func (e *Engine) gaps(c *catalog.Catalog, s *catalog.Service, first, now time.Ti
 		}
 
 		// A check that does not run here, for want of a key, says nothing of
-		// how often the service is read.
-		if d := e.every(m); (len(reads) > n || m.Mode == catalog.ModeOfficial) && d > 0 && (every == 0 || d < every) {
+		// how often the service is read. One that has run before and can run
+		// now does, though it has no reading here: else a long silence would
+		// be no gap.
+		runs := len(reads) > n || m.Mode == catalog.ModeOfficial ||
+			!e.provenBy(m).IsZero() && m.Keyed(e.o.Getenv) && !e.silent(m)
+
+		if d := e.every(m); runs && d > 0 && (every == 0 || d < every) {
 			every = d
 		}
 	}
 
-	if every == 0 {
-		return nil
-	}
+	return reads, every
+}
 
-	least := max(gapLeast, gapMissed*every)
-
+// gapsIn are the stretches of [from, now] of at least least without one of
+// reads, which it sorts.
+func gapsIn(reads []time.Time, from, now time.Time, least time.Duration) []incident.Period {
 	slices.SortFunc(reads, time.Time.Compare)
 
 	var out []incident.Period

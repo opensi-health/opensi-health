@@ -1173,3 +1173,65 @@ func TestITHourlyRollupsAndRetentionAsTheCronJobsDoThem(t *testing.T) {
 		t.Errorf("the job again dropped %d partitions, %v", n, err)
 	}
 }
+
+// The record of the time without a reading is written and read back, and a
+// rewrite replaces only what may have changed.
+func TestITUnread(t *testing.T) {
+	st, db := itStore(t)
+	ctx := t.Context()
+	day := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	span := func(a, b int) incident.Period {
+		return incident.Period{From: day.Add(time.Duration(a) * time.Hour), To: day.Add(time.Duration(b) * time.Hour)}
+	}
+	since := day.Add(-48 * time.Hour)
+
+	save := func(after time.Time, gaps ...incident.Period) {
+		t.Helper()
+
+		if err := st.SaveUnread(ctx, since, []engine.UnreadChange{{Service: engine.AllServices, After: after, Gaps: gaps}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	save(day, span(-30, -29), span(1, 2), span(5, 6))
+	// The last one grows; the middle one turns out to have been read.
+	save(day, span(-30, -29), span(5, 9))
+
+	got, err := st.LoadUnread(ctx, day.Add(-92*24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !got.Since.Equal(since) {
+		t.Errorf("since %v, want %v", got.Since, since)
+	}
+
+	all := got.Gaps[engine.AllServices]
+	if len(got.Gaps) != 1 || len(all) != 2 || !all[0].From.Equal(day.Add(-30*time.Hour)) ||
+		!all[1].From.Equal(day.Add(5*time.Hour)) || !all[1].To.Equal(day.Add(9*time.Hour)) {
+		t.Errorf("gaps %v", got.Gaps)
+	}
+
+	if err := st.PruneUnread(ctx, day.Add(500*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := itCount(t, db, "SELECT COUNT(*) FROM unread"); n != 1 {
+		t.Errorf("%d rows after pruning, want the start of the record", n)
+	}
+
+	if at, err := st.LastMinute(ctx); err != nil || !at.IsZero() {
+		t.Errorf("last minute of no rollups: %v, %v", at, err)
+	}
+
+	if err := st.UpsertRollups(ctx, []Rollup{{Monitor: 1, Grain: engine.Grain1m, Bucket: engine.Bucket{At: day, N: 1, OK: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	at, err := st.LastMinute(ctx)
+	rows, rerr := st.Minutes(ctx, day)
+
+	if err != nil || rerr != nil || !at.Equal(day) || len(rows) != 1 || rows[0].Monitor != 1 || rows[0].OK != 1 {
+		t.Errorf("last minute %v (%v), minutes %v (%v)", at, err, rows, rerr)
+	}
+}

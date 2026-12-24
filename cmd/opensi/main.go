@@ -428,6 +428,8 @@ func serve() {
 		},
 	})
 
+	writer.Unread = eng
+
 	// A snapshot exists from the first request on, even before the database
 	// has been read.
 	eng.Build(now())
@@ -700,6 +702,10 @@ func serve() {
 			ctx.Logger.Errorf("prune rollups: %v", err)
 		}
 
+		if err := st.PruneUnread(ctx, t); err != nil {
+			ctx.Logger.Errorf("prune the record of gaps: %v", err)
+		}
+
 		// Page counts are kept as long as single check results are.
 		if err := st.PruneInterest(ctx, t, s.retention); err != nil {
 			ctx.Logger.Errorf("prune page counts: %v", err)
@@ -820,12 +826,56 @@ func boot(ctx *gofr.Context, s settings, st *store.Store, holder *config.Holder,
 		ctx.Logger.Errorf("load reports: %v", err)
 	}
 
+	// After the history and the ring buffers: without them all would look
+	// like a gap.
+	if err := loadUnread(ctx, st, eng, now); err != nil {
+		return fmt.Errorf("load the record of gaps: %w", err)
+	}
+
 	acct.boot(ctx, now)
 	eng.Build(now)
 
 	ctx.Logger.Infof("opensi ready: %d services, %d monitors, profile %s, region %s, %d rollups, %d incidents, %d recent probes",
 		len(b.Catalog.Services), len(b.Catalog.Monitors), b.Cost.Cost.Profile, s.region, n, len(incs), len(recent))
 	ctx.Logger.Infof("provider keys set: %s", keysSet(b.Catalog, s.getenv))
+
+	return nil
+}
+
+// loadUnread reads the record of the time without a reading. The history in
+// memory reaches a day back, so minute rollups are read for what is older:
+// once, when the record starts, the few days they are kept, and after a stop
+// of more than a day.
+func loadUnread(ctx context.Context, st *store.Store, eng *engine.Engine, now time.Time) error {
+	record, err := st.LoadUnread(ctx, now.Add(-engine.UnreadKept))
+	if err != nil {
+		return err
+	}
+
+	var from time.Time
+
+	if record.Since.IsZero() {
+		from = now.Add(-3 * 24 * time.Hour)
+	} else {
+		last, err := st.LastMinute(ctx)
+		if err != nil {
+			return err
+		}
+
+		if !last.IsZero() && now.Sub(last) > engine.GapSpan-time.Hour {
+			from = last
+		}
+	}
+
+	var minutes []engine.Reading
+
+	if !from.IsZero() {
+		if minutes, err = st.Minutes(ctx, from); err != nil {
+			return err
+		}
+	}
+
+	eng.LoadUnread(record, minutes, from, now)
 
 	return nil
 }

@@ -5,6 +5,20 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.18 (2026-12-24)
+
+### Added
+
+- **The time we had no readings is said.** Until now only the hourly graph of
+  a status page said it, for the last 24 hours. It is now on the monthly
+  report, a service's monthly page, the day's text on the bars, the incident
+  list and the weekly email. A stretch counts from 10 minutes, or from three
+  missed checks where that is longer.
+  Uptime figures are unchanged: they are made of the checks that ran, so time
+  without one was never counted as up. The record reaches back to the oldest
+  minute rows held when this version first starts, about three days, and the
+  pages say from what day it runs. The database gets one new table, `unread`.
+
 ## v0.1.17 (2026-12-24)
 
 ### Changed

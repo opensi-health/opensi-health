@@ -162,6 +162,20 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 			bar.Tip = d.Format("2 Jan") + ": " + engine.MinorTip
 		}
 
+		// A day we did not read says nothing of the provider.
+		if note := engine.UnreadNote(v.Unread, d); note != "" {
+			to := next
+			if to.After(now) {
+				to = now
+			}
+
+			if !worst.Bad() && !minor && incident.Covered(v.Unread, d, to) >= to.Sub(d) {
+				bar.Status, bar.Tip = status.NoData, d.Format("2 Jan")+": "+note
+			} else {
+				bar.Tip += " · " + note
+			}
+		}
+
 		out = append(out, bar)
 	}
 

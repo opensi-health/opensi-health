@@ -11,7 +11,8 @@
 <div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div><span class="small">{{if $d.Reach}}Monthly API endpoint report{{else}}Monthly uptime report{{end}}</span>
 <h1>{{$v.Def.Name}} {{if $d.Reach}}API endpoint checks{{else}}uptime{{end}}, {{$d.Label}}</h1></div></div>
 <p class="lead">{{if $d.Reach}}The {{$v.Def.Name}} API server{{else}}{{$v.Def.Name}}{{end}} answered {{pct $row.Uptime}} of our checks in {{$d.Label}}, over {{daySpan $row.Days}} with data{{if $row.Incidents}}, with {{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}{{else}}, with no incident{{end}}. {{if $d.Reach}}{{reachNote}} {{end}}{{if not $d.R.Complete}}This month is still in progress. {{end}}{{with $row.WatchedFrom}}{{.}}. {{end}}{{with $row.OpenSince}}{{.}}. {{end}}{{with $row.LongRunning}}{{.}}. {{end}}{{$d.Closing}} {{template "look-sample" $d.R.Sample}}</p>
-{{if gt (len $d.Months) 1}}<div class="line tight">{{range $d.Months}}<a href="{{.URL}}" class="tab" {{if .On}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
+{{with $d.R.UnreadNoteOf $row $v.Def.Name}}<p class="small">{{.}}</p>
+{{end}}{{if gt (len $d.Months) 1}}<div class="line tight">{{range $d.Months}}<a href="{{.URL}}" class="tab" {{if .On}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
 </section>
 
 <section aria-label="Key numbers"><dl class="facts">

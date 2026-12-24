@@ -4,7 +4,8 @@
 <section class="stack sm">
 <h1>Incidents we recorded</h1>
 <p class="lead">{{$d.Lead}} {{template "look-sample" .S.Sample}}</p>
-</section>
+{{with $d.Unread}}<p class="small">{{.}}</p>
+{{end}}</section>
 
 <div id="live" class="stack page"{{template "live" .}}>
 <section class="stack">

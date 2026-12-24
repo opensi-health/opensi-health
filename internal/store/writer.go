@@ -25,6 +25,12 @@ const maxPending = 200_000
 // its results, not from the late one alone.
 const lateSpan = 10 * time.Minute
 
+// UnreadSource gives the writer the changes to that record.
+type UnreadSource interface {
+	DrainUnread() (time.Time, []engine.UnreadChange)
+	RestoreUnread([]engine.UnreadChange)
+}
+
 // Writer collects what the live path produces and writes it once a minute in
 // a few multi-row statements. Nothing on the request path waits for it.
 type Writer struct {
@@ -34,7 +40,10 @@ type Writer struct {
 	Guard   *sched.Guard
 	// Interest, when set, is the page counter the home board is ranked by.
 	Interest *engine.Interest
-	Catalog  func() *catalog.Catalog
+	// Unread, when set, is where the record of the time without a reading is
+	// kept.
+	Unread  UnreadSource
+	Catalog func() *catalog.Catalog
 	// Skip, when set, names results to leave out of the rollups: connection
 	// failures from a moment when our own uplink was down. The raw probe
 	// row is still written as it happened.
@@ -193,6 +202,16 @@ func (w *Writer) Flush(ctx context.Context, now time.Time) error {
 					errs = append(errs, err)
 
 					w.Interest.Restore(rows)
+				}
+			}
+		}
+
+		if w.Unread != nil {
+			if since, changes := w.Unread.DrainUnread(); !since.IsZero() {
+				if err := w.Store.SaveUnread(ctx, since, changes); err != nil {
+					errs = append(errs, err)
+
+					w.Unread.RestoreUnread(changes)
 				}
 			}
 		}

@@ -244,7 +244,7 @@ func TestSeededAdminCountsAndClearHistory(t *testing.T) {
 
 	// A second seed clears what the first wrote and nothing else: any other
 	// statement would not match these, in this order.
-	for _, table := range []string{"eval_results", "eval_runs", "incidents", "official_events", "crowd_reports", "rollups", "probes", "spend_daily"} {
+	for _, table := range []string{"eval_results", "eval_runs", "incidents", "official_events", "crowd_reports", "rollups", "probes", "spend_daily", "unread"} {
 		verb := "DELETE FROM "
 		if table == "probes" || table == "rollups" || table == "crowd_reports" {
 			verb = "TRUNCATE TABLE "

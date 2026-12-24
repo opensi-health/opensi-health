@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
@@ -87,6 +88,50 @@ func (e *Engine) firstRead(c *catalog.Catalog, s *catalog.Service) time.Time {
 	}
 
 	return first
+}
+
+// provenBy is a moment by which the monitor as it is now had read its
+// service: the end of the oldest history bucket that holds a reading of it,
+// which for a bucket of an hour or a day is later than the reading itself.
+// Zero when history holds none. e.mu held.
+func (e *Engine) provenBy(m *catalog.Monitor) time.Time {
+	if at, ok := e.proven[m.ID]; ok {
+		return at
+	}
+
+	_, to := e.o.History.Earliest(m.ID, func(b Bucket) bool { return bucketReads(m, b) })
+	if !to.IsZero() {
+		e.proven[m.ID] = to
+	}
+
+	return to
+}
+
+// watchedFrom is where a stretch without a reading of s may start in a window
+// that begins at from, in which reads are its readings: from itself when we
+// read the service before it, else the first of reads, else when history shows
+// that we had read it. Zero when we cannot show that we ever did.
+//
+// Unlike firstRead it goes by the monitors the service has now: an incident,
+// or a monitor it no longer has (the address of its status page changed), is
+// no proof that these should have read it. e.mu held.
+func (e *Engine) watchedFrom(c *catalog.Catalog, s *catalog.Service, from time.Time, reads []time.Time) time.Time {
+	var proven time.Time
+
+	for _, m := range readers(c, s) {
+		if at := e.provenBy(m); !at.IsZero() && (proven.IsZero() || at.Before(proven)) {
+			proven = at
+		}
+	}
+
+	switch {
+	case !proven.IsZero() && !proven.After(from):
+		return from
+	case len(reads) > 0:
+		return slices.MinFunc(reads, time.Time.Compare)
+	}
+
+	return proven
 }
 
 // markAlreadyOpen puts right, at boot, the incidents stored before

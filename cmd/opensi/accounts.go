@@ -661,7 +661,7 @@ const (
 // measured ourselves is in it, and generated data only when sample is set (an
 // operator's preview); the facts then say so and are never mailed.
 func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.DigestFacts {
-	f := account.DigestFacts{From: from, To: to}
+	f := account.DigestFacts{From: from, To: to, Unread: incident.Covered(s.Unread, from, to), UnreadSince: s.UnreadSince}
 
 	// The engine keeps incidents newest first; the email tells the week in
 	// order.
