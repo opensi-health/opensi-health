@@ -137,12 +137,20 @@ func walkVRoutes(t *testing.T) (routes []string, families map[string]bool) {
 
 			src := read(dir + "/" + filepath.Base(f))
 
+			// A path named by a constant in the same file reads as that path.
+			consts := map[string]string{}
+			for _, m := range regexp.MustCompile(`(?m)^\s*(?:const\s+)?(\w+)\s*=\s*"(/[^"]*)"`).FindAllStringSubmatch(src, -1) {
+				consts[m[1]] = m[2]
+			}
+
 			for _, m := range regexp.MustCompile(`app\.GET\(([^,\n]+),`).FindAllStringSubmatch(src, -1) {
 				arg := m[1]
 
 				switch lit := regexp.MustCompile(`^"([^"]*)"$`).FindStringSubmatch(arg); {
 				case lit != nil:
 					routes = append(routes, lit[1])
+				case consts[arg] != "" && !known[arg]:
+					routes = append(routes, consts[arg])
 				case !known[arg] && !strings.HasPrefix(arg, `"/{path:`):
 					t.Errorf("internal/%s/%s registers GET %s, which the walk does not know how to read", dir, filepath.Base(f), arg)
 				}
