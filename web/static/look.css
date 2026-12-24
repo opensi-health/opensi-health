@@ -103,22 +103,23 @@ main { display: flex; flex-direction: column; gap: clamp(48px, 5.6vw, 80px); pad
 .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font: 500 19px/1 Outfit, system-ui, sans-serif; letter-spacing: -.01em; color: var(--ink) !important; white-space: nowrap; } .brand b { font-weight: inherit; } .brand span { font-weight: 400; }
 .brand .logo-mark { flex: none; }
 .nav { display: flex; align-items: center; gap: 2px; margin-inline: 4px auto; }
-.nav a, .nav summary { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px; border-radius: 10px; font-size: 15px; color: var(--ink2); white-space: nowrap; } .nav a:hover, .nav summary:hover { background: var(--hover); color: var(--ink); }
+.nav a, .nav summary, .nav button { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px; border-radius: 10px; font-size: 15px; color: var(--ink2); white-space: nowrap; } .nav a:hover, .nav summary:hover, .nav button:hover { background: var(--hover); color: var(--ink); }
 .nav a[aria-current] { color: var(--ink); font-weight: 600; } .nav a[aria-current]::after { content: ""; position: absolute; inset: auto 12px -12px; height: 2px; background: var(--ink); } .nav a { position: relative; }
 .nav svg.i { width: 16px; height: 16px; } .nav .more { display: none; position: relative; } .more[open] > summary svg { transform: rotate(180deg); }
-.menu { position: absolute; z-index: 50; right: 0; top: calc(100% + 6px); min-width: 208px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: var(--pop); display: grid; } .menu a { min-height: 44px; } .menu a[aria-current]::after { display: none; } .menu a[aria-current] { background: var(--none-bg); } .nav .more:has([aria-current]) > summary { color: var(--ink); font-weight: 600; }
+/* a menu under "More": its rows start where the word does, and Sign out, a button, is a row like the links */
+.menu { position: absolute; z-index: 50; left: -7px; top: calc(100% + 6px); min-width: 208px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: var(--pop); display: grid; } .menu a, .menu button { min-height: 44px; } .menu form { display: grid; } .menu button { border: 0; background: none; cursor: pointer; } .menu a[aria-current]::after { display: none; } .menu a[aria-current] { background: var(--none-bg); } .nav .more:has([aria-current]) > summary { color: var(--ink); font-weight: 600; }
 .find { position: relative; display: flex; align-items: center; } .find > svg.i { position: absolute; left: 13px; width: 18px; height: 18px; color: var(--sub); pointer-events: none; }
 .find input { width: 100%; height: 40px; padding: 0 40px; border: 1px solid var(--field); border-radius: 10px; background: var(--card); font-size: 15px; } .find input::placeholder { color: var(--sub); opacity: 1; } .find input::-webkit-search-cancel-button { -webkit-appearance: none; }
 .find input:hover { border-color: var(--sub); } .find input:focus { outline: 2px solid var(--focus); outline-offset: -1px; border-color: transparent; } .find kbd { position: absolute; right: 10px; padding: 0 7px; border: 1px solid var(--line2); border-radius: 6px; font: 400 13px/20px "DM Sans", sans-serif; color: var(--sub); pointer-events: none; }
 .top .find { width: 220px; } .top .find input { padding-right: 12px; } .top .find:has(kbd) input { padding-right: 36px; } .find.big input { height: 52px; font-size: 17px; border-radius: 14px; padding-left: 46px; } .find.big > svg.i { left: 16px; width: 20px; height: 20px; }
 @media (max-width: 1239px) { .nav .opt { display: none; } .nav .more { display: block; } .top .find { width: 200px; } .top .find kbd { display: none; } .top .find:has(kbd) input { padding-right: 10px; } }
-@media (max-width: 1039px) { .top .find { display: none; } } @media (max-width: 859px) { .top > div { gap: 10px; } .nav a, .nav summary { padding-inline: 8px; } .nav a[aria-current]::after { inset-inline: 8px; } }
+@media (max-width: 1039px) { .top .find { display: none; } } @media (max-width: 859px) { .top > div { gap: 10px; } .nav a, .nav summary, .nav button { padding-inline: 8px; } .nav a[aria-current]::after { inset-inline: 8px; } }
 .bar { display: none; }
 @media (max-width: 759px) {
   .top .nav, .top .signin { display: none; } .top > div { height: 56px; gap: 8px; } .top .brand { margin-right: auto; }
   .bar { position: fixed; z-index: 45; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, 1fr); padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
   .bar > a, .bar summary { display: grid; justify-items: center; align-content: center; gap: 2px; height: 54px; border-radius: 12px; font-size: 14px; line-height: 1.2; color: var(--sub); } .bar svg.i { width: 23px; height: 23px; }
-  .bar .more:has([aria-current]) > summary, .bar [aria-current] { color: var(--link); font-weight: 600; } .bar .menu { position: fixed; inset: auto 10px calc(72px + env(safe-area-inset-bottom)); padding: 8px; } .bar .menu a { display: flex; align-items: center; padding: 0 14px; min-height: 48px; color: var(--ink); font-size: 16px; border-radius: 10px; }
+  .bar .more:has([aria-current]) > summary, .bar [aria-current] { color: var(--link); font-weight: 600; } .bar .menu { position: fixed; inset: auto 10px calc(72px + env(safe-area-inset-bottom)); padding: 8px; } .bar .menu a, .bar .menu button { display: flex; align-items: center; padding: 0 14px; min-height: 48px; color: var(--ink); font-size: 16px; border-radius: 10px; }
   .bar .more[open]::before { content: ""; position: fixed; inset: 0 0 calc(63px + env(safe-area-inset-bottom)); background: rgba(8, 14, 16, .5); } body { padding-bottom: calc(63px + env(safe-area-inset-bottom)); } html { scroll-padding-bottom: calc(79px + env(safe-area-inset-bottom)); }
 }
 .foot { border-top: 1px solid var(--line); background: var(--raise); font-size: 15px; } .foot > div { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); gap: 32px; padding-block: 48px 40px; }
@@ -127,7 +128,7 @@ main { display: flex; flex-direction: column; gap: clamp(48px, 5.6vw, 80px); pad
 .themes { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--none-bg); justify-self: start; } .themes[hidden] { display: none; } .themes button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; font-size: 14px; color: var(--sub); cursor: pointer; } .themes [aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(16, 28, 31, .16); }
 @media (max-width: 759px) { .themes button { min-height: 44px; } }
 
-.consent { position: fixed; z-index: 60; inset: auto 0 0; padding-block: 12px; background: var(--card); border-top: 1px solid var(--line2); box-shadow: var(--pop); } .consent[hidden] { display: none; } .consent p { flex: 1 1 260px; } @media (max-width: 759px) { .consent { bottom: calc(63px + env(safe-area-inset-bottom)); } } .menu form { display: grid; } .menu .btn3 { justify-content: start; padding-inline: 14px; }
+.consent { position: fixed; z-index: 60; inset: auto 0 0; padding-block: 12px; background: var(--card); border-top: 1px solid var(--line2); box-shadow: var(--pop); } .consent[hidden] { display: none; } .consent p { flex: 1 1 260px; } @media (max-width: 759px) { .consent { bottom: calc(63px + env(safe-area-inset-bottom)); } }
 
 /* 5. controls: 40px, and 44px where a finger is used */
 .btn, .btn2, .btn3 { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: 10px; font-size: 15px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color .12s, border-color .12s; }
@@ -336,7 +337,7 @@ fieldset { min-width: 0; } legend { padding: 0; } .fields { display: grid; grid-
 .row.svc:has(.tag:hover)::after { display: none; }
 
 /* a full-size target wherever a thumb or a pointer may land */
-.top .btn, .top .menu .btn3, .go, #report .btn3 { min-height: 44px; }
+.top .btn, .go, #report .btn3 { min-height: 44px; }
 .tap { display: inline-flex; align-items: center; min-height: 44px; }
 .table .svc-c { margin-block: -8px; } @media (max-width: 759px) { .table .svc-c { margin-block: -12px; } }
 /* on a narrow screen a long link takes a second line, not a wider page */
