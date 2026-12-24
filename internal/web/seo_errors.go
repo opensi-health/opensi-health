@@ -172,7 +172,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 // its page sends the reader to the table.
 func whose(codes []ErrorCode, named bool, name, asked string) string {
 	if named {
-		return "Find your error in the table above, which gives what " + name + "’s own page says about it."
+		return "The table above gives the errors we quote from " + name + "’s own page; that page may list others."
 	}
 
 	var theirs, yours []string

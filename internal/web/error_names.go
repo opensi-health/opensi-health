@@ -88,7 +88,7 @@ var ownErrors = map[string]providerErrors{
 	},
 	"openrouter": {
 		Source: "https://openrouter.ai/docs/api_reference/errors-and-debugging", Page: "Errors and Debugging", Read: "23 December 2026",
-		Note: "These are its typed error codes, the error_type values. An error that happens while a model is answering can arrive with HTTP 200, so check the body too.",
+		Note: "These are some of its typed error codes, the error_type values; its page lists more. An error that happens while a model is answering can arrive with HTTP 200, so check the body too.",
 		Codes: []ErrorCode{
 			ownError("400", "invalid_request", "A request parameter is malformed or missing.", ""),
 			ownError("400", "invalid_prompt", "A specific message in the request (input on the Responses API, messages on Chat Completions) is invalid (e.g. unsupported role, empty content).", ""),
