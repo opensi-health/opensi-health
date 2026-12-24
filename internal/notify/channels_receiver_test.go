@@ -318,7 +318,7 @@ func TestEveryChannelHearsAnIncident(t *testing.T) {
 	r.d.HandleIncident(ctx, event(incident.Resolved, status.Major))
 	h = r.all(t, "Resolved: OpenAI", "incident.resolved",
 		"OpenAI has recovered.", "Lasted: 20 minutes", "Worst status: Major outage",
-		"We saw this 12 minutes before the vendor's status page did.", link)
+		"We saw this 12 minutes before the provider's status page did.", link)
 
 	inc = h["incident"].(map[string]any)
 	if inc["resolved_at"] != "2026-10-04T12:00:00Z" || inc["lead_seconds"] != float64(720) {
@@ -511,7 +511,7 @@ func TestSocialPostsReachBothNetworks(t *testing.T) {
 	}{
 		{event(incident.Opened, status.Major), "Major outage: OpenAI. Detected 11:40 UTC. https://health.example/incidents/9007199254740993"},
 		{event(incident.Resolved, status.Major), "Resolved: OpenAI is back after a major outage that lasted 20 minutes. " +
-			"We saw it 12 minutes before the vendor's status page. https://health.example/incidents/9007199254740993"},
+			"We saw it 12 minutes before the provider's status page. https://health.example/incidents/9007199254740993"},
 	} {
 		s.HandleIncident(ctx, c.ev)
 		s.HandleIncident(ctx, c.ev) // once per moment
