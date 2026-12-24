@@ -30,27 +30,32 @@ document.addEventListener('htmx:afterSwap', function () {
   kept = null;
 });
 
-/* A tooltip inside a table card stays in the part of the card that is on
-   screen: the card scrolls sideways and cuts what leaves it. The stylesheet
-   wraps the tooltip and opens it above its tag, to the right. This moves it:
-   --tip-x is where its left edge goes, measured from the tag's, --tip-max is
-   the room there is, and tip-under opens it below when the card has no room
-   above. */
+/* A tooltip stays whole: inside the window, under the header, and inside any
+   box around it that cuts what leaves it. The stylesheet centres it above its
+   element; this moves it: --tip-x is where its left edge goes, measured from
+   the element's, --tip-max the room there is, and tip-under opens it below
+   when there is no room above. */
 function placeTip(e) {
-  var el = e.target && e.target.closest && e.target.closest('.table-wrap .tip');
+  var el = e.target && e.target.closest && e.target.closest('[data-tip]');
   if (!el) return;
-  var card = el.closest('.table-wrap'), c = card.getBoundingClientRect(), r = el.getBoundingClientRect();
-  var left = Math.max(c.left + card.clientLeft, 0) + 4;
-  var right = Math.min(c.left + card.clientLeft + card.clientWidth, document.documentElement.clientWidth) - 4;
+  var r = el.getBoundingClientRect(), head = document.querySelector('header'), sticks = head && /sticky|fixed/.test(getComputedStyle(head).position);
+  var left = 0, right = document.documentElement.clientWidth, top = sticks ? Math.max(head.getBoundingClientRect().bottom, 0) : 0;
+  for (var box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (getComputedStyle(box).overflow === 'visible') continue;
+    var c = box.getBoundingClientRect();
+    left = Math.max(left, c.left + box.clientLeft); right = Math.min(right, c.left + box.clientLeft + box.clientWidth); top = Math.max(top, c.top + box.clientTop);
+  }
+  left += 4; right -= 4;
   el.classList.remove('tip-under');
   el.style.setProperty('--tip-max', Math.max(right - left, 0) + 'px');
+  el.style.setProperty('--tip-t', 'none');
   el.style.setProperty('--tip-x', '0px');
-  /* The box is there to measure once the pointer is on the tag. Before
+  /* The box is there to measure once the pointer is on the element. Before
      that, the widest it can be keeps it inside. */
-  var tip = getComputedStyle(el, '::after'), w = parseFloat(tip.width) || 260, h = parseFloat(tip.height) || 0;
-  var from = r.left + el.clientLeft;
-  el.style.setProperty('--tip-x', (Math.max(left, Math.min(from, right - w)) - from) + 'px');
-  if (r.top - 8 - h < Math.max(c.top + card.clientTop, 0)) el.classList.add('tip-under');
+  var tip = getComputedStyle(el, '::after'), w = parseFloat(tip.width) || 320, h = parseFloat(tip.height) || 0;
+  var from = r.left + el.clientLeft, want = r.left + r.width / 2 - w / 2;
+  el.style.setProperty('--tip-x', (Math.max(left, Math.min(want, right - w)) - from) + 'px');
+  if (r.top - 8 - h < top) el.classList.add('tip-under');
 }
 document.addEventListener('mouseover', placeTip);
 document.addEventListener('focusin', placeTip);

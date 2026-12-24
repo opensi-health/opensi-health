@@ -342,18 +342,24 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 				continue
 			}
 
-			if !strings.Contains(tag, classes[name]) || !strings.Contains(tag, ` data-tip="`) {
-				t.Errorf("%s: the tile of %s is not a hover tile: %s", name, v.Def.Slug, tag)
+			if !strings.Contains(tag, classes[name]) {
+				t.Errorf("%s: the tile of %s is not one of its page: %s", name, v.Def.Slug, tag)
 			}
 
-			// The tile says the status and, under the pointer, one line for
-			// the one check: the name, the source and the last check.
+			// The row says the status and, under the pointer, one line for
+			// the one check: the name, the source and the last check. The
+			// small cards of the board have no such box, and no days: the
+			// page they open has both.
 			tip := v.Def.FullName() + " · " + sourceLine(v)
 			if !v.LastCheck.IsZero() {
 				tip += " · last check " + Ago(v.LastCheck, now)
 			}
 
-			if !strings.Contains(tag, `data-tip="`+tip+`"`) {
+			if name == "home board" {
+				if strings.Contains(tag+inner, "data-tip") || strings.Contains(inner, "strip") {
+					t.Errorf("%s: the card of %s has a hover box or the days: %s%s", name, v.Def.Slug, tag, inner)
+				}
+			} else if !strings.Contains(tag, `data-tip="`+tip+`"`) {
 				t.Errorf("%s: the tooltip of %s is not %q: %s", name, v.Def.Slug, tip, tag)
 			}
 
