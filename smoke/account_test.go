@@ -354,7 +354,7 @@ func TestFreePlanDashboard(t *testing.T) {
 	p.submit("/app/channels channel row: Remove", `#channels tbody tr:first-child form[action$="/delete"] button[type="submit"]`, 200)
 	p.submit("/app/channels channel row: Remove, confirmed", `#ask button[type="submit"]`, 200)
 
-	if p.landed() != "/app/channels" || p.notice() != "Channel removed." || len(p.rows("#channels")) != 0 || !strings.Contains(p.text("#channels"), "No channels yet") {
+	if p.landed() != "/app/channels" || p.notice() != "Channel removed." || len(p.rows("#channels")) != 0 || !strings.Contains(p.text("#channels"), "No channel, so no alert is sent") {
 		failf(t, "/app/channels Remove channel: at %s, notice %q, rows %q", p.location(), p.notice(), p.rows("#channels"))
 	}
 

@@ -38,10 +38,20 @@ func TestHomeReportAProblem(t *testing.T) {
 	// service. The others leave out the two that TestReportProblem uses.
 	byKeyboard := listed[0]
 
+	// The phone taps a card nothing else here reports on, and one a phone
+	// shows: of the providers measured directly it shows the first four.
+	onPhone := p.str(`[...document.querySelectorAll('#direct .tile [id^="report-card-"]')].slice(0, 4).map(e => e.id.slice(12)).filter(slug => ` +
+		`![` + q(byKeyboard) + `, ` + q(s.slug) + `, ` + q(s.other) + `].includes(slug)).pop() || ""`)
+	if onPhone == "" {
+		fatalf(t, "/: no card a phone shows is left to report on")
+	}
+
+	// The others have a button on a card too: Cursor, which the headline
+	// names, is in the section and has no card.
 	var free []string
 
 	for _, slug := range listed[1:] {
-		if slug != s.slug && slug != s.other {
+		if slug != s.slug && slug != s.other && slug != onPhone && p.has(`#report-card-`+slug) {
 			free = append(free, slug)
 		}
 	}
@@ -51,15 +61,6 @@ func TestHomeReportAProblem(t *testing.T) {
 	}
 
 	inSection, onCard, noScriptSlug, plainSlug := free[0], free[1], free[2], free[3]
-
-	// The phone taps a card nothing else here reports on: the last one that a
-	// phone shows, which is the fourth of the providers measured directly.
-	onPhone := p.str(`document.querySelector('#direct .tile:nth-child(4) [id^="report-card-"]').id.slice(12)`)
-	for _, used := range []string{byKeyboard, inSection, onCard, noScriptSlug, plainSlug, s.slug, s.other} {
-		if onPhone == used {
-			onPhone = free[4%len(free)]
-		}
-	}
 
 	steadyHour()
 

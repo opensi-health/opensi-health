@@ -332,7 +332,7 @@ func TestComingSoon(t *testing.T) {
 	}{
 		{"/incidents", 200, "#waitlist-alerts", "alerts", "/incidents", "Tell me when alerts start"},
 		{"/incidents/" + s.incident, 200, `.service-alerts [hx-preserve]`, "alerts", "/incidents/{id}", "Tell me when alerts start"},
-		{"/reports/" + s.month, 200, "#waitlist-weekly_email", "weekly_email", "/reports/{id}", "Send me the report"},
+		{"/reports/" + s.month, 200, "#waitlist-weekly_email", "weekly_email", "/reports/{id}", "Send me the weekly email"},
 		{"/status/no-such-service", 404, "#waitlist-alerts", "alerts", "/status/{id}", "Tell me when alerts start"},
 	} {
 		p := f
