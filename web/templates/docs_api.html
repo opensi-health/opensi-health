@@ -3,28 +3,48 @@
 <div class="wrap stack lg">
 <div class="stack sm">
 <h1>Data API</h1>
-<p class="lead">Status, metrics, incidents and drift as JSON, under <code>/api/v1</code>. The machine-readable description is at <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>.</p>
+<p class="lead">Start with two things that need no key: <code>GET /status</code> and an MCP server for coding agents. The endpoints for one service’s detail, metrics, incidents and drift are Pro and need an API key{{if not ($.Can "api")}}, and they are not open yet{{end}}. The other endpoints need no key.</p>
 </div>
 <div class="dir">
-<nav class="side" aria-label="On this page"><a href="#authentication">Authentication</a><a href="#endpoints">Endpoints</a><a href="#uptime">Uptime figures</a><a href="#quotas">Quotas</a><a href="#badges">Badges and widgets</a><a href="#webhooks">Webhook alerts</a></nav>
+<nav class="side" aria-label="On this page"><a href="#status">Status</a><a href="#mcp">MCP server</a><a href="#endpoints">Endpoints with no key</a><a href="#pro">Pro endpoints</a><a href="#uptime">Uptime figures</a><a href="#quotas">Quotas</a><a href="#badges">Badges and widgets</a><a href="#webhooks">Webhook alerts</a></nav>
 <div class="stack">
 <div class="prose">
-<h2 id="authentication">Authentication</h2>
-<p>Send your key in the <code>X-API-Key</code> header. {{if $.Can "api"}}Create keys in <a href="/app/keys">your account</a>; a key is shown once.{{else}}API keys are coming soon. <a href="/waitlist?feature=api">Join the waitlist</a>.{{end}} <code>GET /status</code>, <code>GET /impact</code> and <code>POST /report/{slug}</code> need no key. Each address may send <code>GET /status</code> and <code>GET /impact</code>, counted together, {{$f.APIPublicMax}} requests every {{$f.APIPublicPer}}{{if .D.Crowd}}, and {{count $f.ReportMax "report" "reports"}} per service every {{$f.ReportWindow}}; a report sent from another site’s page is refused with <code>403</code>{{end}}.</p>
-<pre class="code">curl -H "X-API-Key: opensi_..." {{.Base}}/api/v1/services/{slug}</pre>
-<p>Step by step: <a href="/guides/api-key">use the API with a key</a>. For a coding agent: <a href="/guides/mcp">connect the MCP server</a>.</p>
-<h2 id="endpoints">Endpoints</h2>
+<h2 id="status">Get the status of every service we track</h2>
+<pre class="code">{{.D.Curl}}</pre>
+{{if .D.Sample}}<p>A sample answer, as it reads now, cut to one of the {{count .D.SampleOf "service" "services"}} it lists:</p>
+<pre class="code">{{.D.Sample}}</pre>{{end}}
+<p><code>measured</code> is our own check: model calls or an API endpoint check. A check of a public website is not one: it never sets <code>status</code> or an uptime figure, and a service with nothing else has the status <code>no-data</code>. Each address may send <code>GET /status</code> and <code>GET /impact</code>, counted together, {{$f.APIPublicMax}} requests every {{$f.APIPublicPer}}.</p>
+
+<h2 id="mcp">Connect the MCP server</h2>
+<p>The address is <code>{{.D.MCPURL}}</code>. It only reads, and takes 60 messages a minute from each address. Its tools are <code>list_services</code>, <code>get_status</code>, <code>get_incidents</code> and <code>get_impact</code>.</p>
+{{range .D.Setups}}<h3>{{.Client}}</h3>
+<p>{{.Where}}</p>
+<pre class="code">{{.Snippet}}</pre>
+{{end}}<p>Step by step: <a href="/guides/mcp">connect the MCP server</a>.</p>
+
+<h2 id="endpoints">Endpoints with no key</h2>
 </div>
 <table class="table fold">
 <thead><tr><th scope="col">Endpoint</th><th scope="col">Access</th><th scope="col">Returns</th></tr></thead>
 <tbody>
-<tr><td><span class="mono">GET /status</span></td><td data-l="Access">Public, rate-limited</td><td class="wide" data-l="Returns">Every service we track: headline status and the signals we have for it. <code>measured</code> is our own check: model calls or an API endpoint check. A check of a public website is not one: it never sets <code>status</code> or an uptime figure, and a service with nothing else has the status <code>no-data</code></td></tr>
+<tr><td><span class="mono">GET /status</span></td><td data-l="Access">Public, rate-limited</td><td class="wide" data-l="Returns">Every service we track: headline status and the signals we have for it</td></tr>
 <tr><td><span class="mono">GET /impact, GET /impact/{slug}</span></td><td data-l="Access">Public, rate-limited</td><td class="wide" data-l="Returns">Who uses whom: each link with its source and quote, and its claim (<code>vendor_named_it</code> or <code>uses</code>). A <code>uses</code> link says nothing of the service’s own status or incidents. <code>can_use_only</code> marks a source that shows only that the service can use it; <code>note</code> is our own sentence beside a quote</td></tr>
-<tr><td><span class="mono">GET /services/{slug}</span></td><td data-l="Access">API key</td><td class="wide" data-l="Returns">One service with its models, uptime, open incident, and what it uses and is used by, with <code>can_use_only</code> where the source shows only that it can</td></tr>
-<tr><td><span class="mono">GET /monitors/{id}/metrics?from&amp;to&amp;grain=1m|1h|1d</span></td><td data-l="Access">API key</td><td class="wide" data-l="Returns">Rollups. A <code>from</code> older than your plan’s history window is moved up to it</td></tr>
-<tr><td><span class="mono">GET /incidents?service&amp;from&amp;to</span></td><td data-l="Access">API key</td><td class="wide" data-l="Returns">Incidents with lead time</td></tr>
-<tr><td><span class="mono">GET /drift/{monitor_id}</span></td><td data-l="Access">API key</td><td class="wide" data-l="Returns">Drift score and trend of one model</td></tr>
 <tr><td><span class="mono">POST /report/{slug}</span></td><td data-l="Access">Public, per-IP limit</td><td class="wide" data-l="Returns">Counts one problem report</td></tr>
+</tbody></table>
+<div class="prose">
+<p>All paths are under <code>/api/v1</code>. The machine-readable description is at <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>.{{if .D.Crowd}} A report is limited to {{count $f.ReportMax "report" "reports"}} per service every {{$f.ReportWindow}}, and one sent from another site’s page is refused with <code>403</code>.{{end}}</p>
+
+<h2 id="pro">Pro endpoints{{if not ($.Can "api")}}: not open yet{{end}}</h2>
+<p>{{if $.Can "api"}}These need an API key, which is part of the Pro plan and higher. Create keys in <a href="/app/keys">your account</a>; a key is shown once. Step by step: <a href="/guides/api-key">use the API with a key</a>. Send it in the <code>X-API-Key</code> header.{{else}}No API key can be created today. These are part of the Pro plan and higher, and API keys are coming soon. <a href="/waitlist?feature=api">Join the waitlist</a>. The <a href="/guides/api-key">guide to the API key</a> says how it will work.{{end}}</p>
+{{if $.Can "api"}}<pre class="code">curl -H "X-API-Key: opensi_..." {{.Base}}/api/v1/services/{slug}</pre>{{end}}
+</div>
+<table class="table fold">
+<thead><tr><th scope="col">Endpoint</th><th scope="col">Access</th><th scope="col">Returns</th></tr></thead>
+<tbody>
+<tr><td><span class="mono">GET /services/{slug}</span></td><td data-l="Access">Pro</td><td class="wide" data-l="Returns">One service with its models, uptime, open incident, and what it uses and is used by, with <code>can_use_only</code> where the source shows only that it can</td></tr>
+<tr><td><span class="mono">GET /monitors/{id}/metrics?from&amp;to&amp;grain=1m|1h|1d</span></td><td data-l="Access">Pro</td><td class="wide" data-l="Returns">Rollups. A <code>from</code> older than your plan’s history window is moved up to it</td></tr>
+<tr><td><span class="mono">GET /incidents?service&amp;from&amp;to</span></td><td data-l="Access">Pro</td><td class="wide" data-l="Returns">Incidents with lead time</td></tr>
+<tr><td><span class="mono">GET /drift/{monitor_id}</span></td><td data-l="Access">Pro</td><td class="wide" data-l="Returns">Drift score and trend of one model</td></tr>
 </tbody></table>
 <div class="prose">
 <h2 id="uptime">Uptime figures</h2>
@@ -35,7 +55,7 @@
 <h2 id="badges">Badges and widgets</h2>
 <p>No key needed: <code>/badge/{slug}.svg</code> for a README, <code>/embed/{slug}</code> for an iframe, <a href="/rss/incidents.xml">/rss/incidents.xml</a> for a feed of every incident, and <code>/rss/{slug}.xml</code> for one provider's. The badge is an image only: the snippet on each status page wraps it in a link back to that page.</p>
 <h2 id="webhooks">Webhook alerts</h2>
-<p>An alert sent to a webhook is a JSON <code>POST</code> signed with the secret you gave: <code>X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>, where the timestamp is the <code>X-OpenSI-Timestamp</code> header and the HMAC is SHA-256 in hex. Compare the two in constant time, and refuse a timestamp more than a few minutes old.</p>
+<p>{{if not ($.Can "alerts")}}Alerts are coming soon. {{end}}An alert sent to a webhook is a JSON <code>POST</code> signed with the secret you gave: <code>X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>, where the timestamp is the <code>X-OpenSI-Timestamp</code> header and the HMAC is SHA-256 in hex. Compare the two in constant time, and refuse a timestamp more than a few minutes old.</p>
 <p>A Google Chat incoming webhook (an <code>https://chat.googleapis.com/v1/spaces/…</code> URL) is sent what Chat reads instead: <code>{"text": "…"}</code>, unsigned, with no signing secret to keep.</p>
 </div>
 </div>

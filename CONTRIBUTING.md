@@ -45,8 +45,8 @@ moves them through Triage, Next, In progress and Done.
 3. Run the checks below.
 
 ```sh
-gofmt -l internal cmd smoke migrations itest   # prints nothing
-go vet ./...
+gofmt -l .   # prints nothing
+make lint    # go vet and staticcheck
 go test ./... -count=1
 ```
 

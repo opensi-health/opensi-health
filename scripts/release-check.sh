@@ -85,6 +85,6 @@ if [ -z "$chrome" ]; then
 	say "PASS (unit, migrations, integration); browser walkthrough still to do in CI"
 	exit 0
 fi
-GOTOOLCHAIN=auto bash smoke/run.sh || die "browser smoke test (smoke/run.sh)"
-GOTOOLCHAIN=auto bash smoke/run.sh --coming-soon || die "browser smoke test, coming-soon mode"
+bash smoke/run.sh || die "browser smoke test (smoke/run.sh)"
+bash smoke/run.sh --coming-soon || die "browser smoke test, coming-soon mode"
 say "PASS: unit, migrations, integration and the browser walkthrough (screenshots in smoke/out/)"

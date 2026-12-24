@@ -29,10 +29,17 @@ var indexedFromStart = slugSet(`
 	relevance-ai replicate replit retell runpod runway smithery sourcegraph stability-ai supabase synthesia tabnine
 	tavily together upstash v0 vapi veed vercel-ai-gateway warp windsurf writer xai zapier zilliz zopdev`)
 
-// errorPagesKept are the errors pages that stay in the index, though they hold
-// only the general table of codes for now.
-var errorPagesKept = slugSet(`
-	openrouter anthropic claude-code bedrock deepseek azure-openai openai together cohere fireworks replicate`)
+// errorPagesKept are the errors pages a search engine is offered: those that
+// quote the provider's own error names (ownErrors). Any other holds only the
+// general table of codes.
+var errorPagesKept = func() map[string]bool {
+	out := map[string]bool{}
+	for slug := range ownErrors {
+		out[slug] = true
+	}
+
+	return out
+}()
 
 func slugSet(list string) map[string]bool {
 	out := map[string]bool{}
