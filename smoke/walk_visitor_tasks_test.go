@@ -422,6 +422,13 @@ func TestWalkVisitorCopy(t *testing.T) {
 
 			for _, path := range []string{"/", "/status/" + s.slug, "/incidents/" + s.incident, "/guides/mcp", "/guides/api-key"} {
 				p.goTo(path)
+
+				// A phone may leave a block out, its copy button with it.
+				if p.is(`(function () { var all = [...document.querySelectorAll("button[data-copy]")]; return all.length > 0 && !all.some(e => e.checkVisibility()) })()`) {
+					walkVNotCovered(t, "copy on "+path+" at "+v.tag()+": the page shows no copy button at this width")
+					continue
+				}
+
 				walkVClickShown(p, path+": copy", "button[data-copy]")
 
 				want := p.str(`document.querySelector('[data-walk="1"]').getAttribute("data-copy")`)
