@@ -1,175 +1,141 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$l := $d.Links}}
-<main class="wrap page-main">
-{{template "crumbs" .Crumbs}}
+<div class="wrap stack page">
+{{template "look-crumbs" .Crumbs}}
 
-<div id="live" class="contents"{{template "live" .}}>
-<section class="flex flex-wrap items-end justify-between gap-6">
-<div class="flex flex-col gap-3">
-<div class="flex flex-wrap items-center gap-4">
-<h1 class="m-0 font-head text-d1 font-medium leading-display tracking-display">{{$v.Def.Name}} <span class="font-normal text-sub">status</span></h1>
-{{template "pill-live" $v.Status}}
-{{if $v.Crowd.Spike}}<span class="pill pill-lg pill-degraded">Users reporting problems</span>{{end}}
-</div>
-<p class="m-0 text-lead text-ink-3">Super Intelligence service · {{if $v.Def.Product}}{{$v.Def.Product}} · {{end}}{{$d.Source}}{{if not $v.LastCheck.IsZero}} · last check {{ago $v.LastCheck .Now}}{{end}} {{template "sample" $v.Sample}}</p>
-<a href="/methodology#statuses" class="tap self-start text-body no-underline">What “{{$v.Status.Label}}” means →</a>
-</div>
-<div class="flex flex-wrap gap-2.5">
+<div id="live" class="stack lg"{{template "live" .}}>
+<section class="stack">
+<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}
+<div class="stack sm"><h1>{{$v.Def.Name}} status</h1>
+<p class="small">Super Intelligence service · {{if $v.Def.Product}}{{$v.Def.Product}} · {{end}}{{$d.Source}}{{if not $v.LastCheck.IsZero}} · last check {{ago $v.LastCheck .Now}}{{end}} {{template "look-sample" $v.Sample}}</p></div>
+<div class="acts">
 {{/* A link that has to say whose page it is, or what it leaves out, is a
      sentence: it is a line of text, not a button. */}}
-{{if and $v.Def.OfficialPage (eq $v.Def.OfficialLink "Official status page")}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="btn-ghost">{{$v.Def.OfficialLink}}</a>{{end}}
+{{if and $v.Def.OfficialPage (eq $v.Def.OfficialLink "Official status page")}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="btn2">{{$v.Def.OfficialLink}}</a>{{end}}
 {{/* While alerts are coming soon the form below is the one control that
      takes an address; this button leads to it. */}}
 <a href="{{if $.Can "alerts"}}/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}{{else}}#waitlist-alerts-{{$v.Def.Slug}}{{end}}" class="btn">{{if $.Can "alerts"}}Alert me about {{$v.Def.Name}}{{else}}Tell me when alerts start{{end}}</a>
-</div>
-{{if and $v.Def.OfficialPage (ne $v.Def.OfficialLink "Official status page")}}<p class="m-0 w-full text-body"><a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="tap no-underline">{{$v.Def.OfficialLink}} →</a></p>{{end}}
+</div></div>
+
+{{/* The answer: the worse of what the provider's own page and our own checks
+     say, what each says when both have a reading, and the open incident. */}}
+<div class="verdict {{sk $v.Status}}">{{glyph $v.Status}}<div class="stack sm">
+<b>{{$v.Status.Label}}</b>
+{{with $d.Verdict}}{{if .Text}}<p id="verdict" role="status">{{.Text}}</p>{{end}}{{end}}
+{{with $v.Open}}<p><a href="/incidents/{{.ID}}"><strong>Ongoing incident:</strong> {{summary . $.Now}} <u>Details →</u></a></p>{{end}}
+</div></div>
+<div class="line">{{if $v.Crowd.Spike}}<span class="pill deg">Users reporting problems</span>{{end}}
+<a href="/methodology#statuses" class="go">What “{{$v.Status.Label}}” means →</a>
+{{if and $v.Def.OfficialPage (ne $v.Def.OfficialLink "Official status page")}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="go wraps">{{$v.Def.OfficialLink}} →</a>{{end}}</div>
+
+{{with $d.Long}}{{template "look-long" .}}{{end}}
+{{template "look-named-lines" $d.RunsOn}}
+
 </section>
 
 {{/* Alerts are coming soon: the address is taken here, for this service. */}}
-{{if not ($.Can "alerts")}}{{template "service-alerts" dict "V" $v "Source" (print "/status/" $v.Def.Slug)}}{{end}}
-
-{{/* What the provider's own page and our own checks each say, when both
-     have a reading. The headline is the worse of the two. */}}
-{{with $d.Verdict}}{{if .Text}}<p id="verdict" class="notice {{if .Agree}}notice-ok{{else}}notice-warn{{end}} m-0" role="status">{{.Text}}</p>{{end}}{{end}}
-
-{{with $d.Long}}{{template "long-notice" .}}{{end}}
-
-{{template "named-lines" $d.RunsOn}}
-
-{{with $v.Open}}
-<a href="/incidents/{{.ID}}" class="notice notice-warn no-underline hover:text-degraded-fg"><span><span class="font-medium">Ongoing incident:</span> {{summary . $.Now}} <span class="whitespace-nowrap underline">Details →</span></span></a>
-{{end}}
+{{if not ($.Can "alerts")}}{{template "look-service-alerts" dict "V" $v "Source" (print "/status/" $v.Def.Slug)}}{{end}}
 
 {{/* Key numbers are figures of model calls. A figure of checks that the
      API server answers is not uptime and is no headline: it is one line
      under the signals, with what it does not test (reachOnly). A section
      with no figure is left out: an empty landmark is a gap on the page and
      a stop for a screen reader. */}}
-{{if and (not (reachOnly $v)) (or $v.HasUptime $v.Has90d $v.P95Hour)}}<section aria-label="Key numbers" class="cols-tiles grid gap-4">
-{{if $v.HasUptime}}<div class="tile"><span class="text-meta text-sub">Uptime · 24 hours</span><span class="font-mono text-3xl">{{pct $v.Uptime24h}}</span></div>{{end}}
-{{if $v.Has90d}}<div class="tile"><span class="text-meta text-sub">Uptime · {{daySpan (figureDays $v.Days)}}</span><span class="font-mono text-3xl">{{pct $v.Uptime90d}}</span></div>{{end}}
-{{if $v.P95Hour}}<div class="tile"><span class="text-meta text-sub">p95 first token · 1 hour</span><span class="font-mono text-3xl">{{ms $v.P95Hour}}</span></div>{{end}}
-{{if $v.HasUptime}}<div class="tile"><span class="text-meta text-sub">Errors · 24 hours</span><span class="font-mono text-3xl">{{pct $v.Errors24h}}</span>{{if $v.Failures}}<a href="#failures" class="inline-flex min-h-11 items-center text-meta no-underline">See the latest failed checks →</a>{{end}}</div>{{end}}
-</section>{{end}}
+{{if and (not (reachOnly $v)) (or $v.HasUptime $v.Has90d $v.P95Hour)}}<section aria-label="Key numbers"><dl class="facts">
+{{if $v.HasUptime}}<div><dt>Uptime · 24 hours</dt><dd>{{pct $v.Uptime24h}}</dd></div>{{end}}
+{{if $v.Has90d}}<div><dt>Uptime · {{daySpan (figureDays $v.Days)}}</dt><dd>{{pct $v.Uptime90d}}</dd></div>{{end}}
+{{if $v.P95Hour}}<div><dt>p95 first token · 1 hour</dt><dd>{{ms $v.P95Hour}}</dd></div>{{end}}
+{{if $v.HasUptime}}<div><dt>Errors · 24 hours</dt><dd>{{pct $v.Errors24h}}{{if $v.Failures}}<small><a href="#failures">See the latest failed checks →</a></small>{{end}}</dd></div>{{end}}
+</dl></section>{{end}}
 
-<section aria-label="Signals" class="cols-tiles grid gap-6 rounded-3xl border border-line bg-surface px-7 py-6">
-{{if not (nodata $v.Measured)}}<div class="flex items-start gap-3.5">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="flex-none text-st-{{$v.Measured.Slug}}"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg>
-<div class="flex flex-col gap-1"><span class="text-base font-semibold">{{if measuredByUs $v}}Measured by us{{else}}API endpoint check{{end}}</span><span class="text-body text-ink-3">{{$d.Measured}}</span></div>
-</div>{{end}}
+<section aria-label="Signals" class="card pad">
+<ul class="signals across">
+{{if not (nodata $v.Measured)}}<li>{{glyph $v.Measured}}<div><b>{{if measuredByUs $v}}Measured by us{{else}}API endpoint check{{end}}</b><span>{{$d.Measured}}</span></div></li>{{end}}
 {{/* A website check is a note. It is never the status, so it has no colour
      of a status and stands beside the signals that decide one. */}}
-{{with $d.Website}}<div id="website-note" class="flex items-start gap-3.5">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="flex-none text-sub"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3c3 3.2 3 14.8 0 18"></path><path d="M12 3c-3 3.2-3 14.8 0 18"></path></svg>
-<div class="flex flex-col gap-1"><span class="text-base font-semibold">Website check</span><span class="text-body text-ink-3">{{.}}</span></div>
-</div>{{end}}
-{{if not (nodata $v.Official)}}<div class="flex items-start gap-3.5">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="flex-none text-st-{{$v.Official.Slug}}"><path d="M4 4h16v12H5l-1 4z"></path></svg>
-<div class="flex flex-col gap-1"><span class="text-base font-semibold">Official status page</span><span class="text-body text-ink-3">{{$d.Official}}</span></div>
-</div>{{end}}
-{{if $d.CrowdOn}}<div class="flex items-start gap-3.5">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="flex-none {{if $v.Crowd.Spike}}text-degraded{{else}}text-ok{{end}}"><circle cx="9" cy="8" r="3.5"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><path d="M16 4.5a3.5 3.5 0 0 1 0 7"></path><path d="M18 14c2 .7 3 2.6 3 6"></path></svg>
-<div class="flex flex-col items-start gap-1.5"><span class="text-base font-semibold">User reports</span><span class="text-body text-ink-3">{{$d.Crowd}}</span>
+{{with $d.Website}}<li id="website-note">{{icon "ext"}}<div><b>Website check</b><span>{{.}}</span></div></li>{{end}}
+{{if not (nodata $v.Official)}}<li>{{glyph $v.Official}}<div><b>Official status page</b><span>{{$d.Official}}</span></div></li>{{end}}
 {{/* The crowd signal is built from this button, and this is the page a
      visitor who thinks a service is broken lands on. Without it the only
      way to report was the "is it down" page, two clicks away. */}}
-{{template "report-form" dict "V" $v "ID" "report-status" "Label" "I'm having a problem" "Wrap" "flex" "Class" "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-line-strong bg-surface px-4 text-sm text-ink hover:bg-ground"}}</div>
-</div>{{end}}
+{{if $d.CrowdOn}}<li>{{if $v.Crowd.Spike}}{{glyph (statusOf "degraded")}}{{else}}{{glyph (statusOf "operational")}}{{end}}<div class="stack sm"><div><b>User reports</b><span>{{$d.Crowd}}</span></div>
+{{template "report-form" dict "V" $v "ID" "report-status" "Label" "I'm having a problem" "Wrap" "line" "Class" "btn2"}}</div></li>{{end}}
+</ul>
 </section>
-{{with fewNote $v}}<p id="few" class="m-0 text-body text-sub">{{.}}.</p>{{end}}
-{{if and (reachOnly $v) (or $v.HasUptime $v.Has90d)}}<p id="reach" class="m-0 text-body text-ink-3"><span class="font-mono">{{reachLine $v}}</span>. {{reachNote}}{{if $v.Failures}} <a href="#failures" class="no-underline">See the latest failed checks →</a>{{end}}</p>{{end}}
+{{with fewNote $v}}<p id="few" class="small">{{.}}.</p>{{end}}
+{{if and (reachOnly $v) (or $v.HasUptime $v.Has90d)}}<p id="reach" class="small"><span class="num">{{reachLine $v}}</span>. {{reachNote}}{{if $v.Failures}} <a href="#failures">See the latest failed checks →</a>{{end}}</p>{{end}}
 </div>
 
-<nav aria-label="On this page" class="flex flex-wrap gap-2.5">
-{{if $d.Hours}}<a href="#by-hour" class="chip">By hour</a>{{end}}
-{{with $d.History}}<a href="#{{.ID}}" class="chip">{{.What}}</a>{{end}}
-{{if $d.Chart.Has}}<a href="#latency" class="chip">Latency and performance</a>{{end}}
-{{if $v.Models}}<a href="#models" class="chip">Models</a>{{end}}
-<a href="#outages" class="chip">Outages</a>
+<nav aria-label="On this page" class="line tight">
+{{with $d.History}}<a href="#{{.ID}}" class="tab">{{.What}}</a>{{end}}
+{{if $d.Hours}}<a href="#by-hour" class="tab">By hour</a>{{end}}
+{{if $d.Chart.Has}}<a href="#latency" class="tab">Latency and performance</a>{{end}}
+{{if $v.Models}}<a href="#models" class="tab">Models</a>{{end}}
+<a href="#outages" class="tab">Outages</a>
 </nav>
+
+<div class="split"><div class="stack xl">
+
+{{/* Every service with a status has this card. What we do not measure shows
+     a status for each day, from the provider’s own page, and no figure. Its
+     bars are its own days and no more: they count what the heading counts. */}}
+{{with $d.History}}{{$n := len .Days}}
+<section id="{{.ID}}" class="stack">
+<div class="between"><h2>{{.What}} · {{daySpan $n}}</h2>{{template "look-key"}}</div>
+<div class="{{if lt $n 14}}few-days{{end}}"><span class="strip big{{if gt $n 30}} d90{{end}}" role="img" aria-label="{{.What}}, day by day, over {{daySpan $n}}">{{range .Days}}<i class="{{sk .Status}}" data-tip="{{.Tip}}"></i>{{end}}</span>
+<div class="axis">{{if gt $n 1}}{{if gt $n 30}}<span class="w">{{(index .Days 0).Date | date}}</span><span class="n">30 days ago</span>{{else}}<span>{{(index .Days 0).Date | date}}</span>{{end}}{{end}}<span>Today</span></div></div>
+<details class="days-list" id="days-list"><summary>See the days as a list {{icon "down"}}</summary><ul>{{range .Days}}<li><span>{{.Tip}}</span>{{glyph .Status}}</li>{{end}}</ul></details>
+{{with $l.Months}}<div class="line tight"><span class="small">{{figureTitle $v}} by month</span>{{range .}}<a href="{{.URL}}" class="tab">{{.Label}}</a>{{end}}</div>{{end}}
+</section>
+{{end}}
 
 {{/* The last 24 hours, hour by hour: how many minutes of each hour had an
      incident. It is drawn for every service with a status, from its
      incidents, whichever source they came from. */}}
 {{with $d.Hours}}
-<section id="by-hour" class="frame gap-4.5">
-<div class="flex flex-wrap items-baseline justify-between gap-3">
-<h2 class="h2">Problems by hour · last 24 hours</h2>
-<span class="text-body text-sub">{{if .Any}}{{.Total}} with a problem{{else}}{{.Quiet}}{{end}}</span>
+<section id="by-hour" class="stack">
+<div class="between"><h2>Problems by hour · last 24 hours</h2>
+<span class="small">{{if .Any}}{{.Total}} with a problem{{else}}{{.Quiet}}{{end}}</span></div>
+<div><div class="plot">
+<div class="y"><span>60 min</span><span>30 min</span><span>0 min</span></div>
+<div class="hours" role="img" aria-label="Minutes with a problem in each of the last 24 hours">{{range .Bars}}<i class="{{sk .Status}}" data-tip="{{.Tip}}" style="height: {{.Height}}%"></i>{{end}}</div>
 </div>
-<div class="flex gap-3">
-<div class="flex h-40 w-13 flex-none flex-col justify-between whitespace-nowrap pb-1 font-mono text-xs text-sub"><span>60 min</span><span>30 min</span><span>0 min</span></div>
-<div class="chart min-w-0 flex-1" data-chart="{{.Hover}}">
-<svg viewBox="0 0 800 160" width="100%" height="160" preserveAspectRatio="none" role="img" aria-label="Minutes with a problem in each of the last 24 hours">
-<line x1="0" y1="9" x2="800" y2="9" stroke="#E3EAE8"></line>
-<line x1="0" y1="84" x2="800" y2="84" stroke="#E3EAE8"></line>
-<line x1="0" y1="159" x2="800" y2="159" stroke="#D9E3E0"></line>
-<polygon points="{{.Area}}" fill="#D9A54A" fill-opacity="0.3"></polygon>
-<polyline points="{{.Line}}" fill="none" stroke="{{if .Any}}#B7791F{{else}}#2F6B5E{{end}}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"></polyline>
-</svg>
-</div>
-</div>
-<div class="flex justify-between pl-16 text-meta text-sub">{{range .Ticks}}<span>{{.}}</span>{{end}}</div>
-<p class="m-0 text-meta text-sub">Each point is one hour: the minutes of it in which an incident was open. Times are UTC.</p>
-{{with .NoData}}<p class="m-0 text-meta text-sub">{{.}}</p>{{end}}
-</section>
-{{end}}
-
-{{/* Every service with a status has this card. What we do not measure shows
-     a status for each day, from the provider’s own page, and no figure. */}}
-{{with $d.History}}
-<section id="{{.ID}}" class="frame gap-4.5">
-<div class="flex flex-wrap items-center justify-between gap-3">
-<h2 class="h2">{{.What}} · {{daySpan (len .Days)}}</h2>
-<div class="flex flex-wrap gap-4 text-meta text-sub">
-<span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-bar bg-ok-bar"></span>Operational</span>
-<span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-bar bg-degraded-bar"></span>Degraded</span>
-<span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-bar bg-partial-bar"></span>Partial outage</span>
-<span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-bar bg-major-bar"></span>Major outage</span>
-</div>
-</div>
-{{template "bars" dict "Days" .Days "What" .What}}
-{{with $l.Months}}<div class="flex flex-wrap items-center gap-2.5"><span class="text-meta text-sub">{{figureTitle $v}} by month</span>{{range .}}<a href="{{.URL}}" class="chip">{{.Label}}</a>{{end}}</div>{{end}}
+<div class="axis plot-x">{{range .Ticks}}<span>{{.}}</span>{{end}}</div></div>
+<p class="small">Each bar is one hour: the minutes of it in which an incident was open. Times are UTC.{{with .NoData}} {{.}}{{end}}</p>
 </section>
 {{end}}
 
 {{if $d.Chart.Has}}
-<section id="ttft" class="frame gap-4.5">
-<div class="flex flex-wrap items-center justify-between gap-3">
-<div class="flex flex-col gap-1">
-<h2 class="h2" id="latency">Latency and performance</h2>
-<div class="flex flex-wrap gap-x-4 gap-y-1 text-meta text-sub">
-<span>Time to first token</span>
-<span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-accent"></span>p50</span>
-<span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-accent-soft"></span>p95</span>
+<section id="ttft" class="stack">
+<div class="between">
+<div class="stack sm"><h2 id="latency">Latency and performance</h2>
+<div class="key"><span>Time to first token</span><span><i class="p50"></i>p50</span><span><i class="p95"></i>p95</span></div></div>
+{{if $d.RangeTabs}}{{template "look-seg" dict "Label" "Range" "Tabs" $d.RangeTabs "Target" "#ttft" "Anchor" "#ttft"}}{{end}}
 </div>
-</div>
-{{if $d.RangeTabs}}{{template "seg" dict "Label" "Range" "Tabs" $d.RangeTabs "Target" "#ttft" "Anchor" "#ttft"}}{{end}}
-</div>
-{{template "ttft" $d}}
-{{if $l.Latency}}<a href="{{$l.Latency}}" class="link">{{$v.Def.Name}} speed by model, with total response time →</a>{{end}}
+<div>{{template "look-ttft" $d}}</div>
+{{if $l.Latency}}<a href="{{$l.Latency}}" class="go wraps">{{$v.Def.Name}} speed by model, with total response time →</a>{{end}}
 </section>
 {{end}}
 
 {{if $v.Models}}
 {{$drift := false}}{{range $v.Models}}{{if .HasDrift}}{{$drift = true}}{{end}}{{end}}
-<section id="models" class="frame gap-3">
-<h2 class="h2">Models we probe</h2>
-<div class="table-wrap">
-<table class="table table-stack">
+<section id="models" class="stack">
+<h2>Models we probe</h2>
+<div class="card scroll-x">
+<table class="table fold">
 <thead><tr>
 <th scope="col">Model</th><th scope="col">Tier</th><th scope="col">Status</th>
-<th scope="col" class="!text-right">Uptime · 24h</th><th scope="col" class="!text-right">p95 first token</th>{{if $drift}}<th scope="col" class="!text-right">Drift score</th>{{end}}
+<th scope="col" class="r">Uptime · 24h</th><th scope="col" class="r">p95 first token</th>{{if $drift}}<th scope="col" class="r">Drift score</th>{{end}}
 </tr></thead>
 <tbody>
 {{range $v.Models}}
 <tr>
-<td data-label="Model"><a href="/status/{{$v.Def.Slug}}/{{.Slug}}" class="text-ink no-underline hover:underline">{{.Name}}{{if .Via}} via {{.Via}}{{end}}</a></td>
-<td data-label="Tier" class="text-sub">{{.Tier}} · {{every .Every}}</td>
-<td data-label="Status">{{template "pill" .Status}}</td>
-<td data-label="Uptime · 24h" class="num">{{if .HasUptime}}{{pct .Uptime24h}}{{else}}<span class="font-body text-sub">{{if .Few24h}}too few calls{{else}}not enough data{{end}}</span>{{end}}</td>
-<td data-label="p95 first token" class="num">{{if .P95Hour}}{{ms .P95Hour}}{{else}}<span class="font-body text-sub">not enough data</span>{{end}}</td>
-{{if $drift}}<td data-label="Drift score" class="num">{{if .HasDrift}}{{score .Drift.Score}}{{else}}<span class="font-body text-sub">not enough data</span>{{end}}</td>{{end}}
+<td><a href="/status/{{$v.Def.Slug}}/{{.Slug}}" class="svc-c">{{.Name}}{{if .Via}} via {{.Via}}{{end}}</a></td>
+<td data-l="Tier">{{.Tier}} · {{every .Every}}</td>
+<td data-l="Status">{{template "st" .Status}}</td>
+<td data-l="Uptime · 24h" class="r">{{if .HasUptime}}{{pct .Uptime24h}}{{else}}<span class="small">{{if .Few24h}}too few calls{{else}}not enough data{{end}}</span>{{end}}</td>
+<td data-l="p95 first token" class="r">{{if .P95Hour}}{{ms .P95Hour}}{{else}}<span class="small">not enough data</span>{{end}}</td>
+{{if $drift}}<td data-l="Drift score" class="r">{{if .HasDrift}}{{score .Drift.Score}}{{else}}<span class="small">not enough data</span>{{end}}</td>{{end}}
 </tr>
 {{end}}
 </tbody>
@@ -178,80 +144,79 @@
 </section>
 {{end}}
 
-{{template "ad" .}}
+{{template "look-ad" .}}
 
 {{if $v.Failures}}
-<section id="failures" class="frame gap-3">
-<div class="flex flex-col gap-1">
-<h2 class="h2">Failed checks, last 24 hours</h2>
-<p class="m-0 text-body text-sub">{{if $d.Website}}The latest checks of its public website that failed (up to {{$d.FailShow}}), newest first. They are a note: a website check never decides the status.{{else}}The latest checks of ours that failed (up to {{$d.FailShow}}), newest first.{{if not (reachOnly $v)}} The error rate above counts every failed call and endpoint check of the last 24 hours.{{end}}{{if $v.Def.HTTP}} A failed check of its public website is listed here as a note: it is not in the error rate.{{end}}{{end}}</p>
-</div>
-<div class="table-wrap">
-<table class="table table-stack">
+<section id="failures" class="stack">
+<div class="stack sm"><h2>Failed checks, last 24 hours</h2>
+<p class="fine">{{if $d.Website}}The latest checks of its public website that failed (up to {{$d.FailShow}}), newest first. They are a note: a website check never decides the status.{{else}}The latest checks of ours that failed (up to {{$d.FailShow}}), newest first.{{if not (reachOnly $v)}} The error rate above counts every failed call and endpoint check of the last 24 hours.{{end}}{{if $v.Def.HTTP}} A failed check of its public website is listed here as a note: it is not in the error rate.{{end}}{{end}}</p></div>
+<div class="card scroll-x">
+<table class="table fold">
 <thead><tr><th scope="col">When</th><th scope="col">What we checked</th><th scope="col">What happened</th></tr></thead>
 <tbody>
 {{range $v.Failures}}
 <tr>
-<td data-label="When" class="whitespace-nowrap"><span class="font-mono text-body">{{clock .At}}</span> <span class="text-sub">· {{ago .At $.Now}}</span></td>
-<td data-label="What we checked">{{.Check}}{{if .Via}} <span class="text-sub">via {{.Via}}</span>{{end}}</td>
-<td data-label="What happened">{{failText .}}</td>
+<td class="num">{{clock .At}} <span class="small">· {{ago .At $.Now}}</span></td>
+<td data-l="What we checked">{{.Check}}{{if .Via}} <span class="small">via {{.Via}}</span>{{end}}</td>
+<td data-l="What happened">{{failText .}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
-<p class="m-0 text-sm text-sub">A timeout or a failed connection can be on the path between us and the provider. When many unrelated services fail at the same moment we treat it as our own outage and leave it out.</p>
+<p class="fine">A timeout or a failed connection can be on the path between us and the provider. When many unrelated services fail at the same moment we treat it as our own outage and leave it out.</p>
 </section>
 {{end}}
 
-{{template "runs-on" $d.RunsOn}}
-
-<section class="cols-panels grid gap-4">
-<div id="outages" class="frame gap-1.5">
-<h2 class="h2 mb-2">Outages and incidents</h2>
-{{range $d.Recent}}{{template "incident-row" dict "I" . "Now" $.Now}}{{else}}<p class="m-0 border-t border-line-soft py-3.5 text-body text-sub">{{$d.NoIncidents}}</p>{{end}}
-{{if $l.Outages}}<a href="{{$l.Outages}}" class="link">Full {{$v.Def.Name}} outage history →</a>{{end}}
-<a href="/rss/{{$v.Def.Slug}}.xml" class="link">Follow {{$v.Def.Name}} incidents by RSS →</a>
-</div>
-<div id="badge" class="flex scroll-mt-6 flex-col gap-3.5 rounded-3xl border border-line bg-surface p-7">
-<h2 class="h2">Add this status to your README</h2>
-{{template "badge-preview" $v}}
-<div class="code">[![{{$v.Def.Name}} status]({{.Base}}/badge/{{$v.Def.Slug}}.svg)]({{.Base}}/status/{{$v.Def.Slug}})</div>
-<div class="flex flex-wrap items-center gap-3">
-<button type="button" data-copy="[![{{$v.Def.Name}} status]({{.Base}}/badge/{{$v.Def.Slug}}.svg)]({{.Base}}/status/{{$v.Def.Slug}})" data-event="badge_snippet_copied" class="btn-ghost">Copy snippet</button>
-<a href="/is-{{$v.Def.Slug}}-down" class="link">Is {{$v.Def.ShortName}} down right now? →</a>
-{{range $v.Def.Also}}<a href="/is-{{.Slug}}-down" class="link">Is {{.Name}} down right now? →</a>
-{{end}}</div>
+<section id="outages" class="stack">
+<h2>Outages and incidents</h2>
+{{with $d.Recent}}<ul class="rows lined">{{range .}}<li>{{template "row-inc" dict "I" . "Now" $.Now "Service" false}}</li>{{end}}</ul>{{else}}<p class="small">{{$d.NoIncidents}}</p>{{end}}
+<div class="ways">
+{{if $l.Outages}}<a href="{{$l.Outages}}">Full {{$v.Def.Name}} outage history →</a>{{end}}
+<a href="/rss/{{$v.Def.Slug}}.xml">Follow {{$v.Def.Name}} incidents by RSS →</a>
 </div>
 </section>
-
-{{if or $l.Outages $l.Latency $l.Alternatives $l.Fastest $l.Errors}}
-<section class="flex flex-col gap-3">
-<h2 class="title">More on {{$v.Def.Name}}</h2>
-<div class="flex flex-wrap gap-2.5">
-{{if $l.Outages}}<a href="{{$l.Outages}}" class="chip">{{$v.Def.Name}} outage history</a>{{end}}
-{{if $l.Errors}}<a href="{{$l.Errors}}" class="chip">{{$v.Def.Name}} errors explained</a>{{end}}
-{{if $l.Latency}}<a href="{{$l.Latency}}" class="chip">{{$v.Def.Name}} latency and performance</a>{{end}}
-{{if $l.Alternatives}}<a href="{{$l.Alternatives}}" class="chip">{{$v.Def.Name}} alternatives</a>{{end}}
-{{if $l.Fastest}}<a href="{{$l.Fastest}}" class="chip">{{$l.FastestLabel}}</a>{{end}}
-</div>
-</section>
-{{end}}
 
 {{with $d.FAQ}}
-<section id="questions" class="flex flex-col gap-1">
-<h2 class="title">Questions about {{$v.Def.Name}}</h2>
-{{template "faq" .}}
+<section id="questions" class="stack">
+<h2>Questions about {{$v.Def.Name}}</h2>
+{{template "look-faq" .}}
 </section>
 {{end}}
+</div>
+
+<aside class="stack md">
+{{template "look-runs-on" $d.RunsOn}}
+
+<section id="badge" class="card pad stack">
+<h2 class="h3">Add this status to your README</h2>
+{{template "look-badge" $v}}
+<div class="snip"><code>[![{{$v.Def.Name}} status]({{.Base}}/badge/{{$v.Def.Slug}}.svg)]({{.Base}}/status/{{$v.Def.Slug}})</code>
+<button type="button" data-copy="[![{{$v.Def.Name}} status]({{.Base}}/badge/{{$v.Def.Slug}}.svg)]({{.Base}}/status/{{$v.Def.Slug}})" data-event="badge_snippet_copied" class="btn2">Copy snippet</button></div>
+</section>
+
+<section class="card pad stack sm">
+<h2 class="h3">More on {{$v.Def.Name}}</h2>
+<div class="ways">
+<a href="/is-{{$v.Def.Slug}}-down">Is {{$v.Def.ShortName}} down right now? →</a>
+{{range $v.Def.Also}}<a href="/is-{{.Slug}}-down">Is {{.Name}} down right now? →</a>
+{{end}}{{if $l.Outages}}<a href="{{$l.Outages}}">{{$v.Def.Name}} outage history</a>{{end}}
+{{if $l.Errors}}<a href="{{$l.Errors}}">{{$v.Def.Name}} errors explained</a>{{end}}
+{{if $l.Latency}}<a href="{{$l.Latency}}">{{$v.Def.Name}} latency and performance</a>{{end}}
+{{if $l.Alternatives}}<a href="{{$l.Alternatives}}">{{$v.Def.Name}} alternatives</a>{{end}}
+{{if $l.Fastest}}<a href="{{$l.Fastest}}">{{$l.FastestLabel}}</a>{{end}}
+</div>
+</section>
+
 {{if $d.Related}}
-<section class="flex flex-col gap-3">
-<h2 class="title">Related services</h2>
-<div class="flex flex-wrap gap-2.5">
-{{range $d.Related}}<a href="/status/{{.Slug}}" class="chip">{{.Name}} status</a>{{$r := .}}{{with index $d.Versus .Slug}}<a href="{{.}}" class="chip">{{$v.Def.Name}} vs {{$r.Name}}</a>{{end}}{{end}}
-{{if $.HasReports}}<a href="{{$.ReportsHref}}" class="tap px-2 text-body no-underline">Latest reliability report →</a>{{end}}
+<section class="stack sm">
+<h2 class="h3">Related services</h2>
+<div class="line tight">
+{{range $d.Related}}<a href="/status/{{.Slug}}" class="tab">{{.Name}} status</a>{{$r := .}}{{with index $d.Versus .Slug}}<a href="{{.}}" class="tab">{{$v.Def.Name}} vs {{$r.Name}}</a>{{end}}{{end}}
+{{if $.HasReports}}<a href="{{$.ReportsHref}}" class="go">Latest reliability report →</a>{{end}}
 </div>
 </section>
 {{end}}
-</main>
+</aside></div>
+</div>
 {{end}}

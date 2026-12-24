@@ -1,10 +1,10 @@
 {{define "content"}}
 {{$paid := or (.Can "plan_pro") (.Can "plan_team")}}
-<main class="page-col max-w-col-xl gap-4 pt-8">
-<h1 class="h1">{{tie .D.Heading}}</h1>
+<div class="wrap text stack">
+<h1>{{tie .D.Heading}}</h1>
 <p class="lead">{{.D.Lead}}</p>
-<p class="m-0 text-sm text-sub">Last updated {{.D.Updated}}</p>
-<div class="prose-page flex flex-col gap-3">
+<p class="small">Last updated {{.D.Updated}}</p>
+<div class="prose">
 <h2>The service</h2>
 <p>OpenSI Health publishes independent measurements of third-party Super Intelligence services. Measurements are made in good faith from a limited number of locations and are provided as is, without warranty. Do not use them as the only input to a decision where a mistake is costly.</p>
 <h2>Not affiliated</h2>
@@ -23,5 +23,5 @@
 {{end}}<h2>Using our data</h2>
 <p>You may quote figures and embed badges and widgets with a link back to the page they came from.</p>
 </div>
-</main>
+</div>
 {{end}}

@@ -66,6 +66,35 @@ func palette(t *testing.T) map[string]bool {
 	return out
 }
 
+// lookPalette is every colour of the new look: the tokens at the top of
+// look.css.
+func lookPalette(t *testing.T) map[string]bool {
+	t.Helper()
+
+	b, err := os.ReadFile("../../web/static/look.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out := map[string]bool{}
+
+	for _, line := range strings.Split(string(b), "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
+			continue
+		}
+
+		for _, h := range hexRGB.FindAllString(line, -1) {
+			out[strings.ToUpper(h)] = true
+		}
+	}
+
+	if len(out) < 60 {
+		t.Fatalf("look.css names %d colours in its tokens; the test reads the wrong lines", len(out))
+	}
+
+	return out
+}
+
 func lineOf(s string, at int) int { return strings.Count(s[:at], "\n") + 1 }
 
 func TestPagesUseTheTokens(t *testing.T) {
@@ -92,7 +121,7 @@ func TestPagesUseTheTokens(t *testing.T) {
 }
 
 func TestTemplatesHaveNoStylesOfTheirOwn(t *testing.T) {
-	pal := palette(t)
+	pal, look := palette(t), lookPalette(t)
 
 	for f, s := range readGlob(t, "../../web/templates/*.html") {
 		for _, m := range styleA.FindAllStringSubmatchIndex(s, -1) {
@@ -104,7 +133,7 @@ func TestTemplatesHaveNoStylesOfTheirOwn(t *testing.T) {
 		// An SVG stroke or fill may name a colour, but only one of the
 		// palette's.
 		for _, at := range hexRGB.FindAllStringIndex(s, -1) {
-			if h := strings.ToUpper(s[at[0]:at[1]]); !pal[h] {
+			if h := strings.ToUpper(s[at[0]:at[1]]); !pal[h] && !look[h] {
 				t.Errorf("%s:%d: %s is not in the palette", f, lineOf(s, at[0]), h)
 			}
 		}
@@ -160,7 +189,7 @@ func TestTheAppStylesheetUsesThePalette(t *testing.T) {
 func TestEveryClassATemplateNamesExists(t *testing.T) {
 	var css strings.Builder
 
-	for _, f := range []string{"../../web/static/app.css", "../../web/static/dash.css", "../../web/static/outage3d.css"} {
+	for _, f := range []string{"../../web/static/app.css", "../../web/static/dash.css", "../../web/static/look.css", "../../web/static/outage3d.css"} {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

@@ -1,9 +1,9 @@
 {{define "content"}}
 {{$f := .D.F}}{{$p := .D.Profile}}
-<main class="page-col max-w-col-xl gap-4 pt-8">
-<h1 class="h1">{{tie .D.Heading}}</h1>
+<div class="wrap text stack">
+<h1>{{tie .D.Heading}}</h1>
 <p class="lead">{{.D.Lead}}</p>
-<div class="prose-page flex flex-col gap-3">
+<div class="prose">
 <p>{{.D.Today}} We cover Super Intelligence services: model APIs, gateways, inference platforms, apps and tools, and media and infrastructure services.</p>
 <h2>{{if .D.Crowd}}Three{{else}}Two{{end}} signals, always labelled</h2>
 <ul>
@@ -27,7 +27,7 @@
      and it is said under its own heading. */}}<p>We read official status pages {{every $p.Official.D}} and run website checks {{every $p.HTTP.D}}.{{if .D.Reached}} Where we hold a provider’s key we check {{every $p.Liveness.D}} that its API server answers.{{end}} No model calls run today.</p>
 <h3>Planned</h3>
 <p>Once we call a provider’s models, a small model is called {{every $p.Inference.D}} and a flagship model {{every $p.Flagship.D}}.{{if $burst}} When an API check or a model call fails, an official page reports an incident, or user reports spike, that service’s models will be called every {{$f.Burst}} until {{$f.Quiet}} pass without a new trigger.{{end}} At {{$f.ThrottleAt}} of the daily budget the intervals between model calls double, and no call starts that could take the day past its budget.</p>
-{{end}}<h2 id="statuses" class="scroll-mt-6">What the statuses mean</h2>
+{{end}}<h2 id="statuses">What the statuses mean</h2>
 <h3>From a provider’s status page</h3>
 <p>Where the status is the provider’s, it is the page’s own mark in our words:</p>
 <ul>
@@ -72,5 +72,5 @@
 </ul>
 {{if .S.Sample}}<p>Data marked “Sample data” is generated, not measured, or is measured data shown beside generated history.</p>{{end}}
 </div>
-</main>
+</div>
 {{end}}

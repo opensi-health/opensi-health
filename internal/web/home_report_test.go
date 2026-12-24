@@ -25,7 +25,7 @@ func homeCards(t *testing.T, home string) (slugs, names []string) {
 	grid := home[i:]
 	grid = grid[:strings.Index(grid, "</section>")]
 
-	for _, m := range regexp.MustCompile(`<a href="/status/([^"/]+)"[^>]*>\s*<div[^>]*>\s*<span[^>]*>([^<]+)</span>`).FindAllStringSubmatch(grid, -1) {
+	for _, m := range regexp.MustCompile(`<b><a href="/status/([^"/]+)"[^>]*>([^<]+)</a></b>`).FindAllStringSubmatch(grid, -1) {
 		slugs = append(slugs, m[1])
 		names = append(names, html.UnescapeString(m[2]))
 	}
@@ -70,14 +70,14 @@ func TestHomeAsksForProblemReportsInTheHeroASectionAndEveryCard(t *testing.T) {
 	}
 
 	// The card's one filled button takes an address; this one is an outline.
-	if link := home[hero[0]:hero[1]]; !strings.Contains(link, "Report a problem") || !strings.Contains(link, reportIcon) || !strings.Contains(link, `class="btn-ghost `) {
+	if link := home[hero[0]:hero[1]]; !strings.Contains(link, "Report a problem") || !strings.Contains(link, reportIcon) || !strings.Contains(link, `class="btn2"`) {
 		t.Errorf("the hero link is not an outline button with the icon and the words: %s", link)
 	}
 
 	search := home[strings.Index(home, `role="search"`):]
 	search = search[:strings.Index(search, "</form>")]
 
-	if strings.Count(search, `type="submit"`) != 1 || !strings.Contains(search, "Check status</button>") || !strings.Contains(search, `class="btn-ghost `) {
+	if strings.Count(search, `type="submit"`) != 1 || !strings.Contains(search, "Check status</button>") || !strings.Contains(search, `class="btn2"`) {
 		t.Errorf("the search form no longer has Check status as its one, secondary, submit button: %s", search)
 	}
 
@@ -179,7 +179,7 @@ func TestHomeHasNoReportControlsWhenCrowdReportsAreSwitchedOff(t *testing.T) {
 
 	// With no report action the search button is still an outline: the
 	// card's one filled button is the one that takes an address.
-	if !strings.Contains(home, `class="btn-ghost min-h-13 flex-auto px-6.5 text-base sm:flex-none">Check status</button>`) {
+	if !strings.Contains(home, `class="btn2">Check status</button>`) {
 		t.Error("with the crowd flag off Check status is not the outline button it is beside Report a problem")
 	}
 }
@@ -314,7 +314,7 @@ func TestHomeHasNoControlNestedInsideALink(t *testing.T) {
 	// is not inside that link.
 	slugs, _ := homeCards(t, home)
 	for _, slug := range slugs {
-		if got := strings.Count(home, `<a href="/status/`+slug+`" class="flex flex-col`); got != 1 {
+		if got := strings.Count(home, `<b><a href="/status/`+slug+`"`); got != 1 {
 			t.Errorf("%s: %d card links, want 1", slug, got)
 		}
 	}
@@ -375,7 +375,7 @@ func TestHomePutsServicesPastTheTwelfthBehindMoreServices(t *testing.T) {
 		return
 	}
 
-	if !strings.Contains(more, "More services</summary>") && !strings.Contains(more, "More services</span>") {
+	if !strings.Contains(more, `<summary class="go">More services `) {
 		t.Fatalf("%d services and no More services disclosure", len(slugs))
 	}
 

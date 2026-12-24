@@ -5,7 +5,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## Unreleased
+## v0.1.14 (2026-12-24)
 
 ### Added
 
@@ -36,6 +36,49 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **A long email address or name no longer makes a signed-in page scroll
   sideways.** On a phone it wraps; on a wider screen a table too wide for its
   box scrolls inside it.
+
+## v0.1.13 (2026-12-24)
+
+### Changed
+
+- **A new look for the public pages.** The home page, tools, a service's
+  status, incidents, the map, reports, pricing, the API docs and methodology
+  share one layout with more room between parts, a light and a dark theme
+  that follows the device, and no sideways scroll on a phone. Signed-in pages
+  keep their layout.
+- On a phone the "Popular checks" are one row that scrolls sideways, and links
+  in a row wrap instead of running off the screen.
+- Every link and button is at least 44 px tall.
+- A row in the tools list names the category, not the product.
+- The 3D map follows the page's theme.
+- A new logo: four bars, one out of line. The dot beside our name looked
+  like a live status.
+- **The map shows which way each link runs.** An arrow points from a service
+  to what it uses, and the small lights travel the same way. It does so also
+  where a level line is seen end-on.
+- **Gateways have a floor of their own** in the 3D picture, above the models.
+- **Each link is titled with both names**, the user first, such as "Part of
+  Notion uses Anthropic". Vercel AI Gateway is said to be able to send Claude
+  requests to a provider, not to use it outright.
+- **"Can use" is not "uses".** Where a source shows only that a service can
+  use a provider, the titles, counts, lead lines and headings say so.
+- **Some links are said more narrowly.** Anthropic on AWS, Baseten and
+  LangSmith on Google Cloud, Cursor on OpenAI and Azure OpenAI on Azure are
+  now "part of", with the part their source names.
+- **A note beside a quote** names the product, or says whose page it is, where
+  the quote does not.
+- What get_impact says of what a provider itself uses has the same titles,
+  words and notes as the rest.
+- A link a service named as the cause, with no other proof, says so once.
+- **New words of proof for the three Claude routes of Vercel AI Gateway**,
+  from the example of a chosen provider order on its documentation page.
+- The map's title is "Who uses whom" (it was "What runs on what").
+- A service's page heads its list "What it uses" (it was "What it runs on").
+- The impact API gives `can_use_only` and `note` on a link that has them, and
+  `/api/v1/services/{slug}` gives `can_use_only` too.
+
+### Fixed
+
 - **A total outage alerts on a busy status page too.** When a Better Stack page
   says it is down and every part it monitors is down, the open report of that
   downtime counts as a major outage. It opens as one at the second reading that

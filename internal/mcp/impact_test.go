@@ -7,8 +7,12 @@ import (
 	"testing"
 	"time"
 
+	opensi "github.com/opensi-health/opensi-health"
 	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/config"
+	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/wording"
 )
@@ -114,6 +118,53 @@ func TestI78GetImpactDoesNotRelateTwoServicesDownAtOnce(t *testing.T) {
 	for name, down := range map[string][]string{"the user": {"acme"}, "the provider": {"gate"}, "both": {"acme", "gate"}} {
 		if got := said(down...); got != quiet {
 			t.Errorf("%s down:\n%s\nquiet:\n%s", name, got, quiet)
+		}
+	}
+}
+
+// I110: get_impact titles what a provider itself uses with both ends, the
+// user first, and keeps "can" and our note.
+func TestI110GetImpactSaysWhoUsesWhom(t *testing.T) {
+	f := newFixture(t)
+	f.cat.Links = []*catalog.Link{{Service: "acme", Uses: "gate", Kind: "other", Strength: "one-of-several", CanUse: true,
+		Note: "This is our note.", Source: "https://acme.example.test/s", Quote: "Acme can go through Gate.",
+		SaidBy: "service", Checked: "2026-12-12", CheckedAt: now}}
+	f.eng.Build(now)
+
+	got := f.call(t, "get_impact", map[string]any{"provider": "acme"}).text()
+	for _, want := range []string{"What Acme itself can use:", "- Acme can use Gate API, among others.", "One of several providers it can use",
+		"This is our note.", "“Acme can go through Gate.”", "Source: https://acme.example.test/s"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+// I110: the shipped gateway's own links, as get_impact reads them out.
+func TestI110GetImpactOfTheShippedGateway(t *testing.T) {
+	holder, err := config.NewHolder(&config.Loader{Embedded: opensi.ConfigFS, Kinds: probe.Kinds()})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	eng := engine.New(engine.Options{
+		Config: holder, Region: "bom", Getenv: func(string) string { return "" },
+		Simulated: func(*catalog.Monitor) bool { return false }, Heartbeat: func() time.Time { return now },
+	})
+	eng.Build(now)
+
+	f := &fixture{Server: New(Deps{Engine: eng, Now: func() time.Time { return now }, BaseURL: "https://opensi.health", Version: "test"})}
+
+	got := f.call(t, "get_impact", map[string]any{"provider": "vercel-ai-gateway"}).text()
+	for _, want := range []string{
+		"What Vercel AI Gateway itself uses or can use:",
+		"- Vercel AI Gateway can send some Claude requests to Anthropic.",
+		"- Vercel AI Gateway can send some Claude requests to Google Cloud.",
+		"Vertex AI is Google Cloud’s service.",
+		"- Part of Vercel AI Gateway uses Vercel.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%s", want, got)
 		}
 	}
 }

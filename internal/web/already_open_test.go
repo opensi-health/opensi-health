@@ -88,11 +88,18 @@ func TestI45AServiceIsDatedFromItsOwnFirstReading(t *testing.T) {
 	// The hours before the first reading say "No data" and draw nothing.
 	hours := problemHours(nil, 2, now)
 	unwatched(hours, since)
-	c := hourChart(hours, now)
+	c := hourChart(hours)
 	c.since(since, now)
 
-	if got := len(strings.Fields(c.Line)); got != 2 { // one hour, drawn as a short stroke
-		t.Errorf("line has %d points: %q", got, c.Line)
+	for i, b := range c.Bars {
+		want, say := status.NoData, " · No data"
+		if i == len(c.Bars)-1 {
+			want, say = status.Operational, " · No problem"
+		}
+
+		if b.Status != want || b.Height != 0 || !strings.HasSuffix(b.Tip, say) {
+			t.Errorf("hour %d of %d is %+v", i, len(c.Bars), b)
+		}
 	}
 
 	if c.NoData != "No data before 22 Dec 09:00 UTC." {
@@ -103,16 +110,12 @@ func TestI45AServiceIsDatedFromItsOwnFirstReading(t *testing.T) {
 		t.Errorf("headline = %q", c.Quiet)
 	}
 
-	if !strings.Contains(c.Hover, `"No data"`) || strings.Count(c.Hover, `"No problem"`) != 1 {
-		t.Errorf("hover = %s", c.Hover)
-	}
-
 	// Read for more than a day, every hour is ours.
 	hours = problemHours(nil, 2, now)
 	unwatched(hours, now.Add(-48*time.Hour))
 
-	c = hourChart(hours, now)
-	if c.since(now.Add(-48*time.Hour), now); c.NoData != "" || c.Quiet != "No problem in the last 24 hours" || len(strings.Fields(c.Line)) != 24 {
+	c = hourChart(hours)
+	if c.since(now.Add(-48*time.Hour), now); c.NoData != "" || c.Quiet != "No problem in the last 24 hours" || len(c.Bars) != 24 || c.Bars[0].Status != status.Operational {
 		t.Errorf("an old service: %q %q", c.NoData, c.Quiet)
 	}
 }

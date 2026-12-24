@@ -44,7 +44,7 @@ const offerTitle = "Get the weekly email?"
 // A signed-in person gets the weekly email only by turning it on, with no
 // second mail to confirm; then every week once. The switch, the home page's
 // form and the unsubscribe link change one record, and the last word wins.
-func TestI109TheWeeklyEmailIsSentToThoseWhoTurnedItOnAndNobodyElse(t *testing.T) {
+func TestI114TheWeeklyEmailIsSentToThoseWhoTurnedItOnAndNobodyElse(t *testing.T) {
 	r := newLaunchRig(t, func(d *Deps) { d.Digest = weekFacts })
 	r.clk.t = monday.Add(-48 * time.Hour)
 
@@ -145,7 +145,7 @@ func TestTheWeeklySwitchNeedsASessionAndItsToken(t *testing.T) {
 
 // A week in which nothing went out is not silent: it is logged once, and the
 // operators' page says why. A failed send is counted and tried again.
-func TestI110AWeekWithNoMailSaysWhy(t *testing.T) {
+func TestI115AWeekWithNoMailSaysWhy(t *testing.T) {
 	r := newLaunchRig(t, func(d *Deps) { d.Digest = weekFacts })
 	r.clk.t = monday.Add(time.Minute)
 
@@ -212,7 +212,7 @@ func TestI110AWeekWithNoMailSaysWhy(t *testing.T) {
 }
 
 // The day's email limit leaves a note, which goes when the rest is sent.
-func TestI110TheDaysEmailLimitIsNoted(t *testing.T) {
+func TestI115TheDaysEmailLimitIsNoted(t *testing.T) {
 	r := newDigestRig(mailOn)
 	r.subscribers(3)
 

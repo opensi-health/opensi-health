@@ -1,42 +1,42 @@
 {{define "app_waitlist"}}
-<div class="stack">
+<div class="stack lg">
   {{if .Joined}}
-  <div>
-    <p class="eyebrow">Waitlist</p>
-    <h1 class="h1">You are on the list</h1>
+  <div class="stack sm">
+    <p class="small">Waitlist</p>
+    <h1>You are on the list</h1>
     <p class="lead">{{if .Unwatched}}You are on the list for {{.ServiceName}}. {{else if .ServiceName}}You are on the list for {{.ServiceName}} alerts. {{end}}{{.Thanks}}</p>
   </div>
-  <div class="row">
-    <a class="btn-ghost" href="/">Go to the status page</a>
-    {{if and .ServiceName (not .Unwatched)}}<a class="btn-ghost" href="/status/{{.Service}}#badge">Add its badge to your README</a>{{end}}
-    {{if .Feed}}<a class="btn-ghost" href="{{.Feed}}">Follow incidents by RSS</a>{{end}}
+  <div class="line">
+    <a class="btn2" href="/">Go to the status page</a>
+    {{if and .ServiceName (not .Unwatched)}}<a class="btn2" href="/status/{{.Service}}#badge">Add its badge to your README</a>{{end}}
+    {{if .Feed}}<a class="btn2" href="{{.Feed}}">Follow incidents by RSS</a>{{end}}
   </div>
   {{else}}
-  <div>
-    <p class="eyebrow">Coming soon</p>
-    <h1 class="h1">{{.Heading}}</h1>
+  <div class="stack sm">
+    <p class="small">Coming soon</p>
+    <h1>{{.Heading}}</h1>
     <p class="lead">{{.Lead}}</p>
   </div>
 
   {{if .Error}}<p class="notice notice-warn" role="alert">{{.Error}}</p>{{end}}
 
-  <div class="card stack" id="{{.FormID}}">
+  <div class="card pad" id="{{.FormID}}">
     <form method="post" action="/waitlist" hx-post="/waitlist" hx-swap="outerHTML" hx-target="this" hx-select="unset" class="stack">
       <input type="hidden" name="feature" value="{{.Feature.Key}}">
       <input type="hidden" name="source" value="{{.Source}}">{{if .Service}}
       <input type="hidden" name="service" value="{{.Service}}">{{end}}
-      <div class="field">
-        <label class="label" for="waitlist-email">Email address</label>
-        <input class="input" id="waitlist-email" type="email" name="email" autocomplete="email" required>
+      <div class="stack sm">
+        <label for="waitlist-email">Email address</label>
+        <input class="in short" id="waitlist-email" type="email" name="email" autocomplete="email" required>
       </div>
-      <div class="row">
+      <div class="line">
         <button class="btn" type="submit">Join the waitlist</button>
       </div>
       <div id="{{.FormID}}-answer"></div>
     </form>
   </div>
 
-  <p class="muted">We store the address and what you asked for, and use them for that one email. <a href="/privacy">Privacy</a></p>
+  <p class="fine">We store the address and what you asked for, and use them for that one email. <a href="/privacy">Privacy</a></p>
   {{end}}
 </div>
 {{end}}

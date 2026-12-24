@@ -63,7 +63,7 @@ func TestTheCurrentMonthHasAPageForEveryMeasuredService(t *testing.T) {
 
 	// The provider's page lists the month first, as "October so far".
 	body := page(t, w, "/status/openai")
-	chips := regexp.MustCompile(`<a href="(/uptime/openai/[0-9-]+)" class="chip">([^<]+)</a>`).FindAllStringSubmatch(body, -1)
+	chips := regexp.MustCompile(`<a href="(/uptime/openai/[0-9-]+)" class="tab">([^<]+)</a>`).FindAllStringSubmatch(body, -1)
 
 	if len(chips) < 3 || chips[0][1] != "/uptime/openai/2026-10" || chips[0][2] != "October so far" || chips[1][2] != "September 2026" {
 		t.Errorf("the months on /status/openai are %v, want October so far first", chips)

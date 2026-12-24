@@ -419,7 +419,7 @@ func TestTheHomeHeroSaysTheTermInFull(t *testing.T) {
 		}
 	}
 
-	hero := meta(body, `(?s)<section class="hero\b[^>]*>(.*?)<div id="live"`)
+	hero := meta(body, `(?s)<section class="hero\b[^>]*>(.*?)<ul class="hero-chips`)
 	if got := heroPart(body, "hero-line"); got != nil {
 		t.Errorf("the hero still has its second line: %q", got)
 	}
@@ -504,7 +504,7 @@ func TestTheOwnersStringsAreOnThePage(t *testing.T) {
 			`>Having a problem with a Super Intelligence provider?</h2>`,
 			"Not affiliated with any provider. Names and marks belong to their owners.",
 		}},
-		"the 404 page": {do(t, w.status, in{path: map[string]string{"slug": "nope"}}).body, []string{`<a href="/tools" class="btn-ghost">All Super Intelligence services</a>`}},
+		"the 404 page": {do(t, w.status, in{path: map[string]string{"slug": "nope"}}).body, []string{`<a href="/tools" class="btn2">All Super Intelligence services</a>`}},
 	} {
 		for _, want := range tc.want {
 			if !strings.Contains(untied(tc.body), want) {

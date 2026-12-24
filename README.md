@@ -18,11 +18,12 @@
 </p>
 
 <p align="center">
-  <a href="https://opensi.health"><img src="docs/assets/home.png" width="860" alt="The home page: the question, and under it the providers that have a problem right now"></a>
+  <a href="https://opensi.health"><img src="docs/assets/home.png" width="860" alt="The home page, run with sample data: the question, three products and how many providers report a problem"></a>
 </p>
+<p align="center"><sub>Sample data: the statuses and incidents in this picture are not real.</sub></p>
 
-OpenSI stands for Open Super Intelligence. The status is open, and so is the
-code.
+OpenSI stands for Open Super Intelligence. The status is open, and the code is
+source available.
 
 ## What it does
 
@@ -33,8 +34,9 @@ code.
 - **Says where each status comes from.** Nothing is a guess.
 
 <p align="center">
-  <a href="https://opensi.health/#board"><img src="docs/assets/board.png" width="860" alt="The board: four providers degraded at the same time, then the most watched providers"></a>
+  <a href="https://opensi.health/#board"><img src="docs/assets/board.png" width="860" alt="The board, run with sample data (the incidents shown are not real): providers with an incident today, then the list of providers and tools"></a>
 </p>
+<p align="center"><sub>Sample data: the statuses and incidents in this picture are not real.</sub></p>
 
 ## Where a status comes from
 
@@ -397,7 +399,7 @@ a file of the same name in `$CONFIG_DIR/catalog/` replaces it.
 
 | File | What it lists |
 |---|---|
-| `links.yaml` | which service uses which: `service`, `uses`, `kind`, `strength` (`whole`, `part` or `one-of-several`), `part`, `region`, `seen_in`, `source`, `said_by` (`service`, `upstream` or `partner`), `dated`, `checked`, `quote` |
+| `links.yaml` | which service uses which: `service`, `uses`, `kind`, `strength` (`whole`, `part` or `one-of-several`), `part`, `region`, `seen_in`, `source`, `said_by` (`service`, `upstream` or `partner`), `dated`, `checked`, `quote`, `can` (the source shows only that it can be used), `note` (one sentence of our own beside the quote) |
 | `suppliers.yaml` | providers whose status we cannot read: `slug`, `name`, `called`, `why_no_status` |
 | `past.yaml` | past incidents in which a provider was named |
 

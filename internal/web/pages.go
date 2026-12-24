@@ -549,6 +549,8 @@ func (w *Web) home(ctx *gofr.Context) (any, error) {
 			"F":    w.facts(b, s), "Board": board, "Recent": homeIncidents(incidentRows(s)), "Claim": heroClaim(s, b.Cost, today),
 			"Quick": quickChecks(s, 5), "Question": question, "Chips": heroChips(s, p.Now),
 			"Strip": impactStrip(s),
+			// One light for each service the board counts.
+			"Wall": groupTools(troubleFirst(boardOf(s, p.Now, nil))),
 		}
 
 		// "Report a problem" is asked for in the hero, in a section of its
@@ -1439,7 +1441,7 @@ func proAnswer(p *Page, plans []Plan) string {
 // privacy page did. Change each with its page.
 const (
 	legalUpdated   = "18 December 2026"
-	privacyUpdated = "23 December 2026"
+	privacyUpdated = "24 December 2026"
 )
 
 // pricingDesc is the pricing page's description, so it never says Pro
@@ -1594,16 +1596,16 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 		p.Nav, p.Live, p.LiveURL = "tools", true, path
 
 		// A category gets a tab only when it has a service to list.
-		filled := map[catalog.Category]bool{}
+		filled := map[catalog.Category]int{}
 		for _, v := range listed(p.S) {
-			filled[v.Def.Category] = true
+			filled[v.Def.Category]++
 		}
 
-		tabs := []Tab{{Label: "All", URL: "/tools", On: cat == ""}}
+		tabs := []countedTab{{Tab{Label: "All", URL: "/tools", On: cat == ""}, len(listed(p.S))}}
 
 		for _, c := range catalog.Categories {
-			if filled[c] {
-				tabs = append(tabs, Tab{Label: c.Plural(), URL: "/tools/" + string(c), On: c == cat})
+			if n := filled[c]; n > 0 {
+				tabs = append(tabs, countedTab{Tab{Label: c.Plural(), URL: "/tools/" + string(c), On: c == cat}, n})
 			}
 		}
 
@@ -1640,10 +1642,9 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 			anyR = anyR || v.Crowd.Peak > 0
 		}
 
-		// The whole directory is one section per category, each showing
-		// its first tiles and a link to the rest; a category is a page of
-		// its own, cut into pages. Either way a page holds a bounded
-		// number of tiles, however long the catalog grows.
+		// The whole directory is one section per category with every
+		// service in it, so that its filter answers as the visitor types; a
+		// category is a page of its own, cut into pages.
 		var (
 			groups []toolGroup
 			pg     *pager
@@ -1920,7 +1921,7 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 		}
 
 		p.crumbs(Crumb{"Incidents", "/incidents"})
-		p.D = map[string]any{"Long": long, "Pager": pager, "Open": open, "Past": past, "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading}
+		p.D = map[string]any{"Long": long, "Pager": pager, "Open": open, "Past": past, "Days": byDay(past, p.Now), "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading}
 
 		return "incidents", p, nil
 	})

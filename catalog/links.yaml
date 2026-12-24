@@ -1,11 +1,12 @@
-# What runs on what. One entry per link, each with the words that prove it.
-# Every quote was seen on the live page on 2026-12-22. Recheck: open the source, find the quote,
+# Who uses whom. One entry per link, each with the words that prove it.
+# Every quote was seen on the live page on the day in `checked`. Recheck: open the source, find the quote,
 # then move `checked`. A quote we can't find any more means the link comes out.
 # Fields: strength is whole | part | one-of-several. seen_in: the proof is that one incident.
 # said_by: service | upstream | partner. dated: the date printed on the page, or empty.
 # A past incident proves only that day: seen_in makes the row say when. Don't add a link on one alone.
+# can: the source shows only that the service can use it. note: our own sentence beside the quote.
 # strength whole needs the source to say all of it; say only the part it does say.
-# The quote must name the product the link is from, and the words of a link say no more than it.
+# The quote, or the note beside it, must name the product the link is from, and the words of a link say no more than it.
 
 - service: bolt
   uses: anthropic
@@ -15,6 +16,7 @@
   source: 'https://claude.com/customers/bolt'
   said_by: upstream
   checked: '2026-12-22'
+  note: 'From Anthropic’s page on Bolt as a customer.'
   quote: 'Built by StackBlitz and powered by the Claude Agent SDK'
 
 - service: github-copilot
@@ -25,6 +27,7 @@
   source: 'https://docs.github.com/en/copilot/reference/ai-models/model-hosting'
   said_by: service
   checked: '2026-12-22'
+  note: 'From GitHub Copilot’s documentation, on its Claude models.'
   quote: 'These models are hosted by Amazon Web Services, Anthropic PBC, and Google Cloud Platform.'
 
 - service: notion
@@ -35,6 +38,7 @@
   source: 'https://claude.com/customers/notion'
   said_by: upstream
   checked: '2026-12-22'
+  note: 'From Anthropic’s page on Notion as a customer.'
   quote: 'Claude powers AI features across the product, helping users write, search, and automate data entry.'
 
 - service: v0
@@ -55,17 +59,21 @@
   part: 'Claude models'
   source: 'https://vercel.com/docs/ai-gateway/models-and-providers/provider-filtering-and-ordering'
   said_by: service
-  checked: '2026-12-22'
-  quote: 'Selecting a Claude model alone doesn''t ensure Anthropic serves it; credits in a Claude Console organization don''t pay for requests through Bedrock or Vertex AI.'
+  checked: '2026-12-23'
+  can: true
+  note: 'This is the Vercel AI Gateway documentation’s example of a chosen provider order: Amazon Bedrock first, then Anthropic.'
+  quote: 'If Amazon Bedrock is unavailable or fails, it will fall back to Anthropic'
 
 - service: anthropic
   uses: aws
   kind: hosting
-  strength: one-of-several
+  strength: part
+  part: 'training and serving Claude on Trainium2 chips'
   source: 'https://www.anthropic.com/news/anthropic-amazon-compute'
   said_by: service
   dated: '2026-04-20'
   checked: '2026-12-22'
+  note: 'Trainium2 is Amazon’s own chip.'
   quote: 'currently use over one million Trainium2 chips to train and serve Claude'
 
 - service: assemblyai
@@ -107,6 +115,7 @@
   source: 'https://docs.github.com/en/copilot/reference/ai-models/model-hosting'
   said_by: service
   checked: '2026-12-22'
+  note: 'From GitHub Copilot’s documentation, on its Claude models.'
   quote: 'These models are hosted by Amazon Web Services, Anthropic PBC, and Google Cloud Platform.'
 
 - service: langfuse
@@ -140,6 +149,7 @@
   said_by: service
   dated: '2026-09-13'
   checked: '2026-12-22'
+  note: 'From RunPod’s blog.'
   quote: 'we leverage AWS infrastructure to host critical portions of our control plane'
 
 - service: vercel
@@ -152,6 +162,7 @@
   said_by: service
   dated: '2025-10-21'
   checked: '2026-12-22'
+  note: 'From Vercel’s blog.'
   quote: 'We operate our Compute, CDN, and Firewall services across 19 AWS regions'
 
 - service: vercel-ai-gateway
@@ -164,16 +175,19 @@
   said_by: service
   dated: '2025-11-06'
   checked: '2026-12-22'
+  note: 'From Vercel’s blog on how Vercel AI Gateway runs.'
   quote: 'across the Vercel distributed infrastructure in multiple AWS regions'
 
 - service: azure-openai
   uses: azure
   kind: hosting
-  strength: whole
+  strength: part
+  part: 'the models it hosts'
   source: 'https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy'
   said_by: service
   dated: '2026-12-15'
   checked: '2026-12-22'
+  note: 'From Microsoft’s documentation on data and privacy for Azure OpenAI.'
   quote: 'Microsoft hosts the Models sold by Azure in Microsoft''s Azure environment;'
 
 - service: github
@@ -214,8 +228,10 @@
   part: 'Claude models'
   source: 'https://vercel.com/docs/ai-gateway/models-and-providers/provider-filtering-and-ordering'
   said_by: service
-  checked: '2026-12-22'
-  quote: 'Selecting a Claude model alone doesn''t ensure Anthropic serves it; credits in a Claude Console organization don''t pay for requests through Bedrock or Vertex AI.'
+  checked: '2026-12-23'
+  can: true
+  note: 'This is the documentation’s example of a chosen provider order: Amazon Bedrock first, then Anthropic.'
+  quote: 'AI Gateway will first attempt to use Amazon Bedrock to serve the Claude Sonnet 5 model'
 
 - service: huggingface
   uses: cerebras
@@ -225,6 +241,8 @@
   source: 'https://huggingface.co/docs/inference-providers/index'
   said_by: service
   checked: '2026-12-22'
+  can: true
+  note: 'From Hugging Face’s documentation on Inference Providers.'
   quote: 'you get access to models from Cerebras, Fireworks, Together AI, Replicate, and more'
 
 - service: claude-code
@@ -235,6 +253,7 @@
   source: 'https://code.claude.com/docs/en/network-config.md'
   said_by: service
   checked: '2026-12-22'
+  note: 'From Claude Code’s documentation.'
   quote: 'Cloudflare browser checks that claude.ai can show in your browser before a page loads, including during claude.ai account sign-in.'
 
 - service: cloudflare-ai-gateway
@@ -256,6 +275,7 @@
   source: 'https://docs.helicone.ai/references/availability'
   said_by: service
   checked: '2026-12-22'
+  note: 'From Helicone’s documentation.'
   quote: 'Our proxy is deployed on Cloudflare Workers, providing a fully distributed and fault-tolerant infrastructure.'
 
 - service: openrouter
@@ -266,6 +286,7 @@
   source: 'https://openrouter.ai/docs/guides/best-practices/latency-and-performance'
   said_by: service
   checked: '2026-12-22'
+  note: 'From OpenRouter’s documentation.'
   quote: 'Edge computing using Cloudflare Workers to stay as close as possible to your application'
 
 - service: supabase
@@ -287,6 +308,8 @@
   source: 'https://huggingface.co/docs/inference-providers/index'
   said_by: service
   checked: '2026-12-22'
+  can: true
+  note: 'From Hugging Face’s documentation on Inference Providers.'
   quote: 'you get access to models from Cerebras, Fireworks, Together AI, Replicate, and more'
 
 - service: claude-code
@@ -297,12 +320,14 @@
   source: 'https://code.claude.com/docs/en/claude-code-on-the-web'
   said_by: service
   checked: '2026-12-22'
+  note: 'From Claude Code’s documentation.'
   quote: 'repository cloning in Anthropic-hosted environments and pull request creation require GitHub.'
 
 - service: baseten
   uses: google-cloud
   kind: hosting
-  strength: one-of-several
+  strength: part
+  part: 'inference on NVIDIA GPUs'
   source: 'https://cloud.google.com/blog/products/ai-machine-learning/how-baseten-achieves-better-cost-performance-for-ai-inference'
   said_by: upstream
   dated: '2025-09-05'
@@ -322,11 +347,13 @@
 - service: langsmith
   uses: google-cloud
   kind: hosting
-  strength: one-of-several
+  strength: part
+  part: 'cloud hosting'
   region: 'USA, Netherlands or Australia'
   source: 'https://trust.langchain.com/subprocessors'
   said_by: service
   checked: '2026-12-22'
+  note: 'LangSmith is a LangChain product; the quoted sentence speaks of LangChain.'
   quote: 'GCP is LangChain''s Cloud hosting provider and provides LLM inference for AI-powered features for applicable features and plans.'
 
 - service: pinecone
@@ -356,8 +383,10 @@
   part: 'Claude models'
   source: 'https://vercel.com/docs/ai-gateway/models-and-providers/provider-filtering-and-ordering'
   said_by: service
-  checked: '2026-12-22'
-  quote: 'Selecting a Claude model alone doesn''t ensure Anthropic serves it; credits in a Claude Console organization don''t pay for requests through Bedrock or Vertex AI.'
+  checked: '2026-12-23'
+  can: true
+  note: 'This is the Vercel AI Gateway documentation’s example of a chosen provider order for a Claude model. Vertex AI is Google Cloud’s service.'
+  quote: 'Other providers (like Vertex AI) are still available but will only be used after the specified providers'
 
 - service: anthropic
   uses: microsoft-365
@@ -369,17 +398,19 @@
   said_by: service
   dated: '2026-11-13'
   checked: '2026-12-22'
+  note: 'From Claude’s status page, on one incident.'
   quote: 'returned errors for many requests because of a Microsoft 365 service incident'
 
 - service: cursor
   uses: openai
   kind: model-provider
-  strength: one-of-several
-  part: 'in Grok Build, formerly Cursor'
+  strength: part
+  part: 'OpenAI models in Grok Build, formerly Cursor'
   source: 'https://openai.com/index/our-decision-on-cursor-following-its-acquisition-by-spacex/'
   said_by: upstream
   dated: '2026-12-02'
   checked: '2026-12-22'
+  can: true
   quote: 'We''ve reached a new agreement with SpaceX that keeps OpenAI models available in Grok Build (formerly Cursor)'
 
 - service: github-copilot
@@ -390,6 +421,7 @@
   source: 'https://docs.github.com/en/copilot/reference/ai-models/model-hosting'
   said_by: service
   checked: '2026-12-22'
+  note: 'From GitHub Copilot’s documentation, on its GPT models.'
   quote: 'These models are hosted by OpenAI and GitHub''s Azure infrastructure.'
 
 - service: huggingface
@@ -400,6 +432,7 @@
   source: 'https://huggingface.co/docs/inference-providers/index'
   said_by: service
   checked: '2026-12-22'
+  note: 'From Hugging Face’s documentation on Inference Providers.'
   quote: 'Routing is powered by OpenRouter, the unified interface for LLMs trusted by millions: each request goes to a provider serving the model'
 
 - service: huggingface
@@ -410,6 +443,8 @@
   source: 'https://huggingface.co/docs/inference-providers/index'
   said_by: service
   checked: '2026-12-22'
+  can: true
+  note: 'From Hugging Face’s documentation on Inference Providers.'
   quote: 'you get access to models from Cerebras, Fireworks, Together AI, Replicate, and more'
 
 - service: huggingface
@@ -420,6 +455,8 @@
   source: 'https://huggingface.co/docs/inference-providers/index'
   said_by: service
   checked: '2026-12-22'
+  can: true
+  note: 'From Hugging Face’s documentation on Inference Providers.'
   quote: 'you get access to models from Cerebras, Fireworks, Together AI, Replicate, and more'
 
 - service: vercel-ai-gateway
@@ -431,6 +468,7 @@
   said_by: service
   dated: '2025-11-06'
   checked: '2026-12-22'
+  note: 'From Vercel’s blog on how Vercel AI Gateway runs.'
   quote: 'a Node.js app deployed on Vercel using Next.js'
 
 - service: github-copilot
@@ -441,6 +479,7 @@
   source: 'https://docs.github.com/en/copilot/reference/ai-models/model-hosting'
   said_by: service
   checked: '2026-12-22'
+  note: 'From GitHub Copilot’s documentation, on its Grok models.'
   quote: 'These models are hosted on xAI.'
 
 - service: claude-code
@@ -451,6 +490,7 @@
   source: 'https://code.claude.com/docs/en/network-config.md'
   said_by: service
   checked: '2026-12-22'
+  note: 'From Claude Code’s documentation.'
   quote: 'api.anthropic.com | Claude API requests, including the WebFetch domain safety check, feature flag fetches, and telemetry event logging.'
 
 - service: neon

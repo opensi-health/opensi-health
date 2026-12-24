@@ -4,11 +4,11 @@
      left out: accounts need a sign-in, payments a plan that can be bought,
      and so on. Google sign-in is named when the program gives its cookie. */}}
 {{$signin := .Can "signin"}}{{$paid := or (.Can "plan_pro") (.Can "plan_team")}}{{$keys := .Can "api"}}{{$probes := .Can "private_probes"}}{{$keep := .KeepsKeys}}{{$weekly := .Can "weekly_email"}}
-<main class="page-col max-w-col-xl gap-4 pt-8">
-<h1 class="h1">{{tie .D.Heading}}</h1>
+<div class="wrap text stack">
+<h1>{{tie .D.Heading}}</h1>
 <p class="lead">{{.D.Lead}}</p>
-<p class="m-0 text-sm text-sub">Last updated {{.D.Updated}}</p>
-<div class="prose-page flex flex-col gap-3">
+<p class="small">Last updated {{.D.Updated}}</p>
+<div class="prose">
 <h2>What we collect</h2>
 <ul>
 <li><strong>Problem reports:</strong> a count per service per {{$f.CrowdBucket}}. Nothing else. Your IP address is held in memory for {{$f.ReportWindow}}, so that one visitor is counted for {{count $f.ReportMax "report" "reports"}} per service in that time. So that you can take a report back, your browser’s name is held with it for ten minutes. Neither is written to our database, and our request log records the method, path, time, status and browser of a request, not the address it came from. The exception is a technical request (OPTIONS) a browser may send before a call from another site, never when a page is opened: its address is logged. The other limits ({{if $signin}}sign-in links, {{end}}suggestions, the public API) hold the address in memory the same way, for at most {{$f.LongestLimit}}.</li>
@@ -50,5 +50,5 @@
 {{if $signin}}<p>You can delete what you added yourself, today: every alert{{if $probes}}, channel and private probe{{else}} and channel{{end}} has a Remove button{{if $keys}} and every API key a Revoke button{{end}} on your <a href="/app">dashboard</a>{{if $weekly}}, and every newsletter email has an unsubscribe link{{end}}. There is no button that deletes the account itself yet{{if .ContactEmail}}. To have the account removed, write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>.{{else}}, and no contact address is published on this site yet.{{end}}</p>
 {{else}}<p>{{if $weekly}}Every newsletter email has an unsubscribe link. {{end}}An address on a waitlist stays there until an operator removes it. {{if .ContactEmail}}There is no form for that yet. To have it removed, write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>.{{else}}There is no form for that yet, and no contact address is published on this site yet.{{end}}</p>{{end}}
 </div>
-</main>
+</div>
 {{end}}
