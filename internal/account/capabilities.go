@@ -24,6 +24,9 @@ const (
 const (
 	weeklyLive = "We send one email a week."
 	weeklySoon = "The weekly email is coming soon."
+
+	// weeklyNotStarted is said to someone who is asking for it already.
+	weeklyNotStarted = "The weekly email has not started yet."
 )
 
 // Capabilities is what this instance can do. It is computed once, from the

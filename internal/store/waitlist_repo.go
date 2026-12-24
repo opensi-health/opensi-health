@@ -50,6 +50,8 @@ type DigestProgress struct {
 	Claimed    int       // rows of the week, sent or not
 	Sent       int       // rows of the week with a send time
 	LastSent   time.Time // the latest send of any week; zero when there is none
+	Failed     int       // sends of the week that failed; each is tried again
+	Note       string    // why nothing, or not all, of the week went out
 }
 
 const waitlistCols = `id, email, feature, source, service, asks, created_at, claimed_at, notified_at`
@@ -274,10 +276,12 @@ func (s *Store) DigestRecipients(ctx context.Context, week string, after uint64,
 }
 
 // ClaimDigest takes one subscriber's mail of one week. It reports false when
-// the pair is already there: sent, or being sent by another run.
+// the pair is already there: sent, or being sent by another run. It reports
+// false too for one who has unsubscribed since the list was read.
 func (s *Store) ClaimDigest(ctx context.Context, subscriberID uint64, week string, now time.Time) (bool, error) {
 	return affected(s.DB.ExecContext(ctx,
-		`INSERT IGNORE INTO digest_sends (subscriber_id, week, claimed_at) VALUES (?, ?, ?)`, subscriberID, week, T(now)))
+		`INSERT IGNORE INTO digest_sends (subscriber_id, week, claimed_at) SELECT id, ?, ? FROM newsletter_subscribers `+
+			`WHERE id = ? AND confirmed_at IS NOT NULL AND unsubscribed_at IS NULL`, week, T(now), subscriberID))
 }
 
 // ReleaseDigest forgets a claim whose send failed. A row that was sent stays.
@@ -321,5 +325,33 @@ func (s *Store) DigestStatus(ctx context.Context, week string) (DigestProgress, 
 
 	p.LastSent = last.Time
 
-	return p, nil
+	_, err := found(s.DB.QueryRowContext(ctx, `SELECT failed, note FROM digest_weeks WHERE week = ?`, week).Scan(&p.Failed, &p.Note))
+
+	return p, err
+}
+
+// CountDigestFailure counts a send of a week that failed.
+func (s *Store) CountDigestFailure(ctx context.Context, week string, now time.Time) error {
+	_, err := s.DB.ExecContext(ctx,
+		`INSERT INTO digest_weeks (week, failed, noted_at) VALUES (?, 1, ?) ON DUPLICATE KEY UPDATE failed = failed + 1`, week, T(now))
+
+	return err
+}
+
+// NoteDigest keeps why nothing, or not all, of a week went out. "" clears it.
+// It reports whether the note is a new one, so that it is logged once and not
+// every minute, by however many processes.
+func (s *Store) NoteDigest(ctx context.Context, week, note string, now time.Time) (bool, error) {
+	if note == "" {
+		return affected(s.DB.ExecContext(ctx, `UPDATE digest_weeks SET note = '' WHERE week = ? AND note <> ''`, week))
+	}
+
+	won, err := affected(s.DB.ExecContext(ctx,
+		`INSERT IGNORE INTO digest_weeks (week, note, noted_at) VALUES (?, ?, ?)`, week, note, T(now)))
+	if won || err != nil {
+		return won, err
+	}
+
+	return affected(s.DB.ExecContext(ctx,
+		`UPDATE digest_weeks SET note = ?, noted_at = ? WHERE week = ? AND note <> ?`, note, T(now), week, note))
 }

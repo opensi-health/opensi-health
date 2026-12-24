@@ -5,6 +5,38 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.14 (2026-12-24)
+
+### Added
+
+- **A switch for the weekly email**, on Alerts and in Settings. Until now only
+  the form on the home page could add anyone, so signing in did
+  not. It is off until you turn it on, it is offered once, and it needs no
+  second confirmation. The unsubscribe link in each email turns it off.
+
+### Changed
+
+- The confirm and unsubscribe links of the weekly email open a page with one
+  button, and only the button acts, because mail programs can open links by
+  themselves.
+- The weekly email quotes the provider's page and then says what we show it
+  as, in the sentence the incident's page uses; an incident we measured has
+  the word the list of incidents gives it. A start or an end that is our
+  own reading is called that. An incident that began before the week and was
+  open in it is listed apart from those that started in it. No weekly email is
+  sent before the server has read its history after a start.
+- For those who run their own instance: `/admin/digest` says what became of
+  the latest slot, how many tries failed, and why nothing went out. The log
+  has one line for a slot with nobody on the list.
+
+### Fixed
+
+- **A long email address or name no longer makes a signed-in page scroll
+  sideways.** On a phone it wraps; on a wider screen a table too wide for its
+  box scrolls inside it.
+- The weekly email uses at most half of the day's emails, so alerts always
+  have the rest.
+
 ## v0.1.13 (2026-12-24)
 
 ### Changed

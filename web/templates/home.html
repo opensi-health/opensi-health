@@ -224,7 +224,7 @@
 <section id="weekly" class="two even">
 <div class="card pad stack">
 <h2>The weekly email</h2>
-<p class="fine">{{if $.Can "weekly_email"}}Once a week: which providers had problems, and for how long. Unsubscribe any time.{{else}}{{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.{{end}}</p>
+<p class="fine">{{if $.Can "weekly_email"}}Once a week: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them. Unsubscribe any time.{{else}}{{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.{{end}}</p>
 {{if $d.Subscribed}}
 <div class="notice notice-ok" role="status">{{icon "check"}}<span>Check your inbox to confirm. {{$.WeeklyPromise}}</span></div>
 {{else if $.Can "weekly_email"}}

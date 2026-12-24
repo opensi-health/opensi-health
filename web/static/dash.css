@@ -21,6 +21,9 @@
   color-scheme: light;
   --head: "Outfit", system-ui, sans-serif; --body: "DM Sans", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
   color: var(--ink); font: 14px/1.5 var(--body);
+  /* An address, a URL or a name with no place to break (a long sign-in email
+     has none) wraps inside its box rather than widening the page. */
+  overflow-wrap: break-word;
 }
 .app *, .auth * { box-sizing: border-box; min-width: 0; }
 .app { background: var(--bg); overflow-x: clip; }
@@ -177,7 +180,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .stats.s4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .stat { padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
 .stat .k { font-size: 12.5px; color: var(--sub); }
-.stat .v { font: 500 24px/1.1 var(--head); }
+.stat .v { font: 500 24px/1.1 var(--head); overflow-wrap: normal; }
 .stat .v small { font: 400 14px var(--body); color: var(--sub); }
 .stat .pill { align-self: flex-start; }
 .meter { height: 6px; background: var(--ground); border-radius: 3px; overflow: hidden; }
@@ -209,7 +212,10 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .names { margin: 0; padding-left: 18px; }
 
 /* tables */
-.tw { overflow-x: auto; }
+/* A table too wide for its pane scrolls inside this box. position keeps the
+   screen-reader text of a heading (.sr is absolute) inside it too: without it
+   that text sits past the edge and widens the page. */
+.tw { overflow-x: auto; position: relative; }
 .app table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .app table.t th { text-align: left; font-weight: 500; font-size: 12.5px; color: var(--sub); padding: 10px 18px; border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--thead); }
 .app table.t td { padding: 12px 18px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -241,6 +247,9 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .app .h-sm { font: 600 14.5px var(--body); }
 .app .rule { border-top: 1px solid var(--line); }
 .app .center, .auth .center { text-align: center; }
+/* A centred column sizes its lines to their longest word, so the words in it
+   must be allowed to break for the line to fit. */
+.blank, .auth .pane.center { overflow-wrap: anywhere; }
 .auth .pane.center { align-items: center; }
 .auth .ic-tile { width: 44px; height: 44px; border-radius: 11px; background: var(--tint); display: grid; place-items: center; color: var(--accent); }
 
@@ -411,6 +420,8 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   /* A table of rows becomes a list of cards: each row a grid, its cells
      labelled, its action on the right. */
   .app table.st thead { display: none; }
+  /* Stacked, a row has no box to scroll in: a name breaks to fit it. */
+  .app .t td.strong, .app .t td[data-l=Check] { overflow-wrap: anywhere; }
   .app table.st tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 12px 16px; border-bottom: 1px solid var(--line); gap: 4px 12px; }
   .app table.st tr:last-child { border-bottom: 0; }
   .app table.st td { border: 0; padding: 0; display: block; }
@@ -463,6 +474,9 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .app input[type=checkbox][role=switch]::before { background: #E3EBE9; }
 }
 
+/* Side by side, a check's name and model keep a readable column; the table
+   scrolls instead of squeezing it. */
+@media (min-width: 861px) { .app .t td[data-l=Check] { min-width: 170px; } }
 /* A channel's last alert: the outcome, and under it why one failed. */
 .app td.last .why { display: block; margin-top: 4px; font-size: 12.5px; color: var(--maj); overflow-wrap: anywhere; }
 .app .row-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }

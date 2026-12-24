@@ -87,6 +87,16 @@ func (l LogMailer) Send(_ context.Context, m Message) error {
 	return nil
 }
 
+// Refused is a send the mail provider answered with an error status: the mail
+// surely did not go out. Any other error leaves that open.
+type Refused struct {
+	Status int
+	Body   string
+}
+
+// Error implements error.
+func (r *Refused) Error() string { return fmt.Sprintf("resend: status %d: %s", r.Status, r.Body) }
+
 // Resend sends through the Resend HTTP API.
 type Resend struct {
 	Key  string
@@ -134,7 +144,7 @@ func (r *Resend) Send(ctx context.Context, m Message) error {
 	if resp.StatusCode >= 300 {
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 
-		return fmt.Errorf("resend: status %d: %s", resp.StatusCode, strings.TrimSpace(string(detail)))
+		return &Refused{Status: resp.StatusCode, Body: strings.TrimSpace(string(detail))}
 	}
 
 	return nil

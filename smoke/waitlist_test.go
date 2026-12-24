@@ -534,6 +534,25 @@ func TestComingSoon(t *testing.T) {
 		failf(t, "the server log shows a mail or a waitlist address")
 	}
 
+	// --- a link in a weekly email already sent ----------------------------------------------
+	old := email("old-link")
+	token := strings.TrimSuffix(old, "@example.test")
+
+	smokeSQL(t, `INSERT INTO newsletter_subscribers (email, token_hash, created_at, confirmed_at) VALUES ('`+old+`', SHA2('`+token+`', 256), UTC_TIMESTAMP(), UTC_TIMESTAMP())`)
+
+	p.see("unsubscribe link", p.goTo("/newsletter/unsubscribe?token="+token), 200, "Unsubscribe from the weekly email")
+
+	if st := p.clickThrough("Unsubscribe", `main form button[type="submit"]`); st != 200 || p.h1() != "You are unsubscribed" {
+		failf(t, "Unsubscribe while coming soon: HTTP %d %q", st, p.h1())
+	}
+
+	if got := smokeSQL(t, `SELECT unsubscribed_at IS NOT NULL FROM newsletter_subscribers WHERE email = '`+old+`'`); got != "1" {
+		failf(t, "Unsubscribe while coming soon: unsubscribed = %q", got)
+	}
+
+	p.see("a bad unsubscribe link", p.goTo("/newsletter/unsubscribe?token=nope"), 404, "Link not recognised")
+	p.clean("weekly email links while coming soon", "HTTP 404")
+
 	// --- 390 px -----------------------------------------------------------------------------
 	m := open(t, phone())
 

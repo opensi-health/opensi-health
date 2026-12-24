@@ -1183,7 +1183,9 @@ func TestSuggestAService(t *testing.T) {
 	p.clean("/tools suggest form, valid")
 }
 
-// TestNewsletter: subscribe on the home page, confirm from the mail, unsubscribe.
+// TestNewsletter: subscribe on the home page, open the link of the mail and
+// press its button, then the same to unsubscribe. Opening a link, by GET or by
+// HEAD, changes nothing.
 func TestNewsletter(t *testing.T) {
 	discover(t)
 	p := open(t)
@@ -1211,8 +1213,55 @@ func TestNewsletter(t *testing.T) {
 
 	confirm := mail(t, addr, "/newsletter/confirm?token=")
 
-	if st := p.goTo(confirm); st != 200 || p.h1() != "You are subscribed" {
-		failf(t, "newsletter confirm link: HTTP %d, heading %q, want \"You are subscribed\"", st, p.h1())
+	// The link's button, on a phone 320 wide with no scripts.
+	small := open(t, noScript(), func(c *tabConfig) { c.width, c.height, c.mobile = 320, 700, true })
+	row := func() string {
+		return smokeSQL(t, `SELECT CONCAT(confirmed_at IS NOT NULL, ' ', unsubscribed_at IS NOT NULL) FROM newsletter_subscribers WHERE email = '`+addr+`'`)
+	}
+	press := func(link, heading, button, done, want string) {
+		t.Helper()
+
+		path := strings.TrimPrefix(link, baseURL)
+		before := row()
+
+		if a := call(t, "HEAD", path, nil, nil); a.Status != 200 {
+			failf(t, "HEAD %s: HTTP %d, want 200", heading, a.Status)
+		}
+
+		st := small.goTo(link)
+		if st != 200 || small.h1() != heading || small.text(`main form button[type="submit"]`) != button {
+			fatalf(t, "%s link: HTTP %d, heading %q, want 200 %q with the button %q", heading, st, small.h1(), heading, button)
+		}
+
+		if after := row(); after != before {
+			failf(t, "%s link: opening it changed the row from %q to %q", heading, before, after)
+		}
+
+		if over := small.overflow(); over > 0 {
+			failf(t, "%s link: %v pixels wider than a 320 screen", heading, over)
+		}
+
+		small.shot(heading)
+
+		if st := small.clickThrough(button, `main form button[type="submit"]`); st != 200 || small.h1() != done {
+			failf(t, "%s: HTTP %d, heading %q, want %q", button, st, small.h1(), done)
+		}
+
+		if got := row(); got != want {
+			failf(t, "%s: the row is %q, want %q", button, got, want)
+		}
+
+		small.clean(heading)
+	}
+
+	press(confirm, "Confirm the weekly email", "Confirm my address", "You are subscribed", "1 0")
+
+	if st := p.goTo(confirm); st != 200 {
+		failf(t, "newsletter confirm link again: HTTP %d", st)
+	}
+
+	if st := p.clickThrough("Confirm my address again", `main form button[type="submit"]`); st != 200 || p.h1() != "You are subscribed" {
+		failf(t, "Confirm my address again: HTTP %d, heading %q, want \"You are subscribed\"", st, p.h1())
 	}
 
 	p.shot("newsletter confirmed")
@@ -1236,8 +1285,14 @@ func TestNewsletter(t *testing.T) {
 	// unsubscribe path (internal/account/newsletter.go, UnsubscribeURL).
 	unsub := strings.Replace(confirm, "/newsletter/confirm?", "/newsletter/unsubscribe?", 1)
 
-	if st := p.goTo(unsub); st != 200 || p.h1() != "You are unsubscribed" {
-		failf(t, "newsletter unsubscribe link: HTTP %d, heading %q, want \"You are unsubscribed\"", st, p.h1())
+	press(unsub, "Unsubscribe from the weekly email", "Unsubscribe", "You are unsubscribed", "1 1")
+
+	if st := p.goTo(unsub); st != 200 {
+		failf(t, "newsletter unsubscribe link again: HTTP %d", st)
+	}
+
+	if st := p.clickThrough("Unsubscribe again", `main form button[type="submit"]`); st != 200 || p.h1() != "You are unsubscribed" {
+		failf(t, "Unsubscribe again: HTTP %d, heading %q, want \"You are unsubscribed\"", st, p.h1())
 	}
 
 	p.shot("newsletter unsubscribed")
@@ -1250,6 +1305,10 @@ func TestNewsletter(t *testing.T) {
 	} {
 		if st := p.goTo(path); st != 404 || p.h1() != want {
 			failf(t, "%s: HTTP %d, heading %q, want 404 %q", path, st, p.h1(), want)
+		}
+
+		if p.has(`main button`) {
+			failf(t, "%s: a link that is not ours offers a button", path)
 		}
 
 		p.clean(path, "HTTP 404")

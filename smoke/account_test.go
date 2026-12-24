@@ -933,7 +933,8 @@ func TestFormsNeedTheirToken(t *testing.T) {
 	s := discover(t)
 	p := open(t)
 
-	p.signIn(email("csrf"))
+	self := email("csrf")
+	p.signIn(self)
 
 	stranger := open(t)
 	stranger.signIn(email("csrf-other"))
@@ -951,6 +952,9 @@ func TestFormsNeedTheirToken(t *testing.T) {
 		"/app/probes":            {"name": {"p"}, "kind": {"http"}, "base_url": {"https://127.0.0.1/"}},
 		"/app/probes/1/delete":   {},
 		"/app/team/invite":       {"email": {invitee}},
+		"/app/weekly":            {"weekly": {"on"}},
+		"/app/alerts/weekly":     {"weekly": {"on"}},
+		"/app/settings/weekly":   {"weekly": {"on"}},
 		"/signout":               {},
 	}
 
@@ -1007,6 +1011,10 @@ func TestFormsNeedTheirToken(t *testing.T) {
 	// a user for the invited address, so that is looked for where it is kept.
 	if n := smokeSQL(t, `SELECT COUNT(*) FROM users WHERE email = '`+invitee+`'`); n != "0" {
 		failf(t, "/app after the refused POSTs: the invite created %s users", n)
+	}
+
+	if n := smokeSQL(t, `SELECT COUNT(*) FROM newsletter_subscribers WHERE email = '`+self+`'`); n != "0" {
+		failf(t, "/app after the refused POSTs: the weekly email was turned on")
 	}
 
 	// The same through the page: the token is taken out of a form, the button is clicked.
@@ -1143,6 +1151,14 @@ func TestAdmin(t *testing.T) {
 	}
 
 	p.clean("/admin reload")
+
+	// An amount of money is not cut in two on a narrow stat card.
+	resize(p, 900)
+	p.goTo("/admin")
+
+	if cut := p.str(`[...document.querySelectorAll(".stat .v")].filter(e => getComputedStyle(e).overflowWrap !== "normal").map(e => e.innerText).join(" | ")`); cut != "" {
+		failf(t, "/admin at 900px: these figures may be broken inside a word: %s", cut)
+	}
 }
 
 // TestSignOut: both buttons, and what the old cookie is worth afterwards.

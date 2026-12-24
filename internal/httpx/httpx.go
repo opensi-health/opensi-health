@@ -197,24 +197,34 @@ type Options struct {
 	RawBody []string
 }
 
+// ForLog makes the request GoFr's request log reads hold no link secret and no
+// visitor address. It goes outermost, so that every answer is logged alike,
+// whichever of our middleware gives it. What runs inside gets a copy made
+// before the cleaning, with the request line and the address as they came: the
+// analytics proxy, the handlers and the rate limits read them.
+func ForLog() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			kept := r.WithContext(r.Context())
+
+			redactURI(r)
+			hideAddress(r)
+			next.ServeHTTP(w, kept)
+		})
+	}
+}
+
 // Middleware builds the GoFr middleware.
 func Middleware(o Options) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			redactURI(r)
-
 			e := &Exchange{
 				Method: r.Method, Path: r.URL.Path, Host: r.Host, Query: r.URL.Query(),
 				Header: r.Header, IP: clientIP(r, o.IPHeader), Form: url.Values{}, req: r,
 			}
 
-			// What runs inside gets a copy of the request that still carries
-			// the address; the one GoFr's request log reads has it removed.
-			logged := r
 			r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, e))
 			e.req = r
-
-			hideAddress(logged)
 
 			if r.Body != nil && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch) {
 				raw := false

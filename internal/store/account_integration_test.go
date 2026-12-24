@@ -851,6 +851,15 @@ func TestITNewsletter(t *testing.T) {
 		t.Fatalf("a new subscriber = %+v, %v", n, ok)
 	}
 
+	// A link's token finds its subscriber, and only its own.
+	if n, ok, err := s.NewsletterByToken(itCtx, token); err != nil || !ok || n.Email != "ada@example.test" || n.Confirmed {
+		t.Fatalf("NewsletterByToken = %+v, %v, %v", n, ok, err)
+	}
+
+	if _, ok, err := s.NewsletterByToken(itCtx, next); err != nil || ok {
+		t.Fatalf("NewsletterByToken of an unknown token = %v, %v", ok, err)
+	}
+
 	// Not confirmed: not a recipient.
 	if rs, _ := s.NewsletterRecipients(itCtx); len(rs) != 0 {
 		t.Fatalf("an unconfirmed address is a recipient: %v", rs)

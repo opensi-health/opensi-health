@@ -52,6 +52,7 @@
 <div class="ph"><div><h1>Overview</h1><p>How the services you watch are doing right now.</p></div>
 {{if and .HasAlerts .Alerts}}<div class="acts"><a class="bt bt-p" href="/app/alerts#add-alert">{{icon "plus"}}Add alert</a></div>{{end}}</div>
 
+{{template "weekly-offer" .}}
 <div class="stats">
 <div class="pane stat"><span class="k">Services watched</span><span class="v">{{or .Watched 0}} <small>{{if .Limit}}of {{.Limit}}{{else}}no limit{{end}}</small></span>{{if .Limit}}<div class="meter"><i style="width:{{.LimitPct}}%"></i></div>{{end}}</div>
 <div class="pane stat"><span class="k">Having problems now</span><span class="v">{{or .Troubled 0}} <small>of {{or .Watched 0}}</small></span></div>
@@ -95,6 +96,7 @@
 {{else}}
 <section class="pane" id="alerts">{{template "alert-table" dict "D" . "Compact" false}}</section>
 {{if and .Limit (eq .Room 0)}}<p class="help">You are watching {{.Limit}} of {{.Limit}} services. <a href="/app/billing">Pro</a> removes the limit.</p>{{end}}
+{{if .Weekly}}{{if .Weekly.Offer}}{{template "weekly-offer" .}}{{else}}{{template "weekly-switch" .}}{{end}}{{end}}
 {{template "alert-panel" .}}
 {{end}}
 {{end}}
@@ -302,6 +304,7 @@
 {{if .ShowTeam}}<dt>Team</dt><dd>{{.Session.TeamName}}</dd>{{end}}<dt>Plan</dt><dd>{{.PlanName}}</dd>
 <dt>Time zone</dt><dd>Times are shown in UTC</dd>
 </dl></section>
+{{template "weekly-switch" .}}
 <section class="pane"><div class="pane-h"><h2>Sign out</h2></div><div class="pane-b pane-row spread"><p class="sub">Signs you out on this device.</p><form method="post" action="/signout" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="bt bt-s">Sign out</button></form></div></section>
 {{end}}
 
@@ -351,6 +354,23 @@
 
 {{if eq .Section "none"}}{{end}}
 {{end}}
+
+{{/* The weekly email, offered once: it is gone after either answer. */}}
+{{define "weekly-offer"}}{{if .Weekly}}{{if .Weekly.Offer}}
+<section class="pane" id="weekly-offer" aria-labelledby="weekly-offer-title">
+<div class="pane-h"><h2 id="weekly-offer-title">Get the weekly email?</h2></div>
+<form class="pane-b pane-row spread" method="post" action="{{.WeeklyPath}}"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<p class="sub">Every {{.WeeklyDay}}, to {{.Session.Email}}: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them.</p>
+<span class="chips"><button class="bt bt-g" type="submit" name="weekly" value="off">No thanks</button><button class="bt bt-p" type="submit" name="weekly" value="on">Turn on</button></span></form>
+</section>{{end}}{{end}}{{end}}
+
+{{define "weekly-switch"}}{{if .Weekly}}
+<section class="pane" id="weekly" aria-labelledby="weekly-title">
+<div class="pane-h"><h2 id="weekly-title">Weekly email</h2><span class="pill {{if .Weekly.On}}pill-ok{{end}}" id="weekly-state"><i></i>{{if .Weekly.On}}On{{else}}Off{{end}}</span></div>
+<form class="pane-b pane-row spread" method="post" action="{{.WeeklyPath}}"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<p class="sub">Every {{.WeeklyDay}}, to {{.Session.Email}}: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them.</p>
+{{if .Weekly.On}}<button class="bt bt-s" type="submit" name="weekly" value="off" aria-label="Turn off the weekly email">Turn off</button>{{else}}<button class="bt bt-s" type="submit" name="weekly" value="on" aria-label="Turn on the weekly email">Turn on</button>{{end}}</form>
+</section>{{end}}{{end}}
 
 {{define "alert-table"}}{{$d := .D}}{{$l := $d.List}}{{$compact := .Compact}}
 {{if $d.Alerts}}
