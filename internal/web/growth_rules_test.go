@@ -65,7 +65,9 @@ func TestNoPageClaimsCallsThatDoNotRun(t *testing.T) {
 		t.Fatal("the fixture calls no provider: the first half proves nothing")
 	}
 
-	today := func(s *engine.Snapshot) string { return homeFAQ(s, w.Config.Get().Cost, w.whatWeDo(s))[0].A }
+	today := func(s *engine.Snapshot) string {
+		return commonQuestions(s, w.Config.Get().Cost, w.whatWeDo(s))["methodology"][0].A
+	}
 
 	calling := w.Engine.Snapshot().Public()
 	if got := today(calling); !strings.Contains(got, w.whatWeDo(calling)) || !strings.Contains(got, "tiny real request") {

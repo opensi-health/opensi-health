@@ -148,7 +148,7 @@
 <input type="hidden" name="source" value="{{.Source}}">
 <label for="waitlist-email-{{.Feature}}" class="sr">Email address</label>
 <input id="waitlist-email-{{.Feature}}" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="in">
-<button type="submit" class="btn">{{or .Label "Join the waitlist"}}</button>
+<button type="submit" class="{{if .Second}}btn2{{else}}btn{{end}}">{{or .Label "Join the waitlist"}}</button>
 <div id="waitlist-{{.Feature}}-answer" class="answer-line"></div>
 </form></div>{{end}}
 

@@ -5,9 +5,22 @@
 <div id="live" class="stack page"{{template "live" .}}>
 <section class="hero night">
 <div class="stack lg">
-<h1 class="hero-title">{{with $d.Question}}{{tie .}}{{end}}<br><span class="claim">{{$d.Claim.Line}}</span></h1>
+<div class="stack sm">
+<h1 class="hero-title">{{tie $d.Headline}}</h1>
+<p class="hero-line">{{$d.Line}}</p>
+</div>
 {{with $d.Strip}}<a id="impact-strip" href="{{.URL}}" class="notice notice-warn"><span>{{.Text}} <u>See who →</u></span></a>{{end}}
-{{/* The three names of the question, each with its status and when that was
+<form class="find big" method="get" action="/tools" role="search">
+<label for="provider-search" class="sr">Search a provider</label>
+<div class="combo">
+{{icon "search"}}
+<input id="provider-search" name="q" type="search" list="provider-list" autocomplete="off" placeholder="Search a provider" data-find>
+<datalist id="provider-list">{{range .S.Services}}<option value="{{.Def.Name}}"></option>{{end}}</datalist>
+{{template "provider-options" .S.Services}}
+</div>
+<button type="submit" class="btn2">Check status</button>
+</form>
+{{/* Three names people know, each with its status and when that was
      read, then the answer for all of them. */}}
 <div class="stack answers">
 {{with $d.Chips}}<ul class="hero-chips trio" aria-label="Status of ChatGPT, Claude and Cursor">
@@ -26,29 +39,21 @@
 {{if and $d.Hero.IncidentURL (not $d.Hero.Down)}}<a href="{{$d.Hero.IncidentURL}}" class="go">View incident</a>{{end}}
 </div>
 </div>
-<form class="find big" method="get" action="/tools" role="search">
-<label for="provider-search" class="sr">Search a provider</label>
-<div class="combo">
-{{icon "search"}}
-<input id="provider-search" name="q" type="search" list="provider-list" autocomplete="off" placeholder="Search a provider" data-find>
-<datalist id="provider-list">{{range .S.Services}}<option value="{{.Def.Name}}"></option>{{end}}</datalist>
-{{template "provider-options" .S.Services}}
-</div>
-<button type="submit" class="btn2">Check status</button>
-</form>
-{{if or $d.Report .S.Sample}}<div class="line hero-end">{{if $d.Report}}<a href="#report" class="btn2">{{template "icon-report"}}Report a problem</a>{{end}}{{if .S.Sample}}<span class="pill plain">Sample data</span>{{end}}</div>{{end}}
+<div class="line hero-end">{{if $d.Report}}<a href="#report" class="btn2">{{template "icon-report"}}Report a problem</a>{{end}}<a href="/methodology" class="btn2">How we measure</a>{{if .S.Sample}}<span class="pill plain">Sample data</span>{{end}}</div>
 </div>
 {{with $d.Wall}}<div class="stack sm wall-box">
 <div class="line"><span class="live"></span><span class="small">Each light is one service.</span></div>
 {{template "wall" .}}
 </div>{{end}}
-{{/* Where every status on the page comes from, in one place. */}}
-<div class="hero-foot"><p class="hero-intro">{{with $d.Claim.Intro}}{{tie .}}{{end}}</p>
-<p class="small">{{$d.Cadence}} · <a href="/methodology">How we measure</a></p></div>
 </section>
 
 <div class="wrap stack page">
-{{if $d.Quick}}<div id="quick" class="line"><span class="small">Popular checks:</span>{{range $d.Quick}}<a href="/is-{{.Slug}}-down" class="tab">Is {{.Name}} down?</a>{{end}}</div>{{end}}
+{{/* What a visitor can do here. Each names only what works today. */}}
+<ul id="start" class="start" aria-label="What you can do here">
+<li><a href="/tools"><b>Check a service</b><span>Its status, incidents and history</span></a></li>
+<li>{{if .Can "alerts"}}<a href="/alerts"><b>Get told when one breaks</b><span>Free for up to {{$d.FreeAlerts}} services</span></a>{{else}}<a href="#hero-alerts"><b>Get told when one breaks</b><span>Coming soon: leave your address</span></a>{{end}}</li>
+<li><a href="/guides/mcp"><b>{{$d.UseWithAI}}</b><span>Ask from your app or your code</span></a></li>
+</ul>
 {{with $d.Report}}
 <section id="report" aria-labelledby="report-title" class="report-panel card pad stack">
 <div class="stack sm">
@@ -73,192 +78,48 @@
 </form>
 <div class="between">
 <a href="/tools#suggest" class="go">Not listed? Suggest it →</a>
-<a href="{{if $d.Grid}}#status{{else}}#board{{end}}" class="btn3">Close</a>
+<a href="#board" class="btn3">Close</a>
 </div>
 </section>
 {{end}}
 
-{{if $d.Board.All}}{{template "home-board" $d.Board}}{{end}}
-
-{{/* The alerts form comes after the providers people watch most: the
-     first screen answers the headline, and the form asks once they have seen
-     the board. Its id stays, so the header's link still lands on it. */}}
-<div id="hero-alerts" class="card pad between">
-<div class="stack sm"><h2>Hear when a provider has trouble.</h2><p class="fine">{{if .Can "alerts"}}Get an alert when a provider goes down.{{else}}Get an alert when a provider goes down. Alerts are being built now; people on this list get them first.{{end}}</p></div>
-{{if .Can "alerts"}}<a href="/alerts" class="btn">Get alerts →</a>{{else}}{{template "look-alerts-form" dict "Source" "/" "Label" "Email me when it is down" "Filled" true}}{{end}}
-</div>
-
-{{if $d.Recent}}
-<section id="recent" class="stack">
-<div class="between">
-<div class="stack sm"><h2>Latest incidents</h2>
-<p class="small">Start and length are as posted on each official status page, unless a row says otherwise.</p></div>
-<a href="/incidents" class="go">All incidents →</a>
-</div>
-<ul class="rows lined">{{range $d.Recent}}<li>{{template "row-inc" dict "I" .I "D" .D "Name" .Name "Now" $.Now "Service" true "Said" true}}</li>{{end}}</ul>
-</section>
-{{end}}
-
-{{/* The grid of provider cards needs at least three: see gridShown. */}}
-{{if $d.Grid}}
-<section id="status" class="stack lg">
-<div class="between">
-<div class="stack sm">
-<h2>Measured by us right now</h2>
-<p class="fine">Status now, figures for the last 24 hours · refreshes every 30 seconds · <a href="/methodology">How we measure</a></p>
-</div>
-<a href="/tools" class="go">All Super&nbsp;Intelligence services →</a>
-</div>
-{{with $d.Route}}
-<div id="routes" class="stack">
-<div class="between">
-<div class="stack sm">
-<h3>Gateway providers · {{.Name}}</h3>
-<p class="fine">Providers we reach through the gateway {{.Name}}. Each gets the same tiny request, and the time shown includes the gateway.</p>
-</div>
-{{if $d.RouteTabs}}{{template "look-seg" dict "Label" "Gateway" "Tabs" $d.RouteTabs "Target" "#live" "Also" "#fastest" "Anchor" "#status"}}{{end}}
-</div>
-<div class="tiles">
-{{range .Items}}{{template "look-card" dict "V" . "Report" $d.Report}}{{end}}
-</div>
-</div>
-{{end}}
-{{if $d.Direct}}
-<div id="direct" class="stack">
-<div class="stack sm">
-<h3>Measured directly</h3>
-<p class="fine">Calls to each provider’s own API, with no gateway in between.</p>
-</div>
-<div class="tiles">
-{{range $d.Direct}}{{template "look-card" dict "V" . "Report" $d.Report}}{{end}}
-</div>
-</div>
-{{end}}
-{{if $d.Reported}}
-<div id="reported" class="stack">
-<div class="stack sm">
-<h3>Reported by the provider</h3>
-<p class="fine">We have no measurement of our own for these right now. Each is shown because its official status page reports a problem.</p>
-</div>
-<div class="tiles">
-{{range $d.Reported}}{{template "look-card" dict "V" . "Report" $d.Report}}{{end}}
-</div>
-</div>
-{{end}}
-</section>
-{{end}}
+{{if $d.Board.Shown}}{{template "home-board" $d.Board}}{{end}}
 </div>
 </div>
 
 {{template "look-ad" .}}
 
-<div class="wrap stack page">
-{{/* A ranking needs someone to beat. */}}{{$rank := false}}{{with $d.Fastest}}{{$rank = gt (len .) 1}}{{end}}
-{{if or $rank $d.Leads}}
-<section id="compare" class="two even">
-{{if $rank}}
-<div id="fastest" class="card pad stack">
-<div class="between">
-<h2>Fastest right now</h2>
-{{if $d.RegionTabs}}{{template "look-seg" dict "Label" "Region" "Tabs" $d.RegionTabs "Target" "#fastest" "Also" "#live" "Anchor" "#compare"}}{{end}}
-</div>
-<ol class="ranks">
-{{range $i, $f := $d.Fastest}}
-<li>
-<span class="small">{{add $i 1}}</span>
-<a href="/status/{{$f.Service.Slug}}">{{$f.Service.Name}}</a>
-<div class="meter"><div style="width: {{barWidth $f.P95 $d.FastTop}}%"></div></div>
-<span class="num">{{ms $f.P95}}</span>
-</li>
-{{end}}
-</ol>
-<p class="small">p95 time to first token, last 15 minutes · <a href="/fastest-llm-api">Full ranking →</a></p>
-</div>
-{{end}}
-
-{{if $d.Leads}}
-<div id="incidents" class="night pad stack">
+{{/* The one block about alerts, after what people came for. It is outside
+     #live, so a refresh never takes an address half typed. Its id stays: the
+     header's link lands on it while alerts are coming soon. */}}
+<div class="wrap">
+<section id="hero-alerts" class="night pad" aria-labelledby="alerts-title">
 <div class="stack sm">
-<h2>When we noticed first</h2>
-<p class="fine">Minutes between our detection and the provider’s own status page.</p>
+<h2 id="alerts-title">Hear when a service you use has trouble</h2>
+{{if .Can "alerts"}}<p>You get an alert when it has a problem and again when it recovers. Free for up to {{$d.FreeAlerts}} services.</p>
+<p class="small">Sign in with your email address, no password. On the free plan, email alerts come together in one email a day{{if $d.ChatAlerts}}; Slack, Discord and webhook alerts go out as they happen{{end}}.</p>
+{{else}}<p>Get an alert when a provider goes down. Alerts are being built now; people on this list get them first.</p>{{end}}
 </div>
-<div class="early">
-{{range $d.Leads}}
-<a href="/incidents/{{.ID}}">
-<span class="mins"><b>{{lead .}}</b><small>min early</small></span>
-<span><b>{{incName $.S .}} · {{lower .SeverityWord}}</b><small>{{incMeta . $.Now}}</small></span>
-</a>
-{{end}}
-</div>
-<a href="/incidents" class="go">All incidents →</a>
-</div>
-{{end}}
-</section>
-{{end}}
-
-{{if $d.Drift}}
-<section id="drift" class="two">
-<div class="stack">
-<p class="small">Quality drift</p>
-<h2>Did your model quietly change this week?</h2>
-<p>On a {{$d.DriftCadence}} schedule we run the same {{$d.F.DriftTasks}} graded tasks against each model. A score that moves {{$d.F.DriftThreshold}} points or more from the average of its earlier runs is flagged{{if $.Can "plan_pro"}}, and Pro alerts tell you{{end}}.</p>
-<a href="/drift" class="go">See the drift leaderboard →</a>
-</div>
-<div class="card pad stack">
-<ul class="ranks scores">
-{{range $d.Drift}}
-<li>
-<a href="/status/{{.Service.Slug}}/{{.Model.Slug}}">{{.Service.Name}} · {{.Model.Name}}</a>
-<span class="num">{{score .Score}}</span>
-<span class="pill num {{if neg .Delta}}deg{{else}}ok{{end}}">{{delta .Delta}}</span>
-</li>
-{{end}}
-</ul>
-<p class="small">Score out of 100 · change against the average of the earlier runs in the last 14 days</p>
-</div>
-</section>
-{{end}}
-
-{{/* The box about the weekly email and alerts is here while one of the two
-     works. While both are coming soon the hero's form is where an address
-     is taken, and nothing links to this box. */}}
-{{if .AlertsBox}}
-<section id="weekly" class="two even">
-<div class="card pad stack">
-<h2>The weekly email</h2>
-<p class="fine">{{if $.Can "weekly_email"}}Once a week: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them. Unsubscribe any time.{{else}}{{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.{{end}}</p>
+{{if .Can "alerts"}}<div class="line"><a href="/alerts" class="btn">Get alerts</a></div>{{else}}{{template "look-alerts-form" dict "Source" "/" "Label" "Email me when it is down" "Filled" true}}{{end}}
+{{/* The second choice, folded. While neither works, only the form above
+     asks for an address. */}}
+{{if .AlertsBox}}<details id="weekly-box" class="folded"{{if $d.Subscribed}} open{{end}}>
+<summary><span>Or get one email a week</span>{{icon "down"}}</summary>
+<div id="weekly" class="stack sm">
+<p class="small">{{if $.Can "weekly_email"}}Once a week: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them. Unsubscribe any time.{{else}}{{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.{{end}}</p>
 {{if $d.Subscribed}}
 <div class="notice notice-ok" role="status">{{icon "check"}}<span>Check your inbox to confirm. {{$.WeeklyPromise}}</span></div>
 {{else if $.Can "weekly_email"}}
 <form method="post" action="/newsletter" class="ask-form">
 <label for="alert-email" class="sr">Email address</label>
 <input id="alert-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="in">
-<button type="submit" class="btn">Subscribe</button>
+<button type="submit" class="btn2">Subscribe</button>
 </form>
-{{if $.Can "alerts"}}<p class="small"><span>This form is the weekly email.</span> <span>For an alert when a service changes,</span> <a href="/alerts" class="tap">set up alerts</a></p>{{end}}
 {{else}}
-{{template "look-waitlist-form" dict "Feature" "weekly_email" "Source" "/"}}
-{{end}}
-<a href="/pricing" class="go">See Pro plans →</a>
-</div>
-
-<div id="api" class="card pad stack">
-<h2>Live status in your README</h2>
-<p class="fine">Add a status badge, so your users can see the provider’s status.</p>
-{{with $d.Badge}}
-{{template "look-badge" .}}
-<div class="snip"><div class="code">[![Super Intelligence status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})</div>
-<button type="button" data-copy="[![Super Intelligence status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})" data-event="badge_snippet_copied" class="btn2">Copy snippet</button></div>
+{{template "look-waitlist-form" dict "Feature" "weekly_email" "Source" "/" "Second" true}}
 {{end}}
 </div>
-</section>
-{{end}}
-
-<p id="howto">New here? See <a href="/use-cases">what you can use this for</a> or follow a <a href="/guides">how-to guide</a>.</p>
-
-<section id="faq" class="stack">
-<h2>Questions</h2>
-{{template "look-faq" $d.FAQ}}
+</details>{{end}}
 </section>
 </div>
 {{end}}
@@ -267,42 +128,52 @@
      reported in the last hour, how many. */}}
 {{define "report-ask"}}<div class="report-ask{{if reportsNote .Crowd.LastHour}} report-ask-counted{{end}}">{{template "report-form" dict "V" . "ID" "report-ask" "Label" .Def.FullName "Wrap" "" "Class" "btn2"}}{{with reportsNote .Crowd.LastHour}}<span class="small" data-reports="{{$.Def.Slug}}">{{.}}</span>{{end}}</div>{{end}}
 
-{{/* The board: what is down now, the worst first, or one sentence when
-     nothing is. Then the providers people look at most, at most twelve; the
-     directory has them all. A provider with a problem is a tile of the first
-     part only. */}}
+{{/* The board: one list of what is wrong now, the worst first, and under it
+     one line of what ended today and one of the long-running regional
+     events. Then the providers people look at most, at most twelve; the
+     directory has them all. A provider with a problem is in the list only. */}}
 {{define "home-board"}}
-<section id="board" class="stack lg">
-{{/* When nothing is down the first screen has just said so: this part then
-     holds only what happened earlier today. */}}
-{{if or .Down .Earlier}}<div class="stack">
-{{if .Down}}<div class="stack sm">
-<h2>What has a problem right now</h2>
-<p class="small">{{.DownLine}} · {{.From}} · refreshes every 30 seconds</p>
-</div>
-{{end}}{{if .Down}}<div id="down-now" class="tiles tight">
-{{range .Down}}{{template "tile-svc" .}}{{end}}
-</div>{{if .DownMore}}<a id="down-more" href="/tools" class="go">{{.DownMore}} more with a problem now →</a>{{end}}{{end}}
-{{if .Earlier}}<p id="earlier" class="line small"><span>Had an incident today:</span>{{range .Earlier}}<a href="{{.URL}}">{{.Name}} · {{.Ago}}</a>{{end}}</p>{{end}}
-</div>{{end}}
-{{if .Long}}<section id="regional" class="stack" aria-labelledby="regional-title">
-<div class="stack sm"><h3 id="regional-title">Long-running regional events</h3>
-<p class="small">{{.Note}}</p></div>
-<div class="rows lined regional">
-{{range .Long}}<a href="{{.URL}}" class="row"><span class="t"><b>{{.Service}}</b><span>{{.Title}}</span></span><span class="small">{{.Since}}</span></a>
-{{end}}</div></section>{{end}}
-{{if .Watched}}<div id="watched" class="stack">
+<section id="board" class="stack page">
+<section id="problems" class="stack" aria-labelledby="problems-title">
 <div class="stack sm">
-<h2>{{.Heading}}</h2>
+<h2 id="problems-title">Problems now</h2>
+<p class="small">{{if .Down}}{{.DownLine}} · {{.From}} · refreshes every 30 seconds.{{else}}{{.None}}{{end}}{{if or .Down .Still}} Times are as the provider posted them, unless a row says otherwise.{{end}}</p>
+</div>
+{{if .Down}}<ul id="down-now" class="rows lined">
+{{range .Down}}<li>{{template "row-now" .}}</li>
+{{end}}</ul>{{end}}
+{{if .Still}}<div class="stack sm">
+<h3>{{if .Down}}Other open incidents{{else}}Open incidents{{end}}</h3>
+<p class="small">An incident can still be open while the provider’s status shows no problem.</p>
+<ul id="still-open" class="rows lined">
+{{range .Still}}<li><a href="{{.URL}}" data-service="{{.Slug}}" class="row inc">{{if .D}}{{template "mark" dict "D" .D "Size" ""}}{{else}}<span></span>{{end}}
+<span class="t"><b>{{.Name}}</b><span>{{.Line.Title}}</span>{{if .Line.Posted}}<small>Posted as <span lang="{{.Line.Lang}}">{{.Line.Posted}}</span></small>{{end}}</span>
+<span class="end"><span class="pill plain">{{.State}}</span><span class="num">{{.Line.When}}{{with .Line.Label}} <span class="dur-src">{{.}}</span>{{end}}</span>{{with .Note}}<span>{{.}}</span>{{end}}</span></a></li>
+{{end}}</ul>
+{{if .StillMore}}<a id="still-more" href="/incidents" class="go">{{.StillMore}} more open →</a>{{end}}
+</div>{{end}}
+<div class="notes">
+{{if .Earlier}}<p id="earlier" class="line small"><span>{{.EarlierLabel}}</span>{{range .Earlier}}<a href="{{.URL}}">{{.Name}} · {{.Ago}}</a>{{end}}{{if .EarlierMore}}<a href="/incidents">and {{.EarlierMore}} more →</a>{{end}}</p>{{end}}
+{{if .Long}}<p id="regional" class="small">{{.LongLine}} <a href="/incidents#regional" class="tap">See&nbsp;{{if eq .Long 1}}it{{else}}them{{end}}&nbsp;→</a></p>{{end}}
+<p class="line">{{if .DownMore}}<a id="down-more" href="/tools" class="go">{{.DownMore}} more with a problem now →</a>{{end}}<a href="/incidents" class="go">All incidents →</a></p>
+</div>
+</section>
+{{if .Watched}}<section id="watched" class="stack" aria-labelledby="watched-title">
+<div class="stack sm">
+<h2 id="watched-title">{{.Heading}}</h2>
 <p class="small">{{.Rule}}{{if not .Down}} Refreshes every 30 seconds.{{end}}</p>
 </div>
 <div class="tiles tight">
 {{range .Watched}}{{template "tile-svc" .}}{{end}}
 </div>
-{{with .Cats}}<nav aria-label="Browse by category" class="tabs">
-{{range .}}<a href="{{.URL}}" class="tab">{{.Label}}</a>{{end}}
-</nav>{{end}}
 <a href="/tools" class="go">{{.AllLink}}</a>
-</div>{{end}}
+</section>{{end}}
 </section>
 {{end}}
+
+{{/* One provider with a problem: its status, and what its open incident is
+     called and when it began. It opens that incident, or the provider's page
+     while there is none yet. */}}
+{{define "row-now"}}{{$t := .Tile}}<a href="{{.URL}}" data-service="{{$t.V.Def.Slug}}" class="row inc">{{template "mark" dict "D" $t.V.Def "Size" ""}}
+<span class="t"><b>{{$t.Name}}</b>{{with .Line}}<span>{{.Title}}</span>{{with .Posted}}<small>Posted as <span lang="{{$.Line.Lang}}">{{.}}</span></small>{{end}}{{end}}</span>
+<span class="end"><span class="pill {{sk $t.Status}}">{{glyph $t.Status}}{{$t.Detail}}</span>{{with .Line}}<span class="num">{{.When}}{{with .Label}} <span class="dur-src">{{.}}</span>{{end}}</span>{{with $.Note}}<span>{{.}}</span>{{end}}{{end}}</span></a>{{end}}

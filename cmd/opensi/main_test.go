@@ -421,7 +421,7 @@ func TestTheSiteOverHTTP(t *testing.T) {
 			ct   string
 			has  string
 		}{
-			{"/", 200, "text/html", "Is ChatGPT, Claude or Cursor down?"},
+			{"/", 200, "text/html", "See which AI services are down"},
 			{"/status/openai", 200, "text/html", "<h1"},
 			{"/status/" + dashed, 200, "text/html", "<h1"},
 			{"/status/openai/" + model, 200, "text/html", "<h1"},
@@ -884,9 +884,7 @@ func TestTheSiteOverHTTP(t *testing.T) {
 		}
 
 		for path, want := range map[string]string{
-			// The fixture's results are sample data, which is no model call
-			// (I29): the hero does not say "Measured, not reported".
-			"/.well-known/alive": `"status":"UP"`, "/.well-known/health": `"status"`, "/": "Every status in one place.",
+			"/.well-known/alive": `"status":"UP"`, "/.well-known/health": `"status"`, "/": "services, read from their own status pages.",
 			"/tools": "Every Super Intelligence service", "/static/charts.js": "data-chart",
 		} {
 			if r := e.get(t, path); r.code != 200 || !strings.Contains(untied(r.body), want) {

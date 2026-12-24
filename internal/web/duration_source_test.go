@@ -91,7 +91,7 @@ func TestI36EveryIncidentListAndPageSayWhereTheDurationComesFrom(t *testing.T) {
 	w.Engine.LoadIncidents(append(list, posted, impact))
 	rebuild(w, now)
 
-	for _, path := range []string{"/incidents", "/", "/status/cursor", "/outages/cursor"} {
+	for _, path := range []string{"/incidents", "/status/cursor", "/outages/cursor"} {
 		body := fetch(t, w, path).body
 
 		row := incidentRowOf(body, posted.ID)

@@ -25,6 +25,9 @@ var (
 
 	// Names of others that carry "AI" as a word of their own; the names the
 	// status API lists are added to these.
+	// The few texts of ours that say it, word for word (wording.Allowed).
+	allowedTexts = []string{"See which AI services are down", "ask from your AI app", "Use with your AI", "AI services down? ChatGPT, Claude, Cursor"}
+
 	thirdPartyNames = []string{
 		"Azure OpenAI", "Vercel AI Gateway", "Cloudflare AI Gateway", "Together AI", "Mistral AI", "Fireworks AI", "Google AI Studio", "Workers AI",
 	}
@@ -66,7 +69,9 @@ func providerNames(t *testing.T) []string {
 // slips is every place a text breaks the wording rule, with the words around it.
 func slips(text string, names []string) []string {
 	text = unbroken(text)
-	for _, n := range names {
+
+	// Whole texts first: a name taken out of one would leave the rest.
+	for _, n := range append(append([]string(nil), allowedTexts...), names...) {
 		text = strings.ReplaceAll(text, n, " ")
 	}
 
@@ -158,11 +163,10 @@ func wordingSweep(t *testing.T, p *tab, vp string, paths []string, names []strin
 	return named
 }
 
-// TestHomeHeroIntroducesTheTerm: the hero is the owner's two parts, word
-// for word, at desktop and at phone width: the question with three names and
-// one paragraph. It says the term once and never "AI" or "SI"; the footer
-// says what OpenSI stands for; the headline keeps to two lines and the
-// accent line; the tab title says "Super Intelligence" once and names OpenSI.
+// TestHomeHeroIntroducesTheTerm: the first screen is the owner's headline
+// and line, word for word, at desktop and at phone width. Only those words
+// say "AI"; the footer says what OpenSI stands for; the tab title names
+// OpenSI.
 func TestHomeHeroIntroducesTheTerm(t *testing.T) {
 	need(t)
 
@@ -170,24 +174,19 @@ func TestHomeHeroIntroducesTheTerm(t *testing.T) {
 		p := open(t, opts...)
 		where := "/ hero at " + name
 
-		p.see(where, p.goTo("/"), 200, "Is ChatGPT, Claude or Cursor down?")
+		p.see(where, p.goTo("/"), 200, "See which AI services are down")
 
 		for sel, want := range map[string]string{
-			// The smoke server runs the shipped cost.yaml, whose budget has no
-			// room for the simulated model calls, so it makes none and says so:
-			// the line that is true of it, and the one sentence of what it does.
-			"section.hero h1":          "Is ChatGPT, Claude or Cursor down?\nEvery status in one place.",
-			"section.hero .hero-intro": "See in one look which Super Intelligence providers you use have a problem, and what it is. Today we read 196 providers’ official status pages and count user reports. For 18 providers we also check every 60 s that the API server answers. We don\u2019t run model calls yet.",
+			// The owner's words; the number is the status pages read.
+			"section.hero h1":         "See which AI services are down",
+			"section.hero .hero-line": "196 services, read from their own status pages. Get a message when one breaks, or ask from your AI app.",
 		} {
 			if got := unbroken(p.text(sel)); got != want {
 				failf(t, "%s: %s reads %q, want %q", where, sel, got, want)
 			}
 		}
 
-		hero := p.text("section.hero h1") + "\n" + p.text("section.hero .hero-intro")
-		if n := strings.Count(unbroken(hero), "Super Intelligence"); n != 1 || p.has("section.hero .hero-line") {
-			failf(t, "%s: the hero says the term %d times, want once, in one paragraph: %q", where, n, firstLine(hero))
-		}
+		hero := p.text("section.hero h1") + "\n" + p.text("section.hero .hero-line")
 
 		if foot := unbroken(p.text("footer")); !strings.Contains(foot, "OpenSI stands for Open Super Intelligence.") {
 			failf(t, "%s: the footer does not say what OpenSI stands for: %q", where, firstLine(foot))
@@ -212,10 +211,9 @@ func TestHomeHeroIntroducesTheTerm(t *testing.T) {
 			failf(t, "%s: the title says %q", where, s)
 		}
 
-		// The headline is the question and the accent line. At 1280 the
-		// question takes at most two lines; at 390 at most three.
+		// The headline takes at most three lines at 1280 and at 390.
 		lines := p.num(`(function(){ var h = document.querySelector("section.hero h1"); return Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)); })()`)
-		if limit := map[string]float64{"1280px": 3, "390px": 4}[name]; lines > limit {
+		if limit := map[string]float64{"1280px": 3, "390px": 3}[name]; lines > limit {
 			failf(t, "%s: the headline takes %v lines, want at most %v", where, lines, limit)
 		}
 

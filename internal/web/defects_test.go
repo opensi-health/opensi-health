@@ -225,11 +225,11 @@ func TestBadgeSnippetShownIsTheSnippetCopied(t *testing.T) {
 		t.Fatalf("%d pages with a snippet and %d coming soon were checked: the test proves nothing", shown, soon)
 	}
 
-	home := do(t, w.home, in{}).body
-	if m := regexp.MustCompile(`/badge/([a-z0-9-]+)\.svg`).FindStringSubmatch(home); m != nil {
-		check("/", home, "Super Intelligence status", m[1])
+	docs := do(t, w.static_("docs_api"), in{}).body
+	if m := regexp.MustCompile(`/badge/([a-z0-9-]+)\.svg`).FindStringSubmatch(docs); m != nil {
+		check("/docs/api", docs, "Super Intelligence status", m[1])
 	} else {
-		t.Fatalf("the home page has no badge snippet")
+		t.Fatalf("the API page has no badge snippet")
 	}
 }
 

@@ -236,10 +236,10 @@ func TestFeedBadgeAndWidgetSayTheTermInFull(t *testing.T) {
 	slug := map[string]string{"slug": "openai"}
 
 	for name, body := range map[string]string{
-		"/rss/incidents.xml":       do(t, w.rss, in{}).body,
-		"/badge/openai.svg":        do(t, w.badge, in{path: slug}).body,
-		"/embed/openai":            do(t, w.embed, in{path: slug}).body,
-		"the home page's markdown": meta(do(t, w.home, in{}).body, `data-copy="([^"]*)"`),
+		"/rss/incidents.xml":      do(t, w.rss, in{}).body,
+		"/badge/openai.svg":       do(t, w.badge, in{path: slug}).body,
+		"/embed/openai":           do(t, w.embed, in{path: slug}).body,
+		"the API page's markdown": meta(do(t, w.static_("docs_api"), in{}).body, `data-copy="([^"]*)"`),
 	} {
 		if strings.TrimSpace(body) == "" {
 			t.Errorf("%s: nothing to read", name)
@@ -401,18 +401,15 @@ func heroPart(body, class string) []string {
 	return lines
 }
 
-// (d) The home hero is the owner's two parts, word for word: the question
-// with three names, and one paragraph. What OpenSI stands for is said in the
-// footer. The words people search by are in the description and the
+// (d) The home hero is the owner's headline, word for word. What OpenSI
+// stands for is said in the footer. The words people search by are in the description and the
 // site-level structured data, and nowhere a visitor reads.
 func TestTheHomeHeroSaysTheTermInFull(t *testing.T) {
 	w, _ := callingSite(t)
 	body := do(t, w.home, in{}).body
 
 	for class, want := range map[string][]string{
-		"hero-title": {"Is ChatGPT, Claude or Cursor down?", "Measured, not reported."},
-		// What it does is the one sentence every page says (I18).
-		"hero-intro": {"See in one look which Super Intelligence providers you use have a problem, and what it is. " + w.whatWeDo(w.Engine.Snapshot().Public())},
+		"hero-title": {heroHeadline},
 	} {
 		if got := heroPart(body, class); strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Errorf("the hero's %s reads %q, want %q", class, got, want)
@@ -420,15 +417,12 @@ func TestTheHomeHeroSaysTheTermInFull(t *testing.T) {
 	}
 
 	hero := meta(body, `(?s)<section class="hero\b[^>]*>(.*?)<ul class="hero-chips`)
-	if got := heroPart(body, "hero-line"); got != nil {
-		t.Errorf("the hero still has its second line: %q", got)
-	}
-
 	if foot := untied(visible(body[strings.Index(body, "<footer"):])); !strings.Contains(foot, "OpenSI stands for Open Super Intelligence.") {
 		t.Errorf("the footer does not name Open Super Intelligence: %q", foot)
 	}
 
-	if s := wording.Slips(visible(hero)); len(s) > 0 {
+	// The names in the search list are the providers' own.
+	if s := wording.Slips(visible(hero), thirdParty(w)...); len(s) > 0 {
 		t.Errorf("the hero says %q", s)
 	}
 

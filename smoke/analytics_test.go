@@ -458,20 +458,22 @@ func TestAnalyticsOn(t *testing.T) {
 	fine("/ signed out")
 
 	// --- a copy click: the button's own event, and the copy itself ------------
+	p.see("/docs/api", p.goTo("/docs/api"), 200, "")
+
 	name := p.str(`document.querySelector("button[data-copy]").getAttribute("data-event")`)
 	if name == "" {
-		fatalf(t, "/: the copy button names no event")
+		fatalf(t, "/docs/api: the copy button names no event")
 	}
 
-	p.click("/", "button[data-copy]")
+	p.click("/docs/api", "button[data-copy]")
 
 	click := c.event(t, "the copy click ("+name+")", func(e browserEvent) bool { return e.Event == name })
-	if click.Properties["path"] != "/" || click.ID != "" {
-		failf(t, "/: the copy click is %+v, want path / and no identity", click)
+	if click.Properties["path"] != "/docs/api" || click.ID != "" {
+		failf(t, "/docs/api: the copy click is %+v, want path /docs/api and no identity", click)
 	}
 
 	// Both listeners are on the same click: analytics must not cost the copy.
-	p.until("/: the button shows its done state", `document.querySelector("button[data-copy]").textContent.trim() !== "" && document.querySelector("button[data-copy]").textContent.trim() === (document.querySelector("button[data-copy]").getAttribute("data-done") || "Copied")`)
+	p.until("/docs/api: the button shows its done state", `document.querySelector("button[data-copy]").textContent.trim() !== "" && document.querySelector("button[data-copy]").textContent.trim() === (document.querySelector("button[data-copy]").getAttribute("data-done") || "Copied")`)
 
 	if got, err := eval[string](p, `navigator.clipboard.readText()`); err != nil || got != p.str(`document.querySelector("button[data-copy]").getAttribute("data-copy")`) {
 		failf(t, "/: the clipboard holds %q (%v), not the snippet", got, err)

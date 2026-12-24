@@ -33,73 +33,71 @@ const (
 	howEndpoint            // the provider's API answers; no model call is judged
 )
 
-// claim is what the hero says the site does.
-type claim struct{ Line, Intro string }
+// The words of the first screen, in one place. They are the only texts of
+// the site, besides the title, that say "AI" to a visitor (the owner's
+// decision, 2026-12-24): wording.Allowed names them.
+const (
+	heroHeadline = "See which AI services are down"
+	heroAsk      = "ask from your AI app"
+	useWithAI    = "Use with your AI"
 
-// heroClaim is the hero's second line and its paragraph. "Measured, not
-// reported" is said only while it is true of the providers on the page: at
-// least half of the APIs and gateways with a status are called by us. An
-// instance that knows most of them through their own status pages says so,
-// and changes its line by itself the day it holds the keys. The paragraph
-// says what this instance does in the one sentence that todayLine builds.
-// A provider counts as called only as callers counts it (I29), so the line
-// never says "Measured" beside a sentence that says no model calls run.
-func heroClaim(s *engine.Snapshot, cost *config.Cost, today string) claim {
-	known, called := 0, 0
-	calls := callers(s, cost)
+	// shareClaim is on the share image of a site with nothing read yet.
+	shareClaim = "Every status in one place."
+)
+
+// heroLine is the one line under the headline: what the site does. The
+// number is the services whose official status page we have a reading of now:
+// one that could not be read is not in it, nor one whose page gives no
+// status. The message is named only while alerts are sent.
+func heroLine(s *engine.Snapshot, alerts bool) string {
+	line, read := "", 0
 
 	for _, v := range s.Services {
-		if v.Def.Category != catalog.CatLLM && v.Def.Category != catalog.CatGateway {
-			continue
-		}
-
-		if v.Status == status.NoData {
-			continue
-		}
-
-		known++
-
-		if calls[v] {
-			called++
+		if v.Def.Official != nil && !v.Def.Official.NoEnds && v.HasO && v.Official != status.NoData {
+			read++
 		}
 	}
 
-	if known > 0 && called*2 >= known {
-		return claim{Line: "Measured, not reported.", Intro: heroIs + " " + today}
+	switch read {
+	case 0:
+	case 1:
+		line = "1 service, read from its own status page. "
+	default:
+		line = Num(read) + " services, read from their own status pages. "
 	}
 
-	return claim{Line: "Every status in one place.", Intro: heroIs + " " + today}
+	if alerts {
+		return line + "Get a message when one breaks, or " + heroAsk + "."
+	}
+
+	return line + "Look here, or " + heroAsk + "."
 }
 
-// heroIs opens the hero's one paragraph: what a visitor gets here. It is the only
-// place in the hero that says "Super Intelligence".
-const heroIs = "See in one look which Super Intelligence providers you use have a problem, and what it is."
-
-// heroFallback is the headline of a catalog without one of heroProducts.
-const heroFallback = "Is your Super Intelligence provider down?"
-
-// heroProducts are the three products the headline names: the ones a
-// first-time visitor knows, in the order people ask about them. A slug here
-// may be a service's or a named alias's (ChatGPT is a name of OpenAI).
-var heroProducts = []string{"chatgpt", "claude", "cursor"}
-
-// heroQuestion is the headline: "Is ChatGPT, Claude or Cursor down?". asked
-// gives the name people ask about a slug by (Catalog.Asked). A catalog that
-// lacks one of the three keeps the general question, which names nobody.
-func heroQuestion(asked func(slug string) string) string {
+// heroTitle is the page's title: what the headline says, as the question
+// people type, with the three names they ask about. A catalog that lacks one
+// of the three names nobody.
+func heroTitle(asked func(slug string) string) string {
 	names := make([]string, 0, len(heroProducts))
 
 	for _, slug := range heroProducts {
 		name := asked(slug)
 		if name == "" {
-			return heroFallback
+			return heroHeadline
 		}
 
 		names = append(names, name)
 	}
 
-	return "Is " + joinOr(names) + " down?"
+	return "AI services down? " + strings.Join(names, ", ")
 }
+
+// whatHere is what a visitor gets on the home page. /about says it.
+const whatHere = "See in one look which Super Intelligence providers you use have a problem, and what it is."
+
+// heroProducts are the three products the first screen and the title name: the ones a
+// first-time visitor knows, in the order people ask about them. A slug here
+// may be a service's or a named alias's (ChatGPT is a name of OpenAI).
+var heroProducts = []string{"chatgpt", "claude", "cursor"}
 
 // measuredHow is the signal of ours that a service stands on right now:
 // tags, source lines, figures and reports all ask here.
@@ -645,7 +643,7 @@ func checksNow(s *engine.Snapshot, cost *config.Cost, region string) string {
 func calledCount(s *engine.Snapshot, cost *config.Cost) int { return len(callers(s, cost)) }
 
 // todayLine is the one sentence that says what this instance does today. The
-// home page's hero, its first question, /tools, /methodology, /about and
+// first question of /methodology, that page's text, /tools, /about and
 // /llms.txt all say it, and none of them says it any other way:
 //
 //	Today we read N providers’ official status pages and count user reports. For
@@ -661,27 +659,7 @@ func calledCount(s *engine.Snapshot, cost *config.Cost) int { return len(callers
 func todayLine(s *engine.Snapshot, cost *config.Cost) string {
 	p, crowd := cost.Active(), cost.Flags.Crowd
 	calls := callers(s, cost)
-	official := 0
-
-	var reached, called []string
-
-	for _, v := range s.Services {
-		// Counted by provider, as the pages show them: two providers that
-		// read parts of one page (Cloudflare's) are two. A page that gives no
-		// status is left out, as its provider is from the count of providers
-		// beside this line.
-		if v.Def.Official != nil && !v.Def.Official.NoEnds && !unmonitored(v) {
-			official++
-		}
-
-		if v.Reached {
-			reached = append(reached, v.Def.Name)
-		}
-
-		if calls[v] {
-			called = append(called, v.Def.Name)
-		}
-	}
+	official, reached, called := signalsOf(s, calls)
 
 	var b strings.Builder
 
@@ -704,15 +682,44 @@ func todayLine(s *engine.Snapshot, cost *config.Cost) string {
 	if len(called) == 0 {
 		b.WriteString(" We don’t run model calls yet.")
 	} else {
-		what := "the models of " + namedOrCounted(called)
-		if one := calledModels(s, calls); len(one) == 1 {
-			what = one[0]
-		}
-
-		b.WriteString(" We call " + what + " " + callsEvery(asCalled(s, p)) + ".")
+		b.WriteString(" We call " + calledWhat(s, calls, called) + " " + callsEvery(asCalled(s, p)) + ".")
 	}
 
 	return b.String()
+}
+
+// signalsOf counts what a status on this site can rest on: the providers whose
+// official status page is read, and the names of those whose API server we
+// check and whose models we call.
+func signalsOf(s *engine.Snapshot, calls map[*engine.Service]bool) (official int, reached, called []string) {
+	for _, v := range s.Services {
+		// Counted by provider, as the pages show them: two providers that
+		// read parts of one page (Cloudflare's) are two. A page that gives no
+		// status is left out, as its provider is from the count of providers
+		// beside this line.
+		if v.Def.Official != nil && !v.Def.Official.NoEnds && !unmonitored(v) {
+			official++
+		}
+
+		if v.Reached {
+			reached = append(reached, v.Def.Name)
+		}
+
+		if calls[v] {
+			called = append(called, v.Def.Name)
+		}
+	}
+
+	return official, reached, called
+}
+
+// calledWhat names what we call: the one model, or the models of the called.
+func calledWhat(s *engine.Snapshot, calls map[*engine.Service]bool, called []string) string {
+	if one := calledModels(s, calls); len(one) == 1 {
+		return one[0]
+	}
+
+	return "the models of " + namedOrCounted(called)
 }
 
 // calledModels names each model that the called providers really call, once
@@ -935,19 +942,29 @@ func joinOr(xs []string) string {
 	return strings.Join(xs[:len(xs)-1], ", ") + " or " + xs[len(xs)-1]
 }
 
-// homeFAQ is the questions under the home page. The first answer says what this
-// instance does today, so it never claims a call that does not run. The drift
-// answer states the threshold the drift runner uses.
-func homeFAQ(s *engine.Snapshot, cost *config.Cost, today string) []QA {
+// commonQuestions is what people ask most, under the page that answers it at
+// length. The first answer says what this instance does today, so it never
+// claims a call that does not run. The drift answer states the threshold the
+// drift runner uses, and is there only once drift is on show (driftReady).
+func commonQuestions(s *engine.Snapshot, cost *config.Cost, today string) map[string][]QA {
 	how := today
 	if calledCount(s, cost) > 0 {
 		how += " Each call is a tiny real request on a schedule: we measure whether the model answers, how fast the first word arrives, and whether the answer is correct."
 	}
 
-	return []QA{
+	method := []QA{
 		{"How do you know a provider is down?", how + " We also count how many people report problems, and we always tell you which signal a status comes from."},
-		{"Is OpenSI Health affiliated with any provider?", "No. We are independent. Where we make our own calls the numbers are ours; where we cannot, we show the provider’s own status page and say so."},
-		{"What is quality drift?", fmt.Sprintf("Models sometimes change without notice. We run the same %d graded tasks on a schedule and flag a model whose score moves %s points or more from the average of its earlier runs.", len(drift.EvalSet), strconv.FormatFloat(drift.Threshold, 'f', -1, 64))},
+	}
+
+	if driftReady(s) {
+		method = append(method, QA{"What is quality drift?", fmt.Sprintf("Models sometimes change without notice. We run the same %d graded tasks on a schedule and flag a model whose score moves %s points or more from the average of its earlier runs.", len(drift.EvalSet), strconv.FormatFloat(drift.Threshold, 'f', -1, 64))})
+	}
+
+	return map[string][]QA{
+		"methodology": method,
+		"about": {
+			{"Is OpenSI Health affiliated with any provider?", "No. We are independent. Where we make our own calls the numbers are ours; where we cannot, we show the provider’s own status page and say so."},
+		},
 	}
 }
 

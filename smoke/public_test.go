@@ -102,7 +102,7 @@ func TestPublicPagesLoad(t *testing.T) {
 	p := open(t)
 
 	pages := []struct{ path, heading string }{
-		{"/", "Is ChatGPT, Claude or Cursor down?"},
+		{"/", "See which AI services are down"},
 		{"/status/" + s.slug, ""},
 		{"/status/" + s.slug + "/" + s.model, ""},
 		{"/is-" + s.slug + "-down", "down right now?"},
@@ -414,7 +414,7 @@ func TestNotFoundIsAStyledPage(t *testing.T) {
 
 	// The two links on the 404 page work.
 	p.goTo("/status/no-such-service")
-	p.see("404 page: Live status", p.clickThrough("404 page: Live status", `main a[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
+	p.see("404 page: Live status", p.clickThrough("404 page: Live status", `main a[href="/"]`), 200, "See which AI services are down")
 	p.goTo("/status/no-such-service")
 	p.see("404 page: All Super Intelligence services", p.clickThrough("404 page: All Super Intelligence services", `main a[href="/tools"]`), 200, "Every Super Intelligence service")
 	p.clean("404 page links", "HTTP 404")

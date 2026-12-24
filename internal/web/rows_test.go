@@ -71,8 +71,8 @@ func TestI22AnIncidentRowSaysWhatWhenHowLongAndHowBad(t *testing.T) {
 	}
 }
 
-// Every list of incidents renders its rows that way: the incident list, the
-// home page's latest incidents and a service's own list.
+// Every list of incidents renders its rows that way: the incident list
+// and a service's own list. A row of the home page is TestARowOfProblemsNow.
 func TestI22EveryIncidentListShowsTitleStartAndDuration(t *testing.T) {
 	w, _ := site(t)
 
@@ -80,7 +80,6 @@ func TestI22EveryIncidentListShowsTitleStartAndDuration(t *testing.T) {
 
 	for name, body := range map[string]string{
 		"/incidents":        do(t, w.incidents, in{}).body,
-		"/":                 do(t, w.home, in{}).body,
 		"/status/anthropic": do(t, w.status, in{path: map[string]string{"slug": "anthropic"}}).body,
 	} {
 		text := html.UnescapeString(body)

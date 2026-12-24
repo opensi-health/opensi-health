@@ -143,7 +143,7 @@ func TestMethodologyStatesTheActiveProfileAndTheRulesInForce(t *testing.T) {
 	}
 }
 
-// The line under the hero says what is checked how often on the active
+// The methodology says what is checked how often on the active
 // profile: only the reachability check runs every minute.
 func TestHomeSaysWhatIsCheckedHowOften(t *testing.T) {
 	for _, profile := range []string{"lean", "full"} {
@@ -152,16 +152,16 @@ func TestHomeSaysWhatIsCheckedHowOften(t *testing.T) {
 		b.Cost.Cost.Profile = profile
 		p := b.Cost.Active()
 
-		text := squeeze(do(t, w.home, in{}).body)
+		text := squeeze(do(t, w.static_("methodology"), in{}).body)
 		want := Cadence(p) + " from one region (" + incident.RegionName(w.Region) + ")"
 
 		if !strings.Contains(text, want) {
-			t.Errorf("%s: the home page does not say %q", profile, want)
+			t.Errorf("%s: the methodology does not say %q", profile, want)
 		}
 
 		// No status stands on a website check, so the line does not name it.
-		if strings.Contains(text, "website checks") {
-			t.Errorf("%s: the home page names website checks among the checks a status stands on", profile)
+		if strings.Contains(checksNow(w.Engine.Snapshot().Public(), b.Cost, w.Region), "website checks") {
+			t.Errorf("%s: the line names website checks among the checks a status stands on", profile)
 		}
 
 		if !strings.Contains(want, Every(p.Liveness.D())) || !strings.Contains(want, Span(p.Flagship.D())) {
@@ -547,45 +547,25 @@ func TestAnIncidentFromTheOfficialPageClaimsNoMeasurement(t *testing.T) {
 	}
 }
 
-// The home page and the drift answer state the task count and the threshold
+// The drift page and the drift answer state the task count and the threshold
 // the drift runner uses.
 func TestDriftCopyStatesTheRunnersNumbers(t *testing.T) {
 	w, now := site(t)
 	matureDrift(t, w, now)
-	home := do(t, w.home, in{}).body
-	text := squeeze(home)
 
 	tasks := fmt.Sprintf("the same %d graded tasks", len(drift.EvalSet))
 	moves := fmt.Sprintf("%g points or more", drift.Threshold)
 
-	for _, want := range []string{tasks, moves} {
-		if !strings.Contains(text, want) {
-			t.Errorf("the home page does not say %q", want)
-		}
+	for path, body := range map[string]string{"/drift": do(t, w.drift, in{}).body, "/methodology": do(t, w.static_("methodology"), in{}).body} {
+		text := squeeze(body)
+		mustHave(t, path, text, tasks, moves)
+		mustLack(t, path, text, "answer style", "answers change shape", "before your users do")
 	}
 
-	// The drift block claims none of these. "Know before your users do" is
-	// the hero's line about alerts now, so the block is what is read here.
-	block := squeeze(section(home, `<section id="drift"`))
-	if !strings.Contains(block, tasks) {
-		t.Fatalf("the home page has no drift block that says %q", tasks)
-	}
-
-	for _, never := range []string{"answer style", "answers change shape", "before your users do"} {
-		if strings.Contains(block, never) {
-			t.Errorf("the drift block still says %q", never)
-		}
-	}
-
-	for _, never := range []string{"answer style", "answers change shape"} {
-		if strings.Contains(text, never) {
-			t.Errorf("the home page still says %q", never)
-		}
-	}
-
-	if got := squeeze(do(t, w.drift, in{}).body); !strings.Contains(got, tasks) {
-		t.Errorf("/drift does not say %q", tasks)
-	}
+	// The home page leads to it from its menu, and claims nothing of it.
+	home := do(t, w.home, in{}).body
+	mustHave(t, "home", home, `href="/drift"`)
+	mustLack(t, "home", squeeze(home), "graded tasks", "answer style", "answers change shape")
 }
 
 // Pages that state a count of failed checks state the cap the engine keeps.

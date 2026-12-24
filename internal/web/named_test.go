@@ -15,7 +15,7 @@ var (
 	canonicalLink = regexp.MustCompile(`<link rel="canonical" href="([^"]*)"`)
 	h1Text        = regexp.MustCompile(`(?s)<h1[^>]*>(.*?)</h1>`)
 	answerText    = regexp.MustCompile(`(?s)<p class="answer[^>]*>(.*?)</p>`)
-	quickChip     = regexp.MustCompile(`<a href="/is-([a-z0-9-]+)-down" class="tab">([^<]*)</a>`)
+	quickChip     = regexp.MustCompile(`<a href="/is-([a-z0-9-]+)-down"(?: class="tab")?>([^<]*)</a>`)
 )
 
 // namedOf is every named alias of the fixture's catalog whose service has a
@@ -234,19 +234,19 @@ func TestHeroAndPopularChecksUseTheNamesPeopleSearch(t *testing.T) {
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
-	if got := heroQuestion(s.Catalog().Asked); got != "Is ChatGPT, Claude or Cursor down?" {
-		t.Errorf("the headline is %q", got)
+	if got := heroTitle(s.Catalog().Asked); got != "AI services down? ChatGPT, Claude, Cursor" {
+		t.Errorf("the title asks %q", got)
 	}
 
 	// A catalog without one of the three names nobody.
-	if got := heroQuestion(func(string) string { return "" }); got != heroFallback {
+	if got := heroTitle(func(string) string { return "" }); got != heroHeadline {
 		t.Errorf("with no names the headline is %q", got)
 	}
 
 	home := do(t, w.home, in{}).body
-	mustHave(t, "home", home, "Is ChatGPT, Claude or Cursor down?")
+	mustHave(t, "home", home, "See which AI services are down")
 
-	chips := quickChip.FindAllStringSubmatch(section(home, `id="quick"`), -1)
+	chips := quickChip.FindAllStringSubmatch(home[strings.Index(home, `aria-label="Footer, popular checks"`):], -1)
 	if len(chips) != 5 {
 		t.Fatalf("the home page has %d popular checks, want 5: %v", len(chips), chips)
 	}

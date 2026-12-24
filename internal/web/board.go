@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,7 +43,14 @@ const (
 const watchedMax = 12
 
 // downMax is how many services with a problem the board shows.
-const downMax = 12
+const downMax = 8
+
+// earlierMax is how many providers the line of ended incidents names. The
+// incident list has them all.
+const earlierMax = 5
+
+// stillMax is how many further open incidents the board lists.
+const stillMax = 5
 
 // earlierSpan is how long after its end an incident is still named on the
 // board.
@@ -120,24 +128,75 @@ func interestScore(v *engine.Service, incs []*incident.Incident, now time.Time, 
 // homeBoard is the board of the home page: what is down now, what had an
 // incident today, and the providers people look at most.
 type homeBoard struct {
-	All     int       // every provider with a status: what the hero counts
-	Down    []tile    // with a problem now, the worst first, at most downMax
-	DownAll int       // how many have a problem now, shown or not
-	Earlier []earlier // an incident that ended in the last 24 hours
-	Watched []tile    // the rest, by interest, at most watchedMax
-	Counted bool      // an open or a search stands behind the order
-	Cats    []Tab     // each category with a status to show, with its count
-	// Long is the open long-running regional events, and Note the rule said
-	// over them. They are in neither Down nor any count of problems.
-	Long []LongEvent
-	Note string
+	All        int       // every provider with a status: what the hero counts
+	Down       []downRow // with a problem now, the worst first, at most downMax
+	DownAll    int       // how many have a problem now, shown or not
+	Still      []openRow // the open incidents that Down does not name, at most stillMax
+	StillAll   int       // how many those are, shown or not
+	Earlier    []earlier // recovering, or ended in the last 24 hours, at most earlierMax
+	EarlierAll int       // how many those are, shown or not
+	Watched    []tile    // the rest, by interest, at most watchedMax
+	Counted    bool      // an open or a search stands behind the order
+	// Long is how many long-running regional events are open. They are in
+	// neither Down nor any count of problems.
+	Long int
 	// Checks says that a status here also comes from checks of ours, and
 	// Unread names the status pages we could not read, or is empty.
 	Checks bool
 	Unread string
+	// Late is set while our own checks are: what is read is then old.
+	Late bool
 }
 
-// earlier is one provider on the "Had an incident today" line.
+// downRow is one row of "Problems now": a provider, and its open incident
+// where there is one. A status can be bad for a few minutes before an
+// incident opens; the row then says no more than the status.
+type downRow struct {
+	Tile tile
+	URL  string
+	Line *IncidentLine
+	// Note is what the row says of its incident that the list has not said
+	// for all of them, or "".
+	Note string
+}
+
+// openRow is an open incident that the list of problems does not name.
+type openRow struct {
+	D          *catalog.Service // nil when it is not on the site any more
+	Name, URL  string
+	Line       IncidentLine
+	Note, Slug string
+	State      string // "Incident open" or "Recovering"
+}
+
+// rowNote is what a row of "Problems now" adds: that the product is not
+// known (I26), or that the times are not as the provider posted them.
+func rowNote(inc *incident.Incident, l *IncidentLine) string {
+	var notes []string
+
+	if inc.Detail.ByPage {
+		notes = append(notes, byPageNote)
+	}
+
+	if n := notPosted(inc); n != "" && l.Label == "" {
+		notes = append(notes, n)
+	}
+
+	return strings.Join(notes, " · ")
+}
+
+func downRowOf(t tile, now time.Time) downRow {
+	if inc := t.V.Open; inc != nil {
+		l := RowLine(inc, now)
+
+		return downRow{Tile: t, URL: incidentPath(inc), Line: &l, Note: rowNote(inc, &l)}
+	}
+
+	return downRow{Tile: t, URL: "/status/" + t.V.Def.Slug}
+}
+
+// earlier is one provider on the line of incidents that are over, or that
+// are open with no problem at the last reading ("recovering").
 type earlier struct {
 	Name, Ago, URL string
 	at             time.Time
@@ -155,15 +214,15 @@ func boardFor(s *engine.Snapshot, now time.Time, week func(service uint32) engin
 		checks = checks || t.V.Measured != status.NoData
 	}
 
-	b := homeBoard{Checks: checks, Unread: unreadLine(s), All: len(tiles), Long: longEvents(s), Note: longRule}
+	b := homeBoard{Late: s.MonitoringDegraded, Checks: checks, Unread: unreadLine(s), All: len(tiles), Long: len(longEvents(s))}
 
-	var rest []tile
+	var down, rest []tile
 
 	scores := map[string]int{}
 
 	for _, t := range tiles {
 		if t.Status.Bad() {
-			b.Down = append(b.Down, t)
+			down = append(down, t)
 
 			continue
 		}
@@ -175,28 +234,23 @@ func boardFor(s *engine.Snapshot, now time.Time, week func(service uint32) engin
 		rest = append(rest, t)
 	}
 
-	sort.SliceStable(b.Down, func(i, j int) bool { return b.Down[i].Status > b.Down[j].Status })
+	sort.SliceStable(down, func(i, j int) bool { return down[i].Status > down[j].Status })
 
 	// A bad day for many at once must not push the page down: the worst
 	// are shown, and the directory, trouble first, has the rest.
-	b.DownAll = len(b.Down)
-	if len(b.Down) > downMax {
-		b.Down = b.Down[:downMax]
+	b.DownAll = len(down)
+	for _, t := range down[:min(len(down), downMax)] {
+		b.Down = append(b.Down, downRowOf(t, now))
 	}
+
 	sort.SliceStable(rest, func(i, j int) bool { return scores[rest[i].V.Def.Slug] > scores[rest[j].V.Def.Slug] })
 
+	b.Still = stillOpenOf(s, tiles, now)
+	b.StillAll = len(b.Still)
+	b.Still = b.Still[:min(len(b.Still), stillMax)]
 	b.Earlier = earlierOf(s.Incidents, rest, now)
-
-	inCat := map[catalog.Category]int{}
-	for _, t := range tiles {
-		inCat[t.V.Def.Category]++
-	}
-
-	for _, c := range catalog.Categories {
-		if n := inCat[c]; n > 0 {
-			b.Cats = append(b.Cats, Tab{Label: c.Plural() + " · " + strconv.Itoa(n), URL: "/tools/" + string(c)})
-		}
-	}
+	b.EarlierAll = len(b.Earlier)
+	b.Earlier = b.Earlier[:min(len(b.Earlier), earlierMax)]
 
 	if len(rest) > watchedMax {
 		rest = rest[:watchedMax]
@@ -207,17 +261,22 @@ func boardFor(s *engine.Snapshot, now time.Time, week func(service uint32) engin
 	return b
 }
 
-// earlierOf names each provider of rest whose latest incident ended in the
-// last 24 hours, the latest first. A provider with an incident still open is
-// left out: that one has not ended.
+// earlierOf names each provider of rest whose incident is recovering, once
+// for each such incident, and
+// then each whose latest one ended in the last 24 hours, the latest first. A
+// provider with an incident still open and not recovering is left out: that
+// one has not ended.
 func earlierOf(incs []*incident.Incident, rest []tile, now time.Time) []earlier {
 	last := map[uint32]*incident.Incident{}
-	open := map[uint32]bool{}
+	open := map[uint32]*incident.Incident{}
 
 	for _, inc := range incs {
 		switch {
 		case inc.Open():
-			open[inc.ServiceID] = true
+			// One that is not recovering decides for the provider.
+			if o := open[inc.ServiceID]; o == nil || o.Recovering() {
+				open[inc.ServiceID] = inc
+			}
 		case inc.ResolvedAt.After(now) || now.Sub(inc.ResolvedAt) > earlierSpan:
 		case last[inc.ServiceID] == nil || inc.ResolvedAt.After(last[inc.ServiceID].ResolvedAt):
 			last[inc.ServiceID] = inc
@@ -227,8 +286,15 @@ func earlierOf(incs []*incident.Incident, rest []tile, now time.Time) []earlier 
 	var out []earlier
 
 	for _, t := range rest {
-		if inc := last[t.V.Def.ID]; inc != nil && !open[t.V.Def.ID] {
-			out = append(out, earlier{Name: t.Name, Ago: Ago(inc.ResolvedAt, now), URL: fmt.Sprintf("/incidents/%d", inc.ID), at: inc.ResolvedAt})
+		o, inc := open[t.V.Def.ID], last[t.V.Def.ID]
+
+		switch {
+		case o != nil && o.Recovering():
+			for _, r := range recoveringOf(incs, t.V.Def.ID) {
+				out = append(out, earlier{Name: t.Name, Ago: recoveringNow, URL: incidentPath(r), at: now})
+			}
+		case o == nil && inc != nil:
+			out = append(out, earlier{Name: t.Name, Ago: Ago(inc.ResolvedAt, now), URL: incidentPath(inc), at: inc.ResolvedAt})
 		}
 	}
 
@@ -237,20 +303,122 @@ func earlierOf(incs []*incident.Incident, rest []tile, now time.Time) []earlier 
 	return out
 }
 
-// Sentence is what the board says in place of tiles when nothing is down.
-// The number is the hero's.
-func (b homeBoard) Sentence() string {
-	wide := ""
-	if len(b.Long) > 0 {
-		wide = "wide "
+// stillOpenOf is each open incident that no other part of the board names, in
+// the order of the incident lists: one of a provider that shows no problem
+// now or has no status, a second one of a provider in Down, and one of
+// another product on a provider's page. Without it the page would say "None"
+// beside an incident the list calls ongoing. A long-running event is counted
+// on a line of its own, and Earlier has the recovering ones it can place.
+func stillOpenOf(s *engine.Snapshot, tiles []tile, now time.Time) []openRow {
+	named := map[uint64]bool{}
+
+	for _, t := range tiles {
+		if t.Status.Bad() {
+			if t.V.Open != nil {
+				named[t.V.Open.ID] = true
+			}
+
+			continue
+		}
+
+		for _, inc := range recoveringOf(s.Incidents, t.V.Def.ID) {
+			named[inc.ID] = true
+		}
 	}
 
-	line := "No provider reports a " + wide + "problem. " + Count(b.All, "provider", "providers") + " listed with a status."
-	if b.Unread != "" {
-		line = fmt.Sprintf("No %sproblem in what we could read; %s.", wide, b.Unread)
+	var out []openRow
+
+	for _, inc := range withOthers(s.Incidents, s.Others) {
+		if !inc.Open() || inc.Detail.LongRunning || named[inc.ID] {
+			continue
+		}
+
+		o := openRow{Slug: inc.Service, URL: incidentPath(inc), Line: RowLine(inc, now), State: "Incident open"}
+		o.Name, _ = shownIncident(s, inc)
+		o.Note = rowNote(inc, &o.Line)
+
+		if inc.Recovering() {
+			o.State = "Recovering"
+		}
+
+		if l := inc.OtherLabel(); l != "" {
+			o.Name = l
+		} else if v := s.Service(inc.Service); v != nil {
+			o.D = v.Def
+		}
+
+		out = append(out, o)
 	}
 
-	return line
+	return out
+}
+
+// recoveringOf is the open incidents of a service when all of them are
+// recovering, and nothing while one is not.
+func recoveringOf(incs []*incident.Incident, service uint32) []*incident.Incident {
+	var out []*incident.Incident
+
+	for _, inc := range incs {
+		switch {
+		case inc.ServiceID != service || !inc.Open() || inc.Detail.LongRunning:
+		case !inc.Recovering():
+			return nil
+		default:
+			out = append(out, inc)
+		}
+	}
+
+	return out
+}
+
+// recoveringNow is said of an open incident with no problem at its last reading.
+const recoveringNow = "recovering"
+
+// hasOpen reports whether an incident that Down does not name is still open,
+// one that is recovering included.
+func (b homeBoard) hasOpen() bool {
+	return len(b.Still) > 0 || slices.ContainsFunc(b.Earlier, func(e earlier) bool { return e.Ago == recoveringNow })
+}
+
+// EarlierLabel opens the line of Earlier.
+func (b homeBoard) EarlierLabel() string {
+	for _, e := range b.Earlier {
+		if e.Ago == recoveringNow {
+			return "Recovering, or ended in the last 24 hours:"
+		}
+	}
+
+	return "Ended in the last 24 hours:"
+}
+
+// LongLine is the one line about the long-running regional events, or "".
+func (b homeBoard) LongLine() string {
+	if b.Long == 0 {
+		return ""
+	}
+
+	return Count(b.Long, "regional event has", "regional events have") + " been open for more than " + strconv.Itoa(longDaysMin) + " days. Not counted as down."
+}
+
+// None is what "Problems now" says while its list is empty. The first screen
+// has just given the answer for every provider: this repeats no count.
+func (b homeBoard) None() string {
+	switch {
+	case b.Late:
+		return "We can’t say right now: our own checks are running late."
+	case b.All == 0:
+		return "We have no status to show right now."
+	case b.hasOpen() && b.Unread != "":
+		return "No status we could read shows a problem right now."
+	case b.hasOpen():
+		return "No provider’s status shows a problem right now."
+	case b.Unread != "":
+		return "None in what we could read right now."
+	case b.Long > 0:
+		return "No wide problem right now."
+	}
+
+	return "None right now."
 }
 
 // From says where the board's statuses come from. User reports set none.
@@ -269,6 +437,18 @@ func (b homeBoard) DownLine() string {
 
 // DownMore is how many with a problem the board does not show.
 func (b homeBoard) DownMore() int { return b.DownAll - len(b.Down) }
+
+// Shown reports whether the board has anything to say. An open incident is
+// said even while no status could be read.
+func (b homeBoard) Shown() bool {
+	return b.All > 0 || b.Long > 0 || len(b.Still) > 0 || len(b.Earlier) > 0
+}
+
+// StillMore is how many open incidents the second list leaves out.
+func (b homeBoard) StillMore() int { return b.StillAll - len(b.Still) }
+
+// EarlierMore is how many names the line of Earlier leaves out.
+func (b homeBoard) EarlierMore() int { return b.EarlierAll - len(b.Earlier) }
 
 // Heading names the second part. "Most watched" is said only when an open
 // or a search was counted: without one the order is the catalog's, moved by

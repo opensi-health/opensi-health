@@ -113,7 +113,7 @@ func TestBoardAndDirectoryShowOneTilePerProvider(t *testing.T) {
 	ranked := w.board(s, now)
 	onBoard := map[string]bool{}
 
-	for _, tl := range append(append([]tile(nil), ranked.Down...), ranked.Watched...) {
+	for _, tl := range append(downTiles(ranked), ranked.Watched...) {
 		onBoard[tl.V.Def.Slug] = true
 	}
 
@@ -231,7 +231,7 @@ func section(body, marker string) string {
 	return body
 }
 
-var tileTag = regexp.MustCompile(`(?s)<a href="/status/([a-z0-9-]+)" data-service="([^"]*)"([^>]*)>(.*?)</a>`)
+var tileTag = regexp.MustCompile(`(?s)<a href="/(?:status/([a-z0-9-]+)|incidents/\d+)" data-service="([^"]*)"([^>]*)>(.*?)</a>`)
 
 // tileWith is the tile of a page section for slug: its opening tag and its
 // text. ok is false when no tile, or more than one, is of it, or when the
@@ -244,7 +244,8 @@ func tileWith(body, slug string) (tag, inner string, ok bool) {
 			tag, inner = html.UnescapeString(m[3]), m[4]
 			n++
 
-			if m[1] != slug {
+			// A provider with a problem now opens its incident instead.
+			if m[1] != "" && m[1] != slug {
 				return tag, inner, false
 			}
 		}
@@ -295,7 +296,7 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 	ranked := w.board(s, now)
 	onBoard := map[string]bool{}
 
-	for _, tl := range append(append([]tile(nil), ranked.Down...), ranked.Watched...) {
+	for _, tl := range append(downTiles(ranked), ranked.Watched...) {
 		onBoard[tl.V.Def.Slug] = true
 	}
 
@@ -466,7 +467,7 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 	title, down := heroDown(many, now)
 
 	p := w.page("t", "d", "/")
-	p.D = map[string]any{"Hero": Hero{Title: title, Sub: "x", Status: status.Major, Down: down}}
+	p.D = map[string]any{"Headline": heroHeadline, "Hero": Hero{Title: title, Sub: "x", Status: status.Major, Down: down}}
 
 	body, err := w.html("home", p)
 	if err != nil {
@@ -538,7 +539,7 @@ func TestHeroWithOneProviderDownLinksItsTitle(t *testing.T) {
 
 	render := func(h Hero) string {
 		p := w.page("t", "d", "/")
-		p.D = map[string]any{"Hero": h}
+		p.D = map[string]any{"Headline": heroHeadline, "Hero": h}
 
 		body, err := w.html("home", p)
 		if err != nil {

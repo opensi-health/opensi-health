@@ -319,8 +319,8 @@ func deadKeyPages(t *testing.T, budget float64) {
 	measured, reported = measuredApart(measured)
 	route, _, direct := routes(measured, "")
 
-	if gridShown(route, direct, reported) {
-		t.Fatalf("the dead-key site has a grid of %d and %d cards; this test expects fewer than %d", len(measured), len(reported), homeGridMin)
+	if gridShown(route, direct) {
+		t.Fatalf("the dead-key site has a grid of %d and %d cards; this test expects fewer than %d", len(measured), len(reported), gridMin)
 	}
 
 	if strings.Contains(home, `id="status"`) || strings.Contains(home, "Measured by us right now") {
@@ -333,7 +333,7 @@ func deadKeyPages(t *testing.T, budget float64) {
 	ranked := w.board(snap, w.Now())
 	onBoard := map[string]bool{}
 
-	for _, tl := range append(append([]tile(nil), ranked.Down...), ranked.Watched...) {
+	for _, tl := range append(downTiles(ranked), ranked.Watched...) {
 		onBoard[tl.V.Def.Slug] = true
 	}
 

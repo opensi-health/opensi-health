@@ -306,11 +306,11 @@ func TestIncidentListsNameAnIncidentOnceLikeItsTile(t *testing.T) {
 	// The pages draw the rows: one link for each incident, under its name.
 	w, _ := site(t)
 
-	for _, name := range []string{"home", "incidents"} {
+	for _, name := range []string{"incidents"} {
 		p := w.page("t", "d", "/")
 		p.Now = now
 		rows := incidentRows(s)
-		p.D = map[string]any{"Hero": Hero{}, "Recent": homeIncidents(rows), "Past": rows, "Days": byDay(rows, now), "Lead": "l", "Since": "Last 90 days"}
+		p.D = map[string]any{"Past": rows, "Days": byDay(rows, now), "Lead": "l", "Since": "Last 90 days"}
 
 		body, err := w.html(name, p)
 		if err != nil {

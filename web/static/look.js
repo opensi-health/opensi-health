@@ -97,4 +97,13 @@
     });
     if (q.value !== q.defaultValue || bad.checked) filter();
   }
+
+  /* A link to something inside a folded box opens the box. */
+  function unfold() {
+    var t = location.hash.length > 1 && document.getElementById(location.hash.slice(1)), d = t && t.closest('details');
+    if (d && !d.open) { d.open = true; t.scrollIntoView(); }
+  }
+  window.addEventListener('hashchange', unfold); unfold();
+  /* The same link a second time changes no hash. */
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a[href*="#"]')) setTimeout(unfold); });
 })();

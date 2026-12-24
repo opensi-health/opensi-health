@@ -55,8 +55,7 @@ func TestI32AsShippedThePagesNameTheOneModelCalledAndItsInterval(t *testing.T) {
 
 	for name, text := range map[string]string{
 		"sentence":     w.whatWeDo(s),
-		"first answer": homeFAQ(s, b.Cost, w.whatWeDo(s))[0].A,
-		"home page":    squeeze(do(t, w.home, in{}).body),
+		"first answer": commonQuestions(s, b.Cost, w.whatWeDo(s))["methodology"][0].A,
 		"methodology":  squeeze(do(t, w.static_("methodology"), in{}).body),
 		"llms.txt":     do(t, w.llms, in{}).body,
 	} {

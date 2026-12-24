@@ -282,7 +282,7 @@ func shareLine(v *engine.Service) string {
 
 // shareText is what the share image of a service, or of the site, says.
 func (w *Web) shareText(s *engine.Snapshot, slug string) (title, line, label string, st status.Status, err error) {
-	title, line, label, st = heroQuestion(w.Config.Get().Catalog.Asked), heroClaim(s, w.Config.Get().Cost, "").Line, "Live Super Intelligence status", status.Operational
+	title, line, label, st = heroHeadline, shareClaim, "Live Super Intelligence status", status.Operational
 
 	if slug != "site" {
 		v := s.Service(slug)

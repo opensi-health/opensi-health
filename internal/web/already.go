@@ -22,8 +22,11 @@ const (
 	stampLayout = "2 Jan 2006, 15:04 UTC"
 )
 
-// longRule is said over the long-running events of the home board.
-var longRule = "Open for more than " + strconv.Itoa(int(incident.LongRunningAfter/(24*time.Hour))) +
+// longDaysMin is how many days a regional event is open before it is long-running.
+const longDaysMin = int(incident.LongRunningAfter / (24 * time.Hour))
+
+// longRule is said over the long-running events of the incident list.
+var longRule = "Open for more than " + strconv.Itoa(longDaysMin) +
 	" days in part of a provider’s regions. Not counted as down."
 
 // apartStart reports whether the start of inc is not our own reading.

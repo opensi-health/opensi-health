@@ -180,7 +180,7 @@ func TestAlertAndOpenIncidentWording(t *testing.T) {
 	w, _ := seoSite(t)
 
 	home := page(t, w, "/")
-	if strings.Contains(home, "Get an email when a provider goes down") || !strings.Contains(home, "Get an alert when a provider goes down") {
+	if strings.Contains(home, "Get an email when a provider goes down") || !strings.Contains(home, "You get an alert when it has a problem and again when it recovers.") {
 		t.Error("the home band does not promise an alert")
 	}
 

@@ -247,7 +247,7 @@ type heroChip struct {
 // the status is unknown rather than repeat it.
 const heroStale = 10 * time.Minute
 
-// heroChips answers the headline "Is ChatGPT, Claude or Cursor down?" on the
+// heroChips is the status of three products people know by name, on the
 // first screen. A service the catalog doesn't hold is left out; one whose
 // last check is older than heroStale says "Status unknown".
 func heroChips(s *engine.Snapshot, now time.Time) []heroChip {

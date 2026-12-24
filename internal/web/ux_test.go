@@ -76,11 +76,11 @@ func TestHomeReportSectionIsAPanelTheHeroButtonOpens(t *testing.T) {
 
 	body := reportSection(home)
 
-	// Closing it is a link to the grid, after the buttons: the keyboard
+	// Closing it is a link to the board, after the buttons: the keyboard
 	// reaches the first report button first.
-	closeAt := strings.Index(body, `<a href="#status"`)
+	closeAt := strings.Index(body, `<a href="#board"`)
 	if closeAt < 0 || !strings.Contains(body[closeAt:], ">Close</a>") {
-		t.Fatalf("the report panel has no Close link to #status")
+		t.Fatalf("the report panel has no Close link to #board")
 	}
 
 	if first := strings.Index(body, `action="/report/`); first < 0 || first > closeAt {
@@ -114,7 +114,7 @@ func TestPhoneHeaderAndHeroAreTightened(t *testing.T) {
 
 	home, _, _ := call(t, w.home, nil, "")
 
-	for _, want := range []string{`<header class="top"`, `<section class="hero night"`, `class="hero-title"`, `class="hero-intro"`} {
+	for _, want := range []string{`<header class="top"`, `<section class="hero night"`, `class="hero-title"`, `class="hero-line"`} {
 		if !strings.Contains(home, want) {
 			t.Errorf("the home page has no %s", want)
 		}
@@ -141,7 +141,7 @@ func TestPhoneHeaderAndHeroAreTightened(t *testing.T) {
 		phone += b[:end]
 	}
 
-	for _, rule := range []string{".top > div { height: 56px;", ".top .nav, .top .signin { display: none; }", " .hero { padding: 22px 18px 18px;", " .hero-intro { font-size: 16px; }"} {
+	for _, rule := range []string{".top > div { height: 56px;", ".top .nav, .top .signin { display: none; }", " .hero { padding: 22px 18px 18px;"} {
 		if !strings.Contains(phone, rule) {
 			t.Errorf("the phone blocks of the stylesheet have no %q", rule)
 		}
@@ -268,7 +268,7 @@ func TestAccountPagesNameThemselvesInTheTitle(t *testing.T) {
 }
 
 // U6. From a status the meaning of the word is one click away: the status
-// page links to "What the statuses mean", and the home grid to the method.
+// page links to "What the statuses mean", and the home page's first screen to the method.
 func TestStatusPagesLinkToWhatAStatusMeans(t *testing.T) {
 	w, _ := site(t)
 
@@ -288,11 +288,8 @@ func TestStatusPagesLinkToWhatAStatusMeans(t *testing.T) {
 
 	home, _, _ := call(t, w.home, nil, "")
 
-	grid := home[strings.Index(home, `<section id="status"`):]
-	grid = grid[:strings.Index(grid, `<div class="tiles`)]
-
-	if !strings.Contains(grid, `<a href="/methodology"`) || !strings.Contains(grid, "How we measure") {
-		t.Error("the home grid's heading does not link to the methodology")
+	if screen, _, ok := strings.Cut(home, `<ul id="start"`); !ok || !strings.Contains(screen, `<a href="/methodology" class="btn2">How we measure</a>`) {
+		t.Error("the home page's first screen does not link to the methodology")
 	}
 }
 
@@ -374,23 +371,20 @@ func TestEndpointOnlyNoteIsInPlainWords(t *testing.T) {
 
 func first(s string, _ int, _ *httpx.Exchange) string { return s }
 
-// U11. "Get alerts" in the header leads to a box whose form is the weekly
-// email. The box says so, and says where an alert on a service is set up.
+// U11. The alerts block offers alerts first, which start with signing in, and
+// the weekly email second, folded, under a line that says what it is.
 func TestHomeAlertsBoxSaysWhereServiceAlertsAre(t *testing.T) {
 	w, _ := site(t)
 
 	home, _, _ := call(t, w.home, nil, "")
+	box := section(home, `id="hero-alerts"`)
 
-	box := home[strings.Index(home, `<section id="weekly"`):]
-	box = box[:strings.Index(box, `<div id="api"`)]
-
-	form := strings.Index(box, `action="/newsletter"`)
-	if form < 0 {
-		t.Fatal("the alerts box has no newsletter form in the live mode")
+	alerts, fold, form := strings.Index(box, `<a href="/alerts"`), strings.Index(box, "<summary><span>Or get one email a week</span>"), strings.Index(box, `action="/newsletter"`)
+	if alerts < 0 || fold < alerts || form < fold {
+		t.Errorf("alerts at %d, the weekly email's line at %d, its form at %d: want them in that order", alerts, fold, form)
 	}
 
-	rest := box[form:]
-	if !strings.Contains(rest, `<a href="/alerts"`) || !strings.Contains(rest, "This form is the weekly email.") || !strings.Contains(rest, "set up alerts") {
-		t.Errorf("after its form the alerts box does not say that the form is the weekly email and that service alerts start with signing in")
+	if !strings.Contains(box, "Sign in with your email address") {
+		t.Error("the block does not say that alerts start with signing in")
 	}
 }

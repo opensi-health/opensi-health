@@ -3,11 +3,11 @@
 <div class="wrap text stack page">
 <section class="stack sm">
 <h1>{{tie $d.Heading}}</h1>
-<p class="lead">p95 time to first token over the last 15 minutes, from the same tiny streaming request sent to each provider we call. {{template "look-sample" .S.Sample}}</p>
+<p class="lead">{{if $d.Fastest}}p95 time to first token over the last 15 minutes, from the same tiny streaming request sent to each provider we call.{{else}}There is no ranking right now: it needs a call to a provider’s own API in the last 15 minutes. What we measure is below.{{end}} {{template "look-sample" .S.Sample}}</p>
 </section>
 
-<section id="live" class="stack"{{template "live" .}}>
-<div class="between">
+<section id="live" class="stack page"{{template "live" .}}>
+{{if $d.Fastest}}<div class="between">
 <h2>Ranking from {{regionName $d.Region}}</h2>
 {{if $d.RegionTabs}}{{template "look-seg" dict "Label" "Region" "Tabs" $d.RegionTabs "Target" "#live" "Anchor" ""}}{{end}}
 </div>
@@ -17,14 +17,49 @@
 <div><span class="name"><a href="/status/{{$f.Service.Slug}}">{{$f.Service.Name}}</a></span><span class="small">{{$f.Model}}</span></div>
 <span class="score line"><span class="rank-bar"><i style="width: {{barWidth $f.P95 $d.FastTop}}%"></i></span><span>{{ms $f.P95}}</span></span>
 </li>
-{{end}}</ol>
+{{end}}</ol>{{end}}
+
+{{/* The grid of provider cards needs at least three: see gridShown. */}}
+{{if $d.Grid}}
+<section id="measured" class="stack lg">
+<div class="stack sm">
+<h2>Measured by us right now</h2>
+<p class="fine">Status now, figures for the last 24 hours · refreshes every 30 seconds</p>
+</div>
+{{with $d.Route}}
+<div id="routes" class="stack">
+<div class="between">
+<div class="stack sm">
+<h3>Gateway providers · {{.Name}}</h3>
+<p class="fine">Providers we reach through the gateway {{.Name}}. Each gets the same tiny request, and the time shown includes the gateway.</p>
+</div>
+{{if $d.RouteTabs}}{{template "look-seg" dict "Label" "Gateway" "Tabs" $d.RouteTabs "Target" "#live" "Anchor" "#measured"}}{{end}}
+</div>
+<div class="tiles">
+{{range .Items}}{{template "look-card" dict "V" . "Report" $d.Report}}{{end}}
+</div>
+</div>
+{{end}}
+{{if $d.Direct}}
+<div id="direct" class="stack">
+<div class="stack sm">
+<h3>Measured directly</h3>
+<p class="fine">Calls to each provider’s own API, with no gateway in between.</p>
+</div>
+<div class="tiles">
+{{range $d.Direct}}{{template "look-card" dict "V" . "Report" $d.Report}}{{end}}
+</div>
+</div>
+{{end}}
+</section>
+{{end}}
 </section>
 
-<section class="prose">
+{{if $d.Fastest}}<section class="prose">
 <h2>What this ranking is, and is not</h2>
 <p>It is the time until the first token of a very short answer arrives at our probe, for each provider’s fastest probed model. A model is called a few times in 15 minutes, so the p95 here is close to its slowest recent call. It is not throughput, not the speed of a long answer, and not a promise about your region. Providers whose terms forbid published benchmarks are left out.</p>
 <p><a href="/methodology">Read the full methodology →</a></p>
-</section>
+</section>{{end}}
 
 {{with $d.Others}}
 <section class="stack">

@@ -1,13 +1,16 @@
 package web
 
 import (
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/status"
 )
 
 // The whole directory is one section per category with every service of it, so
@@ -175,25 +178,21 @@ func TestACategoryIsCutIntoPages(t *testing.T) {
 }
 
 // The board on the home page shows at most downMax services with a problem
-// however many have one, says how many in all, and offers each category.
+// however many have one, and says how many in all.
 func TestTheHomeBoardStaysShortOnABadDay(t *testing.T) {
-	w, now := site(t)
-	s := w.Engine.Snapshot().Public()
-
-	b := boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} })
-	if len(b.Cats) < 3 {
-		t.Fatalf("the board offers %d categories", len(b.Cats))
+	s := &engine.Snapshot{}
+	for i := range 30 {
+		s.Services = append(s.Services, numbered(uint32(i+1), fmt.Sprintf("s%d", i), status.Degraded))
 	}
 
-	for _, c := range b.Cats {
-		if !strings.HasPrefix(c.URL, "/tools/") || !strings.Contains(c.Label, " · ") {
-			t.Errorf("category link %+v", c)
-		}
+	b := boardFor(s, time.Now(), func(uint32) engine.InterestCount { return engine.InterestCount{} })
+	if len(b.Down) != downMax || b.DownAll != 30 || b.DownMore() != 30-downMax {
+		t.Errorf("30 down: %d shown, %d counted, %d more", len(b.Down), b.DownAll, b.DownMore())
 	}
 
 	big := homeBoard{All: 90, DownAll: 30}
 	for range downMax {
-		big.Down = append(big.Down, tile{})
+		big.Down = append(big.Down, downRow{})
 	}
 
 	if big.DownMore() != 30-downMax || !strings.HasPrefix(big.DownLine(), "30 of 90 providers have") {

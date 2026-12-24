@@ -279,14 +279,14 @@ func TestI47ALongRunningEventIsListedAndNotCounted(t *testing.T) {
 	}
 
 	body, code, _ := call(t, w.home, nil, "")
-	get("home", body, code, `id="regional"`, "Long-running regional events", note, bahrain, "Open since 1 Mar 2025", `href="/incidents/1002"`)
+	get("home", body, code, `id="regional"`, "1 regional event has been open for more than 14 days. Not counted as down.", `href="/incidents#regional"`)
 
 	if i := strings.Index(body, `id="regional"`); i > strings.Index(body, `id="watched"`) {
 		t.Error("the section is after Most watched")
 	}
 
 	body, code, _ = call(t, w.incidents, nil, "")
-	list := get("incidents", body, code, "Happening now", "Long-running regional events", bahrain)
+	list := get("incidents", body, code, "Happening now", `id="regional"`, "Long-running regional events", note, bahrain)
 
 	_ = list
 	if a, b := strings.Index(body, "Long-running regional events"), strings.Index(body, `href="/incidents/1002"`); b < a {
@@ -330,12 +330,8 @@ func TestI47ALongRunningEventIsListedAndNotCounted(t *testing.T) {
 		}
 	}
 
-	if got := homeIncidents(incidentRows(s)); len(got) > 0 {
-		for _, r := range got {
-			if r.I.ID == 1002 {
-				t.Error("in the latest incidents of the home page")
-			}
-		}
+	if body, _, _ = call(t, w.home, nil, ""); strings.Contains(body, `href="/incidents/1002"`) {
+		t.Error("the event has a row of its own on the home page")
 	}
 }
 

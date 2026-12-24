@@ -352,7 +352,10 @@ type Page struct {
 
 	// A page that would open empty is not linked: these say which exist.
 	HasReports, HasFastest bool
-	ReportsHref            string // the newest report; set with HasReports
+	// HasSpeed is true where /fastest-llm-api has something to show: the
+	// ranking (HasFastest) or the cards of the providers we call.
+	HasSpeed    bool
+	ReportsHref string // the newest report; set with HasReports
 
 	// Outage3D loads the 3D view's script and styles.
 	Outage3D bool
@@ -381,7 +384,7 @@ func (p *Page) Can(feature string) bool { return p.caps != nil && p.caps.Live(fe
 func (p *Page) KeepsKeys() bool { return p.caps != nil && p.caps.KeepsKeys() }
 
 // DriftReady reports whether the drift leaderboard is put forward: linked
-// from the header and shown on the home page (driftReady).
+// from the header (driftReady).
 func (p *Page) DriftReady() bool { return p.S != nil && driftReady(p.S) }
 
 // AlertsBox reports whether the home page has its #alerts section: the box
@@ -416,6 +419,15 @@ func (p *Page) WeeklyHref() string {
 	}
 
 	return "/waitlist?feature=weekly_email"
+}
+
+// Popular is the footer's short row of "is it down" pages.
+func (p *Page) Popular() []quickCheck {
+	if p.S == nil {
+		return nil
+	}
+
+	return quickChecks(p.S, 5)
 }
 
 // RepoURL is the project's one public repository: the code, its issues and
@@ -496,6 +508,8 @@ func (w *Web) page(title, desc, canonical string) *Page {
 	for _, ranked := range p.S.Fastest {
 		p.HasFastest = p.HasFastest || len(ranked) > 0
 	}
+
+	p.HasSpeed = p.HasFastest || hasGrid(p.S)
 
 	return p
 }

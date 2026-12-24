@@ -18,6 +18,7 @@
 
 <section class="stack">
 <h2>Leaderboard</h2>
+<p class="small">A score that moves {{$d.Threshold}} points or more from the average of its earlier runs is flagged{{if .Can "plan_pro"}}, and Pro alerts tell you{{end}}.</p>
 {{if $d.Rows}}
 <table class="table fold">
 <thead><tr><th scope="col">Model</th><th scope="col">Provider</th><th scope="col" class="r">Score</th><th scope="col" class="r">14-day average</th><th scope="col" class="r">Change</th><th scope="col">Last run</th></tr></thead>

@@ -67,7 +67,7 @@ func TestShareImageNamesTheSubjectInFullAndFitsItsCard(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"OpenSI Health", "Is ChatGPT, Claude or Cursor down?", "Every status in one place.", "Live Super Intelligence status",
+		"OpenSI Health", "See which AI services are down", "Every status in one place.", "Live Super Intelligence status",
 		"Independent Super Intelligence status. Not affiliated with any provider.",
 	} {
 		if !strings.Contains(strings.Join(all, "\n"), want) {

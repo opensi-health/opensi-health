@@ -21,7 +21,8 @@
 <li>At most {{$f.PerHost}} requests are in flight to any one host, and probes are spread across each minute so they never arrive in a burst.</li>
 </ul>
 <h2>How often</h2>
-{{$burst := and $f.Burst (not (and (sparse $p.Inference.D) (sparse $p.Flagship.D)))}}
+{{with .D.Cadence}}<p>Right now: {{.}}.</p>
+{{end}}{{$burst := and $f.Burst (not (and (sparse $p.Inference.D) (sparse $p.Flagship.D)))}}
 {{if .D.Calls}}<p>We check API reachability {{every $p.Liveness.D}}{{if $p.Inference.D}}, a small model {{every $p.Inference.D}}{{end}}{{if $p.Flagship.D}}, a flagship model {{every $p.Flagship.D}}{{end}}, official status pages {{every $p.Official.D}} and website checks {{every $p.HTTP.D}}.{{if $burst}} When an API check or a model call fails, an official page reports an incident, or user reports spike, we call that service’s models every {{$f.Burst}} until {{$f.Quiet}} pass without a new trigger.{{end}} At {{$f.ThrottleAt}} of the daily budget the intervals between model calls double, and no call starts that could take the day past its budget.</p>
 {{else}}{{/* No model call runs here (I12, I18): the model schedule is a plan,
      and it is said under its own heading. */}}<p>We read official status pages {{every $p.Official.D}} and run website checks {{every $p.HTTP.D}}.{{if .D.Reached}} Where we hold a provider’s key we check {{every $p.Liveness.D}} that its API server answers.{{end}} No model calls run today.</p>
@@ -72,5 +73,9 @@
 </ul>
 {{if .S.Sample}}<p>Data marked “Sample data” is generated, not measured, or is measured data shown beside generated history.</p>{{end}}
 </div>
+{{with .D.Asked}}<section id="faq" class="stack">
+<h2>Questions</h2>
+{{template "look-faq" .}}
+</section>{{end}}
 </div>
 {{end}}
