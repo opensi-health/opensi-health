@@ -271,7 +271,15 @@ func SuccessChart(inc *incident.Incident, now time.Time) IncidentChart {
 	}
 	c.ShadeW = x(end) - c.ShadeX
 
+	if inc.ServerCheck() {
+		c.Alt = strings.Replace(c.Alt, "Success rate", "The share of checks answered", 1)
+	}
+
 	switch {
+	case inc.ServerCheck() && inc.Detail.MinSuccess >= 1:
+		// The points are model calls that were answered, not the checks that
+		// failed.
+		return IncidentChart{}
 	case inc.Detail.MinSuccess >= 1 && inc.Open():
 		// Opened on latency: every call still succeeded.
 		c.Alt = "Success rate stayed at 100 percent"
@@ -326,7 +334,9 @@ func IncidentMeta(inc *incident.Incident, now time.Time) string {
 	case apartStart(inc):
 		// Counted from the provider's start, when it gives one.
 		state := "resolved"
-		if inc.Open() {
+		if inc.Recovering() {
+			state = "recovering"
+		} else if inc.Open() {
 			state = "ongoing"
 		}
 
@@ -335,6 +345,8 @@ func IncidentMeta(inc *incident.Incident, now time.Time) string {
 		if fromVendor(inc) {
 			parts = append(parts, incident.Human(inc.ShownDuration(now))+" "+sinceVendor)
 		}
+	case inc.Recovering():
+		parts = append(parts, "recovering", incident.Human(inc.ShownDuration(now)))
 	case inc.Open():
 		parts = append(parts, "ongoing", incident.Human(inc.ShownDuration(now))+" so far")
 	default:
@@ -389,11 +401,35 @@ func LeadNote(inc *incident.Incident) string {
 	return "Official page was first"
 }
 
+// firstSeen reports whether the start shown for an incident read from the
+// provider's page is our own first reading of it: the page gave none, or a
+// later one. A row marks such a start with "First seen".
+func firstSeen(inc *incident.Incident) bool {
+	at, known := inc.Began()
+
+	return inc.FromOfficial() && known && !apartStart(inc) &&
+		(inc.StartIsOurs() || inc.Detail.VendorStarted.IsZero() || at.Before(inc.Detail.VendorStarted))
+}
+
+// notPosted is what a row says of an incident whose times are not as posted
+// on the provider's page, in a list that has said once that they are. A start
+// of ours is marked where it stands (firstSeen). It is "" where they are.
+func notPosted(inc *incident.Incident) string {
+	if !inc.FromOfficial() {
+		return "times by our checks"
+	}
+
+	if !inc.Open() && inc.Detail.DurationSource == incident.DurationRead {
+		return "end is our own reading"
+	}
+
+	return ""
+}
+
 func funcs() template.FuncMap {
 	return template.FuncMap{
 		"ms":           MS,
 		"icon":         Icon,
-		"sectionName":  SectionName,
 		"initial":      Initial,
 		"pct":          engine.Pct,
 		"ago":          Ago,
@@ -420,6 +456,7 @@ func funcs() template.FuncMap {
 		"successChart": SuccessChart,
 		"lead":         LeadMinutes,
 		"leadNote":     LeadNote,
+		"readAt":       readAt,
 		"rowLine":      RowLine,
 		"openSince":    openSince,
 		"longDays":     func() int { return int(incident.LongRunningAfter / (24 * time.Hour)) },
@@ -431,12 +468,21 @@ func funcs() template.FuncMap {
 		"kindName":     KindName,
 		"tie":          Tie,
 		"join":         strings.Join,
-		"date":         func(t time.Time) string { return t.UTC().Format("2 Jan 2006") },
-		"clock":        func(t time.Time) string { return t.UTC().Format("15:04 UTC") },
-		"stamp":        func(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") },
-		"iso":          func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-		"score":        func(f float64) string { return fmt.Sprintf("%.1f", f) },
-		"usd":          usd,
+		// monthLabel is a report's month, 2026-10, in words.
+		"monthLabel": func(m string) string {
+			t, err := time.Parse("2006-01", m)
+			if err != nil {
+				return m
+			}
+
+			return t.Format("January 2006")
+		},
+		"date":  func(t time.Time) string { return t.UTC().Format("2 Jan 2006") },
+		"clock": func(t time.Time) string { return t.UTC().Format("15:04 UTC") },
+		"stamp": func(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") },
+		"iso":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"score": func(f float64) string { return fmt.Sprintf("%.1f", f) },
+		"usd":   usd,
 		// sparse: no check at this interval is ever burst. 0 is "not called".
 		"sparse": func(d time.Duration) bool { return d == 0 || d >= config.SparseFrom },
 		"delta": func(f float64) string {
@@ -471,6 +517,12 @@ func funcs() template.FuncMap {
 		"catLabel":   func(c catalog.Category) string { return c.Label() },
 		"catPlural":  func(c catalog.Category) string { return c.Plural() },
 		"vendorSaid": vendorSaid,
+		"badgeLabel": badgeLabel,
+		"openLine":   openLine,
+		"theName":    theName,
+		"openedText": openedText,
+		"mutePage":   unmonitored,
+		"notPosted":  notPosted,
 		"toneOf": func(t string) string {
 			return map[string]string{"bad": "bg-partial", "ok": "bg-ok", "official": "bg-official", "info": "bg-accent-soft"}[t]
 		},
@@ -480,6 +532,9 @@ func funcs() template.FuncMap {
 		"measuredByUs":   measuredByUs,
 		"reachOnly":      reachOnly,
 		"reachLine":      reachLine,
+		"embedLine":      embedLine,
+		"fewNote":        fewNote,
+		"fewModelNote":   fewModelNote,
 		"reachNote":      func() string { return reachNote },
 		"reachTitle":     func() string { return reachTitle },
 		"licenceContact": func() string { return licenceContact },
@@ -538,25 +593,13 @@ func KnownDays(days []engine.Day) []engine.Day {
 	return nil
 }
 
-// FigureDays is the number of days a long-run figure covers: from the first
-// day with a figure of ours (Day.Measured) to today. A day that has only an
+// FigureDays and FigureStrip are the engine's: a day that has only an
 // incident from the provider's page has a colour on the strip but no figure,
 // so it does not lengthen the span a figure states (I33).
-func FigureDays(days []engine.Day) int { return len(FigureStrip(days)) }
+func FigureDays(days []engine.Day) int { return engine.FigureDays(days) }
 
-// FigureStrip is the days a service's strip shows beside its figures: from
-// the first day with a figure of ours to today, so that the strip and the
-// "· N days" of the figure count the same days (I40). A service with no
-// figure of ours shows the days it has a status for (KnownDays).
-func FigureStrip(days []engine.Day) []engine.Day {
-	for i, d := range days {
-		if d.Measured {
-			return days[i:]
-		}
-	}
-
-	return nil
-}
+// FigureStrip: see engine.FigureStrip.
+func FigureStrip(days []engine.Day) []engine.Day { return engine.FigureStrip(days) }
 
 // DaySpan words a number of days: "1 day", "37 days".
 func DaySpan(n int) string {
@@ -649,6 +692,15 @@ var icons = map[string]string{
 	"sliders": `<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>`,
 	"list":    `<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>`,
 	"shield":  `<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>`,
+	"search":  `<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>`,
+	"next":    `<path d="m9.5 6 6 6-6 6"/>`,
+	"prev":    `<path d="m14.5 6-6 6 6 6"/>`,
+	"down":    `<path d="m6 9.5 6 6 6-6"/>`,
+	"grid":    `<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>`,
+	"layers":  `<ellipse cx="12" cy="6.5" rx="7.5" ry="3"/><path d="M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/><path d="M4.5 17c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/>`,
+	"alert":   `<path d="M12 4 3.5 19h17z"/><path d="M12 10v4M12 16.6v.01"/>`,
+	"flag":    `<path d="M6 20V4.5M6 5h11l-2.5 3.8L17 12.5H6"/>`,
+	"play":    `<path d="M8 5.5v13l11-6.5z"/>`,
 }
 
 // Icon is an inline SVG icon for the signed-in pages; an unknown name is none.
@@ -660,17 +712,6 @@ func Icon(name string) template.HTML {
 
 	return template.HTML(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">` + p + `</svg>`) //nolint:gosec // fixed markup from the table above
 }
-
-// sectionNames is what the phone's top bar says each section of the
-// signed-in pages is.
-var sectionNames = map[string]string{
-	"overview": "Overview", "alerts": "Alerts", "channels": "Channels", "checks": "Your own calls", "keys": "API keys",
-	"billing": "Billing", "settings": "Settings", "admin": "Operations", "admin-spend": "Spend", "admin-config": "Config",
-	"admin-waitlist": "Waitlist", "admin-audit": "Audit log", "admin-digest": "Weekly email",
-}
-
-// SectionName names a section of the signed-in pages; "" for none.
-func SectionName(s string) string { return sectionNames[s] }
 
 // Initial is the first letter of a name, for an avatar: "?" for none.
 func Initial(s string) string {
@@ -695,6 +736,16 @@ func KindName(kind string) string {
 	}
 
 	return kind
+}
+
+// badgeLabel is the word on a service's badge, as the image has it: its slug,
+// or its name where the slug names a product the official page leaves out.
+func badgeLabel(v *engine.Service) string {
+	if v.Def.Unseen(v.Def.Slug) != nil {
+		return strings.ToLower(v.Def.Name)
+	}
+
+	return v.Def.Slug
 }
 
 // said is a timeline entry that ends in a sentence of the provider's page.

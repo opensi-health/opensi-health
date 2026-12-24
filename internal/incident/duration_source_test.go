@@ -36,7 +36,7 @@ func TestI36AnOfficialIncidentSaysWhereItsDurationComesFrom(t *testing.T) {
 	}
 
 	bad := official(status.Degraded)
-	bad.OfficialTitle = title
+	bad.OfficialTitle, bad.OfficialStarted = title, at(0)
 
 	closed := func(window bool) func() Observation {
 		return func() Observation {
@@ -52,7 +52,8 @@ func TestI36AnOfficialIncidentSaysWhereItsDurationComesFrom(t *testing.T) {
 	}
 
 	// The provider stated the window: its 7 minutes are the duration shown,
-	// with no label, while the incident's own times stay as they were.
+	// with no label, while the incident's own times stay as they were. Reports
+	// add up the same window.
 	impact := run(bad, closed(true))
 
 	if impact.Detail.DurationSource != DurationImpact || !impact.Detail.ImpactStart.Equal(at(2)) || !impact.Detail.ImpactEnd.Equal(at(9)) {
@@ -64,8 +65,8 @@ func TestI36AnOfficialIncidentSaysWhereItsDurationComesFrom(t *testing.T) {
 		t.Errorf("shown %v, as posted %v, text %q; want 7 min with no label", impact.ShownDuration(at(99)), impact.AsPosted(), impact.DurationText(at(99)))
 	}
 
-	if impact.Duration(at(99)) != 11*time.Minute {
-		t.Errorf("Duration = %v: the incident's own span, which reports add up, changed", impact.Duration(at(99)))
+	if impact.Duration(at(99)) != 7*time.Minute || !impact.ResolvedAt.Equal(at(11)) {
+		t.Errorf("Duration = %v, resolved %v: reports add up the span the page shows", impact.Duration(at(99)), impact.ResolvedAt)
 	}
 
 	if !strings.Contains(impact.Summary, "lasted 7 min.") {
@@ -97,10 +98,28 @@ func TestI36AnOfficialIncidentSaysWhereItsDurationComesFrom(t *testing.T) {
 		t.Errorf("measured: source %q, as posted %v, window %v; want none", measured.Detail.DurationSource, measured.AsPosted(), measured.Detail.ImpactStart)
 	}
 
-	// One stored before the source was recorded is as posted too, and an
-	// open one is not labelled: its duration is "so far".
-	old := Incident{StartedAt: at(0), ResolvedAt: at(20), Detail: Detail{Source: SourceOfficial}}
-	if !old.AsPosted() || old.DurationText(at(99)) != "20 min (as posted)" {
+	// One stored before the source was recorded is as posted too, with the
+	// provider's start; without it, its start is our own reading, and stored
+	// texts that say otherwise are put right. An open one is not labelled:
+	// its duration is "so far".
+	ours := Incident{StartedAt: at(0), ResolvedAt: at(4), Summary: "It lasted 4 min (as posted).",
+		Detail: Detail{Source: SourceOfficial, DurationSource: DurationPosted, Timeline: []Entry{{Text: "Resolved. Total 4 min (as posted)."}}}}
+	if ours.AsPosted() || ours.DurationText(at(99)) != "4 min (from our first reading)" {
+		t.Errorf("with no start of the provider's: as posted %v, text %q", ours.AsPosted(), ours.DurationText(at(99)))
+	}
+
+	if !Relabel(&ours) || ours.Summary != "It lasted 4 min (from our first reading)." || strings.Contains(ours.Detail.Timeline[0].Text, "as posted") || Relabel(&ours) {
+		t.Errorf("relabelled: %q, %q", ours.Summary, ours.Detail.Timeline[0].Text)
+	}
+
+	// The label had other words once.
+	ours.Summary = "It lasted 4 min (by our own readings)."
+	if !Relabel(&ours) || ours.Summary != "It lasted 4 min (from our first reading)." {
+		t.Errorf("relabelled from the old words: %q", ours.Summary)
+	}
+
+	old := Incident{StartedAt: at(0), ResolvedAt: at(20), Detail: Detail{Source: SourceOfficial, VendorStarted: at(0)}}
+	if Relabel(&old) || !old.AsPosted() || old.DurationText(at(99)) != "20 min (as posted)" {
 		t.Errorf("an official incident stored before: as posted %v, text %q", old.AsPosted(), old.DurationText(at(99)))
 	}
 

@@ -15,7 +15,8 @@ type ImpactJSON struct {
 	Links       []LinkJSON `json:"links"`
 }
 
-// LinkJSON is one link.
+// LinkJSON is one link. The incident and start fields are there only on a
+// link whose claim is vendor_named_it.
 type LinkJSON struct {
 	Service                   string         `json:"service"`
 	Claim                     Claim          `json:"claim"`
@@ -27,6 +28,8 @@ type LinkJSON struct {
 	Quote                     string         `json:"quote,omitempty"`
 	SaidBy                    string         `json:"said_by,omitempty"`
 	Checked                   string         `json:"checked,omitempty"`
+	CanUse                    bool           `json:"can_use_only,omitempty"`
+	Note                      string         `json:"note,omitempty"`
 	IncidentID                uint64         `json:"incident_id,omitempty"`
 	IncidentStartedAt         *time.Time     `json:"incident_started_at,omitempty"`
 	UpstreamIncidentStartedAt *time.Time     `json:"upstream_incident_started_at,omitempty"`
@@ -34,8 +37,8 @@ type LinkJSON struct {
 	VendorStatement           *StatementJSON `json:"vendor_statement,omitempty"`
 }
 
-// StatementJSON is a sentence of a service's status page that names the
-// provider.
+// StatementJSON is the sentence of a service's status page that names the
+// provider as the cause.
 type StatementJSON struct {
 	Text       string    `json:"text"`
 	URL        string    `json:"url"`
@@ -65,7 +68,7 @@ func (u Upstream) JSON() ImpactJSON {
 	for _, l := range u.Links {
 		j := LinkJSON{
 			Service: l.Service, Claim: l.Claim, Strength: l.Strength, Part: l.Part, Region: l.Region, SeenIn: l.SeenIn,
-			Source: l.Source, Quote: l.Quote, SaidBy: l.SaidBy, Checked: l.Checked, IncidentID: l.IncidentID,
+			Source: l.Source, Quote: l.Quote, SaidBy: l.SaidBy, Checked: l.Checked, CanUse: l.CanUse && l.Claim != ClaimNamed, Note: l.Note, IncidentID: l.IncidentID,
 			IncidentStartedAt: known(l.IncidentStartedAt), UpstreamIncidentStartedAt: known(l.UpstreamIncidentStartedAt),
 			SameIncident: l.SameIncident,
 		}

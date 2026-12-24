@@ -1,67 +1,67 @@
 {{define "content"}}
 {{$d := .D}}
-<main class="page-col max-w-col-xl gap-6 pt-8">
-{{template "crumbs" .Crumbs}}
-<section class="flex flex-col gap-3">
-<h1 class="h1">Help us measure more</h1>
-<p class="lead">OpenSI Health is free to read. Every real call we make to a provider costs money, so we measure only the providers we can pay for. You can change that.</p>
+<div class="wrap text stack xl">
+<section class="stack">
+{{template "look-crumbs" .Crumbs}}
+<h1>Help us measure more</h1>
+<p class="lead">OpenSI Health is free to read. {{if $d.Calls}}Every real call we make to a provider costs money, so we measure only the providers we can pay for.{{else}}Calling a provider’s models costs money, so we don’t call any yet.{{end}} You can change that.</p>
+{{if $d.Sent}}<p class="notice notice-ok" role="status">Thank you. We have your offer and we will write to you at the address you gave.</p>{{end}}
 </section>
 
-{{if $d.Sent}}<p class="notice notice-ok m-0" role="status">Thank you. We have your offer and we will write to you at the address you gave.</p>{{end}}
-
-<section class="cols-tiles grid gap-4">
-<div class="flex flex-col gap-2 rounded-3xl border border-line bg-surface p-6">
-<h2 class="title">Give API credits</h2>
-<p class="m-0 text-body text-ink-3">A key or credits for one provider lets us call it on a schedule and publish its real uptime and speed. A few dollars a month covers one provider.</p>
+<section class="stack xl">
+<div class="stack sm">
+<h2>Give API credits</h2>
+<p class="body">A key or credits for one provider lets us call it on a schedule and publish its real uptime and speed. A few dollars a month covers one provider.</p>
 </div>
-<div class="flex flex-col gap-2 rounded-3xl border border-line bg-surface p-6">
-<h2 class="title">Help with the code</h2>
-<p class="m-0 text-body text-ink-3">The code is on <a href="{{.Repo}}" rel="noopener">GitHub</a>. Source-available: free to self-host for non-commercial use under the <a href="{{licenceURL}}" rel="noopener">PolyForm Noncommercial 1.0.0</a> licence. Commercial use needs a licence: contact <a href="mailto:{{licenceContact}}">{{licenceContact}}</a>. Adding a provider is a YAML change; start with an issue labelled <a href="{{.Repo}}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22" rel="noopener">good first issue</a>, or read <a href="{{.Repo}}/blob/main/CONTRIBUTING.md" rel="noopener">how to contribute</a>. A wrong status or a fix goes in an <a href="{{.Repo}}/issues/new/choose" rel="noopener">issue</a>.</p>
+<div class="stack sm">
+<h2>Help with the code</h2>
+<p class="body">The code is on <a href="{{.Repo}}" rel="noopener">GitHub</a>. Source-available: free to self-host for non-commercial use under the <a href="{{licenceURL}}" rel="noopener">PolyForm Noncommercial 1.0.0</a> licence. Commercial use needs a licence: contact <a href="mailto:{{licenceContact}}">{{licenceContact}}</a>. Adding a service is a YAML change; start with an issue labelled <a href="{{.Repo}}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22" rel="noopener">good first issue</a>, or read <a href="{{.Repo}}/blob/main/CONTRIBUTING.md" rel="noopener">how to contribute</a>. A wrong status or a fix goes in an <a href="{{.Repo}}/issues/new/choose" rel="noopener">issue</a>.</p>
 </div>
 </section>
 
 {{/* The model APIs this instance does not call, from the snapshot. */}}
 {{with $d.NotCalled}}
-<section id="not-called" class="frame gap-3">
-<h2 class="title">Not yet called by us</h2>
-<p class="m-0 text-body text-ink-3">A key or credits for one of these lets us publish its real uptime and speed.</p>
-<div class="flex flex-wrap gap-2.5">{{range .}}<a href="/status/{{.Def.Slug}}" class="chip">{{.Def.Name}}</a>{{end}}</div>
+<section id="not-called" class="stack sm">
+<h2>Not yet called by us</h2>
+<p class="body">A key or credits for one of these lets us publish its real uptime and speed.</p>
+<div class="line tight">{{range .}}<a href="/status/{{.Def.Slug}}" class="tab">{{.Def.CallsName}}</a>{{end}}</div>
 </section>
 {{end}}
 
-<section class="flex flex-col gap-2 rounded-3xl bg-tint px-7 py-6">
-<h2 class="title">What a contribution does not buy</h2>
-<p class="m-0 text-body text-ink-2">A contribution never changes a status, a ranking or a report. We measure a contributor’s service the same way as every other service, and we publish what we measure.</p>
+<section class="stack sm">
+<h2>What a contribution does not buy</h2>
+<p class="body">A contribution never changes a status, a ranking or a report. We measure a contributor’s service the same way as every other service, and we publish what we measure.</p>
 </section>
 
-<section id="offer" class="frame gap-4">
-<h2 class="h2">Tell us what you can offer</h2>
-<p class="m-0 text-body text-ink-3">Do not put a key in this form. Tell us what you can offer and we will write to you to arrange the rest.</p>
-<form method="post" action="/contribute/send" class="flex flex-col gap-4">
-<fieldset class="m-0 flex flex-wrap gap-x-6 gap-y-2 border-0 p-0">
-<legend class="mb-2 p-0 text-body font-medium">I would like to</legend>
-<label class="flex min-h-11 items-center gap-2 text-body"><input type="radio" name="kind" value="tokens" required checked> give API credits</label>
-<label class="flex min-h-11 items-center gap-2 text-body"><input type="radio" name="kind" value="code"> help with the code</label>
+<section id="offer" class="stack{{if .ContactEmail}} sm{{end}}">
+<h2>Tell us what you can offer</h2>
+{{if .ContactEmail}}<p class="body">Write to <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>: which provider, how much and for how long, or what you would like to build. Do not put a key in the email: we will write back to arrange a safe way.</p>
+{{else}}<p class="body">Do not put a key in this form. Tell us what you can offer and we will write to you to arrange the rest.</p>
+<form method="post" action="/contribute/send" class="stack">
+<fieldset>
+<legend>I would like to</legend>
+<label class="check"><input type="radio" name="kind" value="tokens" required checked> give API credits</label>
+<label class="check"><input type="radio" name="kind" value="code"> help with the code</label>
 </fieldset>
-<div class="flex flex-wrap gap-3">
-<div class="flex flex-card flex-col gap-1.5">
-<label for="contribute-email" class="text-body font-medium">Email address</label>
-<input id="contribute-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@company.com" class="input">
+<div class="fields">
+<div class="stack sm">
+<label for="contribute-email">Email address</label>
+<input id="contribute-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@company.com" class="in">
 </div>
-<div class="flex flex-card flex-col gap-1.5">
-<label for="contribute-provider" class="text-body font-medium">Provider <span class="font-normal text-sub">(optional)</span></label>
-<input id="contribute-provider" name="provider" maxlength="120" placeholder="For example: OpenAI, Anthropic" class="input">
+<div class="stack sm">
+<label for="contribute-provider">Provider <span class="small">(optional)</span></label>
+<input id="contribute-provider" name="provider" maxlength="120" placeholder="For example: OpenAI, Anthropic" class="in">
 </div>
 </div>
-<div class="flex flex-col gap-1.5">
-<label for="contribute-note" class="text-body font-medium">Note <span class="font-normal text-sub">(optional)</span></label>
-<textarea id="contribute-note" name="note" maxlength="1000" rows="3" placeholder="How much, for how long, or what you would like to build" class="input min-h-24 rounded-tile py-3"></textarea>
+<div class="stack sm">
+<label for="contribute-note">Note <span class="small">(optional)</span></label>
+<textarea id="contribute-note" name="note" maxlength="1000" rows="3" placeholder="How much, for how long, or what you would like to build" class="in area"></textarea>
 </div>
-<div class="flex flex-wrap items-center gap-4">
+<div class="line">
 <button type="submit" class="btn">Send my offer</button>
-<span class="text-meta text-sub">We store what you write here and use it only to answer you. <a href="/privacy" class="no-underline">Privacy</a></span>
+<span class="small">We store what you write here and use it only to answer you. <a href="/privacy">Privacy</a></span>
 </div>
-</form>
+</form>{{end}}
 </section>
-</main>
+</div>
 {{end}}

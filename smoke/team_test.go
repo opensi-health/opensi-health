@@ -157,7 +157,7 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 		failf(t, "/app after being invited: the members are %q, want only the customer as owner", got)
 	}
 
-	want := []string{ownTeam + " owner Free Current", theirTeam + " member Team Switch to " + theirTeam}
+	want := []string{ownTeam + " owner Free Current", theirTeam + " member Team Switch"}
 	if got := m.rows("#teams"); len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		fatalf(t, "/app switcher: the teams are %q, want %q", got, want)
 	}
@@ -212,7 +212,7 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 		failf(t, "/app Switch: %d alerts, want the inviter's one alert", n)
 	}
 
-	if got := m.rows("#teams"); len(got) != 2 || got[0] != ownTeam+" owner Free Switch to "+ownTeam || got[1] != theirTeam+" member Team Current" {
+	if got := m.rows("#teams"); len(got) != 2 || got[0] != ownTeam+" owner Free Switch" || got[1] != theirTeam+" member Team Current" {
 		failf(t, "/app Switch: the teams are %q", got)
 	}
 
@@ -338,7 +338,7 @@ func TestTeamSwitcherAndSeats(t *testing.T) {
 		fatalf(t, "/app after the upgrade: HTTP %d and the dashboard shows %q, want still %q", st, m.acting(), ownTeam)
 	}
 
-	if got := m.rows("#teams"); len(got) != 2 || got[1] != theirTeam+" member Team Switch to "+theirTeam {
+	if got := m.rows("#teams"); len(got) != 2 || got[1] != theirTeam+" member Team Switch" {
 		fatalf(t, "/app after the upgrade: the teams are %q, want the inviter's team on offer again", got)
 	}
 

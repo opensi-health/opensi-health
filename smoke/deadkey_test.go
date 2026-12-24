@@ -78,26 +78,34 @@ func TestADeadKeyShowsNoZeroFigure(t *testing.T) {
 
 	p := open(t)
 
-	// The home page: a card under "Measured by us" needs model calls of
+	// The ranking: a card under "Measured by us" needs model calls of
 	// ours, and a key that is refused gives none, so the service has no card
 	// there. Its status stands on the endpoint checks, which its own page
-	// says (below). Nothing on the home page is a zero.
+	// says (below). Nothing on it is a zero.
+	const ranking = "/fastest-llm-api"
+
+	p.see(ranking, p.goTo(ranking), 200, "")
+
+	if !p.has("#measured") {
+		fatalf(t, ranking+": no grid of measured providers to look in")
+	}
+
+	if p.has(`#measured a[href="/status/` + slug + `"]`) {
+		text := p.strSafe(`document.querySelector('#measured a[href="/status/` + slug + `"]').innerText`)
+		failf(t, ranking+": %s has a card under \"Measured by us\" although every model call is refused: %q", slug, text)
+	}
+
+	if body := p.body(); zeroUptime.MatchString(body) {
+		failf(t, ranking+" shows an uptime of 0.00%%: %q", zeroUptime.FindString(body))
+	}
+
+	p.shot("the ranking with a service whose key is refused")
+
 	p.see("/", p.goTo("/"), 200, "")
-
-	if !p.has("#status") {
-		fatalf(t, "/: no grid of measured providers to look in")
-	}
-
-	if p.has(`#status a[href="/status/` + slug + `"]`) {
-		text := p.strSafe(`document.querySelector('#status a[href="/status/` + slug + `"]').innerText`)
-		failf(t, "/: %s has a card under \"Measured by us\" although every model call is refused: %q", slug, text)
-	}
 
 	if body := p.body(); zeroUptime.MatchString(body) {
 		failf(t, "/ shows an uptime of 0.00%%: %q", zeroUptime.FindString(body))
 	}
-
-	p.shot("the home page with a service whose key is refused")
 
 	// Its own page, and the list of every service.
 	// The directory shows a few of each category; the category's own page
@@ -134,7 +142,7 @@ func TestADeadKeyShowsNoZeroFigure(t *testing.T) {
 		if path == "/status/"+slug {
 			// The status stands on checks that its API server answers, and
 			// the page says that these run no model.
-			for _, want := range []string{"from our checks that its API server answers", "API endpoint answered", "This only tests that the server answers. It does not run a model."} {
+			for _, want := range []string{"our checks that its API server answers", "API endpoint answered", "This only tests that the server answers. It does not run a model."} {
 				if !strings.Contains(body, want) {
 					failf(t, "%s does not say the status comes from endpoint checks: no %q", path, want)
 				}

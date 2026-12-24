@@ -7,9 +7,10 @@ import (
 )
 
 // /llms.txt follows llmstxt.org: one H1, a block-quote summary, H2 sections
-// of links. Every service the sitemap lists has one line with its answer at
-// this moment, and every address in the file is one the sitemap lists or a
-// feed, so an assistant is never sent to a page that does not exist.
+// of links. Every service with a source has one line with its answer at this
+// moment, even while the sitemap leaves its status page out (index_rules.go).
+// Every other address in the file is one the sitemap lists or a feed, so an
+// assistant is never sent to a page that does not exist.
 func TestLLMSTxtListsEveryServiceWithItsAnswer(t *testing.T) {
 	w, _ := seoSite(t)
 
@@ -32,35 +33,59 @@ func TestLLMSTxtListsEveryServiceWithItsAnswer(t *testing.T) {
 	s := w.Engine.Snapshot().Public()
 
 	listed := map[string]bool{"/rss/incidents.xml": true, "/sitemap.xml": true, "/is-chatgpt-down": true}
-	services := 0
 
+	offered := map[string]bool{}
 	for _, p := range w.SitemapPaths(s) {
 		listed[p] = true
+		offered[p] = true
+	}
 
-		slug, ok := strings.CutPrefix(p, "/status/")
-		if !ok || strings.Contains(slug, "/") {
+	indexed, waiting := 0, 0
+
+	for _, v := range s.Services {
+		p := "/status/" + v.Def.Slug
+		line := regexp.MustCompile(`(?m)^- \[[^\]]+ status\]\(` + regexp.QuoteMeta(w.BaseURL+p) + `\): (.+)$`).FindStringSubmatch(body)
+
+		if !present(v) || noSource(v) {
+			if line != nil {
+				t.Errorf("a line for %s, which has nothing to answer with", p)
+			}
+
 			continue
 		}
 
-		services++
+		if offered[p] != statusIndexed(s, v) {
+			t.Errorf("%s: in the sitemap is %t, statusIndexed says %t", p, offered[p], statusIndexed(s, v))
+		}
 
-		line := regexp.MustCompile(`(?m)^- \[[^\]]+ status\]\(` + regexp.QuoteMeta(w.BaseURL+p) + `\): (.+)$`).FindStringSubmatch(body)
+		if offered[p] {
+			indexed++
+		} else {
+			waiting++
+			listed[p] = true
+		}
+
 		if line == nil {
 			t.Errorf("no line for %s", p)
 
 			continue
 		}
 
-		if !strings.Contains(line[1], ". Checked by ") || len(line[1]) < 30 {
+		if !strings.Contains(line[1], ". Source: ") || len(line[1]) < 30 {
 			t.Errorf("%s: the line gives no answer and source: %q", p, line[1])
 		}
 	}
 
-	if services < 3 {
-		t.Fatalf("the fixture lists %d services; the test proves nothing", services)
+	if indexed < 3 || waiting < 1 {
+		t.Fatalf("the fixture has %d services in the sitemap and %d waiting; the test proves nothing", indexed, waiting)
 	}
 
-	for _, m := range regexp.MustCompile(regexp.QuoteMeta(w.BaseURL)+`(/[^)\s]*)?`).FindAllStringSubmatch(body, -1) {
+	// The code samples and the MCP address are what a program calls, not
+	// pages a sitemap lists.
+	prose := regexp.MustCompile("(?s)```.*?```").ReplaceAllString(body, "")
+	prose = strings.ReplaceAll(prose, w.BaseURL+MCPPath, "")
+
+	for _, m := range regexp.MustCompile(regexp.QuoteMeta(w.BaseURL)+`(/[^)\s]*)?`).FindAllStringSubmatch(prose, -1) {
 		path := m[1]
 		if path == "" {
 			path = "/"
@@ -198,5 +223,36 @@ func TestGrokHasItsOwnAnswerPage(t *testing.T) {
 
 	if h1 := strings.Join(strings.Fields(visible(meta(body, `(?s)<h1[^>]*>(.*?)</h1>`))), " "); h1 != "Is Grok down right now?" {
 		t.Errorf("its heading is %q", h1)
+	}
+}
+
+// Where the official page reports on something else than exactly the service,
+// the service's line in llms.txt says so, as its page does.
+func TestLLMSTxtSaysWhatAnOfficialPageCovers(t *testing.T) {
+	w, _ := seoSite(t)
+	body := do(t, w.llms, in{}).body
+	n := 0
+
+	for _, v := range w.Engine.Snapshot().Public().Services {
+		if !Listed(v) || v.Def.Official == nil || v.Def.Official.Covers == "" {
+			continue
+		}
+
+		n++
+
+		line := regexp.MustCompile(`(?m)^- .*/status/` + regexp.QuoteMeta(v.Def.Slug) + `\): .+$`).FindString(body)
+		// The answer may name the part itself; it is then not said again.
+		said := strings.Count(line, "The official page we read is for "+v.Def.Official.Covers+". Source: ")
+		if part := v.Def.OfficialPart(); part != "" && strings.Contains(line, " with "+part) {
+			said++
+		}
+
+		if said != 1 {
+			t.Errorf("%s: %q", v.Def.Slug, line)
+		}
+	}
+
+	if n == 0 {
+		t.Fatal("no service with a note of what its page covers: the test proves nothing")
 	}
 }

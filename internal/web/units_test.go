@@ -137,8 +137,10 @@ func TestIncidentLines(t *testing.T) {
 			0, "Same minute as official page", "resolved in 1 h"},
 		// Opened from the provider's page: there is no "first" to claim, and
 		// with no window of impact its duration is as posted (I36).
-		{"learned from the official page", incident.Incident{StartedAt: start, ResolvedAt: start.Add(time.Hour), OfficialStartedAt: start, Detail: incident.Detail{Source: incident.SourceOfficial}},
+		{"learned from the official page", incident.Incident{StartedAt: start, ResolvedAt: start.Add(time.Hour), OfficialStartedAt: start, Detail: incident.Detail{Source: incident.SourceOfficial, VendorStarted: start}},
 			0, "From the official page", "resolved in 1 h (as posted)"},
+		{"with no start of the provider's", incident.Incident{StartedAt: start, ResolvedAt: start.Add(time.Hour), OfficialStartedAt: start, Detail: incident.Detail{Source: incident.SourceOfficial}},
+			0, "From the official page", "resolved in 1 h (from our first reading)"},
 		{"sample data, one region", incident.Incident{StartedAt: start, Detail: incident.Detail{Sample: true, Regions: []string{"bom"}}},
 			0, "Not on official page", "Sample · 1 region · ongoing · 3 h so far"},
 		{"three regions", incident.Incident{StartedAt: start, ResolvedAt: start.Add(26 * time.Hour), Detail: incident.Detail{Regions: []string{"bom", "fra", "iad"}}},

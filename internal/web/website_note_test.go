@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -148,25 +149,60 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 		t.Fatalf("the directory has %d provider tiles for %d listed services", len(tileTag.FindAllString(tiles, -1)), len(listed(s)))
 	}
 
-	// The group is in the directory, which a category tab swaps, and
-	// outside #live, which holds the provider tiles that are counted.
-	group := regexp.MustCompile(`(?s)<section id="coming-soon".*?</section>`).FindString(tools.body)
+	// The directory has no group of them any more: nothing on it lists them
+	// until they are searched for.
+	mustLack(t, "/tools", tools.body, `id="coming-soon"`, "Coming soon")
+
+	// A service whose feed never says when an incident ends is one of them.
+	want := slices.Clone(alone)
+	for _, def := range s.Catalog().Services {
+		if def.Official != nil && def.Official.NoEnds {
+			want = append(want, def.Slug)
+		}
+	}
+
+	// The filter as you type has a line for each, hidden until it is typed:
+	// in the directory, outside #live, whose rows are what is counted, and
+	// before the suggest box.
 	live := section(tools.body, `id="live"`)
-	if group == "" || strings.Index(tools.body, `id="coming-soon"`) < strings.Index(tools.body, live)+len(live) ||
-		strings.Index(tools.body, `id="coming-soon"`) > strings.Index(tools.body, `<section id="suggest"`) {
-		t.Fatalf("/tools has no Coming soon group under its tiles: %q", group)
+	lines := section(tools.body, `id="no-sources"`)
+	if lines == "" || strings.Contains(live, "data-soon") || strings.Index(tools.body, `id="no-sources"`) > strings.Index(tools.body, `<section id="suggest"`) {
+		t.Fatalf("/tools has no lines for the filter outside its list: %q", lines)
 	}
 
-	if text := squeeze(group); !strings.HasPrefix(text, "Coming soon We have no status source for these yet.") {
-		t.Errorf("the group reads %q", text)
+	if strings.Contains(lines, `class="st `) || strings.Contains(lines, "data-service=") {
+		t.Errorf("a line has a status dot or is marked as a provider row: %s", lines)
 	}
 
-	if strings.Contains(group, "dot-") || strings.Contains(group, "data-service=") {
-		t.Errorf("an entry of the group has a status dot or is marked as a provider tile: %s", group)
+	for _, slug := range want {
+		def := s.Catalog().Service(slug)
+		found := regexp.MustCompile(`<div data-soon="[^"]*" hidden><p class="notice no-source"><span>We have no status source for [^<]+ yet\.</span><a href="/status/` + slug + `" class="go">`)
+
+		if !found.MatchString(lines) {
+			t.Errorf("/tools: no hidden line for %s, which has no source", slug)
+		}
+
+		// A search for it by name stays on the directory, says so and
+		// leads to its page. It is not a row.
+		res := do(t, w.tools, in{query: map[string]string{"q": def.Name}})
+		if res.code != 200 || res.location != "" {
+			t.Errorf("/tools?q=%s: %d, redirect %q", def.Name, res.code, res.location)
+
+			continue
+		}
+
+		matches := section(res.body, `id="matches"`)
+		if !strings.Contains(squeeze(matches), "We have no status source for ") || !strings.Contains(matches, `href="/status/`+slug+`"`) {
+			t.Errorf("/tools?q=%s does not say we have no status source for it: %q", def.Name, matches)
+		}
+
+		if strings.Contains(matches, `data-service="`+slug+`"`) || strings.Contains(res.body, "We don’t track") {
+			t.Errorf("/tools?q=%s lists it as a row, or says we do not track it", def.Name)
+		}
 	}
 
-	if n := strings.Count(group, `<a href="/status/`); n != len(alone) {
-		t.Errorf("the group has %d entries for %d providers with no source", n, len(alone))
+	if n := strings.Count(lines, "data-soon="); n != len(want) {
+		t.Errorf("%d lines for %d providers with no source", n, len(want))
 	}
 
 	for _, v := range quickChecks(s, 8) {
@@ -229,25 +265,16 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 			t.Errorf("%s may be ranked beside others", slug)
 		}
 
-		// Its entry in the group: its name, the pill, a link to its page.
-		entry := regexp.MustCompile(`(?s)<a href="/status/` + slug + `"[^>]*>.*?</a>`).FindString(group)
-		if !strings.Contains(entry, `<span class="pill pill-tint">Coming soon</span>`) || !strings.Contains(squeeze(entry), v.Def.FullName()) {
-			t.Errorf("the group's entry for %s is %q", slug, entry)
+		// No page of the directory lists it: not the whole one, where it has
+		// its hidden line and no more, and not its category's.
+		if n := strings.Count(tools.body, link); n != 1 {
+			t.Errorf("/tools links to %s %d times, want the one hidden line", slug, n)
 		}
 
-		// Its category tab lists it the same way, and no other tab does.
 		for _, cat := range catalog.Categories {
 			res := do(t, w.tools, in{path: map[string]string{"category": string(cat)}})
-			if res.code != 200 {
-				continue
-			}
-
-			if got := strings.Contains(res.body, link); got != (cat == v.Def.Category) {
-				t.Errorf("/tools/%s lists %s: %v", cat, slug, got)
-			}
-
-			if strings.Contains(section(res.body, `id="live"`), link) {
-				t.Errorf("/tools/%s has %s among its provider tiles", cat, slug)
+			if res.code == 200 && strings.Contains(res.body, link) {
+				t.Errorf("/tools/%s lists %s", cat, slug)
 			}
 		}
 
@@ -286,15 +313,19 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 			for _, want := range []string{
 				name + " status is coming soon",
 				why,
-				"Website check Answering · we load its public website on a schedule; we do not call the product itself. It is a note: it never decides the status",
-				"A key or credits lets us watch it.",
+				"With an API key or credits, we could watch it.",
 			} {
 				if !strings.Contains(text, want) {
 					t.Errorf("%s lacks %q", path, want)
 				}
 			}
 
-			for _, want := range append(form, `<a href="/contribute"`, `<span class="pill pill-lg pill-tint">Coming soon</span>`) {
+			// Its status page is all we load: no word of its website.
+			if !pageLoaded(v) || strings.Contains(text, "Website check") || strings.Contains(text, "public website") {
+				t.Errorf("%s speaks of a website that is not loaded", path)
+			}
+
+			for _, want := range append(form, `<a href="/contribute"`, `<span class="pill plain">Coming soon</span>`) {
 				if !strings.Contains(h.body, want) {
 					t.Errorf("%s lacks %s", path, want)
 				}
@@ -307,7 +338,7 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 
 			// No status of a real status, no figure, no history, no list
 			// of incidents, and nothing that refreshes a status.
-			for _, never := range []string{"dot-", "pill-operational", "pill-no-data", `id="outages"`, `id="uptime"`, `id="status-by-day"`, `id="failures"`, "hx-trigger"} {
+			for _, never := range []string{`class="st `, `class="verdict ok`, `class="pill ok`, `class="strip`, `id="outages"`, `id="uptime"`, `id="status-by-day"`, `id="failures"`, "hx-trigger"} {
 				if strings.Contains(main, never) {
 					t.Errorf("%s holds %q", path, never)
 				}
@@ -376,9 +407,11 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 			t.Errorf("%s: the share image says %q and %q in the colour of %s (%v)", slug, label, line, st.Slug(), err)
 		}
 
-		// A search for its name leads to its page, which says the rest.
-		if found := do(t, w.tools, in{query: map[string]string{"q": name}}); found.location != "/status/"+slug {
-			t.Errorf("a search for %q leads to %q, want its own page", name, found.location)
+		// A search for its name says on the directory that we have no status
+		// source for it, and leads to its page, which says the rest.
+		found := do(t, w.tools, in{query: map[string]string{"q": name}})
+		if found.location != "" || !strings.Contains(section(found.body, `id="matches"`), `href="/status/`+slug+`"`) {
+			t.Errorf("a search for %q redirects to %q, or does not link its page", name, found.location)
 		}
 
 		if got := SourceNote(v); got != "" {
@@ -402,7 +435,7 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 	}
 
 	// The home page counts what the board shows, and no more.
-	if want := fmt.Sprintf("Live status of %d artificial intelligence (AI) providers", len(board)); !strings.Contains(home.body, want) {
+	if want := fmt.Sprintf("Live status of %d artificial intelligence (AI) services", len(board)); !strings.Contains(home.body, want) {
 		t.Errorf("the home page does not say %q", want)
 	}
 }
@@ -605,12 +638,12 @@ func TestAProviderWithAnOfficialPageStandsOnIt(t *testing.T) {
 			t.Fatalf("/is-%s-down: %d", slug, down.code)
 		}
 
-		if got := answerDetail(v, now, false); !strings.HasPrefix(got, "The official "+v.Def.Name+" status page reports ") || strings.Contains(got, "website") {
+		if got := answerDetail(v, now, false); !strings.HasPrefix(got, "We last read it ") || strings.Contains(got, "website") {
 			t.Errorf("%s: the answer's detail is %q; want what the official page reports", slug, got)
 		}
 
 		if text := squeeze(down.body); strings.Contains(text, "Endpoint checks") || strings.Contains(text, "Our measurements") ||
-			!strings.Contains(text, "Website check Answering A note on the public website. It never decides the status") {
+			!strings.Contains(text, "Website check Answering We only load its public website. This never sets the status") {
 			t.Errorf("/is-%s-down does not show the website check as the note it is", slug)
 		}
 	}
@@ -631,13 +664,11 @@ func TestAFailedWebsiteCheckIsANoteBesideTheOfficialPage(t *testing.T) {
 
 	v.WebsiteCheck = status.Major
 
-	name := v.Def.ShortName()
-
-	if got := Answer(&v, false); got != "No, "+name+" is working" {
+	if got := Answer(&v, false); got != "xAI’s status page reports no problem with Cursor" {
 		t.Errorf("the answer is %q; want the official page's", got)
 	}
 
-	if got := answerDetail(&v, now, false); !strings.HasPrefix(got, "The official "+v.Def.Name+" status page reports no incidents.") {
+	if got := answerDetail(&v, now, false); !strings.HasPrefix(got, "We last read it ") || !strings.HasSuffix(got, " ago, and we don’t make our own calls to this service.") {
 		t.Errorf("the detail is %q; want the official page's", got)
 	}
 
@@ -649,7 +680,7 @@ func TestAFailedWebsiteCheckIsANoteBesideTheOfficialPage(t *testing.T) {
 		t.Errorf("the website note is %q, want %q", websiteNote(&v), want)
 	}
 
-	if got := statusDesc(&v, now); !strings.HasPrefix(got, v.Def.Name+" is operational.") {
+	if got := statusDesc(&v, now); !strings.HasPrefix(got, "xAI’s status page reports no problem with Cursor.") {
 		t.Errorf("the description is %q", got)
 	}
 }

@@ -84,9 +84,9 @@ func (r *sentReports) wasTaken(key string) bool {
 func countedFragment(slug string) []byte {
 	path := "/report/" + template.HTMLEscapeString(slug) + "/undo"
 
-	return []byte(`<span data-report="done" class="flex flex-wrap items-center gap-2"><span class="pill pill-lg pill-ok" role="status">Thanks, your report is counted</span>` +
-		`<form method="post" action="` + path + `" hx-post="` + path + `" hx-target="closest [data-report]" hx-swap="outerHTML" hx-select="unset" class="m-0">` +
-		`<button type="submit" class="tap cursor-pointer border-0 bg-transparent text-body text-accent underline">Undo</button></form></span>`)
+	return []byte(`<span data-report="done" class="line tight"><span class="pill ok" role="status">Thanks, your report is counted</span>` +
+		`<form method="post" action="` + path + `" hx-post="` + path + `" hx-target="closest [data-report]" hx-swap="outerHTML" hx-select="unset">` +
+		`<button type="submit" class="btn3">Undo</button></form></span>`)
 }
 
 func (w *Web) reportUndo(ctx *gofr.Context) (any, error) {
@@ -115,10 +115,10 @@ func (w *Web) reportUndo(ctx *gofr.Context) (any, error) {
 		ex.SetStatus(200)
 
 		if !ok {
-			return httpx.HTML([]byte(`<span class="pill pill-lg pill-tint" role="status">Nothing to take back</span>`)), nil
+			return httpx.HTML([]byte(`<span class="pill plain" role="status">Nothing to take back</span>`)), nil
 		}
 
-		return httpx.HTML([]byte(`<span class="pill pill-lg pill-tint" role="status">Your report is taken back</span>`)), nil
+		return httpx.HTML([]byte(`<span class="pill plain" role="status">Your report is taken back</span>`)), nil
 	}
 
 	if !ok {
@@ -158,7 +158,7 @@ func (w *Web) reportFind(ctx *gofr.Context) (any, error) {
 	p := w.page(titled("Report a problem"), "Report a problem with a Super Intelligence service.", "/report")
 	p.NoIndex = true
 
-	_, matches := matchServices(p.S, q)
+	_, matches, guessed := matchServices(p.S, q)
 
 	var found []*engine.Service
 
@@ -168,7 +168,7 @@ func (w *Web) reportFind(ctx *gofr.Context) (any, error) {
 		}
 	}
 
-	p.D = map[string]any{"Query": searchQuery(q), "Matches": found, "All": p.S.Services}
+	p.D = map[string]any{"Query": searchQuery(q), "Matches": found, "Guessed": guessed, "All": p.S.Services}
 
 	if w.Viewer != nil {
 		p.Viewer = w.Viewer(ctx)

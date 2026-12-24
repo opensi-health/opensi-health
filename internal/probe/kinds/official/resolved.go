@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,195 +24,275 @@ const (
 	sameStart = 2 * time.Minute
 )
 
-// closing is what the prober remembers of one page's latest incident: the
-// one that is open, and then, once the page has closed it, when the page's
-// own list says it ended.
+// closing is what the prober remembers of one incident of a page: while it
+// is open, and then, once the page no longer lists it, when the page's own
+// list says it ended.
 type closing struct {
-	title   string
-	started time.Time
-	tries   int
+	n     probe.Notice // as the summary last listed it
+	reads int          // readings since it first appeared
+	said  []probe.Said // what the page wrote about it
+	began time.Time    // the start the list gives
+	tries int          // readings that asked for its end
 
-	reads int    // readings since the incident first appeared
-	said  string // what the page wrote about it, packed
-
-	found    bool
-	closed   string // what the page wrote once it was over, packed
-	resolved time.Time
-	impact   impactSpan
-	left     int
+	found  bool
+	ended  probe.Ended
+	closed string // what the page wrote once it was over, packed
+	left   int
 }
 
 // resolve adds to a reading what the page's incident list says that its
-// summary does not: the words written about the open incident, and about the
-// one it has just closed, and when that one ended.
+// summary does not: the words written about each open incident, and about
+// those it has just closed, and when they ended.
 //
 // A summary lists only what is open, so the end time of an incident is in the
 // page's incident list. Without it an incident nobody measured would end when
 // we happened to read "no problem", which can be much later.
 //
-// The list is asked for when an open incident's title first appears, on every
-// fifth reading after, and on the readings after a close. Never while nothing
-// is open. A list that cannot be read changes nothing of the reading.
+// The list is asked for when an incident first appears, on every fifth
+// reading after, and on the readings after it is gone from the summary. Never
+// while nothing is open. A list that cannot be read changes nothing of the
+// reading.
 func (p *prober) resolve(ctx context.Context, m *catalog.Monitor, target string, state *probe.OfficialState) {
-	if (m.Format != "statuspage" && m.Format != "incidentio") || !strings.HasSuffix(target, "summary.json") {
+	if (m.Format != "statuspage" && m.Format != "incidentio") || !strings.HasSuffix(target, "summary.json") || !state.Listed {
 		return
 	}
 
+	open := probe.UnpackNotices(state.Notices)
+	// Maintenance is not a problem, and nothing to find a cause of.
+	bad := severity[state.State] >= severity[probe.OfficialDegraded]
+
 	p.mu.Lock()
-	c := p.seen[m.ID]
-	open, ask := state.IncidentTitle != "", false
 
-	switch {
-	case open:
-		if c == nil || c.found || c.title != state.IncidentTitle {
-			c = &closing{title: state.IncidentTitle, started: state.IncidentStarted}
-			p.seen[m.ID] = c
+	seen := p.seen[m.ID]
+	if seen == nil {
+		seen = map[string]*closing{}
+		p.seen[m.ID] = seen
+	}
+
+	ask := false
+	listed := map[string]bool{}
+
+	for _, n := range open {
+		listed[n.ID] = true
+
+		c := seen[n.ID]
+		if c == nil || c.found {
+			c = &closing{n: n}
+			seen[n.ID] = c
 		} else {
-			c.reads++
+			c.n, c.reads = n, c.reads+1
 		}
 
-		// Maintenance is not a problem, and nothing to find a cause of.
-		bad := severity[state.State] >= severity[probe.OfficialDegraded]
-		ask = bad && c.reads%saidEvery == 0
+		ask = ask || bad && c.reads%saidEvery == 0
+	}
 
-		if bad {
-			state.Said = c.said
+	for id, c := range seen {
+		if listed[id] || c.found {
+			continue
 		}
-	case c == nil || state.State != probe.OfficialOperational:
-	case c.found:
-		state.ResolvedTitle, state.ResolvedStarted, state.ResolvedAt = c.title, c.started, c.resolved
-		state.ResolvedImpactStart, state.ResolvedImpactEnd = c.impact.from, c.impact.to
-		state.ClosedSaid = c.closed
 
-		if c.left--; c.left <= 0 {
-			delete(p.seen, m.ID)
-		}
-	default:
 		if c.tries++; c.tries > listTries {
-			delete(p.seen, m.ID)
+			delete(seen, id)
 		} else {
 			ask = true
 		}
 	}
+	p.mu.Unlock()
 
-	var title string
-
-	var began time.Time
+	var body []byte
 
 	if ask {
-		title, began = c.title, c.started
-	}
-	p.mu.Unlock()
+		list := strings.TrimSuffix(target, "summary.json") + "incidents.json"
 
-	if !ask {
-		return
-	}
+		r, b := kit.Fetch(ctx, p.d, m, func(ctx context.Context) (*http.Request, error) {
+			req, err := kit.Request(ctx, http.MethodGet, list, nil)
+			if err != nil {
+				return nil, err
+			}
 
-	list := strings.TrimSuffix(target, "summary.json") + "incidents.json"
+			req.Header.Set("Accept", "application/json")
 
-	r, body := kit.Fetch(ctx, p.d, m, func(ctx context.Context) (*http.Request, error) {
-		req, err := kit.Request(ctx, http.MethodGet, list, nil)
-		if err != nil {
-			return nil, err
+			return req, nil
+		}, bodyLimit)
+		if r.Class == probe.OK {
+			body = b
 		}
-
-		req.Header.Set("Accept", "application/json")
-
-		return req, nil
-	}, bodyLimit)
-	if r.Class != probe.OK {
-		return
 	}
-
-	if open {
-		words := saidIn(body, title, began, true).Pack()
-		if words == "" {
-			return
-		}
-
-		p.mu.Lock()
-		c.said = words
-		p.mu.Unlock()
-
-		state.Said = words
-
-		return
-	}
-
-	started, resolved, impact, ok := resolvedIn(body, title, began)
-	if !ok {
-		return
-	}
-
-	words := saidIn(body, title, started, false).Pack()
 
 	p.mu.Lock()
-	c.found, c.started, c.resolved, c.impact, c.closed, c.left = true, started, resolved, impact, words, listRepeats-1
-	p.mu.Unlock()
+	defer p.mu.Unlock()
 
-	state.ResolvedTitle, state.ResolvedStarted, state.ResolvedAt = title, started, resolved
-	state.ResolvedImpactStart, state.ResolvedImpactEnd = impact.from, impact.to
-	state.ClosedSaid = words
+	var (
+		ended []probe.Ended
+		last  *closing // the newest of those just closed
+	)
+
+	for i, n := range open {
+		c := seen[n.ID]
+		if c == nil {
+			continue
+		}
+
+		if body != nil {
+			if words := saidIn(body, n.Title, n.Started, true); words.Pack() != "" {
+				c.said, c.began = probe.UnpackWords(words.Pack()).Updates, words.Started
+			}
+		}
+
+		// The list may date the first update before the summary's start.
+		if !c.began.IsZero() && (n.Started.IsZero() || c.began.Before(n.Started)) {
+			open[i].Started = c.began
+
+			if n.Title == state.IncidentTitle {
+				state.IncidentStarted = c.began
+			}
+		}
+
+		if !bad {
+			continue
+		}
+
+		open[i].Updates = c.said
+
+		if n.Title == state.IncidentTitle && len(c.said) > 0 {
+			state.Said = probe.Words{Title: n.Title, Started: n.Started, Updates: c.said}.Pack()
+		}
+	}
+
+	state.Notices = probe.PackNotices(open)
+
+	for id, c := range seen {
+		if listed[id] {
+			continue
+		}
+
+		if !c.found && body != nil {
+			if e, ok := resolvedNotice(body, c.n); ok {
+				c.found, c.ended = true, e
+				c.ended.ID, c.ended.Title = id, c.n.Title
+				words := saidIn(body, c.n.Title, e.Started, false)
+				c.closed, c.ended.Updates, c.left = words.Pack(), words.Updates, listRepeats
+			}
+		}
+
+		if !c.found {
+			continue
+		}
+
+		ended = append(ended, c.ended)
+
+		if last == nil || c.ended.End.After(last.ended.End) {
+			last = c
+		}
+
+		if c.left--; c.left <= 0 {
+			delete(seen, id)
+		}
+	}
+
+	slices.SortFunc(ended, func(a, b probe.Ended) int { return b.End.Compare(a.End) })
+	state.Ended = probe.PackEnded(ended)
+
+	if last != nil && len(open) == 0 {
+		e := last.ended
+		state.ResolvedTitle, state.ResolvedStarted, state.ResolvedAt = e.Title, e.Started, e.End
+		state.ResolvedImpactStart, state.ResolvedImpactEnd = e.ImpactStart, e.ImpactEnd
+		state.ClosedSaid = last.closed
+	}
+}
+
+// resolvedNotice is closedIn for an incident of the summary's list: by the
+// page's own id where both give one, else by title and start.
+func resolvedNotice(body []byte, n probe.Notice) (probe.Ended, bool) {
+	if !probe.MadeKey(n.ID) {
+		if e, listed, ok := closedIn(body, func(i incident) bool { return i.ID == n.ID }); listed {
+			return e, ok
+		}
+	}
+
+	e, _, ok := closedIn(body, sameNotice(n.Title, n.Started))
+
+	return e, ok
+}
+
+// sameNotice finds an incident by its title and, where one is known, start.
+func sameNotice(title string, started time.Time) func(incident) bool {
+	return func(i incident) bool {
+		// A whole platform's title may open with the components' names.
+		return (i.Name == title || strings.HasSuffix(title, ": "+i.Name)) && (started.IsZero() || i.beganAt(started))
+	}
 }
 
 // resolvedIn finds, in a page's incident list, the closed incident of that
-// title that began at started, and returns when the page says it began and
-// ended, and the window of impact its resolved or postmortem updates state,
-// if any (impactWindow). An entry whose end is not after its start is not
-// believed: a page's times are typed by people and some cannot be true.
+// title that began at started, and returns when it began and ended, and the
+// window of impact its updates state.
 func resolvedIn(body []byte, title string, started time.Time) (begin, end time.Time, impact impactSpan, ok bool) {
+	e, _, ok := closedIn(body, sameNotice(title, started))
+
+	return e.Started, e.End, impactSpan{e.ImpactStart, e.ImpactEnd}, ok
+}
+
+// closedIn finds the newest closed incident of a page's list that is the one
+// asked for: when it began and ended by its updates (incident.ended), and the
+// window of impact its resolved or postmortem updates state, if any
+// (impactWindow). listed says that the list holds it, open or closed. One
+// whose end cannot be told is not ok.
+func closedIn(body []byte, is func(incident) bool) (out probe.Ended, listed, ok bool) {
 	var doc struct {
 		Incidents []struct {
 			incident
 			ResolvedAt string `json:"resolved_at"`
-			Updates    []struct {
-				Status string `json:"status"`
-				Body   string `json:"body"`
-			} `json:"incident_updates"`
 		} `json:"incidents"`
 	}
 
 	if json.Unmarshal(body, &doc) != nil {
-		return time.Time{}, time.Time{}, impactSpan{}, false
+		return out, false, false
 	}
 
 	for _, inc := range doc.Incidents {
-		// A whole platform's title may open with the components' names.
-		if (inc.Name != title && !strings.HasSuffix(title, ": "+inc.Name)) || inc.open() {
+		if !is(inc.incident) {
 			continue
 		}
 
-		from := inc.started()
+		listed = true
 
-		to, err := time.Parse(time.RFC3339, inc.ResolvedAt)
-		if err != nil || from.IsZero() || !to.After(from) {
+		if inc.open() {
 			continue
 		}
 
-		if !started.IsZero() && (from.Sub(started) > sameStart || started.Sub(from) > sameStart) {
+		spans, known := inc.ended(inc.ResolvedAt)
+		if !known {
 			continue
 		}
+
+		last := len(spans) - 1
 
 		// The list is newest first; without a start to match, the newest.
-		if !ok || from.After(begin) {
-			begin, end, ok = from, to.UTC(), true
-			impact = impactSpan{}
+		if ok && !spans[0].From.After(out.Started) {
+			continue
+		}
 
-			// Only what the provider said once the incident was over: an
-			// earlier update may name a window it was still looking into.
-			for _, u := range inc.Updates {
-				if s := strings.ToLower(u.Status); s != "resolved" && s != "postmortem" {
-					continue
-				}
+		ok = true
+		out = probe.Ended{ID: inc.ID, Title: inc.Name, Started: spans[0].From, End: spans[last].To}
 
-				if a, b, found := impactWindow(plain(u.Body), from, end); found {
-					impact = impactSpan{a, b}
+		if last > 0 {
+			out.Earlier, out.Since = spans[:last], spans[last].From
+		}
 
-					break
-				}
+		// Only what the provider said once the incident was over: an
+		// earlier update may name a window it was still looking into.
+		for _, u := range inc.Updates {
+			if s := strings.ToLower(u.Status); s != "resolved" && s != "postmortem" {
+				continue
+			}
+
+			if a, b, found := impactWindow(plain(u.Body), out.Started, out.End); found {
+				out.ImpactStart, out.ImpactEnd = a, b
+
+				break
 			}
 		}
 	}
 
-	return begin, end, impact, ok
+	return out, listed, ok
 }

@@ -67,7 +67,7 @@ func TestShareImageNamesTheSubjectInFullAndFitsItsCard(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"OpenSI Health", "Is ChatGPT, Claude or Cursor down?", "Every status in one place.", "Live Super Intelligence status",
+		"OpenSI Health", "See which AI services are down", "Every status in one place.", "Live Super Intelligence status",
 		"Independent Super Intelligence status. Not affiliated with any provider.",
 	} {
 		if !strings.Contains(strings.Join(all, "\n"), want) {
@@ -77,7 +77,7 @@ func TestShareImageNamesTheSubjectInFullAndFitsItsCard(t *testing.T) {
 
 	// The site's image with live totals names the count in full.
 	for _, d := range images[0].strs {
-		if strings.Contains(d.Text, "operational right now") && !strings.Contains(d.Text, "Super Intelligence providers operational right now") {
+		if strings.Contains(d.Text, "no problem right now") && !strings.Contains(d.Text, "Super Intelligence services with no problem right now") {
 			t.Errorf("the total reads %q", d.Text)
 		}
 	}

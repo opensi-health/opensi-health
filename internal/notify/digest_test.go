@@ -76,7 +76,7 @@ func TestDigestsAreOneEmailPerChannelAndWaitForTheCap(t *testing.T) {
 	}
 
 	m := r.mail.sent[0]
-	if m.To != "one@example.com" || m.Subject != "OpenSI Health: 2 alerts today" ||
+	if m.To != "one@example.com" || m.Subject != "OpenSI Health: 2 new alerts" ||
 		!strings.Contains(m.Text, "Resolved: ") || !strings.Contains(m.Text, "/app/alerts") {
 		t.Fatalf("digest = %+v", m)
 	}
@@ -148,5 +148,85 @@ func TestAddDiscordChannel(t *testing.T) {
 		if err := add(u); err == nil {
 			t.Errorf("%s was taken as a Discord webhook", u)
 		}
+	}
+}
+
+// The weekly email may use half of the day's cap, whatever the cap is, and
+// never more than is left of it. A unit given back is there again, that day.
+func TestTheWeeklyEmailsHalfOfTheCap(t *testing.T) {
+	r, ctx := newRig(t), context.Background()
+
+	now := t0
+	r.d.o.Now = func() time.Time { return now }
+
+	weekly := func() int {
+		n := 0
+		for ; n < 200; n++ {
+			if _, ok := r.d.TakeWeekly(ctx); !ok {
+				break
+			}
+		}
+
+		return n
+	}
+
+	r.d.o.EmailCap = 11
+	if n := weekly(); n != 5 {
+		t.Fatalf("under a cap of 11 the weekly email got %d", n)
+	}
+
+	// Alerts have the other six.
+	for i := 0; i < 6; i++ {
+		if !r.d.takeEmail(ctx) {
+			t.Fatalf("alert %d was refused", i+1)
+		}
+	}
+
+	if r.d.takeEmail(ctx) {
+		t.Fatal("a twelfth email was allowed")
+	}
+
+	// Alerts first: the weekly email gets only what is left.
+	now = now.Add(24 * time.Hour)
+
+	for i := 0; i < 9; i++ {
+		r.d.takeEmail(ctx)
+	}
+
+	if n := weekly(); n != 2 {
+		t.Fatalf("after 9 alerts of 11 the weekly email got %d", n)
+	}
+
+	now = now.Add(24 * time.Hour)
+	r.d.o.EmailCap = 2
+
+	back, ok := r.d.TakeWeekly(ctx)
+	if !ok {
+		t.Fatal("refused the first of the day")
+	}
+
+	back()
+
+	again, ok := r.d.TakeWeekly(ctx)
+	if !ok {
+		t.Fatal("the unit given back is not there")
+	}
+
+	// Given back after midnight, it is not added to the new day.
+	now = now.Add(24 * time.Hour)
+
+	if n := weekly(); n != 1 {
+		t.Fatalf("the new day gave %d", n)
+	}
+
+	again()
+
+	if _, ok := r.d.TakeWeekly(ctx); ok {
+		t.Fatal("yesterday's unit was given to today")
+	}
+
+	r.d.o.EmailCap = -1
+	if n := weekly(); n != 200 {
+		t.Fatalf("with no cap the weekly email got %d", n)
 	}
 }

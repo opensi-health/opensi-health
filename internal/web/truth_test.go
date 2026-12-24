@@ -143,7 +143,7 @@ func TestMethodologyStatesTheActiveProfileAndTheRulesInForce(t *testing.T) {
 	}
 }
 
-// The line under the hero says what is checked how often on the active
+// The methodology says what is checked how often on the active
 // profile: only the reachability check runs every minute.
 func TestHomeSaysWhatIsCheckedHowOften(t *testing.T) {
 	for _, profile := range []string{"lean", "full"} {
@@ -152,16 +152,16 @@ func TestHomeSaysWhatIsCheckedHowOften(t *testing.T) {
 		b.Cost.Cost.Profile = profile
 		p := b.Cost.Active()
 
-		text := squeeze(do(t, w.home, in{}).body)
+		text := squeeze(do(t, w.static_("methodology"), in{}).body)
 		want := Cadence(p) + " from one region (" + incident.RegionName(w.Region) + ")"
 
 		if !strings.Contains(text, want) {
-			t.Errorf("%s: the home page does not say %q", profile, want)
+			t.Errorf("%s: the methodology does not say %q", profile, want)
 		}
 
 		// No status stands on a website check, so the line does not name it.
-		if strings.Contains(text, "website checks") {
-			t.Errorf("%s: the home page names website checks among the checks a status stands on", profile)
+		if strings.Contains(checksNow(w.Engine.Snapshot().Public(), b.Cost, w.Region), "website checks") {
+			t.Errorf("%s: the line names website checks among the checks a status stands on", profile)
 		}
 
 		if !strings.Contains(want, Every(p.Liveness.D())) || !strings.Contains(want, Span(p.Flagship.D())) {
@@ -194,7 +194,7 @@ func TestTheReportLimitIsStatedAsTheLimiterEnforcesIt(t *testing.T) {
 	w, _ := site(t)
 
 	limit := fmt.Sprintf("%s per service every %s", Count(w.reportLimit.Max(), "report", "reports"), Span(w.reportLimit.Window()))
-	public := fmt.Sprintf("%d requests every %s", w.apiLimit.Max(), Span(w.apiLimit.Window()))
+	public := fmt.Sprintf("%d requests %s", w.apiLimit.Max(), per(w.apiLimit.Window()))
 
 	docs := squeeze(do(t, w.static_("docs_api"), in{}).body)
 	for _, want := range []string{limit, public} {
@@ -235,7 +235,7 @@ func TestPrivacyStatesWhatIsKept(t *testing.T) {
 		"opensi_session", "lasts 30 days", "opensi_oauth", "for 10 minutes",
 		"kept for 14 days",
 		"not the address it came from",
-		"Product analytics is off",
+		"Product analytics: off on this site",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("/privacy does not say %q", want)
@@ -253,13 +253,13 @@ func TestPrivacyStatesWhatIsKept(t *testing.T) {
 
 	text = squeeze(do(t, w.static_("privacy"), in{}).body)
 
-	for _, want := range []string{"lasts 7 days", "for 5 minutes", "kept for 3 days", "Product analytics is on"} {
+	for _, want := range []string{"lasts 7 days", "for 5 minutes", "kept for 3 days", "Product analytics: we use PostHog"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("/privacy does not follow the settings: no %q", want)
 		}
 	}
 
-	if strings.Contains(text, "Product analytics is off") || strings.Contains(text, "No third-party font or advertising script is loaded") {
+	if strings.Contains(text, "Product analytics: off") || strings.Contains(text, "No third-party font or advertising script is loaded") {
 		t.Error("/privacy says no third-party script is loaded while the analytics library is")
 	}
 }
@@ -284,6 +284,11 @@ func TestDocsListEachPlansQuota(t *testing.T) {
 			t.Errorf("/docs/api prints the first feature of %s as its quota", p.Name)
 		}
 	}
+
+	// Before a key can be made there is no quota to state.
+	soon := squeeze(with(t, w, capsMail, w.static_("docs_api"), nil))
+	mustHave(t, "/docs/api, no keys", soon, "will be shown here when keys open")
+	mustLack(t, "/docs/api, no keys", soon, "10,000 calls a month", "90 days</li>")
 
 	if strings.Contains(text, "/services/anthropic") {
 		t.Error("the example names a provider that is not the subject")
@@ -323,8 +328,9 @@ func TestAWebsiteCheckIsNotCalledARealCall(t *testing.T) {
 				t.Errorf("%s says a service with no status is working", path)
 			}
 
-			if !strings.Contains(squeeze(h.body), "Website check") {
-				t.Errorf("%s does not show the website check as a note", path)
+			// Where all we load is its status page, that is no website check.
+			if got := strings.Contains(squeeze(h.body), "Website check"); got == pageLoaded(v) {
+				t.Errorf("%s shows the website check as a note: %v", path, got)
 			}
 		}
 	}
@@ -353,7 +359,6 @@ func TestAWebsiteCheckIsNotCalledARealCall(t *testing.T) {
 	// fuses it: the website check passing or failing changes no word of
 	// the answer.
 	v = *snap.Service(page[0])
-	name := v.Def.ShortName()
 
 	if !v.HasO || v.Source != engine.SourceOfficial {
 		t.Fatalf("%s does not stand on its official page: %q", v.Def.Slug, v.Source)
@@ -363,12 +368,12 @@ func TestAWebsiteCheckIsNotCalledARealCall(t *testing.T) {
 		site, official status.Status
 		want           string
 	}{
-		{status.Operational, status.Operational, "No, " + name + " is working"},
-		{status.Operational, status.Degraded, "Partly: " + name + " is degraded"},
-		{status.Operational, status.Partial, "Partly: " + name + " has a partial outage"},
-		{status.Operational, status.Major, "Yes, " + name + " is down"},
-		{status.Major, status.Operational, "No, " + name + " is working"},
-		{status.Major, status.Major, "Yes, " + name + " is down"},
+		{status.Operational, status.Operational, "xAI’s status page reports no problem with Cursor"},
+		{status.Operational, status.Degraded, "Partly: xAI’s status page reports a problem with Cursor"},
+		{status.Operational, status.Partial, "Partly: xAI’s status page reports a problem with Cursor"},
+		{status.Operational, status.Major, "Yes, xAI’s status page reports a problem with Cursor"},
+		{status.Major, status.Operational, "xAI’s status page reports no problem with Cursor"},
+		{status.Major, status.Major, "Yes, xAI’s status page reports a problem with Cursor"},
 	} {
 		v.WebsiteCheck, v.Status, v.Official = tc.site, tc.official, tc.official
 
@@ -385,9 +390,9 @@ func TestAWebsiteCheckIsNotCalledARealCall(t *testing.T) {
 			t.Errorf("website check %s, official %s: detail %q", tc.site.Slug(), tc.official.Slug(), detail)
 		}
 
-		want := "The official " + v.Def.Name + " status page reports " + statusNoun(tc.official)
+		want := "We show it as " + tc.official.Label() + "."
 		if tc.official == status.Operational {
-			want = "The official " + v.Def.Name + " status page reports no incidents"
+			want = "We last read it "
 		}
 
 		if !strings.HasPrefix(detail, want) {
@@ -408,11 +413,11 @@ func TestStatusDescriptionIsGrammatical(t *testing.T) {
 	v := *w.Engine.Snapshot().Public().Service("openai")
 
 	for st, want := range map[status.Status]string{
-		status.Operational: "OpenAI is operational.", status.Degraded: "OpenAI is degraded.",
-		status.Partial: "OpenAI has a partial outage.", status.Major: "OpenAI has a major outage.",
-		status.NoData: "OpenAI has no fresh data.",
+		status.Operational: "OpenAI is working.", status.Degraded: "OpenAI is degraded.",
+		status.Partial: "OpenAI has a partial outage.", status.Major: "OpenAI is down.",
+		status.NoData: "We couldn’t read OpenAI’s status page.",
 	} {
-		v.Status = st
+		v.Status, v.Measured, v.Source = st, st, engine.SourceMeasured
 
 		if got := statusDesc(&v, time.Now()); !strings.HasPrefix(got, want) {
 			t.Errorf("%s: %q, want it to start %q", st.Slug(), got, want)
@@ -494,7 +499,7 @@ func TestAnIncidentFromTheOfficialPageClaimsNoMeasurement(t *testing.T) {
 		t.Errorf("a hover percentage is offered: %s", h)
 	}
 
-	p := w.page("t", incidentDesc(&inc, now), "/incidents/1")
+	p := w.page("t", incidentDesc(inc.ServiceName, &inc, now), "/incidents/1")
 	p.D = incidentData(&inc, now, "https://opensi.health/incidents/1")
 
 	body, err := w.html("incident", p)
@@ -529,7 +534,7 @@ func TestAnIncidentFromTheOfficialPageClaimsNoMeasurement(t *testing.T) {
 		t.Fatalf("no measured incident in the fixture: %+v", measured)
 	}
 
-	p = w.page("t", incidentDesc(measured, now), "/incidents/2")
+	p = w.page("t", incidentDesc(measured.ServiceName, measured, now), "/incidents/2")
 	p.D = incidentData(measured, now, "x")
 
 	body, err = w.html("incident", p)
@@ -537,7 +542,7 @@ func TestAnIncidentFromTheOfficialPageClaimsNoMeasurement(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, want := range []string{"Success rate during the incident", "Lowest success rate", "measured by OpenSI Health", fmt.Sprintf("after %d bad windows in a row", incident.OpenAfter)} {
+	for _, want := range []string{"Success rate during the incident", "Lowest success rate", "measured by OpenSI Health", fmt.Sprintf("showed a problem on %d readings in a row", incident.OpenAfter)} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("a measured incident lost %q", want)
 		}
@@ -548,45 +553,25 @@ func TestAnIncidentFromTheOfficialPageClaimsNoMeasurement(t *testing.T) {
 	}
 }
 
-// The home page and the drift answer state the task count and the threshold
+// The drift page and the drift answer state the task count and the threshold
 // the drift runner uses.
 func TestDriftCopyStatesTheRunnersNumbers(t *testing.T) {
 	w, now := site(t)
 	matureDrift(t, w, now)
-	home := do(t, w.home, in{}).body
-	text := squeeze(home)
 
 	tasks := fmt.Sprintf("the same %d graded tasks", len(drift.EvalSet))
 	moves := fmt.Sprintf("%g points or more", drift.Threshold)
 
-	for _, want := range []string{tasks, moves} {
-		if !strings.Contains(text, want) {
-			t.Errorf("the home page does not say %q", want)
-		}
+	for path, body := range map[string]string{"/drift": do(t, w.drift, in{}).body, "/methodology": do(t, w.static_("methodology"), in{}).body} {
+		text := squeeze(body)
+		mustHave(t, path, text, tasks, moves)
+		mustLack(t, path, text, "answer style", "answers change shape", "before your users do")
 	}
 
-	// The drift block claims none of these. "Know before your users do" is
-	// the hero's line about alerts now, so the block is what is read here.
-	block := squeeze(section(home, `<section id="drift"`))
-	if !strings.Contains(block, tasks) {
-		t.Fatalf("the home page has no drift block that says %q", tasks)
-	}
-
-	for _, never := range []string{"answer style", "answers change shape", "before your users do"} {
-		if strings.Contains(block, never) {
-			t.Errorf("the drift block still says %q", never)
-		}
-	}
-
-	for _, never := range []string{"answer style", "answers change shape"} {
-		if strings.Contains(text, never) {
-			t.Errorf("the home page still says %q", never)
-		}
-	}
-
-	if got := squeeze(do(t, w.drift, in{}).body); !strings.Contains(got, tasks) {
-		t.Errorf("/drift does not say %q", tasks)
-	}
+	// The home page leads to it from its menu, and claims nothing of it.
+	home := do(t, w.home, in{}).body
+	mustHave(t, "home", home, `href="/drift"`)
+	mustLack(t, "home", squeeze(home), "graded tasks", "answer style", "answers change shape")
 }
 
 // Pages that state a count of failed checks state the cap the engine keeps.
@@ -660,7 +645,7 @@ func TestFamilyPagesClaimOnlyWhatIsKnown(t *testing.T) {
 		}
 
 		if kind == "/outages/" && strings.Contains(text, "Incidents by month") {
-			want := fmt.Sprintf("after %d bad windows of our own checks in a row", incident.OpenAfter)
+			want := fmt.Sprintf("when our own checks show a problem on %d readings in a row", incident.OpenAfter)
 			if !strings.Contains(text, want) || !strings.Contains(text, "closes after "+Span(incident.ResolveAfter)) {
 				t.Errorf("%s does not state the incident rule in force (%q)", path, want)
 			}
@@ -840,8 +825,8 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 			called++
 		}
 
-		// Counted by provider: each service with an official source.
-		if v.Def.Official != nil {
+		// Counted by provider: each service with an official source we use.
+		if v.Def.Official != nil && !v.Def.Official.NoEnds {
 			pages[v.Def.Slug] = true
 		}
 	}
@@ -851,7 +836,7 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 	}
 
 	p := w.Config.Get().Cost.Active()
-	want := fmt.Sprintf("Today we read %d providers’ official status pages and count user reports.", len(pages))
+	want := fmt.Sprintf("Today we read the official status pages of %d services and count user reports.", len(pages))
 
 	got := todayLine(s, w.Config.Get().Cost)
 	if !strings.HasPrefix(got, want) || !strings.Contains(got, " We call the models of ") || strings.Contains(got, "We don’t run model calls") {
@@ -867,13 +852,22 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 	one := &engine.Snapshot{Services: []*engine.Service{svc("groq", "Groq", "GroqCloud API", catalog.CatLLM, status.Operational)}}
 	one.Services[0].Def.Official = s.Service("openai").Def.Official
 
-	if got := todayLine(one, w.Config.Get().Cost); got != "Today we read 1 provider’s official status page and count user reports. We don’t run model calls yet." {
+	if got := todayLine(one, w.Config.Get().Cost); got != "Today we read 1 service’s official status page and count user reports. We don’t run model calls yet." {
 		t.Errorf("with nothing called the line is %q", got)
+	}
+
+	// A page that monitors none of its parts gives no status: neither it nor
+	// its provider is counted, so the line and the count of providers agree.
+	mute := svc("smithery", "Smithery", "Smithery", catalog.CatInfra, status.NoData)
+	mute.Def.Official, mute.HasO, mute.Unmonitored = one.Services[0].Def.Official, true, true
+
+	if got := todayLine(&engine.Snapshot{Services: append([]*engine.Service{mute}, one.Services...)}, w.Config.Get().Cost); !strings.HasPrefix(got, "Today we read 1 service’s official status page and") {
+		t.Errorf("beside a page that gives no status the line is %q", got)
 	}
 
 	one.Services[0].Reached = true
 
-	if got := todayLine(one, noCrowd(w.Config.Get().Cost)); got != "Today we read 1 provider’s official status page. For Groq we also check "+Every(p.Liveness.D())+" that the API server answers. We don’t run model calls yet." {
+	if got := todayLine(one, noCrowd(w.Config.Get().Cost)); got != "Today we read 1 service’s official status page. For Groq we also check "+Every(p.Liveness.D())+" that the API server answers. We don’t run model calls yet." {
 		t.Errorf("with one API server checked and no reports the line is %q", got)
 	}
 
@@ -909,7 +903,7 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 // list of what is collected, while this instance counts them. An instance
 // without the counter does not say it.
 func TestPrivacySaysThatPageOpensAreCounted(t *testing.T) {
-	const sentence = "We count how often each provider’s page is opened and searched for, so that the home page can show the most watched first. The count holds no information about who opened it."
+	const sentence = "We count how often each service’s page is opened and searched for, so that the home page can show the most watched first. The count holds no information about who opened it."
 
 	w, now := site(t)
 	if w.Interest == nil {

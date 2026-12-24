@@ -11,7 +11,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
-var reportRow = regexp.MustCompile(`(?s)<tr(?: class="quiet-row")?>\s*<td data-label="Service"><a href="/status/([a-z0-9-]+)".*?</tr>`)
+var reportRow = regexp.MustCompile(`(?s)<tr(?: class="quiet-row")?>\s*<td><a href="/status/([a-z0-9-]+)".*?</tr>`)
 
 // reportRows is the rows of a rendered report, by the slug each one links.
 func reportRows(t *testing.T, body string) (order []string, rows map[string]string) {
@@ -87,17 +87,17 @@ func TestThisMonthsReportListsEveryProviderTheBoardCounts(t *testing.T) {
 	text := strings.Join(strings.Fields(visible(body)), " ")
 	home := strings.Join(strings.Fields(visible(do(t, w.home, in{}).body)), " ")
 
-	summary := fmt.Sprintf("%d providers watched · %d measured by us · %s", board.All, rep.Measured(), Count(rep.Incidents, "incident", "incidents"))
+	summary := fmt.Sprintf("%d services watched · %d measured by us · %s", board.All, rep.Measured(), Count(rep.Incidents, "incident", "incidents"))
 	if !strings.Contains(text, summary) {
 		t.Errorf("the report does not say %q", summary)
 	}
 
-	if !regexp.MustCompile(fmt.Sprintf(`\b%d providers\b`, board.All)).MatchString(home) {
-		t.Fatalf("the home page does not count %d providers", board.All)
+	if !regexp.MustCompile(fmt.Sprintf(`\b%d services\b`, board.All)).MatchString(home) {
+		t.Fatalf("the home page does not count %d services", board.All)
 	}
 
-	if !strings.Contains(body, `<h2 class="h2">Reliability by provider</h2>`) || strings.Contains(text, "Uptime by service") {
-		t.Errorf("the table is not headed Reliability by provider")
+	if !strings.Contains(body, `<h2>Reliability by service</h2>`) || strings.Contains(text, "Uptime by service") {
+		t.Errorf("the table is not headed Reliability by service")
 	}
 
 	for _, col := range []string{"Service", "Category", "Source", "Uptime", "Incidents", "Time in incident", "Worst day"} {
@@ -278,7 +278,7 @@ func TestAStoredReportIsKeptAsStored(t *testing.T) {
 	}
 
 	text := strings.Join(strings.Fields(visible(body)), " ")
-	if want := "1 provider watched · 1 measured by us · 1 incident."; !strings.Contains(text, want) {
+	if want := "1 service watched · 1 measured by us · 1 incident."; !strings.Contains(text, want) {
 		t.Errorf("the stored month does not say %q", want)
 	}
 }

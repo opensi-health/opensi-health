@@ -112,7 +112,7 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 
 		var (
 			worst   status.Status
-			total   time.Duration
+			spans   []incident.Period
 			already bool
 			minor   bool
 		)
@@ -122,12 +122,9 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 				continue
 			}
 
-			start, end := inc.StartedAt, inc.ResolvedAt
-			if inc.Open() {
-				end = now
-			}
-
-			if !start.Before(next) || !end.After(d) {
+			// Only the part of the incident inside this day is the day's.
+			own := inc.CountedSpans(now)
+			if incident.Covered(own, d, next) <= 0 {
 				continue
 			}
 
@@ -136,20 +133,14 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 				continue
 			}
 
-			// Only the part of the incident inside this day is the day's.
-			if start.Before(d) {
-				start = d
-			}
-
-			if end.After(next) {
-				end = next
-			}
-
 			worst = status.Worst(worst, inc.Severity)
-			total += end.Sub(start)
+			spans = append(spans, own...)
 			// One we did not see start has no time of ours to show.
 			already = already || inc.Detail.AlreadyOpen
 		}
+
+		// Time two incidents share is one time.
+		total := incident.Covered(spans, d, next)
 
 		bar := dayBar{Date: d, Status: status.Operational, Tip: d.Format("2 Jan") + ": " + none}
 
@@ -169,6 +160,26 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 
 		if minor && !worst.Bad() {
 			bar.Tip = d.Format("2 Jan") + ": " + engine.MinorTip
+		}
+
+		// Today is not "no incident" while a problem shows and waits for the
+		// second reading that opens one.
+		if d.Equal(today) && !worst.Bad() && unconfirmed(v) {
+			bar.Status, bar.Tip = v.Status, d.Format("2 Jan")+": "+strings.ToLower(v.Status.Label())+" now, not yet confirmed"+from
+		}
+
+		// A day we did not read says nothing of the provider.
+		if note := engine.UnreadNote(v.Unread, d); note != "" {
+			to := next
+			if to.After(now) {
+				to = now
+			}
+
+			if !worst.Bad() && !minor && incident.Covered(v.Unread, d, to) >= to.Sub(d) {
+				bar.Status, bar.Tip = status.NoData, d.Format("2 Jan")+": "+note
+			} else {
+				bar.Tip += " · " + note
+			}
 		}
 
 		out = append(out, bar)

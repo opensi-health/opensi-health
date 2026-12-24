@@ -34,8 +34,8 @@ func TestAWSSetsLongRunningRegionalEventsApart(t *testing.T) {
 		t.Errorf("only long events leave AWS operational: %+v", st)
 	}
 
-	if st.LongTitle != "Amazon EC2 in UAE: Increased Error Rates (and 1 more event)" || st.LongRegions != "Bahrain and UAE" ||
-		st.LongState != probe.OfficialDegraded || !st.LongStarted.Equal(now.Add(-290*day)) {
+	if st.LongTitle != "Amazon EC2 in Bahrain: Region Availability" || st.LongRegions != "Bahrain and UAE" ||
+		st.LongState != probe.OfficialDegraded || !st.LongStarted.Equal(now.Add(-291*day)) {
 		t.Errorf("the long events: %+v", st)
 	}
 }
@@ -43,8 +43,8 @@ func TestAWSSetsLongRunningRegionalEventsApart(t *testing.T) {
 func TestAWSNewRegionBesideALongOne(t *testing.T) {
 	st := readAWS(t, awsOld(290*day, "Bahrain", "3"), awsOld(time.Hour, "N. Virginia", "3"))
 
-	if st.State != probe.OfficialDegraded || st.IncidentTitle != "Amazon EC2 in N. Virginia: Increased Error Rates" ||
-		!st.IncidentStarted.Equal(now.Add(-time.Hour)) || st.LongTitle != "Amazon EC2 in Bahrain: Increased Error Rates" {
+	if st.State != probe.OfficialDegraded || st.IncidentTitle != "Amazon EC2 in N. Virginia: Region Availability" ||
+		!st.IncidentStarted.Equal(now.Add(-time.Hour)) || st.LongTitle != "Amazon EC2 in Bahrain: Region Availability" {
 		t.Errorf("%+v", st)
 	}
 }

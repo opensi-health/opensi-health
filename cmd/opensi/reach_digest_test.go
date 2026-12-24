@@ -18,7 +18,7 @@ func TestI28AReachabilityFigureIsNotUptimeInTheDigestOrTheSLARows(t *testing.T) 
 
 	var days []engine.Day
 	for d := 7; d >= 1; d-- {
-		days = append(days, engine.Day{Date: now.Truncate(24 * time.Hour).Add(-time.Duration(d) * 24 * time.Hour), Status: status.Operational, Uptime: 1})
+		days = append(days, engine.Day{Date: now.Truncate(24 * time.Hour).Add(-time.Duration(d) * 24 * time.Hour), Status: status.Operational, Uptime: 1, Measured: true})
 	}
 
 	svc := func(slug, name string, reach bool) *engine.Service {

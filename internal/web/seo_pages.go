@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -60,8 +61,8 @@ const (
 	// fewer, one bad day is most of the figure. The month in progress says
 	// "so far" and needs one (monthDays).
 	uptimeMinDays = 7
-	// fastestMin is how many services make a ranking.
-	fastestMin = 3
+	// FastestMin is how many services make a ranking.
+	FastestMin = 3
 	// alternativesMin is how many measured peers make a list of alternatives.
 	alternativesMin = 2
 )
@@ -123,7 +124,20 @@ func (w *Web) subject(slug string) (v *engine.Service, main string) {
 	return v, v.Def.Slug
 }
 
-func unknownService(slug string) error {
+// unknown is the answer for a service with no page. One we do track has none
+// while nothing about it could be read yet, as after an outage of our own:
+// that passes, so it is a 503, which a search engine takes as "come back",
+// and never the claim that we do not track it.
+func (w *Web) unknown(slug string) error {
+	if v := w.Engine.Snapshot().Service(slug); v != nil {
+		// Without a source to read, waiting changes nothing.
+		if noSource(v) {
+			return httpx.NotFound("There is no such page for " + theName(v.Def.Name) + ": we do not have a status source for it yet.")
+		}
+
+		return httpx.Unavailable("We track " + v.Def.Name + ", but we could not read its status just now. Try again in a few minutes.")
+	}
+
 	return httpx.NotFound("We don’t track a service called “" + slug + "”.")
 }
 
@@ -227,12 +241,12 @@ type OutageLog struct {
 	Watched bool                 // Days are days we watched its official page: we hold no data of ours
 	Span    string               // "the last 61 days"
 	Months  []OutageMonth        // newest first, only months with an incident
-	Last    *incident.Incident
-	Since   string        // "6 days", "Today", or "" while one is open
-	Longest time.Duration // the longest one, as the pages show it (I36)
-	// LongestAsPosted is set when the longest one's duration runs from when
-	// the provider posted it to when it marked it resolved.
-	LongestAsPosted bool
+	Last    *incident.Incident   // the one that goes on, or else the one that began last
+	Since   string               // "6 days", "Yesterday", "Today", "Just ending", or "" while one goes on
+	Longest time.Duration        // the longest one, as the pages show it (I36)
+	// LongestLabel says where the longest one's duration comes from, "" for
+	// nothing to add (incident.DurationLabel).
+	LongestLabel string
 	// LongestSince is set when the longest one's duration is counted from
 	// the provider's start time.
 	LongestSince bool
@@ -261,8 +275,16 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 	// are the ones its status page shows a bar for.
 	watched := 0
 	if unmeasured(v) {
-		watched = len(statusDays(v, s.Incidents, sinceFor(s, v), now))
-		o.Days, o.Watched = watched, true
+		bars := statusDays(v, s.Incidents, sinceFor(s, v), now)
+		watched = len(bars)
+		o.Days, o.Watched = 0, true
+
+		// A day without any reading was not watched.
+		for _, b := range bars {
+			if b.Status != status.NoData {
+				o.Days++
+			}
+		}
 	}
 
 	switch {
@@ -283,6 +305,7 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 	}
 
 	byMonth := map[string]*OutageMonth{}
+	spans := map[string][]incident.Period{}
 
 	var order []string
 
@@ -295,14 +318,17 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 
 		if shown := inc.ShownDuration(now); shown > o.Longest {
 			o.Longest, o.LongestSince = shown, fromVendor(inc)
-			o.LongestAsPosted = inc.AsPosted() && !o.LongestSince
+			o.LongestLabel = inc.DurationLabel()
+			if o.LongestSince {
+				o.LongestLabel = ""
+			}
 		}
 
 		if LeadMinutes(inc) > 0 {
 			o.Leads++
 		}
 
-		key := inc.StartedAt.UTC().Format("2006-01")
+		key := inc.CountStart().UTC().Format("2006-01")
 		if byMonth[key] == nil {
 			byMonth[key] = &OutageMonth{Label: monthLabel(key)}
 			order = append(order, key)
@@ -313,7 +339,9 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 		if inc.Detail.AlreadyOpen {
 			byMonth[key].Already++
 		} else {
-			byMonth[key].Downtime += inc.Duration(now)
+			spans[key] = append(spans[key], inc.CountedSpans(now)...)
+			// Time two incidents share is one time.
+			byMonth[key].Downtime = incident.CoveredAll(spans[key])
 			byMonth[key].Timed++
 		}
 	}
@@ -325,17 +353,65 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 	}
 
 	if len(o.List) > 0 {
-		o.Last = o.List[0]
+		o.Last = lastOf(o.List)
 
-		if !o.Last.Open() {
-			o.Since = "Today"
-			if days := int(now.Sub(o.Last.ResolvedAt).Hours() / 24); days > 0 {
+		switch {
+		case o.Last.Recovering():
+			o.Since = "Just ending"
+		case !o.Last.Open():
+			var ended time.Time
+			for _, inc := range o.List {
+				if inc.ResolvedAt.After(ended) {
+					ended = inc.ResolvedAt
+				}
+			}
+
+			switch days := int(now.Sub(ended).Hours() / 24); {
+			case days > 0:
 				o.Since = DaySpan(days)
+			case ended.UTC().Day() != now.UTC().Day():
+				o.Since = "Yesterday"
+			default:
+				o.Since = "Today"
 			}
 		}
 	}
 
 	return o, len(o.List) > 0 || o.Days >= outageMinDays
+}
+
+// beganOn says when an incident began, after its subject: " began on 24 Dec
+// 2026".
+func beganOn(inc *incident.Incident) string {
+	if at, known := inc.Began(); known {
+		return " began on " + at.UTC().Format(fullDay)
+	}
+
+	return " was " + alreadyOpenNote + " on " + inc.StartedAt.UTC().Format(fullDay)
+}
+
+// lastOf is the last incident of a service: one that goes on, else one that
+// is recovering, else the one whose shown start is the newest.
+func lastOf(list []*incident.Incident) *incident.Incident {
+	rank := func(inc *incident.Incident) int {
+		switch {
+		case inc.Recovering():
+			return 1
+		case inc.Open():
+			return 2
+		}
+
+		return 0
+	}
+
+	last := list[0]
+	for _, inc := range list[1:] {
+		if a, b := rank(inc), rank(last); a > b || a == b && inc.LongSince().After(last.LongSince()) {
+			last = inc
+		}
+	}
+
+	return last
 }
 
 func (w *Web) outagePaths(s *engine.Snapshot) []string {
@@ -356,7 +432,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 
 	v, main := w.subject(slug)
 	if v == nil {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if _, ok := outagesOf(w.Engine.Snapshot().Public(), v, w.Now().UTC()); ok && main != slug {
@@ -372,9 +448,15 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 		v := p.S.Service(main)
 
 		o, ok := outagesOf(p.S, v, p.Now)
+		if !ok && noSource(v) {
+			return "", nil, w.unknown(slug)
+		}
+
 		if !ok {
 			return "", nil, httpx.NotFound("We have not watched " + v.Def.Name + " for long enough to show an outage history.")
 		}
+
+		p.NoIndex = len(o.List) == 0
 
 		name, short := v.Def.Name, v.Def.ShortName()
 		n := len(o.List)
@@ -404,28 +486,44 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 
 		closing, tail := followed(v)
 
+		// shorter stands where the longer tail would be cut.
+		const shorter = "Super Intelligence (AI) incident history."
+
+		// Only a check of ours can see an outage before the page says it.
+		badAndFirst := " and how bad it got."
+		if measuredHow(v) != howNone {
+			badAndFirst = ", how bad it got, and whether we saw it before the official status page."
+		}
+
 		if n > 0 {
 			last := o.Last
-			at, known := last.Began()
-			when := at.UTC().Format("2 Jan 2006")
-			lastOn := "the last on " + when
+			when := last.LongSince().UTC().Format("2 Jan 2006")
 
-			if !known {
-				lastOn = "the last one " + alreadyOpenNote + " on " + last.StartedAt.UTC().Format("2 Jan 2006")
+			// One that goes on may have begun before the newest.
+			newest := slices.MaxFunc(o.List, func(a, b *incident.Incident) int { return a.LongSince().Compare(b.LongSince()) })
+
+			lastOn := "the last" + beganOn(newest)
+			if n == 1 {
+				lastOn = "it" + beganOn(newest)
 			}
 
-			p.Desc = fmt.Sprintf("%s outages: %d %s in %s, %s. %s and incident history.",
-				name, n, plural(n, "incident", "incidents"), o.Span, lastOn, tail)
-			lede = fmt.Sprintf("Every %s outage and slowdown we recorded in %s: when it started, how long it lasted, how bad it got, and whether we saw it before the official status page. %s",
-				name, o.Span, closing)
+			head := fmt.Sprintf("%s outages: %d %s recorded in %s; %s.", name, n, plural(n, "incident", "incidents"), o.Span, lastOn)
+			p.Desc = fitDesc(head+" "+tail+" and incident history.", head+" "+shorter)
+			lede = fmt.Sprintf("Every %s outage and slowdown we recorded in %s: when it started, how long it lasted%s %s",
+				name, o.Span, badAndFirst, closing)
 
 			severity := strings.ToLower(last.SeverityWord())
+			if last.Minor() {
+				severity = "an incident the provider marks minor"
+			}
 
 			switch {
+			case last.Recovering():
+				lastA = "It" + beganOn(last) + " and seems to be over: " + quietSince(last) + "."
 			case apartStart(last) && last.Open():
 				lastA = fmt.Sprintf("It is happening now: %s. %s.", severity, longSince(last))
 			case apartStart(last):
-				lastA = fmt.Sprintf("%s: %s.", longSince(last), severity)
+				lastA = fmt.Sprintf("%s: %s. It ended on %s.", longSince(last), severity, last.ResolvedAt.UTC().Format(stampLayout))
 			case last.Open():
 				lastA = fmt.Sprintf("It is happening now: %s since %s, %s so far.", severity, when, incident.Human(last.ShownDuration(p.Now)))
 			default:
@@ -440,15 +538,22 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 			countA = fmt.Sprintf("We recorded %d %s in %s: %s.", n, plural(n, "incident", "incidents"), o.Span, strings.Join(parts, ", "))
 		} else if o.Watched {
 			// Nothing of ours to cite: the days are days of its own page.
-			p.Desc = fmt.Sprintf("%s outages: none in the %s we have watched it. %s and incident history.", name, DaySpan(o.Days), tail)
-			lede = fmt.Sprintf("No incident in the %s we have watched the official status page of %s. When one starts it is listed here with its length and how bad it got. %s",
-				DaySpan(o.Days), name, closing)
+			head := fmt.Sprintf("%s outages: none in the %s we have watched it.", name, DaySpan(o.Days))
+			p.Desc = fitDesc(head+" "+tail+" and incident history.", head+" "+shorter)
+			page := "the official status page of " + name
+			if owner := v.Def.OfficialOwner(); owner != v.Def.Name {
+				page = owner + "’s official status page for " + name
+			}
+
+			lede = fmt.Sprintf("No incident in the %s we have watched %s. When one starts it is listed here with its length and how bad it got. %s",
+				DaySpan(o.Days), page, closing)
 			lastA = fmt.Sprintf("Its official status page has reported none in the %s we have watched it.", DaySpan(o.Days))
 			countA = fmt.Sprintf("None in the %s of history we hold.", DaySpan(o.Days))
 		} else {
-			p.Desc = fmt.Sprintf("%s outages: none in the %s we have data for. %s and incident history.", name, DaySpan(o.Days), tail)
-			lede = fmt.Sprintf("No incident in the %s we have data for %s. When one starts it is listed here with its length, how bad it got, and whether we saw it before the official status page. %s",
-				DaySpan(o.Days), name, closing)
+			head := fmt.Sprintf("%s outages: none in the %s we have data for.", name, DaySpan(o.Days))
+			p.Desc = fitDesc(head+" "+tail+" and incident history.", head+" "+shorter)
+			lede = fmt.Sprintf("No incident in the %s we have data for %s. When one starts it is listed here with its length%s %s",
+				DaySpan(o.Days), name, badAndFirst, closing)
 			lastA = fmt.Sprintf("We have recorded none in the %s we have data for %s.", DaySpan(o.Days), name)
 			countA = fmt.Sprintf("None in the %s of history we hold.", DaySpan(o.Days))
 		}
@@ -463,7 +568,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 		faq := []QA{
 			{"When was the last " + name + " outage?", lastA},
 			{"How many " + name + " outages have there been?", countA},
-			{"Is " + short + " down today?", answer + ". " + detail},
+			{"Is " + theName(short) + " down today?", answer + ". " + detail},
 		}
 		p.JSONLD = append(p.JSONLD, JSONLD(faqLD(faq)))
 
@@ -479,7 +584,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 		}
 
 		p.D = map[string]any{
-			"Shown": shown, "Pager": pager, "Long": longEventOf(v),
+			"Shown": shown, "Pager": pager, "Long": longEventsOf(v),
 			"V": v, "Log": o, "Lede": lede, "FAQ": faq, "Short": short, "Answer": answer, "Detail": detail, "Links": links,
 			"OpenAfter": incident.OpenAfter, "ResolveAfter": Span(incident.ResolveAfter),
 		}
@@ -606,7 +711,7 @@ func categoryMedian(s *engine.Snapshot, v *engine.Service) (median time.Duration
 		}
 	}
 
-	if len(all) < fastestMin {
+	if len(all) < FastestMin {
 		return 0, len(all), false
 	}
 
@@ -685,7 +790,7 @@ func (w *Web) latency(ctx *gofr.Context) (any, error) {
 
 	v, main := w.subject(slug)
 	if v == nil {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if main != slug && len(w.latencyRows(v, w.Now().UTC())) > 0 {
@@ -764,7 +869,7 @@ var fastestKinds = map[catalog.Category]string{
 }
 
 // fastIn is the ranking of one region narrowed to one category, or nil when
-// fewer than fastestMin services are in it.
+// fewer than FastestMin services are in it.
 func fastIn(s *engine.Snapshot, region string, cat catalog.Category) []engine.Fast {
 	var out []engine.Fast
 
@@ -774,7 +879,7 @@ func fastIn(s *engine.Snapshot, region string, cat catalog.Category) []engine.Fa
 		}
 	}
 
-	if len(out) < fastestMin {
+	if len(out) < FastestMin {
 		return nil
 	}
 
@@ -794,13 +899,23 @@ func fastRegions(s *engine.Snapshot, cat catalog.Category) []string {
 	return out
 }
 
+// FastestReady reports whether a region has enough providers for the ranking
+// of LLM APIs. The page, its links and the weekly email all ask here.
+func FastestReady(s *engine.Snapshot) bool {
+	for _, list := range s.Fastest {
+		if len(list) >= FastestMin {
+			return true
+		}
+	}
+
+	return false
+}
+
 // fastestURL is the ranking a service of the category appears in, if any.
 func fastestURL(s *engine.Snapshot, cat catalog.Category) (url, label string) {
 	if cat == catalog.CatLLM {
-		for _, list := range s.Fastest {
-			if len(list) > 0 {
-				return "/fastest-llm-api", "Fastest LLM API right now"
-			}
+		if FastestReady(s) {
+			return "/fastest-llm-api", "Fastest LLM API right now"
 		}
 
 		return "", ""
@@ -944,7 +1059,7 @@ func (w *Web) monthRow(s *engine.Snapshot, v *engine.Service, month string, now 
 	}
 
 	for i := range rep.Rows {
-		if rep.Rows[i].Slug == v.Def.Slug && rep.Rows[i].Days >= monthDays(rep) {
+		if rep.Rows[i].Slug == v.Def.Slug && rep.Rows[i].Days >= monthDays(rep) && !rep.Rows[i].Few {
 			return rep, &rep.Rows[i]
 		}
 	}
@@ -961,7 +1076,7 @@ func (w *Web) monthlyLinks(s *engine.Snapshot, rep *Report) map[string]string {
 	}
 
 	for _, row := range rep.Rows {
-		if v := s.Service(row.Slug); row.Days >= monthDays(rep) && present(v) && v.Def.Slug == row.Slug {
+		if v := s.Service(row.Slug); row.Days >= monthDays(rep) && !row.Few && present(v) && v.Def.Slug == row.Slug {
 			out[row.Slug] = "/uptime/" + row.Slug + "/" + rep.Month
 		}
 	}
@@ -985,12 +1100,39 @@ func (w *Web) uptimePaths(s *engine.Snapshot) []string {
 	return out
 }
 
+// problemDays is the days of a month with a problem, the lowest first: a day
+// on which a check of ours failed, or whose status is not operational. The
+// second kind can read 100.00%, so the list is not one of days below it.
+func problemDays(days []engine.Day) []engine.Day {
+	var low []engine.Day
+
+	for _, d := range days {
+		if d.Uptime < 1 || d.Failed > 0 || d.Status.Bad() {
+			low = append(low, d)
+		}
+	}
+
+	sort.SliceStable(low, func(i, j int) bool { return low[i].Uptime < low[j].Uptime })
+
+	return low
+}
+
+// onAverage opens a sentence on a month's figure, which is the mean of its
+// days and not the share of all checks: "on an average day the server".
+func onAverage(days int, who string) string {
+	if days < 2 {
+		return who
+	}
+
+	return "on an average day " + who
+}
+
 func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 	slug, month := ctx.PathParam("slug"), ctx.PathParam("month")
 
 	v, main := w.subject(slug)
 	if v == nil {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if _, row := w.monthRow(w.Engine.Snapshot().Public(), v, month, w.Now().UTC()); row != nil && main != slug {
@@ -1004,9 +1146,15 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 		v := p.S.Service(main)
 
 		rep, row := w.monthRow(p.S, v, month, p.Now)
+		if row == nil && noSource(v) {
+			return "", nil, w.unknown(slug)
+		}
+
 		if row == nil {
 			return "", nil, httpx.NotFound("We do not have enough days of data for " + v.Def.Name + " in that month.")
 		}
+
+		p.NoIndex = !rep.hasFigure(main)
 
 		start, _ := time.Parse("2006-01", month)
 		end := start.AddDate(0, 1, 0)
@@ -1015,7 +1163,7 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 			label += " so far"
 		}
 
-		var days, low []engine.Day
+		var days []engine.Day
 
 		for _, d := range v.Days {
 			if d.Date.Before(start) || !d.Date.Before(end) || !d.Measured {
@@ -1023,22 +1171,14 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 			}
 
 			days = append(days, d)
-
-			if d.Uptime < 0.9999 || d.Status.Bad() {
-				low = append(low, d)
-			}
 		}
 
-		sort.SliceStable(low, func(i, j int) bool { return low[i].Uptime < low[j].Uptime })
-
-		if len(low) > 10 {
-			low = low[:10]
-		}
+		low := problemDays(days)
 
 		var incs []*incident.Incident
 
 		for _, inc := range p.S.Incidents {
-			if inc.ServiceID == v.Def.ID && !inc.StartedAt.Before(start) && inc.StartedAt.Before(end) {
+			if at := inc.CountStart(); inc.ServiceID == v.Def.ID && !at.Before(start) && at.Before(end) {
 				incs = append(incs, inc)
 			}
 		}
@@ -1063,16 +1203,23 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 
 		// A month of checks that the API server answers is not uptime: the
 		// page says what was checked, and that no model was run.
-		what, variable := "uptime", "uptime"
+		what, variable, who := "uptime", "uptime", name
 		if row.Reach || row.Source == "Our checks" {
 			what, variable = "API endpoint checks", "API endpoint answered"
+			who = "the " + name + " API server"
 			p.Title = titled(name+" API endpoint checks, "+label, name+" API endpoint, "+label, name+" API endpoint, "+start.Format("Jan 2006"))
-			p.Desc = fmt.Sprintf("%s API endpoint in %s: the server answered %s of our checks over %s, %s. %s",
-				name, label, engine.Pct(row.Uptime), DaySpan(row.Days), incidents, reachNote)
+			p.Desc = fmt.Sprintf("%s API endpoint in %s: %s answered %s of our checks over %s, %s. %s",
+				name, label, onAverage(row.Days, "the server"), engine.Pct(row.Uptime), DaySpan(row.Days), incidents, reachNote)
 		} else {
 			p.Title = titled(name+" uptime report, "+label, name+" uptime, "+label, name+" uptime, "+start.Format("Jan 2006"))
 			p.Desc = fmt.Sprintf("%s uptime in %s: %s over %s, %s. %s, day by day.",
 				name, label, engine.Pct(row.Uptime), DaySpan(row.Days), incidents, tail)
+		}
+
+		// The page says this too; a search result has no room for it.
+		about := p.Desc
+		if row.Unread >= time.Minute {
+			about += " No readings for " + incident.Human(row.Unread) + " of the month." + unreadSince(rep.UnreadSince)
 		}
 
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
@@ -1081,7 +1228,7 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 		p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
 			"@context": "https://schema.org", "@type": "Dataset",
 			"name":        name + " " + what + ", " + label,
-			"description": p.Desc, "url": p.Canonical, "temporalCoverage": month, "creator": creator(w.BaseURL),
+			"description": about, "url": p.Canonical, "temporalCoverage": month, "creator": creator(w.BaseURL),
 			"variableMeasured":    []string{variable, "incident count", "downtime"},
 			"isAccessibleForFree": true,
 		}))
@@ -1089,7 +1236,7 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 		p.D = map[string]any{
 			"V": v, "R": rep, "Row": row, "Label": label, "Days": days, "Low": low, "Incidents": incs,
 			"Months": others, "Links": links, "ReportURL": "/reports/" + month, "Closing": closing,
-			"Reach": what != "uptime",
+			"Reach": what != "uptime", "Who": capital(onAverage(row.Days, who)),
 		}
 
 		return "uptime", p, nil
@@ -1212,7 +1359,7 @@ func (w *Web) alternatives(ctx *gofr.Context) (any, error) {
 
 	v, main := w.subject(slug)
 	if v == nil {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if _, ok := w.alternativesOf(w.Engine.Snapshot().Public(), v); ok && main != slug {
@@ -1235,7 +1382,7 @@ func (w *Web) alternatives(ctx *gofr.Context) (any, error) {
 
 		p.Title = titled(name+" alternatives by "+figureWord(v)+" and speed", name+" alternatives")
 		p.Desc = fmt.Sprintf("%s to %s, ranked by the %s and speed of our own checks. Independent Super Intelligence (AI) data, not vendor claims.",
-			Count(len(rows), "alternative", "alternatives"), name, figureWord(v))
+			Count(len(rows), "alternative", "alternatives"), theName(name), figureWord(v))
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
 		p.Nav, p.Live, p.LiveURL = "tools", true, path
 		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{name, "/status/" + v.Def.Slug}, Crumb{"Alternatives", ""})

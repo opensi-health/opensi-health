@@ -2,6 +2,8 @@ package web
 
 import (
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,8 +21,16 @@ type problemHour struct {
 	At      time.Time // the start of the hour, UTC
 	Minutes int
 	Worst   status.Status
-	// NoData is set on an hour that was over before our first reading.
+	// NoData is set on an hour that was over before our first reading, and on
+	// one with no problem of which we read less than half.
 	NoData bool
+	// Unread is how many of its minutes we have no reading of, and Both says
+	// that an incident was open during some of them.
+	Unread int
+	Both   bool
+	// Minor says that one of its incidents is a minor one, which the day bars
+	// leave out.
+	Minor bool
 }
 
 // unwatched marks the hours wholly before since, our first reading of the
@@ -28,6 +38,27 @@ type problemHour struct {
 func unwatched(hours []problemHour, since time.Time) {
 	for i := range hours {
 		hours[i].NoData = !since.IsZero() && !hours[i].At.Add(time.Hour).After(since)
+	}
+}
+
+// unread marks what we could not read ourselves: a gap says nothing of the
+// service, so an hour that is mostly gap has no data, not "no problem".
+func unread(hours []problemHour, gaps []incident.Period, now time.Time) {
+	for i := range hours {
+		h := &hours[i]
+		if h.NoData {
+			continue
+		}
+
+		to := h.At.Add(time.Hour)
+		if to.After(now) {
+			to = now
+		}
+
+		gap := incident.Covered(gaps, h.At, to)
+		h.Unread = int(gap.Round(time.Minute) / time.Minute)
+		h.Both = h.Unread > 0 && h.Minutes+h.Unread > int(to.Sub(h.At).Round(time.Minute)/time.Minute)
+		h.NoData = h.Minutes == 0 && h.Unread > 0 && 2*gap >= to.Sub(h.At)
 	}
 }
 
@@ -51,31 +82,22 @@ func problemHours(incs []*incident.Incident, service uint32, now time.Time) []pr
 
 		h := problemHour{At: from}
 
-		var covered time.Duration
+		var spans []incident.Period
 
 		for _, inc := range incs {
 			if inc.ServiceID != service {
 				continue
 			}
 
-			a, b := inc.StartedAt, inc.ResolvedAt
-			if inc.Open() {
-				b = now
-			}
-
-			if a.Before(from) {
-				a = from
-			}
-
-			if b.After(to) {
-				b = to
-			}
-
-			if b.After(a) {
-				covered += b.Sub(a)
+			if own := inc.CountedSpans(now); incident.Covered(own, from, to) > 0 {
+				spans = append(spans, own...)
 				h.Worst = status.Worst(h.Worst, inc.Severity)
+				h.Minor = h.Minor || inc.Minor()
 			}
 		}
+
+		// Time two incidents share is one time.
+		covered := incident.Covered(spans, from, to)
 
 		if h.Minutes = int(covered.Round(time.Minute) / time.Minute); h.Minutes > 60 {
 			h.Minutes = 60
@@ -87,87 +109,86 @@ func problemHours(incs []*incident.Incident, service uint32, now time.Time) []pr
 	return out
 }
 
-// HourChart is the hourly graph, laid out in an 800x160 box: a line with the
-// area under it, and what the hover script says for each hour.
+// HourChart is the hourly graph: one bar for each hour, as tall as the part
+// of it that had a problem.
 type HourChart struct {
 	Any   bool   // whether any hour had a problem
+	Minor bool   // whether one of them was a minor incident
 	Total string // all the problem minutes together, "" when there are none
-	Line  string
-	Area  string
-	Hover string
+	Bars  []HourBar
 	Ticks []string // five labels under the graph, oldest first
-	// NoData says from when there is data, "" when every hour has it. Quiet
-	// is the headline of a chart with no problem.
+	// NoData says from when there is data and how much of the time after
+	// that we have no reading of, "" when there is a reading of all of it.
+	// Quiet is the headline of a chart with no problem.
 	NoData, Quiet string
 }
 
-const hourColour = "#B7791F"
+// HourBar is one hour of the graph.
+type HourBar struct {
+	Height int           // percent of the hour
+	Status status.Status // the worst of the hour; NoData before our first reading
+	Tip    string        // "11:00 UTC · 10 min with an incident open"
+}
 
-// hourChart lays the hours out. The line sits on the base line where there
-// was no problem and reaches the top where a whole hour had one.
-func hourChart(hours []problemHour, now time.Time) HourChart {
+// hourChart lays the hours out. A bar has no height where there was no
+// problem and reaches the top where a whole hour had one. since is our first
+// reading of the service.
+func hourChart(hours []problemHour, since time.Time) HourChart {
 	var (
-		c     HourChart
-		line  strings.Builder
-		total int
-		first = -1.0 // the x of the first hour with data
+		c             HourChart
+		total, unread int
+		both          bool
 	)
 
-	h := hover{Y: make([][]float64, 1), Value: make([][]string, 1), Name: []string{"problem"}, Colour: []string{hourColour}}
 	n := len(hours)
 
-	for i, hr := range hours {
-		x := 800 * float64(i) / float64(n-1)
-		y := 159 - float64(hr.Minutes)/60*150
+	for _, hr := range hours {
+		// An hour from before our first reading adds nothing: the graph
+		// shows no data for it.
+		if !hr.NoData {
+			total += hr.Minutes
+		}
 
-		total += hr.Minutes
+		unread += hr.Unread
+		both = both || hr.Both
+		c.Minor = c.Minor || hr.Minor
 
+		bar := HourBar{Height: int(math.Round(float64(hr.Minutes) / 60 * 100)), Status: status.Operational}
 		say := "No problem"
-		if hr.Minutes > 0 {
-			say = fmt.Sprintf("%d min with a problem", hr.Minutes)
+
+		switch {
+		case hr.NoData:
+			bar.Height, bar.Status, say = 0, status.NoData, "No data"
+		case hr.Minutes > 0:
+			bar.Status, say = hr.Worst, fmt.Sprintf("%d min with an incident open", hr.Minutes)
+		case hr.Unread > 0:
+			say = fmt.Sprintf("No problem recorded, no reading for %d min", hr.Unread)
 		}
 
-		at := round(y / 160)
-
-		if hr.NoData {
-			// No line and no dot: there is nothing to draw.
-			say, at = "No data", -1
-		} else {
-			if first < 0 {
-				first = x
-			}
-
-			// One hour alone is no line: it is drawn as a short stroke.
-			if first == x && i == n-1 {
-				fmt.Fprintf(&line, "%.0f,%.1f ", x-8, y)
-			}
-
-			fmt.Fprintf(&line, "%.0f,%.1f ", x, y)
-		}
-
-		h.X = append(h.X, round(float64(i)/float64(n-1)))
-		h.Y[0] = append(h.Y[0], at)
-		h.Label = append(h.Label, hr.At.Format("15:04 UTC"))
-		h.Value[0] = append(h.Value[0], say)
+		bar.Tip = hr.At.Format("15:04 UTC") + " · " + say
+		c.Bars = append(c.Bars, bar)
 	}
 
-	c.Line = strings.TrimSpace(line.String())
-	start := "0"
-	if len(hours) > 0 && hours[0].NoData && c.Line != "" {
-		start = strings.SplitN(c.Line, ",", 2)[0]
-
-		for _, hr := range hours {
-			if !hr.NoData {
-				c.NoData = "No data before " + hr.At.Format("2 Jan 15:04 UTC") + "."
-
-				break
-			}
-		}
+	from := since
+	if i := slices.IndexFunc(hours, func(h problemHour) bool { return !h.NoData }); i > 0 && !since.After(hours[0].At) {
+		from = hours[i].At
 	}
 
-	c.Area = start + ",159 " + c.Line + " 800,159"
+	if n > 0 && from.After(hours[0].At) {
+		c.NoData = "No data before " + from.UTC().Format("2 Jan 15:04 UTC") + "."
+	}
+
 	c.Quiet = "No problem in the last 24 hours"
-	c.Hover = h.String()
+
+	if unread > 0 {
+		c.Quiet = "No problem recorded"
+		c.NoData = strings.TrimSpace(c.NoData + " We have no reading for " + incident.Human(time.Duration(unread)*time.Minute) + " of these 24 hours.")
+	}
+
+	// The two times would else add up to more than the graph covers.
+	if both {
+		c.NoData += " An incident open before and after that gap is counted through it."
+	}
 
 	if total > 0 {
 		c.Any, c.Total = true, incident.Human(time.Duration(total)*time.Minute)
@@ -188,7 +209,7 @@ func hourChart(hours []problemHour, now time.Time) HourChart {
 // day ago: it has not been watched for the last 24 hours.
 func (c *HourChart) since(first, now time.Time) {
 	if !first.IsZero() && now.Sub(first) < 24*time.Hour {
-		c.Quiet = "No problem since we started watching at " + first.UTC().Format("15:04 UTC")
+		c.Quiet = strings.TrimSuffix(c.Quiet, " in the last 24 hours") + " since we started watching at " + first.UTC().Format("15:04 UTC")
 	}
 }
 
@@ -203,10 +224,22 @@ func hoursOf(s *engine.Snapshot, v *engine.Service, now time.Time) *HourChart {
 	since := sinceFor(s, v)
 	hours := problemHours(s.Incidents, v.Def.ID, now)
 	unwatched(hours, since)
+	unread(hours, v.Gaps, now)
 
-	c := hourChart(hours, now)
+	c := hourChart(hours, since)
 
 	c.since(since, now)
+
+	// Only the part of such an incident that we saw is in the graph.
+	if slices.ContainsFunc(s.Incidents, func(inc *incident.Incident) bool {
+		return inc.ServiceID == v.Def.ID && inc.Detail.AlreadyOpen && inc.StartedAt.After(hours[0].At)
+	}) {
+		c.NoData = strings.TrimSpace(c.NoData + " An incident that was already open is counted from our first reading of it.")
+	}
+
+	if unconfirmed(v) {
+		c.Quiet = "A problem shows now, not yet confirmed"
+	}
 
 	return &c
 }

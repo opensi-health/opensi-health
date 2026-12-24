@@ -154,6 +154,24 @@ func TestI72AnUnsettledSentenceNamesNobody(t *testing.T) {
 		"Requests to Claude are failing due to an outage at Anthropic and an outage at AWS.",
 		"Requests are failing due to an outage at AWS, Cloudflare and GitHub.",
 		"Requests are failing due to an AWS outage and a Cloudflare outage.",
+		"Errors are due to an AWS outage or a Cloudflare outage.",
+		"Errors are due to an AWS outage, we suspect.",
+		"Errors are due to an AWS outage, we believe.",
+		"Errors are possibly due to an AWS outage.",
+		"Errors are due to an AWS outage, possibly.",
+		"Errors are due to an AWS outage, most likely.",
+		"Errors are due to an AWS outage, although this is not confirmed.",
+		"Errors are due to an AWS outage (not yet confirmed).",
+		"Errors are due to an AWS outage. This has not yet been confirmed.",
+		"Errors are due to an AWS outage. We haven’t confirmed it.",
+		"We initially thought this was due to an AWS outage.",
+		"Customers report that this is due to an AWS outage.",
+		"We are verifying that the errors are due to an AWS outage.",
+		"We are working to confirm the errors are due to an AWS outage.",
+		"Should errors occur due to an AWS outage, retry.",
+		"Errors due to an AWS outage would be shown here.",
+		"Neither errors nor delays are due to an AWS outage.",
+		"We doubt this is due to an AWS outage.",
 	} {
 		if got := m.Find(text, ""); got.Slug != "" {
 			t.Errorf("Find(%q) = %q, want nobody", text, got.Slug)
@@ -161,12 +179,19 @@ func TestI72AnUnsettledSentenceNamesNobody(t *testing.T) {
 	}
 
 	for text, slug := range map[string]string{
-		"Requests are failing due to an AWS outage.":                             "aws",
-		"Root cause was a Cloudflare outage.":                                    "cloudflare",
-		"Errors are due to an outage at our upstream provider, Cloudflare.":      "cloudflare",
-		"What happened? Errors are due to an AWS outage.":                        "aws",
-		"Errors are due to an AWS outage and we are waiting for AWS to recover.": "aws",
-		"Due to an ongoing AWS outage, requests to OpenAI models fail.":          "aws",
+		"Requests are failing due to an AWS outage.":                                            "aws",
+		"Root cause was a Cloudflare outage.":                                                   "cloudflare",
+		"Errors are due to an outage at our upstream provider, Cloudflare.":                     "cloudflare",
+		"Requests are failing again due to an AWS outage.":                                      "aws",
+		"We will continue to monitor as requests fail due to an AWS outage.":                    "aws",
+		"Users will see errors due to an AWS outage.":                                           "aws",
+		"Due to an ongoing Cloudflare outage, some requests are failing.":                       "cloudflare",
+		"Health checks are failing due to an AWS outage and we will post an update in an hour.": "aws",
+		"Requests are failing due to an outage at Anthropic and we are routing to AWS.":         "anthropic",
+		"Errors are due to an AWS outage. We are waiting for AWS to recover.":                   "aws",
+		"What happened? Errors are due to an AWS outage.":                                       "aws",
+		"Errors are due to an AWS outage and we are waiting for AWS to recover.":                "aws",
+		"Due to an ongoing AWS outage, requests to OpenAI models fail.":                         "aws",
 	} {
 		if got := m.Find(text, ""); got.Slug != slug {
 			t.Errorf("Find(%q) = %q, want %q", text, got.Slug, slug)
@@ -251,5 +276,94 @@ func TestANameInSmallLettersIsNoMention(t *testing.T) {
 
 	if got := m.Mentions("Models on Replicate fail.", ""); len(got) != 1 {
 		t.Errorf("the name is a mention: %v", got)
+	}
+}
+
+// A correction takes the cause back only when it is about the cause.
+func TestOnlyACorrectionOfTheCauseTakesItBack(t *testing.T) {
+	m := New(names)
+
+	const blamed = "Errors are due to an AWS outage. "
+
+	for text, back := range map[string]bool{
+		"Our earlier update was incorrect.":                                                      true,
+		"Sorry, that was wrong.":                                                                 true,
+		"Correction: this was caused by our own deploy.":                                         true,
+		"Correction: the outage that started at 14:05 UTC was not caused by AWS.":                true,
+		"Our previous update wrongly blamed an upstream provider.":                               true,
+		"We no longer believe a provider caused this.":                                           true,
+		"The cause turned out to be our own deploy.":                                             true,
+		"We have identified the root cause: a faulty configuration change on our side.":          true,
+		"The errors were caused by a change we deployed.":                                        true,
+		"The outage was caused by a faulty change on our side.":                                  true,
+		"This was caused by a configuration change on our side.":                                 true,
+		"The errors were due to a misconfiguration on our end.":                                  true,
+		"The issue was caused by a bad deploy on our side.":                                      true,
+		"The root cause has been identified as a faulty change on our side.":                     true,
+		"Our earlier update at 14:05 UTC was incorrect.":                                         true,
+		"The earlier update about AWS was wrong.":                                                true,
+		"We have identified a faulty change on our side as the root cause.":                      true,
+		"We incorrectly attributed this to AWS.":                                                 true,
+		"Correction: this is not AWS.":                                                           true,
+		"We were wrong.":                                                                         true,
+		"Errors have dropped because of a change we made.":                                       false,
+		"Error rates have recovered due to a change we deployed.":                                false,
+		"Correction: the affected region is us-east-1, not US-West-2.":                           false,
+		"Correction: times are in UTC, not PST.":                                                 false,
+		"Correction: Europe is also impacted.":                                                   false,
+		"Our previous update incorrectly stated that the issue was resolved.":                    false,
+		"Our earlier update had an incorrect ETA.":                                               false,
+		"We have confirmed that the cause is AWS and we moved traffic to our own servers.":       false,
+		"The earlier update about the start time was wrong.":                                     false,
+		"Errors are still due to the AWS outage affecting systems on our side.":                  false,
+		"We apologize, our previous update was incorrect.":                                       true,
+		"Our earlier update was incorrect, and we apologize for the confusion.":                  true,
+		"Our earlier update was incorrect and we are investigating further.":                     true,
+		"Our earlier update was incorrect and we will post again at 15:00 UTC.":                  true,
+		"Our earlier update was incorrect and customers may continue to see errors.":             true,
+		"The previous update was sent in error.":                                                 true,
+		"Our initial assessment was incorrect, the problem is in our API gateway.":               true,
+		"Correction: this was an internal configuration error.":                                  true,
+		"We were mistaken, this is an internal issue.":                                           true,
+		"Please disregard our previous update, it was incorrect.":                                true,
+		"The outage was caused by an expired certificate on our side.":                           true,
+		"The incident has been resolved and was due to a bad deploy on our side.":                true,
+		"Our earlier update was incorrect and has been removed from the affected incident.":      true,
+		"The update posted at 14:05 UTC was incorrect.":                                          true,
+		"The root cause was a bug introduced in our latest release.":                             true,
+		"Normal traffic failed because of a faulty change on our side.":                          true,
+		"Errors are occurring again due to a bad change on our side.":                            true,
+		"We are seeing fewer errors because of a configuration change on our side.":              false,
+		"The previous report of full recovery was wrong.":                                        false,
+		"Traffic is flowing again due to a configuration change we made on our side.":            false,
+		"Requests are succeeding again because of a change we deployed.":                         false,
+		"Service is stable as a result of a change we deployed.":                                 false,
+		"The queue was cleared as a result of a change we made.":                                 false,
+		"Correction: this affects ChatGPT, not Codex.":                                           false,
+		"Correction: the API is down, not the Console.":                                          false,
+		"Correction: the outage began earlier than stated because of a delay in our monitoring.": false,
+		"We have confirmed that errors are caused by AWS and our own systems are healthy.":       false,
+		"Our earlier update was wrong: the affected products are Chat and API.":                  false,
+		"We have posted an update.":                                                              false,
+		"Correction: the start time was 14:05 UTC, not 14:15.":                                   false,
+		"The previous update listed the wrong region.":                                           false,
+		"Errors have dropped since we deployed a mitigation.":                                    false,
+		"Errors caused by the outage have dropped since we deployed a mitigation.":               false,
+		"Correction: the affected regions are us-east-1 and us-east-2.":                          false,
+		"The last update had a wrong link.":                                                      false,
+		"We have made a change on our side to route around it.":                                  false,
+	} {
+		if got := TakesBack(text) != ""; got != back {
+			t.Errorf("TakesBack(%q) = %v", text, got)
+		}
+
+		if got := m.Find(blamed+text, "").Slug; (got == "") != back {
+			t.Errorf("Find with %q after it = %q", text, got)
+		}
+
+		// Two sentences later as well.
+		if got := m.Find(blamed+"We are looking into it. "+text, "").Slug; (got == "") != back {
+			t.Errorf("Find with %q two sentences later = %q", text, got)
+		}
 	}
 }

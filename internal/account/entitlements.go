@@ -189,7 +189,7 @@ func CanUseChannel(p Plan, kind string) error {
 		}
 	}
 
-	return refuse("That kind of channel is not known. Choose email, Slack, Discord or webhook.")
+	return refuse("That kind of channel is not known. Choose email, Slack, Discord or webhook. For Google Chat, choose webhook.")
 }
 
 // InstantEmail reports whether a plan's email alerts go out when they
@@ -357,8 +357,8 @@ type Card struct {
 // The card lines about email alerts: a plan sends them when they happen, or
 // in one email a day.
 const (
-	InstantEmailFeature = "Instant email alerts"
-	DigestEmailFeature  = "Email alerts as one daily digest"
+	InstantEmailFeature = "Email alerts as they happen"
+	DigestEmailFeature  = "Email alerts once a day, in one mail"
 )
 
 // DriftAlertsFeature is the card's line about drift alerts. A page shows it
@@ -508,7 +508,7 @@ func allowances(p, above Plan) []string {
 
 	if posted(l.Channels) && !posted(base.Channels) {
 		if has(l.Channels, ChannelDiscord) {
-			out = append(out, "Slack, Discord and webhook alerts")
+			out = append(out, "Slack, Discord, Google Chat and webhook alerts")
 		} else {
 			out = append(out, "Slack and webhook alerts")
 		}
@@ -550,11 +550,46 @@ func allowances(p, above Plan) []string {
 	// The history window only limits what a key may read through the API.
 	// With no limit there is nothing to state: what we keep is not a plan's.
 	if l.APICallsPerMonth != 0 && l.HistoryDays != Unlimited && l.HistoryDays != base.HistoryDays {
-		out = append(out, fmt.Sprintf("%d days of history in the data API", l.HistoryDays))
+		out = append(out, historyFeature(l.HistoryDays))
 	}
 
 	if !l.Ads && base.Ads {
 		out = append(out, NoAdsFeature)
+	}
+
+	return out
+}
+
+// historyFeature is the card's line about the data API's history. What a key
+// may read starts no earlier than what we hold, so the line does not claim
+// the whole window (WithHistorySince).
+func historyFeature(days int) string {
+	return fmt.Sprintf("Data API history from our first reading, up to %d days", days)
+}
+
+// WithHistorySince is a card's lines with the history line dated: since is
+// the first reading we hold. Once it is older than the window, the line says
+// the window. A zero since leaves the lines as they are.
+func WithHistorySince(features []string, since, now time.Time) []string {
+	if since.IsZero() {
+		return features
+	}
+
+	out := append([]string(nil), features...)
+
+	for i, f := range out {
+		for _, p := range []Plan{Pro, Team} {
+			days := LimitsFor(p).HistoryDays
+			if days == Unlimited || f != historyFeature(days) {
+				continue
+			}
+
+			if now.Sub(since) >= time.Duration(days)*24*time.Hour {
+				out[i] = fmt.Sprintf("%d days of history in the data API", days)
+			} else {
+				out[i] = fmt.Sprintf("Data API history since %s, up to %d days", since.UTC().Format("2 Jan 2006"), days)
+			}
+		}
 	}
 
 	return out

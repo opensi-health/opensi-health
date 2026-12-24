@@ -336,6 +336,12 @@ func (s *Sim) Probe(m *catalog.Monitor, at time.Time, region string) probe.Resul
 }
 
 func (s *Sim) official(svc *catalog.Service, at time.Time) *probe.OfficialState {
+	// As the reader does: a feed that never says when an incident ends gives no
+	// status.
+	if svc.Official != nil && svc.Official.NoEnds {
+		return &probe.OfficialState{State: probe.OfficialUnknown}
+	}
+
 	st := &probe.OfficialState{State: probe.OfficialOperational, Description: "All Systems Operational"}
 
 	// The page lags: it keeps saying there is a problem for a few minutes

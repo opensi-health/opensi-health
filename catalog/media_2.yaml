@@ -1,0 +1,96 @@
+# Voice, image and video. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 9.
+
+- slug: hume
+  name: Hume AI
+  short: Hume
+  product: Hume voice AI
+  category: media
+  aliases: [hume-ai]
+  official: { format: incidentio, url: "https://status.hume.ai/api/v2/summary.json", page: "https://status.hume.ai" }
+
+- slug: gladia
+  name: Gladia
+  short: Gladia
+  product: Gladia speech to text
+  category: media
+  aliases: [gladia-io]
+  official: { format: incidentio, url: "https://status.gladia.io/api/v2/summary.json", page: "https://status.gladia.io" }
+
+- slug: speechmatics
+  name: Speechmatics
+  short: Speechmatics
+  product: Speechmatics speech to text
+  category: media
+  aliases: [speech-matics]
+  official: { format: rss, url: "https://status.speechmatics.com/history.rss", page: "https://status.speechmatics.com" }
+
+- slug: rev-ai
+  name: Rev AI
+  short: Rev AI
+  product: Rev AI speech to text API
+  category: media
+  aliases: [revai]
+  official: { format: rss, url: "https://status.rev.ai/history.rss", page: "https://status.rev.ai" }
+
+- slug: d-id
+  name: D-ID
+  short: D-ID
+  product: D-ID avatars
+  category: media
+  aliases: [did-ai, d-id-ai]
+  official: { format: incidentio, url: "https://status.d-id.com/api/v2/summary.json", page: "https://status.d-id.com" }
+
+- slug: hedra
+  name: Hedra
+  short: Hedra
+  product: Hedra video
+  category: media
+  aliases: [hedra-ai]
+  official: { format: incidentio, url: "https://status.hedra.com/api/v2/summary.json", page: "https://status.hedra.com" }
+
+- slug: tavus
+  name: Tavus
+  short: Tavus
+  product: Tavus video agents
+  category: media
+  aliases: [tavus-io]
+  official: { format: rss, url: "https://status.tavus.io/history.rss", page: "https://status.tavus.io" }
+
+- slug: pika
+  name: Pika
+  short: Pika
+  product: Pika video
+  category: media
+  aliases: [pika-labs, pika-art]
+  official: { format: instatus, url: "https://status.pika.art/summary.json", page: "https://status.pika.art" }
+
+- slug: opusclip
+  name: OpusClip
+  short: OpusClip
+  product: OpusClip video clips
+  category: media
+  aliases: [opus-clip, opus-pro]
+  official: { format: instatus, url: "https://status.opus.pro/summary.json", page: "https://status.opus.pro" }
+
+- slug: topaz-labs
+  name: Topaz Labs
+  short: Topaz Labs
+  product: Topaz photo and video AI
+  category: media
+  aliases: [topaz, topazlabs]
+  official: { format: rss, url: "https://status.topazlabs.com/history.rss", page: "https://status.topazlabs.com" }
+
+- slug: meshy
+  name: Meshy
+  short: Meshy
+  product: Meshy 3D models
+  category: media
+  aliases: [meshy-ai]
+  official: { format: incidentio, url: "https://status.meshy.ai/api/v2/summary.json", page: "https://status.meshy.ai" }
+
+- slug: picsart-api
+  name: Picsart API
+  short: Picsart API
+  product: Picsart image API
+  category: media
+  official: { format: rss, url: "https://status.picsart.io/history.rss", page: "https://status.picsart.io", owner: Picsart, covers: "the Picsart API and Enterprise, not the app" }

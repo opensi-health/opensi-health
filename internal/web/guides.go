@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"gofr.dev/pkg/gofr"
 
 	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/notify"
 )
@@ -68,6 +70,9 @@ type guideStep struct {
 	Pro    bool
 	// needs is the feature the step cannot be done without, "" for none.
 	needs string
+	// later is what the page says of the step while that feature is not live;
+	// "" is the feature's own line (soonWords).
+	later string
 }
 
 // guideNotice is a feature of the page that is not live here.
@@ -82,9 +87,13 @@ type howto struct {
 	// Problem is the one line under the heading, and Desc the description
 	// for search engines, the only one of the two that says "AI".
 	Problem, Desc string
-	Steps         []guideStep
-	Next          guideLink
-	Notices       []guideNotice
+	// Later stands for Problem while no step can be done: what the page
+	// will help with. Such a guide answers at its address and is listed
+	// nowhere (howtoKind.usable).
+	Later   string
+	Steps   []guideStep
+	Next    guideLink
+	Notices []guideNotice
 	// ProSoon is set when a step is Pro and Pro cannot be bought here yet.
 	ProSoon, HasPro bool
 }
@@ -105,7 +114,8 @@ func storesSecrets(c Capabilities) bool {
 }
 
 // ready drops the steps whose feature is not live, says which are coming
-// soon, numbers what is left and picks the next step.
+// soon, numbers what is left and picks the next step. With no step left the
+// next step is the last one offered that needs nothing.
 func ready(p *Page, h howto, next ...guideStepLink) howto {
 	var steps []guideStep
 
@@ -115,7 +125,13 @@ func ready(p *Page, h howto, next ...guideStepLink) howto {
 		if s.needs != "" && !p.Can(s.needs) {
 			if !seen[s.needs] {
 				seen[s.needs] = true
-				h.Notices = append(h.Notices, guideNotice{soonWords[s.needs], s.needs})
+
+				text := s.later
+				if text == "" {
+					text = soonWords[s.needs]
+				}
+
+				h.Notices = append(h.Notices, guideNotice{text, s.needs})
 			}
 
 			continue
@@ -129,8 +145,12 @@ func ready(p *Page, h howto, next ...guideStepLink) howto {
 	h.Steps = steps
 	h.ProSoon = h.HasPro && !p.Can(account.FeaturePlanPro)
 
+	if len(steps) == 0 {
+		h.Problem = h.Later
+	}
+
 	for _, n := range next {
-		if n.needs == "" || p.Can(n.needs) {
+		if n.needs == "" || (len(steps) > 0 && p.Can(n.needs)) {
 			h.Next = n.guideLink
 
 			break
@@ -193,26 +213,33 @@ func (w *Web) guides(p *Page) []howto {
 
 	// ---- first alert ----
 
+	// What Pro does is said only where it can be bought: nobody could do it.
+	covers := "The Free plan covers up to " + freeN + " services."
+	arrives := "On the Free plan, email alerts come together in one mail a day. Slack, Discord, Google Chat and webhook alerts go out as they happen."
+
+	if p.Can(account.FeaturePlanPro) {
+		covers += " Pro covers every service we track."
+		arrives += " Pro sends each email alert as it happens too."
+	}
+
 	first := ready(p, howto{
 		Slug: "first-alert", Name: "Set up your first alert",
-		Problem: "Hear that a provider has trouble without watching a page.",
-		Desc:    "Set up a free email alert for a Super Intelligence (AI) provider: sign in, pick the services you use and send a test.",
+		Problem: "Hear that a service has trouble without watching a page.",
+		Later:   "This guide will show how to get an email when a service has trouble.",
+		Desc:    "Set up a free email alert for a Super Intelligence (AI) service: sign in, pick the services you use and send a test.",
 		Steps: []guideStep{
 			{needs: alerts, Title: "Sign in", Text: []string{
 				"Enter your email address and press “Email me a sign-in link”. Open the link in the mail to sign in; if nothing happens, press “Sign in”. There is no password.",
 			}, Links: []guideLink{{"Open the sign-in page", "/signin?next=%2Fapp%2Falerts"}}},
 			{needs: alerts, Title: "Pick your services", Text: []string{
 				"On the Alerts page press “Add alert”, tick the services you use and press the button under the list. “Only serious problems” keeps to partial and major outages.",
-				"The Free plan covers up to " + freeN + " services. Pro covers every service.",
+				covers,
 			}, Links: []guideLink{{"Open your alerts", "/app/alerts"}}},
 			{needs: alerts, Title: "Know when it arrives", Text: []string{
 				"Your first alert adds your sign-in email as a channel. An alert is about an incident: one on the provider’s official status page, or one our checks found.",
-				"On the Free plan, email alerts come together in one mail a day. Slack, Discord, Google Chat and webhook alerts go out at once.",
+				arrives,
 				"If the service already has a problem when you add it, you are told about that one too.",
 			}, Links: []guideLink{{"See your channels", "/app/channels"}}},
-			{needs: alerts, Pro: true, Title: "Get each email at once", Text: []string{
-				"Pro sends each email alert when it happens.",
-			}, Links: []guideLink{{"Compare the plans", "/pricing"}}},
 			{needs: alerts, Title: "Send a test", Text: []string{
 				"On the Channels page press “Send test” beside your email. The test is sent now, whatever your plan. One test per channel a minute.",
 			}, Links: []guideLink{{"Open your channels", "/app/channels"}}},
@@ -224,7 +251,8 @@ func (w *Web) guides(p *Page) []howto {
 	channels := howto{
 		Slug: "channels", Name: "Slack, Discord, Google Chat and webhook alerts", Short: "Slack and webhook alerts",
 		Problem: "Send alerts to where your team already talks, or to your own system.",
-		Desc:    "Send Super Intelligence (AI) provider alerts to Slack, Discord, Google Chat or a signed webhook, with a payload example.",
+		Later:   "This guide will show how to send alerts to your team’s chat or your own system.",
+		Desc:    "Send Super Intelligence (AI) service alerts to Slack, Discord, Google Chat or a signed webhook, with a payload example.",
 	}
 
 	add := []guideLink{{"Open your channels", "/app/channels#add-channel"}}
@@ -237,6 +265,16 @@ func (w *Web) guides(p *Page) []howto {
 			{needs: alerts, Title: "Send a test", Text: []string{"Press “Send test” beside the channel."}, Links: []guideLink{{"Open your channels", "/app/channels"}}},
 		}
 	} else {
+		// An event only Pro sends is named only where Pro can be bought.
+		events := "event is one of incident.opened, incident.updated, incident.resolved, incident.ongoing (a problem that was already open when you added the alert), "
+		if p.Can(account.FeaturePlanPro) {
+			events += "drift.detected (Pro), "
+		}
+
+		if p.Can(checks) {
+			events += "check.failing and check.recovered (your own checks, Pro), "
+		}
+
 		channels.Steps = []guideStep{
 			{needs: alerts, Title: "Slack", Text: []string{
 				"In Slack, create an incoming webhook for the channel that should hear alerts. Its address starts with https://hooks.slack.com/.",
@@ -260,7 +298,7 @@ func (w *Web) guides(p *Page) []howto {
 				"Refuse a request whose signature does not match, or whose timestamp is more than five minutes old.",
 			}, Blocks: []guideBlock{{ID: "verify", Label: "Python", Text: verifyExample}}},
 			{needs: alerts, Title: "Read the body", Text: []string{
-				"event is one of incident.opened, incident.updated, incident.resolved, incident.ongoing (a problem that was already open when you added the alert), drift.detected (Pro), check.failing and check.recovered (your own checks, Pro), or test.",
+				events + "or test.",
 				"already_open is true when the provider’s page already reported the incident when we started watching it. started_at is then the provider’s start, if it gives one. first_seen_at is always our first reading.",
 				"vendor_statement is there only when the service’s own status page names a provider as the cause: its sentence, the page and the time.",
 				"An incident body looks like this. The values are made up. resolved_at and lead_seconds are null until they are known.",
@@ -274,7 +312,7 @@ func (w *Web) guides(p *Page) []howto {
 	}
 
 	channels = ready(p, channels, nextStep("Check your own calls beside the official status", "/guides/own-calls", checks),
-		nextStep("Set up your first alert", "/guides/first-alert", ""))
+		nextStep("See the latest incidents", "/incidents", ""))
 
 	// ---- MCP ----
 
@@ -309,50 +347,58 @@ func (w *Web) guides(p *Page) []howto {
 
 	// ---- API key ----
 
-	rate := "Without a key, each address may ask " + strconv.Itoa(f.APIPublicMax) + " times every " + f.APIPublicPer + "."
+	rate := "Without a key, each IP address may ask " + strconv.Itoa(f.APIPublicMax) + " times " + f.APIPublicPer + "."
 
-	apiKey := ready(p, howto{
+	// Until keys open, the page is about the call that needs none.
+	keys := howto{
 		Slug: "api-key", Name: "Use the API with a key",
 		Problem: "Read status, latency and incidents from your own code.",
-		Desc:    "Read Super Intelligence (AI) provider status as JSON: a public call with no key, then incidents and latency with an API key.",
-		Steps: []guideStep{
-			{Title: "Try it without a key", Text: []string{
-				"This gives every service and its status. " + rate,
-			}, Blocks: []guideBlock{{Label: "curl", Text: curl(base, "/api/v1/status")}},
-				Links: []guideLink{{"The API documentation", "/docs/api"}}},
-			{needs: api, Pro: true, Title: "Create a key", Text: []string{
-				"Sign in, open API keys, press “Create API key”, give it a name and press “Create key”. Copy it then: it is shown once.",
-				"Pro includes " + account.QuotaLine(account.Pro) + ".",
-			}, Links: []guideLink{{"Open API keys", "/app/keys"}}},
-			{needs: api, Pro: true, Title: "Read one service", Text: []string{
-				"Send the key in the X-API-Key header. Put your key where it says YOUR_API_KEY, and the slug of the service at the end.",
-			}, Blocks: []guideBlock{{Label: "curl", Text: "curl -s -H \"X-API-Key: YOUR_API_KEY\" " + base + "/api/v1/services/openai"}}},
-			{needs: api, Pro: true, Title: "Read incidents", Text: []string{
-				"from and to take a date (2026-01-31) or an RFC 3339 time. Without them you get the last 30 days.",
-			}, Blocks: []guideBlock{{Label: "curl", Text: "curl -s -H \"X-API-Key: YOUR_API_KEY\" \"" + base + "/api/v1/incidents?service=openai\""}},
-				Links: []guideLink{{"Every endpoint", "/api/v1/openapi.json"}}},
-			{needs: api, Pro: true, Title: "Look after the key", Text: []string{
-				"A call over your monthly quota is answered 429. Keep the key out of your code, and revoke it on the API keys page if it leaks.",
-			}, Links: []guideLink{{"Open API keys", "/app/keys"}}},
-		},
-	}, nextStep("Let an agent ask instead", "/guides/mcp", ""))
+		Desc:    "Read Super Intelligence (AI) service status as JSON: a public call with no key, then incidents and latency with an API key.",
+	}
+	if !p.Can(api) {
+		keys.Name, keys.Problem = "Use the API", "Read every service’s status from your own code."
+		keys.Desc = "Read the status of every Super Intelligence (AI) service we track as JSON, from your own code, with one public call and no key."
+	}
+
+	keys.Steps = []guideStep{
+		{Title: "Try it without a key", Text: []string{
+			"This gives every service and its status. " + rate,
+		}, Blocks: []guideBlock{{Label: "curl", Text: curl(base, "/api/v1/status")}},
+			Links: []guideLink{{"The API documentation", "/docs/api"}}},
+		{needs: api, later: "API keys are coming soon. A key will also read incidents and latency.", Pro: true, Title: "Create a key", Text: []string{
+			"Sign in, open API keys, press “Create API key”, give it a name and press “Create key”. Copy it then: it is shown once.",
+			"Pro includes " + account.QuotaLine(account.Pro) + ".",
+		}, Links: []guideLink{{"Open API keys", "/app/keys"}}},
+		{needs: api, Pro: true, Title: "Read one service", Text: []string{
+			"Send the key in the X-API-Key header. Put your key where it says YOUR_API_KEY, and the slug of the service at the end.",
+		}, Blocks: []guideBlock{{Label: "curl", Text: "curl -s -H \"X-API-Key: YOUR_API_KEY\" " + base + "/api/v1/services/openai"}}},
+		{needs: api, Pro: true, Title: "Read incidents", Text: []string{
+			"from and to take a date (2026-01-31) or an RFC 3339 time. Without them you get the last 30 days.",
+		}, Blocks: []guideBlock{{Label: "curl", Text: "curl -s -H \"X-API-Key: YOUR_API_KEY\" \"" + base + "/api/v1/incidents?service=openai\""}},
+			Links: []guideLink{{"Every endpoint", "/api/v1/openapi.json"}}},
+		{needs: api, Pro: true, Title: "Look after the key", Text: []string{
+			"A call over your monthly quota is answered 429. Keep the key out of your code, and revoke it on the API keys page if it leaks.",
+		}, Links: []guideLink{{"Open API keys", "/app/keys"}}},
+	}
+
+	apiKey := ready(p, keys, nextStep("Let an agent ask instead", "/guides/mcp", ""))
 
 	// ---- badge and embed ----
 
 	badge := ready(p, howto{
 		Slug: "badge-embed", Name: "Add a status badge or an embed",
-		Problem: "Show your users a provider’s status on your own page.",
-		Desc:    "Put a live Super Intelligence (AI) provider badge in a README or embed a status card on your support page. No key needed.",
+		Problem: "Show your users a service’s status on your own page.",
+		Desc:    "Put a live Super Intelligence (AI) service badge in a README or embed a status card on your support page. No key needed.",
 		Steps: []guideStep{
 			{Title: "Find the slug", Text: []string{
 				"The slug is the end of the address of the service’s status page. For OpenAI it is openai. Use yours in the snippets below.",
 			}, Links: []guideLink{{"Find your service", "/tools"}, {"The OpenAI status page", "/status/openai"}}},
 			{Title: "Add the badge", Text: []string{
-				"The badge is a small image with the slug and the status now. The link around it opens the status page.",
-				"When the provider is down it reads “major outage” in red. A smaller problem reads “degraded” or “partial outage”. It updates every minute.",
+				"The badge is a small image with a short name for the service, such as openai, and its status now. The link around it opens the status page.",
+				"When the service is down it reads “major outage” in red. A smaller problem reads “degraded” or “partial outage”. It is cached for one minute; a site that keeps its own copy of images may show it later.",
 			}, Blocks: []guideBlock{{Label: "Markdown", Text: badgeMarkdown(base)}}},
 			{Title: "Embed the card", Text: []string{
-				"The card shows the name and the status, and reloads itself every minute. When the provider is down it says so, with a coloured dot. A click opens the status page.",
+				"The card shows the name and the status, and reloads itself every minute. When the service is down it says so, with a coloured dot. A click opens the status page.",
 			}, Blocks: []guideBlock{{Label: "HTML", Text: embedHTML(base)}},
 				Links: []guideLink{{"See the card", "/embed/openai"}}},
 			{Title: "Link the status page", Text: []string{
@@ -391,6 +437,7 @@ func (w *Web) guides(p *Page) []howto {
 	own := ready(p, howto{
 		Slug: "own-calls", Name: "Check your own calls",
 		Problem: "See whether your calls fail, or only the provider’s page says something is wrong.",
+		Later:   "With Pro, a script you run will report your own calls, and you will see them beside the provider’s official status.",
 		Desc:    "Report your own Super Intelligence (AI) API calls from a GitHub Action or cron and see them beside the official status.",
 		Steps:   ownSteps,
 	}, nextStep("Send the alert to your team’s chat", "/guides/channels", alerts), nextStep("See every service we watch", "/tools", ""))
@@ -406,26 +453,31 @@ func (w *Web) useCases(p *Page) []howto {
 
 	const alerts, api, checks = account.FeatureAlerts, account.FeatureAPI, account.FeatureProbes
 
+	compare := []guideLink{{"What each status means", "/methodology#statuses"}}
+	if p.Can(checks) {
+		compare = append(compare, guideLink{"Open your own calls", "/app/checks"})
+	}
+
 	teams := ready(p, howto{
 		Slug: "model-teams", Name: "Teams that build on models",
 		Problem: "Your app fails and you need to know whether it is you or the provider.",
-		Desc:    "For teams building on Super Intelligence (AI) models: alerts in team chat and your own calls beside the official status.",
+		Desc:    "For teams building on Super Intelligence (AI) models: tell whether it is you or the provider, and get alerts in your team’s chat.",
 		Steps: []guideStep{
 			{Title: "Look at the status page", Text: []string{
-				"Each provider has a page with its official status, our own checks and whether the two agree.",
+				"Each service has a page with what its official status page says, and our own check where we run one.",
 			}, Links: []guideLink{{"Is OpenAI down?", "/is-openai-down"}, {"All services", "/tools"}}},
 			{needs: alerts, Title: "Get alerts in your team’s chat", Text: []string{
-				"Add an alert for each provider you call, then add Slack, Discord or Google Chat as a channel. The Free plan covers up to " + freeN + " services.",
+				"Add an alert for each service you call, then add Slack, Discord or Google Chat as a channel. The Free plan covers up to " + freeN + " services.",
 			}, Links: []guideLink{{"Add an alert", "/app/alerts#add-alert"}, {"Set up a chat channel", "/guides/channels"}}},
-			{needs: checks, Pro: true, Title: "Put your own calls beside the official status", Text: []string{
+			{needs: checks, later: "Later, with Pro: your own calls beside the official status.", Pro: true, Title: "Put your own calls beside the official status", Text: []string{
 				"A script you run calls your provider with your key and reports the status code and the time. The key stays with you.",
 			}, Links: []guideLink{{"Check your own calls", "/guides/own-calls"}}},
-			{needs: checks, Pro: true, Title: "Tell us from the provider", Text: []string{
+			{Title: "Is it you or the provider?", Text: []string{
 				"Your calls fail and the official status is fine: look at your key, quota, network and region first. The provider may also have a problem it has not posted.",
 				"Your calls fail and the official status shows trouble: the two happen at the same time, which fits a problem on their side.",
 				"Your calls pass and the official status shows trouble: the problem may not touch your model or your region.",
 				"A match or a mismatch is a clue. Neither proves a cause.",
-			}, Links: []guideLink{{"Open your own calls", "/app/checks"}}},
+			}, Links: compare},
 		},
 	}, nextStep("Set up your first alert", "/guides/first-alert", alerts), nextStep("See every service we watch", "/tools", ""))
 
@@ -436,9 +488,9 @@ func (w *Web) useCases(p *Page) []howto {
 		Steps: []guideStep{
 			{Title: "See clouds next to models", Text: []string{
 				"One directory lists Super Intelligence services and what they run on, such as cloud and developer platforms, with their status.",
-			}, Links: []guideLink{{"Clouds and platforms", "/tools/infra"}, {"Model APIs", "/tools/llm-api"}}},
+			}, Links: []guideLink{{catalog.CatInfra.Plural(), "/tools/infra"}, {catalog.CatLLM.Plural(), "/tools/llm-api"}}},
 			{Title: "Follow the RSS feeds", Text: []string{
-				"One feed has every incident. Each service also has its own, at /rss/ and its slug.",
+				"One feed has the newest incidents of every service, without long-running regional events. Each service also has its own, like the second address here.",
 			}, Blocks: []guideBlock{{Label: "Feeds", Text: base + "/rss/incidents.xml\n" + base + "/rss/openai.xml"}},
 				Links: []guideLink{{"Open the feed", "/rss/incidents.xml"}}},
 			{Title: "Read the status as JSON", Text: []string{
@@ -448,34 +500,40 @@ func (w *Web) useCases(p *Page) []howto {
 			{needs: alerts, Title: "Receive signed webhooks", Text: []string{
 				"Alerts for the services you pick arrive as signed JSON at your own address.",
 			}, Links: []guideLink{{"Set up a webhook", "/guides/channels"}}},
-			{needs: api, Pro: true, Title: "Read history with a key", Text: []string{
+			{needs: api, later: "Later: incidents and latency over time, with an API key.", Pro: true, Title: "Read history with a key", Text: []string{
 				"A key reads incidents and latency over time.",
 			}, Links: []guideLink{{"Use the API with a key", "/guides/api-key"}}},
 		},
-	}, nextStep("Set up a webhook", "/guides/channels", alerts), nextStep("The API documentation", "/docs/api", ""))
+	}, nextStep("Connect the MCP server", "/guides/mcp", ""))
 
 	support := ready(p, howto{
 		Slug: "support", Name: "Support teams",
-		Problem: "Customers ask why your product is slow while a provider is down. Show them.",
-		Desc:    "For support teams: a status page link, badge or embed to show customers while a Super Intelligence (AI) provider is down.",
+		Problem: "Customers ask why your product is slow while a service is down. Show them.",
+		Desc:    "For support teams: a status page link, badge or embed to show customers while a Super Intelligence (AI) service is down.",
 		Steps: []guideStep{
 			{Title: "Send the status page", Text: []string{
-				"It opens with the answer. While the provider is down it says so, with the open incident and what the official status page says.",
+				"It opens with the answer. While the service is down it says so, with the open incident and what the official status page says.",
 			}, Blocks: []guideBlock{{Label: "Address", Text: base + "/status/openai"}},
 				Links: []guideLink{{"The OpenAI status page", "/status/openai"}}},
 			{Title: "Put a badge on your help page", Text: []string{
-				"A small image with the status now. While the provider is down it reads “major outage” in red.",
+				"A small image with the status now. While the service is down it reads “major outage” in red.",
 			}, Blocks: []guideBlock{{Label: "Markdown", Text: badgeMarkdown(base)}},
 				Links: []guideLink{{"Add a badge or an embed", "/guides/badge-embed"}}},
 			{Title: "Or embed a card", Text: []string{
-				"A card with the name and the status. While the provider is down it shows the outage in words and colour.",
+				"A card with the name and the status. While the service is down it shows the outage in words and colour.",
 			}, Blocks: []guideBlock{{Label: "HTML", Text: embedHTML(base)}},
 				Links: []guideLink{{"See the card", "/embed/openai"}}},
-			{needs: alerts, Title: "Hear about it before customers ask", Text: []string{
-				"Add an alert for the providers your product uses.",
-			}, Links: []guideLink{{"Set up your first alert", "/guides/first-alert"}}},
+			{needs: alerts, Title: "Hear when a service has trouble", Text: []string{
+				"Add an alert for the services your product uses.",
+			}, Links: []guideLink{{"Add an alert", "/app/alerts#add-alert"}}},
 		},
-	}, nextStep("Add a badge or an embed", "/guides/badge-embed", ""))
+	}, nextStep("Set up your first alert", "/guides/first-alert", alerts), nextStep("See every service we watch", "/tools", ""))
+
+	// The list of alternatives is linked only while it has a page to offer.
+	another := []guideLink{{catalog.CatLLM.Plural(), "/tools/llm-api"}}
+	if len(w.alternativePaths(p.S)) > 0 {
+		another = append(another, guideLink{"Alternatives by service", "/alternatives"})
+	}
 
 	agents := ready(p, howto{
 		Slug: "agents", Name: "Agents and models",
@@ -491,7 +549,7 @@ func (w *Web) useCases(p *Page) []howto {
 			}, Links: []guideLink{{"What each status means", "/methodology#statuses"}}},
 			{Title: "Pick another when it is down", Text: []string{
 				"Call list_services with the category llm-api and take a service whose status is operational. An operational status does not say that the model you need is offered or that your key works.",
-			}, Links: []guideLink{{"Model APIs", "/tools/llm-api"}, {"Alternatives by provider", "/alternatives"}}},
+			}, Links: another},
 			{Title: "Ask in plain words", Text: []string{"Questions your agent can answer with these tools."},
 				Blocks: []guideBlock{{Label: "Example questions", Text: "Is Anthropic down? Check before you retry.\nOpenAI is failing. Which model APIs are operational?\nDid OpenRouter have an incident this week?"}},
 				Links:  []guideLink{{"The four tools", "/guides/mcp"}}},
@@ -521,18 +579,18 @@ func (w *Web) useCases(p *Page) []howto {
 				"The badge and the embed are free and need no key.",
 			}, Links: []guideLink{{"Add a badge or an embed", "/guides/badge-embed"}}},
 		},
-	}, nextStep("Add a badge or an embed", "/guides/badge-embed", ""))
+	}, nextStep("How we measure", "/methodology", ""))
 
 	everyDay := []guideStep{
 		{Title: "Ask whether it is down", Text: []string{
-			"One page answers for one app or provider, with no account.",
+			"Each service has a page that answers, with no account.",
 		}, Links: []guideLink{{"Is ChatGPT down?", "/is-chatgpt-down"}, {"Is Claude down?", "/is-claude-down"}, {"Is Cursor down?", "/is-cursor-down"}, {"Find another", "/tools"}}},
 	}
 
 	if w.Config.Get().Cost.Flags.Crowd {
 		everyDay = append(everyDay, guideStep{Title: "Say that it fails for you", Text: []string{
 			"On an “is it down” page press “I’m having a problem”. Reports are counted and shown. They never declare an outage on their own.",
-		}, Links: []guideLink{{"Is ChatGPT down?", "/is-chatgpt-down"}}})
+		}, Links: []guideLink{{"How we count reports", "/methodology"}}})
 	}
 
 	everyDay = append(everyDay, guideStep{needs: alerts, Title: "Get a free alert", Text: []string{
@@ -540,11 +598,11 @@ func (w *Web) useCases(p *Page) []howto {
 	}, Links: []guideLink{{"Set up your first alert", "/guides/first-alert"}}})
 
 	people := ready(p, howto{
-		Slug: "everyday", Name: "People who use these tools every day", Short: "For people who use the tools",
+		Slug: "everyday", Name: "People who use these tools every day", Short: "People who use AI tools every day",
 		Problem: "Your assistant stops answering. Is it down for everyone?",
 		Desc:    "Check whether a Super Intelligence (AI) app such as ChatGPT, Claude or Cursor is down, and get a free alert.",
 		Steps:   everyDay,
-	}, nextStep("Set up your first alert", "/guides/first-alert", alerts), nextStep("See every service we watch", "/tools", ""))
+	}, nextStep("See every service we watch", "/tools", ""))
 
 	return []howto{teams, onCall, support, agents, providers, people}
 }
@@ -568,8 +626,14 @@ var useCaseKind = howtoKind{
 var guideKind = howtoKind{
 	Path: "/guides", Name: "How-to guides", Template: "guide",
 	Lead:  coverage + " Each guide gives the page to open or the command to run.",
-	Desc:  "Step-by-step guides to Super Intelligence (AI) status alerts, the MCP server, the API, badges and checks of your own calls.",
+	Desc:  "Step-by-step guides to Super Intelligence (AI) status alerts, team chat, the MCP server, the API, badges and embeds.",
 	Items: (*Web).guides,
+}
+
+// usable are the pages of a family with a step to do. The others answer at
+// their address and are in no list.
+func (k howtoKind) usable(w *Web, p *Page) []howto {
+	return slices.DeleteFunc(k.Items(w, p), func(h howto) bool { return len(h.Steps) == 0 })
 }
 
 // howtoPaths are the pages of each family, for the sitemap.
@@ -581,7 +645,7 @@ func (w *Web) howtoPaths() []string {
 	for _, k := range []howtoKind{useCaseKind, guideKind} {
 		out = append(out, k.Path)
 
-		for _, h := range k.Items(w, p) {
+		for _, h := range k.usable(w, p) {
 			out = append(out, k.Path+"/"+h.Slug)
 		}
 	}
@@ -596,7 +660,7 @@ func (w *Web) howtoIndex(k howtoKind) gofr.Handler {
 			p := w.page(titled(k.Name), k.Desc, k.Path)
 			p.Nav = strings.TrimPrefix(k.Path, "/")
 			p.crumbs(Crumb{k.Name, k.Path})
-			p.D = map[string]any{"Name": k.Name, "Lead": k.Lead, "Path": k.Path, "Items": k.Items(w, p)}
+			p.D = map[string]any{"Name": k.Name, "Lead": k.Lead, "Path": k.Path, "Items": k.usable(w, p)}
 
 			return "howto_index", p, nil
 		})
@@ -621,6 +685,7 @@ func (w *Web) howtoPage(k howtoKind) gofr.Handler {
 				if h.Short != "" {
 					p.Title = titled(h.Name, h.Short)
 				}
+				p.NoIndex = len(h.Steps) == 0
 				p.Nav = strings.TrimPrefix(k.Path, "/")
 				p.crumbs(Crumb{k.Name, k.Path}, Crumb{h.Name, path})
 				p.D = map[string]any{"H": h, "Path": k.Path, "Kind": k.Name}

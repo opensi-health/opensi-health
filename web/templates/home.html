@@ -1,305 +1,176 @@
 {{define "content"}}
 {{$d := .D}}
-<section class="hero wrap flex flex-col items-center gap-6 pb-12 pt-8 text-center md:pb-16 md:pt-16">
-<h1 class="hero-title m-0 max-w-col-2xl font-head text-hero font-medium leading-hero tracking-hero">{{with $d.Question}}{{tie .}}{{end}}<br><span class="text-accent">{{$d.Claim.Line}}</span></h1>
-<p class="hero-intro m-0 max-w-col-lg text-h5 leading-relaxed text-ink-3">{{with $d.Claim.Intro}}{{tie .}}{{end}}</p>
-
-<div id="live" class="contents"{{template "live" .}}>
-{{template "impact-strip" $d.Strip}}
-{{with $d.Chips}}<ul class="hero-chips" aria-label="Status of ChatGPT, Claude and Cursor">
-{{range .}}<li><a href="{{.Href}}" class="hero-chip text-ink no-underline hover:text-ink">
-<span class="flex items-center gap-2"><span class="h-2.5 w-2.5 flex-none rounded-full dot-{{.Slug}}"></span><span class="font-semibold">{{.Name}}</span><span class="hc-wide"> · {{.Status}}</span></span>
-<span class="hc-sub"><span class="hc-narrow">{{.Status}}</span>{{with .Checked}}<span class="hc-wide">{{.}}</span>{{end}}</span>
-</a></li>{{end}}
-</ul>{{end}}
-<div class="flex w-full {{if $d.Report}}max-w-col-xl{{else}}max-w-col-lg{{end}} flex-col gap-4 rounded-3xl border border-line bg-surface p-7 shadow-card">
-<div class="flex flex-wrap items-center gap-x-4 gap-y-3 text-left">
-<span class="relative flex h-10 w-10 flex-none items-center justify-center">
-<span class="breathe absolute h-5 w-5 rounded-full dot-{{$d.Hero.Status.Slug}}"></span>
-<span class="relative h-4 w-4 rounded-full dot-{{$d.Hero.Status.Slug}}"></span>
-</span>
-<div class="flex min-w-50 flex-1 flex-col gap-1">
-{{with $d.Hero.TitleURL}}<a href="{{.}}" class="hero-answer font-head text-h4 font-medium text-ink no-underline hover:underline">{{$d.Hero.Title}}</a>{{else}}<span class="font-head text-h4 font-medium">{{$d.Hero.Title}}</span>{{end}}
-<span class="text-body text-sub">{{$d.Hero.Sub}}</span>
+{{/* Everything the 30-second refresh replaces is in #live: the night panel
+     with the answers and the wall, and the sections under it. */}}
+<div id="live" class="stack page"{{template "live" .}}>
+<section class="hero night">
+<div class="stack lg">
+<div class="stack sm">
+<h1 class="hero-title">{{tie $d.Headline}}</h1>
+<p class="hero-line">{{$d.Line}}</p>
 </div>
-{{if and $d.Hero.IncidentURL (not $d.Hero.Down)}}<a href="{{$d.Hero.IncidentURL}}" class="tap whitespace-nowrap px-1 py-3 text-sm no-underline">View incident</a>{{end}}
-</div>
-{{if $d.Hero.Shown}}<section id="down" aria-label="Providers with a problem right now" class="flex flex-wrap items-center gap-2 text-left">
-{{range $d.Hero.Shown}}<a href="/status/{{.V.Def.Slug}}" class="pill pill-lg pill-{{.Status.Slug}} no-underline">{{.Name}} · {{.Detail}}</a>{{end}}
-{{if $d.Hero.More}}<a href="#board" class="link">and {{$d.Hero.More}} more →</a>{{end}}
-</section>{{end}}
-<form class="flex flex-wrap gap-2.5 border-t border-line-soft pt-3" method="get" action="/tools" role="search">
-<label for="provider-search" class="sr">Search a provider</label>
-<div class="combo flex min-h-13 flex-card-md items-center gap-2.5 rounded-full border border-line bg-ground px-4.5">
-<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4D5F5C" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-<input id="provider-search" name="q" type="search" list="provider-list" autocomplete="off" placeholder="Search a provider" class="min-h-12 flex-1 border-0 bg-transparent text-base text-ink outline-none">
+{{with $d.Strip}}<a id="impact-strip" href="{{.URL}}" class="notice notice-warn"><span>{{.Text}} <u>See who →</u></span></a>{{end}}
+<form class="find big" method="get" action="/tools" role="search">
+<label for="provider-search" class="sr">Find a service</label>
+<div class="combo">
+{{icon "search"}}
+<input id="provider-search" name="q" type="search" list="provider-list" autocomplete="off" placeholder="Find a service" data-find>
 <datalist id="provider-list">{{range .S.Services}}<option value="{{.Def.Name}}"></option>{{end}}</datalist>
 {{template "provider-options" .S.Services}}
 </div>
-<button type="submit" class="btn-ghost min-h-13 flex-auto px-6.5 text-base sm:flex-none">Check status</button>
-{{if $d.Report}}<a href="#report" class="btn-ghost min-h-13 flex-auto gap-2 px-6.5 text-base sm:flex-none">{{template "icon-report"}}Report a problem</a>{{end}}
+<button type="submit" class="btn2">Check status</button>
 </form>
+{{/* Three names people know, each with its status and when that was
+     read, then the answer for all of them. */}}
+<div class="stack answers">
+{{with $d.Chips}}<ul class="hero-chips trio" aria-label="Status of ChatGPT, Claude and Cursor">
+{{range .}}<li><a href="{{.Href}}"><b>{{.Name}}</b><span class="st {{sk (statusOf .Slug)}}">{{glyph (statusOf .Slug)}}{{.Status}}</span>{{with .Checked}}<small>{{.}}</small>{{end}}</a></li>{{end}}
+</ul>{{end}}
+<div class="verdict {{sk $d.Hero.Status}}">{{glyph $d.Hero.Status}}<div>
+<b>{{with $d.Hero.TitleURL}}<a href="{{.}}" class="hero-answer">{{$d.Hero.Title}}</a>{{else}}{{$d.Hero.Title}}{{end}}</b>
+<p>{{$d.Hero.Sub}}</p>
+{{/* Inside the answer: a row of its own pushed the search
+     off a phone's first screen. */}}
+{{if $d.Hero.Shown}}<section id="down" aria-label="Services with a problem right now">
+{{range $d.Hero.Shown}}<a href="/status/{{.V.Def.Slug}}" class="go">{{glyph .Status}}{{.Name}} · {{.Detail}}</a>{{end}}
+{{if $d.Hero.More}}<a href="#board" class="go">and {{$d.Hero.More}} more →</a>{{end}}
+</section>{{end}}
 </div>
-{{if $d.Quick}}<div id="quick" class="flex flex-wrap items-center justify-center gap-2 text-ui"><span class="text-sub">Popular checks:</span>{{range $d.Quick}}<a href="/is-{{.Slug}}-down" class="chip">Is {{.Name}} down?</a>{{end}}</div>{{end}}
-<span class="text-meta text-sub">{{$d.Cadence}}{{if .S.Sample}} · <span class="rounded-full bg-tint px-2.5 py-0.75 text-accent-dark">Sample data</span>{{end}}</span>
+{{if and $d.Hero.IncidentURL (not $d.Hero.Down)}}<a href="{{$d.Hero.IncidentURL}}" class="go">View incident</a>{{end}}
+</div>
+</div>
+<div class="line hero-end">{{if $d.Report}}<a href="#report" class="btn2">{{template "icon-report"}}Report a problem</a>{{end}}<a href="/methodology" class="btn2">How we measure</a>{{if .S.Sample}}<span class="pill plain">Sample data</span>{{end}}</div>
+</div>
+{{with $d.Wall}}<div class="stack sm wall-box">
+<div class="line"><span class="live"></span><span class="small">Each light is one service.</span></div>
+{{template "wall" .}}
+</div>{{end}}
+</section>
 
+<div class="wrap stack page">
+{{/* What a visitor can do here. Each names only what works today. */}}
+<ul id="start" class="start" aria-label="What you can do here">
+<li><a href="/tools"><b>Check a service</b><span>Its status, incidents and history</span></a></li>
+<li>{{if .Can "alerts"}}<a href="/alerts"><b>Get told when one breaks</b><span>Free for up to {{$d.FreeAlerts}} services</span></a>{{else}}<a href="#hero-alerts"><b>Get told when one breaks</b><span>Coming soon: leave your address</span></a>{{end}}</li>
+<li><a href="/guides/mcp"><b>{{$d.UseWithAI}}</b><span>{{$d.AskYourAI}}</span></a></li>
+</ul>
 {{with $d.Report}}
-<section id="report" aria-labelledby="report-title" class="report-panel w-full scroll-mt-6 flex-col gap-4 rounded-3xl border border-line bg-surface p-7 text-left">
-<div class="flex flex-col gap-1.5">
-<h2 id="report-title" class="title-lg">Having a problem with a Super&nbsp;Intelligence provider?</h2>
-<p class="m-0 max-w-col-lg text-base text-ink-3">One click adds an anonymous report to that service’s count. We keep the number, never who sent it.</p>
+<section id="report" aria-labelledby="report-title" class="report-panel card pad stack">
+<div class="stack sm">
+<h2 id="report-title">Having a problem with a service?</h2>
+<p class="fine">One click adds an anonymous report to that service’s count. We keep the number, never who sent it.</p>
 </div>
-<div class="flex flex-wrap gap-x-4 gap-y-2.5">
+<div class="report-asks">
 {{range .First}}{{template "report-ask" .}}{{end}}
 </div>
 {{if .More}}
-<details id="report-more" class="group">
-<summary class="tap gap-2 text-body text-accent"><span>More services</span><span class="font-mono group-open:hidden" aria-hidden="true">+</span><span class="hidden font-mono group-open:inline" aria-hidden="true">−</span></summary>
-<div class="flex flex-wrap gap-x-4 gap-y-2.5 pt-2">
+<details id="report-more" class="folded">
+<summary class="go">More services {{icon "down"}}</summary>
+<div class="report-asks">
 {{range .More}}{{template "report-ask" .}}{{end}}
 </div>
 </details>
 {{end}}
-<form id="report-search" method="get" action="/report" role="search" class="m-0 flex max-w-col-md gap-2.5">
+<form id="report-search" method="get" action="/report" role="search" class="ask-form">
 <label for="report-q" class="sr">Find a service to report</label>
-<input id="report-q" name="q" type="search" maxlength="80" list="provider-list" autocomplete="off" placeholder="Report another service" class="input flex-1 !bg-surface">
-<button type="submit" class="btn-ghost">Find</button>
+<input id="report-q" name="q" type="search" maxlength="80" list="provider-list" autocomplete="off" placeholder="Report another service" class="in">
+<button type="submit" class="btn2">Find</button>
 </form>
-<div class="flex flex-wrap items-center justify-between gap-x-6">
-<a href="/tools" class="link">Service not listed? See all Super&nbsp;Intelligence services →</a>
-<a href="{{if $d.Grid}}#status{{else}}#board{{end}}" class="tap text-body text-ink-2 no-underline">Close</a>
+<div class="between">
+<a href="/tools#suggest" class="go">Not listed? Suggest it →</a>
+<a href="#board" class="btn3">Close</a>
 </div>
 </section>
 {{end}}
 
-{{if $d.Board.All}}{{template "home-board" $d.Board}}{{end}}
-
-{{/* The alerts form comes after the providers people watch most: the
-     first screen answers the headline, and the form asks once they have seen
-     the board. Its id stays, so the header's link still lands on it. */}}
-<div id="hero-alerts" class="flex w-full scroll-mt-6 flex-wrap items-center gap-x-4 gap-y-2 rounded-3xl border border-line bg-surface p-7 text-left shadow-card">
-<div class="flex min-w-55 flex-1 flex-col gap-0.5"><span class="font-head text-h5 font-medium text-ink">Know before your users do.</span><span class="text-ui leading-snug text-sub">{{if .Can "alerts"}}Get an alert when a provider goes down.{{else}}Get an alert when a provider goes down. Alerts are being built now; people on this list get them first.{{end}}</span></div>
-{{if .Can "alerts"}}<a href="/alerts" class="tap text-body font-medium no-underline">Get alerts →</a>{{else}}{{template "alerts-form" dict "Source" "/" "Label" "Email me when it is down" "Filled" true}}{{end}}
+{{if $d.Board.Shown}}{{template "home-board" $d.Board}}{{end}}
+</div>
 </div>
 
-{{if $d.Recent}}
-<section id="recent" class="flex w-full flex-col gap-2 pt-12 text-left md:pt-16">
-<div class="flex flex-wrap items-end justify-between gap-4 pb-2">
-<h2 class="title-lg">Latest incidents</h2>
-<a href="/incidents" class="link">All incidents →</a>
-</div>
-{{range $d.Recent}}{{template "incident-row" dict "I" .I "Name" .Name "Now" $.Now "Service" true}}{{end}}
-</section>
-{{end}}
+{{template "look-ad" .}}
 
-{{/* The grid of provider cards needs at least three: see gridShown. */}}
-{{if $d.Grid}}
-<section id="status" class="flex w-full flex-col gap-8 pt-12 text-left md:pt-24">
-<div class="flex flex-wrap items-end justify-between gap-4">
-<div class="flex flex-col gap-1.5">
-<h2 class="m-0 font-head text-h2 font-medium tracking-heading">Measured by us right now</h2>
-<p class="m-0 text-base text-sub">Status now, figures for the last 24 hours · refreshes every 30 seconds · <a href="/methodology" class="no-underline">How we measure</a></p>
+{{/* The one block about alerts, after what people came for. It is outside
+     #live, so a refresh never takes an address half typed. Its id stays: the
+     header's link lands on it while alerts are coming soon. */}}
+<div class="wrap">
+<section id="hero-alerts" class="night pad" aria-labelledby="alerts-title">
+<div class="stack sm">
+<h2 id="alerts-title">Hear when a service you use has trouble</h2>
+{{if .Can "alerts"}}<p>You get an alert when it has a problem and again when it recovers. Free for up to {{$d.FreeAlerts}} services.</p>
+<p class="small">Sign in with your email address, no password. On the free plan, email alerts come together in one email a day{{if $d.ChatAlerts}}; Slack, Discord, Google Chat and webhook alerts go out as they happen{{end}}.</p>
+{{else}}<p>Get an alert when a service goes down. Alerts are being built now; people on this list get them first.</p>{{end}}
 </div>
-<a href="/tools" class="link">All Super&nbsp;Intelligence services →</a>
-</div>
-{{with $d.Route}}
-<div id="routes" class="flex flex-col gap-4">
-<div class="flex flex-wrap items-end justify-between gap-3">
-<div class="flex flex-col gap-1">
-<h3 class="title">Gateway providers · {{.Name}}</h3>
-<p class="m-0 text-body text-sub">Providers we reach through the gateway {{.Name}}. Each gets the same tiny request, and the time shown includes the gateway.</p>
-</div>
-{{if $d.RouteTabs}}{{template "seg" dict "Label" "Gateway" "Tabs" $d.RouteTabs "Target" "#live" "Also" "#fastest" "Anchor" "#status"}}{{end}}
-</div>
-<div class="cols-list grid items-start gap-6">
-{{range .Items}}{{template "provider-card" dict "V" . "Report" $d.Report}}{{end}}
-</div>
-</div>
-{{end}}
-{{if $d.Direct}}
-<div id="direct" class="flex flex-col gap-4">
-<div class="flex flex-col gap-1">
-<h3 class="title">Measured directly</h3>
-<p class="m-0 text-body text-sub">Calls to each provider’s own API, with no gateway in between.</p>
-</div>
-<div class="cols-list grid items-start gap-6">
-{{range $d.Direct}}{{template "provider-card" dict "V" . "Report" $d.Report}}{{end}}
-</div>
-</div>
-{{end}}
-{{if $d.Reported}}
-<div id="reported" class="flex flex-col gap-4">
-<div class="flex flex-col gap-1">
-<h3 class="title">Reported by the provider</h3>
-<p class="m-0 text-body text-sub">We have no measurement of our own for these right now. Each is shown because its official status page reports a problem.</p>
-</div>
-<div class="cols-list grid items-start gap-6">
-{{range $d.Reported}}{{template "provider-card" dict "V" . "Report" $d.Report}}{{end}}
-</div>
-</div>
-{{end}}
-</section>
-{{end}}
-</div>
-</section>
-
-{{template "ad" .}}
-
-{{if or $d.Fastest $d.Leads}}
-<section id="compare" class="cols-panels wrap grid gap-6 py-12 md:py-24">
-{{if $d.Fastest}}
-<div id="fastest" class="frame gap-5">
-<div class="flex flex-wrap items-center justify-between gap-3">
-<h2 class="title-lg">Fastest right now</h2>
-{{if $d.RegionTabs}}{{template "seg" dict "Label" "Region" "Tabs" $d.RegionTabs "Target" "#fastest" "Also" "#live" "Anchor" "#compare"}}{{end}}
-</div>
-<ol class="m-0 flex list-none flex-col p-0">
-{{range $i, $f := $d.Fastest}}
-<li class="flex items-center gap-4 border-t border-line-soft py-1.5">
-<span class="w-5 font-mono text-sm text-sub">{{add $i 1}}</span>
-<a href="/status/{{$f.Service.Slug}}" class="tap flex-1 text-base text-ink no-underline">{{$f.Service.Name}}</a>
-<div class="speed-bar h-1.5 flex-fixed overflow-hidden rounded-full bg-line-soft"><div class="h-full rounded-full bg-accent opacity-75" style="width: {{barWidth $f.P95 $d.FastTop}}%"></div></div>
-<span class="w-18 text-right font-mono text-body">{{ms $f.P95}}</span>
-</li>
-{{end}}
-</ol>
-<span class="text-meta text-sub">p95 time to first token, last 15 minutes · <a href="/fastest-llm-api" class="tap no-underline">Full ranking →</a></span>
-</div>
-{{end}}
-
-{{if $d.Leads}}
-<div id="incidents" class="flex flex-col gap-5 rounded-3xl bg-night p-7 text-night-text">
-<div class="flex flex-col gap-1.5">
-<h2 class="title-lg text-white">When we noticed first</h2>
-<p class="m-0 text-body text-night-sub">Minutes between our detection and the provider’s own status page.</p>
-</div>
-<div class="flex flex-col gap-3">
-{{range $d.Leads}}
-<a href="/incidents/{{.ID}}" class="flex items-center gap-4.5 rounded-2xl border border-white/[0.09] bg-white/[0.05] px-4.5 py-4 text-night-text no-underline hover:text-night-text">
-<div class="flex min-w-16 flex-col items-center">
-<span class="font-mono text-h3 leading-none text-mint">{{lead .}}</span>
-<span class="text-micro uppercase tracking-label text-night-sub">min early</span>
-</div>
-<div class="flex flex-1 flex-col gap-0.75">
-<span class="text-base text-white">{{incName $.S .}} · {{lower .SeverityWord}}</span>
-<span class="text-meta text-night-sub">{{incMeta . $.Now}}</span>
-</div>
-</a>
-{{end}}
-</div>
-<a href="/incidents" class="tap text-body text-mint no-underline hover:text-white">All incidents →</a>
-</div>
-{{end}}
-</section>
-{{end}}
-
-{{if $d.Drift}}
-<section id="drift" class="wrap py-12 md:py-24">
-<div class="flex flex-wrap items-center gap-10 rounded-panel bg-tint p-10">
-<div class="flex flex-card-lg flex-col gap-3.5">
-<span class="text-meta uppercase tracking-eyebrow text-accent-dark">Quality drift</span>
-<h2 class="m-0 font-head text-4xl font-medium leading-heading tracking-heading">Did your model quietly change this week?</h2>
-<p class="m-0 text-lead leading-relaxed text-ink-2">On a {{$d.DriftCadence}} schedule we run the same {{$d.F.DriftTasks}} graded tasks against each model. A score that moves {{$d.F.DriftThreshold}} points or more from the average of its earlier runs is flagged{{if $.Can "plan_pro"}}, and Pro alerts tell you{{end}}.</p>
-<a href="/drift" class="tap text-body font-medium text-accent-dark no-underline">See the drift leaderboard →</a>
-</div>
-<div class="flex flex-card-lg flex-col rounded-tile bg-surface px-6 py-2">
-{{range $d.Drift}}
-<div class="flex items-center gap-4 border-b border-line-soft py-4">
-<a href="/status/{{.Service.Slug}}/{{.Model.Slug}}" class="flex-1 text-base text-ink no-underline">{{.Service.Name}} · {{.Model.Name}}</a>
-<span class="font-mono text-body text-sub">{{score .Score}}</span>
-<span class="min-w-16 rounded-full px-2.5 py-1 text-center font-mono text-sm {{if neg .Delta}}bg-degraded-bg text-degraded-fg{{else}}bg-ok-bg text-ok-fg{{end}}">{{delta .Delta}}</span>
-</div>
-{{end}}
-<span class="py-3.5 text-meta text-sub">Score out of 100 · change against the average of the earlier runs in the last 14 days</span>
-</div>
-</div>
-</section>
-{{end}}
-
-{{/* The box about the weekly email and alerts is here while one of the two
-     works. While both are coming soon the hero's form is where an address
-     is taken, and nothing links to this box. */}}
-{{if .AlertsBox}}
-<section id="weekly" class="cols-panels wrap grid gap-6 py-12 md:py-24">
-<div class="flex flex-col gap-4.5 rounded-3xl border border-line bg-surface p-8">
-<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2F6B5E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
-<h2 class="title-lg">The weekly email</h2>
-<p class="m-0 text-base leading-relaxed text-ink-3">{{if $.Can "weekly_email"}}Once a week: which providers had problems, and for how long. Unsubscribe any time.{{else}}{{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.{{end}}</p>
+{{if .Can "alerts"}}<div class="line"><a href="/alerts" class="btn">Get alerts</a></div>{{else}}{{template "look-alerts-form" dict "Source" "/" "Label" "Email me when it is down" "Filled" true}}{{end}}
+{{/* The second choice, folded. While neither works, only the form above
+     asks for an address. */}}
+{{if .AlertsBox}}<details id="weekly-box" class="folded"{{if $d.Subscribed}} open{{end}}>
+<summary><span>Or get one email a week</span>{{icon "down"}}</summary>
+<div id="weekly" class="stack sm">
+<p class="small">{{if $.Can "weekly_email"}}Once a week: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them. Unsubscribe any time.{{else}}{{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.{{end}}</p>
 {{if $d.Subscribed}}
-<div class="notice notice-ok" role="status">
-<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F5A40" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>
-<span>Check your inbox to confirm. {{$.WeeklyPromise}}</span>
-</div>
+<div class="notice notice-ok" role="status">{{icon "check"}}<span>Check your inbox to confirm. {{$.WeeklyPromise}}</span></div>
 {{else if $.Can "weekly_email"}}
-<form method="post" action="/newsletter" class="flex flex-wrap gap-2.5">
+<form method="post" action="/newsletter" class="ask-form">
 <label for="alert-email" class="sr">Email address</label>
-<input id="alert-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="min-h-13 flex-card rounded-full border border-line bg-ground px-5 text-base text-ink">
-<button type="submit" class="min-h-13 cursor-pointer rounded-full border-0 bg-accent px-6 text-base font-medium text-white">Subscribe</button>
+<input id="alert-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="in">
+<button type="submit" class="btn2">Subscribe</button>
 </form>
-{{if $.Can "alerts"}}<p class="m-0 flex flex-wrap items-center gap-x-1.5 text-sm text-sub"><span>This form is the weekly email.</span><span>For an alert when a service changes,</span><a href="/alerts" class="tap no-underline">set up alerts</a></p>{{end}}
 {{else}}
-{{template "waitlist-form" dict "Feature" "weekly_email" "Source" "/"}}
-{{end}}
-<a href="/pricing" class="link">See Pro plans →</a>
-</div>
-
-<div id="api" class="flex flex-col gap-4.5 rounded-3xl border border-line bg-surface p-8">
-<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2F6B5E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 18l6-6-6-6"></path><path d="M8 6l-6 6 6 6"></path></svg>
-<h2 class="title-lg">Live status in your README</h2>
-<p class="m-0 text-base leading-relaxed text-ink-3">Add a badge that updates every minute, so your users know when the problem isn’t you.</p>
-{{with $d.Badge}}
-{{template "badge-preview" .}}
-<div class="code">[![Super Intelligence status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})</div>
-<button type="button" data-copy="[![Super Intelligence status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})" data-event="badge_snippet_copied" class="btn-ghost self-start">Copy snippet</button>
+{{template "look-waitlist-form" dict "Feature" "weekly_email" "Source" "/" "Second" true}}
 {{end}}
 </div>
+</details>{{end}}
 </section>
-{{end}}
-
-<p id="howto" class="wrap m-0 text-center text-base text-ink-2">New here? See <a href="/use-cases" class="tap">what you can use this for</a> or follow a <a href="/guides" class="tap">how-to guide</a>.</p>
-
-<section id="faq" class="mx-auto flex max-w-col-xl flex-col gap-6 px-6 pb-16 pt-12 md:pb-24 md:pt-24">
-<h2 class="m-0 text-center font-head text-h2 font-medium">Questions</h2>
-{{template "faq" $d.FAQ}}
-</section>
+</div>
 {{end}}
 
 {{/* One service in the report section: its button and, when anyone has
      reported in the last hour, how many. */}}
-{{define "report-ask"}}<div class="report-ask{{if reportsNote .Crowd.LastHour}} report-ask-counted{{end}}">{{template "report-form" dict "V" . "ID" "report-ask" "Label" .Def.Name "Wrap" "flex flex-none" "Class" "btn-ghost gap-2 whitespace-nowrap"}}{{with reportsNote .Crowd.LastHour}}<span class="text-right text-meta text-crowd-fg sm:text-left" data-reports="{{$.Def.Slug}}">{{.}}</span>{{end}}</div>{{end}}
+{{define "report-ask"}}<div class="report-ask{{if reportsNote .Crowd.LastHour}} report-ask-counted{{end}}">{{template "report-form" dict "V" . "ID" "report-ask" "Label" .Def.FullName "Wrap" "" "Class" "btn2"}}{{with reportsNote .Crowd.LastHour}}<span class="small" data-reports="{{$.Def.Slug}}">{{.}}</span>{{end}}</div>{{end}}
 
-{{/* The board: what is down now, the worst first, or one sentence when
-     nothing is. Then the providers people look at most, at most twelve; the
-     directory has them all. A provider with a problem is a tile of the first
-     part only. */}}
+{{/* The board: one list of what is wrong now, the worst first, and under it
+     one line of what ended today and one of the long-running regional
+     events. Then the providers people look at most, at most twelve; the
+     directory has them all. A provider with a problem is in the list only. */}}
 {{define "home-board"}}
-<section id="board" class="flex w-full flex-col gap-5 text-left">
-<div class="flex flex-col gap-1.5">
-<h2 class="m-0 font-head text-h2 font-medium tracking-heading">What is down right now</h2>
-{{if .Down}}<p class="m-0 text-base text-sub">{{.DownLine}} · from our calls, official status pages and user reports · refreshes every 30 seconds</p>
-{{else}}<p id="none-down" class="m-0 text-h5 text-ink-2">{{.Sentence}}</p>{{end}}
+<section id="board" class="stack page">
+<section id="problems" class="stack" aria-labelledby="problems-title">
+<div class="stack sm">
+<h2 id="problems-title">Problems now</h2>
+<p class="small">{{if .Down}}{{.From}}{{else}}{{.None}}{{end}}</p>
 </div>
-{{if .Down}}<div id="down-now" class="cols-chips grid gap-2">
-{{range .Down}}{{template "service-chip" .}}{{end}}
-</div>{{if .DownMore}}<a id="down-more" href="/tools" class="link self-start">{{.DownMore}} more with a problem now →</a>{{end}}{{end}}
-{{if .Earlier}}<p id="earlier" class="m-0 flex flex-wrap items-center gap-x-2.5 text-body text-sub"><span>Had an incident today:</span>{{range .Earlier}}<a href="{{.URL}}" class="tap no-underline">{{.Name}} · {{.Ago}}</a>{{end}}</p>{{end}}
-{{if .Long}}<section id="regional" class="flex flex-col gap-2 pt-3" aria-labelledby="regional-title">
-<h3 id="regional-title" class="title-lg">Long-running regional events</h3>
-<p class="m-0 text-body text-sub">{{.Note}}</p>
-{{range .Long}}<a href="{{.URL}}" class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 border-t border-line-soft py-3 text-ink no-underline"><span class="font-medium">{{.Service}}</span><span class="min-w-0 break-words">{{.Title}}</span><span class="text-sm text-sub">{{.Since}}</span></a>
-{{end}}</section>{{end}}
-{{if .Watched}}<div id="watched" class="flex flex-col gap-4 pt-3">
-<div class="flex flex-col gap-1">
-<h3 class="title-lg">{{.Heading}}</h3>
-<p class="m-0 text-body text-sub">{{.Rule}}{{if not .Down}} Refreshes every 30 seconds.{{end}}</p>
-</div>
-<div class="cols-chips grid gap-3">
-{{range .Watched}}{{template "service-chip" .}}{{end}}
-</div>
-{{with .Cats}}<nav aria-label="Browse by category" class="tabs-scroll">
-{{range .}}<a href="{{.URL}}" class="chip flex-none">{{.Label}}</a>{{end}}
-</nav>{{end}}
-<a href="/tools" class="link">{{.AllLink}}</a>
+{{if .Down}}<ul id="down-now" class="rows lined">
+{{range .Down}}<li>{{template "row-now" .}}</li>
+{{end}}</ul>{{end}}
+{{if .Still}}<div class="stack sm">
+<h3>{{if .Down}}Other open incidents{{else}}Open incidents{{end}}</h3>
+<p class="small">An incident can still be open while the service’s status shows no problem.</p>
+<ul id="still-open" class="rows lined">
+{{range .Still}}<li><a href="{{.URL}}" data-service="{{.Slug}}" class="row inc">{{if .D}}{{template "mark" dict "D" .D "Size" ""}}{{else}}<span></span>{{end}}
+<span class="t"><b>{{.Name}}</b><span>{{.Line.Title}}</span>{{if .Line.Posted}}<small>Posted as <span lang="{{.Line.Lang}}">{{.Line.Posted}}</span></small>{{end}}</span>
+<span class="end"><span class="pill plain">{{.State}}</span><span class="num">{{.Line.When}}{{with .Line.Label}} <span class="dur-src">{{.}}</span>{{end}}</span>{{with .Note}}<span>{{.}}</span>{{end}}</span></a></li>
+{{end}}</ul>
+{{if .StillMore}}<a id="still-more" href="/incidents" class="go">{{.StillMore}} more open →</a>{{end}}
 </div>{{end}}
+<div class="notes">
+{{if .Earlier}}<p id="earlier" class="line small"><span>{{.EarlierLabel}}</span>{{range .Earlier}}<a href="{{.URL}}">{{.Name}} · {{.Ago}}</a>{{end}}{{if .EarlierMore}}<a href="/incidents">and {{.EarlierMore}} more →</a>{{end}}</p>{{end}}
+{{if .Long}}<p id="regional" class="small">{{.LongLine}} <a href="/incidents#regional" class="tap">See&nbsp;{{if eq (len .Long) 1}}it{{else}}them{{end}}&nbsp;→</a></p>{{end}}
+<div class="line">{{if .DownMore}}<a id="down-more" href="/tools" class="go">{{.DownMore}} more with a problem now →</a>{{end}}<a href="/incidents" class="go">All incidents →</a></div>
+</div>
+</section>
+{{if .Watched}}<section id="watched" class="stack" aria-labelledby="watched-title">
+<h2 id="watched-title">{{.Heading}}</h2>
+<div class="tiles tight">
+{{range .Watched}}{{template "tile-svc" .}}{{end}}
+</div>
+<a href="/tools" class="go">{{.AllLink}}</a>
+</section>{{end}}
 </section>
 {{end}}
+
+{{/* One provider with a problem: its status, and what its open incident is
+     called and when it began. It opens that incident, or the provider's page
+     while there is none yet. */}}
+{{define "row-now"}}{{$t := .Tile}}<a href="{{.URL}}" data-service="{{$t.V.Def.Slug}}" class="row inc">{{template "mark" dict "D" $t.V.Def "Size" ""}}
+<span class="t"><b>{{$t.Name}}</b>{{with .Line}}<span>{{.Title}}</span>{{with .Posted}}<small>Posted as <span lang="{{$.Line.Lang}}">{{.}}</span></small>{{end}}{{end}}</span>
+<span class="end"><span class="pill {{sk $t.Status}}">{{glyph $t.Status}}{{$t.Detail}}</span>{{with .Line}}<span class="num">{{.When}}{{with .Label}} <span class="dur-src">{{.}}</span>{{end}}</span>{{with $.Note}}<span>{{.}}</span>{{end}}{{end}}</span></a>{{end}}

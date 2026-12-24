@@ -1,75 +1,67 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$l := $d.Links}}
-<main class="wrap page-stack">
-{{template "crumbs" .Crumbs}}
+<div class="wrap stack page">
+{{template "look-crumbs" .Crumbs}}
 
-<div id="live" class="contents"{{template "live" .}}>
-<section class="flex flex-col gap-3">
-<div class="flex flex-wrap items-center gap-4">
-<h1 class="h1">{{tie $d.Heading}}</h1>
-{{template "pill-live" $v.Status}}
-</div>
-<p class="lead">How fast {{$v.Def.CallsName}} answers, from real calls: time to first token and total response time for every model we probe. This is the speed of a Super Intelligence service as a caller sees it{{if $v.MeasuredVia}}, measured through {{$v.MeasuredVia}}{{end}}. {{template "sample" $v.Sample}}</p>
+<div id="live" class="stack page"{{template "live" .}}>
+<div class="stack lg">
+<section class="stack">
+<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div class="stack sm"><h1>{{tie $d.Heading}}</h1>
+<div class="line">{{template "st-pill" $v.Status}}</div></div></div>
+<p class="lead">How fast {{$v.Def.CallsName}} answers, from real calls: time to first token and total response time for every model we probe. This is the speed as our probe sees it{{if $v.MeasuredVia}}, measured through {{$v.MeasuredVia}}{{end}}. {{template "look-sample" $v.Sample}}</p>
 </section>
 
-<section aria-label="Key numbers" class="cols-tiles grid gap-4">
-{{if $v.P95Hour}}<div class="tile"><span class="text-meta text-sub">p95 first token · 1 hour</span><span class="font-mono text-3xl">{{ms $v.P95Hour}}</span></div>{{end}}
-<div class="tile"><span class="text-meta text-sub">Fastest model · p95 first token · 24 hours</span><span class="font-mono text-3xl">{{ms $d.Fastest.P95}}</span><span class="text-meta text-sub">{{$d.Fastest.Name}}</span></div>
-{{if $d.Median}}<div class="tile"><span class="text-meta text-sub">Median of the {{$d.MedianN}} {{catPlural $v.Def.Category}} we measure</span><span class="font-mono text-3xl">{{ms $d.Median}}</span><span class="text-meta text-sub">{{$v.Def.CallsName}} is {{$d.Against}} the median</span></div>{{end}}
-</section>
-
-<section class="frame gap-3">
-<div class="flex flex-col gap-1">
-<h2 class="h2">Performance by model, last 24 hours</h2>
-<p class="m-0 text-body text-sub">p50 is the typical call; p95 is the slow one in twenty.</p>
+<section aria-label="Key numbers"><dl class="facts">
+{{if $v.P95Hour}}<div><dt>p95 first token · 1 hour</dt><dd>{{ms $v.P95Hour}}</dd></div>{{end}}
+<div><dt>Fastest model · p95 first token · 24 hours</dt><dd>{{ms $d.Fastest.P95}}<small>{{$d.Fastest.Name}}</small></dd></div>
+{{if $d.Median}}<div><dt>Median of the {{$d.MedianN}} {{catPlural $v.Def.Category}} we measure</dt><dd>{{ms $d.Median}}<small>{{$v.Def.CallsName}} is {{$d.Against}} the median</small></dd></div>{{end}}
+</dl></section>
 </div>
-<div class="table-wrap">
-<table class="table">
+
+<section class="stack">
+<div class="stack sm"><h2>Performance by model, last 24 hours</h2>
+<p class="fine">p50 is the typical call; p95 is the slow one in twenty.</p></div>
+<div class="card scroll-x">
+<table class="table fold">
 <thead><tr>
 <th scope="col">Model</th>
-<th scope="col" class="!text-right">Time to first token · p50</th><th scope="col" class="!text-right">p95</th>
-<th scope="col" class="!text-right">Total response time · p50</th><th scope="col" class="!text-right">p95</th>
+<th scope="col" class="r">Time to first token · p50</th><th scope="col" class="r">p95</th>
+<th scope="col" class="r">Total response time · p50</th><th scope="col" class="r">p95</th>
 </tr></thead>
 <tbody>
 {{range $d.Rows}}
 <tr data-model="{{.M.Slug}}">
-<td><a href="/status/{{$v.Def.Slug}}/{{.M.Slug}}" class="text-ink no-underline hover:underline">{{.Name}}</a></td>
-<td class="num">{{ms .P50}}</td>
-<td class="num">{{ms .P95}}</td>
-<td class="num">{{if .T50}}{{ms .T50}}{{end}}</td>
-<td class="num">{{if .T95}}{{ms .T95}}{{end}}</td>
+<td><a href="/status/{{$v.Def.Slug}}/{{.M.Slug}}" class="svc-c">{{.Name}}</a></td>
+<td class="r" data-l="First token · p50">{{ms .P50}}</td>
+<td class="r" data-l="First token · p95">{{ms .P95}}</td>
+<td class="r" data-l="Total time · p50">{{if .T50}}{{ms .T50}}{{end}}</td>
+<td class="r" data-l="Total time · p95">{{if .T95}}{{ms .T95}}{{end}}</td>
 </tr>
 {{end}}
 </tbody>
 </table>
 </div>
-<p class="m-0 text-sm text-sub">Time to first token is the wait for the first word of a short streamed answer. Total response time is until that answer is complete. Both are measured from our probe, so your own latency also depends on where you call from and how long your answers are.</p>
+<p class="fine">Time to first token is the wait for the first word of a short streamed answer. Total response time is until that answer is complete. Both are measured from our probe, so your own latency also depends on where you call from and how long your answers are.</p>
 </section>
 </div>
 
 {{range $d.Charts}}
-<section class="frame gap-4.5">
-<div class="flex flex-col gap-1">
-<h2 class="h2">{{.Label}}</h2>
-<div class="flex flex-wrap gap-x-4 gap-y-1 text-meta text-sub">
-<span>Time to first token</span>
-<span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-accent"></span>p50</span>
-<span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-accent-soft"></span>p95</span>
-</div>
-</div>
-{{template "ttft" .}}
+<section class="stack">
+<div class="stack sm"><h2>{{.Label}}</h2>
+<div class="key"><span>Time to first token</span><span><i class="p50"></i>p50</span><span><i class="p95"></i>p95</span></div></div>
+<div>{{template "look-ttft" .}}</div>
 </section>
 {{end}}
 
-<section class="flex flex-col gap-3">
-<h2 class="title">More on {{$v.Def.CallsName}}</h2>
-<div class="flex flex-wrap gap-2.5">
-<a href="/status/{{$v.Def.Slug}}" class="chip">{{$v.Def.CallsName}} status and uptime</a>
-{{if $l.Outages}}<a href="{{$l.Outages}}" class="chip">{{$v.Def.CallsName}} outage history</a>{{end}}
-{{if $l.Alternatives}}<a href="{{$l.Alternatives}}" class="chip">{{$v.Def.CallsName}} alternatives</a>{{end}}
-{{if $l.Fastest}}<a href="{{$l.Fastest}}" class="chip">{{$l.FastestLabel}}</a>{{end}}
-<a href="/methodology" class="tap px-2 text-body no-underline">How we measure →</a>
+<section class="stack">
+<h2>More on {{$v.Def.CallsName}}</h2>
+<div class="line tight">
+<a href="/status/{{$v.Def.Slug}}" class="tab">{{$v.Def.CallsName}} status and uptime</a>
+{{if $l.Outages}}<a href="{{$l.Outages}}" class="tab">{{$v.Def.CallsName}} outage history</a>{{end}}
+{{if $l.Alternatives}}<a href="{{$l.Alternatives}}" class="tab">{{$v.Def.CallsName}} alternatives</a>{{end}}
+{{if $l.Fastest}}<a href="{{$l.Fastest}}" class="tab">{{$l.FastestLabel}}</a>{{end}}
+<a href="/methodology" class="go">How we measure →</a>
 </div>
 </section>
-</main>
+</div>
 {{end}}

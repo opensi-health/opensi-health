@@ -296,7 +296,7 @@ func TestOfficialOnlyIncidentReportsNoSuccessRate(t *testing.T) {
 				t.Errorf("summary states a failure share nobody measured: %q", inc.Summary)
 			}
 
-			if !strings.HasPrefix(inc.Summary, "The official Acme status page reported a major outage; ongoing for ") {
+			if !strings.HasPrefix(inc.Summary, "The official Acme status page reports a problem. We show it as major outage. Ongoing for ") {
 				t.Errorf("summary = %q", inc.Summary)
 			}
 		})
@@ -649,7 +649,7 @@ func TestTimelineNotes(t *testing.T) {
 
 	want := []string{
 		"bad: Our probes see server errors on big from Mumbai.",
-		"bad: Incident opened after 2 bad windows in a row.",
+		"bad: Incident opened: our checks showed a problem on 2 readings in a row.",
 		"info: User reports climb to 5× the usual level for this hour.",
 		"official: Official status page acknowledges: Elevated error rates.",
 	}
@@ -674,7 +674,7 @@ func TestTimelineNotes(t *testing.T) {
 	m.Observe(o, at(1))
 
 	inc, _ = m.Open(8)
-	if got := inc.Detail.Timeline[0].Text; got != "The official status page reports degraded." {
+	if got := inc.Detail.Timeline[0].Text; got != "The official status page reports a problem. We show it as degraded." {
 		t.Errorf("first line = %q", got)
 	}
 
@@ -682,7 +682,7 @@ func TestTimelineNotes(t *testing.T) {
 		t.Errorf("crowd line = %q", got)
 	}
 
-	if len(inc.Detail.Regions) != 0 || inc.Summary != "The official App status page reported degraded service; ongoing for 1 min." {
+	if len(inc.Detail.Regions) != 0 || inc.Summary != "The official App status page reports a problem. We show it as degraded. Ongoing for 1 min." {
 		t.Errorf("regions %v, summary %q", inc.Detail.Regions, inc.Summary)
 	}
 
@@ -851,8 +851,8 @@ func TestWording(t *testing.T) {
 	}
 
 	for d, want := range map[time.Duration]string{
-		-time.Hour: "under a minute", 29 * time.Second: "under a minute", 30 * time.Second: "1 min", 59 * time.Minute: "59 min",
-		60 * time.Minute: "1 h", 24 * time.Hour: "1 d 0 h", 24*time.Hour - time.Minute: "23 h 59 min",
+		-time.Hour: "under a minute", 29 * time.Second: "under a minute", 30 * time.Second: "under a minute", 59 * time.Minute: "59 min",
+		60 * time.Minute: "1 h", 24 * time.Hour: "1 d", 47*time.Hour + 58*time.Minute: "1 d 23 h", 48*time.Hour + 20*time.Minute: "2 d", 24*time.Hour - time.Minute: "23 h 59 min",
 	} {
 		if got := Human(d); got != want {
 			t.Errorf("Human(%v) = %q, want %q", d, got, want)
@@ -942,7 +942,7 @@ func TestAnIncidentKnowsItCameFromTheOfficialPage(t *testing.T) {
 		}
 	}
 
-	if !strings.HasPrefix(inc.Summary, "The official Acme status page reported a major outage; the incident lasted ") {
+	if !strings.HasPrefix(inc.Summary, "The official Acme status page reported a problem. We showed it as major outage. The incident lasted ") {
 		t.Errorf("summary = %q", inc.Summary)
 	}
 

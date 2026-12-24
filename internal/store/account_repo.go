@@ -839,6 +839,22 @@ func (s *Store) NewsletterByEmail(ctx context.Context, email string) (Newsletter
 	return n, ok, err
 }
 
+// NewsletterByToken returns the state of the subscriber a link's token
+// stands for.
+func (s *Store) NewsletterByToken(ctx context.Context, tokenHash string) (NewsletterSub, bool, error) {
+	var (
+		n         NewsletterSub
+		conf, uns Time
+	)
+
+	ok, err := found(s.DB.QueryRowContext(ctx,
+		`SELECT email, confirmed_at, unsubscribed_at FROM newsletter_subscribers WHERE token_hash = ?`, tokenHash).
+		Scan(&n.Email, &conf, &uns))
+	n.Confirmed, n.Unsubscribed = conf.Valid, uns.Valid
+
+	return n, ok, err
+}
+
 // InsertNewsletter adds an unconfirmed subscriber.
 func (s *Store) InsertNewsletter(ctx context.Context, email, tokenHash string, now time.Time) error {
 	_, err := s.DB.ExecContext(ctx,
@@ -854,6 +870,46 @@ func (s *Store) ResetNewsletter(ctx context.Context, email, tokenHash string) er
 	_, err := s.DB.ExecContext(ctx,
 		`UPDATE newsletter_subscribers SET token_hash = ?, confirmed_at = NULL, unsubscribed_at = NULL WHERE email = ?`,
 		tokenHash, email)
+
+	return err
+}
+
+// JoinNewsletter subscribes an address that its owner signed in with, so no
+// confirmation mail is needed. It is the same row the home page's form and the
+// unsubscribe link use: there is one answer per address, the latest.
+func (s *Store) JoinNewsletter(ctx context.Context, email, tokenHash string, now time.Time) error {
+	_, err := s.DB.ExecContext(ctx,
+		`INSERT INTO newsletter_subscribers (email, token_hash, created_at, confirmed_at) VALUES (?, ?, ?, ?) AS new
+		 ON DUPLICATE KEY UPDATE token_hash = new.token_hash,
+		 confirmed_at = COALESCE(newsletter_subscribers.confirmed_at, new.confirmed_at), unsubscribed_at = NULL`,
+		email, tokenHash, T(now), T(now))
+
+	return err
+}
+
+// LeaveNewsletter stops the weekly email for an address. An address that is
+// not on the list stays off it.
+func (s *Store) LeaveNewsletter(ctx context.Context, email string, now time.Time) error {
+	_, err := s.DB.ExecContext(ctx,
+		`UPDATE newsletter_subscribers SET unsubscribed_at = COALESCE(unsubscribed_at, ?) WHERE email = ?`, T(now), email)
+
+	return err
+}
+
+// WeeklyAsked reports whether a user has answered the offer of the weekly
+// email.
+func (s *Store) WeeklyAsked(ctx context.Context, userID uint64) (bool, error) {
+	var at Time
+
+	_, err := found(s.DB.QueryRowContext(ctx, `SELECT weekly_asked_at FROM users WHERE id = ?`, userID).Scan(&at))
+
+	return at.Valid, err
+}
+
+// MarkWeeklyAsked records that a user answered the offer.
+func (s *Store) MarkWeeklyAsked(ctx context.Context, userID uint64, now time.Time) error {
+	_, err := s.DB.ExecContext(ctx,
+		`UPDATE users SET weekly_asked_at = COALESCE(weekly_asked_at, ?) WHERE id = ?`, T(now), userID)
 
 	return err
 }

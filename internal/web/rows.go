@@ -14,7 +14,7 @@ import (
 const byPageNote = "From the shared page; product not known"
 
 // rowTitleMax is how many characters of an incident's title a list shows.
-const rowTitleMax = 80
+const rowTitleMax = 110
 
 // IncidentLine is what a row of an incident list says of the incident: what
 // it was, and when, for how long, how bad and whether it is over.
@@ -31,9 +31,16 @@ type IncidentLine struct {
 	// When is the line up to the duration and Rest what follows the
 	// duration's label, for the row, which sets the label apart.
 	When, Rest string
-	// AsPosted is set when the duration runs from when the provider posted
-	// the incident to when it marked it resolved (I36).
-	AsPosted bool
+	// Severity is the word in Rest. The row shows it and leaves "Resolved" to a
+	// screen reader: a row with no "Ongoing" is over.
+	Severity string
+	// Label follows the duration and says where it comes from, "" for none:
+	// "(as posted)" from when the provider posted the incident to when it
+	// marked it resolved (I36). A duration that runs from our own first
+	// reading has none: the row opens with "First seen".
+	Label string
+	// Seen is true where the row opens with "First seen".
+	Seen bool
 }
 
 // RowLine is the line of an incident in a list. The title is the one the
@@ -50,12 +57,7 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 	if title != "" && hasHan(title) {
 		// We do not translate a provider's words: the row says in English
 		// what we know, and shows theirs as posted.
-		what := "degraded service"
-		if sev := strings.ToLower(inc.Severity.Label()); strings.HasSuffix(sev, "outage") {
-			what = "a " + sev
-		}
-
-		title, posted, lang = "The official "+inc.ServiceName+" status page reported "+what, cut(title, rowTitleMax), "zh"
+		title, posted, lang = "The official status page lists an incident", cut(title, rowTitleMax), "zh"
 	}
 
 	if title == "" {
@@ -64,7 +66,7 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 
 	title = cut(title, rowTitleMax)
 
-	start := inc.StartedAt.UTC()
+	start := inc.CountStart().UTC()
 
 	layout := "2 Jan 15:04 UTC"
 	if start.Year() != now.UTC().Year() {
@@ -81,7 +83,7 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 	// One already open, or a long-running event still open, says since when
 	// from the provider, and no duration.
 	if inc.Detail.AlreadyOpen || (inc.Detail.LongRunning && inc.Open()) {
-		l.When = startNote(inc, func(t time.Time) string { return listDay(t, now) })
+		l.When = rowStart(inc, now)
 	} else {
 		if inc.Detail.LongRunning {
 			start, _ = inc.Began()
@@ -92,27 +94,27 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 			}
 		}
 
-		l.When, l.AsPosted = start.Format(layout)+" · "+incident.Human(inc.ShownDuration(now)), inc.AsPosted()
+		l.When, l.Label = start.Format(layout)+" · "+inc.DurationWords(now), inc.DurationLabel()
+
+		if firstSeen(inc) {
+			l.When, l.Label, l.Seen = "First seen "+l.When, "", true
+		}
 	}
 
-	l.Rest = " · " + severity
+	l.Severity, l.Rest = severity, " · "+severity
 	if !inc.Open() {
 		l.Rest += " · Resolved"
 	}
 
 	l.Facts = l.When
-	if l.AsPosted {
-		l.Facts += " " + asPosted
+	if l.Label != "" {
+		l.Facts += " " + l.Label
 	}
 
 	l.Facts += l.Rest
 
 	return l
 }
-
-// asPosted follows the duration of an incident in a list when the duration
-// runs from when the provider posted it to when it marked it resolved.
-const asPosted = "(as posted)"
 
 // firstClause is a summary up to its first full stop or semicolon.
 func firstClause(s string) string {

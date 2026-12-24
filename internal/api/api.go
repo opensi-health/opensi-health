@@ -114,8 +114,12 @@ type ServiceJSON struct {
 	// EndpointAnswered24h and EndpointAnswered90d, and the uptime fields
 	// also carry it for clients that read them; they will stop doing so
 	// in a later release.
-	Uptime24h           *float64       `json:"uptime_24h,omitempty"`
-	Uptime90d           *float64       `json:"uptime_90d,omitempty"`
+	Uptime24h *float64 `json:"uptime_24h,omitempty"`
+	Uptime90d *float64 `json:"uptime_90d,omitempty"`
+	// Uptime90dDays is the number of days Uptime90d covers: from the first
+	// day with a check of ours to today, up to 90. A figure is left out
+	// when its window holds fewer checks than one needs.
+	Uptime90dDays       int            `json:"uptime_90d_days,omitempty"`
 	UptimeBasis         string         `json:"uptime_basis,omitempty"`
 	EndpointAnswered24h *float64       `json:"endpoint_answered_24h,omitempty"`
 	EndpointAnswered90d *float64       `json:"endpoint_answered_90d,omitempty"`
@@ -128,6 +132,10 @@ type ServiceJSON struct {
 	// LongRunning is the open long-running regional event. It sets no status
 	// and no figure of the service's, and is not among the recent incidents.
 	LongRunning *IncidentJSON `json:"long_running_event,omitempty"`
+	// LongRunningAll is the open ones we follow, each with its own title and
+	// start, when there is more than one; long_running_event is then the one
+	// that began first. At most 20 are followed at once.
+	LongRunningAll []IncidentJSON `json:"long_running_events,omitempty"`
 	// Uses and UsedBy are the links of the service, on its own endpoint.
 	Uses   []UseJSON `json:"uses,omitempty"`
 	UsedBy []UseJSON `json:"used_by,omitempty"`
@@ -210,13 +218,15 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 			out.Measured.Detail = "via " + v.MeasuredVia
 		}
 
-		if !v.LastCheck.IsZero() {
-			out.Measured.At = ptr(v.LastCheck)
+		// Only a result of our own has a time here: LastCheck may be the
+		// time the official page was read.
+		if !v.MeasuredAt.IsZero() {
+			out.Measured.At = ptr(v.MeasuredAt)
 		}
 	}
 
 	if v.HasO {
-		out.Official = &Signal{Status: v.Official.Slug(), Detail: v.OfficialMsg}
+		out.Official = &Signal{Status: v.Official.Slug(), Detail: v.OfficialDetail()}
 
 		if !v.OfficialAt.IsZero() {
 			out.Official.At = ptr(v.OfficialAt)
@@ -229,6 +239,7 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 
 	if v.Has90d {
 		out.Uptime90d = ptr(v.Uptime90d)
+		out.Uptime90dDays = engine.FigureDays(v.Days)
 	}
 
 	switch {
@@ -249,6 +260,12 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 
 	if v.LongRunning != nil {
 		out.LongRunning = ptr(a.incidentJSON(v.LongRunning))
+	}
+
+	if len(v.LongEvents) > 1 {
+		for _, inc := range v.LongEvents {
+			out.LongRunningAll = append(out.LongRunningAll, a.incidentJSON(inc))
+		}
 	}
 
 	if !full {
@@ -319,20 +336,31 @@ func (a *API) incidentJSON(inc *incident.Incident) IncidentJSON {
 // summary is an incident's summary as of this request. The stored one is
 // written when the incident changes, so the "ongoing for" of an open
 // incident would be as old as that write; it is worked out again here, as
-// the pages do.
+// the pages do. So is that of one read from the official page, whose stored
+// words may be older than the ones the pages say.
 func (a *API) summary(inc *incident.Incident) string {
-	if inc.Open() {
+	if inc.Open() || inc.FromOfficial() {
 		return incident.Summarise(inc, a.Now().UTC())
 	}
 
 	return inc.Summary
 }
 
+// tooMany refuses a caller over the public limit and says what the limit is.
+func (a *API) tooMany() error {
+	per := strconv.Itoa(int(a.PublicLimit.Window()/time.Second)) + " seconds"
+	if a.PublicLimit.Window() == time.Minute {
+		per = "minute"
+	}
+
+	return httpx.TooMany(fmt.Sprintf("too many requests: the limit is %d per %s for each IP address", a.PublicLimit.Max(), per))
+}
+
 // status is public: every service, headline and signals.
 func (a *API) status(ctx *gofr.Context) (any, error) {
 	ex := httpx.From(ctx)
 	if !a.PublicLimit.Allow(ex.IP) {
-		return nil, httpx.TooMany("rate limit exceeded; get an API key for higher limits")
+		return nil, a.tooMany()
 	}
 
 	s := a.Engine.Snapshot()
@@ -502,7 +530,7 @@ func (a *API) incidents(ctx *gofr.Context) (any, error) {
 		service = def.ID
 	}
 
-	rows, err := a.Store.Incidents(ctx, c, service, from, to, 500)
+	rows, err := a.Store.IncidentsWithout(ctx, c, service, from, to, 500, a.Engine.Unreadable)
 	if err != nil {
 		return nil, a.failed(ctx, "incidents", err)
 	}

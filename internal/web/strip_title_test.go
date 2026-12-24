@@ -1,6 +1,7 @@
 package web
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -24,13 +25,16 @@ func TestTheDayStripLinesUpWithItsDates(t *testing.T) {
 	body := do(t, w.status, in{path: map[string]string{"slug": "openai"}}).body
 
 	_, strip, ok := strings.Cut(body, `aria-label="Status by day, day by day`)
-	strip, _, _ = strings.Cut(strip, "Today</span>")
+	strip, _, _ = strings.Cut(strip, `class="axis"`)
 
-	if !ok || !strings.Contains(strip, "flex-1 rounded-bar") {
+	if !ok || !strings.Contains(strip, `<i class="ok" data-tip="`) {
 		t.Fatal("no day strip")
 	}
 
-	if strings.Contains(strip, "max-w-7") {
-		t.Error("the bars stop short of the last date")
+	// The bars share the whole width: no rule of the strip gives them a most.
+	for _, rule := range regexp.MustCompile(`[^{}]*\.strip\b[^{}]*\bi\b[^{}]*\{[^}]*\}`).FindAllString(lookCSS(t), -1) {
+		if strings.Contains(rule, "max-width") && !strings.Contains(rule, "::after") {
+			t.Errorf("the bars stop short of the last date: %s", rule)
+		}
 	}
 }

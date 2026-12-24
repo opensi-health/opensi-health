@@ -165,7 +165,7 @@ func TestTheDailyDigestListsEachAlert(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"Your alerts today", "OpenAI: Major outage", `href="` + incLink + `"`, "Resolved: OpenAI", `class="c-operational"`,
+		"Your new alerts", "OpenAI: Major outage", `href="` + incLink + `"`, "Resolved: OpenAI", `class="c-operational"`,
 		`class="c-major-outage"`, "See the Pro plan", `href="https://health.example/pricing"`, "11:40 UTC",
 	} {
 		if !strings.Contains(d.HTML, want) {

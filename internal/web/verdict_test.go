@@ -31,8 +31,8 @@ func TestVerdictSaysWhatEachSourceSays(t *testing.T) {
 		{"only the page", N, D, "", false, false},
 		{"only our checks", D, N, "", false, false},
 		{"neither", N, N, "", false, false},
-		{"reach: both fine", O, O, "The official Acme status page reports no problem, and its API server answers our checks. " + reachNote, true, true},
-		{"reach: both bad", M, M, "The official Acme status page reports a problem, and its API server does not answer our checks.", true, true},
+		{"reach: both fine", O, O, "The official Acme status page reports no problem, and Acme’s API server answers our checks. " + reachNote, true, true},
+		{"reach: both bad", M, M, "The official Acme status page reports a problem, and Acme’s API server does not answer our checks.", true, true},
 		{"reach: the page reports one", O, M, "The official Acme status page reports a problem. Its API server still answers our checks, which run no model.", false, true},
 		{"reach: the server does not answer", M, O, "Its API server does not answer our checks. The official Acme status page reports no problem.", false, true},
 	}

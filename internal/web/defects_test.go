@@ -114,7 +114,7 @@ func TestAnOpenIncidentSaysOneDurationEverywhere(t *testing.T) {
 		}
 	}
 
-	if page := pages["/incidents/"+jsonNumber(inc.ID)]; !strings.Contains(page, `Duration so far</span><span class="font-mono text-h2">`+want+`<`) {
+	if page := pages["/incidents/"+jsonNumber(inc.ID)]; !strings.Contains(page, `Duration so far</dt><dd>`+want+`<`) {
 		t.Errorf("the incident page's duration tile does not say %s", want)
 	}
 }
@@ -170,7 +170,7 @@ func TestShareImageSaysWhereAStatusComesFrom(t *testing.T) {
 }
 
 var (
-	codeBlock = regexp.MustCompile(`<div class="code">([^<]*)</div>`)
+	codeBlock = regexp.MustCompile(`<div class="(?:code|snip)">(?:<code>)?([^<]*)</(?:div|code)>`)
 	copyText  = regexp.MustCompile(`data-copy="([^"]*)" data-event="badge_snippet_copied"`)
 )
 
@@ -225,11 +225,11 @@ func TestBadgeSnippetShownIsTheSnippetCopied(t *testing.T) {
 		t.Fatalf("%d pages with a snippet and %d coming soon were checked: the test proves nothing", shown, soon)
 	}
 
-	home := do(t, w.home, in{}).body
-	if m := regexp.MustCompile(`/badge/([a-z0-9-]+)\.svg`).FindStringSubmatch(home); m != nil {
-		check("/", home, "Super Intelligence status", m[1])
+	docs := do(t, w.static_("docs_api"), in{}).body
+	if m := regexp.MustCompile(`/badge/([a-z0-9-]+)\.svg`).FindStringSubmatch(docs); m != nil {
+		check("/docs/api", docs, "Super Intelligence status", m[1])
 	} else {
-		t.Fatalf("the home page has no badge snippet")
+		t.Fatalf("the API page has no badge snippet")
 	}
 }
 
@@ -243,7 +243,7 @@ func TestSearchBoxPromisesOnlyWhatItFinds(t *testing.T) {
 	}
 
 	home := do(t, w.home, in{}).body
-	mustHave(t, "/", home, `<label for="provider-search" class="sr">Search a provider</label>`, `placeholder="Search a provider"`)
+	mustHave(t, "/", home, `<label for="provider-search" class="sr">Find a service</label>`, `placeholder="Find a service"`)
 
 	for _, path := range []string{"/", "/tools", "/status/openai", "/is-chatgpt-down"} {
 		h, params := route(w, path)
@@ -254,9 +254,9 @@ func TestSearchBoxPromisesOnlyWhatItFinds(t *testing.T) {
 // The footer names the weekly email by what it is.
 func TestFooterNamesTheWeeklyEmail(t *testing.T) {
 	w, _ := site(t)
-	foot := section(do(t, w.home, in{}).body+"</section>", `<nav aria-label="Footer"`)
+	foot := footOf(t, do(t, w.home, in{}).body)
 
-	mustHave(t, "footer", foot, `<a href="/#weekly" class="py-3 text-ink-2 no-underline">Weekly email</a>`)
+	mustHave(t, "footer", foot, `<a href="/#weekly">Weekly email</a>`)
 	mustLack(t, "footer", foot, "Newsletter")
 }
 

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strings"
 
 	"gofr.dev/pkg/gofr"
@@ -14,35 +15,35 @@ import (
 // status" and "{name} down" (Google Trends, 12 months, read 2026-10-08:
 // status 37, down 23, error 16). A person with an error in hand has two
 // questions: what does this code mean, and is it me or them. The page
-// answers the first from the HTTP standard and the second from the live
-// reading. It states nothing about a provider that is not a measurement or
-// the standard meaning of a status code.
+// answers the first from the provider's own documentation where we quote it
+// (ownErrors), else in our own words, from the HTTP standard, and the second from the live
+// reading. It states nothing else about a provider.
 
 // ErrorCode is one row of the table of codes.
 type ErrorCode struct {
 	Code, Name, Means, Do string
-	// Theirs is true when the code says the fault is on the provider's side.
+	// Theirs is true when the HTTP status says the fault is on the provider's
+	// side. Only the standard codes set it.
 	Theirs bool
 }
+
+// NameParts is the name in the pieces it may wrap between: a provider's
+// snake_case name is one word to a browser, and wider than a small phone.
+func (c ErrorCode) NameParts() []string { return strings.SplitAfter(c.Name, "_") }
 
 // httpCodes is what each status code means in the HTTP standard (RFC 9110;
 // 429 is RFC 6585), in the order a caller meets them.
 var httpCodes = []ErrorCode{
 	{"400", "Bad request", "The request is not one the service can read: a field is missing, has the wrong type, or is too large.", "Read the message in the body of the answer. Sending the same request again gives the same error.", false},
 	{"401", "Unauthorized", "The key or the sign-in is missing, wrong or no longer valid.", "Check the key and how it is sent. Create a new one if it was revoked.", false},
-	{"403", "Forbidden", "The key is valid and may not do this: the plan, the region or the permission does not allow it.", "Check what the key and the account may use.", false},
+	{"403", "Forbidden", "The key is valid but may not do this: the plan, the region or the permission does not allow it.", "Check what the key and the account may use.", false},
 	{"404", "Not found", "The address, or the model named in the request, does not exist for this account.", "Check the address and the exact name of the model.", false},
-	{"429", "Too many requests", "A limit was reached: requests or tokens in a minute, or the credit of the account.", "Wait as long as the Retry-After header says, then try again with a growing pause. If it does not pass, look at the limits of the account.", false},
+	{"429", "Too many requests", "A limit was reached: requests or tokens in a minute or, with some APIs, the credit of the account.", "Wait as long as the Retry-After header says, then try again with a growing pause. If it does not pass, look at the limits of the account.", false},
 	{"500", "Internal server error", "The service failed while it handled the request.", "Try again after a short pause. If it goes on, it is an incident on their side.", true},
 	{"502", "Bad gateway", "A server in front of the service got no valid answer from the one behind it.", "Try again after a short pause.", true},
-	{"503", "Service unavailable", "The service cannot take the request now: it is overloaded or under maintenance.", "Try again with a growing pause, and look at the status below.", true},
+	{"503", "Service unavailable", "The service cannot take the request now: it is overloaded or under maintenance.", "Try again with a growing pause, and look at the status on this page.", true},
 	{"504", "Gateway timeout", "A server in front of the service waited too long for the one behind it.", "Try again. A long request may need streaming or a smaller size.", true},
 }
-
-// anthropic529 is the one code outside the standard that this site states,
-// as Anthropic documents it (platform.claude.com/docs/en/api/errors, read
-// 2026-10-08: "529 - overloaded_error: The API is temporarily overloaded").
-var anthropic529 = ErrorCode{"529", "Overloaded", "Anthropic’s own code: the API is temporarily overloaded, under high traffic from all users.", "Try again with a growing pause. It is not about your account.", true}
 
 // platformCodes replaces, for a platform, the rows whose words are about a
 // model API.
@@ -61,10 +62,6 @@ func errorCodes(v *engine.Service) []ErrorCode {
 				out[i] = p
 			}
 		}
-	}
-
-	if v.Def.Slug == "anthropic" {
-		out = append(out, anthropic529)
 	}
 
 	return out
@@ -93,7 +90,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 
 	v, main := w.subject(slug)
 	if v == nil || !errorsOf(v) {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if main != slug {
@@ -105,6 +102,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		p := w.page("", "", path)
 
 		v := p.S.Service(main)
+		p.NoIndex = !errorPagesKept[main]
 		// An error code is an API's: where the official page leaves the API
 		// out, the answer beside the codes is not read from it.
 		name, short := v.Def.CallsName(), v.Def.ShortName()
@@ -118,7 +116,11 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		v = view
 
 		p.Title = titled(name+" errors: what each code means", name+" errors explained", name+" errors")
-		p.Desc = name + " errors explained: 429, 500, 503 and more, with a live Super Intelligence (AI) check of whether " + name + " is failing now."
+		p.Desc = name + " errors explained: 429, 500, 503 and more, with what we read about " + asked + " now, as a live Super Intelligence (AI) status."
+		if unseen != nil {
+			p.Desc = name + " errors explained: 429, 500, 503 and more. We can’t see " + asked + "’s live Super Intelligence (AI) status yet."
+		}
+
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
 		p.Nav, p.Live, p.LiveURL = "status", true, path
 		p.Service = v.Def.Slug
@@ -130,30 +132,35 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 			answer, detail = unseenAnswer(unseen), unseenDetail(live.Def, unseen)
 		}
 		codes := errorCodes(v)
-
-		// Which side a code points at, said once, in words.
-		var theirs, yours []string
-
-		for _, c := range codes {
-			if c.Theirs {
-				theirs = append(theirs, c.Code)
-			} else {
-				yours = append(yours, c.Code)
+		own, named := ownErrors[v.Def.Slug]
+		if named {
+			codes = own.Codes
+			p.Desc = name + " error names and what they mean, from its own documentation, with what we read about it now, as a live Super Intelligence (AI) status."
+			if unseen != nil {
+				p.Desc = name + " error names and what they mean, from its own documentation. We can’t see " + asked + "’s live Super Intelligence (AI) status yet."
 			}
 		}
 
-		sides := "A code from " + list(yours) + " is about the request, the key or a limit of your account, and the same request fails again until that changes. " +
-			"A code from " + list(theirs) + " is a fault on the side of " + asked + ", and trying again later can pass."
+		faq := []QA{{"Is it " + asked + " or my request?", whose(codes, named, name, asked) + " " + nowSays(answer) + ". " + detail}}
 
-		faq := []QA{
-			{"Is it " + asked + " or my request?", sides + " Right now: " + answer + ". " + detail},
-			{"What does " + name + " error 429 mean?", codes[4].Means + " " + codes[4].Do},
-			{"What does " + name + " error 500 or 503 mean?", codes[5].Means + " " + codes[7].Means + " " + codes[7].Do},
-			{"Why do I get " + name + " error 401?", codes[1].Means + " " + codes[1].Do},
-		}
+		for _, q := range []struct {
+			ask   string
+			codes []string
+		}{
+			{"What does " + name + " error 429 mean?", []string{"429"}},
+			{"What does " + name + " error 500 or 503 mean?", []string{"500", "503"}},
+			{"Why do I get " + name + " error 401?", []string{"401"}},
+			{"What does " + name + " error 529 mean?", []string{"529"}},
+		} {
+			// A provider's page may list only one of the two.
+			ask, has := q.ask, codesHeld(codes, q.codes)
+			if len(has) == 1 && len(q.codes) > 1 {
+				ask = "What does " + name + " error " + has[0] + " mean?"
+			}
 
-		if v.Def.Slug == "anthropic" {
-			faq = append(faq, QA{"What does " + name + " error 529 mean?", anthropic529.Means + " " + anthropic529.Do})
+			if a := codeAnswer(codes, named, name, q.codes); a != "" {
+				faq = append(faq, QA{ask, a})
+			}
 		}
 
 		p.JSONLD = append(p.JSONLD, JSONLD(faqLD(faq)))
@@ -166,12 +173,118 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		}
 
 		p.D = map[string]any{
-			"V": &shown, "Name": name, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "FAQ": faq,
-			"Links": w.familyLinks(p.S, v, p.Now), "App": v.Def.Category.App() && !platform(v),
+			"V": &shown, "Own": named, "From": own, "Name": name, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "FAQ": faq,
+			"Links": w.familyLinks(p.S, v, p.Now), "App": v.Def.Category.App() && !platform(v), "Platform": platform(v), "Unseen": unseen != nil,
 		}
 
 		return "errors", p, nil
 	})
+}
+
+// whose answers "is it them or me". The standard codes say which side each
+// points at. A provider's own errors do not follow that rule row by row, so
+// its page sends the reader to the table.
+func whose(codes []ErrorCode, named bool, name, asked string) string {
+	if named {
+		return "The table above gives the errors we quote from " + asked + "’s own page; that page may list others."
+	}
+
+	var theirs, yours []string
+
+	for _, c := range codes {
+		switch {
+		case c.Theirs:
+			theirs = append(theirs, c.Code)
+		case c.Code != "429":
+			yours = append(yours, c.Code)
+		}
+	}
+
+	return "A code from " + list(yours) + " is about the request or the key, and the same request fails again until that changes. " +
+		"A 429 means a limit was reached: a rate limit passes after waiting. " +
+		"A code from " + list(theirs) + " is a fault on the side of " + asked + ", so trying again later can help."
+}
+
+// codeAnswer is what the table says of the codes asked about, "" when it has
+// none of them. A provider's own words are given as its own.
+func codeAnswer(codes []ErrorCode, named bool, name string, asked []string) string {
+	var out []string
+
+	for _, want := range asked {
+		var rows []ErrorCode
+
+		for _, c := range codes {
+			if c.Code == want {
+				rows = append(rows, c)
+			}
+		}
+
+		// Several errors under one status: their names, and the table has
+		// the rest.
+		if len(rows) > 1 {
+			var names []string
+			for _, c := range rows {
+				names = append(names, "“"+c.Name+"”")
+			}
+
+			out = append(out, "Under "+want+", "+theName(name)+"’s page lists "+strings.Join(names, ", ")+". The table above gives what each one means.")
+
+			continue
+		}
+
+		for _, c := range rows {
+			// Two codes asked together: say which meaning is which.
+			if !named && len(asked) > 1 {
+				out = append(out, c.Code+":")
+			}
+
+			if named {
+				said := capital(theName(name)) + " calls " + c.Code + " " + c.Name
+				if c.Means != "" {
+					said += ": " + quoted(c.Means)
+				} else {
+					said += "."
+				}
+
+				out = append(out, said)
+			} else {
+				out = append(out, c.Means)
+			}
+
+			if c.Do != "" && c.Code != "500" {
+				if named {
+					out = append(out, "It suggests: "+quoted(c.Do))
+				} else {
+					out = append(out, c.Do)
+				}
+			}
+		}
+	}
+
+	return strings.Join(out, " ")
+}
+
+// quoted is a provider's sentence in quotation marks, ended when its page
+// leaves the full stop out.
+func quoted(s string) string {
+	if strings.HasSuffix(s, ".") || strings.HasSuffix(s, "!") || strings.HasSuffix(s, "?") {
+		return "“" + s + "”"
+	}
+
+	return "“" + s + "”."
+}
+
+// codesHeld is which of the codes asked about the table has.
+func codesHeld(codes []ErrorCode, asked []string) []string {
+	var out []string
+
+	for _, want := range asked {
+		if slices.ContainsFunc(codes, func(c ErrorCode) bool { return c.Code == want }) {
+			out = append(out, want)
+		}
+	}
+
+	return out
 }
 
 // list joins codes as a sentence does: "400, 401 or 403".

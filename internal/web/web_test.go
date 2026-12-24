@@ -190,7 +190,11 @@ func siteFrom(t *testing.T, f fixture) (*Web, time.Time) {
 		eng.Step(ts.Add(59 * time.Second))
 	}
 
+	// The fixture runs for minutes, not a day: each rollup stands for ten
+	// times its calls, so that a figure has enough of them (MinFigureCalls)
+	// and every share is as it was.
 	for _, r := range store.MinuteRollups(pending) {
+		r.Bucket.N, r.Bucket.OK = 10*r.Bucket.N, 10*r.Bucket.OK
 		eng.History().AddMinute(r.Monitor, r.Bucket)
 	}
 
@@ -270,7 +274,7 @@ func TestEveryPublicPageRenders(t *testing.T) {
 		query string
 		want  []string
 	}{
-		{"home", w.home, nil, "", []string{"Is ChatGPT, Claude or Cursor down?", "Measured by us right now", "Fastest right now", "Know before your users do.", `"@type":"FAQPage"`, "Sample data", "Not affiliated with any provider"}},
+		{"home", w.home, nil, "", []string{"See which AI services are down", "Problems now", "Hear when a service you use has trouble", `"@type":"WebSite"`, "Sample data", "Not affiliated with any provider"}},
 		{"status", w.status, map[string]string{"slug": "openai"}, "", []string{"<h1", "OpenAI", "Time to first token", "Models we probe", "via OpenRouter", "badge/openai.svg", `rel="canonical" href="https://opensi.health/status/openai"`, `"@type":"BreadcrumbList"`}},
 		// The fixture holds two hours of data, too little for a 7-day line;
 		// what must hold is that the 7-day tab is the selected one.
@@ -279,16 +283,16 @@ func TestEveryPublicPageRenders(t *testing.T) {
 		{"status by a named alias", w.status, map[string]string{"slug": "chatgpt"}, "", []string{"OpenAI status", "OpenAI API and ChatGPT", `rel="canonical" href="https://opensi.health/status/openai"`}},
 		{"model", w.model, map[string]string{"slug": "openai", "model": model}, "", []string{"Quality drift", "Drift leaderboard"}},
 		{"is it down", w.isDown, map[string]string{"slug": "chatgpt"}, "", []string{"Is ChatGPT down right now?", "No, ChatGPT is working", "I’m having a problem", `"@type":"FAQPage"`, "If ChatGPT isn’t working for you"}},
-		{"is it down via alias", w.isDown, map[string]string{"slug": "chat-gpt"}, "", []string{`rel="canonical" href="https://opensi.health/is-openai-down"`, "Is the OpenAI API down right now?"}},
-		{"tools", w.tools, nil, "", []string{"Every Super Intelligence service on one live board", "Cursor", "Suggest a service", "Measured by us"}},
+		{"is it down via alias", w.isDown, map[string]string{"slug": "chat-gpt"}, "", []string{`rel="canonical" href="https://opensi.health/status/openai"`, "Is the OpenAI API down right now?"}},
+		{"tools", w.tools, nil, "", []string{"Every Super Intelligence service we track, on one live board", "Cursor", "Suggest a service", "Measured by us"}},
 		{"tools category", w.tools, map[string]string{"category": "gateway"}, "", []string{"Gateways: live status", "OpenRouter"}},
 		{"incidents", w.incidents, nil, "", []string{"Incidents we recorded", "Anthropic"}},
-		{"incident", w.incident, map[string]string{"id": jsonNumber(inc.ID)}, "", []string{"Timeline", "Success rate during the incident", "Incident opened after 2 bad windows in a row", "Copy link to this incident", "data-chart="}},
+		{"incident", w.incident, map[string]string{"id": jsonNumber(inc.ID)}, "", []string{"Timeline", "Success rate during the incident", "Incident opened: our checks showed a problem on 2 readings in a row", "Copy link to this incident", "data-chart="}},
 		{"compare", w.compare, map[string]string{"a": "openai", "b": "anthropic"}, "", []string{"OpenAI vs Anthropic", "Uptime · 24 hours"}},
 		{"fastest", w.fastest, nil, "", []string{"Fastest LLM API right now", "Ranking from Mumbai"}},
 		{"drift", w.drift, nil, "", []string{"Did your model quietly change?", "88.4", "−4.1"}},
 		{"methodology", w.static_("methodology"), nil, "", []string{"Three signals, always labelled", "is not retried"}},
-		{"pricing", w.static_("pricing"), nil, "", []string{"Free alerts you about up to 3 services on Slack, Discord or a webhook the moment one has trouble, and by email once a day. Pro covers every service you use and emails you the moment trouble starts.", "Start free"}},
+		{"pricing", w.static_("pricing"), nil, "", []string{"Pro covers every service we track and sends each email alert as it happens.", "Start free"}},
 		{"api docs", w.static_("docs_api"), nil, "", []string{"X-API-Key", "/api/v1/openapi.json"}},
 		{"privacy", w.static_("privacy"), nil, "", []string{"not the address it came from"}},
 		{"embed", w.embed, map[string]string{"slug": "openai"}, "", []string{"OpenSI Health", "https://opensi.health/status/openai"}},
@@ -401,10 +405,10 @@ func TestBadgeSitemapAndRSS(t *testing.T) {
 	// An alias page answers and points at its main page; a sitemap lists
 	// canonical pages only.
 	if has("/is-chat-gpt-down") {
-		t.Error("the sitemap lists /is-chat-gpt-down, whose canonical page is /is-openai-down")
+		t.Error("the sitemap lists /is-chat-gpt-down, whose canonical page is /status/openai")
 	}
 
-	for _, p := range []string{"/", "/status/openai", "/is-openai-down", "/tools/gateway", "/compare/openai-vs-anthropic", "/methodology"} {
+	for _, p := range []string{"/", "/status/openai", "/is-chatgpt-down", "/tools/gateway", "/compare/openai-vs-anthropic", "/methodology"} {
 		if !has(p) {
 			t.Errorf("sitemap is missing %s", p)
 		}
@@ -526,9 +530,11 @@ func TestAnswer(t *testing.T) {
 	for st, want := range map[string]string{
 		"operational": "No, %s is working", "degraded": "Partly: %s is degraded",
 		"partial-outage": "Partly: %s has a partial outage", "major-outage": "Yes, %s is down",
-		"no-data": "We can’t tell right now",
+		"no-data": "We couldn’t read OpenAI’s status page",
 	} {
-		v.Status = statusOf(st)
+		// Our own word: enough calls of ours, each of which succeeded.
+		v.Status, v.Measured, v.Official = statusOf(st), statusOf(st), statusOf(st)
+		v.Source, v.HasUptime, v.Uptime24h = engine.SourceMeasured, true, 1
 
 		// Under its own name the service takes its article; under the
 		// name of a named alias the same status is said of the alias.
@@ -632,7 +638,7 @@ func TestEntryPointsWithNothingBehindThemAreHidden(t *testing.T) {
 		}
 	}
 
-	for _, kept := range []string{"Measured by us right now", `href="/tools"`, `href="/incidents"`, ">Join alerts waitlist<", `href="/pricing"`, `id="hero-alerts"`, "Alerts are being built now"} {
+	for _, kept := range []string{`href="/tools"`, `href="/incidents"`, ">Alerts waitlist<", `href="/pricing"`, `id="hero-alerts"`, "Alerts are being built now"} {
 		if !strings.Contains(home, kept) {
 			t.Errorf("home lost %q", kept)
 		}
@@ -702,10 +708,10 @@ func TestKnownDaysTrimsTheStripToTheHistoryThereIs(t *testing.T) {
 	}
 }
 
-func TestHomeGridShowsOnlyProvidersWithFigures(t *testing.T) {
+func TestTheGridShowsOnlyProvidersWithFigures(t *testing.T) {
 	w, _ := site(t)
 
-	home, _, _ := call(t, w.home, nil, "")
+	home, _, _ := call(t, w.fastest, nil, "")
 
 	grid := home[strings.Index(home, "Measured by us right now"):]
 	grid = grid[:strings.Index(grid, "</section>")]
@@ -743,7 +749,7 @@ func TestFailTextSaysWhatHappened(t *testing.T) {
 	}
 }
 
-func TestHomeGridIsSplitByHowProvidersWereMeasured(t *testing.T) {
+func TestTheGridIsSplitByHowProvidersWereMeasured(t *testing.T) {
 	svc := func(slug, name string, cat catalog.Category, via string) *engine.Service {
 		return &engine.Service{Def: &catalog.Service{Slug: slug, Name: name, Category: cat}, MeasuredVia: via}
 	}
@@ -777,7 +783,7 @@ func TestHomeGridIsSplitByHowProvidersWereMeasured(t *testing.T) {
 		t.Errorf("picked route = %+v, want Vercel leading Cohere", route)
 	}
 
-	if len(tabs) != 2 || tabs[0].On || !tabs[1].On || tabs[1].URL != "/?via=vercel-ai-gateway" {
+	if len(tabs) != 2 || tabs[0].On || !tabs[1].On || tabs[1].URL != "/fastest-llm-api?via=vercel-ai-gateway" {
 		t.Errorf("tabs = %+v", tabs)
 	}
 
@@ -820,14 +826,14 @@ func matureDrift(t *testing.T, w *Web, now time.Time) {
 func TestYoungDriftIsNotPutForward(t *testing.T) {
 	w, now := site(t)
 
-	if driftReady(w.Engine.Snapshot()) || strings.Contains(do(t, w.home, in{}).body, `<section id="drift"`) {
+	if driftReady(w.Engine.Snapshot()) || strings.Contains(do(t, w.home, in{}).body, `href="/drift"`) {
 		t.Fatal("the fixture's one model of drift is put forward")
 	}
 
 	matureDrift(t, w, now)
 
-	if !strings.Contains(do(t, w.home, in{}).body, `<section id="drift"`) {
-		t.Fatal("a mature leaderboard is not on the home page")
+	if !strings.Contains(do(t, w.home, in{}).body, `href="/drift"`) {
+		t.Fatal("a mature leaderboard is not in the menu")
 	}
 }
 

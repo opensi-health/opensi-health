@@ -267,10 +267,10 @@ func TestFamilyPages(t *testing.T) {
 
 		status := "/status/" + s.slug
 
-		hop(status, "chip latency", `main a.chip[href="`+f.latency+`"]`, "latency and performance")
-		hop(status, "chip alternatives", `main a.chip[href="`+f.alternatives+`"]`, "alternatives")
-		hop(status, "uptime by month", `main a.chip[href="`+f.uptime+`"]`, "uptime, ")
-		hop(f.latency, "back to status", `main a.chip[href="`+status+`"]`, "")
+		hop(status, "chip latency", `main a[href="`+f.latency+`"]`, "latency and performance")
+		hop(status, "chip alternatives", `main .ways a[href="`+f.alternatives+`"]`, "alternatives")
+		hop(status, "uptime by month", `main a.tab[href="`+f.uptime+`"]`, "uptime, ")
+		hop(f.latency, "back to status", `main a.tab[href="`+status+`"]`, "")
 		hop(f.alternatives, "side by side", `main a[href^="/compare/"]`, " vs ")
 		hop(f.uptime, "the month's report", `main a[href^="/reports/"]`, "Super Intelligence reliability")
 		hop("/reports/"+strings.TrimPrefix(f.uptime, "/uptime/"+s.slug+"/"), "a service's month", `main a[href="`+f.uptime+`"]`, "uptime, ")
@@ -279,7 +279,7 @@ func TestFamilyPages(t *testing.T) {
 
 		hop("/status/"+outSlug, "outage history", `main a[href="`+f.outages+`"]`, "outages and incident history")
 		hop("/is-"+outSlug+"-down", "outage history", `main a[href="`+f.outages+`"]`, "outages and incident history")
-		hop(f.outages, "back to status", `main a.chip[href="/status/`+outSlug+`"]`, "")
+		hop(f.outages, "back to status", `main a.tab[href="/status/`+outSlug+`"]`, "")
 
 		// The status page's own nav lands on its named sections.
 		p.goTo(status)
@@ -344,7 +344,7 @@ func TestFamilyPagesOnlyExistWithData(t *testing.T) {
 	sitemap := get(t, "/sitemap.xml").Body
 
 	for _, c := range []string{main + "-api", main + "-ai", "open-ai", "chat-gpt", "anthropic-api", "claude-ai"} {
-		if c != main && strings.Contains(get(t, "/is-"+c+"-down").Body, `<link rel="canonical" href="`+baseURL+`/is-`+main+`-down">`) {
+		if c != main && strings.Contains(get(t, "/is-"+c+"-down").Body, `<link rel="canonical" href="`+baseURL+`/status/`+main+`">`) {
 			alias = c
 
 			break
@@ -352,7 +352,7 @@ func TestFamilyPagesOnlyExistWithData(t *testing.T) {
 	}
 
 	if alias != "" && strings.Contains(sitemap, `<loc>`+baseURL+`/is-`+alias+`-down</loc>`) {
-		failf(t, "the sitemap lists /is-%s-down, whose canonical page is /is-%s-down", alias, main)
+		failf(t, "the sitemap lists /is-%s-down, whose canonical page is /status/%s", alias, main)
 	}
 
 	if alias == "" {

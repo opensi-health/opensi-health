@@ -8,9 +8,9 @@
 
 {{define "runs-on"}}{{with .}}{{if .List}}
 <section id="runs-on" class="frame gap-1.5">
-<h2 class="h2 mb-2">What it runs on</h2>
+<h2 class="h2 mb-2">{{.Title}}</h2>
 {{range .List}}<p class="m-0 flex flex-wrap items-center gap-x-2.5 border-t border-line-soft py-3 text-body">
-<span class="h-2.5 w-2.5 flex-none rounded-full dot-{{.Status}}"></span><a href="{{.URL}}" class="tap font-medium no-underline">{{.Name}}</a><span class="sr">, {{.StatusLabel}}.</span><span class="text-ink-3">{{.Words}}{{with .Region}} ({{.}}){{end}}</span></p>{{end}}
+{{if .Status}}<span class="h-2.5 w-2.5 flex-none rounded-full dot-{{.Status}}"></span>{{end}}<span>{{.Before}}{{.User}}{{.Verb}}<a href="{{.URL}}" class="py-3 font-medium no-underline">{{.Name}}</a>{{.After}}</span>{{if .Status}}<span class="sr">, {{.Name}}: {{.StatusLabel}}.</span>{{end}}<span class="text-ink-3">{{.Words}}{{with .Region}} ({{.}}){{end}}{{with .Note}}. {{.}}{{end}}</span></p>{{end}}
 </section>
 {{end}}{{end}}{{end}}
 
@@ -18,12 +18,17 @@
 
 {{define "status-pill"}}<span class="pill pill-{{.Status}}">{{.StatusLabel}}</span>{{end}}
 
+{{/* A link's title: the whole relation, from the user to what it uses. The end
+     the row is about links to its page. */}}
+{{define "relation"}}{{.Before}}{{if .AboutUser}}{{template "row-end" .}}{{else}}<span class="font-medium">{{.Name}}</span>{{end}}{{.Verb}}{{if .AboutUser}}<span class="font-medium">{{.UpName}}</span>{{else}}{{template "row-end" .}}{{end}}{{.After}}{{end}}
+{{define "row-end"}}{{if .URL}}<a href="{{.URL}}" class="py-3 font-medium no-underline">{{.Label}}</a>{{else}}<span class="font-medium">{{.Label}}</span>{{end}}{{end}}
+
 {{define "named-rows"}}{{if .Named}}
 <section class="flex flex-col gap-3">
 <h2 class="title">Say {{.Name}} caused it</h2>
 <ul class="m-0 flex list-none flex-col gap-3 p-0">
 {{range .Named}}<li class="flex flex-col items-start gap-1.5 rounded-tile border border-line bg-surface p-5">
-<span class="flex flex-wrap items-center gap-2.5"><span>{{if .URL}}<a href="{{.URL}}" class="tap font-medium no-underline">{{.Label}}</a>{{else}}<span class="font-medium">{{.Label}}</span>{{end}}{{with .Part}}<span class="text-ink-3">: {{.}}</span>{{end}}</span> {{template "status-pill" .}}</span>
+<span class="flex flex-wrap items-center gap-2.5"><span>{{template "relation" .}}{{with .Part}}<span class="text-ink-3">: {{.}}</span>{{end}}</span> {{template "status-pill" .}}</span>
 {{template "vendor-quote" .Statement}}
 <span class="flex flex-wrap items-center gap-x-4 text-sm text-sub"><span>{{.From}}</span>{{with .StatementURL}}<a href="{{.}}" rel="noopener nofollow" class="tap">Source</a>{{end}}{{with .Incident}}<a href="{{.}}" class="tap">Our incident page →</a>{{end}}</span>
 </li>{{end}}
@@ -32,7 +37,7 @@
 {{end}}{{end}}
 
 {{define "link-row"}}<li class="flex flex-col items-start gap-1.5 rounded-tile border border-line bg-surface p-5">
-<span class="flex flex-wrap items-center gap-2.5">{{if .URL}}<a href="{{.URL}}" class="tap font-medium no-underline">{{.Label}}</a>{{else}}<span class="font-medium">{{.Label}}</span>{{end}} {{template "status-pill" .}}</span>
+<span class="flex flex-wrap items-center gap-2.5"><span>{{template "relation" .}}</span>{{if .Status}} {{template "status-pill" .}}{{end}}</span>
 {{if .Words}}<span class="text-body text-ink-2">{{with .Seen}}In {{.}} · {{end}}{{.Words}}{{with .Region}} ({{.}}){{end}}</span>{{end}}
 {{range .Notes}}<span class="text-body text-ink-3">{{.}}</span>{{end}}
 {{with .Statement}}<span class="text-body text-ink-3">Its status page says: {{template "vendor-quote" .}}</span>{{end}}
@@ -45,49 +50,40 @@
 
 {{/* Every section after the one for the services that named the cause. */}}
 {{define "other-rows"}}
-{{if .Both}}<section class="flex flex-col gap-3">
-<h2 class="title">Also have trouble</h2>
-<p class="m-0 text-body text-ink-3">They use {{.Name}} and have an open incident too. We haven’t found {{.Name}} named as the cause on their status pages.</p>
-{{template "rows" .Both}}
-</section>{{end}}
-{{if .Also}}<section class="flex flex-col gap-3">
-<h2 class="title">Also use {{.Name}}</h2>
-{{template "rows" .Also}}
-</section>{{end}}
-{{if .Quiet}}<section class="flex flex-col gap-3">
-<h2 class="title">{{.QuietTitle}}</h2>
-{{template "rows" .Quiet}}
+{{if .Uses}}<section class="flex flex-col gap-3">
+<h2 class="title">{{.UsesTitle}}</h2>
+{{template "rows" .Uses}}
 </section>{{end}}
 {{if .Above}}<section class="flex flex-col gap-3">
-<h2 class="title">What {{.Name}} itself uses</h2>
+<h2 class="title">{{.AboveTitle}}</h2>
 {{template "rows" .Above}}
 </section>{{end}}
 {{end}}
 
 {{/* The 3D view and the lists it draws from (web/static/outage3d.js). It
      stands outside #live: a swap there would take the picture with it. */}}
-{{define "outage-3d"}}<section class="o3d" data-o3d data-version="{{.Version}}"{{with .Start}} data-start="{{.}}"{{end}} aria-label="What runs on what">
+{{define "outage-3d"}}<section class="o3d" data-o3d data-version="{{.Version}}"{{with .Start}} data-start="{{.}}"{{end}} aria-label="Who uses whom">
 <ul data-nodes hidden>
 {{range .Nodes}}<li data-node="{{.Slug}}" data-floor="{{.Floor}}" data-state="{{.State}}"{{with .Short}} data-short="{{.}}"{{end}}{{with .Alias}} data-alias="{{.}}"{{end}}{{with .Detail}} data-detail="{{.}}"{{end}}>{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</li>
 {{end}}</ul>
-{{with .Rest}}<div data-rest>{{template "other-rows" .}}</div>
+{{with .Rest}}<div data-rest>{{template "look-other-rows" .}}</div>
 {{end}}<ul data-links{{if .Start}} hidden{{end}}>
 {{range .Links}}{{template "row-3d" .}}
 {{end}}</ul>
 <p class="o3d-note" data-how{{if .Start}} hidden{{end}}>Each link rests on words published by the company, its supplier or a partner. We never guess a cause. Many companies don’t publish what they run on, so this is not complete.</p>
 </section>{{end}}
 
-{{define "row-3d"}}<li data-link data-from="{{.Slug}}" data-to="{{.Upstream}}" data-strength="{{.Strength}}" data-claim="{{.Claim}}"><details><summary><span><b class="o3d-from">{{.Name}}</b><span class="o3d-to"><i> uses </i><b>{{.UpName}}</b></span></span>{{if .Words}}<small>{{with .Seen}}In {{.}} · {{end}}{{.Words}}{{with .Region}} ({{.}}){{end}}</small>{{end}}</summary><div class="o3d-proof">
+{{define "row-3d"}}<li data-link data-from="{{.Slug}}" data-to="{{.Upstream}}" data-strength="{{.Strength}}" data-claim="{{.Claim}}"{{if .Can}} data-can{{end}}><details><summary><span>{{.Before}}<b>{{.Name}}</b>{{.Verb}}<b>{{.UpName}}</b>{{.After}}</span>{{if .Words}}<small>{{with .Seen}}In {{.}} · {{end}}{{.Words}}{{with .Region}} ({{.}}){{end}}</small>{{end}}</summary><div class="o3d-proof">
 {{- range .Notes}}<p>{{.}}</p>{{end}}
 {{- if eq .Claim "named"}}{{template "vendor-quote" .Statement}}<p><span>{{.From}}</span>{{with .StatementURL}} <a href="{{.}}" rel="noopener nofollow">Source</a>{{end}}{{with .Incident}} <a href="{{.}}">Our incident page →</a>{{end}}</p>
-{{- else}}{{with .Statement}}<p>Its status page says: {{template "vendor-quote" .}}</p>{{end}}{{with .Quote}}{{template "vendor-quote" .}}{{end}}<p>{{with .According}}<span>{{.}}</span>{{end}}{{with .Source}} <a href="{{.}}" rel="noopener nofollow">Source{{with $.Dated}}, {{.}}{{end}}</a>{{end}}{{with .StatementURL}} <a href="{{.}}" rel="noopener nofollow">Status page</a>{{end}}{{with .Incident}} <a href="{{.}}">Our incident page →</a>{{end}}</p>
+{{- else}}{{with .Quote}}{{template "vendor-quote" .}}{{end}}<p>{{with .According}}<span>{{.}}</span>{{end}}{{with .Source}} <a href="{{.}}" rel="noopener nofollow">Source{{with $.Dated}}, {{.}}{{end}}</a>{{end}}</p>
 {{- end}}</div></details></li>{{end}}
 
 {{define "method-links"}}<h2 id="links" class="scroll-mt-6">Who uses whom, and who says why</h2>
-<p>The <a href="/map">map</a> and the pages of each provider rest on words published by the company, its supplier or a partner, each with its source and the day we checked it. Many companies don’t publish what they run on, so the list is not complete. A link never changes a status, an uptime figure, an incident count or a day bar. Three claims are kept apart:</p>
+<p>The <a href="/map">map</a> and the pages of each provider rest on words published by the company, its supplier or a partner, each with its source and the day we checked it. Many companies don’t publish what they run on, so the list is not complete. A link never changes a status, an uptime figure, an incident count or a day bar. Two claims are kept apart:</p>
 <ul>
-<li><strong>Uses it:</strong> the service uses the provider. That does not mean it fails with it.</li>
-<li><strong>Both have trouble now:</strong> both have an open incident, begun within a day of each other. Nothing more is claimed.</li>
+<li><strong>Uses it:</strong> the service uses the provider. That does not mean it fails with it. Where the source shows only that the service can use the provider, we say “can use”.</li>
 <li><strong>The service says it was the cause:</strong> the service’s own status page names the provider as the cause, and we show that sentence word for word.</li>
 </ul>
+<p>Two companies having trouble at the same time does not show that one caused it. Unless a service’s status page names the provider, we show nothing of its status or incidents beside that provider. Where two services read one status page and it gives one incident the same title for both, we say it was reported in the same incident.</p>
 <p>We read the last claim from a status page only where the phrase of cause, the provider’s name and the word for the trouble stand together, as in “due to an outage with” and then the name. A sentence that denies it, only suspects it, speaks of traffic, load or maintenance, speaks of the past or names two providers names nobody. We never infer a cause from timing, from a supplier two services share or from our own checks. The rule can miss a sentence, and it can be wrong: the sentence is always shown, and a person can take a cause down.</p>{{end}}

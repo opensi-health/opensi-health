@@ -22,13 +22,7 @@ func saidIn(body []byte, title string, started time.Time, open bool) probe.Words
 		} `json:"page"`
 		Incidents []struct {
 			incident
-			ID        string `json:"id"`
 			Shortlink string `json:"shortlink"`
-			Updates   []struct {
-				Body      string `json:"body"`
-				CreatedAt string `json:"created_at"`
-				DisplayAt string `json:"display_at"`
-			} `json:"incident_updates"`
 		} `json:"incidents"`
 	}
 
@@ -43,7 +37,7 @@ func saidIn(body []byte, title string, started time.Time, open bool) probe.Words
 		}
 
 		from := inc.started()
-		if !started.IsZero() && (from.Sub(started) > sameStart || started.Sub(from) > sameStart) {
+		if !started.IsZero() && !inc.beganAt(started) {
 			continue
 		}
 
@@ -55,8 +49,7 @@ func saidIn(body []byte, title string, started time.Time, open bool) probe.Words
 		out := probe.Words{Title: title, Started: from}
 
 		for _, u := range inc.Updates {
-			at, _ := time.Parse(time.RFC3339, firstNonEmpty(u.DisplayAt, u.CreatedAt))
-			out.Updates = append(out.Updates, probe.Said{At: at.UTC(), Text: strings.TrimSpace(plain(u.Body)), URL: httpsOnly(link)})
+			out.Updates = append(out.Updates, probe.Said{At: u.at(), Text: strings.TrimSpace(plain(u.Body)), URL: httpsOnly(link)})
 		}
 
 		return out

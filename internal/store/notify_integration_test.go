@@ -494,7 +494,13 @@ func TestITDigestAndDailyEmailCount(t *testing.T) {
 
 	// The weekly email shares the cap: one sent counts, one only claimed
 	// does not.
-	for i, sub := range []uint64{7, 8} {
+	for i, mail := range []string{"w1@example.com", "w2@example.com"} {
+		if err := s.JoinNewsletter(itCtx, mail, strings.Repeat(string(rune('a'+i)), 64), at); err != nil {
+			t.Fatal(err)
+		}
+
+		sub := uint64(itCount(t, db, `SELECT id FROM newsletter_subscribers WHERE email = ?`, mail))
+
 		if won, err := s.ClaimDigest(itCtx, sub, "2026-W41", at); err != nil || !won {
 			t.Fatalf("ClaimDigest %d: %v", sub, err)
 		}
@@ -508,6 +514,14 @@ func TestITDigestAndDailyEmailCount(t *testing.T) {
 
 	if n, err := s.AlertEmailsSince(itCtx, at.Add(-time.Hour)); err != nil || n != 2 {
 		t.Fatalf("AlertEmailsSince = %d, %v; want 1 digest and 1 weekly email", n, err)
+	}
+
+	if n, err := s.WeeklyEmailsSince(itCtx, at.Add(-time.Hour)); err != nil || n != 1 {
+		t.Fatalf("WeeklyEmailsSince = %d, %v; want 1", n, err)
+	}
+
+	if n, err := s.WeeklyEmailsSince(itCtx, at.Add(time.Second)); err != nil || n != 0 {
+		t.Fatalf("WeeklyEmailsSince after it = %d, %v; want 0", n, err)
 	}
 
 	if due, err := s.DigestDue(itCtx, at.Add(3*time.Hour)); err != nil || len(due) != 1 || due[0].ID != later {

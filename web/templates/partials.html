@@ -73,12 +73,12 @@
 
 {{/* A long-running regional event of the service of a page: said, and in no
      colour of a problem. */}}
-{{define "long-notice"}}<a id="long-running" href="{{.URL}}" class="notice notice-info no-underline"><span><span class="font-medium">Long-running regional event:</span> {{.Title}}. {{.Since}}.</span><span class="whitespace-nowrap underline">Details →</span></a>{{end}}
+{{define "long-notice"}}{{range $i, $e := .}}<a{{if not $i}} id="long-running"{{end}} href="{{$e.URL}}" class="notice notice-info no-underline"><span><span class="font-medium">Long-running regional event:</span> {{$e.Title}}. {{$e.Since}}.</span><span class="whitespace-nowrap underline">Details →</span></a>{{end}}{{end}}
 
 {{define "incident-row"}}{{$l := rowLine .I .Now}}
 <a href="/incidents/{{.I.ID}}" class="flex flex-col gap-1 border-t border-line-soft py-3.5 text-ink no-underline">
 <span class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">{{if .Service}}<span class="font-medium">{{or .Name .I.ServiceName}}</span>{{else}}{{with .I.OtherLabel}}<span class="font-medium">{{.}}</span>{{end}}{{end}}<span class="min-w-0 break-words">{{$l.Title}}</span>{{with $l.Posted}}<span class="min-w-0 break-words text-sm text-sub">Posted as <span lang="{{$l.Lang}}">{{.}}</span></span>{{end}}</span>
-<span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-sub"><span>{{$l.When}}{{if $l.AsPosted}} <span class="dur-src">(as posted)</span>{{end}}{{$l.Rest}}</span>{{if .I.Recovering}}<span class="pill pill-tint">Recovering</span>{{else if and .I.Open .I.Detail.LongRunning}}<span class="pill pill-tint">Long-running</span>{{else if .I.Open}}<span class="pill pill-{{.I.Current.Slug}}">Ongoing</span>{{end}}<span>{{leadNote .I}}</span></span>
+<span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-sub"><span>{{$l.When}}{{if $l.Label}} <span class="dur-src">{{$l.Label}}</span>{{end}}{{$l.Rest}}</span>{{if .I.Recovering}}<span class="pill pill-tint">Recovering</span>{{else if and .I.Open .I.Detail.LongRunning}}<span class="pill pill-tint">Long-running</span>{{else if .I.Open}}<span class="pill pill-{{.I.Current.Slug}}">Ongoing</span>{{end}}<span>{{leadNote .I}}</span></span>
 </a>
 {{end}}
 
@@ -119,8 +119,8 @@
      visitor types and takes the browser's own list off the box; with no
      script the box keeps that list, and the form works either way. A
      product name (ChatGPT, Claude, Grok) finds its provider. */}}
-{{define "provider-options"}}<ul id="provider-options" role="listbox" aria-label="Providers" hidden class="combo-list">
-{{range .}}<li role="option" aria-selected="false" data-value="{{.Def.Name}}" data-name="{{.Def.Name}}{{range .Def.Also}} {{.Name}}{{end}}">{{.Def.Name}}{{range .Def.Also}}<span class="text-sub"> · {{.Name}}</span>{{end}}</li>
+{{define "provider-options"}}<ul id="provider-options" role="listbox" aria-label="Services" hidden class="combo-list">
+{{range .}}<li role="option" aria-selected="false" data-value="{{.Def.Name}}" data-name="{{.Def.Name}}{{range .Def.Also}} {{.Name}}{{end}}">{{.Def.Name}}{{range .Def.NewNames}}<span class="text-sub"> · {{.}}</span>{{end}}</li>
 {{end}}</ul>{{end}}
 
 {{define "pager"}}{{with .}}<nav aria-label="Pages" class="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">

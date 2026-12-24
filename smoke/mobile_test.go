@@ -43,23 +43,23 @@ func TestMobile(t *testing.T) {
 		p.clean(path + " at 390px")
 	}
 
-	// --- the menu ---
+	// --- the bar at the bottom, and what is under "More" ---
 	p.goTo("/")
 
 	if p.is(`getComputedStyle(document.querySelector('nav[aria-label="Main"]')).display !== "none"`) {
 		failf(t, "/ at 390px: the desktop menu is still showing")
 	}
 
-	if !p.is(`getComputedStyle(document.querySelector("details.mobile-nav")).display !== "none" && !document.querySelector("details.mobile-nav").open`) {
-		fatalf(t, "/ at 390px: no closed \"Menu\" control")
+	if !p.is(`getComputedStyle(document.querySelector("nav.bar details.more")).display !== "none" && !document.querySelector("nav.bar details.more").open`) {
+		fatalf(t, "/ at 390px: no closed \"More\" control in the bar")
 	}
 
-	p.run("tap Menu", waitFor, chromedp.Tap(chromedp.CSS("details.mobile-nav summary")))
+	p.run("tap More", waitFor, chromedp.Tap(chromedp.CSS("nav.bar details.more summary")))
 	p.until("/ at 390px, Menu: opens and shows its links",
-		`document.querySelector("details.mobile-nav").open && document.querySelector('nav[aria-label="Main, mobile"] a[href="/tools"]').getBoundingClientRect().height >= 44`)
+		`document.querySelector("nav.bar details.more").open && document.querySelector('nav[aria-label="Main, mobile"] a[href="/tools"]').getBoundingClientRect().height >= 44`)
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main, mobile"] a')].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join("|")`),
-		"Status=/|Tools=/tools|Incidents=/incidents|Map=/map|Drift=/drift|Reports=/reports/"+s.month+"|API=/docs/api|Pricing=/pricing|Get alerts=/alerts|Sign in=/signin"; got != want {
+		"Status=/|Services=/tools|Incidents=/incidents|Map=/map|Drift=/drift|Reports=/reports/"+s.month+"|API=/docs/api|Pricing=/pricing|Sign in=/signin"; got != want {
 		failf(t, "/ at 390px, Menu: the links are %q, want %q", got, want)
 	}
 
@@ -72,11 +72,11 @@ func TestMobile(t *testing.T) {
 	cancel()
 
 	if err != nil || resp == nil || resp.Status != 200 || p.location() != "/tools" {
-		failf(t, "/ at 390px, Menu > Tools: did not open /tools (%v, at %s)", err, p.location())
+		failf(t, "/ at 390px, Menu > Services: did not open /tools (%v, at %s)", err, p.location())
 	}
 
-	if cur := p.str(`document.querySelector('nav[aria-label="Main, mobile"] a[aria-current="page"]').textContent.trim()`); cur != "Tools" {
-		failf(t, "/tools at 390px: the menu marks %q as current, want Tools", cur)
+	if cur := p.str(`document.querySelector('nav[aria-label="Main, mobile"] a[aria-current="page"]').textContent.trim()`); cur != "Services" {
+		failf(t, "/tools at 390px: the menu marks %q as current, want Services", cur)
 	}
 
 	p.clean("mobile menu")
@@ -113,16 +113,16 @@ func TestMobile(t *testing.T) {
 		p.clean(where)
 	}
 
-	// On the home page a sparkline sits inside a card that is a link: the
+	// On the ranking a sparkline sits inside a card that is a link: the
 	// value shows while the finger is down.
-	p.goTo("/")
+	p.goTo("/fastest-llm-api")
 
-	sel := `#status .chart[data-chart]`
-	x, y := p.point("/ sparkline at 390px", sel, 0.5, 0.5)
-	p.touch("/ sparkline: finger down", input.DispatchTouchEventTypeTouchStart, x, y)
-	p.hovered("/ sparkline at 390px, finger down", sel, p.chart("/", sel), 0.5)
-	p.touch("/ sparkline: finger moves off", input.DispatchTouchEventTypeTouchCancel, x, y)
-	p.clean("/ sparkline at 390px")
+	sel := `#measured .chart[data-chart]`
+	x, y := p.point("/fastest-llm-api sparkline at 390px", sel, 0.5, 0.5)
+	p.touch("/fastest-llm-api sparkline: finger down", input.DispatchTouchEventTypeTouchStart, x, y)
+	p.hovered("/fastest-llm-api sparkline at 390px, finger down", sel, p.chart("/fastest-llm-api", sel), 0.5)
+	p.touch("/fastest-llm-api sparkline: finger moves off", input.DispatchTouchEventTypeTouchCancel, x, y)
+	p.clean("/fastest-llm-api sparkline at 390px")
 
 	// --- the dashboard ---
 	p.signIn(email("phone"))

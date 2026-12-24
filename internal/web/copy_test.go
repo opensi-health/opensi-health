@@ -153,7 +153,10 @@ func TestAnAPINameTakesAnArticleInTheAnswer(t *testing.T) {
 			"operational": "No, the " + c.Def.ShortName() + " is working", "degraded": "Partly: the " + c.Def.ShortName() + " is degraded",
 			"partial-outage": "Partly: the " + c.Def.ShortName() + " has a partial outage", "major-outage": "Yes, the " + c.Def.ShortName() + " is down",
 		} {
-			c.Status = statusOf(st)
+			// Our own word: enough calls of ours, each of which succeeded.
+			c.Status, c.Measured = statusOf(st), statusOf(st)
+			c.Source, c.HasUptime, c.Uptime24h = engine.SourceMeasured, true, 1
+			c.HasM, c.Reach, c.MeasuredVia = true, false, "OpenRouter"
 
 			if got := Answer(&c, false); got != want {
 				t.Errorf("%s, %s: %q, want %q", c.Def.Slug, st, got, want)

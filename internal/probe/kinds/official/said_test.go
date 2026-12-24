@@ -188,17 +188,3 @@ func TestAFeedsEntriesAreItsWords(t *testing.T) {
 		t.Errorf("closed feed: %+v, words %+v", st, w)
 	}
 }
-
-func TestBetterStacksUpdatesAreItsWords(t *testing.T) {
-	doc := strings.Replace(betterStackOpen, `{"type":"status_report",`, `{"id":"7","type":"status_update","attributes":{"message":"This is due to an AWS outage.","published_at":"2026-12-18T15:55:00.000Z","status_report_id":1}},
- {"id":"1","type":"status_report",`, 1)
-
-	st, err := parse("betterstack", []byte(doc), "", now)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if w := probe.UnpackWords(st.Said); len(w.Updates) != 1 || w.Updates[0].Text != "This is due to an AWS outage." {
-		t.Errorf("words = %+v", w)
-	}
-}

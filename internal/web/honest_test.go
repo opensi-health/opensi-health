@@ -57,7 +57,7 @@ func TestI17AReachabilityCheckIsNeverUptimeOrMeasuredByUs(t *testing.T) {
 	// The report has no uptime figure and no M tag for them, and counts
 	// none as measured by us.
 	rep := page(t, w, "/reports/2026-10")
-	mustHave(t, "/reports/2026-10", squeeze(rep), "0 measured by us")
+	mustLack(t, "/reports/2026-10", squeeze(rep), "measured by us ·")
 
 	for _, row := range w.Reports.Get(s, "2026-10", w.Now()).Rows {
 		if (row.Slug == "anthropic" || row.Slug == "openrouter") && (row.HasUptime() || row.SourceTag().Letter == "M") {
@@ -67,7 +67,7 @@ func TestI17AReachabilityCheckIsNeverUptimeOrMeasuredByUs(t *testing.T) {
 
 	// A month of its checks has a page, and the page calls it what it is.
 	up := squeeze(untied(page(t, w, "/uptime/anthropic/2026-09")))
-	mustHave(t, "/uptime/anthropic/2026-09", up, "Anthropic API endpoint checks, September 2026", "The Anthropic API server answered 100.00% of our checks", reachNote, "API endpoint answered · September 2026")
+	mustHave(t, "/uptime/anthropic/2026-09", up, "Anthropic API endpoint checks, September 2026", "the Anthropic API server answered 100.00% of our checks", reachNote, "API endpoint answered · September 2026")
 	mustLack(t, "/uptime/anthropic/2026-09", up, "Uptime ·", "uptime,", "Monthly uptime report")
 }
 
@@ -88,13 +88,13 @@ func TestI18NoPageClaimsModelCallsWhenNoneRun(t *testing.T) {
 	official := 0
 
 	for _, v := range s.Services {
-		if v.Def.Official != nil {
+		if v.Def.Official != nil && !v.Def.Official.NoEnds {
 			official++
 		}
 	}
 
-	want := Count(official, "provider", "providers")
-	sentence := "Today we read " + want + "’ official status pages and count user reports. For Anthropic and OpenRouter we also check " + Every(p.Liveness.D()) + " that the API server answers. We don’t run model calls yet."
+	want := Count(official, "service", "services")
+	sentence := "Today we read the official status pages of " + want + " and count user reports. For Anthropic and OpenRouter we also check " + Every(p.Liveness.D()) + " that the API server answers. We don’t run model calls yet."
 
 	if got := w.whatWeDo(s); got != sentence {
 		t.Fatalf("the sentence is\n%q, want\n%q", got, sentence)
@@ -108,12 +108,16 @@ func TestI18NoPageClaimsModelCallsWhenNoneRun(t *testing.T) {
 	}
 
 	bodies := map[string]string{
-		"/":            page(t, w, "/"),
 		"/tools":       page(t, w, "/tools"),
 		"/methodology": page(t, w, "/methodology"),
 		"/about":       page(t, w, "/about"),
 		"/llms.txt":    do(t, w.llms, in{}).body,
 	}
+
+	// The home page counts the status pages read, and names no call.
+	front := squeeze(untied(page(t, w, "/")))
+	mustHave(t, "/", front, Num(readNow(s))+" services, read from their own status pages.")
+	mustLack(t, "/", front, append(never, "call the models", "call models")...)
 
 	for path, body := range bodies {
 		text := squeeze(untied(body))

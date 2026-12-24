@@ -239,7 +239,9 @@ SERVER_ENV=(
 	"SIMULATE_DEAD_KEY_OF=$DEAD_KEY_SLUG"
 	"SESSION_SECRET=$(openssl rand -hex 32)"
 	"ENCRYPTION_KEY=$(openssl rand -hex 32)"
-	"ADMIN_EMAILS=$ADMIN_EMAIL"
+	# The second address is for the test of the look: an address may ask for
+	# three sign-in links in a quarter of an hour.
+	"ADMIN_EMAILS=$ADMIN_EMAIL,lineup-$ADMIN_EMAIL"
 	"GOFR_TELEMETRY=false"
 	# Each browser context sends its own value, so the per-IP limits (ten
 	# sign-in links per 15 minutes, three reports per service) count per
@@ -380,7 +382,7 @@ fi
 
 say "running the browser tests"
 started=$(date +%s)
-(cd "$SMOKE_DIR" && go test -count=1 -v -timeout 15m ${ONLY[@]+"${ONLY[@]}"} ./... 2>&1) | tee "$WORK/test.out" | grep -vE '^(=== (RUN|PAUSE|CONT|NAME)|[[:space:]]+--- PASS)'
+(cd "$SMOKE_DIR" && go test -count=1 -v -timeout 25m ${ONLY[@]+"${ONLY[@]}"} ./... 2>&1) | tee "$WORK/test.out" | grep -vE '^(=== (RUN|PAUSE|CONT|NAME)|[[:space:]]+--- PASS)'
 STATUS=${PIPESTATUS[0]}
 took=$(( $(date +%s) - started ))
 

@@ -14,8 +14,8 @@ import (
 var (
 	canonicalLink = regexp.MustCompile(`<link rel="canonical" href="([^"]*)"`)
 	h1Text        = regexp.MustCompile(`(?s)<h1[^>]*>(.*?)</h1>`)
-	answerText    = regexp.MustCompile(`(?s)<p class="answer [^>]*>(.*?)</p>`)
-	quickChip     = regexp.MustCompile(`<a href="/is-([a-z0-9-]+)-down" class="chip">([^<]*)</a>`)
+	answerText    = regexp.MustCompile(`(?s)<p class="answer[^>]*>(.*?)</p>`)
+	quickChip     = regexp.MustCompile(`<a href="/is-([a-z0-9-]+)-down"(?: class="tab")?>([^<]*)</a>`)
 )
 
 // namedOf is every named alias of the fixture's catalog whose service has a
@@ -84,6 +84,19 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 			status.Partial: "Partly: " + n.Name + " has a partial outage", status.Major: "Yes, " + n.Name + " is down",
 		}[v.Status]
 
+		// Without enough calls of ours, all good, the word is the page's.
+		if !working(v) && !ownSays(v) {
+			want = v.Def.OfficialOwner() + "’s status page reports " + statusNoun(v.Status)
+			want += forPart(v, "with", n.Name)
+
+			switch {
+			case v.Status == status.Major:
+				want = "Yes, " + want
+			case v.Status.Bad():
+				want = "Partly: " + want
+			}
+		}
+
 		if want == "" {
 			t.Fatalf("%s: the fixture's %s has the status %v: the test proves nothing", path, v.Def.Slug, v.Status)
 		}
@@ -129,7 +142,7 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 		}
 
 		// The provider's page leads to the page of each of its names.
-		if want := `<a href="` + path + `" class="link">Is ` + n.Name + ` down right now? →</a>`; !strings.Contains(st.body, want) {
+		if want := `<a href="` + path + `">Is ` + n.Name + ` down right now? →</a>`; !strings.Contains(st.body, want) {
 			t.Errorf("/status/%s does not link to %s", v.Def.Slug, path)
 		}
 	}
@@ -137,7 +150,7 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 	chatgpt, _ := route(w, "/is-chatgpt-down")
 
 	// The provider's own page, and a plain alias of it, say nothing of the kind.
-	for slug, canonical := range map[string]string{"openai": "/is-openai-down", "chat-gpt": "/is-openai-down", "openai-api": "/is-openai-down"} {
+	for slug, canonical := range map[string]string{"openai": "/status/openai", "chat-gpt": "/status/openai", "openai-api": "/status/openai"} {
 		own := do(t, chatgpt, in{path: map[string]string{"slug": slug}})
 
 		if m := canonicalLink.FindStringSubmatch(own.body); own.code != 200 || m == nil || m[1] != "https://opensi.health"+canonical {
@@ -203,8 +216,8 @@ func TestTheSitemapListsNamedAliasPages(t *testing.T) {
 			t.Errorf("the sitemap lists /status/%s, which is the page of /status/%s", a.Slug, a.Of.Slug)
 		}
 
-		if n["/status/"+a.Of.Slug] != 1 || n["/is-"+a.Of.Slug+"-down"] != 1 {
-			t.Errorf("the sitemap does not list the pages of %s once", a.Of.Slug)
+		if n["/status/"+a.Of.Slug] != 1 || n["/is-"+a.Of.Slug+"-down"] != 0 {
+			t.Errorf("the sitemap does not list the status page of %s once, or lists the page that repeats it", a.Of.Slug)
 		}
 	}
 
@@ -222,19 +235,19 @@ func TestHeroAndPopularChecksUseTheNamesPeopleSearch(t *testing.T) {
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
-	if got := heroQuestion(s.Catalog().Asked); got != "Is ChatGPT, Claude or Cursor down?" {
-		t.Errorf("the headline is %q", got)
+	if got := heroTitle(s.Catalog().Asked); got != "AI services down? ChatGPT, Claude, Cursor" {
+		t.Errorf("the title asks %q", got)
 	}
 
 	// A catalog without one of the three names nobody.
-	if got := heroQuestion(func(string) string { return "" }); got != heroFallback {
+	if got := heroTitle(func(string) string { return "" }); got != heroHeadline {
 		t.Errorf("with no names the headline is %q", got)
 	}
 
 	home := do(t, w.home, in{}).body
-	mustHave(t, "home", home, "Is ChatGPT, Claude or Cursor down?")
+	mustHave(t, "home", home, "See which AI services are down")
 
-	chips := quickChip.FindAllStringSubmatch(section(home, `id="quick"`), -1)
+	chips := quickChip.FindAllStringSubmatch(home[strings.Index(home, `aria-label="Footer, popular checks"`):], -1)
 	if len(chips) != 5 {
 		t.Fatalf("the home page has %d popular checks, want 5: %v", len(chips), chips)
 	}
@@ -262,8 +275,13 @@ func TestHeroAndPopularChecksUseTheNamesPeopleSearch(t *testing.T) {
 		}
 
 		h, params := route(w, "/is-"+c[1]+"-down")
-		if page := do(t, h, in{path: params}); page.code != 200 || !strings.Contains(page.body, `rel="canonical" href="https://opensi.health/is-`+c[1]+`-down"`) {
-			t.Errorf("the chip %q does not open a page of its own", c[2])
+		canonical := "/is-" + c[1] + "-down"
+		if s.Catalog().Named(c[1]) == nil {
+			canonical = "/status/" + v.Def.Slug
+		}
+
+		if page := do(t, h, in{path: params}); page.code != 200 || !strings.Contains(page.body, `rel="canonical" href="https://opensi.health`+canonical+`"`) {
+			t.Errorf("the chip %q does not open a page whose canonical is %s", c[2], canonical)
 		}
 	}
 
@@ -311,7 +329,7 @@ func TestCallsAreSaidOfTheAPINotOfTheApp(t *testing.T) {
 		}
 
 		detail := answerDetail(v, now, false)
-		if !strings.Contains(detail, "Our real calls to "+reach+" ") {
+		if !strings.Contains(detail, "Our real calls to "+theName(reach)+" ") {
 			t.Errorf("%s: %q does not say what our calls reach, %q", v.Def.Slug, detail, reach)
 		}
 

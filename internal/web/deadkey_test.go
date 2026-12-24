@@ -186,7 +186,10 @@ func keyedSite(t *testing.T, budget float64, keys map[string]string, days int) (
 		}
 	}
 
+	// Each rollup of this short run stands for ten times its calls, so that a
+	// figure has enough of them (MinFigureCalls) and every share is as it was.
 	for _, r := range store.MinuteRollups(counted) {
+		r.Bucket.N, r.Bucket.OK = 10*r.Bucket.N, 10*r.Bucket.OK
 		eng.History().AddMinute(r.Monitor, r.Bucket)
 	}
 
@@ -316,8 +319,8 @@ func deadKeyPages(t *testing.T, budget float64) {
 	measured, reported = measuredApart(measured)
 	route, _, direct := routes(measured, "")
 
-	if gridShown(route, direct, reported) {
-		t.Fatalf("the dead-key site has a grid of %d and %d cards; this test expects fewer than %d", len(measured), len(reported), homeGridMin)
+	if gridShown(route, direct) {
+		t.Fatalf("the dead-key site has a grid of %d and %d cards; this test expects fewer than %d", len(measured), len(reported), gridMin)
 	}
 
 	if strings.Contains(home, `id="status"`) || strings.Contains(home, "Measured by us right now") {
@@ -330,7 +333,7 @@ func deadKeyPages(t *testing.T, budget float64) {
 	ranked := w.board(snap, w.Now())
 	onBoard := map[string]bool{}
 
-	for _, tl := range append(append([]tile(nil), ranked.Down...), ranked.Watched...) {
+	for _, tl := range append(downTiles(ranked), ranked.Watched...) {
 		onBoard[tl.V.Def.Slug] = true
 	}
 

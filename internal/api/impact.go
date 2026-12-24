@@ -12,18 +12,22 @@ import (
 type UseJSON struct {
 	Slug  string       `json:"slug"`
 	Claim engine.Claim `json:"claim"`
+	// CanUse: the source shows only that the service can use it.
+	CanUse bool `json:"can_use_only,omitempty"`
 }
 
 // links adds to a service what it uses and who uses it.
 func (a *API) links(out *ServiceJSON, s *engine.Snapshot) {
 	for _, u := range s.Impact() {
 		for _, l := range u.Links {
+			can := l.CanUse && l.Claim != engine.ClaimNamed
+
 			if l.Service == out.Slug {
-				out.Uses = append(out.Uses, UseJSON{u.Slug, l.Claim})
+				out.Uses = append(out.Uses, UseJSON{u.Slug, l.Claim, can})
 			}
 
 			if u.Slug == out.Slug {
-				out.UsedBy = append(out.UsedBy, UseJSON{l.Service, l.Claim})
+				out.UsedBy = append(out.UsedBy, UseJSON{l.Service, l.Claim, can})
 			}
 		}
 	}
@@ -34,7 +38,7 @@ func (a *API) links(out *ServiceJSON, s *engine.Snapshot) {
 func (a *API) open(ctx *gofr.Context) error {
 	ex := httpx.From(ctx)
 	if !a.PublicLimit.Allow(ex.IP) {
-		return httpx.TooMany("rate limit exceeded; get an API key for higher limits")
+		return a.tooMany()
 	}
 
 	ex.SetHeader("Cache-Control", "public, max-age=15")

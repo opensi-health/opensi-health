@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"reflect"
 	"regexp"
 	"sort"
 	"strconv"
@@ -163,7 +165,11 @@ func newFixture(t *testing.T) *fixture {
 		eng.Step(ts.Add(59 * time.Second))
 	}
 
+	// The fixture runs for minutes, not a day: each rollup stands for ten
+	// times its calls, so that a figure has enough of them (MinFigureCalls)
+	// and every share is as it was.
 	for _, r := range store.MinuteRollups(fed) {
+		r.Bucket.N, r.Bucket.OK = 10*r.Bucket.N, 10*r.Bucket.OK
 		eng.History().AddMinute(r.Monitor, r.Bucket)
 	}
 
@@ -1040,6 +1046,41 @@ func queryParams(t *testing.T) map[string]bool {
 
 var pathParam = regexp.MustCompile(`\{([a-z_]+)\}`)
 
+// The document names every field of the bodies it describes, and holds no null
+// where OpenAPI wants a list.
+func TestTheOpenAPIDocumentNamesEveryField(t *testing.T) {
+	b, err := json.Marshal(newFixture(t).Spec())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if bytes.Contains(b, []byte(":null")) {
+		t.Error("the document holds a null")
+	}
+
+	var spec struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+
+	if err := json.Unmarshal(b, &spec); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, body := range map[string]any{"Service": ServiceJSON{}, "Model": ModelJSON{}, "Incident": IncidentJSON{}} {
+		typ := reflect.TypeOf(body)
+		for i := range typ.NumField() {
+			field, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
+			if _, ok := spec.Components.Schemas[name].Properties[field]; !ok {
+				t.Errorf("%s has no field %q in the document", name, field)
+			}
+		}
+	}
+}
+
 func TestTheOpenAPIDocumentMatchesTheRoutes(t *testing.T) {
 	f := newFixture(t)
 
@@ -1435,5 +1476,42 @@ func TestAWebsiteCheckIsNeitherAStatusNorAnUptimeFigure(t *testing.T) {
 				t.Errorf("ghost fields = %s", got)
 			}
 		})
+	}
+}
+
+// A stored row we would not open today is not served, and takes no place in
+// the list: the rows behind it are read.
+func TestIncidentsLeaveOutWhatNoPageShows(t *testing.T) {
+	f := newFixture(t)
+	acme := f.cat.Service("acme")
+	rows := func(extra int) *sqlmock.Rows {
+		r := sqlmock.NewRows(incidentCols)
+		for i := range 500 {
+			r.AddRow(1000+i, acme.ID, 2, "2026-10-01 09:00:00", nil, nil, "a test", `{"source":"official","official_title":"Test incident"}`)
+		}
+
+		for i := range extra {
+			r.AddRow(1+i, acme.ID, 2, "2026-09-30 09:00:00", "2026-09-30 09:20:00", nil, "Acme AI: slow", `{}`)
+		}
+
+		return r
+	}
+
+	q := regexp.QuoteMeta("ORDER BY started_at DESC LIMIT ?")
+	f.mock.ExpectQuery(q).WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), 500).WillReturnRows(rows(0))
+	f.mock.ExpectQuery(q).WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), 2000).WillReturnRows(rows(2))
+
+	body, code, _ := f.get(t, f.incidents, "good", nil, nil)
+	if code != 200 {
+		t.Fatalf("status %d: %v", code, body)
+	}
+
+	list := body["incidents"].([]any)
+	if len(list) != 2 || list[0].(map[string]any)["id"] != float64(1) {
+		t.Fatalf("incidents = %v", list)
+	}
+
+	if err := f.mock.ExpectationsWereMet(); err != nil {
+		t.Error(err)
 	}
 }

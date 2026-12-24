@@ -1,33 +1,31 @@
 {{define "app_signin"}}
 {{if .Confirm}}
-<div class="pane">
+<div class="stack sm">
 <h1>Signing you in…</h1>
-<p class="sub center">One moment: you go straight to OpenSI Health.</p>
+<p>One moment: you go straight to OpenSI Health.</p>
+</div>
 <form method="post" action="/auth/magic/confirm" id="magic-confirm">
 {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
-<button class="bt bt-p bt-w" type="submit">Sign in</button>
+<button class="btn big full" type="submit">Sign in</button>
 </form>
-</div>
-<p class="fine">If nothing happens, press Sign in.</p>
+<p class="small">If nothing happens, press Sign in.</p>
 {{else}}
-<div class="pane">
-{{with .Alerts}}<h1>{{.Heading}}</h1>
-<p class="sub">An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services: on Slack, Discord or a webhook the moment it happens, and by email once a day.</p>
-<p class="sub">Sign in to turn alerts on.</p>
+{{with .Alerts}}<div class="stack sm"><h1>{{.Heading}}</h1>
+<p>An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services: on Slack, Discord, Google Chat or a webhook as it happens, and by email once a day.</p>
+<p>Sign in to turn alerts on.</p></div>
 {{else}}<h1>Sign in</h1>{{end}}
-{{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+{{if .Error}}<p class="err notice notice-warn" role="alert">{{.Error}}</p>{{end}}
 {{if not .NoMail}}
-<form method="post" action="/signin">
+<form method="post" action="/signin" class="stack">
 {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
-<div class="fld"><label for="signin-email">Email</label><input class="in" id="signin-email" type="email" name="email" value="{{.Email}}" autocomplete="email" placeholder="you@company.com" required></div>
-<button class="bt bt-p bt-w" type="submit">Email me a sign-in link</button>
+<div class="fld stack sm"><label for="signin-email">Email</label><input class="in" id="signin-email" type="email" name="email" value="{{.Email}}" autocomplete="email" placeholder="you@company.com" required></div>
+<button class="btn big full" type="submit">Email me a sign-in link</button>
 </form>
 {{end}}
 {{if .Google}}
 {{if not .NoMail}}<div class="or">or</div>{{end}}
-<a class="bt bt-s bt-w" href="/auth/google{{if .Next}}?next={{.Next}}{{end}}">Continue with Google</a>
+<a class="btn2 big full" href="/auth/google{{if .Next}}?next={{.Next}}{{end}}">Continue with Google</a>
 {{end}}
-</div>
 <p class="fine">{{if not .NoMail}}No password. The link works once and expires in 15 minutes. {{end}}A first sign-in creates your free account.<br>By signing in you agree to the <a href="/terms">Terms</a> and the <a href="/privacy">Privacy policy</a>.</p>
 {{end}}
 {{end}}

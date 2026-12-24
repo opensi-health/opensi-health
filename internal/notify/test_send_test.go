@@ -40,7 +40,7 @@ func TestSendTestReachesAWebhookSigned(t *testing.T) {
 	r.team(1, "free")
 	id := r.channel(t, 1, account.ChannelWebhook, hook.URL, "webhook-signing-secret")
 
-	if err := r.d.SendTest(context.Background(), 1, id); err != nil {
+	if err := r.d.SendTest(context.Background(), 1, id, account.Pro); err != nil {
 		t.Fatalf("SendTest = %v", err)
 	}
 
@@ -84,7 +84,7 @@ func TestSendTestReportsWhyItFailed(t *testing.T) {
 			r.team(1, "pro")
 			id := r.channel(t, 1, account.ChannelWebhook, hook.URL, "s3cret-s3cret-s3cret")
 
-			err := r.d.SendTest(context.Background(), 1, id)
+			err := r.d.SendTest(context.Background(), 1, id, account.Pro)
 			if err == nil || err.Error() != tc.wantErr {
 				t.Fatalf("SendTest = %v, want %q", err, tc.wantErr)
 			}
@@ -123,7 +123,7 @@ func TestSendTestRetriesOnceThenSucceeds(t *testing.T) {
 	r.team(1, "pro")
 	id := r.channel(t, 1, account.ChannelWebhook, srv.URL, "s3cret-s3cret-s3cret")
 
-	if err := r.d.SendTest(context.Background(), 1, id); err != nil || calls.Load() != 2 {
+	if err := r.d.SendTest(context.Background(), 1, id, account.Pro); err != nil || calls.Load() != 2 {
 		t.Fatalf("SendTest = %v after %d calls, want success on the second", err, calls.Load())
 	}
 
@@ -149,7 +149,7 @@ func TestSendTestTimesOut(t *testing.T) {
 	r.team(1, "pro")
 	id := r.channel(t, 1, account.ChannelWebhook, srv.URL, "s3cret-s3cret-s3cret")
 
-	err := r.d.SendTest(context.Background(), 1, id)
+	err := r.d.SendTest(context.Background(), 1, id, account.Pro)
 	if err == nil || err.Error() != "127.0.0.1 did not answer in time" {
 		t.Fatalf("SendTest = %v, want a timeout", err)
 	}
@@ -172,22 +172,22 @@ func TestSendTestRefusals(t *testing.T) {
 	id := r.channel(t, 1, account.ChannelWebhook, hook.URL, "s3cret-s3cret-s3cret")
 
 	// Another team's channel is not found.
-	if err := r.d.SendTest(context.Background(), 2, id); !errors.Is(err, ErrNoChannel) {
+	if err := r.d.SendTest(context.Background(), 2, id, account.Pro); !errors.Is(err, ErrNoChannel) {
 		t.Fatalf("other team: %v", err)
 	}
 
-	if err := r.d.SendTest(context.Background(), 1, id); err != nil {
+	if err := r.d.SendTest(context.Background(), 1, id, account.Pro); err != nil {
 		t.Fatal(err)
 	}
 
 	// One a minute.
-	if err := r.d.SendTest(context.Background(), 1, id); !errors.Is(err, ErrTestTooSoon) || hook.hits() != 1 {
+	if err := r.d.SendTest(context.Background(), 1, id, account.Pro); !errors.Is(err, ErrTestTooSoon) || hook.hits() != 1 {
 		t.Fatalf("second test: %v, %d calls", err, hook.hits())
 	}
 
 	r.d.o.Now = func() time.Time { return t0.Add(time.Minute) }
 
-	if err := r.d.SendTest(context.Background(), 1, id); err != nil || hook.hits() != 2 {
+	if err := r.d.SendTest(context.Background(), 1, id, account.Pro); err != nil || hook.hits() != 2 {
 		t.Fatalf("a minute later: %v, %d calls", err, hook.hits())
 	}
 }
@@ -198,7 +198,7 @@ func TestSendTestEmail(t *testing.T) {
 	r.team(1, "free")
 	id := r.channel(t, 1, account.ChannelEmail, "ada@example.com", "")
 
-	if err := r.d.SendTest(context.Background(), 1, id); err != nil || r.mail.count() != 1 {
+	if err := r.d.SendTest(context.Background(), 1, id, account.Pro); err != nil || r.mail.count() != 1 {
 		t.Fatalf("SendTest = %v, %d emails", err, r.mail.count())
 	}
 
@@ -206,6 +206,33 @@ func TestSendTestEmail(t *testing.T) {
 	if m.To != "ada@example.com" || !strings.Contains(m.Subject, "Test alert") || m.HTML == "" ||
 		!strings.Contains(m.Text, "https://health.example/app/channels") {
 		t.Fatalf("email = %+v", m)
+	}
+}
+
+// Real email alerts of a Free team wait for the daily mail: its test says so.
+// A webhook's go out as they happen on every plan.
+func TestATestEmailSaysWhenRealAlertsCome(t *testing.T) {
+	for _, tc := range []struct {
+		kind  string
+		plan  account.Plan
+		daily bool
+	}{{account.ChannelEmail, account.Free, true}, {account.ChannelEmail, account.Pro, false}, {account.ChannelSlack, account.Free, false}} {
+		m, err := testMessage("https://health.example", t0, tc.kind == account.ChannelEmail && !account.InstantEmail(tc.plan))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if strings.Contains(m.Text, "once a day") != tc.daily || strings.Contains(m.Text, "the same way") == tc.daily {
+			t.Errorf("%s, %v: %q", tc.kind, tc.plan, m.Text)
+		}
+	}
+
+	r := newRig(t)
+	r.team(1, "free")
+	id := r.channel(t, 1, account.ChannelEmail, "ada@example.com", "")
+
+	if err := r.d.SendTest(context.Background(), 1, id, account.Free); err != nil || !strings.Contains(r.mail.sent[0].Text, "come once a day, in one mail") {
+		t.Errorf("SendTest = %v: %+v", err, r.mail.sent)
 	}
 }
 

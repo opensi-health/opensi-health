@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"gofr.dev/pkg/gofr"
+	gofrHTTP "gofr.dev/pkg/gofr/http"
 
 	opensi "github.com/opensi-health/opensi-health"
 	"github.com/opensi-health/opensi-health/internal/account"
@@ -91,6 +92,7 @@ type settings struct {
 	simIncident, simCause            string
 	ingestSecret, mainURL            string
 	ipHeader                         string
+	ipHops                           int // CLIENT_IP_HOPS; 0 is unset
 	getenv                           func(string) string
 }
 
@@ -112,7 +114,11 @@ func read(app *gofr.App) settings {
 		configDir: c.Get("CONFIG_DIR"), workers: num("PROBE_WORKERS", 32), retention: num("RETENTION_DAYS", 14),
 		simulate: c.Get("SIMULATE") == "true" || c.Get("MODE") == "dev", simIncident: c.Get("SIMULATE_INCIDENT"), simCause: c.Get("SIMULATE_CAUSE"),
 		ingestSecret: c.Get("INGEST_SECRET"), mainURL: strings.TrimRight(c.Get("MAIN_URL"), "/"),
-		ipHeader: c.Get("CLIENT_IP_HEADER"), getenv: c.Get,
+		ipHeader: c.Get("CLIENT_IP_HEADER"), ipHops: num("CLIENT_IP_HOPS", 0), getenv: c.Get,
+	}
+
+	if v := c.Get("CLIENT_IP_HOPS"); v != "" && s.ipHops == 0 {
+		app.Logger().Errorf("CLIENT_IP_HOPS is not a whole number from 1 up: it is read as 1")
 	}
 
 	for _, r := range strings.Split(c.Get("SIMULATE_REGIONS"), ",") {
@@ -223,17 +229,24 @@ func harden(app *gofr.App, s settings, site *web.Web, proxied *analytics.Tracker
 		ingest, assets = proxied.Host, proxied.AssetHost()
 	}
 
-	// The www redirect is outermost, so its answer carries nothing else.
+	app.UseMiddleware(chain(s, site.CSP, app.Config.GetOrDefault("HTTP_PORT", "8000"), ingest, assets, app.Logger().Errorf)...)
+}
+
+// chain is that middleware, outermost first.
+func chain(s settings, policy func(embed bool) string, port string, ingest, assets string, errorf func(string, ...any)) []gofrHTTP.Middleware {
+	// httpx.ForLog is outermost: the request log is written from what it
+	// leaves, whichever middleware answers. The www redirect comes next, so
+	// its answer carries nothing else.
 	// Compression comes next: everything below it writes plain bytes. The
 	// HEAD middleware answers from a loopback GET, so it sits inside the
 	// headers it must not duplicate. The analytics proxy sits before the
 	// middleware that reads a request body: an event post is forwarded as it
 	// arrived.
-	app.UseMiddleware(canonicalHost(s.baseURL), httpx.Compress(), securityHeaders(s.baseURL, site.CSP),
-		headAsGet(app.Config.GetOrDefault("HTTP_PORT", "8000")),
+	return []gofrHTTP.Middleware{httpx.ForLog(), canonicalHost(s.baseURL), httpx.Compress(), securityHeaders(s.baseURL, policy),
+		headAsGet(port),
 		analytics.Proxy(analyticsPath, ingest, assets), httpx.Middleware(httpx.Options{
-			IPHeader: s.ipHeader, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath},
-		}))
+			IPHeader: s.ipHeader, IPHops: s.ipHops, Errorf: errorf, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath},
+		})}
 }
 
 // warm splits the stored results of the last day into what is recent, which
@@ -402,7 +415,7 @@ func serve() {
 			writer.AddIncident(ev)
 
 			// Something noted on an incident is saved and alerts nobody.
-			if ev.Kind != incident.Noted {
+			if !ev.Silent() {
 				acct.onIncident(root, ev)
 			}
 		},
@@ -419,6 +432,8 @@ func serve() {
 			writer.Add(r)
 		},
 	})
+
+	writer.Unread = eng
 
 	// A snapshot exists from the first request on, even before the database
 	// has been read.
@@ -627,7 +642,7 @@ func serve() {
 	// returns; what is left is taken up after the next start.
 	mailStop, _ := signal.NotifyContext(root, os.Interrupt, syscall.SIGTERM)
 
-	app.AddCronJob("* * * * *", "mail", func(ctx *gofr.Context) { acct.mail(ctx, mailStop.Done()) })
+	app.AddCronJob("* * * * *", "mail", whenBooted(&booted, func(ctx *gofr.Context) { acct.mail(ctx, mailStop.Done()) }))
 
 	// A free team's email alerts go out once a day, in one email per
 	// address, at 07:31 UTC.
@@ -690,6 +705,10 @@ func serve() {
 
 		if err := st.PruneRollups(ctx, t); err != nil {
 			ctx.Logger.Errorf("prune rollups: %v", err)
+		}
+
+		if err := st.PruneUnread(ctx, t); err != nil {
+			ctx.Logger.Errorf("prune the record of gaps: %v", err)
 		}
 
 		// Page counts are kept as long as single check results are.
@@ -812,12 +831,56 @@ func boot(ctx *gofr.Context, s settings, st *store.Store, holder *config.Holder,
 		ctx.Logger.Errorf("load reports: %v", err)
 	}
 
+	// After the history and the ring buffers: without them all would look
+	// like a gap.
+	if err := loadUnread(ctx, st, eng, now); err != nil {
+		return fmt.Errorf("load the record of gaps: %w", err)
+	}
+
 	acct.boot(ctx, now)
 	eng.Build(now)
 
 	ctx.Logger.Infof("opensi ready: %d services, %d monitors, profile %s, region %s, %d rollups, %d incidents, %d recent probes",
 		len(b.Catalog.Services), len(b.Catalog.Monitors), b.Cost.Cost.Profile, s.region, n, len(incs), len(recent))
 	ctx.Logger.Infof("provider keys set: %s", keysSet(b.Catalog, s.getenv))
+
+	return nil
+}
+
+// loadUnread reads the record of the time without a reading. The history in
+// memory reaches a day back, so minute rollups are read for what is older:
+// once, when the record starts, the few days they are kept, and after a stop
+// of more than a day.
+func loadUnread(ctx context.Context, st *store.Store, eng *engine.Engine, now time.Time) error {
+	record, err := st.LoadUnread(ctx, now.Add(-engine.UnreadKept))
+	if err != nil {
+		return err
+	}
+
+	var from time.Time
+
+	if record.Since.IsZero() {
+		from = now.Add(-3 * 24 * time.Hour)
+	} else {
+		last, err := st.LastMinute(ctx)
+		if err != nil {
+			return err
+		}
+
+		if !last.IsZero() && now.Sub(last) > engine.GapSpan-time.Hour {
+			from = last
+		}
+	}
+
+	var minutes []engine.Reading
+
+	if !from.IsZero() {
+		if minutes, err = st.Minutes(ctx, from); err != nil {
+			return err
+		}
+	}
+
+	eng.LoadUnread(record, minutes, from, now)
 
 	return nil
 }
@@ -835,6 +898,10 @@ func restoredState(open map[string]probe.OfficialState, s *catalog.Service, m *c
 		if s != nil && s.Official != nil && official.MayBeLongRunning(s.Official.Format, o.IncidentStarted, now) {
 			state = probe.OfficialState{State: probe.OfficialUnknown}
 		}
+	}
+
+	if s != nil && s.Official != nil && s.Official.NoEnds {
+		state = probe.OfficialState{State: probe.OfficialUnknown}
 	}
 
 	state.Restored = true

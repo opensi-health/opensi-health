@@ -46,7 +46,7 @@ func TestI80AVendorsMinorIncidentIsListedNotRanked(t *testing.T) {
 		}
 	}
 
-	if row.Incidents != 0 || row.Downtime != 0 || row.WorstDay != "" || row.Minor != 1 || rep.Incidents != 0 {
+	if row.Incidents != 0 || row.Downtime != 0 || row.WorstDay != "" || row.Minor != 1 || rep.Incidents != 0 || rep.MinorTotal() != 1 {
 		t.Errorf("row %+v, report counts %d", row, rep.Incidents)
 	}
 

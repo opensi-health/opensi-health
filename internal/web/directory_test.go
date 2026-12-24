@@ -1,17 +1,21 @@
 package web
 
 import (
+	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/status"
 )
 
-// The whole directory is one section per category: a few tiles of each and a
-// link to the rest. It stays a page of bounded length however many services
-// the catalog has.
+// The whole directory is one section per category with every service of it, so
+// that the filter finds each one with no request. A long section is folded to
+// its first eight by a checkbox and the stylesheet, with no script.
 func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
@@ -23,7 +27,7 @@ func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
 
 	body := do(t, w.tools, in{}).body
 	live := section(body, `id="live"`)
-	more := 0
+	folded := 0
 
 	for _, c := range catalog.Categories {
 		n := inCat[c]
@@ -43,28 +47,38 @@ func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
 			continue
 		}
 
-		if got, want := strings.Count(group, `class="service-row`), min(n, groupShown); got != want {
-			t.Errorf("%s shows %d tiles, want %d", c, got, want)
+		if got := strings.Count(group, `class="row svc"`); got != n {
+			t.Errorf("%s shows %d rows, want all %d", c, got, n)
 		}
 
-		link := `href="/tools/` + string(c) + `"`
-		if n > groupShown {
-			more++
+		// The rest of a long one is one press away, and the press says how
+		// many there are.
+		if !strings.Contains(group, `<input type="checkbox" id="all-`+string(c)+`">Show all `+strconv.Itoa(n)+"<") {
+			t.Errorf("%s has no way to show all %d", c, n)
+		}
 
-			if !strings.Contains(group, link) || !strings.Contains(group, "See all "+strconv.Itoa(n)+" ") {
-				t.Errorf("%s has %d services and no link to all of them", c, n)
-			}
-		} else if strings.Contains(group, "See all") {
-			t.Errorf("%s shows every service and still links to see all", c)
+		if !strings.Contains(body, `href="/tools/`+string(c)+`"`) {
+			t.Errorf("%s has no link to its own page", c)
+		}
+
+		if n > 8 {
+			folded++
 		}
 	}
 
-	if more == 0 {
-		t.Fatal("no category is longer than a section shows: the test proves nothing")
+	if folded == 0 {
+		t.Fatal("no category is longer than a section shows at first: the test proves nothing")
 	}
 
-	if got := strings.Count(live, `class="service-row`); got >= len(listed(s)) {
-		t.Errorf("the directory shows %d tiles of %d: every one, not a few of each", got, len(listed(s)))
+	css, err := os.ReadFile("../../web/static/look.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, rule := range []string{".group:has(.view > :nth-child(9)) .all { display: inline-flex;", ".dir:not(.hit) .group:not(:has(.all :checked)) .view > li:nth-child(n+9) { display: none; }"} {
+		if !strings.Contains(string(css), rule) {
+			t.Errorf("the stylesheet does not fold a long section: no %q", rule)
+		}
 	}
 }
 
@@ -108,7 +122,7 @@ func TestACategoryIsCutIntoPages(t *testing.T) {
 		live := section(res.body, `id="live"`)
 		want := min(perPage, inCat[long]-(page-1)*perPage)
 
-		if got := strings.Count(live, `class="service-row`); got != want {
+		if got := strings.Count(live, `class="row svc"`); got != want {
 			t.Errorf("page %d has %d tiles, want %d", page, got, want)
 		}
 
@@ -123,6 +137,12 @@ func TestACategoryIsCutIntoPages(t *testing.T) {
 		canonical := `<link rel="canonical" href="` + w.BaseURL + pageURL(path, page) + `"`
 		if !strings.Contains(res.body, canonical) {
 			t.Errorf("page %d is not its own canonical address", page)
+		}
+
+		// "And more" is said only of a page with more than the three it names.
+		head, _, _ := strings.Cut(res.body, "</head>")
+		if page > 1 && strings.Contains(head, " and more.") != (want > 3) {
+			t.Errorf("page %d holds %d services, and its description is wrong on whether there are more", page, want)
 		}
 
 		if hasPrev := strings.Contains(res.body, `rel="prev"`); hasPrev != (page > 1) {
@@ -164,29 +184,25 @@ func TestACategoryIsCutIntoPages(t *testing.T) {
 }
 
 // The board on the home page shows at most downMax services with a problem
-// however many have one, says how many in all, and offers each category.
+// however many have one, and says how many in all.
 func TestTheHomeBoardStaysShortOnABadDay(t *testing.T) {
-	w, now := site(t)
-	s := w.Engine.Snapshot().Public()
-
-	b := boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} })
-	if len(b.Cats) < 3 {
-		t.Fatalf("the board offers %d categories", len(b.Cats))
+	s := &engine.Snapshot{}
+	for i := range 30 {
+		s.Services = append(s.Services, numbered(uint32(i+1), fmt.Sprintf("s%d", i), status.Degraded))
 	}
 
-	for _, c := range b.Cats {
-		if !strings.HasPrefix(c.URL, "/tools/") || !strings.Contains(c.Label, " · ") {
-			t.Errorf("category link %+v", c)
-		}
+	b := boardFor(s, time.Now(), func(uint32) engine.InterestCount { return engine.InterestCount{} })
+	if len(b.Down) != downMax || b.DownAll != 30 || b.DownMore() != 30-downMax {
+		t.Errorf("30 down: %d shown, %d counted, %d more", len(b.Down), b.DownAll, b.DownMore())
 	}
 
 	big := homeBoard{All: 90, DownAll: 30}
 	for range downMax {
-		big.Down = append(big.Down, tile{})
+		big.Down = append(big.Down, downRow{})
 	}
 
-	if big.DownMore() != 30-downMax || !strings.HasPrefix(big.DownLine(), "30 of 90 providers have") {
-		t.Errorf("a bad day reads %q, %d more", big.DownLine(), big.DownMore())
+	if big.DownMore() != 30-downMax || big.DownAll != 30 {
+		t.Errorf("a bad day has %d down, %d more", big.DownAll, big.DownMore())
 	}
 }
 
@@ -251,5 +267,56 @@ func TestAnOldIncidentLinkFindsItsService(t *testing.T) {
 		if res := get(strconv.FormatUint(inc.ID, 10)); res.code != 200 || res.ex.ResponseHeader("Location") != "" {
 			t.Errorf("incident %d answers %d to %q", inc.ID, res.code, res.ex.ResponseHeader("Location"))
 		}
+	}
+}
+
+// The number over the list is the number of rows under it, a service with no
+// status source is in neither, and "Is it down?" counts its own links. The
+// page ends: the list, the suggest box, the folded checks, and no more.
+func TestTheEndOfTheDirectory(t *testing.T) {
+	w, _ := site(t)
+	body := do(t, w.tools, in{}).body
+
+	rows := strings.Count(section(body, `id="live"`), `class="row svc"`)
+	if rows == 0 || !strings.Contains(body, `<p class="small" id="count" role="status">`+strconv.Itoa(rows)+" services</p>") {
+		t.Errorf("the count over the list is not the %d rows listed", rows)
+	}
+
+	_, checks, ok := strings.Cut(body, `<details id="down-checks" class="folded">`)
+	checks, rest, closed := strings.Cut(checks, "</details>")
+
+	if !ok || !closed {
+		t.Fatal("/tools has no folded Is it down?")
+	}
+
+	links := strings.Count(checks, "<a href=")
+	if links == 0 || !strings.Contains(checks, `<summary><h2 class="h3">Is it down?</h2>`) || strings.Contains(checks, "quick checks") {
+		t.Errorf("Is it down? has %d links, or counts them", links)
+	}
+
+	// Nothing follows it but the ends of the boxes it is in.
+	rest, _, _ = strings.Cut(rest, "</main>")
+	if left := strings.TrimSpace(strings.ReplaceAll(rest, "</div>", "")); left != "" {
+		t.Errorf("something follows the quick checks: %q", left)
+	}
+
+	// The suggest box is under the list, in the list's own column.
+	_, column, _ := strings.Cut(body, `<nav class="side"`)
+	at := strings.Index(column, `<section id="suggest"`)
+
+	if at < 0 || at < strings.Index(column, `id="live"`) || at > strings.Index(column, `id="down-checks"`) {
+		t.Fatal("the suggest box is not between the list and the quick checks")
+	}
+
+	if d := strings.Count(column[:at], "<div") - strings.Count(column[:at], "</div>"); d != 1 {
+		t.Errorf("the suggest box is %d boxes deep in the list's column, want 1", d)
+	}
+
+	mustHave(t, "suggest", column[at:], `action="/suggest"`, `name="name"`, `name="url"`)
+
+	// A search that names a service with no source does not change the count.
+	searched := do(t, w.tools, in{query: map[string]string{"q": "midjourney"}}).body
+	if got := strings.Count(section(searched, `id="live"`), `class="row svc"`); got != rows || !strings.Contains(searched, ">"+strconv.Itoa(rows)+" services</p>") {
+		t.Errorf("a search: %d rows listed, the list has %d", got, rows)
 	}
 }

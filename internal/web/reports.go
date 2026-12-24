@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,13 +27,17 @@ import (
 
 // ReportRow is one service in a monthly reliability report.
 type ReportRow struct {
-	Slug      string           `json:"slug"`
-	Name      string           `json:"name"`
-	Category  catalog.Category `json:"category"`
-	Uptime    float64          `json:"uptime"`
-	Days      int              `json:"days"` // days with data
-	Incidents int              `json:"incidents"`
-	Downtime  time.Duration    `json:"downtime_ns"`
+	Slug     string           `json:"slug"`
+	Name     string           `json:"name"`
+	Category catalog.Category `json:"category"`
+	Kind     string           `json:"-"` // the word for what it is
+	Uptime   float64          `json:"uptime"`
+	Days     int              `json:"days"` // days with data
+	// Few says the month holds fewer checks of ours than a figure needs
+	// (engine.MinFigureCalls): the row then shows none.
+	Few       bool          `json:"few,omitempty"`
+	Incidents int           `json:"incidents"`
+	Downtime  time.Duration `json:"downtime_ns"`
 	// WorstDay is the day of the month that went worst, as "11 Dec", and
 	// WorstWhat says why: "2 h 54 min in incident" or "3 failed checks"
 	// (worstOf). A report stored before WorstWhat named the day with the
@@ -70,6 +75,12 @@ type ReportRow struct {
 	// "Long-running regional event since 1 Mar 2026". It is no incident of
 	// the row.
 	LongRunning string `json:"long_running,omitempty"`
+	// Earlier notes the incidents that began before the month and were open
+	// in it: "1 older incident, open since 10 Nov 2026, not counted here".
+	// Each counts in the month it began.
+	Earlier string `json:"earlier,omitempty"`
+	// Unread is how long in the month we had no reading of the service.
+	Unread time.Duration `json:"unread_ns,omitempty"`
 }
 
 // WatchedFrom is the row's note of a first reading later than the report's
@@ -90,6 +101,16 @@ func (r ReportRow) MinorNote() string {
 	}
 
 	return Count(r.Minor, "minor incident", "minor incidents") + ", not counted"
+}
+
+// MinorTotal is how many incidents the figures leave out as minor.
+func (r *Report) MinorTotal() int {
+	n := 0
+	for _, row := range r.Rows {
+		n += row.Minor
+	}
+
+	return n
 }
 
 // AnyMinor reports whether a row has incidents the figures leave out.
@@ -123,6 +144,66 @@ type Report struct {
 	// time in incident, or the most failed checks. A report stored before
 	// it named the day with the lowest uptime.
 	WorstByTrouble bool `json:"worst_by_trouble,omitempty"`
+	// Unread is how long in the month we had no reading of any service.
+	// UnreadSince is the day the record of this starts, as YYYY-MM-DD, when
+	// that is after the month began: nothing is known of earlier gaps.
+	Unread      time.Duration `json:"unread_ns,omitempty"`
+	UnreadSince string        `json:"unread_since,omitempty"`
+}
+
+// unreadSince is the sentence on where the record starts, or "".
+func unreadSince(day string) string {
+	at, err := time.Parse("2006-01-02", day)
+	if err != nil {
+		return ""
+	}
+
+	return " Our record of missed readings starts on " + at.Format("2 Jan") + "."
+}
+
+// UnreadNote is what the report says of the time we read nothing, or "" when
+// the record holds none.
+func (r *Report) UnreadNote() string {
+	var note string
+
+	if r.Unread >= time.Minute {
+		note = r.inMonth("no readings of any service", r.Unread) + " An incident in that time may be missing."
+	} else if !slices.ContainsFunc(r.Rows, func(row ReportRow) bool { return r.UnreadRow(row) != "" }) {
+		return ""
+	} else {
+		note = "For some services we had no readings for a part of the month; their rows say how long."
+	}
+
+	return note + unreadSince(r.UnreadSince)
+}
+
+// UnreadRow is the row's note of time without a reading beyond what the
+// report's own note says of every service, or "".
+func (r *Report) UnreadRow(row ReportRow) string {
+	if row.Unread-r.Unread < 10*time.Minute {
+		return ""
+	}
+
+	return "No readings for " + incident.Human(row.Unread)
+}
+
+// UnreadNoteOf is what the row's own monthly page says, or "".
+func (r *Report) UnreadNoteOf(row ReportRow, name string) string {
+	if row.Unread < time.Minute {
+		return ""
+	}
+
+	return r.inMonth("no readings of "+name, row.Unread) + unreadSince(r.UnreadSince)
+}
+
+// inMonth is "We had no readings of X for 8 h in September 2026.", or "So far
+// in September 2026 we had …" while the month runs.
+func (r *Report) inMonth(what string, d time.Duration) string {
+	if !r.Complete {
+		return "So far in " + r.Label() + " we had " + what + " for " + incident.Human(d) + "."
+	}
+
+	return "We had " + what + " for " + incident.Human(d) + " in " + r.Label() + "."
 }
 
 // Label is the month as a heading: "September 2026".
@@ -233,10 +314,13 @@ func fromTo(from, to time.Time) string {
 	return "from " + from.UTC().Format("2 Jan 2006") + " to " + to.UTC().Format("2 Jan 2006")
 }
 
-// longNote is the row's note of the long-running regional event that was open
-// in the month while we watched: the one that began first.
+// longNote is the row's note of the long-running regional events that were
+// open in the month while we watched: how many, where there is more than one,
+// and when the first of them began.
 func longNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) string {
 	var event *incident.Incident
+
+	n := 0
 
 	for _, inc := range s.LongRunning {
 		if inc.ServiceID != v.Def.ID || !inc.StartedAt.Before(end) || (!inc.Open() && inc.ResolvedAt.Before(start)) {
@@ -244,6 +328,7 @@ func longNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) strin
 		}
 
 		event = earlierBegun(event, inc)
+		n++
 	}
 
 	if event == nil {
@@ -255,11 +340,59 @@ func longNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) strin
 		at = event.StartedAt
 	}
 
-	if endedBy(event, end) {
-		return "Long-running regional event " + fromTo(at, event.ResolvedAt)
+	what := "Long-running regional event "
+	if n > 1 {
+		what = fmt.Sprintf("%d long-running regional events, the first ", n)
 	}
 
-	return "Long-running regional event since " + at.UTC().Format("2 Jan 2006")
+	if endedBy(event, end) {
+		return what + fromTo(at, event.ResolvedAt)
+	}
+
+	return what + "since " + at.UTC().Format("2 Jan 2006")
+}
+
+// earlierNote is the row's note of the incidents that began before the month
+// and were open in it: how many, and from when the first of them.
+func earlierNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) string {
+	var first *incident.Incident
+
+	n := 0
+
+	for _, inc := range s.Incidents {
+		if inc.ServiceID != v.Def.ID || !inc.CountStart().Before(start) || (!inc.Open() && !inc.ResolvedAt.After(start)) {
+			continue
+		}
+
+		if n++; first == nil || inc.CountStart().Before(first.CountStart()) {
+			first = inc
+		}
+	}
+
+	if n == 0 {
+		return ""
+	}
+
+	note := Count(n, "older incident", "older incidents")
+	if n > 1 {
+		note += ", the first"
+	}
+
+	at := first.CountStart()
+	if endedBy(first, end) {
+		return note + " " + fromTo(at, first.ResolvedAt) + ", not counted here"
+	}
+
+	return note + " open since " + at.UTC().Format("2 Jan 2006") + ", not counted here"
+}
+
+// FewCalls is the row's note of why a service we call shows no uptime, or "".
+func (r ReportRow) FewCalls() string {
+	if !r.Called || r.HasUptime() {
+		return ""
+	}
+
+	return "Too few calls for an uptime figure"
 }
 
 // Quiet is the rows with no incident in the month. A phone folds them.
@@ -285,33 +418,29 @@ func worstOf(v *engine.Service, incs []*incident.Incident, ours bool, start, end
 	if len(incs) > 0 {
 		in := map[time.Time]time.Duration{}
 
+		var spans []incident.Period
+
 		for _, inc := range incs {
-			from, to := inc.StartedAt.UTC(), inc.ResolvedAt.UTC()
-			if inc.Open() {
-				to = now.UTC()
+			// An incident is a candidate on the day it started, even when it
+			// lasted under a minute.
+			in[inc.CountStart().UTC().Truncate(24*time.Hour)] += 0
+
+			spans = append(spans, inc.CountedSpans(now)...)
+		}
+
+		for _, p := range spans {
+			from, to := p.From.UTC(), p.To.UTC()
+			if from.Before(start) {
+				from = start
 			}
 
 			if to.After(end) {
 				to = end
 			}
 
-			// An incident is a candidate on the day it started, even when it
-			// lasted under a minute.
-			in[from.Truncate(24*time.Hour)] += 0
-
 			for d := from.Truncate(24 * time.Hour); d.Before(to); d = d.Add(24 * time.Hour) {
-				a, b := from, to
-				if a.Before(d) {
-					a = d
-				}
-
-				if next := d.Add(24 * time.Hour); b.After(next) {
-					b = next
-				}
-
-				if b.After(a) {
-					in[d] += b.Sub(a)
-				}
+				// Time two incidents share is one time.
+				in[d] = incident.Covered(spans, latest(d, start), earliest(d.Add(24*time.Hour), end))
 			}
 		}
 
@@ -391,7 +520,9 @@ func (r ReportRow) AlsoChecked() bool {
 
 // HasUptime reports whether the row carries an uptime figure of ours: days of
 // model calls, not of checks that the API server answers.
-func (r ReportRow) HasUptime() bool { return r.Days > 0 && !r.Reach && r.Source != "Our checks" }
+func (r ReportRow) HasUptime() bool {
+	return r.Days > 0 && !r.Few && !r.Reach && r.Source != "Our checks"
+}
 
 // Measured is how many rows are measured by us: our model calls ran for
 // them in the month, whether or not they are frequent enough to be an uptime
@@ -455,9 +586,16 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 
 	end := start.AddDate(0, 1, 0)
 	rep := &Report{Month: month, Generated: now.UTC(), Complete: !now.Before(end), Sample: s.Sample, WorstByTrouble: true}
+	rep.Unread = incident.Covered(s.Unread, start, end)
 
-	days := func(v *engine.Service) (n int, mean float64) {
+	if s.UnreadSince.After(start) && s.UnreadSince.Before(end) {
+		rep.UnreadSince = s.UnreadSince.UTC().Format("2006-01-02")
+	}
+
+	days := func(v *engine.Service) (n int, mean float64, few bool) {
 		sum := 0.0
+
+		var measured []engine.Day
 
 		for _, d := range v.Days {
 			// Only a day we measured has an uptime: see engine.Day.Measured.
@@ -467,13 +605,14 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 
 			n++
 			sum += d.Uptime
+			measured = append(measured, d)
 		}
 
 		if n == 0 {
-			return 0, 0
+			return 0, 0, false
 		}
 
-		return n, sum / float64(n)
+		return n, sum / float64(n), engine.TooFewCalls(measured)
 	}
 
 	var (
@@ -514,7 +653,7 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 		}
 
-		row := ReportRow{Slug: v.Def.Slug, Name: v.Def.FullName(), Category: v.Def.Category, Source: "Official status page"}
+		row := ReportRow{Slug: v.Def.Slug, Name: v.Def.FullName(), Category: v.Def.Category, Kind: v.Def.KindLabel(), Source: "Official status page"}
 
 		for _, d := range v.Days {
 			if d.Calls && !d.Date.Before(start) && d.Date.Before(end) {
@@ -524,8 +663,8 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 		}
 
-		if n, mean := days(v); n > 0 {
-			row.Days, row.Uptime = n, mean
+		if n, mean, few := days(v); n > 0 {
+			row.Days, row.Uptime, row.Few = n, mean, few
 
 			// The engine knows what the days are made of (reachOnly).
 			switch {
@@ -540,19 +679,25 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 		}
 
-		// A service has one incident at a time, so its incidents never
-		// overlap and each is counted whole.
+		// Two incidents of a service may run side by side: each is counted,
+		// and the time they share once.
+		var spans []incident.Period
+
 		var (
 			counted []*incident.Incident
 			open    *incident.Incident // the already open one that began first
 		)
 
 		for _, inc := range s.Incidents {
-			if inc.ServiceID != v.Def.ID || inc.StartedAt.Before(start) || !inc.StartedAt.Before(end) {
+			if at := inc.CountStart(); inc.ServiceID != v.Def.ID || at.Before(start) || !at.Before(end) {
 				continue
 			}
 
-			first(inc.StartedAt)
+			// The provider may date it from before we read its page: the
+			// report has data from our own reading.
+			if inc.StartedAt.Before(end) {
+				first(inc.StartedAt)
+			}
 
 			if inc.Minor() {
 				row.Minor++
@@ -569,7 +714,8 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 
 			counted = append(counted, inc)
-			row.Downtime += inc.Duration(now)
+			spans = append(spans, inc.CountedSpans(now)...)
+			row.Downtime = incident.CoveredAll(spans)
 
 			if m := LeadMinutes(inc); m > 0 {
 				leads = append(leads, m)
@@ -578,6 +724,8 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 
 		row.OpenSince = reportOpenSince(open, end)
 		row.LongRunning = longNote(s, v, start, end)
+		row.Earlier = earlierNote(s, v, start, end)
+		row.Unread = incident.Covered(v.Unread, start, end)
 
 		ours := row.Source == "Our calls" || row.Source == "Our checks"
 		row.WorstDay, row.WorstWhat = worstOf(v, counted, ours, start, end, now)
@@ -826,12 +974,17 @@ func (w *Web) report(ctx *gofr.Context) (any, error) {
 
 		rep := w.Reports.Get(p.S, month, p.Now)
 		if rep == nil {
-			return "", nil, httpx.NotFound("There is no report for that month.")
+			msg := "There is no report for that month."
+			if months := w.Reports.Months(p.S, p.Now); len(months) > 0 {
+				msg = "There is no report for that month. The latest one is " + (&Report{Month: months[0]}).Label() + "."
+			}
+
+			return "", nil, httpx.NotFound(msg)
 		}
 
 		p.Title = titled("Reliability report, " + rep.Label())
-		p.Desc = fmt.Sprintf("Reliability of %s in %s, %d %s, and how often we saw them before the official status page.",
-			Count(len(rep.Rows), "Super Intelligence (AI) provider", "Super Intelligence (AI) providers"), rep.Label(), rep.Incidents, plural(rep.Incidents, "incident", "incidents"))
+		p.Desc = fmt.Sprintf("Reliability of %s in %s: %d %s, how long each service was in trouble and its worst day.",
+			Count(len(rep.Rows), "Super Intelligence (AI) service", "Super Intelligence (AI) services"), rep.Label(), rep.Incidents, plural(rep.Incidents, "incident", "incidents"))
 		p.Nav = "reports"
 		p.crumbs(Crumb{"Reports", p.ReportsHref}, Crumb{rep.Label(), ""})
 		p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
@@ -1120,6 +1273,14 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 	data["Attention"] = attention
 	p.D = data
 
+	if section == "admin-config" {
+		ex := httpx.From(ctx)
+		data["Addresses"], data["AddressUsed"], data["AddressAmiss"] = ex.AddressReadings(), ex.IP, ex.AddressAmiss()
+		// The page shows the operator's own address, so nothing that could
+		// record the page is loaded.
+		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+	}
+
 	return w.private(ctx, "admin", p)
 }
 
@@ -1145,4 +1306,20 @@ func (w *Web) adminReload(ctx *gofr.Context) (any, error) {
 	w.Engine.Invalidate()
 
 	return response.Redirect{URL: "/admin/config?reloaded=ok"}, nil
+}
+
+func latest(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+
+	return b
+}
+
+func earliest(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+
+	return b
 }

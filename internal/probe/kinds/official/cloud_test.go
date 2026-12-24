@@ -139,7 +139,7 @@ func TestAWSStateGoesByHowManyRegionsAreDisrupted(t *testing.T) {
 
 func TestAWSTitleNamesTheServiceAndRegion(t *testing.T) {
 	st, err := parse("awshealth", awsList(awsEventJSON(0, "UAE", "3", "3")), "", now)
-	want := "Amazon EC2 in UAE: Increased Error Rates"
+	want := "Amazon EC2 in UAE: Region Availability"
 
 	if err != nil || st.State != probe.OfficialDegraded || st.IncidentTitle != want || st.Description != want ||
 		!st.IncidentStarted.Equal(now.Add(-time.Hour)) {
@@ -147,12 +147,12 @@ func TestAWSTitleNamesTheServiceAndRegion(t *testing.T) {
 	}
 
 	st, err = parse("awshealth", awsList(awsEventJSON(1, "UAE", "3", "3"), awsEventJSON(2, "Bahrain", "3", "3")), "", now)
-	if err != nil || st.IncidentTitle != "Amazon EC2 in Bahrain: Increased Error Rates (and 1 more event)" {
+	if err != nil || st.IncidentTitle != "Amazon EC2 in Bahrain: Region Availability (and 1 more event)" {
 		t.Errorf("two events read %+v, %v", st, err)
 	}
 
 	st, err = parse("awshealth", awsList(awsRegions(3, "3")...), "", now)
-	if err != nil || st.IncidentTitle != "Amazon EC2 in Region 2: Increased Error Rates (and 2 more events)" {
+	if err != nil || st.IncidentTitle != "Amazon EC2 in Region 2: Region Availability (and 2 more events)" {
 		t.Errorf("three events read %+v, %v", st, err)
 	}
 }

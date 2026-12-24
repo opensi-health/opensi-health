@@ -15,6 +15,10 @@ Open a pull request with:
 - one line that says how you checked the entry (`opensi` run locally, or the
   test suite)
 
+To suggest a company without writing an entry, add a line to
+`data/finder/names.csv`; the weekly finder looks for its status page. A company
+that is in `data/finder/declined.csv` is not looked up.
+
 You can also ask for a service on the site: <https://opensi.health/tools>.
 
 You can also ask for one with the **Provider request** issue form. Issues
@@ -41,8 +45,8 @@ moves them through Triage, Next, In progress and Done.
 3. Run the checks below.
 
 ```sh
-gofmt -l internal cmd smoke migrations itest   # prints nothing
-go vet ./...
+gofmt -l .   # prints nothing
+make lint    # go vet and staticcheck
 go test ./... -count=1
 ```
 

@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -113,8 +114,13 @@ func (w *Web) embed(ctx *gofr.Context) (any, error) {
 		p := w.page("", "", "/embed/"+slug)
 
 		v := p.S.Service(slug)
+		if v == nil {
+			return "", nil, httpx.NotFound("We don’t track a service called “" + slug + "”.")
+		}
+
+		// It waits for its first reading: what other sites embed is not there.
 		if !present(v) {
-			return "", nil, httpx.NotFound("unknown service")
+			return "", nil, httpx.NotFound("We have no reading of " + theName(v.Def.Name) + " yet.")
 		}
 
 		p.Title = v.Def.Name + " status"
@@ -161,6 +167,15 @@ func disc(img draw.Image, cx, cy, r int, c color.RGBA) {
 				img.Set(cx+x, cy+y, c)
 			}
 		}
+	}
+}
+
+// shareMark draws the logo's mark, 30x26 with its top left corner at x, y: four
+// equal bars, the third one lower. One colour, never the colour of a status.
+func shareMark(img draw.Image, x, y int, c color.RGBA) {
+	for i, drop := range []int{0, 0, 8, 0} {
+		bar := image.Rect(0, 0, 6, 18).Add(image.Pt(x+8*i, y+drop))
+		draw.Draw(img, bar, image.NewUniform(c), image.Point{}, draw.Src)
 	}
 }
 
@@ -227,7 +242,7 @@ func ShareImage(title, line, label string, st status.Status) ([]byte, error) {
 	draw.Draw(img, img.Bounds(), image.NewUniform(hexColor("#EEF3F1")), image.Point{}, draw.Src)
 	draw.Draw(img, image.Rect(60, 60, 1140, 570), image.NewUniform(hexColor("#FAFCFB")), image.Point{}, draw.Src)
 
-	disc(img, 124, 132, 14, hexColor("#2F6B5E"))
+	shareMark(img, shareLeft, 119, hexColor("#17262A"))
 	disc(img, 130, 388, 18, hexColor(statusHex[st]))
 
 	for _, d := range strs {
@@ -273,7 +288,7 @@ func shareLine(v *engine.Service) string {
 
 // shareText is what the share image of a service, or of the site, says.
 func (w *Web) shareText(s *engine.Snapshot, slug string) (title, line, label string, st status.Status, err error) {
-	title, line, label, st = heroQuestion(w.Config.Get().Catalog.Asked), heroClaim(s, w.Config.Get().Cost, "").Line, "Live Super Intelligence status", status.Operational
+	title, line, label, st = heroHeadline, shareClaim, "Live Super Intelligence status", status.Operational
 
 	if slug != "site" {
 		v := s.Service(slug)
@@ -289,7 +304,12 @@ func (w *Web) shareText(s *engine.Snapshot, slug string) (title, line, label str
 		}
 	} else if t := s.Totals; t.Monitored > 0 {
 		tiles := boardOf(s, w.Now(), nil)
-		line = fmt.Sprintf("%d of %d Super Intelligence providers operational right now", len(tiles)-problems(tiles), len(tiles))
+		wide := ""
+		if len(longEvents(s)) > 0 {
+			wide = "wide "
+		}
+
+		line = fmt.Sprintf("%d of %d Super Intelligence services with no %sproblem right now", len(tiles)-problems(tiles), len(tiles), wide)
 		if t.Worst != nil {
 			st = t.Worst.Status
 		}
@@ -350,9 +370,10 @@ type sitemapURL struct {
 	Freq    string   `xml:"changefreq,omitempty"`
 }
 
-// SitemapPaths lists every public URL worth indexing. A page is only listed
-// when real data or a real official signal exists for it.
-func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
+// pagePaths lists every public page that answers under its own address. A page
+// is only listed when real data or a real official signal exists for it. The
+// sitemap has those of them that a search engine is offered (SitemapPaths).
+func (w *Web) pagePaths(s *engine.Snapshot) []string {
 	out := []string{"/", "/tools", "/incidents", "/map", "/methodology", "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
 
 	out = append(out, w.howtoPaths()...)
@@ -362,12 +383,8 @@ func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
 		out = append(out, "/refund")
 	}
 
-	for _, list := range s.Fastest {
-		if len(list) > 0 {
-			out = append(out, "/fastest-llm-api")
-
-			break
-		}
+	if FastestReady(s) {
+		out = append(out, "/fastest-llm-api")
 	}
 
 	if driftReady(s) {
@@ -405,7 +422,7 @@ func (w *Web) SitemapPaths(s *engine.Snapshot) []string {
 		out = append(out, "/status/"+v.Def.Slug, "/is-"+v.Def.Slug+"-down")
 
 		for _, m := range v.Models {
-			if m.Status != status.NoData || m.HasUptime {
+			if m.Status != status.NoData || m.Called24h() {
 				out = append(out, "/status/"+v.Def.Slug+"/"+m.Slug)
 			}
 		}
@@ -642,7 +659,16 @@ func (w *Web) lastChanges(s *engine.Snapshot, paths []string) map[string]string 
 			}
 		case seg[0] == "affected-by" && len(seg) == 2:
 			out[p] = build
-			if at := impactUpdated(s, seg[1], byService); !at.IsZero() {
+			at := impactUpdated(s, seg[1], byService)
+			// What a past notice adds to the page changed last when its words
+			// were checked: a build or a restart changes none of it.
+			if u, ok := s.ImpactOf(seg[1]); ok {
+				if checked := noticesChecked(s, u.Slug, w.Now()); checked.After(at) {
+					at = checked
+				}
+			}
+
+			if !at.IsZero() {
 				out[p] = stamp(at)
 			}
 		case seg[0] == "status" && len(seg) >= 2:
@@ -699,7 +725,10 @@ var answerCrawlers = []string{
 }
 
 func (w *Web) robots(ctx *gofr.Context) (any, error) {
-	const rules = "Allow: /\nDisallow: /app\nDisallow: /admin\nDisallow: /api/\nDisallow: /internal/\nDisallow: /pulse/\nDisallow: /embed/\n"
+	// The two public, read-only endpoints and the description of the API are
+	// open: /use-cases/agents and /docs/api send an agent to them. The rest of
+	// /api/ is not for a crawler.
+	const rules = "Allow: /\nAllow: /api/v1/status\nAllow: /api/v1/impact\nAllow: /api/v1/openapi.json\nDisallow: /app\nDisallow: /admin\nDisallow: /api/\nDisallow: /internal/\nDisallow: /pulse/\nDisallow: /embed/\n"
 
 	// The crawlers of answer engines are welcome, and are told so by name: a
 	// crawler that finds its own group reads that group and not the general
@@ -750,7 +779,7 @@ type rssItem struct {
 
 func (w *Web) rss(ctx *gofr.Context) (any, error) {
 	return w.feed(ctx, "/rss/incidents.xml", "OpenSI Health: Super Intelligence incidents", w.BaseURL+"/incidents",
-		"Outages and slowdowns of Super Intelligence services, as measured by OpenSI Health.", nil)
+		"Outages and slowdowns of Super Intelligence services, from official status pages and our own checks.", nil)
 }
 
 // rssService is one provider's incident feed: what /rss/incidents.xml lists,
@@ -765,7 +794,18 @@ func (w *Web) rssService(ctx *gofr.Context) (any, error) {
 	name := v.Def.FullName()
 
 	return w.feed(ctx, "/rss/"+v.Def.Slug+".xml", "OpenSI Health: "+name+" incidents", w.BaseURL+"/status/"+v.Def.Slug,
-		"Outages and slowdowns of "+name+", as measured by OpenSI Health.", &v.Def.ID)
+		feedAbout(v), &v.Def.ID)
+}
+
+// feedAbout is the description of one service's feed: it names the sources the
+// service has, and says of one with none that nothing can come yet.
+func feedAbout(v *engine.Service) string {
+	about := "Outages and slowdowns of " + v.Def.FullName()
+	if noSource(v) {
+		return about + ". " + noSourceWhy(v)
+	}
+
+	return about + ", from " + checkedBy(v) + "."
 }
 
 // feed writes the incident feed at path, of one service when only is set.
@@ -782,8 +822,13 @@ func (w *Web) feed(ctx *gofr.Context, path, title, link, desc string, only *uint
 	f.Channel.Link = link
 	f.Channel.Description = desc
 
+	// An item is dated by our first reading of it, so that a reader's list
+	// shows it as new when it appears here; its text keeps the provider's start.
+	rows := slices.Clone(incidentRows(s))
+	slices.SortStableFunc(rows, func(a, b incidentRow) int { return b.I.StartedAt.Compare(a.I.StartedAt) })
+
 	// An item is named as /incidents names it.
-	for _, row := range incidentRows(s) {
+	for _, row := range rows {
 		if len(f.Channel.Items) == 50 {
 			break
 		}
@@ -799,18 +844,29 @@ func (w *Web) feed(ctx *gofr.Context, path, title, link, desc string, only *uint
 		link := fmt.Sprintf("%s/incidents/%d", w.BaseURL, inc.ID)
 		state := "resolved"
 
-		if inc.Open() {
+		switch {
+		case inc.Recovering():
+			state = "recovering"
+		case inc.Open():
 			state = "ongoing"
 		}
 
+		// The provider's own title tells two incidents of one service apart.
+		title := row.Name + strings.TrimPrefix(incident.Title(inc), inc.ServiceName)
+		if inc.FromOfficial() && inc.Detail.OfficialTitle != "" {
+			title += ": " + cut(inc.Detail.OfficialTitle, rowTitleMax)
+		}
+
+		text := Summary(inc, now)
+
 		f.Channel.Items = append(f.Channel.Items, rssItem{
-			Title: row.Name + strings.TrimPrefix(incident.Title(inc), inc.ServiceName) + " (" + state + ")", Link: link, GUID: link,
-			PubDate: inc.StartedAt.UTC().Format(time.RFC1123Z), Description: Summary(inc, now),
+			Title: title + " (" + state + ")", Link: link, GUID: link,
+			PubDate: inc.StartedAt.UTC().Format(time.RFC1123Z), Description: text,
 		})
 	}
 
-	// The feed was last built with its newest item: the time an incident
-	// started, or, for an empty feed, now.
+	// The feed was last built with its newest item, or, for an empty feed,
+	// now.
 	built := now
 	if len(f.Channel.Items) > 0 {
 		built = time.Time{}
@@ -897,7 +953,7 @@ func (w *Web) reportProblem(ctx *gofr.Context) (any, error) {
 				said = "Taken back. Try again in a few minutes"
 			}
 
-			return httpx.HTML([]byte(`<span class="pill pill-lg pill-tint">` + said + `</span>`)), nil
+			return httpx.HTML([]byte(`<span class="pill plain" role="status">` + said + `</span>`)), nil
 		}
 
 		return w.fail(ctx, err)

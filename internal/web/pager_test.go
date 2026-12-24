@@ -170,7 +170,7 @@ func TestSearchBoxCarriesItsOwnListOfProviders(t *testing.T) {
 		t.Error("typing ChatGPT would not find OpenAI")
 	}
 
-	if !strings.Contains(body, `class="combo `) {
+	if !strings.Contains(body, `class="combo"`) {
 		t.Error("the box is not marked for the script")
 	}
 }

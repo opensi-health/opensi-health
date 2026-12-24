@@ -282,9 +282,9 @@ func alertDelivery(s *Session, chans []store.AlertChannel, hasAlerts bool) strin
 	instant := InstantEmail(s.Plan)
 
 	const (
-		weEmail  = "We email you when the official status of a service you pick changes."
-		weDigest = "We email you one digest a day about changes in the official status of the services you pick."
-		when     = "When the official status of a service you pick changes, we "
+		weEmail  = "We email you when a service you pick has a problem and when it recovers."
+		weDigest = "We email you one digest a day about problems with the services you pick."
+		when     = "When a service you pick has a problem or recovers, we "
 	)
 
 	email := weDigest
@@ -335,10 +335,10 @@ func alertDelivery(s *Session, chans []store.AlertChannel, hasAlerts bool) strin
 	}
 
 	if hasEmail && !instant {
-		return when + "alert " + list + " at once and email you one digest a day."
+		return when + "alert " + list + " as it happens and email you one digest a day."
 	}
 
-	return when + "alert " + list + " at once."
+	return when + "alert " + list + " as it happens."
 }
 
 // noticeOf is the message a redirect asked for. The two that count take the

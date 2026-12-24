@@ -38,7 +38,7 @@ func TestI29APageSaysModelCallsRunOnlyWhileTheyDo(t *testing.T) {
 	s := w.Engine.Snapshot().Public()
 	b := w.Config.Get()
 
-	type said struct{ today, cadence, faq, hero, llms, home, methodology string }
+	type said struct{ today, cadence, faq, llms, home, methodology string }
 
 	read := func() said {
 		forget(w)
@@ -46,8 +46,7 @@ func TestI29APageSaysModelCallsRunOnlyWhileTheyDo(t *testing.T) {
 		return said{
 			today:       w.whatWeDo(s),
 			cadence:     checksNow(s, b.Cost, "bom"),
-			faq:         homeFAQ(s, b.Cost, w.whatWeDo(s))[0].A,
-			hero:        heroClaim(s, b.Cost, w.whatWeDo(s)).Line,
+			faq:         commonQuestions(s, b.Cost, w.whatWeDo(s))["methodology"][0].A,
 			llms:        do(t, w.llms, in{}).body,
 			home:        squeeze(do(t, w.home, in{}).body),
 			methodology: squeeze(do(t, w.static_("methodology"), in{}).body),
@@ -58,9 +57,9 @@ func TestI29APageSaysModelCallsRunOnlyWhileTheyDo(t *testing.T) {
 	on := read()
 	for name, ok := range map[string]bool{
 		"sentence": strings.Contains(on.today, " We call the models of "), "line under the hero": strings.Contains(on.cadence, "model calls every"),
-		"first answer": strings.Contains(on.faq, "tiny real request"), "hero": on.hero == "Measured, not reported.",
-		"llms.txt": strings.Contains(on.llms, "uptime, time to first token"), "home page": strings.Contains(on.home, " We call the models of "),
-		"methodology": strings.Contains(on.methodology, " We call the models of "),
+		"first answer": strings.Contains(on.faq, "tiny real request"),
+		"llms.txt":     strings.Contains(on.llms, "uptime, time to first token"),
+		"methodology":  strings.Contains(on.methodology, " We call the models of "),
 	} {
 		if !ok {
 			t.Errorf("with real calls that the budget holds, the %s does not say that models are called", name)
@@ -77,6 +76,13 @@ func TestI29APageSaysModelCallsRunOnlyWhileTheyDo(t *testing.T) {
 	b.Cost.Cost.DailyBudgetUSD = shipped.Get().Cost.Cost.DailyBudgetUSD
 	if budgetHolds(s, b.Cost) {
 		t.Fatalf("the shipped budget of $%v holds a day of every model at its interval: the test proves nothing", b.Cost.Cost.DailyBudgetUSD)
+	}
+
+	// The first screen names no call and no check, whether they run or not.
+	for _, claim := range []string{"Measured, not reported", "call the models", "We check", "API reachability"} {
+		if strings.Contains(on.home, claim) {
+			t.Errorf("the home page says %q", claim)
+		}
 	}
 
 	none := func(why string, got said) {
@@ -104,10 +110,6 @@ func TestI29APageSaysModelCallsRunOnlyWhileTheyDo(t *testing.T) {
 		small := "a small model is called " + Every(b.Cost.Active().Inference.D())
 		if at, plan := strings.Index(got.methodology, small), strings.Index(got.methodology, "Planned"); plan < 0 || at < plan || !strings.Contains(got.methodology, "No model calls run today.") {
 			t.Errorf("%s: the methodology does not put the model schedule under Planned", why)
-		}
-
-		if got.hero == "Measured, not reported." {
-			t.Errorf("%s: the hero says %q", why, got.hero)
 		}
 
 		if n := calledCount(s, b.Cost); n != 0 {

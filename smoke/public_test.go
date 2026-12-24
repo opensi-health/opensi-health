@@ -102,7 +102,7 @@ func TestPublicPagesLoad(t *testing.T) {
 	p := open(t)
 
 	pages := []struct{ path, heading string }{
-		{"/", "Is ChatGPT, Claude or Cursor down?"},
+		{"/", "See which AI services are down"},
 		{"/status/" + s.slug, ""},
 		{"/status/" + s.slug + "/" + s.model, ""},
 		{"/is-" + s.slug + "-down", "down right now?"},
@@ -133,10 +133,10 @@ func TestPublicPagesLoad(t *testing.T) {
 
 		// Sign-in stands on its own, centered, with the logo as its way home.
 		if pg.path == "/signin" {
-			if p.has("header") || p.has("footer") || !p.has(`main.auth a.brand[href="/"]`) {
+			if p.has("header") || p.has("footer") || !p.has(`.auth main a.brand[href="/"]`) {
 				failf(t, "/signin: want its own layout, with the logo and no site header or footer")
 			}
-		} else if !p.has(`header a[href="/"]`) || !p.has(`footer nav[aria-label="Footer"]`) {
+		} else if !p.has(`header a[href="/"]`) || !p.has(`footer nav[aria-label^="Footer"]`) {
 			failf(t, "%s: the page is missing the site header or footer", pg.path)
 		}
 
@@ -168,10 +168,10 @@ func TestPublicPagesLoad(t *testing.T) {
 	path := "/status/" + s.slug + "/" + s.model
 	p.see(path, p.goTo(path), 200, "")
 
-	figure := p.str(`(([...document.querySelectorAll("main .tile span")].map(e => e.textContent.trim()).find(x => x.startsWith("Uptime · ") && !x.endsWith("hours")) || "").match(/(\d+) days?$/) || ["", ""])[1]`)
-	strip := p.str(`(([...document.querySelectorAll("main h2")].map(e => e.textContent.trim()).find(x => x.endsWith("of uptime")) || "").match(/^(\d+) days?/) || ["", ""])[1]`)
+	figure := p.str(`(([...document.querySelectorAll("main dl.facts dt")].map(e => e.textContent.trim()).find(x => x.startsWith("Uptime · ") && !x.endsWith("hours")) || "").match(/(\d+) days?$/) || ["", ""])[1]`)
+	strip := p.str(`(([...document.querySelectorAll("main h2")].map(e => e.textContent.trim()).find(x => x.startsWith("Status by day · ")) || "").match(/(\d+) days?$/) || ["", ""])[1]`)
 
-	if figure != "" && strip != "" && figure != strip {
+	if figure != "" && figure != strip {
 		failf(t, "%s: the figure says %s days and the day bars %s", path, figure, strip)
 	}
 
@@ -344,7 +344,7 @@ func TestMachineEndpoints(t *testing.T) {
 	// Static files: hashed URLs are cacheable for good.
 	home := get(t, "/").Body
 
-	m := regexp.MustCompile(`href="(/static/app\.css\?v=[0-9a-f]+)"`).FindStringSubmatch(home)
+	m := regexp.MustCompile(`href="(/static/look\.css\?v=[0-9a-f]+)"`).FindStringSubmatch(home)
 	if m == nil {
 		fatalf(t, "/: no hashed stylesheet link")
 	}
@@ -357,6 +357,8 @@ func TestMachineEndpoints(t *testing.T) {
 	check("/static/charts.js", "text/javascript", "data-chart")
 	check("/static/htmx.min.js", "text/javascript", "htmx")
 	check("/static/favicon.svg", "image/svg+xml", "<svg")
+	check("/static/apple-touch-icon.png", "image/png", "PNG")
+	check("/favicon.ico", "image/x-icon", "PNG")
 
 	if a := get(t, "/static/nope.css"); a.Status != 404 {
 		failf(t, "/static/nope.css: HTTP %d, want 404", a.Status)
@@ -412,7 +414,7 @@ func TestNotFoundIsAStyledPage(t *testing.T) {
 
 	// The two links on the 404 page work.
 	p.goTo("/status/no-such-service")
-	p.see("404 page: Live status", p.clickThrough("404 page: Live status", `main a[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
+	p.see("404 page: Live status", p.clickThrough("404 page: Live status", `main a[href="/"]`), 200, "See which AI services are down")
 	p.goTo("/status/no-such-service")
 	p.see("404 page: All Super Intelligence services", p.clickThrough("404 page: All Super Intelligence services", `main a[href="/tools"]`), 200, "Every Super Intelligence service")
 	p.clean("404 page links", "HTTP 404")
@@ -519,5 +521,32 @@ func TestHubsAnswer(t *testing.T) {
 
 	if a := call(t, "GET", "/report", nil, nil); a.Status != 301 || a.Location != "/reports" {
 		failf(t, "GET /report = %d to %q, want 301 to /reports", a.Status, a.Location)
+	}
+}
+
+// The pages with code and wide tables hold them, and a Copy button stands
+// under the code it copies, not over it.
+func TestCodeAndTablesKeepToTheirPage(t *testing.T) {
+	p := open(t)
+
+	const covered = `[...document.querySelectorAll("main pre + button[data-copy]")].filter(b => b.getBoundingClientRect().top < b.previousElementSibling.getBoundingClientRect().bottom).length`
+
+	for _, path := range []string{"/docs/api", "/guides/mcp"} {
+		for _, w := range []int64{390, 768, 1280} {
+			p.wide(w)
+			p.goTo(path)
+
+			if over := p.num(`document.documentElement.scrollWidth - innerWidth`); over > 0 {
+				failf(t, "%s at %dpx scrolls sideways by %v px", path, w, over)
+			}
+
+			if n := p.num(covered); n != 0 {
+				failf(t, "%s at %dpx: %v Copy buttons cover the code above them", path, w, n)
+			}
+		}
+
+		if path == "/guides/mcp" && !p.has(`main pre + button[data-copy]`) {
+			failf(t, "%s has no code with a Copy button", path)
+		}
 	}
 }

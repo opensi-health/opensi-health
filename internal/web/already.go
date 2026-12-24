@@ -1,6 +1,7 @@
 package web
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,18 +16,79 @@ import (
 
 const (
 	alreadyOpenNote = "already open when we started watching"
+	lateNote        = "already open when we first recorded it"
 	sinceVendor     = "since the provider’s start time"
 
 	fullDay     = "2 Jan 2006"
 	stampLayout = "2 Jan 2006, 15:04 UTC"
 )
 
-// longRule is said over the long-running events of the home board.
-var longRule = "Open for more than " + strconv.Itoa(int(incident.LongRunningAfter/(24*time.Hour))) +
-	" days in part of a provider’s regions. Not counted as down."
+// longDaysMin is how many days a regional event is open before it is long-running.
+const longDaysMin = int(incident.LongRunningAfter / (24 * time.Hour))
+
+// longRule is said over the long-running events of the incident list.
+var longRule = "Open for more than " + strconv.Itoa(longDaysMin) +
+	" days in part of a service’s regions. Not counted as down."
 
 // apartStart reports whether the start of inc is not our own reading.
 func apartStart(inc *incident.Incident) bool { return inc.Detail.AlreadyOpen || inc.Detail.LongRunning }
+
+// late reports whether the record of inc was made a day or more after the
+// provider's start.
+func late(inc *incident.Incident) bool {
+	at, known := inc.Began()
+
+	return known && inc.StartedAt.Sub(at) >= 24*time.Hour
+}
+
+// lateLong is late for a long-running event of a service that we already
+// watched: it was open before our record of it, but not before we watched.
+func lateLong(inc *incident.Incident) bool {
+	return inc.Detail.LongRunning && !inc.Detail.AlreadyOpen && late(inc)
+}
+
+// openedText is a line of an incident's timeline as the page shows it. The
+// one that says when we opened the record of an incident that began a day or
+// more before must not read as if the incident began then.
+func openedText(inc *incident.Incident, text string) string {
+	if !late(inc) || !strings.HasPrefix(text, "Incident opened: ") {
+		return text
+	}
+
+	return "We recorded it once the page had listed it on " + strconv.Itoa(incident.OpenAfter) + " readings in a row. It was already open."
+}
+
+// openLine is what the "is it down" page says of the open incident it links:
+// "since 24 Dec, 03:30 UTC, 7 h 32 min so far", and of one with no problem at
+// the last reading "that began 24 Dec, 03:30 UTC: no problem since 11:02 UTC".
+func openLine(inc *incident.Incident, now time.Time) string {
+	at, known := inc.Began()
+
+	if inc.Recovering() {
+		if !known {
+			return "that was " + alreadyOpenNote + " on " + listDay(inc.StartedAt, now) + ": " + quietSince(inc)
+		}
+
+		return "that began " + listDay(at, now) + ", " + at.UTC().Format("15:04 UTC") + ": " + quietSince(inc)
+	}
+
+	line := "since before we started watching on " + listDay(inc.StartedAt, now)
+	if known {
+		line = "since " + listDay(at, now) + ", " + at.UTC().Format("15:04 UTC") + ", " + inc.DurationWords(now) + " so far"
+	}
+
+	return line
+}
+
+// quietSince says since when a recovering incident shows no problem.
+func quietSince(inc *incident.Incident) string {
+	what := "no problem since "
+	if inc.Detail.VendorID != "" {
+		what = "the official status page has not listed it as open since "
+	}
+
+	return what + inc.Detail.RecoveringSince.UTC().Format("15:04 UTC")
+}
 
 // listDay is a day in a list: with the year only when it is not this one.
 func listDay(at, now time.Time) string {
@@ -38,6 +100,21 @@ func listDay(at, now time.Time) string {
 	return at.Format("2 Jan")
 }
 
+// rowStart is startNote as a list of now has it: a start on the day itself
+// has its time.
+func rowStart(inc *incident.Incident, now time.Time) string {
+	_, known := inc.Began()
+
+	return startNote(inc, func(t time.Time) string {
+		day := listDay(t, now)
+		if known && t.UTC().Format(fullDay) == now.UTC().Format(fullDay) {
+			day += ", " + t.UTC().Format("15:04 UTC")
+		}
+
+		return day
+	})
+}
+
 // startNote is what a list says of the start of an incident apartStart
 // reports, its days written by day.
 func startNote(inc *incident.Incident, day func(time.Time) string) string {
@@ -46,6 +123,8 @@ func startNote(inc *incident.Incident, day func(time.Time) string) string {
 	switch {
 	case !known:
 		return "Already open when we started watching on " + day(inc.StartedAt)
+	case lateLong(inc) && inc.Open():
+		return "Open since " + day(at) + ", " + lateNote
 	case !inc.Detail.AlreadyOpen && inc.Open():
 		return "Open since " + day(at)
 	case !inc.Detail.AlreadyOpen:
@@ -60,10 +139,10 @@ func startNote(inc *incident.Incident, day func(time.Time) string) string {
 // openSince is the line of an open incident in the admin's list.
 func openSince(inc *incident.Incident, now time.Time) string {
 	if !apartStart(inc) {
-		return "Open since " + inc.StartedAt.UTC().Format(stampLayout)
+		return "Open since " + inc.CountStart().UTC().Format(stampLayout)
 	}
 
-	return startNote(inc, func(t time.Time) string { return listDay(t, now) })
+	return rowStart(inc, now)
 }
 
 // longSince is startNote with every day in full, as a notice says it.
@@ -80,16 +159,41 @@ func startedLine(inc *incident.Incident) string {
 	case !known:
 		return watched
 	case inc.Detail.AlreadyOpen:
-		return "started " + at.UTC().Format(stampLayout) + " · " + watched
+		// The summary above says that it was open before we watched.
+		return "started " + at.UTC().Format(stampLayout)
 	}
 
-	return "started " + at.UTC().Format(stampLayout)
+	line := "started " + at.UTC().Format(stampLayout)
+	if lateLong(inc) {
+		return line + " · " + lateNote + " on " + inc.StartedAt.UTC().Format(fullDay)
+	}
+
+	// Where the page gave no start of its own, this one is ours, and is said
+	// to be.
+	if inc.FromOfficial() && !inc.Detail.LongRunning &&
+		(inc.Detail.VendorStarted.IsZero() || inc.Detail.VendorStarted.After(inc.StartedAt)) {
+		line += " (our first reading of it)"
+	}
+
+	// The provider's start, and beside it when we first saw it.
+	if inc.StartedAt.Sub(at) >= time.Minute && !inc.Detail.LongRunning {
+		layout := "15:04 UTC"
+		if at.UTC().Format(fullDay) != inc.StartedAt.UTC().Format(fullDay) {
+			layout = stampLayout
+		}
+
+		line += " · we first read it at " + inc.StartedAt.UTC().Format(layout)
+	}
+
+	return line
 }
 
 // fromVendor reports whether the duration shown for inc is counted from the
 // provider's start time, and so is labelled as such.
 func fromVendor(inc *incident.Incident) bool {
-	return apartStart(inc) && !inc.Detail.VendorStarted.IsZero() &&
+	at, known := inc.Began()
+
+	return known && (apartStart(inc) || at.Before(inc.StartedAt)) &&
 		(inc.Open() || inc.Detail.DurationSource != incident.DurationImpact)
 }
 
@@ -98,23 +202,57 @@ type LongEvent struct {
 	Service, Title, Since, URL string
 }
 
-// longEventOf is the open long-running event of a service, or nil.
-func longEventOf(v *engine.Service) *LongEvent {
-	inc := v.LongRunning
-	if inc == nil {
-		return nil
+// openLong is the open long-running events of a service, the one that began
+// first ahead.
+func openLong(v *engine.Service) []*incident.Incident {
+	switch {
+	case len(v.LongEvents) > 0:
+		return v.LongEvents
+	case v.LongRunning != nil:
+		return []*incident.Incident{v.LongRunning}
 	}
 
-	title := v.LongRunningMsg
-	if title == "" {
-		title = inc.Detail.OfficialTitle
+	return nil
+}
+
+// eventTitle is one event's title: its own, or else the page's live one.
+func eventTitle(v *engine.Service, inc *incident.Incident) string {
+	if inc.Detail.OfficialTitle != "" {
+		return inc.Detail.OfficialTitle
 	}
 
-	if title == "" {
-		title = incident.Title(inc)
+	return v.LongRunningMsg
+}
+
+// longRegionsOf says where the open long-running events of a service are:
+// the places of all of them, each once.
+func longRegionsOf(v *engine.Service) string {
+	var places []string
+
+	for _, inc := range openLong(v) {
+		if r := inc.Detail.LongRegions; r != "" && !slices.Contains(places, r) {
+			places = append(places, r)
+		}
 	}
 
-	return &LongEvent{Service: v.Def.FullName(), Title: strings.TrimRight(title, "."), Since: eventSince(inc), URL: incidentPath(inc)}
+	return joinAnd(places)
+}
+
+// longEventsOf is the open long-running events of a service, each by its own
+// name and start.
+func longEventsOf(v *engine.Service) []LongEvent {
+	var out []LongEvent
+
+	for _, inc := range openLong(v) {
+		title := eventTitle(v, inc)
+		if title == "" {
+			title = incident.Title(inc)
+		}
+
+		out = append(out, LongEvent{Service: v.Def.FullName(), Title: strings.TrimRight(title, "."), Since: eventSince(inc), URL: incidentPath(inc)})
+	}
+
+	return out
 }
 
 // eventSince is what a long-running event says of its start: since when it
@@ -127,14 +265,12 @@ func eventSince(inc *incident.Incident) string {
 	return longSince(inc)
 }
 
-// longEvents is one row for each service with an open long-running event.
+// longEvents is one row for each open long-running event.
 func longEvents(s *engine.Snapshot) []LongEvent {
 	var out []LongEvent
 
 	for _, v := range s.Services {
-		if e := longEventOf(v); e != nil {
-			out = append(out, *e)
-		}
+		out = append(out, longEventsOf(v)...)
 	}
 
 	return out

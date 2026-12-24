@@ -13,6 +13,11 @@ import (
 // go and never changed afterwards. Handlers load it through an atomic pointer
 // and read it without locks.
 type Snapshot struct {
+	// Unread are the stretches in which we read no service at all, and
+	// UnreadSince is where that record starts, zero when there is none.
+	Unread      []incident.Period
+	UnreadSince time.Time
+
 	At        time.Time
 	Region    string
 	Profile   string
@@ -85,11 +90,25 @@ type Service struct {
 	// Maintenance says that the official page reports scheduled maintenance
 	// running now; OfficialMsg names it. It is not a problem (OfficialStatus).
 	Maintenance bool
+	// Unmonitored says that the official page was read and monitors none of
+	// the parts it lists, so it gives no status.
+	Unmonitored bool
 	Crowd       CrowdView
 
 	// Since is the first moment we read this service; zero when we never
 	// have. Nothing before it is known to us.
 	Since time.Time
+	// Gaps are the stretches of the last 24 hours in which we could not read
+	// this service at all. What happened in them is not known.
+	Gaps []incident.Period
+	// Unread is the same as far back as the record goes (unread.go).
+	Unread []incident.Period
+	// CallsUnpaid is set while the daily budget does not hold a day of the
+	// model calls (BudgetHolds): no page then says how often one is made.
+	CallsUnpaid bool
+	// LongEvents is every open long-running regional event, each with its
+	// own title and start; LongRunning is the one of them that began first.
+	LongEvents []*incident.Incident
 	// LongRunningMsg is the official page's live title of its long-running
 	// regional events, "" when it holds none.
 	LongRunningMsg string
@@ -113,14 +132,19 @@ type Service struct {
 	WebsiteCheck status.Status
 	Sample       bool
 
-	LastCheck time.Time
-	P95Now    time.Duration // p95 TTFT of the live window
+	// LastCheck is the newest reading of any kind, the official page's too.
+	// MeasuredAt is the newest result that Measured stands on: a call or an
+	// endpoint check of ours. It is zero while there is none.
+	LastCheck, MeasuredAt time.Time
+	P95Now                time.Duration // p95 TTFT of the live window
 
 	Trend
 
 	Models []*Model
 	Open   *incident.Incident
-	Recent []*incident.Incident
+	// AlsoOpen are its other open incidents: a page may list several at once.
+	AlsoOpen []*incident.Incident
+	Recent   []*incident.Incident
 	// LongRunning is the open long-running regional event, or nil. It is in
 	// neither Open nor Recent.
 	LongRunning *incident.Incident
@@ -137,6 +161,10 @@ type Trend struct {
 	Uptime90d float64
 	Has90d    bool
 	Errors24h float64
+	// Few24h and FewLong say that calls of ours ran in the window and are
+	// fewer than a figure needs (MinFigureCalls): HasUptime or Has90d is then
+	// false, and a page says why.
+	Few24h, FewLong bool
 	// Reach says that the figures above come only from checks that the
 	// service's API server answers: no model call stands behind them. Such a
 	// figure is not uptime, and a page must not call it that.
@@ -152,6 +180,10 @@ type Trend struct {
 	Days        []Day  // 90 days, oldest first
 	Series      map[string][]Pt
 }
+
+// Called24h reports whether checks of ours ran in the last 24 hours, whether
+// or not there are enough of them for a figure.
+func (t Trend) Called24h() bool { return t.HasUptime || t.Few24h }
 
 // Day is one bar of the 90-day strip.
 type Day struct {
@@ -170,6 +202,10 @@ type Day struct {
 	// Failed is how many of our checks failed on the day: the checks that
 	// count against the provider, not those whose failure was ours.
 	Failed int
+	// Checks is how many checks Uptime is a share of, and Few says they are
+	// fewer than a figure needs (MinFigureCalls).
+	Checks int
+	Few    bool
 	Tip    string
 }
 
@@ -310,22 +346,23 @@ func (v *Service) Sourceless() bool {
 		return false
 	}
 
-	return !v.HasM || (v.Measured == status.NoData && !v.HasUptime && !v.Has90d)
+	return !v.HasM || (v.Measured == status.NoData && !v.Called24h() && !v.Has90d && !v.FewLong)
 }
 
 // Present reports whether the service has anything to show: a current status
 // from any signal, history, a recent incident, or the note of a website
 // check. A service that waits for its first result (a status page not read
-// yet, a key with no answer yet) is not present. One that has no source at
+// yet, a key with no answer yet) is not present. One whose page was read and
+// monitors nothing is: its page says so. One that has no source at
 // all is: it is shown as coming soon, whether or not a website check of it
 // has a fresh result. Present is not "has a status".
 func (v *Service) Present() bool {
-	return v != nil && (v.Status != status.NoData || v.HasUptime || len(v.Recent) > 0 || v.WebsiteCheck != status.NoData || v.Sourceless())
+	return v != nil && (v.Status != status.NoData || v.Called24h() || len(v.Recent) > 0 || v.WebsiteCheck != status.NoData || v.Unmonitored || v.Sourceless())
 }
 
 // Present reports whether the model has a current result or history.
 func (m *Model) Present() bool {
-	return m != nil && (m.Status != status.NoData || m.HasUptime)
+	return m != nil && (m.Status != status.NoData || m.Called24h())
 }
 
 // Public returns the snapshot as pages show it: without the services and

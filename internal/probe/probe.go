@@ -90,19 +90,38 @@ type OfficialState struct {
 
 	// The long-running regional events the page holds open (see the official
 	// package): they never set State, IncidentTitle or IncidentStarted.
-	// LongTitle and LongStarted are of the newest of them, LongRegions says
-	// in words where they are ("Bahrain and UAE"), and LongState is their
-	// impact, one of the Official* constants. All empty when there is none.
+	// LongNotices is each of them, packed (PackNotices), with its own title,
+	// start and region. LongTitle and LongStarted are of the oldest, so that
+	// the title and the start are one event's; LongRegions says in words
+	// where they all are ("Bahrain and UAE"), and LongState is their impact,
+	// one of the Official* constants. All empty when there is none.
 	LongTitle   string
 	LongRegions string
 	LongStarted time.Time
 	LongState   string
+	LongNotices string
 
 	// Said is what the page wrote about the incident named above, and
 	// ClosedSaid what it wrote about the one it closed last: a Words packed
 	// into a string (see UnpackWords), so that the state stays comparable.
 	Said       string
 	ClosedSaid string
+
+	// Listed is set when the page was read in a format that lists its open
+	// incidents. Notices is then all of them that count for the service,
+	// packed (see UnpackNotices), OtherNotices those of the page's other
+	// products, and Ended those the page says are over.
+	Listed       bool
+	Notices      string
+	OtherNotices string
+	Ended        string
+	// Headline is the page's own words for how it is as a whole, when it says
+	// there is a problem; "" when the page has none of its own.
+	Headline string
+
+	// Unmonitored is set when the page was read and its owner monitors none
+	// of the parts it lists: State is then OfficialUnknown.
+	Unmonitored bool
 
 	// Restored is set on a state rebuilt at boot from what was stored. It
 	// says nothing of other products or of long-running events: only a page

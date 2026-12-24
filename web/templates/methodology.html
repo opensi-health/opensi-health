@@ -1,14 +1,14 @@
 {{define "content"}}
 {{$f := .D.F}}{{$p := .D.Profile}}
-<main class="page-col max-w-col-xl gap-4 pt-8">
-<h1 class="h1">{{tie .D.Heading}}</h1>
+<div class="wrap text stack">
+<h1>{{tie .D.Heading}}</h1>
 <p class="lead">{{.D.Lead}}</p>
-<div class="prose-page flex flex-col gap-3">
+<div class="prose">
 <p>{{.D.Today}} We cover Super Intelligence services: model APIs, gateways, inference platforms, apps and tools, and media and infrastructure services.</p>
 <h2>{{if .D.Crowd}}Three{{else}}Two{{end}} signals, always labelled</h2>
 <ul>
-<li><strong>Measured:</strong> our own real calls to a provider’s models. In the directory a service whose models we call carries the tag M. A check that a provider’s API server answers is not a measurement of the service: it runs no model, so it carries no M, and its figure is shown as “API endpoint answered”, never as uptime.</li>
-<li><strong>Official:</strong> what the provider’s own status page says. It is shown beside our measurement. In the directory it is the tag O.</li>
+<li><strong>Measured:</strong> our own real calls to a provider’s models. In the directory a service whose models we call says “Measured by us”. A check that a provider’s API server answers is not a measurement of the service: it runs no model, so it is called “API checked by us”, and its figure is shown as “API endpoint answered”, never as uptime.</li>
+<li><strong>Official:</strong> what the provider’s own status page says. It is shown beside our measurement. In the directory it reads “Official status page”.</li>
 <li><strong>When we have both:</strong> the headline is the worse of the two. A problem that the provider reports is shown even when our calls are answered, and a problem we measure is shown even when the provider’s page reports none. The service’s page says in one sentence what each of them says.</li>
 {{if .D.Crowd}}<li><strong>User reports:</strong> people pressing “I’m having a problem”. A spike raises a flag; it never declares an outage on its own. A spike is at least {{$f.SpikeMin}} reports in an hour and {{$f.SpikeFactor}} times the 7-day average for that hour.</li>{{end}}
 </ul>
@@ -21,30 +21,46 @@
 <li>At most {{$f.PerHost}} requests are in flight to any one host, and probes are spread across each minute so they never arrive in a burst.</li>
 </ul>
 <h2>How often</h2>
-{{$burst := and $f.Burst (not (and (sparse $p.Inference.D) (sparse $p.Flagship.D)))}}
+{{with .D.Cadence}}<p>Right now: {{.}}.</p>
+{{end}}{{$burst := and $f.Burst (not (and (sparse $p.Inference.D) (sparse $p.Flagship.D)))}}
 {{if .D.Calls}}<p>We check API reachability {{every $p.Liveness.D}}{{if $p.Inference.D}}, a small model {{every $p.Inference.D}}{{end}}{{if $p.Flagship.D}}, a flagship model {{every $p.Flagship.D}}{{end}}, official status pages {{every $p.Official.D}} and website checks {{every $p.HTTP.D}}.{{if $burst}} When an API check or a model call fails, an official page reports an incident, or user reports spike, we call that service’s models every {{$f.Burst}} until {{$f.Quiet}} pass without a new trigger.{{end}} At {{$f.ThrottleAt}} of the daily budget the intervals between model calls double, and no call starts that could take the day past its budget.</p>
 {{else}}{{/* No model call runs here (I12, I18): the model schedule is a plan,
      and it is said under its own heading. */}}<p>We read official status pages {{every $p.Official.D}} and run website checks {{every $p.HTTP.D}}.{{if .D.Reached}} Where we hold a provider’s key we check {{every $p.Liveness.D}} that its API server answers.{{end}} No model calls run today.</p>
 <h3>Planned</h3>
 <p>Once we call a provider’s models, a small model is called {{every $p.Inference.D}} and a flagship model {{every $p.Flagship.D}}.{{if $burst}} When an API check or a model call fails, an official page reports an incident, or user reports spike, that service’s models will be called every {{$f.Burst}} until {{$f.Quiet}} pass without a new trigger.{{end}} At {{$f.ThrottleAt}} of the daily budget the intervals between model calls double, and no call starts that could take the day past its budget.</p>
-{{end}}<h2 id="statuses" class="scroll-mt-6">What the statuses mean</h2>
+{{end}}<h2 id="statuses">What the statuses mean</h2>
+<h3>From a provider’s status page</h3>
+<p>Where the status is the provider’s, it is the page’s own mark in our words:</p>
+<ul>
+<li><strong>Operational:</strong> the page reports no problem. Maintenance the page announces is shown as Operational.</li>
+<li><strong>Degraded:</strong> the page marks it “minor” or “degraded performance”.</li>
+<li><strong>Partial outage:</strong> the page marks it “major” or “partial outage”.</li>
+<li><strong>Major outage:</strong> the page marks it “critical”, “major outage” or “full outage”.</li>
+</ul>
+<p>An incident with no mark counts as minor. Where only some parts of a page are the service, the worst of those parts and of their open incidents is the status. Where a page files an incident for each model, such an incident shows no more than Degraded.</p>
+<p>Some pages give no such mark. In a feed we read the entry’s category or, without one, its words: “partial outage” or “elevated errors” is Partial outage; “major outage”, “service disruption”, “outage”, “unavailable” or “down” is Major outage; anything else is Degraded. On a page made of parts that are up or down, some down is Partial outage and all down is Major outage. For AWS, Google Cloud and Google Workspace we go by what the event says and how many regions or products it names.</p>
+<p>A page we have not been able to read for 15 minutes gives no status.</p>
+<h3>From our calls, for a service we call</h3>
 <ul>
 <li><strong>Operational:</strong> at least {{$f.Operational}} of calls in the last {{$f.Window}} succeeded, and p95 first-token time is at most {{$f.LatencyFactor}} times the 7-day baseline.</li>
 <li><strong>Degraded:</strong> {{$f.Degraded}} to {{$f.Operational}} success, or p95 above {{$f.LatencyFactor}} times the baseline, or more than {{$f.BadReplies}} wrong replies.</li>
 <li><strong>Partial outage:</strong> {{$f.Partial}} to {{$f.Degraded}} success, or only some models or regions failing.</li>
 <li><strong>Major outage:</strong> under {{$f.Partial}} success for {{$f.MajorStreak}} consecutive windows. Under {{$f.Partial}} for fewer windows shows Partial outage, and a service is in Major outage only when every model we call is.</li>
 </ul>
+<p>A model we call less often than every {{$f.Window}} is judged on the calls of its last interval: the last 24 hours for one we call once a day.</p>
 <p>A window needs at least {{$f.MinFailures}} failed calls before its success rate counts: one failed call alone never changes a status. A window only counts as a new bad window when it contains a result we have not counted before; one failed call is never counted three times. With liveness data alone we can say Operational or Major outage, never Degraded: judging latency needs real inference. The latency rule needs a baseline first: {{$f.BaselineCalls}} calls over {{$f.BaselineHours}} hours of history. Until then a model is judged on success alone.</p>
-<p>Uptime is the share of our model calls that succeeded. “Errors” is the rest. Where we only check that the API server answers, the figure is the share of those checks it answered, and it is called that.</p>
+<p>Uptime is the share of our model calls that succeeded. “Errors” is the rest.</p>
 <h2>Incidents and lead time</h2>
-<p>We date an incident from our own first reading of it, except where that reading says nothing of when it began. One that the official page already reported when we started watching a service is marked as already open: it takes the provider’s start time when the page gives one, and has no duration when it does not.</p>
+<p><strong>An incident we measure</strong> opens after {{$f.OpenAfter}} consecutive bad windows and resolves after {{$f.ResolveAfter}} of operational checks. It starts when our checks first meet the rule above and ends when they no longer do, so both times can be some minutes after the first failed and the first good check.</p>
+<p><strong>An incident read from a status page</strong> opens when the page has reported it on {{$f.OpenAfter}} readings in a row, and says it came from that page. Its start is the provider’s own where the page gives one that is not later than our first reading of it; otherwise it is our first reading, and the incident’s page says so. Its end is the provider’s own where the page gives one. Where the page stops showing it and gives no end, it closes after {{$f.ResolveAfter}}, the end is our own reading of when it was first gone, and the incident’s page says so. While the page still lists it, it stays open. Where the provider states how long the impact lasted, that is the duration shown.</p>
+<p>One that the official page already reported when we started watching a service is marked as already open: it takes the provider’s start time when the page gives one, and has no duration when it does not.</p>
 <p>An event that the official page has had open for more than {{longDays}} days, in named regions only, is listed apart as a long-running regional event. Not counted as down: it sets no status, no uptime figure, no incident count and no report total, and it sends no alert. A disruption across many of a provider’s main regions is never set apart.</p>
-<p>An incident opens after {{$f.OpenAfter}} consecutive bad windows and resolves after {{$f.ResolveAfter}} of operational checks. For a service we do not call, the incident opens from the provider’s status page and says so. If the provider’s status page acknowledges a problem while our incident is open, we record when, and the difference is the lead time. If the provider backdates its incident to before our detection, we claim no lead.</p>
+<p>If the provider’s status page acknowledges a problem while an incident we measured is open, we record when, and the difference is the lead time. If the provider backdates its incident to before our detection, we claim no lead.</p>
 <h2>What we do not count</h2>
 <ul>
 <li>A {{$f.OursCodes}} answer on our own key is our problem, not the provider’s. Those results are left out of success rates, and a model we cannot call for that reason shows no figure at all.</li>
 <li>If our own scheduler stops, every page says “Monitoring degraded” instead of blaming providers.</li>
-<li>A service or model we have no data for is not shown. It appears with its first result. A service we hold no API key for can still appear through its official page and user reports.</li>
+<li>A service with no status right now is marked “No data”. One with no source of a status yet is marked “Coming soon” and is left out of the number of services. Neither counts as up or down. A service still waiting for its first reading, and a model we have no result for, are not shown.</li>
 <li>A check that could not be judged is left out of success rates: the provider refused our request as malformed, or a model that reasons before it answers used the whole output limit thinking. Neither says the provider is down.</li>
 </ul>
 {{template "method-links"}}
@@ -58,5 +74,9 @@
 </ul>
 {{if .S.Sample}}<p>Data marked “Sample data” is generated, not measured, or is measured data shown beside generated history.</p>{{end}}
 </div>
-</main>
+{{with .D.Asked}}<section id="faq" class="stack">
+<h2>Questions</h2>
+{{template "look-faq" .}}
+</section>{{end}}
+</div>
 {{end}}

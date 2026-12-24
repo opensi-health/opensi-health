@@ -35,9 +35,15 @@ func (w *Web) contribute(ctx *gofr.Context) (any, error) {
 		p := w.page(titled("Contribute"),
 			"Help keep independent Super Intelligence (AI) status measurements running: offer API credits, or help with the code on GitHub.",
 			"/contribute")
+
+		calls := calledCount(p.S, w.Config.Get().Cost) > 0
+		if !calls {
+			p.Desc = strings.Replace(p.Desc, "Help keep independent Super Intelligence (AI) status measurements running", "Help start independent Super Intelligence (AI) status measurements", 1)
+		}
+
 		p.Nav = "contribute"
 		p.crumbs(Crumb{"Contribute", ""})
-		p.D = map[string]any{"Sent": sent, "NotCalled": notCalled(p.S)}
+		p.D = map[string]any{"Sent": sent, "NotCalled": notCalled(p.S), "Calls": calls}
 
 		return "contribute", p, nil
 	})

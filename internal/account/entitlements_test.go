@@ -284,7 +284,7 @@ func TestCatalogue(t *testing.T) {
 		contact  bool
 		feature  string
 	}{
-		{Free, "$0", "₹0", false, "Email alerts as one daily digest"},
+		{Free, "$0", "₹0", false, "Email alerts once a day, in one mail"},
 		{Pro, "$9", "₹749", false, "Alerts for unlimited services (Free: 3)"},
 		{Team, "$99", "₹4,999", false, "10 seats"},
 		{Enterprise, "", "", true, "Unlimited seats"},

@@ -19,7 +19,7 @@ import (
 func svc(slug, name, product string, cat catalog.Category, st status.Status) *engine.Service {
 	return &engine.Service{
 		Def:    &catalog.Service{Slug: slug, Name: name, Product: product, Category: cat},
-		Status: st, Official: st, Source: engine.SourceOfficial,
+		Status: st, Official: st, Source: engine.SourceOfficial, HasO: true,
 	}
 }
 
@@ -113,7 +113,7 @@ func TestBoardAndDirectoryShowOneTilePerProvider(t *testing.T) {
 	ranked := w.board(s, now)
 	onBoard := map[string]bool{}
 
-	for _, tl := range append(append([]tile(nil), ranked.Down...), ranked.Watched...) {
+	for _, tl := range append(downTiles(ranked), ranked.Watched...) {
 		onBoard[tl.V.Def.Slug] = true
 	}
 
@@ -231,7 +231,7 @@ func section(body, marker string) string {
 	return body
 }
 
-var tileTag = regexp.MustCompile(`(?s)<a href="/status/([a-z0-9-]+)" data-service="([^"]*)"([^>]*)>(.*?)</a>`)
+var tileTag = regexp.MustCompile(`(?s)<a href="/(?:status/([a-z0-9-]+)|incidents/\d+)" data-service="([^"]*)"([^>]*)>(.*?)</a>`)
 
 // tileWith is the tile of a page section for slug: its opening tag and its
 // text. ok is false when no tile, or more than one, is of it, or when the
@@ -244,7 +244,8 @@ func tileWith(body, slug string) (tag, inner string, ok bool) {
 			tag, inner = html.UnescapeString(m[3]), m[4]
 			n++
 
-			if m[1] != slug {
+			// A provider with a problem now opens its incident instead.
+			if m[1] != "" && m[1] != slug {
 				return tag, inner, false
 			}
 		}
@@ -295,7 +296,7 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 	ranked := w.board(s, now)
 	onBoard := map[string]bool{}
 
-	for _, tl := range append(append([]tile(nil), ranked.Down...), ranked.Watched...) {
+	for _, tl := range append(downTiles(ranked), ranked.Watched...) {
 		onBoard[tl.V.Def.Slug] = true
 	}
 
@@ -305,7 +306,7 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 	}
 
 	pages := map[string]string{"home board": section(do(t, w.home, in{}).body, `id="board"`), "directory": wholeDirectory(t, w)}
-	classes := map[string]string{"home board": "board-chip", "directory": "service-row"}
+	classes := map[string]string{"home board": `class="tile"`, "directory": `class="row svc"`}
 
 	for name, body := range pages {
 		known, unmeasured, other, named := 0, 0, 0, 0
@@ -342,18 +343,24 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 				continue
 			}
 
-			if !strings.Contains(tag, classes[name]+" ") || !strings.Contains(tag, " tip ") {
-				t.Errorf("%s: the tile of %s is not a hover tile: %s", name, v.Def.Slug, tag)
+			if !strings.Contains(tag, classes[name]) {
+				t.Errorf("%s: the tile of %s is not one of its page: %s", name, v.Def.Slug, tag)
 			}
 
-			// The tile says the status and, under the pointer, one line for
-			// the one check: the name, the source and the last check.
+			// The row says the status and, under the pointer, one line for
+			// the one check: the name, the source and the last check. The
+			// small cards of the board have no such box, and no days: the
+			// page they open has both.
 			tip := v.Def.FullName() + " · " + sourceLine(v)
 			if !v.LastCheck.IsZero() {
 				tip += " · last check " + Ago(v.LastCheck, now)
 			}
 
-			if !strings.Contains(tag, `data-tip="`+tip+`"`) {
+			if name == "home board" {
+				if strings.Contains(tag+inner, "data-tip") || strings.Contains(inner, "strip") {
+					t.Errorf("%s: the card of %s has a hover box or the days: %s%s", name, v.Def.Slug, tag, inner)
+				}
+			} else if !strings.Contains(tag, `data-tip="`+tip+`"`) {
 				t.Errorf("%s: the tooltip of %s is not %q: %s", name, v.Def.Slug, tip, tag)
 			}
 
@@ -378,8 +385,10 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 		}
 	}
 
-	css := strings.ReplaceAll(do(t, w.asset, in{path: map[string]string{"path": "app.css"}}).body, "::after", ":after")
-	for _, rule := range []string{".board-chip:hover", ".board-chip:focus-visible", ".service-row:hover", ".service-row:focus-visible", ".service-row:has(.tag:hover):after{display:none}"} {
+	css := do(t, w.asset, in{path: map[string]string{"path": "look.css"}}).body
+	// A row says its source and its last check in words, so no box over it
+	// says them again.
+	for _, rule := range []string{"[data-tip]:hover::after", "[data-tip]:focus-visible::after", ".tile:hover", ".row:hover", ".row.svc[data-tip]::after, "} {
 		if !strings.Contains(css, rule) {
 			t.Errorf("the stylesheet has no %s rule", rule)
 		}
@@ -409,7 +418,7 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 			svc("quiet", "Quiet", "", catalog.CatApp, status.NoData),
 		} {
 			if st, ok := bad[v.Def.Slug]; ok {
-				v.Status = st
+				v.Status, v.Official = st, st
 			}
 
 			s.Services = append(s.Services, v)
@@ -432,10 +441,10 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 		title, down string
 	}{
 		"nothing down":               {nil, "", ""},
-		"one provider, with its app": {map[string]status.Status{"anthropic": status.Partial}, "Anthropic · Claude has a partial outage", "Anthropic · Claude→anthropic"},
-		"one tool":                   {map[string]status.Status{"cursor": status.Degraded}, "Cursor is degraded", "Cursor→cursor"},
+		"one provider, with its app": {map[string]status.Status{"anthropic": status.Partial}, "Anthropic’s status page reports a problem", "Anthropic · Claude→anthropic"},
+		"one tool":                   {map[string]status.Status{"cursor": status.Degraded}, "Cursor’s status page reports a problem", "Cursor→cursor"},
 		"several, worst first": {map[string]status.Status{"groq": status.Degraded, "openai": status.Major, "anthropic": status.Partial},
-			"3 providers have a problem", "OpenAI→openai, Anthropic · Claude→anthropic, Groq→groq"},
+			"3 services have a problem", "OpenAI→openai, Anthropic · Claude→anthropic, Groq→groq"},
 	} {
 		title, down := heroDown(fleet(tc.bad), now)
 		if title != tc.title || names(down) != tc.down {
@@ -451,7 +460,7 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 		t.Fatalf("the fixture has %d providers down and the page lists them: the page half of the test assumes none", len(down))
 	}
 
-	// With a provider down the template names and links it, at most six.
+	// With a provider down the template names and links it, at most heroNamed, and counts the rest.
 	many := &engine.Snapshot{}
 	for i := range 9 {
 		many.Services = append(many.Services, svc(fmt.Sprintf("p%d", i), fmt.Sprintf("Provider %d", i), "", catalog.CatLLM, status.Major))
@@ -460,7 +469,7 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 	title, down := heroDown(many, now)
 
 	p := w.page("t", "d", "/")
-	p.D = map[string]any{"Hero": Hero{Title: title, Sub: "x", Status: status.Major, Down: down}}
+	p.D = map[string]any{"Headline": heroHeadline, "Hero": Hero{Title: title, Sub: "x", Status: status.Major, Down: down}}
 
 	body, err := w.html("home", p)
 	if err != nil {
@@ -468,7 +477,7 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 	}
 
 	list := section(string(body), `id="down"`)
-	if title != "9 providers have a problem" || strings.Count(list, `href="/status/p`) != 6 || !strings.Contains(list, `href="#board"`) || !strings.Contains(list, "3 more") {
+	if title != "9 services have a problem" || strings.Count(list, `href="/status/p`) != heroNamed || !strings.Contains(list, `href="#board"`) || !strings.Contains(list, "7 more") {
 		t.Errorf("nine down: title %q, list %q", title, list)
 	}
 }
@@ -481,7 +490,7 @@ func TestHeroAsksForAnAlertAddress(t *testing.T) {
 
 	// With alerts live the row sends the visitor to them instead.
 	live := with(t, w, capsMail, w.home, nil)
-	if hero := live[strings.Index(live, `id="hero-alerts"`):]; strings.Contains(hero, `id="waitlist-alerts"`) || !strings.Contains(hero, `<a href="/alerts" class="tap`) {
+	if hero := live[strings.Index(live, `id="hero-alerts"`):]; strings.Contains(hero, `id="waitlist-alerts"`) || !strings.Contains(hero, `<a href="/alerts" class="btn"`) {
 		t.Errorf("with alerts live the row does not link to them, or still shows the waitlist form")
 	}
 
@@ -532,7 +541,7 @@ func TestHeroWithOneProviderDownLinksItsTitle(t *testing.T) {
 
 	render := func(h Hero) string {
 		p := w.page("t", "d", "/")
-		p.D = map[string]any{"Hero": h}
+		p.D = map[string]any{"Headline": heroHeadline, "Hero": h}
 
 		body, err := w.html("home", p)
 		if err != nil {
@@ -547,7 +556,7 @@ func TestHeroWithOneProviderDownLinksItsTitle(t *testing.T) {
 		t.Errorf("one provider down: the hero still has a list or a separate incident link")
 	}
 
-	if !strings.Contains(body, `<a href="/status/openai" class="hero-answer`) || !strings.Contains(body, ">OpenAI is degraded</a>") {
+	if !strings.Contains(body, `<a href="/status/openai" class="hero-answer`) || !strings.Contains(body, ">OpenAI’s status page reports a problem</a>") {
 		t.Errorf("one provider down: the title is not a link to its page")
 	}
 
@@ -573,12 +582,12 @@ func TestHeroAlertsAnswerStaysOnItsLine(t *testing.T) {
 	line := home[strings.Index(home, `id="hero-alerts"`):]
 	line = line[:strings.Index(line, "</form>")]
 
-	if !strings.Contains(line, `id="waitlist-alerts"`) || !strings.Contains(line, `min-h-11`) {
+	if !strings.Contains(line, `id="waitlist-alerts"`) || !strings.Contains(line, `class="ask-form"`) {
 		t.Fatalf("the alerts form is not inside the hero's alerts line at a height of 44px")
 	}
 
-	css := strings.ReplaceAll(do(t, w.asset, in{path: map[string]string{"path": "app.css"}}).body, " ", "")
-	for _, rule := range []string{"#hero-alerts.notice{", "min-height:44px", "#hero-alerts:has(.notice)>span{display:none}", "#hero-alerts:has(.notice)#waitlist-alerts{flex:11100%}"} {
+	css := strings.ReplaceAll(do(t, w.asset, in{path: map[string]string{"path": "look.css"}}).body, " ", "")
+	for _, rule := range []string{".ask-form.btn,.ask-form.btn2{min-height:44px;}", ".grow-form{flex:11320px;}", ".grow-form>.notice{min-height:44px;"} {
 		if !strings.Contains(css, rule) {
 			t.Errorf("the stylesheet has no %s", rule)
 		}
@@ -807,8 +816,8 @@ func TestReportSourceIsATagThatExplainsItself(t *testing.T) {
 	body = body[:strings.Index(body, "</tbody>")]
 
 	rows := strings.Count(body, "<tr")
-	if rows == 0 || strings.Count(body, `class="tag tip `) != rows {
-		t.Errorf("%d rows and %d source tags", rows, strings.Count(body, `class="tag tip `))
+	if rows == 0 || strings.Count(body, `class="tag" data-tip="`) != rows {
+		t.Errorf("%d rows and %d source tags", rows, strings.Count(body, `class="tag" data-tip="`))
 	}
 
 	// What a screen reader is given in place of the letter is the tooltip's

@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -262,6 +263,10 @@ func New(d Deps) (*Web, error) {
 	// Asset URLs carry a hash of the file, so a new build is never served
 	// from a browser's cache of the old one.
 	fm := funcs()
+	for name, f := range lookFuncs() {
+		fm[name] = f
+	}
+
 	fm["asset"] = func(name string) string {
 		v := w.version(name)
 		if v == "" {
@@ -271,10 +276,10 @@ func New(d Deps) (*Web, error) {
 		return "/static/" + name + "?v=" + v
 	}
 
-	shared := []string{"layout.html", "partials.html", "impact_parts.html"}
+	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "logo.html"}
 
 	for _, n := range names {
-		if n == "layout.html" || n == "partials.html" || n == "impact_parts.html" || n == "placeholder.html" {
+		if slices.Contains(shared, n) || n == "placeholder.html" {
 			continue
 		}
 
@@ -288,7 +293,7 @@ func New(d Deps) (*Web, error) {
 		// Templates of the signed-in app define "app_<name>" and are wrapped
 		// in the page chrome here.
 		if strings.HasPrefix(name, "app_") {
-			wrap := `{{define "content"}}{{if or .Section .Auth}}{{template "` + name + `" .D}}{{else}}<main class="wrap stack pb-18 pt-4">{{template "` + name + `" .D}}</main>{{end}}{{end}}`
+			wrap := `{{define "content"}}{{if or .Section .Auth}}{{template "` + name + `" .D}}{{else}}<div class="wrap text">{{template "` + name + `" .D}}</div>{{end}}{{end}}`
 			if _, err := t.Parse(wrap); err != nil {
 				return nil, fmt.Errorf("template %s: %w", n, err)
 			}
@@ -315,6 +320,7 @@ type Page struct {
 	Canonical string
 	OG        string // share image URL
 	Nav       string // which nav item is current
+	OwnSearch bool   // the page has its own search field, so the header shows none
 	NoIndex   bool
 	// Section is set on the pages of the signed-in app and of /admin: they
 	// render in the sidebar shell, and Section is the sidebar item that is
@@ -347,10 +353,20 @@ type Page struct {
 
 	// A page that would open empty is not linked: these say which exist.
 	HasReports, HasFastest bool
-	ReportsHref            string // the newest report; set with HasReports
+	// HasSpeed is true where /fastest-llm-api has something to show: the
+	// ranking (HasFastest) or the cards of the providers we call.
+	HasSpeed    bool
+	ReportsHref string // the newest report; set with HasReports
 
 	// Outage3D loads the 3D view's script and styles.
 	Outage3D bool
+
+	// Look is set on a page of the new look: it loads look.css in place of
+	// app.css and stands in "look-layout" (lookPages).
+	Look bool
+
+	// Wall is the wall of lights beside a sign-in form.
+	Wall []toolGroup
 
 	// Service is the slug of the one service a page is about, or "". The
 	// header's "Get alerts" carries it to the waitlist.
@@ -369,7 +385,7 @@ func (p *Page) Can(feature string) bool { return p.caps != nil && p.caps.Live(fe
 func (p *Page) KeepsKeys() bool { return p.caps != nil && p.caps.KeepsKeys() }
 
 // DriftReady reports whether the drift leaderboard is put forward: linked
-// from the header and shown on the home page (driftReady).
+// from the header (driftReady).
 func (p *Page) DriftReady() bool { return p.S != nil && driftReady(p.S) }
 
 // AlertsBox reports whether the home page has its #alerts section: the box
@@ -404,6 +420,15 @@ func (p *Page) WeeklyHref() string {
 	}
 
 	return "/waitlist?feature=weekly_email"
+}
+
+// Popular is the footer's short row of "is it down" pages.
+func (p *Page) Popular() []quickCheck {
+	if p.S == nil {
+		return nil
+	}
+
+	return quickChecks(p.S, 5)
 }
 
 // RepoURL is the project's one public repository: the code, its issues and
@@ -481,9 +506,9 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		}
 	}
 
-	for _, ranked := range p.S.Fastest {
-		p.HasFastest = p.HasFastest || len(ranked) > 0
-	}
+	p.HasFastest = FastestReady(p.S)
+
+	p.HasSpeed = p.HasFastest || hasGrid(p.S)
 
 	return p
 }
@@ -527,6 +552,16 @@ func (p *Page) describe() {
 	}))
 }
 
+// wall is the board as the home page's wall draws it, or nothing while our own
+// monitoring runs late.
+func (w *Web) wall(p *Page) []toolGroup {
+	if p.S == nil || p.S.MonitoringDegraded {
+		return nil
+	}
+
+	return groupTools(troubleFirst(boardOf(p.S, p.Now, nil)))
+}
+
 // html renders a named template inside the layout.
 func (w *Web) html(name string, p *Page) ([]byte, error) {
 	t := w.sets[name]
@@ -543,8 +578,12 @@ func (w *Web) html(name string, p *Page) ([]byte, error) {
 		entry = "bare"
 	case p.Section != "":
 		entry = "shell"
+	case p.Auth && lookPages[name]:
+		entry, p.Look, p.Wall = "look-auth", true, w.wall(p)
 	case p.Auth:
 		entry = "auth"
+	case lookPages[name]:
+		entry, p.Look = "look-layout", true
 	}
 
 	var buf bytes.Buffer
@@ -664,9 +703,10 @@ func (w *Web) fail(ctx *gofr.Context, err error) (any, error) {
 }
 
 // unrouted is the path parameter of the catch-all: every path except the ones
-// GoFr answers itself, which it registers after ours and so behind this one.
-// Those are /favicon.ico and everything under /.well-known. The router's
-// regexp has no "not", so the pattern lists every way of not being them.
+// GoFr answers itself, which it registers after ours and so behind this one:
+// everything under /.well-known. /favicon.ico has a route of its own, and the
+// pattern leaves it out as well. The router's regexp has no "not", so the
+// pattern lists every way of not being that word.
 var unrouted = func() string {
 	const word = "favicon.ico"
 
@@ -719,11 +759,19 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 	// account page stands on its own, as the sign-in page always does.
 	switch {
 	case name == "app_waitlist":
-		// The waitlist form is a public page, whoever opens it.
+		// The waitlist form is a public page, whoever opens it. Its first
+		// sentence is its description.
+		p.Desc, _ = data["Lead"].(string)
 	case name == "app_signin" || name == "app_signin_sent":
 		// Signing in stands on its own, signed in or not: it carries
 		// nothing of the visitor's account.
 		p.Auth = true
+	case name == "app_newsletter":
+		// A link of the weekly email has its token in the address, so no
+		// analytics script is loaded: each would send the address on.
+		p.Auth = true
+		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+		data["Contact"] = p.ContactEmail
 	case p.Viewer.SignedIn && adminSections[name] != "" && p.Viewer.Admin:
 		p.Section = adminSections[name]
 	case p.Viewer.SignedIn:
@@ -785,9 +833,23 @@ func (w *Web) asset(ctx *gofr.Context) (any, error) {
 	return httpx.Bytes(ct, b), nil
 }
 
+// favicon answers the address a browser, a feed reader or a search engine asks
+// for by itself. Without it GoFr answers with its own icon.
+func (w *Web) favicon(ctx *gofr.Context) (any, error) {
+	b, err := fs.ReadFile(w.static, "favicon.ico")
+	if err != nil {
+		return nil, httpx.NotFound("no such file")
+	}
+
+	httpx.From(ctx).SetHeader("Cache-Control", "public, max-age=3600")
+
+	return httpx.Bytes("image/x-icon", b), nil
+}
+
 // Register adds every route of the public site.
 func (w *Web) Register(app *gofr.App) {
 	app.GET("/static/{path:.*}", w.asset)
+	app.GET("/favicon.ico", w.favicon)
 
 	app.GET("/", w.home)
 	app.GET("/status/{slug}", w.status)
@@ -863,6 +925,7 @@ func PageName(template string) string { return pageNames[template] }
 var pageDescs = map[string]string{
 	"app_signin":      "Sign in to OpenSI Health to choose the Super Intelligence services you get alerts for.",
 	"app_signin_sent": "We emailed you a sign-in link for OpenSI Health.",
+	"app_newsletter":  "Confirm or stop the OpenSI Health weekly email.",
 	"app_dashboard":   "Your OpenSI Health alerts, channels, API keys, checks of your own calls and plan.",
 }
 
@@ -877,5 +940,6 @@ var adminSections = map[string]string{
 var pageNames = map[string]string{
 	"app_signin":      "Sign in",
 	"app_signin_sent": "Check your inbox",
+	"app_newsletter":  "Weekly email",
 	"app_dashboard":   "Dashboard",
 }

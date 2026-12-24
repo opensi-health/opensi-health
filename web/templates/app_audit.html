@@ -6,7 +6,7 @@
 
 <section class="pane" id="rows" aria-labelledby="rows-title">
 <h2 class="sr" id="rows-title">Rows</h2>
-{{if .Rows}}<div class="tw"><table class="t st"><thead><tr><th scope="col">When (UTC)</th><th scope="col">Team</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Outcome</th></tr></thead><tbody>
+{{if .Rows}}<div class="tw"><table class="t st"><thead><tr><th scope="col">When</th><th scope="col">Team</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Outcome</th></tr></thead><tbody>
 {{range .Rows}}<tr><td data-l="When" class="sub">{{.When}}</td><td data-l="Team" class="mono">{{.Team}}</td><td data-l="Actor">{{.Actor}}</td><td data-l="Action"><span class="mono">{{.Action}}</span><br><span class="sub">{{.What}}</span></td><td data-l="Target" class="mono">{{.Target}}</td><td data-l="Outcome"><span class="pill {{.Pill}}">{{.Outcome}}</span>{{if .Reason}} <span class="mono faint">{{.Reason}}</span>{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{else if not .Error}}<div class="blank"><span class="ic">{{icon "shield"}}</span><h3>{{if .Filtered}}No rows match{{else}}No rows yet{{end}}</h3><p>{{if .Filtered}}Try fewer filters.{{else}}Actions in any team appear here as they happen.{{end}}</p></div>{{end}}

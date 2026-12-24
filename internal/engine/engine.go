@@ -3,7 +3,9 @@ package engine
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -65,6 +67,7 @@ type Engine struct {
 	refused   map[uint32]*refusal     // monitors whose key is being refused
 	seen      map[uint32]time.Time    // newest result per service
 	since     map[uint32]time.Time    // first reading per service
+	proven    map[uint32]time.Time    // by monitor ID, see provenBy
 	observed  map[uint32]time.Time    // newest result already counted by Step
 	incidents []*incident.Incident    // newest first
 	drift     map[uint32]DriftScore
@@ -72,6 +75,14 @@ type Engine struct {
 	slowSvc   map[uint32]Trend // per service
 	slowAt    time.Time
 	lastStep  time.Time
+
+	// The record of the time without a reading (unread.go); nil until
+	// LoadUnread.
+	unread      map[uint32][]incident.Period
+	unreadSince time.Time
+	unreadAt    time.Time
+	unreadDirty map[uint32]time.Time // changed records, and from when
+	unreadNew   bool                 // the start of the record is not stored yet
 
 	snap atomic.Pointer[Snapshot]
 }
@@ -101,7 +112,7 @@ func New(o Options) *Engine {
 	return &Engine{
 		o: o, rings: map[uint32][]probe.Result{}, baseline: map[uint32]time.Duration{}, fails: map[uint32][]Failure{},
 		streak: map[uint32]int{}, streakAt: map[uint32]time.Time{}, official: map[uint32]officialSeen{},
-		seen: map[uint32]time.Time{}, since: map[uint32]time.Time{}, observed: map[uint32]time.Time{}, drift: map[uint32]DriftScore{}, refused: map[uint32]*refusal{},
+		seen: map[uint32]time.Time{}, since: map[uint32]time.Time{}, proven: map[uint32]time.Time{}, observed: map[uint32]time.Time{}, drift: map[uint32]DriftScore{}, refused: map[uint32]*refusal{},
 	}
 }
 
@@ -132,15 +143,22 @@ func (e *Engine) SetDrift(d map[uint32]DriftScore) {
 
 // LoadIncidents installs stored incidents at boot and re-opens the open ones.
 // History is loaded before it. It returns the incidents it had to put right
-// (see markAlreadyOpen), for the caller to save.
+// (see markAlreadyOpen and incident.Relabel), for the caller to save.
 func (e *Engine) LoadIncidents(list []incident.Incident) []incident.Incident {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
 	clear(e.since)
+	clear(e.proven)
 
-	list = append([]incident.Incident(nil), list...)
+	list = slices.DeleteFunc(slices.Clone(list), e.Unreadable)
 	changed := e.markAlreadyOpen(list)
+
+	for i := range list {
+		if incident.Relabel(&list[i]) && !slices.ContainsFunc(changed, func(x incident.Incident) bool { return x.ID == list[i].ID }) {
+			changed = append(changed, list[i])
+		}
+	}
 
 	e.incidents = e.incidents[:0]
 
@@ -149,11 +167,26 @@ func (e *Engine) LoadIncidents(list []incident.Incident) []incident.Incident {
 		e.incidents = append(e.incidents, &inc)
 	}
 
-	sort.SliceStable(e.incidents, func(i, j int) bool { return e.incidents[i].StartedAt.After(e.incidents[j].StartedAt) })
+	sort.SliceStable(e.incidents, func(i, j int) bool { return e.incidents[i].CountStart().After(e.incidents[j].CountStart()) })
 	e.o.Incidents.Restore(list)
 	e.slowAt = time.Time{}
 
 	return changed
+}
+
+// Unreadable reports whether a stored incident is one we would not open
+// today, and so is not shown: read from a feed that never says when an
+// incident ends, or titled by the page as a test. Everything that reads
+// stored incidents leaves these out; their rows stay as they are, so that no
+// end is made up for them.
+func (e *Engine) Unreadable(inc incident.Incident) bool {
+	if !inc.FromOfficial() {
+		return false
+	}
+
+	s := e.o.Config.Get().Catalog.ServiceByID(inc.ServiceID)
+
+	return s != nil && s.Official != nil && s.Official.NoEnds || probe.TestTitle(inc.Detail.OfficialTitle)
 }
 
 // Invalidate forces the slow parts of the view to be rebuilt on the next Build.
@@ -350,6 +383,7 @@ type serviceEval struct {
 	minSuccess float64
 	hasSuccess bool
 	last       time.Time
+	own        time.Time // the newest result measured stands on
 	p95        time.Duration
 	live       int
 	sample     bool
@@ -384,6 +418,7 @@ func (e *Engine) evalService(c *catalog.Catalog, s *catalog.Service, now time.Ti
 		inference, basic []monitorEval
 		site             []status.Status
 		liveness         = status.NoData
+		reached          time.Time // the newest liveness result that says something
 	)
 
 	refused := 0
@@ -410,6 +445,10 @@ func (e *Engine) evalService(c *catalog.Catalog, s *catalog.Service, now time.Ti
 
 			if ev.status != status.NoData {
 				basic = append(basic, ev)
+
+				if ev.w.Latest.After(reached) {
+					reached = ev.w.Latest
+				}
 			}
 		case catalog.ModeHTTP:
 			// A website that answers is not the product working: this
@@ -476,6 +515,10 @@ func (e *Engine) evalService(c *catalog.Catalog, s *catalog.Service, now time.Ti
 	var ttfts []time.Duration
 
 	for _, ev := range se.primary {
+		if ev.w.Latest.After(se.own) {
+			se.own = ev.w.Latest
+		}
+
 		statuses = append(statuses, ev.status)
 		se.live++
 		se.sample = se.sample || ev.sim
@@ -506,6 +549,12 @@ func (e *Engine) evalService(c *catalog.Catalog, s *catalog.Service, now time.Ti
 	}
 
 	se.measured = Combine(statuses, liveness)
+
+	// A model called once a day stands beside an API server checked every
+	// minute: the newest of the two dates what they say together.
+	if liveness != status.NoData && reached.After(se.own) {
+		se.own = reached
+	}
 
 	// A gateway's own models each sit behind a provider. Judge it by provider,
 	// so that one upstream outage is not reported as the gateway's.
@@ -602,7 +651,12 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 			Success: se.minSuccess, HasSuccess: se.hasSuccess && se.source == SourceMeasured,
 			Reports: cv.LastHour, Baseline: cv.Baseline, CrowdSpike: cv.Spike,
 			Affected: se.affected, Healthy: se.healthy, Region: e.o.Region, Sample: se.sample,
+			Reach:     se.source == SourceMeasured && len(se.affected) == 0,
 			FirstRead: e.firstRead(c, s),
+		}
+
+		if owner := s.OfficialOwner(); owner != s.Name {
+			o.Owner = owner
 		}
 
 		if se.hasOff {
@@ -623,6 +677,20 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 			}
 		}
 
+		// A page read now that lists its incidents: each is followed by
+		// the provider's own id.
+		if st := se.offSeen.state; se.hasOff && st.Listed && !st.Restored {
+			o.Listed, o.Headline = true, st.Headline
+			o.Notices = e.notices(c, s, probe.UnpackNotices(st.Notices))
+			o.Quiet = st.Unmonitored && len(o.Notices) == 0
+
+			for _, x := range probe.UnpackEnded(st.Ended) {
+				o.Ended = append(o.Ended, incident.EndedNotice{
+					Ended: x, Remarks: e.remarks(c, s, x.Title, x.Started, probe.Words{Updates: x.Updates}),
+				})
+			}
+		}
+
 		if se.hasOff && se.offSeen.state.ClosedSaid != "" {
 			words := probe.UnpackWords(se.offSeen.state.ClosedSaid)
 			o.ClosedTitle, o.ClosedStarted = words.Title, words.Started
@@ -636,6 +704,13 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 		// The long-running events go first: the service's open incident may
 		// move to their lane before the reading without them is applied.
 		if long, ok := longObservation(s, se, o); ok {
+			// Each long-running event is followed by its own id, where the
+			// reader lists them.
+			if st := se.offSeen.state; long.Status != status.NoData && st.Listed && (st.LongNotices != "" || st.LongTitle == "") {
+				long.Listed, long.Ended = true, o.Ended
+				long.Notices = e.notices(c, s, probe.UnpackNotices(st.LongNotices))
+			}
+
 			obs = append(obs, long)
 		}
 
@@ -688,7 +763,7 @@ func otherObservation(s *catalog.Service, se serviceEval, o incident.Observation
 
 	other := incident.Observation{
 		ServiceID: s.ID, Service: s.Slug, Name: s.Name, Status: status.NoData, Source: SourceOfficial,
-		Fresh: o.Fresh, Region: o.Region, Sample: o.Sample, Other: s.OfficialOwner(), FirstRead: o.FirstRead,
+		Fresh: o.Fresh, Region: o.Region, Sample: o.Sample, Other: s.OfficialOwner(), Owner: o.Owner, FirstRead: o.FirstRead,
 	}
 
 	if se.hasOff && !se.offSeen.state.Restored {
@@ -704,9 +779,31 @@ func otherObservation(s *catalog.Service, se serviceEval, o incident.Observation
 
 			other.OfficialBad, other.OfficialTitle, other.OfficialStarted = true, st.OtherTitle, st.OtherStarted
 		}
+
+		if st.Listed {
+			other.Listed, other.Ended = true, o.Ended
+
+			for _, n := range probe.UnpackNotices(st.OtherNotices) {
+				other.Notices = append(other.Notices, incident.Notice{Notice: n})
+			}
+		}
 	}
 
 	return other, true
+}
+
+// notices pairs each open incident of the page with what its words say of
+// other providers. e.mu held.
+func (e *Engine) notices(c *catalog.Catalog, s *catalog.Service, list []probe.Notice) []incident.Notice {
+	var out []incident.Notice
+
+	for _, n := range list {
+		out = append(out, incident.Notice{
+			Notice: n, Remarks: e.remarks(c, s, n.Title, n.Started, probe.Words{Updates: n.Updates}),
+		})
+	}
+
+	return out
 }
 
 // longObservation is what the official page says of long-running regional
@@ -719,7 +816,7 @@ func longObservation(s *catalog.Service, se serviceEval, o incident.Observation)
 
 	long := incident.Observation{
 		ServiceID: s.ID, Service: s.Slug, Name: s.Name, Status: status.NoData, Source: SourceOfficial,
-		Fresh: o.Fresh, Region: o.Region, Sample: o.Sample, FirstRead: o.FirstRead, LongRunning: true,
+		Fresh: o.Fresh, Region: o.Region, Sample: o.Sample, FirstRead: o.FirstRead, LongRunning: true, Owner: o.Owner,
 	}
 
 	if st := se.offSeen.state; se.hasOff && !st.Restored && se.official != status.NoData {
@@ -751,7 +848,7 @@ func (e *Engine) record(inc *incident.Incident) {
 	}
 
 	e.incidents = append([]*incident.Incident{&c}, e.incidents...)
-	sort.SliceStable(e.incidents, func(i, j int) bool { return e.incidents[i].StartedAt.After(e.incidents[j].StartedAt) })
+	sort.SliceStable(e.incidents, func(i, j int) bool { return e.incidents[i].CountStart().After(e.incidents[j].CountStart()) })
 }
 
 // Build computes a snapshot and publishes it.
@@ -763,6 +860,7 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 	defer e.mu.Unlock()
 
 	e.forgive()
+	e.recordGaps(c, now)
 
 	if minute := now.Truncate(time.Minute); !minute.Equal(e.slowAt) {
 		e.refreshSlow(c, now)
@@ -773,6 +871,7 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 		At: now, Region: e.o.Region, Profile: b.Cost.Cost.Profile, catalog: c,
 		bySlug: map[string]*Service{}, byIncident: map[uint64]*incident.Incident{}, byMonitor: map[uint32]*Model{},
 		Fastest: map[string][]Fast{},
+		Unread:  e.unread[AllServices], UnreadSince: e.unreadSince,
 	}
 
 	if e.o.Heartbeat != nil {
@@ -791,15 +890,7 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 		if inc.Open() || recent {
 			// Open incidents show the live copy held by the manager.
 			if inc.Open() {
-				live, ok := e.o.Incidents.Open(inc.ServiceID)
-				switch {
-				case inc.Detail.LongRunning:
-					live, ok = e.o.Incidents.OpenLong(inc.ServiceID)
-				case inc.Detail.Other != "":
-					live, ok = e.o.Incidents.OpenOther(inc.ServiceID)
-				}
-
-				if ok && live.ID == inc.ID {
+				if live, ok := e.o.Incidents.Live(inc.ID); ok {
 					l := live
 					inc = &l
 				}
@@ -827,13 +918,31 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 	for _, s := range c.Services {
 		v := e.view(c, b, s, now)
 
-		for _, inc := range snap.Incidents {
+		for i, inc := range snap.Incidents {
 			if inc.ServiceID != s.ID {
 				continue
 			}
 
-			if inc.Open() && v.Open == nil {
+			// The page has turned green since the manager last ran: an
+			// incident that the page never listed as one shows no more.
+			if v.Status == status.Operational && v.Official == status.Operational && !v.OfficialAt.IsZero() &&
+				inc.Open() && inc.FromOfficial() && !inc.Listed() && !inc.Recovering() {
+				over := *inc
+				over.Detail.RecoveringSince = v.OfficialAt
+				inc = &over
+				snap.Incidents[i], snap.byIncident[inc.ID] = inc, inc
+			}
+
+			// The one shown: one that still goes on before one that seems to
+			// be over, then the most severe, then the newest.
+			switch {
+			case !inc.Open():
+			case v.Open == nil:
 				v.Open = inc
+			case v.Open.Recovering() && !inc.Recovering(), v.Open.Recovering() == inc.Recovering() && incident.Before(inc, v.Open):
+				v.Open, v.AlsoOpen = inc, append(v.AlsoOpen, v.Open)
+			default:
+				v.AlsoOpen = append(v.AlsoOpen, inc)
 			}
 
 			if len(v.Recent) < 5 {
@@ -843,12 +952,15 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 
 		for _, inc := range snap.LongRunning {
 			if inc.ServiceID == s.ID && inc.Open() {
-				// The one the readings are followed on, else the newest.
-				live, ok := e.o.Incidents.OpenLong(s.ID)
-				if v.LongRunning == nil || ok && live.ID == inc.ID {
-					v.LongRunning = inc
-				}
+				v.LongEvents = append(v.LongEvents, inc)
 			}
+		}
+
+		// Every open one, the one that began first ahead.
+		slices.SortStableFunc(v.LongEvents, func(a, b *incident.Incident) int { return a.LongSince().Compare(b.LongSince()) })
+
+		if len(v.LongEvents) > 0 {
+			v.LongRunning = v.LongEvents[0]
 		}
 
 		snap.Services = append(snap.Services, v)
@@ -878,6 +990,13 @@ func (e *Engine) Build(now time.Time) *Snapshot {
 
 		if v.Status.Bad() && (snap.Totals.Worst == nil || v.Status > snap.Totals.Worst.Status) {
 			snap.Totals.Worst = v
+		}
+	}
+
+	// Said of every service: the budget is one for all the calls.
+	if !BudgetHolds(snap, b.Cost) {
+		for _, v := range snap.Services {
+			v.CallsUnpaid = true
 		}
 	}
 
@@ -921,15 +1040,25 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 
 	v := &Service{
 		Def: s, Status: se.headline, Source: se.source, Measured: se.measured, MeasuredVia: se.via,
-		LiveModels: se.live, Official: se.official, LastCheck: se.last, P95Now: se.p95, Sample: se.sample,
-		Trend: e.slowSvc[s.ID], HasO: s.Official != nil, HasR: b.Cost.Flags.Crowd,
+		LiveModels: se.live, Official: se.official, LastCheck: se.last, MeasuredAt: se.own, P95Now: se.p95, Sample: se.sample,
+		Trend: e.slowSvc[s.ID], HasO: s.Official != nil && !s.Official.NoEnds, HasR: b.Cost.Flags.Crowd,
 		Crowd: e.o.Crowd.View(s.ID, now), Failures: e.failures(s.ID, now), Since: e.firstRead(c, s),
 	}
+
+	v.Gaps = e.gaps(c, s, now)
+	v.Unread = e.unread[s.ID]
 
 	if se.hasOff {
 		v.OfficialAt, v.OfficialMsg = se.offSeen.at, se.offSeen.state.Description
 		v.Maintenance = se.offSeen.state.State == probe.OfficialMaintenance
+		v.Unmonitored = se.offSeen.state.Unmonitored
 		if t := se.offSeen.state.IncidentTitle; t != "" && se.official.Bad() {
+			// The title is of one of the incidents the page holds open: say
+			// how many more there are, as AWS's title does.
+			if n := len(probe.UnpackNotices(se.offSeen.state.Notices)) - 1; n > 0 && !strings.Contains(t, " more event") {
+				t += " (and " + strconv.Itoa(n) + " more)"
+			}
+
 			v.OfficialMsg, v.OfficialTitle = t, t
 		}
 
@@ -1059,6 +1188,7 @@ func (e *Engine) refreshSlow(c *catalog.Catalog, now time.Time) {
 		calls := ids
 		ids = e.callsCoverTheDay(c, s, ids, has, now)
 		t := e.history(ids, incs, now)
+		noteUnread(t.Days, e.unread[s.ID])
 
 		if len(calls) > 0 {
 			if m := c.Monitor(calls[0]); m != nil && m.Mode == catalog.ModeInference {
@@ -1079,7 +1209,16 @@ func (e *Engine) refreshSlow(c *catalog.Catalog, now time.Time) {
 
 		for _, m := range s.Monitors {
 			if m.Mode == catalog.ModeInference && has(m.ID) {
-				e.slow[m.ID] = e.history([]uint32{m.ID}, modelIncidents(incs, m), now)
+				t := e.history([]uint32{m.ID}, modelIncidents(incs, m), now)
+				ofCalls(t.Days)
+
+				// Of a model called less often than hourly, most of a day has
+				// no reading: one gap named would say we had the rest.
+				if e.o.Config.Get().Interval(m) <= time.Hour {
+					noteUnread(t.Days, e.unread[s.ID])
+				}
+
+				e.slow[m.ID] = t
 			}
 		}
 	}
@@ -1296,13 +1435,21 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 	}
 
 	if r, ok := Ratio(last24); ok {
-		out.HasUptime, out.Uptime24h, out.Errors24h = true, r, 1-r
+		if calls(last24) >= MinFigureCalls {
+			out.HasUptime, out.Uptime24h, out.Errors24h = true, r, 1-r
+		} else {
+			out.Few24h = true
+		}
 	}
 
 	// The long-run figure starts at two days and is labelled with the span
 	// it covers; with one day it would only repeat the 24-hour figure.
 	if r, ok := Ratio(days); ok && len(days) >= 2 {
-		out.Has90d, out.Uptime90d = true, r
+		if calls(days) >= MinFigureCalls {
+			out.Has90d, out.Uptime90d = true, r
+		} else {
+			out.FewLong = true
+		}
 	}
 
 	out.P95Hour = SpeedP95(after(minutes, now.Add(-time.Hour)))
@@ -1329,7 +1476,8 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 		bs := between(last24, from, from.Add(step))
 		out.Spark[i] = math.NaN()
 
-		if len(bs) == 0 {
+		// A line of success rates is uptime drawn: it needs the same calls.
+		if len(bs) == 0 || (out.SparkKind == "success" && !out.HasUptime) {
 			continue
 		}
 
@@ -1364,8 +1512,19 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 
 		if b, ok := byDay[d.Unix()]; ok && b.N > 0 {
 			day.Uptime, day.Measured, day.Failed = float64(b.OK)/float64(b.N), true, int(b.N-b.OK)
+			day.Checks, day.Few = int(b.N), b.N < MinFigureCalls
 			day.Status = status.Operational
 			day.Tip = fmt.Sprintf("%s · Operational · %s", d.Format("2 Jan"), Pct(day.Uptime))
+
+			// A share of too few calls is not said; what failed is.
+			if day.Few {
+				what := "no failed check"
+				if day.Failed > 0 {
+					what = fmt.Sprintf("%d of %d checks failed", day.Failed, day.Checks)
+				}
+
+				day.Tip = fmt.Sprintf("%s · Operational · %s", d.Format("2 Jan"), what)
+			}
 		}
 
 		var (
@@ -1375,25 +1534,30 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 			minor   bool
 		)
 
+		var spans []incident.Period
+
 		for _, inc := range incs {
-			endAt := inc.ResolvedAt
-			if inc.Open() {
-				endAt = now
+			own := inc.CountedSpans(now)
+
+			if !overlaps(own, d, d.Add(24*time.Hour)) {
+				continue
 			}
 
-			if inc.StartedAt.Before(d.Add(24*time.Hour)) && endAt.After(d) {
-				// The vendor's minor one colours no day; the tip says so.
-				if inc.Minor() {
-					minor = true
-					continue
-				}
-
-				worst = status.Worst(worst, inc.Severity)
-				total += inc.Duration(now)
-				// One we did not see start has no duration of ours to show.
-				untimed = untimed || inc.Detail.AlreadyOpen
+			// The vendor's minor one colours no day; the tip says so.
+			if inc.Minor() {
+				minor = true
+				continue
 			}
+
+			worst = status.Worst(worst, inc.Severity)
+			spans = append(spans, own...)
+			// One we did not see start has no duration of ours to show.
+			untimed = untimed || inc.Detail.AlreadyOpen
 		}
+
+		// Time two of them share is one time, and a day holds its own part of
+		// an incident that runs over midnight.
+		total = incident.Covered(spans, d, d.Add(24*time.Hour))
 
 		if worst.Bad() {
 			day.Status = worst
@@ -1413,8 +1577,19 @@ func (e *Engine) history(ids []uint32, incs []*incident.Incident, now time.Time)
 	return out
 }
 
+// overlaps reports whether any of the spans reaches into [from, to).
+func overlaps(spans []incident.Period, from, to time.Time) bool {
+	for _, p := range spans {
+		if p.From.Before(to) && p.To.After(from) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // MinorTip says in a day's tooltip why an incident left the day uncoloured.
-const MinorTip = "minor incident on the official status page, not coloured"
+const MinorTip = "minor incident on the official status page, not counted as a problem day"
 
 func after(bs []Bucket, t time.Time) []Bucket {
 	for i, b := range bs {

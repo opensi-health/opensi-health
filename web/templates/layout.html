@@ -8,7 +8,7 @@
 <div class="min-h-screen bg-ground font-body text-ink">
 {{template "header" .}}
 {{with .LaunchURL}}
-<div id="launch-strip" class="wrap pb-2"><a href="{{.}}" rel="noopener" class="notice notice-ok block no-underline"><span class="font-medium">We are on Product Hunt today.</span> Come and tell us which provider is missing →</a></div>
+<div id="launch-strip" class="wrap pb-2"><a href="{{.}}" rel="noopener" class="notice notice-ok block no-underline"><span class="font-medium">We are on Product Hunt today.</span> Come and tell us which service is missing →</a></div>
 {{end}}
 {{if and .S .S.MonitoringDegraded}}
 <div class="wrap pb-2" role="status">
@@ -24,7 +24,7 @@
 </html>{{end}}
 
 {{define "head"}}<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1{{if .Look}}, viewport-fit=cover{{end}}">
 <title>{{.Title}}</title>
 {{if .Desc}}<meta name="description" content="{{.Desc}}">{{end}}
 {{if .NoIndex}}<meta name="robots" content="noindex">{{else}}<link rel="canonical" href="{{.Canonical}}">{{end}}
@@ -38,18 +38,23 @@
 <meta name="twitter:title" content="{{.Title}}">
 <meta name="twitter:image" content="{{.OG}}">
 {{if .Desc}}<meta name="twitter:description" content="{{.Desc}}">{{end}}
-<meta name="theme-color" content="#EEF3F1">
+{{if .Look}}<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1416" media="(prefers-color-scheme: dark)">
+<script src="{{asset "theme.js"}}"></script>{{else}}<meta name="theme-color" content="#EEF3F1">{{end}}
 <link rel="alternate" type="application/rss+xml" title="OpenSI Health: Super Intelligence incidents" href="{{.Base}}/rss/incidents.xml">
 <link rel="preload" href="/static/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/dmsans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{{asset "app.css"}}">
+<link rel="stylesheet" href="{{if .Look}}{{asset "look.css"}}{{else}}{{asset "app.css"}}{{end}}">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{asset "apple-touch-icon.png"}}">
 {{range .JSONLD}}{{.}}
 {{end}}<script src="{{asset "htmx.min.js"}}" defer></script>
 <script src="{{asset "charts.js"}}" defer></script>
 <script src="{{asset "site.js"}}" defer></script>
 <script src="{{asset "ui.js"}}" defer></script>
-{{if .Outage3D}}<link rel="stylesheet" href="{{asset "outage3d.css"}}">
+{{if .Look}}<script src="{{asset "look.js"}}" defer></script>
+{{end}}{{if .Outage3D}}<link rel="stylesheet" href="{{asset "outage3d.css"}}">
 <script src="{{asset "outage3d.js"}}" defer></script>
 {{end}}{{if .Consent}}<script src="{{asset "consent.js"}}"></script>
 {{end}}{{if .PostHogKey}}<script src="{{asset "pulse.js"}}" defer data-posthog-key="{{.PostHogKey}}" data-posthog-host="{{.PostHogHost}}" data-posthog-assets="{{.PostHogAssets}}"{{with .PostHogUI}} data-posthog-ui="{{.}}"{{end}}{{if .Viewer.SignedIn}} data-posthog-id="{{.Viewer.ID}}"{{end}}></script>{{end}}
@@ -70,7 +75,7 @@
 {{template "sidebar" .}}
 <div class="main">
 {{if and .Viewer.Admin .Viewer.TestMode}}<div class="testbar" id="test-mode" role="status"><b>Test mode.</b> Payments use Dodo test cards and charge nothing. Only admins see this bar.</div>{{end}}
-<div class="topbar"><a class="ib menu-open" href="#menu" aria-label="Open menu">{{icon "menu"}}</a><a class="brand" href="/app"><i></i><b>OpenSI <span>Health</span></b></a><span class="where">{{sectionName .Section}}</span></div>
+<div class="topbar"><a class="ib menu-open" href="#menu" aria-label="Open menu">{{icon "menu"}}</a><a class="brand" href="/app">{{template "logo"}}</a></div>
 <main class="page" id="main" tabindex="-1">
 {{template "content" .}}
 </main>
@@ -81,9 +86,9 @@
 
 {{define "sidebar"}}{{$s := .Section}}
 <aside class="side" aria-label="Dashboard">
-<a class="brand" href="/app"><i></i><b>OpenSI <span>Health</span></b></a>
+<a class="brand" href="/app">{{template "logo"}}</a>
 <a class="ib side-x" href="#" aria-label="Close menu">{{icon "x"}}</a>
-<div class="ws"><span class="av" aria-hidden="true">{{initial .Viewer.Team}}</span><span class="t"><b>{{.Viewer.Team}}</b><small>{{.Viewer.Plan}} plan</small></span></div>
+<div class="ws"><span class="av" aria-hidden="true">{{initial .Viewer.Team}}</span><span class="t" title="{{.Viewer.Team}}"><b>{{.Viewer.Team}}</b><small>{{.Viewer.Plan}} plan</small></span></div>
 <nav aria-label="Dashboard" class="contents">
 {{template "sidenav" dict "Href" "/app" "Label" "Overview" "Icon" "home" "On" (eq $s "overview")}}
 {{template "sidenav" dict "Href" "/app/alerts" "Label" "Alerts" "Icon" "bell" "On" (eq $s "alerts")}}
@@ -120,7 +125,7 @@
 <body>
 <main class="auth" id="main">
 <div class="box">
-<a class="brand" href="/"><i></i><b>OpenSI <span>Health</span></b></a>
+<a class="brand" href="/">{{template "logo"}}</a>
 {{template "content" .}}
 </div>
 </main>
@@ -130,15 +135,12 @@
 {{define "header"}}
 <header class="site-header wrap flex flex-wrap items-center justify-between gap-6 py-6">
 <a href="/" class="flex min-h-11 items-center gap-2.5 text-ink no-underline hover:text-ink">
-<span class="relative flex h-7 w-7 items-center justify-center">
-<span class="breathe absolute h-3.5 w-3.5 rounded-full bg-accent"></span>
-<span class="relative h-3 w-3 rounded-full bg-accent"></span>
-</span>
-<span class="font-head text-xl font-semibold tracking-heading">OpenSI <span class="font-normal text-sub">Health</span></span>
+{{template "logo-mark"}}
+<span class="font-head text-xl font-semibold tracking-heading">OpenSI <span class="font-normal">Health</span></span>
 </a>
 <nav class="navlinks items-center gap-7 text-body" aria-label="Main">
 {{template "navlink" dict "Href" "/" "Label" "Status" "On" (eq .Nav "status")}}
-{{template "navlink" dict "Href" "/tools" "Label" "Tools" "On" (eq .Nav "tools")}}
+{{template "navlink" dict "Href" "/tools" "Label" "Services" "On" (eq .Nav "tools")}}
 {{template "navlink" dict "Href" "/incidents" "Label" "Incidents" "On" (eq .Nav "incidents")}}
 {{template "navlink" dict "Href" "/map" "Label" "Map" "On" (eq .Nav "map")}}
 {{if .DriftReady}}{{template "navlink" dict "Href" "/drift" "Label" "Drift" "On" (eq .Nav "drift")}}{{end}}
@@ -161,7 +163,7 @@
 <summary class="btn-ghost justify-between gap-2"><span>Menu</span><span class="font-mono text-lg text-sub group-open:hidden" aria-hidden="true">+</span><span class="hidden font-mono text-lg text-sub group-open:inline" aria-hidden="true">−</span></summary>
 <nav aria-label="Main, mobile" class="mt-2 flex flex-col rounded-tile border border-line bg-surface px-5 py-2 text-base">
 {{template "navrow" dict "Href" "/" "Label" "Status" "On" (eq .Nav "status")}}
-{{template "navrow" dict "Href" "/tools" "Label" "Tools" "On" (eq .Nav "tools")}}
+{{template "navrow" dict "Href" "/tools" "Label" "Services" "On" (eq .Nav "tools")}}
 {{template "navrow" dict "Href" "/incidents" "Label" "Incidents" "On" (eq .Nav "incidents")}}
 {{template "navrow" dict "Href" "/map" "Label" "Map" "On" (eq .Nav "map")}}
 {{if .DriftReady}}{{template "navrow" dict "Href" "/drift" "Label" "Drift" "On" (eq .Nav "drift")}}{{end}}
@@ -187,7 +189,7 @@
 <footer class="border-t border-line bg-foot">
 <div class="wrap flex flex-col gap-5 py-10">
 <div class="flex flex-wrap items-center justify-between gap-6">
-<span class="font-head text-lg font-semibold">OpenSI <span class="font-normal text-sub">Health</span></span>
+<span class="font-head text-lg font-semibold">OpenSI <span class="font-normal">Health</span></span>
 <nav aria-label="Footer" class="flex flex-wrap gap-x-5.5 gap-y-1 text-sm">
 <a href="/methodology" class="py-3 text-ink-2 no-underline">Methodology</a>
 <a href="/docs/api" class="py-3 text-ink-2 no-underline">API</a>

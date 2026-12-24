@@ -46,12 +46,12 @@ func TestTheDirectorySearchRedirectsOnlyOnAWholeName(t *testing.T) {
 			}
 		}
 
-		if strings.Contains(res.body, "No service matches") {
+		if strings.Contains(res.body, "We don’t track") {
 			t.Errorf("q=%q says nothing matches", q)
 		}
 	}
 
 	res := do(t, w.tools, in{query: map[string]string{"q": "zzzz-no-such-thing"}})
-	mustHave(t, "no match", res.body, "No service matches")
+	mustHave(t, "no match", res.body, "We don’t track")
 	mustLack(t, "no match", res.body, `<section id="matches"`)
 }

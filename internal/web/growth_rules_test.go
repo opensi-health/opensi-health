@@ -38,7 +38,11 @@ func TestAComingSoonPageAnswersAndIsNotOfferedToSearch(t *testing.T) {
 				t.Errorf("%s answers %d, want 200", path, res.code)
 			}
 
-			if want := noSource(v); hidden != want || listed[path] == want {
+			// "/is-{slug}-down" under a service's own slug is answered by its
+			// status page, which is its canonical (index_rules.go).
+			repeats := path == "/is-"+v.Def.Slug+"-down" || !statusIndexed(s, v)
+
+			if want := noSource(v); hidden && !want && !repeats || !hidden && want || listed[path] != (!want && !repeats) {
 				t.Errorf("%s: coming soon %t, noindex %t, in the sitemap %t", path, want, hidden, listed[path])
 			}
 		}
@@ -61,7 +65,9 @@ func TestNoPageClaimsCallsThatDoNotRun(t *testing.T) {
 		t.Fatal("the fixture calls no provider: the first half proves nothing")
 	}
 
-	today := func(s *engine.Snapshot) string { return homeFAQ(s, w.Config.Get().Cost, w.whatWeDo(s))[0].A }
+	today := func(s *engine.Snapshot) string {
+		return commonQuestions(s, w.Config.Get().Cost, w.whatWeDo(s))["methodology"][0].A
+	}
 
 	calling := w.Engine.Snapshot().Public()
 	if got := today(calling); !strings.Contains(got, w.whatWeDo(calling)) || !strings.Contains(got, "tiny real request") {

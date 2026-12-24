@@ -40,6 +40,7 @@
   # named, count against this service; the rest are listed as another
   # Anthropic product's. Claude Code has its own entry in apps.yaml.
   official:
+    covers: "the Claude API and claude.ai only"
     format: statuspage
     url: "https://status.claude.com/api/v2/summary.json"
     page: "https://status.claude.com"
@@ -112,7 +113,7 @@
   category: llm-api
   called: [AWS Bedrock, Amazon Bedrock]
   aliases: [aws-bedrock, amazon-bedrock]
-  official: { format: rss, url: "https://status.aws.amazon.com/rss/bedrock-us-east-1.rss", page: "https://health.aws.amazon.com/health/status", covers: "Amazon Bedrock in us-east-1 only" }
+  official: { format: rss, url: "https://status.aws.amazon.com/rss/bedrock-us-east-1.rss", page: "https://health.aws.amazon.com/health/status", owner: AWS, covers: "Amazon Bedrock in us-east-1 only" }
   monitors:
     - kind: llm.bedrock
       key_env: AWS_ACCESS_KEY_ID
@@ -233,7 +234,7 @@
   aliases: [fireworks-ai, fireworksai]
   # Fireworks files an incident per model it serves ("Service Degradation for
   # <model>"): one model's incident makes the service degraded at most.
-  official: { format: incidentio, url: "https://status.fireworks.ai/api/v2/summary.json", page: "https://status.fireworks.ai", per_model_incidents: true }
+  official: { format: incidentio, url: "https://status.fireworks.ai/api/v2/summary.json", page: "https://status.fireworks.ai", per_model_incidents: true, covers: "its listed models, with no row for the platform as a whole" }
   monitors:
     - kind: llm.openai
       base_url: "https://api.fireworks.ai/inference/v1"

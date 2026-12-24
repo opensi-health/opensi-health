@@ -3,6 +3,7 @@ package incident
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -67,7 +68,10 @@ type Observation struct {
 	Affected []string
 	Healthy  []string
 	Region   string
-	Sample   bool
+	// Reach is set when the status stands on our checks that the API server
+	// answers, and on no model call (see Detail.Reach).
+	Reach  bool
+	Sample bool
 
 	// Other is set on the observation of another product on the provider's
 	// page (see Detail.Other): the owner of the page. It is followed apart
@@ -92,6 +96,22 @@ type Observation struct {
 	ClosedRemarks []Remark
 	ClosedTitle   string
 	ClosedStarted time.Time
+
+	// Listed is set when the official page was read in a format that lists
+	// its incidents: Notices is then every open one that counts here, and
+	// Ended those the page says are over. Headline is the page's own words
+	// for how it is, "" when it has none.
+	Listed   bool
+	Notices  []Notice
+	Ended    []EndedNotice
+	Headline string
+	// Quiet is set when that page was read, lists no open incident, and
+	// gives no status because it monitors none of its parts: what it no
+	// longer lists is over, though it does not call the service fine.
+	Quiet bool
+
+	// Owner is whose status page it is, where it is not the service's own.
+	Owner string
 }
 
 type state struct {
@@ -108,6 +128,10 @@ type state struct {
 	// parked are further open long-running incidents of the service. They
 	// close when open does: one reading covers all long-running events.
 	parked []*Incident
+	// green: the page lists the incident while it shows no problem.
+	green bool
+	// restored: its incident was open when the process started.
+	restored bool
 }
 
 // Manager is the incident state machine. Observe must be called once a minute
@@ -117,11 +141,15 @@ type Manager struct {
 	st    map[uint32]*state
 	other map[uint32]*state // incidents of the provider's other products
 	long  map[uint32]*state // long-running regional events
+	// sets are the incidents followed one by one, by the provider's own id.
+	sets map[setKey]*noticeSet
 }
 
 // NewManager returns an empty manager.
 func NewManager() *Manager {
-	return &Manager{st: map[uint32]*state{}, other: map[uint32]*state{}, long: map[uint32]*state{}}
+	return &Manager{
+		st: map[uint32]*state{}, other: map[uint32]*state{}, long: map[uint32]*state{}, sets: map[setKey]*noticeSet{},
+	}
 }
 
 // lane is where the state of an observation or an incident is kept.
@@ -136,14 +164,30 @@ func (m *Manager) lane(other string, long bool) map[uint32]*state {
 	return m.st
 }
 
-// Restore re-opens the incidents that were open when the process last stopped.
+// Restore re-opens the incidents that were open when the process last
+// stopped, and remembers the closed ones their provider could open again.
 func (m *Manager) Restore(open []Incident) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	for i := range open {
 		inc := open[i]
+		named := inc.Detail.VendorID != ""
+		key := setKey{service: inc.ServiceID, other: inc.Detail.Other != "", long: inc.Detail.LongRunning}
+
 		if !inc.Open() {
+			if named {
+				set := m.set(key)
+				set.closed = append(set.closed, &inc)
+			}
+
+			continue
+		}
+
+		if named {
+			set := m.set(key)
+			set.tracks = append(set.tracks, &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt})
+
 			continue
 		}
 
@@ -153,7 +197,7 @@ func (m *Manager) Restore(open []Incident) {
 			continue
 		}
 
-		lane[inc.ServiceID] = &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt}
+		lane[inc.ServiceID] = &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true}
 	}
 }
 
@@ -178,42 +222,48 @@ func keepLong(lane map[uint32]*state, inc *Incident) {
 	}
 }
 
-// Open returns a copy of the open incident of a service, if any.
+// Open returns a copy of the open incident of a service that is shown for
+// it, if any: the most severe, then the newest.
 func (m *Manager) Open(service uint32) (Incident, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if s := m.st[service]; s != nil && s.open != nil {
-		return clone(s.open), true
-	}
-
-	return Incident{}, false
+	return m.shown(service, false)
 }
 
-// OpenOther returns a copy of the open incident of another product on the
-// service's status page, if any.
+// OpenOther is Open for the other products on the service's status page.
 func (m *Manager) OpenOther(service uint32) (Incident, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if s := m.other[service]; s != nil && s.open != nil {
-		return clone(s.open), true
-	}
-
-	return Incident{}, false
+	return m.shown(service, true)
 }
 
 // OpenLong returns a copy of the open long-running regional event of a
-// service, if any.
+// service that began first, if any.
 func (m *Manager) OpenLong(service uint32) (Incident, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if s := m.long[service]; s != nil && s.open != nil {
-		return clone(s.open), true
+	var first *Incident
+
+	if s := m.long[service]; s != nil {
+		first = s.open
 	}
 
-	return Incident{}, false
+	if set := m.sets[setKey{service: service, long: true}]; set != nil {
+		for _, t := range set.tracks {
+			if first == nil || t.open.LongSince().Before(first.LongSince()) {
+				first = t.open
+			}
+		}
+	}
+
+	if first == nil {
+		return Incident{}, false
+	}
+
+	return clone(first), true
 }
 
 // ID derives the incident ID from its start and its service. It is needed
@@ -228,10 +278,17 @@ func (m *Manager) Observe(o Observation, now time.Time) []Event {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	var moved []Event
+
 	if o.LongRunning {
-		if ev, ok := m.graduate(o, now); ok {
-			return []Event{ev}
+		moved = m.graduate(o, now)
+		if len(moved) > 0 && !o.Listed {
+			return moved
 		}
+	}
+
+	if m.listed(o) {
+		return append(moved, m.observeNotices(o, now)...)
 	}
 
 	lane := m.lane(o.Other, o.LongRunning)
@@ -264,6 +321,10 @@ func (m *Manager) Observe(o Observation, now time.Time) []Event {
 		}
 
 		if !o.Status.Bad() {
+			if set := m.sets[setKey{service: o.ServiceID, other: o.Other != ""}]; set != nil && !o.LongRunning && o.Status == status.Operational {
+				clear(set.pending)
+			}
+
 			if o.Status == status.Operational {
 				s.seenOK = true
 				s.bad, s.firstBad, s.ack = 0, time.Time{}, time.Time{}
@@ -293,37 +354,76 @@ func (m *Manager) Observe(o Observation, now time.Time) []Event {
 	return m.advance(s, o, pt, now)
 }
 
-// graduate moves the service's open incident to the long-running lane when it
-// is the event the page's reading now holds as long-running: the same incident
+// graduate moves each open incident of the service that the page's reading
+// now holds as long-running to the long-running events: the same incident
 // under the same ID, not a resolved one. The service's own lane starts again,
 // so an event elsewhere opens an incident of its own.
-func (m *Manager) graduate(o Observation, now time.Time) (Event, bool) {
-	main := m.st[o.ServiceID]
-	if main == nil || main.open == nil || o.OfficialStarted.IsZero() || !main.open.FromOfficial() {
-		return Event{}, false
+func (m *Manager) graduate(o Observation, now time.Time) []Event {
+	list := o.Notices
+	if !o.Listed {
+		list = []Notice{{Notice: probe.Notice{Started: o.OfficialStarted, Region: o.LongRegions}}}
 	}
 
-	inc := main.open
+	var out []Event
 
-	start := inc.Detail.VendorStarted
-	if start.IsZero() {
-		start = inc.OfficialStartedAt
+	for _, n := range list {
+		if ev, ok := m.graduateOne(o, n, now); ok {
+			out = append(out, ev)
+		}
 	}
 
-	// The database keeps milliseconds, so a stored start is compared to the
-	// second.
-	if start.IsZero() || start.Sub(o.OfficialStarted).Abs() >= time.Second {
+	return out
+}
+
+func (m *Manager) graduateOne(o Observation, n Notice, now time.Time) (Event, bool) {
+	same := func(s *state) bool {
+		if s == nil || s.open == nil || !s.open.FromOfficial() {
+			return false
+		}
+
+		if id := s.open.Detail.VendorID; id != "" && n.ID != "" {
+			return id == n.ID
+		}
+
+		start := s.open.Detail.VendorStarted
+		if start.IsZero() {
+			start = s.open.OfficialStartedAt
+		}
+
+		// The database keeps milliseconds, so a stored start is compared to
+		// the second.
+		return sameStarts(start, n.Started)
+	}
+
+	main, set := m.st[o.ServiceID], m.sets[setKey{service: o.ServiceID}]
+	at := -1
+
+	if set != nil {
+		at = slices.IndexFunc(set.tracks, same)
+	}
+
+	var inc *Incident
+
+	switch {
+	case same(main):
+		inc = main.open
+	case at >= 0:
+		inc = set.tracks[at].open
+	default:
 		return Event{}, false
 	}
 
 	inc.Detail.Source = SourceOfficial
-	inc.Detail.LongRunning, inc.Detail.LongRegions = true, o.LongRegions
-	inc.Detail.VendorStarted = o.OfficialStarted.UTC()
+	inc.Detail.LongRunning, inc.Detail.LongRegions = true, n.Region
+	if !n.Started.IsZero() {
+		inc.Detail.VendorStarted = n.Started.UTC()
+	}
+
 	inc.Detail.RecoveringSince = time.Time{}
 
 	where := ""
-	if o.LongRegions != "" {
-		where = " in " + o.LongRegions
+	if n.Region != "" {
+		where = " in " + n.Region
 	}
 
 	inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
@@ -332,8 +432,22 @@ func (m *Manager) graduate(o Observation, now time.Time) (Event, bool) {
 	})
 	inc.Summary = Summarise(inc, now)
 
-	keepLong(m.long, inc)
-	m.st[o.ServiceID] = &state{seenOK: main.seenOK}
+	if at >= 0 && (main == nil || main.open != inc) {
+		set.tracks = slices.Delete(set.tracks, at, at+1)
+	} else {
+		m.st[o.ServiceID] = &state{seenOK: main.seenOK}
+	}
+
+	if o.Listed {
+		if n.ID != "" {
+			inc.Detail.VendorID = n.ID
+		}
+
+		long := m.set(setKey{service: o.ServiceID, long: true})
+		long.tracks = append(long.tracks, &state{open: inc, bad: OpenAfter, firstBad: inc.StartedAt})
+	} else {
+		keepLong(m.long, inc)
+	}
 
 	return Event{Kind: Updated, At: now, Incident: clone(inc)}, true
 }
@@ -344,7 +458,7 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		Severity: o.Status, Current: o.Status, StartedAt: s.firstBad,
 		Detail: Detail{
 			Models: o.Affected, Healthy: o.Healthy, MinSuccess: 1, PeakReports: o.Reports,
-			Series: append([]Point(nil), s.pre...), Sample: o.Sample,
+			Series: append([]Point(nil), s.pre...), Sample: o.Sample, Reach: o.Reach,
 		},
 	}
 
@@ -354,6 +468,8 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		inc.Detail.Model = o.OfficialModel
 		inc.Detail.Impact = o.OfficialImpact
 		inc.Detail.Parts = lines(o.OfficialParts)
+		inc.Detail.Headline = OneLine(o.Headline)
+		inc.Detail.PageOwner = o.Owner
 		if inc.Detail.Impact == "" {
 			inc.Detail.Impact = ImpactUnmarked
 		}
@@ -401,19 +517,27 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		inc.OfficialStartedAt = acknowledged(s, o, now)
 	}
 
-	first := "Our probes see " + symptom(o.Status) + on(o.Affected) + from(o.Region) + "."
-	if o.Source == "official" {
-		first = officialFirstLine + strings.ToLower(o.Status.Label())
-		if inc.Detail.OfficialTitle != "" {
-			first += ": " + inc.Detail.OfficialTitle
-		}
-
-		first += "."
+	for m.taken(inc.ServiceID, inc.ID) {
+		inc.ID += 100000 // the same service, a second later
 	}
 
-	// What opened it: our own windows, or the provider's page saying so on
+	first := "Our probes see " + symptom(o.Status) + on(o.Affected) + from(o.Region) + "."
+	if inc.ServerCheck() {
+		first = serverLine(o.Region)
+	}
+
+	if o.Source == "official" {
+		first = "The official status page reports a problem"
+		if inc.Detail.OfficialTitle != "" {
+			first = "The official status page lists an incident: “" + inc.Detail.OfficialTitle + "”"
+		}
+
+		first += ". " + inc.ShownLine()
+	}
+
+	// What opened it: our own checks, or the provider's page saying so on
 	// consecutive readings. Nothing was measured in the second case.
-	opened := fmt.Sprintf("Incident opened after %d bad windows in a row.", OpenAfter)
+	opened := measuredOpened
 	if o.Source == SourceOfficial {
 		opened = fmt.Sprintf("Incident opened: the official status page reported a problem on %d readings in a row.", OpenAfter)
 	}
@@ -439,8 +563,9 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 // mark keeps the highest mark the vendor gave an open incident, and reports
 // whether it changed. A problem that our own checks see is more than the
 // vendor's minor one. An incident stored without a mark takes none.
-func mark(inc *Incident, o Observation) bool {
-	was := inc.Detail.Impact
+// shown is the status this reading gives the incident (severityOf).
+func mark(inc *Incident, o Observation, shown status.Status, now time.Time) bool {
+	was, minor := inc.Detail.Impact, inc.Minor()
 
 	switch {
 	case was == "" || was == probe.ImpactHigher:
@@ -448,6 +573,17 @@ func mark(inc *Incident, o Observation) bool {
 		inc.Detail.Impact = probe.ImpactHigher
 	case o.OfficialBad && o.OfficialImpact == probe.ImpactMinor:
 		inc.Detail.Impact = probe.ImpactMinor
+	}
+
+	switch {
+	case minor && !inc.Minor() && (!o.Status.Bad() || shown == inc.Current):
+		// The mark goes and no line says the level changed: say so.
+		inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
+			At: now, Text: "It is no longer counted as minor.", Tone: ToneBad,
+		})
+		inc.Summary = Summarise(inc, now)
+	case !minor && restate(inc):
+		inc.Summary = Summarise(inc, now)
 	}
 
 	return inc.Detail.Impact != was
@@ -489,7 +625,7 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 
 	var events []Event
 
-	if mark(inc, o) {
+	if mark(inc, o, o.Status, now) {
 		events = append(events, Event{Kind: Updated, At: now, Incident: clone(inc)})
 	}
 
@@ -533,6 +669,10 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 				text = "Success rate recovering; " + list(inc.Detail.Healthy) + " never affected."
 			}
 
+			if inc.ServerCheck() {
+				text = serverBack
+			}
+
 			// No success rate was measured: say what the page says.
 			if inc.FromOfficial() {
 				text = "The official status page reports no problem."
@@ -560,6 +700,10 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 			// the provider stated, or else runs from posted to resolved.
 			if inc.FromOfficial() {
 				inc.Detail.DurationSource = DurationPosted
+				if inc.Detail.OfficialResolvedAt.IsZero() {
+					inc.Detail.DurationSource = DurationRead
+				}
+
 				if !inc.Detail.ImpactStart.IsZero() {
 					inc.Detail.DurationSource = DurationImpact
 				}
@@ -573,7 +717,7 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 			for _, p := range s.parked {
 				p.ResolvedAt, p.Current = end, status.Operational
 				p.Detail.RecoveringSince = time.Time{}
-				p.Detail.DurationSource = DurationPosted
+				p.Detail.DurationSource = DurationRead
 				p.Detail.Timeline = append(p.Detail.Timeline, Entry{At: now, Text: resolvedText(p, now), Tone: ToneOK})
 				p.Summary = Summarise(p, now)
 
@@ -669,10 +813,16 @@ func (m *Manager) officialEnd(s *state, o Observation, now time.Time) {
 // officialTitleMax bounds the provider's own name for an incident.
 const officialTitleMax = 160
 
-// titled is a provider's name for an incident as the pages show it: trimmed,
-// without a closing full stop, and cut to officialTitleMax characters.
+// OneLine is a provider's words on one line: every line break, control
+// character and run of spaces is one space.
+func OneLine(s string) string {
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+}
+
+// titled is a provider's name for an incident as the pages show it: on one
+// line, without a closing full stop, and cut to officialTitleMax characters.
 func titled(s string) string {
-	s = strings.TrimRight(strings.TrimSpace(s), ".")
+	s = strings.TrimRight(OneLine(s), ". ")
 	if r := []rune(s); len(r) > officialTitleMax {
 		s = strings.TrimSpace(string(r[:officialTitleMax-1])) + "…"
 	}
@@ -699,32 +849,28 @@ func acknowledged(s *state, o Observation, now time.Time) time.Time {
 }
 
 // Summarise writes the one-paragraph summary from a template. No LLM is
-// involved: the text only ever states what was measured.
+// involved: the text only ever states what was measured, or what the
+// provider's page says, in the page's own words, with our label named as ours.
 func Summarise(inc *Incident, now time.Time) string {
 	var b strings.Builder
 
-	dur := inc.DurationText(now)
+	official := false
 
 	switch {
 	case inc.Detail.MinSuccess < 1 && len(inc.Detail.Series) > 0 && !inc.Detail.AlreadyOpen:
 		failed := 1 - inc.Detail.MinSuccess
-		fmt.Fprintf(&b, "%s requests%s failed at the worst point", share(failed), to(inc.Detail.Models))
+
+		if inc.ServerCheck() {
+			b.WriteString(ofChecks(share(failed)))
+		} else {
+			fmt.Fprintf(&b, "%s requests%s failed at the worst point", share(failed), to(inc.Detail.Models))
+		}
 	case inc.FromOfficial():
-		// The provider's page is all we know: it is named as the source.
-		what := "a " + strings.ToLower(inc.Severity.Label())
-		if inc.Severity == status.Degraded {
-			what = "degraded service"
-		}
-
-		fmt.Fprintf(&b, "The official %s status page reported %s", inc.ServiceName, what)
-
-		if inc.Detail.Other != "" {
-			fmt.Fprintf(&b, " on another %s product", inc.Detail.Other)
-		}
-
-		if inc.Detail.OfficialTitle != "" {
-			fmt.Fprintf(&b, " (“%s”)", inc.Detail.OfficialTitle)
-		}
+		official = true
+		b.WriteString(quoted(inc))
+	case inc.ServerCheck():
+		// The model calls beside the failed checks were answered.
+		fmt.Fprintf(&b, "The %s API server did not answer our checks", inc.ServiceName)
 	default:
 		if inc.Severity == status.Degraded {
 			fmt.Fprintf(&b, "%s was degraded, with slow or failing responses", inc.ServiceName)
@@ -733,10 +879,27 @@ func Summarise(inc *Incident, now time.Time) string {
 		}
 	}
 
+	// A measured summary is one sentence that the duration ends; the page's
+	// words are sentences of their own.
+	stop := "."
+	if official {
+		stop = ""
+	}
+
+	// say ends a measured sentence with its duration, or says it on its own
+	// after the page's words.
+	say := func(measured, after string) {
+		if official {
+			b.WriteString(" " + after)
+		} else {
+			b.WriteString("; " + measured)
+		}
+	}
+
 	switch {
 	case inc.Detail.AlreadyOpen:
 		// We did not see it start, so no duration is given.
-		fmt.Fprintf(&b, ". It was already open when we started watching on %s.", inc.StartedAt.UTC().Format(dayFormat))
+		fmt.Fprintf(&b, "%s It was already open when we started watching on %s.", stop, inc.StartedAt.UTC().Format(dayFormat))
 
 		if at := inc.Detail.VendorStarted; !at.IsZero() {
 			fmt.Fprintf(&b, " The provider says it started on %s.", at.UTC().Format(dayFormat))
@@ -744,18 +907,45 @@ func Summarise(inc *Incident, now time.Time) string {
 
 		switch {
 		case inc.Recovering():
-			fmt.Fprintf(&b, " No problem for %s now. The incident closes after %s with no problem.",
-				Human(now.Sub(inc.Detail.RecoveringSince)), Human(ResolveAfter))
+			b.WriteString(" " + recovering(inc, now))
 		case !inc.Open():
 			fmt.Fprintf(&b, " It was resolved on %s.", inc.ResolvedAt.UTC().Format(dayFormat))
 		}
 	case inc.Recovering():
-		fmt.Fprintf(&b, "; no problem for %s now. The incident closes after %s with no problem.",
-			Human(now.Sub(inc.Detail.RecoveringSince)), Human(ResolveAfter))
+		b.WriteString(stop + " " + recovering(inc, now))
 	case inc.Open():
-		fmt.Fprintf(&b, "; ongoing for %s.", dur)
+		long := Human(inc.ShownDuration(now))
+		if len(inc.Detail.Periods) > 0 {
+			long = inc.DurationWords(now)
+		}
+
+		say("ongoing for "+long+".", "Ongoing for "+long+".")
 	default:
-		fmt.Fprintf(&b, "; the incident lasted %s.", dur)
+		long := inc.DurationText(now)
+		say("the incident lasted "+long+".", "The incident lasted "+long+".")
+	}
+
+	endOurs := !inc.Open() && inc.Detail.DurationSource == DurationRead
+
+	switch {
+	case !official:
+	case endOurs && inc.StartIsOurs():
+		b.WriteString(" Start and end are our own readings.")
+	case endOurs:
+		b.WriteString(ownEnd)
+	case inc.StartIsOurs() && !inc.Detail.VendorStarted.IsZero():
+		b.WriteString(" The start is our own reading.")
+	}
+
+	// The provider's start, and beside it when we first saw it.
+	if at, known := inc.Began(); official && known && !inc.Detail.AlreadyOpen && !inc.Detail.LongRunning &&
+		inc.StartedAt.Sub(at) >= time.Minute {
+		layout := "15:04 UTC"
+		if at.UTC().Format(dayFormat) != inc.StartedAt.UTC().Format(dayFormat) {
+			layout = stampFormat
+		}
+
+		fmt.Fprintf(&b, " The provider gives %s as the start; we first read it at %s.", at.UTC().Format(layout), inc.StartedAt.UTC().Format(layout))
 	}
 
 	if inc.Detail.LongRunning {
@@ -777,10 +967,76 @@ func Summarise(inc *Incident, now time.Time) string {
 
 	// A lead that rounds to no minutes is not claimed, here or in the lists.
 	if d, ok := inc.Lead(); ok && d.Round(time.Minute) >= time.Minute {
-		fmt.Fprintf(&b, " We detected it %s before the official status page.", Human(d))
+		fmt.Fprintf(&b, " We detected it %s before the official status page.", Human(d.Round(time.Minute)))
 	}
 
 	return b.String()
+}
+
+// quoted is what the provider's page says of an incident, in its words, and
+// then our label for it.
+func quoted(inc *Incident) string {
+	other := ""
+	if inc.Detail.Other != "" {
+		other = " on another " + inc.Detail.Other + " product"
+	}
+
+	title, head := inc.Detail.OfficialTitle, inc.Detail.Headline
+	name := inc.ServiceName
+	if inc.Detail.PageOwner != "" {
+		name = inc.Detail.PageOwner
+	}
+
+	page := "The official " + name + " status page "
+
+	// The page's headline may be all it gives: it is not quoted a second time
+	// as an incident.
+	if strings.EqualFold(title, titled(head)) {
+		title = ""
+	}
+
+	// What the page says now of an open one, and what it said of one that is
+	// over, or that it reported no more at the last reading.
+	says, lists, reports, its := "says", "lists", "reports", "Its incident"
+	if inc.quiet() {
+		says, lists, reports, its = "said", "listed", "reported", "Its incident was"
+	}
+
+	var out string
+
+	switch {
+	case head != "" && other == "":
+		out = page + says + ": “" + head + "”."
+		if title != "" {
+			out += " " + its + ": “" + title + "”."
+		}
+	case title != "":
+		out = page + lists + " an incident" + other + ": “" + title + "”."
+	default:
+		out = page + reports + " a problem" + other + "."
+	}
+
+	// A closed one, and one with no problem at this reading, is said by its
+	// worst level.
+	// The page's one word is the level we show: said once.
+	shown := inc.ShownLine()
+	if title == "" && other == "" && (strings.EqualFold("We show it as "+head+".", shown) || strings.EqualFold("We showed it as "+head+".", shown)) {
+		return out
+	}
+
+	return out + " " + shown
+}
+
+// recovering is what is said of an open incident that had no problem at its
+// last reading.
+func recovering(inc *Incident, now time.Time) string {
+	what := "No problem for "
+	if inc.Detail.VendorID != "" {
+		what = "The page has not listed it as open for "
+	}
+
+	return what + Human(now.Sub(inc.Detail.RecoveringSince)) + " now. The incident closes after " +
+		Human(ResolveAfter) + map[bool]string{true: ".", false: " with no problem."}[inc.Detail.VendorID != ""]
 }
 
 // Title is the page heading of an incident.
@@ -806,10 +1062,12 @@ func Human(d time.Duration) string {
 	m := int(d.Round(time.Minute) / time.Minute)
 
 	switch {
-	case m < 1:
+	case d < time.Minute:
 		return "under a minute"
 	case m < 60:
 		return fmt.Sprintf("%d min", m)
+	case m >= 24*60 && m%(24*60) < 60:
+		return fmt.Sprintf("%d d", m/(24*60))
 	case m >= 24*60:
 		return fmt.Sprintf("%d d %d h", m/(24*60), (m%(24*60))/60)
 	case m%60 == 0:
@@ -970,6 +1228,7 @@ func clone(i *Incident) Incident {
 	c.Detail.Parts = append([]string(nil), i.Detail.Parts...)
 	c.Detail.Mentions = append([]Mention(nil), i.Detail.Mentions...)
 	c.Detail.Denials = append([]Denial(nil), i.Detail.Denials...)
+	c.Detail.Periods = append([]Period(nil), i.Detail.Periods...)
 
 	if i.Detail.Cause != nil {
 		cause := *i.Detail.Cause

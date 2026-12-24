@@ -1,122 +1,123 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}
 {{if $d.Unseen}}
-<main class="mx-auto max-w-col-2xl px-6 page-main">
-<h1 class="m-0 text-center font-head text-h4 font-medium text-ink-3">{{$d.Question}}</h1>
-<p class="m-0 text-center text-sm text-sub">Live Super Intelligence status from OpenSI Health</p>
-<section class="flex flex-col items-center gap-4.5 rounded-panel border border-line bg-surface px-8 py-12 text-center shadow-lift">
-<p class="answer m-0 font-head text-h2 font-medium">{{$d.Answer}}</p>
-<p class="m-0 max-w-col text-lg text-ink-3">{{$d.Detail}}</p>
-<p class="m-0"><a href="{{$d.See}}" class="btn no-underline">Is {{$d.SeeName}} down?</a></p>
-<p class="m-0 text-body"><a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="tap no-underline">{{$v.Def.OfficialLink}} →</a></p>
+<div class="wrap stack page">
+<section class="stack">
+<h1>{{$d.Question}}</h1>
+<p class="small">Live Super Intelligence status from OpenSI Health</p>
+<div class="verdict none answer-box"><div class="stack sm">
+<p class="answer">{{$d.Answer}}</p>
+<p>{{$d.Detail}}</p>
+</div></div>
+<div class="line"><a href="{{$d.See}}" class="btn big">Is {{$d.SeeName}} down?</a>
+<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="go wraps">{{$v.Def.OfficialLink}} →</a></div>
 </section>
-<section class="flex flex-col gap-3">
-<h2 class="title">Check other services</h2>
-<div class="flex flex-wrap gap-2.5">
-{{range $v.Related}}<a href="/is-{{.Slug}}-down" class="chip">Is {{.DownName}} down?</a>{{end}}
-<a href="/tools" class="tap px-2 text-body no-underline">All Super&nbsp;Intelligence services →</a>
+<section class="stack">
+<h2>Check other services</h2>
+<div class="line tight">
+{{range $v.Related}}<a href="/is-{{.Slug}}-down" class="tab">Is {{theName .DownName}} down?</a>{{end}}
+<a href="/tools" class="go">All Super&nbsp;Intelligence services →</a>
 </div>
 </section>
-<section class="flex flex-col gap-2">
-<h2 class="title">Questions</h2>
-{{template "faq" $d.FAQ}}
+<section class="stack">
+<h2>Questions</h2>
+{{template "look-faq" $d.FAQ}}
 </section>
-</main>
+</div>
 {{else}}
-<main class="mx-auto max-w-col-2xl px-6 page-main">
-<h1 class="m-0 text-center font-head text-h4 font-medium text-ink-3">Is {{$d.Name}} down right now?</h1>
-<p class="m-0 text-center text-sm text-sub">Live Super Intelligence status from OpenSI Health</p>
+<div class="wrap stack page">
+<div class="stack lg">
+<div class="stack sm"><h1>Is {{$d.Name}} down right now?</h1>
+<p class="small">Live Super Intelligence status from OpenSI Health</p></div>
 
-<div id="live" class="contents"{{template "live" .}}>
-<section class="flex flex-col items-center gap-4.5 rounded-panel border border-line bg-surface px-8 py-12 text-center shadow-lift">
-<span class="relative flex h-16 w-16 items-center justify-center">
-<span class="breathe absolute h-9 w-9 rounded-full dot-{{$v.Status.Slug}}"></span>
-<span class="relative h-7 w-7 rounded-full dot-{{$v.Status.Slug}}"></span>
-</span>
-<p class="answer m-0 font-head text-d1 font-medium leading-display tracking-display">{{$d.Answer}}</p>
-<p class="m-0 max-w-col text-lg text-ink-3">{{$d.Detail}}</p>
-{{with $d.From}}<p id="named-from" class="m-0 max-w-col text-body text-sub">{{.}}</p>{{end}}
-{{with $d.Verdict}}{{if .Text}}<p id="verdict" class="m-0 max-w-col text-body {{if .Agree}}text-sub{{else}}text-degraded-fg{{end}}">{{.Text}}</p>{{end}}{{end}}
-<div class="flex flex-wrap items-center justify-center gap-2">
-{{template "pill" $v.Status}}
-{{if $v.Crowd.Spike}}<span class="pill pill-degraded">Users reporting problems</span>{{end}}
-{{template "sample" $v.Sample}}
-</div>
+<div id="live" class="stack lg"{{template "live" .}}>
+<section class="stack">
+<div class="verdict {{sk $v.Status}} answer-box">{{glyph $v.Status}}<div class="stack sm">
+<p class="answer">{{$d.Answer}}</p>
+<p>{{$d.Detail}}</p>
+{{with $d.Verdict}}{{if .Text}}<p id="verdict">{{.Text}}</p>{{end}}{{end}}
+</div></div>
+{{if or $v.Crowd.Spike $v.Sample}}<div class="line">
+{{if $v.Crowd.Spike}}<span class="pill deg">Users reporting problems</span>{{end}}
+{{template "look-sample" $v.Sample}}
+</div>{{end}}
+{{with $v.Open}}<p><a href="/incidents/{{.ID}}"><strong>{{if .Recovering}}Incident just ending{{else}}Ongoing incident{{end}}</strong> {{openLine . $.Now}}. <u>Details →</u></a></p>{{end}}
+{{if and ($.Can "alerts") (not $d.Blind)}}<div class="line"><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}" class="btn">Alert me about {{$d.Name}}</a></div>{{end}}
+{{with $d.From}}<p id="named-from" class="fine">{{.}}</p>{{end}}
 </section>
-{{template "named-lines" $d.RunsOn}}
+{{template "look-named-lines" $d.RunsOn}}
 
 {{/* Directly under the answer: who asks "is it down" wants to hear the next
      time. With alerts live the steps below link to them instead. */}}
-{{if not ($.Can "alerts")}}{{template "service-alerts" dict "V" $v "Name" $d.Short "Source" (print "/is-" $d.Own "-down")}}{{end}}
+{{if not (or $d.Blind ($.Can "alerts"))}}{{template "look-service-alerts" dict "V" $v "Name" $d.Short "Source" (print "/is-" $d.Own "-down")}}{{end}}
 
-<section aria-label="Three signals" class="cols-tiles grid gap-3">
-{{if not (nodata $v.Measured)}}<div class="tile-sm"><span class="text-meta text-sub">Our measurements</span><span class="text-lead font-medium">{{$d.MeasuredHead}}</span><span class="text-sm text-sub">{{$d.MeasuredSub}}</span></div>{{end}}
-{{if not (nodata $v.Official)}}<div class="tile-sm"><span class="text-meta text-sub">Official status page</span><span class="text-lead font-medium">{{$d.OfficialHead}}</span><span class="text-sm text-sub">{{$d.OfficialSub}}</span></div>{{end}}
-{{with $d.WebsiteHead}}<div id="website-note" class="tile-sm"><span class="text-meta text-sub">Website check</span><span class="text-lead font-medium">{{.}}</span><span class="text-sm text-sub">A note on the public website. It never decides the status</span></div>{{end}}
-{{if $d.CrowdOn}}<div class="tile-sm"><span class="text-meta text-sub">User reports</span><span class="text-lead font-medium">{{$d.CrowdHead}}</span><span class="text-sm text-sub">{{$d.CrowdSub}}</span></div>{{end}}
-</section>
+<section aria-label="Signals"><dl class="facts">
+{{if not (nodata $v.Measured)}}<div><dt>{{if measuredByUs $v}}Our measurements{{else}}API endpoint check{{end}}</dt><dd>{{$d.MeasuredHead}}<small>{{$d.MeasuredSub}}</small></dd></div>{{end}}
+{{if not (nodata $v.Official)}}<div><dt>Official status page</dt><dd>{{$d.OfficialHead}}<small>{{$d.OfficialSub}}</small></dd></div>{{end}}
+{{with $d.WebsiteHead}}<div id="website-note"><dt>Website check</dt><dd>{{.}}<small>We only load its public website. This never sets the status</small></dd></div>{{end}}
+{{if $d.CrowdOn}}<div><dt>User reports</dt><dd>{{$d.CrowdHead}}<small>{{$d.CrowdSub}}</small></dd></div>{{end}}
+</dl></section>
+</div>
 </div>
 
 {{if $d.CrowdOn}}
-<section class="frame gap-4.5">
-<div class="flex flex-wrap items-center justify-between gap-4">
-<div class="flex flex-col gap-1">
-<h2 class="title">Problem reports, last 24 hours</h2>
-<span class="text-sm text-sub">Reports per hour from visitors</span>
-</div>
+<section class="stack">
+<div class="between">
+<div class="stack sm"><h2>Problem reports, last 24 hours</h2>
+<p class="small">Reports per hour from visitors</p></div>
 {{if $d.Reported}}
-<span class="flex flex-wrap items-center gap-2"><span class="pill pill-lg pill-ok" role="status">Thanks, your report is counted</span><form method="post" action="/report/{{$d.Own}}/undo" class="m-0"><button type="submit" class="tap cursor-pointer border-0 bg-transparent text-body text-accent underline">Undo</button></form></span>
+<span class="line tight"><span class="pill ok" role="status">Thanks, your report is counted</span><form method="post" action="/report/{{$d.Own}}/undo"><button type="submit" class="btn3">Undo</button></form></span>
 {{else if $d.Undone}}
-<span class="pill pill-lg pill-tint" role="status">Your report is taken back</span>
+<span class="pill plain" role="status">Your report is taken back</span>
 {{else}}
-<form method="post" action="/report/{{$d.Own}}" hx-post="/report/{{$d.Own}}" hx-swap="outerHTML" class="m-0">
-<button type="submit" class="btn">I’m having a problem</button>
+<form method="post" action="/report/{{$d.Own}}" hx-post="/report/{{$d.Own}}" hx-swap="outerHTML">
+<button type="submit" class="btn2">I’m having a problem</button>
 </form>
 {{end}}
 </div>
 {{if $v.Crowd.Peak}}
-<div class="flex h-30 items-end gap-1 border-b border-line" role="img" aria-label="{{$d.CrowdLabel}}">
+<div><div class="hours" role="img" aria-label="{{$d.CrowdLabel}}">
 {{/* An hour with no reports keeps its slot and has no bar: nothing to point at, so no tip. */}}
-{{range $i, $b := $d.Bars}}{{if $b.Tip}}<span data-tip="{{$b.Tip}}" class="tip {{if lt $i 4}}tip-l{{else if gt $i 19}}tip-r{{end}} flex-1 rounded-t {{if $b.Now}}bg-accent{{else}}bg-accent-soft{{end}}" style="height: {{$b.Height}}%"></span>{{else}}<span class="flex-1"></span>{{end}}{{end}}
+{{range $d.Bars}}{{if .Tip}}<i data-tip="{{.Tip}}" class="rep{{if .Now}} last{{end}}" style="height: {{.Height}}%"></i>{{else}}<i class="slot"></i>{{end}}{{end}}
 </div>
-<div class="flex justify-between text-meta text-sub"><span>24 hours ago</span><span>Now</span></div>
+<div class="axis"><span>24 hours ago</span><span>Now</span></div></div>
 {{else}}
-<p class="m-0 text-body text-sub">Nobody has reported a problem with {{$d.Name}} in the last 24 hours.</p>
+<p class="small">Nobody has reported a problem with {{$d.Name}} in the last 24 hours.</p>
 {{end}}
 </section>
 {{end}}
 
-{{template "runs-on" $d.RunsOn}}
+{{template "look-runs-on" $d.RunsOn}}
 
-<section class="frame gap-3.5">
-<h2 class="title">If {{$d.Name}} isn’t working for you</h2>
-<ol class="m-0 flex list-decimal flex-col gap-2.5 pl-5 text-base leading-relaxed text-ink-2">
-{{range $d.Steps}}<li>{{.}}</li>
+<section class="stack">
+<h2>If {{$d.Name}} isn’t working for you</h2>
+<ol class="rows lined">
+{{range $i, $s := $d.Steps}}<li class="step"><span class="mark s n" aria-hidden="true">{{add $i 1}}</span><p>{{$s}}</p></li>
 {{end}}
-{{if $.Can "alerts"}}<li><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}" class="no-underline">Turn on alerts</a> to hear when it recovers: at once on Slack, Discord or a webhook, and by email once a day on the Free plan.</li>{{else}}<li>Alerts are coming soon. <a href="/waitlist?feature=alerts&amp;service={{$v.Def.Slug}}" class="no-underline">Join the waitlist</a> and we will send one email when they are ready.</li>{{end}}
+{{if not $d.Blind}}<li class="step"><span class="mark s n" aria-hidden="true">{{add (len $d.Steps) 1}}</span>{{if $.Can "alerts"}}<p><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}">Turn on alerts</a> to hear when {{if eq $v.Status.Slug "operational"}}its status changes{{else}}it recovers{{end}}: as it happens on Slack, Discord, Google Chat or a webhook, and by email once a day on the Free plan.</p>{{else}}<p>Alerts are coming soon. <a href="/waitlist?feature=alerts&amp;service={{$v.Def.Slug}}">Join the waitlist</a> and we will send one email when they are ready.</p>{{end}}</li>{{end}}
 </ol>
-<div class="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-body">
-<a href="/status/{{$v.Def.Slug}}" class="tap no-underline">Full {{$v.Def.Name}} status and history →</a>
-{{if $d.Links.Outages}}<a href="{{$d.Links.Outages}}" class="tap no-underline">{{$v.Def.Name}} outage history →</a>{{end}}
-{{if $d.Links.Errors}}<a href="{{$d.Links.Errors}}" class="tap no-underline">{{$v.Def.Name}} errors explained →</a>{{end}}
-{{if $v.Def.OfficialPage}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="tap no-underline">{{$v.Def.OfficialLink}} →</a>{{end}}
+<div class="ways">
+<a href="/status/{{$v.Def.Slug}}">Full {{$v.Def.Name}} status and history →</a>
+{{if $d.Links.Outages}}<a href="{{$d.Links.Outages}}">{{$v.Def.Name}} outage history →</a>{{end}}
+{{if $d.Links.Errors}}<a href="{{$d.Links.Errors}}">{{$v.Def.Name}} errors explained →</a>{{end}}
+{{if $v.Def.OfficialPage}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow">{{$v.Def.OfficialLink}} →</a>{{end}}
 </div>
 </section>
 
-{{template "ad" .}}
+{{template "look-ad" .}}
 
-<section class="flex flex-col gap-3">
-<h2 class="title">Check other services</h2>
-<div class="flex flex-wrap gap-2.5">
-{{range $v.Related}}<a href="/is-{{.Slug}}-down" class="chip">Is {{.DownName}} down?</a>{{end}}
-<a href="/tools" class="tap px-2 text-body no-underline">All Super&nbsp;Intelligence services →</a>
+<section class="stack">
+<h2>Check other services</h2>
+<div class="line tight">
+{{range $v.Related}}<a href="/is-{{.Slug}}-down" class="tab">Is {{theName .DownName}} down?</a>{{end}}
+<a href="/tools" class="go">All Super&nbsp;Intelligence services →</a>
 </div>
 </section>
 
-<section class="flex flex-col gap-2">
-<h2 class="title">Questions</h2>
-{{template "faq" $d.FAQ}}
+<section class="stack">
+<h2>Questions</h2>
+{{template "look-faq" $d.FAQ}}
 </section>
-</main>
+</div>
 {{end}}
 {{end}}

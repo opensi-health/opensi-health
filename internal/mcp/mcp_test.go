@@ -416,7 +416,7 @@ func TestI15AnAnswerSaysWhereItComesFromAndNeverClaimsAModelCall(t *testing.T) {
 		t.Errorf("pages: source %q, ours %+v, status %s", pages.Source, pages.Ours, pages.Status)
 	}
 
-	if !strings.HasPrefix(txt, "Yes, Pages is down.") || !strings.Contains(txt, "We don’t make our own calls to this service.") {
+	if !strings.HasPrefix(txt, "Yes, Pages’s status page reports a problem.") || !strings.Contains(txt, "We don’t make our own calls to this service.") {
 		t.Errorf("pages text:\n%s", txt)
 	}
 
@@ -462,6 +462,12 @@ func TestI15AnAnswerSaysWhereItComesFromAndNeverClaimsAModelCall(t *testing.T) {
 		t.Errorf("with_problems = %d, want 1", list.WithProblems)
 	}
 
+	// Asked for one category, the count is of that category and says so.
+	c = f.call(t, "list_services", map[string]any{"category": "gateway"})
+	if !strings.Contains(c.text(), "services OpenSI Health watches under “Gateways” ") {
+		t.Errorf("gateways: %s", c.text())
+	}
+
 	c = f.call(t, "list_services", map[string]any{"problems_only": true})
 	if err := json.Unmarshal(c.Structured, &list); err != nil || len(list.Services) != 1 || list.Services[0].Slug != "pages" {
 		t.Errorf("problems_only: %s", c.Structured)
@@ -491,7 +497,7 @@ func TestIncidentsAreFilteredAndLabelledBySource(t *testing.T) {
 
 	// None for acme; an open incident is listed whatever since says.
 	c = f.call(t, "get_incidents", map[string]any{"service": "acme"})
-	if !strings.HasPrefix(c.text(), "No incidents of acme since") {
+	if !strings.HasPrefix(c.text(), "No incidents of Acme since") {
 		t.Errorf("acme incidents:\n%s", c.text())
 	}
 
@@ -502,7 +508,7 @@ func TestIncidentsAreFilteredAndLabelledBySource(t *testing.T) {
 
 	// A since older than the 90 days kept is moved up and says so.
 	c = f.call(t, "get_incidents", map[string]any{"since": "2020-01-01"})
-	if !strings.Contains(c.text(), "the oldest we keep here") {
+	if !strings.Contains(c.text(), "we list 90 days at most") {
 		t.Errorf("an old since: %s", c.text())
 	}
 }

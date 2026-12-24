@@ -5,11 +5,13 @@
 // abbreviation "SI" as a word of ours, and never another spelling of the term
 // (one word, a hyphen, lower case). A third party's own name ("Mistral AI",
 // "Vercel AI Gateway") stays as its owner spells it; "OpenAI", "xAI" and
-// "OpenSI" are single words and are not matched at all.
+// "OpenSI" are single words and are not matched at all. Allowed lists the
+// exceptions, each a whole text.
 package wording
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -21,7 +23,14 @@ const Term = "Super Intelligence"
 // A caller with a catalog adds the catalog's names to these.
 var ThirdParty = []string{
 	"Azure OpenAI", "Vercel AI Gateway", "Cloudflare AI Gateway", "Together AI", "Mistral AI", "Fireworks AI",
-	"Google AI Studio", "Workers AI", "Notion AI",
+	"Google AI Studio", "Vertex AI", "Workers AI", "Notion AI",
+}
+
+// Allowed is the few texts of ours that say "AI" to a visitor, word for word
+// (the owner's decision, 2026-12-24). Any other use is still a slip.
+var Allowed = []string{
+	"See which AI services are down", "ask from your AI app", "Use with your AI", "Ask your AI app what is down",
+	"AI services down? ChatGPT, Claude, Cursor",
 }
 
 var banned = []*regexp.Regexp{
@@ -60,10 +69,10 @@ var vendorQuote = regexp.MustCompile(`(?s)<q class="vendor-quote">.*?</q>`)
 // WithoutQuotes is a page without the vendors' quoted words.
 func WithoutQuotes(page string) string { return vendorQuote.ReplaceAllString(page, " ") }
 
-// Without is the text with the given names (and ThirdParty) taken out,
+// Without is the text with the given names (and ThirdParty and Allowed) taken out,
 // longest first, so that what is left is our own words.
 func Without(text string, names ...string) string {
-	all := append(append([]string(nil), names...), ThirdParty...)
+	all := slices.Concat(names, ThirdParty, Allowed)
 	sort.SliceStable(all, func(i, j int) bool { return len(all[i]) > len(all[j]) })
 
 	for _, n := range all {

@@ -12,26 +12,31 @@ import (
 	"github.com/opensi-health/opensi-health/internal/engine"
 )
 
-// homeCards is the slug and name of every provider card on the home grid, in
-// page order.
-func homeCards(t *testing.T, home string) (slugs, names []string) {
+// homeAsked is the slug and name of every provider the report panel asks
+// about: the ones we measure and the ones with a problem, as the ranking's
+// cards order them.
+func homeAsked(t *testing.T, w *Web) (slugs, names []string) {
 	t.Helper()
 
-	i := strings.Index(home, "Measured by us right now")
-	if i < 0 {
-		t.Fatal("the home page has no provider grid")
+	s := w.Engine.Snapshot().Public()
+	route, _, direct := routes(gridProviders(s), "")
+
+	var list []*engine.Service
+	if route != nil {
+		list = append(list, route.Items...)
 	}
 
-	grid := home[i:]
-	grid = grid[:strings.Index(grid, "</section>")]
+	seen := map[string]bool{}
 
-	for _, m := range regexp.MustCompile(`<a href="/status/([^"/]+)"[^>]*>\s*<div[^>]*>\s*<span[^>]*>([^<]+)</span>`).FindAllStringSubmatch(grid, -1) {
-		slugs = append(slugs, m[1])
-		names = append(names, html.UnescapeString(m[2]))
+	for _, v := range append(list, direct...) {
+		if !seen[v.Def.Slug] {
+			seen[v.Def.Slug] = true
+			slugs, names = append(slugs, v.Def.Slug), append(names, v.Def.Name)
+		}
 	}
 
 	if len(slugs) == 0 {
-		t.Fatal("the grid is empty")
+		t.Fatal("the report panel has nobody to ask about")
 	}
 
 	return slugs, names
@@ -51,11 +56,11 @@ func reportSection(home string) string {
 
 const reportIcon = `data-icon="report"`
 
-func TestHomeAsksForProblemReportsInTheHeroASectionAndEveryCard(t *testing.T) {
+func TestHomeAsksForProblemReportsInTheHeroAndAPanel(t *testing.T) {
 	w, _ := site(t)
 
 	home, _, _ := call(t, w.home, nil, "")
-	slugs, names := homeCards(t, home)
+	slugs, names := homeAsked(t, w)
 
 	// The hero: a link to the section, ahead of it, with the icon; the search
 	// button is still there and still the form's only submit.
@@ -70,37 +75,36 @@ func TestHomeAsksForProblemReportsInTheHeroASectionAndEveryCard(t *testing.T) {
 	}
 
 	// The card's one filled button takes an address; this one is an outline.
-	if link := home[hero[0]:hero[1]]; !strings.Contains(link, "Report a problem") || !strings.Contains(link, reportIcon) || !strings.Contains(link, `class="btn-ghost `) {
+	if link := home[hero[0]:hero[1]]; !strings.Contains(link, "Report a problem") || !strings.Contains(link, reportIcon) || !strings.Contains(link, `class="btn2"`) {
 		t.Errorf("the hero link is not an outline button with the icon and the words: %s", link)
 	}
 
 	search := home[strings.Index(home, `role="search"`):]
 	search = search[:strings.Index(search, "</form>")]
 
-	if strings.Count(search, `type="submit"`) != 1 || !strings.Contains(search, "Check status</button>") || !strings.Contains(search, `class="btn-ghost `) {
+	if strings.Count(search, `type="submit"`) != 1 || !strings.Contains(search, "Check status</button>") || !strings.Contains(search, `class="btn2"`) {
 		t.Errorf("the search form no longer has Check status as its one, secondary, submit button: %s", search)
 	}
 
 	// The section: the visitor's words, what a report does, one form each.
 	body := reportSection(home)
 
-	for _, want := range []string{"Having a problem with a Super Intelligence provider?", "anonymous", `href="/tools"`} {
+	for _, want := range []string{"Having a problem with a service?", "anonymous", `href="/tools#suggest"`} {
 		if !strings.Contains(untied(body), want) {
 			t.Errorf("the report section does not say %q", want)
 		}
 	}
 
-	if grid := strings.Index(home, "Measured by us right now"); section > grid {
-		t.Error("the report section comes after the provider grid")
+	if board := strings.Index(home, `id="board"`); section > board {
+		t.Error("the report section comes after the board")
 	}
 
 	for i, slug := range slugs {
 		form := fmt.Sprintf(`<form method="post" action="/report/%s" hx-post="/report/%s" hx-swap="outerHTML"`, slug, slug)
 		label := fmt.Sprintf(`aria-label="Report a problem with %s"`, html.EscapeString(names[i]))
 
-		// Once in the section, once on the card.
-		if got := strings.Count(home, form); got != 2 {
-			t.Errorf("%s: %d report forms on the home page, want 2 (section and card)", slug, got)
+		if got := strings.Count(home, form); got != 1 {
+			t.Errorf("%s: %d report forms on the home page, want 1", slug, got)
 		}
 
 		if got := strings.Count(body, form); got != 1 {
@@ -109,23 +113,23 @@ func TestHomeAsksForProblemReportsInTheHeroASectionAndEveryCard(t *testing.T) {
 
 		// The block around both is itself an HTMX target with a select; a
 		// form that inherited them would wipe the block with its answer.
-		if got := strings.Count(home, form+` hx-target="this" hx-select="unset"`); got != 2 {
-			t.Errorf("%s: %d report forms name their own target and unset the inherited select, want 2", slug, got)
+		if got := strings.Count(home, form+` hx-target="this" hx-select="unset"`); got != 1 {
+			t.Errorf("%s: %d report forms name their own target and unset the inherited select, want 1", slug, got)
 		}
 
-		if got := strings.Count(home, label); got != 2 {
-			t.Errorf("%s: %d buttons named %s, want 2", slug, got, label)
+		if got := strings.Count(home, label); got != 1 {
+			t.Errorf("%s: %d buttons named %s, want 1", slug, got, label)
 		}
 	}
 
-	// Nothing else is asked for: one form per listed service and place.
-	if got := strings.Count(home, `action="/report/`); got != 2*len(slugs) {
-		t.Errorf("%d report forms for %d cards", got, len(slugs))
+	// Nothing else is asked for: one form per listed service.
+	if got := strings.Count(home, `action="/report/`); got != len(slugs)+1 {
+		t.Errorf("%d report forms for %d providers and Cursor, which the headline names", got, len(slugs))
 	}
 
 	buttons := regexp.MustCompile(`(?s)<form method="post" action="/report/[^>]*>\s*<button type="submit"[^>]*>(.*?)</button>`).FindAllStringSubmatch(home, -1)
-	if len(buttons) != 2*len(slugs) {
-		t.Fatalf("%d report forms hold a submit button, want %d", len(buttons), 2*len(slugs))
+	if len(buttons) != len(slugs)+1 {
+		t.Fatalf("%d report forms hold a submit button, want %d", len(buttons), len(slugs)+1)
 	}
 
 	for _, b := range buttons {
@@ -136,8 +140,8 @@ func TestHomeAsksForProblemReportsInTheHeroASectionAndEveryCard(t *testing.T) {
 
 	// One icon, drawn the same everywhere, hidden from a screen reader.
 	icons := regexp.MustCompile(`<svg[^>]*data-icon="report"[^>]*>.*?</svg>`).FindAllString(home, -1)
-	if len(icons) != 1+2*len(slugs) {
-		t.Errorf("%d report icons, want %d", len(icons), 1+2*len(slugs))
+	if len(icons) != 2+len(slugs) {
+		t.Errorf("%d report icons, want %d", len(icons), 2+len(slugs))
 	}
 
 	for _, ic := range icons {
@@ -148,8 +152,8 @@ func TestHomeAsksForProblemReportsInTheHeroASectionAndEveryCard(t *testing.T) {
 
 	// A pill that replaced a button must outlive the 30-second refresh of
 	// the block it sits in.
-	if got := strings.Count(home, " hx-preserve"); got != 2*len(slugs) {
-		t.Errorf("%d report controls are kept across the live refresh, want %d", got, 2*len(slugs))
+	if got := strings.Count(home, " hx-preserve"); got != len(slugs)+1 {
+		t.Errorf("%d report controls are kept across the live refresh, want %d", got, len(slugs)+1)
 	}
 
 	for _, banned := range []string{"hx-on", "onclick="} {
@@ -169,7 +173,7 @@ func TestHomeHasNoReportControlsWhenCrowdReportsAreSwitchedOff(t *testing.T) {
 	w.Config = config.Static(&b)
 
 	home, _, _ := call(t, w.home, nil, "")
-	homeCards(t, home)
+	homeAsked(t, w)
 
 	for _, gone := range []string{`id="report"`, `href="#report"`, `/report/`, "Report a problem", reportIcon, "hx-preserve", "in the last hour", "Having a problem"} {
 		if strings.Contains(home, gone) {
@@ -179,7 +183,7 @@ func TestHomeHasNoReportControlsWhenCrowdReportsAreSwitchedOff(t *testing.T) {
 
 	// With no report action the search button is still an outline: the
 	// card's one filled button is the one that takes an address.
-	if !strings.Contains(home, `class="btn-ghost min-h-13 flex-auto px-6.5 text-base sm:flex-none">Check status</button>`) {
+	if !strings.Contains(home, `class="btn2">Check status</button>`) {
 		t.Error("with the crowd flag off Check status is not the outline button it is beside Report a problem")
 	}
 }
@@ -187,11 +191,10 @@ func TestHomeHasNoReportControlsWhenCrowdReportsAreSwitchedOff(t *testing.T) {
 func TestHomeShowsAReportCountOnlyWhereThereAreReports(t *testing.T) {
 	w, now := site(t)
 
-	first, _, _ := call(t, w.home, nil, "")
-	slugs, _ := homeCards(t, first)
+	slugs, _ := homeAsked(t, w)
 
 	if len(slugs) < 3 {
-		t.Fatalf("need three cards, have %d", len(slugs))
+		t.Fatalf("need three providers, have %d", len(slugs))
 	}
 
 	// What the simulated history already holds, then two reports for one
@@ -229,11 +232,10 @@ func TestHomeShowsAReportCountOnlyWhereThereAreReports(t *testing.T) {
 			continue
 		}
 
-		total += 2
+		total++
 
-		// Beside the control in the section and on the card.
-		if got := strings.Count(home, note); got != 2 {
-			t.Errorf("%s: the count %q appears %d times, want 2", slug, note, got)
+		if got := strings.Count(home, note); got != 1 {
+			t.Errorf("%s: the count %q appears %d times, want 1", slug, note, got)
 		}
 	}
 
@@ -310,11 +312,15 @@ func TestHomeHasNoControlNestedInsideALink(t *testing.T) {
 		t.Errorf("invalid nesting on the home page: %s", bad)
 	}
 
-	// Each card is still one link to its service, and the control beside it
-	// is not inside that link.
-	slugs, _ := homeCards(t, home)
+	// Each card of the ranking is one link to its service.
+	cards := do(t, w.fastest, in{}).body
+	for _, bad := range nestedControls(cards) {
+		t.Errorf("invalid nesting on the ranking: %s", bad)
+	}
+
+	slugs, _ := homeAsked(t, w)
 	for _, slug := range slugs {
-		if got := strings.Count(home, `<a href="/status/`+slug+`" class="flex flex-col`); got != 1 {
+		if got := strings.Count(cards, `<b><a href="/status/`+slug+`"`); got != 1 {
 			t.Errorf("%s: %d card links, want 1", slug, got)
 		}
 	}
@@ -336,7 +342,7 @@ func TestReportAsksListsTwelveServicesAndKeepsTheRestBehindMore(t *testing.T) {
 	}
 
 	// The page's own order: the gateway section, then the direct one.
-	ask := reportAsks(&Route{Name: "G", Items: route}, direct)
+	ask := reportAsks(&engine.Snapshot{}, &Route{Name: "G", Items: route}, direct)
 	if ask == nil || len(ask.First) != 12 || len(ask.More) != 3 {
 		t.Fatalf("15 services: %+v, want 12 and 3 more", ask)
 	}
@@ -345,12 +351,12 @@ func TestReportAsksListsTwelveServicesAndKeepsTheRestBehindMore(t *testing.T) {
 		t.Errorf("the order is not the page's: first %s..%s, more %s..%s", ask.First[0].Def.Slug, ask.First[11].Def.Slug, ask.More[0].Def.Slug, ask.More[2].Def.Slug)
 	}
 
-	if ask = reportAsks(nil, direct); ask == nil || len(ask.First) != 6 || len(ask.More) != 0 {
+	if ask = reportAsks(&engine.Snapshot{}, nil, direct); ask == nil || len(ask.First) != 6 || len(ask.More) != 0 {
 		t.Errorf("6 direct services: %+v, want all 6 and none behind More", ask)
 	}
 
 	// Nothing on the grid: no section, so no button that leads nowhere.
-	if ask = reportAsks(nil, nil); ask != nil {
+	if ask = reportAsks(&engine.Snapshot{}, nil, nil); ask != nil {
 		t.Errorf("no services: %+v, want nil", ask)
 	}
 }
@@ -359,7 +365,7 @@ func TestHomePutsServicesPastTheTwelfthBehindMoreServices(t *testing.T) {
 	w, _ := site(t)
 
 	home, _, _ := call(t, w.home, nil, "")
-	slugs, _ := homeCards(t, home)
+	slugs, _ := homeAsked(t, w)
 	body := reportSection(home)
 
 	more := ""
@@ -375,11 +381,11 @@ func TestHomePutsServicesPastTheTwelfthBehindMoreServices(t *testing.T) {
 		return
 	}
 
-	if !strings.Contains(more, "More services</summary>") && !strings.Contains(more, "More services</span>") {
+	if !strings.Contains(more, `<summary class="go">More services `) {
 		t.Fatalf("%d services and no More services disclosure", len(slugs))
 	}
 
-	if got := strings.Count(more, `action="/report/`); got != len(slugs)-12 {
-		t.Errorf("%d services behind More services, want %d", got, len(slugs)-12)
+	if got := strings.Count(more, `action="/report/`); got != len(slugs)+1-12 {
+		t.Errorf("%d services behind More services, want %d (the cards, and Cursor from the headline)", got, len(slugs)+1-12)
 	}
 }

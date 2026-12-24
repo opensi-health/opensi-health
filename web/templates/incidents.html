@@ -1,39 +1,71 @@
 {{define "content"}}
 {{$d := .D}}
-<main class="page-col max-w-col-3xl gap-6 pt-8">
-<section class="flex flex-col gap-3">
-<h1 class="h1">Incidents we recorded</h1>
-<p class="lead">{{$d.Lead}} {{template "sample" .S.Sample}}</p>
-</section>
+<div class="wrap stack page">
+<section class="stack sm">
+<h1>Incidents we recorded</h1>
+<p class="lead">{{$d.Lead}} {{template "look-sample" .S.Sample}}</p>
+{{with $d.Unread}}<p class="small">{{.}}</p>
+{{end}}</section>
 
-<div id="live" class="contents"{{template "live" .}}>
-<section class="frame gap-1.5">
-<h2 class="h2 mb-2">Happening now</h2>
-{{range $d.Open}}{{template "incident-row" dict "I" .I "Name" .Name "Now" $.Now "Service" true}}{{else}}<p class="m-0 border-t border-line-soft py-3.5 text-body text-sub">No open incidents right now.</p>{{end}}
+<div id="live" class="stack page"{{template "live" .}}>
+<section class="stack">
+<h2>Happening now</h2>
+<ul class="rows lined">
+{{range $d.Open}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true}}</li>
+{{else}}<li><p class="empty-line small">No open incidents right now.</p></li>{{end}}
+</ul>
 </section>
 
 {{if $d.Long}}
-<section id="regional" class="frame gap-1.5">
-<h2 class="h2 mb-2">Long-running regional events</h2>
-{{range $d.Long}}{{template "incident-row" dict "I" .I "Name" .Name "Now" $.Now "Service" true}}{{end}}
+<section id="regional" class="stack">
+<div class="stack sm"><h2>Long-running regional events</h2>
+<p class="small">{{$d.LongRule}}</p></div>
+<ul class="rows lined">
+{{range $d.Long}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true}}</li>
+{{end}}</ul>
 </section>
 {{end}}
 
+{{if $d.Leads}}
+<section id="leads" class="night pad stack">
+<div class="stack sm">
+<h2>When we noticed first</h2>
+<p class="fine">Minutes between our detection and the provider’s own status page.</p>
+</div>
+<div class="early">
+{{range $d.Leads}}
+<a href="/incidents/{{.ID}}">
+<span class="mins"><b>{{lead .}}</b><small>min early</small></span>
+<span><b>{{incName $.S .}} · {{lower .SeverityWord}}</b><small>{{incMeta . $.Now}}</small></span>
+</a>
+{{end}}
+</div>
+</section>
+{{end}}
+
+{{/* The past ones, under the day each began (byDay). */}}
 {{if $d.Past}}
-<section class="frame gap-1.5">
-<h2 class="h2 mb-2">{{$d.Since}}</h2>
-{{range $d.Past}}{{template "incident-row" dict "I" .I "Name" .Name "Now" $.Now "Service" true}}{{end}}
-{{template "pager" $d.Pager}}
+<section class="stack lg">
+<div class="stack sm"><h2>{{$d.Since}}</h2>
+<p class="small">Times are as posted on each official status page. “First seen” is our own first reading, where the page gave no start.</p></div>
+{{range $d.Days}}<div class="stack sm">
+<h3>{{.Label}}</h3>
+<ul class="rows lined">
+{{range .Rows}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true}}</li>
+{{end}}</ul>
+</div>
+{{end}}
+{{template "look-pager" $d.Pager}}
 </section>
 {{end}}
 </div>
 
 {{/* Alerts are coming soon: the address is taken here. */}}
-{{if not ($.Can "alerts")}}{{template "alerts-bar" "/incidents"}}{{end}}
+{{if not ($.Can "alerts")}}{{template "look-alerts-bar" "/incidents"}}{{end}}
 
-<section class="flex flex-wrap items-center justify-between gap-4">
-<a href="/rss/incidents.xml" class="btn-ghost">Subscribe by RSS</a>
-{{if $.Can "alerts"}}<a href="/alerts" class="link">Be first to know next time →</a>{{end}}
+<section class="line">
+<a href="/rss/incidents.xml" class="btn2">Subscribe by RSS</a>
+{{if $.Can "alerts"}}<a href="/alerts" class="go">Get an alert next time →</a>{{end}}
 </section>
-</main>
+</div>
 {{end}}

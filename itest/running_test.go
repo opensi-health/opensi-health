@@ -213,6 +213,12 @@ func TestCronJobsOnARunningServer(t *testing.T) {
 	name, db := h.newDB()
 	h.migrate(name)
 
+	// The server's first tick must come after this test knows its minute, so it
+	// is not started when the minute may turn before it is ready.
+	if left := time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)); left < 15*time.Second {
+		time.Sleep(left + time.Second)
+	}
+
 	p := h.start("crons", name, nil)
 
 	// The first tick after boot.

@@ -390,6 +390,19 @@ func TestAnalyticsOn(t *testing.T) {
 		t.Fatalf("Content-Security-Policy of / = %q\n                          want %q", got, want)
 	}
 
+	// A first visit on a phone: the menu opens over the cookie choices, so
+	// every link of it can be pressed.
+	small := open(t, phone())
+	small.goTo("/")
+	small.until("the cookie choices show", `!!document.querySelector("#consent") && !document.querySelector("#consent").hidden`)
+	small.click("More", `.bar .more > summary`)
+	small.until("the menu is open", `!!document.querySelector(".bar .more[open]")`)
+	small.shot("first visit at 390 the menu over the cookie choices")
+
+	if under := small.str(`[...document.querySelectorAll(".bar .menu a, .bar .menu button")].filter(e => { const r = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).map(e => e.textContent.trim()).join(", ")`); under != "" {
+		failf(t, "/ at 390, first visit: the cookie choices lie over these links of the menu: %s", under)
+	}
+
 	p := open(t)
 	p.watchCSP()
 	p.allowClipboard()
@@ -458,20 +471,22 @@ func TestAnalyticsOn(t *testing.T) {
 	fine("/ signed out")
 
 	// --- a copy click: the button's own event, and the copy itself ------------
+	p.see("/docs/api", p.goTo("/docs/api"), 200, "")
+
 	name := p.str(`document.querySelector("button[data-copy]").getAttribute("data-event")`)
 	if name == "" {
-		fatalf(t, "/: the copy button names no event")
+		fatalf(t, "/docs/api: the copy button names no event")
 	}
 
-	p.click("/", "button[data-copy]")
+	p.click("/docs/api", "button[data-copy]")
 
 	click := c.event(t, "the copy click ("+name+")", func(e browserEvent) bool { return e.Event == name })
-	if click.Properties["path"] != "/" || click.ID != "" {
-		failf(t, "/: the copy click is %+v, want path / and no identity", click)
+	if click.Properties["path"] != "/docs/api" || click.ID != "" {
+		failf(t, "/docs/api: the copy click is %+v, want path /docs/api and no identity", click)
 	}
 
 	// Both listeners are on the same click: analytics must not cost the copy.
-	p.until("/: the button shows its done state", `document.querySelector("button[data-copy]").textContent.trim() !== "" && document.querySelector("button[data-copy]").textContent.trim() === (document.querySelector("button[data-copy]").getAttribute("data-done") || "Copied")`)
+	p.until("/docs/api: the button shows its done state", `document.querySelector("button[data-copy]").textContent.trim() !== "" && document.querySelector("button[data-copy]").textContent.trim() === (document.querySelector("button[data-copy]").getAttribute("data-done") || "Copied")`)
 
 	if got, err := eval[string](p, `navigator.clipboard.readText()`); err != nil || got != p.str(`document.querySelector("button[data-copy]").getAttribute("data-copy")`) {
 		failf(t, "/: the clipboard holds %q (%v), not the snippet", got, err)
@@ -480,28 +495,35 @@ func TestAnalyticsOn(t *testing.T) {
 	fine("/ after a click")
 
 	// --- an HTMX navigation is a page view ------------------------------------
-	// A category chip of /tools swaps the list in place and pushes its URL
+	// A range tab of a status page swaps the chart in place and pushes its URL
 	// (hx-push-url): no document loads, so the library's own page view does
 	// not happen and pulse.js reports one.
-	p.see("/tools", p.goTo("/tools"), 200, "")
-	c.event(t, "a page view of /tools", func(e browserEvent) bool { return e.Event == "$pageview" && e.URL == baseURL+"/tools" })
+	const status, tab = "/status/openai", `[role="group"][aria-label="Range"] a:not([aria-current])`
 
-	chip := p.str(`document.querySelector('#directory .chip:not([aria-current="true"])').getAttribute("href")`)
-	if chip == "" || chip == "/tools" {
-		fatalf(t, "/tools: no category chip to follow (%q)", chip)
+	p.see(status, p.goTo(status), 200, "")
+	c.event(t, "a page view of "+status, func(e browserEvent) bool { return e.Event == "$pageview" && e.URL == baseURL+status })
+
+	// A tab is there once its range has data.
+	for deadline := time.Now().Add(45 * time.Second); !p.has(tab) && time.Now().Before(deadline); time.Sleep(time.Second) {
+		p.goTo(status)
 	}
 
+	if !p.has(tab) {
+		fatalf(t, "%s: no range tab to follow", status)
+	}
+
+	to := p.str(`document.querySelector(` + q(tab) + `).getAttribute("hx-get")`)
 	born := p.born()
 
-	p.click("/tools", `#directory .chip[href="`+chip+`"]`)
-	p.until("/tools: the chip's URL is pushed", `location.pathname + location.search === `+q(chip))
-	c.event(t, "a page view of "+chip+" after the swap", func(e browserEvent) bool { return e.Event == "$pageview" && e.URL == baseURL+chip })
+	p.click(status, tab)
+	p.until(status+": the tab's URL is pushed", `location.pathname + location.search === `+q(to))
+	c.event(t, "a page view of "+to+" after the swap", func(e browserEvent) bool { return e.Event == "$pageview" && strings.HasPrefix(e.URL, baseURL+to) })
 
 	if p.born() != born {
-		failf(t, "/tools: following the chip loaded a new document, so the page view above proves nothing about HTMX")
+		failf(t, "%s: following the tab loaded a new document, so the page view above proves nothing about HTMX", status)
 	}
 
-	fine("/tools after an HTMX navigation")
+	fine(status + " after an HTMX navigation")
 
 	// --- the policy is enforced, with analytics on -----------------------------
 	p.enforced("/tools")

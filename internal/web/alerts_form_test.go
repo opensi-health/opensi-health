@@ -50,7 +50,7 @@ func TestServicePagesAskForAnAlertAddress(t *testing.T) {
 			`hx-preserve="true"`, `method="post" action="/waitlist"`, `hx-post="/waitlist"`, `hx-swap="outerHTML"`, `hx-target="this"`, `hx-select="unset"`,
 			`<input type="hidden" name="feature" value="alerts">`, `<input type="hidden" name="source" value="` + path + `">`,
 			`<input type="hidden" name="service" value="openai">`, `name="email" type="email" required`,
-			">Tell me when alerts start</button>", `id="waitlist-alerts-openai-answer"`, `min-h-11`,
+			">Tell me when alerts start</button>", `id="waitlist-alerts-openai-answer"`, `class="ask-form"`,
 		} {
 			if !strings.Contains(bar, want) {
 				t.Errorf("%s: the alerts form has no %s", path, want)
@@ -87,7 +87,7 @@ func TestServicePagesAskForAnAlertAddress(t *testing.T) {
 		h, _ := route(w, "/is-"+slug+"-down")
 		page := with(t, w, capsNone, h, map[string]string{"slug": slug})
 
-		answer, form, signals := strings.Index(page, `class="answer `), strings.Index(page, `id="waitlist-alerts-openai"`), strings.Index(page, `aria-label="Three signals"`)
+		answer, form, signals := strings.Index(page, `class="answer"`), strings.Index(page, `id="waitlist-alerts-openai"`), strings.Index(page, `aria-label="Signals"`)
 		if answer < 0 || form < answer || signals < form {
 			t.Errorf("/is-%s-down: the form is not between the answer (%d) and the signals (%d): %d", slug, answer, signals, form)
 		}
@@ -112,14 +112,14 @@ func TestServicePagesAskForAnAlertAddress(t *testing.T) {
 func TestServiceAlertsAnswerStaysOnItsLine(t *testing.T) {
 	w, _ := site(t)
 
-	css := strings.ReplaceAll(do(t, w.asset, in{path: map[string]string{"path": "app.css"}}).body, " ", "")
-	for _, rule := range []string{".service-alerts.notice{", ".service-alerts:has(.notice)>span{display:none}", ".service-alerts:has(.notice)>div{flex:11100%}"} {
+	css := strings.ReplaceAll(do(t, w.asset, in{path: map[string]string{"path": "look.css"}}).body, " ", "")
+	for _, rule := range []string{".service-alerts:has(.notice)>span{display:none;}", ".grow-form{flex:11320px;}", ".ask-form.btn,.ask-form.btn2{min-height:44px;}"} {
 		if !strings.Contains(css, rule) {
 			t.Errorf("the stylesheet has no %s", rule)
 		}
 	}
 
-	if at := strings.Index(css, ".service-alerts.notice{"); at < 0 || !strings.Contains(css[at:at+200], "min-height:44px") {
+	if at := strings.Index(css, ".grow-form>.notice{"); at < 0 || !strings.Contains(css[at:at+40], "min-height:44px") {
 		t.Errorf("the answer is not as high as the form it replaces")
 	}
 }

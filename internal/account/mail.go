@@ -10,6 +10,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Message is one email: a plain-text part, and an HTML part when HTML is set.
@@ -86,6 +87,16 @@ func (l LogMailer) Send(_ context.Context, m Message) error {
 	return nil
 }
 
+// Refused is a send the mail provider answered with an error status: the mail
+// surely did not go out. Any other error leaves that open.
+type Refused struct {
+	Status int
+	Body   string
+}
+
+// Error implements error.
+func (r *Refused) Error() string { return fmt.Sprintf("resend: status %d: %s", r.Status, r.Body) }
+
 // Resend sends through the Resend HTTP API.
 type Resend struct {
 	Key  string
@@ -133,16 +144,24 @@ func (r *Resend) Send(ctx context.Context, m Message) error {
 	if resp.StatusCode >= 300 {
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 
-		return fmt.Errorf("resend: status %d: %s", resp.StatusCode, strings.TrimSpace(string(detail)))
+		return &Refused{Status: resp.StatusCode, Body: strings.TrimSpace(string(detail))}
 	}
 
 	return nil
 }
 
-// NormalizeEmail lower-cases and validates an address. It accepts a bare
-// address only, so "Name <a@b>" and header injection are both refused.
+// NormalizeEmail lower-cases and validates an address. It accepts a bare,
+// plain ASCII address only, so "Name <a@b>" and header injection are both refused.
 func NormalizeEmail(s string) (string, bool) {
-	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.TrimSpace(s)
+
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return "", false
+		}
+	}
+
+	s = strings.ToLower(s)
 	if s == "" || len(s) > 254 || strings.ContainsAny(s, " \r\n\t<>,;") {
 		return "", false
 	}

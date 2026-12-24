@@ -1,30 +1,41 @@
 {{define "content"}}
 {{$d := .D}}
-<main class="wrap page-main">
-{{template "crumbs" .Crumbs}}
-<div id="live" class="contents"{{template "live" .}} hx-select-oob="#live-after">
-<section class="flex flex-col gap-3">
-<h1 class="h1">{{$d.Heading}}</h1>
-<p class="lead max-w-col-lg">{{$d.Lead}}{{with $d.Reports}} {{$d.Name}} reports: {{template "vendor-quote" .}}.{{end}}{{with $d.LeadAfter}} {{.}}{{end}}</p>
+<div id="live" class="wrap stack lg"{{template "live" .}} hx-select-oob="#live-after">
+<section class="stack">
+{{template "look-crumbs" .Crumbs}}
+<h1>{{$d.Heading}}</h1>
+<p class="lead">{{$d.Lead}}{{with $d.Reports}} {{$d.Name}} reports: {{template "vendor-quote" .}}.{{end}}{{with $d.LeadAfter}} {{.}}{{end}}</p>
+{{with $d.Long}}{{template "look-long" .}}{{end}}
 </section>
-{{with $d.Long}}{{template "long-notice" .}}{{end}}
-{{template "named-rows" $d}}
+{{template "look-named-rows" $d}}
 </div>
-{{template "outage-3d" $d.View}}
-<div id="live-after" class="contents">
-<nav aria-label="Choose a provider" class="flex flex-wrap gap-2.5">{{range $d.Chooser}}<a href="/affected-by/{{.Slug}}" class="chip"{{if eq .Slug $d.Slug}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>
-<section class="flex flex-col gap-2">
-<h2 class="title">How we know</h2>
-<p class="m-0 max-w-col-lg text-base text-ink-3">Each link rests on words published by the company, its supplier or a partner. We never guess a cause. Many companies don’t publish what they run on, so this list is not complete.</p>
-<a href="/methodology#links" class="link self-start">How links and causes are read →</a>
+<div class="mapwrap">{{template "outage-3d" $d.View}}</div>
+<div id="live-after" class="wrap stack xl">
+<nav aria-label="Choose a provider" class="line tight">{{range $d.Chooser}}<a href="/affected-by/{{.Slug}}" class="tab"{{if eq .Slug $d.Slug}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>
+<section class="stack sm">
+<h2>How we know</h2>
+<p class="fine">Each link rests on words published by the company, its supplier or a partner. We never guess a cause. Many companies don’t publish what they run on, so this list is not complete.</p>
+<div><a href="/methodology#links" class="go">How links and causes are read →</a></div>
 </section>
-{{if $d.Past}}<section class="flex flex-col gap-3">
-<div class="flex flex-col gap-1">
-<h2 class="title">What past outages showed</h2>
-<p class="m-0 text-body text-sub">From the providers’ own reports, before we kept records</p>
+{{if $d.Past}}<section class="stack">
+<div class="stack sm">
+<h2>What past outages showed</h2>
+<p class="small">From the providers’ own reports, before we kept records</p>
 </div>
-<ul class="m-0 flex list-none flex-col gap-3 p-0">{{range $d.Past}}<li class="flex flex-col items-start gap-1.5 rounded-tile border border-line bg-surface p-5"><span>{{.Date}}: {{.Text}}</span><span class="text-ink-3">{{template "vendor-quote" .Quote}}</span><a href="{{.Source}}" rel="noopener nofollow" class="tap text-sm">Source</a></li>{{end}}</ul>
+<ul class="rows lined">{{range $d.Past}}<li class="linkrow"><span>{{.Date}}: {{.Text}}</span><span>{{template "vendor-quote" .Quote}}</span><span class="line small"><a href="{{.Source}}" rel="noopener nofollow">Source</a></span></li>{{end}}</ul>
 </section>{{end}}
 </div>
-</main>
 {{end}}
+
+{{define "look-named-rows"}}{{if .Named}}
+<section class="stack">
+<h2>Say {{.Name}} caused it</h2>
+<ul class="rows lined">
+{{range .Named}}<li class="linkrow">
+<span class="line"><span>{{template "look-relation" .}}{{with .Part}}<span>: {{.}}</span>{{end}}</span> {{template "look-status-pill" .}}</span>
+{{template "vendor-quote" .Statement}}
+<span class="line small"><span>{{.From}}</span>{{with .StatementURL}}<a href="{{.}}" rel="noopener nofollow">Source</a>{{end}}{{with .Incident}}<a href="{{.}}">Our incident page →</a>{{end}}</span>
+</li>{{end}}
+</ul>
+</section>
+{{end}}{{end}}

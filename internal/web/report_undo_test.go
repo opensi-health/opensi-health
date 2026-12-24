@@ -19,7 +19,7 @@ func TestAnyServiceCanBeSearchedAndReported(t *testing.T) {
 	for q, slug := range map[string]string{"chatgpt": "openai", "is chatgpt down": "openai", "notion": "notion", "cloud": "google-cloud"} {
 		res := do(t, w.reportFind, in{query: map[string]string{"q": q}})
 		mustHave(t, q, res.body, `action="/report/`+slug+`"`, `content="noindex`)
-		mustLack(t, q, res.body, "No service matches")
+		mustLack(t, q, res.body, "We don’t track")
 	}
 
 	// With no search, /report is still the reports' address said in the singular.
@@ -28,7 +28,7 @@ func TestAnyServiceCanBeSearchedAndReported(t *testing.T) {
 	}
 
 	none := do(t, w.reportFind, in{query: map[string]string{"q": "zzzz-no-such-thing"}}).body
-	mustHave(t, "no match", none, "No service matches")
+	mustHave(t, "no match", none, "We don’t track")
 	mustLack(t, "no match", none, `action="/report/`)
 }
 

@@ -1,50 +1,51 @@
 {{define "content"}}
 {{$d := .D}}
 {{if $d.None}}
-<main class="page-col max-w-col-3xl gap-6 pt-8">
-<section class="flex flex-col gap-3">
-<span class="eyebrow">Quality drift</span>
-<h1 class="h1">No drift scores yet</h1>
-<p class="lead">No model has a score to show. This page fills in once one does. <a href="/">See every service’s status</a>.</p>
+<div class="wrap stack page">
+<section class="stack sm">
+<span class="small">Quality drift</span>
+<h1>No drift scores yet</h1>
+<p class="lead">No model has a score to show. This page fills in once one does. <a href="/">See the status of every service we track</a>.</p>
 </section>
-</main>
+</div>
 {{else}}
-<main class="page-col max-w-col-3xl gap-6 pt-8">
-<section class="flex flex-col gap-3">
-<span class="eyebrow">Quality drift</span>
-<h1 class="h1">Did your model quietly change?</h1>
-<p class="lead">On a {{$d.Cadence}} schedule we run the same {{$d.Tasks}} graded tasks against each model. Graders are deterministic: exact answers, formats and arithmetic, never another model’s opinion. {{template "sample" .S.Sample}}</p>
+<div class="wrap stack page">
+<section class="stack sm">
+<span class="small">Quality drift</span>
+<h1>Did your model quietly change?</h1>
+<p class="lead">On a {{$d.Cadence}} schedule we run the same {{$d.Tasks}} graded tasks against each model. Graders are deterministic: exact answers, formats and arithmetic, never another model’s opinion. {{template "look-sample" .S.Sample}}</p>
 </section>
 
-<section class="frame gap-3">
-<h2 class="h2">Leaderboard</h2>
+<section class="stack">
+<h2>Leaderboard</h2>
+<p class="small">A score that moves {{$d.Threshold}} points or more from the average of its earlier runs is flagged{{if .Can "plan_pro"}}, and Pro alerts tell you{{end}}.</p>
 {{if $d.Rows}}
-<div class="table-wrap"><table class="table">
-<thead><tr><th scope="col">Model</th><th scope="col">Provider</th><th scope="col" class="!text-right">Score</th><th scope="col" class="!text-right">14-day average</th><th scope="col" class="!text-right">Change</th><th scope="col">Last run</th></tr></thead>
+<table class="table fold">
+<thead><tr><th scope="col">Model</th><th scope="col">Service</th><th scope="col" class="r">Score</th><th scope="col" class="r">14-day average</th><th scope="col" class="r">Change</th><th scope="col">Last run</th></tr></thead>
 <tbody>
 {{range $d.Rows}}
 <tr>
-<td><a href="/status/{{.Service.Slug}}/{{.Model.Slug}}" class="text-ink no-underline hover:underline">{{.Model.Name}}</a></td>
-<td class="text-sub">{{.Service.Name}}</td>
-<td class="num">{{score .Score}}</td>
-<td class="num">{{score .Avg14}}</td>
-<td class="num"><span class="rounded-full px-2.5 py-1 text-sm {{if neg .Delta}}bg-degraded-bg text-degraded-fg{{else}}bg-ok-bg text-ok-fg{{end}}">{{delta .Delta}}</span></td>
-<td class="text-sub">{{ago .At $.Now}}</td>
+<td><a href="/status/{{.Service.Slug}}/{{.Model.Slug}}" class="svc-c">{{.Model.Name}}</a></td>
+<td data-l="Service">{{.Service.Name}}</td>
+<td data-l="Score" class="r">{{score .Score}}</td>
+<td data-l="14-day average" class="r hide">{{score .Avg14}}</td>
+<td data-l="Change" class="r"><span class="pill plain {{if neg .Delta}}drop{{else}}rise{{end}}">{{delta .Delta}}</span></td>
+<td data-l="Last run">{{ago .At $.Now}}</td>
 </tr>
 {{end}}
-</tbody></table></div>
-<span class="text-meta text-sub">Score out of 100 · change against the average of the earlier runs in the last 14 days</span>
+</tbody></table>
+<p class="small">Score out of 100 · change against the average of the earlier runs in the last 14 days</p>
 {{else if not $d.On}}
-<p class="m-0 text-body text-sub">Drift evaluation is switched off on this instance.</p>
+<p>Drift evaluation is switched off on this instance.</p>
 {{else}}
-<p class="m-0 text-body text-sub">No drift runs yet. Scores appear after the first scheduled evaluation.</p>
+<p>No drift runs yet. Scores appear after the first scheduled evaluation.</p>
 {{end}}
 </section>
 
-<section class="band">
-<div class="flex flex-col gap-1.5"><h2 class="h2">Hear about it first</h2><p class="m-0 text-base text-ink-2">Drift alerts are part of Pro: one message when a model you depend on shifts.</p></div>
+<section class="card pad between">
+<div class="stack sm"><h2>Hear when a score moves</h2><p>Drift alerts are part of Pro: one message when a model you depend on shifts.</p></div>
 <a href="/pricing" class="btn">See plans</a>
 </section>
-</main>
+</div>
 {{end}}
 {{end}}

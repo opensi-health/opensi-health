@@ -2,7 +2,7 @@ package web
 
 import (
 	"fmt"
-	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,73 +34,72 @@ const (
 	howEndpoint            // the provider's API answers; no model call is judged
 )
 
-// claim is what the hero says the site does.
-type claim struct{ Line, Intro string }
+// The words of the first screen, in one place. They are the only texts of
+// the site, besides the title, that say "AI" to a visitor (the owner's
+// decision, 2026-12-24): wording.Allowed names them.
+const (
+	heroHeadline = "See which AI services are down"
+	heroAsk      = "ask from your AI app"
+	useWithAI    = "Use with your AI"
+	askYourAI    = "Ask your AI app what is down"
 
-// heroClaim is the hero's second line and its paragraph. "Measured, not
-// reported" is said only while it is true of the providers on the page: at
-// least half of the APIs and gateways with a status are called by us. An
-// instance that knows most of them through their own status pages says so,
-// and changes its line by itself the day it holds the keys. The paragraph
-// says what this instance does in the one sentence that todayLine builds.
-// A provider counts as called only as callers counts it (I29), so the line
-// never says "Measured" beside a sentence that says no model calls run.
-func heroClaim(s *engine.Snapshot, cost *config.Cost, today string) claim {
-	known, called := 0, 0
-	calls := callers(s, cost)
+	// shareClaim is on the share image of a site with nothing read yet.
+	shareClaim = "Every status in one place."
+)
+
+// heroLine is the one line under the headline: what the site does. The
+// number is the services whose official status page we have a reading of now:
+// one that could not be read is not in it, nor one whose page gives no
+// status. The message is named only while alerts are sent.
+func heroLine(s *engine.Snapshot, alerts bool) string {
+	line, read := "", 0
 
 	for _, v := range s.Services {
-		if v.Def.Category != catalog.CatLLM && v.Def.Category != catalog.CatGateway {
-			continue
-		}
-
-		if v.Status == status.NoData {
-			continue
-		}
-
-		known++
-
-		if calls[v] {
-			called++
+		if v.Def.Official != nil && !v.Def.Official.NoEnds && v.HasO && v.Official != status.NoData {
+			read++
 		}
 	}
 
-	if known > 0 && called*2 >= known {
-		return claim{Line: "Measured, not reported.", Intro: heroIs + " " + today}
+	switch read {
+	case 0:
+	case 1:
+		line = "1 service, read from its own status page. "
+	default:
+		line = Num(read) + " services, read from their own status pages. "
 	}
 
-	return claim{Line: "Every status in one place.", Intro: heroIs + " " + today}
+	if alerts {
+		return line + "Get a message when one breaks, or " + heroAsk + "."
+	}
+
+	return line + "Look here, or " + heroAsk + "."
 }
 
-// heroIs opens the hero's one paragraph: what a visitor gets here. It is the only
-// place in the hero that says "Super Intelligence".
-const heroIs = "See in one look whether the Super Intelligence providers you use are working, and what is wrong when one is not."
-
-// heroFallback is the headline of a catalog without one of heroProducts.
-const heroFallback = "Is your Super Intelligence provider down?"
-
-// heroProducts are the three products the headline names: the ones a
-// first-time visitor knows, in the order people ask about them. A slug here
-// may be a service's or a named alias's (ChatGPT is a name of OpenAI).
-var heroProducts = []string{"chatgpt", "claude", "cursor"}
-
-// heroQuestion is the headline: "Is ChatGPT, Claude or Cursor down?". asked
-// gives the name people ask about a slug by (Catalog.Asked). A catalog that
-// lacks one of the three keeps the general question, which names nobody.
-func heroQuestion(asked func(slug string) string) string {
+// heroTitle is the page's title: what the headline says, as the question
+// people type, with the three names they ask about. A catalog that lacks one
+// of the three names nobody.
+func heroTitle(asked func(slug string) string) string {
 	names := make([]string, 0, len(heroProducts))
 
 	for _, slug := range heroProducts {
 		name := asked(slug)
 		if name == "" {
-			return heroFallback
+			return heroHeadline
 		}
 
 		names = append(names, name)
 	}
 
-	return "Is " + joinOr(names) + " down?"
+	return "AI services down? " + strings.Join(names, ", ")
 }
+
+// whatHere is what a visitor gets on the home page. /about says it.
+const whatHere = "See in one look which Super Intelligence services you use have a problem, and what it is."
+
+// heroProducts are the three products the first screen and the title name: the ones a
+// first-time visitor knows, in the order people ask about them. A slug here
+// may be a service's or a named alias's (ChatGPT is a name of OpenAI).
+var heroProducts = []string{"chatgpt", "claude", "cursor"}
 
 // measuredHow is the signal of ours that a service stands on right now:
 // tags, source lines, figures and reports all ask here.
@@ -135,8 +134,48 @@ func apiChecked(v *engine.Service) bool { return v != nil && measuredHow(v) == h
 // make it the headline number.
 func reachOnly(v *engine.Service) bool { return v != nil && v.Reach }
 
+// fewCalls is said where a figure would stand and the window holds fewer
+// calls of ours than one needs (engine.MinFigureCalls). fewChecks is the same
+// for a figure of checks that the API server answers.
+const (
+	fewCalls  = "Too few calls for an uptime figure"
+	fewChecks = "Too few checks yet to say how often its API server answered"
+)
+
+// fewNote says why a figure of ours is missing, or nothing when none is
+// missing for want of calls.
+func fewNote(v *engine.Service) string {
+	if v == nil {
+		return ""
+	}
+
+	return fewNoteOf(v.Trend, reachOnly(v))
+}
+
+// fewModelNote is fewNote for one model: its figures are its own calls.
+func fewModelNote(m engine.Model) string { return fewNoteOf(m.Trend, false) }
+
+func fewNoteOf(t engine.Trend, reach bool) string {
+	note := fewCalls
+	if reach {
+		note = fewChecks
+	}
+
+	switch {
+	case (t.Few24h && !t.Has90d) || (t.FewLong && !t.HasUptime):
+		return note
+	case t.Few24h:
+		return note + " over the last 24 hours"
+	}
+
+	return ""
+}
+
 // reachNote is said beside every figure that reachOnly describes.
 const reachNote = "This only tests that the server answers. It does not run a model."
+
+// reachOnlyTests is reachNote inside a sentence about those checks.
+const reachOnlyTests = "That check tests that the server answers, not that a model runs."
 
 // licenceContact is where to ask for a commercial licence of the code. It
 // belongs to the licence, not to an instance, so it is not a setting: every
@@ -212,8 +251,25 @@ var unreadPage = map[string]string{
 	"mistral":    "Mistral's status page",
 }
 
+// endless says why a service whose feed never says when an incident ends has
+// no status from it, or "".
+func endless(v *engine.Service) string {
+	if o := v.Def.Official; o == nil || !o.NoEnds {
+		return ""
+	}
+
+	return "We can’t read incidents from " + v.Def.Name + "’s status page: its feed never says when one ends."
+}
+
+// NoSourceWhy is noSourceWhy for the other ways to ask.
+func NoSourceWhy(v *engine.Service) string { return noSourceWhy(v) }
+
 // noSourceWhy is the one sentence that says why a service has no status.
 func noSourceWhy(v *engine.Service) string {
+	if why := endless(v); why != "" {
+		return why + " We do not call " + v.Def.Name + "."
+	}
+
 	if page, ok := unreadPage[v.Def.Slug]; ok {
 		return "We don't read " + page + " yet, and we do not call " + v.Def.Name + "."
 	}
@@ -235,11 +291,17 @@ func websiteWord(v *engine.Service) string {
 	return "Answering"
 }
 
+// pageLoaded reports whether what we load of a service is its status page and
+// nothing else: that it loads says nothing of its website or its product.
+func pageLoaded(v *engine.Service) bool {
+	return len(v.Def.HTTP) > 0 && !slices.ContainsFunc(v.Def.HTTP, func(h catalog.HTTPSpec) bool { return h.Name != "Status page" })
+}
+
 // websiteNote is the line of a website check on a service's own page, or
 // empty when there is none. It is a note: it says what was loaded and that
 // it decides nothing.
 func websiteNote(v *engine.Service) string {
-	if v.WebsiteCheck == status.NoData {
+	if v.WebsiteCheck == status.NoData || pageLoaded(v) {
 		return ""
 	}
 
@@ -293,18 +355,20 @@ func sourceLine(v *engine.Service) string {
 	switch {
 	case v.Source == engine.SourceOfficial:
 		return "from the official status page"
+	case v.Source != engine.SourceMeasured && unmonitored(v):
+		return "its status page doesn’t monitor the parts it lists"
 	case v.Source != engine.SourceMeasured:
 		return "no fresh signal"
 	}
 
-	if measuredHow(v) == howEndpoint {
-		return "from our checks that its API server answers"
+	// Its figures are the endpoint checks: its model calls, made now and
+	// then, are not uptime (I44).
+	if measuredHow(v) == howEndpoint || reachOnly(v) && v.MeasuredVia == "" {
+		return fromChecks(v)
 	}
 
-	// Its figures are the endpoint checks: its few model calls a day are
-	// not uptime (I44).
-	if reachOnly(v) && v.MeasuredVia == "" {
-		return "from our checks that its API server answers, and a few model calls a day"
+	if d := dailyCalls(v); d != "" {
+		return "measured with " + d
 	}
 
 	if v.MeasuredVia != "" {
@@ -335,10 +399,10 @@ func namedFrom(n *catalog.Named, v *engine.Service) string {
 	case v.Source == engine.SourceOfficial:
 		from = ", from its official status page"
 	case v.Source != engine.SourceMeasured:
-	case measuredHow(v) == howEndpoint:
-		from = ", from our checks of its API endpoint"
-	case reachOnly(v) && v.MeasuredVia == "":
-		from = ", from our checks of its API endpoint and a few model calls a day"
+	case measuredHow(v) == howEndpoint, reachOnly(v) && v.MeasuredVia == "":
+		from = ", " + fromChecks(v)
+	case dailyCalls(v) != "":
+		from = ", from our " + dailyCalls(v)
 	case v.MeasuredVia != "":
 		from = ", from our real calls to its API through " + v.MeasuredVia
 	default:
@@ -352,13 +416,59 @@ func namedFrom(n *catalog.Named, v *engine.Service) string {
 	return lead + "This is " + owner + "’s status" + from + "."
 }
 
+// andCalls adds the model calls that run beside the endpoint checks.
+func andCalls(v *engine.Service) string {
+	if d := callsPhrase(v); d != "" {
+		return ", and " + d
+	}
+
+	return ""
+}
+
+// fromChecks names what the status of a service whose API server we check
+// comes from: its own page, where it gives a status, those checks, and the
+// model calls that run beside them.
+func fromChecks(v *engine.Service) string {
+	var parts []string
+
+	if v.HasO && v.Official != status.NoData {
+		parts = append(parts, "its official status page")
+	}
+
+	parts = append(parts, "our checks that its API server answers")
+
+	if d := callsPhrase(v); d != "" && measuredHow(v) != howEndpoint {
+		parts = append(parts, d)
+	}
+
+	return "from " + joinAnd(parts)
+}
+
 // checkedBy lists, for one service, the signals its pages are built from.
 func checkedBy(v *engine.Service) string {
 	var parts []string
 
 	switch measuredHow(v) {
 	case howCalls:
-		parts = append(parts, "our own real API calls")
+		calls := "our own real API calls"
+
+		// Few calls are said with how often they run, beside the checks the
+		// figures are made of.
+		if reachOnly(v) && v.MeasuredVia == "" {
+			parts = append(parts, "our own checks that its API server answers")
+
+			if d := callsPhrase(v); d != "" {
+				calls = "our own " + strings.TrimPrefix(d, "one ")
+			} else {
+				calls = ""
+			}
+		} else if d := dailyCalls(v); d != "" {
+			calls = "our own " + strings.TrimPrefix(d, "one ")
+		}
+
+		if calls != "" {
+			parts = append(parts, calls)
+		}
 	case howEndpoint:
 		parts = append(parts, "our own checks that its API server answers")
 	}
@@ -367,7 +477,13 @@ func checkedBy(v *engine.Service) string {
 		parts = append(parts, v.Def.OfficialOwner()+"’s official status page")
 	}
 
-	return joinAnd(append(parts, "problem reports from visitors"))
+	// Problem reports are a signal beside these, and never set a status: they
+	// are named only where there is nothing else.
+	if len(parts) == 0 {
+		parts = []string{"problem reports from visitors"}
+	}
+
+	return joinAnd(parts)
 }
 
 func joinAnd(xs []string) string {
@@ -424,60 +540,13 @@ func asCalled(s *engine.Snapshot, p config.Profile) config.Profile {
 	return p
 }
 
-// statedEvery is the interval a page states for one model's calls: the
-// model's own, else its tier's on the profile.
-func statedEvery(m *engine.Model, p config.Profile) time.Duration {
-	if m.Monitor.Every > 0 {
-		return m.Monitor.Every
-	}
-
-	if m.Monitor.Tier == catalog.TierFlagship {
-		return p.Flagship.D()
-	}
-
-	return p.Inference.D()
-}
-
-// realCall reports whether a model's latest result is a call of ours that
-// really ran: it has a status, its key is here, the operator has not
-// switched it off, and the simulator did not make it up. Sample data stands
-// in for calls on a preview; it is not a call.
-func realCall(m *engine.Model) bool {
-	return m != nil && m.Monitor != nil && !m.Sample && !m.NotMonitored && m.Status != status.NoData && !m.Monitor.Off()
-}
-
-// budgetHolds reports whether the daily budget holds a whole day of the real
-// calls at the intervals the pages state for them (statedEvery), each at the
-// most it can cost (sched.Ceiling). A model reached directly and through a
-// gateway is one model, counted once. While it does not hold, the scheduler
-// stops these calls part way through the day, so "every 5 min" would be
-// false: the pages then say that no model calls run (I29).
-func budgetHolds(s *engine.Snapshot, cost *config.Cost) bool {
-	p := cost.Active()
-	seen := map[uint32]bool{}
-	day, any := 0.0, false
-
-	for _, v := range s.Services {
-		for _, m := range v.Models {
-			if !realCall(m) || seen[m.Monitor.ID] {
-				continue
-			}
-
-			seen[m.Monitor.ID] = true
-			any = true
-
-			every := statedEvery(m, p)
-			if every <= 0 {
-				return false
-			}
-
-			perDay := math.Ceil(float64(24*time.Hour) / float64(every))
-			day += sched.Ceiling(m.Monitor, cost) * perDay
-		}
-	}
-
-	return any && cost.Cost.DailyBudgetUSD > 0 && day <= cost.Cost.DailyBudgetUSD*(1+1e-9)
-}
+// statedEvery, realCall and budgetHolds are the engine's: it marks a service
+// whose calls the budget does not hold (Service.CallsUnpaid) by the same rule.
+var (
+	statedEvery = engine.StatedEvery
+	realCall    = engine.RealCall
+	budgetHolds = engine.BudgetHolds
+)
 
 // callers is the providers a page may say we call (I29): measured by us
 // (measuredByUs), with a model whose latest result is a real call
@@ -601,10 +670,10 @@ func checksNow(s *engine.Snapshot, cost *config.Cost, region string) string {
 func calledCount(s *engine.Snapshot, cost *config.Cost) int { return len(callers(s, cost)) }
 
 // todayLine is the one sentence that says what this instance does today. The
-// home page's hero, its first question, /tools, /methodology, /about and
+// first question of /methodology, that page's text, /tools, /about and
 // /llms.txt all say it, and none of them says it any other way:
 //
-//	Today we read N providers’ official status pages and count user reports. For
+//	Today we read the official status pages of N services and count user reports. For
 //	Anthropic and OpenRouter we also check every 60 s that the API server
 //	answers. We don’t run model calls yet.
 //
@@ -617,32 +686,14 @@ func calledCount(s *engine.Snapshot, cost *config.Cost) int { return len(callers
 func todayLine(s *engine.Snapshot, cost *config.Cost) string {
 	p, crowd := cost.Active(), cost.Flags.Crowd
 	calls := callers(s, cost)
-	official := 0
-
-	var reached, called []string
-
-	for _, v := range s.Services {
-		// Counted by provider, as the pages show them: two providers that
-		// read parts of one page (Cloudflare's) are two.
-		if v.Def.Official != nil {
-			official++
-		}
-
-		if v.Reached {
-			reached = append(reached, v.Def.Name)
-		}
-
-		if calls[v] {
-			called = append(called, v.Def.Name)
-		}
-	}
+	official, reached, called := signalsOf(s, calls)
 
 	var b strings.Builder
 
 	if official == 1 {
-		b.WriteString("Today we read 1 provider’s official status page")
+		b.WriteString("Today we read 1 service’s official status page")
 	} else {
-		b.WriteString("Today we read " + Count(official, "provider", "providers") + "’ official status pages")
+		b.WriteString("Today we read the official status pages of " + Count(official, "service", "services"))
 	}
 
 	if crowd {
@@ -658,15 +709,130 @@ func todayLine(s *engine.Snapshot, cost *config.Cost) string {
 	if len(called) == 0 {
 		b.WriteString(" We don’t run model calls yet.")
 	} else {
-		what := "the models of " + namedOrCounted(called)
-		if one := calledModels(s, calls); len(one) == 1 {
-			what = one[0]
-		}
-
-		b.WriteString(" We call " + what + " " + callsEvery(asCalled(s, p)) + ".")
+		b.WriteString(callsSentence(s, p, calls, called))
 	}
 
 	return b.String()
+}
+
+// callsSentence says which models are called and how often: those of calls,
+// whose providers called names.
+func callsSentence(s *engine.Snapshot, p config.Profile, calls map[*engine.Service]bool, called []string) string {
+	what := "the models of " + namedOrCounted(called)
+	if one := calledModels(s, calls); len(one) == 1 {
+		what = one[0]
+	}
+
+	return " We call " + what + " " + callsEvery(asCalled(s, p)) + "."
+}
+
+// mutePages names the services of the directory whose status page gives no
+// status: they are listed, and are not in the count of pages that todayLine
+// gives. cat is the category asked about, "" for all. It is "" when there is
+// none.
+func mutePages(s *engine.Snapshot, cat catalog.Category) string {
+	var names []string
+
+	for _, v := range listed(s) {
+		if unmonitored(v) && (cat == "" || v.Def.Category == cat) {
+			names = append(names, v.Def.Name)
+		}
+	}
+
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return " " + names[0] + " is listed without a status: its page gives none."
+	}
+
+	return " " + joinAnd(names) + " are listed without a status: their pages give none."
+}
+
+// categoryLead is the line under the heading of one category of the
+// directory: how many services it lists and where their status comes from.
+// Checks of ours are named only where a service of the category has one; own
+// says whether one has.
+func categoryLead(s *engine.Snapshot, cost *config.Cost, cat catalog.Category) (lead string, own bool) {
+	p, all, calls := cost.Active(), callers(s, cost), map[*engine.Service]bool{}
+
+	var (
+		pages           int
+		reached, called []string
+	)
+
+	for _, v := range listed(s) {
+		if v.Def.Category != cat {
+			continue
+		}
+
+		if v.Def.Official != nil && !v.Def.Official.NoEnds && !unmonitored(v) {
+			pages++
+		}
+
+		if v.Reached {
+			reached = append(reached, v.Def.Name)
+		}
+
+		if all[v] {
+			calls[v], called = true, append(called, v.Def.Name)
+		}
+	}
+
+	switch pages {
+	case 0:
+	case 1:
+		lead = "We read 1 service’s official status page " + Every(p.Official.D()) + "."
+	default:
+		lead = "We read the official status pages of " + strconv.Itoa(pages) + " services " + Every(p.Official.D()) + "."
+	}
+
+	lead += mutePages(s, cat)
+
+	if len(reached) > 0 {
+		lead += " For " + namedOrCounted(reached) + " we also check " + Every(p.Liveness.D()) + " that the API server answers."
+	}
+
+	if len(called) > 0 {
+		lead += callsSentence(s, p, calls, called)
+	}
+
+	return strings.TrimSpace(lead), len(reached)+len(called) > 0
+}
+
+// kindWords says what a service is, over its product. A cloud or a database
+// is not a Super Intelligence service: it goes by its category.
+func kindWords(v *engine.Service) string {
+	if v.Def.Category == catalog.CatInfra {
+		return v.Def.Category.Label()
+	}
+
+	return "Super Intelligence service"
+}
+
+// signalsOf counts what a status on this site can rest on: the providers whose
+// official status page is read, and the names of those whose API server we
+// check and whose models we call.
+func signalsOf(s *engine.Snapshot, calls map[*engine.Service]bool) (official int, reached, called []string) {
+	for _, v := range s.Services {
+		// Counted by provider, as the pages show them: two providers that
+		// read parts of one page (Cloudflare's) are two. A page that gives no
+		// status is left out, as its provider is from the count of providers
+		// beside this line.
+		if v.Def.Official != nil && !v.Def.Official.NoEnds && !unmonitored(v) {
+			official++
+		}
+
+		if v.Reached {
+			reached = append(reached, v.Def.Name)
+		}
+
+		if calls[v] {
+			called = append(called, v.Def.Name)
+		}
+	}
+
+	return official, reached, called
 }
 
 // calledModels names each model that the called providers really call, once
@@ -751,7 +917,7 @@ type Facts struct {
 	ReportMax    int
 	ReportWindow string // "10 min"
 	APIPublicMax int
-	APIPublicPer string // "60 s"
+	APIPublicPer string // "a minute", or "every 5 min"
 	// LongestLimit is the longest any limiter of the site keeps an address
 	// in memory.
 	LongestLimit string
@@ -799,7 +965,7 @@ func (w *Web) facts(b *config.Bundle, s *engine.Snapshot) Facts {
 		ThrottleAt: percentOf(sched.ThrottleAt),
 		DriftTasks: len(drift.EvalSet), DriftThreshold: strconv.FormatFloat(drift.Threshold, 'f', -1, 64),
 		ReportMax: w.reportLimit.Max(), ReportWindow: Span(w.reportLimit.Window()),
-		APIPublicMax: w.apiLimit.Max(), APIPublicPer: Span(w.apiLimit.Window()),
+		APIPublicMax: w.apiLimit.Max(), APIPublicPer: per(w.apiLimit.Window()),
 		Visitor: w.Visitor, RawDays: w.Visitor.RawDays, FailedShow: engine.FailureShow,
 		PageCounts: w.Interest != nil,
 		SparseFrom: Span(config.SparseFrom), Retries: retryLadder(),
@@ -878,6 +1044,15 @@ func retryLadder() string {
 	return joinAnd(xs)
 }
 
+// per says how often a limit counts anew: "a minute", "every 5 min".
+func per(d time.Duration) string {
+	if d == time.Minute {
+		return "a minute"
+	}
+
+	return Every(d)
+}
+
 func joinOr(xs []string) string {
 	switch len(xs) {
 	case 0:
@@ -889,19 +1064,29 @@ func joinOr(xs []string) string {
 	return strings.Join(xs[:len(xs)-1], ", ") + " or " + xs[len(xs)-1]
 }
 
-// homeFAQ is the questions under the home page. The first answer says what this
-// instance does today, so it never claims a call that does not run. The drift
-// answer states the threshold the drift runner uses.
-func homeFAQ(s *engine.Snapshot, cost *config.Cost, today string) []QA {
+// commonQuestions is what people ask most, under the page that answers it at
+// length. The first answer says what this instance does today, so it never
+// claims a call that does not run. The drift answer states the threshold the
+// drift runner uses, and is there only once drift is on show (driftReady).
+func commonQuestions(s *engine.Snapshot, cost *config.Cost, today string) map[string][]QA {
 	how := today
 	if calledCount(s, cost) > 0 {
 		how += " Each call is a tiny real request on a schedule: we measure whether the model answers, how fast the first word arrives, and whether the answer is correct."
 	}
 
-	return []QA{
-		{"How do you know a provider is down?", how + " We also count how many people report problems, and we always tell you which signal a status comes from."},
-		{"Is OpenSI Health affiliated with any provider?", "No. We are independent. Where we make our own calls the numbers are ours; where we cannot, we show the provider’s own status page and say so."},
-		{"What is quality drift?", fmt.Sprintf("Models sometimes change without notice. We run the same %d graded tasks on a schedule and flag a model whose score moves %s points or more from the average of its earlier runs.", len(drift.EvalSet), strconv.FormatFloat(drift.Threshold, 'f', -1, 64))},
+	method := []QA{
+		{"How do you know a service is down?", how + " We always say which signal a status comes from."},
+	}
+
+	if driftReady(s) {
+		method = append(method, QA{"What is quality drift?", fmt.Sprintf("Models sometimes change without notice. We run the same %d graded tasks on a schedule and flag a model whose score moves %s points or more from the average of its earlier runs.", len(drift.EvalSet), strconv.FormatFloat(drift.Threshold, 'f', -1, 64))})
+	}
+
+	return map[string][]QA{
+		"methodology": method,
+		"about": {
+			{"Is OpenSI Health affiliated with any provider?", "No. We are independent. Where we make our own calls the numbers are ours; where we cannot, we show the provider’s own status page and say so."},
+		},
 	}
 }
 
@@ -923,9 +1108,29 @@ func isDownSteps(v *engine.Service, app bool) []string {
 		}
 	}
 
+	// A voice, image or video tool is used in the browser as often as by API,
+	// and no gateway stands in for it.
+	if v.Def.Category == catalog.CatMedia {
+		steps := []string{
+			"Check your own account, plan and credits first; with the API, a 401 or 429 usually means the problem is on your side.",
+			"Try again with a shorter or smaller file, or with another voice or model where there is a choice.",
+		}
+
+		if v.Def.OfficialPage() != "" {
+			steps = append(steps, "Look at the official status page for the part you use.")
+		}
+
+		return steps
+	}
+
+	other := "Try a different model from the same provider, or route through a gateway as a fallback."
+	if v.Def.Category == catalog.CatGateway {
+		other = "Try a different model, or call the model’s own provider directly."
+	}
+
 	return []string{
 		"Check your own API key, billing and rate limits; a 401 or 429 usually means the problem is on your side.",
-		"Try a different model from the same provider, or route through a gateway as a fallback.",
+		other,
 		"Look at your region: if only some regions fail, a retry from another region may work.",
 	}
 }
@@ -960,10 +1165,24 @@ func platformSteps(v *engine.Service) []string {
 		named = append(named, "The official status page names a region now: “"+t+"”.")
 	}
 
-	if e := v.LongRunning; e != nil && e.Detail.LongRegions != "" {
-		s := "A long-running event is open in " + e.Detail.LongRegions
-		if t := longTitleOf(v); t != "" {
-			s += ": “" + t + "”"
+	if regions := longRegionsOf(v); regions != "" {
+		events := openLong(v)
+
+		s := "A long-running event is open in " + regions
+		if len(events) > 1 {
+			s = "Long-running events are open in " + regions
+		}
+
+		var titles []string
+
+		for _, e := range events {
+			if t := eventTitle(v, e); t != "" {
+				titles = append(titles, "“"+t+"”")
+			}
+		}
+
+		if len(titles) > 0 {
+			s += ": " + joinAnd(titles)
 		}
 
 		named = append(named, s+".")
@@ -1020,44 +1239,46 @@ func lastBrackets(title string) string {
 	return ""
 }
 
-// longTitleOf is the title of the service's open long-running event: the
-// page's live one, or else the incident's.
-func longTitleOf(v *engine.Service) string {
-	if v.LongRunningMsg != "" {
-		return v.LongRunningMsg
-	}
-
-	if v.LongRunning != nil {
-		return v.LongRunning.Detail.OfficialTitle
-	}
-
-	return ""
-}
-
-// longSentence says the open long-running event after an answer's detail.
+// longSentence says each open long-running event after an answer's detail,
+// by its own title and start.
 func longSentence(v *engine.Service) string {
-	e := v.LongRunning
-	if e == nil {
+	var events []string
+
+	for _, e := range openLong(v) {
+		s := ""
+		if t := eventTitle(v, e); t != "" {
+			s = "“" + t + "”"
+		}
+
+		if at, known := e.Began(); known {
+			if s != "" {
+				s += ", "
+			}
+
+			s += "since " + at.UTC().Format("2 Jan 2006")
+		}
+
+		events = append(events, s)
+	}
+
+	switch {
+	case len(events) == 0:
 		return ""
+	case len(events) > 1:
+		return " Long-running events are still open: " + strings.Join(events, "; ") + "."
+	case events[0] == "":
+		return " A long-running event is still open."
+	case strings.HasPrefix(events[0], "since "):
+		return " A long-running event is still open, " + events[0] + "."
 	}
 
-	s := " A long-running event is still open"
-	if t := longTitleOf(v); t != "" {
-		s += ": “" + t + "”"
-	}
-
-	if at, known := e.Began(); known {
-		s += ", since " + at.UTC().Format("2 Jan 2006")
-	}
-
-	return s + "."
+	return " A long-running event is still open: " + events[0] + "."
 }
 
 // exceptRegions is where a service with a long-running event does not all
 // work: its regions, or "a few regions" when they are not known or too
 // many to name in a headline.
-func exceptRegions(e *incident.Incident) string {
-	r := e.Detail.LongRegions
+func exceptRegions(r string) string {
 	if r == "" || len(r) > 40 || strings.Contains(r, " more region") {
 		return "except in a few regions"
 	}
@@ -1065,15 +1286,25 @@ func exceptRegions(e *incident.Incident) string {
 	return "except in " + r
 }
 
-// multiDay reports whether an incident's timeline crosses midnight UTC, in
-// which case a clock time alone does not say when a line was written.
+// multiDay reports whether an incident or its timeline crosses midnight UTC,
+// in which case a clock time alone does not say when a line was written. One
+// whose start is not known began on another day, as far as we can say.
 func multiDay(inc *incident.Incident, now time.Time) bool {
 	end := inc.ResolvedAt
 	if inc.Open() {
 		end = now
 	}
 
-	a, b := inc.StartedAt.UTC(), end.UTC()
+	began, known := inc.Began()
+	if !known {
+		return true
+	}
+
+	if n := len(inc.Detail.Timeline); n > 0 && inc.Detail.Timeline[n-1].At.After(end) {
+		end = inc.Detail.Timeline[n-1].At
+	}
+
+	a, b := began.UTC(), end.UTC()
 
 	return a.YearDay() != b.YearDay() || a.Year() != b.Year()
 }
@@ -1085,10 +1316,10 @@ func followed(v *engine.Service) (sentence, tail string) {
 	case howCalls:
 		return "A Super Intelligence service, measured independently.", "Independent Super Intelligence (AI) measurements"
 	case howEndpoint:
-		return "A Super Intelligence service whose API server we check answers. We do not run a model on it.", "Super Intelligence (AI) status and checks that its API server answers"
+		return "We check that its API server answers; we do not run a model on it.", "Super Intelligence (AI) status and checks that its API server answers"
 	}
 
-	return "A Super Intelligence service we do not call: this comes from its official status page.", "Super Intelligence (AI) status from its official status page"
+	return "We do not call this service: this comes from its official status page.", "Super Intelligence (AI) status from its official status page"
 }
 
 // Verdict is the one sentence that says what a provider's own page and our
@@ -1108,30 +1339,49 @@ func verdictOf(v *engine.Service) Verdict {
 		return Verdict{}
 	}
 
-	page := "The official " + v.Def.Name + " status page"
+	page := "The official " + v.Def.OfficialOwner() + " status page"
 
 	// A check that the API server answers runs no model: it can agree that
 	// the server is up, never that the service works.
 	if !measuredByUs(v) {
 		switch ours, theirs := v.Measured.Bad(), v.Official.Bad(); {
 		case ours && theirs:
-			return Verdict{Text: page + " reports a problem, and its API server does not answer our checks.", Agree: true}
+			return Verdict{Text: page + " reports a problem, and " + v.Def.Name + "’s API server does not answer our checks.", Agree: true}
 		case theirs:
 			return Verdict{Text: page + " reports a problem. Its API server still answers our checks, which run no model."}
+		case ours && stillListed(v):
+			return Verdict{Text: "Its API server does not answer our checks. " + page + " " + stillOpen + "."}
 		case ours:
-			return Verdict{Text: "Its API server does not answer our checks. " + page + " reports no problem."}
+			return Verdict{Text: "Its API server does not answer our checks. " + page + " reports no problem" + forPart(v, "with", v.Def.Name) + "."}
+		case stillListed(v):
+			return Verdict{Text: page + " " + stillOpen + ". Its API server answers our checks. " + reachNote, Agree: true}
 		}
 
-		return Verdict{Text: page + " reports no problem, and its API server answers our checks. " + reachNote, Agree: true}
+		return Verdict{Text: page + " reports no problem" + forPart(v, "with", v.Def.Name) + ", and " + v.Def.Name + "’s API server answers our checks. " + reachNote, Agree: true}
 	}
 
+	// Our calls reach the API. Where the page covers more, they are not said
+	// to agree on all of it.
+	part := forPart(v, "with", v.Def.Name)
+	reached := "our own checks of " + theName(calledName(v))
+
 	switch ours, theirs := v.Measured.Bad(), v.Official.Bad(); {
+	case ours && theirs && part != "":
+		return Verdict{Text: page + " reports a problem" + part + ", and " + reached + " find one too.", Agree: true}
 	case ours && theirs:
 		return Verdict{Text: page + " and our own checks agree: there is a problem.", Agree: true}
 	case theirs:
 		return Verdict{Text: page + " reports a problem. Our own checks are answered normally."}
+	case ours && stillListed(v):
+		return Verdict{Text: "Our own checks find a problem. " + page + " " + stillOpen + "."}
 	case ours:
-		return Verdict{Text: "Our own checks find a problem. " + page + " reports none."}
+		return Verdict{Text: "Our own checks find a problem. " + page + " reports none" + forPart(v, "for", v.Def.Name) + "."}
+	case stillListed(v):
+		return Verdict{Text: page + " " + stillOpen + ". Our own checks find no problem.", Agree: true}
+	}
+
+	if part != "" {
+		return Verdict{Text: page + " reports no problem" + part + ", and " + reached + " find none.", Agree: true}
 	}
 
 	return Verdict{Text: page + " and our own checks agree: no problem.", Agree: true}
@@ -1144,7 +1394,7 @@ func namedOrCounted(names []string) string {
 		return joinAnd(names)
 	}
 
-	return Count(len(names), "provider", "providers")
+	return Count(len(names), "service", "services")
 }
 
 // whatWeDo is todayLine for this instance: its profile, and whether it

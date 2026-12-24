@@ -404,13 +404,14 @@ func TestClientIP(t *testing.T) {
 		{"no header configured: the socket", "", "", "203.0.113.9:4711", "203.0.113.9"},
 		{"no header configured: a forged header is ignored", "", "198.51.100.1", "203.0.113.9:4711", "203.0.113.9"},
 		{"header configured", "CF-Connecting-IP", "198.51.100.1", "10.0.0.1:55", "198.51.100.1"},
-		{"the first of a comma list", "X-Forwarded-For", "198.51.100.1, 10.0.0.2, 10.0.0.3", "10.0.0.1:55", "198.51.100.1"},
+		{"the last of a comma list", "X-Forwarded-For", "192.0.2.66, 198.51.100.1", "10.0.0.1:55", "198.51.100.1"},
+		{"a header of one address is never read as a list", "CF-Connecting-IP", "192.0.2.66, 198.51.100.1", "10.0.0.1:55", "10.0.0.1"},
 		{"spaces around the value", "CF-Connecting-IP", "  198.51.100.1  ", "10.0.0.1:55", "198.51.100.1"},
 		{"header configured but absent: the socket", "CF-Connecting-IP", "", "10.0.0.1:55", "10.0.0.1"},
 		{"garbage falls back to the socket", "CF-Connecting-IP", "not-an-ip", "10.0.0.1:55", "10.0.0.1"},
 		{"a host name is not an IP", "CF-Connecting-IP", "evil.example", "10.0.0.1:55", "10.0.0.1"},
 		{"an IP with a port is not an IP", "CF-Connecting-IP", "198.51.100.1:80", "10.0.0.1:55", "10.0.0.1"},
-		{"an empty first element", "X-Forwarded-For", ", 198.51.100.1", "10.0.0.1:55", "10.0.0.1"},
+		{"an empty last element", "X-Forwarded-For", "198.51.100.1, ", "10.0.0.1:55", "10.0.0.1"},
 		{"IPv6 from the header", "CF-Connecting-IP", "2001:db8::1", "10.0.0.1:55", "2001:db8::1"},
 		{"IPv6 is put in one spelling, so it is one rate-limit key", "CF-Connecting-IP", "2001:0DB8:0000:0000:0000:0000:0000:0001", "10.0.0.1:55", "2001:db8::1"},
 		{"IPv6 socket", "", "", "[2001:db8::2]:4711", "2001:db8::2"},
@@ -431,7 +432,7 @@ func TestClientIP(t *testing.T) {
 				r.Header.Set(name, tc.value)
 			}
 
-			if got := clientIP(r, tc.header); got != tc.want {
+			if got, _ := clientIP(r, tc.header, 0); got != tc.want {
 				t.Errorf("clientIP = %q, want %q", got, tc.want)
 			}
 
@@ -681,9 +682,9 @@ func TestSecretsInTheQueryAreKeptOutOfTheRequestLog(t *testing.T) {
 	} {
 		var seen, logged string
 
-		inner := Middleware(Options{})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		inner := ForLog()(Middleware(Options{})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			seen = From(r.Context()).Query.Get(tc.param)
-		}))
+		})))
 
 		// Stands in for GoFr's logging middleware.
 		outer := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -735,7 +736,7 @@ func TestTheVisitorAddressIsKeptOutOfTheRequestLog(t *testing.T) {
 	}{
 		{"socket address only", "", nil, "203.0.113.9:4711", "203.0.113.9"},
 		{"a forwarded header nobody trusts", "", map[string]string{"X-Forwarded-For": "198.51.100.7, 10.0.0.2"}, "203.0.113.9:4711", "203.0.113.9"},
-		{"the forwarded header is the trusted one", "X-Forwarded-For", map[string]string{"X-Forwarded-For": "198.51.100.7, 10.0.0.2"}, "10.0.0.1:55", "198.51.100.7"},
+		{"the forwarded header is the trusted one", "X-Forwarded-For", map[string]string{"X-Forwarded-For": "192.0.2.66, 198.51.100.7"}, "10.0.0.1:55", "198.51.100.7"},
 		{"another trusted header", "CF-Connecting-IP", map[string]string{"CF-Connecting-IP": "198.51.100.8", "X-Forwarded-For": "198.51.100.8"}, "10.0.0.1:55", "198.51.100.8"},
 		{"an IPv6 socket", "", nil, "[2001:db8::1]:4711", "2001:db8::1"},
 	} {
@@ -745,7 +746,7 @@ func TestTheVisitorAddressIsKeptOutOfTheRequestLog(t *testing.T) {
 				entry                                  string
 			)
 
-			inner := Middleware(Options{IPHeader: tc.ipHeader})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			inner := ForLog()(Middleware(Options{IPHeader: tc.ipHeader})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				seenIP = From(r.Context()).IP
 				// Whatever runs inside still reads the request as it came.
 				innerRemote, innerXFF, innerUA = r.RemoteAddr, r.Header.Get("X-Forwarded-For"), r.UserAgent()
@@ -753,7 +754,7 @@ func TestTheVisitorAddressIsKeptOutOfTheRequestLog(t *testing.T) {
 				if got := From(r.Context()).Header.Get("X-Forwarded-For"); got != tc.headers["X-Forwarded-For"] {
 					t.Errorf("the Exchange header reads %q, want %q", got, tc.headers["X-Forwarded-For"])
 				}
-			}))
+			})))
 
 			// Stands in for GoFr's logging middleware: it reads the request
 			// after the handler has returned.
@@ -795,9 +796,9 @@ func TestTheVisitorAddressIsKeptOutOfTheRequestLog(t *testing.T) {
 // A request refused before the handler runs (the body is too large) is logged
 // too, and its address must be as absent.
 func TestTheVisitorAddressIsKeptOutOfTheLogOfARefusedRequest(t *testing.T) {
-	inner := Middleware(Options{})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	inner := ForLog()(Middleware(Options{})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("the handler ran")
-	}))
+	})))
 
 	req := form(strings.Repeat("a", MaxBody+2))
 	req.RemoteAddr = "203.0.113.9:4711"

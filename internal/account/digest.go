@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"gofr.dev/pkg/gofr"
 
+	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
@@ -26,20 +28,49 @@ type DigestFacts struct {
 	Incidents []DigestIncident
 	Lowest    *DigestUptime // nil with fewer than two measured services
 	Highest   *DigestUptime
+	Only      *DigestUptime // the one measured service, when there is one
 	Fastest   []DigestFast
 	Drift     []DigestDrift
 	// Sample is set when generated data was let in (an operator's preview on
-	// a simulated instance). Such a text is never mailed.
+	// a simulated instance), or when leaving it out left no incident to tell
+	// of. Such a text is never mailed.
 	Sample bool
+	// Unread is how long in these days we had no reading of any service.
+	// UnreadSince is where the record of this starts, when that is inside
+	// them.
+	Unread      time.Duration
+	UnreadSince time.Time
 }
 
-// DigestIncident is one incident that started in the week.
+// unreadLine is the email's line on the time we read nothing, or "".
+func (f *DigestFacts) unreadLine() string {
+	if f.Unread < time.Minute {
+		return ""
+	}
+
+	line := "We had no readings of any service for " + incident.Human(f.Unread) + " in these days."
+	if f.UnreadSince.After(f.From) {
+		line += " Our record of missed readings starts on " + f.UnreadSince.UTC().Format("2 Jan") + "."
+	}
+
+	return line
+}
+
+// DigestIncident is one incident that was open in the week.
 type DigestIncident struct {
-	Service     string
-	Severity    string // "Major outage"
-	Started     time.Time
-	Lasted      string // "42 min"; empty while Open
-	Open        bool
+	Service  string
+	Severity string // "Major outage", the list's word for one we measured
+	// Shown is the sentence that says what we show one read from the
+	// provider's page as, the one its page on the site has.
+	Shown   string
+	Started time.Time
+	Lasted  string // "42 min"; empty while Open
+	Open    bool
+	// Recovering is set on an open one with no problem at its last reading.
+	Recovering bool
+	// Earlier is set on one that did not start in the week: it began before
+	// it, or was already open when we started watching and has no start.
+	Earlier     bool
 	LeadMinutes int  // minutes before the provider's page; 0 when there was no lead
 	Official    bool // known from the provider's page alone, not measured by us
 	// Title is what the provider's page called an incident known from it
@@ -56,6 +87,12 @@ type DigestIncident struct {
 	// zero when it gives none, and Lasted is counted from it.
 	AlreadyOpen bool
 	FirstSeen   time.Time
+	// StartRead is set when Started is our own first reading: the provider's
+	// page gave no start we could take, or a later one.
+	StartRead bool
+	// EndRead is set when the end that Lasted runs to is our own reading:
+	// the provider's page gave none, or one we could not take.
+	EndRead bool
 }
 
 // DigestUptime is one service's measured uptime over the week.
@@ -75,6 +112,11 @@ func (u *DigestUptime) covers(week int) string {
 	}
 
 	return plural(u.Days, "day", "days") + " of data"
+}
+
+// line is the whole of what is said when it is the only measured service.
+func (u *DigestUptime) line(week int) string {
+	return u.Service + ", " + u.Text + " (" + u.covers(week) + "), measured by our own model calls."
 }
 
 // DigestFast is one line of the speed ranking.
@@ -101,6 +143,8 @@ type DigestRepo interface {
 	ReleaseDigest(ctx context.Context, subscriberID uint64, week string) error
 	MarkDigestSent(ctx context.Context, subscriberID uint64, week string, now time.Time) error
 	DigestStatus(ctx context.Context, week string) (store.DigestProgress, error)
+	CountDigestFailure(ctx context.Context, week string, now time.Time) error
+	NoteDigest(ctx context.Context, week, note string, now time.Time) (bool, error)
 }
 
 // Bounds of one run of the weekly email.
@@ -109,6 +153,10 @@ const (
 	digestCap    = 200            // mails per run
 	digestWindow = 24 * time.Hour // how long after its slot a week is still sent
 	digestDays   = 7
+
+	// After a failed send the next try waits, twice as long each time.
+	digestFirstWait = 5 * time.Minute
+	digestMaxWait   = time.Hour
 )
 
 // Schedule is when the weekly email goes out: a weekday and a UTC time.
@@ -198,11 +246,18 @@ type Digest struct {
 	running   sync.Mutex
 	after     uint64
 	afterWeek string
+	noted     string // the last note this process kept, with its week
 
-	// Budget, when set, spends one of the site's emails for the day and
-	// reports false when the daily cap is reached: the weekly email shares
-	// the cap with alert emails.
-	Budget func(context.Context) bool
+	// wait is how long the last failed send put the next try off, until
+	// retryAt. A send that goes out clears both.
+	wait    time.Duration
+	retryAt time.Time
+
+	// Budget, when set, spends one of the day's emails the weekly email may
+	// use and reports false when none is left: it shares the site's daily
+	// cap with alert emails, which keep their part of it. giveBack returns
+	// the unit of a mail that did not go out.
+	Budget func(context.Context) (giveBack func(), ok bool)
 }
 
 // NewDigest builds the job. facts may be nil: then there is nothing to send.
@@ -229,38 +284,42 @@ func number(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 // DigestText renders one week's email without the recipient's footer. Every
 // figure in it is a field of f; a section with nothing in it is left out, and
 // a week with nothing at all says so in one line.
-func DigestText(f DigestFacts, baseURL string) (subject, body string) {
+func DigestText(f DigestFacts, baseURL string) (string, string) {
 	var b strings.Builder
 
 	b.WriteString("OpenSI Health weekly email\n")
 	b.WriteString(f.From.UTC().Format(digestStamp) + " to " + f.To.UTC().Format(digestStamp) + " UTC\n\n")
 
+	if line := f.unreadLine(); line != "" {
+		b.WriteString(line + "\n\n")
+	}
+
 	measured := f.Services > 0 || len(f.Fastest) > 0 || len(f.Drift) > 0
+
+	incidents, subject := digestIncidents(f)
 
 	switch {
 	case len(f.Incidents) == 0 && !measured:
-		b.WriteString("Nothing to report this week: we recorded no incident and have no measurement to compare.\n\n")
-
-		subject = "OpenSI Health weekly: nothing to report"
+		b.WriteString(nothingThisWeek + "\n\n")
 	case len(f.Incidents) == 0:
-		b.WriteString("Incidents: none this week.\n\n")
-
-		subject = "OpenSI Health weekly: no incidents"
+		b.WriteString("Incidents: " + noneOpen + "\n\n")
 	default:
-		b.WriteString("Incidents: " + strconv.Itoa(len(f.Incidents)) + "\n")
+		for _, sec := range incidents {
+			if len(sec.lines) == 0 {
+				b.WriteString(sec.title + ": " + noneStarted + "\n\n")
 
-		for _, inc := range f.Incidents {
-			b.WriteString(incidentLine(inc) + "\n")
+				continue
+			}
+
+			b.WriteString(sec.title + ": " + strconv.Itoa(len(sec.lines)) + "\n" + strings.Join(sec.lines, "\n") + "\n\n")
 		}
-
-		b.WriteString("\n")
-
-		subject = "OpenSI Health weekly: " + plural(len(f.Incidents), "incident", "incidents")
 	}
 
-	if f.Services > 0 {
-		b.WriteString("Uptime over the week, " + plural(f.Services, "service", "services") +
-			" measured by our own model calls. Each figure is the mean of the days we have data for.\n")
+	switch {
+	case f.Only != nil:
+		b.WriteString("Uptime over the week: " + f.Only.line(f.Days) + "\n\n")
+	case f.Services > 0:
+		b.WriteString("Uptime over the week, " + uptimeNote(f) + "\n")
 
 		if f.Lowest != nil && f.Highest != nil {
 			b.WriteString("Lowest: " + f.Lowest.Service + ", " + f.Lowest.Text + " (" + f.Lowest.covers(f.Days) + ")\n")
@@ -273,7 +332,7 @@ func DigestText(f DigestFacts, baseURL string) (subject, body string) {
 	}
 
 	if len(f.Fastest) > 0 {
-		b.WriteString("Fastest APIs when this was written (p95 time to first token)\n")
+		b.WriteString(fastestTitle + "\n")
 
 		for i, x := range f.Fastest {
 			b.WriteString(strconv.Itoa(i+1) + ". " + x.Service + ", " + x.Model + ": " + x.Text + "\n")
@@ -283,7 +342,7 @@ func DigestText(f DigestFacts, baseURL string) (subject, body string) {
 	}
 
 	if len(f.Drift) > 0 {
-		b.WriteString("Quality drift\n")
+		b.WriteString(driftTitle + "\n")
 
 		for _, d := range f.Drift {
 			side, by := "above", d.Delta
@@ -303,15 +362,84 @@ func DigestText(f DigestFacts, baseURL string) (subject, body string) {
 	return subject, b.String()
 }
 
-func incidentLine(inc DigestIncident) string {
+// The sentences both parts of the email say.
+const (
+	nothingThisWeek = "Nothing to report this week: we recorded no incident that counts against a service in these days " +
+		"and have no measurement to compare."
+	noneOpen     = "none recorded in these days that counts against a service."
+	noneStarted  = "none that counts against a service."
+	driftTitle   = "Quality drift when this was written"
+	fastestTitle = "Fastest APIs when this was written (p95 time to first token)"
+)
+
+// digestSection is one list of incidents under its heading.
+type digestSection struct {
+	title string
+	lines []string
+}
+
+// digestIncidents splits the week's incidents into those that started in it
+// and those that began earlier, and writes the subject that is true of both.
+// With no incident there is no section.
+func digestIncidents(f DigestFacts) ([]digestSection, string) {
+	started := digestSection{title: "Incidents that started in these days"}
+	earlier := digestSection{title: "Began earlier"}
+	began := "that began earlier"
+
+	for _, inc := range f.Incidents {
+		if !inc.Earlier {
+			started.lines = append(started.lines, incidentLine(inc, f.To))
+
+			continue
+		}
+
+		earlier.lines = append(earlier.lines, incidentLine(inc, f.To))
+
+		// Nobody gave its start and we first saw it inside the week: it may
+		// have begun inside it, before we looked.
+		if inc.AlreadyOpen && inc.Started.IsZero() && !inc.FirstSeen.Before(f.From) {
+			earlier.title, began = "Began earlier, or before we started watching", "already open"
+		}
+	}
+
+	const prefix = "OpenSI Health weekly: "
+
+	n, old := len(started.lines), len(earlier.lines)
+
+	switch {
+	case n > 0 && old > 0:
+		return []digestSection{started, earlier}, prefix + plural(n, "incident", "incidents") + ", and " + strconv.Itoa(old) + " " + began
+	case n > 0:
+		return []digestSection{started}, prefix + plural(n, "incident", "incidents")
+	case old > 0:
+		return []digestSection{started, earlier}, prefix + plural(old, "incident", "incidents") + " " + began
+	case f.Services == 0 && len(f.Fastest) == 0 && len(f.Drift) == 0:
+		return nil, prefix + "nothing to report"
+	}
+
+	return nil, prefix + "no incidents counted against a service"
+}
+
+// uptimeNote says what the uptime figures are of: whole UTC days, which the
+// window in the email's first lines is not.
+func uptimeNote(f DigestFacts) string {
+	const day = 24 * time.Hour
+
+	first, last := f.From.UTC().Truncate(day), f.To.UTC().Truncate(day).Add(-day)
+
+	return plural(f.Services, "service", "services") + " measured by our own model calls, on the whole UTC days " +
+		first.Format("2 Jan") + " to " + last.Format("2 Jan") + ". Each figure is the mean of the days we have data for."
+}
+
+// incidentLine is one incident's line. to is the end of the week, for the
+// year of a start long before it.
+func incidentLine(inc DigestIncident, to time.Time) string {
 	line := "- " + inc.Service
 
 	if inc.Model != "" {
 		// One model of the service, not the service: the severity was capped.
 		line += " (" + inc.Model + " only)"
 	}
-
-	line += ", " + strings.ToLower(inc.Severity)
 
 	switch {
 	case inc.ByPage:
@@ -320,10 +448,18 @@ func incidentLine(inc DigestIncident) string {
 		// Known from the provider's page alone: not something we measured.
 		// Its own title says what it was, in its own words.
 		line += ", reported by the provider's status page"
+	default:
+		line += ", " + strings.ToLower(inc.Severity) + ", found by our own checks"
 	}
 
 	if inc.Official && inc.Title != "" {
 		line += ": \"" + inc.Title + "\""
+	}
+
+	// The severity is our label for the provider's report, not its word. The
+	// line goes on after the sentence, so its full stop is left to what follows.
+	if (inc.ByPage || inc.Official) && inc.Shown != "" {
+		line += ". " + strings.TrimSuffix(inc.Shown, ".")
 	}
 
 	if inc.AlreadyOpen {
@@ -332,16 +468,29 @@ func incidentLine(inc DigestIncident) string {
 			line += "; the provider gives " + inc.Started.UTC().Format("2 Jan 2006") + " as the start"
 		}
 	} else {
-		line += ". Started " + inc.Started.UTC().Format(digestStamp) + " UTC"
+		stamp := digestStamp
+		if inc.Started.UTC().Year() != to.UTC().Year() {
+			stamp = "2 Jan 2006 15:04"
+		}
+
+		line += ". Started " + inc.Started.UTC().Format(stamp) + " UTC"
+		if inc.StartRead {
+			line += " (our first reading of it)"
+		}
 	}
 
 	switch {
+	case inc.Open && inc.Recovering:
+		line += ", recovering when this was written."
 	case inc.Open:
-		line += ", still open."
+		line += ", still open when this was written."
 	case inc.Lasted == "":
 		line += ", resolved."
 	default:
 		line += ", lasted " + inc.Lasted + "."
+		if inc.EndRead {
+			line += " The end is our own reading."
+		}
 	}
 
 	if inc.LeadMinutes > 0 && !inc.Official {
@@ -351,9 +500,13 @@ func incidentLine(inc DigestIncident) string {
 	return line
 }
 
+// digestWhy says why this person gets the mail: they asked for it, on the
+// site's form, which confirms the address, or with the switch in their account.
+const digestWhy = "You get this email because you asked for it on OpenSI Health."
+
 // footer is the part of the mail that is the recipient's own.
 func footer(unsubscribe string) string {
-	return "\nUnsubscribe: " + unsubscribe + "\nYou get this email because this address was confirmed on OpenSI Health.\n"
+	return "\nUnsubscribe: " + unsubscribe + "\n" + digestWhy + "\n"
 }
 
 // DigestPreview is the weekly email as the operators' page shows it.
@@ -421,7 +574,8 @@ func (d *Digest) Status(ctx context.Context, week string) (store.DigestProgress,
 //
 // It does nothing, and reads and claims nothing, unless a mail really leaves
 // and an unsubscribe link can be built. One subscriber is claimed, mailed,
-// then marked; a failed send deletes the claim and a later run tries again.
+// then marked. A failed send deletes the claim and ends the run; after a wait
+// a later run goes on with the next subscriber and comes back to this one.
 // A run attempts at most digestCap subscribers.
 func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err error) {
 	if !d.caps.Delivers() || d.facts == nil {
@@ -451,11 +605,18 @@ func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err e
 	week := Week(slot)
 	if d.afterWeek != week {
 		d.after, d.afterWeek = 0, week
+		d.wait, d.retryAt = 0, time.Time{}
+	}
+
+	if now.Before(d.retryAt) {
+		return 0, nil
 	}
 
 	// One text for the run, built from memory.
 	f := d.facts(slot.AddDate(0, 0, -digestDays), slot, false)
 	if f.Sample {
+		d.note(ctx, week, "there is sample data, which is never mailed")
+
 		return 0, nil
 	}
 
@@ -468,7 +629,18 @@ func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err e
 		}
 
 		if len(batch) == 0 {
+			// The end of the list. From its start it is empty: everybody has
+			// theirs, or nobody asked for it.
+			if d.after == 0 {
+				return sent, d.settle(ctx, week)
+			}
+
 			d.after = 0
+
+			// A run that began past the end has tried nobody yet.
+			if tried == 0 {
+				continue
+			}
 
 			return sent, nil
 		}
@@ -497,28 +669,53 @@ func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err e
 				continue
 			}
 
-			// Past the day's cap the claim is given back: a later run in
+			// Past the day's limit the claim is given back: a later run in
 			// the week's window, after 00:00 UTC, sends it.
-			if d.Budget != nil && !d.Budget(ctx) {
+			var (
+				giveBack func()
+				fits     = true
+			)
+
+			if d.Budget != nil {
+				giveBack, fits = d.Budget(ctx)
+			}
+
+			if !fits {
 				if rerr := d.repo.ReleaseDigest(context.WithoutCancel(ctx), r.ID, week); rerr != nil {
 					d.log.Errorf("weekly email: the claim of subscriber %d could not be released: %v", r.ID, rerr)
 				}
 
 				d.after = 0
+				d.note(ctx, week, "the day's email limit for the weekly email (at most half of all) was reached; the rest is tried again "+
+					"after 00:00 UTC, until 24 hours after the slot, and anyone not reached by then gets none this week")
 
 				return sent, nil
 			}
 
 			if err := d.mail.Send(ctx, Message{To: r.Email, Subject: subject, Text: body + footer(link),
 				HTML: DigestHTML(f, d.baseURL, link)}); err != nil {
+				var refused *Refused
+				if errors.As(err, &refused) && giveBack != nil {
+					giveBack()
+				}
+
+				d.wait = min(max(2*d.wait, digestFirstWait), digestMaxWait)
+				d.retryAt = d.now().Add(d.wait)
+
 				d.log.Errorf("weekly email to %s was not sent and will be tried again: %v", MaskEmail(r.Email), err)
+
+				if cerr := d.repo.CountDigestFailure(context.WithoutCancel(ctx), week, d.now()); cerr != nil {
+					d.log.Errorf("weekly email: a failed send could not be counted: %v", cerr)
+				}
 
 				if rerr := d.repo.ReleaseDigest(context.WithoutCancel(ctx), r.ID, week); rerr != nil {
 					d.log.Errorf("weekly email: the claim of subscriber %d could not be released: %v", r.ID, rerr)
 				}
 
-				continue
+				return sent, nil
 			}
+
+			d.wait, d.retryAt = 0, time.Time{}
 
 			if err := d.repo.MarkDigestSent(context.WithoutCancel(ctx), r.ID, week, d.now()); err != nil {
 				return sent, err
@@ -526,11 +723,73 @@ func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err e
 
 			sent++
 
+			// Sending again, so a note of why not is out of date.
+			d.note(ctx, week, "")
+
 			d.sleep(mailGap)
 		}
 	}
 
 	return sent, nil
+}
+
+// settle runs when nobody is owed the week's email. With nobody on the list
+// it says so, so that a week with no mail is not a silent one.
+func (d *Digest) settle(ctx context.Context, week string) error {
+	st, err := d.repo.DigestStatus(ctx, week)
+	if err != nil {
+		return err
+	}
+
+	if st.Recipients == 0 && st.Sent == 0 {
+		d.note(ctx, week, "nobody has turned it on")
+
+		return nil
+	}
+
+	d.note(ctx, week, "")
+
+	return nil
+}
+
+// note keeps why nothing, or not all, of a week went out, for the operators'
+// page, and logs it once. "" clears it.
+func (d *Digest) note(ctx context.Context, week, why string) {
+	if key := week + why; d.noted == key {
+		return
+	} else {
+		d.noted = key
+	}
+
+	fresh, err := d.repo.NoteDigest(context.WithoutCancel(ctx), week, why, d.now())
+	if err != nil {
+		d.noted = ""
+		d.log.Errorf("weekly email: the note of %s could not be kept: %v", week, err)
+
+		return
+	}
+
+	if fresh && why != "" {
+		d.log.Infof("weekly email %s: %s", week, why)
+	}
+}
+
+// lastSlot says what became of the latest slot, for the operators' page.
+func lastSlot(st store.DigestProgress, due bool) string {
+	switch {
+	case st.Note != "":
+		return "Sent " + strconv.Itoa(st.Sent) + ": " + st.Note + "."
+	case st.Sent > 0:
+		return "Sent " + strconv.Itoa(st.Sent) + "."
+	case st.Failed > 0 && due:
+		return "Nothing sent yet: " + plural(st.Failed, "try", "tries") + " to send failed. The server log has each error."
+	case st.Failed > 0:
+		return "Nothing was sent: " + plural(st.Failed, "try", "tries") + " to send failed. The server log has each error."
+	case due:
+		return "Nothing sent yet."
+	}
+
+	return "Nothing was sent, and no reason is recorded: this server was not running, or could not send, in the 24 hours after the slot."
 }
 
 const pageDigest = "app_digest"
@@ -563,6 +822,16 @@ func (h *Handlers) AdminDigest(ctx *gofr.Context) (any, error) {
 	data["Sent"] = strconv.Itoa(st.Sent) + " of " + strconv.Itoa(st.Recipients)
 	data["Stuck"] = st.Claimed - st.Sent
 	data["Last"] = "never"
+
+	// The latest slot, which outside its 24 hours is not the week above.
+	last := st
+	if week := Week(p.Slot); week != p.Week {
+		if last, err = h.Digest.Status(ctx, week); err != nil {
+			return h.page(ctx, pageDigest, s, data, err)
+		}
+	}
+
+	data["LastSlot"], data["Failed"] = lastSlot(last, p.Due), last.Failed
 
 	if !st.LastSent.IsZero() {
 		data["Last"] = st.LastSent.UTC().Format(auditLayout)

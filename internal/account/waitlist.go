@@ -40,38 +40,38 @@ type Feature struct {
 var features = []Feature{
 	{
 		FeatureSignin, "Sign-in", "Sign-in is coming soon",
-		"Accounts are not open yet. Leave your address and we will send one email when you can sign in.",
+		"Accounts are not open yet. Leave your email address and we will send one email when you can sign in.",
 		"You can now sign in to OpenSI Health", "You can now sign in to OpenSI Health.", "/signin",
 	},
 	{
 		FeatureAlerts, "Alerts", "Alerts are coming soon",
-		"We cannot send alert email yet. Leave your address and we will send one email when alerts are ready.",
+		"We cannot send alert email yet. Leave your email address and we will send one email when alerts are ready.",
 		"Alerts are ready on OpenSI Health", "Alerts are ready. Sign in and choose the services you want to hear about.", "/signin",
 	},
 	{
 		FeatureWeeklyEmail, "Weekly email", "The weekly email is coming soon",
-		"Leave your address. When the weekly email starts we send one confirmation link, and nothing more unless you open it.",
+		"Leave your email address. When the weekly email starts we send one confirmation link, and nothing more unless you confirm it.",
 		"", "", "/#weekly",
 	},
 	{
 		FeaturePlanPro, "Pro plan", "The Pro plan is coming soon",
-		"The Pro plan cannot be bought yet. Leave your address and we will send one email when it can.",
+		"You can’t buy Pro yet. Leave your email address and we will send you one email when you can.",
 		"The Pro plan is ready on OpenSI Health", "The Pro plan can now be bought.", "/pricing",
 	},
 	{
 		FeaturePlanTeam, "Team plan", "The Team plan is coming soon",
-		"The Team plan cannot be bought yet. Leave your address and we will send one email when it can.",
+		"You can’t buy the Team plan yet. Leave your email address and we will send you one email when you can.",
 		"The Team plan is ready on OpenSI Health", "The Team plan can now be bought.", "/pricing",
 	},
 	{
 		FeatureAPI, "API keys", "API keys are coming soon",
-		"Keys for the data API are not available yet. Leave your address and we will send one email when they are.",
+		"Keys for the data API are not available yet. Leave your email address and we will send one email when they are.",
 		"API keys are ready on OpenSI Health", "API keys are ready. They are part of the paid plans.", "/docs/api",
 	},
 	{
-		FeatureProbes, "Private probes", "Private probes are coming soon",
-		"Private probes are not available yet. Leave your address and we will send one email when they are.",
-		"Private probes are ready on OpenSI Health", "Private probes are ready. They are part of the paid plans.", "/pricing",
+		FeatureProbes, "Checks of your own calls", "Checking your own calls is coming soon",
+		"You can’t check your own calls here yet. Leave your email address and we will send one email when you can.",
+		"You can now check your own calls with OpenSI Health", "You can now check your own calls. It is part of the paid plans.", "/pricing",
 	},
 }
 
@@ -344,7 +344,7 @@ func (w *Waitlist) Notify(ctx context.Context, stop <-chan struct{}) (sent int, 
 
 // notice sends the one mail of a row. Someone waiting for the weekly email
 // gets the normal confirmation link instead: nobody is subscribed without
-// opening it.
+// confirming it.
 func (w *Waitlist) notice(ctx context.Context, r store.WaitlistRow) error {
 	f, ok := FeatureOf(r.Feature)
 	if !ok {
@@ -466,7 +466,7 @@ func (h *Handlers) comingSoon(ctx *gofr.Context, f Feature, source, service stri
 	if slug, name := h.Waitlist.About(f.Key, service); slug != "" {
 		data["Title"] = "Get an email the next time " + name + " goes down"
 		data["Heading"] = data["Title"]
-		data["Lead"] = "Alerts are coming soon. Leave your address and we will send one email when you can turn on alerts for " + name + "."
+		data["Lead"] = "Alerts are coming soon. Leave your email address and we will send one email when you can turn on alerts for " + name + "."
 		data["Service"], data["FormID"] = slug, answerID(f, slug)
 	}
 

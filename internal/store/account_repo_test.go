@@ -367,6 +367,27 @@ func TestConfirmNewsletterCannotUndoAnUnsubscribe(t *testing.T) {
 	}
 }
 
+// Opening a link only reads: one SELECT by the token's hash.
+func TestNewsletterByTokenOnlyReads(t *testing.T) {
+	ctx := context.Background()
+	q := `SELECT email, confirmed_at, unsubscribed_at FROM newsletter_subscribers WHERE token_hash = \?`
+
+	s, m := mock(t)
+	m.ExpectQuery(q).WithArgs("hash").WillReturnRows(sqlmock.NewRows([]string{"email", "confirmed_at", "unsubscribed_at"}).
+		AddRow("ada@example.com", nil, nil))
+
+	if n, ok, err := s.NewsletterByToken(ctx, "hash"); err != nil || !ok || n.Email != "ada@example.com" || n.Confirmed || n.Unsubscribed {
+		t.Fatalf("NewsletterByToken = %+v, %v, %v", n, ok, err)
+	}
+
+	s, m = mock(t)
+	m.ExpectQuery(q).WithArgs("none").WillReturnRows(sqlmock.NewRows([]string{"email", "confirmed_at", "unsubscribed_at"}))
+
+	if _, ok, err := s.NewsletterByToken(ctx, "none"); err != nil || ok {
+		t.Fatalf("unknown token: %v, %v", ok, err)
+	}
+}
+
 var errDown = errors.New("connection refused")
 
 // Every write binds exactly what it was given, and a database error comes

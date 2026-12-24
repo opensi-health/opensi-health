@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -42,17 +43,21 @@ func heroDown(s *engine.Snapshot, now time.Time) (string, []tile) {
 	case 0:
 		return "", nil
 	case 1:
+		if v := down[0].V; !ownSays(v) {
+			return capital(readingClause(v, down[0].Name)), down
+		}
+
 		return down[0].Name + " " + statusClause(down[0].Status), down
 	}
 
-	return fmt.Sprintf("%d providers have a problem", len(down)), down
+	return fmt.Sprintf("%d services have a problem", len(down)), down
 }
 
 // tileOf is the tile of one service. note is its recent incident, if any.
 func tileOf(v *engine.Service, now time.Time, note string) tile {
 	t := tile{V: v, Name: v.Def.FullName(), Status: v.Status, Detail: v.Status.Label(), Note: note}
 
-	t.Line = v.Def.Category.Label() + " · " + t.Detail
+	t.Line = v.Def.KindLabel() + " · " + t.Detail
 	t.Tip = t.Name + " · " + sourceLine(v)
 
 	if !v.LastCheck.IsZero() {
@@ -147,6 +152,10 @@ func shownIncident(s *engine.Snapshot, inc *incident.Incident) (name, title stri
 type incidentRow struct {
 	I    *incident.Incident
 	Name string
+	// D is the service's catalog entry, for its mark. It is nil for a service
+	// that is not in the catalog any more, and for another product of the
+	// provider, which is not the service's.
+	D *catalog.Service
 }
 
 // incidentRows is the snapshot's incidents as a list names them, newest
@@ -156,21 +165,21 @@ type incidentRow struct {
 // ("Other Anthropic product"): it is on the page people read, and it is not
 // the service's.
 func incidentRows(s *engine.Snapshot) []incidentRow {
-	names := make(map[uint32]string, len(s.Services))
+	defs := make(map[uint32]*catalog.Service, len(s.Services))
 	for _, v := range s.Services {
-		names[v.Def.ID] = v.Def.FullName()
+		defs[v.Def.ID] = v.Def
 	}
 
 	out := make([]incidentRow, 0, len(s.Incidents)+len(s.Others)+len(s.LongRunning))
 
 	for _, inc := range withOthers(s.Incidents, withOthers(s.Others, s.LongRunning)) {
 		row := incidentRow{I: inc, Name: inc.ServiceName}
-		if n := names[inc.ServiceID]; n != "" {
-			row.Name = n
+		if d := defs[inc.ServiceID]; d != nil {
+			row.Name, row.D = d.FullName(), d
 		}
 
 		if l := inc.OtherLabel(); l != "" {
-			row.Name = l
+			row.Name, row.D = l, nil
 		}
 
 		out = append(out, row)
@@ -191,7 +200,7 @@ func withOthers(own, others []*incident.Incident) []*incident.Incident {
 	}
 
 	all := append(append(make([]*incident.Incident, 0, len(own)+len(others)), own...), others...)
-	sort.SliceStable(all, func(i, j int) bool { return all[i].StartedAt.After(all[j].StartedAt) })
+	sort.SliceStable(all, func(i, j int) bool { return all[i].CountStart().After(all[j].CountStart()) })
 
 	return all
 }
@@ -215,9 +224,25 @@ func recentOf(s *engine.Snapshot, v *engine.Service) []*incident.Incident {
 	return all
 }
 
+// readAt is when the source that decides a service's status was last read: the
+// official page's own time where the page decides it, and our last check
+// anywhere else. LastCheck alone is the newest of the two, so beside "from the
+// official page" it would give the page a time that is not its own.
+func readAt(v *engine.Service) time.Time {
+	if v.Source == engine.SourceOfficial && !v.OfficialAt.IsZero() {
+		return v.OfficialAt
+	}
+
+	if v.Source == engine.SourceMeasured && !v.MeasuredAt.IsZero() {
+		return v.MeasuredAt
+	}
+
+	return v.LastCheck
+}
+
 // heroChip is one of the three services the home headline asks about, as a
 // chip under it: its name as people say it, its status in words, and when it
-// was last checked.
+// was last checked. It leads to the page that answers for that name.
 type heroChip struct {
 	Href, Name, Status, Slug, Checked string
 }
@@ -226,7 +251,7 @@ type heroChip struct {
 // the status is unknown rather than repeat it.
 const heroStale = 10 * time.Minute
 
-// heroChips answers the headline "Is ChatGPT, Claude or Cursor down?" on the
+// heroChips is the status of three products people know by name, on the
 // first screen. A service the catalog doesn't hold is left out; one whose
 // last check is older than heroStale says "Status unknown".
 func heroChips(s *engine.Snapshot, now time.Time) []heroChip {
@@ -238,12 +263,12 @@ func heroChips(s *engine.Snapshot, now time.Time) []heroChip {
 			continue
 		}
 
-		chip := heroChip{Href: "/status/" + v.Def.Slug, Name: c.name, Status: v.Status.Label(), Slug: v.Status.Slug()}
+		chip := heroChip{Href: "/is-" + c.slug + "-down", Name: c.name, Status: v.Status.Label(), Slug: v.Status.Slug()}
 
 		if v.Status == status.NoData || v.LastCheck.IsZero() || now.Sub(v.LastCheck) > heroStale {
 			chip.Status, chip.Slug = "Status unknown", status.NoData.Slug()
 		} else {
-			chip.Checked = "checked " + Ago(v.LastCheck, now)
+			chip.Checked = "checked " + Ago(readAt(v), now)
 		}
 
 		out = append(out, chip)

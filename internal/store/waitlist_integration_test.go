@@ -9,6 +9,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -383,5 +384,126 @@ func TestDigestClaimPerWeekOnRealMySQL(t *testing.T) {
 
 	if p, _ := s.DigestStatus(ctx, next); p.Claimed != 1 || p.Sent != 0 {
 		t.Fatalf("next week's status = %+v", p)
+	}
+}
+
+// The switch, the form and the unsubscribe link are one row; a claim is
+// refused to one who left after the list was read; a note is new once.
+func TestWeeklySwitchAndNotesOnRealMySQL(t *testing.T) {
+	s, _ := itStore(t)
+	ctx := context.Background()
+	now := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
+	token := strings.Repeat("a", 64)
+
+	const mail, week = "ada@example.com", "2026-W41"
+
+	recipients := func() []DigestRecipient {
+		t.Helper()
+
+		rs, err := s.DigestRecipients(ctx, week, 0, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return rs
+	}
+
+	must := func(err error) {
+		t.Helper()
+
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Off for an address that is not listed adds no row.
+	must(s.LeaveNewsletter(ctx, mail, now))
+
+	if _, listed, _ := s.NewsletterByEmail(ctx, mail); listed {
+		t.Fatal("a no added a row")
+	}
+
+	must(s.JoinNewsletter(ctx, mail, token, now))
+	must(s.JoinNewsletter(ctx, mail, token, now.Add(time.Hour)))
+
+	rs := recipients()
+	if len(rs) != 1 || rs[0].Email != mail {
+		t.Fatalf("recipients after turning it on twice = %+v", rs)
+	}
+
+	// The unsubscribe link, between the reading of the list and the claim.
+	if ok, err := s.UnsubscribeNewsletter(ctx, token, now); err != nil || !ok {
+		t.Fatalf("unsubscribe = %v, %v", ok, err)
+	}
+
+	if won, err := s.ClaimDigest(ctx, rs[0].ID, week, now); err != nil || won {
+		t.Fatalf("a claim for one who left = %v, %v; want false", won, err)
+	}
+
+	// On again keeps the row, and so the record of what was sent.
+	must(s.JoinNewsletter(ctx, mail, token, now))
+
+	if again := recipients(); len(again) != 1 || again[0].ID != rs[0].ID {
+		t.Fatalf("on again = %+v, want the same row", again)
+	}
+
+	// A form that was never confirmed is confirmed by the switch.
+	must(s.InsertNewsletter(ctx, "bob@example.com", strings.Repeat("b", 64), now))
+	must(s.JoinNewsletter(ctx, "bob@example.com", strings.Repeat("b", 64), now))
+	must(s.LeaveNewsletter(ctx, mail, now))
+
+	if rs := recipients(); len(rs) != 1 || rs[0].Email != "bob@example.com" {
+		t.Fatalf("recipients = %+v, want bob only", rs)
+	}
+
+	// The offer.
+	id, err := s.CreateUser(ctx, mail, "", "", now)
+	must(err)
+
+	if asked, err := s.WeeklyAsked(ctx, id); err != nil || asked {
+		t.Fatalf("a new user was asked: %v, %v", asked, err)
+	}
+
+	must(s.MarkWeeklyAsked(ctx, id, now))
+
+	if asked, _ := s.WeeklyAsked(ctx, id); !asked {
+		t.Fatal("the answer was not kept")
+	}
+
+	// Notes and failures.
+	for i, c := range []struct {
+		note  string
+		fresh bool
+	}{{"nobody", true}, {"nobody", false}, {"limit", true}, {"", true}, {"", false}, {"limit", true}} {
+		if fresh, err := s.NoteDigest(ctx, week, c.note, now); err != nil || fresh != c.fresh {
+			t.Fatalf("note %d %q: new %v, %v; want %v", i, c.note, fresh, err, c.fresh)
+		}
+	}
+
+	must(s.CountDigestFailure(ctx, week, now))
+	must(s.CountDigestFailure(ctx, week, now))
+	must(s.CountDigestFailure(ctx, "2026-W42", now))
+
+	if p, err := s.DigestStatus(ctx, week); err != nil || p.Failed != 2 || p.Note != "limit" {
+		t.Fatalf("status = %+v, %v", p, err)
+	}
+
+	if p, err := s.DigestStatus(ctx, "2026-W50"); err != nil || p.Failed != 0 || p.Note != "" {
+		t.Fatalf("status of a week with no record = %+v, %v", p, err)
+	}
+}
+
+// A start cut off between the weekly migration's statements and the record of
+// it runs the migration again, over a column and a table that are there.
+func TestITTheWeeklyMigrationRunsAgain(t *testing.T) {
+	_, db := itStore(t)
+
+	if err := migrations.All()[20261223000001].UP(migration.Datasource{SQL: db}); err != nil {
+		t.Fatalf("the second run: %v", err)
+	}
+
+	if n := itCount(t, db, `SELECT COUNT(*) FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'weekly_asked_at'`); n != 1 {
+		t.Fatalf("%d weekly_asked_at columns", n)
 	}
 }

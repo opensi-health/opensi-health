@@ -25,6 +25,13 @@ type hover struct {
 	Colour []string    `json:"colour"` // per series
 }
 
+// The colours of a chart's lines, as look.css names them. The hex is for a
+// page that still loads app.css, which does not.
+const (
+	lineA = "var(--line-a, #2F6B5E)"
+	lineB = "var(--line-b, #9DBFB5)"
+)
+
 func (h hover) String() string {
 	if len(h.X) == 0 {
 		return ""
@@ -64,7 +71,7 @@ func TTFTHoverFew(pts []engine.Pt) string {
 	t0, t1 := pts[0].At, pts[len(pts)-1].At
 	span := t1.Sub(t0)
 
-	h := hover{Y: make([][]float64, 1), Value: make([][]string, 1), Name: []string{"First token"}, Colour: []string{"#2F6B5E"}}
+	h := hover{Y: make([][]float64, 1), Value: make([][]string, 1), Name: []string{"First token"}, Colour: []string{lineA}}
 
 	for _, p := range pts {
 		h.X = append(h.X, round(p.At.Sub(t0).Seconds()/span.Seconds()))
@@ -91,7 +98,7 @@ func TTFTHover(pts []engine.Pt) string {
 	t0, t1 := pts[0].At, pts[len(pts)-1].At
 	span := t1.Sub(t0)
 
-	h := hover{Y: make([][]float64, 2), Value: make([][]string, 2), Name: []string{"p50", "p95"}, Colour: []string{"#2F6B5E", "#9DBFB5"}}
+	h := hover{Y: make([][]float64, 2), Value: make([][]string, 2), Name: []string{"p50", "p95"}, Colour: []string{lineA, lineB}}
 
 	for _, p := range pts {
 		h.X = append(h.X, round(p.At.Sub(t0).Seconds()/span.Seconds()))
@@ -162,7 +169,7 @@ func SparkHover(vals []float64, kind string, end time.Time, step time.Duration) 
 	}
 
 	end = end.UTC()
-	name, colour := "p95 first token", "#2F6B5E"
+	name, colour := "p95 first token", lineA
 
 	if kind != "ttft" {
 		name = "success"
@@ -194,7 +201,7 @@ func DriftHover(trend []float64) string {
 		return ""
 	}
 
-	h := hover{Y: make([][]float64, 1), Value: make([][]string, 1), Name: []string{"score"}, Colour: []string{"#2F6B5E"}}
+	h := hover{Y: make([][]float64, 1), Value: make([][]string, 1), Name: []string{"score"}, Colour: []string{lineA}}
 
 	for k, i := range idx {
 		h.X = append(h.X, round(xs[k]/200))
@@ -233,7 +240,11 @@ func SuccessHover(inc *incident.Incident) string {
 		return ""
 	}
 
-	h := hover{Y: make([][]float64, 1), Value: make([][]string, 1), Name: []string{"success"}, Colour: []string{"#2F6B5E"}}
+	h := hover{Y: make([][]float64, 1), Value: make([][]string, 1), Name: []string{"success"}, Colour: []string{lineA}}
+
+	if inc.ServerCheck() {
+		h.Name[0] = "answered"
+	}
 
 	for _, p := range s {
 		h.X = append(h.X, round(p.At.Sub(t0).Seconds()/span.Seconds()))

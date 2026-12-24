@@ -57,7 +57,7 @@ func TestIsDownDescriptionAndTwitterImage(t *testing.T) {
 	body := with(t, w, capsNone, h, params)
 
 	desc := meta(body, `<meta name="description" content="([^"]*)"`)
-	if !strings.HasPrefix(desc, "Is OpenAI") || !strings.Contains(desc, " down or not working? A live ") {
+	if !strings.HasPrefix(desc, "Is the OpenAI API") || !strings.Contains(desc, " down or not working? A live ") {
 		t.Errorf("the description is %q", desc)
 	}
 
@@ -92,7 +92,7 @@ func TestStatusDescriptionNamesOnlyTheSourcesItHas(t *testing.T) {
 		default:
 			read++
 
-			if strings.Contains(desc, "independent checks") || !strings.Contains(desc, checkedBy(v)) {
+			if strings.Contains(desc, "independent checks") || (!strings.Contains(desc, checkedBy(v)) && !strings.Contains(desc, pageName(v)+" status page")) {
 				t.Errorf("%s is not called by us; its description must name its real sources: %q", v.Def.Slug, desc)
 			}
 		}

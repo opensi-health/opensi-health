@@ -42,7 +42,7 @@ type Node3D struct {
 }
 
 // The claims as the script reads them.
-var claim3D = map[engine.Claim]string{engine.ClaimUses: "uses", engine.ClaimBoth: "both", engine.ClaimNamed: "named"}
+var claim3D = map[engine.Claim]string{engine.ClaimUses: "uses", engine.ClaimNamed: "named"}
 
 func node3D(s *engine.Snapshot, n ImpactNode) Node3D {
 	out := Node3D{Slug: n.Slug, Name: n.Name, Floor: n.Floor, State: n.Status}
@@ -84,18 +84,19 @@ func node3D(s *engine.Snapshot, n ImpactNode) Node3D {
 // proof is its own sentence, not the words the link rests on.
 func row3D(s *engine.Snapshot, u engine.Upstream, l engine.ImpactLink, now time.Time) ImpactRow {
 	r := linkRow(s, u.Slug, l, l.Service, now)
-	r.Claim, r.UpName = claim3D[l.Claim], u.Name
+	r.Claim = claim3D[l.Claim]
 
 	if l.Claim == engine.ClaimNamed {
 		r.Quote, r.Source, r.According, r.Seen = "", "", "", ""
-		r.Words = strings.TrimSuffix("Says "+u.Name+" caused its trouble. "+r.Words, " ")
+		// An unlisted link's title already says so.
+		if l.Listed {
+			r.Words = strings.TrimSuffix("Says "+u.Name+" caused its trouble. "+r.Words, " ")
+		}
 
 		return r
 	}
 
-	if _, note := standing(s, u.Name, l, now); note != "" {
-		r.Notes = []string{note}
-	}
+	r.Notes = append(r.Notes, sameIncidentNote(u.Name, l)...)
 
 	return r
 }

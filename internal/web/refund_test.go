@@ -83,7 +83,7 @@ func TestTheRefundPolicyIsLinkedWhereSomethingIsSold(t *testing.T) {
 	refund = page("/refund")
 	mustHave(t, "/refund", refund,
 		"Ada Example, an individual in India", "Dodo Payments", "merchant of record",
-		"Pro:</strong> $9 per month, or $79 per year.", "14-day free trial", "adds sales tax or VAT where it applies", "renews at the end of each month or year you paid for", "You can cancel at any time",
+		"Pro:</strong> $9 per month, or $79 per year.", "Pro will start with a 14-day free trial", "adds sales tax or VAT where it applies", "renews at the end of each month or year you paid for", "You can cancel at any time",
 		"within 7 days of your first payment", "within 3 working days", "Checkout is not open yet",
 		`href="mailto:ada@example.org"`, "does not take away any right")
 	mustLack(t, "/refund", refund, "Team", "Nothing is sold on this site", `name="robots" content="noindex`)
@@ -107,12 +107,12 @@ func TestTheRefundPolicyIsLinkedWhereSomethingIsSold(t *testing.T) {
 	}
 
 	pricing := page("/pricing")
-	mustHave(t, "/pricing", pricing, `id="checkout-soon"`, "nobody can be charged today", "/waitlist?feature=plan_pro", "$79<span", "Save 27%", `id="period-year" value="year" class="sr" checked`, `id="tax"`, "adds sales tax or VAT where it applies")
+	mustHave(t, "/pricing", pricing, `id="checkout-soon"`, "nobody can be charged today", "/waitlist?feature=plan_pro", "$79<small", "Save 27%", `id="period-year" value="year" checked`, `id="tax"`, "adds sales tax or VAT where it applies")
 	// One paid plan is offered; the others stay in the code, off the page.
 	mustLack(t, "/pricing", pricing, "/waitlist?feature=plan_team", "10 seats")
 
 	for _, c := range soldPlans() {
-		mustHave(t, "/pricing", pricing, c.Price+`<span`)
+		mustHave(t, "/pricing", pricing, c.Price+`<small`)
 	}
 
 	mustHave(t, "/privacy", page("/privacy"), `id="purchases"`, "We never see your card number")

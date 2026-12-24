@@ -43,6 +43,8 @@ const (
 	RemarkMention RemarkKind = iota // it names the provider
 	RemarkCause                     // it names the provider as the cause
 	RemarkDenial                    // it outright denies that it was
+	// RemarkTakenBack names nobody: the page takes back what it said before.
+	RemarkTakenBack
 )
 
 // Remark is one sentence of a page's words that names a provider.
@@ -86,6 +88,21 @@ func (m *Manager) HideCause(id uint64) (Incident, bool) {
 		}
 	}
 
+	// A closed one is remembered too: opened again, it keeps the cause hidden.
+	for _, set := range m.sets {
+		for _, inc := range set.closed {
+			if inc.ID == id && inc.HideCause() {
+				return clone(inc), true
+			}
+		}
+
+		for _, s := range set.tracks {
+			if s.open.ID == id && s.open.HideCause() {
+				return clone(s.open), true
+			}
+		}
+	}
+
 	return Incident{}, false
 }
 
@@ -100,6 +117,19 @@ func remark(inc *Incident, remarks []Remark, now time.Time) bool {
 	}
 
 	for _, r := range remarks {
+		said := " says " + r.Name + " was not the cause: “"
+
+		// Whoever was named before this update is named no more.
+		if r.Kind == RemarkTakenBack {
+			c := d.Cause
+			if c == nil || !r.At.After(c.At) {
+				continue
+			}
+
+			r.Kind, r.Upstream, r.Name = RemarkDenial, c.Upstream, c.Name
+			said = " no longer names " + r.Name + " as the cause: “"
+		}
+
 		i := denied(r)
 
 		switch r.Kind {
@@ -120,12 +150,14 @@ func remark(inc *Incident, remarks []Remark, now time.Time) bool {
 				d.Cause = nil
 				d.Timeline = append(d.Timeline, Entry{
 					At: now, Tone: ToneOfficial,
-					Text: inc.ServiceName + " says " + r.Name + " was not the cause: “" + r.Sentence + "”",
+					Text: inc.ServiceName + said + r.Sentence + "”",
 				})
 			}
 		case RemarkCause:
-			// One cause is kept: only a denial takes it away.
-			if d.Cause != nil || i >= 0 && !d.Denials[i].At.Before(r.At) {
+			// One cause is kept, unless a later update takes it back or
+			// names another provider.
+			later := d.Cause != nil && !d.Cause.Hidden && d.Cause.Upstream != r.Upstream && r.At.After(d.Cause.At)
+			if d.Cause != nil && !later || i >= 0 && !d.Denials[i].At.Before(r.At) {
 				continue
 			}
 

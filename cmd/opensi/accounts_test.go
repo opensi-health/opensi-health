@@ -269,7 +269,7 @@ func TestSLARows(t *testing.T) {
 	days := func(n int, st status.Status, uptime float64) []engine.Day {
 		out := make([]engine.Day, n)
 		for i := range out {
-			out[i] = engine.Day{Status: st, Uptime: uptime}
+			out[i] = engine.Day{Status: st, Uptime: uptime, Measured: st != status.NoData}
 		}
 
 		return out
@@ -391,6 +391,9 @@ func TestOnIncident(t *testing.T) {
 	m.ExpectQuery(`SELECT\s+\(SELECT COUNT\(\*\) FROM alert_deliveries`).
 		WithArgs(store.DeliverySent, "2026-10-04 00:00:00.000", store.DeliveryDigested, "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(3))
+	m.ExpectQuery(`SELECT COUNT\(\*\) FROM digest_sends`).
+		WithArgs("2026-10-04 00:00:00.000").
+		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(0))
 
 	finished := make(chan struct{})
 	m.ExpectExec(`UPDATE alert_deliveries SET status = \?, error = \?, sent_at = \? WHERE id = \?`).
@@ -464,7 +467,7 @@ func TestProPricingCardListsOnlyWhatWorks(t *testing.T) {
 	// Mail works, nothing can be bought: the state of a site whose checkout
 	// is not open yet.
 	soon := pro(account.Deps{ResendAPIKey: "re_1", SessionSecret: "s"}.Capabilities())
-	want := "Everything in Free, plus\nAlerts for unlimited services (Free: 3)\nInstant email alerts\nDrift alerts"
+	want := "Everything in Free, plus\nAlerts for unlimited services (Free: 3)\nEmail alerts as they happen\nDrift alerts"
 
 	if got := strings.Join(soon.Features, "\n"); got != want {
 		t.Errorf("Pro card before checkout opens:\n%s\nwant\n%s", got, want)

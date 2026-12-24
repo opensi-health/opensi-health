@@ -354,7 +354,7 @@ func TestFreePlanDashboard(t *testing.T) {
 	p.submit("/app/channels channel row: Remove", `#channels tbody tr:first-child form[action$="/delete"] button[type="submit"]`, 200)
 	p.submit("/app/channels channel row: Remove, confirmed", `#ask button[type="submit"]`, 200)
 
-	if p.landed() != "/app/channels" || p.notice() != "Channel removed." || len(p.rows("#channels")) != 0 || !strings.Contains(p.text("#channels"), "No channels yet") {
+	if p.landed() != "/app/channels" || p.notice() != "Channel removed." || len(p.rows("#channels")) != 0 || !strings.Contains(p.text("#channels"), "No channel, so no alert is sent") {
 		failf(t, "/app/channels Remove channel: at %s, notice %q, rows %q", p.location(), p.notice(), p.rows("#channels"))
 	}
 
@@ -392,8 +392,8 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	// --- what Free does not have ---
 	for _, gate := range []struct{ path, section, want string }{
-		{"/app/checks", "#probes", "5 checks on Pro."},
-		{"/app/keys", "#keys", "10,000 calls a month on Pro."},
+		{"/app/checks", "#choice-self", "Your key never leaves your systems."},
+		{"/app/keys", "#keys", "Create and revoke keys any time."},
 		{"/app/billing", "main", "Billing is not configured"},
 	} {
 		p.goTo(gate.path)
@@ -431,7 +431,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 
 	p.see("/pricing", p.goTo("/pricing"), 200, "Pricing")
 
-	got := p.str(`[...document.querySelectorAll("main a.mt-auto")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
+	got := p.str(`[...document.querySelectorAll("main .plan > a")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
 	if want := "Start free=/signin | Choose Pro=/app/billing/checkout?plan=pro | Choose Pro=/app/billing/checkout?plan=pro&period=year"; got != want {
 		failf(t, "/pricing: the plan buttons are %q, want %q", got, want)
 	}
@@ -443,7 +443,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 		failf(t, "/pricing opens on %q, want the yearly price and its button", got)
 	}
 
-	if !strings.Contains(p.text(".period-pick"), "Save 27%") || !strings.Contains(p.body(), "14-day free trial") {
+	if !strings.Contains(p.text(".periods"), "Save 27%") || !strings.Contains(p.body(), "14-day free trial") {
 		failf(t, "/pricing: the switch does not say what a year saves, or the card does not name the trial")
 	}
 
@@ -456,7 +456,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	p.shot("/pricing monthly")
 
 	// The Pro card lists what works on this instance, the own calls first.
-	pro := p.str(`[...document.querySelectorAll("main span")].filter(s => s.textContent.trim() === "Pro").map(s => [...s.closest("div.rounded-3xl").querySelectorAll("li")].map(li => li.textContent.trim()).join(" | ")).join("")`)
+	pro := p.str(`[...document.querySelectorAll("main .plan h2")].filter(s => s.textContent.trim() === "Pro").map(s => [...s.closest(".plan").querySelectorAll("li")].map(li => li.textContent.trim()).join(" | ")).join("")`)
 	if !strings.Contains(pro, "5 checks of your own calls") || !strings.Contains(pro, "Alerts for unlimited services (Free: 3)") || !strings.Contains(pro, "Drift alerts") || !strings.Contains(pro, "10,000 API calls a month") {
 		failf(t, "/pricing: the Pro card reads %q", pro)
 	}
@@ -484,7 +484,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	}
 
 	p.goTo("/pricing")
-	p.see("/pricing Start free", p.clickThrough("/pricing Start free", `main a.mt-auto[href="/signin"]`), 200, "Sign in")
+	p.see("/pricing Start free", p.clickThrough("/pricing Start free", `main .plan > a[href="/signin"]`), 200, "Sign in")
 	p.clean("/pricing signed out")
 
 	// The home page leaves the plans to /pricing, and links to it.
@@ -500,7 +500,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 		failf(t, "/: the answer about your own API keys still offers private probes against your endpoints")
 	}
 
-	p.see("/ link See Pro plans", p.clickThrough("/ link See Pro plans", `#weekly a[href="/pricing"]`), 200, "Pricing")
+	p.see("/ link Pricing", p.clickThrough("/ link Pricing", `header a[href="/pricing"]`), 200, "Pricing")
 
 	// Signed in: no provider is configured, and the page says so.
 	p.signIn(email("buyer"))
@@ -572,7 +572,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	}
 
 	keys := p.rows("#keys")
-	if len(keys) != 1 || !strings.HasPrefix(keys[0], "CI pipeline ") || !strings.HasSuffix(keys[0], "never Revoke") {
+	if len(keys) != 1 || !strings.HasPrefix(keys[0], "CI pipeline ") || !strings.HasSuffix(keys[0], "Never Revoke") {
 		fatalf(t, "/app Create API key: the keys are %q, want one \"CI pipeline\" never used", keys)
 	}
 
@@ -637,10 +637,10 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 
 	p.goTo("/app/keys")
 
-	if got := p.text("#usage .help"); !strings.Contains(got, "of 10000 calls this month") && !strings.Contains(got, "of 10,000 calls this month") {
+	if got := p.text("#usage"); !strings.Contains(got, "of 10,000") {
 		failf(t, "/app keys on Pro: %q, want the 10,000-call quota", got)
-	} else if used := strings.Fields(strings.TrimPrefix(got, "Used "))[0]; used == "0" {
-		failf(t, "/app keys: %d calls were just made with the key and the page still says \"Used 0\"", calls)
+	} else if strings.Contains(got, "\n0 of ") {
+		failf(t, "/app keys: %d calls were just made with the key and the page still says 0", calls)
 	}
 
 	// "Last used" is written by the one-minute cron, so it is polled for.
@@ -778,7 +778,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	p.fill("/app probe form", "#probe-model", "smoke-model")
 	p.fill("/app probe form", "#probe-url", "https://127.0.0.1/")
 	p.fill("/app probe form", "#probe-key", "sk-smoke-not-a-key")
-	p.submit("/app/checks probe form: Add private probe to 127.0.0.1", `#add-probe button[type="submit"]`, 400)
+	p.submit("/app/checks probe form: Add check on 127.0.0.1", `#add-probe button[type="submit"]`, 400)
 
 	if p.alert() != "The URL was refused: address is not on the public internet." {
 		failf(t, "/app private probe to https://127.0.0.1/: alert %q, want the private-address refusal", p.alert())
@@ -933,7 +933,8 @@ func TestFormsNeedTheirToken(t *testing.T) {
 	s := discover(t)
 	p := open(t)
 
-	p.signIn(email("csrf"))
+	self := email("csrf")
+	p.signIn(self)
 
 	stranger := open(t)
 	stranger.signIn(email("csrf-other"))
@@ -951,6 +952,9 @@ func TestFormsNeedTheirToken(t *testing.T) {
 		"/app/probes":            {"name": {"p"}, "kind": {"http"}, "base_url": {"https://127.0.0.1/"}},
 		"/app/probes/1/delete":   {},
 		"/app/team/invite":       {"email": {invitee}},
+		"/app/weekly":            {"weekly": {"on"}},
+		"/app/alerts/weekly":     {"weekly": {"on"}},
+		"/app/settings/weekly":   {"weekly": {"on"}},
 		"/signout":               {},
 	}
 
@@ -1007,6 +1011,10 @@ func TestFormsNeedTheirToken(t *testing.T) {
 	// a user for the invited address, so that is looked for where it is kept.
 	if n := smokeSQL(t, `SELECT COUNT(*) FROM users WHERE email = '`+invitee+`'`); n != "0" {
 		failf(t, "/app after the refused POSTs: the invite created %s users", n)
+	}
+
+	if n := smokeSQL(t, `SELECT COUNT(*) FROM newsletter_subscribers WHERE email = '`+self+`'`); n != "0" {
+		failf(t, "/app after the refused POSTs: the weekly email was turned on")
 	}
 
 	// The same through the page: the token is taken out of a form, the button is clicked.
@@ -1070,6 +1078,7 @@ func TestAdmin(t *testing.T) {
 
 	guest.shot("admin as a non-admin is the 404 page")
 	guest.clean("/admin as a non-admin", "HTTP 404")
+	menuRows(t, guest, "an ordinary person", "Sign out")
 
 	// The admin.
 	p := open(t)
@@ -1089,8 +1098,12 @@ func TestAdmin(t *testing.T) {
 		failf(t, "/app: the test-mode bar shows on a server with no payment provider")
 	}
 
+	menuRows(t, p, "an admin", "Admin", "Sign out")
+	p.goTo("/app")
 	p.see("sidebar link Operations", p.clickThrough("sidebar link Operations", `.side a[href="/admin"]`), 200, "Operations")
 	p.goTo("/")
+	// Signed in, Admin and Sign out are in the header's "More" menu.
+	p.click("header More", `header details.more summary`)
 	p.see("header link Admin", p.clickThrough("header link Admin", `header a[href="/admin"]`), 200, "Operations")
 
 	for path, wants := range map[string][]string{
@@ -1141,6 +1154,14 @@ func TestAdmin(t *testing.T) {
 	}
 
 	p.clean("/admin reload")
+
+	// An amount of money is not cut in two on a narrow stat card.
+	resize(p, 900)
+	p.goTo("/admin")
+
+	if cut := p.str(`[...document.querySelectorAll(".stat .v")].filter(e => getComputedStyle(e).overflowWrap !== "normal").map(e => e.innerText).join(" | ")`); cut != "" {
+		failf(t, "/admin at 900px: these figures may be broken inside a word: %s", cut)
+	}
 }
 
 // TestSignOut: both buttons, and what the old cookie is worth afterwards.
@@ -1167,7 +1188,12 @@ func TestSignOut(t *testing.T) {
 		}
 
 		p.goTo(c.from)
-		p.see(where, p.clickThrough(where, c.button), 200, "Is ChatGPT, Claude or Cursor down?")
+
+		if c.from == "/" { // in the header's "More" menu
+			p.click(where+": More", `header details.more summary`)
+		}
+
+		p.see(where, p.clickThrough(where, c.button), 200, "See which AI services are down")
 
 		p.shot(where + ", signed out")
 		if p.location() != "/" || !p.has(`header a[href="/signin"]`) || p.has(`header form[action="/signout"]`) {

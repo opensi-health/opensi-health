@@ -22,7 +22,7 @@ func TestI22AnIncidentRowSaysWhatWhenHowLongAndHowBad(t *testing.T) {
 	start := time.Date(2026, 12, 7, 7, 30, 0, 0, time.UTC)
 
 	closed := &incident.Incident{ServiceName: "Fireworks AI", Severity: status.Partial, StartedAt: start, ResolvedAt: start.Add(49 * time.Minute),
-		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Elevated errors for multiple models"}}
+		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: "Elevated errors for multiple models", VendorStarted: start}}
 
 	if got := RowLine(closed, now); got.Title != "Elevated errors for multiple models" || got.Facts != "7 Dec 07:30 UTC · 49 min (as posted) · Partial outage · Resolved" {
 		t.Errorf("row = %+v", got)
@@ -37,7 +37,7 @@ func TestI22AnIncidentRowSaysWhatWhenHowLongAndHowBad(t *testing.T) {
 		t.Errorf("title = %q (%d characters), want at most %d ending in an ellipsis", got.Title, len(r), rowTitleMax)
 	}
 
-	if got.Facts != "12 Dec 11:33 UTC · 27 min · Degraded" {
+	if got.Facts != "First seen 12 Dec 11:33 UTC · 27 min · Degraded" {
 		t.Errorf("facts = %q", got.Facts)
 	}
 
@@ -52,6 +52,7 @@ func TestI22AnIncidentRowSaysWhatWhenHowLongAndHowBad(t *testing.T) {
 	// A year that is not this one is said.
 	old := *closed
 	old.StartedAt, old.ResolvedAt = start.AddDate(-1, 0, 0), start.AddDate(-1, 0, 0).Add(time.Hour)
+	old.Detail.VendorStarted = old.StartedAt
 
 	if got := RowLine(&old, now); !strings.HasPrefix(got.Facts, "7 Dec 2025 07:30 UTC") {
 		t.Errorf("facts = %q", got.Facts)
@@ -71,8 +72,8 @@ func TestI22AnIncidentRowSaysWhatWhenHowLongAndHowBad(t *testing.T) {
 	}
 }
 
-// Every list of incidents renders its rows that way: the incident list, the
-// home page's latest incidents and a service's own list.
+// Every list of incidents renders its rows that way: the incident list
+// and a service's own list. A row of the home page is TestARowOfProblemsNow.
 func TestI22EveryIncidentListShowsTitleStartAndDuration(t *testing.T) {
 	w, _ := site(t)
 
@@ -80,7 +81,6 @@ func TestI22EveryIncidentListShowsTitleStartAndDuration(t *testing.T) {
 
 	for name, body := range map[string]string{
 		"/incidents":        do(t, w.incidents, in{}).body,
-		"/":                 do(t, w.home, in{}).body,
 		"/status/anthropic": do(t, w.status, in{path: map[string]string{"slug": "anthropic"}}).body,
 	} {
 		text := html.UnescapeString(body)

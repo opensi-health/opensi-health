@@ -92,24 +92,24 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 	t.Run("header and footer", func(t *testing.T) {
 		live := with(t, w, capsMail, w.static_("methodology"), nil)
 		mustHave(t, "live", live,
-			`<a href="/signin" class="px-3.5 py-3 text-body text-ink-2 no-underline">Sign in</a>`,
-			`<a href="/alerts" class="rounded-full bg-accent`, `>Get alerts</a>`, `href="/pricing"`,
-			`<a href="/#weekly" class="py-3 text-ink-2 no-underline">Weekly email</a>`)
+			`<a class="btn3 signin" href="/signin">Sign in</a>`,
+			`<a class="btn" data-alerts href="/alerts">Get alerts</a>`, `href="/pricing"`,
+			`<a href="/#weekly">Weekly email</a>`)
 		mustLack(t, "live", live, "/waitlist")
 
 		// Nothing connected: no link to a sign-in that cannot complete, and
 		// "Get alerts" leads to the hero's form, where an address is taken.
 		soon := with(t, w, capsNone, w.static_("methodology"), nil)
 		mustHave(t, "coming soon", soon,
-			`<a href="/#hero-alerts" class="rounded-full bg-accent`, `>Join alerts waitlist</a>`, `href="/pricing"`,
+			`<a class="btn" data-alerts href="/#hero-alerts">Alerts waitlist</a>`, `href="/pricing"`,
 			// The footer's weekly email says it is coming soon and leads to
 			// its own waitlist, not to the alerts form.
-			`<a href="/waitlist?feature=weekly_email" class="py-3 text-ink-2 no-underline">Weekly email (coming soon)</a>`)
-		mustLack(t, "coming soon", soon, `"/alerts"`, `href="/signin"`, ">Sign in<", ">Get alerts<", `href="/#hero-alerts" class="py-3`)
+			`<a href="/waitlist?feature=weekly_email">Weekly email (coming soon)</a>`)
+		mustLack(t, "coming soon", soon, `"/alerts"`, `href="/signin"`, ">Sign in<", ">Get alerts<", `<a href="/#hero-alerts"`)
 
 		// Google only: sign-in is live, alert mail is not.
 		google := with(t, w, capsGoogle, w.static_("methodology"), nil)
-		mustHave(t, "Google only", google, `href="/signin"`, `<a href="/#hero-alerts" class="rounded-full bg-accent`)
+		mustHave(t, "Google only", google, `href="/signin"`, `<a class="btn" data-alerts href="/#hero-alerts"`)
 	})
 
 	t.Run("home block", func(t *testing.T) {
@@ -121,7 +121,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 		// has is the hero's, for alerts.
 		soon := with(t, w, capsNone, w.home, nil)
 		mustHave(t, "coming soon", soon, `action="/waitlist"`, `<input type="hidden" name="feature" value="alerts">`, `<input type="hidden" name="source" value="/">`, `href="/pricing"`)
-		mustLack(t, "coming soon", soon, `id="weekly"`, `action="/newsletter"`, ">Subscribe</button>", "one email a week", "and Pro alerts tell you", `value="weekly_email"`)
+		mustLack(t, "coming soon", soon, `id="weekly"`, `action="/newsletter"`, ">Subscribe</button>", "one email a week", `value="weekly_email"`)
 
 		// Mail without a session secret: alerts work, so the box is there.
 		// No unsubscribe link, so no promise of the weekly email.
@@ -140,8 +140,8 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 
 		// Drift alerts are named only where Pro can be bought.
 		matureDrift(t, w, now)
-		mustHave(t, "paid", with(t, w, capsPaid, w.home, nil), "and Pro alerts tell you")
-		mustLack(t, "mail only", with(t, w, capsMail, w.home, nil), "and Pro alerts tell you")
+		mustHave(t, "paid", with(t, w, capsPaid, w.drift, nil), "and Pro alerts tell you")
+		mustLack(t, "mail only", with(t, w, capsMail, w.drift, nil), "and Pro alerts tell you")
 	})
 
 	t.Run("status page", func(t *testing.T) {
@@ -159,12 +159,12 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 		path := map[string]string{"slug": "chatgpt"}
 
 		live := with(t, w, capsMail, w.isDown, path)
-		mustHave(t, "live", live, `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai" class="no-underline">Turn on alerts</a> to hear when it recovers: at once on Slack, Discord or a webhook, and by email once a day on the Free plan.`)
+		mustHave(t, "live", live, `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai">Turn on alerts</a> to hear when its status changes: as it happens on Slack, Discord, Google Chat or a webhook, and by email once a day on the Free plan.`)
 		mustLack(t, "live", live, "so you hear the moment it recovers")
 		mustLack(t, "live", live, "/waitlist")
 
 		soon := with(t, w, capsNone, w.isDown, path)
-		mustHave(t, "coming soon", soon, "Alerts are coming soon.", `<a href="/waitlist?feature=alerts&amp;service=openai" class="no-underline">Join the waitlist</a>`)
+		mustHave(t, "coming soon", soon, "Alerts are coming soon.", `<a href="/waitlist?feature=alerts&amp;service=openai">Join the waitlist</a>`)
 		mustLack(t, "coming soon", soon, "Turn on alerts", "so you hear the moment it recovers")
 	})
 
@@ -181,7 +181,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 			// that is not there.
 			soon := with(t, w, capsNone, h, path)
 			mustHave(t, name+" coming soon", soon, `action="/waitlist"`, `<input type="hidden" name="feature" value="alerts">`)
-			mustLack(t, name+" coming soon", soon, `<a href="/alerts" class="tap`, "Be first to know next time", `href="/waitlist?feature=alerts"`)
+			mustLack(t, name+" coming soon", soon, `<a href="/alerts"`, "Get an alert next time", `href="/waitlist?feature=alerts"`)
 		}
 	})
 
@@ -200,12 +200,12 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 
 	t.Run("pricing questions and sitemap", func(t *testing.T) {
 		live := with(t, w, capsMail, w.static_("pricing"), nil)
-		mustHave(t, "live", live, "the RSS feed and the weekly digest are free and stay free.")
+		mustHave(t, "live", live, "the RSS feed and the weekly email are free and stay free.")
 		mustLack(t, "live", live, "The weekly email is coming soon.")
 
 		soon := with(t, w, capsNone, w.static_("pricing"), nil)
 		mustHave(t, "coming soon", soon, ">Pricing</h1>", "The weekly email is coming soon.")
-		mustLack(t, "coming soon", soon, "and the weekly digest are free")
+		mustLack(t, "coming soon", soon, "and the weekly email are free")
 
 		// The page exists in both states, so it is listed in both.
 		for name, caps := range map[string]Capabilities{"nothing": capsNone, "mail": capsMail, "nil": nil} {

@@ -209,7 +209,7 @@ func TestOutagesPage(t *testing.T) {
 
 	for _, want := range []string{
 		"3 incidents", "6 days", "1 h 35 min", "12 min before official", "12 Sep", "27 Sep 2026", "19 Aug",
-		"September 2026", "August 2026", "Major outage", "Is OpenAI API down today?",
+		"September 2026", "August 2026", "Major outage", "Is the OpenAI API down today?",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("/outages/openai does not say %q", want)
@@ -360,7 +360,7 @@ func TestFastestInACategory(t *testing.T) {
 	}
 
 	text := visible(body)
-	order := []int{strings.Index(text, "Cerebras"), strings.Index(text, "Groq"), strings.Index(text, "Fireworks AI"), strings.Index(text, "Hugging Face Inference")}
+	order := []int{strings.Index(text, "Cerebras"), strings.Index(text, "Groq"), strings.Index(text, "Fireworks AI"), strings.Index(text, "Hugging Face")}
 
 	for i, at := range order {
 		if at < 0 || (i > 0 && at < order[i-1] && i < 2) {
@@ -575,7 +575,7 @@ func TestEveryFamilyPageHasItsOwnHead(t *testing.T) {
 	count := map[string]int{}
 	official := 0
 
-	for _, path := range w.SitemapPaths(w.Engine.Snapshot().Public()) {
+	for _, path := range w.pagePaths(w.Engine.Snapshot().Public()) {
 		prefix := ""
 
 		for p := range want {
@@ -596,6 +596,11 @@ func TestEveryFamilyPageHasItsOwnHead(t *testing.T) {
 			"description": meta(body, `<meta name="description" content="([^"]*)">`),
 			"h1":          h1(body),
 			"canonical":   meta(body, `<link rel="canonical" href="([^"]*)">`),
+		}
+
+		// A page that is not offered to a search engine states no canonical.
+		if strings.Contains(body, `name="robots" content="noindex"`) {
+			head["canonical"] = "https://opensi.health" + path
 		}
 
 		for k, v := range head {
@@ -698,7 +703,7 @@ func TestFamilyPagesAreInTheSitemapOnceAndAliasesNever(t *testing.T) {
 		n[p]++
 	}
 
-	for _, want := range []string{"/outages/openai", "/outages/groq", "/outages/anthropic", "/latency/openai", "/latency/openrouter", "/uptime/openai/2026-09", "/uptime/openai/2026-08", "/alternatives/openai"} {
+	for _, want := range []string{"/outages/openai", "/outages/anthropic", "/latency/openai", "/latency/openrouter", "/uptime/openai/2026-09", "/uptime/openai/2026-08", "/alternatives/openai"} {
 		if n[want] != 1 {
 			t.Errorf("the sitemap lists %s %d times", want, n[want])
 		}
@@ -721,9 +726,9 @@ func TestFamilyPagesAreInTheSitemapOnceAndAliasesNever(t *testing.T) {
 		}
 	}
 
-	for _, not := range []string{"/outages/cohere", "/latency/chatgpt", "/latency/cloudflare-ai-gateway", "/outages/chatgpt", "/uptime/cohere/2026-09", "/alternatives/chatgpt", "/alternatives/github-copilot", "/fastest/llm-api", "/fastest/gateway"} {
+	for _, not := range []string{"/outages/cohere", "/outages/groq", "/latency/chatgpt", "/latency/cloudflare-ai-gateway", "/outages/chatgpt", "/uptime/cohere/2026-09", "/alternatives/chatgpt", "/alternatives/github-copilot", "/fastest/llm-api", "/fastest/gateway"} {
 		if n[not] != 0 {
-			t.Errorf("the sitemap lists %s, which has no page", not)
+			t.Errorf("the sitemap lists %s, which has no page to offer", not)
 		}
 	}
 
@@ -1054,7 +1059,7 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 		t.Errorf("haiku header: %q", head)
 	}
 
-	if want := fmt.Sprintf("Not enough data yet. Speed figures need at least %d answered calls in the last 24 hours. We have 2 for", engine.MinSpeedCalls); !strings.Contains(speed, want) || strings.Contains(speed, "ms") {
+	if want := fmt.Sprintf("We call Claude Haiku 5.5 every 24 h, so we show no speed figure: that needs at least %d answered calls in 24 hours.", engine.MinSpeedCalls); !strings.Contains(speed, want) || strings.Contains(speed, "ms") {
 		t.Errorf("haiku speed: want %q and no figure: %q", want, speed)
 	}
 
@@ -1062,7 +1067,7 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 	// time as a dot: no p50 or p95 line, and neither in its legend.
 	if ttft := meta(page(t, w, "/status/anthropic/"+hm.Slug), `(?s)(<section id="ttft".*?</section>)`); ttft != "" {
 		if v := visible(ttft); strings.Contains(v, "p50") || strings.Contains(v, "p95") || strings.Contains(ttft, "<polyline") ||
-			!strings.Contains(ttft, `stroke-linecap="round"`) || !strings.Contains(v, "each dot is a time we measured") {
+			!strings.Contains(ttft, `<path class="dots"`) || !strings.Contains(v, "each dot is a time we measured") {
 			t.Errorf("haiku chart: want dots and no line or percentile under the minimum sample: %q", ttft)
 		}
 
@@ -1083,5 +1088,21 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 
 	if _, speed = text("/status/anthropic/" + hm.Slug); !strings.Contains(speed, "from our 6 calls in the last 24 hours") || !strings.Contains(speed, "p95 597 ms") {
 		t.Errorf("haiku speed with 6 calls: %q", speed)
+	}
+
+	if desc := meta(page(t, w, "/status/anthropic/"+hm.Slug), `<meta name="description" content="([^"]*)"`); !hm.HasDrift && (!strings.Contains(desc, "from one call every 24 h") || strings.Contains(desc, "speed")) {
+		t.Errorf("haiku: the description promises what one call a day cannot give: %q", desc)
+	}
+
+	// A model called often that has few answers yet waits for them.
+	for i := -1; i <= 25; i++ {
+		h.Load(m.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-time.Duration(i) * time.Hour)})
+	}
+
+	h.Load(m.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-5 * time.Hour), N: 2, OK: 2, P50: 518, P95: 597, T50: 650, T95: 700, T99: 700})
+	w.cache = map[string]cached{}
+
+	if _, speed = text("/status/openai/" + m.Slug); !strings.Contains(speed, fmt.Sprintf("Not enough data yet. Speed figures need at least %d answered calls in the last 24 hours. We have 2 for", engine.MinSpeedCalls)) {
+		t.Errorf("openai speed with 2 calls: %q", speed)
 	}
 }

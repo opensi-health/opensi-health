@@ -24,6 +24,9 @@ const (
 const (
 	weeklyLive = "We send one email a week."
 	weeklySoon = "The weekly email is coming soon."
+
+	// weeklyNotStarted is said to someone who is asking for it already.
+	weeklyNotStarted = "The weekly email has not started yet."
 )
 
 // Capabilities is what this instance can do. It is computed once, from the
@@ -209,7 +212,7 @@ func (c Capabilities) Unlocked() []string {
 
 // WeeklyFeature is the line of the Free plan that names the weekly email.
 // A plan card marks it "coming soon" while the email is not sent.
-const WeeklyFeature = "Weekly digest"
+const WeeklyFeature = "Weekly email"
 
 // ComingSoon is the label of a plan button whose plan cannot be bought, or
 // started, yet.
@@ -247,7 +250,7 @@ func (c Capabilities) CardFeatures(features []string) []string {
 		case f == NoAdsFeature:
 		case f == WeeklyFeature && !c.Live(FeatureWeeklyEmail):
 		case alertLine(f) && !c.Live(FeatureAlerts):
-		case (strings.HasSuffix(f, "API calls a month") || strings.HasSuffix(f, "in the data API")) && !c.Live(FeatureAPI):
+		case (strings.HasSuffix(f, "API calls a month") || strings.HasSuffix(f, "in the data API") || strings.HasPrefix(f, "Data API history")) && !c.Live(FeatureAPI):
 		case strings.HasSuffix(f, ownCallsSuffix) && !c.Live(FeatureProbes):
 		default:
 			out = append(out, f)

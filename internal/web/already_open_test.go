@@ -88,14 +88,21 @@ func TestI45AServiceIsDatedFromItsOwnFirstReading(t *testing.T) {
 	// The hours before the first reading say "No data" and draw nothing.
 	hours := problemHours(nil, 2, now)
 	unwatched(hours, since)
-	c := hourChart(hours, now)
+	c := hourChart(hours, since)
 	c.since(since, now)
 
-	if got := len(strings.Fields(c.Line)); got != 2 { // one hour, drawn as a short stroke
-		t.Errorf("line has %d points: %q", got, c.Line)
+	for i, b := range c.Bars {
+		want, say := status.NoData, " · No data"
+		if i == len(c.Bars)-1 {
+			want, say = status.Operational, " · No problem"
+		}
+
+		if b.Status != want || b.Height != 0 || !strings.HasSuffix(b.Tip, say) {
+			t.Errorf("hour %d of %d is %+v", i, len(c.Bars), b)
+		}
 	}
 
-	if c.NoData != "No data before 22 Dec 09:00 UTC." {
+	if c.NoData != "No data before 22 Dec 09:22 UTC." {
 		t.Errorf("note = %q", c.NoData)
 	}
 
@@ -103,16 +110,12 @@ func TestI45AServiceIsDatedFromItsOwnFirstReading(t *testing.T) {
 		t.Errorf("headline = %q", c.Quiet)
 	}
 
-	if !strings.Contains(c.Hover, `"No data"`) || strings.Count(c.Hover, `"No problem"`) != 1 {
-		t.Errorf("hover = %s", c.Hover)
-	}
-
 	// Read for more than a day, every hour is ours.
 	hours = problemHours(nil, 2, now)
 	unwatched(hours, now.Add(-48*time.Hour))
 
-	c = hourChart(hours, now)
-	if c.since(now.Add(-48*time.Hour), now); c.NoData != "" || c.Quiet != "No problem in the last 24 hours" || len(strings.Fields(c.Line)) != 24 {
+	c = hourChart(hours, time.Time{})
+	if c.since(now.Add(-48*time.Hour), now); c.NoData != "" || c.Quiet != "No problem in the last 24 hours" || len(c.Bars) != 24 || c.Bars[0].Status != status.Operational {
 		t.Errorf("an old service: %q %q", c.NoData, c.Quiet)
 	}
 }
@@ -131,7 +134,7 @@ func TestI45TheStatusPageSaysSinceWhen(t *testing.T) {
 	for _, want := range []string{
 		"No incidents since we started watching on " + v.Since.Format("2 Jan 2006") + ".",
 		"No problem since we started watching at " + v.Since.Format("15:04 UTC"),
-		"No data before " + v.Since.Truncate(time.Hour).Format("2 Jan 15:04 UTC") + ".",
+		"No data before " + v.Since.Format("2 Jan 15:04 UTC") + ".",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the page lacks %q", want)
@@ -154,6 +157,10 @@ func TestI46AListDatesAnAlreadyOpenIncidentFromTheProvider(t *testing.T) {
 	long := longEvent(4, 7, now)
 	long.Detail.AlreadyOpen = false
 
+	// One that we followed from its first day, and that has run for weeks.
+	moved := long
+	moved.Detail.VendorStarted = now.Add(-20 * time.Hour)
+
 	for name, tc := range map[string]struct {
 		inc  *incident.Incident
 		want string
@@ -162,9 +169,10 @@ func TestI46AListDatesAnAlreadyOpenIncidentFromTheProvider(t *testing.T) {
 		"this year": {&sameYear, "Open since 1 Mar, already open when we started watching"},
 		"none":      {&none, "Already open when we started watching on 22 Dec"},
 		"resolved":  {&resolved, "Started 1 Mar 2025, already open when we started watching"},
-		"long":      {&long, "Open since 1 Mar 2025"},
+		"long":      {&long, "Open since 1 Mar 2025, already open when we first recorded it"},
+		"moved":     {&moved, "Open since 21 Dec"},
 	} {
-		if got := RowLine(tc.inc, now); got.When != tc.want || got.AsPosted || strings.Contains(got.Facts, "min") {
+		if got := RowLine(tc.inc, now); got.When != tc.want || got.Label != "" || strings.Contains(got.Facts, "min") {
 			t.Errorf("%s: %q, want %q", name, got.Facts, tc.want)
 		}
 	}
@@ -253,7 +261,7 @@ func TestI47ALongRunningEventIsListedAndNotCounted(t *testing.T) {
 	}
 
 	hero := w.hero(s, now)
-	if strings.Contains(hero.Title, "AWS") || !strings.HasSuffix(hero.Sub, " · 1 long-running regional event") {
+	if strings.Contains(hero.Title, "AWS") || strings.Contains(hero.Sub, "region") {
 		t.Errorf("hero = %q, %q", hero.Title, hero.Sub)
 	}
 
@@ -263,7 +271,7 @@ func TestI47ALongRunningEventIsListedAndNotCounted(t *testing.T) {
 		}
 	}
 
-	note := "Open for more than 14 days in part of a provider’s regions. Not counted as down."
+	note := "Open for more than 14 days in part of a service’s regions. Not counted as down."
 	get := func(name, body string, code int, wants ...string) string {
 		text := pageText(t, body, code)
 		for _, want := range wants {
@@ -276,14 +284,14 @@ func TestI47ALongRunningEventIsListedAndNotCounted(t *testing.T) {
 	}
 
 	body, code, _ := call(t, w.home, nil, "")
-	get("home", body, code, `id="regional"`, "Long-running regional events", note, bahrain, "Open since 1 Mar 2025", `href="/incidents/1002"`)
+	get("home", body, code, `id="regional"`, "AWS has had a problem in part of its regions for more than 14 days. Not counted as down.", `href="/incidents#regional"`)
 
 	if i := strings.Index(body, `id="regional"`); i > strings.Index(body, `id="watched"`) {
 		t.Error("the section is after Most watched")
 	}
 
 	body, code, _ = call(t, w.incidents, nil, "")
-	list := get("incidents", body, code, "Happening now", "Long-running regional events", bahrain)
+	list := get("incidents", body, code, "Happening now", `id="regional"`, "Long-running regional events", note, bahrain)
 
 	_ = list
 	if a, b := strings.Index(body, "Long-running regional events"), strings.Index(body, `href="/incidents/1002"`); b < a {
@@ -327,12 +335,8 @@ func TestI47ALongRunningEventIsListedAndNotCounted(t *testing.T) {
 		}
 	}
 
-	if got := homeIncidents(incidentRows(s)); len(got) > 0 {
-		for _, r := range got {
-			if r.I.ID == 1002 {
-				t.Error("in the latest incidents of the home page")
-			}
-		}
+	if body, _, _ = call(t, w.home, nil, ""); strings.Contains(body, `href="/incidents/1002"`) {
+		t.Error("the event has a row of its own on the home page")
 	}
 }
 

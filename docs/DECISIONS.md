@@ -116,12 +116,14 @@ Models on the other 19 keys are still untested.
 
 | Decision | Why |
 |---|---|
-| Public pages cannot carry a CSRF token (they are cached for 15 s and shared); state-changing public POSTs check `Sec-Fetch-Site`/`Origin` instead | Same protection, compatible with the cache. Signed-in forms carry a per-session token |
-| The visitor IP is an in-memory rate-limit key and is never written anywhere by this program: not to MySQL (the audit log included) and not to the request log. The framework's request log takes the address from `X-Forwarded-For`, else from `RemoteAddr` (`getIPAddress` in the framework's `http/middleware/logger.go`, v1.62.0), after the handler has returned; `hideAddress` in `internal/httpx` empties both on the request that logger holds, after `clientIP` has read the address for the limits, and hands the handlers a copy that still carries them. What the request log does hold for each request: method, URI (link secrets redacted, `redactURI`), status, duration, trace IDs and the `User-Agent`. The address stays in memory for as long as the longest limit window (`Limiter.Window`: 10 minutes for reports, up to an hour for suggestions and newsletter sign-ups), which is what `/privacy` states (`Web.facts`, `account.Kept`). Checked by `TestTheVisitorAddressIsKeptOutOfTheRequestLog` and, end to end, by the last assertions of `smoke/run.sh`. Not covered: a reverse proxy or load balancer in front has its own access log, and a header other than `X-Forwarded-For` is not something the framework logs | The spec: counts only, never IPs. `/privacy` said "never written to disk" while the framework logged the address of every request |
+| Public pages cannot carry a CSRF token (they are cached for 15 s and shared); state-changing public POSTs check `Sec-Fetch-Site`/`Origin` instead, except the two of the weekly email's links, which the link's token alone proves | Same protection, compatible with the cache. Signed-in forms carry a per-session token |
+| The visitor IP is an in-memory rate-limit key and is never written anywhere by this program: not to MySQL (the audit log included) and not to the request log. That holds for requests this program answers itself; the framework answers `OPTIONS` (the technical request a browser may send before a call from another site, never when a page is opened) before any of this program's code, and its address is logged. The framework's request log takes the address from `X-Forwarded-For`, else from `RemoteAddr` (`getIPAddress` in the framework's `http/middleware/logger.go`, v1.62.0), after the handler has returned; `httpx.ForLog`, the outermost of this program's middleware, empties both on the request that logger holds (`hideAddress`) and passes inward a copy that still carries them, which `clientIP` reads for the limits. What the request log does hold for each request: method, URI (link secrets redacted, `redactURI`), status, duration, trace IDs and the `User-Agent`. The address stays in memory for as long as the longest limit window (`Limiter.Window`: 10 minutes for reports, up to an hour for suggestions and newsletter sign-ups), which is what `/privacy` states (`Web.facts`, `account.Kept`). Checked by `TestTheVisitorAddressIsKeptOutOfTheRequestLog` and, end to end, by the last assertions of `smoke/run.sh`. Not covered: a reverse proxy or load balancer in front has its own access log, and a header other than `X-Forwarded-For` is not something the framework logs | The spec: counts only, never IPs. `/privacy` said "never written to disk" while the framework logged the address of every request |
 | `CLIENT_IP_HEADER` is empty by default | Trusting a forwarded header without a proxy lets any client choose its rate-limit key. Behind Cloudflare set it to `CF-Connecting-IP` |
+| In a header that holds a list, the visitor's address is counted from the right, by `CLIENT_IP_HOPS` (1 when it is not set). When that place does not fit, one log line says so once, with no address in it; a list that is too short gives its last address | Proxies add at the right, usually one address each. What a visitor writes into the header before the first proxy stays left of that. A server that can also be reached past its proxies must not set the header |
+| `/admin/config` lists the ways to read the operator's own address from their own request, and loads no analytics | The right number is read off, not guessed. The address is on that one answer only: not stored, not logged |
 | A visitor's problem report for a service is counted once in ten minutes (`reportLimit` in `internal/web`) | The count is a signal of how many people have a problem, not of how often one person clicks |
 | Only `GET /api/v1/status` answers `Access-Control-Allow-Origin: *`. `securityHeaders` removes the header the framework's CORS middleware puts on every other response | A page or a keyed endpoint is not for a script on another site |
-| The request log never shows the value of a `token`, `code` or `state` query parameter (`redactURI` in `internal/httpx`) | A sign-in, confirm, unsubscribe or OAuth link carries its secret in the query, and the framework logs the request URI. A link in a log signs in whoever reads the log |
+| For requests this program answers itself, the request log never shows the value of a `token`, `code` or `state` query parameter (`redactURI` in `internal/httpx`) | A sign-in, confirm, unsubscribe or OAuth link carries its secret in the query, and the framework logs the request URI. A link in a log signs in whoever reads the log |
 | Outside `MODE=dev` the log never carries a mail body or a full address (`LogMailer`, `MaskEmail`) | The body of a sign-in mail is a credential and the address is personal data |
 | Every response carries `Content-Security-Policy` (`Web.CSP`): `base-uri 'self'`, `object-src 'none'`, `form-action 'self'`, `frame-ancestors 'none'` (`*` under `/embed/`), and `script-src 'self'`. With `POSTHOG_KEY` set it adds the one origin PostHog's library is loaded from to `script-src`, and `connect-src 'self'` plus the one origin events are sent to. No page has an inline script: the copy button is `static/site.js`, and the analytics bootstrap is `static/pulse.js`, which reads the project key, the two hosts and the signed-in visitor's `user_<id>` from `data-posthog-*` attributes of its own tag in `layout.html`. `Strict-Transport-Security` is sent only when `BASE_URL` is https | Nothing may frame a page but the embed widget; a script that reaches a page any other way does not run, with analytics on or off. A script whose text names the visitor differs per visitor, so no hash can allow it; an attribute is data, and the script that reads it is one fixed file. Styles and images are not restricted (the pages use `style` attributes), and connections only where there is another origin to name. A plain-http instance has no https to pin a browser to |
 | The two PostHog addresses pass through `analytics.Endpoint` before a page or the policy carries them (`Web.browserAnalytics`). A `POSTHOG_HOST` that is not a plain http(s) address switches the browser side off, tag and policy together, and is logged at start | The value is written into a response header and an HTML attribute; a `;` or a quote in it must not become a directive. A page must never ask for what its own policy refuses |
@@ -205,7 +207,6 @@ project's features change (the list is also at `Web.CSP`):
 - The flush on shutdown (`lastFlush` in `cmd/opensi`) starts waiting at the first cron tick, so a process stopped within its first minute still loses what it buffered. It also leans on the framework joining running cron jobs before it closes the database; that is how v1.62.0 behaves, not a documented contract.
 - Drift evaluation supports the OpenAI-compatible, Anthropic and Gemini kinds; Bedrock models are not evaluated.
 - No `component:` field on `official:` yet; a shared status page is narrowed with a `#component=` URL fragment.
-- The weekly digest has subscribers and unsubscribe links but no sender job yet.
 - Rollup rows written before 2026-10-05 for a monitor whose key was refused hold only the calls that got no answer ("0 of N"). They are hidden while the key is still refused. Once it works again they count until they age out (minutes after 1 day, hours after 30, days after 90), unless the rows are deleted by hand.
 - A timeout or connection error from our own host is excused only when 4 or more services fail together (`Engine.blind`) or the monitor's key is refused. A single timeout of one check still counts against that service; on a host with a poor uplink that is most of the "errors" shown.
 - An adaptive burst still calls every model of the service once a minute for `calm_after` after each trigger. With a working key and a check that fails every 25 minutes that is 1,440 calls a day per model against 288; only the cost guard bounds it.
@@ -216,7 +217,8 @@ project's features change (the list is also at `Web.CSP`):
 A service that waits for its first result is still hidden. A service that
 nothing can give a status (we read no status page of its own and we do not
 call it) is not hidden: it has a page that says "coming soon" and is in the
-"Coming soon" group of the directory. Until this change that was true only
+"Coming soon" group of the directory (the group left the directory on
+2026-12-24: see "The end of the Tools page"). Until this change that was true only
 while a website check of the service had a fresh result, so the service left
 the pages when the check was late, and a service with no website check had no
 page at all. Whether a service has a source comes from the catalog and the
@@ -226,7 +228,7 @@ keys (`engine.Service.Sourceless`), never from a result.
 
 It changes one part of the
 2026-10-08 decision above. The page of a provider that is coming soon still
-exists, answers and is in the directory. It now says `noindex` and is in
+exists, answers and can be found by searching the directory. It now says `noindex` and is in
 neither the sitemap nor `/llms.txt`, because it cannot answer "is it down?".
 It returns to both by itself with the first status. To undo: drop `noSource`
 from the two loops of `SitemapPaths` and from `llms.go`, and `NoIndex` from
@@ -271,3 +273,60 @@ measured by us" through an official outage. Decided by the CEO:
 | What the site does is one sentence, counted from the catalog, the keys and the profile; the model schedule is "Planned" while no model is called | The copy claimed model calls that did not run (I18) |
 | /pricing shows no price for Pro and Team until they can be bought; email alerts and the weekly digest say "coming soon"; no card says "No ads" | A price for features that do not exist is a promise the site cannot keep |
 | A coming-soon page is noindex and never in the sitemap, under any of its addresses | Pinned as I19; the behaviour is from 2026-12-13 above |
+
+## Which generated pages a search engine is offered (2026-12-23)
+
+Only a page that holds a fact of its own. A page that differs from its
+neighbours by a name still answers and keeps its links, but says noindex, or
+names the page it repeats as its canonical, and is not in the sitemap.
+`internal/web/index_rules.go` decides it for the pages and the sitemap.
+
+| Page | Offered when |
+|---|---|
+| `/outages/{slug}` | the history holds an incident |
+| `/errors/{slug}` | the page quotes the provider’s own error names (`ownErrors`) |
+| `/is-{slug}-down` | the name is a product of its own (`also:` in the catalog). For any other the canonical is `/status/{slug}`, which answers the same question |
+| `/status/{slug}` | the service was in the catalog of v0.1.9, or its page holds an incident, a check of ours or a quoted source for what it runs on |
+| `/affected-by/{slug}` | three links, and a company’s notice naming it as the cause: a past one the page quotes when nothing is going on, or one in an incident we recorded (I94). It does not turn on the live state |
+| `/uptime/{slug}/{month}` | the month has an uptime figure |
+
+## The time we had no readings (2026-12-24)
+
+A month with hours unread still read "100.00%", as if we had watched all of it.
+
+| Decision | Why |
+|---|---|
+| The gaps of the last day are written to a table, `unread`, once a minute by the flush: one record per service and one for the time nothing at all was read | The rollups cannot give a month afterwards: minute rows are kept 3 days, hourly rows cannot show a stretch under an hour, and raw results are kept `RETENTION_DAYS` (14) |
+| When the record starts, and after a stop of more than 23 hours, boot works the gaps out from the stored minute rows | The history in memory reaches one day back. It is one read at boot, never on a request |
+| Where a page gives a figure for a time that starts before the record, it says from what day the record runs. Nothing is said of earlier gaps, and nothing at all where no gap is recorded | Hourly rows would give only a lower bound, and only for whole hours |
+| A gap starts no earlier than the first reading we can show of the monitors the service has now, and where only an hour or a day is known, at its end | A gap we cannot show is not claimed; an incident's start, or a status page address that has since changed, shows nothing about these monitors |
+| Uptime figures and time in incident are as before | A figure is made of the checks that ran, so time without one is neither up nor down. An incident's time is its own start and end |
+
+Limits: while raw results cannot be written, their minute rows are written
+again with the next flush. A minute row that fails when the raw results did
+not, or that is still unwritten when the process stops, is lost, and a later
+boot that reads the rows can record a gap that was not one. A stretch is measured from the minute of the last
+reading, so it can read a minute long.
+
+## A shorter home page (2026-12-24)
+
+| Decision | Why |
+|---|---|
+| The home page is five blocks: the first screen, "Problems now", "Most watched", one block about alerts, the footer. A provider with a problem is in one list, with its open incident's title and start; what ended in the last 24 hours is one line under it (at most 5 names), and the long-running regional events are another, with a link to their list on `/incidents`. The list shows at most 8 rows (`downMax`) and links to the rest | A service with a problem was shown in five places, and the categories and the "is it down" links twice each |
+| The cards with our own figures, the gateway tabs and "Report" on a card are on `/fastest-llm-api`; the badge snippet is on `/docs/api`; the questions are on `/methodology` and `/about`; "Popular checks" are in the footer; what we noticed first is on `/incidents` | Nothing that was only on the home page is lost |
+| The home page asks for a problem report in one place outside the panel, the hero button. This replaces "in three places" above; "Close" goes to `#board` | The cards of the home page are links only |
+| The alerts block has one filled button. The weekly email is folded under it, and `/#weekly` opens it (`unfold` in `look.js`; browsers without scripts open a folded row for its fragment) | An alert and a weekly email are two things; side by side people took one for the other |
+| The first screen says what the site does, then answers: headline, one line, search, three products, how many have a problem. The words are in one place (`heroHeadline`, `heroLine`, `useWithAI` in `copy.go`) and the number in the line is the services whose status page we have a reading of now. Three links under it name what a visitor can do today | A new visitor could not tell from the old headline, a question about three products, what the site is for |
+| "AI" is used in the texts of `wording.Allowed`, word for word, and nowhere else a visitor reads (the owner, 2026-12-24) | It is the word visitors know |
+| Every open incident is named under "Problems now", or counted with a link to the list: one whose provider shows no problem now or can't be read, a second one of a provider that is down, and one of another product on its page (`stillOpenOf`, at most `stillMax` rows). "None" is not said beside one | A page can turn a part green and keep the incident open |
+| `/fastest-llm-api` answers with the cards alone where there is no ranking, and is then kept out of search | A site that calls only through a gateway has cards and no ranking |
+| What we track is a "service" everywhere a visitor reads, also in the menu ("Services", `/tools`). "Provider" is the company, its own status page or its own API, and what other services run on | One thing had three names: services, providers and tools |
+| The first screen says nothing of long-running regional events. The line under "Problems now" names the services they are of (`LongLine`) | Nobody new knows what a regional event is, or whose |
+| Under "Problems now" stands only where the list is from; the count is on the first screen. How "Most watched" is ordered is not said on the page | Small print nobody needed, and a number said twice |
+
+## The end of the Tools page (2026-12-24)
+
+| Decision | Why |
+|---|---|
+| `/tools` has no "Coming soon" group. A service with no status source is on no list there: a search for it by name, on the server or as the visitor types, says that we have no status source for it yet and links to its page. An exact name of such a service stays on `/tools` with that line; every other exact name still goes to its page | A list of services with nothing to say filled the end of the page; whoever wants one of them searches for it |
+| The suggest box is under the list, in the list's column; "Is it down?" follows it, folded, with a small heading, and the footer follows that. The bar with the search box stops where the list ends | The end of the page was mostly empty, and a bar that stayed would cover the suggest box |

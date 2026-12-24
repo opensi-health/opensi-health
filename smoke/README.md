@@ -4,8 +4,8 @@ A real-browser smoke test of OpenSI Health: headless Chrome, driven from Go,
 against a server this directory builds, isolates and tears down itself.
 
 It is a Go module of its own (`github.com/opensi-health/opensi-health/smoke`), so the browser
-driver never enters the main `go.mod`. `chromedp` v0.19.1 needs Go 1.27; the Go
-toolchain fetches it for this module only.
+driver never enters the main `go.mod`. It builds with the same Go as the main
+module.
 
 ## Run
 
@@ -82,7 +82,7 @@ From `grep` over `web/templates/*.html` for `<a>`, `<form>`, `<button>`,
 
 ### layout.html (header, footer)
 
-- [x] Logo; Status, Tools, Incidents, Drift, Reports, API, Pricing; `aria-current` — `TestHeaderAndFooterNavigation`
+- [x] Logo; Status, Services, Incidents, Drift, Reports, API, Pricing; `aria-current` — `TestHeaderAndFooterNavigation`
 - [x] Sign in; Get alerts (`/#alerts`) — `TestHeaderAndFooterNavigation`
 - [x] Footer: Methodology, API, RSS, Weekly email, About, Contribute, Source on GitHub, Privacy, Terms — `TestHeaderAndFooterNavigation`
 - [x] Footer: Built with GoFr — attributes only, not followed — `TestHeaderAndFooterNavigation`
@@ -118,7 +118,7 @@ From `grep` over `web/templates/*.html` for `<a>`, `<form>`, `<button>`,
 - [x] All Super Intelligence services, Full ranking, All incidents, drift leaderboard, See Pro plans, cards and rows — `TestLinksLeadWhereTheySay`, `TestCheckoutWithBillingUnconfigured`
 - [x] "Report a problem": the hero button, the `#report` panel, the control on a provider card; with HTMX, across the live refresh, without JavaScript, by plain POST, from the keyboard, at 390x844 — `TestHomeReportAProblem`
 - [x] The `#report` panel is closed until the hero button opens it; "Close" (a link to `#status`); a count boxed with its own button — `TestUXReportPanelOpensFromTheHero`
-- [x] "How we measure" beside "Providers right now" — `TestUXStatusLinksToItsMeaning`
+- [x] "What … means" on a status page, "How we measure" on the home page — `TestUXStatusLinksToItsMeaning`
 - [x] A search with a typing slip; a search that finds nothing — `TestUXSearchForgivesAndExplains`
 - [ ] "View incident" in the hero — only rendered while an incident is open; covered as a link when present (`TestEveryLinkOnEveryPageResolves`).
 
@@ -127,6 +127,7 @@ From `grep` over `web/templates/*.html` for `<a>`, `<form>`, `<button>`,
 - [x] Category chips (`hx-get` into `#directory`) — `TestToolsDirectoryFilter`
 - [x] Suggest-a-service form: empty, blank, bad link, valid — `TestSuggestAService`
 - [x] Service cards — `TestToolsDirectoryFilter`
+- [x] A service with no status source: on no list; the filter and `?q=` say so and link its page — `TestToolsDirectoryFilter`
 - [x] `?q=` that matches nothing: the notice, its link to `#suggest`, the suggest form holding the words — `TestUXSearchForgivesAndExplains`
 
 ### isdown.html
@@ -148,7 +149,7 @@ From `grep` over `web/templates/*.html` for `<a>`, `<form>`, `<button>`,
 
 ### incidents.html, incident.html
 
-- [x] Rows, RSS, Be first to know, breadcrumbs, service status — `TestLinksLeadWhereTheySay`
+- [x] Rows, RSS, Get an alert next time, breadcrumbs, service status — `TestLinksLeadWhereTheySay`
 - [x] Share this incident (`data-copy`, `data-done`) — `TestCopyButtons`
 
 ### compare, fastest, drift, report, docs_api, about, privacy, pricing, embed, error

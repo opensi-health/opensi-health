@@ -1,16 +1,14 @@
 {{define "content"}}
 {{$d := .D}}
-<main class="wrap page-main">
-{{template "crumbs" .Crumbs}}
-<section class="flex flex-col gap-3">
-<h1 class="h1">What runs on what</h1>
-<p class="lead max-w-col-lg">Each provider below is one that a service we track says it uses, or names as a cause. Using a provider does not mean a service fails with it.</p>
+<section class="wrap stack">
+{{template "look-crumbs" .Crumbs}}
+<h1>Who uses whom</h1>
+<p class="lead">Each provider below is one that a service we track uses or can use, or names as a cause, by its own word or a supplier’s or partner’s. Using a provider does not mean a service fails with it.</p>
 </section>
-{{template "outage-3d" $d.View}}
-<div id="live" class="contents"{{template "live" .}}>
-<ul class="cols-tiles m-0 grid list-none gap-3 p-0">{{range $d.Providers}}<li><a href="/affected-by/{{.Slug}}" class="tile-sm h-full items-start text-ink no-underline">
-<span class="text-lead font-medium">{{.Name}}</span>{{template "status-pill" .}}<span class="text-sm text-sub">{{.Count}}</span></a></li>{{end}}</ul>
-<a href="/methodology#links" class="link self-start">How links and causes are read →</a>
+<div class="mapwrap">{{template "outage-3d" $d.View}}</div>
+<div id="live" class="wrap stack"{{template "live" .}}>
+<ul class="tiles tight">{{range $d.Providers}}<li><a href="/affected-by/{{.Slug}}" class="tile">
+<b>{{.Name}}</b><span>{{template "look-status-pill" .}}</span><span class="small">{{.Count}}</span></a></li>{{end}}</ul>
+<div><a href="/methodology#links" class="go">How links and causes are read →</a></div>
 </div>
-</main>
 {{end}}

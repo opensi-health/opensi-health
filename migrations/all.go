@@ -28,7 +28,22 @@ func All() map[int64]migration.Migrate {
 		emailLimitsKey:   run(emailLimits...),
 		deliveryIndexKey: run(deliveryIndex...),
 		categoriesKey:    run(categories...),
+		weeklyKey:        {UP: addWeekly},
+		unreadKey:        run(unreadTables...),
 	}
+}
+
+// The stretches in which we had no reading of a service (service_id), or of
+// any (0); see engine.Unread.
+const unreadKey = 20261224120001
+
+var unreadTables = []string{
+	`CREATE TABLE IF NOT EXISTS unread (
+		service_id INT UNSIGNED NOT NULL,
+		from_at    DATETIME(3)  NOT NULL,
+		to_at      DATETIME(3)  NOT NULL,
+		PRIMARY KEY (service_id, from_at)
+	)` + tableOpts,
 }
 
 // sharedPageKey is the migration that sorts the incidents read from
@@ -169,6 +184,42 @@ const categoriesKey = 20261222120002
 
 var categories = []string{
 	`ALTER TABLE services MODIFY category ENUM('llm-api','gateway','inference','coding','app','media','agents','infra') NOT NULL`,
+}
+
+// weeklyKey keeps two things about the weekly email. users.weekly_asked_at is
+// when a signed-in person answered the offer of it, either way, so it is
+// never offered twice. digest_weeks says what became of a week: how many
+// sends failed and were tried again, and why nothing, or not all, went out.
+const weeklyKey = 20261223000001
+
+const weeklyWeeks = `CREATE TABLE IF NOT EXISTS digest_weeks (
+		week     CHAR(8)      NOT NULL,
+		failed   INT UNSIGNED NOT NULL DEFAULT 0,
+		note     VARCHAR(255) NOT NULL DEFAULT '',
+		noted_at DATETIME(3)  NOT NULL,
+		PRIMARY KEY (week)
+	)` + tableOpts
+
+// addWeekly can run again. MySQL commits each table change on its own, so a
+// start cut off before the migration was recorded leaves a part of it done.
+// The table is made only if it is not there, and the column, which MySQL
+// cannot add that way, only if the schema does not list it.
+func addWeekly(d migration.Datasource) error {
+	if _, err := d.SQL.Exec(weeklyWeeks); err != nil {
+		return err
+	}
+
+	var there int
+
+	err := d.SQL.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'weekly_asked_at'`).Scan(&there)
+	if err != nil || there > 0 {
+		return err
+	}
+
+	_, err = d.SQL.Exec(`ALTER TABLE users ADD COLUMN weekly_asked_at DATETIME(3) NULL AFTER last_login_at`)
+
+	return err
 }
 
 // deliveryIndexKey indexes a channel's deliveries, so the latest delivery of

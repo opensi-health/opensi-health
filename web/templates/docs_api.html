@@ -1,35 +1,76 @@
 {{define "content"}}
 {{$f := .D.F}}
-<main class="page-col max-w-col-2xl gap-4 pt-8">
-<h1 class="h1">Data API</h1>
-<p class="lead">Status, metrics, incidents and drift as JSON, under <code class="rounded-md bg-tint px-1.5 py-0.5 font-mono text-body text-accent-dark">/api/v1</code>. The machine-readable description is at <a href="/api/v1/openapi.json" class="no-underline">/api/v1/openapi.json</a>.</p>
-<div class="prose-page flex flex-col gap-3">
-<h2>Authentication</h2>
-<p>Send your key in the <code>X-API-Key</code> header. {{if $.Can "api"}}Create keys in <a href="/app/keys">your account</a>; a key is shown once.{{else}}API keys are coming soon. <a href="/waitlist?feature=api">Join the waitlist</a>.{{end}} <code>GET /status</code>, <code>GET /impact</code> and <code>POST /report/{slug}</code> need no key. Each address may send <code>GET /status</code> and <code>GET /impact</code>, counted together, {{$f.APIPublicMax}} requests every {{$f.APIPublicPer}}{{if .D.Crowd}}, and {{count $f.ReportMax "report" "reports"}} per service every {{$f.ReportWindow}}; a report sent from another site’s page is refused with <code>403</code>{{end}}.</p>
-<pre class="code">curl -H "X-API-Key: opensi_..." {{.Base}}/api/v1/services/{slug}</pre>
-<p>Step by step: <a href="/guides/api-key">use the API with a key</a>. For a coding agent: <a href="/guides/mcp">connect the MCP server</a>.</p>
-<h2>Endpoints</h2>
+<div class="wrap stack lg">
+<div class="stack sm">
+<h1>Data API</h1>
+<p class="lead">Start with two things that need no key: <code>GET /status</code> and an MCP server for coding agents. The rest is below, with what needs an API key apart.</p>
 </div>
-<div class="table-wrap rounded-3xl border border-line bg-surface p-5"><table class="table">
-<thead><tr><th scope="col">Endpoint</th><th scope="col">Access</th><th scope="col">Returns</th></tr></thead>
+<div class="dir">
+<nav class="side" aria-label="On this page"><a href="#status">Status</a><a href="#mcp">MCP server</a><a href="#endpoints">Endpoints with no key</a><a href="#pro">Pro endpoints</a><a href="#uptime">Uptime figures</a><a href="#quotas">Quotas</a><a href="#badges">Badges and widgets</a><a href="#webhooks">Webhook alerts</a></nav>
+<div class="stack">
+<div class="prose">
+<h2 id="status">Get the status of every service we track</h2>
+<pre class="code">{{.D.Curl}}</pre>
+{{if .D.Sample}}<p>A sample answer, as it reads now, cut to one of the {{count .D.SampleOf "service" "services"}} it lists:</p>
+<pre class="code">{{.D.Sample}}</pre>{{end}}
+<ul>
+<li><code>source</code> is what sets the status: <code>measured</code>, <code>official</code>, or <code>none</code>, as for a service that is still “Coming soon” on the site.</li>
+<li><code>measured</code> is our own check: model calls or an API endpoint check. Its status is <code>no-data</code>, with no <code>checked_at</code>, while we have no result, and it is left out for a service we have set up no check of our own for. A check of a public website is not one: it never sets <code>status</code> or an uptime figure, and a service with nothing else has the status <code>no-data</code>.</li>
+<li><code>official</code> is left out where we take no status from an official page.</li>
+<li><code>covers</code> says what the official status page reports on, when that is not exactly the service.</li>
+</ul>
+<p>Each IP address may send <code>GET /status</code> and <code>GET /impact</code>, counted together, {{$f.APIPublicMax}} requests {{$f.APIPublicPer}}.</p>
+
+<h2 id="mcp">Connect the MCP server</h2>
+<p>The address is <code>{{.D.MCPURL}}</code>. It only reads, and takes 60 messages a minute from each IP address. Its tools are <code>list_services</code>, <code>get_status</code>, <code>get_incidents</code> and <code>get_impact</code>.</p>
+{{range .D.Setups}}<h3>{{.Client}}</h3>
+<p>{{.Where}}</p>
+<pre class="code">{{.Snippet}}</pre>
+{{end}}<p>Step by step: <a href="/guides/mcp">connect the MCP server</a>.</p>
+
+<h2 id="endpoints">Endpoints with no key</h2>
+</div>
+<table class="table fold">
+<thead><tr><th scope="col">Endpoint</th><th scope="col">Returns</th></tr></thead>
 <tbody>
-<tr><td class="font-mono text-meta">GET /status</td><td>Public, rate-limited</td><td>Every service: headline status and the signals we have for it. <code>measured</code> is our own check: model calls or an API endpoint check. A check of a public website is not one: it never sets <code>status</code> or an uptime figure, and a service with nothing else has the status <code>no-data</code></td></tr>
-<tr><td class="font-mono text-meta">GET /impact, GET /impact/{slug}</td><td>Public, rate-limited</td><td>Who uses whom: each link with its source and quote, and its claim (<code>vendor_named_it</code>, <code>both_in_trouble</code> or <code>uses</code>)</td></tr>
-<tr><td class="font-mono text-meta">GET /services/{slug}</td><td>API key</td><td>One service with its models, uptime, open incident, and what it uses and is used by</td></tr>
-<tr><td class="font-mono text-meta">GET /monitors/{id}/metrics?from&amp;to&amp;grain=1m|1h|1d</td><td>API key</td><td>Rollups. A <code>from</code> older than your plan’s history window is moved up to it</td></tr>
-<tr><td class="font-mono text-meta">GET /incidents?service&amp;from&amp;to</td><td>API key</td><td>Incidents with lead time</td></tr>
-<tr><td class="font-mono text-meta">GET /drift/{monitor_id}</td><td>API key</td><td>Drift score and trend of one model</td></tr>
-<tr><td class="font-mono text-meta">POST /report/{slug}</td><td>Public, per-IP limit</td><td>Counts one problem report</td></tr>
-</tbody></table></div>
-<div class="prose-page flex flex-col gap-3">
-<h2>Quotas</h2>
-<ul>{{range .D.AllPlans}}{{if .Quota}}<li><strong>{{.Name}}:</strong> {{.Quota}}</li>{{end}}{{end}}</ul>
-<p>A request over quota answers <code>429</code>. Minute figures are kept for a shorter time than hourly and daily ones, whatever the plan. Times are RFC 3339 in UTC. Errors use the shape <code>{"error":{"message":"…"}}</code>.</p>
-<h2>Badges and widgets</h2>
-<p>No key needed: <code>/badge/{slug}.svg</code> for a README, <code>/embed/{slug}</code> for an iframe, <a href="/rss/incidents.xml">/rss/incidents.xml</a> for a feed of every incident, and <code>/rss/{slug}.xml</code> for one provider's. The badge is an image only: the snippet on each status page wraps it in a link back to that page.</p>
-<h2 id="webhooks">Webhook alerts</h2>
-<p>An alert sent to a webhook is a JSON <code>POST</code> signed with the secret you gave: <code>X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>, where the timestamp is the <code>X-OpenSI-Timestamp</code> header and the HMAC is SHA-256 in hex. Compare the two in constant time, and refuse a timestamp more than a few minutes old.</p>
+<tr><td><span class="mono">GET /status</span></td><td class="wide" data-l="Returns">Every service we track: headline status and the signals we have for it</td></tr>
+<tr><td><span class="mono">GET /impact, GET /impact/{slug}</span></td><td class="wide" data-l="Returns">Who uses whom: each link with its source and quote, and its claim (<code>vendor_named_it</code> or <code>uses</code>). A <code>uses</code> link says nothing of the service’s own status or incidents. <code>can_use_only</code> marks a source that shows only that the service can use it; <code>note</code> is our own sentence beside a quote</td></tr>
+<tr><td><span class="mono">POST /report/{slug}</span></td><td class="wide" data-l="Returns">Counts one problem report</td></tr>
+</tbody></table>
+<div class="prose">
+<p>All paths are under <code>/api/v1</code>, and <code>{slug}</code> is the end of a service’s address, such as <code>openai</code> in <code>/status/openai</code>. The machine-readable description is at <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>.{{if .D.Crowd}} Each IP address may send {{count $f.ReportMax "report" "reports"}} per service every {{$f.ReportWindow}}; one sent from another site’s page is refused with <code>403</code>.{{end}}</p>
+
+<h2 id="pro">Pro endpoints{{if not ($.Can "api")}}: not open yet{{end}}</h2>
+<p>{{if $.Can "api"}}These need an API key, which is part of the Pro plan and higher. Create keys in <a href="/app/keys">your account</a>; a key is shown once. Step by step: <a href="/guides/api-key">use the API with a key</a>. Send it in the <code>X-API-Key</code> header.{{else}}These will come with Pro. API keys are coming soon. <a href="/waitlist?feature=api">Join the waitlist</a>. Until then, see <a href="/guides/api-key">how to use the API without a key</a>.{{end}}</p>
+{{if $.Can "api"}}<pre class="code">curl -H "X-API-Key: opensi_..." {{.Base}}/api/v1/services/{slug}</pre>{{end}}
+</div>
+<table class="table fold">
+<thead><tr><th scope="col">Endpoint</th><th scope="col">Returns</th></tr></thead>
+<tbody>
+<tr><td><span class="mono">GET /services/{slug}</span></td><td class="wide" data-l="Returns">One service with its models, uptime, recent incidents, and what it uses and is used by, with <code>can_use_only</code> where the source shows only that it can</td></tr>
+<tr><td><span class="mono">GET /monitors/{id}/metrics?from&amp;to&amp;grain=1m|1h|1d</span></td><td class="wide" data-l="Returns">Calls, successes and response times of one model, per minute, hour or day. A <code>from</code> older than your plan’s history window is moved up to it; a range that ends before it answers <code>403</code></td></tr>
+<tr><td><span class="mono">GET /incidents?service&amp;from&amp;to</span></td><td class="wide" data-l="Returns">Incidents, newest first, with how long before the official status page we saw each one, where we did. The history window applies here too</td></tr>
+<tr><td><span class="mono">GET /drift/{monitor_id}</span></td><td class="wide" data-l="Returns">How well one model answers a fixed set of tasks, as a score, and how the score has changed</td></tr>
+</tbody></table>
+<div class="prose">
+<p>For <code>{id}</code> and <code>{monitor_id}</code> use the <code>monitor_id</code> of a model in <code>GET /services/{slug}</code>.{{if not .D.Calls}} We call no models yet, so metrics and drift have no data today.{{end}}</p>
+<h2 id="uptime">Uptime figures</h2>
+<p><code>uptime_24h</code> and <code>uptime_90d</code> are left out when fewer than 100 checks of ours ran in their window. <code>uptime_90d</code> covers the days we have checks for, up to 90, and <code>uptime_90d_days</code> says how many. Where <code>uptime_basis</code> is <code>endpoint_answered</code>, the figure is not uptime: it is the share of checks in which the API server answered, and <code>endpoint_answered_24h</code> and <code>endpoint_answered_90d</code> give it under its own name.</p>
+<h2 id="quotas">Quotas</h2>
+{{if $.Can "api"}}<ul>{{range .D.AllPlans}}{{if .Quota}}<li><strong>{{.Name}}:</strong> {{.Quota}}</li>{{end}}{{end}}</ul>
+{{else}}<p>The monthly quota and the history window of a key will be shown here when keys open.</p>
+{{end}}<p>A request over quota answers <code>429</code>. Minute figures are kept for a shorter time than hourly and daily ones, whatever the plan. Times are RFC 3339 in UTC. Errors use the shape <code>{"error":{"message":"…"}}</code>.</p>
+<h2 id="badges">Badges and widgets</h2>
+<p>No key needed: <code>/badge/{slug}.svg</code> for a README, <code>/embed/{slug}</code> for an iframe, <a href="/rss/incidents.xml">/rss/incidents.xml</a> for a feed of the newest incidents, without long-running regional events, and <code>/rss/{slug}.xml</code> for one service’s. The badge is an image only: the snippet on each status page wraps it in a link back to that page.</p>
+{{with .D.Badge}}<div id="badge-snippet" class="stack sm"><p>For example, {{.Def.Name}}, so your users can see its status:</p>
+{{template "look-badge" .}}
+<div class="snip"><div class="code">[![Super Intelligence status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})</div>
+<button type="button" data-copy="[![Super Intelligence status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})" data-event="badge_snippet_copied" class="btn2">Copy snippet</button></div></div>
+{{end}}<h2 id="webhooks">Webhook alerts</h2>
+<p>{{if not ($.Can "alerts")}}Alerts are coming soon. {{end}}An alert sent to a webhook is a JSON <code>POST</code> signed with the secret you gave: <code>X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>, where the timestamp is the <code>X-OpenSI-Timestamp</code> header and the HMAC is SHA-256 in hex. Compare the two in constant time, and refuse a timestamp more than five minutes old. An incident’s <code>id</code> is text in a webhook and a number in the API.</p>
 <p>A Google Chat incoming webhook (an <code>https://chat.googleapis.com/v1/spaces/…</code> URL) is sent what Chat reads instead: <code>{"text": "…"}</code>, unsigned, with no signing secret to keep.</p>
 </div>
-</main>
+</div>
+</div>
+</div>
 {{end}}

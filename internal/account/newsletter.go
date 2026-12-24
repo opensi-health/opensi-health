@@ -15,9 +15,14 @@ type NewsletterRepo interface {
 	NewsletterByEmail(ctx context.Context, email string) (store.NewsletterSub, bool, error)
 	InsertNewsletter(ctx context.Context, email, tokenHash string, now time.Time) error
 	ResetNewsletter(ctx context.Context, email, tokenHash string) error
+	NewsletterByToken(ctx context.Context, tokenHash string) (store.NewsletterSub, bool, error)
 	ConfirmNewsletter(ctx context.Context, tokenHash string, now time.Time) (bool, error)
 	UnsubscribeNewsletter(ctx context.Context, tokenHash string, now time.Time) (bool, error)
 	NewsletterRecipients(ctx context.Context) ([]string, error)
+	JoinNewsletter(ctx context.Context, email, tokenHash string, now time.Time) error
+	LeaveNewsletter(ctx context.Context, email string, now time.Time) error
+	WeeklyAsked(ctx context.Context, userID uint64) (bool, error)
+	MarkWeeklyAsked(ctx context.Context, userID uint64, now time.Time) error
 }
 
 // Newsletter is the weekly digest signup, with double opt-in.
@@ -107,6 +112,15 @@ func (n *Newsletter) invite(ctx context.Context, email string) error {
 	return n.mail.Send(ctx, newsletterConfirmMail(email, n.baseURL+"/newsletter/confirm?token="+token))
 }
 
+// Linked is the subscriber a link's token stands for. It changes nothing.
+func (n *Newsletter) Linked(ctx context.Context, token string) (store.NewsletterSub, bool, error) {
+	if token == "" {
+		return store.NewsletterSub{}, false, nil
+	}
+
+	return n.repo.NewsletterByToken(ctx, HashToken(token))
+}
+
 // Confirm completes the double opt-in.
 func (n *Newsletter) Confirm(ctx context.Context, token string) (bool, error) {
 	if token == "" {
@@ -114,6 +128,57 @@ func (n *Newsletter) Confirm(ctx context.Context, token string) (bool, error) {
 	}
 
 	return n.repo.ConfirmNewsletter(ctx, HashToken(token), n.now())
+}
+
+// weeklyView is the weekly email as a signed-in person sees it.
+type weeklyView struct {
+	On    bool
+	Offer bool // they have not been asked, and have never been on the list
+}
+
+// For is the weekly email of a signed-in person.
+func (n *Newsletter) For(ctx context.Context, s *Session) (weeklyView, error) {
+	email, ok := NormalizeEmail(s.Email)
+	if !ok {
+		return weeklyView{}, nil
+	}
+
+	sub, listed, err := n.repo.NewsletterByEmail(ctx, email)
+	if err != nil {
+		return weeklyView{}, err
+	}
+
+	if listed {
+		return weeklyView{On: sub.Confirmed && !sub.Unsubscribed}, nil
+	}
+
+	asked, err := n.repo.WeeklyAsked(ctx, s.UserID)
+
+	return weeklyView{Offer: err == nil && !asked}, err
+}
+
+// Set turns the weekly email on or off for a signed-in person, on their own
+// word. No confirmation mail is sent: every way to sign in proves the address
+// (a link mailed to it, or Google's word that it is verified). It is the row
+// the form on the home page and the unsubscribe link change.
+func (n *Newsletter) Set(ctx context.Context, s *Session, on bool) error {
+	email, ok := NormalizeEmail(s.Email)
+	if !ok {
+		return ErrBadEmail
+	}
+
+	var err error
+	if on {
+		err = n.repo.JoinNewsletter(ctx, email, HashToken(n.token(email)), n.now())
+	} else {
+		err = n.repo.LeaveNewsletter(ctx, email, n.now())
+	}
+
+	if err != nil {
+		return err
+	}
+
+	return n.repo.MarkWeeklyAsked(ctx, s.UserID, n.now())
 }
 
 // Unsubscribe stops the digest for the holder of a token.

@@ -25,13 +25,71 @@ const (
 	DaySlots    = 90
 )
 
+// cell is a Bucket without its speed figures: 12 bytes in place of 56.
+type cell struct{ at, n, ok uint32 }
+
+// figures are the percentiles of a bucket: P50, P95, T50, T95 and T99.
+type figures [5]uint32
+
+// denseFrom says when the percentiles get an array of their own: once more
+// than one slot in this many has any.
+const denseFrom = 8
+
 type series struct {
 	grain time.Duration
-	slots []Bucket
+	slots []cell
+	// Percentiles are held only where there are any. A model that is called
+	// has them in nearly every slot, and gets the array speed. A status page
+	// has them only where a fetch of it failed, and few holds those. With
+	// neither, the monitor takes 12 bytes a slot.
+	speed []figures
+	few   map[int]figures
 }
 
 func newSeries(grain time.Duration, n int) *series {
-	return &series{grain: grain, slots: make([]Bucket, n)}
+	return &series{grain: grain, slots: make([]cell, n)}
+}
+
+func (s *series) at(i int) Bucket {
+	c := s.slots[i]
+	if c.at == 0 {
+		return Bucket{}
+	}
+
+	v := s.few[i]
+	if s.speed != nil {
+		v = s.speed[i]
+	}
+
+	return Bucket{At: time.Unix(int64(c.at), 0).UTC(), N: c.n, OK: c.ok, P50: v[0], P95: v[1], T50: v[2], T95: v[3], T99: v[4]}
+}
+
+func (s *series) put(i int, b Bucket) {
+	s.slots[i] = cell{uint32(b.At.Unix()), b.N, b.OK}
+
+	v := figures{b.P50, b.P95, b.T50, b.T95, b.T99}
+
+	switch {
+	case s.speed != nil:
+		s.speed[i] = v
+	case v == figures{}:
+		delete(s.few, i)
+	default:
+		if s.few == nil {
+			s.few = map[int]figures{}
+		}
+
+		s.few[i] = v
+
+		if len(s.few) > len(s.slots)/denseFrom {
+			s.speed = make([]figures, len(s.slots))
+			for j, f := range s.few {
+				s.speed[j] = f
+			}
+
+			s.few = nil
+		}
+	}
 }
 
 func (s *series) index(t time.Time) (int, time.Time) {
@@ -43,8 +101,8 @@ func (s *series) index(t time.Time) (int, time.Time) {
 
 func (s *series) get(t time.Time) (Bucket, bool) {
 	i, b := s.index(t)
-	if s.slots[i].At.Equal(b) {
-		return s.slots[i], true
+	if s.slots[i].at != 0 && int64(s.slots[i].at) == b.Unix() {
+		return s.at(i), true
 	}
 
 	return Bucket{}, false
@@ -53,7 +111,7 @@ func (s *series) get(t time.Time) (Bucket, bool) {
 func (s *series) set(b Bucket) {
 	i, at := s.index(b.At)
 	b.At = at
-	s.slots[i] = b
+	s.put(i, b)
 }
 
 // rebuild recomputes one coarse bucket from the finer buckets it contains.
@@ -79,7 +137,7 @@ func (s *series) rebuild(at time.Time, fine *series) {
 	out.T50 = quantileBy(in, 0.50, func(b Bucket) uint32 { return b.T50 }, all)
 	out.T95 = quantileBy(in, 0.95, func(b Bucket) uint32 { return b.T95 }, all)
 	out.T99 = quantileBy(in, 0.99, func(b Bucket) uint32 { return b.T99 }, all)
-	s.slots[i] = out
+	s.put(i, out)
 }
 
 func wavg(a, na, b, nb uint32) uint32 {
@@ -266,7 +324,8 @@ func (h *History) Earliest(monitor uint32, counts func(Bucket) bool) (from, to t
 	for _, s := range []*series{mh.day, mh.hour, mh.minute} {
 		var first time.Time
 
-		for _, b := range s.slots {
+		for i := range s.slots {
+			b := s.at(i)
 			if b.N > 0 && counts(b) && (first.IsZero() || b.At.Before(first)) {
 				first = b.At
 			}
@@ -297,6 +356,51 @@ func Ratio(bs []Bucket) (ratio float64, ok bool) {
 
 	return float64(good) / float64(n), true
 }
+
+// MinFigureCalls is the fewest calls of ours a window must hold before any
+// page, the API, a badge image, a report or the MCP server shows an uptime
+// figure for it, and before an answer may say a service "is working".
+const MinFigureCalls = 100
+
+// calls is how many judged calls the buckets hold.
+func calls(bs []Bucket) int {
+	n := 0
+	for _, b := range bs {
+		n += int(b.N)
+	}
+
+	return n
+}
+
+// TooFewCalls reports whether the measured days hold fewer calls, together,
+// than a figure needs (MinFigureCalls).
+func TooFewCalls(days []Day) bool {
+	n, few := 0, false
+
+	for _, d := range days {
+		if d.Measured {
+			n, few = n+d.Checks, few || d.Few
+		}
+	}
+
+	// With no day short of the minimum, the sum cannot be either.
+	return few && n < MinFigureCalls
+}
+
+// FigureStrip is the days from the first one with a figure of ours
+// (Day.Measured) to today: the days a long-run figure covers (I33, I40).
+func FigureStrip(days []Day) []Day {
+	for i, d := range days {
+		if d.Measured {
+			return days[i:]
+		}
+	}
+
+	return nil
+}
+
+// FigureDays is the number of days a long-run figure covers.
+func FigureDays(days []Day) int { return len(FigureStrip(days)) }
 
 // MinSpeedCalls is how many answered calls a window needs before any page
 // shows a speed figure for it. Below it every page says there is not enough
@@ -388,7 +492,8 @@ func (h *History) Each(grain string, fn func(monitor uint32, b Bucket)) {
 			s = mh.hour
 		}
 
-		for _, b := range s.slots {
+		for i := range s.slots {
+			b := s.at(i)
 			if b.N > 0 {
 				fn(id, b)
 			}
@@ -459,7 +564,8 @@ func (h *History) Reconcile(now time.Time) {
 	for _, mh := range h.m {
 		hours, days := map[int64]time.Time{}, map[int64]time.Time{}
 
-		for _, b := range mh.minute.slots {
+		for i := range mh.minute.slots {
+			b := mh.minute.at(i)
 			if b.N == 0 || b.At.Before(oldest) {
 				continue
 			}

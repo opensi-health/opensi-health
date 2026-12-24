@@ -206,6 +206,9 @@ func TestFormats(t *testing.T) {
 			got.Official.IncidentStarted = tc.want.IncidentStarted
 			// The page's words are tested in said_test.go.
 			got.Official.Said, got.Official.ClosedSaid = "", ""
+			// So are its lists of incidents, in notices_test.go.
+			got.Official.Listed, got.Official.Notices, got.Official.OtherNotices = false, "", ""
+			got.Official.Ended, got.Official.Headline = "", ""
 
 			if *got.Official != tc.want {
 				t.Errorf("state =\n %+v\nwant\n %+v", *got.Official, tc.want)

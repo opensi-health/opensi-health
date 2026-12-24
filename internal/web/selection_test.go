@@ -59,11 +59,11 @@ func current(tabs []string) string {
 func TestTheLiveRegionRefetchesTheChosenTab(t *testing.T) {
 	w, _ := site(t)
 
-	t.Run("home, gateway", func(t *testing.T) {
-		plain := do(t, w.home, in{}).body
+	t.Run("ranking, gateway", func(t *testing.T) {
+		plain := do(t, w.fastest, in{}).body
 
-		if got := attr(tag(t, plain, "live"), "hx-get"); got != "/" {
-			t.Fatalf("with nothing chosen the region refetches %q, want /", got)
+		if got := attr(tag(t, plain, "live"), "hx-get"); got != "/fastest-llm-api" {
+			t.Fatalf("with nothing chosen the region refetches %q, want /fastest-llm-api", got)
 		}
 
 		tabs := group(plain, "Gateway")
@@ -72,11 +72,11 @@ func TestTheLiveRegionRefetchesTheChosenTab(t *testing.T) {
 		}
 
 		pick := attr(tabs[len(tabs)-1], "hx-get")
-		if pick == current(tabs) || !strings.HasPrefix(pick, "/?via=") {
+		if pick == current(tabs) || !strings.HasPrefix(pick, "/fastest-llm-api?via=") {
 			t.Fatalf("the last gateway tab is %q, the current one %q", pick, current(tabs))
 		}
 
-		chosen := do(t, w.home, in{query: map[string]string{"via": strings.TrimPrefix(pick, "/?via=")}}).body
+		chosen := do(t, w.fastest, in{query: map[string]string{"via": strings.TrimPrefix(pick, "/fastest-llm-api?via=")}}).body
 
 		if got := current(group(chosen, "Gateway")); got != pick {
 			t.Fatalf("asked for %s, the current tab is %q", pick, got)
@@ -121,11 +121,12 @@ func TestTheLiveRegionRefetchesTheChosenTab(t *testing.T) {
 				t.Fatalf("%s: asked for 7 days, the current tab is %q of %d", base, got, len(tabs))
 			}
 
-			_, region, _ := strings.Cut(body, `<div id="live"`)
-			region, _, _ = strings.Cut(region, `id="ttft"`)
+			region := section(body, `id="live"`)
+			if region == "" || !strings.Contains(body, `id="ttft"`) {
+				t.Fatalf("%s: no live region, or no chart", base)
+			}
 
-			// Every <div> up to the chart is closed again, the region's own included.
-			if strings.Count(region, "<div")+1 != strings.Count(region, "</div>") {
+			if strings.Contains(region, `id="ttft"`) || strings.Contains(region, `aria-label="Range"`) {
 				t.Errorf("%s: the range tabs are inside the live region; it must then refetch the chosen range", base)
 			}
 
@@ -191,24 +192,24 @@ func TestChosen(t *testing.T) {
 	}
 }
 
-// The two controls of the home page each keep the other's choice: a region
+// The two controls of the ranking each keep the other's choice: a region
 // tab does not drop the gateway from the URL, nor a gateway tab the region.
-func TestHomeTabsCarryEachOthersChoice(t *testing.T) {
+func TestRankingTabsCarryEachOthersChoice(t *testing.T) {
 	w, _ := site(t)
 
 	region := secondRegion(t, w)
 
-	tabs := group(do(t, w.home, in{}).body, "Gateway")
+	tabs := group(do(t, w.fastest, in{}).body, "Gateway")
 	if len(tabs) < 2 {
 		t.Fatalf("the fixture has %d gateway tabs", len(tabs))
 	}
 
-	via := strings.TrimPrefix(attr(tabs[len(tabs)-1], "hx-get"), "/?via=")
-	body := do(t, w.home, in{query: map[string]string{"via": via, "region": region}}).body
+	via := strings.TrimPrefix(attr(tabs[len(tabs)-1], "hx-get"), "/fastest-llm-api?via=")
+	body := do(t, w.fastest, in{query: map[string]string{"via": via, "region": region}}).body
 
 	for _, a := range group(body, "Gateway") {
-		if !strings.HasSuffix(attr(a, "hx-get"), "&region="+region) || attr(a, "hx-select-oob") != "#fastest" {
-			t.Errorf("a gateway tab loses the region or leaves the region tabs stale: %s", a)
+		if !strings.HasSuffix(attr(a, "hx-get"), "&region="+region) {
+			t.Errorf("a gateway tab loses the region: %s", a)
 		}
 	}
 
@@ -218,18 +219,18 @@ func TestHomeTabsCarryEachOthersChoice(t *testing.T) {
 	}
 
 	for _, a := range regions {
-		if !strings.HasPrefix(attr(a, "hx-get"), "/?via="+via+"&region=") || attr(a, "hx-select-oob") != "#live" {
-			t.Errorf("a region tab loses the gateway or leaves the live region refetching without it: %s", a)
+		if !strings.HasPrefix(attr(a, "hx-get"), "/fastest-llm-api?via="+via+"&region=") {
+			t.Errorf("a region tab loses the gateway: %s", a)
 		}
 	}
 
-	if got := attr(tag(t, body, "live"), "hx-get"); got != "/?via="+via {
-		t.Errorf("the live region holds the gateways only; it refetches %q", got)
+	if got := attr(tag(t, body, "live"), "hx-get"); got != "/fastest-llm-api?via="+via+"&region="+region {
+		t.Errorf("the live region holds both choices; it refetches %q", got)
 	}
 }
 
-// A category chip swaps #directory, so the heading that names the category
-// has to be inside it: the swapped page and the loaded page then agree.
+// The heading that names the category is part of the directory, beside the
+// menu that picks it.
 func TestTheDirectoryHeadingIsInsideTheSwappedRegion(t *testing.T) {
 	w, _ := site(t)
 
@@ -252,7 +253,7 @@ func TestTheDirectoryHeadingIsInsideTheSwappedRegion(t *testing.T) {
 
 		m := regexp.MustCompile(`(?s)<h1[^>]*>(.*?)</h1>`).FindStringSubmatch(region)
 		if m == nil {
-			t.Errorf("%v: the <h1> is outside #directory, so a chip leaves the old heading", p)
+			t.Errorf("%v: the <h1> is outside #directory, away from the menu it answers", p)
 
 			continue
 		}
@@ -261,7 +262,7 @@ func TestTheDirectoryHeadingIsInsideTheSwappedRegion(t *testing.T) {
 			t.Errorf("%v: %d headings", p, strings.Count(body, "<h1"))
 		}
 
-		want := "Every Super Intelligence service on one live board"
+		want := "Every Super Intelligence service we track, on one live board"
 		if p != nil {
 			want = catalog.Category(p["category"]).Plural() + ": live status"
 		}

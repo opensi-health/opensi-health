@@ -23,12 +23,17 @@ func jsonBody(schema obj) obj {
 
 func op(summary string, keyed bool, params []obj, ok obj) obj {
 	o := obj{
-		"summary": summary, "parameters": params,
+		"summary": summary,
 		"responses": obj{
 			"200": mergeDesc(ok, "OK"),
 			"400": obj{"description": "Bad request"}, "404": obj{"description": "Not found"},
 			"429": obj{"description": "Rate limit or monthly quota exceeded"},
 		},
+	}
+
+	// Left out when there are none: OpenAPI wants a list here, never null.
+	if len(params) > 0 {
+		o["parameters"] = params
 	}
 
 	if keyed {
@@ -66,6 +71,28 @@ func (a *API) Spec() obj {
 		"status": status, "detail": obj{"type": "string"}, "checked_at": obj{"type": "string", "format": "date-time"},
 	}}
 
+	when := func(desc string) obj { return obj{"type": "string", "format": "date-time", "description": desc} }
+	count := func(desc string) obj { return obj{"type": "integer", "description": desc} }
+	score := func(desc string) obj { return obj{"type": "number", "description": desc} }
+
+	// The answers of the three operations that have no schema of their own.
+	metrics := obj{"type": "object", "properties": obj{
+		"monitor_id": obj{"type": "integer"}, "service": obj{"type": "string"}, "model": obj{"type": "string"}, "mode": obj{"type": "string"},
+		"grain": obj{"type": "string"}, "from": when("The start used"), "to": when("The end used"),
+		"points": obj{"type": "array", "items": obj{"type": "object", "properties": obj{
+			"bucket": when("Start of the minute, hour or day"), "n": count("Calls"), "ok": count("Calls that succeeded"),
+			"ttft_p50_ms": count("Median time to first token. Left out when there is none."), "ttft_p95_ms": count("95th percentile of the time to first token. Left out when there is none."),
+			"total_p50_ms": count("Median time of a whole call"), "total_p95_ms": count("95th percentile of the time of a whole call"),
+			"total_p99_ms": count("99th percentile of the time of a whole call"),
+		}}},
+	}}
+	drift := obj{"type": "object", "properties": obj{
+		"monitor_id": obj{"type": "integer"}, "model": obj{"type": "string"}, "score": score("The newest score, 0 to 100"),
+		"average_14d": score("The average of 14 days"), "delta": score("score minus average_14d"),
+		"trend":       obj{"type": "array", "items": obj{"type": "number"}, "description": "Daily scores, oldest first"},
+		"last_run_at": when("When the newest score was made"),
+	}}
+
 	return obj{
 		"openapi": "3.0.3",
 		"info": obj{
@@ -80,11 +107,14 @@ func (a *API) Spec() obj {
 				"Service": obj{"type": "object", "properties": obj{
 					"slug": obj{"type": "string"}, "name": obj{"type": "string"},
 					"category": obj{"type": "string", "enum": categories()}, "status": ref("Status"),
-					"source":   obj{"type": "string", "enum": []string{"measured", "official", "none"}},
+					"source": obj{"type": "string", "enum": []string{"measured", "official", "none"},
+						"description": "What sets the status. measured: a check of ours, model calls or an API endpoint check. official: the official status page. none: nothing does, as for a service that is still coming soon."},
+					"covers":   obj{"type": "string", "description": "What the official status page reports on, when that is not exactly the service."},
 					"measured": ref("Signal"), "official": ref("Signal"),
 					"user_reports":          obj{"type": "object", "properties": obj{"last_hour": obj{"type": "integer"}, "spike": obj{"type": "boolean"}}},
-					"uptime_24h":            obj{"type": "number", "description": "Share of our checks that succeeded. With uptime_basis endpoint_answered it is not uptime; read endpoint_answered_24h, as this field will stop carrying it in a later release."},
-					"uptime_90d":            obj{"type": "number", "description": "As uptime_24h, over 90 days."},
+					"uptime_24h":            obj{"type": "number", "description": "Share of our checks that succeeded. Left out when fewer than 100 checks ran in the window. With uptime_basis endpoint_answered it is not uptime; read endpoint_answered_24h, as this field will stop carrying it in a later release."},
+					"uptime_90d":            obj{"type": "number", "description": "As uptime_24h, over the days we have checks for, up to 90: uptime_90d_days says how many."},
+					"uptime_90d_days":       obj{"type": "integer", "description": "Days uptime_90d and endpoint_answered_90d cover. Below 90 while our history is younger."},
 					"uptime_basis":          obj{"type": "string", "enum": []string{"model_calls", "endpoint_answered"}, "description": "What the uptime figures were measured with. endpoint_answered: only that the API server answers; no model ran."},
 					"endpoint_answered_24h": obj{"type": "number", "description": "Share of checks in which the API server answered. No model ran."},
 					"endpoint_answered_90d": obj{"type": "number"},
@@ -93,12 +123,14 @@ func (a *API) Spec() obj {
 					"models":             obj{"type": "array", "items": ref("Model")},
 					"recent_incidents":   obj{"type": "array", "items": ref("Incident")},
 					"long_running_event": ref("Incident"),
-					"uses":               obj{"type": "array", "items": ref("Use"), "description": "What the service uses, on /services/{slug}."},
-					"used_by":            obj{"type": "array", "items": ref("Use"), "description": "The services that use it, on /services/{slug}."},
+					"long_running_events": obj{"type": "array", "items": ref("Incident"),
+						"description": "The open long-running regional events we follow (at most 20 at once), when there is more than one; long_running_event is then the one that began first."},
+					"uses":    obj{"type": "array", "items": ref("Use"), "description": "What the service uses or can use, on /services/{slug}."},
+					"used_by": obj{"type": "array", "items": ref("Use"), "description": "The services that use it or can use it, on /services/{slug}."},
 				}},
-				"Use": obj{"type": "object", "properties": obj{"slug": obj{"type": "string"}, "claim": ref("Claim")}},
-				"Claim": obj{"type": "string", "enum": []string{string(engine.ClaimNamed), string(engine.ClaimBoth), string(engine.ClaimUses)},
-					"description": "vendor_named_it: the service's status page names the provider as the cause. both_in_trouble: both have an open incident, and nothing more is claimed. uses: it uses the provider."},
+				"Use": obj{"type": "object", "properties": obj{"slug": obj{"type": "string"}, "claim": ref("Claim"), "can_use_only": canUseOnly()}},
+				"Claim": obj{"type": "string", "enum": []string{string(engine.ClaimNamed), string(engine.ClaimUses)},
+					"description": "vendor_named_it: the service's status page names the provider as the cause. uses: it uses the provider; nothing is said of its own status or incidents."},
 				"Impact": obj{"type": "object", "properties": obj{
 					"slug": obj{"type": "string"}, "name": obj{"type": "string"}, "status": ref("Status"), "status_known": obj{"type": "boolean"},
 					"links": obj{"type": "array", "items": ref("Link")},
@@ -107,17 +139,22 @@ func (a *API) Spec() obj {
 					"service": obj{"type": "string"}, "claim": ref("Claim"), "strength": obj{"type": "string", "enum": []string{"whole", "part", "one-of-several"}},
 					"part": obj{"type": "string"}, "region": obj{"type": "string"}, "seen_in": obj{"type": "string"},
 					"source": obj{"type": "string"}, "quote": obj{"type": "string", "description": "The words of the source."},
+					"can_use_only": canUseOnly(), "note": obj{"type": "string", "description": "Our own sentence beside the quote."},
 					"said_by": obj{"type": "string", "enum": []string{"service", "upstream", "partner"}}, "checked": obj{"type": "string", "format": "date"},
-					"incident_id": obj{"type": "integer"}, "incident_started_at": obj{"type": "string", "format": "date-time"},
-					"upstream_incident_started_at": obj{"type": "string", "format": "date-time"}, "same_incident": obj{"type": "boolean"},
-					"vendor_statement": obj{"type": "object", "description": "A sentence of the service's status page that names the provider.", "properties": obj{
+					"incident_id":                  obj{"type": "integer", "description": "Only on a vendor_named_it link."},
+					"incident_started_at":          obj{"type": "string", "format": "date-time", "description": "Only on a vendor_named_it link."},
+					"upstream_incident_started_at": obj{"type": "string", "format": "date-time", "description": "Only on a vendor_named_it link."},
+					"same_incident":                obj{"type": "boolean", "description": "Both read one status page and give one incident on it the same title."},
+					"vendor_statement": obj{"type": "object", "description": "The sentence of the service's status page that names the provider as the cause.", "properties": obj{
 						"text": obj{"type": "string"}, "url": obj{"type": "string"}, "at": obj{"type": "string", "format": "date-time"}, "names_cause": obj{"type": "boolean"},
 					}},
 				}},
 				"Model": obj{"type": "object", "properties": obj{
 					"monitor_id": obj{"type": "integer"}, "name": obj{"type": "string"}, "model": obj{"type": "string"},
-					"tier": obj{"type": "string"}, "via": obj{"type": "string"}, "status": obj{"type": "string"},
-					"every_seconds": obj{"type": "integer"}, "uptime_24h": obj{"type": "number"},
+					"tier": obj{"type": "string"}, "via": obj{"type": "string"},
+					"status": obj{"type": "string", "enum": []string{"operational", "degraded", "partial-outage", "major-outage", "no-data", "not-monitored"},
+						"description": "not-monitored: we hold no key to call it with."},
+					"every_seconds": obj{"type": "integer"}, "uptime_24h": obj{"type": "number", "description": "Left out when fewer than 100 calls ran in the last 24 hours."},
 					"p95_ttft_ms": obj{"type": "integer"}, "drift_score": obj{"type": "number"},
 				}},
 				"Incident": obj{"type": "object", "properties": obj{
@@ -131,6 +168,7 @@ func (a *API) Spec() obj {
 					"official_started_at": obj{"type": "string", "format": "date-time"},
 					"lead_seconds":        obj{"type": "integer", "description": "How long before the official status page we detected it"},
 					"summary":             obj{"type": "string"}, "min_success": obj{"type": "number"},
+					"sample_data":           obj{"type": "boolean"},
 					"peak_reports_per_hour": obj{"type": "integer"}, "url": obj{"type": "string"},
 					"other_product": obj{"type": "boolean", "description": "An incident of another product on the provider's status page; it does not count against the service"},
 					"vendor_minor":  obj{"type": "boolean", "description": "An incident the provider itself marks minor"},
@@ -138,7 +176,7 @@ func (a *API) Spec() obj {
 			},
 		},
 		"paths": obj{
-			"/status": obj{"get": op("Status of every service (public, rate-limited)", false, nil, jsonBody(obj{
+			"/status": obj{"get": op("Status of every service we track, those still coming soon too: their source is none (public, rate-limited)", false, nil, jsonBody(obj{
 				"type": "object", "properties": obj{
 					"generated_at": obj{"type": "string", "format": "date-time"}, "monitoring_degraded": obj{"type": "boolean"},
 					"sample_data": obj{"type": "boolean"}, "services": obj{"type": "array", "items": ref("Service")},
@@ -152,22 +190,24 @@ func (a *API) Spec() obj {
 				[]obj{param("slug", "path", "string", "Provider slug or alias", true)}, jsonBody(ref("Impact")))},
 			"/services/{slug}": obj{"get": op("One service with its models and recent incidents", true,
 				[]obj{param("slug", "path", "string", "Service slug or alias", true)}, jsonBody(ref("Service")))},
-			"/monitors/{id}/metrics": obj{"get": refuses(op("Rollups of one monitor; the history window is limited by plan", true,
+			"/monitors/{id}/metrics": obj{"get": refuses(op("Calls, successes and response times of one model; the history window is limited by plan", true,
 				[]obj{
-					param("id", "path", "integer", "Monitor ID", true),
-					param("from", "query", "string", "Start, RFC 3339 or YYYY-MM-DD", false),
-					param("to", "query", "string", "End, RFC 3339 or YYYY-MM-DD", false),
+					param("id", "path", "integer", "The monitor_id of a model, from /services/{slug}", true),
+					param("from", "query", "string", "Start, RFC 3339 or YYYY-MM-DD. Default: 6 hours ago for 1m, 7 days for 1h, 90 days for 1d", false),
+					param("to", "query", "string", "End, RFC 3339 or YYYY-MM-DD. Default: now", false),
 					obj{"name": "grain", "in": "query", "schema": obj{"type": "string", "enum": []string{"1m", "1h", "1d"}, "default": "1h"}},
-				}, jsonBody(obj{"type": "object"})), outsideHistory)},
-			"/incidents": obj{"get": refuses(op("Incidents, newest first", true,
+				}, jsonBody(metrics)), outsideHistory)},
+			"/incidents": obj{"get": refuses(op("Incidents, newest first, at most 500", true,
 				[]obj{
 					param("service", "query", "string", "Service slug", false),
-					param("from", "query", "string", "Start", false), param("to", "query", "string", "End", false),
-				}, jsonBody(obj{"type": "object", "properties": obj{"incidents": obj{"type": "array", "items": ref("Incident")}}})), outsideHistory)},
+					param("from", "query", "string", "Start, RFC 3339 or YYYY-MM-DD. Default: 30 days ago", false),
+					param("to", "query", "string", "End, RFC 3339 or YYYY-MM-DD. Default: now", false),
+				}, jsonBody(obj{"type": "object", "properties": obj{
+					"from": when("The start used"), "to": when("The end used"), "incidents": obj{"type": "array", "items": ref("Incident")}}})), outsideHistory)},
 			"/drift/{monitor_id}": obj{"get": op("Drift score and trend of one model", true,
-				[]obj{param("monitor_id", "path", "integer", "Monitor ID", true)}, jsonBody(obj{"type": "object"}))},
+				[]obj{param("monitor_id", "path", "integer", "The monitor_id of a model, from /services/{slug}", true)}, jsonBody(drift))},
 			"/report/{slug}": obj{"post": refuses(op("Count one user problem report (public, per-IP limit)", false,
-				[]obj{param("slug", "path", "string", "Service slug", true)}, jsonBody(obj{"type": "object"})),
+				[]obj{param("slug", "path", "string", "Service slug", true)}, jsonBody(obj{"type": "object", "properties": obj{"counted": obj{"type": "boolean"}}})),
 				"Cross-site request refused")},
 		},
 	}
@@ -178,4 +218,8 @@ func (a *API) openapi(ctx *gofr.Context) (any, error) {
 
 	// Raw: an OpenAPI document must not be wrapped in GoFr's {"data": ...}.
 	return response.Raw{Data: a.Spec()}, nil
+}
+
+func canUseOnly() obj {
+	return obj{"type": "boolean", "description": "Present and true when the source shows only that the service can use it."}
 }

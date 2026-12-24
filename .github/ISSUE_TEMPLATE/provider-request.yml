@@ -35,6 +35,6 @@ body:
     id: pr
     attributes:
       label: Pull request
-      description: Adding a provider is a YAML change in `catalog/`; see CONTRIBUTING.md.
+      description: Adding a service is a YAML change in `catalog/`; see CONTRIBUTING.md.
       options:
         - label: I would like to send the pull request myself

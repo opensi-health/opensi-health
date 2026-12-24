@@ -51,6 +51,40 @@ func perMonitor(t *testing.T, db *sql.DB) map[uint32]int {
 	return out
 }
 
+// failedSince counts the failed checks (any class but probe.OK, 0) of each
+// service from at on.
+func failedSince(t *testing.T, db *sql.DB, at time.Time) map[string]int {
+	t.Helper()
+
+	rows, err := db.Query(`SELECT s.slug, COUNT(*) FROM probes p JOIN monitors m ON m.id = p.monitor_id JOIN services s ON s.id = m.service_id
+		WHERE p.at >= ? AND p.class <> 0 GROUP BY s.slug`, sqlTime(at))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+
+	out := map[string]int{}
+
+	for rows.Next() {
+		var (
+			slug string
+			n    int
+		)
+
+		if err := rows.Scan(&slug, &n); err != nil {
+			t.Fatal(err)
+		}
+
+		out[slug] = n
+	}
+
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+
+	return out
+}
+
 // perService counts the stored probes of each service by slug, all of them or,
 // with a non-zero before, those taken before it.
 func perService(t *testing.T, db *sql.DB, before time.Time) map[string]int {
@@ -129,9 +163,16 @@ func dueIn(t *testing.T, db *sql.DB, minute time.Time, where string) int {
 // rollupsAgreeWithProbes checks that every minute rollup counts exactly the
 // raw rows of its monitor and minute, and that no minute with raw rows is
 // without a rollup. A minute counted twice, or written over by a later
-// flush, shows here.
-func rollupsAgreeWithProbes(t *testing.T, db *sql.DB, before time.Time) {
+// flush, shows here. seeded are buckets the test wrote itself, without raw
+// rows (seedDay); every other bucket is checked.
+func rollupsAgreeWithProbes(t *testing.T, db *sql.DB, before time.Time, seeded ...time.Time) {
 	t.Helper()
+
+	skip, skipped := "", []any{}
+	for _, at := range seeded {
+		skip += " AND bucket <> ?"
+		skipped = append(skipped, sqlTime(at))
+	}
 
 	rows, err := db.Query(`
 		SELECT monitor_id, bucket, n, raw FROM (
@@ -139,7 +180,7 @@ func rollupsAgreeWithProbes(t *testing.T, db *sql.DB, before time.Time) {
 			       (SELECT COUNT(*) FROM probes p WHERE p.monitor_id = r.monitor_id AND p.at >= r.bucket
 			           AND p.at < r.bucket + INTERVAL 1 MINUTE AND p.class NOT IN `+ours+`) AS raw
 			  FROM rollups r WHERE r.grain = '1m' AND r.bucket < ?) x
-		 WHERE n <> raw LIMIT 5`, sqlTime(before))
+		 WHERE n <> raw`+skip+` LIMIT 5`, append([]any{sqlTime(before)}, skipped...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,11 +202,37 @@ func rollupsAgreeWithProbes(t *testing.T, db *sql.DB, before time.Time) {
 
 	minutes := count(t, db, `SELECT COUNT(*) FROM (SELECT 1 FROM probes WHERE class NOT IN `+ours+` AND at < ?
 		GROUP BY monitor_id, DATE_FORMAT(at, '%Y-%m-%d %H:%i')) m`, sqlTime(before))
-	rolled := count(t, db, `SELECT COUNT(*) FROM rollups WHERE grain = '1m' AND bucket < ?`, sqlTime(before))
+	rolled := count(t, db, `SELECT COUNT(*) FROM rollups WHERE grain = '1m' AND bucket < ?`+skip, append([]any{sqlTime(before)}, skipped...)...)
 
 	if minutes != rolled {
 		t.Errorf("%d monitor-minutes have raw rows, %d have a rollup", minutes, rolled)
 	}
+}
+
+// seedDay gives every monitor of a new database 120 good calls six hours ago,
+// as minute rollups: an uptime figure takes engine.MinFigureCalls calls, more
+// than a run of a few minutes makes. The monitors are written by a boot, so
+// the server is started once and stopped before its first dispatch.
+func seedDay(t *testing.T, h *harness, name string, db *sql.DB) time.Time {
+	t.Helper()
+
+	if s := time.Now().Second(); s > 40 {
+		sleepUntil(time.Now().Truncate(time.Minute).Add(62 * time.Second))
+	}
+
+	h.start("seed", name, nil).stop(syscall.SIGTERM, grace+5*time.Second)
+
+	if n := count(t, db, `SELECT COUNT(*) FROM probes`); n != 0 {
+		t.Fatalf("the boot that writes the monitors also stored %d checks", n)
+	}
+
+	at := time.Now().UTC().Truncate(time.Minute).Add(-6 * time.Hour)
+
+	if _, err := db.Exec(`INSERT INTO rollups (monitor_id, grain, bucket, n, ok) SELECT id, '1m', ?, 120, 120 FROM monitors`, sqlTime(at)); err != nil {
+		t.Fatal(err)
+	}
+
+	return at
 }
 
 var readyLine = regexp.MustCompile(`opensi ready: (\d+) services, (\d+) monitors, profile (\w+), region (\w+), (\d+) rollups, (\d+) incidents, (\d+) recent probes`)
@@ -180,6 +247,7 @@ func TestBootStopRestart(t *testing.T) {
 	name, db := h.newDB()
 	h.migrate(name)
 
+	seeded := seedDay(t, h, name, db)
 	first := h.start("first", name, nil)
 
 	monitors := count(t, db, `SELECT COUNT(*) FROM monitors WHERE enabled = 1`)
@@ -287,7 +355,7 @@ func TestBootStopRestart(t *testing.T) {
 		t.Errorf("the first dispatch probed %d of %d monitors", n, monitors)
 	}
 
-	rollupsAgreeWithProbes(t, db, time.Now().UTC().Add(time.Hour))
+	rollupsAgreeWithProbes(t, db, time.Now().UTC().Add(time.Hour), seeded)
 
 	// What each service's figure is worked out from. The figure before the
 	// stop was taken at the first snapshot of a minute, which can come before
@@ -295,6 +363,7 @@ func TestBootStopRestart(t *testing.T) {
 	// before the stop. The figure after the restart covers all of them.
 	shared := perService(t, db, final.Add(-time.Minute))
 	all := perService(t, db, time.Time{})
+	late := failedSince(t, db, final.Add(-time.Minute))
 
 	counts := perMonitor(t, db)
 
@@ -332,8 +401,11 @@ func TestBootStopRestart(t *testing.T) {
 			continue
 		}
 
-		if a.Status != b.Status {
-			t.Errorf("%s was %q before the restart and is %q after it", slug, b.Status, a.Status)
+		// The status before the stop did not cover the last results either:
+		// where some of those failed, as when one of the sample outages is
+		// starting, they may make it worse. Nothing else may change it.
+		if a.Status != b.Status && (late[slug] == 0 || a.Status == "operational" || a.Status == "no-data") {
+			t.Errorf("%s was %q before the restart and is %q after it, with %d failed checks in the last minute", slug, b.Status, a.Status, late[slug])
 		}
 
 		// A figure that was there must still be there. One that appears only
@@ -431,7 +503,7 @@ func TestBootStopRestart(t *testing.T) {
 		t.Errorf("%d rollup rows are duplicated", n)
 	}
 
-	rollupsAgreeWithProbes(t, db, time.Now().UTC().Add(time.Hour))
+	rollupsAgreeWithProbes(t, db, time.Now().UTC().Add(time.Hour), seeded)
 
 	first.noRealCalls(db)
 	second.noRealCalls(db)

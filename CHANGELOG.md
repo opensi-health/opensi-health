@@ -5,6 +5,405 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.21 (2026-12-25)
+
+### Changed
+
+- **Every block of a page starts and ends on the same two lines** on a wide
+  screen. Lists and tables that stopped halfway now use the whole width, and
+  a page to read, such as methodology or a guide, stands in the middle.
+- **What we track is called a service everywhere**, also in the menu, where
+  "Tools" is now "Services". The addresses stay the same.
+- **The home page has less small print.** The number of problems is said once,
+  a problem that lasts for weeks in some regions names the service it is of,
+  and the three cards keep their distance from the panel above on a tablet.
+- The box to suggest a service says what it is for above the field.
+- **Nothing is said twice.** The breadcrumb no longer ends with the name of
+  the page under it, a past incident is not also called "Resolved", an open one
+  has one icon, a list under a heading does not repeat the heading in each
+  row, and no box over a row or a source says the words already there.
+- A row in the list of services is one line for the name and one for the
+  source. The 30 days are on the service's own page.
+- The page for a wrong address starts with the search.
+- Two services side by side show the same lines in the same places, with a
+  dash where one has no figure.
+- The header's search is on the comparison pages too.
+- Links, rows and tables that answer the pointer do so in one way.
+- **The signed-in pages are tidier.** Buttons end every row on one edge,
+  fields, cards and headings line up, and on a phone names and addresses have
+  the whole width.
+- **The visitor's address can be read behind one or more proxies.** For those
+  who run their own instance: `CLIENT_IP_HOPS` is the visitor's place in the
+  header, counted from the right, and `/admin/config` shows which number is
+  right. If `CLIENT_IP_HEADER` is already `X-Forwarded-For` and your proxies add
+  more than one address, set it too.
+
+### Fixed
+
+- The error tables leave a cell empty, and out on a phone, where the provider's
+  page gives no meaning or suggestion.
+- On a phone "ago" and a tier's name no longer stand alone on a line, long
+  names wrap instead of being cut, and the map's legend is clear of its edge.
+- The footer reaches the bottom of a tall screen on a short page.
+- **A status page we read only a part of is named by that part.** Replicate's
+  page no longer says that Cloudflare reports no problem while another part of
+  Cloudflare's page shows one.
+- A day in a service's history holds only its own part of an incident that
+  runs over midnight.
+- The guides, the API description and the feeds say what works today.
+- An incident that is recovering is counted to when its page first showed no
+  problem, so its length no longer drops when it closes.
+- **A failed check of ours is called a check.** Where we only test that a
+  service answers, its pages, incidents and alerts no longer say that calls to
+  a model failed.
+- An alert says each fact once, and a feed names only the sources we read.
+- The menu on a phone lies over the cookie bar, which hid its last links on a
+  first visit.
+- A guide's Copy button stands under its code again; it covered the last line.
+- The overview tells a drift alert from a status alert, and "Get set up"
+  counts every step you have done.
+
+## v0.1.20 (2026-12-24)
+
+### Changed
+
+- **The end of the Tools page is shorter.** The box to suggest a service is
+  right under the list, then the folded "Is it down?" checks, then the footer.
+- The Tools page no longer lists services we have no status source for.
+  Searching for one says so and links to its page.
+
+## v0.1.19 (2026-12-24)
+
+### Changed
+
+- **The home page says what the site does.** The first screen is a headline,
+  one line, the search and then the answer. Under it are three things to do:
+  check a service, get told when one breaks, and ask from your own app or
+  code. The paragraph about how we measure is on `/methodology`, one link
+  away.
+- **The home page is shorter.** After the first screen it has one list of
+  problems, the most watched providers and one block about alerts. A provider
+  with a problem is named once below the first screen, with its incident and
+  when it began. What ended in the last 24 hours is one line, and long-running
+  regional events are one line with a link to their list.
+- **The block about alerts says what you get:** an alert when a service you
+  use has a problem and again when it recovers, free for up to 3 services. The
+  weekly email is folded under it, and there is one button.
+- **An incident that is still open is listed or counted.** When a provider's
+  status shows no problem but its page still lists the incident, when the page
+  can't be read, or when a provider has a second one open, it has a row of its
+  own under "Problems now".
+- **Nothing was dropped, some things moved.** The provider cards with our own
+  figures and the gateway tabs are on `/fastest-llm-api`, now linked in the
+  footer. The README badge is on `/docs/api`. The questions are on
+  `/methodology` and `/about`. "Popular checks" are links in the footer. What
+  we noticed first is on `/incidents`.
+- The Channels page says when a channel has nothing to send because no alert
+  is set.
+
+## v0.1.18 (2026-12-24)
+
+### Added
+
+- **The time we had no readings is said.** Until now only the hourly graph of
+  a status page said it, for the last 24 hours. It is now on the monthly
+  report, a service's monthly page, the day's text on the bars, the incident
+  list and the weekly email. A stretch counts from 10 minutes, or from three
+  missed checks where that is longer.
+  Uptime figures are unchanged: they are made of the checks that ran, so time
+  without one was never counted as up. The record reaches back to the oldest
+  minute rows held when this version first starts, about three days, and the
+  pages say from what day it runs. The database gets one new table, `unread`.
+
+## v0.1.17 (2026-12-24)
+
+### Changed
+
+- The API docs and `/llms.txt` start with what needs no key: `GET /status`
+  and the MCP server, with setup to copy.
+- The error pages for OpenAI, Anthropic, Gemini, OpenRouter and AWS Bedrock
+  give each provider's own error names, with the source and the date read.
+- Those five are the error pages offered to search engines. The others still
+  answer and are linked from `/errors`.
+- The container image runs on arm64 as well as amd64.
+- Building needs Go 1.27.5 or later.
+
+## v0.1.16 (2026-12-24)
+
+### Fixed
+
+- **The "More" menu when signed in.** "Sign out" now lines up with the rows
+  above it and has their color, weight and height, on a phone too. On a wider
+  screen the menu starts under the word "More".
+- **Hover boxes are no longer cut off.** They stay inside the window and below
+  the header, and no longer run past the edge of a list.
+- **The small provider cards on the home page are all the same height.** Each
+  shows the name, the status and any incident. The 30-day bars, the source
+  and the last check are on the provider's own page. Lines divide the cards
+  again.
+- **The name of an open page is no longer repeated above its heading**, as
+  "Map" was on the map page.
+- **Questions fill the width of their page** instead of stopping part of the
+  way across.
+- **The panel beside the map has its whole edge** in light theme.
+
+## v0.1.15 (2026-12-24)
+
+### Added
+
+- **96 more services: 199 in all.** They sell AI, or AI products run on them:
+  model makers, inference and GPU clouds, coding tools, apps, voice, image and
+  video, agent tools, and cloud and data platforms. Each is read from its own
+  official status source. Of the 142 planned, 46 are left out, most because
+  their reading was wrong or unclear or because they are not close enough to
+  AI; `docs/DECISIONS-catalog.md` has the reason for each. A new service's
+  status page is in `/llms.txt` from the start, and in the sitemap once it
+  holds an incident, a check of ours or a quoted source.
+- **A weekly look for new AI services.** A workflow reads open lists and
+  official status pages, and leaves what it finds on the `finder/results`
+  branch for a person to check. It adds nothing to the site.
+
+### Changed
+
+- **With several services down, the home page names two and counts the rest**,
+  inside the answer, so the search stays on a phone's first screen.
+- The history kept in memory for a service we know only from its status page
+  is about a quarter of the size.
+- The two letters beside some names changed, because no two services share a
+  pair while another is free.
+
+## v0.1.14 (2026-12-24)
+
+### Added
+
+- **A switch for the weekly email**, on Alerts and in Settings. Until now only
+  the form on the home page could add anyone, so signing in did
+  not. It is off until you turn it on, it is offered once, and it needs no
+  second confirmation. The unsubscribe link in each email turns it off.
+
+### Changed
+
+- The confirm and unsubscribe links of the weekly email open a page with one
+  button, and only the button acts, because mail programs can open links by
+  themselves.
+- The weekly email quotes the provider's page and then says what we show it
+  as, in the sentence the incident's page uses; an incident we measured has
+  the word the list of incidents gives it. A start or an end that is our
+  own reading is called that. An incident that began before the week and was
+  open in it is listed apart from those that started in it. No weekly email is
+  sent before the server has read its history after a start.
+- For those who run their own instance: `/admin/digest` says what became of
+  the latest slot, how many tries failed, and why nothing went out. The log
+  has one line for a slot with nobody on the list.
+
+### Fixed
+
+- **A long email address or name no longer makes a signed-in page scroll
+  sideways.** On a phone it wraps; on a wider screen a table too wide for its
+  box scrolls inside it.
+- The weekly email uses at most half of the day's emails, so alerts always
+  have the rest.
+
+## v0.1.13 (2026-12-24)
+
+### Changed
+
+- **A new look for the public pages.** The home page, tools, a service's
+  status, incidents, the map, reports, pricing, the API docs and methodology
+  share one layout with more room between parts, a light and a dark theme
+  that follows the device, and no sideways scroll on a phone. Signed-in pages
+  keep their layout.
+- **The home page answers first.** The three names of the question, the answer
+  for all services and the search come before anything else. What a page has
+  said once it does not repeat: with nothing down there is no second "nothing
+  is down". A phone leaves out the parts that repeat others.
+- **Where a status comes from is said in words** in the tools list, with when
+  it was read, in place of the letters M, A, O and R.
+- Sign-in and "check your inbox" have the new look.
+- On a phone links in a row wrap instead of running off the screen.
+- On a phone every button, menu, form field and link that stands on its own
+  is at least 44 px tall; a link inside a sentence is the height of its line.
+  On a wider screen most are 36 to 40 px.
+- A row in the tools list names the category, not the product.
+- The 3D map follows the page's theme.
+- A new logo: four bars, one out of line. The dot beside our name looked
+  like a live status.
+- **The map shows which way each link runs.** An arrow points from a service
+  to what it uses, and the small lights travel the same way. It does so also
+  where a level line is seen end-on.
+- **Gateways have a floor of their own** in the 3D picture, above the models.
+- **Each link is titled with both names**, the user first, such as "Part of
+  Notion uses Anthropic". Vercel AI Gateway is said to be able to send Claude
+  requests to a provider, not to use it outright.
+- **"Can use" is not "uses".** Where a source shows only that a service can
+  use a provider, the titles, counts, lead lines and headings say so.
+- **Some links are said more narrowly.** Anthropic on AWS, Baseten and
+  LangSmith on Google Cloud, Cursor on OpenAI and Azure OpenAI on Azure are
+  now "part of", with the part their source names.
+- **A note beside a quote** names the product, or says whose page it is, where
+  the quote does not.
+- What get_impact says of what a provider itself uses has the same titles,
+  words and notes as the rest.
+- A link a service named as the cause, with no other proof, says so once.
+- **New words of proof for the three Claude routes of Vercel AI Gateway**,
+  from the example of a chosen provider order on its documentation page.
+- The map's title is "Who uses whom" (it was "What runs on what").
+- A service's page heads its list "What it uses" (it was "What it runs on").
+- The impact API gives `can_use_only` and `note` on a link that has them, and
+  `/api/v1/services/{slug}` gives `can_use_only` too.
+- **The Contribute page asks for an email.** The form is gone where the site
+  has a contact address.
+- The locked "Your own calls" and "API keys" pages no longer name a number
+  that the Pro card does not.
+
+### Fixed
+
+- **Time we could not read is not called time without a problem.** After a gap
+  in our own readings the hours of a service page say "No data", its headline
+  says "No problem recorded", and the note says how long the gap was.
+- **One count of providers.** A status page that gives no status is not in the
+  number of pages we read, as its provider is not in the list beside it.
+- **A service we track is never called untracked.** While nothing about it
+  could be read, its page says so and answers 503, not 404.
+- **The service you came for is kept through sign-in**, also when you are
+  signed in already or need a second link, and the list opens with it ticked.
+- **The Alerts and Channels pages say what is sent**: problems and recoveries,
+  and that nothing is sent when no channel is left.
+- A list of incidents says once that start and length are as posted on the
+  official page, and a row for which that is not so says what is ours.
+- The privacy page says that a newsletter address is stored when you enter it.
+  The report page offers the weekly email as it is.
+- "Report a problem" is on the home page also when no model provider has
+  trouble.
+- **A total outage alerts on a busy status page too.** When a Better Stack page
+  says it is down and every part it monitors is down, the open report of that
+  downtime counts as a major outage. It opens as one at the second reading that
+  shows it, even after many small incidents that hour.
+- **A month's list of days says what it holds.** It is headed "Checked days
+  with a problem": it lists the days our checks cover that had a failed check
+  or a status other than operational, so one can read 100.00%. A day only the
+  official page reports on is not in it.
+- **A provider's page that quotes a past outage is offered to search engines
+  again.** "What is affected" pages that quote a company's own notice naming
+  the provider as the cause are indexed and in the sitemap, though we recorded
+  no incident that names it. Today those are the pages of AWS and Cloudflare.
+- **One sentence for how bad an incident is.** "We show it as major outage.",
+  "We show it as degraded now, major outage at its worst.", or "The provider
+  marks it minor; we show it as degraded." A list reads "Minor (provider's
+  mark)".
+- **An end we worked out is called our own reading**, and nothing is said of
+  what the official page gave.
+- **The test call's interval is said the same everywhere** ("one model call
+  every 24 h").
+- **A page that monitors nothing is not read as a clean record.** Such a
+  service is not said to have had no incident.
+- **Each long-running event keeps its own title and start.** Two events on one
+  page are two incidents. The API and MCP add `long_running_events` when more
+  than one is open.
+
+## v0.1.12 (2026-12-23)
+
+### Changed
+
+- **Search engines are offered fewer pages that repeat each other.** Outage
+  histories with no incident, most error code pages and "What is affected"
+  pages of a provider that no incident we recorded names as the cause now say
+  noindex and are not in the sitemap. So is the status page of a service we add from now on, until
+  it holds an incident, a check of ours or a source we quote. Every one of
+  them still answers, and the lists on the site still link to them.
+- **"Is it down?" pages point to the status page** of the same service as the
+  main address, since both give the same answer. ChatGPT, Claude, Gemini, Grok
+  and Perplexity keep a page of their own.
+
+## v0.1.11 (2026-12-23)
+
+This release corrects v0.1.10: what the site, the API, the MCP server and the
+alerts say now goes no further than the source behind it.
+
+### Changed
+
+- **An incident is the provider's own incident.** Each one on a status page is
+  followed by the provider's id, with its own title, severity, start, end and
+  address. A second one opens beside the first. A rename and a corrected
+  start are followed.
+- **The provider's times are the ones shown.** The start is the provider's,
+  with "we first read it at" beside it when ours is later. The end is the
+  notice's own: a component that turns green no longer ends it. Where a page
+  gives no end, the page says that it is our own reading. A start is never
+  later than the first update or the end. Incidents that had already closed
+  start at the provider's time too where we had stored it, so some lengths
+  change; their titles stay. Where we had no start from the provider, the
+  length says "(by our own readings)" and not "(as posted)".
+- **A reopened incident continues** under the same address. The time it was
+  closed is not counted, and an alert says that it is open again.
+- **Two outages are related only when one company's own notice names the
+  other.** Two linked services that are down at the same time are no longer
+  shown as related, on the pages, in 3D, in the API or in MCP. The status,
+  times and incident of a linked service are shown beside a provider only
+  when its own page names that provider as the cause.
+- **A cause that is in doubt is not one.** "Appears to be", "possibly", a
+  question, or a correction names nobody, and a later update that takes the
+  cause back removes it.
+- **"Working" needs our own calls:** at least 100 in 24 hours, all successful.
+  Otherwise the answer is that the provider's status page reports no problem,
+  with the time we read it, or that we could not read it.
+- **A provider's page is quoted**, and then we say what we show it as. Our
+  labels are no longer worded as the provider's, on pages, in the API, in MCP,
+  in alerts or in posts. A product that shares its company's status page
+  names that company's page as the source.
+- **A resolved alert names the incident that ended**, and says when the page
+  still lists another one or when only our own calls still show a problem.
+- An incident's text gives the page's headline and our status as they are
+  now, and as they last were once it is over.
+- A page that lists many incidents at once can open only 5 of them in a
+  reading and 20 in an hour, and hold 20 open, the most severe first. The last
+  5 of each 20 are kept for major outages.
+- An incident that a page lists twice is one incident.
+- **No uptime figure from fewer than 100 calls.** A check that runs once a day
+  is called one test call a day.
+- **Search says when we do not track something**, and offers close names only
+  as other services we do track.
+- Alert timing, plan and home page texts say what happens: alerts go out
+  within minutes of the provider posting, and history starts at our first
+  reading.
+- The methodology page explains how a status page's mark becomes our status.
+- "Hugging Face Inference" is now "Hugging Face", as its status page covers
+  the Hub, Git hosting, Spaces and the CDN. Ten more services say what
+  their status page covers.
+- AWS incidents are titled with the event's own summary.
+
+### Added
+
+- `uptime_90d_days` in the API: how many days `uptime_90d` covers.
+
+### Removed
+
+- **`both_in_trouble`** from `GET /api/v1/impact`, `GET /api/v1/impact/{slug}`
+  and the MCP tool `get_impact`. `incident_id`, `incident_started_at`,
+  `upstream_incident_started_at` and `vendor_statement` are sent only for a
+  service whose own page names the provider.
+- **21 of the 66 links between services**, because their source does not
+  support them or could not be opened. Others are narrowed to what their
+  source says. A provider left with no link has no page.
+- **The status of Fireflies**, whose feed never says when an incident ends.
+  Entries that a page titles "Test incident" are no longer read, and a page
+  with nothing else open and every part up reports no problem. The API leaves
+  out the stored incidents of both.
+
+### Fixed
+
+- Updates and ends are read from Better Stack pages as those pages give them.
+- A part that a Better Stack page marks "not monitored" is no longer read as
+  working. A page that monitors none of its parts, as Smithery's, gives no
+  status, and we say why.
+- The end of an incident in an RSS feed is the date of the entry that closed
+  it.
+- After the upgrade, what a page already listed beside an incident we had open
+  sends no new alert unless it is worse, and that incident is not said to be
+  renamed.
+- A model tested once a day has its own page again; the links to it from the
+  drift page led nowhere.
+
 ## v0.1.10 (2026-12-22)
 
 ### Added
