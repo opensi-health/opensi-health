@@ -101,13 +101,13 @@ func (s *Server) getImpact(raw json.RawMessage) toolResult {
 		out.Heading, out.Answer, out.URL = page.Heading, page.LeadLine(), s.BaseURL+"/affected-by/"+slug
 		b.WriteString(page.Heading + "\n" + out.Answer + "\n")
 
-		if l := page.Long; l != nil {
+		for _, l := range page.Long {
 			b.WriteString("Long-running regional event, not counted as down: " + l.Title + ". " + l.Since + ".\n")
 		}
 
 		section("Say "+name+" caused it", "", page.Named)
-		section("Use "+name, "", page.Uses)
-		section("What "+name+" itself uses", "", page.Above)
+		section(page.UsesTitle, "", page.Uses)
+		section(page.AboveTitle, "", page.Above)
 
 		if len(page.Past) > 0 {
 			b.WriteString("\nWhat past outages showed, from the providers’ own reports, before we kept records:\n")
@@ -119,13 +119,8 @@ func (s *Server) getImpact(raw json.RawMessage) toolResult {
 	} else {
 		b.WriteString("No service we track is listed as using " + name + ".\n")
 
-		if len(out.Uses) > 0 {
-			fmt.Fprintf(&b, "\nWhat %s itself uses:\n", name)
-
-			for _, u := range out.Uses {
-				fmt.Fprintf(&b, "- %s. “%s” Source: %s\n", snap.Catalog().NameOf(u.Upstream), u.Quote, u.Source)
-			}
-		}
+		above := web.UsedBy(snap, slug, now)
+		section(web.UsedHeading(name, above), "", above)
 	}
 
 	b.WriteString("\nEach link rests on words published by the company, its supplier or a partner. We never guess a cause. " +

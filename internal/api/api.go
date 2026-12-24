@@ -132,6 +132,10 @@ type ServiceJSON struct {
 	// LongRunning is the open long-running regional event. It sets no status
 	// and no figure of the service's, and is not among the recent incidents.
 	LongRunning *IncidentJSON `json:"long_running_event,omitempty"`
+	// LongRunningAll is the open ones we follow, each with its own title and
+	// start, when there is more than one; long_running_event is then the one
+	// that began first. At most 20 are followed at once.
+	LongRunningAll []IncidentJSON `json:"long_running_events,omitempty"`
 	// Uses and UsedBy are the links of the service, on its own endpoint.
 	Uses   []UseJSON `json:"uses,omitempty"`
 	UsedBy []UseJSON `json:"used_by,omitempty"`
@@ -254,6 +258,12 @@ func (a *API) serviceJSON(v *engine.Service, full bool) ServiceJSON {
 
 	if v.LongRunning != nil {
 		out.LongRunning = ptr(a.incidentJSON(v.LongRunning))
+	}
+
+	if len(v.LongEvents) > 1 {
+		for _, inc := range v.LongEvents {
+			out.LongRunningAll = append(out.LongRunningAll, a.incidentJSON(inc))
+		}
 	}
 
 	if !full {

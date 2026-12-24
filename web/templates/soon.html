@@ -3,22 +3,24 @@
 {{/* The page of a provider with no source of a status. It shows no status,
      no figure and no history: what is missing, the note of a website check
      if there is one, a form for an address and the way to help. */}}
-<main class="page-col max-w-col-xl gap-6 pt-8">
-{{template "crumbs" .Crumbs}}
-<section class="flex flex-col gap-3">
-<h1 class="h1">{{$d.Heading}}</h1>
-{{with $d.Answer}}<p class="answer m-0 font-head text-d3 font-medium leading-display tracking-display">{{.}}</p>{{end}}
-<div><span class="pill pill-lg pill-tint">Coming soon</span></div>
+<div class="wrap text stack page">
+{{template "look-crumbs" .Crumbs}}
+<div class="stack lg">
+<section class="stack">
+<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<h1>{{$d.Heading}}</h1></div>
+{{with $d.Answer}}<p class="answer">{{.}}</p>{{end}}
+<div><span class="pill plain">Coming soon</span></div>
 <p class="lead">{{$d.Why}}</p>
 </section>
 
-{{with $d.Website}}<p id="website-note" class="m-0 flex flex-col gap-1 rounded-tile border border-line bg-surface px-5 py-4"><span class="text-base font-semibold">Website check</span><span class="text-body text-ink-3">{{.}}</span></p>{{end}}
+{{with $d.Website}}<p id="website-note" class="notice"><span><b>Website check</b><br>{{.}}</span></p>{{end}}
 
-{{template "service-alerts" dict "V" $v "Name" $d.Short "Source" $d.Path "Soon" true}}
+{{template "look-service-alerts" dict "V" $v "Name" $d.Short "Source" $d.Path "Soon" true}}
 
-{{template "named-lines" $d.RunsOn}}
-{{template "runs-on" $d.RunsOn}}
+{{template "look-named-lines" $d.RunsOn}}
+{{template "look-runs-on" $d.RunsOn}}
 
-<p class="m-0 text-base text-ink-2">A key or credits lets us watch it. <a href="/contribute">Help us watch {{$v.Def.Name}}</a></p>
-</main>
+<p>A key or credits lets us watch it. <a href="/contribute">Help us watch {{$v.Def.Name}}</a></p>
+</div>
+</div>
 {{end}}

@@ -1,0 +1,13 @@
+{{define "app_newsletter"}}
+<div class="pane">
+<h1>{{.Title}}</h1>
+{{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+{{if .Body}}<p class="sub center">{{.Body}}</p>{{end}}
+{{if and .Write .Contact}}<p class="sub center">{{.Write}} <a href="mailto:{{.Contact}}">{{.Contact}}</a>.</p>{{end}}
+{{if .Button}}<form method="post" action="{{.Action}}">
+<input type="hidden" name="token" value="{{.Token}}">
+<button class="bt bt-p bt-w" type="submit">{{.Button}}</button>
+</form>
+{{else}}<a class="bt bt-s bt-w" href="/">Go to the status page</a>{{end}}
+</div>
+{{end}}

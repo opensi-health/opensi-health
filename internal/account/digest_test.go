@@ -25,7 +25,7 @@ func weekFacts(from, to time.Time, _ bool) DigestFacts {
 		Incidents: []DigestIncident{
 			{Service: "OpenAI", Severity: "Major outage", Started: to.Add(-5 * 24 * time.Hour), Lasted: "42 min", LeadMinutes: 6},
 			{Service: "Groq", Severity: "Degraded", Started: to.Add(-30 * time.Hour), Open: true},
-			{Service: "Mistral", Severity: "Partial outage", Started: to.Add(-3 * 24 * time.Hour), Lasted: "2 h", Official: true},
+			{Service: "Mistral", Severity: "Partial outage", Started: to.Add(-3 * 24 * time.Hour), Lasted: "2 h", Official: true, Shown: "We show it as partial outage."},
 		},
 		Lowest:  &DigestUptime{Service: "Groq", Uptime: 0.9721, Text: "97.21%"},
 		Highest: &DigestUptime{Service: "Anthropic", Uptime: 1, Text: "100.00%"},
@@ -140,7 +140,7 @@ func TestDigestTextStatesTheFacts(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		fmt.Sprintf("Incidents: %d", len(f.Incidents)),
+		fmt.Sprintf("Incidents that started in these days: %d", len(f.Incidents)),
 		fmt.Sprintf("%d services measured", f.Services),
 		"Lowest: " + f.Lowest.Service + ", " + f.Lowest.Text,
 		"Highest: " + f.Highest.Service + ", " + f.Highest.Text,
@@ -344,8 +344,16 @@ func TestDigestIsSentOncePerSubscriberAndWeek(t *testing.T) {
 
 	first := r.job()
 
+	// The failure ends the first run; after the wait the others go.
 	sent, err := first.Run(context.Background(), nil)
-	if err != nil || sent != 39 {
+	if err != nil || sent != 7 {
+		t.Fatalf("first run: sent %d, %v; want 7", sent, err)
+	}
+
+	r.clk.add(5 * time.Minute)
+
+	n, err := first.Run(context.Background(), nil)
+	if sent += n; err != nil || sent != 39 {
 		t.Fatalf("first run: sent %d, %v; want 39", sent, err)
 	}
 
@@ -369,7 +377,7 @@ func TestDigestIsSentOncePerSubscriberAndWeek(t *testing.T) {
 		total += n
 	}
 
-	n, _ := r.job().Run(context.Background(), nil)
+	n, _ = r.job().Run(context.Background(), nil)
 	total += n
 
 	var wg sync.WaitGroup
@@ -526,14 +534,14 @@ func TestDigestStopsAtTheDailyEmailCap(t *testing.T) {
 
 	left := 3
 	j := r.job()
-	j.Budget = func(context.Context) bool {
+	j.Budget = func(context.Context) (func(), bool) {
 		if left == 0 {
-			return false
+			return nil, false
 		}
 
 		left--
 
-		return true
+		return func() {}, true
 	}
 
 	if n, _ := j.Run(context.Background(), nil); n != 3 {
@@ -622,7 +630,7 @@ func TestAdminDigest(t *testing.T) {
 	}
 
 	member, _ := r.signIn("ada@example.com")
-	if out, err := adminGet(r, r.h.AdminDigest, member, nil); statusOf(err) != http.StatusNotFound || strings.Contains(bodyOf(out), "Incidents: 3") {
+	if out, err := adminGet(r, r.h.AdminDigest, member, nil); statusOf(err) != http.StatusNotFound || strings.Contains(bodyOf(out), "Incidents that started in these days: 3") {
 		t.Fatalf("a member: %v; want the 404 page", err)
 	}
 
@@ -637,7 +645,7 @@ func TestAdminDigest(t *testing.T) {
 	subject, body := DigestText(weekFacts(monday.AddDate(0, 0, -7), monday, true), "https://health.example")
 
 	for _, want := range []string{
-		subject, "Incidents: 3", "Lowest: Groq, 97.21%", "Mon 09:00", "2026-W41",
+		subject, "Incidents that started in these days: 3", "Lowest: Groq, 97.21%", "Mon 09:00", "2026-W41",
 		`<dd id="digest-recipients">3</dd>`, `<dd id="digest-sent">0 of 3</dd>`, `<dd id="digest-last">never</dd>`,
 	} {
 		if !strings.Contains(page, want) {
@@ -677,7 +685,7 @@ func TestAdminDigest(t *testing.T) {
 	cookie, _ := off.signIn("root@example.com")
 
 	out, err = adminGet(off, off.h.AdminDigest, cookie, nil)
-	if err != nil || !strings.Contains(html(t, out), "Nothing is sent") || !strings.Contains(html(t, out), "Incidents: 3") {
+	if err != nil || !strings.Contains(html(t, out), "Nothing is sent") || !strings.Contains(html(t, out), "Incidents that started in these days: 3") {
 		t.Fatalf("without mail: %v", err)
 	}
 }

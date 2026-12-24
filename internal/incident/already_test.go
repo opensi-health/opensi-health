@@ -86,14 +86,14 @@ func TestAlreadyOpenAtTheFirstReadingWithAVendorStart(t *testing.T) {
 	}
 
 	want := []string{
-		"The official status page already listed an incident when we started watching: “" + bahrain + "”. We show it as Degraded.",
+		"The official status page already listed an incident when we started watching: “" + bahrain + "”. We show it as degraded.",
 		"The provider gives 1 Mar 2026, 12:51 UTC as the start.",
 	}
 	if len(inc.Detail.Timeline) != 2 || inc.Detail.Timeline[0].Text != want[0] || inc.Detail.Timeline[1].Text != want[1] {
 		t.Errorf("timeline = %+v", inc.Detail.Timeline)
 	}
 
-	if w := "The official Acme status page lists an incident: “" + bahrain + "”. We show it as Degraded. " +
+	if w := "The official Acme status page lists an incident: “" + bahrain + "”. We show it as degraded. " +
 		"It was already open when we started watching on 4 Oct 2026. The provider says it started on 1 Mar 2026."; inc.Summary != w {
 		t.Errorf("summary = %q", inc.Summary)
 	}

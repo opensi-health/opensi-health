@@ -88,10 +88,11 @@ func Proxy(prefix, apiHost, assetsHost string) func(http.Handler) http.Handler {
 			in.URL.Path, in.URL.RawPath = rest, ""
 			in.Body = http.MaxBytesReader(w, r.Body, maxProxyBody)
 
-			// The request log is written by a middleware outside this one, after
-			// we return, from r: the address goes upstream with the copy and is
-			// taken off r (the same rule as httpx.hideAddress). The header map is
-			// replaced, never edited: the copy shares nothing with it.
+			// The address goes upstream with the copy and is taken off r, so that
+			// a log written from r does not have it. In this program the request
+			// log reads the request httpx.ForLog has already cleaned; this keeps
+			// the proxy right on its own. The header map is replaced, never
+			// edited: the copy shares nothing with it.
 			r.RemoteAddr = ""
 
 			if len(r.Header.Values("X-Forwarded-For")) > 0 {

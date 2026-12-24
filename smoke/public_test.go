@@ -133,10 +133,10 @@ func TestPublicPagesLoad(t *testing.T) {
 
 		// Sign-in stands on its own, centered, with the logo as its way home.
 		if pg.path == "/signin" {
-			if p.has("header") || p.has("footer") || !p.has(`main.auth a.brand[href="/"]`) {
+			if p.has("header") || p.has("footer") || !p.has(`.auth main a.brand[href="/"]`) {
 				failf(t, "/signin: want its own layout, with the logo and no site header or footer")
 			}
-		} else if !p.has(`header a[href="/"]`) || !p.has(`footer nav[aria-label="Footer"]`) {
+		} else if !p.has(`header a[href="/"]`) || !p.has(`footer nav[aria-label^="Footer"]`) {
 			failf(t, "%s: the page is missing the site header or footer", pg.path)
 		}
 
@@ -344,7 +344,7 @@ func TestMachineEndpoints(t *testing.T) {
 	// Static files: hashed URLs are cacheable for good.
 	home := get(t, "/").Body
 
-	m := regexp.MustCompile(`href="(/static/app\.css\?v=[0-9a-f]+)"`).FindStringSubmatch(home)
+	m := regexp.MustCompile(`href="(/static/look\.css\?v=[0-9a-f]+)"`).FindStringSubmatch(home)
 	if m == nil {
 		fatalf(t, "/: no hashed stylesheet link")
 	}
@@ -357,6 +357,8 @@ func TestMachineEndpoints(t *testing.T) {
 	check("/static/charts.js", "text/javascript", "data-chart")
 	check("/static/htmx.min.js", "text/javascript", "htmx")
 	check("/static/favicon.svg", "image/svg+xml", "<svg")
+	check("/static/apple-touch-icon.png", "image/png", "PNG")
+	check("/favicon.ico", "image/x-icon", "PNG")
 
 	if a := get(t, "/static/nope.css"); a.Status != 404 {
 		failf(t, "/static/nope.css: HTTP %d, want 404", a.Status)

@@ -870,6 +870,15 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 		t.Errorf("with nothing called the line is %q", got)
 	}
 
+	// A page that monitors none of its parts gives no status: neither it nor
+	// its provider is counted, so the line and the count of providers agree.
+	mute := svc("smithery", "Smithery", "Smithery", catalog.CatInfra, status.NoData)
+	mute.Def.Official, mute.HasO, mute.Unmonitored = one.Services[0].Def.Official, true, true
+
+	if got := todayLine(&engine.Snapshot{Services: append([]*engine.Service{mute}, one.Services...)}, w.Config.Get().Cost); !strings.HasPrefix(got, "Today we read 1 provider’s official status page and") {
+		t.Errorf("beside a page that gives no status the line is %q", got)
+	}
+
 	one.Services[0].Reached = true
 
 	if got := todayLine(one, noCrowd(w.Config.Get().Cost)); got != "Today we read 1 provider’s official status page. For Groq we also check "+Every(p.Liveness.D())+" that the API server answers. We don’t run model calls yet." {

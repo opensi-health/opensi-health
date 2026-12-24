@@ -36,6 +36,11 @@ type Link struct {
 	Dated    string `yaml:"dated"`
 	Checked  string `yaml:"checked"`
 	Quote    string `yaml:"quote"`
+	// CanUse says that the source shows only that the service can use it,
+	// not that it does: the words then say "can". Note is our own sentence
+	// beside the quote, for what a reader needs to read it.
+	CanUse bool   `yaml:"can"`
+	Note   string `yaml:"note"`
 
 	CheckedAt time.Time `yaml:"-"`
 }

@@ -7,9 +7,10 @@ import (
 )
 
 // /llms.txt follows llmstxt.org: one H1, a block-quote summary, H2 sections
-// of links. Every service the sitemap lists has one line with its answer at
-// this moment, and every address in the file is one the sitemap lists or a
-// feed, so an assistant is never sent to a page that does not exist.
+// of links. Every service with a source has one line with its answer at this
+// moment, even while the sitemap leaves its status page out (index_rules.go).
+// Every other address in the file is one the sitemap lists or a feed, so an
+// assistant is never sent to a page that does not exist.
 func TestLLMSTxtListsEveryServiceWithItsAnswer(t *testing.T) {
 	w, _ := seoSite(t)
 
@@ -32,19 +33,38 @@ func TestLLMSTxtListsEveryServiceWithItsAnswer(t *testing.T) {
 	s := w.Engine.Snapshot().Public()
 
 	listed := map[string]bool{"/rss/incidents.xml": true, "/sitemap.xml": true, "/is-chatgpt-down": true}
-	services := 0
 
+	offered := map[string]bool{}
 	for _, p := range w.SitemapPaths(s) {
 		listed[p] = true
+		offered[p] = true
+	}
 
-		slug, ok := strings.CutPrefix(p, "/status/")
-		if !ok || strings.Contains(slug, "/") {
+	indexed, waiting := 0, 0
+
+	for _, v := range s.Services {
+		p := "/status/" + v.Def.Slug
+		line := regexp.MustCompile(`(?m)^- \[[^\]]+ status\]\(` + regexp.QuoteMeta(w.BaseURL+p) + `\): (.+)$`).FindStringSubmatch(body)
+
+		if !present(v) || noSource(v) {
+			if line != nil {
+				t.Errorf("a line for %s, which has nothing to answer with", p)
+			}
+
 			continue
 		}
 
-		services++
+		if offered[p] != statusIndexed(s, v) {
+			t.Errorf("%s: in the sitemap is %t, statusIndexed says %t", p, offered[p], statusIndexed(s, v))
+		}
 
-		line := regexp.MustCompile(`(?m)^- \[[^\]]+ status\]\(` + regexp.QuoteMeta(w.BaseURL+p) + `\): (.+)$`).FindStringSubmatch(body)
+		if offered[p] {
+			indexed++
+		} else {
+			waiting++
+			listed[p] = true
+		}
+
 		if line == nil {
 			t.Errorf("no line for %s", p)
 
@@ -56,8 +76,8 @@ func TestLLMSTxtListsEveryServiceWithItsAnswer(t *testing.T) {
 		}
 	}
 
-	if services < 3 {
-		t.Fatalf("the fixture lists %d services; the test proves nothing", services)
+	if indexed < 3 || waiting < 1 {
+		t.Fatalf("the fixture has %d services in the sitemap and %d waiting; the test proves nothing", indexed, waiting)
 	}
 
 	// The code samples and the MCP address are what a program calls, not

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"gofr.dev/pkg/gofr"
+	gofrHTTP "gofr.dev/pkg/gofr/http"
 
 	opensi "github.com/opensi-health/opensi-health"
 	"github.com/opensi-health/opensi-health/internal/account"
@@ -223,17 +224,24 @@ func harden(app *gofr.App, s settings, site *web.Web, proxied *analytics.Tracker
 		ingest, assets = proxied.Host, proxied.AssetHost()
 	}
 
-	// The www redirect is outermost, so its answer carries nothing else.
+	app.UseMiddleware(chain(s, site.CSP, app.Config.GetOrDefault("HTTP_PORT", "8000"), ingest, assets)...)
+}
+
+// chain is that middleware, outermost first.
+func chain(s settings, policy func(embed bool) string, port string, ingest, assets string) []gofrHTTP.Middleware {
+	// httpx.ForLog is outermost: the request log is written from what it
+	// leaves, whichever middleware answers. The www redirect comes next, so
+	// its answer carries nothing else.
 	// Compression comes next: everything below it writes plain bytes. The
 	// HEAD middleware answers from a loopback GET, so it sits inside the
 	// headers it must not duplicate. The analytics proxy sits before the
 	// middleware that reads a request body: an event post is forwarded as it
 	// arrived.
-	app.UseMiddleware(canonicalHost(s.baseURL), httpx.Compress(), securityHeaders(s.baseURL, site.CSP),
-		headAsGet(app.Config.GetOrDefault("HTTP_PORT", "8000")),
+	return []gofrHTTP.Middleware{httpx.ForLog(), canonicalHost(s.baseURL), httpx.Compress(), securityHeaders(s.baseURL, policy),
+		headAsGet(port),
 		analytics.Proxy(analyticsPath, ingest, assets), httpx.Middleware(httpx.Options{
 			IPHeader: s.ipHeader, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath},
-		}))
+		})}
 }
 
 // warm splits the stored results of the last day into what is recent, which
@@ -627,7 +635,7 @@ func serve() {
 	// returns; what is left is taken up after the next start.
 	mailStop, _ := signal.NotifyContext(root, os.Interrupt, syscall.SIGTERM)
 
-	app.AddCronJob("* * * * *", "mail", func(ctx *gofr.Context) { acct.mail(ctx, mailStop.Done()) })
+	app.AddCronJob("* * * * *", "mail", whenBooted(&booted, func(ctx *gofr.Context) { acct.mail(ctx, mailStop.Done()) }))
 
 	// A free team's email alerts go out once a day, in one email per
 	// address, at 07:31 UTC.

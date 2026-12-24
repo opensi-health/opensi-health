@@ -39,6 +39,9 @@ const (
 const (
 	magicPath   = "/auth/magic"
 	confirmPath = "/auth/magic/confirm"
+
+	newsConfirmPath     = "/newsletter/confirm"
+	newsUnsubscribePath = "/newsletter/unsubscribe"
 )
 
 // Renderer wraps a content template in the site layout. internal/web
@@ -52,6 +55,7 @@ const (
 	pageSignin     = "app_signin"
 	pageSigninSent = "app_signin_sent"
 	pageDashboard  = "app_dashboard"
+	pageNewsletter = "app_newsletter"
 	pageMessage    = "app_message"
 )
 
@@ -416,6 +420,11 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.POST("/app/probes/{id}/delete", h.asks(h.askProbe(), h.ProbeDelete))
 	app.POST("/app/checks", h.tracked("reported_check_added", h.CheckAdd))
 	app.POST(ReportPath, h.CheckReport)
+	// The switch of the weekly email, on each page that shows it.
+	for _, page := range []string{"/app", "/app/alerts", "/app/settings"} {
+		app.POST(page+"/weekly", h.WeeklySet)
+	}
+
 	app.POST("/app/team/invite", h.tracked("team_member_invited", h.TeamInvite))
 	app.POST("/app/team/switch", h.TeamSwitch)
 	app.POST("/app/team/remove", h.asks(askMember, h.TeamRemove))
@@ -453,8 +462,12 @@ func (h *Handlers) Register(app *gofr.App) {
 	}
 
 	app.POST("/newsletter", subscribe)
-	app.GET("/newsletter/confirm", h.tracked("newsletter_confirmed", h.NewsletterConfirm))
-	app.GET("/newsletter/unsubscribe", h.NewsletterUnsubscribe)
+	// The links of the weekly email: opening one shows a button, and the
+	// button acts.
+	app.GET(newsConfirmPath, h.NewsletterConfirmPage)
+	app.POST(newsConfirmPath, h.tracked("newsletter_confirmed", h.NewsletterConfirm))
+	app.GET(newsUnsubscribePath, h.NewsletterUnsubscribePage)
+	app.POST(newsUnsubscribePath, h.NewsletterUnsubscribe)
 }
 
 // Session returns the signed-in visitor, or ErrNoSession.
@@ -814,7 +827,7 @@ func (h *Handlers) signinData(email, next string) map[string]any {
 // SigninPage is GET /signin.
 func (h *Handlers) SigninPage(ctx *gofr.Context) (any, error) {
 	if s, _ := h.Session(ctx); s != nil {
-		return redirect("/app")
+		return redirect(landing(httpx.From(ctx).Query.Get("next")))
 	}
 
 	if !h.caps.Live(FeatureSignin) {
@@ -866,7 +879,7 @@ func (h *Handlers) SigninPost(ctx *gofr.Context) (any, error) {
 		return h.page(ctx, pageSignin, nil, h.signinData(email, next), err)
 	}
 
-	return h.page(ctx, pageSigninSent, nil, map[string]any{"Email": strings.TrimSpace(email)}, nil)
+	return h.page(ctx, pageSigninSent, nil, map[string]any{"Email": strings.TrimSpace(email), "Next": next}, nil)
 }
 
 // Magic is GET /auth/magic: the link in the email. Opening it signs nobody
@@ -910,7 +923,8 @@ func (h *Handlers) linkFailed(ctx *gofr.Context, failure error) (any, error) {
 		return h.comingSoon(ctx, f, signinPath, "", ErrLinkClosed)
 	}
 
-	return h.page(ctx, pageSignin, nil, h.signinData("", ""), failure)
+	// The link carries where the visitor was going; the next one must too.
+	return h.page(ctx, pageSignin, nil, h.signinData("", SafeNext(httpx.From(ctx).Query.Get("next"))), failure)
 }
 
 // MagicConfirmPage is GET /auth/magic/confirm: one "Sign in" button.
@@ -1046,6 +1060,8 @@ var notices = map[string]string{
 	"left":            "You left that team. You are now working in your own.",
 	"billing_ok":      "Thank you. Your plan updates as soon as the payment is confirmed.",
 	"billing_cancel":  "Checkout was cancelled. Nothing was charged.",
+	"weekly_on":       "The weekly email is on.",
+	"weekly_off":      "The weekly email is off.",
 	"waitlist_joined": "You’re on the list. We’ll email you once when it’s ready.",
 }
 
@@ -1245,8 +1261,6 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		"Title":         sec.Title,
 		"Tab":           settingsTab(httpx.From(ctx).Path, httpx.From(ctx).Query.Get("tab")),
 		"PlanName":      Name(s.Plan),
-		"ProProbes":     LimitsFor(Pro).PrivateProbes,
-		"ProCalls":      grouped(LimitsFor(Pro).APICallsPerMonth),
 		"Owner":         s.Owner(),
 		"Admin":         h.IsAdmin(s),
 		"Notice":        noticeOf(httpx.From(ctx).Query),
@@ -1351,6 +1365,11 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 				Picked: ref.Slug == httpx.From(ctx).Query.Get("service") || picked[ref.Slug]}
 			if st, ok := h.officialNow(ref.ID); ok {
 				v.Status = &st
+			}
+
+			// "Alert me about X" opens the picker with X ticked.
+			if v.Picked && sec.Key == "alerts" {
+				data["PickOpen"] = true
 			}
 
 			anyDrift = anyDrift || ref.Drift
@@ -1498,6 +1517,16 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 	h.billingData(ctx, s, data, note)
 	h.activity(ctx, s, data, note)
+
+	// The weekly email: its switch, and the one offer of it.
+	if h.caps.Live(FeatureWeeklyEmail) && (sec.Key == "overview" || sec.Key == "alerts" || sec.Key == "settings") {
+		weekly, err := h.Newsletter.For(ctx, s)
+		note(err)
+
+		if err == nil {
+			data["Weekly"], data["WeeklyPath"], data["WeeklyDay"] = weekly, sec.Path+"/weekly", h.d.WeeklyAt.Day.String()
+		}
+	}
 
 	for k, v := range extra {
 		data[k] = v
@@ -2663,6 +2692,32 @@ func (h *Handlers) DodoWebhook(ctx *gofr.Context) (any, error) {
 
 // ---- newsletter ----
 
+// WeeklySet is POST /app/weekly, /app/alerts/weekly and /app/settings/weekly:
+// a signed-in person turns the weekly email on or off for their own address.
+func (h *Handlers) WeeklySet(ctx *gofr.Context) (any, error) {
+	s, out, err := h.posted(ctx)
+	if s == nil {
+		return out, err
+	}
+
+	if !h.caps.Live(FeatureWeeklyEmail) {
+		return h.done(ctx, s, "", httpx.NotFound("The weekly email is not available here."))
+	}
+
+	on := httpx.From(ctx).Form.Get("weekly") == "on"
+	if err := h.Newsletter.Set(ctx, s, on); err != nil {
+		return h.done(ctx, s, "", err)
+	}
+
+	if on {
+		h.track(s, "newsletter_confirmed", nil)
+
+		return h.done(ctx, s, "weekly_on", nil)
+	}
+
+	return h.done(ctx, s, "weekly_off", nil)
+}
+
 // NewsletterSubscribe is POST /newsletter.
 func (h *Handlers) NewsletterSubscribe(ctx *gofr.Context) (any, error) {
 	ex := httpx.From(ctx)
@@ -2693,35 +2748,132 @@ func (h *Handlers) NewsletterSubscribe(ctx *gofr.Context) (any, error) {
 	}
 
 	return h.message(ctx, nil, "Check your inbox",
-		"We sent a confirmation link. The weekly digest starts once you open it. "+h.caps.WeeklyPromise(), nil)
+		"We sent a confirmation link. The weekly digest starts once you confirm it there. "+h.caps.WeeklyPromise(), nil)
 }
 
-// NewsletterConfirm is GET /newsletter/confirm?token=.
+// NewsletterConfirmPage is GET /newsletter/confirm?token=: one button. Like
+// the sign-in link, the link in the email changes nothing when it is opened,
+// because mail programs can open links by themselves.
+func (h *Handlers) NewsletterConfirmPage(ctx *gofr.Context) (any, error) {
+	token := newsletterToken(ctx)
+
+	sub, ok, err := h.Newsletter.Linked(ctx, token)
+	if err != nil {
+		return h.newsletterPage(ctx, "Not confirmed", "", err)
+	}
+
+	// An address that unsubscribed cannot be confirmed again by an old link.
+	if !ok || sub.Unsubscribed {
+		return h.confirmLinkUnknown(ctx)
+	}
+
+	return h.newsletterButton(ctx, "Confirm the weekly email",
+		"Press the button to get the OpenSI Health weekly email, a digest of Super Intelligence service reliability, "+
+			"at the address this link was sent to. "+h.weeklyNote(),
+		newsConfirmPath, token, "Confirm my address")
+}
+
+// NewsletterConfirm is POST /newsletter/confirm: it subscribes the address.
 func (h *Handlers) NewsletterConfirm(ctx *gofr.Context) (any, error) {
-	ok, err := h.Newsletter.Confirm(ctx, httpx.From(ctx).Query.Get("token"))
+	// The link's token alone proves the request. There is no session and no
+	// cookie, so where the form was posted from is not asked: a tab opened
+	// from a webmail's frame says it comes from another site.
+	ok, err := h.Newsletter.Confirm(ctx, newsletterToken(ctx))
 	if err != nil {
-		return h.message(ctx, nil, "Not confirmed", "", err)
+		return h.newsletterPage(ctx, "Not confirmed", "", err)
 	}
 
 	if !ok {
-		return h.message(ctx, nil, "Link not recognised", "This confirmation link is not valid. Sign up again to get a new one.",
-			httpx.NotFound("This confirmation link is not valid."))
+		return h.confirmLinkUnknown(ctx)
 	}
 
-	return h.message(ctx, nil, "You are subscribed", h.caps.WeeklyPromise(), nil)
+	return h.newsletterPage(ctx, "You are subscribed", h.weeklyNote(), nil)
 }
 
-// NewsletterUnsubscribe is GET /newsletter/unsubscribe?token=.
-func (h *Handlers) NewsletterUnsubscribe(ctx *gofr.Context) (any, error) {
-	ok, err := h.Newsletter.Unsubscribe(ctx, httpx.From(ctx).Query.Get("token"))
+// NewsletterUnsubscribePage is GET /newsletter/unsubscribe?token=: one button.
+func (h *Handlers) NewsletterUnsubscribePage(ctx *gofr.Context) (any, error) {
+	token := newsletterToken(ctx)
+
+	_, ok, err := h.Newsletter.Linked(ctx, token)
 	if err != nil {
-		return h.message(ctx, nil, "Not unsubscribed", "", err)
+		return h.newsletterPage(ctx, "Not unsubscribed", "", err)
 	}
 
 	if !ok {
-		return h.message(ctx, nil, "Link not recognised", "This unsubscribe link is not valid.",
-			httpx.NotFound("This unsubscribe link is not valid."))
+		return h.unsubscribeLinkUnknown(ctx)
 	}
 
-	return h.message(ctx, nil, "You are unsubscribed", "You will not get the weekly digest again.", nil)
+	return h.newsletterButton(ctx, "Unsubscribe from the weekly email",
+		"Press the button to stop the OpenSI Health weekly email to the address this link was sent to. "+
+			"Nothing changes until you press it.",
+		newsUnsubscribePath, token, "Unsubscribe")
+}
+
+// NewsletterUnsubscribe is POST /newsletter/unsubscribe: it stops the email.
+func (h *Handlers) NewsletterUnsubscribe(ctx *gofr.Context) (any, error) {
+	// As for confirming, the link's token alone proves the request.
+	ok, err := h.Newsletter.Unsubscribe(ctx, newsletterToken(ctx))
+	if err != nil {
+		return h.newsletterPage(ctx, "Not unsubscribed", "", err)
+	}
+
+	if !ok {
+		return h.unsubscribeLinkUnknown(ctx)
+	}
+
+	return h.newsletterPage(ctx, "You are unsubscribed", "You will not get the weekly digest again.", nil)
+}
+
+// newsletterToken is the token of a weekly email link: the form's field, or
+// else the address's.
+func newsletterToken(ctx *gofr.Context) string {
+	ex := httpx.From(ctx)
+	if t := ex.Form.Get("token"); t != "" {
+		return t
+	}
+
+	return ex.Query.Get("token")
+}
+
+// weeklyNote is what a link's page says of how the email stands.
+func (h *Handlers) weeklyNote() string {
+	if h.caps.Live(FeatureWeeklyEmail) {
+		return h.caps.WeeklyPromise()
+	}
+
+	return weeklyNotStarted
+}
+
+func (h *Handlers) confirmLinkUnknown(ctx *gofr.Context) (any, error) {
+	return h.newsletterUnknown(ctx, "This confirmation link is not valid. Sign up again to get a new one.", "For help, write to")
+}
+
+func (h *Handlers) unsubscribeLinkUnknown(ctx *gofr.Context) (any, error) {
+	return h.newsletterUnknown(ctx, "This unsubscribe link is not valid.", "To stop the email, write to")
+}
+
+// newsletterUnknown is the answer to a link that does not work. write leads in
+// the contact address, which the site shows when one is configured.
+func (h *Handlers) newsletterUnknown(ctx *gofr.Context, why, write string) (any, error) {
+	return h.newsletterRender(ctx, map[string]any{"Title": "Link not recognised", "Write": write}, httpx.NotFound(why))
+}
+
+// newsletterPage is a page of a weekly email link with no button.
+func (h *Handlers) newsletterPage(ctx *gofr.Context, title, body string, failure error) (any, error) {
+	return h.newsletterRender(ctx, map[string]any{"Title": title, "Body": body}, failure)
+}
+
+// newsletterButton is the page a weekly email link opens.
+func (h *Handlers) newsletterButton(ctx *gofr.Context, title, body, action, token, button string) (any, error) {
+	return h.newsletterRender(ctx, map[string]any{
+		"Title": title, "Body": body, "Action": action, "Token": token, "Button": button,
+	}, nil)
+}
+
+func (h *Handlers) newsletterRender(ctx *gofr.Context, data map[string]any, failure error) (any, error) {
+	// The page's address holds the link's token. strict-origin keeps it out
+	// of every Referer.
+	httpx.From(ctx).SetHeader("Referrer-Policy", "strict-origin")
+
+	return h.page(ctx, pageNewsletter, nil, data, failure)
 }

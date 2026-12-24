@@ -236,10 +236,13 @@ func fromTo(from, to time.Time) string {
 	return "from " + from.UTC().Format("2 Jan 2006") + " to " + to.UTC().Format("2 Jan 2006")
 }
 
-// longNote is the row's note of the long-running regional event that was open
-// in the month while we watched: the one that began first.
+// longNote is the row's note of the long-running regional events that were
+// open in the month while we watched: how many, where there is more than one,
+// and when the first of them began.
 func longNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) string {
 	var event *incident.Incident
+
+	n := 0
 
 	for _, inc := range s.LongRunning {
 		if inc.ServiceID != v.Def.ID || !inc.StartedAt.Before(end) || (!inc.Open() && inc.ResolvedAt.Before(start)) {
@@ -247,6 +250,7 @@ func longNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) strin
 		}
 
 		event = earlierBegun(event, inc)
+		n++
 	}
 
 	if event == nil {
@@ -258,11 +262,16 @@ func longNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) strin
 		at = event.StartedAt
 	}
 
-	if endedBy(event, end) {
-		return "Long-running regional event " + fromTo(at, event.ResolvedAt)
+	what := "Long-running regional event "
+	if n > 1 {
+		what = fmt.Sprintf("%d long-running regional events, the first ", n)
 	}
 
-	return "Long-running regional event since " + at.UTC().Format("2 Jan 2006")
+	if endedBy(event, end) {
+		return what + fromTo(at, event.ResolvedAt)
+	}
+
+	return what + "since " + at.UTC().Format("2 Jan 2006")
 }
 
 // Quiet is the rows with no incident in the month. A phone folds them.

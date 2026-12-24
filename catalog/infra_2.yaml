@@ -1,0 +1,105 @@
+# Clouds, databases, hosting and sign-in AI products run on. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 9.
+
+- slug: snowflake
+  name: Snowflake
+  short: Snowflake
+  product: Snowflake
+  category: infra
+  aliases: [snowflake-cortex]
+  official: { format: rss, url: "https://status.snowflake.com/history.rss", page: "https://status.snowflake.com", whole: true }
+
+- slug: clickhouse
+  name: ClickHouse Cloud
+  short: ClickHouse
+  product: ClickHouse Cloud
+  category: infra
+  aliases: [clickhouse-cloud]
+  official: { format: incidentio, url: "https://status.clickhouse.com/api/v2/summary.json", page: "https://status.clickhouse.com", whole: true }
+
+- slug: planetscale
+  name: PlanetScale
+  short: PlanetScale
+  product: PlanetScale
+  category: infra
+  aliases: [planet-scale]
+  official: { format: incidentio, url: "https://www.planetscalestatus.com/api/v2/summary.json", page: "https://www.planetscalestatus.com", whole: true }
+
+- slug: cockroachdb
+  name: CockroachDB Cloud
+  short: CockroachDB
+  product: CockroachDB Cloud
+  category: infra
+  aliases: [cockroach, cockroach-labs]
+  official: { format: rss, url: "https://status.cockroachlabs.cloud/history.rss", page: "https://status.cockroachlabs.cloud", whole: true }
+
+- slug: aiven
+  name: Aiven
+  short: Aiven
+  product: Aiven
+  category: infra
+  aliases: [aiven-io]
+  official: { format: rss, url: "https://status.aiven.io/history.rss", page: "https://status.aiven.io", whole: true }
+
+- slug: convex
+  name: Convex
+  short: Convex
+  product: Convex
+  category: infra
+  aliases: [convex-dev]
+  official: { format: rss, url: "https://status.convex.dev/history.rss", page: "https://status.convex.dev", whole: true }
+
+- slug: render
+  name: Render
+  short: Render
+  product: Render
+  category: infra
+  aliases: [render-com]
+  official: { format: rss, url: "https://status.render.com/history.rss", page: "https://status.render.com", whole: true }
+
+- slug: fly-io
+  name: Fly.io
+  short: Fly.io
+  product: Fly.io
+  category: infra
+  aliases: [flyio]
+  official: { format: incidentio, url: "https://status.flyio.net/api/v2/summary.json", page: "https://status.flyio.net", whole: true }
+
+- slug: northflank
+  name: Northflank
+  short: Northflank
+  product: Northflank
+  category: infra
+  aliases: [north-flank]
+  official: { format: instatus, url: "https://status.northflank.com/summary.json", page: "https://status.northflank.com" }
+
+- slug: clerk
+  name: Clerk
+  short: Clerk
+  product: Clerk sign-in
+  category: infra
+  aliases: [clerk-dev, clerk-auth]
+  official: { format: incidentio, url: "https://status.clerk.com/api/v2/summary.json", page: "https://status.clerk.com", whole: true }
+
+- slug: workos
+  name: WorkOS
+  short: WorkOS
+  product: WorkOS and AuthKit
+  category: infra
+  aliases: [work-os, authkit]
+  official: { format: rss, url: "https://status.workos.com/history.rss", page: "https://status.workos.com", whole: true }
+
+- slug: stytch
+  name: Stytch
+  short: Stytch
+  product: Stytch sign-in
+  category: infra
+  aliases: [stytch-auth]
+  official: { format: instatus, url: "https://status.stytch.com/summary.json", page: "https://status.stytch.com" }
+
+- slug: ngrok
+  name: ngrok
+  short: ngrok
+  product: ngrok
+  category: infra
+  aliases: [ngrok-com]
+  official: { format: rss, url: "https://status.ngrok.com/history.rss", page: "https://status.ngrok.com", whole: true }

@@ -13,7 +13,7 @@
   --deg-bg: #F6EAD2; --deg: #7A4F0A; --maj-bg: #F5DADA; --maj: #7F2323;
   --r: 8px; --rc: 12px;
   /* The colours below change with the theme; nothing else needs to. */
-  --hover: #E7EEEB; --thead: #FBFCFC; --sel: #F7FBF9; --av2: #DCE6E2; --brand-ring: #CFE3DC; --deg-line: #EBD6AE;
+  --hover: #E7EEEB; --thead: #FBFCFC; --sel: #F7FBF9; --av2: #DCE6E2; --deg-line: #EBD6AE;
   --pbg: #17262A; --pfg: #FFFFFF; --phover: #26383C; --on-accent: #FFFFFF; --bd-danger: #E9C4C4;
   --code-bg: #17262A; --code-fg: #CFE3DC; --code-bt: #2F4E47; --code-text: #E8F0ED;
   --ring: rgba(47, 107, 94, .18); --maj-ring: rgba(127, 35, 35, .16); --scrim: rgba(23, 38, 42, .32);
@@ -21,6 +21,9 @@
   color-scheme: light;
   --head: "Outfit", system-ui, sans-serif; --body: "DM Sans", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
   color: var(--ink); font: 14px/1.5 var(--body);
+  /* An address, a URL or a name with no place to break (a long sign-in email
+     has none) wraps inside its box rather than widening the page. */
+  overflow-wrap: break-word;
 }
 .app *, .auth * { box-sizing: border-box; min-width: 0; }
 .app { background: var(--bg); overflow-x: clip; }
@@ -38,9 +41,9 @@
 .shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
 .side { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; padding: 16px 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 14px; font: 600 16px/1 var(--head); color: var(--ink) !important; text-decoration: none; }
-.brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--brand-ring); }
+.brand .logo-mark { flex: none; }
 .brand b { font-weight: 600; white-space: nowrap; }
-.brand span { font-weight: 500; color: var(--sub); }
+.brand span { font-weight: 400; }
 .ws { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 1px solid var(--line); background: var(--card); border-radius: var(--r); margin-bottom: 10px; }
 .av { flex: none; width: 28px; height: 28px; border-radius: 7px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font: 600 13px var(--head); text-transform: uppercase; }
 .ws .t { flex: 1; line-height: 1.25; overflow: hidden; }
@@ -177,7 +180,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .stats.s4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .stat { padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
 .stat .k { font-size: 12.5px; color: var(--sub); }
-.stat .v { font: 500 24px/1.1 var(--head); }
+.stat .v { font: 500 24px/1.1 var(--head); overflow-wrap: normal; }
 .stat .v small { font: 400 14px var(--body); color: var(--sub); }
 .stat .pill { align-self: flex-start; }
 .meter { height: 6px; background: var(--ground); border-radius: 3px; overflow: hidden; }
@@ -209,7 +212,10 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .names { margin: 0; padding-left: 18px; }
 
 /* tables */
-.tw { overflow-x: auto; }
+/* A table too wide for its pane scrolls inside this box. position keeps the
+   screen-reader text of a heading (.sr is absolute) inside it too: without it
+   that text sits past the edge and widens the page. */
+.tw { overflow-x: auto; position: relative; }
 .app table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .app table.t th { text-align: left; font-weight: 500; font-size: 12.5px; color: var(--sub); padding: 10px 18px; border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--thead); }
 .app table.t td { padding: 12px 18px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -241,6 +247,9 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .app .h-sm { font: 600 14.5px var(--body); }
 .app .rule { border-top: 1px solid var(--line); }
 .app .center, .auth .center { text-align: center; }
+/* A centred column sizes its lines to their longest word, so the words in it
+   must be allowed to break for the line to fit. */
+.blank, .auth .pane.center { overflow-wrap: anywhere; }
 .auth .pane.center { align-items: center; }
 .auth .ic-tile { width: 44px; height: 44px; border-radius: 11px; background: var(--tint); display: grid; place-items: center; color: var(--accent); }
 
@@ -411,6 +420,8 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   /* A table of rows becomes a list of cards: each row a grid, its cells
      labelled, its action on the right. */
   .app table.st thead { display: none; }
+  /* Stacked, a row has no box to scroll in: a name breaks to fit it. */
+  .app .t td.strong, .app .t td[data-l=Check] { overflow-wrap: anywhere; }
   .app table.st tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 12px 16px; border-bottom: 1px solid var(--line); gap: 4px 12px; }
   .app table.st tr:last-child { border-bottom: 0; }
   .app table.st td { border: 0; padding: 0; display: block; }
@@ -445,7 +456,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
     --side: #111A1C; --bg: #0E1618; --card: #162124; --line: #243336; --line2: #344649; --ink: #E3EBE9; --ink2: #C6D3D0; --sub: #9BAEAA; --faint: #81938F;
     --accent: #6DB6A2; --accent-d: #8FCDBC; --tint: #1C332D; --ground: #1A2629;
     --deg-bg: #3A2D12; --deg: #F0C674; --maj-bg: #3E1E1E; --maj: #F2A5A5;
-    --hover: #1E2C2F; --thead: #192528; --sel: #182C27; --av2: #2A3A3D; --brand-ring: #1C3A32; --deg-line: #4E3D18;
+    --hover: #1E2C2F; --thead: #192528; --sel: #182C27; --av2: #2A3A3D; --deg-line: #4E3D18;
     --pbg: #E3EBE9; --pfg: #0E1618; --phover: #C6D3D0; --on-accent: #0E1618; --bd-danger: #5C2C2C;
     --code-bg: #0A1113; --code-fg: #CFE3DC; --code-bt: #24403A;
     --ring: rgba(109, 182, 162, .28); --maj-ring: rgba(242, 165, 165, .22); --scrim: rgba(0, 0, 0, .55);
@@ -463,6 +474,9 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .app input[type=checkbox][role=switch]::before { background: #E3EBE9; }
 }
 
+/* Side by side, a check's name and model keep a readable column; the table
+   scrolls instead of squeezing it. */
+@media (min-width: 861px) { .app .t td[data-l=Check] { min-width: 170px; } }
 /* A channel's last alert: the outcome, and under it why one failed. */
 .app td.last .why { display: block; margin-top: 4px; font-size: 12.5px; color: var(--maj); overflow-wrap: anywhere; }
 .app .row-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }

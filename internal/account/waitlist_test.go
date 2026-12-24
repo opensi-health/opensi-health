@@ -537,7 +537,7 @@ func TestNewsletterInBothStates(t *testing.T) {
 	ex := exchange("", nil)
 	ex.Query = url.Values{"token": {tok}}
 
-	out, err = on.req(on.h.NewsletterConfirm, ex, "")
+	out, err = on.req(on.h.NewsletterConfirm, ex, "") // the button of the page the link opens
 	if err != nil || !strings.Contains(html(t, out), "You are subscribed") || !strings.Contains(html(t, out), "We send one email a week.") {
 		t.Fatalf("confirm: %v, %v", bodyOf(out), err)
 	}

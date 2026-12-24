@@ -52,6 +52,7 @@
 <div class="ph"><div><h1>Overview</h1><p>How the services you watch are doing right now.</p></div>
 {{if and .HasAlerts .Alerts}}<div class="acts"><a class="bt bt-p" href="/app/alerts#add-alert">{{icon "plus"}}Add alert</a></div>{{end}}</div>
 
+{{template "weekly-offer" .}}
 <div class="stats">
 <div class="pane stat"><span class="k">Services watched</span><span class="v">{{or .Watched 0}} <small>{{if .Limit}}of {{.Limit}}{{else}}no limit{{end}}</small></span>{{if .Limit}}<div class="meter"><i style="width:{{.LimitPct}}%"></i></div>{{end}}</div>
 <div class="pane stat"><span class="k">Having problems now</span><span class="v">{{or .Troubled 0}} <small>of {{or .Watched 0}}</small></span></div>
@@ -95,6 +96,7 @@
 {{else}}
 <section class="pane" id="alerts">{{template "alert-table" dict "D" . "Compact" false}}</section>
 {{if and .Limit (eq .Room 0)}}<p class="help">You are watching {{.Limit}} of {{.Limit}} services. <a href="/app/billing">Pro</a> removes the limit.</p>{{end}}
+{{if .Weekly}}{{if .Weekly.Offer}}{{template "weekly-offer" .}}{{else}}{{template "weekly-switch" .}}{{end}}{{end}}
 {{template "alert-panel" .}}
 {{end}}
 {{end}}
@@ -110,7 +112,7 @@
 <td data-l="Last alert" class="last"><span class="pill {{.Pill}}">{{.Last}}</span>{{if .LastError}}<small class="why">{{.LastError}}</small>{{end}}</td>
 <td class="r"><div class="row-acts">{{if $.CanTest}}<form method="post" action="/app/channels/{{.ID}}/test" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Send a test alert to the {{.Name}} channel {{.Target}}">Send test</button></form>{{end}}<form method="post" action="/app/channels/{{.ID}}/delete" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Name}} channel {{.Target}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
 </tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "send"}}</span><h3>No channels yet</h3><p>Your first alert adds your sign-in email. Add Slack, Discord or a webhook here.</p><div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a><a class="bt bt-g" href="/guides/channels" aria-label="How to add a channel">How to</a></div></div>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "send"}}</span>{{if .Alerts}}<h3>No channel, so no alert is sent</h3><p>Add your email, Slack, Discord or a webhook to get your alerts again.</p>{{else}}<h3>No channels yet</h3><p>Your first alert adds your sign-in email. Add Slack, Discord or a webhook here.</p>{{end}}<div class="acts"><a class="bt bt-p" href="#add-channel">{{icon "plus"}}Add channel</a><a class="bt bt-g" href="/guides/channels" aria-label="How to add a channel">How to</a></div></div>{{end}}
 </section>
 <details class="pane" id="signing"><summary class="pane-h"><h2>How webhooks are signed</h2><span class="sub">Show</span></summary>
 <div class="pane-b"><p class="sub">Each request carries <span class="mono">X-OpenSI-Timestamp</span> and <span class="mono">X-OpenSI-Signature: sha256=…</span>, the hex HMAC-SHA256 of <span class="mono">timestamp + "." + body</span> with your signing secret. URLs and secrets are stored encrypted and never shown again. <a href="/docs/api#webhooks">How to check a signature</a></p></div></details>
@@ -144,7 +146,7 @@
 {{template "check-choices" dict "D" . "Locked" true}}
 <section class="pane lock" id="probes">
 <div class="l"><span class="badge">Pro</span><h3>Know when it is your calls failing, not just the provider’s page</h3>
-<ul><li>A short GitHub Action or cron calls your provider with your key and sends us only the status code and time taken.</li><li>Your key never leaves your systems.</li><li>Three failures in a row alert your channels once, and again when it passes.</li><li>{{.ProProbes}} checks on Pro.</li></ul>
+<ul><li>A short GitHub Action or cron calls your provider with your key and sends us only the status code and time taken.</li><li>Your key never leaves your systems.</li><li>Three failures in a row alert your channels once, and again when it passes.</li></ul>
 {{template "pro-acts" dict "D" . "Feature" "private_probes"}}<a class="help" href="/guides/own-calls" aria-label="How to check your own calls">How to</a></div>
 <div class="rr"><span class="lbl">What you see</span><div class="cmp"><div class="rw"><span class="svc">Chat in production</span></div><div class="rw"><span class="sub">Your calls</span><span class="pill pill-operational"><i></i>Operational</span></div><div class="rw"><span class="sub">Official status</span><span class="pill pill-degraded"><i></i>Degraded</span></div><div class="rw"><span class="sub">Time</span><span class="mono">412 ms</span></div></div><span class="help">An example, not your data</span></div>
 </section>
@@ -221,7 +223,7 @@
 <div class="ph"><div><h1>API keys</h1><p>Read status and latency data from your own code.</p></div></div>
 <section class="pane lock" id="keys">
 <div class="l"><span class="badge">Pro</span><h3>Use OpenSI data in your own tools</h3>
-<ul><li>Status, incidents and latency for every service we measure.</li><li>{{.ProCalls}} calls a month on Pro.</li><li>Create and revoke keys any time.</li></ul>
+<ul><li>Status, incidents and latency for every service we measure.</li><li>Create and revoke keys any time.</li></ul>
 {{template "pro-acts" dict "D" . "Feature" "api"}}<a class="help" href="/guides/api-key" aria-label="How to use the API with a key">How to</a></div>
 <div class="rr"><span class="lbl">Example</span><pre>curl -H "X-API-Key: $OPENSI_KEY" \
   {{.BaseURL}}/api/v1/services/openai</pre></div>
@@ -302,6 +304,7 @@
 {{if .ShowTeam}}<dt>Team</dt><dd>{{.Session.TeamName}}</dd>{{end}}<dt>Plan</dt><dd>{{.PlanName}}</dd>
 <dt>Time zone</dt><dd>Times are shown in UTC</dd>
 </dl></section>
+{{template "weekly-switch" .}}
 <section class="pane"><div class="pane-h"><h2>Sign out</h2></div><div class="pane-b pane-row spread"><p class="sub">Signs you out on this device.</p><form method="post" action="/signout" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="bt bt-s">Sign out</button></form></div></section>
 {{end}}
 
@@ -351,6 +354,23 @@
 
 {{if eq .Section "none"}}{{end}}
 {{end}}
+
+{{/* The weekly email, offered once: it is gone after either answer. */}}
+{{define "weekly-offer"}}{{if .Weekly}}{{if .Weekly.Offer}}
+<section class="pane" id="weekly-offer" aria-labelledby="weekly-offer-title">
+<div class="pane-h"><h2 id="weekly-offer-title">Get the weekly email?</h2></div>
+<form class="pane-b pane-row spread" method="post" action="{{.WeeklyPath}}"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<p class="sub">Every {{.WeeklyDay}}, to {{.Session.Email}}: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them.</p>
+<span class="chips"><button class="bt bt-g" type="submit" name="weekly" value="off">No thanks</button><button class="bt bt-p" type="submit" name="weekly" value="on">Turn on</button></span></form>
+</section>{{end}}{{end}}{{end}}
+
+{{define "weekly-switch"}}{{if .Weekly}}
+<section class="pane" id="weekly" aria-labelledby="weekly-title">
+<div class="pane-h"><h2 id="weekly-title">Weekly email</h2><span class="pill {{if .Weekly.On}}pill-ok{{end}}" id="weekly-state"><i></i>{{if .Weekly.On}}On{{else}}Off{{end}}</span></div>
+<form class="pane-b pane-row spread" method="post" action="{{.WeeklyPath}}"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<p class="sub">Every {{.WeeklyDay}}, to {{.Session.Email}}: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them.</p>
+{{if .Weekly.On}}<button class="bt bt-s" type="submit" name="weekly" value="off" aria-label="Turn off the weekly email">Turn off</button>{{else}}<button class="bt bt-s" type="submit" name="weekly" value="on" aria-label="Turn on the weekly email">Turn on</button>{{end}}</form>
+</section>{{end}}{{end}}
 
 {{define "alert-table"}}{{$d := .D}}{{$l := $d.List}}{{$compact := .Compact}}
 {{if $d.Alerts}}

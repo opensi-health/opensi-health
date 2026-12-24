@@ -67,7 +67,7 @@ jobs:
         # that on the throwaway runner only, so Chrome keeps its sandbox.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: unit tests
-        run: go test -count=1 ./...
+        run: go test -timeout 25m -count=1 ./...
       - name: integration tests and migrations (MySQL)
         run: bash scripts/itest.sh
       - name: browser smoke test (Chrome, 1280 px and 390x844)

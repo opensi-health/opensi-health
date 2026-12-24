@@ -331,6 +331,9 @@ type Service struct {
 	Intervals Intervals     `yaml:"intervals"`
 
 	Monitors []*Monitor `yaml:"-"`
+
+	// Mark is the two letters the pages show beside the name (setMarks).
+	Mark string `yaml:"-"`
 }
 
 // ShortName is the name people search for ("Claude", not "Anthropic").
@@ -583,6 +586,7 @@ func Parse(files map[string][]byte, kinds map[string]bool) (*Catalog, error) {
 	}
 
 	sort.SliceStable(c.Services, func(i, j int) bool { return rank[c.Services[i].Category] < rank[c.Services[j].Category] })
+	setMarks(c.Services)
 
 	c.Monitors = c.Monitors[:0]
 	for _, s := range c.Services {

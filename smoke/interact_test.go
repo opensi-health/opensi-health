@@ -32,24 +32,20 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 
 	// The menus are exactly the ones this test clicks: a new item fails here
 	// until it is given a destination to check.
-	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Status|Tools|Incidents|Map|Drift|Reports|API|Pricing|Get alerts"; got != want {
+	// On a narrower screen the last four are under "More".
+	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main"] a')].filter(a => a.offsetParent !== null).map(a => a.textContent.trim()).join("|")`),
+		"Status|Tools|Incidents|Map|Drift|Reports|API|Pricing"; got != want {
 		failf(t, "header: the main menu is %q, want %q", got, want)
 	}
 
-	// "Get alerts" is the menu's last link, and below 900px it stands in for
-	// the header button. Both lead to the sign-up form; at this width only
-	// the button shows, and it is clicked below.
-	if got := p.str(`document.querySelector('nav[aria-label="Main"] a:last-child').getAttribute("href")`); got != "/alerts" {
-		failf(t, "header: the menu's Get alerts leads to %q, want /alerts", got)
+	// "Get alerts" is the header's one filled button, shown once; it is
+	// clicked below.
+	if got := p.str(`[...document.querySelectorAll('header a[data-alerts]')].filter(a => a.offsetParent !== null).map(a => a.getAttribute("href")).join("|")`); got != "/alerts" {
+		failf(t, "header: Get alerts leads to %q, want one button to /alerts", got)
 	}
 
-	if !p.is(`getComputedStyle(document.querySelector('nav[aria-label="Main"] a.nav-alerts')).display === "none" && getComputedStyle(document.querySelector('header a.header-alerts')).display !== "none"`) {
-		failf(t, "header at desktop width: want the Get alerts button showing and the menu's Get alerts hidden, so it is shown once")
-	}
-
-	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Footer"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Methodology|API|Guides|Use cases|RSS|Weekly email|About|Contribute|Source on GitHub|Privacy|Terms|Built with GoFr"; got != want {
+	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label^="Footer"] a')].map(a => a.textContent.trim()).join("|")`),
+		"Tools|Incidents|Map|Reports|RSS|Weekly email|Use cases|Guides|API|Contribute|Source on GitHub|Built with GoFr|Pricing|Methodology|About|Privacy|Terms"; got != want {
 		failf(t, "footer: the menu is %q, want %q", got, want)
 	}
 
@@ -94,7 +90,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 
 	for _, l := range footer {
 		where := "footer link " + l.label
-		p.see(where, p.clickThrough(where, `nav[aria-label="Footer"] a[href="`+l.href+`"]`), 200, l.heading)
+		p.see(where, p.clickThrough(where, `nav[aria-label^="Footer"] a[href="`+l.href+`"]`), 200, l.heading)
 		p.shot(where)
 
 		if loc := p.location(); loc != l.href {
@@ -105,7 +101,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	}
 
 	// RSS opens the feed itself.
-	if st := p.clickThrough("footer link RSS", `nav[aria-label="Footer"] a[href="/rss/incidents.xml"]`); st != 200 || p.location() != "/rss/incidents.xml" {
+	if st := p.clickThrough("footer link RSS", `nav[aria-label^="Footer"] a[href="/rss/incidents.xml"]`); st != 200 || p.location() != "/rss/incidents.xml" {
 		failf(t, "footer link RSS: HTTP %d at %s, want the feed", st, p.location())
 	}
 
@@ -115,7 +111,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	// alerts of an account, which start with signing in.
 	where := "footer link Weekly email"
 	p.goTo("/about")
-	p.clickThrough(where, `nav[aria-label="Footer"] a[href="/#weekly"]`)
+	p.clickThrough(where, `nav[aria-label^="Footer"] a[href="/#weekly"]`)
 
 	if loc := p.location(); loc != "/#weekly" {
 		failf(t, "%s: landed on %s, want /#weekly", where, loc)
@@ -127,15 +123,15 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 
 	where = "header button Get alerts"
 	p.goTo("/about")
-	p.see(where, p.clickThrough(where, `header a.header-alerts[href="/alerts"]`), 200, "Get alerts")
+	p.see(where, p.clickThrough(where, `header a[data-alerts][href="/alerts"]`), 200, "Get alerts")
 	p.clean(where)
 
 	// Sign in, and the logo.
 	p.goTo("/about")
 	p.see("header link Sign in", p.clickThrough("header link Sign in", `header a[href="/signin"]`), 200, "Sign in")
 	// Sign-in stands on its own: no site header, its logo leads home.
-	p.see("sign-in logo", p.clickThrough("sign-in logo", `main.auth a.brand[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
-	p.see("header logo", p.clickThrough("header logo", `header > a[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
+	p.see("sign-in logo", p.clickThrough("sign-in logo", `.auth main a.brand[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
+	p.see("header logo", p.clickThrough("header logo", `header a.brand[href="/"]`), 200, "Is ChatGPT, Claude or Cursor down?")
 	p.clean("header")
 
 	// The links that leave the site, the source and GoFr, are checked, not
@@ -293,21 +289,22 @@ func swap(t *testing.T, p *tab, where, sel, wantLoc, done string) {
 	p.shot(where + " swapped in place")
 }
 
-// groupShownOnAll and tilesPerPage are internal/web's groupShown and perPage.
-const groupShownOnAll, tilesPerPage = 6, 18
+// tilesPerPage is internal/web's perPage.
+const tilesPerPage = 18
 
 // pagerTotal reads how many a paged list holds from its pager, "1–18 of 24".
 var pagerTotal = regexp.MustCompile(`\d+–\d+ of (\d+)<`)
 
-// TestToolsDirectoryFilter: the category chips swap #directory in place.
+// TestToolsDirectoryFilter: the category tabs, each a page of its own, and
+// the filter of the whole list, which asks the server for nothing.
 func TestToolsDirectoryFilter(t *testing.T) {
 	discover(t)
 	p := open(t)
 
 	p.see("/tools", p.goTo("/tools"), 200, "Every Super Intelligence service")
 
-	// The tiles of #live: on All a few of each category, grouped; on a
-	// category page that category, a page at a time.
+	// The rows of #live: on All every service, grouped, a long group folded to
+	// its first eight; on a category page that category, a page at a time.
 	count := `document.querySelectorAll("#directory #live a[data-service]").length`
 	all := p.num(count)
 
@@ -317,21 +314,27 @@ func TestToolsDirectoryFilter(t *testing.T) {
 		fatalf(t, "/tools: %v tiles hold %v services, want one service on each tile", all, services)
 	}
 
-	chips := p.str(`[...document.querySelectorAll("#directory [aria-label='Category'] .chip")].map(a => a.getAttribute("href")).join(" ")`)
+	// At 1280 the categories are the side menu; the chips are for a narrower
+	// screen (smoke/mobile_test.go walks the page there).
+	chips := p.str(`[...document.querySelectorAll("#directory .side a")].map(a => a.getAttribute("href")).join(" ")`)
 	hrefs := strings.Fields(chips)
 
 	if len(hrefs) < 3 || hrefs[0] != "/tools" {
 		fatalf(t, "/tools: the category chips are %q, want All plus at least two categories", chips)
 	}
 
-	total, soonTotal, grouped := 0.0, 0.0, 0.0
+	total, soonTotal := 0.0, 0.0
 
 	for _, href := range hrefs[1:] {
 		where := "/tools chip " + href
-		label := p.str(`document.querySelector('#directory .chip[href="` + href + `"]').textContent.trim()`)
+		label := p.str(`document.querySelector('#directory .side a[href="` + href + `"]').firstChild.textContent.trim()`)
 
-		swap(t, p, where, `#directory .chip[href="`+href+`"]`, href,
-			`document.querySelector('#directory .chip[aria-current="true"]').getAttribute("href") === `+q(href))
+		p.goTo("/tools")
+		p.see(where, p.clickThrough(where, `#directory .side a[href="`+href+`"]`), 200, "")
+
+		if got := p.str(`document.querySelector('#directory .side a[aria-current="page"]').getAttribute("href")`); got != href || p.location() != href {
+			failf(t, "%s: landed on %s, with the tab of %s marked", where, p.location(), got)
+		}
 
 		n := p.num(count)
 		if n == 0 || n > float64(tilesPerPage) {
@@ -345,20 +348,19 @@ func TestToolsDirectoryFilter(t *testing.T) {
 		wantCards := float64(strings.Count(between(direct.Body, `id="live"`, `</section>`), `<a href="/status/`))
 
 		if n != wantCards {
-			failf(t, "%s: the swapped list has %v services, the page loaded directly has %v", where, n, wantCards)
+			failf(t, "%s: the list has %v services, the page loaded directly has %v", where, n, wantCards)
 		}
 
 		// How many the category holds: the pager says, or the one page
-		// shows them all. All shows a few of each.
+		// shows them all.
 		inCat := n
 		if m := pagerTotal.FindStringSubmatch(direct.Body); m != nil {
 			inCat, _ = strconv.ParseFloat(m[1], 64)
 		}
 
 		total += inCat
-		grouped += min(inCat, float64(groupShownOnAll))
 
-		// The group is swapped with the directory, and holds no card.
+		// The group holds no card.
 		wantSoon := float64(strings.Count(between(direct.Body, `id="live"`, `id="suggest"`), `<a href="/status/`)) - wantCards
 		soon := p.num(`document.querySelectorAll("#directory #coming-soon a[href^='/status/']").length`)
 		soonTotal += soon
@@ -373,26 +375,51 @@ func TestToolsDirectoryFilter(t *testing.T) {
 
 		// The heading of the page a visitor gets by loading this URL.
 		if want := textOf(direct.Body, "h1"); p.h1() != want {
-			bug(t, "%s: after the chip is clicked the heading still reads %q; the same URL loaded directly reads %q (the swap replaces #directory only, so URL and title change but the <h1> does not)", where, p.h1(), want)
+			failf(t, "%s: the heading reads %q; the same URL loaded directly reads %q", where, p.h1(), want)
 		}
 
 		if !p.has(`#suggest form[action="/suggest"]`) {
-			failf(t, "%s: the suggest form is gone after the swap", where)
+			failf(t, "%s: the suggest form is gone", where)
 		}
 
 		p.clean(where)
 	}
 
-	// Every service is in exactly one category, and All shows a few of each.
-	if grouped != all {
-		failf(t, "/tools: All shows %v tiles, want %v: up to %d of each category", all, grouped, groupShownOnAll)
+	// Every service is in exactly one category, and All holds every one.
+	if total != all {
+		failf(t, "/tools: All holds %v rows, the categories hold %v services", all, total)
 	}
 
-	swap(t, p, "/tools chip All", `#directory .chip[href="/tools"]`, "/tools", count+` === `+fmt.Sprint(all))
+	p.see("/tools tab All", p.clickThrough("/tools tab All", `#directory .side a[href="/tools"]`), 200, "")
 
-	if listed := p.num(`[...document.querySelectorAll("#directory #live section[id^='cat-']")].length`); listed < 3 || total <= all {
-		failf(t, "/tools: %v category sections, %v services in all for %v tiles: All does not group them", listed, total, all)
+	if listed := p.num(`[...document.querySelectorAll("#directory #live section[id^='cat-']")].length`); listed < 3 {
+		failf(t, "/tools: %v category sections: All does not group them", listed)
 	}
+
+	// A long group shows eight rows until it is asked for all.
+	const shownRows = `[...document.querySelectorAll("#directory #live a[data-service]")].filter(a => a.offsetParent !== null).length`
+
+	folded := p.num(shownRows)
+	if folded >= all || folded == 0 {
+		failf(t, "/tools: %v of %v rows show at first, want the long groups folded", folded, all)
+	}
+
+	p.click("/tools Show all", `#live .all`)
+	p.until("/tools Show all: the group shows its rest", shownRows+` > `+fmt.Sprint(folded))
+
+	// Typing filters the whole list in the page, folded rows included.
+	born := p.born()
+
+	p.requests()
+	p.run("/tools filter: type", waitFor, chromedp.SendKeys(chromedp.CSS("#tools-q"), "zilliz"))
+	p.until("/tools filter: one row is left", shownRows+` === 1`)
+
+	if p.born() != born || p.location() != "/tools" {
+		failf(t, "/tools filter: the page moved to %s", p.location())
+	}
+
+	p.shot("tools filtered as you type")
+	p.goTo("/tools")
 
 	// So is every provider that is coming soon, and there is one to show.
 	if n := p.num(`document.querySelectorAll("#directory #coming-soon a[href^='/status/']").length`); n == 0 || n != soonTotal {
@@ -489,7 +516,7 @@ func TestSegmentedTabs(t *testing.T) {
 				`document.querySelector(`+q(sel+`[aria-current="true"]`)+`).textContent.trim() === `+q(labels[i]))
 
 			if !p.has(target) {
-				failf(t, "%s: the target %s is gone after the swap", where, target)
+				failf(t, "%s: the target %s is gone", where, target)
 			}
 
 			if after := p.str(changes); after == before || after == "" {
@@ -956,10 +983,10 @@ func TestReportProblem(t *testing.T) {
 
 	p.requests()
 	p.click(path+" report button", form+` button[type="submit"]`)
-	p.until(path+" report button: the form becomes the thanks pill", `!document.querySelector(`+q(form)+`) && document.querySelector('.pill-ok[role="status"]')`)
+	p.until(path+" report button: the form becomes the thanks pill", `!document.querySelector(`+q(form)+`) && document.querySelector('.pill.ok[role="status"]')`)
 	p.shot("report a problem, thanks pill")
 
-	if got := p.text(`.pill-ok[role="status"]`); got != "Thanks, your report is counted" {
+	if got := p.text(`.pill.ok[role="status"]`); got != "Thanks, your report is counted" {
 		failf(t, "%s report button: the pill reads %q, want \"Thanks, your report is counted\"", path, got)
 	}
 
@@ -1000,6 +1027,8 @@ func TestReportProblem(t *testing.T) {
 	// click must be acknowledged without being counted again.
 	const already = "Already counted, thank you"
 
+	const answered = `main .pill[role="status"]`
+
 	said := 0
 
 	for click := 2; click <= 5 && said == 0; click++ {
@@ -1007,10 +1036,10 @@ func TestReportProblem(t *testing.T) {
 
 		p.goTo(path)
 		p.click(where, form+` button[type="submit"]`)
-		p.until(where+": the form becomes a pill", `!document.querySelector(`+q(form)+`) && document.querySelector("section .pill-lg")`)
+		p.until(where+": the form becomes a pill", `!document.querySelector(`+q(form)+`) && document.querySelector(`+q(answered)+`)`)
 		p.shot(where)
 
-		switch got := p.text("section .pill-lg.pill-tint, section .pill-lg.pill-ok"); got {
+		switch got := p.text(answered); got {
 		case already:
 			said = click
 		case "Thanks, your report is counted":
@@ -1154,7 +1183,9 @@ func TestSuggestAService(t *testing.T) {
 	p.clean("/tools suggest form, valid")
 }
 
-// TestNewsletter: subscribe on the home page, confirm from the mail, unsubscribe.
+// TestNewsletter: subscribe on the home page, open the link of the mail and
+// press its button, then the same to unsubscribe. Opening a link, by GET or by
+// HEAD, changes nothing.
 func TestNewsletter(t *testing.T) {
 	discover(t)
 	p := open(t)
@@ -1182,8 +1213,55 @@ func TestNewsletter(t *testing.T) {
 
 	confirm := mail(t, addr, "/newsletter/confirm?token=")
 
-	if st := p.goTo(confirm); st != 200 || p.h1() != "You are subscribed" {
-		failf(t, "newsletter confirm link: HTTP %d, heading %q, want \"You are subscribed\"", st, p.h1())
+	// The link's button, on a phone 320 wide with no scripts.
+	small := open(t, noScript(), func(c *tabConfig) { c.width, c.height, c.mobile = 320, 700, true })
+	row := func() string {
+		return smokeSQL(t, `SELECT CONCAT(confirmed_at IS NOT NULL, ' ', unsubscribed_at IS NOT NULL) FROM newsletter_subscribers WHERE email = '`+addr+`'`)
+	}
+	press := func(link, heading, button, done, want string) {
+		t.Helper()
+
+		path := strings.TrimPrefix(link, baseURL)
+		before := row()
+
+		if a := call(t, "HEAD", path, nil, nil); a.Status != 200 {
+			failf(t, "HEAD %s: HTTP %d, want 200", heading, a.Status)
+		}
+
+		st := small.goTo(link)
+		if st != 200 || small.h1() != heading || small.text(`main form button[type="submit"]`) != button {
+			fatalf(t, "%s link: HTTP %d, heading %q, want 200 %q with the button %q", heading, st, small.h1(), heading, button)
+		}
+
+		if after := row(); after != before {
+			failf(t, "%s link: opening it changed the row from %q to %q", heading, before, after)
+		}
+
+		if over := small.overflow(); over > 0 {
+			failf(t, "%s link: %v pixels wider than a 320 screen", heading, over)
+		}
+
+		small.shot(heading)
+
+		if st := small.clickThrough(button, `main form button[type="submit"]`); st != 200 || small.h1() != done {
+			failf(t, "%s: HTTP %d, heading %q, want %q", button, st, small.h1(), done)
+		}
+
+		if got := row(); got != want {
+			failf(t, "%s: the row is %q, want %q", button, got, want)
+		}
+
+		small.clean(heading)
+	}
+
+	press(confirm, "Confirm the weekly email", "Confirm my address", "You are subscribed", "1 0")
+
+	if st := p.goTo(confirm); st != 200 {
+		failf(t, "newsletter confirm link again: HTTP %d", st)
+	}
+
+	if st := p.clickThrough("Confirm my address again", `main form button[type="submit"]`); st != 200 || p.h1() != "You are subscribed" {
+		failf(t, "Confirm my address again: HTTP %d, heading %q, want \"You are subscribed\"", st, p.h1())
 	}
 
 	p.shot("newsletter confirmed")
@@ -1207,8 +1285,14 @@ func TestNewsletter(t *testing.T) {
 	// unsubscribe path (internal/account/newsletter.go, UnsubscribeURL).
 	unsub := strings.Replace(confirm, "/newsletter/confirm?", "/newsletter/unsubscribe?", 1)
 
-	if st := p.goTo(unsub); st != 200 || p.h1() != "You are unsubscribed" {
-		failf(t, "newsletter unsubscribe link: HTTP %d, heading %q, want \"You are unsubscribed\"", st, p.h1())
+	press(unsub, "Unsubscribe from the weekly email", "Unsubscribe", "You are unsubscribed", "1 1")
+
+	if st := p.goTo(unsub); st != 200 {
+		failf(t, "newsletter unsubscribe link again: HTTP %d", st)
+	}
+
+	if st := p.clickThrough("Unsubscribe again", `main form button[type="submit"]`); st != 200 || p.h1() != "You are unsubscribed" {
+		failf(t, "Unsubscribe again: HTTP %d, heading %q, want \"You are unsubscribed\"", st, p.h1())
 	}
 
 	p.shot("newsletter unsubscribed")
@@ -1221,6 +1305,10 @@ func TestNewsletter(t *testing.T) {
 	} {
 		if st := p.goTo(path); st != 404 || p.h1() != want {
 			failf(t, "%s: HTTP %d, heading %q, want 404 %q", path, st, p.h1(), want)
+		}
+
+		if p.has(`main button`) {
+			failf(t, "%s: a link that is not ours offers a button", path)
 		}
 
 		p.clean(path, "HTTP 404")
@@ -1255,14 +1343,14 @@ func TestDisclosures(t *testing.T) {
 	for _, path := range []string{"/", "/pricing", "/is-" + s.slug + "-down"} {
 		p.goTo(path)
 
-		n := int(p.num(`document.querySelectorAll("main details, #faq details").length`))
+		n := int(p.num(`document.querySelectorAll(".faq details").length`))
 		if n == 0 {
 			failf(t, "%s: no FAQ rows", path)
 
 			continue
 		}
 
-		p.run("mark", waitFor, chromedp.Evaluate[chromedp.Void](`document.querySelectorAll("main details, #faq details").forEach(function (d, i) { d.id = "smoke-faq-" + i; })`))
+		p.run("mark", waitFor, chromedp.Evaluate[chromedp.Void](`document.querySelectorAll(".faq details").forEach(function (d, i) { d.id = "smoke-faq-" + i; })`))
 
 		for _, i := range []int{0, n - 1} {
 			where := fmt.Sprintf("%s FAQ row %d", path, i+1)

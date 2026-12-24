@@ -305,7 +305,7 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 	}
 
 	pages := map[string]string{"home board": section(do(t, w.home, in{}).body, `id="board"`), "directory": wholeDirectory(t, w)}
-	classes := map[string]string{"home board": "board-chip", "directory": "service-row"}
+	classes := map[string]string{"home board": `class="tile"`, "directory": `class="row svc"`}
 
 	for name, body := range pages {
 		known, unmeasured, other, named := 0, 0, 0, 0
@@ -342,7 +342,7 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 				continue
 			}
 
-			if !strings.Contains(tag, classes[name]+" ") || !strings.Contains(tag, " tip ") {
+			if !strings.Contains(tag, classes[name]) || !strings.Contains(tag, ` data-tip="`) {
 				t.Errorf("%s: the tile of %s is not a hover tile: %s", name, v.Def.Slug, tag)
 			}
 
@@ -378,8 +378,8 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 		}
 	}
 
-	css := strings.ReplaceAll(do(t, w.asset, in{path: map[string]string{"path": "app.css"}}).body, "::after", ":after")
-	for _, rule := range []string{".board-chip:hover", ".board-chip:focus-visible", ".service-row:hover", ".service-row:focus-visible", ".service-row:has(.tag:hover):after{display:none}"} {
+	css := do(t, w.asset, in{path: map[string]string{"path": "look.css"}}).body
+	for _, rule := range []string{"[data-tip]:hover::after", "[data-tip]:focus-visible::after", ".tile:hover", ".row:hover", ".row.svc:has(.tag:hover)::after { display: none; }"} {
 		if !strings.Contains(css, rule) {
 			t.Errorf("the stylesheet has no %s rule", rule)
 		}
@@ -451,7 +451,7 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 		t.Fatalf("the fixture has %d providers down and the page lists them: the page half of the test assumes none", len(down))
 	}
 
-	// With a provider down the template names and links it, at most six.
+	// With a provider down the template names and links it, at most heroNamed, and counts the rest.
 	many := &engine.Snapshot{}
 	for i := range 9 {
 		many.Services = append(many.Services, svc(fmt.Sprintf("p%d", i), fmt.Sprintf("Provider %d", i), "", catalog.CatLLM, status.Major))
@@ -468,7 +468,7 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 	}
 
 	list := section(string(body), `id="down"`)
-	if title != "9 providers have a problem" || strings.Count(list, `href="/status/p`) != 6 || !strings.Contains(list, `href="#board"`) || !strings.Contains(list, "3 more") {
+	if title != "9 providers have a problem" || strings.Count(list, `href="/status/p`) != heroNamed || !strings.Contains(list, `href="#board"`) || !strings.Contains(list, "7 more") {
 		t.Errorf("nine down: title %q, list %q", title, list)
 	}
 }
@@ -481,7 +481,7 @@ func TestHeroAsksForAnAlertAddress(t *testing.T) {
 
 	// With alerts live the row sends the visitor to them instead.
 	live := with(t, w, capsMail, w.home, nil)
-	if hero := live[strings.Index(live, `id="hero-alerts"`):]; strings.Contains(hero, `id="waitlist-alerts"`) || !strings.Contains(hero, `<a href="/alerts" class="tap`) {
+	if hero := live[strings.Index(live, `id="hero-alerts"`):]; strings.Contains(hero, `id="waitlist-alerts"`) || !strings.Contains(hero, `<a href="/alerts" class="btn"`) {
 		t.Errorf("with alerts live the row does not link to them, or still shows the waitlist form")
 	}
 
@@ -573,12 +573,12 @@ func TestHeroAlertsAnswerStaysOnItsLine(t *testing.T) {
 	line := home[strings.Index(home, `id="hero-alerts"`):]
 	line = line[:strings.Index(line, "</form>")]
 
-	if !strings.Contains(line, `id="waitlist-alerts"`) || !strings.Contains(line, `min-h-11`) {
+	if !strings.Contains(line, `id="waitlist-alerts"`) || !strings.Contains(line, `class="ask-form"`) {
 		t.Fatalf("the alerts form is not inside the hero's alerts line at a height of 44px")
 	}
 
-	css := strings.ReplaceAll(do(t, w.asset, in{path: map[string]string{"path": "app.css"}}).body, " ", "")
-	for _, rule := range []string{"#hero-alerts.notice{", "min-height:44px", "#hero-alerts:has(.notice)>span{display:none}", "#hero-alerts:has(.notice)#waitlist-alerts{flex:11100%}"} {
+	css := strings.ReplaceAll(do(t, w.asset, in{path: map[string]string{"path": "look.css"}}).body, " ", "")
+	for _, rule := range []string{".ask-form.btn,.ask-form.btn2{min-height:44px;}", ".grow-form{flex:11320px;}", ".grow-form>.notice{min-height:44px;"} {
 		if !strings.Contains(css, rule) {
 			t.Errorf("the stylesheet has no %s", rule)
 		}
@@ -807,8 +807,8 @@ func TestReportSourceIsATagThatExplainsItself(t *testing.T) {
 	body = body[:strings.Index(body, "</tbody>")]
 
 	rows := strings.Count(body, "<tr")
-	if rows == 0 || strings.Count(body, `class="tag tip `) != rows {
-		t.Errorf("%d rows and %d source tags", rows, strings.Count(body, `class="tag tip `))
+	if rows == 0 || strings.Count(body, `class="tag" data-tip="`) != rows {
+		t.Errorf("%d rows and %d source tags", rows, strings.Count(body, `class="tag" data-tip="`))
 	}
 
 	// What a screen reader is given in place of the letter is the tooltip's

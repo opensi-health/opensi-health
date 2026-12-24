@@ -209,6 +209,9 @@ func (f *fakeRepo) FinishDigest(_ context.Context, ids []uint64, _ time.Time) er
 	return nil
 }
 
+// WeeklyEmailsSince: these tests send no weekly email.
+func (f *fakeRepo) WeeklyEmailsSince(context.Context, time.Time) (int, error) { return 0, nil }
+
 // emailsToday is what AlertEmailsSince answers: emails sent before the
 // dispatcher started counting.
 func (f *fakeRepo) AlertEmailsSince(context.Context, time.Time) (int, error) {

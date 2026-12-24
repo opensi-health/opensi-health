@@ -1,0 +1,90 @@
+package engine
+
+import (
+	"slices"
+	"time"
+
+	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/probe"
+)
+
+// GapSpan is how far back the pages say what happened hour by hour.
+const GapSpan = 24 * time.Hour
+
+// gapLeast is the shortest stretch without a reading that counts as a gap. A
+// result reaches the history within two minutes, and one or two readings can
+// fail without the service having gone unwatched.
+const gapLeast = 10 * time.Minute
+
+// gapMissed is how many readings in a row have to be missing.
+const gapMissed = 3
+
+// gaps are the stretches of the last GapSpan in which we have no reading of s,
+// oldest first: this site was down, or the provider's status page could not be
+// read and we had no other check. Nothing is known of such a stretch, so no
+// page may say that it had no problem. The time before first, our first
+// reading of the service, is no gap. e.mu held.
+func (e *Engine) gaps(c *catalog.Catalog, s *catalog.Service, first, now time.Time) []incident.Period {
+	from := now.Add(-GapSpan)
+	if first.After(from) {
+		from = first
+	}
+
+	if first.IsZero() {
+		return nil
+	}
+
+	var (
+		reads []time.Time
+		every time.Duration
+	)
+
+	for _, m := range readers(c, s) {
+		n := len(reads)
+
+		for _, b := range e.o.History.Span(m.ID, Grain1m, from, now) {
+			if bucketReads(m, b) {
+				reads = append(reads, b.At)
+			}
+		}
+
+		// What is not yet in the history.
+		for _, r := range e.rings[m.ID] {
+			if r.At.Before(from) || r.At.After(now) || r.Class.Ours() || m.Mode == catalog.ModeOfficial && r.Class != probe.OK {
+				continue
+			}
+
+			reads = append(reads, r.At)
+		}
+
+		// A check that does not run here, for want of a key, says nothing of
+		// how often the service is read.
+		if d := e.every(m); (len(reads) > n || m.Mode == catalog.ModeOfficial) && d > 0 && (every == 0 || d < every) {
+			every = d
+		}
+	}
+
+	if every == 0 {
+		return nil
+	}
+
+	least := max(gapLeast, gapMissed*every)
+
+	slices.SortFunc(reads, time.Time.Compare)
+
+	var out []incident.Period
+
+	last := from
+	for _, at := range append(reads, now) {
+		if at.Sub(last) >= least {
+			out = append(out, incident.Period{From: last, To: at})
+		}
+
+		if at.After(last) {
+			last = at
+		}
+	}
+
+	return out
+}

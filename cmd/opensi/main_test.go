@@ -894,8 +894,14 @@ func TestTheSiteOverHTTP(t *testing.T) {
 			}
 		}
 
-		if r := e.get(t, "/favicon.ico"); r.code != 200 || r.header.Get("Content-Type") != "image/x-icon" {
-			t.Errorf("/favicon.ico: %d %s, want GoFr's icon", r.code, r.header.Get("Content-Type"))
+		// Ours, not the icon GoFr answers with when a site has none.
+		icon, err := opensi.WebFS.ReadFile("web/static/favicon.ico")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if r := e.get(t, "/favicon.ico"); r.code != 200 || r.header.Get("Content-Type") != "image/x-icon" || r.body != string(icon) {
+			t.Errorf("/favicon.ico: %d %s, %d bytes, want our icon", r.code, r.header.Get("Content-Type"), len(r.body))
 		}
 
 		if r := e.get(t, "/.well-known/no-such"); strings.Contains(r.body, "That page isn’t here") {
@@ -975,4 +981,27 @@ func TestLastFlushWaitsForTheStopSignalAndRunsOnce(t *testing.T) {
 // in a heading as the space it is.
 func untied(body string) string {
 	return strings.NewReplacer("&nbsp;", " ", " ", " ").Replace(body)
+}
+
+// The minute job that mails starts before boot has read history. A mail built
+// then would call the week empty and be marked as sent.
+func TestMailWaitsForBoot(t *testing.T) {
+	var (
+		ready atomic.Bool
+		ran   int
+		job   = whenBooted(&ready, func(*gofr.Context) { ran++ })
+	)
+
+	job(&gofr.Context{})
+
+	if ran != 0 {
+		t.Fatal("mail ran before boot finished")
+	}
+
+	ready.Store(true)
+	job(&gofr.Context{})
+
+	if ran != 1 {
+		t.Fatalf("mail ran %d times after boot, want 1", ran)
+	}
 }

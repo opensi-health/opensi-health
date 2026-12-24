@@ -40,7 +40,7 @@ var httpCodes = []ErrorCode{
 	{"429", "Too many requests", "A limit was reached: requests or tokens in a minute, or the credit of the account.", "Wait as long as the Retry-After header says, then try again with a growing pause. If it does not pass, look at the limits of the account.", false},
 	{"500", "Internal server error", "The service failed while it handled the request.", "Try again after a short pause. If it goes on, it is an incident on their side.", true},
 	{"502", "Bad gateway", "A server in front of the service got no valid answer from the one behind it.", "Try again after a short pause.", true},
-	{"503", "Service unavailable", "The service cannot take the request now: it is overloaded or under maintenance.", "Try again with a growing pause, and look at the status below.", true},
+	{"503", "Service unavailable", "The service cannot take the request now: it is overloaded or under maintenance.", "Try again with a growing pause, and look at the status on this page.", true},
 	{"504", "Gateway timeout", "A server in front of the service waited too long for the one behind it.", "Try again. A long request may need streaming or a smaller size.", true},
 }
 
@@ -89,7 +89,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 
 	v, main := w.subject(slug)
 	if v == nil || !errorsOf(v) {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if main != slug {
@@ -219,6 +219,11 @@ func codeAnswer(codes []ErrorCode, named bool, name string, asked []string) stri
 		}
 
 		for _, c := range rows {
+			// Two codes asked together: say which meaning is which.
+			if !named && len(asked) > 1 {
+				out = append(out, c.Code+":")
+			}
+
 			if named {
 				said := name + " calls " + c.Code + " " + c.Name
 				if c.Means != "" {

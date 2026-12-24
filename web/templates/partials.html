@@ -73,7 +73,7 @@
 
 {{/* A long-running regional event of the service of a page: said, and in no
      colour of a problem. */}}
-{{define "long-notice"}}<a id="long-running" href="{{.URL}}" class="notice notice-info no-underline"><span><span class="font-medium">Long-running regional event:</span> {{.Title}}. {{.Since}}.</span><span class="whitespace-nowrap underline">Details →</span></a>{{end}}
+{{define "long-notice"}}{{range $i, $e := .}}<a{{if not $i}} id="long-running"{{end}} href="{{$e.URL}}" class="notice notice-info no-underline"><span><span class="font-medium">Long-running regional event:</span> {{$e.Title}}. {{$e.Since}}.</span><span class="whitespace-nowrap underline">Details →</span></a>{{end}}{{end}}
 
 {{define "incident-row"}}{{$l := rowLine .I .Now}}
 <a href="/incidents/{{.I.ID}}" class="flex flex-col gap-1 border-t border-line-soft py-3.5 text-ink no-underline">

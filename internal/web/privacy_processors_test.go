@@ -6,7 +6,7 @@ import (
 )
 
 // The privacy page names who hosts the instance and who delivers its email,
-// each only when it is set, and the terms and the privacy page say when
+// each only when it is set, and the terms and the privacy page each say when
 // they last changed.
 func TestPrivacyNamesHostAndMailAndLegalPagesAreDated(t *testing.T) {
 	w, _ := site(t)
@@ -25,7 +25,7 @@ func TestPrivacyNamesHostAndMailAndLegalPagesAreDated(t *testing.T) {
 	}
 
 	privacy := squeeze(do(t, named.static_("privacy"), in{}).body)
-	for _, want := range []string{"Who else handles it", "run on ZopCloud", "through Resend", "Last updated " + legalUpdated} {
+	for _, want := range []string{"Who else handles it", "run on ZopCloud", "through Resend", "Last updated " + privacyUpdated} {
 		if !strings.Contains(privacy, want) {
 			t.Errorf("/privacy does not say %q", want)
 		}
@@ -33,5 +33,26 @@ func TestPrivacyNamesHostAndMailAndLegalPagesAreDated(t *testing.T) {
 
 	if terms := squeeze(do(t, named.static_("terms"), in{}).body); !strings.Contains(terms, "Last updated "+legalUpdated) {
 		t.Errorf("/terms has no last-updated date")
+	}
+}
+
+// The privacy page has a date of its own: a change to it does not say that
+// the terms changed.
+func TestThePrivacyPageAndTheTermsAreDatedApart(t *testing.T) {
+	w, _ := site(t)
+
+	for name, want := range map[string]string{"privacy": "24 December 2026", "terms": "18 December 2026"} {
+		if body := squeeze(do(t, w.static_(name), in{}).body); !strings.Contains(body, "Last updated "+want) {
+			t.Errorf("/%s does not say it was last updated on %s", name, want)
+		}
+	}
+}
+
+// The sentence about the weekly email names what the email carries.
+func TestTheHomePageSaysWhatTheWeeklyEmailCarries(t *testing.T) {
+	w, _ := site(t)
+	want := "Once a week: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them."
+	if body := squeeze(with(t, w, capsMail, w.home, nil)); !strings.Contains(body, want) {
+		t.Error("the home page does not say what the weekly email carries")
 	}
 }

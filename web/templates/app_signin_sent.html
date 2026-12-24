@@ -1,9 +1,8 @@
 {{define "app_signin_sent"}}
-<div class="pane center">
-<span class="ic-tile">{{icon "mail"}}</span>
+<div class="stack sm">
 <h1>Check your inbox</h1>
-<p class="sub">If <b>{{.Email}}</b> can receive mail, a sign-in link is on its way. It works once and expires in 15 minutes.</p>
-<p class="sub">Nothing after a minute or two? Check the spam folder, or ask for another link.</p>
-<a class="bt bt-g" href="/signin">Send another link</a>
+<p>If <b>{{.Email}}</b> can receive mail, a sign-in link is on its way. It works once and expires in 15 minutes.</p>
 </div>
+<p class="small">Nothing after a minute or two? Check the spam folder, or ask for another link.</p>
+<a class="btn2 big full" href="/signin{{with .Next}}?next={{.}}{{end}}">Send another link</a>
 {{end}}

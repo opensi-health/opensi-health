@@ -1,49 +1,48 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$l := $d.Links}}{{$name := $d.Name}}
-<main class="wrap page-stack">
-{{template "crumbs" .Crumbs}}
+<div class="wrap mid stack page">
+{{template "look-crumbs" .Crumbs}}
 
-<div id="live" class="contents"{{template "live" .}}>
-<section class="flex flex-col gap-3">
-<div class="flex flex-wrap items-center gap-4">
-<h1 class="h1">{{$name}} errors</h1>
-{{template "pill-live" $v.Status}}
-</div>
-<p class="lead">What an error from {{$name}} means, and what we read about {{$name}} now. {{template "sample" $v.Sample}}</p>
+<div id="live" class="stack lg"{{template "live" .}}>
+<section class="stack">
+<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div class="stack sm"><h1>{{$name}} errors</h1>
+<div class="line">{{template "st-pill" $v.Status}}</div></div></div>
+<p class="lead">What an error from {{$name}} means, and what we read about {{$name}} now. {{template "look-sample" $v.Sample}}</p>
 </section>
 
-<section class="frame gap-2">
-<h2 class="h2">Is {{$d.Short}} failing right now?</h2>
-<p class="m-0 text-lead text-ink-2"><span class="font-medium">{{$d.Answer}}.</span> {{$d.Detail}}</p>
-{{if $v.HasUptime}}<p class="m-0 text-body text-sub">Share of our own calls that failed in the last 24 hours: <span class="font-mono text-ink">{{pct $v.Errors24h}}</span></p>
-{{else}}<p class="m-0 text-body text-sub">We do not call {{$name}} ourselves, so we have no error share of our own for it.</p>{{end}}
-<div class="flex flex-wrap gap-x-5 gap-y-1 pt-1 text-body">
-<a href="/status/{{$v.Def.Slug}}" class="tap no-underline">Full {{$v.Def.Name}} status and history →</a>
-<a href="/is-{{$v.Def.Slug}}-down" class="tap no-underline">Is {{$d.Short}} down right now? →</a>
-{{if $l.Outages}}<a href="{{$l.Outages}}" class="tap no-underline">{{$name}} outage history →</a>{{end}}
-{{if $v.Def.OfficialPage}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="tap no-underline">{{$v.Def.OfficialLink}} →</a>{{end}}
+<section class="card pad stack">
+<h2>Is {{$d.Short}} failing right now?</h2>
+<p><strong>{{$d.Answer}}.</strong> {{$d.Detail}}</p>
+{{if $v.HasUptime}}<p class="small">Share of our own calls that failed in the last 24 hours: <span class="num">{{pct $v.Errors24h}}</span></p>
+{{else}}<p class="small">We do not call {{$name}} ourselves, so we have no error share of our own for it.</p>{{end}}
+<div class="ways">
+<a href="/status/{{$v.Def.Slug}}">Full {{$v.Def.Name}} status and history →</a>
+<a href="/is-{{$v.Def.Slug}}-down">Is {{$d.Short}} down right now? →</a>
+{{if $l.Outages}}<a href="{{$l.Outages}}">{{$name}} outage history →</a>{{end}}
+{{if $v.Def.OfficialPage}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow">{{$v.Def.OfficialLink}} →</a>{{end}}
 </div>
 </section>
 </div>
 
-<section class="frame gap-3">
-<h2 class="h2">What each error code means</h2>
-{{if $d.Own}}<p class="m-0 text-body text-sub">The names, meanings and suggestions below are quoted from {{$name}}’s own page, <a href="{{$d.From.Source}}" rel="noopener nofollow">{{$d.From.Page}}</a>, as we read it on {{$d.From.Read}}. {{with $d.From.Note}}{{.}} {{end}}</p>
-{{else}}<p class="m-0 text-body text-sub">{{if $d.App}}{{$name}} talks to its servers over HTTP, and an error it shows often carries one of these codes.{{else}}These are the HTTP status codes an API call can come back with.{{end}} The meaning is the one of the HTTP standard.</p>
-{{end}}<div class="table-wrap">
-<table class="table table-stack">
+<section class="stack">
+<div class="stack sm"><h2>What each error code means</h2>
+{{if $d.Own}}<p class="fine">The names, meanings and suggestions below are quoted from {{$name}}’s own page, <a href="{{$d.From.Source}}" rel="noopener nofollow">{{$d.From.Page}}</a>, as we read it on {{$d.From.Read}}.{{with $d.From.Note}} {{.}}{{end}}</p>
+{{else}}<p class="fine">{{if $d.App}}{{$name}} talks to its servers over HTTP, and an error it shows often carries one of these codes.{{else}}These are the HTTP status codes an API call can come back with.{{end}} The meaning is the one of the HTTP standard.</p>
+{{end}}</div>
+<div class="card scroll-x">
+<table class="table fold">
 <thead><tr><th scope="col">Code</th><th scope="col">What it means</th><th scope="col">What to do</th>{{if not $d.Own}}<th scope="col">Whose side</th>{{end}}</tr></thead>
 <tbody>
-{{range $d.Codes}}<tr><td data-label="Code" class="font-mono whitespace-nowrap"><span>{{.Code}} <span class="text-sub">{{range $i, $part := .NameParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span></span></td><td data-label="What it means"><span class="text-left">{{if .Means}}{{.Means}}{{else}}<span class="text-sub">—</span>{{end}}</span></td><td data-label="What to do"><span class="text-left">{{if .Do}}{{.Do}}{{else}}<span class="text-sub">—</span>{{end}}</span></td>{{if not $d.Own}}<td data-label="Whose side" class="whitespace-nowrap">{{if .Theirs}}Theirs{{else}}Yours{{end}}</td>{{end}}</tr>
+{{range $d.Codes}}<tr><td class="num code-c">{{.Code}} <span class="small">{{range $i, $part := .NameParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span></td><td class="wide" data-l="What it means">{{if .Means}}{{.Means}}{{else}}—{{end}}</td><td class="wide" data-l="What to do">{{if .Do}}{{.Do}}{{else}}—{{end}}</td>{{if not $d.Own}}<td data-l="Whose side">{{if .Theirs}}Theirs{{else}}Yours{{end}}</td>{{end}}</tr>
 {{end}}
 </tbody>
 </table>
 </div>
 </section>
 
-<section id="questions" class="flex flex-col gap-1">
-<h2 class="h2">Questions about {{$name}} errors</h2>
-{{template "faq" $d.FAQ}}
+<section id="questions" class="stack">
+<h2>Questions about {{$name}} errors</h2>
+{{template "look-faq" $d.FAQ}}
 </section>
-</main>
+</div>
 {{end}}

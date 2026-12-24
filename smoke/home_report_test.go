@@ -2,6 +2,7 @@ package smoke
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,10 +39,20 @@ func TestHomeReportAProblem(t *testing.T) {
 	// service. The others leave out the two that TestReportProblem uses.
 	byKeyboard := listed[0]
 
+	// The phone taps a card nothing else here reports on, and one a phone
+	// shows: of the providers measured directly it shows the first four.
+	onPhone := p.str(`[...document.querySelectorAll('#direct .tile [id^="report-card-"]')].slice(0, 4).map(e => e.id.slice(12)).filter(slug => ` +
+		`![` + q(byKeyboard) + `, ` + q(s.slug) + `, ` + q(s.other) + `].includes(slug)).pop() || ""`)
+	if onPhone == "" {
+		fatalf(t, "/: no card a phone shows is left to report on")
+	}
+
+	// The others have a button on a card too: Cursor, which the headline
+	// names, is in the section and has no card.
 	var free []string
 
 	for _, slug := range listed[1:] {
-		if slug != s.slug && slug != s.other {
+		if slug != s.slug && slug != s.other && slug != onPhone && p.has(`#report-card-`+slug) {
 			free = append(free, slug)
 		}
 	}
@@ -52,14 +63,6 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	inSection, onCard, noScriptSlug, plainSlug := free[0], free[1], free[2], free[3]
 
-	// The phone taps a card nothing else here reports on: the last one.
-	onPhone := p.str(`[...document.querySelectorAll('#status [id^="report-card-"]')].pop().id.slice(12)`)
-	for _, used := range []string{byKeyboard, inSection, onCard, noScriptSlug, plainSlug, s.slug, s.other} {
-		if onPhone == used {
-			onPhone = free[4%len(free)]
-		}
-	}
-
 	steadyHour()
 
 	before := map[string]int{}
@@ -69,7 +72,7 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	ask := func(slug string) string { return "#report-ask-" + slug }
 	card := func(slug string) string { return "#report-card-" + slug }
-	pill := func(wrap string) string { return wrap + ` .pill-ok[role="status"]` }
+	pill := func(wrap string) string { return wrap + ` .pill.ok[role="status"]` }
 
 	// swapped waits for the thanks pill in place of a control's form, and
 	// checks that it came by an HTMX POST with no page load.
@@ -113,20 +116,21 @@ func TestHomeReportAProblem(t *testing.T) {
 		failf(t, "/ hero: the report button has no decorative icon, or is not in the hero card")
 	}
 
-	// Both it and "Check status" are outlines: the card's one filled button
-	// is the one that takes an address (smoke/waitlist_test.go).
+	// Neither it nor "Check status" is filled: the one filled button is the one
+	// that takes an address (smoke/waitlist_test.go). "Report a problem" is the
+	// quieter of the two, a button without a box.
 	const search = `form[role="search"] button[type="submit"]`
 
 	filled := func(sel string) string {
 		return p.str(`getComputedStyle(document.querySelector(` + q(sel) + `)).backgroundColor`)
 	}
 
-	if got, quiet := filled(hero), filled(search); got != "rgba(0, 0, 0, 0)" || quiet != "rgba(0, 0, 0, 0)" {
-		failf(t, "/ hero: \"Report a problem\" is %s and \"Check status\" is %s; want both outlines", got, quiet)
+	if got, quiet, full := filled(hero), filled(search), filled("header .btn"); got == full || quiet == full {
+		failf(t, "/ hero: \"Report a problem\" is %s and \"Check status\" is %s; want neither filled like %s", got, quiet, full)
 	}
 
-	if a, b := p.num(`document.querySelector(`+q(hero)+`).getBoundingClientRect().height`), p.num(`document.querySelector(`+q(search)+`).getBoundingClientRect().height`); a < 44 || a < b {
-		failf(t, "/ hero: \"Report a problem\" is %vpx tall beside a %vpx \"Check status\"", a, b)
+	if a := p.num(`document.querySelector(` + q(hero) + `).getBoundingClientRect().height`); a < 44 {
+		failf(t, "/ hero: \"Report a problem\" is %vpx tall, want 44px", a)
 	}
 
 	if p.has("a button, a form, button a") {
@@ -198,7 +202,7 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	// The control is beside the card's link, inside the card's box.
 	if !c.is(`(function(){ var b = document.querySelector(` + q(card(onCard)+" button") + `), a = document.querySelector(` + q(link) + `);
-		var r = b.getBoundingClientRect(), k = a.getBoundingClientRect();
+		var r = b.getBoundingClientRect(), k = a.closest(".tile").getBoundingClientRect();
 		return !a.contains(b) && r.left >= k.left && r.right <= k.right && r.top >= k.top && r.bottom <= k.bottom; })()`) {
 		failf(t, "%s: the control is inside the link, or outside the card", where)
 	}
@@ -213,7 +217,7 @@ func TestHomeReportAProblem(t *testing.T) {
 	swapped(c, where, card(onCard), onCard, born, "/")
 	c.shot("provider card after a click")
 
-	if !c.is(`(function(){ var r = document.querySelector(` + q(card(onCard)+" [data-report]") + `).getBoundingClientRect(), k = document.querySelector(` + q(link) + `).getBoundingClientRect();
+	if !c.is(`(function(){ var r = document.querySelector(` + q(card(onCard)+" [data-report]") + `).getBoundingClientRect(), k = document.querySelector(` + q(link) + `).closest(".tile").getBoundingClientRect();
 		return r.left >= k.left && r.right <= k.right - 8 && r.bottom <= k.bottom; })()`) {
 		failf(t, "%s: the thanks pill and its Undo do not fit inside the card", where)
 	}
@@ -235,6 +239,24 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	if got := plainTab.location(); got != "/#report" {
 		failf(t, "/ hero Report a problem without JavaScript: at %s, want /#report", got)
+	}
+
+	// The section leads with the providers in trouble, so its order can have
+	// changed since the test began. A service that has gone behind "More
+	// services", which is closed here, cannot be clicked: take one that this
+	// page shows and that nothing else here reports on.
+	shownNow := strings.Fields(plainTab.str(`[...document.querySelectorAll('#report form[action^="/report/"]')].filter(f => !f.closest("details")).map(f => f.getAttribute("action").slice(8)).join(" ")`))
+	if !slices.Contains(shownNow, noScriptSlug) {
+		taken := []string{byKeyboard, inSection, onCard, plainSlug, onPhone, s.slug, s.other}
+
+		i := slices.IndexFunc(shownNow, func(slug string) bool { return !slices.Contains(taken, slug) })
+		if i < 0 {
+			fatalf(t, "/#report without JavaScript: every service shown is used by another step: %v", shownNow)
+		}
+
+		delete(before, noScriptSlug)
+		noScriptSlug = shownNow[i]
+		before[noScriptSlug] = reports(t, noScriptSlug)
 	}
 
 	want := "/is-" + noScriptSlug + "-down?reported=1"
@@ -311,14 +333,14 @@ func TestHomeReportAProblem(t *testing.T) {
 	// Every control: at least 44px tall, inside the viewport and inside its
 	// own box. The section and the cards do not spill.
 	bad := m.str(`(function(){ var out = [], w = document.documentElement.clientWidth;
-		var all = [...document.querySelectorAll('` + hero + `, #report button[type="submit"], #report summary, #report a, #status [id^="report-card-"] button[type="submit"]')];
+		var all = [...document.querySelectorAll('` + hero + `, #report button[type="submit"], #report summary, #report a, #status [id^="report-card-"] button[type="submit"]')].filter(e => e.getClientRects().length);
 		if (all.length < 5) out.push("only " + all.length + " controls found");
 		all.forEach(function (e) { var r = e.getBoundingClientRect(), n = (e.getAttribute("aria-label") || e.textContent).trim();
 			if (r.height < 44) out.push(n + " is " + Math.round(r.height) + "px tall");
 			if (e.matches("button") && r.height > 56) out.push(n + " wraps its label (" + Math.round(r.height) + "px tall)");
 			if (r.left < 0 || r.right > w) out.push(n + " leaves the viewport (" + Math.round(r.left) + ".." + Math.round(r.right) + ")");
 			if (e.scrollWidth > e.clientWidth + 1) out.push(n + " clips its own label"); });
-		[...document.querySelectorAll('#report, #status [id^="report-card-"]')].forEach(function (e) { var r = e.getBoundingClientRect(), box = (e.id === "report" ? e : e.parentElement).getBoundingClientRect();
+		[...document.querySelectorAll('#report, #status [id^="report-card-"]')].filter(e => e.getClientRects().length).forEach(function (e) { var r = e.getBoundingClientRect(), box = (e.id === "report" ? e : e.parentElement).getBoundingClientRect();
 			if (e.scrollWidth > e.clientWidth + 1) out.push("#" + e.id + " overflows by " + (e.scrollWidth - e.clientWidth) + "px");
 			if (r.right > box.right + 1 || r.left < box.left - 1 || r.right > w) out.push("#" + e.id + " sticks out of its card"); });
 		return out.join("; "); })()`)
@@ -341,7 +363,7 @@ func TestHomeReportAProblem(t *testing.T) {
 	swapped(m, where, card(onPhone), onPhone, born, "/#report")
 	m.shot("provider card 390 after a tap")
 
-	if !m.is(`(function(){ var r = document.querySelector(` + q(pill(card(onPhone))) + `).getBoundingClientRect(), k = document.querySelector('#status a[href="/status/` + onPhone + `"]').getBoundingClientRect();
+	if !m.is(`(function(){ var r = document.querySelector(` + q(pill(card(onPhone))) + `).getBoundingClientRect(), k = document.querySelector('#status a[href="/status/` + onPhone + `"]').closest(".tile").getBoundingClientRect();
 		return r.left >= k.left && r.right <= k.right - 8 && r.bottom <= k.bottom; })()`) {
 		failf(t, "%s: the thanks pill and its Undo do not fit inside the card", where)
 	}

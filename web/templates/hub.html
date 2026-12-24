@@ -1,14 +1,14 @@
 {{define "content"}}
 {{$d := .D}}
-<main class="page-col max-w-col-3xl gap-6 pt-8">
-<section class="flex flex-col gap-3">
-<h1 class="h1">{{$d.Heading}}</h1>
+<div class="wrap mid stack lg">
+<section class="stack">
+<h1>{{$d.Heading}}</h1>
 <p class="lead">{{$d.Lead}}</p>
 </section>
-<section class="rounded-3xl border border-line bg-surface p-7">
-{{if $d.Links}}<ul class="cols-tiles-fill m-0 grid list-none gap-x-6 p-0">
-{{range $d.Links}}<li class="border-b border-line-soft"><a href="{{.Href}}" class="tap w-full text-body no-underline">{{.Label}}</a></li>{{end}}
-</ul>{{else}}<p class="m-0 text-body text-sub">No page here yet: it fills in as our checks gather data. <a href="/tools">See every provider →</a></p>{{end}}
+<section>
+{{if $d.Links}}<ul class="linklist">
+{{range $d.Links}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{end}}
+</ul>{{else}}<p class="small">No page here yet: it fills in as our checks gather data. <a href="/tools">See every provider →</a></p>{{end}}
 </section>
-</main>
+</div>
 {{end}}

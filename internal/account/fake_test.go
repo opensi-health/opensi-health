@@ -728,6 +728,19 @@ func (f *fakeRepo) ResetNewsletter(_ context.Context, email, hash string) error 
 	return nil
 }
 
+func (f *fakeRepo) NewsletterByToken(_ context.Context, hash string) (store.NewsletterSub, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for email, n := range f.news {
+		if n.hash == hash {
+			return store.NewsletterSub{Email: email, Confirmed: n.confirmed, Unsubscribed: n.unsubscribed}, true, nil
+		}
+	}
+
+	return store.NewsletterSub{}, false, nil
+}
+
 func (f *fakeRepo) ConfirmNewsletter(_ context.Context, hash string, _ time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

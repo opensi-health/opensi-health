@@ -138,8 +138,8 @@ func TestI77AndI79ACauseIsSaidInTheServicesOwnSentence(t *testing.T) {
 
 		page := do(t, h, in{path: map[string]string{"slug": "vercel"}}).body
 		mustHave(t, path, page, "Vercel says AWS caused this", "Compute, CDN and Firewall",
-			`<q class="vendor-quote">This is due to an ongoing AWS outage.</q>`, "What it runs on", `href="/affected-by/aws"`,
-			`rounded-full dot-`)
+			`<q class="vendor-quote">This is due to an ongoing AWS outage.</q>`, "What it uses", `href="/affected-by/aws"`,
+			`<li class="used"><svg class="g `)
 	}
 }
 
@@ -177,7 +177,7 @@ var (
 	nodesRe   = regexp.MustCompile(`(?s)<ul data-nodes hidden>.*?</ul>`)
 	runsOnRe  = regexp.MustCompile(`(?s)<section id="runs-on".*?</section>`)
 	nodeLiRe  = regexp.MustCompile(`(?m)^<li data-node="([^"]*)".*$`)
-	mapTileRe = regexp.MustCompile(`(?s)<li><a href="/affected-by/([^"]*)" class="tile-sm.*?</li>`)
+	mapTileRe = regexp.MustCompile(`(?s)<li><a href="/affected-by/([^"]*)" class="tile".*?</li>`)
 )
 
 // Two linked services down at once, neither naming the other: nothing on the
@@ -349,9 +349,9 @@ func TestMapPage(t *testing.T) {
 	w, _ := siteFrom(t, fixture{})
 
 	body := do(t, w.impactMap, in{url: "/map"}).body
-	mustHave(t, "/map", body, ">What runs on what</h1>", `<section class="o3d" data-o3d`,
+	mustHave(t, "/map", body, ">Who uses whom</h1>", `<section class="o3d" data-o3d`,
 		`href="/affected-by/aws"`, `href="/affected-by/microsoft-365"`, "services use it", "1 service uses it",
-		`href="/map" class="py-3 no-underline font-semibold text-ink" aria-current="page">Map</a>`)
+		`href="/map" aria-current="page">Map</a>`)
 	mustLack(t, "/map", body, "data-start", "who uses it</a>")
 	before(t, "menu", body, ">Incidents</a>", ">Map</a>")
 	before(t, "picture first", body, "data-o3d", `href="/affected-by/aws"`)

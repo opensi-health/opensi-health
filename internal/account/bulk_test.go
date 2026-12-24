@@ -246,14 +246,14 @@ func TestI51TheAlertsPageSaysWhereAlertsGo(t *testing.T) {
 		rules int
 		want  string
 	}{
-		"Free, nothing yet":  {Free, nil, 0, "Your first alert adds your sign-in email. We email you one digest a day about changes in the official status of the services you pick."},
-		"Pro, nothing yet":   {Pro, nil, 0, "Your first alert adds your sign-in email. We email you when the official status of a service you pick changes."},
+		"Free, nothing yet":  {Free, nil, 0, "Your first alert adds your sign-in email. We email you one digest a day about problems with the services you pick."},
+		"Pro, nothing yet":   {Pro, nil, 0, "Your first alert adds your sign-in email. We email you when a service you pick has a problem and when it recovers."},
 		"alerts, no channel": {Pro, nil, 1, "You have no channel, so no alert is sent. Add one under Channels."},
-		"Free, email":        {Free, []store.AlertChannel{email}, 1, "We email you one digest a day about changes in the official status of the services you pick."},
-		"Pro, email":         {Pro, []store.AlertChannel{email}, 1, "We email you when the official status of a service you pick changes."},
-		"Free, both":         {Free, []store.AlertChannel{email, slack}, 1, "When the official status of a service you pick changes, we alert Slack as it happens and email you one digest a day."},
-		"Pro, three":         {Pro, []store.AlertChannel{email, slack, chat}, 1, "When the official status of a service you pick changes, we alert email, Slack and Google Chat as it happens."},
-		"Free, no email":     {Free, []store.AlertChannel{slack}, 1, "When the official status of a service you pick changes, we alert Slack as it happens."},
+		"Free, email":        {Free, []store.AlertChannel{email}, 1, "We email you one digest a day about problems with the services you pick."},
+		"Pro, email":         {Pro, []store.AlertChannel{email}, 1, "We email you when a service you pick has a problem and when it recovers."},
+		"Free, both":         {Free, []store.AlertChannel{email, slack}, 1, "When a service you pick has a problem or recovers, we alert Slack as it happens and email you one digest a day."},
+		"Pro, three":         {Pro, []store.AlertChannel{email, slack, chat}, 1, "When a service you pick has a problem or recovers, we alert email, Slack and Google Chat as it happens."},
+		"Free, no email":     {Free, []store.AlertChannel{slack}, 1, "When a service you pick has a problem or recovers, we alert Slack as it happens."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newListRig(t, 3, c.plan)

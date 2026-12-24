@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -694,5 +695,55 @@ func TestInterestIsLoadedForAWeekAndPrunedByDay(t *testing.T) {
 
 	if err := st.PruneInterest(ctx, at, 14); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The pages are given the figures the database is given. A status page is
+// timed only when fetching it failed, and that is what tells the failure from
+// a page that was read and reported a problem.
+func TestFlushGivesThePagesTheFiguresItStores(t *testing.T) {
+	st, m := mock(t)
+	b := writerBundle(t)
+	om := officialMonitor(t, b)
+	h := engine.NewHistory()
+	w := &Writer{Store: st, History: h, Catalog: func() *catalog.Catalog { return b.Catalog }}
+
+	const measured = 7
+
+	call := result(measured, at.Add(5*time.Second), probe.OK, time.Second)
+	call.TTFT = 200 * time.Millisecond
+	w.Add(call)
+	w.Add(result(om.ID, at.Add(10*time.Second), probe.Network, 900*time.Millisecond))
+
+	m.ExpectExec("INSERT IGNORE INTO probes").WillReturnResult(sqlmock.NewResult(0, 2))
+
+	rows := [][]any{
+		{uint32(measured), "1m", atSQL, uint32(1), uint32(1), uint32(200), uint32(200), uint32(1000), uint32(1000), uint32(1000)},
+		{om.ID, "1m", atSQL, uint32(1), uint32(0), nil, nil, uint32(900), uint32(900), uint32(900)},
+	}
+	if om.ID < measured {
+		rows[0], rows[1] = rows[1], rows[0]
+	}
+
+	var args []driver.Value
+
+	for _, row := range rows {
+		for _, v := range row {
+			args = append(args, v)
+		}
+	}
+
+	m.ExpectExec("INSERT INTO rollups").WithArgs(args...).WillReturnResult(sqlmock.NewResult(0, 2))
+
+	if err := w.Flush(context.Background(), at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := minuteOf(t, h, measured, at); got.P95 != 200 || got.T95 != 1000 {
+		t.Errorf("measured: %+v", got)
+	}
+
+	if got := minuteOf(t, h, om.ID, at); got.P95 != 0 || got.T95 != 900 {
+		t.Errorf("status page: %+v", got)
 	}
 }

@@ -40,8 +40,8 @@ provider, so every model ID is "listed by the vendor", never "answered OK".
 | `official` | Feed incident start = oldest entry sharing the newest entry's link. | BetterStack posts one entry per update. |
 | `official` | `betterstack` reads a Better Stack page's `/index.json` (2026-12-22): the page's `aggregate_state` is the state, the newest status report that is not `resolved` is the incident. `downtime` is a partial outage unless every part is down. | Better Stack's RSS closes an incident only in prose ("operations have resumed", "back on for all organizations"). On 2026-12-22 the `rss` reader showed Modal and Relevance AI in major outage for incidents their pages had resolved days before; the JSON said `resolved`. |
 | `official` | `gworkspace` reads Google's Workspace dashboard `incidents.json` for one product, named by its id in `#component=<id>`, never by name. An incident is open while it has no `end` and its latest update is not `AVAILABLE`. `status_impact` gives the state: `SERVICE_OUTAGE` major, `SERVICE_DISRUPTION` partial, anything else degraded. The title is the first line of `external_desc` after its "Title"/"Summary" heading. | The list covers every Workspace product; "Gemini Admin Console" holds the word Gemini and is another product. Field names fetched live on 2026-12-22. |
-| `official` | `gcloud` reads Google Cloud's `incidents.json` (the shape of the Workspace one) for the whole cloud, so it takes no `#component`. Per open incident: `SERVICE_OUTAGE` on 10 or more products is major; any other `SERVICE_OUTAGE`, or `SERVICE_DISRUPTION` on 5 or more, partial; anything else degraded. The worst open incident is the state, the latest-begun one the title, which names up to three products and three places. | The list covers every product and region: a problem in one of them must not read as Google Cloud being down. The thresholds are a judgement call. |
-| `official` | `awshealth` reads AWS Health's `/public/currentevents` (UTF-16 with a byte order mark; UTF-8 is taken too). Every listed event is current unless it, or its newest log entry, has status 0. Status 3 in 10 or more regions is major; in 3 or more, or in "Global", partial; any other open event degraded. The title names the service and region of the most recently started event and counts the rest. | AWS listed disruptions in UAE and Bahrain that had been open since March 2026: two regions, not an AWS outage. The thresholds are a judgement call. |
+| `official` | `gcloud` reads Google Cloud's `incidents.json` (the shape of the Workspace one) for the whole cloud, so it takes no `#component`. Per open incident: `SERVICE_OUTAGE` on 10 or more products is major; any other `SERVICE_OUTAGE`, or `SERVICE_DISRUPTION` on 5 or more, partial; anything else degraded. The worst open incident is the state, the latest-begun one the title, which names up to three products and three places. Long-running ones are each followed as an incident of its own, with its own title and start. | The list covers every product and region: a problem in one of them must not read as Google Cloud being down. The thresholds are a judgement call. |
+| `official` | `awshealth` reads AWS Health's `/public/currentevents` (UTF-16 with a byte order mark; UTF-8 is taken too). Every listed event is current unless it, or its newest log entry, has status 0. Status 3 in 10 or more regions is major; in 3 or more, or in "Global", partial; any other open event degraded. The title names the service and region of the most recently started event and counts the rest. Long-running events are not counted into one title: each is an incident of its own, with its own title and start (the feed's `date`, seconds since 1970, so UTC). | AWS listed disruptions in UAE and Bahrain that had been open since March 2026: two regions, not an AWS outage. The thresholds are a judgement call. |
 | `official` | `whole: true` on `official:` marks the page of a whole platform (statuspage, incidentio or rss; never narrowed to components). On a summary page the state is the page's indicator (major only when it says critical), an incident's title is opened by the components it lists unless its name already holds the first, and a running maintenance window does not change the state. On a feed, whose state is read from words, it is partial at most. | Cloudflare has dozens of places in partial outage or maintenance on any day; Azure's feed gives no impact, so a one-region "outage" read as major. |
 | `official` | `rhealth` reads an rhealth.dev public status page (`/api/v1/public/status/<page>`): every part up is operational, some down partial, all down major, any other part status degraded. | zop.dev's own status page (`zop.dev/status`) reads this endpoint. |
 | `official` | AWS feed dates carry zone names ("PDT"); Go parses an unknown zone name as UTC. | Incident start from the AWS feed can be off by the zone offset. Not fixed. |
@@ -314,3 +314,66 @@ monitor IDs are unchanged.
 | Heroku | A format of its own (`/api/v4/current-status`, green, yellow or red per system); not built this release. |
 | Oracle Cloud | No JSON summary found at `ocistatus.oraclecloud.com`. |
 | Fastly | The `www.fastlystatus.com` summary answered 403/404. |
+
+## 9. Added on 2026-12-22: a second batch
+
+96 services in `catalog/*_2.yaml`, each with its official status source only:
+no key, no model call, no website check. All of them were read on 2026-12-23
+through the site's own reader (`TestLiveCatalogSources`), and what it said was
+compared with the vendor's public status page where that page opens to a
+program. Three do not (Base44, Copy.ai, Glean), so those were not compared;
+their sources state the page's state outright. The comparison was not complete:
+a review found that Nomic and Akamai Cloud (Linode) did not match their pages,
+and they were taken out.
+A feed has no severity of its own: it is judged by the words of its newest
+entry.
+
+| Choice | Why |
+|--------|-----|
+| A service belongs when (A) it sells AI, or (B) AI products run on it. That assistants can connect to it is not a reason. | OpenSI Health watches AI services and what they run on, and assistants connect to most software. |
+| Where a status host's `robots.txt` keeps crawlers out of `/api/`, the source is its feed at `/history.rss`. | The JSON summary is under `/api/` and the feed is not. A feed gives the state through its newest entry (section 2). |
+| Base44, Copy.ai and Glean are read from their summary, though their `robots.txt` could not be read. | It answered 403 on 2026-12-23, which RFC 9309 counts as no rules. If it can be read later and closes `/api/`, their feeds answer at `/history.rss`. |
+| The status pages of these services are not in the sitemap at first. `/llms.txt` lists them. | The rule of v0.1.12 (`internal/web/index_rules.go`): a new page waits until it holds an incident, a check of ours or a quoted source. |
+| A model maker we do not call is under Inference platforms, not LLM APIs. | An entry under LLM APIs is one we call: it needs a cheap and a flagship model. |
+
+Voyage AI, left out in section 8, is in this batch, read from the feed of
+`voyageai-status.statuspage.io`.
+
+### Choices made in review
+
+| Choice | Why |
+|--------|-----|
+| A source that is a whole platform, with many products or places, is marked `whole: true`: for example Crusoe, Nebius, Temporal and Fly.io. | One page covers many products and places. An incident in one of them is not all of the platform being down. |
+| Picsart is `picsart-api`, "Picsart API", and does not answer to names of the app. | Its status page covers the API and Enterprise, not the app. |
+| Mem says it covers the API only. | That is what its page lists. |
+| Workato says it covers the Americas data center only. | `status.workato.com` calls itself "Workato Americas". |
+| Lambda's entry is called Lambda Cloud. | It is the name of the product the page covers. |
+| `kafka`, `elasticsearch`, `pip`, `particle`, `reflection`, `fly`, `pipecat`, `pipecat-cloud`, `deepeval` and `typesafe` are not aliases. | Each is the name of a piece of software or an everyday word, not of the service watched. Daily's page lists no Pipecat Cloud. |
+| The finder leaves everything on the `finder/results` branch, the ready services too (`data/finder/found.yaml`), and opens no pull request. | A person adds a service, after comparing its reading with its public page. |
+| The finder leaves to a person: a title with only part of the name, a platform's page in a format without `whole` (the `whole` column of `data/finder/names.csv` marks platforms outside infra), a feed that does not read like a status feed, and a name known only from OpenRouter's list. A name in `data/finder/declined.csv` is not looked up. | Each of these would be a guess, or has been decided already. |
+
+### In the batch, then left out
+
+| Service | Why |
+|---------|-----|
+| Docker | Its page counts an incident of its Sandboxes product that names no component, so narrowing to Docker Hub does not keep it out. |
+| PyPI | `status.python.org` covers all Python infrastructure, and a feed cannot be narrowed. |
+| Slack | Its feed read degraded from a notice while its page said "up and running". |
+| Elastic Cloud | Its feed's newest entry read as closed while the page listed two open incidents. |
+| MongoDB Atlas | Its feed read operational while the page still listed an open incident marked major. |
+| Nomic | Its page showed an incident open since 4 December and its summary read operational. |
+| Akamai Cloud (Linode) | Its page held a block storage incident open since 28 October that its feed no longer lists. |
+| Bland AI | Its page had an incident open since 14 December; a feed entry stops counting after 7 days without an update, so it would have read operational too early. |
+| Motion, Chutes, Respan | The parts to rely on are marked `not_monitored` on their Better Stack pages, so the page says nothing about them. |
+| npm, InfluxDB Cloud | Not close enough to AI. |
+| Kilo Code | Its feed read operational while the page said maintenance. |
+| Dodo Payments, Vultr | Their feeds carry nothing that says an incident is over. |
+| Paperspace, Confluent, NVIDIA NGC | Their feeds gave another severity than their pages: degraded and partial where the page said major, partial where it said minor. |
+| Sentry, Apollo.io, Mixpanel, New Relic, Linear, Jira, Confluence, Asana, monday.com, HubSpot, Box, Dropbox, Webflow, Postman, Buildkite, Cloudinary, Pulumi, Contentful, Sanity, Plaid | Assistants connect to them; that is not a reason to list a service. |
+| Figma, Lightning AI, SambaNova, Labelbox | A feed has no severity, and the words of theirs read too high. Replaying the first post of each incident listed on 2026-12-24, those read as a major outage that the page itself marks minor or none: 10 of 24, 5 of 25, 2 of 14 and 2 of 14. The other feeds not marked `whole` had at most 2, and at most 1 where they list fewer than 24. |
+| Firebase | Its page sends incidents of Firestore, Authentication, Functions and Storage to the Google Cloud page, so it would have read operational during them. |
+| Koyeb | Its page lists each region, and an outage of one would have read as all of it. The Instatus format has no `whole`. |
+| Calendly | Its feed has moved to `calendlystatus.com`, which was not read. |
+
+Lambda, left out in section 8, is in this batch: `status.lambda.com` now
+answers.

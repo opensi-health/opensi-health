@@ -179,10 +179,11 @@ func TestDigestStatements(t *testing.T) {
 		t.Fatalf("recipients = %+v, %v", rs, err)
 	}
 
-	claim := exact(`INSERT IGNORE INTO digest_sends (subscriber_id, week, claimed_at) VALUES (?, ?, ?)`)
+	claim := exact(`INSERT IGNORE INTO digest_sends (subscriber_id, week, claimed_at) SELECT id, ?, ? FROM newsletter_subscribers ` +
+		`WHERE id = ? AND confirmed_at IS NOT NULL AND unsubscribed_at IS NULL`)
 
-	m.ExpectExec(claim).WithArgs(uint64(3), "2026-W41", atSQL).WillReturnResult(sqlmock.NewResult(0, 1))
-	m.ExpectExec(claim).WithArgs(uint64(3), "2026-W41", atSQL).WillReturnResult(sqlmock.NewResult(0, 0))
+	m.ExpectExec(claim).WithArgs("2026-W41", atSQL, uint64(3)).WillReturnResult(sqlmock.NewResult(0, 1))
+	m.ExpectExec(claim).WithArgs("2026-W41", atSQL, uint64(3)).WillReturnResult(sqlmock.NewResult(0, 0))
 
 	first, _ := s.ClaimDigest(ctx, 3, "2026-W41", at)
 	second, _ := s.ClaimDigest(ctx, 3, "2026-W41", at)
@@ -212,9 +213,11 @@ func TestDigestStatements(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"c", "s"}).AddRow(9, 8))
 	m.ExpectQuery(exact(`SELECT MAX(sent_at) FROM digest_sends`)).
 		WillReturnRows(sqlmock.NewRows([]string{"m"}).AddRow([]byte(atSQL)))
+	m.ExpectQuery(exact(`SELECT failed, note FROM digest_weeks WHERE week = ?`)).WithArgs("2026-W41").
+		WillReturnRows(sqlmock.NewRows([]string{"f", "n"}).AddRow(2, "why"))
 
 	p, err := s.DigestStatus(ctx, "2026-W41")
-	if err != nil || p.Recipients != 12 || p.Claimed != 9 || p.Sent != 8 || !p.LastSent.Equal(at) {
+	if err != nil || p.Recipients != 12 || p.Claimed != 9 || p.Sent != 8 || p.Failed != 2 || p.Note != "why" || !p.LastSent.Equal(at) {
 		t.Fatalf("status = %+v, %v", p, err)
 	}
 
@@ -222,6 +225,7 @@ func TestDigestStatements(t *testing.T) {
 	m.ExpectQuery(`FROM newsletter_subscribers`).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(0))
 	m.ExpectQuery(`FROM digest_sends WHERE week`).WillReturnRows(sqlmock.NewRows([]string{"c", "s"}).AddRow(0, 0))
 	m.ExpectQuery(`SELECT MAX`).WillReturnRows(sqlmock.NewRows([]string{"m"}).AddRow(nil))
+	m.ExpectQuery(`FROM digest_weeks`).WillReturnRows(sqlmock.NewRows([]string{"f", "n"}))
 
 	if p, err := s.DigestStatus(ctx, "2026-W41"); err != nil || !p.LastSent.IsZero() {
 		t.Fatalf("empty status = %+v, %v", p, err)
