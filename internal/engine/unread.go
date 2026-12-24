@@ -79,6 +79,7 @@ func (e *Engine) LoadUnread(u Unread, minutes []Reading, from, now time.Time) {
 	}
 
 	e.unreadAt, e.slowAt = time.Time{}, time.Time{}
+	clear(e.proven)
 	// A start that is not stored yet is written even when there is no gap.
 	e.unreadNew = u.Since.IsZero()
 
@@ -124,7 +125,10 @@ func (e *Engine) recordGaps(c *catalog.Catalog, now time.Time) {
 }
 
 // recordFrom works out the gaps from from to now and records what of them lies
-// after after. e.mu held.
+// after after. Where after is later than from, the time between them is where
+// a gap is cut off by the edge of the window: it is at least as long as the
+// shortest gap of the service, so that a gap that reaches past it is seen
+// whole enough to count. e.mu held.
 func (e *Engine) recordFrom(c *catalog.Catalog, from, after, now time.Time, history func(*catalog.Monitor) []Bucket) {
 	var (
 		all  []time.Time
@@ -136,22 +140,35 @@ func (e *Engine) recordFrom(c *catalog.Catalog, from, after, now time.Time, hist
 		all = append(all, reads...)
 		read = read || every > 0
 
-		first := e.firstRead(c, s)
-		if every == 0 || first.IsZero() {
+		start := e.watchedFrom(c, s, from, reads)
+		if every == 0 || start.IsZero() {
 			continue
 		}
 
-		start := from
-		if first.After(start) {
-			start = first
+		least := max(gapLeast, gapMissed*every)
+
+		keep := after
+		if after.After(from) {
+			keep = later(keep, from.Add(least))
 		}
 
-		e.put(s.ID, after, now, gapsIn(reads, start, now, max(gapLeast, gapMissed*every)))
+		// Of the time before start nothing is decided: what is recorded of it
+		// stays.
+		e.put(s.ID, later(keep, start), now, gapsIn(reads, start, now, least))
 	}
 
 	if read {
 		e.put(AllServices, after, now, gapsIn(all, from, now, gapLeast))
 	}
+}
+
+// later is the later of two moments.
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+
+	return a
 }
 
 // put replaces what the record of one service says of the time after after.

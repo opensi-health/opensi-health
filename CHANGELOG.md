@@ -12,7 +12,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **The time we had no readings is said.** Until now only the hourly graph of
   a status page said it, for the last 24 hours. It is now on the monthly
   report, a service's monthly page, the day's text on the bars, the incident
-  list and the weekly email. A stretch counts when it is 10 minutes or more.
+  list and the weekly email. A stretch counts when it is 10 minutes, or three missed checks
+  where that is longer.
   Uptime figures are unchanged: they are made of the checks that ran, so time
   without one was never counted as up. The record reaches back to the oldest
   minute rows held when this version first starts, about three days, and the

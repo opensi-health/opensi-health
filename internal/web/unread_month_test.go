@@ -62,6 +62,11 @@ func TestAReportSaysHowLongWeReadNothing(t *testing.T) {
 		t.Errorf("stored report: %q, %v", back.UnreadNote(), err)
 	}
 
+	if body := page(t, w, "/uptime/openai/2026-09"); !strings.Contains(body,
+		"No readings for 8 h 18 min of the month. Our record of missed readings starts on 10 Sep.") {
+		t.Errorf("the description does not say where the record starts")
+	}
+
 	for path, say := range map[string]string{
 		"/reports/2026-09": want,
 		"/uptime/openai/2026-09": "We had no readings of OpenAI for 8 h 18 min in September 2026. " +
@@ -120,5 +125,42 @@ func TestADayWeDidNotReadIsNotADayWithoutAnIncident(t *testing.T) {
 		if !strings.Contains(tips, want) {
 			t.Errorf("no %q in:\n%s", want, tips)
 		}
+	}
+}
+
+// A day on which nothing was read is not among the days watched.
+func TestADayWithoutAReadingIsNotADayWatched(t *testing.T) {
+	w, now := seoSite(t)
+	s := w.Engine.Snapshot().Public()
+
+	var v *engine.Service
+
+	for _, x := range s.Services {
+		if o, ok := outagesOf(s, x, now); ok && o.Watched && o.Days > 3 {
+			v = x
+
+			break
+		}
+	}
+
+	if v == nil {
+		t.Fatal("no service that is only watched")
+	}
+
+	before, _ := outagesOf(s, v, now)
+	today := now.UTC().Truncate(24 * time.Hour)
+	v.Unread = []incident.Period{{From: today.AddDate(0, 0, -2), To: today}}
+
+	// A day with an incident keeps its colour and still counts.
+	lost := 2
+
+	for _, inc := range s.Incidents {
+		if inc.ServiceID == v.Def.ID && incident.Covered(inc.CountedSpans(now), today.AddDate(0, 0, -2), today) > 0 {
+			t.Skip("the fixture has an incident on those days")
+		}
+	}
+
+	if after, _ := outagesOf(s, v, now); after.Days != before.Days-lost || after.Span != before.Span {
+		t.Errorf("days %d, span %q; before: %d, %q", after.Days, after.Span, before.Days, before.Span)
 	}
 }

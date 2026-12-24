@@ -67,6 +67,7 @@ type Engine struct {
 	refused   map[uint32]*refusal     // monitors whose key is being refused
 	seen      map[uint32]time.Time    // newest result per service
 	since     map[uint32]time.Time    // first reading per service
+	proven    map[uint32]time.Time    // by monitor ID, see provenBy
 	observed  map[uint32]time.Time    // newest result already counted by Step
 	incidents []*incident.Incident    // newest first
 	drift     map[uint32]DriftScore
@@ -111,7 +112,7 @@ func New(o Options) *Engine {
 	return &Engine{
 		o: o, rings: map[uint32][]probe.Result{}, baseline: map[uint32]time.Duration{}, fails: map[uint32][]Failure{},
 		streak: map[uint32]int{}, streakAt: map[uint32]time.Time{}, official: map[uint32]officialSeen{},
-		seen: map[uint32]time.Time{}, since: map[uint32]time.Time{}, observed: map[uint32]time.Time{}, drift: map[uint32]DriftScore{}, refused: map[uint32]*refusal{},
+		seen: map[uint32]time.Time{}, since: map[uint32]time.Time{}, proven: map[uint32]time.Time{}, observed: map[uint32]time.Time{}, drift: map[uint32]DriftScore{}, refused: map[uint32]*refusal{},
 	}
 }
 
@@ -148,6 +149,7 @@ func (e *Engine) LoadIncidents(list []incident.Incident) []incident.Incident {
 	defer e.mu.Unlock()
 
 	clear(e.since)
+	clear(e.proven)
 
 	list = slices.DeleteFunc(slices.Clone(list), e.Unreadable)
 	changed := e.markAlreadyOpen(list)
@@ -1015,7 +1017,7 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 		Crowd: e.o.Crowd.View(s.ID, now), Failures: e.failures(s.ID, now), Since: e.firstRead(c, s),
 	}
 
-	v.Gaps = e.gaps(c, s, v.Since, now)
+	v.Gaps = e.gaps(c, s, now)
 	v.Unread = e.unread[s.ID]
 
 	if se.hasOff {
