@@ -361,6 +361,9 @@ type Page struct {
 	// app.css and stands in "look-layout" (lookPages).
 	Look bool
 
+	// Wall is the wall of lights beside a sign-in form.
+	Wall []toolGroup
+
 	// Service is the slug of the one service a page is about, or "". The
 	// header's "Get alerts" carries it to the waitlist.
 	Service string
@@ -536,6 +539,16 @@ func (p *Page) describe() {
 	}))
 }
 
+// wall is the board as the home page's wall draws it, or nothing while our own
+// monitoring runs late.
+func (w *Web) wall(p *Page) []toolGroup {
+	if p.S == nil || p.S.MonitoringDegraded {
+		return nil
+	}
+
+	return groupTools(troubleFirst(boardOf(p.S, p.Now, nil)))
+}
+
 // html renders a named template inside the layout.
 func (w *Web) html(name string, p *Page) ([]byte, error) {
 	t := w.sets[name]
@@ -552,6 +565,8 @@ func (w *Web) html(name string, p *Page) ([]byte, error) {
 		entry = "bare"
 	case p.Section != "":
 		entry = "shell"
+	case p.Auth && lookPages[name]:
+		entry, p.Look, p.Wall = "look-auth", true, w.wall(p)
 	case p.Auth:
 		entry = "auth"
 	case lookPages[name]:

@@ -25,7 +25,7 @@ var lookPages = map[string]bool{
 	"incident": true, "report": true, "pricing": true, "docs_api": true, "error": true, "compare": true,
 	"alternatives": true, "fastest": true, "drift": true, "about": true, "privacy": true, "terms": true,
 	"refund": true, "methodology": true, "contribute": true, "usecase": true, "guide": true, "howto_index": true,
-	"hub": true, "app_waitlist": true, "map": true, "impact": true,
+	"hub": true, "app_waitlist": true, "app_signin": true, "app_signin_sent": true, "map": true, "impact": true,
 }
 
 // lookFuncs is what those templates need from Go.

@@ -219,7 +219,7 @@ func heroSince(inc *incident.Incident, now time.Time) string {
 		return "open since " + listDay(at, now)
 	}
 
-	return "for " + incident.Human(inc.ShownDuration(now))
+	return "open for " + incident.Human(inc.ShownDuration(now))
 }
 
 // homeQuestions leaves out the question about a part of the site that is not
@@ -557,7 +557,7 @@ func (w *Web) home(ctx *gofr.Context) (any, error) {
 		// own and on every card, and only while reports are counted: a
 		// button that answers 404 is worse than none.
 		if b.Cost.Flags.Crowd {
-			if ask := reportAsks(route, append(append([]*engine.Service(nil), direct...), reported...)); ask != nil {
+			if ask := reportAsks(s, route, append(append([]*engine.Service(nil), direct...), reported...)); ask != nil {
 				d["Report"] = ask
 			}
 		}
@@ -773,7 +773,7 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 
 		v := p.S.Service(slug)
 		if !present(v) {
-			return "", nil, httpx.NotFound("We don’t track a service called “" + slug + "”.")
+			return "", nil, w.unknown(slug)
 		}
 
 		// An alias renders the same page; the canonical URL points at the slug.
@@ -892,7 +892,7 @@ func (w *Web) model(ctx *gofr.Context) (any, error) {
 
 		v := p.S.Service(slug)
 		if !present(v) {
-			return "", nil, httpx.NotFound("We don’t track a service called “" + slug + "”.")
+			return "", nil, w.unknown(slug)
 		}
 
 		m := v.Model(model)
@@ -1126,6 +1126,17 @@ func answerDetail(v *engine.Service, now time.Time, monitoringDegraded bool) str
 	return liveDetail(v, now) + longSentence(v)
 }
 
+// noCalls says that a service's status rests on its official page alone. With
+// a reading of our own it says nothing: the sentence under it says what our
+// checks saw, and the two must not disagree.
+func noCalls(v *engine.Service) string {
+	if v.Measured != status.NoData {
+		return ""
+	}
+
+	return " We don’t make our own calls to this service."
+}
+
 // liveDetail is what the readings of right now say.
 func liveDetail(v *engine.Service, now time.Time) string {
 	what := v.Def.Product
@@ -1145,7 +1156,7 @@ func liveDetail(v *engine.Service, now time.Time) string {
 
 	last := ""
 	if !v.LastCheck.IsZero() {
-		last = " Last check " + Ago(v.LastCheck, now) + "."
+		last = " Last check " + Ago(readAt(v), now) + "."
 	}
 
 	// An answer that is the page's word says when we last read the page.
@@ -1177,7 +1188,7 @@ func liveDetail(v *engine.Service, now time.Time) string {
 	switch {
 	case v.Source == engine.SourceMeasured && v.HasUptime && reachOnly(v):
 		// Not uptime: the server answered, and no model was run.
-		return fmt.Sprintf("The %s server answered %s of our checks in the last 24 hours. %s%s", what, engine.Pct(v.Uptime24h), reachNote, last)
+		return fmt.Sprintf("The %s server answered %s of our checks in the last 24 hours. That check tests that the server answers, not that a model runs.%s", what, engine.Pct(v.Uptime24h), last)
 	case v.Source == engine.SourceMeasured && v.HasUptime && v.MeasuredVia != "":
 		return fmt.Sprintf("%s through %s succeeded %s of the time in the last 24 hours.%s",
 			ours, v.MeasuredVia, engine.Pct(v.Uptime24h), last)
@@ -1195,9 +1206,9 @@ func liveDetail(v *engine.Service, now time.Time) string {
 			says = "reports no other incident"
 		}
 
-		return fmt.Sprintf("The official %s status page %s. We don’t make our own calls to this service.%s", v.Def.OfficialOwner(), says, read)
+		return fmt.Sprintf("The official %s status page %s.%s%s", v.Def.OfficialOwner(), says, noCalls(v), read)
 	case v.Source == engine.SourceOfficial:
-		return v.PageReport() + " We don’t make our own calls to this service." + read
+		return v.PageReport() + noCalls(v) + read
 	}
 
 	if noSource(v) {
@@ -1241,7 +1252,7 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 
 		v := p.S.Service(slug)
 		if !present(v) {
-			return "", nil, httpx.NotFound("We don’t track a service called “" + slug + "”.")
+			return "", nil, w.unknown(slug)
 		}
 
 		// own is the slug this page is indexed under. A plain alias is
@@ -1362,6 +1373,11 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 			if v.NotMonitored {
 				mHead = "Not monitored"
 			}
+		}
+
+		// A check that the API server answers is not a status of the product.
+		if v.Measured == status.Operational && measuredHow(v) == howEndpoint {
+			mHead = "Answering"
 		}
 
 		// A website check is a card of its own, named as what it is: a note,
@@ -2477,17 +2493,34 @@ type reportAsk struct{ First, More []*engine.Service }
 // reportAsksShown is how many services get a button before the disclosure.
 const reportAsksShown = 12
 
-// reportAsks lists the services on the home grid in the grid's own order
-// (the gateway section, then the providers called directly). It is nil when
-// the grid is empty, so that nothing on the page points at an empty section.
-func reportAsks(route *Route, direct []*engine.Service) *reportAsk {
+// reportAsks lists the three services the headline names, then those on the
+// home grid in the grid's own order (the gateway section, then the providers
+// called directly). It is nil when there is none, so that nothing on the page
+// points at an empty section.
+func reportAsks(s *engine.Snapshot, route *Route, direct []*engine.Service) *reportAsk {
 	var all []*engine.Service
 
-	if route != nil {
-		all = append(all, route.Items...)
+	seen := map[*engine.Service]bool{}
+	add := func(vs ...*engine.Service) {
+		for _, v := range vs {
+			if !seen[v] {
+				seen[v] = true
+				all = append(all, v)
+			}
+		}
 	}
 
-	all = append(all, direct...)
+	for _, slug := range [...]string{"chatgpt", "claude", "cursor"} {
+		if v := s.Service(slug); v != nil && v.Present() {
+			add(v)
+		}
+	}
+
+	if route != nil {
+		add(route.Items...)
+	}
+
+	add(direct...)
 
 	if len(all) == 0 {
 		return nil

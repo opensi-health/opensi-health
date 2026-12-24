@@ -1005,6 +1005,8 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 		Crowd: e.o.Crowd.View(s.ID, now), Failures: e.failures(s.ID, now), Since: e.firstRead(c, s),
 	}
 
+	v.Gaps = e.gaps(c, s, v.Since, now)
+
 	if se.hasOff {
 		v.OfficialAt, v.OfficialMsg = se.offSeen.at, se.offSeen.state.Description
 		v.Maintenance = se.offSeen.state.State == probe.OfficialMaintenance

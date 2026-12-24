@@ -3,6 +3,8 @@ package web
 import (
 	"strings"
 	"testing"
+
+	"github.com/opensi-health/opensi-health/internal/account"
 )
 
 // The terms, the about page and the pricing questions describe what this
@@ -52,7 +54,8 @@ func TestTermsAboutAndPricingPromiseOnlyWhatIsLive(t *testing.T) {
 }
 
 // The form on the report page puts the address on the weekly email's list,
-// and its answer names the weekly email. The text beside the form says so.
+// and its answer names the weekly email. The text beside the form promises
+// that email as it is, live or not, and no monthly report by email.
 func TestReportFormSaysItIsTheWeeklyEmail(t *testing.T) {
 	w, now := seoSite(t)
 
@@ -64,10 +67,28 @@ func TestReportFormSaysItIsTheWeeklyEmail(t *testing.T) {
 	path := "/reports/" + months[0]
 	h, params := route(w, path)
 
-	soon := with(t, w, capsNone, h, params)
-	block := squeeze(soon[strings.Index(soon, `id="report-email"`):strings.Index(soon, "</main>")])
+	const holds = "the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them."
 
-	if !strings.Contains(block, "The report comes once a month, in the weekly email.") {
-		t.Errorf("%s: the block beside the form does not say the report comes with the weekly email: %q", path, block)
+	for name, c := range map[string]struct {
+		caps account.Capabilities
+		want string
+	}{
+		"live": {capsMail, "Once a week: " + holds},
+		"soon": {capsNone, "The weekly email is coming soon. It will come once a week: " + holds},
+	} {
+		page := with(t, w, c.caps, h, params)
+		block := squeeze(page[strings.Index(page, `id="report-email"`):strings.Index(page, "</main>")])
+
+		if !strings.Contains(block, c.want) {
+			t.Errorf("%s %s: the block does not say what the weekly email holds: %q", path, name, block)
+		}
+
+		for _, bad := range []string{"monthly", "month,", "report comes", "the report"} {
+			if strings.Contains(strings.ToLower(block), bad) {
+				t.Errorf("%s %s: the block promises the report by email (%q): %q", path, name, bad, block)
+			}
+		}
 	}
+
+	w.Caps = testCaps
 }

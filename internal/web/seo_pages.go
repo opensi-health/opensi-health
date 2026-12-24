@@ -123,7 +123,15 @@ func (w *Web) subject(slug string) (v *engine.Service, main string) {
 	return v, v.Def.Slug
 }
 
-func unknownService(slug string) error {
+// unknown is the answer for a service with no page. One we do track has none
+// while nothing about it could be read yet, as after an outage of our own:
+// that passes, so it is a 503, which a search engine takes as "come back",
+// and never the claim that we do not track it.
+func (w *Web) unknown(slug string) error {
+	if v := w.Engine.Snapshot().Service(slug); v != nil {
+		return httpx.Unavailable("We track " + v.Def.Name + ", but we could not read its status just now. Try again in a few minutes.")
+	}
+
 	return httpx.NotFound("We don’t track a service called “" + slug + "”.")
 }
 
@@ -362,7 +370,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 
 	v, main := w.subject(slug)
 	if v == nil {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if _, ok := outagesOf(w.Engine.Snapshot().Public(), v, w.Now().UTC()); ok && main != slug {
@@ -701,7 +709,7 @@ func (w *Web) latency(ctx *gofr.Context) (any, error) {
 
 	v, main := w.subject(slug)
 	if v == nil {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if main != slug && len(w.latencyRows(v, w.Now().UTC())) > 0 {
@@ -1023,7 +1031,7 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 
 	v, main := w.subject(slug)
 	if v == nil {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if _, row := w.monthRow(w.Engine.Snapshot().Public(), v, month, w.Now().UTC()); row != nil && main != slug {
@@ -1239,7 +1247,7 @@ func (w *Web) alternatives(ctx *gofr.Context) (any, error) {
 
 	v, main := w.subject(slug)
 	if v == nil {
-		return w.fail(ctx, unknownService(slug))
+		return w.fail(ctx, w.unknown(slug))
 	}
 
 	if _, ok := w.alternativesOf(w.Engine.Snapshot().Public(), v); ok && main != slug {

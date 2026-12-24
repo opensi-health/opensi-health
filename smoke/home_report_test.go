@@ -52,8 +52,9 @@ func TestHomeReportAProblem(t *testing.T) {
 
 	inSection, onCard, noScriptSlug, plainSlug := free[0], free[1], free[2], free[3]
 
-	// The phone taps a card nothing else here reports on: the last one.
-	onPhone := p.str(`[...document.querySelectorAll('#status [id^="report-card-"]')].pop().id.slice(12)`)
+	// The phone taps a card nothing else here reports on: the last one that a
+	// phone shows, which is the fourth of the providers measured directly.
+	onPhone := p.str(`document.querySelector('#direct .tile:nth-child(4) [id^="report-card-"]').id.slice(12)`)
 	for _, used := range []string{byKeyboard, inSection, onCard, noScriptSlug, plainSlug, s.slug, s.other} {
 		if onPhone == used {
 			onPhone = free[4%len(free)]
@@ -113,20 +114,21 @@ func TestHomeReportAProblem(t *testing.T) {
 		failf(t, "/ hero: the report button has no decorative icon, or is not in the hero card")
 	}
 
-	// Both it and "Check status" are outlines: the card's one filled button
-	// is the one that takes an address (smoke/waitlist_test.go).
+	// Neither it nor "Check status" is filled: the one filled button is the one
+	// that takes an address (smoke/waitlist_test.go). "Report a problem" is the
+	// quieter of the two, a button without a box.
 	const search = `form[role="search"] button[type="submit"]`
 
 	filled := func(sel string) string {
 		return p.str(`getComputedStyle(document.querySelector(` + q(sel) + `)).backgroundColor`)
 	}
 
-	if got, quiet, full := filled(hero), filled(search), filled("header .btn"); got != quiet || got == full {
-		failf(t, "/ hero: \"Report a problem\" is %s and \"Check status\" is %s; want both outlines", got, quiet)
+	if got, quiet, full := filled(hero), filled(search), filled("header .btn"); got == full || quiet == full {
+		failf(t, "/ hero: \"Report a problem\" is %s and \"Check status\" is %s; want neither filled like %s", got, quiet, full)
 	}
 
-	if a, b := p.num(`document.querySelector(`+q(hero)+`).getBoundingClientRect().height`), p.num(`document.querySelector(`+q(search)+`).getBoundingClientRect().height`); a < 44 || a < b {
-		failf(t, "/ hero: \"Report a problem\" is %vpx tall beside a %vpx \"Check status\"", a, b)
+	if a := p.num(`document.querySelector(` + q(hero) + `).getBoundingClientRect().height`); a < 44 {
+		failf(t, "/ hero: \"Report a problem\" is %vpx tall, want 44px", a)
 	}
 
 	if p.has("a button, a form, button a") {
@@ -311,14 +313,14 @@ func TestHomeReportAProblem(t *testing.T) {
 	// Every control: at least 44px tall, inside the viewport and inside its
 	// own box. The section and the cards do not spill.
 	bad := m.str(`(function(){ var out = [], w = document.documentElement.clientWidth;
-		var all = [...document.querySelectorAll('` + hero + `, #report button[type="submit"], #report summary, #report a, #status [id^="report-card-"] button[type="submit"]')];
+		var all = [...document.querySelectorAll('` + hero + `, #report button[type="submit"], #report summary, #report a, #status [id^="report-card-"] button[type="submit"]')].filter(e => e.getClientRects().length);
 		if (all.length < 5) out.push("only " + all.length + " controls found");
 		all.forEach(function (e) { var r = e.getBoundingClientRect(), n = (e.getAttribute("aria-label") || e.textContent).trim();
 			if (r.height < 44) out.push(n + " is " + Math.round(r.height) + "px tall");
 			if (e.matches("button") && r.height > 56) out.push(n + " wraps its label (" + Math.round(r.height) + "px tall)");
 			if (r.left < 0 || r.right > w) out.push(n + " leaves the viewport (" + Math.round(r.left) + ".." + Math.round(r.right) + ")");
 			if (e.scrollWidth > e.clientWidth + 1) out.push(n + " clips its own label"); });
-		[...document.querySelectorAll('#report, #status [id^="report-card-"]')].forEach(function (e) { var r = e.getBoundingClientRect(), box = (e.id === "report" ? e : e.parentElement).getBoundingClientRect();
+		[...document.querySelectorAll('#report, #status [id^="report-card-"]')].filter(e => e.getClientRects().length).forEach(function (e) { var r = e.getBoundingClientRect(), box = (e.id === "report" ? e : e.parentElement).getBoundingClientRect();
 			if (e.scrollWidth > e.clientWidth + 1) out.push("#" + e.id + " overflows by " + (e.scrollWidth - e.clientWidth) + "px");
 			if (r.right > box.right + 1 || r.left < box.left - 1 || r.right > w) out.push("#" + e.id + " sticks out of its card"); });
 		return out.join("; "); })()`)

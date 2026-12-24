@@ -5,11 +5,11 @@
 <div id="live" class="stack page"{{template "live" .}}>
 <section class="hero night">
 <div class="stack lg">
-<div class="stack">
 <h1 class="hero-title">{{with $d.Question}}{{tie .}}{{end}}<br><span class="claim">{{$d.Claim.Line}}</span></h1>
-<p class="hero-intro">{{with $d.Claim.Intro}}{{tie .}}{{end}}</p>
-</div>
 {{with $d.Strip}}<a id="impact-strip" href="{{.URL}}" class="notice notice-warn"><span>{{.Text}} <u>See who →</u></span></a>{{end}}
+{{/* The three names of the question, each with its status and when that was
+     read, then the answer for all of them. */}}
+<div class="stack answers">
 {{with $d.Chips}}<ul class="hero-chips trio" aria-label="Status of ChatGPT, Claude and Cursor">
 {{range .}}<li><a href="{{.Href}}"><b>{{.Name}}</b><span class="st {{sk (statusOf .Slug)}}">{{glyph (statusOf .Slug)}}{{.Status}}</span>{{with .Checked}}<small>{{.}}</small>{{end}}</a></li>{{end}}
 </ul>{{end}}
@@ -23,6 +23,7 @@
 {{range $d.Hero.Shown}}<a href="/status/{{.V.Def.Slug}}" class="pill {{sk .Status}}">{{glyph .Status}}{{.Name}} · {{.Detail}}</a>{{end}}
 {{if $d.Hero.More}}<a href="#board" class="go">and {{$d.Hero.More}} more →</a>{{end}}
 </section>{{end}}
+</div>
 <form class="find big" method="get" action="/tools" role="search">
 <label for="provider-search" class="sr">Search a provider</label>
 <div class="combo">
@@ -32,18 +33,20 @@
 {{template "provider-options" .S.Services}}
 </div>
 <button type="submit" class="btn2">Check status</button>
-{{if $d.Report}}<a href="#report" class="btn2">{{template "icon-report"}}Report a problem</a>{{end}}
 </form>
-{{if $d.Quick}}<div id="quick" class="line tight"><span class="small">Popular checks:</span>{{range $d.Quick}}<a href="/is-{{.Slug}}-down" class="tab">Is {{.Name}} down?</a>{{end}}</div>{{end}}
-<p class="small">{{$d.Cadence}}{{if .S.Sample}} · <span class="pill plain">Sample data</span>{{end}}</p>
+{{if or $d.Report .S.Sample}}<div class="line hero-end">{{if $d.Report}}<a href="#report" class="btn2">{{template "icon-report"}}Report a problem</a>{{end}}{{if .S.Sample}}<span class="pill plain">Sample data</span>{{end}}</div>{{end}}
 </div>
-{{with $d.Wall}}<div class="stack sm">
+{{with $d.Wall}}<div class="stack sm wall-box">
 <div class="line"><span class="live"></span><span class="small">Each light is one service.</span></div>
 {{template "wall" .}}
 </div>{{end}}
+{{/* Where every status on the page comes from, in one place. */}}
+<div class="hero-foot"><p class="hero-intro">{{with $d.Claim.Intro}}{{tie .}}{{end}}</p>
+<p class="small">{{$d.Cadence}} · <a href="/methodology">How we measure</a></p></div>
 </section>
 
 <div class="wrap stack page">
+{{if $d.Quick}}<div id="quick" class="line"><span class="small">Popular checks:</span>{{range $d.Quick}}<a href="/is-{{.Slug}}-down" class="tab">Is {{.Name}} down?</a>{{end}}</div>{{end}}
 {{with $d.Report}}
 <section id="report" aria-labelledby="report-title" class="report-panel card pad stack">
 <div class="stack sm">
@@ -61,13 +64,13 @@
 </div>
 </details>
 {{end}}
-<form id="report-search" method="get" action="/report" role="search" class="ask-form grow">
+<form id="report-search" method="get" action="/report" role="search" class="ask-form">
 <label for="report-q" class="sr">Find a service to report</label>
 <input id="report-q" name="q" type="search" maxlength="80" list="provider-list" autocomplete="off" placeholder="Report another service" class="in">
 <button type="submit" class="btn2">Find</button>
 </form>
 <div class="between">
-<a href="/tools" class="go">Service not listed? See all Super&nbsp;Intelligence services →</a>
+<a href="/tools#suggest" class="go">Not listed? Suggest it →</a>
 <a href="{{if $d.Grid}}#status{{else}}#board{{end}}" class="btn3">Close</a>
 </div>
 </section>
@@ -86,10 +89,11 @@
 {{if $d.Recent}}
 <section id="recent" class="stack">
 <div class="between">
-<h2>Latest incidents</h2>
+<div class="stack sm"><h2>Latest incidents</h2>
+<p class="small">Start and length are as posted on each official status page, unless a row says otherwise.</p></div>
 <a href="/incidents" class="go">All incidents →</a>
 </div>
-<ul class="rows lined">{{range $d.Recent}}<li>{{template "row-inc" dict "I" .I "D" .D "Name" .Name "Now" $.Now "Service" true}}</li>{{end}}</ul>
+<ul class="rows lined">{{range $d.Recent}}<li>{{template "row-inc" dict "I" .I "D" .D "Name" .Name "Now" $.Now "Service" true "Said" true}}</li>{{end}}</ul>
 </section>
 {{end}}
 
@@ -147,9 +151,10 @@
 {{template "look-ad" .}}
 
 <div class="wrap stack page">
-{{if or $d.Fastest $d.Leads}}
+{{/* A ranking needs someone to beat. */}}{{$rank := false}}{{with $d.Fastest}}{{$rank = gt (len .) 1}}{{end}}
+{{if or $rank $d.Leads}}
 <section id="compare" class="two even">
-{{if $d.Fastest}}
+{{if $rank}}
 <div id="fastest" class="card pad stack">
 <div class="between">
 <h2>Fastest right now</h2>
@@ -258,7 +263,7 @@
 
 {{/* One service in the report section: its button and, when anyone has
      reported in the last hour, how many. */}}
-{{define "report-ask"}}<div class="report-ask{{if reportsNote .Crowd.LastHour}} report-ask-counted{{end}}">{{template "report-form" dict "V" . "ID" "report-ask" "Label" .Def.Name "Wrap" "" "Class" "btn2"}}{{with reportsNote .Crowd.LastHour}}<span class="small" data-reports="{{$.Def.Slug}}">{{.}}</span>{{end}}</div>{{end}}
+{{define "report-ask"}}<div class="report-ask{{if reportsNote .Crowd.LastHour}} report-ask-counted{{end}}">{{template "report-form" dict "V" . "ID" "report-ask" "Label" .Def.FullName "Wrap" "" "Class" "btn2"}}{{with reportsNote .Crowd.LastHour}}<span class="small" data-reports="{{$.Def.Slug}}">{{.}}</span>{{end}}</div>{{end}}
 
 {{/* The board: what is down now, the worst first, or one sentence when
      nothing is. Then the providers people look at most, at most twelve; the
@@ -266,17 +271,18 @@
      part only. */}}
 {{define "home-board"}}
 <section id="board" class="stack lg">
-<div class="stack">
-<div class="stack sm">
+{{/* When nothing is down the first screen has just said so: this part then
+     holds only what happened earlier today. */}}
+{{if or .Down .Earlier}}<div class="stack">
+{{if .Down}}<div class="stack sm">
 <h2>What has a problem right now</h2>
-{{if .Down}}<p class="small">{{.DownLine}} · {{.From}} · refreshes every 30 seconds</p>
-{{else}}<p id="none-down">{{.Sentence}}</p>{{end}}
+<p class="small">{{.DownLine}} · {{.From}} · refreshes every 30 seconds</p>
 </div>
-{{if .Down}}<div id="down-now" class="tiles tight">
+{{end}}{{if .Down}}<div id="down-now" class="tiles tight">
 {{range .Down}}{{template "tile-svc" .}}{{end}}
 </div>{{if .DownMore}}<a id="down-more" href="/tools" class="go">{{.DownMore}} more with a problem now →</a>{{end}}{{end}}
 {{if .Earlier}}<p id="earlier" class="line small"><span>Had an incident today:</span>{{range .Earlier}}<a href="{{.URL}}">{{.Name}} · {{.Ago}}</a>{{end}}</p>{{end}}
-</div>
+</div>{{end}}
 {{if .Long}}<section id="regional" class="stack" aria-labelledby="regional-title">
 <div class="stack sm"><h3 id="regional-title">Long-running regional events</h3>
 <p class="small">{{.Note}}</p></div>

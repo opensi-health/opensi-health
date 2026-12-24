@@ -1,7 +1,7 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}
 {{if $d.Unseen}}
-<div class="wrap text stack page">
+<div class="wrap stack page">
 <section class="stack">
 <h1>{{$d.Question}}</h1>
 <p class="small">Live Super Intelligence status from OpenSI Health</p>
@@ -25,7 +25,7 @@
 </section>
 </div>
 {{else}}
-<div class="wrap text stack page">
+<div class="wrap stack page">
 <div class="stack lg">
 <div class="stack sm"><h1>Is {{$d.Name}} down right now?</h1>
 <p class="small">Live Super Intelligence status from OpenSI Health</p></div>
@@ -37,11 +37,11 @@
 <p>{{$d.Detail}}</p>
 {{with $d.Verdict}}{{if .Text}}<p id="verdict">{{.Text}}</p>{{end}}{{end}}
 </div></div>
-<div class="line">
-{{template "st" $v.Status}}
+{{if or $v.Crowd.Spike $v.Sample}}<div class="line">
 {{if $v.Crowd.Spike}}<span class="pill deg">Users reporting problems</span>{{end}}
 {{template "look-sample" $v.Sample}}
-</div>
+</div>{{end}}
+{{if $.Can "alerts"}}<div class="line"><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}" class="btn">Alert me about {{$d.Name}}</a></div>{{end}}
 {{with $d.From}}<p id="named-from" class="fine">{{.}}</p>{{end}}
 </section>
 {{template "look-named-lines" $d.RunsOn}}
@@ -51,7 +51,7 @@
 {{if not ($.Can "alerts")}}{{template "look-service-alerts" dict "V" $v "Name" $d.Short "Source" (print "/is-" $d.Own "-down")}}{{end}}
 
 <section aria-label="Three signals"><dl class="facts">
-{{if not (nodata $v.Measured)}}<div><dt>Our measurements</dt><dd>{{$d.MeasuredHead}}<small>{{$d.MeasuredSub}}</small></dd></div>{{end}}
+{{if not (nodata $v.Measured)}}<div><dt>{{if eq $d.MeasuredHead "Answering"}}API endpoint check{{else}}Our measurements{{end}}</dt><dd>{{$d.MeasuredHead}}<small>{{$d.MeasuredSub}}</small></dd></div>{{end}}
 {{if not (nodata $v.Official)}}<div><dt>Official status page</dt><dd>{{$d.OfficialHead}}<small>{{$d.OfficialSub}}</small></dd></div>{{end}}
 {{with $d.WebsiteHead}}<div id="website-note"><dt>Website check</dt><dd>{{.}}<small>A note on the public website. It never decides the status</small></dd></div>{{end}}
 {{if $d.CrowdOn}}<div><dt>User reports</dt><dd>{{$d.CrowdHead}}<small>{{$d.CrowdSub}}</small></dd></div>{{end}}
@@ -70,7 +70,7 @@
 <span class="pill plain" role="status">Your report is taken back</span>
 {{else}}
 <form method="post" action="/report/{{$d.Own}}" hx-post="/report/{{$d.Own}}" hx-swap="outerHTML">
-<button type="submit" class="btn">I’m having a problem</button>
+<button type="submit" class="btn2">I’m having a problem</button>
 </form>
 {{end}}
 </div>

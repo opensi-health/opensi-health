@@ -392,8 +392,8 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	// --- what Free does not have ---
 	for _, gate := range []struct{ path, section, want string }{
-		{"/app/checks", "#probes", "5 checks on Pro."},
-		{"/app/keys", "#keys", "10,000 calls a month on Pro."},
+		{"/app/checks", "#probes", "Your key never leaves your systems."},
+		{"/app/keys", "#keys", "Create and revoke keys any time."},
 		{"/app/billing", "main", "Billing is not configured"},
 	} {
 		p.goTo(gate.path)

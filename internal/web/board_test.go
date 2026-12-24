@@ -297,8 +297,8 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 	b := boardFor(fleet(nil), now, none)
 	body := renderBoard(t, w, b)
 
-	if !strings.Contains(body, "No provider reports a problem. 4 providers listed with a status.") {
-		t.Errorf("with nothing down the board does not say so:\n%s", body)
+	if strings.Contains(body, "What has a problem right now") || b.Sentence() != "No provider reports a problem. 4 providers listed with a status." {
+		t.Errorf("with nothing down the board repeats the answer card, or its sentence is %q:\n%s", b.Sentence(), body)
 	}
 
 	if strings.Contains(body, `id="down-now"`) || len(b.Down) != 0 {
@@ -335,8 +335,8 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 	b = boardFor(fleet(map[string]status.Status{"delta": status.Major}), now, none)
 	body = renderBoard(t, w, b)
 
-	if strings.Contains(body, "No provider reports a problem.") {
-		t.Errorf("with a provider down the board says nothing is:\n%s", body)
+	if strings.Contains(body, "No provider reports a problem.") || !strings.Contains(body, ">What has a problem right now</h2>") {
+		t.Errorf("with a provider down the board says nothing is, or has no heading:\n%s", body)
 	}
 
 	if got := strings.Join(tilesIn(boardPart(body, "down-now")), " "); got != "delta" {
@@ -468,7 +468,10 @@ func TestHomeBoardWithNothingDown(t *testing.T) {
 	board := homeBoardOf(t, w)
 	all := len(tiles)
 
-	mustHave(t, "board", board, ">What has a problem right now</h2>", fmt.Sprintf("No provider reports a problem. %d providers listed with a status.", all),
+	// The answer card above says that nothing is down. The board does not say
+	// it a second time.
+	mustLack(t, "board", board, ">What has a problem right now</h2>", "No provider reports a problem.")
+	mustHave(t, "board", board,
 		fmt.Sprintf(`<a href="/tools" class="go">All %d providers →</a>`, all))
 	// The board asks for no money: no credits or sponsor link.
 	mustLack(t, "board", board, `id="down-now"`, `href="/contribute"`, "sponsor")

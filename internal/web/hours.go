@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/engine"
@@ -19,8 +20,11 @@ type problemHour struct {
 	At      time.Time // the start of the hour, UTC
 	Minutes int
 	Worst   status.Status
-	// NoData is set on an hour that was over before our first reading.
+	// NoData is set on an hour that was over before our first reading, and on
+	// one with no problem of which we read less than half.
 	NoData bool
+	// Unread is how many of its minutes we have no reading of.
+	Unread int
 }
 
 // unwatched marks the hours wholly before since, our first reading of the
@@ -28,6 +32,26 @@ type problemHour struct {
 func unwatched(hours []problemHour, since time.Time) {
 	for i := range hours {
 		hours[i].NoData = !since.IsZero() && !hours[i].At.Add(time.Hour).After(since)
+	}
+}
+
+// unread marks what we could not read ourselves: a gap says nothing of the
+// service, so an hour that is mostly gap has no data, not "no problem".
+func unread(hours []problemHour, gaps []incident.Period, now time.Time) {
+	for i := range hours {
+		h := &hours[i]
+		if h.NoData {
+			continue
+		}
+
+		to := h.At.Add(time.Hour)
+		if to.After(now) {
+			to = now
+		}
+
+		gap := incident.Covered(gaps, h.At, to)
+		h.Unread = int(gap.Round(time.Minute) / time.Minute)
+		h.NoData = h.Minutes == 0 && h.Unread > 0 && 2*gap >= to.Sub(h.At)
 	}
 }
 
@@ -84,8 +108,9 @@ type HourChart struct {
 	Total string // all the problem minutes together, "" when there are none
 	Bars  []HourBar
 	Ticks []string // five labels under the graph, oldest first
-	// NoData says from when there is data, "" when every hour has it. Quiet
-	// is the headline of a chart with no problem.
+	// NoData says from when there is data and how much of the time after
+	// that we have no reading of, "" when there is a reading of all of it.
+	// Quiet is the headline of a chart with no problem.
 	NoData, Quiet string
 }
 
@@ -100,14 +125,15 @@ type HourBar struct {
 // problem and reaches the top where a whole hour had one.
 func hourChart(hours []problemHour) HourChart {
 	var (
-		c     HourChart
-		total int
+		c             HourChart
+		total, unread int
 	)
 
 	n := len(hours)
 
 	for _, hr := range hours {
 		total += hr.Minutes
+		unread += hr.Unread
 
 		bar := HourBar{Height: int(math.Round(float64(hr.Minutes) / 60 * 100)), Status: status.Operational}
 		say := "No problem"
@@ -117,6 +143,8 @@ func hourChart(hours []problemHour) HourChart {
 			bar.Height, bar.Status, say = 0, status.NoData, "No data"
 		case hr.Minutes > 0:
 			bar.Status, say = hr.Worst, fmt.Sprintf("%d min with a problem", hr.Minutes)
+		case hr.Unread > 0:
+			say = fmt.Sprintf("No problem recorded, no reading for %d min", hr.Unread)
 		}
 
 		bar.Tip = hr.At.Format("15:04 UTC") + " · " + say
@@ -134,6 +162,11 @@ func hourChart(hours []problemHour) HourChart {
 	}
 
 	c.Quiet = "No problem in the last 24 hours"
+
+	if unread > 0 {
+		c.Quiet = "No problem recorded"
+		c.NoData = strings.TrimSpace(c.NoData + " We have no reading for " + incident.Human(time.Duration(unread)*time.Minute) + " of this time.")
+	}
 
 	if total > 0 {
 		c.Any, c.Total = true, incident.Human(time.Duration(total)*time.Minute)
@@ -154,7 +187,7 @@ func hourChart(hours []problemHour) HourChart {
 // day ago: it has not been watched for the last 24 hours.
 func (c *HourChart) since(first, now time.Time) {
 	if !first.IsZero() && now.Sub(first) < 24*time.Hour {
-		c.Quiet = "No problem since we started watching at " + first.UTC().Format("15:04 UTC")
+		c.Quiet = strings.TrimSuffix(c.Quiet, " in the last 24 hours") + " since we started watching at " + first.UTC().Format("15:04 UTC")
 	}
 }
 
@@ -169,6 +202,7 @@ func hoursOf(s *engine.Snapshot, v *engine.Service, now time.Time) *HourChart {
 	since := sinceFor(s, v)
 	hours := problemHours(s.Incidents, v.Def.ID, now)
 	unwatched(hours, since)
+	unread(hours, v.Gaps, now)
 
 	c := hourChart(hours)
 

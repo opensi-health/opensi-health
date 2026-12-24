@@ -441,7 +441,14 @@ type endpoint struct {
 
 func (d *Dispatcher) send(ctx context.Context, c store.AlertChannel, msg Message) error {
 	if c.Kind == account.ChannelEmail {
-		return d.mail.Send(ctx, account.Message{To: c.Target, Subject: msg.Subject, Text: msg.Text, HTML: msg.HTML})
+		// The log keeps the mail service's own words; the page says it in ours.
+		if err := d.mail.Send(ctx, account.Message{To: c.Target, Subject: msg.Subject, Text: msg.Text, HTML: msg.HTML}); err != nil {
+			d.o.Logger.Errorf("notify: mail to channel %d: %v", c.ID, err)
+
+			return errors.New("our mail service did not take the message")
+		}
+
+		return nil
 	}
 
 	raw, err := d.cipher.Open(c.SecretEnc)

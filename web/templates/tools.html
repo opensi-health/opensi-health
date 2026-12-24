@@ -4,12 +4,12 @@
 <div id="directory" class="stack lg">
 <section class="stack sm">
 <h1>{{tie $d.Heading}}</h1>
-<p class="lead">{{$d.Lede}}</p>
+<p class="lead note">{{$d.Lede}} <a href="/methodology">How we measure</a></p>
 {{with $d.Query}}{{if not $d.Matches}}<p class="notice notice-warn" role="status"><span>We don’t track “{{.}}”. Check the spelling, pick one from the list below, or <a href="#suggest">tell us which one is missing</a>.</span></p>{{else if $d.Guessed}}<p class="notice notice-warn" role="status"><span>We don’t track anything called “{{.}}”. A name close to it is below.</span></p>{{end}}{{end}}
 </section>
 {{if $d.Matches}}<section id="matches" class="stack" aria-labelledby="matches-h">
 <h2 id="matches-h">{{if $d.Guessed}}We do track{{else}}Services that match “{{$d.Query}}”{{end}}</h2>
-<ul class="rows lined">{{range $d.Matches}}<li>{{template "row-svc" .}}</li>{{end}}</ul>
+<ul class="rows lined">{{range $d.Matches}}<li>{{template "row-svc" dict "T" . "Now" $.Now}}</li>{{end}}</ul>
 </section>{{end}}
 
 <div class="dir">
@@ -30,13 +30,7 @@
 {{if $d.Groups}}<label class="check" data-js hidden><input type="checkbox" id="bad">Problems only</label>
 <div class="seg" role="group" aria-label="View" data-js hidden><label><input type="radio" name="view" id="v-list" checked>{{icon "list"}}List</label><label><input type="radio" name="view" id="v-grid">{{icon "grid"}}Grid</label></div>{{end}}
 </div>
-{{if $d.Groups}}<p class="small" id="count" role="status">{{count $d.Total "service" "services"}}</p>{{end}}
-</div>
-<div class="key legend">
-{{if $d.AnyM}}<span><b class="tag">M</b>Measured by us</span>{{end}}
-{{if $d.AnyA}}<span><b class="tag">A</b>API checked by us</span>{{end}}
-{{if $d.AnyO}}<span><b class="tag">O</b>Official status page</span>{{end}}
-{{if $d.AnyR}}<span><b class="tag">R</b>User reports in the last 24 hours</span>{{end}}
+<div class="line count-line">{{if $d.Groups}}<p class="small" id="count" role="status">{{count $d.Total "service" "services"}}</p>{{end}}<a href="#suggest" class="go">Missing one? Suggest it</a></div>
 </div>
 
 {{if $d.Groups}}
@@ -47,7 +41,7 @@
 <section id="cat-{{.Cat}}" class="group" aria-labelledby="cat-{{.Cat}}-h">
 <div class="between"><h2 id="cat-{{.Cat}}-h">{{.Name}}</h2><span class="small" data-count>{{count .Total "service" "services"}}{{if .Bad}}, {{.Bad}} with trouble now{{end}}</span></div>
 <ul class="rows lined view">
-{{range .Tiles}}<li data-n="{{lower (print .Name " " .V.Def.Name " " .V.Def.Product " " .V.Def.Slug)}}{{range .V.Def.Also}} {{lower .Name}}{{end}}"{{if bad .Status}} data-bad{{end}}>{{template "row-svc" .}}</li>
+{{range .Tiles}}<li data-n="{{lower (print .Name " " .V.Def.Name " " .V.Def.Product " " .V.Def.Slug)}}{{range .V.Def.Also}} {{lower .Name}}{{end}}"{{if bad .Status}} data-bad{{end}}>{{template "row-svc" dict "T" . "Now" $.Now}}</li>
 {{end}}</ul>
 <label class="btn2 all"><input type="checkbox" id="all-{{.Cat}}">Show all {{.Total}}<span class="sr"> in {{.Name}}</span></label>
 </section>
@@ -57,7 +51,7 @@
 {{else}}
 <section id="live"{{template "live" .}}>
 <ul class="rows lined view">
-{{range $d.Items}}<li>{{template "row-svc" .}}</li>
+{{range $d.Items}}<li>{{template "row-svc" dict "T" . "Now" $.Now}}</li>
 {{end}}</ul>
 </section>
 {{with $d.Pager}}<nav aria-label="Pages" class="pager">
