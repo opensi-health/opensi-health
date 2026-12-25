@@ -18,7 +18,7 @@
   --part: #dd6424; --part-bg: #fde6d8; --part-fg: #84350c; --part-bar: #d95f22;
   --maj: #cc3535; --maj-bg: #fbe1e1; --maj-fg: #862020; --maj-bar: #d84848;
   --none: #82918d; --none-bg: #edf1f0; --none-fg: #52635f; --none-bar: #dde5e2;
-  --f-cloud: #dcebf3; --f-cloud-fg: #1d4c67; --f-model: #d9efe6; --f-model-fg: #18503f; --f-app: #ebf1d3; --f-app-fg: #47541a;
+  --f-cloud: #dcebf3; --f-cloud-fg: #1d4c67; --f-model: #d9efe6; --f-model-fg: #18503f; --f-app: #ebf1d3; --f-app-fg: #47541a; --edge: rgba(16, 28, 31, .12);
   --pop: 0 16px 40px rgba(16, 28, 31, .14), 0 2px 6px rgba(16, 28, 31, .06);
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
@@ -31,7 +31,7 @@
   --part: #f0884a; --part-bg: #412313; --part-fg: #f9b48c; --part-bar: #dd7437;
   --maj: #ff6f65; --maj-bg: #451d1d; --maj-fg: #ffb0aa; --maj-bar: #e2564e;
   --none: #7c8f8a; --none-bg: #1d2a2d; --none-fg: #a9bab6; --none-bar: #26363a;
-  --f-cloud: #1c3441; --f-cloud-fg: #a3d0e6; --f-model: #17382e; --f-model-fg: #a5dfcb; --f-app: #30371a; --f-app-fg: #d5e1a2;
+  --f-cloud: #1c3441; --f-cloud-fg: #a3d0e6; --f-model: #17382e; --f-model-fg: #a5dfcb; --f-app: #30371a; --f-app-fg: #d5e1a2; --edge: rgba(255, 255, 255, .16);
   --pop: 0 16px 40px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .3);
 } }
 :root[data-theme="dark"] {
@@ -44,7 +44,7 @@
   --part: #f0884a; --part-bg: #412313; --part-fg: #f9b48c; --part-bar: #dd7437;
   --maj: #ff6f65; --maj-bg: #451d1d; --maj-fg: #ffb0aa; --maj-bar: #e2564e;
   --none: #7c8f8a; --none-bg: #1d2a2d; --none-fg: #a9bab6; --none-bar: #26363a;
-  --f-cloud: #1c3441; --f-cloud-fg: #a3d0e6; --f-model: #17382e; --f-model-fg: #a5dfcb; --f-app: #30371a; --f-app-fg: #d5e1a2;
+  --f-cloud: #1c3441; --f-cloud-fg: #a3d0e6; --f-model: #17382e; --f-model-fg: #a5dfcb; --f-app: #30371a; --f-app-fg: #d5e1a2; --edge: rgba(255, 255, 255, .16);
   --pop: 0 16px 40px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .3);
 }
 /* The night surface: the same in both themes. Everything inside it reads
@@ -58,7 +58,7 @@
   --deg: #efb64c; --deg-bg: rgba(239, 182, 76, .18); --deg-fg: #f7d48f; --deg-bar: #efb64c;
   --part: #f0884a; --part-bg: rgba(240, 136, 74, .2); --part-fg: #fbbd98; --part-bar: #f0884a;
   --maj: #ff6f65; --maj-bg: rgba(255, 111, 101, .2); --maj-fg: #ffb6b0; --maj-bar: #ff6f65;
-  --none: #8b9f9b; --none-bg: rgba(139, 159, 155, .18); --none-fg: #c0cfcb; --none-bar: rgba(139, 159, 155, .28);
+  --none: #8b9f9b; --none-bg: rgba(139, 159, 155, .18); --none-fg: #c0cfcb; --none-bar: rgba(139, 159, 155, .28); --edge: rgba(255, 255, 255, .16);
   color: var(--ink); background: radial-gradient(120% 90% at 78% 0%, #22393d 0%, #17262a 46%, #101c1f 100%);
 }
 
@@ -156,6 +156,9 @@ svg.g { color: var(--c); } .st { color: var(--cf); } .st.ok { color: var(--sub);
 .pill { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 2px 11px 2px 8px; border-radius: 99px; background: var(--cb); color: var(--cf); font-size: 14px; font-weight: 500; white-space: nowrap; } .pill.plain { padding-left: 11px; background: var(--none-bg); color: var(--ink2); } .pill.ok { background: var(--none-bg); color: var(--ink2); }
 /* The mark: two letters, one grey for all. Colour on this site means trouble. */
 .mark { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; font: 500 15px/1 Outfit, system-ui, sans-serif; letter-spacing: -.01em; background: var(--none-bg); color: var(--ink2); } .mark.xl { width: 60px; height: 60px; border-radius: 16px; font-size: 25px; } .mark.s { width: 28px; height: 28px; border-radius: 8px; font-size: 13px; }
+/* A maker's logo, on the white it was made for in both themes. The hairline
+   gives a white one an edge on a light page and a black one on a dark page. */
+.mark.logo { display: block; object-fit: cover; background: #fff; outline: 1px solid var(--edge); outline-offset: -1px; }
 
 /* A line of short facts with a dot before each but the first. A fact that takes
    a new line leaves its dot behind: the box is cut where the dots of a line's

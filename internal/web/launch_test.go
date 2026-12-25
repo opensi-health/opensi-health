@@ -804,7 +804,7 @@ func TestBoardTileNameWraps(t *testing.T) {
 	w, _ := site(t)
 	board := section(do(t, w.home, in{}).body, `id="board"`)
 
-	names := regexp.MustCompile(`<span class="hd">.*?</span><span><b>([^<]+)</b>`).FindAllStringSubmatch(board, -1)
+	names := regexp.MustCompile(`<span class="hd">(?:<span[^>]*>[^<]*</span>|<img[^>]*>)<span><b>([^<]+)</b>`).FindAllStringSubmatch(board, -1)
 	if len(names) < 10 {
 		t.Fatalf("only %d tile names were found on the board", len(names))
 	}

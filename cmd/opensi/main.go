@@ -514,6 +514,7 @@ func serve() {
 		IngestSecret: s.ingestSecret, Simulated: s.simulate, Reports: reports, Interest: interest, Visitor: visitor,
 		Caps: caps, Launch: acct.launch, CompareMinDays: web.RankMinDays,
 		PostHogKey: tracker.Key, PostHogHost: tracker.Host, PostHogAssets: tracker.AssetHost(), PostHogProxy: analyticsPath, Track: tracker.Capture,
+		LogosOff: app.Config.Get(web.EnvLogosOff), Logf: log.Errorf,
 	})
 	if err != nil {
 		log.Fatalf("templates: %v", err)

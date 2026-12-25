@@ -54,6 +54,7 @@ func newRenderer(t *testing.T) tmplRenderer {
 		"kindName": func(k string) string { return k },
 		"lower":    strings.ToLower,
 		"join":     strings.Join,
+		"logo":     func(string) string { return "" },
 		"dict": func(kv ...any) map[string]any {
 			m := map[string]any{}
 			for i := 0; i+1 < len(kv); i += 2 {

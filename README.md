@@ -617,6 +617,13 @@ the yearly plan) while visitors still read that checkout is not open. With
 Set `LAUNCH_URL` to the https address of the launch listing. Every page then
 carries one strip that links to it. Clear it to remove the strip.
 
+### Logos
+
+Services show their makers' logos. Set `LOGOS_OFF` to take one down without a
+new build: names with commas between them (`LOGOS_OFF=openai,openai-codex`),
+or `all`. Those show two letters again, and the picture itself is no longer
+served. See [`docs/LOGOS.md`](docs/LOGOS.md).
+
 ### Analytics
 
 Set `AHREFS_KEY` to an Ahrefs Web Analytics site key to load its script on
@@ -693,6 +700,10 @@ Adding a service is a YAML change. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 Source-available: free to self-host for non-commercial use under the
 [PolyForm Noncommercial 1.0.0](LICENSE) licence. Commercial use needs a
 licence: contact [aryan@opensi.health](mailto:aryan@opensi.health).
+
+The logos in `web/static/logos` are not part of it: they are trademarks of
+their owners, and no licence to use them is given here. See
+[`docs/LOGOS.md`](docs/LOGOS.md).
 
 Releases up to and including v0.1.5 were published under the MIT licence
 and stay under it. From v0.1.6 on, releases are under PolyForm

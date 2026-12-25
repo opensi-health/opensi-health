@@ -152,6 +152,8 @@ type Deps struct {
 	// LaunchURL is the address of a launch listing. While it is set, every
 	// page carries one strip that links to it. Empty means no strip.
 	LaunchURL string
+	// LogosOff names the logos that are not shown (LOGOS_OFF); see logos.go.
+	LogosOff string
 
 	// AhrefsKey is the site key of Ahrefs Web Analytics. While it is set,
 	// every page loads the Ahrefs script; empty means no script.
@@ -211,7 +213,8 @@ type Web struct {
 	apiLimit *httpx.Limiter
 
 	ingestSeen replayGuard
-	versions   sync.Map // asset name -> content hash
+	versions   sync.Map        // asset name -> content hash
+	logos      map[string]bool // name -> its logo is shown; see logos.go
 
 	// The origins the policy names when PostHog is on; see browserAnalytics.
 	cspIngest, cspAssets string
@@ -259,26 +262,21 @@ func New(d Deps) (*Web, error) {
 		return nil, err
 	}
 
+	if err = w.readLogos(); err != nil {
+		return nil, err
+	}
+
 	names, err := fs.Glob(tfs, "*.html")
 	if err != nil {
 		return nil, err
 	}
 
-	// Asset URLs carry a hash of the file, so a new build is never served
-	// from a browser's cache of the old one.
 	fm := funcs()
 	for name, f := range lookFuncs() {
 		fm[name] = f
 	}
 
-	fm["asset"] = func(name string) string {
-		v := w.version(name)
-		if v == "" {
-			return "/static/" + name
-		}
-
-		return "/static/" + name + "?v=" + v
-	}
+	fm["asset"], fm["logo"] = w.assetURL, w.logo
 
 	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "logo.html"}
 
@@ -866,12 +864,23 @@ func (w *Web) version(name string) string {
 	return v
 }
 
+// assetURL is the address of a static file. It carries a hash of the file, so
+// a new build is never served from a browser's cache of the old one.
+func (w *Web) assetURL(name string) string {
+	v := w.version(name)
+	if v == "" {
+		return "/static/" + name
+	}
+
+	return "/static/" + name + "?v=" + v
+}
+
 // asset serves an embedded static file.
 func (w *Web) asset(ctx *gofr.Context) (any, error) {
 	name := path.Clean("/" + ctx.PathParam("path"))[1:]
 
 	b, err := fs.ReadFile(w.static, name)
-	if err != nil {
+	if err != nil || w.hiddenLogo(name) {
 		return nil, httpx.NotFound("no such file")
 	}
 
