@@ -429,6 +429,11 @@ func TestI146ASlowGuestHoldsUpOnlyItself(t *testing.T) {
 		}
 	}
 
+	// The slow one's send may start last of all.
+	for end := time.Now().Add(5 * time.Second); len(log.all()) < 4 && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
+	}
+
 	if n := len(log.all()); n != 4 {
 		t.Errorf("%d sends while one channel is slow, want 4", n)
 	}
