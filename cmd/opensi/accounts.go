@@ -280,7 +280,12 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 
 	a.h.SetChannelTest(a.disp.SendTest)
 	a.h.SetOwnMail(a.disp.OwnMail)
-	a.h.Auth.SetTakeMail(a.disp.TakeSignIn)
+
+	// Mail that is only written to the log uses up none of the day's.
+	if _, logs := a.h.Mailer.(account.LogMailer); !logs {
+		a.h.Auth.SetTakeMail(a.disp.TakeSignIn)
+	}
+
 	a.h.SetStatusAlertAdded(a.alertAdded)
 	a.h.SetGuests(notify.NewGuests(st, a.disp))
 
