@@ -222,8 +222,10 @@ func (d *Dispatcher) SendDigests(ctx context.Context) (int, error) {
 		group := items[start:end]
 		start = end
 
+		// No room for this plan says nothing of the others: the last emails
+		// of the day are for paying teams.
 		if !d.takeEmail(ctx, useOf(account.ParsePlan(group[0].Plan))) {
-			break
+			continue
 		}
 
 		if err := d.mail.Send(ctx, digestMessage(group, d.o.BaseURL, d.upgradeFor(group))); err != nil {
