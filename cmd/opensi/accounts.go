@@ -42,6 +42,9 @@ type accounts struct {
 	log     account.Logger
 	track   func(distinctID, event string, props map[string]any)
 	visitor func(cookie func(string) string) string
+	// endTold is My services' note that an end has gone by email; nil while
+	// there are none.
+	endTold func(ctx context.Context, serviceID uint64, since time.Time)
 	// owners is "Is this your service?".
 	owners *account.Owners
 	// audit is the audit log; nil when it is switched off.
@@ -268,7 +271,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	opts.Silence = st.SilenceGuest
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
 	if app.Config.Get(envSitesPrivate) == "on" {
-		opts.Uses = a.uses
+		opts.Uses, opts.Told = a.uses, a.endTold
 	}
 
 	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)

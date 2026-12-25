@@ -520,8 +520,57 @@ func TestOwnEmailsAreCountedByTeamAndForAll(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	mine, all, err := s.OwnEmailsSince(itCtx, team, now.Add(-time.Hour), "service.failing", "service.recovered")
-	if err != nil || mine != 3 || all != 4 {
-		t.Errorf("%d for the team and %d for all, %v", mine, all, err)
+	mine, free, all, err := s.OwnEmailsSince(itCtx, team, now.Add(-time.Hour), "service.failing", "service.recovered")
+	if err != nil || mine != 3 || free != 1 || all != 4 {
+		t.Errorf("%d for the team, %d for Free and %d for all, %v", mine, free, all, err)
 	}
+}
+
+func TestAFailedOrAbandonedDeliveryIsClaimedAgain(t *testing.T) {
+	t.Parallel()
+
+	s, _ := itStore(t)
+	_, team := itTeam(t, s, "a@example.com", "pro")
+	at := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	key := fmt.Sprintf("%064d", 1)
+
+	if got, err := s.DeliveryStatus(itCtx, key); got != "" || err != nil {
+		t.Fatalf("no delivery: %q, %v", got, err)
+	}
+
+	id, _, err := s.InsertDelivery(itCtx, Delivery{TeamID: team, ChannelID: 1, Event: "service.failing", DedupeKey: key}, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	claim := func(after time.Duration, want bool) {
+		t.Helper()
+
+		now := at.Add(after)
+
+		got, ok, err := s.ReclaimDelivery(itCtx, key, now.Add(-time.Minute), now)
+		if err != nil || ok != want || want && got != id {
+			t.Errorf("after %v: %d, %v, %v; want %v of %d", after, got, ok, err, want, id)
+		}
+	}
+
+	claim(30*time.Second, false) // pending, and maybe on its way
+	claim(2*time.Minute, true)
+	claim(2*time.Minute, false) // taken just now
+
+	if err := s.FinishDelivery(itCtx, id, DeliveryFailed, "no", at); err != nil {
+		t.Fatal(err)
+	}
+
+	claim(2*time.Minute, true)
+
+	if got, err := s.DeliveryStatus(itCtx, key); got != DeliveryPending || err != nil {
+		t.Errorf("claimed again: %q, %v", got, err)
+	}
+
+	if err := s.FinishDelivery(itCtx, id, DeliverySent, "", at); err != nil {
+		t.Fatal(err)
+	}
+
+	claim(time.Hour, false)
 }

@@ -216,9 +216,10 @@ func TestFreeTeamsShareAnAllowance(t *testing.T) {
 		send(team, 4)
 	}
 
-	// Ten teams took 40; the three after them had their first outage.
-	if n := r.mail.count(); n != FreeOwnEmails+3*firstOutage {
-		t.Errorf("%d emails, want %d", n, FreeOwnEmails+3*firstOutage)
+	// Seven teams and a half took 30; the five after them had their first
+	// outage.
+	if n := r.mail.count(); n != FreeOwnEmails+5*firstOutage {
+		t.Errorf("%d emails, want %d", n, FreeOwnEmails+5*firstOutage)
 	}
 
 	if m := r.d.OwnMail(ctx, 13, account.Free); !m.Out || m.Used != firstOutage {

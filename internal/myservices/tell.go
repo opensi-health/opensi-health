@@ -172,7 +172,6 @@ func (r *Runner) send(ctx context.Context, team uint64, t *telling, alerts []Ale
 	now := r.o.Now()
 
 	r.mu.Lock()
-	defer r.mu.Unlock()
 
 	if err != nil {
 		// Asked again with the next ones that are held.
@@ -183,12 +182,51 @@ func (r *Runner) send(ctx context.Context, team uint64, t *telling, alerts []Ale
 			t.out, t.from = nil, now
 		}
 
+		r.mu.Unlock()
+
 		return
 	}
 
+	urgent := false
 	for _, a := range alerts {
-		r.gone(a, now)
+		urgent = r.gone(a, now) || urgent
 	}
+
+	r.mu.Unlock()
+
+	if urgent {
+		r.write(ctx)
+	}
+}
+
+// EndTold takes note that the end of the failure of a service that began at
+// since has been told by email, and stores it at once, so that no later start
+// tells it again. An end that is still on its way to another channel stays
+// owed until that has gone too.
+func (r *Runner) EndTold(ctx context.Context, id uint64, since time.Time) {
+	now := r.o.Now()
+
+	r.mu.Lock()
+
+	e := r.entries[id]
+	if e == nil || !e.owed.Equal(since) {
+		r.mu.Unlock()
+
+		return
+	}
+
+	e.mailed = since
+	if e.owedTo.IsZero() {
+		r.mu.Unlock()
+
+		return
+	}
+
+	e.owed, e.owedTo, e.dirty = time.Time{}, time.Time{}, true
+	r.enqueue(e, now)
+	r.mu.Unlock()
+
+	r.write(ctx)
 }
 
 // pending says whether an alert is still to be sent: not when the service was
@@ -208,10 +246,11 @@ func (r *Runner) pending(a Alert) bool {
 	return e.giving
 }
 
-// gone notes that an alert was sent.
-func (r *Runner) gone(a Alert, now time.Time) {
+// gone notes that an alert was sent, and says whether that is to be stored at
+// once.
+func (r *Runner) gone(a Alert, now time.Time) (urgent bool) {
 	if !r.pending(a) {
-		return
+		return false
 	}
 
 	e := r.entries[a.ServiceID]
@@ -221,11 +260,15 @@ func (r *Runner) gone(a Alert, now time.Time) {
 		e.untold = time.Time{}
 	case Recovered:
 		// Taken, but its email waits for the service to fail again, in memory
-		// alone. The row says that it is owed until that has surely gone; who
-		// heard it is not told twice.
-		e.owedTo = now.Add(EndsWait)
+		// alone. The row says that it is owed until that has gone (EndTold),
+		// or surely has; who heard it is not told twice.
+		if !e.mailed.Equal(a.Since) {
+			e.owedTo = now.Add(EndsWait)
 
-		return
+			return false
+		}
+
+		e.owed, e.owedTo, urgent = time.Time{}, time.Time{}, true
 	default:
 		// Only now is it stored as paused. Before, a stop would have left a
 		// service that nobody checks, and a team that does not know.
@@ -239,4 +282,6 @@ func (r *Runner) gone(a Alert, now time.Time) {
 
 	e.dirty = true
 	r.enqueue(e, now)
+
+	return urgent
 }

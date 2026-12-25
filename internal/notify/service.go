@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -173,39 +174,48 @@ const (
 // answers again, or is no longer checked, on the channels picked for it.
 // Each channel hears about one failure once, however often it is told. By
 // email, an end waits a little for the service to fail again (JoinWithin).
-func (d *Dispatcher) HandleService(ctx context.Context, a myservices.Alert) {
+// An error says that the team was not told: tell it again.
+func (d *Dispatcher) HandleService(ctx context.Context, a myservices.Alert) error {
 	to := everyChannel
 
 	switch a.Event {
 	case myservices.Failing:
-		if d.ends.again(a) {
+		if d.again(ctx, a) {
 			to = notEmail
 		}
 	case myservices.Recovered:
-		if wait := d.o.JoinWithin; wait >= 0 {
-			if wait == 0 {
-				wait = JoinWithin
-			}
-
+		// An end whose email is in the delivery log does not wait: it was
+		// decided that it is one.
+		if wait := d.joinWait(); wait >= 0 && (d.ends.holds(a) || d.endStatus(ctx, a) == "") {
 			d.over(a, wait)
 
 			to = notEmail
+		} else {
+			d.ends.forget(a.ServiceID)
 		}
 	case myservices.GaveUp:
 		d.ends.forget(a.ServiceID)
 	}
 
-	d.sendService(ctx, a, 1, to)
+	mailed, err := d.sendService(ctx, a, a.Since, 1, to)
+	if a.Event == myservices.Recovered && to != notEmail && mailed {
+		d.told(ctx, a)
+	}
+
+	return err
 }
 
-func (d *Dispatcher) sendService(ctx context.Context, a myservices.Alert, times int, to which) {
+// sendService sends one alert to the channels picked for its service. The
+// message counts from first, and is recorded under the alert's own start.
+// mailed says that nothing is left to do by email.
+func (d *Dispatcher) sendService(ctx context.Context, a myservices.Alert, first time.Time, times int, to which) (mailed bool, err error) {
 	event, plan := serviceEvents[a.Event], account.ParsePlan(a.Plan)
 
 	channels, err := d.repo.EnabledChannels(ctx, a.TeamID)
 	if err != nil {
 		d.o.Logger.Errorf("notify: channels of team %d: %v", a.TeamID, err)
 
-		return
+		return false, fmt.Errorf("notify: channels of team %d: %w", a.TeamID, err)
 	}
 
 	// Picks that cannot be read reach every channel: an alert in one place
@@ -233,18 +243,26 @@ func (d *Dispatcher) sendService(ctx context.Context, a myservices.Alert, times 
 		uses = d.o.Uses(ctx, a.ServiceID)
 	}
 
+	said := a
+	said.Since = first
+
 	message := func(last string) (Message, error) {
-		return serviceMessage(a, serviceExtra{uses: uses, times: times, last: last}, d.o.BaseURL, d.o.Now())
+		return serviceMessage(said, serviceExtra{uses: uses, times: times, last: last}, d.o.BaseURL, d.o.Now())
 	}
 
 	msg, err := message("")
 	if err != nil {
 		d.o.Logger.Errorf("notify: service %d: %v", a.ServiceID, err)
 
-		return
+		return true, nil // it never will be written
 	}
 
-	since := fmt.Sprint(a.Since.UTC().UnixMilli())
+	var (
+		all    outcome
+		broken error
+	)
+
+	mailed = true
 
 	for _, c := range channels {
 		email := c.Kind == account.ChannelEmail
@@ -253,10 +271,15 @@ func (d *Dispatcher) sendService(ctx context.Context, a myservices.Alert, times 
 		}
 
 		j := job{match: store.RuleMatch{TeamID: a.TeamID, Plan: a.Plan}, channel: c}
-		key := DedupeKey(0, c.ID, a.ServiceID, event, since)
+		key := serviceKey(c.ID, a, event)
+
+		var (
+			f   fate
+			err error
+		)
 
 		if email {
-			d.mailService(ctx, j, plan, a.ServiceID, event, key, msg, func(limit int) Message {
+			f, err = d.mailService(ctx, j, plan, a.ServiceID, event, key, msg, func(limit int) Message {
 				m, err := message(lastEmail(limit, joinAnd(others), d.o.BaseURL))
 				if err != nil {
 					return msg
@@ -264,40 +287,70 @@ func (d *Dispatcher) sendService(ctx context.Context, a myservices.Alert, times 
 
 				return m
 			})
-
-			continue
+			mailed = mailed && f != owed
+		} else {
+			f, err = d.postService(ctx, j, a.ServiceID, event, key, msg)
 		}
 
-		d.deliver(ctx, j, msg, a.ServiceID, event, key)
+		all.add(f)
+		broken = cmp.Or(broken, err)
 	}
+
+	if broken == nil && all.untold() {
+		broken = errUntold
+	}
+
+	return mailed, broken
 }
 
-// mailService sends an email about a team's own service, within the day's
-// allowance. Past it the alert is kept for the daily email; the one before
-// said so (lastEmail), and so do the page of the service and its answers.
-func (d *Dispatcher) mailService(ctx context.Context, j job, plan account.Plan, id uint64, event, key string, msg Message, last func(limit int) Message) {
-	delivery, fresh := d.claim(ctx, j, id, event, key)
-	if !fresh {
-		return
+// postService sends an alert about a team's own service to a channel that is
+// not email.
+func (d *Dispatcher) postService(ctx context.Context, j job, id uint64, event, key string, msg Message) (fate, error) {
+	delivery, f, err := d.claimOwn(ctx, j, id, event, key)
+	if f != ours {
+		return f, err
 	}
 
 	rec, cancel := recording(ctx)
 	defer cancel()
 
-	n, ok := d.takeOwn(ctx, j.match.TeamID, plan)
+	return d.ended(rec, j, delivery, event, key, d.attempt(ctx, j.channel, msg)), nil
+}
+
+// mailService sends an email about a team's own service, within the day's
+// allowance. Past it the alert is kept for the daily email; the one before
+// said so (lastEmail), and so do the page of the service and its answers.
+func (d *Dispatcher) mailService(ctx context.Context, j job, plan account.Plan, id uint64, event, key string, msg Message,
+	last func(limit int) Message) (fate, error) {
+	delivery, f, err := d.claimOwn(ctx, j, id, event, key)
+	if f != ours {
+		return f, err
+	}
+
+	rec, cancel := recording(ctx)
+	defer cancel()
+
+	n, giveBack, ok := d.takeOwn(ctx, j.match.TeamID, plan)
 	if !ok {
 		if err := d.repo.HoldForDigest(rec, delivery, digestLine(msg, d.o.Now())); err != nil {
 			d.o.Logger.Errorf("notify: keeping delivery %d for the digest: %v", delivery, err)
+
+			return owed, err
 		}
 
-		return
+		return had, nil
 	}
 
 	if limit := account.LimitsFor(plan).OwnEmails; n == limit {
 		msg = last(limit)
 	}
 
-	d.finish(rec, j, delivery, event, d.attempt(ctx, j.channel, msg))
+	err = d.attempt(ctx, j.channel, msg)
+	if later(err) {
+		giveBack()
+	}
+
+	return d.ended(rec, j, delivery, event, key, err), nil
 }
 
 // serviceEmail is the HTML part of an alert about a team's own service.

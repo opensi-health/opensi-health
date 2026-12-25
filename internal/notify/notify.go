@@ -73,7 +73,9 @@ type Repo interface {
 	AlertEmailsSince(ctx context.Context, since time.Time) (int, error)
 	WeeklyEmailsSince(ctx context.Context, since time.Time) (int, error)
 	ServicePicks(ctx context.Context, id uint64) ([]uint64, error)
-	OwnEmailsSince(ctx context.Context, teamID uint64, since time.Time, events ...string) (team, all int, err error)
+	OwnEmailsSince(ctx context.Context, teamID uint64, since time.Time, events ...string) (team, free, all int, err error)
+	ReclaimDelivery(ctx context.Context, key string, stale, now time.Time) (id uint64, ok bool, err error)
+	DeliveryStatus(ctx context.Context, key string) (string, error)
 }
 
 // What the site's emails of a UTC day are for. The mail provider's free tier
@@ -145,6 +147,9 @@ type Options struct {
 	// JoinWithin is how long the email about an end waits. Zero means the
 	// constant of that name; a negative value sends it at once.
 	JoinWithin time.Duration
+	// Told, when set, hears that the email about the end of a failure of a
+	// team's own service has gone, or that there is none to send.
+	Told func(ctx context.Context, serviceID uint64, since time.Time)
 }
 
 // emailBudget counts the day's emails, and how many of them were weekly
@@ -170,6 +175,7 @@ type Dispatcher struct {
 	budget emailBudget
 	own    ownMail
 	ends   endings
+	tries  tries
 	// tests counts a team's tests by email on testDay.
 	testMu  sync.Mutex
 	testDay string
@@ -478,8 +484,9 @@ func (d *Dispatcher) claimed(ctx context.Context, j job, subjectID uint64, event
 	return id, fresh, nil
 }
 
-// finish records how a claimed delivery ended.
-func (d *Dispatcher) finish(rec context.Context, j job, id uint64, event string, err error) {
+// finish records how a claimed delivery ended. It returns the error of the
+// recording.
+func (d *Dispatcher) finish(rec context.Context, j job, id uint64, event string, err error) error {
 	outcome, text := store.DeliverySent, ""
 	if err != nil {
 		outcome, text = store.DeliveryFailed, safeError(err)
@@ -488,8 +495,9 @@ func (d *Dispatcher) finish(rec context.Context, j job, id uint64, event string,
 			event, j.channel.Kind, j.channel.ID, j.match.TeamID, text)
 	}
 
-	if err := d.repo.FinishDelivery(rec, id, outcome, text, d.o.Now()); err != nil {
-		d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
+	recorded := d.repo.FinishDelivery(rec, id, outcome, text, d.o.Now())
+	if recorded != nil {
+		d.o.Logger.Errorf("notify: recording delivery %d: %v", id, recorded)
 	}
 
 	if err != nil && j.match.Guest && d.o.Silence != nil {
@@ -497,6 +505,8 @@ func (d *Dispatcher) finish(rec context.Context, j job, id uint64, event string,
 			d.o.Logger.Errorf("notify: stopping channel %d: %v", j.channel.ID, err)
 		}
 	}
+
+	return recorded
 }
 
 // attempt sends msg, and tries once more after a pause when the failure is
@@ -605,7 +615,7 @@ func (d *Dispatcher) send(ctx context.Context, c store.AlertChannel, msg Message
 		if err := d.mail.Send(ctx, account.Message{To: c.Target, Subject: msg.Subject, Text: msg.Text, HTML: msg.HTML}); err != nil {
 			d.o.Logger.Errorf("notify: mail to channel %d: %v", c.ID, err)
 
-			return errors.New("our mail service did not take the message")
+			return mailError{later: mailLater(err)}
 		}
 
 		return nil

@@ -51,10 +51,10 @@ func (f *fakeRepo) ServicePicks(_ context.Context, id uint64) ([]uint64, error) 
 	return f.picks[id], nil
 }
 
-func (f *fakeRepo) OwnEmailsSince(_ context.Context, teamID uint64, since time.Time, events ...string) (team, all int, err error) {
+func (f *fakeRepo) OwnEmailsSince(_ context.Context, teamID uint64, since time.Time, events ...string) (team, free, all int, err error) {
 	// Every delivery here is made at t0.
 	if since.After(t0) {
-		return 0, 0, nil
+		return 0, 0, 0, nil
 	}
 
 	f.mu.Lock()
@@ -69,12 +69,41 @@ func (f *fakeRepo) OwnEmailsSince(_ context.Context, teamID uint64, since time.T
 
 		all++
 
+		if account.ParsePlan(f.plans[d.TeamID]) == account.Free {
+			free++
+		}
+
 		if d.TeamID == teamID {
 			team++
 		}
 	}
 
-	return team, all, nil
+	return team, free, all, nil
+}
+
+func (f *fakeRepo) ReclaimDelivery(_ context.Context, key string, stale, now time.Time) (uint64, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	d := f.deliveries[key]
+	if d == nil || d.status != store.DeliveryFailed && (d.status != store.DeliveryPending || !d.at.Before(stale)) {
+		return 0, false, nil
+	}
+
+	d.status, d.err, d.at = store.DeliveryPending, "", now
+
+	return d.id, true, nil
+}
+
+func (f *fakeRepo) DeliveryStatus(_ context.Context, key string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if d := f.deliveries[key]; d != nil {
+		return d.status, nil
+	}
+
+	return "", nil
 }
 
 type delivery struct {

@@ -199,6 +199,7 @@ type entry struct {
 	untold  time.Time // the start of a failure whose alert has not gone yet
 	owed    time.Time // the start of one whose end is still to be told
 	owedTo  time.Time // it was taken, and is stored as owed until then
+	mailed  time.Time // the start of one whose end has gone by email
 	stray   bool      // the database has an open outage that its state knows nothing of
 	saveAt  time.Time
 	round   uint64 // the read that saw it last

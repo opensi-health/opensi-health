@@ -22,8 +22,8 @@ const manyNamed = 25
 // together, as when a host that many of them share fails, in one message. A
 // webhook gets each on its own, since a program reads it. Each change is
 // recorded by itself, and no channel hears of one twice. An error says that
-// the channels could not be read, or a delivery of several not claimed: the
-// caller tells it again.
+// the channels could not be read, a delivery not claimed, or that no channel
+// got an alert and another try may: the caller tells it again.
 func (d *Dispatcher) HandleServices(ctx context.Context, alerts []myservices.Alert) error {
 	if len(alerts) == 0 {
 		return nil
@@ -37,14 +37,12 @@ func (d *Dispatcher) HandleServices(ctx context.Context, alerts []myservices.Ale
 	}
 
 	if len(alerts) == 1 {
-		d.HandleService(ctx, alerts[0])
-
-		return nil
+		return d.HandleService(ctx, alerts[0])
 	}
 
 	var (
 		picks  = map[uint64][]uint64{}
-		silent = map[uint64]bool{} // nothing new by email
+		silent = map[myservices.Alert]bool{} // nothing new by email
 	)
 
 	for _, a := range alerts {
@@ -52,11 +50,10 @@ func (d *Dispatcher) HandleServices(ctx context.Context, alerts []myservices.Ale
 		// wait here for the service to fail again.
 		switch {
 		case a.Event == myservices.Failing:
-			silent[a.ServiceID] = d.ends.again(a)
-		case a.Event == myservices.Recovered && d.ends.waits(a):
-			silent[a.ServiceID] = true
+			silent[a] = d.again(ctx, a)
+		case a.Event == myservices.Recovered && d.ends.holds(a):
+			silent[a] = true
 		default:
-			silent[a.ServiceID] = false
 			d.ends.forget(a.ServiceID)
 		}
 
@@ -74,6 +71,7 @@ func (d *Dispatcher) HandleServices(ctx context.Context, alerts []myservices.Ale
 
 	var (
 		wg     sync.WaitGroup
+		done   = make([]map[myservices.Alert]fate, len(channels))
 		failed = make([]error, len(channels))
 		others []string
 	)
@@ -88,7 +86,7 @@ func (d *Dispatcher) HandleServices(ctx context.Context, alerts []myservices.Ale
 		var mine []myservices.Alert
 
 		for _, a := range alerts {
-			if c.Kind == account.ChannelEmail && silent[a.ServiceID] {
+			if c.Kind == account.ChannelEmail && silent[a] {
 				continue
 			}
 
@@ -102,36 +100,56 @@ func (d *Dispatcher) HandleServices(ctx context.Context, alerts []myservices.Ale
 		go func() {
 			defer wg.Done()
 
-			failed[i] = d.deliverServices(ctx, c, plan, mine, joinAnd(others))
+			done[i], failed[i] = d.deliverServices(ctx, c, plan, mine, joinAnd(others))
 		}()
 	}
 
 	wg.Wait()
 
-	return cmp.Or(failed...)
-}
+	err = cmp.Or(failed...)
 
-// waits reports whether the email about this end is still to go.
-func (e *endings) waits(a myservices.Alert) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	for _, a := range alerts {
+		var (
+			all    outcome
+			mailed = !silent[a]
+		)
 
-	x := e.by[a.ServiceID]
+		for i, c := range channels {
+			f, ok := done[i][a]
+			if !ok {
+				continue
+			}
 
-	return x != nil && !x.open && x.alert.Since.Equal(a.Since)
-}
+			all.add(f)
+			mailed = mailed && (c.Kind != account.ChannelEmail || f != owed)
+		}
 
-// deliverServices sends one channel what it has not heard of yet. others are
-// the team's other channels, by name.
-func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, plan account.Plan, alerts []myservices.Alert, others string) (failed error) {
-	type claimed struct {
-		a     myservices.Alert
-		j     job
-		id    uint64
-		event string
+		if a.Event == myservices.Recovered && mailed {
+			d.told(ctx, a)
+		}
+
+		if err == nil && all.untold() {
+			err = errUntold
+		}
 	}
 
-	var list []claimed
+	return err
+}
+
+// deliverServices sends one channel what it has not heard of yet, and says
+// what became of each alert. others are the team's other channels, by name.
+func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, plan account.Plan, alerts []myservices.Alert,
+	others string) (done map[myservices.Alert]fate, failed error) {
+	type claim struct {
+		a          myservices.Alert
+		j          job
+		id         uint64
+		event, key string
+	}
+
+	var list []claim
+
+	done = map[myservices.Alert]fate{}
 
 	rec, cancel := recording(ctx)
 	defer cancel()
@@ -139,14 +157,17 @@ func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, 
 	for _, a := range alerts {
 		event := serviceEvents[a.Event]
 		j := job{match: store.RuleMatch{TeamID: a.TeamID, Plan: a.Plan}, channel: c}
+		key := serviceKey(c.ID, a, event)
 
-		id, fresh, err := d.claimed(ctx, j, a.ServiceID, event, DedupeKey(0, c.ID, a.ServiceID, event, fmt.Sprint(a.Since.UTC().UnixMilli())))
-		if failed = cmp.Or(failed, err); !fresh {
+		id, f, err := d.claimOwn(ctx, j, a.ServiceID, event, key)
+		if failed = cmp.Or(failed, err); f != ours {
+			done[a] = f
+
 			continue
 		}
 
 		if c.Kind != account.ChannelWebhook {
-			list = append(list, claimed{a, j, id, event})
+			list = append(list, claim{a, j, id, event, key})
 
 			continue
 		}
@@ -157,12 +178,12 @@ func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, 
 		}
 
 		rec, cancel := recording(ctx)
-		d.finish(rec, j, id, event, err)
+		done[a] = d.ended(rec, j, id, event, key, err)
 		cancel()
 	}
 
 	if len(list) == 0 {
-		return failed
+		return done, failed
 	}
 
 	left := make([]myservices.Alert, len(list))
@@ -170,13 +191,15 @@ func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, 
 		left[i] = x.a
 	}
 
-	last := ""
+	last, giveBack := "", func() {}
 
 	if c.Kind == account.ChannelEmail {
-		n, ok := d.takeOwn(ctx, list[0].a.TeamID, plan)
+		n, back, ok := d.takeOwn(ctx, list[0].a.TeamID, plan)
 
 		if !ok {
 			for _, x := range list {
+				done[x.a] = had
+
 				one, err := serviceMessage(x.a, serviceExtra{times: 1}, d.o.BaseURL, d.o.Now())
 				if err == nil {
 					err = d.repo.HoldForDigest(rec, x.id, digestLine(one, d.o.Now()))
@@ -184,11 +207,15 @@ func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, 
 
 				if err != nil {
 					d.o.Logger.Errorf("notify: keeping delivery %d for the digest: %v", x.id, err)
+
+					done[x.a], failed = owed, cmp.Or(failed, err)
 				}
 			}
 
-			return failed
+			return done, failed
 		}
+
+		giveBack = back
 
 		if limit := account.LimitsFor(plan).OwnEmails; n == limit {
 			last = lastEmail(limit, others, d.o.BaseURL)
@@ -196,25 +223,31 @@ func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, 
 	}
 
 	err := d.attempt(ctx, c, servicesMessage(left, last, d.o.BaseURL))
+	if later(err) {
+		giveBack()
+	}
 
-	sent, done := recording(ctx)
-	defer done()
+	sent, stop := recording(ctx)
+	defer stop()
 
 	for i, x := range list {
 		// The first stands for the email in the day's count; the others went
 		// with it, as those of a digest do.
 		if i > 0 && err == nil && c.Kind == account.ChannelEmail {
+			done[x.a] = had
+
 			if err := d.repo.FinishDelivery(sent, x.id, store.DeliveryDigested, "", d.o.Now()); err != nil {
 				d.o.Logger.Errorf("notify: recording delivery %d: %v", x.id, err)
+				d.tries.settle(x.key, had, d.o.Now())
 			}
 
 			continue
 		}
 
-		d.finish(sent, x.j, x.id, x.event, err)
+		done[x.a] = d.ended(sent, x.j, x.id, x.event, x.key, err)
 	}
 
-	return failed
+	return done, failed
 }
 
 // servicesMessage is one message about several services. It names them, and

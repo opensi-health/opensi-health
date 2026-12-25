@@ -653,11 +653,11 @@ func (s *Store) ServicePicks(ctx context.Context, id uint64) ([]uint64, error) {
 }
 
 // OwnEmailsSince is system: how many emails about teams' own services went
-// out on their own since a time, to one team and to all. events are the
-// alerts' event names.
-func (s *Store) OwnEmailsSince(ctx context.Context, teamID uint64, since time.Time, events ...string) (team, all int, err error) {
+// out on their own since a time: to one team, to the teams on Free, and to
+// all. events are the alerts' event names.
+func (s *Store) OwnEmailsSince(ctx context.Context, teamID uint64, since time.Time, events ...string) (team, free, all int, err error) {
 	if len(events) == 0 {
-		return 0, 0, nil
+		return 0, 0, 0, nil
 	}
 
 	args := []any{teamID, T(since), DeliverySent}
@@ -666,12 +666,12 @@ func (s *Store) OwnEmailsSince(ctx context.Context, teamID uint64, since time.Ti
 	}
 
 	err = s.DB.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(d.team_id = ?), 0), COUNT(*)
-		 FROM alert_deliveries d JOIN alert_channels c ON c.id = d.channel_id
+		`SELECT COALESCE(SUM(d.team_id = ?), 0), COALESCE(SUM(t.plan = 'free'), 0), COUNT(*)
+		 FROM alert_deliveries d JOIN alert_channels c ON c.id = d.channel_id JOIN teams t ON t.id = d.team_id
 		 WHERE d.created_at >= ? AND d.status = ? AND c.kind = 'email' AND d.event IN (`+placeholders(len(events))+`)`,
-		args...).Scan(&team, &all)
+		args...).Scan(&team, &free, &all)
 
-	return team, all, err
+	return team, free, all, err
 }
 
 // SiteOptOuts is system: the hosts whose owners asked us not to check them.
