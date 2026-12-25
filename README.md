@@ -64,7 +64,7 @@ Agents can ask "is Claude down?" before blaming your code. Add the free,
 read-only MCP server:
 
 ```sh
-claude mcp add --transport http opensi https://opensi.health/mcp
+claude mcp add --transport http --scope user opensi https://opensi.health/mcp
 ```
 
 Tools: `list_services`, `get_status`, `get_incidents`, `get_impact`. A status

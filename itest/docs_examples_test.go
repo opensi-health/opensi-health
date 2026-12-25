@@ -12,7 +12,7 @@ package itest
 // cron), and the Python signature check of /guides/channels when python3 is
 // there.
 //
-// Only parsed, no client program is run: the `claude mcp add` commands and the
+// Only parsed, no client program is run: the commands that add the server and the
 // Claude Desktop (npx mcp-remote), Cursor and VS Code configs, whose address
 // the test then speaks MCP to itself; the example webhook body, decoded into
 // notify.Payload; the badge, embed, address and feed snippets, of which only
@@ -353,6 +353,26 @@ func undeclared(spec, schema map[string]any, value any, at string, out map[strin
 	}
 }
 
+// addCommands are the one-line commands that add the MCP server to a program,
+// all but the address each ends with.
+var addCommands = []string{
+	"claude mcp add --transport http --scope user opensi",
+	"codex mcp add opensi --url",
+	"gemini mcp add --transport http --scope user opensi",
+}
+
+// isAddCommand: the block is such a command, or a list of them under comments.
+func isAddCommand(text string) bool {
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "# ") && !strings.Contains(line, " mcp add ") {
+			return false
+		}
+	}
+
+	return text != ""
+}
+
 func TestDocumentedExamplesRun(t *testing.T) {
 	t.Parallel()
 
@@ -463,7 +483,7 @@ func TestDocumentedExamplesRun(t *testing.T) {
 			}
 		case strings.HasPrefix(b.text, "{") && strings.Contains(b.text, "mcp"):
 			configs = append(configs, b)
-		case strings.HasPrefix(b.text, "claude mcp "):
+		case isAddCommand(b.text):
 			commands = append(commands, b)
 		case b.page == "/docs/api" && strings.HasPrefix(b.text, `{`) && strings.Contains(b.text, `"data"`):
 			sampleAnswer(t, p, b.text)
@@ -524,8 +544,13 @@ func TestDocumentedExamplesRun(t *testing.T) {
 
 			switch {
 			case slices.ContainsFunc(allowed, func(a string) bool { return strings.HasPrefix(strings.TrimSpace(m[2]), a) }):
-			case strings.HasPrefix(text, "claude mcp ") && !strings.Contains(text, "\n"):
-				commands = append(commands, block{page: file, text: text})
+			case isAddCommand(text):
+				// One line for each program, each under a comment naming it.
+				for line := range strings.Lines(text) {
+					if line = strings.TrimSpace(line); !strings.HasPrefix(line, "# ") {
+						commands = append(commands, block{page: file, text: line})
+					}
+				}
 			case m[1] == "json":
 				configs = append(configs, block{page: file, text: text})
 			case strings.HasPrefix(text, "curl "):
@@ -555,15 +580,24 @@ func TestDocumentedExamplesRun(t *testing.T) {
 
 	var addresses []string
 
+	programs := map[string]int{}
+
 	for _, c := range commands {
-		f := strings.Fields(c.text)
-		if len(f) != 7 || strings.Join(f[:6], " ") != "claude mcp add --transport http opensi" {
+		cut := strings.LastIndex(c.text, " ")
+		if !slices.Contains(addCommands, c.text[:cut]) {
 			t.Errorf("%s: command %q", c.page, c.text)
 
 			continue
 		}
 
-		addresses = append(addresses, f[6])
+		addresses = append(addresses, c.text[cut+1:])
+		programs[c.text[:cut]]++
+	}
+
+	for _, command := range addCommands {
+		if programs[command] < 2 {
+			t.Errorf("%q is written %d times, want it in the guide and in docs/MCP.md", command, programs[command])
+		}
 	}
 
 	for _, c := range configs {

@@ -33,7 +33,7 @@ const (
 	SetupPath   = "/alerts"
 	connectPath = SetupPath + "/connect"
 	codePath    = SetupPath + "/code"
-	managePath  = SetupPath + "/manage"
+	managePath  = "/alerts/manage"
 
 	// GuestPath and a token make the link that manages alerts set up without
 	// an account. The token is a query parameter named "token", which the
