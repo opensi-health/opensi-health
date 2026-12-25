@@ -392,3 +392,65 @@ func TestI122AStoredWindowIsReadAgainOnLoading(t *testing.T) {
 		}
 	}
 }
+
+// I122 in docs/INVARIANTS.md: a record two incidents of a service are named by
+// gives neither a stored window, and one whose text the vendor has corrected
+// takes the window away without a restart.
+func TestI122AStoredWindowFollowsItsRecord(t *testing.T) {
+	f := sharedFixture(t)
+	at := f.now.Add(-2 * time.Hour)
+	maker := f.b.Catalog.Resolve("maker").ID
+
+	stored := func(id uint64) incident.Incident {
+		return incident.Incident{ID: id, ServiceID: maker, StartedAt: at, ResolvedAt: at.Add(30 * time.Minute),
+			Detail: incident.Detail{Source: incident.SourceOfficial, VendorID: "x1", OfficialTitle: "Elevated errors",
+				OfficialResolvedAt: at.Add(30 * time.Minute), DurationSource: incident.DurationImpact,
+				ImpactStart: at.Add(time.Minute), ImpactEnd: at.Add(2 * time.Minute)}}
+	}
+	rec := vendor.Incident{Page: "status.maker.example", VendorID: "x1", Title: "Elevated errors", PostedAt: at, ResolvedAt: at.Add(30 * time.Minute),
+		ImpactStart: at.Add(-time.Minute), ImpactEnd: at.Add(9 * time.Minute), ImpactFrom: vendor.FromPage, FirstReadAt: f.now, ReadAt: f.now}
+
+	book := &vendor.Book{}
+	book.Put([]vendor.Incident{rec})
+	f.eng.KeepRecords(book)
+
+	// Two on loading, and two rows read apart from those held.
+	two := []incident.Incident{stored(1), stored(2)}
+	f.eng.LoadIncidents(two)
+
+	rows := []incident.Incident{stored(1), stored(2)}
+	f.eng.Rewindow(rows)
+
+	for _, inc := range append(rows, *f.eng.incidents[0], *f.eng.incidents[1]) {
+		if _, _, ok := inc.Window(); ok || !inc.Detail.ImpactStart.IsZero() {
+			t.Errorf("incident %d of two under one id: %v to %v", inc.ID, inc.Detail.ImpactStart, inc.Detail.ImpactEnd)
+		}
+	}
+
+	// A row beside one held that has its id takes none either.
+	f.eng.LoadIncidents([]incident.Incident{stored(1)})
+
+	rows = []incident.Incident{stored(2)}
+	f.eng.Rewindow(rows)
+
+	if _, _, ok := rows[0].Window(); ok {
+		t.Error("a row took the times of a record an incident held is named by")
+	}
+
+	// One alone takes them, and loses them when the record does.
+	f.eng.LoadIncidents([]incident.Incident{stored(1)})
+
+	if _, _, ok := f.eng.incidents[0].Window(); !ok {
+		t.Fatal("no window from the record")
+	}
+
+	rec.ImpactStart, rec.ImpactEnd, rec.ImpactFrom = time.Time{}, time.Time{}, ""
+	rec.ImpactFrom, rec.ReadAt = vendor.FromText, f.now.Add(time.Minute)
+	book = &vendor.Book{}
+	book.Put([]vendor.Incident{rec})
+	f.eng.ApplyVendor(book, f.now, nil)
+
+	if i := f.eng.incidents[0]; !i.Detail.ImpactStart.IsZero() || i.Detail.DurationSource != incident.DurationPosted {
+		t.Errorf("the corrected record left %v, source %q", i.Detail.ImpactStart, i.Detail.DurationSource)
+	}
+}

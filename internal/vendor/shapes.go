@@ -51,48 +51,129 @@ var templates = func() []*regexp.Regexp {
 	return out
 }()
 
-// doubtRE finds, anywhere in what the vendor wrote of an incident, words of
-// more time than one window, or of another one.
-var doubtRE = regexp.MustCompile(`(?i)\b(?:another|further|additional|extra|more)\s+(?:\w+\s+)?(?:hour|minute|day)s?\b|` +
-	`\b(?:for|lasted)\s+(?:\w+\s+){0,2}?(?:longer|hours?|minutes?|days?)\b|` +
-	`\b(?:correction|corrected|still|again|until|other\s+regions?|phases?|(?:first|second|third)\s+(?:incident|outage)|in\s+the\s+(?:first|second))\b`)
+// What may stand beside a window: these sentences and no other, W being
+// names of the products above.
+const (
+	wItem = `(?:the )?(?:` + wName + `|claude\.ai|Claude Cowork|Claude services)(?: models)?(?: in fast mode)?`
+	wList = wItem + `(?:(?:,| and|, and)(?: to)? ` + wItem + `)*`
+	wFine = `(?:error rates have returned to normal|all (?:services|systems) are (?:operating normally|operational))`
+)
 
-// sinceRE is a sentence that gives a start and nothing to end it. Beside a
-// window it says no other time where its one time, in UTC, is the window's
-// start.
-var sinceRE = regexp.MustCompile(`^(?:Since|Starting at(?: approximately)?) (\d{2}:\d{2}) ?UTC\b`)
+var besideRE = regexp.MustCompile(`(?i)^(?:` + strings.Join([]string{
+	`(?:resolved|identified|monitoring|investigating|mitigated)`,
+	`(?:this|the (?:issue|incident)|this (?:issue|incident))(?: affecting ` + wList + `)? (?:is|is now|has been|has now been)(?: fully)? (?:resolved|mitigated|fixed)(?:,? and ` + wFine + `)?`,
+	`a fix has been (?:deployed|implemented|applied)(?: for (?:the issue affecting )?` + wList + `)?(?:,? and we are monitoring(?: for recovery| the recovery| the results)?)?`,
+	`we are(?: monitoring| continuing to monitor)(?: for recovery| the recovery| the results)?`,
+	`normal operations? (?:has|have) been restored`,
+	wFine,
+	`we(?: sincerely)? apologi[sz]e for (?:any|the) (?:inconvenience|disruption)(?: this (?:may have )?caused)?`,
+	`thank you(?: for your (?:patience|understanding))?`,
+	`if you require further details, please submit a support ticket`,
+	`we will (?:provide|post) (?:an|another) update as soon as possible`,
+	`we are(?: currently| actively)?(?: investigating| continuing to investigate)(?: (?:this|the) issue| (?:elevated |increased )?errors(?:(?: on requests)? (?:to|on) ` + wList + `)?)?`,
+	`we have identified the cause of (?:elevated |increased )?errors on requests to ` + wList + `(?: and are working on a fix)?`,
+}, "|") + `)[.!]?$`)
 
-// Impact reads the window people were affected in from what the vendor wrote.
-// posted is when it first posted about the incident and resolved when it
-// closed it, zero while it is open; the two place a time that carries no date
-// and rule out one that cannot be true.
-func Impact(text string, posted, resolved time.Time) (Stated, bool) {
-	if posted.IsZero() || doubtRE.MatchString(text) {
-		return Stated{}, false
+// A sentence that gives a start and nothing to end it may stand beside a
+// window too, in an update posted no later than the window's end, where it
+// says that requests or customers fail since the window's own start, of no
+// other day, and no more than that.
+var (
+	sinceRE   = regexp.MustCompile(`^(?:Since|Starting at(?: approximately)?) (\d{2}:\d{2}) ?UTC\b`)
+	whomRE    = regexp.MustCompile(`(?i)\b(requests|customers|users)\b`)
+	failureRE = regexp.MustCompile(`(?i)\b(fail|fails|failed|failing|errors?|rejected|rejecting|timed out|timing out|unavailability|unavailable)\b`)
+	moreRE    = regexp.MustCompile(`(?i)\b(no|not|never|longer|healthy|normal|stay\w*|remain\w*|persist\w*|kept|after|afterwards?|later|since then|` +
+		`previous|earlier|peak|wrong|estimate\w*|all day|rest of|recovered|full recovery|\d+ ?(h|hrs?|mins?))\b|n['’]t\b`)
+)
+
+func since(s string, start, end, posted time.Time) bool {
+	m := sinceRE.FindStringSubmatch(s)
+	if m == nil || posted.IsZero() || posted.After(end) || m[1] != start.UTC().Format("15:04") || len(clockRE.FindAllString(s, -1)) != 1 {
+		return false
 	}
 
-	// One sentence holds clock times, however often it is said.
+	if !whomRE.MatchString(s) || !failureRE.MatchString(s) || moreRE.MatchString(s) || relativeRE.MatchString(s) {
+		return false
+	}
+
+	_, same := days(s, 0, start, start)
+
+	return same
+}
+
+// Impact reads the window people were affected in from one text of the
+// vendor's, posted as it closed the incident (see ImpactOf).
+func Impact(text string, posted, resolved time.Time) (Stated, bool) {
+	s, _, ok := ImpactOf([]Update{{At: resolved, Text: text}}, posted, resolved)
+
+	return s, ok
+}
+
+// ImpactOf reads the window from all the updates of an incident, and gives the
+// newest of its closing words that states it: an earlier text may name a
+// window the vendor was still looking into. posted is when the vendor first
+// posted about the incident and resolved when it closed it, zero while it is
+// open; the two place a time that carries no date and rule out one that cannot
+// be true. The update that states the window holds nothing but it and
+// sentences that may stand beside it, and so does every other update.
+func ImpactOf(updates []Update, posted, resolved time.Time) (Stated, Update, bool) {
+	if posted.IsZero() {
+		return Stated{}, Update{}, false
+	}
+
+	// One sentence is the window, however often it is said.
 	said := ""
 
-	var since []string
+	for _, u := range updates {
+		for _, s := range sentences(u.Text) {
+			if besideRE.MatchString(s) || sinceRE.MatchString(s) {
+				continue
+			}
 
-	for _, s := range sentences(text) {
-		if !clockRE.MatchString(s) {
-			continue
+			if said != "" && s != said {
+				return Stated{}, Update{}, false
+			}
+
+			said = s
 		}
-
-		if m := sinceRE.FindStringSubmatch(s); m != nil && len(clockRE.FindAllString(s, -1)) == 1 {
-			since = append(since, m[1])
-			continue
-		}
-
-		if said != "" && s != said {
-			return Stated{}, false
-		}
-
-		said = s
 	}
 
+	out, ok := stated(said, posted, resolved)
+	if !ok {
+		return Stated{}, Update{}, false
+	}
+
+	var (
+		from  Update
+		found bool
+	)
+
+	for _, u := range updates {
+		list := sentences(u.Text)
+		holds := slices.Contains(list, said)
+
+		if slices.ContainsFunc(list, func(s string) bool {
+			return s != said && !besideRE.MatchString(s) && (holds || !since(s, out.Start, out.End, u.At))
+		}) {
+			return Stated{}, Update{}, false
+		}
+
+		if holds && (u.State == "" || closing(u.State)) && (!found || !u.At.Before(from.At)) {
+			from, found = u, true
+		}
+	}
+
+	// A day the sentence does not name is the day of the words that say it.
+	if !found {
+		return Stated{}, Update{}, false
+	}
+
+	return out, from, true
+}
+
+// stated reads the window of one sentence, which must be as a whole one of
+// the templates.
+func stated(said string, posted, resolved time.Time) (Stated, bool) {
 	told := beganRE.ReplaceAllString(said, "${1} from ${2} to ")
 
 	at := windowRE.FindStringIndex(told)
@@ -107,48 +188,12 @@ func Impact(text string, posted, resolved time.Time) (Stated, bool) {
 		return Stated{}, false
 	}
 
-	if slices.ContainsFunc(since, func(at string) bool { return at != start.UTC().Format("15:04") }) {
-		return Stated{}, false
-	}
-
-	// A day named is the window's own; with none in its sentence, no other day
-	// is spoken of beside it.
-	named, right := days(told, at[0], start, end)
-	if !right {
-		return Stated{}, false
-	}
-
-	if _, same := days(text, 0, start, end); !named && (!same || relativeRE.MatchString(text)) {
+	// A day named is the window's own.
+	if _, right := days(told, at[0], start, end); !right {
 		return Stated{}, false
 	}
 
 	return Stated{Start: start, End: end, Sentence: said}, true
-}
-
-// ImpactOf reads the window from all the updates of a closed incident, and
-// gives the newest of its closing words that states it: an earlier text may
-// name a window the vendor was still looking into.
-func ImpactOf(updates []Update, posted, resolved time.Time) (Stated, Update, bool) {
-	texts := make([]string, 0, len(updates))
-	for _, u := range updates {
-		texts = append(texts, u.Text)
-	}
-
-	s, ok := Impact(strings.Join(texts, "\n"), posted, resolved)
-	if !ok {
-		return Stated{}, Update{}, false
-	}
-
-	list := slices.Clone(updates)
-	slices.SortStableFunc(list, func(a, b Update) int { return a.At.Compare(b.At) })
-
-	for _, u := range slices.Backward(list) {
-		if (u.State == "" || closing(u.State)) && strings.Contains(u.Text, s.Sentence) {
-			return s, u, true
-		}
-	}
-
-	return Stated{}, Update{}, false
 }
 
 // Reread works out again the times a stored record has from its words: a

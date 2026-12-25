@@ -47,7 +47,6 @@ func TestI122OnlyAWholeKnownSentenceIsAWindow(t *testing.T) {
 		"Most requests failed from 14:00 to 15:00 UTC.",
 		"Between 14:00 and 15:00 UTC on December 15, API calls returned errors.",
 		"Customers may have experienced timeouts or increased latency between 14:00 and 15:00 UTC.",
-		"Since 14:00 UTC, requests have been failing. Users saw errors between 14:00 and 15:00 UTC.",
 	} {
 		got, ok := Impact(text, ts(t, posted), ts(t, resolved))
 		if !ok || !got.Start.Equal(ts(t, "2026-12-15 14:00")) || !got.End.Equal(ts(t, "2026-12-15 15:00")) {
@@ -64,5 +63,71 @@ func TestI122OnlyAWholeKnownSentenceIsAWindow(t *testing.T) {
 
 	if i.readImpact(); i.HasImpact() {
 		t.Errorf("read %v to %v", i.ImpactStart, i.ImpactEnd)
+	}
+}
+
+// Beside the window stand only sentences of a closed list: any other, in the
+// update that states it or in another, leaves no window.
+func TestI122NothingElseStandsBesideAWindow(t *testing.T) {
+	const window = "Users saw errors between 14:00 and 15:00 UTC."
+
+	read := func(updates ...Update) bool {
+		_, _, ok := ImpactOf(updates, ts(t, "2026-12-15 14:10"), ts(t, "2026-12-15 17:00"))
+
+		return ok
+	}
+	first := func(at, text string) Update { return Update{At: ts(t, at), State: "investigating", Text: text} }
+	last := func(text string) Update { return Update{At: ts(t, "2026-12-15 17:00"), State: "resolved", Text: text} }
+
+	for _, s := range []string{
+		"Latency stayed elevated afterwards.", "Claude Code remains degraded.", "Error rates have remained elevated since then.",
+		"The EU region recovered later.", "Full recovery took 2h.", "Full recovery took 90 mins.", "Full recovery came at 1540 UTC.",
+		"Update: the times above are wrong.", "Previous incident:", "Peak impact:", "Impact on Batches was not over then.",
+	} {
+		if read(last(window + " " + s)) {
+			t.Errorf("read with %q in the same update", s)
+		}
+
+		if read(first("2026-12-15 14:10", s), last(window)) {
+			t.Errorf("read with %q in another update", s)
+		}
+	}
+
+	for _, s := range []string{"Previous incident: " + window, "Peak impact: " + window} {
+		if read(last(s)) {
+			t.Errorf("read %q", s)
+		}
+	}
+
+	for _, s := range []string{
+		"The issue has been resolved.", "This has been resolved.", "A fix has been deployed and we are monitoring for recovery.",
+		"We apologize for any inconvenience.", "Thank you for your patience.",
+	} {
+		if !read(first("2026-12-15 14:10", "We are investigating this issue."), last(window+" "+s)) {
+			t.Errorf("not read with %q", s)
+		}
+	}
+
+	// A start alone beside it: of the window's own start and day, saying that
+	// requests or customers fail, and posted no later than the window's end.
+	for s, want := range map[string]bool{
+		"Since 14:00 UTC, requests have been failing.":                 true,
+		"Since 14:00 UTC on December 15, customers have seen errors.":  true,
+		"Since 14:00 UTC on December 14, requests have been failing.":  false,
+		"Since 14:00 UTC the API is healthy.":                          false,
+		"Since 14:00 UTC, requests are no longer failing.":             false,
+		"Since 14:00 UTC, the image service has been failing.":         false,
+		"Since 13:00 UTC, requests have been failing.":                 false,
+		"Since 14:00 UTC yesterday, requests have been failing.":       false,
+		"Since 14:00 UTC, requests have been failing for some 2 hrs.":  false,
+		"Since 14:00 UTC, requests failed and then stayed slow after.": false,
+	} {
+		if got := read(first("2026-12-15 14:10", s), last(window)); got != want {
+			t.Errorf("%q beside the window: read %v, want %v", s, got, want)
+		}
+
+		if read(first("2026-12-15 16:00", s), last(window)) {
+			t.Errorf("%q posted after the window: read", s)
+		}
 	}
 }

@@ -82,8 +82,8 @@ func TestI121RealIncidentsAreReadAsTheVendorTellsThem(t *testing.T) {
 				posted: "2026-12-19 17:55", resolved: "2026-12-21 16:37",
 				updates: 5, parts: []string{"claude.ai"}},
 			{id: "ny2cxjf1b0hr", posted: "2026-12-11 00:49", resolved: "2026-12-11 01:17", from: "2026-12-11 00:26", to: "2026-12-11 00:48", impact: FromText, updates: 3},
-			{id: "9hy5kp9hjyd2", posted: "2026-12-09 01:17", resolved: "2026-12-09 02:12", from: "2026-12-09 00:18", to: "2026-12-09 01:57", impact: FromText, updates: 2},
-			{id: "ghh37vs48662", posted: "2026-12-07 07:30", resolved: "2026-12-07 08:21", from: "2026-12-07 07:16", to: "2026-12-07 08:09", impact: FromText, updates: 3},
+			{id: "9hy5kp9hjyd2", posted: "2026-12-09 01:17", resolved: "2026-12-09 02:12", updates: 2},
+			{id: "ghh37vs48662", posted: "2026-12-07 07:30", resolved: "2026-12-07 08:21", updates: 3},
 			// An earlier update says something "still" fails: more than one window may be meant.
 			{id: "3vbyqgnswwxq", posted: "2026-11-24 00:10", resolved: "2026-11-30 20:45", updates: 5},
 			// Posted once, when it was over.
@@ -92,7 +92,7 @@ func TestI121RealIncidentsAreReadAsTheVendorTellsThem(t *testing.T) {
 		{"openai_incidents.json", "incidentio", "status.openai.com", "https://status.openai.com", []want{
 			{id: "01MA3JF2R6SXKN7GE5E1319J6Q", title: "Elevated errors with ChatGPT Work conversations",
 				url:    "https://status.openai.com/incidents/01MA3JF2R6SXKN7GE5E1319J6Q",
-				posted: "2026-12-18 03:17", resolved: "2026-12-18 03:28", from: "2026-12-18 02:02", to: "2026-12-18 03:01", impact: FromText, updates: 2},
+				posted: "2026-12-18 03:17", resolved: "2026-12-18 03:28", updates: 2},
 			// Closed, opened again, closed: its resolved_at is the first close.
 			{id: "01MA4ZBEKATQ731FN6HPE08YQ9", posted: "2026-12-18 16:21", resolved: "2026-12-18 20:38", updates: 4,
 				states: []string{"investigating", "resolved", "investigating", "resolved"}},
@@ -102,7 +102,7 @@ func TestI121RealIncidentsAreReadAsTheVendorTellsThem(t *testing.T) {
 		{"openrouter.xml", "rss", "status.openrouter.ai", "https://status.openrouter.ai", []want{
 			{id: "https://status.openrouter.ai/552ca7ee-a6df-4940-ad08-3ba5c7f6affc", title: "Elevated errors on Google Gemini models",
 				url:    "https://status.openrouter.ai/552ca7ee-a6df-4940-ad08-3ba5c7f6affc",
-				posted: "2026-12-15 15:07", resolved: "2026-12-15 15:57", from: "2026-12-15 14:21", to: "2026-12-15 15:44", impact: FromText,
+				posted: "2026-12-15 15:07", resolved: "2026-12-15 15:57",
 				updates: 2, states: []string{"investigating", "resolved"}},
 			// "From around 04:00 UTC" is not plain.
 			{id: "https://status.openrouter.ai/cc9f64ef-c37c-4739-826e-fe90dbcb7eb0", posted: "2026-12-14 05:51", resolved: "2026-12-14 06:59", updates: 2},
@@ -133,7 +133,7 @@ func TestI121RealIncidentsAreReadAsTheVendorTellsThem(t *testing.T) {
 		}},
 		{"neon.xml", "rss", "neonstatus.com", "https://neonstatus.com", []want{
 			{id: "https://status.io/pages/incident/6878fc85709daa75be6c7e3c/6ae90e4678316b05ca79a54d", posted: "2026-11-02 22:27", resolved: "2026-11-02 22:27",
-				from: "2026-11-02 21:45", to: "2026-11-02 22:11", impact: FromText, updates: 1},
+				updates: 1},
 			{id: "https://status.io/pages/incident/6878fc85709daa75be6c7e3c/6af74f733019f02471204937", posted: "2026-11-13 17:57", resolved: "2026-11-13 22:57",
 				updates: 4},
 		}},

@@ -30,6 +30,42 @@ func (e *Engine) BusyOfficial(service uint32, since time.Time) bool {
 	return false
 }
 
+// held is one vendor's record on the incidents of one service.
+type held struct {
+	service uint32
+	key     string
+}
+
+// naming is how many incidents of a service, of ours and of more, carry an id
+// that each record goes by. A record's times are applied only where that is
+// one.
+func (e *Engine) naming(book *vendor.Book, more []incident.Incident, now time.Time) map[held]int {
+	c := e.o.Config.Get().Catalog
+	named, seen := map[held]int{}, map[uint64]bool{}
+
+	count := func(inc *incident.Incident) {
+		if inc.Detail.VendorID == "" || seen[inc.ID] {
+			return
+		}
+
+		seen[inc.ID] = true
+
+		if says, ok := vendorSays(book, c.ServiceByID(inc.ServiceID), inc, now); ok && says.Key != "" {
+			named[held{inc.ServiceID, says.Key}]++
+		}
+	}
+
+	for _, inc := range e.incidents {
+		count(inc)
+	}
+
+	for i := range more {
+		count(&more[i])
+	}
+
+	return named
+}
+
 // ApplyVendor puts on each incident what the vendor's own record of it says,
 // and returns how many changed. It changes no status and starts, ends and
 // alerts nothing. Each that changed is given to save before the next reading
@@ -46,11 +82,6 @@ func (e *Engine) ApplyVendor(book *vendor.Book, now time.Time, save func(inciden
 	defer e.mu.Unlock()
 
 	// The records that a service's incidents have, each on one of them.
-	type held struct {
-		service uint32
-		key     string
-	}
-
 	taken := map[held]uint64{}
 
 	for _, inc := range e.incidents {
@@ -59,19 +90,7 @@ func (e *Engine) ApplyVendor(book *vendor.Book, now time.Time, save func(inciden
 		}
 	}
 
-	// How many incidents of a service carry an id that each record goes by.
-	// Its times are applied only where that is one.
-	named := map[held]int{}
-
-	for _, inc := range e.incidents {
-		if inc.Detail.VendorID == "" {
-			continue
-		}
-
-		if says, ok := vendorSays(book, c.ServiceByID(inc.ServiceID), inc, now); ok && says.Key != "" {
-			named[held{inc.ServiceID, says.Key}]++
-		}
-	}
+	named := e.naming(book, nil, now)
 
 	n := 0
 
@@ -101,8 +120,21 @@ func (e *Engine) ApplyVendor(book *vendor.Book, now time.Time, save func(inciden
 			says = incident.Vendor{Key: says.Key, URL: says.URL}
 		}
 
+		// The same step as on loading: a text the vendor has corrected
+		// corrects the window kept from our reading of it.
 		inc := *old
-		if !inc.SetVendor(says, now) {
+		changed := inc.SetVendor(says, now)
+
+		if !inc.Open() && inc.FromOfficial() {
+			var from, to time.Time
+			if v := inc.Detail.Vendor; v != nil {
+				from, to = v.ImpactStart, v.ImpactEnd
+			}
+
+			changed = inc.Rewindow(from, to) || changed
+		}
+
+		if !changed {
 			continue
 		}
 
@@ -136,17 +168,50 @@ func (e *Engine) ApplyVendor(book *vendor.Book, now time.Time, save func(inciden
 // incidents are read against (Rewindow). It is set once, before any is read.
 func (e *Engine) KeepRecords(book *vendor.Book) { e.records = book }
 
-// Rewindow gives a stored incident the times people were affected that the
-// record held for it gives today, and none where no record is held. It
-// reports whether that changed anything.
-func (e *Engine) Rewindow(inc *incident.Incident) bool {
-	if e.records == nil || !inc.FromOfficial() || inc.Open() {
-		return false
+// Rewindow gives stored incidents the times people were affected that the
+// records held for them give today, and none where no record is held or two
+// incidents of a service carry its id. It returns where those are that changed.
+func (e *Engine) Rewindow(list []incident.Incident) []int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	return e.rewindow(list)
+}
+
+func (e *Engine) rewindow(list []incident.Incident) (changed []int) {
+	if e.records == nil {
+		return nil
 	}
 
-	says, _ := vendorSays(e.records, e.o.Config.Get().Catalog.ServiceByID(inc.ServiceID), inc, inc.ResolvedAt)
+	c := e.o.Config.Get().Catalog
 
-	return inc.Rewindow(says.ImpactStart, says.ImpactEnd)
+	var latest time.Time
+
+	for i := range list {
+		if list[i].ResolvedAt.After(latest) {
+			latest = list[i].ResolvedAt
+		}
+	}
+
+	named := e.naming(e.records, list, latest)
+
+	for i := range list {
+		inc := &list[i]
+		if !inc.FromOfficial() || inc.Open() {
+			continue
+		}
+
+		says, _ := vendorSays(e.records, c.ServiceByID(inc.ServiceID), inc, inc.ResolvedAt)
+		if named[held{inc.ServiceID, says.Key}] > 1 {
+			says = incident.Vendor{}
+		}
+
+		if inc.Rewindow(says.ImpactStart, says.ImpactEnd) {
+			changed = append(changed, i)
+		}
+	}
+
+	return changed
 }
 
 // vendorSays is what the record of an incident says of it, with no key where

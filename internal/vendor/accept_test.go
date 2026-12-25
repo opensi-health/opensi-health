@@ -90,10 +90,14 @@ func TestI122ALaterUpdateCanTakeAWindowAway(t *testing.T) {
 			up("15:20", "investigating", "We are investigating errors."),
 			up("16:20", "monitoring", "Errors are no longer seen. We are continuing to monitor."),
 			up("17:00", "resolved", "Requests failed between 15:00 and 15:10 UTC."),
-		}, true},
+		}, false}, // "Errors are no longer seen" is no sentence that may stand beside one
 		"a postmortem with no time": {[]Update{
 			up("17:00", "resolved", "Requests failed between 15:00 and 15:10 UTC."),
 			up("18:00", "postmortem", "A full queue caused this."),
+		}, false},
+		"words that may stand beside it": {[]Update{
+			up("15:20", "investigating", "We are investigating errors."),
+			up("17:00", "resolved", "Requests failed between 15:00 and 15:10 UTC. We apologize for the inconvenience."),
 		}, true},
 	} {
 		i := Incident{Updates: c.updates}
@@ -132,7 +136,7 @@ func TestI121AFeedStampIsReadInItsOwnZone(t *testing.T) {
 	read := func(zone string) Incident {
 		body := "<rss><channel><item><title>API errors</title><link>https://s.example/incidents/a</link><description><![CDATA[" +
 			"<p>Dec 15, 09:00 " + zone + "</p><p>Resolved - Requests failed between 16:00 and 16:30 UTC.</p>" +
-			"<p>Dec 15, 08:10 " + zone + "</p><p>Investigating - We are looking.</p>" +
+			"<p>Dec 15, 08:10 " + zone + "</p><p>Investigating - We are investigating this issue.</p>" +
 			"]]></description><pubDate>Tue, 15 Dec 2026 17:00:00 +0000</pubDate></item></channel></rss>"
 
 		list, err := Parse("rss", []byte(body), "s.example", "https://s.example", readAt)

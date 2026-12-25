@@ -60,7 +60,7 @@ func TestI120AnUpgradeKeepsTheStoredIncidents(t *testing.T) {
 		"components": []obj{{"id": "c", "name": "API", "status": "partial_outage"}}, "incident_updates": []obj{update("investigating", "We are looking into slow answers.", open)}}
 	over := obj{"id": "over1", "name": "API errors", "status": "resolved", "impact": "major", "started_at": at(10, 0).Format(time.RFC3339), "resolved_at": at(11, 0).Format(time.RFC3339),
 		"components": []obj{{"id": "c", "name": "API", "status": "operational"}}, "incident_updates": []obj{
-			update("resolved", "This is resolved. Impact occurred from 09:40 to 10:50 UTC.", at(11, 0)), update("investigating", "We are looking.", at(10, 0))}}
+			update("resolved", "This has been resolved. Impact occurred from 09:40 to 10:50 UTC.", at(11, 0)), update("investigating", "We are investigating this issue.", at(10, 0))}}
 
 	page := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		doc := obj{"page": obj{"id": "p", "name": "Upgrade", "url": ""}}

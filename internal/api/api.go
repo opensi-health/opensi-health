@@ -548,9 +548,10 @@ func (a *API) incidents(ctx *gofr.Context) (any, error) {
 		return nil, a.failed(ctx, "incidents", err)
 	}
 
+	a.Engine.Rewindow(rows)
+
 	out := make([]IncidentJSON, 0, len(rows))
 	for i := range rows {
-		a.Engine.Rewindow(&rows[i])
 		out = append(out, a.incidentJSON(&rows[i]))
 	}
 

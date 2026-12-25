@@ -69,7 +69,7 @@ func TestI36TheImpactWindowIsReadFromTheProvidersOwnText(t *testing.T) {
 const incidentsWithUpdates = `{"page":{"id":"p"},"incidents":[
 {"name":"Elevated errors on Claude Opus","status":"postmortem","impact":"minor","created_at":"2026-10-05T00:26:00Z","resolved_at":"2026-10-05T00:53:00Z",
  "incident_updates":[
-  {"status":"postmortem","body":"A configuration change caused errors.","created_at":"2026-10-06T10:00:00Z"},
+  {"status":"postmortem","body":"We apologize for the inconvenience.","created_at":"2026-10-06T10:00:00Z"},
   {"status":"resolved","body":"Between 00:26 and 00:48 UTC, some requests to Claude Opus returned errors. This has been resolved.","created_at":"2026-10-05T00:53:00Z"},
   {"status":"investigating","body":"We are investigating errors.","created_at":"2026-10-05T00:26:00Z"}]},
 {"name":"Slow responses","status":"resolved","impact":"minor","created_at":"2026-10-03T10:00:00Z","resolved_at":"2026-10-03T11:00:00Z",

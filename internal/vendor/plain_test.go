@@ -78,6 +78,7 @@ func TestI122AWindowThatCouldBeAnotherTimeIsNotRead(t *testing.T) {
 		// Words that are not of the few a sentence may be made of.
 		"Between 14:00 and 15:00 UTC users could not sign in and saw errors.",
 		"Resolved: requests failed between 14:00 and 15:00 UTC.",
+		"Requests failed between 14:00 and 15:00 UTC. No data was lost.",
 	} {
 		if got, ok := Impact(text, ts(t, posted), ts(t, resolved)); ok {
 			t.Errorf("%q: read as %v to %v", text, got.Start, got.End)
@@ -95,7 +96,6 @@ func TestI122AWindowSaidPlainlyIsStillRead(t *testing.T) {
 		{"Requests failed from 14:00 UTC - 15:00 UTC.", "2026-12-16 14:00", "2026-12-16 15:00"},
 		{"Requests failed between 14:00 and 15:00 GMT+0.", "2026-12-16 14:00", "2026-12-16 15:00"},
 		{"Approximately 5% of requests failed between 14:00 and 15:00 UTC.", "2026-12-16 14:00", "2026-12-16 15:00"},
-		{"Requests failed between 14:00 and 15:00 UTC. No data was lost.", "2026-12-16 14:00", "2026-12-16 15:00"},
 		// The day is given in one of the zones alone.
 		{"Requests failed from December 15 11:10pm PT / 07:10 UTC to December 15 11:40pm PT / 07:40 UTC.", "2026-12-16 07:10", "2026-12-16 07:40"},
 	} {
@@ -111,7 +111,7 @@ func TestI122AWindowSaidPlainlyIsStillRead(t *testing.T) {
 func TestI122ATimeWithNoDayIsNotReadAfterDays(t *testing.T) {
 	read := func(text, resolved string) Incident {
 		i := Incident{Updates: []Update{
-			{At: ts(t, "2026-12-16 15:20"), State: "investigating", Text: "Looking."},
+			{At: ts(t, "2026-12-16 15:20"), State: "investigating", Text: "We are investigating this issue."},
 			{At: ts(t, resolved), State: "resolved", Text: text},
 		}}
 		i.settle(time.Time{}, time.Time{})

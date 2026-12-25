@@ -72,7 +72,7 @@ func TestI122AWindowIsReadFromTheClosingWords(t *testing.T) {
 
 	// A write-up posted after the close is part of the closing words, and does
 	// not move the time it was closed.
-	i.Updates[0].Text = "Looking."
+	i.Updates[0].Text = "We are investigating this issue."
 	i.readImpact()
 
 	if !i.ResolvedAt.Equal(ts(t, "2026-12-15 15:57")) || !i.ImpactEnd.Equal(ts(t, "2026-12-15 15:44")) {

@@ -79,10 +79,12 @@ first. A new section here, merged to `main`, is a release: CI tags it
 ### Fixed
 
 - **A word in the body of a feed's notice is no longer read as a major
-  outage.** "The dashboard may be unavailable for some users" was. The title
-  says it ("downtime" too), or a sentence of the text that says it of the whole
-  service, such as "the API is down" or "the whole platform is facing a major
-  outage". "Some instances are unavailable" is a partial outage at most.
+  outage.** "The dashboard may be unavailable for some users" was. The title or
+  the text says it of the whole service, such as "the API is down" or "the
+  whole platform is facing a major outage". "Outage" or "downtime" in a title
+  is by itself a partial outage at most, and "some instances are unavailable"
+  is too. Another company's outage, or the status page's, is no outage of the
+  service.
 - **An incident of one route of a gateway is read as that in more titles**,
   such as "Microsoft Azure is down on OpenRouter". A route is named only when
   it is a provider we know: "Login upstream is failing" names none.

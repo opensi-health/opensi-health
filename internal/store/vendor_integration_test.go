@@ -19,7 +19,7 @@ func TestITI120AVendorIncidentIsOneRow(t *testing.T) {
 		Page: "status.maker.example", VendorID: "AbC", Also: []string{"https://status.maker.example/tool/AbC"}, URL: "https://status.maker.example/incidents/AbC", Title: "Elevated errors “now”", Level: "major",
 		Parts: []string{"API", "Tool"}, PartIDs: []string{"p1", "p2"}, PostedAt: at, ResolvedAt: at.Add(time.Hour),
 		ImpactStart: at.Add(-20 * time.Minute), ImpactEnd: at.Add(-time.Minute), ImpactFrom: vendor.FromText, ImpactText: "Impact occurred from 11:40 to 11:59 UTC.",
-		Updates: []vendor.Update{{At: at, State: "investigating", Text: "We are looking."}, {At: at.Add(time.Hour), State: "resolved", Text: "Over. Impact occurred from 11:40 to 11:59 UTC.\nThank you."}},
+		Updates: []vendor.Update{{At: at, State: "investigating", Text: "We are investigating this issue."}, {At: at.Add(time.Hour), State: "resolved", Text: "This has been resolved. Impact occurred from 11:40 to 11:59 UTC.\nThank you."}},
 		Origin:  vendor.OriginImport, FirstReadAt: at.Add(2 * time.Hour), ReadAt: at.Add(2 * time.Hour),
 	}
 	// Another one: identifiers differ in case alone, and nothing is known but

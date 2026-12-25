@@ -160,8 +160,8 @@ func (e *Engine) LoadIncidents(list []incident.Incident) []incident.Incident {
 	list = slices.DeleteFunc(slices.Clone(list), e.Unreadable)
 	changed := e.markAlreadyOpen(list)
 
-	for i := range list {
-		if e.Rewindow(&list[i]) && !slices.ContainsFunc(changed, func(x incident.Incident) bool { return x.ID == list[i].ID }) {
+	for _, i := range e.rewindow(list) {
+		if !slices.ContainsFunc(changed, func(x incident.Incident) bool { return x.ID == list[i].ID }) {
 			changed = append(changed, list[i])
 		}
 	}
