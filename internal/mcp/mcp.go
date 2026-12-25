@@ -208,7 +208,7 @@ func (s *Server) NotHere(ctx *gofr.Context) (any, error) {
 func Howto(base string) string {
 	return "This is the MCP server of OpenSI Health: live status of model APIs, gateways and tools, for coding agents.\n\n" +
 		"It answers POST requests with JSON-RPC (Streamable HTTP). Add it to Claude Code with:\n\n" +
-		"  claude mcp add --transport http opensi " + base + Path + "\n\n" +
+		"  claude mcp add --transport http --scope user opensi " + base + Path + "\n\n" +
 		"Tools: list_services, get_status, get_incidents, get_impact. They only read.\n"
 }
 

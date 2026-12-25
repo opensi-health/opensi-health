@@ -358,7 +358,7 @@ func TestI14TheMCPServerOnlyReads(t *testing.T) {
 		t.Errorf("GET %s: %v, status %d, Allow %q", Path, err, ex.Status(), ex.ResponseHeader("Allow"))
 	}
 
-	if file, ok := out.(response.File); !ok || !strings.Contains(string(file.Content), "claude mcp add --transport http opensi https://opensi.health/mcp") {
+	if file, ok := out.(response.File); !ok || !strings.Contains(string(file.Content), "claude mcp add --transport http --scope user opensi https://opensi.health/mcp") {
 		t.Errorf("GET %s does not say how to add the server: %v", Path, out)
 	}
 }

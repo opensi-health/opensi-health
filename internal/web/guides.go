@@ -570,7 +570,7 @@ func (w *Web) useCases(p *Page) []howto {
 		Steps: []guideStep{
 			{Title: "Connect the MCP server", Text: []string{
 				"No key is needed. This adds it to Claude Code.",
-			}, Blocks: []guideBlock{{Label: "Claude Code", Text: "claude mcp add --transport http opensi " + base + "/mcp"}},
+			}, Blocks: []guideBlock{{Label: "Claude Code", Text: "claude mcp add --transport http --scope user opensi " + base + "/mcp"}},
 				Links: []guideLink{{"Other clients", "/guides/mcp"}}},
 			{Title: "Check before the call", Text: []string{
 				"Call get_status with the service, such as openai or claude. The answer says whether it is down and where that comes from. no-data means we cannot tell, not that it is down.",

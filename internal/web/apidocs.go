@@ -23,7 +23,7 @@ func mcpSetups(base string) []mcpSetup {
 	url := base + MCPPath
 
 	return []mcpSetup{
-		{"Claude Code", "Run in a terminal", "claude mcp add --transport http opensi " + url},
+		{"Claude Code", "Run in a terminal", "claude mcp add --transport http --scope user opensi " + url},
 		{"Cursor", "~/.cursor/mcp.json, or .cursor/mcp.json in a project", `{
   "mcpServers": {
     "opensi": {
