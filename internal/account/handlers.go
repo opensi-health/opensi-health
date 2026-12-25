@@ -1685,10 +1685,13 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 	// sees what the plans' state says.
 	if h.IsAdmin(s) && s.Owner() && h.Billing.DodoTesting() {
 		data["TestMode"] = true
-		data["TestUpgrades"] = h.testUpgrades(s)
+
+		if !ok || !h.Billing.OnHold(sub) {
+			data["TestUpgrades"] = h.testUpgrades(s)
+		}
 	}
 
-	if !h.Billing.Configured() || !s.Owner() {
+	if !h.Billing.Configured() || !s.Owner() || ok && h.Billing.OnHold(sub) {
 		return
 	}
 

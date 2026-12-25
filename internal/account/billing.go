@@ -251,6 +251,8 @@ func (b *Billing) open(ctx context.Context, s *Session, provider string, plan Pl
 		return "", err
 	} else if ok && paying(sub.Status) {
 		return "", httpx.BadRequest("This team already has an active subscription. Contact support to change it.")
+	} else if ok && b.OnHold(sub) {
+		return "", httpx.BadRequest("This team's subscription is on hold, because the last payment failed. Update the payment method under Manage subscription instead of buying a second one.")
 	}
 
 	switch provider {
@@ -462,6 +464,13 @@ func paying(status string) bool {
 	}
 
 	return false
+}
+
+// OnHold reports whether a subscription waits for a payment that the owner can
+// still make under Manage subscription. The provider may charge it again, so a
+// second one beside it could bill twice.
+func (b *Billing) OnHold(sub store.Subscription) bool {
+	return sub.Status == "halted" && b.ManagesSubscription(sub)
 }
 
 // ended reports whether a status means the subscription is over.

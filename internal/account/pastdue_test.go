@@ -147,4 +147,13 @@ func TestOnHoldIsNotShownAsPaidThrough(t *testing.T) {
 	if strings.Contains(page, "Paid through") || strings.Contains(page, "halted") || !strings.Contains(page, "On hold") {
 		t.Error("a subscription on hold is not shown as one whose payment failed")
 	}
+
+	// The provider can charge it again: no second one is sold beside it.
+	if strings.Contains(page, "/app/billing/checkout") {
+		t.Error("a team on hold is offered a second subscription")
+	}
+
+	if _, err := f.h.Billing.open(context.Background(), f.s, Dodo, Pro, false); err == nil || !strings.Contains(err.Error(), "on hold") {
+		t.Errorf("a checkout while on hold: %v, want it refused", err)
+	}
 }

@@ -36,6 +36,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - A late payment in Dodo's grace period is recorded, and the team keeps Pro.
   The dashboard says the last payment failed, with no "Paid through" date.
   A late notice of it no longer brings back a plan that has ended.
+- While a subscription is on hold after a failed payment, the Billing page
+  points to its payment method and does not sell a second one.
 - A model drift alert that is not sent says that it needs Pro.
 
 ## v0.1.22 (2026-12-25)
@@ -50,9 +52,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
   begun before we started watching, not a start date we do not know.
 - An outage page says that our own checks can open an incident only for a
   service that we check ourselves.
-- **A month holds only its own time.** An outage page no longer gives a month
-  more hours of trouble than it has, and says how long an older incident ran
-  into it.
+- **What an incident lasts into a later month is counted there.** An outage
+  page no longer gives a month more hours of trouble than it has, and says how
+  long an older incident ran into it.
 - An incident that is over is no longer called ongoing, and an incident's page
   says its start once.
 - A long-running event of one region names that region alone.
