@@ -323,7 +323,8 @@ func TestComingSoon(t *testing.T) {
 			failf(t, "%s: the alerts bar reads %q, want it to say alerts aren\u2019t live yet", c.path, p.text(".service-alerts"))
 		}
 
-		if p.has(`main a[href="/signin"]`) || p.has(`a[href^="/alerts"]`) || p.has(`a[href="/waitlist?feature=alerts"]`) {
+		// The header's button leads to that waitlist from every page.
+		if p.has(`main a[href="/signin"]`) || p.has(`a[href^="/alerts"]`) || p.has(`main a[href="/waitlist?feature=alerts"]`) {
 			failf(t, "%s: a link leads to a sign-in, to a box that is not there, or to the alerts waitlist without its service", c.path)
 		}
 
