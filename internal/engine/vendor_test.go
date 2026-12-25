@@ -431,9 +431,14 @@ func TestI122AStoredWindowStandsUntilThePageIsRead(t *testing.T) {
 			OfficialResolvedAt: at.Add(30 * time.Minute), DurationSource: incident.DurationImpact,
 			ImpactStart: at.Add(time.Minute), ImpactEnd: at.Add(2 * time.Minute)}}
 
-	f.eng.KeepRecords(&vendor.Book{})
+	// One the page no longer lists when it is read.
+	gone := stored
+	gone.ID, gone.Detail.VendorID, gone.Detail.OfficialTitle = 2, "x2", "Timeouts"
 
-	if changed := f.eng.LoadIncidents([]incident.Incident{stored}); len(changed) != 0 {
+	book := &vendor.Book{}
+	f.eng.KeepRecords(book)
+
+	if changed := f.eng.LoadIncidents([]incident.Incident{stored, gone}); len(changed) != 0 {
 		t.Errorf("%d to save before the page was read", len(changed))
 	}
 
@@ -446,14 +451,27 @@ func TestI122AStoredWindowStandsUntilThePageIsRead(t *testing.T) {
 		t.Errorf("window from %v, source %q", d.ImpactStart, d.DurationSource)
 	}
 
-	// Its record, once read, says what stands.
-	book := &vendor.Book{}
+	// The records, once read, say what stands, on the pages and in a row read
+	// from the database alike.
 	book.Put([]vendor.Incident{{Page: "status.maker.example", VendorID: "x1", Title: "Elevated errors", PostedAt: at, ResolvedAt: at.Add(30 * time.Minute),
 		ImpactFrom: vendor.FromText, FirstReadAt: f.now, ReadAt: f.now}})
-	f.eng.ApplyVendor(book, f.now, nil)
 
-	if d := f.eng.incidents[0].Detail; !d.ImpactStart.IsZero() || d.DurationSource != incident.DurationPosted {
-		t.Errorf("after reading: window from %v, source %q", d.ImpactStart, d.DurationSource)
+	saved := 0
+	if n := f.eng.ApplyVendor(book, f.now, func(incident.Incident) { saved++ }); n != 2 || saved != 2 {
+		t.Errorf("%d changed and %d saved, want 2 and 2", n, saved)
+	}
+
+	rows = []incident.Incident{stored, gone}
+	f.eng.Rewindow(rows)
+
+	for _, inc := range append(rows, *f.eng.incidents[0], *f.eng.incidents[1]) {
+		if d := inc.Detail; !d.ImpactStart.IsZero() || d.DurationSource != incident.DurationPosted {
+			t.Errorf("incident %d after reading: window from %v, source %q", inc.ID, d.ImpactStart, d.DurationSource)
+		}
+	}
+
+	if n := f.eng.ApplyVendor(book, f.now, nil); n != 0 {
+		t.Errorf("%d changed again", n)
 	}
 }
 

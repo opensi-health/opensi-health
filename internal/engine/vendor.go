@@ -108,6 +108,20 @@ func (e *Engine) ApplyVendor(book *vendor.Book, now time.Time, save func(inciden
 
 		says, ok := vendorSays(book, c.ServiceByID(old.ServiceID), old, now)
 		if !ok {
+			// One its page no longer lists, as on loading: no window stands
+			// that no record gives.
+			d, one := &old.Detail, []incident.Incident{*old}
+			kept := d.DurationSource == incident.DurationImpact || !d.ImpactStart.IsZero() || d.Vendor != nil && !d.Vendor.ImpactStart.IsZero()
+
+			if kept && e.records == book && len(e.rewindow(one)) == 1 {
+				e.incidents[i] = &one[0]
+				n++
+
+				if save != nil {
+					save(one[0])
+				}
+			}
+
 			continue
 		}
 
