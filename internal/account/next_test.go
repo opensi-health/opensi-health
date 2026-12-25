@@ -201,7 +201,7 @@ func TestGoogleSignInLandsWhereTheVisitorWasGoing(t *testing.T) {
 		to, _ := url.Parse(location(t, out))
 		oauth, carried := cookieNamed(ex, oauthCookie), cookieNamed(ex, nextCookie)
 
-		if want == "/app" && carried != nil {
+		if want == "/app" && carried != nil && carried.Value != "" {
 			t.Fatalf("a foreign next was put in a cookie: %+v", carried)
 		}
 

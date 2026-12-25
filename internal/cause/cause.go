@@ -178,14 +178,19 @@ func (m *Matcher) Find(text, self string) Match {
 	var got Match
 
 	sentences := Sentences(text)
+	takenBack := lastTakenBack(sentences)
 
 	for at, s := range sentences {
-		if strings.HasSuffix(strings.TrimRight(s, ` "')”’`), "?") || (at+1 < len(sentences) && takesBack(sentences[at+1:])) {
+		if strings.HasSuffix(strings.TrimRight(s, ` "')”’`), "?") {
 			continue
 		}
 
 		for i, p := range m.phrases {
 			for _, x := range p.FindAllStringSubmatchIndex(s, -1) {
+				if takenBack() > at || at+1 < len(sentences) && retracted.MatchString(sentences[at+1]) {
+					break
+				}
+
 				group := func(name string) string {
 					n := p.SubexpIndex(name)
 
@@ -241,8 +246,26 @@ func TakesBack(text string) string {
 	return ""
 }
 
-func takesBack(after []string) bool {
-	return retracted.MatchString(after[0]) || TakesBack(strings.Join(after, " ")) != ""
+// lastTakenBack is where the last sentence stands that takes an earlier cause
+// back, or -1. The sentences are read when it is first asked and once each:
+// most texts name no cause, and reading what follows each sentence again
+// takes a long text the square of its length.
+func lastTakenBack(sentences []string) func() int {
+	at, read := -1, false
+
+	return func() int {
+		if !read {
+			read = true
+
+			for i := len(sentences) - 1; i > 0 && at < 0; i-- {
+				if TakesBack(sentences[i]) != "" {
+					at = i
+				}
+			}
+		}
+
+		return at
+	}
 }
 
 // oursAlone reports whether a sentence gives a fault on the writer's side as

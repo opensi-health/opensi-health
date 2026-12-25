@@ -1,89 +1,113 @@
 {{define "content"}}
 {{$d := .D}}
 {{if eq .Section "admin"}}
-<div class="ph"><div><span class="over">Admin</span><h1>Operations</h1><p>Is the monitor healthy, what it costs today, and who is paying.</p></div><div class="acts"><a class="bt bt-s" href="/admin/config">Running config</a></div></div>
-
-<div class="stats s4">
-<div class="pane stat"><span class="k">Dispatch heartbeat</span><span class="v">{{if $d.Heartbeat}}{{ago $d.Heartbeat .Now}}{{else}}Not yet{{end}}</span>{{if $d.Heartbeat}}{{if $d.HeartbeatOK}}<span class="pill pill-ok">{{dot "ok"}}Healthy</span>{{else}}<span class="pill pill-major">{{dot "major"}}Stale</span>{{end}}{{else}}<span class="pill pill-no-data">{{dot "no-data"}}No dispatch yet</span>{{end}}</div>
-<div class="pane stat"><span class="k">Spend today</span><span class="v">{{usd $d.SpendToday}} <small>of {{usd $d.Budget}}</small></span><div class="meter"><i style="width:{{meter $d.Used}}%"></i></div><span class="help">Cost guard: {{$d.Guard}} · {{percent $d.Used}}</span></div>
-<div class="pane stat"><span class="k">Users</span><span class="v">{{$d.Users}}</span>{{if $d.ByPlan}}<span class="help">Teams: {{range $i, $k := $d.PlanNames}}{{if $i}}, {{end}}{{$k}} {{num (index $d.ByPlan $k)}}{{end}}</span>{{end}}</div>
-<div class="pane stat"><span class="k">MRR</span><span class="v">${{printf "%.0f" $d.MRR}}</span><span class="help">List price of each team’s plan{{if .Viewer.TestMode}}; test mode, no real money{{end}}</span></div>
-</div>
+{{$n := len $d.Needs}}
+<div class="ph"><div><span class="over">Admin</span><h1>Operations</h1><p>{{if $n}}{{count $n "thing needs" "things need"}} you.{{else}}Nothing needs you.{{end}} Times are UTC.</p></div></div>
 
 <section class="pane" id="attention">
-<div class="pane-h"><h2>Needs attention</h2><span class="sub">{{if $d.Attention}}{{$d.Attention}} {{if eq $d.Attention 1}}item{{else}}items{{end}}{{else}}Nothing{{end}}</span></div>
+<div class="pane-h"><h2>Needs attention</h2><span class="sub">{{if $n}}{{num $n}}{{else}}Nothing{{end}}</span></div>
 <div class="steps">
-{{if and $d.Heartbeat (not $d.HeartbeatOK)}}<div class="step"><span class="pill pill-major">{{dot "major"}}Heartbeat</span><span class="t"><b>Dispatch is late</b><small>Last dispatch {{ago $d.Heartbeat .Now}}. The public pages say “Monitoring degraded” until it runs.</small></span></div>{{end}}
-{{range $d.KeyProblems}}<div class="step"><span class="pill pill-major">{{dot "major"}}Key refused</span><span class="t"><b class="mono">{{.Key}}</b><small>HTTP {{.HTTP}} · {{.What}} · {{.Monitors}} {{if eq .Monitors 1}}monitor{{else}}monitors{{end}} · since {{stamp .Since}} · {{if .Backoff}}backed off to one call every {{span .Every}} per monitor{{else}}not backed off yet (after 3 refusals in a row){{end}}</small></span></div>{{end}}
-{{range $d.Bursts}}<div class="step"><span class="pill pill-degraded">{{dot "degraded"}}Burst</span><span class="t"><b>{{.Service}} probed faster</b><small>{{.Service}}: {{.Reason}} · last trigger {{ago .Since $.Now}}</small></span></div>{{end}}
-{{range $d.Open}}{{$l := rowLine . $.Now}}<div class="step"><span class="pill pill-{{.Current.Slug}}">{{dot .Current.Slug}}Incident</span><span class="t"><b>{{.ServiceName}}: {{$l.Title}}</b><small>{{openSince . $.Now}}{{if .Recovering}} · recovering{{end}}</small></span><a class="bt bt-s bt-sm" href="/incidents/{{.ID}}">Open</a></div>{{end}}
-{{if $d.IssuesUnread}}<div class="step"><span class="pill pill-major">{{dot "major"}}Reports</span><span class="t"><b>Reports from visitors could not be counted</b><small>The database did not answer.</small></span><a class="bt bt-s bt-sm" href="/admin/issues">Open</a></div>{{else if $d.IssuesOpen}}<div class="step"><span class="pill pill-degraded">{{dot "degraded"}}Reports</span><span class="t"><b>{{count $d.IssuesOpen "report" "reports"}} from visitors open</b><small>{{if $d.IssuesPrivate}}{{num $d.IssuesPrivate}} about billing, an account or security.{{else}}None is about billing, an account or security.{{end}}</small></span><a class="bt bt-s bt-sm" href="/admin/issues">Open</a></div>{{end}}
-{{if not $d.Attention}}<div class="step"><span class="t"><b>All clear</b><small>No key is being refused, no service is being probed faster{{if .Issues}}, {{else}} {{end}}{{if .Issues}}no incident is open and no report from a visitor is waiting{{else}}and no incident is open{{end}}.</small></span></div>{{end}}
-</div>
-<details class="pane-f note"><summary>What these mean {{icon "down"}}</summary><p class="help">A key is named by its environment variable; the value is never shown. A refused call says nothing about the provider: it is left out of every status and figure, starts no burst, and after 3 in a row the monitor is called less often, down to once an hour. “Since” is counted from the last restart.</p></details>
+{{range $d.Needs}}<div class="step"><span class="pill pill-{{.Tone}}">{{dot .Tone}}{{.Pill}}</span><span class="t"><b{{if .Mono}} class="mono"{{end}}>{{.Title}}</b><small>{{range $i, $l := .Links}}{{if $i}}, {{end}}<a href="{{$l.URL}}">{{$l.Name}}</a>{{end}}{{if .Links}}{{if .More}} and {{num .More}} more{{end}}. {{end}}{{.Text}}</small></span>{{if .Href}}<a class="bt bt-s bt-sm" href="{{.Href}}">{{.Action}}</a>{{end}}</div>
+{{else}}<div class="step"><span class="t"><b>All clear</b><small>The server keeps up, checks run on time, and nobody waits for an answer.</small></span></div>
+{{end}}</div>
 </section>
 
-<section class="pane" id="causes">
-<div class="pane-h"><h2>Named causes</h2><span class="sub">last 90 days</span></div>
+<div class="stats s4">
+<div class="pane stat"><span class="k">Last round of checks</span><span class="v">{{if and $d.Heartbeat (not $d.Heartbeat.IsZero)}}{{ago $d.Heartbeat .Now}}{{else}}Not yet{{end}}</span>{{if or (not $d.Heartbeat) $d.Starting}}<span class="pill pill-no-data">{{dot "no-data"}}Starting</span>{{else if not $d.HeartbeatOK}}<span class="pill pill-major">{{dot "major"}}Stopped</span>{{else if $d.Punctual.Often}}<span class="pill pill-major">{{dot "major"}}Late</span>{{else}}<span class="pill pill-ok">{{dot "ok"}}On time</span>{{end}}</div>
+<div class="pane stat"><span class="k">Users</span><span class="v">{{num $d.Users}}</span>{{if $d.ByPlan}}<span class="help">Teams: {{range $i, $k := $d.PlanNames}}{{if $i}}, {{end}}{{$k}} {{num (index $d.ByPlan $k)}}{{end}}</span>{{end}}</div>
+<div class="pane stat"><span class="k">Revenue a month</span><span class="v">${{printf "%.0f" $d.MRR}}</span><span class="help">What each team’s plan was sold for, without Pro given for free{{with $d.LeftOut}}. {{count . "Pro team is" "Pro teams are"}} left out: we don’t know what they pay{{end}}{{if .Viewer.TestMode}}; test mode, no real money{{end}}</span></div>
+<div class="pane stat"><span class="k">Spent on calls today</span><span class="v">{{usd $d.SpendToday}} <small>of {{usd $d.Budget}}</small></span><div class="meter"><i style="width:{{meter $d.Used}}%"></i></div></div>
+</div>
+
+<div class="two">
+{{with $d.Server}}<section class="pane" id="server"><div class="pane-h"><h2>Server</h2><span class="sub">{{if not .Started.IsZero}}Started {{ago .Started $.Now}}{{end}}</span></div><dl class="dl">
+{{with .Processor}}<dt>Processor</dt><dd>{{if .Known}}{{cores .}}{{if .Limit}} · {{percent .Share}}{{if .High}} <span class="pill pill-major">{{dot "major"}}At its limit</span>{{end}}<div class="meter{{if .High}} hot{{end}}"><i style="width:{{meter .Share}}%"></i></div>{{end}}<small class="help">Mean of the last {{count .Minutes "minute" "minutes"}}{{if .High}}. High since {{stamp .Since}}{{end}}</small>{{else}}Known in a minute or two{{end}}</dd>{{end}}
+{{with .Memory}}{{if .Known}}<dt>Memory</dt><dd>{{memory .}}{{if .Limit}} · {{percent .Share}}{{if .High}} <span class="pill pill-major">{{dot "major"}}Nearly full</span>{{end}}<div class="meter{{if .High}} hot{{end}}"><i style="width:{{meter .Share}}%"></i></div>{{end}}</dd>{{end}}{{end}}
+{{with .Pages}}<dt>Pages</dt><dd>{{if .Read}}{{if .Over}}Some took over {{took .Most}}{{else}}19 of 20 ready within {{took .Most}}{{end}}{{if .Slow}} <span class="pill pill-degraded">{{dot "degraded"}}Slow</span>{{end}}<small class="help">Half within {{took .Half}}, of {{count .Read "page" "pages"}} in the last hour</small>{{else}}None opened in the last hour{{end}}</dd>{{end}}
+{{with $d.Punctual}}<dt>Checks</dt><dd>{{if .Checks}}{{num .Checks}} in the last hour, {{if .Late}}{{num .Late}} started late{{else}}all on time{{end}}{{if .Late}}<small class="help">More than 10 s after their time; the latest by {{took .Worst}}</small>{{end}}{{else}}None yet{{end}}</dd>{{end}}
+</dl></section>{{end}}
+
+{{if $d.InUse}}<section class="pane" id="use"><div class="pane-h"><h2>In use</h2></div><dl class="dl near">
+{{range $d.InUse}}<dt>{{.Name}}</dt><dd>{{.Value}}{{if .Href}} · <a href="{{.Href}}">{{.Action}}</a>{{end}}</dd>
+{{end}}</dl></section>{{end}}
+</div>
+
+<section class="pane" id="going-on">
+<div class="pane-h"><h2>Going on now</h2><span class="sub">Nothing here needs you</span></div>
+<div class="steps">
+{{range $d.Open}}{{$l := rowLine . $.Now}}<div class="step"><span class="pill pill-{{.Current.Slug}}">{{dot .Current.Slug}}Incident</span><span class="t"><b>{{.ServiceName}}: {{$l.Title}}</b><small>{{openSince . $.Now}}{{if .Recovering}} · recovering{{end}}</small></span><a class="bt bt-s bt-sm" href="/incidents/{{.ID}}">Open</a></div>
+{{end}}{{if $d.OpenMore}}<div class="step"><span class="t"><b>{{count $d.OpenMore "more open incident" "more open incidents"}}</b></span><a class="bt bt-s bt-sm" href="/incidents">See all</a></div>
+{{end}}{{if $d.Bursts}}<div class="step"><span class="t"><b>Checked more often for now</b><small>{{range $i, $b := $d.Bursts}}{{if $i}}, {{end}}{{$b.Service}}{{end}}. Each had a problem a short while ago.</small></span></div>
+{{end}}{{if not (or $d.Open $d.Bursts)}}<div class="step"><span class="t"><b>No incident is open</b></span></div>{{end}}
+</div>
+</section>
+
+<details class="pane" id="causes"{{if $d.LinksOpen}} open{{end}}>
+<summary class="pane-h"><h2>Links between services</h2><span class="sub">{{count (len $d.Causes) "cause" "causes"}} named in 90 days{{if $d.Unlinked}} · {{num (len $d.Unlinked)}} without a link{{end}}{{if $d.DueLinks}} · {{num (len $d.DueLinks)}} to check{{end}}</span></summary>
 <div class="steps">
 {{range $d.Causes}}<div class="step"><span class="pill {{if .Cause.Hidden}}pill-no-data{{else}}pill-degraded{{end}}">{{if .Cause.Hidden}}{{dot "no-data"}}{{else}}{{dot "degraded"}}{{end}}{{if .Cause.Hidden}}Hidden{{else}}Shown{{end}}</span><span class="t"><b>{{.Service}} names {{.Upstream}}</b><small>“{{.Cause.Sentence}}” {{if .Cause.URL}}<a href="{{.Cause.URL}}" rel="noopener">Source</a> · {{end}}<a href="/incidents/{{.Incident}}">Incident</a></small></span>{{if not .Cause.Hidden}}<form method="post" action="/admin/cause/{{.Incident}}/hide" class="inline"><input type="hidden" name="csrf" value="{{$.Viewer.CSRF}}"><button type="submit" class="bt bt-s bt-sm">Hide</button></form>{{end}}</div>{{else}}<div class="step"><span class="t"><b>None</b><small>No status page has named another provider as a cause.</small></span></div>{{end}}
+{{range $d.Unlinked}}<div class="step"><span class="pill pill-no-data">No link</span><span class="t"><b>{{.Service}} → {{.Upstream}}</b><small>Named in an <a href="/incidents/{{.Incident}}">incident</a>. Add it to catalog/links.yaml if the words hold.</small></span></div>{{end}}
+{{range $d.DueLinks}}<div class="step"><span class="pill {{if .Gone}}pill-major{{else}}pill-no-data{{end}}">{{if .Gone}}No longer shown{{else}}Check{{end}}</span><span class="t"><b>{{.Service}} → {{.Upstream}}</b><small>Checked {{.Checked}} · <a href="{{.Source}}" rel="noopener">Source</a></small></span></div>{{end}}
 </div>
 <div class="pane-f"><span class="help">A cause is the service’s own sentence, shown without waiting for anyone. Hide one that was read wrongly; it stays hidden.</span></div>
-</section>
+</details>
 
-<div class="two">
-<section class="pane" id="unlinked"><div class="pane-h"><h2>Named with no link</h2></div>
-<div class="steps">{{range $d.Unlinked}}<div class="step"><span class="t"><b>{{.Service}} → {{.Upstream}}</b><small><a href="/incidents/{{.Incident}}">Incident</a></small></span></div>{{else}}<div class="step"><span class="t"><small>Every named provider has a link.</small></span></div>{{end}}</div>
-<div class="pane-f"><span class="help">Add the link to catalog/links.yaml if the words hold.</span></div>
-</section>
-<section class="pane" id="due"><div class="pane-h"><h2>Links due for a check</h2></div>
-<div class="steps">{{range $d.DueLinks}}<div class="step">{{if .Gone}}<span class="pill pill-major">{{dot "major"}}No longer shown</span>{{end}}<span class="t"><b>{{.Service}} → {{.Upstream}}</b><small>checked {{.Checked}} · <a href="{{.Source}}" rel="noopener">Source</a></small></span></div>{{else}}<div class="step"><span class="t"><small>No link is due.</small></span></div>{{end}}</div>
-<div class="pane-f"><span class="help">Open the source, find the quote, then move the checked date.</span></div>
-</section>
-</div>
-
-<div class="two">
-<section class="pane"><div class="pane-h"><h2>Calls per kind, today</h2></div>
-<div class="tw"><table class="t"><thead><tr><th scope="col">Kind</th><th scope="col" class="n">Calls</th></tr></thead><tbody>
-{{range $d.Calls}}<tr><td class="mono">{{.Kind}}</td><td class="n">{{.Calls}}</td></tr>{{else}}<tr><td colspan="2" class="sub">No real calls today. Simulated probes are not counted.</td></tr>{{end}}
-</tbody></table></div></section>
-<section class="pane"><div class="pane-h"><h2>Writer</h2></div><dl class="dl">
-<dt>Last flush to MySQL</dt><dd>{{if $d.FlushAt}}{{ago $d.FlushAt .Now}}{{else}}Not yet{{end}}{{if $d.FlushErr}} · <span class="ferr">{{$d.FlushErr}}</span>{{end}}</dd>
-<dt>Pending</dt><dd>{{$d.Pending}} results</dd>
-<dt>Dropped</dt><dd>{{$d.Dropped}}</dd>
+<details class="pane" id="inside">
+<summary class="pane-h"><h2>Inside the monitor</h2><span class="sub">For looking into a problem</span></summary>
+<dl class="dl">
 <dt>Checks last minute</dt><dd class="mono">{{$d.Dispatched}}</dd>
 {{with $d.PrivateChecks}}<dt>Private services</dt><dd class="mono">{{.}}</dd>
-{{end}}</dl></section>
-</div>
+{{end}}<dt>Last write to MySQL</dt><dd>{{if and $d.FlushAt (not $d.FlushAt.IsZero)}}{{ago $d.FlushAt .Now}}{{else}}Not yet{{end}}{{if $d.FlushErr}} · <span class="ferr">{{$d.FlushErr}}</span>{{end}}</dd>
+<dt>Waiting to be written</dt><dd>{{$d.Pending}} results</dd>
+<dt>Dropped</dt><dd>{{$d.Dropped}}</dd>
+<dt>Cost guard</dt><dd>{{$d.Guard}} · {{percent $d.Used}} of today’s budget</dd>
+{{range $d.Calls}}<dt class="mono">{{.Kind}}</dt><dd>{{count (int .Calls) "call" "calls"}} today</dd>
+{{else}}<dt>Calls today</dt><dd>No real calls today. Simulated probes are not counted.</dd>
+{{end}}</dl>
+</details>
+
+{{with $d.Busy}}<section class="pane" id="busy"><div class="pane-h"><h2>Busy times</h2><span class="sub">{{if .At.IsZero}}None since the start{{else}}{{stamp .At}}{{end}}</span></div>
+{{if .Lines}}<div class="tw"><table class="t"><thead><tr><th scope="col">Where the time went</th><th scope="col" class="n">Share</th></tr></thead><tbody>
+{{range .Lines}}<tr><td class="mono">{{.Name}}</td><td class="n">{{percent .Share}}</td></tr>{{end}}
+</tbody></table></div>{{end}}
+<div class="pane-f"><span class="help">{{if .Lines}}It used {{percent .Cores}} of a processor and may use {{percent .Limit}}. A share holds all that the function called, so the shares add up to more than 100%.{{else}}When this instance uses more than half of the processor time it may use for two minutes, it looks for a minute at what is running and says it here.{{end}}</span></div></section>{{end}}
 {{end}}
 
 {{if eq .Section "admin-spend"}}
-<div class="ph"><div><span class="over">Admin</span><h1>Spend</h1><p>What our own probe calls cost, per provider and day, over the last 7 days.</p></div></div>
+<div class="ph"><div><span class="over">Admin</span><h1>Spend</h1><p>What our own calls to the providers cost, over the last 7 days with today. Days are UTC.</p></div></div>
 <div class="stats">
 <div class="pane stat"><span class="k">Today</span><span class="v">{{usd $d.SpendToday}} <small>of {{usd $d.Budget}}</small></span><div class="meter"><i style="width:{{meter $d.Used}}%"></i></div></div>
 <div class="pane stat"><span class="k">Last 7 days</span><span class="v">{{usd $d.Week}}</span></div>
 <div class="pane stat"><span class="k">Cost guard</span><span class="v">{{$d.Guard}}</span><span class="help">{{percent $d.Used}} of today’s budget used</span></div>
 </div>
+{{if $d.Days}}
 {{with $d.Bars}}<section class="pane" id="spend-days"><div class="pane-h"><h2>Spend by day</h2><span class="sub">A full column is the daily budget, {{usd $d.Budget}}</span></div><ol class="days7">
 {{range .}}<li><b>{{usd .Total}}</b><span><i style="height:{{.Percent}}%"></i></span><small>{{.Label}}</small></li>{{end}}</ol></section>{{end}}
-{{range $i, $day := $d.Days}}
-<section class="pane"><div class="pane-h"><h2>{{$day.Day}}</h2><span class="mono">{{usd $day.Total}}</span></div>
-{{if $day.Rows}}<div class="tw"><table class="t"><thead><tr><th scope="col">Provider</th><th scope="col">Kind</th><th scope="col" class="n">Calls</th><th scope="col" class="n">USD</th></tr></thead><tbody>
-{{range $day.Rows}}<tr><td>{{.Service}}</td><td class="mono">{{.Kind}}</td><td class="n">{{.Calls}}</td><td class="n">{{usd .USD}}</td></tr>{{end}}
-</tbody></table></div>{{end}}
-{{if $day.Free}}<div class="pane-f"><span class="help">{{$day.Free}} {{if eq $day.Free 1}}row{{else}}rows{{end}} at $0 not listed.</span></div>{{end}}
-</section>
+{{if $d.ByProvider}}<section class="pane"><div class="pane-h"><h2>By provider</h2><span class="sub">7 days</span></div>
+<div class="tw"><table class="t st"><thead><tr><th scope="col">Provider</th><th scope="col">Kind</th><th scope="col" class="n">Calls</th><th scope="col" class="n">USD</th></tr></thead><tbody>
+{{range $d.ByProvider}}<tr><td data-l="Provider">{{.Service}}</td><td data-l="Kind" class="mono">{{.Kind}}</td><td data-l="Calls" class="n">{{.Calls}}</td><td data-l="USD" class="n">{{usd .USD}}</td></tr>{{end}}
+</tbody></table></div></section>{{end}}
 {{else}}<section class="pane"><div class="blank"><span class="ic">{{icon "coin"}}</span><h3>No spend recorded</h3><p>Nothing was spent on probe calls in the last 7 days.</p></div></section>{{end}}
 {{end}}
 
 {{if eq .Section "admin-config"}}
-<div class="ph"><div><span class="over">Admin</span><h1>Config</h1><p>What this instance runs with. Reload reads the config file again; a config that does not validate is refused and the running one is kept.</p></div>
+<div class="ph"><div><span class="over">Admin</span><h1>Config</h1><p>What runs here. Reload reads the config file again; one with a mistake is refused, and the running one stays.</p></div>
 <div class="acts"><form method="post" action="/admin/reload" class="inline"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit" class="bt bt-p">Reload config</button></form></div></div>
 {{if eq $d.Reloaded "ok"}}<div class="toast" role="status">Config reloaded. The scheduler applies it at the next minute.</div>{{end}}
 {{if eq $d.Reloaded "failed"}}<div class="err" role="alert">Reload refused; the running config was kept. {{$d.ReloadErr}}</div>{{end}}
 
+{{if $d.Switches}}
+<section class="pane" id="launch"><div class="pane-h"><h2>What is on</h2><span class="sub">read once at start</span></div>
+<div class="pane-b"><div class="chips" id="capabilities">{{range $d.Switches}}<span class="pill {{if .On}}pill-ok{{else}}pill-no-data{{end}}">{{if .On}}{{dot "ok"}}{{else}}{{dot "no-data"}}{{end}}{{.Name}}: {{if .On}}on{{else}}off{{end}}</span>{{end}}</div>
+<p class="help">A feature whose capability is off is shown as “coming soon” with a waitlist; when the capability arrives each address on its list gets one email.</p></div>
+{{if $d.Waitlist}}<div class="tw"><table class="t st" id="waitlist"><thead><tr><th>Feature</th><th class="n">Signed up</th><th class="n">Waiting</th><th>State</th></tr></thead><tbody>
+{{range $d.Waitlist}}<tr><td data-l="Feature"><a href="/admin/waitlist?feature={{.Key}}">{{.Name}}</a></td><td class="n" data-l="Signed up">{{.Total}}</td><td class="n" data-l="Waiting">{{.Waiting}}</td><td data-l="State">{{if .Live}}<span class="pill pill-ok">{{dot "ok"}}Live</span>{{else}}<span class="pill pill-no-data">{{dot "no-data"}}Coming soon</span>{{end}}{{if .Stuck}} <span class="sub">{{.Stuck}} claimed, not sent</span>{{end}}</td></tr>{{end}}
+</tbody></table></div>{{end}}
+</section>
+{{end}}
+
 <div class="two">
-<section class="pane"><div class="pane-h"><h2>Active profile</h2><span class="mono">{{$d.ProfileName}}</span></div><dl class="dl">
+<section class="pane"><div class="pane-h"><h2>How often we check</h2><span class="sub">profile <span class="mono">{{$d.ProfileName}}</span></span></div><dl class="dl">
 <dt>Liveness</dt><dd>{{every $d.Profile.Liveness.D}}</dd>
 <dt>Inference</dt><dd>{{every $d.Profile.Inference.D}}</dd>
 <dt>Flagship</dt><dd>{{every $d.Profile.Flagship.D}}</dd>
@@ -103,23 +127,13 @@
 </dl></section>
 </div>
 
-{{if $d.Switches}}
-<section class="pane" id="launch"><div class="pane-h"><h2>Capabilities</h2><span class="sub">read once at start</span></div>
-<div class="pane-b"><div class="chips" id="capabilities">{{range $d.Switches}}<span class="pill {{if .On}}pill-ok{{else}}pill-no-data{{end}}">{{if .On}}{{dot "ok"}}{{else}}{{dot "no-data"}}{{end}}{{.Name}}: {{if .On}}on{{else}}off{{end}}</span>{{end}}</div>
-<p class="help">A feature whose capability is off is shown as “coming soon” with a waitlist; when the capability arrives each address on its list gets one email.</p></div>
-{{if $d.Waitlist}}<div class="tw"><table class="t st" id="waitlist"><thead><tr><th>Feature</th><th class="n">Signed up</th><th class="n">Waiting</th><th>State</th></tr></thead><tbody>
-{{range $d.Waitlist}}<tr><td data-l="Feature"><a href="/admin/waitlist?feature={{.Key}}">{{.Name}}</a></td><td class="n" data-l="Signed up">{{.Total}}</td><td class="n" data-l="Waiting">{{.Waiting}}</td><td data-l="State">{{if .Live}}<span class="pill pill-ok">{{dot "ok"}}Live</span>{{else}}<span class="pill pill-no-data">{{dot "no-data"}}Coming soon</span>{{end}}{{if .Stuck}} <span class="sub">{{.Stuck}} claimed, not sent</span>{{end}}</td></tr>{{end}}
-</tbody></table></div>{{end}}
-</section>
-{{end}}
-
 {{if $d.Addresses}}
-<section class="pane" id="address"><div class="pane-h"><h2>Your address</h2><span class="sub">read now, never stored</span></div>
+<details class="pane" id="address"{{if $d.AddressAmiss}} open{{end}}><summary class="pane-h"><h2>Your address</h2><span class="sub">{{if $d.AddressAmiss}}the setting may not fit{{else}}read now, never stored{{end}}</span></summary>
 <div class="tw"><table class="t st"><thead><tr><th scope="col">Address</th><th scope="col">CLIENT_IP_HEADER</th><th scope="col">CLIENT_IP_HOPS</th><th scope="col">Now</th></tr></thead><tbody>
 {{range $d.Addresses}}<tr><td data-l="Address" class="mono">{{or .IP "no address"}}</td><td data-l="CLIENT_IP_HEADER" class="mono">{{or .Header "not set"}}</td><td data-l="CLIENT_IP_HOPS">{{if .Hops}}{{.Hops}}{{else}}not set{{end}}</td><td data-l="Now">{{if .InUse}}in use{{end}}</td></tr>{{end}}
 </tbody></table></div>
 <div class="pane-f"><span class="help">{{with $d.AddressAmiss}}The setting may not fit: {{.}}. Your address is read as {{$d.AddressUsed}}. {{end}}Find your own public address and set the two values of its row; if it is on more than one row of a header, take the lowest number. The number is the place in the list from the right: usually one for each proxy, but some add two addresses and some add none. Set it only when every request comes through your proxies.</span></div>
-</section>
+</details>
 {{end}}
 {{end}}
 {{end}}

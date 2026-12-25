@@ -60,7 +60,9 @@
      services and checks that fail, then the services with a problem; with
      none of them, one line that says so. */}}
 {{$owes := false}}{{with .Subscription}}{{$owes = .Owes}}{{end}}
-{{if or $alerts .Failing $owes $down}}<div class="banners" id="now">
+{{$free := false}}{{with .FreePro}}{{$free = or .Soon .Over}}{{end}}
+{{if or $alerts .Failing $owes $down $free}}<div class="banners" id="now">
+{{if $free}}{{with .FreePro}}<a class="banner" id="free-pro-note" href="/app/billing">{{dot "no-data"}}<span><b>{{if .Over}}Your free Pro ended on {{.Through}}{{else}}Your free Pro ends after {{.Through}}{{end}}</b><small>{{if .Over}}You are on Free. Nothing was deleted or charged.{{else}}Then you are on Free. Nothing is deleted or charged.{{end}} See what changes</small></span>{{icon "next"}}</a>{{end}}{{end}}
 {{if $owes}}<a class="banner deg" id="past-due" href="/app/billing">{{dot "degraded"}}<span><b>The last payment failed</b><small>{{if .Pro}}{{.PlanName}} stays on for now.{{else}}The paid plan has stopped.{{end}}{{if .Manage}} Update the payment method under Manage subscription.{{end}}</small></span>{{icon "next"}}</a>{{end}}
 {{if $down}}{{with .Own}}<a class="banner maj" id="own-down" href="/app/services">{{dot "major"}}<span><b>{{if eq .Count 1}}Your own service is not answering{{else}}{{.Down}} of your {{.Count}} own services {{if eq .Down 1}}is{{else}}are{{end}} not answering{{end}}</b><small>{{.Names}}</small></span>{{icon "next"}}</a>{{end}}{{end}}
 {{with .Failing}}<a class="banner maj" href="/app/checks#probes">{{dot "major"}}<span><b>{{len .}} of your own checks {{if eq (len .) 1}}is{{else}}are{{end}} failing</b><small>{{range $i, $p := .}}{{if lt $i 3}}{{if $i}} · {{end}}{{$p.Name}}: {{$p.Status}}{{end}}{{end}}{{if gt (len .) 3}} · and more{{end}}</small></span>{{icon "next"}}</a>{{end}}
@@ -74,7 +76,7 @@
 <div class="pane stat"><span class="k">Services watched</span><span class="v">{{or .Watched 0}} <small>{{if .Limit}}of {{.Limit}}{{else}}no limit{{end}}</small></span>{{if .Limit}}<div class="meter"><i style="width:{{.LimitPct}}%"></i></div>{{end}}</div>
 {{if or $alerts (not $own)}}<div class="pane stat"><span class="k">Having problems now</span><span class="v">{{or .Troubled 0}} <small>of {{or .Read 0}}{{with .Unread}}, {{.}} with no data{{end}}</small></span></div>
 {{end}}{{if $own}}{{with .Own}}<div class="pane stat" id="own-count"><span class="k">Your own services</span><span class="v">{{.Count}}{{if .Down}} <small>{{.Down}} not answering</small>{{end}}</span></div>
-{{end}}{{end}}<div class="pane stat"><span class="k">Plan</span><span class="v">{{.PlanName}}</span>{{if .Pro}}{{with .Subscription}}{{if ne .Renews "never"}}<span class="help">Paid through {{.Renews}}</span>{{else if not .Owes}}{{with .Note}}<span class="help">{{.}}</span>{{end}}{{end}}{{end}}{{else}}<a href="/app/billing" class="help">Compare with Pro</a>{{end}}</div>
+{{end}}{{end}}<div class="pane stat"><span class="k">Plan</span><span class="v">{{.PlanName}}</span>{{if and .Pro .FreePro}}<span class="help">Free through {{.FreePro.Through}}</span>{{else if .Pro}}{{with .Subscription}}{{if ne .Renews "never"}}<span class="help">Paid through {{.Renews}}</span>{{else if not .Owes}}{{with .Note}}<span class="help">{{.}}</span>{{end}}{{end}}{{end}}{{else}}<a href="/app/billing" class="help">Compare with Pro</a>{{end}}</div>
 </div>
 {{end}}
 
@@ -327,28 +329,49 @@
 {{/* ----------------------------------------------------------------- billing */}}
 {{if eq .Section "billing"}}
 <div class="ph" id="billing"><div><h1>Billing</h1><p>You are on the {{.PlanName}} plan.</p></div></div>
+{{with .FreePro}}
+<section class="pane" id="free-pro"><div class="pane-h"><h2>Free Pro</h2><span class="pill {{if .Over}}pill-nodata">{{dot "nodata"}}Ended{{else}}pill-ok">{{dot "ok"}}On{{end}}</span></div><dl class="dl">
+<dt>Last day</dt><dd>{{.Through}} (UTC)</dd>
+<dt>Cost</dt><dd>Nothing. There is no card, and it never turns into a charge.</dd>
+<dt>{{if .Over}}Now{{else}}After that{{end}}</dt><dd>You are on Free: {{.Free}}. Nothing you set up is deleted.</dd>
+{{if and $.BillingOn $.Owner (not .Over)}}<dt>To keep Pro</dt><dd>{{if .Soon}}Subscribe below. The {{lower $.Trial}} starts today, so you don’t pay for days you have for free.{{else}}Nothing to do now. From {{.BuyFrom}} you can subscribe here, without paying for days you have for free.{{end}}</dd>{{end}}
+</dl></section>
+{{end}}
 {{with .Subscription}}
 <section class="pane"><div class="pane-h"><h2>Subscription</h2><span class="pill {{.Pill}}">{{dot .Pill}}{{.Status}}</span></div><dl class="dl">
 {{with .Note}}<dt>Next</dt><dd id="subscription-note">{{.}}</dd>{{end}}
 {{if ne .Renews "never"}}<dt>Paid through</dt><dd>{{.Renews}}</dd>{{end}}
+{{with $.Pays}}<dt>Price</dt><dd id="pays">{{.}}</dd>{{end}}{{if $.PaysUnknown}}<dt>Price</dt><dd id="pays-unknown">Not shown here. Your receipts say it.</dd>{{end}}
 <dt>Payments by</dt><dd>{{.Provider}}</dd>
 <dt>Receipts</dt><dd>Sent by email after each payment</dd>
 </dl>{{if $.Manage}}<form method="post" action="/app/billing/portal" class="pane-f"><input type="hidden" name="csrf" value="{{$.CSRF}}"><span class="help">{{if .Owes}}Update the payment method{{else}}Change the card{{end}} or cancel the plan, on Dodo Payments.</span><button class="bt bt-s" type="submit">Manage subscription</button></form>{{end}}</section>
 {{end}}
 
+{{with .PriceCheck}}
+<div class="panel open ask" id="price-check" role="dialog" aria-modal="true" aria-labelledby="price-title">
+<a class="scrim" href="/app/billing" aria-label="Close" tabindex="-1"></a>
+<div class="drawer">
+<div class="dh"><h2 id="price-title">Pro is {{.Price}} {{.Period}} now</h2><a class="ib" href="/app/billing" aria-label="Close">{{icon "x"}}</a></div>
+<div class="db"><p>{{if .Offer}}It is the price of the {{.Offer}}, and not the one you saw before.{{else}}The price you saw before is not there any more: its offer has ended, or the price has changed.{{end}} Nothing was charged.</p></div>
+<div class="df"><a class="bt bt-g" href="/app/billing">Cancel</a><a class="bt bt-p" href="{{.URL}}">Continue at {{.Price}}</a></div>
+</div></div>
+{{end}}
 {{$buy := .Upgrades}}{{if .TestUpgrades}}{{$buy = .TestUpgrades}}{{end}}
 <div class="period ph mid"><h2 class="h-sm">Plans</h2>
 <span class="sg" role="radiogroup" aria-label="Billing period"><input type="radio" name="period" id="per-month"><label for="per-month">Monthly</label><input type="radio" name="period" id="per-year" checked><label for="per-year">Yearly{{range .Cards}}{{with .Save}}, {{lower .}}{{end}}{{end}}</label></span></div>
 <div class="plans" id="{{if .TestUpgrades}}test-billing{{else}}plans{{end}}">
+{{$keep := false}}{{with .FreePro}}{{$keep = .Soon}}{{end}}
 {{range .Cards}}{{$cur := eq .Name $.PlanName}}
 <section class="pane plan{{if ne .Plan "free"}} pro{{end}}{{if $cur}} cur{{end}}">
 <div class="hd"><h3>{{.Name}}</h3>{{if $cur}}<span class="badge">Current plan</span>{{end}}</div>
 {{if eq .Plan "free"}}<div class="price">$0</div>{{else}}<div class="price"><span{{if .PerYear}} class="month"{{end}}>{{.PriceUSD}} <small>a month</small></span>{{with .PerYear}}<span class="year">{{.}} <small>a year</small></span>{{end}}</div>
+{{if and $cur $.ForNew}}<span class="help" id="for-new">The price for new subscribers.</span>{{end}}
+{{with .MonthOffer}}<span class="help month">{{.}}</span>{{end}}{{with .YearOffer}}<span class="help year">{{.}}</span>{{end}}
 {{end}}
 <ul>{{range .Features}}<li>{{icon "check"}}<span>{{.}}</span></li>{{end}}</ul>
 {{if and (ne .Plan "free") (not $cur) (index $.Trials .Plan)}}<span class="help">{{$.Trial}}</span>{{end}}
-{{if not $cur}}{{$plan := .Plan}}{{range $buy}}{{if eq .Card.Plan $plan}}
-<div class="chips">{{range .Links}}<a class="bt {{if $.TestUpgrades}}bt-s{{else}}bt-a{{end}} bt-w{{if .Year}} year{{else if not .Rupees}} month{{end}}" href="{{.URL}}">{{if $.TestUpgrades}}{{.Label}}{{else if .Rupees}}{{.Label}}{{else}}Upgrade to Pro{{end}}</a>{{end}}</div>
+{{if or (not $cur) $keep}}{{$plan := .Plan}}{{range $buy}}{{if eq .Card.Plan $plan}}
+<div class="chips">{{range .Links}}<a class="bt {{if $.TestUpgrades}}bt-s{{else}}bt-a{{end}} bt-w{{if .Year}} year{{else if not .Rupees}} month{{end}}" href="{{.URL}}">{{if $.TestUpgrades}}{{.Label}}{{else if .Rupees}}{{.Label}}{{else if $keep}}Keep Pro{{else}}Upgrade to Pro{{end}}</a>{{end}}</div>
 {{if $.TestUpgrades}}<span class="help">Test mode: a Dodo test card, and no money moves.</span>{{else}}<span class="help">Checkout by Dodo Payments, our merchant of record. Tax is added where it applies and shown before you pay. <a href="/refund">Refunds</a></span>{{end}}
 {{end}}{{end}}{{end}}
 </section>

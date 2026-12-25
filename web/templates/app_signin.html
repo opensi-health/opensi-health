@@ -1,41 +1,75 @@
 {{define "app_signin"}}
 {{if .Confirm}}
-<div class="stack sm">
+<div class="auth-head">
 {{if .Same}}<h1>Signing you in…</h1>
 <p>One moment: you go straight to OpenSI Health.</p>
 {{else}}<h1>Sign in to OpenSI Health</h1>
 <p>This link was asked for in another browser or app. Go on only if you asked for it.</p>
+{{if .Typed}}<p id="typed-elsewhere">To keep the password you chose, type the code from the same email in that browser instead. If you go on here, you can choose one in Settings.</p>{{end}}
 {{end}}</div>
 <form method="post" action="/auth/magic/confirm"{{if .Same}} id="magic-confirm"{{end}}>
 {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
 <button class="btn big full" type="submit">Sign in</button>
 </form>
-{{if .Same}}<p class="small">If nothing happens, press Sign in.</p>{{end}}
+{{if .Same}}<p class="auth-more">If nothing happens, press Sign in.</p>{{end}}
 {{else}}
-{{if .Connect}}<div class="stack sm" id="connect-app"><h1>Connect {{.Connect}}</h1>
-<p>Sign in first. The address you use is where we tell you when a project of yours stops answering.</p></div>
-{{else if .Watch}}<div class="stack sm" id="watch-signin"><h1>Watch {{.Watch}}</h1>
-<p>Sign in, and we start. The address you use is where we email you when it stops answering.</p></div>
-{{else}}{{with .Alerts}}<div class="stack sm"><h1>{{.Heading}}</h1>
-{{if .Setup}}<p>An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services.</p>
-<p>{{if not $.NoMail}}Sign in to get alerts by email, once a day. {{end}}Slack, Discord, Google Chat and webhooks need no account: <a href="{{.Setup}}">set them up here</a>.</p></div>
-{{else}}<p>An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services: on Slack, Discord, Google Chat or a webhook as it happens, and by email once a day.</p>
-<p>Sign in to turn alerts on.</p></div>{{end}}
-{{else}}<h1>Sign in</h1>{{end}}{{end}}
-{{if .Error}}<p class="err notice notice-warn" role="alert">{{.Error}}</p>{{end}}
-{{if not .NoMail}}
-<form method="post" action="/signin" class="stack">
-{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
-<div class="fld stack sm"><label for="signin-email">Email</label><input class="in" id="signin-email" type="email" name="email" value="{{.Email}}" autocomplete="email" placeholder="you@company.com" required></div>
-<button class="btn big full" type="submit">Email me a sign-in link</button>
-</form>
-{{end}}
-{{if .Google}}
-{{if not .NoMail}}<div class="or">or</div>{{end}}
+{{/* The heading says what the visitor is about to do; the sign-in goes back to it. */}}
+{{$act := "Sign in"}}{{if .Signup}}{{$act = "Create an account"}}{{end}}
+{{if .Dead}}<div class="auth-head" id="dead-link"><h1>This link no longer works</h1>
+<p role="alert">{{.Error}}</p></div>
+{{else if .Forgot}}<div class="auth-head" id="forgot"><h1>Choose a new password</h1>
+<p>We email you a link that signs you in. Then you choose it.</p></div>
+{{else if .Link}}<div class="auth-head" id="by-email"><h1>Sign in by email</h1>
+<p>We email you a link and a code. No password needed.</p></div>
+{{else if .Connect}}<div class="auth-head" id="connect-app"><h1>Connect {{.Connect}}</h1>
+<p>{{$act}} first. The address you use is where we tell you when a project of yours stops answering.</p></div>
+{{else if .Watch}}<div class="auth-head" id="watch-signin"><h1>Watch {{.Watch}}</h1>
+<p>{{$act}}, and we start. The address you use is where we email you when it stops answering.</p></div>
+{{else if .Owner}}<div class="auth-head" id="owner-signin"><h1>Show us that {{.Owner}} is yours</h1>
+<p>{{$act}} first. Then you get a code to put on its domain.</p></div>
+{{else}}{{with .Alerts}}<div class="auth-head"><h1>{{.Heading}}</h1>
+<p>We tell you when a service has trouble and when it recovers, free for up to {{.Free}} services. {{if .Setup}}{{if not $.NoMail}}{{$act}} to get alerts by email, once a day.{{end}}{{else}}{{$act}} to turn alerts on: on Slack, Discord, Google Chat or a webhook as it happens, and by email once a day.{{end}}</p></div>
+{{else}}<div class="auth-head">{{if .Signup}}<h1>Create your account</h1>
+<p>Free, with no card. Have one? <a href="/signin{{if .Next}}?next={{.Next}}{{end}}">Sign in</a></p>{{else}}<h1>Sign in</h1>
+{{if not .NoMail}}<p>New here? <a href="/signup{{if .Next}}?next={{.Next}}{{end}}">Create an account</a></p>{{end}}{{end}}</div>{{end}}{{end}}
+{{$quiet := or .Dead .Forgot .Link}}{{$told := or .Connect .Watch .Owner .Alerts}}
+{{if and .Error (not .Dead)}}<p class="err notice notice-warn" id="signin-error" role="alert">{{.Error}}</p>{{end}}
+{{$others := and (or .Google .GitHub) (or (not $quiet) .NoMail)}}
+{{if and .Google $others}}
 {{/* Google's own rules for this button: its G unchanged and on white, 10px
      before the words, dark words, a grey edge. It is white in both themes. */}}
 <a class="btn2 big full google" href="/auth/google{{if .Next}}?next={{.Next}}{{end}}"><img src="{{asset "google-g.png"}}" width="30" height="30" alt="">Continue with Google</a>
 {{end}}
-<p class="fine">{{if not .NoMail}}No password. The link works once and expires in 15 minutes. {{end}}A first sign-in creates your free account.<br>By signing in you agree to the <a href="/terms">Terms</a> and the <a href="/privacy">Privacy policy</a>.</p>
+{{if and .GitHub $others}}<a class="btn2 big full google" href="/auth/github{{if .Next}}?next={{.Next}}{{end}}"><img src="{{asset "logos/github.webp"}}" width="30" height="30" alt="">Continue with GitHub</a>{{end}}
+{{if and $others (not .NoMail)}}<div class="or">or</div>{{end}}
+{{if not .NoMail}}
+{{if $quiet}}
+<form method="post" action="/signin">
+{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}{{if .Forgot}}<input type="hidden" name="forgot" value="1">{{end}}
+<div class="fld"><label for="signin-email">Email</label><input class="in" id="signin-email" type="email" name="email" value="{{.Email}}" autocomplete="email" placeholder="you@company.com" required aria-describedby="{{if and .Error (not .Dead)}}signin-error {{end}}signin-note">
+<p class="hint" id="signin-note">The link works once, for 15 minutes.</p></div>
+<button class="btn big full" type="submit">Email me a sign-in link</button>
+</form>
+{{if not .Dead}}<div class="auth-more"><p><a href="/signin{{if .Forgot}}{{with .Back}}?next={{.}}{{end}}{{else if .Next}}?next={{.Next}}{{end}}">Back to sign in</a></p></div>{{end}}
+{{else}}
+{{/* What is typed here is in no recording and no count of the page's use. */}}
+<form method="post" action="{{if .Signup}}/signup{{else}}/signin/password{{end}}" class="ph-no-capture" data-busy="One moment…">
+{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+<div class="fld"><label for="signin-email">Email</label><input class="in" id="signin-email" type="email" name="email" value="{{.Email}}" autocomplete="username{{if and .Passkeys (not .Signup)}} webauthn{{end}}" placeholder="you@company.com" required{{if .Error}} aria-describedby="signin-error"{{end}}></div>
+<div class="fld"><div class="fld-top"><label for="signin-password">Password</label>{{if .Signup}}{{template "pw-make"}}{{else}}<a href="/signin/forgot{{if .Next}}?next={{.Next}}{{end}}">Forgot password?</a>{{end}}</div>
+{{if .Signup}}{{template "pw-new" .}}{{else}}<div class="pw"><input class="in" id="signin-password" type="password" name="password" autocomplete="current-password" maxlength="256" required{{if .Error}} aria-describedby="signin-error"{{end}}>{{template "pw-show"}}</div>{{end}}</div>
+<button class="btn big full" type="submit">{{if .Signup}}Create account{{else}}Sign in{{end}}</button>
+</form>
+{{end}}
+{{end}}
+{{if not $quiet}}{{if or (not .NoMail) (and .Alerts .Alerts.Setup)}}<div class="auth-more">
+{{if not .NoMail}}{{if not .Signup}}<p>No password? <a href="/signin/link{{if .Next}}?next={{.Next}}{{end}}">{{if .Passkeys}}Email me a link{{else}}Get a sign-in link by email{{end}}</a>{{if .Passkeys}}<span id="passkey-spot" hidden> or <button type="button" class="link" data-passkey>use a passkey</button></span>{{end}}</p>{{end}}
+{{if $told}}{{if .Signup}}<p>Have an account? <a href="/signin{{if .Next}}?next={{.Next}}{{end}}">Sign in</a></p>{{else}}<p>New here? <a href="/signup{{if .Next}}?next={{.Next}}{{end}}">Create an account</a></p>{{end}}{{end}}{{end}}
+{{with .Alerts}}{{with .Setup}}<p>Slack, Discord, Google Chat and webhooks need no account: <a href="{{.}}">set them up here</a>.</p>{{end}}{{end}}</div>{{end}}{{end}}
+{{if and .Passkeys (not .Signup) (not $quiet)}}{{if .NoMail}}<div class="auth-more" id="passkey-spot" hidden><p>Added a passkey? <button type="button" class="link" data-passkey>Use it</button></p></div>{{end}}<p class="err notice notice-warn" id="passkey-note" role="alert" hidden></p>
+<form method="post" action="/signin/passkey" id="passkey-form" data-ask="/signin/passkey/ask" class="ph-no-capture" hidden>{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}<input type="hidden" name="state"><input type="hidden" name="answer"></form>
+<script src="{{asset "passkey.js"}}" defer></script>{{end}}
+{{with .Watch}}<input type="hidden" id="watch-url" value="{{.}}">{{end}}
+<p class="legal">By {{if .Signup}}creating an account{{else}}signing in{{end}} you agree to the <a href="/terms">Terms</a> and the <a href="/privacy">Privacy policy</a>.{{if .Issues}}<br>Can’t get in? <a href="/contact?about=signin">Talk to us</a>.{{end}}</p>
 {{end}}
 {{end}}

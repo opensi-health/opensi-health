@@ -217,6 +217,18 @@ func TestMenuShowsWhereYouAre(t *testing.T) {
 	}
 
 	p.shot("admin menu 720")
+
+	// With a draft offer, whose link is one long word, the table of offers
+	// fits its card and no button is cut off. In this test and not one of
+	// its own: an address has three sign-in emails in 15 minutes.
+	p.goTo("/admin/offers?do=new")
+	p.fill("new offer", "#of-name", "A draft for the look of the table")
+	p.fill("new offer", "#of-code", "LOOKATTHETABLE")
+	p.clickThrough("save the draft", `button[value="save"]`)
+
+	if !p.is(`[...document.querySelectorAll('#open .tw')].length === 1 && document.querySelector('#open .tw').scrollWidth <= document.querySelector('#open .tw').clientWidth`) {
+		failf(t, "/admin/offers: the table is wider than its card")
+	}
 }
 
 // At 320px the bottom bar's names stand apart, and in Add alert's list no

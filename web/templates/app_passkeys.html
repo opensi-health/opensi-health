@@ -1,0 +1,30 @@
+{{define "app_passkeys"}}
+<div class="auth-head"><h1>Passkeys</h1>
+<p>Sign in with your face, your finger or your device’s PIN. There is no password to remember or to steal.</p></div>
+{{if .Error}}<p class="err notice notice-warn" id="passkey-error" role="alert">{{.Error}}</p>{{end}}
+{{if and .Saved (not .Error)}}<p class="notice notice-ok" role="status">Passkey added. Next time, press “use a passkey” on the sign-in page.</p>{{end}}
+{{if .Keys}}<ul class="keys">{{range .Keys}}<li><div><b>{{.Name}}</b><span>{{if .Used}}Last used {{.Used}}{{else}}Added {{.Added}}, not used yet{{end}}</span></div>
+{{if $.Proved}}<form method="post" action="/app/password/passkeys/remove"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn3" type="submit" name="id" value="{{.ID}}" aria-label="Remove the passkey {{.Name}}, added {{.Added}}">Remove</button></form>{{end}}</li>{{end}}</ul>{{end}}
+{{if not .Proved}}
+<p>{{if .Has}}To add{{if .Keys}} or remove{{end}} one, type your password first.{{else}}To add{{if .Keys}} or remove{{end}} one, first show us that it’s you.{{end}}</p>
+{{if .Has}}<form method="post" action="/app/password/passkeys/prove" class="ph-no-capture" data-busy="One moment…"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="text" name="username" value="{{.Email}}" autocomplete="username" hidden>
+<div class="fld"><label for="password-now">Password</label><div class="pw"><input class="in" id="password-now" type="password" name="current" autocomplete="current-password" maxlength="256" required{{if .Error}} aria-describedby="passkey-error"{{end}}>{{template "pw-show"}}</div></div>
+<button class="btn big full" type="submit">Go on</button></form>{{end}}
+{{if .Mail}}<form method="post" action="/app/password/mail"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}">
+<button class="{{if .Has}}btn2{{else}}btn{{end}} big full" type="submit">Email me a link{{if .Has}} instead{{end}}</button></form>
+{{else}}{{if .Google}}<a class="btn2 big full" href="/auth/google?next={{.Next}}">Go on with Google</a>{{end}}
+{{if .GitHub}}<a class="btn2 big full" href="/auth/github?next={{.Next}}">Go on with GitHub</a>{{end}}{{end}}
+{{else if .Full}}<p class="hint">10 is the most. Remove one to add another.</p>
+{{else}}
+{{/* Shown by a script (static/passkey.js): without one, or in a browser that has none, there are no passkeys. */}}
+<form method="post" action="/app/password/passkeys" id="passkey-new" data-ask="/app/password/passkeys/new" class="ph-no-capture" hidden>
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="state"><input type="hidden" name="answer">
+<div class="fld"><label for="passkey-name">Name <span class="faint">(you can leave this empty)</span></label><input class="in" id="passkey-name" name="name" maxlength="60" autocomplete="off" placeholder="Work laptop"></div>
+<button class="btn big full" type="button" data-passkey>Add a passkey{{if .Keys}} on this device{{end}}</button></form>
+<p class="err notice notice-warn" id="passkey-none">This browser can’t add a passkey. Try a newer one, or your phone.</p>
+<p class="err notice notice-warn" id="passkey-note" role="alert" hidden></p>
+{{end}}
+<div class="auth-more"><p><a href="/app/settings">Back to Settings</a></p></div>
+<script src="{{asset "passkey.js"}}" defer></script>
+{{end}}

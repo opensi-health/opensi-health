@@ -93,5 +93,5 @@ func (w *Web) adminHideCause(ctx *gofr.Context) (any, error) {
 	// The list shows the snapshot: build it again with the cause hidden.
 	w.Engine.Build(w.Now().UTC())
 
-	return response.Redirect{URL: "/admin#causes"}, nil
+	return response.Redirect{URL: "/admin?links=open#causes"}, nil
 }

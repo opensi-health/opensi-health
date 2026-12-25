@@ -57,6 +57,10 @@ type Engine struct {
 	causes   *cause.Matcher // the cause rule for causesOf's names
 	causesOf *catalog.Catalog
 
+	// heard is what the cause rule says of the texts this step reads, and
+	// heardLast of those the last one read.
+	heard, heardLast map[heardKey]heard
+
 	mu        sync.Mutex
 	rings     map[uint32][]probe.Result
 	conn      []connEvent          // recent calls, for telling our own outage from theirs
@@ -626,6 +630,7 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 	e.mu.Lock()
 
 	e.lastStep = now
+	e.heard, e.heardLast = nil, e.heard
 	e.forgive()
 
 	for _, m := range c.Monitors {
@@ -1061,7 +1066,7 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 	v.Unread = e.unread[s.ID]
 
 	if v.HasO {
-		v.LastUnmonitored = e.official[s.ID].state.Unmonitored
+		v.LastUnmonitored, v.OfficialLast = e.official[s.ID].state.Unmonitored, e.official[s.ID].at
 	}
 
 	if se.hasOff {

@@ -25,11 +25,15 @@ func TestPricingCardsCarryThePlansQuota(t *testing.T) {
 // package and the retention setting enforce.
 func TestVisitorFactsAreTheConstantsInForce(t *testing.T) {
 	k := account.Kept()
-	f := visitorFacts(21, true, true)
+	f := visitorFacts(21, true, true, true)
 
 	// Without Google sign-in the page is given no cookie of it to name.
-	if g := visitorFacts(21, false, false); g.ConnectCookie != "" || g.ConnectMinutes != 0 || g.OAuthCookie != "" || g.OAuthMinutes != 0 || g.SessionCookie != f.SessionCookie || g.RawDays != 21 {
+	if g := visitorFacts(21, false, false, false); g.ConnectCookie != "" || g.ConnectMinutes != 0 || g.OAuthCookie != "" || g.GitHubCookie != "" || f.GitHubCookie == "" || g.OAuthMinutes != 0 || g.SessionCookie != f.SessionCookie || g.RawDays != 21 {
 		t.Errorf("without Google sign-in the facts are %+v", g)
+	}
+
+	if f.GitHubLinkCookie != k.GitHubLinkCookie || f.GitHubLinkCookie == "" || f.GitHubWaitCookie != k.GitHubWaitCookie || f.GitHubWaitCookie == "" {
+		t.Errorf("GitHub's other cookies = %q, %q", f.GitHubLinkCookie, f.GitHubWaitCookie)
 	}
 
 	if f.SessionCookie != account.SessionCookie || f.SessionCookie == "" || f.OAuthCookie != k.OAuthCookie || f.OAuthCookie == "" {

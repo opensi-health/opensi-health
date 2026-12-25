@@ -23,6 +23,13 @@ func (d *Dispatcher) TakeWeekly(ctx context.Context) (giveBack func(), ok bool) 
 	return d.spend(ctx, forWeekly)
 }
 
+// TakeLetter spends one of the day's emails on a copy of what a visitor wrote
+// to us. account.LettersDay holds how many there are in a day; the last of the
+// day's emails stay for the alerts of paying teams, as for any other use.
+func (d *Dispatcher) TakeLetter(ctx context.Context) (giveBack func(), ok bool) {
+	return d.spend(ctx, forLetter)
+}
+
 // takeEmail spends one of the day's emails on an alert, and reports false
 // when none is left.
 func (d *Dispatcher) takeEmail(ctx context.Context, use mailUse) bool {
@@ -49,6 +56,8 @@ const (
 	forFree
 	forTest
 	forWeekly
+	forLetter
+	forNotice
 )
 
 // useOf is the use of an alert to a team on a plan.
@@ -64,7 +73,7 @@ func useOf(p account.Plan) mailUse {
 // are for the alerts of paying teams, and tests share a few of all teams.
 func (b *emailBudget) room(use mailUse, limit int) bool {
 	switch {
-	case use == forWeekly && b.weekly >= limit/2, use == forTest && b.tests >= DayTests:
+	case use == forWeekly && b.weekly >= limit/2, use == forTest && b.tests >= DayTests, use == forNotice && b.notices >= DayNotices:
 		return false
 	case use == forPaid:
 		return b.used < limit
@@ -118,11 +127,17 @@ func (d *Dispatcher) TakeSignInMail(ctx context.Context) (giveBack func(), ok bo
 	}, true
 }
 
-// TakeNotice spends one of the day's emails on a notice about somebody's
-// alerts. It comes out of the share alerts have, short of the ones kept for
-// paying teams.
+// TakeNotice spends one of the site's emails of the day on telling somebody
+// what changed about their account or their alerts: one for sign-ins while
+// there is one, else one of the alerts' part. Of those it has DayNotices in a
+// day for all accounts together, and none of the last, which are for paying
+// teams.
 func (d *Dispatcher) TakeNotice(ctx context.Context) (giveBack func(), ok bool) {
-	return d.spend(ctx, forFree)
+	if giveBack, ok = d.TakeSignInMail(ctx); ok {
+		return giveBack, true
+	}
+
+	return d.spend(ctx, forNotice)
 }
 
 // today starts the count of a new day. The caller holds the budget's lock.
@@ -195,6 +210,8 @@ func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
 		b.weekly++
 	case forTest:
 		b.tests++
+	case forNotice:
+		b.notices++
 	}
 
 	return func() {
@@ -208,8 +225,11 @@ func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
 
 		b.used--
 
-		if use == forWeekly {
+		switch use {
+		case forWeekly:
 			b.weekly--
+		case forNotice:
+			b.notices--
 		}
 	}, true
 }
@@ -361,7 +381,11 @@ func (d *Dispatcher) upgradeFor(items []store.DigestItem) string {
 		return ""
 	}
 
-	return d.o.Upgrade
+	if d.o.Upgrade == nil {
+		return ""
+	}
+
+	return d.o.Upgrade()
 }
 
 // digestItem reads back one line that digestLine wrote.

@@ -5,7 +5,8 @@
 <p class="lead">{{.Line}}</p></div>
 <section class="stack narrow" aria-labelledby="tell"><h2 id="tell">Where should we tell you when it stops answering?</h2>
 {{if .Google}}<a class="btn2 big full google" href="/auth/google?next={{.Next}}"><img src="{{asset "google-g.png"}}" width="30" height="30" alt="">Continue with Google</a>{{end}}
-{{if not .NoMail}}{{if .Google}}<div class="or">or</div>{{end}}
+{{if .GitHub}}<a class="btn2 big full google" href="/auth/github{{if .Next}}?next={{.Next}}{{end}}"><img src="{{asset "logos/github.webp"}}" width="30" height="30" alt="">Continue with GitHub</a>{{end}}
+{{if not .NoMail}}{{if or .Google .GitHub}}<div class="or">or</div>{{end}}
 <form method="post" action="/signin" class="stack">
 <input type="hidden" name="next" value="{{.Next}}">
 <div class="fld stack sm"><label for="tell-email">Email</label><input class="in" id="tell-email" type="email" name="email" autocomplete="email" placeholder="you@company.com" required></div>

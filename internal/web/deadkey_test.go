@@ -454,7 +454,7 @@ func TestAdminNamesTheRefusedKeyAndNeverShowsIt(t *testing.T) {
 	}
 
 	// No burst is running for the gateway or the providers behind it.
-	if strings.Contains(page.body, "OpenRouter probed faster") {
+	if _, after, _ := strings.Cut(page.body, "Checked more often for now"); strings.Contains(strings.SplitN(after, "</small>", 2)[0], "OpenRouter") {
 		t.Error("OpenRouter is in a burst")
 	}
 

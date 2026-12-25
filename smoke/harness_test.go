@@ -63,7 +63,7 @@ func TestMain(m *testing.M) {
 		chromedp.Headless,
 		// The browser may reach the server under test and nothing else: an
 		// external request does not resolve, fails, and is reported.
-		chromedp.Flag("host-resolver-rules", "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"),
+		chromedp.Flag("host-resolver-rules", "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"),
 	)
 
 	// With analytics on, the browser is a person's: our pages load no
@@ -764,8 +764,8 @@ func (p *tab) signIn(addr string) string {
 func (p *tab) requestLink(addr string) string {
 	p.t.Helper()
 
-	p.see("/signin", p.goTo("/signin"), 200, "Sign in")
-	p.fill("/signin", "#signin-email", addr)
+	p.see("/signin/link", p.goTo("/signin/link"), 200, "Sign in by email")
+	p.fill("/signin/link", "#signin-email", addr)
 
 	st := p.clickThrough("/signin: Email me a sign-in link", `form[action="/signin"] button[type="submit"]`)
 	if st != 200 || !strings.Contains(p.h1(), "Check your inbox") {

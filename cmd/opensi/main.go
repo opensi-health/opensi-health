@@ -30,6 +30,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/analytics"
 	"github.com/opensi-health/opensi-health/internal/api"
+	"github.com/opensi-health/opensi-health/internal/busy"
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/engine"
@@ -46,6 +47,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/seed"
 	"github.com/opensi-health/opensi-health/internal/store"
 	"github.com/opensi-health/opensi-health/internal/vendor"
+	"github.com/opensi-health/opensi-health/internal/vitals"
 	"github.com/opensi-health/opensi-health/internal/web"
 	"github.com/opensi-health/opensi-health/migrations"
 )
@@ -280,28 +282,19 @@ func chain(s settings, policy func(embed bool) string, port string, ingest, asse
 		})}
 }
 
-// warm splits the stored results of the last day into what is recent, which
-// goes back into the ring buffers, and what is older. Recent is the last
-// engine.RingSpan, and for a check that runs rarely on purpose it is the
-// check's own interval: a call made five hours ago is still the answer of a
-// check set to once a day. Without that, a restart would find the check
-// "never run", make one more paid call, and show no data until it did. Both
-// lists keep the order of day.
-func warm(day []probe.Result, b *config.Bundle, now time.Time) (old, recent []probe.Result) {
-	for _, r := range day {
-		span := engine.RingSpan
-		if m := b.Catalog.Monitor(r.MonitorID); m != nil && b.Sparse(m) {
-			span = b.Interval(m)
-		}
-
-		if r.At.Before(now.Add(-span)) {
-			old = append(old, r)
-		} else {
-			recent = append(recent, r)
-		}
+// fresh reports whether a stored result is recent, and goes back into the
+// ring buffers. Recent is the last engine.RingSpan, and for a check that runs
+// rarely on purpose it is the check's own interval: a call made five hours
+// ago is still the answer of a check set to once a day. Without that, a
+// restart would find the check "never run", make one more paid call, and show
+// no data until it did.
+func fresh(r probe.Result, b *config.Bundle, now time.Time) bool {
+	span := engine.RingSpan
+	if m := b.Catalog.Monitor(r.MonitorID); m != nil && b.Sparse(m) {
+		span = b.Interval(m)
 	}
 
-	return old, recent
+	return !r.At.Before(now.Add(-span))
 }
 
 // keysSet names the provider keys this instance has, by the name of their
@@ -520,16 +513,20 @@ func serve() {
 		log.Errorf("%s", sellerProblem)
 	}
 
-	visitor := visitorFacts(s.retention, caps.Google, len(s.forms) > 0)
+	visitor := visitorFacts(s.retention, caps.Google, caps.GitHub, len(s.forms) > 0)
 	visitor.LogDays = account.AuditRetention(app.Config.Get("AUDIT_RETENTION_DAYS"), app.Logger())
+
+	health := vitals.New(now())
+	watch := &busy.Watch{Logf: app.Logger().Warnf}
 
 	site, err := web.New(web.Deps{
 		Engine: eng, Config: holder, Sched: scheduler, Store: st, Writer: writer, Vendor: book, Files: opensi.WebFS,
 		BaseURL: s.baseURL, Region: s.region, Now: now, Plans: acct.plans(caps),
-		Viewer: acct.viewer, Admin: acct.admin(st), CauseHidden: acct.causeHidden, Owned: acct.owned, Issues: st, IssuesChanged: acct.issuesChanged, SitesChanged: acct.sitesChanged, SessionCookie: account.SessionCookie,
+		Viewer: acct.viewer, Admin: acct.admin(st), LeftOut: acct.leftOut(st), Vitals: health.View, Work: st.OperatorWork, CauseHidden: acct.causeHidden, Owned: acct.owned, Issues: st, IssuesChanged: acct.issuesChanged, SitesChanged: acct.sitesChanged, IssueMailbox: account.LettersTo(caps, app.Config.Get("CONTACT_EMAIL")), SessionCookie: account.SessionCookie,
 		AdsProvider: app.Config.Get("ADS_PROVIDER"), AdsID: app.Config.Get("ADS_ID"), Sponsor: app.Config.Get("NEWSLETTER_SPONSOR"), LaunchURL: app.Config.Get("LAUNCH_URL"), AhrefsKey: app.Config.Get("AHREFS_KEY"), IndexNowKey: app.Config.Get("INDEXNOW_KEY"), DirectoryProof: app.Config.Get("OPENAI_APPS_CHALLENGE"), RegistryProof: app.Config.Get("MCP_REGISTRY_AUTH"), GoogleTagID: app.Config.Get("GOOGLE_TAG_ID"),
 		MakerName: app.Config.Get("MAKER_NAME"), ContactEmail: app.Config.Get("CONTACT_EMAIL"), Seller: seller,
 		HostedBy: app.Config.Get("HOSTED_BY"), MailVia: mailVia(caps),
+		Busy:         watch.Last,
 		IngestSecret: s.ingestSecret, Simulated: s.simulate, Reports: reports, Interest: interest, Visitor: visitor,
 		Caps: caps, PrivateChecks: mine.load(), Launch: acct.launch, CompareMinDays: web.RankMinDays,
 		Sites: tracked, SitesPublic: s.sitesPublic, SitesPrivate: s.sitesPrivate, Root: root,
@@ -544,6 +541,7 @@ func serve() {
 		log.Errorf("%s is set but MAKER_NAME and CONTACT_EMAIL are not both set to a name and an address: nothing is sold", web.EnvSeller)
 	}
 
+	app.UseMiddleware(health.Middleware(now))
 	harden(app, s, site, tracker)
 	acct.wire(app, s, acctDeps, st, holder, guard, site, eng, now)
 	site.Register(app)
@@ -586,6 +584,14 @@ func serve() {
 			return err
 		}
 
+		// The lowest price and the offers, before the first page is asked for;
+		// the job reads them again every minute.
+		if acct.h != nil {
+			if err := acct.h.Offers.Load(ctx); err != nil {
+				log.Errorf("offers: %v", err)
+			}
+		}
+
 		// The monitors with a result in the last half hour are not new.
 		if scheduler != nil {
 			scheduler.MarkRun(eng.Seen(), now())
@@ -617,6 +623,8 @@ func serve() {
 	reloadOnSIGHUP(holder, log.Infof, log.Errorf)
 
 	go tick(root, eng, scheduler, holder, app, now)
+	go health.Run(root, now)
+	go watch.Run(root)
 
 	// KEEP_WARM: off unless set. See keepwarm.go.
 	switch every, ok := keepWarmEvery(app.Config.Get("KEEP_WARM")); {
@@ -733,6 +741,10 @@ func serve() {
 	mailStop, _ := signal.NotifyContext(root, os.Interrupt, syscall.SIGTERM)
 
 	app.AddCronJob("* * * * *", "mail", whenBooted(&booted, func(ctx *gofr.Context) { acct.mail(ctx, mailStop.Done()) }))
+
+	// Pro that was given for free starts at a sign-in and ends on its last
+	// day. The minute's run ends it, and starts what a sign-in left behind.
+	app.AddCronJob("* * * * *", "free-pro", func(ctx *gofr.Context) { acct.freePro(ctx) })
 
 	// A free team's email alerts go out once a day, in one email per
 	// address, at 07:31 UTC.
@@ -894,16 +906,25 @@ func boot(ctx *gofr.Context, s settings, st *store.Store, holder *config.Holder,
 
 	// Warm the ring buffers so that a restart does not blank the site for
 	// the first minute.
-	day, err := st.RecentProbes(ctx, now.Add(-engine.FailureSpan))
+	//
+	// What is recent goes through the ring buffers below; what is older only
+	// feeds the list of failed checks.
+	var recent []probe.Result
+
+	day := eng.StartDay()
+
+	err = st.EachProbe(ctx, now.Add(-engine.FailureSpan), func(r probe.Result) {
+		if fresh(r, b, now) {
+			recent = append(recent, r)
+		} else {
+			day.Add(r)
+		}
+	})
 	if err != nil {
 		return fmt.Errorf("load recent probes: %w", err)
 	}
 
-	// What is recent goes through the ring buffers below; what is older only
-	// feeds the list of failed checks.
-	old, recent := warm(day, b, now)
-
-	eng.LoadDay(old)
+	day.Done()
 
 	// A stored probe row of a status page says the page was read, not what it
 	// said. Put the state back: the open vendor incident if there is one,

@@ -754,7 +754,7 @@ func TestI63TheLastEmailIsNamedOnlyWhenItWasSent(t *testing.T) {
 // Settings names every way to sign in that works here.
 func TestTheProfileNamesTheWaysToSignIn(t *testing.T) {
 	for want, c := range map[string][2]bool{ // mail, Google
-		"<dd>Email link <": {true, false}, "<dd>Email link or Google <": {true, true}, "<dd>Google <": {false, true},
+		"<dd>Email link</dd>": {true, false}, "<dd>Email link or Google</dd>": {true, true}, "<dd>Google</dd>": {false, true},
 	} {
 		r := newAuditRig(t, 365)
 		cookie, _ := r.signIn("ada@example.com")
@@ -762,6 +762,8 @@ func TestTheProfileNamesTheWaysToSignIn(t *testing.T) {
 
 		if page := r.pages(cookie, "/app/settings"); !strings.Contains(page, want) {
 			t.Errorf("mail %v, Google %v: the profile lacks %q", c[0], c[1], want)
+		} else if strings.Contains(page, `href="/app/password"`) != c[0] {
+			t.Errorf("mail %v: a password is offered or missing", c[0])
 		}
 	}
 }

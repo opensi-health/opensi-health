@@ -1,11 +1,11 @@
 {{define "content"}}
 {{$d := .D}}{{$q := $d.Q}}
 {{if $d.Remove}}
-<div class="ph"><div><span class="over">Admin</span><h1>Reported issues</h1></div></div>
+<div class="ph"><div><span class="over">Admin</span><h1>Messages</h1></div></div>
 <div class="panel open" id="confirm-remove" data-leave role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
 <a class="scrim" href="{{$d.Back}}" aria-label="Cancel" tabindex="-1"></a>
 <form class="drawer" method="post" action="{{$d.Back}}">
-<div class="dh"><h2 id="confirm-title">Remove {{count $d.Remove "report" "reports"}} for good?</h2><a class="ib" href="{{$d.Back}}" aria-label="Cancel">{{icon "x"}}</a></div>
+<div class="dh"><h2 id="confirm-title">Remove {{count $d.Remove "message" "messages"}} for good?</h2><a class="ib" href="{{$d.Back}}" aria-label="Cancel">{{icon "x"}}</a></div>
 <div class="db" id="confirm-body">
 <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
 <input type="hidden" name="action" value="remove-now">
@@ -13,19 +13,19 @@
 <ul class="names">{{range $d.Names}}<li dir="auto">{{.}}</li>{{end}}</ul>
 {{if $d.More}}<p class="sub">and {{num $d.More}} more</p>{{end}}
 {{if $d.Later}}<p>These are the newest {{num $d.Remove}}. {{num $d.Later}} more stay on the list: remove those after.</p>{{end}}
-<p>What was written and the address to answer at are deleted. Nobody can bring them back. To only take a report off the open list, close it.</p>
+<p>What was written and the address to answer at are deleted. Nobody can bring them back.{{if $d.Mailbox}} A copy that went out by email stays in the mailbox: delete it there too.{{end}} To only take a message off the open list, close it.</p>
 </div>
-<div class="df"><a class="bt bt-g" href="{{$d.Back}}" autofocus>Cancel</a><button class="bt bt-d" type="submit">Remove {{count $d.Remove "report" "reports"}}</button></div>
+<div class="df"><a class="bt bt-g" href="{{$d.Back}}" autofocus>Cancel</a><button class="bt bt-d" type="submit">Remove {{count $d.Remove "message" "messages"}}</button></div>
 </form>
 </div>
 {{else}}
-<div class="ph"><div><span class="over">Admin</span><h1>Reported issues</h1><p>What visitors sent through <a href="/report-an-issue">Report an issue</a>. {{num $d.Open}} open{{if $d.Private}}, {{num $d.Private}} of them private{{end}}. A report changes nothing on the site by itself. Times are UTC.</p></div></div>
+<div class="ph"><div><span class="over">Admin</span><h1>Messages</h1><p>What visitors sent through <a href="/contact">Talk to us</a> and <a href="/report-an-issue">Report an issue</a>. {{num $d.Open.Open}} open, {{num $d.Open.Waiting}} to answer. Nothing here changes the site by itself. Times are UTC.</p>{{with $d.Mailbox}}<p>What comes through Talk to us, and reports about billing, an account or security, also go to {{.}}, in at most {{$d.MailsADay}} emails a day. Answer the email about one message and it goes to the person who wrote, if they left an address.</p>{{end}}</div></div>
 {{with $d.Done}}<div class="toast" role="status">{{.}}</div>{{end}}
 {{with $d.Error}}<p class="err" role="alert">{{.}}</p>{{end}}
 
-<nav class="tabs" aria-label="Open or closed">{{range $d.Tabs}}<a href="{{.URL}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>
+<nav class="tabs" aria-label="Open or closed">{{range $d.Tabs}}<a href="{{.URL}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}{{with .N}} ({{num .}}){{end}}</a>{{end}}</nav>
 
-<section class="pane" id="issues" aria-label="Reports">
+<section class="pane" id="issues" aria-label="Messages">
 <form class="filters" method="get" action="/admin/issues" role="search">
 {{if ne $q.State "open"}}<input type="hidden" name="state" value="{{$q.State}}">{{end}}
 <div class="fld grow"><label for="issues-q">Search</label><input class="in" id="issues-q" name="q" type="search" maxlength="80" autocomplete="off" placeholder="Words, a page or an address" value="{{$q.Q}}"></div>
@@ -41,22 +41,23 @@
 <span class="bulk-n" id="bulk-count" role="status"></span>
 <button class="bt bt-s" type="button" id="bulk-all" hidden>Select all {{num $d.Total}}</button>
 <span class="bulk-acts">
-{{if ne $q.State "closed"}}<button class="bt bt-p" type="submit" name="action" value="close">Close selected</button>{{end}}
-{{if ne $q.State "open"}}<button class="bt bt-s" type="submit" name="action" value="open">Open again</button>{{end}}
+{{if ne $q.State "closed"}}<button class="bt bt-p" type="submit" name="action" value="answer">Mark answered</button>
+<button class="bt bt-s" type="submit" name="action" value="close">Close selected</button>{{end}}
+{{if or (eq $q.State "closed") (eq $q.State "all")}}<button class="bt bt-s" type="submit" name="action" value="open">Open again</button>{{end}}
 <button class="bt bt-d" type="submit" name="action" value="remove">Remove selected</button>
 </span>
 </form>
-<div class="tw"><table class="t st sel"><thead><tr><th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every report on this page</span></label></th><th scope="col">Report</th><th scope="col">Page</th><th scope="col">Answer to</th><th scope="col">Sent</th></tr></thead><tbody>
-{{range $d.Rows}}<tr><td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select report {{.ID}}"></td>
-<td data-l="Report" class="break-words"><b>#{{.ID}} {{.Kind}}</b>{{if .Private}} <span class="pill pill-degraded">Private</span>{{end}}{{if not .Closed.IsZero}} <span class="pill pill-nodata">Closed {{stamp .Closed}}</span>{{end}}
+<div class="tw"><table class="t st sel"><thead><tr><th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every message on this page</span></label></th><th scope="col">Message</th><th scope="col">Page</th><th scope="col">Answer to</th><th scope="col">Sent</th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select message {{.ID}}"></td>
+<td data-l="Message" class="break-words"><b>#{{.ID}} {{.Kind}}</b>{{if .Private}} <span class="pill pill-degraded">Private</span>{{end}}{{if .Waits}} <span class="pill pill-major">To answer</span>{{else if not .Answered.IsZero}} <span class="pill pill-ok">Answered {{stamp .Answered}}</span>{{else if not .Closed.IsZero}} <span class="pill pill-nodata">Closed {{stamp .Closed}}</span>{{end}}
 {{with .Name}}<br><span dir="auto">{{.}}</span>{{end}}{{with .Link}}<br><span class="mono">{{.}}</span>{{end}}
 {{if .Short}}<details><summary dir="auto">{{.Short}} <u>Show all</u></summary><p dir="auto">{{range $i, $l := .Lines}}{{if $i}}<br>{{end}}{{$l}}{{end}}</p></details>{{else if .Lines}}<br><span dir="auto">{{range $i, $l := .Lines}}{{if $i}}<br>{{end}}{{$l}}{{end}}</span>{{end}}</td>
 <td data-l="Page">{{if .PageLink}}<a href="{{.PageLink}}" class="mono">{{.Page}}</a>{{else if .Page}}<span class="mono">{{.Page}}</span>{{else}}—{{end}}</td>
 <td data-l="Answer to">{{if .Email}}<a href="{{.Reply}}" class="mono">{{.Email}}</a>{{if .Known}}<br><span class="sub">signed in with it</span>{{end}}{{else}}—{{end}}</td>
 <td data-l="Sent" class="sub">{{stamp .At}}</td></tr>{{end}}
 </tbody></table></div>
-<div class="pane-f"><span class="help">{{num $d.From}} to {{num $d.To}} of {{num $d.Total}}. Closing keeps a report, removing deletes it. Never copy what somebody wrote, or their address, into a public issue.</span>{{if or $d.Newer $d.Older}}<span class="chips">{{with $d.Newer}}<a class="bt bt-s" href="{{.}}" rel="prev">Newer</a>{{end}}{{with $d.Older}}<a class="bt bt-s" href="{{.}}" rel="next">Older</a>{{end}}</span>{{end}}</div>
-{{else if not $d.Error}}<div class="blank"><span class="ic">{{icon "flag"}}</span><h3>{{if $d.Filtered}}No report matches{{else if eq $q.State "closed"}}Nothing closed yet{{else if eq $q.State "all"}}No reports yet{{else}}Nothing open{{end}}</h3><p>{{if $d.Filtered}}Try fewer words, or another subject.{{else}}What visitors send appears here.{{end}}</p></div>{{end}}
+<div class="pane-f"><span class="help">{{num $d.From}} to {{num $d.To}} of {{num $d.Total}}. Closing keeps a message, removing deletes it. Never copy what somebody wrote, or their address, into a public issue.</span>{{if or $d.Newer $d.Older}}<span class="chips">{{with $d.Newer}}<a class="bt bt-s" href="{{.}}" rel="prev">Newer</a>{{end}}{{with $d.Older}}<a class="bt bt-s" href="{{.}}" rel="next">Older</a>{{end}}</span>{{end}}</div>
+{{else if not $d.Error}}<div class="blank"><span class="ic">{{icon "flag"}}</span><h3>{{if $d.Filtered}}No message matches{{else if eq $q.State "closed"}}Nothing closed yet{{else if eq $q.State "waiting"}}Nobody waits for an answer{{else if eq $q.State "all"}}No messages yet{{else}}Nothing open{{end}}</h3><p>{{if $d.Filtered}}Try fewer words, or another subject.{{else}}What visitors send appears here.{{end}}</p></div>{{end}}
 </section>
 {{end}}
 {{end}}

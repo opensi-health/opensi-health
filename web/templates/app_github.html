@@ -1,0 +1,22 @@
+{{define "app_github"}}
+<div class="auth-head"><h1>GitHub</h1>
+<p>{{if .Links}}A GitHub account signs in to <b>{{.Email}}</b>.{{else}}Link a GitHub account to sign in to <b>{{.Email}}</b> with it.{{end}}</p></div>
+{{if .Error}}<p class="err notice notice-warn" id="github-error" role="alert">{{.Error}}</p>{{end}}
+{{if .Links}}<ul class="keys">{{range .Links}}<li><div><b>GitHub</b><span>Signs in since {{.Since}}</span></div>
+{{if $.Proved}}<form method="post" action="/app/password/github/remove"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn3" type="submit" name="id" value="{{.ID}}" aria-label="Remove the GitHub account that signs in since {{.Since}}">Remove</button></form>{{end}}</li>{{end}}</ul>{{end}}
+{{if not .Proved}}
+<p>{{if .Has}}To {{if .Links}}remove{{else}}link{{end}} it, type your password first.{{else}}To {{if .Links}}remove{{else}}link{{end}} it, first show us that it’s you.{{end}}</p>
+{{if .Has}}<form method="post" action="/app/password/github/prove" class="ph-no-capture" data-busy="One moment…"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="text" name="username" value="{{.Email}}" autocomplete="username" hidden>
+<div class="fld"><label for="password-now">Password</label><div class="pw"><input class="in" id="password-now" type="password" name="current" autocomplete="current-password" maxlength="256" required{{if .Error}} aria-describedby="github-error"{{end}}>{{template "pw-show"}}</div></div>
+<button class="btn big full" type="submit">Go on</button></form>{{end}}
+{{if .Mail}}<form method="post" action="/app/password/mail"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}">
+<button class="{{if .Has}}btn2{{else}}btn{{end}} big full" type="submit">Email me a link{{if .Has}} instead{{end}}</button></form>
+{{else}}{{if .Google}}<a class="btn2 big full" href="/auth/google?next={{.Next}}">Go on with Google</a>{{end}}
+{{if and .Enabled .Links}}<a class="btn2 big full" href="/auth/github?next={{.Next}}">Go on with GitHub</a>{{end}}{{end}}
+{{else if and .Enabled (not .Links)}}
+{{if .Go}}<a class="btn big full" href="{{.Go}}" rel="noreferrer">Go on to GitHub to link it</a>
+{{else}}<form method="post" action="/app/password/github/link"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn big full" type="submit">Link GitHub</button></form>{{end}}
+{{end}}
+<div class="auth-more"><p><a href="/app/settings">Back to Settings</a></p></div>
+{{end}}

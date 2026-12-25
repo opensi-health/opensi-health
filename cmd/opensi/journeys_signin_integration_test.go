@@ -20,8 +20,10 @@ func TestJourneySignInKeepsTheService(t *testing.T) {
 	// offers a channel without an account, and email, which needs one.
 	b.open("/alerts?service=openai").at("/alerts").sees("Set up alerts", "Email")
 	b.open("/alerts?service=openai&to=email").at("/signin").answered(http.StatusOK).
-		sees("Get alerts for OpenAI", "An alert tells you when a service has trouble and when it recovers.",
-			"It is free for up to 3 services", "Sign in to get alerts by email, once a day.")
+		sees("Get alerts for OpenAI", "We tell you when a service has trouble and when it recovers, free for up to 3 services.",
+			"Sign in to get alerts by email, once a day.")
+
+	b.open("/signin/link?next=" + url.QueryEscape("/app/alerts?service=openai"))
 
 	link := j.signInLink(b, "ada@acme.example")
 
@@ -77,7 +79,7 @@ func TestJourneySignInLinksThatDoNotWork(t *testing.T) {
 
 	const refused = "This sign-in link has expired or was already used. Request a new one."
 
-	b := j.browser().open("/signin?next=" + url.QueryEscape("/app/billing/checkout?plan=pro"))
+	b := j.browser().open("/signin/link?next=" + url.QueryEscape("/app/billing/checkout?plan=pro"))
 	link := j.signInLink(b, "ada@acme.example")
 
 	// Fifteen minutes after it was asked for, the link is dead, also for a
@@ -102,13 +104,54 @@ func TestJourneySignInLinksThatDoNotWork(t *testing.T) {
 	b.open(good).form("/auth/magic/confirm").press("Sign in").at("/app")
 
 	// An address that is none is refused with what was typed still there.
-	b = j.browser().open("/signin").form("/signin").fill("email", "ada at acme").press("").
+	b = j.browser().open("/signin/link").form("/signin").fill("email", "ada at acme").press("").
 		answered(http.StatusBadRequest).sees("That does not look like an email address.")
 	if got := b.form("/signin").values().Get("email"); got != "ada at acme" {
 		t.Errorf("the form holds %q", got)
 	}
 
 	// "next" never leads off the site.
-	b = j.browser().open("/signin?next=" + url.QueryEscape("https://evil.example/app"))
+	b = j.browser().open("/signin/link?next=" + url.QueryEscape("https://evil.example/app"))
 	b.open(j.signInLink(b, "bob@acme.example")).form("/auth/magic/confirm").press("Sign in").at("/app")
+}
+
+// An account with a password, from the page to the database: made, used from
+// another browser, forgotten and replaced.
+func TestJourneyAPassword(t *testing.T) {
+	j := startJourney(t)
+
+	const first, second = "seven-green-otters", "nine-loud-kettles"
+
+	b := j.browser().open("/signup?next="+url.QueryEscape("/app/alerts")).sees("Create an account to get alerts by email", "At least 10 characters")
+
+	b.form("/signup").fill("email", "ada@acme.example").fill("password", "password123").press("").
+		answered(http.StatusBadRequest).sees("easy to guess")
+	b.form("/signup").fill("email", "ada@acme.example").fill("password", first).press("").answered(http.StatusOK).sees("Check your inbox")
+
+	if n := j.count(`SELECT COUNT(*) FROM users`) + j.count(`SELECT COUNT(*) FROM passwords`); n != 0 {
+		t.Fatalf("%d accounts and passwords before the address is proved", n)
+	}
+
+	mail := j.outside.mail("ada@acme.example")
+	b.open(linkInMail.FindString(mail[len(mail)-1].Text)).form("/auth/magic/confirm").press("Sign in").at("/app/alerts").answered(http.StatusOK)
+
+	if n := j.count(`SELECT COUNT(*) FROM passwords WHERE hash LIKE '$argon2id$%' AND hash NOT LIKE '%otters%'`); n != 1 {
+		t.Errorf("%d passwords, want one hash", n)
+	}
+
+	other := j.browser().open("/signin")
+	other.form("/signin/password").fill("email", "ada@acme.example").fill("password", second).press("").
+		answered(http.StatusBadRequest).sees("don’t match")
+	other.form("/signin/password").fill("email", "ada@acme.example").fill("password", first).press("").at("/app").answered(http.StatusOK)
+
+	// Forgotten: a link by email, a new one, and both browsers are out.
+	forgot := j.browser().open("/signin/forgot").sees("Choose a new password")
+	forgot.open(j.signInLink(forgot, "ada@acme.example")).form("/auth/magic/confirm").press("Sign in").at("/app/password")
+	forgot.form("/app/password").fill("password", second).press("").at("/app/settings?msg=password_set").sees("Your password is set")
+
+	b.open("/app").at("/signin")
+	other.open("/app").at("/signin")
+
+	last := j.browser().open("/signin")
+	last.form("/signin/password").fill("email", "ada@acme.example").fill("password", second).press("").at("/app").answered(http.StatusOK)
 }

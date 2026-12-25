@@ -8,7 +8,7 @@
 <p>OpenSI Health is run by {{.Seller}}. Payments are taken by Dodo Payments, our merchant of record: Dodo Payments is the seller of record for the purchase, charges any sales tax, and is the name on your card statement.</p>
 <h2>What you pay for</h2>
 <ul>
-{{range .D.Sold}}<li><strong>{{.Name}}:</strong> {{.Price}} {{.Period}}{{with .PerYear}}, or {{.}} per year{{end}}.</li>
+{{range .D.Sold}}<li><strong>{{.Name}}:</strong> {{.Price}} {{.Period}}{{with .PerYear}}, or {{.}} per year{{end}}.{{with .Offer}} Monthly: {{.}}{{end}}{{with .YearOffer}} Yearly: {{.}}{{end}}</li>
 {{end}}</ul>
 {{/* While Pro cannot be bought, no page promises a trial: /pricing neither. */}}
 {{if or (.Can "plan_pro") (.Can "plan_team")}}<p>Pro starts with a {{.D.TrialDays}}-day free trial, paid monthly or yearly. You are charged when the trial ends, and not at all if you cancel before then.</p>

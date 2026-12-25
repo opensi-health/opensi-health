@@ -154,14 +154,27 @@ func (s *Store) DriftScores(ctx context.Context, now time.Time) (map[uint32]engi
 // RecentProbes returns raw results since a time. It warms the engine's ring
 // buffers after a restart, so the site does not start out blank.
 func (s *Store) RecentProbes(ctx context.Context, since time.Time) ([]probe.Result, error) {
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT monitor_id, at, region, class, COALESCE(ttft_ms, 0), total_ms, http FROM probes WHERE at >= ? ORDER BY at`, T(since))
+	var out []probe.Result
+
+	err := s.EachProbe(ctx, since, func(r probe.Result) { out = append(out, r) })
 	if err != nil {
 		return nil, err
 	}
+
+	return out, nil
+}
+
+// EachProbe gives the raw results since a time one by one, oldest first. A
+// day of them does not have to fit in memory at once.
+func (s *Store) EachProbe(ctx context.Context, since time.Time, each func(probe.Result)) error {
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT monitor_id, at, region, class, COALESCE(ttft_ms, 0), total_ms, http FROM probes WHERE at >= ? ORDER BY at`, T(since))
+	if err != nil {
+		return err
+	}
 	defer rows.Close()
 
-	var out []probe.Result
+	var region, last string
 
 	for rows.Next() {
 		var (
@@ -171,16 +184,22 @@ func (s *Store) RecentProbes(ctx context.Context, since time.Time) ([]probe.Resu
 			ttft, total int64
 		)
 
-		if err := rows.Scan(&r.MonitorID, &at, &r.Region, &class, &ttft, &total, &r.HTTP); err != nil {
-			return nil, err
+		if err := rows.Scan(&r.MonitorID, &at, &region, &class, &ttft, &total, &r.HTTP); err != nil {
+			return err
 		}
 
+		// One string for all the rows of a region.
+		if region != last {
+			last = region
+		}
+
+		r.Region = last
 		r.At, r.Class = at.Time, probe.ErrClass(class)
 		r.TTFT, r.Total = time.Duration(ttft)*time.Millisecond, time.Duration(total)*time.Millisecond
-		out = append(out, r)
+		each(r)
 	}
 
-	return out, rows.Err()
+	return rows.Err()
 }
 
 // Seeded reports whether the database already holds history.

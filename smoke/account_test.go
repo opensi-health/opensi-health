@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -101,13 +102,13 @@ func TestSignInAndOneTimeLink(t *testing.T) {
 	}
 
 	// Empty and malformed addresses.
-	p.click("/signin, empty", `form[action="/signin"] button[type="submit"]`)
+	p.click("/signin, empty", `form[action="/signin/password"] button[type="submit"]`)
 
 	if !p.is(`document.querySelector("#signin-email").validity.valueMissing`) || p.h1() != "Sign in" {
 		failf(t, "/signin, empty address: the browser did not hold the form back (heading %q)", p.h1())
 	}
 
-	if r := p.post("/signin", url.Values{"email": {"not-an-address"}}); r.Status != 400 || !strings.Contains(r.Alert, "does not look like an email address") || r.Title != "Sign in" {
+	if r := p.post("/signin", url.Values{"email": {"not-an-address"}}); r.Status != 400 || !strings.Contains(r.Alert, "does not look like an email address") || r.Title != "Sign in by email" {
 		failf(t, "POST /signin with \"not-an-address\": HTTP %d, heading %q, alert %q; want 400 on the sign-in page", r.Status, r.Title, r.Alert)
 	}
 
@@ -156,8 +157,8 @@ func TestSignInAndOneTimeLink(t *testing.T) {
 
 	st := other.goTo(link)
 	other.shot("magic link opened a second time is refused")
-	if st != 400 || other.h1() != "Sign in" || !strings.Contains(other.alert(), "expired or was already used") {
-		failf(t, "magic link opened a second time: HTTP %d, heading %q, alert %q; want the sign-in page saying the link was already used", st, other.h1(), other.alert())
+	if st != 400 || other.h1() != "This link no longer works" || !strings.Contains(other.alert(), "expired or was already used") {
+		failf(t, "magic link opened a second time: HTTP %d, heading %q, alert %q; want the page that says the link was already used", st, other.h1(), other.alert())
 	}
 
 	other.goTo("/app")
@@ -184,17 +185,17 @@ func TestSignInAndOneTimeLink(t *testing.T) {
 	// one address inside the window is refused.
 	again := email("again")
 
-	other.goTo("/signin")
-	other.fill("/signin", "#signin-email", again)
+	other.goTo("/signin/link")
+	other.fill("/signin/link", "#signin-email", again)
 	other.clickThrough("/signin", `form[action="/signin"] button[type="submit"]`)
-	other.see("check-your-inbox link Send another link", other.clickThrough("Send another link", `main form[action="/signin"] button[name="again"]`), 200, "Sign in")
+	other.see("check-your-inbox link Send another link", other.clickThrough("Send another link", `main form[action="/signin"] button[name="again"]`), 200, "Sign in by email")
 	if got := other.str(`document.querySelector("#signin-email").value`); got != again {
 		failf(t, "Send another email: the field holds %q, want the address that was typed", got)
 	}
 
 	for i := 2; i <= 4; i++ {
-		other.goTo("/signin")
-		other.fill("/signin", "#signin-email", again)
+		other.goTo("/signin/link")
+		other.fill("/signin/link", "#signin-email", again)
 
 		st := other.clickThrough("/signin", `form[action="/signin"] button[type="submit"]`)
 
@@ -436,7 +437,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	p.see("/pricing", p.goTo("/pricing"), 200, "Pricing")
 
 	got := p.str(`[...document.querySelectorAll("main .plan > a")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
-	if want := "Start free=/signin | Choose Pro=/app/billing/checkout?plan=pro | Choose Pro=/app/billing/checkout?plan=pro&period=year"; got != want {
+	if want := "Start free=/signup | Choose Pro=/app/billing/checkout?plan=pro&price=900 | Choose Pro=/app/billing/checkout?plan=pro&period=year&price=7900"; got != want {
 		failf(t, "/pricing: the plan buttons are %q, want %q", got, want)
 	}
 
@@ -477,7 +478,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	}
 
 	// Signed out, a plan button asks you to sign in first.
-	for _, href := range []string{"/app/billing/checkout?plan=pro&period=year", "/app/billing/checkout?plan=pro"} {
+	for _, href := range []string{"/app/billing/checkout?plan=pro&period=year&price=7900", "/app/billing/checkout?plan=pro&price=900"} {
 		p.goTo("/pricing")
 
 		if !strings.Contains(href, "period=year") {
@@ -488,7 +489,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	}
 
 	p.goTo("/pricing")
-	p.see("/pricing Start free", p.clickThrough("/pricing Start free", `main .plan > a[href="/signin"]`), 200, "Sign in")
+	p.see("/pricing Start free", p.clickThrough("/pricing Start free", `main .plan > a[href="/signup"]`), 200, "Create your account")
 	p.clean("/pricing signed out")
 
 	// The home page leaves the plans to /pricing, and links to it.
@@ -512,7 +513,7 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 	for _, path := range []string{"/pricing"} {
 		p.goTo(path)
 
-		st := p.clickThrough(path+" Choose Pro, signed in", `a[href="/app/billing/checkout?plan=pro&period=year"]`)
+		st := p.clickThrough(path+" Choose Pro, signed in", `a[href="/app/billing/checkout?plan=pro&period=year&price=7900"]`)
 		p.shot(path + " choose pro with billing unconfigured")
 		if st != 400 || p.h1() != "Billing" || p.alert() != "Billing is not configured" {
 			failf(t, "%s Choose Pro, signed in: HTTP %d, heading %q, alert %q; want the billing page saying \"Billing is not configured\"", path, st, p.h1(), p.alert())
@@ -1097,7 +1098,7 @@ func TestAdmin(t *testing.T) {
 		failf(t, "/app: the overview repeats the sidebar's Admin or Sign out")
 	}
 
-	if got := p.str(`[...document.querySelectorAll('.side a[href^="/admin"]')].map(a => a.getAttribute("href")).join(" ")`); got != "/admin /admin/spend /admin/config /admin/issues /admin/waitlist /admin/owners /admin/audit /admin/digest" {
+	if got := p.str(`[...document.querySelectorAll('.side a[href^="/admin"]')].map(a => a.getAttribute("href")).join(" ")`); got != "/admin /admin/spend /admin/config /admin/issues /admin/waitlist /admin/free-pro /admin/offers /admin/owners /admin/audit /admin/digest" {
 		failf(t, "/app: the sidebar's admin group links %q", got)
 	}
 
@@ -1116,13 +1117,19 @@ func TestAdmin(t *testing.T) {
 	for path, wants := range map[string][]string{
 		"/admin": {
 			"No real calls today. Simulated probes are not counted", // nothing real ran
-			"Dispatch heartbeat", "Needs attention",
+			"Last round of checks", "Needs attention", "Going on now",
 		},
 		"/admin/spend":  {"No spend recorded", "Nothing was spent on probe calls in the last 7 days."},
 		"/admin/config": {"on: monitors without a key are generated", "Running config", "social posting false"}, // simulation is on
 	} {
 		p.see(path, p.goTo(path), 200, "")
 		p.page("the admin page " + path)
+
+		// The figures for looking into a problem are folded away.
+		if path == "/admin" {
+			p.click("/admin: Inside the monitor", `#inside > summary`)
+		}
+
 		body := p.body()
 
 		for _, want := range wants {
@@ -1131,8 +1138,8 @@ func TestAdmin(t *testing.T) {
 			}
 		}
 
-		if path == "/admin" && (strings.Contains(body, "Monitoring degraded") || !strings.Contains(body, "Healthy")) {
-			failf(t, "/admin: the dispatch heartbeat is not healthy")
+		if path == "/admin" && (strings.Contains(body, "Monitoring degraded") || !strings.Contains(body, "On time")) {
+			failf(t, "/admin: the checks do not run on time")
 		}
 
 		p.clean(path)
@@ -1223,4 +1230,49 @@ func TestSignOut(t *testing.T) {
 
 		p.clean(where)
 	}
+}
+
+// TestPassword: an account with a password in a real browser. The buttons
+// show it and make a random one, and what is made is what signs in.
+func TestPassword(t *testing.T) {
+	discover(t)
+	p, addr := open(t), email("password")
+
+	p.see("/signup", p.goTo("/signup"), 200, "Create your account")
+	p.fill("/signup", "#signin-email", addr)
+	p.click("/signup Make a strong one", `[data-pw-make]`)
+
+	made := p.str(`document.querySelector("#signin-password").value`)
+	if !regexp.MustCompile(`^([a-z2-9]{5}-){3}[a-z2-9]{5}$`).MatchString(made) || !p.is(`document.querySelector("#signin-password").type === "text"`) {
+		failf(t, "/signup: \"Make a strong one\" made %q, or did not show it", made)
+	}
+
+	p.click("/signup Hide", `[data-pw-show]`)
+
+	if !p.is(`document.querySelector("#signin-password").type === "password"`) {
+		failf(t, "/signup: Hide does not hide the password")
+	}
+
+	if st := p.clickThrough("/signup Create account", `form[action="/signup"] button[type="submit"]`); st != 200 || !strings.Contains(p.h1(), "Check your inbox") {
+		fatalf(t, "/signup: HTTP %d, heading %q, alert %q", st, p.h1(), p.alert())
+	}
+
+	p.useLink(addr, mail(t, addr, "/auth/magic?token="))
+	p.clean("sign up with a password")
+
+	other := open(t)
+
+	for i, password := range []string{"not-the-one-at-all", made} {
+		other.goTo("/signin")
+		other.fill("/signin", "#signin-email", addr)
+		other.fill("/signin", "#signin-password", password)
+		st := other.clickThrough("/signin with a password", `form[action="/signin/password"] button[type="submit"]`)
+
+		if i == 0 && (st != 400 || !strings.Contains(other.alert(), "don’t match")) || i == 1 && other.location() != "/app" {
+			failf(t, "/signin with password %d: HTTP %d at %s, alert %q", i, st, other.location(), other.alert())
+		}
+	}
+
+	other.see("/app/password", other.goTo("/app/password"), 200, "Change your password")
+	other.clean("password pages", "HTTP 400")
 }

@@ -132,26 +132,77 @@ func (e *Engine) failures(service uint32, now time.Time) []Failure {
 // a restart keeps the list of failed checks. All results are needed, not only
 // the failures: whether a timeout was ours is read from its neighbours.
 func (e *Engine) LoadDay(rs []probe.Result) {
-	c := e.o.Config.Get().Catalog
+	d := e.StartDay()
+	for _, r := range rs {
+		d.Add(r)
+	}
+
+	d.Done()
+}
+
+// DayLoad is LoadDay for results that come one by one, oldest first.
+type DayLoad struct {
+	e *Engine
+	c *catalog.Catalog
+	// day holds what was replayed, apart from the engine that pages are built
+	// from, until Done: a check is judged by its neighbours, so none may be
+	// judged while they are still to come. Only fails, conn and refused of it
+	// are used.
+	day Engine
+}
+
+// StartDay begins a DayLoad. Its Done has to be called.
+func (e *Engine) StartDay() *DayLoad {
+	return &DayLoad{e: e, c: e.o.Config.Get().Catalog, day: Engine{fails: map[uint32][]Failure{}, refused: map[uint32]*refusal{}}}
+}
+
+// Add replays one result.
+func (d *DayLoad) Add(r probe.Result) {
+	e := &d.day
+
+	m := d.c.Monitor(r.MonitorID)
+	if m == nil {
+		return
+	}
+
+	r.Class = probe.Reread(r.Class, r.HTTP)
+
+	e.judge(m.ID, r)
+
+	if fail := unreachable(r.Class); fail || r.HTTP != 0 {
+		e.conn = append(e.conn, connEvent{start: r.At, done: r.At.Add(r.Total), service: m.ServiceID, region: r.Region, fail: fail})
+	}
+
+	e.fail(d.c, m, r)
+}
+
+// Done hands the day to the engine in one go, judges the failures and keeps
+// what the live guard needs.
+func (d *DayLoad) Done() {
+	e := d.e
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	for _, r := range rs {
-		m := c.Monitor(r.MonitorID)
-		if m == nil {
-			continue
+	// The day is older than anything that arrived since StartDay.
+	e.conn = append(d.day.conn, e.conn...)
+
+	for service, list := range d.day.fails {
+		later := e.fails[service]
+		e.fails[service] = list
+
+		for _, f := range later {
+			e.keep(service, f)
 		}
-
-		r.Class = probe.Reread(r.Class, r.HTTP)
-		e.judge(m.ID, r)
-
-		if fail := unreachable(r.Class); fail || r.HTTP != 0 {
-			e.conn = append(e.conn, connEvent{start: r.At, done: r.At.Add(r.Total), service: m.ServiceID, region: r.Region, fail: fail})
-		}
-
-		e.fail(c, m, r)
 	}
+
+	for id, r := range d.day.refused {
+		if e.refused[id] == nil {
+			e.refused[id] = r
+		}
+	}
+
+	d.day = Engine{}
 
 	e.forgiveFailures()
 

@@ -129,7 +129,7 @@ func (f *fakeRepo) ResetAlertEmail(ctx context.Context, userID uint64, _ time.Ti
 // setAlertEmail mirrors store.setAlertEmail. The caller holds the lock.
 func (f *fakeRepo) setAlertEmail(userID uint64, to string) store.AlertEmailChange {
 	signin := f.users[userID].Email
-	c := store.AlertEmailChange{UserID: userID, From: f.addressOf(userID), To: to}
+	c := store.AlertEmailChange{UserID: userID, From: f.addressOf(userID), To: to, SignIn: signin}
 
 	if f.profile.alertTo == nil {
 		f.profile.alertTo = map[uint64]string{}

@@ -273,13 +273,14 @@ func TestAdminShowsCapabilitiesAndWaitlist(t *testing.T) {
 	mustHave(t, "admin config", page.body,
 		"mail: off", "sign-in: on", "payments: off",
 		`<td data-l="Feature"><a href="/admin/waitlist?feature=plan_pro">Pro plan</a></td><td class="n" data-l="Signed up">31</td><td class="n" data-l="Waiting">29</td>`,
-		`<td data-l="Feature"><a href="/admin/waitlist?feature=signin">Sign-in</a></td><td class="n" data-l="Signed up">12</td><td class="n" data-l="Waiting">0</td>`,
 		"2 claimed, not sent")
+	// One that is open and has nobody waiting is no news.
+	mustLack(t, "admin config", page.body, "/admin/waitlist?feature=signin")
 
 	// Without the account numbers the section is left out, not drawn empty.
 	w.Launch = nil
 
-	mustLack(t, "admin without launch", do(t, w.admin, in{url: "/admin/config"}).body, "Capabilities", `id="waitlist"`)
+	mustLack(t, "admin without launch", do(t, w.admin, in{url: "/admin/config"}).body, "What is on", `id="waitlist"`)
 }
 
 // testCaps is the capability set the shared fixture runs with: everything

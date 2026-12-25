@@ -959,7 +959,7 @@ func TestSuggest(t *testing.T) {
 	}
 
 	for _, tc := range accepted {
-		mock.ExpectExec("INSERT INTO issue_reports").WithArgs(store.T(now), "website", tc.wantName, tc.wantLink, "", "", "", false).WillReturnResult(sqlmock.NewResult(1, 1))
+		mock.ExpectExec("INSERT INTO issue_reports").WithArgs(store.T(now), "website", tc.wantName, tc.wantLink, "", "", "", false, false).WillReturnResult(sqlmock.NewResult(1, 1))
 
 		res := post(tc.name, tc.link, nil)
 		if res.location != "/tools?suggested=1#suggest" {

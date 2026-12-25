@@ -1,17 +1,20 @@
 {{define "app_signin_sent"}}
-<div class="stack sm">
+<div class="auth-head">
 <h1>Check your inbox</h1>
-<p>If <b>{{.Email}}</b> can receive mail, a link and a code are on their way. Open the link, or type the code here.</p>
+<p>We sent a link and a code to <b>{{.Email}}</b>. {{if .Typed}}To keep your password, open the link in this browser or type the code here.{{else}}Open the link, or type the code here.{{end}}</p>
 </div>
+{{if .GitHub}}<p class="notice" id="github-first">There is an account with this address already, so show us that the email reaches you.{{if .Join}} GitHub is then linked to the account.{{end}}</p>{{end}}
 {{if .Error}}<p class="err notice notice-warn" id="code-error" role="alert">{{.Error}}</p>{{end}}
-<form method="post" action="/signin/code" class="stack">
-<input type="hidden" name="email" value="{{.Email}}">{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
-<div class="fld stack sm"><label for="signin-code">Code from the email</label><input class="in" id="signin-code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABC-234" required{{if .Error}} aria-invalid="true" aria-describedby="code-error"{{end}}></div>
+<form method="post" action="/signin/code">
+<input type="hidden" name="email" value="{{.Email}}">{{if .Typed}}<input type="hidden" name="typed" value="1">{{end}}{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+<div class="fld"><label for="signin-code">Code from the email</label><input class="in code" id="signin-code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABC-234" required{{if .Error}} aria-invalid="true" aria-describedby="code-error"{{end}}></div>
 <button class="btn big full" type="submit">Sign in</button>
 </form>
-<p class="small">Both expire in 15 minutes. Nothing after a minute or two? Check the spam folder.</p>
-<form method="post" action="/signin">
-<input type="hidden" name="email" value="{{.Email}}">{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
-<button class="btn2 big full" type="submit" name="again" value="1">Send another email</button>
-</form>
+{{with .Inbox}}<a class="btn2 big full" href="{{.URL}}" rel="noopener noreferrer" target="_blank">Open {{.Name}}</a>{{end}}
+<div class="auth-more"><p>Use one of the two, within 15 minutes. Nothing after a minute or two? Check the spam folder{{if .Typed}}, or <a href="{{.Again}}">send another email</a>{{end}}.</p></div>
+{{if .Join}}<a class="btn3 full" href="/auth/github{{if .Next}}?next={{.Next}}{{end}}">Continue with GitHub again for another email</a>{{else if not .Typed}}<form method="post" action="/signin">
+<input type="hidden" name="email" value="{{.Email}}">{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}{{if .Forgot}}<input type="hidden" name="forgot" value="1">{{end}}
+<button class="btn3 full" type="submit" name="again" value="1">Send another email</button>
+</form>{{end}}
+{{if .Issues}}<p class="legal">Can’t get in? <a href="/contact?about=signin">Talk to us</a>.</p>{{end}}
 {{end}}

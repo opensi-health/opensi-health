@@ -159,7 +159,7 @@ func TestOwnCheckNameIsText(t *testing.T) {
 // team has it.
 func TestOwnCheckAlertCarriesNoProLine(t *testing.T) {
 	r := newRig(t)
-	r.d.o.Upgrade = UpgradeLine("https://health.example/", "$19")
+	r.d.o.Upgrade = func() string { return UpgradeLine("https://health.example/", "$19") }
 
 	r.team(1, "pro")
 	r.channel(t, 1, account.ChannelEmail, "ada@example.com", "")
@@ -168,5 +168,11 @@ func TestOwnCheckAlertCarriesNoProLine(t *testing.T) {
 
 	if r.mail.count() != 1 || strings.Contains(r.mail.sent[0].Text, "OpenSI Pro") {
 		t.Fatalf("%d emails; text:\n%s", r.mail.count(), r.mail.sent[0].Text)
+	}
+}
+
+func TestTheUpgradeLineCanNameNoPrice(t *testing.T) {
+	if line := UpgradeLine("https://health.example/", ""); strings.Contains(line, "from") || !strings.HasSuffix(line, ": https://health.example/pricing") {
+		t.Errorf("%q", line)
 	}
 }

@@ -62,10 +62,6 @@
 <span class="end{{if $said}} said{{end}}">{{if .I.Recovering}}<span class="pill plain">Recovering</span>{{else if and .I.Open .I.Detail.LongRunning}}<span class="pill plain">Long-running</span>{{else if .I.Open}}<span class="pill {{sk .I.Current}}">{{if ne .I.Current .I.Severity}}{{glyph .I.Current}}{{end}}Ongoing</span>{{end}}
 <span class="num">{{if and .Service .D}}{{glyph .I.Severity}} {{end}}{{$l.When}}{{if $l.Label}} <span class="dur-src">{{$l.Label}}</span>{{end}}{{if ne $l.Severity $l.Title}} · {{$l.Severity}}{{end}}{{if not .I.Open}}<span class="sr"> · Resolved</span>{{end}}</span><span>{{$n}}{{if .Said}}{{with notPosted .I}} · {{.}}{{end}}{{end}}</span></span></a>{{end}}
 
-{{/* The wall: one light per service, grouped by category. . is []toolGroup with every tile. */}}
-{{define "wall"}}<div class="wall">{{range .}}<a href="{{.URL}}"><span><span>{{.Name}}&nbsp;<em>{{.Total}}</em></span>{{if .Bad}}<span class="bad">{{.Bad}} affected</span>{{end}}</span>
-<span class="cells" aria-hidden="true">{{range .Tiles}}<i class="{{sk .Status}}" data-tip="{{.Name}}{{if bad .Status}} · {{.Status.Label}}{{end}}"></i>{{end}}</span></a>{{end}}</div>{{end}}
-
 {{/* The search of the header: .ID, .Label. The 404 page's own is a .combo. */}}
 {{define "find"}}<form class="find" method="get" action="/tools" role="search">{{icon "search"}}<label class="sr" for="{{.ID}}">{{.Label}}</label><input id="{{.ID}}" name="q" type="search" maxlength="80" placeholder="{{.Label}}" autocomplete="off" data-find><kbd aria-hidden="true">/</kbd></form>{{end}}
 

@@ -42,12 +42,57 @@ func (h *Handlers) registerProfile(app *gofr.App) {
 func (h *Handlers) profileData(ctx *gofr.Context, s *Session, data map[string]any, note func(error)) {
 	data["Zones"] = zoneOptions(s.TimeZone)
 
+	has, at, err := h.Auth.HasPassword(ctx, s)
+	if note(err); has {
+		data["PasswordSince"] = at.In(s.location()).Format("2 Jan 2006")
+	}
+
+	data["WaysIn"] = h.waysIn(has)
+
+	links, err := h.Auth.GitHubLinks(ctx, s)
+	note(err)
+
+	data["GitHubLinks"] = links
+
+	if h.Auth.PasskeysOn() {
+		keys, err := h.Auth.Passkeys(ctx, s)
+		note(err)
+
+		data["PasskeysOn"], data["Passkeys"] = true, len(keys)
+	}
+
 	p, err := h.Profiles.Get(ctx, s.UserID)
 	note(err)
 
 	if err == nil && p.Pending != "" {
 		data["Pending"], data["PendingUntil"] = p.Pending, s.When(p.PendingUntil)
 	}
+}
+
+// waysIn names the ways to sign in to this account: "Password, email link or
+// Google".
+func (h *Handlers) waysIn(password bool) string {
+	var ways []string
+
+	for _, w := range []struct {
+		on   bool
+		name string
+	}{{password, "password"}, {h.caps.Mail, "email link"}, {h.caps.Google, "Google"}, {h.caps.GitHub, "GitHub"}} {
+		if w.on {
+			ways = append(ways, w.name)
+		}
+	}
+
+	if len(ways) == 0 {
+		return ""
+	}
+
+	out := ways[0]
+	if n := len(ways) - 1; n > 0 {
+		out = strings.Join(ways[:n], ", ") + " or " + ways[n]
+	}
+
+	return strings.ToUpper(out[:1]) + out[1:]
 }
 
 // TimeZoneSet is POST /app/settings/time-zone.

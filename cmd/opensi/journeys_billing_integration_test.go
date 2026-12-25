@@ -146,7 +146,13 @@ func TestJourneyASubscription(t *testing.T) {
 		t.Fatalf("Upgrade to Pro leads to %s", b.url)
 	}
 
-	asked := only(t, "Dodo", j.outside.host("live.dodopayments.com").all())
+	// Dodo is asked for the price first, and then for the checkout.
+	calls := j.outside.host("live.dodopayments.com").all()
+	if len(calls) != 2 || calls[0].Path != "/checkouts/preview" {
+		t.Fatalf("Dodo got %+v, want the price and the checkout", calls)
+	}
+
+	asked := calls[1]
 	if asked.Path != "/checkouts" || !strings.Contains(asked.Body, fmt.Sprintf(`"team_id":"%d"`, team)) || !strings.Contains(asked.Body, dodoMonthly) {
 		t.Errorf("the checkout asked for is %s %s", asked.Path, asked.Body)
 	}

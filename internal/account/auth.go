@@ -111,9 +111,31 @@ type AuthRepo interface {
 	CreateMagicLink(ctx context.Context, tokenHash, email string, now, expires time.Time) error
 	MagicLinkUsable(ctx context.Context, tokenHash string, now time.Time) (bool, error)
 	ConsumeMagicLink(ctx context.Context, tokenHash string, now time.Time) (string, bool, error)
+
+	PasswordOf(ctx context.Context, userID uint64) (hash string, setAt time.Time, ok bool, err error)
+	PasswordIs(ctx context.Context, userID uint64, hash string) (bool, error)
+	SetPassword(ctx context.Context, userID uint64, was, hash, keep, fresh string, now time.Time) (bool, error)
+	RehashPassword(ctx context.Context, userID uint64, was, hash string) (bool, error)
+	SavePendingPassword(ctx context.Context, id, email, hash string, expires time.Time) error
+	TakePendingPassword(ctx context.Context, id, email string, now time.Time) (string, bool, error)
+
+	Passkeys(ctx context.Context, userID uint64) ([]store.Passkey, error)
+	PasskeyByID(ctx context.Context, id string) (store.Passkey, bool, error)
+	AddPasskey(ctx context.Context, k store.Passkey, session string, most int) (bool, error)
+	UsePasskey(ctx context.Context, id, was, record string, now time.Time) (bool, error)
+	DeletePasskey(ctx context.Context, userID uint64, id string) (bool, error)
+
+	EmailByGitHub(ctx context.Context, githubID uint64) (email string, ok bool, err error)
+	LinkGitHub(ctx context.Context, githubID uint64, email string, now time.Time) error
+	GitHubLinks(ctx context.Context, userID uint64) ([]store.GitHubLink, error)
+	UnlinkGitHub(ctx context.Context, userID, githubID uint64, now time.Time) (bool, error)
+	GitHubRemoved(ctx context.Context, githubID uint64, email string) (bool, error)
+
+	DeleteOtherSessions(ctx context.Context, userID uint64, keep string) error
 }
 
-// Auth is magic-link and Google sign-in, and the sessions they create.
+// Auth is sign-in by password, by email and with Google, and the sessions
+// they create.
 type Auth struct {
 	repo    AuthRepo
 	mail    Mailer
@@ -125,6 +147,9 @@ type Auth struct {
 	// signedUp is told when a sign-in creates the account, with how the
 	// person signed in. It is set by NewHandlers; nil tells no one.
 	signedUp func(ctx context.Context, userID uint64, method string)
+	// arrived is told the address of each sign-in that proved it, before the
+	// session opens. It is set by NewHandlers; nil tells no one.
+	arrived func(ctx context.Context, email string)
 
 	// homeMu makes the creation of a personal team one at a time, so two
 	// requests of one person cannot both find no team and both create one.
@@ -142,6 +167,16 @@ type Auth struct {
 	// takeMail spends one of the site's emails of the day on a sign-in; nil
 	// knows no limit.
 	takeMail TakeMail
+	// takeNotice does so for the email that a way to sign in was changed,
+	// which has more of the day; nil uses takeMail.
+	takeNotice TakeMail
+
+	// pw is what a password sign-in needs beside the storage (passwords.go).
+	pw passwordAuth
+	// pk is what a passkey needs (passkeys.go).
+	pk passkeyAuth
+	// gh is signing in with GitHub (github.go); empty while it is off.
+	gh githubAuth
 
 	googleID     string
 	googleSecret string
@@ -177,6 +212,8 @@ func NewAuth(repo AuthRepo, mail Mailer, baseURL, googleID, googleSecret string,
 	a.dayLimit.SetClock(now)
 	a.pairLimit.SetClock(now)
 	a.networkDay.SetClock(now)
+	a.pw = newPasswordAuth(now)
+	a.pk = newPasskeyAuth(a.baseURL, now)
 
 	return a
 }
@@ -269,6 +306,9 @@ func countAll(counters ...counted) (refund func(), ok bool) {
 	return func() { back(len(counters)) }, true
 }
 
+// SetTakeNotice sets what counts the email that a way to sign in was changed.
+func (a *Auth) SetTakeNotice(f TakeMail) { a.takeNotice = f }
+
 // ErrBadCode is a code that signs nobody in.
 var ErrBadCode = httpx.BadRequest("That code is not right, or it has expired. Check it, or ask for another email.")
 
@@ -302,12 +342,47 @@ func codeHash(half, code string) string { return HashToken("code|" + half + "|" 
 // RequestSignIn emails a sign-in link and a code. half is for a cookie of the
 // browser that asked: the code signs in only together with it.
 func (a *Auth) RequestSignIn(ctx context.Context, rawEmail, ip, next string) (half string, err error) {
+	return a.request(ctx, rawEmail, ip, next, "")
+}
+
+// request is RequestSignIn. A password that is given waits, hashed, for the
+// address to be proved in this browser. The work, the time and the answer are
+// the same whether or not the address has an account.
+func (a *Auth) request(ctx context.Context, rawEmail, ip, next, password string) (half string, err error) {
 	email, ok := NormalizeEmail(rawEmail)
 	if !ok {
 		return "", ErrBadEmail
 	}
 
-	if !a.ipLimit.Allow(httpx.Network(ip)) || !a.emailLimit.Allow(email) {
+	// The network's share of the hashes, asked first: a try it refuses is not
+	// counted for the connection.
+	if password != "" && !a.ipLimit.Full(httpx.Network(ip)) {
+		if err := a.pw.hasher.fromSite(ip); err != nil {
+			return "", err
+		}
+	}
+
+	if !a.ipLimit.Allow(httpx.Network(ip)) {
+		return "", ErrTooMany
+	}
+
+	// Before the emails of the address are counted: a busy server sends none.
+	hash := ""
+	if password != "" {
+		out, err := a.pw.hasher.admit()
+		if err != nil {
+			return "", err
+		}
+
+		hash, err = a.pw.hasher.hash(ctx, password)
+		out()
+
+		if err != nil {
+			return "", err
+		}
+	}
+
+	if !a.emailLimit.Allow(email) {
 		return "", ErrTooMany
 	}
 
@@ -336,6 +411,12 @@ func (a *Auth) RequestSignIn(ctx context.Context, rawEmail, ip, next string) (ha
 	token, half, code := httpx.Token(32), httpx.Token(32), newCode()
 	now := a.now()
 
+	if hash != "" {
+		if err := a.repo.SavePendingPassword(ctx, pendingID(half), email, hash, now.Add(MagicLinkTTL)); err != nil {
+			return "", err
+		}
+	}
+
 	for _, hash := range []string{HashToken(token), codeHash(half, code)} {
 		if err := a.repo.CreateMagicLink(ctx, hash, email, now, now.Add(MagicLinkTTL)); err != nil {
 			return "", err
@@ -345,6 +426,11 @@ func (a *Auth) RequestSignIn(ctx context.Context, rawEmail, ip, next string) (ha
 	link := a.baseURL + "/auth/magic?token=" + token
 	if next = SafeNext(next); next != "" {
 		link += "&next=" + url.QueryEscape(next)
+	}
+
+	// Opened in another browser, the page can say where the password waits.
+	if hash != "" {
+		link += "&pw=1"
 	}
 
 	return half, a.mail.Send(ctx, signInMail(email, link, code[:3]+"-"+code[3:]))
@@ -377,7 +463,7 @@ func (a *Auth) FinishCode(ctx context.Context, half, typed, ip string) (string, 
 		return "", ErrBadCode
 	}
 
-	return a.signIn(ctx, email, "", "")
+	return a.signInProved(ctx, email, half)
 }
 
 // CheckMagicLink answers ErrLinkInvalid for a link that is unknown, used or
@@ -402,6 +488,12 @@ func (a *Auth) CheckMagicLink(ctx context.Context, token string) error {
 
 // FinishMagicLink exchanges a link token for a session cookie value.
 func (a *Auth) FinishMagicLink(ctx context.Context, token string) (string, error) {
+	return a.FinishMagicLinkIn(ctx, token, "")
+}
+
+// FinishMagicLinkIn is FinishMagicLink in a browser that holds half: a
+// password typed there to open the account becomes the account's.
+func (a *Auth) FinishMagicLinkIn(ctx context.Context, token, half string) (string, error) {
 	if token == "" {
 		return "", ErrLinkInvalid
 	}
@@ -415,7 +507,7 @@ func (a *Auth) FinishMagicLink(ctx context.Context, token string) (string, error
 		return "", ErrLinkInvalid
 	}
 
-	return a.signIn(ctx, email, "", "")
+	return a.signInProved(ctx, email, half)
 }
 
 // signIn finds or creates the user, makes sure they have a team, and opens a
@@ -428,6 +520,11 @@ func (a *Auth) signIn(ctx context.Context, email, name, googleSub string) (strin
 		return "", err
 	}
 
+	return a.open(ctx, u, now)
+}
+
+// open makes a new session for a person who has shown who they are.
+func (a *Auth) open(ctx context.Context, u store.User, now time.Time) (string, error) {
 	teamID, err := a.home(ctx, u, now)
 	if err != nil {
 		return "", err
@@ -437,6 +534,11 @@ func (a *Auth) signIn(ctx context.Context, email, name, googleSub string) (strin
 		return "", err
 	}
 
+	// The sign-in proves the address, and what waits for it can start.
+	if a.arrived != nil {
+		a.arrived(ctx, u.Email)
+	}
+
 	token := httpx.Token(32)
 
 	if err := a.repo.CreateSession(ctx, HashToken(token), u.ID, teamID, httpx.Token(32), now, now.Add(SessionTTL)); err != nil {
@@ -444,6 +546,22 @@ func (a *Auth) signIn(ctx context.Context, email, name, googleSub string) (strin
 	}
 
 	return token, nil
+}
+
+// onlyHere marks a sign-in to an account that was found already: deleted in
+// the same moment, it is not made again.
+type onlyHere struct{}
+
+// onlyNew marks a sign-in that must open the account: one that is there
+// already is errThere.
+type onlyNew struct{}
+
+var errThere = errors.New("there is an account with this address already")
+
+var errGone = httpx.BadRequest("That account was deleted.")
+
+func (a *Auth) signInHere(ctx context.Context, email string) (string, error) {
+	return a.signIn(context.WithValue(ctx, onlyHere{}, true), email, "", "")
 }
 
 func (a *Auth) findOrCreate(ctx context.Context, email, name, googleSub string, now time.Time) (store.User, error) {
@@ -459,6 +577,10 @@ func (a *Auth) findOrCreate(ctx context.Context, email, name, googleSub string, 
 	}
 
 	if ok {
+		if ctx.Value(onlyNew{}) != nil {
+			return u, errThere
+		}
+
 		if googleSub != "" && u.GoogleSub == "" {
 			err = a.repo.LinkGoogle(ctx, u.ID, googleSub, name)
 		}
@@ -466,10 +588,18 @@ func (a *Auth) findOrCreate(ctx context.Context, email, name, googleSub string, 
 		return u, err
 	}
 
+	if ctx.Value(onlyHere{}) != nil {
+		return u, errGone
+	}
+
 	id, err := a.repo.CreateUser(ctx, email, name, googleSub, now)
 	if err != nil {
 		// Two first sign-ins raced; the other one created the row.
 		if u, ok, lookupErr := a.repo.UserByEmail(ctx, email); lookupErr == nil && ok {
+			if ctx.Value(onlyNew{}) != nil {
+				return u, errThere
+			}
+
 			return u, nil
 		}
 
@@ -480,6 +610,8 @@ func (a *Auth) findOrCreate(ctx context.Context, email, name, googleSub string, 
 		method := "magic_link"
 		if googleSub != "" {
 			method = "google"
+		} else if way, ok := ctx.Value(wayIn{}).(string); ok {
+			method = way
 		}
 
 		a.signedUp(ctx, id, method)

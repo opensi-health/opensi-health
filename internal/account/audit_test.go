@@ -52,7 +52,7 @@ func newAuditRig(t *testing.T, retentionDays int) *auditRig {
 	r.a = NewAudit(r.audit, retentionDays, r.clk.now, r.log)
 
 	// What NewHandlers does with Deps.Audit.
-	r.h.d.Audit, r.h.Auth.audit, r.h.Billing.audit, r.h.Profiles.audit = r.a, r.a, r.a, r.a
+	r.h.d.Audit, r.h.Auth.audit, r.h.Billing.audit, r.h.Profiles.audit, r.h.FreePros.audit = r.a, r.a, r.a, r.a, r.a
 	r.h.d.Alerts = scopedAlerts{fakeAlerts: r.alerts}
 	r.h.d.Renderer = errorPage{newRenderer(t)}
 
@@ -546,9 +546,11 @@ func TestAuditLifecycle(t *testing.T) {
 	// Every action the package defines was driven, except those that are
 	// wired in main (a config reload, a hidden cause) and those of the page
 	// for owners, which TestGivingUpAClaimAsksFirstAndDeletesIt and
-	// TestI161ACorrectionIsAnsweredByAPerson cover.
-	elsewhere := []string{ActConfigReload, ActCauseHidden, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActSitesKept, ActSitesRemoved,
-		ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered}
+	// TestI161ACorrectionIsAnsweredByAPerson cover, and those of Pro given
+	// for free, which TestFreeProStepsAreInTheAuditLog drives, and those of
+	// offers, which TestOfferStepsAreInTheAuditLog does.
+	elsewhere := []string{ActConfigReload, ActCauseHidden, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActIssuesAnswer, ActSitesKept, ActSitesRemoved, ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered,
+		ActFreeProGiven, ActFreeProMoved, ActFreeProEnded, ActFreeProMailed, ActOfferSaved, ActOfferOn, ActOfferStopped, ActOfferDeleted, ActOfferFloor}
 
 	seen := map[string]bool{}
 	for _, row := range got {
@@ -565,8 +567,9 @@ func TestAuditLifecycle(t *testing.T) {
 
 	for action := range wordings {
 		// TestServiceActionsAreAudited drives those of My services.
-		// TestConnectClaude drives those of an app.
-		if strings.HasPrefix(action, "service.") || strings.HasPrefix(action, "app.") {
+		// TestConnectClaude drives those of an app, TestAForgottenPassword
+		// the setting of a password.
+		if action == ActPasswordSet || strings.HasPrefix(action, "passkey.") || strings.HasPrefix(action, "github.") || strings.HasPrefix(action, "service.") || strings.HasPrefix(action, "app.") {
 			continue
 		}
 

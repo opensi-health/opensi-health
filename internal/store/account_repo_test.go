@@ -641,11 +641,13 @@ func TestSweepAuthDropsWhatExpired(t *testing.T) {
 	ctx := context.Background()
 	sessions := regexp.QuoteMeta(`DELETE FROM sessions WHERE expires_at <= ?`)
 	links := regexp.QuoteMeta(`DELETE FROM magic_links WHERE expires_at <= ?`)
+	pending := regexp.QuoteMeta(`DELETE FROM pending_passwords WHERE expires_at <= ?`)
 	alertLinks := regexp.QuoteMeta(`DELETE FROM alert_email_links WHERE expires_at <= ?`)
 
 	s, m := mock(t)
 	m.ExpectExec(sessions).WithArgs(atSQL).WillReturnResult(sqlmock.NewResult(0, 4))
 	m.ExpectExec(links).WithArgs(atSQL).WillReturnResult(sqlmock.NewResult(0, 9))
+	m.ExpectExec(pending).WithArgs(atSQL).WillReturnResult(sqlmock.NewResult(0, 2))
 	m.ExpectExec(alertLinks).WithArgs(atSQL).WillReturnResult(sqlmock.NewResult(0, 1))
 
 	if err := s.SweepAuth(ctx, at); err != nil {
@@ -670,6 +672,7 @@ func TestSweepAuthDropsWhatExpired(t *testing.T) {
 	s, m = mock(t)
 	m.ExpectExec(sessions).WillReturnResult(sqlmock.NewResult(0, 0))
 	m.ExpectExec(links).WillReturnResult(sqlmock.NewResult(0, 0))
+	m.ExpectExec(pending).WillReturnResult(sqlmock.NewResult(0, 0))
 	m.ExpectExec(alertLinks).WillReturnError(errDown)
 
 	if err := s.SweepAuth(ctx, at); !errors.Is(err, errDown) {

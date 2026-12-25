@@ -36,8 +36,52 @@ func (e *Engine) matcher(c *catalog.Catalog) *cause.Matcher {
 	}
 
 	e.causes, e.causesOf = cause.New(names), c
+	e.heard, e.heardLast = nil, nil // what other names said
 
 	return e.causes
+}
+
+// heardKey is a text of a status page, and whose page it is.
+type heardKey struct{ self, text string }
+
+// heard is what the cause rule says of one text.
+type heard struct {
+	found    cause.Match
+	mentions []cause.Match
+	denials  []string // of each mention, "" for none
+	back     string
+}
+
+// hear reads a text by the cause rule. A page's words are the same from one
+// minute to the next, and an incident's are read for as long as the page
+// lists it, so a text that the last step read is not read again. e.mu held.
+func (e *Engine) hear(m *cause.Matcher, text, self string) heard {
+	k := heardKey{self: self, text: text}
+
+	h, ok := e.heard[k]
+	if !ok {
+		h, ok = e.heardLast[k]
+	}
+
+	if !ok {
+		h = heard{found: m.Find(text, self), mentions: m.Mentions(text, self)}
+
+		for _, x := range h.mentions {
+			h.denials = append(h.denials, m.Denies(text, x.Slug))
+		}
+
+		if h.found.Slug == "" {
+			h.back = cause.TakesBack(text)
+		}
+	}
+
+	if e.heard == nil {
+		e.heard = map[heardKey]heard{}
+	}
+
+	e.heard[k] = h
+
+	return h
 }
 
 // remarks is what a page's words about one incident say of other providers:
@@ -62,23 +106,22 @@ func (e *Engine) remarks(c *catalog.Catalog, s *catalog.Service, title string, s
 			out = append(out, incident.Remark{Kind: kind, Upstream: slug, Name: c.NameOf(slug), Sentence: cause.Cut(sentence), URL: link, At: t.At})
 		}
 
-		found := m.Find(t.Text, s.Slug)
-		mentions := m.Mentions(t.Text, s.Slug)
+		h := e.hear(m, t.Text, s.Slug)
 
-		for _, x := range mentions {
-			if denial := m.Denies(t.Text, x.Slug); denial != "" {
-				add(incident.RemarkDenial, x.Slug, denial)
+		for i, x := range h.mentions {
+			if h.denials[i] != "" {
+				add(incident.RemarkDenial, x.Slug, h.denials[i])
 			}
 		}
 
-		if found.Slug != "" {
-			add(incident.RemarkCause, found.Slug, found.Sentence)
-		} else if back := cause.TakesBack(t.Text); back != "" {
-			add(incident.RemarkTakenBack, "", back)
+		if h.found.Slug != "" {
+			add(incident.RemarkCause, h.found.Slug, h.found.Sentence)
+		} else if h.back != "" {
+			add(incident.RemarkTakenBack, "", h.back)
 		}
 
-		for _, x := range mentions {
-			if x.Slug != found.Slug {
+		for _, x := range h.mentions {
+			if x.Slug != h.found.Slug {
 				add(incident.RemarkMention, x.Slug, x.Sentence)
 			}
 		}

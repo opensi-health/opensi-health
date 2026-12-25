@@ -175,7 +175,7 @@ func TestI115AWeekWithNoMailSaysWhy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := html(t, out); !strings.Contains(got, "5 Oct 2026, 09:00:00 UTC. Sent 0: nobody has turned it on.") {
+	if got := html(t, out); !strings.Contains(got, "Monday 5 Oct, 09:00 UTC. Sent 0: nobody has turned it on.") {
 		t.Errorf("the page does not say why the last slot sent nothing")
 	}
 

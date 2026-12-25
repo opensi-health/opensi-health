@@ -6,12 +6,12 @@
 {{if .Lists}}
 <section class="pane wls" id="lists" aria-label="Waiting lists">
 <div class="wl-head" aria-hidden="true"><span>Feature</span><span class="n">Waiting</span><span class="n">Not emailed yet</span><span></span></div>
-{{range .Lists}}<details class="wl" id="wl-{{.Key}}"{{if eq .Key $.Feature}} open{{end}}>
+{{range .Lists}}{{$pro := .Pro}}{{$svc := .Services}}<details class="wl" id="wl-{{.Key}}"{{if eq .Key $.Feature}} open{{end}}>
 <summary><span class="nm"><b>{{.Name}}</b><span class="pill pill-nodata">{{dot "nodata"}}Coming soon</span></span><span class="n" data-l="Waiting">{{.Total}}</span><span class="n" data-l="Not emailed yet">{{.Waiting}}</span><span class="chev">{{icon "chevron"}}</span></summary>
 <div class="wl-b">
-<div class="acts"><a class="bt bt-s" href="/admin/waitlist/export?feature={{.Key}}" download="waitlist-{{.Key}}.csv">Export CSV</a>{{if .Mailto}}<a class="bt bt-p" href="{{.Mailto}}">Email them</a>{{else if .Waiting}}<span class="help">Too many for one email link: use the export.</span>{{end}}</div>
-<div class="tw"><table class="t st"><thead><tr><th scope="col">Address</th><th scope="col">Joined (UTC)</th><th scope="col">Service</th><th scope="col">From page</th><th scope="col" class="n">Times asked</th><th scope="col">Emailed</th></tr></thead><tbody>
-{{range .Rows}}<tr><td data-l="Address" class="mono">{{.Email}}</td><td data-l="Joined" class="sub">{{.Joined}}</td><td data-l="Service" class="mono">{{or .Service "—"}}</td><td data-l="From page" class="mono">{{.Source}}</td><td data-l="Times asked" class="n">{{.Asks}}</td><td data-l="Emailed" class="sub">{{if .Notified}}{{.Notified}}{{else}}Not yet{{end}}</td></tr>{{end}}
+<div class="acts"><a class="bt bt-s" href="/admin/waitlist/export?feature={{.Key}}" download="waitlist-{{.Key}}.csv">Export CSV</a>{{if .Mailto}}<a class="bt bt-p" href="{{.Mailto}}">Email them</a>{{else if and .Waiting .AllFree}}<span class="help">Everyone not emailed yet has Pro for free.</span>{{else if .Waiting}}<span class="help">Too many for one email link: use the export.</span>{{end}}</div>
+<div class="tw"><table class="t st"><thead><tr><th scope="col">Address</th><th scope="col">Joined (UTC)</th>{{if $svc}}<th scope="col">Service</th>{{end}}<th scope="col">From page</th><th scope="col" class="n">Times asked</th><th scope="col">Emailed</th>{{if $pro}}<th scope="col" class="r">Free Pro</th>{{end}}</tr></thead><tbody>
+{{range .Rows}}<tr><td data-l="Address" class="mono">{{.Email}}</td><td data-l="Joined" class="sub">{{.Joined}}</td>{{if $svc}}<td data-l="Service" class="mono">{{or .Service "—"}}</td>{{end}}<td data-l="From page" class="mono">{{.Source}}</td><td data-l="Times asked" class="n">{{.Asks}}</td><td data-l="Emailed" class="sub">{{if .Notified}}{{.Notified}}{{else}}Not yet{{end}}</td>{{if $pro}}<td class="r" data-l="Free Pro">{{if .Free}}<a href="/admin/free-pro">Through {{.Free}}</a>{{else}}<a class="bt bt-s bt-sm" href="/admin/free-pro?do=give&amp;waitlist={{.ID}}" aria-label="Give Pro free to {{.Email}}">Give Pro free</a>{{end}}</td>{{end}}</tr>{{end}}
 </tbody></table></div>
 {{if .More}}<p class="help">The newest {{len .Rows}} are shown. The export has all {{.Total}}.</p>{{end}}
 </div>

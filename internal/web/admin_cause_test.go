@@ -64,9 +64,9 @@ func TestAdminListsNamedCausesAndLinksToReview(t *testing.T) {
 	page := do(t, w.admin, in{url: "/admin"})
 
 	mustHave(t, "/admin", page.body,
-		"Named causes", "This is due to an ongoing AWS outage.", `action="/admin/cause/`+strconv.FormatUint(id, 10)+`/hide"`, `name="csrf" value="tok"`,
-		"Links due for a check", old.Source, "2025-01-01",
-		"Named with no link", "Groq", "Supabase")
+		"Links between services", "2 causes named in 90 days", " without a link", "This is due to an ongoing AWS outage.", `action="/admin/cause/`+strconv.FormatUint(id, 10)+`/hide"`, `name="csrf" value="tok"`,
+		old.Source, "Checked 2025-01-01",
+		">No link<", "Groq", "Supabase")
 
 	if s := leaks(page.body); s != "" {
 		t.Errorf("the admin page shows %q", s)
@@ -120,7 +120,7 @@ func TestI76HidingACauseIsForAdminsNeedsTheTokenAndIsSaved(t *testing.T) {
 		t.Fatalf("hidden %v, audited %v before an admin asked", hidden(), audited)
 	}
 
-	if res := post(raw, "tok"); res.location != "/admin#causes" {
+	if res := post(raw, "tok"); res.location != "/admin?links=open#causes" {
 		t.Fatalf("hide: %d %q", res.code, res.location)
 	}
 

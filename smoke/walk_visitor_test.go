@@ -59,8 +59,10 @@ func walkVPages(t *testing.T) []walkVPage {
 	add(200, "/", "/status/"+s.slug, "/status/"+s.slug+"/"+s.model, "/is-"+s.slug+"-down", "/tools", "/tools/"+s.category,
 		"/incidents", "/incidents/"+s.incident, "/compare/"+s.slug+"-vs-"+s.other, "/reports/"+s.month,
 		"/is-chatgpt-down", "/weekly", "/tools?q=zzznothing", "/tools?suggested=1", "/contribute", "/contribute?sent=1",
-		"/report-an-issue", "/report-an-issue?about=website&name=Acme", "/report-an-issue?about=security",
+		"/contact", "/contact?about=custom", "/report-an-issue", "/report-an-issue?about=website&name=Acme", "/report-an-issue?about=security",
 		"/report?q=open", "/report?q=zzznothing", "/embed/"+s.slug, "/signin", "/signin?next=%2Fapp%2Falerts",
+		// The other ways in. The last two are where a form posts, opened.
+		"/signin/link", "/signin/forgot", "/signup", "/signin/password", "/signin/passkey",
 		"/waitlist?feature=plan_pro", "/waitlist?feature=plan_team", "/waitlist?feature=alerts&service="+s.slug, "/status/"+s.slug+"/owner",
 		// The hubs, the refund policy and the addresses people type for a
 		// part of the account: the sitemap need not list them.
@@ -126,7 +128,9 @@ func walkVRoutes(t *testing.T) (routes []string, families map[string]bool) {
 	// paths are read from below. sec.Path is the signed-in app's sections.
 	known := map[string]bool{
 		"h.Path": true, "k.Path": true, `k.Path+"/{slug}"`: true, "f.Pattern": true, `"/"+s`: true, "path": true,
-		"magicPath": true, "confirmPath": true, "alertEmailPath": true, "alertEmailConfirmPath": true, "alertStopPath": true, "sec.Path": true, `servicesPath+"/{id}"`: true, `AIPath+"/{app}"`: true, `resourceMeta+mcpPath`: true, "authorizePath": true, "consentPath": true, "startPath": true, "statePath": true, "tellPath": true, `"/"+w.IndexNowKey+".txt"`: true,
+		"magicPath": true, "confirmPath": true, "alertEmailPath": true, "alertEmailConfirmPath": true,
+		// The signed-in app's and the operator's pages, and GitHub's redirects.
+		"githubPath": true, "githubCallback": true, "githubManage": true, "freeProPath": true, "offersPath": true, "passkeysPath": true, `passkeysPath+"/new"`: true, "alertStopPath": true, "sec.Path": true, `servicesPath+"/{id}"`: true, `AIPath+"/{app}"`: true, `resourceMeta+mcpPath`: true, "authorizePath": true, "consentPath": true, "startPath": true, "statePath": true, "tellPath": true, `"/"+w.IndexNowKey+".txt"`: true,
 	}
 
 	for _, dir := range []string{"web", "account"} {
@@ -203,9 +207,12 @@ func TestWalkVisitorRoutes(t *testing.T) {
 	need(t)
 
 	// Not pages, the signed-in app and the operator's, and redirects.
-	skip := regexp.MustCompile(`^/(static|badge|og|rss|app|admin|auth/google|\.well-known|oauth)(/|$)|\.(xml|txt|csv|svg|png|ico)$|^/\{path`)
+	skip := regexp.MustCompile(`^/(static|badge|og|rss|app|admin|auth/google|auth/github|\.well-known|oauth)(/|$)|\.(xml|txt|csv|svg|png|ico)$|^/\{path`)
 	// Walked by a task, or a redirect the walk lands on.
-	other := map[string]bool{"/reports": true, "/report": true, "/newsletter/confirm": true, "/newsletter/unsubscribe": true,
+	other := map[string]bool{
+		// Not a page: the challenge passkey.js asks for.
+		"/signin/passkey/ask": true,
+		"/reports":            true, "/report": true, "/newsletter/confirm": true, "/newsletter/unsubscribe": true,
 		// Only where SITES_PRIVATE is on, which it is not here.
 		"/watch": true, "/watch/state": true,
 		// Only where SITES_PUBLIC is on, which it is not here.

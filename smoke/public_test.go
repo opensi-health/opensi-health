@@ -146,7 +146,7 @@ func TestPublicPagesLoad(t *testing.T) {
 
 		// Sign-in stands on its own, centered, with the logo as its way home.
 		if pg.path == "/signin" {
-			if p.has("header") || p.has("footer") || !p.has(`.auth main a.brand[href="/"]`) {
+			if p.has("header") || p.has("footer") || !p.has(`.auth > a.brand[href="/"]`) {
 				failf(t, "/signin: want its own layout, with the logo and no site header or footer")
 			}
 		} else if !p.has(`header a[href="/"]`) || !p.has(`footer nav[aria-label^="Footer"]`) {

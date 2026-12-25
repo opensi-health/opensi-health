@@ -281,3 +281,30 @@ func TestOwnServicesLeaveStatusAlertsAShareOnADayOfSignIns(t *testing.T) {
 		t.Errorf("%d emails about own services of the %d the day has", r.mail.count(), ProviderDay-60)
 	}
 }
+
+// Copies of what visitors wrote come out of the same mail as everything else,
+// and leave the last emails of the day to the alerts of paying teams.
+func TestN5CopiesOfMessagesLeaveTheReserve(t *testing.T) {
+	r := newRig(t)
+	r.repo.emailsToday = DailyEmailCap - PaidReserve - 1
+	ctx := context.Background()
+
+	back, ok := r.d.TakeLetter(ctx)
+	if !ok {
+		t.Fatal("an email that is left was refused")
+	}
+
+	if _, ok := r.d.TakeLetter(ctx); ok {
+		t.Error("a copy took an email of the reserve")
+	}
+
+	back()
+
+	if _, ok := r.d.TakeLetter(ctx); !ok {
+		t.Error("an email given back is not there")
+	}
+
+	if !r.d.takeEmail(ctx, forPaid) {
+		t.Error("an alert to a paying team was refused")
+	}
+}

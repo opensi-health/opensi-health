@@ -451,14 +451,26 @@ func (s *Store) DeleteSession(ctx context.Context, id string) error {
 	return err
 }
 
-// SweepAuth is system: it drops expired sessions, magic links and links that
-// were to confirm an alert address.
+// DeleteOtherSessions signs a person out everywhere but in the session with
+// this id.
+func (s *Store) DeleteOtherSessions(ctx context.Context, userID uint64, keep string) error {
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND id <> ?`, userID, keep)
+
+	return err
+}
+
+// SweepAuth is system: it drops expired sessions, magic links, links that
+// were to confirm an alert address and passwords nobody proved an address for.
 func (s *Store) SweepAuth(ctx context.Context, now time.Time) error {
 	if _, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, T(now)); err != nil {
 		return err
 	}
 
 	if _, err := s.DB.ExecContext(ctx, `DELETE FROM magic_links WHERE expires_at <= ?`, T(now)); err != nil {
+		return err
+	}
+
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM pending_passwords WHERE expires_at <= ?`, T(now)); err != nil {
 		return err
 	}
 

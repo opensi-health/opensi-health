@@ -5,6 +5,7 @@
 <h1>Pricing</h1>
 <p class="lead">Live status for every Super Intelligence service we track is free for everyone.{{if not .D.PaidSoon}} Pro covers every service we track and sends each email alert as it happens.{{end}}</p>
 </div>
+{{if .D.OfferGone}}<p id="offer-gone" class="fine" role="status">This link has no offer now. These are the prices for everybody.</p>{{end}}
 {{if .D.PaidSoon}}<div class="plans">
 {{template "look-plans" .D.Plans}}
 <div id="paid-soon" class="plan card">
@@ -23,6 +24,10 @@
 <div class="stack sm"><h2>{{.Name}}</h2><p>{{join .Features " · "}}</p></div>
 <a href="{{.Href}}" class="btn">{{.CTA}}</a>
 </section>
+{{else}}{{if .Issues}}<section id="custom" class="card pad between">
+<div class="stack sm"><h2>Need a custom setup?</h2><p>Your own services, many people, your own alerts or an invoice: say what you need, and a person answers by email.</p></div>
+<a href="/contact?about=custom" class="btn">Talk to us</a>
+</section>{{end}}
 {{end}}
 <section class="stack lg price-faq">
 <h2>Questions</h2>
@@ -42,6 +47,7 @@
 <h2>{{.Name}}</h2>
 {{if .Price}}<p class="price"{{if .YearPrice}} data-period="month"{{end}}>{{.Price}}<small>{{.Suffix}}</small></p>{{end}}
 {{if .YearPrice}}<p class="price" data-period="year">{{.YearPrice}}<small>{{.YearSuffix}}</small></p>{{end}}
+{{if .Offer}}<p class="fine"{{if .YearPrice}} data-period="month"{{end}}>{{.Offer}}</p>{{end}}{{if .YearOffer}}<p class="fine" data-period="year">{{.YearOffer}}</p>{{end}}
 {{with .Trial}}<p class="fine">{{.}}</p>{{end}}
 <ul>{{range .Features}}<li>{{icon "check"}}<span>{{.}}</span></li>{{end}}</ul>
 <a href="{{.Href}}"{{if .YearHref}} data-period="month"{{end}} class="{{$bt}} big">{{.CTA}}</a>

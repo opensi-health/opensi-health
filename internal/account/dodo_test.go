@@ -144,6 +144,19 @@ func TestDodoCheckout(t *testing.T) {
 	)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		// The price is asked for first, and is the standard one.
+		if req.URL.Path == "/checkouts/preview" {
+			raw, _ := io.ReadAll(req.Body)
+			cents := 900
+			if strings.Contains(string(raw), dodoConfig(DodoLive).DodoProductProYearly) {
+				cents = 7900
+			}
+
+			fmt.Fprintf(w, `{"currency":"USD","recurring_breakup":{"subtotal":%d,"discount":0}}`, cents)
+
+			return
+		}
+
 		hits++
 		auth = req.Header.Get("Authorization")
 		body = nil
@@ -572,7 +585,7 @@ func TestI68NoSecondCheckoutWhileASubscriptionCanComeBack(t *testing.T) {
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		asked++
-		_, _ = io.WriteString(w, `{"checkout_url":"https://checkout.dodopayments.com/session/1"}`)
+		_, _ = io.WriteString(w, `{"checkout_url":"https://checkout.dodopayments.com/session/1","currency":"USD","recurring_breakup":{"subtotal":900,"discount":0}}`)
 	}))
 	defer srv.Close()
 

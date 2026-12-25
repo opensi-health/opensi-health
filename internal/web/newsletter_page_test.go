@@ -22,8 +22,8 @@ func TestI113TheWeeklyEmailLinkPageLoadsNoAnalytics(t *testing.T) {
 
 	analytics := regexp.MustCompile(`data-posthog|pulse\.js|ahrefs|googletagmanager|gtag\.js|consent\.js|id="consent"`)
 
-	if signin := render("app_signin", map[string]any{"Title": "Sign in"}); !analytics.MatchString(signin) {
-		t.Fatal("the sign-in page loads no analytics, so this test proves nothing")
+	if watch := render("app_watch", map[string]any{"Title": "Watch", "Address": ""}); !analytics.MatchString(watch) {
+		t.Fatal("no page loads analytics, so this test proves nothing")
 	}
 
 	page := render("app_newsletter", map[string]any{
@@ -100,6 +100,10 @@ func TestNoStatisticsOnTheWayToAWatchedWebsite(t *testing.T) {
 		data map[string]any
 	}{
 		"the sign-in":         {"app_signin", map[string]any{"Title": "Sign in", "Next": next}},
+		"any sign-in":         {"app_signin", map[string]any{"Title": "Sign in"}},
+		"signing up":          {"app_signin", map[string]any{"Title": "Create your account", "Signup": true}},
+		"passkeys":            {"app_passkeys", map[string]any{"Title": "Passkeys", "Proved": true}},
+		"a password":          {"app_password", map[string]any{"Title": "Choose a password", "Proved": true}},
 		"a link opened":       {"app_signin", map[string]any{"Confirm": true, "Next": next}},
 		"check your inbox":    {"app_signin_sent", map[string]any{"Email": "ada@example.com", "Next": next}},
 		"what the check saw":  {"app_watch", map[string]any{"Title": "Watch x.dev", "Head": "x.dev answers", "Address": "https://x.dev", "Next": next}},

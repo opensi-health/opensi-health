@@ -104,3 +104,56 @@ func menuRows(t *testing.T, p *tab, who string, want ...string) {
 	p.run("theme", waitFor, command(emulation.SetEmulatedMedia, emulation.SetEmulatedMediaParams{}))
 	resize(p, 1280)
 }
+
+// TestTalkToUsIsOnTheScreen: signed out, "Talk to us" can be reached from the
+// menu at every width, and the top row that holds the menu stays one line with
+// its search box whole.
+func TestTalkToUsIsOnTheScreen(t *testing.T) {
+	p := open(t)
+
+	const seen = `[...document.querySelectorAll(%q)].some(e => { const b = e.getBoundingClientRect();
+		return e.checkVisibility() && b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; })`
+
+	for _, width := range []int64{1440, 1366, 1280, 1240, 1024, 390} {
+		where := fmt.Sprintf("Talk to us at %dpx", width)
+		top := "header.top"
+
+		if width < 760 {
+			top = "nav.bar"
+		}
+
+		resize(p, width)
+		p.goTo("/about")
+
+		link := top + ` a[href="/contact"]`
+		if !p.is(fmt.Sprintf(seen, link)) {
+			p.click(where, top+" details.more summary")
+		}
+
+		if !p.is(fmt.Sprintf(seen, link)) {
+			failf(t, "%s: not on the screen, in the row or under More", where)
+		}
+
+		p.shot(where)
+
+		if width < 1240 {
+			continue
+		}
+
+		// The row is at its longest with SITES_PUBLIC on: where it is off, the
+		// link it adds is put there as the server would.
+		p.str(`(document.querySelector('header.top nav > a[href="/add"]') || document.querySelector("header.top details.more")
+			.insertAdjacentHTML("beforebegin", '<a class="opt" href="/add">Add your app</a>'), "")`)
+
+		// One line, nothing pushed out of it, and the words of the search box whole.
+		if !p.is(`(row => [...row.children].every(c => c.offsetHeight <= row.offsetHeight && c.getBoundingClientRect().right <= row.getBoundingClientRect().right + .5)
+			&& [...row.querySelectorAll("nav > a, nav > details > summary")].filter(e => e.offsetHeight).every((e, _, all) => e.getBoundingClientRect().top === all[0].getBoundingClientRect().top))(document.querySelector("header.top > div"))`) {
+			failf(t, "%s: the top row wraps or runs over", where)
+		}
+
+		if short := p.num(`(i => { const s = getComputedStyle(i), c = document.createElement("canvas").getContext("2d"); c.font = s.font;
+			return i.getBoundingClientRect().width - 2 - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - c.measureText(i.placeholder).width; })(document.querySelector("header.top input"))`); short < 0 {
+			failf(t, "%s: the words of the search box are cut by %.0fpx", where, -short)
+		}
+	}
+}

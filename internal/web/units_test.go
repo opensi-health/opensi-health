@@ -440,13 +440,13 @@ func TestAdminShowsTheRunningInstance(t *testing.T) {
 
 	pages := map[string][]string{
 		"/admin": {
-			"Healthy", ">42<", "$1234", "pro 7", "team 2", "1 results",
+			"On time", ">42<", "$1234", "pro 7", "team 2", "1 results",
 			"Checks last minute", ">" + itoa(started) + "<",
 			// The burst started above is listed under its service.
-			"OpenAI probed faster",
+			"Checked more often for now", "<small>OpenAI. Each had",
 		},
 		"/admin/spend": {
-			"2026-10-04", "2026-10-03", "OpenAI", "#999", // a service that left the catalog keeps its spend row
+			"Today", "3 Oct", "OpenAI", "#999", // a service that left the catalog keeps its spend row
 			// Seven columns, a day with nothing spent among them.
 			"Spend by day", "<small>Today</small>", "<small>28 Sep</small>", `<i style="height:0%">`,
 		},

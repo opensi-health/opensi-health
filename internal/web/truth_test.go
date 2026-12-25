@@ -745,6 +745,23 @@ func TestPrivacyDescribesOnlyWhatThisInstanceOffers(t *testing.T) {
 
 	w.Visitor.OAuthCookie, w.Visitor.OAuthMinutes = "", 0
 
+	// GitHub's two other cookies are named with what they hold.
+	w.Visitor.GitHubCookie, w.Visitor.GitHubLinkCookie, w.Visitor.GitHubWaitCookie = "gh_state", "gh_link", "gh_wait"
+	w.Visitor.OAuthMinutes, w.Visitor.LinkMinutes = 10, 15
+
+	github := text(capsMail)
+	for _, want := range []string{
+		"Linking GitHub from your account sets a cookie, gh_link, for 10 minutes: a signed code",
+		"a cookie, gh_wait, keeps for 15 minutes the GitHub account number, the email address",
+	} {
+		if !strings.Contains(github, want) {
+			t.Errorf("with GitHub sign-in the page does not say %q", want)
+		}
+	}
+
+	w.Visitor.GitHubCookie, w.Visitor.GitHubLinkCookie, w.Visitor.GitHubWaitCookie = "", "", ""
+	w.Visitor.OAuthMinutes, w.Visitor.LinkMinutes = 0, 0
+
 	if without := text(capsMail); strings.Contains(without, "Google") || !strings.Contains(without, "Accounts: your email address.") {
 		t.Errorf("without Google sign-in the page names Google, or does not say what an account holds")
 	}

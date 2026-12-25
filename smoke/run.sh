@@ -6,6 +6,7 @@
 #   bash smoke/run.sh --analytics   analytics ON, pointed at 127.0.0.1; runs only TestAnalyticsOn
 #   bash smoke/run.sh --coming-soon   no MODE=dev, no mail, sign-in or payment setting; runs only TestComingSoon
 #   bash smoke/run.sh --sites   SITES_PRIVATE=on; runs the tests whose pages change with it
+#   bash smoke/run.sh --passkeys   the site at localhost, where browsers give passkeys; runs only TestHidden
 #
 # The default run leaves SITES_PRIVATE unset, as it is at release. --sites
 # turns it on: a team can have its own website watched, and the home page has
@@ -43,6 +44,8 @@ COMING_SOON=0
 if [ "$MODE" = "--coming-soon" ]; then COMING_SOON=1; MODE=test; fi
 SITES=0
 if [ "$MODE" = "--sites" ]; then SITES=1; MODE=test; fi
+PASSKEYS=0
+if [ "$MODE" = "--passkeys" ]; then PASSKEYS=1; MODE=test; fi
 
 say()  { printf '[smoke] %s\n' "$*"; }
 die()  { printf '[smoke] FAIL: %s\n' "$*" >&2; STATUS=1; exit 1; }
@@ -174,6 +177,7 @@ free_port() {
 HTTP_PORT="$(free_port)" || die "no free port"
 METRICS_PORT="$(free_port "$HTTP_PORT")" || die "no free port"
 BASE="http://127.0.0.1:$HTTP_PORT"
+[ "$PASSKEYS" = 1 ] && BASE="http://localhost:$HTTP_PORT"
 
 # The stand-in for PostHog: a made-up key, and a loopback port that only the
 # test listens on. Never a real host.
@@ -394,6 +398,11 @@ fi
 if [ "$SITES" = 1 ]; then
 	ONLY=(-run "^Test(OwnWebsite|UXFirstScreenHoldsTheAnswer|UXLiveRefreshKeepsTyping|UXHomeBoxOnlyWhereItWorks|HomeHeroIntroducesTheTerm|LiveEntryPointsAndOperatorViews|EveryLinkOnEveryPageResolves|NoPageShowsAIOrSIInTheBrowser)\$")
 	say "SITES_PRIVATE is on for this run: only the tests whose pages change with it"
+fi
+
+if [ "$PASSKEYS" = 1 ]; then
+	ONLY=(-run "^TestHidden\$")
+	say "the site is at localhost for this run: only the test of the passkey pages"
 fi
 
 say "running the browser tests"

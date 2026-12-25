@@ -678,6 +678,8 @@ type waitRowView struct {
 	ID                                                uint64
 	Email, Feature, Source, Service, Joined, Notified string
 	Asks                                              uint32
+	// Free is the last day of the Pro this address has for free, or "".
+	Free string
 }
 
 // WaitlistCounts is the waitlist per feature, for /admin.
@@ -707,6 +709,14 @@ type waitListView struct {
 	Rows []waitRowView
 	// More: the list is longer than the rows shown; the export has it all.
 	More bool
+	// Pro: the feature is part of Pro, which can be given for free here.
+	Pro bool
+	// Services: some address here waits for one service, so the list has a
+	// column for it.
+	Services bool
+	// AllFree: everybody not emailed yet has Pro for free, so there is
+	// nobody to write to.
+	AllFree bool
 	// Mailto writes to the addresses not emailed yet, in Bcc. Empty when
 	// there are none, or too many for a link.
 	Mailto string
@@ -764,6 +774,17 @@ func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
 		return h.page(ctx, pageWaitlistAdmin, s, data, err)
 	}
 
+	free := map[string]string{}
+
+	open, err := h.FreePros.repo.FreeProOpen(ctx)
+	if err != nil {
+		return h.page(ctx, pageWaitlistAdmin, s, data, err)
+	}
+
+	for _, f := range open {
+		free[f.Email] = shortDay(throughDay(f.EndsAt))
+	}
+
 	var lists []waitListView
 
 	for _, c := range counts {
@@ -777,16 +798,26 @@ func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
 		}
 
 		l := waitListView{waitCountView: c, More: more}
+		l.Pro = c.Key == FeaturePlanPro || c.Key == FeatureAPI || c.Key == FeatureProbes
 
 		var bcc []string
 
 		for _, r := range rows {
-			l.Rows = append(l.Rows, h.waitRow(r))
+			v := h.waitRow(r)
+			if l.Pro {
+				v.Free = free[r.Email]
+			}
 
-			if r.NotifiedAt.IsZero() {
+			l.Rows = append(l.Rows, v)
+			l.Services = l.Services || v.Service != ""
+
+			// Somebody who has Pro for free isn't told that it can be bought.
+			if r.NotifiedAt.IsZero() && (c.Key != FeaturePlanPro || v.Free == "") {
 				bcc = append(bcc, r.Email)
 			}
 		}
+
+		l.AllFree = len(bcc) == 0 && !more
 
 		// The link holds only the rows shown; a longer list is written to
 		// from the export.

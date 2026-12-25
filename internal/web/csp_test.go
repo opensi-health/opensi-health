@@ -517,7 +517,7 @@ func TestWithPostHogOnScriptsAreStillRestricted(t *testing.T) {
 
 	people := []who{{"", "", ""}, {cookieAda, "user_4201", "ada@example.com"}, {cookieBob, "user_4202", "bob@example.com"}}
 
-	for _, path := range []string{"/", "/status/openai", "/incidents", "/methodology", "/signin"} {
+	for _, path := range []string{"/", "/status/openai", "/incidents", "/methodology", "/watch"} {
 		var rest []string // each visitor's page without the analytics tag
 
 		for _, p := range people {
@@ -528,9 +528,9 @@ func TestWithPostHogOnScriptsAreStillRestricted(t *testing.T) {
 
 			var body string
 
-			if path == "/signin" {
+			if path == "/watch" {
 				body = do(t, func(ctx *gofr.Context) (any, error) {
-					return on.Page(ctx, "app_signin", map[string]any{"Title": "Sign in"})
+					return on.Page(ctx, "app_watch", map[string]any{"Title": "Watch", "Address": ""})
 				}, in{header: header}).body
 			} else {
 				h, params := route(on, path)

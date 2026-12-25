@@ -160,6 +160,10 @@ func (f *fakeRepo) WaitlistPending(_ context.Context, features []string, after u
 			continue
 		}
 
+		if r.Feature == FeaturePlanPro && slices.ContainsFunc(f.freeOpen(), func(p *store.FreePro) bool { return p.Email == r.Email }) {
+			continue
+		}
+
 		for _, want := range features {
 			if r.Feature == want {
 				out = append(out, *r)

@@ -517,9 +517,11 @@ func funcs() template.FuncMap {
 
 			return fmt.Sprintf("+%.1f", f)
 		},
-		"neg":     func(f float64) bool { return f < 0 },
-		"bad":     func(s status.Status) bool { return s.Bad() },
-		"nodata":  func(s status.Status) bool { return s == status.NoData },
+		"neg":    func(f float64) bool { return f < 0 },
+		"bad":    func(s status.Status) bool { return s.Bad() },
+		"nodata": func(s status.Status) bool { return s == status.NoData },
+		"cores":  coresOf, "memory": memoryOf, "took": took, "callsOf": callsOf,
+		"int":     func(n uint32) int { return int(n) },
 		"percent": func(f float64) string { return fmt.Sprintf("%.0f%%", f*100) },
 		// meter is a fraction as the width of a bar, 0 to 100.
 		"meter": func(f float64) string { return fmt.Sprintf("%.0f", math.Max(0, math.Min(1, f))*100) },
@@ -753,6 +755,8 @@ var icons = map[string]string{
 	"out":     `<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>`,
 	"mail":    `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>`,
 	"gauge":   `<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/>`,
+	"tag":     `<path d="M3.500 4.500v6.700l9.300 9.300 7.700-7.700-9.300-9.300H4.500a1 1 0 0 0-1 1zM8 8h.01"/>`,
+	"gift":    `<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5 0-4.5-.6-4.5-2.7C7.500 2.500 10.500 2.300 12 7c1.500-4.700 4.500-4.500 4.500-2.700C16.500 6.400 13.500 7 12 7z"/>`,
 	"coin":    `<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1.3 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>`,
 	"sliders": `<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>`,
 	"list":    `<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>`,

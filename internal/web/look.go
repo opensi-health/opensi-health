@@ -26,7 +26,7 @@ var lookPages = map[string]bool{
 	"incident": true, "report": true, "pricing": true, "docs_api": true, "error": true, "compare": true,
 	"alternatives": true, "fastest": true, "drift": true, "about": true, "privacy": true, "terms": true,
 	"refund": true, "methodology": true, "contribute": true, "ai": true, "ai_app": true, "usecase": true, "guide": true, "howto_index": true,
-	"hub": true, "app_waitlist": true, "app_signin": true, "app_signin_sent": true, "app_consent": true, "app_connected": true, "app_connect": true, "app_owner": true, "app_watch": true, "map": true, "impact": true, "report_issue": true,
+	"hub": true, "app_waitlist": true, "app_signin": true, "app_signin_sent": true, "app_password": true, "app_passkeys": true, "app_github": true, "app_consent": true, "app_connected": true, "app_connect": true, "app_owner": true, "app_watch": true, "map": true, "impact": true, "report_issue": true,
 	"add": true, "site": true, "site_owner": true, "bot": true,
 }
 

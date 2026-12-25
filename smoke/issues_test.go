@@ -44,3 +44,49 @@ func TestReportAnIssue(t *testing.T) {
 
 	p.clean("/report-an-issue", "HTTP 400")
 }
+
+// TestTalkToUs: from the pages where somebody may be stuck to a person, with
+// the choice and the page filled in.
+func TestTalkToUs(t *testing.T) {
+	p := open(t)
+	send := `#issue-form button[type="submit"]`
+	picked := `document.querySelector('input[name="about"]:checked')?.value + " " + (document.querySelector('input[name="page"]:checked')?.value || "")`
+
+	for _, from := range []struct{ page, link, want string }{
+		{"/pricing", `main a[href="/contact?about=custom"]`, "custom /pricing"},
+		{"/signin", `main a[href="/contact?about=signin"]`, "wrong /signin"},
+		{"/no-such-page", `main a[href="/contact?about=wrong"]`, "wrong /no-such-page"},
+		{"/about", `nav[aria-label^="Footer"] a[href="/contact"]`, "question /about"},
+	} {
+		p.goTo(from.page)
+		p.see(from.page+": Talk to us", p.clickThrough(from.page+": Talk to us", from.link), 200, "Talk to us")
+
+		if got := p.str(picked); got != from.want {
+			failf(t, "from %s the form says %q, want %q", from.page, got, from.want)
+		}
+	}
+
+	// The hint is that of the choice.
+	p.click("A custom setup", `.pick label:has([value="custom"])`)
+
+	if got := p.str(`[...document.querySelectorAll("[data-topic]")].filter(e => e.offsetHeight).map(e => e.dataset.topic).join(" ")`); got != "custom" {
+		failf(t, "/contact: the hints that show are %q, want the one for a custom setup", got)
+	}
+
+	p.fill("/contact", "#issue-text", unique("Forty people"))
+	p.fill("/contact", "#issue-email", "nobody@nowhere")
+
+	if st := p.clickThrough("/contact, a wrong address", send); st != 400 || p.str(picked) != "custom /about" {
+		failf(t, "/contact, a wrong address: HTTP %d, %q is picked", st, p.str(picked))
+	}
+
+	p.fill("/contact", "#issue-email", "ann@example.test")
+	p.see("/contact, sent", p.clickThrough("/contact, sent", send), 201, "Thank you, we have it")
+
+	if got := p.text("#sent"); !strings.Contains(got, "The answer comes by email to ann@example.test.") {
+		failf(t, "/contact, sent: %q", got)
+	}
+
+	p.shot("talk to us: sent")
+	p.clean("/contact", "HTTP 400", "HTTP 404")
+}

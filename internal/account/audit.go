@@ -30,6 +30,11 @@ const (
 	ActSignin        = "signin"
 	ActSigninRefused = "signin.refused"
 	ActSignout       = "signout"
+	ActPasswordSet   = "password.set"
+	ActPasskeyAdd    = "passkey.add"
+	ActPasskeyRemove = "passkey.remove"
+	ActGitHubAdd     = "github.add"
+	ActGitHubRemove  = "github.remove"
 	ActTeamSwitch    = "team.switch"
 	ActKeyCreate     = "apikey.create"
 	ActKeyRevoke     = "apikey.revoke"
@@ -74,6 +79,16 @@ const (
 	ActIssuesRemoved  = "admin.issues_remove"
 	ActSitesKept      = "admin.sites_keep"
 	ActSitesRemoved   = "admin.sites_remove"
+	ActFreeProGiven   = "admin.free_pro_give"
+	ActFreeProMoved   = "admin.free_pro_change"
+	ActFreeProEnded   = "admin.free_pro_end"
+	ActFreeProMailed  = "admin.free_pro_mail"
+	ActIssuesAnswer   = "admin.issues_answer"
+	ActOfferSaved     = "admin.offer_save"
+	ActOfferOn        = "admin.offer_on"
+	ActOfferStopped   = "admin.offer_stop"
+	ActOfferDeleted   = "admin.offer_delete"
+	ActOfferFloor     = "admin.offer_floor"
 )
 
 // Outcomes.
@@ -96,6 +111,9 @@ const (
 	ReasonLinkInvalid = "link_invalid"
 	ReasonCrossSite   = "cross_site"
 	ReasonGoogle      = "google"
+	ReasonPassword    = "password"
+	ReasonPasskey     = "passkey"
+	ReasonGitHub      = "github"
 )
 
 // Target types.
@@ -114,6 +132,8 @@ const (
 
 	targetOwned      = "listed_service"
 	targetCorrection = "correction"
+	targetFreePro    = "free_pro"
+	targetOffer      = "offer"
 )
 
 // Limits.
@@ -566,7 +586,7 @@ func (h *Handlers) auditSigninFailed(ctx context.Context, err, refusal error, re
 var routeWords = map[string]bool{
 	"app": true, "alerts": true, "channels": true, "keys": true, "probes": true, "team": true,
 	"invite": true, "switch": true, "delete": true, "revoke": true, "signout": true, "bulk": true, "undo": true, "history": true, "retry": true,
-	"settings": true, "time-zone": true, "alert-email": true, "again": true, "cancel": true, "reset": true,
+	"settings": true, "time-zone": true, "alert-email": true, "again": true, "cancel": true, "reset": true, "password": true, "mail": true,
 }
 
 // routeOf is a request path with everything but the route's own words
@@ -832,6 +852,11 @@ var wordings = map[string]wording{
 	ActSignin:        {"", "Signed in", "Tried to sign in"},
 	ActSigninRefused: {"", "", "A sign-in was refused"},
 	ActSignout:       {"", "Signed out", "Tried to sign out"},
+	ActPasswordSet:   {"", "Set a password. Every other browser was signed out", "Tried to set a password"},
+	ActPasskeyAdd:    {"Added a passkey, %s", "Added a passkey", "Tried to add a passkey"},
+	ActGitHubAdd:     {"", "Added GitHub as a way to sign in", "Tried to add GitHub as a way to sign in"},
+	ActGitHubRemove:  {"", "Removed GitHub as a way to sign in", "Tried to remove GitHub as a way to sign in"},
+	ActPasskeyRemove: {"Removed a passkey, %s", "Removed a passkey", "Tried to remove a passkey"},
 	ActTeamSwitch:    {"", "Switched to this team", "Tried to switch to another team"},
 	ActKeyCreate:     {"Created the API key %s", "Created an API key", "Tried to create an API key"},
 	ActKeyRevoke:     {"Revoked the API key %s", "Revoked an API key", "Tried to revoke an API key"},
@@ -871,8 +896,18 @@ var wordings = map[string]wording{
 	ActOwnerAsked:     {"Sent a correction for %s", "Sent a correction", "Tried to send a correction"},
 	ActOwnerDropped:   {"Gave up the claim to %s", "Gave up a claim to a service", "Tried to give up a claim to a service"},
 	ActOwnerAnswered:  {"", "A correction was answered", "Answering a correction was tried"},
+	ActFreeProGiven:   {"Gave Pro for free to %s", "Gave Pro for free", "Tried to give Pro for free"},
+	ActFreeProMoved:   {"Changed the free Pro of %s", "Changed a free Pro", "Tried to change a free Pro"},
+	ActFreeProEnded:   {"Ended the free Pro of %s", "Ended a free Pro", "Tried to end a free Pro"},
+	ActOfferSaved:     {"Saved the offer %s", "Saved an offer", "Tried to save an offer"},
+	ActOfferOn:        {"Turned on the offer %s", "Turned on an offer", "Tried to turn on an offer"},
+	ActOfferStopped:   {"Stopped the offer %s", "Stopped an offer", "Tried to stop an offer"},
+	ActOfferDeleted:   {"Deleted the draft of the offer %s", "Deleted the draft of an offer", "Tried to delete the draft of an offer"},
+	ActOfferFloor:     {"Changed the lowest price of Pro for a month and a year, %s", "Changed the lowest price of Pro", "Tried to change the lowest price of Pro"},
+	ActFreeProMailed:  {"Emailed %s about their free Pro", "Emailed somebody about their free Pro", "Tried to email somebody about their free Pro"},
 	ActIssuesClosed:   {"", "Closed reports from visitors", "Tried to close reports from visitors"},
 	ActIssuesOpened:   {"", "Opened reports from visitors again", "Tried to open reports from visitors again"},
+	ActIssuesAnswer:   {"", "Marked reports from visitors as answered", "Tried to mark reports from visitors as answered"},
 	ActIssuesRemoved:  {"", "Removed reports from visitors for good", "Tried to remove reports from visitors"},
 	ActSitesKept:      {"", "Kept submitted websites", "Tried to keep submitted websites"},
 	ActSitesRemoved:   {"", "Removed submitted websites", "Tried to remove submitted websites"},
@@ -889,6 +924,9 @@ var reasonWords = map[string]string{
 	ReasonLinkInvalid: "the link had expired or was already used",
 	ReasonCrossSite:   "the form came from another site",
 	ReasonGoogle:      "Google sign-in did not complete",
+	ReasonPassword:    "the email and the password did not match",
+	ReasonPasskey:     "the passkey did not sign in",
+	ReasonGitHub:      "signing in with GitHub did not complete",
 }
 
 // describe is a row as a sentence. The action string alone is never the
@@ -925,10 +963,21 @@ func describe(r store.AuditRow) string {
 			return "Signed in with Google."
 		case "magic_link":
 			return "Signed in with a sign-in link."
+		case "password":
+			return "Signed in with a password."
 		}
 	case ActPlanChanged:
 		if d.From != "" && d.To != "" {
-			return "The plan changed from " + Name(ParsePlan(d.From)) + " to " + Name(ParsePlan(d.To)) + "."
+			why := ""
+
+			switch d.Method {
+			case freeProStarted:
+				why = ": Pro was given to this account for free"
+			case freeProOver:
+				why = ": the free Pro is over"
+			}
+
+			return "The plan changed from " + Name(ParsePlan(d.From)) + " to " + Name(ParsePlan(d.To)) + why + "."
 		}
 	case ActSeatLost:
 		if d.Name != "" && d.Plan != "" {
@@ -949,6 +998,10 @@ func describe(r store.AuditRow) string {
 	case ActIssuesOpened:
 		if d.Name != "" {
 			return "Opened " + d.Name + " from visitors again."
+		}
+	case ActIssuesAnswer:
+		if d.Name != "" {
+			return "Marked " + d.Name + " from visitors as answered."
 		}
 	case ActIssuesRemoved:
 		if d.Name != "" {

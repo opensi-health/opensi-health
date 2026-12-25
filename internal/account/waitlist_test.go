@@ -447,7 +447,7 @@ func TestSigninInBothStates(t *testing.T) {
 	}
 
 	page := html(t, out)
-	for _, want := range []string{">Sign in<", `<form method="post" action="/signin"`, "Email me a sign-in link"} {
+	for _, want := range []string{">Sign in<", `<form method="post" action="/signin/password"`, `href="/signin/forgot"`, `href="/signup"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("live /signin lacks %q", want)
 		}
@@ -473,7 +473,7 @@ func TestSigninInBothStates(t *testing.T) {
 		}
 	}
 
-	for _, dead := range []string{`action="/signin"`, `href="/auth/google"`, "Email me a sign-in link"} {
+	for _, dead := range []string{`action="/signin"`, `action="/signin/password"`, `href="/signup"`, `href="/auth/google"`, "Email me a sign-in link"} {
 		if strings.Contains(page, dead) {
 			t.Errorf("coming-soon /signin still offers %q", dead)
 		}

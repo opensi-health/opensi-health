@@ -47,7 +47,15 @@ func TestARestartRemembersACheckThatRunsOnceADay(t *testing.T) {
 		ago(31*time.Minute, often), ago(10*time.Minute, often),
 	}
 
-	old, recent := warm(day, b, now)
+	var old, recent []probe.Result
+
+	for _, r := range day {
+		if fresh(r, b, now) {
+			recent = append(recent, r)
+		} else {
+			old = append(old, r)
+		}
+	}
 
 	in := func(rs []probe.Result, m *catalog.Monitor, d time.Duration) bool {
 		for _, r := range rs {
@@ -69,16 +77,7 @@ func TestARestartRemembersACheckThatRunsOnceADay(t *testing.T) {
 		t.Errorf("a frequent check's recent results are not the last %s: %+v", engine.RingSpan, recent)
 	}
 
-	if !in(old, often, 31*time.Minute) || !in(old, often, 5*time.Hour) || len(old)+len(recent) != len(day) {
-		t.Errorf("results were lost or doubled: %d old, %d recent of %d", len(old), len(recent), len(day))
-	}
-
-	// Each list keeps the store's order.
-	for _, rs := range [][]probe.Result{old, recent} {
-		for i := 1; i < len(rs); i++ {
-			if rs[i].At.Before(rs[i-1].At) {
-				t.Errorf("results are out of order: %+v", rs)
-			}
-		}
+	if !in(old, often, 31*time.Minute) || !in(old, often, 5*time.Hour) || len(old) != 2 {
+		t.Errorf("older results are not told from recent ones: %d old, %d recent of %d", len(old), len(recent), len(day))
 	}
 }

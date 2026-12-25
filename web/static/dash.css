@@ -190,6 +190,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .stat .pill { align-self: flex-start; }
 .meter { height: 6px; background: var(--ground); border-radius: 3px; overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.meter.hot i { background: var(--maj); }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .two > .pane { display: flex; flex-direction: column; }
 .two > .pane > .pane-f { margin-top: auto; }
@@ -328,6 +329,9 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .dl dt { color: var(--sub); }
 /* The smaller type keeps the line height of the label beside it. */
 .app .dl .mono { line-height: 21px; }
+.app .dl .meter { margin-top: 8px; max-width: 320px; }
+.app .dl small.help { display: block; margin-top: 6px; }
+.dl .linkish { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 /* tabs */
 /* The line under the tabs is a shadow inside the box: the row scrolls
@@ -440,6 +444,10 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .lock .l .acts .bt { flex: 1; }
   .dl { grid-template-columns: minmax(0, 1fr); }
   .dl dd { border-top: 0; padding-top: 0; }
+  /* Short figures stay beside their names. */
+  .app .dl.near { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .app .dl.near dd { border-top: 1px solid var(--line); padding-top: 12px; padding-left: 0; text-align: right; }
+  .app .dl.near dd:nth-child(2) { border-top: 0; }
   .drawer { inset: 0; width: 100%; box-shadow: none; }
   .db { min-height: 0; padding: 16px; }
   .dh { padding: 6px 8px 6px 16px; min-height: 56px; }
@@ -643,6 +651,11 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 /* One line that says how things are, and leads to the list. */
 .app .banners { display: grid; gap: 8px; }
 .app .banner { display: grid; grid-template-columns: 26px minmax(0, 1fr) 20px; align-items: center; gap: 14px; padding: 16px 20px; border-radius: 16px; text-decoration: none; background: var(--s-none-bg); color: var(--s-none-fg); }
+.app .fp-mail { flex: none; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.app .fp-mail dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.app .fp-mail dt { color: var(--sub); }
+.app .fp-mail dd { margin: 0; overflow-wrap: anywhere; }
+.app .fp-mail pre { margin: 0; padding: 16px; border: 0; border-radius: 0; background: none; color: var(--ink); font: 400 14.5px/1.55 var(--body); white-space: pre-wrap; overflow-wrap: anywhere; }
 .app .banner b { display: block; font: 500 19px/1.3 var(--head); }
 .app .banner small { font-size: 15px; }
 .app .banner svg.g { width: 24px; height: 24px; color: var(--s-none); }
@@ -819,6 +832,11 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .app .dl > * { padding-inline: 16px; }
   .app .dl dt { padding-bottom: 0; font-size: 14px; }
   .app .dl dd { padding-top: 2px; }
+  /* Beside each other (.near) a name keeps room under it: it can take two lines. */
+  .app .dl.near dt { padding-bottom: 13px; }
+  .app .dl.near dd { padding-top: 13px; }
+  /* A function's name has nowhere to break, and its share must stay in view. */
+  .app #busy td.mono { overflow-wrap: anywhere; }
   .app .lock .l, .app .lock .rr { padding: 24px 18px; }
   .app .plan { padding: 24px 20px; }
   .app .days7 { padding-inline: 10px; gap: 3px; }
@@ -828,7 +846,8 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .app .banner { padding: 14px 16px; }
   .app .dh { padding: 8px 8px 8px 16px; }
   .app .db { padding: 18px 16px; }
-  .app .df { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .app .df { flex-wrap: wrap; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .app .df .bt { flex: 1 0 auto; }
   .app .ask .drawer { inset: auto 0 0; translate: none; width: 100%; border-radius: 20px 20px 0 0; }
   .app .ask .dh { padding: 16px 8px 0 16px; }
   .app .ask .db { padding: 6px 16px 18px; }
@@ -957,3 +976,8 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
 .app #teams .bt-sm { height: 36px; }
 @media (max-width: 1023px) { .app #teams .bt-sm { height: 44px; } }
 .app .chips .pill { white-space: normal; border-radius: 14px; }
+/* Hidden is hidden, whatever display a class gives. */
+[hidden]:not([hidden="until-found"]) { display: none !important; }
+.app :is(.acts-row, .sel) .row-acts > a.bt-d:last-child { margin-left: auto; }
+/* Offers: seven columns and up to three buttons fit their card. */
+@media (min-width: 720px) { .app table.offers :is(th, td) { padding-inline: 12px; } .app table.offers small { overflow-wrap: anywhere; } .app table.offers .row-acts { flex-wrap: wrap; } }

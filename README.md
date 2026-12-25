@@ -568,8 +568,10 @@ Everything is in `configs/.env.example`. The ones that matter first:
 | `CONFIG_DIR` | directory whose `cost.yaml` and `catalog/*.yaml` override the embedded ones |
 | `SESSION_SECRET`, `ENCRYPTION_KEY` | newsletter tokens; AES-256-GCM key for customer credentials: 64 hex characters, 32 bytes in base64, or a passphrase of at least 32 characters (with at least 10 different characters) that the key is derived from with HKDF-SHA256, so a password manager on a phone can make it. Unset or too weak, storing credentials is off. After `SESSION_SECRET` changes, the unsubscribe link in a weekly email sent to an address subscribed before the change does not work until that address turns the weekly email off and on again in its account |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | let people pick a channel on Slack's or Discord's own page instead of pasting a webhook address. Each pair is an app of yours there: Slack with the scope `incoming-webhook` and the redirect `BASE_URL/connect/slack/callback`, Discord with the redirect `BASE_URL/connect/discord/callback`. Without a pair, that one asks for an address. Both need `ENCRYPTION_KEY` |
-| `ADMIN_EMAILS` | comma-separated allow list for `/admin` and `/admin/audit`, `/admin/waitlist`, `/admin/owners` and `/admin/digest`; they are emailed when a service’s owner sends a correction |
+| `ADMIN_EMAILS` | comma-separated allow list for `/admin` and `/admin/audit`, `/admin/waitlist`, `/admin/free-pro`, `/admin/owners` and `/admin/digest`; they are emailed when a service’s owner sends a correction |
 | `WEEKLY_EMAIL_AT` | when the weekly email goes out: a weekday and a UTC time, default `Mon 09:00`. It is sent to those who turned it on in their account or confirmed their address on `/weekly`, once a week each, only when a mail sender is configured, `SESSION_SECRET` is set (every mail carries an unsubscribe link) and `MODE` is not `dev`. Of the 70 emails a day that alerts and the weekly email send at most, it uses no more than half |
+| `FREE_PRO_LIMIT` | how many accounts can have Pro for free at a time, given on `/admin/free-pro` with a last day (default 10; `0` gives none) |
+| `PRO_PRICE_USD`, `PRO_PRICE_YEAR_USD` | the full price of Pro for a month and for a year, in whole dollars before tax (default 9 and 79). Below the lowest price that is set on `/admin/offers` the lowest price counts. They have to be the prices of the two products at Dodo Payments: checkout compares them. An offer takes something off for a time, on `/admin/offers` |
 | `AUDIT_RETENTION_DAYS` | days an audit-log row is kept (default 365; `0` keeps rows forever). The daily retention job removes older rows in batches; a row that says someone left a team stays while the team has an email channel to them |
 | `CLIENT_IP_HEADER` | the header in which a proxy puts the visitor's address: `CF-Connecting-IP` behind Cloudflare, `X-Forwarded-For` behind most others; empty with no proxy. Set it only when the server is reached through that proxy alone |
 | `CLIENT_IP_HOPS` | for a header that holds a list, like `X-Forwarded-For`: the visitor's place in it, counted from the right. That is how many addresses your own proxies add: usually one each, but some add two and a TCP load balancer adds none. Empty is 1. `/admin/config` lists what each value gives for your own request, so read it off there |
@@ -592,6 +594,11 @@ Set `MAKER_NAME` and `CONTACT_EMAIL`. The footer, the about page and the
 privacy page then say who makes this instance and where to write. Set both
 or neither.
 
+`CONTACT_EMAIL` also gets a copy of what visitors send through "Talk to us"
+(`/contact`), and of reports about billing, an account or security: at most 10
+emails a day, and only where mail is sent (`RESEND_API_KEY`). Answer such an
+email and it goes to the visitor. All of it is on `/admin/issues`.
+
 Set `HOSTED_BY` to the company that hosts the instance (for example
 "ZopCloud"). The privacy page then names it, beside the email service when
 mail is sent (Resend).
@@ -608,7 +615,8 @@ Set `SELLER` (who sells, for example "Ada Example, an individual in India"),
 with `MAKER_NAME` and `CONTACT_EMAIL`. The footer then links the refund and
 cancellation policy at `/refund`, the terms and privacy pages say how a
 purchase is paid, and the pricing page shows the free plan and Pro, the one
-paid plan sold ($9 a month, or $79 a year), even before checkout opens,
+paid plan sold ($9 a month, or $79 a year, unless `PRO_PRICE_USD` and
+`PRO_PRICE_YEAR_USD` say more), even before checkout opens,
 with one line that says nobody can be charged yet. Its 14-day free trial is
 shown once checkout is open. A payment
 provider checks these pages before it lets the site take a payment.

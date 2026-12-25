@@ -24,6 +24,8 @@ func walkAAdmin(t *testing.T, v walkAView, session, pass string) {
 		{"spend", "/admin/spend"},
 		{"config", "/admin/config"},
 		{"waitlist", "/admin/waitlist"},
+		{"free-pro", "/admin/free-pro"},
+		{"offers", "/admin/offers"},
 		{"corrections", "/admin/owners"},
 		{"audit", "/admin/audit"},
 		{"digest", "/admin/digest"},
@@ -119,7 +121,7 @@ func walkAAdminSession(t *testing.T) string {
 	}
 
 	a := walkAOpen(t, walkAViews()[0])
-	a.goTo("/signin")
+	a.goTo("/signin/link")
 	a.fill("/signin", "#signin-email", adminEmail)
 
 	switch st := a.clickThrough("/signin as admin", `form[action="/signin"] button[type="submit"]`); st {

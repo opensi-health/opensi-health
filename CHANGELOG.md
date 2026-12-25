@@ -5,6 +5,88 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.31 (2026-12-26)
+
+### Added
+
+- **An email address and a password** sign you in, beside Google and the link by
+  email. "Create an account" makes a strong random password at one press, or
+  takes your own: at least 10 characters, and not one that is easy to guess. An
+  account opens once its address is confirmed.
+- **Password** in Settings sets one for an account that has none, or changes it.
+  "Forgot password?" sends a link and then asks for a new one. Setting a password
+  signs you out in every other browser, and we tell you by email.
+- **Passkeys** sign you in with your face, your finger or your device's PIN. Add
+  one in Settings and name it; the sign-in page then offers it in the email
+  field and under the form. Adding or removing one takes a fresh sign-in or
+  your password, and we tell you by email. Removing one signs you out in your
+  other browsers.
+- **"Continue with GitHub"** for those who run their own instance: it is there
+  once `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set. It goes by your
+  primary confirmed address. An account that is there already is linked after
+  the usual sign-in email, or from Settings. Linking it there, or removing it,
+  takes a fresh sign-in or your password, and we tell you by email. Removing it
+  signs you out in your other browsers, and it is linked again only from
+  Settings.
+- **Talk to us** (`/contact`), from the menu, the foot of the page, the pricing
+  page, the sign-in page and error pages: a question, a fault, a larger plan or
+  working together. No account is needed. The message goes to the people who
+  run the site: it is listed on `/admin/issues`, and emailed to `CONTACT_EMAIL`
+  where there is room in the day's emails.
+- **An operator can give Pro to somebody for free**, up to a last day, from the
+  waitlist or for any address (`/admin/free-pro`). It starts when that person
+  signs in with the address. There is no card and no charge: after the last
+  day the team is on the Free plan, nothing it set up is deleted, and the
+  dashboard says so 14 days ahead. A paid plan is never touched by it. The
+  operator sees the whole email about it before it is sent.
+  `FREE_PRO_LIMIT` (10) is how many may have it at once.
+- **Offers on Pro** (`/admin/offers`): a lower price for those who start within
+  its days, for everybody or for the people who have a link. The pricing page,
+  its questions, the refund page, Billing and the checkout all name the same
+  price, and next to it the last day, how long it stays and the full price.
+  After the last day the full price is back by itself. One offer is ready as a
+  draft; nothing is offered before an operator turns it on.
+- **The lowest price of Pro is set on the same page**, and starts at $9 and $79.
+  No offer and no checkout goes below it. Beside it stands what is left of it
+  after the payment provider's fee. An offer that is on, and people who pay,
+  keep their price when it changes.
+- `PRO_PRICE_USD` and `PRO_PRICE_YEAR_USD` set the full price. Empty keeps $9
+  and $79.
+- **Billing says what a subscription costs**, and for how long.
+
+### Changed
+
+- **A new sign-in page.** It says what you are signing in for, and stands
+  beside the city of the home page; on a phone the form is a sheet under it.
+  The page after it shows a large field for the code and a link to your inbox.
+  A link that no longer works says so, and the same page sends a new one.
+- The emails have the look of the site, and the sign-in email shows its code
+  large.
+- **`/admin` starts with what needs you**: the server at its limit, checks that
+  stopped or start late, results that are not saved, a refused key, a message
+  that waits, a payment that failed, an alert that did not go out. A provider's
+  own incident stands under "Going on now". "Busy times" says where the
+  processor's time went when the server was at work for long.
+- **Before checkout opens, the payment provider is asked what it will charge.**
+  When that is not the price the buyer saw, they see the true one first and
+  decide. When the provider does not confirm the price, checkout does not open,
+  and the buyer is asked to try again in a minute.
+- Monthly revenue on `/admin` adds up what each subscription was sold for,
+  and after an offer's years the full price. Once the full price is raised, a
+  plan whose price is not known is left out, and the page says how many.
+- An offer needs Dodo Payments to be the only provider that sells Pro. The
+  other providers' checkouts open at the full price.
+- The line about Pro in the daily email names no price while an offer runs.
+- A payment is matched to a team by our own checkout. One it does not match is
+  logged and emailed to `ADMIN_EMAILS`. So is a team that pays for two
+  subscriptions.
+- When you confirm a new alert address, we email your sign-in address to say
+  where alerts went, where they go now and how to undo it.
+
+### Fixed
+
+- The weekly email's switch on the Alerts page works again.
+
 ## v0.1.30 (2026-12-26)
 
 ### Added
