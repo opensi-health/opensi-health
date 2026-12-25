@@ -10,6 +10,7 @@ import (
 	"gofr.dev/pkg/gofr"
 	"gofr.dev/pkg/gofr/http/response"
 
+	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -222,9 +223,9 @@ type chooserApp struct {
 
 // chooserApps are the apps in the order shown, the ones of one press first.
 // Their links and lines are those of their pages under /ai (aiapps.go).
-func chooserApps(mcpURL string) []chooserApp {
+func chooserApps(mcpURL string, mine bool) []chooserApp {
 	apps := map[string]aiApp{}
-	for _, a := range aiApps(mcpURL) {
+	for _, a := range aiApps(mcpURL, mine) {
 		apps[a.Slug] = a
 	}
 
@@ -391,8 +392,15 @@ func (w *Web) homeOf(p *Page) *Page {
 		}
 	}
 
-	p.Desc = fmt.Sprintf("Live status of %d artificial intelligence (AI) services by OpenSI (Open Super Intelligence). %s.",
-		board.All, strings.TrimSuffix(says, "."))
+	// The heading over the list counts every service we watch, those whose
+	// status page could not be read among them. This line counts the ones
+	// with a status, and says so where the two differ.
+	counted := fmt.Sprintf("%d artificial intelligence (AI) services", board.All)
+	if all := len(homeTiles(s, p.Now)); all != board.All {
+		counted = fmt.Sprintf("%d of the %d artificial intelligence (AI) services we watch", board.All, all)
+	}
+
+	p.Desc = fmt.Sprintf("Live status of %s by OpenSI (Open Super Intelligence). %s.", counted, strings.TrimSuffix(says, "."))
 	p.Nav, p.Live, p.LiveURL, p.City = "status", true, "/", true
 
 	p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
@@ -402,8 +410,8 @@ func (w *Web) homeOf(p *Page) *Page {
 	}))
 
 	p.D = map[string]any{
-		"Headline": heroHeadline, "What": whatWeSay(p.MyServices), "Tell": tellOf(p.MyServices), "Sentence": p.aiSentence(), "Now": nowOf(s, hero, board, p.Now), "Board": board,
-		"All": len(homeTiles(s, p.Now)), "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Signed": w.signedLine(), "Apps": chooserApps(w.BaseURL + "/mcp"),
+		"Headline": heroHeadline, "What": whatWeSay(p.OwnApp()), "Tell": tellOf(p.OwnApp(), p.Can(account.FeatureAlerts)), "Channels": p.AlertChannels(), "Sentence": p.aiSentence(), "Now": nowOf(s, hero, board, p.Now), "Board": board,
+		"All": len(homeTiles(s, p.Now)), "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Signed": w.signedLine(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
 		"Shown": shownTile(board.Watched), "Alert": alertShown(s, p.Now),
 	}
 

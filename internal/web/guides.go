@@ -381,7 +381,7 @@ func (w *Web) guides(p *Page) []howto {
 		Steps: []guideStep{
 			{Title: "Add it to your app", Text: []string{
 				"The server is at " + mcpURL + ". " + access + " Press your app: it opens with the address filled in, and asks you before it adds anything.",
-			}, Installs: installs(mcpURL), Links: []guideLink{{"ChatGPT and other apps, step by step", AIPath}, {"The server’s documentation", RepoURL + "/blob/main/docs/MCP.md"}}},
+			}, Installs: installs(mcpURL, p.MyServices), Links: []guideLink{{"ChatGPT and other apps, step by step", AIPath}, {"The server’s documentation", RepoURL + "/blob/main/docs/MCP.md"}}},
 			{Title: "Or paste one line", Text: []string{
 				"If a button does nothing, the app is not on this device. On a Claude Team or Enterprise plan, an Owner adds the server for the organization, and members then connect to it.",
 			}, Blocks: []guideBlock{

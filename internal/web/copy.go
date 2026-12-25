@@ -1418,8 +1418,12 @@ func whatWeSay(mine bool) string {
 	return saysOnly
 }
 
-func tellOf(mine bool) string {
-	if mine {
+// tellOf is empty where no alert can be sent.
+func tellOf(mine, alerts bool) string {
+	switch {
+	case !alerts:
+		return ""
+	case mine:
 		return weTell
 	}
 

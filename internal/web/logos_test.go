@@ -173,7 +173,7 @@ func TestALogoCanBeSwitchedOff(t *testing.T) {
 func TestTheInstallButtonsShowTheAppsLogos(t *testing.T) {
 	w, _ := site(t)
 
-	for _, in := range installs("https://opensi.health/mcp") {
+	for _, in := range installs("https://opensi.health/mcp", false) {
 		if w.logo(in.App) == "" {
 			t.Errorf("%s has no logo", in.App)
 		}

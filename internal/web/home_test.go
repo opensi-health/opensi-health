@@ -380,7 +380,7 @@ func TestTheAppsOpenAsTheGuideHasThem(t *testing.T) {
 	first, list := section(home, `class="ai-row"`), home[strings.Index(home, `<dialog id="chooser"`):]
 
 	link := map[string]string{}
-	for _, i := range installs(mcp) {
+	for _, i := range installs(mcp, false) {
 		link[i.App] = html.EscapeString(string(i.Href))
 	}
 
@@ -405,7 +405,7 @@ func TestTheAppsOpenAsTheGuideHasThem(t *testing.T) {
 
 	lines := 0
 
-	for _, a := range chooserApps(mcp) {
+	for _, a := range chooserApps(mcp, false) {
 		// An app either opens by one press or has a line to paste and says
 		// where; the page has what it says.
 		if (a.Line == "") != (a.After != "") || (a.Line == "") != (a.Do == "") || a.Line == "" && a.Link == "" {

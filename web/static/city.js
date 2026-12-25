@@ -1,8 +1,8 @@
 /* OpenSI Health: the city on the first screen. One building is one service.
  * Its windows are lit while it has no problem; with one they go dark and a
- * light stands over it. The outline at the front is the visitor's own
- * project: it takes the name typed beside it, and stays an outline because
- * nobody has checked it yet. Our own code, no library, no request.
+ * light stands over it. Where the page has a box for the visitor's own
+ * address, the outline at the front is their project: it takes the name typed
+ * there, and stays an outline because nobody has checked it yet. Our own code, no library, no request.
  *
  * The best-known services carry their logo as a lit sign on a tall tower, so
  * they are known before anybody hovers. The logos are one picture, their
@@ -79,11 +79,13 @@ window.openSICity = function (box, stage) {
       z += r.h + 0.9;
     });
     all.concat(slabs).forEach(function (s) { s.z -= z / 2; });
-    var mine = { s: '', n: 'Your app', mine: true, st: 5, up: 0, k: 0, x: rows[rows.length - 1].w * 0.22, z: z / 2 + 1.05, w: 1.15, e: 1.15, h: 2, to: 2, say: '' };
-    all.push(mine);
+    /* The visitor's own building stands only where the page has the box for
+       its address, and in stage mode, where the caller names it. */
+    var mine = !stage && !document.getElementById('watch-url') ? null : { s: '', n: 'Your app', mine: true, st: 5, up: 0, k: 0, x: rows[rows.length - 1].w * 0.22, z: z / 2 + 1.05, w: 1.15, e: 1.15, h: 2, to: 2, say: '' };
+    if (mine) all.push(mine);
     var r = Math.max(z, rows.reduce(function (m, r) { return Math.max(m, r.w); }, 0)) / 2;
     var size = landmarks(all, mine, r);
-    slabs.push({ x: mine.x, z: mine.z, w: 1.75, e: 1.75 });
+    if (mine) slabs.push({ x: mine.x, z: mine.z, w: 1.75, e: 1.75 });
     return { mine: mine, all: all, slabs: slabs, r: r, sign: size, signs: all.filter(function (s) { return s.sign; }) };
   }
   /* The towers with a sign stand apart from each other as the eye sees them,
@@ -101,8 +103,8 @@ window.openSICity = function (box, stage) {
     all.forEach(function (s) { far = Math.max(far, Math.abs(u(s))); back = Math.min(back, v(s)); });
     /* The part of the frame where a sign is seen whole: beside the words the city fades in. */
     var lo = small ? -0.8 * far : (240 - room / 2) / k, hi = small ? 0.8 * far : (room / 2 - 30) / k * 0.9 - size * 0.7;
-    mine.x += Math.max(0, lo + 0.6 - u(mine)) / c;
-    var apart = [mine];
+    if (mine) mine.x += Math.max(0, lo + 0.6 - u(mine)) / c;
+    var apart = mine ? [mine] : [];
     function able(o) { return o !== mine && put.indexOf(o) < 0 && u(o) > lo && u(o) < hi && v(o) > back * 0.62; }
     all.filter(function (s) { return s.cell > 0 && s.cell <= few; }).sort(function (a, b) { return a.cell - b.cell; }).forEach(function (s) {
       var to = null, bd = -1;
@@ -276,7 +278,8 @@ window.openSICity = function (box, stage) {
       var a = document.createElement('a'); a.href = '/status/' + s.s; a.tabIndex = -1; a.className = 'st' + s.st; named(a, s, s.n);
       tags.appendChild(a); s.tag = a;
     });
-    var m = city.mine; m.tag = document.createElement('b'); m.tag.className = 'mine'; tags.appendChild(m.tag);
+    var m = city.mine;
+    if (m) { m.tag = document.createElement('b'); m.tag.className = 'mine'; tags.appendChild(m.tag); }
     if (W > 1) { fit(); logos(); }
   }
   /* A name with its maker's logo before it, where there is one. */
@@ -625,7 +628,7 @@ window.openSICity = function (box, stage) {
   document.addEventListener('input', function (e) { if (e.target.id === 'watch-url') { typed(); wake(); } });
   cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); box.setAttribute('data-off', ''); seen = false; });
   document.addEventListener('opensi:mine', mine);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) wake(); });
+  document.addEventListener('visibilitychange', function () { from = 0; if (!document.hidden) wake(); });
   document.addEventListener('htmx:afterSwap', function () { read(); wake(); });
   /* A service named in the line of now lights its building. */
   document.addEventListener('pointerover', function (e) {

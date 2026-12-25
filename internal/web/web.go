@@ -422,6 +422,20 @@ func (p *Page) KeepsKeys() bool { return p.caps != nil && p.caps.KeepsKeys() }
 // they are live, and a webhook address can be stored.
 func (p *Page) NoAccount() bool { return p.Can("alerts") && storesSecrets(p.caps) }
 
+// OwnApp reports whether a visitor can have their own website watched from
+// this page: the switch is on (SITES_PRIVATE) and there is a way to sign in.
+func (p *Page) OwnApp() bool { return p.MyServices && p.Can("signin") }
+
+// AlertChannels names the places an alert can be sent to from here: a chat or
+// webhook address is kept only where it can be stored encrypted.
+func (p *Page) AlertChannels() string {
+	if storesSecrets(p.caps) {
+		return "Email, Slack, Discord or Google Chat."
+	}
+
+	return "Email."
+}
+
 // DriftReady reports whether the drift leaderboard is put forward: linked
 // from the header (driftReady).
 func (p *Page) DriftReady() bool { return p.S != nil && driftReady(p.S) }

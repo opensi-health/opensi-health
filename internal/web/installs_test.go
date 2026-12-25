@@ -17,7 +17,7 @@ func TestI140EachInstallLinkCarriesTheServersAddress(t *testing.T) {
 
 	got := map[string]map[string]string{}
 
-	for _, in := range installs(at) {
+	for _, in := range installs(at, false) {
 		u, err := url.Parse(string(in.Href))
 		if err != nil {
 			t.Fatalf("%s: %v", in.App, err)
@@ -99,7 +99,7 @@ func TestI140TheGuideShowsEveryInstallLink(t *testing.T) {
 		links[m[1]] = html.UnescapeString(m[2])
 	}
 
-	for _, in := range installs(w.BaseURL + "/mcp") {
+	for _, in := range installs(w.BaseURL+"/mcp", false) {
 		if links[in.App] != string(in.Href) {
 			t.Errorf("%s: %q on the page, built %q", in.App, links[in.App], in.Href)
 		}

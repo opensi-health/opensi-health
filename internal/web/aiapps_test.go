@@ -21,7 +21,7 @@ func TestEveryAIAppHasItsPage(t *testing.T) {
 	paths := strings.Join(w.aiPaths(), " ")
 	seen := map[string]bool{}
 
-	for _, a := range aiApps(w.BaseURL + "/mcp") {
+	for _, a := range aiApps(w.BaseURL+"/mcp", w.PrivateChecks != nil) {
 		path := AIPath + "/" + a.Slug
 
 		if seen[a.Slug] || a.Name == "" || len(a.Mark) != 2 || a.SignIn == "" || a.Link == "" && a.Line == "" && len(a.Steps) == 0 {
