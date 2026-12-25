@@ -585,6 +585,17 @@ func (s *Store) SaveOfficialEvent(ctx context.Context, service, state, title str
 	return err
 }
 
+// ResolveOtherOfficialEvents closes a service's open vendor incidents but the
+// one that started at the given time. A status page is stored by the incident
+// it names now: without this, one that ended while another was still open
+// stayed open here, and a restart took it for what the page says.
+func (s *Store) ResolveOtherOfficialEvents(ctx context.Context, service string, started, at time.Time) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE official_events SET resolved = ? WHERE service = ? AND resolved IS NULL AND started <> ?`,
+		T(at), service, T(started))
+
+	return err
+}
+
 // ResolveOfficialEvents closes a service's open vendor incidents.
 func (s *Store) ResolveOfficialEvents(ctx context.Context, service string, at time.Time) error {
 	_, err := s.DB.ExecContext(ctx, `UPDATE official_events SET resolved = ? WHERE service = ? AND resolved IS NULL`, T(at), service)

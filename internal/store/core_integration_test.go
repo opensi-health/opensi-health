@@ -836,6 +836,15 @@ func TestITOfficialEvents(t *testing.T) {
 		t.Fatalf("acme is open as %+v", o)
 	}
 
+	// The page names the first one again: the later one is over.
+	if err := s.ResolveOtherOfficialEvents(itCtx, "acme", at, at.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	if open, err := s.OpenOfficialEvents(itCtx); err != nil || open["acme"].IncidentTitle != "Outage" {
+		t.Fatalf("OpenOfficialEvents after closing the others = %+v, %v", open, err)
+	}
+
 	if err := s.ResolveOfficialEvents(itCtx, "acme", at.Add(2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}

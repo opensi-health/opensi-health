@@ -402,6 +402,10 @@ func (w *Writer) officialEvents(ctx context.Context, rs []probe.Result) []error 
 				errs = append(errs, err)
 
 				forget()
+			} else if err := w.Store.ResolveOtherOfficialEvents(ctx, m.Service, started, r.At); err != nil {
+				errs = append(errs, err)
+
+				forget()
 			}
 		case !bad && (wasBad || !seen):
 			// The first reading after a restart closes whatever the last run
