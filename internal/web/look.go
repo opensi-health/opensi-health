@@ -20,6 +20,7 @@ import (
 // its own (the frame has it), then add its name. A page not named here keeps
 // the old frame and app.css, and works as before.
 var lookPages = map[string]bool{
+	"problem_days": true, "down_or_me": true,
 	"tools": true, "home": true, "report_find": true, "status": true, "isdown": true, "outages": true,
 	"soon": true, "model": true, "latency": true, "uptime": true, "errors": true, "incidents": true,
 	"incident": true, "report": true, "pricing": true, "docs_api": true, "error": true, "compare": true,

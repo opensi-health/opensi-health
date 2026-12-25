@@ -62,6 +62,8 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 	b.WriteString("\n## Questions these pages answer\n\n")
 	b.WriteString("- [Is a service down right now?](" + w.BaseURL + "/): the home page answers for every service we track; `/is-{service}-down` answers for one, for example " + w.BaseURL + "/is-chatgpt-down\n")
 	b.WriteString("- [Outages and incidents](" + w.BaseURL + "/incidents): each incident with its start, its end and what was affected\n")
+	b.WriteString("- [Claude and ChatGPT problem days](" + w.BaseURL + problemDaysPath + "): every day of the year on which either company posted a problem, with a link to its own notice\n")
+	b.WriteString("- [Is it down, a limit, or me?](" + w.BaseURL + downOrMePath + "): what common error messages of Claude and OpenAI likely mean, with the company's own page for each\n")
 	b.WriteString("- [Who uses whom](" + w.BaseURL + "/map): which services use or can use which provider, by published words, and which of them name it as the cause of a problem\n")
 	b.WriteString("- [All services by kind](" + w.BaseURL + "/tools): the directory of every service we watch\n")
 

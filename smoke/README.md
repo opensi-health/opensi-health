@@ -79,6 +79,8 @@ From `grep` over `web/templates/*.html` for `<a>`, `<form>`, `<button>`,
 - [x] Path that matches no route — `TestUnknownPathIsAStyledPage`
 - [x] Badge, embed, OG image, sitemap, robots, RSS, API docs, OpenAPI, `/api/v1/status`, static files, keyed API without a key — `TestMachineEndpoints`
 - [x] Cross-site POST to `/signin`, `/newsletter`, `/suggest`, `/report/<slug>`; unsigned webhooks and ingest — `TestCrossSitePostsRefused`
+- [x] `/problem-days`: the months, a day, one company, the link, the picture and every fold, at 1440 and 390 px, light and dark; and without scripts — `TestProblemDays`, `TestProblemDaysWithoutScripts`
+- [x] `/down-or-me`: an answer of each kind, a key taken out, no request made, every message opened, at the same sizes — `TestDownOrMe`
 
 ### layout.html (header, footer)
 

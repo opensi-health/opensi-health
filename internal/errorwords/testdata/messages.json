@@ -1,0 +1,512 @@
+[
+ {
+  "Text": "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary.",
+  "Company": "",
+  "Want": "claude-529"
+ },
+ {
+  "Text": "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+  "Company": "",
+  "Want": "claude-529"
+ },
+ {
+  "Text": "You've hit your weekly limit · resets Mon 12:00am",
+  "Company": "",
+  "Want": "claude-usage-limit"
+ },
+ {
+  "Text": "You’ve hit your session limit · resets 3:45pm",
+  "Company": "",
+  "Want": "claude-usage-limit"
+ },
+ {
+  "Text": "You've hit your Opus limit · resets 3:45pm",
+  "Company": "",
+  "Want": "claude-family-limit"
+ },
+ {
+  "Text": "You've hit your limit · resets 3pm",
+  "Company": "",
+  "Want": "claude-usage-limit"
+ },
+ {
+  "Text": "5-hour limit reached - resets 4pm",
+  "Company": "",
+  "Want": "claude-usage-limit"
+ },
+ {
+  "Text": "You've hit your monthly spend limit · raise it",
+  "Company": "",
+  "Want": "claude-spend-limit"
+ },
+ {
+  "Text": "API Error: 400 {\"message\":\"You have reached your specified API usage limits.\"}",
+  "Company": "",
+  "Want": "claude-api-spend"
+ },
+ {
+  "Text": "API Error: Server is temporarily limiting requests (not your usage limit)",
+  "Company": "",
+  "Want": "claude-temporary-limit"
+ },
+ {
+  "Text": "API Error: Request rejected (429) · this may be a temporary capacity issue",
+  "Company": "",
+  "Want": "claude-request-rejected"
+ },
+ {
+  "Text": "Credit balance is too low",
+  "Company": "",
+  "Want": "claude-credit"
+ },
+ {
+  "Text": "429 {\"error\":{\"type\":\"rate_limit_error\",\"details\":{\"error_code\":\"ramp_limit_exceeded\"}}}",
+  "Company": "",
+  "Want": "claude-ramp"
+ },
+ {
+  "Text": "Due to unexpected capacity constraints, Claude is unable to respond to your message.",
+  "Company": "",
+  "Want": "claude-capacity"
+ },
+ {
+  "Text": "Opus is experiencing high load, please use /model to switch to Sonnet",
+  "Company": "",
+  "Want": "claude-high-load"
+ },
+ {
+  "Text": "API Error: Server error mid-response. The response above may be incomplete.",
+  "Company": "",
+  "Want": "claude-server-mid-response"
+ },
+ {
+  "Text": "API Error: Connection lost mid-response. The response above may be incomplete.",
+  "Company": "",
+  "Want": "claude-connection-mid-response"
+ },
+ {
+  "Text": "Not logged in · Please run /login",
+  "Company": "",
+  "Want": "claude-sign-in"
+ },
+ {
+  "Text": "OAuth token has expired. Please run /login",
+  "Company": "",
+  "Want": "claude-sign-in"
+ },
+ {
+  "Text": "Unable to connect to API (ECONNRESET)",
+  "Company": "",
+  "Want": "claude-no-connection"
+ },
+ {
+  "Text": "API Error: No response from API (waited 3m, then 10m on the retry).",
+  "Company": "",
+  "Want": "claude-no-response"
+ },
+ {
+  "Text": "Request timed out",
+  "Company": "claude",
+  "Want": "claude-timed-out"
+ },
+ {
+  "Text": "Your message will exceed the length limit for this chat.",
+  "Company": "",
+  "Want": "claude-too-long"
+ },
+ {
+  "Text": "prompt is too long: 210000 tokens > 200000 maximum",
+  "Company": "",
+  "Want": "claude-too-long"
+ },
+ {
+  "Text": "413 {\"type\":\"error\",\"error\":{\"type\":\"request_too_large\"}}",
+  "Company": "",
+  "Want": "claude-413"
+ },
+ {
+  "Text": "401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}",
+  "Company": "",
+  "Want": "claude-401"
+ },
+ {
+  "Text": "403 permission_error",
+  "Company": "claude",
+  "Want": "claude-403"
+ },
+ {
+  "Text": "anthropic.RateLimitError: Error code: 429",
+  "Company": "",
+  "Want": "claude-429"
+ },
+ {
+  "Text": "API Error: 500 Internal server error. This is a server-side issue",
+  "Company": "claude",
+  "Want": "claude-500"
+ },
+ {
+  "Text": "anthropic.InternalServerError: Error code: 500 - api_error",
+  "Company": "",
+  "Want": "claude-500"
+ },
+ {
+  "Text": "anthropic.NotFoundError: Error code: 404 - not_found_error model: claude-opus-9",
+  "Company": "",
+  "Want": "claude-404"
+ },
+ {
+  "Text": "anthropic.BadRequestError: Error code: 400 - {\"error\":{\"type\":\"invalid_request_error\"}}",
+  "Company": "",
+  "Want": "claude-400"
+ },
+ {
+  "Text": "503 server_is_overloaded",
+  "Company": "",
+  "Want": "openai-overloaded"
+ },
+ {
+  "Text": "Selected model is at capacity. Please try a different model.",
+  "Company": "",
+  "Want": "openai-codex-capacity"
+ },
+ {
+  "Text": "429 credit_balance_exhausted",
+  "Company": "",
+  "Want": "openai-credit"
+ },
+ {
+  "Text": "429 project_spend_limit_exceeded",
+  "Company": "",
+  "Want": "openai-spend"
+ },
+ {
+  "Text": "Error code: 429 - insufficient_quota",
+  "Company": "",
+  "Want": "openai-quota"
+ },
+ {
+  "Text": "openai.RateLimitError: 429 slow_down",
+  "Company": "",
+  "Want": "openai-slow-down"
+ },
+ {
+  "Text": "403 Country, region, or territory not supported",
+  "Company": "",
+  "Want": "openai-country"
+ },
+ {
+  "Text": "Incorrect API key provided: [removed]. You can find your API key at https://platform.openai.com",
+  "Company": "",
+  "Want": "openai-key"
+ },
+ {
+  "Text": "The model `gpt-4o` does not exist or you do not have access to it.",
+  "Company": "",
+  "Want": "openai-model"
+ },
+ {
+  "Text": "Error in message stream",
+  "Company": "",
+  "Want": "openai-stream"
+ },
+ {
+  "Text": "The server had an error while processing your request. Sorry about that!",
+  "Company": "",
+  "Want": "openai-500"
+ },
+ {
+  "Text": "openai.InternalServerError: Error code: 503",
+  "Company": "",
+  "Want": "openai-5xx"
+ },
+ {
+  "Text": "Rate limit reached for gpt-6 in organization org-x on tokens per min",
+  "Company": "",
+  "Want": "openai-429"
+ },
+ {
+  "Text": "openai.AuthenticationError: Error code: 401",
+  "Company": "",
+  "Want": "openai-401"
+ },
+ {
+  "Text": "402 Your Prepay credit balance is depleted",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "400 User location is not supported for the API use.",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "400 API key not valid. Please pass a valid API key.",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "{\"error\":{\"code\":429,\"status\":\"RESOURCE_EXHAUSTED\"}}",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "503 UNAVAILABLE: The model is overloaded",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "Gemini {\"error\":{\"code\":500,\"status\":\"INTERNAL\"}}",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "504 DEADLINE_EXCEEDED",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "403 PERMISSION_DENIED",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "models/gemini-1.5-pro is not found for API version v1beta",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "google.genai.errors.ClientError: 400 INVALID_ARGUMENT",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "You've hit your usage limit. Upgrade to Pro or try again in 3 hours",
+  "Company": "",
+  "Want": "usage-limit"
+ },
+ {
+  "Text": "You exceeded your current quota, please check your plan and billing details",
+  "Company": "",
+  "Want": "usage-limit"
+ },
+ {
+  "Text": "File \"app.py\", line 500, in main\nopenai.APITimeoutError: Request timed out.",
+  "Company": "",
+  "Want": "connection"
+ },
+ {
+  "Text": "APIConnectionError: Connection error.",
+  "Company": "",
+  "Want": "connection"
+ },
+ {
+  "Text": "stream disconnected before completion: retrying 3/5 in 500 ms",
+  "Company": "",
+  "Want": "connection"
+ },
+ {
+  "Text": "Request timed out",
+  "Company": "",
+  "Want": "connection"
+ },
+ {
+  "Text": "429 Too Many Requests",
+  "Company": "",
+  "Want": "too-many"
+ },
+ {
+  "Text": "ThrottlingException on Bedrock: Too many requests, please wait",
+  "Company": "",
+  "Want": "too-many"
+ },
+ {
+  "Text": "502 Bad Gateway",
+  "Company": "",
+  "Want": "server-fault"
+ },
+ {
+  "Text": "OpenRouter error 502: provider returned error",
+  "Company": "",
+  "Want": "server-fault"
+ },
+ {
+  "Text": "HTTP 401 Unauthorized",
+  "Company": "",
+  "Want": "refused"
+ },
+ {
+  "Text": "Azure OpenAI: Error code: 401",
+  "Company": "",
+  "Want": "refused"
+ },
+ {
+  "Text": "connect ECONNREFUSED 127.0.0.1:11434",
+  "Company": "",
+  "Want": "your-machine"
+ },
+ {
+  "Text": "503 Service Unavailable from http://localhost:8080/v1/messages",
+  "Company": "claude",
+  "Want": "your-machine"
+ },
+ {
+  "Text": "Something went wrong",
+  "Company": "openai",
+  "Want": ""
+ },
+ {
+  "Text": "hello world",
+  "Company": "",
+  "Want": ""
+ },
+ {
+  "Text": "took 500 ms",
+  "Company": "",
+  "Want": ""
+ },
+ {
+  "Text": "line 404 of 529 rows",
+  "Company": "",
+  "Want": ""
+ },
+ {
+  "Text": "overloaded function at line 12",
+  "Company": "",
+  "Want": ""
+ },
+ {
+  "Text": "  client = Anthropic(timeout=60)\nanthropic.AuthenticationError: Error code: 401",
+  "Company": "",
+  "Want": "claude-401"
+ },
+ {
+  "Text": "openai.RateLimitError: 429 You exceeded your current quota, please check your plan and billing details",
+  "Company": "",
+  "Want": "usage-limit"
+ },
+ {
+  "Text": "jaxlib.XlaRuntimeError: RESOURCE_EXHAUSTED: Out of memory allocating 1 bytes",
+  "Company": "",
+  "Want": ""
+ },
+ {
+  "Text": "529 overloaded_error while serving http://localhost:3000",
+  "Company": "",
+  "Want": "claude-529"
+ },
+ {
+  "Text": "401 CORS requests are not allowed for this Organization because of its settings",
+  "Company": "",
+  "Want": "claude-cors"
+ },
+ {
+  "Text": "gh: You are not logged in to any GitHub hosts",
+  "Company": "",
+  "Want": ""
+ },
+ {
+  "Text": "{\"error\":\"slow_down\"}",
+  "Company": "",
+  "Want": ""
+ },
+ {
+  "Text": "Unable to connect to API server on port 6443",
+  "Company": "",
+  "Want": "connection"
+ },
+ {
+  "Text": "HTTP/1.1 529 Site Overloaded",
+  "Company": "",
+  "Want": "claude-529"
+ },
+ {
+  "Text": "app.js:12\n> 500 | await anthropic.messages.create()",
+  "Company": "",
+  "Want": ""
+ },
+ {
+  "Text": "openai.RateLimitError: Error code: 429 - The engine is currently overloaded, please try again later",
+  "Company": "",
+  "Want": "openai-overloaded"
+ },
+ {
+  "Text": "402 {\"error\":{\"type\":\"billing_error\"}}",
+  "Company": "",
+  "Want": "claude-402"
+ },
+ {
+  "Text": "API Error: Overloaded",
+  "Company": "",
+  "Want": "claude-529"
+ },
+ {
+  "Text": "cursor.execute(q)\nanthropic.RateLimitError: Error code: 429",
+  "Company": "",
+  "Want": "claude-429"
+ },
+ {
+  "Text": "HTTP Request: POST https://api.anthropic.com/v1/messages \"HTTP/1.1 500 Internal Server Error\"",
+  "Company": "",
+  "Want": "claude-500"
+ },
+ {
+  "Text": "litellm.RateLimitError: AnthropicException - 429 rate_limit_error",
+  "Company": "",
+  "Want": "too-many"
+ },
+ {
+  "Text": "An error occurred (ThrottlingException) when calling the InvokeModel operation",
+  "Company": "",
+  "Want": "too-many"
+ },
+ {
+  "Text": "Gemini: Request timed out",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "google.genai.errors.ServerError: 503 UNAVAILABLE. The model is overloaded.",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "Gemini 500 Internal error",
+  "Company": "other",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "google.api_core.exceptions.ResourceExhausted: 429 Resource has been exhausted (e.g. check quota).",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "You exceeded your current quota. See https://ai.google.dev/gemini-api/docs/rate-limits",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "503 Service Unavailable",
+  "Company": "",
+  "Want": "server-fault"
+ },
+ {
+  "Text": "529 overloaded_error in the gemini-vs-claude benchmark",
+  "Company": "claude",
+  "Want": "claude-529"
+ },
+ {
+  "Text": "{\"error\":{\"code\":500,\"message\":\"An internal error has occurred.\",\"status\":\"INTERNAL\"}}",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "{\"error\":{\"code\":503,\"message\":\"The model is overloaded.\",\"status\":\"UNAVAILABLE\"}}",
+  "Company": "",
+  "Want": "not-covered"
+ },
+ {
+  "Text": "anthropic.APIError: 500 Internal server error",
+  "Company": "",
+  "Want": "claude-500"
+ }
+]

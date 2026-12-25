@@ -168,6 +168,10 @@ func route(w *Web, path string) (gofr.Handler, map[string]string) {
 		return w.tools, nil
 	case path == "/incidents":
 		return w.incidents, nil
+	case path == problemDaysPath:
+		return w.problemDays, nil
+	case path == downOrMePath:
+		return w.downOrMe, nil
 	case path == "/map":
 		return w.impactMap, nil
 	case len(seg) == 2 && seg[0] == "affected-by":

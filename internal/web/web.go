@@ -925,6 +925,8 @@ func (w *Web) Register(app *gofr.App) {
 	w.registerHubs(app)
 	app.GET("/drift", w.drift)
 	app.GET("/map", w.impactMap)
+	app.GET("/problem-days", w.problemDays)
+	app.GET("/down-or-me", w.downOrMe)
 	app.GET("/reports", w.report)
 	// Before the page: {month} alone also matches "2026-12.csv".
 	app.GET("/reports/{month}.csv", w.reportCSV)

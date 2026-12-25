@@ -374,7 +374,7 @@ type sitemapURL struct {
 // is only listed when real data or a real official signal exists for it. The
 // sitemap has those of them that a search engine is offered (SitemapPaths).
 func (w *Web) pagePaths(s *engine.Snapshot) []string {
-	out := []string{"/", "/tools", "/incidents", "/map", "/methodology", "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
+	out := []string{"/", "/tools", "/incidents", problemDaysPath, downOrMePath, "/map", "/methodology", "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
 
 	out = append(out, w.howtoPaths()...)
 
