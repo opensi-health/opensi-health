@@ -18,6 +18,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 - Our own model calls are named by the Gemini API, not the Gemini app, in every
   sentence about them and on every card of `/fastest-llm-api`.
+- The check that a service is yours closes its connection to your site when it
+  is done.
 
 ## v0.1.32 (2026-12-26)
 

@@ -170,6 +170,9 @@ func (c *Checker) file(ctx context.Context, domain string, want []byte) string {
 		return "We couldn’t read the file just now."
 	}
 
+	// One read of one site: nothing asks it again soon, so the connection is
+	// not kept.
+	req.Close = true
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", "text/plain")
 
