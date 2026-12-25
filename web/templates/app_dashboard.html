@@ -56,7 +56,7 @@
 <div class="stats">
 <div class="pane stat"><span class="k">Services watched</span><span class="v">{{or .Watched 0}} <small>{{if .Limit}}of {{.Limit}}{{else}}no limit{{end}}</small></span>{{if .Limit}}<div class="meter"><i style="width:{{.LimitPct}}%"></i></div>{{end}}</div>
 <div class="pane stat"><span class="k">Having problems now</span><span class="v">{{or .Troubled 0}} <small>of {{or .Watched 0}}</small></span></div>
-<div class="pane stat"><span class="k">Plan</span><span class="v">{{.PlanName}}</span>{{if .Pro}}{{with .Subscription}}{{if ne .Renews "never"}}<span class="help">Paid through {{.Renews}}</span>{{end}}{{end}}{{else}}<a href="/app/billing" class="help">Compare with Pro</a>{{end}}</div>
+<div class="pane stat"><span class="k">Plan</span><span class="v">{{.PlanName}}</span>{{if .Pro}}{{with .Subscription}}{{if eq .Status "past_due"}}<span class="help" id="past-due">The last payment failed. {{$.PlanName}} stays on for now.{{if $.Manage}} <a href="/app/billing">Manage subscription</a> to update the payment method.{{end}}</span>{{else if and (eq .Status "active" "trialing") (ne .Renews "never")}}<span class="help">Paid through {{.Renews}}</span>{{end}}{{end}}{{else}}<a href="/app/billing" class="help">Compare with Pro</a>{{end}}</div>
 </div>
 
 {{$alerts := false}}{{if .Alerts}}{{$alerts = true}}{{end}}{{$slack := false}}{{range .Channels}}{{if ne .Kind "email"}}{{$slack = true}}{{end}}{{end}}{{$checks := false}}{{if .Probes}}{{$checks = true}}{{end}}
@@ -96,7 +96,9 @@
 <section class="pane"><div class="blank"><span class="ic">{{icon "bell"}}</span><h3>Alerts are not available here</h3><p>This server has no alert sender set up.</p></div></section>
 {{else}}
 <section class="pane" id="alerts">{{template "alert-table" dict "D" . "Compact" false}}</section>
-{{if and .Limit (eq .Room 0)}}<p class="help">You are watching {{.Limit}} of {{.Limit}} services. <a href="/app/billing">Pro</a> removes the limit.</p>{{end}}
+{{if .QuietDrift}}<p class="help" id="quiet-drift">{{.QuietDrift}} of your {{len .Alerts}} alerts {{if eq .QuietDrift 1}}is a model drift alert and is{{else}}are model drift alerts and are{{end}} not sent. Model drift alerts need <a href="/app/billing">Pro</a>.</p>
+{{end}}{{if .Quiet}}<p class="help" id="quiet-alerts">{{.Quiet}} of your {{len .Alerts}} alerts {{if eq .Quiet 1}}is{{else}}are{{end}} not sent on the {{.PlanName}} plan, which covers {{.AlertLimit}}. The oldest are sent. <a href="/app/billing">Pro</a> sends them all.</p>
+{{else if and .Limit (eq .Room 0)}}<p class="help">Your alerts cover {{.Limit}} of {{.Limit}} services. <a href="/app/billing">Pro</a> removes the limit.</p>{{end}}
 {{if .Weekly}}{{if .Weekly.Offer}}{{template "weekly-offer" .}}{{else}}{{template "weekly-switch" .}}{{end}}{{end}}
 {{template "alert-panel" .}}
 {{end}}
@@ -145,7 +147,8 @@
 {{if eq .Section "checks"}}
 {{if not .HasProbes}}
 <div class="ph"><div><h1>Your own calls</h1><p>See your own calls to a provider beside its official status page.</p></div></div>
-{{template "check-choices" dict "D" . "Locked" true}}
+{{if .Probes}}<section class="pane" id="kept-checks"><div class="pane-h"><h2>Your checks</h2></div><p class="pane-b sub">These checks are kept, but the {{.PlanName}} plan does not run them and refuses their reports. Pro runs up to {{.ProProbes}} again, the oldest first.</p>{{template "check-table" .}}</section>
+{{end}}{{template "check-choices" dict "D" . "Locked" true}}
 <section class="pane lock" id="probes">
 <div class="l"><span class="badge">Pro</span><h3>Know when it is your calls failing, not just the provider’s page</h3>
 <p class="sub">Three failures in a row alert your channels once, and again when it passes.</p>
@@ -156,14 +159,7 @@
 <div class="ph"><div><h1>Your own calls</h1><p>Checks of the calls your app makes, beside the provider’s official status. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them. When one fails three times in a row, your alert channels hear it once, and again when it passes. Your plan includes {{.ProbeLimit}}.</p></div></div>
 {{template "check-choices" dict "D" . "Locked" false}}
 <section class="pane" id="probes">
-{{if .Probes}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Check</th><th scope="col">Your calls</th><th scope="col">Official status</th><th scope="col">Time</th><th scope="col">Last result</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .Probes}}<tr><td data-l="Check"><span class="svc"><span>{{.Name}}<br><span class="mono faint">{{.Target}}</span> <br><span class="faint">{{if .Reported}}You run it{{else}}We run it with your key{{end}}</span></span></span></td>
-<td data-l="Your calls"><span class="pill {{.Pill}}"><i></i>{{.Status}}</span></td>
-<td data-l="Official status">{{if .Official}}<a class="no-underline" href="{{.OfficialURL}}"><span class="pill pill-{{.Official.Slug}}"><i></i>{{.Official.Label}}</span></a>{{else}}<span class="sub">Not read</span>{{end}}</td>
-<td data-l="Time" class="mono">{{or .TTFT "—"}}</td><td data-l="Last result" class="sub">{{.Checked}}</td>
-<td class="r"><div class="row-acts">{{if .Setup}}<a class="bt bt-s bt-sm" href="#setup-{{.ID}}" aria-label="Set up the check {{.Name}}">Set up</a>{{end}}<form method="post" action="/app/probes/{{.ID}}/delete" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="ib" type="submit" aria-label="Remove the check {{.Name}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
-</tbody></table></div>
-{{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No checks yet</h3><p>Choose how a check runs above. Each one appears here beside the provider’s official status.</p><div class="acts"><a class="bt bt-g" href="/guides/own-calls" aria-label="How to check your own calls">How to</a></div></div>{{end}}
+{{if .Probes}}{{template "check-table" .}}{{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No checks yet</h3><p>Choose how a check runs above. Each one appears here beside the provider’s official status.</p><div class="acts"><a class="bt bt-g" href="/guides/own-calls" aria-label="How to check your own calls">How to</a></div></div>{{end}}
 </section>
 
 {{range $p := .Probes}}{{with .Setup}}
@@ -223,7 +219,8 @@
 {{if eq .Section "keys"}}
 {{if not .HasKeys}}
 <div class="ph"><div><h1>API keys</h1><p>Read status and latency data from your own code.</p></div></div>
-<section class="pane lock" id="keys">
+{{if .Keys}}<section class="pane" id="kept-keys"><div class="pane-h"><h2>Your keys</h2></div><p class="pane-b sub">{{if .LiveKeys}}These keys are kept, but calls with them are refused on the {{.PlanName}} plan. You can still revoke one.{{else}}All of these keys are revoked.{{end}}</p>{{template "key-table" .}}</section>
+{{end}}<section class="pane lock" id="keys">
 <div class="l"><span class="badge">Pro</span><h3>Use OpenSI data in your own tools</h3>
 <ul><li>Status, incidents and latency for every service we measure.</li><li>Create and revoke keys any time.</li></ul>
 {{template "pro-acts" dict "D" . "Feature" "api"}}<a class="help" href="/guides/api-key" aria-label="How to use the API with a key">How to</a></div>
@@ -235,12 +232,7 @@
 <div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a></div></div>
 <section class="pane stat" id="usage"><div class="spread"><span class="k">Calls this month</span><span>{{.APIUsed}} of {{.APIQuota}}</span></div><div class="meter"><i style="width:{{.APIPct}}%"></i></div></section>
 <section class="pane" id="keys">
-{{if .Keys}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Name</th><th scope="col">Key</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col" class="r"><span class="sr">Revoke</span></th></tr></thead><tbody>
-{{range .Keys}}<tr><td data-l="Name" class="strong">{{.Name}}</td><td data-l="Key" class="mono">{{.Prefix}}…</td><td data-l="Created" class="sub">{{.Created}}</td><td data-l="Last used" class="sub">{{.LastUsed}}</td>
-<td class="r">{{if .Revoked}}<span class="pill pill-nodata">Revoked</span>{{else}}<form method="post" action="/app/keys/{{.ID}}/revoke" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-d" type="submit" aria-label="Revoke the API key {{.Name}}">Revoke</button></form>{{end}}</td></tr>{{end}}
-</tbody></table></div>
-{{with .KeysMore}}<div class="pane-f"><span class="help" id="keys-more">{{.}} older revoked {{if eq . 1}}key is{{else}}keys are{{end}} not shown.</span></div>{{end}}
-{{else}}<div class="blank"><span class="ic">{{icon "key"}}</span><h3>No API keys</h3><p>Create a key to read OpenSI data from your own code.</p><div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a><a class="bt bt-g" href="/guides/api-key" aria-label="How to use the API with a key">How to</a></div></div>{{end}}
+{{if .Keys}}{{template "key-table" .}}{{else}}<div class="blank"><span class="ic">{{icon "key"}}</span><h3>No API keys</h3><p>Create a key to read OpenSI data from your own code.</p><div class="acts"><a class="bt bt-p" href="#add-key">{{icon "plus"}}Create API key</a><a class="bt bt-g" href="/guides/api-key" aria-label="How to use the API with a key">How to</a></div></div>{{end}}
 </section>
 <div class="panel" id="add-key" role="dialog" aria-modal="true" aria-labelledby="add-key-title">
 <a class="scrim" href="#" aria-label="Close" tabindex="-1"></a>
@@ -258,11 +250,11 @@
 {{if eq .Section "billing"}}
 <div class="ph" id="billing"><div><h1>Billing</h1><p>You are on the {{.PlanName}} plan.</p></div></div>
 {{with .Subscription}}
-<section class="pane"><div class="pane-h"><h2>Subscription</h2><span class="pill pill-tint">{{.Status}}</span></div><dl class="dl">
-{{if ne .Renews "never"}}<dt>Paid through</dt><dd>{{.Renews}}</dd>{{end}}
+<section class="pane"><div class="pane-h"><h2>Subscription</h2><span class="pill {{if eq .Status "past_due" "halted"}}pill-degraded{{else if eq .Status "active" "trialing"}}pill-tint{{else}}pill-nodata{{end}}">{{if eq .Status "past_due"}}Payment failed{{else if eq .Status "halted"}}On hold{{else}}{{.Status}}{{end}}</span></div><dl class="dl">
+{{if eq .Status "past_due"}}<dt>Last payment</dt><dd>It failed. {{$.PlanName}} stays on for now.</dd>{{else if eq .Status "halted"}}<dt>Last payment</dt><dd>It failed, so the paid plan has stopped.{{if $.Manage}} Pay with a working payment method under Manage subscription to get it back.{{end}}</dd>{{else if and $.Pro (eq .Status "active" "trialing") (ne .Renews "never")}}<dt>Paid through</dt><dd>{{.Renews}}</dd>{{end}}
 <dt>Payments by</dt><dd>{{.Provider}}</dd>
 <dt>Receipts</dt><dd>Sent by email after each payment</dd>
-</dl>{{if $.Manage}}<form method="post" action="/app/billing/portal" class="pane-f"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s" type="submit">Manage subscription</button><span class="help">Change the card or cancel the plan, on Dodo Payments.</span></form>{{end}}</section>
+</dl>{{if $.Manage}}<form method="post" action="/app/billing/portal" class="pane-f"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s" type="submit">Manage subscription</button><span class="help">{{if eq .Status "past_due" "halted"}}Update the payment method{{else}}Change the card{{end}} or cancel the plan, on Dodo Payments.</span></form>{{end}}</section>
 {{end}}
 
 {{$buy := .Upgrades}}{{if .TestUpgrades}}{{$buy = .TestUpgrades}}{{end}}
@@ -400,7 +392,7 @@
 {{end}}
 <div class="tw"><table class="t st{{if not $compact}} sel{{end}}"><thead><tr>{{if not $compact}}<th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every alert on this page</span></label></th>{{end}}<th scope="col">Service</th><th scope="col">Status now</th><th scope="col">Alert from</th>{{if not $compact}}<th scope="col">Type</th>{{end}}<th scope="col" class="r"><span class="sr">Remove</span></th></tr></thead><tbody>
 {{range $l.Rows}}<tr>{{if not $compact}}<td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select the {{.Kind}} alert for {{.Service}}"></td>{{end}}<td><span class="svc">{{.Service}}{{if and $compact (eq .Kind "drift")}} <span class="faint">model drift</span>{{end}}</span></td>
-<td data-l="Status now">{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{else}}<span class="sub">Not read</span>{{end}}</td>
+<td data-l="Status now">{{if .Quiet}}<span class="pill pill-nodata">Alert not sent</span> {{end}}{{with .Status}}<span class="pill pill-{{.Slug}}"><i></i>{{.Label}}</span>{{else}}<span class="sub">Not read</span>{{end}}</td>
 <td data-l="Alert from" class="sub">{{.MinSeverity}} and worse</td>{{if not $compact}}<td data-l="Type" class="sub">{{if eq .Kind "drift"}}Model drift{{else}}Status changes{{end}}</td>{{end}}
 <td class="r"><form method="post" action="/app/alerts/{{.ID}}/delete{{$l.Query}}" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} alert for {{.Service}}" title="Remove">{{icon "x"}}</button></form></td></tr>{{end}}
 </tbody></table></div>
@@ -457,3 +449,17 @@
 {{$on := and (not $live) (index .D.OnList .Feature)}}
 {{if $on}}<p class="help">Paid plans are coming soon. We’ll email you once when they’re ready.</p>{{else if not $live}}<p class="help">Paid plans are coming soon.</p>{{end}}
 <div class="acts">{{if $live}}<a class="bt bt-a" href="/app/billing">Upgrade to Pro</a>{{else if $on}}<span class="pill pill-ok onlist"><i></i>You’re on the list</span>{{else}}<form method="post" action="/app/waitlist" class="inline"><input type="hidden" name="csrf" value="{{.D.CSRF}}"><input type="hidden" name="feature" value="{{.Feature}}"><input type="hidden" name="from" value="/app/{{.D.Section}}"><button class="bt bt-a" type="submit">Join the waitlist</button></form>{{end}}<a class="bt bt-g" href="/pricing">Compare plans</a></div>{{end}}
+
+{{define "check-table"}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Check</th><th scope="col">Your calls</th><th scope="col">Official status</th><th scope="col">Time</th><th scope="col">Last result</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
+{{$d := .}}{{range .Probes}}<tr><td data-l="Check"><span class="svc"><span>{{.Name}}<br><span class="mono faint">{{.Target}}</span> <br><span class="faint">{{if .Reported}}You run it{{else}}We run it with your key{{end}}</span></span></span></td>
+<td data-l="Your calls"><span class="pill {{.Pill}}"><i></i>{{.Status}}</span></td>
+<td data-l="Official status">{{if .Official}}<a class="no-underline" href="{{.OfficialURL}}"><span class="pill pill-{{.Official.Slug}}"><i></i>{{.Official.Label}}</span></a>{{else}}<span class="sub">Not read</span>{{end}}</td>
+<td data-l="Time" class="mono">{{or .TTFT "—"}}</td><td data-l="Last result" class="sub">{{.Checked}}</td>
+<td class="r"><div class="row-acts">{{if and .Setup $d.HasProbes}}<a class="bt bt-s bt-sm" href="#setup-{{.ID}}" aria-label="Set up the check {{.Name}}">Set up</a>{{end}}<form method="post" action="/app/probes/{{.ID}}/delete" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="ib" type="submit" aria-label="Remove the check {{.Name}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
+</tbody></table></div>{{end}}
+
+{{define "key-table"}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Name</th><th scope="col">Key</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col" class="r"><span class="sr">Revoke</span></th></tr></thead><tbody>
+{{$d := .}}{{range .Keys}}<tr><td data-l="Name" class="strong">{{.Name}}</td><td data-l="Key" class="mono">{{.Prefix}}…</td><td data-l="Created" class="sub">{{.Created}}</td><td data-l="Last used" class="sub">{{.LastUsed}}</td>
+<td class="r">{{if .Revoked}}<span class="pill pill-nodata">Revoked</span>{{else}}<form method="post" action="/app/keys/{{.ID}}/revoke" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="bt bt-d" type="submit" aria-label="Revoke the API key {{.Name}}">Revoke</button></form>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{with .KeysMore}}<div class="pane-f"><span class="help" id="keys-more">{{.}} older revoked {{if eq . 1}}key is{{else}}keys are{{end}} not shown.</span></div>{{end}}{{end}}

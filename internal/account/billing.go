@@ -251,6 +251,8 @@ func (b *Billing) open(ctx context.Context, s *Session, provider string, plan Pl
 		return "", err
 	} else if ok && paying(sub.Status) {
 		return "", httpx.BadRequest("This team already has an active subscription. Contact support to change it.")
+	} else if ok && b.OnHold(sub) {
+		return "", httpx.BadRequest("This team's subscription is on hold, because the last payment failed. Update the payment method under Manage subscription instead of buying a second one.")
 	}
 
 	switch provider {
@@ -464,6 +466,13 @@ func paying(status string) bool {
 	return false
 }
 
+// OnHold reports whether a subscription waits for a payment that the owner can
+// still make under Manage subscription. The provider may charge it again, so a
+// second one beside it could bill twice.
+func (b *Billing) OnHold(sub store.Subscription) bool {
+	return sub.Status == "halted" && b.ManagesSubscription(sub)
+}
+
 // ended reports whether a status means the subscription is over.
 func ended(status string) bool {
 	switch status {
@@ -549,16 +558,27 @@ func (b *Billing) apply(ctx context.Context, c change) error {
 	// A team has one subscription row. An event that pays for nothing and is
 	// about another subscription (a first checkout whose payment failed and
 	// that the provider expires a day later) must neither replace the row of
-	// the subscription the team pays for nor end its plan.
-	if !paying(c.status) {
+	// the subscription the team pays for nor end its plan. A past_due one is
+	// not paid either, and arriving late it must not bring back the plan of a
+	// subscription that is over.
+	if !paying(c.status) || c.status == "past_due" {
 		cur, ok, err := b.repo.SubscriptionByTeam(ctx, c.teamID)
 		if err != nil {
 			return err
 		}
 
-		if ok && paying(cur.Status) && (cur.Provider != c.provider || cur.ExternalID != c.externalID) {
+		same := cur.Provider == c.provider && cur.ExternalID == c.externalID
+
+		if ok && !same && paying(cur.Status) {
 			b.log.Infof("billing: %s subscription %s is %s; team %d pays through %s, left as it is",
 				c.provider, c.externalID, c.status, c.teamID, cur.ExternalID)
+
+			return nil
+		}
+
+		if ok && same && c.status == "past_due" && ended(cur.Status) {
+			b.log.Infof("billing: %s subscription %s is %s; team %d's is %s, left as it is",
+				c.provider, c.externalID, c.status, c.teamID, cur.Status)
 
 			return nil
 		}
