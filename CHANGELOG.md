@@ -12,35 +12,13 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **A new home page.** It says which services have a problem, in words and as
   a city at night: one building for each service, lit while it is fine, with a
   light over it while it is not. The best-known ones carry their logo.
-- Type your own app's address on it, and the answer, and the question where to
-  tell you, come in the same place.
-- "Or use Claude, ChatGPT, Cursor": one press opens the app with OpenSI Health
-  filled in, or with the address copied where it can't be.
+- Claude, ChatGPT and Cursor on the home page: one press opens the app with
+  OpenSI Health filled in, or with the address copied where it can't be.
+- **Add OpenSI Health to the AI app you use.** The new page `/ai` asks which
+  app you use and shows its one step.
 - The weekly email has a page of its own, `/weekly`.
-- **Watch your own website or API.** Type its address at `/watch`: the first
-  check shows on the page at once. Then say where to tell you, by email or
-  with Google, and we check it every 5 minutes and alert you when it stops
-  answering and when it answers again. Free for 20 websites and APIs. Only
-  you see them.
-- **The same from the AI app you use.** Say "watch myapp.com and tell me when
-  it breaks" in Claude, ChatGPT, Cursor, VS Code, Codex, Claude Code and
-  others. The new page `/ai` asks which app you use and shows its one step.
-  Our MCP server has four new tools, `watch`, `my_services`, `stop_watching`
-  and `send_test_alert`, which ask you to sign in once; there is no key to
-  copy. The tools that were there need no sign-in, as before.
-- **Is it my app or the service it uses?** Say which services your app uses,
-  and each alert says what they report at that moment.
-- Alerts about your own websites go by email at once, on Free too: up to 4 a
-  day there, 20 on Pro and Team. The last one of the day says so. Slack,
-  Discord, Google Chat and webhooks have no daily number. Several alerts of one
-  team within a few minutes come as one message.
-- "Send a test" on each website's page, and the list of the apps you
-  connected, each with a Disconnect button.
 - The sign-in email has a code beside the link, for when you read your mail
   on another device.
-- For those who run their own instance: watching your own websites and APIs,
-  from the site or from an app, is on with `SITES_PRIVATE=on`. `OPENAI_APPS_CHALLENGE` and `MCP_REGISTRY_AUTH`
-  show the proof that OpenAI's plugin directory and the MCP Registry ask for.
 - **Problem days.** `/problem-days` shows every day of 2026 on which Claude or
   OpenAI had a problem notice open on its own status page, with a link to each
   notice and the rule for what counts.
@@ -63,22 +41,49 @@ first. A new section here, merged to `main`, is a release: CI tags it
   how long to wait.
 - **How uptime is counted**, a page on why two uptime figures don't compare.
 - A service's status page can be read as text: add `.md` to its address.
+- For those who run their own instance: `OPENAI_APPS_CHALLENGE` and
+  `MCP_REGISTRY_AUTH` show the proof that OpenAI's plugin directory and the MCP
+  Registry ask for.
 
 ### Changed
 
 - The home page is much shorter. The list of all services, the reports and the
   map keep their own pages.
-- The MCP guide, the API page and the privacy page say what an app you
-  connect can see and do, and what the new cookies are for.
 - Reading the status pages takes less processor time and memory.
 - "Suggest a service" writes to the same list as reports. Earlier suggestions
   are copied there.
 - Sign-in emails and the weekly email's confirm emails have a daily limit for
-  each address and each network. A
-  sign-in link opened in another browser than the one that asked shows a
-  "Sign in" button first.
+  each address and each network. A sign-in link opened in another browser than
+  the one that asked shows a "Sign in" button first.
 - The privacy page says what a written report holds. An address counted for a
   limit is forgotten once its time is over, also when nobody else comes.
+
+### Watching your own website
+
+- **Off until `SITES_PRIVATE=on`.** Everything in this part is for people who
+  run an instance and set it. It is off by default.
+- **Watch your own website or API.** Type its address at `/watch`: the first
+  check shows on the page at once. Then say where to tell you, by email or
+  with Google, and we check it every 5 minutes and alert you when it stops
+  answering and when it answers again. Free for 20 websites and APIs. Only
+  you see them.
+- Type your own app's address on the home page, and the answer, and the
+  question where to tell you, come in the same place.
+- **The same from the AI app you use.** Say "watch myapp.com and tell me when
+  it breaks" in Claude, ChatGPT, Cursor, VS Code, Codex, Claude Code and
+  others. Our MCP server has four new tools, `watch`, `my_services`,
+  `stop_watching` and `send_test_alert`, which ask you to sign in once; there
+  is no key to copy. The tools that were there need no sign-in, as before.
+- **Is it my app or the service it uses?** Say which services your app uses,
+  and each alert says what they report at that moment.
+- Alerts about your own websites go by email at once, on Free too: up to 4 a
+  day there, 20 on Pro and Team. The last one of the day says so. Slack,
+  Discord, Google Chat and webhooks have no daily number. Several alerts of one
+  team within a few minutes come as one message.
+- "Send a test" on each website's page, and the list of the apps you
+  connected, each with a Disconnect button.
+- With it on, the MCP guide, the API page and the privacy page say what an app
+  you connect can see and do, and what the new cookies are for.
 
 ## v0.1.27 (2026-12-25)
 

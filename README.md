@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://opensi.health"><img src="docs/assets/home.webp" width="860" alt="The home page: which services have a problem, a box for the address of your own app, and a city at night with a building for each service"></a>
+  <a href="https://opensi.health"><img src="docs/assets/home.webp" width="860" alt="The home page of an instance with watching your own website turned on (SITES_PRIVATE=on, not yet at opensi.health): which services have a problem, a box for the address of your own app, and a city at night with a building for each service"></a>
 </p>
 <p align="center"><sub>The home page with the statuses of 25 December 2026.</sub></p>
 
@@ -55,8 +55,8 @@ site. It is free and needs no account.
 
 ## Ask it from your coding agent (MCP)
 
-Agents can ask "is Claude down?" before blaming your code, and watch your own
-website: "watch myapp.com and tell me when it breaks". Add the free MCP server:
+Agents can ask "is Claude down?" before blaming your code. Add the free MCP
+server:
 
 ```sh
 claude mcp add --transport http --scope user opensi https://opensi.health/mcp
@@ -64,9 +64,14 @@ claude mcp add --transport http --scope user opensi https://opensi.health/mcp
 
 Every other app is at [opensi.health/ai](https://opensi.health/ai): pick the one
 you use. `list_services`, `get_status`, `get_incidents` and `get_impact` only
-read and need no account. `watch`, `my_services`, `stop_watching` and
-`send_test_alert` are about your own services and ask you to sign in once. More
-in [docs/MCP.md](docs/MCP.md).
+read and need no account. More in [docs/MCP.md](docs/MCP.md).
+
+### Watch your own website, on your own instance
+
+Watching your own website or API is off by default. On an instance that runs with `SITES_PRIVATE=on`, you type
+its address at `/watch`, or tell your agent "watch myapp.com and tell me when
+it breaks". The MCP server then has four more tools, `watch`, `my_services`,
+`stop_watching` and `send_test_alert`, which ask you to sign in once.
 
 ## Run it
 
@@ -560,7 +565,7 @@ Everything is in `configs/.env.example`. The ones that matter first:
 | `SESSION_SECRET`, `ENCRYPTION_KEY` | newsletter tokens; AES-256-GCM key for customer credentials: 64 hex characters, 32 bytes in base64, or a passphrase of at least 32 characters (with at least 10 different characters) that the key is derived from with HKDF-SHA256, so a password manager on a phone can make it. Unset or too weak, storing credentials is off. After `SESSION_SECRET` changes, the unsubscribe link in a weekly email sent to an address subscribed before the change does not work until that address turns the weekly email off and on again in its account |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | let people pick a channel on Slack's or Discord's own page instead of pasting a webhook address. Each pair is an app of yours there: Slack with the scope `incoming-webhook` and the redirect `BASE_URL/connect/slack/callback`, Discord with the redirect `BASE_URL/connect/discord/callback`. Without a pair, that one asks for an address. Both need `ENCRYPTION_KEY` |
 | `ADMIN_EMAILS` | comma-separated allow list for `/admin` and `/admin/audit`, `/admin/waitlist`, `/admin/owners` and `/admin/digest`; they are emailed when a service’s owner sends a correction |
-| `WEEKLY_EMAIL_AT` | when the weekly email goes out: a weekday and a UTC time, default `Mon 09:00`. It is sent to those who turned it on in their account or confirmed their address from the home page, once a week each, only when a mail sender is configured, `SESSION_SECRET` is set (every mail carries an unsubscribe link) and `MODE` is not `dev`. Of the 70 emails a day that alerts and the weekly email send at most, it uses no more than half |
+| `WEEKLY_EMAIL_AT` | when the weekly email goes out: a weekday and a UTC time, default `Mon 09:00`. It is sent to those who turned it on in their account or confirmed their address on `/weekly`, once a week each, only when a mail sender is configured, `SESSION_SECRET` is set (every mail carries an unsubscribe link) and `MODE` is not `dev`. Of the 70 emails a day that alerts and the weekly email send at most, it uses no more than half |
 | `AUDIT_RETENTION_DAYS` | days an audit-log row is kept (default 365; `0` keeps rows forever). The daily retention job removes older rows in batches |
 | `CLIENT_IP_HEADER` | the header in which a proxy puts the visitor's address: `CF-Connecting-IP` behind Cloudflare, `X-Forwarded-For` behind most others; empty with no proxy. Set it only when the server is reached through that proxy alone |
 | `CLIENT_IP_HOPS` | for a header that holds a list, like `X-Forwarded-For`: the visitor's place in it, counted from the right. That is how many addresses your own proxies add: usually one each, but some add two and a TCP load balancer adds none. Empty is 1. `/admin/config` lists what each value gives for your own request, so read it off there |

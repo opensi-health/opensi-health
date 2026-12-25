@@ -4,8 +4,9 @@ OpenSI Health answers coding agents over the
 [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp`, so an
 agent that hits a provider error can ask "is Anthropic down?" before it
 blames your code. That is free, needs no account and no key, and only reads.
-With a sign-in the same address also watches a website or API of your own and
-tells you when it stops answering.
+An instance can also let the same address watch a website or API of your own
+and tell you when it stops answering. That is off by default
+(`SITES_PRIVATE=on` turns it on): see [Your own services](#your-own-services).
 
 The answers are the site's own sentences, made by the same functions as the
 pages (`internal/web/agent.go`). Each one says where it comes from: the
@@ -73,8 +74,10 @@ Each result carries the text an agent reads and the same facts as
 
 ### Your own services
 
-These four need a sign-in, and an instance with `SITES_PRIVATE=on`. Say "watch
-myapp.com and tell me when it breaks".
+For people who run their own instance. These four tools, and the sign-in they
+ask for, are there only with `SITES_PRIVATE=on`, which is off by
+default. Say "watch myapp.com and tell me when it
+breaks".
 
 | Tool | Arguments | Does |
 |---|---|---|
