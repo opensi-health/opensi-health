@@ -323,3 +323,31 @@ document.querySelectorAll('.combo').forEach(function (box) {
   }
   f.submit();
 })();
+
+/* Setting up alerts: the services past the plan's number wait until another
+   is taken off, and the long list can be searched. Without this file the
+   server counts the picks and says so. */
+(function () {
+  var box = document.getElementById('picks');
+  if (!box) return;
+  var most = Number(box.getAttribute('data-most'));
+  var count = document.getElementById('picks-count');
+  var all = Array.prototype.slice.call(box.querySelectorAll('input[name="service"]'));
+  function tell() {
+    var n = all.filter(function (i) { return i.checked; }).length;
+    all.forEach(function (i) { i.disabled = !i.checked && n >= most; });
+    count.textContent = n >= most ? n + ' of ' + most + ' picked. Take one off to swap it.' : n + ' of ' + most + ' picked, free.';
+  }
+  box.addEventListener('change', tell);
+  tell();
+  var find = document.getElementById('pick-find');
+  if (!find) return;
+  find.hidden = false;
+  find.addEventListener('input', function () {
+    var q = find.value.trim().toLowerCase();
+    document.querySelectorAll('#pick-rest .tab').forEach(function (l) {
+      l.hidden = q !== '' && l.getAttribute('data-name').indexOf(q) < 0;
+    });
+  });
+  find.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+})();

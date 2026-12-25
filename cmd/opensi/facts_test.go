@@ -25,10 +25,10 @@ func TestPricingCardsCarryThePlansQuota(t *testing.T) {
 // package and the retention setting enforce.
 func TestVisitorFactsAreTheConstantsInForce(t *testing.T) {
 	k := account.Kept()
-	f := visitorFacts(21, true)
+	f := visitorFacts(21, true, true)
 
 	// Without Google sign-in the page is given no cookie of it to name.
-	if g := visitorFacts(21, false); g.OAuthCookie != "" || g.OAuthMinutes != 0 || g.SessionCookie != f.SessionCookie || g.RawDays != 21 {
+	if g := visitorFacts(21, false, false); g.ConnectCookie != "" || g.ConnectMinutes != 0 || g.OAuthCookie != "" || g.OAuthMinutes != 0 || g.SessionCookie != f.SessionCookie || g.RawDays != 21 {
 		t.Errorf("without Google sign-in the facts are %+v", g)
 	}
 
@@ -42,6 +42,10 @@ func TestVisitorFactsAreTheConstantsInForce(t *testing.T) {
 
 	if time.Duration(f.OAuthMinutes)*time.Minute != k.OAuthTTL || time.Duration(f.LinkMinutes)*time.Minute != account.MagicLinkTTL {
 		t.Errorf("the page would say %d and %d minutes; the code keeps %s and %s", f.OAuthMinutes, f.LinkMinutes, k.OAuthTTL, account.MagicLinkTTL)
+	}
+
+	if f.ConnectCookie == "" || time.Duration(f.ConnectMinutes)*time.Minute != k.ConnectTTL {
+		t.Errorf("the page would name %q for %d minutes; the code keeps it %s", f.ConnectCookie, f.ConnectMinutes, k.ConnectTTL)
 	}
 
 	if f.RawDays != 21 || f.LongestLimit != k.LongestLimit || f.LongestLimit < account.MagicLinkTTL {

@@ -200,7 +200,7 @@ func (s *Store) AdminCounts(ctx context.Context) (users int, byPlan map[string]i
 		return 0, nil, err
 	}
 
-	rows, err := s.DB.QueryContext(ctx, `SELECT plan, COUNT(*) FROM teams GROUP BY plan`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT plan, COUNT(*) FROM teams WHERE owner_id IS NOT NULL GROUP BY plan`)
 	if err != nil {
 		return 0, nil, err
 	}

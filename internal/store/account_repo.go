@@ -293,7 +293,7 @@ func (s *Store) TeamByID(ctx context.Context, teamID uint64) (Team, bool, error)
 	var t Team
 
 	ok, err := found(s.DB.QueryRowContext(ctx,
-		`SELECT id, name, owner_id, plan FROM teams WHERE id = ?`, teamID).Scan(&t.ID, &t.Name, &t.OwnerID, &t.Plan))
+		`SELECT id, name, COALESCE(owner_id, 0), plan FROM teams WHERE id = ?`, teamID).Scan(&t.ID, &t.Name, &t.OwnerID, &t.Plan))
 
 	return t, ok, err
 }

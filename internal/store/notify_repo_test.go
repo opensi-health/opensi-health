@@ -63,15 +63,15 @@ func TestMatchingRules(t *testing.T) {
 
 	m.ExpectQuery(`WHERE r\.service_id = \? AND r\.enabled = 1 AND r\.kind = \? AND r\.min_severity <= \?`).
 		WithArgs(uint32(7), RuleStatus, uint8(4)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position"}).
-			AddRow(11, 2, "free", 4).AddRow(12, 3, "pro", 1))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position", "guest"}).
+			AddRow(11, 2, "free", 4, 1).AddRow(12, 3, "pro", 1, 0))
 
 	got, err := s.MatchingRules(context.Background(), 7, RuleStatus, 4)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("MatchingRules = %v, %v", got, err)
 	}
 
-	if got[0] != (RuleMatch{RuleID: 11, TeamID: 2, Plan: "free", Position: 4}) {
+	if got[0] != (RuleMatch{RuleID: 11, TeamID: 2, Plan: "free", Position: 4, Guest: true}) {
 		t.Fatalf("first match = %+v", got[0])
 	}
 }
@@ -217,7 +217,7 @@ func failures(t *testing.T, cols []string, badRow []any, expect func(sqlmock.Sql
 func TestMatchingRulesAndEnabledChannelsFailures(t *testing.T) {
 	ctx := context.Background()
 
-	failures(t, []string{"id", "team_id", "plan", "position"}, []any{11, 2, "free", "fourth"},
+	failures(t, []string{"id", "team_id", "plan", "position", "guest"}, []any{11, 2, "free", "fourth", 0},
 		func(m sqlmock.Sqlmock) *sqlmock.ExpectedQuery {
 			return m.ExpectQuery(`FROM alert_rules r JOIN teams t`)
 		},
@@ -240,7 +240,7 @@ func TestMatchingRulesAndEnabledChannelsFailures(t *testing.T) {
 	// The position is counted up to the first rule of the rule's service.
 	m.ExpectQuery(`r\.id, r\.team_id, t\.plan,\s+\(SELECT COUNT\(DISTINCT o\.service_id\) FROM alert_rules o WHERE o\.team_id = r\.team_id AND o\.id <=\s+`+
 		`\(SELECT MIN\(f\.id\) FROM alert_rules f WHERE f\.team_id = r\.team_id AND f\.service_id = r\.service_id\)\)`).
-		WithArgs(uint32(7), RuleDrift, uint8(4)).WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position"}))
+		WithArgs(uint32(7), RuleDrift, uint8(4)).WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position", "guest"}))
 
 	if got, err := s.MatchingRules(ctx, 7, RuleDrift, 4); err != nil || len(got) != 0 {
 		t.Errorf("no match: %+v, %v", got, err)

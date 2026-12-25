@@ -1352,7 +1352,7 @@ func TestStatusPageHasOneAlertsControl(t *testing.T) {
 	}
 
 	live := with(t, w, capsMail, w.status, path)
-	mustHave(t, "live", live, `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai" class="btn">Alert me about OpenAI</a>`)
+	mustHave(t, "live", live, `<a href="/alerts?service=openai" class="btn">Alert me about OpenAI</a>`)
 
 	w.Caps = testCaps
 }

@@ -384,7 +384,13 @@ func TestHomeAlertsBoxSaysWhereServiceAlertsAre(t *testing.T) {
 		t.Errorf("alerts at %d, the weekly email's line at %d, its form at %d: want them in that order", alerts, fold, form)
 	}
 
-	if !strings.Contains(box, "Sign in with your email address") {
-		t.Error("the block does not say that alerts start with signing in")
+	if !strings.Contains(box, "alerts need no account and go out as they happen. For email you sign in") || strings.Contains(box, "Sign in with your email address") {
+		t.Error("the block does not say which alerts need no account")
+	}
+
+	// Where no webhook address can be stored, only email works.
+	box = section(with(t, w, capsMail, w.home, nil), `id="hero-alerts"`)
+	if !strings.Contains(box, "Sign in with your email address") || strings.Contains(box, "no account") || strings.Contains(box, "Slack") {
+		t.Error("without a key the block does not say that alerts start with signing in")
 	}
 }

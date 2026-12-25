@@ -55,6 +55,8 @@ type RuleMatch struct {
 	// the team has rules for, oldest first. A team that downgraded keeps its
 	// rules; only the first N services the plan allows still alert.
 	Position int
+	// Guest: the team's alerts were set up without an account.
+	Guest bool
 }
 
 // Delivery is a row of alert_deliveries to insert.
@@ -502,7 +504,8 @@ func (s *Store) matchingRules(ctx context.Context, where string, serviceID uint3
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT r.id, r.team_id, t.plan,
 		   (SELECT COUNT(DISTINCT o.service_id) FROM alert_rules o WHERE o.team_id = r.team_id AND o.id <=
-		     (SELECT MIN(f.id) FROM alert_rules f WHERE f.team_id = r.team_id AND f.service_id = r.service_id))
+		     (SELECT MIN(f.id) FROM alert_rules f WHERE f.team_id = r.team_id AND f.service_id = r.service_id)),
+		   t.owner_id IS NULL
 		 FROM alert_rules r JOIN teams t ON t.id = r.team_id
 		 WHERE r.service_id = ? AND r.enabled = 1 AND r.kind = ? AND r.min_severity <= ?`+where+`
 		 ORDER BY r.id`, append([]any{serviceID, kind, severity}, more...)...)
@@ -515,7 +518,7 @@ func (s *Store) matchingRules(ctx context.Context, where string, serviceID uint3
 
 	for rows.Next() {
 		var m RuleMatch
-		if err := rows.Scan(&m.RuleID, &m.TeamID, &m.Plan, &m.Position); err != nil {
+		if err := rows.Scan(&m.RuleID, &m.TeamID, &m.Plan, &m.Position, &m.Guest); err != nil {
 			return nil, err
 		}
 

@@ -120,6 +120,7 @@ func TestPublicPagesLoad(t *testing.T) {
 		{"/privacy", ""},
 		{"/terms", ""},
 		{"/docs/api", "Data API"},
+		{"/guides/mcp", "MCP"},
 		{"/signin", "Sign in"},
 	}
 

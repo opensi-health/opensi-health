@@ -13,26 +13,22 @@ call.
 
 ## Add it
 
-**Claude Code**
+[opensi.health/guides/mcp](https://opensi.health/guides/mcp) has a button for
+Claude, Cursor (now Grok Build), VS Code and Kiro. Each opens the app with the
+address filled in, and the app asks before it adds anything.
+
+Or run one line:
 
 ```sh
-claude mcp add --transport http opensi https://opensi.health/mcp
+# Claude Code
+claude mcp add --transport http --scope user opensi https://opensi.health/mcp
+# Codex
+codex mcp add opensi --url https://opensi.health/mcp
+# Gemini CLI
+gemini mcp add --transport http --scope user opensi https://opensi.health/mcp
 ```
 
-**Claude Desktop** (Settings → Connectors → Add custom connector), with the
-address `https://opensi.health/mcp`. Or, in `claude_desktop_config.json`,
-through the `mcp-remote` bridge:
-
-```json
-{
-  "mcpServers": {
-    "opensi": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "https://opensi.health/mcp"]
-    }
-  }
-}
-```
+Or write the setting yourself.
 
 **Cursor** (`~/.cursor/mcp.json`, or `.cursor/mcp.json` in a project):
 

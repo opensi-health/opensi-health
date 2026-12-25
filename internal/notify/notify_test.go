@@ -42,6 +42,7 @@ type fakeRepo struct {
 
 	emailsToday int
 	batches     int // ChannelsOfTeams calls
+	guests      map[uint64]bool
 }
 
 type delivery struct {
@@ -75,7 +76,7 @@ func (f *fakeRepo) MatchingRules(_ context.Context, serviceID uint32, kind strin
 			}
 		}
 
-		out = append(out, store.RuleMatch{RuleID: r.ID, TeamID: r.TeamID, Plan: f.plans[r.TeamID], Position: len(seen)})
+		out = append(out, store.RuleMatch{RuleID: r.ID, TeamID: r.TeamID, Plan: f.plans[r.TeamID], Position: len(seen), Guest: f.guests[r.TeamID]})
 	}
 
 	return out, nil

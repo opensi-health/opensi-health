@@ -180,6 +180,7 @@
 {{range $h.Steps}}<li data-step class="stack">
 <h2 class="line"><span>{{.Num}}. {{.Title}}</span>{{if .Pro}}<span class="pill plain">Pro</span>{{end}}</h2>
 {{range .Text}}<p>{{.}}</p>
+{{end}}{{with .Installs}}<ul class="places">{{range .}}<li><a class="place" data-install="{{.App}}" href="{{.Href}}" rel="noopener"><span class="mark" aria-hidden="true">{{.Mark}}</span><span><b>Add to {{.App}}</b><small>{{.Does}}</small></span>{{icon "next"}}</a></li>{{end}}</ul>
 {{end}}{{range .Blocks}}<div class="stack sm">
 <span class="small">{{.Label}}</span>
 <pre class="code" tabindex="0" aria-label="{{.Label}}"{{with .ID}} data-block="{{.}}"{{end}}>{{.Text}}</pre>

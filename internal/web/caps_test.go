@@ -147,7 +147,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 	t.Run("status page", func(t *testing.T) {
 		path := map[string]string{"slug": "openai"}
 
-		mustHave(t, "live", with(t, w, capsMail, w.status, path), `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai" class="btn">Alert me about OpenAI</a>`)
+		mustHave(t, "live", with(t, w, capsMail, w.status, path), `<a href="/alerts?service=openai" class="btn">Alert me about OpenAI</a>`)
 		soon := with(t, w, capsNone, w.status, path)
 		// The button leads to the page's own form, which carries the service.
 		mustHave(t, "coming soon", soon, `<a href="#waitlist-alerts-openai" class="btn">Tell me when alerts start</a>`, `<input type="hidden" name="service" value="openai">`)
@@ -159,7 +159,7 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 		path := map[string]string{"slug": "chatgpt"}
 
 		live := with(t, w, capsMail, w.isDown, path)
-		mustHave(t, "live", live, `<a href="/signin?next=%2Fapp%2Falerts%3Fservice%3Dopenai">Turn on alerts</a> to hear when its status changes: as it happens on Slack, Discord, Google Chat or a webhook, and by email once a day on the Free plan.`)
+		mustHave(t, "live", live, `<a href="/alerts?service=openai">Turn on alerts</a> to hear when its status changes: as it happens on Slack, Discord, Google Chat or a webhook, and by email once a day on the Free plan.`)
 		mustLack(t, "live", live, "so you hear the moment it recovers")
 		mustLack(t, "live", live, "/waitlist")
 

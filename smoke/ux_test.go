@@ -511,14 +511,14 @@ func TestUXAlertsBoxLeadsToServiceAlerts(t *testing.T) {
 		}
 
 		if h := p.num(`document.querySelector(` + q(link) + `).getBoundingClientRect().height`); h < 44 {
-			failf(t, "/#alerts at %s: the sign-in link is %vpx tall", vp, h)
+			failf(t, "/#alerts at %s: the link is %vpx tall", vp, h)
 		}
 
 		p.run("/#alerts: scroll to the box", waitFor, script(`document.getElementById("hero-alerts").scrollIntoView()`))
 		p.shot("home " + vp + ", the alerts box says where service alerts are")
 
-		if st := p.clickThrough("/ alerts block: Email", link); st != 200 || !strings.HasPrefix(p.location(), "/signin") {
-			failf(t, "/#alerts at %s: the link gave HTTP %d at %s, want /signin", vp, st, p.location())
+		if st := p.clickThrough("/ alerts block: Get alerts", link); st != 200 || p.location() != "/alerts" {
+			failf(t, "/#alerts at %s: the link gave HTTP %d at %s, want /alerts", vp, st, p.location())
 		}
 
 		p.clean("/#alerts at " + vp)

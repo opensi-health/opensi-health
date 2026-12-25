@@ -1,0 +1,382 @@
+package notify
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/status"
+	"github.com/opensi-health/opensi-health/internal/store"
+)
+
+// GuestRepo is the storage of alerts set up without an account. *store.Store
+// implements it.
+type GuestRepo interface {
+	AlertRules(ctx context.Context, teamID uint64) ([]store.AlertRule, error)
+	CreateGuest(ctx context.Context, tokenHash, whereHash string, c store.AlertChannel, services []uint32, sev uint8, now time.Time) (store.Guest, error)
+	GuestByToken(ctx context.Context, tokenHash string) (store.Guest, bool, error)
+	SetGuestRules(ctx context.Context, teamID uint64, services []uint32, sev uint8, now time.Time) error
+	DeleteGuest(ctx context.Context, teamID uint64) (bool, error)
+	StopGuest(ctx context.Context, channelID uint64) error
+	WakeGuest(ctx context.Context, channelID uint64) error
+}
+
+var _ GuestRepo = (*store.Store)(nil)
+
+// Guests sets up and manages alerts without an account. It implements
+// account.Guests.
+type Guests struct {
+	repo GuestRepo
+	d    *Dispatcher
+	// Resolver checks an address at save time; nil is the system's.
+	Resolver account.Resolver
+}
+
+var _ account.Guests = (*Guests)(nil)
+
+// NewGuests builds it on the dispatcher, so that a first message goes out
+// the way every alert does.
+func NewGuests(repo GuestRepo, d *Dispatcher) *Guests { return &Guests{repo: repo, d: d} }
+
+// Address says what kind of channel an address is, or why it is refused.
+func (g *Guests) Address(ctx context.Context, raw string) (string, error) {
+	u, err := account.CheckPublicURL(ctx, raw, g.Resolver)
+
+	switch {
+	case err != nil:
+		return "", httpx.BadRequest("That address was refused: " + err.Error() + ".")
+	case slackHost(u):
+		return account.ChannelSlack, nil
+	case discordHook(u):
+		return account.ChannelDiscord, nil
+	}
+
+	return account.ChannelWebhook, nil
+}
+
+// SendCode posts a code to a webhook. Whoever reads it there controls the
+// address, which nothing else about an address of one's own shows.
+func (g *Guests) SendCode(ctx context.Context, target, code string) error {
+	body, err := json.Marshal(Payload{Event: EventTest, SentAt: g.d.o.Now().UTC(), Code: code})
+	if err != nil {
+		return err
+	}
+
+	if err := g.d.twice(ctx, func() error { return g.d.post(ctx, target, body, nil) }); err != nil {
+		return refused(err)
+	}
+
+	return nil
+}
+
+// refused is a send that failed, in words for the person at the form.
+func refused(err error) error {
+	return httpx.BadRequest("The test did not arrive: " + safeError(err) + ". Nothing was saved.")
+}
+
+// Connect sends the first message to a place and, once it has arrived,
+// stores the alerts. It returns the token of the link that manages them, and
+// the ID their events carry.
+func (g *Guests) Connect(ctx context.Context, in account.GuestInput) (string, uint64, error) {
+	if !g.d.cipher.Enabled() {
+		return "", 0, httpx.BadRequest(account.NoKeyMessage)
+	}
+
+	if len(in.Services) == 0 {
+		return "", 0, httpx.BadRequest("Pick a service to be alerted about.")
+	}
+
+	if free := account.LimitsFor(account.Free).MaxAlertServices; len(in.Services) > free {
+		return "", 0, account.CanAddAlerts(account.Free, 0, len(in.Services))
+	}
+
+	kind, err := g.Address(ctx, in.URL)
+	if err != nil {
+		return "", 0, err
+	}
+
+	// A place approved on Slack's or Discord's own page comes back as an
+	// address of theirs. Anything else is not theirs, whatever sent it.
+	if in.Kind != "" && in.Kind != kind {
+		return "", 0, httpx.BadRequest("The answer held no " + account.ChannelLabel(in.Kind, "") + " address. Nothing was saved.")
+	}
+
+	token := httpx.Token(32)
+	ep := endpoint{URL: in.URL, Secret: in.Secret, Ours: in.Ours, Manage: g.link(token)}
+
+	ids, names := make([]uint32, len(in.Services)), make([]string, len(in.Services))
+	for i, s := range in.Services {
+		ids[i], names[i] = s.ID, s.Name
+	}
+
+	msg, err := welcome(names, g.d.o.Now())
+	if err != nil {
+		return "", 0, err
+	}
+
+	if err := g.d.twice(ctx, func() error { return g.d.sendTo(ctx, kind, ep, msg) }); err != nil {
+		return "", 0, refused(err)
+	}
+
+	raw, err := json.Marshal(ep)
+	if err != nil {
+		return "", 0, err
+	}
+
+	sealed, err := g.d.cipher.Seal(raw)
+	if err != nil {
+		return "", 0, err
+	}
+
+	place := in.Place
+	if place == "" {
+		place = account.PlaceOf(in.URL)
+	}
+
+	key := in.Key
+	if key == "" {
+		key = samePlace(in.URL)
+	}
+
+	// The message has arrived, so what it says has to become true even when
+	// the visitor has left the page.
+	rec, cancel := recording(ctx)
+	defer cancel()
+
+	made, err := g.repo.CreateGuest(rec, account.HashToken(token), account.HashToken(key),
+		store.AlertChannel{Kind: kind, Target: place, SecretEnc: sealed}, ids, uint8(severityOf(in.Serious)), g.d.o.Now())
+	if err != nil {
+		return "", 0, err
+	}
+
+	if was, ok := g.endpoint(made.Replaced); ok && was.Ours && was.URL != in.URL {
+		g.DropWebhook(ctx, was.URL)
+	}
+
+	return token, made.TeamID, nil
+}
+
+// endpoint opens what a channel's secret holds.
+func (g *Guests) endpoint(sealed []byte) (endpoint, bool) {
+	var ep endpoint
+
+	if len(sealed) == 0 {
+		return ep, false
+	}
+
+	raw, err := g.d.cipher.Open(sealed)
+
+	return ep, err == nil && json.Unmarshal(raw, &ep) == nil
+}
+
+// samePlace writes an address one way, so that two spellings of it are one
+// place. What a server never sees of it, the fragment, is left out.
+func samePlace(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+
+	u.Fragment, u.RawFragment, u.User = "", "", nil
+	u.Scheme, u.Host = strings.ToLower(u.Scheme), strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(u.Host), ":443"), ".")
+
+	if u.Path == "" {
+		u.Path = "/"
+	}
+
+	return u.String()
+}
+
+func severityOf(serious bool) status.Status {
+	if serious {
+		return status.Partial
+	}
+
+	return status.Degraded
+}
+
+func (g *Guests) link(token string) string { return g.d.o.BaseURL + account.GuestPath + token }
+
+func (g *Guests) byToken(ctx context.Context, token string) (store.Guest, error) {
+	if token == "" || len(token) > 128 {
+		return store.Guest{}, account.ErrNoGuest
+	}
+
+	s, ok, err := g.repo.GuestByToken(ctx, account.HashToken(token))
+	if err == nil && !ok {
+		err = account.ErrNoGuest
+	}
+
+	return s, err
+}
+
+// Guest is what a link opens.
+func (g *Guests) Guest(ctx context.Context, token string) (account.GuestView, error) {
+	s, err := g.byToken(ctx, token)
+	if err != nil {
+		return account.GuestView{}, err
+	}
+
+	rules, err := g.repo.AlertRules(ctx, s.TeamID)
+	if err != nil {
+		return account.GuestView{}, err
+	}
+
+	v := account.GuestView{TeamID: s.TeamID, Kind: s.Kind, Place: s.Target, Stopped: !s.Enabled}
+
+	for _, r := range rules {
+		v.Services = append(v.Services, r.ServiceID)
+		v.Serious = r.MinSeverity >= uint8(status.Partial)
+	}
+
+	return v, nil
+}
+
+// Set makes services all that the guest hears about.
+func (g *Guests) Set(ctx context.Context, token string, services []uint32, serious bool) error {
+	s, err := g.byToken(ctx, token)
+	if err != nil {
+		return err
+	}
+
+	switch free := account.LimitsFor(account.Free).MaxAlertServices; {
+	case len(services) == 0:
+		return httpx.BadRequest("Pick at least one service, or press Disconnect to stop.")
+	case len(services) > free:
+		return account.CanAddAlerts(account.Free, 0, len(services))
+	}
+
+	return g.repo.SetGuestRules(ctx, s.TeamID, services, uint8(severityOf(serious)), g.d.o.Now())
+}
+
+// Test sends a test to the guest's channel. A channel that was stopped
+// because its address was gone starts again when the test arrives.
+func (g *Guests) Test(ctx context.Context, token string) error {
+	s, err := g.byToken(ctx, token)
+	if err != nil {
+		return err
+	}
+
+	if !s.Enabled {
+		if err := g.repo.WakeGuest(ctx, s.ChannelID); err != nil {
+			return err
+		}
+	}
+
+	err = g.d.SendTest(ctx, s.TeamID, s.ChannelID, account.Free)
+	// Too soon after another test says nothing about the address: the other
+	// test decides.
+	if err != nil && !s.Enabled && !errors.Is(err, ErrTestTooSoon) {
+		_ = g.repo.StopGuest(ctx, s.ChannelID)
+	}
+
+	return err
+}
+
+// Disconnect stops the alerts and deletes what is stored. A Discord webhook
+// that Discord made for us is deleted there too; one that a person made and
+// pasted is theirs and stays.
+func (g *Guests) Disconnect(ctx context.Context, token string) error {
+	s, err := g.byToken(ctx, token)
+	if err != nil {
+		return err
+	}
+
+	if _, err := g.repo.DeleteGuest(ctx, s.TeamID); err != nil {
+		return err
+	}
+
+	if ep, ok := g.endpoint(s.SecretEnc); ok && ep.Ours {
+		g.DropWebhook(ctx, ep.URL)
+	}
+
+	return nil
+}
+
+// DropWebhook deletes a Discord webhook. It is best effort: a webhook left
+// behind hears nothing more from us.
+func (g *Guests) DropWebhook(ctx context.Context, target string) {
+	ctx, cancel := recording(ctx)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, target, http.NoBody)
+	if err != nil {
+		return
+	}
+
+	resp, err := g.d.o.HTTP.Do(req)
+	if err != nil {
+		g.d.o.Logger.Errorf("notify: deleting a Discord webhook: %s", safeError(err))
+
+		return
+	}
+
+	_ = resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusNotFound {
+		g.d.o.Logger.Errorf("notify: deleting a Discord webhook: answered %d", resp.StatusCode)
+	}
+}
+
+// welcome is the first message to a place: that it works, what it will hear
+// about, and, through managedAt, how to change or stop it.
+func welcome(names []string, now time.Time) (Message, error) {
+	raw, err := json.Marshal(Payload{Event: EventTest, SentAt: now.UTC()})
+	if err != nil {
+		return Message{}, err
+	}
+
+	verb := "has"
+	if len(names) > 1 {
+		verb = "have"
+	}
+
+	subject := "Connected. This is a test alert."
+	body := "OpenSI Health will tell you here when " + andList(names) + " " + verb + " trouble, and when it is over."
+
+	return Message{
+		Subject: subject, Text: body,
+		Slack:   "*" + slackEscape(subject) + "*\n" + slackEscape(body),
+		Discord: discordText(subject, body),
+		Chat:    chatText(subject, body),
+		Payload: raw,
+	}, nil
+}
+
+func andList(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// manageLabel is the text of the link on each message to a guest.
+const manageLabel = "Change or stop these alerts"
+
+// managedAt is the message with the link that manages it, where the reader
+// is a person. A webhook's body is for a program and stays as it is.
+func (m Message) managedAt(link string) Message {
+	if link == "" {
+		return m
+	}
+
+	m.Slack += "\n<" + link + "|" + manageLabel + ">"
+	m.Chat += "\n<" + link + "|" + manageLabel + ">"
+
+	// The angle brackets keep Discord from drawing a preview of the page.
+	tail := []rune("\n[" + manageLabel + "](<" + link + ">)")
+	if r := []rune(m.Discord); len(r)+len(tail) > discordMax {
+		m.Discord = string(r[:discordMax-len(tail)-1]) + "…"
+	}
+
+	m.Discord += string(tail)
+
+	return m
+}

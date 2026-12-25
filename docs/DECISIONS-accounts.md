@@ -129,6 +129,19 @@ This file is the only place a plan is interpreted. Everything else calls
 | `HandleIncident` returns after every delivery was tried, eight at a time. | Call it from a goroutine if the caller must not wait. |
 | Default links: `BASE_URL/incidents/<id>` and `BASE_URL/<slug>`. | **Guesses** at the public routes; set `Options.IncidentURL` and `Options.ServiceURL`. |
 
+### Without an account
+
+| Decision | Reason |
+|----------|--------|
+| `/alerts` sets up alerts with no account: services, then Slack, Discord, Google Chat or a webhook. Signed in it leads to `/app/alerts`. | An account proves an email address, which none of these needs. |
+| Such alerts are a team with `owner_id` NULL and no member, one channel, its rules, and a row in `guest_links`. | Everything that sends, limits and records alerts works on teams, so nothing has a second path. No session can open on a team without members, and `/admin` does not count it. |
+| The link that manages them holds a random token; `guest_links.token_hash` is its SHA-256. The link itself is in the channel's sealed secret, because each message carries it. | It is the only way back in. Anyone in the channel can use it, and the page says so. |
+| `guest_links.where_hash` is unique: the hash of Slack's team and channel, Discord's channel, or the address. Setting a place up again replaces what it had. | One place would otherwise hear each thing twice. |
+| An address of one's own (not Slack, Discord or Google Chat) must answer with a six-digit code sent to it. The waiting address travels sealed in the form. | Those three hold a secret only a member has; any other address can be typed by anyone. Nothing is stored for an address nobody confirmed. |
+| Slack (`incoming-webhook`) and Discord (`webhook.incoming`) can hand over the webhook on their own page. Off until `SLACK_CLIENT_ID`/`_SECRET` or `DISCORD_CLIENT_ID`/`_SECRET` is set. Only the webhook's address is kept, not the access token. | It takes an app registered in each. The narrowest scope each has posts to one channel and reads nothing. |
+| Two answers of 404 or 410 in a row, or five failures of any kind, stop a channel without an account. It is sent to by its own workers. | Nobody looks at its list of deliveries, and anyone can point it at an address that never answers. One failure can be a restart. |
+| Email needs an account, and so does more than Free covers. | The address has to be shown to be the visitor's; sign-in does that. |
+
 ## 9. Social posting
 
 | Decision | Why |

@@ -382,7 +382,7 @@ func TestOnIncident(t *testing.T) {
 	// and the day's count of alert emails, under the cap.
 	m.ExpectQuery(`FROM alert_rules r JOIN teams t ON t\.id = r\.team_id\s+WHERE r\.service_id = \? AND r\.enabled = 1 AND r\.kind = \? AND r\.min_severity <= \?`).
 		WithArgs(uint32(7), store.RuleStatus, uint8(status.Major)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position"}).AddRow(11, 2, "pro", 1))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position", "guest"}).AddRow(11, 2, "pro", 1, 0))
 	m.ExpectQuery(`FROM alert_channels\s+WHERE team_id IN \(\?\) AND enabled = 1`).WithArgs(uint64(2)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "target", "secret_enc"}).AddRow(3, 2, "email", "ada@example.com", nil))
 	m.ExpectExec(`INSERT IGNORE INTO alert_deliveries`).

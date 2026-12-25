@@ -69,6 +69,7 @@
 {{end}}<h2 id="webhooks">Webhook alerts</h2>
 <p>{{if not ($.Can "alerts")}}Alerts are coming soon. {{end}}An alert sent to a webhook is a JSON <code>POST</code> signed with the secret you gave: <code>X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>, where the timestamp is the <code>X-OpenSI-Timestamp</code> header and the HMAC is SHA-256 in hex. Compare the two in constant time, and refuse a timestamp more than five minutes old. An incident’s <code>id</code> is text in a webhook and a number in the API.</p>
 <p>A Google Chat incoming webhook (an <code>https://chat.googleapis.com/v1/spaces/…</code> URL) is sent what Chat reads instead: <code>{"text": "…"}</code>, unsigned, with no signing secret to keep.</p>
+<p>A webhook set up without an account is first sent an <code>event</code> of <code>test</code> with a <code>code</code> field: six digits to enter on the page, which show that the address is yours. No other message has the field.</p>
 </div>
 </div>
 </div>

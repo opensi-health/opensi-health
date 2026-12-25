@@ -97,7 +97,7 @@
 <div class="stack sm">
 <h2 id="alerts-title">Hear when a service you use has trouble</h2>
 {{if .Can "alerts"}}<p>You get an alert when it has a problem and again when it recovers. Free for up to {{$d.FreeAlerts}} services.</p>
-<p class="small">Sign in with your email address, no password. On the free plan, email alerts come together in one email a day{{if $d.ChatAlerts}}; Slack, Discord, Google Chat and webhook alerts go out as they happen{{end}}.</p>
+<p class="small">{{if .NoAccount}}Slack, Discord, Google Chat and webhook alerts need no account and go out as they happen. For email you sign in, no password; on the free plan email alerts come together in one email a day.{{else}}Sign in with your email address, no password. On the free plan, email alerts come together in one email a day.{{end}}</p>
 {{else}}<p>Get an alert when a service goes down. Alerts are being built now; people on this list get them first.</p>{{end}}
 </div>
 {{if .Can "alerts"}}<div class="line"><a href="/alerts" class="btn">Get alerts</a></div>{{else}}{{template "look-alerts-form" dict "Source" "/" "Label" "Email me when it is down" "Filled" true}}{{end}}

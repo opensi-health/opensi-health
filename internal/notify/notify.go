@@ -40,6 +40,13 @@ const attempts = 2
 // workers is how many deliveries of one event are in flight at once.
 const workers = 8
 
+// A guest's channel is stopped after this many failed sends in a row: fewer
+// when the address says that it is gone. Nobody looks after such a channel.
+const (
+	guestFails = 5
+	guestGone  = 2
+)
+
 // Repo is the storage the dispatcher needs. *store.Store implements it.
 type Repo interface {
 	MatchingRules(ctx context.Context, serviceID uint32, kind string, severity uint8) ([]store.RuleMatch, error)
@@ -104,6 +111,9 @@ type Options struct {
 	// EmailCap is the most alert emails sent in a UTC day. Zero means
 	// DailyEmailCap; a negative value means no cap.
 	EmailCap int
+	// Silence, when set, stops a guest's channel whose last sends, as many
+	// as inARow, all failed.
+	Silence func(ctx context.Context, teamID, channelID uint64, inARow int) error
 }
 
 // emailBudget counts the day's emails, and how many of them were weekly
@@ -310,11 +320,14 @@ func (d *Dispatcher) jobs(ctx context.Context, matches []store.RuleMatch, planOK
 }
 
 // run delivers msg for every job, a few at a time, and returns when all
-// have been tried.
+// have been tried. Alerts set up without an account have workers of their
+// own: anyone can point them at an address that never answers, and that must
+// not hold up anybody else's.
 func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID uint64, event string, key func(job) string) {
 	var (
-		wg  sync.WaitGroup
-		sem = make(chan struct{}, workers)
+		wg     sync.WaitGroup
+		teams  = make(chan struct{}, workers)
+		guests = make(chan struct{}, workers)
 	)
 
 	for _, j := range jobs {
@@ -322,6 +335,11 @@ func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID
 
 		go func(j job) {
 			defer wg.Done()
+
+			sem := teams
+			if j.match.Guest {
+				sem = guests
+			}
 
 			sem <- struct{}{}
 			defer func() { <-sem }()
@@ -386,11 +404,26 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 	if err := d.repo.FinishDelivery(rec, id, outcome, text, d.o.Now()); err != nil {
 		d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
 	}
+
+	if err != nil && j.match.Guest && d.o.Silence != nil {
+		n := guestFails
+		if gone(err) {
+			n = guestGone
+		}
+
+		if err := d.o.Silence(rec, j.match.TeamID, j.channel.ID, n); err != nil {
+			d.o.Logger.Errorf("notify: stopping channel %d: %v", j.channel.ID, err)
+		}
+	}
 }
 
 // attempt sends msg, and tries once more after a pause when the failure is
 // one a second try can fix.
 func (d *Dispatcher) attempt(ctx context.Context, c store.AlertChannel, msg Message) error {
+	return d.twice(ctx, func() error { return d.send(ctx, c, msg) })
+}
+
+func (d *Dispatcher) twice(ctx context.Context, send func() error) error {
 	var err error
 
 	for i := 0; i < attempts; i++ {
@@ -401,7 +434,7 @@ func (d *Dispatcher) attempt(ctx context.Context, c store.AlertChannel, msg Mess
 			}
 		}
 
-		if err = d.send(ctx, c, msg); err == nil || !retryable(err) {
+		if err = send(); err == nil || !retryable(err) {
 			break
 		}
 	}
@@ -418,6 +451,18 @@ func recording(ctx context.Context) (context.Context, context.CancelFunc) {
 
 // permanent marks a failure that a second attempt cannot fix.
 type permanent struct{ error }
+
+func (p permanent) Unwrap() error { return p.error }
+
+// goneError marks an answer that says the address is no longer there: the
+// app was removed from Slack, or the webhook deleted in Discord.
+type goneError struct{ error }
+
+func gone(err error) bool {
+	var g goneError
+
+	return errors.As(err, &g)
+}
 
 func retryable(err error) bool {
 	var p permanent
@@ -441,6 +486,15 @@ func safeError(err error) string {
 type endpoint struct {
 	URL    string `json:"url"`
 	Secret string `json:"secret,omitempty"`
+	// Manage is the link that changes or stops alerts set up without an
+	// account (guest.go). It is on every message, because it is the only way
+	// in. Ours says that we made the webhook, through Discord's approval
+	// page, so that disconnecting removes it there too. Key names the channel
+	// picked on Slack's or Discord's page: each approval gives another address
+	// for the same one.
+	Manage string `json:"manage,omitempty"`
+	Ours   bool   `json:"ours,omitempty"`
+	Key    string `json:"key,omitempty"`
 }
 
 func (d *Dispatcher) send(ctx context.Context, c store.AlertChannel, msg Message) error {
@@ -465,7 +519,14 @@ func (d *Dispatcher) send(ctx context.Context, c store.AlertChannel, msg Message
 		return permanent{errors.New("channel secret is malformed")}
 	}
 
-	switch c.Kind {
+	return d.sendTo(ctx, c.Kind, ep, msg)
+}
+
+// sendTo sends msg to an endpoint of a kind, in the form the kind reads.
+func (d *Dispatcher) sendTo(ctx context.Context, kind string, ep endpoint, msg Message) error {
+	msg = msg.managedAt(ep.Manage)
+
+	switch kind {
 	case account.ChannelSlack:
 		body, err := json.Marshal(map[string]string{"text": msg.Slack})
 		if err != nil {
@@ -502,7 +563,7 @@ func (d *Dispatcher) send(ctx context.Context, c store.AlertChannel, msg Message
 		})
 	}
 
-	return permanent{fmt.Errorf("unknown channel kind %q", c.Kind)}
+	return permanent{fmt.Errorf("unknown channel kind %q", kind)}
 }
 
 // Sign is the value of X-OpenSI-Signature: "sha256=" and the hex
@@ -555,8 +616,13 @@ func (d *Dispatcher) post(ctx context.Context, target string, body []byte, heade
 		return fmt.Errorf("endpoint answered %d (%s)", resp.StatusCode, host)
 	}
 
+	err = fmt.Errorf("endpoint answered %d (%s)", resp.StatusCode, host)
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
+		err = goneError{err}
+	}
+
 	// 3xx lands here too: redirects are not followed.
-	return permanent{fmt.Errorf("endpoint answered %d (%s)", resp.StatusCode, host)}
+	return permanent{err}
 }
 
 // transportError says in a few words why a request got no answer, naming

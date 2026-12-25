@@ -92,7 +92,8 @@ type settings struct {
 	simIncident, simCause            string
 	ingestSecret, mainURL            string
 	ipHeader                         string
-	ipHops                           int // CLIENT_IP_HOPS; 0 is unset
+	ipHops                           int      // CLIENT_IP_HOPS; 0 is unset
+	forms                            []string // where the setup page's forms may lead: Slack, Discord
 	getenv                           func(string) string
 }
 
@@ -108,7 +109,8 @@ func read(app *gofr.App) settings {
 	}
 
 	s := settings{
-		role: c.GetOrDefault("ROLE", "all"), region: c.GetOrDefault("REGION", "bom"),
+		forms: account.ApprovalHosts(c),
+		role:  c.GetOrDefault("ROLE", "all"), region: c.GetOrDefault("REGION", "bom"),
 		baseURL:   strings.TrimRight(c.GetOrDefault("BASE_URL", "http://localhost:"+c.GetOrDefault("HTTP_PORT", "8000")), "/"),
 		intervals: c.Get("PROBE_INTERVALS"),
 		configDir: c.Get("CONFIG_DIR"), workers: num("PROBE_WORKERS", 32), retention: num("RETENTION_DAYS", 14),
@@ -232,6 +234,24 @@ func harden(app *gofr.App, s settings, site *web.Web, proxied *analytics.Tracker
 	app.UseMiddleware(chain(s, site.CSP, app.Config.GetOrDefault("HTTP_PORT", "8000"), ingest, assets, app.Logger().Errorf)...)
 }
 
+// formsLeadTo lets the forms of the alert setup page, and of no other page,
+// lead to hosts: a browser refuses to follow a form's redirect to a site that
+// form-action does not name. With none it changes nothing.
+func formsLeadTo(hosts []string) func(http.Handler) http.Handler {
+	const self, header = "form-action 'self'", "Content-Security-Policy"
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if p := r.URL.Path; len(hosts) > 0 && (p == account.SetupPath || strings.HasPrefix(p, account.SetupPath+"/") || strings.HasPrefix(p, "/connect/")) {
+				h := w.Header()
+				h.Set(header, strings.Replace(h.Get(header), self, self+" "+strings.Join(hosts, " "), 1))
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // chain is that middleware, outermost first.
 func chain(s settings, policy func(embed bool) string, port string, ingest, assets string, errorf func(string, ...any)) []gofrHTTP.Middleware {
 	// httpx.ForLog is outermost: the request log is written from what it
@@ -243,7 +263,7 @@ func chain(s settings, policy func(embed bool) string, port string, ingest, asse
 	// middleware that reads a request body: an event post is forwarded as it
 	// arrived.
 	return []gofrHTTP.Middleware{httpx.ForLog(), canonicalHost(s.baseURL), httpx.Compress(), securityHeaders(s.baseURL, policy),
-		headAsGet(port),
+		formsLeadTo(s.forms), headAsGet(port),
 		analytics.Proxy(analyticsPath, ingest, assets), httpx.Middleware(httpx.Options{
 			IPHeader: s.ipHeader, IPHops: s.ipHops, Errorf: errorf, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath},
 		})}
@@ -487,7 +507,7 @@ func serve() {
 		AdsProvider: app.Config.Get("ADS_PROVIDER"), AdsID: app.Config.Get("ADS_ID"), Sponsor: app.Config.Get("NEWSLETTER_SPONSOR"), LaunchURL: app.Config.Get("LAUNCH_URL"), AhrefsKey: app.Config.Get("AHREFS_KEY"), IndexNowKey: app.Config.Get("INDEXNOW_KEY"), GoogleTagID: app.Config.Get("GOOGLE_TAG_ID"),
 		MakerName: app.Config.Get("MAKER_NAME"), ContactEmail: app.Config.Get("CONTACT_EMAIL"), Seller: seller,
 		HostedBy: app.Config.Get("HOSTED_BY"), MailVia: mailVia(caps),
-		IngestSecret: s.ingestSecret, Simulated: s.simulate, Reports: reports, Interest: interest, Visitor: visitorFacts(s.retention, caps.Google),
+		IngestSecret: s.ingestSecret, Simulated: s.simulate, Reports: reports, Interest: interest, Visitor: visitorFacts(s.retention, caps.Google, len(s.forms) > 0),
 		Caps: caps, Launch: acct.launch, CompareMinDays: web.RankMinDays,
 		PostHogKey: tracker.Key, PostHogHost: tracker.Host, PostHogAssets: tracker.AssetHost(), PostHogProxy: analyticsPath, Track: tracker.Capture,
 	})
@@ -714,6 +734,10 @@ func serve() {
 		// Page counts are kept as long as single check results are.
 		if err := st.PruneInterest(ctx, t, s.retention); err != nil {
 			ctx.Logger.Errorf("prune page counts: %v", err)
+		}
+
+		if err := st.PruneDeliveries(ctx); err != nil {
+			ctx.Logger.Errorf("prune deliveries: %v", err)
 		}
 
 		// Audit rows older than AUDIT_RETENTION_DAYS, in bounded batches.

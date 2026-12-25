@@ -258,11 +258,13 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 		ServiceURL:  func(slug string) string { return s.baseURL + "/status/" + slug },
 	}
 	opts.Social = notify.NewSocial(st, func() bool { return holder.Get().Cost.Flags.SocialPosting }, notify.SocialConfigFrom(app.Config), opts)
+	opts.Silence = st.SilenceGuest
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
 	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)
 	a.h.Digest.Budget = a.disp.TakeWeekly
 	a.h.SetChannelTest(a.disp.SendTest)
 	a.h.SetStatusAlertAdded(a.alertAdded)
+	a.h.SetGuests(notify.NewGuests(st, a.disp))
 
 	// A customer's own check that fails three times in a row, or passes
 	// again, is told to the team. Sending talks to mail servers and
@@ -288,7 +290,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 // one. A service with no such monitor, or one whose address comes only from
 // our own environment, gets no kind and is not offered.
 func callable(def *catalog.Service) account.ServiceRef {
-	ref := account.ServiceRef{ID: def.ID, Slug: def.Slug, Name: def.Name, Category: def.Category, Aliases: otherNames(def)}
+	ref := account.ServiceRef{ID: def.ID, Slug: def.Slug, Name: def.Name, Label: def.FullName(), Category: def.Category, Aliases: otherNames(def)}
 
 	var pick *catalog.Monitor
 
@@ -542,8 +544,9 @@ func (a *accounts) boot(ctx *gofr.Context, _ time.Time) {
 // visitorFacts is what the privacy page states about cookies, limits and
 // retention, taken from the constants and the setting that enforce them.
 // The cookie of Google sign-in is given only where Google sign-in is
-// configured: the page names Google while a visitor can use it.
-func visitorFacts(retentionDays int, google bool) web.VisitorFacts {
+// configured: the page names Google while a visitor can use it. So is the
+// one that waits for Slack's or Discord's answer.
+func visitorFacts(retentionDays int, google, approvals bool) web.VisitorFacts {
 	k := account.Kept()
 
 	f := web.VisitorFacts{
@@ -553,6 +556,10 @@ func visitorFacts(retentionDays int, google bool) web.VisitorFacts {
 
 	if google {
 		f.OAuthCookie, f.OAuthMinutes = k.OAuthCookie, int(k.OAuthTTL/time.Minute)
+	}
+
+	if approvals {
+		f.ConnectCookie, f.ConnectMinutes = k.ConnectCookie, int(k.ConnectTTL/time.Minute)
 	}
 
 	return f
