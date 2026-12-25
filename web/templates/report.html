@@ -1,31 +1,47 @@
 {{define "content"}}
 {{$d := .D}}{{$r := $d.R}}
-<div class="wrap stack page">
-<section class="stack">
+{{$from := $r.FromDay}}
+<div class="wrap stack xl">
+<section class="stack sm">
 {{template "look-crumbs" .Crumbs}}
-<h1>Super&nbsp;Intelligence reliability, {{$r.Heading}}</h1>
-<p class="lead">{{count (len $r.Rows) "service" "services"}} watched · {{with $r.Measured}}{{.}} measured by us · {{end}}{{count $r.Incidents "incident" "incidents"}}{{if $r.LeadCount}}, {{$r.LeadCount}} of them seen before the official status page (median {{$r.LeadMed}} min early){{end}}{{with $r.MinorTotal}}, and {{count . "minor one" "minor ones"}} not counted{{end}}. {{template "look-sample" $r.Sample}}</p>
-{{with $r.UnreadNote}}<p class="small">{{.}}</p>
-{{end}}{{template "report-months" dict "Months" $d.Months "Month" $r.Month}}
+<p class="small">Reliability report{{if not $r.Complete}}, so far{{end}} {{template "look-sample" $r.Sample}}</p>
+<h1 class="tie">{{$r.Label}}</h1>
+<div class="line"><p class="lead">{{count (len $r.Rows) "service" "services"}} watched · {{count $r.Incidents "incident" "incidents"}}{{with $from}} · from {{.}}{{end}}</p><a href="#about-data" class="go">About this data</a></div>
+{{template "report-months" dict "Months" $d.Months "Month" $r.Month}}
 </section>
+
+{{with $r.LongestOutages}}
+<section id="longest" class="stack">
+<h2>The longest outages{{if not $r.Complete}} so far{{end}}</h2>
+<ol class="rows lined">
+{{range .}}<li class="linkrow longest">
+<span><b>{{.Service}}</b>: {{template "report-title" .}}</span>
+<span class="small">{{if ne .Title .LevelLine}}{{.LevelLine}} · {{end}}{{.When}}</span>
+<span class="took">{{human .Length}}</span>
+{{if index $d.Held .ID}}<a href="/incidents/{{.ID}}" class="more">What we recorded<span class="sr"> of {{.Service}}, {{.When}}</span></a>{{else if .Source}}<a href="{{.Source}}" rel="noopener nofollow" class="more">Official status page<span class="sr"> of {{.Service}}</span></a>{{end}}
+</li>
+{{end}}</ol>
+</section>
+{{end}}
 
 {{$up := false}}{{range $r.Rows}}{{if .HasUptime}}{{$up = true}}{{end}}{{end}}
 <section class="stack">
-<h2>Reliability by service</h2>
+<div class="between"><h2>Reliability by service</h2>{{with $d.File}}<a href="{{.}}" class="go">Every incident as a CSV file →</a>{{end}}</div>
 {{/* Every provider we watch is a row, so the columns are always the same:
-     a quiet month reads 0 and None, not a missing row. */}}
-<div class="scroll-x"><table class="table fold">
+     a quiet month reads 0 and None, not a missing row. A phone shows each row
+     as a line of its own: the name and the time, then the rest under them. */}}
+<div class="scroll-x"><table class="table fold report">
 <thead><tr><th scope="col">Service</th><th scope="col" class="kind">Category</th><th scope="col" class="source">Source</th>{{if $up}}<th scope="col" class="r">Uptime</th>{{end}}<th scope="col" class="r">Incidents</th><th scope="col" class="r">Time in incident</th><th scope="col">Worst day</th></tr></thead>
 <tbody>
 {{range $row := $r.Rows}}
 <tr{{if not .Incidents}} class="quiet-row"{{end}}>
 <td><a href="/status/{{.Slug}}" class="svc-c">{{with $.S.Service .Slug}}{{template "mark" dict "D" .Def "Size" ""}}{{end}}{{.Name}}</a>{{template "report-notes" .}}{{with $r.UnreadRow .}}<span class="row-note">{{.}}</span>{{end}}{{if not $up}}{{with .FewCalls}}<span class="row-note">{{.}}</span>{{end}}{{end}}</td>
 <td data-l="Category" class="kind">{{or .Kind (catLabel .Category)}}</td>
-<td data-l="Source" class="source"><span class="tags">{{if .AlsoChecked}}<span class="tag" data-tip="{{reachTitle}}: no model is run"><span aria-hidden="true">A</span><span class="sr">{{reachTitle}}: no model is run</span></span>{{end}}{{with .SourceTag}}{{if .Letter}}<span class="tag" data-tip="{{.Tip}}"><span aria-hidden="true">{{.Letter}}</span><span class="sr">{{.Tip}}</span></span>{{end}}{{end}}</span></td>
-{{if $up}}<td data-l="Uptime" class="r">{{template "report-uptime" dict "Row" . "Link" (index $d.Monthly .Slug)}}</td>{{end}}
-<td data-l="Incidents" class="r">{{.Incidents}}</td>
-<td data-l="Time in incident" class="r nowrap">{{if .Incidents}}{{if .Timed}}{{human .Downtime}}{{end}}{{with .OpenSince}}{{if $row.Timed}} · {{end}}{{.}}{{end}}{{else}}<span class="small">{{if .Minor}}Minor only{{else}}None{{end}}</span>{{end}}</td>
-<td data-l="Worst day" class="nowrap">{{with .WorstLine}}{{.}}{{else}}<span aria-hidden="true">—</span><span class="sr">{{$row.NoWorst}}</span>{{end}}</td>
+<td data-l="Source" class="source"><span class="tags">{{with .SourceTag}}{{if .Letter}}<span class="tag" data-tip="{{.Tip}}"><span aria-hidden="true">{{.Letter}}</span><span class="sr">{{.Short}}</span></span>{{end}}{{end}}{{if .AlsoChecked}}<span class="tag" data-tip="{{reachTitle}}: no model is run"><span aria-hidden="true">A</span><span class="sr">our check</span></span>{{end}}</span></td>
+{{if $up}}<td data-l="Uptime" class="r up">{{template "report-uptime" dict "Row" . "Link" (index $d.Monthly .Slug)}}</td>{{end}}
+<td data-l="Incidents" class="r n">{{.Incidents}}<span class="on-stack"> {{if eq .Incidents 1}}incident{{else}}incidents{{end}}</span></td>
+<td data-l="Time in incident" class="r time">{{if .Incidents}}{{if .Timed}}<b>{{human .Downtime}}</b>{{end}}{{with .OpenSince}}<span class="{{if $row.Timed}}row-note{{else}}small{{end}}">{{.}}</span>{{end}}{{else}}<span class="small">{{if .Minor}}Minor only{{else}}None{{end}}</span>{{end}}</td>
+<td data-l="Worst day" class="worst{{if not .WorstDay}} no{{end}}">{{if .WorstDay}}<span class="on-stack">Worst day </span>{{.WorstDay}}{{with .WorstWhat}} <span class="row-note">{{.}}</span>{{end}}{{else}}<span aria-hidden="true">—</span><span class="sr">{{$row.NoWorst}}</span>{{end}}</td>
 </tr>
 {{end}}
 </tbody></table></div>
@@ -45,12 +61,19 @@
 </ul>
 </details>
 {{end}}
-<p id="report-legend" class="key">
-<span><span class="tag">O</span>Official status page: we count its incidents{{if $r.Measured}} and have no uptime figure of our own{{end}}</span>
-{{if $r.Measured}}<span><span class="tag">M</span>Measured by us with real calls</span>{{end}}
-{{if $r.AnyReach}}<span><span class="tag">A</span>{{reachTitle}}. {{reachNote}}{{if $r.Measured}} We show no uptime figure for it.{{end}}</span>{{end}}
-</p>
-<p class="fine">{{if $up}}Uptime is the mean of each day’s success rate on the days we have data for. A dash is a service with no uptime figure of ours. {{end}}{{$r.WorstNote}} Generated {{stamp $r.Generated}}. Free to cite with a link.</p>
+</section>
+
+{{/* What a reader who quotes a figure has to know, in one place. The line under
+     the heading links here. */}}
+<section id="about-data" class="stack sm about-data">
+<h2>About this data</h2>
+{{if or $r.Lede $r.PartialNote}}<p id="report-lede" class="fine">{{with $r.Lede}}{{.}} {{end}}{{with $r.Longest}}The longest{{if not $r.Complete}} so far{{end}} was {{.Service}}: {{template "report-title" .}}, {{human .Length}}{{if .Open}}, still open{{if $r.Complete}} when this report was made{{end}}{{end}}{{if .Minor}}, marked minor by the company{{end}}. {{end}}{{$r.PartialNote}}</p>
+{{end}}{{with $r.UnreadNote}}<p class="fine">{{.}}</p>
+{{end}}{{if or $r.MinorTotal $r.AlreadyOpen $r.LeadCount}}<p class="fine">{{with $r.MinorTotal}}{{count . "incident that its company marked minor is" "incidents that their companies marked minor are"}} not counted in the table. {{end}}{{with $r.AlreadyOpen}}{{count . "incident was" "incidents were"}} already open at our first reading: counted, with no time in incident. {{end}}{{if $r.LeadCount}}We saw {{count $r.LeadCount "incident" "incidents"}} before the official status page did, by {{$r.LeadMed}} min in the median.{{end}}</p>
+{{end}}<p id="report-legend" class="fine"><span class="tag">O</span><b>Status page:</b> we count the incidents on the official status page{{if $r.Measured}} and have no uptime figure of our own{{end}}. {{with $r.Measured}}<span class="tag">M</span><b>Our calls:</b> {{count . "service" "services"}} measured by us with real calls. {{end}}{{if $r.AnyReach}}<span class="tag">A</span><b>Our check:</b> {{reachTitle}}. {{reachNote}}{{if $r.Measured}} We show no uptime figure for it.{{end}}{{end}}</p>
+<p class="fine">{{if $up}}Uptime is the mean of each day’s success rate on the days we have data for. A dash is a service with no uptime figure of ours. {{end}}{{$r.WorstNote}}{{if $r.List}} A length is the period of impact the company stated, or else runs from the start it gave or our first reading, whichever is earlier. Time that two incidents of a service share is counted once.{{end}}{{if $r.LongestOutages}} The longest outages are those we show as partial or major, five at most, without the ones marked minor. We do not know how many people each one reached.{{end}}</p>
+{{if $d.File}}<p class="fine">The CSV file has one line per incident, with the minor ones and those that were already open. Its times are in UTC. An empty end is an incident still open when the report was made, and any other empty cell is something we do not know.</p>
+{{end}}<p class="fine">A company that posts more incidents is not always less reliable. Generated {{stamp $r.Generated}}. Free to cite with a link.</p>
 </section>
 
 {{/* The address goes on the weekly email's list. That email does not carry
@@ -71,6 +94,9 @@
 
 {{/* report-notes is what a row says under its name. */}}
 {{define "report-notes"}}{{with .WatchedFrom}}<span class="row-note">{{.}}</span>{{end}}{{with .LongRunning}}<span class="row-note">{{.}}</span>{{end}}{{with .MinorNote}}<span class="row-note">{{.}}</span>{{end}}{{with .Earlier}}<span class="row-note">{{.}}</span>{{end}}{{end}}
+
+{{/* report-title is an incident's title: the company's own words are quoted. */}}
+{{define "report-title"}}{{if .Posted}}{{if .Han}}<span lang="zh">{{template "vendor-quote" .Title}}</span>{{else}}{{template "vendor-quote" .Title}}{{end}}{{else}}{{.Title}}{{end}}{{end}}
 
 {{/* report-months is the month picker, shown only when there is more than
      one month to pick. */}}

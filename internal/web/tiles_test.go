@@ -777,21 +777,20 @@ func TestReportPutsTroubleFirstAndListsAProviderOnce(t *testing.T) {
 	}
 }
 
-// The report's source column is a small tag, as on the directory, and says
-// in one short clause under the pointer where the row's figures come from: a
-// long sentence there was cut at the edge of the table. The legend under the
-// table is where the longer explanation is. There are two sources, the
+// The report's source column says in two words, on one line, where the row's
+// figures come from. The note at the foot of the page is where the longer
+// explanation is. There are two sources, the
 // official status page and our measurement: a website check is not one.
 func TestReportSourceIsATagThatExplainsItself(t *testing.T) {
-	for source, want := range map[string][2]string{
-		"Official status page": {"O", "Official status page"},
-		"Our calls":            {"M", "Measured by us with real calls"},
+	for source, want := range map[string][3]string{
+		"Official status page": {"O", "Official status page", "Status page"},
+		"Our calls":            {"M", "Measured by us with real calls", "Our calls"},
 		// Not M: a check that the API server answers runs no model (I17).
-		"Our checks": {"A", reachTitle + ": no model is run"},
+		"Our checks": {"A", reachTitle + ": no model is run", "Our check"},
 	} {
 		tag := ReportRow{Source: source}.SourceTag()
-		if tag.Letter != want[0] || tag.Tip != want[1] || tag.Class == "" {
-			t.Errorf("%s: tag %+v, want %s with %q", source, tag, want[0], want[1])
+		if tag.Letter != want[0] || tag.Tip != want[1] || tag.Short != want[2] {
+			t.Errorf("%s: tag %+v, want %q", source, tag, want)
 		}
 	}
 
@@ -841,8 +840,8 @@ func TestReportSourceIsATagThatExplainsItself(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"Official status page: we count its incidents and have no uptime figure of our own",
-		"Measured by us",
+		"Status page: we count the incidents on the official status page and have no uptime figure of our own",
+		"measured by us with real calls",
 	} {
 		if !strings.Contains(squeeze(legend), want) {
 			t.Errorf("the legend lacks %q", want)

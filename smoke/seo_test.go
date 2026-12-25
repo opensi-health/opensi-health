@@ -254,6 +254,9 @@ func TestFamilyPages(t *testing.T) {
 
 			p.goTo(from)
 
+			// A service with a quiet month is in the report's closed list.
+			p.str(`(function () { var d = document.getElementById("quiet-providers"); if (d) d.open = true; return ""; })()`)
+
 			if !p.has(sel) {
 				failf(t, "%s: no such link (%s)", where, sel)
 
@@ -272,7 +275,7 @@ func TestFamilyPages(t *testing.T) {
 		hop(status, "uptime by month", `main a.tab[href="`+f.uptime+`"]`, "uptime, ")
 		hop(f.latency, "back to status", `main a.tab[href="`+status+`"]`, "")
 		hop(f.alternatives, "side by side", `main a[href^="/compare/"]`, " vs ")
-		hop(f.uptime, "the month's report", `main a[href^="/reports/"]`, "Super Intelligence reliability")
+		hop(f.uptime, "the month's report", `main a[href^="/reports/"]`, monthName(strings.TrimPrefix(f.uptime, "/uptime/"+s.slug+"/")))
 		hop("/reports/"+strings.TrimPrefix(f.uptime, "/uptime/"+s.slug+"/"), "a service's month", `main a[href="`+f.uptime+`"]`, "uptime, ")
 
 		outSlug := strings.TrimPrefix(f.outages, "/outages/")

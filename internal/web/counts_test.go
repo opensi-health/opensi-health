@@ -200,9 +200,10 @@ func TestAYoungSiteSaysSinceWhenItHasWatched(t *testing.T) {
 	}
 }
 
-// The monthly report says when its data starts if that is after the 1st, and
-// "so far" while the month is not over.
-func TestReportHeadingSaysWhenItsDataStarts(t *testing.T) {
+// The monthly report's heading is its month alone, so that it stays on one
+// line. Beside it the page says "so far" while the month is not over, and from
+// which day it has data when that is after the 1st.
+func TestTheReportsTopSaysItsMonthAndFromWhichDay(t *testing.T) {
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -216,30 +217,32 @@ func TestReportHeadingSaysWhenItsDataStarts(t *testing.T) {
 		t.Fatal("no report")
 	}
 
-	want := "October 2026 so far · data from " + first.UTC().Format("2 Jan")
-	if got := rep.Heading(); got != want {
-		t.Errorf("heading %q, want %q", got, want)
+	day := first.UTC().Format("2 January")
+	if got := rep.FromDay(); got != day {
+		t.Errorf("from %q, want %q", got, day)
 	}
 
 	h, params := route(w, "/reports/2026-10")
-	mustHave(t, "/reports/2026-10", do(t, h, in{path: params}).body, "reliability, "+want+"</h1>")
+	body := do(t, h, in{path: params}).body
+	mustHave(t, "/reports/2026-10", body, `<h1 class="tie">October 2026</h1>`, `<a href="#about-data"`, `id="about-data"`)
+	mustHave(t, "/reports/2026-10", squeeze(body), "Reliability report, so far", " · from "+day)
+	mustHave(t, "/reports/2026-10", squeeze(section(body, `id="report-lede"`)), "We hold data from "+day+", so this is not a full month.")
 
-	if got := Build(s, "2026-10", time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)).Heading(); got != "October 2026 · data from "+first.UTC().Format("2 Jan") {
-		t.Errorf("a finished month is headed %q", got)
-	}
+	over, _ := site(t)
+	over.Reports.Put(Build(s, "2026-10", time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)))
+	mustLack(t, "a finished month", squeeze(page(t, over, "/reports/2026-10")), "Reliability report, so far", "outages so far")
 
 	// Data from the 1st: nothing to add. A report stored before the start
 	// was recorded says nothing about it either.
-	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	whole := &engine.Snapshot{Services: []*engine.Service{svc("a", "A", "", catalog.CatLLM, status.Operational)}}
-	whole.Services[0].Days = []engine.Day{{Date: day, Status: status.Operational, Uptime: 1, Measured: true}}
+	whole.Services[0].Days = []engine.Day{{Date: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), Status: status.Operational, Uptime: 1, Measured: true}}
 
-	if got := Build(whole, "2026-10", time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)).Heading(); got != "October 2026" {
-		t.Errorf("a whole month is headed %q", got)
-	}
-
-	if got := (&Report{Month: "2026-09", Complete: true}).Heading(); got != "September 2026" {
-		t.Errorf("a stored report is headed %q", got)
+	for what, r := range map[string]*Report{
+		"a whole month": Build(whole, "2026-10", time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)), "a stored one": {Month: "2026-09", Complete: true},
+	} {
+		if r.FromDay() != "" || r.PartialNote() != "" {
+			t.Errorf("%s says %q and %q", what, r.FromDay(), r.PartialNote())
+		}
 	}
 }
 

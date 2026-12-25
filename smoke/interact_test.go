@@ -54,7 +54,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 		{"Services", "/tools", "/tools", "Every Super Intelligence service"},
 		{"Incidents", "/incidents", "/incidents", "Incidents we recorded"},
 		{"Drift", "/drift", "/drift", "Did your model quietly change?"},
-		{"Reports", "/reports/" + s.month, "/reports/" + s.month, "Super Intelligence reliability"},
+		{"Reports", "/reports/" + s.month, "/reports/" + s.month, monthName(s.month)},
 		{"API", "/docs/api", "/docs/api", "Data API"},
 		{"Pricing", "/pricing", "/pricing", "Pricing"},
 		{"Status", "/", "/", "See which AI services are down"},
