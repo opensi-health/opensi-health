@@ -78,6 +78,7 @@ type BillingRepo interface {
 	KeepSoldPrice(ctx context.Context, p store.SoldPrice) error
 	ForgetReadPrice(ctx context.Context, provider, externalID string, yearly bool) error
 	Unpriced(ctx context.Context, provider string, paying []string, limit int) ([]string, error)
+	KeepSoldPeriod(ctx context.Context, provider, externalID string, yearly bool, at time.Time) error
 }
 
 // Billing creates checkouts and applies the providers' webhooks.
@@ -776,6 +777,13 @@ func (b *Billing) apply(ctx context.Context, c change) error {
 	if c.sold == nil && c.periodKnown && paying(c.status) {
 		if err := b.repo.ForgetReadPrice(ctx, c.provider, c.externalID, c.yearly); err != nil {
 			b.log.Errorf("billing: the old price of %s subscription %s was not dropped: %v", c.provider, c.externalID, err)
+		}
+	}
+
+	// Without a price, the period still says how a yearly one is counted.
+	if c.sold == nil && c.periodKnown && c.yearly && paying(c.status) {
+		if err := b.repo.KeepSoldPeriod(ctx, c.provider, c.externalID, true, b.now()); err != nil {
+			b.log.Errorf("billing: the period of %s subscription %s was not stored: %v", c.provider, c.externalID, err)
 		}
 	}
 

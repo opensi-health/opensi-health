@@ -185,7 +185,12 @@ func (a *accounts) admin(st *store.Store) func(ctx *gofr.Context) (int, float64,
 			return 0, 0, nil, err
 		}
 
-		mrr, _ = counted(mrr, unpriced, account.FullPrice().Month, account.Raised())
+		yearly, err := a.h.Offers.YearlyUnpriced(ctx)
+		if err != nil {
+			return 0, 0, nil, err
+		}
+
+		mrr, _ = counted(mrr, unpriced, yearly, account.FullPrice(), account.Raised())
 
 		return users, mrr, byPlan, nil
 	}
@@ -193,13 +198,16 @@ func (a *accounts) admin(st *store.Store) func(ctx *gofr.Context) (int, float64,
 
 // counted puts the teams whose price is not known into the month's revenue at
 // the price Pro started with, as long as that is the only price there ever
-// was; once it was raised they are left out, and counted as that.
-func counted(mrr float64, unpriced, month int, raised bool) (float64, int) {
+// was; once it was raised they are left out, and counted as that. yearly of
+// them are known to pay by the year: a twelfth of its price a month.
+func counted(mrr float64, unpriced, yearly int, price account.Price, raised bool) (float64, int) {
 	if raised {
 		return mrr, unpriced
 	}
 
-	return mrr + float64(month*unpriced), 0
+	yearly = min(yearly, unpriced)
+
+	return mrr + float64(price.Month*(unpriced-yearly)) + float64(price.Year*yearly)/12, 0
 }
 
 // revenue is the month's revenue of the prices that are known, and how many
@@ -239,7 +247,7 @@ func (a *accounts) leftOut(st *store.Store) func(ctx *gofr.Context) int {
 			return 0
 		}
 
-		_, left := counted(mrr, unpriced, account.FullPrice().Month, account.Raised())
+		_, left := counted(mrr, unpriced, 0, account.FullPrice(), account.Raised())
 
 		return left
 	}

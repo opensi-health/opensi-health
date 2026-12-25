@@ -63,6 +63,7 @@ func quoteOf(offerCode string, keep int) func(context.Context, string) account.Q
 		}
 
 		q.Month.USD, q.Month.Offer, q.Year.USD, q.Year.Offer, q.Known = 9, o, 79, o, o.Code != ""
+		q.OfferTerms = true
 
 		return q
 	}
@@ -99,6 +100,7 @@ func TestEveryPageNamesThePriceOfTheOffer(t *testing.T) {
 	mustHave(t, "/pricing", pricing, "$12<small", "$99<small", "price=1200", "price=9900", "Save 31%")
 	mustLack(t, "/pricing", pricing, "Launch offer", "$9<", "$79", "How does the offer work?")
 	mustHave(t, "/refund", page("/refund"), "$12 per month, or $99 per year")
+	mustLack(t, "/terms", page("/terms"), "Offers do not add up", "An offer lowers the price")
 }
 
 // The offer of a group is on the page of its link, and on no other copy.

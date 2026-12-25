@@ -322,7 +322,12 @@ func (a *Auth) savePassword(ctx context.Context, s *Session, was, hash, fresh st
 	a.audit.Record(ctx, Entry{TeamID: s.TeamID, Actor: s.UserID, Action: ActPasswordSet, TargetType: targetUser, TargetID: idText(s.UserID)})
 
 	if tell {
-		a.tellAccount(ctx, s, passwordMail(s.Email, a.baseURL+forgotPath, a.now()))
+		links, err := a.repo.GitHubLinks(ctx, s.UserID)
+		if err != nil {
+			a.log.Errorf("account: whether GitHub is linked to user %d: %v", s.UserID, err)
+		}
+
+		a.tellAccount(ctx, s, passwordMail(s.Email, a.baseURL+forgotPath, a.GitHubEnabled() || len(links) != 0, a.now()))
 	}
 
 	return nil
@@ -333,6 +338,7 @@ func (a *Auth) savePassword(ctx context.Context, s *Session, was, hash, fresh st
 func (a *Auth) tellAccount(ctx context.Context, s *Session, m Message) {
 	if !a.pw.told.Allow(strconv.FormatUint(s.UserID, 10)) {
 		a.log.Errorf("no email told user %d that a way to sign in was changed: they had %d such emails today", s.UserID, toldADay)
+		a.untold(ctx, s)
 
 		return
 	}
@@ -346,6 +352,7 @@ func (a *Auth) tellAccount(ctx context.Context, s *Session, m Message) {
 	giveBack, ok := take(ctx, from)
 	if !ok {
 		a.log.Errorf("no email told user %d that a way to sign in was changed: the day's emails are used up", s.UserID)
+		a.untold(ctx, s)
 
 		return
 	}
@@ -353,7 +360,13 @@ func (a *Auth) tellAccount(ctx context.Context, s *Session, m Message) {
 	if err := a.mail.Send(ctx, m); err != nil {
 		giveBack()
 		a.log.Errorf("the email that a way to sign in was changed did not go out: %v", err)
+		a.untold(ctx, s)
 	}
+}
+
+// untold puts on the activity page that no email said what changed.
+func (a *Auth) untold(ctx context.Context, s *Session) {
+	a.audit.Record(ctx, Entry{TeamID: s.TeamID, Actor: s.UserID, Action: ActNoticeUnsent, TargetType: targetUser, TargetID: idText(s.UserID)})
 }
 
 // ---- the two marks a browser keeps ----

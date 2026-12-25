@@ -20,7 +20,7 @@
 <p>Plans renew monthly until cancelled. You can cancel at any time; the plan stays active until the end of the paid period.</p>{{end}}
 {{if .Selling}}<h2 id="purchases">Purchases</h2>
 <p>OpenSI Health is run by {{.Seller}}. Payments are taken by Dodo Payments, our merchant of record, which is the seller of record for the purchase and handles sales tax. Its own terms apply to the payment.</p>
-<p>A paid plan renews at the end of each month or year you paid for, until you cancel. You can cancel at any time; the plan stays active until the end of the period you paid for. An offer lowers the price for those who start within its days; next to the price it says its last day, how long you keep the price and the full price. Offers do not add up. When you get your money back is on the <a href="/refund">refund and cancellation page</a>. A purchase never changes a status, a ranking, an order or a report on this site. Questions: <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>.</p>
+<p>A paid plan renews at the end of each month or year you paid for, until you cancel. You can cancel at any time; the plan stays active until the end of the period you paid for.{{if .D.OfferTerms}} An offer lowers the price for those who start within its days; next to the price it says its last day, how long you keep the price and the full price. Offers do not add up.{{end}} When you get your money back is on the <a href="/refund">refund and cancellation page</a>. A purchase never changes a status, a ranking, an order or a report on this site. Questions: <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a>.</p>
 {{end}}<h2>Using our data</h2>
 <p>You may quote figures and embed badges and widgets with a link back to the page they came from.</p>
 </div>

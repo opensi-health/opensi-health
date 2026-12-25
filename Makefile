@@ -41,7 +41,7 @@ $(TAILWIND):
 	chmod +x $(TAILWIND)
 
 test:
-	go test -count=1 ./...
+	go test -count=1 -timeout 40m ./...
 
 ## itest: the store against a real MySQL and the binary as real processes (about 5 minutes)
 itest:

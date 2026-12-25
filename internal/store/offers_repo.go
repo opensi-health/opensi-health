@@ -240,6 +240,47 @@ func (s *Store) SoldPerMonth(ctx context.Context, paying []string, now time.Time
 	return usd, n, err
 }
 
+// OfferPricesHeld counts the subscriptions with one of these statuses that
+// still pay the price of an offer: for good, or for years that are not over.
+func (s *Store) OfferPricesHeld(ctx context.Context, statuses []string, now time.Time, trialDays int) (n int, err error) {
+	args := []any{trialDays, T(now)}
+	for _, st := range statuses {
+		args = append(args, st)
+	}
+
+	err = s.DB.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM subscription_prices p JOIN subscriptions b ON b.provider = p.provider AND b.external_id = p.external_id
+		 WHERE p.offer_id > 0 AND p.usd > 0 AND (p.keep_years = 0 OR TIMESTAMPADD(YEAR, p.keep_years, TIMESTAMPADD(DAY, ?, p.sold_at)) > ?)
+		   AND b.status IN (`+placeholders(len(statuses))+`)`, args...).Scan(&n)
+
+	return n, err
+}
+
+// KeepSoldPeriod notes that a subscription is by the month or the year while
+// its price is not known. It changes nothing that is kept already.
+func (s *Store) KeepSoldPeriod(ctx context.Context, provider, externalID string, yearly bool, at time.Time) error {
+	_, err := s.DB.ExecContext(ctx,
+		`INSERT INTO subscription_prices (provider, external_id, usd, yearly, sold_at) VALUES (?, ?, 0, ?, ?)
+		 ON DUPLICATE KEY UPDATE yearly = yearly`, provider, externalID, yearly, T(at))
+
+	return err
+}
+
+// YearlyUnpriced counts the subscriptions to a plan with one of these
+// statuses that are by the year and have no price kept.
+func (s *Store) YearlyUnpriced(ctx context.Context, paying []string, plan string) (n int, err error) {
+	args := []any{plan}
+	for _, p := range paying {
+		args = append(args, p)
+	}
+
+	err = s.DB.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM subscriptions b JOIN subscription_prices p ON p.provider = b.provider AND p.external_id = b.external_id
+		 WHERE p.usd = 0 AND p.yearly = 1 AND b.plan = ? AND b.status IN (`+placeholders(len(paying))+`)`, args...).Scan(&n)
+
+	return n, err
+}
+
 // Unpriced lists the subscriptions with a provider and one of these statuses
 // whose price is not kept, the newest first.
 func (s *Store) Unpriced(ctx context.Context, provider string, paying []string, limit int) ([]string, error) {

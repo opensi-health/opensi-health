@@ -1,5 +1,7 @@
 package migrations
 
+import "gofr.dev/pkg/gofr/migration"
+
 // lettersKey adds what "Talk to us" needs to the reports: which ones are for
 // a person to answer, when a copy of one went out by email, and when it was
 // answered.
@@ -21,4 +23,29 @@ var letters = []string{
 		PRIMARY KEY (id),
 		KEY ix_issue_mails_sent (sent_at)
 	)` + tableOpts,
+}
+
+// addLetters can run again, as addWeekly can: the columns are added by one
+// statement, so they are all there when one of them is.
+func addLetters(d migration.Datasource) error {
+	var there int
+
+	err := d.SQL.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'issue_reports' AND COLUMN_NAME = 'direct'`).Scan(&there)
+	if err != nil {
+		return err
+	}
+
+	left := letters
+	if there > 0 {
+		left = letters[1:]
+	}
+
+	for _, stmt := range left {
+		if _, err := d.SQL.Exec(stmt); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

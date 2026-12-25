@@ -50,12 +50,13 @@ func All() map[int64]migration.Migrate {
 		vendorKey:         run(vendorIncidents...),
 		freeProKey:        run(freeProTables...),
 		passwordsKey:      run(passwords...),
-		lettersKey:        run(letters...),
+		lettersKey:        {UP: addLetters},
 		passkeysKey:       run(passkeys...),
 		githubKey:         run(github...),
 		offersKey:         run(offersTables...),
 		githubRemovalsKey: run(githubRemovals...),
 		alertEmailAtKey:   run(alertEmailAt...),
+		lettersOpenKey:    run(lettersOpen...),
 	}
 }
 

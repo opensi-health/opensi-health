@@ -32,22 +32,28 @@ func signInMail(to, link, code string) Message {
 }
 
 // passwordMail tells somebody that their password was set or changed.
-func passwordMail(to, forgot string, at time.Time) Message {
+// github says that GitHub can sign in here, or is linked to the account.
+func passwordMail(to, forgot string, github bool, at time.Time) Message {
 	when := at.UTC().Format("2 Jan 2006 15:04") + " UTC"
 	what := "Your OpenSI Health password was set on " + when + "."
 	others := "Every other browser that was signed in as you was signed out."
+	check := "your connected apps and API keys, your passkeys, and where your alerts go."
+
+	if github {
+		check = "your connected apps and API keys, your passkeys, Continue with GitHub, and where your alerts go."
+	}
 
 	return Message{
 		To:      to,
 		Subject: "Your OpenSI Health password was set",
 		Text: what + " " + others + "\n\nIf this was you, there is nothing to do. If it was not, set a new one here:\n\n" + forgot +
-			"\n\nIf it was not you, also check your connected apps and API keys, and where your alerts go.\n",
+			"\n\nIf it was not you, also check " + check + "\n",
 		HTML: mailtpl.Part(mailtpl.Email{
 			Preheader: "If this was you, there is nothing to do.",
 			Heading:   "Your password was set",
 			Lead:      []string{what, others},
 			Button:    mailtpl.Link{Label: "It was not me", URL: forgot},
-			Note:      "If this was you, there is nothing to do. If it was not, press the button and set a new one, and also check your connected apps and API keys, and where your alerts go.",
+			Note:      "If this was you, there is nothing to do. If it was not, press the button and set a new one, and also check " + check,
 			Why:       "You got this email because the password of the OpenSI Health account with this address was set.",
 		}),
 	}

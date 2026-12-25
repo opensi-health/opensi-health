@@ -2583,7 +2583,7 @@ func (w *Web) static_(name string) gofr.Handler {
 				"FAQ": faq, "F": w.facts(b, p.S), "Analytics": w.PostHogKey != "", "SiteAnalytics": w.ahrefsKey() != "", "GoogleAnalytics": w.googleTagID() != "", "Consent": w.setsCookies(), "AnalyticsProxied": w.PostHogProxy != "", "Crowd": b.Cost.Flags.Crowd,
 				"HostedBy": w.HostedBy, "MailVia": w.MailVia, "LettersMailed": w.IssueMailbox != "", "Updated": legalUpdated,
 				"Today": w.whatWeDo(p.S), "Calls": calledCount(p.S, b.Cost), "Reached": reachedAny(p.S),
-				"Sold": soldPlans(quote), "OfferGone": gone, "TrialDays": account.TrialDays,
+				"Sold": soldPlans(quote), "OfferTerms": quote.OfferTerms, "OfferGone": gone, "TrialDays": account.TrialDays,
 			}
 
 			switch d := p.D.(map[string]any); name {

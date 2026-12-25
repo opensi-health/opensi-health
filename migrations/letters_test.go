@@ -26,15 +26,30 @@ func TestLettersMigration(t *testing.T) {
 	}
 	defer db.Close()
 
-	for _, stmt := range letters {
-		mock.ExpectExec(stmt).WillReturnResult(sqlmock.NewResult(0, 0))
-	}
+	// A start that was cut off after the columns were added goes on with what
+	// is left.
+	for _, there := range []int{0, 1} {
+		mock.ExpectQuery(lettersThere).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(there))
 
-	if err := m.UP(migration.Datasource{SQL: db}); err != nil {
-		t.Fatal(err)
+		for _, stmt := range letters[there:] {
+			mock.ExpectExec(stmt).WillReturnResult(sqlmock.NewResult(0, 0))
+		}
+
+		if err := m.UP(migration.Datasource{SQL: db}); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+const lettersThere = `SELECT COUNT(*) FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'issue_reports' AND COLUMN_NAME = 'direct'`
+
+func TestTheOpenReportsMigrationComesAfterTheOthers(t *testing.T) {
+	if _, ok := All()[lettersOpenKey]; !ok || lettersOpenKey <= githubRemovalsKey || lettersOpenKey >= 20261228050001 {
+		t.Fatalf("there is no migration %d in its place", lettersOpenKey)
 	}
 }

@@ -286,7 +286,7 @@ func (h *Handlers) passwordPage(ctx *gofr.Context, s *Session, next string, fail
 		return nil, err
 	}
 
-	data["GitHubLinks"] = links
+	data["GitHubLinks"], data["GitHubOn"] = links, h.Auth.GitHubEnabled() || len(links) != 0
 
 	if h.Auth.PasskeysOn() {
 		keys, err := h.Auth.Passkeys(ctx, s)

@@ -48,6 +48,9 @@ type OffersRepo interface {
 	ChangeOfferFloor(ctx context.Context, was, to [2]int, now time.Time) (bool, error)
 	KeepSoldPrice(ctx context.Context, p store.SoldPrice) error
 	SoldPriceOf(ctx context.Context, provider, externalID string) (store.SoldPrice, bool, error)
+	OfferPricesHeld(ctx context.Context, statuses []string, now time.Time, trialDays int) (int, error)
+	YearlyUnpriced(ctx context.Context, paying []string, plan string) (int, error)
+	KeepSoldPeriod(ctx context.Context, provider, externalID string, yearly bool, at time.Time) error
 	SoldPerMonth(ctx context.Context, paying []string, now time.Time, trialDays int) (usd float64, n int, err error)
 }
 
@@ -60,6 +63,7 @@ type Offers struct {
 
 	mu     sync.RWMutex
 	list   []store.Offer
+	held   int // subscriptions that still pay an offer's price
 	loaded bool
 }
 
@@ -76,8 +80,14 @@ func (o *Offers) Load(ctx context.Context) error {
 		return err
 	}
 
+	// Subscriptions on hold or paused keep their price too.
+	held, err := o.repo.OfferPricesHeld(ctx, append([]string{"halted", "paused"}, payingStatuses...), o.now(), TrialDays)
+	if err != nil {
+		return err
+	}
+
 	o.mu.Lock()
-	o.list, o.loaded = list, true
+	o.list, o.held, o.loaded = list, held, true
 	o.mu.Unlock()
 
 	return nil
@@ -111,6 +121,9 @@ type Quote struct {
 	Month, Year Line
 	// Known: the code that was asked for belongs to an offer that runs.
 	Known bool
+	// OfferTerms: an offer is on, or somebody still pays an offer's price,
+	// so the terms say how offers work.
+	OfferTerms bool
 }
 
 // Line is the price of the period that is asked for.
@@ -133,11 +146,20 @@ func FullQuote() Quote {
 // with a code. While checkout is not open there is no offer: nobody could take
 // it. Two offers never add up: each period has the lower price of the two.
 func (o *Offers) Quote(ctx context.Context, code string) Quote {
-	if o == nil || !o.billing.Offers(Dodo, Pro) {
+	if o == nil {
 		return FullQuote()
 	}
 
-	return o.quote(ctx, code)
+	q := o.quote(ctx, code)
+	if !o.billing.Offers(Dodo, Pro) {
+		// No offer to take, but one may still be paid.
+		full := FullQuote()
+		full.OfferTerms = q.OfferTerms
+
+		return full
+	}
+
+	return q
 }
 
 // TestQuote is the same for an operator's test checkout.
@@ -166,9 +188,13 @@ func (o *Offers) quote(ctx context.Context, code string) Quote {
 	defer o.mu.RUnlock()
 
 	q, code := FullQuote(), cleanOfferCode(code)
+	q.OfferTerms = o.held > 0
 
 	for i := range o.list {
 		f := o.list[i]
+		// An offer for those who have its link is on too.
+		q.OfferTerms = q.OfferTerms || o.state(f) == offerRuns
+
 		if o.state(f) != offerRuns || (f.Code != "" && f.Code != code) {
 			continue
 		}
@@ -575,6 +601,12 @@ func (o *Offers) Stop(ctx context.Context, id uint64) (store.Offer, error) {
 // each was sold for. n is how many of them have a known price.
 func (o *Offers) SoldPerMonth(ctx context.Context) (usd float64, n int, err error) {
 	return o.repo.SoldPerMonth(ctx, payingStatuses, o.now(), TrialDays)
+}
+
+// YearlyUnpriced counts the paying subscriptions to Pro that are by the year
+// and whose price is not known.
+func (o *Offers) YearlyUnpriced(ctx context.Context) (int, error) {
+	return o.repo.YearlyUnpriced(ctx, payingStatuses, string(Pro))
 }
 
 // errNoSuchDiscount: the provider answered that a discount cannot be used.
