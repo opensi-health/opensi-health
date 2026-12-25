@@ -1,5 +1,5 @@
 {{define "app_dashboard"}}{{$ := .}}
-{{if .Notice}}{{if .Undo}}{{$at := "/app/alerts"}}{{$q := ""}}{{if eq .Section "channels"}}{{$at = "/app/channels"}}{{else}}{{with .List}}{{$q = .Query}}{{end}}{{end}}<div class="toast keep" id="toast" role="status"><span>{{.Notice}}</span><form method="post" action="{{$at}}/undo{{$q}}" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="undo" value="{{.Undo}}"><button class="tb" type="submit" id="undo">Undo</button></form><a class="tb" href="{{$at}}{{$q}}" aria-label="Close this message">{{icon "x"}}</a></div>{{else}}<div class="toast" id="toast" role="status">{{.Notice}}</div>{{end}}{{end}}
+{{/* With a new key the message stands in the key's own panel, where it covers nothing. */}}{{if and .Notice (not .Reveal)}}{{if .Undo}}{{$at := "/app/alerts"}}{{$q := ""}}{{if eq .Section "channels"}}{{$at = "/app/channels"}}{{else}}{{with .List}}{{$q = .Query}}{{end}}{{end}}<div class="toast keep" id="toast" role="status"><span>{{.Notice}}</span><form method="post" action="{{$at}}/undo{{$q}}" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="undo" value="{{.Undo}}"><button class="tb" type="submit" id="undo">Undo</button></form><a class="tb" href="{{$at}}{{$q}}" aria-label="Close this message">{{icon "x"}}</a></div>{{else}}<div class="toast" id="toast" role="status">{{.Notice}}</div>{{end}}{{end}}
 {{/* A refused add says why in the drawer, which covers the page. */}}{{if and .Error (not .PickOpen) (not .ChannelOpen) (not .DeleteAsk) (not .Edit) (not (and .My .My.Open))}}<p class="err" id="error" role="alert">{{.Error}}</p>{{end}}
 
 {{if .Reveal}}
@@ -8,6 +8,7 @@
 <div class="drawer">
 <div class="dh"><h2 id="reveal-title">Copy it now</h2><a class="ib" href="?" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db">
+{{with .Notice}}<p role="status">{{.}}</p>{{end}}
 <p class="sub">{{.Reveal.Label}}</p>
 <div class="codebox key"><pre id="reveal-value">{{.Reveal.Value}}</pre><button class="bt" type="button" data-copy="" data-script hidden>Copy</button></div>
 </div>

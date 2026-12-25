@@ -1,6 +1,7 @@
 package account
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -73,9 +74,30 @@ func (h *Handlers) askAlert() asker {
 		func(ctx *gofr.Context, s *Session, id uint64) string { return h.alertName(ctx, s, id) })
 }
 
+// askedChannel is a channel by the name the team gave it, or by its kind and
+// where it goes.
+func (h *Handlers) askedChannel(ctx context.Context, s *Session, id uint64) string {
+	if h.d.Alerts == nil {
+		return ""
+	}
+
+	chans, _ := h.d.Alerts.Channels(ctx, s.TeamID)
+	for _, c := range chans {
+		if c.ID == id {
+			if c.Name != "" {
+				return c.Name
+			}
+
+			return channelHint(c)
+		}
+	}
+
+	return ""
+}
+
 func (h *Handlers) askChannel() asker {
 	ask := named("channel", "Alerts stop going there. You can undo this for 10 minutes.", "Remove",
-		func(ctx *gofr.Context, s *Session, id uint64) string { return h.channelName(ctx, s, id) })
+		func(ctx *gofr.Context, s *Session, id uint64) string { return h.askedChannel(ctx, s, id) })
 
 	return func(ctx *gofr.Context, s *Session) question {
 		q := ask(ctx, s)

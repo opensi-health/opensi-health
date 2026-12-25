@@ -199,6 +199,9 @@ document.querySelectorAll('.combo').forEach(function (box) {
     if (!p) return;
     /* What the page itself put the cursor on stays: an error, "Cancel". */
     if (p.contains(document.activeElement)) return;
+    /* The browser may not have got to that yet. */
+    var own = p.querySelector('[autofocus]');
+    if (own) { own.focus({ preventScroll: true }); return; }
     /* A dropdown's own search box and its hidden select take no focus. */
     var f = p.querySelector('.drawer input[type=search]:not([hidden]):not(.dd-s)') ||
       p.querySelector('.drawer input:not([type=hidden]):not([disabled]):not(.dd-s), .drawer .dd-b, .drawer select:not([aria-hidden]), .drawer .codebox .bt:not([hidden]), .side .nav');

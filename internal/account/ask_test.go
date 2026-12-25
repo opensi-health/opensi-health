@@ -131,3 +131,15 @@ func TestTheKeysPageShowsTenRevokedKeys(t *testing.T) {
 		t.Error("the active key is not shown first")
 	}
 }
+
+// The question names a channel as the team does.
+func TestRemovingAChannelNamesIt(t *testing.T) {
+	r := newAlertsRig(t)
+
+	out, err := r.post(r.h.asks(r.h.askChannel(), r.h.ChannelDelete), r.cookie, "/app/channels/12/delete", url.Values{"ask": {"1"}}, "12")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	contains(t, html(t, out), "Remove the channel “Payments”?")
+}
