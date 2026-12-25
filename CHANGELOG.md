@@ -5,7 +5,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## v0.1.25 (2026-12-26)
+## v0.1.25 (2026-12-25)
 
 ### Fixed
 
@@ -16,7 +16,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - Just after a restart, a page no longer names an incident that is over as the
   one the provider's status page lists.
 
-## v0.1.24 (2026-12-26)
+## v0.1.24 (2026-12-25)
 
 ### Added
 
