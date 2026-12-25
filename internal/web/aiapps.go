@@ -112,7 +112,7 @@ func aiApps(mcpURL string) []aiApp {
 			"Call it OpenSI, paste this address, choose OAuth and Streamable HTTP, and press Add.",
 			"Press the new connector to sign in.",
 		}, SignIn: "You sign in once.", Need: "In an organization an admin has to allow it."},
-		{Slug: "other", Name: "Another AI app", Mark: "AI", Other: true, Steps: []string{
+		{Slug: "other", Name: "Another AI app", Mark: "An", Other: true, Steps: []string{
 			"In your app’s settings, look for MCP servers or connectors.",
 			"Add a remote one (Streamable HTTP) and paste this address.",
 		}, SignIn: "The app opens our sign-in when it needs to. There is no key to copy."},
