@@ -678,6 +678,8 @@ func TestSecretsInTheQueryAreKeptOutOfTheRequestLog(t *testing.T) {
 		{"/auth/google/callback?state=s1&code=c1", "/auth/google/callback?code=REDACTED&state=REDACTED", "code", "c1"},
 		{"/admin/issues?q=ann@example.com&state=all", "/admin/issues?q=REDACTED&state=REDACTED", "q", "ann@example.com"},
 		{"/report-an-issue?about=website&name=acme", "/report-an-issue?about=website&name=REDACTED", "name", "acme"},
+		{"/app/services/start?w=c2VhbGVk", "/app/services/start?w=REDACTED", "w", "c2VhbGVk"},
+		{"/signin?next=%2Fapp%2Fservices%2Fstart%3Fw%3Dc2VhbGVk", "/signin?next=%2Fapp%2Fservices%2Fstart", "next", "/app/services/start?w=c2VhbGVk"},
 		{"/tools?q=claude", "/tools?q=claude", "q", "claude"},
 		{"/status/openai", "/status/openai", "token", ""},
 		{"/auth/magic?token=", "/auth/magic?token=", "token", ""},

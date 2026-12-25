@@ -199,13 +199,14 @@ func TestWeeklyPromiseAndStates(t *testing.T) {
 	for name, want := range map[string]bool{
 		"mail": true, "sign-in": true, "Google sign-in": false, "payments": false, "buy Pro": false, "buy Team": false,
 		"unsubscribe links": true, "stored credentials": false, "dev mode": false, "Dodo test mode (admins only)": false,
+		"private services": false,
 	} {
 		if got, ok := names[name]; !ok || got != want {
 			t.Errorf("state %q = %v (present %v), want %v", name, got, ok, want)
 		}
 	}
 
-	if len(states) != 10 {
-		t.Errorf("%d states, want 10: %+v", len(states), states)
+	if len(states) != 11 {
+		t.Errorf("%d states, want 11: %+v", len(states), states)
 	}
 }

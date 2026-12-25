@@ -125,7 +125,7 @@ func walkVRoutes(t *testing.T) (routes []string, families map[string]bool) {
 	// paths are read from below. sec.Path is the signed-in app's sections.
 	known := map[string]bool{
 		"h.Path": true, "k.Path": true, `k.Path+"/{slug}"`: true, "f.Pattern": true, `"/"+s`: true, "path": true,
-		"magicPath": true, "confirmPath": true, "sec.Path": true, `"/"+w.IndexNowKey+".txt"`: true,
+		"magicPath": true, "confirmPath": true, "sec.Path": true, `servicesPath+"/{id}"`: true, `AIPath+"/{app}"`: true, `resourceMeta+mcpPath`: true, "authorizePath": true, "consentPath": true, "startPath": true, "statePath": true, "tellPath": true, `"/"+w.IndexNowKey+".txt"`: true,
 	}
 
 	for _, dir := range []string{"web", "account"} {
@@ -172,6 +172,10 @@ func walkVRoutes(t *testing.T) (routes []string, families map[string]bool) {
 		routes = append(routes, p, p+"/{slug}")
 	}
 
+	for _, p := range all(read("web/aiapps.go"), `AIPath = "(/[a-z]+)"`) {
+		routes = append(routes, p+"/{app}")
+	}
+
 	routes = append(routes, all(read("web/hubs.go"), `\{"(/[a-z-]+)", "`)...)
 
 	for _, list := range all(read("web/web.go"), `range \[\]string\{([^}]*)\} \{\s*app\.GET\("/"\+s`) {
@@ -198,9 +202,11 @@ func TestWalkVisitorRoutes(t *testing.T) {
 	need(t)
 
 	// Not pages, the signed-in app and the operator's, and redirects.
-	skip := regexp.MustCompile(`^/(static|badge|og|rss|app|admin|auth/google)(/|$)|\.(xml|txt|csv|svg|png|ico)$|^/\{path`)
+	skip := regexp.MustCompile(`^/(static|badge|og|rss|app|admin|auth/google|\.well-known|oauth)(/|$)|\.(xml|txt|csv|svg|png|ico)$|^/\{path`)
 	// Walked by a task, or a redirect the walk lands on.
-	other := map[string]bool{"/reports": true, "/report": true, "/newsletter/confirm": true, "/newsletter/unsubscribe": true}
+	other := map[string]bool{"/reports": true, "/report": true, "/newsletter/confirm": true, "/newsletter/unsubscribe": true,
+		// Only where SITES_PRIVATE is on, which it is not here.
+		"/watch": true, "/watch/state": true}
 
 	pages := walkVPages(t)
 	routes, families := walkVRoutes(t)

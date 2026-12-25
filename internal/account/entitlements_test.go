@@ -15,19 +15,19 @@ var allChannels = []string{ChannelEmail, ChannelSlack, ChannelDiscord, ChannelWe
 func TestLimitsTable(t *testing.T) {
 	want := map[Plan]Limits{
 		Free: {
-			MaxAlertServices: 3, Channels: allChannels, InstantEmail: false, DriftAlerts: false, PrivateProbes: 0, Seats: 1,
+			MaxAlertServices: 3, Channels: allChannels, InstantEmail: false, OwnEmails: 4, DriftAlerts: false, PrivateProbes: 0, Services: 20, FastestCheck: 5 * time.Minute, Seats: 1,
 			HistoryDays: 7, APICallsPerMonth: 0, SLAReports: false, Ads: true, Exports: false,
 		},
 		Pro: {
-			MaxAlertServices: Unlimited, Channels: allChannels, InstantEmail: true, DriftAlerts: true, PrivateProbes: 5, Seats: 1,
+			MaxAlertServices: Unlimited, Channels: allChannels, InstantEmail: true, OwnEmails: 20, DriftAlerts: true, PrivateProbes: 5, Services: 100, FastestCheck: time.Minute, Seats: 1,
 			HistoryDays: 90, APICallsPerMonth: 10_000, SLAReports: false, Ads: false, Exports: false,
 		},
 		Team: {
-			MaxAlertServices: Unlimited, Channels: allChannels, InstantEmail: true, DriftAlerts: true, PrivateProbes: 15, Seats: 10,
+			MaxAlertServices: Unlimited, Channels: allChannels, InstantEmail: true, OwnEmails: 20, DriftAlerts: true, PrivateProbes: 15, Services: 100, FastestCheck: time.Minute, Seats: 10,
 			HistoryDays: 365, APICallsPerMonth: 200_000, SLAReports: true, Ads: false, Exports: false,
 		},
 		Enterprise: {
-			MaxAlertServices: Unlimited, Channels: allChannels, InstantEmail: true, DriftAlerts: true, PrivateProbes: Unlimited,
+			MaxAlertServices: Unlimited, Channels: allChannels, InstantEmail: true, OwnEmails: 20, DriftAlerts: true, PrivateProbes: Unlimited, Services: 100, FastestCheck: time.Minute,
 			Seats: Unlimited, HistoryDays: Unlimited, APICallsPerMonth: Unlimited, SLAReports: true, Ads: false,
 			Exports: true,
 		},

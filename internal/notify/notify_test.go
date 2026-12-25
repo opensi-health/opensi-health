@@ -43,6 +43,38 @@ type fakeRepo struct {
 	emailsToday int
 	batches     int // ChannelsOfTeams calls
 	guests      map[uint64]bool
+
+	picks map[uint64][]uint64 // a service's channels
+}
+
+func (f *fakeRepo) ServicePicks(_ context.Context, id uint64) ([]uint64, error) {
+	return f.picks[id], nil
+}
+
+func (f *fakeRepo) OwnEmailsSince(_ context.Context, teamID uint64, since time.Time, events ...string) (team, all int, err error) {
+	// Every delivery here is made at t0.
+	if since.After(t0) {
+		return 0, 0, nil
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for _, d := range f.deliveries {
+		if d.status != store.DeliverySent || !slices.Contains(events, d.Event) || !slices.ContainsFunc(f.channels, func(c store.AlertChannel) bool {
+			return c.ID == d.ChannelID && c.Kind == account.ChannelEmail
+		}) {
+			continue
+		}
+
+		all++
+
+		if d.TeamID == teamID {
+			team++
+		}
+	}
+
+	return team, all, nil
 }
 
 type delivery struct {
@@ -182,7 +214,7 @@ func (f *fakeRepo) DigestDue(_ context.Context, _ time.Time) ([]store.DigestItem
 
 		for _, c := range f.channels {
 			if c.ID == d.ChannelID && c.Kind == account.ChannelEmail {
-				out = append(out, store.DigestItem{ID: d.id, TeamID: d.TeamID, ChannelID: c.ID, To: c.Target, Line: d.line})
+				out = append(out, store.DigestItem{ID: d.id, TeamID: d.TeamID, ChannelID: c.ID, Plan: f.plans[d.TeamID], To: c.Target, Line: d.line})
 			}
 		}
 	}

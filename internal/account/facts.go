@@ -11,6 +11,13 @@ type KeptFacts struct {
 	OAuthCookie   string
 	OAuthTTL      time.Duration
 	LinkTTL       time.Duration
+	// HalfCookie is the browser's half of a sign-in code; WatchCookie holds
+	// the address typed on /watch until its owner has signed in.
+	HalfCookie  string
+	WatchCookie string
+	WatchTTL    time.Duration
+	// AppTTL is how long an app that is not used stays connected.
+	AppTTL time.Duration
 	// ConnectCookie waits while a channel is picked on Slack's or Discord's
 	// own page.
 	ConnectCookie string
@@ -38,5 +45,6 @@ func Kept() KeptFacts {
 	return KeptFacts{
 		SessionCookie: SessionCookie, SessionTTL: SessionTTL, OAuthCookie: oauthCookie, OAuthTTL: oauthTTL,
 		ConnectCookie: stateCookie, ConnectTTL: stateTTL, LinkTTL: MagicLinkTTL, LongestLimit: longest,
+		HalfCookie: halfCookie, WatchCookie: watchCookie, WatchTTL: watchTTL, AppTTL: refreshLife,
 	}
 }

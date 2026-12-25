@@ -1065,7 +1065,7 @@ func TestI142AVisitorIsCountedByConnection(t *testing.T) {
 		"203.0.113.9": "203.0.113.9", "2001:db8:1:2::9": "2001:db8:1:2::/64", "2001:db8:1:2:ffff::1": "2001:db8:1:2::/64",
 		"fe80::1%eth0": "fe80::/64", "::ffff:203.0.113.9": "::ffff:203.0.113.9", "": "",
 	} {
-		if got := network(ip); got != want {
+		if got := httpx.Network(ip); got != want {
 			t.Errorf("%q is counted as %q, want %q", ip, got, want)
 		}
 	}

@@ -147,7 +147,8 @@ func TestAuthorizeCountsAgainstTheMonth(t *testing.T) {
 	m.ExpectExec(`UPDATE api_keys SET last_used_at = \? WHERE id = \?`).
 		WithArgs("2026-10-04 12:00:00.000", uint64(5)).WillReturnResult(sqlmock.NewResult(0, 1))
 
-	a.everyMinute(ctx, testNow)
+	a.everyMinute(ctx)
+	a.ownCalls(ctx, testNow)
 }
 
 // offered is the catalogue's cards of the plans that are offered: Free and
@@ -538,5 +539,67 @@ func TestOpenIncidentForANewAlert(t *testing.T) {
 
 	if _, ok := openIncident(nil, 7); ok {
 		t.Error("an open incident from no snapshot")
+	}
+}
+
+// While the customers' own checks run, the next minute leaves them out: the
+// same checks are still due, and their calls would be made twice.
+func TestAMinuteLeavesOutChecksThatStillRun(t *testing.T) {
+	cipher, err := account.NewCipher("correct horse battery staple, for this test only")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	db, m, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	ctx := &gofr.Context{Context: context.Background()}
+	a := &accounts{h: account.NewHandlers(account.Deps{Store: store.New(db), Cipher: cipher, Now: func() time.Time { return testNow }})}
+
+	reading, read := make(chan struct{}), make(chan struct{})
+
+	// One run is held at its first query; a second query would not be
+	// expected, and would fail the test.
+	m.ExpectQuery(`FROM private_targets p`).WillDelayFor(300 * time.Millisecond).WillReturnRows(sqlmock.NewRows([]string{"id"}))
+
+	go func() {
+		defer close(read)
+		close(reading)
+		a.ownCalls(ctx, testNow)
+	}()
+
+	<-reading
+
+	for deadline := time.Now().Add(5 * time.Second); a.checking.TryLock(); time.Sleep(time.Millisecond) {
+		a.checking.Unlock()
+
+		if time.Now().After(deadline) {
+			t.Fatal("a run does not say that it runs")
+		}
+	}
+
+	a.ownCalls(ctx, testNow)
+
+	select {
+	case <-read:
+		t.Fatal("the second run waited for the first")
+	default:
+	}
+
+	<-read
+
+	if err := m.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Once it is over the next one runs.
+	m.ExpectQuery(`FROM private_targets p`).WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	a.ownCalls(ctx, testNow)
+
+	if err := m.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
 	}
 }

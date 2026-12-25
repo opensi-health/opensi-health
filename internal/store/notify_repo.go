@@ -90,6 +90,7 @@ type DigestItem struct {
 	ID        uint64
 	TeamID    uint64
 	ChannelID uint64
+	Plan      string // the team's
 	To        string
 	Line      string
 	CreatedAt time.Time
@@ -585,8 +586,8 @@ func (s *Store) HoldForDigest(ctx context.Context, id uint64, line string) error
 // until, oldest first, for email channels that are still on.
 func (s *Store) DigestDue(ctx context.Context, until time.Time) ([]DigestItem, error) {
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT d.id, d.team_id, d.channel_id, c.target, d.line, d.created_at
-		 FROM alert_deliveries d JOIN alert_channels c ON c.id = d.channel_id
+		`SELECT d.id, d.team_id, d.channel_id, t.plan, c.target, d.line, d.created_at
+		 FROM alert_deliveries d JOIN alert_channels c ON c.id = d.channel_id JOIN teams t ON t.id = d.team_id
 		 WHERE d.status = ? AND d.created_at < ? AND c.kind = 'email' AND c.enabled = 1
 		 ORDER BY d.channel_id, d.created_at, d.id LIMIT 5000`, DeliveryDigest, T(until))
 	if err != nil {
@@ -598,7 +599,7 @@ func (s *Store) DigestDue(ctx context.Context, until time.Time) ([]DigestItem, e
 
 	for rows.Next() {
 		var it DigestItem
-		if err := rows.Scan(&it.ID, &it.TeamID, &it.ChannelID, &it.To, &it.Line, &it.CreatedAt); err != nil {
+		if err := rows.Scan(&it.ID, &it.TeamID, &it.ChannelID, &it.Plan, &it.To, &it.Line, &it.CreatedAt); err != nil {
 			return nil, err
 		}
 

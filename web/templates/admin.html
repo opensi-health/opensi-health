@@ -52,7 +52,8 @@
 <dt>Pending</dt><dd>{{$d.Pending}} results</dd>
 <dt>Dropped</dt><dd>{{$d.Dropped}}</dd>
 <dt>Checks last minute</dt><dd class="mono">{{$d.Dispatched}}</dd>
-</dl></section>
+{{with $d.PrivateChecks}}<dt>Private services</dt><dd class="mono">{{.}}</dd>
+{{end}}</dl></section>
 </div>
 {{end}}
 

@@ -36,6 +36,14 @@ var MCPTools = []struct{ Name, Does string }{
 	{"get_impact", "Who uses a provider, with a source for each, and which services say it caused their trouble."},
 }
 
+// MCPOwnTools are those of a person's own projects, which need a sign-in.
+var MCPOwnTools = []struct{ Name, Does string }{
+	{"watch", "Watch a website or an API of yours, and tell you when it stops answering."},
+	{"my_services", "How your projects do now, beside what the services they use report."},
+	{"stop_watching", "Pause the checks and alerts of one of them."},
+	{"send_test_alert", "Send a test to every place your alerts go."},
+}
+
 // MCPCurlBody is the request of the guide's curl command.
 const MCPCurlBody = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_status","arguments":{"service":"claude"}}}`
 
@@ -247,7 +255,7 @@ func (w *Web) guides(p *Page) []howto {
 		Desc:    "Set up a free alert for a Super Intelligence (AI) service in Slack, Discord, a webhook or email, and send a test.",
 		Steps: append(noAccount, []guideStep{
 			{needs: alerts, Title: "Sign in for email", Text: []string{
-				"Enter your email address and press “Email me a sign-in link”. Open the link in the mail to sign in; if nothing happens, press “Sign in”. There is no password.",
+				"Enter your email address and press “Email me a sign-in link”. Open the link in the mail to sign in; if nothing happens, press “Sign in”. Reading your mail on another device? Type the code from the mail instead. There is no password.",
 			}, Links: []guideLink{{"Open the sign-in page", "/signin?next=%2Fapp%2Falerts"}}},
 			{needs: alerts, Title: "Pick your services", Text: []string{
 				"On the Alerts page press “Add alert”, tick the services you use and press the button under the list. “Only serious problems” keeps to partial and major outages.",
@@ -291,6 +299,10 @@ func (w *Web) guides(p *Page) []howto {
 
 		if p.Can(checks) {
 			events += "check.failing and check.recovered (your own checks, Pro), "
+		}
+
+		if p.MyServices {
+			events += "service.failing, service.recovered and service.paused (the services you added yourself), "
 		}
 
 		channels.Steps = []guideStep{
@@ -349,17 +361,29 @@ func (w *Web) guides(p *Page) []howto {
 		tools = append(tools, t.Name+": "+t.Does)
 	}
 
+	count, access := "The server has four tools.", "It needs no account and no key, and it only reads."
+	questions := "Is OpenAI down right now?\nWhich model APIs have a problem right now?\nDid Claude have an incident in the last week?"
+
+	if p.MyServices {
+		count = "Four tools read the status of the services we track, for anybody. Four are about your own projects, and ask you to sign in once."
+		access = "There is no key. What it says of the services we track needs no account; to have your own website watched you sign in once."
+		questions = "Watch myapp.com and tell me when it breaks.\nIs it my app or OpenAI?\n" + questions
+
+		for _, t := range MCPOwnTools {
+			tools = append(tools, t.Name+": "+t.Does)
+		}
+	}
+
 	mcp := ready(p, howto{
 		Slug: "mcp", Name: "Connect the MCP server",
 		Problem: "Let your coding agent ask whether a service is down before it blames your code.",
 		Desc:    "Add the OpenSI MCP server to Claude, Cursor or VS Code so an agent can check a Super Intelligence (AI) provider. No key.",
 		Steps: []guideStep{
 			{Title: "Add it to your app", Text: []string{
-				"The server is at " + mcpURL + ". It needs no account and no key, and it only reads. Press your app: it opens with the address filled in, and asks you before it adds anything.",
-			}, Installs: installs(mcpURL), Links: []guideLink{{"The server’s documentation", RepoURL + "/blob/main/docs/MCP.md"}}},
+				"The server is at " + mcpURL + ". " + access + " Press your app: it opens with the address filled in, and asks you before it adds anything.",
+			}, Installs: installs(mcpURL), Links: []guideLink{{"ChatGPT and other apps, step by step", AIPath}, {"The server’s documentation", RepoURL + "/blob/main/docs/MCP.md"}}},
 			{Title: "Or paste one line", Text: []string{
 				"If a button does nothing, the app is not on this device. On a Claude Team or Enterprise plan, an Owner adds the server for the organization, and members then connect to it.",
-				"There is no button for ChatGPT here. If your ChatGPT lets you add a server, give it the address above.",
 			}, Blocks: []guideBlock{
 				{ID: "claude-code", Label: "Claude Code", Text: "claude mcp add --transport http --scope user opensi " + mcpURL},
 				{ID: "codex", Label: "Codex", Text: "codex mcp add opensi --url " + mcpURL},
@@ -370,8 +394,8 @@ func (w *Web) guides(p *Page) []howto {
 			{Title: "Try it without a client", Text: []string{
 				"This asks for the status of Claude. The answer is JSON, with the text in result.content.",
 			}, Blocks: []guideBlock{{Label: "curl", Text: "curl -s " + mcpURL + " \\\n  -H 'Content-Type: application/json' \\\n  -H 'Accept: application/json, text/event-stream' \\\n  -d '" + MCPCurlBody + "'"}}},
-			{Title: "Ask your agent", Text: append([]string{"The server has four tools."}, tools...),
-				Blocks: []guideBlock{{Label: "Example questions", Text: "Is OpenAI down right now?\nWhich model APIs have a problem right now?\nDid Claude have an incident in the last week?"}},
+			{Title: "Ask your agent", Text: append([]string{count}, tools...),
+				Blocks: []guideBlock{{Label: "Example questions", Text: questions}},
 				Links:  []guideLink{{"What each status means", "/methodology#statuses"}}},
 		},
 	}, nextStep("How an agent picks another provider", "/use-cases/agents", ""))
@@ -444,11 +468,16 @@ func (w *Web) guides(p *Page) []howto {
 	report := "curl -s -X POST " + base + account.ReportPath + " \\\n  -H \"Authorization: Bearer $OPENSI_REPORT_TOKEN\" \\\n" +
 		"  -H 'Content-Type: application/json' \\\n  -d '{\"status\":200,\"latency_ms\":812,\"error\":\"\"}'"
 
+	included := "Pro includes " + strconv.Itoa(pro.PrivateProbes) + " checks."
+	if p.MyServices {
+		included = "You find them under “My services”. Pro includes " + strconv.Itoa(pro.Services) + " services, these checks among them."
+	}
+
 	ownSteps := []guideStep{
 		{needs: checks, Pro: true, Title: "Add a check", Text: []string{
 			"Open “Your own calls” and press “Add a check you run”. Give it a name, pick the provider and write the model ID your app calls.",
 			"Copy the report token now: it is shown once. Checks you run can call OpenAI-style, Anthropic and Gemini APIs.",
-			"Pro includes " + strconv.Itoa(pro.PrivateProbes) + " checks.",
+			included,
 		}, Links: []guideLink{{"Open your own calls", "/app/checks"}}},
 		{needs: checks, Pro: true, Title: "Store two secrets", Text: []string{
 			"PROVIDER_API_KEY is your provider key. A separate key with a low spending limit is best. OPENSI_REPORT_TOKEN is the token from the step before.",

@@ -60,6 +60,12 @@ func TestI140EachInstallLinkCarriesTheServersAddress(t *testing.T) {
 			}
 
 			unmarshal(t, q.Get("config"), &cfg)
+		case "Goose":
+			if u.Scheme != "goose" || u.Host != "extension" || q.Get("type") != "streamable_http" || q.Get("id") != serverName {
+				t.Errorf("Goose: %s", in.Href)
+			}
+
+			cfg["url"] = q.Get("url")
 		default:
 			t.Errorf("%s has no test: add one that reads its link back", in.App)
 		}
@@ -75,7 +81,7 @@ func TestI140EachInstallLinkCarriesTheServersAddress(t *testing.T) {
 		got[in.App] = cfg
 	}
 
-	if len(got) != 4 {
+	if len(got) != 5 {
 		t.Errorf("apps: %v", got)
 	}
 }

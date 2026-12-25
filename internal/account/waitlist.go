@@ -646,7 +646,7 @@ func (h *Handlers) AppWaitlistJoin(ctx *gofr.Context) (any, error) {
 
 	ex := httpx.From(ctx)
 	feature := ex.Form.Get("feature")
-	sec := sectionOf(ex.Form.Get("from"))
+	sec := h.sectionOf(ex.Form.Get("from"))
 
 	anchor, ok := inApp[feature]
 	if !ok {

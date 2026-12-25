@@ -52,7 +52,8 @@
 <ul id="start" class="start" aria-label="What you can do here">
 <li><a href="/tools"><b>Check a service</b><span>Its status, incidents and history</span></a></li>
 <li>{{if .Can "alerts"}}<a href="/alerts"><b>Get told when one breaks</b><span>Free for up to {{$d.FreeAlerts}} services</span></a>{{else}}<a href="#hero-alerts"><b>Get told when one breaks</b><span>Coming soon: leave your address</span></a>{{end}}</li>
-<li><a href="/guides/mcp"><b>{{$d.UseWithAI}}</b><span>{{$d.AskYourAI}}</span></a></li>
+{{if .MyServices}}<li><a href="/watch"><b>Watch your own website</b><span>We email you when it stops answering</span></a></li>
+{{end}}<li><a href="/ai"><b>{{$d.UseWithAI}}</b><span>{{$d.AskYourAI}}</span></a></li>
 </ul>
 {{with $d.Report}}
 <section id="report" aria-labelledby="report-title" class="report-panel card pad stack">

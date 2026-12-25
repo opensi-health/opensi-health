@@ -100,6 +100,8 @@ type Viewer struct {
 	Team string
 	Plan string
 	Pro  bool
+	// Services: My services is on, and has its place in the sidebar.
+	Services bool
 	// TestMode: payments run in the provider's test mode. Only admins see
 	// it, as a bar over the signed-in pages.
 	TestMode bool
@@ -168,6 +170,12 @@ type Deps struct {
 	// site serves it at /<key>.txt, which is how a search engine checks that
 	// a submission comes from the owner of the site.
 	IndexNowKey string
+	// DirectoryProof is what OpenAI's plugin directory asks a site to show at
+	// /.well-known/openai-apps-challenge. Empty, there is no such page.
+	DirectoryProof string
+	// RegistryProof is the public key line of the MCP Registry, at
+	// /.well-known/mcp-registry-auth.
+	RegistryProof string
 
 	// GoogleTagID is a Google Analytics 4 tag ID (G-...). While it is set,
 	// every page loads Google's library; empty means none.
@@ -176,6 +184,9 @@ type Deps struct {
 	// them is shown as "coming soon".
 	Caps         Capabilities
 	IngestSecret string
+	// PrivateChecks is how many checks a minute the teams' own services ask
+	// for. Nil: My services is off.
+	PrivateChecks func() float64
 	// Analytics: empty PostHogKey means no analytics script and no events.
 	// PostHogHost is where events go, PostHogAssets where the browser library
 	// is loaded from; New reduces both to plain addresses (browserAnalytics).
@@ -290,7 +301,7 @@ func New(d Deps) (*Web, error) {
 
 	fm["asset"], fm["logo"] = w.assetURL, w.logo
 
-	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "logo.html"}
+	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "logo.html", "services_parts.html"}
 
 	for _, n := range names {
 		if slices.Contains(shared, n) || n == "placeholder.html" {
@@ -360,6 +371,7 @@ type Page struct {
 	LaunchURL                              string // the launch listing the strip links to; empty for no strip
 	AhrefsKey                              string // the Ahrefs Web Analytics site key; empty for no script
 	GoogleTagID                            string // the Google Analytics 4 tag ID; empty for no script
+	MyServices                             bool   // teams can add their own services here (SITES_PRIVATE)
 	Consent                                bool   // an analytics library that can set a cookie is on: show the cookie choice
 	MakerName, ContactEmail                string // who makes this instance and where to write; both or neither
 	Selling                                bool   // the paid plans are sold: the refund policy is linked
@@ -394,6 +406,7 @@ type Page struct {
 
 	described bool // the WebPage structured data has been added
 	caps      Capabilities
+	indexed   bool // an account page that a search engine may list
 }
 
 // Can reports whether a feature is live on this instance. A template asks it
@@ -511,7 +524,7 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		AhrefsKey:   w.ahrefsKey(),
 		GoogleTagID: w.googleTagID(),
 		Consent:     w.setsCookies(),
-		caps:        w.Caps, Issues: w.Issues != nil,
+		caps:        w.Caps, Issues: w.Issues != nil, MyServices: w.PrivateChecks != nil,
 		owned:      w.Owned,
 		PostHogKey: w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
 	}
@@ -711,7 +724,7 @@ func (w *Web) public(ctx *gofr.Context, key string, build func() (string, *Page,
 
 // private renders a page that must not be cached or shared.
 func (w *Web) private(ctx *gofr.Context, name string, p *Page) (any, error) {
-	p.NoIndex = true
+	p.NoIndex = !p.indexed
 
 	body, err := w.html(name, p)
 	if err != nil {
@@ -827,8 +840,23 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		data["Contact"] = p.ContactEmail
 	case name == "app_signin" || name == "app_signin_sent":
 		// Signing in stands on its own, signed in or not: it carries
-		// nothing of the visitor's account.
+		// nothing of the visitor's account. On the way to having a website
+		// watched it names that website, which is nobody else's.
 		p.Auth = true
+
+		if next, _ := data["Next"].(string); data["Watch"] != nil || strings.Contains(next, "?w=") {
+			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+		}
+	case name == "app_watch":
+		// A public page. Once an address was typed it holds that address.
+		if p.indexed = data["Address"] == ""; !p.indexed {
+			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+		}
+	case name == "app_consent" || name == "app_connected":
+		// Connecting an app stands on its own too, and one of its pages
+		// holds a code for the app: no script that counts a visit runs here.
+		p.Auth = true
+		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
 	case name == "app_newsletter":
 		// A link of the weekly email has its token in the address, so no
 		// analytics script is loaded: each would send the address on.
@@ -854,6 +882,12 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 	// The page Slack or Discord sends people back to, whichever it is, has
 	// their code in its address.
 	if strings.HasPrefix(httpx.From(ctx).Path, "/connect/") {
+		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+	}
+
+	if p.Section == "services" {
+		// Names and addresses that are nobody else's: no script that counts
+		// or records a visit runs on these pages.
 		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
 	}
 
@@ -971,6 +1005,14 @@ func (w *Web) Register(app *gofr.App) {
 	app.GET("/robots.txt", w.robots)
 	app.GET("/llms.txt", w.llms)
 
+	if w.DirectoryProof != "" {
+		app.GET("/.well-known/openai-apps-challenge", siteProof(w.DirectoryProof))
+	}
+
+	if w.RegistryProof != "" {
+		app.GET("/.well-known/mcp-registry-auth", siteProof(w.RegistryProof))
+	}
+
 	if indexnow.Valid(w.IndexNowKey) {
 		app.GET("/"+w.IndexNowKey+".txt", w.indexNowKey)
 	}
@@ -982,6 +1024,7 @@ func (w *Web) Register(app *gofr.App) {
 	app.POST("/report/{slug}/undo", w.reportUndo)
 	app.POST("/suggest", w.suggest)
 	app.GET("/contribute", w.contribute)
+	w.registerAI(app)
 	app.POST("/contribute/send", w.contributeSend)
 
 	w.registerIssues(app)
@@ -1016,6 +1059,9 @@ func PageName(template string) string { return pageNames[template] }
 var pageDescs = map[string]string{
 	"app_signin":      "Sign in to OpenSI Health to choose the Super Intelligence services you get alerts for.",
 	"app_signin_sent": "We emailed you a sign-in link for OpenSI Health.",
+	"app_consent":     "Let an app watch your own projects in your OpenSI Health account.",
+	"app_connected":   "An app and your OpenSI Health account.",
+	"app_watch":       "Type the address of your website or API. We check it and email you when it stops answering. Free, and only you see it.",
 	"app_connect":     "Get told in Slack, Discord or a webhook when a Super Intelligence service has trouble. No account needed.",
 	"app_owner":       "For the people who run a service listed on OpenSI Health: confirm its page and send corrections.",
 	"app_newsletter":  "Confirm or stop the OpenSI Health weekly email.",
@@ -1034,7 +1080,10 @@ var adminSections = map[string]string{
 var pageNames = map[string]string{
 	"app_signin":      "Sign in",
 	"app_signin_sent": "Check your inbox",
+	"app_consent":     "Connect an app",
+	"app_connected":   "Connect an app",
 	"app_connect":     "Set up alerts",
+	"app_watch":       "Watch your website or API",
 	"app_newsletter":  "Weekly email",
 	"app_dashboard":   "Dashboard",
 }

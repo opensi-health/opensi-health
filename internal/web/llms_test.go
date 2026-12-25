@@ -167,6 +167,13 @@ func TestIndexNowKeyFileHoldsTheKeyOnly(t *testing.T) {
 	}
 }
 
+// A directory asks for its token and nothing else.
+func TestAProofHoldsTheTokenOnly(t *testing.T) {
+	if got := do(t, siteProof("a-token"), in{}); got.code != 200 || got.body != "a-token" {
+		t.Errorf("the proof answers %d with %q", got.code, got.body)
+	}
+}
+
 // A status page that belongs to another company is named as that company's:
 // Claude Code is a component of Anthropic's page, Copilot of GitHub's.
 func TestAComponentIsCheckedOnItsOwnersStatusPage(t *testing.T) {

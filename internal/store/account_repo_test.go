@@ -248,8 +248,11 @@ func TestConsumeMagicLinkIsOneStatement(t *testing.T) {
 
 	s, m = mock(t)
 	m.ExpectExec(update).WithArgs(atSQL, "hash", atSQL).WillReturnResult(sqlmock.NewResult(0, 1))
-	m.ExpectQuery(`SELECT email FROM magic_links WHERE token_hash = \?`).WithArgs("hash").
-		WillReturnRows(sqlmock.NewRows([]string{"email"}).AddRow("ada@example.com"))
+	m.ExpectQuery(`SELECT email, created_at FROM magic_links WHERE token_hash = \?`).WithArgs("hash").
+		WillReturnRows(sqlmock.NewRows([]string{"email", "created_at"}).AddRow("ada@example.com", at))
+	// The other half of the same email, link or code, ends with it.
+	m.ExpectExec(regexp.QuoteMeta(`UPDATE magic_links SET used_at = ? WHERE email = ? AND created_at = ? AND used_at IS NULL`)).
+		WithArgs(atSQL, "ada@example.com", sqlmock.AnyArg()).WillReturnResult(sqlmock.NewResult(0, 1))
 
 	if email, ok, err := s.ConsumeMagicLink(ctx, "hash", at); !ok || email != "ada@example.com" || err != nil {
 		t.Fatalf("fresh link: %q, %v, %v", email, ok, err)
@@ -853,7 +856,7 @@ func TestAPIKeyAuthenticationAndUsage(t *testing.T) {
 
 var targetColumns = []string{
 	"id", "team_id", "name", "kind", "base_url", "model", "credentials_enc", "reported", "service_id", "every_s", "enabled",
-	"last_class", "last_ttft_ms", "last_checked_at", "fail_streak", "failing_since", "created_at",
+	"last_class", "last_ttft_ms", "last_checked_at", "fail_streak", "failing_since", "created_at", "service",
 }
 
 func TestPrivateTargetRows(t *testing.T) {
@@ -862,8 +865,8 @@ func TestPrivateTargetRows(t *testing.T) {
 
 	s, m := mock(t)
 	m.ExpectQuery(list).WithArgs(uint64(2)).WillReturnRows(sqlmock.NewRows(targetColumns).
-		AddRow(41, 2, "prod", "llm.openai", "https://api.example.com/v1", "gpt-x", []byte{9, 9}, false, 0, 300, true, 4, 420, "2026-10-04 11:55:00.000", 3, "2026-10-04 11:53:00.000", "2026-10-01 08:00:00.000").
-		AddRow(42, 2, "new", "http", "https://api.example.com/health", "", []byte{}, true, 7, 60, false, nil, nil, nil, 0, nil, "2026-10-04 11:59:00.000"))
+		AddRow(41, 2, "prod", "llm.openai", "https://api.example.com/v1", "gpt-x", []byte{9, 9}, false, 0, 300, true, 4, 420, "2026-10-04 11:55:00.000", 3, "2026-10-04 11:53:00.000", "2026-10-01 08:00:00.000", false).
+		AddRow(42, 2, "new", "http", "https://api.example.com/health", "", []byte{}, true, 7, 60, false, nil, nil, nil, 0, nil, "2026-10-04 11:59:00.000", false))
 
 	targets, err := s.PrivateTargets(ctx, 2)
 	if err != nil || len(targets) != 2 {
@@ -917,7 +920,7 @@ func TestPrivateTargetRows(t *testing.T) {
 
 	s, m = mock(t)
 	m.ExpectQuery(due).WithArgs(atSQL).WillReturnRows(sqlmock.NewRows(append(append([]string{}, targetColumns...), "plan", "position")).
-		AddRow(43, 2, "third", "llm.openai", "", "gpt-x", []byte{1}, false, 0, 300, true, nil, nil, nil, 0, nil, "2026-10-04 11:59:00.000", "pro", 3))
+		AddRow(43, 2, "third", "llm.openai", "", "gpt-x", []byte{1}, false, 0, 300, true, nil, nil, nil, 0, nil, "2026-10-04 11:59:00.000", false, "pro", 3))
 
 	got, err := s.DuePrivateTargets(ctx, at)
 	if err != nil || len(got) != 1 || got[0].ID != 43 || got[0].TeamID != 2 || got[0].Plan != "pro" || got[0].Position != 3 || got[0].LastClass != -1 {
@@ -945,7 +948,7 @@ func TestPrivateTargetRows(t *testing.T) {
 
 	s, m = mock(t)
 	m.ExpectQuery(byReport).WithArgs("hash").WillReturnRows(sqlmock.NewRows(cols).
-		AddRow(44, 2, "mine", "llm.openai", "", "gpt-x", []byte{}, true, 7, 60, true, nil, nil, nil, 0, nil, "2026-10-04 11:59:00.000", "pro", 2))
+		AddRow(44, 2, "mine", "llm.openai", "", "gpt-x", []byte{}, true, 7, 60, true, nil, nil, nil, 0, nil, "2026-10-04 11:59:00.000", false, "pro", 2))
 
 	if d, ok, err := s.ReportedTarget(ctx, "hash"); !ok || err != nil || d.ID != 44 || !d.Reported || d.Plan != "pro" || d.Position != 2 {
 		t.Fatalf("ReportedTarget = %+v, %v, %v", d, ok, err)

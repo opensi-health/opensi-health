@@ -19,6 +19,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/myservices"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -1330,6 +1331,10 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		} else {
 			ctx.Logger.Errorf("admin: capabilities and waitlist: %v", lerr)
 		}
+	}
+
+	if w.PrivateChecks != nil {
+		data["PrivateChecks"] = fmt.Sprintf("%.0f of %d a minute", w.PrivateChecks(), myservices.MaxPerMinute)
 	}
 
 	if w.Writer != nil {

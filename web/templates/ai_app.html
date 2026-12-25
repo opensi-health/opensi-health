@@ -1,0 +1,28 @@
+{{define "content"}}{{$d := .D}}{{$a := $d.App}}
+<div class="wrap text stack xl" id="ai-app" data-ai="{{$a.Slug}}">
+<section class="stack">
+{{template "look-crumbs" .Crumbs}}
+<h1>{{$d.Title}}</h1>
+</section>
+<ol class="rows lined steps">
+<li class="stack" id="add"><h2>1. Add us</h2>
+{{if $a.Computer}}<p class="fine on-phone">{{$a.Name}} runs on your computer. Open this page there.</p>{{end}}
+{{with $a.Press}}<p>{{.}}</p>{{end}}
+{{if $a.Link}}<div><a class="btn big" href="{{$a.Link}}" rel="noopener"{{if not $a.Computer}} target="_blank"{{end}} data-open="{{$a.Link}}">Open {{$a.Name}}</a></div>{{end}}
+{{with $a.Steps}}<ol class="ticks">{{range .}}<li>{{.}}</li>{{end}}</ol>
+<pre class="code" tabindex="0" aria-label="Our address">{{$d.Address}}</pre><button type="button" class="btn2 start" data-copy="{{$d.Address}}">Copy the address</button>{{end}}
+{{with $a.Line}}<p>Run this line in your terminal.</p>
+<pre class="code" tabindex="0" aria-label="The line to run">{{.}}</pre><button type="button" class="btn big start" data-copy="{{.}}">Copy</button>{{end}}
+{{if .MyServices}}<p class="fine">{{$a.SignIn}}</p>{{end}}
+{{with $a.Need}}<p class="fine">{{.}}</p>{{end}}
+</li>
+<li class="stack ph-no-capture" id="say"><h2>2. Say this to {{$d.To}}</h2>
+<p class="fine" id="ai-copied" role="status" hidden>It is copied. Paste it there.</p>
+<p class="say" id="ai-sentence">{{$d.Sentence}}</p><button type="button" class="btn big start" id="ai-copy" data-copy="{{$d.Sentence}}">Copy</button>
+</li>
+{{if .MyServices}}<li class="stack ph-no-capture" id="ai-state" data-state="/watch/state" role="status" hidden><h2 id="ai-state-title"></h2><p id="ai-state-text"></p><p><a class="go" href="/app/services">Open your projects →</a></p></li>{{end}}
+</ol>
+<div class="line"><a class="go" href="/ai">Another app →</a>{{if .MyServices}}<a class="go" href="/watch">Type your address instead →</a>{{end}}</div>
+</div>
+<script src="{{asset "ai.js"}}" defer></script>
+{{end}}

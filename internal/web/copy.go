@@ -14,6 +14,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/myservices"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -883,6 +884,8 @@ func calledModels(s *engine.Snapshot, calls map[*engine.Service]bool) []string {
 // Facts is every number the methodology, privacy and API pages state, read
 // from the code that enforces it.
 type Facts struct {
+	// ServiceDays is how long the counts of a team's own services are kept.
+	ServiceDays int
 	// Probes.
 	Timeout     string // "30 s"
 	MaxTokens   int
@@ -958,6 +961,13 @@ type VisitorFacts struct {
 	// used to pick a channel.
 	ConnectCookie  string
 	ConnectMinutes int
+	// HalfCookie is set when a sign-in email is asked for, for LinkMinutes;
+	// WatchCookie, by the form on /watch.
+	HalfCookie   string
+	WatchCookie  string
+	WatchMinutes int
+	// AppDays is how long an app that is not used stays connected.
+	AppDays int
 	// RawDays is RETENTION_DAYS: how long single probe results are kept.
 	RawDays int
 	// LogDays is how long the log of what accounts do is kept.
@@ -974,7 +984,8 @@ func percentOf(f float64) string { return strconv.FormatFloat(f*100, 'f', -1, 64
 // facts gathers the numbers for the pages that state them.
 func (w *Web) facts(b *config.Bundle, s *engine.Snapshot) Facts {
 	f := Facts{
-		Timeout: Span(probe.ProbeTimeout), MaxTokens: probe.MaxTokens, PerHost: probe.PerHost,
+		ServiceDays: int(myservices.Keep / (24 * time.Hour)),
+		Timeout:     Span(probe.ProbeTimeout), MaxTokens: probe.MaxTokens, PerHost: probe.PerHost,
 		Prompt: probe.Prompt, Expect: probe.Expect,
 		Window: Span(engine.WindowSpan), Operational: percentOf(engine.OperationalSuccess),
 		Degraded: percentOf(engine.DegradedSuccess), Partial: percentOf(engine.PartialSuccess),

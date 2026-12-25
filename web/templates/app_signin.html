@@ -1,21 +1,27 @@
 {{define "app_signin"}}
 {{if .Confirm}}
 <div class="stack sm">
-<h1>Signing you in…</h1>
+{{if .Same}}<h1>Signing you in…</h1>
 <p>One moment: you go straight to OpenSI Health.</p>
-</div>
-<form method="post" action="/auth/magic/confirm" id="magic-confirm">
+{{else}}<h1>Sign in to OpenSI Health</h1>
+<p>This link was asked for in another browser or app. Go on only if you asked for it.</p>
+{{end}}</div>
+<form method="post" action="/auth/magic/confirm"{{if .Same}} id="magic-confirm"{{end}}>
 {{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
 <button class="btn big full" type="submit">Sign in</button>
 </form>
-<p class="small">If nothing happens, press Sign in.</p>
+{{if .Same}}<p class="small">If nothing happens, press Sign in.</p>{{end}}
 {{else}}
-{{with .Alerts}}<div class="stack sm"><h1>{{.Heading}}</h1>
+{{if .Connect}}<div class="stack sm" id="connect-app"><h1>Connect {{.Connect}}</h1>
+<p>Sign in first. The address you use is where we tell you when a project of yours stops answering.</p></div>
+{{else if .Watch}}<div class="stack sm" id="watch-signin"><h1>Watch {{.Watch}}</h1>
+<p>Sign in, and we start. The address you use is where we email you when it stops answering.</p></div>
+{{else}}{{with .Alerts}}<div class="stack sm"><h1>{{.Heading}}</h1>
 {{if .Setup}}<p>An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services.</p>
 <p>{{if not $.NoMail}}Sign in to get alerts by email, once a day. {{end}}Slack, Discord, Google Chat and webhooks need no account: <a href="{{.Setup}}">set them up here</a>.</p></div>
 {{else}}<p>An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services: on Slack, Discord, Google Chat or a webhook as it happens, and by email once a day.</p>
 <p>Sign in to turn alerts on.</p></div>{{end}}
-{{else}}<h1>Sign in</h1>{{end}}
+{{else}}<h1>Sign in</h1>{{end}}{{end}}
 {{if .Error}}<p class="err notice notice-warn" role="alert">{{.Error}}</p>{{end}}
 {{if not .NoMail}}
 <form method="post" action="/signin" class="stack">

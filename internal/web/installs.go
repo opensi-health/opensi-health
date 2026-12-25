@@ -29,7 +29,8 @@ type install struct {
 //	        (who adds it on a team: claude.com/docs/connectors/custom/add-unlisted)
 //	Cursor  docs.grok.com/build/agents-window/mcp/install-links
 //	VS Code code.visualstudio.com/api/extension-guides/ai/mcp
-//	Kiro    kiro.dev/docs/mcp
+//	Kiro    kiro.dev/docs/mcp/share
+//	Goose   github.com/block/goose, documentation/docs/getting-started/using-extensions.md
 func installs(mcpURL string) []install {
 	byURL, _ := json.Marshal(map[string]string{"url": mcpURL})
 	named, _ := json.Marshal(struct {
@@ -45,6 +46,8 @@ func installs(mcpURL string) []install {
 			"&config=" + component(base64.StdEncoding.EncodeToString(byURL)))},
 		{"VS Code", "VS", "Opens the app", template.URL("vscode:mcp/install?" + component(string(named)))},
 		{"Kiro", "Ki", "Opens the app", template.URL("https://kiro.dev/launch/mcp/add?name=" + serverName + "&config=" + component(string(byURL)))},
+		{"Goose", "Go", "Opens the app", template.URL("goose://extension?url=" + component(mcpURL) + "&type=streamable_http&id=" + serverName +
+			"&name=" + component("OpenSI Health") + "&description=" + component("Status of the services you use, and alerts about your own"))},
 	}
 }
 

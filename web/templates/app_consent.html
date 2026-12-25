@@ -1,0 +1,22 @@
+{{define "app_consent"}}
+<div class="stack sm">
+<h1>Connect {{.App}}</h1>
+<p>So it can watch your own projects for you, in your OpenSI Health account.</p>
+</div>
+{{with .Error}}<p class="err notice notice-warn" role="alert">{{.}}</p>{{end}}
+{{if .Unknown}}<p class="notice notice-warn" id="unknown-app">We do not know {{.Host}}. Allow this only if you started it yourself.</p>{{end}}
+<div class="stack sm" id="app-may"><h2 class="small">It can</h2>
+<ul class="ticks">
+<li>add a website or an endpoint of yours to watch</li>
+<li>see how your projects are doing, and pause one</li>
+<li>send you a test alert</li>
+</ul>
+<p class="fine">It can’t remove a project, or see or change your plan and your payments.</p></div>
+<p id="app-mail">Alerts go to <b>{{.Email}}</b>.</p>
+<form method="post" action="/oauth/consent" class="stack sm">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="ask" value="{{.Ask}}">
+<button class="btn big full" type="submit" name="do" value="allow">Allow</button>
+<button class="btn3 full" type="submit" name="do" value="no">Cancel</button>
+</form>
+<p class="fine">{{if .Host}}You go back to {{.Host}} next.{{else}}You go back to the app on this computer next.{{end}}{{if .ShowTeam}} It works in the team {{.Team}}.{{end}} You can disconnect it at any time under My services.</p>
+{{end}}

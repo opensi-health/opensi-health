@@ -239,7 +239,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	follow("/", "email alerts", `#hero-alerts a[href="/alerts"]`, "")
 	follow("/", "Check a service", `#start a[href="/tools"]`, "Every Super Intelligence service")
 	follow("/", "Get told when one breaks", `#start a[href="/alerts"]`, "Set up alerts")
-	follow("/", "Use with your AI", `#start a[href="/guides/mcp"]`, "MCP")
+	follow("/", "Use with your AI", `#start a[href="/ai"]`, "Which AI do you use?")
 	follow("/", "How we measure", `.hero a[href="/methodology"]`, "")
 	follow("/fastest-llm-api", "ranked row", `#live ol a[href^="/status/"]`, "")
 	follow("/fastest-llm-api", "provider card", `#measured a[href^="/status/"]`, "")

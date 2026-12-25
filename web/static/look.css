@@ -249,7 +249,7 @@ main:has(> .mapwrap) { gap: 28px; padding-top: 24px; } main:has(> .mapwrap) .lea
 /* a long group shows its first eight until asked, or until the list is filtered */
 .all { display: none; } .group:has(.view > :nth-child(9)) .all { display: inline-flex; justify-self: start; } .all input { position: absolute; opacity: 0; } .all:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; } .dir:not(.hit) .group:not(:has(.all :checked)) .view > li:nth-child(n+9) { display: none; } .dir.hit .all, .group:has(.all :checked) .all { display: none !important; }
 @media (max-width: 759px) { .facts:has(> :is(:nth-child(3), :nth-child(4)):last-child) { grid-template-columns: 1fr; } .facts:has(> :is(:nth-child(3), :nth-child(4)):last-child) > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: baseline; gap: 2px 12px; padding-block: 13px; } .facts:has(> :is(:nth-child(3), :nth-child(4)):last-child) dd { font-size: 18px; text-align: right; } }
-.btn2.google, .btn2.google:hover { background: #fff; border-color: #747775; color: #1f1f1f; gap: 5px; } .btn2.google:hover { box-shadow: 0 1px 2px rgba(60, 64, 67, .3), 0 1px 3px 1px rgba(60, 64, 67, .15); } .google img { margin: -5px 0 -5px -5px; } .auth .or { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--sub); } .auth .or::before, .auth .or::after { content: ""; flex: 1; height: 1px; background: var(--line); } .auth main form { margin: 0; }
+.btn2.google, .btn2.google:hover { background: #fff; border-color: #747775; color: #1f1f1f; gap: 5px; } .btn2.google:hover { box-shadow: 0 1px 2px rgba(60, 64, 67, .3), 0 1px 3px 1px rgba(60, 64, 67, .15); } .google img { margin: -5px 0 -5px -5px; } .or { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--sub); } .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); } .auth main form { margin: 0; }
 
 /* 17. what the pages add to the parts above */
 .strip-note { margin-top: 12px; } .center { text-align: center; } .center > .lead { margin-inline: auto; } .grow-form { flex: 1 1 320px; } .scroll-x { overflow-x: auto; }
@@ -477,3 +477,10 @@ p a:has(> u) { text-decoration: none; } p a > u { text-underline-offset: 3px; }
 .fs { border: 0; margin: 0; padding: 0; } .fs > legend { padding: 0; margin-bottom: 14px; } .pick { display: flex; flex-wrap: wrap; gap: 8px; } .pick .tab { cursor: pointer; min-height: 44px; } .pick .tab[hidden] { display: none; }
 .pick .tab input { position: absolute; opacity: 0; width: 1px; height: 1px; } .pick .tab:has(:checked) { background: var(--ink); border-color: var(--ink); color: var(--bg); } .pick .tab:has(:checked)::before { content: "\2713"; } .pick .tab:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; } .pick .tab:has(:disabled) { opacity: .5; cursor: not-allowed; }
 @media (forced-colors: active) { .pick .tab:has(:checked) { outline: 2px solid; } }
+/* one field and its button: the page that watches an address */
+#watch .line { flex-wrap: nowrap; } #watch .in { min-width: 0; flex: 1 1 auto; } @media (max-width: 519px) { #watch .line { flex-wrap: wrap; } #watch .line > * { width: 100%; } }
+ul.ticks { display: grid; gap: 8px; padding-left: 20px; list-style: disc; }
+.seen-ok { display: inline-block; width: .8em; height: .8em; margin-right: .3em; vertical-align: -.06em; color: var(--ok); }
+.say { padding: 20px 24px; border-radius: 18px; background: var(--raise); color: var(--ink); font-size: 20px; line-height: 1.45; overflow-wrap: anywhere; }
+ol.ticks { display: grid; gap: 8px; padding-left: 22px; list-style: decimal; }
+.on-phone { display: none; } @media (pointer: coarse) and (max-width: 759px) { .on-phone { display: block; } }

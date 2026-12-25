@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +68,10 @@ type Probes struct {
 	// see: a private probe can never read the server's real environment.
 	mu  sync.RWMutex
 	env map[string]string
+
+	// services: websites and endpoints are checked under My services, by a
+	// runner of their own, and share one allowance with the checks here.
+	services bool
 
 	// alert is told when a target starts failing and when it passes again.
 	alert func(context.Context, PrivateAlert)
@@ -161,12 +166,18 @@ func privateKind(kind string) bool {
 	return kind != catalog.KindOfficial && kind != "llm.bedrock"
 }
 
+// offered is privateKind on this instance: with My services on, a website is
+// added there.
+func (p *Probes) offered(kind string) bool {
+	return privateKind(kind) && !(p.services && kind == catalog.KindHTTP)
+}
+
 // Kinds lists the probe kinds a customer can pick.
 func (p *Probes) Kinds() []string {
 	var out []string
 
 	for _, k := range probe.KindNames() {
-		if privateKind(k) {
+		if p.offered(k) {
 			out = append(out, k)
 		}
 	}
@@ -178,10 +189,33 @@ func (p *Probes) knownKind(kind string) bool {
 	if p.probers != nil {
 		_, ok := p.probers[kind]
 
-		return ok && privateKind(kind)
+		return ok && p.offered(kind)
 	}
 
-	return probe.Kinds()[kind] && privateKind(kind)
+	return probe.Kinds()[kind] && p.offered(kind)
+}
+
+// active reports whether a team's position-th private target still runs.
+func (p *Probes) active(plan Plan, position int) bool {
+	if p.services {
+		return ModelCallActive(plan, position)
+	}
+
+	return PrivateProbeActive(plan, position)
+}
+
+func (p *Probes) canAdd(plan Plan, current int) error {
+	if p.services {
+		return CanAddModelCall(plan, current)
+	}
+
+	return CanAddPrivateProbe(plan, current)
+}
+
+// elsewhere reports whether a target is not run or shown here: a website is
+// My services' while that is on, and one added there rests while it is off.
+func (p *Probes) elsewhere(t store.PrivateTarget) bool {
+	return t.Kind == catalog.KindHTTP && (p.services || t.Service)
 }
 
 // Create stores a target. The key is encrypted before it is written and is
@@ -196,7 +230,7 @@ func (p *Probes) Create(ctx context.Context, teamID uint64, plan Plan, in ProbeI
 		return err
 	}
 
-	if err := CanAddPrivateProbe(plan, n); err != nil {
+	if err := p.canAdd(plan, n); err != nil {
 		return err
 	}
 
@@ -249,7 +283,9 @@ func (p *Probes) Create(ctx context.Context, teamID uint64, plan Plan, in ProbeI
 // List returns a team's targets. The handler shows everything but the
 // credentials.
 func (p *Probes) List(ctx context.Context, teamID uint64) ([]store.PrivateTarget, error) {
-	return p.repo.PrivateTargets(ctx, teamID)
+	list, err := p.repo.PrivateTargets(ctx, teamID)
+
+	return slices.DeleteFunc(list, p.elsewhere), err
 }
 
 // Delete removes one of the team's targets.
@@ -309,7 +345,7 @@ func (p *Probes) RunDue(ctx context.Context, now time.Time) (int, error) {
 		// A team that downgraded keeps its targets; the ones beyond the
 		// plan's allowance stop running.
 		// A check the customer reports is never ours to run.
-		if !ok || d.Reported || !PrivateProbeActive(ParsePlan(d.Plan), d.Position) {
+		if !ok || d.Reported || !p.active(ParsePlan(d.Plan), d.Position) || p.elsewhere(d.PrivateTarget) {
 			continue
 		}
 

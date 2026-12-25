@@ -422,7 +422,7 @@ func (h *Handlers) Connect(ctx *gofr.Context) (any, error) {
 	// somebody of that channel has. An address of one's own is not: anyone
 	// can type anyone's, so a code sent to it has to come back.
 	if kind == ChannelWebhook && !IsGoogleChat(raw) {
-		if err := h.connect.allowCode(network(ex.IP), raw); err != nil {
+		if err := h.connect.allowCode(httpx.Network(ex.IP), raw); err != nil {
 			return paste(err)
 		}
 
@@ -477,7 +477,7 @@ func addressOf(raw string) string {
 // allowVisitor counts one setup of a visitor: by network, and for IPv6 by
 // the /48 around it too, with a higher allowance.
 func (c *connector) allowVisitor(ip string) bool {
-	if !c.perVisitor.Allow(network(ip)) {
+	if !c.perVisitor.Allow(httpx.Network(ip)) {
 		return false
 	}
 
@@ -489,22 +489,6 @@ func (c *connector) allowVisitor(ip string) bool {
 	site, err := a.WithZone("").Prefix(48)
 
 	return err != nil || c.perSite.Allow(site.String())
-}
-
-// network is what a visitor is counted by: the address, or for IPv6 the /64
-// that one connection has to itself.
-func network(ip string) string {
-	a, err := netip.ParseAddr(ip)
-	if err != nil || a.Unmap().Is4() {
-		return ip
-	}
-
-	p, err := a.WithZone("").Prefix(64)
-	if err != nil {
-		return ip
-	}
-
-	return p.String()
 }
 
 func slugs(refs []ServiceRef) []string {
@@ -636,7 +620,7 @@ func (h *Handlers) ConnectCode(ctx *gofr.Context) (any, error) {
 	}
 
 	// Every try counts, so a code cannot be found by trying them all.
-	if !h.connect.codes.Allow(network(ex.IP)) || h.d.Now().After(p.Until) || !h.connect.tries.Allow(p.ID) {
+	if !h.connect.codes.Allow(httpx.Network(ex.IP)) || h.d.Now().After(p.Until) || !h.connect.tries.Allow(p.ID) {
 		return again(errCodeOld)
 	}
 
@@ -756,7 +740,7 @@ func (h *Handlers) ManageDo(ctx *gofr.Context) (any, error) {
 	token := form.Get("token")
 	g := h.connect.guests
 
-	if !h.connect.manage.Allow(network(httpx.From(ctx).IP)) {
+	if !h.connect.manage.Allow(httpx.Network(httpx.From(ctx).IP)) {
 		return h.failed(ctx, token, errManage)
 	}
 

@@ -1,0 +1,176 @@
+package account
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/opensi-health/opensi-health/internal/httpx"
+)
+
+// A sign-in link opened in a browser that did not ask for it waits for a
+// press, says why, and takes nothing that was typed in that browser along.
+func TestALinkFromElsewhereWaitsForAPress(t *testing.T) {
+	r := newServicesRig(t)
+
+	page := func(cookies string) string {
+		ex := exchange("", nil)
+		ex.Header.Set("Cookie", cookies)
+
+		out, err := r.req(r.h.MagicConfirmPage, ex, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return html(t, out)
+	}
+
+	if p := page(linkCookie + "=abc; " + halfCookie + "=def"); !strings.Contains(p, `id="magic-confirm"`) {
+		t.Error("in the browser that asked, the page does not go on by itself")
+	}
+
+	if p := page(linkCookie + "=abc"); strings.Contains(p, "magic-confirm") || !strings.Contains(p, "Go on only if you asked for it.") {
+		t.Error("in another browser the page goes on by itself")
+	}
+
+	if err := r.h.Auth.RequestMagicLink(context.Background(), "eve@example.com", "203.0.113.9"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, token, _ := strings.Cut(r.mail.last().Text, "/auth/magic?token=")
+	token, _, _ = strings.Cut(token, "\n")
+
+	ex := exchange("", url.Values{"next": {startPath}})
+	ex.Header.Set("Cookie", linkCookie+"="+token+"; "+watchCookie+"="+url.QueryEscape("https://secret-project.example.com"))
+
+	if _, err := r.req(r.h.MagicConfirm, ex, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if c := cookieNamed(ex, watchCookie); c == nil || c.MaxAge >= 0 {
+		t.Errorf("the address typed here goes to whoever sent the link: %+v", c)
+	}
+}
+
+// The code and the link of one email are one: with the link used, the code
+// signs nobody in.
+func TestTheCodeEndsWithTheLink(t *testing.T) {
+	r := newServicesRig(t)
+
+	half, err := r.h.Auth.RequestSignIn(context.Background(), "ada@example.com", "203.0.113.9", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mail := r.mail.last().Text
+	_, token, _ := strings.Cut(mail, "/auth/magic?token=")
+	token, _, _ = strings.Cut(token, "\n")
+	_, code, _ := strings.Cut(mail, "asked for it: ")
+	code, _, _ = strings.Cut(code, "\n")
+
+	if _, err := r.h.Auth.FinishMagicLink(context.Background(), token); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := r.h.Auth.FinishCode(context.Background(), half, code, "203.0.113.9"); err == nil {
+		t.Error("the code works after the link")
+	}
+}
+
+// Codes are counted by visitor, whatever cookie comes with them.
+func TestCodesAreCountedByVisitor(t *testing.T) {
+	r := newServicesRig(t)
+	refused := false
+
+	for range 40 {
+		_, err := r.h.Auth.FinishCode(context.Background(), httpx.Token(32), "ABC-234", "2001:db8:1:2::"+string(httpx.Token(1)))
+		refused = refused || err == ErrTooMany //nolint:errorlint // the value itself
+	}
+
+	if !refused {
+		t.Error("40 codes from one network were all looked up")
+	}
+}
+
+// One address gets a few sign-in emails a day, a network of IPv6 counts as
+// one visitor, and a day with no mail left says so.
+func TestSignInMailHasLimits(t *testing.T) {
+	r := newServicesRig(t)
+	ctx := context.Background()
+	sent := 0
+
+	for i := range 100 {
+		if err := r.h.Auth.RequestMagicLink(ctx, "victim@example.com", "198.51.100."+idText(uint64(i))); err == nil {
+			sent++
+		}
+
+		r.clk.add(MagicLinkTTL / 3)
+	}
+
+	if sent > 2*mailsADay {
+		t.Errorf("%d emails to one address in %v", sent, 100*MagicLinkTTL/3)
+	}
+
+	sent = 0
+
+	for i := range 30 {
+		if err := r.h.Auth.RequestMagicLink(ctx, "p"+idText(uint64(i))+"@example.com", "2001:db8:7:7::"+idText(uint64(i+1))); err == nil {
+			sent++
+		}
+	}
+
+	if sent != 10 {
+		t.Errorf("one network was sent %d emails at once", sent)
+	}
+
+	r.h.Auth.SetTakeMail(func(context.Context) bool { return false })
+
+	if err := r.h.Auth.RequestMagicLink(ctx, "new@example.com", "192.0.2.77"); statusOf(err) != http.StatusTooManyRequests || !strings.Contains(err.Error(), "today") {
+		t.Errorf("with the day's mail used up: %v", err)
+	}
+}
+
+// Anybody can register an app, so a request that is wrong sends the browser
+// to no address we do not know.
+func TestAWrongRequestLeadsNowhere(t *testing.T) {
+	r := newServicesRig(t)
+
+	for back, away := range map[string]bool{"https://evil.example.net/phish": false, claudeBack: true, "http://127.0.0.1:3118/callback": true} {
+		_, reg := r.register("App", back)
+		client, _ := reg["client_id"].(string)
+
+		to, _, err := r.authorize(askOf(client, back, "response_type", "x"))
+		if gone := strings.HasPrefix(to, back); gone != away || !away && statusOf(err) != http.StatusBadRequest {
+			t.Errorf("%s: %.80q, %v", back, to, err)
+		}
+	}
+}
+
+func TestARedirectHostIsPlain(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"https://claude.ai%E3%80%82evil.com/": false, "https://claude.ai%2eevil.com/": false, "https://evil.example.com/cb": true, "http://[::1]:99/cb": true, "http://localhost:1/cb": true,
+	} {
+		if got := goodRedirect(raw); got != want {
+			t.Errorf("%s: %v", raw, got)
+		}
+	}
+}
+
+// A path with a semicolon comes back from the sign-in as it was typed.
+func TestTheTypedAddressIsKeptWhole(t *testing.T) {
+	r := newServicesRig(t)
+	_, _, set := r.watchForm("", "https://a.example.com/x;y=1")
+
+	cookie, _ := r.teamOn("ada@example.com", "free")
+	if _, err := r.req(r.h.WatchStart, withAsk(exchange(cookie, nil), set), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, v := range r.repo.Rows {
+		if v.Address != "https://a.example.com/x;y=1" {
+			t.Errorf("watched: %s", v.Address)
+		}
+	}
+}

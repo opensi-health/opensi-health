@@ -1,8 +1,14 @@
 {{define "app_signin_sent"}}
 <div class="stack sm">
 <h1>Check your inbox</h1>
-<p>If <b>{{.Email}}</b> can receive mail, a sign-in link is on its way. It works once and expires in 15 minutes.</p>
+<p>If <b>{{.Email}}</b> can receive mail, a link and a code are on their way. Open the link, or type the code here.</p>
 </div>
-<p class="small">Nothing after a minute or two? Check the spam folder, or ask for another link.</p>
-<a class="btn2 big full" href="/signin{{with .Next}}?next={{.}}{{end}}">Send another link</a>
+{{if .Error}}<p class="err notice notice-warn" id="code-error" role="alert">{{.Error}}</p>{{end}}
+<form method="post" action="/signin/code" class="stack">
+<input type="hidden" name="email" value="{{.Email}}">{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+<div class="fld stack sm"><label for="signin-code">Code from the email</label><input class="in" id="signin-code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABC-234" required{{if .Error}} aria-invalid="true" aria-describedby="code-error"{{end}}></div>
+<button class="btn big full" type="submit">Sign in</button>
+</form>
+<p class="small">Both expire in 15 minutes. Nothing after a minute or two? Check the spam folder.</p>
+<a class="btn2 big full" href="/signin{{with .Next}}?next={{.}}{{end}}">Send another email</a>
 {{end}}

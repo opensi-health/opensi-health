@@ -72,14 +72,27 @@ type Repo interface {
 	FinishDigest(ctx context.Context, ids []uint64, at time.Time) error
 	AlertEmailsSince(ctx context.Context, since time.Time) (int, error)
 	WeeklyEmailsSince(ctx context.Context, since time.Time) (int, error)
+	ServicePicks(ctx context.Context, id uint64) ([]uint64, error)
+	OwnEmailsSince(ctx context.Context, teamID uint64, since time.Time, events ...string) (team, all int, err error)
 }
 
+// What the site's emails of a UTC day are for. The mail provider's free tier
+// sends ProviderDay. Sign-ins always keep ProviderDay less DailyEmailCap,
+// alerts always keep AlertsKept, and whichever asks first gets the rest.
+const (
+	ProviderDay = 100
+	AlertsKept  = 40
+	// PaidReserve is the last of the day's alert emails, for teams on a paid
+	// plan, and DayTests how many tests all teams share.
+	PaidReserve = 15
+	DayTests    = 10
+)
+
 // DailyEmailCap is how many alert emails the site sends in a UTC day, the
-// daily digests included. The mail provider's free tier sends 100 a day and
-// sign-in links need the rest. Past it, email alerts are recorded as capped
+// daily digests included, so that no number of alerts can lock anybody out. Past it, email alerts are recorded as capped
 // and the team's Slack, Discord and webhook channels still get them. The
 // weekly email is counted in it and may use at most half.
-const DailyEmailCap = 90
+const DailyEmailCap = 70
 
 var _ Repo = (*store.Store)(nil)
 
@@ -126,17 +139,26 @@ type Options struct {
 	// Silence, when set, is told of each failed send to a guest, and stops
 	// the channel when its failures say so.
 	Silence func(ctx context.Context, teamID, channelID uint64) error
+	// Uses is what the AI services that a team's own service uses report
+	// now. Nil: an alert says nothing of them.
+	Uses func(ctx context.Context, serviceID uint64) []string
+	// JoinWithin is how long the email about an end waits. Zero means the
+	// constant of that name; a negative value sends it at once.
+	JoinWithin time.Duration
 }
 
 // emailBudget counts the day's emails, and how many of them were weekly
 // emails. It is read from the database once a day, so a restart does not reset
 // it, and counted in memory after.
 type emailBudget struct {
-	mu     sync.Mutex
-	day    string
-	used   int
-	weekly int
-	logged bool
+	mu sync.Mutex
+	emailDay
+}
+
+type emailDay struct {
+	day                          string
+	used, weekly, tests, signIns int
+	logged, signInsLogged        bool
 }
 
 // Dispatcher sends alerts.
@@ -146,6 +168,12 @@ type Dispatcher struct {
 	mail   account.Mailer
 	o      Options
 	budget emailBudget
+	own    ownMail
+	ends   endings
+	// tests counts a team's tests by email on testDay.
+	testMu  sync.Mutex
+	testDay string
+	tests   map[uint64]int
 	// events puts the calls about one incident in the order they came, while
 	// they take their places on guests' channels; channels holds those
 	// places, so that each channel is sent one thing at a time, in order.
@@ -347,7 +375,7 @@ func (d *Dispatcher) jobs(ctx context.Context, matches []store.RuleMatch, planOK
 			// A channel kind the plan no longer includes stays stored and
 			// goes quiet.
 			if account.CanUseChannel(plan, c.Kind) == nil {
-				jobs = append(jobs, job{m, c})
+				jobs = append(jobs, job{match: m, channel: c})
 			}
 		}
 	}
@@ -415,7 +443,7 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 			return
 		}
 
-		if !d.takeEmail(ctx) {
+		if !d.takeEmail(ctx, forPaid) {
 			if err := d.repo.FinishDelivery(rec, id, store.DeliveryCapped, capReached, d.o.Now()); err != nil {
 				d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
 			}

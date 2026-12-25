@@ -20,6 +20,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/analytics"
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/myservices"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
@@ -55,6 +56,8 @@ type Renderer interface {
 const (
 	pageSignin     = "app_signin"
 	pageSigninSent = "app_signin_sent"
+	// halfCookie is the half of a sign-in code that the browser keeps.
+	halfCookie     = "opensi_half"
 	pageDashboard  = "app_dashboard"
 	pageNewsletter = "app_newsletter"
 	pageMessage    = "app_message"
@@ -159,6 +162,8 @@ type Repo interface {
 	TeamRepo
 	WaitlistRepo
 	DigestRepo
+	AppRepo
+	UsesRepo
 }
 
 var _ Repo = (*store.Store)(nil)
@@ -215,6 +220,11 @@ type Deps struct {
 	Digest func(from, to time.Time, preview bool) DigestFacts
 	// WeeklyAt is when the weekly email goes out (WEEKLY_EMAIL_AT).
 	WeeklyAt Schedule
+
+	// My, when set, is My services: the websites and endpoints a team adds
+	// for itself (SITES_PRIVATE). Public says that the public side is on too.
+	My     *myservices.Manager
+	Public bool
 
 	BaseURL            string
 	SessionSecret      string
@@ -355,6 +365,14 @@ type Handlers struct {
 	secure           bool
 	admins           map[string]bool
 	connect          *connector
+	apps             *appLimits
+	// mailLeft is a team's email about its own services today.
+	mailLeft func(ctx context.Context, teamID uint64, plan Plan) OwnMail
+	// firstWait is how long the answer to a new service waits for its
+	// first check.
+	firstWait time.Duration
+	// looks limits the first checks of a visitor who is not signed in.
+	looks *httpx.Limiter
 }
 
 // NewHandlers wires the services.
@@ -391,6 +409,9 @@ func NewHandlers(d Deps) *Handlers {
 		secure:     strings.HasPrefix(d.BaseURL, "https://"),
 		admins:     map[string]bool{},
 		connect:    newConnector(d),
+		apps:       newAppLimits(d.Now),
+		firstWait:  firstWait,
+		looks:      httpx.NewLimiter(looksMax, looksPer),
 	}
 
 	for _, e := range d.AdminEmails {
@@ -399,6 +420,7 @@ func NewHandlers(d Deps) *Handlers {
 
 	h.Auth.audit, h.Billing.audit = d.Audit, d.Audit
 	h.Auth.signedUp = h.signedUp
+	h.Probes.services = d.My != nil
 
 	h.Waitlist = NewWaitlist(d.Store, d.Mailer, h.Newsletter, caps, d.BaseURL, d.Now, d.Logger)
 	h.Waitlist.services, h.Waitlist.serviceList, h.Waitlist.unwatched = d.Services, d.ServiceList, d.Unwatched
@@ -411,6 +433,7 @@ func NewHandlers(d Deps) *Handlers {
 func (h *Handlers) Register(app *gofr.App) {
 	app.GET("/signin", h.SigninPage)
 	app.POST("/signin", h.SigninPost)
+	app.POST("/signin/code", h.SigninCode)
 	app.GET(magicPath, h.Magic)
 	app.GET(confirmPath, h.MagicConfirmPage)
 	app.POST(confirmPath, h.MagicConfirm)
@@ -421,6 +444,8 @@ func (h *Handlers) Register(app *gofr.App) {
 	h.registerConnect(app)
 
 	app.GET("/app", h.Dashboard)
+	h.registerServices(app)
+	h.registerApps(app)
 
 	for _, sec := range sections {
 		if sec.Path != "/app" {
@@ -729,6 +754,12 @@ func (h *Handlers) page(ctx *gofr.Context, name string, s *Session, data map[str
 	// Every content template can ask what is live.
 	data["Caps"] = h.caps
 
+	// On the way to a website being watched the page's address can hold the
+	// sealed address of it, which no Referer carries on.
+	if next, _ := data["Next"].(string); strings.Contains(next, "?w=") {
+		ex.SetHeader("Referrer-Policy", "strict-origin")
+	}
+
 	if failure != nil {
 		data["Error"] = h.visible(failure)
 		failure = httpx.Error{Code: statusOf(failure), Message: h.visible(failure)}
@@ -852,7 +883,7 @@ func (h *Handlers) clearCookie(ctx *gofr.Context, name, path string) {
 
 // ---- sign-in ----
 
-func (h *Handlers) signinData(email, next string) map[string]any {
+func (h *Handlers) signinData(ctx *gofr.Context, email, next string) map[string]any {
 	// NoMail hides the email form: without mail a sign-in link reaches nobody.
 	// Next is where the visitor was going, carried through the sign-in.
 	data := map[string]any{"Google": h.Auth.GoogleEnabled(), "Email": email, "NoMail": !h.caps.Mail, "Next": next}
@@ -860,6 +891,18 @@ func (h *Handlers) signinData(email, next string) map[string]any {
 	// On the way to alerts the tab says what the page's heading says.
 	if a := h.alertsFor(next); a != nil {
 		data["Alerts"], data["Title"] = a, a.Heading
+	}
+
+	// On the way to connecting an app it says which, and what the address is
+	// for.
+	if next == consentPath {
+		if a, _, ok := h.appAsked(ctx); ok {
+			data["Connect"], data["Title"] = a.Name, "Connect "+a.Name
+		}
+	}
+
+	if host := h.watchHost(ctx, next); host != "" {
+		data["Watch"], data["Title"] = host, "Watch "+host
 	}
 
 	return data
@@ -875,7 +918,7 @@ func (h *Handlers) SigninPage(ctx *gofr.Context) (any, error) {
 		return h.signinSoon(ctx)
 	}
 
-	return h.page(ctx, pageSignin, nil, h.signinData("", SafeNext(httpx.From(ctx).Query.Get("next"))), nil)
+	return h.page(ctx, pageSignin, nil, h.signinData(ctx, "", SafeNext(httpx.From(ctx).Query.Get("next"))), nil)
 }
 
 // signinSoon is the sign-in page while nobody can sign in: "coming soon" and
@@ -897,7 +940,7 @@ func (h *Handlers) SigninPost(ctx *gofr.Context) (any, error) {
 			return h.signinSoon(ctx)
 		}
 
-		return h.page(ctx, pageSignin, nil, h.signinData("", ""), nil)
+		return h.page(ctx, pageSignin, nil, h.signinData(ctx, "", ""), nil)
 	}
 
 	// Nobody is signed in yet, so there is no session CSRF token to check;
@@ -905,22 +948,64 @@ func (h *Handlers) SigninPost(ctx *gofr.Context) (any, error) {
 	if !ex.SameOrigin(h.d.BaseURL) {
 		h.auditRefusal(ctx, ActSigninRefused, ReasonCrossSite)
 
-		return h.page(ctx, pageSignin, nil, h.signinData("", ""), httpx.Forbidden("Please submit the form from this site."))
+		return h.page(ctx, pageSignin, nil, h.signinData(ctx, "", ""), httpx.Forbidden("Please submit the form from this site."))
 	}
 
 	email := ex.Form.Get("email")
 	next := SafeNext(ex.Form.Get("next"))
 
-	if err := h.Auth.RequestMagicLinkTo(ctx, email, ex.IP, next); err != nil {
+	half, err := h.Auth.RequestSignIn(ctx, email, ex.IP, next)
+	if err != nil {
 		// The address is not kept: whose link it was is the visitor's to say.
 		if errors.Is(err, ErrTooMany) {
 			h.auditRefusal(ctx, ActSigninRefused, ReasonRateLimit)
 		}
 
-		return h.page(ctx, pageSignin, nil, h.signinData(email, next), err)
+		return h.page(ctx, pageSignin, nil, h.signinData(ctx, email, next), err)
 	}
 
-	return h.page(ctx, pageSigninSent, nil, map[string]any{"Email": strings.TrimSpace(email), "Next": next}, nil)
+	ex.SetCookie(&http.Cookie{
+		Name: halfCookie, Value: half, Path: "/", HttpOnly: true, Secure: h.secure,
+		SameSite: http.SameSiteLaxMode, MaxAge: int(MagicLinkTTL / time.Second),
+	})
+
+	return h.signinSent(ctx, email, next, nil)
+}
+
+func (h *Handlers) signinSent(ctx *gofr.Context, email, next string, failure error) (any, error) {
+	return h.page(ctx, pageSigninSent, nil, map[string]any{"Email": cut(strings.TrimSpace(email), 254), "Next": next}, failure)
+}
+
+// SigninCode is POST /signin/code: the code of the email, typed in the
+// browser that asked for it.
+func (h *Handlers) SigninCode(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+	next := SafeNext(ex.Form.Get("next"))
+
+	if !ex.SameOrigin(h.d.BaseURL) {
+		h.auditRefusal(ctx, ActSigninRefused, ReasonCrossSite)
+
+		return h.page(ctx, pageSignin, nil, h.signinData(ctx, "", ""), httpx.Forbidden("Please submit the form from this site."))
+	}
+
+	session, err := h.Auth.FinishCode(ctx, ex.Cookie(halfCookie), ex.Form.Get("code"), ex.IP)
+	if err != nil {
+		if errors.Is(err, ErrTooMany) {
+			h.auditRefusal(ctx, ActSigninRefused, ReasonRateLimit)
+
+			return h.page(ctx, pageSignin, nil, h.signinData(ctx, ex.Form.Get("email"), next), httpx.TooMany("That was too many wrong codes. Ask for another email."))
+		}
+
+		h.auditSigninFailed(ctx, err, ErrBadCode, ReasonLinkInvalid)
+
+		return h.signinSent(ctx, ex.Form.Get("email"), next, err)
+	}
+
+	h.clearCookie(ctx, halfCookie, "/")
+	h.setSession(ctx, session)
+	h.signedInAs(ctx, session, "email_code")
+
+	return redirect(landing(next))
 }
 
 // Magic is GET /auth/magic: the link in the email. Opening it signs nobody
@@ -965,10 +1050,13 @@ func (h *Handlers) linkFailed(ctx *gofr.Context, failure error) (any, error) {
 	}
 
 	// The link carries where the visitor was going; the next one must too.
-	return h.page(ctx, pageSignin, nil, h.signinData("", SafeNext(httpx.From(ctx).Query.Get("next"))), failure)
+	return h.page(ctx, pageSignin, nil, h.signinData(ctx, "", SafeNext(httpx.From(ctx).Query.Get("next"))), failure)
 }
 
-// MagicConfirmPage is GET /auth/magic/confirm: one "Sign in" button.
+// MagicConfirmPage is GET /auth/magic/confirm: one "Sign in" button. In the
+// browser that asked for the link the page presses it by itself. In any other
+// one the person does: somebody else's link, opened for them, must not sign
+// them in to that person's account unseen.
 func (h *Handlers) MagicConfirmPage(ctx *gofr.Context) (any, error) {
 	ex := httpx.From(ctx)
 
@@ -976,7 +1064,9 @@ func (h *Handlers) MagicConfirmPage(ctx *gofr.Context) (any, error) {
 		return h.linkFailed(ctx, ErrLinkOpenAgain)
 	}
 
-	return h.page(ctx, pageSignin, nil, map[string]any{"Confirm": true, "Next": SafeNext(ex.Query.Get("next"))}, nil)
+	return h.page(ctx, pageSignin, nil, map[string]any{
+		"Confirm": true, "Next": SafeNext(ex.Query.Get("next")), "Same": ex.Cookie(halfCookie) != "",
+	}, nil)
 }
 
 // MagicConfirm is POST /auth/magic/confirm: it uses the link and signs in.
@@ -986,7 +1076,7 @@ func (h *Handlers) MagicConfirm(ctx *gofr.Context) (any, error) {
 	if !ex.SameOrigin(h.d.BaseURL) {
 		h.auditRefusal(ctx, ActSigninRefused, ReasonCrossSite)
 
-		return h.page(ctx, pageSignin, nil, h.signinData("", ""), httpx.Forbidden("Please submit the form from this site."))
+		return h.page(ctx, pageSignin, nil, h.signinData(ctx, "", ""), httpx.Forbidden("Please submit the form from this site."))
 	}
 
 	token := ex.Cookie(linkCookie)
@@ -1001,6 +1091,14 @@ func (h *Handlers) MagicConfirm(ctx *gofr.Context) (any, error) {
 		h.auditSigninFailed(ctx, err, ErrLinkInvalid, ReasonLinkInvalid)
 
 		return h.linkFailed(ctx, err)
+	}
+
+	if ex.Cookie(halfCookie) == "" {
+		// What was typed in this browser goes to no account that this
+		// browser did not ask for.
+		h.clearCookie(ctx, watchCookie, "/")
+	} else {
+		h.clearCookie(ctx, halfCookie, "/")
 	}
 
 	h.setSession(ctx, session)
@@ -1053,7 +1151,7 @@ func (h *Handlers) GoogleCallback(ctx *gofr.Context) (any, error) {
 	if err != nil {
 		h.auditSigninFailed(ctx, err, ErrGoogle, ReasonGoogle)
 
-		return h.page(ctx, pageSignin, nil, h.signinData("", ""), err)
+		return h.page(ctx, pageSignin, nil, h.signinData(ctx, "", ""), err)
 	}
 
 	h.setSession(ctx, token)
@@ -1097,6 +1195,19 @@ var notices = map[string]string{
 	"key_revoked":       "API key revoked.",
 	"probe_added":       "Private probe added. The first result appears within a few minutes.",
 	"probe_deleted":     "Private probe removed.",
+	"service_added":     "We are watching it. You hear from us when it stops answering, and again when it is back.",
+	"service_known":     "You were watching this one already.",
+	"service_uses":      "Saved. The next alert says what these report at that moment.",
+	"service_saved":     "Saved.",
+	"service_paused":    "Paused. Its checks have stopped.",
+	"service_resumed":   "Resumed. We are checking it now.",
+	"service_removed":   "Service removed.",
+	"app_disconnected":  "Disconnected. That app can no longer see or change your services.",
+	"services_paused":   "Paused. Their checks have stopped.",
+	"services_resumed":  "Resumed. We are checking them now.",
+	"services_removed":  "Services removed.",
+	"services_channels": "Channels set.",
+	"domain_proved":     "Thank you. We found the record.",
 	"invited":           "Added to the team. We emailed them to let them know.",
 	"switched":          "Team switched.",
 	"removed":           "Removed from the team. They keep their own team and anything in it.",
@@ -1298,7 +1409,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 	lim := LimitsFor(s.Plan)
 	names, services := h.serviceNames()
 
-	sec := sectionOf(httpx.From(ctx).Path)
+	sec := h.sectionOf(httpx.From(ctx).Path)
 	used := h.Keys.Usage(s.TeamID)
 
 	data := map[string]any{
@@ -1338,7 +1449,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 	// The waitlists this person is on, for the sections that offer one.
 	data["OnList"] = map[string]bool{}
-	if h.Waitlist != nil && (sec.Key == "checks" || sec.Key == "keys" || sec.Key == "billing") {
+	if h.Waitlist != nil && (sec.Key == "checks" || sec.Key == servicesSection.Key || sec.Key == "keys" || sec.Key == "billing") {
 		data["OnList"] = h.Waitlist.OnList(ctx, s.Email, FeatureProbes, FeatureAPI, FeaturePlanPro)
 	}
 
@@ -1595,6 +1706,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 	h.billingData(ctx, s, data, note)
 	h.activity(ctx, s, data, note)
+	h.servicesData(ctx, s, sec, data, note)
 
 	// The weekly email: its switch, and the one offer of it.
 	if h.caps.Live(FeatureWeeklyEmail) && (sec.Key == "overview" || sec.Key == "alerts" || sec.Key == "settings") {
@@ -1676,7 +1788,7 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 			c.Features = WithHistorySince(c.Features, h.d.HistorySince(), h.d.Now())
 		}
 
-		c.Features = h.caps.CardFeatures(c.Features)
+		c.Features = h.caps.FeaturesOf(c)
 		cards = append(cards, c)
 	}
 
@@ -1794,17 +1906,17 @@ func (h *Handlers) done(ctx *gofr.Context, s *Session, notice string, err error)
 	// The alerts page keeps its search, filters and page: every form on it
 	// posts to an address that carries them.
 	keep := ""
-	if sectionOf(path).Key == "alerts" {
+	if h.sectionOf(path).Key == "alerts" {
 		if q := alertQueryOf(httpx.From(ctx).Query).encode(); q != "" {
 			keep = q + "&"
 		}
 	}
 
 	if notice == "" {
-		return redirect(sectionOf(path).Path + tabQuery(path) + strings.TrimSuffix(keep, "&"))
+		return redirect(h.sectionOf(path).Path + tabQuery(path) + strings.TrimSuffix(keep, "&"))
 	}
 
-	return redirect(sectionOf(path).Path + tabQuery(path) + keep + "msg=" + notice)
+	return redirect(h.sectionOf(path).Path + tabQuery(path) + keep + "msg=" + notice)
 }
 
 // ---- alerts and channels ----
@@ -2001,7 +2113,7 @@ func (h *Handlers) addBatch(ctx *gofr.Context, s *Session, ids []uint32, kind st
 // firstChannel adds email to the visitor's own address when the team has no
 // channel, and reports whether it did. A first alert with nowhere to go
 // would be silent, and email is in every plan.
-func (h *Handlers) firstChannel(ctx *gofr.Context, s *Session) (bool, error) {
+func (h *Handlers) firstChannel(ctx context.Context, s *Session) (bool, error) {
 	chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
 	if err != nil || len(chans) > 0 {
 		return false, err

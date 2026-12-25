@@ -94,8 +94,9 @@
 {{template "sidenav" dict "Href" "/app" "Label" "Overview" "Icon" "home" "On" (eq $s "overview")}}
 {{template "sidenav" dict "Href" "/app/alerts" "Label" "Alerts" "Icon" "bell" "On" (eq $s "alerts")}}
 {{template "sidenav" dict "Href" "/app/channels" "Label" "Channels" "Icon" "send" "On" (eq $s "channels")}}
-<div class="grp">Pro</div>
-{{template "sidenav" dict "Href" "/app/checks" "Label" "Your own calls" "Icon" "pulse" "On" (eq $s "checks") "Pro" (not .Viewer.Pro)}}
+{{if .Viewer.Services}}{{template "sidenav" dict "Href" "/app/services" "Label" "My services" "Icon" "pulse" "On" (eq $s "services")}}
+{{end}}<div class="grp">Pro</div>
+{{if not .Viewer.Services}}{{template "sidenav" dict "Href" "/app/checks" "Label" "Your own calls" "Icon" "pulse" "On" (eq $s "checks") "Pro" (not .Viewer.Pro)}}{{end}}
 {{template "sidenav" dict "Href" "/app/keys" "Label" "API keys" "Icon" "key" "On" (eq $s "keys") "Pro" (not .Viewer.Pro)}}
 <div class="grp">Account</div>
 {{template "sidenav" dict "Href" "/app/billing" "Label" "Billing" "Icon" "card" "On" (eq $s "billing")}}

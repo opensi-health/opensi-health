@@ -115,7 +115,7 @@ This file is the only place a plan is interpreted. Everything else calls
 
 | Decision | Why |
 |----------|-----|
-| The SSRF guard lives in `internal/account/netguard.go`, not in `notify`. | `notify` imports `account` for the entitlements, and private probes need the guard too. |
+| The SSRF guard lives in `internal/netguard`; `internal/account/netguard.go` keeps its old names. | `notify`, private probes and My services all need it. |
 | Rule and channel management is `notify.Manager`, used by the handlers through the `account.Alerts` interface. | Same import direction. |
 | Customer URLs must be `https`, with no user info, and every address the host resolves to must be public. The check runs at save time and again in the dialer's `Control` hook, on the address actually dialled. | DNS can answer differently later. |
 | Outbound alert calls follow **no redirect at all** and ignore proxy settings. | Stricter than "no redirect to a private address"; a 3xx is a failed delivery. |
@@ -561,3 +561,43 @@ send corrections, take the badge code, and have the page say that it was confirm
 | The link of a badge's code ends in `?utm_source=badge`. | It is the only way to know whether badges bring anybody. It says nothing about the visitor, and the page it opens is the same. |
 
 To switch it off, remove the line `a.wireOwners(app, holder)` and `Owned:` in `cmd/opensi`; the tables can stay.
+
+## My services (2026-12-23)
+
+A team's own websites and endpoints, at `/app/services`. On with
+`SITES_PRIVATE=on`; without it the page of own calls is as before.
+
+| Decision | Why |
+|----------|-----|
+| A service is a row of `private_targets` with `service = 1`; what the checks saw is in `private_live`, `private_days` and `private_outages`. | The checks of model calls share the allowance and the page, so they share the table. |
+| Its checks have a runner of their own (`internal/myservices`): 64 workers, at most 4 of one team at a time, and a number of checks a minute for all teams (`MaxPerMinute`). | A slow website must not hold up the provider checks or the minute's write. |
+| The plan is asked when a check is due. Past the plan's number, the oldest services run and the others wait. | As for alerts and private probes: a downgrade deletes nothing. |
+| A first failure is tried again each minute. 2 to 5 in a row (3 unless the team picks another number) mean "Not answering"; two answers in a row end it, counted from the first. | One lost packet is not a problem worth an alert. |
+| A 401, 403, 429 or a check for robots is "No reading", not a failure. | The site answered; it turned our check away. |
+| While 30% or more of the catalog's official pages cannot be reached, a failed private check is asked again and held against nobody. | The trouble is ours then. Nothing a visitor adds can cause it. |
+| Counts are of checks. No page or answer says "uptime". | One server, one check every few minutes: it does not measure that. |
+| Email goes out at once on every plan: 4 a UTC day on Free, 20 on Pro and Team. The 4th says that the next ones go only to the chat channels. The free teams share 40 a day; a team's first outage of the day and its end are not held to that. An end waits up to 10 minutes, so that a site that comes and goes is one outage. | The mail service sends 100 a day. An alert that waits for tomorrow's digest is no alert, so the limit is said when a service is added and before it is reached. |
+| The list is searched with a POST, and a service is addressed by its number. | A name or an address in a URL ends up in logs and histories. |
+| What is known is written every 5 minutes and when the process stops. | A crash loses at most 5 minutes of counts and no state change: those are written at once. |
+| A check of a model call has no pause and no place in the bulk actions. | It is a different form and a different page part; only websites and endpoints are services here. |
+
+To take it back, unset `SITES_PRIVATE`: the pages and the checks stop, and the
+rows stay. The migration only adds columns and tables.
+
+## Watching from any AI app (2026-12-26)
+
+On with `SITES_PRIVATE=on`, together with the above.
+
+| Decision | Why |
+|----------|-----|
+| One address, `/mcp`, for everybody. The tools that only read stay open; the four about one's own services answer 401 with `WWW-Authenticate` until there is a sign-in. | Nobody has to choose between two servers, and an app that knows how to sign in starts it by itself. ChatGPT reads the same fact from the tool's `securitySchemes` and from `_meta` in the answer. |
+| Our own small OAuth 2.1 server in `internal/account/oauth.go`: authorization code with PKCE (S256), clients register themselves, no client secret. The client's number holds its own registration, signed, so a registration stores nothing. | Each app registers without us knowing it first. A table anybody can fill is a table somebody fills. |
+| A token opens `/mcp` and nothing else: one hour, renewed with a token that is replaced each time, 90 days unused at most. A renewal repeated within a minute is served again; later it ends the connection. | Apps lose answers on bad networks and ask again. A token that turns up much later is somebody else's. |
+| An app may add, see and pause a service and send a test. Removing is done on the page. | A mistake of an app can be taken back. |
+| `/watch` shows the first check before it asks who you are, then asks for one thing: Google or an email address. | The answer is worth more than a form. |
+| A sign-in email has a code beside the link. The code works only in the browser that asked, and ends with the link. | People ask on a computer and read on a phone. |
+| `/ai` lists apps in the words of their makers' own documentation; an app without a page there on adding a server and signing in is not listed. A link opens the app where its maker has one, otherwise there is one line to copy. | A step that is not true costs more than a missing app. |
+| The day's 100 emails: alerts and the weekly email use at most 70, 40 always stay for alerts, the last 15 of the alert share are for paid plans, and tests take at most 10. | Sign-in with Google needs no email. When the numbers are close to used up, the next step is a larger mail plan, not a smaller promise. |
+
+Not done yet: Microsoft Teams, a task inside an AI app, and checks that wait
+for a call from the service ("pings").

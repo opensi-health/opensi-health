@@ -378,6 +378,11 @@ func (w *Web) pagePaths(s *engine.Snapshot) []string {
 	out := []string{"/", "/tools", "/incidents", problemDaysPath, downOrMePath, "/map", "/methodology", "/" + uptimeCounted, "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
 
 	out = append(out, w.howtoPaths()...)
+	out = append(out, w.aiPaths()...)
+
+	if w.PrivateChecks != nil {
+		out = append(out, "/watch")
+	}
 
 	// The refund policy is a page only where something is sold.
 	if w.Selling() {

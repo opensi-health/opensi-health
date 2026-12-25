@@ -320,8 +320,10 @@ func TestI14TheMCPServerOnlyReads(t *testing.T) {
 	}
 
 	// Nothing in this package can write, call a provider or reach the
-	// database: none of the packages that do is imported.
-	forbidden := []string{"/internal/store", "/internal/probe", "/internal/sched", "/internal/notify", "/internal/account", "database/sql", "net/http/httputil"}
+	// database by itself: none of the packages that do is imported. A
+	// person's own projects are asked of the account, which takes a session
+	// that only a token gives (P3).
+	forbidden := []string{"/internal/store", "/internal/probe", "/internal/sched", "/internal/notify", "database/sql", "net/http/httputil"}
 
 	files, err := filepath.Glob("*.go")
 	if err != nil {

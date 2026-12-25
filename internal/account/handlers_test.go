@@ -70,6 +70,11 @@ func newRenderer(t *testing.T) tmplRenderer {
 		t.Fatalf("content templates do not parse: %v", err)
 	}
 
+	// What the site shares between its pages (internal/web New).
+	if tm, err = tm.ParseFiles("../../web/templates/services_parts.html"); err != nil {
+		t.Fatalf("the parts of My services do not parse: %v", err)
+	}
+
 	return tmplRenderer{tm}
 }
 
@@ -223,7 +228,7 @@ func (f *fakeAlerts) AddChannel(_ context.Context, in ChannelInput) (string, err
 	}
 
 	f.next++
-	c := store.AlertChannel{ID: f.next, TeamID: in.TeamID, Kind: in.Kind, Target: in.Email}
+	c := store.AlertChannel{ID: f.next, TeamID: in.TeamID, Kind: in.Kind, Target: in.Email, Enabled: true}
 
 	secret := ""
 	if in.Kind == ChannelWebhook {

@@ -20,6 +20,7 @@ const EventTest = "test"
 // Refusals SendTest returns before anything is sent, worded for the page.
 var (
 	ErrNoChannel   = httpx.NotFound("That channel was not found. It may have been removed.")
+	ErrTestsUsedUp = httpx.TooMany("That is all the tests by email for today. Alerts still go out.")
 	ErrTestTooSoon = httpx.TooMany("A test was sent to this channel in the last minute. Wait a minute and try again.")
 )
 
@@ -75,13 +76,19 @@ func (d *Dispatcher) testChannel(ctx context.Context, c store.AlertChannel, plan
 	rec, cancel := recording(ctx)
 	defer cancel()
 
-	if c.Kind == account.ChannelEmail && !d.takeEmail(ctx) {
+	if c.Kind == account.ChannelEmail && !d.takeTest(teamID, now) {
+		_ = d.repo.FinishDelivery(rec, id, store.DeliveryCapped, "the day's tests by email are used up", d.o.Now())
+
+		return ErrTestsUsedUp
+	}
+
+	if c.Kind == account.ChannelEmail && !d.takeEmail(ctx, forTest) {
 		_ = d.repo.FinishDelivery(rec, id, store.DeliveryCapped, capReached, d.o.Now())
 
 		return errors.New(capReached)
 	}
 
-	msg, err := testMessage(d.o.BaseURL, now, c.Kind == account.ChannelEmail && !account.InstantEmail(plan))
+	msg, err := testMessage(d.o.BaseURL, now, c.Kind == account.ChannelEmail && !account.InstantEmail(plan), d.o.Uses != nil)
 	if err == nil {
 		err = attempt(ctx, c, msg)
 	}
@@ -104,13 +111,18 @@ func (d *Dispatcher) testChannel(ctx context.Context, c store.AlertChannel, plan
 }
 
 // testMessage is the test alert: plainly a test, in each channel's form. daily
-// is set for a channel whose real alerts wait for the daily email.
-func testMessage(baseURL string, now time.Time, daily bool) (Message, error) {
+// is set for a channel whose real alerts wait for the daily email; own, where
+// teams have projects of their own, whose alerts do not.
+func testMessage(baseURL string, now time.Time, daily, own bool) (Message, error) {
 	manage := strings.TrimRight(baseURL, "/") + "/app/channels"
 	subject := "Test alert from OpenSI Health"
 	body := "This is a test. Your alert channel works: real alerts will arrive here the same way."
 	if daily {
 		body = "This is a test. Your alert channel works. On your plan, alerts by email come once a day, in one mail."
+		if own {
+			body = "This is a test. Your alert channel works. Alerts about your own websites come by email at once. " +
+				"On your plan, email about the services we track comes once a day, in one mail."
+		}
 	}
 
 	raw, err := json.Marshal(Payload{Event: EventTest, SentAt: now.UTC()})
@@ -134,4 +146,27 @@ func testMessage(baseURL string, now time.Time, daily bool) (Message, error) {
 		Payload: raw,
 		Link:    manage,
 	}, nil
+}
+
+// TestEmails is how many tests a team gets by email in a day (UTC). They come
+// out of the same day's mail as everybody's alerts.
+const TestEmails = 5
+
+// takeTest counts one test by email of a team. The count is this process's
+// own: after a restart it starts anew, and the site's cap still holds.
+func (d *Dispatcher) takeTest(teamID uint64, now time.Time) bool {
+	d.testMu.Lock()
+	defer d.testMu.Unlock()
+
+	if day := now.UTC().Format(time.DateOnly); day != d.testDay {
+		d.testDay, d.tests = day, map[uint64]int{}
+	}
+
+	if d.tests[teamID] >= TestEmails {
+		return false
+	}
+
+	d.tests[teamID]++
+
+	return true
 }

@@ -118,4 +118,17 @@
   window.addEventListener('hashchange', unfold); unfold();
   /* The same link a second time changes no hash. */
   document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a[href*="#"]')) setTimeout(unfold); });
+
+  /* A form that takes a few seconds says so on its button. The address typed
+     to have a website watched stays in this tab, for the sentence that
+     /ai gives to say to an assistant. */
+  each('form[data-busy]', function (f) {
+    var b = f.querySelector('button[type="submit"]'), was = b.textContent, a = f.querySelector('[name="address"]');
+    f.addEventListener('submit', function () {
+      if (a) try { sessionStorage.setItem('opensi-address', a.value); } catch (e) { /* private window */ }
+      b.textContent = f.getAttribute('data-busy');
+      setTimeout(function () { b.disabled = true; }, 0);
+    });
+    window.addEventListener('pageshow', function () { b.disabled = false; b.textContent = was; });
+  });
 })();

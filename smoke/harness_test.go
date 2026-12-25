@@ -786,6 +786,12 @@ func (p *tab) useLink(addr, link string) {
 		p.clickThrough("sign-in link without JavaScript: Sign in", `form#magic-confirm button[type="submit"]`)
 	}
 
+	// So does whoever opens a link that another browser asked for.
+	const waits = `form[action="/auth/magic/confirm"]:not(#magic-confirm) button[type="submit"]`
+	if p.has(waits) {
+		p.clickThrough("sign-in link of another browser: Sign in", waits)
+	}
+
 	p.until("signed in by the link", `location.pathname === "/app" && document.querySelector("h1") !== null`)
 
 	if h := p.h1(); h != "Overview" {

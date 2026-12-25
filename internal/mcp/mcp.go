@@ -1,6 +1,6 @@
-// Package mcp is the read-only Model Context Protocol server at /mcp: a coding
-// agent asks "is Claude down?" and gets the answer the site gives, in the
-// site's own words.
+// Package mcp is the Model Context Protocol server at /mcp: an app asks "is
+// Claude down?" and gets the answer the site gives, in the site's own words.
+// A person who signs in can also have their own website watched (mine.go).
 //
 // It speaks the Streamable HTTP transport in its stateless form: every
 // JSON-RPC message is one POST, and every answer is one application/json
@@ -9,9 +9,11 @@
 //
 // The promises, each pinned by a test in this package (see docs/INVARIANTS.md):
 //
-//  1. It only reads. Every tool reads the engine's snapshot. Nothing here
-//     writes, calls a provider, or reaches the database, and every tool says
-//     so in its annotations.
+//  1. Without a sign-in it only reads. Those tools read the engine's
+//     snapshot: they write nothing, call no provider and reach no database,
+//     and each says so in its annotations. The tools of a person's own
+//     projects answer 401 without a token, act for that person alone, and
+//     delete nothing.
 //  2. It says where an answer comes from in the words the pages use: the
 //     official status page is named as such, and a check that an API
 //     endpoint answers is never called a model call.
@@ -22,14 +24,19 @@ package mcp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"gofr.dev/pkg/gofr"
 
+	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/web"
 )
 
 // Path is where the server answers.
@@ -50,6 +57,11 @@ type Deps struct {
 	// Limit is the per-IP limiter. The default is 60 messages a minute, as
 	// for GET /api/v1/status: an agent's session is a handful of them.
 	Limit *httpx.Limiter
+	// Account, when set, is the person's own projects.
+	Account Account
+	Errorf  func(format string, args ...any)
+	// PerPerson is the limit of one person's calls about their projects.
+	PerPerson *httpx.Limiter
 }
 
 // Server holds the handlers.
@@ -67,6 +79,10 @@ func New(d Deps) *Server {
 
 	if d.Limit == nil {
 		d.Limit = httpx.NewLimiter(60, time.Minute)
+	}
+
+	if d.PerPerson == nil {
+		d.PerPerson = httpx.NewLimiter(60, time.Minute)
 	}
 
 	return &Server{d}
@@ -103,6 +119,8 @@ type rpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 }
+
+func (e *rpcError) Error() string { return e.Message }
 
 type reply struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -145,7 +163,7 @@ func (s *Server) Post(ctx *gofr.Context) (any, error) {
 		return fail(ex, http.StatusForbidden, nil, codeInvalidRequest, "requests from other web origins are not accepted")
 	}
 
-	if !s.Limit.Allow(ex.IP) {
+	if !s.Limit.AllowFrom(ex.IP) {
 		return fail(ex, http.StatusTooManyRequests, nil, codeInvalidRequest, "rate limit exceeded: 60 messages a minute")
 	}
 
@@ -180,9 +198,18 @@ func (s *Server) Post(ctx *gofr.Context) (any, error) {
 		return httpx.Bytes("application/json", nil), nil
 	}
 
-	result, rerr := s.call(m)
-	if rerr != nil {
-		return answer(ex, http.StatusOK, reply{ID: m.ID, Error: rerr})
+	result, rerr := s.call(ctx, m)
+	if errors.Is(rerr, errSignIn) {
+		// The one answer that makes an app offer its Connect button. It has
+		// to be the HTTP status: an error inside a 200 is only read aloud.
+		s.challenge(ex)
+
+		return answer(ex, http.StatusUnauthorized, reply{ID: m.ID, Result: signInResult(ex.ResponseHeader("WWW-Authenticate"))})
+	}
+
+	var rpc *rpcError
+	if errors.As(rerr, &rpc) {
+		return answer(ex, http.StatusOK, reply{ID: m.ID, Error: rpc})
 	}
 
 	if m.Method == "initialize" {
@@ -201,15 +228,21 @@ func (s *Server) NotHere(ctx *gofr.Context) (any, error) {
 	ex.SetStatus(http.StatusMethodNotAllowed)
 	ex.SetHeader("Allow", "POST")
 
-	return httpx.Bytes("text/plain; charset=utf-8", []byte(Howto(s.BaseURL))), nil
+	how := Howto(s.BaseURL)
+	if s.ownOn() {
+		how += "\nTo have your own website watched, ask for it: \"watch myapp.com and tell me when it breaks\". Your assistant then asks you to sign in once.\n"
+	}
+
+	return httpx.Bytes("text/plain; charset=utf-8", []byte(how)), nil
 }
 
 // Howto is the plain-text note a browser is shown at /mcp.
 func Howto(base string) string {
 	return "This is the MCP server of OpenSI Health: live status of model APIs, gateways and tools, for coding agents.\n\n" +
-		"It answers POST requests with JSON-RPC (Streamable HTTP). Add it to Claude Code with:\n\n" +
+		"It answers POST requests with JSON-RPC (Streamable HTTP). To add it to Claude, ChatGPT, Cursor, VS Code, Codex or another app, open " + base + web.AIPath + "\n" +
+		"In Claude Code:\n\n" +
 		"  claude mcp add --transport http --scope user opensi " + base + Path + "\n\n" +
-		"Tools: list_services, get_status, get_incidents, get_impact. They only read.\n"
+		"Tools: list_services, get_status, get_incidents, get_impact. They only read and need no account.\n"
 }
 
 type initResult struct {
@@ -226,7 +259,20 @@ const instructions = "OpenSI Health reports the live status of model APIs, gatew
 	"Use get_status before blaming your own code for a provider error, list_services with problems_only to see what is down, " +
 	"get_incidents for what happened recently, and get_impact for who uses a provider."
 
-func (s *Server) call(m message) (any, *rpcError) {
+// ownInstructions is added where people can have their own projects watched.
+const ownInstructions = " When the user names a website or an API of their own (\"watch myapp.com\"), call watch: we check it and email them when it " +
+	"stops answering. my_services says how their projects do beside what the services they use report. These need the user to sign in once; the others need nothing. " +
+	"This connection cannot write to the user first: alerts reach them by email, or by Slack, Discord, Google Chat or a webhook they connect on the website."
+
+func (s *Server) instructions() string {
+	if s.ownOn() {
+		return instructions + ownInstructions
+	}
+
+	return instructions
+}
+
+func (s *Server) call(ctx context.Context, m message) (any, error) {
 	switch m.Method {
 	case "initialize":
 		var p struct {
@@ -251,12 +297,12 @@ func (s *Server) call(m message) (any, *rpcError) {
 			ProtocolVersion: version,
 			Capabilities:    map[string]any{"tools": map[string]any{"listChanged": false}},
 			ServerInfo:      map[string]any{"name": "opensi-health", "title": "OpenSI Health", "version": s.Version},
-			Instructions:    instructions,
+			Instructions:    s.instructions(),
 		}, nil
 	case "ping":
 		return struct{}{}, nil
 	case "tools/list":
-		return map[string]any{"tools": tools}, nil
+		return map[string]any{"tools": s.tools()}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -265,6 +311,23 @@ func (s *Server) call(m message) (any, *rpcError) {
 
 		if err := json.Unmarshal(m.Params, &p); err != nil || p.Name == "" {
 			return nil, &rpcError{codeInvalidParams, "tools/call needs a tool name"}
+		}
+
+		if own, ok := ownHandlers[p.Name]; ok && s.ownOn() {
+			who, err := s.Account.AppSession(ctx, bearer(httpx.From(ctx)))
+			if errors.Is(err, account.ErrNoApp) {
+				return nil, errSignIn
+			}
+
+			if err != nil {
+				return s.said(err), nil
+			}
+
+			if !s.PerPerson.Allow(strconv.FormatUint(who.UserID, 10)) {
+				return toolError("That is a lot of calls in a minute. Please wait a little."), nil
+			}
+
+			return own(s, ctx, who, p.Arguments), nil
 		}
 
 		run, ok := handlers[p.Name]

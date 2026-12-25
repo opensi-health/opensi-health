@@ -19,6 +19,16 @@ func TestI60TheGuidesNameTheServersOwnTools(t *testing.T) {
 			t.Errorf("tool %d is %q in the guides, %q in the server", i, web.MCPTools[i].Name, tl.Name)
 		}
 	}
+
+	if len(web.MCPOwnTools) != len(mine) {
+		t.Fatalf("the guides name %d tools of one's own, the server has %d", len(web.MCPOwnTools), len(mine))
+	}
+
+	for i, tl := range mine {
+		if web.MCPOwnTools[i].Name != tl.Name {
+			t.Errorf("own tool %d is %q in the guides, %q in the server", i, web.MCPOwnTools[i].Name, tl.Name)
+		}
+	}
 }
 
 func TestI60TheGuidesCurlCommandIsARequestTheServerTakes(t *testing.T) {

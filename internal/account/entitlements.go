@@ -64,9 +64,18 @@ type Limits struct {
 	Channels         []string // alert channel kinds the plan may send to
 	// InstantEmail: an email alert is sent when it happens. Without it the
 	// plan's email alerts wait for one daily digest.
-	InstantEmail     bool
-	DriftAlerts      bool
-	PrivateProbes    int
+	InstantEmail bool
+	// OwnEmails is how many emails a UTC day a team gets at once about its
+	// own services, on every plan. The other channels have no such number.
+	OwnEmails     int
+	DriftAlerts   bool
+	PrivateProbes int
+	// Services is how many private targets a team may have while My services
+	// is on (SITES_PRIVATE): its websites and endpoints, and on a plan with
+	// PrivateProbes also its checks of model calls. It then takes the place
+	// of PrivateProbes. FastestCheck is the shortest interval of a website.
+	Services         int
+	FastestCheck     time.Duration
 	Seats            int
 	HistoryDays      int
 	APICallsPerMonth int
@@ -77,21 +86,21 @@ type Limits struct {
 
 var limits = map[Plan]Limits{
 	Free: {
-		MaxAlertServices: 3, Channels: ChannelKinds, PrivateProbes: 0, Seats: 1,
+		MaxAlertServices: 3, Channels: ChannelKinds, PrivateProbes: 0, Services: 20, FastestCheck: 5 * time.Minute, OwnEmails: 4, Seats: 1,
 		HistoryDays: 7, APICallsPerMonth: 0, Ads: true,
 	},
 	Pro: {
 		MaxAlertServices: Unlimited, Channels: ChannelKinds, InstantEmail: true,
-		DriftAlerts: true, PrivateProbes: 5, Seats: 1, HistoryDays: 90, APICallsPerMonth: 10_000,
+		DriftAlerts: true, PrivateProbes: 5, Services: 100, FastestCheck: time.Minute, OwnEmails: 20, Seats: 1, HistoryDays: 90, APICallsPerMonth: 10_000,
 	},
 	Team: {
 		MaxAlertServices: Unlimited, Channels: ChannelKinds, InstantEmail: true,
-		DriftAlerts: true, PrivateProbes: 15, Seats: 10, HistoryDays: 365, APICallsPerMonth: 200_000,
+		DriftAlerts: true, PrivateProbes: 15, Services: 100, FastestCheck: time.Minute, OwnEmails: 20, Seats: 10, HistoryDays: 365, APICallsPerMonth: 200_000,
 		SLAReports: true,
 	},
 	Enterprise: {
 		MaxAlertServices: Unlimited, Channels: ChannelKinds, InstantEmail: true,
-		DriftAlerts: true, PrivateProbes: Unlimited, Seats: Unlimited, HistoryDays: Unlimited,
+		DriftAlerts: true, PrivateProbes: Unlimited, Services: 100, FastestCheck: time.Minute, OwnEmails: 20, Seats: Unlimited, HistoryDays: Unlimited,
 		APICallsPerMonth: Unlimited, SLAReports: true, Exports: true,
 	},
 }
@@ -190,6 +199,14 @@ func CanUseChannel(p Plan, kind string) error {
 	}
 
 	return refuse("That kind of channel is not known. Choose email, Slack, Discord or webhook. For Google Chat, choose webhook.")
+}
+
+// OwnMail is a team's email about its own services today: how many went out,
+// how many its plan includes, and whether the next one would wait for the
+// daily email.
+type OwnMail struct {
+	Used, Limit int
+	Out         bool
 }
 
 // InstantEmail reports whether a plan's email alerts go out when they

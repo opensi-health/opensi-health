@@ -46,6 +46,7 @@ type Capabilities struct {
 	Vault       bool // credentials can be stored (ENCRYPTION_KEY)
 	Rupees      bool // a provider charges the plans' rupee prices (Razorpay)
 	DodoTest    bool // Dodo is in test mode: checkout is open to admins only
+	Services    bool // a team can add websites and endpoints of its own (SITES_PRIVATE)
 
 	buy map[Plan]bool
 }
@@ -81,6 +82,7 @@ func (d Deps) Capabilities() Capabilities {
 		Google:      d.GoogleClientID != "" && d.GoogleClientSecret != "",
 		Unsubscribe: d.SessionSecret != "",
 		Vault:       d.Cipher.Enabled(),
+		Services:    d.My != nil,
 		buy:         map[Plan]bool{},
 	}
 	c.SignIn = c.Mail || c.Google
@@ -188,6 +190,7 @@ func (c Capabilities) States() []CapabilityState {
 		{"mail", c.Mail}, {"sign-in", c.SignIn}, {"Google sign-in", c.Google}, {"payments", c.Payments},
 		{"buy Pro", c.buy[Pro]}, {"buy Team", c.buy[Team]}, {"unsubscribe links", c.Unsubscribe},
 		{"stored credentials", c.Vault}, {"dev mode", c.Dev}, {"Dodo test mode (admins only)", c.DodoTest},
+		{"private services", c.Services},
 	}
 }
 

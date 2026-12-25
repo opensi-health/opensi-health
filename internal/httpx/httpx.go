@@ -17,6 +17,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -611,8 +612,44 @@ func (l *Limiter) Window() time.Duration { return l.window }
 // SetClock replaces the clock. Tests use it.
 func (l *Limiter) SetClock(now func() time.Time) { l.now = now }
 
+// sharedRange is where the requests of Claude's own servers come from, for
+// everybody who uses it there (platform.claude.com/docs, "IP addresses"). A
+// limit made for one visitor would be one for all of them together.
+var sharedRange = netip.MustParsePrefix("160.79.104.0/21")
+
+// SharedShare is how many visitors' worth such a range is allowed.
+const SharedShare = 20
+
+// Network is what a visitor is counted by: the address, or for IPv6 the /64
+// that one connection has to itself.
+func Network(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || a.Unmap().Is4() {
+		return ip
+	}
+
+	p, err := a.WithZone("").Prefix(64)
+	if err != nil {
+		return ip
+	}
+
+	return p.String()
+}
+
+// AllowFrom is Allow for a visitor's address, with room for many people
+// behind a range that is known to be shared.
+func (l *Limiter) AllowFrom(ip string) bool {
+	if a, err := netip.ParseAddr(ip); err == nil && sharedRange.Contains(a.Unmap()) {
+		return l.allow(sharedRange.String(), l.max*SharedShare)
+	}
+
+	return l.allow(Network(ip), l.max)
+}
+
 // Allow counts one event and reports whether it is within the limit.
-func (l *Limiter) Allow(key string) bool {
+func (l *Limiter) Allow(key string) bool { return l.allow(key, l.max) }
+
+func (l *Limiter) allow(key string, most int) bool {
 	now := l.now()
 
 	l.mu.Lock()
@@ -641,7 +678,7 @@ func (l *Limiter) Allow(key string) bool {
 
 	b.n++
 
-	return b.n <= l.max
+	return b.n <= most
 }
 
 // tidy forgets the keys whose window is over, and waits for the next one.
@@ -715,8 +752,9 @@ func hideAddress(r *http.Request) {
 
 // secretParams are the query parameters whose value signs someone in or acts
 // for them: the token of a sign-in, confirm or unsubscribe link, and the code
-// and state of an OAuth answer.
-var secretParams = []string{"token", "code", "state"}
+// and state of an OAuth answer. "w" is the sealed address of a website that
+// somebody has watched; it also travels inside "next".
+var secretParams = []string{"token", "code", "state", "w"}
 
 // privateParams are those whose value may be about a person, by page: what an
 // operator searches the reports for, and what a visitor typed.
@@ -739,6 +777,12 @@ func redactURI(r *http.Request) {
 			if v != "" {
 				q[name][i], found = "REDACTED", true
 			}
+		}
+	}
+
+	for i, v := range q["next"] {
+		if to, _, ok := strings.Cut(v, "?w="); ok {
+			q["next"][i], found = to, true
 		}
 	}
 

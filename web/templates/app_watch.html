@@ -1,0 +1,36 @@
+{{define "app_watch"}}
+<div class="stack xl ph-no-capture">
+{{if .Head}}
+<div class="stack sm" id="seen"><h1>{{if .OK}}<svg class="seen-ok" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="currentColor"/><path d="m6.3 10.3 2.5 2.5 5-5.3" fill="none" stroke="var(--bg)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}{{.Head}}</h1>
+<p class="lead">{{.Line}}</p></div>
+<section class="stack narrow" aria-labelledby="tell"><h2 id="tell">Where should we tell you when it stops answering?</h2>
+{{if .Google}}<a class="btn2 big full google" href="/auth/google?next={{.Next}}"><img src="{{asset "google-g.png"}}" width="30" height="30" alt="">Continue with Google</a>{{end}}
+{{if not .NoMail}}{{if .Google}}<div class="or">or</div>{{end}}
+<form method="post" action="/signin" class="stack">
+<input type="hidden" name="next" value="{{.Next}}">
+<div class="fld stack sm"><label for="tell-email">Email</label><input class="in" id="tell-email" type="email" name="email" autocomplete="email" placeholder="you@company.com" required></div>
+<button class="btn big full" type="submit">Tell me by email</button>
+</form>{{end}}
+<p class="fine">{{if not .NoMail}}We email you a link and a code to confirm the address. {{end}}This creates your free account. By going on you agree to the <a href="/terms">Terms</a> and the <a href="/privacy">Privacy policy</a>.</p>
+<p><a class="go" href="/watch">Another address →</a></p></section>
+{{else}}
+<div class="stack sm"><h1>Watch your website or API</h1>
+<p class="lead">Type its address. We check it every {{.Every}} and email you when it stops answering.</p></div>
+{{if .Error}}<p class="err notice notice-warn" id="watch-error" role="alert" tabindex="-1">{{.Error}}</p>{{end}}
+<form method="post" action="/watch" class="stack" id="watch" data-busy="Checking…">
+<div class="fld stack sm"><label for="watch-address">Address</label>
+<div class="line"><input class="in grow" id="watch-address" name="address" value="{{.Address}}" inputmode="url" autocapitalize="none" autocomplete="url" spellcheck="false" maxlength="2048" placeholder="myapp.com" required{{if .Error}} aria-invalid="true" aria-describedby="watch-error"{{end}}>
+<button class="btn big" type="submit">Watch it</button></div></div>
+<p class="fine">Free for {{.Free}} websites and APIs. Only you see them.</p>
+</form>
+{{if .Apps}}<section class="stack sm" aria-labelledby="watch-ask"><h2 id="watch-ask">Or ask the AI you use</h2>
+<p>Add us to it once, then say “watch myapp.com and tell me when it breaks”.</p>
+<div><a class="btn2 big" href="/ai">Connect your AI</a></div></section>{{end}}
+<section class="stack sm" aria-labelledby="watch-how"><h2 id="watch-how">What you get</h2>
+<ul class="ticks">
+<li>An alert after three failed checks in a row, and one when it answers again.</li>
+<li>In each alert, what the model APIs and platforms your app uses report at that moment, once you say which.</li>
+<li>Up to {{.Emails}} emails a day at once. Slack, Discord, Google Chat and webhooks have no daily limit.</li>
+</ul></section>
+{{end}}</div>
+{{end}}

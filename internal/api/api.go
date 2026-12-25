@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -23,6 +24,7 @@ import (
 // package from the team's plan; this package never looks at plan names.
 type Access struct {
 	TeamID uint64
+	Plan   string
 	// History is how far back the key may read; zero means unlimited.
 	History time.Duration
 }
@@ -40,6 +42,9 @@ type Deps struct {
 	// PublicLimit is the per-IP limiter for the endpoints that need no key.
 	PublicLimit *httpx.Limiter
 	BaseURL     string
+	// Mine lists the services a team added for itself. Nil: there are none
+	// on this instance.
+	Mine func(ctx context.Context, acc Access) (any, error)
 }
 
 // API holds the handlers.
@@ -69,6 +74,7 @@ func (a *API) Register(app *gofr.App) {
 	app.GET("/api/v1/drift/{monitor_id}", a.drift)
 	app.POST("/api/v1/report/{slug}", a.report)
 	app.GET("/api/v1/openapi.json", a.openapi)
+	a.RegisterMine(app)
 }
 
 func (a *API) auth(ctx *gofr.Context) (Access, error) {

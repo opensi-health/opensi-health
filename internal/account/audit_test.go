@@ -504,6 +504,12 @@ func TestAuditLifecycle(t *testing.T) {
 	}
 
 	for action := range wordings {
+		// TestServiceActionsAreAudited drives those of My services.
+		// TestConnectClaude drives those of an app.
+		if strings.HasPrefix(action, "service.") || strings.HasPrefix(action, "app.") {
+			continue
+		}
+
 		if !seen[action] && !slices.Contains(elsewhere, action) {
 			t.Errorf("the lifecycle never recorded %q", action)
 		}

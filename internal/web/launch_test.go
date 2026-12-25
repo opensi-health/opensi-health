@@ -96,7 +96,7 @@ func TestTheFirstScreenSaysWhatTheSiteDoes(t *testing.T) {
 
 	start := body[strings.Index(body, `<ul id="start"`):]
 	start = start[:strings.Index(start, "</ul>")]
-	mustHave(t, "what to do here", start, `href="/tools"`, `href="/alerts"`, `href="/guides/mcp"`, "Use with your AI", "Free for up to 3 services")
+	mustHave(t, "what to do here", start, `href="/tools"`, `href="/alerts"`, `href="/ai"`, "Use with your AI", "Free for up to 3 services")
 
 	if n := strings.Count(start, "<a "); n != 3 {
 		t.Errorf("%d things to do here, want 3", n)

@@ -192,6 +192,10 @@ func route(w *Web, path string) (gofr.Handler, map[string]string) {
 		return w.howtoPage(guideKind), map[string]string{"slug": seg[1]}
 	case path == "/contribute":
 		return w.contribute, nil
+	case path == AIPath:
+		return w.aiIndex, nil
+	case len(seg) == 2 && "/"+seg[0] == AIPath:
+		return w.aiPage, map[string]string{"app": seg[1]}
 	case len(seg) == 1 && strings.HasPrefix(seg[0], "is-") && strings.HasSuffix(seg[0], "-down"):
 		return w.isDown, map[string]string{"slug": strings.TrimSuffix(strings.TrimPrefix(seg[0], "is-"), "-down")}
 	case len(seg) == 1:

@@ -16,6 +16,14 @@ func (w *Web) indexNowKey(*gofr.Context) (any, error) {
 	return httpx.Bytes("text/plain; charset=utf-8", []byte(w.IndexNowKey)), nil
 }
 
+// siteProof is a page that holds what a directory asks a site to show, and
+// nothing else.
+func siteProof(text string) gofr.Handler {
+	return func(*gofr.Context) (any, error) {
+		return httpx.Bytes("text/plain; charset=utf-8", []byte(text)), nil
+	}
+}
+
 // llms serves /llms.txt: the site described for an assistant that answers a
 // question such as "is OpenAI down", in the format of llmstxt.org (a heading,
 // a summary in a block quote, then sections of links, each with one line of

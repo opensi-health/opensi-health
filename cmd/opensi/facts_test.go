@@ -48,6 +48,10 @@ func TestVisitorFactsAreTheConstantsInForce(t *testing.T) {
 		t.Errorf("the page would name %q for %d minutes; the code keeps it %s", f.ConnectCookie, f.ConnectMinutes, k.ConnectTTL)
 	}
 
+	if f.HalfCookie == "" || f.WatchCookie == "" || time.Duration(f.WatchMinutes)*time.Minute != k.WatchTTL || time.Duration(f.AppDays)*24*time.Hour != k.AppTTL {
+		t.Errorf("sign-in code %q, typed address %q for %d minutes, apps for %d days", f.HalfCookie, f.WatchCookie, f.WatchMinutes, f.AppDays)
+	}
+
 	if f.RawDays != 21 || f.LongestLimit != k.LongestLimit || f.LongestLimit < account.MagicLinkTTL {
 		t.Errorf("retention %d days, longest limit %s", f.RawDays, f.LongestLimit)
 	}

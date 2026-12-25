@@ -20,20 +20,116 @@ const capReached = "the site's alert emails for today are used up"
 // alerts, and reports false when that half or the whole cap is used. giveBack
 // returns the email of a send that did not go out.
 func (d *Dispatcher) TakeWeekly(ctx context.Context) (giveBack func(), ok bool) {
-	return d.spend(ctx, true)
+	return d.spend(ctx, forWeekly)
 }
 
 // takeEmail spends one of the day's emails on an alert, and reports false
 // when none is left.
-func (d *Dispatcher) takeEmail(ctx context.Context) bool {
-	_, ok := d.spend(ctx, false)
+func (d *Dispatcher) takeEmail(ctx context.Context, use mailUse) bool {
+	_, ok := d.spend(ctx, use)
 
 	return ok
 }
 
+// emailsOut reports whether none of the day's emails is left.
+func (d *Dispatcher) emailsOut(ctx context.Context, use mailUse) bool {
+	back, ok := d.spend(ctx, use)
+	if ok {
+		back()
+	}
+
+	return !ok
+}
+
+// mailUse is what one of the day's emails is for.
+type mailUse int
+
+const (
+	forPaid mailUse = iota
+	forFree
+	forTest
+	forWeekly
+)
+
+// useOf is the use of an alert to a team on a plan.
+func useOf(p account.Plan) mailUse {
+	if account.InstantEmail(p) {
+		return forPaid
+	}
+
+	return forFree
+}
+
+// room reports whether a day's cap leaves an email for a use. The last ones
+// are for the alerts of paying teams, and tests share a few of all teams.
+func (b *emailBudget) room(use mailUse, limit int) bool {
+	switch {
+	case use == forWeekly && b.weekly >= limit/2, use == forTest && b.tests >= DayTests:
+		return false
+	case use == forPaid:
+		return b.used < limit
+	}
+
+	return b.used < limit-min(PaidReserve, limit/4)
+}
+
+// TakeSignIn spends one of the site's emails of the day on a sign-in. The
+// provider sends ProviderDay in all: AlertsKept of them stay for alerts,
+// however many people ask to sign in, and what alerts have used is gone too.
+func (d *Dispatcher) TakeSignIn(ctx context.Context) bool {
+	if d.o.EmailCap < 0 {
+		return true
+	}
+
+	d.budget.mu.Lock()
+	defer d.budget.mu.Unlock()
+
+	d.today(ctx)
+
+	b := &d.budget
+	if b.signIns >= ProviderDay-max(AlertsKept, b.used) {
+		if !b.signInsLogged {
+			b.signInsLogged = true
+			d.o.Logger.Errorf("notify: %d sign-in emails went out today and there is no room for more until 00:00 UTC; sign-in with Google still works where it is set up", b.signIns)
+		}
+
+		return false
+	}
+
+	b.signIns++
+
+	return true
+}
+
+// today starts the count of a new day. The caller holds the budget's lock.
+func (d *Dispatcher) today(ctx context.Context) {
+	now := d.o.Now().UTC()
+
+	day := now.Format(time.DateOnly)
+	if d.budget.day == day {
+		return
+	}
+
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+
+	used, err := d.repo.AlertEmailsSince(ctx, midnight)
+	if err != nil {
+		// Counted from zero: an alert is worth more than the cap's
+		// precision for one day.
+		d.o.Logger.Errorf("notify: counting today's alert emails: %v", err)
+	}
+
+	sent, err := d.repo.WeeklyEmailsSince(ctx, midnight)
+	if err != nil {
+		d.o.Logger.Errorf("notify: counting today's weekly emails: %v", err)
+	}
+
+	d.budget.emailDay = emailDay{day: day, used: used, weekly: sent}
+}
+
 // spend takes one of the day's emails. The cap is logged once a day, when it
 // is reached.
-func (d *Dispatcher) spend(ctx context.Context, weekly bool) (func(), bool) {
+func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
 	limit := d.o.EmailCap
 	if limit == 0 {
 		limit = DailyEmailCap
@@ -43,42 +139,25 @@ func (d *Dispatcher) spend(ctx context.Context, weekly bool) (func(), bool) {
 		return func() {}, true
 	}
 
-	now := d.o.Now().UTC()
-	day := now.Format(time.DateOnly)
-
 	b := &d.budget
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	if b.day != day {
-		midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	d.today(ctx)
 
-		used, err := d.repo.AlertEmailsSince(ctx, midnight)
-		if err != nil {
-			// Counted from zero: an alert is worth more than the cap's
-			// precision for one day.
-			d.o.Logger.Errorf("notify: counting today's alert emails: %v", err)
-		}
+	day := b.day
 
-		sent, err := d.repo.WeeklyEmailsSince(ctx, midnight)
-		if err != nil {
-			d.o.Logger.Errorf("notify: counting today's weekly emails: %v", err)
-		}
-
-		b.day, b.used, b.weekly, b.logged = day, used, sent, false
+	// Sign-ins came out of the same mail.
+	if d.o.EmailCap == 0 {
+		limit = min(limit, ProviderDay-b.signIns)
 	}
 
-	// The weekly email's half. The weekly job notes and logs why it stopped.
-	if weekly && b.weekly >= limit/2 {
-		return nil, false
-	}
-
-	if b.used >= limit {
-		if !b.logged {
+	if !b.room(use, limit) {
+		if use < forTest && !b.logged {
 			b.logged = true
-			d.o.Logger.Errorf("notify: the daily cap of %d emails is reached; email alerts and the weekly email stop until 00:00 UTC, "+
-				"Slack, Discord, Google Chat and webhook alerts still go out", limit)
+			d.o.Logger.Errorf("notify: the daily cap of %d emails is reached for %s; they stop until 00:00 UTC, "+
+				"Slack, Discord, Google Chat and webhook alerts still go out", limit, map[mailUse]string{forPaid: "every alert", forFree: "alerts on Free and the weekly email"}[use])
 		}
 
 		return nil, false
@@ -86,8 +165,11 @@ func (d *Dispatcher) spend(ctx context.Context, weekly bool) (func(), bool) {
 
 	b.used++
 
-	if weekly {
+	switch use {
+	case forWeekly:
 		b.weekly++
+	case forTest:
+		b.tests++
 	}
 
 	return func() {
@@ -101,7 +183,7 @@ func (d *Dispatcher) spend(ctx context.Context, weekly bool) (func(), bool) {
 
 		b.used--
 
-		if weekly {
+		if use == forWeekly {
 			b.weekly--
 		}
 	}, true
@@ -140,11 +222,11 @@ func (d *Dispatcher) SendDigests(ctx context.Context) (int, error) {
 		group := items[start:end]
 		start = end
 
-		if !d.takeEmail(ctx) {
+		if !d.takeEmail(ctx, useOf(account.ParsePlan(group[0].Plan))) {
 			break
 		}
 
-		if err := d.mail.Send(ctx, digestMessage(group, d.o.BaseURL, d.o.Upgrade)); err != nil {
+		if err := d.mail.Send(ctx, digestMessage(group, d.o.BaseURL, d.upgradeFor(group))); err != nil {
 			d.o.Logger.Errorf("notify: digest to channel %d: %v", group[0].ChannelID, err)
 
 			continue
@@ -191,8 +273,7 @@ func digestMessage(items []store.DigestItem, baseURL, upgrade string) account.Me
 		b.WriteString("\n\n")
 	}
 
-	fmt.Fprintf(&b, "Your plan sends email alerts once a day. Slack, Discord, Google Chat and webhook alerts go out as they happen. Manage alerts: %s/app/alerts\n",
-		strings.TrimRight(baseURL, "/"))
+	fmt.Fprintf(&b, "%s Manage alerts: %s/app/alerts\n", digestWhy(items), strings.TrimRight(baseURL, "/"))
 
 	return account.Message{
 		To:      items[0].To,
@@ -200,6 +281,48 @@ func digestMessage(items []store.DigestItem, baseURL, upgrade string) account.Me
 		Text:    b.String(),
 		HTML:    mailtpl.Part(digestEmail(items, baseURL, upgrade, noun)),
 	}
+}
+
+// digestWhy says why these alerts waited for the digest. About a team's own
+// services that is because the day's emails were used up; about the ones we
+// watch, because its plan sends those once a day.
+func digestWhy(items []store.DigestItem) string {
+	own := 0
+
+	for _, it := range items {
+		if strings.Contains(it.Line, ownPage) {
+			own++
+		}
+	}
+
+	var why []string
+
+	if own > 0 {
+		limit := account.LimitsFor(account.ParsePlan(items[0].Plan)).OwnEmails
+		why = append(why, fmt.Sprintf("Email about your own services goes out as it happens, up to %d a day; the rest waits for this one.", limit))
+	}
+
+	if own < len(items) {
+		why = append(why, "Your plan sends email alerts once a day.")
+		if own > 0 {
+			why[1] = "Email about the services we watch comes once a day on your plan."
+		}
+	}
+
+	return strings.Join(append(why, "Slack, Discord and webhook alerts go out as they happen."), " ")
+}
+
+func instantDigest(items []store.DigestItem) bool {
+	return items[0].Plan != "" && account.InstantEmail(account.ParsePlan(items[0].Plan))
+}
+
+// upgradeFor is the line about Pro, for a team that is not on such a plan.
+func (d *Dispatcher) upgradeFor(items []store.DigestItem) string {
+	if instantDigest(items) {
+		return ""
+	}
+
+	return d.o.Upgrade
 }
 
 // digestItem reads back one line that digestLine wrote.
@@ -216,6 +339,10 @@ func digestItem(line string) mailtpl.Item {
 	switch {
 	case strings.HasPrefix(title, "Resolved: "), strings.HasPrefix(title, "Recovered: "):
 		it.Chip = mailtpl.Chip{Label: "Resolved", Slug: "operational"}
+	case strings.HasSuffix(title, " is not answering"):
+		it.Chip = mailtpl.Chip{Label: "Not answering", Slug: status.Major.Slug()}
+	case strings.HasPrefix(title, "We paused the checks of "):
+		it.Chip = mailtpl.Chip{Label: "Paused", Slug: status.Degraded.Slug()}
 	case strings.HasSuffix(title, " is failing"):
 		it.Chip = mailtpl.Chip{Label: "Failing", Slug: status.Major.Slug()}
 	case strings.HasSuffix(title, status.Major.Label()):
@@ -243,7 +370,7 @@ func digestEmail(items []store.DigestItem, baseURL, upgrade, noun string) mailtp
 		Heading:   fmt.Sprintf("Your new %s", noun),
 		Lead:      []string{every},
 		Button:    mailtpl.Link{Label: "Open your dashboard", URL: base + "/app"},
-		Why:       "Your plan sends email alerts once a day. Slack, Discord, Google Chat and webhook alerts go out as they happen.",
+		Why:       digestWhy(items),
 		Manage:    mailtpl.Link{Label: "Manage or turn off alerts", URL: base + "/app/alerts"},
 	}
 

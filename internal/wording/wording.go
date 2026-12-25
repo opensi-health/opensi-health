@@ -31,6 +31,7 @@ var ThirdParty = []string{
 var Allowed = []string{
 	"See which AI services are down", "ask from your AI app", "Use with your AI", "Ask your AI app what is down",
 	"AI services down? ChatGPT, Claude, Cursor",
+	"Connect your AI", "Which AI do you use?", "Or ask the AI you use", "Another AI app", "another AI app", "open Settings, then AI, then MCP Servers",
 }
 
 var banned = []*regexp.Regexp{

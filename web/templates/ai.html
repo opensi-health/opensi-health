@@ -1,0 +1,20 @@
+{{define "content"}}{{$d := .D}}
+<div class="wrap text stack xl">
+<section class="stack">
+{{template "look-crumbs" .Crumbs}}
+<h1>Which AI do you use?</h1>
+<p class="lead">{{if .MyServices}}Add us once. Then ask it to watch your website.{{else}}Add us once. Then ask it what is down.{{end}}</p>
+</section>
+<div class="stack" id="ai-apps" data-sentence="{{$d.Sentence}}">
+<ul class="places">{{range $d.First}}{{template "ai-place" .}}{{end}}</ul>
+<details class="folded"><summary class="go">{{$d.Count}} more apps {{icon "down"}}</summary>
+<ul class="places">{{range $d.Rest}}{{template "ai-place" .}}{{end}}</ul></details>
+<ul class="places">{{range $d.Other}}{{template "ai-place" .}}{{end}}</ul>
+</div>
+{{if .MyServices}}<p>Or <a href="/watch">type your address here</a>.</p>{{end}}
+</div>
+<script src="{{asset "ai.js"}}" defer></script>
+{{end}}
+
+{{define "ai-place"}}<li><a class="place" href="/ai/{{.Slug}}" data-ai="{{.Slug}}"{{if and .Link (not .Steps)}} data-open="{{.Link}}"{{end}}>{{template "logo-or" dict "Name" .Slug "Letters" .Mark "Class" "" "Size" ""}}<span><b>{{.Name}}</b><small>{{if .Other}}Any app that takes an MCP server{{else if .Steps}}A few presses{{else if .Link}}One press{{else}}One line in your terminal{{end}}</small></span>{{icon "next"}}</a></li>
+{{end}}

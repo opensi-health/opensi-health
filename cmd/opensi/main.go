@@ -265,7 +265,7 @@ func chain(s settings, policy func(embed bool) string, port string, ingest, asse
 	return []gofrHTTP.Middleware{httpx.ForLog(), canonicalHost(s.baseURL), httpx.Compress(), securityHeaders(s.baseURL, policy),
 		formsLeadTo(s.forms), headAsGet(port),
 		analytics.Proxy(analyticsPath, ingest, assets), httpx.Middleware(httpx.Options{
-			IPHeader: s.ipHeader, IPHops: s.ipHops, Errorf: errorf, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath},
+			IPHeader: s.ipHeader, IPHops: s.ipHops, Errorf: errorf, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath, account.RegisterPath},
 			SmallForms: []string{account.SetupPath + "/"},
 		})}
 }
@@ -411,6 +411,8 @@ func serve() {
 		scheduler *sched.Scheduler
 		// booted is set once the OnStart hook has finished.
 		booted atomic.Bool
+		// mine is My services, once built below; nil while it is off.
+		mine *private
 	)
 
 	acct := &accounts{}
@@ -451,6 +453,7 @@ func serve() {
 		Sink: func(r probe.Result) {
 			eng.Ingest(r)
 			writer.Add(r)
+			mine.observe(holder.Get(), r)
 		},
 	})
 
@@ -490,6 +493,7 @@ func serve() {
 	// What this instance can do is derived once, from the configuration the
 	// account services are built from, and stated once in the log.
 	acctDeps := account.ConfigFrom(app.Config, app.Logger())
+	mine = newPrivate(app, s, &acctDeps, st, acct, now)
 	caps := acctDeps.Capabilities()
 
 	log.Infof("%s", capabilityLine(caps))
@@ -508,11 +512,11 @@ func serve() {
 		Engine: eng, Config: holder, Sched: scheduler, Store: st, Writer: writer, Files: opensi.WebFS,
 		BaseURL: s.baseURL, Region: s.region, Now: now, Plans: acct.plans(caps),
 		Viewer: acct.viewer, Admin: acct.admin(st), CauseHidden: acct.causeHidden, Owned: acct.owned, Issues: st, IssuesChanged: acct.issuesChanged, SessionCookie: account.SessionCookie,
-		AdsProvider: app.Config.Get("ADS_PROVIDER"), AdsID: app.Config.Get("ADS_ID"), Sponsor: app.Config.Get("NEWSLETTER_SPONSOR"), LaunchURL: app.Config.Get("LAUNCH_URL"), AhrefsKey: app.Config.Get("AHREFS_KEY"), IndexNowKey: app.Config.Get("INDEXNOW_KEY"), GoogleTagID: app.Config.Get("GOOGLE_TAG_ID"),
+		AdsProvider: app.Config.Get("ADS_PROVIDER"), AdsID: app.Config.Get("ADS_ID"), Sponsor: app.Config.Get("NEWSLETTER_SPONSOR"), LaunchURL: app.Config.Get("LAUNCH_URL"), AhrefsKey: app.Config.Get("AHREFS_KEY"), IndexNowKey: app.Config.Get("INDEXNOW_KEY"), DirectoryProof: app.Config.Get("OPENAI_APPS_CHALLENGE"), RegistryProof: app.Config.Get("MCP_REGISTRY_AUTH"), GoogleTagID: app.Config.Get("GOOGLE_TAG_ID"),
 		MakerName: app.Config.Get("MAKER_NAME"), ContactEmail: app.Config.Get("CONTACT_EMAIL"), Seller: seller,
 		HostedBy: app.Config.Get("HOSTED_BY"), MailVia: mailVia(caps),
 		IngestSecret: s.ingestSecret, Simulated: s.simulate, Reports: reports, Interest: interest, Visitor: visitor,
-		Caps: caps, Launch: acct.launch, CompareMinDays: web.RankMinDays,
+		Caps: caps, PrivateChecks: mine.load(), Launch: acct.launch, CompareMinDays: web.RankMinDays,
 		PostHogKey: tracker.Key, PostHogHost: tracker.Host, PostHogAssets: tracker.AssetHost(), PostHogProxy: analyticsPath, Track: tracker.Capture,
 		LogosOff: app.Config.Get(web.EnvLogosOff), Logf: log.Errorf,
 	})
@@ -537,10 +541,11 @@ func serve() {
 
 			return err
 		},
+		Mine: acct.mine(),
 	}).Register(app)
 
 	// The MCP server for coding agents reads the same snapshot as the pages.
-	mcp.New(mcp.Deps{Engine: eng, Now: now, BaseURL: s.baseURL, Version: version}).Register(app)
+	mcp.New(mcp.Deps{Engine: eng, Now: now, BaseURL: s.baseURL, Version: version, Account: acct.h, Errorf: log.Errorf}).Register(app)
 
 	site.RegisterNotFound(app)
 
@@ -626,8 +631,20 @@ func serve() {
 			ctx.Logger.Errorf("minute flush: %v", err)
 		}
 
-		acct.everyMinute(ctx, now())
+		acct.everyMinute(ctx)
 	})
+
+	// The checks of customers' own calls have a job of their own: one that
+	// waits for a slow provider holds up no flush.
+	app.AddCronJob("* * * * *", "own-calls", func(ctx *gofr.Context) {
+		if st.DB != nil {
+			acct.ownCalls(ctx, now())
+		}
+	})
+
+	if mine != nil {
+		app.AddCronJob("* * * * *", "my-services", mine.job(&booted))
+	}
 
 	// Without this the minute in progress and the one before it are lost on
 	// every restart.

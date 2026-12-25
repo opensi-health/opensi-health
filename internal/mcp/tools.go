@@ -20,10 +20,15 @@ type tool struct {
 	Description string         `json:"description"`
 	InputSchema map[string]any `json:"inputSchema"`
 	Annotations annotations    `json:"annotations"`
+	// Security says whether a tool needs a sign-in, for apps that read it
+	// from the list. Claude learns it from our 401.
+	Security []map[string]any `json:"securitySchemes,omitempty"`
+	// Meta repeats it, for apps whose reader drops fields it doesn't know.
+	Meta map[string]any `json:"_meta,omitempty"`
 }
 
-// annotations tell a client what a tool may do. Every tool here only reads
-// our own data, so every one says so.
+// annotations tell a client what a tool may do. The ones in tools only read
+// our own data, and say so; those of a person's own projects are in mine.go.
 type annotations struct {
 	Title           string `json:"title"`
 	ReadOnlyHint    bool   `json:"readOnlyHint"`
@@ -140,6 +145,7 @@ type toolResult struct {
 	Content    []content `json:"content"`
 	Structured any       `json:"structuredContent,omitempty"`
 	IsError    bool      `json:"isError,omitempty"`
+	Meta       any       `json:"_meta,omitempty"`
 }
 
 func text(t string, structured any) toolResult {

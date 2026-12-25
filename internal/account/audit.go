@@ -34,6 +34,13 @@ const (
 	ActKeyCreate     = "apikey.create"
 	ActKeyRevoke     = "apikey.revoke"
 	ActProbeAdd      = "probe.add"
+	ActServiceAdd    = "service.add"
+	ActServiceEdit   = "service.edit"
+	ActServicePause  = "service.pause"
+	ActServiceResume = "service.resume"
+	ActServiceDelete = "service.delete"
+	ActAppConnect    = "app.connect"
+	ActAppDisconnect = "app.disconnect"
 	ActProbeDelete   = "probe.delete"
 	ActAlertAdd      = "alert.add"
 	ActAlertDelete   = "alert.delete"
@@ -93,6 +100,7 @@ const (
 
 	targetOwned      = "listed_service"
 	targetCorrection = "correction"
+	targetApp        = "app"
 )
 
 // Limits.
@@ -816,6 +824,15 @@ var wordings = map[string]wording{
 	ActKeyRevoke:     {"Revoked the API key %s", "Revoked an API key", "Tried to revoke an API key"},
 	ActProbeAdd:      {"Added the private probe %s", "Added a private probe", "Tried to add a private probe"},
 	ActProbeDelete:   {"Removed the private probe %s", "Removed a private probe", "Tried to remove a private probe"},
+	// A service of the team's own is never named here: the operators read
+	// this log too.
+	ActServiceAdd:    {"", "Added a service to My services", "Tried to add a service to My services"},
+	ActServiceEdit:   {"", "Changed a service of My services", "Tried to change a service of My services"},
+	ActServicePause:  {"", "Paused a service of My services", "Tried to pause a service of My services"},
+	ActServiceResume: {"", "Resumed a service of My services", "Tried to resume a service of My services"},
+	ActServiceDelete: {"", "Removed a service from My services", "Tried to remove a service from My services"},
+	ActAppConnect:    {"Connected %s", "Connected an app", "Tried to connect an app"},
+	ActAppDisconnect: {"", "Disconnected an app", "Tried to disconnect an app"},
 	ActAlertAdd:      {"Added the alert %s", "Added an alert", "Tried to add an alert"},
 	ActAlertDelete:   {"Removed the alert %s", "Removed an alert", "Tried to remove an alert"},
 	ActAlertSeverity: {"", "Changed “Alert from” of an alert", "Tried to change “Alert from”"},

@@ -273,7 +273,8 @@ func build(kind string, v view, payload any) (Message, error) {
 
 // Payload is the JSON body of a webhook.
 type Payload struct {
-	// incident.opened | incident.updated | incident.resolved | drift.detected | check.failing | check.recovered
+	// incident.opened | incident.updated | incident.resolved | drift.detected | check.failing | check.recovered |
+	// service.failing | service.recovered | service.paused
 	Event    string           `json:"event"`
 	SentAt   time.Time        `json:"sent_at"`
 	Incident *IncidentPayload `json:"incident,omitempty"`
@@ -282,6 +283,8 @@ type Payload struct {
 	// Code is in the first test to a webhook set up without an account: the
 	// person types it back, which shows that the address is theirs.
 	Code string `json:"code,omitempty"`
+	// OwnService is a service the team added for itself.
+	OwnService *ServicePayload `json:"own_service,omitempty"`
 }
 
 // IncidentPayload describes an incident to a webhook receiver.

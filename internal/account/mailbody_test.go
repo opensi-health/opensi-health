@@ -48,7 +48,7 @@ func accountMails() []struct {
 		m    Message
 		link string
 	}{
-		{"signin", signInMail("ada@example.com", signin), signin},
+		{"signin", signInMail("ada@example.com", signin, "ABC-234"), signin},
 		{"invite", inviteMail("bob@example.com", "ada@example.com", "ada's team", "Sign in with this email address to see it:", "https://health.example/signin"), "https://health.example/signin"},
 		{"waitlist", waitlistMail("ada@example.com", f, "https://health.example/pricing"), "https://health.example/pricing"},
 		{"newsletter-confirm", newsletterConfirmMail("ada@example.com", confirm), confirm},
@@ -79,7 +79,7 @@ func TestEveryAccountEmailHasBothPartsAndOneButtonToItsLink(t *testing.T) {
 }
 
 func TestTheSignInEmailSaysHowLongItWorks(t *testing.T) {
-	m := signInMail("ada@example.com", "https://health.example/auth/magic?token=abc")
+	m := signInMail("ada@example.com", "https://health.example/auth/magic?token=abc", "ABC-234")
 
 	for _, part := range []string{m.Text, m.HTML} {
 		if !strings.Contains(part, "expires in 15 minutes") || strings.Contains(part, "press Sign in") {
