@@ -122,9 +122,47 @@ func (q alertQuery) matches(a alertView) bool {
 	return st.Slug() == q.Status
 }
 
+// quietRules are the rules, by ID, that a plan keeps but does not send, as the
+// dispatcher decides it (store.MatchingRules): a service is as old as its
+// first rule, and only the oldest the plan allows alert. sent is the services
+// that still do.
+func quietRules(p Plan, rules []store.AlertRule) (quiet map[uint64]bool, sent map[uint32]bool) {
+	first := map[uint32]uint64{}
+	for _, r := range rules {
+		if id, ok := first[r.ServiceID]; !ok || r.ID < id {
+			first[r.ServiceID] = r.ID
+		}
+	}
+
+	oldest := make([]uint32, 0, len(first))
+	for id := range first {
+		oldest = append(oldest, id)
+	}
+
+	sort.Slice(oldest, func(i, j int) bool { return first[oldest[i]] < first[oldest[j]] })
+
+	active := map[uint32]bool{}
+	for i, id := range oldest {
+		active[id] = AlertActive(p, i+1)
+	}
+
+	quiet, sent = map[uint64]bool{}, map[uint32]bool{}
+
+	for _, r := range rules {
+		if !active[r.ServiceID] || (r.Kind == store.RuleDrift && CanUseDriftAlerts(p) != nil) {
+			quiet[r.ID] = true
+		} else {
+			sent[r.ServiceID] = true
+		}
+	}
+
+	return quiet, sent
+}
+
 // alertViews are a team's rules as the table shows them: those with a problem
 // first, the worst first, then by name.
-func (h *Handlers) alertViews(rules []store.AlertRule, names map[uint32]string, services []ServiceRef) []alertView {
+// quiet are the rules, by ID, that the plan does not send.
+func (h *Handlers) alertViews(rules []store.AlertRule, quiet map[uint64]bool, names map[uint32]string, services []ServiceRef) []alertView {
 	category, other := map[uint32]catalog.Category{}, map[uint32][]string{}
 	for _, ref := range services {
 		category[ref.ID], other[ref.ID] = ref.Category, ref.Aliases
@@ -140,6 +178,7 @@ func (h *Handlers) alertViews(rules []store.AlertRule, names map[uint32]string, 
 
 		v := alertView{ID: r.ID, Service: name, Category: category[r.ServiceID], Kind: r.Kind,
 			MinSeverity: status.Status(r.MinSeverity).Label(),
+			Quiet:       quiet[r.ID],
 			Terms:       searchTerms(name, other[r.ServiceID])}
 		if st, ok := h.officialNow(r.ServiceID); ok {
 			v.Status = &st
@@ -436,7 +475,7 @@ func (h *Handlers) pickRules(ctx *gofr.Context, rules []store.AlertRule, all boo
 		names, services := h.serviceNames()
 		q := alertQueryOf(httpx.From(ctx).Query)
 
-		for _, a := range h.alertViews(rules, names, services) {
+		for _, a := range h.alertViews(rules, nil, names, services) {
 			if q.matches(a) {
 				want[a.ID] = true
 			}

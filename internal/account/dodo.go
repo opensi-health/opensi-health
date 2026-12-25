@@ -249,6 +249,7 @@ func notApplied(why string) error {
 var dodoStatus = map[string]string{
 	"pending":   "incomplete", // not paid yet: the plan stays as it is
 	"active":    "active",
+	"past_due":  "past_due", // Dodo's grace period: the buyer keeps the plan
 	"on_hold":   "halted",
 	"paused":    "paused",
 	"cancelled": "cancelled",

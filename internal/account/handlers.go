@@ -1074,6 +1074,8 @@ type alertView struct {
 	MinSeverity string
 	// Status is the service's official status now; nil when not read.
 	Status *status.Status
+	// Quiet marks an alert the plan keeps but does not send.
+	Quiet bool
 	// Terms is what the search looks in.
 	Terms string
 }
@@ -1307,12 +1309,13 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		rules, err := h.d.Alerts.Rules(ctx, s.TeamID)
 		note(err)
 
-		alerts := h.alertViews(rules, names, services)
+		quiet, sent := quietRules(s.Plan, rules)
+		alerts := h.alertViews(rules, quiet, names, services)
 		covered, statusRule := map[uint32]bool{}, map[uint32]bool{}
 		troubled := 0
 
 		for _, r := range rules {
-			if st, ok := h.officialNow(r.ServiceID); ok && st.Bad() && !covered[r.ServiceID] {
+			if st, ok := h.officialNow(r.ServiceID); ok && st.Bad() && sent[r.ServiceID] && !covered[r.ServiceID] {
 				troubled++
 			}
 
@@ -1326,7 +1329,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		if !InstantEmail(s.Plan) {
 			data["EmailNote"] = "On " + Name(s.Plan) + ", email alerts come as one digest a day. Slack, Discord, Google Chat and webhook alerts go out as they happen."
 		}
-		data["Watched"], data["Troubled"] = len(covered), troubled
+		data["Watched"], data["Troubled"], data["Quiet"] = len(sent), troubled, len(quiet)
 
 		// The Free plan's limit, as the picker and the overview show it.
 		if lim.MaxAlertServices != Unlimited {

@@ -5,6 +5,16 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.23 (2026-12-25)
+
+### Fixed
+
+- **After a team goes back to Free, the dashboard says what is not sent.** An
+  alert beyond the plan is marked "Alert not sent", and the overview counts
+  only the services whose alerts are sent.
+- Checks and API keys made on Pro stay listed after that, and can be removed.
+- A late payment in Dodo's grace period is recorded, and the team keeps Pro.
+
 ## v0.1.21 (2026-12-25)
 
 ### Changed
