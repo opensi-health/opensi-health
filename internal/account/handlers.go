@@ -1347,7 +1347,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 		for _, r := range rules {
 			if sent[r.ServiceID] && !covered[r.ServiceID] {
-				if st, ok := h.officialNow(r.ServiceID); !ok {
+				if st, ok := h.officialNow(r.ServiceID); !ok || st == status.NoData {
 					unread++
 				} else if st.Bad() {
 					troubled++

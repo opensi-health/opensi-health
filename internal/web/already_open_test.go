@@ -340,6 +340,30 @@ func TestI47ALongRunningEventIsListedAndNotCounted(t *testing.T) {
 	}
 }
 
+// The count of what is open says that long-running events are not in it.
+func TestI47TheOpenCountSaysItLeavesOutLongEvents(t *testing.T) {
+	for _, long := range []bool{true, false} {
+		w, _ := siteWith(t, func(now time.Time, id func(string) uint32) []incident.Incident {
+			list := []incident.Incident{alreadyOpen(1004, id("aws"), now, vendorBegan)}
+			if long {
+				list = append(list, longEvent(1005, id("aws"), now))
+			}
+
+			return list
+		})
+
+		want := "<dt>Open now</dt><dd>1</dd>"
+		if long {
+			want = "<dt>Open now, apart from long-running events</dt><dd>1</dd>"
+		}
+
+		body, code, _ := call(t, w.outages, map[string]string{"slug": "aws"}, "")
+		if code != 200 || !strings.Contains(body, want) {
+			t.Errorf("long %v: %d, the outage page lacks %q:\n%s", long, code, want, section(body, `<section aria-label="Key numbers"`))
+		}
+	}
+}
+
 // A resolved long-running event joins the past incidents, as another
 // product's does.
 func TestI47AResolvedLongEventIsAPastIncident(t *testing.T) {

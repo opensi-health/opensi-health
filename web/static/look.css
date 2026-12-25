@@ -432,7 +432,7 @@ body:not(.auth) { display: flex; flex-direction: column; min-height: 100vh; min-
 @media (min-width: 760px) { .signals.across > :only-child > .stack { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; } }
 .ways a { color: var(--ink); } .ways a:hover { color: var(--link); } .ways .wrap-ok { white-space: normal; }
 /* under the name of its kind a service need not say its kind again */
-.rows.view .row.svc .what { display: none; }
+.rows.view .row.svc .what { display: none; } .row.svc .t .wraps { white-space: normal; }
 @media (min-width: 1000px) { .dir:has(.tools) .side { margin-top: 12px; top: 76px; } .dir:has(.prose) .side { margin-top: -6px; } }
 @media (min-width: 1240px) { .row.inc .end { max-width: 640px; } } .row.inc .end { text-wrap: balance; }
 .ranked .score > span:last-child:not(:only-child) { min-width: 68px; text-align: right; } .ranked .name a { margin-block: -8px; } @media (min-width: 760px) { .ranked .name a { min-height: 28px; margin: 0; } @media (max-width: 1099px) { .table .kind { display: none; } } @media (max-width: 999px) { .table .source { display: none; } } } @media (min-width: 1000px) { .rank-bar { width: 38vw; max-width: 560px; } }

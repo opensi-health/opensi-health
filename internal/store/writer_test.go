@@ -292,6 +292,22 @@ func TestOfficialEventsAreWrittenWhenAPageChangesItsMind(t *testing.T) {
 			},
 		},
 		{
+			name: "a later incident with the same title and state is written",
+			feed: []probe.Result{
+				page(0, probe.OfficialPartial, "Elevated errors", started), page(10, probe.OfficialPartial, "Elevated errors", started.Add(5*time.Minute)),
+			},
+			expect: func(m sqlmock.Sqlmock) {
+				m.ExpectExec("INSERT INTO official_events").WithArgs("acme", probe.OfficialPartial, "Elevated errors", "2026-10-04 11:50:00.000", nil).
+					WillReturnResult(sqlmock.NewResult(1, 1))
+				m.ExpectExec("UPDATE official_events SET resolved .* started <> ").WithArgs("2026-10-04 12:00:00.000", "acme", "2026-10-04 11:50:00.000").
+					WillReturnResult(sqlmock.NewResult(0, 0))
+				m.ExpectExec("INSERT INTO official_events").WithArgs("acme", probe.OfficialPartial, "Elevated errors", "2026-10-04 11:55:00.000", nil).
+					WillReturnResult(sqlmock.NewResult(2, 1))
+				m.ExpectExec("UPDATE official_events SET resolved .* started <> ").WithArgs("2026-10-04 12:00:10.000", "acme", "2026-10-04 11:55:00.000").
+					WillReturnResult(sqlmock.NewResult(0, 1))
+			},
+		},
+		{
 			// The first may be over while the second is not: only the one the
 			// page names now stays open.
 			name: "a page that moves on to a later incident closes the one before",
@@ -416,6 +432,57 @@ func TestAFailedClosingOfOtherOfficialEventsIsTriedAgain(t *testing.T) {
 
 	if err := w.Flush(ctx, at.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A page that recovers before the failed closing is tried again still has the
+// row that was written closed.
+func TestARecoveryAfterAFailedClosingClosesTheIncident(t *testing.T) {
+	st, m := mock(t)
+	b := writerBundle(t)
+	om := officialMonitor(t, b)
+	w := &Writer{Store: st, Catalog: func() *catalog.Catalog { return b.Catalog }}
+
+	read := func(d time.Duration, state string) probe.Result {
+		return probe.Result{MonitorID: om.ID, At: at.Add(d), Class: probe.OK, HTTP: 200,
+			Official: &probe.OfficialState{State: state, IncidentTitle: "Down", IncidentStarted: at}}
+	}
+
+	flush := func(r probe.Result, expect func()) error {
+		w.Add(r)
+		m.ExpectExec("INSERT IGNORE INTO probes").WillReturnResult(sqlmock.NewResult(0, 1))
+		m.ExpectExec("INSERT INTO rollups").WillReturnResult(sqlmock.NewResult(0, 1))
+		expect()
+
+		return w.Flush(context.Background(), r.At.Add(time.Minute))
+	}
+
+	healthy := func(stamp string) func() {
+		return func() {
+			m.ExpectExec("UPDATE official_events SET resolved").WithArgs(stamp, "acme").WillReturnResult(sqlmock.NewResult(0, 1))
+		}
+	}
+
+	if err := flush(read(0, probe.OfficialOperational), healthy("2026-10-04 12:00:00.000")); err != nil {
+		t.Fatal(err)
+	}
+
+	failed := errors.New("lock wait timeout")
+	err := flush(read(time.Minute, probe.OfficialMajor), func() {
+		m.ExpectExec("INSERT INTO official_events").WillReturnResult(sqlmock.NewResult(1, 1))
+		m.ExpectExec("UPDATE official_events SET resolved .* started <> ").WillReturnError(failed)
+	})
+
+	if !errors.Is(err, failed) {
+		t.Fatalf("Flush = %v, want the failed write", err)
+	}
+
+	if err := flush(read(2*time.Minute, probe.OfficialOperational), healthy("2026-10-04 12:02:00.000")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := m.ExpectationsWereMet(); err != nil {
+		t.Error(err)
 	}
 }
 

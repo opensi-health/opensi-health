@@ -649,16 +649,22 @@ func TestTheOverviewCountsOnlyWhatWasRead(t *testing.T) {
 	r.watch(4)
 
 	read := r.h.d.Official
-	r.h.d.Official = func(id uint32) (status.Status, bool) {
-		if id == 101 {
-			return 0, false
+	// No answer, and an answer that there is no data.
+	for _, unread := range []struct {
+		st status.Status
+		ok bool
+	}{{0, false}, {status.NoData, true}} {
+		r.h.d.Official = func(id uint32) (status.Status, bool) {
+			if id == 101 {
+				return unread.st, unread.ok
+			}
+
+			return read(id)
 		}
 
-		return read(id)
-	}
-
-	if page := r.view("/app"); !strings.Contains(page, "of 3 read, 1 not read</small>") {
-		t.Error("the overview does not say that one of four is not read")
+		if page := r.view("/app"); !strings.Contains(page, "of 3 read, 1 not read</small>") {
+			t.Errorf("the overview does not say that one of four is not read: %v, %v", unread.st, unread.ok)
+		}
 	}
 
 	r.h.d.Official = read

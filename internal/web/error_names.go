@@ -71,7 +71,7 @@ var ownErrors = map[string]providerErrors{
 			ownError("400", "failed_precondition", "The request cannot be processed because a prerequisite is not met (for example, disabled billing).", "Verify project billing status or account prerequisites."),
 			ownError("400", "parameter_unknown", "The request contains an unknown parameter.", "Remove the unrecognized parameter and retry."),
 			ownError("401", "authentication", "The API key is missing, invalid, or expired.", "Verify your API key."),
-			ownError("402", "payment_required", "Your Prepay credit balance is depleted.", "Add credits to your billing account, or turn on auto-reload. Don't retry: the request won't succeed until credits are added."),
+			ownError("402", "payment_required", "Your Prepay credit balance is depleted.", "Add credits to your billing account, or turn on auto-reload. Don’t retry: the request won’t succeed until credits are added."),
 			ownError("403", "permission_denied", "Your API key lacks permission for this resource, or your project is restricted or requires verification or billing changes.", "Check your API key permissions, verification status, and billing status."),
 			ownError("404", "not_found", "The requested resource was not found.", "Verify the resource path and parameters."),
 			ownError("404", "model_not_found", "The specified model was not found.", "Verify the model name or fall back to a different model."),
@@ -85,7 +85,7 @@ var ownErrors = map[string]providerErrors{
 			ownError("500", "api_error", "An unexpected error occurred on the server.", "Retry the request. If it persists, contact support."),
 			ownError("501", "unimplemented", "The operation or feature is not implemented or supported.", "Check API capabilities or switch to a supported feature."),
 			ownError("503", "service_unavailable", "The service is temporarily overloaded or down.", "Wait and retry with exponential backoff."),
-			ownError("504", "deadline_exceeded", "The request didn't finish within the deadline.", "Remove or increase client deadline setting to use the server default."),
+			ownError("504", "deadline_exceeded", "The request didn’t finish within the deadline.", "Remove or increase client deadline setting to use the server default."),
 		},
 	},
 	"openrouter": {
