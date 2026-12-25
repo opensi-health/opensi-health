@@ -98,7 +98,7 @@ func (w *Web) incidentLines(s *engine.Snapshot, v *engine.Service, now time.Time
 	}
 
 	if len(out) == 0 {
-		out = append(out, otherIncidents(noIncidents(sinceFor(s, v), now), len(longOf(s, v)) > 0))
+		out = append(out, emptyNote(s, v, now))
 	}
 
 	return strings.Join(out, "\n") + "\n"

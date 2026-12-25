@@ -332,6 +332,20 @@ func unconfirmed(v *engine.Service) bool { return v.Status.Bad() && v.Open == ni
 
 const unconfirmedNote = "A problem shows now. It is listed here once a second reading confirms it."
 
+// emptyNote is what is said where a service's list of incidents is empty, on
+// its page and in the page's text. It claims that there were none only where
+// we could have seen one, and no problem shows now.
+func emptyNote(s *engine.Snapshot, v *engine.Service, now time.Time) string {
+	switch {
+	case Blind(v):
+		return BlindNote(v)
+	case unconfirmed(v):
+		return unconfirmedNote
+	}
+
+	return otherIncidents(noIncidents(sinceFor(s, v), now), len(longOf(s, v)) > 0)
+}
+
 // historySpan labels a figure with the time it covers: "since 6 Oct 2026"
 // while the history is shorter than the 90 days the site keeps, "90 days"
 // after.
@@ -648,13 +662,9 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 
 		// An empty incident list covers the time we have watched this
 		// service, and so does its history card.
-		p.D.(map[string]any)["NoIncidents"] = otherIncidents(noIncidents(sinceFor(p.S, v), p.Now), len(longOf(p.S, v)) > 0)
-		if unconfirmed(v) {
-			p.D.(map[string]any)["NoIncidents"] = unconfirmedNote
-		}
+		p.D.(map[string]any)["NoIncidents"] = emptyNote(p.S, v, p.Now)
 
 		if Blind(v) {
-			p.D.(map[string]any)["NoIncidents"] = BlindNote(v)
 			// The box under the heading gives the reason, once.
 			p.D.(map[string]any)["Blind"], p.D.(map[string]any)["Under"] = blindWhy(v), underTitle(v, "its page gives no status")
 		}
