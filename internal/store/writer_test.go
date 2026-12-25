@@ -246,9 +246,9 @@ func TestOfficialEventsAreWrittenWhenAPageChangesItsMind(t *testing.T) {
 	}
 
 	// A page with one entry for the incident, dated anew at each update.
-	again := func(sec int, since time.Time) probe.Result {
+	again := func(sec int, id string, since time.Time) probe.Result {
 		r := page(sec, probe.OfficialPartial, "Elevated errors", since)
-		r.Official.Notices = probe.PackNotices([]probe.Notice{{ID: "one", Title: "Elevated errors", Started: since, Redated: true}})
+		r.Official.Notices = probe.PackNotices([]probe.Notice{{ID: id, Title: "Elevated errors", Started: since, Redated: true}})
 
 		return r
 	}
@@ -259,8 +259,22 @@ func TestOfficialEventsAreWrittenWhenAPageChangesItsMind(t *testing.T) {
 		expect func(m sqlmock.Sqlmock)
 	}{
 		{
+			name: "another entry of the page is another incident",
+			feed: []probe.Result{again(0, "one", started), again(10, "two", started.Add(5*time.Minute))},
+			expect: func(m sqlmock.Sqlmock) {
+				m.ExpectExec("INSERT INTO official_events").WithArgs("acme", probe.OfficialPartial, "Elevated errors", "2026-10-04 11:50:00.000", nil).
+					WillReturnResult(sqlmock.NewResult(1, 1))
+				m.ExpectExec("UPDATE official_events SET resolved .* started <> ").WithArgs("2026-10-04 12:00:00.000", "acme", "2026-10-04 11:50:00.000").
+					WillReturnResult(sqlmock.NewResult(0, 0))
+				m.ExpectExec("INSERT INTO official_events").WithArgs("acme", probe.OfficialPartial, "Elevated errors", "2026-10-04 11:55:00.000", nil).
+					WillReturnResult(sqlmock.NewResult(2, 1))
+				m.ExpectExec("UPDATE official_events SET resolved .* started <> ").WithArgs("2026-10-04 12:00:10.000", "acme", "2026-10-04 11:55:00.000").
+					WillReturnResult(sqlmock.NewResult(0, 1))
+			},
+		},
+		{
 			name: "an entry the page dates anew is the same incident",
-			feed: []probe.Result{again(0, started), again(10, started.Add(5*time.Minute)), again(20, started.Add(8*time.Minute))},
+			feed: []probe.Result{again(0, "one", started), again(10, "one", started.Add(5*time.Minute)), again(20, "one", started.Add(8*time.Minute))},
 			expect: func(m sqlmock.Sqlmock) {
 				m.ExpectExec("INSERT INTO official_events").WithArgs("acme", probe.OfficialPartial, "Elevated errors", "2026-10-04 11:50:00.000", nil).
 					WillReturnResult(sqlmock.NewResult(1, 1))

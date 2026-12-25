@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -389,7 +390,7 @@ func (w *Writer) officialEvents(ctx context.Context, rs []probe.Result) []error 
 		// The next incident may have the title and state of the one before.
 		since := r.Official.IncidentStarted
 		another := !since.IsZero() && !since.Equal(prev.IncidentStarted) &&
-			!(since.After(prev.IncidentStarted) && redated(r.Official))
+			!(since.After(prev.IncidentStarted) && redated(&prev, r.Official))
 
 		switch {
 		case bad && (!wasBad || another || prev.State != r.Official.State || prev.IncidentTitle != r.Official.IncidentTitle):
@@ -431,13 +432,17 @@ func (w *Writer) officialEvents(ctx context.Context, rs []probe.Result) []error 
 	return errs
 }
 
-// redated reports whether the page dates its entry of the named incident anew
-// at each update: a later start is then no other incident.
-func redated(o *probe.OfficialState) bool {
+// redated reports whether the page dates its entry of the named incident anew:
+// the incident now named with a later start is one it already named before.
+func redated(prev, o *probe.OfficialState) bool {
 	for _, n := range probe.UnpackNotices(o.Notices) {
-		if n.Redated && n.Started.Equal(o.IncidentStarted) {
-			return true
+		if !n.Redated || !n.Started.Equal(o.IncidentStarted) {
+			continue
 		}
+
+		// An ID made of the title and the start says nothing of which it is.
+		return probe.MadeKey(n.ID) || slices.ContainsFunc(probe.UnpackNotices(prev.Notices),
+			func(was probe.Notice) bool { return was.ID == n.ID })
 	}
 
 	return false
