@@ -9,8 +9,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Fixed
 
-- The overview counts problems only among the services we could read, and says
-  how many are not read.
+- The overview counts problems only among the services with a status, and says
+  how many have no data.
 - Billing names the payment company as it writes itself.
 - An outage page counts the incidents that are open now.
 - Just after a restart, a page no longer names an incident that is over as the

@@ -1375,7 +1375,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		}
 
 		data["Watched"], data["Troubled"], data["Quiet"], data["QuietDrift"] = len(sent), troubled, len(quiet)-drift, drift
-		// A service whose page we have not read is in no count of problems.
+		// A service with no status is in no count of problems.
 		data["Read"], data["Unread"] = len(sent)-unread, unread
 
 		// The Free plan's limit, as the picker and the overview show it.

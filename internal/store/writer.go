@@ -388,7 +388,8 @@ func (w *Writer) officialEvents(ctx context.Context, rs []probe.Result) []error 
 
 		// The next incident may have the title and state of the one before.
 		since := r.Official.IncidentStarted
-		another := !since.IsZero() && !since.Equal(prev.IncidentStarted)
+		another := !since.IsZero() && !since.Equal(prev.IncidentStarted) &&
+			!(since.After(prev.IncidentStarted) && redated(r.Official))
 
 		switch {
 		case bad && (!wasBad || another || prev.State != r.Official.State || prev.IncidentTitle != r.Official.IncidentTitle):
@@ -428,4 +429,16 @@ func (w *Writer) officialEvents(ctx context.Context, rs []probe.Result) []error 
 	}
 
 	return errs
+}
+
+// redated reports whether the page dates its entry of the named incident anew
+// at each update: a later start is then no other incident.
+func redated(o *probe.OfficialState) bool {
+	for _, n := range probe.UnpackNotices(o.Notices) {
+		if n.Redated && n.Started.Equal(o.IncidentStarted) {
+			return true
+		}
+	}
+
+	return false
 }

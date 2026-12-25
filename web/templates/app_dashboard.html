@@ -55,7 +55,7 @@
 {{template "weekly-offer" .}}
 <div class="stats">
 <div class="pane stat"><span class="k">Services watched</span><span class="v">{{or .Watched 0}} <small>{{if .Limit}}of {{.Limit}}{{else}}no limit{{end}}</small></span>{{if .Limit}}<div class="meter"><i style="width:{{.LimitPct}}%"></i></div>{{end}}</div>
-<div class="pane stat"><span class="k">Having problems now</span><span class="v">{{or .Troubled 0}} <small>of {{or .Read 0}}{{with .Unread}} read, {{.}} not read{{end}}</small></span></div>
+<div class="pane stat"><span class="k">Having problems now</span><span class="v">{{or .Troubled 0}} <small>of {{or .Read 0}}{{with .Unread}}, {{.}} with no data{{end}}</small></span></div>
 <div class="pane stat"><span class="k">Plan</span><span class="v">{{.PlanName}}</span>{{if .Pro}}{{with .Subscription}}{{if eq .Status "past_due"}}<span class="help" id="past-due">The last payment failed. {{$.PlanName}} stays on for now.{{if $.Manage}} <a href="/app/billing">Manage subscription</a> to update the payment method.{{end}}</span>{{else if and (eq .Status "active" "trialing") (ne .Renews "never")}}<span class="help">Paid through {{.Renews}}</span>{{end}}{{end}}{{else}}<a href="/app/billing" class="help">Compare with Pro</a>{{end}}</div>
 </div>
 
