@@ -193,7 +193,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .two > .pane { display: flex; flex-direction: column; }
 .two > .pane > .pane-f { margin-top: auto; }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; } .chips .pill { white-space: normal; }
 .app .pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 5px; font-size: 11.5px; font-weight: 600; background: var(--tint); color: var(--accent-d); white-space: nowrap; }
 

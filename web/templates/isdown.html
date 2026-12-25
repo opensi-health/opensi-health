@@ -3,7 +3,7 @@
 {{if $d.Unseen}}
 <div class="wrap stack page">
 <section class="stack">
-<h1>{{$d.Question}}</h1>
+<h1>{{title $d.Question}}</h1>
 <p class="small">Live Super Intelligence status from OpenSI Health</p>
 <div class="verdict none answer-box"><div class="stack sm">
 <p class="answer">{{$d.Answer}}</p>
@@ -27,7 +27,7 @@
 {{else}}
 <div class="wrap stack page">
 <div class="stack lg">
-<div class="stack sm"><h1>Is {{$d.Name}} down right now?</h1>
+<div class="stack sm"><h1>{{title (printf "Is %s down right now?" $d.Name) $d.Name}}</h1>
 <p class="small">Live Super Intelligence status from OpenSI Health</p></div>
 
 <div id="live" class="stack lg"{{template "live" .}}>

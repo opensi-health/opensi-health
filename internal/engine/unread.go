@@ -146,7 +146,7 @@ func (e *Engine) recordFrom(c *catalog.Catalog, from, after, now time.Time, hist
 			continue
 		}
 
-		least := max(gapLeast, gapMissed*every)
+		least := max(GapLeast, GapMissed*every)
 
 		keep := after
 		if after.After(from) {
@@ -159,7 +159,7 @@ func (e *Engine) recordFrom(c *catalog.Catalog, from, after, now time.Time, hist
 	}
 
 	if read {
-		e.put(AllServices, after, now, gapsIn(all, from, now, gapLeast))
+		e.put(AllServices, after, now, gapsIn(all, from, now, GapLeast))
 	}
 }
 

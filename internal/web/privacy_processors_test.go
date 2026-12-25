@@ -31,6 +31,21 @@ func TestPrivacyNamesHostAndMailAndLegalPagesAreDated(t *testing.T) {
 		}
 	}
 
+	// Everybody else the page names as receiving something is in that list too.
+	named.PostHogKey, named.AhrefsKey, named.GoogleTagID = phKey, ahrefsTestID, "G-MADEUP1"
+	forget(named)
+
+	defer selling(named)()
+
+	_, list, _ := strings.Cut(squeeze(do(t, named.static_("privacy"), in{}).body), "Who else handles it")
+	list, _, _ = strings.Cut(list, "</ul>")
+
+	for _, want := range []string{"ZopCloud", "Resend", "Dodo Payments", "PostHog", "Ahrefs", "Google"} {
+		if !strings.Contains(list, want) {
+			t.Errorf("/privacy leaves %s out of who else handles it", want)
+		}
+	}
+
 	if terms := squeeze(do(t, named.static_("terms"), in{}).body); !strings.Contains(terms, "Last updated "+legalUpdated) {
 		t.Errorf("/terms has no last-updated date")
 	}

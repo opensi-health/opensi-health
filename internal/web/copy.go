@@ -915,6 +915,10 @@ type Facts struct {
 	OpenAfter    int
 	ResolveAfter string // "10 min"
 
+	// Time without a reading.
+	GapLeast    string // "10 min"
+	GapReadings int
+
 	// How often.
 	Burst      string // "60 s", or "" when adaptive bursts are off
 	Quiet      string // "30 min"
@@ -980,6 +984,7 @@ func (w *Web) facts(b *config.Bundle, s *engine.Snapshot) Facts {
 		SpikeMin: engine.SpikeMin, SpikeFactor: strconv.FormatFloat(engine.SpikeFactor, 'f', -1, 64),
 		CrowdBucket: Span(engine.CrowdBucket),
 		OpenAfter:   incident.OpenAfter, ResolveAfter: Span(incident.ResolveAfter),
+		GapLeast: Span(engine.GapLeast), GapReadings: engine.GapMissed,
 		ThrottleAt: percentOf(sched.ThrottleAt),
 		DriftTasks: len(drift.EvalSet), DriftThreshold: strconv.FormatFloat(drift.Threshold, 'f', -1, 64),
 		ReportMax: w.reportLimit.Max(), ReportWindow: Span(w.reportLimit.Window()),

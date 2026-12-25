@@ -7,7 +7,7 @@
 {{template "look-crumbs" .Crumbs}}
 <div class="stack lg">
 <section class="stack">
-<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<h1>{{$d.Heading}}</h1></div>
+<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<h1>{{title $d.Heading $v.Def.Name}}</h1></div>
 {{with $d.Answer}}<p class="answer">{{.}}</p>{{end}}
 <p class="lead">{{$d.Why}}</p>
 </section>

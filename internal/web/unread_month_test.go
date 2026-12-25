@@ -10,6 +10,8 @@ import (
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/probe"
+	"github.com/opensi-health/opensi-health/internal/status"
 )
 
 // unreadShot gives a site's snapshot a record of the time without a reading, the
@@ -133,6 +135,16 @@ func TestADayWeDidNotReadIsNotADayWithoutAnIncident(t *testing.T) {
 		if !strings.Contains(tips, want) {
 			t.Errorf("no %q in:\n%s", want, tips)
 		}
+	}
+
+	// A minor incident the page dates into that day does not make it a day
+	// we read.
+	minor := &incident.Incident{ID: 1, ServiceID: 7, Severity: status.Degraded, StartedAt: day(24).Add(time.Hour), ResolvedAt: day(24).Add(2 * time.Hour),
+		Detail: incident.Detail{Source: incident.SourceOfficial, Impact: probe.ImpactMinor}}
+
+	bars := statusDays(v, []*incident.Incident{minor}, day(23), now)
+	if got := bars[1]; got.Status != status.NoData || got.Tip != "24 Dec: no readings all day · "+engine.MinorTip {
+		t.Errorf("a day without a reading and with a minor incident is %v, %q", got.Status, got.Tip)
 	}
 }
 

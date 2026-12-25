@@ -5,7 +5,7 @@
      and so on. Google sign-in is named when the program gives its cookie. */}}
 {{$signin := .Can "signin"}}{{$paid := or (.Can "plan_pro") (.Can "plan_team")}}{{$keys := .Can "api"}}{{$probes := .Can "private_probes"}}{{$keep := .KeepsKeys}}{{$weekly := .Can "weekly_email"}}
 <div class="wrap text stack">
-<h1>{{tie .D.Heading}}</h1>
+<h1>{{title .D.Heading}}</h1>
 <p class="lead">{{.D.Lead}}</p>
 <p class="small">Last updated {{.D.Updated}}</p>
 <div class="prose">
@@ -33,10 +33,15 @@
 {{if .D.Consent}}<li><strong>Cookie choice:</strong> analytics cookies are set only after you accept them in the cookie notice. If you decline, or make no choice, your visit is counted without a cookie and no recording of page use is made. Your choice is kept in your browser’s storage and is sent to nobody. You can change it with “Cookie choices” at the foot of every page.</li>{{end}}
 {{if .D.GoogleAnalytics}}<li><strong>Google Analytics:</strong> we use Google Analytics to count visits and to see which sites and searches send them. Its library is loaded from Google’s servers and, after you accept, sets cookies in your browser (their names start with <code>_ga</code>) to tell one visitor from another. Google receives the page address, the address you came from, facts about your browser and device, and your IP address.</li>{{end}}
 </ul>
-{{if or .D.HostedBy .D.MailVia}}<h2>Who else handles it</h2>
+{{$google := or .D.GoogleAnalytics (and $signin $v.OAuthCookie)}}
+{{if or .D.HostedBy .D.MailVia .Selling .D.Analytics .D.SiteAnalytics $google}}<h2>Who else handles it</h2>
 <ul>
 {{with .D.HostedBy}}<li><strong>Hosting:</strong> the site, its database and its logs run on {{.}}.</li>{{end}}
 {{with .D.MailVia}}<li><strong>Email:</strong> we send email, such as sign-in links{{if $weekly}}, the weekly email{{end}} and alerts, through {{.}}. It receives the address and the message so that it can deliver them.</li>{{end}}
+{{if .Selling}}<li><strong>Payments:</strong> Dodo Payments, as said under “Purchases”.</li>{{end}}
+{{if .D.Analytics}}<li><strong>Product analytics:</strong> PostHog, as said above.</li>{{end}}
+{{if .D.SiteAnalytics}}<li><strong>Visit statistics:</strong> Ahrefs, as said above.</li>{{end}}
+{{if $google}}<li><strong>Google:</strong> {{if .D.GoogleAnalytics}}visit statistics, as said under “Google Analytics”{{if and $signin $v.OAuthCookie}}, and your sign-in, if you press “Continue with Google”{{end}}{{else}}your sign-in, if you press “Continue with Google”{{end}}.</li>{{end}}
 </ul>{{end}}
 {{if $v.RawDays}}
 <h2>How long we keep it</h2>

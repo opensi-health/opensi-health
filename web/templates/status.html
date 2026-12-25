@@ -6,7 +6,7 @@
 <div id="live" class="stack lg"{{template "live" .}}>
 <section class="stack">
 <div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}
-<div class="stack sm"><h1>{{$v.Def.Name}} status</h1>
+<div class="stack sm"><h1>{{title (printf "%s status" $v.Def.Name) $v.Def.Name}}</h1>
 <p class="small dotted">{{range $i, $u := $d.Under}}<span>{{if $i}}<i>· </i>{{end}}{{$u}}</span> {{end}}{{if not $v.LastCheck.IsZero}}<span><i>· </i>last check {{ago (readAt $v) .Now}}</span>{{end}}{{if $v.Sample}} <span>{{template "look-sample" $v.Sample}}</span>{{end}}</p></div>
 <div class="acts">
 {{/* A link that has to say whose page it is, or what it leaves out, is a

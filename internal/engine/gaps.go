@@ -12,13 +12,13 @@ import (
 // GapSpan is how far back the pages say what happened hour by hour.
 const GapSpan = 24 * time.Hour
 
-// gapLeast is the shortest stretch without a reading that counts as a gap. A
+// GapLeast is the shortest stretch without a reading that counts as a gap. A
 // result reaches the history within two minutes, and one or two readings can
 // fail without the service having gone unwatched.
-const gapLeast = 10 * time.Minute
+const GapLeast = 10 * time.Minute
 
-// gapMissed is how many readings in a row have to be missing.
-const gapMissed = 3
+// GapMissed is how many readings in a row have to be missing.
+const GapMissed = 3
 
 // gaps are the stretches of the last GapSpan in which we have no reading of s,
 // oldest first: this site was down, or the provider's status page could not be
@@ -36,7 +36,7 @@ func (e *Engine) gaps(c *catalog.Catalog, s *catalog.Service, now time.Time) []i
 		return nil
 	}
 
-	return gapsIn(reads, start, now, max(gapLeast, gapMissed*every))
+	return gapsIn(reads, start, now, max(GapLeast, GapMissed*every))
 }
 
 // readings are when we read s between from and now, and how often the most

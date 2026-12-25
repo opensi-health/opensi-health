@@ -11,8 +11,10 @@
 <p class="small">If nothing happens, press Sign in.</p>
 {{else}}
 {{with .Alerts}}<div class="stack sm"><h1>{{.Heading}}</h1>
-<p>An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services: on Slack, Discord, Google Chat or a webhook as it happens, and by email once a day.</p>
-<p>Sign in to turn alerts on.</p></div>
+{{if .Setup}}<p>An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services.</p>
+<p>Sign in to get alerts by email, once a day. Slack, Discord, Google Chat and webhooks need no account: <a href="{{.Setup}}">set them up here</a>.</p></div>
+{{else}}<p>An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services: on Slack, Discord, Google Chat or a webhook as it happens, and by email once a day.</p>
+<p>Sign in to turn alerts on.</p></div>{{end}}
 {{else}}<h1>Sign in</h1>{{end}}
 {{if .Error}}<p class="err notice notice-warn" role="alert">{{.Error}}</p>{{end}}
 {{if not .NoMail}}
@@ -24,7 +26,9 @@
 {{end}}
 {{if .Google}}
 {{if not .NoMail}}<div class="or">or</div>{{end}}
-<a class="btn2 big full" href="/auth/google{{if .Next}}?next={{.Next}}{{end}}">Continue with Google</a>
+{{/* Google's own rules for this button: its G unchanged and on white, 10px
+     before the words, dark words, a grey edge. It is white in both themes. */}}
+<a class="btn2 big full google" href="/auth/google{{if .Next}}?next={{.Next}}{{end}}"><img src="{{asset "google-g.png"}}" width="30" height="30" alt="">Continue with Google</a>
 {{end}}
 <p class="fine">{{if not .NoMail}}No password. The link works once and expires in 15 minutes. {{end}}A first sign-in creates your free account.<br>By signing in you agree to the <a href="/terms">Terms</a> and the <a href="/privacy">Privacy policy</a>.</p>
 {{end}}

@@ -137,7 +137,7 @@ func TestFamilyPages(t *testing.T) {
 		figures             []*regexp.Regexp
 		links               []string // hrefs the page must carry, as prefixes
 	}{
-		{"outages", f.outages, "outages and incident history", nil, []string{"/status/", "/is-", "/incidents"}},
+		{"outages", f.outages, " outages", nil, []string{"/status/", "/is-", "/incidents"}},
 		{"latency", f.latency, "latency and performance", []*regexp.Regexp{msFigure}, []string{"/status/" + s.slug, "/outages/", "/methodology"}},
 		{"uptime", f.uptime, "uptime, ", []*regexp.Regexp{pctFigure}, []string{"/status/" + s.slug, "/reports/"}},
 		{"alternatives", f.alternatives, "alternatives", []*regexp.Regexp{pctFigure}, []string{"/status/", "/compare/"}},
@@ -280,8 +280,8 @@ func TestFamilyPages(t *testing.T) {
 
 		outSlug := strings.TrimPrefix(f.outages, "/outages/")
 
-		hop("/status/"+outSlug, "outage history", `main a[href="`+f.outages+`"]`, "outages and incident history")
-		hop("/is-"+outSlug+"-down", "outage history", `main a[href="`+f.outages+`"]`, "outages and incident history")
+		hop("/status/"+outSlug, "outage history", `main a[href="`+f.outages+`"]`, " outages")
+		hop("/is-"+outSlug+"-down", "outage history", `main a[href="`+f.outages+`"]`, " outages")
 		hop(f.outages, "back to status", `main a.tab[href="/status/`+outSlug+`"]`, "")
 
 		// The status page's own nav lands on its named sections.

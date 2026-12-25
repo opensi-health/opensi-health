@@ -6,7 +6,7 @@
 <div class="wrap stack page">
 <div id="directory" class="stack lg">
 <section class="stack sm">
-<h1>{{tie $d.Heading}}</h1>
+<h1>{{title $d.Heading}}</h1>
 <p class="lead note">{{$d.Lede}} <a href="/methodology">How we measure</a></p>
 {{with $d.Query}}{{if not (or $d.Matches $d.Unmatched)}}<p class="notice notice-warn" role="status"><span>We don’t track “{{.}}”. Check the spelling, pick one from the list below, or <a href="#suggest">tell us which one is missing</a>.</span></p>{{else if $d.Guessed}}<p class="notice notice-warn" role="status"><span>We don’t track anything called “{{.}}”. A name close to it is below.</span></p>{{end}}{{end}}
 </section>

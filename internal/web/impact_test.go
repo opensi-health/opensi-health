@@ -297,7 +297,11 @@ func TestI94APageUnderThreeLinksIsNotOfferedToSearch(t *testing.T) {
 	w, _ := siteFrom(t, fixture{})
 
 	res := affected(t, w, "microsoft-365")
-	mustHave(t, "supplier", res.body, "What is affected when Microsoft 365 goes down?",
+	if got := h1(res.body); got != "What is affected when Microsoft 365 goes down?" {
+		t.Errorf("headed %q", got)
+	}
+
+	mustHave(t, "supplier", res.body,
 		"We can’t read Microsoft 365’s status. We show what the services we track say about it.",
 		"Anthropic", "Microsoft 365 connector", `name="robots" content="noindex"`,
 		`<q class="vendor-quote">because of a Microsoft 365 service incident</q>`)

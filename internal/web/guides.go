@@ -84,6 +84,9 @@ type howto struct {
 	Slug string
 	// Name is the heading, the breadcrumb and the words of the title.
 	Name string
+	// Heading stands for Name on the page itself, where Name is too long to
+	// read as one line.
+	Heading string
 	// Short stands for Name in the title, where Name is too long for one.
 	Short string
 	// Problem is the one line under the heading, and Desc the description
@@ -264,7 +267,7 @@ func (w *Web) guides(p *Page) []howto {
 	// ---- channels ----
 
 	channels := howto{
-		Slug: "channels", Name: "Slack, Discord, Google Chat and webhook alerts", Short: "Slack and webhook alerts",
+		Slug: "channels", Name: "Slack, Discord, Google Chat and webhook alerts", Heading: "Alerts in chat and by webhook", Short: "Slack and webhook alerts",
 		Problem: "Send alerts to where your team already talks, or to your own system.",
 		Later:   "This guide will show how to send alerts to your team’s chat or your own system.",
 		Desc:    "Send Super Intelligence (AI) service alerts to Slack, Discord, Google Chat or a signed webhook, with a payload example.",

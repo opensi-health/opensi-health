@@ -2512,7 +2512,7 @@ func (w *Web) static_(name string) gofr.Handler {
 	// only one of the four that says "AI".
 	titles := map[string][4]string{
 		"methodology": {
-			"Methodology: how we check Super Intelligence services", "Methodology · How OpenSI checks Super Intelligence services",
+			"How we check services", "Methodology · How OpenSI checks Super Intelligence services",
 			"Exactly what we send to each service, how often, what counts as an outage, and what we do not claim.",
 			"Exactly what we send to each Super Intelligence (AI) service, how often, what counts as an outage, and what we do not claim.",
 		},
@@ -2624,7 +2624,7 @@ func (w *Web) static_(name string) gofr.Handler {
 			if name == "docs_api" {
 				d := p.D.(map[string]any)
 				d["Curl"], d["MCPURL"], d["Setups"] = statusCurl(w.BaseURL), w.BaseURL+MCPPath, mcpSetups(w.BaseURL)
-				d["Sample"], d["SampleOf"] = w.statusSample()
+				d["Sample"] = w.statusSample()
 			}
 
 			return name, p, nil

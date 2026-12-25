@@ -3,7 +3,7 @@
 <div class="wrap stack lg">
 <section class="stack">
 {{template "look-crumbs" .Crumbs}}
-<h1>{{$d.A.Def.Name}} vs {{$d.B.Def.Name}}</h1>
+<h1>{{title (printf "%s vs %s" $d.A.Def.Name $d.B.Def.Name) $d.A.Def.Name $d.B.Def.Name}}</h1>
 <p class="lead">Two Super Intelligence services side by side, each with the signals we have for it.{{if $d.BothCalled}} We send both the same small request from the same region.{{end}}{{if $d.Gateway}} One of these is a gateway: compare it with going direct.{{end}} {{template "look-sample" .S.Sample}}</p>
 </section>
 

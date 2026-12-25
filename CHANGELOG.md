@@ -5,6 +5,36 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.27 (2026-12-25)
+
+### Added
+
+- **A monthly report has its incidents as a file.** `/reports/<month>.csv` has
+  one line per incident: times in UTC, whose they are, the provider's own mark
+  and the level we show.
+- A monthly report lists the longest outages of the month.
+
+### Changed
+
+- **The monthly report is easier to read.** The month stands alone as the
+  heading, one line under it says how many services and incidents, and
+  everything about how the figures are made is in one note at the foot. On a
+  phone each service is one short entry.
+- Page titles are shorter and never break inside a date, a number or a name.
+- "Continue with Google" shows Google's logo.
+
+### Fixed
+
+- A service whose status page can't be read at the moment a month's report is
+  made keeps its row and its incidents.
+- The refund page promises no free trial before Pro can be bought.
+- The privacy page names everybody who handles data for us.
+- Signing in for email alerts says that Slack, Discord, Google Chat and
+  webhooks need no account, and the webhook step says that a code comes first.
+- A day we could not read is shown as "No data", also when a minor notice falls
+  in it.
+- The overview counts a service by the status its page shows.
+
 ## v0.1.26 (2026-12-25)
 
 ### Added

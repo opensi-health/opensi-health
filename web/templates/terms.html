@@ -1,7 +1,7 @@
 {{define "content"}}
 {{$paid := or (.Can "plan_pro") (.Can "plan_team")}}
 <div class="wrap text stack">
-<h1>{{tie .D.Heading}}</h1>
+<h1>{{title .D.Heading}}</h1>
 <p class="lead">{{.D.Lead}}</p>
 <p class="small">Last updated {{.D.Updated}}</p>
 <div class="prose">

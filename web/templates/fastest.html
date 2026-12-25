@@ -2,7 +2,7 @@
 {{$d := .D}}
 <div class="wrap stack page">
 <section class="stack sm">
-<h1>{{tie $d.Heading}}</h1>
+<h1>{{title $d.Heading}}</h1>
 <p class="lead">{{if $d.Fastest}}p95 time to first token over the last 15 minutes, from the same tiny streaming request sent to each provider we call.{{else}}There is no ranking right now: it needs a call to a provider’s own API in the last 15 minutes. What we measure is below.{{end}} {{template "look-sample" .S.Sample}}</p>
 </section>
 
