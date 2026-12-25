@@ -158,8 +158,8 @@ func NewAuth(repo AuthRepo, mail Mailer, baseURL, googleID, googleSecret string,
 		repo: repo, mail: mail, baseURL: strings.TrimRight(baseURL, "/"), now: now, log: orNop(log),
 		ipLimit: httpx.NewLimiter(10, MagicLinkTTL), emailLimit: httpx.NewLimiter(3, MagicLinkTTL),
 		codeLimit: httpx.NewLimiter(signinTries, MagicLinkTTL), codeFrom: httpx.NewLimiter(30, MagicLinkTTL),
-		dayLimit: httpx.NewLimiter(mailsADay, 24*time.Hour), pairLimit: httpx.NewLimiter(mailsAPair, 24*time.Hour),
-		networkDay: httpx.NewLimiter(mailsANetwork, 24*time.Hour),
+		dayLimit: httpx.NewLimiter(mailsADay, mailWindow), pairLimit: httpx.NewLimiter(mailsAPair, mailWindow),
+		networkDay: httpx.NewLimiter(mailsANetwork, mailWindow),
 		googleID:   googleID, googleSecret: googleSecret,
 		http:          &http.Client{Timeout: 10 * time.Second},
 		googleAuthURL: googleAuthURL, googleTokenURL: googleTokenURL,
@@ -261,13 +261,13 @@ func (a *Auth) RequestSignIn(ctx context.Context, rawEmail, ip, next string) (ha
 		return "", ErrBadEmail
 	}
 
-	network := httpx.Network(ip)
-	if !a.ipLimit.Allow(network) || !a.emailLimit.Allow(email) {
+	if !a.ipLimit.Allow(httpx.Network(ip)) || !a.emailLimit.Allow(email) {
 		return "", ErrTooMany
 	}
 
 	// In this order: what one of them refuses is not counted by the next.
-	if !a.pairLimit.Allow(network+" "+email) || !a.networkDay.Allow(network) || !a.dayLimit.Allow(email) {
+	site := httpx.Site(ip)
+	if !a.pairLimit.Allow(site+" "+email) || !a.networkDay.Allow(site) || !a.dayLimit.Allow(email) {
 		return "", ErrManyMails
 	}
 

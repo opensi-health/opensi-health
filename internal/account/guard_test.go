@@ -4,8 +4,10 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/opensi-health/opensi-health/internal/httpx"
 )
@@ -149,6 +151,19 @@ func TestSignInMailHasLimits(t *testing.T) {
 		t.Errorf("the same address from another network: %v", err)
 	}
 
+	// One IPv6 customer can have many /64s: over a day they are one network.
+	wide := 0
+
+	for i := range 60 {
+		if err := r.h.Auth.RequestMagicLink(ctx, "w"+idText(uint64(i))+"@example.com", "2001:db8:9:"+strconv.Itoa(i)+"::1"); err == nil {
+			wide++
+		}
+	}
+
+	if wide != mailsANetwork {
+		t.Errorf("one /48 was sent %d emails in a day, want %d", wide, mailsANetwork)
+	}
+
 	r.h.Auth.SetTakeMail(func(context.Context) bool { return false })
 
 	if err := r.h.Auth.RequestMagicLink(ctx, "new@example.com", "192.0.2.77"); statusOf(err) != http.StatusTooManyRequests || !strings.Contains(err.Error(), "today") {
@@ -196,5 +211,61 @@ func TestTheTypedAddressIsKeptWhole(t *testing.T) {
 		if v.Address != "https://a.example.com/x;y=1" {
 			t.Errorf("watched: %s", v.Address)
 		}
+	}
+}
+
+// The confirm emails of the weekly email have limits as well: a network and an
+// address get a few a day, and each that goes out is one of the site's.
+func TestConfirmMailHasLimits(t *testing.T) {
+	repo, mail, clk := newFakeRepo(), &fakeMailer{}, newClock()
+	ctx := context.Background()
+	n := NewNewsletter(repo, mail, "https://health.example", "s3cret", clk.now)
+	taken, room := 0, true
+	n.Budget = func(context.Context) (func(), bool) {
+		if room {
+			taken++
+		}
+
+		return func() { taken-- }, room
+	}
+
+	count := func(times int, email, ip func(i int) string) int {
+		sent := 0
+
+		for i := range times {
+			if n.Subscribe(ctx, email(i), ip(i)) == nil {
+				sent++
+			}
+
+			clk.add(20 * time.Minute)
+		}
+
+		return sent
+	}
+
+	one := count(60, func(i int) string { return "n" + strconv.Itoa(i) + "@example.com" }, func(i int) string { return "2001:db8:4:" + strconv.Itoa(i) + "::1" })
+	same := count(60, func(int) string { return "same@example.com" }, func(i int) string { return "198.51.100." + strconv.Itoa(i+1) })
+
+	if one != 10 || same != 3 || taken != one+same {
+		t.Errorf("in 20 hours: %d to one network, %d to one address, %d of the site's emails", one, same, taken)
+	}
+
+	room = false
+
+	if err := n.Subscribe(ctx, "late@example.com", "192.0.2.9"); statusOf(err) != http.StatusTooManyRequests || !strings.Contains(err.Error(), "00:00 UTC") {
+		t.Errorf("with the day's mail used up: %v", err)
+	}
+
+	// Somebody who is on the list already gets no mail and uses none up.
+	room, taken = true, 0
+
+	if ok, err := n.Confirm(ctx, n.token("same@example.com")); err != nil || !ok {
+		t.Fatalf("confirm: %v %v", ok, err)
+	}
+
+	clk.add(24 * time.Hour)
+
+	if err := n.Subscribe(ctx, "same@example.com", "192.0.2.10"); err != nil || taken != 0 {
+		t.Errorf("an address on the list: %v, %d emails", err, taken)
 	}
 }

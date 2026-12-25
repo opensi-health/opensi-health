@@ -636,6 +636,22 @@ func Network(ip string) string {
 	return p.String()
 }
 
+// Site is what a visitor is counted by over a day: the address, or for IPv6
+// the /48 that one customer can have to itself.
+func Site(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || a.Unmap().Is4() {
+		return ip
+	}
+
+	p, err := a.WithZone("").Prefix(48)
+	if err != nil {
+		return ip
+	}
+
+	return p.String()
+}
+
 // AllowFrom is Allow for a visitor's address, with room for many people
 // behind a range that is known to be shared.
 func (l *Limiter) AllowFrom(ip string) bool {

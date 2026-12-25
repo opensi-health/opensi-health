@@ -73,7 +73,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - Reading the status pages takes less processor time and memory.
 - "Suggest a service" writes to the same list as reports. Earlier suggestions
   are copied there.
-- Sign-in emails have a daily limit for each address and each network. A
+- Sign-in emails and the weekly email's confirm emails have a daily limit for
+  each address and each network. A
   sign-in link opened in another browser than the one that asked shows a
   "Sign in" button first.
 - The privacy page says what a written report holds. An address counted for a

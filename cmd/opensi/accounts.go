@@ -287,6 +287,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	// Mail that is only written to the log uses up none of the day's.
 	if _, logs := a.h.Mailer.(account.LogMailer); !logs {
 		a.h.Auth.SetTakeMail(a.disp.TakeSignIn)
+		a.h.Newsletter.Budget = a.disp.TakeWeekly
 	}
 
 	a.h.SetStatusAlertAdded(a.alertAdded)
