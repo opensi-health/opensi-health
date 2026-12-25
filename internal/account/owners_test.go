@@ -698,7 +698,7 @@ func (r *ownerRig) sendMail() int {
 func TestI162OwnersGetOnlyTheEmailsTheyAskedFor(t *testing.T) {
 	r := newOwnerRig(t)
 	ada, _ := r.signIn("ada@example.com")
-	root, _ := r.signIn("root@example.com")
+	r.signIn("root@example.com")
 	r.mail.sent = nil
 
 	r.prove(ada)
@@ -749,7 +749,7 @@ func TestI162OwnersGetOnlyTheEmailsTheyAskedFor(t *testing.T) {
 	}
 
 	ada, _ = r.signIn("ada@example.com")
-	root, _ = r.signIn("root@example.com")
+	root, _ := r.signIn("root@example.com")
 	r.mail.sent = nil
 
 	if _, err := r.send(ada, "correct", fix("name", "Acme AI", "https://acme.com/about")); err != nil {
