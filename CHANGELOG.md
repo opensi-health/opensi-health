@@ -20,6 +20,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
   and the level we show, and whether it was already open, long-running or opened
   again.
 - A monthly report lists the longest outages of the month.
+- **Every service shows its own logo.** For those who run their own instance:
+  `LOGOS_OFF` takes logos down without a new build. The logos belong to their
+  owners; see `docs/LOGOS.md`.
 
 ### Changed
 
@@ -29,6 +32,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
   phone each service is one short entry.
 - Page titles are shorter and never break inside a date, a number or a name.
 - "Continue with Google" shows Google's logo.
+- Reading the status pages takes less processor time and memory.
 
 ### Fixed
 
