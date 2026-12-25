@@ -3,6 +3,7 @@ package probe
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"net"
@@ -22,18 +23,33 @@ type Client struct {
 
 	mu    sync.Mutex
 	gates map[string]chan struct{}
+	fresh time.Time // when all connections were last closed
 }
+
+// reconnect is how often every connection is opened anew, so that a page that
+// has moved to another address is found there.
+const reconnect = time.Hour
 
 // NewClient builds the shared client. rt may be nil for the default transport.
 func NewClient(rt http.RoundTripper) *Client {
 	if rt == nil {
 		rt = &http.Transport{
-			Proxy:                 http.ProxyFromEnvironment,
-			DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
-			ForceAttemptHTTP2:     true,
-			MaxIdleConns:          200,
-			MaxIdleConnsPerHost:   PerHost,
-			IdleConnTimeout:       90 * time.Second,
+			Proxy:               http.ProxyFromEnvironment,
+			DialContext:         (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+			ForceAttemptHTTP2:   true,
+			MaxIdleConns:        400,
+			MaxIdleConnsPerHost: PerHost,
+			// Longer than the two minutes between two reads of a status page,
+			// or each read would begin with a handshake, which costs more than
+			// all else it does. Shorter than the five between two model calls,
+			// whose first token is timed with the connection, as before.
+			IdleConnTimeout: 3 * time.Minute,
+			// A connection that died without a word is found out between two
+			// reads, and not used for the next one.
+			HTTP2: &http.HTTP2Config{SendPingTimeout: time.Minute, PingTimeout: 15 * time.Second},
+			// And where a site has closed the connection, the next one is
+			// resumed instead of proved from the start.
+			TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12, ClientSessionCache: tls.NewLRUClientSessionCache(400)},
 			TLSHandshakeTimeout:   10 * time.Second,
 			ResponseHeaderTimeout: ProbeTimeout,
 		}
@@ -43,6 +59,22 @@ func NewClient(rt http.RoundTripper) *Client {
 		// No client-level timeout: the context carries the 30 s budget.
 		http:  &http.Client{Transport: rt, CheckRedirect: sameHost},
 		gates: map[string]chan struct{}{},
+		fresh: time.Now(),
+	}
+}
+
+// renew closes the idle connections once an hour.
+func (c *Client) renew(now time.Time) {
+	c.mu.Lock()
+	due := now.Sub(c.fresh) >= reconnect
+
+	if due {
+		c.fresh = now
+	}
+	c.mu.Unlock()
+
+	if due {
+		c.http.CloseIdleConnections()
 	}
 }
 
@@ -77,6 +109,8 @@ func (c *Client) gate(host string) chan struct{} {
 // Do sends the request, holding one of the host's PerHost slots until release
 // is called. release must always be called, after the body has been read.
 func (c *Client) Do(req *http.Request) (resp *http.Response, release func(), err error) {
+	c.renew(time.Now())
+
 	g := c.gate(req.URL.Host)
 
 	select {

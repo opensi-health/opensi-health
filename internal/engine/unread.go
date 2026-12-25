@@ -97,7 +97,12 @@ func (e *Engine) LoadUnread(u Unread, minutes []Reading, from, now time.Time) {
 		by[r.Monitor] = append(by[r.Monitor], r.Bucket)
 	}
 
-	e.recordFrom(c, from, from, now, func(m *catalog.Monitor) []Bucket { return by[m.ID] })
+	e.recordFrom(c, from, from, now, func(m *catalog.Monitor, f func(Bucket)) {
+		for _, b := range by[m.ID] {
+			f(b)
+		}
+	})
+	e.reads, e.all = nil, nil // what was read at boot can be weeks
 }
 
 // recordGaps writes the gaps of the last day into the record, once a minute.
@@ -120,8 +125,8 @@ func (e *Engine) recordGaps(c *catalog.Catalog, now time.Time) {
 		after = from
 	}
 
-	e.recordFrom(c, from, after, now, func(m *catalog.Monitor) []Bucket {
-		return e.o.History.Span(m.ID, Grain1m, from, now)
+	e.recordFrom(c, from, after, now, func(m *catalog.Monitor, f func(Bucket)) {
+		e.o.History.eachMinute(m.ID, from, now, f)
 	})
 }
 
@@ -130,9 +135,9 @@ func (e *Engine) recordGaps(c *catalog.Catalog, now time.Time) {
 // a gap is cut off by the edge of the window: it is at least as long as the
 // shortest gap of the service, so that a gap that reaches past it is seen
 // whole enough to count. e.mu held.
-func (e *Engine) recordFrom(c *catalog.Catalog, from, after, now time.Time, history func(*catalog.Monitor) []Bucket) {
+func (e *Engine) recordFrom(c *catalog.Catalog, from, after, now time.Time, history func(*catalog.Monitor, func(Bucket))) {
 	var (
-		all  []time.Time
+		all  = e.all[:0]
 		read bool // whether any check runs here
 	)
 
@@ -157,6 +162,8 @@ func (e *Engine) recordFrom(c *catalog.Catalog, from, after, now time.Time, hist
 		// stays.
 		e.put(s.ID, later(keep, start), now, gapsIn(reads, start, now, least))
 	}
+
+	e.all = all
 
 	if read {
 		e.put(AllServices, after, now, gapsIn(all, from, now, GapLeast))

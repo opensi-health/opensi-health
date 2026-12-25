@@ -100,3 +100,25 @@ func TestTheTimeBeforeTheFirstReadingIsNoGap(t *testing.T) {
 		t.Errorf("a service whose page we never read, and that we call, has the gaps %v", got)
 	}
 }
+
+// A snapshot is built every ten seconds, and the gaps of each service are
+// worked out from its last day. That day is read where it is: copying it was
+// half of all the memory the site asked for.
+func TestASnapshotDoesNotCopyADay(t *testing.T) {
+	f := newSince(t)
+	f.now = sinceStart.Add(48 * time.Hour)
+
+	f.load("cloud", catalog.ModeOfficial, Grain1h, Bucket{At: sinceStart, N: 30, OK: 30})
+
+	for at := f.now.Add(-24 * time.Hour); at.Before(f.now); at = at.Add(2 * time.Minute) {
+		good(f, at)
+	}
+
+	c := f.eng.o.Config.Get().Catalog
+	s := c.Service("cloud")
+	f.eng.Build(f.now)
+
+	if n := testing.AllocsPerRun(20, func() { f.eng.gaps(c, s, f.now) }); n > 5 {
+		t.Errorf("the gaps of one service take %v allocations", n)
+	}
+}

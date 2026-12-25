@@ -155,13 +155,17 @@ func wavg(a, na, b, nb uint32) uint32 {
 func (s *series) span(from, to time.Time) []Bucket {
 	var out []Bucket
 
-	for t := from.UTC().Truncate(s.grain); t.Before(to); t = t.Add(s.grain) {
-		if b, ok := s.get(t); ok && b.N > 0 {
-			out = append(out, b)
-		}
-	}
+	s.each(from, to, func(b Bucket) { out = append(out, b) })
 
 	return out
+}
+
+func (s *series) each(from, to time.Time, f func(Bucket)) {
+	for t := from.UTC().Truncate(s.grain); t.Before(to); t = t.Add(s.grain) {
+		if b, ok := s.get(t); ok && b.N > 0 {
+			f(b)
+		}
+	}
 }
 
 type monitorHistory struct {
@@ -247,6 +251,19 @@ func (h *History) Span(monitor uint32, grain string, from, to time.Time) []Bucke
 	}
 
 	return mh.day.span(from, to)
+}
+
+// eachMinute gives f one monitor's minutes in [from, to), one after the
+// other. The gaps in what we read are worked out from a day of them, for every
+// service with every snapshot, so they are not copied for it. f must not use
+// the history.
+func (h *History) eachMinute(monitor uint32, from, to time.Time, f func(Bucket)) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	if mh := h.m[monitor]; mh != nil {
+		mh.minute.each(from, to, f)
+	}
 }
 
 // Sum adds up the buckets of several monitors, grain by grain, so that a

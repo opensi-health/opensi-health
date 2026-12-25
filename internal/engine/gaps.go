@@ -28,8 +28,8 @@ const GapMissed = 3
 func (e *Engine) gaps(c *catalog.Catalog, s *catalog.Service, now time.Time) []incident.Period {
 	from := now.Add(-GapSpan)
 
-	reads, every := e.readings(c, s, from, now, func(m *catalog.Monitor) []Bucket {
-		return e.o.History.Span(m.ID, Grain1m, from, now)
+	reads, every := e.readings(c, s, from, now, func(m *catalog.Monitor, f func(Bucket)) {
+		e.o.History.eachMinute(m.ID, from, now, f)
 	})
 	start := e.watchedFrom(c, s, from, reads)
 	if every == 0 || start.IsZero() {
@@ -41,18 +41,21 @@ func (e *Engine) gaps(c *catalog.Catalog, s *catalog.Service, now time.Time) []i
 
 // readings are when we read s between from and now, and how often the most
 // frequent of its checks that run here reads it; every is zero when none does.
-// history gives the minute rollups of a monitor. e.mu held.
+// history gives the minute rollups of a monitor. What it returns is good until
+// it is called again. e.mu held.
 func (e *Engine) readings(c *catalog.Catalog, s *catalog.Service, from, now time.Time,
-	history func(*catalog.Monitor) []Bucket,
+	history func(*catalog.Monitor, func(Bucket)),
 ) (reads []time.Time, every time.Duration) {
+	reads = e.reads[:0]
+
 	for _, m := range readers(c, s) {
 		n := len(reads)
 
-		for _, b := range history(m) {
+		history(m, func(b Bucket) {
 			if !b.At.Before(from) && b.At.Before(now) && bucketReads(m, b) {
 				reads = append(reads, b.At)
 			}
-		}
+		})
 
 		// What is not yet in the history.
 		for _, r := range e.rings[m.ID] {
@@ -74,6 +77,8 @@ func (e *Engine) readings(c *catalog.Catalog, s *catalog.Service, from, now time
 			every = d
 		}
 	}
+
+	e.reads = reads
 
 	return reads, every
 }
