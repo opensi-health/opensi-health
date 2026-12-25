@@ -68,7 +68,7 @@ func TestRelabelGivesAStoredMinorIncidentItsWord(t *testing.T) {
 
 	got := stored.Summary + " " + story(stored)
 	if strings.Contains(got, "We show it as") || strings.Count(got, "The provider marks it minor; we show it as degraded.") != 2 ||
-		!strings.Contains(got, "We now show it as Partial outage.") {
+		!strings.Contains(got, "We now show it as a partial outage.") {
 		t.Errorf("texts = %q", got)
 	}
 
@@ -76,8 +76,33 @@ func TestRelabelGivesAStoredMinorIncidentItsWord(t *testing.T) {
 		t.Error("a second time changes again")
 	}
 
-	if Relabel(&plain) {
-		t.Errorf("an incident that is not minor was rewritten: %q", story(plain))
+	// Any other gets the spelling and no mark.
+	if !Relabel(&plain) || Relabel(&plain) {
+		t.Error("one that is not minor is not put right once")
+	}
+
+	if got := plain.Summary + " " + story(plain); strings.Contains(got, "marks it minor") || strings.Contains(got, "Degraded") ||
+		!strings.Contains(got, "We now show it as a partial outage.") {
+		t.Errorf("one that is not minor says %q", got)
+	}
+}
+
+// An incident says its level one way, whenever its text was written.
+func TestRelabelSpellsALevelAsWeDoNow(t *testing.T) {
+	for old, want := range map[string]string{
+		"We show it as Degraded.":                                  "We show it as degraded.",
+		"We showed it as major outage.":                            "We showed it as a major outage.",
+		"We show it as degraded now, major outage at its worst.":   "We show it as degraded now, a major outage at its worst.",
+		"The provider marks it minor; we show it as Major outage.": "The provider marks it minor; we show it as a major outage.",
+		"It does not count against AWS's status.":                  "It does not count against AWS’s status.",
+		"The provider's update puts the impact from 1:00 to 2:00.": "The provider’s update puts the impact from 1:00 to 2:00.",
+		"“AWS's status.” is theirs.":                               "“AWS's status.” is theirs.",
+		"We show it as a partial outage.":                          "We show it as a partial outage.",
+	} {
+		inc := Incident{Summary: old}
+		if got := Relabel(&inc); got != (old != want) || inc.Summary != want {
+			t.Errorf("%q becomes %q, want %q", old, inc.Summary, want)
+		}
 	}
 }
 
@@ -92,7 +117,7 @@ func TestI104AnEasedIncidentSaysWhatItIsNowAndAtItsWorst(t *testing.T) {
 	inc := only(t, m.Observe(o, at(2)), Updated)[0]
 
 	if inc.SeverityWord() != "Partial outage" ||
-		!strings.Contains(inc.Summary, "We show it as degraded now, partial outage at its worst.") {
+		!strings.Contains(inc.Summary, "We show it as degraded now, a partial outage at its worst.") {
 		t.Errorf("listed as %q, summary %q", inc.SeverityWord(), inc.Summary)
 	}
 }

@@ -26,10 +26,10 @@ func TestARecoveringIncidentIsNowhereOngoing(t *testing.T) {
 	since := "no problem since " + quiet.UTC().Format("15:04 UTC")
 
 	for name, c := range map[string]struct{ body, want string }{
-		"status":    {do(t, w.status, slug).body, "<strong>Incident just ending:</strong> The official Notion status page reported a problem. We showed it as partial outage."},
+		"status":    {do(t, w.status, slug).body, "<strong>Incident just ending:</strong> The official Notion status page reported a problem. We showed it as a partial outage."},
 		"is-down":   {do(t, w.isDown, slug).body, "<strong>Incident just ending</strong> that began " + from.UTC().Format("2 Jan, 15:04 UTC") + ": " + since + "."},
 		"outages":   {do(t, w.outages, slug).body, "It began on " + from.UTC().Format("2 Jan 2006") + " and seems to be over: " + since + "."},
-		"last tile": {do(t, w.outages, slug).body, "<dd>Just ending</dd>"},
+		"last tile": {do(t, w.outages, slug).body, "<dd>Ending now</dd>"},
 	} {
 		body := html.UnescapeString(c.body)
 		mustHave(t, name, body, c.want)

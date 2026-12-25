@@ -303,7 +303,7 @@ func TestOutagesPageOfAnOfficialOnlyProvider(t *testing.T) {
 
 	// With incidents, the span is the days we watched and not a fixed 90.
 	text = strings.Join(strings.Fields(visible(page(t, w, "/outages/openai"))), " ")
-	if want := fmt.Sprintf("Recorded in the last %d days 3 incidents", n); !strings.Contains(text, want) {
+	if want := fmt.Sprintf("Recorded in the %d days we have watched it 3 incidents", n); !strings.Contains(text, want) {
 		t.Errorf("/outages/openai does not say %q: %.300s", want, text)
 	}
 

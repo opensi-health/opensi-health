@@ -13,7 +13,7 @@
 <section class="card pad stack">
 <h2>Is {{theName $d.Short}} failing right now?</h2>
 <p><strong>{{$d.Answer}}.</strong> {{$d.Detail}}</p>
-{{if $v.HasUptime}}<p class="small">Share of our {{if reachOnly $v}}checks{{else}}own calls{{end}} that failed in the last 24 hours: <span class="num">{{pct $v.Errors24h}}</span></p>{{end}}
+{{if $d.Share}}<p class="small">Share of our {{if reachOnly $v}}checks{{else}}own calls{{end}} that failed in the last 24 hours: <span class="num">{{pct $v.Errors24h}}</span></p>{{end}}
 <div class="ways">
 <a href="/status/{{$v.Def.Slug}}">Full {{$v.Def.Name}} status and history →</a>
 <a href="/is-{{$v.Def.Slug}}-down">Is {{theName $d.Short}} down right now? →</a>
@@ -30,9 +30,9 @@
 {{end}}</div>
 <div class="card scroll-x">
 <table class="table fold">
-<thead><tr><th scope="col">Code</th><th scope="col">What it means</th><th scope="col">What to do</th>{{if not $d.Own}}<th scope="col">Whose side</th>{{end}}</tr></thead>
+<thead><tr><th scope="col">Code</th><th scope="col">What it means</th>{{if not $d.DoUnder}}<th scope="col">What to do</th>{{end}}{{if not $d.Own}}<th scope="col">Whose side</th>{{end}}</tr></thead>
 <tbody>
-{{range $d.Codes}}<tr><td class="num code-c">{{.Code}} <span class="small">{{range $i, $part := .NameParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span></td><td class="wide"{{if .Means}} data-l="What it means"{{end}}>{{.Means}}</td><td class="wide"{{if .Do}} data-l="What to do"{{end}}>{{.Do}}</td>{{if not $d.Own}}<td data-l="Whose side">{{if .Theirs}}Theirs{{else}}Yours{{end}}</td>{{end}}</tr>
+{{range $d.Codes}}<tr><td class="num code-c">{{.Code}} <span class="small">{{range $i, $part := .NameParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span></td><td class="wide" data-l="What it means">{{or .Means "The page gives no meaning for this one."}}{{if and $d.DoUnder .Do}}<span class="row-note">What to do: {{.Do}}</span>{{end}}</td>{{if not $d.DoUnder}}{{if .Do}}<td class="wide" data-l="What to do">{{.Do}}</td>{{else}}<td class="wide"></td>{{end}}{{end}}{{if not $d.Own}}<td data-l="Whose side">{{if .Theirs}}Theirs{{else}}Yours{{end}}</td>{{end}}</tr>
 {{end}}
 </tbody>
 </table>

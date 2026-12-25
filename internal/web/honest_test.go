@@ -65,10 +65,15 @@ func TestI17AReachabilityCheckIsNeverUptimeOrMeasuredByUs(t *testing.T) {
 		}
 	}
 
+	// The share that answered is said once, and not the rest of it again.
+	codes := squeeze(untied(page(t, w, "/errors/anthropic")))
+	mustHave(t, "/errors/anthropic", codes, "answered 100.00% of our checks in the last 24 hours")
+	mustLack(t, "/errors/anthropic", codes, "that failed in the last 24 hours")
+
 	// A month of its checks has a page, and the page calls it what it is.
 	up := squeeze(untied(page(t, w, "/uptime/anthropic/2026-09")))
-	mustHave(t, "/uptime/anthropic/2026-09", up, "Anthropic API endpoint checks, September 2026", "the Anthropic API server answered 100.00% of our checks", reachNote, "API endpoint answered · September 2026")
-	mustLack(t, "/uptime/anthropic/2026-09", up, "Uptime ·", "uptime,", "Monthly uptime report")
+	mustHave(t, "/uptime/anthropic/2026-09", up, "Anthropic API endpoint checks, September 2026", "the Anthropic API server answered 100.00% of our checks", reachNote, "API endpoint answered")
+	mustLack(t, "/uptime/anthropic/2026-09", up, ">Uptime<", "uptime,", "Monthly uptime report")
 }
 
 // I18: no page that says what this instance does claims a model call that
@@ -116,7 +121,7 @@ func TestI18NoPageClaimsModelCallsWhenNoneRun(t *testing.T) {
 
 	// The home page counts the status pages read, and names no call.
 	front := squeeze(untied(page(t, w, "/")))
-	mustHave(t, "/", front, Num(readNow(s))+" services, read from their own status pages.")
+	mustHave(t, "/", front, Num(readNow(s))+" services, read from official status pages.")
 	mustLack(t, "/", front, append(never, "call the models", "call models")...)
 
 	for path, body := range bodies {

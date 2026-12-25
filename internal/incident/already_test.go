@@ -214,7 +214,7 @@ func TestAnOpenIncidentMovesToTheLongLane(t *testing.T) {
 		t.Errorf("last line = %q", last)
 	}
 
-	if Title(&moved) != "Acme long-running regional event" || !strings.Contains(moved.Summary, "does not count against Acme's status") {
+	if Title(&moved) != "Acme long-running regional event" || !strings.Contains(moved.Summary, "does not count against Acme’s status") {
 		t.Errorf("title %q summary %q", Title(&moved), moved.Summary)
 	}
 

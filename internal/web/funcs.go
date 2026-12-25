@@ -138,8 +138,19 @@ type Chart struct {
 	Dots string
 }
 
+// ttftEnds are the two ends of a TTFT chart, as its axis names them: the first
+// point and now.
+func ttftEnds(pts []engine.Pt, now time.Time) (t0, t1 time.Time) {
+	t0, t1 = pts[0].At, pts[len(pts)-1].At
+	if now.After(t1) {
+		t1 = now
+	}
+
+	return t0, t1
+}
+
 // TTFTChart lays out a p50/p95 chart in an 800x220 box.
-func TTFTChart(pts []engine.Pt) Chart {
+func TTFTChart(pts []engine.Pt, now time.Time) Chart {
 	if len(pts) < 2 {
 		return Chart{}
 	}
@@ -154,7 +165,7 @@ func TTFTChart(pts []engine.Pt) Chart {
 
 	var p50, p95, dots strings.Builder
 
-	t0, t1 := pts[0].At, pts[len(pts)-1].At
+	t0, t1 := ttftEnds(pts, now)
 	span := t1.Sub(t0).Seconds()
 
 	for _, p := range pts {
@@ -343,7 +354,7 @@ func IncidentMeta(inc *incident.Incident, now time.Time) string {
 		parts = append(parts, state)
 
 		if fromVendor(inc) {
-			parts = append(parts, incident.Human(inc.ShownDuration(now))+" "+sinceVendor)
+			parts = append(parts, incident.Human(inc.ShownDuration(now))+" "+vendorStart(inc))
 		}
 	case inc.Recovering():
 		parts = append(parts, "recovering", incident.Human(inc.ShownDuration(now)))
@@ -368,6 +379,16 @@ func Summary(inc *incident.Incident, now time.Time) string {
 	}
 
 	return inc.Summary
+}
+
+// undated is Summary on the incident's own page, whose small line gives the
+// start (startedLine).
+func undated(inc *incident.Incident, now time.Time) string {
+	if inc.FromOfficial() {
+		return incident.SummariseUndated(inc, now)
+	}
+
+	return Summary(inc, now)
 }
 
 // LeadNote says where an incident comes from and which signal was first. A
@@ -448,7 +469,6 @@ func funcs() template.FuncMap {
 		"figureDays":   FigureDays,
 		"figureStrip":  FigureStrip,
 		"tipSide":      TipSide,
-		"ttftHover":    TTFTHover,
 		"driftHover":   DriftHover,
 		"successHover": SuccessHover,
 		"chart":        TTFTChart,
@@ -520,9 +540,9 @@ func funcs() template.FuncMap {
 		"badgeLabel": badgeLabel,
 		"openLine":   openLine,
 		"theName":    theName,
-		"openedText": openedText,
-		"mutePage":   unmonitored,
-		"notPosted":  notPosted,
+		"openedText": openedText, "undated": undated, "vendorStart": vendorStart,
+		"mutePage":  unmonitored,
+		"notPosted": notPosted,
 		"toneOf": func(t string) string {
 			return map[string]string{"bad": "bg-partial", "ok": "bg-ok", "official": "bg-official", "info": "bg-accent-soft"}[t]
 		},

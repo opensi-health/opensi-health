@@ -7,8 +7,8 @@
 <section class="stack">
 <div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div class="stack sm"><h1>{{$d.Name}}</h1>
 <div class="line">{{template "st-pill" $m.Status}}</div></div>
-<div class="acts"><a href="/status/{{$v.Def.Slug}}" class="btn2">All {{$v.Def.Name}} models</a></div></div>
-<p class="fine">Super Intelligence model · {{$v.Def.Name}} · {{lower $m.Tier}} tier · called {{every $m.Every}}{{if $d.Retried}}, and again after {{$d.Retries}} when a call fails{{end}}{{if not $m.Window.Latest.IsZero}} · last call {{ago $m.Window.Latest .Now}}{{end}} {{template "look-sample" $m.Sample}}</p>
+{{if gt (len $v.Models) 1}}<div class="acts"><a href="/status/{{$v.Def.Slug}}" class="btn2">All {{$v.Def.Name}} models</a></div>{{end}}</div>
+<p class="fine dotted"><span>Super Intelligence model</span> <span><i>· </i>{{$v.Def.Name}}</span> <span><i>· </i>{{lower $m.Tier}} tier</span> <span><i>· </i>called {{every $m.Every}}{{if $d.Retried}}, and again after {{$d.Retries}} when a call fails{{end}}</span>{{if not $m.Window.Latest.IsZero}} <span><i>· </i>last call {{ago $m.Window.Latest .Now}}</span>{{end}}{{if $m.Sample}} <span>{{template "look-sample" $m.Sample}}</span>{{end}}</p>
 </section>
 
 {{with fewModelNote $m}}<p class="small">{{.}}.</p>{{end}}
@@ -50,14 +50,6 @@
 {{if .T95}}<div><dt>Total response time · p95</dt><dd>{{ms .T95}}</dd></div>{{end}}
 </dl>
 <p class="fine">Time to first token is the wait for the first word of a short streamed answer; total response time is until that answer is complete. We do not measure tokens per second.{{if $l.Latency}} <a href="{{$l.Latency}}">All {{$v.Def.Name}} models, side by side →</a>{{end}}</p>
-</section>
-{{end}}
-
-{{with $d.SpeedShort}}
-<section id="speed" class="stack sm">
-<h2>Speed and latency</h2>
-{{if $d.Rarely}}<p class="fine" id="speed-calls">We call {{$d.Name}} {{every $m.Every}}, so we show no speed figure: that needs at least {{$d.SpeedMin}} answered calls in 24 hours.</p>
-{{else}}<p class="fine" id="speed-calls">Not enough data yet. Speed figures need at least {{$d.SpeedMin}} answered calls in the last 24 hours. We have {{if eq .Good 0}}none{{else if eq .Good 1}}one{{else}}{{.Good}}{{end}} for {{$d.Name}}.</p>{{end}}
 </section>
 {{end}}
 

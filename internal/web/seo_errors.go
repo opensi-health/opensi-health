@@ -173,12 +173,28 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		}
 
 		p.D = map[string]any{
-			"V": &shown, "Own": named, "From": own, "Name": name, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "FAQ": faq,
+			"V": &shown, "Own": named, "From": own, "Name": name, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "DoUnder": doUnder(codes), "FAQ": faq,
+			// Not where the sentence above it has given the share that answered.
+			"Share": v.HasUptime && !strings.Contains(detail, "in the last 24 hours"),
 			"Links": w.familyLinks(p.S, v, p.Now), "App": v.Def.Category.App() && !platform(v), "Platform": platform(v), "Unseen": unseen != nil,
 		}
 
 		return "errors", p, nil
 	})
+}
+
+// doUnder reports whether the suggestions go under the meanings: with one for
+// fewer than half of the rows, a column of their own is mostly empty.
+func doUnder(codes []ErrorCode) bool {
+	n := 0
+
+	for _, c := range codes {
+		if c.Do != "" {
+			n++
+		}
+	}
+
+	return 2*n < len(codes)
 }
 
 // whose answers "is it them or me". The standard codes say which side each

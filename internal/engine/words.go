@@ -33,7 +33,7 @@ func (v *Service) PageReport() string {
 		}
 	}
 
-	return v.Def.OfficialOwner() + "’s status page reports " + what + ". We show it as " + v.Official.Label() + "."
+	return v.Def.OfficialOwner() + "’s status page reports " + what + ". We show it as " + v.Official.Shown() + "."
 }
 
 // OfficialDetail is what the API and the MCP server give as the official

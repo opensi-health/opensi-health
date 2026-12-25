@@ -214,22 +214,22 @@ func (i *Incident) SeverityWord() string {
 // summary and timeline on the page, the line of one already open and the
 // alerts all say it from here:
 //
-//	We show it as major outage.
-//	We show it as degraded now, major outage at its worst.
+//	We show it as a major outage.
+//	We show it as degraded now, a major outage at its worst.
 //	The provider marks it minor; we show it as degraded.
 //
 // Of one that is over, or had no problem at its last reading, it says "showed".
 //
 // Lists and badges give SeverityWord, the worst level or the provider's mark.
 func (i *Incident) ShownLine() string {
-	level := strings.ToLower(i.Severity.Label())
+	level := i.Severity.Shown()
 	if i.Open() && i.Current.Bad() && i.Current != i.Severity {
-		level = strings.ToLower(i.Current.Label()) + " now, " + level + " at its worst"
+		level = i.Current.Shown() + " now, " + level + " at its worst"
 	}
 
 	show := "show"
 	if i.quiet() {
-		show, level = "showed", strings.ToLower(i.Severity.Label())
+		show, level = "showed", i.Severity.Shown()
 	}
 
 	if i.Minor() {
@@ -254,7 +254,76 @@ func (i *Incident) quiet() bool { return !i.Open() || i.Recovering() }
 
 // statusAsShown matches a sentence of a stored text that says what an
 // incident is shown as, without the provider's mark.
-var statusAsShown = regexp.MustCompile(`We (show|showed) it as (Degraded|Partial outage|Major outage|degraded|partial outage|major outage)\.`)
+var statusAsShown = regexp.MustCompile(`We (show|showed) it as (degraded|a partial outage|a major outage)\.`)
+
+// barelyShown matches a level as such texts were first written: "Degraded",
+// "major outage".
+var barelyShown = regexp.MustCompile(`\b([Ww]e (?:now )?show(?:ed)? it as )(Degraded|(?:[Pp]artial|[Mm]ajor) outage)\b`)
+
+// barelyWorst is the second level of such a text.
+var barelyWorst = regexp.MustCompile(`( it as [a-z ]+ now, )((?:partial|major) outage at its worst)`)
+
+// straightMark finds the two sentences of ours that had a straight apostrophe.
+var straightMark = regexp.MustCompile(`(^The provider|It does not count against .+)'s (update puts|status\.)`)
+
+// respell writes the levels in the stored texts of an incident as ShownLine
+// does, and our apostrophes as the pages do. It reports whether it changed one.
+func respell(inc *Incident) bool {
+	return retext(inc, func(s string) string {
+		s = barelyShown.ReplaceAllStringFunc(s, func(m string) string {
+			found := barelyShown.FindStringSubmatch(m)
+			if found[2] == "Degraded" {
+				return found[1] + "degraded"
+			}
+
+			return found[1] + "a " + strings.ToLower(found[2])
+		})
+
+		return straightMark.ReplaceAllString(barelyWorst.ReplaceAllString(s, "${1}a ${2}"), "${1}’s ${2}")
+	})
+}
+
+// retext puts the stored texts of an incident through fix, and reports
+// whether that changed one.
+func retext(inc *Incident, fix func(string) string) bool {
+	changed := false
+	put := func(s string) string {
+		out := fix(s)
+		changed = changed || out != s
+
+		return out
+	}
+
+	inc.Summary = put(inc.Summary)
+	inc.Detail.Timeline = slices.Clone(inc.Detail.Timeline)
+
+	for i := range inc.Detail.Timeline {
+		inc.Detail.Timeline[i].Text = put(inc.Detail.Timeline[i].Text)
+	}
+
+	return changed
+}
+
+// followedIn is the line that says where a long-running event is.
+var followedIn = regexp.MustCompile(`^(Open for more than \d+ days in )(.+)(: now followed as a long-running regional event\.)$`)
+
+// relocate drops from that line the places that are not this event's: it was
+// written while several events were one incident.
+func relocate(inc *Incident) bool {
+	where := inc.Detail.LongRegions
+	if !inc.Detail.LongRunning || where == "" {
+		return false
+	}
+
+	return retext(inc, func(s string) string {
+		found := followedIn.FindStringSubmatch(s)
+		if found == nil || !slices.Contains(strings.Split(strings.ReplaceAll(found[2], " and ", ", "), ", "), where) {
+			return s
+		}
+
+		return found[1] + where + found[3]
+	})
+}
 
 // restate says the provider's mark in the texts of a minor incident that leave
 // it out, and reports whether it changed one.
@@ -263,26 +332,9 @@ func restate(inc *Incident) bool {
 		return false
 	}
 
-	changed := false
-	fix := func(s string) string {
-		out := statusAsShown.ReplaceAllStringFunc(s, func(m string) string {
-			found := statusAsShown.FindStringSubmatch(m)
-
-			return "The provider marks it minor; we " + found[1] + " it as " + strings.ToLower(found[2]) + "."
-		})
-		changed = changed || out != s
-
-		return out
-	}
-
-	inc.Summary = fix(inc.Summary)
-	inc.Detail.Timeline = slices.Clone(inc.Detail.Timeline)
-
-	for i := range inc.Detail.Timeline {
-		inc.Detail.Timeline[i].Text = fix(inc.Detail.Timeline[i].Text)
-	}
-
-	return changed
+	return retext(inc, func(s string) string {
+		return statusAsShown.ReplaceAllString(s, "The provider marks it minor; we ${1} it as ${2}.")
+	})
 }
 
 // FromOfficial reports whether the incident was opened from the provider's
@@ -512,14 +564,17 @@ func recount(inc *Incident) bool {
 }
 
 // Relabel puts right the texts of a stored incident and reports whether it
-// did: "(as posted)" after a duration that runs from our own reading, a
+// did: a level in an old spelling (respell), places that are not an event's
+// own (relocate), "(as posted)" after a duration that runs from our own reading, a
 // minor incident's level given without the provider's mark, an end said in our
 // own jargon (reclose), a page said to list what it does not (unlist), a
 // length that is not the one between the two minutes shown (retotal) and
 // checks of the API server told as model calls (recheck).
 func Relabel(inc *Incident) bool {
-	restated := restate(inc)
+	restated := respell(inc)
+	restated = restate(inc) || restated
 	restated = recount(inc) || restated
+	restated = relocate(inc) || restated
 	restated = reclose(inc) || restated
 	restated = unlist(inc) || restated
 	restated = retotal(inc) || restated

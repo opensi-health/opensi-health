@@ -22,10 +22,10 @@ type hub struct {
 }
 
 var hubs = []hub{
-	{"/status", "Status pages", "The live status page of every service we follow.",
-		"The live status page of every Super Intelligence (AI) service OpenSI Health follows.", false},
+	{"/status", "Status pages", "The live status page of every service we track.",
+		"The live status page of every Super Intelligence (AI) service OpenSI Health tracks.", false},
 	{"/outages", "Outage history", "Services with a recorded incident, or with at least " + strconv.Itoa(outageMinDays) + " days of history. Most of it comes from their official status pages.",
-		"The outage history of every Super Intelligence (AI) service OpenSI Health follows.", false},
+		"The outage history of every Super Intelligence (AI) service OpenSI Health tracks.", false},
 	{"/uptime", "Monthly figures", "Each service’s figure for a month, from our own checks: how often its API server answered, or uptime where we make enough model calls for one.",
 		"Monthly uptime and API reachability of Super Intelligence (AI) services, from OpenSI Health’s own checks.", false},
 	{"/latency", "Latency", "How fast each service answers our calls.",
@@ -70,7 +70,7 @@ func (w *Web) hubLinks(s *engine.Snapshot, h hub) []hubLink {
 				label = name(a) + " vs " + name(b)
 			}
 		case len(parts) > 1:
-			label += ", " + parts[1]
+			label += ", " + monthLabel(parts[1])
 		case h.Path == "/errors":
 			// The page is about the API, and is named so.
 			if v := s.Service(parts[0]); v != nil {
@@ -92,6 +92,11 @@ func (w *Web) hubPage(h hub) gofr.Handler {
 		return w.public(ctx, "hub|"+h.Path, func() (string, *Page, error) {
 			p := w.page(titled(h.Heading), h.Desc, h.Path)
 			p.crumbs(Crumb{h.Heading, h.Path})
+
+			// A list of every service: the menu's word for that is Services.
+			if h.Path == "/status" {
+				p.Nav = "tools"
+			}
 
 			links := w.hubLinks(p.S, h)
 

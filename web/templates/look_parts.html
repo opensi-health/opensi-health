@@ -39,7 +39,7 @@
      shows the words of a tag, not its letter. "Measured
      by us" is model calls of ours: see measuredByUs. A check that the API
      server answers is not one. */}}
-{{define "look-tags"}}{{$now := .Now}}{{with .V}}<span class="src"><span class="tags">{{if measuredByUs .}}<span class="tag" data-tip="Measured by us"><span aria-hidden="true">M</span><span class="sr">Measured by us</span></span>{{else if apiChecked .}}<span class="tag" data-tip="API checked by us"><span aria-hidden="true">A</span><span class="sr">API checked by us</span></span>{{end}}{{if not (nodata .Official)}}<span class="tag" data-tip="Official status page"><span aria-hidden="true">O</span><span class="sr">Official status page</span></span>{{end}}{{if .Crowd.Peak}}<span class="tag" data-tip="User reports"><span aria-hidden="true">R</span><span class="sr">User reports</span></span>{{end}}{{if and (nodata .Measured) (nodata .Official) (not .Crowd.Peak)}}{{if mutePage .}}Its page gives no status{{else}}No fresh reading{{end}}{{end}}</span>{{if not .LastCheck.IsZero}}&nbsp;· <span class="nowrap">{{ago (readAt .) $now}}</span>{{end}}</span>{{end}}{{end}}
+{{define "look-tags"}}{{$now := .Now}}{{with .V}}{{$first := true}}<span class="src dotted"><span class="tags">{{if measuredByUs .}}{{$first = false}}<span class="tag" data-tip="Measured by us"><span aria-hidden="true">M</span><span class="sr">Measured by us</span></span>{{else if apiChecked .}}{{$first = false}}<span class="tag" data-tip="API checked by us"><span aria-hidden="true">A</span><span class="sr">API checked by us</span></span>{{end}}{{if not (nodata .Official)}}<span class="tag" data-tip="Official status page"><span aria-hidden="true">O</span><span class="sr">{{if $first}}Official{{else}}official{{end}} status page</span></span>{{$first = false}}{{end}}{{if .Crowd.Peak}}<span class="tag" data-tip="User reports"><span aria-hidden="true">R</span><span class="sr">{{if $first}}User{{else}}user{{end}} reports</span></span>{{end}}{{if and (nodata .Measured) (nodata .Official) (not .Crowd.Peak)}}{{if mutePage .}}Its page gives no status{{else}}No fresh reading{{end}}{{end}}</span>{{if not .LastCheck.IsZero}} <span><i>· </i>{{ago (readAt .) $now}}</span>{{end}}</span>{{end}}{{end}}
 
 {{/* One service as a small card. . is a tile. */}}
 {{/* A small card says the name, the status and an incident, on every card the
@@ -52,13 +52,13 @@
      .Said is true where the page has already said that times and causes are
      as posted on the official page: a row then shows only what differs, and
      still says it to a screen reader. */}}
-{{define "row-inc"}}{{$l := rowLine .I .Now}}{{$n := leadNote .I}}{{$said := and .Said (or $l.Seen (eq $l.Label "(as posted)")) (eq $n "From the official page") (not (notPosted .I))}}<a class="row inc" href="/incidents/{{.I.ID}}">{{if and .Service .D}}{{template "mark" dict "D" .D "Size" ""}}{{else}}{{glyph .I.Severity}}{{end}}
+{{define "row-inc"}}{{$l := rowLine .I .Now}}{{$n := leadNote .I}}{{$said := and .Said (eq $n "From the official page") (not (notPosted .I))}}<a class="row inc" href="/incidents/{{.I.ID}}">{{if and .Service .D}}{{template "mark" dict "D" .D "Size" ""}}{{else}}{{glyph .I.Severity}}{{end}}
 <span class="t">{{if .Service}}<b>{{or .Name .I.ServiceName}}</b>{{else}}{{with .I.OtherLabel}}<b>{{.}}</b>{{end}}{{end}}<span>{{$l.Title}}</span>{{with $l.Posted}}<small>Posted as <span lang="{{$l.Lang}}">{{.}}</span></small>{{end}}</span>
 <span class="end{{if $said}} said{{end}}">{{if .I.Recovering}}<span class="pill plain">Recovering</span>{{else if and .I.Open .I.Detail.LongRunning}}<span class="pill plain">Long-running</span>{{else if .I.Open}}<span class="pill {{sk .I.Current}}">{{if ne .I.Current .I.Severity}}{{glyph .I.Current}}{{end}}Ongoing</span>{{end}}
 <span class="num">{{if and .Service .D}}{{glyph .I.Severity}} {{end}}{{$l.When}}{{if $l.Label}} <span class="dur-src">{{$l.Label}}</span>{{end}}{{if ne $l.Severity $l.Title}} · {{$l.Severity}}{{end}}{{if not .I.Open}}<span class="sr"> · Resolved</span>{{end}}</span><span>{{$n}}{{if .Said}}{{with notPosted .I}} · {{.}}{{end}}{{end}}</span></span></a>{{end}}
 
 {{/* The wall: one light per service, grouped by category. . is []toolGroup with every tile. */}}
-{{define "wall"}}<div class="wall">{{range .}}<a href="{{.URL}}"><span><span>{{.Name}} <em>{{.Total}}</em></span>{{if .Bad}}<span class="bad">{{.Bad}} with a problem</span>{{end}}</span>
+{{define "wall"}}<div class="wall">{{range .}}<a href="{{.URL}}"><span><span>{{.Name}}&nbsp;<em>{{.Total}}</em></span>{{if .Bad}}<span class="bad">{{count .Bad "problem" "problems"}}</span>{{end}}</span>
 <span class="cells" aria-hidden="true">{{range .Tiles}}<i class="{{sk .Status}}" data-tip="{{.Name}}{{if bad .Status}} · {{.Status.Label}}{{end}}"></i>{{end}}</span></a>{{end}}</div>{{end}}
 
 {{/* The search of the header: .ID, .Label. The home page's own is a .combo. */}}
@@ -105,7 +105,7 @@
 <div class="hd">{{template "mark" dict "D" .Def "Size" ""}}<span><b><a href="/status/{{.Def.Slug}}">{{.Def.Name}}</a></b>{{template "st" .Status}}</span></div>
 {{if ge .SparkPoints 2}}<div class="chart" data-chart="{{sparkHover .Spark .SparkKind .SparkEnd .SparkStep}}"><svg viewBox="0 0 200 40" width="100%" height="40" preserveAspectRatio="none" aria-hidden="true" class="{{sk .Status}}"><polyline class="spark" points="{{spark .Spark .SparkKind}}"></polyline></svg></div>{{end}}
 {{if or .HasUptime .P95Hour}}<dl class="figs">
-{{if .HasUptime}}<div><dt>{{figureTitle .}} · 24h</dt><dd>{{pct .Uptime24h}}</dd></div>{{end}}
+{{if .HasUptime}}<div><dt>{{figureTitle .}} · 24 h</dt><dd>{{pct .Uptime24h}}</dd></div>{{end}}
 {{if .P95Hour}}<div><dt>p95 first token</dt><dd>{{ms .P95Hour}}</dd></div>{{end}}
 </dl>{{end}}
 {{if or (ne .Source "measured") .EndpointOnly}}<span class="small">{{sourceNote .}}</span>{{end}}

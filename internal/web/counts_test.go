@@ -70,7 +70,7 @@ func TestHomeCountsProvidersEverywhere(t *testing.T) {
 	mustHave(t, "hero", section(home, `id="live"`), fmt.Sprintf(`<p>%d of %d services with no problem`, ok, all))
 	// The board shows the providers that are down and at most twelve of the
 	// rest, and still counts them all, on its link to the directory.
-	mustHave(t, "board", section(home, `id="board"`), fmt.Sprintf(">All %d services →</a>", all))
+	mustHave(t, "board", section(home, `id="board"`), ">All services →</a>")
 
 	if shown := len(tileService.FindAllString(section(home, `id="board"`), -1)); shown != bad+watchedMax || all <= shown {
 		t.Errorf("the board shows %d tiles of %d providers, want the %d that are down and %d more", shown, all, bad, watchedMax)
