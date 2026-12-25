@@ -419,8 +419,8 @@ func TestAfterADowngradeTheAlertsPageMarksWhatIsNotSent(t *testing.T) {
 		t.Errorf("alerts beyond the plan (%v) are not marked as not sent", unmarked)
 	}
 
-	if strings.Contains(page, "You are watching 3 of 3 services") {
-		t.Errorf("the Alerts page says %q to a team with 5 alerts, 3 of them sent", "You are watching 3 of 3 services")
+	if strings.Contains(page, "Your alerts cover 3 of 3 services") {
+		t.Errorf("the Alerts page says %q to a team with 5 alerts, 3 of them sent", "Your alerts cover 3 of 3 services")
 	}
 }
 

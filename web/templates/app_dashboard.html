@@ -56,7 +56,7 @@
 <div class="stats">
 <div class="pane stat"><span class="k">Services watched</span><span class="v">{{or .Watched 0}} <small>{{if .Limit}}of {{.Limit}}{{else}}no limit{{end}}</small></span>{{if .Limit}}<div class="meter"><i style="width:{{.LimitPct}}%"></i></div>{{end}}</div>
 <div class="pane stat"><span class="k">Having problems now</span><span class="v">{{or .Troubled 0}} <small>of {{or .Watched 0}}</small></span></div>
-<div class="pane stat"><span class="k">Plan</span><span class="v">{{.PlanName}}</span>{{if .Pro}}{{with .Subscription}}{{if eq .Status "past_due"}}<span class="help" id="past-due">The last payment failed. {{$.PlanName}} stays on for now.{{if $.Manage}} <a href="/app/billing">Manage subscription</a> to update the payment method.{{end}}</span>{{else if ne .Renews "never"}}<span class="help">Paid through {{.Renews}}</span>{{end}}{{end}}{{else}}<a href="/app/billing" class="help">Compare with Pro</a>{{end}}</div>
+<div class="pane stat"><span class="k">Plan</span><span class="v">{{.PlanName}}</span>{{if .Pro}}{{with .Subscription}}{{if eq .Status "past_due"}}<span class="help" id="past-due">The last payment failed. {{$.PlanName}} stays on for now.{{if $.Manage}} <a href="/app/billing">Manage subscription</a> to update the payment method.{{end}}</span>{{else if and (eq .Status "active" "trialing") (ne .Renews "never")}}<span class="help">Paid through {{.Renews}}</span>{{end}}{{end}}{{else}}<a href="/app/billing" class="help">Compare with Pro</a>{{end}}</div>
 </div>
 
 {{$alerts := false}}{{if .Alerts}}{{$alerts = true}}{{end}}{{$slack := false}}{{range .Channels}}{{if ne .Kind "email"}}{{$slack = true}}{{end}}{{end}}{{$checks := false}}{{if .Probes}}{{$checks = true}}{{end}}
@@ -98,7 +98,7 @@
 <section class="pane" id="alerts">{{template "alert-table" dict "D" . "Compact" false}}</section>
 {{if .QuietDrift}}<p class="help" id="quiet-drift">{{.QuietDrift}} of your {{len .Alerts}} alerts {{if eq .QuietDrift 1}}is a model drift alert and is{{else}}are model drift alerts and are{{end}} not sent. Model drift alerts need <a href="/app/billing">Pro</a>.</p>
 {{end}}{{if .Quiet}}<p class="help" id="quiet-alerts">{{.Quiet}} of your {{len .Alerts}} alerts {{if eq .Quiet 1}}is{{else}}are{{end}} not sent on the {{.PlanName}} plan, which covers {{.AlertLimit}}. The oldest are sent. <a href="/app/billing">Pro</a> sends them all.</p>
-{{else if and .Limit (eq .Room 0)}}<p class="help">You are watching {{.Limit}} of {{.Limit}} services. <a href="/app/billing">Pro</a> removes the limit.</p>{{end}}
+{{else if and .Limit (eq .Room 0)}}<p class="help">Your alerts cover {{.Limit}} of {{.Limit}} services. <a href="/app/billing">Pro</a> removes the limit.</p>{{end}}
 {{if .Weekly}}{{if .Weekly.Offer}}{{template "weekly-offer" .}}{{else}}{{template "weekly-switch" .}}{{end}}{{end}}
 {{template "alert-panel" .}}
 {{end}}
@@ -251,10 +251,10 @@
 <div class="ph" id="billing"><div><h1>Billing</h1><p>You are on the {{.PlanName}} plan.</p></div></div>
 {{with .Subscription}}
 <section class="pane"><div class="pane-h"><h2>Subscription</h2><span class="pill pill-tint">{{if eq .Status "past_due"}}Payment failed{{else if eq .Status "halted"}}On hold{{else}}{{.Status}}{{end}}</span></div><dl class="dl">
-{{if eq .Status "past_due"}}<dt>Last payment</dt><dd>It failed. {{$.PlanName}} stays on for now.</dd>{{else if eq .Status "halted"}}<dt>Last payment</dt><dd>It failed.</dd>{{else if and $.Pro (ne .Renews "never")}}<dt>Paid through</dt><dd>{{.Renews}}</dd>{{end}}
+{{if eq .Status "past_due"}}<dt>Last payment</dt><dd>It failed. {{$.PlanName}} stays on for now.</dd>{{else if eq .Status "halted"}}<dt>Last payment</dt><dd>It failed, so the paid plan has stopped.{{if $.Manage}} Pay with a working payment method under Manage subscription to get it back.{{end}}</dd>{{else if and $.Pro (eq .Status "active" "trialing") (ne .Renews "never")}}<dt>Paid through</dt><dd>{{.Renews}}</dd>{{end}}
 <dt>Payments by</dt><dd>{{.Provider}}</dd>
 <dt>Receipts</dt><dd>Sent by email after each payment</dd>
-</dl>{{if $.Manage}}<form method="post" action="/app/billing/portal" class="pane-f"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s" type="submit">Manage subscription</button><span class="help">{{if eq .Status "past_due"}}Update the payment method{{else}}Change the card{{end}} or cancel the plan, on Dodo Payments.</span></form>{{end}}</section>
+</dl>{{if $.Manage}}<form method="post" action="/app/billing/portal" class="pane-f"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s" type="submit">Manage subscription</button><span class="help">{{if eq .Status "past_due" "halted"}}Update the payment method{{else}}Change the card{{end}} or cancel the plan, on Dodo Payments.</span></form>{{end}}</section>
 {{end}}
 
 {{$buy := .Upgrades}}{{if .TestUpgrades}}{{$buy = .TestUpgrades}}{{end}}
