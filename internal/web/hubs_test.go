@@ -17,9 +17,14 @@ func TestHubsLeadOn(t *testing.T) {
 			want, kept = http.StatusFound, "no-cache"
 		}
 
+		to := h.To
+		if to == "/reports" {
+			to = w.page("", "", "/").ReportsHref
+		}
+
 		rec := do(t, w.hubPage(h), in{})
-		if got := rec.ex.ResponseHeader("Location"); rec.ex.Status() != want || got != h.To || rec.ex.ResponseHeader("Cache-Control") != kept {
-			t.Errorf("%s answers %d to %q with Cache-Control %q, want %d to %s with %q", h.Path, rec.ex.Status(), got, rec.ex.ResponseHeader("Cache-Control"), want, h.To, kept)
+		if got := rec.ex.ResponseHeader("Location"); rec.ex.Status() != want || got != to || rec.ex.ResponseHeader("Cache-Control") != kept {
+			t.Errorf("%s answers %d to %q with Cache-Control %q, want %d to %s with %q", h.Path, rec.ex.Status(), got, rec.ex.ResponseHeader("Cache-Control"), want, to, kept)
 		}
 	}
 }
@@ -37,6 +42,8 @@ func TestAHubWaitsForItsPage(t *testing.T) {
 		want := h.To
 		if h.To == "/fastest-llm-api" || h.To == "/reports" && !p.HasReports {
 			want = "/tools"
+		} else if h.To == "/reports" {
+			want = p.ReportsHref
 		}
 
 		if got := do(t, w.hubPage(h), in{}).ex.ResponseHeader("Location"); got != want {

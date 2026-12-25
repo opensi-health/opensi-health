@@ -3,7 +3,7 @@
 <section class="stack">
 {{template "look-crumbs" .Crumbs}}
 <h1>Compare two services</h1>
-<p class="lead">{{if ge (len $d.All) 2}}Status, uptime, speed and incidents side by side, from our own checks. {{template "look-sample" .S.Sample}}{{else}}This needs our own calls to at least two services, and we don’t have enough of them yet.{{end}}</p>
+<p class="lead">{{if ge (len $d.All) 2}}Status, uptime, speed and incidents side by side. Uptime and speed are from our own checks. {{template "look-sample" .S.Sample}}{{else}}This needs our own calls to at least two services, and we don’t have enough of them yet.{{end}}</p>
 </section>
 {{if ge (len $d.All) 2}}
 <form action="/compare" method="get" class="pick-two">

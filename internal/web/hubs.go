@@ -41,8 +41,12 @@ func (w *Web) hubPage(h hub) gofr.Handler {
 		}
 
 		to := h.To
-		if !there {
+		switch {
+		case !there:
 			to = "/tools"
+		case h.To == "/reports":
+			// That address leads on to the newest one.
+			to = p.ReportsHref
 		}
 
 		ex := httpx.From(ctx)
@@ -90,6 +94,8 @@ func (w *Web) comparePick(ctx *gofr.Context) (any, error) {
 		va, vb := s.Service(a), s.Service(b)
 
 		switch {
+		case a == "" || b == "":
+			said = "Pick two services."
 		case a == b || va != nil && va == vb:
 			said = "Pick two different services."
 		case va == nil || vb == nil || !w.ranked(va) || !w.ranked(vb):
@@ -106,7 +112,7 @@ func (w *Web) comparePick(ctx *gofr.Context) (any, error) {
 
 	build := func() (string, *Page, error) {
 		p := w.page(titled("Compare Super Intelligence APIs side by side", "Compare two services"),
-			"Pick two Super Intelligence (AI) services and see their status, uptime, speed and incidents side by side, from OpenSI Health’s own checks.", "/compare")
+			"Pick two Super Intelligence (AI) services and see their status, uptime, speed and incidents side by side. Uptime and speed are from our own checks.", "/compare")
 		p.Nav = "tools"
 		p.crumbs(Crumb{"Compare", "/compare"})
 

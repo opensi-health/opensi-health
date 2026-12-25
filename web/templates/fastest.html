@@ -47,7 +47,7 @@
 <p class="fine">Calls to each provider’s own API, with no gateway in between.</p>
 </div>
 <div class="tiles">
-{{range $d.Direct}}{{template "look-card" dict "V" . "Report" $d.Report}}{{end}}
+{{range $d.Direct}}{{template "look-card" dict "V" . "Report" (and $d.Report (not (index $d.NoReports .Def.Slug)))}}{{end}}
 </div>
 </div>
 {{end}}

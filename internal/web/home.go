@@ -95,7 +95,8 @@ func nowOf(s *engine.Snapshot, h Hero, b homeBoard, now time.Time) nowLine {
 // is down reads the answer without a press.
 type fineLine struct {
 	Status status.Status
-	// Beside says that the line of now names a problem elsewhere.
+	// Beside says that the line of now names a problem elsewhere, or an open
+	// incident: "That includes" under one reads as if it were of these.
 	Beside bool
 	Names  []fineName
 }
@@ -108,7 +109,7 @@ type fineName struct{ Name, URL string }
 // out, and so is one whose page we could not read just now, whatever its
 // status: nobody here says that it is fine.
 func fineOf(s *engine.Snapshot, l nowLine) fineLine {
-	f := fineLine{Status: status.Operational, Beside: len(l.Named) > 0}
+	f := fineLine{Status: status.Operational, Beside: len(l.Named) > 0 || l.Rest != ""}
 	if s.MonitoringDegraded || s.Totals.Monitored == 0 || s.Catalog() == nil {
 		return f
 	}

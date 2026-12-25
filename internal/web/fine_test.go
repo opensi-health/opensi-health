@@ -109,6 +109,14 @@ func TestTheFirstScreenSaysWhatIsFine(t *testing.T) {
 		t.Errorf("with no problem the line reads %q", got)
 	}
 
+	// Under "1 open incident" it would read as if the incident were of these.
+	for _, ending := range []bool{false, true} {
+		l := nowOf(s, w.hero(s, now), homeBoard{StillAll: 1, Ending: ending}, now)
+		if l.Rest == "" || !fineOf(s, l).Beside {
+			t.Errorf("beside %q the line says that it includes them", l.Rest)
+		}
+	}
+
 	mustHave(t, "the line", line, `<a href="/is-chatgpt-down">ChatGPT</a>`, `<a href="/is-claude-down">Claude</a>`, `<a href="/is-cursor-down">Cursor</a>`)
 }
 

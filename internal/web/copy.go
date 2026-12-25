@@ -775,7 +775,7 @@ func categoryLead(s *engine.Snapshot, cost *config.Cost, cat catalog.Category) (
 		}
 
 		if v.Reached {
-			reached = append(reached, v.Def.Name)
+			reached = append(reached, v.Def.CallsName())
 		}
 
 		if all[v] {
@@ -840,11 +840,11 @@ func signalsOf(s *engine.Snapshot, calls map[*engine.Service]bool) (official int
 		}
 
 		if v.Reached {
-			reached = append(reached, v.Def.Name)
+			reached = append(reached, v.Def.CallsName())
 		}
 
 		if calls[v] {
-			called = append(called, v.Def.Name)
+			called = append(called, v.Def.CallsName())
 		}
 	}
 

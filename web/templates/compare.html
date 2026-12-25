@@ -37,7 +37,7 @@
 {{if or $v.Has90d $o.Has90d}}<dt>{{if $v.Has90d}}{{figureTitle $v}} · {{daySpan (figureDays $v.Days)}}{{else}}{{figureTitle $o}} · {{daySpan (figureDays $o.Days)}}{{end}}</dt><dd>{{if $v.Has90d}}{{pct $v.Uptime90d}}{{else}}<span aria-hidden="true">—</span><span class="sr">No figure</span>{{end}}</dd>{{end}}
 {{if or $v.P95Hour $o.P95Hour}}<dt>p95 first token · 1 hour</dt><dd>{{if $v.P95Hour}}{{ms $v.P95Hour}}{{else}}<span aria-hidden="true">—</span><span class="sr">No figure</span>{{end}}</dd>{{end}}
 {{if or $v.HasUptime $o.HasUptime}}<dt>Errors · 24 hours</dt><dd>{{if $v.HasUptime}}{{pct $v.Errors24h}}{{else}}<span aria-hidden="true">—</span><span class="sr">No figure</span>{{end}}</dd>{{end}}
-<dt>Incidents · {{.History}}</dt><dd>{{.Inc}}</dd>
+<dt>{{if .NoStrip}}Incidents in our own checks{{else}}Incidents{{end}} · {{.History}}</dt><dd>{{.Inc}}</dd>
 {{if and $v.HasO (not (nodata $v.Official))}}<dt>Official page</dt><dd>{{$v.Official.Label}}</dd>{{end}}
 {{if .CrowdOn}}<dt>User reports · 1 hour</dt><dd>{{num $v.Crowd.LastHour}}</dd>{{end}}
 </dl>

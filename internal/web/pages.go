@@ -1544,12 +1544,15 @@ func find(s *engine.Snapshot, q string) *engine.Service {
 // is only a guess, so the search still says when it found nothing.
 var (
 	errorCode = regexp.MustCompile(`(?i)(^|[^0-9a-z.-])[45][0-9]{2}([^0-9a-z-]|$)`)
-	errorWord = regexp.MustCompile(`(?i)\b(errors?|limit(s|ed)?|quota|overloaded|unauthorized|forbidden|timeouts?|timed out|exception|invalid|failed)\b`)
+	errorWord = regexp.MustCompile(`(?i)\b(errors?|limit(s|ed)?|quota|overloaded|unauthorized|forbidden|timeouts?|timed out|exception|invalid|failed|exceeded|econn[a-z]+|etimedout)\b`)
 )
 
 // errorLike reports whether a search looks like an error message, which
 // another page reads.
-func errorLike(q string) bool { return errorCode.MatchString(q) || errorWord.MatchString(q) }
+func errorLike(q string) bool {
+	// Providers write their codes as one word: rate_limit_exceeded.
+	return errorCode.MatchString(q) || errorWord.MatchString(strings.ReplaceAll(q, "_", " "))
+}
 
 func (w *Web) tools(ctx *gofr.Context) (any, error) {
 	cat := catalog.Category(ctx.PathParam("category"))
@@ -2380,13 +2383,15 @@ func (w *Web) compare(ctx *gofr.Context) (any, error) {
 		p.Nav, p.Live, p.LiveURL = "tools", true, "/compare/"+va.Def.Slug+"-vs-"+vb.Def.Slug
 		p.crumbs(Crumb{"Super Intelligence services", "/tools"}, Crumb{comparedName(va) + " vs " + comparedName(vb), ""})
 
+		// What the page of another product posted is not of what we call. Then
+		// both sides count only what our own checks saw, so they compare.
+		apart := compared(va) != va || compared(vb) != vb
+
 		count := func(v *engine.Service) int {
 			n := 0
-			// What the page of another product posted is not of what we call.
-			own := compared(v) != v
 
 			for _, inc := range p.S.Incidents {
-				if inc.ServiceID == v.Def.ID && !(own && inc.FromOfficial()) {
+				if inc.ServiceID == v.Def.ID && !(apart && inc.FromOfficial()) {
 					n++
 				}
 			}
@@ -2397,8 +2402,6 @@ func (w *Web) compare(ctx *gofr.Context) (any, error) {
 		// "Compare it with going direct" is true of a gateway beside a
 		// provider, not of any two kinds of service.
 		gateway := (va.Def.Category == catalog.CatGateway) != (vb.Def.Category == catalog.CatGateway)
-
-		apart := compared(va) != va || compared(vb) != vb
 
 		p.D = map[string]any{
 			"A": compared(va), "B": compared(vb), "IncA": count(va), "IncB": count(vb), "Gateway": gateway, "History": historySpan(since, p.Now),
@@ -2428,6 +2431,16 @@ func (w *Web) fastest(ctx *gofr.Context) (any, error) {
 		providers, _ := measuredApart(gridProviders(p.S))
 		route, routeTabs, direct := routes(providers, via)
 		here := chosen(routeTabs, "/fastest-llm-api")
+
+		// A card of our own calls is of what they reach, as its place in the
+		// ranking is. The reports of visitors are of the product of the page,
+		// so such a card neither shows nor asks for them.
+		noReports := map[string]bool{}
+
+		for i, v := range direct {
+			direct[i] = compared(v)
+			noReports[v.Def.Slug] = direct[i] != v
+		}
 
 		// Each control keeps the other's choice: the region tabs start from
 		// the chosen gateway's URL, and the gateway tabs carry a chosen region.
@@ -2479,7 +2492,7 @@ func (w *Web) fastest(ctx *gofr.Context) (any, error) {
 		p.D = map[string]any{
 			"Region": region, "RegionTabs": tabs, "Fastest": fast, "FastTop": top,
 			"Heading": heading, "Others": otherRankings(p.S, catalog.CatLLM),
-			"Route": route, "RouteTabs": routeTabs, "Direct": direct, "Grid": gridShown(route, direct), "Report": w.Config.Get().Cost.Flags.Crowd,
+			"Route": route, "RouteTabs": routeTabs, "Direct": direct, "NoReports": noReports, "Grid": gridShown(route, direct), "Report": w.Config.Get().Cost.Flags.Crowd,
 		}
 
 		return "fastest", p, nil

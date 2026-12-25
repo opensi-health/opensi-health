@@ -16,6 +16,7 @@ import (
 func TestASearchForAnErrorLeadsToErrorHelp(t *testing.T) {
 	for q, want := range map[string]bool{
 		"gpt 429": true, "529 overloaded": true, "rate limit reached": true, "HTTP 503": true, "I got a 429.": true, "request timed out": true,
+		"overloaded_error": true, "insufficient_quota": true, "rate_limit_exceeded": true, "context_length_exceeded": true, "invalid_api_key": true, "ECONNRESET": true,
 		"chatgpt": false, "gpt-5.5": false, "11labs": false, "claude 4.5": false, "llama 3.3 70b": false, "gpt-4096": false, "llama 405b": false, "llama-3.1-405b-instruct": false, "gpt-500": false, "": false,
 	} {
 		if got := errorLike(q); got != want {
@@ -111,13 +112,25 @@ func TestTheAppsOutageIsNotTheAPIs(t *testing.T) {
 	path := map[string]string{"a": "openai", "b": "gemini-api"}
 	body := mainOf(t, do(t, w.compare, in{path: path}).body)
 	mustHave(t, "the comparison", body, "Gemini API")
+
+	if n := strings.Count(body, "<dt>Incidents in our own checks"); n != 2 {
+		t.Errorf("%d of the two sides say that they count our own checks alone", n)
+	}
+
 	mustLack(t, "the comparison", body, "Gemini app", "See the days as a list")
 
 	body = do(t, w.alternatives, in{path: map[string]string{"slug": "gemini-api"}}).body
 	mustHave(t, "its alternatives", body, "Gemini API alternatives", "Gemini app status")
 	mustLack(t, "its alternatives", body, "/og/gemini-api.png")
 
-	v := w.Engine.Snapshot().Public().Service("gemini-api")
+	// Nor is the app what our own calls are of.
+	s := w.Engine.Snapshot().Public()
+	_, reached, called := signalsOf(s, callers(s, w.Config.Get().Cost))
+	mustHave(t, "our own checks", strings.Join(append(reached, called...), ", "), "Gemini API")
+	mustLack(t, "our own checks", strings.Join(append(reached, called...), ", "), "Gemini app")
+	mustLack(t, "the ranking", mainOf(t, do(t, w.fastest, in{}).body), "Gemini app")
+
+	v := s.Service("gemini-api")
 	if !w.ranked(v) {
 		t.Fatal("the fixture does not rank it: the test proves nothing")
 	}

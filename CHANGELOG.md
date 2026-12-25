@@ -11,7 +11,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 - **Compare any two services you pick**, on `/compare`, where at least two
   have figures of our own checks.
-- A search that looks like an error message ("gpt 429") leads to the page that
+- A search that looks like an error message ("gpt 429", "overloaded_error") leads to the page that
   says what the error may mean.
 - The home page names ChatGPT, Claude and Cursor under its line about what is
   happening now, where nothing speaks against them, each a link, and says which
@@ -38,7 +38,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
   each a bare list of links, lead to the page that answers the same question.
 - The page of alternatives gives each service's uptime and speed once, each
   with its name.
-- Rankings and comparisons are of the Gemini API, by our own calls alone.
+- Rankings and comparisons are of the Gemini API, by our own calls alone. A
+  comparison with it counts only the incidents our own checks saw, on both sides.
   Google's status page is about the Gemini app, and stays on the app's pages.
 - The home page calls an incident "just ending" where the service is fine
   again, not "open", and it leads to setting up alerts.
@@ -67,7 +68,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - "Select all" is no longer offered where your plan has no room for all of them.
 - Open messages about billing, an account or security from before v0.1.31 are
   listed as waiting for a person. None is emailed.
-- Activity says when an email about a way of signing in could not be sent.
+- Activity says when an email about a way of signing in could not be sent, or
+  when we could not confirm that it was.
 - `/admin` counts a yearly plan whose price is not known by the year.
 - `make test` allows 40 minutes.
 

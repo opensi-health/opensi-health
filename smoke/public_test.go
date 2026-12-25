@@ -541,7 +541,13 @@ func TestHubsAnswer(t *testing.T) {
 			want = 302
 		}
 
-		if a := call(t, "GET", path, nil, nil); a.Status != want || a.Location != to {
+		a := call(t, "GET", path, nil, nil)
+		// Straight to the newest report, not by way of /reports.
+		if path == "/uptime" && strings.HasPrefix(a.Location, "/reports/2") {
+			to = a.Location
+		}
+
+		if a.Status != want || a.Location != to {
 			failf(t, "GET %s = %d to %q, want %d to %s", path, a.Status, a.Location, want, to)
 		}
 	}
