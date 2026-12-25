@@ -9,6 +9,15 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Added
 
+- **Problem days.** `/problem-days` shows every day of 2026 on which Claude or
+  OpenAI had a problem notice open on its own status page, with a link to each
+  notice and the rule for what counts.
+- **Is it down, a limit, or you?** `/down-or-me` reads an error message from
+  Claude or OpenAI in your browser and says what it likely means, with the
+  company's own page. The message is never sent to us.
+- **Every service shows its own logo.** For those who run their own instance:
+  `LOGOS_OFF` takes logos down without a new build. The logos belong to their
+  owners; see `docs/LOGOS.md`.
 - **Report an issue.** Tell us that something is wrong, missing or unclear at
   `/report-an-issue`, linked from the footer of every page. It is one box and
   one button, with no account, and the page you came from is filled in. What
@@ -25,6 +34,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Changed
 
+- Reading the status pages takes less processor time and memory.
 - "Suggest a service" writes to the same list as reports. Earlier suggestions
   are copied there.
 - The privacy page says what a written report holds. An address counted for a
@@ -34,20 +44,11 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Added
 
-- **Problem days.** `/problem-days` shows every day of 2026 on which Claude or
-  OpenAI had a problem notice open on its own status page, with a link to each
-  notice and the rule for what counts.
-- **Is it down, a limit, or you?** `/down-or-me` reads an error message from
-  Claude or OpenAI in your browser and says what it likely means, with the
-  company's own page. The message is never sent to us.
 - **A monthly report has its incidents as a file.** `/reports/<month>.csv` has
   one line per incident: times in UTC, whose they are, the provider's own mark
   and the level we show, and whether it was already open, long-running or opened
   again.
 - A monthly report lists the longest outages of the month.
-- **Every service shows its own logo.** For those who run their own instance:
-  `LOGOS_OFF` takes logos down without a new build. The logos belong to their
-  owners; see `docs/LOGOS.md`.
 
 ### Changed
 
@@ -57,7 +58,6 @@ first. A new section here, merged to `main`, is a release: CI tags it
   phone each service is one short entry.
 - Page titles are shorter and never break inside a date, a number or a name.
 - "Continue with Google" shows Google's logo.
-- Reading the status pages takes less processor time and memory.
 
 ### Fixed
 
