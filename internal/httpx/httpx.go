@@ -601,6 +601,18 @@ func (l *Limiter) Allow(key string) bool {
 	return b.n <= l.max
 }
 
+// Full reports whether a key has used its window up, without counting.
+func (l *Limiter) Full(key string) bool {
+	now := l.now()
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	b := l.buckets[key]
+
+	return b != nil && now.Sub(b.start) < l.window && b.n >= l.max
+}
+
 // forwardedFor is the header GoFr's request log reads the client address
 // from before it falls back to the socket address.
 const forwardedFor = "X-Forwarded-For"

@@ -278,12 +278,13 @@ func (s *Store) GuestsAt(ctx context.Context, host, exceptWhere string) (int, er
 	return n, err
 }
 
-// GuestAnnounced lists the incidents that the guest of a place was told are
-// under way.
+// GuestAnnounced lists the incidents still open that the guest of a place was
+// told are under way.
 func (s *Store) GuestAnnounced(ctx context.Context, whereHash string) ([]uint64, error) {
 	return s.ids(ctx,
 		`SELECT DISTINCT d.incident_id FROM guest_links g JOIN alert_deliveries d ON d.team_id = g.team_id
-		 WHERE g.where_hash = ? AND d.incident_id > 0 AND d.status = ? AND d.event IN ('opened', 'updated', 'ongoing')`,
+		 JOIN incidents i ON i.id = d.incident_id AND i.resolved_at IS NULL
+		 WHERE g.where_hash = ? AND d.status = ? AND d.event IN ('opened', 'updated', 'ongoing')`,
 		whereHash, DeliverySent)
 }
 

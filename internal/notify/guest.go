@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"path"
@@ -34,9 +33,9 @@ type GuestRepo interface {
 }
 
 // guestsPerHost is how many sets of alerts may send to addresses of one's own
-// on one host. Slack, Discord and Google Chat hold everybody's webhooks, so
-// they have no such limit.
-const guestsPerHost = 20
+// on one host. Many hosts hold many people's webhooks, so it is high; Slack,
+// Discord and Google Chat have no such limit.
+const guestsPerHost = 500
 
 // secretMax is the size of alert_channels.secret_enc.
 const secretMax = 4096
@@ -93,7 +92,10 @@ func (g *Guests) SendCode(ctx context.Context, target, code string) error {
 		return err
 	}
 
-	if err := g.d.post(ctx, target, body, nil); err != nil {
+	sending, cancel := context.WithTimeout(ctx, g.d.guestTimeout)
+	defer cancel()
+
+	if err := g.d.post(sending, target, body, nil); err != nil {
 		return refused(err)
 	}
 
@@ -114,8 +116,8 @@ func (g *Guests) room(ctx context.Context, target string) error {
 	}
 
 	if n >= guestsPerHost {
-		return httpx.TooMany(fmt.Sprintf("That host already has %d sets of alerts without an account, which is the most. "+
-			"Disconnect one, or sign in and add the address to your channels. Nothing was saved.", guestsPerHost))
+		return httpx.TooMany("That host already has as many sets of alerts without an account as we take for one host. " +
+			"Sign in to add the address to your channels instead. Nothing was saved.")
 	}
 
 	return nil
@@ -198,7 +200,12 @@ func (g *Guests) Connect(ctx context.Context, in account.GuestInput) (string, ui
 		}
 	}
 
-	if err := g.d.twice(ctx, func() error { return g.d.sendTo(ctx, kind, ep, msg) }); err != nil {
+	if err := g.d.retry(ctx, notTaken, func() error {
+		sending, cancel := context.WithTimeout(ctx, g.d.guestTimeout)
+		defer cancel()
+
+		return g.d.sendTo(sending, kind, ep, msg)
+	}); err != nil {
 		return "", 0, refused(err)
 	}
 
@@ -301,12 +308,13 @@ func samePlace(raw string) string {
 	case slackHost(&url.URL{Host: host}):
 		return "slack " + host + clean
 	case discordHost(host) && m != nil:
-		return "discord " + m[1] + " " + m[2]
+		// A thread is a place of its own.
+		return "discord " + m[1] + " " + m[2] + " " + u.Query().Get("thread_id")
 	case host == chatHost && strings.HasPrefix(clean, "/v1/spaces/"):
 		space, _, _ := strings.Cut(strings.TrimPrefix(clean, "/v1/spaces/"), "/")
 		q := u.Query()
 
-		return "chat " + space + " " + q.Get("key") + " " + q.Get("token")
+		return "chat " + space + " " + q.Get("key") + " " + q.Get("token") + " " + q.Get("threadKey")
 	}
 
 	u.Fragment, u.RawFragment, u.User = "", "", nil
@@ -413,7 +421,7 @@ func (g *Guests) Test(ctx context.Context, token string) error {
 		}
 	}
 
-	err = g.d.SendTest(ctx, s.TeamID, s.ChannelID, account.Free)
+	err = g.d.sendTest(ctx, s.TeamID, s.ChannelID, account.Free, g.d.attemptGuest)
 	// Too soon after another test says nothing about the address: the other
 	// test decides.
 	if err != nil && !s.Enabled && !errors.Is(err, ErrTestTooSoon) {

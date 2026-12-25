@@ -195,7 +195,7 @@ func (h *Handlers) Approved(ctx *gofr.Context) (any, error) {
 			return fail(errSetups)
 		}
 
-		if !h.connect.perInstance.Allow("all") {
+		if h.connect.perInstance.Full("all") {
 			return fail(errBusy)
 		}
 	}

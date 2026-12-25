@@ -312,7 +312,8 @@ func (w *Web) guides(p *Page) []howto {
 				"Press “Add channel”, choose Webhook and give an https address that is reachable on the public internet.",
 				"Without an account, we first send a test whose code field holds six digits. Enter them on the page to show that the address is yours; you then get a signing secret, shown once.",
 				"Signed in, give a signing secret of 16 to 256 characters, or leave it empty: we then make one and show it to you once.",
-				"We send a JSON POST. Answer with a 2xx status within " + Span(notify.SendTimeout) + ". After a server error, a 429 or no answer we try once more. A redirect is not followed.",
+				"We send a JSON POST. Answer with a 2xx status: within " + Span(notify.GuestTimeout) + " for alerts set up without an account, within " + Span(notify.SendTimeout) + " for alerts of a signed-in team. A redirect is not followed.",
+				"For a signed-in team, after a server error, a 429 or no answer we try once more. Without an account we try an alert once more only when you surely did not take it: we could not connect, or you answered with a server error or a 429. A code is sent once.",
 			}, Links: add},
 			{needs: alerts, Title: "Check the signature", Text: []string{
 				"Each request carries X-OpenSI-Timestamp (seconds since 1970) and X-OpenSI-Signature. The signature is “sha256=” and the hex HMAC-SHA256, under your secret, of the timestamp, a dot and the body exactly as received.",
@@ -353,8 +354,8 @@ func (w *Web) guides(p *Page) []howto {
 				"The server is at " + mcpURL + ". It needs no account and no key, and it only reads. Press your app: it opens with the address filled in, and asks you before it adds anything.",
 			}, Installs: installs(mcpURL), Links: []guideLink{{"The server’s documentation", RepoURL + "/blob/main/docs/MCP.md"}}},
 			{Title: "Or paste one line", Text: []string{
-				"If a button does nothing, the app is not on this device. On a phone, only Claude’s button works. On a Claude team plan, an owner has to add it.",
-				"ChatGPT has no such button: where your plan lets you add a server, paste the address in its settings on the web.",
+				"If a button does nothing, the app is not on this device. On a Claude Team or Enterprise plan, an Owner adds the server for the organization, and members then connect to it.",
+				"There is no button for ChatGPT here. If your ChatGPT lets you add a server, give it the address above.",
 			}, Blocks: []guideBlock{
 				{ID: "claude-code", Label: "Claude Code", Text: "claude mcp add --transport http --scope user opensi " + mcpURL},
 				{ID: "codex", Label: "Codex", Text: "codex mcp add opensi --url " + mcpURL},

@@ -5,18 +5,17 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/opensi-health/opensi-health/internal/store"
 )
 
-// guestSend is a claimed delivery to a guest.
-type guestSend struct {
-	job job
-	id  uint64
-}
+// runGuests sends to guests. Each channel is sent one thing at a time, in the
+// order the calls came, so a slow one holds up only itself. A channel that
+// failed lately is started after the others. A send that surely was not taken
+// is tried once more, after every channel that was free has had its first try.
+func (d *Dispatcher) runGuests(ctx context.Context, jobs []job, msg Message, subjectID uint64, event string, key func(job) string, order *turn) {
+	order.wait()
 
-// runGuests sends to guests: one try each, then, once everybody has had
-// theirs, one more for those whose failure a second try can fix. A channel
-// that failed lately goes after the others.
-func (d *Dispatcher) runGuests(ctx context.Context, jobs []job, msg Message, subjectID uint64, event string, key func(job) string) {
 	now := d.o.Now()
 	late := map[uint64]int{}
 
@@ -29,74 +28,92 @@ func (d *Dispatcher) runGuests(ctx context.Context, jobs []job, msg Message, sub
 	slices.SortStableFunc(jobs, func(a, b job) int { return late[a.channel.ID] - late[b.channel.ID] })
 
 	var (
-		mu    sync.Mutex
-		again []guestSend
+		places    = make([]*turn, len(jobs))
+		free      = make([]bool, len(jobs))
+		first, wg sync.WaitGroup
 	)
 
-	inTurn(jobs, func(j job) {
-		id, fresh := d.claim(ctx, j, subjectID, event, key(j))
-		if !fresh {
-			return
+	for i, j := range jobs {
+		places[i] = d.channels.take(j.channel.ID)
+
+		if free[i] = places[i].ready(); free[i] {
+			first.Add(1)
 		}
-
-		s := guestSend{j, id}
-
-		err := d.sendGuest(ctx, s, msg)
-		if err != nil && retryable(err) {
-			mu.Lock()
-			again = append(again, s)
-			mu.Unlock()
-
-			return
-		}
-
-		d.settle(ctx, s, event, err)
-	})
-
-	if len(again) == 0 {
-		return
 	}
 
-	select {
-	case <-ctx.Done():
-	case <-time.After(d.o.Backoff):
-	}
+	// The next call about this incident can take its places now.
+	order.done()
 
-	inTurn(again, func(s guestSend) { d.settle(ctx, s, event, d.sendGuest(ctx, s, msg)) })
-}
-
-// inTurn runs do for every item, a few at a time, started in their order.
-func inTurn[T any](items []T, do func(T)) {
-	var wg sync.WaitGroup
-
-	free := make(chan struct{}, workers)
-
-	for _, item := range items {
-		free <- struct{}{}
+	for i, j := range jobs {
+		place, atOnce := places[i], free[i]
+		if atOnce {
+			d.guestSlots <- struct{}{}
+		}
 
 		wg.Go(func() {
-			defer func() { <-free }()
+			defer place.done()
 
-			do(item)
+			if !atOnce {
+				place.wait()
+				d.guestSlots <- struct{}{}
+			}
+
+			var err error
+
+			id, fresh := d.claim(ctx, j, subjectID, event, key(j))
+			if fresh {
+				err = d.sendGuest(ctx, j.channel, msg)
+			}
+
+			<-d.guestSlots
+
+			if atOnce {
+				first.Done()
+			}
+
+			if !fresh {
+				return
+			}
+
+			if err != nil && notTaken(err) {
+				first.Wait()
+
+				select {
+				case <-ctx.Done():
+				case <-time.After(d.o.Backoff):
+				}
+
+				d.guestSlots <- struct{}{}
+				err = d.sendGuest(ctx, j.channel, msg)
+				<-d.guestSlots
+			}
+
+			d.settle(ctx, j, id, event, err)
 		})
 	}
 
 	wg.Wait()
 }
 
-func (d *Dispatcher) sendGuest(ctx context.Context, s guestSend, msg Message) error {
+// sendGuest is one send to a guest's channel.
+func (d *Dispatcher) sendGuest(ctx context.Context, c store.AlertChannel, msg Message) error {
 	ctx, cancel := context.WithTimeout(ctx, d.guestTimeout)
 	defer cancel()
 
-	return d.send(ctx, s.job.channel, msg)
+	return d.send(ctx, c, msg)
 }
 
-func (d *Dispatcher) settle(ctx context.Context, s guestSend, event string, err error) {
+// attemptGuest is attempt for a guest's channel.
+func (d *Dispatcher) attemptGuest(ctx context.Context, c store.AlertChannel, msg Message) error {
+	return d.retry(ctx, notTaken, func() error { return d.sendGuest(ctx, c, msg) })
+}
+
+func (d *Dispatcher) settle(ctx context.Context, j job, id uint64, event string, err error) {
 	rec, cancel := recording(ctx)
 	defer cancel()
 
-	d.failing.note(s.job.channel.ID, err != nil, d.o.Now())
-	d.finish(rec, s.job, s.id, event, err)
+	d.failing.note(j.channel.ID, err != nil, d.o.Now())
+	d.finish(rec, j, id, event, err)
 }
 
 // failures are the guests' channels whose last send failed, and when. It is
@@ -143,8 +160,8 @@ func (f *failures) recent(channel uint64, now time.Time) bool {
 	return ok && now.Sub(at) < failingFor
 }
 
-// turns puts the calls about one incident in the order they took their turn.
-// An incident with no call under way takes no memory.
+// turns gives out places in line, one line for each key. A key with nobody
+// in line takes no memory.
 type turns struct {
 	mu   sync.Mutex
 	last map[uint64]chan struct{}
@@ -152,59 +169,75 @@ type turns struct {
 
 type turn struct {
 	all           *turns
-	incident      uint64
+	key           uint64
 	before, after chan struct{}
+	over          bool
 }
 
-func (t *turns) take(incident uint64) *turn {
+func (t *turns) take(key uint64) *turn {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	mine := &turn{all: t, incident: incident, before: t.last[incident], after: make(chan struct{})}
+	mine := &turn{all: t, key: key, before: t.last[key], after: make(chan struct{})}
 
 	if t.last == nil {
 		t.last = map[uint64]chan struct{}{}
 	}
 
-	t.last[incident] = mine.after
+	t.last[key] = mine.after
 
 	return mine
 }
 
-// wait returns when every turn taken before this one is done.
+// wait returns when every place taken before this one is done.
 func (t *turn) wait() {
 	if t != nil && t.before != nil {
 		<-t.before
 	}
 }
 
-// done passes the turn on, once those before it are done. It does not wait
-// for them.
+// ready reports whether wait would return at once.
+func (t *turn) ready() bool {
+	if t.before == nil {
+		return true
+	}
+
+	select {
+	case <-t.before:
+		return true
+	default:
+		return false
+	}
+}
+
+// done passes the place on, once those before it are done. It does not wait
+// for them, and a second call does nothing.
 func (t *turn) done() {
+	if t == nil || t.over {
+		return
+	}
+
+	t.over = true
+
 	pass := func() {
 		t.all.mu.Lock()
 		defer t.all.mu.Unlock()
 
 		close(t.after)
 
-		if t.all.last[t.incident] == t.after {
-			delete(t.all.last, t.incident)
+		if t.all.last[t.key] == t.after {
+			delete(t.all.last, t.key)
 		}
 	}
 
-	if t.before == nil {
+	if t.ready() {
 		pass()
 
 		return
 	}
 
-	select {
-	case <-t.before:
+	go func() {
+		<-t.before
 		pass()
-	default:
-		go func() {
-			<-t.before
-			pass()
-		}()
-	}
+	}()
 }

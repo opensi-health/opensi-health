@@ -113,18 +113,22 @@ type connector struct {
 	apps   map[string]*ApprovalApp
 	http   *http.Client
 	// Setups are bounded by visitor, and for IPv6 by the /48 the visitor is
-	// in too; the codes sent by the host they go to. The instance has one
-	// budget for set-ups that connect and another for codes, so neither uses
-	// up the other. codes bounds the codes one visitor enters, tries those
-	// for one webhook, and used lets each form connect once.
-	perVisitor, perSite, perHost, perInstance, sent, codes, tries, used *httpx.Limiter
+	// in too. Codes are bounded by the address they go to, by one visitor's
+	// asking for one host, by host and, in sent, for the instance.
+	// perInstance counts set-ups that connected. codes bounds the codes one
+	// visitor enters, tries those for one webhook, used lets each form
+	// connect once, and manage bounds one visitor's posts to the managing
+	// page.
+	perVisitor, perSite, perInstance, sent, codes, tries, used, manage *httpx.Limiter
+	perAddress, perAsker, perHost                                      *httpx.Limiter
 }
 
 func newConnector(d Deps) *connector {
 	return &connector{
 		apps: d.Approvals, http: &http.Client{Timeout: 10 * time.Second},
 		perVisitor: httpx.NewLimiter(10, time.Hour), perSite: httpx.NewLimiter(30, time.Hour),
-		perHost: httpx.NewLimiter(5, time.Hour), perInstance: httpx.NewLimiter(300, time.Hour), sent: httpx.NewLimiter(300, time.Hour),
+		perAddress: httpx.NewLimiter(5, time.Hour), perAsker: httpx.NewLimiter(5, time.Hour), perHost: httpx.NewLimiter(60, time.Hour),
+		perInstance: httpx.NewLimiter(300, time.Hour), sent: httpx.NewLimiter(300, time.Hour), manage: httpx.NewLimiter(60, time.Hour),
 		codes: httpx.NewLimiter(60, time.Hour), tries: httpx.NewLimiter(codeTries, codeTTL), used: httpx.NewLimiter(1, codeTTL),
 	}
 }
@@ -319,13 +323,16 @@ func (h *Handlers) goTo(ctx *gofr.Context, refs []ServiceRef, serious bool, to s
 }
 
 var (
-	errPickOne   = httpx.BadRequest("Pick at least one service first.")
-	errThisSite  = httpx.Forbidden("Please submit the form from this site.")
-	errSetups    = httpx.TooMany("That is a lot of setups from here in an hour. Try again later, or sign in.")
-	errBusy      = httpx.TooMany("Many people are setting up alerts right now. Try again in a few minutes, or sign in.")
-	errHostCodes = httpx.TooMany("We have sent several codes to that host in the past hour. Try again later.")
-	errCodeWrong = httpx.BadRequest("That is not the code we sent.")
-	errCodeOld   = httpx.BadRequest("That code no longer works. Paste the address again and we send a new one.")
+	errPickOne      = httpx.BadRequest("Pick at least one service first.")
+	errThisSite     = httpx.Forbidden("Please submit the form from this site.")
+	errSetups       = httpx.TooMany("That is a lot of setups from here in an hour. Try again later, or sign in.")
+	errBusy         = httpx.TooMany("Many people are setting up alerts right now. Try again in a few minutes, or sign in.")
+	errAddressCodes = httpx.TooMany("We have sent several codes to that address in the past hour. Try again later.")
+	errAskerCodes   = httpx.TooMany("You have asked for several codes for that host in the past hour. Try again later.")
+	errHostCodes    = httpx.TooMany("We have sent many codes to that host in the past hour. Try again later, or sign in.")
+	errManage       = httpx.TooMany("That is a lot of changes from here in an hour. Try again later.")
+	errCodeWrong    = httpx.BadRequest("That is not the code we sent.")
+	errCodeOld      = httpx.BadRequest("That code no longer works. Paste the address again and we send a new one.")
 )
 
 // overFree says that a pick is more than Free covers, or nil.
@@ -398,22 +405,56 @@ func (h *Handlers) Connect(ctx *gofr.Context) (any, error) {
 	// somebody of that channel has. An address of one's own is not: anyone
 	// can type anyone's, so a code sent to it has to come back.
 	if kind == ChannelWebhook && !IsGoogleChat(raw) {
-		if !h.connect.perHost.Allow(HostOf(raw)) {
-			return paste(errHostCodes)
-		}
-
-		if !h.connect.sent.Allow("all") {
-			return paste(errBusy)
+		if err := h.connect.allowCode(network(ex.IP), raw); err != nil {
+			return paste(err)
 		}
 
 		return h.askCode(ctx, refs, serious, raw, paste)
 	}
 
-	if !h.connect.perInstance.Allow("all") {
+	if h.connect.perInstance.Full("all") {
 		return paste(errBusy)
 	}
 
 	return h.connected(ctx, GuestInput{URL: raw, Serious: serious, Services: refs}, paste)
+}
+
+// allowCode counts one code, and says which limit it is over.
+func (c *connector) allowCode(visitor, raw string) error {
+	host := HostOf(raw)
+
+	switch {
+	case !c.perAsker.Allow(visitor + " " + host):
+		return errAskerCodes
+	case !c.perAddress.Allow(addressOf(raw)):
+		return errAddressCodes
+	case !c.perHost.Allow(host):
+		return errHostCodes
+	case !c.sent.Allow("all"):
+		return errBusy
+	}
+
+	return nil
+}
+
+// addressOf writes a whole address one way, for counting.
+func addressOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+
+	port := u.Port()
+	if port == "443" {
+		port = ""
+	}
+
+	path := u.EscapedPath()
+	if path == "" {
+		path = "/"
+	}
+
+	return HostOf(raw) + ":" + port + path + "?" + u.RawQuery
 }
 
 // allowVisitor counts one setup of a visitor: by network, and for IPv6 by
@@ -473,6 +514,9 @@ func (h *Handlers) connected(ctx *gofr.Context, in GuestInput, fail func(error) 
 	if err != nil {
 		return fail(err)
 	}
+
+	// Counted only now: the address has taken the first message.
+	h.connect.perInstance.Allow("all")
 
 	if h.statusAlertAdded != nil {
 		for _, r := range in.Services {
@@ -596,7 +640,7 @@ func (h *Handlers) ConnectCode(ctx *gofr.Context) (any, error) {
 	}
 
 	// Asked before the form is spent, so that it can be tried again.
-	if !h.connect.perInstance.Allow("all") {
+	if h.connect.perInstance.Full("all") {
 		return h.codePage(ctx, p.URL, sealed, errBusy)
 	}
 
@@ -694,6 +738,10 @@ func (h *Handlers) ManageDo(ctx *gofr.Context) (any, error) {
 	form := httpx.From(ctx).Form
 	token := form.Get("token")
 	g := h.connect.guests
+
+	if !h.connect.manage.Allow(network(httpx.From(ctx).IP)) {
+		return h.failed(ctx, token, errManage)
+	}
 
 	switch form.Get("do") {
 	case "test":

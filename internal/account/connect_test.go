@@ -523,8 +523,9 @@ func TestI142SetupsAreBounded(t *testing.T) {
 	}
 }
 
-// Codes to one host are few an hour, whoever asks; an IPv6 /48 is bounded as
-// a whole; and codes and finished set-ups have budgets of their own.
+// Codes to one address are few an hour, whoever asks, and so are one
+// visitor's to one host; a host that many people use takes many more. An IPv6
+// /48 is bounded as a whole, and codes and set-ups have budgets of their own.
 func TestI142CodesAndNetworksAreBounded(t *testing.T) {
 	r := newConnectRig(t)
 
@@ -541,17 +542,41 @@ func TestI142CodesAndNetworksAreBounded(t *testing.T) {
 	}
 
 	host := func(n int) string { return "https://h" + strconv.Itoa(n) + ".example.com/in" }
+	refused := func(what, ip, hook, say string) {
+		t.Helper()
 
-	for i := range 5 {
-		if _, err := from("203.0.113."+strconv.Itoa(i), ownHook); err != nil {
-			t.Fatal(err)
+		sent := len(r.g.codes)
+		if page, err := from(ip, hook); statusOf(err) != http.StatusTooManyRequests || !strings.Contains(page, say) || len(r.g.codes) != sent {
+			t.Errorf("%s: %v", what, err)
 		}
 	}
+	sends := func(ip, hook string) {
+		t.Helper()
 
-	spelled := strings.Replace(ownHook, "alerts.example.com", "ALERTS.example.com.:443", 1) + "?again"
-	if page, err := from("203.0.113.9", spelled); statusOf(err) != http.StatusTooManyRequests || !strings.Contains(page, "several codes to that host") || len(r.g.codes) != 5 {
-		t.Errorf("a sixth code to one host: %v, %d sent", err, len(r.g.codes))
+		if _, err := from(ip, hook); err != nil {
+			t.Fatal(ip, hook, err)
+		}
 	}
+	ip := func(n int) string { return "203.0.113." + strconv.Itoa(n) }
+
+	for i := range 5 {
+		sends(ip(i), ownHook)
+	}
+
+	refused("a sixth code to one address", ip(9), strings.Replace(ownHook, "alerts.example.com", "ALERTS.example.com.:443", 1)+"#x", "to that address")
+
+	for i := range 5 {
+		sends(ip(20), ownHook+strconv.Itoa(i))
+	}
+
+	refused("a sixth of one visitor's for one host", ip(20), ownHook+"other", "for that host")
+
+	// Ten codes have gone to the host; others get theirs up to sixty.
+	for i := range 50 {
+		sends(ip(100+i), ownHook+"n"+strconv.Itoa(i))
+	}
+
+	refused("a 61st code to one host", ip(200), ownHook+"last", "many codes to that host")
 
 	r = newConnectRig(t)
 
@@ -1051,5 +1076,68 @@ func TestI145TheStateCannotBeWritten(t *testing.T) {
 
 	if !strings.Contains(page, "began in another browser") || len(site.got) != 0 {
 		t.Error("a state nobody sealed was read")
+	}
+}
+
+// The budget of finished set-ups is spent by set-ups that connected, not by
+// tries; each visitor's tries are bounded before it.
+func TestI142OnlyAConnectedSetUpIsCounted(t *testing.T) {
+	r := newConnectRig(t)
+	r.h.connect.perInstance = httpx.NewLimiter(1, time.Hour)
+	paste := func() string {
+		return r.see(connectPath, with(picksOf("svc-001"), "to", "slack", "url", slackHook))
+	}
+
+	r.g.failure = httpx.BadRequest("The test did not arrive: endpoint answered 404. Nothing was saved.")
+	for range 3 {
+		if page := paste(); !strings.Contains(page, "did not arrive") {
+			t.Fatal("a try that fails uses up the budget")
+		}
+	}
+
+	r.g.failure = nil
+	if _, _, err := r.ask(connectPath, with(picksOf("svc-001"), "to", "slack", "url", slackHook)); err != nil {
+		t.Fatal(err)
+	}
+
+	if page := paste(); !strings.Contains(page, "Many people are setting up") || len(r.g.made) != 1 {
+		t.Errorf("%d connected", len(r.g.made))
+	}
+
+	// Ten tries an hour from one visitor, whatever came of them.
+	for range 5 {
+		paste()
+	}
+
+	if page := paste(); !strings.Contains(page, "a lot of setups from here") {
+		t.Error("tries are not bounded by visitor")
+	}
+}
+
+// The posts of the managing page are bounded by visitor.
+func TestI143TheManagingPostsAreBounded(t *testing.T) {
+	r := newConnectRig(t)
+	r.g.views["tok"] = &GuestView{TeamID: 5, Kind: ChannelSlack, Place: "#alerts", Services: []uint32{101}}
+	test := url.Values{"token": {"tok"}, "do": {"test"}}
+
+	for i := range 60 {
+		if _, _, err := r.ask(managePath, test); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+
+	for _, what := range []string{"test", "save", "stop"} {
+		form := url.Values{"token": {"tok"}, "do": {what}, "service": {"svc-002"}}
+		if out, _, err := r.ask(managePath, form); statusOf(err) != http.StatusTooManyRequests || !strings.Contains(html(t, out), "a lot of changes") {
+			t.Errorf("%s after sixty: %v", what, err)
+		}
+	}
+
+	if v := r.g.views["tok"]; v == nil || len(r.g.tests) != 60 || !slices.Equal(v.Services, []uint32{101}) {
+		t.Error("something was done past the limit")
+	}
+
+	if page := r.see("/alerts/manage?token=tok", nil); !strings.Contains(page, "Alerts in #alerts") {
+		t.Error("the page no longer opens")
 	}
 }

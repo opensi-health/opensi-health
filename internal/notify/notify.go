@@ -40,9 +40,13 @@ const attempts = 2
 // workers is how many deliveries of one event are in flight at once.
 const workers = 8
 
-// guestTimeout bounds one send to a guest's channel, so that an address that
-// does not answer keeps the guests after it waiting only briefly.
-const guestTimeout = 4 * time.Second
+// GuestTimeout bounds every send to a guest's channel: the code, the first
+// message, a test and each alert. An address that works at set-up works for
+// alerts, and one that does not answer keeps its place only this long.
+const GuestTimeout = 5 * time.Second
+
+// guestsAtOnce is how many sends to guests are in flight at once.
+const guestsAtOnce = 32
 
 // failingFor is how long a guest's channel whose last send failed goes after
 // the others.
@@ -142,10 +146,13 @@ type Dispatcher struct {
 	mail   account.Mailer
 	o      Options
 	budget emailBudget
-	// turns keeps the sends to guests about one incident in order.
-	turns        turns
-	failing      failures
-	guestTimeout time.Duration
+	// events puts the calls about one incident in the order they came, while
+	// they take their places on guests' channels; channels holds those
+	// places, so that each channel is sent one thing at a time, in order.
+	events, channels turns
+	failing          failures
+	guestTimeout     time.Duration
+	guestSlots       chan struct{}
 }
 
 type nopLogger struct{}
@@ -189,7 +196,7 @@ func NewDispatcher(repo Repo, cipher *account.Cipher, mailer account.Mailer, o O
 		o.Backoff = 500 * time.Millisecond
 	}
 
-	return &Dispatcher{repo: repo, cipher: cipher, mail: mailer, o: o, guestTimeout: guestTimeout}
+	return &Dispatcher{repo: repo, cipher: cipher, mail: mailer, o: o, guestTimeout: GuestTimeout, guestSlots: make(chan struct{}, guestsAtOnce)}
 }
 
 // DedupeKey is SHA-256(rule|channel|incident|event[|extra]). The table has a
@@ -205,10 +212,24 @@ func DedupeKey(ruleID, channelID, subjectID uint64, event string, extra ...strin
 }
 
 // HandleIncident alerts every team with a matching rule, and posts about the
-// incident beside that. It returns when all deliveries have been tried; call
-// it from a goroutine if the caller must not wait.
+// incident beside that. It returns when all deliveries have been tried. A
+// caller that must not wait uses QueueIncident.
 func (d *Dispatcher) HandleIncident(ctx context.Context, ev incident.Event) {
+	d.QueueIncident(ev)(ctx)
+}
+
+// QueueIncident takes the event's place in line and returns the sending of
+// it, which must be called, on any goroutine. Guests hear of an incident in
+// the order of these calls.
+func (d *Dispatcher) QueueIncident(ev incident.Event) func(context.Context) {
+	turn := d.events.take(ev.Incident.ID)
+
+	return func(ctx context.Context) { d.handleIncident(ctx, ev, turn) }
+}
+
+func (d *Dispatcher) handleIncident(ctx context.Context, ev incident.Event, turn *turn) {
 	inc := &ev.Incident
+	defer turn.done()
 
 	var social sync.WaitGroup
 	defer social.Wait()
@@ -216,11 +237,6 @@ func (d *Dispatcher) HandleIncident(ctx context.Context, ev incident.Event) {
 	if d.o.Social != nil {
 		social.Go(func() { d.o.Social.HandleIncident(ctx, ev) })
 	}
-
-	// Taken before anything is read, so that guests hear of an incident in
-	// the order its events came.
-	turn := d.turns.take(inc.ID)
-	defer turn.done()
 
 	msg, err := incidentMessage(ev, d.o.IncidentURL(inc), d.o.BaseURL, d.o.Now())
 	if err != nil {
@@ -342,8 +358,8 @@ func (d *Dispatcher) jobs(ctx context.Context, matches []store.RuleMatch, planOK
 // run delivers msg for every job, a few at a time, and returns when all
 // have been tried. Alerts set up without an account have workers of their
 // own: anyone can point them at an address that never answers, and that must
-// not hold up anybody else's. They are sent when turn comes; nil does not
-// wait.
+// not hold up anybody else's. Their places on the channels are taken when
+// turn comes; nil does not wait.
 func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID uint64, event string, key func(job) string, turn *turn) {
 	var (
 		wg     sync.WaitGroup
@@ -371,8 +387,7 @@ func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID
 	}
 
 	if len(guests) > 0 {
-		turn.wait()
-		d.runGuests(ctx, guests, msg, subjectID, event, key)
+		d.runGuests(ctx, guests, msg, subjectID, event, key, turn)
 	}
 
 	wg.Wait()
@@ -461,6 +476,11 @@ func (d *Dispatcher) attempt(ctx context.Context, c store.AlertChannel, msg Mess
 }
 
 func (d *Dispatcher) twice(ctx context.Context, send func() error) error {
+	return d.retry(ctx, retryable, send)
+}
+
+// retry sends, and once more after a pause when again says so of the failure.
+func (d *Dispatcher) retry(ctx context.Context, again func(error) bool, send func() error) error {
 	var err error
 
 	for i := 0; i < attempts; i++ {
@@ -471,7 +491,7 @@ func (d *Dispatcher) twice(ctx context.Context, send func() error) error {
 			}
 		}
 
-		if err = send(); err == nil || !retryable(err) {
+		if err = send(); err == nil || !again(err) {
 			break
 		}
 	}
@@ -490,6 +510,31 @@ func recording(ctx context.Context) (context.Context, context.CancelFunc) {
 type permanent struct{ error }
 
 func (p permanent) Unwrap() error { return p.error }
+
+// notTakenError marks a failure after which the receiver surely does not
+// have the message: it was never connected to, or it answered that it did
+// not take it. After any other it may have it.
+type notTakenError struct{ error }
+
+func (n notTakenError) Unwrap() error { return n.error }
+
+func notTaken(err error) bool {
+	var n notTakenError
+
+	return errors.As(err, &n)
+}
+
+// unsent reports whether a request failed before any of it was written.
+func unsent(err error) bool {
+	var (
+		dns  *net.DNSError
+		op   *net.OpError
+		cert *tls.CertificateVerificationError
+		rec  tls.RecordHeaderError
+	)
+
+	return errors.As(err, &dns) || errors.As(err, &op) && op.Op == "dial" || errors.As(err, &cert) || errors.As(err, &rec)
+}
 
 // goneError marks an answer that says the address is no longer there: the
 // app was removed from Slack, or the webhook deleted in Discord.
@@ -640,6 +685,10 @@ func (d *Dispatcher) post(ctx context.Context, target string, body []byte, heade
 			return permanent{account.ErrBlockedAddress}
 		}
 
+		if unsent(err) {
+			return notTakenError{transportError(err, host)}
+		}
+
 		return transportError(err, host)
 	}
 	defer resp.Body.Close()
@@ -650,7 +699,7 @@ func (d *Dispatcher) post(ctx context.Context, target string, body []byte, heade
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
 		return nil
 	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
-		return fmt.Errorf("endpoint answered %d (%s)", resp.StatusCode, host)
+		return notTakenError{fmt.Errorf("endpoint answered %d (%s)", resp.StatusCode, host)}
 	}
 
 	err = fmt.Errorf("endpoint answered %d (%s)", resp.StatusCode, host)

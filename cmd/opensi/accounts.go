@@ -418,7 +418,9 @@ func (a *accounts) onIncident(ctx context.Context, ev incident.Event) {
 		return
 	}
 
-	go a.disp.HandleIncident(ctx, ev)
+	// The place in line is taken here, so that events keep their order.
+	send := a.disp.QueueIncident(ev)
+	go send(ctx)
 }
 
 // alertAdded sends one alert about an incident that was already open on
@@ -434,7 +436,8 @@ func (a *accounts) alertAdded(ctx context.Context, teamID uint64, serviceID uint
 		return
 	}
 
-	go a.disp.HandleOngoing(context.WithoutCancel(ctx), teamID, inc)
+	send := a.disp.QueueOngoing(teamID, inc)
+	go send(context.WithoutCancel(ctx))
 }
 
 // openIncident is the open incident of a service on its own status, not a

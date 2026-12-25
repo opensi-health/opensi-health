@@ -26,6 +26,7 @@ type install struct {
 // address. An app is added here only when its own documentation has the link.
 //
 //	Claude  claude.com/docs/connectors/building/directory-vs-custom
+//	        (who adds it on a team: claude.com/docs/connectors/custom/add-unlisted)
 //	Cursor  docs.grok.com/build/agents-window/mcp/install-links
 //	VS Code code.visualstudio.com/api/extension-guides/ai/mcp
 //	Kiro    kiro.dev/docs/mcp

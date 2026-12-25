@@ -258,7 +258,7 @@ func TestITGuestsStoppedLongAgoAreDeleted(t *testing.T) {
 // stopped ones and the one being set up again. What a guest was told is under
 // way can be read by its place.
 func TestITGuestsOfAHostAndOfAPlace(t *testing.T) {
-	s, _ := itStore(t)
+	s, db := itStore(t)
 
 	var made []Guest
 
@@ -287,10 +287,23 @@ func TestITGuestsOfAHostAndOfAPlace(t *testing.T) {
 		t.Errorf("an underscore matches any character: %d, %v", n, err)
 	}
 
+	// Incident 5 is over; only those still open count.
+	for id := 1; id <= 5; id++ {
+		var over any
+		if id == 5 {
+			over = T(at)
+		}
+
+		if _, err := db.ExecContext(itCtx, `INSERT INTO incidents (id, service_id, severity, started_at, resolved_at, summary, affected) VALUES (?, 7, 3, ?, ?, 's', '{}')`,
+			id, T(at), over); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	for i, d := range []struct {
 		incident      uint64
 		event, status string
-	}{{1, "opened", DeliverySent}, {1, "updated", DeliverySent}, {2, "ongoing", DeliverySent}, {3, "opened", DeliveryFailed}, {4, "resolved", DeliverySent}, {0, "test", DeliverySent}} {
+	}{{1, "opened", DeliverySent}, {1, "updated", DeliverySent}, {2, "ongoing", DeliverySent}, {3, "opened", DeliveryFailed}, {4, "resolved", DeliverySent}, {0, "test", DeliverySent}, {5, "opened", DeliverySent}} {
 		id, _, err := s.InsertDelivery(itCtx, Delivery{TeamID: made[0].TeamID, ChannelID: made[0].ChannelID, IncidentID: d.incident, Event: d.event, DedupeKey: string(rune('k' + i))}, at)
 		if err != nil {
 			t.Fatal(err)
