@@ -5,7 +5,7 @@
 <div class="wrap stack page">
 <section class="stack">
 {{template "look-crumbs" .Crumbs}}
-<h1 class="pd-title" id="pd-say">Claude or OpenAI had a problem notice open on {{$c.Any}} of {{$c.Days}} days in {{$y.Year}}</h1>
+<h1 class="pd-title" id="pd-say">Claude or OpenAI had a problem notice open on <span class="nb">{{$c.Any}} of {{$c.Days}} days in {{$y.Year}}</span></h1>
 <p class="lead">From each company’s own status page, up to {{date $y.Through}}. Short and partial problems count too, so it isn’t downtime.</p>
 </section>
 

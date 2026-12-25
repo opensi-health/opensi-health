@@ -3,7 +3,7 @@
 #pd { --pd-both: #9b2626; --pd-both-fg: #ffffff; --pd-one: #f2ab86; --pd-one-fg: #101c1f; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #pd { --pd-both: #ff7a70; --pd-both-fg: #101c1f; --pd-one: #8a452a; --pd-one-fg: #ffffff; } }
 :root[data-theme="dark"] #pd { --pd-both: #ff7a70; --pd-both-fg: #101c1f; --pd-one: #8a452a; --pd-one-fg: #ffffff; }
-.pd-title { max-width: 24ch; }
+.pd-title { max-width: 30ch; }
 
 .pd-picks { display: flex; flex-wrap: wrap; gap: 12px; }
 .pd-picks[hidden] { display: none; }

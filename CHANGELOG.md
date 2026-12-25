@@ -9,6 +9,12 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Added
 
+- **Problem days.** `/problem-days` shows every day of 2026 on which Claude or
+  OpenAI had a problem notice open on its own status page, with a link to each
+  notice and the rule for what counts.
+- **Is it down, a limit, or you?** `/down-or-me` reads an error message from
+  Claude or OpenAI in your browser and says what it likely means, with the
+  company's own page. The message is never sent to us.
 - **A monthly report has its incidents as a file.** `/reports/<month>.csv` has
   one line per incident: times in UTC, whose they are, the provider's own mark
   and the level we show, and whether it was already open, long-running or opened

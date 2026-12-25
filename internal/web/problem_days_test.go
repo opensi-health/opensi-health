@@ -21,7 +21,7 @@ func TestI120EveryMarkedDayLinksToTheCompanysNotice(t *testing.T) {
 
 	c := y.Count()
 	for _, want := range []string{
-		fmt.Sprintf("had a problem notice open on %d of %d days in %d", c.Any, c.Days, y.Year),
+		fmt.Sprintf("had a problem notice open on <span class=\"nb\">%d of %d days in %d</span>", c.Any, c.Days, y.Year),
 		"isn’t a ranking", "isn’t downtime", "What counts as a problem day",
 		`src="/static/problem-days.js`, `href="/static/problem-days.css`,
 	} {

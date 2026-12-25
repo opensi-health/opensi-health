@@ -79,7 +79,10 @@
       d.a.setAttribute("aria-label", d.label + ": " + (hit.length ? join(hit.map(function (c) { return names[c]; }), "and") + " had a problem open" : m === "small" ? "only an uncounted notice" : "nothing posted"));
     });
     months.forEach(function (m) { m.bars.forEach(function (b) { b.i.className = b.cell.className; }); });
-    $("pd-say").textContent = sentence(now, p);
+    var say = sentence(now, p), cut = say.lastIndexOf(" on ") + 4, end = document.createElement("span");
+    end.className = "nb"; // the count and the year stay on one line
+    end.textContent = say.slice(cut);
+    $("pd-say").replaceChildren(say.slice(0, cut), end);
     $("pd-key-both").parentNode.hidden = p.length < 2;
     $("pd-key-one").textContent = p.length < 2 ? "Had a problem" : "One did";
     $("pd-each").hidden = p.length < 2;
