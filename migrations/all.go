@@ -33,7 +33,7 @@ func All() map[int64]migration.Migrate {
 		guestKey:         run(guests...),
 		ownersKey:        run(ownerTables...),
 		issuesKey:        run(issueTables...),
-		myServicesKey:    run(myServices...),
+		myServicesKey:    {UP: addMyServices},
 		connectedAppsKey: run(connectedApps...),
 		serviceUsesKey:   run(serviceUses...),
 	}

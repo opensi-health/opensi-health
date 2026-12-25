@@ -1,5 +1,7 @@
 package migrations
 
+import "gofr.dev/pkg/gofr/migration"
+
 // myServicesKey makes private_targets hold a team's own services: a website
 // or an endpoint we check for them. What a check needs stays on the target;
 // what it saw is beside it, so that the many small writes of the checks touch
@@ -92,4 +94,25 @@ var myServices = []string{
 		created_at DATETIME(3)  NOT NULL,
 		PRIMARY KEY (host)
 	)` + tableOpts,
+}
+
+// addMyServices can run again, as addWeekly can: the columns, which MySQL
+// cannot add only where they are missing, are added by one statement and so
+// all or none, and only if the schema does not list them. Every table is made
+// only if it is not there.
+func addMyServices(d migration.Datasource) error {
+	var there int
+
+	err := d.SQL.QueryRow(`SELECT COUNT(*) FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'private_targets' AND COLUMN_NAME = 'service'`).Scan(&there)
+	if err != nil {
+		return err
+	}
+
+	stmts := myServices
+	if there > 0 {
+		stmts = myServices[1:]
+	}
+
+	return run(stmts...).UP(d)
 }

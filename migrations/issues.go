@@ -11,7 +11,9 @@ const issuesKey = 20261226015001
 // closed_at is the operators' switch: a closed report stays.
 //
 // What people asked for with "Suggest a service" is copied in, so there is
-// one list to read. The suggestions table stays as it is.
+// one list to read. The suggestions table stays as it is. MySQL commits the
+// table on its own, so a start cut off before the migration was recorded runs
+// both statements again: the copy is made only into an empty table.
 var issueTables = []string{
 	`CREATE TABLE IF NOT EXISTS issue_reports (
 		id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -28,5 +30,6 @@ var issueTables = []string{
 		KEY ix_issue_reports_open (closed_at, id)
 	)` + tableOpts,
 	`INSERT INTO issue_reports (created_at, about, name, link)
-	  SELECT created_at, 'website', name, url FROM suggestions ORDER BY id`,
+	  SELECT created_at, 'website', name, url FROM suggestions
+	  WHERE NOT EXISTS (SELECT 1 FROM issue_reports) ORDER BY id`,
 }
