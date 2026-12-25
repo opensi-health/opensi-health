@@ -5,15 +5,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
-## v0.1.30 (2026-12-25)
-
-### Changed
-
-- The checks of your own websites and APIs take less processor time and memory,
-  and stay on time with many more of them. Several alerts of one team within
-  a few minutes come as one message.
-
-## v0.1.29 (2026-12-25)
+## v0.1.28 (2026-12-25)
 
 ### Added
 
@@ -39,8 +31,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **Is it my app or the service it uses?** Say which services your app uses,
   and each alert says what they report at that moment.
 - Alerts about your own websites go by email at once, on Free too: up to 4 a
-  day there, 20 on Pro and Team. The last one of the day says so. Slack, Discord, Google Chat
-  and webhooks have no daily number.
+  day there, 20 on Pro and Team. The last one of the day says so. Slack,
+  Discord, Google Chat and webhooks have no daily number. Several alerts of one
+  team within a few minutes come as one message.
 - "Send a test" on each website's page, and the list of the apps you
   connected, each with a Disconnect button.
 - The sign-in email has a code beside the link, for when you read your mail
@@ -48,18 +41,6 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - For those who run their own instance: all of this is on with
   `SITES_PRIVATE=on`. `OPENAI_APPS_CHALLENGE` and `MCP_REGISTRY_AUTH`
   show the proof that OpenAI's plugin directory and the MCP Registry ask for.
-
-### Changed
-
-- The home page is much shorter. The list of all services, the reports and the
-  map keep their own pages.
-- The MCP guide, the API page and the privacy page say what an app you
-  connect can see and do, and what the new cookies are for.
-
-## v0.1.28 (2026-12-25)
-
-### Added
-
 - **Problem days.** `/problem-days` shows every day of 2026 on which Claude or
   OpenAI had a problem notice open on its own status page, with a link to each
   notice and the rule for what counts.
@@ -85,6 +66,10 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Changed
 
+- The home page is much shorter. The list of all services, the reports and the
+  map keep their own pages.
+- The MCP guide, the API page and the privacy page say what an app you
+  connect can see and do, and what the new cookies are for.
 - Reading the status pages takes less processor time and memory.
 - "Suggest a service" writes to the same list as reports. Earlier suggestions
   are copied there.
