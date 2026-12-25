@@ -250,7 +250,7 @@
 {{if eq .Section "billing"}}
 <div class="ph" id="billing"><div><h1>Billing</h1><p>You are on the {{.PlanName}} plan.</p></div></div>
 {{with .Subscription}}
-<section class="pane"><div class="pane-h"><h2>Subscription</h2><span class="pill pill-tint">{{if eq .Status "past_due"}}Payment failed{{else if eq .Status "halted"}}On hold{{else}}{{.Status}}{{end}}</span></div><dl class="dl">
+<section class="pane"><div class="pane-h"><h2>Subscription</h2><span class="pill {{if eq .Status "past_due" "halted"}}pill-degraded{{else if eq .Status "active" "trialing"}}pill-tint{{else}}pill-nodata{{end}}">{{if eq .Status "past_due"}}Payment failed{{else if eq .Status "halted"}}On hold{{else}}{{.Status}}{{end}}</span></div><dl class="dl">
 {{if eq .Status "past_due"}}<dt>Last payment</dt><dd>It failed. {{$.PlanName}} stays on for now.</dd>{{else if eq .Status "halted"}}<dt>Last payment</dt><dd>It failed, so the paid plan has stopped.{{if $.Manage}} Pay with a working payment method under Manage subscription to get it back.{{end}}</dd>{{else if and $.Pro (eq .Status "active" "trialing") (ne .Renews "never")}}<dt>Paid through</dt><dd>{{.Renews}}</dd>{{end}}
 <dt>Payments by</dt><dd>{{.Provider}}</dd>
 <dt>Receipts</dt><dd>Sent by email after each payment</dd>

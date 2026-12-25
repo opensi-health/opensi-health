@@ -460,8 +460,8 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .app table.st td.n { text-align: left; }
   .app table.st td.r { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
   /* Two actions go under the row, so its text keeps the whole width. */
-  .app table.st tr:has(.row-acts) { grid-template-columns: minmax(0, 1fr); }
-  .app table.st td.r:has(.row-acts) { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 6px; }
+  .app table.st tr:has(.row-acts > :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
+  .app table.st td.r:has(.row-acts > :nth-child(2)) { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 6px; }
   .app table.st td[data-l]:not(:first-child):not(.r)::before { content: attr(data-l) ": "; color: var(--sub); font-family: var(--body); font-size: 12.5px; }
   .app table.st tbody tr:hover td { background: transparent; }
   /* With checkboxes: the box, the row, its action. The header keeps the box
