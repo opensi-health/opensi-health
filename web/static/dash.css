@@ -978,3 +978,6 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
 .app .chips .pill { white-space: normal; border-radius: 14px; }
 /* Hidden is hidden, whatever display a class gives. */
 [hidden]:not([hidden="until-found"]) { display: none !important; }
+.app :is(.acts-row, .sel) .row-acts > a.bt-d:last-child { margin-left: auto; }
+/* Offers: seven columns and up to three buttons fit their card. */
+@media (min-width: 720px) { .app table.offers :is(th, td) { padding-inline: 12px; } .app table.offers small { overflow-wrap: anywhere; } .app table.offers .row-acts { flex-wrap: wrap; } }

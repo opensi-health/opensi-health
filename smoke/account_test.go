@@ -108,7 +108,7 @@ func TestSignInAndOneTimeLink(t *testing.T) {
 		failf(t, "/signin, empty address: the browser did not hold the form back (heading %q)", p.h1())
 	}
 
-	if r := p.post("/signin", url.Values{"email": {"not-an-address"}}); r.Status != 400 || !strings.Contains(r.Alert, "does not look like an email address") || r.Title != "Sign in" {
+	if r := p.post("/signin", url.Values{"email": {"not-an-address"}}); r.Status != 400 || !strings.Contains(r.Alert, "does not look like an email address") || r.Title != "Sign in by email" {
 		failf(t, "POST /signin with \"not-an-address\": HTTP %d, heading %q, alert %q; want 400 on the sign-in page", r.Status, r.Title, r.Alert)
 	}
 
@@ -1124,6 +1124,12 @@ func TestAdmin(t *testing.T) {
 	} {
 		p.see(path, p.goTo(path), 200, "")
 		p.page("the admin page " + path)
+
+		// The figures for looking into a problem are folded away.
+		if path == "/admin" {
+			p.click("/admin: Inside the monitor", `#inside > summary`)
+		}
+
 		body := p.body()
 
 		for _, want := range wants {

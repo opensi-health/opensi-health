@@ -685,7 +685,7 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 	smokeSQL(t, `INSERT INTO waitlist (email, feature, source, created_at) VALUES `+strings.Join(values, ", "))
 
 	a := open(t)
-	a.signIn(adminEmail)
+	a.signIn("lineup-" + adminEmail) // an address has three sign-in emails in 15 minutes
 
 	a.see("/admin/config", a.goTo("/admin/config"), 200, "Config")
 

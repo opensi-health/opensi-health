@@ -34,7 +34,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	// until it is given a destination to check.
 	// On a narrower screen the last four are under "More".
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main"] a')].filter(a => a.offsetParent !== null).map(a => a.textContent.trim()).join("|")`),
-		"Status|Services|Incidents|Map|Drift|Reports|API|Pricing"; got != want {
+		"Status|Services|Incidents|Map|Drift|Reports|API|Pricing|Talk to us"; got != want {
 		failf(t, "header: the main menu is %q, want %q", got, want)
 	}
 
@@ -96,6 +96,17 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 		p.clean(where)
 	}
 
+	// "Talk to us" is a line of the "More" menu at every width.
+	p.goTo("/about")
+	p.click("header More", `header details.more summary`)
+	p.see("header link Talk to us", p.clickThrough("header link Talk to us", `nav[aria-label="Main"] a[href="/contact"]`), 200, "Talk to us")
+
+	if cur := p.str(`document.querySelector('nav[aria-label="Main"] a[aria-current="page"]').textContent.trim()`); cur != "Talk to us" {
+		failf(t, "header link Talk to us: the menu marks %q as the current page", cur)
+	}
+
+	p.clean("header link Talk to us")
+
 	footer := []struct{ label, href, heading string }{
 		{"Methodology", "/methodology", ""},
 		{"API", "/docs/api", "Data API"},
@@ -153,7 +164,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	p.goTo("/about")
 	p.see("header link Sign in", p.clickThrough("header link Sign in", `header a[href="/signin"]`), 200, "Sign in")
 	// Sign-in stands on its own: no site header, its logo leads home.
-	p.see("sign-in logo", p.clickThrough("sign-in logo", `.auth main a.brand[href="/"]`), 200, "See which AI services are down")
+	p.see("sign-in logo", p.clickThrough("sign-in logo", `.auth > a.brand[href="/"]`), 200, "See which AI services are down")
 	p.see("header logo", p.clickThrough("header logo", `header a.brand[href="/"]`), 200, "See which AI services are down")
 	p.clean("header")
 

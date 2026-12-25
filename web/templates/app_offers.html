@@ -15,7 +15,7 @@
 
 {{if .Rows}}
 <section class="pane acts-row" id="open" aria-label="Offers">
-<div class="tw"><table class="t st"><thead><tr><th scope="col">Offer</th><th scope="col">State</th><th scope="col">Price</th><th scope="col">Days (UTC)</th><th scope="col">Kept for</th><th scope="col">Buyers</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
+<div class="tw"><table class="t st offers"><thead><tr><th scope="col">Offer</th><th scope="col">State</th><th scope="col">Price</th><th scope="col">Days (UTC)</th><th scope="col">Kept for</th><th scope="col">Buyers</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Rows}}<tr><td data-l="Offer" class="what"><b>{{.Name}}</b>{{if .Code}}<small class="break-words">Only with the link <span class="mono">{{.Link}}</span></small>{{else}}<small>Everybody</small>{{end}}</td>
 <td data-l="State"><span class="pill pill-{{.Dot}}">{{dot .Dot}}{{.StateName}}</span></td>
 <td data-l="Price" class="what">{{.Month}} a month<small>{{.Year}} a year</small></td><td data-l="Days (UTC)">{{.Days}}</td><td data-l="Kept for" class="sub">{{.Keep}}</td><td data-l="Buyers" class="sub">{{.Buyers}}</td>
