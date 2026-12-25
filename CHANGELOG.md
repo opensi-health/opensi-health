@@ -5,6 +5,31 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.28 (2026-12-25)
+
+### Added
+
+- **Report an issue.** Tell us that something is wrong, missing or unclear at
+  `/report-an-issue`, linked from the footer of every page. It is one box and
+  one button, with no account, and the page you came from is filled in. What
+  you write is never shown on the site and changes no status.
+- **Operators read them at `/admin/issues`**: filter, search, select many,
+  close, open again, or remove for good. The overview shows how many are open.
+- **Error names in the company's own words for DeepSeek, Azure OpenAI and
+  Claude Code**, with the page each was read on.
+- The error pages of Anthropic, OpenRouter, AWS Bedrock, DeepSeek and Azure
+  OpenAI say which of two similar errors you have, such as a 529 or a 429, and
+  how long to wait.
+- **How uptime is counted**, a page on why two uptime figures don't compare.
+- A service's status page can be read as text: add `.md` to its address.
+
+### Changed
+
+- "Suggest a service" writes to the same list as reports. Earlier suggestions
+  are copied there.
+- The privacy page says what a written report holds. An address counted for a
+  limit is forgotten once its time is over, also when nobody else comes.
+
 ## v0.1.27 (2026-12-25)
 
 ### Added
