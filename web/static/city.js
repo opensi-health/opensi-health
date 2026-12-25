@@ -269,12 +269,15 @@ window.openSICity = function (box, stage) {
   }
   function set(list) {
     given = list; city = made(shelves);
+    /* On the page only what the line beside it names has a light in the air and a
+       label; alone, everything with a problem does, and the worst have a label. A
+       light with no name, over somebody else's logo, would read as theirs. */
+    var said = stage ? null : Array.prototype.map.call(document.querySelectorAll('.now [data-service]'), function (a) { return a.getAttribute('data-service'); });
+    city.all.forEach(function (s) { s.lit = !said || said.indexOf(s.s) >= 0; });
     if (over) { var was = over.s; over = null; city.all.forEach(function (s) { if (was && s.s === was) over = s; }); }
     fill();
     tags.textContent = '';
-    /* On the page only what the line beside it names has a label; alone, the worst. */
-    var said = stage ? null : Array.prototype.map.call(document.querySelectorAll('.now [data-service]'), function (a) { return a.getAttribute('data-service'); });
-    city.all.filter(function (s) { return s.st > 0 && s.st < 4 && (!said || said.indexOf(s.s) >= 0); }).sort(function (a, b) { return b.st - a.st || b.up - a.up; }).slice(0, LABELS).forEach(function (s) {
+    city.all.filter(function (s) { return s.st > 0 && s.st < 4 && s.lit; }).sort(function (a, b) { return b.st - a.st || b.up - a.up; }).slice(0, LABELS).forEach(function (s) {
       var a = document.createElement('a'); a.href = '/status/' + s.s; a.tabIndex = -1; a.className = 'st' + s.st; named(a, s, s.n);
       tags.appendChild(a); s.tag = a;
     });
@@ -330,7 +333,7 @@ window.openSICity = function (box, stage) {
       var c = RGB[s.st] || (s.mine && s.st === 0 ? [0.42, 0.95, 0.74] : 0);
       if (c) {
         l.push(s.x, s.z, 0, 0, c[0], c[1], c[2], s.mine ? 6 : 3.4);
-        l.push(s.x, s.z, top(s), 1, c[0], c[1], c[2], s.mine ? 14 : 7.5);
+        if (s.lit || s.mine) l.push(s.x, s.z, top(s), 1, c[0], c[1], c[2], s.mine ? 14 : 7.5);
         l.push(s.x, s.z, s.h + 0.1, 2, c[0], c[1], c[2], 1.3);
       }
     });
@@ -468,8 +471,8 @@ window.openSICity = function (box, stage) {
     city.all.forEach(function (s) {
       var c = AMB[s.st] || (s.mine && s.st === 0 ? '107,242,189' : 0);
       if (!c) return;
-      var p = at(s.x, top(s), s.z), q = at(s.x, top(s) + 6, s.z), b = at(s.x, 0, s.z), w = Math.max(5, (p[1] - q[1]) * 0.09), l = g.createLinearGradient(0, p[1], 0, q[1]);
-      l.addColorStop(0, 'rgba(' + c + ',.75)'); l.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = l; g.fillRect(p[0] - w / 2, q[1], w, p[1] - q[1]);
+      var p = at(s.x, top(s), s.z), q = at(s.x, top(s) + 6, s.z), b = at(s.x, 0, s.z), w = Math.max(5, (p[1] - q[1]) * 0.09), l;
+      if (s.lit || s.mine) { l = g.createLinearGradient(0, p[1], 0, q[1]); l.addColorStop(0, 'rgba(' + c + ',.75)'); l.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = l; g.fillRect(p[0] - w / 2, q[1], w, p[1] - q[1]); }
       l = g.createRadialGradient(b[0], b[1], 0, b[0], b[1], w * 5); l.addColorStop(0, 'rgba(' + c + ',.4)'); l.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = l; g.fillRect(b[0] - w * 5, b[1] - w * 5, w * 10, w * 10);
     });
     g.globalCompositeOperation = 'source-over';

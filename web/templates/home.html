@@ -10,8 +10,9 @@
 <p class="what">{{$d.What}}{{with $d.Tell}}<span> {{.}}</span>{{end}}</p>
 </div>
 {{template "now-line" $d.Now}}
+{{template "now-fine" $d.Fine}}
 {{template "look-sample" .S.Sample}}
-{{if .OwnApp}}{{template "watch-box" .}}{{else}}{{template "ai-row" dict "Lead" "Ask in" "Apps" $d.Apps}}{{end}}
+{{if .OwnApp}}{{template "watch-box" .}}{{else}}{{template "ai-row" dict "Lead" "Add to" "Apps" $d.Apps}}{{end}}
 </div>
 {{/* The picture of the same answer. It needs a script and a graphics card,
      comes after the words, and says nothing they don't. Its one link is
@@ -30,6 +31,9 @@
 
 {{/* What is wrong now, in one line. */}}
 {{define "now-line"}}<p id="now" class="now {{sk .Status}}">{{glyph .Status}}<span>{{if .Named}}{{$l := .}}{{if and (eq (len .Named) 1) .Text}}{{with index .Named 0}}<a href="{{.URL}}" data-service="{{.Slug}}"><b>{{.Name}}</b> has a problem<span class="why">: {{$l.Text}}</span>&nbsp;→</a>{{end}}{{else}}{{range $i, $r := .Named}}{{if $i}}{{if $l.More}}, {{else}} and {{end}}{{end}}<a href="{{$r.URL}}" data-service="{{$r.Slug}}"><b>{{$r.Name}}</b></a>{{end}}{{if .More}} and {{num .More}} more{{end}} {{if eq (len .Named) 1}}has a problem{{else}}have problems{{end}}{{end}}{{else}}{{.Text}}{{end}}</span>{{if or .Since .Rest}}<span class="rest">{{with .Since}}<span>{{.}}</span>{{end}}{{with .Rest}}<a href="{{$.RestURL}}">{{.}}</a>{{end}}</span>{{end}}</p>{{end}}
+
+{{/* The services most people come to ask about, when nothing is wrong there. */}}
+{{define "now-fine"}}{{with .Names}}<p id="fine" class="now fine">{{if $.Beside}}{{glyph $.Status}}{{end}}<span>{{if $.Beside}}No problem reported with {{else}}That includes {{end}}{{$n := len .}}{{range $i, $f := .}}{{if $i}}{{if eq (add $i 1) $n}}{{if $.Beside}} or {{else}} and {{end}}{{else}}, {{end}}{{end}}<a href="{{.URL}}">{{.Name}}</a>{{end}}</span></p>{{end}}{{end}}
 
 {{/* The one thing to do here: name your own project. The answer, the one
      question and the thanks take the place of the box (static/watch.js); with
@@ -74,13 +78,13 @@
 <h2 id="what-title">Know when something breaks</h2>
 <ul>
 <li><div class="shot">{{with $d.Shown}}<p class="shot-line">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span></span></p>{{end}}</div>
-<h3>Is it them or you?</h3><p>See if an AI service you use has a problem.</p></li>
+<h3>Is it them or you?</h3><p>See if an AI service you use has a problem. <a href="/down-or-me">Or paste your error message</a></p></li>
 {{if or .OwnApp .Track}}<li><div class="shot"><svg class="shot-app" viewBox="0 0 220 190" aria-hidden="true"><path class="ground" d="M110 188 18 146l92-42 92 42z"/><path class="glass" d="M110 172 54 146V42l56-26 56 26v104z"/><path class="edge" d="M54 42v104l56 26 56-26V42l-56-26zM54 42l56 26 56-26M110 68v104"/><path class="floor" d="m54 68 56 26 56-26M54 94l56 26 56-26M54 120l56 26 56-26"/></svg></div>
 {{if .OwnApp}}<h3>Watch your own app</h3><p>We check its address every 5 minutes.</p>{{else}}<h3>A page for your own app</h3><p>It says whether your app answers our check.</p>{{end}}{{if .Track}}<p><a href="/add">Give it a public page and a badge</a></p>{{end}}</li>
 {{end}}{{if .Can "alerts"}}<li class="of-alerts"><div class="shot">{{with $d.Alert}}<div class="shot-alert {{sk .Status}}"><b>{{.Name}}: {{.State}}</b><p>{{.Name}} {{.Has}}.{{with .Title}} {{.}}.{{end}}</p></div>{{end}}</div>
 <h3>Alerts where you work</h3><p>{{$d.Channels}}</p></li>
 {{end}}</ul>
-<div class="basis"><p>We read official status pages and run our own checks. <a href="/methodology">How we measure</a></p><p>We’re independent, not affiliated with any provider.</p></div>
+<div class="basis"><p>Each company’s own page shows only that company. {{$d.Basis}} <a href="/methodology">How we measure</a></p><p>We’re independent, not affiliated with any provider.</p></div>
 </section>{{end}}
 
 {{define "app-mark"}}{{with logo .Name}}<img class="app-mark" src="{{.}}" width="40" height="40" alt="" loading="lazy" decoding="async">{{else}}<i class="app-mark" aria-hidden="true">{{.Mark}}</i>{{end}}{{end}}

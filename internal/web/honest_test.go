@@ -121,7 +121,7 @@ func TestI18NoPageClaimsModelCallsWhenNoneRun(t *testing.T) {
 
 	// The home page says what it reads, and names no call.
 	front := squeeze(untied(page(t, w, "/")))
-	mustHave(t, "/", front, "We read official status pages and run our own checks.")
+	mustHave(t, "/", front, "We read official status pages and run our own checks of Anthropic and OpenRouter.")
 	mustLack(t, "/", front, append(never, "call the models", "call models")...)
 
 	for path, body := range bodies {

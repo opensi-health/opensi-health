@@ -694,6 +694,31 @@ func todayLine(s *engine.Snapshot, cost *config.Cost) string {
 	return b.String()
 }
 
+// basisLine says on the home page what a status rests on. Who reads "our own
+// checks" takes them to be of every service, so it names the ones we check.
+func basisLine(s *engine.Snapshot, cost *config.Cost) string {
+	_, reached, called := signalsOf(s, callers(s, cost))
+
+	own := slices.Clone(reached)
+	for _, name := range called {
+		if !slices.Contains(own, name) {
+			own = append(own, name)
+		}
+	}
+
+	if len(own) == 0 {
+		return "We read official status pages."
+	}
+
+	// The heading over the list holds the one count of services on the page.
+	of := joinAnd(own)
+	if len(own) > 3 {
+		of = strings.Join(own[:3], ", ") + " and others"
+	}
+
+	return "We read official status pages and run our own checks of " + of + "."
+}
+
 // callsSentence says which models are called and how often: those of calls,
 // whose providers called names.
 func callsSentence(s *engine.Snapshot, p config.Profile, calls map[*engine.Service]bool, called []string) string {
@@ -1111,6 +1136,7 @@ func commonQuestions(s *engine.Snapshot, cost *config.Cost, today string) map[st
 		"methodology": method,
 		"about": {
 			{"Is OpenSI Health affiliated with any provider?", "No. We are independent. Where we make our own calls the numbers are ours; where we cannot, we show the provider’s own status page and say so."},
+			{"Why not just read each provider’s own status page?", "Do, when you want one provider’s own words: where a service has one, its page here links to it. This site puts them all in one place, keeps what each reported day by day, and shows our own checks, where we run them, and visitors’ reports beside it, so you can see when they do not agree."},
 		},
 	}
 }

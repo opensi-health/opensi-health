@@ -23,7 +23,7 @@
 {{if $d.CrowdOn}}{{template "report-form" dict "V" $v "ID" "report-status" "Label" "I’m having a problem" "Wrap" "svc-report" "Class" "btn2 big"}}{{end}}
 </div>
 <p class="svc-from">{{range $i, $u := $d.Under}}<span>{{if $i}}<i>· </i>{{end}}{{$u}}</span> {{end}}{{if not $v.LastCheck.IsZero}}<span><i>· </i>last check {{ago (readAt $v) .Now}}</span>{{end}}{{if $v.Sample}} <span>{{template "look-sample" $v.Sample}}</span>{{end}}{{if $d.CrowdOn}} <span><i>· </i>{{if $v.Crowd.LastHour}}user reports: {{lower $d.Crowd}}{{else}}no user reports in the last hour{{end}}</span>{{end}}</p>
-<p class="svc-from svc-means">{{if $v.Def.OfficialPage}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow">{{$v.Def.OfficialLink}} →</a> {{end}}<a href="/methodology#statuses">What “{{$d.Answer}}” means →</a></p>
+<p class="svc-from svc-means">{{if readsErrors $v.Def.Slug}}<a href="/down-or-me">Got an error message? See if it’s them or you →</a> {{end}}{{if $v.Def.OfficialPage}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow">{{$v.Def.OfficialLink}} →</a> {{end}}<a href="/methodology#statuses">What “{{$d.Answer}}” means →</a></p>
 </div>
 {{with $d.Tower}}{{template "look-tower" .}}{{end}}
 </section>

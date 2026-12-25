@@ -541,14 +541,15 @@ func funcs() template.FuncMap {
 
 			return m
 		},
-		"catLabel":   func(c catalog.Category) string { return c.Label() },
-		"catPlural":  func(c catalog.Category) string { return c.Plural() },
-		"vendorSaid": vendorSaid,
-		"badgeLabel": badgeLabel,
-		"openLine":   openLine,
-		"theName":    theName,
-		"badgeCode":  account.BadgeSnippet,
-		"openedText": openedText, "undated": undated, "vendorStart": vendorStart,
+		"catLabel":    func(c catalog.Category) string { return c.Label() },
+		"catPlural":   func(c catalog.Category) string { return c.Plural() },
+		"vendorSaid":  vendorSaid,
+		"badgeLabel":  badgeLabel,
+		"openLine":    openLine,
+		"theName":     theName,
+		"readsErrors": readsErrors,
+		"badgeCode":   account.BadgeSnippet,
+		"openedText":  openedText, "undated": undated, "vendorStart": vendorStart,
 		"mutePage":  unmonitored,
 		"notPosted": notPosted,
 		"toneOf": func(t string) string {

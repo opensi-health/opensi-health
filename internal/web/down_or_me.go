@@ -11,6 +11,12 @@ import (
 // and this handler never sees it.
 const downOrMePath = "/down-or-me"
 
+// readsErrors reports whether that page knows the messages of a service: the
+// pages of these services lead to it.
+func readsErrors(slug string) bool {
+	return slug == "anthropic" || slug == "claude-code" || slug == "openai"
+}
+
 // errorGroup is the messages of one company, as the page lists them.
 type errorGroup struct {
 	Company errorwords.Company

@@ -168,7 +168,7 @@ func TestTheHomePageWithoutTheBox(t *testing.T) {
 	off := with(t, w, capsMail, w.home, nil)
 
 	mustLack(t, "home", off, `id="watch"`, `id="watch-url"`, "Your app", "or use")
-	mustHave(t, "home", off, `<p>Ask in</p>`, `<p class="city-note">Each building is an AI service</p>`)
+	mustHave(t, "home", off, `<p>Add to</p>`, `<p class="city-note">Each building is an AI service</p>`)
 
 	css := do(t, w.asset, in{path: map[string]string{"path": "look.css"}}).body
 	for _, class := range []string{".ai-after", ".ai-row"} {

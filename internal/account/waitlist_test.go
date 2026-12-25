@@ -437,6 +437,37 @@ func TestWaitlistPageInBothStates(t *testing.T) {
 	}
 }
 
+// Who comes to buy Pro while it can't be bought is shown what works today: the
+// free alerts, where they can be sent, and nothing where they can't.
+func TestTheProWaitlistLeadsToWhatIsFree(t *testing.T) {
+	soon := func(r *launchRig, feature string) string {
+		ex := exchange("", nil)
+		ex.Query = url.Values{"feature": {feature}}
+
+		out, err := r.req(r.h.WaitlistPage, ex, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return html(t, out)
+	}
+
+	const free = `Alerts for 3 services are free and work today. <a href="/alerts">Set them up</a>`
+
+	unsold := newLaunchRig(t, func(d *Deps) { d.Billing = BillingConfig{} })
+	if !unsold.h.caps.Live(FeatureAlerts) || unsold.h.caps.Live(FeaturePlanPro) {
+		t.Fatal("the test needs alerts live and Pro not on sale")
+	}
+
+	if page := soon(unsold, FeaturePlanPro); !strings.Contains(page, free) {
+		t.Error("the Pro waitlist does not lead to the free alerts")
+	}
+
+	if page := soon(newLaunchRig(t, nothing), FeaturePlanPro); strings.Contains(page, "work today") {
+		t.Error("the Pro waitlist promises alerts that are not live")
+	}
+}
+
 // /signin and POST /signin with sign-in live and not. Live is what it was.
 func TestSigninInBothStates(t *testing.T) {
 	on := newLaunchRig(t, nil)
