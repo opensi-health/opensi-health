@@ -58,7 +58,7 @@
 <span class="num">{{if and .Service .D}}{{glyph .I.Severity}} {{end}}{{$l.When}}{{if $l.Label}} <span class="dur-src">{{$l.Label}}</span>{{end}}{{if ne $l.Severity $l.Title}} · {{$l.Severity}}{{end}}{{if not .I.Open}}<span class="sr"> · Resolved</span>{{end}}</span><span>{{$n}}{{if .Said}}{{with notPosted .I}} · {{.}}{{end}}{{end}}</span></span></a>{{end}}
 
 {{/* The wall: one light per service, grouped by category. . is []toolGroup with every tile. */}}
-{{define "wall"}}<div class="wall">{{range .}}<a href="{{.URL}}"><span><span>{{.Name}}&nbsp;<em>{{.Total}}</em></span>{{if .Bad}}<span class="bad">{{count .Bad "problem" "problems"}}</span>{{end}}</span>
+{{define "wall"}}<div class="wall">{{range .}}<a href="{{.URL}}"><span><span>{{.Name}}&nbsp;<em>{{.Total}}</em></span>{{if .Bad}}<span class="bad">{{.Bad}} affected</span>{{end}}</span>
 <span class="cells" aria-hidden="true">{{range .Tiles}}<i class="{{sk .Status}}" data-tip="{{.Name}}{{if bad .Status}} · {{.Status.Label}}{{end}}"></i>{{end}}</span></a>{{end}}</div>{{end}}
 
 {{/* The search of the header: .ID, .Label. The home page's own is a .combo. */}}

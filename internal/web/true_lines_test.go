@@ -199,3 +199,49 @@ func TestTheLineOfEndedIncidentsSaysWhenItWasCut(t *testing.T) {
 		t.Errorf("%d recovering: %d named, more %v", earlierMax+2, len(b.Earlier), b.EarlierMore)
 	}
 }
+
+// A provider can post on the 1st an impact that lies in the month before. The
+// month it is counted in has all of its time, as its own page says.
+func TestAnImpactBeforeTheMonthIsNotLost(t *testing.T) {
+	now := time.Date(2026, 12, 24, 19, 0, 0, 0, time.UTC)
+	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+
+	for _, c := range []struct{ from, to time.Duration }{{-4 * time.Hour, -time.Hour}, {-4 * time.Hour, 20 * time.Minute}} {
+		inc := &incident.Incident{ID: 1, ServiceID: 1, StartedAt: day.Add(30 * time.Minute), ResolvedAt: day.Add(40 * time.Minute),
+			Detail: incident.Detail{Source: incident.SourceOfficial, DurationSource: incident.DurationImpact, ImpactStart: day.Add(c.from), ImpactEnd: day.Add(c.to)}}
+		want := c.to - c.from
+
+		months := monthsOf([]*incident.Incident{inc}, now)
+		if len(months) != 1 || months[0].Count != 1 || months[0].Downtime != want {
+			t.Errorf("the months are %+v, want one with %s", months, want)
+		}
+
+		v := svc("acme", "Acme", "", catalog.CatLLM, status.Operational)
+		v.Def.ID, v.HasO, v.Official = 1, true, status.Operational
+
+		rep := Build(&engine.Snapshot{Services: []*engine.Service{v}, Incidents: []*incident.Incident{inc}}, "2026-12", now)
+		if rep == nil || len(rep.Rows) != 1 || rep.Rows[0].Downtime != want {
+			t.Errorf("the report is %+v, want %s in incident", rep, want)
+		}
+	}
+}
+
+// Of two older incidents the one we knew of first is named, also when its
+// provider gives no start.
+func TestTheFirstOlderIncidentIsNamed(t *testing.T) {
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	v := svc("acme", "Acme", "", catalog.CatLLM, status.Degraded)
+	v.Def.ID = 1
+
+	open := &incident.Incident{ID: 1, ServiceID: 1, StartedAt: time.Date(2026, 10, 10, 9, 0, 0, 0, time.UTC),
+		Detail: incident.Detail{Source: incident.SourceOfficial, AlreadyOpen: true}}
+	later := &incident.Incident{ID: 2, ServiceID: 1, StartedAt: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC),
+		Detail: incident.Detail{Source: incident.SourceOfficial, VendorStarted: time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)}}
+
+	for _, list := range [][]*incident.Incident{{open, later}, {later, open}} {
+		got := earlierNote(&engine.Snapshot{Incidents: list}, v, start, start.AddDate(0, 1, 0))
+		if want := "2 older incidents, the first already open on 10 Oct 2026, not counted here"; got != want {
+			t.Errorf("the note is %q, want %q", got, want)
+		}
+	}
+}

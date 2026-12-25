@@ -240,8 +240,8 @@ type OutageMonth struct {
 }
 
 // monthsOf counts a service's incidents by the calendar month each began in,
-// newest first. Time is cut at the ends of the month, so that no month holds
-// more time than it has: what is left of an incident goes to the next one.
+// newest first. Time is cut at the end of the month, so that none holds time
+// that is not its own: what is left of an incident goes to the next one.
 func monthsOf(list []*incident.Incident, now time.Time) []OutageMonth {
 	type spans struct{ own, older []incident.Period }
 
@@ -269,7 +269,7 @@ func monthsOf(list []*incident.Incident, now time.Time) []OutageMonth {
 			m.Already++
 		} else {
 			m.Timed++
-			t.own = append(t.own, counted...)
+			t.own = append(t.own, ownSpans(inc, first, now)...)
 		}
 
 		for next := first.AddDate(0, 1, 0); !next.After(now); next = next.AddDate(0, 1, 0) {
@@ -290,7 +290,7 @@ func monthsOf(list []*incident.Incident, now time.Time) []OutageMonth {
 		m, end := byMonth[key], start.AddDate(0, 1, 0)
 
 		// Time two incidents share is one time.
-		m.Downtime = incident.Covered(times[key].own, start, end)
+		m.Downtime = incident.Covered(times[key].own, time.Time{}, end)
 		m.OlderTime = incident.Covered(times[key].older, start, end)
 		out = append(out, *m)
 	}

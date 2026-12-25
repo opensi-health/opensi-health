@@ -32,7 +32,7 @@
 <table class="table fold">
 <thead><tr><th scope="col">Code</th><th scope="col">What it means</th>{{if not $d.DoUnder}}<th scope="col">What to do</th>{{end}}{{if not $d.Own}}<th scope="col">Whose side</th>{{end}}</tr></thead>
 <tbody>
-{{range $d.Codes}}<tr><td class="num code-c">{{.Code}} <span class="small">{{range $i, $part := .NameParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span></td><td class="wide" data-l="What it means">{{or .Means "The page gives no meaning for this one."}}{{if and $d.DoUnder .Do}}<span class="row-note">What to do: {{.Do}}</span>{{end}}</td>{{if not $d.DoUnder}}{{if .Do}}<td class="wide" data-l="What to do">{{.Do}}</td>{{else}}<td class="wide"></td>{{end}}{{end}}{{if not $d.Own}}<td data-l="Whose side">{{if .Theirs}}Theirs{{else}}Yours{{end}}</td>{{end}}</tr>
+{{range $d.Codes}}<tr><td class="num code-c">{{.Code}} <span class="small">{{range $i, $part := .NameParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span></td><td class="wide" data-l="What it means">{{or .Means "No meaning is quoted here."}}{{if and $d.DoUnder .Do}}<span class="row-note">What to do: {{.Do}}</span>{{end}}</td>{{if not $d.DoUnder}}{{if .Do}}<td class="wide" data-l="What to do">{{.Do}}</td>{{else}}<td class="wide"></td>{{end}}{{end}}{{if not $d.Own}}<td data-l="Whose side">{{if .Theirs}}Theirs{{else}}Yours{{end}}</td>{{end}}</tr>
 {{end}}
 </tbody>
 </table>

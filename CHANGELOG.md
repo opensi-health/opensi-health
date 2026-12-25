@@ -20,8 +20,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **A month holds only its own time.** An outage page no longer gives a month
   more hours of trouble than it has, and says how long an older incident ran
   into it.
-- "Ongoing" and "since" are said only of an incident that is still open, and
-  an incident's page says its start once.
+- An incident that is over is no longer called ongoing, and an incident's page
+  says its start once.
 - A long-running event of one region names that region alone.
 - The points of a model's speed chart stand at their own time on the axis.
 - The card to embed fits the frame its snippet asks for.
