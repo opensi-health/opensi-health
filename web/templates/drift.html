@@ -26,7 +26,7 @@
 {{range $d.Rows}}
 <tr>
 <td><a href="/status/{{.Service.Slug}}/{{.Model.Slug}}" class="svc-c">{{.Model.Name}}</a></td>
-<td data-l="Service">{{.Service.Name}}</td>
+<td data-l="Service">{{.Service.CallsName}}</td>
 <td data-l="Score" class="r">{{score .Score}}</td>
 <td data-l="14-day average" class="r hide">{{score .Avg14}}</td>
 <td data-l="Change" class="r"><span class="pill plain {{if neg .Delta}}drop{{else}}rise{{end}}">{{delta .Delta}}</span></td>

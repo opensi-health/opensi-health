@@ -541,14 +541,15 @@ func funcs() template.FuncMap {
 
 			return m
 		},
-		"catLabel":   func(c catalog.Category) string { return c.Label() },
-		"catPlural":  func(c catalog.Category) string { return c.Plural() },
-		"vendorSaid": vendorSaid,
-		"badgeLabel": badgeLabel,
-		"openLine":   openLine,
-		"theName":    theName,
-		"badgeCode":  account.BadgeSnippet,
-		"openedText": openedText, "undated": undated, "vendorStart": vendorStart,
+		"catLabel":    func(c catalog.Category) string { return c.Label() },
+		"catPlural":   func(c catalog.Category) string { return c.Plural() },
+		"vendorSaid":  vendorSaid,
+		"badgeLabel":  badgeLabel,
+		"openLine":    openLine,
+		"theName":     theName,
+		"readsErrors": readsErrors,
+		"badgeCode":   account.BadgeSnippet,
+		"openedText":  openedText, "undated": undated, "vendorStart": vendorStart,
 		"mutePage":  unmonitored,
 		"notPosted": notPosted,
 		"toneOf": func(t string) string {
@@ -568,6 +569,7 @@ func funcs() template.FuncMap {
 		"licenceContact": func() string { return licenceContact },
 		"licenceURL":     func() string { return licenceURL },
 		"figureTitle":    figureTitle,
+		"comparedName":   comparedName,
 		"figureWord":     figureWord,
 		"apiChecked":     apiChecked,
 		"incName": func(s *engine.Snapshot, inc *incident.Incident) string {
@@ -738,6 +740,7 @@ func usd(f float64) string {
 // icons are the line icons of the signed-in pages: 24×24 paths, drawn in the
 // current text colour by the stylesheet.
 var icons = map[string]string{
+	"help":    `<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.7.3-1 .8-1 1.6"/><path d="M12 16.6h.01"/>`,
 	"home":    `<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>`,
 	"bell":    `<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/>`,
 	"send":    `<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>`,

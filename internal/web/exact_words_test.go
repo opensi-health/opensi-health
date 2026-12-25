@@ -1,7 +1,6 @@
 package web
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 
@@ -53,34 +52,6 @@ func TestTitlesAndDescriptionsPromiseWhatThePagesHold(t *testing.T) {
 
 	if body := page(t, w, "/contribute"); strings.Contains(body, "we measure only the providers") || !strings.Contains(body, "we don’t call any yet") {
 		t.Error("/contribute speaks of calls we do not make")
-	}
-}
-
-// A family with no page is not offered to a search engine, and says what it
-// waits for.
-func TestAnEmptyHubIsNotIndexed(t *testing.T) {
-	w, _ := siteFrom(t, fixture{shipped: true})
-	s, empty := w.Engine.Snapshot().Public(), 0
-
-	for _, h := range hubs {
-		body := do(t, w.hubPage(h), in{}).body
-		none := len(w.hubLinks(s, h)) == 0
-
-		if has := regexp.MustCompile(`<meta name="robots" content="[^"]*noindex`).MatchString(body); has != none {
-			t.Errorf("%s: noindex %v, empty %v", h.Path, has, none)
-		}
-
-		if none {
-			empty++
-
-			if h.Calls && !strings.Contains(body, "this needs our own model calls") {
-				t.Errorf("%s does not say what it waits for", h.Path)
-			}
-		}
-	}
-
-	if empty == 0 {
-		t.Fatal("no empty hub: the test proves nothing")
 	}
 }
 

@@ -28,21 +28,17 @@
      and "Source on GitHub" is a line of "More". */}}
 {{define "look-source"}}<a class="source" href="{{.Repo}}" rel="noopener" aria-label="Source on GitHub">{{if logo "github"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>{{else}}GitHub{{end}}</a>{{end}}
 
-{{/* "More" is there at every width while it holds something the top row has
-     no place for: signed in, Admin and Sign out; else "Talk to us". */}}
+{{/* Five things people come for, and "More" for the rest. The logo is the way
+     home. Between 760 and 1239px two of the five are under "More" too. */}}
 {{define "look-top"}}<header class="top"><div class="wrap">
 {{template "look-brand"}}
 <nav class="nav" aria-label="Main">
-{{template "look-link" dict "Href" "/" "Label" "Status" "On" (eq .Nav "status")}}
-{{template "look-link" dict "Href" "/tools" "Label" "Services" "On" (eq .Nav "tools")}}
+{{template "look-link" dict "Href" "/tools" "Label" "Services" "On" .OnServices}}
 {{template "look-link" dict "Href" "/incidents" "Label" "Incidents" "On" (eq .Nav "incidents")}}
-{{template "look-link" dict "Href" "/map" "Label" "Map" "On" (eq .Nav "map")}}
-{{if .DriftReady}}{{template "look-link" dict "Class" "opt" "Href" "/drift" "Label" "Drift" "On" (eq .Nav "drift")}}{{end}}
-{{if .HasReports}}{{template "look-link" dict "Class" "opt" "Href" .ReportsHref "Label" "Reports" "On" (eq .Nav "reports")}}{{end}}
-{{template "look-link" dict "Class" "opt" "Href" "/docs/api" "Label" "API" "On" (eq .Nav "docs_api")}}
-{{template "look-link" dict "Class" "opt" "Href" "/pricing" "Label" "Pricing" "On" (eq .Nav "pricing")}}
+{{template "look-link" dict "Href" "/down-or-me" "Label" "Error help" "On" (eq .Nav "errors")}}
 {{if .Track}}{{template "look-link" dict "Class" "opt" "Href" "/add" "Label" "Add your app" "On" (eq .Nav "add")}}{{end}}
-<details class="more{{if or .Viewer.SignedIn .Issues}} always{{end}}"><summary>More{{icon "down"}}</summary><div class="menu">{{template "look-more" .}}{{if .Viewer.SignedIn}}{{template "look-me" .}}{{end}}</div></details>
+{{template "look-link" dict "Class" "opt" "Href" "/pricing" "Label" "Pricing" "On" (eq .Nav "pricing")}}
+<details class="more"><summary>More{{icon "down"}}</summary><div class="menu">{{template "look-more" .}}{{if .Viewer.SignedIn}}{{template "look-me" .}}{{end}}</div></details>
 </nav>
 {{if and (not .OwnSearch) (ne .Canonical (print .Base "/"))}}{{template "find" dict "ID" "top-q" "Label" "Find a service"}}{{end}}
 {{template "look-source" .}}
@@ -52,21 +48,25 @@
 </div></header>{{end}}
 
 {{define "look-more"}}{{if .Track}}{{template "look-link" dict "Class" "also" "Href" "/add" "Label" "Add your app" "On" (eq .Nav "add")}}{{end}}
-{{if .DriftReady}}{{template "look-link" dict "Class" "also" "Href" "/drift" "Label" "Drift" "On" (eq .Nav "drift")}}{{end}}
-{{if .HasReports}}{{template "look-link" dict "Class" "also" "Href" .ReportsHref "Label" "Reports" "On" (eq .Nav "reports")}}{{end}}
-<a class="source-row" href="{{.Repo}}" rel="noopener">Source on GitHub</a>
-{{template "look-link" dict "Class" "also" "Href" "/docs/api" "Label" "API" "On" (eq .Nav "docs_api")}}
 {{template "look-link" dict "Class" "also" "Href" "/pricing" "Label" "Pricing" "On" (eq .Nav "pricing")}}
+{{template "look-link" dict "Href" "/map" "Label" "Who uses whom" "On" (eq .Nav "map")}}
+{{if .HasReports}}{{template "look-link" dict "Href" .ReportsHref "Label" "Monthly report" "On" (eq .Nav "reports")}}{{end}}
+{{if .HasFastest}}{{template "look-link" dict "Href" "/fastest-llm-api" "Label" "Fastest API" "On" (eq .Nav "fastest")}}{{end}}
+{{if .DriftReady}}{{template "look-link" dict "Href" "/drift" "Label" "Model changes" "On" (eq .Nav "drift")}}{{end}}
+{{template "look-link" dict "Href" "/ai" "Label" "Connect your AI" "On" (eq .Nav "ai")}}
+{{template "look-link" dict "Href" "/docs/api" "Label" "API" "On" (eq .Nav "docs_api")}}
+{{template "look-link" dict "Href" "/guides" "Label" "Guides" "On" (eq .Nav "guides")}}
+<a class="source-row" href="{{.Repo}}" rel="noopener">Source on GitHub</a>
 {{if .Issues}}{{template "look-link" dict "Href" "/contact" "Label" "Talk to us" "On" (eq .Nav "contact")}}{{end}}{{end}}
 
 {{define "look-me"}}{{if .Viewer.Admin}}<a href="/admin">Admin</a>{{end}}<form method="post" action="/signout"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit">Sign out</button></form>{{end}}
 
 {{/* On a phone: the bar at the bottom. "More" holds what the top of a desktop page holds. */}}
 {{define "look-bar"}}<nav class="bar" aria-label="Main, mobile">
-{{template "look-link" dict "Href" "/" "Label" "Status" "Icon" "pulse" "On" (eq .Nav "status")}}
-{{template "look-link" dict "Href" "/tools" "Label" "Services" "Icon" "grid" "On" (eq .Nav "tools")}}
+{{template "look-link" dict "Href" "/" "Label" "Home" "Icon" "home" "On" .City}}
+{{template "look-link" dict "Href" "/tools" "Label" "Services" "Icon" "grid" "On" .OnServices}}
 {{template "look-link" dict "Href" "/incidents" "Label" "Incidents" "Icon" "alert" "On" (eq .Nav "incidents")}}
-{{template "look-link" dict "Href" "/map" "Label" "Map" "Icon" "layers" "On" (eq .Nav "map")}}
+{{template "look-link" dict "Href" "/down-or-me" "Label" "Error help" "Icon" "help" "On" (eq .Nav "errors")}}
 <details class="more"><summary>{{icon "menu"}}More</summary><div class="menu">{{template "look-more" .}}
 {{if .Viewer.SignedIn}}<a href="/app">Your alerts</a>{{template "look-me" .}}{{else if .Can "signin"}}<a href="/signin">Sign in</a>{{end}}</div></details>
 </nav>{{end}}
@@ -76,9 +76,9 @@
 {{if .ContactEmail}}<p id="maker" class="small">Made by {{.MakerName}} · Contact: <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a></p>{{end}}
 <p class="small">If OpenSI helps you, you can <a href="{{.Repo}}" rel="noopener">give it a star on GitHub</a>.</p>
 <div class="themes" role="group" aria-label="Theme" hidden><button type="button" value="auto" aria-pressed="true">Device</button><button type="button" value="light" aria-pressed="false">Light</button><button type="button" value="dark" aria-pressed="false">Dark</button></div></div>
-<nav aria-label="Footer, status"><h3>Status</h3><ul><li><a href="/tools">Services</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/map">Map</a></li>{{if .HasSpeed}}<li><a href="/fastest-llm-api">{{if .HasFastest}}Fastest API{{else}}Measured now{{end}}</a></li>{{end}}{{if .HasReports}}<li><a href="{{.ReportsHref}}">Reports</a></li>{{end}}<li><a href="/rss/incidents.xml">RSS</a></li><li><a href="{{.WeeklyHref}}">Weekly email{{if not (.Can "weekly_email")}} (coming soon){{end}}</a></li></ul></nav>
-<nav aria-label="Footer, how to use it"><h3>Use it</h3><ul>{{if .Track}}<li><a href="/add">Add your app</a></li>{{end}}<li><a href="/use-cases">Use cases</a></li><li><a href="/guides">Guides</a></li><li><a href="/docs/api">API</a></li><li><a href="/contribute">Contribute</a></li><li><a href="{{.Repo}}" rel="noopener">Source on GitHub</a></li><li><a href="https://gofr.dev" rel="noopener">Built with GoFr</a></li></ul></nav>
-<nav aria-label="Footer, about"><h3>OpenSI</h3><ul><li><a href="/pricing">Pricing</a></li><li><a href="/methodology">Methodology</a></li><li><a href="/about">About</a></li>{{if .Issues}}<li><a href="/contact">Talk to us</a></li><li><a href="/report-an-issue">Report an issue</a></li>{{end}}<li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li>{{if .Selling}}<li><a href="/refund">Refunds</a></li>{{end}}{{if .Consent}}<li><a href="#consent" data-consent="open">Cookie choices</a></li>{{end}}</ul></nav>
+<nav aria-label="Footer, status"><h3>Status</h3><ul><li><a href="/tools">Services</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/down-or-me">Error help</a></li><li><a href="/problem-days">Problem days</a></li>{{if .HasReports}}<li><a href="{{.ReportsHref}}">Monthly report</a></li>{{end}}<li><a href="/map">Who uses whom</a></li>{{if .HasSpeed}}<li><a href="/fastest-llm-api">{{if .HasFastest}}Fastest API{{else}}Measured now{{end}}</a></li>{{end}}{{if .HasCompare}}<li><a href="/compare">Compare two</a></li>{{end}}{{if .DriftReady}}<li><a href="/drift">Model changes</a></li>{{end}}</ul></nav>
+<nav aria-label="Footer, how to use it"><h3>Use it</h3><ul>{{if .Track}}<li><a href="/add">Add your app</a></li>{{end}}<li><a href="/ai">Connect your AI</a></li><li><a href="/docs/api">API</a></li><li><a href="/guides">Guides</a></li><li><a href="{{.WeeklyHref}}">Weekly email{{if not (.Can "weekly_email")}} (coming soon){{end}}</a></li><li><a href="/rss/incidents.xml">RSS</a></li></ul></nav>
+<nav aria-label="Footer, about"><h3>OpenSI</h3><ul><li><a href="/pricing">Pricing</a></li><li><a href="/methodology">How we measure</a></li><li><a href="/about">About</a></li><li><a href="/contribute">Contribute</a></li>{{if .Issues}}<li><a href="/contact">Talk to us</a></li><li><a href="/report-an-issue">Report an issue</a></li>{{end}}<li><a href="{{.Repo}}" rel="noopener">Source on GitHub</a></li><li><a href="https://gofr.dev" rel="noopener">Built with GoFr</a></li><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li>{{if .Selling}}<li><a href="/refund">Refunds</a></li>{{end}}{{if .Consent}}<li><a href="#consent" data-consent="open">Cookie choices</a></li>{{end}}</ul></nav>
 {{if ne .Canonical (print .Base "/")}}{{with .Popular}}<nav class="asked" aria-label="Footer, popular checks"><h3>Popular checks</h3><ul>{{range .}}<li><a href="/is-{{.Slug}}-down">Is {{.Name}} down?</a></li>{{end}}</ul></nav>{{end}}{{end}}
 </div></footer>
 {{if .Consent}}<div id="consent" hidden role="region" aria-label="Cookie choices" class="consent"><div class="wrap line">

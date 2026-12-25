@@ -486,6 +486,11 @@ func TestAlternativesPage(t *testing.T) {
 		t.Fatalf("%d alternatives, want the 15 other measured LLM APIs", len(rows))
 	}
 
+	// What they are measured against stands above them, once.
+	if !regexp.MustCompile(`OpenAI, for reference Operational Uptime · [0-9]+ days? [0-9]+\.[0-9]{2}%`).MatchString(text) {
+		t.Errorf("OpenAI's own figure is not above the list: %.400q", text)
+	}
+
 	links := hrefs(body)
 	last := 2.0
 
@@ -499,8 +504,8 @@ func TestAlternativesPage(t *testing.T) {
 			continue
 		}
 
-		if !regexp.MustCompile(`[0-9]+\.[0-9]{2}%`).MatchString(row) || !strings.Contains(row, "OpenAI") {
-			t.Errorf("%s: no measured difference stated: %q", slug, row)
+		if !regexp.MustCompile(`[0-9]+\.[0-9]{2}% uptime`).MatchString(row) || v.P95Hour > 0 && !regexp.MustCompile(`[0-9] m?s p95 first token`).MatchString(row) {
+			t.Errorf("%s: its figures are not there, each with its name: %q", slug, row)
 		}
 
 		if !links["/status/"+slug] || !(links["/compare/openai-vs-"+slug] || links["/compare/"+slug+"-vs-openai"]) {
@@ -1192,11 +1197,4 @@ func TestTheNewestReportHasNoTrailToItself(t *testing.T) {
 
 	mustLack(t, "the newest", page(t, w, "/reports/"+months[0]), `aria-label="Breadcrumb"`)
 	mustHave(t, "an older one", page(t, w, "/reports/"+months[1]), `aria-label="Breadcrumb"`)
-
-	// The list of months names them as every page does.
-	for _, l := range w.hubLinks(w.Engine.Snapshot().Public(), hub{Path: "/uptime"}) {
-		if !strings.HasSuffix(l.Label, " 2026") {
-			t.Errorf("/uptime calls %s %q", l.Href, l.Label)
-		}
-	}
 }

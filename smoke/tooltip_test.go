@@ -198,7 +198,7 @@ func TestTipsStayWhole(t *testing.T) {
 		}
 
 		// A page at the top of the site has no trail of one entry.
-		for _, path := range []string{"/map", "/guides", "/use-cases", "/contribute"} {
+		for _, path := range []string{"/map", "/guides", "/contribute"} {
 			p.goTo(path)
 
 			if p.has(`nav[aria-label="Breadcrumb"]`) {

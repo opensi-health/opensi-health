@@ -396,7 +396,7 @@ if [ "$COMING_SOON" = 1 ]; then
 	say "coming-soon run: no MODE=dev, no mail, sign-in or payment capability"
 fi
 if [ "$SITES" = 1 ]; then
-	ONLY=(-run "^Test(OwnWebsite|UXFirstScreenHoldsTheAnswer|UXLiveRefreshKeepsTyping|UXHomeBoxOnlyWhereItWorks|HomeHeroIntroducesTheTerm|LiveEntryPointsAndOperatorViews|EveryLinkOnEveryPageResolves|NoPageShowsAIOrSIInTheBrowser)\$")
+	ONLY=(-run "^Test(OwnWebsite|ShortServiceListHasNoSearch|UXFirstScreenHoldsTheAnswer|UXLiveRefreshKeepsTyping|UXHomeBoxOnlyWhereItWorks|HomeHeroIntroducesTheTerm|LiveEntryPointsAndOperatorViews|EveryLinkOnEveryPageResolves|NoPageShowsAIOrSIInTheBrowser)\$")
 	say "SITES_PRIVATE is on for this run: only the tests whose pages change with it"
 fi
 

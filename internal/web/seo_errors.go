@@ -122,7 +122,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		}
 
 		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
-		p.Nav, p.Live, p.LiveURL = "status", true, path
+		p.Nav, p.Live, p.LiveURL = "errors", true, path
 		p.Service = v.Def.Slug
 		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{name, "/status/" + live.Def.Slug}, Crumb{"Errors", ""})
 

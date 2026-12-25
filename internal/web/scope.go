@@ -40,15 +40,22 @@ func askedView(v *engine.Service, slug string) (view *engine.Service, unseen *ca
 		return v, e
 	}
 
+	return byCalls(v, e), nil
+}
+
+// byCalls is the service by our own calls alone, under the name of the
+// product they reach: nothing that the official page, which is of another
+// product, says is left. With no fresh call it has no status.
+func byCalls(v *engine.Service, e *catalog.Excluded) *engine.Service {
 	def := *v.Def
 	def.Name, def.Short, def.Product, def.Also, def.Official = e.Name, e.Name, e.Name, nil, nil
 
 	api := *v
 	api.Def, api.Status, api.Source = &def, v.Measured, engine.SourceMeasured
 	api.Official, api.HasO, api.OfficialMsg, api.OfficialTitle = status.NoData, false, "", ""
-	api.LongRunning, api.LongRunningMsg, api.LongEvents, api.Open, api.Recent = nil, "", nil, nil, nil
+	api.LongRunning, api.LongRunningMsg, api.LongEvents, api.Open, api.AlsoOpen, api.Recent = nil, "", nil, nil, nil, nil
 
-	return &api, nil
+	return &api
 }
 
 // unseenAnswer stands where "No, it is working" would.

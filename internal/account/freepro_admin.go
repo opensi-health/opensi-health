@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -30,10 +31,13 @@ var freeProDone = map[string]string{
 	"given":   "Pro is given. No email was sent.",
 	"mailed":  "Pro is given, and the email is sent.",
 	"unsent":  "Pro is given, but the email could not be sent. Press “Email” in the list to try again.",
+	"used":    "Pro is given, but today’s emails are used up, so none was sent. Press “Email” in the list tomorrow.",
 	"changed": "Saved.",
 	"ended":   "Ended. The account is on the Free plan, unless it pays.",
 	"sent":    "The email is sent.",
 }
+
+var errFreeProNoMail = httpx.TooMany("Today’s emails are used up. Nothing was sent. Please try again tomorrow.")
 
 // freeProRow is one of them as the operators see it.
 type freeProRow struct {
@@ -316,6 +320,9 @@ func (h *Handlers) giveFreePro(ctx *gofr.Context, s *Session, do string, in free
 			h.d.Logger.Errorf("free pro %d: its email: %v", id, err)
 
 			done = "unsent"
+			if errors.Is(err, errFreeProNoMail) {
+				done = "used"
+			}
 		}
 	}
 
@@ -393,6 +400,20 @@ func (h *Handlers) mailFreePro(ctx *gofr.Context, s *Session, id uint64) error {
 		return errFreeProGone
 	}
 
+	// It is one of the day's emails, given back when it does not go out.
+	giveBack, ok := take(ctx, h.Auth.takeMail)
+	if !ok {
+		return errFreeProNoMail
+	}
+
+	sent := false
+
+	defer func() {
+		if !sent {
+			giveBack()
+		}
+	}()
+
 	// The claim holds only while the last day is still the one just read, so
 	// no email names a day that was moved in between.
 	claimed := h.d.Now()
@@ -421,6 +442,8 @@ func (h *Handlers) mailFreePro(ctx *gofr.Context, s *Session, id uint64) error {
 
 		return httpx.Error{Code: http.StatusBadGateway, Message: "The mail service did not take the email. Nothing was sent. Please try again."}
 	}
+
+	sent = true
 
 	// They have heard from us about Pro: the waitlist owes them nothing more.
 	if err := h.FreePros.repo.SettleWaitlist(context.WithoutCancel(ctx), f.Email, FeaturePlanPro, h.d.Now()); err != nil {

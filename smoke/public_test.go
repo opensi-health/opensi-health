@@ -528,13 +528,36 @@ func TestAccountAddressesLeadToTheDashboard(t *testing.T) {
 	}
 }
 
-// The top of each family of pages is a list, not a 404; /report goes to the
+// The top of each family of pages leads to the page that answers it, not to a 404; /report goes to the
 // reports.
 func TestHubsAnswer(t *testing.T) {
-	for _, path := range []string{"/status", "/outages", "/uptime", "/latency", "/errors", "/alternatives", "/compare"} {
-		if a := call(t, "GET", path, nil, nil); a.Status != 200 || !strings.Contains(a.Body, "<h1") {
-			failf(t, "GET %s = %d, want a page with a heading", path, a.Status)
+	for path, to := range map[string]string{
+		"/status": "/tools", "/outages": "/incidents", "/uptime": "/reports", "/latency": "/fastest-llm-api",
+		"/errors": "/down-or-me#codes", "/alternatives": "/compare", "/use-cases": "/guides",
+	} {
+		// The two that come and go with the data are kept by no browser.
+		want := 301
+		if path == "/uptime" || path == "/latency" {
+			want = 302
 		}
+
+		a := call(t, "GET", path, nil, nil)
+		// Straight to the newest report, not by way of /reports.
+		if path == "/uptime" && strings.HasPrefix(a.Location, "/reports/2") {
+			to = a.Location
+		}
+
+		if a.Status != want || a.Location != to {
+			failf(t, "GET %s = %d to %q, want %d to %s", path, a.Status, a.Location, want, to)
+		}
+	}
+
+	if a := call(t, "GET", "/compare?a=openai&b=anthropic", nil, nil); a.Status != 303 || a.Location != "/compare/openai-vs-anthropic" {
+		failf(t, "two services picked on /compare = %d to %q, want their page", a.Status, a.Location)
+	}
+
+	if a := call(t, "GET", "/compare", nil, nil); a.Status != 200 || !strings.Contains(a.Body, `<select id="pick-a"`) {
+		failf(t, "GET /compare = %d, want two services to pick", a.Status)
 	}
 
 	if a := call(t, "GET", "/report", nil, nil); a.Status != 301 || a.Location != "/reports" {

@@ -244,7 +244,7 @@ func (w *Web) issuePage(ctx *gofr.Context, kind issueKind, f issueForm, problem 
 // issuePages is what a visitor calls the pages they are likely to come from.
 var issuePages = map[string]string{
 	"/": "Home page", "/tools": "Services", "/incidents": "Incidents", "/map": "Map", "/drift": "Drift", "/pricing": "Pricing", "/docs/api": "API",
-	"/fastest-llm-api": "Fastest API", "/problem-days": "Problem days", "/down-or-me": "Is it down, a limit, or you?", "/use-cases": "Use cases", "/guides": "Guides", "/about": "About", "/methodology": "Methodology",
+	"/fastest-llm-api": "Fastest API", "/problem-days": "Problem days", "/down-or-me": "Is it down, a limit, or you?", "/guides": "Guides", "/about": "About", "/methodology": "Methodology",
 	"/contribute": "Contribute", "/privacy": "Privacy", "/terms": "Terms", "/report": "Report a problem", "/signin": "Sign in", talkPath: "Talk to us",
 	"/add": "Add your app", "/bot": "Our website checker", "/ai": "Connect your AI", "/watch": "Watch your website or API", "/app/services": "My services",
 	"/app": "Overview", "/app/alerts": "Alerts", "/app/channels": "Channels", "/app/history": "Sent alerts", "/app/checks": "Your own calls", "/app/keys": "API keys",

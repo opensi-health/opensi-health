@@ -437,7 +437,9 @@ type Page struct {
 	HasReports, HasFastest bool
 	// HasSpeed is true where /fastest-llm-api has something to show: the
 	// ranking (HasFastest) or the cards of the providers we call.
-	HasSpeed    bool
+	HasSpeed bool
+	// HasCompare is true where two services can be put side by side.
+	HasCompare  bool
 	ReportsHref string // the newest report; set with HasReports
 	// Issues: visitors can report an issue here (/report-an-issue).
 	Issues bool
@@ -492,6 +494,12 @@ func (p *Page) AlertChannels() string {
 	}
 
 	return "Email."
+}
+
+// OnServices reports whether the menu marks Services: the list, and every page
+// of one service. The home page is under the logo.
+func (p *Page) OnServices() bool {
+	return p.Nav == "tools" || (p.Nav == "status" && p.Canonical != p.Base+"/")
 }
 
 // DriftReady reports whether the drift leaderboard is put forward: linked
@@ -616,6 +624,8 @@ func (w *Web) page(title, desc, canonical string) *Page {
 	p.HasFastest = FastestReady(p.S)
 
 	p.HasSpeed = p.HasFastest || hasGrid(p.S)
+
+	p.HasCompare = len(w.comparable(p.S)) >= 2
 
 	return p
 }

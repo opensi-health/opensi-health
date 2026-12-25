@@ -13,7 +13,7 @@
 <pre class="code" tabindex="0" aria-label="Our address">{{$d.Address}}</pre><button type="button" class="btn2 start" data-copy="{{$d.Address}}" data-script hidden>Copy the address</button>{{end}}
 {{with $a.Line}}<p>Run this line in your terminal.</p>
 <pre class="code" tabindex="0" aria-label="The line to run">{{.}}</pre><button type="button" class="btn big start" data-copy="{{.}}" data-script hidden>Copy</button>{{end}}
-{{if .MyServices}}<p class="fine">{{$a.SignIn}}</p>{{end}}
+{{if .MyServices}}<p class="fine">{{$a.SignIn}}</p>{{else}}<p class="fine">It can only read our public status. It needs no account and no key.</p>{{end}}
 {{with $a.Need}}<p class="fine">{{.}}</p>{{end}}
 </li>
 <li class="stack ph-no-capture" id="say"><h2>2. Say this to {{$d.To}}</h2>

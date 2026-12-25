@@ -114,7 +114,7 @@ func TestANewPasswordSaysToCheckAppsAndKeys(t *testing.T) {
 	b := r.browser(t)
 	b.signUp("ada@example.com", goodOne)
 
-	m := passwordMail("ada@example.com", "https://health.example/f", r.clk.now())
+	m := passwordMail("ada@example.com", "https://health.example/f", false, r.clk.now())
 	for _, part := range []string{m.Text, m.HTML} {
 		if !strings.Contains(part, "check your connected apps and API keys") {
 			t.Errorf("the email does not say it:\n%s", part)

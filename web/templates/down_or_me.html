@@ -44,5 +44,10 @@
 {{end}}</ul></div>
 {{end}}
 </section>
+{{with .D.Codes}}<section class="stack" id="codes">
+<h2>Error codes by service</h2>
+<p class="small">What each code means, in the words of the company’s own page.</p>
+<ul class="linklist">{{range .}}<li><a href="/errors/{{.Def.Slug}}">{{.Def.CallsName}} errors</a></li>{{end}}</ul>
+</section>{{end}}
 </div>
 {{end}}

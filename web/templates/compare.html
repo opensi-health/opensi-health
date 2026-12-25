@@ -3,13 +3,13 @@
 <div class="wrap stack lg">
 <section class="stack">
 {{template "look-crumbs" .Crumbs}}
-<h1>{{title (printf "%s vs %s" $d.A.Def.Name $d.B.Def.Name) $d.A.Def.Name $d.B.Def.Name}}</h1>
+<h1>{{title (printf "%s vs %s" (comparedName $d.A) (comparedName $d.B)) (comparedName $d.A) (comparedName $d.B)}}</h1>
 <p class="lead">Two Super Intelligence services side by side, each with the signals we have for it.{{if $d.BothCalled}} We send both the same small request from the same region.{{end}}{{if $d.Gateway}} One of these is a gateway: compare it with going direct.{{end}} {{template "look-sample" .S.Sample}}</p>
 </section>
 
 <section id="live" class="two even"{{template "live" .}}>
-{{template "side" dict "V" $d.A "O" $d.B "Inc" $d.IncA "Now" .Now "CrowdOn" $d.CrowdOn "History" $d.History}}
-{{template "side" dict "V" $d.B "O" $d.A "Inc" $d.IncB "Now" .Now "CrowdOn" $d.CrowdOn "History" $d.History}}
+{{template "side" dict "NoStrip" $d.NoStrip "V" $d.A "O" $d.B "Inc" $d.IncA "Now" .Now "CrowdOn" $d.CrowdOn "History" $d.History}}
+{{template "side" dict "NoStrip" $d.NoStrip "V" $d.B "O" $d.A "Inc" $d.IncB "Now" .Now "CrowdOn" $d.CrowdOn "History" $d.History}}
 </section>
 
 <section class="line">
@@ -26,7 +26,7 @@
 {{$v := .V}}{{$o := .O}}
 <div class="card pad stack md">
 <div class="between">
-<h2 class="line"><a href="/status/{{$v.Def.Slug}}" class="who-link">{{template "mark" dict "D" $v.Def "Size" ""}}{{$v.Def.Name}}</a></h2>
+<h2 class="line"><a href="/status/{{$v.Def.Slug}}" class="who-link">{{template "mark" dict "D" $v.Def "Size" ""}}{{comparedName $v}}</a></h2>
 {{template "st" $v.Status}}
 </div>
 {{if ge $v.SparkPoints 2}}<div class="chart" data-chart="{{sparkHover $v.Spark $v.SparkKind $v.SparkEnd $v.SparkStep}}"><svg viewBox="0 0 200 40" width="100%" height="48" preserveAspectRatio="none" aria-hidden="true" class="{{sk $v.Status}}"><polyline class="spark" points="{{spark $v.Spark $v.SparkKind}}"></polyline></svg></div>{{end}}
@@ -37,12 +37,14 @@
 {{if or $v.Has90d $o.Has90d}}<dt>{{if $v.Has90d}}{{figureTitle $v}} · {{daySpan (figureDays $v.Days)}}{{else}}{{figureTitle $o}} · {{daySpan (figureDays $o.Days)}}{{end}}</dt><dd>{{if $v.Has90d}}{{pct $v.Uptime90d}}{{else}}<span aria-hidden="true">—</span><span class="sr">No figure</span>{{end}}</dd>{{end}}
 {{if or $v.P95Hour $o.P95Hour}}<dt>p95 first token · 1 hour</dt><dd>{{if $v.P95Hour}}{{ms $v.P95Hour}}{{else}}<span aria-hidden="true">—</span><span class="sr">No figure</span>{{end}}</dd>{{end}}
 {{if or $v.HasUptime $o.HasUptime}}<dt>Errors · 24 hours</dt><dd>{{if $v.HasUptime}}{{pct $v.Errors24h}}{{else}}<span aria-hidden="true">—</span><span class="sr">No figure</span>{{end}}</dd>{{end}}
-<dt>Incidents · {{.History}}</dt><dd>{{.Inc}}</dd>
+<dt>{{if .NoStrip}}Incidents in our own checks{{else}}Incidents{{end}} · {{.History}}</dt><dd>{{.Inc}}</dd>
 {{if and $v.HasO (not (nodata $v.Official))}}<dt>Official page</dt><dd>{{$v.Official.Label}}</dd>{{end}}
 {{if .CrowdOn}}<dt>User reports · 1 hour</dt><dd>{{num $v.Crowd.LastHour}}</dd>{{end}}
 </dl>
 {{/* The strip starts at the first day with a figure of ours, so its bars and
      the figure's days are the same days (I40): it is never padded. */}}
-{{with figureStrip $v.Days}}<div class="stack sm{{if lt (len .) 14}} few{{end}}">{{template "strip" dict "Days" . "N" (len .) "What" (figureTitle $v)}}</div>{{end}}
+{{/* A day has the colour of every incident, those of the official page too:
+     with no such page here (compared) there is no strip. */}}
+{{with and (not .NoStrip) (figureStrip $v.Days)}}<div class="stack sm{{if lt (len .) 14}} few{{end}}">{{template "strip" dict "Days" . "N" (len .) "What" (figureTitle $v)}}</div>{{end}}
 </div>
 {{end}}

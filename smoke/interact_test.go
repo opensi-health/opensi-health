@@ -25,16 +25,16 @@ func bug(t *testing.T, format string, args ...any) {
 // TestHeaderAndFooterNavigation clicks every link of the header and the
 // footer and checks where it leads.
 func TestHeaderAndFooterNavigation(t *testing.T) {
-	s := discover(t)
+	discover(t)
 	p := open(t)
 
 	p.goTo("/about")
 
 	// The menus are exactly the ones this test clicks: a new item fails here
 	// until it is given a destination to check.
-	// On a narrower screen the last four are under "More".
-	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main"] a')].filter(a => a.offsetParent !== null).map(a => a.textContent.trim()).join("|")`),
-		"Status|Services|Incidents|Map|Drift|Reports|API|Pricing|Talk to us"; got != want {
+	// The rest is under "More", which TestMoreHoldsTheRest opens.
+	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main"] a')].filter(a => a.offsetParent !== null && !a.closest("details:not([open])")).map(a => a.textContent.trim()).join("|")`),
+		"Services|Incidents|Error help|Pricing"; got != want {
 		failf(t, "header: the main menu is %q, want %q", got, want)
 	}
 
@@ -63,7 +63,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	resize(p, 1280)
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label^="Footer"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Services|Incidents|Map|Fastest API|Reports|RSS|Weekly email|Use cases|Guides|API|Contribute|Source on GitHub|Built with GoFr|Pricing|Methodology|About|Talk to us|Report an issue|Privacy|Terms|"+
+		"Services|Incidents|Error help|Problem days|Monthly report|Who uses whom|Fastest API|Compare two|Model changes|Connect your AI|API|Guides|Weekly email|RSS|Pricing|How we measure|About|Contribute|Talk to us|Report an issue|Source on GitHub|Built with GoFr|Privacy|Terms|"+
 			"Is ChatGPT down?|Is Claude down?|Is Gemini down?|Is GitHub Copilot down?|Is Cursor down?"; got != want {
 		failf(t, "footer: the menu is %q, want %q", got, want)
 	}
@@ -71,11 +71,8 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	header := []struct{ label, href, lands, heading string }{
 		{"Services", "/tools", "/tools", "Every Super Intelligence service"},
 		{"Incidents", "/incidents", "/incidents", "Incidents we recorded"},
-		{"Drift", "/drift", "/drift", "Did your model quietly change?"},
-		{"Reports", "/reports/" + s.month, "/reports/" + s.month, monthName(s.month)},
-		{"API", "/docs/api", "/docs/api", "Data API"},
+		{"Error help", "/down-or-me", "/down-or-me", "Is it down, a limit, or you?"},
 		{"Pricing", "/pricing", "/pricing", "Pricing"},
-		{"Status", "/", "/", "See which AI services are down"},
 	}
 
 	for _, l := range header {
@@ -108,12 +105,14 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	p.clean("header link Talk to us")
 
 	footer := []struct{ label, href, heading string }{
-		{"Methodology", "/methodology", ""},
+		{"How we measure", "/methodology", ""},
 		{"API", "/docs/api", "Data API"},
-		{"Guides", "/guides", "How-to guides"},
+		{"Guides", "/guides", "Guides"},
 		{"Fastest API", "/fastest-llm-api", "Fastest LLM API"},
 		{"Is ChatGPT down?", "/is-chatgpt-down", "Is ChatGPT down"},
-		{"Use cases", "/use-cases", "Use cases"},
+		{"Problem days", "/problem-days", ""},
+		{"Compare two", "/compare", "Compare two services"},
+		{"Connect your AI", "/ai", "Which AI do you use?"},
 		{"About", "/about", ""},
 		{"Contribute", "/contribute", "Help us measure more"},
 		{"Talk to us", "/contact", "Talk to us"},
@@ -973,6 +972,8 @@ func TestCopyButtonWhenClipboardRefuses(t *testing.T) {
 	if p.soon(`document.querySelector("button[data-copy]").textContent.trim() === "Copied"`, 1500*time.Millisecond) {
 		bug(t, "/status/%s \"Copy snippet\": with the clipboard write refused the button still changes to \"Copied\"", s.slug)
 	}
+
+	p.until("/status copy button: a refused write is said", `document.querySelector("button[data-copy]").textContent.trim() === "Couldn’t copy"`)
 
 	p.clean("/status copy button with the clipboard refused", "NotAllowedError", "permission denied", "Write permission")
 }

@@ -31,6 +31,7 @@ var (
 		// The line under the headline where only the services are watched.
 		"We watch the AI services your app depends on.",
 		"AI services down? ChatGPT, Claude, Cursor", "Use your AI", "Which AI do you use?", "Another AI app", "See if an AI service you use has a problem.",
+		"Connect your AI",
 	}
 
 	thirdPartyNames = []string{

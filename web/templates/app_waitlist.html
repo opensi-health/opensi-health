@@ -14,6 +14,7 @@
   <div class="stack sm">
     <h1>{{.Heading}}</h1>
     <p class="lead">{{.Lead}}</p>
+    {{with .FreeNow}}<p>Alerts for {{.}} services are free and work today. <a href="/alerts">Set them up</a></p>{{end}}
   </div>
 
   {{if .Error}}<p class="notice notice-warn" role="alert">{{.Error}}</p>{{end}}

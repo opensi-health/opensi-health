@@ -1,0 +1,22 @@
+{{define "content"}}{{$d := .D}}
+<div class="wrap text stack lg">
+<section class="stack">
+{{template "look-crumbs" .Crumbs}}
+<h1>Compare two services</h1>
+<p class="lead">{{if ge (len $d.All) 2}}Status, uptime, speed and incidents side by side. Uptime and speed are from our own checks. {{template "look-sample" .S.Sample}}{{else}}This needs our own calls to at least two services, and we don’t have enough of them yet.{{end}}</p>
+</section>
+{{if ge (len $d.All) 2}}
+<form action="/compare" method="get" class="pick-two">
+<div class="stack sm"><label for="pick-a">This one</label><select id="pick-a" name="a" class="in" required><option value="">Pick a service</option>{{range $d.All}}<option value="{{.Def.Slug}}"{{if eq .Def.Slug $d.A}} selected{{end}}>{{.Def.CallsName}}</option>{{end}}</select></div>
+<div class="stack sm"><label for="pick-b">With this one</label><select id="pick-b" name="b" class="in" required><option value="">Pick a service</option>{{range $d.All}}<option value="{{.Def.Slug}}"{{if eq .Def.Slug $d.B}} selected{{end}}>{{.Def.CallsName}}</option>{{end}}</select></div>
+<button type="submit" class="btn">Compare</button>
+{{with $d.Said}}<p class="notice notice-warn" role="alert">{{.}}</p>{{end}}
+</form>
+{{with $d.Others}}<section class="stack">
+<h2>What else could you use?</h2>
+<p class="small">Each page ranks the services of the same kind by uptime, then by speed.</p>
+<ul class="linklist">{{range .}}<li><a href="/alternatives/{{.Def.Slug}}">Instead of {{.Def.CallsName}}</a></li>{{end}}</ul>
+</section>{{end}}
+{{else}}<div><a href="/tools" class="go">See every service and its status →</a></div>{{end}}
+</div>
+{{end}}

@@ -393,6 +393,10 @@ func (w *Web) pagePaths(s *engine.Snapshot) []string {
 		out = append(out, "/fastest-llm-api")
 	}
 
+	if len(w.comparable(s)) >= 2 {
+		out = append(out, "/compare")
+	}
+
 	if driftReady(s) {
 		out = append(out, "/drift")
 	}

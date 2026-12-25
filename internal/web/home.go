@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"html/template"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -78,9 +79,61 @@ func nowOf(s *engine.Snapshot, h Hero, b homeBoard, now time.Time) nowLine {
 
 	if n := b.StillAll + len(b.Long); n > 0 {
 		l.Rest = Count(n, "open incident", "open incidents")
+
+		// "1 open incident" under "No problems" reads as a contradiction where
+		// the service is fine again and the incident is about to close.
+		if b.Ending && len(b.Long) == 0 {
+			l.Rest = Count(n, "incident just ending", "incidents just ending")
+		}
 	}
 
 	return l
+}
+
+// fineLine is the line under the line of now: the products most visitors come
+// for, when nothing we read shows a problem with them. Who asks whether Claude
+// is down reads the answer without a press.
+type fineLine struct {
+	Status status.Status
+	// Beside says that the line of now names a problem elsewhere, or an open
+	// incident: "That includes" under one reads as if it were of these.
+	Beside bool
+	Names  []fineName
+}
+
+// fineName is one product and the page that asks whether it is down.
+type fineName struct{ Name, URL string }
+
+// fineOf is empty where nothing can be said of any of heroProducts. A product
+// with an open incident, planned work or many reports from visitors is left
+// out, and so is one whose page we could not read just now, whatever its
+// status: nobody here says that it is fine.
+func fineOf(s *engine.Snapshot, l nowLine) fineLine {
+	f := fineLine{Status: status.Operational, Beside: len(l.Named) > 0 || l.Rest != ""}
+	if s.MonitoringDegraded || s.Totals.Monitored == 0 || s.Catalog() == nil {
+		return f
+	}
+
+	for _, slug := range heroProducts {
+		v := s.Service(slug)
+		if n := s.Catalog().Named(slug); n != nil {
+			v = s.Service(n.Of.Slug)
+		}
+
+		if v == nil || v.Status != status.Operational || unmonitored(v) || unreadNow(v) || v.Open != nil || len(v.AlsoOpen) > 0 || otherOpen(s, v) || v.Maintenance || v.Crowd.Spike {
+			continue
+		}
+
+		f.Names = append(f.Names, fineName{s.Catalog().Asked(slug), "/is-" + slug + "-down"})
+	}
+
+	return f
+}
+
+// otherOpen reports whether the provider's page has an incident open of
+// another product than the one the status is of.
+func otherOpen(s *engine.Snapshot, v *engine.Service) bool {
+	return slices.ContainsFunc(s.Others, func(inc *incident.Incident) bool { return inc.ServiceID == v.Def.ID && inc.Open() })
 }
 
 // name puts what has a problem now on the line, the worst first and of the
@@ -409,8 +462,11 @@ func (w *Web) homeOf(p *Page) *Page {
 		"description":   "Independent, live status of Super Intelligence (SI) services, which most people call artificial intelligence (AI): from official status pages and our own checks, each labelled, with user reports counted beside them.",
 	}))
 
+	line := nowOf(s, hero, board, p.Now)
+
 	p.D = map[string]any{
-		"Headline": heroHeadline, "What": whatWeSay(p.OwnApp()), "Tell": tellOf(p.OwnApp(), p.Can(account.FeatureAlerts)), "Channels": p.AlertChannels(), "Sentence": p.aiSentence(), "Now": nowOf(s, hero, board, p.Now), "Board": board,
+		"Fine": fineOf(s, line), "Basis": basisLine(s, w.Config.Get().Cost),
+		"Headline": heroHeadline, "What": whatWeSay(p.OwnApp()), "Tell": tellOf(p.OwnApp(), p.Can(account.FeatureAlerts)), "Channels": p.AlertChannels(), "Sentence": p.aiSentence(), "Now": line, "Board": board,
 		"All": len(homeTiles(s, p.Now)), "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Signed": w.signedLine(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
 		"Shown": shownTile(board.Watched), "Alert": alertShown(s, p.Now),
 	}

@@ -165,6 +165,7 @@ func (w *Web) aiIndex(ctx *gofr.Context) (any, error) {
 		}
 
 		p.Desc = "Add our Super Intelligence health check to the AI tool you use (Claude, ChatGPT, Cursor, VS Code, Codex and more), then " + then
+		p.Nav = "ai"
 		p.crumbs(Crumb{"Connect your AI", ""})
 		p.D = map[string]any{"First": first, "Rest": rest, "Other": other, "Count": len(rest), "Sentence": p.aiSentence()}
 
@@ -198,6 +199,7 @@ func (w *Web) aiPage(ctx *gofr.Context) (any, error) {
 			}
 
 			p.Desc = title + " to our Super Intelligence health check" + as + ". Then ask it " + then
+			p.Nav = "ai"
 			p.crumbs(Crumb{"Connect your AI", AIPath}, Crumb{a.Name, ""})
 			p.D = map[string]any{"App": a, "To": to, "Title": title, "Address": w.BaseURL + "/mcp", "Sentence": p.aiSentence()}
 

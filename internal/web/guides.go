@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"gofr.dev/pkg/gofr"
@@ -595,10 +594,10 @@ func (w *Web) useCases(p *Page) []howto {
 		},
 	}, nextStep("Set up your first alert", "/guides/first-alert", alerts), nextStep("See every service we watch", "/tools", ""))
 
-	// The list of alternatives is linked only while it has a page to offer.
+	// The comparison is linked only while there is something to compare.
 	another := []guideLink{{catalog.CatLLM.Plural(), "/tools/llm-api"}}
 	if len(w.alternativePaths(p.S)) > 0 {
-		another = append(another, guideLink{"Alternatives by service", "/alternatives"})
+		another = append(another, guideLink{"Compare two services", "/compare"})
 	}
 
 	agents := ready(p, howto{
@@ -702,7 +701,7 @@ func (w *Web) useCases(p *Page) []howto {
 	return []howto{teams, onCall, support, agents, providers, people}
 }
 
-// coverage is what the site watches, as both index pages say it.
+// coverage is what the site watches, as the index of the guides says it.
 const coverage = "OpenSI Health covers Super Intelligence services and what they run on."
 
 // howtoKind is one of the two families of pages.
@@ -719,7 +718,7 @@ var useCaseKind = howtoKind{
 }
 
 var guideKind = howtoKind{
-	Path: "/guides", Name: "How-to guides", Template: "guide",
+	Path: "/guides", Name: "Guides", Template: "guide",
 	Lead:  coverage + " Each guide gives the page to open or the command to run.",
 	Desc:  "Step-by-step guides to Super Intelligence (AI) status alerts, team chat, the MCP server, the API, badges and embeds.",
 	Items: (*Web).guides,
@@ -735,11 +734,9 @@ func (k howtoKind) usable(w *Web, p *Page) []howto {
 func (w *Web) howtoPaths() []string {
 	p := w.page("", "", "/")
 
-	var out []string
+	out := []string{guideKind.Path}
 
 	for _, k := range []howtoKind{useCaseKind, guideKind} {
-		out = append(out, k.Path)
-
 		for _, h := range k.usable(w, p) {
 			out = append(out, k.Path+"/"+h.Slug)
 		}
@@ -748,18 +745,20 @@ func (w *Web) howtoPaths() []string {
 	return out
 }
 
-// howtoIndex is /use-cases and /guides.
-func (w *Web) howtoIndex(k howtoKind) gofr.Handler {
-	return func(ctx *gofr.Context) (any, error) {
-		return w.public(ctx, "howto|"+k.Path, func() (string, *Page, error) {
-			p := w.page(titled(k.Name), k.Desc, k.Path)
-			p.Nav = strings.TrimPrefix(k.Path, "/")
-			p.crumbs(Crumb{k.Name, k.Path})
-			p.D = map[string]any{"Name": k.Name, "Lead": k.Lead, "Path": k.Path, "Items": k.usable(w, p)}
+// howtoIndex is /guides: what to do, then who it is for. /use-cases was a list
+// of its own and leads here.
+func (w *Web) howtoIndex(ctx *gofr.Context) (any, error) {
+	return w.public(ctx, "howto|"+guideKind.Path, func() (string, *Page, error) {
+		p := w.page(titled(guideKind.Name), guideKind.Desc, guideKind.Path)
+		p.Nav = "guides"
+		p.crumbs(Crumb{guideKind.Name, guideKind.Path})
+		p.D = map[string]any{
+			"Name": guideKind.Name, "Lead": guideKind.Lead,
+			"Guides": guideKind.usable(w, p), "Uses": useCaseKind.usable(w, p),
+		}
 
-			return "howto_index", p, nil
-		})
-	}
+		return "howto_index", p, nil
+	})
 }
 
 // howtoPage is one use case or one guide.
@@ -781,9 +780,9 @@ func (w *Web) howtoPage(k howtoKind) gofr.Handler {
 					p.Title = titled(h.Name, h.Short)
 				}
 				p.NoIndex = len(h.Steps) == 0
-				p.Nav = strings.TrimPrefix(k.Path, "/")
-				p.crumbs(Crumb{k.Name, k.Path}, Crumb{h.Name, ""})
-				p.D = map[string]any{"H": h, "Path": k.Path, "Kind": k.Name}
+				p.Nav = "guides"
+				p.crumbs(Crumb{guideKind.Name, guideKind.Path}, Crumb{h.Name, ""})
+				p.D = map[string]any{"H": h, "Path": guideKind.Path, "Kind": guideKind.Name}
 
 				return k.Template, p, nil
 			}
@@ -794,8 +793,10 @@ func (w *Web) howtoPage(k howtoKind) gofr.Handler {
 }
 
 func (w *Web) registerHowtos(app *gofr.App) {
+	app.GET("/guides", w.howtoIndex)
+	app.GET("/use-cases", func(ctx *gofr.Context) (any, error) { return w.moved(ctx, guideKind.Path) })
+
 	for _, k := range []howtoKind{useCaseKind, guideKind} {
-		app.GET(k.Path, w.howtoIndex(k))
 		app.GET(k.Path+"/{slug}", w.howtoPage(k))
 	}
 }

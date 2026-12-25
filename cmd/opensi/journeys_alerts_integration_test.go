@@ -22,7 +22,7 @@ func TestJourneyTheFirstAlert(t *testing.T) {
 	b.form("/app/alerts", "Cancel").fill("service", "openai").press("Add alert").
 		at("/app/alerts?msg=alert_added").sees("Alert added.", "You can add 2 more on Free.")
 
-	if row := b.row("OpenAI"); !strings.Contains(row, "Any problem") || !strings.Contains(row, "Status changes") {
+	if row := b.row("OpenAI"); !strings.Contains(row, "Any problem") {
 		t.Errorf("the alert reads %q", row)
 	}
 

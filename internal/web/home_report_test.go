@@ -30,7 +30,8 @@ func cardsAsked(t *testing.T, w *Web) (slugs, names []string) {
 	seen := map[string]bool{}
 
 	for _, v := range append(list, direct...) {
-		if !seen[v.Def.Slug] {
+		// Reports are of the product of the page, not of the API we call.
+		if !seen[v.Def.Slug] && compared(v) == v {
 			seen[v.Def.Slug] = true
 			slugs, names = append(slugs, v.Def.Slug), append(names, v.Def.Name)
 		}

@@ -59,7 +59,7 @@ func TestMobile(t *testing.T) {
 		`document.querySelector("nav.bar details.more").open && document.querySelector('nav[aria-label="Main, mobile"] a[href="/tools"]').getBoundingClientRect().height >= 44`)
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label="Main, mobile"] a')].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join("|")`),
-		"Status=/|Services=/tools|Incidents=/incidents|Map=/map|Drift=/drift|Reports=/reports/"+s.month+"|Source on GitHub=https://github.com/opensi-health/opensi-health|API=/docs/api|Pricing=/pricing|Talk to us=/contact|Sign in=/signin"; got != want {
+		"Home=/|Services=/tools|Incidents=/incidents|Error help=/down-or-me|Pricing=/pricing|Who uses whom=/map|Monthly report=/reports/"+s.month+"|Fastest API=/fastest-llm-api|Model changes=/drift|Connect your AI=/ai|API=/docs/api|Guides=/guides|Source on GitHub=https://github.com/opensi-health/opensi-health|Talk to us=/contact|Sign in=/signin"; got != want {
 		failf(t, "/ at 390px, Menu: the links are %q, want %q", got, want)
 	}
 

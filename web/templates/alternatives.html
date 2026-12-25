@@ -1,16 +1,16 @@
 {{define "content"}}
-{{$d := .D}}{{$v := $d.V}}{{$l := $d.Links}}
+{{$d := .D}}{{$v := $d.V}}{{$name := comparedName $v}}{{$l := $d.Links}}
 <div class="wrap stack page">
 <section class="stack">
 {{template "look-crumbs" .Crumbs}}
-<h1>{{title (printf "%s alternatives" $v.Def.Name) $v.Def.Name}}</h1>
-<p class="lead">{{if eq (len $d.Rows) 1}}The one other service of its kind{{else}}The {{len $d.Rows}} other {{catPlural $v.Def.Category}}{{end}} we check the same way as {{$v.Def.Name}}, ranked by {{figureWord $v}}, then by speed. A service is only listed with figures of our own: these are our measurements, not claims about the companies. {{template "look-sample" .S.Sample}}</p>
+<h1>{{title (printf "%s alternatives" $name) $name}}</h1>
+<p class="lead">{{if eq (len $d.Rows) 1}}The one other service of its kind{{else}}The {{len $d.Rows}} other {{catPlural $v.Def.Category}}{{end}} we check the same way as {{$name}}, ranked by {{figureWord $v}}, then by speed. A service is only listed with figures of our own: these are our measurements, not claims about the companies. {{template "look-sample" .S.Sample}}</p>
 </section>
 
 <div id="live" class="stack page"{{template "live" .}}>
 <section class="card pad stack">
 <div class="between">
-<h2 class="line">{{template "mark" dict "D" $v.Def "Size" ""}}{{$v.Def.Name}}, for reference</h2>
+<h2 class="line">{{template "mark" dict "D" $v.Def "Size" ""}}{{$name}}, for reference</h2>
 {{template "st" $v.Status}}
 </div>
 <dl class="pairs">
@@ -23,11 +23,11 @@
 <h2>Ranked by {{figureWord $v}} and speed</h2>
 <ol class="rows lined ranked">
 {{range $i, $r := $d.Rows}}<li data-alt="{{$r.V.Def.Slug}}">
-<span class="place">{{add $i 1}}</span>{{template "mark" dict "D" $r.V.Def "Size" ""}}
-<span class="name"><a href="/status/{{$r.V.Def.Slug}}">{{$r.V.Def.Name}}</a>{{template "st" $r.V.Status}}</span>
-<span class="score"><span>{{pct $r.Uptime}}</span>{{if $r.V.P95Hour}}<span>{{ms $r.V.P95Hour}}</span>{{end}}</span>
-<p class="small says">{{$r.Line}}</p>
-{{if $r.Compare}}<div class="says"><a href="{{$r.Compare}}" class="go wraps">Compare with {{$r.V.Def.Name}} →</a></div>{{end}}
+<span class="rank-no">{{add $i 1}}</span>{{template "mark" dict "D" $r.V.Def "Size" ""}}
+<span class="name"><a href="/status/{{$r.V.Def.Slug}}">{{comparedName $r.V}}</a>{{template "st" $r.V.Status}}</span>
+<span class="score"><span>{{pct $r.Uptime}}<small>{{figureWord $r.V}}</small></span>{{if $r.V.P95Hour}}<span>{{ms $r.V.P95Hour}}<small>p95 first token</small></span>{{end}}</span>
+{{with $r.Line}}<p class="small says">{{.}}</p>{{end}}
+{{if $r.Compare}}<div class="says"><a href="{{$r.Compare}}" class="go wraps">Compare with {{comparedName $r.V}} →</a></div>{{end}}
 </li>
 {{end}}</ol>
 <p class="fine">{{if reachOnly $v}}API reachability is the share of our checks that the API server answered{{else}}Uptime is the share of our own checks that succeeded{{end}} over the span shown; speed is the p95 time to first token over the last hour. A service we cannot measure, or whose terms forbid published comparisons, is not listed.</p>
@@ -35,11 +35,11 @@
 </div>
 
 <section class="stack">
-<h2>More on {{$v.Def.Name}}</h2>
+<h2>More on {{$d.Page.Def.Name}}</h2>
 <div class="line">
-<a href="/status/{{$v.Def.Slug}}" class="tab">{{$v.Def.Name}} status</a>
-{{if $l.Latency}}<a href="{{$l.Latency}}" class="tab">{{$v.Def.Name}} latency and performance</a>{{end}}
-{{if $l.Outages}}<a href="{{$l.Outages}}" class="tab">{{$v.Def.Name}} outage history</a>{{end}}
+<a href="/status/{{$d.Page.Def.Slug}}" class="tab">{{$d.Page.Def.Name}} status</a>
+{{if $l.Latency}}<a href="{{$l.Latency}}" class="tab">{{$d.Page.Def.Name}} latency and performance</a>{{end}}
+{{if $l.Outages}}<a href="{{$l.Outages}}" class="tab">{{$d.Page.Def.Name}} outage history</a>{{end}}
 {{if $l.Fastest}}<a href="{{$l.Fastest}}" class="tab">{{$l.FastestLabel}}</a>{{end}}
 <a href="/methodology" class="go wraps">How we measure →</a>
 </div>

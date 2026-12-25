@@ -118,8 +118,7 @@ func walkAFree(t *testing.T, v walkAView) {
 		fatalf(t, "%s: the Free account holds %d alerts, want 3", v, held)
 	}
 
-	p.fill("search", "#alert-q", "no-such-service-anywhere")
-	p.press("free alerts search no match", `form.filters button[type="submit"]`)
+	p.goTo("/app/alerts?q=no-such-service-anywhere")
 
 	if got := p.rows("#alerts"); len(got) != 0 {
 		failf(t, "%s: a search that matches nothing lists %q", v, got)

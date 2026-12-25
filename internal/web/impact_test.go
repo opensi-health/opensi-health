@@ -352,9 +352,9 @@ func TestMapPage(t *testing.T) {
 	body := do(t, w.impactMap, in{url: "/map"}).body
 	mustHave(t, "/map", body, ">Who uses whom</h1>", `<section class="o3d" data-o3d`,
 		`href="/affected-by/aws"`, `href="/affected-by/microsoft-365"`, "services use it", "1 service uses it",
-		`href="/map" aria-current="page">Map</a>`)
+		`href="/map" aria-current="page">Who uses whom</a>`)
 	mustLack(t, "/map", body, "data-start", "who uses it</a>")
-	before(t, "menu", body, ">Incidents</a>", ">Map</a>")
+	before(t, "menu", body, ">Incidents</a>", ">Who uses whom</a>")
 	before(t, "picture first", body, "data-o3d", `href="/affected-by/aws"`)
 
 	for _, u := range w.Engine.Snapshot().Impact() {

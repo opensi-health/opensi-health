@@ -444,7 +444,8 @@ func TestDocumentedExamplesRun(t *testing.T) {
 	pages := []string{"/docs/api"}
 
 	for _, index := range []string{"/guides", "/use-cases"} {
-		for _, m := range regexp.MustCompile(`href="(`+index+`/[a-z0-9-]+)"`).FindAllStringSubmatch(p.text(t, index), -1) {
+		// One page lists both.
+		for _, m := range regexp.MustCompile(`href="(`+index+`/[a-z0-9-]+)"`).FindAllStringSubmatch(p.text(t, "/guides"), -1) {
 			if !slices.Contains(pages, m[1]) {
 				pages = append(pages, m[1])
 			}

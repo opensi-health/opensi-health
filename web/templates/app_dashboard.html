@@ -92,8 +92,6 @@
 </section>
 {{end}}
 
-{{template "weekly-offer" .}}
-
 {{if .Probes}}<section class="pane" id="own-checks" aria-labelledby="own-title">
 <div class="pane-h"><h2 id="own-title">Your own calls</h2><a href="/app/checks" class="more-l">Manage checks {{icon "next"}}</a></div>
 <div class="tw"><table class="t st"><thead><tr><th scope="col">Check</th><th scope="col">Your calls</th><th scope="col">Official status</th><th scope="col">Last result</th></tr></thead><tbody>
@@ -118,6 +116,7 @@
 </tbody></table></div>{{else}}<div class="pane-b"><p class="sub">No reports yet. A service appears here once it has a day of measurements.</p></div>{{end}}
 </section>
 {{end}}
+{{template "weekly-offer" .}}
 {{end}}
 
 {{/* ------------------------------------------------------------------ alerts */}}
@@ -234,12 +233,11 @@
 <div class="rr"><span class="lbl">What you see</span><div class="cmp"><div class="rw"><span class="svc">Chat in production</span></div><div class="rw"><span class="sub">Your calls</span><span class="pill pill-operational">{{dot "operational"}}Operational</span></div><div class="rw"><span class="sub">Official status</span><span class="pill pill-degraded">{{dot "degraded"}}Degraded</span></div><div class="rw"><span class="sub">Time</span><span class="mono">412 ms</span></div></div><span class="help">An example, not your data</span></div>
 </section>
 {{else}}
-<div class="ph" id="own-calls"><div>{{if .ModelCalls}}<h2>Your own calls</h2>{{else}}<h1>Your own calls</h1>{{end}}<p>Checks of the calls your app makes, beside the provider’s official status. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them. When one fails three times in a row, your alert channels hear it once, and again when it passes. Your plan includes {{.ProbeLimit}}.</p></div></div>
+<div class="ph" id="own-calls"><div>{{if .ModelCalls}}<h2>Your own calls</h2>{{else}}<h1>Your own calls</h1>{{end}}<p>Checks of the calls your app makes, beside the provider’s official status.{{if not .ModelCalls}} Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them.{{end}} When one fails three times in a row, your alert channels hear it once, and again when it passes. Your plan includes {{.ProbeLimit}}. <a href="/guides/own-calls" aria-label="How to check your own calls">How to</a></p></div></div>
 {{if not .Probes}}{{template "check-choices" dict "D" . "Locked" false}}{{end}}
-<section class="pane acts-row" id="probes">
-{{if .Probes}}{{template "check-table" .}}
-{{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No checks yet</h3><p>Choose how a check runs above. Each one appears here beside the provider’s official status.</p><div class="acts"><a class="bt bt-g" href="/guides/own-calls" aria-label="How to check your own calls">How to</a></div></div>{{end}}
-</section>
+{{if .Probes}}<section class="pane acts-row" id="probes">
+{{template "check-table" .}}
+</section>{{end}}
 {{if .Probes}}{{template "check-choices" dict "D" . "Locked" false}}{{end}}
 
 {{range $p := .Probes}}{{with .Setup}}
@@ -462,7 +460,8 @@
 
 {{define "alert-table"}}{{$d := .D}}{{$l := $d.List}}{{$compact := .Compact}}
 {{if $d.Alerts}}
-{{if not $compact}}
+{{/* A list that fits on the screen is read, not searched. */}}
+{{if and (not $compact) (or $l.Filtered (gt (len $d.Alerts) 8))}}
 <form class="filters" method="get" action="/app/alerts" role="search" aria-label="Your alerts">
 <div class="fld grow"><label for="alert-q">Search by name</label><input class="in" id="alert-q" type="search" name="q" value="{{$l.Q}}" maxlength="100" autocomplete="off"></div>
 <div class="fld"><label for="alert-status">Status</label><select class="in" id="alert-status" name="status"><option value="">Any status</option>{{range $l.Statuses}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
@@ -480,16 +479,17 @@
 <span class="bulk-n" id="bulk-count" role="status"></span>
 <button class="bt bt-s" type="button" id="bulk-all" hidden>Select all {{$l.Matching}}</button>
 <span class="bulk-acts">
-<label class="sr" for="bulk-sev">Alert me from, for the alerts you picked</label><select class="in" id="bulk-sev" name="min_severity">{{range $d.Severities}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
-<button class="bt bt-s" type="submit" name="action" value="severity">Change “Alert me from”</button>
-<button class="bt bt-d" type="submit" name="action" value="remove">Remove selected</button>
+<label class="bulk-l" for="bulk-sev">Alert me from<span class="sr">, for the alerts you picked</span></label><select class="in" id="bulk-sev" name="min_severity">{{range $d.Severities}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
+<button class="bt bt-s" type="submit" name="action" value="severity" aria-label="Apply to the alerts you picked">Apply</button>
+<button class="bt bt-d" type="submit" name="action" value="remove" aria-label="Remove the alerts you picked">Remove</button>
 </span>
 </form>
 {{end}}
-<div class="tw"><table class="t st{{if not $compact}} sel{{end}}"><thead><tr>{{if not $compact}}<th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every alert on this page</span></label></th>{{end}}<th scope="col">Service</th><th scope="col">Status now</th><th scope="col">Alert me from</th>{{if not $compact}}<th scope="col" class="x">Type</th>{{if $d.ShowTo}}<th scope="col">Sent to</th>{{end}}{{end}}<th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
+{{$drift := false}}{{range $l.Rows}}{{if eq .Kind "drift"}}{{$drift = true}}{{end}}{{end}}
+<div class="tw"><table class="t st{{if not $compact}} sel{{end}}"><thead><tr>{{if not $compact}}<th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every alert on this page</span></label></th>{{end}}<th scope="col">Service</th><th scope="col">Status now</th><th scope="col">Alert me from</th>{{if not $compact}}{{if $drift}}<th scope="col" class="x">Type</th>{{end}}{{if $d.ShowTo}}<th scope="col">Sent to</th>{{end}}{{end}}<th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range $l.Rows}}<tr>{{if not $compact}}<td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select the {{.Kind}} alert for {{.Service}}"></td>{{end}}<td><span class="svc">{{template "svc-mark" .}}{{.Service}}{{if and $compact (eq .Kind "drift")}} <span class="faint">model drift</span>{{end}}</span></td>
 <td data-l="Status now">{{if .Quiet}}<span class="pill pill-nodata">Alert not sent</span> {{end}}{{with .Status}}<span class="pill pill-{{.Slug}}">{{dot .Slug}}{{.Label}}</span>{{else}}<span class="sub">Not read</span>{{end}}</td>
-<td data-l="Alert me from" class="sub">{{.MinSeverity}}</td>{{if not $compact}}<td data-l="Type" class="sub x">{{if eq .Kind "drift"}}Model drift{{else}}Status changes{{end}}</td>{{if $d.ShowTo}}<td data-l="Sent to" class="sub">{{if .Nowhere}}<span class="pill pill-degraded">{{dot "degraded"}}Nowhere</span>{{else}}{{.To}}{{end}}</td>{{end}}{{end}}
+<td data-l="Alert me from" class="sub">{{.MinSeverity}}</td>{{if not $compact}}{{if $drift}}<td data-l="Type" class="sub x">{{if eq .Kind "drift"}}Model drift{{else}}Status changes{{end}}</td>{{end}}{{if $d.ShowTo}}<td data-l="Sent to" class="sub">{{if .Nowhere}}<span class="pill pill-degraded">{{dot "degraded"}}Nowhere</span>{{else}}{{.To}}{{end}}</td>{{end}}{{end}}
 <td class="r"><div class="row-acts">{{if not $compact}}<a class="bt bt-g bt-sm" href="{{$l.EditURL .ID}}" aria-label="Edit the {{.Kind}} alert for {{.Service}}">Edit</a>{{end}}<form method="post" action="/app/alerts/{{.ID}}/delete{{$l.Query}}" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="ib" type="submit" aria-label="Remove the {{.Kind}} alert for {{.Service}}" title="Remove">{{icon "x"}}</button></form></div></td></tr>{{end}}
 </tbody></table></div>
 {{if not $compact}}<div class="pane-f"><span class="help">{{$l.From}} to {{$l.To}} of {{$l.Matching}}</span>

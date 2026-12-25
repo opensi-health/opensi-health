@@ -101,7 +101,10 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 
 	p := w.page("", "", "/")
 	for _, k := range []howtoKind{guideKind, useCaseKind} {
-		b.WriteString("- [" + k.Name + "](" + w.BaseURL + k.Path + "): " + k.Lead + "\n")
+		// One page lists both kinds.
+		if k.Path == guideKind.Path {
+			b.WriteString("- [" + k.Name + "](" + w.BaseURL + k.Path + "): " + k.Lead + "\n")
+		}
 
 		for _, h := range k.usable(w, p) {
 			b.WriteString("- [" + h.Name + "](" + w.BaseURL + k.Path + "/" + h.Slug + "): " + h.Problem + "\n")

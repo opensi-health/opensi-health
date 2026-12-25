@@ -167,7 +167,7 @@ func TestJourneyARemovalIsTakenBack(t *testing.T) {
 
 	// Several at once.
 	ids := b.open("/app/alerts").form("/app/alerts/bulk")
-	ids.fill("id", j.id(`SELECT MIN(id) FROM alert_rules`), j.id(`SELECT MAX(id) FROM alert_rules`)).press("Remove selected").confirm().sees("2 alerts removed.", "No alerts yet")
+	ids.fill("id", j.id(`SELECT MIN(id) FROM alert_rules`), j.id(`SELECT MAX(id) FROM alert_rules`)).press("Remove the alerts you picked").confirm().sees("2 alerts removed.", "No alerts yet")
 	b.form("/app/alerts/undo").press("Undo").sees("2 alerts put back.")
 
 	if n := j.count(`SELECT COUNT(*) FROM alert_rules`); n != 2 {

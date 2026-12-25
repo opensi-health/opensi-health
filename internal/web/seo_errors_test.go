@@ -188,7 +188,7 @@ func TestErrorsPageTellsLookalikesApart(t *testing.T) {
 
 	// The page that reads a whole message knows those of Claude and OpenAI.
 	for slug, knows := range map[string]bool{"anthropic": true, "openai": true, "claude-code": true, "deepseek": false, "mistral": false} {
-		if got := strings.Contains(fetch(t, w, "/errors/"+slug).body, `href="`+downOrMePath+`"`); got != knows {
+		if got := strings.Contains(mainOf(t, fetch(t, w, "/errors/"+slug).body), `href="`+downOrMePath+`"`); got != knows {
 			t.Errorf("/errors/%s leads to the page that reads a message: %t, want %t", slug, got, knows)
 		}
 	}

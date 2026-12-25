@@ -15,7 +15,7 @@
 <p><strong>{{$d.Answer}}.</strong> {{$d.Detail}}</p>
 {{if $d.Share}}<p class="small">Share of our {{if reachOnly $v}}checks{{else}}own calls{{end}} that failed in the last 24 hours: <span class="num">{{pct $v.Errors24h}}</span></p>{{end}}
 <div class="ways">
-{{if or (eq $d.Slug "anthropic") (eq $d.Slug "claude-code") (eq $d.Slug "openai")}}<a href="/down-or-me">Have the message? See if it is them, a limit or you →</a>
+{{if readsErrors $d.Slug}}<a href="/down-or-me">Have the message? See if it is them, a limit or you →</a>
 {{end}}<a href="/status/{{$v.Def.Slug}}">Full {{$v.Def.Name}} status and history →</a>
 <a href="/is-{{$v.Def.Slug}}-down">Is {{theName $d.Short}} down right now? →</a>
 {{if $l.Outages}}<a href="{{$l.Outages}}">{{$name}} outage history →</a>{{end}}

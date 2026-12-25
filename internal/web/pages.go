@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -1538,6 +1539,21 @@ func find(s *engine.Snapshot, q string) *engine.Service {
 	return nearest(s, q)
 }
 
+// An error message has a code of the 400s or 500s, or a word of failure. The
+// name of a model may have either: "llama 405b" is no code, and a word alone
+// is only a guess, so the search still says when it found nothing.
+var (
+	errorCode = regexp.MustCompile(`(?i)(^|[^0-9a-z.-])[45][0-9]{2}([^0-9a-z-]|$)`)
+	errorWord = regexp.MustCompile(`(?i)\b(errors?|limit(s|ed)?|quota|overloaded|unauthorized|forbidden|timeouts?|timed out|exception|invalid|failed|exceeded|econn[a-z]+|etimedout)\b`)
+)
+
+// errorLike reports whether a search looks like an error message, which
+// another page reads.
+func errorLike(q string) bool {
+	// Providers write their codes as one word: rate_limit_exceeded.
+	return errorCode.MatchString(q) || errorWord.MatchString(strings.ReplaceAll(q, "_", " "))
+}
+
 func (w *Web) tools(ctx *gofr.Context) (any, error) {
 	cat := catalog.Category(ctx.PathParam("category"))
 
@@ -1745,7 +1761,7 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 			"Tabs": tabs, "Items": tiles, "Down": down, "Groups": groups, "Pager": pg, "Total": len(listed(p.S)),
 			"Heading": heading, "Lede": lede, "Cat": cat, "Suggested": suggested,
 			"AnyM": anyM, "AnyA": anyA, "AnyO": anyO, "AnyR": anyR, "Query": q,
-			"Matches": tilesOf(matches, p.Now, nil), "Guessed": guessed,
+			"Matches": tilesOf(matches, p.Now, nil), "Guessed": guessed, "ErrorLike": errorLike(q), "ErrorCode": errorCode.MatchString(q),
 			"Checks": downChecks(p.S, cat, q),
 		}
 
@@ -2354,24 +2370,28 @@ func (w *Web) compare(ctx *gofr.Context) (any, error) {
 		}
 
 		p.Canonical = w.BaseURL + "/compare/" + va.Def.Slug + "-vs-" + vb.Def.Slug
-		p.Title = titled(fmt.Sprintf("%s vs %s: %s and speed", va.Def.Name, vb.Def.Name, word), va.Def.Name+" vs "+vb.Def.Name)
+		p.Title = titled(fmt.Sprintf("%s vs %s: %s and speed", comparedName(va), comparedName(vb), word), comparedName(va)+" vs "+comparedName(vb))
 		// "The same probes" is true only of two services we call.
 		probes := ""
 		if measuredByUs(va) && measuredByUs(vb) {
 			probes = ", from the same independent probes"
 		}
 
-		head := va.Def.Name + " vs " + vb.Def.Name + ": live Super Intelligence (AI) status, "
+		head := comparedName(va) + " vs " + comparedName(vb) + ": live Super Intelligence (AI) status, "
 		p.Desc = fitDesc(head+uptime+", first-token latency and incidents"+probes+".",
 			head+uptime+", first-token latency and incidents.", head+word+", speed and incidents.")
 		p.Nav, p.Live, p.LiveURL = "tools", true, "/compare/"+va.Def.Slug+"-vs-"+vb.Def.Slug
-		p.crumbs(Crumb{"Super Intelligence services", "/tools"}, Crumb{va.Def.Name + " vs " + vb.Def.Name, ""})
+		p.crumbs(Crumb{"Super Intelligence services", "/tools"}, Crumb{comparedName(va) + " vs " + comparedName(vb), ""})
+
+		// What the page of another product posted is not of what we call. Then
+		// both sides count only what our own checks saw, so they compare.
+		apart := compared(va) != va || compared(vb) != vb
 
 		count := func(v *engine.Service) int {
 			n := 0
 
 			for _, inc := range p.S.Incidents {
-				if inc.ServiceID == v.Def.ID {
+				if inc.ServiceID == v.Def.ID && !(apart && inc.FromOfficial()) {
 					n++
 				}
 			}
@@ -2384,8 +2404,10 @@ func (w *Web) compare(ctx *gofr.Context) (any, error) {
 		gateway := (va.Def.Category == catalog.CatGateway) != (vb.Def.Category == catalog.CatGateway)
 
 		p.D = map[string]any{
-			"A": va, "B": vb, "IncA": count(va), "IncB": count(vb), "Gateway": gateway, "History": historySpan(since, p.Now),
-			"CrowdOn": w.Config.Get().Cost.Flags.Crowd,
+			"A": compared(va), "B": compared(vb), "IncA": count(va), "IncB": count(vb), "Gateway": gateway, "History": historySpan(since, p.Now),
+			// A report names the app, which is then not what is compared, and a
+			// day's colour is of its incidents too. Both sides have the same lines.
+			"CrowdOn": w.Config.Get().Cost.Flags.Crowd && !apart, "NoStrip": apart,
 			// The same request is only sent where we call both.
 			"BothCalled": measuredHow(va) == howCalls && measuredHow(vb) == howCalls,
 		}
@@ -2402,13 +2424,23 @@ func (w *Web) fastest(ctx *gofr.Context) (any, error) {
 		p := w.page(titled("Fastest LLM API right now"),
 			"Which LLM API answers fastest right now? A live Super Intelligence (AI) ranking by p95 time to first token over the last 15 minutes, from real calls.",
 			"/fastest-llm-api")
-		p.Nav, p.Live, p.LiveURL = "status", true, "/fastest-llm-api"
+		p.Nav, p.Live, p.LiveURL = "fastest", true, "/fastest-llm-api"
 
 		// The providers we measure, as cards. One known through its official
 		// page alone was called neither directly nor through a gateway.
 		providers, _ := measuredApart(gridProviders(p.S))
 		route, routeTabs, direct := routes(providers, via)
 		here := chosen(routeTabs, "/fastest-llm-api")
+
+		// A card of our own calls is of what they reach, as its place in the
+		// ranking is. The reports of visitors are of the product of the page,
+		// so such a card neither shows nor asks for them.
+		noReports := map[string]bool{}
+
+		for i, v := range direct {
+			direct[i] = compared(v)
+			noReports[v.Def.Slug] = direct[i] != v
+		}
 
 		// Each control keeps the other's choice: the region tabs start from
 		// the chosen gateway's URL, and the gateway tabs carry a chosen region.
@@ -2460,7 +2492,7 @@ func (w *Web) fastest(ctx *gofr.Context) (any, error) {
 		p.D = map[string]any{
 			"Region": region, "RegionTabs": tabs, "Fastest": fast, "FastTop": top,
 			"Heading": heading, "Others": otherRankings(p.S, catalog.CatLLM),
-			"Route": route, "RouteTabs": routeTabs, "Direct": direct, "Grid": gridShown(route, direct), "Report": w.Config.Get().Cost.Flags.Crowd,
+			"Route": route, "RouteTabs": routeTabs, "Direct": direct, "NoReports": noReports, "Grid": gridShown(route, direct), "Report": w.Config.Get().Cost.Flags.Crowd,
 		}
 
 		return "fastest", p, nil
@@ -2583,7 +2615,7 @@ func (w *Web) static_(name string) gofr.Handler {
 				"FAQ": faq, "F": w.facts(b, p.S), "Analytics": w.PostHogKey != "", "SiteAnalytics": w.ahrefsKey() != "", "GoogleAnalytics": w.googleTagID() != "", "Consent": w.setsCookies(), "AnalyticsProxied": w.PostHogProxy != "", "Crowd": b.Cost.Flags.Crowd,
 				"HostedBy": w.HostedBy, "MailVia": w.MailVia, "LettersMailed": w.IssueMailbox != "", "Updated": legalUpdated,
 				"Today": w.whatWeDo(p.S), "Calls": calledCount(p.S, b.Cost), "Reached": reachedAny(p.S),
-				"Sold": soldPlans(quote), "OfferGone": gone, "TrialDays": account.TrialDays,
+				"Sold": soldPlans(quote), "OfferTerms": quote.OfferTerms, "OfferGone": gone, "TrialDays": account.TrialDays,
 			}
 
 			switch d := p.D.(map[string]any); name {

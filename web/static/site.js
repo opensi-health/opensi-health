@@ -7,11 +7,17 @@ document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-copy]');
   if (!b) return;
   var done = b.getAttribute('data-done') || 'Copied';
-  /* Only a write that happened is called done. A refused one leaves the button as it was. */
+  /* Only a write that happened is called done. A refused one says so, and
+     marks the text just before the button, if it is there, to copy by hand. */
+  var refused = function () {
+    var shown = b.previousElementSibling;
+    b.textContent = 'Couldn’t copy';
+    if (shown && /^(PRE|CODE)$/.test(shown.tagName)) getSelection().selectAllChildren(shown);
+  };
   /* An empty data-copy copies the text just before the button: a secret
      shown once is in the page once. */
   var text = b.getAttribute('data-copy') || (b.previousElementSibling ? b.previousElementSibling.textContent : '');
-  try { navigator.clipboard.writeText(text).then(function () { b.textContent = done; }, function () {}); } catch (err) {}
+  try { navigator.clipboard.writeText(text).then(function () { b.textContent = done; }, refused); } catch (err) { refused(); }
 });
 
 /* The live refresh replaces a block of the page every 30 seconds. What the
@@ -292,6 +298,8 @@ document.querySelectorAll('.combo').forEach(function (box) {
       page.indeterminate = n > 0 && n < boxes.length;
       allBt.hidden = !(scope.disabled && n === boxes.length && total > n);
       says.textContent = !scope.disabled ? 'All ' + total + ' selected' : n ? n + ' selected' : '';
+      /* Nothing ticked, nothing to act on: the bar waits for a tick. */
+      bulk.classList.toggle('idle', scope.disabled && !n);
     }
     page.hidden = false;
     page.addEventListener('change', function () {
@@ -347,8 +355,10 @@ document.querySelectorAll('.combo').forEach(function (box) {
     var list = shown(), filtered = search.value.trim() !== '' || cat.value !== '';
     var want = list.filter(function (o) { return !box(o).checked; }).length;
     var tooMany = room >= 0 && want > room - n;
-    allPick.textContent = tooMany ? list.length + ' match, ' + Math.max(room - n, 0) + ' fit' :
-      'Select all ' + list.length + (filtered ? ' shown' : '');
+    /* More than the plan has room for: nothing to offer, the line under the
+       list says how many can be added. */
+    allPick.hidden = tooMany;
+    allPick.textContent = 'Select all ' + list.length + (filtered ? ' shown' : '');
     allPick.setAttribute('aria-disabled', String(tooMany || want === 0));
     selected.textContent = n + ' selected';
     submit.textContent = n > 1 ? 'Add ' + n + ' alerts' : 'Add alert';

@@ -239,6 +239,8 @@ func (a *Auth) linkGitHub(ctx context.Context, s *Session, id uint64, had bool) 
 	return nil
 }
 
+var errGitHubLinkAgain = httpx.Forbidden("You were signed out before GitHub was linked. Sign in, and then link GitHub again.")
+
 var errGitHubTaken = httpx.BadRequest("That GitHub account signs in to another account here.")
 
 // githubLinkMark binds a way to GitHub to the session that asked for it, for
@@ -360,13 +362,11 @@ func (a *Auth) UnlinkGitHub(ctx context.Context, s *Session, id uint64, proved b
 
 	a.audit.Record(ctx, Entry{TeamID: s.TeamID, Actor: s.UserID, Action: ActGitHubRemove, TargetType: targetUser, TargetID: idText(s.UserID)})
 
-	if err := a.repo.DeleteOtherSessions(ctx, s.UserID, s.id); err != nil {
-		return err
-	}
-
+	// Said even when the other sessions could not be ended.
+	err = a.repo.DeleteOtherSessions(ctx, s.UserID, s.id)
 	a.tellAccount(ctx, s, githubRemovedMail(s.Email, a.baseURL+githubManage, a.now()))
 
-	return nil
+	return err
 }
 
 // GitHubRow is a GitHub account as Settings lists it.
@@ -535,9 +535,18 @@ func (h *Handlers) GitHubCallback(ctx *gofr.Context) (any, error) {
 	if mark != "" {
 		h.clearCookie(ctx, githubLinkCookie, "/auth")
 
-		if s, err := h.Session(ctx); err == nil {
-			return h.githubJoined(h.Auth.GitHubJoin(ctx, s, ex.Query.Get("code"), ex.Query.Get("state"), cookie, mark))
+		// This way was to link GitHub: without its session it signs nobody
+		// in and opens no account.
+		s, err := h.Session(ctx)
+		if errors.Is(err, ErrNoSession) {
+			return h.page(ctx, pageSignin, nil, h.signinData(ctx, "", githubManage), errGitHubLinkAgain)
 		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		return h.githubJoined(h.Auth.GitHubJoin(ctx, s, ex.Query.Get("code"), ex.Query.Get("state"), cookie, mark))
 	}
 
 	token, err := h.Auth.GitHubFinish(ctx, ex.Query.Get("code"), ex.Query.Get("state"), cookie)

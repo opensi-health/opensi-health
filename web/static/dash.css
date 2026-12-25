@@ -158,6 +158,7 @@ a.bt[aria-disabled=true] { pointer-events: none; }
 .dd-p { position: absolute; z-index: 40; left: 0; top: calc(100% + 4px); min-width: 100%; max-width: min(380px, calc(100vw - 32px)); background: var(--card); border: 1px solid var(--line2); border-radius: var(--r); box-shadow: var(--pop); padding: 4px; display: none; }
 .dd.open .dd-p { display: block; }
 .dd.up .dd-p { top: auto; bottom: calc(100% + 4px); }
+.dd.end .dd-p { left: auto; right: 0; }
 .dd-p .in.dd-s { height: 34px; margin-bottom: 4px; }
 .dd-l:focus { outline: none; }
 .dd-l { list-style: none; margin: 0; padding: 0; max-height: 264px; overflow-y: auto; overscroll-behavior: contain; }
@@ -206,6 +207,11 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .filters .fld { min-width: 144px; }
 .bulk { align-items: center; }
 .bulk-n { font-size: 13px; color: var(--sub); }
+.bulk.idle { display: none; }
+/* Ticked far down a long list, what to do with it stays in sight. */
+/* Desktop only: below that the top bar is there, and the wrapped bar is tall. */
+@media (min-width: 1024px) { .app .bulk:not(.idle) { position: sticky; top: 0; z-index: 4; background: var(--card); border-radius: calc(var(--rc) - 1px) calc(var(--rc) - 1px) 0 0; } }
+.bulk-l { font-size: 14px; color: var(--sub); }
 .bulk-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; align-items: center; }
 .bulk-acts .in, .bulk-acts .dd { width: auto; min-width: 210px; }
 .app table.t .ck { width: 1%; padding-right: 0; }
@@ -222,6 +228,8 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 /* My services: an address breaks anywhere, a note sits under its state, and
    a day is a bar. */
 .brk { overflow-wrap: anywhere; }
+/* A short address in the list stays in one piece. */
+@media (min-width: 1024px) { #services td:nth-child(2) { min-width: 190px; } }
 .why { display: block; margin-top: 4px; max-width: 44ch; }
 .days { display: flex; gap: 2px; height: 32px; }
 .days i { flex: 1; max-width: 14px; border-radius: 2px; background: var(--accent); }
@@ -501,6 +509,8 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .ph .acts .bt, .ph .acts form { flex: 1; }
   .ph .acts form .bt { width: 100%; }
   .filters .fld, .filters .bt { flex: 1 1 100%; }
+  /* Status and Category share a line: stacked, they pushed the list off the screen. */
+  .filters .fld:not(.grow) { flex: 1 1 40%; min-width: 0; }
   .bulk-acts { margin-left: 0; width: 100%; }
   .bulk-acts .in, .bulk-acts .dd { flex: 1 1 100%; width: 100%; }
   .bulk-acts .bt { flex: 1 1 auto; }
@@ -829,6 +839,8 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .app .step .t { flex: 1 1 200px; }
   .app .step:has(> .n) { display: grid; grid-template-columns: 28px minmax(0, 1fr); }
   .app .step > .n ~ .bt { grid-column: 2; justify-self: start; }
+  /* Stacked, the main button comes first and "How to" under it. */
+  .app .step > .n ~ .bt-g { order: 1; margin-left: -14px; }
   .app .dl > * { padding-inline: 16px; }
   .app .dl dt { padding-bottom: 0; font-size: 14px; }
   .app .dl dd { padding-top: 2px; }

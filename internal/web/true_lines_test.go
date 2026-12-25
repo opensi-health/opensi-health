@@ -154,7 +154,6 @@ func TestSmallWordsOfTheServicePages(t *testing.T) {
 		}
 	}
 
-	mustHave(t, "/status", do(t, w.hubPage(hubs[0]), in{}).body, `href="/tools" aria-current="page"`, "every service we track")
 }
 
 // A provider can post on the 1st an impact that lies in the month before. The

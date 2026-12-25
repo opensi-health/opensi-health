@@ -212,7 +212,7 @@ func TestWalkVisitorRoutes(t *testing.T) {
 	other := map[string]bool{
 		// Not a page: the challenge passkey.js asks for.
 		"/signin/passkey/ask": true,
-		"/reports":            true, "/report": true, "/newsletter/confirm": true, "/newsletter/unsubscribe": true,
+		"/reports":            true, "/use-cases": true, "/report": true, "/newsletter/confirm": true, "/newsletter/unsubscribe": true,
 		// Only where SITES_PRIVATE is on, which it is not here.
 		"/watch": true, "/watch/state": true,
 		// Only where SITES_PUBLIC is on, which it is not here.

@@ -569,7 +569,7 @@ func TestAuditLifecycle(t *testing.T) {
 		// TestServiceActionsAreAudited drives those of My services.
 		// TestConnectClaude drives those of an app, TestAForgottenPassword
 		// the setting of a password.
-		if action == ActPasswordSet || strings.HasPrefix(action, "passkey.") || strings.HasPrefix(action, "github.") || strings.HasPrefix(action, "service.") || strings.HasPrefix(action, "app.") {
+		if action == ActPasswordSet || strings.HasPrefix(action, "passkey.") || strings.HasPrefix(action, "github.") || strings.HasPrefix(action, "notice.") || strings.HasPrefix(action, "service.") || strings.HasPrefix(action, "app.") {
 			continue
 		}
 

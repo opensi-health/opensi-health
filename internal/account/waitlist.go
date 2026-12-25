@@ -470,6 +470,11 @@ func (h *Handlers) comingSoon(ctx *gofr.Context, f Feature, source, service stri
 		data["Service"], data["FormID"] = slug, answerID(f, slug)
 	}
 
+	// Who would pay today is not sent away with nothing: what is free works.
+	if f.Key == FeaturePlanPro && h.caps.Live(FeatureAlerts) {
+		data["FreeNow"] = LimitsFor(Free).MaxAlertServices
+	}
+
 	return h.page(ctx, pageWaitlist, nil, data, failure)
 }
 

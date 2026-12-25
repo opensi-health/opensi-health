@@ -216,3 +216,49 @@ func (f *fakeRepo) ChangeOfferFloor(_ context.Context, was, to [2]int, now time.
 
 	return true, nil
 }
+
+func (f *fakeRepo) OfferPricesHeld(_ context.Context, statuses []string, now time.Time, trialDays int) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	n := 0
+
+	for _, s := range f.subs {
+		p := f.sold[s.ExternalID]
+		if p.OfferID > 0 && p.USD > 0 && slices.Contains(statuses, s.Status) && (p.KeepYears == 0 || p.SoldAt.AddDate(p.KeepYears, 0, trialDays).After(now)) {
+			n++
+		}
+	}
+
+	return n, nil
+}
+
+func (f *fakeRepo) KeepSoldPeriod(_ context.Context, provider, externalID string, yearly bool, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.sold == nil {
+		f.sold = map[string]store.SoldPrice{}
+	}
+
+	if _, ok := f.sold[externalID]; !ok {
+		f.sold[externalID] = store.SoldPrice{Provider: provider, ExternalID: externalID, Yearly: yearly, SoldAt: at}
+	}
+
+	return nil
+}
+
+func (f *fakeRepo) YearlyUnpriced(_ context.Context, paying []string, plan string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	n := 0
+
+	for _, s := range f.subs {
+		if p, ok := f.sold[s.ExternalID]; ok && p.USD == 0 && p.Yearly && s.Plan == plan && slices.Contains(paying, s.Status) {
+			n++
+		}
+	}
+
+	return n, nil
+}
