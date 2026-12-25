@@ -515,7 +515,7 @@ img.app-mark { flex: none; display: block; border-radius: 22%; background: #fff;
   .first-head { gap: 16px; }
   .first h1 { font-size: clamp(44px, 13.4vw, 60px); line-height: 1; letter-spacing: -.045em; }
   .first .what, .now { font-size: 18px; line-height: 1.5; } .first .what span, .now .why { display: none; } .now .rest { gap: 0 20px; }
-  .now { gap: 4px 12px; }
+  .now { gap: 12px; }
   .watch-form { padding: 6px; border-radius: 18px; background: #0f1a1d; } .watch-form input { padding: 0 14px; } .watch-form .btn { padding-inline: 24px; }
 .ai-row { margin-top: 10px; } .ai[data-app="Cursor"] { display: none; } .ai-row { gap: 6px; } .ai:not(.more-ai) { flex: 1 1 auto; gap: 7px; padding: 0 8px; white-space: nowrap; } .ai.more-ai { flex: 0 0 48px; } .ai-row p { margin-right: 2px; font-size: 16px; } .ai .app-mark { width: 24px; height: 24px; }
   /* once their own app is checked, the screen is about that */
