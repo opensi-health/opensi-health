@@ -54,7 +54,8 @@ type ReportIncident struct {
 	Ours   bool   `json:"ours,omitempty"`
 	// Before says that it was open before the report could count it: at our
 	// first reading of the service, or before the month began. LongRunning is
-	// a Before of named regions that runs for weeks.
+	// an event of named regions that runs for weeks, whenever it began. Neither
+	// is in a total of the report.
 	Before      bool `json:"before,omitempty"`
 	LongRunning bool `json:"long_running,omitempty"`
 }
@@ -161,7 +162,7 @@ func reportList(v *engine.Service, held []*incident.Incident, start, now time.Ti
 		// A long-running regional event is in no total of the report,
 		// whenever it began: its row has a note of it.
 		it.LongRunning = inc.Detail.LongRunning
-		it.Before = inc.Detail.AlreadyOpen || inc.CountStart().Before(start) || it.LongRunning
+		it.Before = inc.Detail.AlreadyOpen || inc.CountStart().Before(start)
 
 		out = append(out, it)
 	}
@@ -222,7 +223,7 @@ func (r *Report) Lede() string {
 	began, before := map[string]bool{}, map[string]bool{}
 
 	for _, it := range r.List {
-		if it.Before {
+		if !it.counted() {
 			before[it.Slug] = true
 		} else {
 			began[it.Slug] = true
@@ -259,6 +260,11 @@ func (r *Report) Lede() string {
 	out := r.span("2 January") + ", "
 	out = strings.ToUpper(out[:1]) + out[1:]
 	services := Count(all, "service", "services") + " we watch "
+
+	// Beside "3 services watched, 1 more without a status" the sum is of the rows.
+	if r.NoStatus() > 0 {
+		services = Count(all, "service", "services") + " in this report "
+	}
 
 	if some == 0 {
 		out += "none of the " + services + had + " an incident."
@@ -313,7 +319,7 @@ func (r *Report) Longest() *ReportIncident {
 	var out *ReportIncident
 
 	for i := range r.List {
-		if it := &r.List[i]; !it.Before && it.Length > 0 && (out == nil || it.Length > out.Length) {
+		if it := &r.List[i]; it.counted() && it.Length > 0 && (out == nil || it.Length > out.Length) {
 			out = it
 		}
 	}
@@ -330,7 +336,7 @@ func (r *Report) LongestOutages() []ReportIncident {
 	partial, major := strings.ToLower(status.Partial.Label()), strings.ToLower(status.Major.Label())
 
 	for _, it := range r.List {
-		if !it.Before && !it.Minor() && it.Length > 0 && (it.Level == partial || it.Level == major) {
+		if it.counted() && !it.Minor() && it.Length > 0 && (it.Level == partial || it.Level == major) {
 			out = append(out, it)
 		}
 	}
@@ -349,6 +355,9 @@ func (r *Report) PartialNote() string {
 
 	return ""
 }
+
+// counted reports whether the incident is one of the month's own.
+func (i ReportIncident) counted() bool { return !i.Before && !i.LongRunning }
 
 // Open reports whether the incident was still open when the report was made.
 func (i ReportIncident) Open() bool { return i.End.IsZero() }
@@ -392,7 +401,7 @@ func (i ReportIncident) When() string {
 }
 
 // csvHeader names the columns of a report's file.
-var csvHeader = []string{"service", "title", "start", "end", "minutes", "times_from", "parts", "provider_mark", "our_level", "already_open", "source"}
+var csvHeader = []string{"service", "title", "start", "end", "minutes", "times_from", "parts", "provider_mark", "our_level", "already_open", "long_running", "reopened", "source"}
 
 // timesFrom says whose the start and the end are. A time we do not hold has
 // no source.
@@ -431,6 +440,14 @@ func csvSafe(s string) string {
 	return s
 }
 
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+
+	return "no"
+}
+
 // csvTime is a time as the file writes it, "" for one we do not know.
 func csvTime(at time.Time) string {
 	if at.IsZero() {
@@ -456,16 +473,13 @@ func (r *Report) CSV(base string) ([]byte, error) {
 			source = fmt.Sprintf("%s/incidents/%d", base, it.ID)
 		}
 
-		minutes, open := "", "no"
-		if it.Length > 0 {
+		// An incident with no known start has no length.
+		minutes := ""
+		if !it.Start.IsZero() {
 			minutes = strconv.Itoa(int(it.Length / time.Minute))
 		}
 
-		if it.Before {
-			open = "yes"
-		}
-
-		line := []string{it.Service, it.Title, csvTime(it.Start), csvTime(it.End), minutes, it.timesFrom(), strings.Join(it.Parts, "; "), it.Mark, it.Level, open, source}
+		line := []string{it.Service, it.Title, csvTime(it.Start), csvTime(it.End), minutes, it.timesFrom(), strings.Join(it.Parts, "; "), it.Mark, it.Level, yesNo(it.Before), yesNo(it.LongRunning), yesNo(it.Reopened), source}
 		for i := range line {
 			line[i] = csvSafe(line[i])
 		}
@@ -496,11 +510,17 @@ func (w *Web) reportCSV(ctx *gofr.Context) (any, error) {
 		return w.fail(ctx, err)
 	}
 
+	// The numbers of a demo are not to be taken for recorded ones.
+	name := "opensi-incidents-"
+	if rep.Sample {
+		name = "opensi-sample-data-"
+	}
+
 	ex := httpx.From(ctx)
 	ex.SetHeader("Cache-Control", "public, max-age=60")
 	ex.SetHeader("X-Robots-Tag", "noindex")
 	// The month is one a report exists for, so it is digits and a dash.
-	ex.SetHeader("Content-Disposition", `inline; filename="opensi-incidents-`+rep.Month+`.csv"`)
+	ex.SetHeader("Content-Disposition", `inline; filename="`+name+rep.Month+`.csv"`)
 
 	return httpx.Bytes("text/csv; charset=utf-8", body), nil
 }

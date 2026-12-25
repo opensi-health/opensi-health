@@ -59,7 +59,7 @@
 <h2>What we do not count</h2>
 <ul>
 <li>A {{$f.OursCodes}} answer on our own key is our problem, not the provider’s. Those results are left out of success rates, and a model we cannot call for that reason shows no figure at all.</li>
-<li>Time in which we had no reading of a service is counted once {{$f.GapReadings}} readings in a row are missing, for {{$f.GapLeast}} or more. All pages use this rule, for the last 24 hours and for a month alike; a shorter stretch is not mentioned.</li>
+<li>Time in which we had no reading of a service is counted once {{$f.GapReadings}} readings in a row are missing, for {{$f.GapLeast}} or more. This holds for the last 24 hours and for a month alike; a shorter stretch is not mentioned.</li>
 <li>If our own scheduler stops, every page says “Monitoring degraded” instead of blaming providers.</li>
 <li>A service with no status right now is marked “No data”. One with no source of a status yet is left out of the directory and of the number of services; its own page says “coming soon”. Neither counts as up or down. A service still waiting for its first reading, and a model we have no result for, are not shown.</li>
 <li>A check that could not be judged is left out of success rates: the provider refused our request as malformed, or a model that reasons before it answers used the whole output limit thinking. Neither says the provider is down.</li>

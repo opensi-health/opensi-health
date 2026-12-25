@@ -34,11 +34,12 @@
 {{if .D.GoogleAnalytics}}<li><strong>Google Analytics:</strong> we use Google Analytics to count visits and to see which sites and searches send them. Its library is loaded from Google’s servers and, after you accept, sets cookies in your browser (their names start with <code>_ga</code>) to tell one visitor from another. Google receives the page address, the address you came from, facts about your browser and device, and your IP address.</li>{{end}}
 </ul>
 {{$google := or .D.GoogleAnalytics (and $signin $v.OAuthCookie)}}
-{{if or .D.HostedBy .D.MailVia .Selling .D.Analytics .D.SiteAnalytics $google}}<h2>Who else handles it</h2>
+{{if or .D.HostedBy .D.MailVia .Selling $paid .D.Analytics .D.SiteAnalytics $google}}<h2>Who else handles it</h2>
 <ul>
 {{with .D.HostedBy}}<li><strong>Hosting:</strong> the site, its database and its logs run on {{.}}.</li>{{end}}
 {{with .D.MailVia}}<li><strong>Email:</strong> we send email, such as sign-in links{{if $weekly}}, the weekly email{{end}} and alerts, through {{.}}. It receives the address and the message so that it can deliver them.</li>{{end}}
-{{if .Selling}}<li><strong>Payments:</strong> Dodo Payments, as said under “Purchases”.</li>{{end}}
+{{if .Selling}}<li><strong>Payments:</strong> Dodo Payments, as said under “Purchases”.</li>
+{{else if $paid}}<li><strong>Payments:</strong> Stripe or Razorpay, as said above.</li>{{end}}
 {{if .D.Analytics}}<li><strong>Product analytics:</strong> PostHog, as said above.</li>{{end}}
 {{if .D.SiteAnalytics}}<li><strong>Visit statistics:</strong> Ahrefs, as said above.</li>{{end}}
 {{if $google}}<li><strong>Google:</strong> {{if .D.GoogleAnalytics}}visit statistics, as said under “Google Analytics”{{if and $signin $v.OAuthCookie}}, and your sign-in, if you press “Continue with Google”{{end}}{{else}}your sign-in, if you press “Continue with Google”{{end}}.</li>{{end}}

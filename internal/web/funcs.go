@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -693,16 +694,32 @@ var unbroken = regexp.MustCompile(`\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|
 // goes to the next line whole, and is broken only when it is longer than one.
 func Title(s string, names ...string) template.HTML {
 	s = unbroken.ReplaceAllStringFunc(Tie(s), func(m string) string { return strings.ReplaceAll(m, " ", "\u00a0") })
-	out := template.HTMLEscapeString(s)
 
-	for _, n := range names {
-		if strings.Contains(n, " ") {
-			n = template.HTMLEscapeString(n)
-			out = strings.Replace(out, n, `<span class="nb">`+n+`</span>`, 1)
+	// The longest name first, so that one inside another is not taken for it.
+	names = slices.DeleteFunc(slices.Clone(names), func(n string) bool { return !strings.Contains(n, " ") })
+	slices.SortStableFunc(names, func(a, b string) int { return len(b) - len(a) })
+
+	var out strings.Builder
+
+	for s != "" {
+		at, name := len(s), ""
+
+		for _, n := range names {
+			if i := strings.Index(s, n); i >= 0 && i < at {
+				at, name = i, n
+			}
 		}
+
+		out.WriteString(template.HTMLEscapeString(s[:at]))
+
+		if name != "" {
+			out.WriteString(`<span class="nb">` + template.HTMLEscapeString(name) + `</span>`)
+		}
+
+		s = s[at+len(name):]
 	}
 
-	return template.HTML(out) //nolint:gosec // every word is escaped above
+	return template.HTML(out.String()) //nolint:gosec // every word is escaped above
 }
 
 // usd writes an amount of money. The daily budget can be a fraction of a

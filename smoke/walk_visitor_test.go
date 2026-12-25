@@ -196,7 +196,7 @@ func TestWalkVisitorRoutes(t *testing.T) {
 	need(t)
 
 	// Not pages, the signed-in app and the operator's, and redirects.
-	skip := regexp.MustCompile(`^/(static|badge|og|rss|app|admin|auth/google)(/|$)|\.(xml|txt|svg|png|ico)$|^/\{path`)
+	skip := regexp.MustCompile(`^/(static|badge|og|rss|app|admin|auth/google)(/|$)|\.(xml|txt|csv|svg|png|ico)$|^/\{path`)
 	// Walked by a task, or a redirect the walk lands on.
 	other := map[string]bool{"/reports": true, "/report": true, "/newsletter/confirm": true, "/newsletter/unsubscribe": true}
 

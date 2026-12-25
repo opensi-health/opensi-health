@@ -81,6 +81,48 @@ type ReportRow struct {
 	Earlier string `json:"earlier,omitempty"`
 	// Unread is how long in the month we had no reading of the service.
 	Unread time.Duration `json:"unread_ns,omitempty"`
+	// NoStatus says that the service had no status when the report of a
+	// running month was made: the home page does not count it at that moment.
+	NoStatus bool `json:"no_status,omitempty"`
+	// Unjudged says that its status page monitors none of the parts it lists:
+	// the row has what the provider posted, and may lack the rest.
+	Unjudged bool `json:"unjudged,omitempty"`
+}
+
+// UnjudgedNote is the row's note of a page that monitors nothing, or "".
+func (r ReportRow) UnjudgedNote() string {
+	if !r.Unjudged {
+		return ""
+	}
+
+	return "Its status page doesn’t monitor the parts it lists, so incidents may be missing"
+}
+
+// NoStatus is how many of the services had no status when the report of a
+// running month was made.
+func (r *Report) NoStatus() int {
+	n := 0
+
+	for _, row := range r.Rows {
+		if row.NoStatus {
+			n++
+		}
+	}
+
+	return n
+}
+
+// WatchedLine is how many services the report is of, by the home page's count:
+// "197 services watched", and "1 more without a status right now".
+func (r *Report) WatchedLine() string {
+	n := r.NoStatus()
+	line := Count(len(r.Rows)-n, "service", "services") + " watched"
+
+	if n > 0 {
+		line += ", " + Num(n) + " more without a status right now"
+	}
+
+	return line
 }
 
 // WatchedFrom is the row's note of a first reading later than the report's
@@ -239,17 +281,6 @@ func (r *Report) WorstNote() string {
 	}
 
 	return "Worst day is the day with the lowest uptime of ours."
-}
-
-// WorstLine is the row's worst-day cell: "11 Dec · 2 h 54 min in incident".
-// A row stored before the reason was kept says the day alone, and a row
-// with no worst day says nothing.
-func (r ReportRow) WorstLine() string {
-	if r.WorstDay == "" || r.WorstWhat == "" {
-		return r.WorstDay
-	}
-
-	return r.WorstDay + " · " + r.WorstWhat
 }
 
 // NoWorst is what a screen reader hears for a row with no worst day.
@@ -600,7 +631,8 @@ func (r *Reports) Put(rep *Report) {
 // reported is the services a month's report has a row for: those we watch now,
 // and those whose page cannot be read at this moment but that we have read, or
 // hold an incident of. A page that is out of reach when the report is made
-// takes nothing back.
+// takes nothing back. One whose page monitors none of its parts, with no
+// incident held, has no row: a row would say that it had none.
 func reported(s *engine.Snapshot, held map[uint32][]*incident.Incident) []*engine.Service {
 	var out []*engine.Service
 
@@ -609,12 +641,18 @@ func reported(s *engine.Snapshot, held map[uint32][]*incident.Incident) []*engin
 			continue
 		}
 
-		if (present(v) && v.Status != status.NoData) || len(held[v.Def.ID]) > 0 || (v.HasO && !v.Since.IsZero()) {
+		if rated(v) || len(held[v.Def.ID]) > 0 || (v.HasO && !v.Since.IsZero() && !unjudged(v)) {
 			out = append(out, v)
 		}
 	}
 
 	return out
+}
+
+// unjudged is Blind that a page out of reach at this moment does not undo: it
+// goes by the last reading of the page.
+func unjudged(v *engine.Service) bool {
+	return Blind(v) || (v.HasO && v.LastUnmonitored && v.Official == status.NoData && v.Measured == status.NoData && len(KnownDays(v.Days)) == 0)
 }
 
 // Build computes the report of a month from the snapshot.
@@ -786,6 +824,7 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 		}
 
+		row.NoStatus, row.Unjudged = !rated(v) && !rep.Complete, unjudged(v)
 		row.OpenSince = reportOpenSince(open, end)
 		row.LongRunning = longNote(s, v, start, end)
 		row.Earlier = earlierNote(s, v, start, end)

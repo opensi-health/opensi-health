@@ -11,7 +11,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 - **A monthly report has its incidents as a file.** `/reports/<month>.csv` has
   one line per incident: times in UTC, whose they are, the provider's own mark
-  and the level we show.
+  and the level we show, and whether it was already open, long-running or opened
+  again.
 - A monthly report lists the longest outages of the month.
 
 ### Changed
@@ -26,7 +27,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 ### Fixed
 
 - A service whose status page can't be read at the moment a month's report is
-  made keeps its row and its incidents.
+  made keeps its row and its incidents. While the month runs, the page says how
+  many services have no status at that moment.
 - The refund page promises no free trial before Pro can be bought.
 - The privacy page names everybody who handles data for us.
 - Signing in for email alerts says that Slack, Discord, Google Chat and

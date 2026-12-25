@@ -93,7 +93,10 @@ type Service struct {
 	// Unmonitored says that the official page was read and monitors none of
 	// the parts it lists, so it gives no status.
 	Unmonitored bool
-	Crowd       CrowdView
+	// LastUnmonitored is the same of the last reading there was, however old:
+	// a page out of reach at this moment is not known to monitor its parts now.
+	LastUnmonitored bool
+	Crowd           CrowdView
 
 	// Since is the first moment we read this service; zero when we never
 	// have. Nothing before it is known to us.

@@ -21,6 +21,10 @@ func TestAHeadingNeverBreaksInsideANameOrADate(t *testing.T) {
 		{"Slow answers on 18 Dec", nil, "Slow answers on 18" + nb + "Dec"},
 		{"Maintenance 3 March 2027, 45 minutes", nil, "Maintenance 3" + nb + "March" + nb + "2027, 45" + nb + "minutes"},
 		{"Is Hugging Face down right now?", []string{"Hugging Face"}, `Is <span class="nb">Hugging Face</span> down right` + nb + `now?`},
+		// One name inside the other, and one that is a word of the markup.
+		{"Cloudflare AI Gateway vs Cloudflare AI", []string{"Cloudflare AI Gateway", "Cloudflare AI"}, `<span class="nb">Cloudflare AI Gateway</span> vs <span class="nb">Cloudflare AI</span>`},
+		{"Cloudflare AI vs Cloudflare AI Gateway", []string{"Cloudflare AI", "Cloudflare AI Gateway"}, `<span class="nb">Cloudflare AI</span> vs <span class="nb">Cloudflare AI Gateway</span>`},
+		{"Hugging Face vs span class", []string{"Hugging Face", "span class"}, `<span class="nb">Hugging Face</span> vs <span class="nb">span class</span>`},
 		{"Super Intelligence services", nil, "Super" + nb + "Intelligence services"},
 		{"Errors in <b>chat</b>", []string{"<b> x"}, "Errors in &lt;b&gt;chat&lt;/b&gt;"},
 		// "may" is a word before it is a month.

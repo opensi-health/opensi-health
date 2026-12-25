@@ -235,7 +235,7 @@ func TestWhatWasAlreadyOpenIsMarkedAndInNoLength(t *testing.T) {
 		var out []string
 
 		for _, it := range rep.List {
-			if it.Before {
+			if !it.counted() {
 				out = append(out, it.Title)
 			}
 		}
@@ -297,12 +297,12 @@ func TestTheReportsFileHasOneLinePerIncident(t *testing.T) {
 	}
 
 	want := [][]string{
-		{"service", "title", "start", "end", "minutes", "times_from", "parts", "provider_mark", "our_level", "already_open", "source"},
-		{"Gamma", "Major outage", "", "", "", "", "", "", "major outage", "yes", "https://status.gamma.example"},
-		{"Alpha", `Errors, "high"`, "2026-12-19T01:00:00Z", "2026-12-19T02:00:00Z", "60", "start: our reading; end: provider", "API; Console", "above minor", "partial outage", "no", "https://status.alpha.example"},
-		{"Beta", "Impact", "2026-12-20T00:50:00Z", "2026-12-20T01:30:00Z", "40", "provider", "", "minor", "degraded", "no", "https://status.beta.example"},
-		{"Delta", "Major outage", "2026-12-21T01:00:00Z", "2026-12-21T02:00:00Z", "60", "our reading", "", "", "major outage", "no", "https://opensi.health/incidents/4"},
-		{"Echo", `'=HYPERLINK("https://bad.example")`, "2026-12-23T01:00:00Z", "", "12910", "our reading", "'@home; API", "above minor", "major outage", "no", "https://status.echo.example"},
+		{"service", "title", "start", "end", "minutes", "times_from", "parts", "provider_mark", "our_level", "already_open", "long_running", "reopened", "source"},
+		{"Gamma", "Major outage", "", "", "", "", "", "", "major outage", "yes", "no", "no", "https://status.gamma.example"},
+		{"Alpha", `Errors, "high"`, "2026-12-19T01:00:00Z", "2026-12-19T02:00:00Z", "60", "start: our reading; end: provider", "API; Console", "above minor", "partial outage", "no", "no", "no", "https://status.alpha.example"},
+		{"Beta", "Impact", "2026-12-20T00:50:00Z", "2026-12-20T01:30:00Z", "40", "provider", "", "minor", "degraded", "no", "no", "no", "https://status.beta.example"},
+		{"Delta", "Major outage", "2026-12-21T01:00:00Z", "2026-12-21T02:00:00Z", "60", "our reading", "", "", "major outage", "no", "no", "no", "https://opensi.health/incidents/4"},
+		{"Echo", `'=HYPERLINK("https://bad.example")`, "2026-12-23T01:00:00Z", "", "12910", "our reading", "'@home; API", "above minor", "major outage", "no", "no", "no", "https://status.echo.example"},
 	}
 
 	if fmt.Sprint(lines) != fmt.Sprint(want) {
@@ -559,7 +559,7 @@ func TestALongRunningEventIsNoIncidentOfTheMonth(t *testing.T) {
 	}
 
 	for _, it := range rep.List {
-		if it.ID == 7 && !it.Before {
+		if it.ID == 7 && (it.counted() || it.Before) {
 			t.Error("the event is listed as an incident of the month")
 		}
 	}
@@ -596,7 +596,7 @@ func TestTheReportsListAndTotalsGoByOneStart(t *testing.T) {
 				t.Errorf("%s: the start is not said to be the provider's: %+v", month, it)
 			}
 
-			if !it.Before {
+			if it.counted() {
 				counted++
 			}
 		}
@@ -604,5 +604,97 @@ func TestTheReportsListAndTotalsGoByOneStart(t *testing.T) {
 		if rep.Incidents != want || counted != want {
 			t.Errorf("%s: %d in the totals, %d in the list, want %d", month, rep.Incidents, counted, want)
 		}
+	}
+}
+
+// A service whose page monitors none of its parts has no row that says it had
+// no incident, also while the page is out of reach. With an incident the
+// provider posted, it has a row that says what it lacks.
+func TestAServiceWeCannotJudgeIsNotSaidToHaveHadNone(t *testing.T) {
+	blind := func(incs ...*incident.Incident) *engine.Snapshot {
+		s := decemberOf(incs...)
+		v := s.Services[1]
+		v.Status, v.Official, v.Unmonitored, v.LastUnmonitored = status.NoData, status.NoData, true, true
+
+		return s
+	}
+
+	inReach, outOfReach := blind(), blind()
+	outOfReach.Services[1].Unmonitored = false
+
+	for what, s := range map[string]*engine.Snapshot{"read now": inReach, "out of reach": outOfReach} {
+		rep := Build(s, "2026-12", newYear)
+		if len(rep.Rows) != 4 || !strings.Contains(rep.Lede(), "none of the 4 services we watch") {
+			t.Errorf("%s: %d rows, %q", what, len(rep.Rows), rep.Lede())
+		}
+	}
+
+	rep := Build(blind(posted(1, 2, "Errors", probe.ImpactHigher, status.Partial, dec(20, 1, 0), dec(20, 2, 0))), "2026-12", newYear)
+	if row := reportRowOf(t, rep, "beta"); len(rep.Rows) != 5 || row.Incidents != 1 || row.UnjudgedNote() == "" {
+		t.Errorf("%d rows, beta %+v", len(rep.Rows), row)
+	}
+
+	if row := reportRowOf(t, rep, "alpha"); row.UnjudgedNote() != "" {
+		t.Errorf("alpha says %q", row.UnjudgedNote())
+	}
+}
+
+// While the month runs, the number of services is the home page's, and one
+// that has no status at this moment is counted beside it.
+func TestTheNumberOfServicesIsTheHomePages(t *testing.T) {
+	s := decemberOf()
+	s.Services[1].Status = status.NoData
+	// Pages leave out what has no data and no recent incident.
+	s.Services[2].Status, s.Services[2].Recent = status.NoData, []*incident.Incident{posted(1, 3, "Errors", probe.ImpactHigher, status.Partial, dec(20, 1, 0), dec(20, 2, 0))}
+	s.Incidents = s.Services[2].Recent
+
+	now := dec(25, 12, 0)
+
+	rep := Build(s, "2026-12", now)
+	if want := "3 services watched, 2 more without a status right now"; len(boardOf(s, now, nil)) != 3 || rep.WatchedLine() != want {
+		t.Errorf("the board has %d, the report says %q, want %q", len(boardOf(s, now, nil)), rep.WatchedLine(), want)
+	}
+
+	if got := rep.Lede(); !strings.Contains(got, "1 of the 5 services in this report") {
+		t.Errorf("the lede is %q", got)
+	}
+
+	// Of a month that is over, what has a status at this moment says nothing.
+	if got := Build(s, "2026-12", newYear).WatchedLine(); got != "5 services watched" {
+		t.Errorf("a finished month says %q", got)
+	}
+}
+
+// The file says why an incident's minutes are not the time between its two
+// times, and marks an event that began in the month as no older one.
+func TestTheReportsFileMarksEachKindOfIncident(t *testing.T) {
+	again := posted(1, 1, "Again", probe.ImpactHigher, status.Partial, dec(19, 1, 0), dec(19, 9, 0))
+	again.Detail.Periods = []incident.Period{{From: dec(19, 1, 0), To: dec(19, 2, 0)}}
+	again.Detail.ReopenedAt = dec(19, 8, 0)
+
+	event := posted(2, 2, "Event", probe.ImpactHigher, status.Partial, dec(20, 1, 0), time.Time{})
+	event.Detail.LongRunning = true
+
+	s := decemberOf(again, posted(3, 3, "Moment", probe.ImpactHigher, status.Partial, dec(21, 1, 0), dec(21, 1, 0)))
+	s.LongRunning = []*incident.Incident{event}
+
+	body, err := Build(s, "2026-12", newYear).CSV("")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lines, err := csv.NewReader(strings.NewReader(string(body))).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string]string{}
+	for _, l := range lines[1:] {
+		got[l[1]] = l[4] + " " + strings.Join(l[9:12], " ")
+	}
+
+	want := map[string]string{"Again": "120 no no yes", "Event": "17230 no yes no", "Moment": "0 no no no"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("minutes, already open, long-running, reopened: %v, want %v", got, want)
 	}
 }

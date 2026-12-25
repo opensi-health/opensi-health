@@ -11,7 +11,8 @@ import (
 func TestPrivacyNamesHostAndMailAndLegalPagesAreDated(t *testing.T) {
 	w, _ := site(t)
 
-	plain := squeeze(do(t, w.static_("privacy"), in{}).body)
+	// With no account and no plan there is nobody to name.
+	plain := squeeze(with(t, w, capsNone, w.static_("privacy"), nil))
 	if strings.Contains(plain, "Who else handles it") {
 		t.Errorf("/privacy names processors that are not set")
 	}
@@ -29,6 +30,11 @@ func TestPrivacyNamesHostAndMailAndLegalPagesAreDated(t *testing.T) {
 		if !strings.Contains(privacy, want) {
 			t.Errorf("/privacy does not say %q", want)
 		}
+	}
+
+	// Plans that are sold without the merchant of record are paid through one of two.
+	if body := squeeze(with(t, w, capsPaid, w.static_("privacy"), nil)); !strings.Contains(body, "Payments: Stripe or Razorpay") {
+		t.Error("/privacy leaves the payment provider out of who else handles it")
 	}
 
 	// Everybody else the page names as receiving something is in that list too.

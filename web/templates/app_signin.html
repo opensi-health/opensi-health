@@ -12,7 +12,7 @@
 {{else}}
 {{with .Alerts}}<div class="stack sm"><h1>{{.Heading}}</h1>
 {{if .Setup}}<p>An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services.</p>
-<p>Sign in to get alerts by email, once a day. Slack, Discord, Google Chat and webhooks need no account: <a href="{{.Setup}}">set them up here</a>.</p></div>
+<p>{{if not $.NoMail}}Sign in to get alerts by email, once a day. {{end}}Slack, Discord, Google Chat and webhooks need no account: <a href="{{.Setup}}">set them up here</a>.</p></div>
 {{else}}<p>An alert tells you when a service has trouble and when it recovers. It is free for up to {{.Free}} services: on Slack, Discord, Google Chat or a webhook as it happens, and by email once a day.</p>
 <p>Sign in to turn alerts on.</p></div>{{end}}
 {{else}}<h1>Sign in</h1>{{end}}
