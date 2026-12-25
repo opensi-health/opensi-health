@@ -2,6 +2,7 @@ package myservices
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -32,19 +33,36 @@ const (
 	sendPatience  = 5 * time.Minute
 	// lastWords is how long a stop waits for the alerts on their way.
 	lastWords = 15 * time.Second
-	// EndsWait is longer than an end may wait to be told (notify.JoinWithin).
-	EndsWait = 15 * time.Minute
+	// EndsWait is how long an end that was taken is stored as owed where
+	// nothing says that it has gone (EndTold): as long as it may be tried.
+	EndsWait = 24 * time.Hour
 	// staleAfter is when an alert that cannot be sent is given up.
 	staleAfter = 24 * time.Hour
 )
+
+// Untold is the error of Options.Alert when only some of the alerts were not
+// taken: those come again, and the others do not.
+type Untold struct {
+	Alerts []Alert
+	Err    error
+}
+
+func (u *Untold) Error() string { return u.Err.Error() }
+
+// Unwrap returns the cause.
+func (u *Untold) Unwrap() error { return u.Err }
 
 // telling is what one team was told lately and is still to be told.
 type telling struct {
 	sent []time.Time
 	held []Alert
 	from time.Time // when the first of held came
-	out  [][]Alert // on their way, in order
-	busy bool      // somebody is sending them
+	// again are the alerts that were not taken. They wait apart, so that they
+	// delay nothing that is new, since failed.
+	again  []Alert
+	failed time.Time
+	out    [][]Alert // on their way, in order
+	busy   bool      // somebody is sending them
 }
 
 // pass sends alerts, or holds them for the team's next message.
@@ -107,7 +125,13 @@ func (r *Runner) tell(ctx context.Context, all bool) {
 			r.dispatch(ctx, team, t)
 		}
 
-		if len(t.held) == 0 && len(t.sent) == 0 && !t.busy {
+		if len(t.again) > 0 && (all || now.Sub(t.failed) >= togetherAfter) {
+			t.out = append(t.out, t.again)
+			t.again = nil
+			r.dispatch(ctx, team, t)
+		}
+
+		if len(t.held) == 0 && len(t.again) == 0 && len(t.sent) == 0 && !t.busy {
 			delete(r.told, team)
 		}
 	}
@@ -173,23 +197,38 @@ func (r *Runner) send(ctx context.Context, team uint64, t *telling, alerts []Ale
 
 	r.mu.Lock()
 
-	if err != nil {
-		// Asked again with the next ones that are held.
-		if alerts = slices.DeleteFunc(alerts, func(a Alert) bool { return now.Sub(a.At) >= staleAfter }); len(alerts) > 0 {
-			// Before what came after them, on its way or held: a failure told
-			// after its end would be the last word.
-			t.held = slices.Concat(append([][]Alert{alerts}, append(t.out, t.held)...)...)
-			t.out, t.from = nil, now
+	var again, taken []Alert
+
+	var some *Untold
+
+	switch {
+	case errors.As(err, &some):
+		for _, a := range alerts {
+			if slices.Contains(some.Alerts, a) {
+				again = append(again, a)
+			} else {
+				taken = append(taken, a)
+			}
 		}
-
-		r.mu.Unlock()
-
-		return
+	case err != nil:
+		again = alerts
+	default:
+		taken = alerts
 	}
 
 	urgent := false
-	for _, a := range alerts {
+	for _, a := range taken {
 		urgent = r.gone(a, now) || urgent
+	}
+
+	// Asked again in a while. One that has been overtaken by then is dropped
+	// as it leaves (pending).
+	if again = slices.DeleteFunc(again, func(a Alert) bool { return now.Sub(a.At) >= staleAfter }); len(again) > 0 {
+		if len(t.again) == 0 {
+			t.failed = now
+		}
+
+		t.again = append(t.again, again...)
 	}
 
 	r.mu.Unlock()
@@ -230,12 +269,13 @@ func (r *Runner) EndTold(ctx context.Context, id uint64, since time.Time) {
 }
 
 // pending says whether an alert is still to be sent: not when the service was
-// removed, paused or edited since.
+// removed, paused or edited since, and only the newest about a service. So a
+// failure is never told after its end, nor an end after the next failure.
 func (r *Runner) pending(a Alert) bool {
 	e := r.entries[a.ServiceID]
 
 	switch {
-	case e == nil:
+	case e == nil || e.raised != (raised{a.Event, a.Since}):
 		return false
 	case a.Event == Failing:
 		return e.untold.Equal(a.Since)

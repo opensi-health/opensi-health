@@ -45,6 +45,7 @@ type accounts struct {
 	// endTold is My services' note that an end has gone by email; nil while
 	// there are none.
 	endTold func(ctx context.Context, serviceID uint64, since time.Time)
+	watched func(teamID, serviceID uint64) bool
 	// owners is "Is this your service?".
 	owners *account.Owners
 	// audit is the audit log; nil when it is switched off.
@@ -271,7 +272,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	opts.Silence = st.SilenceGuest
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
 	if app.Config.Get(envSitesPrivate) == "on" {
-		opts.Uses, opts.Told = a.uses, a.endTold
+		opts.Uses, opts.Told, opts.Watched = a.uses, a.endTold, a.watched
 	}
 
 	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)

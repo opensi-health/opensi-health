@@ -163,7 +163,7 @@ type Options struct {
 	// Alert tells one team of a change, or of several that came together. It
 	// holds up no check and may take its time; it is called for many teams at
 	// once, and for one team's alerts in their order. An error says that they
-	// were not taken: they come again.
+	// were not taken: they come again, or only those that an *Untold names.
 	Alert func(ctx context.Context, a []Alert) error
 	// Own are our own hosts, which no team may add.
 	Own []string
@@ -200,6 +200,7 @@ type entry struct {
 	owed    time.Time // the start of one whose end is still to be told
 	owedTo  time.Time // it was taken, and is stored as owed until then
 	mailed  time.Time // the start of one whose end has gone by email
+	raised  raised    // the newest alert about it
 	stray   bool      // the database has an open outage that its state knows nothing of
 	saveAt  time.Time
 	round   uint64 // the read that saw it last
@@ -209,6 +210,23 @@ type entry struct {
 func (e *entry) idle() bool { return e.gone || e.off || e.refused }
 
 func (e *entry) key() string { return strconv.FormatUint(e.s.ID, 10) }
+
+// raised names an alert about a service.
+type raised struct {
+	event Event
+	since time.Time
+}
+
+// Watches says whether the runner knows a service as the team's: one that was
+// removed is not.
+func (r *Runner) Watches(teamID, id uint64) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	e := r.entries[id]
+
+	return e != nil && e.s.TeamID == teamID
+}
 
 // Runner runs the checks.
 type Runner struct {
@@ -621,6 +639,8 @@ func (r *Runner) effects(e *entry, c change, count int, now time.Time) *Alert {
 	default:
 		return nil
 	}
+
+	e.raised = raised{alert.Event, alert.Since}
 
 	return alert
 }

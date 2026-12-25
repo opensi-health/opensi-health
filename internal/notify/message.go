@@ -29,6 +29,8 @@ type Message struct {
 	Payload []byte // webhook JSON body
 	// Link is the page the alert points to; the daily digest lists it.
 	Link string
+	// Key, when set, names the email to the mail service (account.Message).
+	Key string
 }
 
 // discordMax is the length of a Discord message's content.

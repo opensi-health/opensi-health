@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -216,11 +217,13 @@ func (d *Dispatcher) again(ctx context.Context, a myservices.Alert) bool {
 		return same
 	}
 
-	end := x.alert
+	end, first := x.alert, x.first
 	e.mu.Unlock()
 
-	// Another process may have sent it.
+	// Another process may have sent it. And only where the email said that
+	// the service does not answer is there nothing new to say.
 	status := d.endStatus(ctx, end)
+	heard := d.heard(ctx, end, first)
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -231,7 +234,7 @@ func (d *Dispatcher) again(ctx context.Context, a myservices.Alert) bool {
 
 	x.timer.Stop()
 
-	if status != "" && status != store.DeliveryFailed {
+	if status != "" && status != store.DeliveryFailed || !heard {
 		delete(e.by, a.ServiceID)
 
 		return false
@@ -277,6 +280,37 @@ func (d *Dispatcher) endStatus(ctx context.Context, a myservices.Alert) string {
 	}
 
 	return found
+}
+
+// heard reports whether every email channel of the service has the alert that
+// the failure which began at first is one, or keeps it for the daily email.
+func (d *Dispatcher) heard(ctx context.Context, a myservices.Alert, first time.Time) bool {
+	channels, err := d.repo.EnabledChannels(ctx, a.TeamID)
+	if err != nil {
+		return true // nothing can be sent either
+	}
+
+	picks, err := d.repo.ServicePicks(ctx, a.ServiceID)
+	if err != nil {
+		d.o.Logger.Errorf("notify: channels picked for service %d: %v", a.ServiceID, err)
+	}
+
+	a.Since = first
+
+	for _, c := range channels {
+		if c.Kind != account.ChannelEmail || len(picks) > 0 && !slices.Contains(picks, c.ID) {
+			continue
+		}
+
+		switch status, err := d.repo.DeliveryStatus(ctx, serviceKey(c.ID, a, ServiceFailing)); {
+		case err != nil:
+			d.o.Logger.Errorf("notify: reading a delivery of service %d: %v", a.ServiceID, err)
+		case status != store.DeliverySent && status != store.DeliveryDigest && status != store.DeliveryDigested:
+			return false
+		}
+	}
+
+	return true
 }
 
 // over has the email about an end sent once it is clear that it is one.
@@ -331,7 +365,14 @@ func (d *Dispatcher) tellEnd(ctx context.Context, id uint64, x *ending) {
 
 	defer e.busy.Done()
 
-	mailed, _ := d.sendService(ctx, a, first, times, onlyEmail) // logged there
+	// Removed while its end waited: there is nobody to tell it about.
+	if d.o.Watched != nil && !d.o.Watched(a.TeamID, id) {
+		e.forget(id)
+
+		return
+	}
+
+	mailed, _, _ := d.sendService(ctx, a, first, times, onlyEmail) // logged there
 
 	e.mu.Lock()
 

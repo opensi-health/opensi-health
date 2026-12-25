@@ -150,6 +150,9 @@ type Options struct {
 	// Told, when set, hears that the email about the end of a failure of a
 	// team's own service has gone, or that there is none to send.
 	Told func(ctx context.Context, serviceID uint64, since time.Time)
+	// Watched, when set, says whether a team still has a service. No end is
+	// mailed for one that was removed while it waited.
+	Watched func(teamID, serviceID uint64) bool
 }
 
 // emailBudget counts the day's emails, and how many of them were weekly
@@ -612,10 +615,10 @@ type endpoint struct {
 func (d *Dispatcher) send(ctx context.Context, c store.AlertChannel, msg Message) error {
 	if c.Kind == account.ChannelEmail {
 		// The log keeps the mail service's own words; the page says it in ours.
-		if err := d.mail.Send(ctx, account.Message{To: c.Target, Subject: msg.Subject, Text: msg.Text, HTML: msg.HTML}); err != nil {
+		if err := d.mail.Send(ctx, account.Message{To: c.Target, Subject: msg.Subject, Text: msg.Text, HTML: msg.HTML, Key: msg.Key}); err != nil {
 			d.o.Logger.Errorf("notify: mail to channel %d: %v", c.ID, err)
 
-			return mailError{later: mailLater(err)}
+			return newMailError(err)
 		}
 
 		return nil

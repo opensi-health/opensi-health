@@ -14,10 +14,10 @@ import (
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
-// An alert about a team's own service that no channel got is raised again by
-// the runner. Then a delivery that failed, or that a process left pending, is
-// claimed again. A channel that got it is never sent it again, and one that
-// cannot be reached is given up after a few tries.
+// An alert about a team's own service that a channel did not get is raised
+// again by the runner. Then a delivery that failed, or that a process left
+// pending, is claimed again. A channel that got it is never sent it again, and
+// one that cannot be reached is given up after a few tries.
 
 const (
 	// staleClaim is how long a delivery stays pending before it is taken to
@@ -30,8 +30,8 @@ const (
 	mostTries  = 8
 )
 
-// errUntold says that no channel got an alert, and another try may.
-var errUntold = errors.New("notify: no channel got the alert yet")
+// errUntold says that a channel did not get an alert, and another try may.
+var errUntold = errors.New("notify: a channel did not get the alert yet")
 
 // fate is what became of an alert on one channel.
 type fate uint8
@@ -42,16 +42,6 @@ const (
 	owed             // not yet, and worth another try
 	lost             // it failed, and is not tried again
 )
-
-// outcome is what became of an alert on all its channels.
-type outcome struct{ reached, waiting bool }
-
-func (o *outcome) add(f fate) {
-	o.reached = o.reached || f == had
-	o.waiting = o.waiting || f == owed
-}
-
-func (o outcome) untold() bool { return o.waiting && !o.reached }
 
 func serviceKey(channelID uint64, a myservices.Alert, event string) string {
 	return DedupeKey(0, channelID, a.ServiceID, event, fmt.Sprint(a.Since.UTC().UnixMilli()))
@@ -122,24 +112,65 @@ func (d *Dispatcher) ended(rec context.Context, j job, id uint64, event, key str
 // later reports whether a failed send is worth another try at another time:
 // the receiver surely does not have the message, and may take it then.
 func later(err error) bool {
-	var m mailError
-	if errors.As(err, &m) {
+	var (
+		m mailError
+		d doubtful
+	)
+
+	switch {
+	case errors.As(err, &d):
+		return false
+	case errors.As(err, &m):
 		return m.later
 	}
 
 	return notTaken(err)
 }
 
+// unanswered reports whether a failed send may have reached its receiver: the
+// request got no answer.
+func unanswered(err error) bool {
+	var m mailError
+	if errors.As(err, &m) {
+		return m.unanswered
+	}
+
+	return !notTaken(err) && retryable(err)
+}
+
+// doubtful is a failure after a try that got no answer: whatever the last one
+// says, the message may be there.
+type doubtful struct{ error }
+
+func (d doubtful) Unwrap() error { return d.error }
+
+// attemptOwn is attempt for an alert about a team's own service.
+func (d *Dispatcher) attemptOwn(ctx context.Context, c store.AlertChannel, msg Message) error {
+	doubt := false
+
+	err := d.twice(ctx, func() error {
+		err := d.send(ctx, c, msg)
+		doubt = doubt || err != nil && unanswered(err)
+
+		return err
+	})
+	if err != nil && doubt {
+		return doubtful{err}
+	}
+
+	return err
+}
+
 // mailError is a send the mail service did not take, in the words the
 // delivery log keeps.
-type mailError struct{ later bool }
+type mailError struct{ later, unanswered bool }
 
 func (mailError) Error() string { return "our mail service did not take the message" }
 
-// mailLater is later for the mail service's own error. An answer other than
-// "too many" or "our fault" refuses the message for good, and a request that
-// got no answer may have been taken.
-func mailLater(err error) bool {
+// newMailError reads the mail service's own error. An answer other than "too
+// many" or "our fault" refuses the message for good, and a request that got no
+// answer may have been taken.
+func newMailError(err error) mailError {
 	var (
 		refused *account.Refused
 		network net.Error
@@ -147,13 +178,15 @@ func mailLater(err error) bool {
 
 	switch {
 	case errors.As(err, &refused):
-		return refused.Status == 429 || refused.Status >= 500
+		return mailError{later: refused.Status == 429 || refused.Status >= 500}
 	case unsent(err):
-		return true
+		return mailError{later: true}
+	case errors.As(err, &network) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		return mailError{unanswered: true}
 	}
 
-	return !errors.As(err, &network) && !errors.Is(err, context.DeadlineExceeded) &&
-		!errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF)
+	return mailError{later: true}
 }
 
 // tries is what this process knows of deliveries that did not go, by their

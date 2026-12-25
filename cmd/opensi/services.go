@@ -66,7 +66,7 @@ func newPrivate(app *gofr.App, s settings, d *account.Deps, st *store.Store, acc
 		},
 	})
 	p.manager = myservices.NewManager(p.runner)
-	acct.endTold = p.runner.EndTold
+	acct.endTold, acct.watched = p.runner.EndTold, p.runner.Watches
 	d.My, d.Public = p.manager, app.Config.Get(envSitesPublic) == "on"
 
 	return p
