@@ -56,12 +56,12 @@
     paint();
   }
 
-  /* The services list: filter as you type, and problems only. The list is
+  /* The services list: filter as you type. The list is
      replaced every 30 seconds, so its rows are looked up each time, and the
      groups shown in full stay so. */
-  var q = document.getElementById('tools-q'), bad = document.getElementById('bad');
+  var q = document.getElementById('tools-q');
   var none = document.getElementById('none'), count = document.getElementById('count');
-  if (q && bad && none && count) {
+  if (q && none && count) {
     var said = count.textContent;
     /* "mid journey" and "fireflies ai" are found too: spaces and marks do
        not count, as in the search on the server. */
@@ -70,19 +70,19 @@
     var filter = function () {
       /* A search the server has answered is not a filter: the page says what
          it found, above the whole list. */
-      var w = q.value === q.defaultValue ? '' : q.value.trim().toLowerCase(), on = !!w || bad.checked, n = 0, all = 0;
+      var w = q.value === q.defaultValue ? '' : q.value.trim().toLowerCase(), on = !!w, n = 0, all = 0;
       q.closest('.dir').classList.toggle('hit', on);
       each('.group', function (g) {
         var k = 0;
         Array.prototype.forEach.call(g.querySelectorAll('.view > li'), function (r) {
-          var hit = (!w || names(r.getAttribute('data-n'), w)) && (!bad.checked || r.hasAttribute('data-bad'));
+          var hit = !w || names(r.getAttribute('data-n'), w);
           r.hidden = !hit; all++;
           if (hit) { k++; n++; }
         });
         var c = g.querySelector('[data-count]');
         g.hidden = !k;
         if (c) {
-          if (!c.dataset.all) c.dataset.all = c.textContent;
+          if (!('all' in c.dataset)) c.dataset.all = c.textContent;
           c.textContent = on ? k + ' shown' : c.dataset.all;
         }
       });
@@ -99,15 +99,14 @@
     };
     each('[data-js]', function (e) { e.hidden = false; });
     q.addEventListener('input', filter);
-    bad.addEventListener('change', filter);
-    none.querySelector('button').addEventListener('click', function () { q.value = ''; bad.checked = false; filter(); q.focus(); });
+    none.querySelector('button').addEventListener('click', function () { q.value = ''; filter(); q.focus(); });
     var open = [];
     document.addEventListener('htmx:beforeSwap', function () { open = []; each('.all input:checked', function (i) { open.push(i.id); }); });
     document.addEventListener('htmx:afterSwap', function () {
       open.forEach(function (id) { var i = document.getElementById(id); if (i) i.checked = true; });
       filter();
     });
-    if (q.value !== q.defaultValue || bad.checked) filter();
+    if (q.value !== q.defaultValue) filter();
   }
 
   /* A link to something inside a folded box opens the box. */

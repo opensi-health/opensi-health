@@ -6,6 +6,7 @@ import (
 	stdhtml "html"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -251,9 +252,9 @@ func TestI51TheAlertsPageSaysWhereAlertsGo(t *testing.T) {
 		"alerts, no channel": {Pro, nil, 1, "You have no channel, so no alert is sent. Add one under Channels."},
 		"Free, email":        {Free, []store.AlertChannel{email}, 1, "We email you one digest a day about problems with the services you pick."},
 		"Pro, email":         {Pro, []store.AlertChannel{email}, 1, "We email you when a service you pick has a problem and when it recovers."},
-		"Free, both":         {Free, []store.AlertChannel{email, slack}, 1, "When a service you pick has a problem or recovers, we alert Slack as it happens and email you one digest a day."},
-		"Pro, three":         {Pro, []store.AlertChannel{email, slack, chat}, 1, "When a service you pick has a problem or recovers, we alert email, Slack and Google Chat as it happens."},
-		"Free, no email":     {Free, []store.AlertChannel{slack}, 1, "When a service you pick has a problem or recovers, we alert Slack as it happens."},
+		"Free, both":         {Free, []store.AlertChannel{email, slack}, 1, "When a service you pick has a problem or recovers, we send an alert to Slack as it happens, and email you one digest a day."},
+		"Pro, three":         {Pro, []store.AlertChannel{email, slack, chat}, 1, "When a service you pick has a problem or recovers, we send an alert to your email, Slack and Google Chat as it happens."},
+		"Free, no email":     {Free, []store.AlertChannel{slack}, 1, "When a service you pick has a problem or recovers, we send an alert to Slack as it happens."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newListRig(t, 3, c.plan)
@@ -354,11 +355,11 @@ func TestI53ABulkActionCannotTouchAnotherTeamsAlert(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := location(t, out); got != "/app/alerts?msg=alerts_removed&n=1" {
+	if got := location(t, out); !strings.HasPrefix(got, "/app/alerts?msg=alerts_removed&n=1&undo=") {
 		t.Errorf("sent to %s", got)
 	}
 
-	if !slices.Contains(r.alerts.rules, theirs) || len(r.alerts.rules) != 2 {
+	if !slices.ContainsFunc(r.alerts.rules, func(x store.AlertRule) bool { return reflect.DeepEqual(x, theirs) }) || len(r.alerts.rules) != 2 {
 		t.Errorf("rules left: %+v", r.alerts.rules)
 	}
 
@@ -433,7 +434,7 @@ func TestI54RemovingMoreThanOneAsksFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := location(t, out); got != "/app/alerts?page=2&q=service&msg=alerts_removed&n=1" || len(r.alerts.rules) != 29 {
+	if got := location(t, out); !strings.HasPrefix(got, "/app/alerts?page=2&q=service&msg=alerts_removed&n=1&undo=") || len(r.alerts.rules) != 29 {
 		t.Errorf("sent to %s with %d rules left", got, len(r.alerts.rules))
 	}
 
@@ -534,7 +535,7 @@ func TestI55ABulkActionWritesARowPerAlert(t *testing.T) {
 		t.Fatalf("batches %v", r.audit.batches)
 	}
 
-	if got := describe(r.audit.all()[0]); got != `Changed “Alert from” of the alert "Service 002, status" to Major outage.` {
+	if got := describe(r.audit.all()[0]); got != `Changed “Alert me from” of the alert "Service 002, status" to Major outage.` {
 		t.Errorf("worded %q", got)
 	}
 

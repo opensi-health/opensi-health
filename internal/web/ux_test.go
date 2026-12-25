@@ -227,7 +227,7 @@ func TestStatusPagesLinkToWhatAStatusMeans(t *testing.T) {
 	page, _, _ := call(t, w.status, map[string]string{"slug": "openai"}, "")
 
 	live := page[strings.Index(page, `<div id="live"`):]
-	live = live[:strings.Index(live, `<nav aria-label="On this page"`)]
+	live = live[:strings.Index(live, `<section id="uptime"`)]
 
 	if !strings.Contains(live, `<a href="/methodology#statuses"`) || !strings.Contains(live, "What “") {
 		t.Errorf("the status page does not link its status to /methodology#statuses beside it")
@@ -258,7 +258,7 @@ func TestPrivacyDoesNotPointAtAnAddressThatIsNotThere(t *testing.T) {
 		t.Error("/privacy sends the reader to an address on the about page, and the about page has none")
 	}
 
-	for _, want := range []string{"Deleting your data", "Remove", "dashboard", "no button that deletes the account"} {
+	for _, want := range []string{"Deleting your data", "Remove", "dashboard", "Delete account", "What stays"} {
 		if !strings.Contains(privacy, want) {
 			t.Errorf("/privacy does not say %q under Deleting your data", want)
 		}

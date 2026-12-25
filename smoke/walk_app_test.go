@@ -531,8 +531,15 @@ func (p *walkA) ask(state, sel string) {
 func (p *walkA) sidebar() {
 	p.t.Helper()
 
-	if p.is(`document.querySelector(".menu-open").getBoundingClientRect().width > 0`) {
-		p.click(p.v.String()+" open menu", `a.menu-open`)
+	// The menu's button is in the top bar on a tablet, and is "More" in the
+	// bottom bar on a phone.
+	open := `a.menu-open`
+	if p.is(`document.querySelector('.bbar a[href="#menu"]').getBoundingClientRect().width > 0`) {
+		open = `.bbar a[href="#menu"]`
+	}
+
+	if p.is(`document.querySelector(` + q(open) + `).getBoundingClientRect().width > 0`) {
+		p.click(p.v.String()+" open menu", open)
 		p.until("the menu opens", `getComputedStyle(document.querySelector(".side")).visibility === "visible" && document.querySelector(".side").getBoundingClientRect().left >= 0`)
 		p.look("menu open")
 	}

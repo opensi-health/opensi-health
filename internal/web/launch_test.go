@@ -1191,7 +1191,7 @@ func TestStatusPageHasOneAlertsControl(t *testing.T) {
 	soon := with(t, w, capsNone, w.status, path)
 	main := soon[strings.Index(soon, "<main"):strings.Index(soon, "</main>")]
 
-	if !strings.Contains(main, `<a href="#waitlist-alerts-openai" class="btn">Tell me when alerts start</a>`) {
+	if !strings.Contains(main, `<a href="#waitlist-alerts-openai" class="btn big">Tell me when alerts start</a>`) {
 		t.Errorf("the button beside the heading does not lead to the form")
 	}
 
@@ -1212,7 +1212,7 @@ func TestStatusPageHasOneAlertsControl(t *testing.T) {
 	}
 
 	live := with(t, w, capsMail, w.status, path)
-	mustHave(t, "live", live, `<a href="/alerts?service=openai" class="btn">Alert me about OpenAI</a>`)
+	mustHave(t, "live", live, `<a href="/alerts?service=openai" class="btn big">Alert me about OpenAI</a>`)
 
 	w.Caps = testCaps
 }

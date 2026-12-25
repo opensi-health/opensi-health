@@ -67,6 +67,11 @@ type Session struct {
 	// carried out somewhere else.
 	LostSeat string
 	LostPlan Plan
+	// TimeZone is the zone the visitor reads times in, "" for UTC, and
+	// AlertEmail the address they confirmed for alerts, "" for Email. Use
+	// When, Day and AlertAddress rather than these.
+	TimeZone   string
+	AlertEmail string
 
 	id string // SHA-256 of the cookie value
 }
@@ -136,7 +141,7 @@ type Auth struct {
 	dayLimit, pairLimit, networkDay, codeFrom *httpx.Limiter
 	// takeMail spends one of the site's emails of the day on a sign-in; nil
 	// knows no limit.
-	takeMail func(ctx context.Context) bool
+	takeMail TakeMail
 
 	googleID     string
 	googleSecret string
@@ -205,8 +210,9 @@ const (
 
 // Sign-in emails in a day. An address gets mailsADay: whoever it belongs to
 // may not have asked. One network can ask for mailsAPair of them, so that the
-// rest stay for its owner elsewhere, and for mailsANetwork in all, so that the
-// site's emails of a day are shared.
+// rest stay for its owner elsewhere. For mailsANetwork in all it can ask, with
+// alert links and the weekly email's confirm mail, so that the site's emails of
+// a day are shared.
 const (
 	mailsADay     = 20
 	mailsAPair    = 6
@@ -218,10 +224,50 @@ var ErrManyMails = httpx.TooMany("Too many sign-in emails were asked for today. 
 
 // ErrMailFull is a sign-in email that the day has no room for: the rest of
 // the day's emails are for alerts.
-var ErrMailFull = httpx.TooMany("We can’t send more sign-in emails today. Please try again after 00:00 UTC.")
+var ErrMailFull = httpx.TooMany("We can’t send more emails today. Please try again after 00:00 UTC.")
 
 // SetTakeMail sets what counts the site's emails of a day.
-func (a *Auth) SetTakeMail(f func(ctx context.Context) bool) { a.takeMail = f }
+func (a *Auth) SetTakeMail(f TakeMail) { a.takeMail = f }
+
+// TakeMail spends one of the site's emails of the day, and reports false when
+// there is none left. giveBack returns it when the send failed.
+type TakeMail func(ctx context.Context) (giveBack func(), ok bool)
+
+// take spends one email; a nil TakeMail knows no limit.
+func take(ctx context.Context, f TakeMail) (giveBack func(), ok bool) {
+	if f == nil {
+		return func() {}, true
+	}
+
+	return f(ctx)
+}
+
+// counted is one day counter and whom it counts.
+type counted struct {
+	limit *httpx.Limiter
+	key   string
+}
+
+// countAll counts one email on each counter, in order. When one refuses, what
+// those before it counted is taken back, as refund does for all of them when
+// the email is not sent after all.
+func countAll(counters ...counted) (refund func(), ok bool) {
+	back := func(n int) {
+		for _, c := range counters[:n] {
+			c.limit.Refund(c.key)
+		}
+	}
+
+	for i, c := range counters {
+		if !c.limit.Allow(c.key) {
+			back(i)
+
+			return nil, false
+		}
+	}
+
+	return func() { back(len(counters)) }, true
+}
 
 // ErrBadCode is a code that signs nobody in.
 var ErrBadCode = httpx.BadRequest("That code is not right, or it has expired. Check it, or ask for another email.")
@@ -265,15 +311,27 @@ func (a *Auth) RequestSignIn(ctx context.Context, rawEmail, ip, next string) (ha
 		return "", ErrTooMany
 	}
 
-	// In this order: what one of them refuses is not counted by the next.
 	site := httpx.Site(ip)
-	if !a.pairLimit.Allow(site+" "+email) || !a.networkDay.Allow(site) || !a.dayLimit.Allow(email) {
+
+	refund, ok := countAll(counted{a.pairLimit, site + " " + email}, counted{a.networkDay, site}, counted{a.dayLimit, email})
+	if !ok {
 		return "", ErrManyMails
 	}
 
-	if a.takeMail != nil && !a.takeMail(ctx) {
+	giveBack, ok := take(ctx, a.takeMail)
+	if !ok {
+		refund()
+
 		return "", ErrMailFull
 	}
+
+	// An email that does not go out is not counted.
+	defer func() {
+		if err != nil {
+			giveBack()
+			refund()
+		}
+	}()
 
 	token, half, code := httpx.Token(32), httpx.Token(32), newCode()
 	now := a.now()
@@ -545,7 +603,7 @@ func (a *Auth) Lookup(ctx context.Context, cookie string) (*Session, error) {
 	return &Session{
 		UserID: r.UserID, TeamID: r.TeamID, Email: r.Email, Name: r.Name, TeamName: r.TeamName,
 		Plan: ParsePlan(r.Plan), Role: r.Role, CSRF: r.CSRF, ExpiresAt: r.ExpiresAt, Seat: r.Seat,
-		LostSeat: lost, LostPlan: lostPlan, id: id,
+		LostSeat: lost, LostPlan: lostPlan, TimeZone: r.TimeZone, AlertEmail: r.AlertEmail, id: id,
 	}, nil
 }
 
@@ -698,7 +756,8 @@ func (a *Auth) SignOut(ctx context.Context, s *Session) error {
 	return a.repo.DeleteSession(ctx, s.id)
 }
 
-// Sweep drops expired sessions and magic links. Call it from a daily cron.
+// Sweep drops expired sessions, magic links and links that were to confirm an
+// alert address. Call it from a daily cron.
 func (a *Auth) Sweep(ctx context.Context) error { return a.repo.SweepAuth(ctx, a.now()) }
 
 // ---- Google ----

@@ -67,6 +67,7 @@ type BillingRepo interface {
 	InsertBillingEvent(ctx context.Context, provider, eventID string, now time.Time) (bool, error)
 	DeleteBillingEvent(ctx context.Context, provider, eventID string) error
 	UpsertSubscription(ctx context.Context, sub store.Subscription) error
+	UpdateSubscriptionIf(ctx context.Context, was store.Subscription, status string, cancelAtEnd bool, now time.Time) (bool, error)
 	SubscriptionByTeam(ctx context.Context, teamID uint64) (store.Subscription, bool, error)
 	SubscriptionByExternal(ctx context.Context, provider, externalID string) (store.Subscription, bool, error)
 	SetTeamPlan(ctx context.Context, teamID uint64, plan string) error
@@ -83,6 +84,13 @@ type Billing struct {
 	http    *http.Client
 	// audit is set by NewHandlers; nil records nothing.
 	audit *Audit
+	// operators emails the people on ADMIN_EMAILS; nil emails nobody. orphans
+	// lets one such email a day go about one subscription or payment.
+	operators func(ctx context.Context, subject, text string)
+	orphans   *httpx.Limiter
+	// asked limits how often Dodo is asked about one team's plan, and unread
+	// holds the next question back after one that failed.
+	asked, unread *httpx.Limiter
 
 	// prices maps provider -> plan -> the provider's price or plan ID, and
 	// plans is the reverse. They are lookups, not entitlement checks.
@@ -111,7 +119,14 @@ func NewBilling(repo BillingRepo, cfg BillingConfig, baseURL string, now func() 
 		},
 		yearly: map[string]map[Plan]string{Dodo: {Pro: cfg.DodoProductProYearly}},
 		plans:  map[string]map[string]Plan{Stripe: {}, Razorpay: {}, Dodo: {}},
+
+		orphans: httpx.NewLimiter(1, mailWindow), asked: httpx.NewLimiter(1, time.Hour),
+		unread: httpx.NewLimiter(1, unreadWait),
 	}
+
+	b.orphans.SetClock(now)
+	b.asked.SetClock(now)
+	b.unread.SetClock(now)
 
 	for _, prices := range []map[string]map[Plan]string{b.prices, b.yearly} {
 		for provider, byPlan := range prices {
@@ -251,6 +266,8 @@ func (b *Billing) open(ctx context.Context, s *Session, provider string, plan Pl
 		return "", err
 	} else if ok && paying(sub.Status) {
 		return "", httpx.BadRequest("This team already has an active subscription. Contact support to change it.")
+	} else if ok && sub.Status == "paused" && b.OnHold(sub) {
+		return "", httpx.BadRequest("This team's subscription is paused. Resume it under Manage subscription instead of buying a second one.")
 	} else if ok && b.OnHold(sub) {
 		return "", httpx.BadRequest("This team's subscription is on hold, because the last payment failed. Update the payment method under Manage subscription instead of buying a second one.")
 	}
@@ -453,6 +470,8 @@ type change struct {
 	plan       Plan // the plan that was bought
 	status     string
 	periodEnd  time.Time
+	// cancelAtEnd: the buyer cancelled and the period runs out.
+	cancelAtEnd bool
 }
 
 // paying reports whether a subscription status keeps the paid plan. A late
@@ -466,11 +485,12 @@ func paying(status string) bool {
 	return false
 }
 
-// OnHold reports whether a subscription waits for a payment that the owner can
-// still make under Manage subscription. The provider may charge it again, so a
-// second one beside it could bill twice.
+// OnHold reports whether a subscription waits for its owner, who can pay or
+// resume it under Manage subscription: Dodo goes on trying to charge one on
+// hold, and a paused one is taken up again there. A second one beside it could
+// bill twice.
 func (b *Billing) OnHold(sub store.Subscription) bool {
-	return sub.Status == "halted" && b.ManagesSubscription(sub)
+	return b.ManagesSubscription(sub) && (sub.Status == "halted" || sub.Status == "paused")
 }
 
 // ended reports whether a status means the subscription is over.
@@ -481,6 +501,69 @@ func ended(status string) bool {
 	}
 
 	return false
+}
+
+// subscriptionView is a team's subscription as the pages show it.
+type subscriptionView struct {
+	Status   string // in words
+	Pill     string // pill-* class
+	Provider string
+	// Renews is the day it is paid through, or "never" when that is not what
+	// there is to say; Note says what is, where there is more.
+	Renews string
+	Note   string
+	// Owes: the last payment failed, so what helps is another way to pay.
+	Owes bool
+}
+
+// viewSubscription words a subscription. A status is shown in our words,
+// whoever sent it, and a day is called paid for only while it is.
+func viewSubscription(s *Session, sub store.Subscription) subscriptionView {
+	v := subscriptionView{Provider: providerName(sub.Provider), Renews: "never", Status: "Not paid yet", Pill: "pill-nodata"}
+	plan := Name(ParsePlan(sub.Plan))
+	pay := providerName(Dodo)
+
+	if sub.Provider != Dodo {
+		pay = "the payment provider"
+	}
+
+	switch {
+	// First: a payment that is owed is still tried after a cancellation.
+	case sub.Status == "past_due" || sub.Status == "pending":
+		v.Status, v.Pill = "Payment failed", "pill-degraded"
+		v.Owes = true
+		v.Note = "The last payment failed. " + plan + " stays on for now, and " + pay + " tries again."
+	case paying(sub.Status) && sub.CancelAtPeriodEnd:
+		v.Status = "Cancelled"
+		until := "the end of the time you paid for"
+
+		if !sub.CurrentPeriodEnd.IsZero() {
+			until = s.Day(sub.CurrentPeriodEnd)
+		}
+
+		v.Note = "Cancelled. " + plan + " stays until " + until + ", and you are not charged again."
+	case paying(sub.Status):
+		v.Status, v.Pill, v.Renews = "Active", "pill-ok", s.Day(sub.CurrentPeriodEnd)
+	case sub.Status == "halted" || sub.Status == "unpaid":
+		v.Status, v.Pill = "On hold", "pill-major"
+		v.Owes = true
+		v.Note = "The last payment failed, so the paid plan has stopped."
+
+		if sub.Provider == Dodo {
+			v.Note += " Pay with a working payment method under Manage subscription to get " + plan + " back."
+		}
+	case sub.Status == "paused":
+		v.Status = "Paused"
+		v.Note = "The subscription is paused."
+
+		if sub.Provider == Dodo {
+			v.Note += " Resume it under Manage subscription to get " + plan + " back."
+		}
+	case ended(sub.Status):
+		v.Status = "Ended"
+	}
+
+	return v
 }
 
 // HandleStripe verifies and applies one Stripe webhook.
@@ -582,11 +665,21 @@ func (b *Billing) apply(ctx context.Context, c change) error {
 
 			return nil
 		}
+
+		// Nor does an event of a checkout that is still unconfirmed, arriving
+		// after the subscription it began has been billed.
+		if ok && same && c.status == "incomplete" && billed(cur.Status) {
+			b.log.Infof("billing: %s subscription %s is %s; team %d's is %s, left as it is",
+				c.provider, c.externalID, c.status, c.teamID, cur.Status)
+
+			return nil
+		}
 	}
 
 	if err := b.repo.UpsertSubscription(ctx, store.Subscription{
 		TeamID: c.teamID, Provider: c.provider, ExternalID: c.externalID, CustomerID: c.customerID,
-		Plan: string(c.plan), Status: c.status, CurrentPeriodEnd: c.periodEnd, UpdatedAt: b.now(),
+		Plan: string(c.plan), Status: c.status, CurrentPeriodEnd: c.periodEnd,
+		CancelAtPeriodEnd: c.cancelAtEnd, UpdatedAt: b.now(),
 	}); err != nil {
 		return err
 	}
@@ -601,6 +694,12 @@ func (b *Billing) apply(ctx context.Context, c change) error {
 	// In between (created, incomplete, authenticated): nothing is paid yet
 	// and nothing has ended, so the team's plan stays as it is.
 	return nil
+}
+
+// billed reports whether a stored subscription has been billed and has not
+// ended: active, on hold, paused or with a payment owed.
+func billed(status string) bool {
+	return status == "active" || status == "halted" || status == "paused" || status == "past_due"
 }
 
 // setPlan stores the plan a subscription entitles the team to. The audit log
@@ -679,6 +778,21 @@ func (b *Billing) team(ctx context.Context, provider, hint, externalID string) (
 	return teamID, known, ok, err
 }
 
+// orphan records a payment for a team that is not there, which someone has to
+// look at: the account may have been deleted while the payment was on its
+// way. ref is the provider's ID of the subscription or the payment.
+func (b *Billing) orphan(ctx context.Context, provider, ref string) {
+	b.log.Errorf("billing: %s %s names no known team; nothing changed", provider, ref)
+
+	if b.operators == nil || !b.orphans.Allow(provider+" "+ref) {
+		return
+	}
+
+	b.operators(ctx, "A payment for a team that does not exist", "A "+providerName(provider)+" event about "+ref+
+		" names a team that does not exist, so nothing changed here.\n\nCheck it in the payment provider's dashboard: "+
+		"someone may be paying for a plan that no team has. Cancel or refund it there if so.\n")
+}
+
 type stripeSubscription struct {
 	ID               string            `json:"id"`
 	Customer         json.RawMessage   `json:"customer"`
@@ -724,6 +838,10 @@ func (b *Billing) stripeChange(ctx context.Context, kind string, object json.Raw
 
 		teamID, known, ok, err := b.team(ctx, Stripe, hint, c.externalID)
 		if err != nil || !ok {
+			if err == nil && s.PaymentStatus == "paid" {
+				b.orphan(ctx, Stripe, c.externalID)
+			}
+
 			return c, false, err
 		}
 
@@ -742,6 +860,10 @@ func (b *Billing) stripeChange(ctx context.Context, kind string, object json.Raw
 
 		teamID, known, ok, err := b.team(ctx, Stripe, s.Metadata["team_id"], s.ID)
 		if err != nil || !ok {
+			if err == nil && kind != "customer.subscription.deleted" && paying(s.Status) {
+				b.orphan(ctx, Stripe, s.ID)
+			}
+
 			return c, false, err
 		}
 
@@ -823,6 +945,10 @@ func (b *Billing) razorpayChange(ctx context.Context, payload []byte) (change, b
 
 	teamID, known, ok, err := b.team(ctx, Razorpay, hint, e.ID)
 	if err != nil || !ok {
+		if err == nil && paying(e.Status) {
+			b.orphan(ctx, Razorpay, e.ID)
+		}
+
 		return c, false, err
 	}
 

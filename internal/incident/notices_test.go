@@ -358,3 +358,54 @@ func TestI106ThePagesOwnStretchesAreCounted(t *testing.T) {
 		}
 	}
 }
+
+// A restart keeps the worst level of an open incident and not its last one:
+// an easier first reading is noted and alerts nobody. What comes after it is
+// news again, and so is a worse level at once.
+func TestTheFirstReadingAfterARestartIsNoNewsWhenItIsEasier(t *testing.T) {
+	const degraded, partial, major = status.Degraded, status.Partial, status.Major
+
+	listed := func(s status.Status) Observation {
+		return read(s, note("a", "Errors", map[status.Status]string{
+			degraded: probe.OfficialDegraded, partial: probe.OfficialPartial, major: probe.OfficialMajor}[s], at(0)))
+	}
+	measured := func(s status.Status) Observation {
+		return Observation{ServiceID: 7, Service: "acme", Name: "Acme", Status: s, HasSuccess: true, Success: 0.5, Fresh: true}
+	}
+	named := Incident{ID: 1, ServiceID: 7, Service: "acme", ServiceName: "Acme", StartedAt: at(0), Severity: partial, Current: partial,
+		Detail: Detail{Source: SourceOfficial, VendorID: "a", OfficialTitle: "Errors", VendorStarted: at(0), Impact: probe.ImpactHigher}}
+	ours := Incident{ID: 1, ServiceID: 7, Service: "acme", ServiceName: "Acme", StartedAt: at(0), Severity: partial, Current: partial}
+
+	for name, c := range map[string]struct {
+		stored Incident
+		read   func(status.Status) Observation
+	}{"on the page": {named, listed}, "measured": {ours, measured}} {
+		m := NewManager()
+		m.Restore([]Incident{c.stored})
+
+		for i, s := range []struct {
+			level status.Status
+			want  string
+		}{{degraded, "noted"}, {degraded, ""}, {partial, "updated"}, {degraded, "updated"}, {major, "updated"}} {
+			evs := m.Observe(c.read(s.level), at(10+i))
+			if s.want == "" && loud(evs) == 0 {
+				continue
+			}
+
+			if kinds(evs) != s.want {
+				t.Errorf("%s, reading %d (%v): events = %q, want %q", name, i, s.level, kinds(evs), s.want)
+			}
+		}
+
+		if inc, _ := m.Open(7); inc.Current != major {
+			t.Errorf("%s: shown as %v", name, inc.Current)
+		}
+
+		m = NewManager()
+		m.Restore([]Incident{c.stored})
+
+		if evs := m.Observe(c.read(major), at(10)); kinds(evs) != "updated" {
+			t.Errorf("%s: a worse first reading gave %q", name, kinds(evs))
+		}
+	}
+}

@@ -45,6 +45,8 @@ type Deps struct {
 	// Mine lists the services a team added for itself. Nil: there are none
 	// on this instance.
 	Mine func(ctx context.Context, acc Access) (any, error)
+	// Site finds a submitted website. Nil: there is no such endpoint.
+	Site func(host string) (SiteJSON, bool)
 }
 
 // API holds the handlers.
@@ -73,6 +75,11 @@ func (a *API) Register(app *gofr.App) {
 	app.GET("/api/v1/incidents", a.incidents)
 	app.GET("/api/v1/drift/{monitor_id}", a.drift)
 	app.POST("/api/v1/report/{slug}", a.report)
+
+	if a.Site != nil {
+		app.GET("/api/v1/sites/{host}", a.site)
+	}
+
 	app.GET("/api/v1/openapi.json", a.openapi)
 	a.RegisterMine(app)
 }
@@ -325,7 +332,7 @@ func (a *API) incidentJSON(inc *incident.Incident) IncidentJSON {
 	}
 
 	if !inc.Open() {
-		out.ResolvedAt = ptr(inc.ResolvedAt)
+		out.ResolvedAt = ptr(inc.Ended())
 	}
 
 	if !inc.OfficialStartedAt.IsZero() {
@@ -540,6 +547,8 @@ func (a *API) incidents(ctx *gofr.Context) (any, error) {
 	if err != nil {
 		return nil, a.failed(ctx, "incidents", err)
 	}
+
+	a.Engine.Rewindow(rows)
 
 	out := make([]IncidentJSON, 0, len(rows))
 	for i := range rows {

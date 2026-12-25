@@ -62,7 +62,7 @@ func (p *prober) Probe(ctx context.Context, m *catalog.Monitor) probe.Result {
 		return r
 	}
 
-	state, err := parse(m.Format, body, component, p.d.Now())
+	state, err := parse(m.Format, body, component, p.d.Now(), whose{names: m.Calls, noAPI: m.NoAPI})
 	if sc := scopeOf(m); err == nil && sc.set() {
 		if m.Format == "statuspage" || m.Format == "incidentio" {
 			state, err = parseSummaryIn(body, component, sc)
@@ -123,14 +123,14 @@ func splitComponent(target string) (string, string) {
 	return u.String(), component
 }
 
-func parse(format string, body []byte, component string, now time.Time) (probe.OfficialState, error) {
+func parse(format string, body []byte, component string, now time.Time, who ...whose) (probe.OfficialState, error) {
 	switch format {
 	case "statuspage", "incidentio":
 		return parseSummary(body, component)
 	case "instatus":
 		return parseInstatus(body)
 	case "rss":
-		return parseFeed(body, component, now)
+		return parseFeed(body, component, now, who...)
 	case "gworkspace":
 		return parseWorkspaceAt(body, component, now)
 	case "gcloud":

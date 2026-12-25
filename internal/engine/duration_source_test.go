@@ -15,6 +15,11 @@ import (
 func TestI36TheProvidersImpactWindowReachesTheIncident(t *testing.T) {
 	f := newFixture(t)
 	m := f.monitor("app", catalog.ModeOfficial, "")
+	// A reading with no problem first: a window is not an incident's own when
+	// it was already open as we started watching.
+	f.eng.Ingest(probe.Result{MonitorID: m.ID, At: f.now, Class: probe.OK, Official: &probe.OfficialState{State: probe.OfficialOperational}})
+	f.minute()
+
 	posted := f.now
 
 	for range 3 {

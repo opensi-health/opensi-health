@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -25,9 +26,27 @@ const (
 	// not held to it: they go as long as the ceiling has room.
 	FreeOwnEmails = 30
 	// OwnEmailsADay is the ceiling: the most emails a day about own services,
-	// for all teams of all plans together.
-	OwnEmailsADay = 40
+	// for all teams of all plans together. It is lower where the day's cap
+	// is, so that otherEmails of it stay for the other alerts, and never below
+	// ownEmailsLeast.
+	OwnEmailsADay  = 40
+	otherEmails    = 30
+	ownEmailsLeast = 10
 )
+
+// ownCeiling is today's ceiling.
+func (d *Dispatcher) ownCeiling(ctx context.Context) int {
+	if d.o.EmailCap < 0 {
+		return OwnEmailsADay
+	}
+
+	d.budget.mu.Lock()
+	defer d.budget.mu.Unlock()
+
+	d.today(ctx)
+
+	return min(OwnEmailsADay, max(d.dayCap()-otherEmails, ownEmailsLeast))
+}
 
 // firstOutage is how many emails an outage and its end take.
 const firstOutage = 2
@@ -74,10 +93,10 @@ func (d *Dispatcher) ownToday(ctx context.Context, teamID uint64) {
 
 func ownEvents() []string { return []string{ServiceFailing, ServiceRecovered, ServicePaused} }
 
-func (d *Dispatcher) ownRoom(teamID uint64, plan account.Plan) bool {
+func (d *Dispatcher) ownRoom(ctx context.Context, teamID uint64, plan account.Plan) bool {
 	n := d.own.team[teamID]
 
-	return n < account.LimitsFor(plan).OwnEmails && d.own.all < OwnEmailsADay &&
+	return n < account.LimitsFor(plan).OwnEmails && d.own.all < d.ownCeiling(ctx) &&
 		(account.InstantEmail(plan) || n < firstOutage || d.own.free < FreeOwnEmails)
 }
 
@@ -90,7 +109,7 @@ func (d *Dispatcher) takeOwn(ctx context.Context, teamID uint64, plan account.Pl
 
 	d.ownToday(ctx, teamID)
 
-	if !d.ownRoom(teamID, plan) {
+	if !d.ownRoom(ctx, teamID, plan) {
 		return d.own.team[teamID], nil, false
 	}
 
@@ -133,7 +152,7 @@ func (d *Dispatcher) OwnMail(ctx context.Context, teamID uint64, plan account.Pl
 	d.ownToday(ctx, teamID)
 
 	return account.OwnMail{
-		Used: d.own.team[teamID], Limit: account.LimitsFor(plan).OwnEmails, Out: !d.ownRoom(teamID, plan) || d.emailsOut(ctx, useOf(plan)),
+		Used: d.own.team[teamID], Limit: account.LimitsFor(plan).OwnEmails, Out: !d.ownRoom(ctx, teamID, plan) || d.emailsOut(ctx, useOf(plan)),
 	}
 }
 
@@ -153,7 +172,9 @@ type endings struct {
 	mu      sync.Mutex
 	by      map[uint64]*ending
 	sending map[uint64]*ending // on their way, to be kept if they do not go
-	busy    sync.WaitGroup
+	// flying is closed when the email on its way has gone or failed.
+	flying map[uint64]chan struct{}
+	busy   sync.WaitGroup
 }
 
 const (
@@ -172,13 +193,50 @@ func (d *Dispatcher) joinWait() time.Duration {
 	return d.o.JoinWithin
 }
 
+// land waits until no email about an end of the service is on its way, so
+// that what is newer does not arrive before it.
+func (e *endings) land(ctx context.Context, id uint64) error {
+	e.mu.Lock()
+	done := e.flying[id]
+	e.mu.Unlock()
+
+	if done == nil {
+		return nil
+	}
+
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // again reports whether a failure continues an outage whose end was not told
 // by email yet. Then there is nothing new to say there: the last email said
 // that the service does not answer.
-func (d *Dispatcher) again(ctx context.Context, a myservices.Alert) bool {
+func (d *Dispatcher) again(ctx context.Context, a myservices.Alert) (bool, error) {
+	for {
+		if err := d.ends.land(ctx, a.ServiceID); err != nil {
+			return false, err
+		}
+
+		if same, raced := d.againOnce(ctx, a); !raced {
+			return same, nil
+		}
+	}
+}
+
+func (d *Dispatcher) againOnce(ctx context.Context, a myservices.Alert) (same, raced bool) {
 	e := &d.ends
 
 	e.mu.Lock()
+
+	if e.flying[a.ServiceID] != nil {
+		e.mu.Unlock()
+
+		return false, true
+	}
 
 	x := e.by[a.ServiceID]
 
@@ -195,34 +253,36 @@ func (d *Dispatcher) again(ctx context.Context, a myservices.Alert) bool {
 
 		e.mu.Unlock()
 
-		return same
+		return same, false
 	}
 
-	end := x.alert
+	end, first := x.alert, x.first
 	e.mu.Unlock()
 
-	// Another process may have sent it.
+	// Another process may have sent it. And only where the email said that
+	// the service does not answer is there nothing new to say.
 	status := d.endStatus(ctx, end)
+	heard := d.heard(ctx, end, first)
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
 	if e.by[a.ServiceID] != x || x.open {
-		return false
+		return false, true
 	}
 
 	x.timer.Stop()
 
-	if status != "" && status != store.DeliveryFailed {
+	if status != "" && status != store.DeliveryFailed || !heard {
 		delete(e.by, a.ServiceID)
 
-		return false
+		return false, false
 	}
 
 	x.times++
 	x.open, x.reopened = true, a.Since
 
-	return true
+	return true, false
 }
 
 // endStatus is what the delivery log says of the email about this end: ""
@@ -250,7 +310,7 @@ func (d *Dispatcher) endStatus(ctx context.Context, a myservices.Alert) string {
 		}
 
 		switch status {
-		case "":
+		case "", store.DeliveryLeft: // says nothing of whether it was sent
 		case store.DeliveryFailed:
 			found = status
 		default:
@@ -261,6 +321,45 @@ func (d *Dispatcher) endStatus(ctx context.Context, a myservices.Alert) string {
 	return found
 }
 
+// heard reports whether email has the alert that the failure which began at
+// first is one, or keeps it for the daily email: some channel of the service
+// does, and no other is still to get it. One whose person left, or where the
+// delivery failed for good, is not counted.
+func (d *Dispatcher) heard(ctx context.Context, a myservices.Alert, first time.Time) bool {
+	channels, err := d.repo.EnabledChannels(ctx, a.TeamID)
+	if err != nil {
+		return true // nothing can be sent either
+	}
+
+	picks, err := d.repo.ServicePicks(ctx, a.ServiceID)
+	if err != nil {
+		d.o.Logger.Errorf("notify: channels picked for service %d: %v", a.ServiceID, err)
+	}
+
+	a.Since = first
+	counted, has := 0, false
+
+	for _, c := range channels {
+		if c.Kind != account.ChannelEmail || c.Left || len(picks) > 0 && !slices.Contains(picks, c.ID) {
+			continue
+		}
+
+		counted++
+		key := serviceKey(c.ID, a, ServiceFailing)
+
+		switch status, err := d.repo.DeliveryStatus(ctx, key); {
+		case err != nil:
+			d.o.Logger.Errorf("notify: reading a delivery of service %d: %v", a.ServiceID, err)
+		case status == store.DeliverySent || status == store.DeliveryDigest || status == store.DeliveryDigested:
+			has = true
+		case status != store.DeliveryLeft && !d.tries.gaveUp(key):
+			return false
+		}
+	}
+
+	return has || counted == 0
+}
+
 // over has the email about an end sent once it is clear that it is one.
 func (d *Dispatcher) over(a myservices.Alert, wait time.Duration) {
 	e := &d.ends
@@ -269,7 +368,7 @@ func (d *Dispatcher) over(a myservices.Alert, wait time.Duration) {
 	defer e.mu.Unlock()
 
 	if e.by == nil {
-		e.by, e.sending = map[uint64]*ending{}, map[uint64]*ending{}
+		e.by, e.sending, e.flying = map[uint64]*ending{}, map[uint64]*ending{}, map[uint64]chan struct{}{}
 	}
 
 	// Told of the same end again, it keeps its time.
@@ -308,12 +407,34 @@ func (d *Dispatcher) tellEnd(ctx context.Context, id uint64, x *ending) {
 	// what the runner knows after a restart, and speaks of them all.
 	a, first, times := x.alert, x.first, x.times
 
+	done := make(chan struct{})
+	e.flying[id] = done
+
 	e.busy.Add(1)
 	e.mu.Unlock()
 
 	defer e.busy.Done()
 
-	mailed, _ := d.sendService(ctx, a, first, times, onlyEmail) // logged there
+	// Whoever waits goes on once the outcome is noted below.
+	defer func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+
+		if e.flying[id] == done {
+			delete(e.flying, id)
+		}
+
+		close(done)
+	}()
+
+	// Removed while its end waited: there is nobody to tell it about.
+	if d.o.Watched != nil && !d.o.Watched(a.TeamID, id) {
+		e.forget(id)
+
+		return
+	}
+
+	mailed, _, _ := d.sendService(ctx, a, first, times, onlyEmail) // logged there
 
 	e.mu.Lock()
 

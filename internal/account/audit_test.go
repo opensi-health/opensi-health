@@ -52,7 +52,7 @@ func newAuditRig(t *testing.T, retentionDays int) *auditRig {
 	r.a = NewAudit(r.audit, retentionDays, r.clk.now, r.log)
 
 	// What NewHandlers does with Deps.Audit.
-	r.h.d.Audit, r.h.Auth.audit, r.h.Billing.audit = r.a, r.a, r.a
+	r.h.d.Audit, r.h.Auth.audit, r.h.Billing.audit, r.h.Profiles.audit = r.a, r.a, r.a, r.a
 	r.h.d.Alerts = scopedAlerts{fakeAlerts: r.alerts}
 	r.h.d.Renderer = errorPage{newRenderer(t)}
 
@@ -271,6 +271,32 @@ func lifecycle(t *testing.T, r *auditRig) (want []wantRow, secrets []string) {
 
 	want = append(want, wantRow{ada.TeamID, ada.UserID, ActAlertDelete, "alert", id(ruleID), "ok", Detail{Name: "OpenAI, status"}})
 
+	// ---- taken back, and edited: one row for each thing that changed ----
+	if _, err := r.post(r.h.UndoRemoval, adaCookie, "/app/alerts/undo", url.Values{"undo": {id(r.alerts.next)}}, ""); err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+
+	edit := url.Values{"min_severity": {"partial-outage"}, "to": {"some"}, "channel": {id(mailChan)}}
+	for range 2 { // the second changes nothing, so it leaves no row
+		if _, err := r.post(r.h.AlertEdit, adaCookie, "/app/alerts/"+id(ruleID), edit, id(ruleID)); err != nil {
+			t.Fatalf("edit: %v", err)
+		}
+	}
+
+	want = append(want,
+		wantRow{ada.TeamID, ada.UserID, ActAlertRestore, "alert", id(ruleID), "ok", Detail{Name: "OpenAI, status"}},
+		wantRow{ada.TeamID, ada.UserID, ActAlertSeverity, "alert", id(ruleID), "ok", Detail{Name: "OpenAI, status", To: "Partial outage"}},
+		wantRow{ada.TeamID, ada.UserID, ActAlertChannels, "alert", id(ruleID), "ok", Detail{Name: "OpenAI, status", To: "Email"}})
+
+	// ---- a sent alert, again ----
+	r.h.SetAlertRetry(func(context.Context, uint64, uint64) (bool, error) { return false, nil })
+
+	if _, err := r.post(r.h.AlertRetry, adaCookie, "/app/history/77/retry", nil, "77"); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+
+	want = append(want, wantRow{ada.TeamID, ada.UserID, ActAlertRetry, "delivery", "77", "ok", Detail{}})
+
 	// ---- webhook channel: a URL that is a credential, and two secrets ----
 	const (
 		hookURL    = "https://hooks.example.com/services/T000/B000/hook-path-credential-wxyz"
@@ -289,11 +315,21 @@ func lifecycle(t *testing.T, r *auditRig) (want []wantRow, secrets []string) {
 
 	want = append(want, wantRow{ada.TeamID, ada.UserID, ActChannelAdd, "channel", id(hookChan.ID), "ok", Detail{Name: "webhook hooks.example.com ••••wxyz"}})
 
+	if _, err := r.post(r.h.ChannelEdit, adaCookie, "/app/channels/"+id(hookChan.ID), url.Values{"name": {"Payments"}}, id(hookChan.ID)); err != nil {
+		t.Fatalf("rename channel: %v", err)
+	}
+
 	if _, err := r.post(r.h.ChannelDelete, adaCookie, "/app/channels/"+id(hookChan.ID)+"/delete", nil, id(hookChan.ID)); err != nil {
 		t.Fatalf("delete channel: %v", err)
 	}
 
-	want = append(want, wantRow{ada.TeamID, ada.UserID, ActChannelDelete, "channel", id(hookChan.ID), "ok", Detail{Name: "webhook hooks.example.com ••••wxyz"}})
+	if _, err := r.post(r.h.UndoRemoval, adaCookie, "/app/channels/undo", url.Values{"undo": {id(r.alerts.next)}}, ""); err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+
+	for _, action := range []string{ActChannelRename, ActChannelDelete, ActChannelRestore} {
+		want = append(want, wantRow{ada.TeamID, ada.UserID, action, "channel", id(hookChan.ID), "ok", Detail{Name: "webhook hooks.example.com ••••wxyz"}})
+	}
 
 	// ---- invitation: the address is kept masked ----
 	// bob has an account and a team of his own before he is invited, so the
@@ -448,6 +484,29 @@ func lifecycle(t *testing.T, r *auditRig) (want []wantRow, secrets []string) {
 
 	want = append(want, wantRow{ada.TeamID, ada.UserID, ActRemoveMember, "user", id(bob.UserID), "ok", Detail{Name: "b***@example.com"}})
 
+	// ---- ada's alert email goes to another address of hers ----
+	if out, err := r.post(r.h.AlertEmailAsk, adaCookie, "/app/settings/alert-email", url.Values{"email": {"ada@example.org"}}, ""); err != nil ||
+		location(t, out) != "/app/settings?msg=link_sent" {
+		t.Fatalf("alert address: %v, %v", out, err)
+	}
+
+	alertToken := r.alertToken()
+	keep(alertToken, "ada@example.org")
+
+	if _, err := r.h.Profiles.ConfirmAlertEmail(r.ctx, alertToken); err != nil {
+		t.Fatal(err)
+	}
+
+	want = append(want, wantRow{ada.TeamID, ada.UserID, ActAlertEmail, "user", id(ada.UserID), "ok", Detail{Name: "a***@example.org"}})
+
+	// ---- eve deletes her account: the row names nobody ----
+	eveCookie, _ := r.signIn("eve@example.com")
+	if out, err := r.post(r.h.AccountDelete, eveCookie, "/app/settings/delete", url.Values{"email": {"eve@example.com"}}, ""); err != nil {
+		t.Fatalf("delete: %v, %v", out, err)
+	}
+
+	want = append(want, wantRow{0, 0, ActAccountDeleted, "", "", "ok", Detail{}})
+
 	// ---- sign-out ----
 	if out, err := r.post(r.h.Signout, adaCookie, "/signout", nil, ""); err != nil || location(t, out) != "/" {
 		t.Fatalf("sign-out: %v, %v", out, err)
@@ -488,7 +547,8 @@ func TestAuditLifecycle(t *testing.T) {
 	// wired in main (a config reload, a hidden cause) and those of the page
 	// for owners, which TestGivingUpAClaimAsksFirstAndDeletesIt and
 	// TestI161ACorrectionIsAnsweredByAPerson cover.
-	elsewhere := []string{ActConfigReload, ActCauseHidden, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered}
+	elsewhere := []string{ActConfigReload, ActCauseHidden, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActSitesKept, ActSitesRemoved,
+		ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered}
 
 	seen := map[string]bool{}
 	for _, row := range got {
@@ -758,7 +818,7 @@ func TestActivityOwnerAndMember(t *testing.T) {
 
 	for _, want := range []string{
 		`Created the API key "ada's key".`, `Created the API key "bob's key".`, "The plan changed.", "OpenSI Health",
-		"Tried to revoke an API key. It was refused.", "Tried to add a private probe. It failed on our side.",
+		"Tried to revoke an API key. It was refused.", "Tried to add a check. It failed on our side.",
 		"b***@example.com", `<td data-l="Who">You</td>`, "What was done in this team, and what was refused.",
 		"Times are UTC.", "Rows are kept for 365 days.", "Done", "Refused", "Failed", "UTC",
 	} {
@@ -768,7 +828,7 @@ func TestActivityOwnerAndMember(t *testing.T) {
 	}
 
 	// Newest first.
-	if strings.Index(owner, "private probe") > strings.Index(owner, "ada's key") {
+	if strings.Index(owner, "add a check") > strings.Index(owner, "ada's key") {
 		t.Error("the owner's rows are not newest first")
 	}
 
@@ -784,7 +844,7 @@ func TestActivityOwnerAndMember(t *testing.T) {
 		t.Fatalf("a member sees %d rows, want their own 2:\n%s", bodyRows(member), member)
 	}
 
-	for _, not := range []string{"ada's key", "The plan changed", "OpenSI Health", "private probe", "a***@example.com"} {
+	for _, not := range []string{"ada's key", "The plan changed", "OpenSI Health", "add a check", "a***@example.com"} {
 		if strings.Contains(member, not) {
 			t.Errorf("a member's section shows %q:\n%s", not, member)
 		}
@@ -1535,10 +1595,16 @@ func TestAuditWording(t *testing.T) {
 		"Tried to create an API key. It failed on our side.":                                    row(ActKeyCreate, OutcomeError, Detail{}),
 		`Revoked the API key "CI pipeline".`:                                                    row(ActKeyRevoke, OutcomeOK, Detail{Name: "CI pipeline"}),
 		"Tried to revoke an API key. Refused: nothing with that ID belongs to this team.":       row(ActKeyRevoke, OutcomeRefused, Detail{Reason: ReasonNotFound}),
-		`Added the private probe "Our gateway".`:                                                row(ActProbeAdd, OutcomeOK, Detail{Name: "Our gateway"}),
-		`Removed the private probe "Our gateway".`:                                              row(ActProbeDelete, OutcomeOK, Detail{Name: "Our gateway"}),
+		`Added the check "Our gateway".`:                                                        row(ActProbeAdd, OutcomeOK, Detail{Name: "Our gateway"}),
+		`Removed the check "Our gateway".`:                                                      row(ActProbeDelete, OutcomeOK, Detail{Name: "Our gateway"}),
 		`Added the alert "OpenAI, status".`:                                                     row(ActAlertAdd, OutcomeOK, Detail{Name: "OpenAI, status"}),
 		`Removed the alert "OpenAI, status".`:                                                   row(ActAlertDelete, OutcomeOK, Detail{Name: "OpenAI, status"}),
+		`Put back the alert "OpenAI, status".`:                                                  row(ActAlertRestore, OutcomeOK, Detail{Name: "OpenAI, status"}),
+		`Changed where the alert "OpenAI, status" goes, to: Slack, Payments.`:                   row(ActAlertChannels, OutcomeOK, Detail{Name: "OpenAI, status", To: "Slack, Payments"}),
+		`Renamed the channel "email a***@example.com".`:                                         row(ActChannelRename, OutcomeOK, Detail{Name: "email a***@example.com"}),
+		`Put back the channel "email a***@example.com".`:                                        row(ActChannelRestore, OutcomeOK, Detail{Name: "email a***@example.com"}),
+		"Sent an alert again.":                                                                  row(ActAlertRetry, OutcomeOK, Detail{}),
+		"Tried to send an alert again. It was refused.":                                         row(ActAlertRetry, OutcomeRefused, Detail{Reason: "a-reason-from-a-later-version"}),
 		`Added the channel "email a***@example.com".`:                                           row(ActChannelAdd, OutcomeOK, Detail{Name: "email a***@example.com"}),
 		`Removed the channel "webhook hooks.example.com ••••wxyz".`:                             row(ActChannelDelete, OutcomeOK, Detail{Name: "webhook hooks.example.com ••••wxyz"}),
 		"Invited b***@example.com to the team.":                                                 row(ActInvite, OutcomeOK, Detail{Name: "b***@example.com"}),
@@ -1553,8 +1619,12 @@ func TestAuditWording(t *testing.T) {
 		"Closed 3 reports from visitors.":                                                       row(ActIssuesClosed, OutcomeOK, Detail{Name: "3 reports"}),
 		"Opened 1 report from visitors again.":                                                  row(ActIssuesOpened, OutcomeOK, Detail{Name: "1 report"}),
 		"Removed 2 reports from visitors for good.":                                             row(ActIssuesRemoved, OutcomeOK, Detail{Name: "2 reports"}),
+		"Kept 1 website on the list.":                                                           row(ActSitesKept, OutcomeOK, Detail{Name: "1 website"}),
+		"Removed 2 websites from the list.":                                                     row(ActSitesRemoved, OutcomeOK, Detail{Name: "2 websites"}),
 		"Sent a form that was not accepted. Refused: the form had expired.":                     row(ActCSRFRefused, OutcomeRefused, Detail{Reason: ReasonCSRF}),
 		"Tried to add an alert. It was refused.":                                                row(ActAlertAdd, OutcomeRefused, Detail{Reason: "a-reason-from-a-later-version"}),
+		"Changed the address their alert email goes to, to a***@example.org.":                   row(ActAlertEmail, OutcomeOK, Detail{Name: "a***@example.org"}),
+		"An account was deleted.":                                                               row(ActAccountDeleted, OutcomeOK, Detail{}),
 		"Something this version cannot describe (later.action).":                                row("later.action", OutcomeOK, Detail{}),
 	} {
 		if got := describe(r); got != want {

@@ -10,5 +10,8 @@
 <button class="btn big full" type="submit">Sign in</button>
 </form>
 <p class="small">Both expire in 15 minutes. Nothing after a minute or two? Check the spam folder.</p>
-<a class="btn2 big full" href="/signin{{with .Next}}?next={{.}}{{end}}">Send another email</a>
+<form method="post" action="/signin">
+<input type="hidden" name="email" value="{{.Email}}">{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+<button class="btn2 big full" type="submit" name="again" value="1">Send another email</button>
+</form>
 {{end}}

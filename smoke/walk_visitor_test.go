@@ -82,8 +82,10 @@ func walkVPages(t *testing.T) []walkVPage {
 	// A sign-in link that does not work (expired and used ones get the same
 	// page), and the confirm page opened with no link behind it, say so.
 	add(400, "/auth/magic?token=walk", "/auth/magic/confirm")
+	// So does the link that moves the alert email.
+	add(400, "/alert-email?token=walk", "/alert-email/confirm")
 	add(404, "/walk-no-such-page", "/status/walk-no-such", "/incidents/999999999", "/waitlist?feature=walk",
-		"/newsletter/confirm?token=walk", "/newsletter/unsubscribe?token=walk", "/owner/stop?token=walk",
+		"/newsletter/confirm?token=walk", "/newsletter/unsubscribe?token=walk", "/owner/stop?token=walk", "/alert-email/stop?token=walk",
 		// A link that manages nothing, and Slack's approval without its keys.
 		"/alerts/manage?token=walk", "/connect/slack", "/connect/slack/callback")
 
@@ -124,7 +126,7 @@ func walkVRoutes(t *testing.T) (routes []string, families map[string]bool) {
 	// paths are read from below. sec.Path is the signed-in app's sections.
 	known := map[string]bool{
 		"h.Path": true, "k.Path": true, `k.Path+"/{slug}"`: true, "f.Pattern": true, `"/"+s`: true, "path": true,
-		"magicPath": true, "confirmPath": true, "sec.Path": true, `servicesPath+"/{id}"`: true, `AIPath+"/{app}"`: true, `resourceMeta+mcpPath`: true, "authorizePath": true, "consentPath": true, "startPath": true, "statePath": true, "tellPath": true, `"/"+w.IndexNowKey+".txt"`: true,
+		"magicPath": true, "confirmPath": true, "alertEmailPath": true, "alertEmailConfirmPath": true, "alertStopPath": true, "sec.Path": true, `servicesPath+"/{id}"`: true, `AIPath+"/{app}"`: true, `resourceMeta+mcpPath`: true, "authorizePath": true, "consentPath": true, "startPath": true, "statePath": true, "tellPath": true, `"/"+w.IndexNowKey+".txt"`: true,
 	}
 
 	for _, dir := range []string{"web", "account"} {
@@ -185,8 +187,8 @@ func walkVRoutes(t *testing.T) (routes []string, families map[string]bool) {
 
 	routes = append(routes, all(read("account/handlers.go"), `"(/[a-z]+)":\s+"/app`)...)
 
-	for _, c := range []string{"magicPath", "confirmPath"} {
-		src := read("account/handlers.go") + read("account/auth.go")
+	for _, c := range []string{"magicPath", "confirmPath", "alertEmailPath", "alertEmailConfirmPath", "alertStopPath"} {
+		src := read("account/handlers.go") + read("account/auth.go") + read("account/profile.go") + read("account/alertstop.go")
 		routes = append(routes, all(src, c+`\s*=\s*"([^"]+)"`)[0])
 	}
 
@@ -205,7 +207,9 @@ func TestWalkVisitorRoutes(t *testing.T) {
 	// Walked by a task, or a redirect the walk lands on.
 	other := map[string]bool{"/reports": true, "/report": true, "/newsletter/confirm": true, "/newsletter/unsubscribe": true,
 		// Only where SITES_PRIVATE is on, which it is not here.
-		"/watch": true, "/watch/state": true}
+		"/watch": true, "/watch/state": true,
+		// Only where SITES_PUBLIC is on, which it is not here.
+		"/add": true, "/add/{host}": true, "/bot": true, "/site/{host}": true, "/site/{host}/owner": true, "/suggest": true, "/track": true}
 
 	pages := walkVPages(t)
 	routes, families := walkVRoutes(t)

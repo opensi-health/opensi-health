@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Status updates | Hugging Face</title>
+    <description>Incidents and maintenance reported on status page for Hugging Face</description>
+    <link>https://status.huggingface.co/</link>
+    <image>
+      <url>https://d1lppblt9t2x15.cloudfront.net/logos/d32f5c39b694f3e64d29fc2c9b988cdd.png</url>
+      <title>Status updates | Hugging Face</title>
+      <link>https://status.huggingface.co/</link>
+    </image>
+    <language>en</language>
+    <atom:link rel="self" type="application/rss+xml" href="https://status.huggingface.co/feed"/>
+    <item>
+      <title>Degraded performance - AWS CDN (Singapore)</title>
+      <link>https://status.huggingface.co/incident/1124142</link>
+      <pubDate>Fri, 13 Nov 2026 08:46:00 -0000</pubDate>
+      <guid isPermaLink="false">https://status.huggingface.co/incident/1124142#e44877adce5ca9d528ba72616a164186da5ffda9dabd2c49f126ff3040f9d7d1</guid>
+      <category>Incident</category>
+      <description>The issue affecting download performance on the AWS CDN in the Singapore region has been resolved. Performance has been back to normal since 08:46 UTC. We apologize for the inconvenience.</description>
+    </item>
+    <item>
+      <title>Degraded performance - AWS CDN (Singapore)</title>
+      <link>https://status.huggingface.co/incident/1124142</link>
+      <pubDate>Fri, 13 Nov 2026 06:30:00 -0000</pubDate>
+      <guid isPermaLink="false">https://status.huggingface.co/incident/1124142#02e68ab04f7bdf74cdec16b691253fcc3705a8888c81b03eb80a26de3cce1e76</guid>
+      <category>Incident</category>
+      <description>We are investigating degraded performance on the AWS CDN in the Singapore region since 06:30 UTC. Downloads of files that are not yet cached may be slower than usual. Error rates remain low. We will share an update as soon as we know more.</description>
+    </item>
+    <item>
+      <title>Some GPU Jobs and Spaces failing to start</title>
+      <link>https://status.huggingface.co/incident/1073772</link>
+      <pubDate>Fri, 25 Sep 2026 09:57:00 -0000</pubDate>
+      <guid isPermaLink="false">https://status.huggingface.co/incident/1073772#060a1e61b1efce922f88267950a5284cbd2f97bc4177d7f16d60c13d3434b07f</guid>
+      <category>Incident</category>
+      <description>The issue is resolved. If your job failed between 18:00 UTC on September 24 and 09:10 UTC on September 25, please resubmit it. If your Space is still showing a Runtime error, restart it from the Space settings.</description>
+    </item>
+    <item>
+      <title>Some GPU Jobs and Spaces failing to start</title>
+      <link>https://status.huggingface.co/incident/1073772</link>
+      <pubDate>Thu, 24 Sep 2026 18:00:00 -0000</pubDate>
+      <guid isPermaLink="false">https://status.huggingface.co/incident/1073772#68c94b5c2e835997ef73779205147ccd9c8001b6fa842999c18f21f51ff06b1a</guid>
+      <category>Incident</category>
+      <description>Between 18:00 UTC on September 24 and 09:10 UTC on September 25, some GPU Jobs and GPU Spaces failed to start. Affected jobs ended with an ERROR status before the container started.</description>
+    </item>
+    <item>
+      <title>Elevated error rate - AWS CDN (Singapore)</title>
+      <link>https://status.huggingface.co/incident/1004901</link>
+      <pubDate>Fri, 07 Aug 2026 23:14:00 -0000</pubDate>
+      <guid isPermaLink="false">https://status.huggingface.co/incident/1004901#6fee1c0dfe4dad9a41fe3af7260d0dbefdc1876a3c347b5334c506c9cdbf68d6</guid>
+      <category>Incident</category>
+      <description>Our fix is now in place and this incident is resolved. Applying it caused one final short period of failed downloads between 23:00 and 23:14 UTC, as we noted could happen. Downloads from the Singapore region have been stable since, and we have added capacity to prevent this from recurring. We are sorry for the disruption.</description>
+    </item>
+    <item>
+      <title>Elevated error rate - AWS CDN (Singapore)</title>
+      <link>https://status.huggingface.co/incident/1004901</link>
+      <pubDate>Fri, 07 Aug 2026 15:14:00 -0000</pubDate>
+      <guid isPermaLink="false">https://status.huggingface.co/incident/1004901#075639cfde44b31c17f67841c9ea7671b21946f26cdc4efe7f0f9c67aadbbe9f</guid>
+      <category>Incident</category>
+      <description>Some file downloads from our Singapore region (ap-southeast-1) failed with 500 errors during two short periods, starting at 15:14 UTC. Downloads are normal again now. The cause is not fully resolved, so short bursts of errors can return until our fix is in place. Other CDN regions are not affected. We are sorry for the disruption.</description>
+    </item>
+    <item>
+      <title>Hub unavailable</title>
+      <link>https://status.huggingface.co/incident/965809</link>
+      <pubDate>Thu, 16 Jul 2026 10:07:00 -0000</pubDate>
+      <guid isPermaLink="false">https://status.huggingface.co/incident/965809#b33f5802e3613a882f2d167d3f6d1c03b511b5fec1ca250bd476b7e51565dfc2</guid>
+      <category>Incident</category>
+      <description>Services are back to nominal operations. Root cause confirmed to global Amazon Web Services outage.</description>
+    </item>
+    <item>
+      <title>Hub unavailable</title>
+      <link>https://status.huggingface.co/incident/965809</link>
+      <pubDate>Thu, 16 Jul 2026 08:43:00 -0000</pubDate>
+      <guid isPermaLink="false">https://status.huggingface.co/incident/965809#7d71d08267d20e2f629de3aa3124d0021a9c77c6be06e35127c24632a5263eaf</guid>
+      <category>Incident</category>
+      <description>We are mitigating the issue, and services are coming back up.</description>
+    </item>
+    <item>
+      <title>Hub unavailable</title>
+      <link>https://status.huggingface.co/incident/965809</link>
+      <pubDate>Thu, 16 Jul 2026 08:30:00 -0000</pubDate>
+      <guid isPermaLink="false">https://status.huggingface.co/incident/965809#0919c39dac7b1f7b249915f67b2f66e8d24807425aac6809155748fedbe2c804</guid>
+      <category>Incident</category>
+      <description>Hugging Face platform is unavailable from most regions in the world due following a global outage from Amazon Web Services. We are working on a mitigation.</description>
+    </item>
+  </channel>
+</rss>

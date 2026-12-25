@@ -19,7 +19,7 @@
 <li><code>official</code> is left out where we take no status from an official page.</li>
 <li><code>covers</code> says what the official status page reports on, when that is not exactly the service.</li>
 </ul>
-<p>Each IP address may send <code>GET /status</code> and <code>GET /impact</code>, counted together, {{$f.APIPublicMax}} requests {{$f.APIPublicPer}}.</p>
+<p>Each IP address may send <code>GET /status</code>{{if .Track}}, <code>GET /impact</code> and <code>GET /sites/{host}</code>{{else}} and <code>GET /impact</code>{{end}}, counted together, {{$f.APIPublicMax}} requests {{$f.APIPublicPer}}.</p>
 <p>To read one service as text, add <code>.md</code> to the address of its status page: <a href="/status/openai.md">/status/openai.md</a>. Some newer services have none yet.</p>
 
 <h2 id="mcp">Connect the MCP server</h2>
@@ -38,7 +38,8 @@
 <tbody>
 <tr><td><span class="mono">GET /status</span></td><td class="wide" data-l="Returns">Every service we track: headline status and the signals we have for it</td></tr>
 <tr><td><span class="mono">GET /impact, GET /impact/{slug}</span></td><td class="wide" data-l="Returns">Who uses whom: each link with its source and quote, and its claim (<code>vendor_named_it</code> or <code>uses</code>). A <code>uses</code> link says nothing of the service’s own status or incidents. <code>can_use_only</code> marks a source that shows only that the service can use it; <code>note</code> is our own sentence beside a quote</td></tr>
-<tr><td><span class="mono">POST /report/{slug}</span></td><td class="wide" data-l="Returns"><code>counted</code>, once your problem report is taken</td></tr>
+{{if .Track}}<tr><td><span class="mono">GET /sites/{host}</span></td><td class="wide" data-l="Returns">One app that somebody added: <code>source</code> (<code>website</code>, our own check, or <code>official</code>, its status page), <code>state</code>, <code>since</code>, and for our own check <code>checks_24h</code> and <code>answered_24h</code>. It says that a website responds, so it has no <code>status</code> and no uptime</td></tr>
+{{end}}<tr><td><span class="mono">POST /report/{slug}</span></td><td class="wide" data-l="Returns"><code>counted</code>, once your problem report is taken</td></tr>
 </tbody></table>
 <div class="prose">
 <p>All paths are under <code>/api/v1</code>, and <code>{slug}</code> is the end of a service’s address, such as <code>openai</code> in <code>/status/openai</code>. The machine-readable description is at <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>.{{if .D.Crowd}} Each IP address may send {{count $f.ReportMax "report" "reports"}} per service every {{$f.ReportWindow}}; one sent from another site’s page is refused with <code>403</code>.{{end}}</p>
@@ -69,7 +70,7 @@
 {{with .D.Badge}}<div id="badge-snippet" class="stack sm"><p>For example, {{.Def.Name}}, so your users can see its status:</p>
 {{template "look-badge" .}}
 <div class="snip"><div class="code">{{badgeCode $.Base .Def.Slug .Def.Name}}</div>
-<button type="button" data-copy="{{badgeCode $.Base .Def.Slug .Def.Name}}" data-event="badge_snippet_copied" class="btn2">Copy snippet</button></div></div>
+<button type="button" data-copy="{{badgeCode $.Base .Def.Slug .Def.Name}}" data-event="badge_snippet_copied" class="btn2" data-script hidden>Copy snippet</button></div></div>
 {{end}}<h2 id="webhooks">Webhook alerts</h2>
 <p>{{if not ($.Can "alerts")}}Alerts are coming soon. {{end}}An alert sent to a webhook is a JSON <code>POST</code> signed with the channel’s signing secret: <code>X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>, where the timestamp is the <code>X-OpenSI-Timestamp</code> header and the HMAC is SHA-256 in hex. Compare the two in constant time, and refuse a timestamp more than five minutes old. An incident’s <code>id</code> is text in a webhook and a number in the API.{{if $.Can "alerts"}} One message is not signed: when alerts are set up without an account, the one with the six-digit code, which is sent before there is a secret.{{end}}</p>
 <p>A Google Chat incoming webhook (an <code>https://chat.googleapis.com/v1/spaces/…</code> URL) is sent what Chat reads instead: <code>{"text": "…"}</code>, unsigned, with no signing secret to keep.</p>

@@ -15,19 +15,30 @@ import (
 
 // The whole directory is one section per category with every service of it, so
 // that the filter finds each one with no request. A long section is folded to
-// its first eight by a checkbox and the stylesheet, with no script.
+// its first twelve by a checkbox and the stylesheet, with no script.
 func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
-	w, _ := site(t)
+	w, _ := siteFrom(t, fixture{episode: 35 * time.Minute})
 	s := w.Engine.Snapshot().Public()
 
 	inCat := map[catalog.Category]int{}
+	bad := 0
+
 	for _, v := range listed(s) {
-		inCat[v.Def.Category]++
+		// What has a problem stands first and once, not in its category too.
+		if v.Status.Bad() {
+			bad++
+		} else {
+			inCat[v.Def.Category]++
+		}
 	}
 
 	body := do(t, w.tools, in{}).body
 	live := section(body, `id="live"`)
 	folded := 0
+
+	if got := listedIn(section(body, `id="down-now"`)); bad == 0 || got != bad {
+		t.Errorf("%d services stand under a problem now, want %d", got, bad)
+	}
 
 	for _, c := range catalog.Categories {
 		n := inCat[c]
@@ -47,7 +58,7 @@ func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
 			continue
 		}
 
-		if got := strings.Count(group, `class="row svc"`); got != n {
+		if got := listedIn(group); got != n {
 			t.Errorf("%s shows %d rows, want all %d", c, got, n)
 		}
 
@@ -61,7 +72,7 @@ func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
 			t.Errorf("%s has no link to its own page", c)
 		}
 
-		if n > 8 {
+		if n > 12 {
 			folded++
 		}
 	}
@@ -75,7 +86,7 @@ func TestTheDirectoryIsGroupedByCategory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, rule := range []string{".group:has(.view > :nth-child(9)) .all { display: inline-flex;", ".dir:not(.hit) .group:not(:has(.all :checked)) .view > li:nth-child(n+9) { display: none; }"} {
+	for _, rule := range []string{".group:has(.view > :nth-child(13)) .all { display: inline-flex;", ".dir:not(.hit) .group:not(:has(.all :checked)) .view > li:nth-child(n+13) { display: none; }"} {
 		if !strings.Contains(string(css), rule) {
 			t.Errorf("the stylesheet does not fold a long section: no %q", rule)
 		}
@@ -122,7 +133,7 @@ func TestACategoryIsCutIntoPages(t *testing.T) {
 		live := section(res.body, `id="live"`)
 		want := min(perPage, inCat[long]-(page-1)*perPage)
 
-		if got := strings.Count(live, `class="row svc"`); got != want {
+		if got := listedIn(live); got != want {
 			t.Errorf("page %d has %d tiles, want %d", page, got, want)
 		}
 
@@ -275,7 +286,7 @@ func TestTheEndOfTheDirectory(t *testing.T) {
 	w, _ := site(t)
 	body := do(t, w.tools, in{}).body
 
-	rows := strings.Count(section(body, `id="live"`), `class="row svc"`)
+	rows := listedIn(section(body, `id="live"`))
 	if rows == 0 || !strings.Contains(body, `<p class="small" id="count" role="status">`+strconv.Itoa(rows)+" services</p>") {
 		t.Errorf("the count over the list is not the %d rows listed", rows)
 	}
@@ -314,7 +325,13 @@ func TestTheEndOfTheDirectory(t *testing.T) {
 
 	// A search that names a service with no source does not change the count.
 	searched := do(t, w.tools, in{query: map[string]string{"q": "midjourney"}}).body
-	if got := strings.Count(section(searched, `id="live"`), `class="row svc"`); got != rows || !strings.Contains(searched, ">"+strconv.Itoa(rows)+" services</p>") {
+	if got := listedIn(section(searched, `id="live"`)); got != rows || !strings.Contains(searched, ">"+strconv.Itoa(rows)+" services</p>") {
 		t.Errorf("a search: %d rows listed, the list has %d", got, rows)
 	}
+}
+
+// listedIn is how many services a part of the page lists: as rows, which are
+// those with a problem, and as tiles.
+func listedIn(part string) int {
+	return strings.Count(part, `class="row svc"`) + strings.Count(part, `class="svc-tile"`) + strings.Count(part, `class="svc-tile bad"`)
 }

@@ -421,7 +421,7 @@ func Catalogue() []Card {
 	return []Card{
 		{
 			Plan: Free, Name: Name(Free), PriceUSD: "$0", PriceINR: "₹0",
-			Features: append([]string{"Public status site", "Status badges", "RSS feed", WeeklyFeature}, allowances(Free, "")...),
+			Features: append(append([]string{"Live status of every service"}, allowances(Free, "")...), "Status badges and RSS feed", WeeklyFeature),
 		},
 		{Plan: Pro, Name: Name(Pro), PriceUSD: "$9", PriceINR: "₹749", Period: "per month", PerYear: "$79", Features: proFeatures()},
 		{
@@ -674,7 +674,17 @@ func IsGoogleChat(raw string) bool {
 	return u.Scheme == "https" && strings.EqualFold(u.Host, googleChatHost) && strings.HasPrefix(u.Path, "/v1/spaces/")
 }
 
-// ChannelLabel is the name a channel is listed by. A webhook to Google Chat
+// ChannelName is what a channel is called: the name its team gave it, or
+// else what it is.
+func ChannelName(c store.AlertChannel) string {
+	if c.Name != "" {
+		return c.Name
+	}
+
+	return ChannelLabel(c.Kind, c.Target)
+}
+
+// ChannelLabel is what a channel is. A webhook to Google Chat
 // is named for it; its target, the host and the end of the URL, says so.
 func ChannelLabel(kind, target string) string {
 	switch kind {

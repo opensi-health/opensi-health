@@ -770,7 +770,21 @@ func hideAddress(r *http.Request) {
 // for them: the token of a sign-in, confirm or unsubscribe link, and the code
 // and state of an OAuth answer. "w" is the sealed address of a website that
 // somebody has watched; it also travels inside "next".
-var secretParams = []string{"token", "code", "state", "w"}
+var secretParams = []string{"token", "code", "state", "w", "site"}
+
+// namedPaths are the pages whose address holds a submitted website's name.
+var namedPaths = []string{"/add/", "/site/", "/api/v1/sites/"}
+
+// NamesSite reports whether an address holds a submitted website's name.
+func NamesSite(path string) bool {
+	for _, p := range namedPaths {
+		if len(path) > len(p) && strings.HasPrefix(path, p) {
+			return true
+		}
+	}
+
+	return false
+}
 
 // privateParams are those whose value may be about a person, by page: what an
 // operator searches the reports for, and what a visitor typed.
@@ -781,6 +795,16 @@ var privateParams = map[string][]string{"/admin/issues": {"q"}, "/report-an-issu
 // handler has returned; a link in a log signs in whoever reads the log.
 // Handlers read r.URL, which is left as it came.
 func redactURI(r *http.Request) {
+	// With the time beside it, a log of these pages would be a list of who
+	// looked at what.
+	for _, p := range namedPaths {
+		if len(r.URL.Path) > len(p) && strings.HasPrefix(r.URL.Path, p) {
+			r.RequestURI = p + "REDACTED"
+
+			return
+		}
+	}
+
 	if r.URL.RawQuery == "" {
 		return
 	}

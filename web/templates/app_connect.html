@@ -4,13 +4,12 @@
 <div class="stack sm"><h1>Set up alerts</h1>
 <p class="lead">Free for {{.Free}} services. Slack, Discord and webhooks need no account.</p></div>
 {{template "connect-error" .}}
-<form method="post" action="/alerts/connect" class="stack xl" id="setup">
+<form method="post" action="/alerts/connect" class="setup" id="setup">
 {{template "connect-picks" .}}
 <fieldset class="stack fs"><legend><h2>Where should we tell you?</h2></legend>
 <div class="places">
-{{range .Places}}<button class="place" type="submit" name="to" value="{{.Kind}}">{{$logo := logo .Kind}}{{if $logo}}<img class="mark logo" src="{{$logo}}" width="40" height="40" alt="">{{else}}<span class="mark" aria-hidden="true">{{.Mark}}</span>{{end}}<span><b>{{.Name}}</b><small>{{.Does}}</small></span>{{icon "next"}}</button>
-{{end}}<a class="place" href="/guides/mcp"><span class="mark" aria-hidden="true">As</span><span><b>Your own assistant</b><small>Ask it whether something is down. It sends no alerts.</small></span>{{icon "next"}}</a>
-</div>
+{{range .Places}}<button class="place" type="submit" name="to" value="{{.Kind}}">{{$logo := logo .Kind}}{{if $logo}}<img class="mark logo" src="{{$logo}}" width="40" height="40" alt="">{{else}}<span class="mark" aria-hidden="true">{{if eq .Kind "email"}}{{icon "mail"}}{{else}}{{icon "send"}}{{end}}</span>{{end}}<span><b>{{.Name}}</b><small>{{.Does}}</small></span>{{icon "next"}}</button>
+{{end}}</div>
 {{if or .Slack .Discord}}<p class="fine">{{if .Slack}}At work, Slack may ask an admin to approve the app first. If you would rather not wait, use email. {{end}}{{if .Discord}}In Discord you need the “Manage Webhooks” permission.{{end}}</p>{{end}}
 </fieldset>
 </form>
@@ -48,8 +47,8 @@
 {{if .Secret}}
 <section class="card pad stack" aria-labelledby="once"><h2 id="once">Copy these two now</h2>
 <p class="fine">They are shown once. The signing secret checks that a message is from us. The link changes or stops these alerts.</p>
-<div class="stack sm"><span class="small">Signing secret</span><pre class="code" tabindex="0">{{.Secret}}</pre><button type="button" class="btn2 start" data-copy="{{.Secret}}">Copy the secret</button></div>
-<div class="stack sm"><span class="small">Link to change or stop</span><pre class="code" tabindex="0">{{.Link}}</pre><button type="button" class="btn2 start" data-copy="{{.Link}}">Copy the link</button></div>
+<div class="stack sm"><span class="small">Signing secret</span><pre class="code" tabindex="0">{{.Secret}}</pre><button type="button" class="btn2 start" data-copy="{{.Secret}}" data-script hidden>Copy the secret</button></div>
+<div class="stack sm"><span class="small">Link to change or stop</span><pre class="code" tabindex="0">{{.Link}}</pre><button type="button" class="btn2 start" data-copy="{{.Link}}" data-script hidden>Copy the link</button></div>
 <p><a href="/guides/channels" class="go">How to check a signature →</a></p>
 </section>
 {{else if .New}}<p class="fine">Each message there has a link to this page. Anyone in that channel can use it to change or stop these alerts.</p>{{end}}
@@ -99,5 +98,5 @@
 <label class="check"><input type="checkbox" name="serious" value="1"{{if .Serious}} checked{{end}}>Only serious problems</label>
 </fieldset>{{end}}
 
-{{define "connect-pick"}}<label class="tab" data-name="{{.Terms}}"><input type="checkbox" name="service" value="{{.Slug}}"{{if .Picked}} checked{{end}}>{{.Name}}</label>
+{{define "connect-pick"}}<label class="tab" data-name="{{.Terms}}"><input type="checkbox" name="service" value="{{.Slug}}"{{if .Picked}} checked{{end}}>{{with logo .Slug}}<img class="mark logo" src="{{.}}" width="28" height="28" alt="" loading="lazy" decoding="async">{{end}}{{.Name}}</label>
 {{end}}

@@ -5,6 +5,101 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.30 (2026-12-26)
+
+### Added
+
+- **A service's page opens on the answer.** What is wrong and since when stands
+  first, beside the last 24 hours as a tower: one floor for each hour, in the
+  colour of what that hour had. It takes the place of the hourly bars.
+- **Undo.** Alerts or a channel you removed can be taken back for ten minutes.
+  An alert you put back or change during an outage tells you of that outage,
+  unless the channel heard of it already.
+- **Names for channels**, such as "On-call Slack".
+- **"Sent alerts"** lists what was sent and how each one went. One that did not
+  arrive can be sent again for three days.
+- **A time zone** in Settings, for every time on the signed-in pages. The
+  public pages and the emails stay in UTC.
+- **Another address for alert email**, confirmed from a link sent to it.
+- **Delete your account** in Settings. It lists what goes before it asks.
+- **Add your app**, for those who run their own instance and set
+  `SITES_PUBLIC=on`: anyone can add an app at `/add`, and it gets a public
+  page and a badge. It is off by default. `SITES_MAX` says how many pages are
+  kept at most.
+
+### Changed
+
+- The list of services shows what has a problem first, then every service by
+  its logo. The switch between list and grid and the "problems only" box are
+  gone: the first section is that list.
+- Setting up alerts asks its two questions side by side, with logos.
+- The pricing page says the same in fewer lines.
+- **An incident's page shows what the provider posted**: every update in its
+  own words, with its time, and a link to the incident on the provider's page.
+  Our own readings are still there, under "How we recorded this".
+- **The times people were affected**, where the provider states them in its
+  page's fields or in one plain sentence we know.
+  A period that fits the incident is then its start, end and duration on every
+  page, and is what a report counts. Otherwise the times are the provider's, and a time
+  that is only when it posted is called that.
+- **The incident list is grouped by day and can be narrowed** by service,
+  category, severity and dates. One incident of a shared status page is one
+  row that names the other services the provider names.
+- **The signed-in pages have the new look.** Overview, Alerts, Checks, Team,
+  Billing, Settings and the sign-in pages share the public pages' type, colours
+  and logo, in a light and a dark theme, and lists show each service's own logo.
+- **The overview starts with what needs you**: a payment that failed, a website
+  or API of your own that does not answer, then the services you watch.
+- **An alert can be changed in place**: what it alerts from, and which channels
+  it goes to. Until you choose, it goes to every channel of the team.
+- **A check we run with your key** (paid plans) calls the provider from our
+  server with the key you stored for it.
+- Leaving a team also removes your email channel there.
+- Alerts go to members. A channel to someone who has left the team stays in
+  the list, marked "Not sent", until the team removes it.
+- Billing says when a plan was cancelled and until which day it stays, and
+  when a payment is late.
+- A plan cancelled before this release is read from Dodo Payments when the
+  Billing page is opened or the account is deleted.
+- An account cannot be deleted while a payment is not confirmed yet, for up to
+  24 hours. A payment for a team that does not exist is logged and emailed to
+  `ADMIN_EMAILS`.
+- An alert email to another address for alerts has a link that stops alerts to
+  that address without signing in. Each person whose alerts it moves is emailed
+  at their sign-in address, and the activity log says the link did it. A later
+  confirmation of an address is not undone by an earlier link.
+- Sign-in emails, links that confirm an alert address and the weekly email's
+  confirm email are counted together for one network's daily limit. An email
+  that could not be sent is not counted.
+- Links that confirm an alert address, and invitations to a team, have a limit
+  for each day and come out of the day's emails. A person invited past the
+  limit is added, and the page says that no email was sent.
+- Keeping and removing submitted websites is written to the activity log.
+
+### Fixed
+
+- **A word in the body of a feed's notice is no longer read as a major
+  outage.** "The dashboard may be unavailable for some users" was. The title or
+  the text says it of the whole service, such as "the API is down" or "the
+  whole platform is facing a major outage". "Outage" or "downtime" in a title
+  is by itself a partial outage at most, and "some instances are unavailable"
+  is too. Another company's outage, or the status page's, is no outage of the
+  service. "Down" or "unavailable" in a title is a major outage only where the
+  title is about the whole service: "Dashboard down" is not.
+- **A time people were affected is left out where its end is in doubt:** the
+  provider opened the incident again, wrote that it was still investigating
+  after that time, or gave a second time in brackets that does not agree.
+- **An incident of one route of a gateway is read as that in more titles**,
+  such as "Microsoft Azure is down on OpenRouter". A route is named only when
+  it is a provider we know: "Login upstream is failing" names none.
+- Settings names each way to sign in, and Activity says "check", as the other
+  pages do.
+- For those who run their own instance: a server stopped in the middle of a
+  migration starts again.
+- With `SITES_PRIVATE=on`: an alert about your own website that a channel did
+  not take is sent there again, and never after the one that says it is
+  answering again.
+
 ## v0.1.29 (2026-12-25)
 
 ### Added

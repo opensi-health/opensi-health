@@ -40,6 +40,7 @@
 {{if .HasReports}}{{template "look-link" dict "Class" "opt" "Href" .ReportsHref "Label" "Reports" "On" (eq .Nav "reports")}}{{end}}
 {{template "look-link" dict "Class" "opt" "Href" "/docs/api" "Label" "API" "On" (eq .Nav "docs_api")}}
 {{template "look-link" dict "Class" "opt" "Href" "/pricing" "Label" "Pricing" "On" (eq .Nav "pricing")}}
+{{if .Track}}{{template "look-link" dict "Class" "opt" "Href" "/add" "Label" "Add your app" "On" (eq .Nav "add")}}{{end}}
 <details class="more{{if .Viewer.SignedIn}} always{{end}}"><summary>More{{icon "down"}}</summary><div class="menu">{{template "look-more" .}}{{if .Viewer.SignedIn}}{{template "look-me" .}}{{end}}</div></details>
 </nav>
 {{if and (not .OwnSearch) (ne .Canonical (print .Base "/"))}}{{template "find" dict "ID" "top-q" "Label" "Find a service"}}{{end}}
@@ -49,7 +50,8 @@
 {{else}}{{if .Can "signin"}}<a class="btn3 signin" href="/signin">Sign in</a>{{end}}<a class="btn" data-alerts href="{{.AlertsHref}}">{{if .Can "alerts"}}Get alerts{{else}}Alerts waitlist{{end}}</a>{{end}}
 </div></header>{{end}}
 
-{{define "look-more"}}{{if .DriftReady}}{{template "look-link" dict "Class" "also" "Href" "/drift" "Label" "Drift" "On" (eq .Nav "drift")}}{{end}}
+{{define "look-more"}}{{if .Track}}{{template "look-link" dict "Class" "also" "Href" "/add" "Label" "Add your app" "On" (eq .Nav "add")}}{{end}}
+{{if .DriftReady}}{{template "look-link" dict "Class" "also" "Href" "/drift" "Label" "Drift" "On" (eq .Nav "drift")}}{{end}}
 {{if .HasReports}}{{template "look-link" dict "Class" "also" "Href" .ReportsHref "Label" "Reports" "On" (eq .Nav "reports")}}{{end}}
 <a class="source-row" href="{{.Repo}}" rel="noopener">Source on GitHub</a>
 {{template "look-link" dict "Class" "also" "Href" "/docs/api" "Label" "API" "On" (eq .Nav "docs_api")}}
@@ -73,7 +75,7 @@
 <p class="small">If OpenSI helps you, you can <a href="{{.Repo}}" rel="noopener">give it a star on GitHub</a>.</p>
 <div class="themes" role="group" aria-label="Theme" hidden><button type="button" value="auto" aria-pressed="true">Device</button><button type="button" value="light" aria-pressed="false">Light</button><button type="button" value="dark" aria-pressed="false">Dark</button></div></div>
 <nav aria-label="Footer, status"><h3>Status</h3><ul><li><a href="/tools">Services</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/map">Map</a></li>{{if .HasSpeed}}<li><a href="/fastest-llm-api">{{if .HasFastest}}Fastest API{{else}}Measured now{{end}}</a></li>{{end}}{{if .HasReports}}<li><a href="{{.ReportsHref}}">Reports</a></li>{{end}}<li><a href="/rss/incidents.xml">RSS</a></li><li><a href="{{.WeeklyHref}}">Weekly email{{if not (.Can "weekly_email")}} (coming soon){{end}}</a></li></ul></nav>
-<nav aria-label="Footer, how to use it"><h3>Use it</h3><ul><li><a href="/use-cases">Use cases</a></li><li><a href="/guides">Guides</a></li><li><a href="/docs/api">API</a></li><li><a href="/contribute">Contribute</a></li><li><a href="{{.Repo}}" rel="noopener">Source on GitHub</a></li><li><a href="https://gofr.dev" rel="noopener">Built with GoFr</a></li></ul></nav>
+<nav aria-label="Footer, how to use it"><h3>Use it</h3><ul>{{if .Track}}<li><a href="/add">Add your app</a></li>{{end}}<li><a href="/use-cases">Use cases</a></li><li><a href="/guides">Guides</a></li><li><a href="/docs/api">API</a></li><li><a href="/contribute">Contribute</a></li><li><a href="{{.Repo}}" rel="noopener">Source on GitHub</a></li><li><a href="https://gofr.dev" rel="noopener">Built with GoFr</a></li></ul></nav>
 <nav aria-label="Footer, about"><h3>OpenSI</h3><ul><li><a href="/pricing">Pricing</a></li><li><a href="/methodology">Methodology</a></li><li><a href="/about">About</a></li>{{if .Issues}}<li><a href="/report-an-issue">Report an issue</a></li>{{end}}<li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li>{{if .Selling}}<li><a href="/refund">Refunds</a></li>{{end}}{{if .Consent}}<li><a href="#consent" data-consent="open">Cookie choices</a></li>{{end}}</ul></nav>
 {{if ne .Canonical (print .Base "/")}}{{with .Popular}}<nav class="asked" aria-label="Footer, popular checks"><h3>Popular checks</h3><ul>{{range .}}<li><a href="/is-{{.Slug}}-down">Is {{.Name}} down?</a></li>{{end}}</ul></nav>{{end}}{{end}}
 </div></footer>

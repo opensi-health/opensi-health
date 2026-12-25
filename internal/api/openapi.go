@@ -6,9 +6,22 @@ import (
 	"gofr.dev/pkg/gofr/http/response"
 
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/sites"
+	"github.com/opensi-health/opensi-health/internal/store"
 )
 
 type obj = map[string]any
+
+// siteStates are the states of a submitted website, as the data API gives
+// them.
+func siteStates() []string {
+	out := make([]string, len(sites.States))
+	for i, s := range sites.States {
+		out[i] = s.Slug()
+	}
+
+	return out
+}
 
 // outsideHistory describes the 403 of window.
 const outsideHistory = "The range is older than the plan's history window"
@@ -93,7 +106,7 @@ func (a *API) Spec() obj {
 		"last_run_at": when("When the newest score was made"),
 	}}
 
-	return a.mineSpec(obj{
+	spec := obj{
 		"openapi": "3.0.3",
 		"info": obj{
 			"title": "OpenSI Health data API", "version": "1.0.0",
@@ -159,12 +172,12 @@ func (a *API) Spec() obj {
 				}},
 				"Incident": obj{"type": "object", "properties": obj{
 					"id": obj{"type": "integer"}, "service": obj{"type": "string"}, "severity": ref("Status"),
-					"started_at":          obj{"type": "string", "format": "date-time", "description": "When it began. For one already_open or long_running, the provider's own start time when it gives one, else first_seen_at."},
+					"started_at":          obj{"type": "string", "format": "date-time", "description": "When it began, as the pages give it: when the provider says people were first affected, where it states that plainly, else the start or first post its page gives, else first_seen_at. For one already_open or long_running, the provider's own start time when it gives one, else first_seen_at."},
 					"first_seen_at":       obj{"type": "string", "format": "date-time", "description": "Our own first reading of it."},
 					"already_open":        obj{"type": "boolean", "description": "The provider's page already reported it when we started watching the service. Do not count a duration from first_seen_at."},
 					"long_running":        obj{"type": "boolean", "description": "A long-running regional event: listed, and never counted against the service."},
 					"long_regions":        obj{"type": "string"},
-					"resolved_at":         obj{"type": "string", "format": "date-time"},
+					"resolved_at":         obj{"type": "string", "format": "date-time", "description": "When it ended, as the pages give it: the end of the stated period, else when the provider posted that it was over, else our own reading."},
 					"official_started_at": obj{"type": "string", "format": "date-time"},
 					"lead_seconds":        obj{"type": "integer", "description": "How long before the official status page we detected it"},
 					"summary":             obj{"type": "string"}, "min_success": obj{"type": "number"},
@@ -210,7 +223,22 @@ func (a *API) Spec() obj {
 				[]obj{param("slug", "path", "string", "Service slug", true)}, jsonBody(obj{"type": "object", "properties": obj{"counted": obj{"type": "boolean"}}})),
 				"Cross-site request refused")},
 		},
-	})
+	}
+
+	if a.Site != nil {
+		spec["paths"].(obj)["/sites/{host}"] = obj{"get": op("One website that a visitor submitted (public, rate-limited)", false,
+			[]obj{param("host", "path", "string", "Host name, such as example.com", true)}, jsonBody(ref("Site")))}
+		spec["components"].(obj)["schemas"].(obj)["Site"] = obj{"type": "object",
+			"description": "What our website check, or the website's own status page, says. A website that responds is not a product that works: there is no status and no uptime here.",
+			"properties": obj{
+				"host": obj{"type": "string"}, "source": obj{"type": "string", "enum": []string{store.SiteOwn, store.SiteOfficial}},
+				"state": obj{"type": "string", "enum": siteStates()}, "since": obj{"type": "string", "format": "date-time"},
+				"checks_24h":   obj{"type": "integer", "description": "Our checks of the last 24 hours that gave a reading. Absent when the source is official."},
+				"answered_24h": obj{"type": "integer", "description": "Those the website answered."},
+			}}
+	}
+
+	return a.mineSpec(spec)
 }
 
 func (a *API) openapi(ctx *gofr.Context) (any, error) {

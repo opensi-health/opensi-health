@@ -1,15 +1,17 @@
 {{/* What a search says of a service that nothing gives a status. It is not a
      row: a row is a status, and the count above the list is of the rows. */}}
 {{define "no-source"}}<p class="notice no-source"><span>We have no status source for {{.Def.FullName}} yet.</span><a href="/status/{{.Def.Slug}}" class="go">{{.Def.FullName}} page →</a></p>{{end}}
+{{/* What the filter as you type looks through. */}}
+{{define "tile-terms"}}{{lower (print .Name " " .V.Def.Name " " .V.Def.Product " " .V.Def.Slug)}}{{range .V.Def.Also}} {{lower .Name}}{{end}}{{end}}
 {{define "content"}}
 {{$d := .D}}
-<div class="wrap stack page">
+<div class="wrap stack page list-page">
 <div id="directory" class="stack lg">
 <section class="stack sm">
 <h1>{{title $d.Heading}}</h1>
-<p class="lead note">{{$d.Lede}} <a href="/methodology">How we measure</a></p>
+<p class="lead">Press one to see its status{{if not $d.Cat}}, or type its name{{end}}.</p>
 {{with $d.Waiting}}<p id="waiting" class="small">{{.}}</p>
-{{end}}{{with $d.Query}}{{if not (or $d.Matches $d.Unmatched)}}<p class="notice notice-warn" role="status"><span>We don’t track “{{.}}”. Check the spelling, pick one from the list below, or <a href="#suggest">tell us which one is missing</a>.</span></p>{{else if $d.Guessed}}<p class="notice notice-warn" role="status"><span>We don’t track anything called “{{.}}”. A name close to it is below.</span></p>{{end}}{{end}}
+{{end}}{{with $d.Query}}{{if not (or $d.Matches $d.Unmatched)}}<p class="notice notice-warn" role="status"><span>We don’t track “{{.}}”. Check the spelling, pick one from the list below, or <a href="{{if $.Track}}/add{{else}}#suggest{{end}}">{{if $.Track}}add it{{else}}tell us which one is missing{{end}}</a>.</span></p>{{else if $d.Guessed}}<p class="notice notice-warn" role="status"><span>We don’t track anything called “{{.}}”. A name close to it is below.</span></p>{{end}}{{end}}
 </section>
 {{if or $d.Matches $d.Unmatched}}<section id="matches" class="stack" aria-labelledby="matches-h">
 <h2 id="matches-h">{{if not $d.Guessed}}Services that match “{{$d.Query}}”{{else if $d.Matches}}We do track{{else}}A name close to it{{end}}</h2>
@@ -33,12 +35,8 @@
 <input id="tools-q" name="q" type="search" maxlength="80" placeholder="Find a service: Cursor, Pinecone, Notion…" autocomplete="off" data-find{{with $d.Query}} value="{{.}}"{{end}}>
 <button type="submit" class="btn2">Find</button>
 </form>
-{{/* The filter as you type works on the whole list (static/look.js). A
-     category page holds a page of its category, so there the box is the form. */}}
-{{if $d.Groups}}<label class="check" data-js hidden><input type="checkbox" id="bad">Problems only</label>
-<div class="seg" role="group" aria-label="View" data-js hidden><label><input type="radio" name="view" id="v-list" checked>{{icon "list"}}List</label><label><input type="radio" name="view" id="v-grid">{{icon "grid"}}Grid</label></div>{{end}}
 </div>
-<div class="line count-line">{{if $d.Groups}}<p class="small" id="count" role="status">{{count $d.Total "service" "services"}}</p>{{end}}<a href="#suggest" class="go">Missing one? Suggest it</a></div>
+<div class="line count-line">{{if $d.Groups}}<p class="small" id="count" role="status">{{count $d.Total "service" "services"}}</p>{{end}}{{if .Track}}<a href="/add" class="go">Add your app</a>{{else}}<a href="#suggest" class="go">Missing one? Suggest it</a>{{end}}</div>
 </div>
 
 {{/* For the filter as you type (static/look.js): a line for each service with
@@ -48,24 +46,30 @@
 </div>{{end}}
 
 {{if $d.Groups}}
-{{/* The whole directory: one section per category, trouble first. A long one
-     shows its first eight until it is asked for all: a checkbox, no script. */}}
+{{/* The whole directory: what has a problem, then one section per category.
+     A long one shows its first twelve until it is asked for all: a checkbox,
+     no script. */}}
 <div id="live"{{template "live" .}}>
+{{with $d.Down}}<section id="down-now" class="group" aria-labelledby="down-now-h">
+<h2 id="down-now-h">With a problem now</h2>
+<ul class="rows lined view">{{range .}}<li data-n="{{template "tile-terms" .}}">{{template "row-svc" dict "T" . "Now" $.Now}}</li>
+{{end}}</ul>
+</section>{{end}}
 {{range $d.Groups}}
 <section id="cat-{{.Cat}}" class="group" aria-labelledby="cat-{{.Cat}}-h">
-<div class="between"><h2 id="cat-{{.Cat}}-h">{{.Name}}</h2><span class="small" data-count>{{count .Total "service" "services"}}{{if .Bad}}, {{.Bad}} with a problem{{end}}</span></div>
-<ul class="rows lined view">
-{{range .Tiles}}<li data-n="{{lower (print .Name " " .V.Def.Name " " .V.Def.Product " " .V.Def.Slug)}}{{range .V.Def.Also}} {{lower .Name}}{{end}}"{{if bad .Status}} data-bad{{end}}>{{template "row-svc" dict "T" . "Now" $.Now}}</li>
+<div class="between"><h2 id="cat-{{.Cat}}-h">{{.Name}}</h2><span class="small" data-count></span></div>
+<ul class="svc-tiles view">
+{{range .Tiles}}<li data-n="{{template "tile-terms" .}}">{{template "tile-svc" dict "T" . "Now" $.Now}}</li>
 {{end}}</ul>
 <label class="btn2 all"><input type="checkbox" id="all-{{.Cat}}">Show all {{.Total}}<span class="sr"> in {{.Name}}</span></label>
 </section>
 {{end}}
 </div>
-<div class="empty" id="none" hidden>{{icon "search"}}<h3>No match</h3><p>Press Find to look for names close to it, or <a href="#suggest">tell us which one is missing</a>.</p><button class="btn2" type="button">Clear</button></div>
+<div class="empty" id="none" hidden>{{icon "search"}}<h3>No match</h3><p>Press Find to look for names close to it, or <a href="{{if .Track}}/add{{else}}#suggest{{end}}">{{if .Track}}add it{{else}}tell us which one is missing{{end}}</a>.</p><button class="btn2" type="button">Clear</button></div>
 {{else}}
 <section id="live"{{template "live" .}}>
-<ul class="rows lined view">
-{{range $d.Items}}<li>{{template "row-svc" dict "T" . "Now" $.Now}}</li>
+<ul class="svc-tiles view">
+{{range $d.Items}}<li>{{template "tile-svc" dict "T" . "Now" $.Now}}</li>
 {{end}}</ul>
 </section>
 {{with $d.Pager}}<nav aria-label="Pages" class="pager">
@@ -79,7 +83,12 @@
 {{end}}
 </div>
 
-<section id="suggest" class="card pad">
+<p class="fine">{{$d.Lede}} <a href="/methodology">How we measure</a></p>
+{{if .Track}}<section id="suggest" class="card pad between">
+<div class="stack sm"><h2>Is yours missing?</h2>
+<p class="fine">Give your app a page that shows whether it answers, and a badge for your site. Free.{{if .Issues}} Not yours? <a href="{{missingURL ""}}">Tell us which service is missing</a>.{{end}}</p></div>
+<a href="/add" class="btn">Add your app</a>
+</section>{{else}}<section id="suggest" class="card pad">
 <h2>Missing a service you rely on?</h2>
 <p class="fine">Tell us which one. We keep a list of what people ask for.</p>
 {{if $d.Suggested}}
@@ -93,7 +102,7 @@
 <button type="submit" class="btn">Suggest a service</button>
 </form>
 {{end}}
-</section>
+</section>{{end}}
 {{with $d.Checks}}
 {{/* Folded on the whole directory, where it is one link per service. */}}
 <details id="down-checks" class="folded"{{if $d.Cat}} open{{end}}>

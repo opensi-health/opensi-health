@@ -633,60 +633,69 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 			return w.soon(p, v, soonHeading(v), "", v.Def.ShortName(), "/status/"+v.Def.Slug)
 		}
 
-		rng, tabs := w.rangeTabs(rng, "/status/"+v.Def.Slug, v.Series)
-		m, o, c := signalText(v, p.Now)
-
-		// What the endpoint checks do not test is said once: beside their
-		// figure, or else in the line of the signal.
-		verdict := verdictOf(v)
-		verdict.Text = strings.TrimSuffix(verdict.Text, " "+reachNote)
-
-		if reachOnly(v) && (v.HasUptime || v.Has90d) {
-			m = strings.TrimSuffix(m, " · "+reachNote)
-		}
-
-		p.D = map[string]any{
-			"V": v, "Range": rng, "RangeTabs": tabs, "Chart": TTFTChart(v.Series[rng], p.Now), "Hover": TTFTHover(v.Series[rng], p.Now),
-			"RangeStart": rangeStart(v.Series[rng], p.Now),
-			"Measured":   m, "Official": strings.TrimSuffix(o, "."), "Crowd": c,
-			"Website":  websiteNote(v),
-			"Links":    w.familyLinks(p.S, v, p.Now),
-			"Under":    underTitle(v, sourceLine(v)),
-			"Verdict":  verdict,
-			"FAQ":      w.statusFAQ(p, v),
-			"Hours":    hoursOf(p.S, v, p.Now),
-			"CrowdOn":  w.Config.Get().Cost.Flags.Crowd,
-			"FailShow": engine.FailureShow,
-			"Recent":   recentOf(p.S, v),
-		}
-
-		// An empty incident list covers the time we have watched this
-		// service, and so does its history card.
-		p.D.(map[string]any)["NoIncidents"] = emptyNote(p.S, v, p.Now)
-
-		if Blind(v) {
-			// The box under the heading gives the reason, once.
-			p.D.(map[string]any)["Blind"], p.D.(map[string]any)["Under"] = blindWhy(v), underTitle(v, "its page gives no status")
-		}
-		p.D.(map[string]any)["Long"] = longEventsOf(v)
-		p.D.(map[string]any)["RunsOn"] = runsOn(p.S, v)
-		p.D.(map[string]any)["History"] = historyOf(p.S, v, p.Now)
-
-		// A related service gets a comparison link only when both have
-		// figures of ours, spelt the way the sitemap spells it.
-		versus := map[string]string{}
-
-		for _, r := range v.Related {
-			if o := p.S.Service(r.Slug); w.ranked(v) && w.ranked(o) {
-				versus[r.Slug] = compareURL(p.S, v, o)
-			}
-		}
-
-		p.D.(map[string]any)["Versus"] = versus
-		p.D.(map[string]any)["Related"] = w.relatedOf(p.S, v, p.Now)
+		w.statusOf(p, v, rng)
 
 		return "status", p, nil
 	})
+}
+
+// statusOf fills the page of a service from the snapshot p holds.
+func (w *Web) statusOf(p *Page, v *engine.Service, rng string) {
+	rng, tabs := w.rangeTabs(rng, "/status/"+v.Def.Slug, v.Series)
+	m, o, c := signalText(v, p.Now)
+
+	// What the endpoint checks do not test is said once: beside their
+	// figure, or else in the line of the signal.
+	verdict := verdictOf(v)
+	verdict.Text = strings.TrimSuffix(verdict.Text, " "+reachNote)
+
+	if reachOnly(v) && (v.HasUptime || v.Has90d) {
+		m = strings.TrimSuffix(m, " · "+reachNote)
+	}
+
+	p.D = map[string]any{
+		"V": v, "Range": rng, "RangeTabs": tabs, "Chart": TTFTChart(v.Series[rng], p.Now), "Hover": TTFTHover(v.Series[rng], p.Now),
+		"RangeStart": rangeStart(v.Series[rng], p.Now),
+		"Measured":   m, "Official": strings.TrimSuffix(o, "."), "Crowd": c,
+		"Website":  websiteNote(v),
+		"Links":    w.familyLinks(p.S, v, p.Now),
+		"Under":    underTitle(v, sourceLine(v)),
+		"Verdict":  verdict,
+		"FAQ":      w.statusFAQ(p, v),
+		"Tower":    towerOf(p.S, v, p.Now),
+		"Answer":   answerOf(v),
+		"CrowdOn":  w.Config.Get().Cost.Flags.Crowd,
+		"FailShow": engine.FailureShow,
+		"Recent":   recentOf(p.S, v),
+	}
+
+	// An empty incident list covers the time we have watched this
+	// service, and so does its history card.
+	p.D.(map[string]any)["NoIncidents"] = emptyNote(p.S, v, p.Now)
+
+	if Blind(v) {
+		// The box under the heading gives the reason, once.
+		p.D.(map[string]any)["Blind"], p.D.(map[string]any)["Under"] = blindWhy(v), underTitle(v, "its page gives no status")
+	}
+	if v.Open != nil {
+		p.D.(map[string]any)["Row"], p.D.(map[string]any)["Since"] = downRowOf(tileOf(v, p.Now, ""), p.Now), sinceOf(v, p.Now)
+	}
+	p.D.(map[string]any)["Long"] = longEventsOf(v)
+	p.D.(map[string]any)["RunsOn"] = runsOn(p.S, v)
+	p.D.(map[string]any)["History"] = historyOf(p.S, v, p.Now)
+
+	// A related service gets a comparison link only when both have
+	// figures of ours, spelt the way the sitemap spells it.
+	versus := map[string]string{}
+
+	for _, r := range v.Related {
+		if o := p.S.Service(r.Slug); w.ranked(v) && w.ranked(o) {
+			versus[r.Slug] = compareURL(p.S, v, o)
+		}
+	}
+
+	p.D.(map[string]any)["Versus"] = versus
+	p.D.(map[string]any)["Related"] = w.relatedOf(p.S, v, p.Now)
 }
 
 func statusDesc(v *engine.Service, now time.Time) string {
@@ -1426,7 +1435,7 @@ func proAnswer(p *Page, plans []Plan) string {
 // privacy page did. Change each with its page.
 const (
 	legalUpdated   = "18 December 2026"
-	privacyUpdated = "25 December 2026"
+	privacyUpdated = "26 December 2026"
 )
 
 // pricingDesc is the pricing page's description, so it never says Pro
@@ -1548,6 +1557,13 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 				matches = append(matches, v)
 			}
 		}
+
+		// The address of an app that somebody added leads to its page.
+		if exact == nil && w.SitesOn() && strings.Contains(q, ".") {
+			if host, ok := w.Sites.Find(q); ok {
+				return response.Redirect{URL: "/site/" + host}, nil
+			}
+		}
 	}
 
 	if r := []rune(q); len(r) > searchShown {
@@ -1655,12 +1671,19 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 		// service in it, so that its filter answers as the visitor types; a
 		// category is a page of its own, cut into pages.
 		var (
+			down   []tile
 			groups []toolGroup
 			pg     *pager
 		)
 
 		if cat == "" {
-			groups = groupTools(tiles)
+			// What has a problem stands first, once: not in its category too.
+			i := slices.IndexFunc(tiles, func(t tile) bool { return !t.Status.Bad() })
+			if i < 0 {
+				i = len(tiles)
+			}
+
+			down, groups = tiles[:i], groupTools(tiles[i:])
 		} else {
 			var ok bool
 
@@ -1701,7 +1724,7 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 
 		p.D = map[string]any{
 			"Unsourced": unsourced, "Unmatched": unmatched,
-			"Tabs": tabs, "Items": tiles, "Groups": groups, "Pager": pg, "Total": len(listed(p.S)),
+			"Tabs": tabs, "Items": tiles, "Down": down, "Groups": groups, "Pager": pg, "Total": len(listed(p.S)),
 			"Heading": heading, "Lede": lede, "Cat": cat, "Suggested": suggested,
 			"AnyM": anyM, "AnyA": anyA, "AnyO": anyO, "AnyR": anyR, "Query": q,
 			"Matches": tilesOf(matches, p.Now, nil), "Guessed": guessed,
@@ -1905,8 +1928,10 @@ func paged[T any](rows []T, page int, base string) (shown []T, pg *Pager, ok boo
 func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 	page := pageOf(ctx)
 
-	return w.public(ctx, "incidents|"+strconv.Itoa(page), func() (string, *Page, error) {
-		here := pageURL("/incidents", page)
+	filter := filterOf(httpx.From(ctx).Query, w.Engine.Snapshot().Public(), w.Now())
+
+	return w.public(ctx, "incidents|"+strconv.Itoa(page)+"|"+filter.address(1), func() (string, *Page, error) {
+		here := filter.address(page)
 		p := w.page(titled("Outages and incidents"), "", here)
 		p.Nav, p.Live, p.LiveURL = "incidents", true, here
 
@@ -1919,9 +1944,14 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 		rows := byShownStart(incidentRows(p.S))
 		p.Desc = incidentsLead("Super Intelligence (AI)", period, rows)
 
-		var open, long, past []incidentRow
+		// A narrowed list is a view of the list, not a page of its own.
+		if filter.Any() {
+			p.NoIndex, p.Canonical = true, w.BaseURL+"/incidents"
+		}
 
-		for _, row := range rows {
+		var open, long, past []listRow
+
+		for _, row := range w.listRows(p.S, filter, p.Now) {
 			if row.I.Open() && row.I.Detail.LongRunning {
 				long = append(long, row)
 			} else if row.I.Open() {
@@ -1936,24 +1966,65 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 			heading = "Recorded since " + since.UTC().Format("2 Jan 2006")
 		}
 
+		// What we noticed first is said of the services the list shows.
+		early := p.S
+		if filter.Any() {
+			early = onlyListed(p.S, open, long, past)
+		}
+
 		// Open incidents are few and are on every page; the past ones are cut.
 		past, pager, ok := paged(past, page, "/incidents")
+		if pager != nil && filter.Any() {
+			if page > 1 {
+				pager.Prev = filter.address(page - 1)
+			}
+
+			if page < pager.Pages {
+				pager.Next = filter.address(page + 1)
+			}
+		}
+
 		if !ok {
 			return "", nil, httpx.NotFound("The incident list has no such page.")
 		}
+
+		w.nameAlso(p.S, open)
+		w.nameAlso(p.S, past)
 
 		p.crumbs(Crumb{"Incidents", "/incidents"})
 		// What we noticed first is said once, on the first page.
 		var noticed any
 		if page == 1 {
-			noticed = leads(p.S, 3)
+			noticed = leads(early, 3)
 		}
 
-		p.D = map[string]any{"Long": long, "LongRule": longRule, "Leads": noticed, "Pager": pager, "Open": open, "Past": past, "Days": byDay(past, p.Now), "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading,
+		p.D = map[string]any{"Long": long, "LongRule": longRule, "Leads": noticed, "Pager": pager, "Open": open, "Days": byDay(past, p.Now), "Filter": filterForm(p.S, filter), "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading,
 			"Unread": incidentsUnread(p.S, since, p.Now), "Report": w.Config.Get().Cost.Flags.Crowd}
 
 		return "incidents", p, nil
 	})
+}
+
+// onlyListed is the snapshot with no incident but those of the rows.
+func onlyListed(s *engine.Snapshot, lists ...[]listRow) *engine.Snapshot {
+	listed := map[*incident.Incident]bool{}
+
+	for _, rows := range lists {
+		for _, row := range rows {
+			listed[row.I] = true
+		}
+	}
+
+	only := *s
+	only.Incidents = nil
+
+	for _, inc := range s.Incidents {
+		if listed[inc] {
+			only.Incidents = append(only.Incidents, inc)
+		}
+	}
+
+	return &only
 }
 
 // incidentsUnread is what the incident list says of the time we read nothing,
@@ -2042,7 +2113,7 @@ func incidentsLead(subject, period string, rows []incidentRow) string {
 func incidentData(inc *incident.Incident, now time.Time, share string) map[string]any {
 	d := map[string]any{
 		"I": inc, "Title": incident.Title(inc), "Server": inc.ServerCheck(), "ReachNote": reachNote, "Chart": SuccessChart(inc, now), "Lead": LeadMinutes(inc), "LeadNote": LeadNote(inc),
-		"Duration": shownDuration(inc, now), "FromVendor": fromVendor(inc), "Started": strings.Split(startedLine(inc), " · "), "MinSuccess": fmt.Sprintf("%.0f%%", inc.Detail.MinSuccess*100),
+		"Duration": shownDuration(inc, now), "FromVendor": fromVendor(inc), "Started": strings.Split(startedLine(inc), " · "), "Ended": endedLine(inc), "MinSuccess": fmt.Sprintf("%.0f%%", inc.Detail.MinSuccess*100),
 		"HasSuccess": !inc.FromOfficial() && len(inc.Detail.Series) > 0 && inc.Detail.MinSuccess < 1,
 		"Share":      share, "Official": inc.FromOfficial(), "MultiDay": multiDay(inc, now),
 	}
@@ -2174,6 +2245,7 @@ func (w *Web) incident(ctx *gofr.Context) (any, error) {
 		d["Path"] = "/incidents/" + raw
 		d["Title"], d["Name"] = title, name
 		d["Parts"] = affectedParts(inc)
+		d["Vendor"], d["Also"] = w.vendorOf(p.S, inc), w.affectsAlso(p.S, inc)
 
 		// The page is about one service: its alerts form and the header's
 		// "Get alerts" carry it, while the service is one the site shows.

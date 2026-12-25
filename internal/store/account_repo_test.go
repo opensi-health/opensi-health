@@ -78,7 +78,7 @@ func TestEveryTeamStatementIsScoped(t *testing.T) {
 	fset := token.NewFileSet()
 	checked := 0
 
-	for _, file := range []string{"account_repo.go", "notify_repo.go"} {
+	for _, file := range []string{"account_repo.go", "notify_repo.go", "profile_repo.go"} {
 		f, err := parser.ParseFile(fset, file, nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -223,10 +223,10 @@ func TestListsBindTheTeam(t *testing.T) {
 
 	// The channel listing never selects the ciphertext itself.
 	s, m = mock(t)
-	m.ExpectQuery(`SELECT c.id, c.team_id, c.kind, c.target, c.secret_enc IS NOT NULL, c.enabled, c.created_at,.*FROM alert_channels c.*WHERE c.team_id = \?`).
+	m.ExpectQuery(`SELECT c.id, c.team_id, c.kind, c.name, c.target, c.secret_enc IS NOT NULL, c.enabled, .*, c.created_at,.*FROM alert_channels c.*WHERE c.team_id = \?`).
 		WithArgs(uint64(2)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "target", "has", "enabled", "created_at", "st", "err", "at"}).
-			AddRow(3, 2, "webhook", "hooks.example.com ••••abcd", true, true, "2026-10-01 08:00:00", "", "", nil))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "name", "target", "has", "enabled", "left", "created_at", "st", "err", "at"}).
+			AddRow(3, 2, "webhook", "", "hooks.example.com ••••abcd", true, true, false, "2026-10-01 08:00:00", "", "", nil))
 
 	chans, err := s.AlertChannels(ctx, 2)
 	if err != nil || len(chans) != 1 || !chans[0].HasSecret || chans[0].SecretEnc != nil {
@@ -304,12 +304,16 @@ func TestSessionLookupFiltersOnExpiryAndMembership(t *testing.T) {
 
 	m.ExpectQuery(`JOIN team_members m ON m\.team_id = s\.team_id AND m\.user_id = s\.user_id\s+WHERE s\.id = \? AND s\.expires_at > \?`).
 		WithArgs("hash", atSQL).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "user_id", "team_id", "csrf", "expires_at", "email", "name", "tname", "plan", "role", "seat"}).
-			AddRow("hash", 1, 2, "csrf", "2026-11-03 12:00:00.000", "ada@example.com", "Ada", "Ada's team", "pro", "owner", 1))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "user_id", "team_id", "csrf", "expires_at", "email", "name", "tname", "plan", "role", "seat", "zone", "alert"}).
+			AddRow("hash", 1, 2, "csrf", "2026-11-03 12:00:00.000", "ada@example.com", "Ada", "Ada's team", "pro", "owner", 1, "Asia/Kolkata", "ops@example.org"))
 
 	r, ok, err := s.SessionByID(context.Background(), "hash", at)
 	if err != nil || !ok {
 		t.Fatalf("SessionByID: %v, %v", ok, err)
+	}
+
+	if r.TimeZone != "Asia/Kolkata" || r.AlertEmail != "ops@example.org" {
+		t.Fatalf("the person's own settings = %+v", r)
 	}
 
 	if r.TeamID != 2 || r.Plan != "pro" || r.Role != RoleOwner || r.Seat != 1 || !r.ExpiresAt.Equal(at.Add(30*24*time.Hour)) {
@@ -440,23 +444,23 @@ func TestAccountWrites(t *testing.T) {
 		"upsert subscription": {
 			`ON DUPLICATE KEY UPDATE provider = ?, external_id = ?, customer_id = IF(? = '', customer_id, ?)`,
 			[]driver.Value{
-				uint64(2), "stripe", "sub_1", "", "pro", "active", nil, atSQL,
-				"stripe", "sub_1", "", "", "pro", "active", nil, atSQL,
+				uint64(2), "stripe", "sub_1", "", "pro", "active", nil, false, atSQL,
+				"stripe", "sub_1", "", "", "pro", "active", nil, false, atSQL,
 			},
 			func(s *Store) error {
 				return s.UpsertSubscription(ctx, Subscription{TeamID: 2, Provider: "stripe", ExternalID: "sub_1", Plan: "pro", Status: "active", UpdatedAt: at})
 			},
 		},
 		"upsert subscription with a period": {
-			`INSERT INTO subscriptions (team_id, provider, external_id, customer_id, plan, status, current_period_end, updated_at)`,
+			`INSERT INTO subscriptions (team_id, provider, external_id, customer_id, plan, status, current_period_end, cancel_at_period_end, updated_at)`,
 			[]driver.Value{
-				uint64(2), "razorpay", "sub_2", "cust_1", "team", "pending", laterSQL, atSQL,
-				"razorpay", "sub_2", "cust_1", "cust_1", "team", "pending", laterSQL, atSQL,
+				uint64(2), "razorpay", "sub_2", "cust_1", "team", "pending", laterSQL, true, atSQL,
+				"razorpay", "sub_2", "cust_1", "cust_1", "team", "pending", laterSQL, true, atSQL,
 			},
 			func(s *Store) error {
 				return s.UpsertSubscription(ctx, Subscription{
 					TeamID: 2, Provider: "razorpay", ExternalID: "sub_2", CustomerID: "cust_1", Plan: "team", Status: "pending",
-					CurrentPeriodEnd: later, UpdatedAt: at,
+					CurrentPeriodEnd: later, CancelAtPeriodEnd: true, UpdatedAt: at,
 				})
 			},
 		},
@@ -637,10 +641,12 @@ func TestSweepAuthDropsWhatExpired(t *testing.T) {
 	ctx := context.Background()
 	sessions := regexp.QuoteMeta(`DELETE FROM sessions WHERE expires_at <= ?`)
 	links := regexp.QuoteMeta(`DELETE FROM magic_links WHERE expires_at <= ?`)
+	alertLinks := regexp.QuoteMeta(`DELETE FROM alert_email_links WHERE expires_at <= ?`)
 
 	s, m := mock(t)
 	m.ExpectExec(sessions).WithArgs(atSQL).WillReturnResult(sqlmock.NewResult(0, 4))
 	m.ExpectExec(links).WithArgs(atSQL).WillReturnResult(sqlmock.NewResult(0, 9))
+	m.ExpectExec(alertLinks).WithArgs(atSQL).WillReturnResult(sqlmock.NewResult(0, 1))
 
 	if err := s.SweepAuth(ctx, at); err != nil {
 		t.Fatal(err)
@@ -659,6 +665,15 @@ func TestSweepAuthDropsWhatExpired(t *testing.T) {
 
 	if err := s.SweepAuth(ctx, at); !errors.Is(err, errDown) {
 		t.Fatalf("a failed link sweep = %v", err)
+	}
+
+	s, m = mock(t)
+	m.ExpectExec(sessions).WillReturnResult(sqlmock.NewResult(0, 0))
+	m.ExpectExec(links).WillReturnResult(sqlmock.NewResult(0, 0))
+	m.ExpectExec(alertLinks).WillReturnError(errDown)
+
+	if err := s.SweepAuth(ctx, at); !errors.Is(err, errDown) {
+		t.Fatalf("a failed sweep of alert links = %v", err)
 	}
 }
 
@@ -751,14 +766,14 @@ func TestUserAndTeamLookups(t *testing.T) {
 
 func TestSubscriptionLookups(t *testing.T) {
 	ctx := context.Background()
-	cols := []string{"team_id", "provider", "external_id", "customer_id", "plan", "status", "current_period_end", "updated_at"}
+	cols := []string{"team_id", "provider", "external_id", "customer_id", "plan", "status", "current_period_end", "cancel_at_period_end", "updated_at"}
 
 	s, m := mock(t)
 	m.ExpectQuery(`FROM subscriptions WHERE team_id = \?`).WithArgs(uint64(2)).
-		WillReturnRows(sqlmock.NewRows(cols).AddRow(2, "stripe", "sub_1", "cus_1", "pro", "active", "2026-11-03 12:00:00.000", atSQL))
+		WillReturnRows(sqlmock.NewRows(cols).AddRow(2, "stripe", "sub_1", "cus_1", "pro", "active", "2026-11-03 12:00:00.000", 1, atSQL))
 
 	sub, ok, err := s.SubscriptionByTeam(ctx, 2)
-	if err != nil || !ok || sub.ExternalID != "sub_1" || sub.Plan != "pro" || !sub.CurrentPeriodEnd.Equal(at.Add(30*24*time.Hour)) || !sub.UpdatedAt.Equal(at) {
+	if err != nil || !ok || !sub.CancelAtPeriodEnd || sub.ExternalID != "sub_1" || sub.Plan != "pro" || !sub.CurrentPeriodEnd.Equal(at.Add(30*24*time.Hour)) || !sub.UpdatedAt.Equal(at) {
 		t.Fatalf("SubscriptionByTeam = %+v, %v, %v", sub, ok, err)
 	}
 
@@ -766,10 +781,10 @@ func TestSubscriptionLookups(t *testing.T) {
 	// provider's ID must not match the other's row. A NULL period is zero.
 	s, m = mock(t)
 	m.ExpectQuery(`FROM subscriptions WHERE provider = \? AND external_id = \?`).WithArgs("razorpay", "sub_9").
-		WillReturnRows(sqlmock.NewRows(cols).AddRow(4, "razorpay", "sub_9", "", "team", "created", nil, atSQL))
+		WillReturnRows(sqlmock.NewRows(cols).AddRow(4, "razorpay", "sub_9", "", "team", "created", nil, 0, atSQL))
 
 	sub, ok, err = s.SubscriptionByExternal(ctx, "razorpay", "sub_9")
-	if err != nil || !ok || sub.TeamID != 4 || !sub.CurrentPeriodEnd.IsZero() {
+	if err != nil || !ok || sub.TeamID != 4 || !sub.CurrentPeriodEnd.IsZero() || sub.CancelAtPeriodEnd {
 		t.Fatalf("SubscriptionByExternal = %+v, %v, %v", sub, ok, err)
 	}
 
@@ -1084,9 +1099,9 @@ func TestSeatOrderIsOneExpression(t *testing.T) {
 	seat := regexp.QuoteMeta(seatSQL)
 
 	s, m := mock(t)
-	m.ExpectQuery(`m\.role, `+seat+`\s+FROM sessions s`).WithArgs("hash", atSQL).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "user_id", "team_id", "csrf", "expires_at", "email", "name", "tname", "plan", "role", "seat"}).
-			AddRow("hash", 9, 3, "csrf", "2026-11-03 12:00:00.000", "bob@example.com", "", "Ada's team", "free", "member", 2))
+	m.ExpectQuery(`m\.role, `+seat+`,[^()]+COALESCE\(u\.alert_email, ''\)\s+FROM sessions s`).WithArgs("hash", atSQL).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "user_id", "team_id", "csrf", "expires_at", "email", "name", "tname", "plan", "role", "seat", "zone", "alert"}).
+			AddRow("hash", 9, 3, "csrf", "2026-11-03 12:00:00.000", "bob@example.com", "", "Ada's team", "free", "member", 2, "", ""))
 
 	if r, ok, err := s.SessionByID(ctx, "hash", at); !ok || err != nil || r.Seat != 2 || r.Role != RoleMember {
 		t.Fatalf("SessionByID = %+v, %v, %v", r, ok, err)

@@ -81,10 +81,9 @@ func TestAnOpenIncidentSaysOneDurationEverywhere(t *testing.T) {
 
 	feed := do(t, w.rss, in{})
 	pages := map[string]string{
-		"/status/anthropic":                   do(t, w.status, in{path: map[string]string{"slug": "anthropic"}}).body,
-		"/incidents/" + jsonNumber(inc.ID):    do(t, w.incident, in{path: map[string]string{"id": jsonNumber(inc.ID)}}).body,
-		"/rss/incidents.xml":                  feed.body,
-		"/status/anthropic, said a minute on": "",
+		"/incidents/" + jsonNumber(inc.ID): do(t, w.incident, in{path: map[string]string{"id": jsonNumber(inc.ID)}}).body,
+		"/rss/incidents.xml":               feed.body,
+		"/incidents, said a minute on":     "",
 	}
 
 	// A minute later the same pages say a minute more.
@@ -95,7 +94,10 @@ func TestAnOpenIncidentSaysOneDurationEverywhere(t *testing.T) {
 	w.cache = map[string]cached{}
 	w.mu.Unlock()
 
-	pages["/status/anthropic, said a minute on"] = do(t, w.status, in{path: map[string]string{"slug": "anthropic"}}).body
+	pages["/incidents, said a minute on"] = do(t, w.incident, in{path: map[string]string{"id": jsonNumber(inc.ID)}}).body
+
+	// The service's own page says it beside the incident's name.
+	mustHave(t, "/status/anthropic", do(t, w.status, in{path: map[string]string{"slug": "anthropic"}}).body, "<span>For "+incident.Human(inc.Duration(later))+"</span>")
 
 	for name, body := range pages {
 		want := want

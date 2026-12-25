@@ -1,0 +1,35 @@
+{{define "content"}}
+{{$d := .D}}
+<div class="wrap text stack xl">
+{{template "look-crumbs" .Crumbs}}
+<div class="stack sm">
+<h1>Our website checker</h1>
+<p class="lead">How we check the websites people add here, and how to stop it.</p>
+</div>
+<div class="prose">
+<h2>Who it is</h2>
+<p>Each request names itself:</p>
+<p class="mono wrap-any">{{$d.Agent}}</p>
+<h2>What it does</h2>
+<p>It opens one page, as a visitor would, to see whether the website responds. It follows no links, keeps no copy of the page, and sends no cookie, sign-in or form.</p>
+<ul>
+<li>At most once every 5 minutes for {{if $d.Public}}a website with a public page here, and once an hour when few people look at that page{{else}}most websites{{end}}. {{if $d.Private}}A team that pays can check an address of its own once a minute. {{end}}</li>
+{{if $d.Private}}<li>Teams can also check an address privately. One domain gets at most 6 of those checks a minute together, unless its owner set them up.</li>
+{{end}}<li>After a failure it looks again twice within two minutes, so that one lost request is not taken for trouble.</li>
+{{if $d.Public}}<li>When somebody adds the website it reads the page’s title and description once, robots.txt, and looks for a status page. We keep only the words that told us what it is. robots.txt is read again once a day.</li>
+<li>Where it finds a status page, it reads that every 10 minutes instead of the home page.</li>{{end}}
+</ul>
+<h2>How to stop it</h2>
+{{if $d.Public}}<p>Put this in your robots.txt. Within about a day the public page about your website goes, and we stop the checks for it:</p>
+<pre class="code" tabindex="0" aria-label="robots.txt">User-agent: opensi-health
+Disallow: /</pre>
+<p>We follow a rule that names us, not a general rule for every crawler (<code>User-agent: *</code>): we open one page as a visitor would, follow nothing and keep no copy.</p>
+<p>To stop every check at once, also those a team set up privately, open <code>/site/</code> followed by the name of your website and <code>/owner</code> on this site, and show us that it is yours.</p>
+{{else if $d.Contact}}<p>Write to <a href="mailto:{{$d.Contact}}">{{$d.Contact}}</a> from an address at your website’s own name.</p>{{end}}
+{{if $d.Public}}<p>Please don’t block us by dropping the connection or with a server error. From outside that looks like a fault, and a page here would say so. robots.txt or an answer of 403 is clear.</p>{{end}}
+<h2>How to let it in</h2>
+<p>If your website turns automated visitors away, allow requests whose user agent starts with <code>opensi-health/</code>. We need an answer to one page only, your home page{{if $d.Private}} or the address a team gave us{{end}}.</p>
+{{if and $d.Public $d.Contact}}<p>Anything else: <a href="mailto:{{$d.Contact}}">{{$d.Contact}}</a>.</p>{{end}}
+</div>
+</div>
+{{end}}

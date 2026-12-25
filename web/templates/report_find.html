@@ -24,7 +24,7 @@
 </ul>
 </section>
 {{else if $d.Query}}
-<p class="notice notice-warn" role="status"><span>We don’t track “{{$d.Query}}”. Check the spelling, <a href="/tools">see all services</a>, or <a href="{{if .Issues}}{{missingURL $d.Query}}{{else}}/tools#suggest{{end}}">tell us which one is missing</a>.</span></p>
+<p class="notice notice-warn" role="status"><span>We don’t track “{{$d.Query}}”. Check the spelling, <a href="/tools">see all services</a>, or <a href="{{if .Track}}/add{{else if .Issues}}{{missingURL $d.Query}}{{else}}/tools#suggest{{end}}">{{if .Track}}add it{{else}}tell us which one is missing{{end}}</a>.</span></p>
 {{end}}
 {{if .Issues}}<p class="body">Not about a service being down? <a href="/report-an-issue">Report something else</a>: a wrong status, billing or a fault of this site.</p>{{end}}
 </div>

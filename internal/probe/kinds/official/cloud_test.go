@@ -294,7 +294,7 @@ func TestAzuresFeedEmptyAndWithAnItem(t *testing.T) {
 // down, and the same feed read for one product is as it was.
 func TestAWholePlatformsFeedIsPartialAtMost(t *testing.T) {
 	// Dated by kittest's clock, which starts at now.
-	body := `<rss version="2.0"><channel><item><title>Azure Virtual Machines outage - West Europe</title>
+	body := `<rss version="2.0"><channel><item><title>Service disruption</title>
 <pubDate>` + now.Add(-time.Hour).Format(time.RFC1123Z) + `</pubDate></item></channel></rss>`
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }))

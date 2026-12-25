@@ -493,7 +493,7 @@ func TestITBillingAndSubscriptions(t *testing.T) {
 	}
 
 	sub := Subscription{TeamID: team, Provider: "stripe", ExternalID: "sub_1", CustomerID: "cus_1", Plan: "pro", Status: "active",
-		CurrentPeriodEnd: at.Add(30 * 24 * time.Hour), UpdatedAt: at}
+		CurrentPeriodEnd: at.Add(30 * 24 * time.Hour), CancelAtPeriodEnd: true, UpdatedAt: at}
 
 	if err := s.UpsertSubscription(itCtx, sub); err != nil {
 		t.Fatal(err)
@@ -501,12 +501,13 @@ func TestITBillingAndSubscriptions(t *testing.T) {
 
 	got, ok, err := s.SubscriptionByTeam(itCtx, team)
 	if err != nil || !ok || got.Provider != "stripe" || got.ExternalID != "sub_1" || got.CustomerID != "cus_1" || got.Plan != "pro" ||
-		got.Status != "active" || !got.CurrentPeriodEnd.Equal(sub.CurrentPeriodEnd) || !got.UpdatedAt.Equal(at) {
+		got.Status != "active" || !got.CurrentPeriodEnd.Equal(sub.CurrentPeriodEnd) || !got.CancelAtPeriodEnd || !got.UpdatedAt.Equal(at) {
 		t.Fatalf("SubscriptionByTeam = %+v, %v, %v", got, ok, err)
 	}
 
 	// An update without a customer keeps the customer; an unknown period end is NULL.
 	sub.CustomerID, sub.Status, sub.Plan, sub.CurrentPeriodEnd, sub.UpdatedAt = "", "canceled", "free", time.Time{}, at.Add(time.Hour)
+	sub.CancelAtPeriodEnd = false
 
 	if err := s.UpsertSubscription(itCtx, sub); err != nil {
 		t.Fatal(err)
@@ -517,8 +518,25 @@ func TestITBillingAndSubscriptions(t *testing.T) {
 	}
 
 	got, ok, _ = s.SubscriptionByExternal(itCtx, "stripe", "sub_1")
-	if !ok || got.TeamID != team || got.CustomerID != "cus_1" || got.Status != "canceled" || got.Plan != "free" || !got.CurrentPeriodEnd.IsZero() || !got.UpdatedAt.Equal(at.Add(time.Hour)) {
+	if !ok || got.TeamID != team || got.CustomerID != "cus_1" || got.Status != "canceled" || got.Plan != "free" || !got.CurrentPeriodEnd.IsZero() || got.CancelAtPeriodEnd || !got.UpdatedAt.Equal(at.Add(time.Hour)) {
 		t.Fatalf("after the update = %+v, %v", got, ok)
+	}
+
+	// A row is updated only while it is as it was read.
+	read, _, _ := s.SubscriptionByTeam(itCtx, team)
+	stale := read
+	stale.UpdatedAt = read.UpdatedAt.Add(-time.Millisecond)
+
+	if ok, err := s.UpdateSubscriptionIf(itCtx, stale, "active", true, at.Add(2*time.Hour)); ok || err != nil {
+		t.Fatalf("a row written since it was read was updated: %v, %v", ok, err)
+	}
+
+	if ok, err := s.UpdateSubscriptionIf(itCtx, read, "active", true, at.Add(2*time.Hour)); !ok || err != nil {
+		t.Fatalf("the row as read was not updated: %v, %v", ok, err)
+	}
+
+	if now, _, _ := s.SubscriptionByTeam(itCtx, team); now.Status != "active" || !now.CancelAtPeriodEnd {
+		t.Fatalf("after the update: %+v", now)
 	}
 
 	// Moving to the other provider replaces the row.

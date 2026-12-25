@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/idna"
@@ -34,14 +35,32 @@ var names = idna.New(idna.MapForLookup(), idna.BidiRule(), idna.StrictDomainName
 	idna.VerifyDNSLength(true), idna.Transitional(false))
 
 // sharedSuffixes are domains whose every subdomain belongs to somebody else
-// and which the public suffix list does not hold.
-var sharedSuffixes = []string{"modal.run", "v0.app", "softr.app", "gradio.live", "chatgpt.site"}
+// and which the public suffix list does not hold. One that is on the list, as
+// "run.app" with its regions, must not be here: the list knows it better.
+var sharedSuffixes = []string{
+	// made with a model
+	"v0.app", "chatgpt.site", "manus.space", "genspark.space", "space.minimax.io", "databutton.app", "created.app", "rork.app", "youware.app",
+	"mgx.world", "preview.emergentagent.com",
+	// programs
+	"modal.run", "gradio.live", "proxy.runpod.net", "surge.sh", "glitch.me", "koyeb.app", "edgeone.app", "loca.lt", "zapier.app",
+	// site builders
+	"softr.app", "glide.page", "glideapp.io", "canva.site", "super.site", "tiiny.site", "tiiny.host", "squarespace.com", "weebly.com",
+	"strikingly.com", "mystrikingly.com", "godaddysites.com", "hostingersite.com", "jimdosite.com", "jimdofree.com", "site123.me",
+	"myportfolio.com", "zohosites.com", "teachable.com", "podia.com",
+	// writing and documents
+	"substack.com", "wordpress.com", "wpcomstaging.com", "wpengine.com", "kinsta.app", "kinsta.page", "kinsta.cloud", "medium.com", "tumblr.com",
+	"ghost.io", "beehiiv.com", "hashnode.dev", "mintlify.app", "neocities.org",
+}
 
 // Host reads what somebody typed as the name of a public website and returns
 // the name alone: "https://X.AI./pricing?ref=1" is "x.ai". The path, the
 // query and the fragment are dropped here, before anything can store or log
 // them. own are our own hosts, which are refused.
 func Host(raw string, own ...string) (string, error) {
+	if len(raw) > maxAddress {
+		return "", ErrLongAddress
+	}
+
 	u, err := split(raw)
 	if err != nil {
 		return "", err
@@ -137,6 +156,11 @@ func checkHost(u *url.URL, own []string) (string, error) {
 // publicName checks that a name can be a website on the public internet and
 // returns it lower case and in punycode, with no dot at its end.
 func publicName(name string) (string, error) {
+	// The length comes first: turning a name into punycode is work.
+	if len(name) > maxAddress {
+		return "", ErrNotAddress
+	}
+
 	name, err := names.ToASCII(strings.TrimSuffix(name, "."))
 	if err != nil || name == "" || len(name) > maxHost || net.ParseIP(name) != nil {
 		return "", ErrNotAddress
@@ -164,10 +188,11 @@ func publicName(name string) (string, error) {
 
 // Key is the one name under which a website is kept: "www.x.ai" and "x.ai"
 // are the same site. host is what Host returned. "www." stays where nothing
-// that can be registered would remain ("www.ai").
+// that can be registered would remain ("www.ai"), and under an ending that
+// hands out names, where "www." can be anybody's.
 func Key(host string) string {
 	bare, ok := strings.CutPrefix(host, "www.")
-	if !ok {
+	if !ok || slices.Contains(sharedSuffixes, bare) {
 		return host
 	}
 
@@ -176,6 +201,16 @@ func Key(host string) string {
 	}
 
 	return bare
+}
+
+// WWW is the "www." name of the website kept under host, or "" where that
+// name is another website's: "www.vercel.app" is a customer of "vercel.app".
+func WWW(host string) string {
+	if www := "www." + host; Key(www) == host {
+		return www
+	}
+
+	return ""
 }
 
 // Domain returns the name somebody registered to have host, and, where it

@@ -1,0 +1,540 @@
+[
+ {
+  "host": "openai.com",
+  "fits": true,
+  "title": "OpenAI | Research & Deployment",
+  "description": "We believe our research will eventually lead to artificial general intelligence, a system that can solve human-level problems.",
+  "og_title": "OpenAI | Research & Deployment",
+  "og_description": "We believe our research will eventually lead to artificial general intelligence, a system that can solve human-level problems.",
+  "cut": true,
+  "read": "2026-12-21"
+ },
+ {
+  "host": "anthropic.com",
+  "fits": true,
+  "title": "Home \\ Anthropic",
+  "description": "Anthropic is an AI safety and research company that's working to build reliable, interpretable, and steerable AI systems.",
+  "og_title": "Home",
+  "og_description": "Anthropic is an AI safety and research company that's working to build reliable, interpretable, and steerable AI systems.",
+  "h1": "AI research and products that put safety at the frontier. AI will have a vast impact on the world.",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "mistral.ai",
+  "fits": true,
+  "title": "Mistral | #1 in Sovereign AI: Frontier Open Models You Own",
+  "description": "Mistral AI builds frontier open-weight models you own. Customize with Forge, deploy agents with Studio, run on-prem, your VPC",
+  "og_title": "Mistral | #1 in Sovereign AI: Frontier Open Models You Own",
+  "og_description": "Mistral AI builds frontier open-weight models you own. Customize with Forge, deploy agents with Studio, run on-prem, your VPC",
+  "h1": "Mistral is #1 in Sovereign AI.",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "cohere.com",
+  "fits": true,
+  "title": "Enterprise AI: Private, Secure, Customizable | Cohere",
+  "description": "Cohere builds powerful models and AI solutions enabling enterprises to automate processes, empower employees",
+  "og_title": "Enterprise AI: Private, Secure, Customizable | Cohere",
+  "og_description": "Cohere builds powerful models and AI solutions enabling enterprises to automate processes, empower employees",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "perplexity.ai",
+  "fits": true,
+  "title": "Perplexity",
+  "description": "Perplexity is a work agent built on multi-model accurate AI. Computer and Teammates research and finish complex work.",
+  "og_title": "Perplexity",
+  "og_description": "Perplexity is a work agent built on multi-model accurate AI. Computer and Teammates research and finish complex work.",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "x.ai",
+  "fits": true,
+  "title": "SpaceX Super Intelligence",
+  "description": "SpaceXSI builds Grok — frontier AI models for reasoning, voice, image generation, and more. Build with the Grok API.",
+  "og_title": "SpaceX Super Intelligence",
+  "og_description": "SpaceXSI builds Grok, an AI chatbot with voice chat, image and video generation, real-time search, and advanced reasoning.",
+  "h1": "Frontier AI models for everything you build.",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "huggingface.co",
+  "fits": true,
+  "title": "Hugging Face – The AI community building the future.",
+  "description": "We’re on a journey to advance and democratize artificial intelligence through open source and open science.",
+  "og_title": "Hugging Face – The AI community building the future.",
+  "og_description": "We’re on a journey to advance and democratize artificial intelligence through open source and open science.",
+  "h1": "The AI community building the future.",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "replicate.com",
+  "fits": true,
+  "title": "Replicate - Run AI with an API",
+  "description": "Run open-source machine learning models with a cloud API",
+  "og_description": "Run open-source machine learning models with a cloud API",
+  "h1": "Run and fine-tune models. Deploy custom models. All with one line of code.",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "fireworks.ai",
+  "fits": true,
+  "title": "Own your specialized intelligence | Fireworks",
+  "h1": "Your first step towards owning your intelligence.",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "together.ai",
+  "fits": true,
+  "title": "Together AI | The AI Native Cloud",
+  "description": "Build what's next on the AI Native Cloud. Full-stack AI platform for inference, fine-tuning, and GPU clusters",
+  "og_title": "Together AI | The AI Native Cloud",
+  "og_description": "Build what's next on the AI Native Cloud. Full-stack AI platform for inference, fine-tuning, and GPU clusters",
+  "h1": "Build what's next on the AI Native Cloud",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "groq.com",
+  "fits": true,
+  "title": "Groq | Fast, Secure, Reliable AI Infrastructure",
+  "description": "Groq is the AI cloud built for speed, security and reliability. Fast, secure and reliable inference for production AI, from",
+  "og_title": "Groq | Fast, Secure, Reliable AI Infrastructure",
+  "og_description": "Groq is the AI cloud built for speed, security and reliability. Fast, secure and reliable inference for production AI, from",
+  "h1": "Fast, secure, reliable infrastructure for production AI",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "cerebras.ai",
+  "fits": true,
+  "title": "Cerebras",
+  "description": "Cerebras powers the world's fastest AI inference on the biggest wafer chip. Cerebras CS-4 delivers up to 30x faster",
+  "og_title": "Cerebras",
+  "og_description": "Cerebras powers the world's fastest AI inference on the biggest wafer chip. Cerebras CS-4 delivers up to 30x faster",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "deepseek.com",
+  "fits": true,
+  "title": "DeepSeek | 深度求索",
+  "description": "深度求索（DeepSeek），探索未至之境。专注于研究世界领先的通用人工智能底层模型与技术，开源 DeepSeek-V4、DeepSeek-R1 等前沿大模型。和 DeepSeek AI 对话，轻松接入 API。",
+  "og_title": "DeepSeek | 深度求索",
+  "og_description": "深度求索（DeepSeek），探索未至之境。专注于研究世界领先的通用人工智能底层模型与技术，开源 DeepSeek-V4、DeepSeek-R1 等前沿大模型。和 DeepSeek AI 对话，轻松接入 API。",
+  "h1": "探索未至之境",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "elevenlabs.io",
+  "fits": true,
+  "title": "Free AI Voice Generator & Voice Agents Platform | ElevenLabs",
+  "description": "Create lifelike speech with our AI voice generator and voice agents platform. Access 17,500+ voices in",
+  "og_title": "Free AI Voice Generator & Voice Agents Platform | ElevenLabs",
+  "og_description": "Create lifelike speech with our AI voice generator and voice agents platform. Access 17,500+ voices in",
+  "h1": "Bringing technology to life",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "runwayml.com",
+  "fits": true,
+  "title": "Runway | Intelligent tools for scaling content and teams.",
+  "description": "Runway is building foundational Real-World Intelligence that is changing how the world's top brands, companies,",
+  "og_title": "Runway | Intelligent tools for scaling content and teams.",
+  "og_description": "Runway is building foundational Real-World Intelligence that is changing how the world's top brands, companies,",
+  "h1": "Intelligent tools for scaling content and teams.",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "midjourney.com",
+  "fits": true,
+  "title": "Midjourney",
+  "og_title": "Midjourney",
+  "og_description": "An independent research lab exploring new mediums of thought and expanding the imaginative powers of the human species.",
+  "h1": "About",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "synthesia.io",
+  "fits": true,
+  "title": "Synthesia: #1 AI Video Platform for Business",
+  "description": "Official Synthesia site. The AI video platform trusted by 90%+ of the Fortune 100 to communicate, train",
+  "og_title": "Synthesia: #1 AI Video Platform for Business",
+  "og_description": "Official Synthesia site. The AI video platform trusted by 90%+ of the Fortune 100 to communicate, train",
+  "h1": "AI video platform for business",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "heygen.com",
+  "fits": true,
+  "title": "HeyGen: Create AI Videos with Your Personal Avatar",
+  "description": "Be your best self, every time. Create clear, confident AI videos with your Personal Avatar",
+  "og_title": "HeyGen: Create AI Videos with Your Personal Avatar",
+  "og_description": "Be your best self, every time. Create clear, confident AI videos with your Personal Avatar",
+  "h1": "AI videos starring you, made in minutes",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "descript.com",
+  "fits": true,
+  "title": "Descript: AI Video & Audio Text-based Editor — Try Free",
+  "description": "Descript is the AI video and audio editor that makes editing as easy as editing text.",
+  "og_title": "Descript: AI Video & Audio Text-based Editor — Try Free",
+  "og_description": "Descript is the AI video and audio editor that makes editing as easy as editing text.",
+  "h1": "AI Video Editor",
+  "cut": true,
+  "read": "2026-12-21"
+ },
+ {
+  "host": "ideogram.ai",
+  "fits": true,
+  "title": "Ideogram | AI image generator, editing apps and video models",
+  "description": "Ideogram is a generative media platform for AI image generation and editing. Use its AI image generator, editing apps and video models in the app or through one API.",
+  "og_title": "Ideogram | AI image generator, editing apps and video models",
+  "og_description": "Ideogram is a generative media platform for AI image generation and editing. Use its AI image generator, editing apps and video models in the app or through one API.",
+  "h1": "The open models for visual intelligence.",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "stability.ai",
+  "fits": true,
+  "title": "Stability AI",
+  "description": "Stability AI is the enterprise-ready creative partner for teams and creators, delivering professional-grade",
+  "og_title": "Stability AI",
+  "og_description": "Stability AI is the enterprise-ready creative partner for teams and creators, delivering professional-grade",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "lumalabs.ai",
+  "fits": true,
+  "title": "Luma is your creative partner",
+  "description": "Our Mission is to build unified general intelligence that can generate, understand, and operate in the physical world",
+  "h1": "Luma is your creative partner",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "deepgram.com",
+  "fits": true,
+  "title": "Enterprise voice AI: STT, TTS & agent APIs | Deepgram",
+  "description": "Power enterprise voice solutions with Deepgram’s Speech-to-Text, Text-to-Speech, and Voice Agent APIs. Real-time, accurate, and built for scale.",
+  "og_title": "Enterprise voice AI: STT, TTS & agent APIs | Deepgram",
+  "og_description": "Power enterprise voice solutions with Deepgram’s Speech-to-Text, Text-to-Speech, and Voice Agent APIs. Real-time, accurate, and built for scale.",
+  "h1": "Build voice agents for real conversation.",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "assemblyai.com",
+  "fits": true,
+  "title": "AssemblyAI | AI models to transcribe and understand speech",
+  "description": "With AssemblyAI's industry-leading Speech AI models, transcribe speech to text and extract insights from your voice data.",
+  "og_title": "AssemblyAI | AI models to transcribe and understand speech",
+  "og_description": "With AssemblyAI's industry-leading Speech AI models, transcribe speech to text and extract insights from your voice data.",
+  "h1": "Industry leading voice models. Infrastructure built to run them.",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "cursor.com",
+  "fits": true,
+  "title": "AI Coding Agent for Building Ambitious Software | Cursor",
+  "description": "Built to make you extraordinarily productive, agents turn ideas into code. Accelerate development by",
+  "og_title": "AI Coding Agent for Building Ambitious Software | Cursor",
+  "og_description": "Built to make you extraordinarily productive, agents turn ideas into code. Accelerate development by",
+  "h1": "Grok Build",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "windsurf.com",
+  "fits": true,
+  "title": "Devin Desktop | Devin",
+  "h1": "Devin Desktop",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "replit.com",
+  "fits": true,
+  "title": "Transform your business and become a Self-Driving Company | Replit",
+  "description": "Replit is the AI platform for transforming how businesses work, with people setting direction and agents executing",
+  "og_title": "Transform your business and become a Self-Driving Company",
+  "og_description": "Replit is the AI platform for transforming how businesses work, with people setting direction and agents executing",
+  "h1": "What will you build?",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "lovable.dev",
+  "fits": true,
+  "title": "App & Website Builder | Build Software in Minutes | Lovable",
+  "description": "Describe what you want in plain language and Lovable builds it: full-stack apps, websites and internal tools. Start free.",
+  "og_title": "App & Website Builder | Build Software in Minutes | Lovable",
+  "og_description": "Describe what you want in plain language and Lovable builds it: full-stack apps, websites and internal tools. Start free.",
+  "h1": "Build something Lovable",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "bolt.new",
+  "fits": true,
+  "title": "Bolt AI builder: Websites, apps & prototypes",
+  "description": "Build and scale high-performing websites & apps using your words. Join millions and start building today.",
+  "og_title": "Bolt AI builder: Websites, apps & prototypes",
+  "og_description": "Build and scale high-performing websites & apps using your words. Join millions and start building today.",
+  "h1": "What will you build today?",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "pinecone.io",
+  "fits": true,
+  "title": "The trusted AI knowledge company | Pinecone",
+  "description": "Pinecone is the trusted AI knowledge company. Its AI knowledge platform—Database, Nexus, and Marketplace—",
+  "og_title": "The trusted AI knowledge company | Pinecone",
+  "og_description": "Pinecone is the trusted AI knowledge company. Its AI knowledge platform—Database, Nexus, and Marketplace—",
+  "h1": "Give agents knowledgeknowledge",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "qdrant.tech",
+  "fits": true,
+  "title": "Qdrant - Vector Search Engine",
+  "description": "Qdrant is an Open-Source Vector Search Engine written in Rust. It provides fast and scalable vector similarity search",
+  "og_title": "Qdrant - Vector Search Engine",
+  "og_description": "Qdrant is an Open-Source Vector Search Engine written in Rust. It provides fast and scalable vector similarity search",
+  "h1": "Vector Search for Any Workload",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "weaviate.io",
+  "fits": true,
+  "title": "The AI database developers love | Weaviate",
+  "description": "Bring AI-native applications to life with less hallucination, data leakage, and vendor lock-in",
+  "og_title": "The AI database developers love | Weaviate",
+  "og_description": "Bring AI-native applications to life with less hallucination, data leakage, and vendor lock-in",
+  "h1": "Design, build and ship complete AI experiences",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "langchain.com",
+  "fits": true,
+  "title": "LangChain: The open agent platform to own your intelligence",
+  "description": "LangChain enables every company to own their intelligence. Control, govern, and compound intelligence",
+  "og_title": "LangChain: The open agent platform to own your intelligence",
+  "og_description": "LangChain enables every company to own their intelligence. Control, govern, and compound intelligence",
+  "h1": "Own your intelligence",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "crewai.com",
+  "fits": true,
+  "title": "CrewAI",
+  "description": "The Leading Multi-Agent Platform",
+  "og_title": "CrewAI",
+  "og_description": "The Leading Multi-Agent Platform",
+  "h1": "Agents that get better in production. Inside your own environment.",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "vapi.ai",
+  "fits": true,
+  "title": "Vapi - Build Advanced Voice AI Agents",
+  "description": "Build, test, and deploy advanced voice AI agents in minutes with Vapi.",
+  "og_title": "Vapi - Build Advanced Voice AI Agents",
+  "og_description": "Build, test, and deploy advanced voice AI agents in minutes with Vapi.",
+  "h1": "Voice agents for builders",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "langfuse.com",
+  "fits": true,
+  "title": "Langfuse: Open Source Agent Evals & Observability",
+  "description": "Trace, evaluate, and improve AI agents with one open platform. Use production data",
+  "og_title": "Langfuse: Open Source Agent Evals & Observability",
+  "og_description": "Trace, evaluate, and improve AI agents with one open platform. Use production data",
+  "h1": "Open Source Agent Evals &Observability",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "helicone.ai",
+  "fits": true,
+  "title": "Helicone / AI Gateway & LLM Observability",
+  "description": "Routing and monitoring for reliable AI apps - the LLMOps platform behind the fastest-growing AI companies.",
+  "og_title": "Helicone",
+  "og_description": "AI Gateway & LLM Observability",
+  "h1": "Build Reliable AI Apps",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "openrouter.ai",
+  "fits": true,
+  "title": "OpenRouter",
+  "h1": "The future is multi-model",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "jasper.ai",
+  "fits": true,
+  "title": "Put AI agents to work for marketing | Jasper",
+  "description": "Orchestrate intelligent agents to run end-to-end marketing workflows delivering speed, control, and measurable impact.",
+  "og_title": "Put AI agents to work for marketing | Jasper",
+  "og_description": "Orchestrate intelligent agents to run end-to-end marketing workflows delivering speed, control, and measurable impact.",
+  "h1": "Applied AI for Enterprise Marketing",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "writer.com",
+  "fits": true,
+  "title": "WRITER - Reach the frontier of enterprise growth",
+  "description": "WRITER is the AI platform that turns market signals and enterprise intelligence into new ways to grow revenue.",
+  "og_title": "WRITER",
+  "og_description": "WRITER is the AI platform that turns market signals and enterprise intelligence into new ways to grow revenue.",
+  "h1": "Reach the frontier of enterprise growth",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "ikea.com",
+  "fits": false,
+  "title": "Hej! Welcome to IKEA Global",
+  "description": "Furniture, home accessories, design ideas and inspiration for big dreams and small budgets. A better everyday life begins at home!",
+  "og_title": "Hej! Welcome to IKEA Global",
+  "og_description": "Furniture, home accessories, design ideas and inspiration for big dreams and small budgets. A better everyday life begins at home!",
+  "h1": "Welcome to IKEA Global!",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "etsy.com",
+  "fits": false,
+  "title": "Etsy - Shop for handmade, vintage, custom, and unique gifts for everyone",
+  "description": "Find the perfect handmade gift, vintage & on-trend clothes, unique jewelry, and more… lots more.",
+  "og_title": "Etsy - Shop for handmade, vintage, custom, and unique gifts for everyone",
+  "og_description": "Find the perfect handmade gift, vintage & on-trend clothes, unique jewelry, and more… lots more.",
+  "read": "2026-10-27"
+ },
+ {
+  "host": "chase.com",
+  "fits": false,
+  "title": "Credit Card, Mortgage, Banking, Auto | Chase Online | Chase.com",
+  "description": "Chase online; credit cards, mortgages, commercial banking, auto loans, investing & retirement planning, checking and business banking.",
+  "h1": "Chase home page",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "hsbc.com",
+  "fits": false,
+  "title": "HSBC - Opening up a world of opportunity | HSBC Holdings plc",
+  "description": "HSBC, one of the largest banking and financial services institutions in the world, serves millions of customers",
+  "og_title": "HSBC - Opening up a world of opportunity | HSBC Holdings plc",
+  "og_description": "HSBC, one of the largest banking and financial services institutions in the world, serves millions of customers",
+  "h1": "HSBC Group corporate website | HSBC Holdings plc",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "booking.com",
+  "fits": false,
+  "title": "Booking.com | Official site | The best hotels, flights, car rentals & accommodations",
+  "h1": "Find deals for any season",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "airbnb.com",
+  "fits": false,
+  "title": "Airbnb: Vacation Rentals, Cabins, Beach Houses, Unique Homes & Experiences",
+  "description": "Get an Airbnb for every kind of trip → 8 million vacation rentals → 2 million Guest Favorites → 220+ countries and regions",
+  "og_title": "Airbnb | Vacation rentals, cabins, beach houses, & more",
+  "og_description": "Get an Airbnb for every kind of trip → 8 million vacation rentals → 2 million Guest Favorites → 220+ countries and regions",
+  "h1": "Airbnb homepage",
+  "cut": true,
+  "read": "2026-10-27"
+ },
+ {
+  "host": "wikipedia.org",
+  "fits": false,
+  "title": "Wikipedia",
+  "h1": "Wikipedia The Free Encyclopedia",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "marriott.com",
+  "fits": false,
+  "title": "Marriott Bonvoy Hotels | Book Directly & Get Exclusive Rates",
+  "description": "Book Directly & Save at any of our 10,000+ Marriott Bonvoy Hotels. Choose from Luxury Hotels, Resorts, Extended Stay",
+  "og_title": "Marriott Bonvoy Hotels | Book Directly & Get Exclusive Rates",
+  "og_description": "Book Directly & Save at any of our 10,000+ Marriott Bonvoy Hotels. Choose from Luxury Hotels, Resorts, Extended Stay",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "zara.com",
+  "fits": false,
+  "title": "ZARA Official Website",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "weather.com",
+  "fits": false,
+  "title": "National and Local Weather Radar, Daily Forecast, Hurricane and information from The Weather Channel and weather.com",
+  "description": "The Weather Channel and weather.com provide a national and local weather forecast for cities, as well as weather radar",
+  "og_title": "National and Local Weather Radar, Daily Forecast, Hurricane and information from The Weather Channel and weather.com",
+  "og_description": "The Weather Channel and weather.com provide a national and local weather forecast for cities, as well as weather radar",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "imdb.com",
+  "fits": false,
+  "title": "IMDb: Ratings, Reviews, and Where to Watch the Best Movies & TV Shows",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "nationalgeographic.com",
+  "fits": false,
+  "title": "National Geographic",
+  "description": "Explore National Geographic. A world leader in geography, cartography and exploration.",
+  "og_title": "National Geographic",
+  "og_description": "Explore National Geographic. A world leader in geography, cartography and exploration.",
+  "read": "2026-12-22"
+ },
+ {
+  "host": "lego.com",
+  "fits": false,
+  "title": "Home | Official LEGO® Shop US",
+  "description": "Explore the world of LEGO® through games, videos, products and more! Shop awesome LEGO® building toys and brick sets",
+  "og_title": "Home | Official LEGO® Shop US",
+  "og_description": "Explore the world of LEGO® through games, videos, products and more! Shop awesome LEGO® building toys and brick sets",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "bankofamerica.com",
+  "fits": false,
+  "title": "Bank of America - Banking, Credit Cards, Loans and Merrill Investing",
+  "description": "What would you like the power to do? At Bank of America, our purpose is to help make financial lives better",
+  "og_title": "Bank of America - Banking, Credit Cards, Loans and Merrill Investing",
+  "og_description": "What would you like the power to do? At Bank of America, our purpose is to help make financial lives better",
+  "cut": true,
+  "read": "2026-12-22"
+ },
+ {
+  "host": "decathlon.com",
+  "fits": false,
+  "title": "Decathlon America | Outdoor Sports Clothing & Gear",
+  "description": "Shop high-quality outdoor and running gear, apparel, and equipment for camping, hiking, running, and more",
+  "og_title": "Decathlon America | Outdoor Sports Clothing & Gear",
+  "og_description": "Shop high-quality outdoor and running gear, apparel, and equipment for camping, hiking, running, and more",
+  "h1": "Decathlon",
+  "cut": true,
+  "read": "2026-12-22"
+ }
+]

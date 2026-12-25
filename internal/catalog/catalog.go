@@ -341,7 +341,14 @@ type Service struct {
 	Platform bool `yaml:"platform"`
 	// Called are the names a vendor may use for the service in an incident;
 	// empty means its Name. See Catalog.CalledNames.
-	Called    []string      `yaml:"called"`
+	Called []string `yaml:"called"`
+	// Spoken are other names the service's own page gives the whole of it.
+	// They only read a feed's titles; no cause is found by them.
+	Spoken []string `yaml:"spoken"`
+	// Domains are the websites that are this service: a host and everything
+	// under it. A submitted website found here is already tracked. Empty
+	// means the site its own "status." page belongs to (see addFits).
+	Domains   []string      `yaml:"domains"`
 	Official  *OfficialSpec `yaml:"official"`
 	HTTP      []HTTPSpec    `yaml:"http"`
 	Specs     []MonitorSpec `yaml:"monitors"`
@@ -493,6 +500,10 @@ type Monitor struct {
 	PerRoute bool
 	// Whole is OfficialSpec.Whole.
 	Whole bool
+	// Calls are the names a notice may call the whole service of an official
+	// page by, and NoAPI says that "the API" is not the whole of it.
+	Calls []string
+	NoAPI bool
 	// NoEnds is OfficialSpec.NoEnds.
 	NoEnds    bool
 	Expect    string // http body substring
@@ -541,6 +552,10 @@ type Catalog struct {
 	byNamed   map[string]*Named
 	byID      map[uint32]*Service
 	byMonitor map[uint32]*Monitor
+	byDomain  map[string]*Service
+
+	// Fits is fits.yaml.
+	Fits *Fits
 }
 
 // Service looks a service up by slug.
@@ -605,7 +620,7 @@ func Parse(files map[string][]byte, kinds map[string]bool) (*Catalog, error) {
 
 	for n := range files {
 		switch base := path.Base(n); base {
-		case LinksFile, SuppliersFile, PastFile:
+		case LinksFile, SuppliersFile, PastFile, FitsFile:
 			other[base] = files[n]
 		default:
 			names = append(names, n)
@@ -663,7 +678,7 @@ func Parse(files map[string][]byte, kinds map[string]bool) (*Catalog, error) {
 
 	// Links name services, so they are read once those are known to be good.
 	if len(errs) == 0 {
-		errs = c.addLinks(other)
+		errs = append(c.addLinks(other), c.addFits(other[FitsFile])...)
 	}
 
 	if len(errs) > 0 {
@@ -851,7 +866,9 @@ func (s *Service) expand(kinds map[string]bool) error {
 
 		add(&Monitor{Kind: KindOfficial, Mode: ModeOfficial, Target: o.URL, Name: "Official status page",
 			Format: o.Format, Components: o.Components, Excluded: o.ExcludeComponents, PerModel: o.PerModelIncidents, PerRoute: o.PerRouteIncidents,
-			Whole: o.Whole, NoEnds: o.NoEnds, Every: s.Intervals.Official.D()})
+			Whole: o.Whole, NoEnds: o.NoEnds, Every: s.Intervals.Official.D(),
+			Calls: slices.Concat([]string{s.Name, s.ShortName()}, s.Called, s.Spoken),
+			NoAPI: s.Category != CatLLM && s.Category != CatGateway && s.Category != CatInference && !strings.HasSuffix(s.Product, " API")})
 	}
 
 	for _, h := range s.HTTP {

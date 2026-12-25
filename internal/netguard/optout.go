@@ -28,8 +28,8 @@ func (o OptOuts) Covers(host string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 
 	for host != "" {
-		// A "www." site is the same site as the bare name.
-		if o[host] || o["www."+host] {
+		// A "www." site is the same site as the bare name, where it is.
+		if o[host] || o["www."+host] && WWW(host) != "" {
 			return true
 		}
 

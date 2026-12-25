@@ -723,7 +723,7 @@ func (h *Handlers) Manage(ctx *gofr.Context) (any, error) {
 	case "saved":
 		data["Notice"] = "Saved."
 	case "tested":
-		data["Notice"] = "Test sent. It should be there now."
+		data["Notice"] = "Sent. Look in your channel."
 	}
 
 	return h.managePage(ctx, q.Get("token"), data, nil)

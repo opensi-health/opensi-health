@@ -43,6 +43,7 @@ type in struct {
 	query  map[string]string
 	header map[string]string
 	form   map[string]string
+	forms  url.Values // a form with a field sent more than once
 	body   []byte
 	ip     string
 	host   string
@@ -90,6 +91,10 @@ func do(t *testing.T, h gofr.Handler, r in) out {
 
 	for k, v := range r.form {
 		ex.Form.Set(k, v)
+	}
+
+	for k, v := range r.forms {
+		ex.Form[k] = v
 	}
 
 	res, err := h(&gofr.Context{

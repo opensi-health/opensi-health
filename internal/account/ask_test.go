@@ -40,7 +40,7 @@ func TestI54EveryRemovalAsksFirst(t *testing.T) {
 		{"/app/channels/1/delete", "1", "Remove th", "Remove", r.h.asks(r.h.askChannel(), r.h.ChannelDelete)},
 		{"/app/keys/1/revoke", "1", "Revoke th", "Revoke", r.h.asks(r.h.askKey(), r.h.KeyRevoke)},
 		{"/app/probes/1/delete", "1", "Remove this check?", "Remove", r.h.asks(r.h.askProbe(), r.h.ProbeDelete)},
-		{"/app/team/remove", "", "Remove this member from the team?", "Remove", r.h.asks(askMember, r.h.TeamRemove)},
+		{"/app/team/remove", "", "Remove this member from the team?", "Remove", r.h.asks(r.h.askMember(), r.h.TeamRemove)},
 		{"/app/team/leave", "", "Leave “", "Leave", r.h.asks(askLeave, r.h.TeamLeave)},
 	} {
 		out, err := r.post(tc.h, cookie, tc.path, url.Values{"ask": {"1"}, "user": {"42"}}, tc.id)
@@ -130,4 +130,16 @@ func TestTheKeysPageShowsTenRevokedKeys(t *testing.T) {
 	if at := strings.Index(page, "still-active"); at < 0 || at > strings.Index(page, ">Revoked</span>") {
 		t.Error("the active key is not shown first")
 	}
+}
+
+// The question names a channel as the team does.
+func TestRemovingAChannelNamesIt(t *testing.T) {
+	r := newAlertsRig(t)
+
+	out, err := r.post(r.h.asks(r.h.askChannel(), r.h.ChannelDelete), r.cookie, "/app/channels/12/delete", url.Values{"ask": {"1"}}, "12")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	contains(t, html(t, out), "Remove the channel “Payments”?")
 }

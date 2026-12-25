@@ -143,7 +143,7 @@ func TestEveryLinkOnEveryPageResolves(t *testing.T) {
 		checks = "/app/services"
 	}
 
-	for _, page := range []string{"/app", "/app/alerts", "/app/channels", checks, "/app/keys", "/app/billing", "/app/settings", "/app/settings?tab=team", "/app/settings?tab=activity"} {
+	for _, page := range []string{"/app", "/app/alerts", "/app/channels", "/app/history", checks, "/app/keys", "/app/billing", "/app/settings", "/app/settings?tab=team", "/app/settings?tab=activity"} {
 		p.goTo(page)
 		collect(p, page)
 	}
@@ -296,8 +296,8 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	follow(st, "button Alert me", `main a.btn[href^="/alerts?service="]`, "Set up alerts")
 	follow(st, "model row", `table a[href^="`+st+`/"]`, "")
 	follow(st, "link Is it down right now", `a[href="/is-`+s.slug+`-down"]`, "down right now?")
-	follow(st, "chip to another status", `main a.tab[href^="/status/"]`, "")
-	follow(st, "chip to a comparison", `main a.tab[href^="/compare/`+s.slug+`-vs-"]`, " vs ")
+	follow(st, "link to a related service", `.svc-related a[href^="/status/"]`, "")
+	follow(st, "link to a comparison", `main .ways a[href^="/compare/`+s.slug+`-vs-"]`, " vs ")
 	follow(st, "link Latest reliability report", `main a[href^="/reports/"]`, monthName(s.month))
 
 	p.goTo(st)

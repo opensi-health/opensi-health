@@ -371,7 +371,7 @@ func TestComingSoon(t *testing.T) {
 	// waitlist line for the paid ones, not cards without a price.
 	p.see("/pricing", p.goTo("/pricing"), 200, "Pricing")
 
-	const soon = "Coming soon — join the waitlist"
+	const soon = "Join the waitlist"
 
 	got := p.str(`[...document.querySelectorAll("main .plan > a, main #paid-soon a")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
 	if want := soon + "=/waitlist?feature=signin | Join the waitlist=/waitlist?feature=plan_pro"; got != want {

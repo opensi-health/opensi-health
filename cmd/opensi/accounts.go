@@ -22,7 +22,6 @@ import (
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/notify"
-	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
@@ -45,6 +44,7 @@ type accounts struct {
 	// endTold is My services' note that an end has gone by email; nil while
 	// there are none.
 	endTold func(ctx context.Context, serviceID uint64, since time.Time)
+	watched func(teamID, serviceID uint64) bool
 	// owners is "Is this your service?".
 	owners *account.Owners
 	// audit is the audit log; nil when it is switched off.
@@ -185,14 +185,17 @@ func (a *accounts) admin(st *store.Store) func(ctx *gofr.Context) (int, float64,
 }
 
 func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Store, holder *config.Holder, guard *sched.Guard, site *web.Web,
-	eng *engine.Engine, probers map[string]probe.Prober, now func() time.Time) {
+	eng *engine.Engine, now func() time.Time) {
 	a.st, a.eng, a.holder, a.log = st, eng, holder, app.Logger()
 
 	d.BaseURL = s.baseURL
 	d.Store, d.Renderer, d.Now = st, site, now
 	d.Track = a.track
 	d.Visitor = a.visitor
-	d.Alerts = notify.NewManager(st, d.Cipher, now)
+
+	rules := notify.NewManager(st, d.Cipher, now)
+	rules.Resolver = d.Resolver
+	d.Alerts = rules
 
 	// The audit log hangs on this one line. Without it nothing is recorded,
 	// the dashboard has no Activity section and /admin/audit answers 404; the
@@ -258,7 +261,6 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	}
 
 	a.h = account.NewHandlers(d)
-	a.h.Probes.SetProbers(probers)
 	a.h.Register(app)
 	a.wireOwners(app, holder)
 
@@ -267,14 +269,21 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 		IncidentURL: func(inc *incident.Incident) string { return fmt.Sprintf("%s/incidents/%d", s.baseURL, inc.ID) },
 		ServiceURL:  func(slug string) string { return s.baseURL + "/status/" + slug },
 	}
+
+	// Nil, as in production, leaves the dispatcher its guarded client.
+	if d.Transport != nil {
+		opts.HTTP = account.GuardedClient(notify.SendTimeout)
+		opts.HTTP.Transport = d.Transport
+	}
+
 	opts.Social = notify.NewSocial(st, func() bool { return holder.Get().Cost.Flags.SocialPosting }, notify.SocialConfigFrom(app.Config), opts)
 	opts.Silence = st.SilenceGuest
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
 	if app.Config.Get(envSitesPrivate) == "on" {
-		opts.Uses, opts.Told = a.uses, a.endTold
+		opts.Uses, opts.Told, opts.Watched = a.uses, a.endTold, a.watched
 	}
 
-	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)
+	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.AlertMailer(), opts)
 	a.h.Digest.Budget = a.disp.TakeWeekly
 
 	if a.owners != nil {
@@ -282,11 +291,15 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	}
 
 	a.h.SetChannelTest(a.disp.SendTest)
+	a.h.SetAlertRetry(a.disp.Retry)
 	a.h.SetOwnMail(a.disp.OwnMail)
 
 	// Mail that is only written to the log uses up none of the day's.
 	if _, logs := a.h.Mailer.(account.LogMailer); !logs {
-		a.h.Auth.SetTakeMail(a.disp.TakeSignIn)
+		a.h.Auth.SetTakeMail(a.disp.TakeSignInMail)
+		a.h.Profiles.SetTakeMail(a.disp.TakeSignInMail)
+		a.h.Profiles.SetTakeNotice(a.disp.TakeNotice)
+		a.h.SetTakeInviteMail(a.disp.TakeSignInMail)
 		a.h.Newsletter.Budget = a.disp.TakeWeekly
 	}
 
@@ -317,7 +330,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 // one. A service with no such monitor, or one whose address comes only from
 // our own environment, gets no kind and is not offered.
 func callable(def *catalog.Service) account.ServiceRef {
-	ref := account.ServiceRef{ID: def.ID, Slug: def.Slug, Name: def.Name, Label: def.FullName(), Category: def.Category, Aliases: otherNames(def)}
+	ref := account.ServiceRef{ID: def.ID, Slug: def.Slug, Name: def.Name, Label: def.FullName(), Category: def.Category, Mark: def.Mark, Aliases: otherNames(def)}
 
 	var pick *catalog.Monitor
 
@@ -415,6 +428,12 @@ func (a *accounts) authorize(ctx *gofr.Context, key string) (api.Access, error) 
 		return api.Access{}, httpx.Unauthorized("invalid API key")
 	}
 
+	// A plan with no API at all: a month's wait would not help, so it is not
+	// called a used-up quota.
+	if err := account.CanCreateAPIKey(plan); err != nil {
+		return api.Access{}, httpx.Forbidden(err.Error())
+	}
+
 	if !a.h.Keys.Allow(team, plan) {
 		return api.Access{}, httpx.TooMany("monthly API quota used up for this plan")
 	}
@@ -488,6 +507,11 @@ func (a *accounts) everyMinute(ctx *gofr.Context) {
 		ctx.Logger.Errorf("flush API usage: %v", err)
 	}
 
+	if a.disp != nil {
+		if err := a.disp.Sweep(ctx); err != nil {
+			ctx.Logger.Errorf("sweep removed and failed alerts: %v", err)
+		}
+	}
 }
 
 // ownCalls runs the checks of customers' own calls that are due. A run can take
@@ -574,8 +598,27 @@ func (a *accounts) issuesChanged(ctx *gofr.Context, n int, what string) {
 		return
 	}
 
-	e := issuesEntry(n, what)
+	a.operatorDid(ctx, issuesEntry(n, what))
+}
 
+// sitesChanged does the same for submitted websites.
+func (a *accounts) sitesChanged(ctx *gofr.Context, n int, what string) {
+	if a.audit == nil {
+		return
+	}
+
+	a.operatorDid(ctx, sitesEntry(n, what))
+}
+
+// sitesEntry is the audit row of n websites "kept" or "removed".
+func sitesEntry(n int, what string) account.Entry {
+	action := map[string]string{"kept": account.ActSitesKept, "removed": account.ActSitesRemoved}[what]
+
+	return account.Entry{Action: action, TargetType: "sites", Detail: account.Detail{Name: web.Count(n, "website", "websites")}}
+}
+
+// operatorDid records a row with the operator who did it.
+func (a *accounts) operatorDid(ctx *gofr.Context, e account.Entry) {
 	if a.h != nil {
 		if s, err := a.h.Session(ctx); err == nil && s != nil {
 			e.Actor, e.TeamID = s.UserID, s.TeamID
@@ -774,7 +817,7 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 			start = inc.StartedAt
 		}
 
-		if !start.Before(to) || (!inc.Open() && !inc.ResolvedAt.After(from)) {
+		if !start.Before(to) || (!inc.Open() && !inc.Ended().After(from)) {
 			continue
 		}
 
@@ -795,11 +838,10 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 
 		if line.Official {
 			line.Title = incident.OneLine(inc.Detail.OfficialTitle)
-			vendor := inc.Detail.VendorStarted
-			line.StartRead = !line.AlreadyOpen && (vendor.IsZero() || vendor.After(inc.StartedAt))
+			line.StartRead = !line.AlreadyOpen && inc.StartRead()
 		}
 
-		line.EndRead = line.Official && !line.Open && inc.Detail.DurationSource == incident.DurationRead
+		line.EndRead = line.Official && inc.EndIsOurs()
 
 		// The duration the pages show: the provider's stated window of
 		// impact, or "(as posted)" when it runs from posted to resolved (I36).

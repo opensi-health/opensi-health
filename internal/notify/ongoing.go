@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/incident"
@@ -9,21 +10,23 @@ import (
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
-// Ongoing is the alert a team gets when it sets up an alert for a service
-// that already has an open incident: without it, nothing would be sent
-// until the incident changed. The incident package never emits it.
+// Ongoing is the alert a team gets when it sets up, puts back or widens an
+// alert for a service that already has an open incident: without it, nothing
+// would be sent until the incident changed. The incident package never emits it.
 const Ongoing incident.EventKind = "ongoing"
 
-// ongoingKey is what makes that alert go out once.
-func ongoingKey(channelID, incidentID uint64) string {
-	return DedupeKey(0, channelID, incidentID, string(Ongoing))
+// ongoingKey is what makes that alert go out once: once more in each period of
+// an incident that its provider opened again.
+func ongoingKey(channelID, incidentID uint64, period ...string) string {
+	return DedupeKey(0, channelID, incidentID, string(Ongoing), period...)
 }
 
 // HandleOngoing tells one team about an incident that was already open when
-// the team added an alert for its service. It goes to the channels of the
-// team's matching status alert, once per incident and channel, however
-// often the alert is removed and added again. It returns when every
-// delivery has been tried.
+// the team added, put back or changed an alert for its service. It goes to
+// the channels of the team's matching status alert that were not told of the
+// incident yet, once per incident and channel, however often the alert is
+// removed, added again or changed. It returns when every delivery has been
+// tried.
 func (d *Dispatcher) HandleOngoing(ctx context.Context, teamID uint64, inc incident.Incident) {
 	d.QueueOngoing(teamID, inc)(ctx)
 }
@@ -67,10 +70,23 @@ func (d *Dispatcher) handleOngoing(ctx context.Context, teamID uint64, inc incid
 		return
 	}
 
-	jobs := d.jobs(ctx, mine, func(account.Plan) bool { return true })
+	// Without this list a channel could be told a second time, so when it
+	// cannot be read nothing is sent.
+	told, err := d.repo.ToldOfIncident(ctx, teamID, inc.ID)
+	if err != nil {
+		d.o.Logger.Errorf("notify: who was told of incident %d: %v", inc.ID, err)
+
+		return
+	}
+
+	jobs := d.jobs(ctx, inc.ServiceID, mine, func(account.Plan) bool { return true })
 
 	// One channel gets one such alert per incident, whichever rule led to it.
 	seen := map[uint64]bool{}
+	for _, id := range told {
+		seen[id] = true
+	}
+
 	once := jobs[:0]
 
 	for _, j := range jobs {
@@ -80,7 +96,13 @@ func (d *Dispatcher) handleOngoing(ctx context.Context, teamID uint64, inc incid
 		}
 	}
 
+	// One its provider opened again is told of again, as in HandleIncident.
+	var period []string
+	if n := len(inc.Detail.Periods); n > 0 {
+		period = []string{"period " + strconv.Itoa(n+1)}
+	}
+
 	d.run(ctx, once, msg, inc.ID, string(Ongoing), func(j job) string {
-		return ongoingKey(j.channel.ID, inc.ID)
+		return ongoingKey(j.channel.ID, inc.ID, period...)
 	}, turn)
 }

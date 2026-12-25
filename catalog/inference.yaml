@@ -6,6 +6,7 @@
   product: Hugging Face Hub and Spaces
   category: inference
   aliases: [hugging-face, hf, hf-inference, huggingface-inference]
+  spoken: [Hub, Hugging Face Hub]
   official: { format: rss, url: "https://status.huggingface.co/feed.rss", page: "https://status.huggingface.co", covers: "the Hub, Git hosting, Spaces and the CDN, not the inference API" }
   http:
     - { name: Website, url: "https://huggingface.co/" }

@@ -51,31 +51,31 @@ func TestTheValueIsFoundInEitherPlace(t *testing.T) {
 	const token = "0123456789abcdef0123456789abcdef"
 
 	value := Value(token)
-	file := File("acme.example")
+	file := File("acmebot.ai")
 
 	for name, c := range map[string]struct {
 		dns  TXTResolver
 		web  sites
 		want Way
 	}{
-		"record":                     {records{"_opensi.acme.example": {"other", value}}, sites{}, DNS},
-		"record with spaces":         {records{"_opensi.acme.example": {" " + value + " "}}, sites{}, DNS},
+		"record":                     {records{"_opensi.acmebot.ai": {"other", value}}, sites{}, DNS},
+		"record with spaces":         {records{"_opensi.acmebot.ai": {" " + value + " "}}, sites{}, DNS},
 		"file":                       {records{}, sites{file: {200, value}}, Site},
 		"file with other lines":      {records{}, sites{file: {200, "# ours\r\n" + value + "\r\n"}}, Site},
-		"file at www":                {records{}, sites{File("www.acme.example"): {200, value}}, Site},
-		"both":                       {records{"_opensi.acme.example": {value}}, sites{file: {200, value}}, DNS},
+		"file at www":                {records{}, sites{File("www.acmebot.ai"): {200, value}}, Site},
+		"both":                       {records{"_opensi.acmebot.ai": {value}}, sites{file: {200, value}}, DNS},
 		"dns is down, file is there": {brokenDNS{}, sites{file: {200, value}}, Site},
 
 		"nothing":                 {records{}, sites{}, None},
-		"another token":           {records{"_opensi.acme.example": {Value("ffffffffffffffffffffffffffffffff")}}, sites{file: {200, Value("f")}}, None},
-		"record at the domain":    {records{"acme.example": {value}}, sites{}, None},
-		"token without its name":  {records{"_opensi.acme.example": {token}}, sites{file: {200, token}}, None},
-		"value inside a sentence": {records{"_opensi.acme.example": {"x" + value}}, sites{file: {200, "try " + value + " today"}}, None},
+		"another token":           {records{"_opensi.acmebot.ai": {Value("ffffffffffffffffffffffffffffffff")}}, sites{file: {200, Value("f")}}, None},
+		"record at the domain":    {records{"acmebot.ai": {value}}, sites{}, None},
+		"token without its name":  {records{"_opensi.acmebot.ai": {token}}, sites{file: {200, token}}, None},
+		"value inside a sentence": {records{"_opensi.acmebot.ai": {"x" + value}}, sites{file: {200, "try " + value + " today"}}, None},
 		"a page that repeats it":  {records{}, sites{file: {404, value}}, None},
 		"redirect":                {records{}, sites{file: {302, value}, "https://elsewhere.example/": {200, value}}, None},
 		"beyond the limit":        {records{}, sites{file: {200, strings.Repeat("x\n", fileMax) + value}}, None},
 	} {
-		r, err := New(client(c.web), c.dns).Look(context.Background(), "acme.example", token)
+		r, err := New(client(c.web), c.dns).Look(context.Background(), "acmebot.ai", token)
 		if err != nil || r.Found != c.want {
 			t.Errorf("%s: %+v, %v; want %q", name, r, err, c.want)
 		}
@@ -86,8 +86,21 @@ func TestTheValueIsFoundInEitherPlace(t *testing.T) {
 	}
 }
 
+// Under an ending that hands out names, "www." is a website of its own.
+func TestTheFileAtWWWCountsOnlyForTheSameWebsite(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdef"
+
+	for domain, want := range map[string]Way{"acmebot.ai": Site, "app.acmebot.ai": Site, "acme.vercel.app": Site, "surge.sh": None, "modal.run": None} {
+		web := sites{File("www." + domain): {200, Value(token)}}
+
+		if r, err := New(client(web), records{}).Look(context.Background(), domain, token); err != nil || r.Found != want {
+			t.Errorf("%s: %+v, %v; want %q", domain, r, err, want)
+		}
+	}
+}
+
 func TestWhatWeSawIsSaid(t *testing.T) {
-	file := File("acme.example")
+	file := File("acmebot.ai")
 
 	for name, c := range map[string]struct {
 		dns    TXTResolver
@@ -96,12 +109,12 @@ func TestWhatWeSawIsSaid(t *testing.T) {
 		file   string
 	}{
 		"nothing":  {records{}, sites{file: {404, ""}}, "no such record", "no file"},
-		"other":    {records{"_opensi.acme.example": {"x"}}, sites{file: {200, "x"}}, "another value", "without the value"},
+		"other":    {records{"_opensi.acmebot.ai": {"x"}}, sites{file: {200, "x"}}, "another value", "without the value"},
 		"broken":   {brokenDNS{}, sites{file: {500, ""}}, "couldn’t read the record", "error (500)"},
 		"redirect": {records{}, sites{file: {301, ""}}, "", "leads to another one"},
 		"silent":   {records{}, sites{}, "", "didn’t answer"},
 	} {
-		r, err := New(client(c.web), c.dns).Look(context.Background(), "acme.example", "t")
+		r, err := New(client(c.web), c.dns).Look(context.Background(), "acmebot.ai", "t")
 		if err != nil || !strings.Contains(r.Record, c.record) || !strings.Contains(r.File, c.file) {
 			t.Errorf("%s: %+v, %v", name, r, err)
 		}
@@ -117,7 +130,7 @@ func TestLooksWaitForASlot(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if _, err := c.Look(ctx, "acme.example", "t"); !errors.Is(err, ErrBusy) {
+	if _, err := c.Look(ctx, "acmebot.ai", "t"); !errors.Is(err, ErrBusy) {
 		t.Errorf("err = %v", err)
 	}
 }

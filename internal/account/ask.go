@@ -1,11 +1,15 @@
 package account
 
 import (
+	"context"
+	"slices"
+	"strconv"
 	"strings"
 
 	"gofr.dev/pkg/gofr"
 
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/store"
 )
 
 // question is what the dashboard asks before one thing is removed. Every
@@ -66,13 +70,75 @@ func named(what, body, button string, name func(ctx *gofr.Context, s *Session, i
 }
 
 func (h *Handlers) askAlert() asker {
-	return named("alert", "You will not be told about it any more.", "Remove",
+	return named("alert", "You will not be told about it any more. You can undo this for 10 minutes.", "Remove",
 		func(ctx *gofr.Context, s *Session, id uint64) string { return h.alertName(ctx, s, id) })
 }
 
+// askedChannel is a channel by the name the team gave it, or by its kind and
+// where it goes.
+func (h *Handlers) askedChannel(ctx context.Context, s *Session, id uint64) string {
+	if h.d.Alerts == nil {
+		return ""
+	}
+
+	chans, _ := h.d.Alerts.Channels(ctx, s.TeamID)
+	for _, c := range chans {
+		if c.ID == id {
+			if c.Name != "" {
+				return c.Name
+			}
+
+			return channelHint(c)
+		}
+	}
+
+	return ""
+}
+
 func (h *Handlers) askChannel() asker {
-	return named("channel", "Alerts stop going there.", "Remove",
-		func(ctx *gofr.Context, s *Session, id uint64) string { return h.channelName(ctx, s, id) })
+	ask := named("channel", "Alerts stop going there. You can undo this for 10 minutes.", "Remove",
+		func(ctx *gofr.Context, s *Session, id uint64) string { return h.askedChannel(ctx, s, id) })
+
+	return func(ctx *gofr.Context, s *Session) question {
+		q := ask(ctx, s)
+
+		// An alert that goes only there would go nowhere, which its owner
+		// should hear before and not after.
+		if id, err := pathID(ctx); err == nil {
+			switch n := h.onlyTo(ctx, s, id); n {
+			case 0:
+			case 1:
+				q.Body += " 1 alert goes only there: it will be sent nowhere until you choose another channel for it."
+			default:
+				q.Body += " " + strconv.Itoa(n) + " alerts go only there: they will be sent nowhere until you choose another channel for them."
+			}
+		}
+
+		return q
+	}
+}
+
+// onlyTo is how many of the team's alerts go to the channel and to no other.
+func (h *Handlers) onlyTo(ctx *gofr.Context, s *Session, id uint64) int {
+	if h.d.Alerts == nil {
+		return 0
+	}
+
+	rules, _ := h.d.Alerts.Rules(ctx, s.TeamID)
+	chans, _ := h.d.Alerts.Channels(ctx, s.TeamID)
+	n := 0
+
+	for _, r := range rules {
+		if !slices.Contains(r.Channels, id) {
+			continue
+		}
+
+		if !slices.ContainsFunc(reached(chans), func(c store.AlertChannel) bool { return c.ID != id && slices.Contains(r.Channels, c.ID) }) {
+			n++
+		}
+	}
+
+	return n
 }
 
 func (h *Handlers) askKey() asker {
@@ -85,10 +151,33 @@ func (h *Handlers) askProbe() asker {
 		func(ctx *gofr.Context, s *Session, id uint64) string { return h.probeName(ctx, s, id) })
 }
 
-func askMember(*gofr.Context, *Session) question {
-	return question{Title: "Remove this member from the team?", Body: "They lose access to the team’s alerts, checks and keys at once.", Button: "Remove"}
+// askMember names the member by their address, so that the owner reads who
+// is about to lose access.
+func (h *Handlers) askMember() asker {
+	return func(ctx *gofr.Context, s *Session) question {
+		q := question{Title: "Remove this member from the team?", Body: "They lose access to the team’s alerts, checks and keys at once, and its alert email to them stops.", Button: "Remove"}
+
+		id, err := strconv.ParseUint(httpx.From(ctx).Form.Get("user"), 10, 64)
+		if err != nil {
+			return q
+		}
+
+		// Only the team's own members are read, so no other address is named.
+		members, err := h.d.Store.Members(ctx, s.TeamID)
+		if err != nil {
+			return q
+		}
+
+		for _, m := range members {
+			if m.UserID == id {
+				q.Title = "Remove " + m.Email + " from the team?"
+			}
+		}
+
+		return q
+	}
 }
 
 func askLeave(_ *gofr.Context, s *Session) question {
-	return question{Title: "Leave “" + s.TeamName + "”?", Body: "You lose access to its alerts, checks and keys at once. The owner can invite you again.", Button: "Leave"}
+	return question{Title: "Leave “" + s.TeamName + "”?", Body: "You lose access to its alerts, checks and keys at once, and its alert email to you stops. The owner can invite you again.", Button: "Leave"}
 }

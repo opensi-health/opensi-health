@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -59,6 +60,8 @@ type Probes struct {
 	now      func() time.Time
 	log      Logger
 	resolver Resolver
+	// transport carries the checks we run. Nil is the guarded transport.
+	transport http.RoundTripper
 
 	once    sync.Once
 	probers map[string]probe.Prober
@@ -125,13 +128,32 @@ func streak(t store.PrivateTarget, class probe.ErrClass, now time.Time) (n int, 
 	return min(n, maxStreak), since, n == FailAlertAfter, false
 }
 
+// keyChecksSince is the release from which a check we run with the
+// customer's key really calls the model. Before it no call was made and every
+// such check was stored as an auth error, so a failure streak from then is
+// ours and not the customer's.
+//
+// It has to be the time of that release, or the last midnight before it. A
+// streak that starts at or after it is told as any other. If the release is
+// live a little earlier, a check whose key is really refused starts again at
+// each result until this time, and is told three checks after it.
+var keyChecksSince = time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+
+// neverCalled reports whether a target's failure streak is from before we
+// made the calls of such checks (keyChecksSince).
+func neverCalled(t store.PrivateTarget) bool {
+	return strings.HasPrefix(t.Kind, "llm.") && !t.Reported && t.LastClass == int(probe.AuthError) &&
+		!t.FailingSince.IsZero() && t.FailingSince.Before(keyChecksSince)
+}
+
 // NewProbes builds the service.
 func NewProbes(repo ProbeRepo, cipher *Cipher, now func() time.Time, log Logger) *Probes {
 	return &Probes{repo: repo, cipher: cipher, now: now, log: orNop(log), env: map[string]string{}}
 }
 
-// SetProbers replaces the probers. Tests use it; otherwise they are built
-// from the registry on first use.
+// SetProbers replaces the probers. Only tests use it: the ones built from the
+// registry on first use are the only ones that see a customer's key and that
+// cannot reach our own network. The probers of our public checks do neither.
 func (p *Probes) SetProbers(m map[string]probe.Prober) {
 	p.once.Do(func() {})
 	p.probers = m
@@ -148,9 +170,12 @@ func (p *Probes) build() map[string]probe.Prober {
 	p.once.Do(func() {
 		// Its own client on the guarded transport: the endpoint is whatever
 		// the customer typed, so it must not be able to reach our network.
-		p.probers = probe.Build(probe.Deps{
-			Client: probe.NewClient(GuardedTransport()), Getenv: p.getenv, Now: p.now,
-		})
+		rt := p.transport
+		if rt == nil {
+			rt = GuardedTransport()
+		}
+
+		p.probers = probe.Build(probe.Deps{Client: probe.NewClient(rt), Getenv: p.getenv, Now: p.now})
 	})
 
 	return p.probers
@@ -415,6 +440,12 @@ func (p *Probes) run(ctx context.Context, prober probe.Prober, d store.DueTarget
 // latency a customer reported; below zero is "not measured".
 func (p *Probes) record(ctx context.Context, d store.DueTarget, class probe.ErrClass, ms int, now time.Time) bool {
 	t := d.PrivateTarget
+
+	// The first result of a real call starts the record: a good one ends no
+	// failure, and a bad one is the first of its streak.
+	if neverCalled(t) {
+		t.FailStreak, t.FailingSince = 0, time.Time{}
+	}
 
 	n, since, failing, recovered := streak(t, class, now)
 

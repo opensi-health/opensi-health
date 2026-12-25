@@ -48,7 +48,7 @@ func (r *teamsRig) invite(owner *Session, email string) {
 		r.t.Fatalf("the owner's session: %v", err)
 	}
 
-	if err := r.h.invite(r.ctx, fresh, email); err != nil {
+	if _, err := r.h.invite(r.ctx, fresh, email); err != nil {
 		r.t.Fatalf("invite %s: %v", email, err)
 	}
 }
@@ -870,7 +870,7 @@ func TestOverLimitSeatsAreCountedFromTheOwner(t *testing.T) {
 	}
 
 	// The invite form keeps refusing at the limit.
-	if err := r.h.invite(r.ctx, r.look(r.adaCookie), "erin@example.com"); statusOf(err) != http.StatusForbidden {
+	if _, err := r.h.invite(r.ctx, r.look(r.adaCookie), "erin@example.com"); statusOf(err) != http.StatusForbidden {
 		t.Fatalf("an invitation into a team over its limit: %v", err)
 	}
 

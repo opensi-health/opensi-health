@@ -1,6 +1,8 @@
 /* Progressive enhancement only: every page works without this.
    A file, not an inline script: the Content-Security-Policy allows scripts by
    where they come from (internal/web/csp.go), and nothing inline. */
+/* What only works with a script is shown by one. */
+document.querySelectorAll('[data-script]').forEach(function (e) { e.hidden = false; });
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-copy]');
   if (!b) return;
@@ -24,6 +26,7 @@ document.addEventListener('htmx:beforeSwap', function (e) {
   t.querySelectorAll('input[id]').forEach(function (i) { if (i.type !== 'hidden' && i.value) kept.typed[i.id] = i.value; });
 });
 document.addEventListener('htmx:afterSwap', function () {
+  document.querySelectorAll('[data-script]').forEach(function (e) { e.hidden = false; });
   if (!kept) return;
   kept.open.forEach(function (id) { var d = document.getElementById(id); if (d && d.tagName === 'DETAILS') d.open = true; });
   Object.keys(kept.typed).forEach(function (id) { var i = document.getElementById(id); if (i && i.tagName === 'INPUT' && !i.value) i.value = kept.typed[id]; });
@@ -171,9 +174,18 @@ document.querySelectorAll('.combo').forEach(function (box) {
   /* A notice comes as ?msg=…; once shown, the address loses it, so a reload
      does not show it again. */
   if (/[?&]msg=/.test(location.search) && history.replaceState) {
-    var rest = location.search.slice(1).split('&').filter(function (kv) { var k = kv.split('=')[0]; return k !== 'msg' && k !== 'n'; }).join('&');
+    var rest = location.search.slice(1).split('&').filter(function (kv) { var k = kv.split('=')[0]; return k !== 'msg' && k !== 'n' && k !== 'undo'; }).join('&');
     history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
   }
+
+  /* A short screen shows only part of the menu: the page's own item is in it. */
+  (function () {
+    var side = document.querySelector('.side'), on = side && side.querySelector('[aria-current=page]');
+    if (!on) return;
+    var s = side.getBoundingClientRect(), r = on.getBoundingClientRect();
+    /* The menu's own scroll, not the page's. */
+    if (r.bottom > s.bottom - 8) side.scrollTop += r.bottom - s.bottom + 8;
+  })();
 
   /* A side panel or the phone's menu is open while the address names it.
      Escape closes it, and opening one puts the cursor in its first field. */
@@ -181,23 +193,88 @@ document.querySelectorAll('.combo').forEach(function (box) {
     var t = location.hash && document.getElementById(location.hash.slice(1));
     return t && (t.classList.contains('panel') || t.id === 'menu') ? t : null;
   }
+  /* A panel the server opened has .open and no name in the address. */
   function focusPanel() {
-    var p = openPanel();
+    var p = openPanel() || document.querySelector('.panel.open');
     if (!p) return;
-    var f = p.querySelector('.drawer input[type=search]:not([hidden])') || p.querySelector('.drawer input:not([type=hidden]):not([disabled]), .drawer select, .side .nav');
+    /* What the page itself put the cursor on stays: an error, "Cancel". */
+    if (p.contains(document.activeElement)) return;
+    /* The browser may not have got to that yet. */
+    var own = p.querySelector('[autofocus]');
+    if (own) { own.focus({ preventScroll: true }); return; }
+    /* A dropdown's own search box and its hidden select take no focus. */
+    var f = p.querySelector('.drawer input[type=search]:not([hidden]):not(.dd-s)') ||
+      p.querySelector('.drawer input:not([type=hidden]):not([disabled]):not(.dd-s), .drawer .dd-b, .drawer select:not([aria-hidden]), .drawer .codebox .bt:not([hidden]), .side .nav');
     if (f) f.focus({ preventScroll: true });
   }
-  window.addEventListener('hashchange', focusPanel);
+  /* While a panel or the menu is open, what lies behind it can't be reached,
+     and closing it gives the cursor back to what opened it. The menu is a
+     part of the page from 1024px up, and hides nothing there. */
+  var narrow = window.matchMedia('(max-width: 1023px)'), off = [], opener = null;
+  function behind() {
+    off.forEach(function (el) { el.inert = false; });
+    off = [];
+    var p = openPanel() || document.querySelector('.panel.open');
+    if (p && p.id === 'menu') p = narrow.matches ? p.querySelector('.side') : null;
+    for (var el = p; el && el !== document.body; el = el.parentElement) {
+      Array.prototype.forEach.call(el.parentElement.children, function (s) {
+        if (s === el || s.inert || s.matches('.menu-scrim, .toast, script')) return;
+        s.inert = true;
+        off.push(s);
+      });
+    }
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('a[href^="#"]');
+    if (a && a.getAttribute('href').length > 1 && !a.closest('.panel, .side')) opener = a;
+  });
+  window.addEventListener('hashchange', function () {
+    behind();
+    if (openPanel()) { focusPanel(); return; }
+    if (opener) opener.focus({ preventScroll: true });
+    opener = null;
+  });
+  narrow.addEventListener('change', behind);
   /* After the rest of this script, which shows the picker's search box. */
-  setTimeout(focusPanel, 0);
+  setTimeout(function () { behind(); focusPanel(); }, 0);
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     var open = document.querySelector('.panel.open');
     /* With nothing behind it, leaving is going back. */
     if (open && open.hasAttribute('data-leave')) { location.href = open.querySelector('.scrim').href; return; }
-    if (open) { open.classList.remove('open'); return; }
+    if (open) {
+      open.classList.remove('open');
+      behind();
+      /* A reload of the address must not open it again. */
+      var q = new URLSearchParams(location.search);
+      if (q.has('edit') && history.replaceState) {
+        q.delete('edit');
+        history.replaceState(null, '', location.pathname + (String(q) ? '?' + q : '') + location.hash);
+      }
+      return;
+    }
     if (openPanel()) history.back();
   });
+
+  /* Time zone: a button that picks the zone this device is in. It only sets
+     the select; the person still presses Save. Some browsers give an older
+     name for a zone, which the option carries in data-also. */
+  (function () {
+    var zone = document.getElementById('zone'), bt = document.getElementById('zone-device'), here = '';
+    if (!zone || !bt) return;
+    try { here = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    if (here === 'Etc/UTC' || here === 'GMT') here = 'UTC';
+    var at = Array.prototype.findIndex.call(zone.options, function (o) { return o.value === here || o.getAttribute('data-also') === here; });
+    if (at < 0) return;
+    function show() { bt.hidden = zone.selectedIndex === at; }
+    bt.textContent = 'Use this device’s zone (' + zone.options[at].text + ')';
+    bt.addEventListener('click', function () {
+      zone.selectedIndex = at;
+      zone.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    zone.addEventListener('change', show);
+    show();
+  })();
 
   /* The alerts table: the header box selects the page, and then offers
      every alert that matches. Without this each box and the form's buttons
@@ -245,7 +322,8 @@ document.querySelectorAll('.combo').forEach(function (box) {
   var cat = document.getElementById('pick-cat'), allPick = document.getElementById('pick-all');
   var clearPick = document.getElementById('pick-clear'), selected = document.getElementById('pick-selected');
   var submit = document.getElementById('pick-submit'), none = document.getElementById('pick-none');
-  var options = Array.prototype.slice.call(form.querySelectorAll('.popt'));
+  /* The services only: the channel boxes below look the same. */
+  var options = Array.prototype.slice.call(form.querySelectorAll('.plist .popt'));
   var room = form.hasAttribute('data-room') ? parseInt(form.getAttribute('data-room'), 10) : -1;
   search.hidden = false;
   document.getElementById('pick-tools').hidden = false;
@@ -334,11 +412,11 @@ document.querySelectorAll('.combo').forEach(function (box) {
   if (!box) return;
   var most = Number(box.getAttribute('data-most'));
   var count = document.getElementById('picks-count');
-  var all = Array.prototype.slice.call(box.querySelectorAll('input[name="service"]'));
+  var all = Array.prototype.slice.call(box.querySelectorAll('.pick input'));
   function tell() {
     var n = all.filter(function (i) { return i.checked; }).length;
     all.forEach(function (i) { i.disabled = !i.checked && n >= most; });
-    count.textContent = n >= most ? n + ' of ' + most + ' picked. Take one off to swap it.' : n + ' of ' + most + ' picked, free.';
+    count.textContent = n >= most ? n + ' of ' + most + ' picked. Take one off to swap it.' : n + ' of ' + most + ' picked' + (box.getAttribute('data-free') === 'no' ? '.' : ', free.');
   }
   box.addEventListener('change', tell);
   tell();

@@ -190,6 +190,7 @@ func newFixture(t *testing.T) *fixture {
 
 	f.API = New(Deps{
 		Engine: eng, Store: store.New(db), Now: func() time.Time { return now }, BaseURL: "https://opensi.health",
+		Site: submitted,
 		Authorize: func(_ *gofr.Context, key string) (Access, error) {
 			f.calls[key]++
 
@@ -1211,7 +1212,7 @@ func TestTheOpenAPIDocumentMatchesTheRoutes(t *testing.T) {
 			}
 
 			// The public endpoints, and only they, need no key.
-			public := p == "/status" || p == "/report/{slug}" || p == "/impact" || p == "/impact/{slug}"
+			public := p == "/status" || p == "/report/{slug}" || p == "/impact" || p == "/impact/{slug}" || p == "/sites/{host}"
 			if public == (len(op.Security) > 0) {
 				t.Errorf("%s %s: security = %v, public = %v", method, p, op.Security, public)
 			}

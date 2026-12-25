@@ -158,27 +158,31 @@ func TestSmallWordsOfTheServicePages(t *testing.T) {
 }
 
 // A provider can post on the 1st an impact that lies in the month before. The
-// month it is counted in has all of its time, as its own page says.
+// incident is counted in the month in which people were first affected, and
+// all of its time is in a month.
 func TestAnImpactBeforeTheMonthIsNotLost(t *testing.T) {
 	now := time.Date(2026, 12, 24, 19, 0, 0, 0, time.UTC)
 	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
-	for _, c := range []struct{ from, to time.Duration }{{-4 * time.Hour, -time.Hour}, {-4 * time.Hour, 20 * time.Minute}} {
+	for _, c := range []struct{ from, to, own, after time.Duration }{
+		{-4 * time.Hour, -time.Hour, 3 * time.Hour, 0},
+		{-4 * time.Hour, 20 * time.Minute, 4 * time.Hour, 20 * time.Minute},
+	} {
 		inc := &incident.Incident{ID: 1, ServiceID: 1, StartedAt: day.Add(30 * time.Minute), ResolvedAt: day.Add(40 * time.Minute),
 			Detail: incident.Detail{Source: incident.SourceOfficial, DurationSource: incident.DurationImpact, ImpactStart: day.Add(c.from), ImpactEnd: day.Add(c.to)}}
-		want := c.to - c.from
 
 		months := monthsOf([]*incident.Incident{inc}, now)
-		if len(months) != 1 || months[0].Count != 1 || months[0].Downtime != want {
-			t.Errorf("the months are %+v, want one with %s", months, want)
+		if n := len(months); n == 0 || months[n-1].Count != 1 || months[n-1].Downtime != c.own || (n == 2) != (c.after > 0) || n == 2 && months[0].OlderTime != c.after {
+			t.Errorf("the months are %+v, want %s in November and %s in December", months, c.own, c.after)
 		}
 
 		v := svc("acme", "Acme", "", catalog.CatLLM, status.Operational)
 		v.Def.ID, v.HasO, v.Official = 1, true, status.Operational
+		v.Days = []engine.Day{{Date: day.AddDate(0, 0, -1), Status: status.Operational}}
 
-		rep := Build(&engine.Snapshot{Services: []*engine.Service{v}, Incidents: []*incident.Incident{inc}}, "2026-12", now)
-		if rep == nil || len(rep.Rows) != 1 || rep.Rows[0].Downtime != want {
-			t.Errorf("the report is %+v, want %s in incident", rep, want)
+		rep := Build(&engine.Snapshot{Services: []*engine.Service{v}, Incidents: []*incident.Incident{inc}}, "2026-11", now)
+		if rep == nil || len(rep.Rows) != 1 || rep.Rows[0].Downtime != c.own {
+			t.Errorf("the report is %+v, want %s in incident", rep, c.own)
 		}
 	}
 }
