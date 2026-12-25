@@ -245,7 +245,7 @@ func notApplied(why string) error {
 
 // dodoStatus puts a Dodo subscription status in the words apply knows.
 // A subscription on hold (a renewal that could not be charged) ends the paid
-// plan until the buyer pays: Dodo does not retry on its own.
+// plan until a payment succeeds, by Dodo's retry or a new payment method.
 var dodoStatus = map[string]string{
 	"pending":   "incomplete", // not paid yet: the plan stays as it is
 	"active":    "active",
@@ -316,7 +316,9 @@ func (b *Billing) dodoChange(ctx context.Context, payload []byte) (change, bool,
 	}
 
 	c.periodEnd = sub.CurrentPeriodEnd
-	if !d.NextBillingDate.IsZero() {
+	// While past_due the next billing date ends a period that is not paid, so
+	// the date stored before stays.
+	if !d.NextBillingDate.IsZero() && c.status != "past_due" {
 		c.periodEnd = d.NextBillingDate.UTC()
 	}
 

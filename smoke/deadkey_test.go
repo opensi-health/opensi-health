@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The smoke server stages one service whose key is refused: run.sh sets
@@ -74,6 +75,14 @@ func TestADeadKeyShowsNoZeroFigure(t *testing.T) {
 
 	if up, has := svc["uptime_24h"]; has && up.(float64) < 0.5 {
 		t.Errorf("/api/v1/status: %s has uptime_24h %v: the refused calls were counted as failures", slug, up)
+	}
+
+	// The checks run once a minute, the first some time after the server's
+	// start: until then the page rightly names the official page alone.
+	for end := time.Now().Add(100 * time.Second); time.Now().Before(end); time.Sleep(2 * time.Second) {
+		if strings.Contains(get(t, "/status/"+slug).Body, "our checks that its API server answers") {
+			break
+		}
 	}
 
 	p := open(t)

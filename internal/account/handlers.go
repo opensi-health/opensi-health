@@ -1300,6 +1300,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		"CanDrift":      lim.DriftAlerts,
 		"AlertLimit":    quantity(lim.MaxAlertServices, "service", "services"),
 		"ProbeLimit":    quantity(lim.PrivateProbes, "check", "checks"),
+		"ProProbes":     quantity(LimitsFor(Pro).PrivateProbes, "check", "checks"),
 		"SeatLimit":     quantity(lim.Seats, "seat", "seats"),
 		"HasProbes":     lim.PrivateProbes != 0,
 		"HasKeys":       CanCreateAPIKey(s.Plan) == nil,
@@ -1359,13 +1360,23 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		if !InstantEmail(s.Plan) {
 			data["EmailNote"] = "On " + Name(s.Plan) + ", email alerts come as one digest a day. Slack, Discord, Google Chat and webhook alerts go out as they happen."
 		}
-		data["Watched"], data["Troubled"], data["Quiet"] = len(sent), troubled, len(quiet)
+		// A drift alert that is not sent needs Pro, whatever the number of
+		// services, so it is counted apart from the plan's service limit.
+		drift := 0
+
+		for _, r := range rules {
+			if quiet[r.ID] && r.Kind == store.RuleDrift {
+				drift++
+			}
+		}
+
+		data["Watched"], data["Troubled"], data["Quiet"], data["QuietDrift"] = len(sent), troubled, len(quiet)-drift, drift
 
 		// The Free plan's limit, as the picker and the overview show it.
 		if lim.MaxAlertServices != Unlimited {
 			room := max(lim.MaxAlertServices-len(covered), 0)
 			data["Limit"], data["Room"] = lim.MaxAlertServices, room
-			data["LimitPct"] = min(100, len(covered)*100/max(lim.MaxAlertServices, 1))
+			data["LimitPct"] = min(100, len(sent)*100/max(lim.MaxAlertServices, 1))
 		}
 
 		// The picker lists the services with no status alert yet; the ones
@@ -1500,6 +1511,10 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		used := "Never"
 		if !k.LastUsedAt.IsZero() {
 			used = day(k.LastUsedAt)
+		}
+
+		if k.RevokedAt.IsZero() {
+			data["LiveKeys"] = true
 		}
 
 		keyViews = append(keyViews, keyView{

@@ -1,9 +1,13 @@
 package smoke
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
+
+// callFailed finds a share of answered calls that is under 100%.
+var callFailed = regexp.MustCompile(`succeeded \d?\d\.\d+% of the time in the last 24 hours`)
 
 // TestNamedAliasPage: "is ChatGPT down" is a page of its own under the app's
 // name, on a desk and on a phone. It shows the provider's one status, says
@@ -24,7 +28,13 @@ func TestNamedAliasPage(t *testing.T) {
 			failf(t, "%s: the canonical address is %q, want the page itself", at, got)
 		}
 
-		if answer := p.text("p.answer"); !strings.Contains(answer, name) || strings.Contains(answer, "OpenAI") {
+		// "Working" is said only when every call of ours in the last 24 hours
+		// was answered. With a failed one among them, as the sample data can
+		// have, the answer is the word of the page, in these words alone.
+		answer, failed := p.text("p.answer"), callFailed.MatchString(p.text("main"))
+		if failed && answer != "OpenAI’s status page reports no problem" {
+			failf(t, "%s: a call failed, and the answer %q is not the word of the page", at, answer)
+		} else if !failed && (!strings.Contains(answer, name) || strings.Contains(answer, "OpenAI")) {
 			failf(t, "%s: the answer %q is not said of %s", at, answer, name)
 		}
 

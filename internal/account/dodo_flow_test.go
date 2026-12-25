@@ -304,8 +304,7 @@ func TestDodoPastDueIsAccepted(t *testing.T) {
 	f.ok("subscription.active", "active", 30)
 
 	if err := f.send("msg_due", "subscription.past_due", "past_due", "sub_1", 30); err != nil {
-		t.Errorf("PRODUCT BUG: a subscription.past_due delivery is refused (%v): Dodo retries it and records it as failed "+
-			"(internal/account/dodo.go dodoStatus has no past_due)", err)
+		t.Errorf("a subscription.past_due delivery was refused: %v", err)
 	}
 
 	if f.plan() != Pro {
@@ -417,13 +416,11 @@ func TestAfterADowngradeTheAlertsPageMarksWhatIsNotSent(t *testing.T) {
 
 	if len(unmarked) > 0 {
 		slices.Sort(unmarked)
-		t.Errorf("PRODUCT BUG: expected the alerts beyond the plan (%v) to be marked as not sent; got rows like any other "+
-			"(web/templates/app_dashboard.html alert-table)", unmarked)
+		t.Errorf("alerts beyond the plan (%v) are not marked as not sent", unmarked)
 	}
 
 	if strings.Contains(page, "You are watching 3 of 3 services") {
-		t.Errorf("PRODUCT BUG: expected the Alerts page to count the team's 5 alerts, 3 of them sent; got %q "+
-			"(web/templates/app_dashboard.html, internal/account/handlers.go Room)", "You are watching 3 of 3 services")
+		t.Errorf("the Alerts page says %q to a team with 5 alerts, 3 of them sent", "You are watching 3 of 3 services")
 	}
 }
 
@@ -440,8 +437,7 @@ func TestAfterADowngradeTheOverviewCountIsTrue(t *testing.T) {
 	limit, _ := strconv.Atoi(m[2])
 
 	if watched > limit {
-		t.Errorf("PRODUCT BUG: expected the Overview to count at most the %d services whose alerts are sent; got \"%d of %d\" "+
-			"(web/templates/app_dashboard.html Services watched, internal/account/handlers.go Watched)", limit, watched, limit)
+		t.Errorf("the Overview counts \"%d of %d\" services; only those whose alerts are sent count", watched, limit)
 	}
 }
 
@@ -450,8 +446,7 @@ func TestAfterADowngradeTheChecksCanStillBeSeen(t *testing.T) {
 	page := f.pages(f.cookie, "/app/checks")
 
 	if !strings.Contains(page, "nightly-summary-check") {
-		t.Error("PRODUCT BUG: after a downgrade the Your own calls page shows only the upsell: the team's check is not listed, " +
-			"cannot be removed, and nothing says its reports are now refused (web/templates/app_dashboard.html {{if not .HasProbes}})")
+		t.Error("after a downgrade the Your own calls page does not list the team's check")
 	}
 }
 

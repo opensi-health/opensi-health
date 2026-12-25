@@ -12,7 +12,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **Alerts without an account.** Pick up to three services, press Slack,
   Discord or Webhook, paste the address and a test arrives. Each message in
   Slack, Discord or Google Chat has a link that changes or stops the alerts. A
-  webhook of your own first has to answer with a code we send it.
+  webhook of your own first has to answer with a code we send it. Alerts that
+  were stopped are deleted after 90 days.
 - **Buttons that add OpenSI Health to Claude, Cursor, VS Code and Kiro**, on
   the MCP guide, and one-line commands for Claude Code, Codex and Gemini CLI.
 - For those who run their own instance: "Add to Slack" and "Add to Discord",
@@ -33,6 +34,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
   only the services whose alerts are sent.
 - Checks and API keys made on Pro stay listed after that, and can be removed.
 - A late payment in Dodo's grace period is recorded, and the team keeps Pro.
+  The dashboard says the last payment failed, with no "Paid through" date.
+  A late notice of it no longer brings back a plan that has ended.
+- A model drift alert that is not sent says that it needs Pro.
 
 ## v0.1.22 (2026-12-25)
 
@@ -49,8 +53,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **A month holds only its own time.** An outage page no longer gives a month
   more hours of trouble than it has, and says how long an older incident ran
   into it.
-- "Ongoing" and "since" are said only of an incident that is still open, and
-  an incident's page says its start once.
+- An incident that is over is no longer called ongoing, and an incident's page
+  says its start once.
 - A long-running event of one region names that region alone.
 - The points of a model's speed chart stand at their own time on the axis.
 - The card to embed fits the frame its snippet asks for.

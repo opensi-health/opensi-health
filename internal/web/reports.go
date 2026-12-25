@@ -365,7 +365,10 @@ func earlierNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) st
 			continue
 		}
 
-		first = earlierBegun(first, inc)
+		if first == nil || inc.LongSince().Before(first.LongSince()) {
+			first = inc
+		}
+
 		n++
 	}
 
@@ -390,6 +393,25 @@ func earlierNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) st
 	}
 
 	return note + " open since " + at.UTC().Format("2 Jan 2006") + ", not counted here"
+}
+
+// ownSpans is the time an incident counts in the month it is counted in, which
+// begins at start. A provider can post an impact that lies before the notice of
+// it, also in the month before: no other month counts that time, so this one
+// does. One that has run for weeks counts from the month on.
+func ownSpans(inc *incident.Incident, start, now time.Time) []incident.Period {
+	spans := slices.Clone(inc.CountedSpans(now))
+	if !inc.Detail.LongRunning {
+		return spans
+	}
+
+	for i := range spans {
+		if spans[i].From.Before(start) {
+			spans[i].From = start
+		}
+	}
+
+	return spans
 }
 
 // FewCalls is the row's note of why a service we call shows no uptime, or "".
@@ -720,10 +742,10 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 
 			counted = append(counted, inc)
-			spans = append(spans, inc.CountedSpans(now)...)
-			// Only the part inside the month: what goes on after it is said
-			// by the next month's earlierNote.
-			row.Downtime = incident.Covered(spans, start, end)
+			spans = append(spans, ownSpans(inc, start, now)...)
+			// Cut at the end of the month: what goes on after it is said by
+			// the next month's earlierNote.
+			row.Downtime = incident.Covered(spans, time.Time{}, end)
 
 			if m := LeadMinutes(inc); m > 0 {
 				leads = append(leads, m)
