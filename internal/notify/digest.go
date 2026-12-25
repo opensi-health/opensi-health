@@ -127,15 +127,21 @@ func (d *Dispatcher) today(ctx context.Context) {
 	d.budget.emailDay = emailDay{day: day, used: used, weekly: sent}
 }
 
+// dayCap is how many alert emails the day has, where there is a cap. The
+// caller holds the budget's lock.
+func (d *Dispatcher) dayCap() int {
+	if d.o.EmailCap > 0 {
+		return d.o.EmailCap
+	}
+
+	// Sign-ins came out of the same mail.
+	return min(DailyEmailCap, ProviderDay-d.budget.signIns)
+}
+
 // spend takes one of the day's emails. The cap is logged once a day, when it
 // is reached.
 func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
-	limit := d.o.EmailCap
-	if limit == 0 {
-		limit = DailyEmailCap
-	}
-
-	if limit < 0 {
+	if d.o.EmailCap < 0 {
 		return func() {}, true
 	}
 
@@ -146,12 +152,7 @@ func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
 
 	d.today(ctx)
 
-	day := b.day
-
-	// Sign-ins came out of the same mail.
-	if d.o.EmailCap == 0 {
-		limit = min(limit, ProviderDay-b.signIns)
-	}
+	day, limit := b.day, d.dayCap()
 
 	if !b.room(use, limit) {
 		if use < forTest && !b.logged {

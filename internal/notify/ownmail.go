@@ -25,9 +25,27 @@ const (
 	// not held to it: they go as long as the ceiling has room.
 	FreeOwnEmails = 30
 	// OwnEmailsADay is the ceiling: the most emails a day about own services,
-	// for all teams of all plans together.
-	OwnEmailsADay = 40
+	// for all teams of all plans together. It is lower where the day's cap
+	// is, so that otherEmails of it stay for the other alerts, and never below
+	// ownEmailsLeast.
+	OwnEmailsADay  = 40
+	otherEmails    = 30
+	ownEmailsLeast = 10
 )
+
+// ownCeiling is today's ceiling.
+func (d *Dispatcher) ownCeiling(ctx context.Context) int {
+	if d.o.EmailCap < 0 {
+		return OwnEmailsADay
+	}
+
+	d.budget.mu.Lock()
+	defer d.budget.mu.Unlock()
+
+	d.today(ctx)
+
+	return min(OwnEmailsADay, max(d.dayCap()-otherEmails, ownEmailsLeast))
+}
 
 // firstOutage is how many emails an outage and its end take.
 const firstOutage = 2
@@ -74,10 +92,10 @@ func (d *Dispatcher) ownToday(ctx context.Context, teamID uint64) {
 
 func ownEvents() []string { return []string{ServiceFailing, ServiceRecovered, ServicePaused} }
 
-func (d *Dispatcher) ownRoom(teamID uint64, plan account.Plan) bool {
+func (d *Dispatcher) ownRoom(ctx context.Context, teamID uint64, plan account.Plan) bool {
 	n := d.own.team[teamID]
 
-	return n < account.LimitsFor(plan).OwnEmails && d.own.all < OwnEmailsADay &&
+	return n < account.LimitsFor(plan).OwnEmails && d.own.all < d.ownCeiling(ctx) &&
 		(account.InstantEmail(plan) || n < firstOutage || d.own.free < FreeOwnEmails)
 }
 
@@ -90,7 +108,7 @@ func (d *Dispatcher) takeOwn(ctx context.Context, teamID uint64, plan account.Pl
 
 	d.ownToday(ctx, teamID)
 
-	if !d.ownRoom(teamID, plan) {
+	if !d.ownRoom(ctx, teamID, plan) {
 		return d.own.team[teamID], nil, false
 	}
 
@@ -133,7 +151,7 @@ func (d *Dispatcher) OwnMail(ctx context.Context, teamID uint64, plan account.Pl
 	d.ownToday(ctx, teamID)
 
 	return account.OwnMail{
-		Used: d.own.team[teamID], Limit: account.LimitsFor(plan).OwnEmails, Out: !d.ownRoom(teamID, plan) || d.emailsOut(ctx, useOf(plan)),
+		Used: d.own.team[teamID], Limit: account.LimitsFor(plan).OwnEmails, Out: !d.ownRoom(ctx, teamID, plan) || d.emailsOut(ctx, useOf(plan)),
 	}
 }
 

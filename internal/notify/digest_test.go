@@ -260,3 +260,24 @@ func TestADigestWithoutRoomForFreeStillGoesToPaidTeams(t *testing.T) {
 		t.Errorf("%d digests, %v", n, err)
 	}
 }
+
+// Sign-ins come out of the same mail, and the ceiling for own services gives
+// way with the day's cap.
+func TestOwnServicesLeaveStatusAlertsAShareOnADayOfSignIns(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+
+	for range 60 {
+		r.d.TakeSignIn(ctx)
+	}
+
+	for _, team := range []uint64{1, 2} {
+		r.team(team, "pro")
+		r.channel(t, team, account.ChannelEmail, "a@example.com", "")
+		ownAlerts(r, team, "pro", 20)
+	}
+
+	if r.mail.count() != ownEmailsLeast || !r.d.takeEmail(ctx, forPaid) || !r.d.takeEmail(ctx, forFree) {
+		t.Errorf("%d emails about own services of the %d the day has", r.mail.count(), ProviderDay-60)
+	}
+}
