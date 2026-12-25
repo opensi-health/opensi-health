@@ -549,16 +549,27 @@ func (b *Billing) apply(ctx context.Context, c change) error {
 	// A team has one subscription row. An event that pays for nothing and is
 	// about another subscription (a first checkout whose payment failed and
 	// that the provider expires a day later) must neither replace the row of
-	// the subscription the team pays for nor end its plan.
-	if !paying(c.status) {
+	// the subscription the team pays for nor end its plan. A past_due one is
+	// not paid either, and arriving late it must not bring back the plan of a
+	// subscription that is over.
+	if !paying(c.status) || c.status == "past_due" {
 		cur, ok, err := b.repo.SubscriptionByTeam(ctx, c.teamID)
 		if err != nil {
 			return err
 		}
 
-		if ok && paying(cur.Status) && (cur.Provider != c.provider || cur.ExternalID != c.externalID) {
+		same := cur.Provider == c.provider && cur.ExternalID == c.externalID
+
+		if ok && !same && paying(cur.Status) {
 			b.log.Infof("billing: %s subscription %s is %s; team %d pays through %s, left as it is",
 				c.provider, c.externalID, c.status, c.teamID, cur.ExternalID)
+
+			return nil
+		}
+
+		if ok && same && c.status == "past_due" && ended(cur.Status) {
+			b.log.Infof("billing: %s subscription %s is %s; team %d's is %s, left as it is",
+				c.provider, c.externalID, c.status, c.teamID, cur.Status)
 
 			return nil
 		}

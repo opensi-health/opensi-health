@@ -14,6 +14,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
   only the services whose alerts are sent.
 - Checks and API keys made on Pro stay listed after that, and can be removed.
 - A late payment in Dodo's grace period is recorded, and the team keeps Pro.
+  The dashboard says the last payment failed, with no "Paid through" date.
+  A late notice of it no longer brings back a plan that has ended.
+- A model drift alert that is not sent says that it needs Pro.
 
 ## v0.1.21 (2026-12-25)
 

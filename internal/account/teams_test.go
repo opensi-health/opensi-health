@@ -664,7 +664,7 @@ func TestTeamScopedDataFollowsTheSwitch(t *testing.T) {
 		}
 	}
 
-	for _, leak := range []string{"ada-key", "ada-probe", "dave@example.com", "past_due", "sla-of-", "plan=team"} {
+	for _, leak := range []string{"ada-key", "ada-probe", "dave@example.com", "past_due", "Payment failed", "sla-of-", "plan=team"} {
 		if strings.Contains(own, leak) {
 			t.Errorf("her own dashboard shows %q of Ada's team", leak)
 		}
@@ -677,7 +677,7 @@ func TestTeamScopedDataFollowsTheSwitch(t *testing.T) {
 
 	for _, want := range []string{
 		"ada-key", "ada-probe", "Team plan", "Your plan includes 10 seats.", "You are on the Team plan.",
-		"ada@example.com", "dave@example.com", "past_due", "sla-of-ada's team", "Only the team owner can invite people.",
+		"ada@example.com", "dave@example.com", "Payment failed", "sla-of-ada's team", "Only the team owner can invite people.",
 		"Only the team owner can change the plan.", "You are acting in <strong>ada's team</strong>",
 	} {
 		if !strings.Contains(page, want) {
