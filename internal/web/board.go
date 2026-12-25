@@ -115,7 +115,9 @@ type homeBoard struct {
 	// StillAll is how many further incidents are open: ones that no status
 	// shows a problem from.
 	StillAll int
-	Watched  []tile // the ones with no problem, by interest, at most watchedMax
+	// Ending is true where all of those are just ending.
+	Ending  bool
+	Watched []tile // the ones with no problem, by interest, at most watchedMax
 	// Long is the open long-running regional events. They are in no count of
 	// problems.
 	Long []LongEvent
@@ -156,7 +158,8 @@ func downRowOf(t tile, now time.Time) downRow {
 // catalog's order, so a site with no counts shows the catalog's.
 func boardFor(s *engine.Snapshot, now time.Time, week func(service uint32) engine.InterestCount) homeBoard {
 	tiles := boardOf(s, now, nil)
-	b := homeBoard{All: len(tiles), DownAll: problems(tiles), StillAll: openBeside(s, tiles), Long: longEvents(s)}
+	b := homeBoard{All: len(tiles), DownAll: problems(tiles), Long: longEvents(s)}
+	b.StillAll, b.Ending = openBeside(s, tiles)
 	scores := map[string]int{}
 
 	for _, t := range tiles {
@@ -180,7 +183,7 @@ func boardFor(s *engine.Snapshot, now time.Time, week func(service uint32) engin
 // provider's page. Without it the page would say that there are no problems
 // beside an incident the list calls ongoing. A long-running event is counted
 // on its own.
-func openBeside(s *engine.Snapshot, tiles []tile) int {
+func openBeside(s *engine.Snapshot, tiles []tile) (n int, ending bool) {
 	shown := map[uint64]bool{}
 
 	for _, t := range tiles {
@@ -189,15 +192,17 @@ func openBeside(s *engine.Snapshot, tiles []tile) int {
 		}
 	}
 
-	n := 0
+	ending = true
 
 	for _, inc := range withOthers(s.Incidents, s.Others) {
 		if inc.Open() && !inc.Detail.LongRunning && !shown[inc.ID] {
 			n++
+
+			ending = ending && inc.Recovering()
 		}
 	}
 
-	return n
+	return n, n > 0 && ending
 }
 
 // board is the home board of a snapshot, ranked by this site's page counts.

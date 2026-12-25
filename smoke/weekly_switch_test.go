@@ -1,11 +1,17 @@
 package smoke
 
-import "testing"
+import (
+	"fmt"
+	"os"
+	"testing"
+)
 
 // The weekly email's switch works on every page that shows it.
 func TestWeeklySwitchOnEveryPage(t *testing.T) {
 	p := open(t)
-	p.signIn(email("weekly-switch"))
+	// A stored link: the whole suite uses up the day's sign-in mail before this.
+	p.goTo(walkAMagicLink(t, fmt.Sprintf("smoke-weekly-%d@example.test", os.Getpid())))
+	p.clickThrough("confirm sign-in", `form[action="/auth/magic/confirm"] button[type="submit"]`)
 
 	for _, c := range []struct{ page, value, notice string }{
 		{"/app/alerts", "on", "The weekly email is on."},

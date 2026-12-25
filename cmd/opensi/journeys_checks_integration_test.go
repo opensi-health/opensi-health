@@ -76,7 +76,7 @@ func TestJourneyACheckWeRun(t *testing.T) {
 	}
 
 	// Removed, it is not run again.
-	b.open("/app/checks").formOfRow("Chat in production", "/delete").press("").confirm().sees("Check removed.", "No checks yet")
+	b.open("/app/checks").formOfRow("Chat in production", "/delete").press("").confirm().sees("Check removed.").lacks("Chat in production")
 	provider.forget()
 	j.minute()
 

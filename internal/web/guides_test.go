@@ -26,7 +26,7 @@ var (
 )
 
 func howtoPaths() []string {
-	out := []string{"/use-cases", "/guides"}
+	out := []string{"/guides"}
 	for _, s := range useCaseSlugs {
 		out = append(out, "/use-cases/"+s)
 	}
@@ -173,7 +173,7 @@ func TestI60GuidesAreInTheSitemapLLMsAndFooter(t *testing.T) {
 		body string
 		want []string
 	}{
-		"footer":    {footOf(t, do(t, w.home, in{}).body), []string{`href="/use-cases"`, `href="/guides"`}},
+		"footer":    {footOf(t, do(t, w.home, in{}).body), []string{`href="/guides"`}},
 		"/docs/api": {do(t, w.static_("docs_api"), in{}).body, []string{`href="/guides/api-key"`, `href="/guides/mcp"`}},
 	} {
 		mustHave(t, name, h.body, h.want...)
@@ -219,12 +219,8 @@ func TestI60EveryLinkAndCommandPathOfAGuideResolves(t *testing.T) {
 			h = w.rss
 		case strings.HasPrefix(p, "/rss/"):
 			h, params = w.rssService, map[string]string{"slug": strings.TrimSuffix(strings.TrimPrefix(p, "/rss/"), ".xml")}
-		case p == "/alternatives":
-			for _, hb := range hubs {
-				if hb.Path == p {
-					h, params = w.hubPage(hb), nil
-				}
-			}
+		case p == "/compare":
+			h, params = w.comparePick, nil
 		case p == "/llms.txt":
 			h, params = w.llms, nil
 		}
@@ -371,12 +367,12 @@ func TestTheWebhookGuideNamesTheEventsSentHere(t *testing.T) {
 	mustLack(t, "mail only", body, "drift.detected", "check.failing", "Pro")
 }
 
-// The list of alternatives is linked only while it has a page.
+// The comparison is linked only while there is something to compare.
 func TestTheAgentsPageLinksAlternativesOnlyWhenThereAreSome(t *testing.T) {
 	w, _ := site(t)
 
 	some := len(w.alternativePaths(w.Engine.Snapshot().Public())) > 0
-	if got := strings.Contains(howtoPage(t, w, testCaps, "/use-cases/agents"), `href="/alternatives"`); got != some {
+	if got := strings.Contains(howtoPage(t, w, testCaps, "/use-cases/agents"), `href="/compare"`); got != some {
 		t.Errorf("the link is there = %v, there are alternatives = %v", got, some)
 	}
 }
@@ -519,11 +515,11 @@ print(verify(secret, ts, sig, sys.stdin.buffer.read()))
 	}
 }
 
-// Both index pages say what is covered, in the site's term.
+// The index page says what is covered, in the site's term.
 func TestI60TheIndexPagesSayWhatIsCovered(t *testing.T) {
 	w, _ := site(t)
 
-	for _, path := range howtoPaths()[:2] {
+	for _, path := range howtoPaths()[:1] {
 		mustHave(t, path, visible(mainOf(t, howtoPage(t, w, testCaps, path))), "covers Super Intelligence services and what they run on.")
 	}
 }

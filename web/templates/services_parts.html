@@ -7,12 +7,12 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 {{if and $v.Total (not $v.Full)}}<div class="acts"><a class="bt bt-p" href="#add-service">{{icon "plus"}}Add service</a></div>{{end}}</div>
 <section class="pane" id="services">
 {{if $v.Total}}
-<form class="filters" id="services-find" method="post" action="/app/services/find" role="search" aria-label="Your services">
+{{if or $v.Filtered $v.Pages (gt $v.Total 8)}}<form class="filters" id="services-find" method="post" action="/app/services/find" role="search" aria-label="Your services">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <div class="fld grow"><label for="service-q">Search by name or address</label><input class="in" id="service-q" type="search" name="q" value="{{$v.Q}}" maxlength="100" autocomplete="off"></div>
 <div class="fld"><label for="service-state">State</label><select class="in" id="service-state" name="state"><option value="">Any state</option>{{range $v.States}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 <button class="bt bt-s" type="submit">Filter</button>{{if $v.Filtered}}<a class="bt bt-g" href="/app/services">Clear</a>{{end}}
-</form>
+</form>{{end}}
 {{if $v.Rows}}
 <form class="bulk" id="bulk-form" method="post" action="/app/services/bulk" data-total="{{$v.Matching}}">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="q" value="{{$v.Q}}"><input type="hidden" name="state" value="{{$v.State}}">
@@ -113,7 +113,7 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 </div>
 
 <section class="pane" id="service-mail" aria-labelledby="service-mail-title"><div class="pane-h"><h2 id="service-mail-title">Where you hear it</h2>
-{{if and $o.CanTest (or $o.Mail.Emails $o.Mail.Others)}}<a class="bt bt-s bt-sm" href="/app/channels">Send a test</a>{{end}}</div>
+{{if and $o.CanTest (or $o.Mail.Emails $o.Mail.Others)}}<a class="bt bt-s bt-sm" href="/app/channels">Test your channels</a>{{end}}</div>
 <div class="pane-b">{{if $o.Mail.Emails}}<p>Email to {{join $o.Mail.Emails ", "}}. {{if $o.Mail.Out}}<b>Email is used up for today:</b> until 00:00 UTC, an alert by email waits for one mail tomorrow.{{else}}Up to {{$o.Mail.Limit}} emails a day go out at once{{if $o.Mail.Used}}, {{$o.Mail.Used}} sent today{{end}}.{{end}}</p>{{end}}
 {{if $o.Mail.Others}}<p>{{join $o.Mail.Others ", "}}: every alert at once, with no daily limit.</p>
 {{else}}<p>{{if not $o.Mail.Emails}}Nowhere yet. {{end}}Slack, Discord, Google Chat and webhooks have no daily limit.</p>

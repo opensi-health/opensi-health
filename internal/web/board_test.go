@@ -280,6 +280,9 @@ func TestHomeWithNothingDown(t *testing.T) {
 	// The page asks for no money: no credits or sponsor link.
 	mustLack(t, "the list", list, `href="/contribute"`, "sponsor")
 
+	// Alerts are one press away, as long as this instance sends them.
+	mustHave(t, "what we do", section(home, `id="what"`), `<a href="/alerts">Set up alerts</a>`)
+
 	// The answer and the list count the same services.
 	all := len(tiles)
 	if want := fmt.Sprintf("%d services listed", all); !strings.Contains(w.hero(s, now).Sub, want) {

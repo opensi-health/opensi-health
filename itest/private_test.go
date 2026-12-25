@@ -51,7 +51,6 @@ type sweptRoute struct{ method, pattern string }
 // stand for. The addresses of the sitemap are swept as well, which adds each
 // guide, hub and static page.
 var computedRoutes = map[string][]string{
-	`k.Path`:                       {"/guides", "/use-cases"},
 	`k.Path + "/{slug}"`:           {"/guides/{slug}", "/use-cases/{slug}"},
 	`"/{path:" + unrouted + "}"`:   {"/" + markHost, "/no-such-page"},
 	`"/" + s`:                      {"/methodology", "/pricing", "/about", "/privacy", "/terms", "/refund"},

@@ -79,6 +79,12 @@ func nowOf(s *engine.Snapshot, h Hero, b homeBoard, now time.Time) nowLine {
 
 	if n := b.StillAll + len(b.Long); n > 0 {
 		l.Rest = Count(n, "open incident", "open incidents")
+
+		// "1 open incident" under "No problems" reads as a contradiction where
+		// the service is fine again and the incident is about to close.
+		if b.Ending && len(b.Long) == 0 {
+			l.Rest = Count(n, "incident just ending", "incidents just ending")
+		}
 	}
 
 	return l

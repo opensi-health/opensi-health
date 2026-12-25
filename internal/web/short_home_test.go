@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -75,7 +76,13 @@ func TestNoOpenIncidentIsLeftOutOfTheCount(t *testing.T) {
 			continue
 		}
 
-		if want := Count(tc.want, "open incident", "open incidents"); l.Rest != want || l.RestURL != "/incidents" {
+		// Where each of them is just ending, the line says that.
+		want := Count(tc.want, "open incident", "open incidents")
+		if !slices.ContainsFunc(append(tc.own, tc.others...), func(inc *incident.Incident) bool { return !inc.Recovering() }) {
+			want = Count(tc.want, "incident just ending", "incidents just ending")
+		}
+
+		if l.Rest != want || l.RestURL != "/incidents" {
 			t.Errorf("%s: beside the line stands %q (%s), want %q", name, l.Rest, l.RestURL, want)
 		}
 	}

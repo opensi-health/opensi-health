@@ -1076,7 +1076,7 @@ func (w *Web) fastestIn(ctx *gofr.Context) (any, error) {
 
 		urls, names := make([]string, 0, len(fast)), make([]string, 0, len(fast))
 		for _, f := range fast {
-			urls, names = append(urls, "/status/"+f.Service.Slug), append(names, f.Service.Name)
+			urls, names = append(urls, "/status/"+f.Service.Slug), append(names, f.Service.CallsName())
 		}
 
 		p.JSONLD = append(p.JSONLD, JSONLD(itemList(w.BaseURL, heading, urls, names)))
@@ -1321,7 +1321,7 @@ type AltRow struct {
 	V       *engine.Service
 	Uptime  float64
 	Span    string // what the uptime figure covers: "61 days", "24 hours"
-	Line    string // the measured difference, in one sentence
+	Line    string // where its figure is of other days than the subject's
 	Compare string // the side-by-side page
 }
 
@@ -1345,8 +1345,27 @@ func measured(v *engine.Service) bool {
 // ranked reports whether a service may be put beside another on this
 // instance: it has figures of ours, and CompareMinDays days of them.
 func (w *Web) ranked(v *engine.Service) bool {
+	// A gateway's answer is not the one of the product's own address.
+	if e := v.Def.Excludes(); e != nil && e.Called && v.MeasuredVia != "" {
+		return false
+	}
+
 	return measured(v) && FigureDays(v.Days) >= w.CompareMinDays
 }
+
+// compared is a service as it stands beside another: by our calls. Where the
+// official page is of another product than the one we call (the Gemini app,
+// not the Gemini API), it is the one we call, with nothing of that page.
+func compared(v *engine.Service) *engine.Service {
+	if e := v.Def.Excludes(); e != nil && e.Called {
+		return byCalls(v, e)
+	}
+
+	return v
+}
+
+// comparedName is what compared calls it.
+func comparedName(v *engine.Service) string { return compared(v).Def.Name }
 
 // compareURL spells a comparison the way the sitemap does: in catalog order.
 func compareURL(s *engine.Snapshot, a, b *engine.Service) string {
@@ -1370,7 +1389,7 @@ func (w *Web) alternativesOf(s *engine.Snapshot, v *engine.Service) ([]AltRow, b
 		return nil, false
 	}
 
-	own, ownSpan := longUptime(v)
+	_, ownSpan := longUptime(v)
 
 	var out []AltRow
 
@@ -1380,19 +1399,12 @@ func (w *Web) alternativesOf(s *engine.Snapshot, v *engine.Service) ([]AltRow, b
 		}
 
 		up, span := longUptime(o)
-		r := AltRow{V: o, Uptime: up, Span: span, Compare: compareURL(s, v, o)}
+		r := AltRow{V: compared(o), Uptime: up, Span: span, Compare: compareURL(s, v, o)}
 
-		if span == ownSpan {
-			r.Line = fmt.Sprintf("%s %s over %s against %s for %s", figureTitle(o), engine.Pct(up), span, engine.Pct(own), v.Def.Name)
-		} else {
-			r.Line = fmt.Sprintf("%s %s over %s; %s had %s over %s", figureTitle(o), engine.Pct(up), span, v.Def.Name, engine.Pct(own), ownSpan)
+		// The figures say it all, except where they are of other days than v's.
+		if span != ownSpan {
+			r.Line = fmt.Sprintf("Its figure covers %s; that of %s covers %s.", span, comparedName(v), ownSpan)
 		}
-
-		if o.P95Hour > 0 && v.P95Hour > 0 {
-			r.Line += fmt.Sprintf(", and a p95 first token of %s against %s", MS(o.P95Hour), MS(v.P95Hour))
-		}
-
-		r.Line += "."
 
 		out = append(out, r)
 	}
@@ -1448,24 +1460,29 @@ func (w *Web) alternatives(ctx *gofr.Context) (any, error) {
 			return "", nil, httpx.NotFound("We have no measured alternatives to " + v.Def.Name + " to show.")
 		}
 
-		name := v.Def.Name
+		name := comparedName(v)
 		own, span := longUptime(v)
 
 		p.Title = titled(name+" alternatives by "+figureWord(v)+" and speed", name+" alternatives")
 		p.Desc = fmt.Sprintf("%s to %s, ranked by the %s and speed of our own checks. Independent Super Intelligence (AI) data, not vendor claims.",
 			Count(len(rows), "alternative", "alternatives"), theName(name), figureWord(v))
-		p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
+		// The picture of a service has the status of its official page, which
+		// may be of another product than the one ranked here.
+		if compared(v) == v {
+			p.OG = w.BaseURL + "/og/" + v.Def.Slug + ".png"
+		}
+
 		p.Nav, p.Live, p.LiveURL = "tools", true, path
 		p.crumbs(Crumb{v.Def.Category.Plural(), "/tools/" + string(v.Def.Category)}, Crumb{name, "/status/" + v.Def.Slug}, Crumb{"Alternatives", ""})
 
 		urls, names := make([]string, 0, len(rows)), make([]string, 0, len(rows))
 		for _, r := range rows {
-			urls, names = append(urls, "/status/"+r.V.Def.Slug), append(names, r.V.Def.Name)
+			urls, names = append(urls, "/status/"+r.V.Def.Slug), append(names, comparedName(r.V))
 		}
 
 		p.JSONLD = append(p.JSONLD, JSONLD(itemList(w.BaseURL, name+" alternatives", urls, names)))
 		p.D = map[string]any{
-			"V": v, "Rows": rows, "Own": own, "Span": span, "Links": w.familyLinks(p.S, v, p.Now),
+			"V": compared(v), "Page": v, "Rows": rows, "Own": own, "Span": span, "Links": w.familyLinks(p.S, v, p.Now),
 		}
 
 		return "alternatives", p, nil

@@ -5,6 +5,72 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.32 (2026-12-26)
+
+### Added
+
+- **Compare any two services you pick**, on `/compare`, where at least two
+  have figures of our own checks.
+- A search that looks like an error message ("gpt 429") leads to the page that
+  says what the error may mean.
+- The home page names ChatGPT, Claude and Cursor under its line about what is
+  happening now, where nothing speaks against them, each a link, and says which
+  services we check ourselves.
+- The home page and the pages of the OpenAI and Anthropic APIs and Claude Code
+  lead to the page that reads an error message.
+- The waitlist for Pro leads to the alerts that are free today.
+- `/about` says why not just read a provider's own status page.
+
+### Changed
+
+- **Fewer things in the menu.** The top of a desktop page has Services,
+  Incidents, Error help, Pricing and, where this site takes websites, Add your
+  app. The rest is under More, under names that say what they hold: "Who uses
+  whom", "Monthly report", "Fastest API", "Model changes", "Connect your AI",
+  API, Guides and "Talk to us". The logo is the way home.
+- On a phone, Error help takes the place of the map in the bar at the bottom,
+  and the first button is Home.
+- **The footer lists more pages**, among them Error help, the problem days and
+  the comparison of two services.
+- **One page of guides.** Guides and use cases are on `/guides`; `/use-cases`
+  leads there, and the page of each use case stays where it was.
+- `/status`, `/outages`, `/uptime`, `/latency`, `/errors` and `/alternatives`,
+  each a bare list of links, lead to the page that answers the same question.
+- The page of alternatives gives each service's uptime and speed once, each
+  with its name.
+- Rankings and comparisons are of the Gemini API, by our own calls alone.
+  Google's status page is about the Gemini app, and stays on the app's pages.
+- The home page calls an incident "just ending" where the service is fine
+  again, not "open", and it leads to setting up alerts.
+- **Alerts is calmer.** The bar for several alerts at once shows only after you
+  tick one, and on a desktop it stays in sight as you scroll. Search and filters
+  show for more than eight alerts, or while a filter is set. The Type column
+  shows only when there is a model drift alert.
+- The Overview shows your own lists before the offer of the weekly email.
+- A list of up to eight of your own services has no search above it.
+- "Your own calls" has one empty state, not two, and the link to Channels on a
+  service's page reads "Test your channels".
+- The terms speak of offers only while one is on or an offer's price is still
+  paid.
+- The email about a new password also names passkeys and "Continue with GitHub"
+  among what to check.
+- The email about a free Pro counts in the day's emails.
+
+### Fixed
+
+- The rank numbers of a ranking are no longer in a tall box.
+- A copy button that the browser refuses says "Couldn’t copy" and marks the
+  text beside it, to copy by hand. It said nothing before.
+- A list opened near the right edge of the screen stays on the screen.
+- On a phone, the two filter lists of your alerts share a line, and a set-up
+  step shows its button before "How to".
+- "Select all" is no longer offered where your plan has no room for all of them.
+- Open messages about billing, an account or security from before v0.1.31 are
+  listed as waiting for a person. None is emailed.
+- Activity says when an email about a way of signing in could not be sent.
+- `/admin` counts a yearly plan whose price is not known by the year.
+- `make test` allows 40 minutes.
+
 ## v0.1.31 (2026-12-26)
 
 ### Added

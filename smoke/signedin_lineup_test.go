@@ -275,9 +275,15 @@ func TestSignedInMenusLineUp(t *testing.T) {
 
 	for _, w := range lineupWidths {
 		p.wide(w)
-		p.goTo("/app/alerts")
+		// The filters show on a filtered list, however short.
+		p.goTo("/app/alerts?q=a")
 
 		for _, sel := range []string{"#alert-status", "#alert-category", "#bulk-sev"} {
+			// The bulk bar is there once an alert is ticked.
+			if sel == "#bulk-sev" {
+				p.click("tick an alert", `input[name="id"][form="bulk-form"]`)
+			}
+
 			p.click("open the dropdown "+sel, sel+"-dd")
 
 			// The list is on the screen, as wide as its button or wider, and

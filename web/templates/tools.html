@@ -11,7 +11,7 @@
 <h1>{{title $d.Heading}}</h1>
 <p class="lead">Press one to see its status{{if not $d.Cat}}, or type its name{{end}}.</p>
 {{with $d.Waiting}}<p id="waiting" class="small">{{.}}</p>
-{{end}}{{with $d.Query}}{{if not (or $d.Matches $d.Unmatched)}}<p class="notice notice-warn" role="status"><span>We don’t track “{{.}}”. Check the spelling, pick one from the list below, or <a href="{{if $.Track}}/add{{else}}#suggest{{end}}">{{if $.Track}}add it{{else}}tell us which one is missing{{end}}</a>.</span></p>{{else if $d.Guessed}}<p class="notice notice-warn" role="status"><span>We don’t track anything called “{{.}}”. A name close to it is below.</span></p>{{end}}{{end}}
+{{end}}{{if $d.ErrorLike}}<p class="notice notice-warn" id="error-like" role="status"><span>Is that an error message? <a href="/down-or-me">See what it likely means →</a></span></p>{{end}}{{with $d.Query}}{{if not (or $d.Matches $d.Unmatched $d.ErrorCode)}}<p class="notice notice-warn" role="status"><span>We don’t track “{{.}}”. Check the spelling, pick one from the list below, or <a href="{{if $.Track}}/add{{else}}#suggest{{end}}">{{if $.Track}}add it{{else}}tell us which one is missing{{end}}</a>.</span></p>{{else if $d.Guessed}}<p class="notice notice-warn" role="status"><span>We don’t track anything called “{{.}}”. A name close to it is below.</span></p>{{end}}{{end}}
 </section>
 {{if or $d.Matches $d.Unmatched}}<section id="matches" class="stack" aria-labelledby="matches-h">
 <h2 id="matches-h">{{if not $d.Guessed}}Services that match “{{$d.Query}}”{{else if $d.Matches}}We do track{{else}}A name close to it{{end}}</h2>

@@ -1,13 +1,20 @@
 {{define "content"}}{{$d := .D}}
-<div class="wrap text stack lg">
+<div class="wrap text stack page">
 <section class="stack">
-{{template "look-crumbs" .Crumbs}}
 <h1>{{$d.Name}}</h1>
 <p class="lead">{{$d.Lead}}</p>
 </section>
+{{with $d.Guides}}<section class="stack">
+<h2>What do you want to do?</h2>
 <ul class="rows lined">
-{{range $d.Items}}<li><a href="{{$d.Path}}/{{.Slug}}" class="row one"><span class="t"><b>{{.Name}}</b><span>{{.Problem}}</span></span>{{icon "next"}}</a></li>
+{{range .}}<li><a href="/guides/{{.Slug}}" class="row one"><span class="t"><b>{{.Name}}</b><span>{{.Problem}}</span></span>{{icon "next"}}</a></li>
 {{end}}</ul>
-<div>{{if eq $d.Path "/guides"}}<a href="/use-cases" class="go">Use cases →</a>{{else}}<a href="/guides" class="go">How-to guides →</a>{{end}}</div>
+</section>{{end}}
+{{with $d.Uses}}<section class="stack">
+<h2>Who are you?</h2>
+<ul class="rows lined">
+{{range .}}<li><a href="/use-cases/{{.Slug}}" class="row one"><span class="t"><b>{{.Name}}</b><span>{{.Problem}}</span></span>{{icon "next"}}</a></li>
+{{end}}</ul>
+</section>{{end}}
 </div>
 {{end}}

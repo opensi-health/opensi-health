@@ -13,8 +13,8 @@
 </div>
 <ol class="rows lined ranked">
 {{range $i, $f := $d.Fastest}}<li>
-<span class="place">{{add $i 1}}</span>{{template "mark" dict "D" $f.Service "Size" ""}}
-<div><span class="name"><a href="/status/{{$f.Service.Slug}}">{{$f.Service.Name}}</a></span><span class="small">{{$f.Model}}</span></div>
+<span class="rank-no">{{add $i 1}}</span>{{template "mark" dict "D" $f.Service "Size" ""}}
+<div><span class="name"><a href="/status/{{$f.Service.Slug}}">{{$f.Service.CallsName}}</a></span><span class="small">{{$f.Model}}</span></div>
 <span class="score line"><span class="rank-bar"><i style="width: {{barWidth $f.P95 $d.FastTop}}%"></i></span><span>{{ms $f.P95}}</span></span>
 </li>
 {{end}}</ol>{{end}}

@@ -260,7 +260,7 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app/alerts Add alert: at %s with notice %q, want /app/alerts and \"Alert added.\"", p.location(), p.notice())
 	}
 
-	if got := p.rows("#alerts"); len(got) != 1 || !strings.HasPrefix(got[0], name+" ") || !strings.HasSuffix(got[0], " Partial outage or worse Status changes Edit") {
+	if got := p.rows("#alerts"); len(got) != 1 || !strings.HasPrefix(got[0], name+" ") || !strings.HasSuffix(got[0], " Partial outage or worse Edit") {
 		failf(t, "/app/alerts Add alert: the alerts are %q, want one row for %s from a partial outage", got, name)
 	}
 
@@ -763,7 +763,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	// address it was given. ---
 	p.goTo("/app/checks")
 
-	if !strings.Contains(p.text("main .ph"), "Your plan includes 5") || !p.has(`form[action="/app/probes"]`) || !strings.Contains(p.text("#probes"), "No checks yet") {
+	if !strings.Contains(p.text("main .ph"), "Your plan includes 5") || !p.has(`form[action="/app/probes"]`) || p.has("#probes") {
 		fatalf(t, "/app/checks on Pro: want the empty state, the forms and a limit of 5")
 	}
 
@@ -1006,7 +1006,7 @@ func TestFormsNeedTheirToken(t *testing.T) {
 	p.see("/app after the refused POSTs", p.goTo("/app"), 200, "Overview")
 
 	created := 0
-	for page, section := range map[string]string{"/app/alerts": "#alerts", "/app/channels": "#channels", "/app/keys": "#keys", "/app/checks": "#probes"} {
+	for page, section := range map[string]string{"/app/alerts": "#alerts", "/app/channels": "#channels", "/app/keys": "#keys", "/app/checks": "#kept-checks"} {
 		p.goTo(page)
 		created += len(p.rows(section))
 	}

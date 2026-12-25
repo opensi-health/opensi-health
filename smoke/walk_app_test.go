@@ -351,6 +351,7 @@ var walkAMoved = map[string]string{"/alerts": "/app/alerts", "/account": "/app/s
 var walkAAdminHeadings = map[string]string{
 	"/admin": "Operations", "/admin/spend": "Spend", "/admin/config": "Config",
 	"/admin/waitlist": "Waitlist", "/admin/free-pro": "Free Pro", "/admin/offers": "Offers", "/admin/owners": "Corrections", "/admin/audit": "Audit log", "/admin/digest": "Weekly email",
+	"/app/services": "My services",
 }
 
 // landedOn checks that the page shown is the one asked for, not the sign-in
@@ -366,6 +367,13 @@ func (p *walkA) landedOn(state, path string, status int) {
 	}
 
 	got, _, _ := strings.Cut(p.at(), "?")
+	got, _, _ = strings.Cut(got, "#")
+
+	// With own services on, the checks of one's own calls live under them.
+	if want == "/app/checks" && got == "/app/services" {
+		want = got
+	}
+
 	if got != want {
 		failf(p.t, "%s %s: %s landed on %s, want %s", p.v, state, path, got, want)
 	}

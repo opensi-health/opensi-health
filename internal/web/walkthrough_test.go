@@ -143,9 +143,13 @@ func TestHeaderKeepsOneRowOnATablet(t *testing.T) {
 		nav = nav[:strings.Index(nav, "</nav>")]
 		wide, more, _ := strings.Cut(nav, `<details class="more">`)
 
-		for _, l := range []string{"/reports/", "/docs/api", "/pricing"} {
-			mustHave(t, "wide nav", wide, `<a class="opt" href="`+l)
-			mustHave(t, "More", more, `<a class="also" href="`+l)
+		mustHave(t, "wide nav", wide, `href="/tools"`, `href="/incidents"`, `href="/down-or-me"`, `<a class="opt" href="/pricing"`)
+		mustHave(t, "More", more, `<a class="also" href="/pricing"`)
+
+		// What fewer people come for is under "More" at every width, once.
+		for _, l := range []string{"/map", "/reports/", "/ai", "/docs/api", "/guides"} {
+			mustLack(t, "wide nav", wide, `href="`+l)
+			mustHave(t, "More", more, `<a href="`+l)
 		}
 	}
 
@@ -153,8 +157,8 @@ func TestHeaderKeepsOneRowOnATablet(t *testing.T) {
 
 	bar := home[strings.Index(home, `<nav class="bar" aria-label="Main, mobile"`):]
 	bar = bar[:strings.Index(bar, "</nav>")]
-	mustHave(t, "phone bar", bar, `href="/tools"`, `href="/incidents"`, `href="/map"`, `href="/pricing"`, `href="/signin"`)
+	mustHave(t, "phone bar", bar, `href="/tools"`, `href="/incidents"`, `href="/down-or-me"`, `href="/map"`, `href="/pricing"`, `href="/signin"`)
 
-	mustHave(t, "stylesheet", lookCSS(t), "@media (max-width: 1239px) { .nav .opt { display: none; } .nav .more { display: block; }",
+	mustHave(t, "stylesheet", lookCSS(t), "@media (min-width: 1240px) { .nav .more .also { display: none; } } @media (max-width: 1239px) { .nav .opt { display: none; }",
 		"@media (max-width: 1059px) { .top .find { display: none; } }", ".top .nav, .top .signin { display: none; }")
 }

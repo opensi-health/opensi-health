@@ -131,13 +131,16 @@
       if (part) { var pr = part.getBoundingClientRect(); top = Math.max(top, pr.top); end = Math.min(end, pr.bottom); }
       var room = end - r.bottom;
       if (room < h + 12 && r.top - top > room) wrap.classList.add('up');
+      /* Near the right edge the list hangs from the button's right side. */
+      wrap.classList.remove('end');
+      if (pop.getBoundingClientRect().right > document.documentElement.clientWidth - 8) wrap.classList.add('end');
       if (search) { search.value = ''; filter(); }
       mark(items[sel.selectedIndex] || shown()[0]);
       (search || list).focus({ preventScroll: true });
     }
     function close(back) {
       if (!isOpen()) return;
-      wrap.classList.remove('open', 'up');
+      wrap.classList.remove('open', 'up', 'end');
       btn.setAttribute('aria-expanded', 'false');
       mark(null);
       if (back !== false) btn.focus();
