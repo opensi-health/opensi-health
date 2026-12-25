@@ -29,7 +29,7 @@ func TestARecoveringIncidentIsNowhereOngoing(t *testing.T) {
 		"status":    {do(t, w.status, slug).body, "<strong>Incident just ending:</strong> The official Notion status page reported a problem. We showed it as a partial outage."},
 		"is-down":   {do(t, w.isDown, slug).body, "<strong>Incident just ending</strong> that began " + from.UTC().Format("2 Jan, 15:04 UTC") + ": " + since + "."},
 		"outages":   {do(t, w.outages, slug).body, "It began on " + from.UTC().Format("2 Jan 2006") + " and seems to be over: " + since + "."},
-		"last tile": {do(t, w.outages, slug).body, "<dd>Ending now</dd>"},
+		"last tile": {do(t, w.outages, slug).body, "<dt>Last one</dt><dd>Ending now</dd>"},
 	} {
 		body := html.UnescapeString(c.body)
 		mustHave(t, name, body, c.want)

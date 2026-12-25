@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -386,8 +387,13 @@ func (w *Writer) officialEvents(ctx context.Context, rs []probe.Result) []error 
 			}
 		}
 
+		// The next incident may have the title and state of the one before.
+		since := r.Official.IncidentStarted
+		another := !since.IsZero() && !since.Equal(prev.IncidentStarted) &&
+			!(since.After(prev.IncidentStarted) && redated(&prev, r.Official))
+
 		switch {
-		case bad && (!wasBad || prev.State != r.Official.State || prev.IncidentTitle != r.Official.IncidentTitle):
+		case bad && (!wasBad || another || prev.State != r.Official.State || prev.IncidentTitle != r.Official.IncidentTitle):
 			started := r.Official.IncidentStarted
 			if started.IsZero() {
 				started = r.At
@@ -402,6 +408,15 @@ func (w *Writer) officialEvents(ctx context.Context, rs []probe.Result) []error 
 				errs = append(errs, err)
 
 				forget()
+			} else if err := w.Store.ResolveOtherOfficialEvents(ctx, m.Service, started, r.At); err != nil {
+				errs = append(errs, err)
+
+				// The row is written, so the state before it no longer says
+				// what is stored. With none, a healthy reading closes what is
+				// open and a bad one is written again.
+				w.mu.Lock()
+				delete(w.official, m.ServiceID)
+				w.mu.Unlock()
 			}
 		case !bad && (wasBad || !seen):
 			// The first reading after a restart closes whatever the last run
@@ -415,4 +430,20 @@ func (w *Writer) officialEvents(ctx context.Context, rs []probe.Result) []error 
 	}
 
 	return errs
+}
+
+// redated reports whether the page dates its entry of the named incident anew:
+// the incident now named with a later start is one it already named before.
+func redated(prev, o *probe.OfficialState) bool {
+	for _, n := range probe.UnpackNotices(o.Notices) {
+		if !n.Redated || !n.Started.Equal(o.IncidentStarted) {
+			continue
+		}
+
+		// An ID made of the title and the start says nothing of which it is.
+		return probe.MadeKey(n.ID) || slices.ContainsFunc(probe.UnpackNotices(prev.Notices),
+			func(was probe.Notice) bool { return was.ID == n.ID })
+	}
+
+	return false
 }

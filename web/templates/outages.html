@@ -14,7 +14,7 @@
 <section aria-label="Key numbers"><dl class="facts">
 {{if $o.List}}
 <div><dt>Recorded in {{$o.Span}}</dt><dd>{{len $o.List}} {{if eq (len $o.List) 1}}incident{{else}}incidents{{end}}</dd></div>
-<div><dt>Last one ended</dt><dd>{{if $o.Since}}{{$o.Since}}{{else}}Still open{{end}}</dd></div>
+<div>{{if $o.OpenNow}}<dt>Open now{{if $d.Long}}, apart from long-running events{{end}}</dt><dd>{{$o.OpenNow}}</dd>{{else}}<dt>Last one{{if ne $o.Since "Ending now"}} ended{{end}}</dt><dd>{{$o.Since}}</dd>{{end}}</div>
 {{if $o.Longest}}<div><dt>Longest</dt><dd>{{human $o.Longest}}{{if $o.LongestLabel}} <small class="dur-src">{{$o.LongestLabel}}</small>{{end}}{{with $o.LongestFrom}}<small>{{.}}</small>{{end}}</dd></div>{{end}}
 {{if $o.Leads}}<div><dt>Seen before the official page</dt><dd>{{$o.Leads}} of {{len $o.List}}</dd></div>{{end}}
 {{else}}

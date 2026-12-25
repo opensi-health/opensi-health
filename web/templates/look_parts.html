@@ -32,7 +32,7 @@
      whole row is the link. It says where its status comes from and when that
      was read. */}}
 {{define "row-svc"}}{{with .T}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}"{{with .Tip}} data-tip="{{.}}"{{end}} class="row svc">{{template "mark" dict "D" .V.Def "Size" ""}}
-<span class="t"><b>{{.Name}}</b>{{$t := ""}}{{with .V.Open}}{{$t = .Detail.OfficialTitle}}{{end}}{{if $t}}<small class="bad {{sk .V.Open.Current}}">{{$t}}</small>{{else}}<small class="what">{{.V.Def.KindLabel}}</small>{{end}}{{if .V.LongRunning}}{{with .Note}}<small>{{.}}</small>{{end}}{{end}}</span>
+<span class="t"><b>{{.Name}}</b>{{$t := ""}}{{with .V.Open}}{{$t = .Detail.OfficialTitle}}{{end}}{{if $t}}<small class="bad {{sk .V.Open.Current}}">{{$t}}</small>{{else}}<small class="what">{{.V.Def.KindLabel}}</small>{{end}}{{if .V.LongRunning}}{{with .Note}}<small class="wraps">{{.}}</small>{{end}}{{end}}</span>
 <span class="s">{{template "st" .Status}}{{template "look-tags" dict "V" .V "Now" $.Now}}</span>{{icon "next"}}</a>{{end}}{{end}}
 
 {{/* Where a status comes from and when it was last read. The stylesheet

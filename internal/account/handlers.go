@@ -1343,11 +1343,15 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		quiet, sent := quietRules(s.Plan, rules)
 		alerts := h.alertViews(rules, quiet, names, services)
 		covered, statusRule := map[uint32]bool{}, map[uint32]bool{}
-		troubled := 0
+		troubled, unread := 0, 0
 
 		for _, r := range rules {
-			if st, ok := h.officialNow(r.ServiceID); ok && st.Bad() && sent[r.ServiceID] && !covered[r.ServiceID] {
-				troubled++
+			if sent[r.ServiceID] && !covered[r.ServiceID] {
+				if st, ok := h.officialNow(r.ServiceID); !ok || st == status.NoData {
+					unread++
+				} else if st.Bad() {
+					troubled++
+				}
 			}
 
 			covered[r.ServiceID] = true
@@ -1371,6 +1375,8 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		}
 
 		data["Watched"], data["Troubled"], data["Quiet"], data["QuietDrift"] = len(sent), troubled, len(quiet)-drift, drift
+		// A service with no status is in no count of problems.
+		data["Read"], data["Unread"] = len(sent)-unread, unread
 
 		// The Free plan's limit, as the picker and the overview show it.
 		if lim.MaxAlertServices != Unlimited {
@@ -1675,7 +1681,7 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 
 	if ok {
 		data["Subscription"] = map[string]string{
-			"Status": sub.Status, "Provider": sub.Provider, "Renews": day(sub.CurrentPeriodEnd),
+			"Status": sub.Status, "Provider": providerName(sub.Provider), "Renews": day(sub.CurrentPeriodEnd),
 		}
 		data["Manage"] = s.Owner() && h.Billing.ManagesSubscription(sub)
 	}

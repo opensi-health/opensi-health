@@ -10,6 +10,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
@@ -243,5 +244,29 @@ func TestTheFirstOlderIncidentIsNamed(t *testing.T) {
 		if want := "2 older incidents, the first already open on 10 Oct 2026, not counted here"; got != want {
 			t.Errorf("the note is %q, want %q", got, want)
 		}
+	}
+}
+
+// With an older incident still open, the page counts what is open and does
+// not call the last one open.
+func TestAnOutagePageCountsWhatIsOpen(t *testing.T) {
+	w, now := site(t)
+	def := w.Config.Get().Catalog.Service("notion")
+
+	ended := now.Add(-26 * time.Hour)
+	one := func(id uint64, from time.Time) incident.Incident {
+		return incident.Incident{ID: id, ServiceID: def.ID, Service: def.Slug, ServiceName: def.Name, Severity: status.Degraded, Current: status.Degraded,
+			StartedAt: from, Detail: incident.Detail{Source: incident.SourceOfficial, VendorStarted: from}}
+	}
+
+	last := one(922, now.Add(-27*time.Hour))
+	last.ResolvedAt = ended
+	w.Engine.LoadIncidents([]incident.Incident{one(921, now.Add(-60*time.Hour)), last})
+
+	reads(t, w, now, "notion", probe.OfficialState{State: probe.OfficialDegraded, Description: "Slow"})
+
+	body := do(t, w.outages, in{path: map[string]string{"slug": "notion"}}).body
+	if !strings.Contains(body, "<dt>Open now</dt><dd>1</dd>") || strings.Contains(body, "Last one ended") {
+		t.Errorf("the outage page does not count the one that is open:\n%s", section(body, `<section aria-label="Key numbers"`))
 	}
 }
