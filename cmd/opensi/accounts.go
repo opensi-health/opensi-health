@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -812,8 +811,14 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 			line.LeadMinutes = web.LeadMinutes(inc)
 		}
 
-		// One incident of a page that several services share is told once.
-		if at := slices.IndexFunc(told, func(x *incident.Incident) bool { return oneIncident(defs, x, inc) }); at >= 0 {
+		// One incident of a page that several services share is told once,
+		// where its times are the same for both.
+		at := 0
+		for at < len(told) && !(oneIncident(defs, told[at], inc) && sameEnd(told[at], inc) && f.Incidents[at].SameFacts(line)) {
+			at++
+		}
+
+		if at < len(told) {
 			f.Incidents[at].Join(line)
 
 			continue
@@ -935,6 +940,12 @@ func inWeek(inc *incident.Incident, start, from, to time.Time) time.Duration {
 	}
 
 	return max(end.Sub(start), 0)
+}
+
+// sameEnd reports whether two incidents ended in the same minute, or both are
+// still open.
+func sameEnd(x, y *incident.Incident) bool {
+	return x.ResolvedAt.UTC().Truncate(time.Minute).Equal(y.ResolvedAt.UTC().Truncate(time.Minute))
 }
 
 // oneIncident reports whether incidents of two services are one of a status

@@ -281,6 +281,10 @@ func TestDigestGoesToConfirmedSubscribersWithTheirOwnUnsubscribeLink(t *testing.
 			t.Errorf("%s got another text than the week's", m.To)
 		}
 
+		if m.Unsubscribe != want {
+			t.Errorf("%s: the unsubscribe header's address is %q, want %q", m.To, m.Unsubscribe, want)
+		}
+
 		if strings.Count(m.Text, "/newsletter/unsubscribe?token=") != 1 || !strings.Contains(m.Text, "Unsubscribe: "+want+"\n") {
 			t.Errorf("%s: the mail does not carry its own unsubscribe link %s:\n%s", m.To, want, m.Text[len(body):])
 		}

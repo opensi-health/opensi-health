@@ -5,6 +5,17 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.29 (2026-12-25)
+
+### Changed
+
+- **A shorter weekly email in a busy week.** With more than three incidents it
+  tells the three worst in full, gives each other service one line, and links
+  the list of all of them. One incident that several services share on one
+  status page, with the same times, is told once.
+- Your mail program can offer its own unsubscribe button for the weekly email.
+- Long addresses wrap in our emails on a narrow screen.
+
 ## v0.1.28 (2026-12-25)
 
 ### Added

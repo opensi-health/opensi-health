@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/opensi-health/opensi-health/internal/notify/mailtpl"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -32,9 +33,9 @@ type busy struct {
 	worst, rest           []mailtpl.Row
 }
 
-// Join adds another service to an incident of a page they share. Where the
-// two are not shown alike, it says how each is; the line's own facts are the
-// worse one's.
+// Join adds another service to an incident of a page they share, one with the
+// same start and end (SameFacts). Where the two are not shown alike, it says
+// how each is; the line's own level is the worse one's.
 func (i *DigestIncident) Join(o DigestIncident) {
 	if i.Shown != o.Shown {
 		if !i.apart {
@@ -44,16 +45,18 @@ func (i *DigestIncident) Join(o DigestIncident) {
 		i.Shown += " " + o.Service + ": " + o.Shown
 	}
 
-	if i.Model != o.Model {
-		i.Model = ""
-	}
-
 	i.Also = append(i.Also, o.Service)
 	i.Level, i.InWeek, i.Minor = max(i.Level, o.Level), max(i.InWeek, o.InWeek), i.Minor && o.Minor
+}
 
-	if o.Open && !i.Open {
-		i.Open, i.Recovering, i.Lasted, i.EndRead = true, o.Recovering, "", false
-	}
+// SameFacts reports whether one line can speak for both: what it says of the
+// times, and of the limits of what is known, is true of each. A line that
+// told one's duration or start for the other would be wrong for it.
+func (i *DigestIncident) SameFacts(o DigestIncident) bool {
+	return i.Started.Equal(o.Started) && i.Open == o.Open && i.Recovering == o.Recovering && i.Lasted == o.Lasted &&
+		i.Earlier == o.Earlier && i.AlreadyOpen == o.AlreadyOpen && i.StartRead == o.StartRead && i.EndRead == o.EndRead &&
+		i.Model == o.Model && i.ByPage == o.ByPage &&
+		(!i.AlreadyOpen || i.FirstSeen.UTC().Truncate(24*time.Hour).Equal(o.FirstSeen.UTC().Truncate(24*time.Hour)))
 }
 
 // badness is how bad an incident counts here. One the provider marks as minor
@@ -187,8 +190,22 @@ func restRows(left []DigestIncident) []mailtpl.Row {
 		names := make([]string, 0, len(more))
 
 		for _, name := range more {
+			var notes []string
 			if n := len(by[name]); n > 1 {
-				name += " (" + strconv.Itoa(n) + ")"
+				notes = append(notes, strconv.Itoa(n))
+			}
+
+			model, page := reach(by[name])
+			if model != "" {
+				notes = append(notes, model)
+			}
+
+			if page != "" {
+				notes = append(notes, page)
+			}
+
+			if len(notes) > 0 {
+				name += " (" + strings.Join(notes, "; ") + ")"
 			}
 
 			names = append(names, name)
@@ -198,6 +215,49 @@ func restRows(left []DigestIncident) []mailtpl.Row {
 	}
 
 	return rows
+}
+
+// reach says what the full line of an incident would say of how far it is
+// known to reach, for a service's incidents told together: that they were on
+// one model only, and that the product is not known (I42).
+func reach(incs []DigestIncident) (model, page string) {
+	var (
+		one, shared int
+		names       = map[string]bool{}
+	)
+
+	for _, i := range incs {
+		if i.Model != "" {
+			one++
+			names[i.Model] = true
+		}
+
+		if i.ByPage {
+			shared++
+		}
+	}
+
+	switch {
+	case one == 0:
+	case one == len(incs) && len(names) == 1:
+		model = incs[0].Model + " only"
+	case one == len(incs):
+		model = "each on one model only"
+	default:
+		model = strconv.Itoa(one) + " on one model only"
+	}
+
+	const byPage = "from the provider's shared status page; product not known"
+
+	switch {
+	case shared == 0:
+	case shared == len(incs):
+		page = byPage
+	default:
+		page = strconv.Itoa(shared) + " " + byPage
+	}
+
+	return model, page
 }
 
 // restLine says how many incidents a service had and how bad they were, as the
@@ -222,6 +282,13 @@ func restLine(incs []DigestIncident) string {
 
 	line := plural(len(incs), "incident", "incidents")
 
+	// The one model they were all on goes beside the count, as in a full line.
+	model, page := reach(incs)
+	if strings.HasSuffix(model, " only") && !strings.Contains(model, "one model only") {
+		line += " (" + model + ")"
+		model = ""
+	}
+
 	switch {
 	case minor == len(incs):
 		line += ", marked minor by the provider"
@@ -240,6 +307,12 @@ func restLine(incs []DigestIncident) string {
 		line += ", still open"
 	case open > 0:
 		line += ", " + strconv.Itoa(open) + " still open"
+	}
+
+	for _, note := range []string{model, page} {
+		if note != "" {
+			line += ", " + note
+		}
 	}
 
 	return line

@@ -140,7 +140,7 @@ func TestOneIncidentOfASharedPageIsToldOnce(t *testing.T) {
 		x, y *incident.Incident
 		want int
 	}{
-		{name: "one id", page: shared, x: mk("xAI", at, "Errors", "1"), y: mk("Cursor", at.Add(time.Minute), "Errors", "1"), want: 1},
+		{name: "one id", page: shared, x: mk("xAI", at, "Errors", "1"), y: mk("Cursor", at, "Errors", "1"), want: 1},
 		{name: "two ids", page: shared, x: mk("xAI", at, "Errors", "1"), y: mk("Cursor", at, "Errors", "2"), want: 2},
 		{name: "no id, one title and start", page: shared, x: mk("xAI", at, "Errors", ""), y: mk("Cursor", at, "Errors", ""), want: 1},
 		{name: "no id, a title that came back", page: shared, x: mk("xAI", at, "Errors", ""), y: mk("Cursor", at.Add(24*time.Hour), "Errors", ""), want: 2},
@@ -163,5 +163,101 @@ func TestOneIncidentOfASharedPageIsToldOnce(t *testing.T) {
 	_, body := account.DigestText(digestFacts(s, digestFrom, digestTo, false), "https://health.example")
 	if want := `"Errors". xAI: We showed it as a partial outage. Cursor: We showed it as degraded. Started `; !strings.Contains(body, want) {
 		t.Errorf("the text lacks %q:\n%s", want, body)
+	}
+}
+
+// A short line states the limits a full line would: that incidents were on
+// one model only, and that the product is not known.
+func TestAShortLineKeepsTheLimitsOfTheFullOne(t *testing.T) {
+	s := &engine.Snapshot{}
+	id := uint64(0)
+
+	add := func(name string, lasted time.Duration, model string, byPage bool) {
+		id++
+		i := paged(id, name, status.Degraded, digestFrom.Add(time.Duration(id)*time.Hour), lasted, "Errors", "")
+		i.Detail.Model, i.Detail.ByPage = model, byPage
+		s.Incidents = append([]*incident.Incident{i}, s.Incidents...)
+	}
+
+	// The three worst are told in full; all the others are longer lines below.
+	for _, n := range []string{"Aaa", "Bbb", "Ccc"} {
+		add(n, 50*time.Hour, "", false)
+	}
+
+	add("One", 3*time.Hour, "Haiku", false)
+	add("Same", 2*time.Hour, "Haiku", false)
+	add("Same", time.Hour, "Haiku", false)
+	add("Differ", 2*time.Hour, "Haiku", false)
+	add("Differ", time.Hour, "Opus", false)
+	add("Some", 2*time.Hour, "Haiku", false)
+	add("Some", time.Hour, "", false)
+	add("Page", time.Hour, "", true)
+	add("Mixed", 2*time.Hour, "", true)
+	add("Mixed", time.Hour, "", false)
+
+	_, body := account.DigestText(digestFacts(s, digestFrom, digestTo, false), "https://health.example")
+
+	for _, want := range []string{
+		"- One: 1 incident (Haiku only), degraded\n",
+		"- Same: 2 incidents (Haiku only), degraded at worst\n",
+		"- Differ: 2 incidents, degraded at worst, each on one model only\n",
+		"- Some: 2 incidents, degraded at worst, 1 on one model only\n",
+		"- Page: 1 incident, degraded, from the provider's shared status page; product not known\n",
+		"- Mixed: 2 incidents, degraded at worst, 1 from the provider's shared status page; product not known\n",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the text lacks %q:\n%s", want, body)
+		}
+	}
+
+	// Named in the last line only, a service keeps them too.
+	for n := range 9 {
+		add(fmt.Sprintf("More%d", n), 30*time.Hour, "", false)
+		add(fmt.Sprintf("More%d", n), 30*time.Hour, "", false)
+	}
+
+	_, body = account.DigestText(digestFacts(s, digestFrom, digestTo, false), "https://health.example")
+
+	for _, want := range []string{"One (Haiku only)", "Same (2; Haiku only)", "Page (from the provider's shared status page; product not known)"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the line of the others lacks %q:\n%s", want, body)
+		}
+	}
+}
+
+// One incident of a shared page whose times differ between two services has a
+// line for each: one duration would be wrong for the other.
+func TestIncidentsWithOtherTimesAreNotToldAsOne(t *testing.T) {
+	const shared = "https://status.x.ai"
+
+	at := digestFrom.Add(time.Hour)
+	mk := func(name string, start time.Time, lasted time.Duration) *incident.Incident {
+		return paged(1, name, status.Degraded, start, lasted, "Errors", "1")
+	}
+
+	for _, c := range []struct {
+		name string
+		x, y *incident.Incident
+		want []string
+	}{
+		{"another end", mk("xAI", at, time.Hour), mk("Cursor", at, 30*time.Hour), []string{"lasted 1 h", "lasted 1 d 6 h"}},
+		{"one still open", mk("xAI", at, time.Hour), mk("Cursor", at, 0), []string{"lasted 1 h", "still open"}},
+		{"another start", mk("xAI", at, 2*time.Hour), mk("Cursor", at.Add(time.Hour), time.Hour), []string{"lasted 2 h", "lasted 1 h"}},
+	} {
+		s := &engine.Snapshot{Services: []*engine.Service{pageSvc("xAI", shared), pageSvc("Cursor", shared)}, Incidents: []*incident.Incident{c.y, c.x}}
+		f := digestFacts(s, digestFrom, digestTo, false)
+		_, body := account.DigestText(f, "https://health.example")
+
+		if len(f.Incidents) != 2 {
+			t.Errorf("%s: %d lines, want 2:\n%s", c.name, len(f.Incidents), body)
+
+			continue
+		}
+
+		for i, want := range c.want {
+			if line := f.Incidents[i]; len(line.Also) != 0 || !strings.Contains(body, want) {
+				t.Errorf("%s: the text lacks %q:\n%s", c.name, want, body)
+			}
+		}
 	}
 }

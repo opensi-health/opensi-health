@@ -744,7 +744,7 @@ func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err e
 			}
 
 			if err := d.mail.Send(ctx, Message{To: r.Email, Subject: subject, Text: body + footer(link),
-				HTML: DigestHTML(f, d.baseURL, link)}); err != nil {
+				HTML: DigestHTML(f, d.baseURL, link), Unsubscribe: link}); err != nil {
 				var refused *Refused
 				if errors.As(err, &refused) && giveBack != nil {
 					giveBack()

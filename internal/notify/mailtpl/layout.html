@@ -27,6 +27,7 @@ a { color: #2F6B5E; }
   .faint { color: #93A5A1 !important; }
   .line { border-color: #2C3D3A !important; }
   .soft { background: #1E3034 !important; }
+  a { color: #8FCBB7; }
   .lnk { color: #8FCBB7 !important; }
   .btn { background: #3E8A78 !important; }
   .btn a { background: #3E8A78 !important; color: #FFFFFF !important; }
@@ -62,7 +63,7 @@ a { color: #2F6B5E; }
 {{- end}}{{end}}
 <h1 class="ink h1" style="margin:0 0 14px;color:#17262A;font-size:23px;line-height:1.3;font-weight:650;letter-spacing:-0.2px;">{{.Heading}}</h1>
 {{- range .Lead}}
-<p class="sub" style="margin:0 0 14px;color:#2C3D3A;font-size:15px;line-height:1.6;">{{.}}</p>
+<p class="sub" style="margin:0 0 14px;color:#2C3D3A;font-size:15px;line-height:1.6;overflow-wrap:anywhere;word-break:break-word;">{{.}}</p>
 {{- end}}
 </td></tr>
 
@@ -100,10 +101,10 @@ a { color: #2F6B5E; }
 <tr><td class="pad" style="padding:10px 40px 4px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 <p class="faint" style="margin:0 0 6px;color:#61716E;font-size:12px;line-height:1.4;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;">{{.Title}}</p>
 {{- range .Lines}}
-<p class="ink" style="margin:0 0 6px;color:#17262A;font-size:14px;line-height:1.55;">{{.}}</p>
+<p class="ink" style="margin:0 0 6px;color:#17262A;font-size:14px;line-height:1.55;overflow-wrap:anywhere;word-break:break-word;">{{.}}</p>
 {{- end}}
 {{- range .Rows}}
-<p class="sub" style="margin:0 0 9px;color:#2C3D3A;font-size:14px;line-height:1.5;">{{if .URL}}<a class="lnk" href="{{.URL}}" style="color:#2F6B5E;text-decoration:underline;font-weight:600;">{{.Lead}}</a>{{else}}<b class="ink" style="color:#17262A;font-weight:600;">{{.Lead}}</b>{{end}}{{.Text}}</p>
+<p class="sub" style="margin:0 0 9px;color:#2C3D3A;font-size:14px;line-height:1.5;overflow-wrap:anywhere;word-break:break-word;">{{if .URL}}<a class="lnk" href="{{.URL}}" style="color:#2F6B5E;text-decoration:underline;font-weight:600;">{{.Lead}}</a>{{else}}<b class="ink" style="color:#17262A;font-weight:600;">{{.Lead}}</b>{{end}}{{.Text}}</p>
 {{- end}}
 </td></tr>
 {{- end}}
