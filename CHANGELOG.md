@@ -22,6 +22,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - When we had no readings for part of a week, the subject says so.
 - Your mail program can offer its own unsubscribe button for the weekly email.
 - Long addresses wrap in our emails on a narrow screen.
+- The home page on a phone: long names and statuses of services stay inside
+  their place.
 
 ## v0.1.28 (2026-12-25)
 
