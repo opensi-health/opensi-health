@@ -406,9 +406,9 @@ func TestTheWeeklyEmailShowsAnIncidentAsTheSiteDoes(t *testing.T) {
 	_, body := account.DigestText(digestFacts(s, digestFrom, digestTo, false), "https://health.example")
 
 	for _, want := range []string{
-		`"Open". The provider marks it minor; we show it as degraded now, major outage at its worst. Started `,
-		`"Open, no start". The provider marks it minor; we show it as degraded now, major outage at its worst. Started `,
-		`"Over". The provider marks it minor; we showed it as major outage. Started `,
+		`"Open". The provider marks it minor; we show it as degraded now, a major outage at its worst. Started `,
+		`"Open, no start". The provider marks it minor; we show it as degraded now, a major outage at its worst. Started `,
+		`"Over". The provider marks it minor; we showed it as a major outage. Started `,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the text lacks %q:\n%s", want, body)
@@ -560,12 +560,12 @@ func TestTheWeeklyEmailSaysTheSummarysSentence(t *testing.T) {
 		over, measured bool
 		want           string
 	}{
-		{name: "unchanged", current: status.Major, want: "We show it as major outage."},
-		{name: "eased", current: status.Degraded, want: "We show it as degraded now, major outage at its worst."},
-		{name: "minor", current: status.Major, impact: "minor", want: "The provider marks it minor; we show it as major outage."},
+		{name: "unchanged", current: status.Major, want: "We show it as a major outage."},
+		{name: "eased", current: status.Degraded, want: "We show it as degraded now, a major outage at its worst."},
+		{name: "minor", current: status.Major, impact: "minor", want: "The provider marks it minor; we show it as a major outage."},
 		{name: "minor and eased", current: status.Degraded, impact: "minor",
-			want: "The provider marks it minor; we show it as degraded now, major outage at its worst."},
-		{name: "closed", current: status.Operational, over: true, want: "We showed it as major outage."},
+			want: "The provider marks it minor; we show it as degraded now, a major outage at its worst."},
+		{name: "closed", current: status.Operational, over: true, want: "We showed it as a major outage."},
 		{name: "measured", current: status.Degraded, measured: true},
 	} {
 		inc := &incident.Incident{ID: 1, Service: "acme", ServiceName: "Acme", Severity: status.Major, Current: c.current, StartedAt: start}

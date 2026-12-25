@@ -7,7 +7,7 @@
 <section class="stack">
 <div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}
 <div class="stack sm"><h1>{{$v.Def.Name}} status</h1>
-<p class="small">{{$d.Kind}} · {{if not (eq (lower $v.Def.Product) "" (lower $v.Def.Name))}}{{$v.Def.Product}} · {{end}}{{$d.Source}}{{if not $v.LastCheck.IsZero}} · <span class="nowrap">last check {{ago (readAt $v) .Now}}</span>{{end}} {{template "look-sample" $v.Sample}}</p></div>
+<p class="small dotted">{{range $i, $u := $d.Under}}<span>{{if $i}}<i>· </i>{{end}}{{$u}}</span> {{end}}{{if not $v.LastCheck.IsZero}}<span><i>· </i>last check {{ago (readAt $v) .Now}}</span>{{end}}{{if $v.Sample}} <span>{{template "look-sample" $v.Sample}}</span>{{end}}</p></div>
 <div class="acts">
 {{/* A link that has to say whose page it is, or what it leaves out, is a
      sentence: it is a line of text, not a button. */}}
@@ -55,7 +55,7 @@
 {{/* A website check is a note. It is never the status, so it has no colour
      of a status and stands beside the signals that decide one. */}}
 {{with $d.Website}}<li id="website-note">{{icon "ext"}}<div><b>Website check</b><span>{{.}}</span></div></li>{{end}}
-{{if not (nodata $v.Official)}}<li>{{glyph $v.Official}}<div><b>Official status page</b><span>{{$d.Official}}{{if not $v.OfficialAt.IsZero}} · <span class="nowrap">read {{ago $v.OfficialAt $.Now}}</span>{{end}}</span></div></li>{{end}}
+{{if not (nodata $v.Official)}}<li>{{glyph $v.Official}}<div><b>Official status page</b><span class="dotted"><span>{{$d.Official}}</span>{{if not $v.OfficialAt.IsZero}} <span><i>· </i>read {{ago $v.OfficialAt $.Now}}</span>{{end}}</span></div></li>{{end}}
 {{/* The crowd signal is built from this button, and this is the page a
      visitor who thinks a service is broken lands on. Without it the only
      way to report was the "is it down" page, two clicks away. */}}
@@ -96,7 +96,7 @@
 {{with $d.Hours}}
 <section id="by-hour" class="stack">
 <div class="between"><h2>Problems by hour · last 24 hours</h2>
-<span class="small">{{if .Any}}{{.Total}} with an incident open{{else}}{{.Quiet}}{{end}}</span></div>
+<span class="small">{{if .Any}}{{if .Always}}An incident was open all the time{{else}}{{.Total}} with an incident open{{end}}{{else}}{{.Quiet}}{{end}}</span></div>
 <div><div class="plot">
 <div class="y"><span>60 min</span><span>30 min</span><span>0 min</span></div>
 <div class="hours" role="img" aria-label="Minutes with an incident open in each of the last 24 hours">{{range .Bars}}<i class="{{sk .Status}}" data-tip="{{.Tip}}" style="height: {{.Height}}%"></i>{{end}}</div>
@@ -121,12 +121,12 @@
 {{if $v.Models}}
 {{$drift := false}}{{range $v.Models}}{{if .HasDrift}}{{$drift = true}}{{end}}{{end}}
 <section id="models" class="stack">
-<h2>Models we probe</h2>
+<h2>Models we call</h2>
 <div class="card scroll-x">
 <table class="table fold">
 <thead><tr>
 <th scope="col">Model</th><th scope="col">Tier</th><th scope="col">Status</th>
-<th scope="col" class="r">Uptime · 24h</th><th scope="col" class="r">p95 first token</th>{{if $drift}}<th scope="col" class="r">Drift score</th>{{end}}
+<th scope="col" class="r">Uptime · 24 h</th><th scope="col" class="r">p95 first token</th>{{if $drift}}<th scope="col" class="r">Drift score</th>{{end}}
 </tr></thead>
 <tbody>
 {{range $v.Models}}
@@ -134,7 +134,7 @@
 <td><a href="/status/{{$v.Def.Slug}}/{{.Slug}}" class="svc-c">{{.Name}}{{if .Via}} via {{.Via}}{{end}}</a></td>
 <td data-l="Tier">{{.Tier}} · <span class="tie">{{every .Every}}</span></td>
 <td data-l="Status">{{template "st" .Status}}</td>
-<td data-l="Uptime · 24h" class="r">{{if .HasUptime}}{{pct .Uptime24h}}{{else}}<span class="small">{{if .Few24h}}too few calls{{else}}not enough data{{end}}</span>{{end}}</td>
+<td data-l="Uptime · 24 h" class="r">{{if .HasUptime}}{{pct .Uptime24h}}{{else}}<span class="small">{{if .Few24h}}too few calls{{else}}not enough data{{end}}</span>{{end}}</td>
 <td data-l="p95 first token" class="r">{{if .P95Hour}}{{ms .P95Hour}}{{else}}<span class="small">{{if .Few24h}}too few calls{{else}}not enough data{{end}}</span>{{end}}</td>
 {{if $drift}}<td data-l="Drift score" class="r">{{if .HasDrift}}{{score .Drift.Score}}{{else}}<span class="small">not enough data</span>{{end}}</td>{{end}}
 </tr>
@@ -215,8 +215,8 @@
 <div class="line tight">
 {{range $d.Related}}<a href="/status/{{.Slug}}" class="tab">{{.Name}} status</a>{{end}}
 {{range $r := $d.Related}}{{with index $d.Versus .Slug}}<a href="{{.}}" class="tab">{{$v.Def.Name}} vs {{$r.Name}}</a>{{end}}{{end}}
-{{if $.HasReports}}<a href="{{$.ReportsHref}}" class="go">Latest reliability report →</a>{{end}}
 </div>
+{{if $.HasReports}}<a href="{{$.ReportsHref}}" class="go">Latest reliability report →</a>{{end}}
 </section>
 {{end}}
 </aside></div>

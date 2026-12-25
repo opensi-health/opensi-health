@@ -17,7 +17,6 @@ import (
 const (
 	alreadyOpenNote = "already open when we started watching"
 	lateNote        = "already open when we first recorded it"
-	sinceVendor     = "since the provider’s start time"
 
 	fullDay     = "2 Jan 2006"
 	stampLayout = "2 Jan 2006, 15:04 UTC"
@@ -45,6 +44,16 @@ func late(inc *incident.Incident) bool {
 // watched: it was open before our record of it, but not before we watched.
 func lateLong(inc *incident.Incident) bool {
 	return inc.Detail.LongRunning && !inc.Detail.AlreadyOpen && late(inc)
+}
+
+// vendorStart follows a duration counted from the provider's start: "since"
+// is for one still running.
+func vendorStart(inc *incident.Incident) string {
+	if inc.Open() && !inc.Recovering() {
+		return "since the provider’s start time"
+	}
+
+	return "from the provider’s start time"
 }
 
 // openedText is a line of an incident's timeline as the page shows it. The

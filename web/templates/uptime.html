@@ -10,16 +10,16 @@
 <section class="stack">
 <div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div>
 <h1>{{$v.Def.Name}} {{if $d.Reach}}API endpoint checks{{else}}uptime{{end}}, {{$d.Label}}</h1></div></div>
-<p class="lead">{{$d.Who}} answered {{pct $row.Uptime}} of our checks in {{$d.Label}}, over {{daySpan $row.Days}} with data{{if $row.Incidents}}, with {{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}{{else}}, with no incident{{end}}. {{if $d.Reach}}{{reachNote}} {{end}}{{if not $d.R.Complete}}This month is still in progress. {{end}}{{with $row.WatchedFrom}}{{.}}. {{end}}{{with $row.OpenSince}}{{.}}. {{end}}{{with $row.LongRunning}}{{.}}. {{end}}{{if not $d.Reach}}{{$d.Closing}} {{end}}{{template "look-sample" $d.R.Sample}}</p>
+<p class="lead">{{$d.Who}} answered {{pct $row.Uptime}} of our checks in {{$d.Label}}, over {{daySpan $row.Days}} with data{{if $row.Incidents}}, with {{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}{{else}}, with no incident{{end}}. {{if $d.Reach}}{{reachNote}} {{end}}{{with $row.WatchedFrom}}{{.}}. {{end}}{{with $row.OpenSince}}{{.}}. {{end}}{{with $row.LongRunning}}{{.}}. {{end}}{{if not $d.Reach}}{{$d.Closing}} {{end}}{{template "look-sample" $d.R.Sample}}</p>
 {{with $d.R.UnreadNoteOf $row $v.Def.Name}}<p class="small">{{.}}</p>
 {{end}}{{if gt (len $d.Months) 1}}<div class="line tight">{{range $d.Months}}<a href="{{.URL}}" class="tab" {{if .On}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
 </section>
 
 <section aria-label="Key numbers"><dl class="facts">
-<div><dt>{{$t}} · {{$d.Label}}</dt><dd>{{pct $row.Uptime}}</dd></div>
+<div><dt>{{$t}}</dt><dd>{{pct $row.Uptime}}</dd></div>
 <div><dt>{{if $d.Reach}}Checked{{else}}Measured{{end}}</dt><dd>{{daySpan $row.Days}}</dd></div>
-{{if $row.Incidents}}<div><dt>Recorded{{if $row.Timed}} · {{human $row.Downtime}} affected{{end}}{{with $row.OpenSince}} · {{.}}{{end}}</dt><dd>{{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}</dd></div>{{else}}<div><dt>Recorded</dt><dd>No incidents</dd></div>{{end}}
-{{if $row.WorstDay}}<div><dt>Worst day{{with $row.WorstWhat}} · {{.}}{{end}}</dt><dd>{{$row.WorstDay}}</dd></div>{{end}}
+{{if $row.Incidents}}<div><dt>Recorded</dt><dd>{{count $row.Incidents "incident" "incidents"}}{{if $row.Timed}}<small>{{human $row.Downtime}} affected</small>{{end}}{{with $row.OpenSince}}<small>{{.}}</small>{{end}}</dd></div>{{else}}<div><dt>Recorded</dt><dd>No incidents</dd></div>{{end}}
+{{if $row.WorstDay}}<div><dt>Worst day</dt><dd>{{$row.WorstDay}}{{with $row.WorstWhat}}<small>{{.}}</small>{{end}}</dd></div>{{end}}
 </dl></section>
 </div>
 
@@ -28,7 +28,7 @@
 <section class="stack">
 <div class="between"><h2>Day by day</h2>{{template "look-key"}}</div>
 <div class="{{if lt $n 14}}few-days{{end}}">
-<span class="strip big" role="img" aria-label="{{$t}}, day by day, over {{daySpan $n}} of {{$d.Label}}">{{range $d.Days}}<i class="{{sk .Status}}" data-day="{{.Date.Format "2006-01-02"}}" data-tip="{{.Tip}}"></i>{{end}}</span>
+<span class="strip big" role="img" aria-label="{{$t}}, day by day, over {{daySpan $n}} of {{$d.Month}}">{{range $d.Days}}<i class="{{sk .Status}}" data-day="{{.Date.Format "2006-01-02"}}" data-tip="{{.Tip}}"></i>{{end}}</span>
 <div class="axis"><span>{{(index $d.Days 0).Date | date}}</span>{{if gt $n 1}}<span>{{(index $d.Days (add $n -1)).Date | date}}</span>{{end}}</div>
 </div>
 <details class="days-list"><summary>See the days as a list {{icon "down"}}</summary><ul>{{range $d.Days}}<li><span>{{.Tip}}</span>{{glyph .Status}}</li>{{end}}</ul></details>
@@ -53,7 +53,7 @@
 
 {{if $d.Incidents}}
 <section class="stack">
-<h2>Incidents in {{$d.Label}}</h2>
+<h2>Incidents in {{$d.Month}}</h2>
 <ul class="rows lined">{{range $d.Incidents}}<li>{{template "row-inc" dict "I" . "Now" $.Now "Service" false}}</li>{{end}}</ul>
 </section>
 {{end}}
@@ -64,7 +64,7 @@
 <a href="/status/{{$v.Def.Slug}}" class="tab">{{$v.Def.Name}} status</a>
 {{if $l.Outages}}<a href="{{$l.Outages}}" class="tab">{{$v.Def.Name}} outage history</a>{{end}}
 {{if $l.Latency}}<a href="{{$l.Latency}}" class="tab">{{$v.Def.Name}} latency and performance</a>{{end}}
-<a href="{{$d.ReportURL}}" class="go">Every service in {{$d.Label}} →</a>
+<a href="{{$d.ReportURL}}" class="go">Every service in {{$d.Month}} →</a>
 </div>
 </section>
 </div>

@@ -6,7 +6,6 @@ package incident
 
 import (
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/probe"
@@ -587,7 +586,7 @@ func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Po
 			inc.Current = sev
 			inc.Severity = max(inc.Severity, sev)
 			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
-				At: now, Text: "We now show it as " + strings.ToLower(sev.Label()) + ".", Tone: ToneBad,
+				At: now, Text: "We now show it as " + sev.Shown() + ".", Tone: ToneBad,
 			})
 		}
 	case o.Status == status.Operational && !t.green:
@@ -679,7 +678,7 @@ func (m *Manager) gone(set *noticeSet, t *state, o Observation, others bool, pt 
 			inc.Detail.DurationSource = DurationImpact
 			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
 				At:   now,
-				Text: "The provider's update puts the impact from " + from.UTC().Format("15:04") + " to " + to.UTC().Format("15:04") + " UTC.",
+				Text: "The provider’s update puts the impact from " + from.UTC().Format("15:04") + " to " + to.UTC().Format("15:04") + " UTC.",
 				Tone: ToneOfficial,
 			})
 		}

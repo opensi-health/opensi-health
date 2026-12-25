@@ -884,7 +884,7 @@ func TestTheSiteOverHTTP(t *testing.T) {
 		}
 
 		for path, want := range map[string]string{
-			"/.well-known/alive": `"status":"UP"`, "/.well-known/health": `"status"`, "/": "services, read from their own status pages.",
+			"/.well-known/alive": `"status":"UP"`, "/.well-known/health": `"status"`, "/": "services, read from official status pages.",
 			"/tools": "Every Super Intelligence service", "/static/charts.js": "data-chart",
 		} {
 			if r := e.get(t, path); r.code != 200 || !strings.Contains(untied(r.body), want) {

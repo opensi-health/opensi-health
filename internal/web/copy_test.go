@@ -174,8 +174,8 @@ func TestAnAPINameTakesAnArticleInTheAnswer(t *testing.T) {
 // the page we don't read.
 func TestI27AnUnreadStatusPageIsNotCalledMissing(t *testing.T) {
 	for slug, want := range map[string]string{
-		"gemini-api": "We don't read Google's Gemini status page yet, and we do not call Google Gemini.",
-		"mistral":    "We don't read Mistral's status page yet, and we do not call Mistral AI.",
+		"gemini-api": "We don’t read Google’s Gemini status page yet, and we do not call Google Gemini.",
+		"mistral":    "We don’t read Mistral’s status page yet, and we do not call Mistral AI.",
 	} {
 		name := map[string]string{"gemini-api": "Google Gemini", "mistral": "Mistral AI"}[slug]
 		v := &engine.Service{Def: &catalog.Service{Slug: slug, Name: name}}

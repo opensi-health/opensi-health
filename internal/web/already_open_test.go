@@ -189,7 +189,7 @@ func TestI46AListDatesAnAlreadyOpenIncidentFromTheProvider(t *testing.T) {
 		t.Errorf("meta = %q", got)
 	}
 
-	if got := IncidentMeta(&resolved, now); !strings.Contains(got, "since the provider’s start time") {
+	if got := IncidentMeta(&resolved, now); !strings.Contains(got, "from the provider’s start time") {
 		t.Errorf("meta of a resolved one = %q", got)
 	}
 

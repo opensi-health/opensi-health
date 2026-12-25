@@ -61,7 +61,7 @@ func TestI103AReopenedIncidentIsAlertedAgain(t *testing.T) {
 	again.Incident.Detail.Source = incident.SourceOfficial
 
 	m, err := incidentMessage(again, "https://x.test/1", "https://x.test", again.At)
-	if err != nil || !strings.Contains(m.Text, "lists the incident as open again. We show it as major outage.") {
+	if err != nil || !strings.Contains(m.Text, "lists the incident as open again. We show it as a major outage.") {
 		t.Errorf("reopened: %v %s", err, m.Text)
 	}
 

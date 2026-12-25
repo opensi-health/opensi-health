@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -128,15 +127,17 @@ func interestScore(v *engine.Service, incs []*incident.Incident, now time.Time, 
 // homeBoard is the board of the home page: what is down now, what had an
 // incident today, and the providers people look at most.
 type homeBoard struct {
-	All        int       // every provider with a status: what the hero counts
-	Down       []downRow // with a problem now, the worst first, at most downMax
-	DownAll    int       // how many have a problem now, shown or not
-	Still      []openRow // the open incidents that Down does not name, at most stillMax
-	StillAll   int       // how many those are, shown or not
-	Earlier    []earlier // recovering, or ended in the last 24 hours, at most earlierMax
-	EarlierAll int       // how many those are, shown or not
-	Watched    []tile    // the rest, by interest, at most watchedMax
-	Counted    bool      // an open or a search stands behind the order
+	All      int       // every provider with a status: what the hero counts
+	Down     []downRow // with a problem now, the worst first, at most downMax
+	DownAll  int       // how many have a problem now, shown or not
+	Still    []openRow // the open incidents that Down does not name, at most stillMax
+	StillAll int       // how many those are, shown or not
+	Earlier  []earlier // recovering, or ended in the last 24 hours, at most earlierMax
+	// EarlierMore says that the incident list has further ones that ended in
+	// that time. The line gives no number: it names services, once each.
+	EarlierMore bool
+	Watched     []tile // the rest, by interest, at most watchedMax
+	Counted     bool   // an open or a search stands behind the order
 	// Long is the open long-running regional events. They are in neither Down
 	// nor any count of problems.
 	Long []LongEvent
@@ -167,6 +168,16 @@ type openRow struct {
 	Line       IncidentLine
 	Note, Slug string
 	State      string // "Incident open" or "Recovering"
+}
+
+// Title is what the incident is called, or "" where that is the status the
+// row shows already ("Partial outage").
+func (r downRow) Title() string {
+	if r.Line == nil || strings.EqualFold(r.Line.Title, r.Tile.Detail) {
+		return ""
+	}
+
+	return r.Line.Title
 }
 
 // rowNote is what a row of "Problems now" adds: that the product is not
@@ -249,8 +260,9 @@ func boardFor(s *engine.Snapshot, now time.Time, week func(service uint32) engin
 	b.StillAll = len(b.Still)
 	b.Still = b.Still[:min(len(b.Still), stillMax)]
 	b.Earlier = earlierOf(s.Incidents, rest, now)
-	b.EarlierAll = len(b.Earlier)
+	cut := len(b.Earlier) > earlierMax
 	b.Earlier = b.Earlier[:min(len(b.Earlier), earlierMax)]
+	b.EarlierMore = cut || endedBeside(s, b.Earlier, now)
 
 	if len(rest) > watchedMax {
 		rest = rest[:watchedMax]
@@ -301,6 +313,15 @@ func earlierOf(incs []*incident.Incident, rest []tile, now time.Time) []earlier 
 	sort.SliceStable(out, func(i, j int) bool { return out[i].at.After(out[j].at) })
 
 	return out
+}
+
+// endedBeside reports whether an incident that ended in the last 24 hours is
+// not among the named ones.
+func endedBeside(s *engine.Snapshot, named []earlier, now time.Time) bool {
+	return slices.ContainsFunc(withOthers(s.Incidents, s.Others), func(inc *incident.Incident) bool {
+		return !inc.Open() && !inc.ResolvedAt.After(now) && now.Sub(inc.ResolvedAt) <= earlierSpan &&
+			!slices.ContainsFunc(named, func(e earlier) bool { return e.URL == incidentPath(inc) })
+	})
 }
 
 // stillOpenOf is each open incident that no other part of the board names, in
@@ -439,10 +460,10 @@ func (b homeBoard) None() string {
 // From says where the board's statuses come from. User reports set none.
 func (b homeBoard) From() string {
 	if b.Checks {
-		return "From the services’ own status pages, and our checks where we have them."
+		return "From official status pages, and our checks where we have them."
 	}
 
-	return "From the services’ own status pages."
+	return "From official status pages."
 }
 
 // DownMore is how many with a problem the board does not show.
@@ -457,9 +478,6 @@ func (b homeBoard) Shown() bool {
 // StillMore is how many open incidents the second list leaves out.
 func (b homeBoard) StillMore() int { return b.StillAll - len(b.Still) }
 
-// EarlierMore is how many names the line of Earlier leaves out.
-func (b homeBoard) EarlierMore() int { return b.EarlierAll - len(b.Earlier) }
-
 // Heading names the second part. "Most watched" is said only when an open
 // or a search was counted: without one the order is the catalog's, moved by
 // reports and incidents alone.
@@ -469,11 +487,6 @@ func (b homeBoard) Heading() string {
 	}
 
 	return "Services"
-}
-
-// AllLink is the link to the directory, with the number the hero counts.
-func (b homeBoard) AllLink() string {
-	return fmt.Sprintf("All %s →", Count(b.All, "service", "services"))
 }
 
 // board is the home board of a snapshot, ranked by this site's page counts.

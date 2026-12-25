@@ -153,7 +153,7 @@
 {{if .StillMore}}<a id="still-more" href="/incidents" class="go">{{.StillMore}} more open →</a>{{end}}
 </div>{{end}}
 <div class="notes">
-{{if .Earlier}}<p id="earlier" class="line small"><span>{{.EarlierLabel}}</span>{{range .Earlier}}<a href="{{.URL}}">{{.Name}} · {{.Ago}}</a>{{end}}{{if .EarlierMore}}<a href="/incidents">and {{.EarlierMore}} more →</a>{{end}}</p>{{end}}
+{{if .Earlier}}<p id="earlier" class="line small"><span>{{.EarlierLabel}}</span>{{range .Earlier}}<a href="{{.URL}}">{{.Name}} · {{.Ago}}</a>{{end}}{{if .EarlierMore}}<a href="/incidents">and more →</a>{{end}}</p>{{end}}
 {{if .Long}}<p id="regional" class="small">{{.LongLine}} <a href="/incidents#regional" class="tap">See&nbsp;{{if eq (len .Long) 1}}it{{else}}them{{end}}&nbsp;→</a></p>{{end}}
 <div class="line">{{if .DownMore}}<a id="down-more" href="/tools" class="go">{{.DownMore}} more with a problem now →</a>{{end}}<a href="/incidents" class="go">All incidents →</a></div>
 </div>
@@ -163,7 +163,7 @@
 <div class="tiles tight">
 {{range .Watched}}{{template "tile-svc" .}}{{end}}
 </div>
-<a href="/tools" class="go">{{.AllLink}}</a>
+<a href="/tools" class="go">All services →</a>
 </section>{{end}}
 </section>
 {{end}}
@@ -172,5 +172,5 @@
      called and when it began. It opens that incident, or the provider's page
      while there is none yet. */}}
 {{define "row-now"}}{{$t := .Tile}}<a href="{{.URL}}" data-service="{{$t.V.Def.Slug}}" class="row inc">{{template "mark" dict "D" $t.V.Def "Size" ""}}
-<span class="t"><b>{{$t.Name}}</b>{{with .Line}}<span>{{.Title}}</span>{{with .Posted}}<small>Posted as <span lang="{{$.Line.Lang}}">{{.}}</span></small>{{end}}{{end}}</span>
+<span class="t"><b>{{$t.Name}}</b>{{with .Line}}{{with $.Title}}<span>{{.}}</span>{{end}}{{with .Posted}}<small>Posted as <span lang="{{$.Line.Lang}}">{{.}}</span></small>{{end}}{{end}}</span>
 <span class="end"><span class="pill {{sk $t.Status}}">{{glyph $t.Status}}{{$t.Detail}}</span>{{with .Line}}<span class="num">{{.When}}{{with .Label}} <span class="dur-src">{{.}}</span>{{end}}</span>{{with $.Note}}<span>{{.}}</span>{{end}}{{end}}</span></a>{{end}}

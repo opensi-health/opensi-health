@@ -275,7 +275,7 @@ func TestEveryPublicPageRenders(t *testing.T) {
 		want  []string
 	}{
 		{"home", w.home, nil, "", []string{"See which AI services are down", "Problems now", "Hear when a service you use has trouble", `"@type":"WebSite"`, "Sample data", "Not affiliated with any provider"}},
-		{"status", w.status, map[string]string{"slug": "openai"}, "", []string{"<h1", "OpenAI", "Time to first token", "Models we probe", "via OpenRouter", "badge/openai.svg", `rel="canonical" href="https://opensi.health/status/openai"`, `"@type":"BreadcrumbList"`}},
+		{"status", w.status, map[string]string{"slug": "openai"}, "", []string{"<h1", "OpenAI", "Time to first token", "Models we call", "via OpenRouter", "badge/openai.svg", `rel="canonical" href="https://opensi.health/status/openai"`, `"@type":"BreadcrumbList"`}},
 		// The fixture holds two hours of data, too little for a 7-day line;
 		// what must hold is that the 7-day tab is the selected one.
 		{"status range", w.status, map[string]string{"slug": "openai"}, "range=7d", []string{`/status/openai?range=7d#ttft" aria-current="true"`}},
@@ -722,7 +722,7 @@ func TestTheGridShowsOnlyProvidersWithFigures(t *testing.T) {
 	}
 
 	// Every card carries at least one figure; none is a bare status.
-	if figures := strings.Count(grid, "Uptime · 24h") + strings.Count(grid, "p95 first token"); figures < cards {
+	if figures := strings.Count(grid, "Uptime · 24 h") + strings.Count(grid, "p95 first token"); figures < cards {
 		t.Errorf("%d cards but only %d figures: some card is empty", cards, figures)
 	}
 

@@ -52,12 +52,12 @@ func TestI108APagesProblemIsQuotedThenNamedByUs(t *testing.T) {
 	def := w.Config.Get().Catalog.Service("openai")
 
 	v := officialOnlyView(def, status.Partial, "Elevated errors.")
-	if got, want := v.PageReport(), "OpenAI’s status page reports “Elevated errors”. We show it as Partial outage."; got != want {
+	if got, want := v.PageReport(), "OpenAI’s status page reports “Elevated errors”. We show it as a partial outage."; got != want {
 		t.Errorf("titled: %q", got)
 	}
 
 	v.OfficialTitle, v.OfficialMsg = "", "api: partial outage"
-	if got, want := v.OfficialDetail(), "OpenAI’s status page reports a problem. We show it as Partial outage."; got != want {
+	if got, want := v.OfficialDetail(), "OpenAI’s status page reports a problem. We show it as a partial outage."; got != want {
 		t.Errorf("untitled: %q", got)
 	}
 

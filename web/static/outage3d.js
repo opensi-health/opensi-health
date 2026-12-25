@@ -582,7 +582,7 @@
       add(view, group('Say ' + n.name + ' caused it', '', named, 'o3d-in o3d-bad'),
         group((use.length && use.every(function (l) { return l.can; }) ? 'Can use ' : use.some(function (l) { return l.can; }) ? 'Use or can use ' : 'Use ') + n.name, '', use, 'o3d-in'),
         group('What ' + n.name + ' ' + itsVerb(out), '', out, 'o3d-out'));
-      if (n.href) { var a = el('a', 'o3d-more', n.name + ' status page →'); a.href = n.href; if (sec.hasAttribute('data-newtab')) { a.target = '_blank'; a.rel = 'noopener'; } view.appendChild(a); }
+      if (n.href) { var a = el('a', 'o3d-more', n.name + ' status →'); a.href = n.href; if (sec.hasAttribute('data-newtab')) { a.target = '_blank'; a.rel = 'noopener'; } view.appendChild(a); }
       say.textContent = n.name + '. ' + plural(inn.length, 'service', 'services') + ' ' + verb(inn) + ' it. It ' + itsVerb(out) + ' ' + out.length + '.';
       panel.scrollTop = 0; return h;
     }

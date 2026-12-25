@@ -5,6 +5,35 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.22 (2026-12-25)
+
+### Fixed
+
+- **The home page says where readings come from more exactly:** official
+  status pages. A few services are read from the page of the company that
+  runs them, not from a page of their own.
+- The methodology page no longer mentions a "Coming soon" list, which is gone.
+- A monthly report says "already open on" for an older incident that had
+  begun before we started watching, not a start date we do not know.
+- An outage page says that our own checks can open an incident only for a
+  service that we check ourselves.
+- **A month holds only its own time.** An outage page no longer gives a month
+  more hours of trouble than it has, and says how long an older incident ran
+  into it.
+- "Ongoing" and "since" are said only of an incident that is still open, and
+  an incident's page says its start once.
+- A long-running event of one region names that region alone.
+- The points of a model's speed chart stand at their own time on the axis.
+- The card to embed fits the frame its snippet asks for.
+- The report's table is easy to read on a tablet, and four numbers in a row
+  stack without an empty box on a phone.
+- Labels over the lights on the first page stay on one line.
+- The guides and use cases no longer end their trail in their own name.
+- The cookie notice keeps its two buttons together on a phone and leaves room
+  for the last line of a page.
+- The badge shown on a page has the colours of the real badge, in the dark
+  theme too, and on a phone the map's first view has no text over text.
+
 ## v0.1.21 (2026-12-25)
 
 ### Changed

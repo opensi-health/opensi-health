@@ -55,7 +55,7 @@ func TestIsItDownLinksTheOpenIncident(t *testing.T) {
 	live := section(body, `id="live"`)
 
 	mustHave(t, "the answer", live, `<a href="/incidents/911"><strong>Ongoing incident</strong> since `+now.Add(-3*time.Hour).UTC().Format("2 Jan, 15:04 UTC")+`, 3 h so far. <u>Details →</u></a>`,
-		"We show it as Partial outage.")
+		"We show it as a partial outage.")
 
 	if n := strings.Count(live, "reports a problem"); n != 1 {
 		t.Errorf("the answer says %d times that the page reports a problem", n)
@@ -133,6 +133,18 @@ func TestAReportNotesAnOlderOpenIncident(t *testing.T) {
 	closed.ResolvedAt = began.Add(time.Hour)
 	if r := row(&closed); r.Earlier != "" {
 		t.Errorf("closed before the month: %q", r.Earlier)
+	}
+
+	watched := *older
+	watched.Detail.AlreadyOpen = true
+
+	if r := row(&watched); r.Earlier != "1 older incident already open on 10 Nov 2026, not counted here" {
+		t.Errorf("already open, no start: %q", r.Earlier)
+	}
+
+	watched.Detail.VendorStarted = time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	if r := row(&watched); r.Earlier != "1 older incident open since 1 Oct 2026, not counted here" {
+		t.Errorf("already open, provider's start: %q", r.Earlier)
 	}
 }
 
