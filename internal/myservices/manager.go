@@ -40,6 +40,7 @@ var (
 	ErrNoSuch       = httpx.NotFound("No such service.")
 	ErrFull         = httpx.Error{Code: 503, Message: "We can't add more services right now."}
 	ErrOwnerRefused = httpx.BadRequest("The owner of this website asked us not to check it.")
+	ErrBusySite     = httpx.Error{Code: 503, Message: "Many people already watch this website through us, and we don't check one website more often than we do now. If it is yours, show us that the domain is, and this limit is gone."}
 	ErrNotProved    = httpx.BadRequest("We didn't find that value in the TXT record. A new record can take an hour to show. Please try again then.")
 )
 
@@ -54,6 +55,9 @@ type Input struct {
 	FailAfter int
 	// Channels are the alert channels picked; none means every one.
 	Channels []uint64
+	// Ping makes it a service that reports to us: it has no address, and
+	// Every, any time from MinPing to MaxPing, is how often a ping is due.
+	Ping bool
 }
 
 // View is a service as its team sees it.
@@ -190,6 +194,19 @@ func (m *Manager) read(ctx context.Context, teamID uint64, plan string, in Input
 		return v, httpx.BadRequest("The text to look for has characters that can't be shown.")
 	}
 
+	if in.Ping || (stored != nil && stored.Address == "") {
+		switch {
+		case strings.TrimSpace(in.Address) != "" || strings.TrimSpace(in.Status) != "" || v.ExpectText != "" || (stored != nil && stored.Address != ""):
+			return v, httpx.BadRequest("A service that reports to us has no address, and nothing to look for.")
+		case in.Every < MinPing || in.Every > MaxPing:
+			return v, httpx.BadRequest("A ping can be due every minute at the most, and every 31 days at the least.")
+		}
+
+		v.EveryS, v.FailAfter = uint32(in.Every/time.Second), 1
+
+		return v, nil
+	}
+
 	if s := strings.TrimSpace(in.Status); s != "" {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 200 || n > 599 {
@@ -284,12 +301,6 @@ func printable(s string) bool {
 	return utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
 }
 
-// room reports whether one more service at an interval fits beside those
-// running.
-func (m *Manager) room(every uint32, frees float64) bool {
-	return m.r.Load()-frees+60/float64(max(every, 60)) <= MaxPerMinute
-}
-
 // Add stores a service and has it checked at once.
 func (m *Manager) Add(ctx context.Context, teamID uint64, plan string, in Input) (uint64, error) {
 	lim := m.o.Limits(plan)
@@ -299,8 +310,10 @@ func (m *Manager) Add(ctx context.Context, teamID uint64, plan string, in Input)
 		return 0, err
 	}
 
-	if !m.room(v.EveryS, 0) {
-		return 0, ErrFull
+	if v.Address != "" {
+		if err := m.r.fits(teamID, 0, v.Address, time.Duration(v.EveryS)*time.Second, 0); err != nil {
+			return 0, err
+		}
 	}
 
 	id, err := m.o.Repo.CreateService(ctx, v, lim.Services, lim.Models, m.o.Now())
@@ -312,10 +325,67 @@ func (m *Manager) Add(ctx context.Context, teamID uint64, plan string, in Input)
 		return 0, httpx.Forbidden("Your plan includes " + strconv.Itoa(lim.Services) + " services. Remove one to add another.")
 	}
 
-	m.r.changed(ctx)
+	m.r.changed(ctx, teamID)
 
 	return id, nil
 }
+
+// First gives a service that was just added with the result of its first
+// check, or as it stands when ctx ends before that is in.
+func (m *Manager) First(ctx context.Context, teamID uint64, plan string, id uint64) (View, error) {
+	v, err := m.Get(ctx, teamID, plan, id)
+	if err != nil {
+		return v, err
+	}
+
+	select {
+	case <-m.r.first(id):
+	case <-ctx.Done():
+	}
+
+	return m.view(v.Service, plan), nil
+}
+
+// first is closed when a service has been checked once.
+func (r *Runner) first(id uint64) <-chan struct{} {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	c := make(chan struct{})
+
+	if e := r.entries[id]; e != nil && e.site != nil && !e.idle() && (e.running || e.s.Live.LastAt.IsZero()) {
+		e.waiting = append(e.waiting, c)
+	} else {
+		close(c)
+	}
+
+	return c
+}
+
+// Watched is how many services are watched: they run, their plan includes
+// them, and since then one was read as answering or failing. One that turns
+// our checks away, or whose ping has never come, is not.
+func (m *Manager) Watched(since time.Time) int {
+	m.r.mu.Lock()
+	defer m.r.mu.Unlock()
+
+	n := 0
+
+	for _, e := range m.r.entries {
+		if l := &e.s.Live; !e.idle() && !l.LastAt.Before(since) && !l.LastAt.IsZero() && l.Unread == 0 && (State(l.State) != Waiting || l.Fails > 0) {
+			n++
+		}
+	}
+
+	return n
+}
+
+// Behind is how late the checks run for want of room; 0 while they are on
+// time. A page can say so.
+func (m *Manager) Behind() time.Duration { return m.r.Behind() }
+
+// Ping records that a service reported to us. See Runner.Ping.
+func (m *Manager) Ping(id uint64, failed bool) bool { return m.r.Ping(id, failed, m.o.Now()) }
 
 // Edit changes one of the team's services. Another address, or another idea
 // of what an answer is, starts its state over.
@@ -330,8 +400,10 @@ func (m *Manager) Edit(ctx context.Context, teamID uint64, plan string, id uint6
 		return err
 	}
 
-	if v.EveryS < old.EveryS && old.PausedAt.IsZero() && !m.room(v.EveryS, 60/float64(max(old.EveryS, 60))) {
-		return ErrFull
+	if v.Address != "" && old.PausedAt.IsZero() && (v.EveryS < old.EveryS || v.Address != old.Address) {
+		if err := m.r.fits(teamID, id, v.Address, time.Duration(v.EveryS)*time.Second, 0); err != nil {
+			return err
+		}
 	}
 
 	v.ID = id
@@ -345,16 +417,11 @@ func (m *Manager) Edit(ctx context.Context, teamID uint64, plan string, id uint6
 		return ErrNoSuch
 	}
 
-	if v.Address == old.Address && v.ExpectStatus == old.ExpectStatus && v.ExpectText == old.ExpectText {
-		m.r.changed(ctx)
+	// It is stored; that the reader leaves now must not keep it from the
+	// runner.
+	m.r.changed(context.WithoutCancel(ctx), teamID)
 
-		return nil
-	}
-
-	err = m.o.Repo.CutServiceOutages(ctx, teamID, []uint64{id}, m.o.Now())
-	m.r.changed(ctx, id)
-
-	return err
+	return nil
 }
 
 // mine are the ids that are the team's services now.
@@ -398,7 +465,7 @@ func (m *Manager) Pause(ctx context.Context, teamID uint64, ids []uint64) (int, 
 		return 0, err
 	}
 
-	m.r.changed(ctx, idsOf(rows)...)
+	m.r.changed(ctx, teamID)
 
 	return len(rows), nil
 }
@@ -416,9 +483,23 @@ func (m *Manager) Resume(ctx context.Context, teamID uint64, ids []uint64) (int,
 
 	rows = slices.DeleteFunc(rows, func(s store.Service) bool { return s.PausedAt.IsZero() })
 
-	need := 0.0
+	// Together they must fit: each beside those before it.
+	need, domains, seen := 0.0, map[string]float64{}, map[string]bool{}
+
 	for _, s := range rows {
-		need += 60 / float64(max(s.EveryS, 60))
+		if s.Address == "" || seen[s.Address] {
+			continue
+		}
+
+		every, d := time.Duration(s.EveryS)*time.Second, domainOf(s.Address)
+
+		if err := m.r.fits(teamID, s.ID, s.Address, every, domains[d]); err != nil {
+			return 0, err
+		}
+
+		seen[s.Address] = true
+		domains[d] += perMinute(every)
+		need += perMinute(every)
 	}
 
 	if need > 0 && m.r.Load()+need > MaxPerMinute {
@@ -429,7 +510,7 @@ func (m *Manager) Resume(ctx context.Context, teamID uint64, ids []uint64) (int,
 		return 0, err
 	}
 
-	m.r.changed(ctx, idsOf(rows)...)
+	m.r.changed(ctx, teamID)
 
 	return len(rows), nil
 }
@@ -456,7 +537,7 @@ func (m *Manager) Remove(ctx context.Context, teamID uint64, ids []uint64) (int,
 		return 0, ErrNoSuch
 	}
 
-	m.r.changed(ctx)
+	m.r.changed(ctx, teamID)
 
 	return n, nil
 }
@@ -516,7 +597,7 @@ func (m *Manager) Prove(ctx context.Context, teamID uint64, plan string, id uint
 		return err
 	}
 
-	m.r.changed(ctx)
+	m.r.changed(ctx, teamID)
 
 	return nil
 }

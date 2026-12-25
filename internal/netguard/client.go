@@ -188,7 +188,7 @@ func NewClient(o Options) *Client {
 	c.rt = &http.Transport{
 		// No proxy: the guard would see the proxy's address, not the site's.
 		DialContext:     c.dial,
-		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: o.RootCAs, NextProtos: []string{"http/1.1"}},
+		TLSClientConfig: tlsConfig(o.RootCAs),
 		// A site that takes the connection and then says nothing: the check
 		// gives up by itself, but only this closes the socket.
 		TLSHandshakeTimeout:    o.Timeout,
@@ -199,6 +199,21 @@ func NewClient(o Options) *Client {
 	}
 
 	return c
+}
+
+// tlsConfig is the TLS of a check. The certificates are verified in full, by
+// chains.verify; InsecureSkipVerify only keeps crypto/tls from doing it a
+// second time. The key exchange is X25519, or P-256 or P-384 where a site has
+// nothing else: the hybrid ones that Go offers first cost more than the rest
+// of a check, some servers fail on them, and an answer to anybody has nothing
+// in it to protect from tomorrow's computers.
+func tlsConfig(roots *x509.CertPool) *tls.Config {
+	return &tls.Config{
+		MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"},
+		CurvePreferences:   []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384},
+		InsecureSkipVerify: true, //nolint:gosec // verified below
+		VerifyConnection:   newChains(roots).verify,
+	}
 }
 
 // guardHTTPS runs on the address the socket is about to connect to.

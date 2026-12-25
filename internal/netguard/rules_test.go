@@ -627,3 +627,56 @@ func TestOnlyGlobalIPv6IsPublic(t *testing.T) {
 		}
 	}
 }
+
+// S12: a site that was fine and then shows a certificate for another name is
+// refused on the next check.
+func TestS12ACertificateThatChangesIsSeenAtOnce(t *testing.T) {
+	n := guardtest.New(t)
+	n.Site("a.example.com", func(http.ResponseWriter, *http.Request) {})
+
+	c := n.Client()
+
+	for range 2 {
+		if a := c.Get(t.Context(), "https://a.example.com", netguard.Ask{}); a.Reason != netguard.Answered {
+			t.Fatalf("%+v", a)
+		}
+	}
+
+	n.BadCert("a.example.com")
+
+	if a := c.Get(t.Context(), "https://a.example.com", netguard.Ask{}); a.Reason != netguard.BadCert {
+		t.Errorf("%q, want a bad certificate", a.Reason)
+	}
+}
+
+// Two checks a minute apart must not both be held against a site when our
+// connection went just before the first: the good reads of the minutes before
+// do not speak for the last one.
+func TestUplinkSeesAFreshLossWithinItsMinute(t *testing.T) {
+	u, at := &netguard.Uplink{}, time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+
+	for i := range 36 { // three minutes of good reads, one every five seconds
+		u.Observe(at.Add(time.Duration(i)*5*time.Second), true)
+	}
+
+	at = at.Add(3 * time.Minute)
+	if !u.Trusted(at) {
+		t.Fatal("not trusted while all is well")
+	}
+
+	for i := range 5 { // 25 seconds without a connection
+		u.Observe(at.Add(time.Duration(i)*5*time.Second), false)
+	}
+
+	if u.Trusted(at.Add(25 * time.Second)) {
+		t.Error("trusted 25 seconds after it went")
+	}
+
+	for i := range 24 {
+		u.Observe(at.Add(30*time.Second+time.Duration(i)*5*time.Second), true)
+	}
+
+	if !u.Trusted(at.Add(150 * time.Second)) {
+		t.Error("not trusted again two minutes after it came back")
+	}
+}

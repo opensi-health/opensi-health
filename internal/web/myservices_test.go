@@ -60,7 +60,7 @@ func TestPagesFollowTheSwitchOfMyServices(t *testing.T) {
 		mustHave(t, path+" while on", with(t, w, capsPaid, h, params), words...)
 	}
 
-	mustHave(t, "the operators' page", do(t, w.admin, in{}).body, "Private services", "12 of 240 a minute")
+	mustHave(t, "the operators' page", do(t, w.admin, in{}).body, "Private services", "12 of 2400 a minute")
 
 	w.PrivateChecks = nil
 	mustLack(t, "the operators' page while off", do(t, w.admin, in{}).body, "Private services")

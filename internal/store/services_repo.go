@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 )
@@ -172,32 +174,59 @@ func (s *Store) Services(ctx context.Context, teamID uint64) ([]Service, error) 
 	return out, picks.Err()
 }
 
-// WatchedServices is system: the runner reads every team's services with the
-// plan each is judged by now.
-func (s *Store) WatchedServices(ctx context.Context) ([]WatchedService, error) {
+// EachWatchedService is system: it gives the runner the services of a team,
+// or with 0 every team's, by ID and one at a time, with the plan each is
+// judged by now. None is kept in memory here.
+func (s *Store) EachWatchedService(ctx context.Context, teamID uint64, f func(WatchedService)) error {
 	rows, err := s.DB.QueryContext(ctx,
 		`SELECT `+serviceCols+`, t.plan, p.pos, p.spos
 		 FROM (SELECT q.*, ROW_NUMBER() OVER (PARTITION BY q.team_id ORDER BY q.id) AS pos,
 		              SUM(q.kind = ?) OVER (PARTITION BY q.team_id ORDER BY q.id) AS spos
-		       FROM private_targets q) p
+		       FROM private_targets q WHERE ? = 0 OR q.team_id = ?) p
 		 JOIN teams t ON t.id = p.team_id
 		 LEFT JOIN private_live l ON l.target_id = p.id
-		 WHERE p.kind = ? AND p.enabled = 1 ORDER BY p.id`, ServiceKind, ServiceKind)
+		 WHERE p.kind = ? AND p.enabled = 1 ORDER BY p.id`, ServiceKind, teamID, teamID, ServiceKind)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-
-	var out []WatchedService
 
 	for rows.Next() {
 		var w WatchedService
 
 		if w.Service, err = scanService(rows, &w.Plan, &w.Position, &w.ServicePosition); err != nil {
+			return err
+		}
+
+		f(w)
+	}
+
+	return rows.Err()
+}
+
+// TeamSums is system: a checksum for each team that has a private target, of
+// all that EachWatchedService reads of its rows and its plan. The runner holds
+// them against the ones it saw last, and reads only the teams whose sum is
+// another.
+func (s *Store) TeamSums(ctx context.Context) (map[uint64]uint64, error) {
+	rows, err := s.DB.QueryContext(ctx,
+		`SELECT q.team_id, CRC32(t.plan) + SUM(CRC32(CONCAT_WS('|', q.id, q.kind, q.enabled, q.base_url, q.every_s, q.expect_status,
+		        q.expect_text, q.fail_after, q.name, COALESCE(q.paused_at, ''))))
+		 FROM private_targets q JOIN teams t ON t.id = q.team_id GROUP BY q.team_id, t.plan`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := map[uint64]uint64{}
+
+	for rows.Next() {
+		var id, sum uint64
+		if err := rows.Scan(&id, &sum); err != nil {
 			return nil, err
 		}
 
-		out = append(out, w)
+		out[id] = sum
 	}
 
 	return out, rows.Err()
@@ -406,7 +435,11 @@ const saveChunk = 500
 // it checked, by ID. A service removed meanwhile is skipped (IGNORE).
 func (s *Store) SaveServiceLive(ctx context.Context, live map[uint64]ServiceLive) error {
 	args := make([]any, 0, len(live)*14)
-	for id, l := range live {
+
+	// By ID, as a team's own changes lock them, so that the two never wait
+	// for each other.
+	for _, id := range slices.Sorted(maps.Keys(live)) {
+		l := live[id]
 		args = append(args, id, l.State, NT(l.Since), l.Fails, l.Oks, l.Unread, NT(l.FirstFail), NT(l.FirstOK), NT(l.ToldSince), NT(l.LastAt),
 			l.Reason, l.Code, l.MS, l.Hours)
 	}
@@ -519,6 +552,28 @@ func (s *Store) serviceDays(ctx context.Context, where string, args ...any) ([]S
 	return out, rows.Err()
 }
 
+// OpenServiceOutages is system: the services with a failure that is open.
+func (s *Store) OpenServiceOutages(ctx context.Context) ([]uint64, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT target_id FROM private_outages WHERE ended_at IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ids []uint64
+
+	for rows.Next() {
+		var id uint64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+
+		ids = append(ids, id)
+	}
+
+	return ids, rows.Err()
+}
+
 // ServiceOutages lists the failures of one of the team's services that were
 // open at or after since, newest first, limit at most.
 func (s *Store) ServiceOutages(ctx context.Context, teamID, id uint64, since time.Time, limit int) ([]ServiceOutage, error) {
@@ -554,8 +609,20 @@ func (s *Store) ServiceOutages(ctx context.Context, teamID, id uint64, since tim
 // PruneServices is system: it removes the days and the ended failures from
 // before a time.
 func (s *Store) PruneServices(ctx context.Context, before time.Time) error {
-	if _, err := s.DB.ExecContext(ctx, `DELETE FROM private_days WHERE day < ?`, before.UTC().Format(time.DateOnly)); err != nil {
+	var last sql.NullInt64
+	if err := s.DB.QueryRowContext(ctx, `SELECT MAX(target_id) FROM private_days`).Scan(&last); err != nil {
 		return err
+	}
+
+	// By service, some at a time: the rows are in that order, and the checks
+	// write into the same table meanwhile.
+	const part = 500
+
+	for id := int64(0); id <= last.Int64; id += part {
+		if _, err := s.DB.ExecContext(ctx, `DELETE FROM private_days WHERE target_id >= ? AND target_id < ? AND day < ?`,
+			id, id+part, before.UTC().Format(time.DateOnly)); err != nil {
+			return err
+		}
 	}
 
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM private_outages WHERE ended_at < ?`, T(before))

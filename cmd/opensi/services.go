@@ -57,12 +57,12 @@ func newPrivate(app *gofr.App, s settings, d *account.Deps, st *store.Store, acc
 	p.runner = myservices.NewRunner(myservices.Options{
 		Repo: st, Checker: netguard.NewClient(netguard.Options{Own: own}), Limits: account.ServiceLimits, Now: now, Log: app.Logger(),
 		Trusted: p.uplink.Trusted, Own: own, Secret: d.SessionSecret,
-		// Sending talks to mail servers and webhooks, so it never holds up
-		// a check.
-		Alert: func(ctx context.Context, a myservices.Alert) {
-			if acct.disp != nil {
-				go acct.disp.HandleService(context.WithoutCancel(ctx), a)
+		Alert: func(ctx context.Context, a []myservices.Alert) error {
+			if acct.disp == nil {
+				return nil
 			}
+
+			return acct.disp.HandleServices(ctx, a)
 		},
 	})
 	p.manager = myservices.NewManager(p.runner)

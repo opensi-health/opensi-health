@@ -4,6 +4,7 @@ package store
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -12,6 +13,180 @@ import (
 
 func svc(team uint64, name string) Service {
 	return Service{TeamID: team, Name: name, Address: "https://" + name + ".example.com/x", EveryS: 300, FailAfter: 3}
+}
+
+// watched is what the runner reads of one team, or with 0 of all.
+func watched(t *testing.T, s *Store, team uint64) []WatchedService {
+	t.Helper()
+
+	var out []WatchedService
+	if err := s.EachWatchedService(itCtx, team, func(w WatchedService) { out = append(out, w) }); err != nil {
+		t.Fatal(err)
+	}
+
+	return out
+}
+
+// The runner reads a team's services again where its checksum is another:
+// each change that matters to a check or an alert shows, and nothing the
+// checks write does.
+func TestTheSumOfATeamShowsEachChange(t *testing.T) {
+	t.Parallel()
+
+	s, db := itStore(t)
+	now := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	_, a := itTeam(t, s, "a@example.com", "pro")
+	_, b := itTeam(t, s, "b@example.com", "free")
+
+	sums := func() map[uint64]uint64 {
+		t.Helper()
+
+		m, err := s.TeamSums(itCtx)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return m
+	}
+
+	if m := sums(); len(m) != 0 {
+		t.Fatalf("with none: %v", m)
+	}
+
+	one, err := s.CreateService(itCtx, svc(a, "one"), 20, true, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	two, err := s.CreateService(itCtx, svc(b, "two"), 20, true, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	before := sums()
+	if len(before) != 2 {
+		t.Fatalf("two teams: %v", before)
+	}
+
+	if err := s.SaveServiceLive(itCtx, map[uint64]ServiceLive{one: {State: 1, LastAt: now}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if m := sums(); !maps.Equal(m, before) {
+		t.Errorf("a check changed the sums: %v, %v", before, m)
+	}
+
+	exec := func(q string, args ...any) func() error {
+		return func() error { _, err := db.ExecContext(itCtx, q, args...); return err }
+	}
+
+	edited := func(f func(*Service)) func() error {
+		return func() error {
+			v := svc(a, "one")
+			v.ID = one
+			f(&v)
+			_, err := s.UpdateService(itCtx, v)
+
+			return err
+		}
+	}
+
+	for _, c := range []struct {
+		what string
+		do   func() error
+	}{
+		{"an address", edited(func(v *Service) { v.Address = "https://other.example.com/" })},
+		{"an interval", edited(func(v *Service) { v.EveryS = 60 })},
+		{"a status", edited(func(v *Service) { v.ExpectStatus = 204 })},
+		{"a text", edited(func(v *Service) { v.ExpectText = "ready" })},
+		{"a count", edited(func(v *Service) { v.FailAfter = 5 })},
+		{"a name", edited(func(v *Service) { v.Name = "Ünï" })},
+		{"a pause", func() error { return s.PauseServices(itCtx, a, []uint64{one}, "team", now) }},
+		{"its end", func() error { return s.ResumeServices(itCtx, a, []uint64{one}) }},
+		{"a plan", exec(`UPDATE teams SET plan = 'free' WHERE id = ?`, a)},
+		{"a check of a model", func() error {
+			_, err := s.CreatePrivateTarget(itCtx, PrivateTarget{TeamID: a, Name: "call", Kind: "llm.openai", Model: "m", CredentialsEnc: []byte{}, EveryS: 60}, now)
+
+			return err
+		}},
+		{"its removal", exec(`DELETE FROM private_targets WHERE team_id = ? AND kind = 'llm.openai'`, a)},
+		{"a second service", func() error {
+			_, err := s.CreateService(itCtx, svc(a, "three"), 20, true, now)
+
+			return err
+		}},
+	} {
+		was := sums()
+
+		if err := c.do(); err != nil {
+			t.Fatalf("%s: %v", c.what, err)
+		}
+
+		if m := sums(); m[a] == was[a] || m[b] != was[b] {
+			t.Errorf("%s: %v, then %v", c.what, was, m)
+		}
+	}
+
+	if l := watched(t, s, b); len(l) != 1 || l[0].ID != two || l[0].Position != 1 {
+		t.Errorf("one team's: %+v", l)
+	}
+
+	if _, err := s.DeleteServices(itCtx, b, []uint64{two}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok := sums()[b]; ok {
+		t.Error("a team with none has a sum")
+	}
+}
+
+// The days from before a quarter ago go, of every service, and no other.
+func TestOldDaysOfServicesGo(t *testing.T) {
+	t.Parallel()
+
+	s, db := itStore(t)
+	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	_, a := itTeam(t, s, "a@example.com", "pro")
+
+	var ids []uint64
+
+	for i := range 3 {
+		id, err := s.CreateService(itCtx, svc(a, "one"), 20, true, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Far apart, as after years.
+		far := id + uint64(i)*1700
+		if _, err := db.ExecContext(itCtx, `UPDATE private_targets SET id = ? WHERE id = ?`, far, id); err != nil {
+			t.Fatal(err)
+		}
+
+		id = far
+
+		ids = append(ids, id)
+	}
+
+	var days []ServiceDay
+
+	for i := range 400 {
+		for _, id := range ids {
+			days = append(days, ServiceDay{ServiceID: id, Day: now.AddDate(0, 0, -i), Checks: 1, Answered: 1})
+		}
+	}
+
+	if err := s.SaveServiceDays(itCtx, days); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.PruneServices(itCtx, now.AddDate(0, 0, -90)); err != nil {
+		t.Fatal(err)
+	}
+
+	var n int
+	if err := db.QueryRowContext(itCtx, `SELECT COUNT(*) FROM private_days`).Scan(&n); err != nil || n != 3*91 {
+		t.Errorf("%d days are left, want %d, %v", n, 3*91, err)
+	}
 }
 
 func TestServicesOnRealMySQL(t *testing.T) {
@@ -67,9 +242,9 @@ func TestServicesOnRealMySQL(t *testing.T) {
 		t.Errorf("stored %+v", got)
 	}
 
-	w, err := s.WatchedServices(itCtx)
-	if err != nil || len(w) != 3 {
-		t.Fatalf("%d watched, %v", len(w), err)
+	w := watched(t, s, 0)
+	if len(w) != 3 {
+		t.Fatalf("%d watched", len(w))
 	}
 
 	if w[0].Plan != "pro" || w[0].Position != 2 || w[0].ServicePosition != 1 || w[1].Position != 3 || w[1].ServicePosition != 2 || w[2].Plan != "free" || w[2].Position != 1 {
@@ -114,6 +289,10 @@ func TestServicesOnRealMySQL(t *testing.T) {
 		if err := s.OpenServiceOutage(itCtx, ServiceOutage{ServiceID: one, StartedAt: now, Reason: "too_slow", Code: 0}); err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	if ids, err := s.OpenServiceOutages(itCtx); err != nil || !slices.Equal(ids, []uint64{one}) {
+		t.Errorf("open failures of %v, %v", ids, err)
 	}
 
 	if err := s.CutServiceOutages(itCtx, b, []uint64{one}, now.Add(time.Minute)); err != nil {

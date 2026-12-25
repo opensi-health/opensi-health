@@ -458,6 +458,13 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 // claim records that a delivery is being made, and reports whether it is this
 // call's to make.
 func (d *Dispatcher) claim(ctx context.Context, j job, subjectID uint64, event, key string) (uint64, bool) {
+	id, fresh, _ := d.claimed(ctx, j, subjectID, event, key) // logged there
+
+	return id, fresh
+}
+
+// claimed is claim for a caller who can come again after an error.
+func (d *Dispatcher) claimed(ctx context.Context, j job, subjectID uint64, event, key string) (uint64, bool, error) {
 	id, fresh, err := d.repo.InsertDelivery(ctx, store.Delivery{
 		TeamID: j.match.TeamID, RuleID: j.match.RuleID, ChannelID: j.channel.ID, IncidentID: subjectID, Event: event,
 		DedupeKey: key,
@@ -465,10 +472,10 @@ func (d *Dispatcher) claim(ctx context.Context, j job, subjectID uint64, event, 
 	if err != nil {
 		d.o.Logger.Errorf("notify: claiming delivery: %v", err)
 
-		return 0, false
+		return 0, false, err
 	}
 
-	return id, fresh
+	return id, fresh, nil
 }
 
 // finish records how a claimed delivery ended.

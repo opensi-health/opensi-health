@@ -72,7 +72,7 @@ func (m *Manager) Look(ctx context.Context, raw string) (Seen, error) {
 	}
 
 	s := store.Service{Address: address}
-	a := m.o.Checker.Get(ctx, address, ask(s))
+	a := m.o.Checker.Get(ctx, address, netguard.Ask{})
 	v, reason := judge(s, a)
 
 	if reason == netguard.Stopped || v == netguard.Failed && !m.o.Trusted(m.o.Now()) {
@@ -91,7 +91,8 @@ func (r *Runner) reserve(domain string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.all, r.looks = recent(r.all, now), recent(r.looks, now)
+	r.refill(now)
+	r.looks = recent(r.looks, now)
 
 	for d, l := range r.looked {
 		if l = recent(l, now); len(l) == 0 {
@@ -101,12 +102,12 @@ func (r *Runner) reserve(domain string) bool {
 		}
 	}
 
-	if r.free == 0 || len(r.all) >= MaxPerMinute || len(r.looks) >= LooksPerMinute || len(r.looked[domain]) >= LooksPerDomain {
+	if r.busy >= AtOnce || r.tokens < 1 || len(r.looks) >= LooksPerMinute || len(r.looked[domain]) >= LooksPerDomain {
 		return false
 	}
 
-	r.free--
-	r.all = append(r.all, now)
+	r.busy++
+	r.tokens--
 	r.looks = append(r.looks, now)
 	r.looked[domain] = append(r.looked[domain], now)
 
@@ -117,5 +118,5 @@ func (r *Runner) release() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.free++
+	r.busy--
 }

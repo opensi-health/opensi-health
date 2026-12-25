@@ -22,6 +22,10 @@ type uplinkRead struct {
 
 const (
 	uplinkWindow = 3 * time.Minute
+	// uplinkLately is the end of the window that is judged by itself too: when
+	// our connection has just gone, the reads from before it did must not
+	// speak for it.
+	uplinkLately = time.Minute
 	// uplinkFirst is how many reads must have run since the start before our
 	// connection is trusted.
 	uplinkFirst = 20
@@ -70,13 +74,22 @@ func (u *Uplink) Trusted(now time.Time) bool {
 		return false
 	}
 
-	bad := 0
+	bad, late, lateBad := 0, 0, 0
 
 	for _, r := range u.reads {
+		lately := now.Sub(r.at) <= uplinkLately
+		if lately {
+			late++
+		}
+
 		if !r.ok {
 			bad++
+
+			if lately {
+				lateBad++
+			}
 		}
 	}
 
-	return bad*100 < uplinkBad*len(u.reads)
+	return bad*100 < uplinkBad*len(u.reads) && (late == 0 || lateBad*100 < uplinkBad*late)
 }

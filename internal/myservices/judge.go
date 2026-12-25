@@ -53,6 +53,9 @@ const (
 	TextMissing netguard.Reason = "text_missing"
 	TurnedAway  netguard.Reason = "turned_away"
 	ErrorStatus netguard.Reason = "error_status"
+	// NoPing and SaidFailed are of a service that reports to us.
+	NoPing     netguard.Reason = "no_ping"
+	SaidFailed netguard.Reason = "said_failed"
 )
 
 // Why says why a check failed, or could not tell, in words. code is the
@@ -67,18 +70,13 @@ func Why(reason string, code int) string {
 		return "It refused our checker (" + strconv.Itoa(code) + "), so we can't tell whether it works."
 	case ErrorStatus:
 		return "It answered with an error (" + strconv.Itoa(code) + ")."
+	case NoPing:
+		return "No ping came when one was due."
+	case SaidFailed:
+		return "Its last ping said that something failed."
 	default:
 		return r.Text()
 	}
-}
-
-// ask is what a check of the service needs to read.
-func ask(s store.Service) netguard.Ask {
-	if s.ExpectText == "" {
-		return netguard.Ask{}
-	}
-
-	return netguard.Ask{Body: netguard.MaxBody}
 }
 
 // judge reads one answer against what the team expects of the service.
@@ -131,8 +129,10 @@ type change struct {
 	giveUp bool
 }
 
-// step moves a service's state on by one reading made at now.
-func step(l *store.ServiceLive, failAfter int, v netguard.Verdict, reason netguard.Reason, a netguard.Answer, now time.Time) change {
+// step moves a service's state on by one reading made at now. failAfter
+// failures in a row are a failure to tell of, and toEnd answers in a row its
+// end.
+func step(l *store.ServiceLive, failAfter, toEnd int, v netguard.Verdict, reason netguard.Reason, a netguard.Answer, now time.Time) change {
 	var c change
 
 	l.LastAt, l.Reason, l.Code, l.MS = now, string(reason), a.Code, int(a.Took/time.Millisecond)
@@ -153,19 +153,33 @@ func step(l *store.ServiceLive, failAfter int, v netguard.Verdict, reason netgua
 			return c
 		}
 
+		if State(l.State) == Answering {
+			// Its end was stored, and then we stopped before the team was
+			// told.
+			c.recovered, c.started, c.ended = true, l.ToldSince, l.Since
+			l.ToldSince = time.Time{}
+
+			return c
+		}
+
 		// It was failing: one answer may be luck, two end it, from the first.
 		if l.Oks++; l.Oks == 1 {
 			l.FirstOK = now
 		}
 
-		if l.Oks < AnswersToEnd {
+		if l.Oks < toEnd {
 			c.retry = true
 
 			return c
 		}
 
-		c.closed = State(l.State) == NotAnswering
-		c.recovered, c.started, c.ended = !l.ToldSince.IsZero(), l.ToldSince, l.FirstOK
+		// A failure's end is told also where nothing says that its start was:
+		// it may have been, right before we stopped.
+		c.recovered, c.started, c.ended = true, l.ToldSince, l.FirstOK
+
+		if State(l.State) == NotAnswering {
+			c.closed, c.started = true, l.Since
+		}
 
 		become(Answering, l.FirstOK)
 
@@ -175,6 +189,11 @@ func step(l *store.ServiceLive, failAfter int, v netguard.Verdict, reason netgua
 
 		if State(l.State) == NotAnswering {
 			c.giveUp = now.Sub(l.Since) >= GiveUpAfter
+
+			// It was stored before the alert had gone, and then we stopped.
+			if !c.giveUp && l.ToldSince.IsZero() {
+				c.failing, c.started, l.ToldSince = true, l.Since, l.Since
+			}
 
 			return c
 		}

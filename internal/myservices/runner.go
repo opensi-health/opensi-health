@@ -3,8 +3,6 @@ package myservices
 import (
 	"cmp"
 	"context"
-	"hash/fnv"
-	"net/url"
 	"slices"
 	"strconv"
 	"sync"
@@ -16,37 +14,62 @@ import (
 
 // The runner's bounds.
 const (
-	// Workers is how many checks run side by side. A site that hangs holds
-	// one for ten seconds, and MaxPerMinute of those need forty.
-	Workers = 64
-	// PerTeam is how many of them one team holds at once, so that nobody's
-	// slow sites hold up another team's checks.
-	PerTeam = 4
-	// MaxPerMinute is the room for private checks of all teams together.
-	MaxPerMinute = 240
-	// PerDomain is how many checks a minute one registered domain gets from
+	// AtOnce is how many calls may be on their way side by side. Waiting for
+	// an answer costs next to nothing, so a site that takes its ten seconds
+	// holds nobody up; at most half of them may be calls to sites that were
+	// slow or silent the last time.
+	AtOnce = 256
+	// TeamAtOnce is how many of those one team may have.
+	TeamAtOnce = 32
+	// MaxPerMinute is the room for calls to private services of all teams
+	// together: 10,000 services every five minutes, and a fifth more. Past it
+	// no service is added. scripts/loadtest.sh measures what it costs.
+	MaxPerMinute = 2400
+	// MaxStarts is how many calls a second may start: twice that, so that
+	// second looks and what waited after a stop have room of their own.
+	MaxStarts = 2 * MaxPerMinute / 60
+	// PerDomain is how many calls a minute one registered domain gets from
 	// all teams together, so that nobody can aim us at somebody's site.
 	PerDomain = 6
 
-	// reloadEvery is how old the runner's view of the plans, the services
-	// changed elsewhere and the owners' noes may get.
-	reloadEvery = time.Minute
-	// saveEvery is how often counts are written. A state that changes is
-	// written at once.
-	saveEvery = 5 * time.Minute
+	// compareEvery is how often the runner makes sure that it knows the
+	// services and the plans the database has.
+	compareEvery = time.Minute
+	// saveEvery is how often the counts of a service are written. A state
+	// that changes is written at once.
+	saveEvery = time.Hour
+	// writeEvery is how often what is due to be written is, in one go.
+	writeEvery = 10 * time.Second
 	// tickEvery is how often the runner looks for what is due.
-	tickEvery = 2 * time.Second
+	tickEvery = time.Second
 	// proofEvery is how old a proof of a domain may get.
 	proofEvery = 7 * 24 * time.Hour
 	// Keep is how long days and failures are kept.
 	Keep = 90 * 24 * time.Hour
+
+	// lateAt is how late a check may be before we say so, and before no
+	// service is added.
+	lateAt = time.Minute
+	// slowAt is how long a call may take before its site counts as slow.
+	slowAt = 3 * time.Second
+	// catchUp is the time in which what is overdue after a stop is spread.
+	catchUp = 5 * time.Minute
+	// stalledAt is how late our own round may be before we stop holding a
+	// timeout against a site, and stalledFor for how long we do.
+	stalledAt  = 3 * time.Second
+	stalledFor = netguard.CheckTimeout + 5*time.Second
+	// longFailing is when a service that does not answer is checked every
+	// failingEvery at most.
+	longFailing  = 24 * time.Hour
+	failingEvery = 15 * time.Minute
 )
 
 // Repo is the storage of the runner and the manager. *store.Store
 // implements it.
 type Repo interface {
 	Services(ctx context.Context, teamID uint64) ([]store.Service, error)
-	WatchedServices(ctx context.Context) ([]store.WatchedService, error)
+	EachWatchedService(ctx context.Context, teamID uint64, f func(store.WatchedService)) error
+	TeamSums(ctx context.Context) (map[uint64]uint64, error)
 	CreateService(ctx context.Context, v store.Service, limit int, models bool, now time.Time) (uint64, error)
 	UpdateService(ctx context.Context, v store.Service) (bool, error)
 	SetServiceChannels(ctx context.Context, teamID uint64, ids, picks []uint64) error
@@ -58,6 +81,7 @@ type Repo interface {
 	OpenServiceOutage(ctx context.Context, o store.ServiceOutage) error
 	CloseServiceOutage(ctx context.Context, id uint64, at time.Time, cut bool) error
 	CutServiceOutages(ctx context.Context, teamID uint64, ids []uint64, at time.Time) error
+	OpenServiceOutages(ctx context.Context) ([]uint64, error)
 	ServiceDays(ctx context.Context, teamID, id uint64, since time.Time) ([]store.ServiceDay, error)
 	ServiceDaysOn(ctx context.Context, day time.Time) ([]store.ServiceDay, error)
 	ServiceOutages(ctx context.Context, teamID, id uint64, since time.Time, limit int) ([]store.ServiceOutage, error)
@@ -120,6 +144,10 @@ type Alert struct {
 	Count int
 	Since time.Time
 	At    time.Time
+	// Ping says that the service reports to us, and Reason is the last
+	// failure's, as stored.
+	Ping   bool
+	Reason string
 }
 
 // Options build a Runner and a Manager.
@@ -132,8 +160,11 @@ type Options struct {
 	// Trusted reports whether our own connection is fine, so that a failure
 	// can be the service's. Nil: it always is.
 	Trusted func(now time.Time) bool
-	// Alert is told of an event. It must not block.
-	Alert func(ctx context.Context, a Alert)
+	// Alert tells one team of a change, or of several that came together. It
+	// holds up no check and may take its time; it is called for many teams at
+	// once, and for one team's alerts in their order. An error says that they
+	// were not taken: they come again.
+	Alert func(ctx context.Context, a []Alert) error
 	// Own are our own hosts, which no team may add.
 	Own []string
 	// Secret makes the values that prove a domain; empty switches that off.
@@ -144,21 +175,39 @@ type Options struct {
 
 // entry is one service in the runner's memory.
 type entry struct {
-	s     store.WatchedService
+	s     store.WatchedService // Live.Hours is empty here: hours has it
 	hours hourly
 	today today
+	site  *site // nil for a service that pings us
 
 	every   time.Duration
-	domain  string
 	owned   bool // the team proved the domain
 	refused bool // its owner said no
 	off     bool // paused, or beyond the plan
-	next    time.Time
-	running bool
-	dirty   bool // something is not written yet
+	gone    bool // removed
+
+	due, next time.Time
+	at        int // its place in the queue, or -1
+	turn      int
+	free      bool // checked out of turn: a first one, or a second look
+	running   bool
+	slow      bool
+
+	dirty   bool      // something is not written yet
+	queued  bool      // and is in the next write
+	giving  bool      // we gave it up, and its team is not told yet
+	untold  time.Time // the start of a failure whose alert has not gone yet
+	owed    time.Time // the start of one whose end is still to be told
+	owedTo  time.Time // it was taken, and is stored as owed until then
+	stray   bool      // the database has an open outage that its state knows nothing of
+	saveAt  time.Time
+	round   uint64 // the read that saw it last
+	waiting []chan struct{}
 }
 
-func (e *entry) idle() bool { return e.off || e.refused }
+func (e *entry) idle() bool { return e.gone || e.off || e.refused }
+
+func (e *entry) key() string { return strconv.FormatUint(e.s.ID, 10) }
 
 // Runner runs the checks.
 type Runner struct {
@@ -166,25 +215,43 @@ type Runner struct {
 
 	mu      sync.Mutex
 	entries map[uint64]*entry
-	loaded  time.Time
-	saved   time.Time
-	proofs  time.Time
-	pruned  time.Time
-	reload  bool
-	owned   map[uint64]map[string]time.Time
-	starts  map[string][]time.Time // recent checks by domain
-	all     []time.Time            // recent checks of all
+	sites   map[string]*site
+	queue   queue
+	ready   []*entry // due, and waiting for room
+	starts  map[string][]time.Time
 	looks   []time.Time            // recent first checks, before a sign-in
 	looked  map[string][]time.Time // the same by domain; never held against a team
-	free    int
-	busy    map[uint64]int // the checks in progress, by team
-	held    bool           // a check that is due waits for one of its team's
-	warned  bool
-	outbox  []func(ctx context.Context) error
+	sum     load
+
+	busy, slowBusy int
+	teams          map[uint64]int // calls on their way by team
+	tokens         float64
+	filled         time.Time
+	behind         time.Duration // how long the first in line has waited for room
+	round          uint64
+
+	stalled, loaded, compared time.Time
+	written, proofs, pruned   time.Time
+	away                      time.Time // until when the database is left alone
+	sums                      map[uint64]uint64
+	reload, hurry             bool
+	alerts                    []Alert // of pings, for the next round
+	owned                     map[uint64]map[string]time.Time
+	no                        netguard.OptOuts
+	noes                      []string
+	warned, warnedLate        bool
+
+	outbox []func(ctx context.Context) error
+	days   []store.ServiceDay
+	writes []*entry
+	told   map[uint64]*telling
 
 	saving  sync.Mutex
 	loading sync.Mutex
 	running sync.WaitGroup
+	sending sync.WaitGroup
+	senders chan struct{} // the teams being told that hold nobody up
+	tellers chan struct{} // all of them
 	nudge   chan struct{}
 }
 
@@ -198,7 +265,12 @@ func NewRunner(o Options) *Runner {
 		o.Trusted = func(time.Time) bool { return true }
 	}
 
-	return &Runner{o: o, entries: map[uint64]*entry{}, starts: map[string][]time.Time{}, looked: map[string][]time.Time{}, free: Workers, busy: map[uint64]int{}, reload: true, nudge: make(chan struct{}, 1)}
+	return &Runner{
+		o: o, entries: map[uint64]*entry{}, sites: map[string]*site{}, starts: map[string][]time.Time{}, looked: map[string][]time.Time{}, teams: map[uint64]int{},
+		told: map[uint64]*telling{}, tokens: AtOnce, reload: true, nudge: make(chan struct{}, 1),
+		senders: make(chan struct{}, sendersAtOnce),
+		tellers: make(chan struct{}, tellersAtOnce),
+	}
 }
 
 // Run checks until ctx ends, then waits for the checks in progress and
@@ -210,50 +282,111 @@ func (r *Runner) Run(ctx context.Context) {
 	for {
 		r.Tick(ctx)
 
+		idle := time.Now()
+
 		select {
 		case <-ctx.Done():
-			r.running.Wait()
-			r.Save(context.WithoutCancel(ctx))
+			r.finish(context.WithoutCancel(ctx))
 
 			return
 		case <-t.C:
 		case <-r.nudge:
 		}
+
+		// A round that comes late means that the processor was not ours, and
+		// a site we asked then may have answered in time without our reading
+		// it.
+		if time.Since(idle) > tickEvery+stalledAt {
+			r.mu.Lock()
+			r.stalled = r.o.Now()
+			r.mu.Unlock()
+		}
 	}
 }
 
+// finish ends the runner in order: the checks on their way, what they saw,
+// the alerts, and that they have gone.
+func (r *Runner) finish(ctx context.Context) {
+	r.running.Wait()
+
+	r.mu.Lock()
+	alerts := r.alerts
+	r.alerts = nil
+	r.mu.Unlock()
+
+	r.pass(ctx, alerts)
+	r.tell(ctx, true)
+	r.Save(ctx)
+
+	sent := make(chan struct{})
+
+	go func() {
+		defer close(sent)
+
+		r.sending.Wait()
+	}()
+
+	select {
+	case <-sent:
+	case <-time.After(lastWords):
+		r.o.Log.Errorf("my services: some alerts had not gone when we stopped; they go after the start")
+	}
+
+	r.Save(ctx)
+}
+
 // Tick does one round: read what changed, start what is due, write what is
-// old enough. It does not wait for the checks it starts.
+// to be written. It does not wait for the checks it starts.
 func (r *Runner) Tick(ctx context.Context) {
 	now := r.o.Now()
 
 	r.mu.Lock()
-	load := r.reload || now.Sub(r.loaded) >= reloadEvery
-	save := now.Sub(r.saved) >= saveEvery
-	prove := now.Sub(r.proofs) >= time.Hour
-	prune := now.Sub(r.pruned) >= dayHours*time.Hour
-	r.reload = false
+
+	there := !now.Before(r.away)
+	compare := there && (r.reload || now.Sub(r.compared) >= compareEvery)
+	write := now.Sub(r.written) >= writeEvery && (len(r.writes) > 0 || len(r.outbox) > 0 || len(r.days) > 0)
+	prove := there && now.Sub(r.proofs) >= time.Hour
+	prune := there && now.Sub(r.pruned) >= dayHours*time.Hour
 	r.mu.Unlock()
 
-	if load {
-		if err := r.load(ctx, now); err != nil {
+	if compare {
+		if err := r.compare(ctx, now); err != nil {
 			// What is known keeps running; the read is tried again.
 			r.o.Log.Errorf("my services: reading the services: %v", err)
 		}
 	}
 
-	for _, e := range r.due(now) {
+	// Reading takes time, and it is not the sites' fault.
+	now = r.o.Now()
+
+	r.mu.Lock()
+
+	flights := r.take(now)
+	r.warn()
+
+	alerts := r.alerts
+	write = write || r.hurry
+	r.alerts, r.hurry = nil, false
+	r.mu.Unlock()
+
+	for _, f := range flights {
 		r.running.Add(1)
 
 		go func() {
 			defer r.running.Done()
 
-			r.check(ctx, e)
+			r.fly(ctx, f)
 		}()
 	}
 
-	if save {
-		r.Save(ctx)
+	r.pass(ctx, alerts)
+	r.tell(ctx, false)
+
+	// Not where another write is on its way: that one may be waiting for a
+	// database that hangs.
+	if write && there && r.saving.TryLock() {
+		r.store(ctx)
+		r.saving.Unlock()
 	}
 
 	if prove {
@@ -275,348 +408,195 @@ func (r *Runner) Tick(ctx context.Context) {
 		r.pruned = now
 		r.mu.Unlock()
 
-		if err := r.o.Repo.PruneServices(ctx, now.Add(-Keep)); err != nil {
+		err := r.patient(ctx, dbPatience, func(ctx context.Context) error { return r.o.Repo.PruneServices(ctx, now.Add(-Keep)) })
+		if err != nil {
 			r.o.Log.Errorf("my services: removing old days: %v", err)
 		}
 	}
 }
 
-// changed takes in what a team just changed, and makes the services among
-// fresh start over. It is the runner's to retry: a read that fails now is made
-// again at the next round.
-func (r *Runner) changed(ctx context.Context, fresh ...uint64) {
-	if err := r.load(ctx, r.o.Now()); err != nil {
-		r.o.Log.Errorf("my services: reading the services: %v", err)
+// fly asks one address once and takes in what it answered, for everybody who
+// was due.
+func (r *Runner) fly(ctx context.Context, f *flight) {
+	a := r.o.Checker.Get(ctx, f.site.address, f.ask())
 
-		r.mu.Lock()
-		r.reload = true
-		r.mu.Unlock()
-	}
-
-	if len(fresh) > 0 {
-		r.restart(fresh)
-		r.Save(ctx)
-	}
-
-	select {
-	case r.nudge <- struct{}{}:
-	default:
+	if alerts, urgent := r.answered(f, a); urgent {
+		r.write(context.WithoutCancel(ctx))
+		r.pass(context.WithoutCancel(ctx), alerts)
 	}
 }
 
-// load reads the services, the plans, the owners' noes and the proofs. What
-// the checks have seen is taken from memory where it is there.
-func (r *Runner) load(ctx context.Context, now time.Time) error {
-	// One at a time, so that an older read never replaces a newer one.
-	r.loading.Lock()
-	defer r.loading.Unlock()
-
-	rows, err := r.o.Repo.WatchedServices(ctx)
-	if err != nil {
-		return err
+func (f *flight) ask() netguard.Ask {
+	if f.body {
+		return netguard.Ask{Body: netguard.MaxBody}
 	}
 
-	outs, err := r.o.Repo.SiteOptOuts(ctx)
-	if err != nil {
-		return err
-	}
-
-	proved, err := r.o.Repo.TeamDomains(ctx)
-	if err != nil {
-		return err
-	}
-
-	r.mu.Lock()
-	first := r.loaded.IsZero()
-	r.mu.Unlock()
-
-	days := map[uint64]store.ServiceDay{}
-
-	if first {
-		list, err := r.o.Repo.ServiceDaysOn(ctx, now)
-		if err != nil {
-			return err
-		}
-
-		for _, d := range list {
-			days[d.ServiceID] = d
-		}
-	}
-
-	owned := map[uint64]map[string]time.Time{}
-
-	for _, d := range proved {
-		if owned[d.TeamID] == nil {
-			owned[d.TeamID] = map[string]time.Time{}
-		}
-
-		owned[d.TeamID][d.Domain] = d.ProvedAt
-	}
-
-	no := netguard.NewOptOuts(outs)
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.owned, r.loaded = owned, now
-	seen := make(map[uint64]bool, len(rows))
-
-	for _, row := range rows {
-		seen[row.ID] = true
-
-		e := r.entries[row.ID]
-		if e == nil {
-			e = &entry{hours: parseHours(row.Live.Hours), today: resume(days[row.ID], now), next: firstCheck(row, now)}
-			e.s.Live = row.Live
-			r.entries[row.ID] = e
-		}
-
-		live := e.s.Live
-		e.s = row
-		e.s.Live = live
-
-		r.settle(e, no, now)
-	}
-
-	for id := range r.entries {
-		if !seen[id] {
-			delete(r.entries, id)
-		}
-	}
-
-	r.warn()
-
-	return nil
+	return netguard.Ask{}
 }
 
-// settle works out what a service's row, its team's plan and its owner allow
-// now. The plan is asked here, at run time, and not only when the service
-// was saved: a team that went back to Free keeps its rows, and only what Free
-// includes runs, no faster than Free allows.
-func (r *Runner) settle(e *entry, no netguard.OptOuts, now time.Time) {
-	lim := r.o.Limits(e.s.Plan)
-
-	pos := e.s.Position
-	if !lim.Models {
-		pos = e.s.ServicePosition
-	}
-
-	e.every = max(time.Duration(e.s.EveryS)*time.Second, lim.Fastest, time.Minute)
-	e.off = !e.s.PausedAt.IsZero() || (lim.Services >= 0 && pos > lim.Services)
-	e.refused = no.CoversAddress(e.s.Address)
-	e.domain = domainOf(e.s.Address)
-	_, e.owned = r.owned[e.s.TeamID][e.domain]
-
-	// A shorter interval, or a start, is felt now.
-	if latest := now.Add(e.every); e.next.After(latest) {
-		e.next = latest
-	}
+// asked is a service as it was when its check left.
+type asked struct {
+	e      *entry
+	status int
+	text   string
 }
 
-func domainOf(address string) string {
-	u, err := url.Parse(address)
-	if err != nil {
-		return ""
-	}
-
-	d, _ := netguard.Domain(u.Hostname())
-
-	return d
+// silent says that no answer came at all, which can be our own trouble. What
+// a site answered, whatever it says, is the site's.
+func silent(v netguard.Verdict, a netguard.Answer) bool {
+	return v == netguard.Failed && a.Reason != netguard.Answered
 }
 
-// firstCheck is when a service just read is due. After a restart, those
-// overdue are spread over a minute.
-func firstCheck(w store.WatchedService, now time.Time) time.Time {
-	if w.Live.LastAt.IsZero() {
-		return now
-	}
-
-	next := w.Live.LastAt.Add(time.Duration(w.EveryS) * time.Second)
-	if w.Live.Fails > 0 {
-		next = w.Live.LastAt.Add(RetryEvery)
-	}
-
-	if next.After(now) {
-		return next
-	}
-
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(strconv.FormatUint(w.ID, 10)))
-
-	return now.Add(time.Duration(h.Sum32()%60) * time.Second)
-}
-
-// resume takes up the day in progress where the last process left it. Its
-// answer times were not kept, only their median, which stands for them.
-func resume(d store.ServiceDay, now time.Time) today {
-	t := today{day: dayOf(now), checks: d.Checks, answered: d.Answered, noReading: d.NoReading}
-	for range d.Answered {
-		t.ms = append(t.ms, int32(d.MedianMS))
-	}
-
-	return t
-}
-
-// due takes the services whose time has come and that the bounds let start
-// now, the longest waiting first. Those held back stay due.
-func (r *Runner) due(now time.Time) []*entry {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.all = recent(r.all, now)
-
-	for d, s := range r.starts {
-		if s = recent(s, now); len(s) == 0 {
-			delete(r.starts, d)
-		} else {
-			r.starts[d] = s
-		}
-	}
-
-	var ready []*entry
-
-	for _, e := range r.entries {
-		if !e.running && !e.idle() && !e.next.After(now) {
-			ready = append(ready, e)
-		}
-	}
-
-	slices.SortFunc(ready, func(a, b *entry) int { return cmp.Or(a.next.Compare(b.next), cmp.Compare(a.s.ID, b.s.ID)) })
-
-	r.held = false
-
-	var out []*entry
-
-	for _, e := range ready {
-		if r.free == 0 || len(r.all) >= MaxPerMinute {
-			break
-		}
-
-		if r.busy[e.s.TeamID] >= PerTeam {
-			r.held = true
-
-			continue
-		}
-
-		// A team that proved the domain is its own is not held to the cap,
-		// and does not use up anybody else's share of it.
-		if !e.owned {
-			if len(r.starts[e.domain]) >= PerDomain {
-				continue
-			}
-
-			r.starts[e.domain] = append(r.starts[e.domain], now)
-		}
-
-		r.all = append(r.all, now)
-		r.free--
-		r.busy[e.s.TeamID]++
-		e.running = true
-		out = append(out, e)
-	}
-
-	return out
-}
-
-func recent(s []time.Time, now time.Time) []time.Time {
-	return slices.DeleteFunc(s, func(t time.Time) bool { return now.Sub(t) >= time.Minute })
-}
-
-// check asks one service once and takes in what it answered.
-func (r *Runner) check(ctx context.Context, e *entry) {
-	r.mu.Lock()
-	s := e.s.Service
-	r.mu.Unlock()
-
-	a := r.o.Checker.Get(ctx, s.Address, ask(s))
-	v, reason := judge(s, a)
-
-	alert, urgent := r.take(e, s, v, reason, a)
-	if urgent {
-		r.Save(context.WithoutCancel(ctx))
-	}
-
-	if alert != nil && r.o.Alert != nil {
-		r.o.Alert(context.WithoutCancel(ctx), *alert)
-	}
-}
-
-// take records one answer, and returns the alert it raises and whether the
-// service's state changed, which is written at once.
-func (r *Runner) take(e *entry, asked store.Service, v netguard.Verdict, reason netguard.Reason, a netguard.Answer) (*Alert, bool) {
+// answered records one answer for each service it is for, and returns the
+// alerts it raises and whether something is to be written at once.
+func (r *Runner) answered(f *flight, a netguard.Answer) (alerts []Alert, urgent bool) {
 	now := r.o.Now()
+	ours := !r.o.Trusted(now)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.free++
-	e.running = false
+	r.lands(f)
 
-	if r.busy[asked.TeamID]--; r.busy[asked.TeamID] <= 0 {
-		delete(r.busy, asked.TeamID)
-	}
+	ours = ours || now.Sub(r.stalled) < stalledFor
 
-	// Somebody's next check waited for this one.
-	if r.held {
-		select {
-		case r.nudge <- struct{}{}:
-		default:
+	for _, x := range f.asked {
+		e := x.e
+		e.running = false
+		e.slow = a.Took >= slowAt || a.Reason == netguard.TooSlow
+
+		alert, soon := r.reading(x, f.site, a, ours, now)
+		if alert != nil {
+			alerts = append(alerts, *alert)
 		}
+
+		urgent = urgent || soon
+
+		e.heard()
 	}
 
-	// Removed, paused or edited while it was being asked: what came back is
-	// about something else.
-	if r.entries[asked.ID] != e || !e.s.PausedAt.IsZero() || e.s.Address != asked.Address ||
-		e.s.ExpectStatus != asked.ExpectStatus || e.s.ExpectText != asked.ExpectText {
-		return nil, false
+	return alerts, urgent
+}
+
+// heard wakes who waits for this service's check.
+func (e *entry) heard() {
+	for _, c := range e.waiting {
+		close(c)
 	}
+
+	e.waiting = nil
+}
+
+func (r *Runner) reading(x asked, from *site, a netguard.Answer, ours bool, now time.Time) (*Alert, bool) {
+	e := x.e
 
 	switch {
-	case reason == netguard.Stopped:
-		// We are stopping, not the service.
+	case e.idle():
+		// Removed or paused while it was being asked.
 		return nil, false
-	case v == netguard.Failed && !r.o.Trusted(now):
-		// Our own connection may be the trouble: it is asked again, and
-		// nothing is held against the service.
-		e.next = now.Add(RetryEvery)
+	case e.site != from || e.s.ExpectStatus != x.status || e.s.ExpectText != x.text:
+		// Edited: what came back is about something else.
+		r.wait(e, now)
 
 		return nil, false
 	}
 
-	ms := int(a.Took / time.Millisecond)
+	v, reason := judge(e.s.Service, a)
+
+	if reason == netguard.Stopped || (ours && silent(v, a)) {
+		// We are stopping, or our own connection may be the trouble: nothing
+		// is held against the service, and it is asked again in its turn. Not
+		// sooner: while no site can be reached, asking all of them again
+		// every minute would be the next trouble.
+		r.wait(e, r.turn(e, now))
+
+		return nil, false
+	}
+
+	return r.count(e, v, reason, a, e.s.FailAfter, AnswersToEnd, now)
+}
+
+// count adds one reading to a service's day and state.
+func (r *Runner) count(e *entry, v netguard.Verdict, reason netguard.Reason, a netguard.Answer, failAfter, toEnd int, now time.Time) (*Alert, bool) {
 	ok, unread := v == netguard.OK, v == netguard.NoReading
 
-	e.hours = e.hours.add(now, ok, unread)
-	if d := dayOf(now); !e.today.day.Equal(d) {
-		r.closeDay(e)
+	e.hours.add(now, ok, unread)
+
+	// Not where the clock went back: a day that is over stays as it is.
+	if d := dayOf(now); d.After(e.today.day) {
+		if e.today.checks > 0 {
+			r.days = append(r.days, dayRow(e))
+		}
+
 		e.today = today{day: d}
 	}
 
-	e.today.add(ok, unread, ms)
+	e.today.add(ok, unread, int(a.Took/time.Millisecond))
 
 	l := &e.s.Live
-	before := l.State
-	c := step(l, e.s.FailAfter, v, reason, a, now)
+	before, streak := l.State, l.Fails
+	c := step(l, failAfter, toEnd, v, reason, a, now)
+	e.dirty = true
 
-	l.Hours, e.dirty = e.hours.encode(), true
-
-	e.next = e.next.Add(e.every)
-	if e.next.Before(now) {
-		e.next = now.Add(e.every)
+	if e.stray && State(l.State) == Answering {
+		// The last process ended between the outage and the state.
+		id := e.s.ID
+		r.outbox = append(r.outbox, func(ctx context.Context) error { return r.o.Repo.CloseServiceOutage(ctx, id, now, true) })
 	}
 
-	if c.retry {
-		e.next = now.Add(min(RetryEvery, e.every))
+	if State(l.State) != NoReading {
+		e.stray = false
 	}
 
-	return r.effects(e, c, now), before != l.State || c.failing || c.recovered || c.giveUp
+	switch {
+	case e.site == nil:
+		r.wait(e, now.Add(e.every+grace(e.every)))
+	case c.retry:
+		e.free = true
+		r.wait(e, now.Add(min(RetryEvery, e.every)))
+	default:
+		r.wait(e, r.turn(e, now))
+	}
+
+	// The first failure of a streak is written too, so that a crash does not
+	// make a service start counting again.
+	urgent := before != l.State || c.failing || c.recovered || c.giveUp || (streak == 0) != (l.Fails == 0)
+	if urgent || !now.Before(e.saveAt) {
+		r.enqueue(e, now)
+	}
+
+	return r.effects(e, c, failAfter, now), urgent
+}
+
+// interval is how often a service is checked: as its team chose and its plan
+// allows, and seldom once it has failed for a day.
+func (e *entry) interval(now time.Time) time.Duration {
+	if State(e.s.Live.State) == NotAnswering && now.Sub(e.s.Live.Since) >= longFailing {
+		return max(e.every, failingEvery)
+	}
+
+	return e.every
+}
+
+// turn is a service's next place in the interval. After a check out of turn,
+// a place that comes within half a minute is passed over.
+func (r *Runner) turn(e *entry, now time.Time) time.Time {
+	from := now
+	if e.free {
+		from, e.free = now.Add(RetryEvery/2), false
+	}
+
+	return slot(e.site.address, e.interval(now), from)
 }
 
 // effects queues the writes of a change and words its alert.
-func (r *Runner) effects(e *entry, c change, now time.Time) *Alert {
+func (r *Runner) effects(e *entry, c change, count int, now time.Time) *Alert {
 	id, l := e.s.ID, e.s.Live
 
-	alert := &Alert{TeamID: e.s.TeamID, Plan: e.s.Plan, ServiceID: id, Name: e.s.Name, Why: Why(l.Reason, l.Code), Count: e.s.FailAfter, At: now, Since: c.started}
+	alert := &Alert{
+		TeamID: e.s.TeamID, Plan: e.s.Plan, ServiceID: id, Name: e.s.Name, Why: Why(l.Reason, l.Code), Count: count, At: now, Since: c.started,
+		Ping: e.site == nil, Reason: l.Reason,
+	}
 
 	switch {
 	case c.opened:
@@ -628,31 +608,20 @@ func (r *Runner) effects(e *entry, c change, now time.Time) *Alert {
 
 	switch {
 	case c.giveUp:
-		team := e.s.TeamID
-		e.s.PausedAt, e.s.PausedWhy, e.off = now, PausedFailing, true
-		r.outbox = append(r.outbox, func(ctx context.Context) error {
-			return r.o.Repo.PauseServices(ctx, team, []uint64{id}, PausedFailing, now)
-		})
+		// Stored once the team was told: see gone.
+		e.s.PausedAt, e.s.PausedWhy, e.off, e.giving = now, PausedFailing, true, true
+		r.leave(e)
+		r.sum = load{}
 		alert.Event, alert.Since = GaveUp, l.Since
 	case c.failing:
-		alert.Event = Failing
+		alert.Event, e.untold = Failing, c.started
 	case c.recovered:
-		alert.Event, alert.At = Recovered, c.ended
+		alert.Event, alert.At, e.owed, e.owedTo = Recovered, c.ended, c.started, time.Time{}
 	default:
 		return nil
 	}
 
 	return alert
-}
-
-// closeDay queues the last counts of a day that is over.
-func (r *Runner) closeDay(e *entry) {
-	if e.today.checks == 0 {
-		return
-	}
-
-	d := dayRow(e)
-	r.outbox = append(r.outbox, func(ctx context.Context) error { return r.o.Repo.SaveServiceDays(ctx, []store.ServiceDay{d}) })
 }
 
 func dayRow(e *entry) store.ServiceDay {
@@ -661,59 +630,117 @@ func dayRow(e *entry) store.ServiceDay {
 	}
 }
 
-// Save writes what is not written yet. What fails is kept for the next time.
+// ---- writing ----
+
+// enqueue has a service written with the next write, and says when after
+// that: once an hour, each at a time of its own.
+func (r *Runner) enqueue(e *entry, now time.Time) {
+	if !e.queued {
+		e.queued = true
+		r.writes = append(r.writes, e)
+	}
+
+	e.saveAt = slot(e.key(), saveEvery, now)
+}
+
+// Save writes everything that is not written yet.
 func (r *Runner) Save(ctx context.Context) {
-	r.saving.Lock()
-	defer r.saving.Unlock()
+	now := r.o.Now()
 
 	r.mu.Lock()
 
-	box := r.outbox
-	r.outbox = nil
+	for _, e := range r.entries {
+		if e.dirty {
+			r.enqueue(e, now)
+		}
+	}
 
-	live := map[uint64]store.ServiceLive{}
+	r.mu.Unlock()
+	r.write(ctx)
+}
 
-	var (
-		days    []store.ServiceDay
-		written []*entry
-	)
+// write writes what is queued. Changes that come while another write is in
+// progress go together into the next one, so that a thousand services that
+// fail at once are a few statements. What fails is kept for the next time.
+func (r *Runner) write(ctx context.Context) {
+	r.saving.Lock()
+	defer r.saving.Unlock()
 
-	for id, e := range r.entries {
-		if !e.dirty {
-			continue
+	r.store(ctx)
+}
+
+// store does it, with r.saving held.
+func (r *Runner) store(ctx context.Context) {
+	_ = r.patient(ctx, dbPatience, r.put) // logged there
+}
+
+func (r *Runner) put(ctx context.Context) error {
+	r.mu.Lock()
+
+	box, days, list := r.outbox, r.days, r.writes
+	r.outbox, r.days, r.writes, r.written = nil, nil, nil, r.o.Now()
+
+	live, now := make(map[uint64]store.ServiceLive, len(list)), make([]store.ServiceDay, 0, len(list))
+
+	for _, e := range list {
+		e.queued = false
+
+		if !e.owedTo.IsZero() && !r.written.Before(e.owedTo) {
+			e.owed, e.owedTo = time.Time{}, time.Time{}
 		}
 
-		live[id] = e.s.Live
-		written = append(written, e)
+		if !e.gone {
+			l := e.s.Live
+			l.Hours = e.hours.encode(r.written)
 
-		if e.today.checks > 0 {
-			days = append(days, dayRow(e))
+			// Stored as not told until it is, so that a stop in between does
+			// not swallow the alert.
+			switch {
+			case State(l.State) == NotAnswering && !e.untold.IsZero():
+				l.ToldSince = time.Time{}
+			case State(l.State) != NotAnswering && !e.owed.IsZero():
+				l.ToldSince = e.owed
+			}
+
+			live[e.s.ID] = l
+
+			if e.today.checks > 0 {
+				now = append(now, dayRow(e))
+			}
 		}
 
 		e.dirty = false
 	}
 
-	r.saved = r.o.Now()
 	r.mu.Unlock()
 
-	var left []func(context.Context) error
+	var (
+		left   []func(context.Context) error
+		boxErr error
+	)
 
 	for i, f := range box {
 		if err := f(ctx); err != nil {
 			r.o.Log.Errorf("my services: writing a change: %v", err)
 
 			// In order: a failure's end is not written before its start.
-			left = box[i:]
+			left, boxErr = box[i:], err
 
 			break
 		}
 	}
 
-	err := r.o.Repo.SaveServiceLive(ctx, live)
-	if err == nil {
-		err = r.o.Repo.SaveServiceDays(ctx, days)
+	var liveErr, daysErr error
+
+	if len(live) > 0 {
+		liveErr = r.o.Repo.SaveServiceLive(ctx, live)
 	}
 
+	if len(days)+len(now) > 0 {
+		daysErr = r.o.Repo.SaveServiceDays(ctx, slices.Concat(days, now))
+	}
+
+	err := cmp.Or(liveErr, daysErr)
 	if err != nil {
 		r.o.Log.Errorf("my services: writing %d services: %v", len(live), err)
 	}
@@ -723,26 +750,22 @@ func (r *Runner) Save(ctx context.Context) {
 
 	r.outbox = append(slices.Clone(left), r.outbox...)
 
+	if daysErr != nil {
+		r.days = append(days, r.days...)
+	}
+
 	if err != nil {
-		for _, e := range written {
+		for _, e := range list {
 			e.dirty = true
-		}
-	}
-}
 
-// restart makes services start over: no state, no streak, due now. Their
-// counts and the time of the last check stay.
-func (r *Runner) restart(ids []uint64) {
-	r.mu.Lock()
-
-	for _, id := range ids {
-		if e := r.entries[id]; e != nil {
-			e.s.Live = store.ServiceLive{Hours: e.s.Live.Hours, LastAt: e.s.Live.LastAt}
-			e.next, e.dirty = r.o.Now(), true
+			if !e.queued && !e.gone {
+				e.queued = true
+				r.writes = append(r.writes, e)
+			}
 		}
 	}
 
-	r.mu.Unlock()
+	return cmp.Or(err, boxErr)
 }
 
 // Live is what the runner knows of a service, newer than what is stored.
@@ -757,6 +780,10 @@ type Live struct {
 	OwnerRefused bool
 	// Proved: the team showed that the domain is its own.
 	Proved bool
+	// Ping says that the service reports to us, and we do not ask it.
+	Ping bool
+	// Late is how long its check is overdue, and 0 while it is on time.
+	Late time.Duration
 	// Today is the day in progress, when it has a check.
 	Today *store.ServiceDay
 }
@@ -771,7 +798,14 @@ func (r *Runner) live(id uint64) (Live, bool) {
 		return Live{}, false
 	}
 
-	l := Live{ServiceLive: e.s.Live, Every: e.every, OwnerRefused: e.refused, Proved: e.owned, OverPlan: e.off && e.s.PausedAt.IsZero()}
+	now := r.o.Now()
+	l := Live{ServiceLive: e.s.Live, Every: e.interval(now), OwnerRefused: e.refused, Proved: e.owned, OverPlan: e.off && e.s.PausedAt.IsZero(), Ping: e.site == nil}
+	l.Hours = e.hours.encode(now)
+
+	if late := now.Sub(e.due); !e.idle() && !e.running && e.site != nil && late > lateAt {
+		l.Late = late
+	}
+
 	if e.today.checks > 0 {
 		d := dayRow(e)
 		l.Today = &d
@@ -780,29 +814,33 @@ func (r *Runner) live(id uint64) (Live, bool) {
 	return l, true
 }
 
-// Load is how many checks a minute the running services ask for.
+// Load is how many calls a minute the running services ask for.
 func (r *Runner) Load() float64 {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	return r.asked()
+	return r.asks().all
 }
 
-func (r *Runner) asked() float64 {
-	sum := 0.0
+// Behind is how long the first in line has waited for room, and 0 while
+// every check is made in its time.
+func (r *Runner) Behind() time.Duration {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
-	for _, e := range r.entries {
-		if !e.idle() {
-			sum += float64(time.Minute) / float64(e.every)
+	return r.behind
+}
+
+// warn says once in the log that the room is nearly used up, and that checks
+// run late.
+func (r *Runner) warn() {
+	if late := r.behind > lateAt; late != r.warnedLate {
+		if r.warnedLate = late; late {
+			r.o.Log.Errorf("my services: checks run %v late, %d are waiting; no service is added until they are on time", r.behind.Round(time.Second), len(r.ready))
 		}
 	}
 
-	return sum
-}
-
-// warn says once in the log that the room is nearly used up.
-func (r *Runner) warn() {
-	full := r.asked() >= 0.8*MaxPerMinute
+	full := r.asks().all >= 0.8*MaxPerMinute
 	if full && !r.warned {
 		r.o.Log.Errorf("my services: over 80%% of the %d private checks a minute are in use; at 100%% new services are refused", MaxPerMinute)
 	}

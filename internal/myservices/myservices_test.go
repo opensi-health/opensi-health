@@ -91,15 +91,17 @@ func (l *logs) Errorf(f string, a ...any) {
 }
 
 type rig struct {
-	t      *testing.T
-	now    time.Time
-	repo   *mstest.Repo
-	web    *web
-	log    *logs
-	alerts []myservices.Alert
-	o      myservices.Options
-	r      *myservices.Runner
-	m      *myservices.Manager
+	t        *testing.T
+	clock    sync.Mutex // for a test that moves the time while calls are out
+	now      time.Time
+	repo     *mstest.Repo
+	web      *web
+	log      *logs
+	alerts   []myservices.Alert
+	messages [][]myservices.Alert // as they came
+	o        myservices.Options
+	r        *myservices.Runner
+	m        *myservices.Manager
 }
 
 func newRig(t *testing.T) *rig {
@@ -107,12 +109,36 @@ func newRig(t *testing.T) *rig {
 
 	g := &rig{t: t, now: time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC), repo: mstest.New(), web: &web{}, log: &logs{}}
 	g.o = myservices.Options{
-		Repo: g.repo, Checker: g.web, Limits: limits, Now: func() time.Time { return g.now }, Log: g.log, Own: []string{"opensi.health"}, Secret: "s",
-		Alert: func(_ context.Context, a myservices.Alert) { g.alerts = append(g.alerts, a) },
+		Repo: g.repo, Checker: g.web, Limits: limits, Now: g.time, Log: g.log, Own: []string{"opensi.health"}, Secret: "s",
+		Alert: g.hear,
 	}
 	g.start()
 
 	return g
+}
+
+func (g *rig) time() time.Time {
+	g.clock.Lock()
+	defer g.clock.Unlock()
+
+	return g.now
+}
+
+func (g *rig) later(d time.Duration) {
+	g.clock.Lock()
+	defer g.clock.Unlock()
+
+	g.now = g.now.Add(d)
+}
+
+// hear is the team being told.
+func (g *rig) hear(_ context.Context, a []myservices.Alert) error {
+	g.clock.Lock()
+	defer g.clock.Unlock()
+
+	g.alerts, g.messages = append(g.alerts, a...), append(g.messages, slices.Clone(a))
+
+	return nil
 }
 
 // start is a new process on the same database.
@@ -129,8 +155,21 @@ func (g *rig) tick() {
 // pass lets time go by, one round every ten seconds.
 func (g *rig) pass(d time.Duration) {
 	for end := g.now.Add(d); g.now.Before(end); {
-		g.now = g.now.Add(10 * time.Second)
+		g.later(10 * time.Second)
 		g.tick()
+	}
+}
+
+// until lets time go by until the service has been asked once more. A check
+// comes at the address's own place in the interval, which is up to an
+// interval away.
+func (g *rig) until() {
+	g.t.Helper()
+
+	for n, end := g.web.count(), g.now.Add(2*time.Hour); g.web.count() == n; {
+		if g.pass(10 * time.Second); g.now.After(end) {
+			g.t.Fatal("no check in two hours")
+		}
 	}
 }
 
@@ -171,7 +210,7 @@ func TestAFailureTakesThreeChecksAMinuteApartAndTwoAnswersEndIt(t *testing.T) {
 	}
 
 	g.web.set(down)
-	g.pass(5 * time.Minute)
+	g.until()
 
 	first := g.now
 
@@ -210,7 +249,7 @@ func TestAFailureTakesThreeChecksAMinuteApartAndTwoAnswersEndIt(t *testing.T) {
 	}
 
 	g.web.set(netguard.Answer{Code: 200, Took: 90 * time.Millisecond})
-	g.pass(5 * time.Minute)
+	g.until()
 
 	back := g.now
 
@@ -494,7 +533,7 @@ func TestTheRunnersOwnRoom(t *testing.T) {
 	g := newRig(t)
 
 	for i := range myservices.MaxPerMinute {
-		team := uint64(i/10 + 1)
+		team := uint64(i/20 + 1)
 		g.repo.Plans[team] = "pro"
 
 		if _, err := g.m.Add(t.Context(), team, "pro", myservices.Input{Name: "x", Address: fmt.Sprintf("https://s%d.com", i), Every: time.Minute}); err != nil {
@@ -510,12 +549,12 @@ func TestTheRunnersOwnRoom(t *testing.T) {
 		t.Error("nothing in the log says that the room is nearly used up")
 	}
 
-	// At most Workers at a time, and PerTeam of one team.
+	// At most so many at a time.
 	g.web.block = make(chan struct{})
 	g.r.Tick(t.Context())
 
 	for range 200 {
-		if g.web.count() == myservices.Workers {
+		if g.web.count() == myservices.AtOnce {
 			break
 		}
 
@@ -525,7 +564,7 @@ func TestTheRunnersOwnRoom(t *testing.T) {
 	g.r.Tick(t.Context())
 	time.Sleep(20 * time.Millisecond)
 
-	if n := g.web.count(); n != myservices.Workers {
+	if n := g.web.count(); n != myservices.AtOnce {
 		t.Errorf("%d checks run at once", n)
 	}
 

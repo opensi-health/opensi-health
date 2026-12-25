@@ -5,6 +5,9 @@ package mstest
 import (
 	"cmp"
 	"context"
+	"fmt"
+	"hash"
+	"hash/fnv"
 	"slices"
 	"sync"
 	"time"
@@ -26,6 +29,10 @@ type Repo struct {
 	Domains []store.TeamDomain
 	// Fail, when set, is asked before each write and read.
 	Fail func(op string) error
+
+	// Read counts the reads of the services themselves, and Wrote the rows
+	// written for the checks.
+	Read, Wrote int
 
 	last uint64
 }
@@ -99,23 +106,61 @@ func (r *Repo) Services(_ context.Context, teamID uint64) ([]store.Service, erro
 	return out, nil
 }
 
-// WatchedServices implements myservices.Repo.
-func (r *Repo) WatchedServices(context.Context) ([]store.WatchedService, error) {
+// EachWatchedService implements myservices.Repo.
+func (r *Repo) EachWatchedService(_ context.Context, teamID uint64, f func(store.WatchedService)) error {
 	done, err := r.lock("read")
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer done()
+
+	r.Read++
 
 	var out []store.WatchedService
 
 	n := map[uint64]int{}
 
 	for _, s := range r.sorted() {
+		if teamID != 0 && s.TeamID != teamID {
+			continue
+		}
+
 		n[s.TeamID]++
 		out = append(out, store.WatchedService{
 			Service: r.row(s), Plan: cmp.Or(r.Plans[s.TeamID], "free"), Position: r.Others[s.TeamID] + n[s.TeamID], ServicePosition: n[s.TeamID],
 		})
+	}
+
+	done()
+
+	for _, w := range out {
+		f(w)
+	}
+
+	return nil
+}
+
+// TeamSums implements myservices.Repo.
+func (r *Repo) TeamSums(context.Context) (map[uint64]uint64, error) {
+	done, err := r.lock("read")
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+
+	of := map[uint64]hash.Hash64{}
+
+	for _, s := range r.sorted() {
+		if of[s.TeamID] == nil {
+			of[s.TeamID] = fnv.New64a()
+			fmt.Fprintln(of[s.TeamID], r.Plans[s.TeamID], r.Others[s.TeamID])
+		}
+
+		fmt.Fprintln(of[s.TeamID], s.ID, s.Address, s.EveryS, s.ExpectStatus, s.ExpectText, s.FailAfter, s.Name, s.PausedAt)
+	}
+
+	out := map[uint64]uint64{}
+	for id, h := range of {
+		out[id] = h.Sum64()
 	}
 
 	return out, nil
@@ -274,6 +319,8 @@ func (r *Repo) SaveServiceLive(_ context.Context, live map[uint64]store.ServiceL
 	}
 	defer done()
 
+	r.Wrote += len(live)
+
 	for id, l := range live {
 		if r.Rows[id] != nil {
 			r.Lives[id] = l
@@ -290,6 +337,8 @@ func (r *Repo) SaveServiceDays(_ context.Context, days []store.ServiceDay) error
 		return err
 	}
 	defer done()
+
+	r.Wrote += len(days)
 
 	for _, d := range days {
 		if r.Rows[d.ServiceID] == nil {
@@ -341,6 +390,25 @@ func (r *Repo) CloseServiceOutage(_ context.Context, id uint64, at time.Time, cu
 	}
 
 	return nil
+}
+
+// OpenServiceOutages implements myservices.Repo.
+func (r *Repo) OpenServiceOutages(context.Context) ([]uint64, error) {
+	done, err := r.lock("read")
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+
+	var ids []uint64
+
+	for _, o := range r.Outages {
+		if o.EndedAt.IsZero() {
+			ids = append(ids, o.ServiceID)
+		}
+	}
+
+	return ids, nil
 }
 
 // CutServiceOutages implements myservices.Repo.
