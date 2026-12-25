@@ -182,7 +182,9 @@ func TestDownOrMe(t *testing.T) {
 		p.shot("down or me, answered " + at)
 
 		// --- a key is taken out, and said so ---
-		p.fill("a key", "#dm-text", "401 with sk-ant-"+strings.Repeat("x", 24))
+		// Set by script: the page takes the key out at once, so the field never
+		// holds what fill looks for.
+		p.run("a key", waitFor, script(`(function(){ var e = document.querySelector("#dm-text"); e.value = "401 with sk-ant-" + "x".repeat(24); e.dispatchEvent(new Event("input", {bubbles: true})); })()`))
 		p.click("Read the message", "#dm-go")
 		p.until(where+": the key is out", `!document.querySelector("#dm-text").value.includes("sk-ant") && !document.querySelector("#dm-took").hidden`)
 

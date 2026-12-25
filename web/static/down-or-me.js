@@ -43,8 +43,9 @@
 
   function clean() {
     var out = text.value.replace(KEYS, "[key removed]");
-    took.hidden = out === text.value;
-    if (!took.hidden) text.value = out;
+    if (out === text.value) return;
+    text.value = out;
+    took.hidden = false;
   }
 
   function make(tag, words, name) {
@@ -95,6 +96,6 @@
   choice.addEventListener("change", function () { if (text.value.trim()) read(); });
   $("dm-go").addEventListener("click", read);
   text.addEventListener("paste", function () { setTimeout(read, 0); });
-  text.addEventListener("input", clean);
+  text.addEventListener("input", function () { took.hidden = true; clean(); });
   box.hidden = false;
 })();
