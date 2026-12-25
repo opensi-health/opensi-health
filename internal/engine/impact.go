@@ -269,7 +269,7 @@ func judge(row *ImpactLink, v, up *Service, slug string) {
 		}
 
 		for _, x := range up.open() {
-			row.SameIncident = row.SameIncident || sameIncident(v.Def, inc, up.Def, x)
+			row.SameIncident = row.SameIncident || SameIncident(v.Def, inc, up.Def, x)
 		}
 	}
 
@@ -297,10 +297,10 @@ func judge(row *ImpactLink, v, up *Service, slug string) {
 	}
 }
 
-// sameIncident reports whether two services read one status page and their
-// open incidents are one on it: the vendor's own id, or where it gives none,
+// SameIncident reports whether two services read one status page and these
+// incidents of theirs are one on it: the vendor's own id, or where it gives none,
 // its title. A start alone does not show it.
-func sameIncident(a *catalog.Service, x *incident.Incident, b *catalog.Service, y *incident.Incident) bool {
+func SameIncident(a *catalog.Service, x *incident.Incident, b *catalog.Service, y *incident.Incident) bool {
 	host := func(s *catalog.Service) string {
 		u, err := url.Parse(s.OfficialPage())
 		if err != nil {

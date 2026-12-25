@@ -79,11 +79,11 @@ func TestI100ACauseNamedInAnyOpenIncidentIsShown(t *testing.T) {
 	}
 
 	twin := *worse
-	if twin.Detail.VendorID = "other"; sameIncident(def, worse, def, &twin) {
+	if twin.Detail.VendorID = "other"; SameIncident(def, worse, def, &twin) {
 		t.Error("two ids with one title are taken to be one incident")
 	}
 
-	if twin.Detail.VendorID, twin.Detail.OfficialTitle = "w", "Down (updated)"; !sameIncident(def, worse, def, &twin) {
+	if twin.Detail.VendorID, twin.Detail.OfficialTitle = "w", "Down (updated)"; !SameIncident(def, worse, def, &twin) {
 		t.Error("one id is not taken to be one incident")
 	}
 }

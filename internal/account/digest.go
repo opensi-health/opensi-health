@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"gofr.dev/pkg/gofr"
 
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
@@ -40,6 +42,15 @@ type DigestFacts struct {
 	// them.
 	Unread      time.Duration
 	UnreadSince time.Time
+}
+
+// nothing is what an email without an incident or a measurement says.
+func (f *DigestFacts) nothing() string {
+	if f.Unread >= time.Minute {
+		return "We recorded no incident that counts against a service in these days, and have no measurement to compare."
+	}
+
+	return "Nothing to report this week: we recorded no incident that counts against a service in these days and have no measurement to compare."
 }
 
 // unreadLine is the email's line on the time we read nothing, or "".
@@ -93,6 +104,32 @@ type DigestIncident struct {
 	// EndRead is set when the end that Lasted runs to is our own reading:
 	// the provider's page gave none, or one we could not take.
 	EndRead bool
+
+	// ID is the incident's number, for the link to its page on the site.
+	ID uint64
+	// Also names the other services the same incident of one shared status
+	// page is on: it is one incident, and told once.
+	Also []string
+	// apart is set once Shown says how each of them is shown.
+	apart bool
+	// Level is how bad it was at its worst, and InWeek how much of the week
+	// it was open. They order the incidents of a week with many.
+	Level  status.Status
+	InWeek time.Duration
+	// Minor is set on one the provider itself marks as minor.
+	Minor bool
+}
+
+// Services names every service the incident is on: "Cursor and xAI".
+func (i *DigestIncident) Services() string {
+	names := append([]string{i.Service}, i.Also...)
+	if len(names) == 1 {
+		return names[0]
+	}
+
+	sort.Strings(names)
+
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // DigestUptime is one service's measured uptime over the week.
@@ -290,6 +327,11 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 	b.WriteString("OpenSI Health weekly email\n")
 	b.WriteString(f.From.UTC().Format(digestStamp) + " to " + f.To.UTC().Format(digestStamp) + " UTC\n\n")
 
+	busy := busyWeek(f)
+	if busy != nil {
+		b.WriteString(busy.intro + "\n\n")
+	}
+
 	if line := f.unreadLine(); line != "" {
 		b.WriteString(line + "\n\n")
 	}
@@ -299,8 +341,24 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 	incidents, subject := digestIncidents(f)
 
 	switch {
+	case busy != nil:
+		subject = busy.subject
+
+		b.WriteString(busy.worstTitle + "\n" + busy.how + "\n")
+
+		for _, r := range busy.worst {
+			b.WriteString("- " + r.Lead + r.Text + "\n")
+		}
+
+		b.WriteString("\n" + busy.restTitle + "\n")
+
+		for _, r := range busy.rest {
+			b.WriteString("- " + r.Lead + r.Text + "\n")
+		}
+
+		b.WriteString("\nEvery incident, with its times: " + strings.TrimRight(baseURL, "/") + incidentList + "\n\n")
 	case len(f.Incidents) == 0 && !measured:
-		b.WriteString(nothingThisWeek + "\n\n")
+		b.WriteString(f.nothing() + "\n\n")
 	case len(f.Incidents) == 0:
 		b.WriteString("Incidents: " + noneOpen + "\n\n")
 	default:
@@ -324,7 +382,9 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 		if f.Lowest != nil && f.Highest != nil {
 			b.WriteString("Lowest: " + f.Lowest.Service + ", " + f.Lowest.Text + " (" + f.Lowest.covers(f.Days) + ")\n")
 			b.WriteString("Highest: " + f.Highest.Service + ", " + f.Highest.Text + " (" + f.Highest.covers(f.Days) + ")\n")
+		}
 
+		if f.Lowest != nil && f.Highest != nil && busy == nil {
 			subject += ", lowest uptime " + f.Lowest.Text + " (" + plural(f.Lowest.Days, "day", "days") + " of data)"
 		}
 
@@ -364,8 +424,6 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 
 // The sentences both parts of the email say.
 const (
-	nothingThisWeek = "Nothing to report this week: we recorded no incident that counts against a service in these days " +
-		"and have no measurement to compare."
 	noneOpen     = "none recorded in these days that counts against a service."
 	noneStarted  = "none that counts against a service."
 	driftTitle   = "Quality drift when this was written"
@@ -413,6 +471,9 @@ func digestIncidents(f DigestFacts) ([]digestSection, string) {
 		return []digestSection{started}, prefix + plural(n, "incident", "incidents")
 	case old > 0:
 		return []digestSection{started, earlier}, prefix + plural(old, "incident", "incidents") + " " + began
+	case f.Unread >= time.Minute:
+		// Hours we did not see are not hours without an incident.
+		return nil, prefix + "no incidents recorded, " + incident.Human(f.Unread) + " without readings"
 	case f.Services == 0 && len(f.Fastest) == 0 && len(f.Drift) == 0:
 		return nil, prefix + "nothing to report"
 	}
@@ -434,7 +495,7 @@ func uptimeNote(f DigestFacts) string {
 // incidentLine is one incident's line. to is the end of the week, for the
 // year of a start long before it.
 func incidentLine(inc DigestIncident, to time.Time) string {
-	line := "- " + inc.Service
+	line := "- " + inc.Services()
 
 	if inc.Model != "" {
 		// One model of the service, not the service: the severity was capped.
@@ -693,7 +754,7 @@ func (d *Digest) Run(ctx context.Context, stop <-chan struct{}) (sent int, err e
 			}
 
 			if err := d.mail.Send(ctx, Message{To: r.Email, Subject: subject, Text: body + footer(link),
-				HTML: DigestHTML(f, d.baseURL, link)}); err != nil {
+				HTML: DigestHTML(f, d.baseURL, link), Unsubscribe: link}); err != nil {
 				var refused *Refused
 				if errors.As(err, &refused) && giveBack != nil {
 					giveBack()

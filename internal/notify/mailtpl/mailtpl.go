@@ -54,6 +54,12 @@ type Link struct {
 type Section struct {
 	Title string
 	Lines []string
+	Rows  []Row
+}
+
+// Row is a line that opens with a name in bold, which can be a link.
+type Row struct {
+	Lead, Text, URL string
 }
 
 // Email is what one email says. Only Heading is required.

@@ -749,6 +749,14 @@ const (
 func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.DigestFacts {
 	f := account.DigestFacts{From: from, To: to, Unread: incident.Covered(s.Unread, from, to), UnreadSince: s.UnreadSince}
 
+	defs := map[string]*catalog.Service{}
+	for _, v := range s.Services {
+		defs[v.Def.Slug] = v.Def
+	}
+
+	// told are the incidents behind f.Incidents, line by line.
+	var told []*incident.Incident
+
 	// The engine keeps incidents newest first; the email tells the week in
 	// order.
 	for i := len(s.Incidents) - 1; i >= 0; i-- {
@@ -776,6 +784,7 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 			Service: inc.ServiceName, Severity: inc.SeverityWord(), Shown: inc.ShownLine(), Started: inc.CountStart(), Open: inc.Open(),
 			Official: inc.FromOfficial(), Model: inc.Detail.Model, ByPage: inc.Detail.ByPage,
 			Recovering: inc.Recovering(), Earlier: !known || start.Before(from),
+			ID: inc.ID, Level: inc.Severity, Minor: inc.Minor(), InWeek: inWeek(inc, start, from, to),
 		}
 
 		// Already open when we started watching: the start is the provider's.
@@ -802,6 +811,20 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 			line.LeadMinutes = web.LeadMinutes(inc)
 		}
 
+		// One incident of a page that several services share is told once,
+		// where its times are the same for both.
+		at := 0
+		for at < len(told) && !(oneIncident(defs, told[at], inc) && sameEnd(told[at], inc) && f.Incidents[at].SameFacts(line)) {
+			at++
+		}
+
+		if at < len(told) {
+			f.Incidents[at].Join(line)
+
+			continue
+		}
+
+		told = append(told, inc)
 		f.Incidents = append(f.Incidents, line)
 	}
 
@@ -902,6 +925,46 @@ func digestFacts(s *engine.Snapshot, from, to time.Time, sample bool) account.Di
 	}
 
 	return f
+}
+
+// inWeek is how long of a week an incident was open. start is when it began,
+// or our first reading where nobody says.
+func inWeek(inc *incident.Incident, start, from, to time.Time) time.Duration {
+	end := to
+	if !inc.Open() && inc.ResolvedAt.Before(to) {
+		end = inc.ResolvedAt
+	}
+
+	if start.Before(from) {
+		start = from
+	}
+
+	return max(end.Sub(start), 0)
+}
+
+// sameEnd reports whether two incidents ended in the same minute, or both are
+// still open.
+func sameEnd(x, y *incident.Incident) bool {
+	return x.ResolvedAt.UTC().Truncate(time.Minute).Equal(y.ResolvedAt.UTC().Truncate(time.Minute))
+}
+
+// oneIncident reports whether incidents of two services are one of a status
+// page they share. Without the page's own id, a title can come back in a week:
+// they are one only when they also began together.
+func oneIncident(defs map[string]*catalog.Service, x, y *incident.Incident) bool {
+	a, b := defs[x.Service], defs[y.Service]
+	if a == nil || b == nil || a == b || !x.FromOfficial() || !y.FromOfficial() || !engine.SameIncident(a, x, b, y) {
+		return false
+	}
+
+	if x.Detail.VendorID != "" && x.Detail.VendorID == y.Detail.VendorID {
+		return true
+	}
+
+	began, known := x.Began()
+	other, too := y.Began()
+
+	return known && too && began.Equal(other)
 }
 
 // mailVia names the service that delivers this instance's email, for the

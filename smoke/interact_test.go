@@ -44,6 +44,24 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 		failf(t, "header: Get alerts leads to %q, want one button to /alerts", got)
 	}
 
+	// GitHub's mark stands before "Sign in" where the row has room for it; on a
+	// narrower screen the same link is a line of the "More" menu. Nothing of the
+	// header is cut off or pushed out at the widths where it changes.
+	for _, width := range []int64{320, 390, 768, 800, 899, 900, 1024, 1060, 1239, 1240, 1280, 1440} {
+		where := fmt.Sprintf("header at %dpx", width)
+		resize(p, width)
+
+		if got := p.is(`document.querySelector('header .source[aria-label="Source on GitHub"]').offsetParent !== null`); got != (width >= 900) {
+			failf(t, "%s: GitHub's mark is shown: %v, want %v", where, got, width >= 900)
+		}
+
+		if over := p.str(`(row => { const b = row.getBoundingClientRect(); return [...row.children].filter(e => e.offsetParent).filter(e => { const r = e.getBoundingClientRect(); return r.left < b.left - 9 || r.right > b.right + 1; }).map(e => e.className).join(" "); })(document.querySelector("header.top > div"))`); over != "" {
+			failf(t, "%s: %s stands outside the row", where, over)
+		}
+	}
+
+	resize(p, 1280)
+
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label^="Footer"] a')].map(a => a.textContent.trim()).join("|")`),
 		"Services|Incidents|Map|Fastest API|Reports|RSS|Weekly email|Use cases|Guides|API|Contribute|Source on GitHub|Built with GoFr|Pricing|Methodology|About|Report an issue|Privacy|Terms|"+
 			"Is ChatGPT down?|Is Claude down?|Is Gemini down?|Is GitHub Copilot down?|Is Cursor down?"; got != want {
@@ -141,7 +159,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	// The links that leave the site, the source and GoFr, are checked, not
 	// followed.
 	if got, want := p.str(`[...document.querySelectorAll('footer a[href^="http"]')].map(a => a.getAttribute("href") + " " + a.rel).join("|")`),
-		"https://github.com/opensi-health/opensi-health noopener|https://gofr.dev noopener"; got != want {
+		"https://github.com/opensi-health/opensi-health noopener|https://github.com/opensi-health/opensi-health noopener|https://gofr.dev noopener"; got != want {
 		failf(t, "footer links that leave the site: %q, want %q", got, want)
 	}
 

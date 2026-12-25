@@ -281,6 +281,10 @@ func TestDigestGoesToConfirmedSubscribersWithTheirOwnUnsubscribeLink(t *testing.
 			t.Errorf("%s got another text than the week's", m.To)
 		}
 
+		if m.Unsubscribe != want {
+			t.Errorf("%s: the unsubscribe header's address is %q, want %q", m.To, m.Unsubscribe, want)
+		}
+
 		if strings.Count(m.Text, "/newsletter/unsubscribe?token=") != 1 || !strings.Contains(m.Text, "Unsubscribe: "+want+"\n") {
 			t.Errorf("%s: the mail does not carry its own unsubscribe link %s:\n%s", m.To, want, m.Text[len(body):])
 		}
@@ -687,5 +691,17 @@ func TestAdminDigest(t *testing.T) {
 	out, err = adminGet(off, off.h.AdminDigest, cookie, nil)
 	if err != nil || !strings.Contains(html(t, out), "Nothing is sent") || !strings.Contains(html(t, out), "Incidents that started in these days: 3") {
 		t.Fatalf("without mail: %v", err)
+	}
+}
+
+// Hours we did not see are not hours without an incident.
+func TestTheSubjectOfAWeekWithHoursUnread(t *testing.T) {
+	to := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
+	f := DigestFacts{From: to.AddDate(0, 0, -7), To: to, Unread: 3 * time.Hour}
+
+	subject, body := DigestText(f, "https://health.example")
+	if subject != "OpenSI Health weekly: no incidents recorded, 3 h without readings" || !strings.Contains(body, "We had no readings of any service for 3 h") ||
+		strings.Contains(body, "Nothing to report") {
+		t.Errorf("%q\n%s", subject, body)
 	}
 }

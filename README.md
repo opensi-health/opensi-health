@@ -658,7 +658,8 @@ that adds a `## vX.Y.Z (date)` section to the top of `CHANGELOG.md`.
 
 On that push to `main`, the `release` workflow sees a version with no GitHub
 Release yet. If `ci` and `release-check` passed in the pull request on
-exactly the code that was merged, their result stands; otherwise it runs
+exactly the code that was merged, their result stands and only the browser
+smoke tests run once more, with the sample data of that hour; otherwise it runs
 everything `ci` checks and the full release-check suite (MySQL integration
 tests and migrations, browser smoke tests). Only when the checks are green does it tag the commit `vX.Y.Z`, push
 `ghcr.io/opensi-health/opensi-health:vX.Y.Z` and `:latest`, and publish the

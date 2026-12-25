@@ -207,7 +207,7 @@ func TestUXHomeLayout(t *testing.T) {
 
 	p := open(t)
 
-	for _, w := range []int64{320, 768, 1440} {
+	for _, w := range []int64{320, 390, 768, 1440} {
 		p.run("resize", waitFor, command(emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{Width: w, Height: 900, DeviceScaleFactor: 1}))
 		p.see("/", p.goTo("/"), 200, "")
 
@@ -216,9 +216,14 @@ func TestUXHomeLayout(t *testing.T) {
 		}
 
 		// No tile's words reach outside their tile, and no tile outside the
-		// margins of the heading over the list.
+		// margins of the heading over the list. Which services stand there differs with
+		// the hour, so every tile of a phone gets a long name and long words.
 		if got := p.str(`(function(){ var h = document.querySelector(".home-services-head").getBoundingClientRect(), out = [];
-			[...document.querySelectorAll(".wall-of li")].filter(e => e.offsetParent).forEach(function (li) {
+			[...document.querySelectorAll(".wall-of li")].filter(e => e.offsetParent).forEach(function (li, i) {
+				if (document.documentElement.clientWidth < 760) {
+					li.querySelector("b").textContent = ["GitHub Copilot", "Perplexity Search"][i % 2];
+					li.querySelector(".st").lastChild.textContent = ["Not measured yet", "Partial outage"][i % 2];
+				}
 				var box = li.getBoundingClientRect(), g = document.createRange();
 				li.querySelectorAll("b, .st").forEach(function (e) { g.selectNodeContents(e); var r = g.getBoundingClientRect();
 					if (r.left < box.left - 1 || r.right > box.right + 1 || r.left < h.left - 1 || r.right > h.right + 1) out.push(e.textContent); });
@@ -236,6 +241,17 @@ func TestUXHomeLayout(t *testing.T) {
 
 		if w == 768 && !p.is(`(function(){ var c = document.getElementById("city"), n = c.querySelector(".city-note"), v = c.querySelector("canvas"); return !c.getClientRects().length || n.getBoundingClientRect().top >= v.getBoundingClientRect().bottom; })()`) {
 			failf(t, "/ at %d: the caption lies over the picture", w)
+		}
+
+		// The quiet link beside the line of now, which stands there only while
+		// an older incident is open: a finger's height, and none of it over
+		// the words above it.
+		if got := p.str(`(function(){ var n = document.getElementById("now"), was = n.innerHTML, g = document.createRange();
+			n.innerHTML = n.querySelector("svg").outerHTML + '<span>No problems reported right now</span><span class="rest"><a href="/incidents">1 open incident</a></span>';
+			g.selectNodeContents(n.querySelector("span"));
+			var t = g.getBoundingClientRect(), a = n.querySelector(".rest a").getBoundingClientRect(); n.innerHTML = was;
+			return a.height < 44 ? "it is " + a.height + "px high" : t.bottom - a.top > 4 ? "it covers " + (t.bottom - a.top) + "px of the line above" : ""; })()`); got != "" {
+			failf(t, "/ at %d: the link to the open incidents: %s", w, got)
 		}
 
 		if over := p.overflow(); over > 0 {

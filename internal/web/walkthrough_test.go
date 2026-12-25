@@ -156,5 +156,5 @@ func TestHeaderKeepsOneRowOnATablet(t *testing.T) {
 	mustHave(t, "phone bar", bar, `href="/tools"`, `href="/incidents"`, `href="/map"`, `href="/pricing"`, `href="/signin"`)
 
 	mustHave(t, "stylesheet", lookCSS(t), "@media (max-width: 1239px) { .nav .opt { display: none; } .nav .more { display: block; }",
-		"@media (max-width: 1039px) { .top .find { display: none; } }", ".top .nav, .top .signin { display: none; }")
+		"@media (max-width: 1059px) { .top .find { display: none; } }", ".top .nav, .top .signin { display: none; }")
 }

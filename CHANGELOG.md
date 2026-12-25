@@ -5,6 +5,30 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.29 (2026-12-25)
+
+### Added
+
+- GitHub's mark at the top of every page, beside "Sign in", and "Source on
+  GitHub" in the "More" menu on a phone and a small tablet. The foot of the
+  page has a line for whoever wants to give the project a star.
+
+### Changed
+
+- **A shorter weekly email in a busy week.** With more than three incidents it
+  tells the three worst in full, gives each other service one line, and links
+  the list of all of them. One incident that several services share on one
+  status page, with the same times, is told once.
+- When we had no readings for part of a week, the subject says so.
+- Your mail program can offer its own unsubscribe button for the weekly email.
+- Long addresses wrap in our emails on a narrow screen.
+
+### Fixed
+
+- The home page has "Get alerts" at the top again.
+- The home page on a phone: long names and statuses of services stay inside
+  their place.
+
 ## v0.1.28 (2026-12-25)
 
 ### Added

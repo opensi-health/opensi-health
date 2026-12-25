@@ -23,6 +23,10 @@ type Message struct {
 	// Key, when set, names this one email: the mail service sends it once,
 	// however often it is handed over within a day.
 	Key string
+	// Unsubscribe, when set, is the address that stops this kind of email. It
+	// goes in the headers, for a mail program's own unsubscribe button: that
+	// sends a POST to it, with no page and no cookie (RFC 8058).
+	Unsubscribe string
 }
 
 // Mailer sends email. Alerts, sign-in links and newsletter confirmations all
@@ -118,6 +122,16 @@ func (r *Resend) Send(ctx context.Context, m Message) error {
 	}
 	if m.HTML != "" {
 		fields["html"] = m.HTML
+	}
+
+	if m.Unsubscribe != "" {
+		headers := map[string]string{"List-Unsubscribe": "<" + m.Unsubscribe + ">"}
+		// One press is only for an https address.
+		if strings.HasPrefix(m.Unsubscribe, "https://") {
+			headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+		}
+
+		fields["headers"] = headers
 	}
 
 	body, err := json.Marshal(fields)

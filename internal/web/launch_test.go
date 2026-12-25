@@ -159,8 +159,8 @@ var alertsLink = regexp.MustCompile(`<a href="/alerts(\?service=[a-z0-9-]+)?" cl
 
 // "Get alerts" in the header leads to where alerts are set up, or to their
 // waitlist while they are coming soon, with the service on a service's page.
-// "Sign in" is offered only where a visitor can sign in. With both live the
-// home page's header has the sign-in alone: its first screen has the rest.
+// "Sign in" is offered only where a visitor can sign in. Where the home page
+// has the box for an own address, its header has the sign-in alone.
 func TestHeaderLeadsToTheAlerts(t *testing.T) {
 	w, _ := site(t)
 
@@ -179,7 +179,7 @@ func TestHeaderLeadsToTheAlerts(t *testing.T) {
 		{"/is-chatgpt-down", capsNone, "/waitlist?feature=alerts&service=openai", "no", "nothing connected, by a named alias"},
 		{"/is-chat-gpt-down", capsNone, "/waitlist?feature=alerts&service=openai", "no", "nothing connected, by an alias"},
 		{"/", capsGoogle, "/waitlist?feature=alerts", "yes", "Google only"},
-		{"/", capsMail, "", "yes", "mail"},
+		{"/", capsMail, "/alerts", "yes", "mail"},
 		{"/methodology", capsMail, "/alerts", "yes", "mail"},
 		{"/status/openai", capsMail, "/alerts?service=openai", "yes", "mail"},
 	} {

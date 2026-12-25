@@ -525,6 +525,7 @@ Where the code differs from, or adds to, the plan above.
 | Order of the notice job and the weekly job | Both keep, in memory, the last row they tried and continue behind it in the next run (`WaitlistPending` and `DigestRecipients` take `after`). | Rows whose send keeps failing cannot hold up the rest of the list. The cap of a run counts attempts. |
 | One run at a time per process | `Waitlist.Notify` and `Digest.Run` return at once while another run of the same process works. | The cron starts one every minute; other processes are kept apart by the claim. |
 | `digest_sends` | Also `KEY ix_digest_sends_week (week, sent_at)`. | The preview counts a week. |
+| A week with many incidents | More than three: the three worst in full (how bad, then how long in the week, one for each service, what the provider marks minor last), then one line for each of eight services, and the names of the others. | A line on each of forty is a mail nobody reads. Every incident is on the site's list, which the mail links. |
 | Drift in the weekly email | Only a score that moved by `drift.Threshold` or more, at most five, rounded to one decimal. | The snapshot lists every scored model; a move of 0.01 points is not a finding. |
 | Speed ranking | The snapshot's own region, three lines, "when this was written". | It is the one part of the text that is the present, not the week. |
 | Preview outside the 24 hours | The text that would go out if the next slot were now. On a simulated instance it may hold sample data and says so; such a text is refused by `Digest.Run`. | |

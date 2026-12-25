@@ -34,6 +34,10 @@ and `openai-codex`, Anthropic `anthropic` and `claude-code`, Google
 `vercel-ai-gateway` and `v0`, Cloudflare `cloudflare` and
 `cloudflare-ai-gateway`.
 
+GitHub's mark at the top of every page is the way to the source of this
+project. It is GitHub's own shape, drawn in the grey of the text round it.
+`LOGOS_OFF=github` puts the word in its place.
+
 ## Adding or changing one
 
 - Take it from the maker's own site: the symbol, not the name written out, in

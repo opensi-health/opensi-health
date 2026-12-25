@@ -28,7 +28,7 @@ runs() { # state...: newest last; a state is a conclusion, or a status in progre
 		n=$((n + 1))
 		case "$s" in
 		queued | in_progress) out+="{\"run_number\":$n,\"status\":\"$s\",\"conclusion\":null}," ;;
-		*) out+="{\"run_number\":$n,\"status\":\"completed\",\"conclusion\":\"$s\"}," ;;
+		*) out+="{\"run_number\":$n,\"run_attempt\":1,\"status\":\"completed\",\"conclusion\":\"$s\"}," ;;
 		esac
 	done
 	printf '{"workflow_runs":[%s]}' "${out%,}"
@@ -75,7 +75,9 @@ check "same tree, ci red" false
 scenario; runs failure >"$FAKE/actions_workflows_release-check.yml_runs"
 check "same tree, release-check red" false
 scenario; runs failure success >"$FAKE/actions_workflows_ci.yml_runs"
-check "red, then green on the same head" true
+check "red, then green on the same head" false
+scenario; echo '{"workflow_runs":[{"run_number":1,"run_attempt":2,"status":"completed","conclusion":"success"}]}' >"$FAKE/actions_workflows_release-check.yml_runs"
+check "green only at the second attempt" false
 scenario; runs cancelled >"$FAKE/actions_workflows_ci.yml_runs"
 check "same tree, ci cancelled" false
 scenario; runs success in_progress >"$FAKE/actions_workflows_release-check.yml_runs"
