@@ -86,6 +86,8 @@ var feedIDRe = regexp.MustCompile(`(?s)<guid[^>]*>.*?</guid>|<link>[^<]*</link>`
 var causedRe = regexp.MustCompile(`(?i)\bcaused\b`)
 
 func TestAffectedByOnAQuietDay(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"aws"}})
 	quiet(t, w, now, "aws")
 
@@ -113,6 +115,8 @@ func TestAffectedByOnAQuietDay(t *testing.T) {
 }
 
 func TestI77AndI79ACauseIsSaidInTheServicesOwnSentence(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"aws", "vercel"}})
 	quiet(t, w, now, "aws")
 	id := named(t, w, now, "vercel", "This is due to an ongoing AWS outage.")
@@ -143,6 +147,8 @@ func TestI77AndI79ACauseIsSaidInTheServicesOwnSentence(t *testing.T) {
 // A provider in trouble, and a service that uses it in trouble too: the page
 // gives the provider's own report and says nothing of the other.
 func TestI79NobodyNamedSaysSoAndNothingOfTheUsers(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"aws", "vercel"}})
 	reads(t, w, now, "aws", troubled("N. Virginia: increased error rates", now))
 	reads(t, w, now, "vercel", troubled("Errors on Vercel", now))
@@ -182,6 +188,8 @@ var (
 // sets one beside the other. Each output for the pair is that of one alone,
 // or of none.
 func TestI78TwoLinkedServicesDownAtOnceAreNotRelated(t *testing.T) {
+	t.Parallel()
+
 	type seen struct {
 		provider, runsOn, rows string
 		nodes, tiles           map[string]string
@@ -272,6 +280,8 @@ func TestI78TwoLinkedServicesDownAtOnceAreNotRelated(t *testing.T) {
 }
 
 func TestI91AnUnreadablePageIsNeverCalledHealthy(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"aws"}})
 	reads(t, w, now, "aws", probe.OfficialState{State: probe.OfficialUnknown})
 
@@ -281,6 +291,8 @@ func TestI91AnUnreadablePageIsNeverCalledHealthy(t *testing.T) {
 }
 
 func TestAffectedByNamesALongRunningEvent(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"aws"}})
 	reads(t, w, now, "aws", probe.OfficialState{State: probe.OfficialOperational,
 		LongTitle: "Bahrain: power loss", LongStarted: now.AddDate(0, -7, 0), LongRegions: "Bahrain"})
@@ -291,6 +303,8 @@ func TestAffectedByNamesALongRunningEvent(t *testing.T) {
 }
 
 func TestI94APageUnderThreeLinksIsNotOfferedToSearch(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 
 	res := affected(t, w, "microsoft-365")
@@ -320,6 +334,8 @@ func TestI94APageUnderThreeLinksIsNotOfferedToSearch(t *testing.T) {
 }
 
 func TestAffectedByRedirectsAnAliasAndRefusesAnUnknownName(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 
 	c := w.Config.Get().Catalog
@@ -347,6 +363,8 @@ func TestAffectedByRedirectsAnAliasAndRefusesAnUnknownName(t *testing.T) {
 }
 
 func TestMapPage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 
 	body := do(t, w.impactMap, in{url: "/map"}).body
@@ -368,6 +386,8 @@ func TestMapPage(t *testing.T) {
 
 // A source dated more than a year ago says its date beside the words.
 func TestAnOldDatedLinkSaysWhen(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 	s := w.Engine.Snapshot()
 	l := engine.ImpactLink{Strength: catalog.StrengthPart, Part: "apps", Dated: "2025-09-04"}
@@ -386,6 +406,8 @@ func TestAnOldDatedLinkSaysWhen(t *testing.T) {
 // A provider that no link names any more has no page and no place in the
 // sitemap.
 func TestAProviderWithNoLinkHasNoPage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 	paths := w.SitemapPaths(w.Engine.Snapshot().Public())
 

@@ -12,6 +12,8 @@ import (
 // offered to search engines. The page, the sitemap and what the page shows
 // agree, for every provider of the shipped catalog.
 func TestI94APageThatQuotesAPastNoticeIsOfferedToSearch(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 	s := w.Engine.Snapshot().Public()
 	paths := w.SitemapPaths(s)
@@ -60,6 +62,8 @@ func TestI94APageThatQuotesAPastNoticeIsOfferedToSearch(t *testing.T) {
 // service names it, the page hides its past notices and is still offered, with
 // the same last change.
 func TestI94ATroubledProvidersPageStaysOffered(t *testing.T) {
+	t.Parallel()
+
 	for name, trouble := range map[string]func(u *engine.Upstream){
 		"in trouble": func(u *engine.Upstream) { u.IncidentID = 7 },
 		"named":      func(u *engine.Upstream) { u.Links[0].Claim = engine.ClaimNamed },
@@ -101,6 +105,8 @@ const pastChecked = "2026-12-22T00:00:00Z"
 
 // A new build or a restart changes no past notice: the last change stays.
 func TestI94ARestartDoesNotMoveTheLastChangeOfAPastNotice(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 	s := *w.Engine.Snapshot().Public()
 	s.Incidents = nil

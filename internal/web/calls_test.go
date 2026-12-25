@@ -34,6 +34,8 @@ func callingSite(t *testing.T) (*Web, time.Time) {
 // interval the page states. The scheduler stops a call that does not fit, so
 // with the shipped budget "every 5 to 15 min" would be false.
 func TestI29APageSaysModelCallsRunOnlyWhileTheyDo(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSiteFrom(t, fixture{real: true})
 	s := w.Engine.Snapshot().Public()
 	b := w.Config.Get()

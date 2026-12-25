@@ -35,6 +35,8 @@ func claimed(t *testing.T, confirmed bool) (*Web, time.Time) {
 // I160: a claim shows as one line on the page of its service and nowhere
 // else. No status, figure, order, badge or description differs with it.
 func TestI160AClaimChangesOneLineAndNoStatus(t *testing.T) {
+	t.Parallel()
+
 	without, _ := claimed(t, false)
 	with, now := claimed(t, true)
 
@@ -79,6 +81,8 @@ func TestI160AClaimChangesOneLineAndNoStatus(t *testing.T) {
 
 // Without the feature no page mentions it.
 func TestNoClaimsNoLine(t *testing.T) {
+	t.Parallel()
+
 	off, _ := site(t)
 	on, _ := claimed(t, false)
 
@@ -118,6 +122,8 @@ func ownerData(step string) map[string]any {
 // somebody wrote, so it loads no script that would send them on; so does the
 // operators' list.
 func TestTheOwnersPage(t *testing.T) {
+	t.Parallel()
+
 	off, _ := site(t)
 	w := withPostHog(t, off, phIngestUS, phAssetsUS)
 	w.AhrefsKey, w.GoogleTagID = "abcdefgh12345678", "G-ABCDE12345"
@@ -171,6 +177,8 @@ func TestTheOwnersPage(t *testing.T) {
 // The badge code is one, wherever it is shown, and its link says that the
 // visit came from a badge. The page it opens is the same one.
 func TestTheBadgeLinkCarriesItsMark(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	want := "[![OpenAI status](https://opensi.health/badge/openai.svg)](https://opensi.health/status/openai?utm_source=badge)"

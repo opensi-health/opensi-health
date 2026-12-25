@@ -9,6 +9,8 @@ import (
 // own figure is only that its API endpoint answers: the row and the model
 // page say Uptime, and the day strip's text says what its heading says.
 func TestModelFiguresAreNamedForTheModelCalls(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	// Prod has such a provider; the fixture marks one: its service figure
@@ -51,6 +53,8 @@ func TestModelFiguresAreNamedForTheModelCalls(t *testing.T) {
 // so it says the address is kept out of our database, not that it is
 // never stored anywhere.
 func TestPrivacySubtitleIsTrue(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	body := page(t, w, "/privacy")
 
@@ -65,6 +69,8 @@ func TestPrivacySubtitleIsTrue(t *testing.T) {
 
 // The licence and its contact are links on /about and /contribute.
 func TestLicenceAndItsContactAreLinks(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	for _, path := range []string{"/about", "/contribute"} {
@@ -84,6 +90,8 @@ func TestLicenceAndItsContactAreLinks(t *testing.T) {
 // cell names its column, so Incidents, Time in incident and Worst day stay
 // on screen.
 func TestReportTableStacksOnAPhone(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 	months := w.Reports.Months(w.Engine.Snapshot().Public(), now)
 
@@ -108,6 +116,8 @@ func TestReportTableStacksOnAPhone(t *testing.T) {
 
 // The month picker is there only when there is more than one month to pick.
 func TestReportMonthPickerNeedsTwoMonths(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 	months := w.Reports.Months(w.Engine.Snapshot().Public(), now)
 
@@ -138,6 +148,8 @@ func TestReportMonthPickerNeedsTwoMonths(t *testing.T) {
 // A provider we call, with too few calls for an uptime figure, says so in
 // its Uptime cell; one we do not call says the figure is not ours.
 func TestReportUptimeCellSaysWhyItIsEmpty(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	cell := func(row ReportRow) string {
@@ -177,6 +189,8 @@ func TestReportUptimeCellSaysWhyItIsEmpty(t *testing.T) {
 // the visitor, and not that an email comes at once; the is-it-down page says the official page has no open
 // incident, not that it never had one.
 func TestAlertAndOpenIncidentWording(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	home := page(t, w, "/")

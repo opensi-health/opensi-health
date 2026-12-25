@@ -7,6 +7,8 @@ import (
 
 // Each hub links every page of its family that answers, in the sitemap or not.
 func TestHubsListTheirFamily(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 	paths := w.pagePaths(s)

@@ -22,6 +22,8 @@ var ownOffers = regexp.MustCompile(`(?i)\bwatch(ed)? (my|your)\b|\bmy app\b|\byo
 // Where watching your own website is off, no page offers or mentions it, in
 // its text, its description or its structured data.
 func TestNothingOffersWhatIsSwitchedOff(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	w.PrivateChecks = nil
 
@@ -54,6 +56,8 @@ func TestNothingOffersWhatIsSwitchedOff(t *testing.T) {
 
 // The privacy page says "AI" nowhere of its own, in either state.
 func TestThePrivacyPageKeepsTheWordingWithTheSwitchOn(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.PrivateChecks = func() float64 { return 0 }
 
@@ -64,6 +68,8 @@ func TestThePrivacyPageKeepsTheWordingWithTheSwitchOn(t *testing.T) {
 
 // The form of the weekly email is on its own page, and is said to be there.
 func TestPrivacyNamesThePageOfTheWeeklyForm(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	page := with(t, w, capsMail, w.static_("privacy"), nil)
 
@@ -73,6 +79,8 @@ func TestPrivacyNamesThePageOfTheWeeklyForm(t *testing.T) {
 
 // "The year" of the problem days is named, with the last day that was read.
 func TestProblemDaysNameTheirYearAndLastDay(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	y, err := problemdays.Load()
@@ -93,6 +101,8 @@ func TestProblemDaysNameTheirYearAndLastDay(t *testing.T) {
 // The home page's heading counts every service we watch and its description
 // those with a status: where one could not be read, the description says both.
 func TestTheHomeCountsSayWhatTheyCount(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	p := w.page("", "", "/")
 
@@ -114,6 +124,8 @@ func TestTheHomeCountsSayWhatTheyCount(t *testing.T) {
 // With no sign-in on our server, a line for a terminal ends once it has added
 // us, and no step asks for a sign-in that would fail.
 func TestNoLineAsksForASignInThatIsNotThere(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for _, on := range []bool{false, true} {
@@ -139,6 +151,8 @@ func TestNoLineAsksForASignInThatIsNotThere(t *testing.T) {
 // The home page says we tell you, and where, only while alerts can be sent,
 // and names only the places an alert can go to.
 func TestHomePromisesOnlyTheAlertsItCanSend(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	const card, chat = "Alerts where you work", "Email, Slack, Discord or Google Chat."
@@ -163,6 +177,8 @@ func TestHomePromisesOnlyTheAlertsItCanSend(t *testing.T) {
 // the visitor's app, a lead-in of its own before the apps, and the line that
 // stands in their place stays out of sight until a press.
 func TestTheHomePageWithoutTheBox(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.PrivateChecks = nil
 	off := with(t, w, capsMail, w.home, nil)
@@ -186,6 +202,8 @@ func TestTheHomePageWithoutTheBox(t *testing.T) {
 // A tab switched away stops the frames of the picture. The count of them
 // starts again, so that the pause is not read as a slow device.
 func TestTheCityStartsItsCountAgainAfterATabSwitch(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	js := do(t, w.asset, in{path: map[string]string{"path": "city.js"}}).body
@@ -194,6 +212,8 @@ func TestTheCityStartsItsCountAgainAfterATabSwitch(t *testing.T) {
 
 // The text of a status page says of an empty list what the page says.
 func TestTheTextOfAPageClaimsNoMoreThanThePage(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -213,6 +233,8 @@ func TestTheTextOfAPageClaimsNoMoreThanThePage(t *testing.T) {
 // than they first speak of it, and the release notes give what everybody gets
 // first.
 func TestTheDocumentsSayItIsOff(t *testing.T) {
+	t.Parallel()
+
 	read := func(name string) string {
 		b, err := os.ReadFile("../../" + name)
 		if err != nil {
@@ -252,6 +274,8 @@ func TestTheDocumentsSayItIsOff(t *testing.T) {
 
 // A box that is not ticked is drawn as the other boxes are, in the dark too.
 func TestAnUntickedBoxIsNotFilled(t *testing.T) {
+	t.Parallel()
+
 	b, err := os.ReadFile("../../web/static/look.css")
 	if err != nil {
 		t.Fatal(err)

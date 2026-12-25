@@ -15,6 +15,8 @@ import (
 // no tile that only repeats where it came from. An incident that was already
 // open keeps our own heading.
 func TestAnOfficialIncidentIsHeadedByTheVendorsTitle(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	v := w.Engine.Snapshot().Public().Service("notion")
 	start := now.Add(-time.Hour)

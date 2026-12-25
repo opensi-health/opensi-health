@@ -14,6 +14,8 @@ import (
 // lists, under that name, and in no count, report total or feed of the
 // service.
 func TestI20AnotherProductsIncidentIsListedUnderItsOwnName(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
 
 	v := svc("anthropic", "Anthropic", "Claude API", catalog.CatLLM, status.Operational)

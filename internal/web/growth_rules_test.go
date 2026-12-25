@@ -10,6 +10,8 @@ import (
 // A page with no status is not offered to a search engine: it has nothing to
 // answer with. It still answers a visitor, and says "coming soon".
 func TestAComingSoonPageAnswersAndIsNotOfferedToSearch(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -59,6 +61,8 @@ func TestAComingSoonPageAnswersAndIsNotOfferedToSearch(t *testing.T) {
 
 // While this instance calls no provider, no page says that it does.
 func TestNoPageClaimsCallsThatDoNotRun(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSiteFrom(t, fixture{real: true})
 
 	if n := calledCount(w.Engine.Snapshot().Public(), w.Config.Get().Cost); n == 0 {

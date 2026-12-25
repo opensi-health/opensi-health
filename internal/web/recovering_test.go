@@ -12,6 +12,8 @@ import (
 // one as "Recovering". The incident lists share one row (I22), so the places
 // that mark an open incident are that row and the incident page; they agree.
 func TestEveryOngoingPillKnowsRecovering(t *testing.T) {
+	t.Parallel()
+
 	files, err := fs.Glob(opensi.WebFS, "web/templates/*.html")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no templates: %v", err)

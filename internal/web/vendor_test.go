@@ -110,6 +110,8 @@ func incidentBody(t *testing.T, w *Web, id int) string {
 // vendor does: every update in its words with its time, a link to it at the
 // vendor, and the time people were affected as the vendor states it.
 func TestI121AnIncidentPageTellsItAsTheVendorDid(t *testing.T) {
+	t.Parallel()
+
 	w := vendorSite(t)
 
 	for _, id := range []int{mythos, mythosCode} {
@@ -141,6 +143,8 @@ func TestI121AnIncidentPageTellsItAsTheVendorDid(t *testing.T) {
 // I122 in docs/INVARIANTS.md: where the vendor does not say when people were
 // affected, the times are its posting times, and the page says so.
 func TestI122APostingTimeIsCalledOne(t *testing.T) {
+	t.Parallel()
+
 	body := incidentBody(t, vendorSite(t), postedOnly)
 
 	mustHave(t, "posted only", body,
@@ -153,6 +157,8 @@ func TestI122APostingTimeIsCalledOne(t *testing.T) {
 // I123 in docs/INVARIANTS.md: one incident of a vendor is one row and one
 // record for every service it touched, and each page names the others.
 func TestI123OneVendorIncidentIsOneRowForEveryService(t *testing.T) {
+	t.Parallel()
+
 	w := vendorSite(t)
 
 	mustHave(t, "Anthropic's", incidentBody(t, w, mythos), `Also affected <a href="/status/claude-code">Claude Code</a>`)
@@ -176,6 +182,8 @@ func TestI123OneVendorIncidentIsOneRowForEveryService(t *testing.T) {
 // The list is grouped by the day each incident began by the vendor's record,
 // newest first.
 func TestTheIncidentListIsGroupedByDay(t *testing.T) {
+	t.Parallel()
+
 	body := do(t, vendorSite(t).incidents, in{}).body
 
 	last := -1
@@ -200,6 +208,8 @@ func TestTheIncidentListIsGroupedByDay(t *testing.T) {
 }
 
 func TestTheIncidentListIsFiltered(t *testing.T) {
+	t.Parallel()
+
 	w := vendorSite(t)
 
 	for _, c := range []struct {
@@ -248,6 +258,8 @@ func TestTheIncidentListIsFiltered(t *testing.T) {
 // A value the list does not know changes nothing: neither the page nor the
 // number of copies the cache holds.
 func TestAnUnknownFilterIsIgnored(t *testing.T) {
+	t.Parallel()
+
 	w := vendorSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -268,6 +280,8 @@ func TestAnUnknownFilterIsIgnored(t *testing.T) {
 // Two services' incidents that are one row count once for the later pages
 // of the list, in the sitemap as on the page.
 func TestTheSitemapCountsASharedIncidentOnce(t *testing.T) {
+	t.Parallel()
+
 	w := vendorSite(t)
 	cat, now := w.Config.Get().Catalog, w.Now()
 
@@ -309,6 +323,8 @@ func TestTheSitemapCountsASharedIncidentOnce(t *testing.T) {
 // The other services are looked up for the rows a page shows, on every page
 // of the list, and the services' status pages once for a catalog.
 func TestTheRowsOfEachPageNameTheOtherServices(t *testing.T) {
+	t.Parallel()
+
 	w := vendorSite(t)
 	cat, now := w.Config.Get().Catalog, w.Now()
 	svc := cat.Service("anthropic")

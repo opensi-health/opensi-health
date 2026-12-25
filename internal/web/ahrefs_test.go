@@ -16,6 +16,8 @@ const (
 // that is not a key, nothing of it is in a page or in the policy: a copy of
 // this program does not report to somebody's account by default.
 func TestAhrefsScriptPolicyAndPrivacyFollowTheSetting(t *testing.T) {
+	t.Parallel()
+
 	tag := `<script src="` + wantAhrefsOrigin + `/analytics.js" data-key="` + ahrefsTestID + `" async></script>`
 
 	tests := []struct {
@@ -88,6 +90,8 @@ func TestAhrefsScriptPolicyAndPrivacyFollowTheSetting(t *testing.T) {
 // The origin is added to the policy PostHog already has, in each of its
 // three shapes, and never takes the PostHog origins out.
 func TestAhrefsOriginJoinsEachPostHogPolicy(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	w.AhrefsKey = ahrefsTestID
 

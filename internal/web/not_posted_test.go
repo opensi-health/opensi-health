@@ -11,6 +11,8 @@ import (
 // A list says once that start and length are as posted on the official page.
 // Every row for which that is not so says what they are.
 func TestARowSaysWhereItsTimesAreNotAsPosted(t *testing.T) {
+	t.Parallel()
+
 	ours := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
 	theirs, end := ours.Add(-10*time.Minute), ours.Add(30*time.Minute)
 

@@ -11,6 +11,8 @@ import (
 // visit, whatever is switched on for the rest of the app. The sidebar has
 // one place for them, and "Your own calls" is a part of it.
 func TestMyServicesPagesRunNoAnalytics(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w = withPostHog(t, w, "https://eu.i.posthog.com", "https://eu-assets.i.posthog.com")
 	w.AhrefsKey, w.GoogleTagID = ahrefsTestID, "G-ABCDEF1234"
@@ -42,6 +44,8 @@ func TestMyServicesPagesRunNoAnalytics(t *testing.T) {
 // Off, no page of the site says a word of it; on, the privacy page, the API
 // page, the guides and the operators' page do.
 func TestPagesFollowTheSwitchOfMyServices(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.Viewer = func(*gofr.Context) Viewer { return Viewer{SignedIn: true, Admin: true, CSRF: "t"} }
 

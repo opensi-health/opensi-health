@@ -44,6 +44,8 @@ func prose(body string) []string {
 }
 
 func TestEveryPageReadsCleanly(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	all := pages(t, w, "")
 

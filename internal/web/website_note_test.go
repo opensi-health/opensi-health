@@ -75,6 +75,8 @@ var uptimeFigure = regexp.MustCompile(`(?i)(uptime|website answered|checks passe
 // The tag W and its legend are gone: a page names two sources of a status,
 // our measurement and the official status page.
 func TestNoPageNamesAWebsiteCheckAsASource(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 	page, alone := websiteOnly(t, w)
@@ -126,6 +128,8 @@ func TestNoPageNamesAWebsiteCheckAsASource(t *testing.T) {
 // apart from the tiles, and its own pages say what is missing and take an
 // address.
 func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 	_, alone := websiteOnly(t, w)
@@ -449,6 +453,8 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 // An incident recorded while a website check was a source is not shown as
 // the history of a provider that is coming soon: it has no outage page.
 func TestAProviderThatIsComingSoonHasNoOutagePage(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 	_, alone := websiteOnly(t, w)
@@ -482,6 +488,8 @@ func TestAProviderThatIsComingSoonHasNoOutagePage(t *testing.T) {
 // service we only load the website of, not on a list that names it, and not
 // in the widget other sites frame.
 func TestAWebsiteCheckReachesNoUptimeFigure(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 	page, alone := websiteOnly(t, w)
@@ -547,6 +555,8 @@ func TestAWebsiteCheckReachesNoUptimeFigure(t *testing.T) {
 // A provider with an official status page stands on that page. Its website
 // check is a note on its own pages and the source of nothing.
 func TestAProviderWithAnOfficialPageStandsOnIt(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 	page, _ := websiteOnly(t, w)
@@ -659,6 +669,8 @@ func TestAProviderWithAnOfficialPageStandsOnIt(t *testing.T) {
 // does not change what a page says of the provider. The failed check is a
 // note on the status page.
 func TestAFailedWebsiteCheckIsANoteBesideTheOfficialPage(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	page, _ := websiteOnly(t, w)
 

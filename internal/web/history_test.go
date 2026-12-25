@@ -53,6 +53,8 @@ func officialOnly(v *engine.Service) bool {
 // day is as bad as the worst incident that touched it, and a day without one
 // is operational. The tooltip says what the bar stands on.
 func TestStatusDaysAreTheWorstIncidentOfEachDay(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 7, 9, 30, 0, 0, time.UTC)
 	day := func(d int) time.Time { return time.Date(2026, 10, d, 0, 0, 0, 0, time.UTC) }
 
@@ -123,6 +125,8 @@ func TestStatusDaysAreTheWorstIncidentOfEachDay(t *testing.T) {
 // same place, with the same legend. Its heading says what the bars are: a
 // status for each day, whether the days are ours or the provider's page's.
 func TestEveryStatusPageHasTheHistoryCard(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSiteFrom(t, fixture{unmeasured: []string{"openai"}})
 	s := w.Engine.Snapshot().Public()
 
@@ -181,6 +185,8 @@ func TestEveryStatusPageHasTheHistoryCard(t *testing.T) {
 // day since we started watching, coloured by its incidents. The card states
 // no uptime, and nothing is written into the engine's own days.
 func TestAnOfficialOnlyProviderShowsItsStatusByDay(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSiteFrom(t, fixture{unmeasured: []string{"openai"}})
 	s := w.Engine.Snapshot().Public()
 
@@ -255,6 +261,8 @@ func TestAnOfficialOnlyProviderShowsItsStatusByDay(t *testing.T) {
 // its official page gets a page of its own once it was watched for long
 // enough, as a measured one does, and a span that is the time we watched.
 func TestOutagesPageOfAnOfficialOnlyProvider(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSiteFrom(t, fixture{unmeasured: []string{"openai"}})
 	s := w.Engine.Snapshot().Public()
 

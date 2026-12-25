@@ -13,6 +13,8 @@ import (
 // may be in trouble, so the sentence names the part and never speaks of the
 // whole page.
 func TestAPartOfAnotherOwnersPageIsNotTheWholePage(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 24, 11, 0, 0, 0, time.UTC)
 	v := &engine.Service{
 		Def: &catalog.Service{Name: "Replicate", Official: &catalog.OfficialSpec{

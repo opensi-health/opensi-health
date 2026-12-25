@@ -420,6 +420,8 @@ func deadKeyPages(t *testing.T, budget float64) {
 }
 
 func TestAdminNamesTheRefusedKeyAndNeverShowsIt(t *testing.T) {
+	t.Parallel()
+
 	w, _ := deadKeySite(t, 100)
 	w.Viewer = func(*gofr.Context) Viewer {
 		return Viewer{SignedIn: true, Admin: true, Email: "ops@example.com", CSRF: "tok"}

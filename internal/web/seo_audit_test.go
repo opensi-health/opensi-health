@@ -11,6 +11,8 @@ import (
 // heading and a description a search result can show whole (at most 160
 // characters), and is linked from at least one other listed page.
 func TestEverySitemapPagePassesTheAudit(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	// The list and the pages are read on one instance: nothing is connected.
 	w.Caps = capsNone
@@ -82,6 +84,8 @@ func TestEverySitemapPagePassesTheAudit(t *testing.T) {
 }
 
 func TestClipDescKeepsWholeSentencesOrWords(t *testing.T) {
+	t.Parallel()
+
 	short := "OpenAI is operational. Uptime 99.98% over the last 24 hours."
 	if got := clipDesc(short); got != short {
 		t.Errorf("a short description changed: %q", got)

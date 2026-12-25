@@ -49,6 +49,8 @@ const reportIcon = `data-icon="report"`
 // works without a script, with a name of its own and an answer that takes the
 // form's place only.
 func TestEachCardHasOneReportControl(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	page := do(t, w.fastest, in{}).body
@@ -109,6 +111,8 @@ func TestEachCardHasOneReportControl(t *testing.T) {
 // With reports switched off no page asks for one: the address behind the button
 // answers 404 then. With them on the incident list leads to the form.
 func TestNoPageAsksForReportsWhenTheyAreSwitchedOff(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	mustHave(t, "/incidents, reports on", do(t, w.incidents, in{}).body, "Report a problem →</a>")
@@ -130,6 +134,8 @@ func TestNoPageAsksForReportsWhenTheyAreSwitchedOff(t *testing.T) {
 // A card shows how many reported in the last hour, and nothing where nobody
 // did.
 func TestACardShowsAReportCountOnlyWhereThereAreReports(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 
 	slugs, _ := cardsAsked(t, w)
@@ -234,6 +240,8 @@ func nestedControls(body string) []string {
 }
 
 func TestHomeHasNoControlNestedInsideALink(t *testing.T) {
+	t.Parallel()
+
 	if got := nestedControls(`<a href="/x"><span>x</span><form><button type="submit">y</button></form></a>`); len(got) != 2 {
 		t.Fatalf("the check itself misses a form and a button inside a link: %v", got)
 	}

@@ -11,6 +11,8 @@ import (
 )
 
 func TestI120EveryMarkedDayLinksToTheCompanysNotice(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	body := with(t, w, capsNone, w.problemDays, nil)
 

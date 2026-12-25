@@ -28,6 +28,8 @@ func worstRow(t *testing.T, v *engine.Service, incs []*incident.Incident, month 
 // most failed checks of ours. A day with the lowest rate and no failure is
 // no worst day, and a quiet month has none.
 func TestI37TheWorstDayIsTheDayWithTheMostTrouble(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
 	at := func(d, h, m int) time.Time { return time.Date(2026, 12, d, h, m, 0, 0, time.UTC) }
 	day := func(d int) time.Time { return at(d, 0, 0) }
@@ -132,6 +134,8 @@ func TestI37TheWorstDayIsTheDayWithTheMostTrouble(t *testing.T) {
 // table says how the day is chosen. A report stored before the rule keeps its
 // day and is explained by the rule it was made with.
 func TestI37TheReportSaysWhyADayIsTheWorst(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	w.Reports.Put(&Report{

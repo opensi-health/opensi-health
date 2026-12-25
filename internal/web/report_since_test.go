@@ -27,6 +27,8 @@ func reportRowOf(t *testing.T, rep *Report, slug string) *ReportRow {
 // that was, counts no time for an incident that was already open then, and
 // notes a long-running regional event without counting it.
 func TestI49AReportRowSpeaksFromTheFirstReading(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{unmeasured: []string{"openai"}})
 	s := w.Engine.Snapshot().Public()
 
@@ -111,6 +113,8 @@ func TestI49AReportRowSpeaksFromTheFirstReading(t *testing.T) {
 
 // The month page of a service says what the report's row says.
 func TestI49TheMonthPageSaysTheSame(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	w.Reports.Put(&Report{
@@ -134,6 +138,8 @@ var foldSummary = regexp.MustCompile(`(?s)<details id="quiet-providers"[^>]*>\s*
 // On a phone the rows with incidents are shown in full and the rest are
 // folded, each said once; a wider screen keeps the one table.
 func TestI49OnAPhoneTheQuietRowsAreFolded(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 	month := now.Format("2006-01")

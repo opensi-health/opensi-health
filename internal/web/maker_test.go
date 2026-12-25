@@ -9,6 +9,8 @@ import (
 // both. Readers of a launch post look for this. Without the settings the
 // site says, as before, that it publishes no contact address.
 func TestTheSiteNamesItsMakerAndAContactAddress(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	const name, email = "Ada Example", "ada@example.org"

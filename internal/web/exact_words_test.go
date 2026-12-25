@@ -13,6 +13,8 @@ import (
 // title promises an uptime figure only where there is one, and no description
 // is cut in the middle of a phrase.
 func TestTitlesAndDescriptionsPromiseWhatThePagesHold(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{shipped: true})
 	s := w.Engine.Snapshot().Public()
 	paths, read := w.pagePaths(s), 0
@@ -59,6 +61,8 @@ func TestTitlesAndDescriptionsPromiseWhatThePagesHold(t *testing.T) {
 // A family with no page is not offered to a search engine, and says what it
 // waits for.
 func TestAnEmptyHubIsNotIndexed(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{shipped: true})
 	s, empty := w.Engine.Snapshot().Public(), 0
 
@@ -86,6 +90,8 @@ func TestAnEmptyHubIsNotIndexed(t *testing.T) {
 
 // The time of a check of ours is never the time the status page was read.
 func TestTheLastCheckIsOurOwn(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 	pages, both := 0, 0
 

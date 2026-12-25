@@ -40,6 +40,8 @@ func reportRows(t *testing.T, body string) (order []string, rows map[string]stri
 // on the same snapshot. A provider with a quiet month is a row like any
 // other, so the report never shows fewer providers than the board says.
 func TestThisMonthsReportListsEveryProviderTheBoardCounts(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{unmeasured: []string{"openai"}})
 	s := w.Engine.Snapshot().Public()
 
@@ -137,6 +139,8 @@ func TestThisMonthsReportListsEveryProviderTheBoardCounts(t *testing.T) {
 // The rows are read from the top: what had trouble, then what we measure,
 // then the rest as the catalog lists it.
 func TestReportOrderIsTroubleThenMeasuredThenTheCatalog(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{unmeasured: []string{"openai"}})
 	s := w.Engine.Snapshot().Public()
 
@@ -190,6 +194,8 @@ func TestReportOrderIsTroubleThenMeasuredThenTheCatalog(t *testing.T) {
 // A row without an uptime figure of ours never gets an uptime-by-month page
 // or a link to one. A provider with enough days of our own data keeps both.
 func TestAQuietRowHasNoUptimeMonthPage(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSiteFrom(t, fixture{unmeasured: []string{"openai"}})
 	s := w.Engine.Snapshot().Public()
 
@@ -263,6 +269,8 @@ func TestAQuietRowHasNoUptimeMonthPage(t *testing.T) {
 // not redrawn from today's board. One provider and one incident are said in
 // the singular.
 func TestAStoredReportIsKeptAsStored(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -289,6 +297,8 @@ func TestAStoredReportIsKeptAsStored(t *testing.T) {
 
 // A provider with no status is not on the board, and so not on the report.
 func TestReportLeavesOutWhatHasNoStatus(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"openai"}})
 	s := w.Engine.Snapshot()
 

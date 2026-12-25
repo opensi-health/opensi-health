@@ -17,6 +17,8 @@ import (
 // provider down the line of now says how many, and links to them: it never
 // says that there is no problem and leaves an open incident out.
 func TestNoOpenIncidentIsLeftOutOfTheCount(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 
@@ -84,6 +86,8 @@ func TestNoOpenIncidentIsLeftOutOfTheCount(t *testing.T) {
 // Where every model is called through a gateway there is no ranking: the
 // cards of what we measure still have their page, and the footer its link.
 func TestTheCardsHaveAPageWithoutARanking(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{real: true})
 	for _, s := range []*engine.Snapshot{w.Engine.Snapshot(), w.Engine.Snapshot().Public()} {
 		s.Fastest = nil
@@ -103,6 +107,8 @@ func TestTheCardsHaveAPageWithoutARanking(t *testing.T) {
 
 // What runs now is not said under "Planned".
 func TestTheMethodologySaysTheCadenceBeforeThePlan(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	body := do(t, w.static_("methodology"), in{}).body
 

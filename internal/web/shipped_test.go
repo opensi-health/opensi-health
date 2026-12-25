@@ -14,6 +14,8 @@ import (
 // Anthropic models. Every page that states model calls names that one model
 // and that interval, read from the catalog, and nothing more.
 func TestI32AsShippedThePagesNameTheOneModelCalledAndItsInterval(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSiteFrom(t, fixture{shipped: true})
 	b := w.Config.Get()
 	s := w.Engine.Snapshot().Public()

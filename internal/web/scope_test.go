@@ -34,6 +34,8 @@ func sitemapPaths(t *testing.T, w *Web) []string {
 }
 
 func TestNoPageClaimsAProductItsSourceExcludes(t *testing.T) {
+	t.Parallel()
+
 	for name, f := range map[string]fixture{
 		"official page only": {unmeasured: []string{"gemini-api", "xai"}},
 		"with our own calls": {},
@@ -109,6 +111,8 @@ func TestNoPageClaimsAProductItsSourceExcludes(t *testing.T) {
 // The API's "is it down" page does not answer from the app's status page. It
 // says the API's status cannot be seen, and links the app's page.
 func TestTheAPIPageDoesNotAnswerFromTheAppsPage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{unmeasured: []string{"gemini-api", "xai"}})
 
 	for path, tc := range map[string]struct{ heading, answer, other string }{
@@ -158,6 +162,8 @@ func TestTheAPIPageDoesNotAnswerFromTheAppsPage(t *testing.T) {
 // With a key set our own checks reach the Gemini API, and then, and only
 // then, its page answers, from those checks.
 func TestTheAPIPageAnswersFromOurOwnChecks(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{real: true})
 	text := squeeze(fetch(t, w, "/is-gemini-api-down").body)
 

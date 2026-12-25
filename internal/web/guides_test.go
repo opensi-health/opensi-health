@@ -65,6 +65,8 @@ func mainOf(t *testing.T, body string) string {
 func steps(body string) int { return strings.Count(body, `data-step`) }
 
 func TestI60EveryUseCaseAndGuideAnswersWithItsOwnTitle(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	titles, descs, h1s := map[string]string{}, map[string]string{}, map[string]string{}
@@ -134,6 +136,8 @@ func TestI60EveryUseCaseAndGuideAnswersWithItsOwnTitle(t *testing.T) {
 }
 
 func TestI60AnUnknownGuideIsTheSites404(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for _, path := range []string{"/use-cases/nope", "/guides/nope"} {
@@ -147,6 +151,8 @@ func TestI60AnUnknownGuideIsTheSites404(t *testing.T) {
 }
 
 func TestI60GuidesAreInTheSitemapLLMsAndFooter(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	listed := map[string]bool{}
@@ -183,6 +189,8 @@ func TestI60GuidesAreInTheSitemapLLMsAndFooter(t *testing.T) {
 // Every internal link of every one of these pages leads somewhere, and so
 // does the path of every command.
 func TestI60EveryLinkAndCommandPathOfAGuideResolves(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	// Addresses that other packages serve. Their tests own them: the
@@ -274,6 +282,8 @@ func TestI60EveryLinkAndCommandPathOfAGuideResolves(t *testing.T) {
 // What is not live is said to be coming soon, with its waitlist, and no step
 // that needs it is left.
 func TestI60AFeatureThatIsOffIsComingSoonAndHasNoSteps(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	const alerts, api, checks = `href="/waitlist?feature=alerts"`, `href="/waitlist?feature=api"`, `href="/waitlist?feature=private_probes"`
@@ -316,6 +326,8 @@ func TestI60AFeatureThatIsOffIsComingSoonAndHasNoSteps(t *testing.T) {
 // A guide none of whose steps can be done yet is in no list, the sitemap or
 // llms.txt. Its address answers, says what it will do and is not indexed.
 func TestI60AGuideWithNoStepIsInNoList(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for _, tc := range []struct {
@@ -361,6 +373,8 @@ func TestI60AGuideWithNoStepIsInNoList(t *testing.T) {
 
 // An event that only Pro sends is named only where Pro can be bought.
 func TestTheWebhookGuideNamesTheEventsSentHere(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	caps := capsMail
@@ -373,6 +387,8 @@ func TestTheWebhookGuideNamesTheEventsSentHere(t *testing.T) {
 
 // The list of alternatives is linked only while it has a page.
 func TestTheAgentsPageLinksAlternativesOnlyWhenThereAreSome(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	some := len(w.alternativePaths(w.Engine.Snapshot().Public())) > 0
@@ -384,6 +400,8 @@ func TestTheAgentsPageLinksAlternativesOnlyWhenThereAreSome(t *testing.T) {
 // Without ENCRYPTION_KEY no webhook address can be stored, so only email is
 // described.
 func TestI60ChannelsThatCannotBeStoredAreNotDescribed(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	caps := account.Deps{ResendAPIKey: "re_1", SessionSecret: "s"}.Capabilities()
@@ -395,6 +413,8 @@ func TestI60ChannelsThatCannotBeStoredAreNotDescribed(t *testing.T) {
 
 // The numbers are the plan's own.
 func TestI60TheLimitsAreThePlansOwn(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	free, pro := account.LimitsFor(account.Free), account.LimitsFor(account.Pro)
@@ -416,6 +436,8 @@ func TestI60TheLimitsAreThePlansOwn(t *testing.T) {
 // The example body of the webhook guide has the fields a webhook really
 // carries, and its signature example accepts what the code signs.
 func TestI60TheWebhookExampleIsWhatTheCodeSends(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	body := mainOf(t, howtoPage(t, w, testCaps, "/guides/channels"))
@@ -521,6 +543,8 @@ print(verify(secret, ts, sig, sys.stdin.buffer.read()))
 
 // Both index pages say what is covered, in the site's term.
 func TestI60TheIndexPagesSayWhatIsCovered(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for _, path := range howtoPaths()[:2] {
@@ -530,6 +554,8 @@ func TestI60TheIndexPagesSayWhatIsCovered(t *testing.T) {
 
 // The use cases never say that one vendor's trouble made another's.
 func TestI60NoPageSaysWhatCausedAnOutage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	body := visible(mainOf(t, howtoPage(t, w, testCaps, "/use-cases/model-teams")))

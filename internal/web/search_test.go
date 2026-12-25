@@ -9,6 +9,8 @@ import (
 // name or an alias. Anything else lists what matches, and the words "down"
 // and "status" are not part of a name.
 func TestTheDirectorySearchRedirectsOnlyOnAWholeName(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for q, want := range map[string]string{

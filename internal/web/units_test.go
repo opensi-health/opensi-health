@@ -22,6 +22,8 @@ import (
 )
 
 func TestMS(t *testing.T) {
+	t.Parallel()
+
 	for d, want := range map[time.Duration]string{
 		0: "—", -time.Second: "—", time.Millisecond: "1 ms", 410 * time.Millisecond: "410 ms",
 		9999 * time.Millisecond: "9999 ms", 10 * time.Second: "10 s", 12500 * time.Millisecond: "12 s", 500 * time.Microsecond: "0 ms",
@@ -33,6 +35,8 @@ func TestMS(t *testing.T) {
 }
 
 func TestAgo(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 4, 15, 0, 0, 0, time.UTC)
 
 	if got := Ago(time.Time{}, now); got != "never" {
@@ -53,6 +57,8 @@ func TestAgo(t *testing.T) {
 }
 
 func TestEvery(t *testing.T) {
+	t.Parallel()
+
 	for d, want := range map[time.Duration]string{
 		30 * time.Second: "every 30 s", time.Minute: "every 60 s", 119 * time.Second: "every 119 s",
 		2 * time.Minute: "every 2 min", 15 * time.Minute: "every 15 min",
@@ -64,6 +70,8 @@ func TestEvery(t *testing.T) {
 }
 
 func TestNiceCeil(t *testing.T) {
+	t.Parallel()
+
 	for v, want := range map[float64]float64{
 		0: 100, -5: 100, 1: 1, 1.5: 2, 3: 4, 4.5: 5, 7: 8, 9: 10, 10: 10, 410: 500, 801: 1000, 1000: 1000, 12000: 20000, 0.3: 0.4,
 	} {
@@ -78,6 +86,8 @@ func TestNiceCeil(t *testing.T) {
 }
 
 func TestPlural(t *testing.T) {
+	t.Parallel()
+
 	if plural(1, "report", "reports") != "report" || plural(0, "report", "reports") != "reports" || plural(2, "report", "reports") != "reports" {
 		t.Error("plural")
 	}
@@ -86,6 +96,8 @@ func TestPlural(t *testing.T) {
 // Structured data sits inside a script element: nothing in it may be able to
 // close that element.
 func TestJSONLDCannotCloseItsScriptElement(t *testing.T) {
+	t.Parallel()
+
 	got := string(JSONLD(map[string]any{"name": `</script><script>alert(1)</script>`, "amp": "a&b"}))
 
 	if !strings.HasPrefix(got, `<script type="application/ld+json">`) || !strings.HasSuffix(got, `</script>`) {
@@ -114,6 +126,8 @@ func TestJSONLDCannotCloseItsScriptElement(t *testing.T) {
 }
 
 func TestIncidentLines(t *testing.T) {
+	t.Parallel()
+
 	start := time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC)
 	now := start.Add(3 * time.Hour)
 
@@ -165,6 +179,8 @@ func TestIncidentLines(t *testing.T) {
 }
 
 func TestSourceNote(t *testing.T) {
+	t.Parallel()
+
 	for want, v := range map[string]engine.Service{
 		"Measured by our own calls":     {Source: engine.SourceMeasured},
 		"Measured through OpenRouter":   {Source: engine.SourceMeasured, MeasuredVia: "OpenRouter"},
@@ -179,6 +195,8 @@ func TestSourceNote(t *testing.T) {
 }
 
 func TestReportLabel(t *testing.T) {
+	t.Parallel()
+
 	for month, want := range map[string]string{"2026-09": "September 2026", "2026-12": "December 2026", "soon": "soon", "": ""} {
 		if got := (&Report{Month: month}).Label(); got != want {
 			t.Errorf("Label(%q) = %q, want %q", month, got, want)
@@ -187,6 +205,8 @@ func TestReportLabel(t *testing.T) {
 }
 
 func TestBuildReportFromTheSnapshot(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -278,6 +298,8 @@ func TestBuildReportFromTheSnapshot(t *testing.T) {
 }
 
 func TestReportsAreArchivedOnceAndReadBackAtBoot(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 	ctx := context.Background()
@@ -381,6 +403,8 @@ func TestReportsAreArchivedOnceAndReadBackAtBoot(t *testing.T) {
 }
 
 func TestMonthsAreNewestFirst(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -397,6 +421,8 @@ func TestMonthsAreNewestFirst(t *testing.T) {
 // The admin page with everything behind it: a scheduler that has dispatched,
 // a writer, a database with spend rows, and a burst.
 func TestAdminShowsTheRunningInstance(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 
 	db, mock, err := sqlmock.New()
@@ -500,6 +526,8 @@ func itoa(n int) string {
 // A signed-out visitor sent to sign in from an admin page is brought back
 // to that page.
 func TestAdminSignInComesBack(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.Viewer = func(*gofr.Context) Viewer { return Viewer{} }
 

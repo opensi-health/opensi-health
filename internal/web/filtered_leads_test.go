@@ -9,6 +9,8 @@ import (
 // A narrowed incident list says what we noticed first of its own services
 // only, and not of the rest.
 func TestFilteredIncidentsKeepTheirOwnLeads(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	incs := w.Engine.Snapshot().Incidents

@@ -15,6 +15,8 @@ import (
 // wherever it is named: no model was called, so no text speaks of requests,
 // of calls or of a success rate, and the answer opens with what fails now.
 func TestAnAPIServerThatFailsOurChecksIsSaidAsThat(t *testing.T) {
+	t.Parallel()
+
 	w, now := keyedSite(t, 0, map[string]string{"OPENROUTER_API_KEY": deadKeySecret}, 12)
 
 	var m *catalog.Monitor
@@ -73,6 +75,8 @@ func TestAnAPIServerThatFailsOurChecksIsSaidAsThat(t *testing.T) {
 
 // A month's figure is the mean of its days, and says so.
 func TestAMonthsFigureIsOfAnAverageDay(t *testing.T) {
+	t.Parallel()
+
 	if got := capital(onAverage(7, "the Acme API server")); got != "On an average day the Acme API server" {
 		t.Errorf("seven days: %q", got)
 	}

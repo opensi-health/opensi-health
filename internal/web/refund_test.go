@@ -9,6 +9,8 @@ import (
 )
 
 func TestParseSeller(t *testing.T) {
+	t.Parallel()
+
 	if seller, problem := ParseSeller("  Ada Example, an individual in India "); seller != "Ada Example, an individual in India" || problem != "" {
 		t.Errorf("a name: %q %q", seller, problem)
 	}
@@ -33,6 +35,8 @@ func selling(w *Web) func() {
 // terms, privacy, a refund and cancellation policy and a contact, linked from
 // every page. Where nothing is sold the site says nothing about purchases.
 func TestTheRefundPolicyIsLinkedWhereSomethingIsSold(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	page := func(path string) string {

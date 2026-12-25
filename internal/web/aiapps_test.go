@@ -12,6 +12,8 @@ import (
 // Every app has a page of its own that says the one step, how the sign-in
 // starts and what to say, and is linked from the list and the sitemap.
 func TestEveryAIAppHasItsPage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.PrivateChecks = func() float64 { return 0 }
 
@@ -57,6 +59,8 @@ func TestEveryAIAppHasItsPage(t *testing.T) {
 
 // Where nobody can have a project watched, the pages say nothing of it.
 func TestTheAIPagesWithoutProjects(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.PrivateChecks = nil
 
@@ -76,6 +80,8 @@ func TestTheAIPagesWithoutProjects(t *testing.T) {
 // the scripts that count visits: the parts of the page that show them are
 // marked as private for the only one that reads pages.
 func TestTheAIPageKeepsWhatIsTypedPrivate(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.PrivateChecks = func() float64 { return 0 }
 

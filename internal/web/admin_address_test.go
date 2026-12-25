@@ -18,6 +18,8 @@ import (
 // anything is set. The page loads nothing that could record it, and no other
 // admin page shows an address.
 func TestAnOperatorReadsOffTheirAddress(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 	w.PostHogKey, w.PostHogHost, w.PostHogAssets = "phc_test", "https://ph.example.test", "https://pa.example.test"
 	who := Viewer{SignedIn: true, Email: "a@example.com", Admin: true, CSRF: "tok"}
@@ -83,6 +85,8 @@ func TestAnOperatorReadsOffTheirAddress(t *testing.T) {
 // A page that is not there is the site's own page also for a caller that does
 // not say which path it was.
 func TestTheErrorPageNeedsNoPath(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 	w.Viewer = func(*gofr.Context) Viewer { return Viewer{SignedIn: true, Email: "a@example.com", CSRF: "tok"} }
 

@@ -16,6 +16,8 @@ import (
 // provider's page gives a day a colour and no figure: 2 days of calls after
 // 68 days of the provider's incidents are "2 days", not "70 days".
 func TestI33AFiguresSpanCountsOnlyTheDaysWithAFigure(t *testing.T) {
+	t.Parallel()
+
 	today := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
 	days := make([]engine.Day, engine.DaySlots)
 
