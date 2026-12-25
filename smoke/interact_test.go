@@ -45,7 +45,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	}
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label^="Footer"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Services|Incidents|Map|Fastest API|Reports|RSS|Weekly email|Use cases|Guides|API|Contribute|Source on GitHub|Built with GoFr|Pricing|Methodology|About|Privacy|Terms|"+
+		"Services|Incidents|Map|Fastest API|Reports|RSS|Weekly email|Use cases|Guides|API|Contribute|Source on GitHub|Built with GoFr|Pricing|Methodology|About|Report an issue|Privacy|Terms|"+
 			"Is ChatGPT down?|Is Claude down?|Is Gemini down?|Is GitHub Copilot down?|Is Cursor down?"; got != want {
 		failf(t, "footer: the menu is %q, want %q", got, want)
 	}
@@ -87,6 +87,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 		{"Use cases", "/use-cases", "Use cases"},
 		{"About", "/about", ""},
 		{"Contribute", "/contribute", "Help us measure more"},
+		{"Report an issue", "/report-an-issue", "Report an issue"},
 		{"Privacy", "/privacy", ""},
 		{"Terms", "/terms", ""},
 	}
@@ -110,18 +111,18 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 
 	p.clean("footer link RSS")
 
-	// Weekly email leads to its form on the home page; "Get alerts" to the
-	// alerts of an account, which start with signing in.
+	// Weekly email leads to its form, on a page of its own; "Get alerts" to
+	// the alerts of an account, which start with signing in.
 	where := "footer link Weekly email"
 	p.goTo("/about")
-	p.clickThrough(where, `nav[aria-label^="Footer"] a[href="/#weekly"]`)
+	p.see(where, p.clickThrough(where, `nav[aria-label^="Footer"] a[href="/weekly"]`), 200, "One email a week")
 
-	if loc := p.location(); loc != "/#weekly" {
-		failf(t, "%s: landed on %s, want /#weekly", where, loc)
+	if loc := p.location(); loc != "/weekly" {
+		failf(t, "%s: landed on %s, want /weekly", where, loc)
 	}
 
-	p.until(where+": the newsletter form is scrolled into view",
-		`(function(){ var r = document.querySelector('#weekly form[action="/newsletter"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`)
+	p.until(where+": the newsletter form is in view",
+		`(function(){ var r = document.querySelector('form[action="/newsletter"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`)
 	p.clean(where)
 
 	where = "header button Get alerts"
@@ -228,31 +229,31 @@ func TestHomeSearch(t *testing.T) {
 
 	p.goTo("/")
 
-	name := p.str(`document.querySelector("#provider-list option").value`)
+	name := p.text("#watched .wall-of b")
 	if name == "" {
-		fatalf(t, "/: the search box suggests no service (datalist #provider-list is empty)")
+		fatalf(t, "/: the page lists no service to search for")
 	}
 
 	p.fill("/ search", "#provider-search", name)
-	p.see("/ search for "+name, p.clickThrough("/ search: Check status", `form[role="search"] button[type="submit"]`), 200, name)
+	p.see("/ search for "+name, p.enter("/ search", "#provider-search"), 200, name)
 	p.shot("home search lands on the service")
 
 	if loc := p.location(); !strings.HasPrefix(loc, "/status/") {
 		failf(t, "/ search for %q: landed on %s, want that service's status page", name, loc)
 	}
 
-	// Lower case and partial: "Try Claude" is the placeholder's promise.
+	// Lower case, and an app's name for its provider's.
 	p.goTo("/")
 	p.fill("/ search", "#provider-search", "claude")
-	p.clickThrough("/ search: Check status", `form[role="search"] button[type="submit"]`)
+	p.enter("/ search", "#provider-search")
 
 	if loc := p.location(); !strings.HasPrefix(loc, "/status/") {
-		failf(t, "/ search for \"claude\" (the placeholder's own example): landed on %s with heading %q, want a status page", loc, p.h1())
+		failf(t, "/ search for \"claude\": landed on %s with heading %q, want a status page", loc, p.h1())
 	}
 
 	p.goTo("/")
 	p.fill("/ search", "#provider-search", "no such service zz")
-	p.see("/ search for an unknown name", p.clickThrough("/ search: Check status", `form[role="search"] button[type="submit"]`), 200, "Every Super Intelligence service")
+	p.see("/ search for an unknown name", p.enter("/ search", "#provider-search"), 200, "Every Super Intelligence service")
 
 	if loc := p.location(); !strings.HasPrefix(loc, "/tools?q=") {
 		failf(t, "/ search for an unknown name: landed on %s, want the directory", loc)
@@ -1214,7 +1215,7 @@ func TestSuggestAService(t *testing.T) {
 	p.clean("/tools suggest form, valid")
 }
 
-// TestNewsletter: subscribe on the home page, open the link of the mail and
+// TestNewsletter: subscribe on /weekly, open the link of the mail and
 // press its button, then the same to unsubscribe. Opening a link, by GET or by
 // HEAD, changes nothing.
 func TestNewsletter(t *testing.T) {
@@ -1223,25 +1224,24 @@ func TestNewsletter(t *testing.T) {
 	addr := email("digest")
 	submit := `form[action="/newsletter"] button[type="submit"]`
 
-	p.goTo("/")
-	p.click("/ weekly email: open its row", "#weekly-box summary")
+	p.see("/weekly", p.goTo("/weekly"), 200, "One email a week")
 
 	// Empty: stopped by the browser.
-	p.click("/ newsletter form, empty", submit)
+	p.click("/weekly form, empty", submit)
 
-	if !p.is(`document.querySelector("#alert-email").validity.valueMissing && document.querySelector("#alert-email").validationMessage`) || p.location() != "/" {
-		failf(t, "/ newsletter form, empty: the field shows no validation message, or the form was sent (at %s)", p.location())
+	if !p.is(`document.querySelector("#weekly-email").validity.valueMissing && document.querySelector("#weekly-email").validationMessage`) || p.location() != "/weekly" {
+		failf(t, "/weekly form, empty: the field shows no validation message, or the form was sent (at %s)", p.location())
 	}
 
-	p.fill("/ newsletter form", "#alert-email", addr)
+	p.fill("/weekly form", "#weekly-email", addr)
 
-	st := p.clickThrough("/ newsletter form: Subscribe", submit)
+	st := p.clickThrough("/weekly form: Subscribe", submit)
 	if st != 200 || p.h1() != "Check your inbox" || !strings.Contains(p.body(), "confirmation link") {
-		fatalf(t, "/ newsletter form: HTTP %d, heading %q, alert %q; want \"Check your inbox\" and a word about the confirmation link", st, p.h1(), p.text(`[role="alert"]`))
+		fatalf(t, "/weekly form: HTTP %d, heading %q, alert %q; want \"Check your inbox\" and a word about the confirmation link", st, p.h1(), p.text(`[role="alert"]`))
 	}
 
 	p.shot("newsletter, check your inbox")
-	p.clean("/ newsletter form")
+	p.clean("/weekly form")
 
 	confirm := mail(t, addr, "/newsletter/confirm?token=")
 
@@ -1303,15 +1303,15 @@ func TestNewsletter(t *testing.T) {
 	// An address already subscribed is answered the same way and is not mailed again.
 	sent := mailCount(addr)
 
-	p.click("/ weekly email: open its row", "#weekly-box summary")
-	p.fill("/ newsletter form", "#alert-email", addr)
+	p.goTo("/weekly")
+	p.fill("/weekly form", "#weekly-email", addr)
 
-	if st := p.clickThrough("/ newsletter form, same address again", submit); st != 200 || p.h1() != "Check your inbox" {
-		failf(t, "/ newsletter form, same address again: HTTP %d, heading %q, want the same \"Check your inbox\"", st, p.h1())
+	if st := p.clickThrough("/weekly form, same address again", submit); st != 200 || p.h1() != "Check your inbox" {
+		failf(t, "/weekly form, same address again: HTTP %d, heading %q, want the same \"Check your inbox\"", st, p.h1())
 	}
 
 	if now := mailCount(addr); now != sent {
-		failf(t, "/ newsletter form, same address again: %d more mail was sent to a confirmed subscriber", now-sent)
+		failf(t, "/weekly form, same address again: %d more mail was sent to a confirmed subscriber", now-sent)
 	}
 
 	// The digest carries the unsubscribe link; it is the same token on the
@@ -1355,17 +1355,6 @@ func TestNewsletter(t *testing.T) {
 	}
 
 	p.clean("/newsletter refusal", "HTTP 400")
-
-	// The home page has an inline "check your inbox" state for after the
-	// form; it shows for ?subscribed=1.
-	p.goTo("/?subscribed=1")
-
-	if got := p.text(`#weekly [role="status"]`); !strings.Contains(got, "Check your inbox to confirm") || p.has(`form[action="/newsletter"]`) {
-		failf(t, "/?subscribed=1: the alerts card shows %q, want the inline confirmation in place of the form", got)
-	}
-
-	p.shot("home, inline subscribed state")
-	p.clean("/?subscribed=1")
 }
 
 // TestDisclosures: the FAQ rows open and close.

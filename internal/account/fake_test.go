@@ -33,6 +33,9 @@ type fakeRepo struct {
 	// launch holds the waitlist and the weekly email's send record
 	// (launch_fake_test.go).
 	launch fakeLaunch
+	// app is the apps people connected (apps_fake_test.go).
+	app         fakeApps
+	serviceUses map[uint64][]uint32
 
 	// failPlan makes SetTeamPlan fail, to test that a failed webhook is
 	// released for retry.
@@ -424,6 +427,12 @@ func (f *fakeRepo) ConsumeMagicLink(_ context.Context, hash string, now time.Tim
 	}
 
 	l.used = true
+
+	for _, other := range f.links {
+		if other.email == l.email && other.expires.Equal(l.expires) {
+			other.used = true
+		}
+	}
 
 	return l.email, true, nil
 }

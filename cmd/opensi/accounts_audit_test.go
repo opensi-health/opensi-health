@@ -82,3 +82,16 @@ func TestAuditRetentionCron(t *testing.T) {
 	// Off: nothing.
 	(&accounts{}).pruneAudit(ctx)
 }
+
+// The audit log says what an operator did to the reports, and to how many.
+func TestWhatHappenedToReportsIsLogged(t *testing.T) {
+	for what, want := range map[string]string{"closed": "admin.issues_close", "opened": "admin.issues_open", "removed": "admin.issues_remove"} {
+		if e := issuesEntry(2, what); e.Action != want || e.Detail.Name != "2 reports" || e.TargetID != "" {
+			t.Errorf("%s: %+v", what, e)
+		}
+	}
+
+	if e := issuesEntry(1, "removed"); e.Detail.Name != "1 report" {
+		t.Errorf("one: %+v", e)
+	}
+}

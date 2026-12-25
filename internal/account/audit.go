@@ -34,6 +34,13 @@ const (
 	ActKeyCreate     = "apikey.create"
 	ActKeyRevoke     = "apikey.revoke"
 	ActProbeAdd      = "probe.add"
+	ActServiceAdd    = "service.add"
+	ActServiceEdit   = "service.edit"
+	ActServicePause  = "service.pause"
+	ActServiceResume = "service.resume"
+	ActServiceDelete = "service.delete"
+	ActAppConnect    = "app.connect"
+	ActAppDisconnect = "app.disconnect"
 	ActProbeDelete   = "probe.delete"
 	ActAlertAdd      = "alert.add"
 	ActAlertDelete   = "alert.delete"
@@ -47,6 +54,9 @@ const (
 	ActSeatLost      = "seat.lost"
 	ActConfigReload  = "admin.config_reload"
 	ActCauseHidden   = "admin.cause_hide"
+	ActIssuesClosed  = "admin.issues_close"
+	ActIssuesOpened  = "admin.issues_open"
+	ActIssuesRemoved = "admin.issues_remove"
 	ActCSRFRefused   = "csrf.refused"
 	ActOwnerProved   = "owner.prove"
 	ActOwnerAsked    = "owner.correct"
@@ -90,6 +100,7 @@ const (
 
 	targetOwned      = "listed_service"
 	targetCorrection = "correction"
+	targetApp        = "app"
 )
 
 // Limits.
@@ -813,6 +824,15 @@ var wordings = map[string]wording{
 	ActKeyRevoke:     {"Revoked the API key %s", "Revoked an API key", "Tried to revoke an API key"},
 	ActProbeAdd:      {"Added the private probe %s", "Added a private probe", "Tried to add a private probe"},
 	ActProbeDelete:   {"Removed the private probe %s", "Removed a private probe", "Tried to remove a private probe"},
+	// A service of the team's own is never named here: the operators read
+	// this log too.
+	ActServiceAdd:    {"", "Added a service to My services", "Tried to add a service to My services"},
+	ActServiceEdit:   {"", "Changed a service of My services", "Tried to change a service of My services"},
+	ActServicePause:  {"", "Paused a service of My services", "Tried to pause a service of My services"},
+	ActServiceResume: {"", "Resumed a service of My services", "Tried to resume a service of My services"},
+	ActServiceDelete: {"", "Removed a service from My services", "Tried to remove a service from My services"},
+	ActAppConnect:    {"Connected %s", "Connected an app", "Tried to connect an app"},
+	ActAppDisconnect: {"", "Disconnected an app", "Tried to disconnect an app"},
 	ActAlertAdd:      {"Added the alert %s", "Added an alert", "Tried to add an alert"},
 	ActAlertDelete:   {"Removed the alert %s", "Removed an alert", "Tried to remove an alert"},
 	ActAlertSeverity: {"", "Changed “Alert from” of an alert", "Tried to change “Alert from”"},
@@ -825,6 +845,9 @@ var wordings = map[string]wording{
 	ActSeatLost:      {"", "The plan no longer includes a member's seat", ""},
 	ActConfigReload:  {"", "The configuration was reloaded", "A configuration reload was tried"},
 	ActCauseHidden:   {"", "A named cause was hidden from every page", "Hiding a named cause was tried"},
+	ActIssuesClosed:  {"", "Closed reports from visitors", "Tried to close reports from visitors"},
+	ActIssuesOpened:  {"", "Opened reports from visitors again", "Tried to open reports from visitors again"},
+	ActIssuesRemoved: {"", "Removed reports from visitors for good", "Tried to remove reports from visitors"},
 	ActCSRFRefused:   {"", "", "Sent a form that was not accepted"},
 	ActOwnerProved:   {"Confirmed the page about %s", "Confirmed the page about a service", "Tried to confirm the page about a service"},
 	ActOwnerAsked:    {"Sent a correction for %s", "Sent a correction", "Tried to send a correction"},
@@ -895,6 +918,18 @@ func describe(r store.AuditRow) string {
 	case ActRemoveMember:
 		if d.Name != "" {
 			return "Removed " + d.Name + " from the team."
+		}
+	case ActIssuesClosed:
+		if d.Name != "" {
+			return "Closed " + d.Name + " from visitors."
+		}
+	case ActIssuesOpened:
+		if d.Name != "" {
+			return "Opened " + d.Name + " from visitors again."
+		}
+	case ActIssuesRemoved:
+		if d.Name != "" {
+			return "Removed " + d.Name + " from visitors for good."
 		}
 	case ActLeaveTeam:
 		if d.Name != "" {

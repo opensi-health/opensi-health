@@ -110,8 +110,8 @@ func TestARegionalEventLeavesNoWideProblem(t *testing.T) {
 		t.Errorf("the hero is %q", got)
 	}
 
-	if got := (homeBoard{All: 1, Long: longEvents(s)}).None(); got != "No wide problem right now." {
-		t.Errorf("the board says %q", got)
+	if got := nowOf(s, w.hero(s, now), w.board(s, now), now); got.Text != "No wide problems reported right now" || got.Rest != "1 open incident" {
+		t.Errorf("the line of now says %q, and %q beside it", got.Text, got.Rest)
 	}
 }
 

@@ -217,7 +217,7 @@ func TestATestEmailSaysWhenRealAlertsCome(t *testing.T) {
 		plan  account.Plan
 		daily bool
 	}{{account.ChannelEmail, account.Free, true}, {account.ChannelEmail, account.Pro, false}, {account.ChannelSlack, account.Free, false}} {
-		m, err := testMessage("https://health.example", t0, tc.kind == account.ChannelEmail && !account.InstantEmail(tc.plan))
+		m, err := testMessage("https://health.example", t0, tc.kind == account.ChannelEmail && !account.InstantEmail(tc.plan), false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -251,5 +251,29 @@ func TestAFailedAlertIsLogged(t *testing.T) {
 
 	if !strings.Contains(log.text(), "endpoint answered 410") || strings.Contains(log.text(), hook.URL) {
 		t.Fatalf("log = %q", log.text())
+	}
+}
+
+// Tests by email have a number a day: they come out of the mail of
+// everybody's alerts.
+func TestTestsByEmailHaveADay(t *testing.T) {
+	r := newRig(t)
+	r.team(1, "free")
+	id := r.channel(t, 1, account.ChannelEmail, "ada@example.com", "")
+	now := t0
+	r.d.o.Now = func() time.Time { return now }
+
+	for i := range TestEmails + 1 {
+		now = now.Add(2 * time.Minute)
+
+		if err := r.d.SendTest(context.Background(), 1, id, account.Free); (err != nil) != (i == TestEmails) {
+			t.Fatalf("test %d: %v", i+1, err)
+		}
+	}
+
+	now = now.Add(24 * time.Hour)
+
+	if err := r.d.SendTest(context.Background(), 1, id, account.Free); err != nil {
+		t.Errorf("the next day: %v", err)
 	}
 }

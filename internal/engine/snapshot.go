@@ -42,7 +42,10 @@ type Snapshot struct {
 	Fastest     map[string][]Fast // region → ranking, fastest first
 	Regions     []string
 	Drift       []Drift // the models whose score moved most
-	Totals      Totals
+	// Waiting are the services that Public leaves out though they have an
+	// official status page: it could not be read, and nothing else is known.
+	Waiting []*Service
+	Totals  Totals
 
 	impact     []Upstream // see Impact
 	bySlug     map[string]*Service
@@ -381,9 +384,14 @@ func (s *Snapshot) Public() *Snapshot {
 	c.Services = make([]*Service, 0, len(s.Services))
 	c.bySlug = make(map[string]*Service, len(s.Services))
 	c.Totals.NoData = 0
+	c.Waiting = nil
 
 	for _, v := range s.Services {
 		if !v.Present() {
+			if v.HasO {
+				c.Waiting = append(c.Waiting, v)
+			}
+
 			continue
 		}
 

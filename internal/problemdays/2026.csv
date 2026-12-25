@@ -1,0 +1,757 @@
+# through 2026-12-24
+company,start,end,id,counts,title
+claude,2026-01-06T00:26Z,2026-01-06T00:29Z,m4bbg9f9lfjk,1,Errors on requests to Haiku 3.5
+openai,2026-01-06T09:05Z,2026-01-06T09:56Z,01KE98V1TQRRQC8T1VAHH18NDC,1,GPT-5.1 Codex Max Elevated Error Rate
+openai,2026-01-06T19:36Z,2026-01-06T21:00Z,01KEACZ6R02744RQKCMSK1ZG54,0,ChatGPT issues while retrieving workspace members
+claude,2026-01-07T09:09Z,2026-01-07T10:04Z,1y7x01b0ldlj,1,Elevated error rates on Opus 4.5
+claude,2026-01-07T19:07Z,2026-01-08T05:06Z,4hr61fgdzbtc,0,Claude subscription usage limits not visible in Claude.ai and Claude Code
+openai,2026-01-07T23:05Z,2026-01-07T23:53Z,01KEDB9WGPMX6HK8X629AFM907,1,Elevated error rates for Responses API
+openai,2026-01-08T02:13Z,2026-01-08T02:30Z,01KEDP2078ND35EQG75BVDZE5E,1,Some Codex cloud tasks are failing
+openai,2026-01-08T02:15Z,2026-01-08T02:45Z,01KEDRBQ2A3Y9JJ7G3F3YM4KT3,0,High error rate for Dall-e
+claude,2026-01-08T17:23Z,2026-01-08T21:57Z,jlg58yl731jj,1,Increased latency on Sonnet 4.5
+openai,2026-01-08T20:25Z,2026-01-08T21:12Z,01KEFMJWBHC4JBGJWMXNQTSTH6,0,Increased error rate for ChatGPT and API for prompts with images
+claude,2026-01-09T19:41Z,2026-01-10T04:55Z,pttlfp1vg4g3,0,New Subscription Activation & Payment Issues
+claude,2026-01-10T03:37Z,2026-01-10T06:38Z,846yxgg3v8nr,0,Degraded performance for API requests involving structured outputs.
+claude,2026-01-10T14:33Z,2026-01-10T15:41Z,cns634h0tfmv,1,Elevated error rates on Sonnet 4.5 1M context
+claude,2026-01-12T18:10Z,2026-01-12T20:14Z,zt2q0ltqcvbx,1,Elevated rate of errors for multiple models
+claude,2026-01-12T19:21Z,2026-01-12T20:14Z,s2g3slcdq9jk,1,Increased rate of errors for Opus 4.5
+openai,2026-01-12T19:31Z,2026-01-12T19:45Z,01KESV314P64MK8XSV6Q5DCDJ2,0,Connectors/Apps unselectable in ChatGPT Input Menu
+claude,2026-01-13T07:27Z,2026-01-13T07:49Z,09v917vcc8kg,1,Increased rate of errors for Opus 4.5
+openai,2026-01-14T00:02Z,2026-01-14T01:03Z,01KEWWZ8Y87E1WFFQQJZAM0GMK,1,Elevated error rates for ChatGPT users
+claude,2026-01-14T08:34Z,2026-01-14T14:17Z,tgzm3mf45wzc,1,Elevated error rates on Opus 4.5 and Sonnet 4.5
+claude,2026-01-15T07:28Z,2026-01-15T17:02Z,6ykk5hyrg95v,0,Compaction is having issues
+claude,2026-01-20T16:41Z,2026-01-20T17:34Z,l3q16xnl4t2f,1,Elevated errors on Claude Opus 4.5 and Sonnet 4.5
+claude,2026-01-21T14:44Z,2026-01-21T15:32Z,yrxt885v63jw,1,Elevated errors on Claude Sonnet 4.5
+openai,2026-01-22T14:21Z,2026-01-22T14:55Z,01KFK1A9AAJ246K5G966PSQQJK,0,Codex Github Issues
+claude,2026-01-22T16:06Z,2026-01-22T16:49Z,ct82mw4kc0kt,1,Elevated errors on claude.ai
+claude,2026-01-22T16:22Z,2026-01-22T16:49Z,58sxy43h7kvf,1,Claude Code Authentication Issues
+claude,2026-01-22T22:19Z,2026-01-22T22:26Z,713v1h3z2j5k,1,Elevated error rates on claude.ai and API
+claude,2026-01-23T05:09Z,2026-01-23T07:47Z,5dvcj03m4d57,1,Elevated errors: Invalid `signature` in `thinking` block
+claude,2026-01-25T08:05Z,2026-01-26T14:32Z,1f8s9zn12cfh,1,Increased rate of errors for Opus 4.5
+openai,2026-01-26T16:19Z,2026-01-26T17:27Z,01KFXHMCMQE0EWA7R8RM5F9YW2,1,ChatGPT availability degraded for free and logged out users
+openai,2026-01-27T09:01Z,2026-01-27T11:03Z,01KFZB0A5C1D3TQED136VXFT9W,1,Elevated Codex Error Rate
+claude,2026-01-27T14:23Z,2026-01-27T14:56Z,nkwk08nf2259,1,Elevated errors on Claude Haiku 3.5
+claude,2026-01-27T22:28Z,2026-01-27T23:07Z,833cdm540lld,0,Degraded performance on Claude Console
+openai,2026-01-28T01:30Z,2026-01-28T02:14Z,01KG13K239MSN2R3S015E2WMY1,0,Brief Issue with Image Generation Results
+claude,2026-01-28T10:13Z,2026-01-28T10:36Z,8wbm1h0pk78b,1,Elevated errors on Claude Sonnet 3.7
+claude,2026-01-28T11:30Z,2026-01-28T12:30Z,jg3crnxm1j28,1,Elevated errors on Claude Opus 4.5
+claude,2026-01-28T13:52Z,2026-01-28T14:14Z,5nq70md45xh4,1,Elevated errors on Claude Opus 4.5
+claude,2026-01-29T19:10Z,2026-01-29T20:39Z,29wh90pcv3r1,0,Some users are experiencing delays in purchasing additional API credits
+openai,2026-01-30T17:59Z,2026-01-31T23:00Z,01KG80XW6H509B6MVRE05W99SF,0,Some ChatGPT users may be experiencing issues with their subscription renewals
+openai,2026-01-30T20:38Z,2026-01-31T00:21Z,01KG8A252RVEHGC7EMP11JY9M8,0,Some Android users may be experiencing errors when signing up for ChatGPT with Google Authentication
+claude,2026-01-31T20:18Z,2026-01-31T21:06Z,rl6pphjrc2r4,1,Some users are experiencing memory leaks in Claude Code 2.1.27
+claude,2026-02-01T10:54Z,2026-02-01T11:42Z,y74v1yzcnzvb,1,Elevated errors on Claude Opus 4.5
+claude,2026-02-01T11:47Z,2026-02-01T12:34Z,9qghqkbxtvml,1,Elevated errors on Claude Sonnet 4.5
+claude,2026-02-01T21:59Z,2026-02-02T02:08Z,qtmzycrwksws,0,Credit purchase issues & delays
+claude,2026-02-02T23:15Z,2026-02-02T23:18Z,lvvsg4wy0mhj,1,Elevated errors on Claude Opus 4.5
+claude,2026-02-03T15:46Z,2026-02-03T15:56Z,pr6yx3bfr172,1,Elevated error rate on API across all Claude models
+claude,2026-02-03T18:00Z,2026-02-03T18:03Z,d8v3zr02my00,1,Elevated error rate on API across all Claude models
+claude,2026-02-03T18:42Z,2026-02-03T20:47Z,54rr0gbh596p,0,Elevated error rate establishing new connections to Claude.ai connectors
+claude,2026-02-03T20:30Z,2026-02-03T20:30Z,mhxgcgjrjy7k,0,SSO and magic link sign-in degraded on Claude Desktop
+openai,2026-02-03T20:32Z,2026-02-03T22:14Z,01KGJK9Q6PDB3C3VX6MPCY6106,1,Elevated error rates for ChatGPT and Platform users
+openai,2026-02-03T20:55Z,2026-02-03T23:32Z,01KGJMMMDDYD8RYNEVFNVYG99F,0,Elevated error rates for finetuning jobs
+claude,2026-02-03T21:02Z,2026-02-03T23:06Z,v4v6psj8hkh3,1,Elevated errors on Claude Opus 4.5
+openai,2026-02-04T01:23Z,2026-02-04T03:46Z,01KGK3YJB8CPX0TJY924H02TZW,1,Some users may experience issues loading or starting conversations
+claude,2026-02-04T10:13Z,2026-02-04T11:11Z,vcsmyx922y7z,1,Elevated errors on Claude Opus 4.5 and Sonnet 4.5
+openai,2026-02-04T12:45Z,2026-02-04T14:51Z,01KGMAYN6EHDVR9KB1CQJP4EGR,0,Custom GPT updates are failing for users
+claude,2026-02-04T16:39Z,2026-02-04T17:06Z,pvbysfjjrf8m,1,Elevated errors on Claude models
+openai,2026-02-04T17:05Z,2026-02-04T21:04Z,01KGMVV926ZSCD1MSDBS07AWYA,1,ChatGPT Availability Impacted
+openai,2026-02-04T22:09Z,2026-02-05T00:48Z,01KGNJACX0T5CYY1YWS8RNW6S6,1,Increased ChatGPT errors for some users
+claude,2026-02-05T15:58Z,2026-02-05T20:32Z,plhlsqf2svt6,0,Conversation compaction temporarily disabled on claude.ai
+claude,2026-02-06T19:30Z,2026-02-06T19:30Z,2gjynbb7ydph,1,Elevated error rates on claude.ai
+openai,2026-02-07T08:59Z,2026-02-07T09:11Z,01KGVN79RRX11YCQZ52C68ZT1N,1,Some ChatGPT users may be experiencing issues with loading conversations
+claude,2026-02-07T15:59Z,2026-02-07T16:31Z,mm4pj02mp4gq,1,Elevated errors on Claude models
+openai,2026-02-09T16:30Z,2026-02-09T20:23Z,01KH1KTV2VBD62R0MRZFJ13XNE,1,Codex Cloud issues due to Github Dependencies
+claude,2026-02-10T11:23Z,2026-02-10T16:28Z,cm6rfz7dzy90,1,Opus 4.6 Fast Mode small amount of errors
+openai,2026-02-10T16:45Z,2026-02-10T19:29Z,01KH472QRYMZASAAXB8CE74QBY,1,GPT 5.2 Elevated Error Rates
+openai,2026-02-10T20:10Z,2026-02-10T20:57Z,01KH4JT5918MVR5R63YPB50APM,1,Increased error rates for ChatGPT Go
+claude,2026-02-10T22:11Z,2026-02-11T05:41Z,90yshy009sqy,1,Elevated errors on Opus 4.6 Fast Mode
+openai,2026-02-10T22:41Z,2026-02-11T00:41Z,01KH4VF39Y6NSS91NZYH848EA5,1,Increased login errors for ChatGPT
+claude,2026-02-11T08:21Z,2026-02-11T08:37Z,3fsrljm3n64g,1,Elevated errors on Opus 4.6
+claude,2026-02-11T13:22Z,2026-02-11T14:55Z,0750m396cf4p,1,Elevated errors on Claude Sonnet 4.5
+claude,2026-02-11T14:52Z,2026-02-11T15:43Z,trwd5kvsclv6,1,Elevated errors on Claude Haiku 4.5
+openai,2026-02-11T16:29Z,2026-02-12T16:59Z,01KH6RJWMT97BTHSBKA6M8Q0RY,1,Some users may experience issues starting conversations in ChatGPT
+claude,2026-02-12T14:18Z,2026-02-12T15:17Z,95wtp412zh3z,1,Elevated errors on Opus 4.6
+openai,2026-02-12T14:39Z,2026-02-12T17:52Z,01KH94NGSXNH9H4WBPXB3RFZWX,0,high error rate in text-embedding-3-small
+openai,2026-02-12T21:34Z,2026-02-12T21:56Z,01KH9WCWZ41K9ST9FGB1V15DFC,1,ChatGPT Conversation Issues
+openai,2026-02-13T08:11Z,2026-02-14T04:24Z,01KHB0X2GYKJEW6WV3G1SFYPCE,0,High errors with image generation
+claude,2026-02-13T17:13Z,2026-02-13T21:27Z,04srdy8n8cwl,1,Elevated errors on Opus 4.6 Fast Mode
+claude,2026-02-13T17:56Z,2026-02-13T23:21Z,9zrz07205y1r,0,MCP not working in Research in claude.ai
+claude,2026-02-14T07:27Z,2026-02-14T08:44Z,bybkm0xccbm6,1,Elevated errors on Claude models
+claude,2026-02-14T16:13Z,2026-02-14T16:39Z,49s6mwrdyz8j,0,Issues with Code Execution Tool
+openai,2026-02-14T18:07Z,2026-02-14T20:44Z,01KHENBA61A9PJHE092HXW60RA,0,Delays in Support Email Processing
+claude,2026-02-16T14:32Z,2026-02-16T15:06Z,8zk0t14kl1m8,1,Elevated errors on Opus 4.6
+claude,2026-02-16T16:05Z,2026-02-16T19:15Z,r3w8gj1cx65g,1,Elevated errors on Claude Opus 4.6
+openai,2026-02-16T17:27Z,2026-02-16T17:47Z,01KHKQWHXEF4WJY8WGX24RA07R,1,Increased error rates on Codex Cloud
+openai,2026-02-16T20:48Z,2026-02-16T21:12Z,01KHM3D6HBAX95H7V8MXHNKDK6,0,Shopping Research Feature Down
+claude,2026-02-17T13:13Z,2026-02-17T16:39Z,kpcyy3yl6r8v,1,Elevated errors on Claude Opus 4.6
+claude,2026-02-17T15:26Z,2026-02-17T20:04Z,55dry9k1s8vg,0,New user-created skills are not working in Claude.ai
+claude,2026-02-17T18:01Z,2026-02-17T19:02Z,rrgvzzm78zln,1,Elevated errors on Claude Sonnet 4.5
+claude,2026-02-17T19:20Z,2026-02-17T21:05Z,bryrpn54npvn,1,opus 4.6 elevated errors
+claude,2026-02-17T20:15Z,2026-02-24T11:51Z,5pr1d63fdjml,0,Intermittent errors in skills-related functionality
+claude,2026-02-17T23:56Z,2026-02-18T00:10Z,d6lxkq6m53yy,0,CSS errors on Claude.ai
+claude,2026-02-18T03:23Z,2026-02-18T04:07Z,ftrsh0r62qks,1,Cowork new task page not loading
+claude,2026-02-18T10:49Z,2026-02-18T12:09Z,cn4x4rg7cg0l,1,Elevated errors on Claude Opus 4.5
+claude,2026-02-18T13:20Z,2026-02-18T15:35Z,3qnc3g20hgp8,1,Elevated errors on Claude Sonnet 4.6
+openai,2026-02-18T15:34Z,2026-02-18T16:40Z,01KHRP7P1JF885BYA8SDWBDBR1,0,Sora 2 Degraded Performance
+claude,2026-02-18T15:36Z,2026-02-18T18:28Z,kqxx66h5qsy2,1,Elevated error rates across multiple models
+openai,2026-02-19T08:00Z,2026-02-19T08:00Z,01KJXA4N2X4W8KHZFSSFH0V0Q7,0,Issues with API Platform Audit Logs
+claude,2026-02-19T15:30Z,2026-02-19T16:03Z,p66ph1brd3zc,1,Claude's responses not appearing in Cowork
+claude,2026-02-20T14:37Z,2026-02-20T15:37Z,wvcltv77dcfm,1,Elevated errors on Claude Sonnet 4.5
+claude,2026-02-20T19:42Z,2026-02-20T20:17Z,rypj3860pyv0,1,Sonnet 4 errors
+openai,2026-02-20T22:00Z,2026-02-20T22:44Z,01KHYH2KT8VNWS146V0S09MF29,1,Increased latency in ChatGPT for some users
+claude,2026-02-21T05:00Z,2026-02-21T05:00Z,j6qqhxswnpgw,1,Some Windows users unable to use Cowork
+claude,2026-02-21T22:16Z,2026-02-21T23:11Z,87lmxddjpxnn,1,Opus 4.6 elevated error rates
+claude,2026-02-23T08:00Z,2026-02-23T09:58Z,162g24n9sm8p,1,Elevated errors on Claude Opus 4.6
+claude,2026-02-23T11:21Z,2026-02-23T11:36Z,svd7kk1vlhmc,1,Elevated errors on Claude Sonnet 4.5
+claude,2026-02-23T14:06Z,2026-02-23T15:59Z,vx606lmrr9dh,1,Elevated errors on Claude Haiku 4.5
+openai,2026-02-23T15:33Z,2026-02-23T16:09Z,01KJ5J4MPJ199K8XVX6T05X66J,1,Elevated Error Rate for ChatGPT Conversations for Business and Enterprise Customers
+claude,2026-02-24T07:22Z,2026-02-24T07:41Z,krthksf7mfyq,1,Elevated errors on Claude Sonnet 4.6
+claude,2026-02-24T12:22Z,2026-02-24T13:26Z,61lq9gtznd0s,1,Elevated errors on Claude Sonnet 4.6
+claude,2026-02-25T13:58Z,2026-02-25T16:22Z,37smd4qkjv2r,1,Elevated errors on Claude Sonnet 4.6 and Opus 4.6
+claude,2026-02-25T16:23Z,2026-02-25T23:54Z,d392wcgvxl01,1,Claude Desktop failing to open for some users
+claude,2026-02-25T17:15Z,2026-02-25T17:46Z,bdxgsy48hp00,1,Elevated error rates across multiple models
+claude,2026-02-25T19:15Z,2026-02-25T19:37Z,p4y2931r0pmy,1,Elevated errors on Claude Opus 4.6
+openai,2026-02-25T20:32Z,2026-02-25T21:05Z,01KJB80QA8P62R9X3B71YAZEAK,0,Artifact generation (asking the model to generate a spreadsheet or slideshow) on ChatGPT is down for all users.
+openai,2026-02-26T14:03Z,2026-02-26T15:57Z,01KJD45ZHJHG8XM53V20JKKYNV,0,Issue with some ChatGPT Apps
+claude,2026-02-26T15:56Z,2026-02-27T14:23Z,9s03yn69ky6m,0,Outage in usage reporting
+claude,2026-02-26T19:57Z,2026-02-26T23:07Z,3kjy2zn2w2bj,1,"Claude Code showing ""JSON Parse error: Unexpected EOF"" and writing excessive files on Windows"
+claude,2026-02-27T12:59Z,2026-02-27T13:12Z,6rw4nd44bqqh,1,Elevated errors on claude.ai
+claude,2026-02-27T13:14Z,2026-02-27T17:17Z,zp9x05pcbwxq,1,Elevated errors on claude.ai
+claude,2026-02-27T14:00Z,2026-02-27T17:21Z,70jm56f7jlpk,1,Claude Desktop login issues
+claude,2026-02-27T19:32Z,2026-02-27T19:43Z,0xc7ybw5wd3x,1,Sonnet 4.6 elevated error rate
+claude,2026-02-28T12:57Z,2026-02-28T15:50Z,ddyyz34c24vt,1,Elevated errors on claude.ai
+claude,2026-02-28T18:09Z,2026-02-28T18:34Z,pmx7385vm0z1,1,Elevated errors on Claude Opus 4.6
+openai,2026-03-01T06:10Z,2026-03-02T02:08Z,01KJM0AYG5PAY9EYRFH4T6JHP6,1,Increased Authentication Failures Affecting Some Users
+openai,2026-03-01T08:00Z,2026-03-10T05:32Z,01KKAD2PHFBC0DP0X6ZQTJJ4D4,0,Deep Research requests are erroring for LATAM users
+claude,2026-03-02T11:49Z,2026-03-02T15:47Z,0ghc53zpsfmt,1,"Elevated errors on claude.ai, console, and claude code"
+claude,2026-03-02T14:35Z,2026-03-02T15:50Z,5zg05jnrqmzg,1,Elevated errors on Claude Opus 4.6
+openai,2026-03-02T15:30Z,2026-03-02T17:14Z,01KJQJRF7J0CKT82SHDZ85YG4Y,0,File uploads and file processing failing
+openai,2026-03-02T15:59Z,2026-03-02T17:09Z,01KJQMDBTHS18NGB9Q5M0NH7A1,0,Errors in Sora API
+claude,2026-03-02T16:50Z,2026-03-02T17:55Z,0j8dkb38jymf,1,Elevated errors on Claude Opus 4.6
+claude,2026-03-02T17:08Z,2026-03-02T17:23Z,63943gpfb97z,1,Elevated errors in claude.ai
+claude,2026-03-02T17:56Z,2026-03-02T21:16Z,vqnfq1179169,1,Elevated errors on Claude Haiku 4.5
+openai,2026-03-03T01:50Z,2026-03-03T01:52Z,01KJRP6KJKP51AGPA5FW8FWFFM,1,Users may experience elevated error rate in Codex
+claude,2026-03-03T03:15Z,2026-03-03T10:18Z,yf48hzysrvl5,1,"Elevated errors in claude.ai, cowork, platform, claude code"
+claude,2026-03-03T06:59Z,2026-03-03T14:29Z,kyj825w6vxr8,1,Elevated errors on Claude Opus 4.6
+claude,2026-03-03T14:51Z,2026-03-03T15:39Z,s0pmy4yywshv,1,Elevated errors on Claude Haiku 4.5
+claude,2026-03-03T15:40Z,2026-03-03T16:38Z,v3j5tpfcr3dn,1,Elevated errors on Claude Sonnet 4.6
+openai,2026-03-03T16:46Z,2026-03-03T22:51Z,01KJT9GR84M7S3RQJDPSHEQHYE,0,Elevated errors in ChatGPT file uploads
+claude,2026-03-03T16:49Z,2026-03-04T08:32Z,p7nq2jdg4zwj,0,Outage in Usage Reporting
+claude,2026-03-04T14:14Z,2026-03-04T15:57Z,cvh0kqnmzjks,1,Elevated errors on Claude Opus 4.6
+claude,2026-03-04T14:47Z,2026-03-04T14:55Z,4xx67ythzxg5,1,Elevated errors on Claude Haiku 4.5
+claude,2026-03-04T15:58Z,2026-03-04T17:01Z,5dbf8slk8mhr,1,Elevated errors on Claude Haiku 4.5
+openai,2026-03-05T00:47Z,2026-03-05T01:12Z,01KJXQDJ6P1CG5YNXKZRY2H6RX,1,API Error Rates
+openai,2026-03-05T01:27Z,2026-03-05T06:27Z,01KJXSQH2Y0XHSNCXM9R7T968C,1,User may experience errors in ChatGPT
+openai,2026-03-05T06:19Z,2026-03-05T07:19Z,01KJZG0ADWGBF4K6AJ5EDFV52T,0,High Error Rate in Realtime API (EU)
+openai,2026-03-05T18:12Z,2026-03-05T21:49Z,01KJZK6XF3E5M2DRNZQ1EDDMJ4,1,ChatGPT Issues Sending Messages
+claude,2026-03-06T15:34Z,2026-03-06T16:23Z,htjkfrfnzq12,1,Elevated TCP three-way handshake failures on api.anthropic.com
+claude,2026-03-06T17:16Z,2026-03-08T15:49Z,jbc4ybjk83c6,0,Filesystem connector missing from Claude Desktop
+openai,2026-03-06T18:35Z,2026-03-07T01:00Z,01KK26XE1W536H7DQV2EXM3GHE,0,Issues with Increased Codex Usage Rate
+openai,2026-03-06T23:34Z,2026-03-06T23:59Z,01KK2R1TEV8VBRPZA1829N6MDJ,0,Errors with Compliance API
+openai,2026-03-07T00:14Z,2026-03-07T00:57Z,01KK2T9TNTF5V3BSJ9T8D2S5CY,1,Login Issues
+claude,2026-03-07T13:58Z,2026-03-07T16:58Z,qy1zsq4wwp1q,1,Elevated errors on Claude Haiku 4.5
+claude,2026-03-08T17:57Z,2026-03-10T16:52Z,pqpgkf52p3tg,1,Claude Desktop app unresponsive
+openai,2026-03-09T15:09Z,2026-03-11T16:17Z,01KK9JA8JKQKDW1W24T09NHBYH,1,Codex unresponsive
+openai,2026-03-09T15:38Z,2026-03-09T16:15Z,01KK9M0QQJ2WAX76WCHY7M9KQJ,1,Elevated conversation errors for Enterprise and Edu users
+openai,2026-03-10T17:10Z,2026-03-10T23:30Z,01KKCBMVXANKXVCPE2760437BR,0,Degraded performance with the Support chat
+openai,2026-03-10T21:22Z,2026-03-12T00:15Z,01KKCT34VDK552CSMP286DS9HE,0,Increased errors on ChatGPT File Uploads
+openai,2026-03-10T23:10Z,2026-03-12T22:15Z,01KKD07DNHFKAWK5JCAMAASYGZ,0,Increased errors with ChatGPT file downloads
+claude,2026-03-11T14:44Z,2026-03-11T17:28Z,jm3b4jjy2jrt,1,Elevated errors on Claude.ai (including login issues for Claude Code)
+openai,2026-03-11T19:25Z,2026-03-11T21:47Z,01KKF5RQTSB25839GBZ33S7MWX,0,Elevated error rates for Deep Research in Enterprise Workspaces
+openai,2026-03-11T20:11Z,2026-03-11T21:59Z,01KKF8E0FPME7NBS95Q8Q0N6AH,1,Elevated conversation errors for ChatGPT
+openai,2026-03-11T23:12Z,2026-03-11T23:43Z,01KKFJRH4WP8X9YCX0W57ZXT9D,1,Elevated login errors
+claude,2026-03-12T15:42Z,2026-03-12T15:48Z,gtj167mtk9pg,1,Elevated errors on Sonnet 4.6
+claude,2026-03-12T16:07Z,2026-03-12T16:28Z,28hx7gp8hnzw,1,Elevated errors on Claude Sonnet 4.6 and on Claude.ai
+claude,2026-03-12T16:34Z,2026-03-12T18:00Z,tdp33ycsk4rb,1,Elevated errors on Claude Sonnet 4.6
+openai,2026-03-12T19:07Z,2026-03-12T23:29Z,01KKHQ47FEZ3WT1MW8T8PGGF2J,0,"Some users seeing ""No Accessible Workspaces"" when attempting to login via SSO"
+openai,2026-03-13T13:48Z,2026-03-13T15:10Z,01KKKQ8SNFFW363KA3HZQFQNA9,1,Conversation Errors for Logged out Users
+claude,2026-03-13T18:37Z,2026-03-13T21:27Z,q58b2gkv64pw,1,Elevated errors on Claude Opus 4.6 and Sonnet 4.6
+openai,2026-03-13T19:38Z,2026-03-13T20:03Z,01KKMB9HWS1B9452FT6BV6KDD6,1,Responses API errors when using background mode
+claude,2026-03-16T12:01Z,2026-03-16T12:36Z,t2m389x6k1tq,1,Elevated errors on Claude.ai
+claude,2026-03-16T13:56Z,2026-03-16T14:21Z,81m3f5p97qkk,1,Elevated errors on Claude.ai
+claude,2026-03-16T14:02Z,2026-03-16T16:35Z,0266tzhrb7rn,1,Elevated errors on Claude Sonnet 4.6
+openai,2026-03-17T02:42Z,2026-03-17T16:35Z,01KKWW47249GJZZP9ZGR1PTHV5,1,Elevated errors for sign-in and account creation
+openai,2026-03-17T02:58Z,2026-03-17T05:20Z,01KKWVN6G352TSSB6XFQCA8H7D,1,Elevated Errors Affecting ChatGPT Free and Guest Plan Users
+claude,2026-03-17T08:04Z,2026-03-17T13:03Z,66wxjy8wc8fx,1,Elevated errors on Claude Sonnet 4.6
+claude,2026-03-17T09:46Z,2026-03-17T11:45Z,h04m7sftmtk5,1,Elevated errors on Claude Opus 4.6
+claude,2026-03-17T14:07Z,2026-03-17T15:45Z,t252hkdgt81f,1,Elevated errors on Claude Sonnet 4.6
+openai,2026-03-17T17:26Z,2026-03-17T18:50Z,01KKYDB848BK4162KR5XFYFZCV,0,Excel Plugin is inaccessible for some users
+openai,2026-03-17T18:16Z,2026-03-17T18:40Z,01KKYG7H8Y0BAN8MGWER3H17EV,1,High Error rates with ChatGPT 5.4 Pro
+claude,2026-03-17T19:47Z,2026-03-18T00:25Z,mhnzmndv58bt,1,Elevated errors on Claude Opus 4.6
+claude,2026-03-18T06:41Z,2026-03-18T09:45Z,s914kvccjthq,1,Elevated errors on Claude Opus 4.6
+claude,2026-03-18T12:30Z,2026-03-18T13:58Z,0dvq4gvy5f5f,1,Increased errors on Opus 4.6
+claude,2026-03-18T15:16Z,2026-03-18T16:05Z,p88wl8gmb05c,1,Elevated errors on Claude.ai
+openai,2026-03-18T15:46Z,2026-03-18T19:14Z,01KM0T1EX1951XDWA8CN82PEHA,0,Sora video generation failing
+claude,2026-03-19T00:28Z,2026-03-19T01:38Z,6wlrxz9pqz8f,1,Elevated errors across surfaces
+claude,2026-03-19T15:37Z,2026-03-19T15:46Z,mfhmykgrbzt5,1,Elevated errors on Claude Sonnet 4.6
+claude,2026-03-19T15:59Z,2026-03-19T16:16Z,bf1hsq5gbm9b,1,Elevated errors on Claude Opus 4.6
+openai,2026-03-20T15:00Z,2026-03-21T00:07Z,01KM5W5ZPAFRXPRGXDEARXFHJZ,0,Pinned chats are not loading on web browsers for ChatGPT
+claude,2026-03-21T00:07Z,2026-03-21T01:42Z,tj7zxr47cfx6,1,Elevated error rates on Claude Opus and Sonnet 4.6
+claude,2026-03-22T11:14Z,2026-03-22T13:13Z,cjwz4sx4pl5j,1,Delayed response completion on Claude.ai
+claude,2026-03-22T18:31Z,2026-03-22T18:51Z,f4wqmj8rhjsc,1,Claude.ai and Claude login down
+claude,2026-03-23T17:03Z,2026-03-23T17:10Z,0kxm85c9w7rw,1,Elevated errors on Claude.ai [retroactive]
+openai,2026-03-24T03:53Z,2026-03-24T10:51Z,01KMEZM1ETZZREZ5N61MSXTH4C,0,"Some customer may encounter errors creating, updating projects, and uploading files"
+openai,2026-03-24T10:32Z,2026-03-24T12:21Z,01KMFPEA68469V3NQAFCZAA6JB,0,Increased errors creating new sync apps and sync delays with existing apps
+openai,2026-03-24T17:24Z,2026-03-24T20:20Z,01KMGE1FY97K34FN718KDBKR12,0,Elevated error rates on Realtime API SIP endpoints
+openai,2026-03-25T00:12Z,2026-03-25T19:58Z,01KMH5C6HVAYJ9SS3REEAWXB6R,0,Unable to download or preview project files
+claude,2026-03-25T09:35Z,2026-03-25T13:10Z,yvb76l3ryzpb,1,Elevated errors on Claude Opus 4.6
+claude,2026-03-25T13:45Z,2026-03-25T15:43Z,9rt6y2y4gkh1,1,Elevated Errors on claude.ai
+claude,2026-03-25T14:33Z,2026-03-27T15:05Z,d8r794mwjg8d,1,Elevated connection reset errors in Cowork
+claude,2026-03-25T15:04Z,2026-03-26T00:14Z,9qwph3lqc885,1,Elevated errors on Claude Opus 4.6
+openai,2026-03-26T21:21Z,2026-03-26T23:17Z,01KMP0CDV3T8QX1YPXHQMRN2EP,1,Responses API and Sora Increased Error Rates
+claude,2026-03-26T21:56Z,2026-03-27T00:49Z,vcp3jwhttwrg,1,Elevated errors on Claude Opus 4.6 and Sonnet 4.6
+claude,2026-03-26T22:25Z,2026-03-26T22:41Z,zq248kgmyyyk,0,Elevated errors for MCP calls
+claude,2026-03-27T06:59Z,2026-03-27T16:46Z,b9802k1zb5l2,1,Elevated error rates on Opus 4.6
+claude,2026-03-28T13:01Z,2026-03-28T14:53Z,pgxwhv06t0y8,1,Elevated errors on Opus 4.6 Fast Mode
+claude,2026-03-29T00:53Z,2026-03-29T04:44Z,q5qk1234v205,0,Dispatch sessions not responding in Claude Desktop
+openai,2026-03-29T05:20Z,2026-03-29T07:00Z,01KMW2RQMDA0395HN282YX5JFC,1,Account creation and login are unstable across all surfaces
+claude,2026-03-31T08:53Z,2026-03-31T09:44Z,k3z0fjwdjkzl,1,Elevated errors on Claude Opus 4.6
+openai,2026-03-31T14:36Z,2026-03-31T15:00Z,01KN2572VPZRK41ZVAVP9FS5JR,0,Elevated failures for some users joining ChatGPT Enterprise and ChatGPT Edu workspaces via SSO.
+claude,2026-03-31T19:41Z,2026-03-31T22:09Z,65w1yxq40m3l,1,Opus 4.6 and Sonnet 4.6 error rate elevated
+claude,2026-03-31T20:12Z,2026-03-31T22:59Z,z5scppyhphjk,0,Unavailable connectors in Claude.ai desktop applications
+claude,2026-04-01T01:27Z,2026-04-01T02:14Z,cbffv7jf2jck,1,Elevated errors and latency on Claude Haiku 4.5
+claude,2026-04-01T07:01Z,2026-04-01T07:01Z,fvj2fgqrchsj,1,Elevated timeouts on requests to Claude Opus 4.6 and Sonnet 4.6
+claude,2026-04-01T09:06Z,2026-04-01T10:40Z,3bg93cy9bk1v,1,Elevated errors on requests to Claude Opus 4.6
+claude,2026-04-01T22:15Z,2026-04-01T22:16Z,z22j49ktx41d,1,Errors on the Claude.ai desktop application
+openai,2026-04-02T07:36Z,2026-04-02T09:42Z,01KN6HYER5GRV8WVNZXCAC5FA3,1,High error rate for completionsapi-gpt-5-nano
+openai,2026-04-02T14:17Z,2026-04-02T17:49Z,01KN78XN18M5VB6DSRTCWMJRYN,0,ChatGPT Dictation Elevated Error Rate
+claude,2026-04-03T18:12Z,2026-04-03T19:21Z,fznql3y9tpn7,1,Elevated errors on requests to Claude Sonnet 4.6
+claude,2026-04-04T17:30Z,2026-04-04T17:30Z,7n7xgqws441v,1,Sonnet 4.6 and Opus 4.6 elevated error rate
+openai,2026-04-06T06:10Z,2026-04-06T08:35Z,01KNGPM84F5G72B8Y7ASYNB11H,1,Some users may experience empty response from ChatGPT in web
+openai,2026-04-06T10:07Z,2026-04-06T10:39Z,01KNH45H33H4J553XBG6TJ3PQF,1,GET /v1/responses endpoint is currently down and unable to serve requests
+claude,2026-04-06T15:45Z,2026-04-06T17:16Z,vfjv5x6qkd4j,1,Elevated errors on Claude.ai
+claude,2026-04-06T21:26Z,2026-04-06T21:45Z,xmqkb966qt1h,1,Sonnet 4.6 elevated rate of errors
+openai,2026-04-07T10:27Z,2026-04-07T11:49Z,01KNKQQ4R06K00RDTNXZVX7SFC,1,Some users may experience issues accessing the ChatGPT website on VPN
+claude,2026-04-07T14:32Z,2026-04-07T15:59Z,124yr07585k9,1,Elevated errors on Claude.ai
+claude,2026-04-08T06:23Z,2026-04-08T09:33Z,lhws0phdvzz3,1,Sonnet 4.6 elevated rate of errors
+openai,2026-04-08T17:23Z,2026-04-08T17:44Z,01KNQ1XDJ1T0NS4P15YNEG5FPV,1,Elevated Errors with Login
+claude,2026-04-08T17:46Z,2026-04-08T17:50Z,5f418rpyb84x,1,"Elevated errors on Claude.ai, API, Claude Code"
+claude,2026-04-08T19:22Z,2026-04-08T19:40Z,z0bqmftj68dr,0,Outage affecting Workspace Creation
+claude,2026-04-08T23:57Z,2026-04-08T23:57Z,hsgj6gh6rlck,1,Errors when connecting to Claude.ai
+claude,2026-04-09T08:07Z,2026-04-09T08:53Z,v0t3z924dbhg,1,Sonnet 4.6 elevated rate of errors
+claude,2026-04-09T16:54Z,2026-04-09T17:34Z,cb0h2zyzl0kd,0,Elevated Connector Error Rates
+claude,2026-04-10T04:28Z,2026-04-10T04:38Z,2z4mf00ffcwd,0,Degraded Performance on Vaults
+openai,2026-04-10T04:32Z,2026-04-10T04:46Z,01KNTTM5EQY332QC4P7ZQA4X0K,0,Issues with share link creation on web UI
+openai,2026-04-10T05:10Z,2026-04-10T05:20Z,01KNTWSXK5MAKGBNNSY093X29H,0,Issue with API platform login and account creation
+claude,2026-04-10T14:00Z,2026-04-10T14:00Z,ccm8hy0pld48,0,Some Claude.ai share links were inaccessible
+claude,2026-04-10T16:30Z,2026-04-10T16:51Z,411xbc51v608,1,Elevated errors on requests to Claude models
+claude,2026-04-11T00:00Z,2026-04-11T00:00Z,qcfvv041lb1k,0,Email login down
+openai,2026-04-11T01:04Z,2026-04-11T01:48Z,01KNX13FBVMC6GJHJ2BQBSRKT8,1,Some users may experience issues accessing ChatGPT
+openai,2026-04-12T20:40Z,2026-04-14T08:41Z,01KP1PS4WFSH4CVJT0DJBKQ3FT,1,Elevated 401 errors for API endpoints
+claude,2026-04-13T15:40Z,2026-04-13T16:35Z,6jd2m42f8mld,1,Claude.ai down
+claude,2026-04-14T09:24Z,2026-04-14T15:21Z,w3389p5qg7kp,0,Degraded service on usage and analytics admin API endpoints
+openai,2026-04-14T16:49Z,2026-04-14T17:09Z,01KP6EBCNE70DBFZ7Z56VG44N8,1,Account Creation Issues
+claude,2026-04-15T14:53Z,2026-04-15T17:42Z,f00h6l76tsjs,1,"Elevated errors on Claude.ai, API, Claude Code"
+openai,2026-04-15T18:32Z,2026-04-15T18:55Z,01KP96N94V5AJX22P8APDX6XH2,0,ChatGPT FedRAMP workspaces not loading
+claude,2026-04-16T06:50Z,2026-04-16T07:43Z,7jbzthbc1dwr,1,Opus 4.6 elevated rate of errors
+claude,2026-04-16T19:24Z,2026-04-16T21:29Z,qj05p69fff9h,1,Claude Cowork not starting for some users
+openai,2026-04-16T19:40Z,2026-04-16T21:21Z,01KPBWZ18HR2G685X2XMZD78EP,1,Responses API Streaming Error
+claude,2026-04-16T22:26Z,2026-04-16T22:41Z,fkltkq8kgjkh,0,Failures to add Credentials to Vaults
+claude,2026-04-17T18:59Z,2026-04-17T19:56Z,4t4qg3vkrz6z,0,Errors uploading documents to Google Drive in Claude.ai
+claude,2026-04-19T22:44Z,2026-04-20T00:00Z,34yy5hskyw2v,1,Elevated errors on Opus 4.6
+claude,2026-04-20T06:14Z,2026-04-20T07:25Z,8rg3l7v56ngc,1,Claude Sonnet 4.5 error spike
+openai,2026-04-20T07:13Z,2026-04-20T19:33Z,01KPMVSSRWY55RX257730KS2FA,0,Users may encounter issue with ChatGPT Business after upgrade or adding new seats for up to an hour
+claude,2026-04-20T13:31Z,2026-04-20T14:21Z,8482mmb5n1n1,0,Elevated errors for uploading files
+openai,2026-04-20T14:35Z,2026-04-20T18:48Z,01KPNN2V2SMP3TAN3MCJK87W50,1,"Users unable to load ChatGPT, Codex and API Platform"
+openai,2026-04-20T17:29Z,2026-04-20T19:17Z,01KPNZ1BW91D4S3V5PWWEVQ5F1,1,Elevated errors for ChatGPT conversations in Europe
+openai,2026-04-20T22:57Z,2026-04-20T23:13Z,01KPPJX4KHFAWS8YQE3KW235X7,1,Some users will see higher error rates on Codex
+openai,2026-04-21T02:34Z,2026-04-21T04:33Z,01KPPY7B8PMYHJWDNFY9TMJX33,1,Some users may encounter issues with GPT-5.4-C model in Codex
+openai,2026-04-22T00:56Z,2026-04-22T03:35Z,01KPSB0GQZ0G7FT3GAV3H2Q8D8,1,ChatGPT free users are seeing errors when having conversations
+openai,2026-04-22T13:51Z,2026-04-22T19:23Z,01KPTQAPRRSTTSSPDBGNG34FD5,1,"Enterprise, business & education workspaces seeing elevated rate of conversation errors"
+claude,2026-04-23T00:41Z,2026-04-23T02:09Z,9tyl1z4b03cs,0,MCP apps unavailable on Claude.ai
+claude,2026-04-23T02:00Z,2026-04-23T02:00Z,t6v0k97s0802,0,Issues with responses using structured outputs on the API
+claude,2026-04-23T15:29Z,2026-04-23T15:59Z,1gz3fcvd76fx,1,Elevated errors on Claude Opus 4.7
+openai,2026-04-23T16:44Z,2026-04-23T17:57Z,01KPXKMRJ72KA5SYTEH509CQA5,0,Elevated error rates and latency for Moderation API
+openai,2026-04-23T18:23Z,2026-04-23T20:29Z,01KPXS9FY1X6WHYM2K3BQHJZQW,1,Elevated errors in Codex
+claude,2026-04-24T02:55Z,2026-04-24T03:34Z,wlysnq540b32,1,Elevated errors on Sonnet 4.6
+claude,2026-04-24T10:06Z,2026-04-24T10:59Z,1mx31vhgl3ms,1,Elevated errors on Claude Opus 4.7
+claude,2026-04-24T17:03Z,2026-04-24T17:32Z,s0lttkq5mmt2,0,Issues with sign-ups on platform.claude.com
+openai,2026-04-24T21:24Z,2026-04-24T22:15Z,01KQ0P3DXVK7YQYB4NJBKSQCZC,1,Elevated errors on model gpt-5.5 in codex
+claude,2026-04-25T01:35Z,2026-04-25T02:34Z,q93x64nrhwnn,1,Elevated error rates on Claude Opus 4.7
+claude,2026-04-25T01:45Z,2026-04-25T02:35Z,zqsk02ryfmrd,1,Claude Code v2.1.120 Crashes on Startup
+claude,2026-04-25T07:48Z,2026-04-25T08:37Z,29ryc4sj27jk,1,Elevated errors on Claude Opus 4.7
+claude,2026-04-25T08:43Z,2026-04-25T11:58Z,87m29x6sk78g,1,Elevated errors on Claude Opus 4.7
+claude,2026-04-25T18:42Z,2026-04-25T19:02Z,c3km369dp85h,1,Investigated elevated errors and slower responses on claude.ai
+claude,2026-04-27T14:11Z,2026-04-27T15:18Z,mct55f8gxb7k,0,Elevated billing related errors on Claude.ai
+claude,2026-04-28T06:00Z,2026-04-28T06:00Z,7bk0ftl0mpny,0,Claude Code Code Review was intermittently failing
+claude,2026-04-28T12:24Z,2026-04-28T12:45Z,c20m4lbfd6pm,1,Elevated errors on Claude Haiku 4.5
+claude,2026-04-28T13:29Z,2026-04-28T13:50Z,x1y91zcb2rp2,1,Elevated errors on Claude Sonnet 4.5
+openai,2026-04-28T13:52Z,2026-04-28T16:10Z,01KQA5SDSC9P4VGBZ9EPPR06MH,0,Elevated error rates in Sora API for some users
+claude,2026-04-28T17:41Z,2026-04-28T19:15Z,9l93x2ht4s5w,1,Claude.ai unavailable and elevated errors on the API
+openai,2026-04-28T22:46Z,2026-04-28T23:12Z,01KQB4AMHC9CKFYT863PMXN1YR,1,Codex stream is disconnecting intermittently
+claude,2026-04-28T23:33Z,2026-04-29T00:00Z,lryjwwy0q9pl,1,Elevated errors on Claude Opus 4.7
+openai,2026-04-29T05:12Z,2026-04-29T05:41Z,01KQBTE67HFNEC7R3J3Y22YC3G,1,Users may experience elevated error rate for gpt-4o-mini in the API
+openai,2026-04-29T05:18Z,2026-04-29T05:27Z,01KQBXGR1S2JW48DA0795D4MGZ,1,ChatGPT users may encounter issues in conversation
+claude,2026-04-29T13:47Z,2026-04-29T14:14Z,3yxsctr39y3j,1,Elevated errors on Claude Haiku 4.5
+openai,2026-04-29T21:01Z,2026-04-29T22:24Z,01KQDGQKRTSJ02E03R134H5JFD,1,Elevated errors for ChatGPT Go (5.3 Thinking)
+openai,2026-04-29T21:59Z,2026-05-05T17:00Z,01KQDM1K1826RP1FFN86ZNA3WG,0,Partial Disruption of ChatGPT Workspace Connector Write Actions
+claude,2026-04-30T01:20Z,2026-04-30T01:51Z,2gf1jpyty350,1,claude.ai and API unavailable
+claude,2026-04-30T13:10Z,2026-04-30T14:01Z,dv9r688vqt8s,1,Elevated errors on Claude Haiku 4.5
+openai,2026-05-01T03:55Z,2026-05-01T04:02Z,01KQGTTQ0XNZDK834NBFFQGMG9,1,Elevated error rates affecting ChatGPT for some users in Europe
+openai,2026-05-01T13:52Z,2026-05-01T14:53Z,01KQHWZ9710V886SZKWE20HFAX,0,Elevated error rates for image generation
+openai,2026-05-01T14:25Z,2026-05-01T15:38Z,01KQHYX4D53W6GT8FDTT9PHBQ3,1,Elevated error rate for Responses API
+claude,2026-05-04T08:09Z,2026-05-04T09:49Z,zxv1xv501678,1,Elevated errors on Claude Opus 4.5
+claude,2026-05-04T13:59Z,2026-05-04T14:45Z,77j6yv8kc0vn,1,Elevated errors on Claude Opus 4.5 and Sonnet 4.5
+claude,2026-05-04T14:07Z,2026-05-04T14:33Z,89vbl7qk5dqp,1,Elevated errors on Claude Opus 4.7
+openai,2026-05-04T15:29Z,2026-05-04T17:10Z,01KQSSQK74KJVJVGCS97TV156G,0,Issue affecting some pages on the ChatGPT website
+claude,2026-05-06T15:29Z,2026-05-06T16:51Z,437swp24nrf4,1,Elevated errors across multiple models
+claude,2026-05-06T22:32Z,2026-05-07T16:36Z,snxm62gpxfc9,0,Connection failures for organizations restricting GitHub access by IP address
+openai,2026-05-07T07:55Z,2026-05-07T09:38Z,01KR0PY1JN26FEK5829QZ2F59T,0,Increased error rate with image generation in the API
+claude,2026-05-07T12:10Z,2026-05-07T12:45Z,9h32bh60z06w,1,Elevated errors on Claude Opus 4.7
+openai,2026-05-07T17:15Z,2026-05-08T08:31Z,01KR1Q0SWZESWXQVWQRKRDJCHK,0,Elevated transcription failures affecting ChatGPT & Codex
+claude,2026-05-08T09:49Z,2026-05-08T11:40Z,378dqscjgghp,1,Elevated errors across Claude Models
+openai,2026-05-08T12:31Z,2026-05-08T14:14Z,01KR3S3Q2RE54PVJ7GZPQNEY8Y,1,Increased Error Rate for gpt-5.5 model in the API
+claude,2026-05-08T14:12Z,2026-05-08T15:17Z,vtt35dc73941,0,Elevated Errors on File Operations
+claude,2026-05-08T15:03Z,2026-05-08T15:11Z,fv8psq0wdpkn,1,Elevated errors on Claude Sonnet 4.6
+openai,2026-05-08T15:07Z,2026-05-08T16:17Z,01KR421V8PCTFKA8EJJC2VCGA3,1,Degraded Performance with Codex Cloud Tasks
+claude,2026-05-08T17:01Z,2026-05-08T17:25Z,5p98r08qfvwl,1,Elevated errors on Claude Opus 4.7
+claude,2026-05-08T22:30Z,2026-05-09T00:24Z,w5cw47ytckzx,1,Claude Code IDE extension unable to load on Windows
+openai,2026-05-09T00:07Z,2026-05-09T00:08Z,01KR50YN2DBMTXGPC6BQSJN48J,1,Elevated errors for Responses API
+claude,2026-05-09T07:57Z,2026-05-09T08:22Z,1m6xs1xcw9kk,1,Elevated errors on Claude Opus 4.1
+claude,2026-05-09T23:33Z,2026-05-09T23:51Z,4b7cjct792q2,1,Claude Code on the Web Partial Outage
+openai,2026-05-11T01:23Z,2026-05-11T05:35Z,01KRAA341YK58M05V2DFGDRMFB,1,Users may experience elevated errors in ChatGPT uploading files and Codex Cloud creating tasks
+openai,2026-05-11T17:02Z,2026-05-11T17:59Z,01KRBZTV511HR7SWVFZJ0438D6,1,Elevated error rates with GPT 5.5
+claude,2026-05-12T18:47Z,2026-05-12T18:57Z,n0c72xml12l4,0,Elevated Error Rate for Vaults and Credentials
+claude,2026-05-12T19:36Z,2026-05-12T20:13Z,c2hjyfpgsprx,1,Elevated errors for Claude Sonnet 4.6 and Haiku 4.5
+claude,2026-05-12T23:38Z,2026-05-12T23:58Z,3kkmgccb9z85,1,Elevated errors on Claude Opus 4.7
+openai,2026-05-13T06:28Z,2026-05-13T09:23Z,01KRG0AZKH41DV4D9SNJSXM33Q,0,Realtime API - SIP/WebRTC flow are down
+openai,2026-05-13T08:18Z,2026-05-13T10:20Z,01KRG6MF021JQ997JCR7R8Y9A0,1,Codex 5.5 engines are experiencing high error rate
+claude,2026-05-13T11:25Z,2026-05-13T11:57Z,sb7byp4h7yp8,1,Claude.ai is experiencing elevated error rates
+claude,2026-05-13T12:21Z,2026-05-13T14:45Z,yn24rtdnf77b,1,Claude.ai is experiencing elevated error rates
+openai,2026-05-13T23:05Z,2026-05-13T23:29Z,01KRHSDQP7DZPAVANG3R1RCNVW,1,Issues accessing ChatGPT for logged-out users
+claude,2026-05-14T20:33Z,2026-05-14T22:25Z,6f1wzlw5cjqx,1,Elevated errors on Claude Opus 4.7
+openai,2026-05-14T20:58Z,2026-05-14T21:28Z,01KRM4H2T37TNSS7BCSGXVS8RQ,1,Codex Cloud and Code Review experiencing high failure rate
+claude,2026-05-15T00:18Z,2026-05-15T01:46Z,8z7l5zcy0v3b,1,Elevated error rates on requests to some models
+openai,2026-05-15T16:11Z,2026-05-17T00:15Z,01KRP6FM6HSKWB3MS1EJTY6AT4,1,GPT5.5 Performance Degradation
+claude,2026-05-16T18:08Z,2026-05-16T18:24Z,v9s6d0jt84hj,1,Elevated error rates on requests to multiple models
+claude,2026-05-18T06:12Z,2026-05-18T08:07Z,fvddmdx8z6y7,1,Elevated errors on Claude Haiku 4.5
+claude,2026-05-18T22:10Z,2026-05-18T22:19Z,6qbg6ft2r9j4,1,Elevated errors for Claude Opus 4.7
+claude,2026-05-19T04:46Z,2026-05-19T04:51Z,cgwwyh79gpm3,1,Elevated errors on Claude.ai and Claude Code login
+claude,2026-05-19T07:00Z,2026-05-19T08:30Z,0y2vzr60dktt,1,Elevated errors on Claude Haiku 4.5
+claude,2026-05-19T08:41Z,2026-05-19T10:08Z,qkwdrjxvkb9s,1,Elevated errors on Claude Opus 4.7
+claude,2026-05-19T14:03Z,2026-05-19T15:40Z,f9yk8lqw384x,1,Elevated errors on Claude Opus 4.7
+openai,2026-05-19T23:32Z,2026-05-20T00:37Z,01KS19AHSEE3DAX1HHKNQB166F,1,API users may see increased error rates for GPT-5.4 and GPT-5.5
+claude,2026-05-20T08:14Z,2026-05-20T08:49Z,vpwz6hxsvgs3,1,Elevated errors on Claude Haiku 4.5
+claude,2026-05-20T14:43Z,2026-05-20T16:04Z,4znk51f63g93,1,Elevated errors on Claude Opus 4.7
+openai,2026-05-21T13:52Z,2026-05-21T21:51Z,01KS5CYS472SA003BQSXSBM8EW,1,Elevated error rates on ChatGPT paid plans
+claude,2026-05-21T20:24Z,2026-05-21T21:08Z,zvlgr3k8lny0,1,Elevated errors on Claude.ai
+openai,2026-05-21T22:05Z,2026-05-21T23:22Z,01KS695P8GHC0NCMFE96C34KJ1,1,Elevated latency and error rates for ChatGPT 5.5 Thinking
+claude,2026-05-22T04:16Z,2026-05-22T08:50Z,p0mgnjv3bj97,1,Elevated error rate on multiple models
+claude,2026-05-22T10:17Z,2026-05-22T10:31Z,r1prbh7v5gcn,1,Elevated errors on Claude Opus 4.7
+openai,2026-05-22T16:37Z,2026-05-23T10:58Z,01KS88SRADTWQW27NYRAXMBAQN,0,Increase in users hitting Codex rate limits
+claude,2026-05-25T10:32Z,2026-05-25T10:39Z,44pgyz54d48z,1,Elevated error rates on Opus 4.7
+claude,2026-05-26T01:56Z,2026-05-26T05:19Z,fl8sx824x72r,0,Elevated errors for Claude Code in Slack
+openai,2026-05-26T13:59Z,2026-05-27T06:01Z,01KSJKR3EXTMKY0C287HS1BR8P,0,Login issues for FedRAMP users who recently logged out
+openai,2026-05-26T20:27Z,2026-05-26T20:30Z,01KSJZHDY7E780KF9J2ZZ8M0GE,0,Users unable to access chat support on help center
+claude,2026-05-27T05:43Z,2026-05-27T06:40Z,fw96fnc5bw45,1,Elevated errors on Claude Opus 4.7
+claude,2026-05-27T08:04Z,2026-05-27T09:41Z,rtr7z82cqmp9,1,Elevated errors on Claude Opus 4.7
+openai,2026-05-27T14:47Z,2026-05-27T20:06Z,01KSMYEEWP0BZYANSMAXWJ3K59,1,Elevated Latency and Errors on API
+openai,2026-05-27T16:24Z,2026-05-28T03:59Z,01KSN40TAYQYGAKFA50HNH22YG,0,Android ChatGPT Business users having trouble switching workspaces
+openai,2026-05-27T17:57Z,2026-05-28T06:59Z,01KSN9ATSF1WCJ5ZTQSR1H9CC7,0,Codex Context Compaction Latency
+openai,2026-05-28T05:27Z,2026-05-28T05:27Z,01KSPYYC11CCY3KKXEK4E03CBG,0,Subscription checkout failing
+claude,2026-05-28T08:38Z,2026-05-28T09:17Z,0w1bqsc12lt8,1,Elevated errors on Claude Opus 4.7
+claude,2026-05-28T19:04Z,2026-05-28T19:23Z,8q00jfj4yfv6,0,Billing and subscription management issues
+openai,2026-05-28T20:46Z,2026-05-29T01:29Z,01KSR5D08APXRBVK8S120N4PDX,0,Business plan subscription checkout issues on web and mobile web
+openai,2026-05-29T03:12Z,2026-05-29T04:57Z,01KSRVH1TAV8Q47M91F6V4V6X0,1,Users may encounter issues logging in or creating an account
+openai,2026-05-29T03:18Z,2026-05-29T04:58Z,01KSRVTZVW4J7NZ3WXM74DG4KX,1,Users may encounter issues with conversations
+claude,2026-05-29T08:30Z,2026-05-29T08:45Z,5s24h0pbdj5d,1,Elevated errors on Claude Opus 4.8
+openai,2026-05-29T13:20Z,2026-05-29T13:28Z,01KSSY9D28AM92BCDXRTS4CDKZ,1,Users May Experience Issues Accessing ChatGPT
+claude,2026-05-29T18:35Z,2026-05-29T19:12Z,2zr0rkdxjdtc,1,Elevated errors for Claude Opus 4.8
+claude,2026-05-30T22:58Z,2026-05-31T00:16Z,694jznhm6tsl,1,opus 4.7 elevated errors
+claude,2026-06-01T06:48Z,2026-06-01T07:22Z,rk70zc69m54p,1,Opus 4.7 elevated errors
+claude,2026-06-01T09:08Z,2026-06-01T09:28Z,z4pz8z34hr4x,1,Sonnet 4.5 elevated errors
+claude,2026-06-01T12:15Z,2026-06-01T13:33Z,qc88nvqjv99m,1,Elevated errors for Claude Opus 4.7
+claude,2026-06-01T14:40Z,2026-06-01T15:41Z,8p6f4r16xxmp,1,Elevated errors on Claude Sonnet 4.6
+openai,2026-06-01T16:26Z,2026-06-01T17:28Z,01KT204M76EYZYJX7WYG1B2QPH,1,Decreased ChatGPT availability for Free users
+claude,2026-06-01T18:28Z,2026-06-01T19:06Z,vxp8fdrckj7q,1,Degraded performance for Claude Sonnet 4.6
+claude,2026-06-02T06:04Z,2026-06-02T11:49Z,zkr25thltwc9,1,Elevated errors on multiple models
+openai,2026-06-02T12:04Z,2026-06-02T13:16Z,01KT43GBSRNH7HG9YE93GPNG63,1,Guest users are experiencing elevated error rate when using ChatGPT conversations.
+openai,2026-06-02T23:28Z,2026-06-03T00:14Z,01KT5AMWGKRTMQW2BAHD70PC4X,1,Elevated errors for ChatGPT Pro
+openai,2026-06-02T23:35Z,2026-06-03T00:13Z,01KT5B2V94YX1T1M88BVQHB58J,0,codex-gpt-image-2-does-not-exist-errors
+claude,2026-06-03T04:17Z,2026-06-03T07:36Z,0w1blp7cngrr,1,Issue affecting some Claude Code services
+openai,2026-06-03T04:58Z,2026-06-03T11:09Z,01KT5XJ5ATD6RMYP908WS69FVD,1,"Elevated error rates on Codex, ChatGPT and Responses API"
+claude,2026-06-03T07:10Z,2026-06-03T07:38Z,thp2kyjx60qn,1,Elevated errors on Opus 4.7
+openai,2026-06-04T02:57Z,2026-06-04T04:37Z,01KT890WC7YQYMX39GY5VG9QAB,0,Increased latency for Codex compaction for a subset of users
+openai,2026-06-04T19:12Z,2026-06-04T19:52Z,01KTA0V0N4KT7VV50DTJZ85XTA,0,Image API requests failing with 401s
+openai,2026-06-05T13:26Z,2026-06-06T06:16Z,01KTBZDS20E3PZ53DH2SCKXN49,1,Some users may experience issues accessing OpenAI accounts
+openai,2026-06-05T14:11Z,2026-06-05T15:37Z,01KTC1ZHEQGEYJR6W372KNW3WF,1,Elevated error rates for Free users in conversations
+openai,2026-06-05T14:48Z,2026-06-05T15:58Z,01KTC44AD7928NC4HHQWW9XE5F,0,Users unable to sign in using Microsoft personal accounts
+claude,2026-06-05T15:19Z,2026-06-05T18:28Z,fprlnsvdnr2k,1,Elevated errors on many Claude models
+openai,2026-06-05T17:59Z,2026-06-05T19:04Z,01KTCF0M9HQ04JB48EXMMJVX5J,0,Voice mode availability impacted
+claude,2026-06-06T09:27Z,2026-06-06T10:14Z,b1gzqlnpxxxk,1,Opus 4.8 degraded service
+claude,2026-06-06T18:37Z,2026-06-06T19:05Z,6ptd5skgmy3v,1,Elevated errors on Claude Opus 4.8
+claude,2026-06-07T03:31Z,2026-06-07T04:28Z,s4pq658bt69h,1,Degraded performance for multiple models
+claude,2026-06-07T14:35Z,2026-06-07T15:41Z,1h2k3ryt64wl,1,Elevated errors on Claude Opus 4.7
+openai,2026-06-07T15:08Z,2026-06-07T18:06Z,01KTHA1XMAS77H4GMQBKSNPK71,1,Disruption in service availabilty for Free and Go users
+openai,2026-06-07T19:19Z,2026-06-08T07:40Z,01KTHRCXQCANBBY5JTGEQ1XTPK,1,Disruption in service availabilty for Go users
+claude,2026-06-08T17:15Z,2026-06-08T19:22Z,3n1flr3mnpgl,1,Elevated errors on Claude Opus 4.7
+claude,2026-06-08T19:10Z,2026-06-08T19:52Z,829kf0y1f7pn,1,Elevated errors on Claude Haiku 4.5
+claude,2026-06-08T21:05Z,2026-06-08T21:56Z,8b7xx9g8rkhm,1,Elevated errors on Claude Opus 4.7
+claude,2026-06-08T22:20Z,2026-06-08T22:36Z,1gjynxqv85rk,1,Elevated errors on Claude Opus 4.8
+claude,2026-06-09T03:13Z,2026-06-09T03:42Z,cmsxwks3fzd9,1,Elevated errors on Claude Opus 4.8 (Fast Mode)
+claude,2026-06-09T18:24Z,2026-06-09T21:03Z,wtcn4knnnfzc,0,Fable not available in the model picker in Claude Code Desktop
+claude,2026-06-09T20:32Z,2026-06-09T22:10Z,xwrtmlm3tnxf,1,Elevated errors on Claude Opus 4.6
+claude,2026-06-10T13:06Z,2026-06-10T17:21Z,32lyxmplb5wz,1,Elevated errors on Claude Haiku 4.5
+openai,2026-06-11T13:03Z,2026-06-11T14:04Z,01KTVCFSN91M935M3MD3Z9W7C9,1,Disruption in service availabilty for Free and Go users
+claude,2026-06-11T14:37Z,2026-06-11T15:01Z,sp7cf0cghqsk,1,Elevated errors on Claude Opus 4.6
+claude,2026-06-11T16:54Z,2026-06-11T17:56Z,j8ghp7dk6lym,1,Elevated errors across models
+openai,2026-06-11T20:59Z,2026-06-11T22:28Z,01KTW7QY5W9DDYT0ETXX6MPVSY,1,Elevated error rates for GPT 5.5 in Codex
+openai,2026-06-11T22:22Z,2026-06-12T00:47Z,01KTWCER83NNKE698QXNXJG11M,1,Elevated 431 Errors
+claude,2026-06-13T00:50Z,2026-07-01T19:26Z,s9w82lp9dcn9,0,We’ve suspended access to Claude Mythos 5 and Claude Fable 5
+claude,2026-06-13T02:03Z,2026-06-13T02:11Z,1trjx6gxk1bt,1,Elevated errors on Claude Opus 4.8
+claude,2026-06-15T06:20Z,2026-06-15T08:56Z,slm0mhv6r1pf,1,Elevated errors on Claude Opus 4.8
+openai,2026-06-15T18:05Z,2026-06-15T20:12Z,01KV67B3HB2B6JKHAMHCCYS0KZ,1,OAuth Account Creation / Login Error
+openai,2026-06-15T21:23Z,2026-06-26T23:07Z,01KV6NGBYE50GK3TRXHD2EMTXA,0,FedRAMP workspaces and API orgs have degraded performance
+openai,2026-06-16T00:07Z,2026-06-16T00:55Z,01KV6W1JX2T4T1455777Q1R2W5,1,Users may experience issue with Codex Cloud tasks
+openai,2026-06-16T10:32Z,2026-06-16T13:48Z,01KV7ZT644J4V94GSXMFPY2ANR,1,"Codex ""Selected Model is at Capacity"" Error"
+claude,2026-06-16T17:29Z,2026-06-16T19:32Z,xmhsglsz3h3w,1,Elevated errors across many models
+claude,2026-06-16T19:59Z,2026-06-16T20:16Z,8q88rrz9rjd0,1,Opus 4.8 errors
+claude,2026-06-16T20:50Z,2026-06-16T22:02Z,41395mspl1rf,1,Elevated errors for Claude Opus 4.8
+claude,2026-06-17T00:47Z,2026-06-17T02:50Z,8chgzf3fs27n,1,Elevated errors on Claude Sonnet 4.6 and Opus 4.8
+claude,2026-06-17T05:08Z,2026-06-17T06:37Z,zw75lhl39skc,1,Elevated errors for Claude Opus 4.8
+claude,2026-06-17T08:24Z,2026-06-17T10:03Z,k8563n9wd0r8,1,Elevated errors for Claude Opus 4.8
+claude,2026-06-17T15:34Z,2026-06-17T16:28Z,s107yx224p9r,1,Elevated errors for Claude Opus 4.8
+openai,2026-06-17T17:20Z,2026-06-17T18:23Z,01KVB9JAB1PP9GS4A6AZ52TT5Y,1,Errors with conversations on Android and iOS devices
+openai,2026-06-18T03:26Z,2026-06-18T03:55Z,01KVCC8P5XTCA7H7W7E6A2MYJS,1,ChatGPT failing to load or save
+claude,2026-06-18T07:41Z,2026-06-18T08:19Z,jlbvcpfwwq8z,1,Service disruption on Claude services
+openai,2026-06-18T08:55Z,2026-06-18T11:55Z,01KVCZ38K0RJZTSX7Y70RQMV2D,0,SSO login errors for some ChatGPT Enterprise workspaces
+openai,2026-06-19T03:39Z,2026-06-19T05:23Z,01KVEZD06ZFM2CMDZQMQYDV9RK,1,chatgpt.com access issues
+claude,2026-06-19T06:07Z,2026-06-19T07:17Z,46z2bnxchg61,1,Elevated errors for Claude Opus 4.8
+claude,2026-06-19T08:17Z,2026-06-19T08:45Z,1p98mj17s1z2,1,Elevated error rates on the Claude API
+claude,2026-06-20T17:07Z,2026-06-20T18:02Z,nbp7j8k3kgw2,1,Opus 4.8 errors
+claude,2026-06-22T00:37Z,2026-06-22T02:06Z,lv35v0q9nsj2,1,"Elevated Error Rates for Opus 4.8, Opus 4.7, Opus 4.6, Sonnet 4.6, and Haiku 4.5"
+claude,2026-06-22T08:11Z,2026-06-22T14:44Z,dymmnf6xk0mg,1,Elevated errors for Claude Opus 4.8
+claude,2026-06-22T19:14Z,2026-06-22T19:45Z,bbcpk0t2cj4p,1,Elevated errors across many models
+claude,2026-06-23T06:28Z,2026-06-23T08:45Z,2stpj60m2fr9,1,Elevated errors for Claude Opus 4.8
+claude,2026-06-23T14:19Z,2026-06-23T16:44Z,jbhf20wjmzrf,1,Elevated error rate across multiple models
+openai,2026-06-23T14:24Z,2026-06-23T16:38Z,01KVTDW6E1PXBTY2A9XEBT4MY4,0,Users may experience elevated errors in ChatGPT uploading and downloading files
+claude,2026-06-23T18:24Z,2026-06-23T18:32Z,18bq2kw867g5,1,Claude.ai is experiencing elevated error rates
+openai,2026-06-24T05:59Z,2026-06-24T06:07Z,01KVW3CQQ51SWCV4A1SWA6ATVM,1,gpt-4o-mini high error rate
+claude,2026-06-24T13:16Z,2026-06-24T14:56Z,8b0rggdfh1hv,1,Elevated error rate on Claude Opus 4.8
+claude,2026-06-24T18:22Z,2026-06-24T18:33Z,wkzf38t1yh8z,1,Elevated errors on Opus 4.8 Fast
+openai,2026-06-25T05:51Z,2026-06-25T11:03Z,01KVYNAMMJ7AMF94YBECG6JG6Q,1,Users may encounter issues using access token with Codex
+openai,2026-06-25T16:02Z,2026-06-26T02:18Z,01KVZRA3Z551H993JHJ9P2TW9E,0,Small Number of Users Have Incorrectly Cancelled Subscription
+openai,2026-06-26T17:04Z,2026-06-29T17:06Z,01KW2E6W0503W4NXJNCVAG8V6T,0,Codex Usage Limits Depleting Faster Than Expected
+claude,2026-06-27T18:00Z,2026-06-27T18:00Z,9284yk6xxd0h,1,elevated errors on Opus 48
+openai,2026-06-27T22:00Z,2026-06-28T03:29Z,01KW5HJAH5X1A2V62HP4ZST1V7,1,Issues with ChatGPT Windows desktop app
+openai,2026-06-29T07:00Z,2026-07-11T02:11Z,01KWDW344V7XWEQERJSEW62W57,0,"Codex, workspace analytics, conversation search, searching for custom GPTs, ChatGPT user invites, and Compliance Log Platform download endpoint not working in FedRAMP workspaces"
+claude,2026-06-29T13:35Z,2026-06-29T14:27Z,lxpx271gkx7p,1,Elevated errors on Opus 4.5
+claude,2026-06-30T14:31Z,2026-06-30T15:28Z,7ykkywg6yln4,1,Elevated error rates on Opus 4.8
+claude,2026-07-02T00:38Z,2026-07-02T01:19Z,lcccgkzvj2yx,1,Elevated errors on Claude Opus 4.8
+claude,2026-07-03T21:54Z,2026-07-03T22:06Z,mphfs246cjg1,1,Elevated errors on Claude Fable 5 and Claude Mythos 5
+claude,2026-07-03T23:42Z,2026-07-04T00:20Z,c0052w6jxl47,1,Elevated errors across many models
+claude,2026-07-06T07:36Z,2026-07-06T09:13Z,tl8x3p1msff2,1,Elevated errors on several models
+claude,2026-07-06T19:18Z,2026-07-06T20:05Z,k5yvlfppnp4f,1,Elevated errors on Claude.ai
+claude,2026-07-06T21:49Z,2026-07-07T15:52Z,d23j8s7t8rx2,0,Claude Tag seeing elevated GitHub operation failures
+claude,2026-07-07T06:58Z,2026-07-07T07:37Z,hh9hj15mxkrx,1,Elevated errors on Claude Sonnet 5
+openai,2026-07-07T11:29Z,2026-07-07T16:12Z,01KWY5DQZ0KC8PTT3Y3T26H30D,0,Elevated errors with image generation in ChatGPT
+claude,2026-07-07T20:02Z,2026-07-07T23:46Z,l9zyw879cyd6,1,Elevated errors for some models
+claude,2026-07-08T06:26Z,2026-07-08T06:40Z,n3v83qmtlbqm,1,Elevated errors on Claude Sonnet 5
+claude,2026-07-08T18:00Z,2026-07-08T21:04Z,dcxc66flmxbd,1,Elevated errors on multiple models
+claude,2026-07-08T19:00Z,2026-07-08T19:00Z,4y9nybhbljfc,0,Issues authorizing to MCP Servers
+claude,2026-07-08T19:07Z,2026-07-08T21:04Z,rvb96c56gn6k,1,"Degraded performance for Claude Code on the web, Cowork Remote, Claude Tag, and Claude Code Review sessions"
+claude,2026-07-09T03:28Z,2026-07-09T03:50Z,t5kjpnysf4vp,1,Elevated errors for Claude Opus 4.8
+openai,2026-07-09T19:44Z,2026-07-09T20:42Z,01KX46HHYJ0YB8VPBZTB0KZ03V,1,Users are experiencing elevated errors when selecting models
+claude,2026-07-10T13:00Z,2026-07-10T13:00Z,6djcn2k6v8kp,1,Elevated errors for Claude Opus 4.5 and Claude Sonnet 4.5
+claude,2026-07-10T14:36Z,2026-07-10T15:02Z,mpn4d4xt44dm,1,Elevated errors for Claude Opus 4.8
+openai,2026-07-10T21:13Z,2026-07-10T23:07Z,01KX6Y1QMFX4NASV5DD591AD50,0,OpenAI website and Help Center content may be unavailable
+openai,2026-07-11T06:35Z,2026-07-11T07:03Z,01KX7Y6ETMKP3ATQ85Z33J0EHN,0,Elevated Errors for Sora API
+openai,2026-07-12T09:49Z,2026-07-12T15:28Z,01KXAVPTZ85KG478DP1YC0SV2V,1,Elevated conversation and login errors on ChatGPT for iOS and macOS
+openai,2026-07-13T09:11Z,2026-07-13T14:35Z,01KXDBYJ7BWBE2NRDAQTKPM5WK,0,"Users may experience elevated errors uploading, deleting, and navigating files in the ChatGPT Library"
+openai,2026-07-13T11:39Z,2026-07-13T12:59Z,01KXDMD4T8TM58CSKBN7YFD2CK,0,Elevated errors when creating sites in ChatGPT
+claude,2026-07-13T14:44Z,2026-07-13T15:24Z,pb6hndrzfhxn,1,Elevated errors on Claude Haiku 4.5
+openai,2026-07-14T15:07Z,2026-07-14T16:02Z,01KXGJPKV743DPQZDZQ57VR0JQ,1,Some ChatGPT Go users may experience conversation failures when using GPT-5.5.
+claude,2026-07-14T21:31Z,2026-07-14T22:16Z,89rcltb8qg63,0,Partial outage of claude.ai: container creation
+openai,2026-07-14T23:39Z,2026-07-15T00:39Z,01KXHH1BJ9BS0FVE2MGEJ9FZ5M,1,Elevated errors affecting ChatGPT
+openai,2026-07-15T00:36Z,2026-07-15T00:38Z,01KXHK8YFSP8B9WP110W4XEM45,0,Issue affecting voice mode in ChatGPT
+claude,2026-07-15T14:04Z,2026-07-15T15:11Z,09g0fh2l7qbb,1,Elevated errors on multiple models
+openai,2026-07-16T08:36Z,2026-07-16T15:23Z,01KXN14DD3EYYJ6PJ9M736WDSV,0,Elevated Error Rates For SSO Login
+claude,2026-07-16T08:39Z,2026-07-16T08:53Z,30x7lsq713tl,1,Elevated errors on Claude Sonnet 5
+claude,2026-07-16T08:58Z,2026-07-16T13:30Z,vjfp60ngq2zj,1,Elevated errors for Claude Opus 4.7
+claude,2026-07-16T09:23Z,2026-07-16T10:27Z,0hzwq1ylg80g,0,Enterprise SSO sign-in failures
+claude,2026-07-16T18:36Z,2026-07-16T22:53Z,kqbd7wm6hnnr,1,Elevated errors for multiple models
+openai,2026-07-16T22:54Z,2026-07-17T00:17Z,01KXPJ62Z704GE0SRNKQA64X4X,0,Elevated errors for Github connector
+claude,2026-07-17T06:47Z,2026-07-17T12:21Z,7gpjd8n56rlq,1,Elevated errors on Sonnet 5 and Haiku 4.5
+claude,2026-07-17T14:57Z,2026-07-17T15:33Z,bwz7ld34gcxt,1,Elevated errors for Claude Opus 4.8
+openai,2026-07-17T15:32Z,2026-07-18T08:24Z,01KXRBA8B98QHMMVP3M86NHFZ1,0,New ChatGPT App Not Available For Enterprise Users Without Codex Permissions
+openai,2026-07-17T17:19Z,2026-07-17T20:42Z,01KXRHE25717D2WQ1WFMT2B7WZ,1,Codex 5.6-sol Experiencing Increased Server-Overload Errors
+claude,2026-07-17T18:12Z,2026-07-17T18:27Z,lj0khk5vd7v7,1,Elevated error rates for Sonnet 5
+claude,2026-07-17T18:32Z,2026-07-17T19:43Z,g613ntyj2pwf,1,Elevated errors across Fable 5
+openai,2026-07-18T08:05Z,2026-07-18T12:58Z,01KXT44TAQQ2R0AZDDVSJGAC4H,1,Some users are unable to access Codex
+openai,2026-07-19T14:49Z,2026-07-19T17:05Z,01KXXDNEAKEPRGFM661SBJJAM6,1,Elevated errors affecting ChatGPT
+openai,2026-07-20T00:34Z,2026-07-20T03:34Z,01KXYF4BTCV9DTZ5NDSFN716FH,0,Elevated errors for GitHub-dependent ChatGPT and Codex workflows
+claude,2026-07-20T07:03Z,2026-07-20T12:48Z,hlt0yqp4lkww,1,Elevated error rates for Opus 4.5
+claude,2026-07-20T07:35Z,2026-07-20T15:35Z,tnypgb2jbqnq,0,Fable 5 requiring usage credits on Max plans
+claude,2026-07-20T13:20Z,2026-07-20T15:41Z,s39rkbp2xhpd,1,Elevated errors on Haiku 4.5
+claude,2026-07-20T14:41Z,2026-07-20T16:16Z,4n0mmv2v41rf,1,Elevated errors for Claude Opus 4.8
+claude,2026-07-21T07:11Z,2026-07-21T08:53Z,v35b71rthzhp,1,Elevated errors on Haiku 4.5
+claude,2026-07-21T10:11Z,2026-07-21T11:18Z,y65gwqbztbsp,1,Elevated errors across models
+openai,2026-07-21T10:36Z,2026-07-27T19:04Z,01KY23YCPJ9M5BFFT6ZHKQE9MP,0,Image generation unavailable in ChatGPT
+claude,2026-07-21T11:19Z,2026-07-21T12:07Z,lw0sb1srtznh,1,Elevated errors across Fable 5
+claude,2026-07-21T13:04Z,2026-07-21T16:38Z,j0y67nj6w93z,1,Elevated errors on Haiku 4.5
+claude,2026-07-21T15:35Z,2026-07-21T18:18Z,vcynh9cf33xp,1,Elevated errors on several models
+claude,2026-07-21T17:40Z,2026-07-21T18:03Z,4qsb0fp16tpb,1,Service disruption on Claude services
+openai,2026-07-21T18:36Z,2026-07-21T19:00Z,01KY2ZF047ZNVDX0Z6F3QFXB1K,1,Issues with logins and signups
+openai,2026-07-21T19:33Z,2026-07-21T22:19Z,01KY32PEQHPV5F2W4HCNFJ60RD,0,Elevated errors for API image generation
+openai,2026-07-22T07:32Z,2026-07-22T14:39Z,01KY4BT971GFN59WBT0CKSGCPJ,0,Elevated Errors Affecting File Uploads and Image Generation
+claude,2026-07-22T08:34Z,2026-07-22T09:00Z,xvbzmkjbzh0x,1,Elevated errors for Claude Opus 4.1
+claude,2026-07-22T13:37Z,2026-07-22T15:23Z,f7w8qkd8z57f,1,Elevated errors on Opus 4.8 and Haiku 4.5
+openai,2026-07-22T14:48Z,2026-07-22T16:09Z,01KY54SWGRK806N6TJ495MYPDD,0,Elevated errors for Workspace Agent
+claude,2026-07-22T15:24Z,2026-07-22T16:12Z,6h7589wl6l45,1,Elevated error rates for Sonnet 5
+claude,2026-07-22T17:27Z,2026-07-22T17:45Z,ng5shnqxj1r7,1,Service disruption on Claude Services
+claude,2026-07-22T17:56Z,2026-07-24T15:36Z,yc7mr2gvl914,0,Microsoft Office add-in availability
+claude,2026-07-22T23:52Z,2026-07-23T00:10Z,db1mh1r2zrn5,1,Elevated errors on Haiku 4.5
+openai,2026-07-23T15:36Z,2026-07-24T19:33Z,01KY7SX5MYJ2BP51X5MXAPYX71,1,Elevated Error Rates
+openai,2026-07-23T17:56Z,2026-07-23T20:41Z,01KY81XMFAV8KXNJGVNEMKAK15,1,Some users may experience elevated error rates in ChatGPT
+openai,2026-07-23T23:56Z,2026-07-24T00:09Z,01KY8PGR54KXGBSFXHEJ3FM83F,0,Elevated API error rates and latency on gpt-image-2 model
+openai,2026-07-24T07:55Z,2026-07-24T09:35Z,01KY9HYHCMK8AND23B4X17XQEK,0,Elevated Errors in Codex Review
+claude,2026-07-24T09:09Z,2026-07-24T10:22Z,0lbk5m7mbqk5,1,Elevated error rate on Opus 4.8
+openai,2026-07-25T09:17Z,2026-07-25T11:08Z,01KYC921K145JTR1JK7DYKGWH1,1,Elevated error rates
+openai,2026-07-25T11:35Z,2026-07-25T11:57Z,01KYCGY017EG43XZS6GFVXA8VH,1,Elevated error rates
+claude,2026-07-25T18:13Z,2026-07-25T18:13Z,1019wwb67615,1,Sonnet 4.6 and Sonnet 5 errors elevated
+claude,2026-07-25T18:40Z,2026-07-25T19:44Z,f1q2wvw4qj4j,1,"Elevated errors for Mythos 5, Fable 5, Opus 5 and Claude Haiku 4.5"
+claude,2026-07-25T21:34Z,2026-07-25T22:08Z,j6gv862066n7,1,"Elevated errors for Claude Fable 5, Claude Sonnet 5, Claude Haiku 4.5, and other models"
+openai,2026-07-25T22:09Z,2026-07-27T16:32Z,01KYDN6YPS6ARY1EC9089N089G,1,Elevated errors affecting ChatGPT conversations
+claude,2026-07-26T09:17Z,2026-07-26T10:44Z,zftg3gqkmv18,1,Elevated errors for Opus 5
+claude,2026-07-27T08:16Z,2026-07-27T09:05Z,lhqp09kxq7pb,1,Elevated errors on Claude Opus 5
+claude,2026-07-27T11:27Z,2026-07-27T12:30Z,mfdtrknpxghq,1,Elevated errors on Claude Opus 5
+claude,2026-07-27T13:39Z,2026-07-27T14:36Z,rkk5x44tndw9,1,Elevated errors on Claude Opus 5 and Haiku 4.5
+openai,2026-07-27T15:30Z,2026-07-27T17:30Z,01KYJC3TDHZVSQFFPTC8X9RAHC,1,"We’re seeing elevated latency, timeouts, and interrupted streaming across gpt 5.1 mini model and gpt 4.1 mini"
+openai,2026-07-27T19:05Z,2026-07-27T20:24Z,01KYJFG4S86K8FMTB4N6BDZS7F,0,Image generation unavailable in ChatGPT
+openai,2026-07-28T14:39Z,2026-07-28T15:15Z,01KYMJND2XYYBDVCF8DKA5DY3N,0,Elevated Image Generation Error Rate in ChatGPT
+openai,2026-07-29T00:55Z,2026-07-29T02:20Z,01KYNNX2TQ3PV0KPJ9PTRRPX6C,1,Elevated error rates with the invalid_prompt error code
+claude,2026-07-29T19:49Z,2026-07-29T22:36Z,q2kg8n613kr3,1,Elevated errors across all models
+claude,2026-07-30T05:57Z,2026-07-30T10:48Z,fsh2zzzl2c4l,1,Elevated errors across many models
+claude,2026-07-30T13:43Z,2026-07-30T14:24Z,kqjy03gs895j,1,Degraded performance on Claude Opus 4.8
+openai,2026-07-30T14:35Z,2026-07-30T16:01Z,01KYSQ7PC81PV3PZE3ZEVFK6K5,1,Elevated errors affecting ChatGPT conversations
+claude,2026-07-31T06:18Z,2026-07-31T07:04Z,jq4x54h69z76,1,Degraded performance on Claude Sonnet 5
+openai,2026-07-31T09:04Z,2026-07-31T09:28Z,01KYVPNEY9736Z04D3X1NSFFF9,1,Enterprise & Education Chat Errors
+claude,2026-08-03T12:52Z,2026-08-03T14:17Z,ch7k4vh9fr1y,1,Error rates across multiple models
+claude,2026-08-03T15:13Z,2026-08-03T15:29Z,dnl3q35xkn3s,1,Degraded performance on Claude Sonnet 5
+claude,2026-08-04T06:16Z,2026-08-04T06:55Z,8k9mjhq7wmv3,1,Elevated errors on Claude Sonnet 5
+claude,2026-08-04T11:27Z,2026-08-04T11:52Z,nlg5hjdfphmb,1,Elevated errors on Claude Sonnet 5
+openai,2026-08-04T12:43Z,2026-08-04T15:25Z,01KZ6CT9K9Q52S3707W75MNBGB,1,"Elevated ChatGPT conversation errors affecting Plus, Pro, Business, and Edu users"
+claude,2026-08-04T20:48Z,2026-08-04T21:59Z,bdr3fq2rkchr,1,Elevated errors across many models
+claude,2026-08-05T07:05Z,2026-08-05T14:14Z,f6gkkq6txl7z,1,Degraded performance of multiple models
+claude,2026-08-05T13:51Z,2026-08-05T14:34Z,mgp99sn4ynd4,1,Degraded performance for Claude Opus 5
+openai,2026-08-05T14:55Z,2026-08-05T23:22Z,01KZ96S5HEWX0CX26W2WFYFKE6,0,Elevated errors with image generation
+openai,2026-08-05T16:55Z,2026-08-05T22:49Z,01KZ9DMQD2GJ8JJWDN7572RH78,0,Issues with Custom GPT actions
+openai,2026-08-05T17:06Z,2026-08-05T20:19Z,01KZ9E7QD8WFJD5DMF73QGVYH8,1,Elevated errors in ChatGPT conversations with files
+openai,2026-08-10T07:21Z,2026-08-10T08:09Z,01KZN8RYNZY8T4QQGB3JWMPYRW,1,Increased errors for some ChatGPT users
+openai,2026-08-10T14:04Z,2026-08-11T02:48Z,01KZNZTPWMV06Z6TQNMY1R1QDR,1,Increased error rates
+openai,2026-08-11T12:54Z,2026-08-11T15:01Z,01KZRE6ZA1RE1ZH4HQ111CX1S8,1,Increased error rates
+openai,2026-08-11T14:10Z,2026-08-11T14:20Z,01KZRJHTR75WDXCMC0ZERX6YJC,1,Elevated errors affecting ChatGPT Go conversations
+openai,2026-08-11T17:25Z,2026-08-11T17:28Z,01KZRXPE0NGXA12FJNP8WZF8D7,0,Users unable to login to ads manager
+openai,2026-08-11T21:35Z,2026-08-11T22:42Z,01KZSC0T66YTVM57N5T79SV8ZV,1,"Increase in errors on API, Codex and Work Mode"
+claude,2026-08-12T13:50Z,2026-08-12T18:07Z,rk6gkg2gwfny,1,Degraded performance for multiple models
+openai,2026-08-13T14:03Z,2026-08-13T22:26Z,01KZXPZD4KHMQQFF09PSNNEZT8,0,Error while creating custom RBAC roles for Enterprise users
+claude,2026-08-13T14:33Z,2026-08-13T16:08Z,j160kkjmm2n1,1,"Elevated errors for Claude Mythos 5, Claude Fable 5, and Claude Sonnet 5"
+openai,2026-08-13T15:19Z,2026-08-13T23:58Z,01KZXVAJQ5XFH7PTM43XVPQWGJ,1,Elevated errors in ChatGPT conversations for Free users
+claude,2026-08-14T00:36Z,2026-08-14T00:51Z,whnd2z49x3xf,1,Service disruption on Claude Code on the web and related services
+claude,2026-08-14T07:58Z,2026-08-14T10:53Z,kmbpgrsszf72,0,Issues reaching status.claude.com
+claude,2026-08-14T20:30Z,2026-08-14T21:58Z,005ym4vzrq2w,1,Service disruption on Claude services
+claude,2026-08-14T23:57Z,2026-08-15T00:27Z,hdynq1pc0fn8,1,Elevated errors for Claude Fable 5
+claude,2026-08-16T21:58Z,2026-08-16T22:34Z,qt14v73myyy5,1,Service disruption on Claude services
+claude,2026-08-17T13:56Z,2026-08-17T15:29Z,zhk4v3yv1lsf,1,"Degraded performance for Claude Opus 5, Claude Sonnet 5"
+claude,2026-08-18T16:20Z,2026-08-18T19:01Z,q7txxvbsftgq,1,Degraded performance for multiple models
+openai,2026-08-18T19:17Z,2026-08-18T19:37Z,01M0B4WSV41BCFZ9VDWKSMQVSP,0,Elevated errors deploying Sites
+claude,2026-08-19T09:42Z,2026-08-19T11:02Z,hkcw95k7r0f4,1,Degraded performance for Claude Opus 5 and Claude Haiku 4.5
+openai,2026-08-20T00:02Z,2026-08-20T00:54Z,01M0E7K87VJNMGW0QTMHPEQQ39,1,Chatgpt.com is down - all signups and logins are down as of right now
+openai,2026-08-20T13:56Z,2026-08-20T16:51Z,01M0FQAR3NNH3ANVTQMBRD47DC,1,Elevated Errors for Thinking mode in ChatGPT
+openai,2026-08-20T16:58Z,2026-08-20T17:52Z,01M0G1RZER839AZXWMYKSZF3GR,1,Elevated Codex API authentication errors
+claude,2026-08-20T18:32Z,2026-08-20T19:01Z,6xskhw7rn4tf,0,Elevated errors on Google connectors
+claude,2026-08-20T19:16Z,2026-08-20T19:42Z,c0ncxxm2wd9r,1,Elevated errors on requests to multiple models
+openai,2026-08-21T19:48Z,2026-08-21T23:15Z,01M0JXWD740S0Y50DWJZS7SH75,1,Unexpected logouts for some ChatGPT web users
+claude,2026-08-24T05:06Z,2026-08-24T08:30Z,vgz5psbjmt1h,1,Elevated errors for multiple models
+claude,2026-08-24T17:12Z,2026-08-24T17:16Z,w43j3xmngxgj,1,Errors logging into Claude.ai
+claude,2026-08-24T20:11Z,2026-08-24T20:26Z,n0rlp126qf8g,1,Issues logging into Claude.ai
+openai,2026-08-27T18:00Z,2026-08-27T22:14Z,01M1263309PD7VYV8EF95W2M2P,1,Users may experience an increase in error rates in Workspace Agents and ChatGPT Work on Web and Mobile
+claude,2026-08-28T17:22Z,2026-08-28T20:21Z,vr9tpk8w7zr8,1,Elevated errors on Claude Code and Claude Cowork
+openai,2026-08-31T15:04Z,2026-08-31T20:28Z,01M1C5M4K0WC8PPT0Z175RJA1E,1,ChatGPT Work seeing elevated errors and latency
+claude,2026-08-31T17:23Z,2026-08-31T17:52Z,9jrp5rtyzrf6,1,Degraded performance on claude.ai
+claude,2026-08-31T19:21Z,2026-08-31T20:36Z,r82kdk0m7vqh,1,Degraded performance on claude.ai and Claude Code
+openai,2026-08-31T22:27Z,2026-09-01T19:05Z,01M1CYZDD84XD0H56XNEV2PT98,1,Elevated latency in the Responses API
+openai,2026-09-01T00:38Z,2026-09-01T01:00Z,01M1D6E14BQSYQA3R5CNQBB7EB,1,Elevated errors in ChatGPT conversations for Free and Go plans
+claude,2026-09-01T16:02Z,2026-09-01T16:22Z,nr3h7bw8b3k3,0,Degraded performance on Claude for Microsoft Office 365
+claude,2026-09-01T17:05Z,2026-09-01T18:07Z,3g3d55q6vk3h,0,Degraded performance on platform.claude.com and Claude for Microsoft Office 365
+claude,2026-09-01T23:26Z,2026-09-02T01:24Z,620swtqyn24k,0,Delays in credit purchases
+openai,2026-09-02T18:13Z,2026-09-02T18:45Z,01M1HN7GRR6FJNWFVX2F8QMA3R,1,Elevated errors creating new accounts
+claude,2026-09-02T21:17Z,2026-09-02T21:44Z,ls6bn1x81m0w,1,Elevated errors for Claude Sonnet 5
+openai,2026-09-03T00:04Z,2026-09-03T00:10Z,01M1J99EDCYED5GP2W8GZ3N2NA,1,ChatGPT Work Mode High Error Rates
+claude,2026-09-03T12:37Z,2026-09-03T12:56Z,288w7p4hk1l1,1,Elevated errors for Claude Sonnet 5
+claude,2026-09-03T13:26Z,2026-09-03T16:23Z,461yvfrzpwtt,1,Elevated errors for multiple models
+openai,2026-09-03T14:58Z,2026-09-03T16:55Z,01M1KWEDH417T2CF44YYHZDFCR,1,Elevated errors across ChatGPT and Codex
+openai,2026-09-04T07:00Z,2026-09-04T10:46Z,01M1NKFZH5EEYEREC54HNAHY35,1,"Users in APAC region may face increased error in ChatGPT, Work, image generation, file upload, Voice, and Codex Cloud"
+openai,2026-09-08T14:32Z,2026-09-08T21:59Z,01M20PYYYGRT9303VHAPA7YNT2,0,Elevated errors for image generation
+openai,2026-09-08T14:39Z,2026-09-08T19:16Z,01M20QBACYZMK2PRCJQCBSWTYJ,0,File uploads are delayed or failing
+openai,2026-09-09T15:13Z,2026-09-09T16:21Z,01M23BNX5V1XT9P3NP0PX56FTN,1,Increased Error Rate For Pro and Plus Plan Conversations
+openai,2026-09-09T17:29Z,2026-09-09T17:54Z,01M23KG62KKK448RN434CQ64Z8,0,Investigating unexpected usage limit resets
+openai,2026-09-10T02:21Z,2026-09-10T14:28Z,01M24HYC9SX2Q4471EVMY6EXQE,0,Unable to open shared ChatGPT Project using direct link
+claude,2026-09-10T15:54Z,2026-09-14T19:14Z,r1pqn1kb4hvk,1,Degraded functionality for Claude Cowork on Windows
+openai,2026-09-10T19:49Z,2026-09-10T21:30Z,01M26DX2PP1AFHGJK5E4M6S2J6,1,Elevated errors affecting ChatGPT Work
+openai,2026-09-10T19:53Z,2026-09-10T21:48Z,01M26E3PPAYJMMRHX2MZJCTHMF,0,Delays in customer support responses
+claude,2026-09-10T21:43Z,2026-09-10T23:24Z,2pt83vlkk7x7,1,Elevated latency on the Claude API for some users
+openai,2026-09-11T07:53Z,2026-09-11T10:16Z,01M27Q9GH7WVKNA61ZR3RDMSY5,1,Elevated errors for ChatGPT users in Europe
+openai,2026-09-11T09:08Z,2026-09-11T11:21Z,01M27VK1VN54RQJGJEHB5JTQJJ,1,Elevated errors for GPT-5.6 Sol on the API
+claude,2026-09-11T14:19Z,2026-09-11T14:37Z,t33dncr5ydvl,1,Elevated errors for Claude Mythos 5.1 and Claude Fable 5.1
+openai,2026-09-11T16:22Z,2026-09-12T01:57Z,01M28MEQWTQJDRCRPFD9FWQ0H3,1,1% of ChatGPT Work (mobile/web) turns are failing for existing threads
+openai,2026-09-13T09:26Z,2026-09-13T10:53Z,01M2D1CZG0862JB4JHVW56QF89,0,Codex GitHub Review and Pull Request Failures
+openai,2026-09-13T16:56Z,2026-09-13T17:47Z,01M2DV6788RRSDZ5K98S5HN0A8,1,Elevated errors for ChatGPT users in Europe
+openai,2026-09-14T02:46Z,2026-09-14T03:57Z,01M2EWYR55J47M2BPG9WC76VEG,1,Elevated error rates for Codex and ChatGPT Work
+openai,2026-09-14T15:58Z,2026-09-15T03:11Z,01M2GA8XTS6VB3QCDEGZ0HNAQ5,1,Elevated errors affecting Work Mode in ChatGPT
+openai,2026-09-14T20:30Z,2026-09-14T23:39Z,01M2H3J1D6Y7RHAP49GRWGJAY0,1,Degraded Performance affecting Agents API
+openai,2026-09-15T07:12Z,2026-09-15T07:53Z,01M2HYH64J2CZMZ63HEV2FCQFA,1,Elevated errors from GPT-5.6 and GPT-5.6 Instant on paid plans
+claude,2026-09-15T09:48Z,2026-09-15T11:14Z,6304r9jjhj34,1,Intermittent error spikes for Claude Mythos 5.1 and Claude Fable 5.1
+openai,2026-09-15T16:52Z,2026-09-15T16:54Z,01M2JZR57HRQTKQGTCWG31M3AS,0,Ads Manager login issues
+openai,2026-09-15T23:50Z,2026-09-16T00:30Z,01M2KQNE5C42NEZPX6V01NHH5W,0,Elevated errors with gpt-image-2.5-flare
+claude,2026-09-16T16:18Z,2026-09-16T16:51Z,t8fpw9vcshl9,0,Issues with Google Play subscriptions
+openai,2026-09-16T18:44Z,2026-09-16T19:34Z,01M2NRHTYAM3K3M93X1D068MCY,1,Elevated errors in ChatGPT Work
+openai,2026-09-17T19:03Z,2026-09-17T20:24Z,01M2RC0WHGTX8EHDH7D60JJ7FC,1,Elevated errors affecting ChatGPT Work mode
+openai,2026-09-17T21:29Z,2026-09-17T21:50Z,01M2RMCS2HVBXGBFKEZ9RZR4FA,1,We are seeing elevated error rates across API models
+openai,2026-09-18T21:36Z,2026-09-19T01:10Z,01M2V76GEPJB0HQGRA0QERRZ3T,0,Delayed support responses
+openai,2026-09-18T22:29Z,2026-09-19T07:52Z,01M2VA7X37P1ASADSNZ1CG4N4D,0,Overbilling for OpenAI-hosted containers in the Agent API
+openai,2026-09-18T23:00Z,2026-09-18T23:18Z,01M2VBZB1RYSMXHZNRA25ZJ36X,0,SSO sign-in and SCIM provisioning issues
+claude,2026-09-22T00:57Z,2026-09-22T02:35Z,7g1qpkyz5gxh,1,Elevated errors for multiple models
+openai,2026-09-22T09:58Z,2026-09-22T10:37Z,01M348TX2DX7KPM9X857N4APNV,1,Increased error rate for Plus and Pro users.
+openai,2026-09-22T15:04Z,2026-09-22T15:58Z,01M34TAFM9WBGEBE3G1GBH4SE8,1,"Elevated Error Rates for ChatGPT Work, across Plus, Pro, Business, Enterprise and Education plans."
+openai,2026-09-23T09:13Z,2026-09-23T09:54Z,01M36RMC01ZFWQ861WYJKC4XE1,1,Elevated Error Rates for ChatGPT across Plus and Pro plans.
+openai,2026-09-23T23:25Z,2026-09-23T23:49Z,01M389CDQ97B11QPMSRAAYSE5S,0,Mobile users unable to see Work Mode and the Model Picker
+openai,2026-09-24T18:59Z,2026-09-24T19:46Z,01M3ACKDE4GYY67FXXNRRSC0CE,1,Elevated Error Rates on GPT-6 Astra Pro
+openai,2026-09-25T22:58Z,2026-09-25T23:54Z,01M3DCNWMW57HYK8FJ5FBFPA39,1,Issues with Codex
+claude,2026-09-29T14:21Z,2026-09-29T16:27Z,4xvtc2gnq73l,1,"Elevated errors on claude.ai, Claude Code, Claude Cowork and the Claude API"
+openai,2026-09-29T17:49Z,2026-09-29T23:18Z,01M3Q4HMNP8SZ27DTZKW6F5BJ4,0,Support available via email
+openai,2026-09-29T17:52Z,2026-09-29T23:14Z,01M3Q4RK1SM4EMK445GGPG7C0N,1,"Elevated errors across ChatGPT, Codex, and the API including the Agents API"
+openai,2026-09-30T02:20Z,2026-10-01T23:44Z,01M3R1T4FCR1337FBBYY9K2RPB,0,Elevated errors in ChatGPT Space Pages
+openai,2026-09-30T05:47Z,2026-09-30T13:23Z,01M3RDNY37CAPQGRKPBVMNRT4K,1,Elevated error rates for ChatGPT Pro and Plus users
+openai,2026-09-30T17:05Z,2026-09-30T20:35Z,01M3SMF1Q0TDCQVNYSXYG37QMR,1,Elevated latency for some API requests
+claude,2026-10-01T16:20Z,2026-10-01T22:36Z,k0h22tsvnydg,0,Delayed credits on the Claude Platform
+openai,2026-10-01T18:46Z,2026-10-01T19:39Z,01M3WCKTAN41RZ01SBRRTY4AYM,1,"Issues with login, signup, and ads"
+openai,2026-10-02T16:03Z,2026-10-02T16:51Z,01M3YNNVTSCXS8YM2V1YMHMVSE,0,Issues with data analysis and file creation in ChatGPT
+openai,2026-10-05T07:03Z,2026-10-06T02:10Z,01M45E0JFFJZ6EQ3BWYPW74R2Z,1,Elevated Work Mode errors
+openai,2026-10-05T12:44Z,2026-10-05T13:04Z,01M461GYDMCVJJK8330PVCH42C,0,Issues saving and editing Pages
+claude,2026-10-05T13:05Z,2026-10-05T13:21Z,bhphxz3vr58g,1,Elevated errors for Claude Mythos 5.1 and Claude Fable 5.1
+openai,2026-10-05T15:50Z,2026-10-05T21:07Z,01M46C47WYYD9NMZVGH83X3ZR1,0,Admin Console Intermittently Inaccessible
+openai,2026-10-05T16:58Z,2026-10-06T00:01Z,01M46G248GGHV9RSAJE82BZY1X,1,Elevated errors in ChatGPT conversations
+openai,2026-10-05T17:58Z,2026-10-06T00:01Z,01M46KED6KQ6PR195KZYYVNY8W,1,Elevated error rates in Codex Cloud
+openai,2026-10-06T00:40Z,2026-10-06T01:35Z,01M47AFBNRNXKJWN549T3PMYV8,0,Elevated errors in API Platform login and administration APIs.
+openai,2026-10-06T02:41Z,2026-10-06T03:17Z,01M47HC9SGHGFPBN44KGC6SKAQ,1,"Elevated errors affecting multiple products including ChatGPT (conversations), Image generations, Spaces and Pages, API rehydration, and Dots."
+claude,2026-10-06T12:24Z,2026-10-06T12:43Z,ch27pb90bn85,1,Elevated errors for Claude Opus 5.5
+openai,2026-10-06T13:35Z,2026-10-06T14:40Z,01M48PT6B8SDTW023NC9XZTBC0,1,Elevated error rates in ChatGPT Go conversations
+openai,2026-10-06T15:23Z,2026-10-06T17:50Z,01M48Y8E81QAFF9XKVGE118E6X,1,Errors processing large PDFs in the Responses API
+openai,2026-10-06T17:15Z,2026-10-06T20:00Z,01M493CZ0CB14KPC0EER83MNVB,0,Computer Use Is Experiencing Issues
+openai,2026-10-06T22:52Z,2026-10-07T03:00Z,01M49YQE6WZT02WYF0KBXVMQ5G,1,Workspace Agents Degraded and Responses Impacted
+claude,2026-10-07T01:20Z,2026-10-07T02:33Z,wf2v8ms031sx,0,Elevated errors loading usage data on platform.claude.com
+openai,2026-10-07T02:00Z,2026-10-07T11:53Z,01M4ADHMMBK7K92NJFJ0DXRYJM,1,Unable to create new ChatGPT Work threads in latest version of desktop app
+claude,2026-10-07T13:25Z,2026-10-13T18:00Z,978mjkgw6mh7,0,Elevated errors on platform.claude.com
+openai,2026-10-07T16:31Z,2026-10-07T18:06Z,01M4BK9J2M83R4SSC71D9FXW45,0,Dot in Codex may fail to create new threads
+openai,2026-10-07T17:21Z,2026-10-07T18:23Z,01M4BP5JE7DKJSP3VG2S2DCWF2,1,"Degraded performance in Codex and Work mode: Dot turn failures, delayed responses, and reduced proactivity"
+claude,2026-10-07T21:23Z,2026-10-07T21:23Z,vmys9qn874h4,0,Issue with spend limits
+openai,2026-10-07T23:42Z,2026-10-08T00:03Z,01M4CBXZ62A9SVH8D74KVYQC8M,0,Elevated errors with GPT-5.6 Instant in FedRAMP workspaces
+openai,2026-10-08T03:17Z,2026-10-08T04:51Z,01M4CR8GCAFC1RYQXZDXAZP2VT,1,"Some APAC users are seeing errors in ChatGPT Work, conversations, and GPTs."
+openai,2026-10-09T17:23Z,2026-10-12T16:02Z,01M4GV1M2A3K38T73JCVCD9G0R,0,Delayed Costs data in the Compliance API
+openai,2026-10-09T21:00Z,2026-10-10T00:26Z,01M4H7FKXDA425TDNP2CRGEYA3,0,Some ChatGPT content may be unavailable on Android
+openai,2026-10-09T21:48Z,2026-10-09T23:26Z,01M4HA7BCCXVHTR5DCYMSBQF2H,0,Workspace admins may be unable to manage plugins
+openai,2026-10-13T08:10Z,2026-10-13T16:36Z,01M4T4ZCM54D3ZPTQXRSWFG0XS,1,Degraded performance in GPT-6.1 Sol Codex and Work mode
+openai,2026-10-14T07:05Z,2026-10-14T09:53Z,01M4WKPE1EY48ZB4RZJ80YH7ES,1,Degraded performance in Codex and ChatGPT Work
+openai,2026-10-14T10:18Z,2026-10-14T10:58Z,01M4WYPP5QA0CJ3JV76KH285K8,0,Limited availability on gpt-image-2.5-flare and gpt-image-2.5-sunburst
+openai,2026-10-14T17:00Z,2026-10-16T10:44Z,01M4XNQX7C6RCBNGX9H711WFSG,0,Delayed Costs data in the Compliance API
+openai,2026-10-15T16:29Z,2026-10-15T18:56Z,01M506BA4XRSWH7THR53HQGN3Z,1,Widespread feature degradation
+openai,2026-10-19T13:31Z,2026-10-19T14:14Z,01M5A5S1ATN3QB2WCHQ3VDZC81,0,File Download errors
+openai,2026-10-20T16:35Z,2026-10-20T17:35Z,01M5G9QQ9V4CYDWFRYF9BWZ5GG,1,Authentication errors for some users
+openai,2026-10-21T02:26Z,2026-10-21T03:28Z,01M5E4G39TD1BW1QWHZG6RFA5H,1,"Degraded performance in ChatGPT, Codex, and APIs"
+openai,2026-10-21T14:17Z,2026-10-21T19:34Z,01M5FD63HHDRPQPM5YMQWJ5HTN,0,Elevated FedRAMP API error rates for Astra and Sol
+openai,2026-10-21T15:34Z,2026-10-21T16:44Z,01M5FHKHPQJMSHCE2B2WDPZW2N,1,Elevated error rates for gpt-5.6-luna API requests
+claude,2026-10-21T19:49Z,2026-10-21T20:29Z,njk29r81v3wg,1,Degraded performance for Claude Fable 5
+openai,2026-10-22T02:18Z,2026-10-22T08:50Z,01M5GPE9C4E19HE461P8JAMYXD,1,Elevated ChatGPT conversation and Responses API errors
+claude,2026-10-22T03:50Z,2026-10-22T08:07Z,wj6r4t6mxq1r,0,Elevated errors affecting Connectors
+openai,2026-10-22T18:51Z,2026-10-22T20:55Z,01M5JF8DR3EGQJNTXPZ24AKX2G,0,Degraded Performance of Dots on Enterprise
+openai,2026-10-22T19:36Z,2026-10-23T00:07Z,01M5JHVJVC8WAXB4WRYFMKG6HP,0,New Ad Accounts failing to provision admins
+openai,2026-10-23T03:41Z,2026-10-23T05:58Z,01M5KDJ4079XQTZDSRX40NMN6H,0,Delays in customer support responses
+openai,2026-10-23T21:30Z,2026-10-23T22:02Z,01M5NAR5GZC5M7D0S7AQ6CGEEN,0,Help Center Chat Support Degraded
+openai,2026-10-23T22:52Z,2026-10-23T23:43Z,01M5NFF94XCJ6CGTD4S78A9BEB,0,Degraded experience with ChatGPT app connections using CIMD
+claude,2026-10-23T23:37Z,2026-10-24T00:11Z,h101vcmhnfky,1,"Elevated errors for Claude Fable 5.1, Sonnet 5.5, and Haiku 5.5"
+claude,2026-10-24T00:31Z,2026-10-24T00:37Z,3cqf3pmlnr96,1,Elevated errors for Claude Opus 5.5
+claude,2026-10-24T05:16Z,2026-10-24T05:53Z,0ns5clsk8p2x,1,Elevated errors for Claude Fable 5 and Claude Fable 5.1
+claude,2026-10-25T06:14Z,2026-10-25T07:53Z,334jvgbrc4ff,1,Elevated errors for Claude Sonnet 5.5 and other models
+claude,2026-10-25T08:17Z,2026-10-25T08:49Z,vx06kp8wfpq2,1,Elevated errors for Claude Fable 5.1
+openai,2026-10-26T18:19Z,2026-10-26T18:30Z,01M5WPZTT0385GMEV1353ZC4AM,0,Elevated error rates for Ads POST requests
+openai,2026-10-27T08:00Z,2026-10-27T08:30Z,01M5Y60NQGGN514EB3943V94EN,0,Elevated error rates for most hosted Code Reviews and Security Reviews on private GitHub repositories
+claude,2026-10-27T09:14Z,2026-10-27T09:56Z,0q89dylg9vjk,1,Elevated errors for Claude Sonnet 5.5
+openai,2026-10-27T15:02Z,2026-10-27T16:20Z,01M5YY4A3TQETEQ53DVSK8SW10,1,6.1 Sol Degraded Model Performance
+claude,2026-10-27T15:09Z,2026-10-27T15:50Z,lqhknfdjrcst,1,Elevated errors for Claude Sonnet 5.5
+claude,2026-10-28T03:59Z,2026-10-28T05:48Z,9ftx658xtd5z,0,Elevated errors affecting the Gmail connector
+claude,2026-10-28T16:19Z,2026-10-28T20:05Z,phg1y2yh07n2,0,Elevated errors affecting the Google Calendar connector
+openai,2026-10-30T14:35Z,2026-10-30T18:36Z,01M66KSDH67V5BQ73PE8AD2W8S,0,Elevated errors for GPT Image 2 API image edits
+openai,2026-10-30T19:38Z,2026-10-30T21:14Z,01M6754SR14HCQ3E9FX426E2N7,0,"Elevated errors with search in Dots, ChatGPT Work, and certain ChatGPT thinking experiences"
+openai,2026-11-03T00:46Z,2026-11-03T05:39Z,01M6FDZ89W4PKDS19K496J307G,0,File upload errors in ChatGPT
+openai,2026-11-04T22:38Z,2026-11-05T00:32Z,01M6MBCX427A7113A3T4FJ1N6Y,1,Elevated error rates across paid ChatGPT plans
+openai,2026-11-05T15:25Z,2026-11-06T04:31Z,01M6P50GPP1V98EF8MJ9SH393R,1,ChatGPT Work and Dots Errors
+openai,2026-11-06T18:38Z,2026-11-10T16:06Z,01M6S2FV5TZWQ753NHRB7BF5K7,0,Elevated error rates with some U.S. business Mastercards
+claude,2026-11-08T08:28Z,2026-11-08T08:54Z,kw2lxj1th04c,1,Degraded performance for Claude Fable 5.1
+openai,2026-11-08T15:11Z,2026-11-08T17:00Z,01M6XVDCKRT3PSB0YP8J30GTD5,0,Elevated errors with image generation
+openai,2026-11-09T18:16Z,2026-11-09T19:08Z,01M70RDA2GWD2WXE58ANY0WV5R,1,Elevated ChatGPT Conversation Errors
+openai,2026-11-09T23:08Z,2026-11-09T23:50Z,01M7193DWYRFWQM5W6E3VZ7TM7,1,Elevated Errors On API
+openai,2026-11-10T04:42Z,2026-11-10T07:02Z,01M71W79MAGEXEX93QTVTBYJ4K,0,Incorrect cost data in Costs API exports
+claude,2026-11-10T21:47Z,2026-11-10T21:47Z,pgz8r13pk4sm,1,Elevated errors on Fable 52 and Mythos 52
+openai,2026-11-11T20:43Z,2026-11-11T20:52Z,01M765MJQK7F85SC82RMTYN0V3,1,"Elevated errors affecting logins, sign-ups, and ChatGPT features"
+openai,2026-11-11T22:50Z,2026-11-12T08:32Z,01M76CW2D7FM7K7F8NJ4W0G08N,0,Unable to start new Workspace Agent runs
+openai,2026-11-12T08:52Z,2026-11-12T09:25Z,01M77FAXVFV338GY7G9VRENRS5,0,GPT-image-2.5 and 2.6 Sunburst & Flare High error rate
+claude,2026-11-12T17:52Z,2026-11-13T21:49Z,sqn3fg1l96dl,0,Elevated errors affecting the Microsoft 365 connector
+openai,2026-11-12T18:29Z,2026-11-14T00:18Z,01M78GAT3AK9P9W8Z230KHFVE8,0,Elevated errors affecting the Microsoft 365 connector
+openai,2026-11-13T03:59Z,2026-11-13T05:55Z,01M79GYA0GA772Y6D089AH5478,0,Sites: Publishing failing
+claude,2026-11-13T09:58Z,2026-11-13T11:58Z,nn11wk485zfn,1,"Elevated errors on claude.ai, Claude Code, and platform.claude.com"
+claude,2026-11-13T13:09Z,2026-11-13T15:38Z,34wq7gxnxvvm,1,"Elevated errors on claude.ai, the Claude API, and Claude Code"
+openai,2026-11-13T16:10Z,2026-11-16T00:17Z,01M7ATRS6BMZ61E4JDHJGM79Y0,0,Delayed Costs Data in the Compliance API
+claude,2026-11-14T02:54Z,2026-11-14T04:23Z,qrpz8k79qm7x,0,Elevated purchasing errors on claude.ai
+openai,2026-11-14T04:11Z,2026-11-14T05:27Z,01M7C40W0N5MZHNW0YM09QV962,0,Elevated errors with ChatGPT billing and Ads billing
+claude,2026-11-14T07:11Z,2026-11-16T19:52Z,ct4c2pwf2xpj,0,Some users unable to sign up with Apple on the Claude iOS app
+claude,2026-11-16T07:49Z,2026-11-16T09:04Z,r1b4f9bbnsx1,1,Elevated errors for Claude Sonnet 5.5 and Claude Fable 5.2
+claude,2026-11-16T15:10Z,2026-11-19T02:15Z,b5cq662qf2wm,0,Claude Meetings auto-join limited on the Team plan
+openai,2026-11-17T17:46Z,2026-11-18T17:15Z,01M7N9VNR6X5SEC90M1YCDB36D,0,Costs API data is delayed
+claude,2026-11-17T18:55Z,2026-11-17T21:51Z,1lglzf469c0z,0,Some users unable to sign in with Apple on claude.ai and the Claude iOS app
+claude,2026-11-18T01:13Z,2026-11-18T01:44Z,6prv10gjdpz1,0,Elevated errors affecting the Google Docs connector
+openai,2026-11-18T12:15Z,2026-11-18T14:13Z,01M7Q99XRGP8T4DWJN8DSZXA1X,1,Elevated conversation errors for Free and Go users
+claude,2026-11-19T09:10Z,2026-11-19T09:33Z,c1kmrkmv5f3d,1,Elevated errors for Claude Mythos 5.2 and Claude Fable 5.2
+openai,2026-11-19T16:01Z,2026-11-19T16:58Z,01M7T8MRF9SDBDNQ62Z6V156ZZ,1,Elevated error rates for gpt-6 Luna API requests
+claude,2026-11-23T09:49Z,2026-11-23T11:07Z,yzs0s90d8fm8,1,Elevated errors for multiple models
+openai,2026-11-23T15:50Z,2026-11-23T16:38Z,01M84HKHX73RF7HTVZQ2A9GFXP,1,Elevated errors with GPT-6 conversations on paid ChatGPT plans
+claude,2026-11-24T00:10Z,2026-11-30T20:45Z,3vbyqgnswwxq,0,Claude for Microsoft 365 add-in missing for some users
+claude,2026-11-24T17:19Z,2026-11-24T17:50Z,fbvlx4wx4zx5,1,Elevated errors for Claude Haiku 5.5
+claude,2026-11-25T05:32Z,2026-11-25T05:32Z,yl30wkjblcm6,1,Elevated errors for multiple models
+openai,2026-11-25T11:48Z,2026-11-25T16:12Z,01M898HVZGXFV2XC4775CG9GF8,1,"ChatGPT, ChatGPT Work, and Codex Cloud are experiencing elevated conversation errors"
+openai,2026-11-25T16:27Z,2026-11-26T14:07Z,01M89RGC3STKK2MT53TXHFMY4H,0,Elevated errors with Codex GitHub reviews and pull request merges
+claude,2026-11-27T10:34Z,2026-11-27T10:49Z,0x1yvzkfmmxj,1,Degraded performance for Claude Fable 5.2
+openai,2026-11-30T13:08Z,2026-11-30T14:07Z,01M8PEZ6ST0071XMVZ4067FTR0,1,Elevated errors when loading or resuming conversations in ChatGPT Work and Codex
+openai,2026-11-30T20:45Z,2026-11-30T21:37Z,01M8Q3A3E2TK4QGQPWT2TBS7YZ,1,Elevated errors in ChatGPT
+openai,2026-12-01T05:34Z,2026-12-01T06:20Z,01M8R1HB3Z8JBC95KCZCD4DBJA,0,Errors viewing API usage
+openai,2026-12-01T14:43Z,2026-12-01T15:18Z,01M8S0Z6V5Y4DN225ZCHTWNE3Z,1,Elevated errors with ChatGPT conversations and Codex thread creation and resumption
+openai,2026-12-01T18:08Z,2026-12-01T19:03Z,01M8SCPQM8AA90GBT7FDYV7M0Q,1,Degraded performance with Dots and Chat
+openai,2026-12-02T00:23Z,2026-12-02T01:38Z,01M8T24AK7PJH9Z9TBXH58SY6X,1,Elevated errors with ChatGPT conversations
+claude,2026-12-02T03:56Z,2026-12-02T05:10Z,fm226sc92blq,0,Delays in the arrival of purchased Claude credits
+openai,2026-12-04T19:10Z,2026-12-07T17:38Z,01M917EE0Y1DMFPWYC5PNV4KP1,1,Intermittent errors starting and resuming Codex Cloud tasks
+openai,2026-12-04T22:46Z,2026-12-05T19:20Z,01M91KSA0G2CSC3N9HSRBXSWJC,1,Elevated error rates in the Agents API
+openai,2026-12-05T22:08Z,2026-12-06T01:29Z,01M944191D1M1Z7RX5S060K8Y5,1,Elevated errors in ChatGPT conversations
+openai,2026-12-06T01:34Z,2026-12-06T02:58Z,01M94FTRJS73YW2AP7XEB4WSES,1,Delayed sign-in verification in ChatGPT
+openai,2026-12-07T02:58Z,2026-12-07T17:33Z,01M9771AXPCZWVY3RR7NRE11N6,1,Elevated errors with ChatGPT conversations
+claude,2026-12-07T07:30Z,2026-12-07T08:21Z,ghh37vs48662,1,Elevated errors for multiple models
+openai,2026-12-08T07:00Z,2026-12-08T07:04Z,01M9A77Y1ESXC8R0B0SV7Q3M8F,1,Elevated errors with ChatGPT conversations
+claude,2026-12-09T01:17Z,2026-12-09T02:12Z,9hy5kp9hjyd2,0,Some users unable to make purchases in the Claude iOS app
+openai,2026-12-10T09:32Z,2026-12-10T10:40Z,01M9FMQASSJSZ0Q3SJ4NW2ZMPN,1,Elevated errors with ChatGPT web and Codex Web
+claude,2026-12-11T00:49Z,2026-12-11T01:17Z,ny2cxjf1b0hr,1,"Elevated errors for Claude Fable 5.2, Claude Mythos 5.2 and Claude Opus 5.5 fast mode"
+openai,2026-12-11T04:31Z,2026-12-11T06:27Z,01M9HNXJMJS7GX6CTBV93TCCWH,1,Elevated errors with Codex and ChatGPT conversations
+openai,2026-12-11T12:19Z,2026-12-11T13:01Z,01M9JGQ2Q4W0YCBJ9Y7MK83G1A,1,"Elevated errors with ChatGPT conversations on Business, Education and Team plans, and Work"
+openai,2026-12-13T21:43Z,2026-12-14T17:27Z,01M9RNR3B60NGC52DM88NQ673R,1,"Elevated error rates in ChatGPT, Codex"
+openai,2026-12-14T21:35Z,2026-12-14T22:09Z,01M9VARJQ2DT0ARA9MM5PCSP4H,1,Elevated error rates for GPT-5.4 Scale Tier API requests in the US region
+openai,2026-12-14T23:26Z,2026-12-16T05:50Z,01M9VE1PE09RNXST33PT0ZTXPT,0,Delays opening and sharing files in ChatGPT
+openai,2026-12-15T00:49Z,2026-12-15T01:43Z,01M9VJT5YX934SDTK57YZT3N62,1,"Elevated error rates across ChatGPT, Codex"
+openai,2026-12-15T09:46Z,2026-12-15T13:48Z,01M9WHGEF3X6GW7EP189WBZ7A3,1,Elevated errors with Responses API background mode
+openai,2026-12-15T20:25Z,2026-12-16T06:57Z,01M9XP3AVEKE64AMNNWTR9T4TC,0,Some private plugin skills may not load in ChatGPT
+openai,2026-12-17T17:08Z,2026-12-17T18:25Z,01MA2FKGW2GF5JCKBP5WPB5PNC,1,Elevated errors with ChatGPT conversations
+openai,2026-12-18T00:02Z,2026-12-18T11:08Z,01MA37A2APHTRAC9CNQQN6MNJP,0,Issue creating new support requests
+openai,2026-12-18T03:17Z,2026-12-18T03:28Z,01MA3JF2R6SXKN7GE5E1319J6Q,1,Elevated errors with ChatGPT Work conversations
+claude,2026-12-18T15:27Z,2026-12-18T15:59Z,2bh29nlrjdcv,1,Elevated errors for Claude Mythos 5.2 and Claude Fable 5.2
+openai,2026-12-18T16:21Z,2026-12-18T20:38Z,01MA4ZBEKATQ731FN6HPE08YQ9,1,"Elevated errors across ChatGPT plans (Plus, Pro, Business, Team)"
+openai,2026-12-18T19:57Z,2026-12-18T20:47Z,01MA5BNV2RZZF6BR4WXDGV5ECD,0,"Issues with Codex reviews, ChatGPT Automations, and API webhooks"
+claude,2026-12-19T17:55Z,2026-12-21T16:37Z,km1ylh66ddcx,0,Some users unable to sign in with Apple on the Claude iOS app
+openai,2026-12-20T01:03Z,2026-12-20T03:45Z,01MA8FJX2WRMQ34T4AB3ATABZZ,1,Elevated errors and latency across several APIs

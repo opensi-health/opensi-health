@@ -82,7 +82,7 @@ func (p *Probes) CreateReported(ctx context.Context, teamID uint64, plan Plan, i
 		return "", err
 	}
 
-	if err := CanAddPrivateProbe(plan, n); err != nil {
+	if err := p.canAdd(plan, n); err != nil {
 		return "", err
 	}
 
@@ -139,7 +139,7 @@ func (p *Probes) Report(ctx context.Context, token string, r Report) (probe.ErrC
 		return 0, ErrReportToken
 	}
 
-	if !PrivateProbeActive(ParsePlan(d.Plan), d.Position) {
+	if !p.active(ParsePlan(d.Plan), d.Position) {
 		return 0, ErrReportPlan
 	}
 

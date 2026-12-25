@@ -252,8 +252,9 @@ func TestBootWithRowsOfServicesThatLeftTheCatalog(t *testing.T) {
 		}
 	}
 
-	// The incident of the service that stayed is on every list, once.
-	for _, path := range []string{"/", "/incidents", "/rss/incidents.xml", "/sitemap.xml", "/status/openai"} {
+	// The incident of the service that stayed is on every list, once. It is
+	// over, so the home page has no word of it.
+	for _, path := range []string{"/incidents", "/rss/incidents.xml", "/sitemap.xml", "/status/openai"} {
 		if n := strings.Count(shown[path], fmt.Sprintf("/incidents/%d<", kept)) + strings.Count(shown[path], fmt.Sprintf(`/incidents/%d"`, kept)); n == 0 {
 			t.Errorf("%s does not show the incident of a service in the catalog: the ghost checks on it prove nothing", path)
 		}

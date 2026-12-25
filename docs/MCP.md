@@ -3,7 +3,10 @@
 OpenSI Health answers coding agents over the
 [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp`, so an
 agent that hits a provider error can ask "is Anthropic down?" before it
-blames your code. It is free, needs no account and no key, and only reads.
+blames your code. That is free, needs no account and no key, and only reads.
+An instance can also let the same address watch a website or API of your own
+and tell you when it stops answering. That is off by default
+(`SITES_PRIVATE=on` turns it on): see [Your own services](#your-own-services).
 
 The answers are the site's own sentences, made by the same functions as the
 pages (`internal/web/agent.go`). Each one says where it comes from: the
@@ -13,8 +16,8 @@ call.
 
 ## Add it
 
-[opensi.health/guides/mcp](https://opensi.health/guides/mcp) has a button for
-Claude, Cursor (now Grok Build), VS Code and Kiro. Each opens the app with the
+[opensi.health/ai](https://opensi.health/ai) asks which app you use and shows its
+one step. Claude, Cursor (now Grok Build), VS Code, Kiro and Goose open with the
 address filled in, and the app asks before it adds anything.
 
 Or run one line:
@@ -69,6 +72,25 @@ A self-hosted instance answers at its own `BASE_URL` followed by `/mcp`.
 Each result carries the text an agent reads and the same facts as
 `structuredContent`.
 
+### Your own services
+
+For people who run their own instance. These four tools, and the sign-in they
+ask for, are there only with `SITES_PRIVATE=on`, which is off by
+default. Say "watch myapp.com and tell me when it
+breaks".
+
+| Tool | Arguments | Does |
+|---|---|---|
+| `watch` | `address` (required), `name`, `uses` (names such as `openai`, `vercel`) | Watches a public https address and says what the first check saw and where the alerts go. Asked again for the same address, it updates it, or starts it again when it was paused. |
+| `my_services` | none | What you watch, how each is doing now, what the services it uses report, and where the alerts go. |
+| `stop_watching` | `project` (required): its address or name | Pauses the checks and the alerts. Nothing is deleted. |
+| `send_test_alert` | none | Sends a test to every place your alerts go. |
+
+The first call to one of them is answered `401`, with the address of our
+sign-in in `WWW-Authenticate`. The app opens it in your browser, you sign in
+and press Allow, and it goes on by itself. The connected apps are listed under
+Services on your dashboard, each with a Disconnect button.
+
 ## Try it with curl
 
 ```sh
@@ -85,11 +107,15 @@ curl -s https://opensi.health/mcp -H 'Content-Type: application/json' \
   `DELETE` are answered `405` (a browser that opens the address is told how to
   add the server).
 - Protocol revisions `2025-11-25`, `2025-06-18` and `2025-03-26`.
-- It reads the engine's snapshot, as the pages do: no database query, no call
-  to a provider, nothing written. Incidents are the open ones and those of
+- What needs no sign-in reads the engine's snapshot, as the pages do: no
+  database query, no call to a provider, nothing written. Incidents are the open ones and those of
   the last 90 days.
-- 60 messages a minute per IP. A request from another site's web page
+- The sign-in is OAuth 2.1: `/.well-known/oauth-protected-resource`,
+  `/.well-known/oauth-authorization-server`, registration by the client itself
+  (RFC 7591), authorization code with PKCE (S256), and tokens that are replaced
+  at each renewal. An app without it can still use what needs no account.
+- 60 messages a minute per IP, and 60 per person about their own services. A request from another site's web page
   (an `Origin` that is not ours) is refused.
 - Batches are refused; send one message per request.
 
-The promises it keeps are I14 to I16 in [INVARIANTS.md](INVARIANTS.md).
+The promises it keeps are I14 to I16, P3 and P4 in [INVARIANTS.md](INVARIANTS.md).

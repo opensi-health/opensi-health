@@ -14,6 +14,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/myservices"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -36,44 +37,22 @@ const (
 
 // The words of the first screen, in one place. They are the only texts of
 // the site, besides the title, that say "AI" to a visitor (the owner's
-// decision, 2026-12-24): wording.Allowed names them.
+// decision, 2026-12-24/25), with a few in home.html: wording.Allowed names them.
 const (
 	heroHeadline = "See which AI services are down"
-	heroAsk      = "ask from your AI app"
-	useWithAI    = "Use with your AI"
-	askYourAI    = "Ask your AI app what is down"
+
+	// saysWatch stands under the headline: who we are and what for. saysOnly
+	// is the same where nobody can add an app of their own.
+	saysWatch = "We watch the AI services your app depends on, and your app too."
+	saysOnly  = "We watch the AI services your app depends on."
+	// weTell goes on from it where there is room; on a phone the next heading
+	// says it.
+	weTell    = "We tell you when either breaks."
+	weTellOne = "We tell you when one breaks."
 
 	// shareClaim is on the share image of a site with nothing read yet.
 	shareClaim = "Every status in one place."
 )
-
-// heroLine is the one line under the headline: what the site does. The
-// number is the services whose official status page we have a reading of now:
-// one that could not be read is not in it, nor one whose page gives no
-// status. The message is named only while alerts are sent.
-func heroLine(s *engine.Snapshot, alerts bool) string {
-	line, read := "", 0
-
-	for _, v := range s.Services {
-		if v.Def.Official != nil && !v.Def.Official.NoEnds && v.HasO && v.Official != status.NoData {
-			read++
-		}
-	}
-
-	switch read {
-	case 0:
-	case 1:
-		line = "1 service, read from its official status page. "
-	default:
-		line = Num(read) + " services, read from official status pages. "
-	}
-
-	if alerts {
-		return line + "Get a message when one breaks, or " + heroAsk + "."
-	}
-
-	return line + "Look here, or " + heroAsk + "."
-}
 
 // heroTitle is the page's title: what the headline says, as the question
 // people type, with the three names they ask about. A catalog that lacks one
@@ -883,6 +862,8 @@ func calledModels(s *engine.Snapshot, calls map[*engine.Service]bool) []string {
 // Facts is every number the methodology, privacy and API pages state, read
 // from the code that enforces it.
 type Facts struct {
+	// ServiceDays is how long the counts of a team's own services are kept.
+	ServiceDays int
 	// Probes.
 	Timeout     string // "30 s"
 	MaxTokens   int
@@ -958,6 +939,13 @@ type VisitorFacts struct {
 	// used to pick a channel.
 	ConnectCookie  string
 	ConnectMinutes int
+	// HalfCookie is set when a sign-in email is asked for, for LinkMinutes;
+	// WatchCookie, by the form on /watch.
+	HalfCookie   string
+	WatchCookie  string
+	WatchMinutes int
+	// AppDays is how long an app that is not used stays connected.
+	AppDays int
 	// RawDays is RETENTION_DAYS: how long single probe results are kept.
 	RawDays int
 	// LogDays is how long the log of what accounts do is kept.
@@ -974,7 +962,8 @@ func percentOf(f float64) string { return strconv.FormatFloat(f*100, 'f', -1, 64
 // facts gathers the numbers for the pages that state them.
 func (w *Web) facts(b *config.Bundle, s *engine.Snapshot) Facts {
 	f := Facts{
-		Timeout: Span(probe.ProbeTimeout), MaxTokens: probe.MaxTokens, PerHost: probe.PerHost,
+		ServiceDays: int(myservices.Keep / (24 * time.Hour)),
+		Timeout:     Span(probe.ProbeTimeout), MaxTokens: probe.MaxTokens, PerHost: probe.PerHost,
 		Prompt: probe.Prompt, Expect: probe.Expect,
 		Window: Span(engine.WindowSpan), Operational: percentOf(engine.OperationalSuccess),
 		Degraded: percentOf(engine.DegradedSuccess), Partial: percentOf(engine.PartialSuccess),
@@ -995,7 +984,7 @@ func (w *Web) facts(b *config.Bundle, s *engine.Snapshot) Facts {
 	}
 
 	longest := w.Visitor.LongestLimit
-	for _, l := range []*httpx.Limiter{w.reportLimit, w.suggestLimit, w.contributeLimit, w.apiLimit} {
+	for _, l := range []*httpx.Limiter{w.reportLimit, w.suggestLimit, w.contributeLimit, w.issueLimit, w.issueLimitAll, w.apiLimit} {
 		if l.Window() > longest {
 			longest = l.Window()
 		}
@@ -1418,6 +1407,27 @@ func namedOrCounted(names []string) string {
 	}
 
 	return Count(len(names), "service", "services")
+}
+
+// whatWeSay and tellOf are the two sentences under the headline.
+func whatWeSay(mine bool) string {
+	if mine {
+		return saysWatch
+	}
+
+	return saysOnly
+}
+
+// tellOf is empty where no alert can be sent.
+func tellOf(mine, alerts bool) string {
+	switch {
+	case !alerts:
+		return ""
+	case mine:
+		return weTell
+	}
+
+	return weTellOne
 }
 
 // whatWeDo is todayLine for this instance: its profile, and whether it

@@ -488,7 +488,7 @@ func TestAuditLifecycle(t *testing.T) {
 	// wired in main (a config reload, a hidden cause) and those of the page
 	// for owners, which TestGivingUpAClaimAsksFirstAndDeletesIt and
 	// TestI161ACorrectionIsAnsweredByAPerson cover.
-	elsewhere := []string{ActConfigReload, ActCauseHidden, ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered}
+	elsewhere := []string{ActConfigReload, ActCauseHidden, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered}
 
 	seen := map[string]bool{}
 	for _, row := range got {
@@ -504,6 +504,12 @@ func TestAuditLifecycle(t *testing.T) {
 	}
 
 	for action := range wordings {
+		// TestServiceActionsAreAudited drives those of My services.
+		// TestConnectClaude drives those of an app.
+		if strings.HasPrefix(action, "service.") || strings.HasPrefix(action, "app.") {
+			continue
+		}
+
 		if !seen[action] && !slices.Contains(elsewhere, action) {
 			t.Errorf("the lifecycle never recorded %q", action)
 		}
@@ -1544,6 +1550,9 @@ func TestAuditWording(t *testing.T) {
 		"The Free plan no longer includes the seat of b***@example.com. Nothing was removed.":   row(ActSeatLost, OutcomeOK, Detail{Name: "b***@example.com", Plan: "free"}),
 		"The configuration was reloaded.":                                                       row(ActConfigReload, OutcomeOK, Detail{}),
 		"A named cause was hidden from every page.":                                             row(ActCauseHidden, OutcomeOK, Detail{}),
+		"Closed 3 reports from visitors.":                                                       row(ActIssuesClosed, OutcomeOK, Detail{Name: "3 reports"}),
+		"Opened 1 report from visitors again.":                                                  row(ActIssuesOpened, OutcomeOK, Detail{Name: "1 report"}),
+		"Removed 2 reports from visitors for good.":                                             row(ActIssuesRemoved, OutcomeOK, Detail{Name: "2 reports"}),
 		"Sent a form that was not accepted. Refused: the form had expired.":                     row(ActCSRFRefused, OutcomeRefused, Detail{Reason: ReasonCSRF}),
 		"Tried to add an alert. It was refused.":                                                row(ActAlertAdd, OutcomeRefused, Detail{Reason: "a-reason-from-a-later-version"}),
 		"Something this version cannot describe (later.action).":                                row("later.action", OutcomeOK, Detail{}),

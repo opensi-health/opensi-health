@@ -1,6 +1,6 @@
 {{define "app_dashboard"}}{{$ := .}}
 {{if .Notice}}<div class="toast" id="toast" role="status">{{.Notice}}</div>{{end}}
-{{/* A refused add says why in the drawer, which covers the page. */}}{{if and .Error (not .PickOpen)}}<p class="err" id="error" role="alert">{{.Error}}</p>{{end}}
+{{/* A refused add says why in the drawer, which covers the page. */}}{{if and .Error (not .PickOpen) (not (and .My .My.Open))}}<p class="err" id="error" role="alert">{{.Error}}</p>{{end}}
 
 {{if .Reveal}}
 <div class="panel open" id="reveal" role="dialog" aria-modal="true" aria-labelledby="reveal-title">
@@ -144,9 +144,11 @@
 {{end}}
 
 {{/* ------------------------------------------------------------------ checks */}}
-{{if eq .Section "checks"}}
+{{if eq .Section "services"}}{{template "my-services" .}}{{end}}
+{{$calls := .ModelCalls}}{{if eq .Section "checks"}}{{$calls = true}}{{end}}
+{{if $calls}}
 {{if not .HasProbes}}
-<div class="ph"><div><h1>Your own calls</h1><p>See your own calls to a provider beside its official status page.</p></div></div>
+<div class="ph" id="own-calls"><div>{{if .ModelCalls}}<h2>Your own calls</h2>{{else}}<h1>Your own calls</h1>{{end}}<p>See your own calls to a provider beside its official status page.</p></div></div>
 {{if .Probes}}<section class="pane" id="kept-checks"><div class="pane-h"><h2>Your checks</h2></div><p class="pane-b sub">These checks are kept, but the {{.PlanName}} plan does not run them and refuses their reports. Pro runs up to {{.ProProbes}} again, the oldest first.</p>{{template "check-table" .}}</section>
 {{end}}{{template "check-choices" dict "D" . "Locked" true}}
 <section class="pane lock" id="probes">
@@ -156,7 +158,7 @@
 <div class="rr"><span class="lbl">What you see</span><div class="cmp"><div class="rw"><span class="svc">Chat in production</span></div><div class="rw"><span class="sub">Your calls</span><span class="pill pill-operational"><i></i>Operational</span></div><div class="rw"><span class="sub">Official status</span><span class="pill pill-degraded"><i></i>Degraded</span></div><div class="rw"><span class="sub">Time</span><span class="mono">412 ms</span></div></div><span class="help">An example, not your data</span></div>
 </section>
 {{else}}
-<div class="ph"><div><h1>Your own calls</h1><p>Checks of the calls your app makes, beside the provider’s official status. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them. When one fails three times in a row, your alert channels hear it once, and again when it passes. Your plan includes {{.ProbeLimit}}.</p></div></div>
+<div class="ph" id="own-calls"><div>{{if .ModelCalls}}<h2>Your own calls</h2>{{else}}<h1>Your own calls</h1>{{end}}<p>Checks of the calls your app makes, beside the provider’s official status. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them. When one fails three times in a row, your alert channels hear it once, and again when it passes. Your plan includes {{.ProbeLimit}}.</p></div></div>
 {{template "check-choices" dict "D" . "Locked" false}}
 <section class="pane" id="probes">
 {{if .Probes}}{{template "check-table" .}}{{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No checks yet</h3><p>Choose how a check runs above. Each one appears here beside the provider’s official status.</p><div class="acts"><a class="bt bt-g" href="/guides/own-calls" aria-label="How to check your own calls">How to</a></div></div>{{end}}

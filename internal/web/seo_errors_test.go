@@ -89,7 +89,7 @@ func TestErrorsPageExplainsTheCodesAndGivesTheLiveAnswer(t *testing.T) {
 
 	for slug, own := range ownErrors {
 		for _, c := range own.Codes {
-			if c.Code == "" || c.Name == "" || (c.Means == "" && c.Do == "") {
+			if (c.Code == "" && !own.Messages) || c.Name == "" || (c.Means == "" && c.Do == "") {
 				t.Errorf("%s: a row lacks its code or name, or says nothing: %+v", slug, c)
 			}
 		}
@@ -166,4 +166,54 @@ func TestErrorsPageNeedsASourceAndOneAddress(t *testing.T) {
 	if loc := got.ex.ResponseHeader("Location"); loc != "/errors/openai" {
 		t.Errorf("an alias moves to %q, want /errors/openai", loc)
 	}
+}
+
+// Some errors look alike and need different answers. Where a provider's own
+// pages tell them apart, the page says so above the table, with the page it
+// read and the day.
+func TestErrorsPageTellsLookalikesApart(t *testing.T) {
+	w, _ := seoSite(t)
+
+	for slug, want := range map[string][]string{
+		"anthropic":    {"529 or 429?", "ramp_limit_exceeded", "enforced_spend_limit_reached", `href="/errors/claude-code"`},
+		"openrouter":   {"Is it OpenRouter, or the model behind it?", "X-RateLimit-Reset"},
+		"bedrock":      {"Your quota, or AWS’s capacity?", "350 seconds"},
+		"deepseek":     {"Slow, or failed?", "402 "},
+		"azure-openai": {"A 429 when you are under your quota", "What a 429 means", "Any other code", "Azure OpenAI 429: three causes", `href="/errors/openai"`},
+	} {
+		body := fetch(t, w, "/errors/"+slug).body
+		mustHave(t, "/errors/"+slug, body, want...)
+		mustHave(t, "/errors/"+slug, section(body, `id="which-one"`), "as read on 25 December 2026", `rel="noopener nofollow"`)
+	}
+
+	// The page that reads a whole message knows those of Claude and OpenAI.
+	for slug, knows := range map[string]bool{"anthropic": true, "openai": true, "claude-code": true, "deepseek": false, "mistral": false} {
+		if got := strings.Contains(fetch(t, w, "/errors/"+slug).body, `href="`+downOrMePath+`"`); got != knows {
+			t.Errorf("/errors/%s leads to the page that reads a message: %t, want %t", slug, got, knows)
+		}
+	}
+
+	// Nothing is said where nothing was read.
+	mustLack(t, "/errors/mistral", fetch(t, w, "/errors/mistral").body, `id="which-one"`)
+
+	// The standard codes under Microsoft's table do not repeat its 429.
+	azure := fetch(t, w, "/errors/azure-openai").body
+	if n := strings.Count(azure, `<td class="num code-c">429 `); n != 3 {
+		t.Errorf("the Azure page has %d rows for a 429, want the 3 of Microsoft's page", n)
+	}
+
+	if !strings.Contains(azure, `<td class="num code-c">503 `) {
+		t.Error("the Azure page has no row for a 503")
+	}
+}
+
+// Claude Code shows its errors as messages: the table goes by message, and a
+// question names a code only where the message has one.
+func TestErrorsPageOfAnAppGoesByMessage(t *testing.T) {
+	w, _ := seoSite(t)
+	body := fetch(t, w, "/errors/claude-code").body
+
+	mustHave(t, "/errors/claude-code", body, "What each message means", `<th scope="col">Message</th>`, "You’ve hit your weekly limit",
+		"What does Claude Code error 529 mean?", "Of the message “Repeated 529 Overloaded errors”, Claude Code’s own page says: “")
+	mustLack(t, "/errors/claude-code", body, `<td class="num code-c">`, "Claude Code calls", "error 401?", "error names")
 }

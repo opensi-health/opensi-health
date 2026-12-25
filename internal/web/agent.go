@@ -99,3 +99,27 @@ func ReadingOf(c *catalog.Catalog, v *engine.Service, asked string, now time.Tim
 
 	return r
 }
+
+// ReportsNow is what is known of a service now, as one line of a list beside
+// somebody's own project: "OpenAI’s status page reports a problem, since 24
+// Dec 10:02 UTC". It says whose word it is, and never what it means for
+// anybody else.
+func ReportsNow(v *engine.Service, now time.Time, monitoringDegraded bool) string {
+	name := v.Def.Name
+	if monitoringDegraded {
+		return name + ": our own monitoring is late, so we can’t tell right now"
+	}
+
+	line := capital(readingClause(v, name))
+	if !strings.Contains(line, name) {
+		line = name + ": " + line
+	}
+
+	if inc := v.Open; v.Status.Bad() && inc != nil {
+		if at, known := inc.Began(); known && at.Before(now) {
+			line += ", since " + at.UTC().Format("2 Jan 15:04 UTC")
+		}
+	}
+
+	return line
+}

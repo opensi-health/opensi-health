@@ -32,6 +32,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/status"
+	"github.com/opensi-health/opensi-health/internal/store"
 )
 
 // Colours of each status, shared by the badge and the share image.
@@ -374,9 +375,14 @@ type sitemapURL struct {
 // is only listed when real data or a real official signal exists for it. The
 // sitemap has those of them that a search engine is offered (SitemapPaths).
 func (w *Web) pagePaths(s *engine.Snapshot) []string {
-	out := []string{"/", "/tools", "/incidents", "/map", "/methodology", "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
+	out := []string{"/", "/tools", "/incidents", problemDaysPath, downOrMePath, "/map", "/methodology", "/" + uptimeCounted, "/docs/api", "/about", "/contribute", "/privacy", "/terms"}
 
 	out = append(out, w.howtoPaths()...)
+	out = append(out, w.aiPaths()...)
+
+	if w.PrivateChecks != nil {
+		out = append(out, "/watch")
+	}
 
 	// The refund policy is a page only where something is sold.
 	if w.Selling() {
@@ -976,32 +982,44 @@ func (w *Web) suggest(ctx *gofr.Context) (any, error) {
 		return w.fail(ctx, httpx.Forbidden("cross-site request refused"))
 	}
 
-	name := strings.TrimSpace(ex.Form.Get("name"))
-	link := strings.TrimSpace(ex.Form.Get("url"))
+	name := oneLine(ex.Form.Get("name"), 0)
+	link := oneLine(ex.Form.Get("url"), 0)
 
 	if name == "" || len(name) > 120 || len(link) > 500 {
 		return w.fail(ctx, httpx.BadRequest("Please give the service a name (up to 120 characters)."))
 	}
 
 	if link != "" {
-		if u, err := url.Parse(link); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		if u, err := url.Parse(link); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
 			return w.fail(ctx, httpx.BadRequest("That link does not look like a web address."))
 		}
+	}
+
+	if _, took := withoutSecrets(issueForm{Name: name, Link: link}); took {
+		return w.fail(ctx, httpx.BadRequest("Nothing was sent: part of it looked like a key or a card number. Leave that out and send it again."))
 	}
 
 	if !w.suggestLimit.Allow(ex.IP) {
 		return w.fail(ctx, httpx.TooMany("That is a lot of suggestions. Please try again in an hour."))
 	}
 
-	if w.Store != nil {
-		if err := w.Store.SaveSuggestion(ctx, name, link, w.Now()); err != nil {
+	// It joins the list of what people report: a missing website.
+	if w.Issues != nil {
+		err := w.saveIssue(ctx, store.Issue{At: w.Now(), About: aboutWebsite, Name: name, Link: link}, "service_suggested")
+		if he, ok := err.(httpx.Error); ok { //nolint:errorlint // httpx.Error is returned unwrapped
+			return w.fail(ctx, he)
+		}
+
+		if err != nil {
 			ctx.Logger.Errorf("save suggestion: %v", err)
 
 			return w.fail(ctx, err)
 		}
 	}
 
-	w.track(httpx.From(ctx), "", "service_suggested", map[string]any{"has_url": link != ""})
+	if w.Issues == nil {
+		w.track(ex, "", "service_suggested", nil)
+	}
 
 	return response.Redirect{URL: "/tools?suggested=1#suggest"}, nil
 }

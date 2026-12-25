@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/xml"
 	"fmt"
+	"html"
 	"regexp"
 	"strings"
 	"testing"
@@ -15,19 +16,6 @@ import (
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
 )
-
-// heroOf is the home hero above the live block: the headline and the one
-// paragraph under it.
-func heroOf(t *testing.T, body string) string {
-	t.Helper()
-
-	hero := meta(body, `(?s)<section class="hero\b[^>]*>(.*?)<ul class="hero-chips`)
-	if hero == "" {
-		t.Fatal("the home page has no hero")
-	}
-
-	return hero
-}
 
 // footOf is the footer of a page.
 func footOf(t *testing.T, body string) string {
@@ -53,40 +41,37 @@ func headOf(t *testing.T, body string) string {
 	return body[from:to]
 }
 
+// nowPart is the line of the home page about now.
+func nowPart(home string) string {
+	_, line, _ := strings.Cut(home, `<p id="now" `)
+	line, _, _ = strings.Cut(line, "</p>")
+
+	return line
+}
+
 // The first screen says what the site does before anything else: the
-// headline, one line, the search, and then the answer. Its words are the
-// owner's (2026-12-24), and the title names the three products people ask
-// about.
+// headline, one line, what is wrong now, and one thing to do. The picture and
+// everything else come after the words. The words are the owner's (2026-12-24/25), and
+// the title names the three products people ask about.
 func TestTheFirstScreenSaysWhatTheSiteDoes(t *testing.T) {
 	w, _ := site(t)
+	w.PrivateChecks = func() float64 { return 0 }
 	c := w.Config.Get().Catalog
-	s := w.Engine.Snapshot().Public()
-
-	read := readNow(s)
-	if read < 2 {
-		t.Fatalf("the fixture reads %d status pages: the test proves nothing", read)
-	}
-
-	line := Num(read) + " services, read from official status pages. Get a message when one breaks, or ask from your AI app."
 
 	body := with(t, w, capsAll, w.home, nil)
-	if got := heroPart(body, "hero-title"); strings.Join(got, "\n") != "See which AI services are down" {
-		t.Errorf("the headline reads %q", got)
+	for class, want := range map[string]string{
+		"hero-title": "See which AI services are down",
+		"what":       "We watch the AI services your app depends on, and your app too. We tell you when either breaks.",
+	} {
+		if got := strings.Join(heroPart(body, class), "\n"); got != want {
+			t.Errorf("%s reads %q, want %q", class, got, want)
+		}
 	}
 
-	if got := heroPart(body, "hero-line"); untied(strings.Join(got, "\n")) != line {
-		t.Errorf("the line reads %q, want %q", got, line)
-	}
-
-	// While no alert is sent, no message is promised.
-	if got := heroPart(with(t, w, capsNone, w.home, nil), "hero-line"); strings.Contains(strings.Join(got, ""), "Get a message") {
-		t.Errorf("without alerts the line reads %q", got)
-	}
-
-	// The order of the first screen, and what follows it.
+	// The order of the page.
 	at := -1
-	for _, part := range []string{`class="hero-title"`, `class="hero-line"`, `id="provider-search"`, `class="hero-chips trio"`, `class="verdict `, `href="/methodology"`, `id="start"`, `id="problems"`} {
-		i := strings.Index(body, part)
+	for _, part := range []string{`class="hero-title"`, `class="what"`, `id="now"`, `id="watch"`, `id="city"`, `id="what"`, `href="/methodology"`, `id="watched"`, `id="provider-search"`} {
+		i := strings.Index(body[strings.Index(body, "<main"):], part)
 		if i <= at {
 			t.Errorf("%s is at %d, want it after what stands before it (%d)", part, i, at)
 		}
@@ -94,16 +79,8 @@ func TestTheFirstScreenSaysWhatTheSiteDoes(t *testing.T) {
 		at = i
 	}
 
-	start := body[strings.Index(body, `<ul id="start"`):]
-	start = start[:strings.Index(start, "</ul>")]
-	mustHave(t, "what to do here", start, `href="/tools"`, `href="/alerts"`, `href="/guides/mcp"`, "Use with your AI", "Free for up to 3 services")
-
-	if n := strings.Count(start, "<a "); n != 3 {
-		t.Errorf("%d things to do here, want 3", n)
-	}
-
-	if strings.Contains(visible(heroOf(t, body)), "stands for") {
-		t.Errorf("the hero still says what OpenSI stands for")
+	if strings.Contains(visible(section(body, `class="first night"`)), "stands for") {
+		t.Errorf("the first screen still says what OpenSI stands for")
 	}
 
 	title := meta(body, `<title>([^<]*)</title>`)
@@ -121,42 +98,6 @@ func TestTheFirstScreenSaysWhatTheSiteDoes(t *testing.T) {
 			return c.Asked(slug)
 		}); got != heroHeadline {
 			t.Errorf("without %s the title asks %q", gone, got)
-		}
-	}
-}
-
-// readNow is the services whose official status page has a reading.
-func readNow(s *engine.Snapshot) int {
-	n := 0
-
-	for _, v := range s.Services {
-		if o := v.Def.Official; o != nil && !o.NoEnds && v.HasO && v.Official != status.NoData {
-			n++
-		}
-	}
-
-	return n
-}
-
-// The line counts the status pages we have a reading of. One that could not
-// be read is not counted, and with none the line gives no number.
-func TestTheHeroLineCountsWhatIsRead(t *testing.T) {
-	page := func(id uint32, official status.Status) *engine.Service {
-		v := numbered(id, fmt.Sprintf("s%d", id), official)
-		v.Def.Official, v.HasO, v.Official = &catalog.OfficialSpec{}, true, official
-
-		return v
-	}
-
-	const ask = "Get a message when one breaks, or ask from your AI app."
-
-	for want, list := range map[string][]*engine.Service{
-		"1 service, read from its official status page. " + ask: {page(1, status.Operational), page(2, status.NoData)},
-		"2 services, read from official status pages. " + ask:   {page(1, status.Operational), page(2, status.Major)},
-		ask: {page(1, status.NoData)},
-	} {
-		if got := heroLine(&engine.Snapshot{Services: list}, true); got != want {
-			t.Errorf("%q, want %q", got, want)
 		}
 	}
 }
@@ -182,96 +123,33 @@ func TestFooterSaysWhatOpenSIStandsFor(t *testing.T) {
 	}
 }
 
-// The hero card answers and offers a search; its buttons are outlines. The
-// alerts row, with the page's one filled button, comes after the providers
-// people watch most (walkthrough finding 7), so the first screen answers
-// before it asks for an address.
-func TestHeroCardHasOnePrimaryAction(t *testing.T) {
+// The first screen has one filled button at a time: the one that takes the
+// visitor's own address, and in its place after it the one that takes an email
+// address, then its code. The ways in from an AI app are links of their own.
+func TestTheFirstScreenHasOnePrimaryAction(t *testing.T) {
 	w, _ := site(t)
-	home := with(t, w, capsNone, w.home, nil)
+	w.PrivateChecks = func() float64 { return 0 }
+	home := with(t, w, capsAll, w.home, nil)
+	first := section(home, `class="first night"`)
 
-	from, to := strings.Index(home, `<div id="live"`), strings.Index(home, `id="board"`)
-	if from < 0 || to < from {
-		t.Fatal("the hero card is not where it was: no #live before #board")
-	}
+	filled := regexp.MustCompile(`<(?:button|a)\b[^>]*class="btn(?: [^"]*)?"[^>]*>[^<]*`)
 
-	card := home[from:to]
-
-	answer, search := strings.Index(card, `class="verdict `), strings.Index(card, `role="search"`)
-	if search < 0 || answer < search || strings.Contains(card, `id="hero-alerts"`) {
-		t.Fatalf("the card's order is search %d, answer %d, and alerts must not be in it", search, answer)
-	}
-
-	watched, alerts := strings.Index(home, `id="watched"`), strings.Index(home, `id="hero-alerts"`)
-	if watched < 0 || alerts < watched {
-		t.Fatalf("the alerts row (%d) is not after the most-watched list (%d)", alerts, watched)
-	}
-
-	row := home[alerts:]
-	row = row[:strings.Index(row, "</form>")]
-
-	for _, want := range []string{
-		"Hear when a service you use has trouble",
-		"Get an alert when a service goes down. Alerts are being built now; people on this list get them first.",
-		`id="waitlist-alerts"`, `name="feature" value="alerts"`, `name="source" value="/"`, `name="email" type="email" required`,
-		">Email me when it is down</button>",
-	} {
-		if !strings.Contains(row, want) {
-			t.Errorf("the alerts row has no %s", want)
+	for step, want := range map[string]string{`data-at="ask"`: `<button type="submit" class="btn">Watch`, `data-at="tell" hidden`: `<button type="submit" class="btn">Tell me`, `data-at="done" hidden`: `<button type="submit" class="btn">Go`} {
+		if got := filled.FindAllString(section(first, step), -1); len(got) != 1 || got[0] != want {
+			t.Errorf("%s has the filled buttons %q, want %q alone", step, got, want)
 		}
 	}
 
-	// A filled control has a background of its own and white words. The
-	// card has none; the alerts row has one, its submit button.
-	filled := regexp.MustCompile(`<(?:button|a)\b[^>]*class="([^"]*)"[^>]*>`)
-
-	count := func(html string) (n int, all []string) {
-		for _, m := range filled.FindAllStringSubmatch(html, -1) {
-			class := " " + m[1] + " "
-			if strings.Contains(class, " btn ") || strings.Contains(class, " btn-accent ") || strings.Contains(class, " bg-night ") || strings.Contains(class, " bg-accent ") {
-				n++
-				all = append(all, m[0])
-			}
-		}
-
-		return n, all
+	if n := len(filled.FindAllString(first, -1)); n != 3 {
+		t.Errorf("the first screen has %d filled buttons, want one for each step of its box", n)
 	}
 
-	if n, all := count(card); n != 0 {
-		t.Errorf("the hero card has %d filled controls, want 0: %v", n, all)
-	}
+	// The header has no second one beside it, only the way to sign in.
+	head := headOf(t, home)
+	mustHave(t, "the header", head, `<a class="btn2" href="/signin">Sign in</a>`)
 
-	if n, all := count(row); n != 1 || !strings.Contains(all[0], `type="submit"`) {
-		t.Errorf("the alerts row has filled controls %v, want its submit button alone", all)
-	}
-
-	form := card[search:]
-	for _, want := range []string{`class="btn2"`, "Check status</button>", "Report a problem</a>"} {
-		if !strings.Contains(form, want) {
-			t.Errorf("the search row has no %s", want)
-		}
-	}
-
-	if m := regexp.MustCompile(`<a href="#report" class="([^"]*)"`).FindStringSubmatch(form); m == nil || m[1] != "btn2" {
-		t.Errorf("Report a problem is not an outline button: %v", m)
-	}
-
-	// With alerts live the row links to them and takes no address.
-	live := with(t, w, capsMail, w.home, nil)
-	row = live[strings.Index(live, `id="hero-alerts"`):]
-	row = row[:strings.Index(row, "<details")]
-
-	if strings.Contains(row, `action="/waitlist"`) || !strings.Contains(row, `<a href="/alerts"`) || !strings.Contains(row, "Free for up to 3 services.") || !strings.Contains(row, "again when it recovers") {
-		t.Errorf("with alerts live the row is %q", visible(row))
-	}
-
-	if n, all := count(row); n != 1 {
-		t.Errorf("with alerts live the row has filled controls %v, want one", all)
-	}
-
-	// Slack, Discord and a webhook are offered only where they can be added.
-	if strings.Contains(row, "Slack") != storesSecrets(capsMail) || !strings.Contains(row, "one email a day") {
-		t.Errorf("with alerts live the row says %q", visible(row))
+	if got := filled.FindAllString(head, -1); len(got) != 0 {
+		t.Errorf("the header of the home page has the filled buttons %q", got)
 	}
 }
 
@@ -279,10 +157,11 @@ func TestHeroCardHasOnePrimaryAction(t *testing.T) {
 // page is about one.
 var alertsLink = regexp.MustCompile(`<a href="/alerts(\?service=[a-z0-9-]+)?" class="(go|btn full)">Get an alert next time( →)?</a>`)
 
-// "Get alerts" in the header leads to where an address is taken: the hero's
-// form while alerts are coming soon, with the service on a service's page.
-// "Sign in" is offered only where a visitor can sign in.
-func TestHeaderLeadsToTheAlertsForm(t *testing.T) {
+// "Get alerts" in the header leads to where alerts are set up, or to their
+// waitlist while they are coming soon, with the service on a service's page.
+// "Sign in" is offered only where a visitor can sign in. With both live the
+// home page's header has the sign-in alone: its first screen has the rest.
+func TestHeaderLeadsToTheAlerts(t *testing.T) {
 	w, _ := site(t)
 
 	button := regexp.MustCompile(`<a class="btn" data-alerts href="([^"]*)">(?:Get alerts|Alerts waitlist)</a>`)
@@ -293,21 +172,22 @@ func TestHeaderLeadsToTheAlertsForm(t *testing.T) {
 		want         string
 		signin, name string
 	}{
-		{"/", capsNone, "/#hero-alerts", "no", "nothing connected"},
-		{"/methodology", capsNone, "/#hero-alerts", "no", "nothing connected"},
-		{"/incidents", capsNone, "/#hero-alerts", "no", "nothing connected"},
-		{"/status/openai", capsNone, "/waitlist?feature=alerts&amp;service=openai", "no", "nothing connected"},
-		{"/is-chatgpt-down", capsNone, "/waitlist?feature=alerts&amp;service=openai", "no", "nothing connected, by a named alias"},
-		{"/is-chat-gpt-down", capsNone, "/waitlist?feature=alerts&amp;service=openai", "no", "nothing connected, by an alias"},
-		{"/", capsGoogle, "/#hero-alerts", "yes", "Google only"},
-		{"/", capsMail, "/alerts", "yes", "mail"},
+		{"/", capsNone, "/waitlist?feature=alerts", "no", "nothing connected"},
+		{"/methodology", capsNone, "/waitlist?feature=alerts", "no", "nothing connected"},
+		{"/incidents", capsNone, "/waitlist?feature=alerts", "no", "nothing connected"},
+		{"/status/openai", capsNone, "/waitlist?feature=alerts&service=openai", "no", "nothing connected"},
+		{"/is-chatgpt-down", capsNone, "/waitlist?feature=alerts&service=openai", "no", "nothing connected, by a named alias"},
+		{"/is-chat-gpt-down", capsNone, "/waitlist?feature=alerts&service=openai", "no", "nothing connected, by an alias"},
+		{"/", capsGoogle, "/waitlist?feature=alerts", "yes", "Google only"},
+		{"/", capsMail, "", "yes", "mail"},
+		{"/methodology", capsMail, "/alerts", "yes", "mail"},
 		{"/status/openai", capsMail, "/alerts?service=openai", "yes", "mail"},
 	} {
 		h, params := route(w, tc.path)
 		head := headOf(t, with(t, w, tc.caps, h, params))
 
 		m := button.FindStringSubmatch(head)
-		if m == nil || m[1] != tc.want {
+		if tc.want == "" && m != nil || tc.want != "" && (m == nil || html.UnescapeString(m[1]) != tc.want) {
 			t.Errorf("%s (%s): Get alerts leads to %v, want %s", tc.path, tc.name, m, tc.want)
 		}
 
@@ -318,8 +198,8 @@ func TestHeaderLeadsToTheAlertsForm(t *testing.T) {
 
 }
 
-// The home page keeps the plans on /pricing, and shows its box about the
-// weekly email and alerts only while one of them works.
+// The home page keeps the plans on /pricing, and the weekly email on its own
+// page: its footer leads there, or to the waitlist while it is coming soon.
 func TestHomeIsShorter(t *testing.T) {
 	w, _ := site(t)
 
@@ -334,15 +214,15 @@ func TestHomeIsShorter(t *testing.T) {
 	}
 
 	soon := with(t, w, capsNone, w.home, nil)
-	mustLack(t, "nothing", soon, `id="weekly"`, `id="api"`, `name="feature" value="weekly_email"`, `"/alerts"`)
+	mustLack(t, "nothing", soon, `id="api"`, `name="feature" value="weekly_email"`, `"/alerts"`)
 	// The footer's weekly email is marked coming soon and leads to its own
-	// waitlist, not the hero's alerts form.
+	// waitlist, not the one of the alerts.
 	mustHave(t, "nothing", footOf(t, soon), `<a href="/waitlist?feature=weekly_email">Weekly email (coming soon)</a>`)
-	mustLack(t, "nothing", footOf(t, soon), `href="/#hero-alerts"`)
+	mustLack(t, "nothing", footOf(t, soon), `href="/waitlist?feature=alerts"`)
 
 	live := with(t, w, capsMail, w.home, nil)
-	mustHave(t, "mail", live, `<div id="weekly"`, `action="/newsletter"`)
-	mustHave(t, "mail", footOf(t, live), `<a href="/#weekly">Weekly email</a>`)
+	mustLack(t, "mail", live, `action="/newsletter"`)
+	mustHave(t, "mail", footOf(t, live), `<a href="/weekly">Weekly email</a>`)
 }
 
 var (
@@ -476,29 +356,24 @@ func TestHeroSubLineSaysEachFactOnce(t *testing.T) {
 	for name, tc := range map[string]struct {
 		s    *engine.Snapshot
 		want string
-		url  string
 	}{
 		"none down": {
 			&engine.Snapshot{Services: []*engine.Service{ok("a", "Alpha"), ok("b", "Beta"), ok("c", "Gamma")}, Totals: engine.Totals{Monitored: 3, Operational: 3}},
-			"3 services listed", "",
+			"3 services listed",
 		},
 		"one down with an open incident": {
 			&engine.Snapshot{Services: []*engine.Service{bad, ok("b", "Beta"), ok("c", "Gamma")}, Totals: engine.Totals{Monitored: 3, Operational: 2, Degraded: 1, Worst: bad}},
-			"2 of 3 services with no problem · open for 2 h 44 min", "/incidents/7",
+			"2 of 3 services with no problem · open for 2 h 44 min",
 		},
 		"several down": {
 			&engine.Snapshot{Services: []*engine.Service{bad, other, ok("c", "Gamma")}, Totals: engine.Totals{Monitored: 3, Operational: 1, Degraded: 1, Major: 1, Worst: other}},
-			"1 of 3 services with no problem", "",
+			"1 of 3 services with no problem",
 		},
 	} {
 		h := w.hero(tc.s, now)
 
 		if h.Sub != tc.want {
 			t.Errorf("%s: the line reads %q, want %q", name, h.Sub, tc.want)
-		}
-
-		if h.IncidentURL != tc.url {
-			t.Errorf("%s: the incident link is %q, want %q", name, h.IncidentURL, tc.url)
 		}
 
 		// Neither a provider's name nor a duration is said twice between
@@ -799,38 +674,28 @@ func TestDirectoryHeadingDoesNotOverclaim(t *testing.T) {
 	}
 }
 
-// A board tile lets a long merged name take a second line; it is not cut.
-func TestBoardTileNameWraps(t *testing.T) {
+// A long name takes a second line, in the home page's list and on a card; it
+// is not cut.
+func TestALongNameWraps(t *testing.T) {
 	w, _ := site(t)
-	board := section(do(t, w.home, in{}).body, `id="board"`)
+	home := do(t, w.home, in{}).body
 
-	names := regexp.MustCompile(`<span class="hd">.*?</span><span><b>([^<]+)</b>`).FindAllStringSubmatch(board, -1)
-	if len(names) < 10 {
-		t.Fatalf("only %d tile names were found on the board", len(names))
+	names := regexp.MustCompile(`<b>([^<]+)</b>`).FindAllStringSubmatch(section(home, `id="watched"`), -1)
+	if len(names) != watchedMax {
+		t.Fatalf("%d names on the list, want %d", len(names), watchedMax)
 	}
 
-	merged := 0
-
-	for _, m := range names {
-		if strings.Contains(m[1], " · ") {
-			merged++
+	// The stylesheet cuts none: no rule for one keeps it to a line.
+	for _, box := range []string{`\.tile`, `\.wall-of`} {
+		rules := regexp.MustCompile(`[^{}]*`+box+`[a-z. ]* b ?\{([^}]*)\}`).FindAllStringSubmatch(lookCSS(t), -1)
+		if len(rules) == 0 {
+			t.Fatalf("the stylesheet has no rule for the name in a %s", box)
 		}
-	}
 
-	if merged == 0 {
-		t.Fatal("the board has no merged name to wrap")
-	}
-
-	// The stylesheet cuts no name of a tile: none of its rules for one keeps
-	// it to a line.
-	rules := regexp.MustCompile(`[^{}]*\.tile[a-z. ]* b ?\{([^}]*)\}`).FindAllStringSubmatch(lookCSS(t), -1)
-	if len(rules) == 0 {
-		t.Fatal("the stylesheet has no rule for the name of a tile")
-	}
-
-	for _, r := range rules {
-		if strings.Contains(r[1], "nowrap") || strings.Contains(r[1], "ellipsis") {
-			t.Errorf("a name is cut to one line: %s", r[0])
+		for _, r := range rules {
+			if strings.Contains(r[1], "nowrap") || strings.Contains(r[1], "ellipsis") {
+				t.Errorf("a name is cut to one line: %s", r[0])
+			}
 		}
 	}
 }
@@ -925,8 +790,7 @@ func TestTheGridNeedsThreeCards(t *testing.T) {
 
 	mustLack(t, "home", do(t, w.home, in{}).body, "Measured by us right now", `id="status"`)
 
-	// A site that hears from two providers only: no grid, and the home page's
-	// report panel closes to the board.
+	// A site that hears from two providers only: no grid.
 	keep := map[string]bool{"openai": true, "anthropic": true}
 
 	var silent []string
@@ -954,11 +818,7 @@ func TestTheGridNeedsThreeCards(t *testing.T) {
 
 	mustLack(t, "two providers", home, `id="status"`, "Measured by us right now", `"#status"`, "We have no measurement of our own yet", `id="report-card-`)
 	mustLack(t, "two providers, ranking", do(t, few.fastest, in{}).body, `id="measured"`)
-	mustHave(t, "two providers", home, `<section id="board"`)
-
-	if strings.Contains(home, `id="report"`) && !strings.Contains(home, `<a href="#board" class="btn3">Close</a>`) {
-		t.Errorf("the report panel does not close to the board")
-	}
+	mustHave(t, "two providers", home, `<section id="watched"`)
 
 	ids := idsOf(home)
 	for _, m := range hrefRe.FindAllStringSubmatch(home, -1) {
@@ -1174,7 +1034,7 @@ func TestReportPageTakesAnAddress(t *testing.T) {
 
 	// With the weekly email live there is no waitlist to join.
 	live := with(t, w, capsMail, h, params)
-	if strings.Contains(live, `action="/waitlist"`) || !strings.Contains(live[strings.Index(live, `id="report-email"`):], `href="/#weekly"`) {
+	if strings.Contains(live, `action="/waitlist"`) || !strings.Contains(live[strings.Index(live, `id="report-email"`):], `href="/weekly"`) {
 		t.Errorf("%s with the weekly email live: it still shows the waitlist form, or no link to the email", path)
 	}
 
@@ -1235,8 +1095,8 @@ func TestIncidentPagesTakeAnAlertAddress(t *testing.T) {
 			t.Errorf("%s: the form is not in a bar that keeps its line", name)
 		}
 
-		if strings.Contains(body, `href="/waitlist?feature=alerts"`) || strings.Contains(body, `"/alerts"`) {
-			t.Errorf("%s: a link to the alerts waitlist forgets the service, or leads to a box that is not there", name)
+		if main := mainOf(t, body); strings.Contains(main, `href="/waitlist?feature=alerts"`) || strings.Contains(main, `"/alerts"`) {
+			t.Errorf("%s: a link to the alerts waitlist stands beside its form", name)
 		}
 	}
 

@@ -33,16 +33,30 @@ type Newsletter struct {
 	secret  string
 	now     func() time.Time
 	limit   *httpx.Limiter
+	// siteDay is how many confirm emails one network may ask for in a day,
+	// and emailDay how many one address gets.
+	siteDay, emailDay *httpx.Limiter
+	// Budget takes one of the day's emails from the cap all mail shares; nil
+	// knows no cap.
+	Budget func(ctx context.Context) (giveBack func(), ok bool)
 }
+
+var (
+	errManyConfirms = httpx.TooMany("Too many confirm emails were asked for today. Please try again tomorrow.")
+	errNoConfirms   = httpx.TooMany("We can’t send more confirm emails today. Please try again after 00:00 UTC.")
+)
 
 // NewNewsletter builds the service. secret is SESSION_SECRET; see token.
 func NewNewsletter(repo NewsletterRepo, mail Mailer, baseURL, secret string, now func() time.Time) *Newsletter {
 	n := &Newsletter{
 		repo: repo, mail: mail, baseURL: strings.TrimRight(baseURL, "/"), secret: secret, now: now,
-		limit: httpx.NewLimiter(5, time.Hour),
+		limit:   httpx.NewLimiter(5, time.Hour),
+		siteDay: httpx.NewLimiter(10, mailWindow), emailDay: httpx.NewLimiter(3, mailWindow),
 	}
 
 	n.limit.SetClock(now)
+	n.siteDay.SetClock(now)
+	n.emailDay.SetClock(now)
 
 	return n
 }
@@ -67,11 +81,33 @@ func (n *Newsletter) Subscribe(ctx context.Context, rawEmail, ip string) error {
 		return ErrBadEmail
 	}
 
-	if !n.limit.Allow(ip) {
+	if !n.limit.Allow(httpx.Network(ip)) {
 		return ErrTooMany
 	}
 
-	return n.invite(ctx, email)
+	if !n.siteDay.Allow(httpx.Site(ip)) || !n.emailDay.Allow(email) {
+		return errManyConfirms
+	}
+
+	if n.Budget == nil {
+		_, err := n.invite(ctx, email)
+
+		return err
+	}
+
+	// Asked before the address is looked up, so that the answer is the same
+	// for one that is on the list.
+	giveBack, ok := n.Budget(ctx)
+	if !ok {
+		return errNoConfirms
+	}
+
+	sent, err := n.invite(ctx, email)
+	if !sent {
+		giveBack()
+	}
+
+	return err
 }
 
 // Invite starts the double opt-in for an address that asked for the weekly
@@ -84,17 +120,20 @@ func (n *Newsletter) Invite(ctx context.Context, rawEmail string) error {
 		return ErrBadEmail
 	}
 
-	return n.invite(ctx, email)
+	_, err := n.invite(ctx, email)
+
+	return err
 }
 
-func (n *Newsletter) invite(ctx context.Context, email string) error {
+// invite reports whether a confirm email went out.
+func (n *Newsletter) invite(ctx context.Context, email string) (sent bool, err error) {
 	sub, exists, err := n.repo.NewsletterByEmail(ctx, email)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	if exists && sub.Confirmed && !sub.Unsubscribed {
-		return nil
+		return false, nil
 	}
 
 	token := n.token(email)
@@ -106,10 +145,12 @@ func (n *Newsletter) invite(ctx context.Context, email string) error {
 	}
 
 	if err != nil {
-		return err
+		return false, err
 	}
 
-	return n.mail.Send(ctx, newsletterConfirmMail(email, n.baseURL+"/newsletter/confirm?token="+token))
+	err = n.mail.Send(ctx, newsletterConfirmMail(email, n.baseURL+"/newsletter/confirm?token="+token))
+
+	return err == nil, err
 }
 
 // Linked is the subscriber a link's token stands for. It changes nothing.

@@ -416,7 +416,11 @@ func TestTheHomeHeroSaysTheTermInFull(t *testing.T) {
 		}
 	}
 
-	hero := meta(body, `(?s)<section class="hero\b[^>]*>(.*?)<ul class="hero-chips`)
+	hero := section(body, `class="first night"`)
+	if !strings.Contains(hero, `class="hero-title"`) {
+		t.Fatal("the home page has no first screen")
+	}
+
 	if foot := untied(visible(body[strings.Index(body, "<footer"):])); !strings.Contains(foot, "OpenSI stands for Open Super Intelligence.") {
 		t.Errorf("the footer does not name Open Super Intelligence: %q", foot)
 	}
@@ -495,7 +499,7 @@ func TestTheOwnersStringsAreOnThePage(t *testing.T) {
 			`>Every Super Intelligence service we track, on one live board</h1>`, "Live status for every Super Intelligence service we track: ",
 		}},
 		"/": {do(t, w.home, in{}).body, []string{
-			`>Having a problem with a service?</h2>`,
+			`>Know when something breaks</h2>`, "We’re independent, not affiliated with any provider.",
 			"Not affiliated with any provider. Names and marks belong to their owners.",
 		}},
 		"the 404 page": {do(t, w.status, in{path: map[string]string{"slug": "nope"}}).body, []string{`<a href="/tools" class="btn2">All Super Intelligence services</a>`}},

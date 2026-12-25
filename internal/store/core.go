@@ -688,10 +688,3 @@ func (s *Store) SaveContribution(ctx context.Context, kind, email, provider, not
 
 	return err
 }
-
-// SaveSuggestion stores a "Suggest a service" submission.
-func (s *Store) SaveSuggestion(ctx context.Context, name, url string, now time.Time) error {
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO suggestions (name, url, created_at) VALUES (?,?,?)`, name, url, T(now))
-
-	return err
-}

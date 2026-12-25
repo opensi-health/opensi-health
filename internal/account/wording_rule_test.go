@@ -147,7 +147,7 @@ func TestNoNoticeOrActivityLineSaysAIOrSI(t *testing.T) {
 
 	for _, action := range []string{
 		ActSignin, ActSigninRefused, ActSignout, ActTeamSwitch, ActKeyCreate, ActKeyRevoke, ActProbeAdd, ActProbeDelete, ActAlertAdd,
-		ActAlertDelete, ActChannelAdd, ActChannelDelete, ActInvite, ActPlanChanged, ActSeatLost, ActConfigReload, ActCauseHidden, ActCSRFRefused,
+		ActAlertDelete, ActChannelAdd, ActChannelDelete, ActInvite, ActPlanChanged, ActSeatLost, ActConfigReload, ActCauseHidden, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActCSRFRefused,
 		ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered, "unknown.action",
 	} {
 		for _, outcome := range []string{OutcomeOK, OutcomeRefused, OutcomeError} {

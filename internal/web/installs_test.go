@@ -17,7 +17,7 @@ func TestI140EachInstallLinkCarriesTheServersAddress(t *testing.T) {
 
 	got := map[string]map[string]string{}
 
-	for _, in := range installs(at) {
+	for _, in := range installs(at, false) {
 		u, err := url.Parse(string(in.Href))
 		if err != nil {
 			t.Fatalf("%s: %v", in.App, err)
@@ -60,6 +60,12 @@ func TestI140EachInstallLinkCarriesTheServersAddress(t *testing.T) {
 			}
 
 			unmarshal(t, q.Get("config"), &cfg)
+		case "Goose":
+			if u.Scheme != "goose" || u.Host != "extension" || q.Get("type") != "streamable_http" || q.Get("id") != serverName {
+				t.Errorf("Goose: %s", in.Href)
+			}
+
+			cfg["url"] = q.Get("url")
 		default:
 			t.Errorf("%s has no test: add one that reads its link back", in.App)
 		}
@@ -75,7 +81,7 @@ func TestI140EachInstallLinkCarriesTheServersAddress(t *testing.T) {
 		got[in.App] = cfg
 	}
 
-	if len(got) != 4 {
+	if len(got) != 5 {
 		t.Errorf("apps: %v", got)
 	}
 }
@@ -93,7 +99,7 @@ func TestI140TheGuideShowsEveryInstallLink(t *testing.T) {
 		links[m[1]] = html.UnescapeString(m[2])
 	}
 
-	for _, in := range installs(w.BaseURL + "/mcp") {
+	for _, in := range installs(w.BaseURL+"/mcp", false) {
 		if links[in.App] != string(in.Href) {
 			t.Errorf("%s: %q on the page, built %q", in.App, links[in.App], in.Href)
 		}

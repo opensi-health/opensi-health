@@ -14,6 +14,7 @@
 <li>Do not submit false problem reports or try to get around rate limits.</li>
 {{if .Can "api"}}<li>API keys are personal to your team. Respect the quota of your plan.</li>{{end}}
 {{if .Can "private_probes"}}<li>Private probes may only target services and keys you are allowed to use.</li>{{end}}
+{{if .MyServices}}<li>Watch only websites and APIs that are yours or that you may check. An app you connect acts for you: what it adds or stops counts as yours.</li>{{end}}
 </ul>
 {{if and $paid (not .Selling)}}<h2>Paid plans</h2>
 <p>Plans renew monthly until cancelled. You can cancel at any time; the plan stays active until the end of the paid period.</p>{{end}}

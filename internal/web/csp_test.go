@@ -436,9 +436,21 @@ func TestEveryPageSatisfiesItsContentSecurityPolicy(t *testing.T) {
 			// The scripts the pages load are files we serve.
 			files := scriptSrcURL.FindAllStringSubmatch(home, -1)
 			// With PostHog on there are two more: the cookie choice and the loader.
-			if want := map[bool]int{false: 6, true: 8}[w.PostHogKey != ""]; len(files) != want {
+			if want := map[bool]int{false: 9, true: 11}[w.PostHogKey != ""]; len(files) != want {
 				t.Errorf("the home page loads %d scripts, want %d: %v", len(files), want, files)
 			}
+
+			// Three of them are for the home page alone: the picture, the
+			// list of apps and the box for the visitor's own address.
+			for name, h := range map[string]gofr.Handler{"/tools": w.tools, "/incidents": w.incidents, "/methodology": w.static_("methodology")} {
+				if other := do(t, h, in{}).body; len(scriptSrcURL.FindAllString(other, -1)) != len(files)-3 {
+					t.Errorf("%s does not load the home page's scripts without its own three", name)
+				} else {
+					mustLack(t, name, other, "/static/city.js", "/static/chooser.js", "/static/watch.js")
+				}
+			}
+
+			mustHave(t, "/", home, "/static/city.js", "/static/chooser.js", "/static/watch.js")
 
 			for _, m := range files {
 				name, v, _ := strings.Cut(strings.TrimPrefix(m[1], "/static/"), "?v=")

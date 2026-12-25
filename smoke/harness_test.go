@@ -28,6 +28,7 @@ import (
 	"github.com/chromedp/cdproto/network"
 	cdppage "github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
 
 const (
@@ -40,6 +41,10 @@ var (
 	baseURL    = strings.TrimRight(os.Getenv("SMOKE_URL"), "/")
 	logPath    = os.Getenv("SMOKE_LOG")
 	adminEmail = os.Getenv("SMOKE_ADMIN_EMAIL")
+
+	// sitesOn says that the server watches visitors' own websites
+	// (SITES_PRIVATE=on): run.sh --sites. It is off in every other run.
+	sitesOn = os.Getenv("SMOKE_SITES") == "1"
 
 	chrome context.Context
 	serial atomic.Int64
@@ -462,6 +467,28 @@ func (p *tab) clickThrough(what, sel string) int {
 	return int(resp.Status)
 }
 
+// enter presses Enter in a field whose form loads a page, and answers with
+// that page's HTTP status.
+func (p *tab) enter(what, sel string) int {
+	p.t.Helper()
+	p.run(what+": focus "+sel, waitFor, script(`document.querySelector(`+q(sel)+`).focus()`))
+
+	ctx, cancel := context.WithTimeout(p.ctx, 20*time.Second)
+	defer cancel()
+
+	p.touched()
+	resp, err := chromedp.RunResponse(ctx, chromedp.KeyEvent(kb.Enter))
+	if err != nil {
+		fatalf(p.t, "%s: Enter in %q did not load a page: %v (at %s)", what, sel, err, p.location())
+	}
+
+	if resp == nil {
+		fatalf(p.t, "%s: Enter in %q gave no response", what, sel)
+	}
+
+	return int(resp.Status)
+}
+
 // click is a real mouse click on a control that does not load a new page.
 func (p *tab) click(what, sel string) {
 	p.t.Helper()
@@ -784,6 +811,12 @@ func (p *tab) useLink(addr, link string) {
 	// presses its Sign in button.
 	if p.noScript {
 		p.clickThrough("sign-in link without JavaScript: Sign in", `form#magic-confirm button[type="submit"]`)
+	}
+
+	// So does whoever opens a link that another browser asked for.
+	const waits = `form[action="/auth/magic/confirm"]:not(#magic-confirm) button[type="submit"]`
+	if p.has(waits) {
+		p.clickThrough("sign-in link of another browser: Sign in", waits)
 	}
 
 	p.until("signed in by the link", `location.pathname === "/app" && document.querySelector("h1") !== null`)

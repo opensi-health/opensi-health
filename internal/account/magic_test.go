@@ -168,7 +168,7 @@ func TestConfirmPage(t *testing.T) {
 	r := newHandlerRig(t, "https://health.example")
 
 	ex := exchange("", nil)
-	ex.Header.Set("Cookie", linkCookie+"=abc")
+	ex.Header.Set("Cookie", linkCookie+"=abc; "+halfCookie+"=def")
 	ex.Query.Set("next", "/app/billing/checkout?plan=pro")
 
 	out, err := r.req(r.h.MagicConfirmPage, ex, "")

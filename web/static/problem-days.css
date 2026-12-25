@@ -1,0 +1,87 @@
+/* OpenSI Health: the calendar of problem days (/problem-days). The colours of
+   a day are its own; everything else is look.css. */
+#pd { --pd-both: #9b2626; --pd-both-fg: #ffffff; --pd-one: #f2ab86; --pd-one-fg: #101c1f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #pd { --pd-both: #ff7a70; --pd-both-fg: #101c1f; --pd-one: #8a452a; --pd-one-fg: #ffffff; } }
+:root[data-theme="dark"] #pd { --pd-both: #ff7a70; --pd-both-fg: #101c1f; --pd-one: #8a452a; --pd-one-fg: #ffffff; }
+.pd-title { max-width: 30ch; }
+
+.pd-picks { display: flex; flex-wrap: wrap; gap: 12px; }
+.pd-picks[hidden] { display: none; }
+.pd-picks label { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 24px 12px 18px; border: 1px solid var(--line2); border-radius: 16px; background: var(--card); cursor: pointer; }
+.pd-picks label:hover { border-color: var(--sub); }
+.pd-picks input { flex: none; }
+.pd-picks span { display: grid; }
+.pd-picks b { font-weight: 600; line-height: 1.35; }
+.pd-picks small { font-size: 14px; line-height: 1.4; color: var(--sub); }
+
+.pd-key { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 14px; color: var(--sub); }
+.pd-key li { display: flex; align-items: center; gap: 9px; }
+.pd-key li[hidden] { display: none; }
+.pd-key i { width: 16px; height: 16px; border-radius: 5px; flex: none; }
+
+.pd-year { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 44px 40px; }
+.pd-month { display: grid; align-content: start; gap: 10px; }
+.pd-month h2 { font-size: 18px; letter-spacing: -.01em; }
+.pd-week, .pd-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.pd-week { display: none; }
+.pd-week i { font: 400 14px/1.4 "DM Sans", sans-serif; color: var(--sub); text-align: center; }
+.pd-grid > * { display: grid; place-items: center; min-height: 36px; border-radius: 9px; font-size: 14px; line-height: 1; font-variant-numeric: tabular-nums; }
+.pd-grid > a:hover { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--sub); }
+.pd-grid > a[aria-current="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
+.pd-both, .pd-grid > a.pd-both { background: var(--pd-both); color: var(--pd-both-fg); }
+.pd-one, .pd-grid > a.pd-one { background: var(--pd-one); color: var(--pd-one-fg); }
+.pd-small, .pd-grid > a.pd-small { border: 2px solid var(--pd-one); color: var(--ink2); }
+.pd-quiet, .pd-grid > a.pd-quiet { background: var(--none-bg); color: var(--none-fg); }
+.pd-unread, .pd-grid > .pd-unread { border: 1px dashed var(--line2); color: var(--sub); }
+
+.pd-months { display: none; }
+.pd-months button { display: grid; grid-template-columns: 34px repeat(31, minmax(0, 1fr)); align-items: center; gap: 2px; min-height: 44px; padding: 0 8px; margin: 0 -8px; border: 0; border-radius: 10px; background: none; text-align: left; cursor: pointer; }
+.pd-months button[aria-pressed="true"] { background: var(--tint); font-weight: 600; }
+.pd-months b { font: inherit; font-size: 14px; }
+.pd-months i { height: 26px; border-radius: 3px; }
+.pd-months .pd-small { border-width: 1px; }
+
+.pd-day[hidden], #pd-share[hidden] { display: none; }
+.pd-day { position: sticky; bottom: 16px; z-index: 5; max-height: 46vh; overflow-y: auto; padding: 22px 68px 24px 24px; border: 1px solid var(--line2); border-radius: 18px; background: var(--card); box-shadow: var(--pop); }
+.pd-day button { position: absolute; right: 10px; top: 10px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; cursor: pointer; }
+.pd-day button:hover { background: var(--hover); }
+.pd-day h3 { margin-bottom: 14px; font: 500 20px/1.25 Outfit, system-ui, sans-serif; }
+.pd-day p, .pd-list p { color: var(--sub); }
+.pd-day ul, .pd-list ul { display: grid; gap: 14px; }
+.pd-day li, .pd-list li { display: grid; gap: 2px; font-size: 15px; line-height: 1.45; }
+.pd-day li small, .pd-list li small { font-size: 14px; color: var(--sub); }
+.pd-day q, .pd-list q { overflow-wrap: anywhere; }
+
+.faq.pd-more .prose { padding: 4px 0 28px; max-width: 68ch; }
+.faq.pd-more .prose p { padding: 0; }
+.pd-list summary small { margin-left: auto; font-size: 14px; font-weight: 400; color: var(--sub); }
+.pd-list details > div { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 32px; padding: 18px 0; border-top: 1px solid var(--line); }
+.pd-list details > div h3 { font-size: 15px; }
+.faq.pd-list details p { padding: 0; font-size: 15px; }
+
+#pd-picture:empty { display: none; }
+#pd-picture img { display: block; width: 100%; max-width: 720px; height: auto; border: 1px solid var(--line); border-radius: 16px; }
+#pd-picture a { justify-self: start; align-self: start; }
+
+@media (max-width: 1099px) { .pd-year { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 28px; } }
+
+@media (min-width: 1100px) { .pd-day ul { grid-template-columns: 1fr 1fr; column-gap: 40px; } }
+
+/* A phone: the year is twelve strips, and a month opens in cells a finger
+   can press. With no script the months stand one under the other. */
+@media (max-width: 759px) {
+  .pd-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pd-picks label { gap: 10px; min-height: 56px; padding: 10px 14px; }
+  .pd-picks small { display: none; }
+  .pd-key { display: grid; gap: 8px; }
+  .pd-months:not([hidden]) { display: grid; }
+  .pd-year { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .pd-months:not([hidden]) ~ .pd-year > .pd-month:not(.pd-on) { display: none; }
+  .pd-month h2 { font-size: 22px; }
+  .pd-week { display: grid; }
+  .pd-week, .pd-grid { gap: 5px; }
+  .pd-grid > * { min-height: 46px; border-radius: 12px; font-size: 16px; }
+  .pd-day { bottom: calc(75px + env(safe-area-inset-bottom)); padding: 18px 60px 20px 18px; }
+  .pd-list details > div { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
+@media (forced-colors: active) { .pd-grid > *, .pd-key i, .pd-months i { forced-color-adjust: none; } }

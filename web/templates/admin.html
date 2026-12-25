@@ -17,7 +17,8 @@
 {{range $d.KeyProblems}}<div class="step"><span class="pill pill-major"><i></i>Key refused</span><span class="t"><b class="mono">{{.Key}}</b><small>HTTP {{.HTTP}} · {{.What}} · {{.Monitors}} {{if eq .Monitors 1}}monitor{{else}}monitors{{end}} · since {{stamp .Since}} · {{if .Backoff}}backed off to one call every {{span .Every}} per monitor{{else}}not backed off yet (after 3 refusals in a row){{end}}</small></span></div>{{end}}
 {{range $d.Bursts}}<div class="step"><span class="pill pill-degraded"><i></i>Burst</span><span class="t"><b>{{.Service}} probed faster</b><small>{{.Reason}} · last trigger {{ago .Since $.Now}}</small></span></div>{{end}}
 {{range $d.Open}}{{$l := rowLine . $.Now}}<div class="step"><span class="pill pill-{{.Current.Slug}}"><i></i>Incident</span><span class="t"><b>{{.ServiceName}}: {{$l.Title}}</b><small>{{openSince . $.Now}}{{if .Recovering}} · recovering{{end}}</small></span><a class="bt bt-g" href="/incidents/{{.ID}}">Open</a></div>{{end}}
-{{if not $d.Attention}}<div class="step"><span class="t"><b>All clear</b><small>No key is being refused, no service is being probed faster and no incident is open.</small></span></div>{{end}}
+{{if $d.IssuesUnread}}<div class="step"><span class="pill pill-major"><i></i>Reports</span><span class="t"><b>Reports from visitors could not be counted</b><small>The database did not answer.</small></span><a class="bt bt-g" href="/admin/issues">Open</a></div>{{else if $d.IssuesOpen}}<div class="step"><span class="pill pill-degraded"><i></i>Reports</span><span class="t"><b>{{count $d.IssuesOpen "report" "reports"}} from visitors open</b><small>{{if $d.IssuesPrivate}}{{num $d.IssuesPrivate}} about billing, an account or security.{{else}}None is about billing, an account or security.{{end}}</small></span><a class="bt bt-g" href="/admin/issues">Open</a></div>{{end}}
+{{if not $d.Attention}}<div class="step"><span class="t"><b>All clear</b><small>No key is being refused, no service is being probed faster{{if .Issues}}, {{else}} {{end}}{{if .Issues}}no incident is open and no report from a visitor is waiting{{else}}and no incident is open{{end}}.</small></span></div>{{end}}
 </div>
 <div class="pane-f"><span class="help">A key is named by its environment variable; the value is never shown. A refused call says nothing about the provider: it is left out of every status and figure, starts no burst, and after 3 in a row the monitor is called less often, down to once an hour. “Since” is counted from the last restart.</span></div>
 </section>
@@ -51,7 +52,8 @@
 <dt>Pending</dt><dd>{{$d.Pending}} results</dd>
 <dt>Dropped</dt><dd>{{$d.Dropped}}</dd>
 <dt>Checks last minute</dt><dd class="mono">{{$d.Dispatched}}</dd>
-</dl></section>
+{{with $d.PrivateChecks}}<dt>Private services</dt><dd class="mono">{{.}}</dd>
+{{end}}</dl></section>
 </div>
 {{end}}
 

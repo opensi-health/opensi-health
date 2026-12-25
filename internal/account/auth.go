@@ -2,12 +2,15 @@ package account
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"net/url"
 	"strings"
@@ -123,8 +126,17 @@ type Auth struct {
 	// It is per instance, like the rate limits.
 	homeMu sync.Mutex
 
+	codeLimit  *httpx.Limiter
 	ipLimit    *httpx.Limiter
 	emailLimit *httpx.Limiter
+	// dayLimit is how many sign-in emails one address gets in a day,
+	// pairLimit how many of them one network may ask for, networkDay how many
+	// a network may ask for in all, and codeFrom how many codes one visitor
+	// may type.
+	dayLimit, pairLimit, networkDay, codeFrom *httpx.Limiter
+	// takeMail spends one of the site's emails of the day on a sign-in; nil
+	// knows no limit.
+	takeMail func(ctx context.Context) bool
 
 	googleID     string
 	googleSecret string
@@ -145,13 +157,21 @@ func NewAuth(repo AuthRepo, mail Mailer, baseURL, googleID, googleSecret string,
 	a := &Auth{
 		repo: repo, mail: mail, baseURL: strings.TrimRight(baseURL, "/"), now: now, log: orNop(log),
 		ipLimit: httpx.NewLimiter(10, MagicLinkTTL), emailLimit: httpx.NewLimiter(3, MagicLinkTTL),
-		googleID: googleID, googleSecret: googleSecret,
+		codeLimit: httpx.NewLimiter(signinTries, MagicLinkTTL), codeFrom: httpx.NewLimiter(30, MagicLinkTTL),
+		dayLimit: httpx.NewLimiter(mailsADay, mailWindow), pairLimit: httpx.NewLimiter(mailsAPair, mailWindow),
+		networkDay: httpx.NewLimiter(mailsANetwork, mailWindow),
+		googleID:   googleID, googleSecret: googleSecret,
 		http:          &http.Client{Timeout: 10 * time.Second},
 		googleAuthURL: googleAuthURL, googleTokenURL: googleTokenURL,
 	}
 
 	a.ipLimit.SetClock(now)
 	a.emailLimit.SetClock(now)
+	a.codeLimit.SetClock(now)
+	a.codeFrom.SetClock(now)
+	a.dayLimit.SetClock(now)
+	a.pairLimit.SetClock(now)
+	a.networkDay.SetClock(now)
 
 	return a
 }
@@ -166,20 +186,102 @@ func (a *Auth) RequestMagicLink(ctx context.Context, rawEmail, ip string) error 
 // carried in the link so it works from another device too. Only a path that
 // SafeNext accepts is carried.
 func (a *Auth) RequestMagicLinkTo(ctx context.Context, rawEmail, ip, next string) error {
+	_, err := a.RequestSignIn(ctx, rawEmail, ip, next)
+
+	return err
+}
+
+// The code in the sign-in email, for a person who reads their mail on
+// another device, or whose mail app opens links in another browser: six
+// characters that are not mistaken for each other. It works only in the
+// browser that asked, which holds the other half.
+const (
+	codeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+	codeLen      = 6
+	// signinTries is how many codes one request takes. With three requests
+	// for an address in fifteen minutes, that is 15 of 887 million.
+	signinTries = 5
+)
+
+// Sign-in emails in a day. An address gets mailsADay: whoever it belongs to
+// may not have asked. One network can ask for mailsAPair of them, so that the
+// rest stay for its owner elsewhere, and for mailsANetwork in all, so that the
+// site's emails of a day are shared.
+const (
+	mailsADay     = 20
+	mailsAPair    = 6
+	mailsANetwork = 15
+)
+
+// ErrManyMails is an address or a network that had its emails of the day.
+var ErrManyMails = httpx.TooMany("Too many sign-in emails were asked for today. Please try again tomorrow.")
+
+// ErrMailFull is a sign-in email that the day has no room for: the rest of
+// the day's emails are for alerts.
+var ErrMailFull = httpx.TooMany("We can’t send more sign-in emails today. Please try again after 00:00 UTC.")
+
+// SetTakeMail sets what counts the site's emails of a day.
+func (a *Auth) SetTakeMail(f func(ctx context.Context) bool) { a.takeMail = f }
+
+// ErrBadCode is a code that signs nobody in.
+var ErrBadCode = httpx.BadRequest("That code is not right, or it has expired. Check it, or ask for another email.")
+
+func newCode() string {
+	b := make([]byte, codeLen)
+	for i := range b {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(codeAlphabet))))
+		if err != nil {
+			panic(err) // the OS has no entropy; nothing sensible can continue
+		}
+
+		b[i] = codeAlphabet[n.Int64()]
+	}
+
+	return string(b)
+}
+
+// typedCode is a code as a person typed it: "k7m 2qx".
+func typedCode(s string) string {
+	return strings.Map(func(r rune) rune {
+		if strings.ContainsRune(codeAlphabet, r) {
+			return r
+		}
+
+		return -1
+	}, strings.ToUpper(s))
+}
+
+func codeHash(half, code string) string { return HashToken("code|" + half + "|" + code) }
+
+// RequestSignIn emails a sign-in link and a code. half is for a cookie of the
+// browser that asked: the code signs in only together with it.
+func (a *Auth) RequestSignIn(ctx context.Context, rawEmail, ip, next string) (half string, err error) {
 	email, ok := NormalizeEmail(rawEmail)
 	if !ok {
-		return ErrBadEmail
+		return "", ErrBadEmail
 	}
 
-	if !a.ipLimit.Allow(ip) || !a.emailLimit.Allow(email) {
-		return ErrTooMany
+	if !a.ipLimit.Allow(httpx.Network(ip)) || !a.emailLimit.Allow(email) {
+		return "", ErrTooMany
 	}
 
-	token := httpx.Token(32)
+	// In this order: what one of them refuses is not counted by the next.
+	site := httpx.Site(ip)
+	if !a.pairLimit.Allow(site+" "+email) || !a.networkDay.Allow(site) || !a.dayLimit.Allow(email) {
+		return "", ErrManyMails
+	}
+
+	if a.takeMail != nil && !a.takeMail(ctx) {
+		return "", ErrMailFull
+	}
+
+	token, half, code := httpx.Token(32), httpx.Token(32), newCode()
 	now := a.now()
 
-	if err := a.repo.CreateMagicLink(ctx, HashToken(token), email, now, now.Add(MagicLinkTTL)); err != nil {
-		return err
+	for _, hash := range []string{HashToken(token), codeHash(half, code)} {
+		if err := a.repo.CreateMagicLink(ctx, hash, email, now, now.Add(MagicLinkTTL)); err != nil {
+			return "", err
+		}
 	}
 
 	link := a.baseURL + "/auth/magic?token=" + token
@@ -187,7 +289,37 @@ func (a *Auth) RequestMagicLinkTo(ctx context.Context, rawEmail, ip, next string
 		link += "&next=" + url.QueryEscape(next)
 	}
 
-	return a.mail.Send(ctx, signInMail(email, link))
+	return half, a.mail.Send(ctx, signInMail(email, link, code[:3]+"-"+code[3:]))
+}
+
+// FinishCode exchanges the code of the email, typed in the browser that
+// asked, for a session cookie value.
+func (a *Auth) FinishCode(ctx context.Context, half, typed, ip string) (string, error) {
+	// The half is ours: 64 hex characters. A made-up one costs no more than
+	// this look.
+	if !a.codeFrom.Allow(httpx.Network(ip)) {
+		return "", ErrTooMany
+	}
+
+	code := typedCode(typed)
+	if _, err := hex.DecodeString(half); err != nil || len(half) != 64 || len(code) != codeLen {
+		return "", ErrBadCode
+	}
+
+	if !a.codeLimit.Allow(HashToken(half)) {
+		return "", ErrTooMany
+	}
+
+	email, ok, err := a.repo.ConsumeMagicLink(ctx, codeHash(half, code), a.now())
+	if err != nil {
+		return "", err
+	}
+
+	if !ok {
+		return "", ErrBadCode
+	}
+
+	return a.signIn(ctx, email, "", "")
 }
 
 // CheckMagicLink answers ErrLinkInvalid for a link that is unknown, used or

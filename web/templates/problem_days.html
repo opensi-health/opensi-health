@@ -1,0 +1,72 @@
+{{define "content"}}
+{{$y := .D.Y}}{{$c := .D.C}}
+<link rel="stylesheet" href="{{asset "problem-days.css"}}">
+<script src="{{asset "problem-days.js"}}" defer></script>
+<div class="wrap stack page">
+<section class="stack">
+{{template "look-crumbs" .Crumbs}}
+<h1 class="pd-title" id="pd-say">Claude or OpenAI had a problem notice open on <span class="nb">{{$c.Any}} of {{$c.Days}} days in {{$y.Year}}</span></h1>
+<p class="lead">From each company’s own status page, up to {{date $y.Through}}. Short and partial problems count too, so it isn’t downtime.</p>
+</section>
+
+<section class="stack lg" id="pd" data-year="{{$y.Year}}" data-through="{{date $y.Through}}">
+<div class="stack md">
+<fieldset class="pd-picks" id="pd-picks" hidden>
+<legend class="sr">Companies to show</legend>
+{{range $c.Each}}<label><input type="checkbox" value="{{.Company.ID}}" data-name="{{.Company.Name}}" checked><span><b>{{.Company.Name}}</b><small>{{.Company.Covers}}</small></span></label>
+{{end}}</fieldset>
+<ul class="pd-key"><li><i class="pd-both"></i><span id="pd-key-both">Both had a problem</span></li><li><i class="pd-one"></i><span id="pd-key-one">One did</span></li><li><i class="pd-small"></i>Small notices, not counted</li><li><i class="pd-quiet"></i>Nothing posted</li><li><i class="pd-unread"></i>Not read yet</li></ul>
+</div>
+<div class="pd-months" id="pd-months" role="group" aria-label="Choose a month" hidden></div>
+<div class="pd-year">{{range .D.Months}}
+<section class="pd-month"><h2>{{.Name}}</h2>
+<div class="pd-week" aria-hidden="true"><i>M</i><i>T</i><i>W</i><i>T</i><i>F</i><i>S</i><i>S</i></div>
+<div class="pd-grid">{{range .Pad}}<span></span>{{end}}{{range .Days}}{{if .Read}}<a href="#d{{.Date.Format "0102"}}" class="pd-{{.Mark}}" data-c="{{.ProblemCodes}}" data-s="{{.SmallerCodes}}" aria-label="{{.Says}}">{{.Date.Day}}</a>{{else}}<span class="pd-unread" title="{{.Says}}">{{.Date.Day}}</span>{{end}}{{end}}</div></section>{{end}}
+</div>
+<div class="pd-day" id="pd-day" tabindex="-1" hidden><div role="status" id="pd-day-text"></div><button type="button" data-pd="close" aria-label="Close this day">{{icon "x"}}</button></div>
+<p class="fine" id="pd-each">{{range $i, $e := $c.Each}}{{if $i}} {{end}}{{$e.Company.Name}} had one open on {{$e.Days}} days.{{end}} Both did on {{$c.Both}}. The companies post in different ways, so this isn’t a ranking.</p>
+<div class="stack" id="pd-share" hidden>
+<div class="line"><button type="button" class="btn2" data-pd="copy">Copy a link to this view</button><button type="button" class="btn2" data-pd="picture">Make a picture</button><span class="small" role="status" id="pd-done"></span></div>
+<div class="stack" id="pd-picture"></div>
+</div>
+</section>
+
+<section class="stack">
+<div class="stack sm"><h2>How to read it</h2>
+<p class="lead">A day counts when a notice about getting answers, or getting in, was open at any time that day.</p></div>
+<div class="faq pd-more">
+<details id="how"><summary><span>What counts as a problem day?</span>{{icon "down"}}</summary><div class="prose">
+<p>The notice is about the chat, including Claude Cowork and ChatGPT Work, the models, the API for developers, or the coding agent. A problem with one model, one plan or some users counts. Days are UTC. A notice that stayed open for days counts on each of them, even if the trouble came and went.</p>
+<p>These notices are listed but don’t count:</p>
+<ul>
+<li>One added feature, such as images, voice, video, file uploads, connectors or code review.</li>
+<li>A helper inside a tool, such as skills, code execution or compaction.</li>
+<li>The web console where developers manage keys and usage.</li>
+<li>One way of signing in while others work.</li>
+<li>Billing, purchases, usage limits, admin pages, reports, ads and support.</li>
+<li>Workspaces for the US government only.</li>
+<li>A model that was withdrawn on purpose.</li>
+<li>A title that didn’t make clear which of these it was.</li>
+</ul></div></details>
+<details><summary><span>Why isn’t this a ranking?</span>{{icon "down"}}</summary><div class="prose">
+<p>Each company decides what to post, and when to close it. One that posts every small problem has more marked days here than one that stays silent. A quiet day means that nothing was posted, not that nothing went wrong.</p></div></details>
+<details><summary><span>Where does each day come from?</span>{{icon "down"}}</summary><div class="prose">
+<p>We read {{range $i, $e := $c.Each}}{{if $i}} and {{end}}{{$e.Notices}} notices on <a href="{{$e.Company.History}}" rel="noopener">{{$e.Company.Name}}’s history page</a>{{end}}, which is all of them from 1 January to {{date $y.Through}}. Our software sorted each one by its title, twice. Where the two results differed, we opened the notice or left it uncounted.</p>
+<p>Then it read 84 of the notices again, for 44 marked days picked at random. Every one was on the right day. Three had begun earlier that day than we had, and we fixed those times. It also read 16 days with no mark again, and none had a problem that should count.</p></div></details>
+<details><summary><span>What can be missing?</span>{{icon "down"}}</summary><div class="prose">
+<p>OpenAI’s list doesn’t show when a notice began. For many of them we use the time that OpenAI created the notice, so the problem can have started earlier, and a few days may be missing.</p>
+<p>A company is shown only if its whole year can be read. Is something wrong? <a href="{{.Repo}}/issues/new" rel="noopener">Tell us on GitHub</a> or on the <a href="/contribute">contribute page</a>.</p></div></details>
+</div>
+</section>
+
+<section class="stack" id="pd-list">
+<h2>Every notice, day by day</h2>
+<div class="faq pd-list">
+{{range .D.Months}}{{if .Read}}<details><summary><span>{{.Name}}</span><small>{{.Any}} of {{.Read}} days</small>{{icon "down"}}</summary>
+{{range .Days}}{{if .Notices}}<div id="d{{.Date.Format "0102"}}"><h3>{{.Date.Format "Monday 2 January"}}</h3><ul>{{range .Notices}}<li data-c="{{.Company.ID}}"><small>{{.Company.Name}}{{if not .Counts}} · Not counted{{end}}</small><a href="{{.URL}}" rel="noopener"><q class="vendor-quote">{{.Title}}</q></a></li>{{end}}</ul></div>
+{{else if .Read}}<div id="d{{.Date.Format "0102"}}"><h3>{{.Date.Format "Monday 2 January"}}</h3><p>Nothing posted.</p></div>
+{{end}}{{end}}</details>
+{{end}}{{end}}</div>
+</section>
+</div>
+{{end}}

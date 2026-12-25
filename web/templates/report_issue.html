@@ -1,0 +1,48 @@
+{{define "content"}}
+{{$d := .D}}{{$k := $d.Kind}}{{$f := $d.F}}
+<div class="wrap text stack lg">
+{{if $d.Sent}}
+<section id="sent" class="stack sm" role="status">
+<h1>Thank you, we have it</h1>
+<p class="lead">{{if $k.Website}}Someone here reads every suggestion. We can’t promise to add each one.{{else}}Someone here reads every report.{{with $d.Answer}} If we need to know more or have an answer, we write to {{.}}.{{end}}{{end}}</p>
+</section>
+<div class="line">{{if $d.Back}}<a href="{{$d.Back}}" class="btn">Back to {{$d.BackTo}}</a><a href="/report-an-issue" class="btn2">Tell us something else</a>{{else}}<a href="/" class="btn">See every status</a><a href="/report-an-issue" class="btn2">Tell us something else</a>{{end}}</div>
+{{else}}
+<section class="stack sm">
+<h1>{{$k.Title}}</h1>
+<p class="lead">{{$k.Lead}}{{if not .Viewer.SignedIn}} You don’t need an account.{{end}}</p>
+{{with $d.Down}}<p class="body">Is {{.}} down for you right now? <a href="{{$d.DownURL}}">Report it in one click</a>.</p>{{end}}
+</section>
+{{with $d.Problem}}<p id="problem" class="notice notice-warn" role="alert" tabindex="-1" autofocus>{{.}}</p>{{end}}
+<form id="issue-form" method="post" action="/report-an-issue" class="stack">
+<input type="hidden" name="about" value="{{$k.Key}}">
+{{if $k.Website}}
+<div class="stack sm">
+<label for="issue-name">{{$k.Ask}}</label>
+<input id="issue-name" name="name" required maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="example.com" class="in"{{if not $d.Problem}} autofocus{{end}} value="{{$f.Name}}">
+</div>
+{{else}}
+<div class="stack sm">
+<label for="issue-text">{{$k.Ask}}</label>
+{{with $k.Help}}<p id="issue-help" class="small">{{.}}</p>{{end}}
+<textarea id="issue-text" name="text" required rows="5" dir="auto" aria-describedby="{{if $k.Help}}issue-help {{end}}issue-never" class="in area"{{if not $d.Problem}} autofocus{{end}}>{{$f.Text}}</textarea>
+<p id="issue-never" class="small">Don’t include a password, a key or a card number.</p>
+</div>
+{{if $d.About}}<label class="check"><input type="checkbox" name="page" value="{{$f.Page}}" checked> <span>About this page: <b>{{$d.About}}</b></span></label>{{end}}
+{{if $d.Account}}<label class="check"><input type="checkbox" name="email" value="{{$d.Account}}"{{if $f.Email}} checked{{end}}> <span>Answer me at <b>{{$d.Account}}</b></span></label>
+{{else}}<details class="folded"{{if $f.Email}} open{{end}}><summary>Want an answer? Add your email address {{icon "down"}}</summary>
+<div class="stack sm">
+<label for="issue-email">Email address</label>
+<input id="issue-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@company.com" class="in" value="{{$f.Email}}">
+</div></details>{{end}}
+{{end}}
+<div class="sr" aria-hidden="true"><label for="issue-trap">Leave this empty</label><input id="issue-trap" name="{{$d.Trap}}" tabindex="-1" autocomplete="off"></div>
+<div class="stack sm">
+<div><button type="submit" class="btn big">Send</button></div>
+<p class="small">{{if $k.Website}}We keep what you write here and the time.{{else}}We keep what you send, to look into it and to answer you.{{end}} It is never shown on this site. <a href="/privacy#issues">Privacy</a></p>
+</div>
+</form>
+{{if not (or $k.Website (eq $k.Key "security"))}}<p class="small">Found a security problem? <a href="/report-an-issue?about=security">Tell us privately</a>.</p>{{end}}
+{{end}}
+</div>
+{{end}}

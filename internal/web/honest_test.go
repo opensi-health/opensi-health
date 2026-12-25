@@ -119,9 +119,9 @@ func TestI18NoPageClaimsModelCallsWhenNoneRun(t *testing.T) {
 		"/llms.txt":    do(t, w.llms, in{}).body,
 	}
 
-	// The home page counts the status pages read, and names no call.
+	// The home page says what it reads, and names no call.
 	front := squeeze(untied(page(t, w, "/")))
-	mustHave(t, "/", front, Num(readNow(s))+" services, read from official status pages.")
+	mustHave(t, "/", front, "We read official status pages and run our own checks.")
 	mustLack(t, "/", front, append(never, "call the models", "call models")...)
 
 	for path, body := range bodies {

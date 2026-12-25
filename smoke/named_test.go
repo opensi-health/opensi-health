@@ -64,13 +64,13 @@ func TestNamedAliasPage(t *testing.T) {
 	p.clean("/status/chatgpt")
 
 	// The directory has one tile for the provider, named with its app. The
-	// home board shows the providers that are down and twelve of the rest:
-	// the provider has one tile there when it is among them, and none
+	// home page lists twelve of the providers that are not down, by their own
+	// names: the provider is there once when it is among them, and not
 	// otherwise. The app has a tile of its own on neither.
 	for _, at := range []struct {
 		path, in string
 		always   bool
-	}{{"/tools", "#live", true}, {"/", "#board", false}} {
+	}{{"/tools", "#live", true}, {"/", "#watched", false}} {
 		p.see(at.path, p.goTo(at.path), 200, "")
 
 		if n := p.num(`document.querySelectorAll('` + at.in + ` a[data-service="chatgpt"], ` + at.in + ` a[href="/status/chatgpt"]').length`); n != 0 {
@@ -85,22 +85,27 @@ func TestNamedAliasPage(t *testing.T) {
 		}
 
 		if !at.always {
-			if all := p.num(`document.querySelectorAll('#board a[data-service]').length`); all < 12 {
-				fatalf(t, "/: the board has %v tiles, want the twelve most watched at least", all)
+			if all := p.num(`document.querySelectorAll('#watched a[data-service]').length`); all != 12 {
+				fatalf(t, "/: the list has %v services, want the twelve most watched", all)
 			}
 
-			t.Logf("/: openai is on %v tiles of the board", n)
+			t.Logf("/: openai is %v times on the list", n)
 		}
 
 		if n == 0 {
 			continue
 		}
 
-		if text := p.text(tile); !strings.Contains(text, "OpenAI · ChatGPT") {
-			failf(t, "%s: the provider's tile reads %q, want it to name ChatGPT", at.path, text)
+		called := "OpenAI · ChatGPT"
+		if !at.always {
+			called = "OpenAI"
 		}
 
-		// The small cards of the board have no tooltip.
+		if text := p.text(tile); !strings.Contains(text, called) {
+			failf(t, "%s: the provider's tile reads %q, want it to say %q", at.path, text, called)
+		}
+
+		// The home page's list has no tooltip.
 		if !at.always {
 			continue
 		}

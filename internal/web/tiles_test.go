@@ -87,9 +87,9 @@ func TestATileIsOneServiceWithOneStatus(t *testing.T) {
 
 // The catalog has one service per provider, and the pages follow. Every
 // service with a status is on exactly one tile of the directory. The home
-// board shows the providers that are down and at most twelve of the rest,
-// each on one tile and nothing else on any. A provider's tile names its app,
-// and no tile is the app's own.
+// page lists at most twelve of the ones that are not down, each once and
+// nothing else. A provider's tile in the directory names its app, and no tile
+// is the app's own.
 func TestBoardAndDirectoryShowOneTilePerProvider(t *testing.T) {
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
@@ -109,19 +109,19 @@ func TestBoardAndDirectoryShowOneTilePerProvider(t *testing.T) {
 		t.Fatalf("the fixture has %d named aliases of a provider with a status: the test proves nothing", len(apps))
 	}
 
-	// What the home board shows, by its own rule.
+	// What the home page lists, by its own rule.
 	ranked := w.board(s, now)
 	onBoard := map[string]bool{}
 
-	for _, tl := range append(downTiles(ranked), ranked.Watched...) {
+	for _, tl := range ranked.Watched {
 		onBoard[tl.V.Def.Slug] = true
 	}
 
 	if len(ranked.Watched) != watchedMax || ranked.All <= len(onBoard) {
-		t.Fatalf("the board shows %d of %d providers: the test needs a fixture with more than it shows", len(onBoard), ranked.All)
+		t.Fatalf("the home page lists %d of %d providers: the test needs a fixture with more than it lists", len(onBoard), ranked.All)
 	}
 
-	for name, body := range map[string]string{"home board": section(do(t, w.home, in{}).body, `id="board"`), "directory": wholeDirectory(t, w)} {
+	for name, body := range map[string]string{"home": section(do(t, w.home, in{}).body, `id="watched"`), "directory": wholeDirectory(t, w)} {
 		shown := func(v *engine.Service) bool { return name == "directory" || onBoard[v.Def.Slug] }
 		named := 0
 
@@ -136,9 +136,15 @@ func TestBoardAndDirectoryShowOneTilePerProvider(t *testing.T) {
 
 			named++
 
+			// The home page has room for the provider's own name.
+			called := provider.Def.FullName()
+			if name == "home" {
+				called = provider.Def.Name
+			}
+
 			_, inner, ok := tileWith(body, provider.Def.Slug)
-			if !ok || !strings.Contains(html.UnescapeString(inner), provider.Def.FullName()) {
-				t.Errorf("%s: the tile of %s does not name it %q", name, provider.Def.Slug, provider.Def.FullName())
+			if !ok || !strings.Contains(html.UnescapeString(inner), "<b>"+called+"</b>") {
+				t.Errorf("%s: the tile of %s does not name it %q", name, provider.Def.Slug, called)
 			}
 		}
 
@@ -176,8 +182,8 @@ func TestBoardAndDirectoryShowOneTilePerProvider(t *testing.T) {
 			t.Errorf("the directory shows %d of %d services with a status", want, known)
 		}
 
-		if name == "home board" && want != len(ranked.Down)+watchedMax {
-			t.Errorf("the home board shows %d tiles, want the %d that are down and %d more", want, len(ranked.Down), watchedMax)
+		if name == "home" && want != watchedMax {
+			t.Errorf("the home page lists %d services, want %d", want, watchedMax)
 		}
 	}
 }
@@ -256,18 +262,17 @@ func tileWith(body, slug string) (tag, inner string, ok bool) {
 
 // The home page and the directory are where a visitor reads what is down.
 // Every service with a status is on one tile of the directory, whatever the
-// status stands on; the home board shows the ones that are down and at most
-// twelve of the rest. On both, a tile says the status, and under the pointer
-// it lifts and says at once what it is, where the status comes from and when
-// it was checked. The tooltip is ours: a title attribute makes a browser
-// wait.
+// status stands on; the home page lists at most twelve of the ones that are
+// not down. On both, a tile says the status, and in the directory it says at
+// once under the pointer what it is, where the status comes from and when it
+// was checked. The tooltip is ours: a title attribute makes a browser wait.
 func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 
-	// The board's twelve are the most looked at. People open the page of a
+	// The home page's twelve are the most looked at. People open the page of a
 	// service we do not measure and of one that is no API or gateway, so
-	// that the board holds a tile of each kind, as the directory does.
+	// that the list holds one of each kind, as the directory does.
 	var unmeasuredOne, otherOne *engine.Service
 
 	for _, v := range s.Services {
@@ -296,17 +301,16 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 	ranked := w.board(s, now)
 	onBoard := map[string]bool{}
 
-	for _, tl := range append(downTiles(ranked), ranked.Watched...) {
+	for _, tl := range ranked.Watched {
 		onBoard[tl.V.Def.Slug] = true
 	}
 
 	if !onBoard[unmeasuredOne.Def.Slug] || !onBoard[otherOne.Def.Slug] || len(ranked.Watched) != watchedMax || ranked.All <= len(onBoard) {
-		t.Fatalf("the pages people opened are not on the board, or the board shows every provider: %s %v, %s %v, %d of %d shown",
+		t.Fatalf("the pages people opened are not on the list, or the list has every provider: %s %v, %s %v, %d of %d shown",
 			unmeasuredOne.Def.Slug, onBoard[unmeasuredOne.Def.Slug], otherOne.Def.Slug, onBoard[otherOne.Def.Slug], len(onBoard), ranked.All)
 	}
 
-	pages := map[string]string{"home board": section(do(t, w.home, in{}).body, `id="board"`), "directory": wholeDirectory(t, w)}
-	classes := map[string]string{"home board": `class="tile"`, "directory": `class="row svc"`}
+	pages := map[string]string{"home": section(do(t, w.home, in{}).body, `id="watched"`), "directory": wholeDirectory(t, w)}
 
 	for name, body := range pages {
 		known, unmeasured, other, named := 0, 0, 0, 0
@@ -316,11 +320,11 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 				continue
 			}
 
-			// The home board shows some of them. One it does not show has
+			// The home page lists some of them. One it does not list has
 			// no tile there.
-			if name == "home board" && !onBoard[v.Def.Slug] {
+			if name == "home" && !onBoard[v.Def.Slug] {
 				if strings.Contains(body, `data-service="`+v.Def.Slug+`"`) {
-					t.Errorf("%s: %s has a tile although the board does not show it", name, v.Def.Slug)
+					t.Errorf("%s: %s has a tile although it is not on the list", name, v.Def.Slug)
 				}
 
 				continue
@@ -343,20 +347,20 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 				continue
 			}
 
-			if !strings.Contains(tag, classes[name]) {
+			if name == "directory" && !strings.Contains(tag, `class="row svc"`) {
 				t.Errorf("%s: the tile of %s is not one of its page: %s", name, v.Def.Slug, tag)
 			}
 
 			// The row says the status and, under the pointer, one line for
 			// the one check: the name, the source and the last check. The
-			// small cards of the board have no such box, and no days: the
-			// page they open has both.
+			// home page's list has no such box, and no days: the page it
+			// opens has both.
 			tip := v.Def.FullName() + " · " + sourceLine(v)
 			if !v.LastCheck.IsZero() {
 				tip += " · last check " + Ago(v.LastCheck, now)
 			}
 
-			if name == "home board" {
+			if name == "home" {
 				if strings.Contains(tag+inner, "data-tip") || strings.Contains(inner, "strip") {
 					t.Errorf("%s: the card of %s has a hover box or the days: %s%s", name, v.Def.Slug, tag, inner)
 				}
@@ -402,7 +406,7 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 }
 
 // The hero says what is down, by name when it is one provider and by count
-// when it is several, and links each one. A provider is named with the
+// when it is several, and the line of now links them. A provider is named with the
 // product people know it by, and counts once.
 func TestHeroNamesWhatIsDown(t *testing.T) {
 	now := time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC)
@@ -452,138 +456,70 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 		}
 	}
 
-	// The page: nothing is down in the fixture, so the hero has no list.
+	// The page: nothing is down in the fixture, so the line of now names
+	// nobody.
 	w, _ := site(t)
 
 	home := do(t, w.home, in{}).body
-	if _, down := heroDown(w.Engine.Snapshot().Public(), now); len(down) != 0 || strings.Contains(home, `id="down"`) {
-		t.Fatalf("the fixture has %d providers down and the page lists them: the page half of the test assumes none", len(down))
+	if _, down := heroDown(w.Engine.Snapshot().Public(), now); len(down) != 0 || strings.Contains(nowPart(home), "data-service") {
+		t.Fatalf("the fixture has %d providers down and the page names them: the page half of the test assumes none", len(down))
 	}
 
-	// With a provider down the template names and links it, at most heroNamed, and counts the rest.
-	many := &engine.Snapshot{}
+	// With many down the line names and links the first two, and counts the rest.
+	many := &engine.Snapshot{Totals: engine.Totals{Monitored: 9}}
 	for i := range 9 {
 		many.Services = append(many.Services, svc(fmt.Sprintf("p%d", i), fmt.Sprintf("Provider %d", i), "", catalog.CatLLM, status.Major))
 	}
 
-	title, down := heroDown(many, now)
-
-	p := w.page("t", "d", "/")
-	p.D = map[string]any{"Headline": heroHeadline, "Hero": Hero{Title: title, Sub: "x", Status: status.Major, Down: down}}
-
-	body, err := w.html("home", p)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	list := section(string(body), `id="down"`)
-	if title != "9 services have a problem" || strings.Count(list, `href="/status/p`) != heroNamed || !strings.Contains(list, `href="#board"`) || !strings.Contains(list, "7 more") {
-		t.Errorf("nine down: title %q, list %q", title, list)
+	line := nowLineOf(t, w, many, now)
+	if title, _ := heroDown(many, now); title != "9 services have a problem" || strings.Count(line, `href="/status/p`) != nowNamed || !strings.Contains(line, "and 7 more have problems") {
+		t.Errorf("nine down: title %q, line %q", title, line)
 	}
 }
 
-// The home page asks for the one thing a visitor can leave, an email address
-// for alerts, after the board. While alerts are coming soon the address goes
-// to their waitlist.
-func TestHeroAsksForAnAlertAddress(t *testing.T) {
-	w, _ := site(t)
-
-	// With alerts live the row sends the visitor to them instead.
-	live := with(t, w, capsMail, w.home, nil)
-	if hero := live[strings.Index(live, `id="hero-alerts"`):]; strings.Contains(hero, `id="waitlist-alerts"`) || !strings.Contains(hero, `<a href="/alerts" class="btn"`) {
-		t.Errorf("with alerts live the row does not link to them, or still shows the waitlist form")
-	}
-
-	home := with(t, w, capsNone, w.home, nil)
-
-	hero := home[strings.Index(home, `id="hero-alerts"`):]
-
-	start := strings.Index(hero, `id="waitlist-alerts"`)
-	if start < 0 {
-		t.Fatalf("the hero has no alerts form")
-	}
-
-	form := hero[start:]
-	form = form[:strings.Index(form, "</form>")]
-
-	for _, want := range []string{
-		`method="post" action="/waitlist"`, `hx-post="/waitlist"`, `name="feature" value="alerts"`, `name="source" value="/"`,
-		`name="email" type="email" required`, ">Email me when it is down</button>", `id="waitlist-alerts-answer"`,
-	} {
-		if !strings.Contains(form, want) {
-			t.Errorf("the alerts form has no %s", want)
-		}
-	}
-
-	// It survives the live refresh of the hero, with what was typed in it.
-	if !strings.Contains(hero[start:start+80], `hx-preserve="true"`) {
-		t.Errorf("the alerts form is not kept across the live refresh")
-	}
-
-	if n := strings.Count(home, `id="waitlist-alerts"`); n != 1 {
-		t.Errorf("%d elements with the id waitlist-alerts, want 1", n)
-	}
-}
-
-// One provider down: the title names it and is the link. A list of one
-// would say the same thing twice, and a separate incident link would push
-// the title onto two lines.
-func TestHeroWithOneProviderDownLinksItsTitle(t *testing.T) {
+// One provider down: its name and what is wrong are one link, to its incident,
+// or to its page while there is none yet. A second link to the same place
+// would only take room.
+func TestTheLineWithOneProviderDownIsItsLink(t *testing.T) {
 	w, _ := site(t)
 	now := time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC)
 
-	one := &engine.Snapshot{Services: []*engine.Service{
-		svc("openai", "OpenAI", "OpenAI API", catalog.CatLLM, status.Degraded),
-		svc("groq", "Groq", "GroqCloud API", catalog.CatLLM, status.Operational),
+	openai := svc("openai", "OpenAI", "OpenAI API", catalog.CatLLM, status.Degraded)
+	one := &engine.Snapshot{Totals: engine.Totals{Monitored: 2}, Services: []*engine.Service{
+		openai, svc("groq", "Groq", "GroqCloud API", catalog.CatLLM, status.Operational),
 	}}
 
-	title, down := heroDown(one, now)
-
-	render := func(h Hero) string {
-		p := w.page("t", "d", "/")
-		p.D = map[string]any{"Headline": heroHeadline, "Hero": h}
-
-		body, err := w.html("home", p)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		return string(body)
+	if got := nowLineOf(t, w, one, now); strings.Count(got, "<a ") != 1 || !strings.Contains(got, `<a href="/status/openai" data-service="openai"><b>OpenAI</b></a> has a problem`) {
+		t.Errorf("one provider down: the line is %s", got)
 	}
 
-	body := render(Hero{Title: title, Sub: "x", Status: status.Degraded, Down: down})
-	if strings.Contains(body, `id="down"`) || strings.Contains(body, "View incident") {
-		t.Errorf("one provider down: the hero still has a list or a separate incident link")
+	// With an open incident it opens the incident, and says what it is called.
+	openai.Open = &incident.Incident{ID: 42, Service: "openai", ServiceName: "OpenAI", StartedAt: now.Add(-time.Hour), Severity: status.Degraded}
+	openai.Open.Detail.Source, openai.Open.Detail.OfficialTitle = incident.SourceOfficial, "Slow answers"
+
+	if got := nowLineOf(t, w, one, now); strings.Count(got, "<a ") != 1 || !strings.Contains(got, `<a href="/incidents/42" data-service="openai"><b>OpenAI</b> has a problem<span class="why">: Slow answers</span>`) {
+		t.Errorf("one provider down with an incident: the line is %s", got)
 	}
 
-	if !strings.Contains(body, `<a href="/status/openai" class="hero-answer`) || !strings.Contains(body, ">OpenAI’s status page reports a problem</a>") {
-		t.Errorf("one provider down: the title is not a link to its page")
-	}
-
-	// With an open incident the title opens the incident.
-	body = render(Hero{Title: title, Sub: "x", Status: status.Degraded, Down: down, IncidentURL: "/incidents/42"})
-	if !strings.Contains(body, `<a href="/incidents/42" class="hero-answer`) {
-		t.Errorf("one provider down with an incident: the title does not open the incident")
-	}
-
-	// Nothing down: a plain title.
-	if body = render(Hero{Title: "All systems operational", Sub: "x", Status: status.Operational}); strings.Contains(body, `class="hero-answer`) {
-		t.Errorf("nothing down: the title is a link")
+	// Nothing down: words and no link.
+	openai.Status, openai.Open = status.Operational, nil
+	if got := nowLineOf(t, w, one, now); strings.Contains(got, "<a ") || !strings.Contains(got, "No problems reported right now") {
+		t.Errorf("nothing down: the line is %s", got)
 	}
 }
 
 // The answer to the alerts form takes the place of the form, on the same
 // line and at the same height: nothing below it moves when it arrives.
-func TestHeroAlertsAnswerStaysOnItsLine(t *testing.T) {
+func TestTheAlertsAnswerStaysOnItsLine(t *testing.T) {
 	w, _ := site(t)
 
-	home := with(t, w, capsNone, w.home, nil)
+	list := with(t, w, capsNone, w.incidents, nil)
 
-	line := home[strings.Index(home, `id="hero-alerts"`):]
-	line = line[:strings.Index(line, "</form>")]
+	line := section(list, `class="service-alerts"`)
+	line, _, _ = strings.Cut(line, "</form>")
 
 	if !strings.Contains(line, `id="waitlist-alerts"`) || !strings.Contains(line, `class="ask-form"`) {
-		t.Fatalf("the alerts form is not inside the hero's alerts line at a height of 44px")
+		t.Fatalf("the alerts form is not inside its line")
 	}
 
 	css := strings.ReplaceAll(do(t, w.asset, in{path: map[string]string{"path": "look.css"}}).body, " ", "")

@@ -80,7 +80,34 @@ func TestABadConfirmLinkLeadsToTheForm(t *testing.T) {
 		}, in{}).body
 	}
 
-	mustHave(t, "confirm", render("/#weekly"), `href="/#weekly">Sign up again</a>`)
-	mustHave(t, "the home page", with(t, w, capsMail, w.home, nil), `id="weekly"`)
+	mustHave(t, "confirm", render("/weekly"), `href="/weekly">Sign up again</a>`)
+	mustHave(t, "/weekly", with(t, w, capsMail, w.weekly, nil), `<form method="post" action="/newsletter"`)
 	mustLack(t, "unsubscribe", render(""), "Sign up again")
+}
+
+// The address of a website somebody has watched is nobody else's: a page that
+// shows it, or whose own address holds it sealed, loads no analytics script.
+func TestNoStatisticsOnTheWayToAWatchedWebsite(t *testing.T) {
+	off, _ := site(t)
+	w := withPostHog(t, off, phIngestUS, phAssetsUS)
+	w.AhrefsKey, w.GoogleTagID = "abcdefgh12345678", "G-ABCDE12345"
+
+	analytics := regexp.MustCompile(`data-posthog|pulse\.js|ahrefs|googletagmanager|gtag\.js|consent\.js|id="consent"`)
+	next := "/app/services/start?w=c2VhbGVk"
+
+	for what, c := range map[string]struct {
+		name string
+		data map[string]any
+	}{
+		"the sign-in":         {"app_signin", map[string]any{"Title": "Sign in", "Next": next}},
+		"a link opened":       {"app_signin", map[string]any{"Confirm": true, "Next": next}},
+		"check your inbox":    {"app_signin_sent", map[string]any{"Email": "ada@example.com", "Next": next}},
+		"what the check saw":  {"app_watch", map[string]any{"Title": "Watch x.dev", "Head": "x.dev answers", "Address": "https://x.dev", "Next": next}},
+		"the form, filled in": {"app_watch", map[string]any{"Title": "Watch", "Address": "https://x.dev"}},
+	} {
+		page := do(t, func(ctx *gofr.Context) (any, error) { return w.Page(ctx, c.name, c.data) }, in{}).body
+		if found := analytics.FindString(page); found != "" {
+			t.Errorf("%s has %q", what, found)
+		}
+	}
 }

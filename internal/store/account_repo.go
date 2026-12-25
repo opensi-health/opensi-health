@@ -130,6 +130,9 @@ type PrivateTarget struct {
 	FailStreak   int
 	FailingSince time.Time
 	CreatedAt    time.Time
+	// Service marks a website or endpoint added under My services, which
+	// has a runner of its own (services_repo.go).
+	Service bool
 }
 
 // DueTarget is a private target that should run now, with what the
@@ -359,7 +362,13 @@ func (s *Store) RemoveMember(ctx context.Context, teamID, userID uint64) (bool, 
 // their seat row SessionByID no longer finds them, so this only clears rows
 // the sweep would otherwise keep until they expire.
 func (s *Store) DropSessionsIn(ctx context.Context, teamID, userID uint64) error {
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE team_id = ? AND user_id = ?`, teamID, userID)
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE team_id = ? AND user_id = ?`, teamID, userID); err != nil {
+		return err
+	}
+
+	// The apps they connected in that team end too: a person who comes back
+	// is asked again.
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM app_grants WHERE team_id = ? AND user_id = ?`, teamID, userID)
 
 	return err
 }
@@ -459,12 +468,22 @@ func (s *Store) ConsumeMagicLink(ctx context.Context, tokenHash string, now time
 		return "", false, err
 	}
 
-	var email string
+	var (
+		email string
+		made  Time
+	)
 
 	ok, err = found(s.DB.QueryRowContext(ctx,
-		`SELECT email FROM magic_links WHERE token_hash = ?`, tokenHash).Scan(&email))
+		`SELECT email, created_at FROM magic_links WHERE token_hash = ?`, tokenHash).Scan(&email, &made))
+	if err != nil || !ok {
+		return email, ok, err
+	}
 
-	return email, ok, err
+	// The link and the code of one email: with one, the other is used too.
+	_, err = s.DB.ExecContext(ctx,
+		`UPDATE magic_links SET used_at = ? WHERE email = ? AND created_at = ? AND used_at IS NULL`, T(now), email, T(made.Time))
+
+	return email, err == nil, err
 }
 
 // ---- billing ----
@@ -640,7 +659,7 @@ func (s *Store) APIUsage(ctx context.Context, month string) (map[uint64]int64, e
 // ---- private probe targets ----
 
 const targetCols = `p.id, p.team_id, p.name, p.kind, p.base_url, p.model, p.credentials_enc, p.report_hash IS NOT NULL, COALESCE(p.service_id, 0), p.every_s, p.enabled,
-	p.last_class, p.last_ttft_ms, p.last_checked_at, p.fail_streak, p.failing_since, p.created_at`
+	p.last_class, p.last_ttft_ms, p.last_checked_at, p.fail_streak, p.failing_since, p.created_at, p.service`
 
 func scanTarget(rows *sql.Rows, extra ...any) (PrivateTarget, error) {
 	var (
@@ -650,7 +669,7 @@ func scanTarget(rows *sql.Rows, extra ...any) (PrivateTarget, error) {
 	)
 
 	dest := append([]any{&t.ID, &t.TeamID, &t.Name, &t.Kind, &t.BaseURL, &t.Model, &t.CredentialsEnc, &t.Reported, &t.ServiceID, &t.EveryS, &t.Enabled,
-		&class, &ttft, &checked, &t.FailStreak, &failing, &created}, extra...)
+		&class, &ttft, &checked, &t.FailStreak, &failing, &created, &t.Service}, extra...)
 	if err := rows.Scan(dest...); err != nil {
 		return t, err
 	}

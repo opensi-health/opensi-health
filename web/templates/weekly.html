@@ -1,0 +1,14 @@
+{{define "content"}}
+<div class="wrap text stack lg">
+<div class="stack sm">
+<h1>One email a week</h1>
+<p class="lead">The incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them. {{.WeeklyPromise}}</p>
+</div>
+<form method="post" action="/newsletter" class="ask-form">
+<label for="weekly-email" class="sr">Email address</label>
+<input id="weekly-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="in">
+<button type="submit" class="btn">Subscribe</button>
+</form>
+<p class="fine">We send a link to confirm it first. Unsubscribe any time. <a href="/privacy">Privacy</a></p>
+</div>
+{{end}}

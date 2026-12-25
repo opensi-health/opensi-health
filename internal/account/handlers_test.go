@@ -54,6 +54,7 @@ func newRenderer(t *testing.T) tmplRenderer {
 		"kindName": func(k string) string { return k },
 		"lower":    strings.ToLower,
 		"join":     strings.Join,
+		"logo":     func(string) string { return "" },
 		"dict": func(kv ...any) map[string]any {
 			m := map[string]any{}
 			for i := 0; i+1 < len(kv); i += 2 {
@@ -67,6 +68,11 @@ func newRenderer(t *testing.T) tmplRenderer {
 	tm, err := template.New("app").Funcs(fm).ParseGlob("../../web/templates/app_*.html")
 	if err != nil {
 		t.Fatalf("content templates do not parse: %v", err)
+	}
+
+	// What the site shares between its pages (internal/web New).
+	if tm, err = tm.ParseFiles("../../web/templates/services_parts.html"); err != nil {
+		t.Fatalf("the parts of My services do not parse: %v", err)
 	}
 
 	return tmplRenderer{tm}
@@ -222,7 +228,7 @@ func (f *fakeAlerts) AddChannel(_ context.Context, in ChannelInput) (string, err
 	}
 
 	f.next++
-	c := store.AlertChannel{ID: f.next, TeamID: in.TeamID, Kind: in.Kind, Target: in.Email}
+	c := store.AlertChannel{ID: f.next, TeamID: in.TeamID, Kind: in.Kind, Target: in.Email, Enabled: true}
 
 	secret := ""
 	if in.Kind == ChannelWebhook {

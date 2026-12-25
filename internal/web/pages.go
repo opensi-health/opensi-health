@@ -86,51 +86,12 @@ type Tab struct {
 	On         bool
 }
 
-// Hero is the status card at the top of the home page.
+// Hero is what the site says of now: the answer in a few words, the count
+// under it, and the status that colours them.
 type Hero struct {
-	Title, Sub  string
-	Status      status.Status
-	IncidentURL string
-	// Down is each provider with a problem, the worst first; More is how
-	// many of them the page counts instead of naming.
-	Down []tile
+	Title, Sub string
+	Status     status.Status
 }
-
-// TitleURL is where the title leads when it names the one provider that is
-// down: its open incident, or its page.
-func (h Hero) TitleURL() string {
-	if len(h.Down) != 1 {
-		return ""
-	}
-
-	if h.IncidentURL != "" {
-		return h.IncidentURL
-	}
-
-	return "/status/" + h.Down[0].V.Def.Slug
-}
-
-// heroNamed is how many providers with a problem the hero names. More
-// would push the search box off a phone's first screen, and the board right
-// below lists what is down.
-const heroNamed = 2
-
-// Shown is the part of Down the hero lists: at most heroNamed, and nothing
-// when one provider is down, which the title already names.
-func (h Hero) Shown() []tile {
-	if len(h.Down) < 2 {
-		return nil
-	}
-
-	if len(h.Down) > heroNamed {
-		return h.Down[:heroNamed]
-	}
-
-	return h.Down
-}
-
-// More is how many providers with a problem the hero counts instead of naming.
-func (h Hero) More() int { return len(h.Down) - len(h.Shown()) }
 
 func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 	t := s.Totals
@@ -164,8 +125,8 @@ func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 
 	h.Sub = sub
 
-	// Long-running regional events are no problem of now: the list under the
-	// first screen names them.
+	// Long-running regional events are no problem of now: the incident list
+	// names them.
 	// While one is open, what is said of every provider is that none has a
 	// wide one.
 	wide := ""
@@ -188,7 +149,7 @@ func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 
 	// What is down, by name: it is the answer a visitor came for.
 	if title, down := heroDown(s, now); len(down) > 0 {
-		h.Title, h.Down = title, down
+		h.Title = title
 
 		// The title names what is down: the line under it does not say it
 		// again, only how long when it is one open incident.
@@ -197,14 +158,10 @@ func (w *Web) hero(s *engine.Snapshot, now time.Time) Hero {
 		}
 	}
 
-	// The worst service gives the card its colour and its incident link.
-	// The line does not name it: the title or the list above already does.
+	// The worst service gives the answer its colour. The line does not name
+	// it: the title already does.
 	if v := t.Worst; v != nil {
 		h.Status = v.Status
-
-		if v.Open != nil {
-			h.IncidentURL = fmt.Sprintf("/incidents/%d", v.Open.ID)
-		}
 	}
 
 	return h
@@ -279,29 +236,6 @@ func leads(s *engine.Snapshot, n int) []*incident.Incident {
 	}
 
 	return out
-}
-
-// boardNotes says, for each service with an incident in the last 24 hours,
-// what a tile adds under the status: an open incident, or how long ago the
-// latest one ended. An open incident wins over one that ended. An incident
-// that is recovering says so: its tile's status is already operational.
-func boardNotes(all []*incident.Incident, now time.Time) map[string]string {
-	notes, ended := map[string]string{}, map[string]time.Time{}
-	open := map[string]bool{}
-
-	for _, inc := range all {
-		switch {
-		case inc.Recovering():
-			open[inc.Service], notes[inc.Service] = true, "Recovering"
-		case inc.Open():
-			open[inc.Service], notes[inc.Service] = true, "Incident ongoing"
-		case open[inc.Service] || inc.ResolvedAt.After(now) || now.Sub(inc.ResolvedAt) > 24*time.Hour:
-		case inc.ResolvedAt.After(ended[inc.Service]):
-			ended[inc.Service], notes[inc.Service] = inc.ResolvedAt, "Incident "+Ago(inc.ResolvedAt, now)
-		}
-	}
-
-	return notes
 }
 
 // quickCheck is one chip under the search box: the "is it down" page of a
@@ -398,6 +332,20 @@ func unconfirmed(v *engine.Service) bool { return v.Status.Bad() && v.Open == ni
 
 const unconfirmedNote = "A problem shows now. It is listed here once a second reading confirms it."
 
+// emptyNote is what is said where a service's list of incidents is empty, on
+// its page and in the page's text. It claims that there were none only where
+// we could have seen one, and no problem shows now.
+func emptyNote(s *engine.Snapshot, v *engine.Service, now time.Time) string {
+	switch {
+	case Blind(v):
+		return BlindNote(v)
+	case unconfirmed(v):
+		return unconfirmedNote
+	}
+
+	return otherIncidents(noIncidents(sinceFor(s, v), now), len(longOf(s, v)) > 0)
+}
+
 // historySpan labels a figure with the time it covers: "since 6 Oct 2026"
 // while the history is shorter than the 90 days the site keeps, "90 days"
 // after.
@@ -417,66 +365,6 @@ func incidentsPeriod(since, now time.Time) string {
 	}
 
 	return "of the last 90 days"
-}
-
-func (w *Web) home(ctx *gofr.Context) (any, error) {
-	q := httpx.From(ctx).Query
-	subscribed := q.Get("subscribed") != ""
-
-	return w.public(ctx, "home|"+strconv.FormatBool(subscribed), func() (string, *Page, error) {
-		p := w.page("", "", "/")
-		s := p.S
-		b := w.Config.Get()
-		p.Title = titled(heroTitle(b.Catalog.Asked))
-
-		// The board shows what is down now and, under it, the providers
-		// people look at most. It counts every service with a status,
-		// whatever the status stands on; the directory shows them all. One
-		// tile per provider: a provider and its app are one service.
-		board := w.board(s, p.Now)
-
-		// The description counts what the board counts.
-		hero := w.hero(s, p.Now)
-		says := hero.Title + ": " + hero.Sub
-		if tiles := boardOf(s, p.Now, nil); !s.MonitoringDegraded && s.Totals.Monitored > 0 {
-			says = hero.Title
-			if bad := problems(tiles); bad > 0 {
-				says = fmt.Sprintf("%d of %s %s a problem now", bad, Count(len(tiles), "service", "services"), plural(bad, "has", "have"))
-			}
-		}
-
-		p.Desc = fmt.Sprintf("Live status of %d artificial intelligence (AI) services by OpenSI (Open Super Intelligence). %s.",
-			board.All, strings.TrimSuffix(says, "."))
-		p.Nav, p.Live, p.LiveURL = "status", true, "/"
-
-		p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
-			"@context": "https://schema.org", "@type": "WebSite", "name": "OpenSI Health", "url": w.BaseURL + "/",
-			"alternateName": []string{"OpenSI", "Open Super Intelligence", "OpenSI Health"},
-			"description":   "Independent, live status of Super Intelligence (SI) services, which most people call artificial intelligence (AI): from official status pages and our own checks, each labelled, with user reports counted beside them.",
-		}))
-
-		d := map[string]any{
-			"Hero": hero, "Board": board, "Headline": heroHeadline, "Line": heroLine(s, p.Can("alerts")), "UseWithAI": useWithAI, "AskYourAI": askYourAI, "Chips": heroChips(s, p.Now),
-			"Strip": impactStrip(s), "Subscribed": subscribed,
-			"FreeAlerts": account.LimitsFor(account.Free).MaxAlertServices,
-			// One light for each service the board counts.
-			"Wall": groupTools(troubleFirst(boardOf(s, p.Now, nil))),
-		}
-
-		// "Report a problem" is asked for in the hero and in a panel of its
-		// own, and only while reports are counted: a button that answers 404
-		// is worse than none.
-		if b.Cost.Flags.Crowd {
-			route, _, direct := routes(gridProviders(s), "")
-			if ask := reportAsks(s, route, direct); ask != nil {
-				d["Report"] = ask
-			}
-		}
-
-		p.D = d
-
-		return "home", p, nil
-	})
 }
 
 // gridProviders is every API and gateway a card can stand for: one we
@@ -702,6 +590,10 @@ func plural(n int, one, many string) string {
 func (w *Web) status(ctx *gofr.Context) (any, error) {
 	slug, rng := ctx.PathParam("slug"), httpx.From(ctx).Query.Get("range")
 
+	if name, ok := strings.CutSuffix(slug, ".md"); ok {
+		return w.statusText(ctx, name)
+	}
+
 	w.opened(ctx, slug)
 
 	return w.public(ctx, "status|"+slug+"|"+rng, func() (string, *Page, error) {
@@ -715,6 +607,11 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 		// An alias renders the same page; the canonical URL points at the slug.
 		p.Canonical = w.BaseURL + "/status/" + v.Def.Slug
 		p.NoIndex = !statusIndexed(p.S, v)
+
+		if hasText(p.S, v) {
+			p.Markdown = p.Canonical + ".md"
+		}
+
 		// The title promises a figure only where the page has one.
 		about := "incidents"
 		if v.HasUptime || v.Has90d || reachOnly(v) {
@@ -765,13 +662,9 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 
 		// An empty incident list covers the time we have watched this
 		// service, and so does its history card.
-		p.D.(map[string]any)["NoIncidents"] = otherIncidents(noIncidents(sinceFor(p.S, v), p.Now), len(longOf(p.S, v)) > 0)
-		if unconfirmed(v) {
-			p.D.(map[string]any)["NoIncidents"] = unconfirmedNote
-		}
+		p.D.(map[string]any)["NoIncidents"] = emptyNote(p.S, v, p.Now)
 
 		if Blind(v) {
-			p.D.(map[string]any)["NoIncidents"] = BlindNote(v)
 			// The box under the heading gives the reason, once.
 			p.D.(map[string]any)["Blind"], p.D.(map[string]any)["Under"] = blindWhy(v), underTitle(v, "its page gives no status")
 		}
@@ -1815,6 +1708,12 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 			"Checks": downChecks(p.S, cat, q),
 		}
 
+		// The list has no row for a service whose page could not be read and of
+		// which nothing else is known: the page names them.
+		if cat == "" {
+			p.D.(map[string]any)["Waiting"] = waitingLine(p.S)
+		}
+
 		return "tools", p, nil
 	}
 
@@ -2051,7 +1950,7 @@ func (w *Web) incidents(ctx *gofr.Context) (any, error) {
 		}
 
 		p.D = map[string]any{"Long": long, "LongRule": longRule, "Leads": noticed, "Pager": pager, "Open": open, "Past": past, "Days": byDay(past, p.Now), "Lead": incidentsLead("Super Intelligence", period, rows), "Since": heading,
-			"Unread": incidentsUnread(p.S, since, p.Now)}
+			"Unread": incidentsUnread(p.S, since, p.Now), "Report": w.Config.Get().Cost.Flags.Crowd}
 
 		return "incidents", p, nil
 	})
@@ -2506,6 +2405,9 @@ func (w *Web) drift(ctx *gofr.Context) (any, error) {
 	})
 }
 
+// uptimeCounted is the page that says how each company counts uptime.
+const uptimeCounted = "how-uptime-is-counted"
+
 func (w *Web) static_(name string) gofr.Handler {
 	// Name (the heading and the breadcrumb), title, the line under the
 	// heading, and the description. The last is for search engines and is the
@@ -2515,6 +2417,11 @@ func (w *Web) static_(name string) gofr.Handler {
 			"How we check services", "Methodology · How OpenSI checks Super Intelligence services",
 			"Exactly what we send to each service, how often, what counts as an outage, and what we do not claim.",
 			"Exactly what we send to each Super Intelligence (AI) service, how often, what counts as an outage, and what we do not claim.",
+		},
+		uptimeCounted: {
+			"How uptime is counted, and why two figures don’t compare", titled("How Claude and OpenAI count uptime", "How uptime is counted"),
+			"Uptime can mean the share of requests that worked, or the time without a posted incident. The same week can give two different numbers.",
+			"Why two uptime figures don’t compare: what Anthropic changed, and what OpenAI’s figure covers. From a live Super Intelligence (AI) status site.",
 		},
 		// The description comes from pricingDesc, which knows whether Pro
 		// runs here. The page shows no line under its heading.
@@ -2755,53 +2662,6 @@ func hasGrid(s *engine.Snapshot) bool {
 	route, _, direct := routes(providers, "")
 
 	return gridShown(route, direct)
-}
-
-// reportAsk is the services the home page asks for a problem report about:
-// the first ones as buttons, the rest behind "More services".
-type reportAsk struct{ First, More []*engine.Service }
-
-// reportAsksShown is how many services get a button before the disclosure.
-const reportAsksShown = 12
-
-// reportAsks lists the three services the headline names, then those on the
-// home grid in the grid's own order (the gateway section, then the providers
-// called directly). It is nil when there is none, so that nothing on the page
-// points at an empty section.
-func reportAsks(s *engine.Snapshot, route *Route, direct []*engine.Service) *reportAsk {
-	var all []*engine.Service
-
-	seen := map[*engine.Service]bool{}
-	add := func(vs ...*engine.Service) {
-		for _, v := range vs {
-			if !seen[v] {
-				seen[v] = true
-				all = append(all, v)
-			}
-		}
-	}
-
-	for _, slug := range [...]string{"chatgpt", "claude", "cursor"} {
-		if v := s.Service(slug); v != nil && v.Present() {
-			add(v)
-		}
-	}
-
-	if route != nil {
-		add(route.Items...)
-	}
-
-	add(direct...)
-
-	if len(all) == 0 {
-		return nil
-	}
-
-	if len(all) <= reportAsksShown {
-		return &reportAsk{First: all}
-	}
-
-	return &reportAsk{First: all[:reportAsksShown], More: all[reportAsksShown:]}
 }
 
 // ReportsNote is the count shown beside a report control. With no reports

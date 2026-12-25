@@ -454,6 +454,7 @@ func funcs() template.FuncMap {
 	return template.FuncMap{
 		"ms":           MS,
 		"icon":         Icon,
+		"missingURL":   missingURL,
 		"initial":      Initial,
 		"pct":          engine.Pct,
 		"ago":          Ago,

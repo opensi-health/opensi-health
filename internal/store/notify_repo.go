@@ -90,6 +90,7 @@ type DigestItem struct {
 	ID        uint64
 	TeamID    uint64
 	ChannelID uint64
+	Plan      string // the team's
 	To        string
 	Line      string
 	CreatedAt time.Time
@@ -550,6 +551,42 @@ func (s *Store) InsertDelivery(ctx context.Context, d Delivery, now time.Time) (
 	return uint64(last), true, err
 }
 
+// ReclaimDelivery is system: it claims again a delivery that failed, or that
+// has been pending since before stale, as when a process ended while it sent.
+// ok is false when the delivery is in any other state.
+func (s *Store) ReclaimDelivery(ctx context.Context, key string, stale, now time.Time) (id uint64, ok bool, err error) {
+	// LAST_INSERT_ID(id) hands the row's ID back with the update.
+	res, err := s.DB.ExecContext(ctx,
+		`UPDATE alert_deliveries SET id = LAST_INSERT_ID(id), status = ?, error = '', created_at = ?
+		 WHERE dedupe_key = ? AND (status = ? OR (status = ? AND created_at < ?))`,
+		DeliveryPending, T(now), key, DeliveryFailed, DeliveryPending, T(stale))
+	if err != nil {
+		return 0, false, err
+	}
+
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return 0, false, err
+	}
+
+	last, err := res.LastInsertId()
+
+	return uint64(last), true, err
+}
+
+// DeliveryStatus is system: the status of the delivery with a dedupe key, and
+// "" when there is none.
+func (s *Store) DeliveryStatus(ctx context.Context, key string) (string, error) {
+	var status string
+
+	err := s.DB.QueryRowContext(ctx, `SELECT status FROM alert_deliveries WHERE dedupe_key = ?`, key).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+
+	return status, err
+}
+
 // FinishDelivery records how a claimed delivery ended.
 func (s *Store) FinishDelivery(ctx context.Context, id uint64, status, errText string, at time.Time) error {
 	if len(errText) > 255 {
@@ -585,8 +622,8 @@ func (s *Store) HoldForDigest(ctx context.Context, id uint64, line string) error
 // until, oldest first, for email channels that are still on.
 func (s *Store) DigestDue(ctx context.Context, until time.Time) ([]DigestItem, error) {
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT d.id, d.team_id, d.channel_id, c.target, d.line, d.created_at
-		 FROM alert_deliveries d JOIN alert_channels c ON c.id = d.channel_id
+		`SELECT d.id, d.team_id, d.channel_id, t.plan, c.target, d.line, d.created_at
+		 FROM alert_deliveries d JOIN alert_channels c ON c.id = d.channel_id JOIN teams t ON t.id = d.team_id
 		 WHERE d.status = ? AND d.created_at < ? AND c.kind = 'email' AND c.enabled = 1
 		 ORDER BY d.channel_id, d.created_at, d.id LIMIT 5000`, DeliveryDigest, T(until))
 	if err != nil {
@@ -598,7 +635,7 @@ func (s *Store) DigestDue(ctx context.Context, until time.Time) ([]DigestItem, e
 
 	for rows.Next() {
 		var it DigestItem
-		if err := rows.Scan(&it.ID, &it.TeamID, &it.ChannelID, &it.To, &it.Line, &it.CreatedAt); err != nil {
+		if err := rows.Scan(&it.ID, &it.TeamID, &it.ChannelID, &it.Plan, &it.To, &it.Line, &it.CreatedAt); err != nil {
 			return nil, err
 		}
 

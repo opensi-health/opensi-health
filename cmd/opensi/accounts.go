@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -41,10 +42,15 @@ type accounts struct {
 	log     account.Logger
 	track   func(distinctID, event string, props map[string]any)
 	visitor func(cookie func(string) string) string
+	// endTold is My services' note that an end has gone by email; nil while
+	// there are none.
+	endTold func(ctx context.Context, serviceID uint64, since time.Time)
 	// owners is "Is this your service?".
 	owners *account.Owners
 	// audit is the audit log; nil when it is switched off.
 	audit *account.Audit
+	// checking is held while the customers' own checks run.
+	checking sync.Mutex
 }
 
 // plans turns the entitlement catalogue into pricing cards. Plan names and
@@ -60,7 +66,7 @@ func (a *accounts) plans(caps account.Capabilities) []web.Plan {
 			continue
 		}
 
-		p := web.Plan{Name: c.Name, Price: c.PriceUSD, Features: caps.CardFeatures(c.Features), Featured: i == 1, Quota: account.QuotaLine(c.Plan)}
+		p := web.Plan{Name: c.Name, Price: c.PriceUSD, Features: caps.FeaturesOf(c), Featured: i == 1, Quota: account.QuotaLine(c.Plan)}
 
 		switch {
 		case c.Contact:
@@ -122,7 +128,7 @@ func (a *accounts) viewer(ctx *gofr.Context) web.Viewer {
 
 	return web.Viewer{
 		SignedIn: true, ID: account.DistinctID(s), Email: s.Email, Admin: admin, NoAds: !account.ShowAds(s.Plan), CSRF: s.CSRF,
-		Team: team, Plan: account.Name(s.Plan), Pro: s.Plan != account.Free,
+		Team: team, Plan: account.Name(s.Plan), Pro: s.Plan != account.Free, Services: a.h.ServicesOn(),
 		TestMode: admin && a.h.Billing != nil && a.h.Billing.DodoTesting(),
 	}
 }
@@ -264,6 +270,10 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	opts.Social = notify.NewSocial(st, func() bool { return holder.Get().Cost.Flags.SocialPosting }, notify.SocialConfigFrom(app.Config), opts)
 	opts.Silence = st.SilenceGuest
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
+	if app.Config.Get(envSitesPrivate) == "on" {
+		opts.Uses, opts.Told = a.uses, a.endTold
+	}
+
 	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)
 	a.h.Digest.Budget = a.disp.TakeWeekly
 
@@ -272,6 +282,14 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	}
 
 	a.h.SetChannelTest(a.disp.SendTest)
+	a.h.SetOwnMail(a.disp.OwnMail)
+
+	// Mail that is only written to the log uses up none of the day's.
+	if _, logs := a.h.Mailer.(account.LogMailer); !logs {
+		a.h.Auth.SetTakeMail(a.disp.TakeSignIn)
+		a.h.Newsletter.Budget = a.disp.TakeWeekly
+	}
+
 	a.h.SetStatusAlertAdded(a.alertAdded)
 	a.h.SetGuests(notify.NewGuests(st, a.disp))
 
@@ -401,7 +419,7 @@ func (a *accounts) authorize(ctx *gofr.Context, key string) (api.Access, error) 
 		return api.Access{}, httpx.TooMany("monthly API quota used up for this plan")
 	}
 
-	acc := api.Access{TeamID: team}
+	acc := api.Access{TeamID: team, Plan: string(plan)}
 	if w, bounded := account.HistoryWindow(plan); bounded {
 		acc.History = w
 	}
@@ -465,10 +483,22 @@ func openIncident(s *engine.Snapshot, serviceID uint32) (incident.Incident, bool
 	return incident.Incident{}, false
 }
 
-func (a *accounts) everyMinute(ctx *gofr.Context, now time.Time) {
+func (a *accounts) everyMinute(ctx *gofr.Context) {
 	if err := a.h.Keys.Flush(ctx); err != nil {
 		ctx.Logger.Errorf("flush API usage: %v", err)
 	}
+
+}
+
+// ownCalls runs the checks of customers' own calls that are due. A run can take
+// longer than the minute between two of them: the next one is then left out,
+// since it would find the same checks due and make their calls a second time.
+// What it leaves is due a minute later.
+func (a *accounts) ownCalls(ctx *gofr.Context, now time.Time) {
+	if !a.checking.TryLock() {
+		return
+	}
+	defer a.checking.Unlock()
 
 	if _, err := a.h.Probes.RunDue(ctx, now); err != nil {
 		ctx.Logger.Errorf("private probes: %v", err)
@@ -502,6 +532,10 @@ func (a *accounts) hourly(ctx *gofr.Context, eng *engine.Engine, now time.Time) 
 		if err := a.h.Auth.Sweep(ctx); err != nil {
 			ctx.Logger.Errorf("sweep sessions: %v", err)
 		}
+
+		if err := a.h.SweepApps(ctx); err != nil {
+			ctx.Logger.Errorf("sweep connected apps: %v", err)
+		}
 	}
 }
 
@@ -531,6 +565,31 @@ func (a *accounts) causeHidden(ctx *gofr.Context, incident uint64) {
 	}
 
 	a.audit.Record(ctx, e)
+}
+
+// issuesChanged puts what an operator did to n reports in the audit log: how
+// many, never which.
+func (a *accounts) issuesChanged(ctx *gofr.Context, n int, what string) {
+	if a.audit == nil {
+		return
+	}
+
+	e := issuesEntry(n, what)
+
+	if a.h != nil {
+		if s, err := a.h.Session(ctx); err == nil && s != nil {
+			e.Actor, e.TeamID = s.UserID, s.TeamID
+		}
+	}
+
+	a.audit.Record(ctx, e)
+}
+
+// issuesEntry is the audit row of n reports "closed", "opened" or "removed".
+func issuesEntry(n int, what string) account.Entry {
+	action := map[string]string{"closed": account.ActIssuesClosed, "opened": account.ActIssuesOpened, "removed": account.ActIssuesRemoved}[what]
+
+	return account.Entry{Action: action, TargetType: "issues", Detail: account.Detail{Name: web.Count(n, "report", "reports")}}
 }
 
 // pruneAudit is the audit log's part of the daily retention job.
@@ -569,6 +628,7 @@ func visitorFacts(retentionDays int, google, approvals bool) web.VisitorFacts {
 	f := web.VisitorFacts{
 		SessionCookie: k.SessionCookie, SessionDays: int(k.SessionTTL / (24 * time.Hour)),
 		LinkMinutes: int(k.LinkTTL / time.Minute), LongestLimit: k.LongestLimit, RawDays: retentionDays,
+		HalfCookie: k.HalfCookie, WatchCookie: k.WatchCookie, WatchMinutes: int(k.WatchTTL / time.Minute), AppDays: int(k.AppTTL / (24 * time.Hour)),
 	}
 
 	if google {

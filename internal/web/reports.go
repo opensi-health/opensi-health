@@ -19,6 +19,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/myservices"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -1332,6 +1333,10 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		}
 	}
 
+	if w.PrivateChecks != nil {
+		data["PrivateChecks"] = fmt.Sprintf("%.0f of %d a minute", w.PrivateChecks(), myservices.MaxPerMinute)
+	}
+
 	if w.Writer != nil {
 		last, pending, dropped, werr := w.Writer.Status()
 		data["FlushAt"], data["Pending"], data["Dropped"] = last, pending, dropped
@@ -1407,6 +1412,22 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 
 	if ok, _ := data["HeartbeatOK"].(bool); !ok && w.Sched != nil {
 		attention++
+	}
+
+	// How many reports from visitors are open. They wait for a person too.
+	if section == "admin" && w.Issues != nil {
+		open, private, ierr := w.Issues.OpenIssues(ctx, privateIssues()...)
+		if ierr != nil {
+			ctx.Logger.Errorf("admin: open reports: %v", ierr)
+
+			data["IssuesUnread"] = true
+		}
+
+		data["IssuesOpen"], data["IssuesPrivate"] = open, private
+
+		if open > 0 || ierr != nil {
+			attention++
+		}
 	}
 
 	data["Attention"] = attention

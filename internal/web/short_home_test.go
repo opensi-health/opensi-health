@@ -11,48 +11,12 @@ import (
 	"github.com/opensi-health/opensi-health/internal/status"
 )
 
-// Every open incident is on the home page: in the list of problems, or under
-// it when its provider shows no problem now, or no status at all. The page
-// never says "None" beside one.
-func TestTheHomePageNamesEveryOpenIncident(t *testing.T) {
-	w, _ := site(t)
-	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
-	name := func(id uint64, service uint32, slug, title string) *incident.Incident {
-		inc := &incident.Incident{ID: id, ServiceID: service, Service: slug, ServiceName: strings.ToUpper(slug[:1]) + slug[1:], Severity: status.Partial, StartedAt: now.Add(-40 * time.Minute)}
-		inc.Detail.Source, inc.Detail.OfficialTitle = incident.SourceOfficial, title
-
-		return inc
-	}
-
-	for _, st := range []status.Status{status.Operational, status.NoData, status.Major} {
-		inc := name(41, 1, "alpha", "Chat is failing")
-		s := &engine.Snapshot{Services: []*engine.Service{numbered(1, "alpha", st), numbered(2, "beta", status.Operational)}, Incidents: []*incident.Incident{inc}}
-		s.Services[0].Open = inc
-
-		body := renderBoard(t, w, boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} }))
-		if n := strings.Count(body, `href="/incidents/41"`); n != 1 {
-			t.Errorf("alpha is %s: its open incident is linked %d times, want once\n%s", st.Label(), n, body)
-		}
-
-		mustHave(t, st.Label(), body, "Chat is failing", "40 min")
-		mustLack(t, st.Label(), body, "None right now")
-	}
-
-	// A recovering one is on the line under the list, and there only.
-	inc := name(42, 1, "alpha", "Chat is failing")
-	inc.Detail.RecoveringSince = now.Add(-5 * time.Minute)
-	s := &engine.Snapshot{Services: []*engine.Service{numbered(1, "alpha", status.Operational)}, Incidents: []*incident.Incident{inc}}
-
-	b := boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} })
-	if inc.Recovering() && (len(b.Still) != 0 || len(b.Earlier) != 1) {
-		t.Errorf("recovering: %d rows and %d names, want 0 and 1", len(b.Still), len(b.Earlier))
-	}
-}
-
-// Each open incident is linked once, whatever else is open: a second one of a
-// provider that is down, one of another product, two that recover together,
-// and one while no status could be read.
-func TestNoOpenIncidentIsLeftOutOfTheBoard(t *testing.T) {
+// Every open incident that no status shows a problem from is counted once: a
+// second one of a provider that is down, one of another product, one that
+// recovers, and one of a service whose status could not be read. With no
+// provider down the line of now says how many, and links to them: it never
+// says that there is no problem and leaves an open incident out.
+func TestNoOpenIncidentIsLeftOutOfTheCount(t *testing.T) {
 	w, _ := site(t)
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 
@@ -71,87 +35,49 @@ func TestNoOpenIncidentIsLeftOutOfTheBoard(t *testing.T) {
 		return inc
 	}
 
+	type incs = []*incident.Incident
+
 	for name, tc := range map[string]struct {
-		st     status.Status
-		own    []*incident.Incident
-		others []*incident.Incident
-		has    []string
+		st          status.Status
+		own, others incs
+		want        int
 	}{
-		"two open, provider down":         {status.Major, []*incident.Incident{open(41, false, false), open(42, false, false)}, nil, []string{"Other open incidents"}},
-		"a recovering one, provider down": {status.Major, []*incident.Incident{open(41, false, false), open(42, true, false)}, nil, []string{">Recovering<"}},
-		"another product":                 {status.Operational, nil, []*incident.Incident{open(41, false, true)}, []string{"No service’s status shows a problem right now."}},
-		"two recovering":                  {status.Operational, []*incident.Incident{open(41, true, false), open(42, true, false)}, nil, []string{"Recovering, or ended"}},
-		"one recovering, one not":         {status.Operational, []*incident.Incident{open(41, true, false), open(42, false, false)}, nil, []string{">Recovering<", ">Incident open<"}},
-		"nothing read, one open":          {status.NoData, []*incident.Incident{open(41, false, false)}, nil, []string{"We have no status to show right now."}},
-		"nothing read, one recovering":    {status.NoData, []*incident.Incident{open(41, true, false)}, nil, []string{">Recovering<"}},
+		"one open, provider down":         {status.Major, incs{open(41, false, false)}, nil, 0},
+		"two open, provider down":         {status.Major, incs{open(41, false, false), open(42, false, false)}, nil, 1},
+		"a recovering one, provider down": {status.Major, incs{open(41, false, false), open(42, true, false)}, nil, 1},
+		"one open, status fine":           {status.Operational, incs{open(41, false, false)}, nil, 1},
+		"another product":                 {status.Operational, nil, incs{open(41, false, true)}, 1},
+		"one recovering":                  {status.Operational, incs{open(41, true, false)}, nil, 1},
+		"two recovering":                  {status.Operational, incs{open(41, true, false), open(42, true, false)}, nil, 2},
+		"one recovering, one not":         {status.Operational, incs{open(41, true, false), open(42, false, false)}, nil, 2},
+		"nothing read, one open":          {status.NoData, incs{open(41, false, false)}, nil, 1},
+		"nothing read, one recovering":    {status.NoData, incs{open(41, true, false)}, nil, 1},
 	} {
 		v := numbered(1, "alpha", tc.st)
 		if len(tc.own) > 0 {
 			v.Open, v.AlsoOpen = tc.own[0], tc.own[1:]
 		}
 
-		s := &engine.Snapshot{Services: []*engine.Service{v}, Incidents: tc.own, Others: tc.others}
+		s := &engine.Snapshot{Services: []*engine.Service{v, numbered(2, "beta", status.Operational)}, Incidents: tc.own, Others: tc.others, Totals: engine.Totals{Monitored: 2}}
 
 		b := boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} })
-		if !b.Shown() {
-			t.Errorf("%s: the board is not shown", name)
+		if b.StillAll != tc.want {
+			t.Errorf("%s: %d further open incidents, want %d", name, b.StillAll, tc.want)
 		}
 
-		body := renderBoard(t, w, b)
-		mustHave(t, name, body, tc.has...)
-		mustLack(t, name, body, "None right now")
+		l := nowOf(s, w.hero(s, now), b, now)
 
-		for _, inc := range append(append([]*incident.Incident(nil), tc.own...), tc.others...) {
-			if n := strings.Count(body, fmt.Sprintf(`href="/incidents/%d"`, inc.ID)); n != 1 {
-				t.Errorf("%s: incident %d is linked %d times, want once", name, inc.ID, n)
+		if tc.st.Bad() {
+			if len(l.Named) != 1 || l.Named[0].URL != "/incidents/41" {
+				t.Errorf("%s: the line names %+v, want the provider with its incident", name, l.Named)
 			}
+
+			continue
 		}
-	}
 
-	// More than fit are counted, with a link to the list that has them all.
-	v := numbered(1, "alpha", status.Operational)
-	s := &engine.Snapshot{Services: []*engine.Service{v}}
-
-	for i := range stillMax + 2 {
-		s.Incidents = append(s.Incidents, open(uint64(50+i), false, false))
-	}
-
-	body := renderBoard(t, w, boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} }))
-	mustHave(t, "many open", body, `<a id="still-more" href="/incidents" class="go">2 more open →</a>`)
-}
-
-// A row about an incident of a shared page says that the product is not
-// known (I26).
-func TestAProblemRowSaysTheProductIsNotKnown(t *testing.T) {
-	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
-	inc := &incident.Incident{ID: 5, ServiceID: 1, Service: "alpha", ServiceName: "Alpha", StartedAt: now.Add(-time.Hour)}
-	inc.Detail.ByPage = true
-
-	v := numbered(1, "alpha", status.Major)
-	v.Open = inc
-
-	if got := downRowOf(tile{V: v}, now).Note; !strings.Contains(got, byPageNote) {
-		t.Errorf("the row says %q, want %q in it", got, byPageNote)
-	}
-}
-
-// The line of what ended names five, and says that there are more.
-func TestTheLineOfEndedIncidentsSaysThereAreMore(t *testing.T) {
-	w, _ := site(t)
-	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
-	s := &engine.Snapshot{}
-
-	for i := range uint32(7) {
-		slug := fmt.Sprintf("s%d", i)
-		s.Services = append(s.Services, numbered(i+1, slug, status.Operational))
-		s.Incidents = append(s.Incidents, &incident.Incident{ID: uint64(i + 1), ServiceID: i + 1, Service: slug, StartedAt: now.Add(-3 * time.Hour), ResolvedAt: now.Add(-time.Hour)})
-	}
-
-	line := boardPart(renderBoard(t, w, boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} })), "earlier")
-	mustHave(t, "the line", line, "and more →")
-
-	if n := strings.Count(line, `href="/incidents/`); n != earlierMax {
-		t.Errorf("%d names, want %d", n, earlierMax)
+		if want := Count(tc.want, "open incident", "open incidents"); l.Rest != want || l.RestURL != "/incidents" {
+			t.Errorf("%s: beside the line stands %q (%s), want %q", name, l.Rest, l.RestURL, want)
+		}
 	}
 }
 

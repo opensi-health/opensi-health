@@ -189,7 +189,7 @@ func TestTheAppStylesheetUsesThePalette(t *testing.T) {
 func TestEveryClassATemplateNamesExists(t *testing.T) {
 	var css strings.Builder
 
-	for _, f := range []string{"../../web/static/app.css", "../../web/static/dash.css", "../../web/static/look.css", "../../web/static/outage3d.css"} {
+	for _, f := range []string{"../../web/static/app.css", "../../web/static/dash.css", "../../web/static/look.css", "../../web/static/outage3d.css", "../../web/static/problem-days.css", "../../web/static/down-or-me.css"} {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -206,8 +206,10 @@ func TestEveryClassATemplateNamesExists(t *testing.T) {
 	// Hooks for scripts and tests, and prefixes a template completes at
 	// run time (pill-{{.Slug}}).
 	hooks := map[string]bool{
-		"bar-": true, "board-": true, "dot-": true, "pill-": true, "text-st-": true,
-		"first": true, "hero-answer": true, "onlist": true,
+		"bar-": true, "board-": true, "dot-": true, "pd-": true, "pill-": true, "text-st-": true,
+		// What PostHog leaves alone.
+		"ph-no-capture": true,
+		"first":         true, "hero-answer": true, "onlist": true, "tell-mail": true, "tell-code": true,
 	}
 
 	expr := regexp.MustCompile(`\{\{.*?\}\}`)

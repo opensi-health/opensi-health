@@ -100,6 +100,8 @@ type Viewer struct {
 	Team string
 	Plan string
 	Pro  bool
+	// Services: My services is on, and has its place in the sidebar.
+	Services bool
 	// TestMode: payments run in the provider's test mode. Only admins see
 	// it, as a bar over the signed-in pages.
 	TestMode bool
@@ -135,6 +137,11 @@ type Deps struct {
 	// its owner has to show ("" for none), and since when somebody has. It
 	// reads memory only. Nil: the feature is off.
 	Owned func(serviceID uint32) (domain string, confirmed time.Time)
+	// Issues stores what visitors report at /report-an-issue; nil takes
+	// none, and no page then links to the form. IssuesChanged records in the
+	// audit log that an operator "closed", "opened" or "removed" n of them.
+	Issues        IssueRepo
+	IssuesChanged func(ctx *gofr.Context, n int, what string)
 	// Ads: empty Provider means no ads at all.
 	AdsProvider, AdsID string
 	Sponsor            string
@@ -152,6 +159,8 @@ type Deps struct {
 	// LaunchURL is the address of a launch listing. While it is set, every
 	// page carries one strip that links to it. Empty means no strip.
 	LaunchURL string
+	// LogosOff names the logos that are not shown (LOGOS_OFF); see logos.go.
+	LogosOff string
 
 	// AhrefsKey is the site key of Ahrefs Web Analytics. While it is set,
 	// every page loads the Ahrefs script; empty means no script.
@@ -161,6 +170,12 @@ type Deps struct {
 	// site serves it at /<key>.txt, which is how a search engine checks that
 	// a submission comes from the owner of the site.
 	IndexNowKey string
+	// DirectoryProof is what OpenAI's plugin directory asks a site to show at
+	// /.well-known/openai-apps-challenge. Empty, there is no such page.
+	DirectoryProof string
+	// RegistryProof is the public key line of the MCP Registry, at
+	// /.well-known/mcp-registry-auth.
+	RegistryProof string
 
 	// GoogleTagID is a Google Analytics 4 tag ID (G-...). While it is set,
 	// every page loads Google's library; empty means none.
@@ -169,6 +184,9 @@ type Deps struct {
 	// them is shown as "coming soon".
 	Caps         Capabilities
 	IngestSecret string
+	// PrivateChecks is how many checks a minute the teams' own services ask
+	// for. Nil: My services is off.
+	PrivateChecks func() float64
 	// Analytics: empty PostHogKey means no analytics script and no events.
 	// PostHogHost is where events go, PostHogAssets where the browser library
 	// is loaded from; New reduces both to plain addresses (browserAnalytics).
@@ -206,12 +224,18 @@ type Web struct {
 	suggestLimit *httpx.Limiter
 	// contributeLimit bounds the offers one visitor can send from /contribute.
 	contributeLimit *httpx.Limiter
+	// issueLimit bounds the reports one visitor can send from
+	// /report-an-issue, issueLimitAll those of all visitors together.
+	issueLimit, issueLimitAll *httpx.Limiter
+	// sentIssues knows a report that is sent twice.
+	sentIssues onlyOnce
 	// sent is the reports that may still be taken back.
 	sent     sentReports
 	apiLimit *httpx.Limiter
 
 	ingestSeen replayGuard
-	versions   sync.Map // asset name -> content hash
+	versions   sync.Map        // asset name -> content hash
+	logos      map[string]bool // name -> its logo is shown; see logos.go
 
 	// The origins the policy names when PostHog is on; see browserAnalytics.
 	cspIngest, cspAssets string
@@ -246,6 +270,8 @@ func New(d Deps) (*Web, error) {
 		suggestLimit:    httpx.NewLimiter(3, time.Hour),
 		contributeLimit: httpx.NewLimiter(3, time.Hour),
 		apiLimit:        httpx.NewLimiter(60, time.Minute),
+		issueLimit:      httpx.NewLimiter(5, time.Hour),
+		issueLimitAll:   httpx.NewLimiter(300, time.Hour),
 	}
 
 	w.browserAnalytics()
@@ -259,28 +285,23 @@ func New(d Deps) (*Web, error) {
 		return nil, err
 	}
 
+	if err = w.readLogos(); err != nil {
+		return nil, err
+	}
+
 	names, err := fs.Glob(tfs, "*.html")
 	if err != nil {
 		return nil, err
 	}
 
-	// Asset URLs carry a hash of the file, so a new build is never served
-	// from a browser's cache of the old one.
 	fm := funcs()
 	for name, f := range lookFuncs() {
 		fm[name] = f
 	}
 
-	fm["asset"] = func(name string) string {
-		v := w.version(name)
-		if v == "" {
-			return "/static/" + name
-		}
+	fm["asset"], fm["logo"] = w.assetURL, w.logo
 
-		return "/static/" + name + "?v=" + v
-	}
-
-	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "logo.html"}
+	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "logo.html", "services_parts.html"}
 
 	for _, n := range names {
 		if slices.Contains(shared, n) || n == "placeholder.html" {
@@ -326,6 +347,8 @@ type Page struct {
 	Nav       string // which nav item is current
 	OwnSearch bool   // the page has its own search field, so the header shows none
 	NoIndex   bool
+	// Markdown is the address of the same page as text, "" when it has none.
+	Markdown string
 	// Section is set on the pages of the signed-in app and of /admin: they
 	// render in the sidebar shell, and Section is the sidebar item that is
 	// current. Auth renders a page on its own, centred, with no site chrome:
@@ -348,6 +371,7 @@ type Page struct {
 	LaunchURL                              string // the launch listing the strip links to; empty for no strip
 	AhrefsKey                              string // the Ahrefs Web Analytics site key; empty for no script
 	GoogleTagID                            string // the Google Analytics 4 tag ID; empty for no script
+	MyServices                             bool   // teams can add their own services here (SITES_PRIVATE)
 	Consent                                bool   // an analytics library that can set a cookie is on: show the cookie choice
 	MakerName, ContactEmail                string // who makes this instance and where to write; both or neither
 	Selling                                bool   // the paid plans are sold: the refund policy is linked
@@ -361,9 +385,12 @@ type Page struct {
 	// ranking (HasFastest) or the cards of the providers we call.
 	HasSpeed    bool
 	ReportsHref string // the newest report; set with HasReports
+	// Issues: visitors can report an issue here (/report-an-issue).
+	Issues bool
 
-	// Outage3D loads the 3D view's script and styles.
-	Outage3D bool
+	// Outage3D loads the 3D view's script and styles, City the picture and the
+	// chooser of the home page.
+	Outage3D, City bool
 
 	// Look is set on a page of the new look: it loads look.css in place of
 	// app.css and stands in "look-layout" (lookPages).
@@ -380,6 +407,7 @@ type Page struct {
 
 	described bool // the WebPage structured data has been added
 	caps      Capabilities
+	indexed   bool // an account page that a search engine may list
 }
 
 // Can reports whether a feature is live on this instance. A template asks it
@@ -394,18 +422,27 @@ func (p *Page) KeepsKeys() bool { return p.caps != nil && p.caps.KeepsKeys() }
 // they are live, and a webhook address can be stored.
 func (p *Page) NoAccount() bool { return p.Can("alerts") && storesSecrets(p.caps) }
 
+// OwnApp reports whether a visitor can have their own website watched from
+// this page: the switch is on (SITES_PRIVATE) and there is a way to sign in.
+func (p *Page) OwnApp() bool { return p.MyServices && p.Can("signin") }
+
+// AlertChannels names the places an alert can be sent to from here: a chat or
+// webhook address is kept only where it can be stored encrypted.
+func (p *Page) AlertChannels() string {
+	if storesSecrets(p.caps) {
+		return "Email, Slack, Discord or Google Chat."
+	}
+
+	return "Email."
+}
+
 // DriftReady reports whether the drift leaderboard is put forward: linked
 // from the header (driftReady).
 func (p *Page) DriftReady() bool { return p.S != nil && driftReady(p.S) }
 
-// AlertsBox reports whether the home page has its #alerts section: the box
-// about the weekly email and alerts. It is there while one of the two works;
-// a box that only says "coming soon" twice is left out.
-func (p *Page) AlertsBox() bool { return p.Can("alerts") || p.Can("weekly_email") }
-
 // AlertsHref is where "Get alerts" leads from this page. With alerts live it
-// is where they are set up (/alerts), never the weekly email's form. While they are coming soon it is where an address
-// is taken: the waitlist with this page's service, or the hero's form.
+// is where they are set up (/alerts), never the weekly email's form. While they
+// are coming soon it is their waitlist, with this page's service.
 func (p *Page) AlertsHref() string {
 	switch {
 	case p.Can("alerts") && p.Service != "":
@@ -416,16 +453,17 @@ func (p *Page) AlertsHref() string {
 		return "/waitlist?feature=alerts&service=" + p.Service
 	}
 
-	return "/#hero-alerts"
+	return "/waitlist?feature=alerts"
 }
 
-// WeeklyHref is where the footer's "Weekly email" leads: the home page's
-// weekly email box (#weekly),
-// where the address is taken, while the weekly email is sent; while it is
-// coming soon, its own waitlist, never the alerts form.
+// weeklyPath is the page that takes an address for the weekly email.
+const weeklyPath = "/weekly"
+
+// WeeklyHref is where the footer's "Weekly email" leads: its own page while the
+// email is sent; while it is coming soon, its waitlist.
 func (p *Page) WeeklyHref() string {
 	if p.Can("weekly_email") {
-		return "/#weekly"
+		return weeklyPath
 	}
 
 	return "/waitlist?feature=weekly_email"
@@ -497,9 +535,9 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		AhrefsKey:   w.ahrefsKey(),
 		GoogleTagID: w.googleTagID(),
 		Consent:     w.setsCookies(),
-		caps:        w.Caps,
-		owned:       w.Owned,
-		PostHogKey:  w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
+		caps:        w.Caps, Issues: w.Issues != nil, MyServices: w.PrivateChecks != nil,
+		owned:      w.Owned,
+		PostHogKey: w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
 	}
 
 	p.MakerName, p.ContactEmail = maker(w.MakerName, w.ContactEmail)
@@ -585,7 +623,7 @@ func (p *Page) describe() {
 	}))
 }
 
-// wall is the board as the home page's wall draws it, or nothing while our own
+// wall is every service with a status as the wall of lights draws it, or nothing while our own
 // monitoring runs late.
 func (w *Web) wall(p *Page) []toolGroup {
 	if p.S == nil || p.S.MonitoringDegraded {
@@ -697,7 +735,7 @@ func (w *Web) public(ctx *gofr.Context, key string, build func() (string, *Page,
 
 // private renders a page that must not be cached or shared.
 func (w *Web) private(ctx *gofr.Context, name string, p *Page) (any, error) {
-	p.NoIndex = true
+	p.NoIndex = !p.indexed
 
 	body, err := w.html(name, p)
 	if err != nil {
@@ -813,8 +851,23 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		data["Contact"] = p.ContactEmail
 	case name == "app_signin" || name == "app_signin_sent":
 		// Signing in stands on its own, signed in or not: it carries
-		// nothing of the visitor's account.
+		// nothing of the visitor's account. On the way to having a website
+		// watched it names that website, which is nobody else's.
 		p.Auth = true
+
+		if next, _ := data["Next"].(string); data["Watch"] != nil || strings.Contains(next, "?w=") {
+			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+		}
+	case name == "app_watch":
+		// A public page. Once an address was typed it holds that address.
+		if p.indexed = data["Address"] == ""; !p.indexed {
+			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+		}
+	case name == "app_consent" || name == "app_connected":
+		// Connecting an app stands on its own too, and one of its pages
+		// holds a code for the app: no script that counts a visit runs here.
+		p.Auth = true
+		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
 	case name == "app_newsletter":
 		// A link of the weekly email has its token in the address, so no
 		// analytics script is loaded: each would send the address on.
@@ -824,9 +877,9 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 	case p.Viewer.SignedIn && adminSections[name] != "" && p.Viewer.Admin:
 		p.Section = adminSections[name]
 
-		// Other people's words and addresses are on it.
-		if name == "app_owners_admin" {
-			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+		// Other people's words and addresses are on them.
+		if name == "app_owners_admin" || name == "app_waitlist_admin" {
+			noStats(p)
 		}
 	case p.Viewer.SignedIn:
 		p.Section, _ = data["Section"].(string)
@@ -840,6 +893,12 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 	// The page Slack or Discord sends people back to, whichever it is, has
 	// their code in its address.
 	if strings.HasPrefix(httpx.From(ctx).Path, "/connect/") {
+		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+	}
+
+	if p.Section == "services" {
+		// Names and addresses that are nobody else's: no script that counts
+		// or records a visit runs on these pages.
 		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
 	}
 
@@ -866,12 +925,23 @@ func (w *Web) version(name string) string {
 	return v
 }
 
+// assetURL is the address of a static file. It carries a hash of the file, so
+// a new build is never served from a browser's cache of the old one.
+func (w *Web) assetURL(name string) string {
+	v := w.version(name)
+	if v == "" {
+		return "/static/" + name
+	}
+
+	return "/static/" + name + "?v=" + v
+}
+
 // asset serves an embedded static file.
 func (w *Web) asset(ctx *gofr.Context) (any, error) {
 	name := path.Clean("/" + ctx.PathParam("path"))[1:]
 
 	b, err := fs.ReadFile(w.static, name)
-	if err != nil {
+	if err != nil || w.hiddenLogo(name) {
 		return nil, httpx.NotFound("no such file")
 	}
 
@@ -912,6 +982,7 @@ func (w *Web) Register(app *gofr.App) {
 	app.GET("/favicon.ico", w.favicon)
 
 	app.GET("/", w.home)
+	app.GET(weeklyPath, w.weekly)
 	app.GET("/status/{slug}", w.status)
 	app.GET("/status/{slug}/{model}", w.model)
 	app.GET("/is-{slug}-down", w.isDown)
@@ -925,12 +996,14 @@ func (w *Web) Register(app *gofr.App) {
 	w.registerHubs(app)
 	app.GET("/drift", w.drift)
 	app.GET("/map", w.impactMap)
+	app.GET("/problem-days", w.problemDays)
+	app.GET("/down-or-me", w.downOrMe)
 	app.GET("/reports", w.report)
 	// Before the page: {month} alone also matches "2026-12.csv".
 	app.GET("/reports/{month}.csv", w.reportCSV)
 	app.GET("/reports/{month}", w.report)
 
-	for _, s := range []string{"methodology", "pricing", "about", "privacy", "terms", "refund"} {
+	for _, s := range []string{"methodology", uptimeCounted, "pricing", "about", "privacy", "terms", "refund"} {
 		app.GET("/"+s, w.static_(s))
 	}
 
@@ -944,6 +1017,14 @@ func (w *Web) Register(app *gofr.App) {
 	app.GET("/robots.txt", w.robots)
 	app.GET("/llms.txt", w.llms)
 
+	if w.DirectoryProof != "" {
+		app.GET("/.well-known/openai-apps-challenge", siteProof(w.DirectoryProof))
+	}
+
+	if w.RegistryProof != "" {
+		app.GET("/.well-known/mcp-registry-auth", siteProof(w.RegistryProof))
+	}
+
 	if indexnow.Valid(w.IndexNowKey) {
 		app.GET("/"+w.IndexNowKey+".txt", w.indexNowKey)
 	}
@@ -955,7 +1036,10 @@ func (w *Web) Register(app *gofr.App) {
 	app.POST("/report/{slug}/undo", w.reportUndo)
 	app.POST("/suggest", w.suggest)
 	app.GET("/contribute", w.contribute)
+	w.registerAI(app)
 	app.POST("/contribute/send", w.contributeSend)
+
+	w.registerIssues(app)
 
 	app.GET("/admin", w.admin)
 	app.GET("/admin/spend", w.admin)
@@ -987,6 +1071,9 @@ func PageName(template string) string { return pageNames[template] }
 var pageDescs = map[string]string{
 	"app_signin":      "Sign in to OpenSI Health to choose the Super Intelligence services you get alerts for.",
 	"app_signin_sent": "We emailed you a sign-in link for OpenSI Health.",
+	"app_consent":     "Let an app watch your own projects in your OpenSI Health account.",
+	"app_connected":   "An app and your OpenSI Health account.",
+	"app_watch":       "Type the address of your website or API. We check it and email you when it stops answering. Free, and only you see it.",
 	"app_connect":     "Get told in Slack, Discord or a webhook when a Super Intelligence service has trouble. No account needed.",
 	"app_owner":       "For the people who run a service listed on OpenSI Health: confirm its page and send corrections.",
 	"app_newsletter":  "Confirm or stop the OpenSI Health weekly email.",
@@ -1005,7 +1092,10 @@ var adminSections = map[string]string{
 var pageNames = map[string]string{
 	"app_signin":      "Sign in",
 	"app_signin_sent": "Check your inbox",
+	"app_consent":     "Connect an app",
+	"app_connected":   "Connect an app",
 	"app_connect":     "Set up alerts",
+	"app_watch":       "Watch your website or API",
 	"app_newsletter":  "Weekly email",
 	"app_dashboard":   "Dashboard",
 }

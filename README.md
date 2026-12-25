@@ -18,9 +18,9 @@
 </p>
 
 <p align="center">
-  <a href="https://opensi.health"><img src="docs/assets/home.png" width="860" alt="The home page, run with sample data: the headline, the search, three products and how many services have a problem"></a>
+  <a href="https://opensi.health"><img src="docs/assets/home.webp" width="860" alt="The home page of an instance with watching your own website turned on (SITES_PRIVATE=on): which services have a problem, a box for the address of your own app, and a city at night with a building for each service"></a>
 </p>
-<p align="center"><sub>Sample data: the statuses and incidents in this picture are not real.</sub></p>
+<p align="center"><sub>The home page with the statuses of 25 December 2026, on an instance with <code>SITES_PRIVATE=on</code>. Without it there is no box for your own app.</sub></p>
 
 OpenSI stands for Open Super Intelligence. The status is open, and the code is
 source available.
@@ -32,11 +32,6 @@ source available.
 - **Keeps a history by day** for each service, and publishes a monthly reliability report.
 - **Gives every service a badge** for your README, an RSS feed of incidents and a small status API.
 - **Says where each status comes from.** Nothing is a guess.
-
-<p align="center">
-  <a href="https://opensi.health/#board"><img src="docs/assets/board.png" width="860" alt="The board, run with sample data: the problems now, then the services people watch most"></a>
-</p>
-<p align="center"><sub>Sample data: the statuses and incidents in this picture are not real.</sub></p>
 
 ## Where a status comes from
 
@@ -60,16 +55,23 @@ site. It is free and needs no account.
 
 ## Ask it from your coding agent (MCP)
 
-Agents can ask "is Claude down?" before blaming your code. Add the free,
-read-only MCP server:
+Agents can ask "is Claude down?" before blaming your code. Add the free MCP
+server:
 
 ```sh
 claude mcp add --transport http --scope user opensi https://opensi.health/mcp
 ```
 
-Tools: `list_services`, `get_status`, `get_incidents`, `get_impact`. A status
-answer says whether it comes from the official status page or our own checks. Config for
-Claude Desktop, Cursor and VS Code is in [docs/MCP.md](docs/MCP.md).
+Every other app is at [opensi.health/ai](https://opensi.health/ai): pick the one
+you use. `list_services`, `get_status`, `get_incidents` and `get_impact` only
+read and need no account. More in [docs/MCP.md](docs/MCP.md).
+
+### Watch your own website, on your own instance
+
+Watching your own website or API is off by default. On an instance that runs with `SITES_PRIVATE=on`, you type
+its address at `/watch`, or tell your agent "watch myapp.com and tell me when
+it breaks". The MCP server then has four more tools, `watch`, `my_services`,
+`stop_watching` and `send_test_alert`, which ask you to sign in once.
 
 ## Run it
 
@@ -563,10 +565,11 @@ Everything is in `configs/.env.example`. The ones that matter first:
 | `SESSION_SECRET`, `ENCRYPTION_KEY` | newsletter tokens; AES-256-GCM key for customer credentials: 64 hex characters, 32 bytes in base64, or a passphrase of at least 32 characters (with at least 10 different characters) that the key is derived from with HKDF-SHA256, so a password manager on a phone can make it. Unset or too weak, storing credentials is off. After `SESSION_SECRET` changes, the unsubscribe link in a weekly email sent to an address subscribed before the change does not work until that address turns the weekly email off and on again in its account |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | let people pick a channel on Slack's or Discord's own page instead of pasting a webhook address. Each pair is an app of yours there: Slack with the scope `incoming-webhook` and the redirect `BASE_URL/connect/slack/callback`, Discord with the redirect `BASE_URL/connect/discord/callback`. Without a pair, that one asks for an address. Both need `ENCRYPTION_KEY` |
 | `ADMIN_EMAILS` | comma-separated allow list for `/admin` and `/admin/audit`, `/admin/waitlist`, `/admin/owners` and `/admin/digest`; they are emailed when a service’s owner sends a correction |
-| `WEEKLY_EMAIL_AT` | when the weekly email goes out: a weekday and a UTC time, default `Mon 09:00`. It is sent to those who turned it on in their account or confirmed their address from the home page, once a week each, only when a mail sender is configured, `SESSION_SECRET` is set (every mail carries an unsubscribe link) and `MODE` is not `dev`. Of the 90 emails a day the site sends at most, alerts included, it uses no more than half |
+| `WEEKLY_EMAIL_AT` | when the weekly email goes out: a weekday and a UTC time, default `Mon 09:00`. It is sent to those who turned it on in their account or confirmed their address on `/weekly`, once a week each, only when a mail sender is configured, `SESSION_SECRET` is set (every mail carries an unsubscribe link) and `MODE` is not `dev`. Of the 70 emails a day that alerts and the weekly email send at most, it uses no more than half |
 | `AUDIT_RETENTION_DAYS` | days an audit-log row is kept (default 365; `0` keeps rows forever). The daily retention job removes older rows in batches |
 | `CLIENT_IP_HEADER` | the header in which a proxy puts the visitor's address: `CF-Connecting-IP` behind Cloudflare, `X-Forwarded-For` behind most others; empty with no proxy. Set it only when the server is reached through that proxy alone |
 | `CLIENT_IP_HOPS` | for a header that holds a list, like `X-Forwarded-For`: the visitor's place in it, counted from the right. That is how many addresses your own proxies add: usually one each, but some add two and a TCP load balancer adds none. Empty is 1. `/admin/config` lists what each value gives for your own request, so read it off there |
+| `SITES_PRIVATE` | `on` lets a team add websites and endpoints of its own, which only that team sees, on the page and from an AI app (`/watch`, `/ai`, and a sign-in at `/mcp`, which needs `SESSION_SECRET`). Off by default |
 | `ROLE`, `REGION`, `MAIN_URL`, `INGEST_SECRET` | extra probe regions |
 | `*_API_KEY` | provider keys; every one is optional |
 
@@ -617,6 +620,13 @@ the yearly plan) while visitors still read that checkout is not open. With
 Set `LAUNCH_URL` to the https address of the launch listing. Every page then
 carries one strip that links to it. Clear it to remove the strip.
 
+### Logos
+
+Services show their makers' logos. Set `LOGOS_OFF` to take one down without a
+new build: names with commas between them (`LOGOS_OFF=openai,openai-codex`),
+or `all`. Those show two letters again, and the picture itself is no longer
+served. See [`docs/LOGOS.md`](docs/LOGOS.md).
+
 ### Analytics
 
 Set `AHREFS_KEY` to an Ahrefs Web Analytics site key to load its script on
@@ -625,6 +635,10 @@ every page. Empty means no script.
 Set `INDEXNOW_KEY` (8 to 128 hexadecimal characters) to tell Bing and the
 other IndexNow engines which pages exist: the site serves the key at
 `/<key>.txt` and submits the sitemap's addresses after a start and once a day.
+
+Set `OPENAI_APPS_CHALLENGE` to the token OpenAI's plugin directory gives you to
+show it at `/.well-known/openai-apps-challenge`, and `MCP_REGISTRY_AUTH` to the
+public key line of the MCP Registry for `/.well-known/mcp-registry-auth`.
 
 Set `GOOGLE_TAG_ID` to a Google Analytics 4 tag ID (`G-...`) to load Google's
 tag on every page. It sets cookies, and the privacy page says so.
@@ -693,6 +707,10 @@ Adding a service is a YAML change. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 Source-available: free to self-host for non-commercial use under the
 [PolyForm Noncommercial 1.0.0](LICENSE) licence. Commercial use needs a
 licence: contact [aryan@opensi.health](mailto:aryan@opensi.health).
+
+The logos in `web/static/logos` are not part of it: they are trademarks of
+their owners, and no licence to use them is given here. See
+[`docs/LOGOS.md`](docs/LOGOS.md).
 
 Releases up to and including v0.1.5 were published under the MIT licence
 and stay under it. From v0.1.6 on, releases are under PolyForm

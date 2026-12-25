@@ -327,28 +327,33 @@ func deadKeyPages(t *testing.T, budget float64) {
 		t.Error("the home page shows a grid of fewer than three cards")
 	}
 
-	// The directory has a tile for each. The board shows a provider that is
-	// down or among its twelve, and at least one of the two is.
+	// The directory has a tile for each. The home page names a provider that
+	// is down on its line of now, or lists it among its twelve, and at least
+	// one of the two is there.
 	snap := w.Engine.Snapshot().Public()
 	ranked := w.board(snap, w.Now())
 	onBoard := map[string]bool{}
 
-	for _, tl := range append(downTiles(ranked), ranked.Watched...) {
+	for _, tl := range ranked.Watched {
 		onBoard[tl.V.Def.Slug] = true
 	}
 
-	if !onBoard["openai"] && !onBoard["openrouter"] {
-		t.Fatal("neither provider of the dead-key site is on the board: the test proves nothing")
+	for _, r := range nowOf(snap, w.hero(snap, w.Now()), ranked, w.Now()).Named {
+		onBoard[r.Slug] = true
 	}
 
-	board, directory := section(home, `id="board"`), section(do(t, w.tools, in{}).body, `id="live"`)
+	if !onBoard["openai"] && !onBoard["openrouter"] {
+		t.Fatal("neither provider of the dead-key site is on the home page: the test proves nothing")
+	}
+
+	board, directory := nowPart(home)+section(home, `id="watched"`), section(do(t, w.tools, in{}).body, `id="live"`)
 	for _, slug := range []string{"openrouter", "openai"} {
 		if _, _, ok := tileWith(directory, slug); !ok {
 			t.Errorf("the directory has no tile for %s", slug)
 		}
 
 		if _, _, ok := tileWith(board, slug); ok != onBoard[slug] {
-			t.Errorf("the board has a tile for %s: %v, want %v", slug, ok, onBoard[slug])
+			t.Errorf("the home page names %s: %v, want %v", slug, ok, onBoard[slug])
 		}
 	}
 

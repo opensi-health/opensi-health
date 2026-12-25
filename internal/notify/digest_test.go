@@ -9,6 +9,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/myservices"
 	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
@@ -44,7 +45,7 @@ func TestTheDailyEmailCapStopsEmailNotWebhooks(t *testing.T) {
 		t.Fatalf("deliveries = %v; want 3 capped emails, 1 sent email and 2 webhooks", got)
 	}
 
-	if n := strings.Count(log.text(), "daily cap of 90 emails is reached"); n != 1 {
+	if n := strings.Count(log.text(), "daily cap of 70 emails is reached"); n != 1 {
 		t.Fatalf("the cap was logged %d times: %q", n, log.text())
 	}
 
@@ -52,7 +53,7 @@ func TestTheDailyEmailCapStopsEmailNotWebhooks(t *testing.T) {
 	r.repo.emailsToday = 0
 	r.d.o.Now = func() time.Time { return t0.Add(24 * time.Hour) }
 
-	if !r.d.takeEmail(context.Background()) {
+	if !r.d.takeEmail(context.Background(), forPaid) {
 		t.Fatal("the next day's first email was refused")
 	}
 }
@@ -177,12 +178,12 @@ func TestTheWeeklyEmailsHalfOfTheCap(t *testing.T) {
 
 	// Alerts have the other six.
 	for i := 0; i < 6; i++ {
-		if !r.d.takeEmail(ctx) {
+		if !r.d.takeEmail(ctx, forPaid) {
 			t.Fatalf("alert %d was refused", i+1)
 		}
 	}
 
-	if r.d.takeEmail(ctx) {
+	if r.d.takeEmail(ctx, forPaid) {
 		t.Fatal("a twelfth email was allowed")
 	}
 
@@ -190,10 +191,11 @@ func TestTheWeeklyEmailsHalfOfTheCap(t *testing.T) {
 	now = now.Add(24 * time.Hour)
 
 	for i := 0; i < 9; i++ {
-		r.d.takeEmail(ctx)
+		r.d.takeEmail(ctx, forPaid)
 	}
 
-	if n := weekly(); n != 2 {
+	// The last two of eleven are kept for paying teams.
+	if n := weekly(); n != 0 {
 		t.Fatalf("after 9 alerts of 11 the weekly email got %d", n)
 	}
 
@@ -228,5 +230,33 @@ func TestTheWeeklyEmailsHalfOfTheCap(t *testing.T) {
 	r.d.o.EmailCap = -1
 	if n := weekly(); n != 200 {
 		t.Fatalf("with no cap the weekly email got %d", n)
+	}
+}
+
+// ownAlerts raises n failures of one team.
+func ownAlerts(r *rig, team uint64, plan string, n int) {
+	for i := range n {
+		a := serviceAlert(myservices.Failing, team*100+uint64(i), t0)
+		a.TeamID, a.Plan = team, plan
+		r.d.HandleService(context.Background(), a)
+	}
+}
+
+// The last emails of the day are for paying teams: a free team's digest that
+// finds no room does not hold theirs back.
+func TestADigestWithoutRoomForFreeStillGoesToPaidTeams(t *testing.T) {
+	r := newRig(t)
+	r.team(1, "free")
+	r.team(2, "pro")
+	r.channel(t, 1, account.ChannelEmail, "free@example.com", "")
+	r.channel(t, 2, account.ChannelEmail, "pro@example.com", "")
+
+	ownAlerts(r, 1, "free", 6)
+	ownAlerts(r, 2, "pro", 22)
+
+	r.d.budget.used = 55
+
+	if n, err := r.d.SendDigests(context.Background()); n != 1 || err != nil || r.mail.sent[r.mail.count()-1].To != "pro@example.com" {
+		t.Errorf("%d digests, %v", n, err)
 	}
 }

@@ -37,10 +37,10 @@ func (h *Handlers) asks(word asker, remove gofr.Handler) gofr.Handler {
 		}
 
 		q := word(ctx, s)
-		q.Action, q.Cancel, q.User = ex.Path, sectionOf(ex.Path).Path, ex.Form.Get("user")
+		q.Action, q.Cancel, q.User = ex.Path, h.sectionOf(ex.Path).Path, ex.Form.Get("user")
 
 		// The alerts page keeps its search, filters and page.
-		if e := alertQueryOf(ex.Query).encode(); e != "" && sectionOf(ex.Path).Key == "alerts" {
+		if e := alertQueryOf(ex.Query).encode(); e != "" && h.sectionOf(ex.Path).Key == "alerts" {
 			q.Action, q.Cancel = q.Action+"?"+e, q.Cancel+"?"+e
 		}
 

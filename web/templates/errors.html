@@ -15,7 +15,8 @@
 <p><strong>{{$d.Answer}}.</strong> {{$d.Detail}}</p>
 {{if $d.Share}}<p class="small">Share of our {{if reachOnly $v}}checks{{else}}own calls{{end}} that failed in the last 24 hours: <span class="num">{{pct $v.Errors24h}}</span></p>{{end}}
 <div class="ways">
-<a href="/status/{{$v.Def.Slug}}">Full {{$v.Def.Name}} status and history →</a>
+{{if or (eq $d.Slug "anthropic") (eq $d.Slug "claude-code") (eq $d.Slug "openai")}}<a href="/down-or-me">Have the message? See if it is them, a limit or you →</a>
+{{end}}<a href="/status/{{$v.Def.Slug}}">Full {{$v.Def.Name}} status and history →</a>
 <a href="/is-{{$v.Def.Slug}}-down">Is {{theName $d.Short}} down right now? →</a>
 {{if $l.Outages}}<a href="{{$l.Outages}}">{{$name}} outage history →</a>{{end}}
 {{if $v.Def.OfficialPage}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow">{{$v.Def.OfficialLink}} →</a>{{end}}
@@ -23,21 +24,22 @@
 </section>
 </div>
 
+{{template "error-advice" $d.Slug}}
+
 <section class="stack">
-<div class="stack sm"><h2>What each error code means</h2>
+<div class="stack sm"><h2>{{if $d.From.Messages}}What each message means{{else if $d.Rest}}What a 429 means{{else}}What each error code means{{end}}</h2>
 {{if $d.Own}}<p class="fine">The names, meanings and suggestions below are quoted from {{theName $name}}’s own page, <a href="{{$d.From.Source}}" rel="noopener nofollow">{{$d.From.Page}}</a>, as we read it on {{$d.From.Read}}.{{with $d.From.Note}} {{.}}{{end}}</p>
 {{else}}<p class="fine">{{if $d.App}}{{$name}} talks to its servers over HTTP, and an error it shows often carries one of these codes.{{else}}These are the standard HTTP status codes an API call can come back with.{{end}} The explanations are ours{{if not $d.App}}, for {{if $d.Platform}}a platform{{else}}an API{{end}} like this one{{end}}.</p>
 {{end}}</div>
-<div class="card scroll-x">
-<table class="table fold">
-<thead><tr><th scope="col">Code</th><th scope="col">What it means</th>{{if not $d.DoUnder}}<th scope="col">What to do</th>{{end}}{{if not $d.Own}}<th scope="col">Whose side</th>{{end}}</tr></thead>
-<tbody>
-{{range $d.Codes}}<tr><td class="num code-c">{{.Code}} <span class="small">{{range $i, $part := .NameParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span></td><td class="wide" data-l="What it means">{{or .Means "No meaning given."}}{{if and $d.DoUnder .Do}}<span class="row-note">What to do: {{.Do}}</span>{{end}}</td>{{if not $d.DoUnder}}{{if .Do}}<td class="wide" data-l="What to do">{{.Do}}</td>{{else}}<td class="wide"></td>{{end}}{{end}}{{if not $d.Own}}<td data-l="Whose side">{{if .Theirs}}Theirs{{else}}Yours{{end}}</td>{{end}}</tr>
-{{end}}
-</tbody>
-</table>
+{{template "error-table" dict "Codes" $d.Codes "Own" $d.Own "DoUnder" $d.DoUnder "Messages" $d.From.Messages}}
+{{with $d.Rest}}<details class="folded">
+<summary><h2 class="h3">Any other code</h2>{{icon "down"}}</summary>
+<div class="stack">
+<p class="fine">The standard meaning of the other HTTP status codes, in our own words.</p>
+{{template "error-table" dict "Codes" . "Own" false "DoUnder" false "Messages" false}}
 </div>
-</section>
+</details>
+{{end}}</section>
 
 <section id="questions" class="stack">
 <h2>Questions about {{$name}} errors</h2>
@@ -45,3 +47,73 @@
 </section>
 </div>
 {{end}}
+
+{{/* A table of codes. Messages is true for an app that shows its errors as
+     messages, without a code of their own. */}}
+{{define "error-table"}}{{$t := .}}<div class="card scroll-x">
+<table class="table fold">
+<thead><tr><th scope="col">{{if .Messages}}Message{{else}}Code{{end}}</th><th scope="col">What it means</th>{{if not .DoUnder}}<th scope="col">What to do</th>{{end}}{{if not .Own}}<th scope="col">Whose side</th>{{end}}</tr></thead>
+<tbody>
+{{range .Codes}}<tr>{{if $t.Messages}}<td class="message-c"><b>{{.Name}}</b></td>{{else}}<td class="num code-c">{{.Code}} <span class="small">{{range $i, $part := .NameParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span></td>{{end}}<td class="wide" data-l="What it means">{{or .Means "No meaning given."}}{{if and $t.DoUnder .Do}}<span class="row-note">What to do: {{.Do}}</span>{{end}}</td>{{if not $t.DoUnder}}{{if .Do}}<td class="wide" data-l="What to do">{{.Do}}</td>{{else}}<td class="wide"></td>{{end}}{{end}}{{if not $t.Own}}<td data-l="Whose side">{{if .Theirs}}Theirs{{else}}Yours{{end}}</td>{{end}}</tr>
+{{end}}
+</tbody>
+</table>
+</div>{{end}}
+
+{{/* What a provider's own pages say beyond the table: which of two errors that
+     look alike it is, and what to do. Every quoted sentence is on the page
+     linked under it, as read on the date given. A provider with nothing to
+     add has none. */}}
+{{define "error-advice"}}{{if eq . "anthropic"}}<section id="which-one" class="card pad prose">
+<h2>529 or 429?</h2>
+<ul>
+<li><strong>529, overloaded:</strong> it can happen “when the API experiences high traffic across all users”. Try again, and wait longer each time. It can also mean that “the API can’t compile your JSON output schema right now”.</li>
+<li><strong>429, a rate limit:</strong> wait at least as long as the <code>retry-after</code> header says.</li>
+<li><strong>429, grown too fast:</strong> the error code is <code>ramp_limit_exceeded</code>. “Hold your traffic at a level where requests succeed, then increase it by at most one step per minute.”</li>
+<li><strong>429, monthly spend cap:</strong> the error code is <code>enforced_spend_limit_reached</code>, and there is no <code>retry-after</code> header. “Retrying, including the SDK’s automatic retries, fails until access resumes.”</li>
+<li><strong>In the Claude app:</strong> “Due to unexpected capacity constraints, Claude is unable to respond to your message.” Anthropic says that capacity issues “will not appear on our status page”, and to try again in a few minutes.</li>
+</ul>
+<p>In Claude Code, see <a href="/errors/claude-code">Claude Code errors</a>.</p>
+<p class="fine">Quoted from <a href="https://platform.claude.com/docs/en/api/errors" rel="noopener nofollow">Errors</a>, <a href="https://platform.claude.com/docs/en/api/rate-limits" rel="noopener nofollow">Rate limits</a> and <a href="https://support.claude.com/en/articles/12466728-troubleshoot-claude-error-messages" rel="noopener nofollow">Troubleshoot Claude error messages</a>, as read on 25 December 2026.</p>
+</section>
+{{else if eq . "openrouter"}}<section id="which-one" class="card pad prose">
+<h2>Is it OpenRouter, or the model behind it?</h2>
+<ul>
+<li><strong>502:</strong> “Your chosen model is down or we received an invalid response from it”. One failing model does not mean that OpenRouter is down. Send the same request to a model of another company: if it answers, OpenRouter is up.</li>
+<li><strong>503:</strong> “There is no available model provider that meets your routing requirements”. Loosen the provider rules in the request, or try another model.</li>
+<li><strong>Whose error it was:</strong> <code>error.metadata.provider_code</code> has the model provider’s own code “when available”.</li>
+<li><strong>How long to wait after a 429:</strong> if <code>X-Should-Retry</code> is <code>false</code>, shorten the request or raise your limit first. Otherwise wait as long as <code>Retry-After</code> says or, without it, until the time in <code>X-RateLimit-Reset</code>. With neither, wait longer after each try.</li>
+</ul>
+<p class="fine">Quoted from <a href="https://openrouter.ai/docs/api_reference/errors-and-debugging" rel="noopener nofollow">Errors and Debugging</a>, as read on 25 December 2026.</p>
+</section>
+{{else if eq . "bedrock"}}<section id="which-one" class="card pad prose">
+<h2>Your quota, or AWS’s capacity?</h2>
+<ul>
+<li><strong>429:</strong> your account’s quotas. Compare your use with them, and ask AWS for more if you need it.</li>
+<li><strong>503 and 529:</strong> capacity at AWS. Of a 503 it says: “This is not related to your account-level quotas or rate limits”. Try again, and wait longer each time. If it goes on, try another Region, or cross-Region inference where the model supports it.</li>
+<li><strong>The first call after a quiet spell hangs:</strong> NAT gateways, interface VPC endpoints and Network Load Balancers drop a connection that is idle for 350 seconds, “without notifying the client”. AWS says to turn on TCP keep-alive in its SDK, and to set the system’s keep-alive time below 350 seconds as well.</li>
+</ul>
+<p class="fine">Quoted from <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/troubleshooting-api-error-codes.html" rel="noopener nofollow">Troubleshooting Amazon Bedrock API Error Codes</a>, as read on 25 December 2026.</p>
+</section>
+{{else if eq . "deepseek"}}<section id="which-one" class="card pad prose">
+<h2>Slow, or failed?</h2>
+<ul>
+<li><strong>Slow:</strong> while a request waits, DeepSeek sends empty lines or, in a stream, keep-alive comments. Skip them if you read the raw answer yourself. “If the request has not started inference after 10 minutes, the server will close the connection.”</li>
+<li><strong>429 with a second key:</strong> “Concurrency limits are calculated at the account level, regardless of which API Key is used”. Another key of the same account does not raise the limit.</li>
+</ul>
+<p class="fine">Quoted from <a href="https://api-docs.deepseek.com/quick_start/rate_limit/" rel="noopener nofollow">Rate Limit &amp; Isolation</a>, as read on 25 December 2026.</p>
+</section>
+{{else if eq . "azure-openai"}}<section id="which-one" class="card pad prose">
+<h2>A 429 when you are under your quota</h2>
+<p>Microsoft says: “Many customers misinterpret capacity-related 429s as quota problems”. The message tells them apart.</p>
+<ul>
+<li><strong>“Rate limit is exceeded”</strong> or “Requests to … have been limited”: your deployment’s own limit.</li>
+<li><strong>“System is experiencing high demand”</strong> or “The service is temporarily unable to process your request”: Azure’s capacity.</li>
+<li><strong>A lower limit than you set:</strong> when <code>x-ratelimit-limit-tokens</code> is below what you configured, Azure has reduced it for a while.</li>
+<li><strong>A burst:</strong> requests are counted over a short time, “typically 1 or 10 seconds”. At 600 requests a minute, more than 10 in one second can be too many.</li>
+<li><strong>Do not send it again at once:</strong> “Unsuccessful requests still count toward your per-minute rate limit.” Wait as long as <code>retry-after-ms</code> says.</li>
+</ul>
+<p>OpenAI’s own API is a separate service: see <a href="/errors/openai">OpenAI errors</a>.</p>
+<p class="fine">Quoted from <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/quota" rel="noopener nofollow">Manage Azure OpenAI in Microsoft Foundry Models quota</a>, as read on 25 December 2026.</p>
+</section>
+{{end}}{{end}}

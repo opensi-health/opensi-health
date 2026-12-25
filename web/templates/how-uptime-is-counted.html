@@ -1,0 +1,34 @@
+{{/* Every quoted sentence is on the page linked at the foot, as read on the date
+     given there. */}}
+{{define "content"}}
+<div class="wrap text stack">
+<h1>{{title .D.Heading}}</h1>
+<p class="lead">{{.D.Lead}}</p>
+<div class="prose">
+<h2>Claude</h2>
+<p>On 11 December 2026 Anthropic said that it was rolling out a new way to show uptime: “Uptime is now calculated from the share of requests that succeed in each five-minute window, instead of from posted incidents.”</p>
+<ul>
+<li><strong>Counts as a failure:</strong> server errors, including 529.</li>
+<li><strong>Left out:</strong> errors on the caller’s side, including 429.</li>
+<li><strong>Shown for:</strong> each Claude API model class, claude.ai and Claude Code.</li>
+<li><strong>Still there:</strong> the older figure, from incidents.</li>
+</ul>
+<p>When we read the status page on 25 December, it showed figures for the past 90 days and did not say beside them how they were counted.</p>
+<h2>OpenAI</h2>
+<p>Its status page says: “Availability metrics are reported at an aggregate level across all tiers, models and error types.” So one model can have a bad day that the figure hardly shows.</p>
+<h2>An example with made-up numbers</h2>
+<p>Say 2% of requests fail for one hour, and no incident is posted. Counted by incidents, that hour is 100%. Counted by requests, it is 98%. Neither is a mistake.</p>
+<h2>Four questions to ask of any figure</h2>
+<ol>
+<li>Is it from requests, or from posted incidents?</li>
+<li>Which errors are left out?</li>
+<li>Is it one model, one region, or everything together?</li>
+<li>Over how many days?</li>
+</ol>
+<h2>What we do</h2>
+<p>For most services we read the company’s own status page: we show its incidents and give no uptime figure of our own. We show one only where we call a service ourselves often enough. See <a href="/methodology">how we check</a>.</p>
+<p>Live now: <a href="/status/anthropic">Anthropic status</a> and <a href="/status/openai">OpenAI status</a>.</p>
+<p class="fine">Quoted from the <a href="https://claude.com/changelog/status-page-uptime-from-requests" rel="noopener nofollow">Claude changelog</a>, the <a href="https://status.claude.com" rel="noopener nofollow">Claude status page</a> and the <a href="https://status.openai.com" rel="noopener nofollow">OpenAI status page</a>, as read on 25 December 2026.</p>
+</div>
+</div>
+{{end}}

@@ -127,9 +127,6 @@ func TestI77AndI79ACauseIsSaidInTheServicesOwnSentence(t *testing.T) {
 	before(t, "named", res.body, "Say AWS caused it", `data-o3d`)
 	mustLack(t, "named", res.body, "What past outages showed", "is affected right now")
 
-	home := do(t, w.home, in{}).body
-	mustHave(t, "home", home, "1 service names AWS as the cause of its trouble.", `href="/affected-by/aws"`, "See who")
-
 	for _, path := range []string{"status", "isdown"} {
 		h := w.status
 		if path == "isdown" {

@@ -265,10 +265,8 @@ func TestI47ALongRunningEventIsListedAndNotCounted(t *testing.T) {
 		t.Errorf("hero = %q, %q", hero.Title, hero.Sub)
 	}
 
-	for _, d := range hero.Down {
-		if d.V.Def.Slug == "aws" {
-			t.Error("aws is listed as down")
-		}
+	if _, down := heroDown(s, now); len(down) != 0 {
+		t.Errorf("%d services are said to be down, want none", len(down))
 	}
 
 	note := "Open for more than 14 days in part of a service’s regions. Not counted as down."
@@ -284,11 +282,7 @@ func TestI47ALongRunningEventIsListedAndNotCounted(t *testing.T) {
 	}
 
 	body, code, _ := call(t, w.home, nil, "")
-	get("home", body, code, `id="regional"`, "AWS has had a problem in part of its regions for more than 14 days. Not counted as down.", `href="/incidents#regional"`)
-
-	if i := strings.Index(body, `id="regional"`); i > strings.Index(body, `id="watched"`) {
-		t.Error("the section is after Most watched")
-	}
+	get("home", body, code, "No wide problems reported right now", `<a href="/incidents">1 open incident</a>`)
 
 	body, code, _ = call(t, w.incidents, nil, "")
 	list := get("incidents", body, code, "Happening now", `id="regional"`, "Long-running regional events", note, bahrain)

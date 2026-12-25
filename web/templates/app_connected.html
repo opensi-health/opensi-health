@@ -1,0 +1,8 @@
+{{define "app_connected"}}
+<div class="stack sm">
+<h1>{{.Title}}</h1>
+{{if .Error}}<p class="err notice notice-warn" role="alert">{{.Error}}</p>{{end}}
+{{if .Body}}<p>{{.Body}}</p>{{end}}
+</div>
+{{if .To}}<a class="btn big full" href="{{.To}}">Back to {{.App}}</a>{{else}}<a class="btn2 big full" href="/app/services">See my services</a>{{end}}
+{{end}}

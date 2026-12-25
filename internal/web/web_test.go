@@ -274,7 +274,7 @@ func TestEveryPublicPageRenders(t *testing.T) {
 		query string
 		want  []string
 	}{
-		{"home", w.home, nil, "", []string{"See which AI services are down", "Problems now", "Hear when a service you use has trouble", `"@type":"WebSite"`, "Sample data", "Not affiliated with any provider"}},
+		{"home", w.home, nil, "", []string{"See which AI services are down", "No problems reported right now", "services we watch", `"@type":"WebSite"`, "Sample data", "Not affiliated with any provider"}},
 		{"status", w.status, map[string]string{"slug": "openai"}, "", []string{"<h1", "OpenAI", "Time to first token", "Models we call", "via OpenRouter", "badge/openai.svg", `rel="canonical" href="https://opensi.health/status/openai"`, `"@type":"BreadcrumbList"`}},
 		// The fixture holds two hours of data, too little for a 7-day line;
 		// what must hold is that the 7-day tab is the selected one.
@@ -620,7 +620,7 @@ func TestSignedInVisitorsBypassTheSharedCacheAndPaidPlansSeeNoAds(t *testing.T) 
 // Drift is linked only once a model has a score. With nothing connected the
 // entry points to alerts and pricing stay, as "coming soon"
 // (TestEntryPointsAreLiveOrComingSoon). The link to a sign-in that cannot
-// complete, and the box about a weekly email that is not sent, are left out.
+// complete is left out, and the weekly email that is not sent says so.
 func TestEntryPointsWithNothingBehindThemAreHidden(t *testing.T) {
 	w, now := callingSite(t)
 	w.Caps = nil
@@ -638,7 +638,7 @@ func TestEntryPointsWithNothingBehindThemAreHidden(t *testing.T) {
 		}
 	}
 
-	for _, kept := range []string{`href="/tools"`, `href="/incidents"`, ">Alerts waitlist<", `href="/pricing"`, `id="hero-alerts"`, "Alerts are being built now"} {
+	for _, kept := range []string{`href="/tools"`, `href="/incidents"`, `<a class="btn" data-alerts href="/waitlist?feature=alerts">Alerts waitlist</a>`, `href="/pricing"`, `<a href="/waitlist?feature=weekly_email">Weekly email (coming soon)</a>`} {
 		if !strings.Contains(home, kept) {
 			t.Errorf("home lost %q", kept)
 		}

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"strconv"
 	"strings"
 
 	"gofr.dev/pkg/gofr"
@@ -8,12 +9,21 @@ import (
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/problemdays"
 )
 
 // indexNowKey serves the IndexNow key as the protocol asks: a text file that
 // holds the key and nothing else.
 func (w *Web) indexNowKey(*gofr.Context) (any, error) {
 	return httpx.Bytes("text/plain; charset=utf-8", []byte(w.IndexNowKey)), nil
+}
+
+// siteProof is a page that holds what a directory asks a site to show, and
+// nothing else.
+func siteProof(text string) gofr.Handler {
+	return func(*gofr.Context) (any, error) {
+		return httpx.Bytes("text/plain; charset=utf-8", []byte(text)), nil
+	}
 }
 
 // llms serves /llms.txt: the site described for an assistant that answers a
@@ -62,6 +72,11 @@ func (w *Web) llms(ctx *gofr.Context) (any, error) {
 	b.WriteString("\n## Questions these pages answer\n\n")
 	b.WriteString("- [Is a service down right now?](" + w.BaseURL + "/): the home page answers for every service we track; `/is-{service}-down` answers for one, for example " + w.BaseURL + "/is-chatgpt-down\n")
 	b.WriteString("- [Outages and incidents](" + w.BaseURL + "/incidents): each incident with its start, its end and what was affected\n")
+	if y, err := problemdays.Load(); err == nil {
+		b.WriteString("- [Claude and ChatGPT problem days](" + w.BaseURL + problemDaysPath + "): every day of " + strconv.Itoa(y.Year) + " up to " +
+			y.Through.Format("2 January") + " on which either company posted a problem, with a link to its own notice\n")
+	}
+	b.WriteString("- [Is it down, a limit, or me?](" + w.BaseURL + downOrMePath + "): what common error messages of Claude and OpenAI likely mean, with the company's own page for each\n")
 	b.WriteString("- [Who uses whom](" + w.BaseURL + "/map): which services use or can use which provider, by published words, and which of them name it as the cause of a problem\n")
 	b.WriteString("- [All services by kind](" + w.BaseURL + "/tools): the directory of every service we watch\n")
 

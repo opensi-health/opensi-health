@@ -1090,7 +1090,7 @@ func TestAdmin(t *testing.T) {
 		failf(t, "/app: the overview repeats the sidebar's Admin or Sign out")
 	}
 
-	if got := p.str(`[...document.querySelectorAll('.side a[href^="/admin"]')].map(a => a.getAttribute("href")).join(" ")`); got != "/admin /admin/spend /admin/config /admin/waitlist /admin/owners /admin/audit /admin/digest" {
+	if got := p.str(`[...document.querySelectorAll('.side a[href^="/admin"]')].map(a => a.getAttribute("href")).join(" ")`); got != "/admin /admin/spend /admin/config /admin/issues /admin/waitlist /admin/owners /admin/audit /admin/digest" {
 		failf(t, "/app: the sidebar's admin group links %q", got)
 	}
 

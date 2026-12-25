@@ -1,0 +1,419 @@
+package web
+
+import (
+	"fmt"
+	"html/template"
+	"sort"
+	"strings"
+	"time"
+
+	"gofr.dev/pkg/gofr"
+	"gofr.dev/pkg/gofr/http/response"
+
+	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/status"
+)
+
+// The first screen of the home page says four things: what is asked, what we
+// do, what is wrong now, and where to name a project of your own. The picture
+// beside them shows every service. What else the site knows has a page.
+
+const (
+	// nowNamed is how many services the line of now names.
+	nowNamed = 2
+
+	// oldAfter is when a small problem stops being news. A provider can leave
+	// a "degraded" standing for weeks: the line then says what is newer, and
+	// counts these in the link beside it. A partial or a major outage is never
+	// counted there.
+	oldAfter = 24 * time.Hour
+)
+
+// nowLine is the one line of the first screen about now: a sentence, or the
+// services with a problem, and one quiet link to the rest.
+type nowLine struct {
+	Status status.Status
+	// Named are the services with a problem, at most nowNamed, and More how
+	// many further new or large ones there are.
+	Named []nowRow
+	More  int
+	// Text is what the only one's incident is called, or, with none named, the
+	// whole line.
+	Text string
+	// Since is since when the only one has it.
+	Since string
+	// Rest is the quiet link: the older problems, or incidents that no status
+	// shows a problem from.
+	Rest, RestURL string
+}
+
+// nowRow is one named service and the page of its incident.
+type nowRow struct{ Slug, Name, URL string }
+
+// nowOf is the line from the hero's words and the board.
+func nowOf(s *engine.Snapshot, h Hero, b homeBoard, now time.Time) nowLine {
+	l := nowLine{Status: h.Status, Text: h.Title, RestURL: "/incidents"}
+
+	switch {
+	case s.MonitoringDegraded || s.Totals.Monitored == 0:
+		return l
+	case b.DownAll > 0:
+		l.name(s, now)
+
+		return l
+	}
+
+	// What could not be read is never said to be fine.
+	wide := ""
+	if len(b.Long) > 0 {
+		wide = "wide "
+	}
+
+	l.Text = "No " + wide + "problems reported right now"
+	if unreadIn(s, now) > 0 {
+		l.Text = "No " + wide + "problems in what we can read right now"
+	}
+
+	if n := b.StillAll + len(b.Long); n > 0 {
+		l.Rest = Count(n, "open incident", "open incidents")
+	}
+
+	return l
+}
+
+// name puts what has a problem now on the line, the worst first and of the
+// same kind the newest: the new and the large ones, or with none of those the
+// newest of the old.
+func (l *nowLine) name(s *engine.Snapshot, now time.Time) {
+	var fresh, old []tile
+
+	for _, t := range boardOf(s, now, nil) {
+		switch {
+		case !t.Status.Bad():
+		case oldProblem(t.V, now):
+			old = append(old, t)
+		default:
+			fresh = append(fresh, t)
+		}
+	}
+
+	for _, ts := range [][]tile{fresh, old} {
+		sort.SliceStable(ts, func(i, j int) bool {
+			if ts[i].Status != ts[j].Status {
+				return ts[i].Status > ts[j].Status
+			}
+
+			return began(ts[i].V).After(began(ts[j].V))
+		})
+	}
+
+	if len(fresh) == 0 {
+		fresh, old = old[:1], old[1:]
+	}
+
+	shown := fresh[:min(len(fresh), nowNamed)]
+	for _, t := range shown {
+		l.Named = append(l.Named, nowRow{t.V.Def.Slug, t.Name, downRowOf(t, now).URL})
+	}
+
+	l.Status, l.Text, l.More = shown[0].Status, "", len(fresh)-len(shown)
+	if len(fresh) == 1 {
+		l.Text, l.Since = downRowOf(fresh[0], now).Title(), sinceOf(fresh[0].V, now)
+	}
+
+	// With more than the line names, the link is to all of them.
+	if n := len(old); l.More > 0 {
+		l.Rest = "See them all"
+	} else if n > 0 {
+		l.Rest = Count(n, "older problem", "older problems")
+	}
+}
+
+// sinceOf is since when a service's open incident runs, as the line says it,
+// or "" with none.
+func sinceOf(v *engine.Service, now time.Time) string {
+	if v.Open == nil {
+		return ""
+	}
+
+	since := strings.TrimPrefix(heroSince(v.Open, now), "open ")
+
+	return strings.ToUpper(since[:1]) + since[1:]
+}
+
+// began is when a service's open incident began, or zero.
+func began(v *engine.Service) time.Time {
+	if v.Open == nil {
+		return time.Time{}
+	}
+
+	at, _ := v.Open.Began()
+
+	return at
+}
+
+// shownTile is the service whose status stands as the picture of the first
+// point: the first one people look at that has a reading now, or nil.
+func shownTile(tiles []tile) *tile {
+	for i := range tiles {
+		if tiles[i].Status != status.NoData {
+			return &tiles[i]
+		}
+	}
+
+	return nil
+}
+
+// alertPicture is an alert as we send it: the subject and the first sentence
+// of internal/notify for an incident on the site.
+type alertPicture struct {
+	Status                  status.Status
+	Name, State, Has, Title string
+}
+
+// alertShown is the alert of the worst problem now, the newest of its kind, or
+// with none now of the newest incident on the site. It is nil when there is
+// neither.
+func alertShown(s *engine.Snapshot, now time.Time) *alertPicture {
+	var shown *incident.Incident
+
+	for _, inc := range s.Incidents {
+		if inc.Detail.LongRunning || inc.StartedAt.After(now) {
+			continue
+		}
+
+		switch {
+		case shown == nil, inc.Open() && !shown.Open():
+			shown = inc
+		case inc.Open() != shown.Open():
+		case inc.Open() && inc.Severity != shown.Severity:
+			if inc.Severity > shown.Severity {
+				shown = inc
+			}
+		case inc.StartedAt.After(shown.StartedAt):
+			shown = inc
+		}
+	}
+
+	if shown == nil {
+		return nil
+	}
+
+	a := &alertPicture{Status: shown.Severity, Name: shown.ServiceName, State: shown.Severity.Label(), Has: statusClause(shown.Severity)}
+	if t := shown.Detail.OfficialTitle; !strings.EqualFold(t, a.State) {
+		a.Title = strings.TrimRight(t, ".")
+	}
+
+	return a
+}
+
+// chooserApp is one app of "or use your AI". One with a Link of its own that
+// fills us in needs one press: After is what is left to do there. Any other
+// has a Line to paste, and Do says where. Line is the address, or a command
+// that ends with {ask}, the sentence to the AI (static/chooser.js fills it
+// in). Page is where the link leads without a script. Front marks an app with
+// a button on the first screen, Desk one that a phone hasn't.
+type chooserApp struct {
+	Name, Mark, Page, After, Do, Line string
+	Link                              template.URL
+	Web, Front, Desk                  bool
+}
+
+// chooserApps are the apps in the order shown, the ones of one press first.
+// Their links and lines are those of their pages under /ai (aiapps.go).
+func chooserApps(mcpURL string, mine bool) []chooserApp {
+	apps := map[string]aiApp{}
+	for _, a := range aiApps(mcpURL, mine) {
+		apps[a.Slug] = a
+	}
+
+	of := func(slug string, c chooserApp) chooserApp {
+		a := apps[slug]
+		c.Name, c.Mark, c.Page, c.Link, c.Desk = a.Name, a.Mark, AIPath+"/"+slug, a.Link, a.Computer
+
+		return c
+	}
+
+	const terminal = "Paste this in your terminal. It adds us and asks for you."
+
+	return []chooserApp{
+		of("claude", chooserApp{After: "Press Add in Claude, then paste in a chat.", Web: true, Front: true}),
+		// No link fills in the address in ChatGPT, so the press copies it.
+		of("chatgpt", chooserApp{Do: "For ChatGPT Business, Enterprise and Edu. Press + there, then Add custom MCP server, and paste.",
+			Line: mcpURL, Web: true, Front: true}),
+		of("cursor", chooserApp{After: "Press Install in Cursor, then paste in a chat.", Front: true}),
+		of("vscode", chooserApp{After: "Press Install in VS Code, then paste in its chat."}),
+		of("claude-code", chooserApp{Do: terminal, Line: apps["claude-code"].Line + " && claude {ask}"}),
+		of("codex", chooserApp{Do: terminal, Line: apps["codex"].Line + " && codex {ask}"}),
+	}
+}
+
+// homeTiles is every service the first screen speaks of: the ones with a
+// status, and the ones whose status page we could not read just now.
+func homeTiles(s *engine.Snapshot, now time.Time) []tile {
+	var vs []*engine.Service
+
+	for _, v := range s.Services {
+		if present(v) && (v.Status != status.NoData || unreadNow(v)) {
+			vs = append(vs, v)
+		}
+	}
+
+	return tilesOf(append(vs, s.Waiting...), now, nil)
+}
+
+// waitingLine names the services that have no row in the list for now: their
+// status page could not be read, and nothing else is known of them.
+func waitingLine(s *engine.Snapshot) string {
+	var names []string
+
+	for _, v := range s.Waiting {
+		names = append(names, v.Def.FullName())
+	}
+
+	if len(names) == 0 {
+		return ""
+	}
+
+	return "We can’t read " + joinAnd(names) + " right now."
+}
+
+// unreadNow reports whether a service's official status page could not be read
+// just now and nothing of ours shows a problem in its place (Unread).
+func unreadNow(v *engine.Service) bool {
+	return !noSource(v) && v.HasO && v.Official == status.NoData && !unmonitored(v) && !v.Status.Bad()
+}
+
+// unreadIn is how many services could not be read just now.
+func unreadIn(s *engine.Snapshot, now time.Time) int {
+	n := 0
+
+	for _, t := range homeTiles(s, now) {
+		if unreadNow(t.V) {
+			n++
+		}
+	}
+
+	return n
+}
+
+// oldProblem reports whether what a service has now is a small problem of more
+// than a day.
+func oldProblem(v *engine.Service, now time.Time) bool {
+	if v.Status != status.Degraded || v.Open == nil {
+		return false
+	}
+
+	at, known := v.Open.Began()
+
+	return known && now.Sub(at) > oldAfter
+}
+
+// cityLight is one building of the picture on the first screen, as city.js
+// reads it: slug, name, category, how many listed services are known to use
+// it, its status as a colour key and in words, and whether it has a logo: 0 is
+// none, 1 is one, and from 2 on it also has a sign in the city, the n-1st of
+// signs.
+type cityLight [7]any
+
+// cityOf is every service with a status or waiting for one, in the catalog's order. One that
+// could not be read has the key "none": it is drawn neither lit nor dark.
+func (w *Web) cityOf(s *engine.Snapshot, now time.Time) []cityLight {
+	tiles := homeTiles(s, now)
+	uses := map[string]int{}
+
+	for _, u := range s.Impact() {
+		for _, l := range u.Links {
+			if l.Listed {
+				uses[u.Slug]++
+			}
+		}
+	}
+
+	out := make([]cityLight, 0, len(tiles))
+
+	for _, t := range tiles {
+		key, says := statusKey(t.Status), t.Detail
+		if unreadNow(t.V) {
+			key, says = statusKey(status.NoData), "not read right now"
+		}
+
+		out = append(out, cityLight{t.V.Def.Slug, t.Name, string(t.V.Def.Category), uses[t.V.Def.Slug], key, says, w.signOf(t.V.Def.Slug)})
+	}
+
+	return out
+}
+
+func (w *Web) home(ctx *gofr.Context) (any, error) {
+	return w.public(ctx, "home", func() (string, *Page, error) {
+		return "home", w.homeOf(w.page("", "", "/")), nil
+	})
+}
+
+// weekly is GET /weekly: the form of the weekly email. While the email is not
+// sent yet its waitlist takes the address instead.
+func (w *Web) weekly(ctx *gofr.Context) (any, error) {
+	if p := w.page("", "", weeklyPath); !p.Can("weekly_email") {
+		return response.Redirect{URL: p.WeeklyHref()}, nil
+	}
+
+	return w.public(ctx, "weekly", func() (string, *Page, error) {
+		return "weekly", w.page(titled("Weekly email"),
+			"One email a week: the Super Intelligence (AI) service incidents we recorded and how long they lasted.", weeklyPath), nil
+	})
+}
+
+// homeOf fills the home page from the snapshot the page holds.
+func (w *Web) homeOf(p *Page) *Page {
+	s := p.S
+	b := w.Config.Get()
+	p.Title = titled(heroTitle(b.Catalog.Asked))
+
+	board := w.board(s, p.Now)
+	hero := w.hero(s, p.Now)
+	tiles := boardOf(s, p.Now, nil)
+
+	// A card of a service whose page could not be read says that, and not what
+	// a smaller check of ours shows.
+	for i, t := range board.Watched {
+		if unreadNow(t.V) {
+			board.Watched[i].Status, board.Watched[i].Detail = status.NoData, "Not read right now"
+		}
+	}
+
+	// The description counts what the answer counts.
+	says := hero.Title + ": " + hero.Sub
+	if !s.MonitoringDegraded && s.Totals.Monitored > 0 {
+		says = hero.Title
+		if bad := problems(tiles); bad > 0 {
+			says = fmt.Sprintf("%d of %s %s a problem now", bad, Count(len(tiles), "service", "services"), plural(bad, "has", "have"))
+		}
+	}
+
+	// The heading over the list counts every service we watch, those whose
+	// status page could not be read among them. This line counts the ones
+	// with a status, and says so where the two differ.
+	counted := fmt.Sprintf("%d artificial intelligence (AI) services", board.All)
+	if all := len(homeTiles(s, p.Now)); all != board.All {
+		counted = fmt.Sprintf("%d of the %d artificial intelligence (AI) services we watch", board.All, all)
+	}
+
+	p.Desc = fmt.Sprintf("Live status of %s by OpenSI (Open Super Intelligence). %s.", counted, strings.TrimSuffix(says, "."))
+	p.Nav, p.Live, p.LiveURL, p.City = "status", true, "/", true
+
+	p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
+		"@context": "https://schema.org", "@type": "WebSite", "name": "OpenSI Health", "url": w.BaseURL + "/",
+		"alternateName": []string{"OpenSI", "Open Super Intelligence", "OpenSI Health"},
+		"description":   "Independent, live status of Super Intelligence (SI) services, which most people call artificial intelligence (AI): from official status pages and our own checks, each labelled, with user reports counted beside them.",
+	}))
+
+	p.D = map[string]any{
+		"Headline": heroHeadline, "What": whatWeSay(p.OwnApp()), "Tell": tellOf(p.OwnApp(), p.Can(account.FeatureAlerts)), "Channels": p.AlertChannels(), "Sentence": p.aiSentence(), "Now": nowOf(s, hero, board, p.Now), "Board": board,
+		"All": len(homeTiles(s, p.Now)), "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Signed": w.signedLine(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
+		"Shown": shownTile(board.Watched), "Alert": alertShown(s, p.Now),
+	}
+
+	return p
+}

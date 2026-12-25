@@ -15,6 +15,10 @@ Open a pull request with:
 - one line that says how you checked the entry (`opensi` run locally, or the
   test suite)
 
+A new service shows two letters until it has a logo. Add its slug to the list in
+`internal/web/logos_test.go`, or its logo as [`docs/LOGOS.md`](docs/LOGOS.md)
+says.
+
 To suggest a company without writing an entry, add a line to
 `data/finder/names.csv`; the weekly finder looks for its status page. A company
 that is in `data/finder/declined.csv` is not looked up.

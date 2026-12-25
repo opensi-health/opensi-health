@@ -344,6 +344,22 @@
     document.querySelectorAll('[aria-busy="true"]').forEach(function (b) { busy(b, false); });
   });
 
+  /* A page that waits for its first result opens again by itself, unless
+     something is being typed or ticked on it, and not without end. */
+  function refresh() {
+    var el = document.querySelector('[data-refresh]'), key = 'opensi-refresh:' + location.pathname, n = 0, touched = false;
+    if (!el) return;
+    try { n = Number(sessionStorage.getItem(key)) || 0; } catch (e) { return; }
+    if (n >= 15) return;
+    ['input', 'pointerdown', 'keydown'].forEach(function (t) { document.addEventListener(t, function () { touched = true; }); });
+    setTimeout(function () {
+      if (touched || location.hash) return;
+      try { sessionStorage.setItem(key, n + 1); } catch (e) { return; }
+      location.replace(location.pathname);
+    }, el.getAttribute('data-refresh') * 1000);
+  }
+  window.addEventListener('load', refresh);
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();

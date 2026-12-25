@@ -84,6 +84,10 @@ type Engine struct {
 	unreadDirty map[uint32]time.Time // changed records, and from when
 	unreadNew   bool                 // the start of the record is not stored yet
 
+	// reads and all are room for the moments of a day's readings, of one
+	// service and of all, used again for each.
+	reads, all []time.Time
+
 	snap atomic.Pointer[Snapshot]
 }
 

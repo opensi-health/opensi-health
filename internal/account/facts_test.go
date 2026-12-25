@@ -27,7 +27,8 @@ func TestNoLimitOutlivesWhatThePrivacyPageSays(t *testing.T) {
 
 	for name, w := range map[string]time.Duration{
 		"sign-in links per address": auth.ipLimit.Window(), "sign-in links per email": auth.emailLimit.Window(),
-		"newsletter sign-ups": news.limit.Window(), "refused actions in the audit log": auditFloodWindow,
+		"sign-in links of a day": auth.networkDay.Window(), "one address's links of a day": auth.pairLimit.Window(),
+		"newsletter sign-ups": news.limit.Window(), "newsletter sign-ups of a day": news.siteDay.Window(), "refused actions in the audit log": auditFloodWindow,
 	} {
 		if w > k.LongestLimit {
 			t.Errorf("%s are remembered for %s, longer than the %s the privacy page states", name, w, k.LongestLimit)

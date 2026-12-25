@@ -1,6 +1,7 @@
 package smoke
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/url"
 	"regexp"
@@ -27,6 +28,36 @@ func (p *tab) links() []link {
 	return out
 }
 
+// addsOurServer reports whether a link is one of the two install links with a
+// scheme of their app's own, Cursor's or VS Code's, carrying this site's /mcp.
+func addsOurServer(href string) bool {
+	var config []byte
+
+	if rest, ok := strings.CutPrefix(href, "cursor://anysphere.cursor-deeplink/mcp/install?name=opensi&config="); ok {
+		raw, err := url.QueryUnescape(rest)
+		if err != nil {
+			return false
+		}
+
+		if config, err = base64.StdEncoding.DecodeString(raw); err != nil {
+			return false
+		}
+	} else if rest, ok := strings.CutPrefix(href, "vscode:mcp/install?"); ok {
+		raw, err := url.PathUnescape(rest)
+		if err != nil {
+			return false
+		}
+
+		config = []byte(raw)
+	}
+
+	var server struct {
+		URL string `json:"url"`
+	}
+
+	return json.Unmarshal(config, &server) == nil && server.URL == baseURL+"/mcp"
+}
+
 // TestEveryLinkOnEveryPageResolves reads every <a> of every page, signed out
 // and signed in, and asks the server for each destination. Links that leave
 // the site are checked for shape and never followed.
@@ -36,7 +67,7 @@ func TestEveryLinkOnEveryPageResolves(t *testing.T) {
 	public := []string{
 		"/", "/status/" + s.slug, "/status/" + s.slug + "/" + s.model, "/is-" + s.slug + "-down", "/tools", "/tools/" + s.category,
 		"/incidents", "/incidents/" + s.incident, "/compare/" + s.slug + "-vs-" + s.other, "/fastest-llm-api", "/drift",
-		"/reports/" + s.month, "/methodology", "/pricing", "/about", "/privacy", "/terms", "/docs/api", "/signin", "/alerts",
+		"/reports/" + s.month, "/methodology", "/how-uptime-is-counted", "/pricing", "/about", "/privacy", "/terms", "/docs/api", "/signin", "/alerts",
 		"/status/no-such-service", "/newsletter/confirm?token=nope",
 	}
 
@@ -73,6 +104,9 @@ func TestEveryLinkOnEveryPageResolves(t *testing.T) {
 				if strings.HasPrefix(l.Href, "https://") && !strings.Contains(l.Rel, "noopener") {
 					failf(t, "%s: the link %q to %s leaves the site without rel=noopener", path, l.Text, l.Href)
 				}
+			case (path == "/" || path == "/ signed in") && addsOurServer(l.Href):
+				// The list of apps on the home page opens Cursor and VS Code
+				// by the links their makers document.
 			default:
 				failf(t, "%s: the link %q has the href %q, which is neither a page of this site nor an https address", path, l.Text, l.Href)
 			}
@@ -103,7 +137,13 @@ func TestEveryLinkOnEveryPageResolves(t *testing.T) {
 
 	p.signIn(email("links"))
 
-	for _, page := range []string{"/app", "/app/alerts", "/app/channels", "/app/checks", "/app/keys", "/app/billing", "/app/settings", "/app/settings?tab=team", "/app/settings?tab=activity"} {
+	// A team's checks are part of My services where the server has it.
+	checks := "/app/checks"
+	if sitesOn {
+		checks = "/app/services"
+	}
+
+	for _, page := range []string{"/app", "/app/alerts", "/app/channels", checks, "/app/keys", "/app/billing", "/app/settings", "/app/settings?tab=team", "/app/settings?tab=activity"} {
 		p.goTo(page)
 		collect(p, page)
 	}
@@ -137,6 +177,9 @@ func TestEveryLinkOnEveryPageResolves(t *testing.T) {
 		}
 
 		switch {
+		case u == "/auth/google" && sitesOn:
+			// MODE=dev offers Google in the box on the home page, and this
+			// server has no Google to send anybody to.
 		case strings.HasPrefix(u, "/app/billing/checkout"):
 			// Billing is unconfigured here; TestCheckoutWithBillingUnconfigured covers the answer.
 			if a.Status != 400 && a.Status != 200 {
@@ -232,15 +275,18 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	card := name(`#watched a[href^="/status/"] b`)
 	follow("/", "provider card", `#watched a[href^="/status/"]`, card)
 	follow("/", "link All Super Intelligence services", `#watched a[href="/tools"]`, "Every Super Intelligence service")
-	// What is wrong now or, with nothing wrong, what ended today.
-	follow("/", "problem row", `#down-now a[data-service], #still-open a, #earlier a`, "")
-	follow("/", "link All incidents", `#problems a[href="/incidents"]`, "Incidents we recorded")
-	follow("/", "popular check", `nav[aria-label="Footer, popular checks"] a`, "")
-	follow("/", "email alerts", `#hero-alerts a[href="/alerts"]`, "")
-	follow("/", "Check a service", `#start a[href="/tools"]`, "Every Super Intelligence service")
-	follow("/", "Get told when one breaks", `#start a[href="/alerts"]`, "Set up alerts")
-	follow("/", "Use with your AI", `#start a[href="/guides/mcp"]`, "MCP")
-	follow("/", "How we measure", `.hero a[href="/methodology"]`, "")
+	follow("/", "How we measure", `#what a[href="/methodology"]`, "")
+	follow("/", "Sign in", `header a[href="/signin"]`, "Sign in")
+
+	// What is wrong now, when something is.
+	p.goTo("/")
+
+	if p.has("#now a") {
+		follow("/", "the line of now", "#now a", "")
+	}
+
+	follow("/tools", "popular check", `nav[aria-label="Footer, popular checks"] a`, "")
+	follow("/incidents", "Report a problem", `main a[href="/report?q="]`, "Report a problem")
 	follow("/fastest-llm-api", "ranked row", `#live ol a[href^="/status/"]`, "")
 	follow("/fastest-llm-api", "provider card", `#measured a[href^="/status/"]`, "")
 

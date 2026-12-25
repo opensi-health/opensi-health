@@ -913,38 +913,3 @@ func runsOn(s *engine.Snapshot, v *engine.Service) RunsOn {
 
 	return out
 }
-
-// Strip is the home page's one line about a named cause.
-type Strip struct{ Text, URL string }
-
-// impactStrip is about the provider the most services name, or nil when none
-// is named.
-func impactStrip(s *engine.Snapshot) *Strip {
-	var (
-		top  engine.Upstream
-		most int
-	)
-
-	for _, u := range s.Impact() {
-		n := 0
-
-		for _, l := range u.Links {
-			if l.Claim == engine.ClaimNamed {
-				n++
-			}
-		}
-
-		if n > most {
-			top, most = u, n
-		}
-	}
-
-	if most == 0 {
-		return nil
-	}
-
-	return &Strip{
-		Text: count(most, "1 service names "+top.Name+" as the cause of its trouble.", "services name "+top.Name+" as the cause of their trouble."),
-		URL:  "/affected-by/" + top.Slug,
-	}
-}

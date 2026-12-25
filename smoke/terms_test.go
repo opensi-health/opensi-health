@@ -26,7 +26,12 @@ var (
 	// Names of others that carry "AI" as a word of their own; the names the
 	// status API lists are added to these.
 	// The few texts of ours that say it, word for word (wording.Allowed).
-	allowedTexts = []string{"See which AI services are down", "ask from your AI app", "Use with your AI", "Ask your AI app what is down", "AI services down? ChatGPT, Claude, Cursor"}
+	allowedTexts = []string{
+		"See which AI services are down", "We watch the AI services your app depends on, and your app too.", "Each building is an AI service",
+		// The line under the headline where only the services are watched.
+		"We watch the AI services your app depends on.",
+		"AI services down? ChatGPT, Claude, Cursor", "Use your AI", "Which AI do you use?", "Another AI app", "See if an AI service you use has a problem.",
+	}
 
 	thirdPartyNames = []string{
 		"Azure OpenAI", "Vercel AI Gateway", "Cloudflare AI Gateway", "Together AI", "Mistral AI", "Fireworks AI", "Google AI Studio", "Workers AI",
@@ -176,17 +181,26 @@ func TestHomeHeroIntroducesTheTerm(t *testing.T) {
 
 		p.see(where, p.goTo("/"), 200, "See which AI services are down")
 
+		says, tells := "We watch the AI services your app depends on.", " We tell you when one breaks."
+		if sitesOn {
+			says, tells = "We watch the AI services your app depends on, and your app too.", " We tell you when either breaks."
+		}
+
 		for sel, want := range map[string]string{
-			// The owner's words; the number is the status pages read.
-			"section.hero h1":         "See which AI services are down",
-			"section.hero .hero-line": "196 services, read from official status pages. Get a message when one breaks, or ask from your AI app.",
+			// The owner's words. A phone has room for the first sentence of
+			// the line; the next heading says the second.
+			"section.first h1": "See which AI services are down",
+			"section.first .what": map[string]string{
+				"1280px": says + tells,
+				"390px":  says,
+			}[name],
 		} {
 			if got := unbroken(p.text(sel)); got != want {
 				failf(t, "%s: %s reads %q, want %q", where, sel, got, want)
 			}
 		}
 
-		hero := p.text("section.hero h1") + "\n" + p.text("section.hero .hero-line")
+		hero := p.text("section.first h1") + "\n" + p.text("section.first .what")
 
 		if foot := unbroken(p.text("footer")); !strings.Contains(foot, "OpenSI stands for Open Super Intelligence.") {
 			failf(t, "%s: the footer does not say what OpenSI stands for: %q", where, firstLine(foot))
@@ -212,7 +226,7 @@ func TestHomeHeroIntroducesTheTerm(t *testing.T) {
 		}
 
 		// The headline takes at most three lines at 1280 and at 390.
-		lines := p.num(`(function(){ var h = document.querySelector("section.hero h1"); return Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)); })()`)
+		lines := p.num(`(function(){ var h = document.querySelector("section.first h1"); return Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)); })()`)
 		if limit := map[string]float64{"1280px": 3, "390px": 3}[name]; lines > limit {
 			failf(t, "%s: the headline takes %v lines, want at most %v", where, lines, limit)
 		}
@@ -248,7 +262,7 @@ func TestNoPageShowsAIOrSIInTheBrowser(t *testing.T) {
 
 	paths := []string{
 		"/", "/tools", "/tools/" + s.category, "/status/" + s.slug, "/status/" + s.slug + "/" + s.model, "/is-" + s.slug + "-down",
-		"/compare/" + s.slug + "-vs-" + s.other, "/pricing", "/about", "/methodology", "/docs/api", "/privacy", "/terms",
+		"/compare/" + s.slug + "-vs-" + s.other, "/pricing", "/about", "/methodology", "/how-uptime-is-counted", "/docs/api", "/privacy", "/terms",
 		f.outages, f.latency, f.uptime, f.alternatives, "/fastest-llm-api", "/drift", "/incidents", "/incidents/" + s.incident,
 		"/reports/" + s.month, "/signin",
 	}

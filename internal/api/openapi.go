@@ -93,7 +93,7 @@ func (a *API) Spec() obj {
 		"last_run_at": when("When the newest score was made"),
 	}}
 
-	return obj{
+	return a.mineSpec(obj{
 		"openapi": "3.0.3",
 		"info": obj{
 			"title": "OpenSI Health data API", "version": "1.0.0",
@@ -210,7 +210,7 @@ func (a *API) Spec() obj {
 				[]obj{param("slug", "path", "string", "Service slug", true)}, jsonBody(obj{"type": "object", "properties": obj{"counted": obj{"type": "boolean"}}})),
 				"Cross-site request refused")},
 		},
-	}
+	})
 }
 
 func (a *API) openapi(ctx *gofr.Context) (any, error) {

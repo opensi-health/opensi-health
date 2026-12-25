@@ -20,9 +20,12 @@
 <li><code>covers</code> says what the official status page reports on, when that is not exactly the service.</li>
 </ul>
 <p>Each IP address may send <code>GET /status</code> and <code>GET /impact</code>, counted together, {{$f.APIPublicMax}} requests {{$f.APIPublicPer}}.</p>
+<p>To read one service as text, add <code>.md</code> to the address of its status page: <a href="/status/openai.md">/status/openai.md</a>. Some newer services have none yet.</p>
 
 <h2 id="mcp">Connect the MCP server</h2>
-<p>The address is <code>{{.D.MCPURL}}</code>. It only reads, and takes 60 messages a minute from each IP address. Its tools are <code>list_services</code>, <code>get_status</code>, <code>get_incidents</code> and <code>get_impact</code>.</p>
+<p>The address is <code>{{.D.MCPURL}}</code>. It takes 60 messages a minute from each IP address. <code>list_services</code>, <code>get_status</code>, <code>get_incidents</code> and <code>get_impact</code> only read and need no account.</p>
+{{if .MyServices}}<p>With a sign-in, an app can also watch your own website or API: <code>watch</code>, <code>my_services</code>, <code>stop_watching</code> and <code>send_test_alert</code>. The first call to one of them answers 401 and names our sign-in (OAuth 2.1 with PKCE; clients register themselves), so there is no key to copy. Which app do you use? <a href="/ai">Connect it</a>.</p>
+{{end}}
 {{range .D.Setups}}<h3>{{.Client}}</h3>
 <p>{{.Where}}</p>
 <pre class="code">{{.Snippet}}</pre>
@@ -51,7 +54,8 @@
 <tr><td><span class="mono">GET /monitors/{id}/metrics?from&amp;to&amp;grain=1m|1h|1d</span></td><td class="wide" data-l="Returns">Calls, successes and response times of one model, per minute, hour or day. A <code>from</code> older than your plan’s history window is moved up to it; a range that ends before it answers <code>403</code></td></tr>
 <tr><td><span class="mono">GET /incidents?service&amp;from&amp;to</span></td><td class="wide" data-l="Returns">Incidents, newest first, with how long before the official status page we saw each one, where we did. The history window applies here too</td></tr>
 <tr><td><span class="mono">GET /drift/{monitor_id}</span></td><td class="wide" data-l="Returns">How well one model answers a fixed set of tasks, as a score, and how the score has changed</td></tr>
-</tbody></table>
+{{if $.MyServices}}<tr><td><span class="mono">GET /my/services</span></td><td class="wide" data-l="Returns">The websites and endpoints your own team added: what our checks saw and since when. Never another team’s</td></tr>
+{{end}}</tbody></table>
 <div class="prose">
 <p>For <code>{id}</code> and <code>{monitor_id}</code> use the <code>monitor_id</code> of a model in <code>GET /services/{slug}</code>.{{if not .D.Calls}} We call no models yet, so metrics and drift have no data today.{{end}}</p>
 <h2 id="uptime">Uptime figures</h2>

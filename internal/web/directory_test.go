@@ -183,26 +183,24 @@ func TestACategoryIsCutIntoPages(t *testing.T) {
 	}
 }
 
-// The board on the home page shows at most downMax services with a problem
-// however many have one, and says how many in all.
-func TestTheHomeBoardStaysShortOnABadDay(t *testing.T) {
-	s := &engine.Snapshot{}
+// On a bad day the home page stays short: the line of now names nowNamed
+// services however many have a problem, and says how many more there are.
+func TestTheHomePageStaysShortOnABadDay(t *testing.T) {
+	w, _ := site(t)
+	now := time.Now()
+
+	s := &engine.Snapshot{Totals: engine.Totals{Monitored: 30}}
 	for i := range 30 {
 		s.Services = append(s.Services, numbered(uint32(i+1), fmt.Sprintf("s%d", i), status.Degraded))
 	}
 
-	b := boardFor(s, time.Now(), func(uint32) engine.InterestCount { return engine.InterestCount{} })
-	if len(b.Down) != downMax || b.DownAll != 30 || b.DownMore() != 30-downMax {
-		t.Errorf("30 down: %d shown, %d counted, %d more", len(b.Down), b.DownAll, b.DownMore())
+	b := boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} })
+	if b.DownAll != 30 || len(b.Watched) != 0 {
+		t.Errorf("30 down: %d counted, %d listed as fine", b.DownAll, len(b.Watched))
 	}
 
-	big := homeBoard{All: 90, DownAll: 30}
-	for range downMax {
-		big.Down = append(big.Down, downRow{})
-	}
-
-	if big.DownMore() != 30-downMax || big.DownAll != 30 {
-		t.Errorf("a bad day has %d down, %d more", big.DownAll, big.DownMore())
+	if l := nowOf(s, w.hero(s, now), b, now); len(l.Named) != nowNamed || l.More != 30-nowNamed || l.Rest != "See them all" {
+		t.Errorf("30 down: %d named, %d more, %q", len(l.Named), l.More, l.Rest)
 	}
 }
 

@@ -1,0 +1,48 @@
+{{define "dm-pill"}}{{$w := print .Who}}<span class="pill {{if eq $w "them"}}maj{{else if eq $w "limit"}}deg{{else}}plain{{end}}" data-said>{{.Who.Says}}</span>{{end}}
+{{define "content"}}
+<link rel="stylesheet" href="{{asset "down-or-me.css"}}">
+<script src="{{asset "down-or-me.js"}}" defer></script>
+<div class="wrap text stack page">
+<section class="stack">
+{{template "look-crumbs" .Crumbs}}
+<h1>Is it down, a limit, or you?</h1>
+<p class="lead">Find what your error message likely means. It knows messages from Claude and OpenAI, and links each one to the company’s own page. We don’t cover Gemini yet.</p>
+</section>
+
+<section class="dm-box ph-no-capture" id="dm-box" data-others="{{.D.Others}}" data-notyet="{{.D.NotYet}}" hidden>
+<div class="stack sm">
+<label for="dm-text">Paste the error message</label>
+<p class="small" id="dm-keys"><b>Take out keys, passwords and private text first.</b> The message is read in your browser. We don’t get it, and we don’t save it.</p>
+</div>
+<textarea id="dm-text" class="in" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="dm-keys" placeholder="API Error: Repeated 529 Overloaded errors"></textarea>
+<p id="dm-took" class="notice notice-warn" role="alert" hidden>That looked like a key, so we took it out of the box. If you’ve shared it anywhere, replace it.</p>
+<div class="dm-ask">
+<div class="stack sm"><label for="dm-company" class="small">Who is it from?</label>
+<select id="dm-company" class="in"><option value="">Go by the message</option>{{range .D.Groups}}{{if .Company.ID}}<option value="{{.Company.ID}}" data-names="{{.Company.Names}}" data-down="{{.Company.Down}}">{{.Company.Name}}</option>{{end}}{{end}}<option value="other">Another company</option></select></div>
+<button type="button" class="btn big" id="dm-go">Read the message</button>
+</div>
+<div id="dm-answer" role="status"></div>
+</section>
+
+<section class="stack">
+<h2>How sure is this?</h2>
+<p class="dm-sure">It goes by the words of the message, so it says “likely”. It can’t see your account, and a company can fail before it says so. When no rule fits, it says that it doesn’t know.</p>
+<p class="fine">Words in quotation marks are copied from the company’s page. The rest is in our words. They are the pages as they stood in December 2026, and a company can change them.</p>
+</section>
+
+<section class="stack xl" id="dm-list">
+<h2>Every message it knows</h2>
+{{range .D.Groups}}{{$co := .Company}}<div class="stack">
+<div class="between"><h3 class="dm-co">{{$co.Name}}</h3>{{with $co.Down}}<a href="{{.}}" class="go">Is it down now? →</a>{{end}}</div>
+<ul class="faq dm-rules">{{range .Rules}}<li id="m-{{.ID}}" data-order="{{.Order}}" data-company="{{.Company}}" data-match="{{.Match}}" data-code="{{.Code}}"{{if .Sure}} data-sure="1"{{end}}>
+<details><summary><span class="dm-line"><span class="mono">{{.Shows}}</span>{{template "dm-pill" .}}</span>{{icon "down"}}</summary>
+<div class="dm-means"><p>{{.Means}}</p>
+{{if .Quote}}<p>{{$co.Name}}’s page says: “<q class="vendor-quote">{{.Quote}}</q>”</p>
+{{end}}<p><b>What to do:</b> {{.Next}}</p>
+<p class="small">{{if .Source}}<a href="{{.Source}}" rel="noopener">{{$co.Name}}’s {{if .Quote}}own page{{else}}error page{{end}}</a>{{else}}This is our own reading, not a company’s.{{end}}</p></div></details>
+</li>
+{{end}}</ul></div>
+{{end}}
+</section>
+</div>
+{{end}}

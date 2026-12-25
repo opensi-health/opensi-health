@@ -249,7 +249,7 @@ func (g *Guests) Connect(ctx context.Context, in account.GuestInput) (string, ui
 // told records that a guest's channel has had the alert about an incident
 // that was already open.
 func (g *Guests) told(ctx context.Context, made store.Guest, incidentID uint64) {
-	j := job{store.RuleMatch{TeamID: made.TeamID}, store.AlertChannel{ID: made.ChannelID}}
+	j := job{match: store.RuleMatch{TeamID: made.TeamID}, channel: store.AlertChannel{ID: made.ChannelID}}
 
 	id, fresh := g.d.claim(ctx, j, incidentID, string(Ongoing), ongoingKey(made.ChannelID, incidentID))
 	if !fresh {

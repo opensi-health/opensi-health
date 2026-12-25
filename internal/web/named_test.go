@@ -228,10 +228,10 @@ func TestTheSitemapListsNamedAliasPages(t *testing.T) {
 	}
 }
 
-// The headline and the chips under the search box use the names people
+// The title and the popular checks of the footer use the names people
 // search for. A provider gets one chip, under the app's name, which opens
 // the page of that name.
-func TestHeroAndPopularChecksUseTheNamesPeopleSearch(t *testing.T) {
+func TestTheTitleAndPopularChecksUseTheNamesPeopleSearch(t *testing.T) {
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -247,9 +247,11 @@ func TestHeroAndPopularChecksUseTheNamesPeopleSearch(t *testing.T) {
 	home := do(t, w.home, in{}).body
 	mustHave(t, "home", home, "See which AI services are down")
 
-	chips := quickChip.FindAllStringSubmatch(home[strings.Index(home, `aria-label="Footer, popular checks"`):], -1)
+	foot := footOf(t, do(t, w.tools, in{}).body)
+
+	chips := quickChip.FindAllStringSubmatch(foot[strings.Index(foot, `aria-label="Footer, popular checks"`):], -1)
 	if len(chips) != 5 {
-		t.Fatalf("the home page has %d popular checks, want 5: %v", len(chips), chips)
+		t.Fatalf("the footer has %d popular checks, want 5: %v", len(chips), chips)
 	}
 
 	var said []string

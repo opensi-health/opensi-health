@@ -42,7 +42,8 @@
 <meta name="theme-color" content="#0c1416" media="(prefers-color-scheme: dark)">
 <script src="{{asset "theme.js"}}"></script>{{else}}<meta name="theme-color" content="#EEF3F1">{{end}}
 <link rel="alternate" type="application/rss+xml" title="OpenSI Health: Super Intelligence incidents" href="{{.Base}}/rss/incidents.xml">
-<link rel="preload" href="/static/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+{{with .Markdown}}<link rel="alternate" type="text/markdown" href="{{.}}">
+{{end}}<link rel="preload" href="/static/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/dmsans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{if .Look}}{{asset "look.css"}}{{else}}{{asset "app.css"}}{{end}}">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -54,6 +55,9 @@
 <script src="{{asset "site.js"}}" defer></script>
 <script src="{{asset "ui.js"}}" defer></script>
 {{if .Look}}<script src="{{asset "look.js"}}" defer></script>
+{{end}}{{if .City}}<script src="{{asset "city.js"}}" defer></script>
+<script src="{{asset "chooser.js"}}" defer></script>
+<script src="{{asset "watch.js"}}" defer></script>
 {{end}}{{if .Outage3D}}<link rel="stylesheet" href="{{asset "outage3d.css"}}">
 <script src="{{asset "outage3d.js"}}" defer></script>
 {{end}}{{if .Consent}}<script src="{{asset "consent.js"}}"></script>
@@ -93,8 +97,9 @@
 {{template "sidenav" dict "Href" "/app" "Label" "Overview" "Icon" "home" "On" (eq $s "overview")}}
 {{template "sidenav" dict "Href" "/app/alerts" "Label" "Alerts" "Icon" "bell" "On" (eq $s "alerts")}}
 {{template "sidenav" dict "Href" "/app/channels" "Label" "Channels" "Icon" "send" "On" (eq $s "channels")}}
-<div class="grp">Pro</div>
-{{template "sidenav" dict "Href" "/app/checks" "Label" "Your own calls" "Icon" "pulse" "On" (eq $s "checks") "Pro" (not .Viewer.Pro)}}
+{{if .Viewer.Services}}{{template "sidenav" dict "Href" "/app/services" "Label" "My services" "Icon" "pulse" "On" (eq $s "services")}}
+{{end}}<div class="grp">Pro</div>
+{{if not .Viewer.Services}}{{template "sidenav" dict "Href" "/app/checks" "Label" "Your own calls" "Icon" "pulse" "On" (eq $s "checks") "Pro" (not .Viewer.Pro)}}{{end}}
 {{template "sidenav" dict "Href" "/app/keys" "Label" "API keys" "Icon" "key" "On" (eq $s "keys") "Pro" (not .Viewer.Pro)}}
 <div class="grp">Account</div>
 {{template "sidenav" dict "Href" "/app/billing" "Label" "Billing" "Icon" "card" "On" (eq $s "billing")}}
@@ -103,7 +108,8 @@
 {{template "sidenav" dict "Href" "/admin" "Label" "Operations" "Icon" "gauge" "On" (eq $s "admin")}}
 {{template "sidenav" dict "Href" "/admin/spend" "Label" "Spend" "Icon" "coin" "On" (eq $s "admin-spend")}}
 {{template "sidenav" dict "Href" "/admin/config" "Label" "Config" "Icon" "sliders" "On" (eq $s "admin-config")}}
-{{template "sidenav" dict "Href" "/admin/waitlist" "Label" "Waitlist" "Icon" "list" "On" (eq $s "admin-waitlist")}}
+{{if .Issues}}{{template "sidenav" dict "Href" "/admin/issues" "Label" "Reported issues" "Icon" "flag" "On" (eq $s "admin-issues")}}
+{{end}}{{template "sidenav" dict "Href" "/admin/waitlist" "Label" "Waitlist" "Icon" "list" "On" (eq $s "admin-waitlist")}}
 {{template "sidenav" dict "Href" "/admin/owners" "Label" "Corrections" "Icon" "flag" "On" (eq $s "admin-owners")}}
 {{template "sidenav" dict "Href" "/admin/audit" "Label" "Audit log" "Icon" "shield" "On" (eq $s "admin-audit")}}
 {{template "sidenav" dict "Href" "/admin/digest" "Label" "Weekly email" "Icon" "mail" "On" (eq $s "admin-digest")}}
@@ -111,7 +117,8 @@
 <div class="foot">
 <a class="nav" href="/">{{icon "ext"}}Status site</a>
 <a class="nav" href="/docs/api">{{icon "book"}}API docs</a>
-<div class="me"><span class="av" aria-hidden="true">{{initial .Viewer.Email}}</span><span class="t" title="{{.Viewer.Email}}">{{.Viewer.Email}}</span><form method="post" action="/signout"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit" class="ib" aria-label="Sign out" title="Sign out">{{icon "out"}}</button></form></div>
+{{if .Issues}}<a class="nav" href="/report-an-issue">{{icon "flag"}}Report an issue</a>
+{{end}}<div class="me"><span class="av" aria-hidden="true">{{initial .Viewer.Email}}</span><span class="t" title="{{.Viewer.Email}}">{{.Viewer.Email}}</span><form method="post" action="/signout"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit" class="ib" aria-label="Sign out" title="Sign out">{{icon "out"}}</button></form></div>
 </div>
 </aside>
 {{end}}
@@ -200,7 +207,8 @@
 <a href="{{.WeeklyHref}}" class="py-3 text-ink-2 no-underline">Weekly email{{if not (.Can "weekly_email")}} (coming soon){{end}}</a>
 <a href="/about" class="py-3 text-ink-2 no-underline">About</a>
 <a href="/contribute" class="py-3 text-ink-2 no-underline">Contribute</a>
-<a href="{{.Repo}}" class="py-3 text-ink-2 no-underline" rel="noopener">Source on GitHub</a>
+{{if .Issues}}<a href="/report-an-issue" class="py-3 text-ink-2 no-underline">Report an issue</a>
+{{end}}<a href="{{.Repo}}" class="py-3 text-ink-2 no-underline" rel="noopener">Source on GitHub</a>
 <a href="/privacy" class="py-3 text-ink-2 no-underline">Privacy</a>
 <a href="/terms" class="py-3 text-ink-2 no-underline">Terms</a>
 {{if .Selling}}<a href="/refund" class="py-3 text-ink-2 no-underline">Refunds</a>

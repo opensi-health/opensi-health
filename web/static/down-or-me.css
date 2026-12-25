@@ -1,0 +1,37 @@
+/* OpenSI Health: what an error message likely means (/down-or-me). The parts
+   and colours are look.css's. */
+.dm-box { display: grid; gap: 20px; padding: 32px; border: 1px solid var(--line); border-radius: 20px; background: var(--raise); }
+.dm-box[hidden], .dm-box [hidden] { display: none; }
+.dm-box label[for="dm-text"] { font: 500 20px/1.3 Outfit, system-ui, sans-serif; }
+.dm-box #dm-keys b { font-weight: 600; color: var(--ink2); }
+.dm-box textarea.in { display: block; height: auto; min-height: 128px; padding: 16px 18px; border-radius: 14px; font: 400 16px/1.55 "JetBrains Mono", ui-monospace, monospace; resize: vertical; }
+.dm-ask { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; }
+.dm-ask > .stack { flex: 0 1 300px; }
+.dm-ask select.in { height: 48px; border-radius: 12px; }
+
+#dm-answer:not(:empty) { display: grid; gap: 14px; margin-top: 4px; padding: 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+#dm-answer h2 { font-size: 26px; }
+#dm-answer .pill { justify-self: start; }
+.dm-means { display: grid; gap: 14px; }
+.dm-means p, #dm-answer p, .dm-sure { color: var(--ink2); overflow-wrap: anywhere; text-wrap: pretty; }
+#dm-answer .small, .dm-means .small { color: var(--sub); }
+.dm-means q, #dm-answer q { quotes: none; }
+
+.dm-co { font: 500 20px/1.3 Outfit, system-ui, sans-serif; }
+.dm-rules > li { border-top: 1px solid var(--line); scroll-margin-top: 84px; }
+.dm-rules > li:last-child { border-bottom: 1px solid var(--line); }
+.faq.dm-rules details, .faq.dm-rules details:last-child { border: 0; }
+.dm-line { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 6px 0; }
+.dm-line .pill { padding-left: 11px; }
+.dm-line .mono { flex: 1 1 320px; font-weight: 400; overflow-wrap: anywhere; }
+.faq.dm-rules .dm-means { padding: 4px 36px 28px 0; }
+.faq.dm-rules .dm-means p { padding: 0; }
+
+@media (max-width: 759px) {
+  .dm-box { gap: 18px; margin-inline: -16px; padding: 24px 16px; border-inline: 0; border-radius: 0; }
+  .dm-ask { display: grid; gap: 18px; }
+  .dm-ask .btn { width: 100%; }
+  #dm-answer:not(:empty) { padding: 22px 18px; }
+  .dm-line { display: grid; justify-items: start; gap: 10px; padding: 8px 0; }
+  .faq.dm-rules .dm-means { padding: 4px 0 28px; }
+}

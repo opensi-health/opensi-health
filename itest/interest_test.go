@@ -41,8 +41,8 @@ func (p *proc) ask(method, path string, header map[string]string) int {
 
 var boardTile = regexp.MustCompile(`data-service="([^"]*)"`)
 
-// watched is the heading and the tiles of the second part of the home board.
-func (p *proc) watched() (heading string, slugs []string) {
+// watched is the services that the home page lists, in their order.
+func (p *proc) watched() (slugs []string) {
 	p.t.Helper()
 
 	code, body := p.get("/")
@@ -54,7 +54,7 @@ func (p *proc) watched() (heading string, slugs []string) {
 
 	at := strings.Index(page, `id="watched"`)
 	if at < 0 {
-		return "", nil
+		return nil
 	}
 
 	page = page[at:]
@@ -62,20 +62,16 @@ func (p *proc) watched() (heading string, slugs []string) {
 		page = page[:end]
 	}
 
-	if m := regexp.MustCompile(`<h[23][^>]*>([^<]*)</h[23]>`).FindStringSubmatch(page); m != nil {
-		heading = m[1]
-	}
-
 	for _, m := range boardTile.FindAllStringSubmatch(page, -1) {
 		slugs = append(slugs, m[1])
 	}
 
-	return heading, slugs
+	return slugs
 }
 
 // Page opens and searches are counted in memory, written with the minute's
 // flush and with the flush on shutdown, and read back at boot: a restart does
-// not reset the order of the home board. Crawlers, the page's own refresh and
+// not reset the order of the home page. Crawlers, the page's own refresh and
 // HEAD requests are not counted, a row older than the week is not read, and
 // what boot read is not written a second time.
 func TestPageCountsSurviveARestart(t *testing.T) {
@@ -93,8 +89,8 @@ func TestPageCountsSurviveARestart(t *testing.T) {
 
 	var shown []string
 
-	eventually(t, 60*time.Second, "a board of twelve", func() bool {
-		_, shown = first.watched()
+	eventually(t, 60*time.Second, "a list of twelve", func() bool {
+		shown = first.watched()
 
 		return len(shown) == 12
 	})
@@ -182,13 +178,10 @@ func TestPageCountsSurviveARestart(t *testing.T) {
 	restarted := time.Now()
 	second := h.start("second", name, nil)
 
-	var (
-		heading string
-		after   []string
-	)
+	var after []string
 
 	eventually(t, 60*time.Second, "the board after the restart", func() bool {
-		heading, after = second.watched()
+		after = second.watched()
 
 		return len(after) == 12
 	})
@@ -216,10 +209,6 @@ func TestPageCountsSurviveARestart(t *testing.T) {
 
 	if !found {
 		t.Errorf("after the restart %s is not on the board: %v", opened, after)
-	}
-
-	if heading != "Most watched" {
-		t.Errorf("after the restart the heading is %q, want “Most watched”", heading)
 	}
 
 	// What boot read is not written again.

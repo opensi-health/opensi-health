@@ -676,6 +676,10 @@ func TestSecretsInTheQueryAreKeptOutOfTheRequestLog(t *testing.T) {
 		{"/auth/magic?token=0123456789abcdef", "/auth/magic?token=REDACTED", "token", "0123456789abcdef"},
 		{"/newsletter/confirm?token=abc&utm=x", "/newsletter/confirm?token=REDACTED&utm=x", "token", "abc"},
 		{"/auth/google/callback?state=s1&code=c1", "/auth/google/callback?code=REDACTED&state=REDACTED", "code", "c1"},
+		{"/admin/issues?q=ann@example.com&state=all", "/admin/issues?q=REDACTED&state=REDACTED", "q", "ann@example.com"},
+		{"/report-an-issue?about=website&name=acme", "/report-an-issue?about=website&name=REDACTED", "name", "acme"},
+		{"/app/services/start?w=c2VhbGVk", "/app/services/start?w=REDACTED", "w", "c2VhbGVk"},
+		{"/signin?next=%2Fapp%2Fservices%2Fstart%3Fw%3Dc2VhbGVk", "/signin?next=%2Fapp%2Fservices%2Fstart", "next", "/app/services/start?w=c2VhbGVk"},
 		{"/tools?q=claude", "/tools?q=claude", "q", "claude"},
 		{"/status/openai", "/status/openai", "token", ""},
 		{"/auth/magic?token=", "/auth/magic?token=", "token", ""},
@@ -840,5 +844,40 @@ func TestSmallFormsAreSmaller(t *testing.T) {
 		if w.Code != tc.want {
 			t.Errorf("%s with %d bytes: %d, want %d", tc.path, tc.size, w.Code, tc.want)
 		}
+	}
+}
+
+// On a quiet site nobody comes after a visitor whose window is over, and
+// their address is forgotten all the same.
+func TestLimiterForgetsAnAddressOnAQuietSite(t *testing.T) {
+	l := NewLimiter(3, 30*time.Millisecond)
+	l.Allow("203.0.113.5")
+
+	held := func() int {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+
+		return len(l.buckets)
+	}
+
+	for end := time.Now().Add(5 * time.Second); held() > 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("an address is held long after its window")
+		}
+	}
+
+	if l.Allow("203.0.113.6"); held() != 1 {
+		t.Error("the limiter stopped counting")
+	}
+}
+
+func TestRefundTakesBackOneEvent(t *testing.T) {
+	l := NewLimiter(1, time.Minute)
+	l.Refund("a")
+	l.Allow("a")
+	l.Refund("a")
+
+	if !l.Allow("a") || l.Allow("a") {
+		t.Error("a refund is worth more or less than one event")
 	}
 }

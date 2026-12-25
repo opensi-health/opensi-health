@@ -772,6 +772,11 @@ func TestDocumentedExamplesRun(t *testing.T) {
 	// ---- badges, embeds, feeds and llms.txt ----
 
 	status := p.text(t, "/status/openai")
+
+	if code, text := p.get("/status/openai.md"); code != 200 || !strings.HasPrefix(string(text), "# OpenAI status\n") {
+		t.Errorf("/status/openai.md = %d %.80q, and the page names it", code, text)
+	}
+
 	snippets := first(t, `<div class="snip"><code>(\[!\[[^<]*)</code>`, status, "badge snippet")
 
 	for _, b := range blocks {
