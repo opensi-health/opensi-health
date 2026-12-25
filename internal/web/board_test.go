@@ -224,10 +224,6 @@ func TestBoardShowsAtMostTwelveWatched(t *testing.T) {
 	if b.All != 30 || len(b.Down) != 2 {
 		t.Errorf("the board counts %d providers and %d down, want 30 and 2", b.All, len(b.Down))
 	}
-
-	if got, want := b.AllLink(), "All 30 services →"; got != want {
-		t.Errorf("the link to the directory reads %q, want %q", got, want)
-	}
 }
 
 // renderBoard is the board as the home page shows it.
@@ -361,7 +357,7 @@ func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
 	}
 
 	// The first screen counts what is down; the board does not say it again.
-	if strings.Contains(body, "1 of 4 ") || !strings.Contains(body, "From the services’ own status pages") {
+	if strings.Contains(body, "1 of 4 ") || !strings.Contains(body, "From official status pages") {
 		t.Errorf("the board counts what is down again, or does not say where it is from:\n%s", body)
 	}
 
@@ -535,7 +531,7 @@ func TestHomeBoardWithNothingDown(t *testing.T) {
 	mustLack(t, "board", board, "No service reports a problem", `id="down-now"`)
 	mustHave(t, "board", board, ">Problems now</h2>", ">None right now.</p>", `<a href="/incidents" class="go">All incidents →</a>`)
 	mustHave(t, "board", board,
-		fmt.Sprintf(`<a href="/tools" class="go">All %d services →</a>`, all))
+		`<a href="/tools" class="go">All services →</a>`)
 	// The board asks for no money: no credits or sponsor link.
 	mustLack(t, "board", board, `id="down-now"`, `href="/contribute"`, "sponsor")
 
@@ -605,7 +601,7 @@ func TestHomeBoardWithOneDown(t *testing.T) {
 	board := homeBoardOf(t, w)
 
 	mustLack(t, "board", board, "None right now", "No service reports a problem")
-	mustHave(t, "board", board, fmt.Sprintf("All %d services →", len(tiles)))
+	mustHave(t, "board", board, "All services →")
 
 	if got := strings.Join(tilesIn(boardPart(board, "down-now")), " "); got != bad[0] {
 		t.Errorf("the first part has the tiles %q, want %s", got, bad[0])

@@ -727,7 +727,7 @@ func (w *Web) notFound(ctx *gofr.Context) (any, error) {
 		return nil, gofrHTTP.ErrorInvalidRoute{}
 	}
 
-	return w.fail(ctx, httpx.NotFound("There is no page at this address."))
+	return w.fail(ctx, httpx.NotFound("Look for a service, or go to the live status."))
 }
 
 // RegisterNotFound adds the catch-all. The router serves the first route that

@@ -23,7 +23,6 @@
 {{with $d.NotCalled}}
 <section id="not-called" class="stack sm">
 <h2>Not yet called by us</h2>
-<p class="body">A key or credits for one of these lets us publish its real uptime and speed.</p>
 <div class="line tight">{{range .}}<a href="/status/{{.Def.Slug}}" class="tab">{{.Def.CallsName}}</a>{{end}}</div>
 </section>
 {{end}}

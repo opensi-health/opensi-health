@@ -2,6 +2,8 @@
 // states a service can be in, in order of severity.
 package status
 
+import "strings"
+
 // Status of a monitor or a service. Higher is worse, so two statuses can be
 // compared directly.
 type Status uint8
@@ -25,6 +27,18 @@ func (s Status) Label() string {
 	}
 
 	return labels[NoData]
+}
+
+// Shown finishes "we show it as …": "degraded", "a partial outage".
+func (s Status) Shown() string {
+	switch s {
+	case Partial:
+		return "a partial outage"
+	case Major:
+		return "a major outage"
+	}
+
+	return strings.ToLower(s.Label())
 }
 
 // Slug is the machine name used in the API, badges and CSS classes.

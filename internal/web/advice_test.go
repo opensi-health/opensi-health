@@ -91,7 +91,7 @@ func TestI48APlatformIsAdvisedAsAPlatform(t *testing.T) {
 		t.Errorf("answer %q", got)
 	}
 
-	want := "It lists “" + awsTitle + "”. We show it as Degraded."
+	want := "It lists “" + awsTitle + "”. We show it as degraded."
 	if got := answerDetail(v, now, false); !strings.HasPrefix(got, want) {
 		t.Errorf("detail %q", got)
 	}
@@ -102,7 +102,7 @@ func TestI48APlatformIsAdvisedAsAPlatform(t *testing.T) {
 
 	// A model API's page is quoted the same way.
 	o := officialOnlyView(c.Service("openai"), status.Degraded, "Elevated errors")
-	if got := answerDetail(o, now, false); !strings.HasPrefix(got, "It lists “Elevated errors”. We show it as Degraded.") {
+	if got := answerDetail(o, now, false); !strings.HasPrefix(got, "It lists “Elevated errors”. We show it as degraded.") {
 		t.Errorf("openai detail %q", got)
 	}
 }

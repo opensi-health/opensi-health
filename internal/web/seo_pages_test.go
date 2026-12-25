@@ -2,7 +2,6 @@ package web
 
 import (
 	"encoding/json"
-	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -1059,8 +1058,9 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 		t.Errorf("haiku header: %q", head)
 	}
 
-	if want := fmt.Sprintf("We call Claude Haiku 5.5 every 24 h, so we show no speed figure: that needs at least %d answered calls in 24 hours.", engine.MinSpeedCalls); !strings.Contains(speed, want) || strings.Contains(speed, "ms") {
-		t.Errorf("haiku speed: want %q and no figure: %q", want, speed)
+	// A section with no figure is left out.
+	if speed != "" {
+		t.Errorf("haiku has a speed section with nothing to show: %q", speed)
 	}
 
 	// Below the minimum sample the first-token chart draws each measured
@@ -1094,7 +1094,7 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 		t.Errorf("haiku: the description promises what one call a day cannot give: %q", desc)
 	}
 
-	// A model called often that has few answers yet waits for them.
+	// Nor has a model called often one before it has the answers.
 	for i := -1; i <= 25; i++ {
 		h.Load(m.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-time.Duration(i) * time.Hour)})
 	}
@@ -1102,7 +1102,113 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 	h.Load(m.Monitor.ID, engine.Grain1h, engine.Bucket{At: now.Truncate(time.Hour).Add(-5 * time.Hour), N: 2, OK: 2, P50: 518, P95: 597, T50: 650, T95: 700, T99: 700})
 	w.cache = map[string]cached{}
 
-	if _, speed = text("/status/openai/" + m.Slug); !strings.Contains(speed, fmt.Sprintf("Not enough data yet. Speed figures need at least %d answered calls in the last 24 hours. We have 2 for", engine.MinSpeedCalls)) {
+	if _, speed = text("/status/openai/" + m.Slug); speed != "" {
 		t.Errorf("openai speed with 2 calls: %q", speed)
+	}
+}
+
+// An incident that runs on into the next month is counted in the month it
+// began, and its time is shared between the two: no month holds more than it
+// has, and the later one says whose time it is.
+func TestTimeIsCutAtTheEndOfAMonth(t *testing.T) {
+	now := time.Date(2026, 12, 24, 19, 0, 0, 0, time.UTC)
+	official := incident.Detail{Source: incident.SourceOfficial}
+	long := &incident.Incident{ID: 1, ServiceID: 1, StartedAt: time.Date(2026, 11, 10, 2, 0, 0, 0, time.UTC), Detail: official}
+	short := &incident.Incident{ID: 2, ServiceID: 1, StartedAt: now.Add(-2 * time.Hour), ResolvedAt: now.Add(-84 * time.Minute), Detail: official}
+
+	months := monthsOf([]*incident.Incident{short, long}, now)
+	if len(months) != 2 {
+		t.Fatalf("%d months, want 2: %+v", len(months), months)
+	}
+
+	dec, nov := months[0], months[1]
+	if nov.Label != "November 2026" || nov.Count != 1 || nov.Older != 0 || incident.Human(nov.Downtime) != "20 d 22 h" {
+		t.Errorf("November is %+v", nov)
+	}
+
+	if dec.Count != 1 || dec.Older != 1 || incident.Human(dec.Downtime) != "36 min" || incident.Human(dec.OlderTime) != "23 d 19 h" {
+		t.Errorf("December is %+v", dec)
+	}
+
+	if got, want := beganIn(months), "1 began in December 2026, 1 in November 2026"; got != want {
+		t.Errorf("the months read %q, want %q", got, want)
+	}
+
+	// One already open at our first reading began we do not know when.
+	first := *long
+	first.Detail.AlreadyOpen = true
+
+	if got, want := beganIn(monthsOf([]*incident.Incident{&first}, now)), "1 was already open when we started watching"; got != want {
+		t.Errorf("one already open reads %q, want %q", got, want)
+	}
+
+	// The report of November counts the same time.
+	v := svc("acme", "Acme", "", catalog.CatLLM, status.Major)
+	v.Def.ID, v.HasO, v.Official = 1, true, status.Major
+	s := &engine.Snapshot{Services: []*engine.Service{v}, Incidents: []*incident.Incident{short, long}}
+
+	rep := Build(s, "2026-11", now)
+	if rep == nil || len(rep.Rows) != 1 || rep.Rows[0].Downtime != nov.Downtime {
+		t.Errorf("the November report is %+v, want %s in incident", rep, incident.Human(nov.Downtime))
+	}
+}
+
+// The embedded card is 360 by 90 pixels: two lines of status, of about 286
+// pixels each at 14 pixels a letter's height, which is 78 letters.
+func TestTheCardFitsItsFrame(t *testing.T) {
+	now := time.Date(2026, 12, 24, 19, 0, 0, 0, time.UTC)
+
+	for _, st := range []status.Status{status.Operational, status.Degraded, status.Partial, status.Major, status.NoData} {
+		for _, long := range []*incident.Incident{nil, {}} {
+			for _, open := range []*incident.Incident{nil, {StartedAt: now.Add(-time.Hour), Detail: incident.Detail{Source: incident.SourceOfficial, VendorID: "x"}}} {
+				for _, has := range []bool{true, false} {
+					v := svc("cloudflare-ai-gateway", "Cloudflare AI Gateway", "", catalog.CatGateway, st)
+					v.HasO, v.OfficialAt, v.LongRunning, v.Open = has, now.Add(-88*time.Minute), long, open
+					v.HasUptime, v.Uptime24h = true, 0.9998
+
+					if got := embedLine(v, now); len([]rune(got)) > 78 {
+						t.Errorf("%d letters do not fit the card: %q", len([]rune(got)), got)
+					}
+				}
+			}
+		}
+	}
+}
+
+// With a suggestion for only a few codes there is no column for them, and no
+// row has an empty cell for a meaning.
+func TestSuggestionsStandWhereTheyAreFew(t *testing.T) {
+	if !doUnder(ownErrors["openrouter"].Codes) || doUnder(ownErrors["openai"].Codes) || doUnder(ownErrors["anthropic"].Codes) || doUnder(httpCodes) {
+		t.Error("the suggestions of a provider stand in the wrong place")
+	}
+
+	w, _ := site(t)
+
+	few := page(t, w, "/errors/openrouter")
+	mustHave(t, "/errors/openrouter", squeeze(few), "What to do: Add credits and retry.")
+	mustLack(t, "/errors/openrouter", squeeze(few), `<th scope="col">What to do</th>`)
+
+	many := squeeze(untied(page(t, w, "/errors/openai")))
+	mustHave(t, "/errors/openai", many, "No meaning is quoted here.", "Issue on [OpenAI’s] servers.")
+	mustLack(t, "/errors/openai", many, "Please see this page", "Contact us")
+}
+
+// "Reports" leads to the newest report, so that page has no trail to itself.
+func TestTheNewestReportHasNoTrailToItself(t *testing.T) {
+	w, now := seoSite(t)
+
+	months := w.Reports.Months(w.Engine.Snapshot().Public(), now)
+	if len(months) < 2 {
+		t.Fatalf("the fixture has %d reports: the test proves nothing", len(months))
+	}
+
+	mustLack(t, "the newest", page(t, w, "/reports/"+months[0]), `aria-label="Breadcrumb"`)
+	mustHave(t, "an older one", page(t, w, "/reports/"+months[1]), `aria-label="Breadcrumb"`)
+
+	// The list of months names them as every page does.
+	for _, l := range w.hubLinks(w.Engine.Snapshot().Public(), hub{Path: "/uptime"}) {
+		if !strings.HasSuffix(l.Label, " 2026") {
+			t.Errorf("/uptime calls %s %q", l.Href, l.Label)
+		}
 	}
 }

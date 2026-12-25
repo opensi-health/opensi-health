@@ -390,7 +390,7 @@ func TestAWebsiteCheckIsNotCalledARealCall(t *testing.T) {
 			t.Errorf("website check %s, official %s: detail %q", tc.site.Slug(), tc.official.Slug(), detail)
 		}
 
-		want := "We show it as " + tc.official.Label() + "."
+		want := "We show it as " + tc.official.Shown() + "."
 		if tc.official == status.Operational {
 			want = "We last read it "
 		}

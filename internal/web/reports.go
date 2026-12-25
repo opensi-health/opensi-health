@@ -193,7 +193,8 @@ func (r *Report) UnreadNoteOf(row ReportRow, name string) string {
 		return ""
 	}
 
-	return r.inMonth("no readings of "+name, row.Unread) + unreadSince(r.UnreadSince)
+	// The page has already said that the month is not over.
+	return "We had no readings of " + name + " for " + incident.Human(row.Unread) + " in " + r.Label() + "." + unreadSince(r.UnreadSince)
 }
 
 // inMonth is "We had no readings of X for 8 h in September 2026.", or "So far
@@ -364,9 +365,11 @@ func earlierNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) st
 			continue
 		}
 
-		if n++; first == nil || inc.CountStart().Before(first.CountStart()) {
+		if first == nil || inc.LongSince().Before(first.LongSince()) {
 			first = inc
 		}
+
+		n++
 	}
 
 	if n == 0 {
@@ -378,12 +381,37 @@ func earlierNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) st
 		note += ", the first"
 	}
 
-	at := first.CountStart()
-	if endedBy(first, end) {
+	at, known := first.Began()
+
+	switch {
+	case !known && endedBy(first, end):
+		return note + " already open on " + first.StartedAt.UTC().Format("2 Jan 2006") + ", resolved on " + first.ResolvedAt.UTC().Format("2 Jan 2006") + ", not counted here"
+	case !known:
+		return note + " already open on " + first.StartedAt.UTC().Format("2 Jan 2006") + ", not counted here"
+	case endedBy(first, end):
 		return note + " " + fromTo(at, first.ResolvedAt) + ", not counted here"
 	}
 
 	return note + " open since " + at.UTC().Format("2 Jan 2006") + ", not counted here"
+}
+
+// ownSpans is the time an incident counts in the month it is counted in, which
+// begins at start. A provider can post an impact that lies before the notice of
+// it, also in the month before: no other month counts that time, so this one
+// does. One that has run for weeks counts from the month on.
+func ownSpans(inc *incident.Incident, start, now time.Time) []incident.Period {
+	spans := slices.Clone(inc.CountedSpans(now))
+	if !inc.Detail.LongRunning {
+		return spans
+	}
+
+	for i := range spans {
+		if spans[i].From.Before(start) {
+			spans[i].From = start
+		}
+	}
+
+	return spans
 }
 
 // FewCalls is the row's note of why a service we call shows no uptime, or "".
@@ -714,8 +742,10 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 
 			counted = append(counted, inc)
-			spans = append(spans, inc.CountedSpans(now)...)
-			row.Downtime = incident.CoveredAll(spans)
+			spans = append(spans, ownSpans(inc, start, now)...)
+			// Cut at the end of the month: what goes on after it is said by
+			// the next month's earlierNote.
+			row.Downtime = incident.Covered(spans, time.Time{}, end)
 
 			if m := LeadMinutes(inc); m > 0 {
 				leads = append(leads, m)
@@ -986,7 +1016,14 @@ func (w *Web) report(ctx *gofr.Context) (any, error) {
 		p.Desc = fmt.Sprintf("Reliability of %s in %s: %d %s, how long each service was in trouble and its worst day.",
 			Count(len(rep.Rows), "Super Intelligence (AI) service", "Super Intelligence (AI) services"), rep.Label(), rep.Incidents, plural(rep.Incidents, "incident", "incidents"))
 		p.Nav = "reports"
-		p.crumbs(Crumb{"Reports", p.ReportsHref}, Crumb{rep.Label(), ""})
+
+		// The newest report is where "Reports" goes: it has nothing above it.
+		trail := []Crumb{{"Reports", p.ReportsHref}, {rep.Label(), ""}}
+		if p.ReportsHref == "/reports/"+month {
+			trail = trail[:1]
+		}
+
+		p.crumbs(trail...)
 		p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
 			"@context": "https://schema.org", "@type": "Dataset",
 			"name":        "Super Intelligence service reliability, " + rep.Label(),

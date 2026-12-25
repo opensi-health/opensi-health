@@ -804,7 +804,7 @@ func (m *Manager) officialEnd(s *state, o Observation, now time.Time) {
 		inc.Detail.ImpactStart, inc.Detail.ImpactEnd = from.UTC(), to.UTC()
 		inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
 			At:   now,
-			Text: "The provider's update puts the impact from " + from.UTC().Format("15:04") + " to " + to.UTC().Format("15:04") + " UTC.",
+			Text: "The provider’s update puts the impact from " + from.UTC().Format("15:04") + " to " + to.UTC().Format("15:04") + " UTC.",
 			Tone: ToneOfficial,
 		})
 	}
@@ -851,7 +851,13 @@ func acknowledged(s *state, o Observation, now time.Time) time.Time {
 // Summarise writes the one-paragraph summary from a template. No LLM is
 // involved: the text only ever states what was measured, or what the
 // provider's page says, in the page's own words, with our label named as ours.
-func Summarise(inc *Incident, now time.Time) string {
+func Summarise(inc *Incident, now time.Time) string { return summarise(inc, now, true) }
+
+// SummariseUndated is Summarise for a page that gives the provider's start,
+// and when we first read it, on a line of its own: it does not say them.
+func SummariseUndated(inc *Incident, now time.Time) string { return summarise(inc, now, false) }
+
+func summarise(inc *Incident, now time.Time, dated bool) string {
 	var b strings.Builder
 
 	official := false
@@ -901,7 +907,7 @@ func Summarise(inc *Incident, now time.Time) string {
 		// We did not see it start, so no duration is given.
 		fmt.Fprintf(&b, "%s It was already open when we started watching on %s.", stop, inc.StartedAt.UTC().Format(dayFormat))
 
-		if at := inc.Detail.VendorStarted; !at.IsZero() {
+		if at := inc.Detail.VendorStarted; dated && !at.IsZero() {
 			fmt.Fprintf(&b, " The provider says it started on %s.", at.UTC().Format(dayFormat))
 		}
 
@@ -938,7 +944,7 @@ func Summarise(inc *Incident, now time.Time) string {
 	}
 
 	// The provider's start, and beside it when we first saw it.
-	if at, known := inc.Began(); official && known && !inc.Detail.AlreadyOpen && !inc.Detail.LongRunning &&
+	if at, known := inc.Began(); dated && official && known && !inc.Detail.AlreadyOpen && !inc.Detail.LongRunning &&
 		inc.StartedAt.Sub(at) >= time.Minute {
 		layout := "15:04 UTC"
 		if at.UTC().Format(dayFormat) != inc.StartedAt.UTC().Format(dayFormat) {
@@ -958,7 +964,7 @@ func Summarise(inc *Incident, now time.Time) string {
 	}
 
 	if inc.Detail.Other != "" || inc.Detail.LongRunning {
-		fmt.Fprintf(&b, " It does not count against %s's status.", inc.ServiceName)
+		fmt.Fprintf(&b, " It does not count against %s’s status.", inc.ServiceName)
 	}
 
 	if len(inc.Detail.Healthy) > 0 && len(inc.Detail.Models) > 0 {
@@ -1020,7 +1026,9 @@ func quoted(inc *Incident) string {
 	// worst level.
 	// The page's one word is the level we show: said once.
 	shown := inc.ShownLine()
-	if title == "" && other == "" && (strings.EqualFold("We show it as "+head+".", shown) || strings.EqualFold("We showed it as "+head+".", shown)) {
+	bare := strings.Replace(shown, " as a ", " as ", 1)
+
+	if title == "" && other == "" && (strings.EqualFold("We show it as "+head+".", bare) || strings.EqualFold("We showed it as "+head+".", bare)) {
 		return out
 	}
 

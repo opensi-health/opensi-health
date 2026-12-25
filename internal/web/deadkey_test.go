@@ -356,7 +356,7 @@ func deadKeyPages(t *testing.T, budget float64) {
 	// share of checks its server answered (not uptime), and it says that
 	// this is all it stands on.
 	router := cardOf(t, w, "openrouter")
-	for _, want := range []string{"OpenRouter", "Operational", "API endpoint answered · 24h", "We can reach its API"} {
+	for _, want := range []string{"OpenRouter", "Operational", "API endpoint answered · 24 h", "We can reach its API"} {
 		if !strings.Contains(router, want) {
 			t.Errorf("the OpenRouter card does not show %q:\n%s", want, router)
 		}

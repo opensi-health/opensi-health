@@ -24,9 +24,9 @@ func TestModelFiguresAreNamedForTheModelCalls(t *testing.T) {
 
 		found = true
 		body := page(t, w, "/status/"+v.Def.Slug)
-		models := meta(body, `(?s)(<h2>Models we probe</h2>.*?</table>)`)
+		models := meta(body, `(?s)(<h2>Models we call</h2>.*?</table>)`)
 
-		if !strings.Contains(models, "Uptime · 24h") || strings.Contains(models, reachTitle) {
+		if !strings.Contains(models, "Uptime · 24 h") || strings.Contains(models, reachTitle) {
 			t.Errorf("%s: the model rows are not labelled Uptime: %q", v.Def.Slug, visible(models))
 		}
 
@@ -80,7 +80,7 @@ func TestLicenceAndItsContactAreLinks(t *testing.T) {
 	}
 }
 
-// The report's table is a list on a phone, as "Models we probe" is: every
+// The report's table is a list on a phone, as "Models we call" is: every
 // cell names its column, so Incidents, Time in incident and Worst day stay
 // on screen.
 func TestReportTableStacksOnAPhone(t *testing.T) {

@@ -227,7 +227,7 @@ func TestBadgeSnippetShownIsTheSnippetCopied(t *testing.T) {
 
 	docs := do(t, w.static_("docs_api"), in{}).body
 	if m := regexp.MustCompile(`/badge/([a-z0-9-]+)\.svg`).FindStringSubmatch(docs); m != nil {
-		check("/docs/api", docs, "Super Intelligence status", m[1])
+		check("/docs/api", docs, w.Engine.Snapshot().Public().Service(m[1]).Def.Name+" status", m[1])
 	} else {
 		t.Fatalf("the API page has no badge snippet")
 	}

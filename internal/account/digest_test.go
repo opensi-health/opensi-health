@@ -25,7 +25,7 @@ func weekFacts(from, to time.Time, _ bool) DigestFacts {
 		Incidents: []DigestIncident{
 			{Service: "OpenAI", Severity: "Major outage", Started: to.Add(-5 * 24 * time.Hour), Lasted: "42 min", LeadMinutes: 6},
 			{Service: "Groq", Severity: "Degraded", Started: to.Add(-30 * time.Hour), Open: true},
-			{Service: "Mistral", Severity: "Partial outage", Started: to.Add(-3 * 24 * time.Hour), Lasted: "2 h", Official: true, Shown: "We show it as partial outage."},
+			{Service: "Mistral", Severity: "Partial outage", Started: to.Add(-3 * 24 * time.Hour), Lasted: "2 h", Official: true, Shown: "We show it as a partial outage."},
 		},
 		Lowest:  &DigestUptime{Service: "Groq", Uptime: 0.9721, Text: "97.21%"},
 		Highest: &DigestUptime{Service: "Anthropic", Uptime: 1, Text: "100.00%"},

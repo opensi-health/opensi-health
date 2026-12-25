@@ -311,7 +311,7 @@ func TestI104TheSummaryQuotesThePageAndNamesOurLabel(t *testing.T) {
 
 	inc := only(t, run(m, 0, 1, o), Opened)[0]
 
-	want := "The official Acme status page says: “Major service outage”. Its incident: “Errors”. We show it as partial outage. Ongoing for 1 min."
+	want := "The official Acme status page says: “Major service outage”. Its incident: “Errors”. We show it as a partial outage. Ongoing for 1 min."
 	if inc.Summary != want {
 		t.Errorf("summary = %q", inc.Summary)
 	}

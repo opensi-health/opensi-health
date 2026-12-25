@@ -13,15 +13,15 @@
 {{if $i.Detail.Sample}}<span class="pill plain">Sample data</span>{{end}}
 </div>
 <h1>{{$d.Title}}</h1>
-<p class="lead">{{summary $i $.Now}}{{if $d.Server}} {{$d.ReachNote}}{{end}}</p>
+<p class="lead">{{undated $i $.Now}}{{if $d.Server}} {{$d.ReachNote}}{{end}}</p>
 {{with $d.V}}{{if .Def.OfficialPage}}<p><a href="{{.Def.OfficialPage}}" rel="noopener nofollow" class="go wraps">The official {{.Def.OfficialOwner}} status page →</a></p>{{end}}{{end}}
-<p class="small">{{$d.Name}} · {{if $d.Official}}{{$d.LeadNote}}{{else if $d.Server}}Found by our own checks{{else}}Measured by us{{end}} · {{$d.Started}}{{if not $i.Open}} · resolved {{stamp $i.ResolvedAt}}{{end}}</p>
+<p class="small dotted"><span>{{$d.Name}}</span> <span><i>· </i>{{if $d.Official}}{{$d.LeadNote}}{{else if $d.Server}}Found by our own checks{{else}}Measured by us{{end}}</span>{{range $d.Started}} <span><i>· </i>{{.}}</span>{{end}}{{if not $i.Open}} <span><i>· </i>resolved {{stamp $i.ResolvedAt}}</span>{{end}}</p>
 </section>
 
 {{/* A figure is shown only when there is one: no dash, and no zero that was never counted. */}}
 <dl class="facts">
 {{if $d.Lead}}<div><dt>Detected before the official page</dt><dd>{{$d.Lead}} min</dd></div>{{else if $d.Official}}{{with $d.Parts}}<div><dt>Affected</dt><dd>{{.}}</dd></div>{{end}}{{else}}<div><dt>Official status page</dt><dd>{{$d.LeadNote}}</dd></div>{{end}}
-{{if $d.Duration}}<div><dt>Duration{{if and $i.Open (not $i.Recovering)}} so far{{end}}</dt><dd>{{$d.Duration}}{{if $d.FromVendor}}<small>since the provider’s start time</small>{{else if $i.AsPosted}}<small>Duration runs from when the provider posted the incident to when they marked it resolved.</small>{{end}}{{if $i.Detail.Periods}}<small>The time it was closed is not counted.</small>{{end}}</dd></div>{{end}}
+{{if $d.Duration}}<div><dt>Duration{{if and $i.Open (not $i.Recovering)}} so far{{end}}</dt><dd>{{$d.Duration}}{{if $d.FromVendor}}<small>{{vendorStart $i}}</small>{{else if $i.AsPosted}}<small>Duration runs from when the provider posted the incident to when they marked it resolved.</small>{{end}}{{if $i.Detail.Periods}}<small>The time it was closed is not counted.</small>{{end}}</dd></div>{{end}}
 {{if $d.HasSuccess}}<div><dt>{{if $d.Server}}Fewest checks answered{{else}}Lowest success rate{{end}}</dt><dd>{{$d.MinSuccess}}</dd></div>{{end}}
 {{if $d.PeakReports}}<div><dt>User reports at peak</dt><dd>{{$d.PeakReports}}</dd></div>{{end}}
 </dl>

@@ -2,7 +2,9 @@ package web
 
 // The error names a provider gives in its own documentation. Each meaning and
 // suggestion is quoted from the page named as its source, read on the date
-// given; nothing here is from memory. Do is empty where no
+// given; nothing here is from memory. A sentence that only points to another
+// page is left out, as its link is not here, and [brackets] hold our word for
+// a provider's "us" or "our". Do is empty where no
 // suggestion is quoted here, which does not say that the page has none. Only a provider with a table here has an errors page that says
 // something of its own, and only those are in the sitemap.
 
@@ -26,7 +28,7 @@ var ownErrors = map[string]providerErrors{
 	"anthropic": {
 		Source: "https://platform.claude.com/docs/en/api/errors", Page: "Claude API errors", Read: "22 December 2026",
 		Codes: []ErrorCode{
-			ownError("400", "invalid_request_error", "There’s an issue with the format or content of your request. The API might also use this error type for other 4XX status codes not listed in this section.", "If the message names a problem with your request, look for it in Common validation errors."),
+			ownError("400", "invalid_request_error", "There’s an issue with the format or content of your request. The API might also use this error type for other 4XX status codes not listed in this section.", ""),
 			ownError("401", "authentication_error", "There’s an issue with your credential (for example, an API key that’s malformed, revoked, or expired; see Key expiration).", ""),
 			ownError("402", "billing_error", "There’s an issue with your billing or payment information.", "Check your payment details in the Claude Console, or in AWS Marketplace if you’re using Claude Platform on AWS."),
 			ownError("403", "permission_error", "Your API key does not have permission to use the specified resource.", "Check your organization’s access and workspace settings in the Claude Console."),
@@ -46,18 +48,18 @@ var ownErrors = map[string]providerErrors{
 			ownError("400", "Invalid service_tier argument", "The requested or resolved service tier is not allowed for the project.", "Set service_tier to a tier allowed for the project, or update the allowed service tiers in project settings."),
 			ownError("401", "Invalid Authentication", "Invalid Authentication", "Ensure the correct API key and requesting organization are being used."),
 			ownError("401", "Incorrect API key provided", "The requesting API key is not correct.", "Ensure the API key used is correct, clear your browser cache, or generate a new one."),
-			ownError("401", "You must be a member of an organization to use the API", "Your account is not part of an organization.", "Contact us to get added to a new organization or ask your organization manager to invite you to an organization."),
+			ownError("401", "You must be a member of an organization to use the API", "Your account is not part of an organization.", "Contact [OpenAI] to get added to a new organization or ask your organization manager to invite you to an organization."),
 			ownError("401", "IP not authorized", "Your request IP does not match the configured IP allowlist for your project or organization.", "Send the request from the correct IP, or update your IP allowlist settings."),
-			ownError("403", "Country, region, or territory not supported", "You are accessing the API from an unsupported country, region, or territory.", "Please see this page for more information."),
-			ownError("404", "Not found", "The requested resource was not found for this request.", "Check the requested resource ID. If error.code is model_not_found, follow the model availability checks."),
+			ownError("403", "Country, region, or territory not supported", "You are accessing the API from an unsupported country, region, or territory.", ""),
+			ownError("404", "Not found", "The requested resource was not found for this request.", "Check the requested resource ID."),
 			ownError("429", "credit_balance_exhausted", "The balance for this request is depleted.", "Confirm who pays and which balance the request uses."),
-			ownError("429", "Rate limit reached for requests", "You are sending requests too quickly.", "Pace your requests and follow the Retry-After header when it’s present. Read the Rate limit guide."),
+			ownError("429", "Rate limit reached for requests", "You are sending requests too quickly.", "Pace your requests and follow the Retry-After header when it’s present."),
 			ownError("429", "slow_down", "Your request rate increased too quickly.", "Follow the Retry-After header when it’s present, reduce your request rate, and increase it gradually."),
 			ownError("429", "organization_spend_limit_exceeded", "The request’s API organization reached its monthly hard spend limit.", "Ask its owner to verify the organization ID in the dashboard before reviewing the spend limit."),
 			ownError("429", "project_spend_limit_exceeded", "Your project reached its enforced spend limit.", "Increase or remove the spend limit in your project settings."),
 			ownError("429", "api_key_spend_limit_exceeded", "Your project API key reached its monthly hard spend limit.", "Increase or remove the key’s limit in API key settings, or wait for the monthly reset."),
 			ownError("429", "organization_usage_limit_exceeded", "Your organization reached its OpenAI-assigned usage limit.", "Request a higher approved usage limit or contact support."),
-			ownError("500", "The server had an error while processing your request", "Issue on our servers.", "Retry your request after a brief wait and contact us if the issue persists. Check the status page."),
+			ownError("500", "The server had an error while processing your request", "Issue on [OpenAI’s] servers.", "Retry your request after a brief wait and contact [OpenAI] if the issue persists. Check the status page."),
 			ownError("503", "server_is_overloaded", "The model is temporarily overloaded.", "Stop retrying on x-should-retry: false or at the deadline or attempt limit. After the full delay, retry only requests safe to repeat."),
 		},
 	},
@@ -70,11 +72,11 @@ var ownErrors = map[string]providerErrors{
 			ownError("400", "parameter_unknown", "The request contains an unknown parameter.", "Remove the unrecognized parameter and retry."),
 			ownError("401", "authentication", "The API key is missing, invalid, or expired.", "Verify your API key."),
 			ownError("402", "payment_required", "Your Prepay credit balance is depleted.", "Add credits to your billing account, or turn on auto-reload. Don't retry: the request won't succeed until credits are added."),
-			ownError("403", "permission_denied", "Your API key lacks permission for this resource, or your project is restricted or requires verification or billing changes.", "Check your API key permissions, verification status, and billing status. See Project restricted or unavailable."),
+			ownError("403", "permission_denied", "Your API key lacks permission for this resource, or your project is restricted or requires verification or billing changes.", "Check your API key permissions, verification status, and billing status."),
 			ownError("404", "not_found", "The requested resource was not found.", "Verify the resource path and parameters."),
 			ownError("404", "model_not_found", "The specified model was not found.", "Verify the model name or fall back to a different model."),
 			ownError("409", "already_exists", "The entity you attempted to create already exists.", "Check if the resource already exists before re-creating."),
-			ownError("409", "aborted", "The operation was aborted due to a conflict, concurrency check failure, or Live API session termination (such as the 120-second client inactivity timeout).", "For REST calls, retry at a higher application level. For Live API sessions, see Live API WebSocket close codes."),
+			ownError("409", "aborted", "The operation was aborted due to a conflict, concurrency check failure, or Live API session termination (such as the 120-second client inactivity timeout).", "For REST calls, retry at a higher application level."),
 			ownError("416", "out_of_range", "Request parameter is outside the valid range.", "Check parameter values and limits."),
 			ownError("429", "rate_limit_exceeded", "You have exceeded the per-minute or per-second request or token limit.", "Wait and retry with exponential backoff."),
 			ownError("429", "quota_exceeded", "You have exceeded your daily quota.", "Wait until the quota resets or request a quota increase."),

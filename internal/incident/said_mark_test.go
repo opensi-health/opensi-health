@@ -39,7 +39,7 @@ func TestAChangedLevelIsWrittenInLowerCase(t *testing.T) {
 	a.State = probe.OfficialMajor
 	run(m, 2, 3, read(status.Major, a))
 
-	if got, _ := m.Live(inc.ID); !strings.Contains(story(got), "We now show it as major outage.") {
+	if got, _ := m.Live(inc.ID); !strings.Contains(story(got), "We now show it as a major outage.") {
 		t.Errorf("story = %q", story(got))
 	}
 }

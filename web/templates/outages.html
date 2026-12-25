@@ -14,8 +14,8 @@
 <section aria-label="Key numbers"><dl class="facts">
 {{if $o.List}}
 <div><dt>Recorded in {{$o.Span}}</dt><dd>{{len $o.List}} {{if eq (len $o.List) 1}}incident{{else}}incidents{{end}}</dd></div>
-<div><dt>Since the last one ended</dt><dd>{{if $o.Since}}{{$o.Since}}{{else}}Ongoing now{{end}}</dd></div>
-{{if $o.Longest}}<div><dt>Longest</dt><dd>{{human $o.Longest}}{{if $o.LongestLabel}} <small class="dur-src">{{$o.LongestLabel}}</small>{{end}}{{if $o.LongestSince}}<small>since the provider’s start time</small>{{end}}</dd></div>{{end}}
+<div><dt>Last one ended</dt><dd>{{if $o.Since}}{{$o.Since}}{{else}}Still open{{end}}</dd></div>
+{{if $o.Longest}}<div><dt>Longest</dt><dd>{{human $o.Longest}}{{if $o.LongestLabel}} <small class="dur-src">{{$o.LongestLabel}}</small>{{end}}{{with $o.LongestFrom}}<small>{{.}}</small>{{end}}</dd></div>{{end}}
 {{if $o.Leads}}<div><dt>Seen before the official page</dt><dd>{{$o.Leads}} of {{len $o.List}}</dd></div>{{end}}
 {{else}}
 <div><dt>{{if $o.Watched}}Days watched{{else}}Days of data{{end}} without an incident</dt><dd>{{$o.Days}}</dd></div>
@@ -42,10 +42,10 @@
 <ul class="rows lined">{{range $o.Months}}
 <li class="between month-row">
 <span>{{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</span>
-<span class="small num">{{.Count}} {{if eq .Count 1}}incident{{else}}incidents{{end}}{{if .Timed}} · {{human .Downtime}} affected{{end}}{{if .Already}} · {{.Already}} already open when we started watching{{end}}</span>
+<span class="small num">{{if .Count}}{{count .Count "incident" "incidents"}}{{else}}No new incident{{end}}{{if .Timed}} · {{human .Downtime}} affected{{end}}{{if .Already}} · {{.Already}} already open when we started watching{{end}}{{if .Older}} · {{count .Older "older incident" "older incidents"}}, {{human .OlderTime}} in this month{{end}}</span>
 </li>
 {{end}}</ul>
-<p class="fine">{{if $d.V.Reached}}An incident opens when our own checks show a problem on {{$d.OpenAfter}} readings in a row, or from the provider’s status page. One we measured closes after {{$d.ResolveAfter}} of operational checks. One from a status page{{else}}An incident opens when the provider’s status page reports it on 2 readings in a row. It{{end}} ends when the page says; where the page gives no end, the end is our own reading. Months without one are not listed.</p>
+<p class="fine">{{if $d.V.HasM}}An incident opens when our own checks show a problem on {{$d.OpenAfter}} readings in a row, or from the provider’s status page. One we measured closes after {{$d.ResolveAfter}} of operational checks. One from a status page{{else}}An incident opens when the provider’s status page reports it on 2 readings in a row. It{{end}} ends when the page says; where the page gives no end, the end is our own reading. Months without one are not listed.</p>
 </section>
 {{end}}
 

@@ -232,6 +232,70 @@ type OutageMonth struct {
 	// Timed counts the incidents Downtime is made of, Already those already
 	// open when we started watching, which have no time of ours in it.
 	Timed, Already int
+	// Older counts the incidents that began in an earlier month and went on
+	// into this one, OlderTime the part of them that is in this month. The
+	// month's report leaves them out in the same way.
+	Older     int
+	OlderTime time.Duration
+}
+
+// monthsOf counts a service's incidents by the calendar month each began in,
+// newest first. Time is cut at the end of the month, so that none holds time
+// that is not its own: what is left of an incident goes to the next one.
+func monthsOf(list []*incident.Incident, now time.Time) []OutageMonth {
+	type spans struct{ own, older []incident.Period }
+
+	byMonth := map[string]*OutageMonth{}
+	times := map[string]*spans{}
+
+	at := func(key string) (*OutageMonth, *spans) {
+		if byMonth[key] == nil {
+			byMonth[key], times[key] = &OutageMonth{Label: monthLabel(key)}, &spans{}
+		}
+
+		return byMonth[key], times[key]
+	}
+
+	for _, inc := range list {
+		began := inc.CountStart().UTC()
+		first := time.Date(began.Year(), began.Month(), 1, 0, 0, 0, 0, time.UTC)
+		counted := inc.CountedSpans(now)
+
+		m, t := at(first.Format("2006-01"))
+		m.Count++
+
+		// Our own span, which one already open has none of.
+		if inc.Detail.AlreadyOpen {
+			m.Already++
+		} else {
+			m.Timed++
+			t.own = append(t.own, ownSpans(inc, first, now)...)
+		}
+
+		for next := first.AddDate(0, 1, 0); !next.After(now); next = next.AddDate(0, 1, 0) {
+			if incident.Covered(counted, next, next.AddDate(0, 1, 0)) <= 0 {
+				continue
+			}
+
+			m, t := at(next.Format("2006-01"))
+			m.Older++
+			t.older = append(t.older, counted...)
+		}
+	}
+
+	out := make([]OutageMonth, 0, len(byMonth))
+
+	for _, key := range slices.Backward(sortedKeys(byMonth)) {
+		start, _ := time.Parse("2006-01", key)
+		m, end := byMonth[key], start.AddDate(0, 1, 0)
+
+		// Time two incidents share is one time.
+		m.Downtime = incident.Covered(times[key].own, time.Time{}, end)
+		m.OlderTime = incident.Covered(times[key].older, start, end)
+		out = append(out, *m)
+	}
+
+	return out
 }
 
 // OutageLog is everything we hold about one service's incidents.
@@ -240,17 +304,17 @@ type OutageLog struct {
 	Days    int                  // days with data, or days we watched
 	Watched bool                 // Days are days we watched its official page: we hold no data of ours
 	Span    string               // "the last 61 days"
-	Months  []OutageMonth        // newest first, only months with an incident
+	Months  []OutageMonth        // newest first, only months an incident was in
 	Last    *incident.Incident   // the one that goes on, or else the one that began last
-	Since   string               // "6 days", "Yesterday", "Today", "Just ending", or "" while one goes on
+	Since   string               // "6 days ago", "Yesterday", "Today", "Ending now", or "" while one goes on
 	Longest time.Duration        // the longest one, as the pages show it (I36)
 	// LongestLabel says where the longest one's duration comes from, "" for
 	// nothing to add (incident.DurationLabel).
 	LongestLabel string
-	// LongestSince is set when the longest one's duration is counted from
-	// the provider's start time.
-	LongestSince bool
-	Leads        int // seen before the official status page
+	// LongestFrom says that the longest one's duration is counted from the
+	// provider's start time (vendorStart), or is "".
+	LongestFrom string
+	Leads       int // seen before the official status page
 }
 
 // outagesOf collects a service's incidents. ok is false when there is neither
@@ -292,6 +356,10 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 		o.Span = fmt.Sprintf("the last %d days", len(known))
 	case len(known) == 1:
 		o.Span = "the first day of measurements"
+	case o.Days >= 2 && young(sinceFor(s, v), now):
+		// An incident may have begun before these days: they are ours, not
+		// the days it ran.
+		o.Span = fmt.Sprintf("the %d days we have watched it", o.Days)
 	case watched >= 2:
 		o.Span = fmt.Sprintf("the last %d days", watched)
 	case watched == 1:
@@ -304,11 +372,6 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 		o.Span = fmt.Sprintf("the last %d days", engine.DaySlots)
 	}
 
-	byMonth := map[string]*OutageMonth{}
-	spans := map[string][]incident.Period{}
-
-	var order []string
-
 	for _, inc := range s.Incidents {
 		if inc.ServiceID != v.Def.ID {
 			continue
@@ -317,47 +380,25 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 		o.List = append(o.List, inc)
 
 		if shown := inc.ShownDuration(now); shown > o.Longest {
-			o.Longest, o.LongestSince = shown, fromVendor(inc)
-			o.LongestLabel = inc.DurationLabel()
-			if o.LongestSince {
-				o.LongestLabel = ""
+			o.Longest, o.LongestFrom, o.LongestLabel = shown, "", inc.DurationLabel()
+			if fromVendor(inc) {
+				o.LongestFrom, o.LongestLabel = vendorStart(inc), ""
 			}
 		}
 
 		if LeadMinutes(inc) > 0 {
 			o.Leads++
 		}
-
-		key := inc.CountStart().UTC().Format("2006-01")
-		if byMonth[key] == nil {
-			byMonth[key] = &OutageMonth{Label: monthLabel(key)}
-			order = append(order, key)
-		}
-
-		byMonth[key].Count++
-		// Our own span, which one already open has none of.
-		if inc.Detail.AlreadyOpen {
-			byMonth[key].Already++
-		} else {
-			spans[key] = append(spans[key], inc.CountedSpans(now)...)
-			// Time two incidents share is one time.
-			byMonth[key].Downtime = incident.CoveredAll(spans[key])
-			byMonth[key].Timed++
-		}
 	}
 
-	sort.Sort(sort.Reverse(sort.StringSlice(order)))
-
-	for _, key := range order {
-		o.Months = append(o.Months, *byMonth[key])
-	}
+	o.Months = monthsOf(o.List, now)
 
 	if len(o.List) > 0 {
 		o.Last = lastOf(o.List)
 
 		switch {
 		case o.Last.Recovering():
-			o.Since = "Just ending"
+			o.Since = "Ending now"
 		case !o.Last.Open():
 			var ended time.Time
 			for _, inc := range o.List {
@@ -368,7 +409,7 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 
 			switch days := int(now.Sub(ended).Hours() / 24); {
 			case days > 0:
-				o.Since = DaySpan(days)
+				o.Since = DaySpan(days) + " ago"
 			case ended.UTC().Day() != now.UTC().Day():
 				o.Since = "Yesterday"
 			default:
@@ -378,6 +419,34 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 	}
 
 	return o, len(o.List) > 0 || o.Days >= outageMinDays
+}
+
+// beganIn says in which months a service's incidents began: "2 began in
+// December 2026, 1 in November 2026". One already open when we started
+// watching is not said to have begun in the month we first read it.
+func beganIn(months []OutageMonth) string {
+	var parts []string
+
+	already := 0
+
+	for _, m := range months {
+		already += m.Already
+
+		if n := m.Count - m.Already; n > 0 {
+			began := "began "
+			if len(parts) > 0 {
+				began = ""
+			}
+
+			parts = append(parts, fmt.Sprintf("%d %sin %s", n, began, m.Label))
+		}
+	}
+
+	if already > 0 {
+		parts = append(parts, fmt.Sprintf("%d %s already open when we started watching", already, plural(already, "was", "were")))
+	}
+
+	return strings.Join(parts, ", ")
 }
 
 // beganOn says when an incident began, after its subject: " began on 24 Dec
@@ -530,12 +599,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 				lastA = fmt.Sprintf("On %s: %s for %s.", when, severity, last.DurationText(p.Now))
 			}
 
-			parts := make([]string, 0, len(o.Months))
-			for _, m := range o.Months {
-				parts = append(parts, fmt.Sprintf("%d in %s", m.Count, m.Label))
-			}
-
-			countA = fmt.Sprintf("We recorded %d %s in %s: %s.", n, plural(n, "incident", "incidents"), o.Span, strings.Join(parts, ", "))
+			countA = fmt.Sprintf("In %s we recorded %d %s: %s.", o.Span, n, plural(n, "incident", "incidents"), beganIn(o.Months))
 		} else if o.Watched {
 			// Nothing of ours to cite: the days are days of its own page.
 			head := fmt.Sprintf("%s outages: none in the %s we have watched it.", name, DaySpan(o.Days))
@@ -756,8 +820,8 @@ func rangeCharts(series map[string][]engine.Pt, now time.Time) []RangeChart {
 	var out []RangeChart
 
 	for _, r := range engine.Ranges {
-		if c := TTFTChart(series[r]); c.Has && len(series[r]) >= 2 {
-			out = append(out, RangeChart{Label: rangeLabels[r], Chart: c, Hover: TTFTHover(series[r]), RangeStart: rangeStart(series[r], now)})
+		if c := TTFTChart(series[r], now); c.Has && len(series[r]) >= 2 {
+			out = append(out, RangeChart{Label: rangeLabels[r], Chart: c, Hover: TTFTHover(series[r], now), RangeStart: rangeStart(series[r], now)})
 		}
 	}
 
@@ -1234,7 +1298,7 @@ func (w *Web) uptimeMonth(ctx *gofr.Context) (any, error) {
 		}))
 
 		p.D = map[string]any{
-			"V": v, "R": rep, "Row": row, "Label": label, "Days": days, "Low": low, "Incidents": incs,
+			"V": v, "R": rep, "Row": row, "Label": label, "Month": rep.Label(), "Days": days, "Low": low, "Incidents": incs,
 			"Months": others, "Links": links, "ReportURL": "/reports/" + month, "Closing": closing,
 			"Reach": what != "uptime", "Who": capital(onAverage(row.Days, who)),
 		}

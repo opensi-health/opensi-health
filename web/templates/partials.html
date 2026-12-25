@@ -171,7 +171,7 @@
 </div>
 {{if ge .SparkPoints 2}}<div class="chart" data-chart="{{sparkHover .Spark .SparkKind .SparkEnd .SparkStep}}"><svg viewBox="0 0 200 40" width="100%" height="40" preserveAspectRatio="none" aria-hidden="true" class="text-st-{{.Status.Slug}}"><polyline points="{{spark .Spark .SparkKind}}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></polyline></svg></div>{{end}}
 {{if or .HasUptime .P95Hour}}<div class="grid grid-cols-2 gap-2">
-{{if .HasUptime}}<div class="flex flex-col gap-0.5"><span class="text-xs text-sub">{{figureTitle .}} · 24h</span><span class="font-mono text-lead">{{pct .Uptime24h}}</span></div>{{end}}
+{{if .HasUptime}}<div class="flex flex-col gap-0.5"><span class="text-xs text-sub">{{figureTitle .}} · 24 h</span><span class="font-mono text-lead">{{pct .Uptime24h}}</span></div>{{end}}
 {{if .P95Hour}}<div class="flex flex-col gap-0.5"><span class="text-xs text-sub">p95 first token</span><span class="font-mono text-lead">{{ms .P95Hour}}</span></div>{{end}}
 </div>{{end}}
 {{if or (ne .Source "measured") .EndpointOnly}}<span class="text-xs text-sub">{{sourceNote .}}</span>{{end}}
