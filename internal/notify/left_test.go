@@ -187,8 +187,12 @@ func TestManyServicesAreEachInTheHistory(t *testing.T) {
 
 	r.mail.fail = errors.New("down")
 
-	if err := r.d.HandleServices(ctx, many(3, myservices.Failing)); err != nil {
-		t.Fatal(err)
+	// The member's email did not go and may yet, so all three come again. The
+	// one who left is not what they wait for.
+	var untold *myservices.Untold
+	if err := r.d.HandleServices(ctx, many(3, myservices.Failing)); !errors.As(err, &untold) ||
+		!errors.Is(err, errUntold) || !slices.Equal(untold.Alerts, many(3, myservices.Failing)) {
+		t.Fatalf("HandleServices = %v", err)
 	}
 
 	r.mail.fail = nil

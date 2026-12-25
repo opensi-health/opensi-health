@@ -584,7 +584,7 @@ func (f *fakeRepo) TakeFailed(_ context.Context, teamID, id uint64) (store.Faile
 			continue
 		}
 
-		out := store.Failed{ChannelID: d.ChannelID, Plan: f.plans[teamID], Body: body, Status: d.status, Error: d.err, CreatedAt: d.at}
+		out := store.Failed{Key: d.DedupeKey, ChannelID: d.ChannelID, Plan: f.plans[teamID], Body: body, Status: d.status, Error: d.err, CreatedAt: d.at}
 		d.status = store.DeliveryPending
 
 		return out, true, nil

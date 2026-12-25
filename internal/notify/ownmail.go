@@ -172,7 +172,9 @@ type endings struct {
 	mu      sync.Mutex
 	by      map[uint64]*ending
 	sending map[uint64]*ending // on their way, to be kept if they do not go
-	busy    sync.WaitGroup
+	// flying is closed when the email on its way has gone or failed.
+	flying map[uint64]chan struct{}
+	busy   sync.WaitGroup
 }
 
 const (
@@ -189,6 +191,25 @@ func (d *Dispatcher) joinWait() time.Duration {
 	}
 
 	return d.o.JoinWithin
+}
+
+// land waits until no email about an end of the service is on its way, so
+// that what is newer does not arrive before it.
+func (e *endings) land(ctx context.Context, id uint64) error {
+	e.mu.Lock()
+	done := e.flying[id]
+	e.mu.Unlock()
+
+	if done == nil {
+		return nil
+	}
+
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // again reports whether a failure continues an outage whose end was not told
@@ -271,7 +292,7 @@ func (d *Dispatcher) endStatus(ctx context.Context, a myservices.Alert) string {
 		}
 
 		switch status {
-		case "":
+		case "", store.DeliveryLeft: // says nothing of whether it was sent
 		case store.DeliveryFailed:
 			found = status
 		default:
@@ -282,8 +303,10 @@ func (d *Dispatcher) endStatus(ctx context.Context, a myservices.Alert) string {
 	return found
 }
 
-// heard reports whether every email channel of the service has the alert that
-// the failure which began at first is one, or keeps it for the daily email.
+// heard reports whether email has the alert that the failure which began at
+// first is one, or keeps it for the daily email: some channel of the service
+// does, and no other is still to get it. One whose person left, or where the
+// delivery failed for good, is not counted.
 func (d *Dispatcher) heard(ctx context.Context, a myservices.Alert, first time.Time) bool {
 	channels, err := d.repo.EnabledChannels(ctx, a.TeamID)
 	if err != nil {
@@ -296,21 +319,27 @@ func (d *Dispatcher) heard(ctx context.Context, a myservices.Alert, first time.T
 	}
 
 	a.Since = first
+	counted, has := 0, false
 
 	for _, c := range channels {
-		if c.Kind != account.ChannelEmail || len(picks) > 0 && !slices.Contains(picks, c.ID) {
+		if c.Kind != account.ChannelEmail || c.Left || len(picks) > 0 && !slices.Contains(picks, c.ID) {
 			continue
 		}
 
-		switch status, err := d.repo.DeliveryStatus(ctx, serviceKey(c.ID, a, ServiceFailing)); {
+		counted++
+		key := serviceKey(c.ID, a, ServiceFailing)
+
+		switch status, err := d.repo.DeliveryStatus(ctx, key); {
 		case err != nil:
 			d.o.Logger.Errorf("notify: reading a delivery of service %d: %v", a.ServiceID, err)
-		case status != store.DeliverySent && status != store.DeliveryDigest && status != store.DeliveryDigested:
+		case status == store.DeliverySent || status == store.DeliveryDigest || status == store.DeliveryDigested:
+			has = true
+		case status != store.DeliveryLeft && !d.tries.gaveUp(key):
 			return false
 		}
 	}
 
-	return true
+	return has || counted == 0
 }
 
 // over has the email about an end sent once it is clear that it is one.
@@ -321,7 +350,7 @@ func (d *Dispatcher) over(a myservices.Alert, wait time.Duration) {
 	defer e.mu.Unlock()
 
 	if e.by == nil {
-		e.by, e.sending = map[uint64]*ending{}, map[uint64]*ending{}
+		e.by, e.sending, e.flying = map[uint64]*ending{}, map[uint64]*ending{}, map[uint64]chan struct{}{}
 	}
 
 	// Told of the same end again, it keeps its time.
@@ -360,10 +389,25 @@ func (d *Dispatcher) tellEnd(ctx context.Context, id uint64, x *ending) {
 	// what the runner knows after a restart, and speaks of them all.
 	a, first, times := x.alert, x.first, x.times
 
+	done := make(chan struct{})
+	e.flying[id] = done
+
 	e.busy.Add(1)
 	e.mu.Unlock()
 
 	defer e.busy.Done()
+
+	// Whoever waits goes on once the outcome is noted below.
+	defer func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+
+		if e.flying[id] == done {
+			delete(e.flying, id)
+		}
+
+		close(done)
+	}()
 
 	// Removed while its end waited: there is nobody to tell it about.
 	if d.o.Watched != nil && !d.o.Watched(a.TeamID, id) {

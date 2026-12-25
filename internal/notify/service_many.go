@@ -46,9 +46,29 @@ func (d *Dispatcher) HandleServices(ctx context.Context, alerts []myservices.Ale
 		silent = map[myservices.Alert]bool{} // nothing new by email
 	)
 
-	// A failure is never told after its end.
+	var (
+		untold  []myservices.Alert
+		stopped error
+	)
+
+	// A failure is never told after its end, nor before the end of the one
+	// before it has landed.
 	alerts = slices.DeleteFunc(slices.Clone(alerts), func(a myservices.Alert) bool {
-		return a.Event == myservices.Failing && d.hasEnded(ctx, a)
+		if a.Event != myservices.Failing {
+			return false
+		}
+
+		if d.hasEnded(ctx, a) {
+			return true
+		}
+
+		if err := d.ends.land(ctx, a.ServiceID); err != nil {
+			untold, stopped = append(untold, a), err
+
+			return true
+		}
+
+		return false
 	})
 
 	for _, a := range alerts {
@@ -112,8 +132,6 @@ func (d *Dispatcher) HandleServices(ctx context.Context, alerts []myservices.Ale
 
 	wg.Wait()
 
-	var untold []myservices.Alert
-
 	for _, a := range alerts {
 		var waiting, unmailed bool
 
@@ -137,7 +155,7 @@ func (d *Dispatcher) HandleServices(ctx context.Context, alerts []myservices.Ale
 		return nil
 	}
 
-	return &myservices.Untold{Alerts: untold, Err: cmp.Or(cmp.Or(failed...), errUntold)}
+	return &myservices.Untold{Alerts: untold, Err: cmp.Or(stopped, cmp.Or(failed...), errUntold)}
 }
 
 // newest keeps the last alert about each service.
@@ -280,6 +298,8 @@ func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, 
 			if err := d.repo.FinishDelivery(sent, x.id, store.DeliveryDigested, "", d.o.Now()); err != nil {
 				d.o.Logger.Errorf("notify: recording delivery %d: %v", x.id, err)
 				d.tries.settle(x.key, had, d.o.Now())
+			} else {
+				d.arrived(sent, x.id, x.key)
 			}
 
 			continue

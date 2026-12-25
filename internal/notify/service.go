@@ -185,6 +185,10 @@ func (d *Dispatcher) HandleService(ctx context.Context, a myservices.Alert) erro
 			return nil
 		}
 
+		if err := d.ends.land(ctx, a.ServiceID); err != nil {
+			return &myservices.Untold{Alerts: []myservices.Alert{a}, Err: err}
+		}
+
 		if d.again(ctx, a) {
 			to = notEmail
 		}

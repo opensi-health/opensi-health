@@ -95,10 +95,8 @@ func (d *Dispatcher) ended(rec context.Context, j job, id uint64, event, key str
 		// Unrecorded, the row looks abandoned: this process knows better.
 		if recorded != nil {
 			d.tries.settle(key, had, d.o.Now())
-		} else if d.tries.drop(key) {
-			if err := d.repo.DropMessage(rec, id); err != nil {
-				d.o.Logger.Errorf("notify: forgetting the text of delivery %d: %v", id, err)
-			}
+		} else {
+			d.arrived(rec, id, key)
 		}
 
 		return had
@@ -109,6 +107,16 @@ func (d *Dispatcher) ended(rec context.Context, j job, id uint64, event, key str
 	}
 
 	return d.tries.failed(key, d.o.Now())
+}
+
+// arrived forgets what was kept of a delivery for another try. A process that
+// has since restarted may have kept it, so it is asked for every time.
+func (d *Dispatcher) arrived(rec context.Context, id uint64, key string) {
+	d.tries.drop(key)
+
+	if err := d.repo.DropMessage(rec, id); err != nil {
+		d.o.Logger.Errorf("notify: forgetting the text of delivery %d: %v", id, err)
+	}
 }
 
 // later reports whether a failed send is worth another try at another time:
@@ -265,15 +273,20 @@ func (t *tries) hold(key string, now time.Time) {
 	t.put(key, x, now)
 }
 
-// drop forgets a delivery that went, and says whether it had failed before.
-func (t *tries) drop(key string) bool {
+// gaveUp reports whether a delivery failed for good.
+func (t *tries) gaveUp(key string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	_, failed := t.by[key]
-	delete(t.by, key)
+	return t.by[key].done == lost
+}
 
-	return failed
+// drop forgets a delivery that went.
+func (t *tries) drop(key string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	delete(t.by, key)
 }
 
 // put stores one, and once an hour drops those no alert is raised for any
