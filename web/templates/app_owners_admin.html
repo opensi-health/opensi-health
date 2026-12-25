@@ -1,0 +1,22 @@
+{{define "app_owners_admin"}}{{$ := .}}
+<div class="ph"><div><span class="over">Admin</span><h1>Corrections</h1><p>Sent by people who showed that the service’s domain is theirs. Compare each with its source and the official page. A correction never changes a status: if the reading is wrong, fix how we read the page. Answer “Changed” once the change is live.</p></div></div>
+
+{{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+
+{{range .Requests}}
+<section class="pane" id="c{{.ID}}" aria-labelledby="c{{.ID}}-title">
+<div class="pane-h"><h2 id="c{{.ID}}-title">{{.Service}}: {{.Label}}</h2><span class="sub">{{.At}}</span></div>
+<dl class="dl">
+<dt>Should say</dt><dd>{{.Value}}</dd>
+<dt>Source</dt><dd><a href="{{.Source}}" rel="noopener noreferrer nofollow">{{.Source}}</a></dd>
+{{if .Official}}<dt>Official page</dt><dd><a href="{{.Official}}" rel="noopener noreferrer nofollow">{{.Official}}</a></dd>{{end}}
+{{if .Slug}}<dt>Our page</dt><dd><a href="/status/{{.Slug}}">/status/{{.Slug}}</a></dd>{{end}}
+<dt>Shown domain</dt><dd class="mono">{{.Domain}}</dd>
+</dl>
+<form method="post" action="/admin/owners" class="pane-b rule"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+<div class="fld"><label for="a{{.ID}}">Answer to the owner</label><textarea class="in" id="a{{.ID}}" name="answer" rows="2" maxlength="{{$.Max}}"></textarea></div>
+<div class="acts"><button class="bt bt-p" type="submit" name="state" value="done">Changed</button><button class="bt bt-s" type="submit" name="state" value="no">Not changed</button></div>
+</form>
+</section>
+{{else}}{{if not .Error}}<section class="pane"><div class="blank"><span class="ic">{{icon "flag"}}</span><h3>Nothing to answer</h3><p>A correction appears here when an owner sends one.</p></div></section>{{end}}{{end}}
+{{end}}

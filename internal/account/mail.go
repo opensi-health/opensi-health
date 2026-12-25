@@ -20,6 +20,9 @@ type Message struct {
 	Text    string
 	// HTML is the same email laid out for a mail client that shows HTML.
 	HTML string
+	// Key, when set, names this one email: the mail service sends it once,
+	// however often it is handed over within a day.
+	Key string
 }
 
 // Mailer sends email. Alerts, sign-in links and newsletter confirmations all
@@ -134,6 +137,10 @@ func (r *Resend) Send(ctx context.Context, m Message) error {
 
 	req.Header.Set("Authorization", "Bearer "+r.Key)
 	req.Header.Set("Content-Type", "application/json")
+
+	if m.Key != "" {
+		req.Header.Set("Idempotency-Key", m.Key)
+	}
 
 	resp, err := r.HTTP.Do(req)
 	if err != nil {

@@ -956,6 +956,8 @@ type VisitorFacts struct {
 	ConnectMinutes int
 	// RawDays is RETENTION_DAYS: how long single probe results are kept.
 	RawDays int
+	// LogDays is how long the log of what accounts do is kept.
+	LogDays int
 	// LinkMinutes is how long a sign-in link works.
 	LinkMinutes int
 	// LongestLimit is the longest window of the account package's own

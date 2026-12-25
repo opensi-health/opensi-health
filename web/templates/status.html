@@ -192,9 +192,15 @@
 <section id="badge" class="card pad stack">
 <h2 class="h3">Add this status to your README</h2>
 {{template "look-badge" $v}}
-<div class="snip"><code>[![{{$v.Def.Name}} status]({{.Base}}/badge/{{$v.Def.Slug}}.svg)]({{.Base}}/status/{{$v.Def.Slug}})</code>
-<button type="button" data-copy="[![{{$v.Def.Name}} status]({{.Base}}/badge/{{$v.Def.Slug}}.svg)]({{.Base}}/status/{{$v.Def.Slug}})" data-event="badge_snippet_copied" class="btn2">Copy snippet</button></div>
+{{$code := badgeCode .Base $v.Def.Slug $v.Def.Name}}<div class="snip"><code>{{$code}}</code>
+<button type="button" data-copy="{{$code}}" data-event="badge_snippet_copied" class="btn2">Copy snippet</button></div>
 </section>
+
+{{with .OwnerOf $v.Def.ID}}<section id="owner" class="card pad stack sm">
+<h2 class="h3">Is this your service?</h2>
+{{if .Since}}<p class="small">Somebody in control of {{.Domain}} confirmed this page on {{.Since}}. That changes no status.</p>{{end}}
+<a href="/status/{{$v.Def.Slug}}/owner" class="go wraps">{{if .Domain}}Confirm it and send corrections{{else}}Tell us what is wrong{{end}} →</a>
+</section>{{end}}
 
 <section class="card pad stack sm">
 <h2 class="h3">More on {{theName $v.Def.Name}}</h2>

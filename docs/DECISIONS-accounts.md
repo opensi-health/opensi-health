@@ -539,3 +539,24 @@ Where the code differs from, or adds to, the plan above.
 | Retention for `waitlist` and `digest_sends`. | Rows are kept. `digest_sends` grows by one row per subscriber and week. |
 | A claim that expires. | By decision: a row or a weekly send whose process died after the claim is not sent again. It is counted on `/admin`, `/admin/waitlist` and `/admin/digest`; clearing `claimed_at` (or deleting the `digest_sends` row) by hand releases it. |
 | The pricing questions about paying and cancelling. | They describe how paid plans work and are shown while the plans are "coming soon". |
+
+## 13. "Is this your service?"
+
+Every service's page links to `/status/{slug}/owner`. Whoever runs the service shows that its domain is theirs, and can then
+send corrections, take the badge code, and have the page say that it was confirmed.
+
+| Decision | Why |
+|----------|-----|
+| The domain is the registered domain of the service's official status page (`catalog.Service.OwnerDomain`). | It is the one address in the catalog that we checked is the company's own. A page on a status host's domain, or on another company's page (`official.owner`), proves nothing, so those services ask people to write to us. |
+| The proof is a TXT record at `_opensi.{domain}` or a file at `/.well-known/opensi-health.txt` (also tried at `www.`), read once when the person presses Check. No redirect is followed. | Only the owner can put either there. A redirect may lead to a page that anyone can write. |
+| `internal/proof` knows no accounts and no services. | Any feature that has to know whose a domain is can use it with `proof.New(account.GuardedClient(…), nil)`. |
+| A value is worked out from `SESSION_SECRET`, the person, the service and its domain, and a claim is stored only once the value was found. | The page shows it at once, with nothing to press first, and opening the page writes nothing. A record that is left in place proves nothing for anybody else. A new secret gives new values; proven claims stay. |
+| A claim is a person's, not a team's, and several people can claim one service. | People change teams. The page shows the first proof. |
+| Claims live in tables that the engine never reads. Pages read them from memory, loaded at start and after each change. | A claim can't reach a status, and a page never waits for the database. |
+| A correction is answered by an operator on `/admin/owners`; nothing is applied by itself. A reading that differs is listed first. | The site says only what somebody compared with its source. |
+| Emails: the badge code when asked for, one reminder when ticked, and the answer to a correction. The operators hear of new corrections at most once an hour. | Nobody gets an email they didn't ask for. |
+| Every such email leaves a row in `owner_mails` that holds only its time. The day's cap of 20, the weekly email's half and the site's cap count it. | A count taken from the claims would start over when a claim is given up. |
+| An email that failed is tried seven times in about ten hours, always with the same `Idempotency-Key`. After that the code can be asked for again; an answer is on the page either way. | One email never arrives twice, and nobody is told that something was sent that was not. |
+| The link of a badge's code ends in `?utm_source=badge`. | It is the only way to know whether badges bring anybody. It says nothing about the visitor, and the page it opens is the same. |
+
+To switch it off, remove the line `a.wireOwners(app, holder)` and `Owned:` in `cmd/opensi`; the tables can stay.

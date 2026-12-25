@@ -329,6 +329,7 @@ main:has(#directory) { padding-bottom: 24px; } main:has(#down-checks[open]) { pa
 /* a name and its value, line by line */
 .pairs { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; font-size: 15px; } .pairs dt { color: var(--sub); } .pairs dd { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
 .few { max-width: none; } .table td code { overflow-wrap: anywhere; } .nowrap, .tie { white-space: nowrap; }
+.any { overflow-wrap: anywhere; }
 /* the monthly report: a row's notes, and its quiet rows folded on a phone only */
 .row-note { display: block; font-size: 14px; color: var(--sub); } .svc-c ~ .row-note { padding-left: 48px; } .on-stack { display: none; }
 @media (max-width: 759px) { .on-stack { display: inline; } .off-stack { display: none; } .quiet-fold li > a, .quiet-fold li > span > a { color: var(--ink); } .nowrap { white-space: normal; } }

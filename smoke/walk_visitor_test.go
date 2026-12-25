@@ -60,7 +60,7 @@ func walkVPages(t *testing.T) []walkVPage {
 		"/incidents", "/incidents/"+s.incident, "/compare/"+s.slug+"-vs-"+s.other, "/reports/"+s.month,
 		"/is-chatgpt-down", "/?subscribed=1", "/tools?q=zzznothing", "/tools?suggested=1", "/contribute", "/contribute?sent=1",
 		"/report?q=open", "/report?q=zzznothing", "/embed/"+s.slug, "/signin", "/signin?next=%2Fapp%2Falerts",
-		"/waitlist?feature=plan_pro", "/waitlist?feature=plan_team", "/waitlist?feature=alerts&service="+s.slug,
+		"/waitlist?feature=plan_pro", "/waitlist?feature=plan_team", "/waitlist?feature=alerts&service="+s.slug, "/status/"+s.slug+"/owner",
 		// The hubs, the refund policy and the addresses people type for a
 		// part of the account: the sitemap need not list them.
 		"/status", "/outages", "/uptime", "/latency", "/errors", "/alternatives", "/compare", "/refund", "/alerts", "/account")
@@ -82,7 +82,7 @@ func walkVPages(t *testing.T) []walkVPage {
 	// page), and the confirm page opened with no link behind it, say so.
 	add(400, "/auth/magic?token=walk", "/auth/magic/confirm")
 	add(404, "/walk-no-such-page", "/status/walk-no-such", "/incidents/999999999", "/waitlist?feature=walk",
-		"/newsletter/confirm?token=walk", "/newsletter/unsubscribe?token=walk",
+		"/newsletter/confirm?token=walk", "/newsletter/unsubscribe?token=walk", "/owner/stop?token=walk",
 		// A link that manages nothing, and Slack's approval without its keys.
 		"/alerts/manage?token=walk", "/connect/slack", "/connect/slack/callback")
 

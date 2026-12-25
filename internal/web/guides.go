@@ -174,7 +174,7 @@ func nextStep(label, href, needs string) guideStepLink {
 // badgeMarkdown and embedHTML are the two snippets for a support page, with
 // openai as the example slug.
 func badgeMarkdown(base string) string {
-	return "[![OpenAI status](" + base + "/badge/openai.svg)](" + base + "/status/openai)"
+	return account.BadgeSnippet(base, "openai", "OpenAI")
 }
 
 func embedHTML(base string) string {

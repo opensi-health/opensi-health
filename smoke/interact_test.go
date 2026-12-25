@@ -852,7 +852,7 @@ func TestCopyButtons(t *testing.T) {
 
 	cases := []struct{ path, done, want string }{
 		{"/docs/api", "Copied", ""},
-		{"/status/" + s.slug, "Copied", fmt.Sprintf("[![%%s](%s/badge/%s.svg)](%s/status/%s)", baseURL, s.slug, baseURL, s.slug)},
+		{"/status/" + s.slug, "Copied", fmt.Sprintf("[![%%s](%s/badge/%s.svg)](%s/status/%s?utm_source=badge)", baseURL, s.slug, baseURL, s.slug)},
 		{"/incidents/" + s.incident, "Link copied", baseURL + "/incidents/" + s.incident},
 	}
 
@@ -877,7 +877,7 @@ func TestCopyButtons(t *testing.T) {
 
 			name, _, _ := strings.Cut(strings.TrimPrefix(text, "[!["), " status](")
 
-			if want := fmt.Sprintf("[![%s status](%s/badge/%s.svg)](%s/status/%s)", name, baseURL, slug, baseURL, slug); text != want || slug == "" || name == "" {
+			if want := fmt.Sprintf("[![%s status](%s/badge/%s.svg)](%s/status/%s?utm_source=badge)", name, baseURL, slug, baseURL, slug); text != want || slug == "" || name == "" {
 				failf(t, "%s: it would copy %q, want %q", where, text, want)
 			}
 

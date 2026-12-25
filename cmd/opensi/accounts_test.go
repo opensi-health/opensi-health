@@ -389,10 +389,10 @@ func TestOnIncident(t *testing.T) {
 		WithArgs(uint64(2), uint64(11), uint64(3), uint64(177000000000007), "opened", notify.DedupeKey(11, 3, 177000000000007, "opened"), store.DeliveryPending, "2026-10-04 12:00:00.000").
 		WillReturnResult(sqlmock.NewResult(77, 1))
 	m.ExpectQuery(`SELECT\s+\(SELECT COUNT\(\*\) FROM alert_deliveries`).
-		WithArgs(store.DeliverySent, "2026-10-04 00:00:00.000", store.DeliveryDigested, "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").
+		WithArgs(store.DeliverySent, "2026-10-04 00:00:00.000", store.DeliveryDigested, "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(3))
 	m.ExpectQuery(`SELECT COUNT\(\*\) FROM digest_sends`).
-		WithArgs("2026-10-04 00:00:00.000").
+		WithArgs("2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(0))
 
 	finished := make(chan struct{})

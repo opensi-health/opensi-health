@@ -48,6 +48,7 @@ func newRenderer(t *testing.T) tmplRenderer {
 	// The functions the site gives these templates (internal/web funcs.go),
 	// as far as the tests need them: icons draw nothing here.
 	fm := template.FuncMap{
+		"theName":  func(n string) string { return n },
 		"icon":     func(string) template.HTML { return "" },
 		"kindName": func(k string) string { return k },
 		"lower":    strings.ToLower,

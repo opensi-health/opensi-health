@@ -31,6 +31,7 @@ func All() map[int64]migration.Migrate {
 		weeklyKey:        {UP: addWeekly},
 		unreadKey:        run(unreadTables...),
 		guestKey:         run(guests...),
+		ownersKey:        run(ownerTables...),
 	}
 }
 

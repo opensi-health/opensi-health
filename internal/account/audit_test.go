@@ -484,7 +484,8 @@ func TestAuditLifecycle(t *testing.T) {
 	}
 
 	// Every action the package defines was driven, except those that are
-	// wired in main (a config reload, a hidden cause).
+	// wired in main (a config reload, a hidden cause) and those of the page
+	// for owners, which has a test of its own.
 	seen := map[string]bool{}
 	for _, row := range got {
 		seen[row.Action] = true
@@ -499,7 +500,7 @@ func TestAuditLifecycle(t *testing.T) {
 	}
 
 	for action := range wordings {
-		if !seen[action] && action != ActConfigReload && action != ActCauseHidden {
+		if !seen[action] && action != ActConfigReload && action != ActCauseHidden && !strings.Contains(action, "owner") {
 			t.Errorf("the lifecycle never recorded %q", action)
 		}
 	}

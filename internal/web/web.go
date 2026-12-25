@@ -131,6 +131,10 @@ type Deps struct {
 	// CauseHidden records in the audit log that an operator hid the cause
 	// an incident names. Nil records nothing.
 	CauseHidden func(ctx *gofr.Context, incident uint64)
+	// Owned says who can confirm a service's page, and who did: the domain
+	// its owner has to show ("" for none), and since when somebody has. It
+	// reads memory only. Nil: the feature is off.
+	Owned func(serviceID uint32) (domain string, confirmed time.Time)
 	// Ads: empty Provider means no ads at all.
 	AdsProvider, AdsID string
 	Sponsor            string
@@ -372,6 +376,8 @@ type Page struct {
 	// header's "Get alerts" carries it to the waitlist.
 	Service string
 
+	owned func(serviceID uint32) (domain string, confirmed time.Time)
+
 	described bool // the WebPage structured data has been added
 	caps      Capabilities
 }
@@ -492,6 +498,7 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		GoogleTagID: w.googleTagID(),
 		Consent:     w.setsCookies(),
 		caps:        w.Caps,
+		owned:       w.Owned,
 		PostHogKey:  w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
 	}
 
@@ -514,6 +521,29 @@ func (w *Web) page(title, desc, canonical string) *Page {
 	p.HasSpeed = p.HasFastest || hasGrid(p.S)
 
 	return p
+}
+
+// ownerLine is what a service's page says about the people who run it: the
+// domain they can show is theirs, and since when somebody has.
+type ownerLine struct{ Domain, Since string }
+
+// Claims reports whether people can claim the page of their service.
+func (p *Page) Claims() bool { return p.owned != nil }
+
+// OwnerOf is the ownerLine of a service, or nil where claims are off.
+func (p *Page) OwnerOf(id uint32) *ownerLine {
+	if p.owned == nil {
+		return nil
+	}
+
+	domain, at := p.owned(id)
+
+	l := &ownerLine{Domain: domain}
+	if !at.IsZero() {
+		l.Since = at.UTC().Format("2 Jan 2006")
+	}
+
+	return l
 }
 
 func (p *Page) crumbs(c ...Crumb) *Page {
@@ -772,6 +802,15 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		if data["Step"] != "setup" {
 			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
 		}
+	case name == "app_owner":
+		// So is the page for the people behind a service. Once somebody is
+		// signed in it shows their address and what they wrote, so no
+		// analytics script is loaded.
+		if data["Session"] != nil {
+			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+		}
+
+		data["Contact"] = p.ContactEmail
 	case name == "app_signin" || name == "app_signin_sent":
 		// Signing in stands on its own, signed in or not: it carries
 		// nothing of the visitor's account.
@@ -784,6 +823,11 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		data["Contact"] = p.ContactEmail
 	case p.Viewer.SignedIn && adminSections[name] != "" && p.Viewer.Admin:
 		p.Section = adminSections[name]
+
+		// Other people's words and addresses are on it.
+		if name == "app_owners_admin" {
+			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+		}
 	case p.Viewer.SignedIn:
 		p.Section, _ = data["Section"].(string)
 		if p.Section == "" {
@@ -942,6 +986,7 @@ var pageDescs = map[string]string{
 	"app_signin":      "Sign in to OpenSI Health to choose the Super Intelligence services you get alerts for.",
 	"app_signin_sent": "We emailed you a sign-in link for OpenSI Health.",
 	"app_connect":     "Get told in Slack, Discord or a webhook when a Super Intelligence service has trouble. No account needed.",
+	"app_owner":       "For the people who run a service listed on OpenSI Health: confirm its page and send corrections.",
 	"app_newsletter":  "Confirm or stop the OpenSI Health weekly email.",
 	"app_dashboard":   "Your OpenSI Health alerts, channels, API keys, checks of your own calls and plan.",
 }
@@ -952,6 +997,7 @@ var adminSections = map[string]string{
 	"app_audit":          "admin-audit",
 	"app_waitlist_admin": "admin-waitlist",
 	"app_digest":         "admin-digest",
+	"app_owners_admin":   "admin-owners",
 }
 
 var pageNames = map[string]string{

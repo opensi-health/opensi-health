@@ -350,7 +350,7 @@ var walkAMoved = map[string]string{"/alerts": "/app/alerts", "/account": "/app/s
 
 var walkAAdminHeadings = map[string]string{
 	"/admin": "Operations", "/admin/spend": "Spend", "/admin/config": "Config",
-	"/admin/waitlist": "Waitlist", "/admin/audit": "Audit log", "/admin/digest": "Weekly email",
+	"/admin/waitlist": "Waitlist", "/admin/owners": "Corrections", "/admin/audit": "Audit log", "/admin/digest": "Weekly email",
 }
 
 // landedOn checks that the page shown is the one asked for, not the sign-in
