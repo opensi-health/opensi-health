@@ -192,6 +192,12 @@ func (s *Sim) Episode(svc *catalog.Service, t time.Time) *Episode {
 	start := day.Add(time.Duration(60+r.IntN(1240)) * time.Minute)
 	e := &Episode{Start: start, End: start.Add(time.Duration(14+r.IntN(38)) * time.Minute), LatencyX: 1}
 
+	// A service staged with a refused key has no other trouble: which day has
+	// an episode is chance, and the page of the key would show it instead.
+	if s.dead(svc.Slug, e.End.Add(10*time.Minute)) {
+		return nil
+	}
+
 	switch k := r.Float64(); {
 	case k < 0.40:
 		e.Kind, e.LatencyX, e.FailProb = kindLatency, 2.6+r.Float64()*1.6, 0.03
