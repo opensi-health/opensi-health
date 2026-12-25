@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://opensi.health"><img src="https://img.shields.io/website?url=https%3A%2F%2Fopensi.health&label=opensi.health&up_message=live&up_color=2F6B5E" alt="opensi.health is live"></a>
-  <a href="https://github.com/opensi-health/opensi-health/actions/workflows/ci.yml"><img src="https://github.com/opensi-health/opensi-health/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/opensi-health/opensi-health/actions/workflows/release.yml"><img src="https://github.com/opensi-health/opensi-health/actions/workflows/release.yml/badge.svg?branch=main" alt="Release"></a>
   <img src="https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white" alt="Go 1.27">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-2F6B5E" alt="PolyForm Noncommercial 1.0.0 licence"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/pull%20requests-welcome-2F6B5E" alt="Pull requests welcome"></a>
@@ -657,9 +657,10 @@ A release is made by CI, never by hand. To make one, merge a pull request
 that adds a `## vX.Y.Z (date)` section to the top of `CHANGELOG.md`.
 
 On that push to `main`, the `release` workflow sees a version with no GitHub
-Release yet and runs the full release-check suite (unit tests, MySQL
-integration tests and migrations, browser smoke tests). Only when all of it
-is green does it tag the commit `vX.Y.Z`, push
+Release yet. If `ci` and `release-check` passed in the pull request on
+exactly the code that was merged, their result stands; otherwise it runs
+everything `ci` checks and the full release-check suite (MySQL integration
+tests and migrations, browser smoke tests). Only when the checks are green does it tag the commit `vX.Y.Z`, push
 `ghcr.io/opensi-health/opensi-health:vX.Y.Z` and `:latest`, and publish the
 GitHub Release with that section of the changelog and the image's digest.
 A push whose newest version is already released does nothing.

@@ -3,17 +3,25 @@
 #
 #   unit tests, the integration tests against a real MySQL (they also run the
 #   migrations on a fresh database), and the real-browser smoke test (headless
-#   Chrome at 1280 px and 390x844), plus the "coming soon" run. The smoke
-#   screenshots are uploaded as the artifact `smoke-screenshots`.
+#   Chrome at 1280 px and 390x844), plus the "coming soon" run. They are jobs
+#   of their own and run at the same time. The smoke screenshots are uploaded
+#   as the artifacts `smoke-screenshots` and `smoke-screenshots-coming-soon`.
 #
-# The release workflow calls it (job full-tests) before it tags, pushes the
-# image and publishes the Release. It also runs by hand (Actions > release-check >
-# Run workflow) and on pull requests that change the tests, the migrations or
-# the scripts.
+# It runs on pull requests that change the tests, the migrations, the scripts
+# or CHANGELOG.md, so every release pull request has it. The unit tests are
+# left out there: ci runs them on every pull request. It also runs by hand
+# (Actions > release-check > Run workflow), and the release workflow calls it
+# (job full-tests) unless it already passed on the same code. A manual run has
+# the unit tests; the release workflow runs them through ci instead.
 name: release-check
 
 on:
   workflow_call:
+    inputs:
+      unit_elsewhere:
+        description: The caller runs the unit tests itself
+        type: boolean
+        default: false
   workflow_dispatch:
   pull_request:
     paths:
@@ -22,6 +30,7 @@ on:
       - smoke/**
       - itest/**
       - migrations/**
+      - CHANGELOG.md
 
 permissions:
   contents: read
@@ -31,9 +40,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  release-check:
+  unit:
+    # ci runs these, on every pull request and when the release calls it.
+    if: github.event_name != 'pull_request' && !inputs.unit_elsewhere
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - name: unit tests
+        run: go test -timeout 25m -count=1 ./...
+
+  mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     services:
       mysql:
         image: mysql:8.0
@@ -50,6 +72,31 @@ jobs:
       OPENSI_IT_DB_PORT: "3306"
       OPENSI_IT_DB_USER: root
       OPENSI_IT_DB_PASSWORD: opensi
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - name: MySQL in UTC, as docker-compose.yml runs it
+        run: MYSQL_PWD=opensi mysql --protocol=TCP -h 127.0.0.1 -uroot -e "SET GLOBAL time_zone='+00:00'"
+      - name: integration tests and migrations (MySQL)
+        run: bash scripts/itest.sh
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: opensi
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -popensi --silent"
+          --health-interval 3s --health-timeout 3s --health-retries 40
+    env:
+      # A throwaway MySQL that lives only for this job.
       SMOKE_DB_HOST: 127.0.0.1
       SMOKE_DB_PORT: "3306"
       SMOKE_DB_USER: root
@@ -66,20 +113,55 @@ jobs:
         # and Chrome then refuses to start ("No usable sandbox!"). This lifts
         # that on the throwaway runner only, so Chrome keeps its sandbox.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: unit tests
-        run: go test -timeout 25m -count=1 ./...
-      - name: integration tests and migrations (MySQL)
-        run: bash scripts/itest.sh
       - name: browser smoke test (Chrome, 1280 px and 390x844)
         run: bash smoke/run.sh
-      - name: browser smoke test, coming-soon mode
-        if: always()
-        run: bash smoke/run.sh --coming-soon
       - name: keep the screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: smoke-screenshots
+          path: smoke/out/
+          retention-days: 14
+          if-no-files-found: warn
+
+  coming-soon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: opensi
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -popensi --silent"
+          --health-interval 3s --health-timeout 3s --health-retries 40
+    env:
+      # A throwaway MySQL that lives only for this job.
+      SMOKE_DB_HOST: 127.0.0.1
+      SMOKE_DB_PORT: "3306"
+      SMOKE_DB_USER: root
+      SMOKE_DB_PASSWORD: opensi
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - name: MySQL in UTC, as docker-compose.yml runs it
+        run: MYSQL_PWD=opensi mysql --protocol=TCP -h 127.0.0.1 -uroot -e "SET GLOBAL time_zone='+00:00'"
+      - name: let Chrome use its sandbox on Ubuntu 24.04
+        # The runner image blocks unprivileged user namespaces with AppArmor,
+        # and Chrome then refuses to start ("No usable sandbox!"). This lifts
+        # that on the throwaway runner only, so Chrome keeps its sandbox.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: browser smoke test, coming-soon mode
+        run: bash smoke/run.sh --coming-soon
+      - name: keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: smoke-screenshots-coming-soon
           path: smoke/out/
           retention-days: 14
           if-no-files-found: warn

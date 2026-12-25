@@ -3,9 +3,14 @@
 #
 #   1. version   the newest "## vX.Y.Z" heading of CHANGELOG.md. If that
 #                version already has a GitHub Release, nothing else runs.
-#   2. full-tests  the release-check suite: unit tests, MySQL integration
-#                tests and migrations, browser smoke tests.
-#   3. publish   only when the suite is green: tags the commit vX.Y.Z,
+#   2. decide    did ci and release-check already pass on exactly this code
+#                in its pull request? (scripts/release-decide.sh)
+#   3. ci, full-tests  unless they did: everything ci checks (unit tests
+#                among them) and the release-check suite (MySQL integration
+#                tests and migrations, browser smoke tests). They always run
+#                when the workflow is started by hand.
+#   4. publish   only when the suite is green, here or on the same code in the
+#                pull request: tags the commit vX.Y.Z,
 #                pushes ghcr.io/opensi-health/opensi-health:vX.Y.Z and
 #                :latest, and publishes the GitHub Release from that section
 #                of CHANGELOG.md with the image digest.
@@ -54,14 +59,58 @@ jobs:
           echo "needed=$needed" >> "$GITHUB_OUTPUT"
           echo "$tag: release needed: $needed" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  full-tests:
+  decide:
     needs: version
     if: needs.version.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the pull request's workflow runs
+      pull-requests: read
+    outputs:
+      skip: ${{ steps.d.outputs.skip }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: have the checks passed on exactly this code
+        id: d
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != push ]; then
+            echo "started by hand: the full tests run" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          bash scripts/release-decide.sh
+
+  ci:
+    needs: [version, decide]
+    if: needs.version.outputs.needed == 'true' && needs.decide.outputs.skip != 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
+
+  full-tests:
+    needs: [version, decide]
+    if: needs.version.outputs.needed == 'true' && needs.decide.outputs.skip != 'true'
     uses: ./.github/workflows/release-check.yml
+    with:
+      unit_elsewhere: true
 
   publish:
-    needs: [version, full-tests]
-    if: needs.version.outputs.needed == 'true'
+    needs: [version, decide, ci, full-tests]
+    # Skipped suites would otherwise skip this job too. It publishes after
+    # they passed, or after a skip that the decision asked for, and
+    # never after a failure or a cancellation.
+    if: >-
+      !cancelled() &&
+      needs.version.result == 'success' && needs.version.outputs.needed == 'true' &&
+      needs.decide.result == 'success' &&
+      ((needs.ci.result == 'success' && needs.full-tests.result == 'success') ||
+       (needs.decide.outputs.skip == 'true' &&
+        needs.ci.result == 'skipped' && needs.full-tests.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

@@ -1,0 +1,28 @@
+# Keeps main's Go module and build cache current. A pull request can read the
+# caches of main and its own, but not another pull request's, and ci does not
+# run on main. It runs only when the dependencies or the Go version change.
+name: cache
+
+on:
+  push:
+    branches: [main]
+    paths: [go.mod, go.sum]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: build everything, tests included
+        run: |
+          go build ./...
+          go test -count=1 -run '^$' ./...
