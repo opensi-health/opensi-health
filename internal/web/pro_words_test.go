@@ -11,6 +11,8 @@ import (
 // "What is in Pro?" answer say what the Pro card says, and no more: no
 // private checks of your own key, and a trial only where Pro can be bought.
 func TestProWordsMatchTheCard(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	plans := w.Plans
@@ -56,6 +58,8 @@ func TestProWordsMatchTheCard(t *testing.T) {
 // The pricing questions about paying are asked only where a plan can be
 // bought, and say what the refund policy says.
 func TestPricingPaidQuestions(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	billing := account.BillingConfig{StripeSecretKey: "sk", StripePricePro: "price_pro"}

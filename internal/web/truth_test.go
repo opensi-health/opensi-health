@@ -36,6 +36,8 @@ func pctOf(f float64) string { return strconv.FormatFloat(f*100, 'f', -1, 64) + 
 var goDuration = regexp.MustCompile(`\b\d+(h|m)\d+(m|s)(\d+s)?\b`)
 
 func TestMethodologyStatesTheActiveProfileAndTheRulesInForce(t *testing.T) {
+	t.Parallel()
+
 	for _, profile := range []string{"lean", "standard", "full"} {
 		t.Run(profile, func(t *testing.T) {
 			w, _ := callingSite(t)
@@ -146,6 +148,8 @@ func TestMethodologyStatesTheActiveProfileAndTheRulesInForce(t *testing.T) {
 // The methodology says what is checked how often on the active
 // profile: only the reachability check runs every minute.
 func TestHomeSaysWhatIsCheckedHowOften(t *testing.T) {
+	t.Parallel()
+
 	for _, profile := range []string{"lean", "full"} {
 		w, _ := callingSite(t)
 		b := w.Config.Get()
@@ -191,6 +195,8 @@ func TestHomeSaysWhatIsCheckedHowOften(t *testing.T) {
 // The limit on problem reports is stated where a visitor and an API client
 // read it, in the limiter's own numbers.
 func TestTheReportLimitIsStatedAsTheLimiterEnforcesIt(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	limit := fmt.Sprintf("%s per service every %s", Count(w.reportLimit.Max(), "report", "reports"), Span(w.reportLimit.Window()))
@@ -226,6 +232,8 @@ func TestTheReportLimitIsStatedAsTheLimiterEnforcesIt(t *testing.T) {
 // The privacy page states the cookies and the retention the program was
 // given, and whether analytics is on.
 func TestPrivacyStatesWhatIsKept(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.Visitor = VisitorFacts{SessionCookie: "opensi_session", SessionDays: 30, OAuthCookie: "opensi_oauth", OAuthMinutes: 10, RawDays: 14}
 
@@ -266,6 +274,8 @@ func TestPrivacyStatesWhatIsKept(t *testing.T) {
 
 // /docs/api lists each plan's quota, not its first selling point.
 func TestDocsListEachPlansQuota(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.Plans = []Plan{
 		{Name: "Free", Features: []string{"Public status site"}, Quota: "no API keys"},
@@ -299,6 +309,8 @@ func TestDocsListEachPlansQuota(t *testing.T) {
 // changes a word of the answer: with an official page the answer is the
 // page's, and with nothing else there is no answer.
 func TestAWebsiteCheckIsNotCalledARealCall(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	snap := w.Engine.Snapshot().Public()
 	page, alone := websiteOnly(t, w)
@@ -409,6 +421,8 @@ func TestAWebsiteCheckIsNotCalledARealCall(t *testing.T) {
 
 // The description of a status page is a sentence for every status.
 func TestStatusDescriptionIsGrammatical(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	v := *w.Engine.Snapshot().Public().Service("openai")
 
@@ -428,6 +442,8 @@ func TestStatusDescriptionIsGrammatical(t *testing.T) {
 // A model's title and description name its gateway once, and claim quality
 // drift only where there is a score.
 func TestModelPagesNameTheirGatewayOnce(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	seen, drifted := 0, 0
 
@@ -469,6 +485,8 @@ func TestModelPagesNameTheirGatewayOnce(t *testing.T) {
 // An incident we learned of from the provider's page shows what was known:
 // no success rate, no chart, and it is not called measured.
 func TestAnIncidentFromTheOfficialPageClaimsNoMeasurement(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	start := now.Add(-40 * time.Minute)
 
@@ -556,6 +574,8 @@ func TestAnIncidentFromTheOfficialPageClaimsNoMeasurement(t *testing.T) {
 // The drift page and the drift answer state the task count and the threshold
 // the drift runner uses.
 func TestDriftCopyStatesTheRunnersNumbers(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	matureDrift(t, w, now)
 
@@ -576,6 +596,8 @@ func TestDriftCopyStatesTheRunnersNumbers(t *testing.T) {
 
 // Pages that state a count of failed checks state the cap the engine keeps.
 func TestTheFailedCheckListSaysItIsCapped(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for _, v := range w.Engine.Snapshot().Public().Services {
@@ -603,6 +625,8 @@ func TestTheFailedCheckListSaysItIsCapped(t *testing.T) {
 // is not called measured where the provider's page is the source, the rule it
 // quotes is the one in force, and a count of one is singular.
 func TestFamilyPagesClaimOnlyWhatIsKnown(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	snap := w.Engine.Snapshot().Public()
 	seen := map[string]int{}
@@ -666,6 +690,8 @@ var capsAll = account.Deps{Dev: true}.Capabilities()
 // about payments, Google sign-in, the dashboard's buttons, private probes,
 // API keys or the newsletter is on the page only while that works here.
 func TestPrivacyDescribesOnlyWhatThisInstanceOffers(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.Visitor = VisitorFacts{SessionCookie: "opensi_session", SessionDays: 30, RawDays: 14}
 
@@ -791,6 +817,8 @@ func TestPrivacyDescribesOnlyWhatThisInstanceOffers(t *testing.T) {
 // typed text is masked, and what a recording is tied to. With analytics off
 // it says none of it.
 func TestPrivacySaysWhatIsRecorded(t *testing.T) {
+	t.Parallel()
+
 	off, _ := site(t)
 
 	const records = "Page use (clicks, scrolls and page views) is recorded anonymously to help us fix what confuses people."
@@ -832,6 +860,8 @@ func TestPrivacySaysWhatIsRecorded(t *testing.T) {
 // The methodology opens with what this instance does today, counted from
 // the snapshot, and describes a signal only while the instance has it.
 func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
+	t.Parallel()
+
 	w, _ := callingSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -920,6 +950,8 @@ func TestMethodologySaysWhatThisInstanceDoesToday(t *testing.T) {
 // list of what is collected, while this instance counts them. An instance
 // without the counter does not say it.
 func TestPrivacySaysThatPageOpensAreCounted(t *testing.T) {
+	t.Parallel()
+
 	const sentence = "We count how often each service’s page is opened and searched for, so that the home page can show the most watched first. The count holds no information about who opened it."
 
 	w, now := site(t)

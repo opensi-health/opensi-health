@@ -12,6 +12,8 @@ import (
 // ours, from its first day of data: the same figures as the report, listed
 // first on the provider's page as "October so far".
 func TestTheCurrentMonthHasAPageForEveryMeasuredService(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 	month := now.Format("2006-01")
@@ -78,6 +80,8 @@ func TestTheCurrentMonthHasAPageForEveryMeasuredService(t *testing.T) {
 // A service whose figures are only checks that its API server answers has
 // its month in progress too, and it is not called uptime (I17).
 func TestTheCurrentMonthOfEndpointChecksIsNotUptime(t *testing.T) {
+	t.Parallel()
+
 	w, _ := keyedSite(t, 0, map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test"}, 12)
 
 	up := squeeze(untied(page(t, w, "/uptime/anthropic/2026-10")))

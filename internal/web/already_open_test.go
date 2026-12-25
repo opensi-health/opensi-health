@@ -57,6 +57,8 @@ func pageText(t *testing.T, body string, code int) string {
 
 // I45: a service is dated from our first reading of it, never another's.
 func TestI45AServiceIsDatedFromItsOwnFirstReading(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 22, 9, 40, 0, 0, time.UTC)
 	since := now.Add(-18 * time.Minute)
 
@@ -121,6 +123,8 @@ func TestI45AServiceIsDatedFromItsOwnFirstReading(t *testing.T) {
 }
 
 func TestI45TheStatusPageSaysSinceWhen(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	v := w.Engine.Snapshot().Public().Service("aws")
 
@@ -145,6 +149,8 @@ func TestI45TheStatusPageSaysSinceWhen(t *testing.T) {
 // I46: an incident that was already open is never dated, or timed, from our
 // first reading.
 func TestI46AListDatesAnAlreadyOpenIncidentFromTheProvider(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 
 	given := alreadyOpen(1, 7, now, vendorBegan)
@@ -201,6 +207,8 @@ func TestI46AListDatesAnAlreadyOpenIncidentFromTheProvider(t *testing.T) {
 }
 
 func TestI46TheIncidentPageGivesNoDurationFromOurReading(t *testing.T) {
+	t.Parallel()
+
 	for name, vendor := range map[string]time.Time{"given": vendorBegan, "none": {}} {
 		w, now := siteWith(t, func(now time.Time, id func(string) uint32) []incident.Incident {
 			return []incident.Incident{alreadyOpen(1001, id("aws"), now, vendor)}
@@ -251,6 +259,8 @@ func TestI46TheIncidentPageGivesNoDurationFromOurReading(t *testing.T) {
 
 // I47: a long-running regional event is listed, and never counted as down.
 func TestI47ALongRunningEventIsListedAndNotCounted(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteWith(t, func(now time.Time, id func(string) uint32) []incident.Incident {
 		return []incident.Incident{longEvent(1002, id("aws"), now)}
 	})
@@ -336,6 +346,8 @@ func TestI47ALongRunningEventIsListedAndNotCounted(t *testing.T) {
 
 // The count of what is open says that long-running events are not in it.
 func TestI47TheOpenCountSaysItLeavesOutLongEvents(t *testing.T) {
+	t.Parallel()
+
 	for _, long := range []bool{true, false} {
 		w, _ := siteWith(t, func(now time.Time, id func(string) uint32) []incident.Incident {
 			list := []incident.Incident{alreadyOpen(1004, id("aws"), now, vendorBegan)}
@@ -361,6 +373,8 @@ func TestI47TheOpenCountSaysItLeavesOutLongEvents(t *testing.T) {
 // A resolved long-running event joins the past incidents, as another
 // product's does.
 func TestI47AResolvedLongEventIsAPastIncident(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteWith(t, func(now time.Time, id func(string) uint32) []incident.Incident {
 		i := longEvent(1003, id("aws"), now)
 		i.ResolvedAt = now.Add(-time.Minute)

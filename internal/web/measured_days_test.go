@@ -14,6 +14,8 @@ import (
 // ours: it is not a day at 0%. A provider we began to measure today, after
 // two days of incidents read from its page, was shown at 33.33%.
 func TestUptimeCountsOnlyTheDaysWeMeasured(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
 	day := func(d int) time.Time { return time.Date(2026, 10, d, 0, 0, 0, 0, time.UTC) }
 

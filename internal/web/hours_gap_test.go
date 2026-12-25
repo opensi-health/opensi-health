@@ -12,6 +12,8 @@ import (
 // After a time in which we read nothing, the page of a service must not say
 // that it had no problem then: nobody looked.
 func TestAGapInOurReadingsIsNotAnHourWithoutAProblem(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 24, 12, 20, 0, 0, time.UTC)
 	at := func(h, m int) time.Time { return time.Date(2026, 12, 24, h, m, 0, 0, time.UTC) }
 

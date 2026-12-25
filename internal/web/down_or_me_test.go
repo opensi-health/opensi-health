@@ -11,6 +11,8 @@ import (
 )
 
 func TestI121ThePageKeepsThePastedMessageToItself(t *testing.T) {
+	t.Parallel()
+
 	b, err := os.ReadFile("../../web/static/down-or-me.js")
 	if err != nil {
 		t.Fatal(err)

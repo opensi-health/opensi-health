@@ -75,6 +75,8 @@ func mustLack(t *testing.T, name, body string, gone ...string) {
 // with the waitlist and no link that ends nowhere. The only thing that
 // differs between the two renders is the capability set.
 func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 
 	var incidentID string
@@ -236,6 +238,8 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 
 // The privacy page says what the waitlist keeps, in both states.
 func TestPrivacyPageDescribesTheWaitlist(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for name, caps := range map[string]Capabilities{"nothing": capsNone, "everything": capsPaid} {
@@ -248,6 +252,8 @@ func TestPrivacyPageDescribesTheWaitlist(t *testing.T) {
 // /admin shows the capability set, the waitlist per feature, and the links to
 // the waitlist, the audit log and the weekly email.
 func TestAdminShowsCapabilitiesAndWaitlist(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.Viewer = func(*gofr.Context) Viewer {
 		return Viewer{SignedIn: true, Admin: true, Email: "root@example.com", CSRF: "t"}

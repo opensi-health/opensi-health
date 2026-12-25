@@ -13,6 +13,8 @@ import (
 
 // A service read from another owner's page has no status page of its own.
 func TestAnOwnersPageIsNeverCalledTheServicesOwn(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
 	v := svc("codex", "OpenAI Codex", "", catalog.CatCoding, status.Operational)
 	v.Def.Official = &catalog.OfficialSpec{Owner: "OpenAI"}
@@ -39,6 +41,8 @@ func TestAnOwnersPageIsNeverCalledTheServicesOwn(t *testing.T) {
 // While a page lists an incident whose part is green, "no problem" and "no
 // incidents" are never said of it alone.
 func TestAGreenPartWithAListedIncidentIsSaidSo(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
 	v := svc("acme", "Acme", "", catalog.CatLLM, status.Operational)
 	v.OfficialAt = now
@@ -90,6 +94,8 @@ func TestAGreenPartWithAListedIncidentIsSaidSo(t *testing.T) {
 // A long-running regional event is a problem a provider reports, so the home
 // page says only that none reports a wide one.
 func TestARegionalEventLeavesNoWideProblem(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
 	v := svc("acme", "Acme", "", catalog.CatInfra, status.Operational)
@@ -116,6 +122,8 @@ func TestARegionalEventLeavesNoWideProblem(t *testing.T) {
 }
 
 func TestOnlyWhatWeTrackIsPromised(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for name, tc := range map[string]struct{ body, want string }{
@@ -132,6 +140,8 @@ func TestOnlyWhatWeTrackIsPromised(t *testing.T) {
 // An incident read from a status page takes the provider's times where the
 // page gives them, and says which are our own.
 func TestHowAnIncidentIsDatedIsSaid(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	body := untied(do(t, w.static_("methodology"), in{}).body)
 
@@ -167,6 +177,8 @@ func TestHowAnIncidentIsDatedIsSaid(t *testing.T) {
 // A page that monitors none of its parts was read: it is not called unread,
 // and nothing says that the service works.
 func TestAPageThatMonitorsNothingIsSaidSo(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
 	v := svc("smithery", "Smithery", "", catalog.CatAgents, status.NoData)
 	v.Def.Official = &catalog.OfficialSpec{}

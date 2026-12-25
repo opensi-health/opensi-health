@@ -8,6 +8,8 @@ import (
 // The button to the official page says only that. Where the link has to say
 // whose page it is or what it leaves out, it is a line of text instead.
 func TestTheOfficialPageButtonHoldsNoSentence(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	button := regexp.MustCompile(`class="btn[^"]*">Official status page \(`)
 

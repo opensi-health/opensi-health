@@ -9,6 +9,8 @@ import (
 // each only when it is set, and the terms and the privacy page each say when
 // they last changed.
 func TestPrivacyNamesHostAndMailAndLegalPagesAreDated(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	// With no account and no plan there is nobody to name.
@@ -60,6 +62,8 @@ func TestPrivacyNamesHostAndMailAndLegalPagesAreDated(t *testing.T) {
 // The privacy page has a date of its own: a change to it does not say that
 // the terms changed.
 func TestThePrivacyPageAndTheTermsAreDatedApart(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for name, want := range map[string]string{"privacy": "26 December 2026", "terms": "26 December 2026"} {
@@ -71,6 +75,8 @@ func TestThePrivacyPageAndTheTermsAreDatedApart(t *testing.T) {
 
 // The sentence about the weekly email names what the email carries.
 func TestThePageOfTheWeeklyEmailSaysWhatItCarries(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	want := "The incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them. We send one email a week."
 	if body := squeeze(with(t, w, capsMail, w.weekly, nil)); !strings.Contains(body, want) {

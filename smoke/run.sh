@@ -12,6 +12,12 @@
 # turns it on: a team can have its own website watched, and the home page has
 # the box for its address. SMOKE_SITES tells the tests which of the two it is.
 #
+#   bash smoke/run.sh --part I/N      part I of N of the default run (see smoke/parts.sh)
+#   bash smoke/run.sh --parallel N    all N parts of the default run at the same time
+#
+# Each part has a server and database of its own, so the parts share nothing.
+# Its pictures go to smoke/out/part-I. Every test is in exactly one part.
+#
 # Isolation, in one place:
 #   - its own database, opensi_smoke_<pid>, created here and dropped by the trap
 #   - free HTTP and metrics ports picked at run time
@@ -46,6 +52,33 @@ SITES=0
 if [ "$MODE" = "--sites" ]; then SITES=1; MODE=test; fi
 PASSKEYS=0
 if [ "$MODE" = "--passkeys" ]; then PASSKEYS=1; MODE=test; fi
+PART="" PARTS=""
+if [ "$MODE" = "--part" ]; then
+	[[ "${2:-}" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || { echo "usage: run.sh --part I/N" >&2; exit 2; }
+	PART="${BASH_REMATCH[1]}" PARTS="${BASH_REMATCH[2]}" MODE=test
+	[ "$PART" -le "$PARTS" ] || { echo "run.sh: no part $PART of $PARTS" >&2; exit 2; }
+fi
+
+# --parallel: one run of this script per part. It passes only if every part does.
+if [ "$MODE" = "--parallel" ]; then
+	[[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || { echo "usage: run.sh --parallel N" >&2; exit 2; }
+	logs="$(mktemp -d "${TMPDIR:-/tmp}/opensi-smoke-parts.XXXXXX")"
+	pids=()
+	trap 'kill -TERM "${pids[@]}" 2>/dev/null; wait; exit 130' INT TERM
+	for i in $(seq 1 "$2"); do
+		bash "${BASH_SOURCE[0]}" --part "$i/$2" >"$logs/part-$i.log" 2>&1 &
+		pids+=("$!")
+	done
+	echo "[smoke] $2 parts running; their logs are in $logs"
+	status=0
+	for i in $(seq 1 "$2"); do
+		wait "${pids[$((i - 1))]}" || status=1
+		echo "[smoke] ---- part $i of $2 ----"
+		cat "$logs/part-$i.log"
+	done
+	echo "[smoke] all $2 parts finished (exit $status)"
+	exit "$status"
+fi
 
 say()  { printf '[smoke] %s\n' "$*"; }
 die()  { printf '[smoke] FAIL: %s\n' "$*" >&2; STATUS=1; exit 1; }
@@ -92,6 +125,7 @@ STATUS=1
 OUT="$SMOKE_DIR/out"
 [ "$COMING_SOON" = 1 ] && OUT="$SMOKE_DIR/out/coming-soon"
 [ "$SITES" = 1 ] && OUT="$SMOKE_DIR/out/sites"
+[ -n "$PART" ] && OUT="$SMOKE_DIR/out/part-$PART"
 mkdir -p "$OUT"
 find "$OUT" -mindepth 1 -maxdepth 1 \( -name '*.png' -o -name 'index.json' \) -delete
 
@@ -405,6 +439,15 @@ if [ "$PASSKEYS" = 1 ]; then
 	say "the site is at localhost for this run: only the test of the passkey pages"
 fi
 
+if [ -n "$PART" ]; then
+	names="$(cd "$SMOKE_DIR" && go test -list '^Test' .)" || die "cannot list the tests"
+	mine="$(printf '%s\n' "$names" | bash "$SMOKE_DIR/parts.sh" "$PART" "$PARTS")" || die "cannot split the tests"
+	[ -n "$mine" ] || die "part $PART of $PARTS holds no test"
+	planned="$(printf '%s\n' "$mine" | wc -l | tr -d ' ')"
+	ONLY=(-run "^($(printf '%s\n' "$mine" | paste -sd '|' -))\$")
+	say "part $PART of $PARTS: $planned of $(printf '%s\n' "$names" | grep -c '^Test') tests"
+fi
+
 say "running the browser tests"
 started=$(date +%s)
 (cd "$SMOKE_DIR" && go test -count=1 -v -timeout 25m ${ONLY[@]+"${ONLY[@]}"} ./... 2>&1) | tee "$WORK/test.out" | grep -vE '^(=== (RUN|PAUSE|CONT|NAME)|[[:space:]]+--- PASS)'
@@ -446,6 +489,11 @@ else
 	say "isolation held to the end: mail only to the log, no real provider call, loopback sockets only"
 fi
 STATUS=$TESTS
+
+# A part that ran fewer tests than it was given has lost some.
+if [ -n "$PART" ] && [ $((passed + failed + skipped)) != "$planned" ]; then
+	say "part $PART of $PARTS was given $planned tests and reported $((passed + failed + skipped))"; STATUS=1
+fi
 
 bugs=$(grep -c 'PRODUCT BUG:' "$WORK/test.out")
 say "tests: $passed passed, $failed failed, $skipped skipped in ${took}s (go test exit $STATUS); $bugs PRODUCT BUG assertions"

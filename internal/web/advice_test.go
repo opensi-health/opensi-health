@@ -38,6 +38,8 @@ const (
 // A cloud, data or developer platform runs no model a visitor picks: its
 // advice, its answer and its error codes never speak of models.
 func TestI48APlatformIsAdvisedAsAPlatform(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	c := w.Config.Get().Catalog
 
@@ -110,6 +112,8 @@ func TestI48APlatformIsAdvisedAsAPlatform(t *testing.T) {
 // A long-running regional event alone leaves the service working, except in its
 // regions, and the answer says both that and the event.
 func TestI48ALongRunningEventIsSaidInTheAnswer(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	def := w.Config.Get().Catalog.Service("aws")
 
@@ -150,6 +154,8 @@ func TestI48ALongRunningEventIsSaidInTheAnswer(t *testing.T) {
 // The pages carry those words: the answer page, its official card, and the
 // errors page with its questions read from the same rows as its table.
 func TestI48ThePlatformPagesSayIt(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -185,6 +191,8 @@ func TestI48ThePlatformPagesSayIt(t *testing.T) {
 
 // A headline's own "in" is not a place.
 func TestI48OnlyTheTitlesPlaceIsARegion(t *testing.T) {
+	t.Parallel()
+
 	aws := &catalog.Service{Official: &catalog.OfficialSpec{Format: "awshealth"}}
 	gcp := &catalog.Service{Official: &catalog.OfficialSpec{Format: "gcloud"}}
 

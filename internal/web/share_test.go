@@ -16,6 +16,8 @@ import (
 // and without a live total) and for every service's, and every one of them
 // ends inside the card: a longer headline is drawn smaller, never cut off.
 func TestShareImageNamesTheSubjectInFullAndFitsItsCard(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	names := thirdParty(w)
 	s := w.Engine.Snapshot().Public()

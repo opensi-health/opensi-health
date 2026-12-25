@@ -27,6 +27,8 @@ var otherLogos = []string{"discord", "goose", "kiro", "opencode", "slack", "vsco
 const logoSide, logoMost = 128, 6 << 10
 
 func TestEveryServiceHasACleanLogoOrIsMeantToShowLetters(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	known := slices.Clone(otherLogos)
 
@@ -127,6 +129,8 @@ func logosOff(t *testing.T, names string) (*Web, *[]string) {
 }
 
 func TestALogoCanBeSwitchedOff(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	img := regexp.MustCompile(`<img class="mark logo[^>]*src="/static/logos/openai\.webp\?v=[0-9a-f]+"[^>]*>`)
 
@@ -171,6 +175,8 @@ func TestALogoCanBeSwitchedOff(t *testing.T) {
 
 // The guide's buttons show the app's own logo, the same file as the service's.
 func TestTheInstallButtonsShowTheAppsLogos(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for _, in := range installs("https://opensi.health/mcp", false) {
@@ -187,6 +193,8 @@ func TestTheInstallButtonsShowTheAppsLogos(t *testing.T) {
 // The first screen must stay quick: what the home page may load in logos,
 // all of them scrolled into view, is about 60 KB.
 func TestTheHomePageStaysLight(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	seen, sum := map[string]bool{}, 0
 
@@ -230,6 +238,8 @@ func lightOf(t *testing.T, w *Web, slug string) cityLight {
 // The best-known services have a sign on their tower. All of them are one
 // picture, and their names are in words for whoever can't see it.
 func TestTheCityHasSigns(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	home := do(t, w.home, in{}).body
 
@@ -258,6 +268,8 @@ func TestTheCityHasSigns(t *testing.T) {
 // With one logo of the signs switched off its tower is a plain one, and the
 // picture that holds it is neither named nor served.
 func TestASignCanBeSwitchedOff(t *testing.T) {
+	t.Parallel()
+
 	off, _ := logosOff(t, "claude")
 	home := do(t, off.home, in{}).body
 

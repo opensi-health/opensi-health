@@ -237,6 +237,8 @@ func route(w *Web, path string) (gofr.Handler, map[string]string) {
 }
 
 func TestTheSitemapIsWellFormedAndEveryURLInItRenders(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	res := do(t, w.sitemap, in{})
@@ -321,6 +323,8 @@ func TestTheSitemapIsWellFormedAndEveryURLInItRenders(t *testing.T) {
 }
 
 func TestTheFeedIsWellFormed(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	res := do(t, w.rss, in{})
@@ -387,6 +391,8 @@ func TestTheFeedIsWellFormed(t *testing.T) {
 }
 
 func TestRobots(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	res := do(t, w.robots, in{})
@@ -410,6 +416,8 @@ func TestRobots(t *testing.T) {
 }
 
 func TestShareImagesBadgesAndEmbeds(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 
 	// The share image is a real PNG of the size the og tags promise.
@@ -473,6 +481,8 @@ func TestShareImagesBadgesAndEmbeds(t *testing.T) {
 }
 
 func TestBadgeSaysNoDataWhenOurMonitoringIsLate(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 
 	holder := w.Config
@@ -510,6 +520,8 @@ func officialFor(m *catalog.Monitor) *probe.OfficialState {
 }
 
 func TestReportPages(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	// /reports goes to the newest month there is.
@@ -543,6 +555,8 @@ func TestReportPages(t *testing.T) {
 }
 
 func TestReportsWithNoDataAtAll(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 
 	empty := engine.New(engine.Options{Config: w.Config, Region: "bom", Heartbeat: func() time.Time { return now }})
@@ -608,6 +622,8 @@ func TestReportsWithNoDataAtAll(t *testing.T) {
 }
 
 func TestThePageCacheExpiresAndNeverKeepsAnError(t *testing.T) {
+	t.Parallel()
+
 	w, start := site(t)
 	clock := start
 	w.Now = func() time.Time { return clock }
@@ -651,6 +667,8 @@ func TestThePageCacheExpiresAndNeverKeepsAnError(t *testing.T) {
 // The cache is keyed by URL, and a query value is part of the URL: junk values
 // must not grow it without bound.
 func TestThePageCacheIsBounded(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for i := range 4200 {
@@ -670,6 +688,8 @@ func TestThePageCacheIsBounded(t *testing.T) {
 }
 
 func TestFlagsInTheURLAreShownAndCachedApart(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	plain := do(t, w.isDown, in{path: map[string]string{"slug": "cursor"}})
@@ -702,6 +722,8 @@ func TestFlagsInTheURLAreShownAndCachedApart(t *testing.T) {
 }
 
 func TestTheSearchBoxGoesStraightToAService(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for q, want := range map[string]string{
@@ -727,6 +749,8 @@ func TestTheSearchBoxGoesStraightToAService(t *testing.T) {
 }
 
 func TestCompareWithSlugsThatContainDashes(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	var dashed []string
@@ -793,6 +817,8 @@ func TestCompareWithSlugsThatContainDashes(t *testing.T) {
 }
 
 func TestReportProblemFromThePageAndFromHTMX(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	id := w.Engine.Snapshot().Service("cursor").Def.ID
 	before := w.Engine.Crowd().View(id, now).LastHour
@@ -881,6 +907,8 @@ func TestReportProblemFromThePageAndFromHTMX(t *testing.T) {
 }
 
 func TestReportProblemWhenCrowdReportsAreSwitchedOff(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	id := w.Engine.Snapshot().Service("cursor").Def.ID
 	before := w.Engine.Crowd().View(id, now).LastHour
@@ -904,6 +932,8 @@ func TestReportProblemWhenCrowdReportsAreSwitchedOff(t *testing.T) {
 }
 
 func TestSuggest(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 
 	db, mock, err := sqlmock.New()
@@ -990,6 +1020,8 @@ func TestSuggest(t *testing.T) {
 }
 
 func TestSuggestIsLimitedPerVisitor(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.Issues = nil // an instance without a database still answers
 
@@ -1020,6 +1052,8 @@ func TestSuggestIsLimitedPerVisitor(t *testing.T) {
 }
 
 func TestAdminIsForAdminsOnly(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	// No session lookup configured at all.
@@ -1090,6 +1124,8 @@ func TestAdminIsForAdminsOnly(t *testing.T) {
 }
 
 func TestAdminReloadNeedsTheSessionTokenAndKeepsTheConfigWhenItFails(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	dir := t.TempDir()
@@ -1155,6 +1191,8 @@ func TestAdminReloadNeedsTheSessionTokenAndKeepsTheConfigWhenItFails(t *testing.
 }
 
 func TestSignedInAndPrivatePagesAreNeverShared(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.SessionCookie = "opensi_session"
 	w.Viewer = func(ctx *gofr.Context) Viewer {
@@ -1211,6 +1249,8 @@ func TestSignedInAndPrivatePagesAreNeverShared(t *testing.T) {
 }
 
 func TestStaticAssets(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	hash := func(name string) string {
@@ -1346,6 +1386,8 @@ func batch(t *testing.T, rs ...probe.Result) []byte {
 }
 
 func TestIngestRefusals(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	w.IngestSecret = "s3cret"
 
@@ -1403,6 +1445,8 @@ func TestIngestRefusals(t *testing.T) {
 }
 
 func TestIngestCountsWhatItTookAndWhatItDropped(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	w.IngestSecret = "s3cret"
 	w.Writer = &store.Writer{}
@@ -1436,6 +1480,8 @@ func TestIngestCountsWhatItTookAndWhatItDropped(t *testing.T) {
 // what was already taken, anyone who saw one (a proxy log, a retrying load
 // balancer) could play it again and every sample in it would count twice.
 func TestIngestRefusesAReplayedRequest(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	w.IngestSecret = "s3cret"
 	w.Writer = &store.Writer{}
@@ -1480,6 +1526,8 @@ func TestIngestRefusesAReplayedRequest(t *testing.T) {
 // The memory of taken requests only has to reach as far back as a signature
 // stays valid, and it must not grow with the number of requests ever seen.
 func TestIngestReplayMemoryIsBounded(t *testing.T) {
+	t.Parallel()
+
 	w, start := site(t)
 	w.IngestSecret = "s3cret"
 
@@ -1522,6 +1570,8 @@ func TestIngestReplayMemoryIsBounded(t *testing.T) {
 // monitor's window (the engine keeps the half hour before the newest result),
 // and one stamped long ago is history nobody measured now.
 func TestIngestDropsResultsStampedOutsideASaneRange(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	w.IngestSecret = "s3cret"
 	w.Writer = &store.Writer{}
@@ -1571,6 +1621,8 @@ func TestIngestDropsResultsStampedOutsideASaneRange(t *testing.T) {
 }
 
 func TestInlineScriptHelpers(t *testing.T) {
+	t.Parallel()
+
 	got := inlineScripts([]byte(`<head><script type="application/ld+json">{"a":1}</script><script src="/static/x.js" defer></script>` +
 		`<script>one()</script></head><body><SCRIPT type="module">two()</SCRIPT><script type="text/javascript">three()</script></body>`))
 
@@ -1586,6 +1638,8 @@ func TestInlineScriptHelpers(t *testing.T) {
 // A comparison sets our figures for one service beside our figures for
 // another. With no figures of ours on one side there is nothing to compare.
 func TestCompareNeedsMeasuredFiguresOnBothSides(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -1644,6 +1698,8 @@ func TestCompareNeedsMeasuredFiguresOnBothSides(t *testing.T) {
 // A menu item that opens an empty page is a dead end: Reports is in the
 // menu, and linked from other pages, only while a report exists.
 func TestMenuHidesAPageWithNothingToShow(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	with := do(t, w.tools, in{})
@@ -1673,6 +1729,8 @@ func TestMenuHidesAPageWithNothingToShow(t *testing.T) {
 // The questions most people arrive with are one click away, in the footer of
 // every page but the home page, which is short and has its own search.
 func TestTheFooterOffersQuickChecks(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	body := do(t, w.tools, in{}).body
 
@@ -1711,6 +1769,8 @@ func TestTheFooterOffersQuickChecks(t *testing.T) {
 
 // The share image of a site with no data yet names no measurement.
 func TestTheEmptyShareImageClaimsNoMeasurement(t *testing.T) {
+	t.Parallel()
+
 	w, _ := callingSite(t)
 
 	title, line, _, _, err := w.shareText(&engine.Snapshot{}, "site")

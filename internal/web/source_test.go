@@ -9,6 +9,8 @@ import (
 // quiet: no number of stars and never the words "open source", which the
 // licence is not.
 func TestTheWayToTheSource(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	home := do(t, w.home, in{}).body
 

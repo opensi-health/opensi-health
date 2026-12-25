@@ -24,6 +24,8 @@ const asPostedLine = "Duration runs from when the provider posted the incident t
 // or is labelled "(as posted)". One we measured, or one still open, has no
 // label.
 func TestI36AnIncidentRowSaysWhereItsDurationComesFrom(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 	posted := time.Date(2026, 12, 7, 0, 26, 0, 0, time.UTC)
 
@@ -64,6 +66,8 @@ func TestI36AnIncidentRowSaysWhereItsDurationComesFrom(t *testing.T) {
 // right after the duration in the row, and on the page a line under the
 // Duration tile.
 func TestI36EveryIncidentListAndPageSayWhereTheDurationComesFrom(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 	cursor := w.Config.Get().Catalog.Service("cursor")
 

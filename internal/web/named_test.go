@@ -41,6 +41,8 @@ func namedOf(t *testing.T, s *engine.Snapshot) []*catalog.Named {
 // The app's name stays findable. "Is ChatGPT down" is its own page, under
 // the app's name, and it shows the provider's one status and says so.
 func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -166,6 +168,8 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 // The sentence says whose status the page of a named alias shows, and where
 // it comes from. A product the provider's name holds is not called its app.
 func TestNamedAliasPageSaysWhoseStatusItShows(t *testing.T) {
+	t.Parallel()
+
 	official := known(svc("openai", "OpenAI", "OpenAI API and ChatGPT", catalog.CatLLM, status.Operational), "chatgpt", "ChatGPT")
 	same := known(svc("perplexity-api", "Perplexity", "Sonar API", catalog.CatLLM, status.Operational), "perplexity", "Perplexity")
 
@@ -199,6 +203,8 @@ func TestNamedAliasPageSaysWhoseStatusItShows(t *testing.T) {
 // A named alias page is indexed; the provider's status page under the
 // alias's address is not a second page.
 func TestTheSitemapListsNamedAliasPages(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -232,6 +238,8 @@ func TestTheSitemapListsNamedAliasPages(t *testing.T) {
 // search for. A provider gets one chip, under the app's name, which opens
 // the page of that name.
 func TestTheTitleAndPopularChecksUseTheNamesPeopleSearch(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -295,6 +303,8 @@ func TestTheTitleAndPopularChecksUseTheNamesPeopleSearch(t *testing.T) {
 
 // A search for the app finds the provider, by slug, by name and by a slip.
 func TestSearchFindsAProviderByItsAppsName(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -312,6 +322,8 @@ func TestSearchFindsAProviderByItsAppsName(t *testing.T) {
 // Our calls reach the API. A product line that also names the app must not
 // make the "is it down" page say that we call the app.
 func TestCallsAreSaidOfTheAPINotOfTheApp(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 

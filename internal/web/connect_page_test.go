@@ -31,6 +31,8 @@ func connectData(step string) map[string]any {
 // so does the page that Slack and Discord send people back to: none of them
 // loads a script that would send it on. The first step does, like any page.
 func TestI143TheSetupPagesWithASecretLoadNoAnalytics(t *testing.T) {
+	t.Parallel()
+
 	off, _ := site(t)
 	w := withPostHog(t, off, phIngestUS, phAssetsUS)
 	w.AhrefsKey, w.GoogleTagID = "abcdefgh12345678", "G-ABCDE12345"
@@ -66,6 +68,8 @@ func TestI143TheSetupPagesWithASecretLoadNoAnalytics(t *testing.T) {
 // The privacy page says what is kept of somebody with no account, where that
 // is possible, and names the cookie only where it can be set.
 func TestI143ThePrivacyPageSaysWhatIsKeptWithoutAnAccount(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	page := func(caps Capabilities) string { return squeeze(with(t, w, caps, w.static_("privacy"), nil)) }

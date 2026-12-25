@@ -34,6 +34,8 @@ func known(v *engine.Service, slug, name string) *engine.Service {
 // names the products people know the provider by, and its tooltip is one
 // line for the one check: it never lists two statuses.
 func TestATileIsOneServiceWithOneStatus(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC)
 
 	anthropic := known(svc("anthropic", "Anthropic", "Claude API and claude.ai", catalog.CatLLM, status.Partial), "claude", "Claude")
@@ -91,6 +93,8 @@ func TestATileIsOneServiceWithOneStatus(t *testing.T) {
 // nothing else. A provider's tile in the directory names its app, and no tile
 // is the app's own.
 func TestBoardAndDirectoryShowOneTilePerProvider(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -267,6 +271,8 @@ func tileWith(body, slug string) (tag, inner string, ok bool) {
 // once under the pointer what it is, where the status comes from and when it
 // was checked. The tooltip is ours: a title attribute makes a browser wait.
 func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -409,6 +415,8 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 // when it is several, and the line of now links them. A provider is named with the
 // product people know it by, and counts once.
 func TestHeroNamesWhatIsDown(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC)
 
 	fleet := func(bad map[string]status.Status) *engine.Snapshot {
@@ -481,6 +489,8 @@ func TestHeroNamesWhatIsDown(t *testing.T) {
 // or to its page while there is none yet. A second link to the same place
 // would only take room.
 func TestTheLineWithOneProviderDownIsItsLink(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	now := time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC)
 
@@ -511,6 +521,8 @@ func TestTheLineWithOneProviderDownIsItsLink(t *testing.T) {
 // The answer to the alerts form takes the place of the form, on the same
 // line and at the same height: nothing below it moves when it arrives.
 func TestTheAlertsAnswerStaysOnItsLine(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	list := with(t, w, capsNone, w.incidents, nil)
@@ -534,6 +546,8 @@ func TestTheAlertsAnswerStaysOnItsLine(t *testing.T) {
 // through its official status page has no uptime figure of ours, and its
 // incidents still belong in the report.
 func TestReportIncludesAServiceWeDoNotMeasure(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 6, 16, 0, 0, 0, time.UTC)
 	day := time.Date(2026, 10, 6, 0, 0, 0, 0, time.UTC)
 
@@ -599,6 +613,8 @@ func TestReportIncludesAServiceWeDoNotMeasure(t *testing.T) {
 // The README shows the live badge of every service in the catalog, linked
 // to its status page. A service added to the catalog gets a line there.
 func TestReadmeHasABadgeForEveryService(t *testing.T) {
+	t.Parallel()
+
 	raw, err := os.ReadFile("../../README.md")
 	if err != nil {
 		t.Fatal(err)
@@ -627,6 +643,8 @@ func TestReadmeHasABadgeForEveryService(t *testing.T) {
 // people know it by, and each of its incidents is counted once. Every row
 // says where its figures come from.
 func TestReportPutsTroubleFirstAndListsAProviderOnce(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 6, 16, 0, 0, 0, time.UTC)
 	day := time.Date(2026, 10, 6, 0, 0, 0, 0, time.UTC)
 
@@ -718,6 +736,8 @@ func TestReportPutsTroubleFirstAndListsAProviderOnce(t *testing.T) {
 // explanation is. There are two sources, the
 // official status page and our measurement: a website check is not one.
 func TestReportSourceIsATagThatExplainsItself(t *testing.T) {
+	t.Parallel()
+
 	for source, want := range map[string][3]string{
 		"Official status page": {"O", "Official status page", "Status page"},
 		"Our calls":            {"M", "Measured by us with real calls", "Our calls"},

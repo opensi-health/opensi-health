@@ -12,6 +12,8 @@ import (
 // send: /drift says so and asks not to be indexed, and no page offers drift
 // alerts. Both come back with the first score.
 func TestDriftIsHiddenUntilAModelHasAScore(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 
 	plans := w.Plans

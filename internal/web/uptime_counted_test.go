@@ -9,6 +9,8 @@ import (
 // The page that says how companies count uptime is one page, offered to a
 // search engine, dated, and reached from the two pages that show figures.
 func TestThePageOnHowUptimeIsCounted(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	path := "/" + uptimeCounted
 	body := fetch(t, w, path).body

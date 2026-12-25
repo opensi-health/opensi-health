@@ -18,6 +18,8 @@ import (
 // incident here states no window of impact, so its duration is as posted
 // (I36).
 func TestI22AnIncidentRowSaysWhatWhenHowLongAndHowBad(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 	start := time.Date(2026, 12, 7, 7, 30, 0, 0, time.UTC)
 
@@ -75,6 +77,8 @@ func TestI22AnIncidentRowSaysWhatWhenHowLongAndHowBad(t *testing.T) {
 // Every list of incidents renders its rows that way: the incident list
 // and a service's own list. A row of the home page is TestARowOfProblemsNow.
 func TestI22EveryIncidentListShowsTitleStartAndDuration(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	row := regexp.MustCompile(`\d{1,2} [A-Z][a-z]{2}( \d{4})? \d{2}:\d{2} UTC · [^<]+ · (Degraded|Partial outage|Major outage)`)
@@ -98,6 +102,8 @@ func TestI22EveryIncidentListShowsTitleStartAndDuration(t *testing.T) {
 // page before the page was split by product says so, and every incident list
 // and the incident's own page say the same thing of where it came from.
 func TestI26AnIncidentFromTheSharedPageSaysSo(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 	start := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 
@@ -119,6 +125,8 @@ func TestI26AnIncidentFromTheSharedPageSaysSo(t *testing.T) {
 }
 
 func TestI30AnIncidentListAndItsPageSayWhereItCameFrom(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 	cursor := w.Config.Get().Catalog.Service("cursor")
 
@@ -195,6 +203,8 @@ func rowOf(body string, id uint64) string {
 // says in English what we know and shows the provider's words beside it, as
 // posted and marked as Chinese.
 func TestAChineseTitleIsShownBesideAnEnglishLine(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 	start := time.Date(2026, 12, 7, 7, 30, 0, 0, time.UTC)
 	inc := &incident.Incident{ServiceName: "DeepSeek", Severity: status.Partial, StartedAt: start, ResolvedAt: start.Add(time.Hour),

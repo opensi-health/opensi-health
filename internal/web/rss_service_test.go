@@ -12,6 +12,8 @@ import (
 
 // One provider's feed lists that provider's incidents and nobody else's.
 func TestAProvidersFeedListsOnlyItsOwnIncidents(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	var want int
@@ -59,6 +61,8 @@ func TestAProvidersFeedListsOnlyItsOwnIncidents(t *testing.T) {
 
 // The status page links its provider's feed.
 func TestTheStatusPageLinksItsFeed(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	body := do(t, w.status, in{path: map[string]string{"slug": "anthropic"}}).body
@@ -70,6 +74,8 @@ func TestTheStatusPageLinksItsFeed(t *testing.T) {
 // An item is titled with the provider's own title and dated by our first
 // reading, newest first; its text keeps the provider's earlier start.
 func TestAFeedItemHasTheProvidersTitleAndOurFirstReading(t *testing.T) {
+	t.Parallel()
+
 	var began, read time.Time
 
 	w, _ := siteWith(t, func(now time.Time, id func(string) uint32) []incident.Incident {

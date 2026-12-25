@@ -12,6 +12,8 @@ import (
 // loads no analytics script and is not indexed. It has one button, which works
 // without scripts.
 func TestI113TheWeeklyEmailLinkPageLoadsNoAnalytics(t *testing.T) {
+	t.Parallel()
+
 	off, _ := site(t)
 	w := withPostHog(t, off, phIngestUS, phAssetsUS)
 	w.AhrefsKey, w.GoogleTagID = "abcdefgh12345678", "G-ABCDE12345"
@@ -50,6 +52,8 @@ func TestI113TheWeeklyEmailLinkPageLoadsNoAnalytics(t *testing.T) {
 
 // A link that does not work shows the contact address, when one is configured.
 func TestABadWeeklyEmailLinkShowsTheContactAddress(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	render := func() string {
@@ -72,6 +76,8 @@ func TestABadWeeklyEmailLinkShowsTheContactAddress(t *testing.T) {
 // A confirmation link that does not work leads to the form that sends a new
 // one.
 func TestABadConfirmLinkLeadsToTheForm(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	render := func(again string) string {
@@ -88,6 +94,8 @@ func TestABadConfirmLinkLeadsToTheForm(t *testing.T) {
 // The address of a website somebody has watched is nobody else's: a page that
 // shows it, or whose own address holds it sealed, loads no analytics script.
 func TestNoStatisticsOnTheWayToAWatchedWebsite(t *testing.T) {
+	t.Parallel()
+
 	off, _ := site(t)
 	w := withPostHog(t, off, phIngestUS, phAssetsUS)
 	w.AhrefsKey, w.GoogleTagID = "abcdefgh12345678", "G-ABCDE12345"

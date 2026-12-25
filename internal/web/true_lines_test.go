@@ -15,6 +15,8 @@ import (
 
 // A chart ends at now, as its axis says: a point stands where its time does.
 func TestTheSpeedChartEndsNow(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 24, 19, 0, 0, 0, time.UTC)
 	pts := []engine.Pt{{At: now.Add(-48 * time.Hour), P50: 500, P95: 500}, {At: now.Add(-12 * time.Hour), P50: 600, P95: 600}}
 
@@ -32,6 +34,8 @@ func TestTheSpeedChartEndsNow(t *testing.T) {
 // An incident open from the first hour of the strip to now was open all the
 // time, though the strip holds a little less than 24 hours.
 func TestAnIncidentOpenForTheWholeStripIsOpenAllTheTime(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 24, 19, 2, 30, 0, time.UTC)
 	from := func(d time.Duration) []*incident.Incident {
 		return []*incident.Incident{{ServiceID: 7, StartedAt: now.Add(-d), Severity: status.Degraded}}
@@ -55,6 +59,8 @@ func TestAnIncidentOpenForTheWholeStripIsOpenAllTheTime(t *testing.T) {
 
 // A duration of something that is over runs "from" the provider's start.
 func TestADurationIsSinceAStartOnlyWhileItRuns(t *testing.T) {
+	t.Parallel()
+
 	inc := &incident.Incident{StartedAt: time.Date(2026, 12, 24, 13, 53, 0, 0, time.UTC)}
 	if got := vendorStart(inc); !strings.HasPrefix(got, "since ") {
 		t.Errorf("an open one says %q", got)
@@ -68,6 +74,8 @@ func TestADurationIsSinceAStartOnlyWhileItRuns(t *testing.T) {
 
 // An incident's page gives the provider's start and our first reading once.
 func TestAnIncidentsPageGivesItsStartOnce(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteWith(t, func(now time.Time, id func(string) uint32) []incident.Incident {
 		return []incident.Incident{{
 			ID: 77, ServiceID: id("notion"), Service: "notion", ServiceName: "Notion", Severity: status.Major, Current: status.Operational,
@@ -90,6 +98,8 @@ func TestAnIncidentsPageGivesItsStartOnce(t *testing.T) {
 
 // An incident named by its status alone is not said twice in its row.
 func TestAProblemRowSaysAStatusOnce(t *testing.T) {
+	t.Parallel()
+
 	r := downRow{Tile: tile{Detail: "Partial outage"}, Line: &IncidentLine{Title: "Partial Outage"}}
 	if got := r.Title(); got != "" {
 		t.Errorf("the row adds %q", got)
@@ -102,6 +112,8 @@ func TestAProblemRowSaysAStatusOnce(t *testing.T) {
 
 // The line under a name does not repeat the category over it, nor the name.
 func TestTheLineUnderANameRepeatsNothing(t *testing.T) {
+	t.Parallel()
+
 	cloud := svc("cf", "Cloudflare", "Cloudflare", catalog.CatInfra, status.Operational)
 	if got := underTitle(cloud, "from the official status page"); !slices.Equal(got, []string{"From the official status page"}) {
 		t.Errorf("a cloud says %q", got)
@@ -115,6 +127,8 @@ func TestTheLineUnderANameRepeatsNothing(t *testing.T) {
 
 // "Is it down?" is asked only of a service that has a status to answer with.
 func TestIsItDownIsNotAskedOfAServiceWithNoStatus(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -138,6 +152,8 @@ func TestIsItDownIsNotAskedOfAServiceWithNoStatus(t *testing.T) {
 // A row's second source is in mid-sentence; the button to all models stands
 // only where there are others; the list of status pages is under Services.
 func TestSmallWordsOfTheServicePages(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	list := page(t, w, "/tools")
@@ -160,6 +176,8 @@ func TestSmallWordsOfTheServicePages(t *testing.T) {
 // incident is counted in the month in which people were first affected, and
 // all of its time is in a month.
 func TestAnImpactBeforeTheMonthIsNotLost(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 24, 19, 0, 0, 0, time.UTC)
 	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
@@ -189,6 +207,8 @@ func TestAnImpactBeforeTheMonthIsNotLost(t *testing.T) {
 // Of two older incidents the one we knew of first is named, also when its
 // provider gives no start.
 func TestTheFirstOlderIncidentIsNamed(t *testing.T) {
+	t.Parallel()
+
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	v := svc("acme", "Acme", "", catalog.CatLLM, status.Degraded)
 	v.Def.ID = 1
@@ -209,6 +229,8 @@ func TestTheFirstOlderIncidentIsNamed(t *testing.T) {
 // With an older incident still open, the page counts what is open and does
 // not call the last one open.
 func TestAnOutagePageCountsWhatIsOpen(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	def := w.Config.Get().Catalog.Service("notion")
 

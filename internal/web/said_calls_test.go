@@ -10,6 +10,8 @@ import (
 // scheduler runs: no page says "a day" where another says "every 24 h", or
 // "a few calls" where one call runs.
 func TestI32EveryPageSaysTheSameIntervalOfTheModelCall(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSiteFrom(t, fixture{shipped: true})
 	v := w.Engine.Snapshot().Public().Service("anthropic")
 	measured, _, _ := signalText(v, now)

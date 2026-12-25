@@ -14,6 +14,8 @@ import (
 // page: the call is not "right now", the page's word is said once, and our
 // checks agree on no more than what they reach.
 func TestADailyCallIsSaidAsTheLastOne(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{shipped: true})
 	v := *w.Engine.Snapshot().Public().Service("anthropic")
 	v.HasUptime = false
@@ -49,6 +51,8 @@ func TestADailyCallIsSaidAsTheLastOne(t *testing.T) {
 // Between the first green reading and the close, a problem read from the
 // page's headline alone is over everywhere, and the page listed no incident.
 func TestAGreenReadingEndsAHeadline(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	def := w.Config.Get().Catalog.Service("notion")
 	from := now.Add(-3 * time.Hour)

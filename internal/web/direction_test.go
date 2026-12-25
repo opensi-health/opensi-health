@@ -21,6 +21,8 @@ var sameFloor = map[[2]string]bool{
 // I109: no service stands below one it uses, and it stands level with one only
 // where named here.
 func TestNoLinkPointsUpTheFloors(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 	c := w.Engine.Snapshot().Catalog()
 	level := 0
@@ -58,6 +60,8 @@ var (
 // I110: every row's title names both ends, the user first, and says no more
 // than its link.
 func TestARowSaysWhoUsesWhom(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 	c := w.Engine.Snapshot().Catalog()
 	titles := map[[2]string]string{}
@@ -100,6 +104,8 @@ func TestARowSaysWhoUsesWhom(t *testing.T) {
 
 // I110: the status page's own list says it the same way.
 func TestAStatusPageSaysWhoUsesWhom(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 
 	page := do(t, w.status, in{path: map[string]string{"slug": "vercel-ai-gateway"}}).body
@@ -119,6 +125,8 @@ func TestAStatusPageSaysWhoUsesWhom(t *testing.T) {
 
 // Where the sources show only "can", the counts do not say "uses".
 func TestACountSaysNoMoreThanCan(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{})
 
 	mustHave(t, "cerebras", affected(t, w, "cerebras").body,

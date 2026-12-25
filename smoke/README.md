@@ -13,7 +13,15 @@ module.
 bash smoke/run.sh           # build, boot, test, tear down; exits with the test status
 bash smoke/run.sh --serve   # the same isolated server, kept up for writing tests
 bash smoke/run.sh --sites   # SITES_PRIVATE=on: the tests whose pages change with it
+bash smoke/run.sh --parallel 3  # the default run in 3 parts at once, faster
+bash smoke/run.sh --part 1/3    # one of those parts
 ```
+
+Each part has its own server and database; its pictures go to
+`smoke/out/part-I`. `parts.sh` divides the tests by the seconds in `times.txt`;
+a test that is not listed there still runs. Because a part starts with a fresh
+server, a test must not count on what an earlier test, or time, left behind:
+it waits for what it needs.
 
 `go test ./...` in this directory without `SMOKE_URL` skips every test.
 

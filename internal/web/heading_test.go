@@ -8,6 +8,8 @@ import (
 // A heading wraps between its parts: never in a date, a number with its unit
 // or the name of a service.
 func TestAHeadingNeverBreaksInsideANameOrADate(t *testing.T) {
+	t.Parallel()
+
 	const nb = "\u00a0"
 
 	for _, tc := range []struct {
@@ -38,6 +40,8 @@ func TestAHeadingNeverBreaksInsideANameOrADate(t *testing.T) {
 
 // A heading says one thing. What else there is to say stands under it.
 func TestLongHeadingsAreShort(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	for path, want := range map[string]string{

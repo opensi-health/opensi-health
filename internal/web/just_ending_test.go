@@ -13,6 +13,8 @@ import (
 // For the minutes between the last bad reading and the close, no page of the
 // service says that the incident goes on: its status is operational.
 func TestARecoveringIncidentIsNowhereOngoing(t *testing.T) {
+	t.Parallel()
+
 	w, now := site(t)
 	def := w.Config.Get().Catalog.Service("notion")
 	from, quiet := now.Add(-3*time.Hour), now.Add(-4*time.Minute)
@@ -40,6 +42,8 @@ func TestARecoveringIncidentIsNowhereOngoing(t *testing.T) {
 // The last incident is the one that goes on, wherever the list has it. The
 // starts are the ones the rows show.
 func TestTheLastOutageIsTheOneThatGoesOn(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 24, 12, 35, 0, 0, time.UTC)
 	watched := now.Add(-time.Hour)
 
@@ -69,6 +73,8 @@ func TestTheLastOutageIsTheOneThatGoesOn(t *testing.T) {
 
 // Minutes of an hour the graph shows no data for are in no total.
 func TestTheHourTotalLeavesOutHoursWithNoData(t *testing.T) {
+	t.Parallel()
+
 	at := time.Date(2026, 12, 24, 11, 0, 0, 0, time.UTC)
 	c := hourChart([]problemHour{
 		{At: at, Minutes: 60, Worst: status.Degraded, NoData: true},
@@ -82,6 +88,8 @@ func TestTheHourTotalLeavesOutHoursWithNoData(t *testing.T) {
 
 // On the day itself a list says the hour an open incident began.
 func TestAnOpenRowSaysTheHourOnTheDayItself(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 24, 12, 35, 0, 0, time.UTC)
 	inc := &incident.Incident{StartedAt: now.Add(-20 * time.Minute), Detail: incident.Detail{AlreadyOpen: true, VendorStarted: now.Add(-21 * time.Minute)}}
 
@@ -98,6 +106,8 @@ func TestAnOpenRowSaysTheHourOnTheDayItself(t *testing.T) {
 // first. While there are too few checks for a figure, the page's word is not
 // said a second time under the answer.
 func TestACheckedServiceNamesItsPageFirst(t *testing.T) {
+	t.Parallel()
+
 	w, now := keyedSite(t, 0, map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test"}, 0)
 	v := *w.Engine.Snapshot().Public().Service("anthropic")
 

@@ -36,7 +36,7 @@
 {{if $d.RouteTabs}}{{template "look-seg" dict "Label" "Gateway" "Tabs" $d.RouteTabs "Target" "#live" "Anchor" "#measured"}}{{end}}
 </div>
 <div class="tiles">
-{{range .Items}}{{template "look-card" dict "V" . "Report" $d.Report}}{{end}}
+{{range .Items}}{{template "look-card" dict "V" . "Report" (and $d.Report (not (index $d.NoReports .Def.Slug)))}}{{end}}
 </div>
 </div>
 {{end}}

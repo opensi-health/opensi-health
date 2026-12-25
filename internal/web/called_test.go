@@ -13,6 +13,8 @@ import (
 // A page must not claim the profile's schedule for calls that do not run: an
 // instance that calls one small model once a day says so.
 func TestThePagesStateTheIntervalsThatRun(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	b := w.Config.Get()
 
@@ -70,6 +72,8 @@ func TestThePagesStateTheIntervalsThatRun(t *testing.T) {
 }
 
 func TestASmallAmountIsNotShownAsZero(t *testing.T) {
+	t.Parallel()
+
 	for f, want := range map[float64]string{0: "$0.0000", 0.00004: "$0.000040", 0.42: "$0.4200", 12: "$12.0000"} {
 		if got := usd(f); got != want {
 			t.Errorf("usd(%v) = %q, want %q", f, got, want)

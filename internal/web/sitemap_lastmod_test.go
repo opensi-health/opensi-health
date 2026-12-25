@@ -51,6 +51,8 @@ func sitemapDates(t *testing.T, w *Web) (paths []string, mods map[string]string)
 // I38: every page in the sitemap carries a date, and each date is the last
 // time something of the page's own changed, or the time the code was made.
 func TestI38EveryPageInTheSitemapIsDatedByWhatChangedIt(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 	paths, mods := sitemapDates(t, w)
@@ -159,6 +161,8 @@ func TestI38EveryPageInTheSitemapIsDatedByWhatChangedIt(t *testing.T) {
 
 // An incident that is still open is dated by its newest timeline line.
 func TestI38AnOpenIncidentIsDatedByItsNewestLine(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{episode: 20 * time.Minute})
 	s := w.Engine.Snapshot().Public()
 	_, mods := sitemapDates(t, w)
@@ -192,6 +196,8 @@ func TestI38AnOpenIncidentIsDatedByItsNewestLine(t *testing.T) {
 // The build time is the commit time the toolchain stamps, else the time the
 // process started.
 func TestI38TheBuildTimeIsTheCommitTimeOrTheStart(t *testing.T) {
+	t.Parallel()
+
 	start := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
 	stamped := &debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "1c60f7a"}, {Key: "vcs.time", Value: "2026-12-12T18:30:05Z"}}}
 

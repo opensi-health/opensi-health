@@ -17,6 +17,8 @@ import (
 // an uptime history. So it says nothing about any status: it takes the colour
 // of the text beside it, carries no status class and never moves.
 func TestTheLogoIsNeverALiveReading(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	links := map[string]string{} // each link home that holds the logo
@@ -68,6 +70,8 @@ func TestTheLogoIsNeverALiveReading(t *testing.T) {
 // A page names every picture of the logo that a browser or a phone asks for,
 // and each one is there.
 func TestTheLogoFiles(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	b, err := w.html("error", func() *Page {
@@ -99,6 +103,8 @@ func TestTheLogoFiles(t *testing.T) {
 // The mark on a share image keeps its one colour whatever the status is, and
 // its third bar is the lower one.
 func TestTheShareImageDrawsTheLogoInOneColour(t *testing.T) {
+	t.Parallel()
+
 	ink := color.RGBAModel.Convert(hexColor("#17262A"))
 
 	for _, st := range []status.Status{status.Operational, status.Major} {

@@ -22,6 +22,8 @@ var internalLink = regexp.MustCompile(`href="(/(?:status|compare|is-)[^"#?]*)`)
 // page of its own and nothing has been read. mistral and gemini-api have no
 // status page and no answer: they have a "coming soon" page, which answers.
 func TestStatusPagesLinkOnlyToPagesThatAnswer(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{silent: []string{"mistral", "gemini-api", "groq"}})
 	all, s := w.Engine.Snapshot(), w.Engine.Snapshot().Public()
 
@@ -67,6 +69,8 @@ var ongoingFor = regexp.MustCompile(`ongoing for ([^.<]+)\.`)
 // page is drawn: the banner, the incident page, its description and the feed
 // all say the duration the "Duration so far" tile says.
 func TestAnOpenIncidentSaysOneDurationEverywhere(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{episode: 35 * time.Minute})
 
 	inc := w.Engine.Snapshot().Public().Service("anthropic").Open
@@ -127,6 +131,8 @@ func TestAnOpenIncidentSaysOneDurationEverywhere(t *testing.T) {
 // names the source. "No fresh signal" is for a service with no signal now,
 // and "No status source yet" for one that nothing could give a status.
 func TestShareImageSaysWhereAStatusComesFrom(t *testing.T) {
+	t.Parallel()
+
 	// groq has a status page of its own and no reading: no signal for now.
 	// mistral has no status page and no answer: no source.
 	w, _ := siteFrom(t, fixture{silent: []string{"mistral", "groq"}})
@@ -180,6 +186,8 @@ var (
 // The badge snippet a visitor reads is the one the button copies: the image,
 // wrapped in a link back to the status page, as /docs/api says.
 func TestBadgeSnippetShownIsTheSnippetCopied(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -239,6 +247,8 @@ func TestBadgeSnippetShownIsTheSnippetCopied(t *testing.T) {
 // The search box finds a provider by name. It does not find a model, so it
 // does not offer to.
 func TestSearchBoxPromisesOnlyWhatItFinds(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	if res := do(t, w.tools, in{query: map[string]string{"q": "gpt-4o"}}); res.location != "" {
@@ -256,6 +266,8 @@ func TestSearchBoxPromisesOnlyWhatItFinds(t *testing.T) {
 
 // The footer names the weekly email by what it is.
 func TestFooterNamesTheWeeklyEmail(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	foot := footOf(t, do(t, w.home, in{}).body)
 
@@ -265,6 +277,8 @@ func TestFooterNamesTheWeeklyEmail(t *testing.T) {
 
 // The form says "Do not put a key in this form": no choice in it offers one.
 func TestContributeFormDoesNotAskForAKey(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	body := do(t, w.contribute, in{}).body
 	form := body[strings.Index(body, `<form method="post" action="/contribute/send"`):]
@@ -278,6 +292,8 @@ func TestContributeFormDoesNotAskForAKey(t *testing.T) {
 // nothing about how the instance is configured, and it explains "Sample
 // data" only on a site that shows some.
 func TestMethodologyIsWrittenForAVisitor(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	b := w.Config.Get()
 	p := b.Cost.Active()
@@ -319,6 +335,8 @@ func TestMethodologyIsWrittenForAVisitor(t *testing.T) {
 // probes run: the methodology says so above the schedule, and drops the
 // sentence once one provider is called.
 func TestMethodologySaysWhenNoModelCallsRunYet(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	b := w.Config.Get()
 	p := b.Cost.Active()

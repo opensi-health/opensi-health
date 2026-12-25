@@ -5,6 +5,20 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.33 (2026-12-26)
+
+### Changed
+
+- The release checks run faster: the browser tests run in three parts at once,
+  each with a server of its own, and more tests run at the same time. Every test
+  still runs.
+- Sample data is made in less than half the time.
+
+### Fixed
+
+- Our own model calls are named by the Gemini API, not the Gemini app, in every
+  sentence about them and on every card of `/fastest-llm-api`.
+
 ## v0.1.32 (2026-12-26)
 
 ### Added

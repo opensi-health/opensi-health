@@ -74,6 +74,8 @@ func december(t *testing.T, now time.Time, incs ...*incident.Incident) *Report {
 // first and the last day we hold, and those that posted none. A service whose
 // only incident was already open is in neither number.
 func TestTheReportSaysHowManyServicesPostedAnIncident(t *testing.T) {
+	t.Parallel()
+
 	old := posted(3, 3, "Old trouble", probe.ImpactHigher, status.Partial, dec(18, 9, 1), time.Time{})
 	old.Detail.AlreadyOpen, old.Detail.VendorStarted = true, time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 
@@ -118,6 +120,8 @@ func TestTheReportSaysHowManyServicesPostedAnIncident(t *testing.T) {
 
 // A month we hold no data for from its first day is said not to be a full one.
 func TestTheReportSaysWhenAMonthIsNotWhole(t *testing.T) {
+	t.Parallel()
+
 	if got := december(t, newYear).PartialNote(); got != "We hold data from 18 December, so this is not a full month." {
 		t.Errorf("a month with a gap at its start: %q", got)
 	}
@@ -133,6 +137,8 @@ func TestTheReportSaysWhenAMonthIsNotWhole(t *testing.T) {
 // The longest incident is one whose length in the month is known: never one
 // that was already open, whatever start its provider gives.
 func TestTheLongestIsNeverAnIncidentThatWasAlreadyOpen(t *testing.T) {
+	t.Parallel()
+
 	old := posted(1, 1, "Since March", probe.ImpactHigher, status.Major, dec(18, 9, 1), dec(30, 9, 0))
 	old.Detail.AlreadyOpen, old.Detail.VendorStarted = true, time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 
@@ -163,6 +169,8 @@ func TestTheLongestIsNeverAnIncidentThatWasAlreadyOpen(t *testing.T) {
 // The level is ours and is never called the provider's: a page's "major" is a
 // partial outage here.
 func TestTheLongestOutagesFollowOneRule(t *testing.T) {
+	t.Parallel()
+
 	mk := func(id uint64, mark string, sev status.Status, hours int) *incident.Incident {
 		return posted(id, 1, fmt.Sprintf("Number %d", id), mark, sev, dec(19, 0, 0), dec(19, hours, 0))
 	}
@@ -205,6 +213,8 @@ func TestTheLongestOutagesFollowOneRule(t *testing.T) {
 // One its provider closed and opened again says so beside its two times, as
 // its length leaves out the time in between.
 func TestAReopenedIncidentSaysThatItWasClosed(t *testing.T) {
+	t.Parallel()
+
 	inc := posted(1, 1, "Errors", probe.ImpactHigher, status.Partial, dec(19, 1, 0), dec(19, 9, 0))
 	inc.Detail.Periods = []incident.Period{{From: dec(19, 1, 0), To: dec(19, 2, 0)}}
 	inc.Detail.ReopenedAt = dec(19, 8, 0)
@@ -220,6 +230,8 @@ func TestAReopenedIncidentSaysThatItWasClosed(t *testing.T) {
 // earlier month, and a long-running event. One that was over before the month
 // is of no interest to it.
 func TestWhatWasAlreadyOpenIsMarkedAndInNoLength(t *testing.T) {
+	t.Parallel()
+
 	march := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 
 	old := posted(1, 1, "Since March", probe.ImpactHigher, status.Partial, dec(18, 9, 1), time.Time{})
@@ -270,6 +282,8 @@ func TestWhatWasAlreadyOpenIsMarkedAndInNoLength(t *testing.T) {
 // The file has one line per incident, each time in UTC with whose it is, and
 // an empty cell for what we do not know.
 func TestTheReportsFileHasOneLinePerIncident(t *testing.T) {
+	t.Parallel()
+
 	plain := posted(1, 1, `Errors, "high"`, probe.ImpactHigher, status.Partial, dec(19, 1, 0), dec(19, 2, 0))
 	plain.Detail.Parts = []string{"API", "Console"}
 	plain.Detail.OfficialResolvedAt = dec(19, 2, 0)
@@ -336,6 +350,8 @@ func decemberSite(t *testing.T, rep *Report) *Web {
 // The page of a month we began in the middle of, whole: what it says, in
 // which order, and what it leaves out.
 func TestTheReportPageOfDecember(t *testing.T) {
+	t.Parallel()
+
 	old := posted(3, 3, "Old trouble", probe.ImpactHigher, status.Partial, dec(18, 9, 1), time.Time{})
 	old.Detail.AlreadyOpen, old.Detail.VendorStarted = true, time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 
@@ -419,6 +435,8 @@ func TestTheReportPageOfDecember(t *testing.T) {
 // With no incident that qualifies and none already open, the page has neither
 // section, and a month with no incident has no table.
 func TestTheReportLeavesOutASectionWithNothingInIt(t *testing.T) {
+	t.Parallel()
+
 	low := posted(1, 1, "Slow", probe.ImpactMinor, status.Degraded, dec(23, 1, 0), dec(23, 2, 0))
 	body := page(t, decemberSite(t, december(t, newYear, low)), "/reports/2026-12")
 
@@ -430,6 +448,8 @@ func TestTheReportLeavesOutASectionWithNothingInIt(t *testing.T) {
 // The file is served as text a spreadsheet opens, kept out of search, and
 // there only for a month whose incidents we hold.
 func TestTheReportsFileIsServed(t *testing.T) {
+	t.Parallel()
+
 	w := decemberSite(t, december(t, newYear, posted(1, 1, "Errors", probe.ImpactHigher, status.Partial, dec(19, 1, 0), dec(19, 2, 0))))
 	w.Reports.Put(&Report{Month: "2026-07", Complete: true, Rows: []ReportRow{{Slug: "groq", Name: "Groq", Incidents: 1, Downtime: time.Hour}}, Incidents: 1})
 
@@ -467,6 +487,8 @@ func TestTheReportsFileIsServed(t *testing.T) {
 
 // A report survives being stored: what it says is the same once read back.
 func TestAStoredReportKeepsItsIncidents(t *testing.T) {
+	t.Parallel()
+
 	old := posted(2, 3, "Old", probe.ImpactHigher, status.Partial, dec(18, 9, 1), time.Time{})
 	old.Detail.AlreadyOpen = true
 
@@ -501,6 +523,8 @@ func TestAStoredReportKeepsItsIncidents(t *testing.T) {
 // Every month's title and description fit a search result, for any number of
 // services, and the description says the term once.
 func TestAReportsDescriptionFitsInEveryMonth(t *testing.T) {
+	t.Parallel()
+
 	for m := 1; m <= 12; m++ {
 		for _, source := range []string{"Official status page", "Our calls"} {
 			start := time.Date(2026, time.Month(m), 1, 0, 0, 0, 0, time.UTC)
@@ -525,6 +549,8 @@ func TestAReportsDescriptionFitsInEveryMonth(t *testing.T) {
 // The quiet days of a service we only read are days we watched it: the report
 // speaks for them, and not from the day something first went wrong.
 func TestTheReportStartsWhenWeBeganReadingNotAtTheFirstIncident(t *testing.T) {
+	t.Parallel()
+
 	jan := func(d, h int) time.Time { return time.Date(2027, 1, d, h, 0, 0, 0, time.UTC) }
 	after := time.Date(2027, 2, 1, 0, 10, 0, 0, time.UTC)
 
@@ -543,6 +569,8 @@ func TestTheReportStartsWhenWeBeganReadingNotAtTheFirstIncident(t *testing.T) {
 
 // A long-running regional event is in no count, whenever it began.
 func TestALongRunningEventIsNoIncidentOfTheMonth(t *testing.T) {
+	t.Parallel()
+
 	event := posted(7, 2, "Trouble in one region", probe.ImpactHigher, status.Major, dec(19, 1, 0), time.Time{})
 	event.Detail.LongRunning = true
 
@@ -567,6 +595,8 @@ func TestALongRunningEventIsNoIncidentOfTheMonth(t *testing.T) {
 
 // A page that cannot be read when the report is made takes nothing back.
 func TestAServiceOutOfReachKeepsItsIncidents(t *testing.T) {
+	t.Parallel()
+
 	s := decemberOf(posted(1, 1, "Errors", probe.ImpactHigher, status.Major, dec(19, 1, 0), dec(19, 9, 0)))
 	s.Services[0].Status, s.Services[1].Status = status.NoData, status.NoData
 	// Pages leave out what has no data and no recent incident.
@@ -581,6 +611,8 @@ func TestAServiceOutOfReachKeepsItsIncidents(t *testing.T) {
 // The totals of a report and its list go by one start: the provider's, where
 // its page gives one before our first reading of it.
 func TestTheReportsListAndTotalsGoByOneStart(t *testing.T) {
+	t.Parallel()
+
 	inc := posted(1, 1, "Errors", probe.ImpactHigher, status.Major, time.Date(2027, 1, 1, 0, 5, 0, 0, time.UTC), time.Date(2027, 1, 1, 0, 30, 0, 0, time.UTC))
 	inc.Detail.VendorStarted = dec(31, 23, 40)
 
@@ -611,6 +643,8 @@ func TestTheReportsListAndTotalsGoByOneStart(t *testing.T) {
 // no incident, also while the page is out of reach. With an incident the
 // provider posted, it has a row that says what it lacks.
 func TestAServiceWeCannotJudgeIsNotSaidToHaveHadNone(t *testing.T) {
+	t.Parallel()
+
 	blind := func(incs ...*incident.Incident) *engine.Snapshot {
 		s := decemberOf(incs...)
 		v := s.Services[1]
@@ -642,6 +676,8 @@ func TestAServiceWeCannotJudgeIsNotSaidToHaveHadNone(t *testing.T) {
 // While the month runs, the number of services is the home page's, and one
 // that has no status at this moment is counted beside it.
 func TestTheNumberOfServicesIsTheHomePages(t *testing.T) {
+	t.Parallel()
+
 	s := decemberOf()
 	s.Services[1].Status = status.NoData
 	// Pages leave out what has no data and no recent incident.
@@ -669,6 +705,8 @@ func TestTheNumberOfServicesIsTheHomePages(t *testing.T) {
 // The file says why an incident's minutes are not the time between its two
 // times, and marks an event that began in the month as no older one.
 func TestTheReportsFileMarksEachKindOfIncident(t *testing.T) {
+	t.Parallel()
+
 	again := posted(1, 1, "Again", probe.ImpactHigher, status.Partial, dec(19, 1, 0), dec(19, 9, 0))
 	again.Detail.Periods = []incident.Period{{From: dec(19, 1, 0), To: dec(19, 2, 0)}}
 	again.Detail.ReopenedAt = dec(19, 8, 0)
@@ -703,6 +741,8 @@ func TestTheReportsFileMarksEachKindOfIncident(t *testing.T) {
 // A service that has nothing to show now has a row and no page, so its row
 // links to none.
 func TestARowLinksOnlyToAPageThatAnswers(t *testing.T) {
+	t.Parallel()
+
 	s := decemberOf(posted(1, 1, "Errors", probe.ImpactHigher, status.Partial, dec(20, 1, 0), dec(20, 2, 0)))
 	s.Services[1].Status = status.NoData
 

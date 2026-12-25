@@ -58,6 +58,8 @@ func siteJS(t *testing.T) string {
 // U2. On a phone the first screen holds the answer and the two actions: the
 // header and the hero are tightened below 760px.
 func TestPhoneHeaderAndHeroAreTightened(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	home, _, _ := call(t, w.home, nil, "")
@@ -100,6 +102,8 @@ func TestPhoneHeaderAndHeroAreTightened(t *testing.T) {
 // the visitor's own address sit in. What the visitor typed and opened is put
 // back or stays.
 func TestLiveRefreshKeepsWhatTheVisitorTypedAndOpened(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.PrivateChecks = func() float64 { return 0 }
 
@@ -127,6 +131,8 @@ func TestLiveRefreshKeepsWhatTheVisitorTypedAndOpened(t *testing.T) {
 // search that finds nothing says so instead of showing the directory as if
 // nothing had been asked.
 func TestSearchForgivesSlipsAndSaysWhenNothingMatches(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -178,6 +184,8 @@ func TestSearchForgivesSlipsAndSaysWhenNothingMatches(t *testing.T) {
 // U5. A tab names its page: the sign-in page, the "check your inbox" page and
 // the dashboard no longer share the bare product name.
 func TestAccountPagesNameThemselvesInTheTitle(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	title := func(name string, data map[string]any) string {
@@ -222,6 +230,8 @@ func TestAccountPagesNameThemselvesInTheTitle(t *testing.T) {
 // U6. From a status the meaning of the word is one click away: the status
 // page links to "What the statuses mean", and the home page to the method.
 func TestStatusPagesLinkToWhatAStatusMeans(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	page, _, _ := call(t, w.status, map[string]string{"slug": "openai"}, "")
@@ -247,6 +257,8 @@ func TestStatusPagesLinkToWhatAStatusMeans(t *testing.T) {
 
 // U7. No page sends a reader to an address that is not there.
 func TestPrivacyDoesNotPointAtAnAddressThatIsNotThere(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	about, _, _ := call(t, w.static_("about"), nil, "")
@@ -268,6 +280,8 @@ func TestPrivacyDoesNotPointAtAnAddressThatIsNotThere(t *testing.T) {
 // U8. A link in a table row is a full-size touch target without making the
 // row taller.
 func TestTableLinksAreFullSizeTouchTargets(t *testing.T) {
+	t.Parallel()
+
 	for name, css := range map[string]string{"app.css": builtCSS(t), "look.css": strings.ReplaceAll(strings.ReplaceAll(lookCSS(t), ": ", ":"), " > a", ">a")} {
 		rule := regexp.MustCompile(`\.table td>a[^{},]*\{[^}]*\}`).FindString(css)
 		if !strings.Contains(rule, "min-height:44px") || !(strings.Contains(rule, "margin-block:-12px") || strings.Contains(rule, "margin-top:-12px") && strings.Contains(rule, "margin-bottom:-12px")) {
@@ -297,6 +311,8 @@ func TestTableLinksAreFullSizeTouchTargets(t *testing.T) {
 // U9. The API page sends a reader to the API keys, not to the top of the
 // dashboard.
 func TestAPIDocsLinkStraightToTheKeys(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	docs, _, _ := call(t, w.static_("docs_api"), nil, "")
@@ -308,6 +324,8 @@ func TestAPIDocsLinkStraightToTheKeys(t *testing.T) {
 // U10. The note under a provider whose models we cannot call is in plain
 // words: no "endpoint", no "probe".
 func TestEndpointOnlyNoteIsInPlainWords(t *testing.T) {
+	t.Parallel()
+
 	for _, jargon := range []string{"ndpoint", "probe", "key"} {
 		if strings.Contains(EndpointOnlyNote, jargon) {
 			t.Errorf("the note says %q: %s", jargon, EndpointOnlyNote)

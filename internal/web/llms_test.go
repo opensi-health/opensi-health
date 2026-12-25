@@ -12,6 +12,8 @@ import (
 // Every other address in the file is one the sitemap lists or a feed, so an
 // assistant is never sent to a page that does not exist.
 func TestLLMSTxtListsEveryServiceWithItsAnswer(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	got := do(t, w.llms, in{})
@@ -116,6 +118,8 @@ func TestLLMSTxtListsEveryServiceWithItsAnswer(t *testing.T) {
 // of its own. A crawler that finds its own group does not read the general
 // one, so every named group must carry every rule the general group has.
 func TestRobotsNamesTheAnswerCrawlersWithEveryRule(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	body := do(t, w.robots, in{}).body
@@ -158,6 +162,8 @@ func TestRobotsNamesTheAnswerCrawlersWithEveryRule(t *testing.T) {
 // With INDEXNOW_KEY set, the site serves the key as a text file that holds
 // the key and nothing else, which is what the protocol asks for.
 func TestIndexNowKeyFileHoldsTheKeyOnly(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	w.IndexNowKey = "0123456789abcdef0123456789abcdef"
 
@@ -169,6 +175,8 @@ func TestIndexNowKeyFileHoldsTheKeyOnly(t *testing.T) {
 
 // A directory asks for its token and nothing else.
 func TestAProofHoldsTheTokenOnly(t *testing.T) {
+	t.Parallel()
+
 	if got := do(t, siteProof("a-token"), in{}); got.code != 200 || got.body != "a-token" {
 		t.Errorf("the proof answers %d with %q", got.code, got.body)
 	}
@@ -177,6 +185,8 @@ func TestAProofHoldsTheTokenOnly(t *testing.T) {
 // A status page that belongs to another company is named as that company's:
 // Claude Code is a component of Anthropic's page, Copilot of GitHub's.
 func TestAComponentIsCheckedOnItsOwnersStatusPage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -209,6 +219,8 @@ func TestAComponentIsCheckedOnItsOwnersStatusPage(t *testing.T) {
 // "is grok down" is a search of its own: Grok has an answer page that is its
 // own canonical page, listed in the sitemap, and it speaks of Grok.
 func TestGrokHasItsOwnAnswerPage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -236,6 +248,8 @@ func TestGrokHasItsOwnAnswerPage(t *testing.T) {
 // Where the official page reports on something else than exactly the service,
 // the service's line in llms.txt says so, as its page does.
 func TestLLMSTxtSaysWhatAnOfficialPageCovers(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	body := do(t, w.llms, in{}).body
 	n := 0

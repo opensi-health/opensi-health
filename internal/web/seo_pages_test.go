@@ -197,6 +197,8 @@ func familyPaths(w *Web, prefix string) []string {
 var figure = regexp.MustCompile(`\b[1-9][0-9,]* ms\b|\b[0-9]+\.[0-9]{2}%`)
 
 func TestOutagesPage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	body := page(t, w, "/outages/openai")
@@ -258,6 +260,8 @@ func TestOutagesPage(t *testing.T) {
 }
 
 func TestLatencyPage(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 
 	body := page(t, w, "/latency/openai")
@@ -325,6 +329,8 @@ func TestLatencyPage(t *testing.T) {
 }
 
 func TestFastestInACategory(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 
 	// The catalog measures one gateway and one inference platform by first
@@ -405,6 +411,8 @@ func TestFastestInACategory(t *testing.T) {
 }
 
 func TestUptimeMonthPage(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -472,6 +480,8 @@ func TestUptimeMonthPage(t *testing.T) {
 }
 
 func TestAlternativesPage(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 
 	body := page(t, w, "/alternatives/openai")
@@ -571,6 +581,8 @@ func TestAlternativesPage(t *testing.T) {
 // two-term rule, a heading, its own canonical URL, share tags, JSON-LD that
 // parses, and none of the first four shared with another page.
 func TestEveryFamilyPageHasItsOwnHead(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	names := thirdParty(w)
 
@@ -699,6 +711,8 @@ func TestEveryFamilyPageHasItsOwnHead(t *testing.T) {
 }
 
 func TestFamilyPagesAreInTheSitemapOnceAndAliasesNever(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	s := w.Engine.Snapshot().Public()
 
@@ -769,6 +783,8 @@ func TestFamilyPagesAreInTheSitemapOnceAndAliasesNever(t *testing.T) {
 // An alias is another address for a service, not another page: it moves to
 // the main slug.
 func TestFamilyAliasesMoveToTheMainSlug(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	for from, to := range map[string]string{
@@ -795,6 +811,8 @@ func TestFamilyAliasesMoveToTheMainSlug(t *testing.T) {
 
 // No family page is an orphan: an existing page links to it, and it links back.
 func TestFamilyPagesAreLinkedFromExistingPagesAndLinkBack(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	status := hrefs(page(t, w, "/status/openai"))
@@ -846,6 +864,8 @@ func TestFamilyPagesAreLinkedFromExistingPagesAndLinkBack(t *testing.T) {
 
 // The status page names its sections with the words people search for.
 func TestStatusPageNamesItsSections(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	body := page(t, w, "/status/openai")
@@ -863,6 +883,8 @@ func TestStatusPageNamesItsSections(t *testing.T) {
 
 // The model page answers "{model} speed" where the model's data already is.
 func TestModelPageHasASpeedSection(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	m := w.Engine.Snapshot().Public().Service("openai").Models[0]
 
@@ -897,6 +919,8 @@ func TestModelPageHasASpeedSection(t *testing.T) {
 // The live path never reads MySQL: the site in these tests has no store at
 // all, and every family rendered.
 func TestFamilyPagesNeedNoDatabase(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	if w.Store != nil || w.Writer != nil {
@@ -929,6 +953,8 @@ func TestFamilyPagesNeedNoDatabase(t *testing.T) {
 }
 
 func TestTitled(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		queries []string
 		want    string
@@ -996,6 +1022,8 @@ func historyPages(t *testing.T, like *Web) map[string]string {
 // model called once a day says that a failed call is tried again: a page that
 // says "called every 24 h" must not show figures that read as a day of calls.
 func TestModelSpeedSaysHowManyCalls(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 	h := w.Engine.History()
 
@@ -1104,6 +1132,8 @@ func TestModelSpeedSaysHowManyCalls(t *testing.T) {
 // began, and its time is shared between the two: no month holds more than it
 // has, and the later one says whose time it is.
 func TestTimeIsCutAtTheEndOfAMonth(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 24, 19, 0, 0, 0, time.UTC)
 	official := incident.Detail{Source: incident.SourceOfficial}
 	long := &incident.Incident{ID: 1, ServiceID: 1, StartedAt: time.Date(2026, 11, 10, 2, 0, 0, 0, time.UTC), Detail: official}
@@ -1149,6 +1179,8 @@ func TestTimeIsCutAtTheEndOfAMonth(t *testing.T) {
 // The embedded card is 360 by 90 pixels: two lines of status, of about 286
 // pixels each at 14 pixels a letter's height, which is 78 letters.
 func TestTheCardFitsItsFrame(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 12, 24, 19, 0, 0, 0, time.UTC)
 
 	for _, st := range []status.Status{status.Operational, status.Degraded, status.Partial, status.Major, status.NoData} {
@@ -1171,6 +1203,8 @@ func TestTheCardFitsItsFrame(t *testing.T) {
 // With a suggestion for only a few codes there is no column for them, and no
 // row has an empty cell for a meaning.
 func TestSuggestionsStandWhereTheyAreFew(t *testing.T) {
+	t.Parallel()
+
 	if !doUnder(ownErrors["openrouter"].Codes) || doUnder(ownErrors["openai"].Codes) || doUnder(ownErrors["anthropic"].Codes) || doUnder(httpCodes) {
 		t.Error("the suggestions of a provider stand in the wrong place")
 	}
@@ -1188,6 +1222,8 @@ func TestSuggestionsStandWhereTheyAreFew(t *testing.T) {
 
 // "Reports" leads to the newest report, so that page has no trail to itself.
 func TestTheNewestReportHasNoTrailToItself(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 
 	months := w.Reports.Months(w.Engine.Snapshot().Public(), now)

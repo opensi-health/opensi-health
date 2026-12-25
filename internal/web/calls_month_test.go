@@ -18,6 +18,8 @@ import (
 // still holds the month and shows no call on most of the row's days, the
 // month's page and the report call it what it was.
 func TestI39AStoredMonthWithoutCallsIsNotUptime(t *testing.T) {
+	t.Parallel()
+
 	w, _ := keyedSite(t, 0, map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test"}, 12)
 	s := w.Engine.Snapshot().Public()
 
@@ -43,6 +45,8 @@ func TestI39AStoredMonthWithoutCallsIsNotUptime(t *testing.T) {
 
 // I39: a stored month in which model calls ran keeps its word.
 func TestI39AStoredMonthOfCallsIsKept(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{real: true})
 	s := w.Engine.Snapshot().Public()
 
@@ -65,6 +69,8 @@ func TestI39AStoredMonthOfCallsIsKept(t *testing.T) {
 // and the "· N days" of the figure count the same days. A day before that
 // with only an incident of the provider's page is in the incident list.
 func TestI40TheStripAndTheFigureCountTheSameDays(t *testing.T) {
+	t.Parallel()
+
 	today := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
 	days := make([]engine.Day, engine.DaySlots)
 

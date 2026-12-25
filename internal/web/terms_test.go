@@ -197,6 +197,8 @@ func everyPage(t *testing.T, w *Web) map[string]map[string]string {
 
 // (a) No page shows "AI", "artificial intelligence" or "SI" to a reader.
 func TestNoPageShowsAIOrSI(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 	names := thirdParty(w)
 	checked, slips := 0, map[string]bool{}
@@ -231,6 +233,8 @@ func TestNoPageShowsAIOrSI(t *testing.T) {
 // image there, and the feed is read in a feed reader: none of them is a page
 // of the sweep above, and each is read by a person.
 func TestFeedBadgeAndWidgetSayTheTermInFull(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	names := thirdParty(w)
 	slug := map[string]string{"slug": "openai"}
@@ -269,6 +273,8 @@ func TestFeedBadgeAndWidgetSayTheTermInFull(t *testing.T) {
 // "Super Intelligence" once, never "SI", and the social cards repeat it. No
 // two pages share a title or a description.
 func TestTitlesSayTheTermAndDescriptionsCarryTheSearchTerm(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	titles, descs := map[string]string{}, map[string]string{}
@@ -405,6 +411,8 @@ func heroPart(body, class string) []string {
 // stands for is said in the footer. The words people search by are in the description and the
 // site-level structured data, and nowhere a visitor reads.
 func TestTheHomeHeroSaysTheTermInFull(t *testing.T) {
+	t.Parallel()
+
 	w, _ := callingSite(t)
 	body := do(t, w.home, in{}).body
 
@@ -489,6 +497,8 @@ func TestTheHomeHeroSaysTheTermInFull(t *testing.T) {
 
 // The strings the owner chose, as they stand under the wording rule.
 func TestTheOwnersStringsAreOnThePage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for name, tc := range map[string]struct {
@@ -515,6 +525,8 @@ func TestTheOwnersStringsAreOnThePage(t *testing.T) {
 // (e) OpenAI is a provider we monitor: its pages name it exactly, and no
 // other page borrows the name.
 func TestOpenAIIsNamedOnItsOwnPagesOnly(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	for path, h := range map[string]func() out{

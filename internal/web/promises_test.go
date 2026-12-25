@@ -11,6 +11,8 @@ import (
 // instance sells right now. A sentence about paid plans, private probes or
 // API keys is there only where the feature is live.
 func TestTermsAboutAndPricingPromiseOnlyWhatIsLive(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	tests := []struct {
@@ -57,6 +59,8 @@ func TestTermsAboutAndPricingPromiseOnlyWhatIsLive(t *testing.T) {
 // and its answer names the weekly email. The text beside the form promises
 // that email as it is, live or not, and no monthly report by email.
 func TestReportFormSaysItIsTheWeeklyEmail(t *testing.T) {
+	t.Parallel()
+
 	w, now := seoSite(t)
 
 	months := w.Reports.Months(w.Engine.Snapshot().Public(), now)

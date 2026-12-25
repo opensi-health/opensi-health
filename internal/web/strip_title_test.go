@@ -9,6 +9,8 @@ import (
 // The day strip is coloured by each day's status, so it is titled as that,
 // not as the figure beside it.
 func TestTheDayStripIsTitledStatusByDay(t *testing.T) {
+	t.Parallel()
+
 	w, _ := seoSite(t)
 
 	for _, path := range []string{"/status/openai", "/status/anthropic"} {
@@ -21,6 +23,8 @@ func TestTheDayStripIsTitledStatusByDay(t *testing.T) {
 
 // The day strip's bars fill the width its two dates sit at the ends of.
 func TestTheDayStripLinesUpWithItsDates(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	body := do(t, w.status, in{path: map[string]string{"slug": "openai"}}).body
 

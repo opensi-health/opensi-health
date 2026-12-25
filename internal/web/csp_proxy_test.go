@@ -9,6 +9,8 @@ import (
 // path, the policy names no other origin, and a blocker that refuses
 // PostHog's hosts has nothing to refuse.
 func TestAnalyticsThroughOurOwnAddress(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	d := w.Deps

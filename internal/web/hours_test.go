@@ -13,6 +13,8 @@ import (
 // minutes of it had an incident. It is made of the incidents alone, so it is
 // the same for a provider we call and for one we know from its status page.
 func TestHourlyGraphCountsProblemMinutesPerHour(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 8, 12, 20, 0, 0, time.UTC)
 	at := func(h, m int) time.Time { return time.Date(2026, 10, 8, h, m, 0, 0, time.UTC) }
 

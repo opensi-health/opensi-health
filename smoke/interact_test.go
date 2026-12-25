@@ -545,9 +545,10 @@ func TestSegmentedTabs(t *testing.T) {
 
 		sel := `[role="group"][aria-label="` + group + `"] a`
 
-		// A tab appears once it has data; the region tabs need the first
-		// dispatch after start-up.
-		deadline := time.Now().Add(45 * time.Second)
+		// A tab appears once it has data. The region tabs need live results
+		// from the other regions, which a server has about 90 s after it
+		// starts, and this test may be the first of its part to look.
+		deadline := time.Now().Add(4 * time.Minute)
 		for p.num(`document.querySelectorAll(`+q(sel)+`).length`) < 2 && time.Now().Before(deadline) {
 			time.Sleep(time.Second)
 			p.goTo(path)

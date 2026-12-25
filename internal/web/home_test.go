@@ -42,6 +42,8 @@ func having(v *engine.Service, title string, now time.Time, ago time.Duration) *
 // link beside the line, unless there is nothing newer. With no problem the
 // line says so, and no more than was read.
 func TestTheLineOfNow(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
@@ -168,6 +170,8 @@ func cityData(t *testing.T, home string) []cityLight {
 // line of now says that it speaks of what we can read, the picture draws it
 // neither lit nor dark, and the directory names it.
 func TestAnUnreadServiceIsNotSaidToBeFine(t *testing.T) {
+	t.Parallel()
+
 	w, now := siteFrom(t, fixture{silent: []string{"replit"}})
 	s := w.Engine.Snapshot().Public()
 
@@ -234,6 +238,8 @@ func TestAnUnreadServiceIsNotSaidToBeFine(t *testing.T) {
 // name, a colour the script knows and a logo that is there. The one count on
 // the page is theirs.
 func TestThePictureHasEachServiceOnce(t *testing.T) {
+	t.Parallel()
+
 	w, _ := siteFrom(t, fixture{silent: []string{"replit"}, episode: 35 * time.Minute})
 	s := w.Engine.Snapshot().Public()
 	home := do(t, w.home, in{}).body
@@ -308,6 +314,8 @@ func TestThePictureHasEachServiceOnce(t *testing.T) {
 // incident, the newest of its kind, or with none open of the newest one that
 // ended. A site with no incident shows none.
 func TestTheAlertShownIsOfTheWorstOpenIncident(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 
 	one := func(name string, st status.Status, ago, lasted time.Duration) *incident.Incident {
@@ -374,6 +382,8 @@ func TestTheAlertShownIsOfTheWorstOpenIncident(t *testing.T) {
 // the guide, and no others. The lines for a terminal are those of the app's own
 // page, and go on to ask.
 func TestTheAppsOpenAsTheGuideHasThem(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	mcp := w.BaseURL + "/mcp"
 	home := do(t, w.home, in{}).body
@@ -440,6 +450,8 @@ func TestTheAppsOpenAsTheGuideHasThem(t *testing.T) {
 
 // Each way to be told is offered only where it works.
 func TestGoogleIsOfferedOnlyWhereItWorks(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.PrivateChecks = func() float64 { return 0 }
 
@@ -460,6 +472,8 @@ func TestGoogleIsOfferedOnlyWhereItWorks(t *testing.T) {
 // The visitor's own app is spoken of only where it can be added: with the
 // switch on, and with a way to sign in.
 func TestYourOwnAppIsOfferedOnlyWhereItCanBeAdded(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	own := []string{`id="watch"`, "and your app too", "We tell you when either breaks.", "Watch your own app", "every 5 minutes"}
 	apps := []string{`data-app="Claude"`, `<dialog id="chooser"`}
@@ -480,6 +494,8 @@ func TestYourOwnAppIsOfferedOnlyWhereItCanBeAdded(t *testing.T) {
 // The page has one heading of the first rank, says who we are to the
 // providers, and works without a script: the box posts to its page.
 func TestTheHomePageStandsOnItsOwn(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 	w.PrivateChecks = func() float64 { return 0 }
 	home := do(t, w.home, in{}).body
@@ -499,6 +515,8 @@ func TestTheHomePageStandsOnItsOwn(t *testing.T) {
 // The weekly email has a page of its own, with the form while the email is
 // sent. While it is not, the address is taken by its waitlist.
 func TestTheWeeklyEmailHasAPage(t *testing.T) {
+	t.Parallel()
+
 	w, _ := site(t)
 
 	live := with(t, w, capsMail, w.weekly, nil)
