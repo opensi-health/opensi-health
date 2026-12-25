@@ -330,3 +330,17 @@ reading, so it can read a minute long.
 |---|---|
 | `/tools` has no "Coming soon" group. A service with no status source is on no list there: a search for it by name, on the server or as the visitor types, says that we have no status source for it yet and links to its page. An exact name of such a service stays on `/tools` with that line; every other exact name still goes to its page | A list of services with nothing to say filled the end of the page; whoever wants one of them searches for it |
 | The suggest box is under the list, in the list's column; "Is it down?" follows it, folded, with a small heading, and the footer follows that. The bar with the search box stops where the list ends | The end of the page was mostly empty, and a bar that stayed would cover the suggest box |
+
+## The monthly report (2026-12-25)
+
+| Decision | Why |
+|---|---|
+| The heading is the month alone, on one line. Over it stands what the page is, and "so far" while the month runs; under it one line with the services, the incidents and, in a part month, the day the data starts | The old heading broke in the middle of the month's name and carried four things |
+| Everything a reader who quotes a figure has to know is in one note at the foot, "About this data", which that line links to: the figures in sentences, the time without readings, what is not counted, what each source means, how a length and the worst day are chosen | Small print over a table hides the table; nothing of it is lost |
+| A report keeps its own copy of each incident (`ReportIncident`, in the stored JSON; no migration). The sentences, "The longest outages" and `/reports/{month}.csv` are computed from it. A report stored before the copy was kept shows its rows and has no file | An incident is kept 90 days, a report for good |
+| "The longest outages" goes by the level we show, partial or major, five at most, without what the provider marked minor. The file has the provider's mark ("minor", "above minor") and our level in two columns | A page's own "major" is a partial outage here: our word must not read as theirs (I108) |
+| An incident that was already open at our first reading, one of an earlier month and a long-running event are in the file, marked `already_open` or `long_running`, and never among the longest | How long they lasted in the month is not known, or not the month's |
+| A service has a row when we have read it, also when its page can't be read at the moment the report is made | One failed reading took a service and its incidents out of a stored month |
+| While the month runs, the number of services is the home page's, and those without a status at that moment are counted beside it | Two pages gave two numbers |
+| A service whose page monitors none of its parts, with no incident held, has no row; with one, its row says that others may be missing | A row would say that it had no incident, which nobody checked |
+| On a phone a row of the table is a line: the name and the time in incident, then the number and the worst day. The source and the category are left to the service's page and the note | A table of labelled boxes was a screen per four services |

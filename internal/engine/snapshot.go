@@ -49,6 +49,7 @@ type Snapshot struct {
 	byIncident map[uint64]*incident.Incident
 	byMonitor  map[uint32]*Model
 	public     *Snapshot // the view without no-data services; see Public
+	full       *Snapshot // what a public one was made of, nil in any other
 	catalog    *catalog.Catalog
 }
 
@@ -93,7 +94,10 @@ type Service struct {
 	// Unmonitored says that the official page was read and monitors none of
 	// the parts it lists, so it gives no status.
 	Unmonitored bool
-	Crowd       CrowdView
+	// LastUnmonitored is the same of the last reading there was, however old:
+	// a page out of reach at this moment is not known to monitor its parts now.
+	LastUnmonitored bool
+	Crowd           CrowdView
 
 	// Since is the first moment we read this service; zero when we never
 	// have. Nothing before it is known to us.
@@ -396,7 +400,17 @@ func (s *Snapshot) Public() *Snapshot {
 		c.bySlug[v.Def.Slug] = &shown
 	}
 
-	c.public = &c
+	c.public, c.full = &c, s
 
 	return &c
+}
+
+// Full returns the snapshot a public one was made of, with the services and
+// models that have no data; of any other it is the snapshot itself.
+func (s *Snapshot) Full() *Snapshot {
+	if s.full != nil {
+		return s.full
+	}
+
+	return s
 }

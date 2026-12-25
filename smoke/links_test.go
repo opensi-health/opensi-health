@@ -252,7 +252,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	follow(st, "link Is it down right now", `a[href="/is-`+s.slug+`-down"]`, "down right now?")
 	follow(st, "chip to another status", `main a.tab[href^="/status/"]`, "")
 	follow(st, "chip to a comparison", `main a.tab[href^="/compare/`+s.slug+`-vs-"]`, " vs ")
-	follow(st, "link Latest reliability report", `main a[href^="/reports/"]`, "Super Intelligence reliability")
+	follow(st, "link Latest reliability report", `main a[href^="/reports/"]`, monthName(s.month))
 
 	p.goTo(st)
 
@@ -304,11 +304,18 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	follow("/drift", "model row", `main a[href^="/status/"]`, "")
 	follow("/drift", "link pricing", `main a[href="/pricing"]`, "Pricing")
 	follow("/reports/"+s.month, "service row", `main table a[href^="/status/"]`, "")
+
+	// The month's incidents as a file.
+	if file := get(t, "/reports/"+s.month+".csv"); file.Status != 200 || !strings.HasPrefix(file.Body, "service,title,start,end,minutes,") {
+		t.Errorf("/reports/%s.csv answered %d: %.200s", s.month, file.Status, file.Body)
+	}
+
 	// The other months are linked once there is a second one.
 	p.goTo("/reports/" + s.month)
 
-	if p.num(`document.querySelectorAll('main a[href^="/reports/"]').length`) > 0 {
-		follow("/reports/"+s.month, "month link", `main a[href^="/reports/"]`, "Super Intelligence reliability")
+	if p.num(`document.querySelectorAll('main .tab[href^="/reports/"]').length`) > 0 {
+		// The heading is that of the month the first link names.
+		follow("/reports/"+s.month, "month link", `main .tab[href^="/reports/"]`, p.text(`main .tab[href^="/reports/"]`))
 	}
 
 	follow("/docs/api", "link to the dashboard for a key", `main a[href="/app/keys"]`, "Sign in")

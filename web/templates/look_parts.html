@@ -171,7 +171,7 @@
 <div class="wrap text stack xl">
 <section class="stack">
 {{template "look-crumbs" .Crumbs}}
-<h1>{{$h.Name}}</h1>
+<h1>{{title (or $h.Heading $h.Name)}}</h1>
 <p class="lead">{{$h.Problem}}</p>
 {{range $h.Notices}}<p class="notice"><span>{{.Text}} <a href="/waitlist?feature={{.Feature}}">Join the waitlist</a></span></p>
 {{end}}{{if $h.ProSoon}}<p class="notice"><span>Paid plans are coming soon. Steps marked Pro are not open yet. <a href="/waitlist?feature=plan_pro">Join the waitlist</a></span></p>

@@ -11,7 +11,8 @@ import (
 func TestPrivacyNamesHostAndMailAndLegalPagesAreDated(t *testing.T) {
 	w, _ := site(t)
 
-	plain := squeeze(do(t, w.static_("privacy"), in{}).body)
+	// With no account and no plan there is nobody to name.
+	plain := squeeze(with(t, w, capsNone, w.static_("privacy"), nil))
 	if strings.Contains(plain, "Who else handles it") {
 		t.Errorf("/privacy names processors that are not set")
 	}
@@ -28,6 +29,26 @@ func TestPrivacyNamesHostAndMailAndLegalPagesAreDated(t *testing.T) {
 	for _, want := range []string{"Who else handles it", "run on ZopCloud", "through Resend", "Last updated " + privacyUpdated} {
 		if !strings.Contains(privacy, want) {
 			t.Errorf("/privacy does not say %q", want)
+		}
+	}
+
+	// Plans that are sold without the merchant of record are paid through one of two.
+	if body := squeeze(with(t, w, capsPaid, w.static_("privacy"), nil)); !strings.Contains(body, "Payments: Stripe or Razorpay") {
+		t.Error("/privacy leaves the payment provider out of who else handles it")
+	}
+
+	// Everybody else the page names as receiving something is in that list too.
+	named.PostHogKey, named.AhrefsKey, named.GoogleTagID = phKey, ahrefsTestID, "G-MADEUP1"
+	forget(named)
+
+	defer selling(named)()
+
+	_, list, _ := strings.Cut(squeeze(do(t, named.static_("privacy"), in{}).body), "Who else handles it")
+	list, _, _ = strings.Cut(list, "</ul>")
+
+	for _, want := range []string{"ZopCloud", "Resend", "Dodo Payments", "PostHog", "Ahrefs", "Google"} {
+		if !strings.Contains(list, want) {
+			t.Errorf("/privacy leaves %s out of who else handles it", want)
 		}
 	}
 

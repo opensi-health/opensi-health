@@ -6,7 +6,7 @@
 <div id="live" class="stack page"{{template "live" .}}>
 <div class="stack lg">
 <section class="stack">
-<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div class="stack sm"><h1>{{tie $d.Heading}}</h1>
+<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div class="stack sm"><h1>{{title $d.Heading $v.Def.Name}}</h1>
 <div class="line">{{template "st-pill" $v.Status}}</div></div></div>
 <p class="lead">How fast {{$v.Def.CallsName}} answers, from real calls: time to first token and total response time for every model we probe. This is the speed as our probe sees it{{if $v.MeasuredVia}}, measured through {{$v.MeasuredVia}}{{end}}. {{template "look-sample" $v.Sample}}</p>
 </section>

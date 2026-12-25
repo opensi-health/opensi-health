@@ -675,13 +675,18 @@ func (p *tab) clipboard(setting browser.PermissionSetting) {
 
 	c := chromedp.FromContext(p.ctx)
 
-	for _, name := range []string{"clipboard-read", "clipboard-write"} {
+	// Writing is two permissions: "without sanitization" stands for the raw
+	// clipboard, and what a page's writeText asks for is the one with it. Google
+	// Chrome grants that one to a click by itself; a bare Chromium refuses it
+	// until it is set.
+	for _, d := range []*browser.PermissionDescriptor{
+		{Name: "clipboard-read"}, {Name: "clipboard-write"}, {Name: "clipboard-write", AllowWithoutSanitization: true},
+	} {
 		_, err := chromedp.CallBrowser(p.ctx, browser.SetPermission, browser.SetPermissionParams{
-			Permission: &browser.PermissionDescriptor{Name: name, AllowWithoutSanitization: true},
-			Setting:    setting, Origin: baseURL, BrowserContextID: c.BrowserContextID,
+			Permission: d, Setting: setting, Origin: baseURL, BrowserContextID: c.BrowserContextID,
 		})
 		if err != nil {
-			fatalf(p.t, "set permission %s to %s: %v", name, setting, err)
+			fatalf(p.t, "set permission %s to %s: %v", d.Name, setting, err)
 		}
 	}
 }

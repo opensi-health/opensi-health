@@ -3,7 +3,7 @@
 <div class="wrap stack page">
 <section class="stack">
 {{template "look-crumbs" .Crumbs}}
-<h1>{{$v.Def.Name}} alternatives</h1>
+<h1>{{title (printf "%s alternatives" $v.Def.Name) $v.Def.Name}}</h1>
 <p class="lead">{{if eq (len $d.Rows) 1}}The one other service of its kind{{else}}The {{len $d.Rows}} other {{catPlural $v.Def.Category}}{{end}} we check the same way as {{$v.Def.Name}}, ranked by {{figureWord $v}}, then by speed. A service is only listed with figures of our own: these are our measurements, not claims about the companies. {{template "look-sample" .S.Sample}}</p>
 </section>
 

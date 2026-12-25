@@ -55,3 +55,48 @@ func TestSignedOutAlertsSaysWhatAlertsAre(t *testing.T) {
 		t.Error("sign-in for another page talks of alerts")
 	}
 }
+
+// Whoever pressed Email on the setup page signs in for email alone: the page
+// says so, and leads back to the places that need no account.
+func TestSigningInForEmailSaysTheRestNeedsNoAccount(t *testing.T) {
+	r := newConnectRig(t)
+	r.h.d.GoogleClientID, r.h.d.GoogleClientSecret = "id", "secret"
+	r.h.Auth.googleID, r.h.Auth.googleSecret = "id", "secret"
+
+	ex := exchange("", nil)
+	ex.Query = url.Values{"next": {"/app/alerts?service=svc-001&service=svc-002"}}
+
+	out, err := r.req(r.h.SigninPage, ex, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	page := stdhtml.UnescapeString(html(t, out))
+	for _, want := range []string{"Sign in to get alerts by email", "Slack, Discord, Google Chat and webhooks need no account",
+		`href="/alerts?service=svc-001&service=svc-002"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+
+	// Google's logo stands on its button, from this site and not from Google.
+	if !strings.Contains(page, `<img src="/static/google-g.png" width="30" height="30" alt="">Continue with Google</a>`) {
+		t.Error("the Google button does not show Google's logo")
+	}
+}
+
+// An address of the visitor's own has to answer with a code. The page says so
+// before the address is given.
+func TestTheWebhookPageSaysThatACodeComesFirst(t *testing.T) {
+	r := newConnectRig(t)
+
+	const says = "a six-digit code, which you type in here"
+
+	if page := r.see("/alerts?service=svc-001&to=webhook", nil); !strings.Contains(page, says) {
+		t.Error("the webhook page does not speak of the code")
+	}
+
+	if page := r.see("/alerts?service=svc-001&to=slack", nil); strings.Contains(page, says) {
+		t.Error("the Slack page speaks of a code nobody gets")
+	}
+}

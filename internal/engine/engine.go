@@ -1048,6 +1048,10 @@ func (e *Engine) view(c *catalog.Catalog, b *config.Bundle, s *catalog.Service, 
 	v.Gaps = e.gaps(c, s, now)
 	v.Unread = e.unread[s.ID]
 
+	if v.HasO {
+		v.LastUnmonitored = e.official[s.ID].state.Unmonitored
+	}
+
 	if se.hasOff {
 		v.OfficialAt, v.OfficialMsg = se.offSeen.at, se.offSeen.state.Description
 		v.Maintenance = se.offSeen.state.State == probe.OfficialMaintenance

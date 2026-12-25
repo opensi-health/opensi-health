@@ -9,7 +9,7 @@
 <div class="stack lg">
 <section class="stack">
 <div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div>
-<h1>{{$v.Def.Name}} {{if $d.Reach}}API endpoint checks{{else}}uptime{{end}}, {{$d.Label}}</h1></div></div>
+<h1>{{title (printf "%s %s, %s" $v.Def.Name (or (and $d.Reach "API endpoint checks") "uptime") $d.Month) $v.Def.Name}}</h1></div></div>
 <p class="lead">{{$d.Who}} answered {{pct $row.Uptime}} of our checks in {{$d.Label}}, over {{daySpan $row.Days}} with data{{if $row.Incidents}}, with {{$row.Incidents}} {{if eq $row.Incidents 1}}incident{{else}}incidents{{end}}{{else}}, with no incident{{end}}. {{if $d.Reach}}{{reachNote}} {{end}}{{with $row.WatchedFrom}}{{.}}. {{end}}{{with $row.OpenSince}}{{.}}. {{end}}{{with $row.LongRunning}}{{.}}. {{end}}{{if not $d.Reach}}{{$d.Closing}} {{end}}{{template "look-sample" $d.R.Sample}}</p>
 {{with $d.R.UnreadNoteOf $row $v.Def.Name}}<p class="small">{{.}}</p>
 {{end}}{{if gt (len $d.Months) 1}}<div class="line tight">{{range $d.Months}}<a href="{{.URL}}" class="tab" {{if .On}}aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}

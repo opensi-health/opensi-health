@@ -180,7 +180,7 @@ func (h *Handlers) alertViews(rules []store.AlertRule, quiet map[uint64]bool, na
 			MinSeverity: status.Status(r.MinSeverity).Label(),
 			Quiet:       quiet[r.ID],
 			Terms:       searchTerms(name, other[r.ServiceID])}
-		if st, ok := h.officialNow(r.ServiceID); ok {
+		if st, ok := h.shownNow(r.ServiceID); ok {
 			v.Status = &st
 		}
 

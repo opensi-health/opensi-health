@@ -443,6 +443,8 @@ func TestTheSiteOverHTTP(t *testing.T) {
 			{"/fastest-llm-api", 200, "text/html", "Fastest LLM API"},
 			{"/drift", 200, "text/html", "88.4"},
 			{"/reports/2026-10", 200, "text/html", "October 2026"},
+			// The file's route is before the page's, whose {month} takes a dot.
+			{"/reports/2026-10.csv", 200, "text/csv", "service,title,start,end"},
 			{"/methodology", 200, "text/html", "Three signals"},
 			{"/pricing", 200, "text/html", "<h1"},
 			{"/about", 200, "text/html", "<h1"},
@@ -472,6 +474,7 @@ func TestTheSiteOverHTTP(t *testing.T) {
 			{"/compare/openai-vs-nope", 404, "text/html", "That page isn’t here"},
 			{"/reports/2026-13", 404, "text/html", "That page isn’t here"},
 			{"/reports/2027-01", 404, "text/html", "That page isn’t here"},
+			{"/reports/2027-01.csv", 404, "text/html", "That page isn’t here"},
 			{"/badge/nope.svg", 404, "application/json", "unknown service"},
 			{"/og/nope.png", 404, "application/json", "unknown service"},
 			{"/static/nope.css", 404, "application/json", "no such file"},

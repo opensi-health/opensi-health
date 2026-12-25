@@ -9,9 +9,9 @@ import (
 
 // StatusSample is the body GET /api/v1/status answers for s, cut to one
 // service: the first with a status. It is made by the code that answers the
-// request, so the sample the docs show cannot drift from the answer. of is how
-// many services the whole answer lists, and body is "" when none has a status.
-func StatusSample(s *engine.Snapshot, baseURL string, now func() time.Time) (body string, of int) {
+// request, so the sample the docs show cannot drift from the answer. It is
+// "" when none has a status.
+func StatusSample(s *engine.Snapshot, baseURL string, now func() time.Time) string {
 	a := &API{Deps{BaseURL: baseURL, Now: now}}
 
 	for _, v := range s.Services {
@@ -24,11 +24,11 @@ func StatusSample(s *engine.Snapshot, baseURL string, now func() time.Time) (bod
 			"generated_at": s.At, "monitoring_degraded": s.MonitoringDegraded, "sample_data": s.Sample, "services": []ServiceJSON{j},
 		}}, "", "  ")
 		if err != nil {
-			return "", 0
+			return ""
 		}
 
-		return string(b), len(s.Services)
+		return string(b)
 	}
 
-	return "", 0
+	return ""
 }

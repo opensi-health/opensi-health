@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // site is what the tests need to know about the running catalog. It is read
@@ -95,6 +96,16 @@ func discover(t *testing.T) site {
 	return siteVal
 }
 
+// monthName is a month as a report's heading names it: "December 2026".
+func monthName(month string) string {
+	at, err := time.Parse("2006-01", month)
+	if err != nil {
+		return month
+	}
+
+	return at.Format("January 2006")
+}
+
 // TestPublicPagesLoad opens every public page route in the browser: HTTP 200,
 // a title, a heading, no console error and no failed request.
 func TestPublicPagesLoad(t *testing.T) {
@@ -113,7 +124,7 @@ func TestPublicPagesLoad(t *testing.T) {
 		{"/compare/" + s.slug + "-vs-" + s.other, " vs "},
 		{"/fastest-llm-api", "Fastest LLM API"},
 		{"/drift", "Did your model quietly change?"},
-		{"/reports/" + s.month, "Super Intelligence reliability"},
+		{"/reports/" + s.month, monthName(s.month)},
 		{"/methodology", ""},
 		{"/pricing", "Pricing"},
 		{"/about", ""},
@@ -157,7 +168,7 @@ func TestPublicPagesLoad(t *testing.T) {
 	}
 
 	// /reports is a redirect to the newest month.
-	p.see("/reports", p.goTo("/reports"), 200, "Super Intelligence reliability")
+	p.see("/reports", p.goTo("/reports"), 200, monthName(s.month))
 
 	if loc := p.location(); loc != "/reports/"+s.month {
 		failf(t, "/reports: landed on %s, want /reports/%s", loc, s.month)

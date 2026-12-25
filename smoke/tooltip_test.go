@@ -13,16 +13,10 @@ func TestASourceIsSaidOnceInWords(t *testing.T) {
 	s := discover(t)
 	report := "/reports/" + s.month
 
-	// The short clauses of the Source column: the official status page,
-	// the two kinds of measurement, and the endpoint check shown beside an
-	// official page. A website check is not a
-	// source. The longer explanation is the legend under the table.
-	short := map[string]bool{
-		"Official status page":                   true,
-		"Measured by us with real calls":         true,
-		"Measured by us: its endpoint answers":   true,
-		"API endpoint answered: no model is run": true,
-	}
+	// The two words of the Source column: the official status page, our
+	// calls, and the check that an endpoint answers. A website check is not a
+	// source. The longer explanation is the note at the foot of the page.
+	short := map[string]bool{"Status page": true, "Our calls": true, "Our check": true}
 
 	for _, at := range []struct {
 		where string
@@ -31,9 +25,14 @@ func TestASourceIsSaidOnceInWords(t *testing.T) {
 		p := open(t, at.opts...)
 
 		for _, c := range []struct{ path, sel string }{
+			// On a phone the report leaves the source to its note.
 			{report, `main .scroll-x tbody tr:first-child .tag[data-tip]`},
 			{"/tools", `#live .tag[data-tip]`},
 		} {
+			if c.path == report && at.where == "390" {
+				continue
+			}
+
 			where := c.path + " at " + at.where
 			p.goTo(c.path)
 
@@ -78,7 +77,7 @@ func TestASourceIsSaidOnceInWords(t *testing.T) {
 			if !p.is(`(function () {
 				var cell = document.querySelector('main .scroll-x tbody tr td[data-l="Worst day"]');
 				var r = cell && cell.getBoundingClientRect();
-				return !!r && r.right <= document.documentElement.clientWidth && getComputedStyle(cell, "::before").content.indexOf("Worst day") >= 0;
+				return !!r && r.right <= document.documentElement.clientWidth && cell.innerText.indexOf("Worst day") >= 0;
 			})()`) {
 				failf(t, "%s at %s: the Worst day cell is off screen or does not name its column", report, at.where)
 			}

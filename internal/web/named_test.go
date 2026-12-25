@@ -66,7 +66,7 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 			t.Errorf("%s: canonical %v, want the page itself", path, m)
 		}
 
-		if m := h1Text.FindStringSubmatch(page.body); m == nil || visible(m[1]) != "Is "+n.Name+" down right now?" {
+		if m := h1Text.FindStringSubmatch(page.body); m == nil || untied(visible(m[1])) != "Is "+n.Name+" down right now?" {
 			t.Errorf("%s: heading %v, want the alias's name %q", path, m, n.Name)
 		}
 

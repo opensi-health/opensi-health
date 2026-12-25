@@ -46,7 +46,7 @@ func mcpSetups(base string) []mcpSetup {
 }
 
 // statusSample is the sample answer of GET /status as of now.
-func (w *Web) statusSample() (body string, of int) {
+func (w *Web) statusSample() string {
 	return api.StatusSample(w.Engine.Snapshot(), w.BaseURL, w.Now)
 }
 
@@ -57,8 +57,8 @@ func (w *Web) llmsAPI(b *strings.Builder, keys bool) {
 	b.WriteString("These work today, free and with no key.\n\n")
 	b.WriteString("Every service we track, as JSON (GET /api/v1/status):\n\n```sh\n" + statusCurl(w.BaseURL) + "\n```\n\n")
 
-	if body, of := w.statusSample(); body != "" {
-		b.WriteString("A sample answer, cut to one of the " + Count(of, "service", "services") + " it lists:\n\n```json\n" + body + "\n```\n\n")
+	if body := w.statusSample(); body != "" {
+		b.WriteString("A sample answer, cut to one service:\n\n```json\n" + body + "\n```\n\n")
 	}
 
 	b.WriteString("The MCP server is at " + w.BaseURL + MCPPath + ". It only reads. Its tools are list_services, get_status, get_incidents and get_impact.\n")

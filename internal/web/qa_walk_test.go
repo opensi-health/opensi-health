@@ -88,7 +88,7 @@ func TestReportTableStacksOnAPhone(t *testing.T) {
 	months := w.Reports.Months(w.Engine.Snapshot().Public(), now)
 
 	body := page(t, w, "/reports/"+months[0])
-	table := meta(body, `(?s)(<table class="table fold">.*?</table>)`)
+	table := meta(body, `(?s)(<table class="table fold report">.*?</table>)`)
 
 	if table == "" {
 		t.Fatal("the report's table is not a table that folds")

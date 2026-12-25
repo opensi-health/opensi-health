@@ -240,6 +240,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 		return status.NoData, false
 	}
 
+	d.Shown = func(id uint32) (status.Status, bool) { return shownStatus(eng.Snapshot(), id) }
 	d.HistorySince = func() time.Time { return web.FirstRead(eng.Snapshot().Public()) }
 	d.DriftScored = func() bool { return len(eng.Snapshot().Public().Drift) > 0 }
 	d.SLA = func(context.Context, *account.Session) []account.SLARow { return slaRows(eng.Snapshot(), s.baseURL) }
@@ -852,4 +853,16 @@ func mailVia(caps account.Capabilities) string {
 	}
 
 	return ""
+}
+
+// shownStatus is the status the site shows for a service: its official page's
+// or our own calls'. ok is false when there is neither.
+func shownStatus(s *engine.Snapshot, id uint32) (st status.Status, ok bool) {
+	for _, v := range s.Services {
+		if v.Def.ID == id {
+			return v.Status, v.HasO || v.Status != status.NoData
+		}
+	}
+
+	return status.NoData, false
 }

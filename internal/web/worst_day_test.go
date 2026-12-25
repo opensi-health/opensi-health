@@ -149,7 +149,7 @@ func TestI37TheReportSaysWhyADayIsTheWorst(t *testing.T) {
 	body := page(t, w, "/reports/2026-07")
 	_, rows := reportRows(t, body)
 
-	if text := strings.Join(strings.Fields(visible(rows["groq"])), " "); !strings.Contains(text, "11 Jul · 2 h 54 min in incident") {
+	if text := strings.Join(strings.Fields(visible(rows["groq"])), " "); !strings.Contains(text, "Worst day 11 Jul 2 h 54 min in incident") {
 		t.Errorf("the groq row reads %q, want its worst day and why", text)
 	}
 

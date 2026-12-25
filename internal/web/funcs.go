@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"html/template"
 	"math"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -488,6 +490,7 @@ func funcs() template.FuncMap {
 		"lower":        strings.ToLower,
 		"kindName":     KindName,
 		"tie":          Tie,
+		"title":        Title,
 		"join":         strings.Join,
 		// monthLabel is a report's month, 2026-10, in words.
 		"monthLabel": func(m string) string {
@@ -678,6 +681,45 @@ func FailText(f engine.Failure) string {
 // non-breaking one; nothing else about the text changes.
 func Tie(s string) string {
 	return strings.ReplaceAll(s, "Super Intelligence", "Super Intelligence")
+}
+
+// unbroken are the parts of a heading a line must not break in: a date, a
+// month with its year, a number with its unit, and "right now?".
+var unbroken = regexp.MustCompile(`\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?: \d{4})?\b` +
+	`|\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4}\b` +
+	`|\b\d[\d.,]* (?:ms|s|min|minutes?|h|hours?|days?|services?)\b|right now\?$|so far$`)
+
+// Title is a page's heading. It wraps between its parts and never inside one:
+// a date, a number with its unit, or one of the names it is given. A name
+// goes to the next line whole, and is broken only when it is longer than one.
+func Title(s string, names ...string) template.HTML {
+	s = unbroken.ReplaceAllStringFunc(Tie(s), func(m string) string { return strings.ReplaceAll(m, " ", "\u00a0") })
+
+	// The longest name first, so that one inside another is not taken for it.
+	names = slices.DeleteFunc(slices.Clone(names), func(n string) bool { return !strings.Contains(n, " ") })
+	slices.SortStableFunc(names, func(a, b string) int { return len(b) - len(a) })
+
+	var out strings.Builder
+
+	for s != "" {
+		at, name := len(s), ""
+
+		for _, n := range names {
+			if i := strings.Index(s, n); i >= 0 && i < at {
+				at, name = i, n
+			}
+		}
+
+		out.WriteString(template.HTMLEscapeString(s[:at]))
+
+		if name != "" {
+			out.WriteString(`<span class="nb">` + template.HTMLEscapeString(name) + `</span>`)
+		}
+
+		s = s[at+len(name):]
+	}
+
+	return template.HTML(out.String()) //nolint:gosec // every word is escaped above
 }
 
 // usd writes an amount of money. The daily budget can be a fraction of a

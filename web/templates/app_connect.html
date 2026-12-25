@@ -17,7 +17,7 @@
 
 {{else if eq .Step "paste"}}
 <div class="stack sm"><h1>Paste the {{if eq .To "slack"}}Slack{{else if eq .To "discord"}}Discord{{else}}webhook{{end}} address</h1>
-<p class="lead">{{if eq .To "slack"}}It starts with https://hooks.slack.com/.{{else if eq .To "discord"}}It starts with https://discord.com/api/webhooks/.{{else}}From Slack, Discord, Google Chat, or an https address of your own.{{end}} We send a test there right away.</p></div>
+<p class="lead">{{if eq .To "slack"}}It starts with https://hooks.slack.com/.{{else if eq .To "discord"}}It starts with https://discord.com/api/webhooks/.{{else}}From Slack, Discord, Google Chat, or an https address of your own.{{end}} We send a test there right away.{{if eq .To "webhook"}} To an address of your own the test brings a six-digit code, which you type in here before alerts start.{{end}}</p></div>
 {{template "connect-error" .}}
 <form method="post" action="/alerts/connect" class="stack">
 {{range .Services}}<input type="hidden" name="service" value="{{.Slug}}">{{end}}{{if .Serious}}<input type="hidden" name="serious" value="1">{{end}}

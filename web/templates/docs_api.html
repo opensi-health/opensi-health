@@ -11,7 +11,7 @@
 <div class="prose">
 <h2 id="status">Get the status of every service we track</h2>
 <pre class="code">{{.D.Curl}}</pre>
-{{if .D.Sample}}<p>A sample answer, as it reads now, cut to one of the {{count .D.SampleOf "service" "services"}} it lists:</p>
+{{if .D.Sample}}<p>A sample answer, as it reads now, cut to one service:</p>
 <pre class="code">{{.D.Sample}}</pre>{{end}}
 <ul>
 <li><code>source</code> is what sets the status: <code>measured</code>, <code>official</code>, or <code>none</code>, as for a service that is still “Coming soon” on the site.</li>

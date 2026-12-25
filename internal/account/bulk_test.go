@@ -49,7 +49,7 @@ func newListRig(t *testing.T, n int, plan Plan) *listRig {
 
 		return 0, "", false
 	}
-	r.h.d.Official = func(id uint32) (status.Status, bool) { st, ok := r.state[id]; return st, ok }
+	r.h.d.Shown = func(id uint32) (status.Status, bool) { st, ok := r.state[id]; return st, ok }
 
 	r.cookie, r.s = r.signIn("ada@example.com")
 	r.plan(r.s.TeamID, plan)
@@ -647,13 +647,13 @@ func TestTheOverviewCountsOnlyWhatWasRead(t *testing.T) {
 	r := newListRig(t, 4, Pro)
 	r.watch(4)
 
-	read := r.h.d.Official
+	read := r.h.d.Shown
 	// No answer, and an answer that there is no data.
 	for _, unread := range []struct {
 		st status.Status
 		ok bool
 	}{{0, false}, {status.NoData, true}} {
-		r.h.d.Official = func(id uint32) (status.Status, bool) {
+		r.h.d.Shown = func(id uint32) (status.Status, bool) {
 			if id == 101 {
 				return unread.st, unread.ok
 			}
@@ -666,7 +666,7 @@ func TestTheOverviewCountsOnlyWhatWasRead(t *testing.T) {
 		}
 	}
 
-	r.h.d.Official = read
+	r.h.d.Shown = read
 	if page := r.view("/app"); !strings.Contains(page, "<small>of 4</small>") || strings.Contains(page, "with no data</small>") {
 		t.Error("the overview does not count four when all are read")
 	}

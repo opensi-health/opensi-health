@@ -81,6 +81,48 @@ type ReportRow struct {
 	Earlier string `json:"earlier,omitempty"`
 	// Unread is how long in the month we had no reading of the service.
 	Unread time.Duration `json:"unread_ns,omitempty"`
+	// NoStatus says that the service had no status when the report of a
+	// running month was made: the home page does not count it at that moment.
+	NoStatus bool `json:"no_status,omitempty"`
+	// Unjudged says that its status page monitors none of the parts it lists:
+	// the row has what the provider posted, and may lack the rest.
+	Unjudged bool `json:"unjudged,omitempty"`
+}
+
+// UnjudgedNote is the row's note of a page that monitors nothing, or "".
+func (r ReportRow) UnjudgedNote() string {
+	if !r.Unjudged {
+		return ""
+	}
+
+	return "Its status page doesn’t monitor the parts it lists, so incidents may be missing"
+}
+
+// NoStatus is how many of the services had no status when the report of a
+// running month was made.
+func (r *Report) NoStatus() int {
+	n := 0
+
+	for _, row := range r.Rows {
+		if row.NoStatus {
+			n++
+		}
+	}
+
+	return n
+}
+
+// WatchedLine is how many services the report is of, by the home page's count:
+// "197 services watched", and "1 more without a status right now".
+func (r *Report) WatchedLine() string {
+	n := r.NoStatus()
+	line := Count(len(r.Rows)-n, "service", "services") + " watched"
+
+	if n > 0 {
+		line += ", " + Num(n) + " more without a status right now"
+	}
+
+	return line
 }
 
 // WatchedFrom is the row's note of a first reading later than the report's
@@ -149,6 +191,10 @@ type Report struct {
 	// that is after the month began: nothing is known of earlier gaps.
 	Unread      time.Duration `json:"unread_ns,omitempty"`
 	UnreadSince string        `json:"unread_since,omitempty"`
+	// List is the incidents of the month, and those open from before it, one
+	// by one. It is nil in a report stored before it was kept, and empty for
+	// a month with no incident.
+	List []ReportIncident `json:"list"`
 }
 
 // unreadSince is the sentence on where the record starts, or "".
@@ -217,20 +263,15 @@ func (r *Report) Label() string {
 	return t.Format("January 2006")
 }
 
-// Heading is the month as the report's page names it. A month that is not
-// over is "so far", and a month whose data starts after the 1st says when:
-// "October 2026 so far · data from 6 Oct".
-func (r *Report) Heading() string {
-	h := r.Label()
-	if !r.Complete {
-		h += " so far"
+// FromDay is the day the report's data starts, as "18 December", or "" when
+// that is the first of the month or was not recorded.
+func (r *Report) FromDay() string {
+	from, err := time.Parse(time.DateOnly, r.From)
+	if err != nil || from.Day() == 1 {
+		return ""
 	}
 
-	if from, err := time.Parse("2006-01-02", r.From); err == nil && from.Day() > 1 {
-		h += " · data from " + from.Format("2 Jan")
-	}
-
-	return h
+	return from.Format("2 January")
 }
 
 // WorstNote says how the report chose each row's worst day.
@@ -240,17 +281,6 @@ func (r *Report) WorstNote() string {
 	}
 
 	return "Worst day is the day with the lowest uptime of ours."
-}
-
-// WorstLine is the row's worst-day cell: "11 Dec · 2 h 54 min in incident".
-// A row stored before the reason was kept says the day alone, and a row
-// with no worst day says nothing.
-func (r ReportRow) WorstLine() string {
-	if r.WorstDay == "" || r.WorstWhat == "" {
-		return r.WorstDay
-	}
-
-	return r.WorstDay + " · " + r.WorstWhat
 }
 
 // NoWorst is what a screen reader hears for a row with no worst day.
@@ -512,28 +542,28 @@ func worstOf(v *engine.Service, incs []*incident.Incident, ours bool, start, end
 	return best.Format("2 Jan"), Count(most, "failed check", "failed checks")
 }
 
-// SourceTag is the small tag a report row shows for its source, with the
-// short clause it says under the pointer. The clause is short because the
-// table card cuts what leaves it; the legend under the table says the rest. The letters are the directory's: O for
+// SourceTag is what a report row shows for its source: Short, two words that
+// stay on one line. The note at the foot of the page says the rest. Tip is the
+// clause in full, and the letters are the directory's: O for
 // the official status page, M for a measurement.
-type SourceTag struct{ Letter, Tip, Class string }
+type SourceTag struct{ Letter, Tip, Short string }
 
 // SourceTag gives the tag of the row's source. A row with no source (a report
 // stored before the column existed) has none.
 func (r ReportRow) SourceTag() SourceTag {
 	if r.Called {
-		return SourceTag{"M", "Measured by us with real calls", "bg-tint text-accent-dark"}
+		return SourceTag{"M", "Measured by us with real calls", "Our calls"}
 	}
 
 	switch r.Source {
 	case "Official status page":
-		return SourceTag{"O", "Official status page", "bg-official-bg text-official-fg"}
+		return SourceTag{"O", "Official status page", "Status page"}
 	case "Our calls":
-		return SourceTag{"M", "Measured by us with real calls", "bg-tint text-accent-dark"}
+		return SourceTag{"M", "Measured by us with real calls", "Our calls"}
 	case "Our checks":
 		// Not M: a check that the API server answers runs no model
 		// (measuredByUs). A row stored before Reach existed is one too.
-		return SourceTag{"A", reachTitle + ": no model is run", "bg-tint text-sub"}
+		return SourceTag{"A", reachTitle + ": no model is run", "Our check"}
 	}
 
 	return SourceTag{}
@@ -598,6 +628,33 @@ func (r *Reports) Put(rep *Report) {
 	r.stored[rep.Month] = rep
 }
 
+// reported is the services a month's report has a row for: those we watch now,
+// and those whose page cannot be read at this moment but that we have read, or
+// hold an incident of. A page that is out of reach when the report is made
+// takes nothing back. One whose page monitors none of its parts, with no
+// incident held, has no row: a row would say that it had none.
+func reported(s *engine.Snapshot, held map[uint32][]*incident.Incident) []*engine.Service {
+	var out []*engine.Service
+
+	for _, v := range s.Services {
+		if noSource(v) {
+			continue
+		}
+
+		if rated(v) || len(held[v.Def.ID]) > 0 || (v.HasO && !v.Since.IsZero() && !unjudged(v)) {
+			out = append(out, v)
+		}
+	}
+
+	return out
+}
+
+// unjudged is Blind that a page out of reach at this moment does not undo: it
+// goes by the last reading of the page.
+func unjudged(v *engine.Service) bool {
+	return Blind(v) || (v.HasO && v.LastUnmonitored && v.Official == status.NoData && v.Measured == status.NoData && len(KnownDays(v.Days)) == 0)
+}
+
 // Build computes the report of a month from the snapshot.
 //
 // A row is a provider the site watches: every service with a status, as the
@@ -608,12 +665,12 @@ func (r *Reports) Put(rep *Report) {
 // no day of data and no incident for has no report.
 func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 	start, err := time.Parse("2006-01", month)
-	if err != nil {
+	if err != nil || start.After(now) {
 		return nil
 	}
 
 	end := start.AddDate(0, 1, 0)
-	rep := &Report{Month: month, Generated: now.UTC(), Complete: !now.Before(end), Sample: s.Sample, WorstByTrouble: true}
+	rep := &Report{Month: month, Generated: now.UTC(), Complete: !now.Before(end), Sample: s.Sample, WorstByTrouble: true, List: []ReportIncident{}}
 	rep.Unread = incident.Covered(s.Unread, start, end)
 
 	if s.UnreadSince.After(start) && s.UnreadSince.Before(end) {
@@ -657,8 +714,9 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 
 	// The first reading of each row's service, set beside From once it is known.
 	since := map[string]time.Time{}
+	held := reportHeld(s, start, end)
 
-	for _, v := range watched(s) {
+	for _, v := range reported(s, held) {
 		// A service we first read after the month ended has nothing to say of
 		// it. A first reading older than the history we keep is only the
 		// oldest one still held, and says nothing of the month.
@@ -672,6 +730,20 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 		}
 
 		since[v.Def.Slug] = read
+
+		// A service known through its official page has no day of data until
+		// something happens on it. We read it all the same, from its first
+		// reading, or from before the history we keep. The days a snapshot has
+		// reach to its own: a month after them is not one we read.
+		reaches := len(v.Days) > 0 && !v.Days[len(v.Days)-1].Date.Before(start)
+
+		switch oldest := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-engine.DaySlots); {
+		case !v.HasO || v.Since.IsZero() || !reaches:
+		case read.After(start):
+			first(read)
+		case !read.IsZero() || !start.Before(oldest):
+			first(start)
+		}
 
 		for _, d := range v.Days {
 			if !d.Date.Before(start) && d.Date.Before(end) && d.Status != status.NoData {
@@ -752,10 +824,12 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			}
 		}
 
+		row.NoStatus, row.Unjudged = !rated(v) && !rep.Complete, unjudged(v)
 		row.OpenSince = reportOpenSince(open, end)
 		row.LongRunning = longNote(s, v, start, end)
 		row.Earlier = earlierNote(s, v, start, end)
 		row.Unread = incident.Covered(v.Unread, start, end)
+		rep.List = append(rep.List, reportList(v, held[v.Def.ID], start, now)...)
 
 		ours := row.Source == "Our calls" || row.Source == "Our checks"
 		row.WorstDay, row.WorstWhat = worstOf(v, counted, ours, start, end, now)
@@ -776,6 +850,16 @@ func Build(s *engine.Snapshot, month string, now time.Time) *Report {
 			rep.Rows[i].Since = day.Format("2006-01-02")
 		}
 	}
+
+	// In the order they began, for the file. One with no known start is first.
+	sort.SliceStable(rep.List, func(i, j int) bool {
+		a, b := rep.List[i], rep.List[j]
+		if !a.Start.Equal(b.Start) {
+			return a.Start.Before(b.Start)
+		}
+
+		return a.ID < b.ID
+	})
 
 	troubled := func(r ReportRow) bool { return r.Incidents > 0 || (r.HasUptime() && r.Uptime < 0.99995) }
 
@@ -837,7 +921,8 @@ func (r *Reports) Get(s *engine.Snapshot, month string, now time.Time) *Report {
 		return checkedCalls(s, rep)
 	}
 
-	return Build(s, month, now)
+	// With the services that have no status now: the page counts them apart.
+	return Build(s.Full(), month, now)
 }
 
 // checkedCalls is a stored report whose "Our calls" rows say so only where
@@ -912,7 +997,7 @@ func (r *Reports) Months(s *engine.Snapshot, now time.Time) []string {
 
 	for i := range 4 {
 		m := now.UTC().AddDate(0, -i, 0).Format("2006-01")
-		if !seen[m] && Build(s, m, now) != nil {
+		if !seen[m] && Build(s.Full(), m, now) != nil {
 			seen[m] = true
 		}
 	}
@@ -1012,9 +1097,8 @@ func (w *Web) report(ctx *gofr.Context) (any, error) {
 			return "", nil, httpx.NotFound(msg)
 		}
 
-		p.Title = titled("Reliability report, " + rep.Label())
-		p.Desc = fmt.Sprintf("Reliability of %s in %s: %d %s, how long each service was in trouble and its worst day.",
-			Count(len(rep.Rows), "Super Intelligence (AI) service", "Super Intelligence (AI) services"), rep.Label(), rep.Incidents, plural(rep.Incidents, "incident", "incidents"))
+		p.Title = titled("Outage & reliability report, " + rep.Label())
+		p.Desc = reportDesc(rep)
 		p.Nav = "reports"
 
 		// The newest report is where "Reports" goes: it has nothing above it.
@@ -1024,16 +1108,34 @@ func (w *Web) report(ctx *gofr.Context) (any, error) {
 		}
 
 		p.crumbs(trail...)
-		p.JSONLD = append(p.JSONLD, JSONLD(map[string]any{
-			"@context": "https://schema.org", "@type": "Dataset",
-			"name":        "Super Intelligence service reliability, " + rep.Label(),
-			"description": p.Desc, "url": p.Canonical, "temporalCoverage": month,
-			"creator":             map[string]any{"@type": "Organization", "name": "OpenSI Health", "url": w.BaseURL},
-			"variableMeasured":    []string{"uptime", "incident count", "downtime", "detection lead time"},
-			"isAccessibleForFree": true,
-		}))
 
-		p.D = map[string]any{"R": rep, "Months": w.Reports.Months(p.S, p.Now), "Monthly": w.monthlyLinks(p.S, rep)}
+		from, to := rep.days()
+		data := map[string]any{
+			"@context": "https://schema.org", "@type": "Dataset",
+			"name":        "Super Intelligence service incidents, " + rep.Label(),
+			"description": p.Desc, "url": p.Canonical, "temporalCoverage": from.Format(time.DateOnly) + "/" + to.Format(time.DateOnly),
+			"creator":             creator(w.BaseURL),
+			"variableMeasured":    reportVariables(rep),
+			"isAccessibleForFree": true,
+		}
+
+		// An incident the site no longer holds has no page to link to.
+		held, file := map[uint64]bool{}, ""
+		for _, it := range rep.List {
+			held[it.ID] = p.S.Incident(it.ID) != nil
+		}
+
+		if rep.List != nil {
+			file = reportCSVPath(rep.Month)
+			data["distribution"] = []map[string]any{{
+				"@type": "DataDownload", "encodingFormat": "text/csv", "contentUrl": w.BaseURL + file,
+			}}
+		}
+
+		p.JSONLD = append(p.JSONLD, JSONLD(data))
+		p.D = map[string]any{
+			"R": rep, "Months": w.Reports.Months(p.S, p.Now), "Monthly": w.monthlyLinks(p.S, rep), "Held": held, "File": file,
+		}
 
 		return "report", p, nil
 	})

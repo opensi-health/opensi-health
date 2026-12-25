@@ -5,7 +5,7 @@
 
 <div id="live" class="stack lg"{{template "live" .}}>
 <section class="stack">
-<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div class="stack sm"><h1>{{$v.Def.Name}} outages and incident history</h1>
+<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}<div class="stack sm"><h1>{{title (printf "%s outages" $v.Def.Name) $v.Def.Name}}</h1>
 <div class="line">{{template "st-pill" $v.Status}}</div></div></div>
 <p class="lead">{{$d.Lede}} {{template "look-sample" $v.Sample}}</p>
 {{with $d.Long}}{{template "look-long" .}}{{end}}

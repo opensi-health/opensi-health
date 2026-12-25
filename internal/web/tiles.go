@@ -92,13 +92,16 @@ func watched(s *engine.Snapshot) []*engine.Service {
 	var known []*engine.Service
 
 	for _, v := range s.Services {
-		if present(v) && v.Status != status.NoData {
+		if rated(v) {
 			known = append(known, v)
 		}
 	}
 
 	return known
 }
+
+// rated reports whether a service has a status now, and so counts as watched.
+func rated(v *engine.Service) bool { return present(v) && v.Status != status.NoData }
 
 // listed is every service the directory has a tile for. A service that
 // nothing could give a status has a page of its own, which says so, and no

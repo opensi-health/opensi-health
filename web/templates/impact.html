@@ -3,7 +3,7 @@
 <div id="live" class="wrap stack lg"{{template "live" .}} hx-select-oob="#live-after">
 <section class="stack">
 {{template "look-crumbs" .Crumbs}}
-<h1>{{$d.Heading}}</h1>
+<h1>{{title $d.Heading $d.Name}}</h1>
 <p class="lead">{{$d.Lead}}{{with $d.Reports}} {{$d.Name}} reports: {{template "vendor-quote" .}}.{{end}}{{with $d.LeadAfter}} {{.}}{{end}}</p>
 {{with $d.Long}}{{template "look-long" .}}{{end}}
 </section>

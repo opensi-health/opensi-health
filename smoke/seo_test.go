@@ -137,7 +137,7 @@ func TestFamilyPages(t *testing.T) {
 		figures             []*regexp.Regexp
 		links               []string // hrefs the page must carry, as prefixes
 	}{
-		{"outages", f.outages, "outages and incident history", nil, []string{"/status/", "/is-", "/incidents"}},
+		{"outages", f.outages, " outages", nil, []string{"/status/", "/is-", "/incidents"}},
 		{"latency", f.latency, "latency and performance", []*regexp.Regexp{msFigure}, []string{"/status/" + s.slug, "/outages/", "/methodology"}},
 		{"uptime", f.uptime, "uptime, ", []*regexp.Regexp{pctFigure}, []string{"/status/" + s.slug, "/reports/"}},
 		{"alternatives", f.alternatives, "alternatives", []*regexp.Regexp{pctFigure}, []string{"/status/", "/compare/"}},
@@ -254,6 +254,9 @@ func TestFamilyPages(t *testing.T) {
 
 			p.goTo(from)
 
+			// A service with a quiet month is in the report's closed list.
+			p.str(`(function () { var d = document.getElementById("quiet-providers"); if (d) d.open = true; return ""; })()`)
+
 			if !p.has(sel) {
 				failf(t, "%s: no such link (%s)", where, sel)
 
@@ -272,13 +275,13 @@ func TestFamilyPages(t *testing.T) {
 		hop(status, "uptime by month", `main a.tab[href="`+f.uptime+`"]`, "uptime, ")
 		hop(f.latency, "back to status", `main a.tab[href="`+status+`"]`, "")
 		hop(f.alternatives, "side by side", `main a[href^="/compare/"]`, " vs ")
-		hop(f.uptime, "the month's report", `main a[href^="/reports/"]`, "Super Intelligence reliability")
+		hop(f.uptime, "the month's report", `main a[href^="/reports/"]`, monthName(strings.TrimPrefix(f.uptime, "/uptime/"+s.slug+"/")))
 		hop("/reports/"+strings.TrimPrefix(f.uptime, "/uptime/"+s.slug+"/"), "a service's month", `main a[href="`+f.uptime+`"]`, "uptime, ")
 
 		outSlug := strings.TrimPrefix(f.outages, "/outages/")
 
-		hop("/status/"+outSlug, "outage history", `main a[href="`+f.outages+`"]`, "outages and incident history")
-		hop("/is-"+outSlug+"-down", "outage history", `main a[href="`+f.outages+`"]`, "outages and incident history")
+		hop("/status/"+outSlug, "outage history", `main a[href="`+f.outages+`"]`, " outages")
+		hop("/is-"+outSlug+"-down", "outage history", `main a[href="`+f.outages+`"]`, " outages")
 		hop(f.outages, "back to status", `main a.tab[href="/status/`+outSlug+`"]`, "")
 
 		// The status page's own nav lands on its named sections.

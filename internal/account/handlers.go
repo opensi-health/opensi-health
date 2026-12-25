@@ -182,6 +182,10 @@ type Deps struct {
 	// to show beside a customer's own check. ok is false when we do not read
 	// its status page.
 	Official func(serviceID uint32) (st status.Status, ok bool)
+	// Shown is the status a service's page shows right now, whether it comes
+	// from the official status page or from our own calls: what an alert is
+	// about. ok is false when nothing gives one.
+	Shown func(serviceID uint32) (st status.Status, ok bool)
 	// Unwatched reports whether a service is one we have no source of a
 	// status for. An address left for it waits for the day we watch it.
 	Unwatched func(slug string) bool
@@ -524,6 +528,9 @@ func (h *Handlers) alias(to string) gofr.Handler {
 type alertsAsked struct {
 	Heading string
 	Free    int // how many services Free alerts about
+	// Setup is where alerts are set up without an account, with the same
+	// services ticked, or "" where that is off.
+	Setup string
 }
 
 // alertsFor is alertsAsked for a sign-in that goes on to next, or nil.
@@ -539,6 +546,13 @@ func (h *Handlers) alertsFor(next string) *alertsAsked {
 	if h.d.Services != nil {
 		if _, name, ok := h.d.Services(u.Query().Get("service")); ok {
 			a.Heading += " for " + name
+		}
+	}
+
+	if h.guestsOn() {
+		a.Setup = SetupPath
+		if picked := u.Query()["service"]; len(picked) > 0 {
+			a.Setup += "?" + url.Values{"service": picked}.Encode()
 		}
 	}
 
@@ -1347,7 +1361,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 		for _, r := range rules {
 			if sent[r.ServiceID] && !covered[r.ServiceID] {
-				if st, ok := h.officialNow(r.ServiceID); !ok || st == status.NoData {
+				if st, ok := h.shownNow(r.ServiceID); !ok || st == status.NoData {
 					unread++
 				} else if st.Bad() {
 					troubled++
@@ -1418,7 +1432,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 			v := pickView{Slug: ref.Slug, Name: ref.Name, Category: ref.Category, Drift: ref.Drift,
 				Terms:  searchTerms(ref.Name, ref.Aliases),
 				Picked: picked[ref.Slug]}
-			if st, ok := h.officialNow(ref.ID); ok {
+			if st, ok := h.shownNow(ref.ID); ok {
 				v.Status = &st
 			}
 
@@ -2313,16 +2327,16 @@ func (h *Handlers) CheckAdd(ctx *gofr.Context) (any, error) {
 	}, nil)
 }
 
-// official puts the provider's own status beside a check that names one.
-// officialNow is a service's official status right now, when it is read.
-func (h *Handlers) officialNow(serviceID uint32) (status.Status, bool) {
-	if serviceID == 0 || h.d.Official == nil {
+// shownNow is the status a service's page shows right now, when it has one.
+func (h *Handlers) shownNow(serviceID uint32) (status.Status, bool) {
+	if serviceID == 0 || h.d.Shown == nil {
 		return 0, false
 	}
 
-	return h.d.Official(serviceID)
+	return h.d.Shown(serviceID)
 }
 
+// official puts the provider's own status beside a check that names one.
 func (h *Handlers) official(v *probeView, serviceID uint32) {
 	if serviceID == 0 || h.d.Official == nil || h.d.ServiceList == nil {
 		return

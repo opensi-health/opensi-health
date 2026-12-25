@@ -175,8 +175,11 @@ func statusDays(v *engine.Service, incs []*incident.Incident, since, now time.Ti
 				to = now
 			}
 
-			if !worst.Bad() && !minor && incident.Covered(v.Unread, d, to) >= to.Sub(d) {
+			if !worst.Bad() && incident.Covered(v.Unread, d, to) >= to.Sub(d) {
 				bar.Status, bar.Tip = status.NoData, d.Format("2 Jan")+": "+note
+				if minor {
+					bar.Tip += " · " + engine.MinorTip
+				}
 			} else {
 				bar.Tip += " · " + note
 			}

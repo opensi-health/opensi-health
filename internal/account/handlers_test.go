@@ -50,6 +50,7 @@ func newRenderer(t *testing.T) tmplRenderer {
 	fm := template.FuncMap{
 		"theName":  func(n string) string { return n },
 		"icon":     func(string) template.HTML { return "" },
+		"asset":    func(name string) string { return "/static/" + name },
 		"kindName": func(k string) string { return k },
 		"lower":    strings.ToLower,
 		"join":     strings.Join,

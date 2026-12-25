@@ -87,9 +87,13 @@ func TestThisMonthsReportListsEveryProviderTheBoardCounts(t *testing.T) {
 	text := strings.Join(strings.Fields(visible(body)), " ")
 	home := strings.Join(strings.Fields(visible(do(t, w.home, in{}).body)), " ")
 
-	summary := fmt.Sprintf("%d services watched · %d measured by us · %s", board.All, rep.Measured(), Count(rep.Incidents, "incident", "incidents"))
+	summary := fmt.Sprintf("%d services watched · %s", board.All, Count(rep.Incidents, "incident", "incidents"))
 	if !strings.Contains(text, summary) {
 		t.Errorf("the report does not say %q", summary)
+	}
+
+	if want := Count(rep.Measured(), "service", "services") + " measured by us with real calls."; !strings.Contains(text, want) {
+		t.Errorf("the report does not say %q", want)
 	}
 
 	if !regexp.MustCompile(fmt.Sprintf(`\b%d services\b`, board.All)).MatchString(home) {
@@ -117,7 +121,7 @@ func TestThisMonthsReportListsEveryProviderTheBoardCounts(t *testing.T) {
 
 	cell := func(i int) string { return strings.Join(strings.Fields(visible(cells[i][1])), " ") }
 
-	if !strings.Contains(cells[2][1], `<span aria-hidden="true">O</span>`) || cell(3) != "— No uptime figure of ours" || cell(4) != "0" || cell(5) != "None" || cell(6) != "— No incidents this month" {
+	if !strings.Contains(cells[2][1], `<span aria-hidden="true">O</span>`) || cell(3) != "— No uptime figure of ours" || cell(4) != "0 incidents" || cell(5) != "None" || cell(6) != "— No incidents this month" {
 		t.Errorf("the quiet row of %s reads %q | %q | %q | %q | %q", quiet["O"], cell(2), cell(3), cell(4), cell(5), cell(6))
 	}
 
@@ -278,7 +282,7 @@ func TestAStoredReportIsKeptAsStored(t *testing.T) {
 	}
 
 	text := strings.Join(strings.Fields(visible(body)), " ")
-	if want := "1 service watched · 1 measured by us · 1 incident."; !strings.Contains(text, want) {
+	if want := "1 service watched · 1 incident"; !strings.Contains(text, want) {
 		t.Errorf("the stored month does not say %q", want)
 	}
 }

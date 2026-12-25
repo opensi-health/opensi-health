@@ -83,10 +83,10 @@ func TestTheRefundPolicyIsLinkedWhereSomethingIsSold(t *testing.T) {
 	refund = page("/refund")
 	mustHave(t, "/refund", refund,
 		"Ada Example, an individual in India", "Dodo Payments", "merchant of record",
-		"Pro:</strong> $9 per month, or $79 per year.", "Pro will start with a 14-day free trial", "adds sales tax or VAT where it applies", "renews at the end of each month or year you paid for", "You can cancel at any time",
+		"Pro:</strong> $9 per month, or $79 per year.", "adds sales tax or VAT where it applies", "renews at the end of each month or year you paid for", "You can cancel at any time",
 		"within 7 days of your first payment", "within 3 working days", "Checkout is not open yet",
 		`href="mailto:ada@example.org"`, "does not take away any right")
-	mustLack(t, "/refund", refund, "Team", "Nothing is sold on this site", `name="robots" content="noindex`)
+	mustLack(t, "/refund", refund, "free trial", "Team", "Nothing is sold on this site", `name="robots" content="noindex`)
 
 	terms := page("/terms")
 	mustHave(t, "/terms", terms, `id="purchases"`, "Ada Example, an individual in India", "Dodo Payments", `href="/refund"`, "never changes a status", "renews at the end of each month or year you paid for, until you cancel")

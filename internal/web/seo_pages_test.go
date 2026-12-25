@@ -202,7 +202,7 @@ func TestOutagesPage(t *testing.T) {
 	body := page(t, w, "/outages/openai")
 	text := strings.Join(strings.Fields(visible(body)), " ")
 
-	if got := h1(body); got != "OpenAI outages and incident history" {
+	if got := h1(body); got != "OpenAI outages" {
 		t.Errorf("h1 = %q", got)
 	}
 
@@ -1189,7 +1189,7 @@ func TestSuggestionsStandWhereTheyAreFew(t *testing.T) {
 	mustLack(t, "/errors/openrouter", squeeze(few), `<th scope="col">What to do</th>`)
 
 	many := squeeze(untied(page(t, w, "/errors/openai")))
-	mustHave(t, "/errors/openai", many, "No meaning is quoted here.", "Issue on [OpenAI’s] servers.")
+	mustHave(t, "/errors/openai", many, "No meaning given.", "Issue on [OpenAI’s] servers.")
 	mustLack(t, "/errors/openai", many, "Please see this page", "Contact us")
 }
 
