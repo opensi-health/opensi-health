@@ -7,6 +7,12 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ## v0.1.29 (2026-12-25)
 
+### Added
+
+- GitHub's mark at the top of every page, beside "Sign in", and "Source on
+  GitHub" in the "More" menu on a phone and a small tablet. The foot of the
+  page has a line for whoever wants to give the project a star.
+
 ### Changed
 
 - **A shorter weekly email in a busy week.** With more than three incidents it

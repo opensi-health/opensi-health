@@ -23,6 +23,11 @@
 
 {{define "look-brand"}}<a class="brand" href="/">{{template "logo"}}</a>{{end}}
 
+{{/* The way to the source: GitHub's own mark in the grey of the text, and no
+     number. From 900px it stands beside "Sign in"; under that the row is full,
+     and "Source on GitHub" is a line of "More". */}}
+{{define "look-source"}}<a class="source" href="{{.Repo}}" rel="noopener" aria-label="Source on GitHub">{{if logo "github"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>{{else}}GitHub{{end}}</a>{{end}}
+
 {{/* Signed in, "More" is there at every width: it holds Admin and Sign out. */}}
 {{define "look-top"}}<header class="top"><div class="wrap">
 {{template "look-brand"}}
@@ -38,6 +43,7 @@
 <details class="more{{if .Viewer.SignedIn}} always{{end}}"><summary>More{{icon "down"}}</summary><div class="menu">{{template "look-more" .}}{{if .Viewer.SignedIn}}{{template "look-me" .}}{{end}}</div></details>
 </nav>
 {{if and (not .OwnSearch) (ne .Canonical (print .Base "/"))}}{{template "find" dict "ID" "top-q" "Label" "Find a service"}}{{end}}
+{{template "look-source" .}}
 {{if .Viewer.SignedIn}}<a class="btn" href="/app">Your alerts</a>
 {{else if and (eq .Canonical (print .Base "/")) (.Can "signin") (.Can "alerts")}}{{/* The home page has both ways to be told in its first screen. */}}<a class="btn2" href="/signin">Sign in</a>
 {{else}}{{if .Can "signin"}}<a class="btn3 signin" href="/signin">Sign in</a>{{end}}<a class="btn" data-alerts href="{{.AlertsHref}}">{{if .Can "alerts"}}Get alerts{{else}}Alerts waitlist{{end}}</a>{{end}}
@@ -45,6 +51,7 @@
 
 {{define "look-more"}}{{if .DriftReady}}{{template "look-link" dict "Class" "also" "Href" "/drift" "Label" "Drift" "On" (eq .Nav "drift")}}{{end}}
 {{if .HasReports}}{{template "look-link" dict "Class" "also" "Href" .ReportsHref "Label" "Reports" "On" (eq .Nav "reports")}}{{end}}
+<a class="source-row" href="{{.Repo}}" rel="noopener">Source on GitHub</a>
 {{template "look-link" dict "Class" "also" "Href" "/docs/api" "Label" "API" "On" (eq .Nav "docs_api")}}
 {{template "look-link" dict "Class" "also" "Href" "/pricing" "Label" "Pricing" "On" (eq .Nav "pricing")}}{{end}}
 
@@ -63,6 +70,7 @@
 {{define "look-foot"}}<footer class="foot"><div class="wrap">
 <div class="about">{{template "look-brand"}}<p class="small">OpenSI stands for Open Super Intelligence. Independent. Not affiliated with any provider. Names and marks belong to their owners.</p>
 {{if .ContactEmail}}<p id="maker" class="small">Made by {{.MakerName}} · Contact: <a href="mailto:{{.ContactEmail}}">{{.ContactEmail}}</a></p>{{end}}
+<p class="small">If OpenSI helps you, you can <a href="{{.Repo}}" rel="noopener">give it a star on GitHub</a>.</p>
 <div class="themes" role="group" aria-label="Theme" hidden><button type="button" value="auto" aria-pressed="true">Device</button><button type="button" value="light" aria-pressed="false">Light</button><button type="button" value="dark" aria-pressed="false">Dark</button></div></div>
 <nav aria-label="Footer, status"><h3>Status</h3><ul><li><a href="/tools">Services</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/map">Map</a></li>{{if .HasSpeed}}<li><a href="/fastest-llm-api">{{if .HasFastest}}Fastest API{{else}}Measured now{{end}}</a></li>{{end}}{{if .HasReports}}<li><a href="{{.ReportsHref}}">Reports</a></li>{{end}}<li><a href="/rss/incidents.xml">RSS</a></li><li><a href="{{.WeeklyHref}}">Weekly email{{if not (.Can "weekly_email")}} (coming soon){{end}}</a></li></ul></nav>
 <nav aria-label="Footer, how to use it"><h3>Use it</h3><ul><li><a href="/use-cases">Use cases</a></li><li><a href="/guides">Guides</a></li><li><a href="/docs/api">API</a></li><li><a href="/contribute">Contribute</a></li><li><a href="{{.Repo}}" rel="noopener">Source on GitHub</a></li><li><a href="https://gofr.dev" rel="noopener">Built with GoFr</a></li></ul></nav>
