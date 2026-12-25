@@ -389,6 +389,17 @@ func TestDocumentedExamplesRun(t *testing.T) {
 		return s["openai"].Status != "" && s["openai"].Status != "no-data"
 	})
 
+	// The MCP server knows a service from its first reading on, and a new
+	// server may still be waiting for the one of cursor, which the examples
+	// ask about.
+	eventually(t, 150*time.Second, "a first reading of cursor", func() bool {
+		time.Sleep(3 * time.Second) // MCP takes 60 messages a minute per address
+		_, answer, _ := rpc(t, p.base+"/mcp", nil, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_status","arguments":{"service":"cursor"}}}`)
+		result, _ := answer["result"].(map[string]any)
+
+		return result != nil && result["isError"] != true
+	})
+
 	user := signIn(t, p, "docs-examples@example.com")
 
 	// The locked API keys page gives an example too.
