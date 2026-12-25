@@ -45,7 +45,7 @@
 {{if and (not .OwnSearch) (ne .Canonical (print .Base "/"))}}{{template "find" dict "ID" "top-q" "Label" "Find a service"}}{{end}}
 {{template "look-source" .}}
 {{if .Viewer.SignedIn}}<a class="btn" href="/app">Your alerts</a>
-{{else if and (eq .Canonical (print .Base "/")) (.Can "signin") (.Can "alerts")}}{{/* The home page has both ways to be told in its first screen. */}}<a class="btn2" href="/signin">Sign in</a>
+{{else if and .OwnApp (eq .Canonical (print .Base "/")) (.Can "signin") (.Can "alerts")}}{{/* With the box for an own address, the home page has both ways to be told in its first screen. */}}<a class="btn2" href="/signin">Sign in</a>
 {{else}}{{if .Can "signin"}}<a class="btn3 signin" href="/signin">Sign in</a>{{end}}<a class="btn" data-alerts href="{{.AlertsHref}}">{{if .Can "alerts"}}Get alerts{{else}}Alerts waitlist{{end}}</a>{{end}}
 </div></header>{{end}}
 
