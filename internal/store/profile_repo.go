@@ -41,7 +41,9 @@ type AlertEmailLink struct {
 type AlertEmailChange struct {
 	UserID   uint64
 	From, To string
-	Teams    []uint64
+	// SignIn is the address the person signs in with.
+	SignIn string
+	Teams  []uint64
 }
 
 // OwnedTeam is a team that goes with its owner's account. Others is how many
@@ -241,16 +243,15 @@ func (s *Store) ResetAlertEmail(ctx context.Context, userID uint64, now time.Tim
 func setAlertEmail(ctx context.Context, tx *sql.Tx, userID uint64, to string, now time.Time) (AlertEmailChange, error) {
 	c := AlertEmailChange{UserID: userID, To: to}
 
-	var signin string
 	if err := tx.QueryRowContext(ctx,
-		`SELECT email, COALESCE(alert_email, email) FROM users WHERE id = ? FOR UPDATE`, userID).Scan(&signin, &c.From); err != nil {
+		`SELECT email, COALESCE(alert_email, email) FROM users WHERE id = ? FOR UPDATE`, userID).Scan(&c.SignIn, &c.From); err != nil {
 		return c, err
 	}
 
 	// NULL means "the sign-in address", so that is never stored twice.
 	var stored, at any = to, T(now)
-	if to == "" || to == signin {
-		c.To, stored, at = signin, nil, nil
+	if to == "" || to == c.SignIn {
+		c.To, stored, at = c.SignIn, nil, nil
 	}
 
 	if _, err := tx.ExecContext(ctx, `UPDATE users SET alert_email = ?, alert_email_at = ? WHERE id = ?`, stored, at, userID); err != nil {

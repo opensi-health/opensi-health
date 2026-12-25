@@ -32,6 +32,10 @@ func TestVisitorFactsAreTheConstantsInForce(t *testing.T) {
 		t.Errorf("without Google sign-in the facts are %+v", g)
 	}
 
+	if f.GitHubLinkCookie != k.GitHubLinkCookie || f.GitHubLinkCookie == "" || f.GitHubWaitCookie != k.GitHubWaitCookie || f.GitHubWaitCookie == "" {
+		t.Errorf("GitHub's other cookies = %q, %q", f.GitHubLinkCookie, f.GitHubWaitCookie)
+	}
+
 	if f.SessionCookie != account.SessionCookie || f.SessionCookie == "" || f.OAuthCookie != k.OAuthCookie || f.OAuthCookie == "" {
 		t.Errorf("cookies = %q, %q", f.SessionCookie, f.OAuthCookie)
 	}

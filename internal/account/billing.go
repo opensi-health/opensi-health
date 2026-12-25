@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -720,8 +721,8 @@ func (b *Billing) apply(ctx context.Context, c change) error {
 
 		same := cur.Provider == c.provider && cur.ExternalID == c.externalID
 
-		if ok && !same && paying(cur.Status) {
-			b.log.Infof("billing: %s subscription %s is %s; team %d pays through %s, left as it is",
+		if ok && !same && (paying(cur.Status) || billed(cur.Status)) {
+			b.log.Infof("billing: %s subscription %s is %s; team %d has %s, left as it is",
 				c.provider, c.externalID, c.status, c.teamID, cur.ExternalID)
 
 			return nil
@@ -744,12 +745,31 @@ func (b *Billing) apply(ctx context.Context, c change) error {
 		}
 	}
 
+	// Read before the row is written: an event that pays can take it from
+	// another subscription that is paid too.
+	var other store.Subscription
+
+	if paying(c.status) && c.status != "past_due" {
+		cur, ok, err := b.repo.SubscriptionByTeam(ctx, c.teamID)
+		if err != nil {
+			return err
+		}
+
+		if ok && (cur.Provider != c.provider || cur.ExternalID != c.externalID) && paying(cur.Status) {
+			other = cur
+		}
+	}
+
 	if err := b.repo.UpsertSubscription(ctx, store.Subscription{
 		TeamID: c.teamID, Provider: c.provider, ExternalID: c.externalID, CustomerID: c.customerID,
 		Plan: string(c.plan), Status: c.status, CurrentPeriodEnd: c.periodEnd,
 		CancelAtPeriodEnd: c.cancelAtEnd, UpdatedAt: b.now(),
 	}); err != nil {
 		return err
+	}
+
+	if other.ExternalID != "" {
+		b.twice(ctx, c, other)
 	}
 
 	// The price is a line on the Billing page. The plan does not wait for it.
@@ -873,6 +893,26 @@ func (b *Billing) team(ctx context.Context, provider, hint, externalID string) (
 	return teamID, known, ok, err
 }
 
+// twice tells the operators that a team pays through two subscriptions: c,
+// which the team's row now holds, and other, which it held before. Once a
+// day for the same two, whichever of them the row holds.
+func (b *Billing) twice(ctx context.Context, c change, other store.Subscription) {
+	b.log.Errorf("billing: team %d has two paid subscriptions, %s %s and %s %s", c.teamID, c.provider, c.externalID, other.Provider, other.ExternalID)
+
+	pair := []string{c.provider + " " + c.externalID, other.Provider + " " + other.ExternalID}
+	sort.Strings(pair)
+
+	if b.operators == nil || !b.orphans.Allow("twice "+pair[0]+" "+pair[1]) {
+		return
+	}
+
+	b.operators(ctx, "A team that pays twice", "Team "+strconv.FormatUint(c.teamID, 10)+" has two subscriptions that are paid: "+
+		providerName(other.Provider)+" "+other.ExternalID+" and "+providerName(c.provider)+" "+c.externalID+
+		". The team's plan now follows "+c.externalID+".\n\n"+
+		"Refund or cancel one of them in the payment provider's dashboard. If "+c.externalID+
+		" is the one that ends, the team goes to Free until "+other.ExternalID+" is billed again.\n")
+}
+
 // orphan records a payment for a team that is not there, which someone has to
 // look at: the account may have been deleted while the payment was on its
 // way. ref is the provider's ID of the subscription or the payment.
@@ -899,7 +939,7 @@ func (b *Billing) unmatched(ctx context.Context, provider, ref string, teamID ui
 	}
 
 	b.operators(ctx, "A payment that could not be matched to a team", "A "+providerName(provider)+" event about "+ref+
-		" names team "+strconv.FormatUint(teamID, 10)+", which pays through another subscription, and it does not carry the mark of our checkout, so nothing changed here.\n\n"+
+		" names team "+strconv.FormatUint(teamID, 10)+", which has another subscription that has not ended, and it does not carry the mark of our checkout, so nothing changed here.\n\n"+
 		"Check it in the payment provider's dashboard: someone may be paying for a plan that no team got. Cancel or refund it there if so.\n")
 }
 

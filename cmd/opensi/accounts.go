@@ -773,6 +773,7 @@ func visitorFacts(retentionDays int, google, github, approvals bool) web.Visitor
 
 	if github {
 		f.GitHubCookie, f.OAuthMinutes = k.GitHubCookie, int(k.OAuthTTL/time.Minute)
+		f.GitHubLinkCookie, f.GitHubWaitCookie = k.GitHubLinkCookie, k.GitHubWaitCookie
 	}
 
 	if approvals {

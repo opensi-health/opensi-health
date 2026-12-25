@@ -78,7 +78,10 @@ first. A new section here, merged to `main`, is a release: CI tags it
   other providers' checkouts open at the full price.
 - The line about Pro in the daily email names no price while an offer runs.
 - A payment is matched to a team by our own checkout. One that names a team
-  which pays already is logged and emailed to `ADMIN_EMAILS`.
+  whose subscription has not ended, on hold or paused included, is logged and
+  emailed to `ADMIN_EMAILS`. So is a team that pays for two subscriptions.
+- When you confirm a new alert address, we email your sign-in address to say
+  where alerts went, where they go now and how to undo it.
 
 ## v0.1.30 (2026-12-26)
 

@@ -465,7 +465,7 @@ func (b *Billing) dodoChange(ctx context.Context, payload []byte) (change, bool,
 			return c, false, err
 		}
 
-		if has && paying(cur.Status) {
+		if has && (paying(cur.Status) || billed(cur.Status)) {
 			b.unmatched(ctx, Dodo, d.SubscriptionID, teamID)
 
 			return c, false, notApplied("subscription could not be matched to a team")

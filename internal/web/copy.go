@@ -938,6 +938,10 @@ type VisitorFacts struct {
 	// GitHubCookie is set, for OAuthMinutes, where one can sign in with
 	// GitHub.
 	GitHubCookie string
+	// GitHubLinkCookie is set, for OAuthMinutes, on the way to GitHub to
+	// link it; GitHubWaitCookie, for LinkMinutes, while a GitHub sign-in
+	// waits for an email.
+	GitHubLinkCookie, GitHubWaitCookie string
 	// ConnectCookie is set only where Slack's or Discord's own page can be
 	// used to pick a channel.
 	ConnectCookie  string

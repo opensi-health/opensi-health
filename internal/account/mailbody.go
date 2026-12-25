@@ -41,13 +41,13 @@ func passwordMail(to, forgot string, at time.Time) Message {
 		To:      to,
 		Subject: "Your OpenSI Health password was set",
 		Text: what + " " + others + "\n\nIf this was you, there is nothing to do. If it was not, set a new one here:\n\n" + forgot +
-			"\n\nIf it was not you, also check your connected apps and API keys.\n",
+			"\n\nIf it was not you, also check your connected apps and API keys, and where your alerts go.\n",
 		HTML: mailtpl.Part(mailtpl.Email{
 			Preheader: "If this was you, there is nothing to do.",
 			Heading:   "Your password was set",
 			Lead:      []string{what, others},
 			Button:    mailtpl.Link{Label: "It was not me", URL: forgot},
-			Note:      "If this was you, there is nothing to do. If it was not, press the button and set a new one, and also check your connected apps and API keys.",
+			Note:      "If this was you, there is nothing to do. If it was not, press the button and set a new one, and also check your connected apps and API keys, and where your alerts go.",
 			Why:       "You got this email because the password of the OpenSI Health account with this address was set.",
 		}),
 	}

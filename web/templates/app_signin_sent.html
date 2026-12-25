@@ -12,7 +12,7 @@
 </form>
 {{with .Inbox}}<a class="btn2 big full" href="{{.URL}}" rel="noopener noreferrer" target="_blank">Open {{.Name}}</a>{{end}}
 <div class="auth-more"><p>Use one of the two, within 15 minutes. Nothing after a minute or two? Check the spam folder{{if .Typed}}, or <a href="{{.Again}}">send another email</a>{{end}}.</p></div>
-{{if not .Typed}}<form method="post" action="/signin">
+{{if .Join}}<a class="btn3 full" href="/auth/github{{if .Next}}?next={{.Next}}{{end}}">Continue with GitHub again for another email</a>{{else if not .Typed}}<form method="post" action="/signin">
 <input type="hidden" name="email" value="{{.Email}}">{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}{{if .Forgot}}<input type="hidden" name="forgot" value="1">{{end}}
 <button class="btn3 full" type="submit" name="again" value="1">Send another email</button>
 </form>{{end}}

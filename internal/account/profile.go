@@ -286,7 +286,31 @@ func (p *Profiles) ConfirmAlertEmail(ctx context.Context, token string) (store.A
 
 	p.auditMoved(ctx, c)
 
+	if c.From != c.To {
+		p.tellMoved(ctx, c)
+	}
+
 	return c, nil
+}
+
+// tellMoved emails the sign-in address that the person's alerts go somewhere
+// else now. The move stands whatever becomes of the email.
+func (p *Profiles) tellMoved(ctx context.Context, c store.AlertEmailChange) {
+	mctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+
+	giveBack, ok := take(mctx, p.takeNotice)
+	if !ok {
+		p.log.Errorf("account: no email is left today to say that an alert address changed")
+
+		return
+	}
+
+	if err := p.mail.Send(mctx, alertsMovedMail(c, p.baseURL)); err != nil {
+		giveBack()
+		// A mail service's answer can quote the address, so it is left out.
+		p.log.Errorf("account: the email that says an alert address changed was not sent")
+	}
 }
 
 // auditMoved records the change in each team a channel moved in: its owner

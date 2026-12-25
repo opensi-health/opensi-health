@@ -10,8 +10,12 @@ type KeptFacts struct {
 	SessionTTL    time.Duration
 	OAuthCookie   string
 	GitHubCookie  string
-	OAuthTTL      time.Duration
-	LinkTTL       time.Duration
+	// GitHubLinkCookie is set, for OAuthTTL, on the way to GitHub to link
+	// it; GitHubWaitCookie, for LinkTTL, while a GitHub sign-in waits for an
+	// email.
+	GitHubLinkCookie, GitHubWaitCookie string
+	OAuthTTL                           time.Duration
+	LinkTTL                            time.Duration
 	// HalfCookie is the browser's half of a sign-in code; WatchCookie holds
 	// the address typed on /watch until its owner has signed in.
 	HalfCookie  string
@@ -55,6 +59,7 @@ func Kept() KeptFacts {
 
 	return KeptFacts{
 		SessionCookie: SessionCookie, SessionTTL: SessionTTL, OAuthCookie: oauthCookie, GitHubCookie: githubCookie, OAuthTTL: oauthTTL,
+		GitHubLinkCookie: githubLinkCookie, GitHubWaitCookie: githubWaitCookie,
 		ConnectCookie: stateCookie, ConnectTTL: stateTTL, LinkTTL: MagicLinkTTL, LongestLimit: longest,
 		HalfCookie: halfCookie, WatchCookie: watchCookie, WatchTTL: watchTTL, AppTTL: refreshLife,
 		KnownCookie: knownCookie, KnownTTL: knownTTL, ProvedCookie: provedCookie, ProvedTTL: provedTTL,

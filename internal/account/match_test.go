@@ -49,7 +49,13 @@ func TestSubscriptionsAreMatchedToTheirTeam(t *testing.T) {
 		}
 
 		if c.applied {
-			if err != nil || sub.ExternalID != "sub_2" || r.mail.count() != mails {
+			// Two paid at once: the operators are told.
+			told := 0
+			if c.paying {
+				told = 1
+			}
+
+			if err != nil || sub.ExternalID != "sub_2" || r.mail.count() != mails+told {
 				t.Errorf("%s: %v, the team's is %s", name, err, sub.ExternalID)
 			}
 

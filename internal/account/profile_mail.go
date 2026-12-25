@@ -1,6 +1,9 @@
 package account
 
-import "github.com/opensi-health/opensi-health/internal/notify/mailtpl"
+import (
+	"github.com/opensi-health/opensi-health/internal/notify/mailtpl"
+	"github.com/opensi-health/opensi-health/internal/store"
+)
 
 // The two emails about a person's own account.
 
@@ -67,6 +70,30 @@ func alertsStoppedMail(to, from, baseURL string) Message {
 			Lead:      []string{said},
 			Button:    mailtpl.Link{Label: "Open your settings", URL: settings},
 			Why:       "You got this email because your alerts now come to this address.",
+		}),
+	}
+}
+
+// alertsMovedMail tells the sign-in address that alerts go somewhere else
+// now, after the new address was confirmed. Both are shown masked.
+func alertsMovedMail(c store.AlertEmailChange, baseURL string) Message {
+	said := "Your alerts went to " + MaskEmail(c.From) + ". They go to " + MaskEmail(c.To) + " now."
+	settings := baseURL + "/app/settings#alert-email"
+	undo := "To undo this, open your settings and, under Alert email, press “Go back to my sign-in address”."
+
+	forgot := "If it was not you, also set a new password: " + baseURL + forgotPath
+
+	return Message{
+		To:      c.SignIn,
+		Subject: "Where your OpenSI Health alerts go has changed",
+		Text:    said + "\n\n" + undo + "\n\n" + settings + "\n\n" + forgot + "\n",
+		HTML: mailtpl.Part(mailtpl.Email{
+			Preheader: said,
+			Heading:   "Your alerts go to another address",
+			Lead:      []string{said, undo},
+			Button:    mailtpl.Link{Label: "Open your settings", URL: settings},
+			Note:      forgot,
+			Why:       "You got this email because you sign in to OpenSI Health with this address.",
 		}),
 	}
 }
