@@ -42,7 +42,8 @@
 <meta name="theme-color" content="#0c1416" media="(prefers-color-scheme: dark)">
 <script src="{{asset "theme.js"}}"></script>{{else}}<meta name="theme-color" content="#EEF3F1">{{end}}
 <link rel="alternate" type="application/rss+xml" title="OpenSI Health: Super Intelligence incidents" href="{{.Base}}/rss/incidents.xml">
-<link rel="preload" href="/static/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+{{with .Markdown}}<link rel="alternate" type="text/markdown" href="{{.}}">
+{{end}}<link rel="preload" href="/static/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/dmsans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{if .Look}}{{asset "look.css"}}{{else}}{{asset "app.css"}}{{end}}">
 <link rel="icon" href="/favicon.ico" sizes="32x32">

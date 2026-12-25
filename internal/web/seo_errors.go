@@ -135,9 +135,19 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 		own, named := ownErrors[v.Def.Slug]
 		if named {
 			codes = own.Codes
-			p.Desc = name + " error names and what they mean, from its own documentation, with what we read about it now, as a live Super Intelligence (AI) status."
+
+			if own.Title != "" {
+				p.Title = titled(name+" "+own.Title, name+" errors explained", name+" errors")
+			}
+
+			what := " error names"
+			if own.Messages {
+				what = " error messages"
+			}
+
+			p.Desc = name + what + " and what they mean, from its own documentation, with what we read about it now, as a live Super Intelligence (AI) status."
 			if unseen != nil {
-				p.Desc = name + " error names and what they mean, from its own documentation. We can’t see " + asked + "’s live Super Intelligence (AI) status yet."
+				p.Desc = name + what + " and what they mean, from its own documentation. We can’t see " + asked + "’s live Super Intelligence (AI) status yet."
 			}
 		}
 
@@ -158,7 +168,7 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 				ask = "What does " + name + " error " + has[0] + " mean?"
 			}
 
-			if a := codeAnswer(codes, named, name, q.codes); a != "" {
+			if a := codeAnswer(codes, named, own.Messages, name, q.codes); a != "" {
 				faq = append(faq, QA{ask, a})
 			}
 		}
@@ -172,7 +182,18 @@ func (w *Web) errorsPage(ctx *gofr.Context) (any, error) {
 			shown.Status = v.Status
 		}
 
+		// Where the provider's page covers one code only, the others keep their
+		// standard meaning, under it.
+		var rest []ErrorCode
+
+		if own.Rest {
+			rest = slices.DeleteFunc(errorCodes(v), func(c ErrorCode) bool {
+				return slices.ContainsFunc(codes, func(o ErrorCode) bool { return o.Code == c.Code })
+			})
+		}
+
 		p.D = map[string]any{
+			"Slug": v.Def.Slug, "Rest": rest,
 			"V": &shown, "Own": named, "From": own, "Name": name, "Short": short, "Answer": answer, "Detail": detail, "Codes": codes, "DoUnder": doUnder(codes), "FAQ": faq,
 			// Not where the sentence above it has given the share that answered.
 			"Share": v.HasUptime && !strings.Contains(detail, "in the last 24 hours"),
@@ -223,7 +244,7 @@ func whose(codes []ErrorCode, named bool, name, asked string) string {
 
 // codeAnswer is what the table says of the codes asked about, "" when it has
 // none of them. A provider's own words are given as its own.
-func codeAnswer(codes []ErrorCode, named bool, name string, asked []string) string {
+func codeAnswer(codes []ErrorCode, named, messages bool, name string, asked []string) string {
 	var out []string
 
 	for _, want := range asked {
@@ -256,6 +277,10 @@ func codeAnswer(codes []ErrorCode, named bool, name string, asked []string) stri
 
 			if named {
 				said := capital(theName(name)) + " calls " + c.Code + " " + c.Name
+				if messages {
+					said = "Of the message “" + c.Name + "”, " + theName(name) + "’s own page says"
+				}
+
 				if c.Means != "" {
 					said += ": " + quoted(c.Means)
 				} else {

@@ -20,6 +20,7 @@
 <li><code>covers</code> says what the official status page reports on, when that is not exactly the service.</li>
 </ul>
 <p>Each IP address may send <code>GET /status</code> and <code>GET /impact</code>, counted together, {{$f.APIPublicMax}} requests {{$f.APIPublicPer}}.</p>
+<p>To read one service as text, add <code>.md</code> to the address of its status page: <a href="/status/openai.md">/status/openai.md</a>. Some newer services have none yet.</p>
 
 <h2 id="mcp">Connect the MCP server</h2>
 <p>The address is <code>{{.D.MCPURL}}</code>. It only reads, and takes 60 messages a minute from each IP address. Its tools are <code>list_services</code>, <code>get_status</code>, <code>get_incidents</code> and <code>get_impact</code>.</p>

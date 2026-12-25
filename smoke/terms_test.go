@@ -248,7 +248,7 @@ func TestNoPageShowsAIOrSIInTheBrowser(t *testing.T) {
 
 	paths := []string{
 		"/", "/tools", "/tools/" + s.category, "/status/" + s.slug, "/status/" + s.slug + "/" + s.model, "/is-" + s.slug + "-down",
-		"/compare/" + s.slug + "-vs-" + s.other, "/pricing", "/about", "/methodology", "/docs/api", "/privacy", "/terms",
+		"/compare/" + s.slug + "-vs-" + s.other, "/pricing", "/about", "/methodology", "/how-uptime-is-counted", "/docs/api", "/privacy", "/terms",
 		f.outages, f.latency, f.uptime, f.alternatives, "/fastest-llm-api", "/drift", "/incidents", "/incidents/" + s.incident,
 		"/reports/" + s.month, "/signin",
 	}

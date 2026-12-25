@@ -36,7 +36,7 @@ func TestEveryLinkOnEveryPageResolves(t *testing.T) {
 	public := []string{
 		"/", "/status/" + s.slug, "/status/" + s.slug + "/" + s.model, "/is-" + s.slug + "-down", "/tools", "/tools/" + s.category,
 		"/incidents", "/incidents/" + s.incident, "/compare/" + s.slug + "-vs-" + s.other, "/fastest-llm-api", "/drift",
-		"/reports/" + s.month, "/methodology", "/pricing", "/about", "/privacy", "/terms", "/docs/api", "/signin", "/alerts",
+		"/reports/" + s.month, "/methodology", "/how-uptime-is-counted", "/pricing", "/about", "/privacy", "/terms", "/docs/api", "/signin", "/alerts",
 		"/status/no-such-service", "/newsletter/confirm?token=nope",
 	}
 

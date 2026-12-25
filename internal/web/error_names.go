@@ -12,8 +12,17 @@ package web
 type providerErrors struct {
 	Source, Page, Read string
 	// Note is what a reader has to know about the table as a whole.
-	Note  string
-	Codes []ErrorCode
+	Note string
+	// Title is what the page's title says in place of "what each code means".
+	Title string
+	// Rest is true where the page named as the source covers one code only:
+	// the standard meaning of the others then stands under the table.
+	Rest bool
+	// Messages is true for an app that shows its errors as messages: a row is
+	// then a message under the name its page gives it, with the HTTP status
+	// where the message has one.
+	Messages bool
+	Codes    []ErrorCode
 }
 
 // ownError is one row: the HTTP status, the provider's name for the error,
@@ -123,6 +132,50 @@ var ownErrors = map[string]providerErrors{
 			ownError("500", "InternalFailure", "The request processing has failed due to a server error", "We suggest employing AWS recommended approach of using retries with exponential backoff and random jitter for improved reliability."),
 			ownError("503", "ServiceUnavailable", "The service is temporarily unable to handle the request.", "We suggest employing AWS recommended approach of using retries with exponential backoff and random jitter for improved reliability."),
 			ownError("529", "overloaded_error", "The model is temporarily unable to process the request because of high demand or insufficient serving capacity.", "Retry the request using exponential backoff and random jitter."),
+		},
+	},
+	"deepseek": {
+		Source: "https://api-docs.deepseek.com/quick_start/error_codes/", Page: "Error Codes", Read: "25 December 2026",
+		Codes: []ErrorCode{
+			ownError("400", "Invalid Format", "Invalid request body format.", "Please modify your request body according to the hints in the error message."),
+			ownError("401", "Authentication Fails", "Authentication fails due to the wrong API key.", "Please check your API key."),
+			ownError("402", "Insufficient Balance", "You have run out of balance.", "Please check your account’s balance, and go to the Top up page to add funds."),
+			ownError("408", "Request Timeout", "The file upload was too slow, for example in the OCR or speech to text API.", "Check your network and retry."),
+			ownError("413", "Request Too Large", "The uploaded file is too large, for example in the OCR or speech to text API.", "Reduce the file size."),
+			ownError("422", "Invalid Parameters", "Your request contains invalid parameters.", "Please modify your request parameters according to the hints in the error message."),
+			ownError("429", "Rate Limit Reached", "You are sending requests too quickly, or have exceeded a concurrency or QPS limit.", "Please pace your requests reasonably."),
+			ownError("500", "Server Error", "[DeepSeek’s] server encounters an issue.", "Please retry your request after a brief wait and contact [DeepSeek] if the issue persists."),
+			ownError("503", "Server Overloaded", "The server is overloaded due to high traffic.", "Please retry your request after a brief wait."),
+			ownError("504", "Gateway Timeout", "The request did not finish within its time limit, for example in the OCR API or a document upload.", "Retry later, or send a smaller file."),
+		},
+	},
+	"azure-openai": {
+		Source: "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/quota", Page: "Manage Azure OpenAI in Microsoft Foundry Models quota", Read: "25 December 2026",
+		Note:  "It is about the 429 error alone.",
+		Title: "429: three causes", Rest: true,
+		Codes: []ErrorCode{
+			ownError("429", "Rate limit exceeded", "Your requests exceeded the TPM or RPM rate limit for your deployment’s allocated quota.", "Increase the deployment’s TPM allocation, rebalance quota across deployments, or request a quota increase."),
+			ownError("429", "System capacity throttling", "Backend capacity is constrained. This condition is often transient.", "Retry after the retry-after-ms delay. If persistent, consider upgrading to Provisioned Throughput (PTU) for guaranteed capacity."),
+			ownError("429", "Temporary rate limit adjustment", "Standard (pay-as-you-go) deployments share a resource pool. When demand approaches capacity limits, the system temporarily reduces your deployment’s effective rate limit to maintain reliability for all customers. This reduction is protective and temporary.", "Retry with retry-after-ms backoff. The adjustment typically resolves within a few hours. For workloads requiring consistent throughput, consider Provisioned Throughput (PTU)."),
+		},
+	},
+	// Claude Code shows its errors as messages, and most carry no code.
+	"claude-code": {
+		Source: "https://code.claude.com/docs/en/errors", Page: "Error reference", Read: "25 December 2026",
+		Note:  "These are some of its messages; that page lists more. It says that Claude Code “retries transient failures up to 10 times with exponential backoff” before it shows an error.",
+		Title: "errors: what each message means", Messages: true,
+		Codes: []ErrorCode{
+			ownError("529", "Repeated 529 Overloaded errors", "The API is temporarily at capacity across all users. […] A 529 is not your usage limit and doesn’t count against your quota.", "Try again in a few minutes […] Run /model and switch to a different model to keep working, since capacity is tracked per model."),
+			ownError("500", "500 Internal server error", "A 5xx from the API itself indicates an unexpected failure inside the API. It is not caused by your prompt, settings, or account.", "Wait a minute, then send your message again."),
+			ownError("429", "Request rejected (429)", "Your API provider, gateway, or proxy is limiting requests.", "Run /status and confirm the active credential is the one you expect. A stray ANTHROPIC_API_KEY in your environment can route requests through a low-tier key instead of your subscription."),
+			ownError("", "Server is temporarily limiting requests", "The API applied a short-lived throttle that is unrelated to your plan quota.", "Wait briefly and try again"),
+			ownError("", "You’ve hit your session limit", "Claude Code blocks further requests until the reset time shown in the message. The session and weekly limits are shared across all models, so switching models doesn’t restore access.", "Wait for the reset time shown in the error"),
+			ownError("", "You’ve hit your weekly limit", "Usage counts against the session and weekly allowances at the same time. A single burst of heavy activity, such as a large workflow fanout, can exhaust the weekly allowance before the session window resets.", "Wait for the reset time shown in the error"),
+			ownError("", "You’ve hit your Opus limit", "The Opus and Sonnet limits each apply only to requests to that model family, so switching to a model outside the family with /model keeps you working.", ""),
+			ownError("", "Credit balance is too low", "Your Console organization has run out of prepaid credits, or Claude Code is sending your requests with a Console API key when you meant to use your subscription.", "If you have a Pro, Max, Ultra, Team, or Enterprise plan and see this, run /status and check the API key row."),
+			ownError("", "Unable to connect to API", "The TCP connection to the API failed or never completed.", "Confirm you can reach the API host from the same shell by running curl -I https://api.anthropic.com."),
+			ownError("", "Request timed out", "The API didn’t respond before the connection deadline.", "Retry the request"),
+			ownError("", "Connection lost mid-response", "[The] connection dropped. You also see this variant when a proxy or gateway ends the response body cleanly before the response has finished.", "In an interactive session, reply with continue."),
 		},
 	},
 }

@@ -346,3 +346,14 @@ reading, so it can read a minute long.
 | While the month runs, the number of services is the home page's, and those without a status at that moment are counted beside it | Two pages gave two numbers |
 | A service whose page monitors none of its parts, with no incident held, has no row; with one, its row says that others may be missing | A row would say that it had no incident, which nobody checked |
 | On a phone a row of the table is a line: the name and the time in incident, then the number and the worst day. The source and the category are left to the service's page and the note | A table of labelled boxes was a screen per four services |
+
+## Error pages that tell look-alikes apart (2026-12-25)
+
+| Decision | Why |
+|---|---|
+| One errors page per provider, at one address. What its own pages say beyond the table (which of two errors it is, how long to wait) stands above the table in the same page | A second page about the same errors would be a near-copy of the first |
+| Everything there is quoted or retold from the provider's own pages, each linked with the day it was read. A provider we read nothing more of has none | The page must be right for someone who acts on it |
+| Claude Code's table goes by message: most of its messages carry no code | A person has the message in front of them, not a status |
+| Azure's table has the three causes of a 429 that Microsoft's page gives; the other codes keep their standard meaning, folded under it | Microsoft's page covers the 429 alone |
+| `/how-uptime-is-counted` says how two companies count, in one page, without ranking them. The methodology and the monthly report link to it | Two uptime figures side by side are often not the same measure |
+| `/status/{slug}.md` is the status page as text: the answer, the time it was read, the newest ten incidents. It names the page as its canonical, and is there only for a page that a search engine is offered | A program needs no layout; a page with nothing of its own needs no copy |

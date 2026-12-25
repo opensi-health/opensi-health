@@ -336,6 +336,8 @@ type Page struct {
 	Nav       string // which nav item is current
 	OwnSearch bool   // the page has its own search field, so the header shows none
 	NoIndex   bool
+	// Markdown is the address of the same page as text, "" when it has none.
+	Markdown string
 	// Section is set on the pages of the signed-in app and of /admin: they
 	// render in the sidebar shell, and Section is the sidebar item that is
 	// current. Auth renders a page on its own, centred, with no site chrome:
@@ -955,7 +957,7 @@ func (w *Web) Register(app *gofr.App) {
 	app.GET("/reports/{month}.csv", w.reportCSV)
 	app.GET("/reports/{month}", w.report)
 
-	for _, s := range []string{"methodology", "pricing", "about", "privacy", "terms", "refund"} {
+	for _, s := range []string{"methodology", uptimeCounted, "pricing", "about", "privacy", "terms", "refund"} {
 		app.GET("/"+s, w.static_(s))
 	}
 

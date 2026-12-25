@@ -574,6 +574,10 @@ func TestReportsWithNoDataAtAll(t *testing.T) {
 		}
 	}
 
+	if res := do(t, w.status, in{path: map[string]string{"slug": "openai.md"}}); res.code != 503 {
+		t.Errorf("the text of a service with no data answered %d", res.code)
+	}
+
 	for _, h := range []gofr.Handler{w.embed, w.badge, w.og} {
 		if res := do(t, h, in{path: map[string]string{"slug": "openai"}}); res.code != 404 {
 			t.Errorf("a service with no data answered %d", res.code)

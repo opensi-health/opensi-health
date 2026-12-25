@@ -702,6 +702,10 @@ func plural(n int, one, many string) string {
 func (w *Web) status(ctx *gofr.Context) (any, error) {
 	slug, rng := ctx.PathParam("slug"), httpx.From(ctx).Query.Get("range")
 
+	if name, ok := strings.CutSuffix(slug, ".md"); ok {
+		return w.statusText(ctx, name)
+	}
+
 	w.opened(ctx, slug)
 
 	return w.public(ctx, "status|"+slug+"|"+rng, func() (string, *Page, error) {
@@ -715,6 +719,11 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 		// An alias renders the same page; the canonical URL points at the slug.
 		p.Canonical = w.BaseURL + "/status/" + v.Def.Slug
 		p.NoIndex = !statusIndexed(p.S, v)
+
+		if hasText(p.S, v) {
+			p.Markdown = p.Canonical + ".md"
+		}
+
 		// The title promises a figure only where the page has one.
 		about := "incidents"
 		if v.HasUptime || v.Has90d || reachOnly(v) {
@@ -2506,6 +2515,9 @@ func (w *Web) drift(ctx *gofr.Context) (any, error) {
 	})
 }
 
+// uptimeCounted is the page that says how each company counts uptime.
+const uptimeCounted = "how-uptime-is-counted"
+
 func (w *Web) static_(name string) gofr.Handler {
 	// Name (the heading and the breadcrumb), title, the line under the
 	// heading, and the description. The last is for search engines and is the
@@ -2515,6 +2527,11 @@ func (w *Web) static_(name string) gofr.Handler {
 			"How we check services", "Methodology · How OpenSI checks Super Intelligence services",
 			"Exactly what we send to each service, how often, what counts as an outage, and what we do not claim.",
 			"Exactly what we send to each Super Intelligence (AI) service, how often, what counts as an outage, and what we do not claim.",
+		},
+		uptimeCounted: {
+			"How uptime is counted, and why two figures don’t compare", titled("How Claude and OpenAI count uptime", "How uptime is counted"),
+			"Uptime can mean the share of requests that worked, or the time without a posted incident. The same week can give two different numbers.",
+			"Why two uptime figures don’t compare: what Anthropic changed, and what OpenAI’s figure covers. From a live Super Intelligence (AI) status site.",
 		},
 		// The description comes from pricingDesc, which knows whether Pro
 		// runs here. The page shows no line under its heading.

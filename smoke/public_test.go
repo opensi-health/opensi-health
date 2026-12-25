@@ -126,6 +126,7 @@ func TestPublicPagesLoad(t *testing.T) {
 		{"/drift", "Did your model quietly change?"},
 		{"/reports/" + s.month, monthName(s.month)},
 		{"/methodology", ""},
+		{"/how-uptime-is-counted", "How uptime is counted"},
 		{"/pricing", "Pricing"},
 		{"/about", ""},
 		{"/privacy", ""},
