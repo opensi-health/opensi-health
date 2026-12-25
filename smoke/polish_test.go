@@ -209,7 +209,7 @@ func TestMenuShowsWhereYouAre(t *testing.T) {
 	}
 
 	p := open(t, sized(1280, 720))
-	p.signIn(adminEmail)
+	p.signIn("lineup-" + adminEmail) // an address has three sign-in emails in 15 minutes
 	p.goTo("/admin/digest")
 
 	if !p.is(`(function(){ var r = document.querySelector('.side [aria-current=page]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`) {
