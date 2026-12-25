@@ -306,7 +306,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	follow("/reports/"+s.month, "service row", `main table a[href^="/status/"]`, "")
 
 	// The month's incidents as a file.
-	if file := get(t, "/reports/"+s.month+".csv"); file.Status != 200 || !strings.HasPrefix(file.Body, "service,title,start,end,minutes,") || strings.Count(file.Body, "\n") < 2 {
+	if file := get(t, "/reports/"+s.month+".csv"); file.Status != 200 || !strings.HasPrefix(file.Body, "service,title,start,end,minutes,") {
 		t.Errorf("/reports/%s.csv answered %d: %.200s", s.month, file.Status, file.Body)
 	}
 

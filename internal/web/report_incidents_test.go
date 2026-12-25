@@ -650,7 +650,8 @@ func TestTheNumberOfServicesIsTheHomePages(t *testing.T) {
 
 	now := dec(25, 12, 0)
 
-	rep := Build(s, "2026-12", now)
+	// As the page has it: of the snapshot without the services that have no data.
+	rep := NewReports().Get(s.Public(), "2026-12", now)
 	if want := "3 services watched, 2 more without a status right now"; len(boardOf(s, now, nil)) != 3 || rep.WatchedLine() != want {
 		t.Errorf("the board has %d, the report says %q, want %q", len(boardOf(s, now, nil)), rep.WatchedLine(), want)
 	}
@@ -696,5 +697,29 @@ func TestTheReportsFileMarksEachKindOfIncident(t *testing.T) {
 	want := map[string]string{"Again": "120 no no yes", "Event": "17230 no yes no", "Moment": "0 no no no"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("minutes, already open, long-running, reopened: %v, want %v", got, want)
+	}
+}
+
+// A service that has nothing to show now has a row and no page, so its row
+// links to none.
+func TestARowLinksOnlyToAPageThatAnswers(t *testing.T) {
+	s := decemberOf(posted(1, 1, "Errors", probe.ImpactHigher, status.Partial, dec(20, 1, 0), dec(20, 2, 0)))
+	s.Services[1].Status = status.NoData
+
+	rep := NewReports().Get(s.Public(), "2026-12", dec(25, 12, 0))
+	if len(rep.Rows) != 5 || rep.NoStatus() != 1 {
+		t.Fatalf("%d rows, %d without a status", len(rep.Rows), rep.NoStatus())
+	}
+
+	// None of these made-up services is on the site; OpenAI is.
+	rep.Rows = append(rep.Rows, ReportRow{Slug: "openai", Name: "OpenAI", Uptime: -1})
+	body := page(t, decemberSite(t, rep), "/reports/2026-12")
+
+	if strings.Contains(body, `href="/status/beta"`) || !strings.Contains(body, `<span>Beta</span>`) {
+		t.Error("the row of a service with no page links to one")
+	}
+
+	if !strings.Contains(body, `<a href="/status/openai">OpenAI</a>`) {
+		t.Error("the row of a service with a page has no link")
 	}
 }

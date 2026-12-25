@@ -18,10 +18,13 @@ import (
 // same for every service.
 func unreadShot(w *Web, since time.Time, gaps ...incident.Period) *engine.Snapshot {
 	s := w.Engine.Snapshot().Public()
-	s.Unread, s.UnreadSince = gaps, since
 
-	for _, v := range s.Services {
-		v.Unread = gaps
+	for _, one := range []*engine.Snapshot{s, s.Full()} {
+		one.Unread, one.UnreadSince = gaps, since
+
+		for _, v := range one.Services {
+			v.Unread = gaps
+		}
 	}
 
 	return s

@@ -921,7 +921,8 @@ func (r *Reports) Get(s *engine.Snapshot, month string, now time.Time) *Report {
 		return checkedCalls(s, rep)
 	}
 
-	return Build(s, month, now)
+	// With the services that have no status now: the page counts them apart.
+	return Build(s.Full(), month, now)
 }
 
 // checkedCalls is a stored report whose "Our calls" rows say so only where
@@ -996,7 +997,7 @@ func (r *Reports) Months(s *engine.Snapshot, now time.Time) []string {
 
 	for i := range 4 {
 		m := now.UTC().AddDate(0, -i, 0).Format("2006-01")
-		if !seen[m] && Build(s, m, now) != nil {
+		if !seen[m] && Build(s.Full(), m, now) != nil {
 			seen[m] = true
 		}
 	}
