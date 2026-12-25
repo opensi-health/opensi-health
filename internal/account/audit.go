@@ -36,6 +36,7 @@ const (
 	ActGitHubAdd     = "github.add"
 	ActGitHubRemove  = "github.remove"
 	ActNoticeUnsent  = "notice.unsent"
+	ActNoticeUnsure  = "notice.unsure"
 	ActTeamSwitch    = "team.switch"
 	ActKeyCreate     = "apikey.create"
 	ActKeyRevoke     = "apikey.revoke"
@@ -858,6 +859,7 @@ var wordings = map[string]wording{
 	ActGitHubAdd:     {"", "Added GitHub as a way to sign in", "Tried to add GitHub as a way to sign in"},
 	ActGitHubRemove:  {"", "Removed GitHub as a way to sign in", "Tried to remove GitHub as a way to sign in"},
 	ActNoticeUnsent:  {"", "No email was sent about a change to a way of signing in", "Tried to send an email about a way of signing in"},
+	ActNoticeUnsure:  {"", "We could not confirm that the email about a change to a way of signing in was sent", "Tried to send an email about a way of signing in"},
 	ActPasskeyRemove: {"Removed a passkey, %s", "Removed a passkey", "Tried to remove a passkey"},
 	ActTeamSwitch:    {"", "Switched to this team", "Tried to switch to another team"},
 	ActKeyCreate:     {"Created the API key %s", "Created an API key", "Tried to create an API key"},

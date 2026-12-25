@@ -104,9 +104,9 @@ func TestAnUnsentNoticeIsOnTheActivityPage(t *testing.T) {
 	b := r.browser(t)
 	b.signUp("ada@example.com", goodOne)
 
-	unsent := func() (n int) {
+	noted := func(action string) (n int) {
 		for _, row := range log.rows {
-			if row.Action == ActNoticeUnsent {
+			if row.Action == action {
 				n++
 			}
 		}
@@ -114,7 +114,20 @@ func TestAnUnsentNoticeIsOnTheActivityPage(t *testing.T) {
 		return n
 	}
 
-	for i := range toldADay + 1 {
+	// One the service did not confirm may have gone out.
+	r.mail.down = errors.New("timeout")
+	token, err := r.h.Auth.ChangePassword(context.Background(), b.session(), "", "another-fine-one", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b.jar[SessionCookie], r.mail.down = token, nil
+
+	if noted(ActNoticeUnsure) != 1 || noted(ActNoticeUnsent) != 0 {
+		t.Errorf("a late answer: %d unsure and %d unsent", noted(ActNoticeUnsure), noted(ActNoticeUnsent))
+	}
+
+	for i := range toldADay {
 		token, err := r.h.Auth.ChangePassword(context.Background(), b.session(), "", "another-fine-one-"+strings.Repeat("x", i+1), true)
 		if err != nil {
 			t.Fatal(err)
@@ -123,8 +136,8 @@ func TestAnUnsentNoticeIsOnTheActivityPage(t *testing.T) {
 		b.jar[SessionCookie] = token
 	}
 
-	if unsent() != 1 {
-		t.Errorf("%d notes of an unsent email, want 1", unsent())
+	if noted(ActNoticeUnsent) != 1 || noted(ActNoticeUnsure) != 1 {
+		t.Errorf("%d notes of an unsent email, want 1", noted(ActNoticeUnsent))
 	}
 }
 
