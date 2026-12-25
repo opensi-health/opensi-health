@@ -25,7 +25,7 @@ func (w *Web) problemDays(ctx *gofr.Context) (any, error) {
 		year := strconv.Itoa(y.Year)
 
 		p := w.page(titled("Claude and ChatGPT problem days in "+year),
-			"Every day of "+year+" that Claude or OpenAI had a problem posted, with each notice. AI outage history from OpenSI Super Intelligence health.",
+			"Every day of "+year+" up to "+y.Through.Format("2 January")+" that Claude or OpenAI had a problem posted, with each notice. AI outage history from OpenSI Super Intelligence health.",
 			problemDaysPath)
 		p.Nav = "incidents"
 		// The page's own "Make a picture", saved: it carries the day it runs
