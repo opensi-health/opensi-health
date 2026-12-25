@@ -501,14 +501,17 @@ func serve() {
 		log.Errorf("%s", sellerProblem)
 	}
 
+	visitor := visitorFacts(s.retention, caps.Google, len(s.forms) > 0)
+	visitor.LogDays = account.AuditRetention(app.Config.Get("AUDIT_RETENTION_DAYS"), app.Logger())
+
 	site, err := web.New(web.Deps{
 		Engine: eng, Config: holder, Sched: scheduler, Store: st, Writer: writer, Files: opensi.WebFS,
 		BaseURL: s.baseURL, Region: s.region, Now: now, Plans: acct.plans(caps),
-		Viewer: acct.viewer, Admin: acct.admin(st), CauseHidden: acct.causeHidden, SessionCookie: account.SessionCookie,
+		Viewer: acct.viewer, Admin: acct.admin(st), CauseHidden: acct.causeHidden, Owned: acct.owned, SessionCookie: account.SessionCookie,
 		AdsProvider: app.Config.Get("ADS_PROVIDER"), AdsID: app.Config.Get("ADS_ID"), Sponsor: app.Config.Get("NEWSLETTER_SPONSOR"), LaunchURL: app.Config.Get("LAUNCH_URL"), AhrefsKey: app.Config.Get("AHREFS_KEY"), IndexNowKey: app.Config.Get("INDEXNOW_KEY"), GoogleTagID: app.Config.Get("GOOGLE_TAG_ID"),
 		MakerName: app.Config.Get("MAKER_NAME"), ContactEmail: app.Config.Get("CONTACT_EMAIL"), Seller: seller,
 		HostedBy: app.Config.Get("HOSTED_BY"), MailVia: mailVia(caps),
-		IngestSecret: s.ingestSecret, Simulated: s.simulate, Reports: reports, Interest: interest, Visitor: visitorFacts(s.retention, caps.Google, len(s.forms) > 0),
+		IngestSecret: s.ingestSecret, Simulated: s.simulate, Reports: reports, Interest: interest, Visitor: visitor,
 		Caps: caps, Launch: acct.launch, CompareMinDays: web.RankMinDays,
 		PostHogKey: tracker.Key, PostHogHost: tracker.Host, PostHogAssets: tracker.AssetHost(), PostHogProxy: analyticsPath, Track: tracker.Capture,
 	})

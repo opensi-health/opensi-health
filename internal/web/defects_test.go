@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/status"
@@ -188,7 +189,7 @@ func TestBadgeSnippetShownIsTheSnippetCopied(t *testing.T) {
 			t.Fatalf("%s: no badge snippet", page)
 		}
 
-		want := "[![" + alt + "](https://opensi.health/badge/" + slug + ".svg)](https://opensi.health/status/" + slug + ")"
+		want := "[![" + alt + "](https://opensi.health/badge/" + slug + ".svg)](https://opensi.health/status/" + slug + account.BadgeMark + ")"
 
 		if got := html.UnescapeString(shown[1]); got != want {
 			t.Errorf("%s shows %q, want %q", page, got, want)

@@ -5,6 +5,20 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.26 (2026-12-25)
+
+### Added
+
+- **“Is this your service?” on every service’s page.** Show that the domain is
+  yours, with a DNS record or a small file, and you can send corrections. The
+  page then says that somebody in control of the domain confirmed it. A claim
+  changes no status and no place in a list, and nobody can pay for one.
+
+### Changed
+
+- The badge code’s link now ends in `?utm_source=badge`, so that we can count
+  visits from badges. Badges already in place keep working.
+
 ## v0.1.25 (2026-12-25)
 
 ### Fixed

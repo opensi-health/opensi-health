@@ -1,0 +1,88 @@
+{{define "app_owner"}}{{$ := .}}{{$s := .Service}}
+<div class="stack xl">
+<section class="stack">
+<p><a href="/status/{{$s.Slug}}" class="go">← {{$s.Name}} status</a></p>
+{{if eq .Step "yours"}}<h1>Your page about {{theName $s.Name}}</h1>
+<p class="lead">You confirmed on {{.Since}} that {{$s.Domain}} is yours.</p>
+{{else}}<h1>Is {{theName $s.Name}} your service?</h1>
+{{if $s.Domain}}<p class="lead">Show us that {{$s.Domain}} is yours. Then you can send corrections, and the service’s page says that somebody in control of the domain confirmed it.</p>
+{{else}}<p class="lead">We can’t check this one by its domain, because we know no status page on a domain of this service alone.{{if .Contact}} Write to <a href="mailto:{{.Contact}}">{{.Contact}}</a> and tell us what is wrong.{{end}}</p>{{end}}{{end}}
+{{if not .Correcting}}{{template "owner-said" .}}{{end}}
+</section>
+
+{{if .Leaving}}
+<section class="stack"><h2>Give up your claim?</h2>
+<p class="body">Your corrections and our answers are deleted{{if not .Old}}, and the page no longer says that you confirmed it, unless somebody else with {{$s.Domain}} has{{end}}.</p>
+<form method="post" class="line"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="btn" type="submit" name="do" value="drop">Give it up</button><a class="btn2" href="/status/{{$s.Slug}}/owner">Keep it</a></form></section>
+
+{{else if eq .Step "about"}}
+{{if $s.Domain}}<div class="line">{{if .CanSignIn}}<a class="btn big" href="{{.Next}}">Sign in to start</a>{{else if .Contact}}<a class="btn big" href="mailto:{{.Contact}}">Write to us</a>{{end}}</div>{{end}}
+
+{{else if eq .Step "prove"}}
+<section class="stack">
+<div class="stack sm"><h2>Put this code in one of two places</h2>
+<div class="snip"><code>{{.Value}}</code><button type="button" data-copy="{{.Value}}" class="btn2">Copy</button></div></div>
+<div class="card pad stack sm"><h3>In your DNS</h3>
+<p class="body">Add a record of type TXT with this name and the code as its value.</p>
+<div class="snip"><code>{{.Record}}</code><button type="button" data-copy="{{.Record}}" class="btn2">Copy</button></div>
+{{with .Saw}}<p class="small" id="saw-record">{{.Record}}</p>{{end}}</div>
+<div class="card pad stack sm"><h3>Or on your website</h3>
+<p class="body">Put a text file with the code at this address.</p>
+<div class="snip"><code>{{.File}}</code><button type="button" data-copy="{{.File}}" class="btn2">Copy</button></div>
+{{with .Saw}}<p class="small" id="saw-file">{{.File}}</p>{{end}}</div>
+{{if .Saw}}<p class="notice notice-warn" role="alert">We didn’t find the code yet. What we saw is under each place.</p>{{end}}
+<form method="post" class="line"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="btn big" type="submit" name="do" value="check">Check now</button></form>
+<p class="fine">You can remove it once we have found it.</p>
+</section>
+
+{{else}}
+<section id="badge" class="stack">
+<div class="stack sm"><h2>Show the live status in your README or docs</h2>
+<p class="body">The badge shows the status we show, and it changes when the status does.</p></div>
+<img src="/badge/{{$s.Slug}}.svg" alt="{{$s.Name}} status badge" height="20" class="start">
+<div class="snip"><code>{{.Snippet}}</code><button type="button" data-copy="{{.Snippet}}" class="btn2">Copy</button></div>
+{{if not .Mail}}{{else if .Sent}}<p class="small">We emailed the code to {{.Email}}.</p>
+{{else if .Asked}}{{if .MailOff}}<p class="small">You stopped our emails about this claim, so we didn’t send it.</p>{{else}}<p class="small">The code is on its way to {{.Email}}.</p>{{end}}
+{{else}}<form method="post" class="line"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="btn2" type="submit" name="do" value="code">Email it to me</button>
+<label class="check"><input type="checkbox" name="remind" value="1"> Also remind me once, in a week</label></form>{{end}}
+</section>
+
+<section id="correct" class="stack">
+<div class="stack sm"><h2>Correct something</h2>
+<p class="body">A person compares it with the page you give, and nothing changes until then.{{if .Mailed}} We email you the answer.{{else}} The answer shows below.{{end}}</p></div>
+{{if .Correcting}}{{template "owner-said" .}}{{end}}
+<form method="post" action="#correct" class="card pad stack"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="stack sm"><label for="fix-field">What is wrong?</label>
+<select class="in" id="fix-field" name="field" required><option value="">Pick one</option>{{range .Fields}}<option value="{{.Key}}"{{if eq .Key $.Form.Field}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="stack sm"><label for="fix-value">What should it say?</label>
+<textarea class="in area" id="fix-value" name="value" rows="3" maxlength="{{.Max}}" required>{{.Form.Value}}</textarea></div>
+<div class="stack sm"><label for="fix-source">Public page that shows it</label>
+<input class="in" id="fix-source" type="url" name="source" value="{{.Form.Source}}" maxlength="{{.Max}}" placeholder="https://" inputmode="url" autocomplete="off" spellcheck="false" required></div>
+<div class="line"><button class="btn" type="submit" name="do" value="correct">Send the correction</button></div>
+</form>
+{{with .Requests}}<div class="stack"><h3>What you sent</h3>
+{{range .}}<div class="card pad stack sm any"><p><b>{{.Label}}</b> <span class="small">· {{.At}}</span></p>
+<p class="body">{{.Value}}</p>
+<p class="small">{{if eq .State "done"}}Changed.{{else if eq .State "no"}}Not changed.{{else}}Not answered yet.{{end}}{{with .Answer}} {{.}}{{end}}</p></div>
+{{end}}</div>{{end}}
+</section>
+
+<section class="stack sm"><h2>Hear about trouble</h2>
+<p><a href="/alerts?service={{$s.Slug}}" class="go">Get an alert when the status of {{theName $s.Name}} changes →</a></p></section>
+{{end}}
+
+{{if and .Old (not .Leaving)}}<section id="old-claim" class="stack sm"><h2>Your earlier claim</h2>
+<p class="body">You showed us {{.Old}} before. That does not count for this page now.{{if $s.Domain}} Once we find your code on {{$s.Domain}}, the new claim replaces this one, and the corrections and answers of this one are deleted.{{end}}</p>
+<form method="post" class="line"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn3" type="submit" name="do" value="leave">Give up this claim</button></form></section>{{end}}
+
+{{if not .Leaving}}<section class="stack sm"><h2>What a claim does not change</h2>
+<p class="body">No claim changes a status, a figure or a place in a list, and nobody can pay for one. A status comes from {{if $s.Page}}<a href="{{$s.Page}}" rel="noopener nofollow">the official status page</a> and {{end}}our own checks. <a href="/methodology">How we work it out</a></p>
+{{if eq .Step "yours"}}<form method="post" class="line"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn3" type="submit" name="do" value="leave">Give up this claim</button></form>{{end}}</section>{{end}}
+</div>
+{{end}}
+
+{{define "owner-said"}}{{with .Notice}}<p class="notice notice-ok" role="status">{{.}}</p>{{end}}
+{{with .Error}}<p class="notice notice-warn" id="owner-error" role="alert">{{.}}</p>{{end}}{{end}}

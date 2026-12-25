@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/engine"
@@ -540,6 +541,7 @@ func funcs() template.FuncMap {
 		"badgeLabel": badgeLabel,
 		"openLine":   openLine,
 		"theName":    theName,
+		"badgeCode":  account.BadgeSnippet,
 		"openedText": openedText, "undated": undated, "vendorStart": vendorStart,
 		"mutePage":  unmonitored,
 		"notPosted": notPosted,

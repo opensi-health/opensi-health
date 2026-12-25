@@ -41,6 +41,8 @@ type accounts struct {
 	log     account.Logger
 	track   func(distinctID, event string, props map[string]any)
 	visitor func(cookie func(string) string) string
+	// owners is "Is this your service?".
+	owners *account.Owners
 	// audit is the audit log; nil when it is switched off.
 	audit *account.Audit
 }
@@ -251,6 +253,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	a.h = account.NewHandlers(d)
 	a.h.Probes.SetProbers(probers)
 	a.h.Register(app)
+	a.wireOwners(app, holder)
 
 	opts := notify.Options{
 		BaseURL: s.baseURL, Logger: app.Logger(), Now: now,
@@ -262,6 +265,11 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
 	a.disp = notify.NewDispatcher(st, d.Cipher, a.h.Mailer, opts)
 	a.h.Digest.Budget = a.disp.TakeWeekly
+
+	if a.owners != nil {
+		a.owners.Budget = a.disp.TakeWeekly
+	}
+
 	a.h.SetChannelTest(a.disp.SendTest)
 	a.h.SetStatusAlertAdded(a.alertAdded)
 	a.h.SetGuests(notify.NewGuests(st, a.disp))
@@ -487,6 +495,8 @@ func (a *accounts) hourly(ctx *gofr.Context, eng *engine.Engine, now time.Time) 
 		}()
 	}
 
+	a.loadOwners(ctx)
+
 	if now.Hour() == 3 {
 		if err := a.h.Auth.Sweep(ctx); err != nil {
 			ctx.Logger.Errorf("sweep sessions: %v", err)
@@ -542,6 +552,9 @@ func (a *accounts) boot(ctx *gofr.Context, _ time.Time) {
 	if err := a.h.Keys.Load(ctx); err != nil {
 		ctx.Logger.Errorf("load API usage: %v", err)
 	}
+
+	a.loadOwners(ctx)
+
 }
 
 // visitorFacts is what the privacy page states about cookies, limits and
@@ -638,6 +651,8 @@ func (a *accounts) mail(ctx *gofr.Context, stop <-chan struct{}) {
 	} else if n > 0 {
 		a.log.Infof("waitlist: %d go-live notices sent", n)
 	}
+
+	a.mailOwners(ctx, stop)
 
 	if n, err := a.h.Digest.Run(ctx, stop); err != nil {
 		a.log.Errorf("weekly email: %v", err)

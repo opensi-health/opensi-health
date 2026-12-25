@@ -1533,7 +1533,7 @@ func proAnswer(p *Page, plans []Plan) string {
 // privacy page did. Change each with its page.
 const (
 	legalUpdated   = "18 December 2026"
-	privacyUpdated = "24 December 2026"
+	privacyUpdated = "25 December 2026"
 )
 
 // pricingDesc is the pricing page's description, so it never says Pro

@@ -469,3 +469,32 @@ func TestADeadKeyCanBeStaged(t *testing.T) {
 		t.Error("a simulator without the switch refused a call")
 	}
 }
+
+// Whatever the day, a service whose key is refused has no episode of chance
+// besides, and has them as before where the key still works.
+func TestADeadKeyIsTheOnlyTrouble(t *testing.T) {
+	b := simBundle(t)
+	s := newSim(b)
+	s.DeadKey = "acme"
+	acme := b.Catalog.Service("acme")
+
+	episodes := func(dead time.Time) (n int) {
+		s.DeadFrom = dead
+
+		for at := t0; at.Before(t0.AddDate(0, 0, 200)); at = at.Add(10 * time.Minute) {
+			if s.Episode(acme, at) != nil {
+				n++
+			}
+		}
+
+		return n
+	}
+
+	if n := episodes(t0.AddDate(1, 0, 0)); n == 0 {
+		t.Fatal("no episode in 200 days: this test shows nothing")
+	}
+
+	if n := episodes(t0); n != 0 {
+		t.Errorf("%d readings of a service whose key is refused are in an episode", n)
+	}
+}

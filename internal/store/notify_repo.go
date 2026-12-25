@@ -625,19 +625,21 @@ func (s *Store) FinishDigest(ctx context.Context, ids []uint64, at time.Time) er
 	return err
 }
 
-// WeeklyEmailsSince counts the weekly emails sent since a time, which may use
-// only a part of the daily cap.
+// WeeklyEmailsSince counts the emails that may use only a part of the daily
+// cap, sent since a time: the weekly email and those to owners.
 func (s *Store) WeeklyEmailsSince(ctx context.Context, since time.Time) (int, error) {
 	var n int
 
-	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM digest_sends WHERE sent_at >= ?`, T(since)).Scan(&n)
+	err := s.DB.QueryRowContext(ctx,
+		`SELECT (SELECT COUNT(*) FROM digest_sends WHERE sent_at >= ?) + (SELECT COUNT(*) FROM owner_mails WHERE sent_at >= ?)`,
+		T(since), T(since)).Scan(&n)
 
 	return n, err
 }
 
 // AlertEmailsSince counts the emails the site's daily cap covers, sent
 // since a time: each email alert sent on its own, each alert digest (one per
-// channel and send) and each weekly email.
+// channel and send), each weekly email and each email to an owner.
 func (s *Store) AlertEmailsSince(ctx context.Context, since time.Time) (int, error) {
 	var n int
 
@@ -647,8 +649,9 @@ func (s *Store) AlertEmailsSince(ctx context.Context, since time.Time) (int, err
 		    WHERE d.status = ? AND d.sent_at >= ? AND c.kind = 'email') +
 		   (SELECT COUNT(DISTINCT channel_id, sent_at) FROM alert_deliveries
 		    WHERE status = ? AND sent_at >= ?) +
-		   (SELECT COUNT(*) FROM digest_sends WHERE sent_at >= ?)`,
-		DeliverySent, T(since), DeliveryDigested, T(since), T(since)).Scan(&n)
+		   (SELECT COUNT(*) FROM digest_sends WHERE sent_at >= ?) +
+		   (SELECT COUNT(*) FROM owner_mails WHERE sent_at >= ?)`,
+		DeliverySent, T(since), DeliveryDigested, T(since), T(since), T(since)).Scan(&n)
 
 	return n, err
 }

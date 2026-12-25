@@ -64,8 +64,8 @@
 <p>No key needed: <code>/badge/{slug}.svg</code> for a README, <code>/embed/{slug}</code> for an iframe, <a href="/rss/incidents.xml">/rss/incidents.xml</a> for a feed of the newest incidents, without long-running regional events, and <code>/rss/{slug}.xml</code> for one service’s. The badge is an image only: the snippet on each status page wraps it in a link back to that page.</p>
 {{with .D.Badge}}<div id="badge-snippet" class="stack sm"><p>For example, {{.Def.Name}}, so your users can see its status:</p>
 {{template "look-badge" .}}
-<div class="snip"><div class="code">[![{{.Def.Name}} status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})</div>
-<button type="button" data-copy="[![{{.Def.Name}} status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})" data-event="badge_snippet_copied" class="btn2">Copy snippet</button></div></div>
+<div class="snip"><div class="code">{{badgeCode $.Base .Def.Slug .Def.Name}}</div>
+<button type="button" data-copy="{{badgeCode $.Base .Def.Slug .Def.Name}}" data-event="badge_snippet_copied" class="btn2">Copy snippet</button></div></div>
 {{end}}<h2 id="webhooks">Webhook alerts</h2>
 <p>{{if not ($.Can "alerts")}}Alerts are coming soon. {{end}}An alert sent to a webhook is a JSON <code>POST</code> signed with the channel’s signing secret: <code>X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>, where the timestamp is the <code>X-OpenSI-Timestamp</code> header and the HMAC is SHA-256 in hex. Compare the two in constant time, and refuse a timestamp more than five minutes old. An incident’s <code>id</code> is text in a webhook and a number in the API.{{if $.Can "alerts"}} One message is not signed: when alerts are set up without an account, the one with the six-digit code, which is sent before there is a secret.{{end}}</p>
 <p>A Google Chat incoming webhook (an <code>https://chat.googleapis.com/v1/spaces/…</code> URL) is sent what Chat reads instead: <code>{"text": "…"}</code>, unsigned, with no signing secret to keep.</p>

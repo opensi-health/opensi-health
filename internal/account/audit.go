@@ -48,6 +48,10 @@ const (
 	ActConfigReload  = "admin.config_reload"
 	ActCauseHidden   = "admin.cause_hide"
 	ActCSRFRefused   = "csrf.refused"
+	ActOwnerProved   = "owner.prove"
+	ActOwnerAsked    = "owner.correct"
+	ActOwnerDropped  = "owner.drop"
+	ActOwnerAnswered = "admin.owner_answer"
 )
 
 // Outcomes.
@@ -83,6 +87,9 @@ const (
 	targetInvite  = "invite"
 	targetConfig  = "config"
 	targetRoute   = "route"
+
+	targetOwned      = "listed_service"
+	targetCorrection = "correction"
 )
 
 // Limits.
@@ -819,6 +826,10 @@ var wordings = map[string]wording{
 	ActConfigReload:  {"", "The configuration was reloaded", "A configuration reload was tried"},
 	ActCauseHidden:   {"", "A named cause was hidden from every page", "Hiding a named cause was tried"},
 	ActCSRFRefused:   {"", "", "Sent a form that was not accepted"},
+	ActOwnerProved:   {"Confirmed the page about %s", "Confirmed the page about a service", "Tried to confirm the page about a service"},
+	ActOwnerAsked:    {"Sent a correction for %s", "Sent a correction", "Tried to send a correction"},
+	ActOwnerDropped:  {"Gave up the claim to %s", "Gave up a claim to a service", "Tried to give up a claim to a service"},
+	ActOwnerAnswered: {"", "A correction was answered", "Answering a correction was tried"},
 }
 
 var reasonWords = map[string]string{
