@@ -1,0 +1,246 @@
+package account
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/opensi-health/opensi-health/internal/notify/mailtpl"
+	"github.com/opensi-health/opensi-health/internal/status"
+)
+
+// A week with many incidents. A line on each is a mail nobody reads: it tells
+// the few that were worst, one short line per service for the rest, and links
+// the list on the site that has them all.
+
+const (
+	// digestWorst is how many incidents a mail tells in full. A week with no
+	// more than these is told whole.
+	digestWorst = 3
+	// digestRest is how many services get a line of their own for the rest;
+	// further ones are named in one line.
+	digestRest = 8
+	// incidentList is the site's page with every incident.
+	incidentList = "/incidents"
+)
+
+// busy is what both parts of the mail say of such a week.
+type busy struct {
+	subject, intro        string
+	worstTitle, restTitle string
+	how                   string // how the worst were picked
+	worst, rest           []mailtpl.Row
+}
+
+// Join adds another service to an incident of a page they share. Where the
+// two are not shown alike, it says how each is; the line's own facts are the
+// worse one's.
+func (i *DigestIncident) Join(o DigestIncident) {
+	if i.Shown != o.Shown {
+		if !i.apart {
+			i.Shown, i.apart = i.Services()+": "+i.Shown, true
+		}
+
+		i.Shown += " " + o.Service + ": " + o.Shown
+	}
+
+	if i.Model != o.Model {
+		i.Model = ""
+	}
+
+	i.Also = append(i.Also, o.Service)
+	i.Level, i.InWeek, i.Minor = max(i.Level, o.Level), max(i.InWeek, o.InWeek), i.Minor && o.Minor
+
+	if o.Open && !i.Open {
+		i.Open, i.Recovering, i.Lasted, i.EndRead = true, o.Recovering, "", false
+	}
+}
+
+// badness is how bad an incident counts here. One the provider marks as minor
+// comes after every other.
+func badness(i DigestIncident) int {
+	if i.Minor {
+		return -1
+	}
+
+	return int(i.Level)
+}
+
+// worse orders two incidents: the worse, then the longer in the week, then the
+// newer.
+func worse(a, b DigestIncident) int {
+	switch {
+	case badness(a) != badness(b):
+		return badness(b) - badness(a)
+	case a.InWeek != b.InWeek:
+		if a.InWeek > b.InWeek {
+			return -1
+		}
+
+		return 1
+	}
+
+	return b.Started.Compare(a.Started)
+}
+
+// busyWeek is the short account of a week with more incidents than a mail
+// tells in full, or nil for a week it can tell whole.
+func busyWeek(f DigestFacts) *busy {
+	if len(f.Incidents) <= digestWorst {
+		return nil
+	}
+
+	sorted := slices.Clone(f.Incidents)
+	slices.SortStableFunc(sorted, worse)
+
+	var (
+		b       = &busy{worstTitle: "What mattered most", how: "The worst first, then the longest, one for each service.", restTitle: "The rest, by service"}
+		all     = map[string]bool{}
+		in      = map[string]bool{} // services with a line among the worst
+		left    []DigestIncident
+		earlier int
+		unknown bool
+	)
+
+	for _, inc := range sorted {
+		names, told := append([]string{inc.Service}, inc.Also...), false
+		for _, s := range names {
+			all[s], told = true, told || in[s]
+		}
+
+		if inc.Earlier {
+			earlier++
+			unknown = unknown || (inc.AlreadyOpen && inc.Started.IsZero() && !inc.FirstSeen.Before(f.From))
+		}
+
+		// One per service, so that one bad week of one does not hide the others.
+		if len(b.worst) < digestWorst && !told {
+			for _, s := range names {
+				in[s] = true
+			}
+
+			name := inc.Services()
+			b.worst = append(b.worst, mailtpl.Row{
+				Lead: name, Text: strings.TrimPrefix(incidentLine(inc, f.To), "- "+name),
+				URL: incidentList + "/" + strconv.FormatUint(inc.ID, 10),
+			})
+
+			continue
+		}
+
+		left = append(left, inc)
+	}
+
+	n, where := plural(len(sorted), "incident", "incidents"), plural(len(all), "service", "services")
+	b.subject = "OpenSI Health weekly: " + n + " at " + where
+	b.intro = n + " at " + where + " in these days."
+
+	switch {
+	case unknown:
+		b.intro += " " + strconv.Itoa(earlier) + " began earlier, or before we started watching."
+	case earlier > 0:
+		b.intro += " " + strconv.Itoa(earlier) + " began earlier."
+	}
+
+	b.rest = restRows(left)
+
+	return b
+}
+
+// restRows is one short line for each service: the worst first, then the one
+// with the most. left is sorted by worse.
+func restRows(left []DigestIncident) []mailtpl.Row {
+	var (
+		order []string
+		by    = map[string][]DigestIncident{}
+	)
+
+	for _, inc := range left {
+		name := inc.Services()
+		if by[name] == nil {
+			order = append(order, name)
+		}
+
+		by[name] = append(by[name], inc)
+	}
+
+	slices.SortStableFunc(order, func(x, y string) int {
+		if a, b := badness(by[x][0]), badness(by[y][0]); a != b {
+			return b - a
+		}
+
+		return len(by[y]) - len(by[x])
+	})
+
+	shown := order
+	// A last line that names one service is no shorter than its own.
+	if len(order) > digestRest+1 {
+		shown = order[:digestRest]
+	}
+
+	rows := make([]mailtpl.Row, 0, len(shown)+1)
+	for _, name := range shown {
+		rows = append(rows, mailtpl.Row{Lead: name, Text: ": " + restLine(by[name])})
+	}
+
+	if more := order[len(shown):]; len(more) > 0 {
+		names := make([]string, 0, len(more))
+
+		for _, name := range more {
+			if n := len(by[name]); n > 1 {
+				name += " (" + strconv.Itoa(n) + ")"
+			}
+
+			names = append(names, name)
+		}
+
+		rows = append(rows, mailtpl.Row{Lead: strconv.Itoa(len(more)) + " more", Text: ": " + strings.Join(names, "; ")})
+	}
+
+	return rows
+}
+
+// restLine says how many incidents a service had and how bad they were, as the
+// site shows them: "4 incidents, a partial outage at worst, 1 still open".
+func restLine(incs []DigestIncident) string {
+	var (
+		worst       status.Status
+		minor, open int
+	)
+
+	for _, i := range incs {
+		if i.Minor {
+			minor++
+		} else {
+			worst = max(worst, i.Level)
+		}
+
+		if i.Open {
+			open++
+		}
+	}
+
+	line := plural(len(incs), "incident", "incidents")
+
+	switch {
+	case minor == len(incs):
+		line += ", marked minor by the provider"
+	case len(incs) == 1:
+		line += ", " + worst.Shown()
+	default:
+		line += ", " + worst.Shown() + " at worst"
+	}
+
+	if minor > 0 && minor < len(incs) {
+		line += ", " + strconv.Itoa(minor) + " marked minor by the provider"
+	}
+
+	switch {
+	case open > 0 && len(incs) == 1:
+		line += ", still open"
+	case open > 0:
+		line += ", " + strconv.Itoa(open) + " still open"
+	}
+
+	return line
+}

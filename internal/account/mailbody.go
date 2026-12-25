@@ -121,6 +121,13 @@ func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
 		Unsubscribe: unsubscribe,
 	}
 
+	busy := busyWeek(f)
+	if busy != nil {
+		e.Lead = append(e.Lead, busy.intro)
+		e.Button = mailtpl.Link{Label: "See every incident", URL: base + incidentList}
+		e.Secondary = mailtpl.Link{Label: "Live status", URL: base + "/"}
+	}
+
 	if line := f.unreadLine(); line != "" {
 		e.Lead = append(e.Lead, line)
 	}
@@ -129,6 +136,15 @@ func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
 	incidents, _ := digestIncidents(f)
 
 	switch {
+	case busy != nil:
+		worst, rest := mailtpl.Section{Title: busy.worstTitle, Lines: []string{busy.how}}, mailtpl.Section{Title: busy.restTitle, Rows: busy.rest}
+
+		for _, r := range busy.worst {
+			r.URL = base + r.URL
+			worst.Rows = append(worst.Rows, r)
+		}
+
+		e.Sections = append(e.Sections, worst, rest)
 	case len(f.Incidents) == 0 && !measured:
 		e.Lead = append(e.Lead, nothingThisWeek)
 	case len(f.Incidents) == 0:

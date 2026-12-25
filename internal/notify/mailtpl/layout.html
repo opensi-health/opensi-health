@@ -102,6 +102,9 @@ a { color: #2F6B5E; }
 {{- range .Lines}}
 <p class="ink" style="margin:0 0 6px;color:#17262A;font-size:14px;line-height:1.55;">{{.}}</p>
 {{- end}}
+{{- range .Rows}}
+<p class="sub" style="margin:0 0 9px;color:#2C3D3A;font-size:14px;line-height:1.5;">{{if .URL}}<a class="lnk" href="{{.URL}}" style="color:#2F6B5E;text-decoration:underline;font-weight:600;">{{.Lead}}</a>{{else}}<b class="ink" style="color:#17262A;font-weight:600;">{{.Lead}}</b>{{end}}{{.Text}}</p>
+{{- end}}
 </td></tr>
 {{- end}}
 

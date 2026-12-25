@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"gofr.dev/pkg/gofr"
 
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
@@ -93,6 +95,32 @@ type DigestIncident struct {
 	// EndRead is set when the end that Lasted runs to is our own reading:
 	// the provider's page gave none, or one we could not take.
 	EndRead bool
+
+	// ID is the incident's number, for the link to its page on the site.
+	ID uint64
+	// Also names the other services the same incident of one shared status
+	// page is on: it is one incident, and told once.
+	Also []string
+	// apart is set once Shown says how each of them is shown.
+	apart bool
+	// Level is how bad it was at its worst, and InWeek how much of the week
+	// it was open. They order the incidents of a week with many.
+	Level  status.Status
+	InWeek time.Duration
+	// Minor is set on one the provider itself marks as minor.
+	Minor bool
+}
+
+// Services names every service the incident is on: "Cursor and xAI".
+func (i *DigestIncident) Services() string {
+	names := append([]string{i.Service}, i.Also...)
+	if len(names) == 1 {
+		return names[0]
+	}
+
+	sort.Strings(names)
+
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // DigestUptime is one service's measured uptime over the week.
@@ -290,6 +318,11 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 	b.WriteString("OpenSI Health weekly email\n")
 	b.WriteString(f.From.UTC().Format(digestStamp) + " to " + f.To.UTC().Format(digestStamp) + " UTC\n\n")
 
+	busy := busyWeek(f)
+	if busy != nil {
+		b.WriteString(busy.intro + "\n\n")
+	}
+
 	if line := f.unreadLine(); line != "" {
 		b.WriteString(line + "\n\n")
 	}
@@ -299,6 +332,22 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 	incidents, subject := digestIncidents(f)
 
 	switch {
+	case busy != nil:
+		subject = busy.subject
+
+		b.WriteString(busy.worstTitle + "\n" + busy.how + "\n")
+
+		for _, r := range busy.worst {
+			b.WriteString("- " + r.Lead + r.Text + "\n")
+		}
+
+		b.WriteString("\n" + busy.restTitle + "\n")
+
+		for _, r := range busy.rest {
+			b.WriteString("- " + r.Lead + r.Text + "\n")
+		}
+
+		b.WriteString("\nEvery incident, with its times: " + strings.TrimRight(baseURL, "/") + incidentList + "\n\n")
 	case len(f.Incidents) == 0 && !measured:
 		b.WriteString(nothingThisWeek + "\n\n")
 	case len(f.Incidents) == 0:
@@ -324,7 +373,9 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 		if f.Lowest != nil && f.Highest != nil {
 			b.WriteString("Lowest: " + f.Lowest.Service + ", " + f.Lowest.Text + " (" + f.Lowest.covers(f.Days) + ")\n")
 			b.WriteString("Highest: " + f.Highest.Service + ", " + f.Highest.Text + " (" + f.Highest.covers(f.Days) + ")\n")
+		}
 
+		if f.Lowest != nil && f.Highest != nil && busy == nil {
 			subject += ", lowest uptime " + f.Lowest.Text + " (" + plural(f.Lowest.Days, "day", "days") + " of data)"
 		}
 
@@ -434,7 +485,7 @@ func uptimeNote(f DigestFacts) string {
 // incidentLine is one incident's line. to is the end of the week, for the
 // year of a start long before it.
 func incidentLine(inc DigestIncident, to time.Time) string {
-	line := "- " + inc.Service
+	line := "- " + inc.Services()
 
 	if inc.Model != "" {
 		// One model of the service, not the service: the severity was capped.
