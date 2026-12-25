@@ -5,6 +5,7 @@ package account
 // the paid period and Free again. Nothing here reaches a payment provider.
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -67,6 +68,13 @@ func newPaidFlow(t *testing.T) *paidFlow {
 		}
 
 		switch {
+		case req.URL.Path == "/checkouts/preview":
+			cents := 900
+			if bytes.Contains(body, []byte(dodoConfig(DodoLive).DodoProductProYearly)) {
+				cents = 7900
+			}
+
+			fmt.Fprintf(w, `{"currency":"USD","recurring_breakup":{"subtotal":%d,"discount":0}}`, cents)
 		case req.URL.Path == "/checkouts":
 			_, _ = io.WriteString(w, `{"session_id":"cks_1","checkout_url":"https://checkout.dodo.invalid/cks_1"}`)
 		case strings.HasSuffix(req.URL.Path, "/customer-portal/session"):
@@ -189,9 +197,13 @@ func TestPaidPlanFromCheckoutToFreeAgain(t *testing.T) {
 		t.Fatal("opening a checkout changed the plan")
 	}
 
-	if len(f.calls) != 2 {
-		t.Fatalf("%d requests to Dodo, want 2 checkouts", len(f.calls))
+	// Before each checkout Dodo is asked for the price.
+	opened := slices.DeleteFunc(slices.Clone(f.calls), func(c fakeCall) bool { return c.line == "POST /checkouts/preview" })
+	if len(opened) != 2 || len(f.calls) != 4 {
+		t.Fatalf("%d requests to Dodo, %d of them checkouts, want 4 and 2", len(f.calls), len(opened))
 	}
+
+	f.calls = opened
 
 	for i, product := range []string{"pdt_monthly", "pdt_yearly"} {
 		var sent struct {

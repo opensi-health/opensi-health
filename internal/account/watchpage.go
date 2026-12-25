@@ -215,7 +215,7 @@ func (h *Handlers) seenData(address string, s myservices.Seen) map[string]any {
 
 	return map[string]any{
 		"Title": "Watch " + host, "Host": host, "Address": address, "Head": head, "Line": line, "Seen": s.Checked, "OK": s.Checked && s.Verdict == netguard.OK,
-		"Google": h.Auth.GoogleEnabled(), "NoMail": !h.caps.Mail, "Next": h.startNext(address),
+		"Google": h.Auth.GoogleEnabled(), "GitHub": h.Auth.GitHubEnabled(), "NoMail": !h.caps.Mail, "Next": h.startNext(address),
 	}
 }
 

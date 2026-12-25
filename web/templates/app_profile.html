@@ -2,7 +2,10 @@
 {{define "profile"}}
 <section class="pane" id="profile"><dl class="dl">
 <dt>Email</dt><dd>{{.Session.Email}}</dd>
-<dt>Sign-in</dt><dd>{{if and .Caps.Mail .Caps.Google}}Email link or Google{{else if .Caps.Google}}Google{{else}}Email link{{end}} <span class="faint">(no password)</span></dd>
+<dt>Sign-in</dt><dd>{{.WaysIn}}</dd>
+{{if .Caps.Mail}}<dt>Password</dt><dd id="password">{{if .PasswordSince}}Set on {{.PasswordSince}}{{else}}Not set{{end}} · <a href="/app/password">{{if .PasswordSince}}Change it{{else}}Set one{{end}}</a></dd>{{end}}
+{{if .PasskeysOn}}<dt>Passkeys</dt><dd id="passkeys">{{if .Passkeys}}{{.Passkeys}}{{else}}None{{end}} · <a href="/app/password/passkeys">{{if .Passkeys}}See or remove them{{else}}Add one{{end}}</a></dd>{{end}}
+{{if or .GitHubLinks .Caps.GitHub}}<dt>GitHub</dt><dd id="github">{{range .GitHubLinks}}Signs in since {{.Since}} · {{else}}Not linked · {{end}}<a href="/app/password/github">{{if .GitHubLinks}}Manage{{else}}Link GitHub{{end}}</a></dd>{{end}}
 {{if .ShowTeam}}<dt>Team</dt><dd>{{.Session.TeamName}}</dd>{{end}}<dt>Plan</dt><dd>{{.PlanName}}</dd>
 <dt>Alert email</dt><dd>{{.Session.AlertAddress}}{{if not .Session.AlertEmail}} <span class="faint">(the one you sign in with)</span>{{end}}</dd>
 <dt>Time zone</dt><dd>{{.Session.ZoneName}}</dd>

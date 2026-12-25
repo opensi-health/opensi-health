@@ -26,6 +26,8 @@ import (
 	"gofr.dev/pkg/gofr"
 	gofrHTTP "gofr.dev/pkg/gofr/http"
 
+	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/busy"
 	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
@@ -34,6 +36,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/sites"
 	"github.com/opensi-health/opensi-health/internal/store"
 	"github.com/opensi-health/opensi-health/internal/vendor"
+	"github.com/opensi-health/opensi-health/internal/vitals"
 )
 
 // CacheTTL is how long a rendered page is reused.
@@ -53,11 +56,14 @@ type Plan struct {
 	YearHref   string
 	Save       string
 	Trial      string // "14-day free trial", on a plan that starts with one
-	Features   []string
-	CTA        string
-	Href       string
-	Featured   bool
-	Contact    bool // sold by conversation, not self-serve
+	// Offer and YearOffer say where a lower price comes from, until when it
+	// can be had, how long it stays and what the full price is.
+	Offer, YearOffer string
+	Features         []string
+	CTA              string
+	Href             string
+	Featured         bool
+	Contact          bool // sold by conversation, not self-serve
 	// Quota is the plan's keyed API allowance in words ("10,000 calls a
 	// month, history window 90 days"). It comes from account/entitlements
 	// and is what /docs/api lists.
@@ -126,6 +132,12 @@ type Deps struct {
 	Region  string
 	Now     func() time.Time
 	Plans   []Plan
+	// Quote is what Pro costs now, for everybody or through the link with a
+	// code. Nil is the full price.
+	Quote func(ctx context.Context, code string) account.Quote
+	// Provider names who takes the payment of a link on the pricing page; nil
+	// names nobody.
+	Provider func(yearly bool) string
 	// Viewer resolves the session, if any. It is only called on pages that
 	// are not cached.
 	Viewer func(ctx *gofr.Context) Viewer
@@ -134,9 +146,20 @@ type Deps struct {
 	SessionCookie string
 	// Admin supplies the account numbers shown on /admin.
 	Admin func(ctx *gofr.Context) (users int, mrr float64, byPlan map[string]int, err error)
+	// LeftOut counts the paying teams that Admin's revenue does not; nil
+	// counts none.
+	LeftOut func(ctx *gofr.Context) int
+	// Vitals says how the server itself is doing, and Work what waits for a
+	// person and how much of the site is in use. Both are shown on /admin; nil
+	// shows neither.
+	Vitals func(now time.Time) vitals.View
+	Work   func(ctx context.Context, now time.Time) (store.OperatorWork, error)
 	// Launch supplies the capability set and the waitlist counts shown on
 	// /admin.
 	Launch func(ctx *gofr.Context) ([]Switch, []WaitCount, error)
+	// Busy is the newest look at what kept this instance busy, shown on
+	// /admin. Nil: nobody looks.
+	Busy func() busy.Report
 	// CauseHidden records in the audit log that an operator hid the cause
 	// an incident names. Nil records nothing.
 	CauseHidden func(ctx *gofr.Context, incident uint64)
@@ -147,7 +170,10 @@ type Deps struct {
 	// Issues stores what visitors report at /report-an-issue; nil takes
 	// none, and no page then links to the form. IssuesChanged records in the
 	// audit log that an operator "closed", "opened" or "removed" n of them.
-	Issues        IssueRepo
+	Issues IssueRepo
+	// IssueMailbox is where a copy of a message for a person goes, or "" where
+	// no email goes out.
+	IssueMailbox  string
 	IssuesChanged func(ctx *gofr.Context, n int, what string)
 	// SitesChanged records in the audit log that an operator "kept" or
 	// "removed" n submitted websites. Nil records nothing.
@@ -329,7 +355,7 @@ func New(d Deps) (*Web, error) {
 
 	fm["asset"], fm["logo"] = w.assetURL, w.logo
 
-	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "look_tower.html", "logo.html", "app_profile.html", "services_parts.html"}
+	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "look_tower.html", "logo.html", "app_profile.html", "services_parts.html", "app_password_parts.html"}
 
 	for _, n := range names {
 		if slices.Contains(shared, n) || n == "placeholder.html" {
@@ -428,8 +454,8 @@ type Page struct {
 	// app.css and stands in "look-layout" (lookPages).
 	Look bool
 
-	// Wall is the wall of lights beside a sign-in form.
-	Wall []toolGroup
+	// AuthCity is the city of the home page beside a sign-in form.
+	AuthCity *authCity
 
 	// Service is the slug of the one service a page is about, or "". The
 	// header's "Get alerts" carries it to the waitlist.
@@ -656,14 +682,26 @@ func (p *Page) describe() {
 	}))
 }
 
-// wall is every service with a status as the wall of lights draws it, or nothing while our own
-// monitoring runs late.
-func (w *Web) wall(p *Page) []toolGroup {
+// authCity is what the picture beside a sign-in form reads: every service with
+// its status, as on the home page.
+type authCity struct {
+	City  []cityLight
+	Signs string
+}
+
+// authCity is nothing while our own monitoring runs late: a lit city would say
+// that all is well.
+func (w *Web) authCity(p *Page) *authCity {
 	if p.S == nil || p.S.MonitoringDegraded {
 		return nil
 	}
 
-	return groupTools(troubleFirst(boardOf(p.S, p.Now, nil)))
+	c := &authCity{City: w.cityOf(p.S, p.Now), Signs: w.signsURL()}
+	if len(c.City) == 0 {
+		return nil
+	}
+
+	return c
 }
 
 // html renders a named template inside the layout.
@@ -683,7 +721,7 @@ func (w *Web) html(name string, p *Page) ([]byte, error) {
 	case p.Section != "":
 		entry = "shell"
 	case p.Auth:
-		entry, p.Look, p.Wall = "look-auth", true, w.wall(p)
+		entry, p.Look, p.AuthCity = "look-auth", true, w.authCity(p)
 	case lookPages[name]:
 		entry, p.Look = "look-layout", true
 	}
@@ -887,17 +925,14 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		}
 
 		data["Contact"] = p.ContactEmail
-	case name == "app_signin" || name == "app_signin_sent" || name == "app_alert_email":
+	case name == "app_signin" || name == "app_signin_sent" || name == "app_password" || name == "app_passkeys" || name == "app_github" || name == "app_alert_email":
 		// Signing in, and confirming an alert address from an email, stand
 		// on their own, signed in or not: they carry nothing of the
-		// visitor's account. On the way to having a
-		// website watched the sign-in page names that website, which is
-		// nobody else's.
+		// visitor's account. A password or a code is typed there, so no
+		// script but our own is on the page.
 		p.Auth = true
-
-		if next, _ := data["Next"].(string); data["Watch"] != nil || data["Stop"] != nil || strings.Contains(next, "?w=") {
-			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
-		}
+		data["Issues"] = p.Issues
+		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
 	case name == "app_watch":
 		// A public page. Once an address was typed it holds that address.
 		if p.indexed = data["Address"] == ""; !p.indexed {
@@ -918,7 +953,7 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		p.Section = adminSections[name]
 
 		// Other people's words and addresses are on them.
-		if name == "app_owners_admin" || name == "app_waitlist_admin" {
+		if name == "app_owners_admin" || name == "app_waitlist_admin" || name == "app_free_pro" || name == "app_offers" {
 			noStats(p)
 		}
 	case p.Viewer.SignedIn:
@@ -1113,6 +1148,9 @@ var pageDescs = map[string]string{
 	"app_signin":      "Sign in to OpenSI Health to choose the Super Intelligence services you get alerts for.",
 	"app_signin_sent": "We emailed you a sign-in link for OpenSI Health.",
 	"app_alert_email": "Confirm the address that OpenSI Health alerts go to.",
+	"app_password":    "Choose the password of your OpenSI Health account.",
+	"app_passkeys":    "The passkeys that sign in to your OpenSI Health account.",
+	"app_github":      "GitHub as a way to sign in to your OpenSI Health account.",
 	"app_consent":     "Let an app watch your own projects in your OpenSI Health account.",
 	"app_connected":   "An app and your OpenSI Health account.",
 	"app_watch":       "Type the address of your website or API. We check it and email you when it stops answering. Free, and only you see it.",
@@ -1129,12 +1167,17 @@ var adminSections = map[string]string{
 	"app_waitlist_admin": "admin-waitlist",
 	"app_digest":         "admin-digest",
 	"app_owners_admin":   "admin-owners",
+	"app_free_pro":       "admin-free-pro",
+	"app_offers":         "admin-offers",
 }
 
 var pageNames = map[string]string{
 	"app_signin":      "Sign in",
 	"app_signin_sent": "Check your inbox",
 	"app_alert_email": "Confirm your alert address",
+	"app_password":    "Your password",
+	"app_passkeys":    "Your passkeys",
+	"app_github":      "GitHub sign-in",
 	"app_consent":     "Connect an app",
 	"app_connected":   "Connect an app",
 	"app_connect":     "Set up alerts",

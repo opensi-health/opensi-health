@@ -133,7 +133,7 @@ func TestTheLastEmailOfTheDaySaysSo(t *testing.T) {
 	for _, plan := range []string{"free", "pro"} {
 		r := newRig(t)
 		slack := newReceiver(t)
-		r.d.o.Upgrade = "Pro sends at once: https://health.example/pricing"
+		r.d.o.Upgrade = func() string { return "Pro sends at once: https://health.example/pricing" }
 		r.team(1, plan)
 		r.channel(t, 1, account.ChannelEmail, "ada@example.com", "")
 		r.channel(t, 1, account.ChannelSlack, slack.URL, "")

@@ -366,9 +366,13 @@ type Card struct {
 	Period   string // "per month", or ""
 	// PerYear is the price when paid a year at a time ("$79"), or "" when
 	// the plan is only sold by the month.
-	PerYear  string
-	Contact  bool
-	Features []string
+	PerYear string
+	// MonthOffer and YearOffer say, when the price of that period comes from
+	// an offer, until when it can be had, how long it stays and what the full
+	// price is.
+	MonthOffer, YearOffer string
+	Contact               bool
+	Features              []string
 }
 
 // The card lines about email alerts: a plan sends them when they happen, or
@@ -416,14 +420,15 @@ func (c Card) Save() string {
 	return fmt.Sprintf("Save %d%%", (100*(12*month-year)+6*month)/(12*month))
 }
 
-// Catalogue returns the plan cards for the pricing page.
+// Catalogue returns the plan cards for the pricing page, at the full price. An
+// offer that runs is put on by Quote.Put.
 func Catalogue() []Card {
 	return []Card{
 		{
 			Plan: Free, Name: Name(Free), PriceUSD: "$0", PriceINR: "₹0",
 			Features: append(append([]string{"Live status of every service"}, allowances(Free, "")...), "Status badges and RSS feed", WeeklyFeature),
 		},
-		{Plan: Pro, Name: Name(Pro), PriceUSD: "$9", PriceINR: "₹749", Period: "per month", PerYear: "$79", Features: proFeatures()},
+		{Plan: Pro, Name: Name(Pro), PriceUSD: dollars(FullPrice().Month), PriceINR: "₹749", Period: "per month", PerYear: dollars(FullPrice().Year), Features: proFeatures()},
 		{
 			Plan: Team, Name: Name(Team), PriceUSD: "$99", PriceINR: "₹4,999", Period: "per month",
 			Features: append([]string{"Everything in " + Name(Pro)}, allowances(Team, Pro)...),

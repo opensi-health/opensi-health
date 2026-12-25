@@ -935,6 +935,9 @@ type VisitorFacts struct {
 	SessionDays   int
 	OAuthCookie   string
 	OAuthMinutes  int
+	// GitHubCookie is set, for OAuthMinutes, where one can sign in with
+	// GitHub.
+	GitHubCookie string
 	// ConnectCookie is set only where Slack's or Discord's own page can be
 	// used to pick a channel.
 	ConnectCookie  string
@@ -944,6 +947,12 @@ type VisitorFacts struct {
 	HalfCookie   string
 	WatchCookie  string
 	WatchMinutes int
+	// KnownCookie marks a browser that was signed in, for KnownDays;
+	// ProvedCookie, for ProvedMinutes, a sign-in by email or with Google.
+	KnownCookie   string
+	KnownDays     int
+	ProvedCookie  string
+	ProvedMinutes int
 	// AppDays is how long an app that is not used stays connected.
 	AppDays int
 	// RawDays is RETENTION_DAYS: how long single probe results are kept.

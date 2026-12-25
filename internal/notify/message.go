@@ -157,10 +157,14 @@ You get this because you set up this alert. Manage alerts: {{.Manage}}
 
 // UpgradeLine is the one line a free team's daily digest carries about the
 // paid plan: what it adds to the digest, its price, and where to read more.
-// price is the monthly price ("$9").
+// price is the monthly price ("$9"), or "" to name none.
 func UpgradeLine(baseURL, price string) string {
-	return "Want each email alert as it happens, for every service you follow? OpenSI Pro sends them that way, from " +
-		price + " a month: " + strings.TrimRight(baseURL, "/") + "/pricing"
+	line := "Want each email alert as it happens, for every service you follow? OpenSI Pro sends them that way"
+	if price != "" {
+		line += ", from " + price + " a month"
+	}
+
+	return line + ": " + strings.TrimRight(baseURL, "/") + "/pricing"
 }
 
 func render(name string, v view) (string, error) {

@@ -1309,7 +1309,7 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		"Reloaded": httpx.From(ctx).Query.Get("reloaded"), "Region": w.Region,
 		// What an instance without a scheduler, a writer or account numbers
 		// still has to give the template.
-		"SpendToday": 0.0, "Used": 0.0, "Guard": "off", "Dispatched": 0, "Pending": 0, "Users": 0, "MRR": 0.0, "Week": 0.0,
+		"SpendToday": 0.0, "Used": 0.0, "Guard": "off", "Dispatched": 0, "Pending": 0, "Users": 0, "MRR": 0.0, "LeftOut": 0, "Week": 0.0,
 	}
 
 	if at, rerr := w.Config.LastReload(); !at.IsZero() {
@@ -1370,7 +1370,9 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 	// What this instance can do and who is waiting for what it cannot do yet.
 	if w.Launch != nil {
 		if switches, waiting, lerr := w.Launch(ctx); lerr == nil {
-			data["Switches"], data["Waitlist"] = switches, waiting
+			data["Switches"] = switches
+			// A feature that is open and has nobody waiting is no news.
+			data["Waitlist"] = slices.DeleteFunc(waiting, func(c WaitCount) bool { return c.Live && c.Waiting == 0 && c.Stuck == 0 })
 		} else {
 			ctx.Logger.Errorf("admin: capabilities and waitlist: %v", lerr)
 		}
@@ -1387,6 +1389,10 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		if werr != nil {
 			data["FlushErr"] = werr.Error()
 		}
+	}
+
+	if w.Busy != nil {
+		data["Busy"] = w.Busy()
 	}
 
 	if w.Store != nil && section == "admin-spend" {
@@ -1418,7 +1424,7 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 				week += d.Total
 			}
 
-			data["Days"], data["Week"] = days, week
+			data["Days"], data["Week"], data["ByProvider"] = days, week, byProvider(days)
 			data["Bars"] = spendBars(days, b.Cost.Cost.DailyBudgetUSD, now)
 		}
 	}
@@ -1426,55 +1432,16 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 	if w.Admin != nil {
 		if users, mrr, byPlan, aerr := w.Admin(ctx); aerr == nil {
 			data["Users"], data["MRR"], data["ByPlan"], data["PlanNames"] = users, mrr, byPlan, sortedKeys(byPlan)
+			if data["LeftOut"] = 0; w.LeftOut != nil {
+				data["LeftOut"] = w.LeftOut(ctx)
+			}
 		}
 	}
-
-	var open []*incident.Incident
-
-	for _, inc := range p.S.Incidents {
-		if inc.Open() {
-			open = append(open, inc)
-		}
-	}
-
-	data["Open"] = open
 
 	if section == "admin" {
-		data["Causes"], data["Unlinked"], data["DueLinks"] = adminLinks(p.S, now)
+		w.operations(ctx, p, data)
 	}
 
-	// What needs a person: a stale heartbeat, refused keys, bursts and open
-	// incidents. The Operations page lists them first.
-	attention := len(open)
-	if kp, ok := data["KeyProblems"].([]adminKey); ok {
-		attention += len(kp)
-	}
-
-	if bs, ok := data["Bursts"].([]burst); ok {
-		attention += len(bs)
-	}
-
-	if ok, _ := data["HeartbeatOK"].(bool); !ok && w.Sched != nil {
-		attention++
-	}
-
-	// How many reports from visitors are open. They wait for a person too.
-	if section == "admin" && w.Issues != nil {
-		open, private, ierr := w.Issues.OpenIssues(ctx, privateIssues()...)
-		if ierr != nil {
-			ctx.Logger.Errorf("admin: open reports: %v", ierr)
-
-			data["IssuesUnread"] = true
-		}
-
-		data["IssuesOpen"], data["IssuesPrivate"] = open, private
-
-		if open > 0 || ierr != nil {
-			attention++
-		}
-	}
-
-	data["Attention"] = attention
 	p.D = data
 
 	if section == "admin-config" {

@@ -2742,7 +2742,7 @@ func TestFreeDigestCarriesOneLineAboutPro(t *testing.T) {
 
 	for _, upgrade := range []string{line, ""} {
 		r := newRig(t)
-		r.d.o.Upgrade = upgrade
+		r.d.o.Upgrade = func() string { return upgrade }
 		slack := newReceiver(t)
 
 		r.team(1, "free", 7)

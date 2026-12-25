@@ -3,6 +3,7 @@ package account
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/opensi-health/opensi-health/internal/notify/mailtpl"
 )
@@ -17,15 +18,94 @@ func signInMail(to, link, code string) Message {
 		Subject: "Your OpenSI Health sign-in link",
 		Text: "To sign in to OpenSI Health, open this link:\n\n" + link +
 			"\n\nOr type this code on the page where you asked for it: " + code +
-			"\n\nEach works once and expires in 15 minutes. Never tell anyone the code. If you did not ask for this, ignore this email.\n",
+			"\n\nUse one of the two: it works once and expires in 15 minutes. Never tell anyone the code. If you did not ask for this, ignore this email.\n",
 		HTML: mailtpl.Part(mailtpl.Email{
 			Preheader: "Your sign-in link works once and expires in 15 minutes.",
 			Heading:   "Sign in to OpenSI Health",
-			Lead:      []string{"Use the button below to sign in as " + to + "."},
-			Facts:     []mailtpl.Fact{{Key: "Or type this code on the page where you asked", Value: code}},
+			Lead:      []string{"Press the button to sign in as " + to + "."},
 			Button:    mailtpl.Link{Label: "Sign in", URL: link},
-			Note:      "Each works once and expires in 15 minutes. Never tell anyone the code. If you did not ask for this, ignore this email.",
+			Code:      mailtpl.Fact{Key: "Or type this code on the page where you asked", Value: code},
+			Note:      "Use one of the two: it works once and expires in 15 minutes. Never tell anyone the code. If you did not ask for this, ignore this email.",
 			Why:       "You got this email because someone asked to sign in to OpenSI Health with this address.",
+		}),
+	}
+}
+
+// passwordMail tells somebody that their password was set or changed.
+func passwordMail(to, forgot string, at time.Time) Message {
+	when := at.UTC().Format("2 Jan 2006 15:04") + " UTC"
+	what := "Your OpenSI Health password was set on " + when + "."
+	others := "Every other browser that was signed in as you was signed out."
+
+	return Message{
+		To:      to,
+		Subject: "Your OpenSI Health password was set",
+		Text: what + " " + others + "\n\nIf this was you, there is nothing to do. If it was not, set a new one here:\n\n" + forgot +
+			"\n\nIf it was not you, also check your connected apps and API keys.\n",
+		HTML: mailtpl.Part(mailtpl.Email{
+			Preheader: "If this was you, there is nothing to do.",
+			Heading:   "Your password was set",
+			Lead:      []string{what, others},
+			Button:    mailtpl.Link{Label: "It was not me", URL: forgot},
+			Note:      "If this was you, there is nothing to do. If it was not, press the button and set a new one, and also check your connected apps and API keys.",
+			Why:       "You got this email because the password of the OpenSI Health account with this address was set.",
+		}),
+	}
+}
+
+// passkeyMail tells somebody that a passkey was added to their account.
+func passkeyMail(to, name, remove string, at time.Time) Message {
+	what := "A passkey (" + name + ") was added to your OpenSI Health account on " + at.UTC().Format("2 Jan 2006 15:04") + " UTC. It signs in without a password."
+
+	return Message{
+		To:      to,
+		Subject: "A passkey was added to your OpenSI Health account",
+		Text:    what + "\n\nIf this was you, there is nothing to do. If it was not, sign in, remove it here and choose a new password:\n\n" + remove + "\n",
+		HTML: mailtpl.Part(mailtpl.Email{
+			Preheader: "If this was you, there is nothing to do.",
+			Heading:   "A passkey was added",
+			Lead:      []string{what},
+			Button:    mailtpl.Link{Label: "It was not me", URL: remove},
+			Note:      "If this was you, there is nothing to do. If it was not, press the button, sign in, remove it and choose a new password.",
+			Why:       "You got this email because a passkey was added to the OpenSI Health account with this address.",
+		}),
+	}
+}
+
+// githubMail tells somebody that a GitHub account now signs in to theirs.
+func githubMail(to, settings string, at time.Time) Message {
+	what := "A GitHub account was linked to your OpenSI Health account on " + at.UTC().Format("2 Jan 2006 15:04") + " UTC. It can sign in from now on."
+
+	return Message{
+		To:      to,
+		Subject: "GitHub now signs in to your OpenSI Health account",
+		Text:    what + "\n\nIf this was you, there is nothing to do. If it was not, remove it here and choose a new password:\n\n" + settings + "\n",
+		HTML: mailtpl.Part(mailtpl.Email{
+			Preheader: "If this was you, there is nothing to do.",
+			Heading:   "GitHub was added",
+			Lead:      []string{what},
+			Button:    mailtpl.Link{Label: "It was not me", URL: settings},
+			Note:      "If this was you, there is nothing to do. If it was not, press the button, remove GitHub and choose a new password.",
+			Why:       "You got this email because a GitHub account was added to the OpenSI Health account with this address.",
+		}),
+	}
+}
+
+// githubRemovedMail says that a GitHub account signs in no longer.
+func githubRemovedMail(to, manage string, at time.Time) Message {
+	what := "A GitHub account was removed from your OpenSI Health account on " + at.UTC().Format("2 Jan 2006 15:04") + " UTC. It no longer signs in, and your other browsers were signed out."
+
+	return Message{
+		To:      to,
+		Subject: "GitHub was removed from your OpenSI Health account",
+		Text:    what + "\n\nIf this was you, there is nothing to do. If it was not, sign in, check this page and choose a new password:\n\n" + manage + "\n",
+		HTML: mailtpl.Part(mailtpl.Email{
+			Preheader: "If this was you, there is nothing to do.",
+			Heading:   "GitHub was removed",
+			Lead:      []string{what},
+			Button:    mailtpl.Link{Label: "It was not me", URL: manage},
+			Note:      "If this was you, there is nothing to do. If it was not, press the button, sign in, check what signs in to your account and choose a new password.",
+			Why:       "You got this email because a GitHub account was removed from the OpenSI Health account with this address.",
 		}),
 	}
 }

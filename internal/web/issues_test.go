@@ -46,7 +46,7 @@ func (b *issueBook) SaveIssue(_ context.Context, i store.Issue) error {
 func (b *issueBook) match(f store.IssueFilter, i store.Issue) bool {
 	all := strings.ToLower(strings.Join([]string{i.Name, i.Link, i.Page, i.Text, i.Email}, "\n"))
 
-	return (f.State == "" || (f.State == "closed") == !i.Closed.IsZero()) && (f.About == "" || f.About == i.About) && (f.IDs == nil || slices.Contains(f.IDs, i.ID)) &&
+	return (f.State == "" || (f.State == "closed") == !i.Closed.IsZero()) && (f.State != "waiting" || i.Direct && i.Email != "") && (f.About == "" || f.About == i.About) && (f.IDs == nil || slices.Contains(f.IDs, i.ID)) &&
 		strings.Contains(all, strings.ToLower(f.Query)) && (f.Upto == 0 || i.ID <= f.Upto)
 }
 
@@ -74,18 +74,18 @@ func (b *issueBook) Issues(_ context.Context, f store.IssueFilter, limit, offset
 	return out, n, b.err
 }
 
-func (b *issueBook) OpenIssues(_ context.Context, about ...string) (open, named int, err error) {
+func (b *issueBook) OpenIssues(_ context.Context) (n store.IssuesOpen, err error) {
 	for _, i := range b.rows {
 		if i.Closed.IsZero() {
-			open++
+			n.Open++
 
-			if slices.Contains(about, i.About) {
-				named++
+			if i.Direct && i.Email != "" {
+				n.Waiting++
 			}
 		}
 	}
 
-	return open, named, b.err
+	return n, b.err
 }
 
 func (b *issueBook) flip(closed bool, now time.Time, pick func(store.Issue) bool) (int, error) {
@@ -95,7 +95,7 @@ func (b *issueBook) flip(closed bool, now time.Time, pick func(store.Issue) bool
 		if i.Closed.IsZero() == closed && pick(i) {
 			n++
 
-			b.rows[k].Closed = time.Time{}
+			b.rows[k].Closed, b.rows[k].Answered = time.Time{}, time.Time{}
 			if closed {
 				b.rows[k].Closed = now
 			}
@@ -111,6 +111,20 @@ func (b *issueBook) SwitchIssues(_ context.Context, ids []uint64, closed bool, n
 
 func (b *issueBook) SwitchMatching(_ context.Context, f store.IssueFilter, closed bool, now time.Time) (int, error) {
 	return b.flip(closed, now, func(i store.Issue) bool { return b.match(f, i) })
+}
+
+func (b *issueBook) AnswerIssues(_ context.Context, f store.IssueFilter, now time.Time) (int, error) {
+	n := 0
+
+	for k, i := range b.rows {
+		if i.Answered.IsZero() && b.match(f, i) {
+			n++
+
+			b.rows[k].Closed, b.rows[k].Answered = now, now
+		}
+	}
+
+	return n, b.err
 }
 
 func (b *issueBook) RemoveIssues(_ context.Context, ids []uint64) (int, error) {
@@ -166,8 +180,8 @@ func TestN1TheFormIsReachableFromEveryPage(t *testing.T) {
 
 	if app := do(t, func(ctx *gofr.Context) (any, error) {
 		return w.Page(ctx, "app_message", map[string]any{"Section": "alerts", "Heading": "Hello"})
-	}, in{url: "/app"}); !strings.Contains(app.body, `class="side"`) || !strings.Contains(app.body, `href="/report-an-issue"`) {
-		t.Errorf("the signed-in sidebar has no link to the form")
+	}, in{url: "/app"}); !strings.Contains(app.body, `class="side"`) || !strings.Contains(app.body, `href="/contact"`) {
+		t.Errorf("the signed-in sidebar has no way to write to us")
 	}
 
 	// A search that finds nothing leads to the form with the name filled in.
@@ -218,11 +232,16 @@ func TestTheFormIsOneBoxWithThePageFilledIn(t *testing.T) {
 	}
 
 	for page, want := range map[string]string{
-		"/is-openai-down": "<b>OpenAI status</b>", "/incidents/12": "<b>Incident 12</b>", "/": "<b>Home page</b>", "/pricing": "<b>Pricing</b>", "/latency/openai": "<b>/latency/openai</b>", "/status/nobody": "<b>/status/nobody</b>",
+		"/is-openai-down": "<b>OpenAI status</b>", "/incidents/12": "<b>Incident 12</b>", "/pricing": "<b>Pricing</b>", "/latency/openai": "<b>/latency/openai</b>", "/status/nobody": "<b>/status/nobody</b>",
 	} {
 		if !strings.Contains(from(page), want) {
 			t.Errorf("from %s: no %s", page, want)
 		}
+	}
+
+	// A bare "/" is what a page that hides its name sends, so it names no page.
+	if strings.Contains(from("/"), "About this page") {
+		t.Error("the form is about the home page for a referrer that names no page")
 	}
 
 	if body := do(t, w.issue, in{url: issuePath}).body; strings.Contains(body, "About this page") || strings.Contains(body, "down for you") {
@@ -288,10 +307,10 @@ func TestEachSubjectIsStoredAsItWasTyped(t *testing.T) {
 		{map[string]string{"page": "/map", "text": "<script>alert(1)</script>"}, store.Issue{About: "other", Page: "/map", Text: "<script>alert(1)</script>"}},
 		{
 			map[string]string{"text": "चार्ज दो बार हुआ 🙏 مرحبا", "name": "not asked for", "page": "/app/billing"},
-			store.Issue{About: "billing", Page: "/app/billing", Text: "चार्ज दो बार हुआ 🙏 مرحبا"},
+			store.Issue{About: "billing", Page: "/app/billing", Text: "चार्ज दो बार हुआ 🙏 مرحبا", Direct: true},
 		},
 		{map[string]string{"text": strings.Repeat("ß", store.IssueText)}, store.Issue{About: "other", Text: strings.Repeat("ß", store.IssueText)}},
-		{map[string]string{"about": "security", "page": "/map", "text": "a\u202Eb\x00c"}, store.Issue{About: "security", Text: "abc"}},
+		{map[string]string{"about": "security", "page": "/map", "text": "a\u202Eb\x00c"}, store.Issue{About: "security", Text: "abc", Direct: true}},
 		// Only a page of ours is one.
 		{map[string]string{"text": "x", "page": `"><script>`}, store.Issue{About: "other", Text: "x"}},
 	} {
@@ -655,6 +674,8 @@ func TestOnlyAPageOfOursIsFilledIn(t *testing.T) {
 
 	for _, tc := range []struct{ query, referer, want string }{
 		{"", "https://opensi.health/status/openai?token=secret#x", "/status/openai"},
+		// A page that hides its name sends the bare origin: not "Home page".
+		{"", "https://opensi.health/", ""},
 		{"", "https://evil.example/status/openai", ""},
 		{"", "https://opensi.health/report-an-issue", ""},
 		{"", "", ""},
@@ -722,7 +743,7 @@ func TestTheOperatorsList(t *testing.T) {
 	}}
 
 	one := list(nil)
-	for _, want := range []string{"Billing or account", ">Private<", "signed in with it", `href="mailto:ann&#43;x@example.com?subject=Your%20report`, `href="/status/openai"`, "&lt;img src=x", "<details>", "the end", "1 to 1 of 1"} {
+	for _, want := range []string{"Billing or account", ">Private<", "signed in with it", `href="mailto:ann&#43;x@example.com?subject=Your%20message`, `href="/status/openai"`, "&lt;img src=x", "<details>", "the end", "1 to 1 of 1"} {
 		if !strings.Contains(one.body, want) {
 			t.Errorf("one report: no %q", want)
 		}
@@ -732,7 +753,7 @@ func TestTheOperatorsList(t *testing.T) {
 		t.Error("one report: its text is markup, or there is a second page")
 	}
 
-	if body := do(t, w.admin, in{url: "/admin"}).body; !strings.Contains(body, "1 report from visitors open") || !strings.Contains(body, "1 about billing") || strings.Contains(body, "All clear") {
+	if body := do(t, w.admin, in{url: "/admin"}).body; !strings.Contains(body, "1 message from visitors open") || !strings.Contains(body, "Nobody waits for an answer") || strings.Contains(body, "All clear") {
 		t.Error("the overview does not count the open report")
 	}
 
@@ -759,7 +780,7 @@ func TestTheOperatorsList(t *testing.T) {
 		t.Error("the filter is not kept")
 	}
 
-	if res := list(map[string]string{"q": "no such words"}); !strings.Contains(res.body, "No report matches") {
+	if res := list(map[string]string{"q": "no such words"}); !strings.Contains(res.body, "No message matches") {
 		t.Error("a search with no match says nothing")
 	}
 
@@ -855,7 +876,7 @@ func TestN3ClosingIsASwitchForOperators(t *testing.T) {
 		t.Errorf("the audit log got %v, want %v", logged, want)
 	}
 
-	if body := do(t, w.adminIssues, in{url: issuesPath, query: map[string]string{"done": "1-closed"}}).body; !strings.Contains(body, "1 report closed.") {
+	if body := do(t, w.adminIssues, in{url: issuesPath, query: map[string]string{"done": "1-closed"}}).body; !strings.Contains(body, "1 message closed.") {
 		t.Error("the page does not say what changed")
 	}
 
@@ -890,7 +911,7 @@ func TestN3RemovingIsAskedAboutFirst(t *testing.T) {
 	}
 
 	ask := press("p=2", "csrf=tok&action=remove&id=1&id=2")
-	if ask.code != 200 || len(b.rows) != 60 || !strings.Contains(ask.body, "Remove 2 reports for good?") || !strings.Contains(ask.body, `name="action" value="remove-now"`) ||
+	if ask.code != 200 || len(b.rows) != 60 || !strings.Contains(ask.body, "Remove 2 messages for good?") || !strings.Contains(ask.body, `name="action" value="remove-now"`) ||
 		!strings.Contains(ask.body, `name="id" value="2"`) || !strings.Contains(ask.body, "#1 report number 1") || !strings.Contains(ask.body, `href="/admin/issues?p=2"`) || !strings.Contains(ask.body, `action="/admin/issues?p=2"`) {
 		t.Errorf("asking first: %d, %d left", ask.code, len(b.rows))
 	}
@@ -905,7 +926,7 @@ func TestN3RemovingIsAskedAboutFirst(t *testing.T) {
 
 	// "All" is worked out once, when it is asked about.
 	all := press("about=billing", "csrf=tok&action=remove&scope=all&upto=58")
-	if !strings.Contains(all.body, "Remove 10 reports for good?") || strings.Count(all.body, `name="id"`) != 10 || strings.Contains(all.body, `name="scope"`) || len(b.rows) != 58 {
+	if !strings.Contains(all.body, "Remove 10 messages for good?") || strings.Count(all.body, `name="id"`) != 10 || strings.Contains(all.body, `name="scope"`) || len(b.rows) != 58 {
 		t.Errorf("asking about all: %d", all.code)
 	}
 

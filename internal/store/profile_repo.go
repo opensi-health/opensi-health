@@ -557,6 +557,8 @@ func (s *Store) DeleteAccount(ctx context.Context, userID uint64, may func(Holdi
 				`DELETE FROM alert_deliveries WHERE team_id = ?`,
 				`DELETE FROM api_usage WHERE team_id = ?`,
 				`DELETE FROM audit_log WHERE team_id = ?`,
+				// Read through the team's subscription, so before the team goes.
+				`DELETE p FROM subscription_prices p JOIN subscriptions b ON b.provider = p.provider AND b.external_id = p.external_id WHERE b.team_id = ?`,
 			} {
 				if _, err := tx.ExecContext(ctx, stmt, t.ID); err != nil {
 					return err
@@ -646,7 +648,7 @@ func deleteChannelsElsewhere(ctx context.Context, tx *sql.Tx, userID uint64, h H
 }
 
 // deleteByAddress removes what is kept under the person's addresses alone:
-// sign-in links, the weekly email, the waitlist, offers made on
+// sign-in links, a password typed for one of them, the weekly email, the waitlist, Pro given for free, offers made on
 // /contribute and reports written to us. An alert address that is also another account's is that
 // account's, and its rows stay.
 func deleteByAddress(ctx context.Context, tx *sql.Tx, userID uint64, h Holdings) error {
@@ -671,9 +673,11 @@ func deleteByAddress(ctx context.Context, tx *sql.Tx, userID uint64, h Holdings)
 
 	for _, stmt := range []string{
 		`DELETE FROM magic_links WHERE ` + theirs,
+		`DELETE FROM pending_passwords WHERE ` + theirs,
 		`DELETE FROM digest_sends WHERE subscriber_id IN (SELECT id FROM newsletter_subscribers WHERE ` + theirs + `)`,
 		`DELETE FROM newsletter_subscribers WHERE ` + theirs,
 		`DELETE FROM waitlist WHERE ` + theirs,
+		`DELETE FROM free_pro WHERE ` + theirs,
 		`DELETE FROM contributions WHERE ` + theirs,
 		`DELETE FROM issue_reports WHERE ` + theirs,
 	} {

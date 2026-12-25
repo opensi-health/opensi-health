@@ -1393,6 +1393,24 @@ func pricingQuestions(p *Page, plans []Plan) []QA {
 		out[0].A = strings.TrimSpace("Yes. Live status, history, badges and the RSS feed are free and stay free. " + p.WeeklyPromise())
 	}
 
+	// An offer explains itself where it is asked about, too.
+	for _, pl := range plans {
+		if pl.Offer == "" && pl.YearOffer == "" {
+			continue
+		}
+
+		var a []string
+		if pl.Offer != "" {
+			a = append(a, "Pro is "+pl.Price+" a month: "+pl.Offer)
+		}
+
+		if pl.YearOffer != "" {
+			a = append(a, "Paid by the year it is "+pl.YearPrice+": "+pl.YearOffer)
+		}
+
+		out = append(out[:2:2], append([]QA{{"How does the offer work?", strings.Join(a, " ") + " Offers do not add up."}}, out[2:]...)...)
+	}
+
 	// The trial, cancelling, refunds, tax and paying from India are
 	// questions about a plan that can be bought.
 	if !p.Can("plan_pro") && !p.Can("plan_team") {
@@ -1434,7 +1452,7 @@ func proAnswer(p *Page, plans []Plan) string {
 // legalUpdated is when the terms last changed, and privacyUpdated when the
 // privacy page did. Change each with its page.
 const (
-	legalUpdated   = "18 December 2026"
+	legalUpdated   = "26 December 2026"
 	privacyUpdated = "26 December 2026"
 )
 
@@ -2528,7 +2546,21 @@ func (w *Web) static_(name string) gofr.Handler {
 	path := "/" + strings.ReplaceAll(name, "_", "/")
 
 	return func(ctx *gofr.Context) (any, error) {
-		return w.public(ctx, "static|"+name, func() (string, *Page, error) {
+		// An offer for some people shows only through its link. The page's
+		// copy is kept under the offer's code, so nobody else gets to see it.
+		key, code, gone := "static|"+name, "", false
+
+		if name == "pricing" {
+			if raw := httpx.From(ctx).Query.Get("offer"); raw != "" {
+				if code = account.CleanOfferCode(raw); w.quote(ctx, code).Known {
+					key += "|" + code
+				} else {
+					key, code, gone = key+"|gone", "", true
+				}
+			}
+		}
+
+		return w.public(ctx, key, func() (string, *Page, error) {
 			t := titles[name]
 			p := w.page(t[1], t[3], path)
 			p.Nav = name
@@ -2542,15 +2574,16 @@ func (w *Web) static_(name string) gofr.Handler {
 			p.crumbs(Crumb{t[0], path})
 
 			b := w.Config.Get()
-			plans := plansNow(p.S, w.Plans)
+			quote := w.quote(ctx, code)
+			plans := withQuote(plansNow(p.S, w.Plans), quote, code, w.Provider)
 			faq := pricingQuestions(p, plans)
 
 			p.D = map[string]any{
 				"Plans": selfServe(plans), "AllPlans": plans, "Enterprise": contactPlan(plans), "Profile": asCalled(p.S, b.Cost.Active()), "ProfileName": b.Cost.Cost.Profile, "Heading": t[0], "Lead": t[2],
 				"FAQ": faq, "F": w.facts(b, p.S), "Analytics": w.PostHogKey != "", "SiteAnalytics": w.ahrefsKey() != "", "GoogleAnalytics": w.googleTagID() != "", "Consent": w.setsCookies(), "AnalyticsProxied": w.PostHogProxy != "", "Crowd": b.Cost.Flags.Crowd,
-				"HostedBy": w.HostedBy, "MailVia": w.MailVia, "Updated": legalUpdated,
+				"HostedBy": w.HostedBy, "MailVia": w.MailVia, "LettersMailed": w.IssueMailbox != "", "Updated": legalUpdated,
 				"Today": w.whatWeDo(p.S), "Calls": calledCount(p.S, b.Cost), "Reached": reachedAny(p.S),
-				"Sold": soldPlans(), "TrialDays": account.TrialDays,
+				"Sold": soldPlans(quote), "OfferGone": gone, "TrialDays": account.TrialDays,
 			}
 
 			switch d := p.D.(map[string]any); name {
@@ -2574,6 +2607,10 @@ func (w *Web) static_(name string) gofr.Handler {
 			// Where nothing is sold the refund page says so, and a search
 			// engine is not offered a policy for nothing.
 			if name == "refund" && !p.Selling {
+				p.NoIndex = true
+			}
+
+			if name == "pricing" && (code != "" || gone) {
 				p.NoIndex = true
 			}
 

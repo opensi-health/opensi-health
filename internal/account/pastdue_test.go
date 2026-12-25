@@ -153,7 +153,7 @@ func TestOnHoldIsNotShownAsPaidThrough(t *testing.T) {
 		t.Error("a team on hold is offered a second subscription")
 	}
 
-	if _, err := f.h.Billing.open(context.Background(), f.s, Dodo, Pro, false); err == nil || !strings.Contains(err.Error(), "on hold") {
+	if _, err := f.h.Billing.open(context.Background(), f.s, Dodo, Pro, Order{}); err == nil || !strings.Contains(err.Error(), "on hold") {
 		t.Errorf("a checkout while on hold: %v, want it refused", err)
 	}
 }

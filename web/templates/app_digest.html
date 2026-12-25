@@ -1,31 +1,29 @@
 {{define "app_digest"}}
-<div class="ph"><div><span class="over">Admin</span><h1>Weekly email</h1><p>The weekly email as it would be sent. This page sends nothing. Times are UTC.</p></div></div>
+<div class="ph"><div><span class="over">Admin</span><h1>Weekly email</h1><p>{{if .Preview.State}}<span id="digest-state">{{.Preview.State}}</span>{{else if .Preview.Due}}Going out since {{.SlotAt}}.{{else}}Goes out on {{.NextAt}}{{if not .Error}} to {{.Recipients}} {{if eq .Recipients 1}}reader{{else}}readers{{end}}{{end}}. This is how it would read now.{{end}}</p></div></div>
 
 {{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
 {{if .Preview.Sample}}<p class="err">This preview is built from sample data. Sample data is never mailed.</p>{{end}}
 
 <div class="two wide-r">
 <section class="pane" id="sending" aria-labelledby="sending-title">
-<div class="pane-h"><h2 id="sending-title">Sending</h2>{{if .Preview.State}}<span class="sub" id="digest-state">{{.Preview.State}}</span>{{end}}</div>
+<div class="pane-h"><h2 id="sending-title">Sending</h2>{{if .Preview.State}}<span class="sub">Off</span>{{end}}</div>
 <dl class="dl">
-<dt>Schedule</dt><dd class="mono">{{.Schedule}}</dd>
-<dt>Week</dt><dd class="mono">{{.Preview.Week}}</dd>
-{{if .Preview.Due}}<dt>Being sent since</dt><dd>{{.SlotAt}}</dd>{{else}}<dt>Next send</dt><dd>{{.NextAt}}</dd>{{end}}
+<dt>{{if .Preview.Due}}Being sent since{{else}}Next send{{end}}</dt><dd>{{if .Preview.Due}}{{.SlotAt}}{{else}}{{.NextAt}}{{end}} <span class="sub">week {{.Preview.Week}}, every {{.Schedule}} UTC</span></dd>
 {{if not .Error}}
-<dt>Recipients</dt><dd id="digest-recipients">{{.Recipients}}</dd>
+<dt>Readers</dt><dd id="digest-recipients">{{.Recipients}}</dd>
 <dt>Sent this week</dt><dd id="digest-sent">{{.Sent}}</dd>
 {{if .Stuck}}<dt>Claimed, not sent</dt><dd>{{.Stuck}}</dd>{{end}}
-<dt>Latest slot</dt><dd id="digest-slot">{{.SlotAt}}. {{.LastSlot}}</dd>
 {{if .Failed}}<dt>Failed tries</dt><dd id="digest-failed">{{.Failed}}. Each {{if .Preview.Due}}is{{else}}was{{end}} tried again until 24 hours after the slot.</dd>{{end}}
-<dt>Last send</dt><dd id="digest-last">{{.Last}}</dd>
+<dt>The last time</dt><dd id="digest-slot">{{.SlotAt}}. {{.LastSlot}}</dd>
+<dt>Last mail sent</dt><dd id="digest-last">{{.Last}}</dd>
 {{end}}
 </dl>
-<div class="pane-f"><span class="help">Recipients turned it on in their account, or confirmed their address from /weekly, and have not unsubscribed. Each mail ends with that subscriber’s own unsubscribe link.</span></div>
+<div class="pane-f"><span class="help">Readers turned it on in their account, or confirmed their address from /weekly, and have not unsubscribed. Each mail ends with that reader’s own unsubscribe link.</span></div>
 </section>
 
 {{if .Preview.Subject}}
 <section class="pane" id="mail" aria-labelledby="mail-title">
-<div class="pane-h"><h2 id="mail-title">The mail</h2></div>
+<div class="pane-h"><h2 id="mail-title">The mail</h2><span class="sub">This page sends nothing</span></div>
 <dl class="dl"><dt>Subject</dt><dd id="digest-subject">{{.Preview.Subject}}</dd></dl>
 <div class="pane-b"><pre class="light" id="digest-body">{{.Preview.Body}}</pre></div>
 </section>

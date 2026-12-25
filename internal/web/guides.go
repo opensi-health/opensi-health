@@ -255,7 +255,7 @@ func (w *Web) guides(p *Page) []howto {
 		Desc:    "Set up a free alert for a Super Intelligence (AI) service in Slack, Discord, a webhook or email, and send a test.",
 		Steps: append(noAccount, []guideStep{
 			{needs: alerts, Title: "Sign in for email", Text: []string{
-				"Enter your email address and press “Email me a sign-in link”. Open the link in the mail to sign in; if nothing happens, press “Sign in”. Reading your mail on another device? Type the code from the mail instead. There is no password.",
+				"Press “Create an account”, enter your email address and choose a password. Then open the link we email you; if nothing happens, press “Sign in”. Reading your mail on another device? Type the code from the mail instead.",
 			}, Links: []guideLink{{"Open the sign-in page", "/signin?next=%2Fapp%2Falerts"}}},
 			{needs: alerts, Title: "Pick your services", Text: []string{
 				"On the Alerts page press “Add alert”, tick the services you use and press the button under the list. “Only serious problems” keeps to partial and major outages.",

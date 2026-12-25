@@ -184,6 +184,8 @@ type Repo interface {
 	ProfileRepo
 	AppRepo
 	UsesRepo
+	FreeProRepo
+	OffersRepo
 }
 
 var _ Repo = (*store.Store)(nil)
@@ -250,6 +252,8 @@ type Deps struct {
 	SessionSecret      string
 	GoogleClientID     string
 	GoogleClientSecret string
+	GitHubClientID     string
+	GitHubClientSecret string
 	// Approvals are our apps at Slack and Discord, by channel kind; one that
 	// is not set up is missing.
 	Approvals    map[string]*ApprovalApp
@@ -258,6 +262,9 @@ type Deps struct {
 	Dev          bool // MODE=dev: the sign-in link is written to the log
 	EmailFrom    string
 	AdminEmails  []string
+	// FreeProLimit is how many accounts can have Pro for free at a time
+	// (FREE_PRO_LIMIT).
+	FreeProLimit int
 
 	// Resolver looks up the hosts customers give us, and Transport carries
 	// every call this package makes to someone else's server. Nil, as in
@@ -290,6 +297,8 @@ func ConfigFrom(cfg Getter, log Logger) Deps {
 		SessionSecret:      cfg.Get("SESSION_SECRET"),
 		GoogleClientID:     cfg.Get("GOOGLE_CLIENT_ID"),
 		GoogleClientSecret: cfg.Get("GOOGLE_CLIENT_SECRET"),
+		GitHubClientID:     cfg.Get("GITHUB_CLIENT_ID"),
+		GitHubClientSecret: cfg.Get("GITHUB_CLIENT_SECRET"),
 		Approvals:          approvalApps(cfg),
 		ResendAPIKey:       cfg.Get("RESEND_API_KEY"),
 		Dev:                cfg.Get("MODE") == "dev",
@@ -306,6 +315,15 @@ func ConfigFrom(cfg Getter, log Logger) Deps {
 			DodoProductProMonthly: cfg.Get("DODO_PRODUCT_PRO_MONTHLY"), DodoProductProYearly: cfg.Get("DODO_PRODUCT_PRO_YEARLY"),
 		},
 	}
+
+	d.FreeProLimit = freeProLimit(cfg.Get("FREE_PRO_LIMIT"), log)
+
+	full, err := ParseFullPrice(cfg.Get("PRO_PRICE_USD"), cfg.Get("PRO_PRICE_YEAR_USD"))
+	if err != nil {
+		log.Errorf("%v: Pro is sold at %s a month and %s a year", err, dollars(full.Month), dollars(full.Year))
+	}
+
+	SetFullPrice(full)
 
 	if d.BaseURL == "" {
 		d.BaseURL = "http://localhost:8000"
@@ -380,6 +398,8 @@ type Handlers struct {
 	Newsletter *Newsletter
 	Mailer     Mailer
 	Waitlist   *Waitlist
+	FreePros   *FreePros
+	Offers     *Offers
 	Digest     *Digest
 	Profiles   *Profiles
 
@@ -459,6 +479,13 @@ func NewHandlers(d Deps) *Handlers {
 		firstWait: firstWait,
 		looks:     httpx.NewLimiter(looksMax, looksPer),
 	}
+	// Without a secret in the settings the marks a browser keeps last until
+	// the next start.
+	h.Auth.SetGitHub(d.GitHubClientID, d.GitHubClientSecret)
+
+	if h.Auth.SetSecret(d.SessionSecret); d.SessionSecret == "" {
+		h.Auth.SetSecret(httpx.Token(32))
+	}
 
 	h.retryOne.SetClock(d.Now)
 	h.retryTeam.SetClock(d.Now)
@@ -490,6 +517,10 @@ func NewHandlers(d Deps) *Handlers {
 	h.Auth.signedUp = h.signedUp
 	h.Probes.services = d.My != nil
 
+	h.FreePros = &FreePros{repo: d.Store, audit: d.Audit, limit: d.FreeProLimit, now: d.Now, log: d.Logger}
+	h.Auth.arrived = h.FreePros.Arrived
+	h.Offers = &Offers{repo: d.Store, billing: h.Billing, now: d.Now, log: d.Logger}
+
 	h.Waitlist = NewWaitlist(d.Store, d.Mailer, h.Newsletter, caps, d.BaseURL, d.Now, d.Logger)
 	h.Waitlist.services, h.Waitlist.serviceList, h.Waitlist.unwatched = d.Services, d.ServiceList, d.Unwatched
 	h.Digest = NewDigest(d.Store, d.Mailer, h.Newsletter, caps, d.BaseURL, d.WeeklyAt, d.Digest, d.Now, d.Logger)
@@ -515,10 +546,17 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.GET("/signin", h.SigninPage)
 	app.POST("/signin", h.SigninPost)
 	app.POST("/signin/code", h.SigninCode)
+	h.registerPasswords(app)
 	app.GET(magicPath, h.Magic)
 	app.GET(confirmPath, h.MagicConfirmPage)
 	app.POST(confirmPath, h.MagicConfirm)
 	app.GET("/auth/google", h.GoogleStart)
+	app.GET(githubPath, h.GitHubStart)
+	app.GET(githubCallback, h.GitHubCallback)
+	app.GET(githubManage, h.GitHubPage)
+	app.POST(githubManage+"/link", h.GitHubLink)
+	app.POST(githubManage+"/prove", h.GitHubProve)
+	app.POST(githubManage+"/remove", h.GitHubRemove)
 	app.GET("/auth/google/callback", h.GoogleCallback)
 	app.POST("/signout", h.Signout)
 
@@ -576,6 +614,10 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.GET("/admin/waitlist", h.AdminWaitlist)
 	app.GET("/admin/waitlist/export", h.AdminWaitlistExport)
 	app.GET("/admin/digest", h.AdminDigest)
+	app.GET(freeProPath, h.AdminFreePro)
+	app.POST(freeProPath, h.AdminFreeProPost)
+	app.GET(offersPath, h.AdminOffers)
+	app.POST(offersPath, h.AdminOffersPost)
 
 	// "Coming soon": the page and the form of every feature that is not
 	// connected yet.
@@ -975,7 +1017,7 @@ func (h *Handlers) clearCookie(ctx *gofr.Context, name, path string) {
 func (h *Handlers) signinData(ctx *gofr.Context, email, next string) map[string]any {
 	// NoMail hides the email form: without mail a sign-in link reaches nobody.
 	// Next is where the visitor was going, carried through the sign-in.
-	data := map[string]any{"Google": h.Auth.GoogleEnabled(), "Email": email, "NoMail": !h.caps.Mail, "Next": next}
+	data := map[string]any{"Google": h.Auth.GoogleEnabled(), "GitHub": h.Auth.GitHubEnabled(), "Email": email, "NoMail": !h.caps.Mail, "Next": next, "Min": PasswordMin, "Passkeys": h.Auth.PasskeysOn()}
 
 	// On the way to alerts the tab says what the page's heading says.
 	if a := h.alertsFor(next); a != nil {
@@ -994,7 +1036,44 @@ func (h *Handlers) signinData(ctx *gofr.Context, email, next string) map[string]
 		data["Watch"], data["Title"] = host, "Watch "+host
 	}
 
+	if name := h.ownerAsked(next); name != "" {
+		data["Owner"], data["Title"] = name, "Show us that "+name+" is yours"
+	}
+
 	return data
+}
+
+// ownerAsked is the service whose people a visitor is signing in to speak
+// for, or "". Only one we know is named: the address is anyone's to write.
+func (h *Handlers) ownerAsked(next string) string {
+	slug, owner := strings.CutSuffix(strings.TrimPrefix(next, "/status/"), "/owner")
+	if h.d.Services == nil || !owner || next != ownerPath(slug) {
+		return ""
+	}
+
+	_, name, _ := h.d.Services(slug)
+
+	return name
+}
+
+// inbox is the website where the mail of an address is read.
+type inbox struct{ Name, URL string }
+
+// inboxes are the mail services of an address that anybody can have. Mail of
+// any other domain is read we don't know where, and the page offers nothing.
+var inboxes = map[string]inbox{
+	"gmail.com": {"Gmail", "https://mail.google.com/"}, "googlemail.com": {"Gmail", "https://mail.google.com/"},
+	"outlook.com": {"Outlook", "https://outlook.live.com/mail/"}, "hotmail.com": {"Outlook", "https://outlook.live.com/mail/"}, "live.com": {"Outlook", "https://outlook.live.com/mail/"},
+	"yahoo.com": {"Yahoo Mail", "https://mail.yahoo.com/"}, "icloud.com": {"iCloud Mail", "https://www.icloud.com/mail/"}, "proton.me": {"Proton Mail", "https://mail.proton.me/"},
+}
+
+func inboxOf(email string) *inbox {
+	_, domain, _ := strings.Cut(strings.ToLower(strings.TrimSpace(email)), "@")
+	if in, ok := inboxes[domain]; ok {
+		return &in
+	}
+
+	return nil
 }
 
 // SigninPage is GET /signin.
@@ -1018,7 +1097,7 @@ func (h *Handlers) signinSoon(ctx *gofr.Context) (any, error) {
 	return h.comingSoon(ctx, f, signinPath, "", nil)
 }
 
-// SigninPost is POST /signin: it emails a magic link.
+// SigninPost is POST /signin with an address alone: it emails a magic link.
 func (h *Handlers) SigninPost(ctx *gofr.Context) (any, error) {
 	ex := httpx.From(ctx)
 
@@ -1043,10 +1122,15 @@ func (h *Handlers) SigninPost(ctx *gofr.Context) (any, error) {
 	email := ex.Form.Get("email")
 	next := SafeNext(ex.Form.Get("next"))
 
+	form := h.linkData
+	if ex.Form.Get("forgot") != "" {
+		form = h.forgotData
+	}
+
 	// "Send another email" goes back to the form with the address in it,
 	// which travels in the body and never in the page's address.
 	if ex.Form.Get("again") != "" {
-		return h.page(ctx, pageSignin, nil, h.signinData(ctx, cut(strings.TrimSpace(email), 254), next), nil)
+		return h.page(ctx, pageSignin, nil, form(ctx, cut(strings.TrimSpace(email), 254), next), nil)
 	}
 
 	half, err := h.Auth.RequestSignIn(ctx, email, ex.IP, next)
@@ -1056,26 +1140,59 @@ func (h *Handlers) SigninPost(ctx *gofr.Context) (any, error) {
 			h.auditRefusal(ctx, ActSigninRefused, ReasonRateLimit)
 		}
 
-		return h.page(ctx, pageSignin, nil, h.signinData(ctx, email, next), err)
+		return h.page(ctx, pageSignin, nil, form(ctx, email, next), err)
 	}
 
-	ex.SetCookie(&http.Cookie{
+	return h.sentTo(ctx, email, next, half, false)
+}
+
+// sentTo keeps the browser's half of the code and says to look at the mail.
+// typed says that a password waits in this browser for the address.
+func (h *Handlers) sentTo(ctx *gofr.Context, email, next, half string, typed bool) (any, error) {
+	h.setHalf(ctx, half)
+
+	return h.signinSent(ctx, email, next, typed, nil)
+}
+
+func (h *Handlers) setHalf(ctx *gofr.Context, half string) {
+	httpx.From(ctx).SetCookie(&http.Cookie{
 		Name: halfCookie, Value: half, Path: "/", HttpOnly: true, Secure: h.secure,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(MagicLinkTTL / time.Second),
 	})
-
-	return h.signinSent(ctx, email, next, nil)
 }
 
-func (h *Handlers) signinSent(ctx *gofr.Context, email, next string, failure error) (any, error) {
-	return h.page(ctx, pageSigninSent, nil, map[string]any{"Email": cut(strings.TrimSpace(email), 254), "Next": next}, failure)
+func (h *Handlers) signinSent(ctx *gofr.Context, email, next string, typed bool, failure error) (any, error) {
+	return h.page(ctx, pageSigninSent, nil, h.sentData(email, next, typed), failure)
+}
+
+func (h *Handlers) sentData(email, next string, typed bool) map[string]any {
+	data := map[string]any{"Email": cut(strings.TrimSpace(email), 254), "Next": next, "Typed": typed, "Forgot": !typed && toPassword(next)}
+	// Another email is asked for on the page that asked for this one.
+	again := linkPath
+
+	switch {
+	case typed:
+		again = signupPath
+	case toPassword(next):
+		again = forgotPath
+	}
+
+	if data["Again"] = again; next != "" {
+		data["Again"] = again + "?next=" + url.QueryEscape(next)
+	}
+
+	if in := inboxOf(email); in != nil {
+		data["Inbox"] = in
+	}
+
+	return data
 }
 
 // SigninCode is POST /signin/code: the code of the email, typed in the
 // browser that asked for it.
 func (h *Handlers) SigninCode(ctx *gofr.Context) (any, error) {
 	ex := httpx.From(ctx)
-	next := SafeNext(ex.Form.Get("next"))
+	next, typed := SafeNext(ex.Form.Get("next")), ex.Form.Get("typed") != ""
 
 	if !ex.SameOrigin(h.d.BaseURL) {
 		h.auditRefusal(ctx, ActSigninRefused, ReasonCrossSite)
@@ -1088,16 +1205,26 @@ func (h *Handlers) SigninCode(ctx *gofr.Context) (any, error) {
 		if errors.Is(err, ErrTooMany) {
 			h.auditRefusal(ctx, ActSigninRefused, ReasonRateLimit)
 
-			return h.page(ctx, pageSignin, nil, h.signinData(ctx, ex.Form.Get("email"), next), httpx.TooMany("That was too many wrong codes. Ask for another email."))
+			again := h.linkData
+
+			switch {
+			case typed:
+				again = h.signupData
+			case toPassword(next):
+				again = h.forgotData
+			}
+
+			return h.page(ctx, pageSignin, nil, again(ctx, cut(ex.Form.Get("email"), 254), next), httpx.TooMany("That was too many wrong codes. Ask for another email."))
 		}
 
 		h.auditSigninFailed(ctx, err, ErrBadCode, ReasonLinkInvalid)
 
-		return h.signinSent(ctx, ex.Form.Get("email"), next, err)
+		return h.signinSent(ctx, ex.Form.Get("email"), next, typed, err)
 	}
 
+	h.githubProved(ctx, session, ex.Cookie(halfCookie))
 	h.clearCookie(ctx, halfCookie, "/")
-	h.setSession(ctx, session)
+	h.setProved(ctx, session)
 	h.signedInAs(ctx, session, "email_code")
 
 	return redirect(landing(next))
@@ -1126,9 +1253,18 @@ func (h *Handlers) Magic(ctx *gofr.Context) (any, error) {
 		SameSite: http.SameSiteLaxMode, MaxAge: int(MagicLinkTTL / time.Second),
 	})
 
-	to := confirmPath
+	query := url.Values{}
 	if next := SafeNext(ex.Query.Get("next")); next != "" && next != home {
-		to += "?next=" + url.QueryEscape(next)
+		query.Set("next", next)
+	}
+
+	if ex.Query.Get("pw") != "" {
+		query.Set("pw", "1")
+	}
+
+	to := confirmPath
+	if len(query) != 0 {
+		to += "?" + query.Encode()
 	}
 
 	return redirect(to)
@@ -1145,7 +1281,10 @@ func (h *Handlers) linkFailed(ctx *gofr.Context, failure error) (any, error) {
 	}
 
 	// The link carries where the visitor was going; the next one must too.
-	return h.page(ctx, pageSignin, nil, h.signinData(ctx, "", SafeNext(httpx.From(ctx).Query.Get("next"))), failure)
+	data := h.signinData(ctx, "", SafeNext(httpx.From(ctx).Query.Get("next")))
+	data["Dead"], data["Title"] = errors.Is(failure, ErrLinkInvalid) || errors.Is(failure, ErrLinkOpenAgain), "Sign in"
+
+	return h.page(ctx, pageSignin, nil, data, failure)
 }
 
 // MagicConfirmPage is GET /auth/magic/confirm: one "Sign in" button. In the
@@ -1161,6 +1300,7 @@ func (h *Handlers) MagicConfirmPage(ctx *gofr.Context) (any, error) {
 
 	return h.page(ctx, pageSignin, nil, map[string]any{
 		"Confirm": true, "Next": SafeNext(ex.Query.Get("next")), "Same": ex.Cookie(halfCookie) != "",
+		"Typed": ex.Query.Get("pw") != "",
 	}, nil)
 }
 
@@ -1181,7 +1321,7 @@ func (h *Handlers) MagicConfirm(ctx *gofr.Context) (any, error) {
 		return h.linkFailed(ctx, ErrLinkOpenAgain)
 	}
 
-	session, err := h.Auth.FinishMagicLink(ctx, token)
+	session, err := h.Auth.FinishMagicLinkIn(ctx, token, ex.Cookie(halfCookie))
 	if err != nil {
 		h.auditSigninFailed(ctx, err, ErrLinkInvalid, ReasonLinkInvalid)
 
@@ -1196,7 +1336,8 @@ func (h *Handlers) MagicConfirm(ctx *gofr.Context) (any, error) {
 		h.clearCookie(ctx, halfCookie, "/")
 	}
 
-	h.setSession(ctx, session)
+	h.githubProved(ctx, session, ex.Cookie(halfCookie))
+	h.setProved(ctx, session)
 	h.signedInAs(ctx, session, "magic_link")
 
 	return redirect(landing(ex.Form.Get("next")))
@@ -1209,21 +1350,7 @@ func (h *Handlers) GoogleStart(ctx *gofr.Context) (any, error) {
 	}
 
 	to, cookie := h.Auth.GoogleStart()
-	ex := httpx.From(ctx)
-
-	ex.SetCookie(&http.Cookie{
-		Name: oauthCookie, Value: cookie, Path: "/auth", HttpOnly: true, Secure: h.secure,
-		SameSite: http.SameSiteLaxMode, MaxAge: int(oauthTTL / time.Second),
-	})
-
-	// Where the visitor was going waits in a cookie of its own, since
-	// Google sends back only the state.
-	if next := SafeNext(ex.Query.Get("next")); next != "" {
-		ex.SetCookie(&http.Cookie{
-			Name: nextCookie, Value: url.QueryEscape(next), Path: "/auth", HttpOnly: true, Secure: h.secure,
-			SameSite: http.SameSiteLaxMode, MaxAge: int(oauthTTL / time.Second),
-		})
-	}
+	h.setAway(ctx, oauthCookie, cookie)
 
 	return redirect(to)
 }
@@ -1237,6 +1364,7 @@ func (h *Handlers) GoogleCallback(ctx *gofr.Context) (any, error) {
 	ex := httpx.From(ctx)
 	cookie := ex.Cookie(oauthCookie)
 	next, _ := url.QueryUnescape(ex.Cookie(nextCookie))
+	next = SafeNext(next)
 
 	// The state is single use whatever happens next.
 	h.clearCookie(ctx, oauthCookie, "/auth")
@@ -1246,10 +1374,10 @@ func (h *Handlers) GoogleCallback(ctx *gofr.Context) (any, error) {
 	if err != nil {
 		h.auditSigninFailed(ctx, err, ErrGoogle, ReasonGoogle)
 
-		return h.page(ctx, pageSignin, nil, h.signinData(ctx, "", ""), err)
+		return h.page(ctx, pageSignin, nil, h.signinData(ctx, "", next), err)
 	}
 
-	h.setSession(ctx, token)
+	h.setProved(ctx, token)
 	h.signedInAs(ctx, token, "google")
 
 	return redirect(landing(next))
@@ -1316,6 +1444,11 @@ var notices = map[string]string{
 	"left":              "You left that team. You are now working in your own.",
 	"billing_ok":        "Thank you. Your plan updates as soon as the payment is confirmed.",
 	"billing_cancel":    "Checkout was cancelled. Nothing was charged.",
+	"github_removed":    "GitHub removed. It no longer signs in to this account, and your other browsers were signed out.",
+	"github_added":      "GitHub linked. It now signs in to this account.",
+	"github_taken":      "Not linked: that GitHub account signs in to another account here.",
+	"github_failed":     "GitHub was not linked. Please try again.",
+	"password_set":      "Your password is set. Every other browser was signed out.",
 	"weekly_on":         "The weekly email is on.",
 	"weekly_off":        "The weekly email is off.",
 	"zone_saved":        "Time zone saved.",
@@ -1916,15 +2049,15 @@ func channelKinds(p Plan) []string {
 	return out
 }
 
-func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]any, note func(error)) {
-	// The plans offered, as cards: the Billing page compares them.
-	var cards []Card
+// cards are the plans offered, with what works for somebody with caps. The
+// lines are the pricing card's, and drift alerts only once there is a score
+// to alert on.
+func (h *Handlers) cards(s *Session, caps Capabilities) []Card {
+	var out []Card
 
-	// The lines are the pricing card's: what works here, and drift alerts
-	// only once there is a score to alert on.
 	for _, c := range Catalogue() {
 		// A team on a plan that is not on sale still sees its own.
-		if !Offered(c.Plan) && c.Plan != s.Plan {
+		if !Offered(c.Plan) && (s == nil || c.Plan != s.Plan) {
 			continue
 		}
 
@@ -1936,10 +2069,42 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 			c.Features = WithHistorySince(c.Features, h.d.HistorySince(), h.d.Now())
 		}
 
-		c.Features = h.caps.FeaturesOf(c)
-		cards = append(cards, c)
+		c.Features = caps.FeaturesOf(c)
+		out = append(out, c)
 	}
 
+	return out
+}
+
+func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]any, note func(error)) {
+	free, err := h.FreePros.view(ctx, s, h.caps)
+	note(err)
+
+	// The plans offered, as cards: the Billing page compares them.
+	caps := h.caps
+	if free != nil && !free.Over {
+		caps = caps.Given()
+	}
+
+	// What Pro costs now, for somebody who came through an offer's link too.
+	code := cleanOfferCode(httpx.From(ctx).Query.Get("offer"))
+	quote := h.Offers.Quote(ctx, code)
+
+	testing := h.IsAdmin(s) && s.Owner() && h.Billing.DodoTesting()
+	if testing {
+		quote = h.Offers.TestQuote(ctx, code)
+	}
+
+	if !quote.Known {
+		code = ""
+	}
+
+	cards := h.cards(s, caps)
+	for i := range cards {
+		cards[i] = quote.Put(cards[i])
+	}
+
+	data["FreePro"] = free
 	data["CancelWords"] = CancelWords
 
 	data["Cards"] = cards
@@ -1960,16 +2125,35 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 
 		data["Subscription"] = viewSubscription(s, sub)
 		data["Manage"] = s.Owner() && h.Billing.ManagesSubscription(sub)
+
+		pays, err := h.Offers.pays(ctx, sub)
+		note(err)
+
+		paid := paying(sub.Status) && ParsePlan(sub.Plan) == Pro
+		if paid && Raised() {
+			// What they pay was noted at their checkout, or is read now.
+			if pays == "" && sub.Provider == Dodo {
+				h.Billing.readPrice(ctx, sub.ExternalID)
+				pays, err = h.Offers.pays(ctx, sub)
+				note(err)
+			}
+
+			data["ForNew"] = true
+		} else if paid && quote.Month.Offer != nil {
+			data["ForNew"] = true
+		}
+
+		data["Pays"], data["PaysUnknown"] = pays, paid && sub.Provider == Dodo && pays == ""
 	}
 
 	// Dodo's test mode is for operators: they see a card that opens a
 	// test checkout, under a bar that says no money moves. Everyone else
 	// sees what the plans' state says.
-	if h.IsAdmin(s) && s.Owner() && h.Billing.DodoTesting() {
+	if testing {
 		data["TestMode"] = true
 
 		if !ok || !h.Billing.OnHold(sub) {
-			data["TestUpgrades"] = h.testUpgrades(s)
+			data["TestUpgrades"] = h.testUpgrades(s, quote, code)
 		}
 	}
 
@@ -1991,7 +2175,14 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 
 	var ups []upgradeView
 
-	for _, card := range Upgrades(s.Plan) {
+	// Pro that is free and ends soon can be bought, to keep it.
+	from := s.Plan
+	if free != nil && free.Soon {
+		from = Free
+	}
+
+	for _, card := range Upgrades(from) {
+		card = quote.Put(card)
 		u := upgradeView{Card: card}
 
 		for _, p := range h.Billing.Providers() {
@@ -2004,11 +2195,10 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 				label, u.Rupees = "Pay in rupees (India)", true
 			}
 
-			href := "/app/billing/checkout?plan=" + string(card.Plan) + "&provider=" + p
-			u.Links = append(u.Links, linkView{Label: label, URL: href, Rupees: p == Razorpay})
+			u.Links = append(u.Links, linkView{Label: label, URL: checkoutPath(card.Plan, p, false, quote, code), Rupees: p == Razorpay})
 
 			if p != Razorpay && h.Billing.OffersYearly(p, card.Plan) {
-				u.Links = append(u.Links, linkView{Label: "Pay " + card.PerYear + " a year", URL: href + "&period=year", Year: true})
+				u.Links = append(u.Links, linkView{Label: "Pay " + card.PerYear + " a year", URL: checkoutPath(card.Plan, p, true, quote, code), Year: true})
 			}
 		}
 
@@ -2023,7 +2213,7 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 // testUpgrades is the operator's test-mode card: each plan above the team's
 // that Dodo's test mode sells, with a test checkout by the month and, where
 // it is sold so, by the year.
-func (h *Handlers) testUpgrades(s *Session) []upgradeView {
+func (h *Handlers) testUpgrades(s *Session, quote Quote, code string) []upgradeView {
 	var ups []upgradeView
 
 	for _, card := range Upgrades(s.Plan) {
@@ -2032,12 +2222,12 @@ func (h *Handlers) testUpgrades(s *Session) []upgradeView {
 			continue
 		}
 
+		card = quote.Put(card)
 		u := upgradeView{Card: card}
-		href := "/app/billing/checkout?plan=" + string(card.Plan) + "&provider=" + Dodo
 
-		u.Links = append(u.Links, linkView{Label: "Test: " + card.PriceUSD + " a month", URL: href})
+		u.Links = append(u.Links, linkView{Label: "Test: " + card.PriceUSD + " a month", URL: checkoutPath(card.Plan, Dodo, false, quote, code)})
 		if yearly {
-			u.Links = append(u.Links, linkView{Label: "Test: " + card.PerYear + " a year", URL: href + "&period=year", Year: true})
+			u.Links = append(u.Links, linkView{Label: "Test: " + card.PerYear + " a year", URL: checkoutPath(card.Plan, Dodo, true, quote, code), Year: true})
 		}
 
 		ups = append(ups, u)
@@ -2931,11 +3121,24 @@ func (h *Handlers) Checkout(ctx *gofr.Context) (any, error) {
 
 	// Dodo's test mode is open to operators only: it lets them try the
 	// whole path on the real site before the live keys go in.
-	provider := q.Get("provider")
+	provider, yearly, code := q.Get("provider"), q.Get("period") == "year", cleanOfferCode(q.Get("offer"))
+	test := provider == Dodo && h.Billing.DodoTesting() && h.IsAdmin(s)
+
+	quote := h.Offers.Quote(ctx, code)
+	if test {
+		quote = h.Offers.TestQuote(ctx, code)
+	}
+
 	to, err := h.Billing.Order(ctx, s, Order{
-		Provider: provider, Plan: ParsePlan(q.Get("plan")), Yearly: q.Get("period") == "year",
-		Test: provider == Dodo && h.Billing.DodoTesting() && h.IsAdmin(s),
+		Provider: provider, Plan: ParsePlan(q.Get("plan")), Yearly: yearly, Test: test, Line: quote.Line(yearly), Shown: readCents(q.Get("price")),
 	})
+
+	// The price is not the one that was shown: they decide on the true one.
+	var changed *PriceChanged
+	if errors.As(err, &changed) {
+		return h.dashboard(ctx, s, map[string]any{"PriceCheck": h.priceCheck(changed, provider, code)}, nil)
+	}
+
 	if err != nil {
 		if statusOf(err) == http.StatusInternalServerError {
 			h.d.Logger.Errorf("account: checkout: %v", err)

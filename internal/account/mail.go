@@ -20,6 +20,9 @@ type Message struct {
 	Text    string
 	// HTML is the same email laid out for a mail client that shows HTML.
 	HTML string
+	// ReplyTo, when set, is where an answer to this email goes. It must have
+	// passed NormalizeEmail: it stands in a header.
+	ReplyTo string
 	// Key, when set, names this one email: the mail service sends it once,
 	// however often it is handed over within a day.
 	Key string
@@ -122,6 +125,10 @@ func (r *Resend) Send(ctx context.Context, m Message) error {
 	}
 	if m.HTML != "" {
 		fields["html"] = m.HTML
+	}
+
+	if m.ReplyTo != "" {
+		fields["reply_to"] = m.ReplyTo
 	}
 
 	if m.Unsubscribe != "" {

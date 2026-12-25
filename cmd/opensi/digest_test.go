@@ -249,7 +249,7 @@ func TestPricingCardsInBothStates(t *testing.T) {
 
 	// Pro has a price and a live button; Team is not offered at all.
 	for name, want := range map[string]string{
-		"Free": "Start free -> /signin",
+		"Free": "Start free -> /signup",
 		"Pro":  "Choose Pro -> /app/billing/checkout?plan=pro",
 		"Team": "",
 	} {
@@ -287,7 +287,7 @@ func TestPricingCardsInBothStates(t *testing.T) {
 			t.Errorf("%s button = %q -> %q, want the waitlist", c.Name, c.CTA, c.Href)
 		}
 
-		if strings.Contains(c.Href, "checkout") || c.Href == "/signin" {
+		if strings.Contains(c.Href, "checkout") || c.Href == "/signup" {
 			t.Errorf("%s links to %q, which cannot complete", c.Name, c.Href)
 		}
 

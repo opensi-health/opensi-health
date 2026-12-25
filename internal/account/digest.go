@@ -855,6 +855,9 @@ func lastSlot(st store.DigestProgress, due bool) string {
 
 const pageDigest = "app_digest"
 
+// slotLayout is a time of the weekly email on the operators' page.
+const slotLayout = "Monday 2 Jan, 15:04 UTC"
+
 // AdminDigest is GET /admin/digest: the weekly email as it would be sent, how
 // many subscribers it would go to and when it last went. It sends nothing.
 func (h *Handlers) AdminDigest(ctx *gofr.Context) (any, error) {
@@ -871,7 +874,7 @@ func (h *Handlers) AdminDigest(ctx *gofr.Context) (any, error) {
 
 	data := map[string]any{
 		"Title": "Weekly email", "Preview": p, "Schedule": h.d.WeeklyAt.String(),
-		"SlotAt": p.Slot.Format(auditLayout), "NextAt": p.Next.Format(auditLayout),
+		"SlotAt": p.Slot.Format(slotLayout), "NextAt": p.Next.Format(slotLayout),
 	}
 
 	st, err := h.Digest.Status(ctx, p.Week)

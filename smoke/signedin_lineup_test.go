@@ -229,7 +229,7 @@ func TestSignedInPagesLineUp(t *testing.T) {
 
 		p := open(t)
 		p.signIn("lineup-" + adminEmail) // run.sh lists it beside the first
-		p.lineup("an admin", "/app", "/admin", "/admin/spend", "/admin/config", "/admin/issues", "/admin/waitlist", "/admin/owners", "/admin/audit",
+		p.lineup("an admin", "/app", "/admin", "/admin/spend", "/admin/config", "/admin/issues", "/admin/waitlist", "/admin/free-pro", "/admin/offers", "/admin/owners", "/admin/audit",
 			"/admin/audit?action=nothing", "/admin/audit#filters", "/admin/digest")
 	})
 }

@@ -53,3 +53,41 @@ func TestTheDaysEmailsAreShared(t *testing.T) {
 		t.Error("a plan's alerts are counted as another's")
 	}
 }
+
+// The email that a way to sign in was changed has the sign-ins' room. When
+// that is used up it has a few of the alerts' part, for all accounts together,
+// and never the last ones, which are for paying teams.
+func TestANoticeHasTheAlertsShare(t *testing.T) {
+	ctx := context.Background()
+	count := func(take func() bool) (n int) {
+		for take() {
+			n++
+		}
+
+		return n
+	}
+
+	r := newRig(t)
+	count(func() bool { return r.d.TakeSignIn(ctx) })
+
+	if n := count(func() bool { _, ok := r.d.TakeNotice(ctx); return ok }); n != DayNotices {
+		t.Errorf("%d notices after a day of sign-ins, want %d", n, DayNotices)
+	}
+
+	if n := count(func() bool { return r.d.takeEmail(ctx, forPaid) }); n != AlertsKept-DayNotices {
+		t.Errorf("%d alerts are left after them", n)
+	}
+
+	// Where alerts have left only the last of the day, a notice has none.
+	r = newRig(t)
+	count(func() bool { return r.d.TakeSignIn(ctx) })
+	count(func() bool { return r.d.takeEmail(ctx, forFree) })
+
+	if _, ok := r.d.TakeNotice(ctx); ok {
+		t.Error("a notice took an email of those kept for paying teams")
+	}
+
+	if !r.d.takeEmail(ctx, forPaid) {
+		t.Error("nothing was left for a paying team")
+	}
+}

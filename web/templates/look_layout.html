@@ -28,7 +28,8 @@
      and "Source on GitHub" is a line of "More". */}}
 {{define "look-source"}}<a class="source" href="{{.Repo}}" rel="noopener" aria-label="Source on GitHub">{{if logo "github"}}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>{{else}}GitHub{{end}}</a>{{end}}
 
-{{/* Signed in, "More" is there at every width: it holds Admin and Sign out. */}}
+{{/* "More" is there at every width while it holds something the top row has
+     no place for: signed in, Admin and Sign out; else "Talk to us". */}}
 {{define "look-top"}}<header class="top"><div class="wrap">
 {{template "look-brand"}}
 <nav class="nav" aria-label="Main">
@@ -41,7 +42,7 @@
 {{template "look-link" dict "Class" "opt" "Href" "/docs/api" "Label" "API" "On" (eq .Nav "docs_api")}}
 {{template "look-link" dict "Class" "opt" "Href" "/pricing" "Label" "Pricing" "On" (eq .Nav "pricing")}}
 {{if .Track}}{{template "look-link" dict "Class" "opt" "Href" "/add" "Label" "Add your app" "On" (eq .Nav "add")}}{{end}}
-<details class="more{{if .Viewer.SignedIn}} always{{end}}"><summary>More{{icon "down"}}</summary><div class="menu">{{template "look-more" .}}{{if .Viewer.SignedIn}}{{template "look-me" .}}{{end}}</div></details>
+<details class="more{{if or .Viewer.SignedIn .Issues}} always{{end}}"><summary>More{{icon "down"}}</summary><div class="menu">{{template "look-more" .}}{{if .Viewer.SignedIn}}{{template "look-me" .}}{{end}}</div></details>
 </nav>
 {{if and (not .OwnSearch) (ne .Canonical (print .Base "/"))}}{{template "find" dict "ID" "top-q" "Label" "Find a service"}}{{end}}
 {{template "look-source" .}}
@@ -55,7 +56,8 @@
 {{if .HasReports}}{{template "look-link" dict "Class" "also" "Href" .ReportsHref "Label" "Reports" "On" (eq .Nav "reports")}}{{end}}
 <a class="source-row" href="{{.Repo}}" rel="noopener">Source on GitHub</a>
 {{template "look-link" dict "Class" "also" "Href" "/docs/api" "Label" "API" "On" (eq .Nav "docs_api")}}
-{{template "look-link" dict "Class" "also" "Href" "/pricing" "Label" "Pricing" "On" (eq .Nav "pricing")}}{{end}}
+{{template "look-link" dict "Class" "also" "Href" "/pricing" "Label" "Pricing" "On" (eq .Nav "pricing")}}
+{{if .Issues}}{{template "look-link" dict "Href" "/contact" "Label" "Talk to us" "On" (eq .Nav "contact")}}{{end}}{{end}}
 
 {{define "look-me"}}{{if .Viewer.Admin}}<a href="/admin">Admin</a>{{end}}<form method="post" action="/signout"><input type="hidden" name="csrf" value="{{.Viewer.CSRF}}"><button type="submit">Sign out</button></form>{{end}}
 
@@ -76,32 +78,31 @@
 <div class="themes" role="group" aria-label="Theme" hidden><button type="button" value="auto" aria-pressed="true">Device</button><button type="button" value="light" aria-pressed="false">Light</button><button type="button" value="dark" aria-pressed="false">Dark</button></div></div>
 <nav aria-label="Footer, status"><h3>Status</h3><ul><li><a href="/tools">Services</a></li><li><a href="/incidents">Incidents</a></li><li><a href="/map">Map</a></li>{{if .HasSpeed}}<li><a href="/fastest-llm-api">{{if .HasFastest}}Fastest API{{else}}Measured now{{end}}</a></li>{{end}}{{if .HasReports}}<li><a href="{{.ReportsHref}}">Reports</a></li>{{end}}<li><a href="/rss/incidents.xml">RSS</a></li><li><a href="{{.WeeklyHref}}">Weekly email{{if not (.Can "weekly_email")}} (coming soon){{end}}</a></li></ul></nav>
 <nav aria-label="Footer, how to use it"><h3>Use it</h3><ul>{{if .Track}}<li><a href="/add">Add your app</a></li>{{end}}<li><a href="/use-cases">Use cases</a></li><li><a href="/guides">Guides</a></li><li><a href="/docs/api">API</a></li><li><a href="/contribute">Contribute</a></li><li><a href="{{.Repo}}" rel="noopener">Source on GitHub</a></li><li><a href="https://gofr.dev" rel="noopener">Built with GoFr</a></li></ul></nav>
-<nav aria-label="Footer, about"><h3>OpenSI</h3><ul><li><a href="/pricing">Pricing</a></li><li><a href="/methodology">Methodology</a></li><li><a href="/about">About</a></li>{{if .Issues}}<li><a href="/report-an-issue">Report an issue</a></li>{{end}}<li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li>{{if .Selling}}<li><a href="/refund">Refunds</a></li>{{end}}{{if .Consent}}<li><a href="#consent" data-consent="open">Cookie choices</a></li>{{end}}</ul></nav>
+<nav aria-label="Footer, about"><h3>OpenSI</h3><ul><li><a href="/pricing">Pricing</a></li><li><a href="/methodology">Methodology</a></li><li><a href="/about">About</a></li>{{if .Issues}}<li><a href="/contact">Talk to us</a></li><li><a href="/report-an-issue">Report an issue</a></li>{{end}}<li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li>{{if .Selling}}<li><a href="/refund">Refunds</a></li>{{end}}{{if .Consent}}<li><a href="#consent" data-consent="open">Cookie choices</a></li>{{end}}</ul></nav>
 {{if ne .Canonical (print .Base "/")}}{{with .Popular}}<nav class="asked" aria-label="Footer, popular checks"><h3>Popular checks</h3><ul>{{range .}}<li><a href="/is-{{.Slug}}-down">Is {{.Name}} down?</a></li>{{end}}</ul></nav>{{end}}{{end}}
 </div></footer>
 {{if .Consent}}<div id="consent" hidden role="region" aria-label="Cookie choices" class="consent"><div class="wrap line">
 <p class="small">We count visits with analytics cookies. They are set only if you accept. <a href="/privacy">Privacy</a></p>
 <button type="button" class="btn2" data-consent="denied">Decline</button><button type="button" class="btn2" data-consent="granted">Accept</button></div></div>{{end}}{{end}}
 
-{{/* Signing in: a form on one side and, from 1000px,
-     the wall of lights on the other. It loads look.css alone. */}}
+{{/* Signing in, and what stands on its own like it: the form on a sheet, and
+     beside it (on a phone above it) the city of the home page at night. It
+     loads look.css alone. The picture says nothing the page doesn't. */}}
 {{define "look-auth"}}<!DOCTYPE html>
 <html lang="en">
 <head>
 {{template "head" .}}
 </head>
 <body class="auth">
-<div class="night">
-<div class="stack"><p class="huge">Hear when a service has trouble</p>
-{{if .Can "alerts"}}<p class="lead">Pick the services you depend on. We tell you when one has trouble, and again when it’s over.</p>{{end}}</div>
-{{with .Wall}}<div class="stack sm">
-<div class="line"><span class="small">Each light is one service.</span>{{if $.S.Sample}} <span class="pill plain">Sample data</span>{{end}}</div>
-{{template "wall" .}}
-</div>{{end}}
-</div>
-<main id="main">
 <a class="brand" href="/">{{template "logo"}}</a>
+<main id="main">
 {{template "content" .}}
 </main>
+<div class="night">
+<div class="auth-says"><p class="huge">Know when something breaks</p>
+{{if .Can "alerts"}}<p class="lead">{{if .MyServices}}The services you depend on, and your own app.{{else}}Pick the services you depend on. We tell you.{{end}}</p>{{end}}</div>
+{{with .AuthCity}}<div id="city" class="city" role="group" aria-label="The services we watch, as a city"{{with .Signs}} data-signs="{{.}}"{{end}}><canvas aria-hidden="true"></canvas><div class="city-tags" aria-hidden="true"></div><a class="city-tip" href="/tools" tabindex="-1" aria-hidden="true">All services</a><span class="sr" aria-live="polite"></span><p class="city-note">Each building is an AI service</p></div>
+<script type="application/json" id="city-data">{{.City}}</script>{{end}}
+</div>
 </body>
 </html>{{end}}

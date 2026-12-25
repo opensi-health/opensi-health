@@ -9,6 +9,7 @@ type KeptFacts struct {
 	SessionCookie string
 	SessionTTL    time.Duration
 	OAuthCookie   string
+	GitHubCookie  string
 	OAuthTTL      time.Duration
 	LinkTTL       time.Duration
 	// HalfCookie is the browser's half of a sign-in code; WatchCookie holds
@@ -16,6 +17,12 @@ type KeptFacts struct {
 	HalfCookie  string
 	WatchCookie string
 	WatchTTL    time.Duration
+	// KnownCookie marks a browser that was signed in here; ProvedCookie, for
+	// ProvedTTL, a session that has just signed in by email or with Google.
+	KnownCookie  string
+	KnownTTL     time.Duration
+	ProvedCookie string
+	ProvedTTL    time.Duration
 	// AppTTL is how long an app that is not used stays connected.
 	AppTTL time.Duration
 	// ConnectCookie waits while a channel is picked on Slack's or Discord's
@@ -23,7 +30,7 @@ type KeptFacts struct {
 	ConnectCookie string
 	ConnectTTL    time.Duration
 	// LongestLimit is the longest window of the limiters this package keys
-	// by address: sign-in links (MagicLinkTTL), refused actions in the audit
+	// by address: sign-in links (MagicLinkTTL), passwords (pwWindow), refused actions in the audit
 	// log (auditFloodWindow), newsletter sign-ups (newsletterLimitWindow),
 	// setting up and changing alerts (connectWindow), and the emails a
 	// visitor may ask for in a day (mailWindow).
@@ -40,15 +47,16 @@ const mailWindow = 24 * time.Hour
 // Kept returns those facts.
 func Kept() KeptFacts {
 	longest := MagicLinkTTL
-	for _, w := range []time.Duration{auditFloodWindow, newsletterLimitWindow, connectWindow, mailWindow} {
+	for _, w := range []time.Duration{auditFloodWindow, newsletterLimitWindow, connectWindow, mailWindow, pwWindow} {
 		if w > longest {
 			longest = w
 		}
 	}
 
 	return KeptFacts{
-		SessionCookie: SessionCookie, SessionTTL: SessionTTL, OAuthCookie: oauthCookie, OAuthTTL: oauthTTL,
+		SessionCookie: SessionCookie, SessionTTL: SessionTTL, OAuthCookie: oauthCookie, GitHubCookie: githubCookie, OAuthTTL: oauthTTL,
 		ConnectCookie: stateCookie, ConnectTTL: stateTTL, LinkTTL: MagicLinkTTL, LongestLimit: longest,
 		HalfCookie: halfCookie, WatchCookie: watchCookie, WatchTTL: watchTTL, AppTTL: refreshLife,
+		KnownCookie: knownCookie, KnownTTL: knownTTL, ProvedCookie: provedCookie, ProvedTTL: provedTTL,
 	}
 }

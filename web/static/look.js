@@ -130,4 +130,32 @@
     });
     window.addEventListener('pageshow', function () { b.disabled = false; b.textContent = was; });
   });
+
+  /* A password: a button shows it, and on a new one another makes a random
+     one, of 20 characters that are not mistaken for each other. It is made
+     here, by the browser's own source of chance, and shown to be kept. */
+  each('[data-pw-show]', function (b) {
+    var i = b.parentNode.querySelector('input'), name = b.closest('.fld').querySelector('label').textContent;
+    b.pw = function (on) { i.type = on ? 'text' : 'password'; b.textContent = on ? 'Hide' : 'Show'; b.setAttribute('aria-label', (on ? 'Hide: ' : 'Show: ') + name); };
+    b.hidden = false; b.pw(false);
+    b.addEventListener('click', function () { b.pw(i.type === 'password'); });
+    /* A browser keeps what is sent from a password field, not from a text one. */
+    i.form.addEventListener('submit', function () { b.pw(false); });
+  });
+  each('[data-pw-make]', function (b) {
+    if (!window.crypto || !crypto.getRandomValues) return;
+    var i = document.getElementById('signin-password'), note = document.getElementById('password-note');
+    b.hidden = false;
+    b.addEventListener('click', function () {
+      var from = 'abcdefghjkmnpqrstuvwxyz23456789', made = '', n = new Uint8Array(1);
+      while (made.replace(/-/g, '').length < 20) {
+        crypto.getRandomValues(n);
+        if (n[0] >= 248) continue;
+        made += from[n[0] % 31] + (made.replace(/-/g, '').length % 5 === 4 ? '-' : '');
+      }
+      i.value = made.replace(/-$/, ''); i.parentNode.querySelector('[data-pw-show]').pw(true);
+      i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true }));
+      note.textContent = note.getAttribute('data-made'); i.focus(); i.select();
+    });
+  });
 })();

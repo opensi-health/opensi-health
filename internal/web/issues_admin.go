@@ -9,6 +9,7 @@ import (
 	"gofr.dev/pkg/gofr"
 	"gofr.dev/pkg/gofr/http/response"
 
+	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
@@ -28,6 +29,8 @@ const (
 func (w *Web) registerIssues(app *gofr.App) {
 	app.GET("/report-an-issue", w.issue)
 	app.POST("/report-an-issue", w.issueSend)
+	app.GET("/contact", w.talk)
+	app.POST("/contact", w.talkSend)
 	app.GET("/admin/issues", w.adminIssues)
 	app.POST("/admin/issues", w.adminIssuesSwitch)
 }
@@ -44,6 +47,8 @@ type issueRow struct {
 	// PageLink is set when the page is a path of this site.
 	PageLink string
 	Reply    string
+	// Waits is set while somebody is to be answered.
+	Waits bool
 }
 
 // issueShort is how much of a long report shows before it is opened.
@@ -68,8 +73,10 @@ func issueRowOf(i store.Issue) issueRow {
 		r.PageLink = i.Page
 	}
 
+	r.Waits = i.Direct && i.Email != "" && i.Closed.IsZero()
+
 	if i.Email != "" {
-		r.Reply = "mailto:" + url.PathEscape(i.Email) + "?subject=" + url.PathEscape("Your report to OpenSI Health")
+		r.Reply = "mailto:" + url.PathEscape(i.Email) + "?subject=" + url.PathEscape("Your message to OpenSI Health")
 	}
 
 	return r
@@ -86,7 +93,7 @@ func readIssueQuery(q url.Values) issueQuery {
 	out := issueQuery{State: "open", Q: oneLine(q.Get("q"), 80), Page: 1}
 
 	switch s := q.Get("state"); s {
-	case "closed", "all":
+	case "closed", "all", "waiting":
 		out.State = s
 	}
 
@@ -158,7 +165,7 @@ func (w *Web) adminIssues(ctx *gofr.Context) (any, error) {
 	values := httpx.From(ctx).Query
 	q := readIssueQuery(values)
 
-	p := w.page(titled("Admin: Reported issues"), "What visitors reported to OpenSI Health.", issuesPath)
+	p := w.page(titled("Admin: Messages"), "What visitors wrote to OpenSI Health.", issuesPath)
 	p.Viewer, p.Nav, p.Section = v, "admin", "admin-issues"
 	noStats(p)
 
@@ -171,17 +178,17 @@ func (w *Web) adminIssues(ctx *gofr.Context) (any, error) {
 		rows, _, err = w.Issues.Issues(ctx, q.filter(), issuesPerPage, (q.Page-1)*issuesPerPage)
 	}
 
-	open, private := 0, 0
+	var open store.IssuesOpen
 	if err == nil {
-		open, private, err = w.Issues.OpenIssues(ctx, privateIssues()...)
+		open, err = w.Issues.OpenIssues(ctx)
 	}
 
-	data := map[string]any{"Q": q, "Kinds": issueKinds, "Total": total, "Open": open, "Private": private, "Filtered": q.About != "" || q.Q != ""}
+	data := map[string]any{"Q": q, "Kinds": issueKinds, "Total": total, "Open": open, "Mailbox": w.IssueMailbox, "MailsADay": account.LettersDay, "Filtered": q.About != "" || q.Q != ""}
 
 	if err != nil {
 		ctx.Logger.Errorf("admin: reports: %v", err)
 
-		data["Error"] = "The reports could not be read just now. Try again in a minute."
+		data["Error"] = "The messages could not be read just now. Try again in a minute."
 	}
 
 	views := make([]issueRow, 0, len(rows))
@@ -210,6 +217,7 @@ func (w *Web) adminIssues(ctx *gofr.Context) (any, error) {
 
 	data["Tabs"] = []map[string]any{
 		{"Name": "Open", "URL": issueQuery{State: "open", About: q.About, Q: q.Q}.url(1, ""), "On": q.State == "open"},
+		{"Name": "To answer", "URL": issueQuery{State: "waiting", About: q.About, Q: q.Q}.url(1, ""), "On": q.State == "waiting", "N": open.Waiting},
 		{"Name": "Closed", "URL": issueQuery{State: "closed", About: q.About, Q: q.Q}.url(1, ""), "On": q.State == "closed"},
 		{"Name": "All", "URL": issueQuery{State: "all", About: q.About, Q: q.Q}.url(1, ""), "On": q.State == "all"},
 	}
@@ -227,22 +235,24 @@ func (w *Web) adminIssues(ctx *gofr.Context) (any, error) {
 // issuesDone is the line after a press: what changed.
 func issuesDone(count, verb string) string {
 	n, err := strconv.Atoi(count)
-	if err != nil || n < 0 || (verb != "closed" && verb != "opened" && verb != "removed") {
+	if err != nil || n < 0 || (verb != "closed" && verb != "opened" && verb != "answered" && verb != "removed") {
 		return ""
 	}
 
 	if n == 0 {
-		return "Nothing changed: no report was picked, or somebody had done it already."
+		return "Nothing changed: no message was picked, or somebody had done it already."
 	}
 
-	what := "reports"
+	what := "messages"
 	if n == 1 {
-		what = "report"
+		what = "message"
 	}
 
 	switch verb {
 	case "opened":
 		return Num(n) + " " + what + " opened again."
+	case "answered":
+		return Num(n) + " " + what + " marked as answered, and closed."
 	case "removed":
 		return Num(n) + " " + what + " removed for good."
 	}
@@ -269,7 +279,7 @@ func (w *Web) adminIssuesSwitch(ctx *gofr.Context) (any, error) {
 
 	q, action := readIssueQuery(ex.Query), ex.Form.Get("action")
 
-	verb := map[string]string{"close": "closed", "open": "opened", "remove": "", "remove-now": "removed"}
+	verb := map[string]string{"close": "closed", "open": "opened", "answer": "answered", "remove": "", "remove-now": "removed"}
 	if _, ok := verb[action]; !ok {
 		// Enter on a tick presses a button that changes nothing.
 		return response.Redirect{URL: q.url(q.Page, "")}, nil
@@ -336,6 +346,15 @@ func (w *Web) changeIssues(ctx *gofr.Context, action string, pick issuePick) (in
 	switch {
 	case action == "remove-now":
 		return w.Issues.RemoveIssues(ctx, pick.IDs)
+	case action == "answer" && (pick.All || len(pick.IDs) > 0):
+		f := pick.Filter
+		if !pick.All {
+			f = store.IssueFilter{IDs: pick.IDs}
+		}
+
+		return w.Issues.AnswerIssues(ctx, f, w.Now().UTC())
+	case action == "answer":
+		return 0, nil
 	case pick.All:
 		return w.Issues.SwitchMatching(ctx, pick.Filter, action == "close", w.Now().UTC())
 	}
@@ -389,11 +408,11 @@ func (w *Web) askToRemove(ctx *gofr.Context, v Viewer, q issueQuery, pick issueP
 		names = append(names, "#"+strconv.FormatUint(i.ID, 10)+" "+cmp.Or(clip(i.Name+oneLine(i.Text, 0), 90), "no text"))
 	}
 
-	p := w.page(titled("Admin: Remove reports"), "Remove reports for good.", issuesPath)
+	p := w.page(titled("Admin: Remove messages"), "Remove messages for good.", issuesPath)
 	p.Viewer, p.Nav, p.Section = v, "admin", "admin-issues"
 	noStats(p)
 	httpx.From(ctx).SetHeader("Referrer-Policy", "strict-origin")
-	p.D = map[string]any{"Remove": len(ids), "IDs": ids, "Names": names, "More": len(ids) - len(names), "Later": count.Total - len(ids), "Back": q.url(q.Page, "")}
+	p.D = map[string]any{"Remove": len(ids), "IDs": ids, "Names": names, "More": len(ids) - len(names), "Later": count.Total - len(ids), "Back": q.url(q.Page, ""), "Mailbox": w.IssueMailbox}
 
 	return w.private(ctx, "admin_issues", p)
 }

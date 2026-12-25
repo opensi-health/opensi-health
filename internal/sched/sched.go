@@ -79,6 +79,8 @@ type Scheduler struct {
 	// retry holds, per monitor that runs rarely on purpose, where it
 	// stands on the retry ladder after a failed call. See sparse.go.
 	retry map[uint32]*retry
+	// kept is how the checks of the last hour kept their time (late.go).
+	kept [lateSpan]tally
 }
 
 // JitterSpan is how far a check may move from its slot, either way.
@@ -223,6 +225,26 @@ func (s *Scheduler) simulated(m *catalog.Monitor) bool {
 	return s.o.Sim != nil && s.o.Sim.Covers(m)
 }
 
+// CheapestModel is the model check with the lowest ceiling among those this
+// instance would really call, whatever today's spend; nil where it calls none.
+func (s *Scheduler) CheapestModel() *catalog.Monitor {
+	b := s.o.Config.Get()
+
+	var cheapest *catalog.Monitor
+
+	for _, m := range b.Catalog.Monitors {
+		if m.Mode != catalog.ModeInference || m.Off() || s.simulated(m) || !m.Keyed(s.o.Getenv) {
+			continue
+		}
+
+		if cheapest == nil || Ceiling(m, b.Cost) < Ceiling(cheapest, b.Cost) {
+			cheapest = m
+		}
+	}
+
+	return cheapest
+}
+
 type job struct {
 	m      *catalog.Monitor
 	offset time.Duration
@@ -308,6 +330,9 @@ func (s *Scheduler) Dispatch(ctx context.Context) int {
 
 	for _, j := range jobs {
 		wait := j.offset + s.o.Jitter() - into
+		// A tick that came late made the check late too.
+		due := now.Add(wait)
+
 		if wait < 0 {
 			wait = 0
 		}
@@ -331,6 +356,7 @@ func (s *Scheduler) Dispatch(ctx context.Context) int {
 
 			defer func() { <-s.sem }()
 
+			s.started(due)
 			s.run(ctx, j)
 		}(j, wait)
 	}

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"testing"
@@ -166,7 +167,7 @@ func TestAPageHasOneOfTheTwoStylesheets(t *testing.T) {
 	}
 }
 
-// A service nobody gives a status of has no light on the wall, and its row
+// A service nobody gives a status of has no building beside the sign-in, and its row
 // draws no day.
 func TestAServiceWithNoReadingShowsNone(t *testing.T) {
 	w, _ := site(t)
@@ -176,9 +177,12 @@ func TestAServiceWithNoReadingShowsNone(t *testing.T) {
 		return w.Page(ctx, "app_signin", map[string]any{"Title": "Sign in"})
 	}, in{}).body
 
-	wall := section(signin, `class="wall"`)
-	if n := strings.Count(wall, "<i "); n != len(listed(s)) || n < 10 {
-		t.Errorf("the wall has %d lights for %d services with a status", n, len(listed(s)))
+	_, city, _ := strings.Cut(signin, `<script type="application/json" id="city-data">`)
+	city, _, _ = strings.Cut(city, "</script>")
+
+	var lights []cityLight
+	if err := json.Unmarshal([]byte(city), &lights); err != nil || len(lights) != len(listed(s)) || len(lights) < 10 {
+		t.Errorf("the city beside the sign-in has %d buildings for %d services with a status (%v)", len(lights), len(listed(s)), err)
 	}
 
 	body := do(t, w.tools, in{}).body

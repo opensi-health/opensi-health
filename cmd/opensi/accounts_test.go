@@ -202,7 +202,7 @@ func TestPricingCards(t *testing.T) {
 				t.Errorf("%s card = %+v", c.Name, card)
 			}
 		default:
-			if to.Path != "/signin" || card.Suffix != "" {
+			if to.Path != "/signup" || card.Suffix != "" {
 				t.Errorf("%s card = %+v", c.Name, card)
 			}
 		}
@@ -391,7 +391,7 @@ func TestOnIncident(t *testing.T) {
 			uint32(7), "OpenAI: Major outage", "Email").
 		WillReturnResult(sqlmock.NewResult(77, 1))
 	m.ExpectQuery(`SELECT\s+\(SELECT COUNT\(\*\) FROM alert_deliveries`).
-		WithArgs(store.DeliverySent, "2026-10-04 00:00:00.000", store.DeliveryDigested, "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").
+		WithArgs(store.DeliverySent, "2026-10-04 00:00:00.000", store.DeliveryDigested, "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").
 		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(3))
 	m.ExpectQuery(`SELECT COUNT\(\*\) FROM digest_sends`).
 		WithArgs("2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").

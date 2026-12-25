@@ -91,9 +91,11 @@ const (
 	ProviderDay = 100
 	AlertsKept  = 40
 	// PaidReserve is the last of the day's alert emails, for teams on a paid
-	// plan, and DayTests how many tests all teams share.
+	// plan, DayTests how many tests all teams share, and DayNotices how many of
+	// that part may say that a way to sign in was changed.
 	PaidReserve = 15
 	DayTests    = 10
+	DayNotices  = 10
 )
 
 // DailyEmailCap is how many alert emails the site sends in a UTC day, the
@@ -137,10 +139,10 @@ type Options struct {
 	Social *Social
 	// Backoff is the pause before the second attempt.
 	Backoff time.Duration
-	// Upgrade is one line added to the daily digest of a team on the free
+	// Upgrade gives one line added to the daily digest of a team on the free
 	// plan, saying what the paid plan adds. Empty adds nothing; the caller
 	// sets it only where the paid plan is offered.
-	Upgrade string
+	Upgrade func() string
 	// EmailCap is the most alert emails sent in a UTC day. Zero means
 	// DailyEmailCap; a negative value means no cap.
 	EmailCap int
@@ -172,7 +174,9 @@ type emailBudget struct {
 type emailDay struct {
 	day                          string
 	used, weekly, tests, signIns int
-	logged, signInsLogged        bool
+	// notices are those of the alerts' part that told of a changed sign-in.
+	notices               int
+	logged, signInsLogged bool
 }
 
 // Dispatcher sends alerts.

@@ -8,13 +8,13 @@
 <title>{{.Heading}}</title>
 <style>
 body { margin: 0; padding: 0; width: 100% !important; -webkit-text-size-adjust: 100%; }
-a { color: #2F6B5E; }
-.btn a:hover { background: #1E4A40 !important; }
+a { color: #1B6350; }
+.btn a:hover { background: #26383C !important; }
 @media only screen and (max-width: 480px) {
   .pad { padding-left: 22px !important; padding-right: 22px !important; }
   .pad-top { padding-top: 26px !important; }
   .outer { padding-left: 12px !important; padding-right: 12px !important; }
-  .h1 { font-size: 21px !important; }
+  .h1 { font-size: 24px !important; }
   .btn, .btn a { display: block !important; text-align: center !important; }
   .fk { display: block !important; width: auto !important; padding-bottom: 0 !important; }
   .fv { display: block !important; padding-top: 2px !important; }
@@ -29,9 +29,9 @@ a { color: #2F6B5E; }
   .soft { background: #1E3034 !important; }
   a { color: #8FCBB7; }
   .lnk { color: #8FCBB7 !important; }
-  .btn { background: #3E8A78 !important; }
-  .btn a { background: #3E8A78 !important; color: #FFFFFF !important; }
-  .mark { background: #3E8A78 !important; }
+  .btn { background: #EDF4F2 !important; }
+  .btn a, .btn a:hover { background: #EDF4F2 !important; color: #101C1F !important; }
+  .mark { background: #EEF3F1 !important; }
   .c-operational { background: #1D3A33 !important; color: #A9D8C6 !important; }
   .c-degraded { background: #3D3016 !important; color: #F0CF8E !important; }
   .c-partial-outage { background: #40271A !important; color: #F4B88A !important; }
@@ -40,30 +40,30 @@ a { color: #2F6B5E; }
 }
 </style>
 </head>
-<body class="bg" style="margin:0;padding:0;background:#EEF3F1;">
+<body class="bg" style="margin:0;padding:0;background:#F4F7F6;">
 {{- if .Preheader}}
 <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">{{.Preheader}}&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>
 {{- end}}
-<table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#EEF3F1;">
+<table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F4F7F6;">
 <tr><td class="outer" align="center" style="padding:32px 16px 40px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
 
 <tr><td style="padding:0 4px 18px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td class="mark" width="26" height="26" align="center" valign="middle" style="width:26px;height:26px;background:#2F6B5E;border-radius:7px;color:#FFFFFF;font:700 13px/26px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">O</td>
-<td class="ink" style="padding-left:10px;color:#17262A;font:600 16px/26px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;letter-spacing:-0.1px;">OpenSI Health</td>
+<td style="padding:0px 0 6px 0px;"><table role="presentation" width="4" cellpadding="0" cellspacing="0" border="0" style="width:4px;"><tr><td class="mark" width="4" height="13" style="width:4px;height:13px;background:#101C1F;border-radius:1px;font-size:1px;line-height:13px;">&nbsp;</td></tr></table></td><td style="padding:0px 0 6px 2px;"><table role="presentation" width="4" cellpadding="0" cellspacing="0" border="0" style="width:4px;"><tr><td class="mark" width="4" height="13" style="width:4px;height:13px;background:#101C1F;border-radius:1px;font-size:1px;line-height:13px;">&nbsp;</td></tr></table></td><td style="padding:6px 0 0px 2px;"><table role="presentation" width="4" cellpadding="0" cellspacing="0" border="0" style="width:4px;"><tr><td class="mark" width="4" height="13" style="width:4px;height:13px;background:#101C1F;border-radius:1px;font-size:1px;line-height:13px;">&nbsp;</td></tr></table></td><td style="padding:0px 0 6px 2px;"><table role="presentation" width="4" cellpadding="0" cellspacing="0" border="0" style="width:4px;"><tr><td class="mark" width="4" height="13" style="width:4px;height:13px;background:#101C1F;border-radius:1px;font-size:1px;line-height:13px;">&nbsp;</td></tr></table></td>
+<td class="ink" style="padding-left:10px;white-space:nowrap;color:#101C1F;font:600 16px/26px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;letter-spacing:-0.1px;">OpenSI Health</td>
 </tr></table>
 </td></tr>
 
-<tr><td class="card" style="background:#FFFFFF;border:1px solid #E1E8E6;border-radius:12px;">
+<tr><td class="card" style="background:#FFFFFF;border:1px solid #E2E9E7;border-radius:20px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 <tr><td class="pad pad-top" style="padding:36px 40px 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 {{- with .Chip}}{{if .Label}}{{$c := chip .Slug}}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;"><tr><td class="{{$c.Class}}" style="{{css (printf "background:%s;color:%s;" $c.BG $c.FG)}}border-radius:999px;padding:4px 11px;font:600 12px/16px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">{{.Label}}</td></tr></table>
 {{- end}}{{end}}
-<h1 class="ink h1" style="margin:0 0 14px;color:#17262A;font-size:23px;line-height:1.3;font-weight:650;letter-spacing:-0.2px;">{{.Heading}}</h1>
+<h1 class="ink h1" style="margin:0 0 14px;color:#101C1F;font-size:26px;line-height:1.25;font-weight:600;letter-spacing:-0.5px;">{{.Heading}}</h1>
 {{- range .Lead}}
-<p class="sub" style="margin:0 0 14px;color:#2C3D3A;font-size:15px;line-height:1.6;overflow-wrap:anywhere;word-break:break-word;">{{.}}</p>
+<p class="sub" style="margin:0 0 14px;color:#2C3D3A;font-size:16px;line-height:1.6;overflow-wrap:anywhere;word-break:break-word;">{{.}}</p>
 {{- end}}
 </td></tr>
 
@@ -74,8 +74,8 @@ a { color: #2F6B5E; }
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 {{- range $i, $f := .Facts}}
 <tr>
-<td class="fk faint{{if $i}} line{{end}}" width="120" valign="top" style="width:120px;padding:9px 12px 9px 0;color:#61716E;font-size:13px;line-height:1.5;{{if $i}}border-top:1px solid #E1E8E6;{{end}}">{{$f.Key}}</td>
-<td class="fv ink{{if $i}} line{{end}}" valign="top" style="padding:9px 0;color:#17262A;font-size:14px;line-height:1.5;{{if $i}}border-top:1px solid #E1E8E6;{{end}}">{{if $f.URL}}<a class="lnk" href="{{$f.URL}}" style="color:#2F6B5E;text-decoration:underline;">{{$f.Value}}</a>{{else}}{{$f.Value}}{{end}}</td>
+<td class="fk faint{{if $i}} line{{end}}" width="120" valign="top" style="width:120px;padding:9px 12px 9px 0;color:#61716E;font-size:13px;line-height:1.5;{{if $i}}border-top:1px solid #E2E9E7;{{end}}">{{$f.Key}}</td>
+<td class="fv ink{{if $i}} line{{end}}" valign="top" style="padding:9px 0;color:#101C1F;font-size:14px;line-height:1.5;{{if $i}}border-top:1px solid #E2E9E7;{{end}}">{{if $f.URL}}<a class="lnk" href="{{$f.URL}}" style="color:#1B6350;text-decoration:underline;">{{$f.Value}}</a>{{else}}{{$f.Value}}{{end}}</td>
 </tr>
 {{- end}}
 </table>
@@ -87,10 +87,10 @@ a { color: #2F6B5E; }
 <tr><td class="pad" style="padding:6px 40px 10px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 {{- range $i, $it := .Items}}
-<tr><td class="line" style="padding:12px 0;{{if $i}}border-top:1px solid #E1E8E6;{{end}}">
+<tr><td class="line" style="padding:12px 0;{{if $i}}border-top:1px solid #E2E9E7;{{end}}">
 {{- if $it.Chip.Label}}{{$c := chip $it.Chip.Slug}}<span class="{{$c.Class}}" style="{{css (printf "background:%s;color:%s;" $c.BG $c.FG)}}border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;line-height:16px;">{{$it.Chip.Label}}</span> {{end}}
 <span class="faint" style="color:#61716E;font-size:12px;line-height:1.5;">{{$it.When}}</span>
-<div style="margin-top:3px;font-size:15px;line-height:1.45;">{{if $it.URL}}<a class="lnk" href="{{$it.URL}}" style="color:#17262A;text-decoration:none;font-weight:600;"><span class="ink" style="color:#17262A;">{{$it.Title}}</span></a>{{else}}<span class="ink" style="color:#17262A;font-weight:600;">{{$it.Title}}</span>{{end}}</div>
+<div style="margin-top:3px;font-size:15px;line-height:1.45;">{{if $it.URL}}<a class="lnk" href="{{$it.URL}}" style="color:#101C1F;text-decoration:none;font-weight:600;"><span class="ink" style="color:#101C1F;">{{$it.Title}}</span></a>{{else}}<span class="ink" style="color:#101C1F;font-weight:600;">{{$it.Title}}</span>{{end}}</div>
 </td></tr>
 {{- end}}
 </table>
@@ -101,10 +101,10 @@ a { color: #2F6B5E; }
 <tr><td class="pad" style="padding:10px 40px 4px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 <p class="faint" style="margin:0 0 6px;color:#61716E;font-size:12px;line-height:1.4;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;">{{.Title}}</p>
 {{- range .Lines}}
-<p class="ink" style="margin:0 0 6px;color:#17262A;font-size:14px;line-height:1.55;overflow-wrap:anywhere;word-break:break-word;">{{.}}</p>
+<p class="ink" style="margin:0 0 6px;color:#101C1F;font-size:14px;line-height:1.55;overflow-wrap:anywhere;word-break:break-word;">{{.}}</p>
 {{- end}}
 {{- range .Rows}}
-<p class="sub" style="margin:0 0 9px;color:#2C3D3A;font-size:14px;line-height:1.5;overflow-wrap:anywhere;word-break:break-word;">{{if .URL}}<a class="lnk" href="{{.URL}}" style="color:#2F6B5E;text-decoration:underline;font-weight:600;">{{.Lead}}</a>{{else}}<b class="ink" style="color:#17262A;font-weight:600;">{{.Lead}}</b>{{end}}{{.Text}}</p>
+<p class="sub" style="margin:0 0 9px;color:#2C3D3A;font-size:14px;line-height:1.5;overflow-wrap:anywhere;word-break:break-word;">{{if .URL}}<a class="lnk" href="{{.URL}}" style="color:#1B6350;text-decoration:underline;font-weight:600;">{{.Lead}}</a>{{else}}<b class="ink" style="color:#101C1F;font-weight:600;">{{.Lead}}</b>{{end}}{{.Text}}</p>
 {{- end}}
 </td></tr>
 {{- end}}
@@ -112,9 +112,17 @@ a { color: #2F6B5E; }
 {{- if .Button.URL}}
 <tr><td class="pad" style="padding:8px 40px 4px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td class="btn" bgcolor="#2F6B5E" style="background:#2F6B5E;border-radius:8px;">
-<a href="{{.Button.URL}}" target="_blank" style="display:inline-block;padding:13px 26px;background:#2F6B5E;border-radius:8px;color:#FFFFFF;font:600 15px/20px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;text-decoration:none;">{{.Button.Label}}</a>
+<td class="btn" bgcolor="#101C1F" style="background:#101C1F;border-radius:14px;">
+<a href="{{.Button.URL}}" target="_blank" style="display:inline-block;padding:16px 32px;background:#101C1F;border-radius:14px;color:#FFFFFF;font:600 16px/20px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;text-decoration:none;">{{.Button.Label}}</a>
 </td></tr></table>
+</td></tr>
+{{- end}}
+
+{{- if .Code.Value}}
+<tr><td class="pad" style="padding:22px 40px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<p class="sub" style="margin:0 0 10px;color:#4D5F5C;font-size:14px;line-height:1.5;">{{.Code.Key}}</p>
+<table role="presentation" class="soft" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background:#F3F6F5;border-radius:14px;"><tr>
+<td class="ink" align="center" style="padding:18px 12px;color:#101C1F;font:600 28px/34px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:5px;">{{.Code.Value}}</td></tr></table>
 </td></tr>
 {{- end}}
 
@@ -123,11 +131,11 @@ a { color: #2F6B5E; }
 <p class="sub" style="margin:0 0 14px;color:#4D5F5C;font-size:14px;line-height:1.55;">{{.Note}}</p>
 {{- end}}
 {{- if .Secondary.URL}}
-<p style="margin:0 0 16px;font-size:14px;line-height:1.5;"><a class="lnk" href="{{.Secondary.URL}}" style="color:#2F6B5E;text-decoration:underline;">{{.Secondary.Label}}</a></p>
+<p style="margin:0 0 16px;font-size:14px;line-height:1.5;"><a class="lnk" href="{{.Secondary.URL}}" style="color:#1B6350;text-decoration:underline;">{{.Secondary.Label}}</a></p>
 {{- end}}
 {{- if .Button.URL}}
 <p class="faint" style="margin:0;color:#61716E;font-size:12px;line-height:1.5;">If the button does not work, copy this link into your browser:<br>
-<a class="lnk" href="{{.Button.URL}}" style="color:#2F6B5E;word-break:break-all;">{{.Button.URL}}</a></p>
+<a class="lnk" href="{{.Button.URL}}" style="color:#1B6350;word-break:break-all;">{{.Button.URL}}</a></p>
 {{- end}}
 </td></tr>
 </table>

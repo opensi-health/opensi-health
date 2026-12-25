@@ -88,6 +88,10 @@ type Service struct {
 	Official    status.Status
 	OfficialAt  time.Time
 	OfficialMsg string
+	// OfficialLast is when the official page was last read, however long ago;
+	// zero when it was not since the start. OfficialAt is zero once that
+	// reading is too old to go by.
+	OfficialLast time.Time
 	// OfficialTitle is the page's title of the incident it reports now, ""
 	// when it reports none or gives none.
 	OfficialTitle string

@@ -40,6 +40,19 @@ type fakeRepo struct {
 	// app is the apps people connected (apps_fake_test.go).
 	app         fakeApps
 	serviceUses map[uint64][]uint32
+	// free is the Pros given for free (freepro_fake_test.go), and seen the
+	// people who have signed in.
+	free   []*store.FreePro
+	offers []*store.Offer
+	floor  [2]int                     // the least that Pro is sold for, a month and a year
+	sold   map[string]store.SoldPrice // by the subscription
+	seen   map[uint64]bool
+
+	passwords fakePasswords
+	passkeys  map[string]store.Passkey
+	github    map[uint64]uint64
+	removed   map[[2]uint64]bool // GitHub number and person
+	turning   sync.Mutex         // held while an offer is turned on
 
 	// failPlan makes SetTeamPlan fail, to test that a failed webhook is
 	// released for retry.
@@ -145,7 +158,18 @@ func (f *fakeRepo) LinkGoogle(_ context.Context, userID uint64, sub, name string
 	return nil
 }
 
-func (f *fakeRepo) TouchLogin(context.Context, uint64, time.Time) error { return nil }
+func (f *fakeRepo) TouchLogin(_ context.Context, id uint64, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.seen == nil {
+		f.seen = map[uint64]bool{}
+	}
+
+	f.seen[id] = true
+
+	return nil
+}
 
 func (f *fakeRepo) CreateTeam(_ context.Context, name string, ownerID uint64, now time.Time) (uint64, error) {
 	f.mu.Lock()
@@ -1110,4 +1134,277 @@ func (l *capLog) lines() []string {
 	defer l.mu.Unlock()
 
 	return append([]string(nil), l.errors...)
+}
+
+// ---- passwords ----
+
+type fakePasswords struct {
+	hash    map[uint64]string
+	at      map[uint64]time.Time
+	pending map[string]fakePending
+}
+
+type fakePending struct {
+	email, hash string
+	expires     time.Time
+}
+
+func (r *fakeRepo) pw() *fakePasswords {
+	if r.passwords.hash == nil {
+		r.passwords = fakePasswords{hash: map[uint64]string{}, at: map[uint64]time.Time{}, pending: map[string]fakePending{}}
+	}
+
+	return &r.passwords
+}
+
+func (r *fakeRepo) PasswordOf(_ context.Context, userID uint64) (string, time.Time, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	hash, ok := r.pw().hash[userID]
+
+	return hash, r.pw().at[userID], ok, nil
+}
+
+func (r *fakeRepo) PasswordIs(_ context.Context, userID uint64, hash string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	now, ok := r.pw().hash[userID]
+
+	return ok && now == hash, nil
+}
+
+func (r *fakeRepo) SetPassword(_ context.Context, userID uint64, was, hash, keep, fresh string, now time.Time) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	mine, ok := r.sessions[keep]
+	if !ok || mine.UserID != userID || r.pw().hash[userID] != was {
+		return false, nil
+	}
+
+	r.pw().hash[userID], r.pw().at[userID] = hash, now
+
+	for id, s := range r.sessions {
+		if s.UserID == userID {
+			delete(r.sessions, id)
+		}
+	}
+
+	mine.ID = fresh
+	r.sessions[fresh] = mine
+
+	return true, nil
+}
+
+func (r *fakeRepo) RehashPassword(_ context.Context, userID uint64, was, hash string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.pw().hash[userID] != was {
+		return false, nil
+	}
+
+	r.pw().hash[userID] = hash
+
+	return true, nil
+}
+
+func (r *fakeRepo) SavePendingPassword(_ context.Context, id, email, hash string, expires time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.pw().pending[id] = fakePending{email, hash, expires}
+
+	return nil
+}
+
+func (r *fakeRepo) TakePendingPassword(_ context.Context, id, email string, now time.Time) (string, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	p, ok := r.pw().pending[id]
+	if !ok || p.email != email || !p.expires.After(now) {
+		return "", false, nil
+	}
+
+	delete(r.pw().pending, id)
+
+	return p.hash, true, nil
+}
+
+// ---- passkeys ----
+
+func (r *fakeRepo) Passkeys(_ context.Context, userID uint64) ([]store.Passkey, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var out []store.Passkey
+
+	for _, k := range r.passkeys {
+		if k.UserID == userID {
+			out = append(out, k)
+		}
+	}
+
+	slices.SortFunc(out, func(a, b store.Passkey) int { return a.CreatedAt.Compare(b.CreatedAt) })
+
+	return out, nil
+}
+
+func (r *fakeRepo) PasskeyByID(_ context.Context, id string) (store.Passkey, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	k, ok := r.passkeys[id]
+	for _, u := range r.users {
+		if u.ID == k.UserID {
+			k.Email = u.Email
+		}
+	}
+
+	return k, ok, nil
+}
+
+func (r *fakeRepo) AddPasskey(_ context.Context, k store.Passkey, session string, most int) (bool, error) {
+	mine, _ := r.Passkeys(context.Background(), k.UserID)
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if _, has := r.passkeys[k.ID]; has || len(mine) >= most || r.sessions[session].UserID != k.UserID {
+		return false, nil
+	}
+
+	if r.passkeys == nil {
+		r.passkeys = map[string]store.Passkey{}
+	}
+
+	r.passkeys[k.ID] = k
+
+	return true, nil
+}
+
+func (r *fakeRepo) UsePasskey(_ context.Context, id, was, record string, now time.Time) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	k, ok := r.passkeys[id]
+	if !ok || k.Record != was {
+		return false, nil
+	}
+
+	k.Record, k.UsedAt = record, now
+	r.passkeys[id] = k
+
+	return true, nil
+}
+
+func (r *fakeRepo) DeletePasskey(_ context.Context, userID uint64, id string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.passkeys[id].UserID != userID {
+		return false, nil
+	}
+
+	delete(r.passkeys, id)
+
+	return true, nil
+}
+
+// ---- GitHub ----
+
+func (r *fakeRepo) EmailByGitHub(_ context.Context, githubID uint64) (string, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	id, ok := r.github[githubID]
+	if !ok {
+		return "", false, nil
+	}
+
+	return r.users[id].Email, true, nil
+}
+
+func (r *fakeRepo) GitHubRemoved(_ context.Context, githubID uint64, email string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for id, u := range r.users {
+		if u.Email == email && r.removed[[2]uint64{githubID, id}] {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
+func (r *fakeRepo) DeleteOtherSessions(_ context.Context, userID uint64, keep string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for id, s := range r.sessions {
+		if s.UserID == userID && id != keep {
+			delete(r.sessions, id)
+		}
+	}
+
+	return nil
+}
+
+func (r *fakeRepo) LinkGitHub(_ context.Context, githubID uint64, email string, _ time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for id, u := range r.users {
+		if u.Email == email {
+			delete(r.removed, [2]uint64{githubID, id})
+		}
+
+		if _, has := r.github[githubID]; u.Email == email && !has {
+			if r.github == nil {
+				r.github = map[uint64]uint64{}
+			}
+
+			r.github[githubID] = id
+		}
+	}
+
+	return nil
+}
+
+func (r *fakeRepo) GitHubLinks(_ context.Context, userID uint64) ([]store.GitHubLink, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var out []store.GitHubLink
+
+	for id, user := range r.github {
+		if user == userID {
+			out = append(out, store.GitHubLink{ID: id})
+		}
+	}
+
+	return out, nil
+}
+
+func (r *fakeRepo) UnlinkGitHub(_ context.Context, userID, githubID uint64, _ time.Time) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if user, ok := r.github[githubID]; !ok || user != userID {
+		return false, nil
+	}
+
+	delete(r.github, githubID)
+
+	if r.removed == nil {
+		r.removed = map[[2]uint64]bool{}
+	}
+
+	r.removed[[2]uint64{githubID, userID}] = true
+
+	return true, nil
 }

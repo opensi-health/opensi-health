@@ -85,6 +85,39 @@ func TestFailedChecksSurviveARestart(t *testing.T) {
 	}
 }
 
+// Pages are built while the day is still being read. No failure of it may be
+// judged before the answers around it are there: judged on the failures alone,
+// these would all be taken for our own outage, for good.
+func TestTheDaysResultsAreJudgedTogether(t *testing.T) {
+	f := newFixture(t)
+	at := f.now.Add(-3 * time.Hour)
+	call := func(slug, target string) uint32 { return f.monitor(slug, catalog.ModeInference, target).ID }
+	failing := []struct{ slug, target string }{{"acme", "small"}, {"quiet", "q1"}, {"gate", "acme/small"}, {"beta", "b1"}}
+
+	day := f.eng.StartDay()
+
+	for i, c := range failing {
+		day.Add(probe.Result{MonitorID: call(c.slug, c.target), At: at.Add(time.Duration(i) * time.Second), Class: probe.Timeout, Total: 30 * time.Second})
+	}
+
+	f.eng.Build(f.now)
+
+	// Many answers came in the same half minute: we were not cut off.
+	for range 20 {
+		day.Add(probe.Result{MonitorID: call("acme", "big"), At: at.Add(5 * time.Second), Class: probe.OK, HTTP: 200, Total: time.Second})
+	}
+
+	day.Done()
+
+	s := f.eng.Build(f.now)
+
+	for _, c := range failing {
+		if got := s.Service(c.slug).Failures; len(got) == 0 {
+			t.Errorf("%s lists no failed check, want its timeout", c.slug)
+		}
+	}
+}
+
 func TestAProviderIsNotBlamedWhileItsGatewayIsFailing(t *testing.T) {
 	// beta is known only through the gateway.
 	one := newFixture(t)

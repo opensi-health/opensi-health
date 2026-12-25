@@ -2432,6 +2432,12 @@ func TestDodoTestCheckoutIsForOperators(t *testing.T) {
 	hits := 0
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/checkouts/preview" {
+			_, _ = io.WriteString(w, `{"currency":"USD","recurring_breakup":{"subtotal":7900,"discount":0}}`)
+
+			return
+		}
+
 		hits++
 
 		_, _ = io.WriteString(w, `{"session_id":"cks_1","checkout_url":"https://test.checkout.dodopayments.com/session/cks_1"}`)
@@ -2481,7 +2487,7 @@ func TestOperatorsSeeTheTestModeBillingCard(t *testing.T) {
 	admin := page("root@example.com")
 	for _, want := range []string{
 		`id="test-billing"`, "no money moves", "Test: $9 a month", "Test: $79 a year", "14-day free trial",
-		`href="/app/billing/checkout?plan=pro&amp;provider=dodo"`, `href="/app/billing/checkout?plan=pro&amp;provider=dodo&amp;period=year"`,
+		`href="/app/billing/checkout?plan=pro&amp;provider=dodo&amp;price=900"`, `href="/app/billing/checkout?plan=pro&amp;provider=dodo&amp;period=year&amp;price=7900"`,
 	} {
 		if !strings.Contains(admin, want) {
 			t.Errorf("the operator's dashboard lacks %q", want)

@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -71,7 +72,11 @@ type BillingRepo interface {
 	SubscriptionByTeam(ctx context.Context, teamID uint64) (store.Subscription, bool, error)
 	SubscriptionByExternal(ctx context.Context, provider, externalID string) (store.Subscription, bool, error)
 	SetTeamPlan(ctx context.Context, teamID uint64, plan string) error
+	KeepFreePro(ctx context.Context, teamID uint64, now time.Time) (bool, error)
 	TeamByID(ctx context.Context, teamID uint64) (store.Team, bool, error)
+	KeepSoldPrice(ctx context.Context, p store.SoldPrice) error
+	ForgetReadPrice(ctx context.Context, provider, externalID string, yearly bool) error
+	Unpriced(ctx context.Context, provider string, paying []string, limit int) ([]string, error)
 }
 
 // Billing creates checkouts and applies the providers' webhooks.
@@ -99,6 +104,11 @@ type Billing struct {
 	// yearly is the price paid a year at a time, where one is sold.
 	yearly map[string]map[Plan]string
 
+	// previewWait is how long one question about a price may take.
+	previewWait time.Duration
+	// read limits how often one subscription's price is read from Dodo.
+	read *httpx.Limiter
+
 	// API roots; tests replace them.
 	stripeAPI   string
 	razorpayAPI string
@@ -120,10 +130,12 @@ func NewBilling(repo BillingRepo, cfg BillingConfig, baseURL string, now func() 
 		yearly: map[string]map[Plan]string{Dodo: {Pro: cfg.DodoProductProYearly}},
 		plans:  map[string]map[string]Plan{Stripe: {}, Razorpay: {}, Dodo: {}},
 
+		previewWait: previewWait, read: httpx.NewLimiter(1, time.Hour),
 		orphans: httpx.NewLimiter(1, mailWindow), asked: httpx.NewLimiter(1, time.Hour),
 		unread: httpx.NewLimiter(1, unreadWait),
 	}
 
+	b.read.SetClock(now)
 	b.orphans.SetClock(now)
 	b.asked.SetClock(now)
 	b.unread.SetClock(now)
@@ -195,6 +207,32 @@ func (b *Billing) OffersYearly(provider string, plan Plan) bool {
 	return b.Offers(provider, plan) && b.yearly[provider][plan] != ""
 }
 
+// SoldElsewhere reports whether a provider other than Dodo sells Pro here.
+// Only Dodo can charge the lower price of an offer, so while one does there is
+// no offer.
+func (b *Billing) SoldElsewhere() bool { return b.Offers(Stripe, Pro) || b.Offers(Razorpay, Pro) }
+
+// PricingProvider is who takes the payment of a link on the pricing page,
+// which the link names: Dodo where it sells Pro so, else the first that does.
+func (b *Billing) PricingProvider(yearly bool) string {
+	sells := b.Offers
+	if yearly {
+		sells = b.OffersYearly
+	}
+
+	if sells(Dodo, Pro) {
+		return Dodo
+	}
+
+	for _, p := range b.Providers() {
+		if sells(p, Pro) {
+			return p
+		}
+	}
+
+	return ""
+}
+
 // Subscription returns the team's subscription, if it has one.
 func (b *Billing) Subscription(ctx context.Context, teamID uint64) (store.Subscription, bool, error) {
 	return b.repo.SubscriptionByTeam(ctx, teamID)
@@ -208,6 +246,11 @@ type Order struct {
 	// Test opens Dodo's test-mode checkout. The caller allows it to
 	// operators only.
 	Test bool
+	// Line is the price as this instance has it now, and Shown the one, in
+	// cents, that the page with the button showed; 0 is an old link that did
+	// not say. Checkout opens only at the price that was shown.
+	Line  Line
+	Shown int
 }
 
 // Checkout creates a hosted monthly checkout for a plan and returns its URL.
@@ -224,7 +267,7 @@ func (b *Billing) Order(ctx context.Context, s *Session, o Order) (string, error
 			return "", httpx.BadRequest("Test checkout is not set up.")
 		}
 
-		return b.open(ctx, s, Dodo, plan, o.Yearly)
+		return b.open(ctx, s, Dodo, plan, o)
 	}
 
 	if !b.Configured() {
@@ -247,12 +290,14 @@ func (b *Billing) Order(ctx context.Context, s *Session, o Order) (string, error
 		return "", httpx.BadRequest("That plan cannot be bought here.")
 	}
 
-	return b.open(ctx, s, provider, plan, o.Yearly)
+	return b.open(ctx, s, provider, plan, o)
 }
 
 // open checks who may buy and that the plan is sold as asked, then asks the
 // provider for its checkout page.
-func (b *Billing) open(ctx context.Context, s *Session, provider string, plan Plan, yearly bool) (string, error) {
+func (b *Billing) open(ctx context.Context, s *Session, provider string, plan Plan, o Order) (string, error) {
+	yearly := o.Yearly
+
 	if !SelfServe(plan) || b.prices[provider][plan] == "" || (yearly && b.yearly[provider][plan] == "") {
 		return "", httpx.BadRequest("That plan cannot be bought here.")
 	}
@@ -272,11 +317,22 @@ func (b *Billing) open(ctx context.Context, s *Session, provider string, plan Pl
 		return "", httpx.BadRequest("This team's subscription is on hold, because the last payment failed. Update the payment method under Manage subscription instead of buying a second one.")
 	}
 
+	// Only Dodo can be asked what it will charge, and only there is there a
+	// lower price: elsewhere checkout opens for the full price alone.
+	if full := 100 * FullQuote().Line(yearly).USD; provider != Dodo && plan == Pro && o.Shown != 0 && o.Shown != full {
+		return "", &PriceChanged{Cents: full, Yearly: yearly}
+	}
+
 	switch provider {
 	case Stripe:
 		return b.stripeCheckout(ctx, s, plan)
 	case Dodo:
-		return b.dodoCheckout(ctx, s, plan, yearly)
+		sale, err := b.settle(ctx, o)
+		if err != nil {
+			return "", err
+		}
+
+		return b.dodoCheckout(ctx, s, plan, yearly, sale)
 	}
 
 	return b.razorpayCheckout(ctx, s, plan)
@@ -370,11 +426,23 @@ func (b *Billing) call(req *http.Request, out any) error {
 
 	if resp.StatusCode >= 300 {
 		// The body can name the customer; the status is enough for the log.
-		return fmt.Errorf("%s answered %d", req.URL.Host, resp.StatusCode)
+		return providerStatus{req.URL.Host, resp.StatusCode}
+	}
+
+	if out == nil {
+		return nil
 	}
 
 	return json.Unmarshal(body, out)
 }
+
+// providerStatus is a provider's answer that is no success.
+type providerStatus struct {
+	host string
+	code int
+}
+
+func (e providerStatus) Error() string { return fmt.Sprintf("%s answered %d", e.host, e.code) }
 
 // checkoutURL refuses to redirect a visitor anywhere but an https page.
 func checkoutURL(raw string) (string, error) {
@@ -472,18 +540,18 @@ type change struct {
 	periodEnd  time.Time
 	// cancelAtEnd: the buyer cancelled and the period runs out.
 	cancelAtEnd bool
+	// sold is what the subscription was sold for; nil when it does not say.
+	sold *store.SoldPrice
+	// yearly is the period of the product that is paid now, when periodKnown.
+	yearly, periodKnown bool
 }
 
 // paying reports whether a subscription status keeps the paid plan. A late
 // payment keeps it: the provider retries, and tells us if it gives up.
-func paying(status string) bool {
-	switch status {
-	case "active", "trialing", "past_due", "pending":
-		return true
-	}
+func paying(status string) bool { return slices.Contains(payingStatuses, status) }
 
-	return false
-}
+// payingStatuses are the subscription statuses that keep a paid plan.
+var payingStatuses = []string{"active", "trialing", "past_due", "pending"}
 
 // OnHold reports whether a subscription waits for its owner, who can pay or
 // resume it under Manage subscription: Dodo goes on trying to charge one on
@@ -684,6 +752,22 @@ func (b *Billing) apply(ctx context.Context, c change) error {
 		return err
 	}
 
+	// The price is a line on the Billing page. The plan does not wait for it.
+	if c.sold == nil && c.periodKnown && paying(c.status) {
+		if err := b.repo.ForgetReadPrice(ctx, c.provider, c.externalID, c.yearly); err != nil {
+			b.log.Errorf("billing: the old price of %s subscription %s was not dropped: %v", c.provider, c.externalID, err)
+		}
+	}
+
+	if c.sold != nil && paying(c.status) {
+		p := *c.sold
+		p.Provider, p.ExternalID, p.SoldAt = c.provider, c.externalID, b.now()
+
+		if err := b.repo.KeepSoldPrice(ctx, p); err != nil {
+			b.log.Errorf("billing: the price of %s subscription %s was not stored: %v", c.provider, c.externalID, err)
+		}
+	}
+
 	switch {
 	case paying(c.status):
 		return b.setPlan(ctx, c, c.plan)
@@ -715,7 +799,18 @@ func (b *Billing) setPlan(ctx context.Context, c change, to Plan) error {
 		}
 	}
 
-	err := b.repo.SetTeamPlan(ctx, c.teamID, string(to))
+	// A payment that is over does not end a Pro that was given for free.
+	kept, err := false, error(nil)
+	if to == Free {
+		kept, err = b.repo.KeepFreePro(ctx, c.teamID, b.now())
+	}
+
+	switch {
+	case kept:
+		to = Pro
+	case err == nil:
+		err = b.repo.SetTeamPlan(ctx, c.teamID, string(to))
+	}
 
 	e := Entry{
 		TeamID: c.teamID, Action: ActPlanChanged, TargetType: targetTeam, TargetID: idText(c.teamID),
@@ -791,6 +886,21 @@ func (b *Billing) orphan(ctx context.Context, provider, ref string) {
 	b.operators(ctx, "A payment for a team that does not exist", "A "+providerName(provider)+" event about "+ref+
 		" names a team that does not exist, so nothing changed here.\n\nCheck it in the payment provider's dashboard: "+
 		"someone may be paying for a plan that no team has. Cancel or refund it there if so.\n")
+}
+
+// unmatched records a subscription that names a team which pays through
+// another one, without the mark of a checkout the site opened for that team.
+// Someone has to look at it.
+func (b *Billing) unmatched(ctx context.Context, provider, ref string, teamID uint64) {
+	b.log.Errorf("billing: %s subscription %s could not be matched to team %d, which has another subscription; nothing changed", provider, ref, teamID)
+
+	if b.operators == nil || !b.orphans.Allow(provider+" "+ref) {
+		return
+	}
+
+	b.operators(ctx, "A payment that could not be matched to a team", "A "+providerName(provider)+" event about "+ref+
+		" names team "+strconv.FormatUint(teamID, 10)+", which pays through another subscription, and it does not carry the mark of our checkout, so nothing changed here.\n\n"+
+		"Check it in the payment provider's dashboard: someone may be paying for a plan that no team got. Cancel or refund it there if so.\n")
 }
 
 type stripeSubscription struct {

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/wording"
 )
 
@@ -111,7 +112,7 @@ func TestTheRefundPolicyIsLinkedWhereSomethingIsSold(t *testing.T) {
 	// One paid plan is offered; the others stay in the code, off the page.
 	mustLack(t, "/pricing", pricing, "/waitlist?feature=plan_team", "10 seats")
 
-	for _, c := range soldPlans() {
+	for _, c := range soldPlans(account.FullQuote()) {
 		mustHave(t, "/pricing", pricing, c.Price+`<small`)
 	}
 

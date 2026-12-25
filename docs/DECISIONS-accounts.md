@@ -530,6 +530,8 @@ Where the code differs from, or adds to, the plan above.
 | One run at a time per process | `Waitlist.Notify` and `Digest.Run` return at once while another run of the same process works. | The cron starts one every minute; other processes are kept apart by the claim. |
 | `digest_sends` | Also `KEY ix_digest_sends_week (week, sent_at)`. | The preview counts a week. |
 | A week with many incidents | More than three: the three worst in full (how bad, then how long in the week, one for each service, what the provider marks minor last), then one line for each of eight services, and the names of the others. | A line on each of forty is a mail nobody reads. Every incident is on the site's list, which the mail links. |
+| What the operators' overview asks for | "Needs attention" holds only what the person who runs the site can do something about: the server at its limit, checks that stopped or start late, results that are not saved, a refused key, a status page out of reach for an hour, a report, a correction, a failed payment, an alert that did not go out. A provider's own incident is under "Going on now". | A list that is never empty is not read. |
+| The server's figures on `/admin` | Read once a minute from the container's control group (`internal/vitals`) and kept in memory; with no limit there, the process's own. The processor is marked when the mean of the last ten minutes is over 85% of its limit, memory over 90%, pages when one in twenty takes over a second. | It costs a few small reads, and one busy minute says nothing. |
 | Drift in the weekly email | Only a score that moved by `drift.Threshold` or more, at most five, rounded to one decimal. | The snapshot lists every scored model; a move of 0.01 points is not a finding. |
 | Speed ranking | The snapshot's own region, three lines, "when this was written". | It is the one part of the text that is the present, not the week. |
 | Preview outside the 24 hours | The text that would go out if the next slot were now. On a simulated instance it may hold sample data and says so; such a text is refused by `Digest.Run`. | |
@@ -708,3 +710,89 @@ On with `SITES_PRIVATE=on`, together with the above.
 | A sign-in email has a code beside the link. The code works only in the browser that asked, and ends with the link. | People ask on a computer and read on a phone. |
 | `/ai` lists apps in the words of their makers' own documentation; an app without a page there on adding a server and signing in is not listed. A link opens the app where its maker has one, otherwise there is one line to copy. | A step that is not true costs more than a missing app. |
 | Of the site's emails of a day, a part always stays for alerts, and tests take only a few. | An alert matters more than a test. Sign-in with Google needs no email. |
+
+## Pro for free (2026-12-25)
+
+An operator gives Pro to an address, up to a last day (`/admin/free-pro`,
+table `free_pro`).
+
+| Decision | Why |
+| --- | --- |
+| It is given to an address, not to an account | Most people on the waitlist have no account. It starts at the first sign-in, which is what proves that the address is theirs; an operator cannot start it for somebody who never signed in |
+| `teams.plan` stays the only place that says which plan a team has | Every limit already reads it. `free_pro.raised` only records that the free Pro, and not a payment, put it there |
+| A paid plan always wins | The free Pro starts only on a team that is on Free, and its end leaves a team alone that has a subscription. A payment that ends while free days are left goes back to the free Pro, not to Free |
+| Each change locks the team's row first, like a payment event does | A payment event and the end of the free days can come in the same second |
+| The minute job sets right what a sign-in or a payment missed | Nothing depends on one event arriving |
+| No provider is called | There is no subscription, no trial and no card, so nothing can turn into a charge. The monthly revenue on `/admin` leaves these teams out |
+| The last day is in the dashboard 14 days before, and 14 days after | The same length as the trial. At the end the team goes to Free the way any downgrade does: what it set up is kept |
+| The email is shown whole and goes only on the operator's press | It is about one person. Somebody who has Pro for free is left out of the "Pro can now be bought" notice |
+| 10 at once (`FREE_PRO_LIMIT`) | A free place costs email, not money, and some of a day's emails have to stay for everybody else |
+| A row is deleted a year after it ended, and with the account | It holds an address and a note |
+
+### Rollback
+
+Before a rollback that lasts past a free Pro's last day, set the teams that have Pro for free to Free by hand (`teams.plan`, for each `free_pro` row with `raised` and no `ended_at` whose team's plan is `pro` and has no subscription that is active, trialing, past_due or pending): an older version does not end it.
+
+## Signing in with a password (2026-12-25)
+
+| Decision | Why |
+| --- | --- |
+| A password typed at `/signup` waits, hashed, in `pending_passwords` under the hash of a value only that browser holds. It becomes the account's when that browser proves the address with the link or the code; anywhere else the link signs in without it | An address is anybody's to type. Whoever reads its mail must never end up with a password somebody else chose |
+| argon2id, 19 MiB, two passes, one lane, a salt each; the cost is in the hash and an older one is replaced at the next sign-in. One hash runs at a time, up to 12 wait up to 8 seconds, the rest are asked to try again. Browsers we do not know get 8 of the 12 places and 60 hashes a minute together, and one network (`httpx.Site`) 10 of those. Many networks together can still fill the 60; a browser that was signed in there before, the email link and Google do not need them | OWASP's setting; one at a time keeps a burst of sign-ins from taking a small server's memory from the checks |
+| At least 10 characters, at most 256, no rule on symbols. Refused: about 65,000 common passwords, English words and names, alone, doubled or with a few digits beside them, keyboard runs, numbers, and the address itself (`GoodPassword`). The list is kept as the first five bytes of each SHA-256, made from the word lists of zxcvbn 4.4.2 (Copyright (c) 2012-2016 Dan Wheeler and Dropbox, Inc., MIT licence) | Length and not being common are what counts; as hashes the list is small and nobody has to read it |
+| "That email and password don't match" is the one answer, after the same work, for an address with no account, one with no password and a wrong password. Sign-up and "Forgot password?" answer the same for every address | The form does not say who has an account |
+| Tries in 15 minutes: 30 from one connection, 10 from one connection at one address, 60 at one address from everywhere. A browser that was signed in there has a mark (`opensi_known`, good until the password changes) and 10 tries of its own, 30 for all such browsers of one address | Guessing from many places ends, and does not keep the owner out |
+| Setting a password takes the one now, or having signed in by email or with Google in the last 15 minutes (`opensi_proved`, bound to the session). It gives this browser a new session, ends every other one and the sign-in links already sent, and sends an email (three a day at most). It goes through only while the password and the session are still those it started from (`SetPassword`). Apps connected by the person stay, and the page says so | A session taken from a browser is not enough to keep an account |
+| No analytics script is on a page where a password or a code is typed | What is typed there is for us alone |
+
+## Passkeys (2026-12-25)
+
+| Decision | Why |
+| --- | --- |
+| WebAuthn with `github.com/go-webauthn/webauthn` (BSD-3), not our own reading of CBOR and signatures | Checking them is where home-made versions go wrong |
+| A passkey is the whole sign-in: discoverable, with user verification required, at the sign-in and when it is added | It stands in place of a password, so having the device is not enough |
+| It is added in Settings by somebody signed in, and never opens an account. Adding or removing one takes the same proof as setting a password, and sends an email; removing one ends the other sessions | An account needs an address that works. A session taken from a browser must not become a way in that stays |
+| What a browser is asked to sign goes out sealed with `SESSION_SECRET` (`seal`) and comes back with the answer: 15 minutes, once, for a sign-in or for one person's new passkey. Nothing is stored for a visitor who only opens the page | The sign-in page is anybody's to open, any number of times |
+| We store the public key, its counter and a random handle, no attestation. A counter that goes back is refused | We don't choose which devices are good, so what one says of itself is not ours to keep |
+| At most 10 for one person. Each has the name its owner gives it, or the kind of device and the day; setting a password leaves them, and that page says so | |
+| Off where `BASE_URL` is an address of numbers or plain http (but for localhost) | Browsers give no passkeys there |
+| On the sign-in page the email field offers them (`autocomplete="username webauthn"`), and one line under the form has a button. Google, and an email with a password, stay the only two ways on the first look | People who have one are offered it where they type; the others are not asked to choose |
+
+## GitHub (2026-12-25)
+
+| Decision | Why |
+| --- | --- |
+| "Continue with GitHub" is there once `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set: an OAuth app with the callback `BASE_URL/auth/github/callback`, asked for `user:email` alone, with `state` and PKCE (S256) in a cookie of its own | Nobody is shown a button that leads nowhere, and we ask for nothing we don't use |
+| Only the primary address counts, and only once GitHub calls it verified. Its made-up `@users.noreply.github.com` addresses don't | Another address on a GitHub account can be an old one that is somebody else's by now |
+| GitHub opens a new account, never one that is there already: the usual sign-in email goes to the address, with its limits, and the link is made once the address is proved in the browser that asked. Or the person links it on `/app/password/github`, after the same fresh proof as a passkey | GitHub's word says who held the address once, the email says who reads it now |
+| A removal is kept (`github_removals`, GitHub's number and the person): that account is linked again only from `/app/password/github`. Removing it takes the same proof, ends the other sessions and sends an email | What was taken away does not come back by a press |
+| After the first time the account is found by GitHub's number for the person (`github_accounts`) | An address there can change |
+| Somebody who has an account already gets an email when a GitHub account first signs in to it. Settings lists those accounts and removes them; the page that sets a password says that they stay | An address that changed hands must not leave a way in that nobody knows of |
+| GitHub's key is used for its two questions and not stored | |
+| The first look has at most three ways: Google, GitHub, and an email with a password. The link by email and a passkey are one line under them | |
+
+## Offers on Pro (2026-12-25)
+
+A full price, and for a time a lower one (`/admin/offers`, tables `offers` and
+`subscription_prices`).
+
+| Decision | Why |
+| --- | --- |
+| The full price is a setting, and has to be the price of the products at Dodo Payments | The two are compared before an offer is turned on and before each checkout, so neither can be changed alone |
+| The least that Pro is sold for is a row in the database (`offer_floor`), $9 and $79 at first, changed on `/admin/offers` | It may go lower later without a release. No setting, form, stored offer or price at the provider goes below it; checked when an offer is saved, turned on, shown and sold (`account.Floor`). It counts at once on the instance that changes it, and within a minute on others |
+| Changing it names the old and the new price, asks once and is in the audit log. It cannot go above the full price, nor above an offer that is turned on | People were told that offer's price until its last day |
+| Beside it stands what Dodo's fee leaves, and a price that leaves nothing is refused | Pricing page of Dodo Payments, read on 25 December 2026: 4% and 40 cents, 1.5% more from outside the US, 0.5% for a subscription, 3% for PayPal or paying later, 5% of a recovered payment; the percentage is taken of the total with tax. That is 6% for a usual card and 14% at the most. What the site costs to run is not in it |
+| No page says "was", strikes out a price, counts down or says how many are left | A former price has to be one that was really asked for a good while (16 CFR 233.1), and a price that is announced as an introduction has to go up afterwards (233.5). India's guidelines on dark patterns (2023) forbid false urgency. The page says the full price, which everybody else pays, and the last day |
+| An offer to everybody runs 62 days at most, and the full price then stands for at least as long as it ran | A price that is always there is the price |
+| Once on, an offer can be stopped but not changed | People were told its price and its last day |
+| At Dodo an offer is two flat discounts, one for each product | A flat amount gives the exact price ($12 less $3); a percentage would have to be rounded. Checked in Dodo's test mode on 25 December 2026: the free trial does not use up a payment of a discount that is limited to some, and checkout shows full price, discount and total |
+| Checkout has no box for a code | Two offers never add up. With an offer to everybody and one behind a link, each period has the lower price of the two |
+| The discount has no last day at Dodo, and stopping an offer changes nothing there. The site names its code only in a checkout it opens while the offer runs, which ends after an hour. A payment link of Dodo's takes a code in its address (`discountCode`), so whoever has a code can use it there, after the offer too, until the discount is deleted in Dodo's dashboard or its usage limit, where a number of buyers is set, is reached | Dodo's guides (docs.dodopayments.com/features/discount-codes and /features/subscription, read 25 December 2026) do not say whether a discount that expires during the free trial is still taken off the first payment |
+| What Billing and `/admin` say a subscription was sold for is taken from the metadata only with the mark of a checkout the site opened (an HMAC under `DODO_WEBHOOK_SECRET`) | A payment link takes metadata from its address |
+| A subscription that is not known yet changes the row of a team with a paying one only with that mark, which covers the team. Without it an event that would take that row (active) is not applied, is logged and goes to `ADMIN_EMAILS`, once a day; a late event of another subscription leaves the row as before. A team without a paying subscription takes it, and a known one is found by its ID | A checkout opened before a deploy, and every later event of a subscription, keep working |
+| While Stripe or Razorpay sells Pro there is no offer, and their checkout opens only at the full price | Only Dodo can charge the lower price |
+| A checkout whose price Dodo does not confirm (4 s, twice) does not open | A buyer is not sent on at a price nobody checked |
+| Once the full price is raised, a subscription whose price was not noted is read from Dodo, once an hour at most. Without a plain price in dollars it is left out of the revenue on `/admin`, and Billing says that receipts have it | The new price is not what they pay |
+| The price goes along as metadata and is stored with the subscription | Billing can say what this team pays and until when. After a change between monthly and yearly it is not known, and nothing is said |
+| Turned on in test mode, or against another full price, an offer is not shown | What it takes off is not known to be right |
+| An offer shows only while checkout is open | Nobody could take it |

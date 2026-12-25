@@ -47,6 +47,8 @@ type accounts struct {
 	watched func(teamID, serviceID uint64) bool
 	// owners is "Is this your service?".
 	owners *account.Owners
+	// letters mails what visitors wrote to us.
+	letters *account.Letters
 	// audit is the audit log; nil when it is switched off.
 	audit *account.Audit
 	// checking is held while the customers' own checks run.
@@ -70,9 +72,9 @@ func (a *accounts) plans(caps account.Capabilities) []web.Plan {
 
 		switch {
 		case c.Contact:
-			p.Price, p.CTA, p.Href, p.Contact = "Contact", "Talk to us", "/about", true
+			p.Price, p.CTA, p.Href, p.Contact = "Contact", "Talk to us", "/contact?about=custom", true
 		case i == 0:
-			p.CTA, p.Href = "Start free", "/signin"
+			p.CTA, p.Href = "Start free", "/signup"
 		default:
 			// The dollar price is the one shown: checkout states the total
 			// in rupees, with GST, to a buyer in India.
@@ -149,22 +151,26 @@ func (a *accounts) solo(ctx *gofr.Context, s *account.Session) bool {
 // upgradeLine is the line a free team's email alerts carry about Pro, or ""
 // where Pro cannot be bought: an email does not offer a plan whose checkout
 // is not open.
-func upgradeLine(offered bool, baseURL string) string {
-	if !offered {
-		return ""
-	}
-
-	for _, c := range account.Catalogue() {
-		if c.Plan == account.Pro && c.PriceUSD != "" {
-			return notify.UpgradeLine(baseURL, c.PriceUSD)
+func upgradeLine(offered bool, baseURL string, quote func(ctx context.Context, code string) account.Quote) func() string {
+	return func() string {
+		if !offered {
+			return ""
 		}
-	}
 
-	return ""
+		// During an offer the email names no price: it is read later, maybe
+		// after the offer's last day.
+		q, price := quote(context.Background(), ""), ""
+		if q.Month.Offer == nil {
+			price = q.Put(account.Card{Plan: account.Pro}).PriceUSD
+		}
+
+		return notify.UpgradeLine(baseURL, price)
+	}
 }
 
-// admin returns the account numbers for /admin. MRR is the list price of
-// each team's plan; it is an indication, not accounting.
+// admin returns the account numbers for /admin. MRR is what each subscription
+// was sold for, and the full price where that is not known and the full price
+// was never raised; it is an indication, not accounting.
 func (a *accounts) admin(st *store.Store) func(ctx *gofr.Context) (int, float64, map[string]int, error) {
 	return func(ctx *gofr.Context) (int, float64, map[string]int, error) {
 		users, byPlan, err := st.AdminCounts(ctx)
@@ -172,15 +178,70 @@ func (a *accounts) admin(st *store.Store) func(ctx *gofr.Context) (int, float64,
 			return 0, 0, nil, err
 		}
 
-		mrr := 0.0
+		a.h.Billing.ReadUnpriced(ctx)
 
-		for _, c := range account.Catalogue() {
-			if price, perr := strconv.ParseFloat(strings.TrimPrefix(c.PriceUSD, "$"), 64); perr == nil {
-				mrr += price * float64(byPlan[string(c.Plan)])
-			}
+		mrr, unpriced, err := a.revenue(ctx, byPlan)
+		if err != nil {
+			return 0, 0, nil, err
 		}
 
+		mrr, _ = counted(mrr, unpriced, account.FullPrice().Month, account.Raised())
+
 		return users, mrr, byPlan, nil
+	}
+}
+
+// counted puts the teams whose price is not known into the month's revenue at
+// the price Pro started with, as long as that is the only price there ever
+// was; once it was raised they are left out, and counted as that.
+func counted(mrr float64, unpriced, month int, raised bool) (float64, int) {
+	if raised {
+		return mrr, unpriced
+	}
+
+	return mrr + float64(month*unpriced), 0
+}
+
+// revenue is the month's revenue of the prices that are known, and how many
+// teams on Pro have none. The Team plan has one price.
+func (a *accounts) revenue(ctx context.Context, byPlan map[string]int) (mrr float64, unpriced int, err error) {
+	// Pro that was given for free earns nothing.
+	unpaid, err := a.h.FreePros.Unpaid(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	mrr, known, err := a.h.Offers.SoldPerMonth(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	for _, c := range account.Catalogue() {
+		if price, perr := strconv.ParseFloat(strings.TrimPrefix(c.PriceUSD, "$"), 64); perr == nil && c.Plan != account.Pro {
+			mrr += price * float64(byPlan[string(c.Plan)])
+		}
+	}
+
+	return mrr, max(0, byPlan[string(account.Pro)]-unpaid-known), nil
+}
+
+// leftOut is how many teams on Pro the revenue of /admin does not count,
+// since what they pay is not known.
+func (a *accounts) leftOut(st *store.Store) func(ctx *gofr.Context) int {
+	return func(ctx *gofr.Context) int {
+		_, byPlan, err := st.AdminCounts(ctx)
+		if err != nil {
+			return 0
+		}
+
+		mrr, unpriced, err := a.revenue(ctx, byPlan)
+		if err != nil {
+			return 0
+		}
+
+		_, left := counted(mrr, unpriced, account.FullPrice().Month, account.Raised())
+
+		return left
 	}
 }
 
@@ -278,7 +339,9 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 
 	opts.Social = notify.NewSocial(st, func() bool { return holder.Get().Cost.Flags.SocialPosting }, notify.SocialConfigFrom(app.Config), opts)
 	opts.Silence = st.SilenceGuest
-	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL)
+	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL, a.h.Offers.Quote)
+	site.Quote, site.Provider = a.h.Offers.Quote, a.h.Billing.PricingProvider
+
 	if app.Config.Get(envSitesPrivate) == "on" {
 		opts.Uses, opts.Told, opts.Watched = a.uses, a.endTold, a.watched
 	}
@@ -290,6 +353,9 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 		a.owners.Budget = a.disp.TakeWeekly
 	}
 
+	a.letters = account.NewLetters(a.h, st, app.Config.Get("CONTACT_EMAIL"), web.IssueKind)
+	a.letters.Budget = a.disp.TakeLetter
+
 	a.h.SetChannelTest(a.disp.SendTest)
 	a.h.SetAlertRetry(a.disp.Retry)
 	a.h.SetOwnMail(a.disp.OwnMail)
@@ -300,6 +366,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 		a.h.Profiles.SetTakeMail(a.disp.TakeSignInMail)
 		a.h.Profiles.SetTakeNotice(a.disp.TakeNotice)
 		a.h.SetTakeInviteMail(a.disp.TakeSignInMail)
+		a.h.Auth.SetTakeNotice(a.disp.TakeNotice)
 		a.h.Newsletter.Budget = a.disp.TakeWeekly
 	}
 
@@ -628,17 +695,42 @@ func (a *accounts) operatorDid(ctx *gofr.Context, e account.Entry) {
 	a.audit.Record(ctx, e)
 }
 
-// issuesEntry is the audit row of n reports "closed", "opened" or "removed".
+// issuesEntry is the audit row of n reports "closed", "opened", "answered" or
+// "removed".
 func issuesEntry(n int, what string) account.Entry {
-	action := map[string]string{"closed": account.ActIssuesClosed, "opened": account.ActIssuesOpened, "removed": account.ActIssuesRemoved}[what]
+	action := map[string]string{"closed": account.ActIssuesClosed, "opened": account.ActIssuesOpened, "removed": account.ActIssuesRemoved, "answered": account.ActIssuesAnswer}[what]
 
 	return account.Entry{Action: action, TargetType: "issues", Detail: account.Detail{Name: web.Count(n, "report", "reports")}}
 }
 
-// pruneAudit is the audit log's part of the daily retention job.
+// freePro is the minute's work on Pro given for free, and on the offers.
+func (a *accounts) freePro(ctx *gofr.Context) {
+	if a.h == nil || a.st == nil || a.st.DB == nil {
+		return
+	}
+
+	if err := a.h.Offers.Load(ctx); err != nil {
+		ctx.Logger.Errorf("offers: %v", err)
+	}
+
+	if err := a.h.FreePros.Run(ctx); err != nil {
+		a.log.Errorf("free pro: %v", err)
+	}
+}
+
+// pruneAudit is the part of the daily retention job for the audit log and
+// for Pro given for free.
 func (a *accounts) pruneAudit(ctx *gofr.Context) {
 	if a.st == nil || a.st.DB == nil {
 		return
+	}
+
+	if a.h != nil {
+		if n, err := a.h.FreePros.Prune(ctx); err != nil {
+			a.log.Errorf("prune free pro: %v", err)
+		} else if n > 0 {
+			a.log.Infof("removed %d free Pros that were over a year ago", n)
+		}
 	}
 
 	n, err := a.audit.Prune(ctx)
@@ -665,17 +757,22 @@ func (a *accounts) boot(ctx *gofr.Context, _ time.Time) {
 // The cookie of Google sign-in is given only where Google sign-in is
 // configured: the page names Google while a visitor can use it. So is the
 // one that waits for Slack's or Discord's answer.
-func visitorFacts(retentionDays int, google, approvals bool) web.VisitorFacts {
+func visitorFacts(retentionDays int, google, github, approvals bool) web.VisitorFacts {
 	k := account.Kept()
 
 	f := web.VisitorFacts{
 		SessionCookie: k.SessionCookie, SessionDays: int(k.SessionTTL / (24 * time.Hour)),
 		LinkMinutes: int(k.LinkTTL / time.Minute), LongestLimit: k.LongestLimit, RawDays: retentionDays,
 		HalfCookie: k.HalfCookie, WatchCookie: k.WatchCookie, WatchMinutes: int(k.WatchTTL / time.Minute), AppDays: int(k.AppTTL / (24 * time.Hour)),
+		KnownCookie: k.KnownCookie, KnownDays: int(k.KnownTTL / (24 * time.Hour)), ProvedCookie: k.ProvedCookie, ProvedMinutes: int(k.ProvedTTL / time.Minute),
 	}
 
 	if google {
 		f.OAuthCookie, f.OAuthMinutes = k.OAuthCookie, int(k.OAuthTTL/time.Minute)
+	}
+
+	if github {
+		f.GitHubCookie, f.OAuthMinutes = k.GitHubCookie, int(k.OAuthTTL/time.Minute)
 	}
 
 	if approvals {
@@ -741,13 +838,20 @@ func whenBooted(ready *atomic.Bool, run func(*gofr.Context)) gofr.CronFunc {
 	}
 }
 
-// mail is the minute job that sends on its own: the go-live notice of the
-// waitlist and the weekly email. Both do nothing unless a mail really leaves
-// (account.Capabilities.Delivers), both are bounded per run and resume at the
-// next minute, and both stop when stop is closed.
+// mail is the minute job that sends on its own: copies of what
+// visitors wrote to us, the go-live notice of the waitlist and the weekly
+// email. They do nothing unless a mail really leaves
+// (account.Capabilities.Delivers), are bounded per run, resume at the next
+// minute, and stop when stop is closed.
 func (a *accounts) mail(ctx *gofr.Context, stop <-chan struct{}) {
 	if a.h == nil || a.st == nil || a.st.DB == nil {
 		return
+	}
+
+	if n, err := a.letters.Send(ctx, stop); err != nil {
+		a.log.Errorf("copies of messages to us: %v", err)
+	} else if n > 0 {
+		a.log.Infof("messages to us: %d emails sent", n)
 	}
 
 	if n, err := a.h.Waitlist.Notify(ctx, stop); err != nil {

@@ -151,3 +151,35 @@ func TestAPageThatMonitorsNothingGivesNoStatus(t *testing.T) {
 		t.Errorf("status %v, unmonitored %v, read %v", v.Status, v.Unmonitored, v.OfficialAt)
 	}
 }
+
+func TestATextIsReadOnceForAsLongAsThePageShowsIt(t *testing.T) {
+	f := newFixture(t)
+	c := f.b.Catalog
+	s := c.Service("acme")
+	words := probe.Words{Updates: []probe.Said{{At: f.now, Text: "We take back what we said about the cause. This was caused by our own deploy."}}}
+
+	first := f.eng.remarks(c, s, "Errors", f.now, words)
+	if len(first) == 0 {
+		t.Fatal("the text must say something, or this test proves nothing")
+	}
+
+	// What is kept is what is given: a changed entry shows.
+	k := heardKey{self: s.Slug, text: words.Updates[0].Text}
+	h := f.eng.heard[k]
+	h.back = "kept"
+	f.eng.heard[k] = h
+
+	f.eng.Step(f.now) // the last step's texts are still known
+
+	if got := f.eng.remarks(c, s, "Errors", f.now, words); len(got) != 1 || got[0].Sentence != "kept" {
+		t.Errorf("the text was read again: %+v", got)
+	}
+
+	// Two steps without it, and it is forgotten.
+	f.eng.Step(f.now)
+	f.eng.Step(f.now)
+
+	if n := len(f.eng.heard) + len(f.eng.heardLast); n != 0 {
+		t.Errorf("%d texts are kept that no page shows", n)
+	}
+}

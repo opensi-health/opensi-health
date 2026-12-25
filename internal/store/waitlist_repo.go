@@ -176,7 +176,8 @@ func (s *Store) WaitlistList(ctx context.Context, feature string, before uint64,
 
 // WaitlistPending reads the oldest rows of the given features behind row
 // after that have had no notice and hold no claim: one row for a person, the
-// oldest of theirs for that feature (waitlistLead).
+// oldest of theirs for that feature (waitlistLead). Somebody who has Pro for
+// free is not told that it can be bought.
 func (s *Store) WaitlistPending(ctx context.Context, features []string, after uint64, limit int) ([]WaitlistRow, error) {
 	if len(features) == 0 {
 		return nil, nil
@@ -191,7 +192,8 @@ func (s *Store) WaitlistPending(ctx context.Context, features []string, after ui
 
 	return s.waitlistRows(ctx,
 		`SELECT `+waitlistCols+` FROM waitlist w WHERE id > ? AND notified_at IS NULL AND claimed_at IS NULL AND feature IN (`+
-			strings.TrimSuffix(strings.Repeat("?, ", len(features)), ", ")+`) AND `+waitlistLead+` ORDER BY id LIMIT ?`,
+			strings.TrimSuffix(strings.Repeat("?, ", len(features)), ", ")+`) AND `+waitlistLead+
+			` AND NOT (feature = 'plan_pro' AND EXISTS (SELECT 1 FROM free_pro f WHERE f.open_email = w.email)) ORDER BY id LIMIT ?`,
 		append(args, limit)...)
 }
 

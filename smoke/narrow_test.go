@@ -190,3 +190,34 @@ func nameColumns(t *testing.T, p *tab, data string, widths []int64) {
 		}
 	}
 }
+
+// TestNarrowOperations: on a phone the labels under "In use" stand clear of the
+// line below them, and a long function name under "Busy times" breaks, so that
+// its share stays in view. The second is put on the page: a server is that busy
+// only now and then.
+func TestNarrowOperations(t *testing.T) {
+	p := open(t)
+	p.signIn(adminEmail)
+
+	for _, width := range []int64{320, 390} {
+		where := fmt.Sprintf("/admin at %dpx", width)
+
+		resize(p, width)
+		p.goTo("/admin")
+
+		if tight := p.str(`[...document.querySelectorAll("#use dt")].filter(e => { const r = document.createRange(); r.selectNodeContents(e);
+			return e.getBoundingClientRect().bottom - r.getBoundingClientRect().bottom < 8; }).map(e => e.textContent).join(", ")`); tight != "" {
+			failf(t, "%s: labels that touch the next line: %s", where, tight)
+		}
+
+		p.str(`(document.querySelector("#busy")?.remove(), document.querySelector("#inside").insertAdjacentHTML("afterend",
+			'<section class="pane" id="busy"><div class="tw"><table class="t"><thead><tr><th>Where the time went</th><th class="n">Share</th></tr></thead>' +
+			'<tbody><tr><td class="mono">engine.(*Engine).forgiveFailuresOfTheWholeLastDay</td><td class="n">61%</td></tr></tbody></table></div></section>'), "")`)
+
+		if over := p.num(`(b => b.scrollWidth - b.clientWidth)(document.querySelector("#busy .tw"))`); over > 0 {
+			failf(t, "%s: the Busy times table is cut by %.0fpx", where, over)
+		}
+
+		p.shot(where)
+	}
+}

@@ -40,13 +40,16 @@ type Capabilities struct {
 	Dev         bool // MODE=dev
 	Mail        bool // a transport is configured, or Dev
 	Google      bool // Google sign-in is configured
-	SignIn      bool // a sign-in can complete: Mail or Google
+	GitHub      bool // GitHub sign-in is configured
+	SignIn      bool // a sign-in can complete: Mail, Google or GitHub
 	Payments    bool // some provider can take a payment
 	Unsubscribe bool // an unsubscribe link can be built (SESSION_SECRET)
 	Vault       bool // credentials can be stored (ENCRYPTION_KEY)
 	Rupees      bool // a provider charges the plans' rupee prices (Razorpay)
 	DodoTest    bool // Dodo is in test mode: checkout is open to admins only
 	Services    bool // a team can add websites and endpoints of its own (SITES_PRIVATE)
+	Slack       bool // our Slack app is set: a channel is picked on Slack's own page
+	Discord     bool // the same for Discord
 
 	buy map[Plan]bool
 }
@@ -80,12 +83,15 @@ func (d Deps) Capabilities() Capabilities {
 		Dev:         d.Dev,
 		Mail:        d.transport() != nil || d.Dev,
 		Google:      d.GoogleClientID != "" && d.GoogleClientSecret != "",
+		GitHub:      d.GitHubClientID != "" && d.GitHubClientSecret != "",
 		Unsubscribe: d.SessionSecret != "",
 		Vault:       d.Cipher.Enabled(),
 		Services:    d.My != nil,
+		Slack:       d.Approvals[ChannelSlack] != nil,
+		Discord:     d.Approvals[ChannelDiscord] != nil,
 		buy:         map[Plan]bool{},
 	}
-	c.SignIn = c.Mail || c.Google
+	c.SignIn = c.Mail || c.Google || c.GitHub
 
 	b := NewBilling(nil, d.Billing, "", time.Now, nil)
 	c.Payments = b.Configured()
@@ -174,6 +180,14 @@ func (c Capabilities) Open(feature string) bool {
 	return live
 }
 
+// Given is the set for somebody who has Pro without having bought it: what
+// Pro includes works for them whether or not it can be bought here.
+func (c Capabilities) Given() Capabilities {
+	c.buy = map[Plan]bool{Pro: true}
+
+	return c
+}
+
 // WeeklyPromise is the one sentence the site says about the weekly email.
 // KeepsKeys reports whether a customer can have us run a check with their
 // own key: checks of their own calls are live and the key can be stored.
@@ -195,10 +209,10 @@ func (c Capabilities) WeeklyPromise() string {
 // shows. Names and on/off only; no value of any setting.
 func (c Capabilities) States() []CapabilityState {
 	return []CapabilityState{
-		{"mail", c.Mail}, {"sign-in", c.SignIn}, {"Google sign-in", c.Google}, {"payments", c.Payments},
+		{"mail", c.Mail}, {"sign-in", c.SignIn}, {"Google sign-in", c.Google}, {"GitHub sign-in", c.GitHub}, {"payments", c.Payments},
 		{"buy Pro", c.buy[Pro]}, {"buy Team", c.buy[Team]}, {"unsubscribe links", c.Unsubscribe},
 		{"stored credentials", c.Vault}, {"dev mode", c.Dev}, {"Dodo test mode (admins only)", c.DodoTest},
-		{"private services", c.Services},
+		{"private services", c.Services}, {"Slack in one press", c.Slack}, {"Discord in one press", c.Discord},
 	}
 }
 

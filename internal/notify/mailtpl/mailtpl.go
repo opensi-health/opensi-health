@@ -75,6 +75,8 @@ type Email struct {
 	// Button is the one action. Its URL is also written out below it, small,
 	// for a client that does not show the button.
 	Button Link
+	// Code is a code to type, large, under the button, with what it is for.
+	Code Fact
 	// Secondary is a quieter link under the button, such as the provider's page.
 	Secondary Link
 	// Note is the one line on expiry, or what to do if it was not asked for.

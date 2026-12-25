@@ -629,7 +629,7 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 		"/about":                  `header a[data-alerts][href="/alerts"]`,
 		"/weekly":                 `main form[action="/newsletter"]`,
 		"/docs/api":               `main a[href="/app/keys"]`,
-		"/signin":                 `main form[action="/signin"]`,
+		"/signin":                 `main form[action="/signin/password"]`,
 	} {
 		p.see(path, p.goTo(path), 200, "")
 

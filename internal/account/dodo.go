@@ -1,7 +1,6 @@
 package account
 
 import (
-	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -78,7 +77,7 @@ func (b *Billing) TestOffers(plan Plan) (monthly, yearly bool) {
 	return b.prices[Dodo][plan] != "", b.prices[Dodo][plan] != "" && b.yearly[Dodo][plan] != ""
 }
 
-func (b *Billing) dodoCheckout(ctx context.Context, s *Session, plan Plan, yearly bool) (string, error) {
+func (b *Billing) dodoCheckout(ctx context.Context, s *Session, plan Plan, yearly bool, sale sale) (string, error) {
 	product := b.prices[Dodo][plan]
 	if yearly {
 		product = b.yearly[Dodo][plan]
@@ -86,32 +85,35 @@ func (b *Billing) dodoCheckout(ctx context.Context, s *Session, plan Plan, yearl
 
 	team := strconv.FormatUint(s.TeamID, 10)
 
-	body, err := json.Marshal(map[string]any{
+	// The price goes along and comes back with every event of the
+	// subscription, so that Billing can say what this team pays.
+	meta := map[string]string{"team_id": team, "plan": string(plan)}
+	sale.note(meta, yearly, b.cfg.DodoWebhookSecret)
+
+	order := map[string]any{
 		"product_cart": []map[string]any{{"product_id": product, "quantity": 1}},
 		"customer":     map[string]string{"email": s.Email},
-		"metadata":     map[string]string{"team_id": team, "plan": string(plan)},
+		"metadata":     meta,
+		// No box for a code: what the page said is what is asked, and nothing
+		// can be added to an offer.
+		"feature_flags": map[string]bool{"allow_discount_code": false},
 		// The free trial the card states is set on the Dodo product itself,
 		// so the checkout does not add one: two would add up.
 		"return_url": b.baseURL + "/app/billing?msg=billing_ok",
 		"cancel_url": b.baseURL + "/app/billing?msg=billing_cancel",
-	})
-	if err != nil {
-		return "", err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.dodoAPI+"/checkouts", bytes.NewReader(body))
-	if err != nil {
-		return "", err
+	if sale.code != "" {
+		order["discount_codes"] = []string{sale.code}
+		// An offer ends: its checkout is not kept open for a day.
+		order["session_expires_in_minutes"] = 60
 	}
-
-	req.Header.Set("Authorization", "Bearer "+b.cfg.DodoAPIKey)
-	req.Header.Set("Content-Type", "application/json")
 
 	var out struct {
 		CheckoutURL string `json:"checkout_url"`
 	}
 
-	if err := b.call(req, &out); err != nil {
+	if err := b.dodo(ctx, http.MethodPost, "/checkouts", order, &out); err != nil {
 		return "", err
 	}
 
@@ -450,6 +452,26 @@ func (b *Billing) dodoChange(ctx context.Context, payload []byte) (change, bool,
 		return c, false, notApplied("subscription names no known team")
 	}
 
+	// A subscription that is not known yet reaches a team that pays through
+	// another one only with the mark of our checkout: a payment link takes
+	// its metadata, the team included, from its address.
+	// An event that could not take that team's row anyway, such as the late
+	// end of an older subscription, is left to apply.
+	takes := paying(status) && status != "past_due"
+
+	if takes && sub.ExternalID != d.SubscriptionID && !marked(d.Metadata, b.cfg.DodoWebhookSecret) {
+		cur, has, err := b.repo.SubscriptionByTeam(ctx, teamID)
+		if err != nil {
+			return c, false, err
+		}
+
+		if has && paying(cur.Status) {
+			b.unmatched(ctx, Dodo, d.SubscriptionID, teamID)
+
+			return c, false, notApplied("subscription could not be matched to a team")
+		}
+	}
+
 	c.teamID, c.externalID, c.customerID, c.status = teamID, d.SubscriptionID, d.Customer.CustomerID, status
 	c.plan = ParsePlan(sub.Plan)
 
@@ -465,6 +487,9 @@ func (b *Billing) dodoChange(ctx context.Context, payload []byte) (change, bool,
 	// Cancelled at the end of the period it is still active, and every event
 	// says so until the buyer takes it back. Over, it is not about to end.
 	c.cancelAtEnd = d.CancelAtNext && paying(status)
+
+	c.yearly, c.periodKnown = d.ProductID != "" && d.ProductID == b.yearly[Dodo][c.plan], d.ProductID != ""
+	c.sold = soldFrom(d.Metadata, c.yearly, c.periodKnown, b.cfg.DodoWebhookSecret)
 
 	c.periodEnd = sub.CurrentPeriodEnd
 	// While past_due the next billing date ends a period that is not paid, so

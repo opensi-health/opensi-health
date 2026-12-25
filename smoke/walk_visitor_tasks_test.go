@@ -297,7 +297,7 @@ func walkVTasks() []walkVTask {
 		}},
 		{"signin", func(t *testing.T, p *tab, v walkVVariant, n int) {
 			addr := email("walk-signin")
-			p.goTo("/signin")
+			p.goTo("/signin/link")
 			p.fill("sign in", "#signin-email", addr)
 			p.clickThrough("email me a link", `form[action="/signin"] button[type="submit"]`)
 			walkVSee(t, p, v, "task sign-in link requested", `document.body.innerText.includes("Check your inbox")`)

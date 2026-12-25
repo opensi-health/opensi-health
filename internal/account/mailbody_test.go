@@ -163,3 +163,12 @@ func TestWritePreviews(t *testing.T) {
 		}
 	}
 }
+
+// The code is a line of its own, so that it can be read off a phone.
+func TestTheSignInEmailShowsItsCodeLarge(t *testing.T) {
+	m := signInMail("ada@example.com", "https://health.example/auth/magic?token=abc", "ABC-234")
+
+	if !strings.Contains(m.HTML, "letter-spacing:5px;\">ABC-234</td>") || !strings.Contains(m.Text, "ABC-234") {
+		t.Errorf("the code is not on a line of its own:\n%s", m.HTML)
+	}
+}

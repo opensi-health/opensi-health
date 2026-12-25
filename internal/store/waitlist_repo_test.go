@@ -111,7 +111,8 @@ func TestWaitlistPendingSkipsNotifiedAndClaimed(t *testing.T) {
 	s, m := mock(t)
 
 	m.ExpectQuery(exact(waitlistSelect+` w WHERE id > ? AND notified_at IS NULL AND claimed_at IS NULL AND feature IN (?, ?) `+
-		`AND NOT EXISTS (SELECT 1 FROM waitlist o WHERE o.email = w.email AND o.feature = w.feature AND o.id < w.id) ORDER BY id LIMIT ?`)).
+		`AND NOT EXISTS (SELECT 1 FROM waitlist o WHERE o.email = w.email AND o.feature = w.feature AND o.id < w.id) `+
+		`AND NOT (feature = 'plan_pro' AND EXISTS (SELECT 1 FROM free_pro f WHERE f.open_email = w.email)) ORDER BY id LIMIT ?`)).
 		WithArgs(uint64(3), "signin", "alerts", 20).
 		WillReturnRows(sqlmock.NewRows(waitlistRowCols).AddRow(4, "a@example.com", "alerts", "/status/{id}", "openai", 3, []byte(atSQL), nil, nil))
 

@@ -30,13 +30,18 @@ import (
 // issuePath is the form's address.
 const issuePath = "/report-an-issue"
 
+// talkPath is "Talk to us": the same form, with a choice of what it is about.
+// A person answers what is sent there by email.
+const talkPath = "/contact"
+
 // IssueRepo stores the reports. *store.Store implements it.
 type IssueRepo interface {
 	SaveIssue(ctx context.Context, i store.Issue) error
 	Issues(ctx context.Context, f store.IssueFilter, limit, offset int) ([]store.Issue, store.IssueCount, error)
-	OpenIssues(ctx context.Context, about ...string) (open, named int, err error)
+	OpenIssues(ctx context.Context) (store.IssuesOpen, error)
 	SwitchIssues(ctx context.Context, ids []uint64, closed bool, now time.Time) (int, error)
 	SwitchMatching(ctx context.Context, f store.IssueFilter, closed bool, now time.Time) (int, error)
+	AnswerIssues(ctx context.Context, f store.IssueFilter, now time.Time) (int, error)
 	RemoveIssues(ctx context.Context, ids []uint64) (int, error)
 }
 
@@ -51,7 +56,24 @@ const (
 	aboutBilling  = "billing"
 	aboutSecurity = "security"
 	aboutOther    = "other"
+	aboutQuestion = "question"
+	aboutCustom   = "custom"
+	aboutPartner  = "partner"
 )
+
+// talkWrong is the choice "Something is wrong". What it is about follows from
+// the page, as in the other form.
+const talkWrong = "wrong"
+
+// talkTopic is one choice of "Talk to us". Hint says what helps us answer.
+type talkTopic struct{ Key, Label, Hint string }
+
+var talkTopics = []talkTopic{
+	{aboutQuestion, "A question", ""},
+	{talkWrong, "Something is wrong", "Say what you did, and what happened."},
+	{aboutCustom, "A custom setup", "For example your own services, many people, your own alerts or an invoice. Say what you need, in your own words."},
+	{aboutPartner, "A partnership", "Say who you are, and what you have in mind."},
+}
 
 // issueKind is one subject: what the operators' list calls it, and the words
 // of its form.
@@ -62,6 +84,33 @@ type issueKind struct {
 	Title, Lead, Ask, Help string
 	// Private marks a report that is not to be copied to a public issue.
 	Private bool
+}
+
+// IssueKind is what the operators' list calls a subject.
+func IssueKind(about string) string {
+	if k, ok := issueKindOf(about); ok {
+		return k.Name
+	}
+
+	return about
+}
+
+// talk is the subject of a message sent through "Talk to us", in the words of
+// that page. A choice it does not know is a question.
+func talk(topic, page string) (string, issueKind) {
+	k, ok := issueKindOf(topic)
+
+	switch {
+	case topic == talkWrong:
+		k = issueSubject("", page)
+	case !ok || !slices.ContainsFunc(talkTopics, func(t talkTopic) bool { return t.Key == topic }):
+		topic = aboutQuestion
+		k, _ = issueKindOf(topic)
+	}
+
+	k.Title, k.Lead, k.Ask, k.Help = "Talk to us", "A person reads every message and answers by email.", "Your message", ""
+
+	return topic, k
 }
 
 // Website reports whether the box takes a website and nothing else.
@@ -85,6 +134,9 @@ var issueKinds = []issueKind{
 		Ask: "What did you find?", Help: "Say how to see it, and what someone could do with it. Leave out other people’s data.", Private: true,
 	},
 	{Key: aboutOther, Name: "Anything else", Title: issueTitle, Lead: issueLead, Ask: issueAsk},
+	{Key: aboutQuestion, Name: "Question"},
+	{Key: aboutCustom, Name: "Custom setup", Private: true},
+	{Key: aboutPartner, Name: "Partnership", Private: true},
 }
 
 func issueKindOf(key string) (issueKind, bool) {
@@ -119,19 +171,6 @@ func issueSubject(named, page string) issueKind {
 // downPath is the page that answers "Is X down?".
 var downPath = regexp.MustCompile(`^/is-([a-z0-9-]+)-down$`)
 
-// privateIssues is the subjects whose reports are marked private.
-func privateIssues() []string {
-	var out []string
-
-	for _, k := range issueKinds {
-		if k.Private {
-			out = append(out, k.Key)
-		}
-	}
-
-	return out
-}
-
 // Lengths, in characters. The columns are as wide or wider.
 const (
 	issueNameMax = 120
@@ -146,14 +185,34 @@ const issueTrap = "leave_empty"
 // issueForm is what a visitor typed, given back to them when it is refused.
 type issueForm struct {
 	Name, Link, Page, Text, Email string
+	// Topic is the choice made on "Talk to us", and empty in the other form.
+	Topic string
+}
+
+// path is the address of the form that f belongs to.
+func (f issueForm) path() string {
+	if f.Topic != "" {
+		return talkPath
+	}
+
+	return issuePath
 }
 
 // issuePage renders the form, with why it was not sent if it was refused.
 func (w *Web) issuePage(ctx *gofr.Context, kind issueKind, f issueForm, problem string) *Page {
 	httpx.From(ctx).SetHeader("Referrer-Policy", "strict-origin")
 
-	p := w.page(titled(kind.Title), "Tell OpenSI Health that something is wrong, missing or unclear. No account needed.", issuePath)
+	desc := "Tell OpenSI Health that something is wrong, missing or unclear. No account needed."
+	if f.Topic != "" {
+		desc = "Ask a question, tell us that something is wrong, or ask for a setup of your own. A person at OpenSI Health answers by email."
+	}
+
+	p := w.page(titled(kind.Title), desc, f.path())
 	noStats(p)
+
+	if f.Topic != "" {
+		p.Nav = "contact"
+	}
 
 	if w.Viewer != nil {
 		p.Viewer = w.Viewer(ctx)
@@ -164,7 +223,7 @@ func (w *Web) issuePage(ctx *gofr.Context, kind issueKind, f issueForm, problem 
 		service, about, f.Page = "", "", ""
 	}
 
-	d := map[string]any{"Kind": kind, "F": f, "Problem": problem, "Trap": issueTrap, "About": about}
+	d := map[string]any{"Kind": kind, "F": f, "Problem": problem, "Trap": issueTrap, "About": about, "Topics": talkTopics, "Path": f.path()}
 
 	// One click on the service's own count is quicker than a letter.
 	if service != "" && w.Config.Get().Cost.Flags.Crowd {
@@ -172,7 +231,8 @@ func (w *Web) issuePage(ctx *gofr.Context, kind issueKind, f issueForm, problem 
 	}
 
 	// Signed in, the address to answer at is a tick, not a field.
-	if p.Viewer.SignedIn {
+	// One they typed themselves stays theirs.
+	if p.Viewer.SignedIn && (f.Email == "" || strings.EqualFold(f.Email, p.Viewer.Email)) {
 		d["Account"] = p.Viewer.Email
 	}
 
@@ -185,7 +245,7 @@ func (w *Web) issuePage(ctx *gofr.Context, kind issueKind, f issueForm, problem 
 var issuePages = map[string]string{
 	"/": "Home page", "/tools": "Services", "/incidents": "Incidents", "/map": "Map", "/drift": "Drift", "/pricing": "Pricing", "/docs/api": "API",
 	"/fastest-llm-api": "Fastest API", "/problem-days": "Problem days", "/down-or-me": "Is it down, a limit, or you?", "/use-cases": "Use cases", "/guides": "Guides", "/about": "About", "/methodology": "Methodology",
-	"/contribute": "Contribute", "/privacy": "Privacy", "/terms": "Terms", "/report": "Report a problem", "/signin": "Sign in",
+	"/contribute": "Contribute", "/privacy": "Privacy", "/terms": "Terms", "/report": "Report a problem", "/signin": "Sign in", talkPath: "Talk to us",
 	"/add": "Add your app", "/bot": "Our website checker", "/ai": "Connect your AI", "/watch": "Watch your website or API", "/app/services": "My services",
 	"/app": "Overview", "/app/alerts": "Alerts", "/app/channels": "Channels", "/app/history": "Sent alerts", "/app/checks": "Your own calls", "/app/keys": "API keys",
 	"/app/billing": "Billing", "/app/settings": "Settings",
@@ -248,16 +308,44 @@ func (w *Web) issue(ctx *gofr.Context) (any, error) {
 	return w.private(ctx, "report_issue", p)
 }
 
+// talk is GET /contact. A link to it can name the choice: "signin" is somebody
+// who can't get in, which is something wrong with the sign-in page.
+func (w *Web) talk(ctx *gofr.Context) (any, error) {
+	if w.Issues == nil {
+		return w.notFound(ctx)
+	}
+
+	f := issueForm{Page: w.cameFrom(ctx)}
+
+	about := httpx.From(ctx).Query.Get("about")
+	if about == "signin" {
+		about, f.Page = talkWrong, "/signin"
+	}
+
+	var k issueKind
+
+	f.Topic, k = talk(about, f.Page)
+
+	if w.Viewer != nil {
+		if v := w.Viewer(ctx); v.SignedIn {
+			f.Email = v.Email
+		}
+	}
+
+	return w.private(ctx, "report_issue", w.issuePage(ctx, k, f, ""))
+}
+
 // pagePath is a path of this site that is safe to show and to link.
 var pagePath = regexp.MustCompile(`^/([A-Za-z0-9._~-][A-Za-z0-9._~/-]*)?$`)
 
 // cameFrom is the page the visitor was on, as their browser says, when it is
 // one of ours. Only its path is kept: a query can hold a secret, such as a
-// sign-in link's.
+// sign-in link's. A bare "/" names no page: a browser sends it for any page that
+// hides its name (Referrer-Policy "origin"), so it can't be told from the home page.
 func (w *Web) cameFrom(ctx *gofr.Context) string {
 	ex := httpx.From(ctx)
 	u, err := url.Parse(ex.Header.Get("Referer"))
-	if err != nil || u.Host == "" || len(u.Path) > issuePageMax || !pagePath.MatchString(u.Path) || u.Path == issuePath {
+	if err != nil || u.Host == "" || len(u.Path) > issuePageMax || !pagePath.MatchString(u.Path) || u.Path == issuePath || u.Path == talkPath || u.Path == "/" && u.RawQuery == "" {
 		return ""
 	}
 
@@ -269,8 +357,12 @@ func (w *Web) cameFrom(ctx *gofr.Context) string {
 	return u.Path
 }
 
-// issueSend is POST /report-an-issue.
-func (w *Web) issueSend(ctx *gofr.Context) (any, error) {
+// issueSend is POST /report-an-issue, and talkSend POST /contact.
+func (w *Web) issueSend(ctx *gofr.Context) (any, error) { return w.takeIssue(ctx, false) }
+
+func (w *Web) talkSend(ctx *gofr.Context) (any, error) { return w.takeIssue(ctx, true) }
+
+func (w *Web) takeIssue(ctx *gofr.Context, talking bool) (any, error) {
 	if w.Issues == nil {
 		return w.fail(ctx, httpx.NotFound("There is no page at this address."))
 	}
@@ -292,6 +384,9 @@ func (w *Web) issueSend(ctx *gofr.Context) (any, error) {
 	}
 
 	k := issueSubject(ex.Form.Get("about"), f.Page)
+	if talking {
+		f.Topic, k = talk(ex.Form.Get("about"), f.Page)
+	}
 
 	// Only what the subject's form asks for is read.
 	switch {
@@ -322,6 +417,8 @@ func (w *Web) issueSend(ctx *gofr.Context) (any, error) {
 
 	row := store.Issue{
 		At: w.Now().UTC(), About: k.Key, Name: f.Name, Page: f.Page, Text: f.Text, Email: f.Email,
+		// For a person to answer, or to know of soon.
+		Direct: talking || k.Private,
 	}
 
 	// One box takes a name or an address.
@@ -334,7 +431,12 @@ func (w *Web) issueSend(ctx *gofr.Context) (any, error) {
 		row.Known = v.SignedIn && strings.EqualFold(v.Email, f.Email)
 	}
 
-	if err := w.saveIssue(ctx, row, "issue_reported"); err != nil {
+	event := "issue_reported"
+	if talking {
+		event = eventTalk
+	}
+
+	if err := w.saveIssue(ctx, row, event); err != nil {
 		if he, ok := err.(httpx.Error); ok { //nolint:errorlint // httpx.Error is returned unwrapped
 			return w.refuse(ctx, k, f, he)
 		}
@@ -351,7 +453,7 @@ func (w *Web) issueSend(ctx *gofr.Context) (any, error) {
 // has no address of its own, so nobody is thanked for what was not sent.
 // Loading it again sends the same report, which is stored once.
 func (w *Web) issueThanks(ctx *gofr.Context, k issueKind, f issueForm) (any, error) {
-	p := noIndex(w.issuePage(ctx, k, issueForm{}, ""))
+	p := noIndex(w.issuePage(ctx, k, issueForm{Topic: f.Topic}, ""))
 	p.D.(map[string]any)["Sent"], p.D.(map[string]any)["Answer"] = true, f.Email
 
 	if f.Page != "" {
@@ -362,6 +464,9 @@ func (w *Web) issueThanks(ctx *gofr.Context, k issueKind, f issueForm) (any, err
 	return w.private(ctx, "report_issue", p)
 }
 
+// eventTalk is what a message through "Talk to us" is counted as.
+const eventTalk = "message_sent"
+
 // saveIssue stores a report within the limits. The same report sent twice by
 // one visitor, as a second press of the button does, is stored, and counted
 // as an event, once.
@@ -370,10 +475,14 @@ func (w *Web) saveIssue(ctx *gofr.Context, row store.Issue, event string) error 
 	from := limitKey(ex.IP)
 
 	// Reports about an account, a payment or security have a share of the
-	// site's limit that the others cannot use up.
+	// site's limit that the others cannot use up, and "Talk to us" has one.
 	share := "open"
 	if k, ok := issueKindOf(row.About); ok && k.Private {
 		share = "private"
+	}
+
+	if event == eventTalk {
+		share = "talk"
 	}
 
 	return w.sentIssues.once(strings.Join([]string{from, row.About, row.Name, row.Link, row.Page, row.Text, row.Email}, "\x00"), func() error {

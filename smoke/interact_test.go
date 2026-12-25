@@ -63,7 +63,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 	resize(p, 1280)
 
 	if got, want := p.str(`[...document.querySelectorAll('nav[aria-label^="Footer"] a')].map(a => a.textContent.trim()).join("|")`),
-		"Services|Incidents|Map|Fastest API|Reports|RSS|Weekly email|Use cases|Guides|API|Contribute|Source on GitHub|Built with GoFr|Pricing|Methodology|About|Report an issue|Privacy|Terms|"+
+		"Services|Incidents|Map|Fastest API|Reports|RSS|Weekly email|Use cases|Guides|API|Contribute|Source on GitHub|Built with GoFr|Pricing|Methodology|About|Talk to us|Report an issue|Privacy|Terms|"+
 			"Is ChatGPT down?|Is Claude down?|Is Gemini down?|Is GitHub Copilot down?|Is Cursor down?"; got != want {
 		failf(t, "footer: the menu is %q, want %q", got, want)
 	}
@@ -105,6 +105,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 		{"Use cases", "/use-cases", "Use cases"},
 		{"About", "/about", ""},
 		{"Contribute", "/contribute", "Help us measure more"},
+		{"Talk to us", "/contact", "Talk to us"},
 		{"Report an issue", "/report-an-issue", "Report an issue"},
 		{"Privacy", "/privacy", ""},
 		{"Terms", "/terms", ""},

@@ -293,7 +293,7 @@ func startJourney(t *testing.T) *journey {
 		Engine: j.eng, Config: holder, Sched: scheduler, Store: st, Writer: writer, Files: opensi.WebFS,
 		BaseURL: s.baseURL, Region: s.region, Now: now, Plans: j.acct.plans(caps),
 		Viewer: j.acct.viewer, Admin: j.acct.admin(st), CauseHidden: j.acct.causeHidden, SessionCookie: account.SessionCookie,
-		MailVia: mailVia(caps), Reports: reports, Interest: interest, Visitor: visitorFacts(s.retention, caps.Google, false),
+		MailVia: mailVia(caps), Reports: reports, Interest: interest, Visitor: visitorFacts(s.retention, caps.Google, caps.GitHub, false),
 		Caps: caps, Launch: j.acct.launch, CompareMinDays: web.RankMinDays,
 	})
 	if err != nil {
@@ -520,7 +520,7 @@ func (j *journey) signInLink(b *browser, email string) string {
 func (j *journey) signUp(email string) *browser {
 	j.t.Helper()
 
-	b := j.browser().open("/signin")
+	b := j.browser().open("/signin/link")
 	b.open(j.signInLink(b, email)).at("/auth/magic/confirm")
 
 	return b.form("/auth/magic/confirm").press("Sign in").at("/app").answered(http.StatusOK)
@@ -684,6 +684,10 @@ func newOutside(t *testing.T) *outside {
 	o.host("live.dodopayments.com").answers(func(g got) (int, string) {
 		if strings.HasSuffix(g.Path, "/customer-portal/session") {
 			return http.StatusOK, `{"link":"https://customer.dodopayments.com/session/journey"}`
+		}
+
+		if g.Path == "/checkouts/preview" {
+			return http.StatusOK, `{"currency":"USD","recurring_breakup":{"subtotal":900,"discount":0}}`
 		}
 
 		return http.StatusOK, `{"session_id":"cks_journey","checkout_url":"https://checkout.dodopayments.com/session/cks_journey"}`
