@@ -572,6 +572,12 @@ func (h *Handlers) Register(app *gofr.App) {
 		}
 	}
 
+	// The switch of the weekly email, on each page that shows it. Before
+	// "/app/alerts/{id}", which would otherwise take "weekly" for an alert.
+	for _, page := range []string{"/app", "/app/alerts", "/app/settings"} {
+		app.POST(page+"/weekly", h.WeeklySet)
+	}
+
 	app.POST("/app/alerts", h.tracked("alert_rule_created", h.AlertAdd))
 	app.POST("/app/alerts/bulk", h.AlertBulk)
 	app.POST("/app/alerts/undo", h.UndoRemoval)
@@ -589,11 +595,6 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.POST("/app/probes/{id}/delete", h.asks(h.askProbe(), h.ProbeDelete))
 	app.POST("/app/checks", h.tracked("reported_check_added", h.CheckAdd))
 	app.POST(ReportPath, h.CheckReport)
-	// The switch of the weekly email, on each page that shows it.
-	for _, page := range []string{"/app", "/app/alerts", "/app/settings"} {
-		app.POST(page+"/weekly", h.WeeklySet)
-	}
-
 	app.POST("/app/team/invite", h.tracked("team_member_invited", h.TeamInvite))
 	app.POST("/app/team/switch", h.TeamSwitch)
 	app.POST("/app/team/remove", h.asks(h.askMember(), h.TeamRemove))
