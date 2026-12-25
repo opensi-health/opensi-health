@@ -462,6 +462,8 @@ running instance, then press **Reload config** on `/admin` or send `SIGHUP`):
 
 `called: [Name, ...]` lists the names a status page may use for the service
 when it blames an incident on it; without it, the service's `name`.
+`spoken: [Name, ...]` lists other names the service's own page gives the whole
+of it ("Hub down"). They only read a feed's titles; no cause is found by them.
 
 `official.format` is the kind of status page: `statuspage` (Atlassian),
 `incidentio`, `instatus`, `betterstack` (its `/index.json`), `rss` (RSS or

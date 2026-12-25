@@ -345,6 +345,34 @@ func TestI122ARecordsTimesGoToNoneOfTwoIncidentsWithItsID(t *testing.T) {
 	}
 }
 
+// I122 in docs/INVARIANTS.md: an incident stored with no id is counted as
+// named by the record it fits.
+func TestI122AnIncidentWithNoIDCountsAsNamedByItsRecord(t *testing.T) {
+	f := sharedFixture(t)
+	at := f.now.Add(-time.Hour)
+
+	one := incident.Incident{ID: 1, ServiceID: f.b.Catalog.Resolve("maker").ID, StartedAt: at, ResolvedAt: at.Add(10 * time.Minute),
+		Detail: incident.Detail{Source: incident.SourceOfficial, VendorID: "x1", OfficialTitle: "Elevated errors"}}
+	two := one
+	two.ID, two.StartedAt, two.ResolvedAt, two.Detail.VendorID = 2, at.Add(20*time.Minute), at.Add(30*time.Minute), ""
+
+	book := &vendor.Book{}
+	book.Put([]vendor.Incident{{
+		Page: "status.maker.example", VendorID: "x1", URL: "https://status.maker.example/incidents/x1", Title: "Elevated errors",
+		PostedAt: at, ResolvedAt: at.Add(30 * time.Minute), ImpactStart: at.Add(-time.Minute), ImpactEnd: at.Add(9 * time.Minute),
+		ImpactFrom: vendor.FromPage, FirstReadAt: f.now, ReadAt: f.now,
+	}})
+
+	f.eng.incidents = []*incident.Incident{&one, &two}
+	f.eng.ApplyVendor(book, f.now, nil)
+
+	for _, i := range f.eng.incidents {
+		if v := i.Detail.Vendor; v != nil && !v.ImpactStart.IsZero() {
+			t.Errorf("incident %d took times of a record two incidents fit: %+v", i.ID, v)
+		}
+	}
+}
+
 // I122 in docs/INVARIANTS.md: a stored window is what the record held for the
 // incident gives today, and none where no record is held.
 func TestI122AStoredWindowIsReadAgainOnLoading(t *testing.T) {

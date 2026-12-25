@@ -96,7 +96,7 @@ func TestI122ALaterUpdateCanTakeAWindowAway(t *testing.T) {
 			up("18:00", "postmortem", "A full queue caused this."),
 		}, false},
 		"words that may stand beside it": {[]Update{
-			up("15:20", "investigating", "We are investigating errors."),
+			up("15:05", "investigating", "We are investigating errors."),
 			up("17:00", "resolved", "Requests failed between 15:00 and 15:10 UTC. We apologize for the inconvenience."),
 		}, true},
 	} {
@@ -165,6 +165,34 @@ func TestI121WorkRunOnAScheduleIsNoMaintenance(t *testing.T) {
 			"<description>We are looking.</description><pubDate>Tue, 15 Dec 2026 17:00:00 +0000</pubDate></item></channel></rss>"), "s.example", "https://s.example", readAt)
 		if err != nil || len(list) != 1 || list[0].Maintenance != want {
 			t.Errorf("%q: %v, %+v; want maintenance %v", title, err, list, want)
+		}
+	}
+}
+
+// A window is not read from a record its vendor opened again, nor beside a
+// vendor still investigating after the window ended.
+func TestI122NoWindowWhereTheEndIsInDoubt(t *testing.T) {
+	up := func(at, state, text string) Update {
+		return Update{At: ts(t, "2026-12-16 "+at), State: state, Text: text}
+	}
+
+	const told = "Requests failed between 15:00 and 15:10 UTC."
+
+	for name, c := range map[string]struct {
+		updates []Update
+		window  bool
+	}{
+		"investigating before the end": {[]Update{up("15:05", "investigating", "We are investigating errors."), up("17:00", "resolved", told)}, true},
+		"investigating after the end":  {[]Update{up("15:20", "investigating", "We are investigating errors."), up("17:00", "resolved", told)}, false},
+		"opened again":                 {[]Update{up("15:12", "resolved", "Resolved."), up("16:00", "monitoring", "Monitoring."), up("17:00", "resolved", told)}, false},
+		"a window in brackets agrees":  {[]Update{up("17:00", "resolved", "Requests failed from 07:00 to 07:10 PT (15:00 to 15:10 UTC).")}, true},
+		"a window in brackets differs": {[]Update{up("17:00", "resolved", "Requests failed from 07:00 to 07:10 PT (15:00 to 15:40 UTC).")}, false},
+		"a window in brackets unread":  {[]Update{up("17:00", "resolved", "Requests failed from 15:00 to 15:10 UTC (16:00 to 16:10 XYZ).")}, false},
+		"a window in brackets unended": {[]Update{up("17:00", "resolved", "Requests failed from 15:00 to 15:10 UTC (16:00 to later).")}, false},
+	} {
+		_, _, ok := ImpactOf(c.updates, ts(t, "2026-12-16 15:02"), ts(t, "2026-12-16 17:00"))
+		if ok != c.window {
+			t.Errorf("%s: window %v, want %v", name, ok, c.window)
 		}
 	}
 }

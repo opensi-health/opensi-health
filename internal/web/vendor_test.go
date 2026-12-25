@@ -83,14 +83,6 @@ func vendorSite(t *testing.T) *Web {
 		t.Fatal(err)
 	}
 
-	// The real one states its times. Without that sentence it is one of the
-	// many that do not.
-	for n := range list {
-		if list[n].VendorID == "ny2cxjf1b0hr" {
-			list[n].ImpactStart, list[n].ImpactEnd, list[n].ImpactFrom, list[n].ImpactText = time.Time{}, time.Time{}, "", ""
-		}
-	}
-
 	w.Vendor = &vendor.Book{}
 	w.Vendor.Put(list)
 

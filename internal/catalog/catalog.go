@@ -342,6 +342,9 @@ type Service struct {
 	// Called are the names a vendor may use for the service in an incident;
 	// empty means its Name. See Catalog.CalledNames.
 	Called []string `yaml:"called"`
+	// Spoken are other names the service's own page gives the whole of it.
+	// They only read a feed's titles; no cause is found by them.
+	Spoken []string `yaml:"spoken"`
 	// Domains are the websites that are this service: a host and everything
 	// under it. A submitted website found here is already tracked. Empty
 	// means the site its own "status." page belongs to (see addFits).
@@ -864,7 +867,7 @@ func (s *Service) expand(kinds map[string]bool) error {
 		add(&Monitor{Kind: KindOfficial, Mode: ModeOfficial, Target: o.URL, Name: "Official status page",
 			Format: o.Format, Components: o.Components, Excluded: o.ExcludeComponents, PerModel: o.PerModelIncidents, PerRoute: o.PerRouteIncidents,
 			Whole: o.Whole, NoEnds: o.NoEnds, Every: s.Intervals.Official.D(),
-			Calls: append([]string{s.Name, s.ShortName()}, s.Called...),
+			Calls: slices.Concat([]string{s.Name, s.ShortName()}, s.Called, s.Spoken),
 			NoAPI: s.Category != CatLLM && s.Category != CatGateway && s.Category != CatInference})
 	}
 

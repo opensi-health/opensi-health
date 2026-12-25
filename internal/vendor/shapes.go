@@ -59,6 +59,8 @@ const (
 	wFine = `(?:error rates have returned to normal|all (?:services|systems) are (?:operating normally|operational))`
 )
 
+var investigatingRE = regexp.MustCompile(`(?i)\binvestigat`)
+
 var besideRE = regexp.MustCompile(`(?i)^(?:` + strings.Join([]string{
 	`(?:resolved|identified|monitoring|investigating|mitigated)`,
 	`(?:this|the (?:issue|incident)|this (?:issue|incident))(?: affecting ` + wList + `)? (?:is|is now|has been|has now been)(?: fully)? (?:resolved|mitigated|fixed)(?:,? and ` + wFine + `)?`,
@@ -117,7 +119,11 @@ func Impact(text string, posted, resolved time.Time) (Stated, bool) {
 // be true. The update that states the window holds nothing but it and
 // sentences that may stand beside it, and so does every other update.
 func ImpactOf(updates []Update, posted, resolved time.Time) (Stated, Update, bool) {
-	if posted.IsZero() {
+	// An incident its vendor opened again has no window that can be relied on.
+	sorted := slices.Clone(updates)
+	slices.SortStableFunc(sorted, func(a, b Update) int { return a.At.Compare(b.At) })
+
+	if posted.IsZero() || (&Incident{Updates: sorted}).Reopened() {
 		return Stated{}, Update{}, false
 	}
 
@@ -151,6 +157,11 @@ func ImpactOf(updates []Update, posted, resolved time.Time) (Stated, Update, boo
 	for _, u := range updates {
 		list := sentences(u.Text)
 		holds := slices.Contains(list, said)
+
+		// Still looking after the window's end says it may not have ended.
+		if (u.At.IsZero() || u.At.Truncate(time.Minute).After(out.End)) && slices.ContainsFunc(list, investigatingRE.MatchString) {
+			return Stated{}, Update{}, false
+		}
 
 		if slices.ContainsFunc(list, func(s string) bool {
 			return s != said && !besideRE.MatchString(s) && (holds || !since(s, out.Start, out.End, u.At))

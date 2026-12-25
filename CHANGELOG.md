@@ -84,7 +84,11 @@ first. A new section here, merged to `main`, is a release: CI tags it
   whole platform is facing a major outage". "Outage" or "downtime" in a title
   is by itself a partial outage at most, and "some instances are unavailable"
   is too. Another company's outage, or the status page's, is no outage of the
-  service.
+  service. "Down" or "unavailable" in a title is a major outage only where the
+  title is about the whole service: "Dashboard down" is not.
+- **A time people were affected is left out where its end is in doubt:** the
+  provider opened the incident again, wrote that it was still investigating
+  after that time, or gave a second time in brackets that does not agree.
 - **An incident of one route of a gateway is read as that in more titles**,
   such as "Microsoft Azure is down on OpenRouter". A route is named only when
   it is a provider we know: "Login upstream is failing" names none.

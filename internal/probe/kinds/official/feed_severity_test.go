@@ -81,7 +81,8 @@ func TestTheWordsOfAFeedEntrySayHowBad(t *testing.T) {
 		{"API issue", "All services except chat are down.", partial},
 	} {
 		got, err := parseFeed([]byte("<rss><channel><item><title>"+c.title+"</title><description><![CDATA["+c.body+
-			"]]></description><pubDate>Fri, 25 Dec 2026 11:00:00 +0000</pubDate></item></channel></rss>"), "", now)
+			"]]></description><pubDate>Fri, 25 Dec 2026 11:00:00 +0000</pubDate></item></channel></rss>"), "", now,
+			whose{names: []string{"SambaNova"}})
 		if err != nil || got.State != c.want {
 			t.Errorf("%q / %q: %s (%v), want %s", c.title, c.body, got.State, err, c.want)
 		}
@@ -99,5 +100,56 @@ func TestTheWordsOfAFeedEntrySayHowBad(t *testing.T) {
 		"<pubDate>Fri, 25 Dec 2026 11:00:00 +0000</pubDate></item></channel></rss>")
 	if got, _ := parseFeed(body, "", now, whose{names: []string{"Figma"}, noAPI: true}); got.State != partial {
 		t.Errorf("an API of a service that is no API: %s", got.State)
+	}
+}
+
+// "Down" and "unavailable" in a title are the whole service only where the
+// title names nothing less.
+func TestATitleSaysTheWholeServiceIsDownOnlyOfTheWhole(t *testing.T) {
+	anthropic := []string{"Anthropic", "Claude API", "Claude", "claude.ai"}
+	openai := []string{"OpenAI", "OpenAI API", "ChatGPT", "chatgpt.com"}
+	hub := []string{"Hugging Face", "Hugging Face", "Hub", "Hugging Face Hub"}
+
+	for _, c := range []struct {
+		title string
+		names []string
+		noAPI bool
+		want  bool
+	}{
+		{title: "API down", want: true},
+		{title: "Everything is down", want: true},
+		{title: "Claude.ai down", names: anthropic, want: true},
+		{title: "Service disruption on Claude services", names: anthropic, want: true},
+		{title: "ChatGPT is unavailable", names: openai, want: true},
+		{title: "Hub unavailable", names: hub, want: true},
+		{title: "The Hugging Face Hub is down", names: hub, want: true},
+
+		{title: "Dashboard down"},
+		{title: "Docs site down"},
+		{title: "Webhooks unavailable"},
+		{title: "Some models unavailable"},
+		{title: "Login is down for some users"},
+		{title: "Partial service disruption"},
+		{title: "Service disruption in eu-west-1"},
+		{title: "Cloudflare down", names: openai},
+		{title: "Shopping Research Feature Down", names: openai},
+		{title: "Email login down", names: anthropic},
+		{title: "Image generation unavailable in ChatGPT", names: openai},
+		{title: "MCP apps unavailable on Claude.ai", names: anthropic},
+		{title: "OpenAI website and Help Center content may be unavailable", names: openai},
+		{title: "Was down yesterday"},
+		{title: "API was down"},
+		{title: "API slowed down"},
+		{title: "Shutting down GPT-4 model", names: openai},
+		{title: "Scaling down"},
+		{title: "Dashboard not down"},
+		{title: "API no longer unavailable"},
+		{title: "GitHub unavailable", names: hub},
+		{title: "API down", noAPI: true},
+	} {
+		got := severe(feedItem{Title: c.title}, whose{names: c.names, noAPI: c.noAPI})
+		if (got == probe.OfficialMajor) != c.want {
+			t.Errorf("%q: %s, major wanted: %v", c.title, got, c.want)
+		}
 	}
 }

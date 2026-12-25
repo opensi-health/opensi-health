@@ -177,7 +177,7 @@ func TestFormats(t *testing.T) {
 		{name: "atom resolved", format: "rss", body: atomResolved,
 			want: probe.OfficialState{State: probe.OfficialOperational, Description: "No open incidents"}},
 		{name: "atom unresolved incident", format: "rss", body: atomIncident,
-			want: probe.OfficialState{State: probe.OfficialMajor, Description: "UPDATE: Vertex AI is unavailable in us-central1",
+			want: probe.OfficialState{State: probe.OfficialPartial, Description: "UPDATE: Vertex AI is unavailable in us-central1",
 				IncidentTitle: "UPDATE: Vertex AI is unavailable in us-central1", IncidentStarted: ts("2026-10-04T09:30:00Z")}},
 	}
 

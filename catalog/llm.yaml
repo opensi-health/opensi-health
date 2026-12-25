@@ -16,6 +16,7 @@
   product: OpenAI API and ChatGPT
   category: llm-api
   aliases: [openai-api, gpt, gpt-api, chat-gpt, chatgpt-app, chat-openai]
+  spoken: [ChatGPT, chatgpt.com]
   also:
     - { slug: chatgpt, name: ChatGPT }
   official: { format: incidentio, url: "https://status.openai.com/api/v2/summary.json", page: "https://status.openai.com" }
@@ -33,6 +34,7 @@
   product: Claude API and claude.ai
   category: llm-api
   aliases: [claude-api, anthropic-api, claude-ai, claude-app, claudeai]
+  spoken: [Claude, claude.ai]
   also:
     - { slug: claude, name: Claude }
   # The page also covers Claude Code, the Microsoft 365 add-in, the apps'

@@ -32,7 +32,8 @@ func TestAWordInTheBodyOfANoticeIsNoMajorOutage(t *testing.T) {
 		"plural error rates": {"Issue with the API", "We see elevated errors; some requests are down.", probe.OfficialPartial},
 	} {
 		got, err := parseFeed([]byte("<rss><channel><item><title>"+c.title+"</title><description><![CDATA["+c.body+
-			"]]></description><pubDate>Tue, 22 Dec 2026 18:43:16 +0000</pubDate></item></channel></rss>"), "", now)
+			"]]></description><pubDate>Tue, 22 Dec 2026 18:43:16 +0000</pubDate></item></channel></rss>"), "", now,
+			whose{names: []string{"Hugging Face", "Hub"}})
 		if err != nil || got.State != c.want {
 			t.Errorf("%s: %s (%v), want %s", name, got.State, err, c.want)
 		}

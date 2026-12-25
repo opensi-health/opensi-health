@@ -237,13 +237,20 @@ func window(s string, lead token, posted time.Time) (start, end time.Time, rest 
 
 		// The same window in another zone, in brackets after it. UTC there
 		// is taken before local time. Two that differ are not plain.
+		// A second window that cannot be read refuses the first.
 		inner := toks[i+1:]
-		if n := len(inner); n > 0 && inner[n-1].kind == tokClose {
-			if a, b, good := span(inner[:n-1], token{}, posted); good {
-				c, d, also := span(toks[:i], lead, posted)
+		n := len(inner)
+		closed := n > 0 && inner[n-1].kind == tokClose
 
-				return a, b, rest, !also || a.Equal(c) && b.Equal(d)
+		if !closed || slices.ContainsFunc(inner, func(t token) bool { return t.kind == tokTime || t.kind == tokDate }) {
+			if !closed {
+				return start, end, rest, false
 			}
+
+			a, b, good := span(inner[:n-1], token{}, posted)
+			c, d, also := span(toks[:i], lead, posted)
+
+			return a, b, rest, good && also && a.Equal(c) && b.Equal(d)
 		}
 
 		toks = toks[:i]

@@ -111,7 +111,7 @@ func TestI122AWindowSaidPlainlyIsStillRead(t *testing.T) {
 func TestI122ATimeWithNoDayIsNotReadAfterDays(t *testing.T) {
 	read := func(text, resolved string) Incident {
 		i := Incident{Updates: []Update{
-			{At: ts(t, "2026-12-16 15:20"), State: "investigating", Text: "We are investigating this issue."},
+			{At: ts(t, "2026-12-16 14:20"), State: "investigating", Text: "We are investigating this issue."},
 			{At: ts(t, resolved), State: "resolved", Text: text},
 		}}
 		i.settle(time.Time{}, time.Time{})

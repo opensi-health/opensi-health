@@ -44,7 +44,7 @@ func (e *Engine) naming(book *vendor.Book, more []incident.Incident, now time.Ti
 	named, seen := map[held]int{}, map[uint64]bool{}
 
 	count := func(inc *incident.Incident) {
-		if inc.Detail.VendorID == "" || seen[inc.ID] {
+		if seen[inc.ID] {
 			return
 		}
 

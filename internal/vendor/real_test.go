@@ -81,7 +81,8 @@ func TestI121RealIncidentsAreReadAsTheVendorTellsThem(t *testing.T) {
 				url:    "https://status.claude.com/incidents/km1ylh66ddcx",
 				posted: "2026-12-19 17:55", resolved: "2026-12-21 16:37",
 				updates: 5, parts: []string{"claude.ai"}},
-			{id: "ny2cxjf1b0hr", posted: "2026-12-11 00:49", resolved: "2026-12-11 01:17", from: "2026-12-11 00:26", to: "2026-12-11 00:48", impact: FromText, updates: 3},
+			// "We are investigating" was posted after the window it states had ended.
+			{id: "ny2cxjf1b0hr", posted: "2026-12-11 00:49", resolved: "2026-12-11 01:17", updates: 3},
 			{id: "9hy5kp9hjyd2", posted: "2026-12-09 01:17", resolved: "2026-12-09 02:12", updates: 2},
 			{id: "ghh37vs48662", posted: "2026-12-07 07:30", resolved: "2026-12-07 08:21", updates: 3},
 			// An earlier update says something "still" fails: more than one window may be meant.

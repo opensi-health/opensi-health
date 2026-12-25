@@ -131,7 +131,11 @@ var (
 	partTitleRE = regexp.MustCompile(`^some\b.*\b(cannot|can['’]t|unable to)\b|\bnot starting\b`)
 	// A title that names no part of the service, its names aside.
 	genericRE = regexp.MustCompile(`^(?:\W|\b(?:the|our|a|of|with|on|all|service|platform|api|issues?|errors?|incident|disruption|` +
-		`investigating|outage|unavailable|down|major|elevated|increased)\b)*$`)
+		`investigating|outage|unavailable|down|major|elevated|increased|everything|cloud|is|are|currently|services)\b)*$`)
+	// "Down" of the past, or in another sense: nothing is said to be out now.
+	notOutRE = regexp.MustCompile(`\b(was|were|yesterday|last (night|week))\b|` +
+		`\b(slow(s|ed|ing)?|shut(s|ting)?|scal(e|es|ed|ing)|wind(s|ing)?|wound|break(s|ing)?|broken|cool(s|ed|ing)?) down\b`)
+	apiRE = regexp.MustCompile(`\bapi\b`)
 	// "Down to normal levels" says nothing is down.
 	downToRE = regexp.MustCompile(`\bdown (to|by)\b`)
 	// After "and" or "but", words that take the outage back or narrow it.
@@ -171,7 +175,7 @@ var companies = func() *regexp.Regexp {
 	it := `(github|gitlab|aws|amazon|google cloud|gcp|google|microsoft|azure|cloudflare|openai|anthropic|vercel|stripe|slack|twilio|` +
 		`supabase|clerk|auth0|okta|datadog|heroku|fastly|akamai|docker|npm|pypi|hugging face)`
 
-	return regexp.MustCompile(`\b` + it + `(?:['’]s)?(?: api| services?)? (?:is|are|was|were|has|have|went|continues|reports?|reported|` +
+	return regexp.MustCompile(`\b` + it + `(?:['’]s)?(?: api| services?)? (?:is|are|was|were|has|have|went|continues|reports?|reported|down|unavailable|` +
 		`experienc\w+|outage|incident)\b|\boutage (?:at|with|on|of|from) (?:our )?` + it + `\b`)
 }()
 
@@ -212,17 +216,27 @@ func (w whose) elsewhere(s string) bool {
 	return !slices.ContainsFunc(w.names, func(n string) bool {
 		n = strings.ToLower(n)
 
-		return strings.Contains(n, it) || strings.Contains(it, n)
+		return named(n).MatchString(it) || named(it).MatchString(n)
 	})
 }
 
-// generic reports whether a title names no part of the service.
+// named matches a name where it stands as words of its own.
+func named(n string) *regexp.Regexp {
+	return regexp.MustCompile(`(^|[^\pL\pN])` + regexp.QuoteMeta(n) + `($|[^\pL\pN])`)
+}
+
+// generic reports whether a title names no part of the service. To what is no
+// API, "the API" is a part.
 func (w whose) generic(title string) bool {
-	for _, n := range w.names {
-		title = strings.ReplaceAll(title, strings.ToLower(n), "")
+	// The longer of two names first: "claude.ai" before "claude".
+	names := slices.Clone(w.names)
+	slices.SortStableFunc(names, func(a, b string) int { return len(b) - len(a) })
+
+	for _, n := range names {
+		title = named(strings.ToLower(n)).ReplaceAllString(title, "$1 $2")
 	}
 
-	return genericRE.MatchString(title)
+	return genericRE.MatchString(title) && (!w.noAPI || !apiRE.MatchString(title))
 }
 
 // whole matches a sentence, or the second half of one, that says the whole
@@ -264,6 +278,7 @@ func (i feedItem) sentences() []string {
 
 // severe is how bad the words of an open entry say it is, where its page files
 // it under no severity. The whole service is out only where the title says so
+// of nothing less than the whole (see generic)
 // or a sentence of the text says it of all of it; a looser word of something
 // being out is a part of it, and nothing where it is another company's.
 func severe(it feedItem, w whose) string {
@@ -278,17 +293,19 @@ func severe(it feedItem, w whose) string {
 		return whole.MatchString(s) && !limitRE.MatchString(s) && !deniedRE.MatchString(s) && !overRE.MatchString(s) && !takenRE.MatchString(s)
 	}
 	said := slices.ContainsFunc(says, plainly)
+	// "Down" or "unavailable" in a title, of something of the service's own.
+	out := majorTitleRE.MatchString(title) && !w.elsewhere(title)
 
 	switch {
 	case w.theirs(title) && !said:
 		return probe.OfficialDegraded
 	case partialRE.MatchString(strings.ToLower(it.text())):
 		return probe.OfficialPartial
-	case said, plainly(title), w.stated().MatchString(title), !w.elsewhere(title) && majorTitleRE.MatchString(title):
+	case said, plainly(title), w.stated().MatchString(title), out && w.generic(title):
 		return probe.OfficialMajor
 	case outageRE.MatchString(title) && !smallRE.MatchString(title), downtimeRE.MatchString(title) && !smallRE.MatchString(title):
 		return probe.OfficialPartial
-	case partTitleRE.MatchString(title):
+	case partTitleRE.MatchString(title), out && !deniedRE.MatchString(title) && !notOutRE.MatchString(title):
 		return probe.OfficialPartial
 	case !lesserTitleRE.MatchString(title) && !w.elsewhere(title) && slices.ContainsFunc(says, func(s string) bool {
 		return looseRE.MatchString(s) && !deniedRE.MatchString(s) && !elseRE.MatchString(s) && !overRE.MatchString(s) && !w.elsewhere(s)
