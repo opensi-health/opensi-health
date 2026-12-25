@@ -5,6 +5,14 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.30 (2026-12-25)
+
+### Changed
+
+- The checks of your own websites and APIs take less processor time and memory,
+  and stay on time with many more of them. Several alerts of one team within
+  a few minutes come as one message.
+
 ## v0.1.29 (2026-12-25)
 
 ### Added
