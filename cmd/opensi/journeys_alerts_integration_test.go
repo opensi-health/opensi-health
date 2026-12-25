@@ -125,7 +125,7 @@ func TestJourneyChannels(t *testing.T) {
 	add("slack", slack).answered(http.StatusOK).sees("Channel added.").lacks("secretpart")
 	add("slack", slack).answered(http.StatusBadRequest).sees("You already have that channel.")
 
-	b.open("/app/channels").formOfRow("Slack", "/test").press("Send test").at("/app/channels?msg=channel_tested").sees("Test sent.")
+	b.open("/app/channels").formOfRow("Slack", "/test").press("Send test").at("/app/channels?msg=channel_tested").sees("Sent. Look in your channel.")
 
 	sent := j.outside.host("hooks.slack.com").all()
 	if len(sent) != 1 || sent[0].Path != "/services/T000/B000/secretpartabcd" || !strings.Contains(sent[0].JSON(t)["text"].(string), "Test alert from OpenSI Health") {

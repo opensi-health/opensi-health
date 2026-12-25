@@ -110,7 +110,7 @@ func TestJourneyATeam(t *testing.T) {
 	// The owner removes Bob: asked first, then at once. His open browser is
 	// out, and a new sign-in lands in a team of his own with nothing in it.
 	ada.open("/app/settings?tab=team").formOfRow(bob, "/remove").press("").
-		sees("Remove this member from the team?", "They lose access to the team’s alerts, checks and keys at once, and its alert email to them stops.").confirm().
+		sees("Remove " + bob + " from the team?", "They lose access to the team’s alerts, checks and keys at once, and its alert email to them stops.").confirm().
 		at("/app/settings?tab=team&msg=removed").sees("Removed from the team.").lacks(bob)
 
 	bo.open("/app/alerts").at("/signin")

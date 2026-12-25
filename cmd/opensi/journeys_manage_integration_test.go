@@ -250,7 +250,7 @@ func TestJourneyTheHistoryAndSendingAgain(t *testing.T) {
 
 	// From the filtered list, which stays filtered.
 	b.open("/app/history?result=failed").lacks("Delivered")
-	b.formOfRow("Payments", "/retry").press("Send again").at("/app/history").sees("Sent. It should be in your channel now.", "No sent alert matches.")
+	b.formOfRow("Payments", "/retry").press("Send again").at("/app/history").sees("Sent. Look in your channel.", "No sent alert matches.")
 
 	if got := only(t, "Slack", slack.all()); !strings.Contains(got.Body, "Sent again. We first tried to send this alert on 22 Dec") || !strings.Contains(got.Body, "Major outage") {
 		t.Errorf("the second message reads %s", got.Body)
@@ -275,7 +275,7 @@ func TestJourneyTheHistoryAndSendingAgain(t *testing.T) {
 	failing.answers(always(http.StatusOK, ""))
 	failing.forget()
 	j.wait(10 * time.Minute)
-	b.open("/app/history?result=failed").formOfRow("Webhook", "/retry").press("Send again").sees("Sent. It should be in your channel now.")
+	b.open("/app/history?result=failed").formOfRow("Webhook", "/retry").press("Send again").sees("Sent. Look in your channel.")
 
 	again := only(t, "the webhook", failing.all())
 	if again.Body != first.Body || again.Body == hook.Body {
