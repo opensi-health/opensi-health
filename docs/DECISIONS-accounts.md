@@ -582,7 +582,7 @@ A team's own websites and endpoints, at `/app/services`. On with
 | When many of one team's services change within minutes, the first three are told of one by one and the rest together. | A big host that fails is one event for the team, not thirty. |
 | A service that has not answered for a day is checked every 15 minutes at most. | Nobody waits for that minute, and the calls are better used elsewhere. |
 | Counts are of checks. No page or answer says "uptime". | One server, one check every few minutes: it does not measure that. |
-| Email goes out at once on every plan: 4 a UTC day on Free, 20 on Pro and Team. The 4th says that the next ones go only to the chat channels. The free teams share 30 a day; a team's first outage of the day and its end are not held to that. All teams of all plans together have at most 40 a day, so that 30 of the site's 70 are left for other alerts and the weekly email; past it an alert waits for the daily email. An end waits up to 10 minutes, so that a site that comes and goes is one outage. | The mail service sends 100 a day. An alert that waits for tomorrow's digest is no alert, so the limit is said when a service is added and before it is reached. |
+| Email goes out at once on every plan: 4 a UTC day on Free, 20 on Pro and Team. The 4th says that the next ones go only to the chat channels. All teams together have a limit for the day too, so that other alerts and the weekly email keep a part; past it an alert waits for the daily email. An end waits up to 10 minutes, so that a site that comes and goes is one outage. | An alert that waits for tomorrow's digest is no alert, so the limit is said when a service is added and before it is reached. |
 | The list is searched with a POST, and a service is addressed by its number. | A name or an address in a URL ends up in logs and histories. |
 | A change of state, and the first failure, is written at once, in one write with the others of that moment. Counts are written once an hour, each service at a time of its own, and when the process stops. | A crash loses at most an hour of counts, no state change and no second look. An alert is stored as sent only once it was, and comes again where it could not be. A failure's end is told also where the start may not have been. |
 | The runner reads all services when it starts, one team's when that team changes something, and compares one checksum of each team once a minute. | Reading 10,000 rows every minute to find that nothing changed was most of the database's work. |
@@ -591,7 +591,7 @@ A team's own websites and endpoints, at `/app/services`. On with
 To take it back, unset `SITES_PRIVATE`: the pages and the checks stop, and the
 rows stay. The migration only adds columns and tables.
 
-## Watching from any AI app (2026-12-26)
+## Watching from any AI app (2026-12-25)
 
 On with `SITES_PRIVATE=on`, together with the above.
 
@@ -604,7 +604,4 @@ On with `SITES_PRIVATE=on`, together with the above.
 | `/watch` shows the first check before it asks who you are, then asks for one thing: Google or an email address. | The answer is worth more than a form. |
 | A sign-in email has a code beside the link. The code works only in the browser that asked, and ends with the link. | People ask on a computer and read on a phone. |
 | `/ai` lists apps in the words of their makers' own documentation; an app without a page there on adding a server and signing in is not listed. A link opens the app where its maker has one, otherwise there is one line to copy. | A step that is not true costs more than a missing app. |
-| The day's 100 emails: alerts and the weekly email use at most 70, 40 always stay for alerts, the last 15 of the alert share are for paid plans, and tests take at most 10. | Sign-in with Google needs no email. When the numbers are close to used up, the next step is a larger mail plan, not a smaller promise. |
-
-Not done yet: Microsoft Teams, a task inside an AI app, and checks that wait
-for a call from the service ("pings").
+| Of the site's emails of a day, a part always stays for alerts, and tests take only a few. | An alert matters more than a test. Sign-in with Google needs no email. |

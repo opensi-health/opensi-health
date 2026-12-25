@@ -18,9 +18,9 @@
 </p>
 
 <p align="center">
-  <a href="https://opensi.health"><img src="docs/assets/home.webp" width="860" alt="The home page of an instance with watching your own website turned on (SITES_PRIVATE=on, not yet at opensi.health): which services have a problem, a box for the address of your own app, and a city at night with a building for each service"></a>
+  <a href="https://opensi.health"><img src="docs/assets/home.webp" width="860" alt="The home page of an instance with watching your own website turned on (SITES_PRIVATE=on): which services have a problem, a box for the address of your own app, and a city at night with a building for each service"></a>
 </p>
-<p align="center"><sub>The home page with the statuses of 25 December 2026.</sub></p>
+<p align="center"><sub>The home page with the statuses of 25 December 2026, on an instance with <code>SITES_PRIVATE=on</code>. Without it there is no box for your own app.</sub></p>
 
 OpenSI stands for Open Super Intelligence. The status is open, and the code is
 source available.
