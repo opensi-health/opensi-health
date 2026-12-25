@@ -13,6 +13,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
   tells the three worst in full, gives each other service one line, and links
   the list of all of them. One incident that several services share on one
   status page, with the same times, is told once.
+- When we had no readings for part of a week, the subject says so.
 - Your mail program can offer its own unsubscribe button for the weekly email.
 - Long addresses wrap in our emails on a narrow screen.
 

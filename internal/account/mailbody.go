@@ -146,7 +146,7 @@ func DigestHTML(f DigestFacts, baseURL, unsubscribe string) string {
 
 		e.Sections = append(e.Sections, worst, rest)
 	case len(f.Incidents) == 0 && !measured:
-		e.Lead = append(e.Lead, nothingThisWeek)
+		e.Lead = append(e.Lead, f.nothing())
 	case len(f.Incidents) == 0:
 		e.Sections = append(e.Sections, mailtpl.Section{Title: "Incidents", Lines: []string{capital(noneOpen)}})
 	default:

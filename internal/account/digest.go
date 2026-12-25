@@ -44,6 +44,15 @@ type DigestFacts struct {
 	UnreadSince time.Time
 }
 
+// nothing is what an email without an incident or a measurement says.
+func (f *DigestFacts) nothing() string {
+	if f.Unread >= time.Minute {
+		return "We recorded no incident that counts against a service in these days, and have no measurement to compare."
+	}
+
+	return "Nothing to report this week: we recorded no incident that counts against a service in these days and have no measurement to compare."
+}
+
 // unreadLine is the email's line on the time we read nothing, or "".
 func (f *DigestFacts) unreadLine() string {
 	if f.Unread < time.Minute {
@@ -349,7 +358,7 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 
 		b.WriteString("\nEvery incident, with its times: " + strings.TrimRight(baseURL, "/") + incidentList + "\n\n")
 	case len(f.Incidents) == 0 && !measured:
-		b.WriteString(nothingThisWeek + "\n\n")
+		b.WriteString(f.nothing() + "\n\n")
 	case len(f.Incidents) == 0:
 		b.WriteString("Incidents: " + noneOpen + "\n\n")
 	default:
@@ -415,8 +424,6 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 
 // The sentences both parts of the email say.
 const (
-	nothingThisWeek = "Nothing to report this week: we recorded no incident that counts against a service in these days " +
-		"and have no measurement to compare."
 	noneOpen     = "none recorded in these days that counts against a service."
 	noneStarted  = "none that counts against a service."
 	driftTitle   = "Quality drift when this was written"
@@ -464,6 +471,9 @@ func digestIncidents(f DigestFacts) ([]digestSection, string) {
 		return []digestSection{started}, prefix + plural(n, "incident", "incidents")
 	case old > 0:
 		return []digestSection{started, earlier}, prefix + plural(old, "incident", "incidents") + " " + began
+	case f.Unread >= time.Minute:
+		// Hours we did not see are not hours without an incident.
+		return nil, prefix + "no incidents recorded, " + incident.Human(f.Unread) + " without readings"
 	case f.Services == 0 && len(f.Fastest) == 0 && len(f.Drift) == 0:
 		return nil, prefix + "nothing to report"
 	}

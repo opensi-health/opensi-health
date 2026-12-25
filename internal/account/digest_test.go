@@ -693,3 +693,15 @@ func TestAdminDigest(t *testing.T) {
 		t.Fatalf("without mail: %v", err)
 	}
 }
+
+// Hours we did not see are not hours without an incident.
+func TestTheSubjectOfAWeekWithHoursUnread(t *testing.T) {
+	to := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
+	f := DigestFacts{From: to.AddDate(0, 0, -7), To: to, Unread: 3 * time.Hour}
+
+	subject, body := DigestText(f, "https://health.example")
+	if subject != "OpenSI Health weekly: no incidents recorded, 3 h without readings" || !strings.Contains(body, "We had no readings of any service for 3 h") ||
+		strings.Contains(body, "Nothing to report") {
+		t.Errorf("%q\n%s", subject, body)
+	}
+}
