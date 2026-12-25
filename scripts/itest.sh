@@ -5,6 +5,9 @@
 #   bash scripts/itest.sh                    everything
 #   bash scripts/itest.sh -run TestBoot -v   extra arguments go to `go test`
 #
+# The tests that start a server mostly wait for its next minute, so eight run at
+# a time whatever the number of CPUs (go test -parallel).
+#
 # Isolation, in one place:
 #   - every database is named opensi_it_<pid of this script>_<n>; this script
 #     and the tests create them, and the trap below drops whatever is left
@@ -147,7 +150,7 @@ export OPENSI_IT_WORK="$WORK"
 say "running the integration tests"
 started=$(date +%s)
 (cd "$ROOT" && env -u DB_HOST -u DB_PORT -u DB_USER -u DB_PASSWORD -u DB_NAME -u DB_DIALECT -u REDIS_HOST -u REDIS_PORT \
-	go test -count=1 -tags integration -timeout 25m -v "$@" ./internal/store/... ./itest/... ./cmd/opensi/... 2>&1) |
+	go test -count=1 -tags integration -timeout 25m -parallel 8 -v "$@" ./internal/store/... ./itest/... ./cmd/opensi/... 2>&1) |
 	tee "$WORK/test.out" | grep -vE '^(=== (RUN|PAUSE|CONT|NAME)|[[:space:]]*--- PASS)'
 STATUS=${PIPESTATUS[0]}
 took=$(( $(date +%s) - started ))
