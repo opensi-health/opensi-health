@@ -5,6 +5,11 @@
 #   bash smoke/run.sh --serve   the same server, kept up until Ctrl-C (for writing tests)
 #   bash smoke/run.sh --analytics   analytics ON, pointed at 127.0.0.1; runs only TestAnalyticsOn
 #   bash smoke/run.sh --coming-soon   no MODE=dev, no mail, sign-in or payment setting; runs only TestComingSoon
+#   bash smoke/run.sh --sites   SITES_PRIVATE=on; runs the tests whose pages change with it
+#
+# The default run leaves SITES_PRIVATE unset, as it is at release. --sites
+# turns it on: a team can have its own website watched, and the home page has
+# the box for its address. SMOKE_SITES tells the tests which of the two it is.
 #
 # Isolation, in one place:
 #   - its own database, opensi_smoke_<pid>, created here and dropped by the trap
@@ -36,6 +41,8 @@ ANALYTICS=0
 if [ "$MODE" = "--analytics" ]; then ANALYTICS=1; MODE=test; fi
 COMING_SOON=0
 if [ "$MODE" = "--coming-soon" ]; then COMING_SOON=1; MODE=test; fi
+SITES=0
+if [ "$MODE" = "--sites" ]; then SITES=1; MODE=test; fi
 
 say()  { printf '[smoke] %s\n' "$*"; }
 die()  { printf '[smoke] FAIL: %s\n' "$*" >&2; STATUS=1; exit 1; }
@@ -81,6 +88,7 @@ STATUS=1
 # Screenshots of this run only: the directory is emptied, never removed.
 OUT="$SMOKE_DIR/out"
 [ "$COMING_SOON" = 1 ] && OUT="$SMOKE_DIR/out/coming-soon"
+[ "$SITES" = 1 ] && OUT="$SMOKE_DIR/out/sites"
 mkdir -p "$OUT"
 find "$OUT" -mindepth 1 -maxdepth 1 \( -name '*.png' -o -name 'index.json' \) -delete
 
@@ -254,6 +262,9 @@ SERVER_ENV=(
 if [ "$COMING_SOON" = 0 ]; then
 	SERVER_ENV+=("MODE=dev")
 fi
+if [ "$SITES" = 1 ]; then
+	SERVER_ENV+=("SITES_PRIVATE=on")
+fi
 for name in "${BLANK[@]}"; do
 	if [ "$ANALYTICS" = 1 ] && { [ "$name" = POSTHOG_KEY ] || [ "$name" = POSTHOG_HOST ]; }; then continue; fi
 	SERVER_ENV+=("$name=")
@@ -353,6 +364,7 @@ export SMOKE_OUT="$OUT"
 export SMOKE_DEAD_KEY="$DEAD_KEY_SLUG"
 export SMOKE_ANALYTICS_ADDR="$ANALYTICS_ADDR"
 export SMOKE_COMING_SOON="$COMING_SOON"
+export SMOKE_SITES="$SITES"
 
 if [ "$MODE" = "--serve" ]; then
 	{
@@ -378,6 +390,10 @@ fi
 if [ "$COMING_SOON" = 1 ]; then
 	ONLY=(-run "^TestComingSoon\$")
 	say "coming-soon run: no MODE=dev, no mail, sign-in or payment capability"
+fi
+if [ "$SITES" = 1 ]; then
+	ONLY=(-run "^Test(OwnWebsite|UXFirstScreenHoldsTheAnswer|UXLiveRefreshKeepsTyping|UXHomeBoxOnlyWhereItWorks|HomeHeroIntroducesTheTerm|LiveEntryPointsAndOperatorViews|EveryLinkOnEveryPageResolves|NoPageShowsAIOrSIInTheBrowser)\$")
+	say "SITES_PRIVATE is on for this run: only the tests whose pages change with it"
 fi
 
 say "running the browser tests"

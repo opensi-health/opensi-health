@@ -1,8 +1,11 @@
 package smoke
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/chromedp/cdproto/emulation"
 )
 
 // The browser half of the usability review of the site. Each
@@ -55,12 +58,23 @@ func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 
 		fold := p.num(`innerHeight`)
 
-		for name, sel := range map[string]string{
-			"the headline":         "h1",
-			"the line of now":      "#now",
-			"the box for your app": "#watch-url",
-			"the button beside it": "#watch .watch-form button",
-		} {
+		// The box for the visitor's own address stands only where the server
+		// can watch it (SITES_PRIVATE); otherwise the apps stand there.
+		first := map[string]string{
+			"the headline":    "h1",
+			"the line of now": "#now",
+		}
+		if sitesOn {
+			first["the box for your app"], first["the button beside it"] = "#watch-url", "#watch .watch-form button"
+		} else {
+			first["the apps to ask"] = ".first-text .ai-row"
+
+			if main := p.text("main"); p.has("#watch") || strings.Contains(main, "your app too") || strings.Contains(main, "Watch your own app") {
+				failf(t, "/ at %s: the page offers to watch the visitor's own app, which this server can't", vp)
+			}
+		}
+
+		for name, sel := range first {
 			got := p.bottom(sel)
 			if got < 0 || got > fold {
 				failf(t, "/ at %s: %s ends at %vpx, below the first screen (%vpx)", vp, name, got, fold)
@@ -74,17 +88,21 @@ func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 			failf(t, "/ at %s: the line of now reads %q", vp, now)
 		}
 
-		// What the page says, in its order.
+		// What the page says, in its order. Each is looked for after the one
+		// before it: the picture's own "All services" stands higher up once it
+		// is drawn.
 		main := unbroken(p.text("main"))
-		at := -1
+		at := 0
 
 		for _, want := range []string{"See which AI services are down", "Know when something breaks", "How we measure", "services we watch", "All services"} {
-			i := strings.Index(main, want)
-			if i < 0 || i < at {
+			i := strings.Index(main[at:], want)
+			if i < 0 {
 				failf(t, "/ at %s: the page lost %q, or its place", vp, want)
+
+				break
 			}
 
-			at = i
+			at += i
 		}
 
 		if over := p.overflow(); over > 0 {
@@ -125,12 +143,17 @@ func TestUXSignedInHeaderFitsAPhone(t *testing.T) {
 }
 
 // U3. The refresh of the live block keeps what was typed, in the search box
-// and in the box for the visitor's own address.
+// and, where there is one, in the box for the visitor's own address.
 func TestUXLiveRefreshKeepsTyping(t *testing.T) {
 	atBoth(t, func(t *testing.T, p *tab, vp string) {
 		p.see("/", p.goTo("/"), 200, "")
 
-		for box, typed := range map[string]string{"provider-search": "anthr", "watch-url": "myapp.example"} {
+		boxes := map[string]string{"provider-search": "anthr"}
+		if sitesOn {
+			boxes["watch-url"] = "myapp.example"
+		}
+
+		for box, typed := range boxes {
 			p.fill("/ "+box, "#"+box, typed)
 			p.run("/ "+box+": focus", waitFor, script(`document.getElementById(`+q(box)+`).focus()`))
 
@@ -148,6 +171,108 @@ func TestUXLiveRefreshKeepsTyping(t *testing.T) {
 		p.shot("home " + vp + ", after a refresh what was typed is kept")
 		p.clean("/ live refresh at " + vp)
 	})
+}
+
+// The building for the visitor's own app stands only where their website can
+// be watched, and nothing that is hidden until an app was pressed shows before.
+func TestUXHomeBoxOnlyWhereItWorks(t *testing.T) {
+	atBoth(t, func(t *testing.T, p *tab, vp string) {
+		p.see("/", p.goTo("/"), 200, "")
+		p.until("/: the city is drawn", `document.querySelector("#city[data-on], #city[data-off]")`)
+
+		if got := p.has("#watch-url"); got != sitesOn {
+			failf(t, "/ at %s: the box for an address is there: %v, want %v", vp, got, sitesOn)
+		}
+
+		if n := p.num(`[...document.querySelectorAll("[data-after], [data-after] a, [data-after] button")].filter(e => e.getClientRects().length).length`); n != 0 {
+			failf(t, "/ at %s: %v parts of the line for after a press are shown before any press", vp, n)
+		}
+
+		// The picture's labels are not there where it could not be drawn.
+		if p.has("#city[data-on]") {
+			if got := p.is(`[...document.querySelectorAll(".city-tags *")].some(e => e.textContent === "Your app")`); got != sitesOn {
+				failf(t, "/ at %s: the building called Your app is there: %v, want %v", vp, got, sitesOn)
+			}
+		}
+
+		p.shot("home " + vp + ", the box for an address only where it works")
+		p.clean("/ box at " + vp)
+	})
+}
+
+// The home page holds together at the widths between and below the two the
+// other tests use.
+func TestUXHomeLayout(t *testing.T) {
+	need(t)
+
+	p := open(t)
+
+	for _, w := range []int64{320, 768, 1440} {
+		p.run("resize", waitFor, command(emulation.SetDeviceMetricsOverride, emulation.SetDeviceMetricsOverrideParams{Width: w, Height: 900, DeviceScaleFactor: 1}))
+		p.see("/", p.goTo("/"), 200, "")
+
+		if p.has(".first-text > .pill") && p.num(`document.querySelector(".first-text > .pill").offsetWidth`) > 200 {
+			failf(t, "/ at %d: the Sample data pill is stretched", w)
+		}
+
+		// No tile's words reach outside their tile, and no tile outside the
+		// margins of the heading over the list.
+		if got := p.str(`(function(){ var h = document.querySelector(".home-services-head").getBoundingClientRect(), out = [];
+			[...document.querySelectorAll(".wall-of li")].filter(e => e.offsetParent).forEach(function (li) {
+				var box = li.getBoundingClientRect(), g = document.createRange();
+				li.querySelectorAll("b, .st").forEach(function (e) { g.selectNodeContents(e); var r = g.getBoundingClientRect();
+					if (r.left < box.left - 1 || r.right > box.right + 1 || r.left < h.left - 1 || r.right > h.right + 1) out.push(e.textContent); });
+			});
+			return out.join(", "); })()`); got != "" {
+			failf(t, "/ at %d: these words leave their tile or the page's margins: %s", w, got)
+		}
+
+		if w >= 760 {
+			// The points under "Know when something breaks" fill their row.
+			if gap := p.num(`(function(){ var u = document.querySelector(".what-we-do ul"), l = u.lastElementChild; return u.children.length < 2 ? 0 : u.getBoundingClientRect().right - l.getBoundingClientRect().right; })()`); gap > 1 {
+				failf(t, "/ at %d: %vpx of the row of points is empty", w, gap)
+			}
+		}
+
+		if w == 768 && !p.is(`(function(){ var c = document.getElementById("city"), n = c.querySelector(".city-note"), v = c.querySelector("canvas"); return !c.getClientRects().length || n.getBoundingClientRect().top >= v.getBoundingClientRect().bottom; })()`) {
+			failf(t, "/ at %d: the caption lies over the picture", w)
+		}
+
+		if over := p.overflow(); over > 0 {
+			failf(t, "/ at %d: the page scrolls sideways by %vpx", w, over)
+		}
+
+		p.shot(fmt.Sprintf("home at %d", w))
+	}
+}
+
+// The pages about the visitor's own website, in both states of the server.
+func TestOwnWebsite(t *testing.T) {
+	need(t)
+
+	p := open(t)
+
+	if sitesOn {
+		p.see("/watch", p.goTo("/watch"), 200, "")
+	} else if a := call(t, "GET", "/watch", nil, nil); a.Status != 404 {
+		failf(t, "/watch answers %d on a server that watches no visitor's website, want 404", a.Status)
+	}
+
+	for _, path := range []string{"/ai", "/ai/claude", "/ai/claude-code", "/guides/mcp"} {
+		p.see(path, p.goTo(path), 200, "")
+
+		if p.has(`a[href="/watch"]`) && !sitesOn {
+			failf(t, "%s leads to /watch, which is not there", path)
+		}
+
+		if path == "/ai/claude-code" {
+			if got := strings.Contains(p.body(), "claude mcp login"); got != sitesOn {
+				failf(t, "%s: the line asks for a sign-in: %v, want %v", path, got, sitesOn)
+			}
+		}
+
+		p.clean(path)
+	}
 }
 
 // U4. Search forgives a slip and says when nothing matches.

@@ -326,7 +326,9 @@ func walkVTasks() []walkVTask {
 
 			shut := `[...document.querySelectorAll("details:not(.mobile-nav) > summary")].filter(e => e.checkVisibility() && !e.parentElement.open)`
 
-			for _, path := range []string{"/", "/pricing", "/is-" + s.slug + "-down", "/reports/" + s.month} {
+			// The home page has no fold of its own; a status page has its days
+			// as a list.
+			for _, path := range []string{"/status/" + s.slug, "/pricing", "/is-" + s.slug + "-down", "/reports/" + s.month} {
 				p.goTo(path)
 
 				// Opening one can bring others into view: open the first

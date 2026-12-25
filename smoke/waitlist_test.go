@@ -610,9 +610,15 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 		}
 	}
 
-	if !p.has(`#watch form[action="/signin"]`) || !p.has(`footer a[href="/weekly"]`) || p.has(`form[action="/waitlist"]`) || p.has(`a[href^="/waitlist"]`) ||
+	// The box for the visitor's own app, or the apps in its place.
+	front := `.first-text > .ai-row`
+	if sitesOn {
+		front = `#watch form[action="/signin"]`
+	}
+
+	if !p.has(front) || p.has("#watch") != sitesOn || !p.has(`footer a[href="/weekly"]`) || p.has(`form[action="/waitlist"]`) || p.has(`a[href^="/waitlist"]`) ||
 		strings.Contains(p.body(), "coming soon") {
-		failf(t, "/: want the box for the visitor's app, the way to the weekly email and no waitlist, no \"coming soon\"")
+		failf(t, "/: want %s, the way to the weekly email and no waitlist, no \"coming soon\"", front)
 	}
 
 	for path, sel := range map[string]string{

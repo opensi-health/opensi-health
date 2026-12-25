@@ -28,6 +28,8 @@ var (
 	// The few texts of ours that say it, word for word (wording.Allowed).
 	allowedTexts = []string{
 		"See which AI services are down", "We watch the AI services your app depends on, and your app too.", "Each building is an AI service",
+		// The line under the headline where only the services are watched.
+		"We watch the AI services your app depends on.",
 		"AI services down? ChatGPT, Claude, Cursor", "Use your AI", "Which AI do you use?", "Another AI app", "See if an AI service you use has a problem.",
 	}
 
@@ -179,13 +181,18 @@ func TestHomeHeroIntroducesTheTerm(t *testing.T) {
 
 		p.see(where, p.goTo("/"), 200, "See which AI services are down")
 
+		says, tells := "We watch the AI services your app depends on.", " We tell you when one breaks."
+		if sitesOn {
+			says, tells = "We watch the AI services your app depends on, and your app too.", " We tell you when either breaks."
+		}
+
 		for sel, want := range map[string]string{
 			// The owner's words. A phone has room for the first sentence of
 			// the line; the next heading says the second.
 			"section.first h1": "See which AI services are down",
 			"section.first .what": map[string]string{
-				"1280px": "We watch the AI services your app depends on, and your app too. We tell you when either breaks.",
-				"390px":  "We watch the AI services your app depends on, and your app too.",
+				"1280px": says + tells,
+				"390px":  says,
 			}[name],
 		} {
 			if got := unbroken(p.text(sel)); got != want {

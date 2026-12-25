@@ -42,6 +42,10 @@ var (
 	logPath    = os.Getenv("SMOKE_LOG")
 	adminEmail = os.Getenv("SMOKE_ADMIN_EMAIL")
 
+	// sitesOn says that the server watches visitors' own websites
+	// (SITES_PRIVATE=on): run.sh --sites. It is off in every other run.
+	sitesOn = os.Getenv("SMOKE_SITES") == "1"
+
 	chrome context.Context
 	serial atomic.Int64
 	runID  = strconv.FormatInt(time.Now().UnixNano()%2176782336, 36)

@@ -12,9 +12,16 @@ module.
 ```sh
 bash smoke/run.sh           # build, boot, test, tear down; exits with the test status
 bash smoke/run.sh --serve   # the same isolated server, kept up for writing tests
+bash smoke/run.sh --sites   # SITES_PRIVATE=on: the tests whose pages change with it
 ```
 
 `go test ./...` in this directory without `SMOKE_URL` skips every test.
+
+`SITES_PRIVATE`, which lets a team have its own website watched, is unset in
+the default run, as it is at release, and `on` with `--sites` (`SMOKE_SITES=1`
+tells the tests). A test of a page that changes with it checks what is right in
+both; a new one belongs in the `--sites` list in `run.sh`. Its pictures go to
+`smoke/out/sites`.
 
 Needs on `PATH`: `go`, `mysql` (client), `curl`, `openssl`, `nc`, `lsof`, and
 Google Chrome (`SMOKE_CHROME=/path/to/chrome` to choose another).
