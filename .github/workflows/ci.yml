@@ -1,18 +1,24 @@
-#   pull request / push to main → gofmt, vet, staticcheck, unit tests,
-#                                 release-script tests, stylesheet check,
-#                                 binary and image build (not pushed).
+#   pull request → gofmt, vet, staticcheck, unit tests, release-script tests,
+#                  stylesheet check, binary and image build (not pushed).
 #
-# Releases are made by the release workflow, from CHANGELOG.md, on a push to
-# main. The repository is public, so GitHub-hosted minutes are free. Go
-# modules and the build cache are cached by setup-go; image layers by the
-# gha cache.
+# It does not run again on the push to main: the release workflow decides
+# whether what passed in the pull request is what was merged, and runs the
+# full tests if not, this workflow's checks included (job `ci` there calls it).
+# Releases are made by that workflow, from CHANGELOG.md.
+# The repository is public, so GitHub-hosted minutes are free. Go modules and
+# the build cache are cached by setup-go (cache.yml keeps main's copy
+# current); image layers by the gha cache.
 name: ci
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        description: Called by the release workflow, which builds the image itself
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,7 +46,9 @@ jobs:
       - name: test
         run: go test -timeout 25m -count=1 ./...
       - name: release scripts
-        run: bash scripts/changelog-notes_test.sh
+        run: |
+          bash scripts/changelog-notes_test.sh
+          bash scripts/release-decide_test.sh
       - name: the newest CHANGELOG.md section has notes
         run: bash scripts/changelog-notes.sh "$(grep -m1 -oE '^## v[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | cut -c4-)" > /dev/null
       - name: stylesheet is up to date
@@ -51,6 +59,7 @@ jobs:
         run: make build
 
   image:
+    if: ${{ !inputs.release }}
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 30
