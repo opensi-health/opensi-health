@@ -97,7 +97,8 @@ var Rules = []Rule{
 		Quote:  "A 529 is not your usage limit and doesn't count against your quota.",
 		Next:   "Try again in a few minutes, or switch to another model.",
 		Source: claudeCode + "#api-error-repeated-529-overloaded-errors",
-		Match:  code("529") + `|overloaded_error|529 overloaded|api error: overloaded`,
+		Match:  `overloaded_error|repeated 529 overloaded|api error: (?:529 )?overloaded`,
+		Code:   code("529"),
 	},
 	{
 		ID: "claude-high-load", Company: "claude", Who: Them, Sure: true, Shows: "Opus is experiencing high load",
@@ -380,11 +381,11 @@ var Rules = []Rule{
 		Code:  code("429"),
 	},
 	{
-		ID: "server-fault", Who: Them, Shows: "500, 502 or 503, with no company named",
+		ID: "server-fault", Who: Them, Shows: "500, 502, 503 or 529, with no company named",
 		Means: "A code that starts with 5 means that a server failed. If you use a proxy or a gateway, it can be that one.",
 		Next:  "Wait a minute and send it again. Then look at the status of the service.",
 		Match: `internal server error|service unavailable|bad gateway`,
-		Code:  code("50[023]"),
+		Code:  code("50[023]|529"),
 	},
 	{
 		ID: "refused", Who: You, Shows: "400, 401, 403, 404, 413 or 422, with no company named",

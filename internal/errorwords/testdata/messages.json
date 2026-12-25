@@ -417,7 +417,7 @@
  {
   "Text": "HTTP/1.1 529 Site Overloaded",
   "Company": "",
-  "Want": "claude-529"
+  "Want": "server-fault"
  },
  {
   "Text": "app.js:12\n> 500 | await anthropic.messages.create()",
@@ -508,5 +508,35 @@
   "Text": "anthropic.APIError: 500 Internal server error",
   "Company": "",
   "Want": "claude-500"
+ },
+ {
+  "Text": "529",
+  "Company": "",
+  "Want": "server-fault"
+ },
+ {
+  "Text": "Error: Request failed with status code 529",
+  "Company": "",
+  "Want": "server-fault"
+ },
+ {
+  "Text": "529",
+  "Company": "claude",
+  "Want": "claude-529"
+ },
+ {
+  "Text": "anthropic.APIStatusError: Error code: 529",
+  "Company": "",
+  "Want": "claude-529"
+ },
+ {
+  "Text": "HTTP/1.1 529 Site Overloaded",
+  "Company": "claude",
+  "Want": "claude-529"
+ },
+ {
+  "Text": "API Error: 529 Overloaded",
+  "Company": "",
+  "Want": "claude-529"
  }
 ]
