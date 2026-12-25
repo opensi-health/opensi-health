@@ -94,11 +94,11 @@ var ownErrors = map[string]providerErrors{
 		Codes: []ErrorCode{
 			ownError("400", "invalid_request", "A request parameter is malformed or missing.", ""),
 			ownError("400", "invalid_prompt", "A specific message in the request (input on the Responses API, messages on Chat Completions) is invalid (e.g. unsupported role, empty content).", ""),
-			ownError("400", "context_length_exceeded", "The combined input and output tokens exceed the model's context window.", ""),
+			ownError("400", "context_length_exceeded", "The combined input and output tokens exceed the model’s context window.", ""),
 			ownError("401", "authentication", "The API key is missing, invalid, or revoked.", ""),
 			ownError("402", "payment_required", "The account or API key has insufficient credits.", "Add credits and retry."),
 			ownError("403", "permission_denied", "The key is valid but lacks the required permission or the request was blocked by a guardrail.", ""),
-			ownError("403", "content_policy_violation", "The input or output was flagged by a content filter that runs separately from the model (provider- or OpenRouter-level), such as Gemini's SAFETY block.", ""),
+			ownError("403", "content_policy_violation", "The input or output was flagged by a content filter that runs separately from the model (provider- or OpenRouter-level), such as Gemini’s SAFETY block.", ""),
 			ownError("404", "not_found", "The requested resource (model, file, etc.) does not exist.", ""),
 			ownError("413", "payload_too_large", "The request body exceeds the maximum allowed size.", ""),
 			ownError("429", "rate_limit_exceeded", "Request- or token-level rate limit hit.", "Respect the Retry-After header before retrying."),

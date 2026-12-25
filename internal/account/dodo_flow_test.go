@@ -456,7 +456,7 @@ func TestBillingPageStatesHowToCancel(t *testing.T) {
 	f.ok("subscription.active", "active", 30)
 
 	page := f.pages(f.cookie, "/app/billing")
-	for _, want := range []string{"Manage subscription", "The plan stays active until the end of the month or year you paid for"} {
+	for _, want := range []string{"<dt>Payments by</dt><dd>Dodo Payments</dd>", "Manage subscription", "The plan stays active until the end of the month or year you paid for"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the Billing page does not say %q", want)
 		}

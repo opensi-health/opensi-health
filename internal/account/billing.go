@@ -845,3 +845,17 @@ func (b *Billing) razorpayChange(ctx context.Context, payload []byte) (change, b
 
 	return c, true, nil
 }
+
+// providerName is the name of a payment provider as a customer knows it.
+func providerName(p string) string {
+	switch p {
+	case Dodo:
+		return "Dodo Payments"
+	case Stripe:
+		return "Stripe"
+	case Razorpay:
+		return "Razorpay"
+	}
+
+	return p
+}

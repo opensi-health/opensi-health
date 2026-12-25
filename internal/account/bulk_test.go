@@ -641,3 +641,28 @@ func TestI58ActivityAndAuditGoBackOnePage(t *testing.T) {
 		return section(html(t, out), "rows")
 	})
 }
+
+// A service whose status page is not read is not counted among those without
+// a problem.
+func TestTheOverviewCountsOnlyWhatWasRead(t *testing.T) {
+	r := newListRig(t, 4, Pro)
+	r.watch(4)
+
+	read := r.h.d.Official
+	r.h.d.Official = func(id uint32) (status.Status, bool) {
+		if id == 101 {
+			return 0, false
+		}
+
+		return read(id)
+	}
+
+	if page := r.view("/app"); !strings.Contains(page, "of 3 read, 1 not read</small>") {
+		t.Error("the overview does not say that one of four is not read")
+	}
+
+	r.h.d.Official = read
+	if page := r.view("/app"); !strings.Contains(page, "<small>of 4</small>") || strings.Contains(page, "not read</small>") {
+		t.Error("the overview does not count four when all are read")
+	}
+}

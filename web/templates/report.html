@@ -47,8 +47,8 @@
 {{end}}
 <p id="report-legend" class="key">
 <span><span class="tag">O</span>Official status page: we count its incidents{{if $r.Measured}} and have no uptime figure of our own{{end}}</span>
-{{if $r.Measured}}<span><span class="tag">M</span>Measured by us with real model calls</span>{{end}}
-{{if $r.AnyReach}}<span><span class="tag">A</span>{{reachTitle}} checks: {{reachNote}}{{if $r.Measured}} We show no uptime figure for it.{{end}}</span>{{end}}
+{{if $r.Measured}}<span><span class="tag">M</span>Measured by us with real calls</span>{{end}}
+{{if $r.AnyReach}}<span><span class="tag">A</span>{{reachTitle}}. {{reachNote}}{{if $r.Measured}} We show no uptime figure for it.{{end}}</span>{{end}}
 </p>
 <p class="fine">{{if $up}}Uptime is the mean of each day’s success rate on the days we have data for. A dash is a service with no uptime figure of ours. {{end}}{{$r.WorstNote}} Generated {{stamp $r.Generated}}. Free to cite with a link.</p>
 </section>

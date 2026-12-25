@@ -307,6 +307,7 @@ type OutageLog struct {
 	Months  []OutageMonth        // newest first, only months an incident was in
 	Last    *incident.Incident   // the one that goes on, or else the one that began last
 	Since   string               // "6 days ago", "Yesterday", "Today", "Ending now", or "" while one goes on
+	OpenNow int                  // how many go on and are not recovering
 	Longest time.Duration        // the longest one, as the pages show it (I36)
 	// LongestLabel says where the longest one's duration comes from, "" for
 	// nothing to add (incident.DurationLabel).
@@ -392,6 +393,12 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 	}
 
 	o.Months = monthsOf(o.List, now)
+
+	for _, inc := range o.List {
+		if inc.Open() && !inc.Recovering() {
+			o.OpenNow++
+		}
+	}
 
 	if len(o.List) > 0 {
 		o.Last = lastOf(o.List)

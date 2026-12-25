@@ -1742,6 +1742,9 @@ func (w *Web) tools(ctx *gofr.Context) (any, error) {
 		for _, v := range items {
 			if v.LongRunning != nil {
 				notes[v.Def.Slug] = "Long-running regional event"
+				if n := len(longEventsOf(v)); n > 1 {
+					notes[v.Def.Slug] = strconv.Itoa(n) + " long-running regional events"
+				}
 			}
 		}
 

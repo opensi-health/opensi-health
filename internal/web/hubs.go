@@ -98,6 +98,11 @@ func (w *Web) hubPage(h hub) gofr.Handler {
 				p.Nav = "tools"
 			}
 
+			// Its months are pages of the reports.
+			if h.Path == "/uptime" {
+				p.Nav = "reports"
+			}
+
 			links := w.hubLinks(p.S, h)
 
 			// An empty list has nothing for a search engine, and says what it
