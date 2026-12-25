@@ -458,7 +458,7 @@ func (w *Web) home(ctx *gofr.Context) (any, error) {
 		d := map[string]any{
 			"Hero": hero, "Board": board, "Headline": heroHeadline, "Line": heroLine(s, p.Can("alerts")), "UseWithAI": useWithAI, "AskYourAI": askYourAI, "Chips": heroChips(s, p.Now),
 			"Strip": impactStrip(s), "Subscribed": subscribed,
-			"FreeAlerts": account.LimitsFor(account.Free).MaxAlertServices, "ChatAlerts": storesSecrets(p.caps),
+			"FreeAlerts": account.LimitsFor(account.Free).MaxAlertServices,
 			// One light for each service the board counts.
 			"Wall": groupTools(troubleFirst(boardOf(s, p.Now, nil))),
 		}

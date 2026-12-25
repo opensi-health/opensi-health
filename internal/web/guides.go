@@ -66,8 +66,10 @@ type guideStep struct {
 	Title  string
 	Text   []string
 	Blocks []guideBlock
-	Links  []guideLink
-	Pro    bool
+	// Installs are the apps whose own link adds the server (installs.go).
+	Installs []install
+	Links    []guideLink
+	Pro      bool
 	// needs is the feature the step cannot be done without, "" for none.
 	needs string
 	// later is what the page says of the step while that feature is not live;
@@ -222,13 +224,26 @@ func (w *Web) guides(p *Page) []howto {
 		arrives += " Pro sends each email alert as it happens too."
 	}
 
+	// Without an account: only where an address can be stored.
+	var noAccount []guideStep
+	if p.NoAccount() {
+		noAccount = []guideStep{
+			{needs: alerts, Title: "Pick services and a place", Text: []string{
+				"On “Set up alerts” tick up to " + freeN + " services and press Slack, Discord or Webhook. You need no account. You then pick a channel on Slack’s or Discord’s own page, or paste the address of a webhook, whichever the page asks for.",
+				"A test arrives there at once. From then on alerts go out as they happen.",
+				"Each message in Slack, Discord or Google Chat has a link that changes the services, sends a test or stops the alerts. Anyone in that channel can use it. For a webhook of your own the link is shown once, when you connect it.",
+				"For email, or more than " + freeN + " services, sign in: the steps below are for that.",
+			}, Links: []guideLink{{"Set up alerts", account.SetupPath}}},
+		}
+	}
+
 	first := ready(p, howto{
 		Slug: "first-alert", Name: "Set up your first alert",
 		Problem: "Hear that a service has trouble without watching a page.",
 		Later:   "This guide will show how to get an email when a service has trouble.",
-		Desc:    "Set up a free email alert for a Super Intelligence (AI) service: sign in, pick the services you use and send a test.",
-		Steps: []guideStep{
-			{needs: alerts, Title: "Sign in", Text: []string{
+		Desc:    "Set up a free alert for a Super Intelligence (AI) service in Slack, Discord, a webhook or email, and send a test.",
+		Steps: append(noAccount, []guideStep{
+			{needs: alerts, Title: "Sign in for email", Text: []string{
 				"Enter your email address and press “Email me a sign-in link”. Open the link in the mail to sign in; if nothing happens, press “Sign in”. There is no password.",
 			}, Links: []guideLink{{"Open the sign-in page", "/signin?next=%2Fapp%2Falerts"}}},
 			{needs: alerts, Title: "Pick your services", Text: []string{
@@ -243,7 +258,7 @@ func (w *Web) guides(p *Page) []howto {
 			{needs: alerts, Title: "Send a test", Text: []string{
 				"On the Channels page press “Send test” beside your email. The test is sent now, whatever your plan. One test per channel a minute.",
 			}, Links: []guideLink{{"Open your channels", "/app/channels"}}},
-		},
+		}...),
 	}, nextStep("Send alerts to your team’s chat", "/guides/channels", alerts), nextStep("See every service we watch", "/tools", ""))
 
 	// ---- channels ----
@@ -276,11 +291,16 @@ func (w *Web) guides(p *Page) []howto {
 		}
 
 		channels.Steps = []guideStep{
+			{needs: alerts, Title: "Two ways in", Text: []string{
+				"“Set up alerts” takes each address below and needs no account: up to " + freeN + " services, one channel. Signed in, the Channels page takes the same addresses, and sends every alert of yours to each channel on it.",
+			}, Links: []guideLink{{"Set up alerts", account.SetupPath}, {"Open your channels", "/app/channels"}}},
 			{needs: alerts, Title: "Slack", Text: []string{
+				"Where the page offers to open Slack, press it, pick a channel and press Allow: there is nothing to paste. Your workspace may need an admin to approve the app first.",
 				"In Slack, create an incoming webhook for the channel that should hear alerts. Its address starts with https://hooks.slack.com/.",
 				"Here, press “Add channel”, choose Slack, paste the address and press “Add channel”.",
 			}, Links: add},
 			{needs: alerts, Title: "Discord", Text: []string{
+				"Where the page offers to open Discord, press it, pick a server and a channel and press Authorize. You need the “Manage Webhooks” permission there.",
 				"In the Discord channel’s settings, create a webhook and copy its address. It starts with https://discord.com/api/webhooks/.",
 				"Here, press “Add channel”, choose Discord, paste the address and press “Add channel”.",
 			}, Links: add},
@@ -290,12 +310,15 @@ func (w *Web) guides(p *Page) []howto {
 			}, Links: add},
 			{needs: alerts, Title: "Your own webhook", Text: []string{
 				"Press “Add channel”, choose Webhook and give an https address that is reachable on the public internet.",
-				"Give a signing secret of 16 to 256 characters, or leave it empty: we then make one and show it to you once.",
-				"We send a JSON POST. Answer with a 2xx status within " + Span(notify.SendTimeout) + ". After a server error, a 429 or no answer we try once more. A redirect is not followed.",
+				"Without an account, we first send a test whose code field holds six digits. Enter them on the page to show that the address is yours; you then get a signing secret, shown once.",
+				"Signed in, give a signing secret of 16 to 256 characters, or leave it empty: we then make one and show it to you once.",
+				"We send a JSON POST. Answer with a 2xx status: within " + Span(notify.GuestTimeout) + " for alerts set up without an account, within " + Span(notify.SendTimeout) + " for alerts of a signed-in team. A redirect is not followed.",
+				"For a signed-in team, after a server error, a 429 or no answer we try once more. Without an account we try an alert once more only when you surely did not take it: we could not connect, or you answered with a server error or a 429. A code is sent once.",
 			}, Links: add},
 			{needs: alerts, Title: "Check the signature", Text: []string{
-				"Each request carries X-OpenSI-Timestamp (seconds since 1970) and X-OpenSI-Signature. The signature is “sha256=” and the hex HMAC-SHA256, under your secret, of the timestamp, a dot and the body exactly as received.",
+				"A signed request carries X-OpenSI-Timestamp (seconds since 1970) and X-OpenSI-Signature. The signature is “sha256=” and the hex HMAC-SHA256, under your secret, of the timestamp, a dot and the body exactly as received.",
 				"Refuse a request whose signature does not match, or whose timestamp is more than five minutes old.",
+				"One message is not signed: without an account, the one with the six-digit code, which is sent before there is a secret.",
 			}, Blocks: []guideBlock{{ID: "verify", Label: "Python", Text: verifyExample}}},
 			{needs: alerts, Title: "Read the body", Text: []string{
 				events + "or test.",
@@ -328,14 +351,19 @@ func (w *Web) guides(p *Page) []howto {
 		Problem: "Let your coding agent ask whether a service is down before it blames your code.",
 		Desc:    "Add the OpenSI MCP server to Claude, Cursor or VS Code so an agent can check a Super Intelligence (AI) provider. No key.",
 		Steps: []guideStep{
-			{Title: "Add the server", Text: []string{
-				"The server is at " + mcpURL + ". It needs no account and no key, and it only reads. Pick your client.",
+			{Title: "Add it to your app", Text: []string{
+				"The server is at " + mcpURL + ". It needs no account and no key, and it only reads. Press your app: it opens with the address filled in, and asks you before it adds anything.",
+			}, Installs: installs(mcpURL), Links: []guideLink{{"The server’s documentation", RepoURL + "/blob/main/docs/MCP.md"}}},
+			{Title: "Or paste one line", Text: []string{
+				"If a button does nothing, the app is not on this device. On a Claude Team or Enterprise plan, an Owner adds the server for the organization, and members then connect to it.",
+				"There is no button for ChatGPT here. If your ChatGPT lets you add a server, give it the address above.",
 			}, Blocks: []guideBlock{
-				{Label: "Claude Code", Text: "claude mcp add --transport http opensi " + mcpURL},
-				{Label: "Claude Desktop, claude_desktop_config.json", Text: "{\n  \"mcpServers\": {\n    \"opensi\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"mcp-remote\", \"" + mcpURL + "\"]\n    }\n  }\n}"},
+				{ID: "claude-code", Label: "Claude Code", Text: "claude mcp add --transport http --scope user opensi " + mcpURL},
+				{ID: "codex", Label: "Codex", Text: "codex mcp add opensi --url " + mcpURL},
+				{ID: "gemini-cli", Label: "Gemini CLI", Text: "gemini mcp add --transport http --scope user opensi " + mcpURL},
 				{Label: "Cursor, .cursor/mcp.json", Text: "{\n  \"mcpServers\": {\n    \"opensi\": {\n      \"url\": \"" + mcpURL + "\"\n    }\n  }\n}"},
 				{Label: "VS Code, .vscode/mcp.json", Text: "{\n  \"servers\": {\n    \"opensi\": {\n      \"type\": \"http\",\n      \"url\": \"" + mcpURL + "\"\n    }\n  }\n}"},
-			}, Links: []guideLink{{"The server’s documentation", RepoURL + "/blob/main/docs/MCP.md"}}},
+			}},
 			{Title: "Try it without a client", Text: []string{
 				"This asks for the status of Claude. The answer is JSON, with the text in result.content.",
 			}, Blocks: []guideBlock{{Label: "curl", Text: "curl -s " + mcpURL + " \\\n  -H 'Content-Type: application/json' \\\n  -H 'Accept: application/json, text/event-stream' \\\n  -d '" + MCPCurlBody + "'"}}},
@@ -542,7 +570,7 @@ func (w *Web) useCases(p *Page) []howto {
 		Steps: []guideStep{
 			{Title: "Connect the MCP server", Text: []string{
 				"No key is needed. This adds it to Claude Code.",
-			}, Blocks: []guideBlock{{Label: "Claude Code", Text: "claude mcp add --transport http opensi " + base + "/mcp"}},
+			}, Blocks: []guideBlock{{Label: "Claude Code", Text: "claude mcp add --transport http --scope user opensi " + base + "/mcp"}},
 				Links: []guideLink{{"Other clients", "/guides/mcp"}}},
 			{Title: "Check before the call", Text: []string{
 				"Call get_status with the service, such as openai or claude. The answer says whether it is down and where that comes from. no-data means we cannot tell, not that it is down.",
@@ -593,8 +621,13 @@ func (w *Web) useCases(p *Page) []howto {
 		}, Links: []guideLink{{"How we count reports", "/methodology"}}})
 	}
 
+	getAlert := "Sign in with your email and pick up to " + freeN + " services. Email alerts on the Free plan come in one mail a day."
+	if p.NoAccount() {
+		getAlert = "Pick up to " + freeN + " services and press Slack, Discord or Webhook: no account needed. For email you sign in; email alerts on the Free plan come in one mail a day."
+	}
+
 	everyDay = append(everyDay, guideStep{needs: alerts, Title: "Get a free alert", Text: []string{
-		"Sign in with your email and pick up to " + freeN + " services. Email alerts on the Free plan come in one mail a day.",
+		getAlert,
 	}, Links: []guideLink{{"Set up your first alert", "/guides/first-alert"}}})
 
 	people := ready(p, howto{

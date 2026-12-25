@@ -29,6 +29,11 @@ var (
 // says when that plan's real alerts come. A nil error means the endpoint
 // accepted it; any other error is the reason, safe to show.
 func (d *Dispatcher) SendTest(ctx context.Context, teamID, channelID uint64, plan account.Plan) error {
+	return d.sendTest(ctx, teamID, channelID, plan, d.attempt)
+}
+
+func (d *Dispatcher) sendTest(ctx context.Context, teamID, channelID uint64, plan account.Plan,
+	attempt func(context.Context, store.AlertChannel, Message) error) error {
 	list, err := d.repo.EnabledChannels(ctx, teamID)
 	if err != nil {
 		return err
@@ -46,6 +51,13 @@ func (d *Dispatcher) SendTest(ctx context.Context, teamID, channelID uint64, pla
 		return ErrNoChannel
 	}
 
+	return d.testChannel(ctx, c, plan, attempt)
+}
+
+// testChannel sends a test to a channel, whether or not it is on.
+func (d *Dispatcher) testChannel(ctx context.Context, c store.AlertChannel, plan account.Plan,
+	attempt func(context.Context, store.AlertChannel, Message) error) error {
+	teamID := c.TeamID
 	now := d.o.Now()
 
 	id, fresh, err := d.repo.InsertDelivery(ctx, store.Delivery{
@@ -71,7 +83,7 @@ func (d *Dispatcher) SendTest(ctx context.Context, teamID, channelID uint64, pla
 
 	msg, err := testMessage(d.o.BaseURL, now, c.Kind == account.ChannelEmail && !account.InstantEmail(plan))
 	if err == nil {
-		err = d.attempt(ctx, c, msg)
+		err = attempt(ctx, c, msg)
 	}
 
 	outcome, text := store.DeliverySent, ""

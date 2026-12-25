@@ -697,7 +697,7 @@ func TestUserAndTeamLookups(t *testing.T) {
 	}
 
 	s, m := mock(t)
-	m.ExpectQuery(`SELECT id, name, owner_id, plan FROM teams WHERE id = \?`).WithArgs(uint64(3)).
+	m.ExpectQuery(`SELECT id, name, COALESCE\(owner_id, 0\), plan FROM teams WHERE id = \?`).WithArgs(uint64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "owner_id", "plan"}).AddRow(3, "Ada's team", 7, "team"))
 
 	if team, ok, err := s.TeamByID(ctx, 3); !ok || err != nil || team != (Team{ID: 3, Name: "Ada's team", OwnerID: 7, Plan: "team"}) {

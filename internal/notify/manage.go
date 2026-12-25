@@ -201,7 +201,7 @@ func (m *Manager) AddChannel(ctx context.Context, in account.ChannelInput) (stri
 			return "", httpx.BadRequest("The URL was refused: " + err.Error() + ".")
 		}
 
-		ep := endpoint{URL: in.URL}
+		ep := endpoint{URL: in.URL, Key: in.Key}
 
 		switch in.Kind {
 		case account.ChannelSlack:
@@ -239,10 +239,12 @@ func (m *Manager) AddChannel(ctx context.Context, in account.ChannelInput) (stri
 		}
 
 		// What the UI may show: the host, and the tail of the URL.
-		c.Target = u.Hostname() + " " + account.Mask(in.URL)
+		if c.Target = account.PlaceOf(in.URL); in.Place != "" {
+			c.Target = in.Place
+		}
 	}
 
-	dup, err := m.duplicate(ctx, existing, c, in.URL)
+	dup, err := m.duplicate(ctx, existing, c, in.URL, in.Key)
 	if err != nil {
 		return "", err
 	}
@@ -261,8 +263,9 @@ func (m *Manager) AddChannel(ctx context.Context, in account.ChannelInput) (stri
 // duplicate reports whether the team already has channel c. An email channel
 // is its address. A Slack or webhook channel is its URL, which only the sealed
 // endpoint holds: the target is a display hint, and two endpoints on one host
-// whose URLs end alike share it.
-func (m *Manager) duplicate(ctx context.Context, existing []store.AlertChannel, c store.AlertChannel, rawURL string) (bool, error) {
+// whose URLs end alike share it. One picked on Slack's or Discord's page is
+// that channel, by key, whatever address it came with.
+func (m *Manager) duplicate(ctx context.Context, existing []store.AlertChannel, c store.AlertChannel, rawURL, key string) (bool, error) {
 	if c.Kind == account.ChannelEmail {
 		for _, e := range existing {
 			if e.Kind == c.Kind && e.Target == c.Target {
@@ -291,7 +294,7 @@ func (m *Manager) duplicate(ctx context.Context, existing []store.AlertChannel, 
 		}
 
 		var ep endpoint
-		if json.Unmarshal(raw, &ep) == nil && ep.URL == rawURL {
+		if json.Unmarshal(raw, &ep) == nil && (ep.URL == rawURL || key != "" && ep.Key == key) {
 			return true, nil
 		}
 	}

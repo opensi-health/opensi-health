@@ -279,6 +279,9 @@ type Payload struct {
 	Incident *IncidentPayload `json:"incident,omitempty"`
 	Drift    *DriftPayload    `json:"drift,omitempty"`
 	Check    *CheckPayload    `json:"check,omitempty"`
+	// Code is in the first test to a webhook set up without an account: the
+	// person types it back, which shows that the address is theirs.
+	Code string `json:"code,omitempty"`
 }
 
 // IncidentPayload describes an incident to a webhook receiver.

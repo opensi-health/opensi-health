@@ -126,7 +126,7 @@ func TestHeaderAndFooterNavigation(t *testing.T) {
 
 	where = "header button Get alerts"
 	p.goTo("/about")
-	p.see(where, p.clickThrough(where, `header a[data-alerts][href="/alerts"]`), 200, "Get alerts")
+	p.see(where, p.clickThrough(where, `header a[data-alerts][href="/alerts"]`), 200, "Set up alerts")
 	p.clean(where)
 
 	// Sign in, and the logo.

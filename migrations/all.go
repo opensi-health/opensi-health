@@ -30,6 +30,7 @@ func All() map[int64]migration.Migrate {
 		categoriesKey:    run(categories...),
 		weeklyKey:        {UP: addWeekly},
 		unreadKey:        run(unreadTables...),
+		guestKey:         run(guests...),
 	}
 }
 
@@ -199,6 +200,26 @@ const weeklyWeeks = `CREATE TABLE IF NOT EXISTS digest_weeks (
 		noted_at DATETIME(3)  NOT NULL,
 		PRIMARY KEY (week)
 	)` + tableOpts
+
+// guestKey is the migration that lets alerts be set up without an account: a
+// team may have no owner, and guest_links holds the hash of the link that
+// manages such a team. where_hash names the place its alerts go to, so that
+// one place is set up once. Every statement can run again.
+const guestKey = 20261225000001
+
+var guests = []string{
+	`ALTER TABLE teams MODIFY owner_id BIGINT UNSIGNED NULL`,
+	`CREATE TABLE IF NOT EXISTS guest_links (
+		token_hash CHAR(64)        NOT NULL,
+		team_id    BIGINT UNSIGNED NOT NULL,
+		where_hash CHAR(64)        NOT NULL,
+		created_at DATETIME(3)     NOT NULL,
+		PRIMARY KEY (token_hash),
+		UNIQUE KEY uq_guest_links_team (team_id),
+		UNIQUE KEY uq_guest_links_where (where_hash),
+		CONSTRAINT fk_guest_links_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE
+	)` + tableOpts,
+}
 
 // addWeekly can run again. MySQL commits each table change on its own, so a
 // start cut off before the migration was recorded leaves a part of it done.

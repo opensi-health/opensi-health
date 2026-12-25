@@ -82,7 +82,9 @@ func walkVPages(t *testing.T) []walkVPage {
 	// page), and the confirm page opened with no link behind it, say so.
 	add(400, "/auth/magic?token=walk", "/auth/magic/confirm")
 	add(404, "/walk-no-such-page", "/status/walk-no-such", "/incidents/999999999", "/waitlist?feature=walk",
-		"/newsletter/confirm?token=walk", "/newsletter/unsubscribe?token=walk")
+		"/newsletter/confirm?token=walk", "/newsletter/unsubscribe?token=walk",
+		// A link that manages nothing, and Slack's approval without its keys.
+		"/alerts/manage?token=walk", "/connect/slack", "/connect/slack/callback")
 
 	return out
 }

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/opensi-health/opensi-health/internal/httpx"
 )
 
 // No per-address limit of this package remembers an address for longer than
@@ -15,6 +17,13 @@ func TestNoLimitOutlivesWhatThePrivacyPageSays(t *testing.T) {
 
 	auth := NewAuth(nil, nil, "https://health.example", "", "", now, nil)
 	news := NewNewsletter(nil, nil, "https://health.example", "", now)
+
+	c := newConnector(Deps{})
+	for i, l := range []*httpx.Limiter{c.perVisitor, c.perSite, c.perAddress, c.perAsker, c.perHost, c.perInstance, c.sent, c.codes, c.tries, c.used, c.manage} {
+		if l.Window() > k.LongestLimit || l.Window() > connectWindow {
+			t.Errorf("limiter %d of the alert pages remembers for %s, longer than the %s the privacy page states", i, l.Window(), k.LongestLimit)
+		}
+	}
 
 	for name, w := range map[string]time.Duration{
 		"sign-in links per address": auth.ipLimit.Window(), "sign-in links per email": auth.emailLimit.Window(),

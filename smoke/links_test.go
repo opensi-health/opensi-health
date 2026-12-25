@@ -36,7 +36,7 @@ func TestEveryLinkOnEveryPageResolves(t *testing.T) {
 	public := []string{
 		"/", "/status/" + s.slug, "/status/" + s.slug + "/" + s.model, "/is-" + s.slug + "-down", "/tools", "/tools/" + s.category,
 		"/incidents", "/incidents/" + s.incident, "/compare/" + s.slug + "-vs-" + s.other, "/fastest-llm-api", "/drift",
-		"/reports/" + s.month, "/methodology", "/pricing", "/about", "/privacy", "/terms", "/docs/api", "/signin",
+		"/reports/" + s.month, "/methodology", "/pricing", "/about", "/privacy", "/terms", "/docs/api", "/signin", "/alerts",
 		"/status/no-such-service", "/newsletter/confirm?token=nope",
 	}
 
@@ -238,7 +238,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	follow("/", "popular check", `nav[aria-label="Footer, popular checks"] a`, "")
 	follow("/", "email alerts", `#hero-alerts a[href="/alerts"]`, "")
 	follow("/", "Check a service", `#start a[href="/tools"]`, "Every Super Intelligence service")
-	follow("/", "Get told when one breaks", `#start a[href="/alerts"]`, "Get alerts")
+	follow("/", "Get told when one breaks", `#start a[href="/alerts"]`, "Set up alerts")
 	follow("/", "Use with your AI", `#start a[href="/guides/mcp"]`, "MCP")
 	follow("/", "How we measure", `.hero a[href="/methodology"]`, "")
 	follow("/fastest-llm-api", "ranked row", `#live ol a[href^="/status/"]`, "")
@@ -247,7 +247,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	// Status page.
 	st := "/status/" + s.slug
 	follow(st, "breadcrumb", `nav[aria-label="Breadcrumb"] a`, "")
-	follow(st, "button Alert me", `main a.btn[href^="/signin?next=%2Fapp%2Falerts%3Fservice%3D"]`, "Get alerts for ")
+	follow(st, "button Alert me", `main a.btn[href^="/alerts?service="]`, "Set up alerts")
 	follow(st, "model row", `table a[href^="`+st+`/"]`, "")
 	follow(st, "link Is it down right now", `a[href="/is-`+s.slug+`-down"]`, "down right now?")
 	follow(st, "chip to another status", `main a.tab[href^="/status/"]`, "")
@@ -270,7 +270,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 
 	// Is-it-down page.
 	down := "/is-" + s.slug + "-down"
-	follow(down, "link Turn on alerts", `main ol a[href^="/signin?next=%2Fapp%2Falerts%3Fservice%3D"]`, "Get alerts for ")
+	follow(down, "link Turn on alerts", `main ol a[href^="/alerts?service="]`, "Set up alerts")
 	follow(down, "link Full status and history", `main a[href="`+st+`"]`, "")
 	follow(down, "chip Is another service down", `main a.tab[href^="/is-"]`, "down right now?")
 	follow(down, "link All Super Intelligence services", `main a[href="/tools"]`, "Every Super Intelligence service")
@@ -289,7 +289,7 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	if inc != "" {
 		follow(inc, "breadcrumb", `nav[aria-label="Breadcrumb"] a`, "")
 		follow(inc, "button to the service status", `main aside a[href^="/status/"]`, "")
-		follow(inc, "link Get an alert next time", `main a[href^="/alerts?service="]`, "Get alerts for ")
+		follow(inc, "link Get an alert next time", `main a[href^="/alerts?service="]`, "Set up alerts")
 	}
 
 	// Comparison.

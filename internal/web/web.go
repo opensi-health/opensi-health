@@ -384,6 +384,10 @@ func (p *Page) Can(feature string) bool { return p.caps != nil && p.caps.Live(fe
 // key, which it then stores.
 func (p *Page) KeepsKeys() bool { return p.caps != nil && p.caps.KeepsKeys() }
 
+// NoAccount reports whether alerts can be set up here without an account:
+// they are live, and a webhook address can be stored.
+func (p *Page) NoAccount() bool { return p.Can("alerts") && storesSecrets(p.caps) }
+
 // DriftReady reports whether the drift leaderboard is put forward: linked
 // from the header (driftReady).
 func (p *Page) DriftReady() bool { return p.S != nil && driftReady(p.S) }
@@ -394,8 +398,7 @@ func (p *Page) DriftReady() bool { return p.S != nil && driftReady(p.S) }
 func (p *Page) AlertsBox() bool { return p.Can("alerts") || p.Can("weekly_email") }
 
 // AlertsHref is where "Get alerts" leads from this page. With alerts live it
-// is the alerts of the dashboard (/alerts), through sign-in, never the
-// weekly email's form. While they are coming soon it is where an address
+// is where they are set up (/alerts), never the weekly email's form. While they are coming soon it is where an address
 // is taken: the waitlist with this page's service, or the hero's form.
 func (p *Page) AlertsHref() string {
 	switch {
@@ -762,6 +765,13 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		// The waitlist form is a public page, whoever opens it. Its first
 		// sentence is its description.
 		p.Desc, _ = data["Lead"].(string)
+	case name == "app_connect":
+		// So is setting up alerts without an account. Only its first step
+		// loads the analytics scripts: every later one shows a secret, or has
+		// the link's token in its address, and a script would send it on.
+		if data["Step"] != "setup" {
+			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+		}
 	case name == "app_signin" || name == "app_signin_sent":
 		// Signing in stands on its own, signed in or not: it carries
 		// nothing of the visitor's account.
@@ -781,6 +791,12 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		}
 	default:
 		p.Auth = true
+	}
+
+	// The page Slack or Discord sends people back to, whichever it is, has
+	// their code in its address.
+	if strings.HasPrefix(httpx.From(ctx).Path, "/connect/") {
+		p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
 	}
 
 	return w.private(ctx, name, p)
@@ -925,6 +941,7 @@ func PageName(template string) string { return pageNames[template] }
 var pageDescs = map[string]string{
 	"app_signin":      "Sign in to OpenSI Health to choose the Super Intelligence services you get alerts for.",
 	"app_signin_sent": "We emailed you a sign-in link for OpenSI Health.",
+	"app_connect":     "Get told in Slack, Discord or a webhook when a Super Intelligence service has trouble. No account needed.",
 	"app_newsletter":  "Confirm or stop the OpenSI Health weekly email.",
 	"app_dashboard":   "Your OpenSI Health alerts, channels, API keys, checks of your own calls and plan.",
 }
@@ -940,6 +957,7 @@ var adminSections = map[string]string{
 var pageNames = map[string]string{
 	"app_signin":      "Sign in",
 	"app_signin_sent": "Check your inbox",
+	"app_connect":     "Set up alerts",
 	"app_newsletter":  "Weekly email",
 	"app_dashboard":   "Dashboard",
 }

@@ -1,0 +1,103 @@
+{{define "app_connect"}}{{$ := .}}
+<div class="stack xl">
+{{if eq .Step "setup"}}
+<div class="stack sm"><h1>Set up alerts</h1>
+<p class="lead">Free for {{.Free}} services. Slack, Discord and webhooks need no account.</p></div>
+{{template "connect-error" .}}
+<form method="post" action="/alerts/connect" class="stack xl" id="setup">
+{{template "connect-picks" .}}
+<fieldset class="stack fs"><legend><h2>Where should we tell you?</h2></legend>
+<div class="places">
+{{range .Places}}<button class="place" type="submit" name="to" value="{{.Kind}}"><span class="mark" aria-hidden="true">{{.Mark}}</span><span><b>{{.Name}}</b><small>{{.Does}}</small></span>{{icon "next"}}</button>
+{{end}}<a class="place" href="/guides/mcp"><span class="mark" aria-hidden="true">As</span><span><b>Your own assistant</b><small>Ask it whether something is down. It sends no alerts.</small></span>{{icon "next"}}</a>
+</div>
+{{if or .Slack .Discord}}<p class="fine">{{if .Slack}}At work, Slack may ask an admin to approve the app first. If you would rather not wait, use email. {{end}}{{if .Discord}}In Discord you need the “Manage Webhooks” permission.{{end}}</p>{{end}}
+</fieldset>
+</form>
+
+{{else if eq .Step "paste"}}
+<div class="stack sm"><h1>Paste the {{if eq .To "slack"}}Slack{{else if eq .To "discord"}}Discord{{else}}webhook{{end}} address</h1>
+<p class="lead">{{if eq .To "slack"}}It starts with https://hooks.slack.com/.{{else if eq .To "discord"}}It starts with https://discord.com/api/webhooks/.{{else}}From Slack, Discord, Google Chat, or an https address of your own.{{end}} We send a test there right away.</p></div>
+{{template "connect-error" .}}
+<form method="post" action="/alerts/connect" class="stack">
+{{range .Services}}<input type="hidden" name="service" value="{{.Slug}}">{{end}}{{if .Serious}}<input type="hidden" name="serious" value="1">{{end}}
+<input type="hidden" name="to" value="{{.To}}">
+<div class="stack sm"><label for="hook-url">Webhook address</label>
+<input class="in" id="hook-url" type="url" name="url" value="{{.URL}}" placeholder="https://" inputmode="url" autocomplete="off" spellcheck="false" required{{if .Error}} aria-invalid="true" aria-describedby="connect-error"{{end}}></div>
+<div class="line"><button class="btn big" type="submit">Connect and send a test</button><a class="btn3" href="{{.Back}}">Back</a></div>
+</form>
+<p class="fine">No address yet? <a href="/guides/channels">How to make one</a>. It is stored encrypted and never shown again in full: anyone who has it can post to that channel.</p>
+
+{{else if eq .Step "code"}}
+<div class="stack sm"><h1>Is this address yours?</h1>
+<p class="lead">We sent a test to {{.Host}}. Its “code” is six digits long.</p></div>
+{{template "connect-error" .}}
+<form method="post" action="/alerts/code" class="stack">
+<input type="hidden" name="pending" value="{{.Pending}}">
+<div class="stack sm"><label for="hook-code">Code from the test</label>
+<input class="in short" id="hook-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required{{if .Error}} aria-invalid="true" aria-describedby="connect-error"{{end}}></div>
+<div class="line"><button class="btn big" type="submit">Turn alerts on</button></div>
+</form>
+<p class="fine">This keeps other people from pointing our alerts at an address that is not theirs. The code works for {{.Minutes}} minutes.</p>
+
+{{else if eq .Step "manage"}}
+<div class="stack sm"><h1>{{.Title}}</h1>
+<p class="lead">{{if .Guest.Stopped}}The address stopped working, so nothing is sent there. A test that arrives turns the alerts on again.{{else if .New}}We just sent a test there. You will hear about {{join .Names ", "}}.{{else}}You hear here about {{join .Names ", "}}.{{end}}</p></div>
+{{with .Notice}}<p class="notice notice-ok" role="status">{{.}}</p>{{end}}
+{{template "connect-error" .}}
+{{if .Secret}}
+<section class="card pad stack" aria-labelledby="once"><h2 id="once">Copy these two now</h2>
+<p class="fine">They are shown once. The signing secret checks that a message is from us. The link changes or stops these alerts.</p>
+<div class="stack sm"><span class="small">Signing secret</span><pre class="code" tabindex="0">{{.Secret}}</pre><button type="button" class="btn2 start" data-copy="{{.Secret}}">Copy the secret</button></div>
+<div class="stack sm"><span class="small">Link to change or stop</span><pre class="code" tabindex="0">{{.Link}}</pre><button type="button" class="btn2 start" data-copy="{{.Link}}">Copy the link</button></div>
+<p><a href="/guides/channels" class="go">How to check a signature →</a></p>
+</section>
+{{else if .New}}<p class="fine">Each message there has a link to this page. Anyone in that channel can use it to change or stop these alerts.</p>{{end}}
+<form method="post" action="/alerts/manage" class="line">
+<input type="hidden" name="token" value="{{.Token}}">
+<button class="btn2" type="submit" name="do" value="test">{{if .New}}Didn’t arrive? Send again{{else}}Send a test{{end}}</button>
+<button class="btn3" type="submit" name="do" value="ask">Disconnect</button>
+</form>
+<form method="post" action="/alerts/manage" class="stack xl" id="setup">
+<input type="hidden" name="token" value="{{.Token}}">
+{{template "connect-picks" .}}
+<div class="line"><button class="btn" type="submit" name="do" value="save">Save</button></div>
+</form>
+
+{{else if eq .Step "ask"}}
+<div class="stack sm"><h1>Stop alerts in {{.Guest.Place}}?</h1>
+<p class="lead">We delete the address we hold and the services you picked.</p></div>
+<form method="post" action="/alerts/manage" class="line">
+<input type="hidden" name="token" value="{{.Token}}">
+<button class="btn" type="submit" name="do" value="stop">Disconnect</button><a class="btn2" href="/alerts/manage?token={{.Token}}">Keep them</a>
+</form>
+
+{{else if eq .Step "stopped"}}
+<div class="stack sm"><h1>Disconnected</h1>
+<p class="lead">Nothing more is sent to {{.Guest.Place}}.</p></div>
+{{if eq .Kind "Slack"}}<p class="fine">OpenSI Health may still be listed among your apps in Slack. You can remove it there.</p>{{end}}
+<div class="line"><a class="btn2" href="/alerts">Set up again</a><a class="btn3" href="/">See what is down now</a></div>
+
+{{else}}
+<div class="stack sm"><h1>This link no longer works</h1><p class="lead">The alerts it managed were stopped, or set up again. If they were set up again in Slack, Discord or Google Chat, the newest message there has the current link.</p></div>
+<div class="line"><a class="btn" href="/alerts">Set up alerts</a></div>
+{{end}}
+</div>
+{{end}}
+
+{{define "connect-error"}}{{with .Error}}<p class="notice notice-warn" id="connect-error" role="alert">{{.}}</p>{{end}}{{end}}
+
+{{/* The services as pills to tick. Without a script the server counts them;
+     with one (site.js) the ones past the limit wait until another is taken off. */}}
+{{define "connect-picks"}}
+<fieldset class="stack fs" id="picks" data-most="{{.Free}}"><legend><h2>Which services?</h2></legend>
+<div class="pick">{{range .First}}{{template "connect-pick" .}}{{end}}</div>
+{{if .Rest}}<details class="folded"><summary class="go">More services {{icon "down"}}</summary>
+<div class="stack sm"><input class="in short" type="search" id="pick-find" aria-label="Find a service" placeholder="Find a service" autocomplete="off" hidden>
+<div class="pick" id="pick-rest">{{range .Rest}}{{template "connect-pick" .}}{{end}}</div></div></details>{{end}}
+<p class="small" id="picks-count" role="status">Up to {{.Free}}, free.</p>
+<label class="check"><input type="checkbox" name="serious" value="1"{{if .Serious}} checked{{end}}>Only serious problems</label>
+</fieldset>{{end}}
+
+{{define "connect-pick"}}<label class="tab" data-name="{{.Terms}}"><input type="checkbox" name="service" value="{{.Slug}}"{{if .Picked}} checked{{end}}>{{.Name}}</label>
+{{end}}

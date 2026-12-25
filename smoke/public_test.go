@@ -120,6 +120,7 @@ func TestPublicPagesLoad(t *testing.T) {
 		{"/privacy", ""},
 		{"/terms", ""},
 		{"/docs/api", "Data API"},
+		{"/guides/mcp", "MCP"},
 		{"/signin", "Sign in"},
 	}
 
@@ -499,7 +500,7 @@ func TestUnknownPathIsAStyledPage(t *testing.T) {
 // the dashboard goes on to the sign-in page, which comes back to it.
 func TestAccountAddressesLeadToTheDashboard(t *testing.T) {
 	for path, want := range map[string]string{
-		"/alerts": "/app/alerts", "/account": "/app/settings",
+		"/account":    "/app/settings",
 		"/app/alerts": "/signin?next=%2Fapp%2Falerts", "/app/billing": "/signin?next=%2Fapp%2Fbilling",
 		"/app/settings": "/signin?next=%2Fapp%2Fsettings", "/app/keys": "/signin?next=%2Fapp%2Fkeys",
 	} {
@@ -507,6 +508,11 @@ func TestAccountAddressesLeadToTheDashboard(t *testing.T) {
 		if a.Status/100 != 3 || a.Location != want {
 			failf(t, "GET %s = %d to %q, want a redirect to %s", path, a.Status, a.Location, want)
 		}
+	}
+
+	// /alerts needs no account: it is the page that sets alerts up.
+	if a := call(t, "GET", "/alerts", nil, nil); a.Status != 200 || !strings.Contains(a.Body, "<h1>Set up alerts</h1>") {
+		failf(t, "GET /alerts = %d to %q, want the page that sets up alerts", a.Status, a.Location)
 	}
 }
 

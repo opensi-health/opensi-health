@@ -654,8 +654,8 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 	}
 
 	for path, sel := range map[string]string{
-		"/status/" + s.slug:       `main a.btn[href^="/signin?next=%2Fapp%2Falerts%3Fservice%3D"]`,
-		"/is-" + s.slug + "-down": `main ol a[href^="/signin?next=%2Fapp%2Falerts%3Fservice%3D"]`,
+		"/status/" + s.slug:       `main a.btn[href^="/alerts?service="]`,
+		"/is-" + s.slug + "-down": `main ol a[href^="/alerts?service="]`,
 		"/incidents":              `main a[href="/alerts"]`,
 		"/docs/api":               `main a[href="/app/keys"]`,
 		"/signin":                 `main form[action="/signin"]`,

@@ -214,7 +214,7 @@ func TestSeededAdminCountsAndClearHistory(t *testing.T) {
 	}
 
 	m.ExpectQuery("SELECT COUNT\\(\\*\\) FROM users").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(12))
-	m.ExpectQuery("SELECT plan, COUNT\\(\\*\\) FROM teams GROUP BY plan").
+	m.ExpectQuery("SELECT plan, COUNT\\(\\*\\) FROM teams WHERE owner_id IS NOT NULL GROUP BY plan").
 		WillReturnRows(sqlmock.NewRows([]string{"plan", "n"}).AddRow("free", 9).AddRow("pro", 3))
 
 	users, plans, err := st.AdminCounts(ctx)

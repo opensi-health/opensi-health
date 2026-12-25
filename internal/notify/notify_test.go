@@ -42,6 +42,7 @@ type fakeRepo struct {
 
 	emailsToday int
 	batches     int // ChannelsOfTeams calls
+	guests      map[uint64]bool
 }
 
 type delivery struct {
@@ -50,6 +51,7 @@ type delivery struct {
 	status string
 	err    string
 	line   string
+	at     time.Time
 }
 
 func newRepo() *fakeRepo {
@@ -75,7 +77,7 @@ func (f *fakeRepo) MatchingRules(_ context.Context, serviceID uint32, kind strin
 			}
 		}
 
-		out = append(out, store.RuleMatch{RuleID: r.ID, TeamID: r.TeamID, Plan: f.plans[r.TeamID], Position: len(seen)})
+		out = append(out, store.RuleMatch{RuleID: r.ID, TeamID: r.TeamID, Plan: f.plans[r.TeamID], Position: len(seen), Guest: f.guests[r.TeamID]})
 	}
 
 	return out, nil
@@ -127,7 +129,7 @@ func (f *fakeRepo) ChannelsOfTeams(ctx context.Context, teamIDs []uint64) (map[u
 	return out, nil
 }
 
-func (f *fakeRepo) InsertDelivery(_ context.Context, d store.Delivery, _ time.Time) (uint64, bool, error) {
+func (f *fakeRepo) InsertDelivery(_ context.Context, d store.Delivery, now time.Time) (uint64, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -136,7 +138,7 @@ func (f *fakeRepo) InsertDelivery(_ context.Context, d store.Delivery, _ time.Ti
 	}
 
 	f.next++
-	f.deliveries[d.DedupeKey] = &delivery{Delivery: d, id: f.next, status: store.DeliveryPending}
+	f.deliveries[d.DedupeKey] = &delivery{Delivery: d, id: f.next, status: store.DeliveryPending, at: now}
 
 	return f.next, true, nil
 }

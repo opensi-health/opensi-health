@@ -950,6 +950,10 @@ type VisitorFacts struct {
 	SessionDays   int
 	OAuthCookie   string
 	OAuthMinutes  int
+	// ConnectCookie is set only where Slack's or Discord's own page can be
+	// used to pick a channel.
+	ConnectCookie  string
+	ConnectMinutes int
 	// RawDays is RETENTION_DAYS: how long single probe results are kept.
 	RawDays int
 	// LinkMinutes is how long a sign-in link works.

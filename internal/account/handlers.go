@@ -69,6 +69,8 @@ type ServiceRef struct {
 	Category catalog.Category
 	// Aliases are the other names the service is searched by.
 	Aliases []string
+	// Label is the name people know it by ("OpenAI · ChatGPT"), or "" for Name.
+	Label string
 	// Drift: drift checks run on the service, so a drift alert can be set.
 	Drift bool
 	// Kind is how a check of the customer's own calls this service: the
@@ -107,6 +109,11 @@ type ChannelInput struct {
 	Email  string
 	URL    string
 	Secret string
+	// Place is the channel's own name ("#alerts") when Slack or Discord gave
+	// it; the list then shows it in place of a masked address.
+	Place string
+	// Key names that channel however often it is connected.
+	Key string
 }
 
 // Alerts is the alert rule and channel management the dashboard uses.
@@ -209,11 +216,14 @@ type Deps struct {
 	SessionSecret      string
 	GoogleClientID     string
 	GoogleClientSecret string
-	Billing            BillingConfig
-	ResendAPIKey       string
-	Dev                bool // MODE=dev: the sign-in link is written to the log
-	EmailFrom          string
-	AdminEmails        []string
+	// Approvals are our apps at Slack and Discord, by channel kind; one that
+	// is not set up is missing.
+	Approvals    map[string]*ApprovalApp
+	Billing      BillingConfig
+	ResendAPIKey string
+	Dev          bool // MODE=dev: the sign-in link is written to the log
+	EmailFrom    string
+	AdminEmails  []string
 }
 
 // Getter is the part of GoFr's config this package reads (app.Config).
@@ -238,6 +248,7 @@ func ConfigFrom(cfg Getter, log Logger) Deps {
 		SessionSecret:      cfg.Get("SESSION_SECRET"),
 		GoogleClientID:     cfg.Get("GOOGLE_CLIENT_ID"),
 		GoogleClientSecret: cfg.Get("GOOGLE_CLIENT_SECRET"),
+		Approvals:          approvalApps(cfg),
 		ResendAPIKey:       cfg.Get("RESEND_API_KEY"),
 		Dev:                cfg.Get("MODE") == "dev",
 		EmailFrom:          cfg.Get("EMAIL_FROM"),
@@ -339,6 +350,7 @@ type Handlers struct {
 	caps             Capabilities
 	secure           bool
 	admins           map[string]bool
+	connect          *connector
 }
 
 // NewHandlers wires the services.
@@ -374,6 +386,7 @@ func NewHandlers(d Deps) *Handlers {
 		caps:       caps,
 		secure:     strings.HasPrefix(d.BaseURL, "https://"),
 		admins:     map[string]bool{},
+		connect:    newConnector(d),
 	}
 
 	for _, e := range d.AdminEmails {
@@ -400,6 +413,8 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.GET("/auth/google", h.GoogleStart)
 	app.GET("/auth/google/callback", h.GoogleCallback)
 	app.POST("/signout", h.Signout)
+
+	h.registerConnect(app)
 
 	app.GET("/app", h.Dashboard)
 
@@ -485,9 +500,10 @@ func (h *Handlers) IsAdmin(s *Session) bool {
 	return s != nil && s.Email != "" && h.admins[strings.ToLower(s.Email)]
 }
 
-// appAliases are the addresses that lead to a page of the dashboard.
+// appAliases are the addresses that lead to a page of the dashboard. /alerts
+// does too for someone signed in; for anyone else it is the setup page
+// (connect.go).
 var appAliases = map[string]string{
-	"/alerts":  "/app/alerts",
 	"/account": "/app/settings",
 }
 
@@ -495,8 +511,8 @@ var appAliases = map[string]string{
 // was asked about.
 func (h *Handlers) alias(to string) gofr.Handler {
 	return func(ctx *gofr.Context) (any, error) {
-		if slug := httpx.From(ctx).Query.Get("service"); slug != "" {
-			return redirect(to + "?service=" + url.QueryEscape(slug))
+		if picked := httpx.From(ctx).Query["service"]; len(picked) > 0 && picked[0] != "" {
+			return redirect(to + "?" + url.Values{"service": picked}.Encode())
 		}
 
 		return redirect(to)
@@ -555,6 +571,9 @@ func sectionOf(path string) appPage {
 		path = "/app/checks"
 	case strings.HasPrefix(path, "/app/team"):
 		path = "/app/settings"
+	case strings.HasPrefix(path, "/connect/"):
+		// The answer of Slack or Discord to "Add to Slack" on Channels.
+		path = "/app/channels"
 	}
 
 	for _, sec := range sections[1:] {
@@ -1053,24 +1072,26 @@ func (h *Handlers) Signout(ctx *gofr.Context) (any, error) {
 // notices are the messages a redirect can ask the dashboard to show. The
 // query carries a code, never text, so a link cannot put words on the page.
 var notices = map[string]string{
-	"alert_added":     "Alert added.",
-	"alerts_added":    "Alerts added.",
-	"alert_deleted":   "Alert removed.",
-	"channel_added":   "Channel added.",
-	"channel_deleted": "Channel removed.",
-	"channel_tested":  "Test sent. It should be in your channel now.",
-	"key_revoked":     "API key revoked.",
-	"probe_added":     "Private probe added. The first result appears within a few minutes.",
-	"probe_deleted":   "Private probe removed.",
-	"invited":         "Added to the team. We emailed them to let them know.",
-	"switched":        "Team switched.",
-	"removed":         "Removed from the team. They keep their own team and anything in it.",
-	"left":            "You left that team. You are now working in your own.",
-	"billing_ok":      "Thank you. Your plan updates as soon as the payment is confirmed.",
-	"billing_cancel":  "Checkout was cancelled. Nothing was charged.",
-	"weekly_on":       "The weekly email is on.",
-	"weekly_off":      "The weekly email is off.",
-	"waitlist_joined": "You’re on the list. We’ll email you once when it’s ready.",
+	"alert_added":       "Alert added.",
+	"alerts_added":      "Alerts added.",
+	"alert_deleted":     "Alert removed.",
+	"channel_added":     "Channel added.",
+	"channel_connected": "Connected. We sent a test there.",
+	"channel_untested":  "Channel added, but the test did not arrive. The list says why. Press “Send test” to try again.",
+	"channel_deleted":   "Channel removed.",
+	"channel_tested":    "Test sent. It should be in your channel now.",
+	"key_revoked":       "API key revoked.",
+	"probe_added":       "Private probe added. The first result appears within a few minutes.",
+	"probe_deleted":     "Private probe removed.",
+	"invited":           "Added to the team. We emailed them to let them know.",
+	"switched":          "Team switched.",
+	"removed":           "Removed from the team. They keep their own team and anything in it.",
+	"left":              "You left that team. You are now working in your own.",
+	"billing_ok":        "Thank you. Your plan updates as soon as the payment is confirmed.",
+	"billing_cancel":    "Checkout was cancelled. Nothing was charged.",
+	"weekly_on":         "The weekly email is on.",
+	"weekly_off":        "The weekly email is off.",
+	"waitlist_joined":   "You’re on the list. We’ll email you once when it’s ready.",
 }
 
 type alertView struct {
@@ -1296,6 +1317,8 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		"APIPct":        apiPct(used, lim.APICallsPerMonth),
 		"APIQuota":      count(lim.APICallsPerMonth),
 		"ChannelKind":   channelKinds(s.Plan),
+		"AddSlack":      h.approval(ChannelSlack) != nil,
+		"AddDiscord":    h.approval(ChannelDiscord) != nil,
 		"InstantEmail":  InstantEmail(s.Plan),
 	}
 
@@ -1360,6 +1383,10 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		// that have one fold into a single "Already alerting" line.
 		// After a refused add, what was ticked stays ticked.
 		picked := map[string]bool{}
+		for _, slug := range httpx.From(ctx).Query["service"] {
+			picked[slug] = true
+		}
+
 		if extra["PickOpen"] == true {
 			for _, slug := range httpx.From(ctx).Form["service"] {
 				picked[slug] = true
@@ -1384,7 +1411,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 			v := pickView{Slug: ref.Slug, Name: ref.Name, Category: ref.Category, Drift: ref.Drift,
 				Terms:  searchTerms(ref.Name, ref.Aliases),
-				Picked: ref.Slug == httpx.From(ctx).Query.Get("service") || picked[ref.Slug]}
+				Picked: picked[ref.Slug]}
 			if st, ok := h.officialNow(ref.ID); ok {
 				v.Status = &st
 			}

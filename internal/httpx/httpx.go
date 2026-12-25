@@ -31,6 +31,9 @@ type ctxKey struct{}
 // MaxBody is the largest body the middleware will buffer.
 const MaxBody = 1 << 20
 
+// SmallForm is the largest form taken on the paths in Options.SmallForms.
+const SmallForm = 64 << 10
+
 // Exchange is one request and the response metadata a handler wants to set.
 type Exchange struct {
 	Method string
@@ -53,6 +56,26 @@ type Exchange struct {
 	out     http.Header
 	cookies []*http.Cookie
 	status  int
+	memo    map[string]any
+}
+
+// Once returns what build made for this request under key, and builds it the
+// first time.
+func (e *Exchange) Once(key string, build func() any) any {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	v, ok := e.memo[key]
+	if !ok {
+		if e.memo == nil {
+			e.memo = map[string]any{}
+		}
+
+		v = build()
+		e.memo[key] = v
+	}
+
+	return v
 }
 
 // From returns the Exchange for this request. It never returns nil, so a
@@ -206,6 +229,8 @@ type Options struct {
 	Errorf func(format string, args ...any)
 	// RawBody lists path prefixes whose raw body is kept on the Exchange.
 	RawBody []string
+	// SmallForms lists path prefixes that take a form of at most SmallForm.
+	SmallForms []string
 }
 
 // ForLog makes the request GoFr's request log reads hold no link secret and no
@@ -260,11 +285,21 @@ func Middleware(o Options) func(http.Handler) http.Handler {
 				ct := r.Header.Get("Content-Type")
 				form := strings.HasPrefix(ct, "application/x-www-form-urlencoded")
 
+				limit := MaxBody
+
+				for _, p := range o.SmallForms {
+					if strings.HasPrefix(r.URL.Path, p) {
+						limit = SmallForm
+
+						break
+					}
+				}
+
 				if raw || form {
-					b, err := io.ReadAll(io.LimitReader(r.Body, MaxBody+1))
+					b, err := io.ReadAll(io.LimitReader(r.Body, int64(limit)+1))
 					_ = r.Body.Close()
 
-					if err != nil || len(b) > MaxBody {
+					if err != nil || len(b) > limit {
 						http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 						return
 					}
@@ -599,6 +634,18 @@ func (l *Limiter) Allow(key string) bool {
 	b.n++
 
 	return b.n <= l.max
+}
+
+// Full reports whether a key has used its window up, without counting.
+func (l *Limiter) Full(key string) bool {
+	now := l.now()
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	b := l.buckets[key]
+
+	return b != nil && now.Sub(b.start) < l.window && b.n >= l.max
 }
 
 // forwardedFor is the header GoFr's request log reads the client address

@@ -457,3 +457,12 @@ p a:has(> u) { text-decoration: none; } p a > u { text-underline-offset: 3px; }
 @media (min-width: 560px) and (max-width: 999px) { .side-acts { display: flex; flex-flow: row wrap; gap: 12px; } .side-acts > .full { width: auto; flex: 1 1 auto; } }
 /* a report's sources, one under another: each is one box, so its tooltip has one place */
 .table td .tag[data-tip] { display: block; width: fit-content; } .table td .tag + .tag::before { content: none; }
+
+/* 25. places: a choice that is one press, with a word on what the press does */
+.places { display: grid; gap: 10px; } @media (min-width: 760px) { .places { grid-template-columns: 1fr 1fr; } } .places > li { display: grid; }
+.place { display: grid; grid-template-columns: 40px minmax(0, 1fr) 18px; gap: 14px; align-items: center; width: 100%; min-height: 68px; padding: 12px 16px; border: 1px solid var(--line2); border-radius: 14px; background: var(--card); color: var(--ink); text-align: left; cursor: pointer; } .place:hover { border-color: var(--sub); background: var(--hover); color: var(--ink); }
+.place b { display: block; font-weight: 600; } .place small { display: block; font-size: 14px; color: var(--sub); } .place > svg.i { width: 18px; height: 18px; color: var(--sub); } .place .mark { width: 40px; height: 40px; }
+/* services to tick, as pills */
+.fs { border: 0; margin: 0; padding: 0; } .fs > legend { padding: 0; margin-bottom: 14px; } .pick { display: flex; flex-wrap: wrap; gap: 8px; } .pick .tab { cursor: pointer; min-height: 44px; } .pick .tab[hidden] { display: none; }
+.pick .tab input { position: absolute; opacity: 0; width: 1px; height: 1px; } .pick .tab:has(:checked) { background: var(--ink); border-color: var(--ink); color: var(--bg); } .pick .tab:has(:checked)::before { content: "\2713"; } .pick .tab:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; } .pick .tab:has(:disabled) { opacity: .5; cursor: not-allowed; }
+@media (forced-colors: active) { .pick .tab:has(:checked) { outline: 2px solid; } }

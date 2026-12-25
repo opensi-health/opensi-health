@@ -42,7 +42,7 @@
 {{template "look-sample" $v.Sample}}
 </div>{{end}}
 {{with $v.Open}}<p><a href="/incidents/{{.ID}}"><strong>{{if .Recovering}}Incident just ending{{else}}Ongoing incident{{end}}</strong> {{openLine . $.Now}}. <u>Details →</u></a></p>{{end}}
-{{if and ($.Can "alerts") (not $d.Blind)}}<div class="line"><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}" class="btn">Alert me about {{$d.Name}}</a></div>{{end}}
+{{if and ($.Can "alerts") (not $d.Blind)}}<div class="line"><a href="/alerts?service={{$v.Def.Slug}}" class="btn">Alert me about {{$d.Name}}</a></div>{{end}}
 {{with $d.From}}<p id="named-from" class="fine">{{.}}</p>{{end}}
 </section>
 {{template "look-named-lines" $d.RunsOn}}
@@ -94,7 +94,7 @@
 <ol class="rows lined">
 {{range $i, $s := $d.Steps}}<li class="step"><span class="mark s n" aria-hidden="true">{{add $i 1}}</span><p>{{$s}}</p></li>
 {{end}}
-{{if not $d.Blind}}<li class="step"><span class="mark s n" aria-hidden="true">{{add (len $d.Steps) 1}}</span>{{if $.Can "alerts"}}<p><a href="/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}">Turn on alerts</a> to hear when {{if eq $v.Status.Slug "operational"}}its status changes{{else}}it recovers{{end}}: as it happens on Slack, Discord, Google Chat or a webhook, and by email once a day on the Free plan.</p>{{else}}<p>Alerts are coming soon. <a href="/waitlist?feature=alerts&amp;service={{$v.Def.Slug}}">Join the waitlist</a> and we will send one email when they are ready.</p>{{end}}</li>{{end}}
+{{if not $d.Blind}}<li class="step"><span class="mark s n" aria-hidden="true">{{add (len $d.Steps) 1}}</span>{{if $.Can "alerts"}}<p><a href="/alerts?service={{$v.Def.Slug}}">Turn on alerts</a> to hear when {{if eq $v.Status.Slug "operational"}}its status changes{{else}}it recovers{{end}}: as it happens on Slack, Discord, Google Chat or a webhook, and by email once a day on the Free plan.</p>{{else}}<p>Alerts are coming soon. <a href="/waitlist?feature=alerts&amp;service={{$v.Def.Slug}}">Join the waitlist</a> and we will send one email when they are ready.</p>{{end}}</li>{{end}}
 </ol>
 <div class="ways">
 <a href="/status/{{$v.Def.Slug}}">Full {{$v.Def.Name}} status and history →</a>

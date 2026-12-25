@@ -5,6 +5,26 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.24 (2026-12-26)
+
+### Added
+
+- **Alerts without an account.** Pick up to three services, press Slack,
+  Discord or Webhook, paste the address and a test arrives. Each message in
+  Slack, Discord or Google Chat has a link that changes or stops the alerts. A
+  webhook of your own first has to answer with a code we send it. Alerts that
+  were stopped are deleted after 90 days.
+- **Buttons that add OpenSI Health to Claude, Cursor, VS Code and Kiro**, on
+  the MCP guide, and one-line commands for Claude Code, Codex and Gemini CLI.
+- For those who run their own instance: "Add to Slack" and "Add to Discord",
+  once an app of yours in each is set (`SLACK_CLIENT_ID`,
+  `SLACK_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`).
+
+### Changed
+
+- "Alert me about …" on a service's page opens the setup page with that
+  service ticked, instead of the sign-in page. Email still needs signing in.
+
 ## v0.1.23 (2026-12-25)
 
 ### Fixed

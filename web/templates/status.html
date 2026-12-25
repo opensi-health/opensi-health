@@ -15,7 +15,7 @@
 {{/* While alerts are coming soon the form below is the one control that
      takes an address; this button leads to it. A page that monitors
      nothing would hardly ever set off an alert: none is offered. */}}
-{{if not $d.Blind}}<a href="{{if $.Can "alerts"}}/signin?next={{urlquery (print "/app/alerts?service=" $v.Def.Slug)}}{{else}}#waitlist-alerts-{{$v.Def.Slug}}{{end}}" class="btn">{{if $.Can "alerts"}}Alert me about {{theName $v.Def.Name}}{{else}}Tell me when alerts start{{end}}</a>{{end}}
+{{if not $d.Blind}}<a href="{{if $.Can "alerts"}}/alerts?service={{$v.Def.Slug}}{{else}}#waitlist-alerts-{{$v.Def.Slug}}{{end}}" class="btn">{{if $.Can "alerts"}}Alert me about {{theName $v.Def.Name}}{{else}}Tell me when alerts start{{end}}</a>{{end}}
 </div></div>
 
 {{/* The answer: the worse of what the provider's own page and our own checks
