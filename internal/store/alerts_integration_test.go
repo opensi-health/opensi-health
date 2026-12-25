@@ -547,7 +547,8 @@ func TestITAFailedAlertIsTakenOnce(t *testing.T) {
 	mail := itChannel(t, s, team, "email", "a@example.test")
 
 	at2 := at.Add(time.Minute)
-	failed := itSent(t, s, Delivery{TeamID: team, ChannelID: mail}, DeliveryFailed, "server is down", at)
+	key := strings.Repeat("f", 64)
+	failed := itSent(t, s, Delivery{TeamID: team, ChannelID: mail, DedupeKey: key}, DeliveryFailed, "server is down", at)
 	capped := itSent(t, s, Delivery{TeamID: team, ChannelID: mail}, DeliveryCapped, "used up", at2)
 	sent := itSent(t, s, Delivery{TeamID: team, ChannelID: mail}, DeliverySent, "", at.Add(2*time.Minute))
 	textless := itSent(t, s, Delivery{TeamID: team, ChannelID: mail}, DeliveryFailed, "x", at.Add(3*time.Minute))
@@ -593,7 +594,7 @@ func TestITAFailedAlertIsTakenOnce(t *testing.T) {
 
 			wins.Add(1)
 
-			if f != (Failed{ChannelID: mail, Plan: "pro", Body: body, Status: DeliveryFailed, Error: "server is down", CreatedAt: at}) {
+			if f != (Failed{ChannelID: mail, Plan: "pro", Body: body, Status: DeliveryFailed, Error: "server is down", Key: key, CreatedAt: at}) {
 				t.Errorf("taken as %.300v", f)
 			}
 		}()
