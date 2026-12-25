@@ -86,10 +86,7 @@ func walkVTasks() []walkVTask {
 			p.goTo("/")
 			p.click("home search", "#provider-search")
 			p.fill("home search", "#provider-search", "cloud")
-			// Press elsewhere first: on a phone the list of suggestions lies
-			// over the button.
-			p.click("close the suggestions", "h1")
-			p.clickThrough("home search: Check status", `form[action="/tools"] button[type="submit"]`)
+			p.enter("home search", "#provider-search")
 			walkVSee(t, p, v, "task search results",
 				`location.pathname === "/tools" && location.search === "?q=cloud" && [...document.querySelectorAll("#matches a")].some(a => a.textContent.includes("Cloudflare"))`)
 			p.goTo("/tools")
@@ -145,31 +142,19 @@ func walkVTasks() []walkVTask {
 				walkVSee(t, p, v, "task tab "+pg.label+" on "+pg.path, `location.href !== `+q(baseURL+was))
 			}
 		}},
-		{"report-home", func(t *testing.T, p *tab, v walkVVariant, n int) {
-			p.goTo("/")
-			p.click("hero: Report a problem", `a[href="#report"]`)
-			walkVSee(t, p, v, "task report panel open", `document.querySelector("#report").checkVisibility()`)
+		{"report-card", func(t *testing.T, p *tab, v walkVVariant, n int) {
+			p.goTo("/fastest-llm-api")
 			i := strconv.Itoa(n % 4)
-			slug := p.str(`[...document.querySelectorAll('#report form[action^="/report/"]')].filter(f => !f.closest("details"))[` + i + `].getAttribute("action").slice(8)`)
-			p.click("report "+slug, "#report-ask-"+slug+" button")
-			walkVSee(t, p, v, "task reported from home", thanked)
-
-			// The count beside the answer stays inside the panel and reads
-			// as a line or two, not a word to a line.
-			if bad := p.str(`[...document.querySelectorAll("#report-ask-` + slug + `")].map(function (e) {
-				var c = e.parentElement.querySelector("[data-reports]"); if (!c) return "";
-				var r = c.getBoundingClientRect(), box = document.querySelector("#report").getBoundingClientRect();
-				return r.right > box.right - 1 || r.height > 60 ? "the count is " + Math.round(r.width) + "x" + Math.round(r.height) + "px and ends " + Math.round(r.right - box.right) + "px past the panel" : "";
-			}).join("")`); bad != "" {
-				walkVBug(t, "report count", "home report at %s: %s", v.tag(), bad)
-			}
+			slug := p.str(`[...document.querySelectorAll('#measured [id^="report-card-"]')].filter(e => e.getClientRects().length)[` + i + `].id.slice(12)`)
+			p.click("report "+slug, "#report-card-"+slug+" button")
+			walkVSee(t, p, v, "task reported from a card", thanked)
 
 			// Taking it back, where the answer offers that.
-			if p.has("#report-ask-" + slug + ` form[action$="/undo"] button`) {
-				p.click("undo", "#report-ask-"+slug+` form[action$="/undo"] button`)
-				walkVSee(t, p, v, "task report on home undone", `document.body.innerText.includes("taken back")`)
+			if p.has("#report-card-" + slug + ` form[action$="/undo"] button`) {
+				p.click("undo", "#report-card-"+slug+` form[action$="/undo"] button`)
+				walkVSee(t, p, v, "task report on a card undone", `document.body.innerText.includes("taken back")`)
 			} else {
-				failf(t, "home report at %s: no Undo after reporting %s", v.tag(), slug)
+				failf(t, "card report at %s: no Undo after reporting %s", v.tag(), slug)
 			}
 		}},
 		{"report-isdown", func(t *testing.T, p *tab, v walkVVariant, n int) {
@@ -188,10 +173,10 @@ func walkVTasks() []walkVTask {
 			walkVSee(t, p, v, "task report on is-down undone", `document.body.innerText.includes("taken back")`)
 		}},
 		{"report-find", func(t *testing.T, p *tab, v walkVVariant, n int) {
-			p.goTo("/")
-			p.click("hero: Report a problem", `a[href="#report"]`)
-			p.fill("report another", "#report-q", "a")
-			p.clickThrough("report another: Find", `#report-search button[type="submit"]`)
+			p.goTo("/incidents")
+			p.clickThrough("incidents: Report a problem", `main a[href="/report?q="]`)
+			p.fill("report", "#report-q", "a")
+			p.clickThrough("report: Find", `form[action="/report"] button[type="submit"]`)
 			walkVSee(t, p, v, "task report find results",
 				`location.pathname === "/report" && document.body.innerText.includes("Services that match “a”") && document.querySelector('[id^="report-find-"] button')`)
 			p.click("report a found service", `[id^="report-find-"] button`)
@@ -205,15 +190,8 @@ func walkVTasks() []walkVTask {
 		}},
 		{"newsletter", func(t *testing.T, p *tab, v walkVVariant, n int) {
 			addr := email("walk-news")
-			p.goTo("/")
-
-			// The weekly email may be folded under the alerts block.
-			const fold = `#weekly-box:not([open]) > summary`
-			if p.is(`!!document.querySelector(` + q(fold) + `)`) {
-				p.click("open the weekly email", fold)
-			}
-
-			p.fill("newsletter", "#alert-email", addr)
+			p.goTo("/weekly")
+			p.fill("newsletter", "#weekly-email", addr)
 			p.clickThrough("newsletter", `form[action="/newsletter"] button[type="submit"]`)
 			walkVSee(t, p, v, "task newsletter check inbox", `document.body.innerText.includes("Check your inbox")`)
 			confirm := mail(t, addr, "/newsletter/confirm?token=")

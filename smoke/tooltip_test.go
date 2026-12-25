@@ -188,13 +188,6 @@ func TestTipsStayWhole(t *testing.T) {
 
 		t.Logf("%d hover boxes at %s: %v", tried, at.where, byPage)
 
-		// The cards of "Most watched" are all alike.
-		p.goTo("/")
-
-		if got := p.str(`(() => { const h = new Set([...document.querySelectorAll("#watched .tile")].filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().height))); return h.size === 1 ? "" : h.size === 0 ? "no" : [...h].join(" "); })()`); got != "" {
-			failf(t, "/ at %s: the cards of Most watched are %s px high, want one height", at.where, got)
-		}
-
 		// The heading of the questions, the lines and the arrows share their edges.
 		for _, path := range []string{"/methodology", "/about", "/is-" + s.slug + "-down", "/status/" + s.slug, "/pricing"} {
 			p.goTo(path)

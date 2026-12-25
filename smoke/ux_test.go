@@ -1,11 +1,8 @@
 package smoke
 
 import (
-	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/chromedp/chromedp"
 )
 
 // The browser half of the usability review of the site. Each
@@ -51,102 +48,7 @@ func (p *tab) refreshLive(where, path string) {
 	p.until(where+": the live block is replaced by a fresh copy", `document.getElementById("live") && !document.getElementById("live").hasAttribute("data-smoke")`)
 }
 
-// U1. What has a problem is the first content under the hero; the report
-// section opens from the hero button and closes again.
-func TestUXReportPanelOpensFromTheHero(t *testing.T) {
-	atBoth(t, func(t *testing.T, p *tab, vp string) {
-		p.see("/", p.goTo("/"), 200, "")
-
-		const hero, panel = `a[href="#report"]`, "#report"
-
-		if got := p.top(panel); got != -1 {
-			failf(t, "/ at %s: the report panel is shown (at %vpx) before anyone asked for it", vp, got)
-		}
-
-		// It starts within the second screen; before, the report section
-		// pushed what came first to 1345px on a desktop and 2313px on a phone.
-		limit := map[string]float64{"1280": 1000, "390": 1250}[vp]
-		// The board comes first: what is down is what a visitor comes for,
-		// and it holds the same limit.
-		if got := p.top("#board h2"); got < 0 || got > limit {
-			failf(t, "/ at %s: \"Problems now\" starts at %vpx, want within %vpx", vp, got, limit)
-		}
-
-		// Without opening anything the page asks for a report once, with
-		// the hero button; the ranking asks on every card.
-		shown := p.num(`[...document.querySelectorAll('` + hero + `, form[action^="/report/"] button')].filter(function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).length`)
-		if shown != 1 {
-			failf(t, "/ at %s: %v report controls are shown, want the hero button alone", vp, shown)
-		}
-
-		p.shot("home " + vp + ", what is wrong follows the hero")
-
-		born := p.born()
-
-		if vp == "390" {
-			p.run("/ hero Report a problem: tap", waitFor, chromedp.Tap(chromedp.CSS(hero)))
-		} else {
-			p.click("/ hero Report a problem", hero)
-		}
-
-		p.until("/ hero Report a problem: opens the panel", `location.hash === "#report" && document.getElementById("report").getBoundingClientRect().height > 100`)
-
-		if p.born() != born {
-			failf(t, "/ at %s: opening the report panel reloaded the page", vp)
-		}
-
-		// A count is in one box with its own button; a button without a
-		// count has no box.
-		bad := p.str(`(function(){ var out = [];
-			[...document.querySelectorAll("#report .report-ask")].forEach(function (e) {
-				var count = e.querySelector("[data-reports]"), boxed = getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)";
-				var name = e.querySelector("button").textContent.trim();
-				if (!!count !== boxed) out.push(name + (count ? " has a count outside a box" : " is boxed without a count"));
-				if (count) { var r = e.getBoundingClientRect(), c = count.getBoundingClientRect(), b = e.querySelector("button").getBoundingClientRect();
-					if (c.left < r.left || c.right > r.right + 1 || c.top < r.top - 1 || c.bottom > r.bottom + 1 || b.left < r.left - 1) out.push(name + ": the count leaves its box"); }
-			});
-			return out.join("; "); })()`)
-		if bad != "" {
-			failf(t, "/#report at %s: %s", vp, bad)
-		}
-
-		if over := p.overflow(); over > 0 {
-			failf(t, "/#report at %s: the page scrolls sideways by %vpx", vp, over)
-		}
-
-		p.shot("home " + vp + ", the report panel open")
-
-		const closeLink = `#report a[href="#board"]`
-
-		if got := p.text(closeLink); got != "Close" {
-			fatalf(t, "/#report at %s: the link to #board reads %q, want \"Close\"", vp, got)
-		}
-
-		if h := p.num(`document.querySelector(` + q(closeLink) + `).getBoundingClientRect().height`); h < 44 {
-			failf(t, "/#report at %s: Close is %vpx tall", vp, h)
-		}
-
-		if vp == "390" {
-			p.run("/#report Close: tap", waitFor, chromedp.Tap(chromedp.CSS(closeLink)))
-		} else {
-			p.click("/#report Close", closeLink)
-		}
-
-		p.until("/#report Close: closes the panel", `location.hash === "#board" && document.getElementById("report").getBoundingClientRect().height === 0`)
-		p.clean("/ report panel at " + vp)
-	})
-}
-
-// alertsAfterBoard is true where the alerts block comes after the providers
-// people look at most, and next to the footer.
-const alertsAfterBoard = `(function(){ var b = document.querySelector("#board #watched"), a = document.getElementById("hero-alerts"), f = document.querySelector("footer");
-	return !!b && !!a && !!f && a.getBoundingClientRect().top >= b.getBoundingClientRect().bottom && f.getBoundingClientRect().top >= a.getBoundingClientRect().bottom; })()`
-
-// heroChips is the hero's three chips as a visitor reads them, at either
-// width: each name, then its status in words (a colour alone is not one).
-var heroChips = regexp.MustCompile(`^ChatGPT\b[^|]*\b(Operational|Degraded|Partial outage|Major outage|Status unknown)\b[^|]*\|Claude\b[^|]*\b(Operational|Degraded|Partial outage|Major outage|Status unknown)\b[^|]*\|Cursor\b[^|]*\b(Operational|Degraded|Partial outage|Major outage|Status unknown)\b[^|]*$`)
-
-// U2. The first screen answers the question and offers the two actions.
+// U2. The first screen answers the question and offers one thing to do.
 func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 	atBoth(t, func(t *testing.T, p *tab, vp string) {
 		p.see("/", p.goTo("/"), 200, "")
@@ -154,12 +56,10 @@ func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 		fold := p.num(`innerHeight`)
 
 		for name, sel := range map[string]string{
-			"the live answer":   "#live .verdict b",
-			"the search box":    "#provider-search",
-			"Check status":      `form[role="search"] button[type="submit"]`,
-			"Report a problem":  `a[href="#report"]`,
-			"the hero headline": "h1",
-			"the status chips":  "ul.hero-chips",
+			"the headline":         "h1",
+			"the line of now":      "#now",
+			"the box for your app": "#watch-url",
+			"the button beside it": "#watch .watch-form button",
 		} {
 			got := p.bottom(sel)
 			if got < 0 || got > fold {
@@ -169,27 +69,19 @@ func TestUXFirstScreenHoldsTheAnswer(t *testing.T) {
 			t.Logf("/ at %s: %s ends at %vpx of %vpx", vp, name, got, fold)
 		}
 
-		// The three chips answer the headline's three names, each with its
-		// status, before anything else is asked of the visitor.
-		chips := p.str(`[...document.querySelectorAll("ul.hero-chips a")].map(a => a.innerText.replace(/\s+/g, " ").trim()).join("|")`)
-		if !heroChips.MatchString(chips) {
-			failf(t, "/ at %s: the status chips read %q, want ChatGPT, Claude and Cursor, each with its status in words", vp, chips)
+		// The line of now says what is wrong, or that nothing is, in words.
+		if now := unbroken(p.text("#now")); !strings.Contains(now, "problem") {
+			failf(t, "/ at %s: the line of now reads %q", vp, now)
 		}
 
-		// The alerts block asks once the visitor has seen the board: it
-		// comes after the most-watched providers, not on the first screen.
-		if !p.is(alertsAfterBoard) {
-			failf(t, "/ at %s: the alerts block does not come after the board of the most-watched providers", vp)
-		}
-
-		// The owner's words are all still there, in their order.
-		hero := unbroken(p.text("main"))
+		// What the page says, in its order.
+		main := unbroken(p.text("main"))
 		at := -1
 
-		for _, want := range []string{"See which AI services are down", "How we measure", "Get told when one breaks", "Problems now", "Hear when a service you use has trouble"} {
-			i := strings.Index(hero, want)
+		for _, want := range []string{"See which AI services are down", "Know when something breaks", "How we measure", "services we watch", "All services"} {
+			i := strings.Index(main, want)
 			if i < 0 || i < at {
-				failf(t, "/ at %s: the hero lost %q, or its place", vp, want)
+				failf(t, "/ at %s: the page lost %q, or its place", vp, want)
 			}
 
 			at = i
@@ -232,40 +124,28 @@ func TestUXSignedInHeaderFitsAPhone(t *testing.T) {
 	})
 }
 
-// U3. The refresh of the live block keeps what was typed and opened.
-func TestUXLiveRefreshKeepsTypingAndDisclosure(t *testing.T) {
+// U3. The refresh of the live block keeps what was typed, in the search box
+// and in the box for the visitor's own address.
+func TestUXLiveRefreshKeepsTyping(t *testing.T) {
 	atBoth(t, func(t *testing.T, p *tab, vp string) {
 		p.see("/", p.goTo("/"), 200, "")
 
-		const box = "#provider-search"
+		for box, typed := range map[string]string{"provider-search": "anthr", "watch-url": "myapp.example"} {
+			p.fill("/ "+box, "#"+box, typed)
+			p.run("/ "+box+": focus", waitFor, script(`document.getElementById(`+q(box)+`).focus()`))
 
-		p.run("/: open the report panel", waitFor, script(`location.hash = "#report"`))
-		p.until("/: the report panel opens", `document.getElementById("report").getBoundingClientRect().height > 100`)
+			p.refreshLive("/ at "+vp, "/")
 
-		more := p.has("#report details#report-more")
-		if more {
-			p.run("/#report: open More services", waitFor, script(`document.querySelector("#report-more summary").click()`))
-			p.until("/#report: More services opens", `document.getElementById("report-more").open`)
+			if got := p.str(`document.getElementById(` + q(box) + `).value`); got != typed {
+				failf(t, "/ at %s: after the 30-second refresh #%s holds %q, want what was typed, %q", vp, box, got, typed)
+			}
+
+			if got := p.str(`document.activeElement.id`); got != box {
+				failf(t, "/ at %s: after the refresh the focus is on %q, want #%s", vp, got, box)
+			}
 		}
 
-		p.fill("/ search box", box, "anthr")
-		p.run("/ search box: focus", waitFor, script(`document.querySelector(`+q(box)+`).focus()`))
-
-		p.refreshLive("/ at "+vp, "/")
-
-		if got := p.str(`document.querySelector(` + q(box) + `).value`); got != "anthr" {
-			failf(t, "/ at %s: after the 30-second refresh the search box holds %q, want what was typed, \"anthr\"", vp, got)
-		}
-
-		if got := p.str(`document.activeElement.id`); got != "provider-search" {
-			failf(t, "/ at %s: after the refresh the focus is on %q, want the search box", vp, got)
-		}
-
-		if more && !p.is(`document.getElementById("report-more").open`) {
-			failf(t, "/ at %s: after the refresh More services is closed again", vp)
-		}
-
-		p.shot("home " + vp + ", after a refresh the search and More services are kept")
+		p.shot("home " + vp + ", after a refresh what was typed is kept")
 		p.clean("/ live refresh at " + vp)
 	})
 }
@@ -281,7 +161,7 @@ func TestUXSearchForgivesAndExplains(t *testing.T) {
 			p.see("/", p.goTo("/"), 200, "")
 			p.fill("/ search box", "#provider-search", words)
 
-			return p.clickThrough("/ search "+words, `form[role="search"] button[type="submit"]`)
+			return p.enter("/ search "+words, "#provider-search")
 		}
 
 		// One letter dropped from the name of a service the page lists.
@@ -393,7 +273,7 @@ func TestUXStatusLinksToItsMeaning(t *testing.T) {
 
 		p.see("/", p.goTo("/"), 200, "")
 
-		if st := p.clickThrough("/ How we measure", `.hero a[href="/methodology"]`); st != 200 || p.location() != "/methodology" {
+		if st := p.clickThrough("/ How we measure", `#what a[href="/methodology"]`); st != 200 || p.location() != "/methodology" {
 			failf(t, "/ at %s: How we measure gave HTTP %d at %s", vp, st, p.location())
 		}
 
@@ -487,40 +367,5 @@ func TestUXAPIDocsLandOnTheKeys(t *testing.T) {
 		p.goTo("/docs/api")
 		p.run("open /app#keys", waitFor, script(`location.href = "/app#keys"`))
 		p.until("/app#keys: moved on to /app/keys", `location.pathname === "/app/keys" && document.readyState === "complete" && !!document.getElementById("keys")`)
-	})
-}
-
-// U11. The alerts block asks for alerts first and says what they are; the
-// weekly email is the second choice, folded.
-func TestUXAlertsBoxLeadsToServiceAlerts(t *testing.T) {
-	atBoth(t, func(t *testing.T, p *tab, vp string) {
-		p.see("/", p.goTo("/"), 200, "")
-
-		const link = `#hero-alerts a.btn[href="/alerts"]`
-
-		if !p.has(link) {
-			fatalf(t, "/ at %s: the alerts block has no link to service alerts", vp)
-		}
-
-		if n := p.num(`document.querySelectorAll("#hero-alerts a.btn, #hero-alerts button.btn").length`); n != 1 {
-			failf(t, "/ at %s: the alerts block has %v filled buttons, want one", vp, n)
-		}
-
-		if p.is(`document.getElementById("weekly-box").open`) || p.text("#weekly-box summary") != "Or get one email a week" {
-			failf(t, "/ at %s: the weekly email is not a folded second choice: %q", vp, p.text("#weekly-box summary"))
-		}
-
-		if h := p.num(`document.querySelector(` + q(link) + `).getBoundingClientRect().height`); h < 44 {
-			failf(t, "/#alerts at %s: the link is %vpx tall", vp, h)
-		}
-
-		p.run("/#alerts: scroll to the box", waitFor, script(`document.getElementById("hero-alerts").scrollIntoView()`))
-		p.shot("home " + vp + ", the alerts box says where service alerts are")
-
-		if st := p.clickThrough("/ alerts block: Get alerts", link); st != 200 || p.location() != "/alerts" {
-			failf(t, "/#alerts at %s: the link gave HTTP %d at %s, want /alerts", vp, st, p.location())
-		}
-
-		p.clean("/#alerts at " + vp)
 	})
 }

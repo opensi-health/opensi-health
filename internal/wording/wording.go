@@ -27,11 +27,17 @@ var ThirdParty = []string{
 }
 
 // Allowed is the few texts of ours that say "AI" to a visitor, word for word
-// (the owner's decision, 2026-12-24). Any other use is still a slip.
+// (the owner’s decision, 2026-12-24/25). Any other use is still a slip.
 var Allowed = []string{
-	"See which AI services are down", "ask from your AI app", "Use with your AI", "Ask your AI app what is down",
-	"AI services down? ChatGPT, Claude, Cursor",
-	"Connect your AI", "Which AI do you use?", "Or ask the AI you use", "Another AI app", "another AI app", "open Settings, then AI, then MCP Servers",
+	// The first screen, its picture and the title.
+	"See which AI services are down", "We watch the AI services your app depends on, and your app too.",
+	"Each building is an AI service", "AI services down? ChatGPT, Claude, Cursor",
+	// The ways in from an AI app.
+	"Use your AI", "Which AI do you use?", "Another AI app",
+	// What we do.
+	"See if an AI service you use has a problem.",
+	"Connect your AI", "Or ask the AI you use", "another AI app", "open Settings, then AI, then MCP Servers",
+	"We watch the AI services your app depends on.",
 }
 
 var banned = []*regexp.Regexp{

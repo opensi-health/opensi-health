@@ -173,15 +173,15 @@ func TestReportUptimeCellSaysWhyItIsEmpty(t *testing.T) {
 	}
 }
 
-// Free email alerts are a daily digest, so the home band promises an alert,
-// not an email; the is-it-down page says the official page has no open
+// Free email alerts are a daily digest, so the home page promises that we tell
+// the visitor, and not that an email comes at once; the is-it-down page says the official page has no open
 // incident, not that it never had one.
 func TestAlertAndOpenIncidentWording(t *testing.T) {
 	w, _ := seoSite(t)
 
 	home := page(t, w, "/")
-	if strings.Contains(home, "Get an email when a provider goes down") || !strings.Contains(home, "You get an alert when it has a problem and again when it recovers.") {
-		t.Error("the home band does not promise an alert")
+	if strings.Contains(home, "Get an email when a provider goes down") || !strings.Contains(home, "We tell you when one breaks.") || !strings.Contains(home, "Email, Slack, Discord or Google Chat.") {
+		t.Error("the home page does not promise an alert")
 	}
 
 	down := visible(page(t, w, "/is-claude-down"))

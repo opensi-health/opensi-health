@@ -94,49 +94,46 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 		mustHave(t, "live", live,
 			`<a class="btn3 signin" href="/signin">Sign in</a>`,
 			`<a class="btn" data-alerts href="/alerts">Get alerts</a>`, `href="/pricing"`,
-			`<a href="/#weekly">Weekly email</a>`)
+			`<a href="/weekly">Weekly email</a>`)
 		mustLack(t, "live", live, "/waitlist")
 
 		// Nothing connected: no link to a sign-in that cannot complete, and
-		// "Get alerts" leads to the hero's form, where an address is taken.
+		// "Get alerts" leads to the waitlist, where an address is taken.
 		soon := with(t, w, capsNone, w.static_("methodology"), nil)
 		mustHave(t, "coming soon", soon,
-			`<a class="btn" data-alerts href="/#hero-alerts">Alerts waitlist</a>`, `href="/pricing"`,
+			`<a class="btn" data-alerts href="/waitlist?feature=alerts">Alerts waitlist</a>`, `href="/pricing"`,
 			// The footer's weekly email says it is coming soon and leads to
 			// its own waitlist, not to the alerts form.
 			`<a href="/waitlist?feature=weekly_email">Weekly email (coming soon)</a>`)
-		mustLack(t, "coming soon", soon, `"/alerts"`, `href="/signin"`, ">Sign in<", ">Get alerts<", `<a href="/#hero-alerts"`)
+		mustLack(t, "coming soon", soon, `"/alerts"`, `href="/signin"`, ">Sign in<", ">Get alerts<", `<a href="/waitlist?feature=alerts"`)
 
 		// Google only: sign-in is live, alert mail is not.
 		google := with(t, w, capsGoogle, w.static_("methodology"), nil)
-		mustHave(t, "Google only", google, `href="/signin"`, `<a class="btn" data-alerts href="/#hero-alerts"`)
+		mustHave(t, "Google only", google, `href="/signin"`, `<a class="btn" data-alerts href="/waitlist?feature=alerts"`)
 	})
 
-	t.Run("home block", func(t *testing.T) {
-		live := with(t, w, capsMail, w.home, nil)
-		mustHave(t, "live", live, `id="weekly"`, `<form method="post" action="/newsletter"`, ">Subscribe</button>", `href="/pricing"`)
+	t.Run("home and the weekly email", func(t *testing.T) {
+		live := with(t, w, capsMail, w.weekly, nil)
+		mustHave(t, "live", live, `<form method="post" action="/newsletter"`, ">Subscribe</button>", "We send one email a week.")
 		mustLack(t, "live", live, `action="/waitlist"`, "The weekly email is coming soon", "Join the waitlist")
 
-		// Nothing connected: the box is gone, and the one form the page
-		// has is the hero's, for alerts.
-		soon := with(t, w, capsNone, w.home, nil)
-		mustHave(t, "coming soon", soon, `action="/waitlist"`, `<input type="hidden" name="feature" value="alerts">`, `<input type="hidden" name="source" value="/">`, `href="/pricing"`)
-		mustLack(t, "coming soon", soon, `id="weekly"`, `action="/newsletter"`, ">Subscribe</button>", "one email a week", `value="weekly_email"`)
+		// Nothing connected, or mail with no unsubscribe link: no promise of
+		// the weekly email, so its page leads to its waitlist.
+		for name, caps := range map[string]Capabilities{"nothing": capsNone, "no unsubscribe links": capsNoLinks} {
+			w.Caps = caps
+			forget(w)
 
-		// Mail without a session secret: alerts work, so the box is there.
-		// No unsubscribe link, so no promise of the weekly email.
-		noLinks := with(t, w, capsNoLinks, w.home, nil)
-		mustHave(t, "no unsubscribe links", noLinks, `id="weekly"`, "The weekly email is coming soon.", `name="feature" value="weekly_email"`, `<input type="hidden" name="source" value="/">`, "Join the waitlist")
-		mustLack(t, "no unsubscribe links", noLinks, `action="/newsletter"`)
+			if res := do(t, w.weekly, in{}); res.location != "/waitlist?feature=weekly_email" {
+				t.Errorf("%s: /weekly answers %d and leads to %q, want the waitlist", name, res.code, res.location)
+			}
+		}
 
-		// The notice after signing up carries the promise.
-		w.Caps = capsMail
-		w.mu.Lock()
-		w.cache = map[string]cached{}
-		w.mu.Unlock()
-
-		subscribed, _, _ := call(t, w.home, nil, "subscribed=1")
-		mustHave(t, "subscribed", subscribed, "Check your inbox to confirm. We send one email a week.")
+		// The home page asks for no address for either, live or not.
+		for name, caps := range map[string]Capabilities{"mail": capsMail, "nothing": capsNone, "no unsubscribe links": capsNoLinks} {
+			home := with(t, w, caps, w.home, nil)
+			mustHave(t, name, home, `href="/pricing"`)
+			mustLack(t, name, home, `action="/newsletter"`, `action="/waitlist"`, ">Subscribe</button>", "one email a week")
+		}
 
 		// Drift alerts are named only where Pro can be bought.
 		matureDrift(t, w, now)
@@ -181,7 +178,8 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 			// that is not there.
 			soon := with(t, w, capsNone, h, path)
 			mustHave(t, name+" coming soon", soon, `action="/waitlist"`, `<input type="hidden" name="feature" value="alerts">`)
-			mustLack(t, name+" coming soon", soon, `<a href="/alerts"`, "Get an alert next time", `href="/waitlist?feature=alerts"`)
+			mustLack(t, name+" coming soon", soon, `<a href="/alerts"`, "Get an alert next time")
+			mustLack(t, name+" coming soon", mainOf(t, soon), `href="/waitlist?feature=alerts"`)
 		}
 	})
 

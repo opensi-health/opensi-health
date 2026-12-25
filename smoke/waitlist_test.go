@@ -87,7 +87,7 @@ func TestComingSoon(t *testing.T) {
 		}
 	}
 
-	for _, want := range []string{"Alerts waitlist=/#hero-alerts", "Pricing=/pricing"} {
+	for _, want := range []string{"Alerts waitlist=/waitlist?feature=alerts", "Pricing=/pricing"} {
 		if !strings.Contains(nav, want) {
 			failf(t, "/ header: %q, want it to carry %q", nav, want)
 		}
@@ -98,12 +98,12 @@ func TestComingSoon(t *testing.T) {
 		failf(t, "/ header: %q offers a sign-in that cannot complete", nav)
 	}
 
-	// The box about the weekly email is not on the page, and nothing leads to
-	// it. The footer's Weekly email says it is coming soon and leads to its
-	// own waitlist.
-	if p.has("#weekly") || p.has(`a[href^="/alerts"]`) || p.has(`nav[aria-label^="Footer"] a[href="/#hero-alerts"]`) ||
+	// Nothing leads to the alerts or to the form of the weekly email. The
+	// footer's Weekly email says it is coming soon and leads to its own
+	// waitlist.
+	if p.has(`a[href="/weekly"]`) || p.has(`a[href^="/alerts"]`) || p.has(`nav[aria-label^="Footer"] a[href="/waitlist?feature=alerts"]`) ||
 		p.str(`(document.querySelector('nav[aria-label^="Footer"] a[href="/waitlist?feature=weekly_email"]') || {textContent: ""}).textContent.trim()`) != "Weekly email (coming soon)" {
-		failf(t, "/: the #alerts box is shown, or a link still leads to it, or the footer's Weekly email is not marked coming soon with its own waitlist")
+		failf(t, "/: a link leads to the alerts or to the weekly email's form, or the footer's Weekly email is not marked coming soon with its own waitlist")
 	}
 
 	p.see("/signin", p.goTo("/signin"), 200, "Sign-in is coming soon")
@@ -115,112 +115,84 @@ func TestComingSoon(t *testing.T) {
 	p.shot("coming soon: /signin at 1280")
 	p.clean("/signin coming soon")
 
-	// "Alerts waitlist" leads to the hero's form from any page, and the
-	// form is on screen when the visitor lands.
+	// "Alerts waitlist" leads to the waitlist's own page from any page, and
+	// the form is on screen when the visitor lands.
 	p.goTo("/tools")
-	p.see("header Alerts waitlist", p.clickThrough("header Alerts waitlist", `header a[data-alerts][href="/#hero-alerts"]`), 200, "")
-	p.until("header Alerts waitlist: the hero's form is on screen",
-		`location.pathname === "/" && location.hash === "#hero-alerts" && (function(){ var r = document.querySelector('#waitlist-alerts input[name="email"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`)
-
-	// The feature's own page is still there for a link that names it.
-	p.see("/waitlist?feature=alerts", p.goTo("/waitlist?feature=alerts"), 200, "Alerts are coming soon")
+	p.see("header Alerts waitlist", p.clickThrough("header Alerts waitlist", `header a[data-alerts][href="/waitlist?feature=alerts"]`), 200, "Alerts are coming soon")
+	p.until("header Alerts waitlist: the form is on screen",
+		`(function(){ var r = document.querySelector('main form[action="/waitlist"] input[name="email"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`)
 	p.shot("coming soon: alerts at 1280")
 
-	// --- the hero: the alerts form, joined with HTMX ------------------------------------
-	p.goTo("/")
+	// --- the incident list: the alerts form, joined with HTMX --------------------------
+	const list = "/incidents"
 
-	// The one filled button of the card takes the address; search and
-	// report are outlines.
-	paint := func(sel string) string {
-		return p.str(`getComputedStyle(document.querySelector(` + q(sel) + `)).backgroundColor`)
+	p.goTo(list)
+
+	const send = `#waitlist-alerts button[type="submit"]`
+
+	if got := p.text(send); got != "Tell me when alerts start" {
+		failf(t, "%s: the form's button reads %q", list, got)
 	}
 
-	const send, search = `#waitlist-alerts button[type="submit"]`, `form[role="search"] button[type="submit"]`
-
-	// A dark panel has a fill of its own for its one main button.
-	fill := p.str(`(function(){ var e = document.createElement("i"); e.style.color = "var(--btn)"; document.getElementById("hero-alerts").append(e); var c = getComputedStyle(e).color; e.remove(); return c; })()`)
-
-	if got, quiet := paint(send), paint(search); got != fill || quiet == got {
-		failf(t, "/: \"Email me when it is down\" is %s and \"Check status\" is %s; want the first filled in %s and the second an outline", got, quiet, fill)
+	if line := p.text(".service-alerts"); !strings.Contains(line, "Alerts aren’t live yet. Leave your email and we’ll send one message when they start.") {
+		failf(t, "%s: the line of the alerts form reads %q", list, firstLine(line))
 	}
 
-	if got := p.text(send); got != "Email me when it is down" {
-		failf(t, "/ hero: the form's button reads %q", got)
-	}
-
-	if block := p.text("#hero-alerts"); !strings.Contains(block, "Hear when a service you use has trouble") || !strings.Contains(block, "Alerts are being built now; people on this list get them first.") {
-		failf(t, "/ hero: the alerts row reads %q", firstLine(block))
-	}
-
-	// The first screen answers the headline: the status chips, the answer
-	// and the search. The alerts form asks once the visitor has seen the
-	// board: it comes after the most-watched providers.
-	fold := p.num(`innerHeight`)
-	for name, sel := range map[string]string{"the status chips": "ul.hero-chips", "the search box": "#provider-search", "Check status": search} {
-		if got := p.bottom(sel); got < 0 || got > fold {
-			failf(t, "/ at 1280: %s ends at %vpx, below the first screen (%vpx)", name, got, fold)
-		}
-	}
-
-	if !p.is(alertsAfterBoard) || !p.has("#hero-alerts #waitlist-alerts form") {
-		failf(t, "/: the alerts form does not come after the board of the most-watched providers")
-	}
-
-	weekly := email("hero")
+	weekly := email("list")
 	born := p.born()
 
 	// What is under the form stays where it is when the answer arrives.
 	const below = `document.querySelector("footer").getBoundingClientRect().top + scrollY`
 	before := p.num(below)
 
-	p.fill("/ hero alerts form", `#waitlist-alerts input[name="email"]`, weekly)
-	p.shot("coming soon: hero alerts form at 1280")
-	p.click("/ hero Email me when it is down", send)
-	p.until("/ hero Email me when it is down: the thanks state replaces the form",
+	p.fill("/incidents alerts form", `#waitlist-alerts input[name="email"]`, weekly)
+	p.shot("coming soon: alerts form at 1280")
+	p.click("/incidents Tell me when alerts start", send)
+	p.until("/incidents Tell me when alerts start: the thanks state replaces the form",
 		`document.querySelector('#waitlist-alerts [role="status"]') && !document.querySelector('#waitlist-alerts form')`)
 
 	thanks := p.text(`#waitlist-alerts [role="status"]`)
-	if !strings.Contains(thanks, "You are on the list") || p.born() != born || p.location() != "/" {
-		failf(t, "/ hero Email me when it is down: %q at %s; want the thanks in place, without a page load", thanks, p.location())
+	if !strings.Contains(thanks, "You are on the list") || p.born() != born || p.location() != list {
+		failf(t, "/incidents Tell me when alerts start: %q at %s; want the thanks in place, without a page load", thanks, p.location())
 	}
 
 	if after := p.num(below); after != before {
-		failf(t, "/ hero Email me when it is down: what comes after the alerts row moved by %vpx when the answer arrived", after-before)
+		failf(t, "/incidents Tell me when alerts start: what comes after the alerts row moved by %vpx when the answer arrived", after-before)
 	}
 
-	p.shot("thanks: hero after joining with HTMX")
-	p.clean("/ hero alerts form")
+	p.shot("thanks: the incident list after joining with HTMX")
+	p.clean("/incidents alerts form")
 
-	if got := waitlistRows(t, weekly, "alerts"); got != "1 /" {
-		failf(t, "waitlist rows of %s for alerts: %q, want one from /", weekly, got)
+	if got := waitlistRows(t, weekly, "alerts"); got != "1 "+list {
+		failf(t, "waitlist rows of %s for alerts: %q, want one from "+list, weekly, got)
 	}
 
 	// The same address again, from a fresh page: the same words, no second row.
-	p.goTo("/")
-	p.fill("/ hero alerts form again", `#waitlist-alerts input[name="email"]`, weekly)
-	p.click("/ hero Email me when it is down again", send)
-	p.until("/ hero Email me when it is down again: thanks", `document.querySelector('#waitlist-alerts [role="status"]')`)
+	p.goTo(list)
+	p.fill("/incidents alerts form again", `#waitlist-alerts input[name="email"]`, weekly)
+	p.click("/incidents Tell me when alerts start again", send)
+	p.until("/incidents Tell me when alerts start again: thanks", `document.querySelector('#waitlist-alerts [role="status"]')`)
 
 	if again := p.text(`#waitlist-alerts [role="status"]`); again != thanks {
-		failf(t, "/ hero repeat join: %q, want exactly the first answer %q", again, thanks)
+		failf(t, "/incidents repeat join: %q, want exactly the first answer %q", again, thanks)
 	}
 
-	if got := waitlistRows(t, weekly, "alerts"); got != "1 /" {
+	if got := waitlistRows(t, weekly, "alerts"); got != "1 "+list {
 		failf(t, "waitlist rows of %s after a repeat: %q, want still one", weekly, got)
 	}
 
 	// A wrong address: the refusal appears in the form, which stays.
-	p.goTo("/")
-	p.run("/ hero: make the field take any text", waitFor, script(`document.querySelector('#waitlist-alerts input[name="email"]').type = "text"`))
-	p.fill("/ hero alerts form, not an address", `#waitlist-alerts input[name="email"]`, "not-an-address")
-	p.click("/ hero Email me when it is down, not an address", send)
-	p.until("/ hero not an address: the refusal shows", `document.querySelector('#waitlist-alerts-answer [role="alert"]')`)
+	p.goTo(list)
+	p.run("/incidents: make the field take any text", waitFor, script(`document.querySelector('#waitlist-alerts input[name="email"]').type = "text"`))
+	p.fill("/incidents alerts form, not an address", `#waitlist-alerts input[name="email"]`, "not-an-address")
+	p.click("/incidents Tell me when alerts start, not an address", send)
+	p.until("/incidents not an address: the refusal shows", `document.querySelector('#waitlist-alerts-answer [role="alert"]')`)
 
 	if got := p.text(`#waitlist-alerts-answer [role="alert"]`); !strings.Contains(got, "does not look like an email address") || !p.has(`#waitlist-alerts form`) {
-		failf(t, "/ hero not an address: %q; want the refusal and the form still there", got)
+		failf(t, "/incidents not an address: %q; want the refusal and the form still there", got)
 	}
 
-	p.clean("/ hero alerts refusal")
+	p.clean("/incidents alerts refusal")
 
 	// --- alerts on the status, is-it-down and incident pages ----------------------------
 	// A service's own pages carry the service to the waitlist page, which
@@ -577,42 +549,32 @@ func TestComingSoon(t *testing.T) {
 	wordingSweep(t, p, "1280, coming soon", soonPages, names)
 	wordingSweep(t, m, "390, coming soon", soonPages, names)
 
-	// A phone's first screen holds the status chips, the answer and the
-	// search, and the board starts within the second, under the wall of
-	// lights. The alerts form follows the board.
+	// A phone's first screen holds the headline and the answer.
 	m.see("/ at 390px", m.goTo("/"), 200, "")
 
 	phoneFold := m.num(`innerHeight`)
-	for name, sel := range map[string]string{
-		"the status chips": "ul.hero-chips", "the live answer": "#live .verdict b", "the search box": "#provider-search",
-		"Check status": `form[role="search"] button[type="submit"]`,
-	} {
-		got := m.bottom(sel)
-		if got < 0 || got > phoneFold {
+	for name, sel := range map[string]string{"the headline": "h1", "the line of now": "#now"} {
+		if got := m.bottom(sel); got < 0 || got > phoneFold {
 			failf(t, "/ at 390: %s ends at %vpx, below the first screen (%vpx)", name, got, phoneFold)
 		}
-
-		t.Logf("/ at 390, coming soon: %s ends at %vpx of %vpx", name, got, phoneFold)
 	}
 
-	if got := m.top("#board h2"); got < 0 || got > 1250 {
-		failf(t, "/ at 390: \"Problems now\" starts at %vpx, want within 1250px", got)
-	}
+	m.goTo(list)
 
 	// The answer is as high as the form it replaces, on a phone too: what
 	// comes after the alerts row holds still.
 	const phoneBelow = `document.querySelector("footer").getBoundingClientRect().top + scrollY`
-	phoneBefore, heroPhone := m.num(phoneBelow), email("herophone")
+	phoneBefore, listPhone := m.num(phoneBelow), email("listphone")
 
-	m.fill("/ hero alerts form at 390px", `#waitlist-alerts input[name="email"]`, heroPhone)
-	m.click("/ hero Email me when it is down at 390px", `#waitlist-alerts button[type="submit"]`)
-	m.until("/ hero at 390px: thanks", `document.querySelector('#waitlist-alerts [role="status"]') && !document.querySelector('#waitlist-alerts form')`)
+	m.fill("/incidents alerts form at 390px", `#waitlist-alerts input[name="email"]`, listPhone)
+	m.click("/incidents Tell me when alerts start at 390px", `#waitlist-alerts button[type="submit"]`)
+	m.until("/incidents at 390px: thanks", `document.querySelector('#waitlist-alerts [role="status"]') && !document.querySelector('#waitlist-alerts form')`)
 
 	if after := m.num(phoneBelow); after != phoneBefore {
-		failf(t, "/ hero at 390px: what comes after the alerts row moved by %vpx when the answer arrived", after-phoneBefore)
+		failf(t, "/incidents at 390px: what comes after the alerts form moved by %vpx when the answer arrived", after-phoneBefore)
 	}
 
-	m.shot("thanks at 390: hero after joining")
+	m.shot("thanks at 390: the incident list after joining")
 
 	mobile := email("mobile")
 
@@ -642,21 +604,23 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 	p.see("/", p.goTo("/"), 200, "")
 
 	nav := p.str(`[...document.querySelectorAll("header a")].map(a => a.textContent.trim() + "=" + a.getAttribute("href")).join(" | ")`)
-	for _, want := range []string{"Sign in=/signin", "Get alerts=/alerts", "Pricing=/pricing"} {
+	for _, want := range []string{"Sign in=/signin", "Pricing=/pricing"} {
 		if !strings.Contains(nav, want) {
 			failf(t, "/ header: %q, want it to carry %q", nav, want)
 		}
 	}
 
-	if !p.has(`#weekly form[action="/newsletter"]`) || p.has(`form[action="/waitlist"]`) || p.has(`a[href^="/waitlist"]`) ||
+	if !p.has(`#watch form[action="/signin"]`) || !p.has(`footer a[href="/weekly"]`) || p.has(`form[action="/waitlist"]`) || p.has(`a[href^="/waitlist"]`) ||
 		strings.Contains(p.body(), "coming soon") {
-		failf(t, "/: want the newsletter form and no waitlist, no \"coming soon\"")
+		failf(t, "/: want the box for the visitor's app, the way to the weekly email and no waitlist, no \"coming soon\"")
 	}
 
 	for path, sel := range map[string]string{
 		"/status/" + s.slug:       `main a.btn[href^="/alerts?service="]`,
 		"/is-" + s.slug + "-down": `main ol a[href^="/alerts?service="]`,
 		"/incidents":              `main a[href="/alerts"]`,
+		"/about":                  `header a[data-alerts][href="/alerts"]`,
+		"/weekly":                 `main form[action="/newsletter"]`,
 		"/docs/api":               `main a[href="/app/keys"]`,
 		"/signin":                 `main form[action="/signin"]`,
 	} {

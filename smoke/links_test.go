@@ -232,15 +232,18 @@ func TestLinksLeadWhereTheySay(t *testing.T) {
 	card := name(`#watched a[href^="/status/"] b`)
 	follow("/", "provider card", `#watched a[href^="/status/"]`, card)
 	follow("/", "link All Super Intelligence services", `#watched a[href="/tools"]`, "Every Super Intelligence service")
-	// What is wrong now or, with nothing wrong, what ended today.
-	follow("/", "problem row", `#down-now a[data-service], #still-open a, #earlier a`, "")
-	follow("/", "link All incidents", `#problems a[href="/incidents"]`, "Incidents we recorded")
-	follow("/", "popular check", `nav[aria-label="Footer, popular checks"] a`, "")
-	follow("/", "email alerts", `#hero-alerts a[href="/alerts"]`, "")
-	follow("/", "Check a service", `#start a[href="/tools"]`, "Every Super Intelligence service")
-	follow("/", "Get told when one breaks", `#start a[href="/alerts"]`, "Set up alerts")
-	follow("/", "Use with your AI", `#start a[href="/ai"]`, "Which AI do you use?")
-	follow("/", "How we measure", `.hero a[href="/methodology"]`, "")
+	follow("/", "How we measure", `#what a[href="/methodology"]`, "")
+	follow("/", "Sign in", `header a[href="/signin"]`, "Sign in")
+
+	// What is wrong now, when something is.
+	p.goTo("/")
+
+	if p.has("#now a") {
+		follow("/", "the line of now", "#now a", "")
+	}
+
+	follow("/tools", "popular check", `nav[aria-label="Footer, popular checks"] a`, "")
+	follow("/incidents", "Report a problem", `main a[href="/report?q="]`, "Report a problem")
 	follow("/fastest-llm-api", "ranked row", `#live ol a[href^="/status/"]`, "")
 	follow("/fastest-llm-api", "provider card", `#measured a[href^="/status/"]`, "")
 

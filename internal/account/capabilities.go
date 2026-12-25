@@ -122,10 +122,18 @@ func (c Capabilities) paid() bool {
 // transport, and not dev mode, where the log is not a mailbox.
 func (c Capabilities) Delivers() bool { return c.Mail && !c.Dev }
 
+// ByGoogle asks Live about one of the two ways to sign in. It is no feature of
+// its own: nobody waits for it.
+const ByGoogle = "google"
+
 // Live reports whether the feature works on this instance. It is the one
 // question an entry point asks: live, or "coming soon" with the waitlist.
 // MODE=dev forces every entry point on, as it always did for local work.
 func (c Capabilities) Live(feature string) bool {
+	if feature == ByGoogle {
+		return c.Google || c.Dev
+	}
+
 	if _, known := FeatureOf(feature); !known {
 		return false
 	}

@@ -23,7 +23,8 @@ func TestAlertsSayWaitlistUntilTheyAreLive(t *testing.T) {
 	mustLack(t, "home, alerts off", soon, ">Get alerts</a>")
 
 	live := with(t, w, capsMail, w.home, nil)
-	mustHave(t, "home, alerts on", live, ">Get alerts</a>")
+	mustLack(t, "home, alerts on", live, ">Alerts waitlist</a>", "/waitlist")
+	mustHave(t, "directory, alerts on", with(t, w, capsMail, w.tools, nil), ">Get alerts</a>")
 
 	for _, path := range []string{"/status/anthropic", "/is-anthropic-down", "/incidents"} {
 		h, params := route(w, path)
@@ -125,45 +126,6 @@ func TestPricingShowsOnlyWhatCanBeHad(t *testing.T) {
 	mustLack(t, "pricing, plans on sale", paid, `id="paid-soon"`)
 }
 
-// Finding 7: the first screen answers its own headline with ChatGPT, Claude
-// and Cursor's status, and the alerts form waits until after the board.
-func TestHomeAnswersItsHeadlineFirst(t *testing.T) {
-	w, _ := site(t)
-	home := with(t, w, capsNone, w.home, nil)
-
-	if n := strings.Count(home, `class="hero-chips trio"`); n != 1 {
-		t.Fatalf("%d hero-chips lists, want 1", n)
-	}
-
-	chips := home[strings.Index(home, `class="hero-chips trio"`):]
-	chips = chips[:strings.Index(chips, "</ul>")]
-
-	for _, want := range []string{`href="/is-chatgpt-down"`, `href="/is-claude-down"`, `href="/is-cursor-down"`, ">ChatGPT<", ">Claude<", ">Cursor<", "checked "} {
-		mustHave(t, "hero chips", chips, want)
-	}
-
-	chipsAt, card, alerts := strings.Index(home, `class="hero-chips trio"`), strings.Index(home, `class="verdict `), strings.Index(home, `id="hero-alerts"`)
-	if chipsAt > card || alerts < card || alerts < strings.Index(home, `id="watched"`) {
-		t.Errorf("order: chips %d, answer card %d, alerts %d; want chips first and alerts after the board", chipsAt, card, alerts)
-	}
-
-	// A check older than ten minutes is not repeated as a status.
-	s := w.Engine.Snapshot().Public()
-	var last time.Time
-
-	for _, v := range s.Services {
-		if v.LastCheck.After(last) {
-			last = v.LastCheck
-		}
-	}
-
-	for _, c := range heroChips(s, last.Add(11*time.Minute)) {
-		if c.Status != "Status unknown" || c.Checked != "" {
-			t.Errorf("%s 11 minutes after the last check: %q %q", c.Name, c.Status, c.Checked)
-		}
-	}
-}
-
 // Finding 19: the header stays one row on a tablet. What does not fit there
 // goes under "More", and the search box goes; on a phone the links are the bar
 // at the bottom. The alerts button stays in the header at every width.
@@ -173,8 +135,8 @@ func TestHeaderKeepsOneRowOnATablet(t *testing.T) {
 	for _, c := range []struct {
 		caps        Capabilities
 		label, href string
-	}{{capsNone, "Alerts waitlist", "/#hero-alerts"}, {capsMail, "Get alerts", "/alerts"}} {
-		head := headOf(t, with(t, w, c.caps, w.home, nil))
+	}{{capsNone, "Alerts waitlist", "/waitlist?feature=alerts"}, {capsMail, "Get alerts", "/alerts"}} {
+		head := headOf(t, with(t, w, c.caps, w.tools, nil))
 		mustHave(t, "header", head, `<a class="btn" data-alerts href="`+c.href+`">`+c.label+"</a>")
 
 		nav := head[strings.Index(head, `aria-label="Main"`):]

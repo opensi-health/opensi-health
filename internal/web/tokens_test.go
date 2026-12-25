@@ -207,7 +207,9 @@ func TestEveryClassATemplateNamesExists(t *testing.T) {
 	// run time (pill-{{.Slug}}).
 	hooks := map[string]bool{
 		"bar-": true, "board-": true, "dot-": true, "pd-": true, "pill-": true, "text-st-": true,
-		"first": true, "ph-no-capture": true, "hero-answer": true, "onlist": true,
+		// What PostHog leaves alone.
+		"ph-no-capture": true,
+		"first":         true, "hero-answer": true, "onlist": true, "tell-mail": true, "tell-code": true,
 	}
 
 	expr := regexp.MustCompile(`\{\{.*?\}\}`)

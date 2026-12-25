@@ -48,3 +48,16 @@ and `openai-codex`, Anthropic `anthropic` and `claude-code`, Google
 In a template, `{{template "mark" dict "D" $service "Size" ""}}` draws a
 service, and `{{template "logo-or" dict "Name" "vscode" "Letters" "VS" "Class"
 "" "Size" ""}}` anything else that has a file here.
+
+## The signs in the city
+
+Ten well-known services carry their logo as a sign in the picture on the home
+page, five of them on a phone. `signs` in `internal/web/logos.go` lists them,
+the best known first. Their logos are one picture, `web/static/city-signs.webp`:
+640 by 256 pixels, the files of `web/static/logos` side by side in the order of
+that list, five in a row. Make it again when the list or one of those files
+changes. The state of a service shows in the light round its sign, never in the
+logo.
+
+With `LOGOS_OFF` naming one of the ten, that tower has no sign, this picture is
+no longer served and the page loads the other nine from their own files.

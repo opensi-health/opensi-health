@@ -5,6 +5,49 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.29 (2026-12-25)
+
+### Added
+
+- **A new home page.** It says which services have a problem, in words and as
+  a city at night: one building for each service, lit while it is fine, with a
+  light over it while it is not. The best-known ones carry their logo.
+- Type your own app's address on it, and the answer, and the question where to
+  tell you, come in the same place.
+- "Or use Claude, ChatGPT, Cursor": one press opens the app with OpenSI Health
+  filled in, or with the address copied where it can't be.
+- The weekly email has a page of its own, `/weekly`.
+- **Watch your own website or API.** Type its address at `/watch`: the first
+  check shows on the page at once. Then say where to tell you, by email or
+  with Google, and we check it every 5 minutes and alert you when it stops
+  answering and when it answers again. Free for 20 websites and APIs. Only
+  you see them.
+- **The same from the AI app you use.** Say "watch myapp.com and tell me when
+  it breaks" in Claude, ChatGPT, Cursor, VS Code, Codex, Claude Code and
+  others. The new page `/ai` asks which app you use and shows its one step.
+  Our MCP server has four new tools, `watch`, `my_services`, `stop_watching`
+  and `send_test_alert`, which ask you to sign in once; there is no key to
+  copy. The tools that were there need no sign-in, as before.
+- **Is it my app or the service it uses?** Say which services your app uses,
+  and each alert says what they report at that moment.
+- Alerts about your own websites go by email at once, on Free too: up to 4 a
+  day there, 20 on Pro and Team. The last one of the day says so. Slack, Discord, Google Chat
+  and webhooks have no daily number.
+- "Send a test" on each website's page, and the list of the apps you
+  connected, each with a Disconnect button.
+- The sign-in email has a code beside the link, for when you read your mail
+  on another device.
+- For those who run their own instance: all of this is on with
+  `SITES_PRIVATE=on`. `OPENAI_APPS_CHALLENGE` and `MCP_REGISTRY_AUTH`
+  show the proof that OpenAI's plugin directory and the MCP Registry ask for.
+
+### Changed
+
+- The home page is much shorter. The list of all services, the reports and the
+  map keep their own pages.
+- The MCP guide, the API page and the privacy page say what an app you
+  connect can see and do, and what the new cookies are for.
+
 ## v0.1.28 (2026-12-25)
 
 ### Added

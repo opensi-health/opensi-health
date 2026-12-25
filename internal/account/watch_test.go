@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -343,3 +344,71 @@ func TestTheFirstCheckBeforeASignIn(t *testing.T) {
 
 	r.must("past the visitor's number", page, "Watch s9.example.org", "Where should we tell you")
 }
+
+// The box on the home page asks the same page for JSON: what is wrong with an
+// address, what the first check saw, or a page to go to.
+func TestTheBoxOnTheHomePage(t *testing.T) {
+	r := newServicesRig(t)
+	r.sites.down["https://down.example.com"] = true
+
+	ask := func(cookie, address, origin string) (watchAnswer, *http.Cookie) {
+		ex := exchange(cookie, url.Values{"address": {address}})
+		ex.Header.Set("Origin", origin)
+		ex.Header.Set("Accept", "application/json")
+
+		out, err := r.req(r.h.WatchPost, ex, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var a watchAnswer
+		if err := json.Unmarshal([]byte(html(t, out)), &a); err != nil {
+			t.Fatal(err)
+		}
+
+		return a, cookieNamed(ex, watchCookie)
+	}
+
+	const here = "https://health.example"
+
+	up, set := ask("", "MyApp.example.com", here)
+	if up.Name != "myapp.example.com" || !up.Up || up.MS != 120 || up.Why != "" || !strings.HasPrefix(up.Next, startPath+"?w=") || strings.Contains(up.Next, "myapp") {
+		t.Errorf("an address that answers: %+v", up)
+	}
+
+	if set == nil || set.Value != "https%3A%2F%2Fmyapp.example.com|1||200|120" {
+		t.Errorf("the address does not wait for the sign-in: %+v", set)
+	}
+
+	down, _ := ask("", "down.example.com", here)
+	if down.Name != "down.example.com" || down.Up || !strings.Contains(down.Why, "503") || down.Next == "" {
+		t.Errorf("an address that fails: %+v", down)
+	}
+
+	for name, a := range map[string]watchAnswer{"no address": first(ask("", "not an address", here)), "another site": first(ask("", "myapp.example.com", "https://evil.example"))} {
+		if a.Error == "" || a.Name != "" || a.Go != "" {
+			t.Errorf("%s: %+v", name, a)
+		}
+	}
+
+	if len(r.repo.Rows) != 0 {
+		t.Errorf("%d stored before anybody signed in", len(r.repo.Rows))
+	}
+
+	// Past a visitor's number of checks the page of the second step goes on.
+	for range looksMax {
+		down, _ = ask("", "myapp.example.com", here)
+	}
+
+	if down.Go != tellPath {
+		t.Errorf("without a check: %+v", down)
+	}
+
+	// Signed in, it is watched at once.
+	cookie, _ := r.teamOn("ada@example.com", "free")
+	if a, _ := ask(cookie, "myapp.example.com", here); !strings.HasSuffix(a.Go, "?msg=service_added") || len(r.repo.Rows) != 1 {
+		t.Errorf("signed in: %+v, %d watched", a, len(r.repo.Rows))
+	}
+}
+
+func first(a watchAnswer, _ *http.Cookie) watchAnswer { return a }

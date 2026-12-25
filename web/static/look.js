@@ -27,7 +27,7 @@
   document.addEventListener('htmx:beforeSwap', function (e) {
     var f = e.detail && e.detail.target;
     if (!f || !f.matches || !f.matches('.grow-form > form')) return;
-    var box = f.closest('.service-alerts, #hero-alerts') || f.parentNode;
+    var box = f.closest('.service-alerts') || f.parentNode;
     box.style.minHeight = box.getBoundingClientRect().height + 'px';
   });
 

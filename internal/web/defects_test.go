@@ -244,7 +244,7 @@ func TestSearchBoxPromisesOnlyWhatItFinds(t *testing.T) {
 	}
 
 	home := do(t, w.home, in{}).body
-	mustHave(t, "/", home, `<label for="provider-search" class="sr">Find a service</label>`, `placeholder="Find a service"`)
+	mustHave(t, "/", home, `<label class="sr" for="provider-search">Find a service</label>`, `placeholder="Find a service"`)
 
 	for _, path := range []string{"/", "/tools", "/status/openai", "/is-chatgpt-down"} {
 		h, params := route(w, path)
@@ -257,7 +257,7 @@ func TestFooterNamesTheWeeklyEmail(t *testing.T) {
 	w, _ := site(t)
 	foot := footOf(t, do(t, w.home, in{}).body)
 
-	mustHave(t, "footer", foot, `<a href="/#weekly">Weekly email</a>`)
+	mustHave(t, "footer", foot, `<a href="/weekly">Weekly email</a>`)
 	mustLack(t, "footer", foot, "Newsletter")
 }
 

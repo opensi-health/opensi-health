@@ -43,7 +43,7 @@ const (
 
 	newsConfirmPath     = "/newsletter/confirm"
 	newsUnsubscribePath = "/newsletter/unsubscribe"
-	newsFormPath        = "/#weekly" // the home page's form
+	newsFormPath        = "/weekly" // the page with its form
 )
 
 // Renderer wraps a content template in the site layout. internal/web

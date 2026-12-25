@@ -18,9 +18,9 @@
 </p>
 
 <p align="center">
-  <a href="https://opensi.health"><img src="docs/assets/home.png" width="860" alt="The home page, run with sample data: the headline, the search, three products and how many services have a problem"></a>
+  <a href="https://opensi.health"><img src="docs/assets/home.webp" width="860" alt="The home page: which services have a problem, a box for the address of your own app, and a city at night with a building for each service"></a>
 </p>
-<p align="center"><sub>Sample data: the statuses and incidents in this picture are not real.</sub></p>
+<p align="center"><sub>The home page with the statuses of 25 December 2026.</sub></p>
 
 OpenSI stands for Open Super Intelligence. The status is open, and the code is
 source available.
@@ -32,11 +32,6 @@ source available.
 - **Keeps a history by day** for each service, and publishes a monthly reliability report.
 - **Gives every service a badge** for your README, an RSS feed of incidents and a small status API.
 - **Says where each status comes from.** Nothing is a guess.
-
-<p align="center">
-  <a href="https://opensi.health/#board"><img src="docs/assets/board.png" width="860" alt="The board, run with sample data: the problems now, then the services people watch most"></a>
-</p>
-<p align="center"><sub>Sample data: the statuses and incidents in this picture are not real.</sub></p>
 
 ## Where a status comes from
 

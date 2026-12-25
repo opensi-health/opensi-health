@@ -7,15 +7,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/opensi-health/opensi-health/internal/catalog"
+	"gofr.dev/pkg/gofr"
+
 	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/engine"
 )
 
-// homeAsked is the slug and name of every provider the report panel asks
-// about: the ones we measure and the ones with a problem, as the ranking's
-// cards order them.
-func homeAsked(t *testing.T, w *Web) (slugs, names []string) {
+// cardsAsked is the slug and name of every provider with a card on the
+// ranking's page, each with a report control: the ones we measure and the ones
+// with a problem.
+func cardsAsked(t *testing.T, w *Web) (slugs, names []string) {
 	t.Helper()
 
 	s := w.Engine.Snapshot().Public()
@@ -36,100 +37,44 @@ func homeAsked(t *testing.T, w *Web) (slugs, names []string) {
 	}
 
 	if len(slugs) == 0 {
-		t.Fatal("the report panel has nobody to ask about")
+		t.Fatal("the ranking has no card to report from")
 	}
 
 	return slugs, names
 }
 
-// reportSection is the home page's "Having a problem?" section, or "".
-func reportSection(home string) string {
-	i := strings.Index(home, `<section id="report"`)
-	if i < 0 {
-		return ""
-	}
-
-	rest := home[i:]
-
-	return rest[:strings.Index(rest, "</section>")]
-}
-
 const reportIcon = `data-icon="report"`
 
-func TestHomeAsksForProblemReportsInTheHeroAndAPanel(t *testing.T) {
+// Each card of the ranking has one report control, beside its link: a form that
+// works without a script, with a name of its own and an answer that takes the
+// form's place only.
+func TestEachCardHasOneReportControl(t *testing.T) {
 	w, _ := site(t)
 
-	home, _, _ := call(t, w.home, nil, "")
-	slugs, names := homeAsked(t, w)
-
-	// The hero: a link to the section, ahead of it, with the icon; the search
-	// button is still there and still the form's only submit.
-	section := strings.Index(home, `<section id="report"`)
-	if section < 0 {
-		t.Fatal(`no <section id="report"> on the home page`)
-	}
-
-	hero := regexp.MustCompile(`<a href="#report"[^>]*>(.*?)</a>`).FindStringSubmatchIndex(home)
-	if hero == nil || hero[0] > section {
-		t.Fatalf(`no link to #report in the hero, before the section`)
-	}
-
-	// The card's one filled button takes an address; this one is an outline.
-	if link := home[hero[0]:hero[1]]; !strings.Contains(link, "Report a problem") || !strings.Contains(link, reportIcon) || !strings.Contains(link, `class="btn2"`) {
-		t.Errorf("the hero link is not an outline button with the icon and the words: %s", link)
-	}
-
-	search := home[strings.Index(home, `role="search"`):]
-	search = search[:strings.Index(search, "</form>")]
-
-	if strings.Count(search, `type="submit"`) != 1 || !strings.Contains(search, "Check status</button>") || !strings.Contains(search, `class="btn2"`) {
-		t.Errorf("the search form no longer has Check status as its one, secondary, submit button: %s", search)
-	}
-
-	// The section: the visitor's words, what a report does, one form each.
-	body := reportSection(home)
-
-	for _, want := range []string{"Having a problem with a service?", "anonymous", `href="/tools#suggest"`} {
-		if !strings.Contains(untied(body), want) {
-			t.Errorf("the report section does not say %q", want)
-		}
-	}
-
-	if board := strings.Index(home, `id="board"`); section > board {
-		t.Error("the report section comes after the board")
-	}
+	page := do(t, w.fastest, in{}).body
+	slugs, names := cardsAsked(t, w)
 
 	for i, slug := range slugs {
-		form := fmt.Sprintf(`<form method="post" action="/report/%s" hx-post="/report/%s" hx-swap="outerHTML"`, slug, slug)
+		// The block around it is itself an HTMX target with a select; a form
+		// that inherited them would wipe the block with its answer.
+		form := fmt.Sprintf(`<form method="post" action="/report/%s" hx-post="/report/%s" hx-swap="outerHTML" hx-target="this" hx-select="unset"`, slug, slug)
+		if got := strings.Count(page, form); got != 1 {
+			t.Errorf("%s: %d report forms with a target of their own, want 1", slug, got)
+		}
+
 		label := fmt.Sprintf(`aria-label="Report a problem with %s"`, html.EscapeString(names[i]))
-
-		if got := strings.Count(home, form); got != 1 {
-			t.Errorf("%s: %d report forms on the home page, want 1", slug, got)
-		}
-
-		if got := strings.Count(body, form); got != 1 {
-			t.Errorf("%s: %d report forms in the section, want 1", slug, got)
-		}
-
-		// The block around both is itself an HTMX target with a select; a
-		// form that inherited them would wipe the block with its answer.
-		if got := strings.Count(home, form+` hx-target="this" hx-select="unset"`); got != 1 {
-			t.Errorf("%s: %d report forms name their own target and unset the inherited select, want 1", slug, got)
-		}
-
-		if got := strings.Count(home, label); got != 1 {
+		if got := strings.Count(page, label); got != 1 {
 			t.Errorf("%s: %d buttons named %s, want 1", slug, got, label)
 		}
 	}
 
-	// Nothing else is asked for: one form per listed service.
-	if got := strings.Count(home, `action="/report/`); got != len(slugs)+1 {
-		t.Errorf("%d report forms for %d providers and Cursor, which the headline names", got, len(slugs))
+	if got := strings.Count(page, `action="/report/`); got != len(slugs) {
+		t.Errorf("%d report forms for %d cards", got, len(slugs))
 	}
 
-	buttons := regexp.MustCompile(`(?s)<form method="post" action="/report/[^>]*>\s*<button type="submit"[^>]*>(.*?)</button>`).FindAllStringSubmatch(home, -1)
-	if len(buttons) != len(slugs)+1 {
-		t.Fatalf("%d report forms hold a submit button, want %d", len(buttons), len(slugs)+1)
+	buttons := regexp.MustCompile(`(?s)<form method="post" action="/report/[^>]*>\s*<button type="submit"[^>]*>(.*?)</button>`).FindAllStringSubmatch(page, -1)
+	if len(buttons) != len(slugs) {
+		t.Fatalf("%d report forms hold a submit button, want %d", len(buttons), len(slugs))
 	}
 
 	for _, b := range buttons {
@@ -139,9 +84,9 @@ func TestHomeAsksForProblemReportsInTheHeroAndAPanel(t *testing.T) {
 	}
 
 	// One icon, drawn the same everywhere, hidden from a screen reader.
-	icons := regexp.MustCompile(`<svg[^>]*data-icon="report"[^>]*>.*?</svg>`).FindAllString(home, -1)
-	if len(icons) != 2+len(slugs) {
-		t.Errorf("%d report icons, want %d", len(icons), 2+len(slugs))
+	icons := regexp.MustCompile(`<svg[^>]*data-icon="report"[^>]*>.*?</svg>`).FindAllString(page, -1)
+	if len(icons) != len(slugs) {
+		t.Errorf("%d report icons, want %d", len(icons), len(slugs))
 	}
 
 	for _, ic := range icons {
@@ -152,46 +97,42 @@ func TestHomeAsksForProblemReportsInTheHeroAndAPanel(t *testing.T) {
 
 	// A pill that replaced a button must outlive the 30-second refresh of
 	// the block it sits in.
-	if got := strings.Count(home, " hx-preserve"); got != len(slugs)+1 {
-		t.Errorf("%d report controls are kept across the live refresh, want %d", got, len(slugs)+1)
+	if got := strings.Count(page, " hx-preserve"); got != len(slugs) {
+		t.Errorf("%d report controls are kept across the live refresh, want %d", got, len(slugs))
 	}
 
-	for _, banned := range []string{"hx-on", "onclick="} {
-		if strings.Contains(home, banned) {
-			t.Errorf("the home page carries %q", banned)
-		}
+	for path, body := range map[string]string{"/fastest-llm-api": page, "/": do(t, w.home, in{}).body} {
+		mustLack(t, path, body, "hx-on", "onclick=")
 	}
 }
 
-func TestHomeHasNoReportControlsWhenCrowdReportsAreSwitchedOff(t *testing.T) {
+// With reports switched off no page asks for one: the address behind the button
+// answers 404 then. With them on the incident list leads to the form.
+func TestNoPageAsksForReportsWhenTheyAreSwitchedOff(t *testing.T) {
 	w, _ := site(t)
+
+	mustHave(t, "/incidents, reports on", do(t, w.incidents, in{}).body, "Report a problem →</a>")
 
 	b := *w.Config.Get()
 	cost := *b.Cost
 	cost.Flags.Crowd = false
 	b.Cost = &cost
 	w.Config = config.Static(&b)
+	forget(w)
 
-	home, _, _ := call(t, w.home, nil, "")
-	homeAsked(t, w)
+	cardsAsked(t, w)
 
-	for _, gone := range []string{`id="report"`, `href="#report"`, `/report/`, "Report a problem", reportIcon, "hx-preserve", "in the last hour", "Having a problem"} {
-		if strings.Contains(home, gone) {
-			t.Errorf("with the crowd flag off the home page still carries %q", gone)
-		}
-	}
-
-	// With no report action the search button is still an outline: the
-	// card's one filled button is the one that takes an address.
-	if !strings.Contains(home, `class="btn2">Check status</button>`) {
-		t.Error("with the crowd flag off Check status is not the outline button it is beside Report a problem")
+	for path, h := range map[string]gofr.Handler{"/": w.home, "/incidents": w.incidents, "/fastest-llm-api": w.fastest} {
+		mustLack(t, path+", reports off", do(t, h, in{}).body, `"/report"`, `/report/`, `/report?`, "Report a problem", reportIcon, "in the last hour")
 	}
 }
 
-func TestHomeShowsAReportCountOnlyWhereThereAreReports(t *testing.T) {
+// A card shows how many reported in the last hour, and nothing where nobody
+// did.
+func TestACardShowsAReportCountOnlyWhereThereAreReports(t *testing.T) {
 	w, now := site(t)
 
-	slugs, _ := homeAsked(t, w)
+	slugs, _ := cardsAsked(t, w)
 
 	if len(slugs) < 3 {
 		t.Fatalf("need three providers, have %d", len(slugs))
@@ -217,7 +158,7 @@ func TestHomeShowsAReportCountOnlyWhereThereAreReports(t *testing.T) {
 	w.Engine.Build(now)
 	w.cache = map[string]cached{}
 
-	home, _, _ := call(t, w.home, nil, "")
+	page := do(t, w.fastest, in{}).body
 	total := 0
 
 	for _, slug := range slugs {
@@ -225,7 +166,7 @@ func TestHomeShowsAReportCountOnlyWhereThereAreReports(t *testing.T) {
 		note := fmt.Sprintf(`data-reports="%s">%d %s in the last hour<`, slug, n, plural(n, "report", "reports"))
 
 		if n == 0 {
-			if strings.Contains(home, `data-reports="`+slug+`"`) {
+			if strings.Contains(page, `data-reports="`+slug+`"`) {
 				t.Errorf("%s has no reports and still shows a count", slug)
 			}
 
@@ -234,20 +175,20 @@ func TestHomeShowsAReportCountOnlyWhereThereAreReports(t *testing.T) {
 
 		total++
 
-		if got := strings.Count(home, note); got != 1 {
+		if got := strings.Count(page, note); got != 1 {
 			t.Errorf("%s: the count %q appears %d times, want 1", slug, note, got)
 		}
 	}
 
-	if got := strings.Count(home, `data-reports="`); got != total {
+	if got := strings.Count(page, `data-reports="`); got != total {
 		t.Errorf("%d report counts on the page, want %d", got, total)
 	}
 
-	if want[one] == 1 && !strings.Contains(home, ">1 report in the last hour<") {
+	if want[one] == 1 && !strings.Contains(page, ">1 report in the last hour<") {
 		t.Error("one report is not written in the singular")
 	}
 
-	if strings.Contains(home, ">0 reports") {
+	if strings.Contains(page, ">0 reports") {
 		t.Error("a zero count is shown")
 	}
 }
@@ -304,8 +245,8 @@ func TestHomeHasNoControlNestedInsideALink(t *testing.T) {
 	w, _ := site(t)
 
 	home, _, _ := call(t, w.home, nil, "")
-	if !strings.Contains(home, `action="/report/`) {
-		t.Fatal("no report form on the home page: nothing is being checked")
+	if !strings.Contains(home, "<form") || strings.Count(home, "<a ") < 30 {
+		t.Fatal("no form or no links on the home page: nothing is being checked")
 	}
 
 	for _, bad := range nestedControls(home) {
@@ -314,78 +255,18 @@ func TestHomeHasNoControlNestedInsideALink(t *testing.T) {
 
 	// Each card of the ranking is one link to its service.
 	cards := do(t, w.fastest, in{}).body
+	if !strings.Contains(cards, `action="/report/`) {
+		t.Fatal("no report form on the ranking: nothing is being checked")
+	}
+
 	for _, bad := range nestedControls(cards) {
 		t.Errorf("invalid nesting on the ranking: %s", bad)
 	}
 
-	slugs, _ := homeAsked(t, w)
+	slugs, _ := cardsAsked(t, w)
 	for _, slug := range slugs {
 		if got := strings.Count(cards, `<b><a href="/status/`+slug+`"`); got != 1 {
 			t.Errorf("%s: %d card links, want 1", slug, got)
 		}
-	}
-}
-
-func TestReportAsksListsTwelveServicesAndKeepsTheRestBehindMore(t *testing.T) {
-	svc := func(i int) *engine.Service {
-		return &engine.Service{Def: &catalog.Service{Slug: fmt.Sprintf("s%02d", i), Name: fmt.Sprintf("S%02d", i), Category: catalog.CatLLM}}
-	}
-
-	var route, direct []*engine.Service
-
-	for i := range 9 {
-		route = append(route, svc(i))
-	}
-
-	for i := 9; i < 15; i++ {
-		direct = append(direct, svc(i))
-	}
-
-	// The page's own order: the gateway section, then the direct one.
-	ask := reportAsks(&engine.Snapshot{}, &Route{Name: "G", Items: route}, direct)
-	if ask == nil || len(ask.First) != 12 || len(ask.More) != 3 {
-		t.Fatalf("15 services: %+v, want 12 and 3 more", ask)
-	}
-
-	if ask.First[0].Def.Slug != "s00" || ask.First[11].Def.Slug != "s11" || ask.More[0].Def.Slug != "s12" || ask.More[2].Def.Slug != "s14" {
-		t.Errorf("the order is not the page's: first %s..%s, more %s..%s", ask.First[0].Def.Slug, ask.First[11].Def.Slug, ask.More[0].Def.Slug, ask.More[2].Def.Slug)
-	}
-
-	if ask = reportAsks(&engine.Snapshot{}, nil, direct); ask == nil || len(ask.First) != 6 || len(ask.More) != 0 {
-		t.Errorf("6 direct services: %+v, want all 6 and none behind More", ask)
-	}
-
-	// Nothing on the grid: no section, so no button that leads nowhere.
-	if ask = reportAsks(&engine.Snapshot{}, nil, nil); ask != nil {
-		t.Errorf("no services: %+v, want nil", ask)
-	}
-}
-
-func TestHomePutsServicesPastTheTwelfthBehindMoreServices(t *testing.T) {
-	w, _ := site(t)
-
-	home, _, _ := call(t, w.home, nil, "")
-	slugs, _ := homeAsked(t, w)
-	body := reportSection(home)
-
-	more := ""
-	if i := strings.Index(body, "<details"); i >= 0 {
-		more = body[i:]
-	}
-
-	if len(slugs) <= 12 {
-		if more != "" {
-			t.Errorf("%d services and a More services disclosure", len(slugs))
-		}
-
-		return
-	}
-
-	if !strings.Contains(more, `<summary class="go">More services `) {
-		t.Fatalf("%d services and no More services disclosure", len(slugs))
-	}
-
-	if got := strings.Count(more, `action="/report/`); got != len(slugs)+1-12 {
-		t.Errorf("%d services behind More services, want %d (the cards, and Cursor from the headline)", got, len(slugs)+1-12)
 	}
 }

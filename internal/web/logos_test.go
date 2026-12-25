@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/image/webp"
 
@@ -208,5 +209,74 @@ func TestTheHomePageStaysLight(t *testing.T) {
 
 	if len(seen) == 0 || sum > 60<<10 {
 		t.Errorf("the home page shows %d logos of %d bytes in all, want some and at most 60 KB", len(seen), sum)
+	}
+}
+
+// lightOf is what the picture of the home page has on a service.
+func lightOf(t *testing.T, w *Web, slug string) cityLight {
+	t.Helper()
+
+	for _, l := range w.cityOf(w.Engine.Snapshot().Public(), time.Now()) {
+		if l[0] == slug {
+			return l
+		}
+	}
+
+	t.Fatalf("%s has no building", slug)
+
+	return cityLight{}
+}
+
+// The best-known services have a sign on their tower. All of them are one
+// picture, and their names are in words for whoever can't see it.
+func TestTheCityHasSigns(t *testing.T) {
+	w, _ := site(t)
+	home := do(t, w.home, in{}).body
+
+	mustHave(t, "/", home, `data-signs="/static/`+signsFile+`?v=`, "Their logos stand over Anthropic, OpenAI")
+
+	for i, slug := range signs {
+		if got := lightOf(t, w, slug)[6]; got != i+2 {
+			t.Errorf("%s has %v for its sign, want %d", slug, got, i+2)
+		}
+	}
+
+	if got := lightOf(t, w, "groq")[6]; got != 1 {
+		t.Errorf("groq has a logo and no sign, and is %v, want 1", got)
+	}
+
+	b, err := fs.ReadFile(w.static, signsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(b) > 24<<10 {
+		t.Errorf("the picture of signs is %d bytes, want at most 24 KB", len(b))
+	}
+}
+
+// With one logo of the signs switched off its tower is a plain one, and the
+// picture that holds it is neither named nor served.
+func TestASignCanBeSwitchedOff(t *testing.T) {
+	off, _ := logosOff(t, "claude")
+	home := do(t, off.home, in{}).body
+
+	mustLack(t, "/ without Anthropic's logo", home, signsFile, "logos/anthropic.webp", "stand over Anthropic")
+	mustHave(t, "/ without Anthropic's logo", home, "Their logos stand over OpenAI")
+
+	if got := lightOf(t, off, "anthropic")[6]; got != 0 {
+		t.Errorf("Anthropic's building has %v, want 0", got)
+	}
+
+	if got := lightOf(t, off, "openai")[6]; got != 3 {
+		t.Errorf("OpenAI's building has %v, want its sign, 3", got)
+	}
+
+	if !off.hiddenLogo(signsFile) {
+		t.Error("the picture of signs is served with a logo in it that is off")
+	}
+
+	if on, _ := site(t); on.hiddenLogo(signsFile) {
+		t.Error("the picture of signs is not served")
 	}
 }

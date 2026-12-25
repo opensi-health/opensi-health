@@ -37,44 +37,22 @@ const (
 
 // The words of the first screen, in one place. They are the only texts of
 // the site, besides the title, that say "AI" to a visitor (the owner's
-// decision, 2026-12-24): wording.Allowed names them.
+// decision, 2026-12-24/25), with a few in home.html: wording.Allowed names them.
 const (
 	heroHeadline = "See which AI services are down"
-	heroAsk      = "ask from your AI app"
-	useWithAI    = "Use with your AI"
-	askYourAI    = "Ask your AI app what is down"
+
+	// saysWatch stands under the headline: who we are and what for. saysOnly
+	// is the same where nobody can add an app of their own.
+	saysWatch = "We watch the AI services your app depends on, and your app too."
+	saysOnly  = "We watch the AI services your app depends on."
+	// weTell goes on from it where there is room; on a phone the next heading
+	// says it.
+	weTell    = "We tell you when either breaks."
+	weTellOne = "We tell you when one breaks."
 
 	// shareClaim is on the share image of a site with nothing read yet.
 	shareClaim = "Every status in one place."
 )
-
-// heroLine is the one line under the headline: what the site does. The
-// number is the services whose official status page we have a reading of now:
-// one that could not be read is not in it, nor one whose page gives no
-// status. The message is named only while alerts are sent.
-func heroLine(s *engine.Snapshot, alerts bool) string {
-	line, read := "", 0
-
-	for _, v := range s.Services {
-		if v.Def.Official != nil && !v.Def.Official.NoEnds && v.HasO && v.Official != status.NoData {
-			read++
-		}
-	}
-
-	switch read {
-	case 0:
-	case 1:
-		line = "1 service, read from its official status page. "
-	default:
-		line = Num(read) + " services, read from official status pages. "
-	}
-
-	if alerts {
-		return line + "Get a message when one breaks, or " + heroAsk + "."
-	}
-
-	return line + "Look here, or " + heroAsk + "."
-}
 
 // heroTitle is the page's title: what the headline says, as the question
 // people type, with the three names they ask about. A catalog that lacks one
@@ -1429,6 +1407,23 @@ func namedOrCounted(names []string) string {
 	}
 
 	return Count(len(names), "service", "services")
+}
+
+// whatWeSay and tellOf are the two sentences under the headline.
+func whatWeSay(mine bool) string {
+	if mine {
+		return saysWatch
+	}
+
+	return saysOnly
+}
+
+func tellOf(mine bool) string {
+	if mine {
+		return weTell
+	}
+
+	return weTellOne
 }
 
 // whatWeDo is todayLine for this instance: its profile, and whether it

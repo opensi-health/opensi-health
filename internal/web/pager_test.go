@@ -144,14 +144,18 @@ func TestTheSitemapListsEveryLaterPageOfAList(t *testing.T) {
 	}
 }
 
-// The home search box carries its own list of providers for the script to
+// The search box of the 404 page carries its own list of providers for the script to
 // show under it, and keeps the browser's list for a visitor with no script.
 // A product name finds its provider: "ChatGPT" is in the row of OpenAI.
 func TestSearchBoxCarriesItsOwnListOfProviders(t *testing.T) {
 	w, _ := seoSite(t)
 
-	h, params := route(w, "/")
-	body := with(t, w, capsNone, h, params)
+	res := do(t, w.status, in{path: map[string]string{"slug": "nope"}})
+	if res.code != 404 {
+		t.Fatalf("an unknown service answers %d", res.code)
+	}
+
+	body := res.body
 
 	if n := strings.Count(body, `<ul id="provider-options" role="listbox"`); n != 1 {
 		t.Fatalf("%d lists of providers, want 1", n)

@@ -66,8 +66,14 @@ func (h *Handlers) WatchPage(ctx *gofr.Context) (any, error) { return h.watchPag
 
 // WatchPost is POST /watch. Signed in, the address is watched right away;
 // signed out, it waits in a cookie for the sign-in.
+//
+// The box on the home page asks for JSON, and shows the same in its place.
 func (h *Handlers) WatchPost(ctx *gofr.Context) (any, error) {
 	ex := httpx.From(ctx)
+	if ex.Header.Get("Accept") == "application/json" {
+		return h.watchBox(ctx)
+	}
+
 	typed := ex.Form.Get("address")
 
 	if !ex.SameOrigin(h.d.BaseURL) {
@@ -84,13 +90,26 @@ func (h *Handlers) WatchPost(ctx *gofr.Context) (any, error) {
 		return h.watchPage(ctx, cut(typed, 200), err)
 	}
 
-	// The first check is shown before anybody is asked for anything. A
-	// visitor gets a few; after that the page goes on without one.
-	var seen myservices.Seen
+	if _, err = h.firstLook(ctx, typed, address); err != nil {
+		return h.watchPage(ctx, cut(typed, 200), err)
+	}
+
+	return redirect(tellPath)
+}
+
+// firstLook is the first check of an address. It is shown before anybody is
+// asked for anything. A visitor gets a few; after that the page goes on
+// without one. The address waits in a cookie for the sign-in.
+func (h *Handlers) firstLook(ctx *gofr.Context, typed, address string) (myservices.Seen, error) {
+	var (
+		ex   = httpx.From(ctx)
+		seen myservices.Seen
+		err  error
+	)
 
 	if h.looks.Allow(httpx.Network(ex.IP)) {
 		if seen, err = h.d.My.Look(ctx, typed); err != nil {
-			return h.watchPage(ctx, cut(typed, 200), err)
+			return seen, err
 		}
 	}
 
@@ -106,7 +125,63 @@ func (h *Handlers) WatchPost(ctx *gofr.Context) (any, error) {
 		SameSite: http.SameSiteLaxMode, MaxAge: int(watchTTL / time.Second),
 	})
 
-	return redirect(tellPath)
+	return seen, nil
+}
+
+// watchAnswer is what the box on the home page gets: what is wrong with the
+// address, a page to go to, or what the first check saw and where a sign-in
+// from there comes back to.
+type watchAnswer struct {
+	Error string `json:"error,omitempty"`
+	Go    string `json:"go,omitempty"`
+	Name  string `json:"name,omitempty"`
+	Up    bool   `json:"up"`
+	MS    int    `json:"ms,omitempty"`
+	Why   string `json:"why,omitempty"`
+	Next  string `json:"next,omitempty"`
+}
+
+func (h *Handlers) watchBox(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+	typed := ex.Form.Get("address")
+	refuse := func(err error) (any, error) {
+		return jsonAnswer(ctx, http.StatusOK, watchAnswer{Error: h.visible(err)})
+	}
+
+	if !ex.SameOrigin(h.d.BaseURL) {
+		return refuse(httpx.Forbidden("Please submit the form from this site."))
+	}
+
+	if s, _ := h.Session(ctx); s != nil {
+		w, err := h.Watch(ctx, s, WatchInput{Address: typed})
+		if err != nil {
+			return refuse(err)
+		}
+
+		return jsonAnswer(ctx, http.StatusOK, watchAnswer{Go: watchedURL(w)})
+	}
+
+	address, err := checkAddress(typed)
+	if err != nil {
+		return refuse(err)
+	}
+
+	seen, err := h.firstLook(ctx, typed, address)
+	if err != nil {
+		return refuse(err)
+	}
+
+	// With no clear yes or no the page of the second step says why.
+	if !seen.Checked || seen.Verdict != netguard.OK && seen.Verdict != netguard.Failed {
+		return jsonAnswer(ctx, http.StatusOK, watchAnswer{Go: tellPath})
+	}
+
+	out := watchAnswer{Name: hostName(address), Up: seen.Verdict == netguard.OK, MS: seen.MS, Next: h.startNext(address)}
+	if !out.Up {
+		out.Why = myservices.Why(seen.Reason, seen.Code)
+	}
+
+	return jsonAnswer(ctx, http.StatusOK, out)
 }
 
 // WatchTell is GET /watch/tell: the second step, for the browser that typed
@@ -246,12 +321,17 @@ func (h *Handlers) watchNow(ctx *gofr.Context, s *Session, address string, fail 
 		return fail(err)
 	}
 
+	return redirect(watchedURL(w))
+}
+
+// watchedURL is the page of what was just watched.
+func watchedURL(w Watched) string {
 	notice := "service_added"
 	if !w.Added {
 		notice = "service_known"
 	}
 
-	return redirect(servicesPath + "/" + idText(w.View.ID) + "?msg=" + notice)
+	return servicesPath + "/" + idText(w.View.ID) + "?msg=" + notice
 }
 
 // watchHost is the host a visitor is signing in to have watched, or "".

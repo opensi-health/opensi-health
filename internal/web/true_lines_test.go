@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -89,28 +88,6 @@ func TestAnIncidentsPageGivesItsStartOnce(t *testing.T) {
 	}
 }
 
-// The line of what ended says that there are more when the list has one that
-// it does not name, also of a service with a problem now.
-func TestTheLineOfEndedIncidentsKnowsWhatItLeavesOut(t *testing.T) {
-	now := time.Date(2026, 12, 24, 19, 0, 0, 0, time.UTC)
-	ended := func(id uint64, service uint32, ago time.Duration) *incident.Incident {
-		return &incident.Incident{ID: id, ServiceID: service, Service: fmt.Sprintf("s%d", service), StartedAt: now.Add(-ago - time.Hour), ResolvedAt: now.Add(-ago)}
-	}
-
-	s := &engine.Snapshot{Services: []*engine.Service{numbered(1, "s1", status.Operational), numbered(2, "s2", status.Degraded)}}
-	none := func(uint32) engine.InterestCount { return engine.InterestCount{} }
-
-	s.Incidents = []*incident.Incident{ended(1, 1, time.Hour), ended(2, 2, 30*time.Hour)}
-	if b := boardFor(s, now, none); b.EarlierMore || len(b.Earlier) != 1 {
-		t.Errorf("one ended today: %d named, more %v", len(b.Earlier), b.EarlierMore)
-	}
-
-	s.Incidents[1] = ended(2, 2, 2*time.Hour)
-	if b := boardFor(s, now, none); !b.EarlierMore || len(b.Earlier) != 1 {
-		t.Errorf("one of a service in trouble ended too: %d named, more %v", len(b.Earlier), b.EarlierMore)
-	}
-}
-
 // An incident named by its status alone is not said twice in its row.
 func TestAProblemRowSaysAStatusOnce(t *testing.T) {
 	r := downRow{Tile: tile{Detail: "Partial outage"}, Line: &IncidentLine{Title: "Partial Outage"}}
@@ -178,27 +155,6 @@ func TestSmallWordsOfTheServicePages(t *testing.T) {
 	}
 
 	mustHave(t, "/status", do(t, w.hubPage(hubs[0]), in{}).body, `href="/tools" aria-current="page"`, "every service we track")
-}
-
-// When more recover at once than the line names, it says that there are more.
-func TestTheLineOfEndedIncidentsSaysWhenItWasCut(t *testing.T) {
-	now := time.Date(2026, 12, 24, 19, 0, 0, 0, time.UTC)
-	s := &engine.Snapshot{}
-
-	for i := range earlierMax + 2 {
-		id := uint32(i + 1)
-		slug := fmt.Sprintf("p%d", i)
-		s.Services = append(s.Services, numbered(id, slug, status.Operational))
-
-		inc := &incident.Incident{ID: uint64(id), ServiceID: id, Service: slug, Severity: status.Degraded, StartedAt: now.Add(-time.Hour)}
-		inc.Detail.RecoveringSince = now.Add(-3 * time.Minute)
-		s.Incidents = append(s.Incidents, inc)
-	}
-
-	b := boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} })
-	if len(b.Earlier) != earlierMax || !b.EarlierMore {
-		t.Errorf("%d recovering: %d named, more %v", earlierMax+2, len(b.Earlier), b.EarlierMore)
-	}
 }
 
 // A provider can post on the 1st an impact that lies in the month before. The

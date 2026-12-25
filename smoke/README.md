@@ -93,7 +93,7 @@ From `grep` over `web/templates/*.html` for `<a>`, `<form>`, `<button>`,
 - [x] Signed-in header: Your alerts, Admin, Sign out — `TestSignInAndOneTimeLink`, `TestAdmin`, `TestSignOut`
 - [x] `data-copy` click handler — `TestCopyButtons`, `TestCopyButtonWhenClipboardRefuses`
 - [x] Phone header: logo and actions on one row, signed out and signed in; the first screen of `/` holds the live answer, the search box and both buttons — `TestUXFirstScreenHoldsTheAnswer`, `TestUXSignedInHeaderFitsAPhone`
-- [x] `site.js` puts back what was typed and which `<details>` was open after a swap of the block they are in — `TestUXLiveRefreshKeepsTypingAndDisclosure`
+- [x] `site.js` puts back what was typed and which `<details>` was open after a swap of the block they are in — `TestUXLiveRefreshKeepsTyping`
 - [x] Tab titles of the sign-in page and the dashboard — `TestUXAccountPagesNameThemselves`
 - [ ] `data-event` / PostHog snippet — not covered: analytics is off by design. The tests assert the attribute is present and that no PostHog script is loaded.
 
@@ -113,16 +113,22 @@ From `grep` over `web/templates/*.html` for `<a>`, `<form>`, `<button>`,
 
 ### home.html
 
-- [x] Search form and datalist — `TestHomeSearch`
-- [x] Newsletter form; confirm and unsubscribe links from the mail; `?subscribed=1` state — `TestNewsletter`
-- [x] "sign in and choose your services" under the newsletter form — `TestUXAlertsBoxLeadsToServiceAlerts`
+- [x] Search form — `TestHomeSearch`
+- [x] The first screen: the headline, the line of now and the box for your own address — `TestUXFirstScreenHoldsTheAnswer`
+- [x] What was typed is kept across the live refresh — `TestUXLiveRefreshKeepsTyping`
+- [ ] What the box answers, the picture and the list of AI apps — not covered yet.
 - [x] Copy snippet — `TestCopyButtons`
 - [x] All Super Intelligence services, Full ranking, All incidents, drift leaderboard, See Pro plans, cards and rows — `TestLinksLeadWhereTheySay`, `TestCheckoutWithBillingUnconfigured`
-- [x] "Report a problem": the hero button, the `#report` panel, the control on a provider card; with HTMX, across the live refresh, without JavaScript, by plain POST, from the keyboard, at 390x844 — `TestHomeReportAProblem`
-- [x] The `#report` panel is closed until the hero button opens it; "Close" (a link to `#status`); a count boxed with its own button — `TestUXReportPanelOpensFromTheHero`
 - [x] "What … means" on a status page, "How we measure" on the home page — `TestUXStatusLinksToItsMeaning`
 - [x] A search with a typing slip; a search that finds nothing — `TestUXSearchForgivesAndExplains`
-- [ ] "View incident" in the hero — only rendered while an incident is open; covered as a link when present (`TestEveryLinkOnEveryPageResolves`).
+
+### weekly.html
+
+- [x] The form; confirm and unsubscribe links from the mail — `TestNewsletter`
+
+### fastest.html
+
+- [x] "Report" on a card, with HTMX, across the live refresh, without JavaScript, by plain POST, from the keyboard, at 390x844 — `TestReportFromACard`
 
 ### tools.html
 

@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"gofr.dev/pkg/gofr"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
@@ -153,7 +155,11 @@ func TestAServiceWithNoReadingShowsNone(t *testing.T) {
 	w, _ := site(t)
 	s := w.Engine.Snapshot().Public()
 
-	wall := section(do(t, w.home, in{}).body, `class="wall"`)
+	signin := do(t, func(ctx *gofr.Context) (any, error) {
+		return w.Page(ctx, "app_signin", map[string]any{"Title": "Sign in"})
+	}, in{}).body
+
+	wall := section(signin, `class="wall"`)
 	if n := strings.Count(wall, "<i "); n != len(listed(s)) || n < 10 {
 		t.Errorf("the wall has %d lights for %d services with a status", n, len(listed(s)))
 	}

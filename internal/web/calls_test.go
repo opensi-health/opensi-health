@@ -78,7 +78,8 @@ func TestI29APageSaysModelCallsRunOnlyWhileTheyDo(t *testing.T) {
 		t.Fatalf("the shipped budget of $%v holds a day of every model at its interval: the test proves nothing", b.Cost.Cost.DailyBudgetUSD)
 	}
 
-	// The first screen names no call and no check, whether they run or not.
+	// The home page names no call and no check of a service, whether they run
+	// or not.
 	for _, claim := range []string{"Measured, not reported", "call the models", "We check", "API reachability"} {
 		if strings.Contains(on.home, claim) {
 			t.Errorf("the home page says %q", claim)

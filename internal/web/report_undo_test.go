@@ -8,13 +8,20 @@ import (
 	"time"
 )
 
-// Any service can be searched for and reported from the home page, with or
-// without JavaScript.
+// Any service can be searched for and reported, with or without JavaScript:
+// the incident list leads to the form, which is a page of its own.
 func TestAnyServiceCanBeSearchedAndReported(t *testing.T) {
 	w, _ := site(t)
 
-	home := do(t, w.home, in{}).body
-	mustHave(t, "home", home, `<form id="report-search" method="get" action="/report"`, `name="q"`)
+	mustHave(t, "/incidents", do(t, w.incidents, in{}).body, `<a href="/report?q=" class="go">Report a problem →</a>`)
+
+	form := do(t, w.reportFind, in{query: map[string]string{"q": ""}})
+	if form.code != 200 {
+		t.Fatalf("the form answers %d", form.code)
+	}
+
+	mustHave(t, "the form", form.body, `<form method="get" action="/report"`, `name="q"`, ">Report a problem</h1>")
+	mustLack(t, "the form", form.body, "We don’t track", `action="/report/`)
 
 	for q, slug := range map[string]string{"chatgpt": "openai", "is chatgpt down": "openai", "notion": "notion", "cloud": "google-cloud"} {
 		res := do(t, w.reportFind, in{query: map[string]string{"q": q}})

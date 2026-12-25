@@ -30,7 +30,6 @@ import (
 	"github.com/opensi-health/opensi-health/internal/config"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
-	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/store"
@@ -1637,68 +1636,6 @@ func TestCompareNeedsMeasuredFiguresOnBothSides(t *testing.T) {
 	}
 }
 
-// A tile that only says "Operational" gives no reason to open it. A service
-// with an incident in the last 24 hours says so on its tile.
-func TestBoardNotesNameARecentIncident(t *testing.T) {
-	now := time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC)
-
-	incs := []*incident.Incident{
-		{ID: 1, Service: "ongoing", StartedAt: now.Add(-20 * time.Minute)},
-		{ID: 2, Service: "ongoing", StartedAt: now.Add(-5 * time.Hour), ResolvedAt: now.Add(-4 * time.Hour)},
-		{ID: 3, Service: "recent", StartedAt: now.Add(-9 * time.Hour), ResolvedAt: now.Add(-8 * time.Hour)},
-		{ID: 4, Service: "recent", StartedAt: now.Add(-3 * time.Hour), ResolvedAt: now.Add(-2 * time.Hour)},
-		{ID: 5, Service: "old", StartedAt: now.Add(-50 * time.Hour), ResolvedAt: now.Add(-25 * time.Hour)},
-	}
-
-	got := boardNotes(incs, now)
-
-	for slug, want := range map[string]string{"ongoing": "Incident ongoing", "recent": "Incident " + Ago(now.Add(-2*time.Hour), now), "old": ""} {
-		if got[slug] != want {
-			t.Errorf("%s: note %q, want %q", slug, got[slug], want)
-		}
-	}
-
-	// The same answer whatever order the incidents arrive in.
-	rev := append([]*incident.Incident(nil), incs...)
-	for i, j := 0, len(rev)-1; i < j; i, j = i+1, j-1 {
-		rev[i], rev[j] = rev[j], rev[i]
-	}
-
-	if back := boardNotes(rev, now); back["ongoing"] != got["ongoing"] || back["recent"] != got["recent"] {
-		t.Errorf("the note depends on the order of the incidents: %v, then %v", got, back)
-	}
-
-	// The page carries the note of each service that has one.
-	w, _ := site(t)
-	s := w.Engine.Snapshot().Public()
-	home := do(t, w.home, in{})
-	notes := boardNotes(s.Incidents, w.Now().UTC())
-
-	if len(notes) == 0 {
-		t.Fatalf("the fixture has no incident in the last 24 hours: the page half of the test proves nothing")
-	}
-
-	for slug, note := range notes {
-		tile := home.body[strings.Index(home.body, `id="board"`):]
-
-		at := strings.Index(tile, `href="/status/`+slug+`"`)
-		if at < 0 {
-			t.Errorf("%s has a note but no tile", slug)
-
-			continue
-		}
-
-		tile = tile[at:]
-		if end := strings.Index(tile, "</a>"); end > 0 {
-			tile = tile[:end]
-		}
-
-		if !strings.Contains(tile, note) {
-			t.Errorf("%s: the tile does not say %q", slug, note)
-		}
-	}
-}
-
 // A menu item that opens an empty page is a dead end: Reports is in the
 // menu, and linked from other pages, only while a report exists.
 func TestMenuHidesAPageWithNothingToShow(t *testing.T) {
@@ -1728,17 +1665,20 @@ func TestMenuHidesAPageWithNothingToShow(t *testing.T) {
 	}
 }
 
-// The questions most people arrive with are one click away, in the footer.
-func TestHomeOffersQuickChecks(t *testing.T) {
+// The questions most people arrive with are one click away, in the footer of
+// every page but the home page, which is short and has its own search.
+func TestTheFooterOffersQuickChecks(t *testing.T) {
 	w, _ := site(t)
-	home := do(t, w.home, in{})
+	body := do(t, w.tools, in{}).body
 
-	start := strings.Index(home.body, `aria-label="Footer, popular checks"`)
+	mustLack(t, "home", do(t, w.home, in{}).body, `aria-label="Footer, popular checks"`)
+
+	start := strings.Index(body, `aria-label="Footer, popular checks"`)
 	if start < 0 {
-		t.Fatalf("the home page has no quick checks")
+		t.Fatalf("the directory has no quick checks")
 	}
 
-	quick := home.body[start:]
+	quick := body[start:]
 	if end := strings.Index(quick, "</nav>"); end > 0 {
 		quick = quick[:end]
 	}

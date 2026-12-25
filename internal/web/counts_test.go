@@ -18,8 +18,8 @@ var (
 	counted  = regexp.MustCompile(`\b(\d+)(?: of (\d+))? (?:[A-Za-z()]+ ){0,3}(?:services|providers)\b`)
 )
 
-// The home page counts one thing: the provider with a status. The hero, the
-// board, the description and the share image say the same total, and the
+// The home page counts one thing: the provider with a status. The list, the
+// description and the share image say the same total, and the
 // hero's "operational" is the board's total less its "have a problem".
 func TestHomeCountsProvidersEverywhere(t *testing.T) {
 	w, now := siteFrom(t, fixture{episode: 35 * time.Minute})
@@ -67,13 +67,22 @@ func TestHomeCountsProvidersEverywhere(t *testing.T) {
 	all, ok := len(tiles), len(tiles)-bad
 	home := do(t, w.home, in{}).body
 
-	mustHave(t, "hero", section(home, `id="live"`), fmt.Sprintf(`<p>%d of %d services with no problem`, ok, all))
-	// The board shows the providers that are down and at most twelve of the
-	// rest, and still counts them all, on its link to the directory.
-	mustHave(t, "board", section(home, `id="board"`), ">All services →</a>")
+	// The page counts once, over the list: every service. The line of now
+	// names the ones with a problem, and the list has at most twelve of the
+	// rest.
+	list := section(home, `id="watched"`)
+	mustHave(t, "the list", list, fmt.Sprintf(">%d services we watch</h2>", all), ">All services →</a>")
 
-	if shown := len(tileService.FindAllString(section(home, `id="board"`), -1)); shown != bad+watchedMax || all <= shown {
-		t.Errorf("the board shows %d tiles of %d providers, want the %d that are down and %d more", shown, all, bad, watchedMax)
+	if said := counted.FindAllString(visible(mainOf(t, home)), -1); len(said) != 1 {
+		t.Errorf("the page counts services %d times, want once: %q", len(said), said)
+	}
+
+	if named := len(tileService.FindAllString(nowPart(home), -1)); named != bad {
+		t.Errorf("the line of now names %d services, want the %d with a problem", named, bad)
+	}
+
+	if shown := len(tileService.FindAllString(list, -1)); shown != watchedMax || all <= shown+bad {
+		t.Errorf("the list shows %d of %d services, want %d", shown, all, watchedMax)
 	}
 
 	desc := metaDesc.FindStringSubmatch(home)

@@ -23,7 +23,7 @@ const (
 // logoNames are the products that go by the logo of a service under another
 // name, so that a page can ask for "ChatGPT" and get the one there is.
 var logoNames = map[string]string{
-	"chatgpt": "openai", "claude": "anthropic", "codex": "openai-codex", "copilot-cli": "github-copilot",
+	"chatgpt": "openai", "claude": "anthropic", "claude code": "claude-code", "codex": "openai-codex", "copilot-cli": "github-copilot",
 	"gemini": "gemini-api", "gemini-cli": "gemini-api", "perplexity": "perplexity-api", "vs code": "vscode",
 }
 
@@ -76,9 +76,65 @@ func (w *Web) logo(name string) string {
 	return w.assetURL(logoDir + name + logoExt)
 }
 
+// signs are the services with a sign on their tower in the city of the home
+// page, the best known first: a small screen shows the first five. Their logos
+// are in one picture, signsFile, in this order, five in a row (docs/LOGOS.md).
+var signs = []string{
+	"anthropic", "openai", "gemini-api", "cursor", "huggingface",
+	"github-copilot", "perplexity-api", "openrouter", "mistral", "deepseek",
+}
+
+const signsFile = "city-signs.webp"
+
+// signOf is what the city knows of a service's logo (cityLight).
+func (w *Web) signOf(slug string) int {
+	if !w.logos[slug] {
+		return 0
+	}
+
+	return slices.Index(signs, slug) + 2
+}
+
+// signedLine names the services with a sign, for whoever can't see them.
+func (w *Web) signedLine() string {
+	var names []string
+
+	for _, slug := range signs {
+		if s := w.Config.Get().Catalog.Service(slug); s != nil && w.logos[slug] {
+			names = append(names, s.Name)
+		}
+	}
+
+	if len(names) == 0 {
+		return ""
+	}
+
+	return "Their logos stand over " + joinAnd(names) + "."
+}
+
+// signsShown reports whether every logo of the picture of signs is shown. With
+// one of them switched off the picture is not used or served, and the city
+// loads the others one by one.
+func (w *Web) signsShown() bool {
+	return !slices.ContainsFunc(signs, func(slug string) bool { return !w.logos[slug] })
+}
+
+// signsURL is the address of the picture of signs, or "" while it is not shown.
+func (w *Web) signsURL() string {
+	if !w.signsShown() {
+		return ""
+	}
+
+	return w.assetURL(signsFile)
+}
+
 // hiddenLogo reports whether a file is a logo that is switched off. It is not
 // served then either, so that a page kept somewhere else cannot show it.
 func (w *Web) hiddenLogo(file string) bool {
+	if file == signsFile {
+		return !w.signsShown()
+	}
+
 	name, ok := strings.CutPrefix(file, logoDir)
 
 	return ok && !w.logos[strings.TrimSuffix(name, logoExt)]

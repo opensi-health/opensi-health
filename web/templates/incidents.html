@@ -66,6 +66,7 @@
 <section class="line">
 <a href="/rss/incidents.xml" class="btn2">Subscribe by RSS</a>
 {{if $.Can "alerts"}}<a href="/alerts" class="go">Get an alert next time →</a>{{end}}
+{{if $d.Report}}<a href="/report?q=" class="go">Report a problem →</a>{{end}}
 </section>
 
 <section class="two even">

@@ -388,8 +388,9 @@ type Page struct {
 	// Issues: visitors can report an issue here (/report-an-issue).
 	Issues bool
 
-	// Outage3D loads the 3D view's script and styles.
-	Outage3D bool
+	// Outage3D loads the 3D view's script and styles, City the picture and the
+	// chooser of the home page.
+	Outage3D, City bool
 
 	// Look is set on a page of the new look: it loads look.css in place of
 	// app.css and stands in "look-layout" (lookPages).
@@ -425,14 +426,9 @@ func (p *Page) NoAccount() bool { return p.Can("alerts") && storesSecrets(p.caps
 // from the header (driftReady).
 func (p *Page) DriftReady() bool { return p.S != nil && driftReady(p.S) }
 
-// AlertsBox reports whether the home page has its #alerts section: the box
-// about the weekly email and alerts. It is there while one of the two works;
-// a box that only says "coming soon" twice is left out.
-func (p *Page) AlertsBox() bool { return p.Can("alerts") || p.Can("weekly_email") }
-
 // AlertsHref is where "Get alerts" leads from this page. With alerts live it
-// is where they are set up (/alerts), never the weekly email's form. While they are coming soon it is where an address
-// is taken: the waitlist with this page's service, or the hero's form.
+// is where they are set up (/alerts), never the weekly email's form. While they
+// are coming soon it is their waitlist, with this page's service.
 func (p *Page) AlertsHref() string {
 	switch {
 	case p.Can("alerts") && p.Service != "":
@@ -443,16 +439,17 @@ func (p *Page) AlertsHref() string {
 		return "/waitlist?feature=alerts&service=" + p.Service
 	}
 
-	return "/#hero-alerts"
+	return "/waitlist?feature=alerts"
 }
 
-// WeeklyHref is where the footer's "Weekly email" leads: the home page's
-// weekly email box (#weekly),
-// where the address is taken, while the weekly email is sent; while it is
-// coming soon, its own waitlist, never the alerts form.
+// weeklyPath is the page that takes an address for the weekly email.
+const weeklyPath = "/weekly"
+
+// WeeklyHref is where the footer's "Weekly email" leads: its own page while the
+// email is sent; while it is coming soon, its waitlist.
 func (p *Page) WeeklyHref() string {
 	if p.Can("weekly_email") {
-		return "/#weekly"
+		return weeklyPath
 	}
 
 	return "/waitlist?feature=weekly_email"
@@ -612,7 +609,7 @@ func (p *Page) describe() {
 	}))
 }
 
-// wall is the board as the home page's wall draws it, or nothing while our own
+// wall is every service with a status as the wall of lights draws it, or nothing while our own
 // monitoring runs late.
 func (w *Web) wall(p *Page) []toolGroup {
 	if p.S == nil || p.S.MonitoringDegraded {
@@ -971,6 +968,7 @@ func (w *Web) Register(app *gofr.App) {
 	app.GET("/favicon.ico", w.favicon)
 
 	app.GET("/", w.home)
+	app.GET(weeklyPath, w.weekly)
 	app.GET("/status/{slug}", w.status)
 	app.GET("/status/{slug}/{model}", w.model)
 	app.GET("/is-{slug}-down", w.isDown)

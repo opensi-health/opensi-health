@@ -42,8 +42,4 @@ func TestI20AnotherProductsIncidentIsListedUnderItsOwnName(t *testing.T) {
 	if rep == nil || rep.Incidents != 1 || rep.Rows[0].Incidents != 1 {
 		t.Fatalf("report = %+v, want the service's own incident counted alone", rep)
 	}
-
-	if notes := boardNotes(s.Incidents, now); notes["anthropic"] != "Incident "+Ago(own.ResolvedAt, now) {
-		t.Errorf("tile note = %q, want the service's own incident", notes["anthropic"])
-	}
 }

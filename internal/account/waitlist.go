@@ -51,7 +51,7 @@ var features = []Feature{
 	{
 		FeatureWeeklyEmail, "Weekly email", "The weekly email is coming soon",
 		"Leave your email address. When the weekly email starts we send one confirmation link, and nothing more unless you confirm it.",
-		"", "", "/#weekly",
+		"", "", newsFormPath,
 	},
 	{
 		FeaturePlanPro, "Pro plan", "The Pro plan is coming soon",

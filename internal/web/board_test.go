@@ -1,7 +1,6 @@
 package web
 
 import (
-	"bytes"
 	"fmt"
 	"html"
 	"net/http"
@@ -112,19 +111,10 @@ func tileSlugs(tiles []tile) string {
 	return strings.Join(out, " ")
 }
 
-func downTiles(b homeBoard) []tile {
-	var out []tile
-	for _, r := range b.Down {
-		out = append(out, r.Tile)
-	}
-
-	return out
-}
-
-// The board has two parts. The first is what has a problem now, the worst
-// first. The second is the rest by the interest score, ties in catalog
-// order, and a provider of the first part is not in it.
-func TestBoardRanksTroubleFirstThenInterest(t *testing.T) {
+// The board counts what has a problem now, and lists the rest by the interest
+// score, ties in catalog order. A provider with a problem is not in the list:
+// the line of now names it.
+func TestBoardCountsTroubleAndRanksTheRestByInterest(t *testing.T) {
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
 
@@ -150,7 +140,7 @@ func TestBoardRanksTroubleFirstThenInterest(t *testing.T) {
 	counts := map[uint32]engine.InterestCount{
 		1: {},                         // 2 incidents               = 6
 		2: {},                         // 2 reports                 = 10
-		4: {Opens: 900, Searches: 90}, // down: in the first part only
+		4: {Opens: 900, Searches: 90}, // down: not in the list
 		5: {Opens: 9},                 //                           = 9
 		6: {Opens: 1, Searches: 4},    //                           = 9, after echo: catalog order
 		8: {Searches: 1},              //                           = 2
@@ -158,8 +148,8 @@ func TestBoardRanksTroubleFirstThenInterest(t *testing.T) {
 
 	b := boardFor(s, now, func(id uint32) engine.InterestCount { return counts[id] })
 
-	if got, want := tileSlugs(downTiles(b)), "out part slow"; got != want {
-		t.Errorf("down now = %q, want %q: the worst first", got, want)
+	if b.DownAll != 3 {
+		t.Errorf("%d services have a problem, want 3", b.DownAll)
 	}
 
 	if got, want := tileSlugs(b.Watched), "beta echo fox alpha hotel golf"; got != want {
@@ -182,6 +172,10 @@ func TestBoardRanksTroubleFirstThenInterest(t *testing.T) {
 		}
 	}
 
+	if interestSpan != engine.InterestDays*24*time.Hour || reportSpan != 24*time.Hour || incidentSpan != 30*24*time.Hour {
+		t.Errorf("the score's windows are %s, %s and %s", interestSpan, reportSpan, incidentSpan)
+	}
+
 	// With no counts at all the order is the catalog's.
 	fresh := &engine.Snapshot{Services: []*engine.Service{alpha, echo, fox, golf, hotel}}
 	if got, want := tileSlugs(boardFor(fresh, now, func(uint32) engine.InterestCount { return engine.InterestCount{} }).Watched), "alpha echo fox golf hotel"; got != want {
@@ -189,8 +183,8 @@ func TestBoardRanksTroubleFirstThenInterest(t *testing.T) {
 	}
 }
 
-// The second part shows at most twelve tiles, whatever the catalog holds,
-// and the board still counts every provider.
+// The board lists at most twelve services, whatever the catalog holds, and
+// still counts every one.
 func TestBoardShowsAtMostTwelveWatched(t *testing.T) {
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	s := &engine.Snapshot{}
@@ -214,48 +208,16 @@ func TestBoardShowsAtMostTwelveWatched(t *testing.T) {
 	})
 
 	if len(b.Watched) != watchedMax || watchedMax != 12 {
-		t.Fatalf("%d tiles in the second part, want 12", len(b.Watched))
+		t.Fatalf("%d services listed, want 12", len(b.Watched))
 	}
 
 	if got, want := tileSlugs(b.Watched), "p29 p00 p01 p02 p03 p05 p06 p07 p08 p09 p10 p11"; got != want {
 		t.Errorf("most watched = %q, want %q", got, want)
 	}
 
-	if b.All != 30 || len(b.Down) != 2 {
-		t.Errorf("the board counts %d providers and %d down, want 30 and 2", b.All, len(b.Down))
+	if b.All != 30 || b.DownAll != 2 {
+		t.Errorf("the board counts %d providers and %d down, want 30 and 2", b.All, b.DownAll)
 	}
-}
-
-// renderBoard is the board as the home page shows it.
-func renderBoard(t *testing.T, w *Web, b homeBoard) string {
-	t.Helper()
-
-	var buf bytes.Buffer
-	if err := w.sets["home"].ExecuteTemplate(&buf, "home-board", b); err != nil {
-		t.Fatalf("home-board: %v", err)
-	}
-
-	return html.UnescapeString(buf.String())
-}
-
-// boardPart is one part of a rendered board: from its id to the next part.
-func boardPart(body, id string) string {
-	at := strings.Index(body, `id="`+id+`"`)
-	if at < 0 {
-		return ""
-	}
-
-	body = body[at+len(id):]
-
-	end := len(body)
-
-	for _, next := range []string{`id="down-now"`, `id="earlier"`, `id="watched"`, "</section>"} {
-		if i := strings.Index(body, next); i >= 0 && i < end {
-			end = i
-		}
-	}
-
-	return body[:end]
 }
 
 func tilesIn(body string) []string {
@@ -267,230 +229,6 @@ func tilesIn(body string) []string {
 	return out
 }
 
-// The three states of the first part: nothing down is one sentence and no
-// tile; a provider that is down is a tile; an incident that ended in the
-// last 24 hours is named on one line, and an older one is not.
-func TestBoardSaysWhatIsDownAndWhatWasDownToday(t *testing.T) {
-	w, _ := site(t)
-	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
-	none := func(uint32) engine.InterestCount { return engine.InterestCount{} }
-
-	fleet := func(bad map[string]status.Status) *engine.Snapshot {
-		s := &engine.Snapshot{}
-
-		for i, slug := range []string{"alpha", "beta", "gamma", "delta"} {
-			st := status.Operational
-			if b, ok := bad[slug]; ok {
-				st = b
-			}
-
-			s.Services = append(s.Services, numbered(uint32(i+1), slug, st))
-		}
-
-		s.Incidents = []*incident.Incident{
-			{ID: 11, ServiceID: 1, Service: "alpha", StartedAt: now.Add(-3 * time.Hour), ResolvedAt: now.Add(-2 * time.Hour)},
-			{ID: 12, ServiceID: 2, Service: "beta", StartedAt: now.Add(-31 * time.Hour), ResolvedAt: now.Add(-30 * time.Hour)},
-			{ID: 13, ServiceID: 3, Service: "gamma", StartedAt: now.Add(-50 * time.Minute), ResolvedAt: now.Add(-48 * time.Minute)},
-			{ID: 14, ServiceID: 3, Service: "gamma", StartedAt: now.Add(-9 * time.Hour), ResolvedAt: now.Add(-8 * time.Hour)}, // an earlier one of the same provider
-			{ID: 15, ServiceID: 9, Service: "gone", StartedAt: now.Add(-2 * time.Hour), ResolvedAt: now.Add(-time.Hour)},      // not on the board
-		}
-
-		return s
-	}
-
-	// Nothing is down.
-	b := boardFor(fleet(nil), now, none)
-	body := renderBoard(t, w, b)
-
-	if !strings.Contains(body, ">Problems now</h2>") || !strings.Contains(body, ">None right now.</p>") || strings.Contains(body, "No service reports a problem") {
-		t.Errorf("with nothing down the list does not say so, or repeats the answer card:\n%s", body)
-	}
-
-	if strings.Contains(body, `id="down-now"`) || len(b.Down) != 0 {
-		t.Errorf("with nothing down the first part has tiles:\n%s", body)
-	}
-
-	if got := strings.Join(tilesIn(body), " "); got != "gamma alpha beta delta" {
-		t.Errorf("the tiles are %q, want the four of the second part, the one with two incidents first", got)
-	}
-
-	line := boardPart(body, "earlier")
-	for _, want := range []string{"Ended in the last 24 hours:", `<a href="/incidents/13"`, "Gamma · 48 min ago", `<a href="/incidents/11"`, "Alpha · 2 hours ago"} {
-		if !strings.Contains(line, want) {
-			t.Errorf("the line of today's incidents has no %q:\n%s", want, line)
-		}
-	}
-
-	if strings.Index(line, "Gamma") > strings.Index(line, "Alpha") {
-		t.Errorf("the latest incident is not first:\n%s", line)
-	}
-
-	for _, gone := range []string{"Beta", "30 hours", "/incidents/12", "/incidents/14", "8 hours ago", "/incidents/15"} {
-		if strings.Contains(line, gone) {
-			t.Errorf("the line of today's incidents says %q:\n%s", gone, line)
-		}
-	}
-
-	if len(b.Earlier) != 2 {
-		t.Errorf("%d providers on the line, want 2: %+v", len(b.Earlier), b.Earlier)
-	}
-
-	// One provider is down: it is a tile of the first part and of nothing
-	// else, and the sentence is gone.
-	b = boardFor(fleet(map[string]status.Status{"delta": status.Major}), now, none)
-	body = renderBoard(t, w, b)
-
-	if strings.Contains(body, "None right now") || !strings.Contains(body, ">Problems now</h2>") {
-		t.Errorf("with a provider down the board says nothing is, or has no heading:\n%s", body)
-	}
-
-	if got := strings.Join(tilesIn(boardPart(body, "down-now")), " "); got != "delta" {
-		t.Errorf("the first part has the tiles %q, want delta", got)
-	}
-
-	if got := strings.Join(tilesIn(boardPart(body, "watched")), " "); got != "gamma alpha beta" {
-		t.Errorf("the second part has the tiles %q, want gamma alpha beta", got)
-	}
-
-	if !strings.Contains(boardPart(body, "down-now"), status.Major.Label()) {
-		t.Errorf("the tile of the provider that is down does not say %q", status.Major.Label())
-	}
-
-	// The first screen counts what is down; the board does not say it again.
-	if strings.Contains(body, "1 of 4 ") || !strings.Contains(body, "From official status pages") {
-		t.Errorf("the board counts what is down again, or does not say where it is from:\n%s", body)
-	}
-
-	// Several down, one of them with an incident that ended today: it is a
-	// tile, so the line does not name it again.
-	b = boardFor(fleet(map[string]status.Status{"delta": status.Degraded, "gamma": status.Major, "beta": status.Partial}), now, none)
-	body = renderBoard(t, w, b)
-
-	if got := strings.Join(tilesIn(boardPart(body, "down-now")), " "); got != "gamma beta delta" {
-		t.Errorf("the first part has the tiles %q, want gamma beta delta: the worst first", got)
-	}
-
-	if line := boardPart(body, "earlier"); !strings.Contains(line, "Alpha · 2 hours ago") || strings.Contains(line, "Gamma") {
-		t.Errorf("the line of today's incidents with gamma down:\n%s", line)
-	}
-
-	if strings.Contains(body, "3 of 4 ") {
-		t.Errorf("the board counts what is down again, under the first screen:\n%s", body)
-	}
-
-	for _, slug := range tilesIn(body) {
-		if n := strings.Count(body, `data-service="`+slug+`"`); n != 1 {
-			t.Errorf("%s is on %d tiles", slug, n)
-		}
-	}
-
-	// An incident that is still open is not one that ended.
-	open := fleet(nil)
-	open.Incidents = []*incident.Incident{{ID: 21, ServiceID: 1, Service: "alpha", StartedAt: now.Add(-time.Hour)}, {ID: 22, ServiceID: 1, Service: "alpha", StartedAt: now.Add(-5 * time.Hour), ResolvedAt: now.Add(-4 * time.Hour)}}
-
-	if b := boardFor(open, now, none); len(b.Earlier) != 0 {
-		t.Errorf("a provider with an open incident is on the line of ended ones: %+v", b.Earlier)
-	}
-
-	// One that is open with no problem at its last reading is recovering. It
-	// is no problem now, and it has not ended.
-	open.Incidents[0].Detail.RecoveringSince = now.Add(-3 * time.Minute)
-
-	if !open.Incidents[0].Recovering() {
-		t.Fatal("the incident is not recovering: the test proves nothing")
-	}
-
-	line = boardPart(renderBoard(t, w, boardFor(open, now, none)), "earlier")
-	if !strings.Contains(line, "Recovering, or ended in the last 24 hours:") || !strings.Contains(line, `<a href="/incidents/21">Alpha · recovering</a>`) {
-		t.Errorf("a recovering incident is not on the line:\n%s", line)
-	}
-}
-
-// What the empty list says is no more than what was read.
-func TestNoProblemsNowSaysNoMoreThanWasRead(t *testing.T) {
-	for want, b := range map[string]homeBoard{
-		"None right now.":                                          {All: 1},
-		"No wide problem right now.":                               {All: 1, Long: make([]LongEvent, 2)},
-		"None in what we could read right now.":                    {All: 1, Unread: "1 status page could not be read", Long: make([]LongEvent, 2)},
-		"We can’t say right now: our own checks are running late.": {Late: true},
-		"We have no status to show right now.":                     {},
-		"No service’s status shows a problem right now.":           {All: 1, Still: []openRow{{}}},
-		"No status we could read shows a problem right now.":       {All: 1, Unread: "1 status page could not be read", Earlier: []earlier{{Ago: recoveringNow}}},
-	} {
-		if got := b.None(); got != want {
-			t.Errorf("%+v says %q, want %q", b, got, want)
-		}
-	}
-}
-
-// A row of the list opens the provider's incident and says what it is called
-// and since when; with no incident open yet it says the status alone and
-// opens the provider's page.
-func TestARowOfProblemsNow(t *testing.T) {
-	w, _ := site(t)
-	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
-	s := &engine.Snapshot{Services: []*engine.Service{numbered(1, "alpha", status.Major), numbered(2, "beta", status.Degraded)}}
-
-	inc := &incident.Incident{ID: 31, ServiceID: 1, Service: "alpha", ServiceName: "Alpha", Severity: status.Major, StartedAt: now.Add(-40 * time.Minute)}
-	inc.Detail.OfficialTitle = "Sign-in is failing"
-	s.Incidents, s.Services[0].Open = []*incident.Incident{inc}, inc
-
-	rows := boardPart(renderBoard(t, w, boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} })), "down-now")
-	alpha, beta, ok := strings.Cut(rows, "</li>")
-
-	if !ok {
-		t.Fatalf("no two rows:\n%s", rows)
-	}
-
-	mustHave(t, "alpha", alpha, `href="/incidents/31"`, "Sign-in is failing", status.Major.Label(), "40 min")
-	// The status is said once: the incident's severity is on its own page.
-	if n := strings.Count(alpha, status.Major.Label()); n != 1 {
-		t.Errorf("the row says %q %d times, want once:\n%s", status.Major.Label(), n, alpha)
-	}
-
-	// This start is ours, not one the provider posted, and the row says so.
-	mustHave(t, "alpha", alpha, notPosted(inc))
-	mustHave(t, "beta", beta, `href="/status/beta"`, status.Degraded.Label())
-	mustLack(t, "beta", beta, "/incidents/3", "min")
-}
-
-// The heading of the second part claims only what was counted: "Most
-// watched" needs an open or a search behind it.
-func TestBoardHeadingClaimsOnlyWhatWasCounted(t *testing.T) {
-	w, _ := site(t)
-	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
-	s := &engine.Snapshot{Services: []*engine.Service{numbered(1, "alpha", status.Operational), numbered(2, "beta", status.Operational)}}
-
-	fresh := boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} })
-	if fresh.Counted || fresh.Heading() == "Most watched" || fresh.Heading() == "" {
-		t.Errorf("with nothing counted the heading is %q", fresh.Heading())
-	}
-
-	if body := renderBoard(t, w, fresh); strings.Contains(body, "Most watched") || strings.Contains(body, "most watched") {
-		t.Errorf("with nothing counted the board says “most watched”:\n%s", body)
-	}
-
-	counted := boardFor(s, now, func(id uint32) engine.InterestCount {
-		if id == 2 {
-			return engine.InterestCount{Opens: 1}
-		}
-
-		return engine.InterestCount{}
-	})
-	if !counted.Counted || counted.Heading() != "Most watched" {
-		t.Errorf("with one open counted the heading is %q", counted.Heading())
-	}
-
-	body := renderBoard(t, w, counted)
-	if !strings.Contains(body, ">Most watched</h2>") {
-		t.Errorf("the board has no “Most watched” heading:\n%s", body)
-	}
-
-	if interestSpan != engine.InterestDays*24*time.Hour || reportSpan != 24*time.Hour || incidentSpan != 30*24*time.Hour {
-		t.Errorf("the score's windows are %s, %s and %s", interestSpan, reportSpan, incidentSpan)
-	}
-}
-
 // uncached forgets the rendered pages, so that the next request builds the
 // page again. The fixture's clock does not move.
 func uncached(w *Web) {
@@ -500,21 +238,28 @@ func uncached(w *Web) {
 	w.cache = map[string]cached{}
 }
 
-func homeBoardOf(t *testing.T, w *Web) string {
+func homeOn(t *testing.T, w *Web) string {
 	t.Helper()
 	uncached(w)
 
-	board := html.UnescapeString(section(do(t, w.home, in{}).body, `id="board"`))
-	if board == "" {
-		t.Fatal("the home page has no board")
-	}
-
-	return board
+	return html.UnescapeString(do(t, w.home, in{}).body)
 }
 
-// On the page: with nothing down the board is the one sentence, the tiles of
-// the second part and the link to all; the count is the hero's.
-func TestHomeBoardWithNothingDown(t *testing.T) {
+// watchedOn is the services the home page lists, by slug, in their order.
+func watchedOn(t *testing.T, w *Web) []string {
+	t.Helper()
+
+	list := section(homeOn(t, w), `id="watched"`)
+	if !strings.Contains(list, `<ul class="wall-of">`) {
+		t.Fatal("the home page lists no services")
+	}
+
+	return tilesIn(list)
+}
+
+// On the page: with nothing down the line of now says so, once, and the list
+// has twelve services and the way to all of them.
+func TestHomeWithNothingDown(t *testing.T) {
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 	tiles := boardOf(s, now, nil)
@@ -523,28 +268,31 @@ func TestHomeBoardWithNothingDown(t *testing.T) {
 		t.Fatalf("the fixture has %d providers and %d with a problem: the test needs more than %d and none down", len(tiles), problems(tiles), watchedMax)
 	}
 
-	board := homeBoardOf(t, w)
+	home := homeOn(t, w)
+	list := section(home, `id="watched"`)
+
+	if n := strings.Count(home, "No problems reported right now"); n != 1 {
+		t.Errorf("the page says %d times that there is no problem, want once", n)
+	}
+
+	mustLack(t, "the line", nowPart(home), "has a problem", "have problems")
+	mustHave(t, "the list", list, `<a href="/tools" class="go">All services →</a>`)
+	// The page asks for no money: no credits or sponsor link.
+	mustLack(t, "the list", list, `href="/contribute"`, "sponsor")
+
+	// The answer and the list count the same services.
 	all := len(tiles)
-
-	// The answer card above says that nothing is down. The board does not say
-	// it a second time.
-	mustLack(t, "board", board, "No service reports a problem", `id="down-now"`)
-	mustHave(t, "board", board, ">Problems now</h2>", ">None right now.</p>", `<a href="/incidents" class="go">All incidents →</a>`)
-	mustHave(t, "board", board,
-		`<a href="/tools" class="go">All services →</a>`)
-	// The board asks for no money: no credits or sponsor link.
-	mustLack(t, "board", board, `id="down-now"`, `href="/contribute"`, "sponsor")
-
-	// The hero counts the same services.
 	if want := fmt.Sprintf("%d services listed", all); !strings.Contains(w.hero(s, now).Sub, want) {
 		t.Errorf("the hero says %q, the board counts %d", w.hero(s, now).Sub, all)
 	}
 
-	// Twelve tiles, in catalog order while nothing is counted: model
-	// providers first.
-	got := tilesIn(board)
+	mustHave(t, "the list", list, fmt.Sprintf(">%d services we watch</h2>", all))
+
+	// Twelve, in catalog order while nothing is counted: model providers
+	// first.
+	got := watchedOn(t, w)
 	if len(got) != watchedMax {
-		t.Fatalf("%d tiles on the board, want %d", len(got), watchedMax)
+		t.Fatalf("%d services on the list, want %d", len(got), watchedMax)
 	}
 
 	// The fixture's incident ended in the last 24 hours and counts 3 for its
@@ -559,29 +307,17 @@ func TestHomeBoardWithNothingDown(t *testing.T) {
 
 	want = append([]string{"anthropic"}, want...)[:watchedMax]
 	if strings.Join(got, " ") != strings.Join(want, " ") {
-		t.Errorf("the tiles are\n   %s\nwant\n   %s", strings.Join(got, " "), strings.Join(want, " "))
+		t.Errorf("the services are\n   %s\nwant\n   %s", strings.Join(got, " "), strings.Join(want, " "))
 	}
 
 	if v := s.Service(got[1]); v.Def.Category != catalog.CatLLM {
-		t.Errorf("the first tile in catalog order is %s, a %s: model providers come first", got[1], v.Def.Category)
-	}
-
-	// The fixture's incident is named on the line under the sentence.
-	notes := boardNotes(s.Incidents, now)
-	if !strings.HasPrefix(notes["anthropic"], "Incident ") || notes["anthropic"] == "Incident ongoing" {
-		t.Fatalf("the fixture's incident did not end in the last 24 hours: %q", notes["anthropic"])
-	}
-
-	line := boardPart(board, "earlier")
-	if !strings.Contains(line, "Ended in the last 24 hours:") || !strings.Contains(line, s.Service("anthropic").Def.FullName()+" · "+strings.TrimPrefix(notes["anthropic"], "Incident ")) ||
-		!strings.Contains(line, `href="/incidents/`) {
-		t.Errorf("the line of today's incidents does not name the fixture's:\n%s", line)
+		t.Errorf("the first service in catalog order is %s, a %s: model providers come first", got[1], v.Def.Category)
 	}
 }
 
-// On the page: a provider that is down is a tile of the first part, the
-// sentence is gone, and the provider is on no tile of the second part.
-func TestHomeBoardWithOneDown(t *testing.T) {
+// On the page: a provider that is down is named on the line of now, with its
+// status, since when and the way to its incident, and is not in the list.
+func TestHomeWithOneDown(t *testing.T) {
 	w, now := siteFrom(t, fixture{episode: 35 * time.Minute})
 	s := w.Engine.Snapshot().Public()
 	tiles := boardOf(s, now, nil)
@@ -598,33 +334,26 @@ func TestHomeBoardWithOneDown(t *testing.T) {
 		t.Fatalf("the fixture has %d providers with a problem (%v): the test needs one", len(bad), bad)
 	}
 
-	board := homeBoardOf(t, w)
-
-	mustLack(t, "board", board, "None right now", "No service reports a problem")
-	mustHave(t, "board", board, "All services →")
-
-	if got := strings.Join(tilesIn(boardPart(board, "down-now")), " "); got != bad[0] {
-		t.Errorf("the first part has the tiles %q, want %s", got, bad[0])
+	v := s.Service(bad[0])
+	if v.Open == nil {
+		t.Fatal("the fixture's problem has no incident: the test proves nothing")
 	}
 
-	watched := tilesIn(boardPart(board, "watched"))
+	home := homeOn(t, w)
+	line := nowPart(home)
+
+	mustLack(t, "home", home, "No problems", "No service reports a problem")
+	mustHave(t, "the line", line, `class="now `+statusKey(v.Status)+`"`, `<a href="`+incidentPath(v.Open)+`" data-service="`+bad[0]+`"><b>`+v.Def.FullName()+"</b>", "a problem", "For "+incident.Human(v.Open.ShownDuration(now)))
+
+	watched := watchedOn(t, w)
 	if len(watched) != watchedMax {
-		t.Errorf("%d tiles in the second part, want %d", len(watched), watchedMax)
+		t.Errorf("%d services on the list, want %d", len(watched), watchedMax)
 	}
 
 	for _, slug := range watched {
 		if slug == bad[0] {
-			t.Errorf("%s is down and is also a tile of the second part", slug)
+			t.Errorf("%s is down and is also on the list of the ones that are not", slug)
 		}
-	}
-
-	if _, inner, ok := tileWith(board, bad[0]); !ok || !strings.Contains(inner, s.Service(bad[0]).Status.Label()) || !strings.Contains(inner, " UTC") {
-		t.Errorf("the row of %s does not say its status and when its incident began: %s", bad[0], inner)
-	}
-
-	// It is down now: the line of incidents that ended does not name it.
-	if line := boardPart(board, "earlier"); strings.Contains(line, s.Service(bad[0]).Def.FullName()) {
-		t.Errorf("the line of ended incidents names a provider that is down:\n%s", line)
 	}
 }
 
@@ -737,23 +466,23 @@ func TestOpensAndSearchesAreCountedForTheProvider(t *testing.T) {
 		t.Errorf("without a counter /status/openai answers %d", res.code)
 	}
 
-	if got := tilesIn(homeBoardOf(t, bare)); len(got) != watchedMax {
-		t.Errorf("without a counter the board has %d tiles", len(got))
+	if got := watchedOn(t, bare); len(got) != watchedMax {
+		t.Errorf("without a counter the home page lists %d services", len(got))
 	}
 }
 
-// A crawler cannot move the order of the board, however often it asks, nor
+// A crawler cannot move the order of the list, however often it asks, nor
 // can the page's own refresh. People can.
 func TestACrawlerCannotMoveTheOrder(t *testing.T) {
 	w, now := site(t)
 	s := w.Engine.Snapshot().Public()
 
-	before := tilesIn(boardPart(homeBoardOf(t, w), "watched"))
+	before := watchedOn(t, w)
 	if len(before) != watchedMax {
-		t.Fatalf("%d tiles in the second part, want %d", len(before), watchedMax)
+		t.Fatalf("%d services on the list, want %d", len(before), watchedMax)
 	}
 
-	// A provider with a status that the board does not show.
+	// A provider with a status that the list does not show.
 	shown := map[string]bool{}
 	for _, slug := range before {
 		shown[slug] = true
@@ -768,7 +497,7 @@ func TestACrawlerCannotMoveTheOrder(t *testing.T) {
 	}
 
 	if hidden == nil {
-		t.Fatal("every provider of the fixture is on the board: the test proves nothing")
+		t.Fatal("every provider of the fixture is on the list: the test proves nothing")
 	}
 
 	path := map[string]string{"slug": hidden.Def.Slug}
@@ -794,32 +523,23 @@ func TestACrawlerCannotMoveTheOrder(t *testing.T) {
 		t.Fatalf("crawlers and refreshes counted %+v for %s", got, hidden.Def.Slug)
 	}
 
-	if after := tilesIn(boardPart(homeBoardOf(t, w), "watched")); strings.Join(after, " ") != strings.Join(before, " ") {
-		t.Fatalf("crawlers moved the board:\n   %s\nwas\n   %s", strings.Join(after, " "), strings.Join(before, " "))
+	if after := watchedOn(t, w); strings.Join(after, " ") != strings.Join(before, " ") {
+		t.Fatalf("crawlers moved the list:\n   %s\nwas\n   %s", strings.Join(after, " "), strings.Join(before, " "))
 	}
 
-	if strings.Contains(homeBoardOf(t, w), ">Most watched</h2>") {
-		t.Error("the board says “Most watched” although no person opened a page")
-	}
-
-	// Four people open the page: it leads the board, above the provider
+	// Four people open the page: it leads the list, above the provider
 	// whose incident counts 3.
 	for range 4 {
 		do(t, w.status, in{path: path, header: person})
 	}
 
-	board := homeBoardOf(t, w)
-	after := tilesIn(boardPart(board, "watched"))
+	after := watchedOn(t, w)
 
 	if len(after) != watchedMax || after[0] != hidden.Def.Slug {
-		t.Fatalf("after four opens by people the board is\n   %s\nwant %s first", strings.Join(after, " "), hidden.Def.Slug)
+		t.Fatalf("after four opens by people the list is\n   %s\nwant %s first", strings.Join(after, " "), hidden.Def.Slug)
 	}
 
 	if strings.Join(after[1:], " ") != strings.Join(before[:watchedMax-1], " ") {
-		t.Errorf("the other tiles changed their order:\n   %s\nwas\n   %s", strings.Join(after[1:], " "), strings.Join(before, " "))
-	}
-
-	if !strings.Contains(board, ">Most watched</h2>") {
-		t.Error("the board does not say “Most watched” once people's opens rank it")
+		t.Errorf("the other services changed their order:\n   %s\nwas\n   %s", strings.Join(after[1:], " "), strings.Join(before, " "))
 	}
 }

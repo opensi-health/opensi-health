@@ -55,6 +55,9 @@
 <script src="{{asset "site.js"}}" defer></script>
 <script src="{{asset "ui.js"}}" defer></script>
 {{if .Look}}<script src="{{asset "look.js"}}" defer></script>
+{{end}}{{if .City}}<script src="{{asset "city.js"}}" defer></script>
+<script src="{{asset "chooser.js"}}" defer></script>
+<script src="{{asset "watch.js"}}" defer></script>
 {{end}}{{if .Outage3D}}<link rel="stylesheet" href="{{asset "outage3d.css"}}">
 <script src="{{asset "outage3d.js"}}" defer></script>
 {{end}}{{if .Consent}}<script src="{{asset "consent.js"}}"></script>

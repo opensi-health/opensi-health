@@ -1,177 +1,109 @@
 {{define "content"}}
 {{$d := .D}}
-{{/* Everything the 30-second refresh replaces is in #live: the night panel
-     with the answers and the wall, and the sections under it. */}}
-<div id="live" class="stack page"{{template "live" .}}>
-<section class="hero night">
-<div class="stack lg">
-<div class="stack sm">
+{{/* Everything the 30-second refresh replaces is in #live. The picture and
+     what a visitor typed stay (hx-preserve). */}}
+<div id="live" class="home"{{template "live" .}}>
+<section class="first night">
+<div class="first-text">
+<div class="first-head">
 <h1 class="hero-title">{{tie $d.Headline}}</h1>
-<p class="hero-line">{{$d.Line}}</p>
+<p class="what">{{$d.What}}<span> {{$d.Tell}}</span></p>
 </div>
-{{with $d.Strip}}<a id="impact-strip" href="{{.URL}}" class="notice notice-warn"><span>{{.Text}} <u>See who →</u></span></a>{{end}}
-<form class="find big" method="get" action="/tools" role="search">
-<label for="provider-search" class="sr">Find a service</label>
-<div class="combo">
-{{icon "search"}}
-<input id="provider-search" name="q" type="search" list="provider-list" autocomplete="off" placeholder="Find a service" data-find>
-<datalist id="provider-list">{{range .S.Services}}<option value="{{.Def.Name}}"></option>{{end}}</datalist>
-{{template "provider-options" .S.Services}}
+{{template "now-line" $d.Now}}
+{{template "look-sample" .S.Sample}}
+{{if and .MyServices (.Can "signin")}}{{template "watch-box" .}}{{else}}{{template "ai-row" $d.Apps}}{{end}}
 </div>
-<button type="submit" class="btn2">Check status</button>
-</form>
-{{/* Three names people know, each with its status and when that was
-     read, then the answer for all of them. */}}
-<div class="stack answers">
-{{with $d.Chips}}<ul class="hero-chips trio" aria-label="Status of ChatGPT, Claude and Cursor">
-{{range .}}<li><a href="{{.Href}}"><b>{{.Name}}</b><span class="st {{sk (statusOf .Slug)}}">{{glyph (statusOf .Slug)}}{{.Status}}</span>{{with .Checked}}<small>{{.}}</small>{{end}}</a></li>{{end}}
-</ul>{{end}}
-<div class="verdict {{sk $d.Hero.Status}}">{{glyph $d.Hero.Status}}<div>
-<b>{{with $d.Hero.TitleURL}}<a href="{{.}}" class="hero-answer">{{$d.Hero.Title}}</a>{{else}}{{$d.Hero.Title}}{{end}}</b>
-<p>{{$d.Hero.Sub}}</p>
-{{/* Inside the answer: a row of its own pushed the search
-     off a phone's first screen. */}}
-{{if $d.Hero.Shown}}<section id="down" aria-label="Services with a problem right now">
-{{range $d.Hero.Shown}}<a href="/status/{{.V.Def.Slug}}" class="go">{{glyph .Status}}{{.Name}} · {{.Detail}}</a>{{end}}
-{{if $d.Hero.More}}<a href="#board" class="go">and {{$d.Hero.More}} more →</a>{{end}}
-</section>{{end}}
-</div>
-{{if and $d.Hero.IncidentURL (not $d.Hero.Down)}}<a href="{{$d.Hero.IncidentURL}}" class="go">View incident</a>{{end}}
-</div>
-</div>
-<div class="line hero-end">{{if $d.Report}}<a href="#report" class="btn2">{{template "icon-report"}}Report a problem</a>{{end}}<a href="/methodology" class="btn2">How we measure</a>{{if .S.Sample}}<span class="pill plain">Sample data</span>{{end}}</div>
-</div>
-{{with $d.Wall}}<div class="stack sm wall-box">
-<div class="line"><span class="live"></span><span class="small">Each light is one service.</span></div>
-{{template "wall" .}}
-</div>{{end}}
+{{/* The picture of the same answer. It needs a script and a graphics card,
+     comes after the words, and says nothing they don't. Its one link is
+     whichever building is picked: one stop for the keyboard, not 200. */}}
+<div id="city" hx-preserve="true" class="city" role="group" aria-label="The same services as a city"{{with $d.Signs}} data-signs="{{.}}"{{end}}><canvas aria-hidden="true"></canvas><div class="city-tags" aria-hidden="true"></div><a class="city-tip" href="/tools" aria-describedby="city-keys">All services</a><p id="city-keys" class="sr">Arrow keys move to another service. Enter opens it.{{with $d.Signed}} {{.}}{{end}}</p><span class="sr" aria-live="polite"></span><p class="city-note">Each building is an AI service</p></div>
+<script type="application/json" id="city-data">{{$d.City}}</script>
 </section>
 
-<div class="wrap stack page">
-{{/* What a visitor can do here. Each names only what works today. */}}
-<ul id="start" class="start" aria-label="What you can do here">
-<li><a href="/tools"><b>Check a service</b><span>Its status, incidents and history</span></a></li>
-<li>{{if .Can "alerts"}}<a href="/alerts"><b>Get told when one breaks</b><span>Free for up to {{$d.FreeAlerts}} services</span></a>{{else}}<a href="#hero-alerts"><b>Get told when one breaks</b><span>Coming soon: leave your address</span></a>{{end}}</li>
-{{if .MyServices}}<li><a href="/watch"><b>Watch your own website</b><span>We email you when it stops answering</span></a></li>
-{{end}}<li><a href="/ai"><b>{{$d.UseWithAI}}</b><span>{{$d.AskYourAI}}</span></a></li>
-</ul>
-{{with $d.Report}}
-<section id="report" aria-labelledby="report-title" class="report-panel card pad stack">
-<div class="stack sm">
-<h2 id="report-title">Having a problem with a service?</h2>
-<p class="fine">One click adds an anonymous report to that service’s count. We keep the number, never who sent it.</p>
-</div>
-<div class="report-asks">
-{{range .First}}{{template "report-ask" .}}{{end}}
-</div>
-{{if .More}}
-<details id="report-more" class="folded">
-<summary class="go">More services {{icon "down"}}</summary>
-<div class="report-asks">
-{{range .More}}{{template "report-ask" .}}{{end}}
-</div>
-</details>
-{{end}}
-<form id="report-search" method="get" action="/report" role="search" class="ask-form">
-<label for="report-q" class="sr">Find a service to report</label>
-<input id="report-q" name="q" type="search" maxlength="80" list="provider-list" autocomplete="off" placeholder="Report another service" class="in">
-<button type="submit" class="btn2">Find</button>
-</form>
-<div class="between">
-<a href="/tools#suggest" class="go">Not listed? Suggest it →</a>
-<a href="#board" class="btn3">Close</a>
-</div>
-</section>
-{{end}}
-
-{{if $d.Board.Shown}}{{template "home-board" $d.Board}}{{end}}
-</div>
+{{template "what-we-do" .}}
+{{template "home-services" $d}}
 </div>
 
 {{template "look-ad" .}}
+{{template "ai-chooser" $d}}
+{{end}}
 
-{{/* The one block about alerts, after what people came for. It is outside
-     #live, so a refresh never takes an address half typed. Its id stays: the
-     header's link lands on it while alerts are coming soon. */}}
-<div class="wrap">
-<section id="hero-alerts" class="night pad" aria-labelledby="alerts-title">
-<div class="stack sm">
-<h2 id="alerts-title">Hear when a service you use has trouble</h2>
-{{if .Can "alerts"}}<p>You get an alert when it has a problem and again when it recovers. Free for up to {{$d.FreeAlerts}} services.</p>
-<p class="small">{{if .NoAccount}}Slack, Discord, Google Chat and webhook alerts need no account and go out as they happen. For email you sign in, no password; on the free plan email alerts come together in one email a day.{{else}}Sign in with your email address, no password. On the free plan, email alerts come together in one email a day.{{end}}</p>
-{{else}}<p>Get an alert when a service goes down. Alerts are being built now; people on this list get them first.</p>{{end}}
-</div>
-{{if .Can "alerts"}}<div class="line"><a href="/alerts" class="btn">Get alerts</a></div>{{else}}{{template "look-alerts-form" dict "Source" "/" "Label" "Email me when it is down" "Filled" true}}{{end}}
-{{/* The second choice, folded. While neither works, only the form above
-     asks for an address. */}}
-{{if .AlertsBox}}<details id="weekly-box" class="folded"{{if $d.Subscribed}} open{{end}}>
-<summary><span>Or get one email a week</span>{{icon "down"}}</summary>
-<div id="weekly" class="stack sm">
-<p class="small">{{if $.Can "weekly_email"}}Once a week: the incidents we recorded and how long they lasted, with uptime, speed and quality drift figures where we have them. Unsubscribe any time.{{else}}{{$.WeeklyPromise}} Leave your address and we will send one confirmation link when it starts.{{end}}</p>
-{{if $d.Subscribed}}
-<div class="notice notice-ok" role="status">{{icon "check"}}<span>Check your inbox to confirm. {{$.WeeklyPromise}}</span></div>
-{{else if $.Can "weekly_email"}}
-<form method="post" action="/newsletter" class="ask-form">
-<label for="alert-email" class="sr">Email address</label>
-<input id="alert-email" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="in">
-<button type="submit" class="btn2">Subscribe</button>
+{{/* What is wrong now, in one line. */}}
+{{define "now-line"}}<p id="now" class="now {{sk .Status}}">{{glyph .Status}}<span>{{if .Named}}{{$l := .}}{{if and (eq (len .Named) 1) .Text}}{{with index .Named 0}}<a href="{{.URL}}" data-service="{{.Slug}}"><b>{{.Name}}</b> has a problem<span class="why">: {{$l.Text}}</span>&nbsp;→</a>{{end}}{{else}}{{range $i, $r := .Named}}{{if $i}}{{if $l.More}}, {{else}} and {{end}}{{end}}<a href="{{$r.URL}}" data-service="{{$r.Slug}}"><b>{{$r.Name}}</b></a>{{end}}{{if .More}} and {{num .More}} more{{end}} {{if eq (len .Named) 1}}has a problem{{else}}have problems{{end}}{{end}}{{else}}{{.Text}}{{end}}</span>{{if or .Since .Rest}}<span class="rest">{{with .Since}}<span>{{.}}</span>{{end}}{{with .Rest}}<a href="{{$.RestURL}}">{{.}}</a>{{end}}</span>{{end}}</p>{{end}}
+
+{{/* The one thing to do here: name your own project. The answer, the one
+     question and the thanks take the place of the box (static/watch.js); with
+     no script the form goes to the page that does the same. It keeps what was
+     typed across the live refresh. */}}
+{{define "watch-box"}}<section id="watch" hx-preserve="true" class="watch" aria-label="Watch your own app" data-state="/watch/state">
+<div data-at="ask">
+<form action="/watch" method="post" class="watch-form">
+<label for="watch-url" class="sr">Your app’s address</label>
+<input id="watch-url" name="address" type="text" inputmode="url" maxlength="200" required autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yourapp.com" aria-describedby="watch-note">
+<button type="submit" class="btn">Watch</button>
 </form>
-{{else}}
-{{template "look-waitlist-form" dict "Feature" "weekly_email" "Source" "/" "Second" true}}
-{{end}}
+<p id="watch-note" role="status"></p>
+{{template "ai-row" .D.Apps}}
 </div>
-</details>{{end}}
-</section>
+<div data-at="tell" hidden>
+<p class="answer" role="status" tabindex="-1"><span data-glyph="up">{{template "answer-up"}}</span><span data-glyph="down" hidden>{{template "answer-down"}}</span><span data-answer></span></p>
+<p class="where">Where should we tell you if it breaks?</p>
+{{if .Can "google"}}<a class="btn2 tell-google" href="/auth/google" data-google><img class="app-mark" src="{{asset "google-g.png"}}" width="26" height="26" alt="" decoding="async">Continue with Google</a>{{end}}
+{{if .Can "alerts"}}<form action="/signin" method="post" class="watch-form tell-mail"><input type="hidden" name="next" value="/watch">
+<label for="watch-mail" class="sr">Your email address</label>
+<input id="watch-mail" name="email" type="email" required autocomplete="email" placeholder="you@company.com"><button type="submit" class="btn">Tell me</button></form>{{end}}
+<p class="fine">This creates your free account. By going on you agree to the <a href="/terms">Terms</a> and the <a href="/privacy">Privacy policy</a>. <button type="button" data-again>Another address</button></p>
 </div>
-{{end}}
-
-{{/* One service in the report section: its button and, when anyone has
-     reported in the last hour, how many. */}}
-{{define "report-ask"}}<div class="report-ask{{if reportsNote .Crowd.LastHour}} report-ask-counted{{end}}">{{template "report-form" dict "V" . "ID" "report-ask" "Label" .Def.FullName "Wrap" "" "Class" "btn2"}}{{with reportsNote .Crowd.LastHour}}<span class="small" data-reports="{{$.Def.Slug}}">{{.}}</span>{{end}}</div>{{end}}
-
-{{/* The board: one list of what is wrong now, the worst first, and under it
-     one line of what ended today and one of the long-running regional
-     events. Then the providers people look at most, at most twelve; the
-     directory has them all. A provider with a problem is in the list only. */}}
-{{define "home-board"}}
-<section id="board" class="stack page">
-<section id="problems" class="stack" aria-labelledby="problems-title">
-<div class="stack sm">
-<h2 id="problems-title">Problems now</h2>
-<p class="small">{{if .Down}}{{.From}}{{else}}{{.None}}{{end}}</p>
-</div>
-{{if .Down}}<ul id="down-now" class="rows lined">
-{{range .Down}}<li>{{template "row-now" .}}</li>
-{{end}}</ul>{{end}}
-{{if .Still}}<div class="stack sm">
-<h3>{{if .Down}}Other open incidents{{else}}Open incidents{{end}}</h3>
-<p class="small">An incident can still be open while the service’s status shows no problem.</p>
-<ul id="still-open" class="rows lined">
-{{range .Still}}<li><a href="{{.URL}}" data-service="{{.Slug}}" class="row inc">{{if .D}}{{template "mark" dict "D" .D "Size" ""}}{{else}}<span></span>{{end}}
-<span class="t"><b>{{.Name}}</b><span>{{.Line.Title}}</span>{{if .Line.Posted}}<small>Posted as <span lang="{{.Line.Lang}}">{{.Line.Posted}}</span></small>{{end}}</span>
-<span class="end"><span class="pill plain">{{.State}}</span><span class="num">{{.Line.When}}{{with .Line.Label}} <span class="dur-src">{{.}}</span>{{end}}</span>{{with .Note}}<span>{{.}}</span>{{end}}</span></a></li>
-{{end}}</ul>
-{{if .StillMore}}<a id="still-more" href="/incidents" class="go">{{.StillMore}} more open →</a>{{end}}
-</div>{{end}}
-<div class="notes">
-{{if .Earlier}}<p id="earlier" class="line small"><span>{{.EarlierLabel}}</span>{{range .Earlier}}<a href="{{.URL}}">{{.Name}} · {{.Ago}}</a>{{end}}{{if .EarlierMore}}<a href="/incidents">and more →</a>{{end}}</p>{{end}}
-{{if .Long}}<p id="regional" class="small">{{.LongLine}} <a href="/incidents#regional" class="tap">See&nbsp;{{if eq (len .Long) 1}}it{{else}}them{{end}}&nbsp;→</a></p>{{end}}
-<div class="line">{{if .DownMore}}<a id="down-more" href="/tools" class="go">{{.DownMore}} more with a problem now →</a>{{end}}<a href="/incidents" class="go">All incidents →</a></div>
-</div>
-</section>
-{{if .Watched}}<section id="watched" class="stack" aria-labelledby="watched-title">
-<h2 id="watched-title">{{.Heading}}</h2>
-<div class="tiles tight">
-{{range .Watched}}{{template "tile-svc" .}}{{end}}
-</div>
-<a href="/tools" class="go">All services →</a>
+<div data-at="done" hidden><p class="answer" role="status" tabindex="-1"><span>{{template "answer-up"}}</span><span data-done></span></p>
+<form action="/signin/code" method="post" class="watch-form tell-code"><input type="hidden" name="email"><input type="hidden" name="next">
+<label for="watch-code" class="sr">Code from the email</label>
+<input id="watch-code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" required placeholder="Code from the email"><button type="submit" class="btn">Go</button></form></div>
 </section>{{end}}
-</section>
-{{end}}
 
-{{/* One provider with a problem: its status, and what its open incident is
-     called and when it began. It opens that incident, or the provider's page
-     while there is none yet. */}}
-{{define "row-now"}}{{$t := .Tile}}<a href="{{.URL}}" data-service="{{$t.V.Def.Slug}}" class="row inc">{{template "mark" dict "D" $t.V.Def "Size" ""}}
-<span class="t"><b>{{$t.Name}}</b>{{with .Line}}{{with $.Title}}<span>{{.}}</span>{{end}}{{with .Posted}}<small>Posted as <span lang="{{$.Line.Lang}}">{{.}}</span></small>{{end}}{{end}}</span>
-<span class="end"><span class="pill {{sk $t.Status}}">{{glyph $t.Status}}{{$t.Detail}}</span>{{with .Line}}<span class="num">{{.When}}{{with .Label}} <span class="dur-src">{{.}}</span>{{end}}</span>{{with $.Note}}<span>{{.}}</span>{{end}}{{end}}</span></a>{{end}}
+{{define "answer-up"}}<svg class="g" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" fill="var(--ok)"/><path d="m6.3 10.3 2.5 2.5 5-5.3" fill="none" stroke="#101c1f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>{{end}}
+{{define "answer-down"}}<svg class="g" viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="1.5" width="17" height="17" rx="5" fill="var(--maj)"/><path d="m7 7 6 6m0-6-6 6" fill="none" stroke="#101c1f" stroke-width="1.9" stroke-linecap="round"/></svg>{{end}}
+
+{{/* The AI apps, one press each. After it, one quiet line stands here. */}}
+{{define "ai-row"}}<div class="ai-row" data-ai><p>or use</p>{{range .}}{{if .Front}}<a href="{{.Link}}" class="ai" data-app="{{.Name}}"{{if .Web}} target="_blank" rel="noopener"{{end}}>{{with logo .Name}}<img class="app-mark" src="{{.}}" width="26" height="26" alt="" decoding="async">{{end}}{{.Name}}</a>{{end}}{{end}}<a href="/ai" class="ai more-ai" data-chooser aria-label="Another AI app" data-tip="Another AI app"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></a></div>
+<p class="ai-after" data-after hidden role="status"><span data-after-text></span> <a data-go rel="noopener">Open again</a> <button type="button" data-other>Other apps</button></p>{{end}}
+
+{{/* What we do, in three points. Each picture is true: a service's status as
+     read now, the app as the city draws it, and an alert in the words we send
+     for an incident on the site. */}}
+{{define "what-we-do"}}{{$d := .D}}<section id="what" class="wrap what-we-do" aria-labelledby="what-title">
+<h2 id="what-title">Know when something breaks</h2>
+<ul>
+<li><div class="shot">{{with $d.Shown}}<p class="shot-line">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span></span></p>{{end}}</div>
+<h3>Is it them or you?</h3><p>See if an AI service you use has a problem.</p></li>
+{{if .MyServices}}<li><div class="shot"><svg class="shot-app" viewBox="0 0 220 190" aria-hidden="true"><path class="ground" d="M110 188 18 146l92-42 92 42z"/><path class="glass" d="M110 172 54 146V42l56-26 56 26v104z"/><path class="edge" d="M54 42v104l56 26 56-26V42l-56-26zM54 42l56 26 56-26M110 68v104"/><path class="floor" d="m54 68 56 26 56-26M54 94l56 26 56-26M54 120l56 26 56-26"/></svg></div>
+<h3>Watch your own app</h3><p>We check its address every 5 minutes.</p></li>
+{{end}}<li><div class="shot">{{with $d.Alert}}<div class="shot-alert {{sk .Status}}"><b>{{.Name}}: {{.State}}</b><p>{{.Name}} {{.Has}}.{{with .Title}} {{.}}.{{end}}</p></div>{{end}}</div>
+<h3>Alerts where you work</h3><p>Email, Slack, Discord or Google Chat.</p></li>
+</ul>
+<div class="basis"><p>We read official status pages and run our own checks. <a href="/methodology">How we measure</a></p><p>We’re independent, not affiliated with any provider.</p></div>
+</section>{{end}}
+
+{{define "app-mark"}}{{with logo .Name}}<img class="app-mark" src="{{.}}" width="40" height="40" alt="" loading="lazy" decoding="async">{{else}}<i class="app-mark" aria-hidden="true">{{.Mark}}</i>{{end}}{{end}}
+
+{{/* Every app we know the way into. One with a link of its own opens with us
+     filled in and this closes; any other shows the one line to paste
+     (static/chooser.js). */}}
+{{define "ai-chooser"}}<dialog id="chooser" class="chooser" aria-label="Use your AI" data-ask="{{.Sentence}}">
+<div class="ch-top"><button type="button" class="btn3 ch-x" data-close>Close</button></div>
+<section data-step="pick"><h2 tabindex="-1">Which AI do you use?</h2>
+<div class="ch-apps">{{range .Apps}}<a href="{{or .Link .Page}}" data-app="{{.Name}}" data-after="{{.After}}" data-do="{{.Do}}" data-line="{{.Line}}"{{if .Web}} target="_blank" rel="noopener"{{end}}{{if .Desk}} data-desk{{end}}>{{template "app-mark" .}}{{.Name}}</a>{{end}}<a href="/ai"><i class="app-mark" aria-hidden="true">+</i>More apps</a></div>
+<p class="small on-desk">Cursor, VS Code, Claude Code and Codex are on your computer. Open this page there.</p></section>
+<section data-step="do" hidden><h2 tabindex="-1" data-title>Add us to your app</h2>
+<p data-do-text></p><code data-code></code><a class="btn big" data-copy-go data-done="Copied" role="button">Copy</a></section>
+</dialog>{{end}}
+
+{{/* The services people look at most, and the way to any other one. The one
+     count on the page stands here. */}}
+{{define "home-services"}}{{if .Board.Watched}}<section id="watched" class="wrap home-services" aria-labelledby="watched-title">
+<div class="home-services-head"><h2 id="watched-title">{{num .All}} services we watch</h2>
+<form class="find" method="get" action="/tools" role="search">{{icon "search"}}<label class="sr" for="provider-search">Find a service</label><input id="provider-search" name="q" type="search" maxlength="80" placeholder="Find a service" autocomplete="off" data-find><kbd aria-hidden="true">/</kbd></form></div>
+<ul class="wall-of">
+{{range .Board.Watched}}<li><a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}">{{template "mark" dict "D" .V.Def "Size" "xl"}}<b>{{.V.Def.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span></a></li>{{end}}
+</ul>
+<a href="/tools" class="go">All services →</a>
+</section>{{end}}{{end}}

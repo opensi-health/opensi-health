@@ -28,6 +28,7 @@ import (
 	"github.com/chromedp/cdproto/network"
 	cdppage "github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
 
 const (
@@ -457,6 +458,28 @@ func (p *tab) clickThrough(what, sel string) int {
 
 	if resp == nil {
 		fatalf(p.t, "%s: clicking %q gave no response", what, sel)
+	}
+
+	return int(resp.Status)
+}
+
+// enter presses Enter in a field whose form loads a page, and answers with
+// that page's HTTP status.
+func (p *tab) enter(what, sel string) int {
+	p.t.Helper()
+	p.run(what+": focus "+sel, waitFor, script(`document.querySelector(`+q(sel)+`).focus()`))
+
+	ctx, cancel := context.WithTimeout(p.ctx, 20*time.Second)
+	defer cancel()
+
+	p.touched()
+	resp, err := chromedp.RunResponse(ctx, chromedp.KeyEvent(kb.Enter))
+	if err != nil {
+		fatalf(p.t, "%s: Enter in %q did not load a page: %v (at %s)", what, sel, err, p.location())
+	}
+
+	if resp == nil {
+		fatalf(p.t, "%s: Enter in %q gave no response", what, sel)
 	}
 
 	return int(resp.Status)

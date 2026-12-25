@@ -47,11 +47,6 @@
      server answers is not one. */}}
 {{define "look-tags"}}{{$now := .Now}}{{with .V}}{{$first := true}}<span class="src dotted"><span class="tags">{{if measuredByUs .}}{{$first = false}}<span class="tag" data-tip="Measured by us"><span aria-hidden="true">M</span><span class="sr">Measured by us</span></span>{{else if apiChecked .}}{{$first = false}}<span class="tag" data-tip="API checked by us"><span aria-hidden="true">A</span><span class="sr">API checked by us</span></span>{{end}}{{if not (nodata .Official)}}<span class="tag" data-tip="Official status page"><span aria-hidden="true">O</span><span class="sr">{{if $first}}Official{{else}}official{{end}} status page</span></span>{{$first = false}}{{end}}{{if .Crowd.Peak}}<span class="tag" data-tip="User reports"><span aria-hidden="true">R</span><span class="sr">{{if $first}}User{{else}}user{{end}} reports</span></span>{{end}}{{if and (nodata .Measured) (nodata .Official) (not .Crowd.Peak)}}{{if mutePage .}}Its page gives no status{{else}}No fresh reading{{end}}{{end}}</span>{{if not .LastCheck.IsZero}} <span><i>· </i>{{ago (readAt .) $now}}</span>{{end}}</span>{{end}}{{end}}
 
-{{/* One service as a small card. . is a tile. */}}
-{{/* A small card says the name, the status and an incident, on every card the
-     same. The source, the last check and the days are on the page it opens. */}}
-{{define "tile-svc"}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}" class="tile"><span class="hd">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span>{{with .Note}}<small class="note">{{.}}</small>{{end}}</span></span></a>{{end}}
-
 {{/* One incident in a list. .I the incident, .Now, .Name what its service is
      called, .D its *catalog.Service (nil when it is not in the catalog any
      more). .Service false leaves the service out, on that service's own page.
@@ -67,7 +62,7 @@
 {{define "wall"}}<div class="wall">{{range .}}<a href="{{.URL}}"><span><span>{{.Name}}&nbsp;<em>{{.Total}}</em></span>{{if .Bad}}<span class="bad">{{.Bad}} affected</span>{{end}}</span>
 <span class="cells" aria-hidden="true">{{range .Tiles}}<i class="{{sk .Status}}" data-tip="{{.Name}}{{if bad .Status}} · {{.Status.Label}}{{end}}"></i>{{end}}</span></a>{{end}}</div>{{end}}
 
-{{/* The search of the header: .ID, .Label. The home page's own is a .combo. */}}
+{{/* The search of the header: .ID, .Label. The 404 page's own is a .combo. */}}
 {{define "find"}}<form class="find" method="get" action="/tools" role="search">{{icon "search"}}<label class="sr" for="{{.ID}}">{{.Label}}</label><input id="{{.ID}}" name="q" type="search" maxlength="80" placeholder="{{.Label}}" autocomplete="off" data-find><kbd aria-hidden="true">/</kbd></form>{{end}}
 
 {{/* The answer of a page: .Status, .Title, .Text, .ID. */}}
@@ -126,7 +121,7 @@
 <input type="hidden" name="source" value="{{.Source}}">
 <label for="waitlist-email-alerts" class="sr">Email address for alerts</label>
 <input id="waitlist-email-alerts" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="in">
-<button type="submit" class="{{if .Filled}}btn{{else}}btn2{{end}}">{{or .Label "Tell me when alerts start"}}</button>
+<button type="submit" class="btn2">{{or .Label "Tell me when alerts start"}}</button>
 <div id="waitlist-alerts-answer" class="answer-line"></div>
 </form></div>{{end}}
 
@@ -153,7 +148,7 @@
 <input type="hidden" name="source" value="{{.Source}}">
 <label for="waitlist-email-{{.Feature}}" class="sr">Email address</label>
 <input id="waitlist-email-{{.Feature}}" name="email" type="email" required autocomplete="email" placeholder="you@company.com" class="in">
-<button type="submit" class="{{if .Second}}btn2{{else}}btn{{end}}">{{or .Label "Join the waitlist"}}</button>
+<button type="submit" class="btn">{{or .Label "Join the waitlist"}}</button>
 <div id="waitlist-{{.Feature}}-answer" class="answer-line"></div>
 </form></div>{{end}}
 

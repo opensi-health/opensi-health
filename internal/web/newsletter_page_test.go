@@ -80,8 +80,8 @@ func TestABadConfirmLinkLeadsToTheForm(t *testing.T) {
 		}, in{}).body
 	}
 
-	mustHave(t, "confirm", render("/#weekly"), `href="/#weekly">Sign up again</a>`)
-	mustHave(t, "the home page", with(t, w, capsMail, w.home, nil), `id="weekly"`)
+	mustHave(t, "confirm", render("/weekly"), `href="/weekly">Sign up again</a>`)
+	mustHave(t, "/weekly", with(t, w, capsMail, w.weekly, nil), `<form method="post" action="/newsletter"`)
 	mustLack(t, "unsubscribe", render(""), "Sign up again")
 }
 
