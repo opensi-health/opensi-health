@@ -5,7 +5,8 @@
 #   migrations on a fresh database), and the real-browser smoke test (headless
 #   Chrome at 1280 px and 390x844), plus the "coming soon" run. They are jobs
 #   of their own and run at the same time. The smoke screenshots are uploaded
-#   as the artifacts `smoke-screenshots` and `smoke-screenshots-coming-soon`.
+#   as the artifacts `smoke-screenshots-1` to `-3` (one a part of the browser
+#   tests) and `smoke-screenshots-coming-soon`.
 #
 # It runs on pull requests that change the tests, the migrations, the scripts
 # or CHANGELOG.md, so every release pull request has it. The unit tests are
@@ -87,7 +88,13 @@ jobs:
       - name: integration tests and migrations (MySQL)
         run: bash scripts/itest.sh
 
+  # The browser tests in parts that run at the same time, each with a server
+  # and database of its own. Every test is in exactly one part (smoke/parts.sh).
   browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
@@ -119,12 +126,12 @@ jobs:
         # that on the throwaway runner only, so Chrome keeps its sandbox.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: browser smoke test (Chrome, 1280 px and 390x844)
-        run: bash smoke/run.sh
+        run: bash smoke/run.sh --part ${{ matrix.part }}/${{ strategy.job-total }}
       - name: keep the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: smoke-screenshots
+          name: smoke-screenshots-${{ matrix.part }}
           path: smoke/out/
           retention-days: 14
           if-no-files-found: warn
