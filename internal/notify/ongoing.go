@@ -14,6 +14,11 @@ import (
 // until the incident changed. The incident package never emits it.
 const Ongoing incident.EventKind = "ongoing"
 
+// ongoingKey is what makes that alert go out once.
+func ongoingKey(channelID, incidentID uint64) string {
+	return DedupeKey(0, channelID, incidentID, string(Ongoing))
+}
+
 // HandleOngoing tells one team about an incident that was already open when
 // the team added an alert for its service. It goes to the channels of the
 // team's matching status alert, once per incident and channel, however
@@ -26,6 +31,10 @@ func (d *Dispatcher) HandleOngoing(ctx context.Context, teamID uint64, inc incid
 	if !inc.Open() || inc.Current < status.Degraded || inc.Detail.Sample || inc.Detail.Other != "" || inc.Detail.LongRunning {
 		return
 	}
+
+	// A guest hears this before whatever comes next about the incident.
+	turn := d.turns.take(inc.ID)
+	defer turn.done()
 
 	// Only this team's rules: the other teams' were told when the
 	// incident opened.
@@ -62,6 +71,6 @@ func (d *Dispatcher) HandleOngoing(ctx context.Context, teamID uint64, inc incid
 	}
 
 	d.run(ctx, once, msg, inc.ID, string(Ongoing), func(j job) string {
-		return DedupeKey(0, j.channel.ID, inc.ID, string(Ongoing))
-	})
+		return ongoingKey(j.channel.ID, inc.ID)
+	}, turn)
 }

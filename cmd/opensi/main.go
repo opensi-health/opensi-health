@@ -736,6 +736,11 @@ func serve() {
 			ctx.Logger.Errorf("prune page counts: %v", err)
 		}
 
+		// Alerts without an account that stopped long ago.
+		if err := st.PruneGuests(ctx, t); err != nil {
+			ctx.Logger.Errorf("prune stopped alerts: %v", err)
+		}
+
 		if err := st.PruneDeliveries(ctx); err != nil {
 			ctx.Logger.Errorf("prune deliveries: %v", err)
 		}

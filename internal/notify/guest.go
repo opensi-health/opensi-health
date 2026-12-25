@@ -1,11 +1,15 @@
 package notify
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -25,7 +29,17 @@ type GuestRepo interface {
 	DeleteGuest(ctx context.Context, teamID uint64) (bool, error)
 	StopGuest(ctx context.Context, channelID uint64) error
 	WakeGuest(ctx context.Context, channelID uint64) error
+	GuestsAt(ctx context.Context, host, exceptWhere string) (int, error)
+	GuestAnnounced(ctx context.Context, whereHash string) ([]uint64, error)
 }
+
+// guestsPerHost is how many sets of alerts may send to addresses of one's own
+// on one host. Slack, Discord and Google Chat hold everybody's webhooks, so
+// they have no such limit.
+const guestsPerHost = 20
+
+// secretMax is the size of alert_channels.secret_enc.
+const secretMax = 4096
 
 var _ GuestRepo = (*store.Store)(nil)
 
@@ -60,19 +74,71 @@ func (g *Guests) Address(ctx context.Context, raw string) (string, error) {
 	return account.ChannelWebhook, nil
 }
 
-// SendCode posts a code to a webhook. Whoever reads it there controls the
-// address, which nothing else about an address of one's own shows.
+// SendCode posts a code to a webhook, once. Whoever reads it there controls
+// the address, which nothing else about an address of one's own shows.
+// Nothing is sent to an address that could not be saved afterwards.
 func (g *Guests) SendCode(ctx context.Context, target, code string) error {
+	// As long as the signing secret and the link will be.
+	long := strings.Repeat("x", 64)
+	if _, err := g.seal(endpoint{URL: target, Secret: long, Manage: g.link(long)}); err != nil {
+		return err
+	}
+
+	if err := g.room(ctx, target); err != nil {
+		return err
+	}
+
 	body, err := json.Marshal(Payload{Event: EventTest, SentAt: g.d.o.Now().UTC(), Code: code})
 	if err != nil {
 		return err
 	}
 
-	if err := g.d.twice(ctx, func() error { return g.d.post(ctx, target, body, nil) }); err != nil {
+	if err := g.d.post(ctx, target, body, nil); err != nil {
 		return refused(err)
 	}
 
 	return nil
+}
+
+// room refuses an address of one's own on a host that has as many sets of
+// alerts as it may.
+func (g *Guests) room(ctx context.Context, target string) error {
+	u, err := url.Parse(target)
+	if err != nil || slackHost(u) || discordHost(account.HostOf(target)) || account.HostOf(target) == chatHost {
+		return nil
+	}
+
+	n, err := g.repo.GuestsAt(ctx, account.HostOf(target), account.HashToken(samePlace(target)))
+	if err != nil {
+		return err
+	}
+
+	if n >= guestsPerHost {
+		return httpx.TooMany(fmt.Sprintf("That host already has %d sets of alerts without an account, which is the most. "+
+			"Disconnect one, or sign in and add the address to your channels. Nothing was saved.", guestsPerHost))
+	}
+
+	return nil
+}
+
+// seal is what a channel stores of an endpoint. JSON's escaping for HTML
+// would write every & of an address as six bytes.
+func (g *Guests) seal(ep endpoint) ([]byte, error) {
+	var raw bytes.Buffer
+
+	enc := json.NewEncoder(&raw)
+	enc.SetEscapeHTML(false)
+
+	if err := enc.Encode(ep); err != nil {
+		return nil, err
+	}
+
+	sealed, err := g.d.cipher.Seal(bytes.TrimSuffix(raw.Bytes(), []byte("\n")))
+	if err == nil && len(sealed) > secretMax {
+		err = httpx.BadRequest("That address is too long. Nothing was saved.")
+	}
+
+	return sealed, err
 }
 
 // refused is a send that failed, in words for the person at the form.
@@ -120,18 +186,20 @@ func (g *Guests) Connect(ctx context.Context, in account.GuestInput) (string, ui
 		return "", 0, err
 	}
 
+	// What can be refused is refused before anything is sent.
+	sealed, err := g.seal(ep)
+	if err != nil {
+		return "", 0, err
+	}
+
+	if kind == account.ChannelWebhook {
+		if err := g.room(ctx, in.URL); err != nil {
+			return "", 0, err
+		}
+	}
+
 	if err := g.d.twice(ctx, func() error { return g.d.sendTo(ctx, kind, ep, msg) }); err != nil {
 		return "", 0, refused(err)
-	}
-
-	raw, err := json.Marshal(ep)
-	if err != nil {
-		return "", 0, err
-	}
-
-	sealed, err := g.d.cipher.Seal(raw)
-	if err != nil {
-		return "", 0, err
 	}
 
 	place := in.Place
@@ -149,10 +217,21 @@ func (g *Guests) Connect(ctx context.Context, in account.GuestInput) (string, ui
 	rec, cancel := recording(ctx)
 	defer cancel()
 
+	// What this place was already told is under way, so that setting it up
+	// again does not tell it a second time.
+	told, err := g.repo.GuestAnnounced(rec, account.HashToken(key))
+	if err != nil {
+		g.d.o.Logger.Errorf("notify: what a place was told: %v", err)
+	}
+
 	made, err := g.repo.CreateGuest(rec, account.HashToken(token), account.HashToken(key),
 		store.AlertChannel{Kind: kind, Target: place, SecretEnc: sealed}, ids, uint8(severityOf(in.Serious)), g.d.o.Now())
 	if err != nil {
 		return "", 0, err
+	}
+
+	for _, incidentID := range told {
+		g.told(rec, made, incidentID)
 	}
 
 	if was, ok := g.endpoint(made.Replaced); ok && was.Ours && was.URL != in.URL {
@@ -160,6 +239,21 @@ func (g *Guests) Connect(ctx context.Context, in account.GuestInput) (string, ui
 	}
 
 	return token, made.TeamID, nil
+}
+
+// told records that a guest's channel has had the alert about an incident
+// that was already open.
+func (g *Guests) told(ctx context.Context, made store.Guest, incidentID uint64) {
+	j := job{store.RuleMatch{TeamID: made.TeamID}, store.AlertChannel{ID: made.ChannelID}}
+
+	id, fresh := g.d.claim(ctx, j, incidentID, string(Ongoing), ongoingKey(made.ChannelID, incidentID))
+	if !fresh {
+		return
+	}
+
+	if err := g.d.repo.FinishDelivery(ctx, id, store.DeliverySent, "", g.d.o.Now()); err != nil {
+		g.d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
+	}
 }
 
 // endpoint opens what a channel's secret holds.
@@ -175,22 +269,72 @@ func (g *Guests) endpoint(sealed []byte) (endpoint, bool) {
 	return ep, err == nil && json.Unmarshal(raw, &ep) == nil
 }
 
-// samePlace writes an address one way, so that two spellings of it are one
-// place. What a server never sees of it, the fragment, is left out.
+// chatHost is the host of Google Chat's incoming webhooks.
+const chatHost = "chat.googleapis.com"
+
+// discordPath is a Discord webhook's path: its number and its token, with or
+// without the API's version, and whatever follows them.
+var discordPath = regexp.MustCompile(`^/api(?:/v\d+)?/webhooks/0*(\d+)/([^/]+)`)
+
+func discordHost(h string) bool {
+	switch h {
+	case "discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com":
+		return true
+	}
+
+	return false
+}
+
+// samePlace names the place an address leads to, so that two spellings of it
+// are one place. For Slack, Discord and Google Chat only what picks the
+// channel counts. Of an address of one's own, what a server never sees, the
+// fragment, is left out.
 func samePlace(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return raw
 	}
 
+	host, clean := account.HostOf(raw), path.Clean("/"+u.Path)
+
+	switch m := discordPath.FindStringSubmatch(clean); {
+	case slackHost(&url.URL{Host: host}):
+		return "slack " + host + clean
+	case discordHost(host) && m != nil:
+		return "discord " + m[1] + " " + m[2]
+	case host == chatHost && strings.HasPrefix(clean, "/v1/spaces/"):
+		space, _, _ := strings.Cut(strings.TrimPrefix(clean, "/v1/spaces/"), "/")
+		q := u.Query()
+
+		return "chat " + space + " " + q.Get("key") + " " + q.Get("token")
+	}
+
 	u.Fragment, u.RawFragment, u.User = "", "", nil
-	u.Scheme, u.Host = strings.ToLower(u.Scheme), strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(u.Host), ":443"), ".")
+	u.Scheme = strings.ToLower(u.Scheme)
+	u.Host = host
+
+	if strings.Contains(host, ":") {
+		u.Host = "[" + host + "]"
+	}
+
+	if port := strings.TrimLeft(portOf(raw), "0"); port != "" && port != "443" {
+		u.Host += ":" + port
+	}
 
 	if u.Path == "" {
 		u.Path = "/"
 	}
 
 	return u.String()
+}
+
+func portOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+
+	return u.Port()
 }
 
 func severityOf(serious bool) status.Status {

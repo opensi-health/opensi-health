@@ -165,6 +165,12 @@ func TestITGuests(t *testing.T) {
 		t.Errorf("DeleteGuest = %v, %v", gone, err)
 	}
 
+	// The mark of a social post has no team: it stays, or the post would go
+	// out again.
+	if _, _, err := s.InsertDelivery(itCtx, Delivery{IncidentID: 3, Event: "social-x-open", DedupeKey: "social"}, at); err != nil {
+		t.Fatal(err)
+	}
+
 	// A send that was under way can leave a row: the daily job takes it, and
 	// leaves the others.
 	for i, id := range []uint64{n.TeamID, team} {
@@ -181,8 +187,12 @@ func TestITGuests(t *testing.T) {
 		t.Error("the record of a team that is there was deleted")
 	}
 
-	if left := itCount(t, db, `SELECT COUNT(*) FROM alert_deliveries WHERE team_id <> ?`, team); left != 0 {
+	if left := itCount(t, db, `SELECT COUNT(*) FROM alert_deliveries WHERE team_id NOT IN (0, ?)`, team); left != 0 {
 		t.Errorf("%d rows of guests that are gone", left)
+	}
+
+	if left := itCount(t, db, `SELECT COUNT(*) FROM alert_deliveries WHERE team_id = 0 AND dedupe_key = 'social'`); left != 1 {
+		t.Error("the mark of a social post was deleted")
 	}
 
 	for _, table := range []string{"alert_rules", "guest_links"} {
@@ -193,6 +203,113 @@ func TestITGuests(t *testing.T) {
 
 	if left := itCount(t, db, `SELECT COUNT(*) FROM teams`); left != 1 {
 		t.Errorf("%d teams left, want the signed-in one", left)
+	}
+}
+
+// A guest that was stopped goes, with everything of it, once nothing has been
+// sent to it for ninety days. Those that are on, or were tried since, stay.
+func TestITGuestsStoppedLongAgoAreDeleted(t *testing.T) {
+	s, db := itStore(t)
+
+	guests := map[string]Guest{}
+
+	for name, last := range map[string]time.Duration{"old": 0, "tried since": 2 * 24 * time.Hour, "on": 0} {
+		g := itGuest(t, s, name, name, 7)
+		guests[name] = g
+
+		if _, _, err := s.InsertDelivery(itCtx, Delivery{TeamID: g.TeamID, ChannelID: g.ChannelID, Event: "opened", DedupeKey: name}, at.Add(last)); err != nil {
+			t.Fatal(err)
+		}
+
+		if name != "on" {
+			if err := s.StopGuest(itCtx, g.ChannelID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	left := func() int { return itCount(t, db, `SELECT COUNT(*) FROM guest_links`) }
+
+	if err := s.PruneGuests(itCtx, at.Add(GuestKept-time.Hour)); err != nil || left() != 3 {
+		t.Fatalf("before the ninety days: %d left, %v", left(), err)
+	}
+
+	if err := s.PruneGuests(itCtx, at.Add(GuestKept+24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, _ := s.GuestByToken(itCtx, "old"); ok || left() != 2 {
+		t.Errorf("%d left", left())
+	}
+
+	for _, table := range []string{"alert_channels", "alert_rules", "alert_deliveries", "teams"} {
+		column := "team_id"
+		if table == "teams" {
+			column = "id"
+		}
+
+		if n := itCount(t, db, `SELECT COUNT(*) FROM `+table+` WHERE `+column+` = ?`, guests["old"].TeamID); n != 0 {
+			t.Errorf("%d rows left in %s", n, table)
+		}
+	}
+}
+
+// Guests on a host are counted, whatever the case of its name, without the
+// stopped ones and the one being set up again. What a guest was told is under
+// way can be read by its place.
+func TestITGuestsOfAHostAndOfAPlace(t *testing.T) {
+	s, _ := itStore(t)
+
+	var made []Guest
+
+	for i, target := range []string{"hooks.example.com ••••aaaa", "hooks.example.com ••••bbbb", "hooks.example.com ••••cccc", "hooks.example.community ••••dddd"} {
+		name := string(rune('a' + i))
+
+		g, err := s.CreateGuest(itCtx, name, name, AlertChannel{Kind: "webhook", Target: target, SecretEnc: []byte("s")}, []uint32{7}, 1, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		made = append(made, g)
+	}
+
+	if err := s.StopGuest(itCtx, made[2].ChannelID); err != nil {
+		t.Fatal(err)
+	}
+
+	for except, want := range map[string]int{"": 2, "a": 1} {
+		if n, err := s.GuestsAt(itCtx, "HOOKS.example.com", except); err != nil || n != want {
+			t.Errorf("except %q: %d, %v, want %d", except, n, err, want)
+		}
+	}
+
+	if n, err := s.GuestsAt(itCtx, "hooks_example.com", ""); err != nil || n != 0 {
+		t.Errorf("an underscore matches any character: %d, %v", n, err)
+	}
+
+	for i, d := range []struct {
+		incident      uint64
+		event, status string
+	}{{1, "opened", DeliverySent}, {1, "updated", DeliverySent}, {2, "ongoing", DeliverySent}, {3, "opened", DeliveryFailed}, {4, "resolved", DeliverySent}, {0, "test", DeliverySent}} {
+		id, _, err := s.InsertDelivery(itCtx, Delivery{TeamID: made[0].TeamID, ChannelID: made[0].ChannelID, IncidentID: d.incident, Event: d.event, DedupeKey: string(rune('k' + i))}, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := s.FinishDelivery(itCtx, id, d.status, "", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	told, err := s.GuestAnnounced(itCtx, "a")
+	slices.Sort(told)
+
+	if err != nil || !slices.Equal(told, []uint64{1, 2}) {
+		t.Errorf("told %v, %v", told, err)
+	}
+
+	if told, err := s.GuestAnnounced(itCtx, "b"); err != nil || len(told) != 0 {
+		t.Errorf("another place was told %v, %v", told, err)
 	}
 }
 

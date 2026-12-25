@@ -150,6 +150,41 @@ func (g *guestRepo) StopGuest(_ context.Context, channel uint64) error {
 	return nil
 }
 
+// GuestsAt is store.GuestsAt.
+func (g *guestRepo) GuestsAt(_ context.Context, host, except string) (int, error) {
+	n := 0
+
+	for place, token := range g.where {
+		s, ok := g.made[token]
+		if ok && place != except && s.Enabled && s.Kind == account.ChannelWebhook && strings.HasPrefix(s.Target, host+" ") {
+			n++
+		}
+	}
+
+	return n, nil
+}
+
+// GuestAnnounced is store.GuestAnnounced.
+func (g *guestRepo) GuestAnnounced(_ context.Context, where string) ([]uint64, error) {
+	s, ok := g.made[g.where[where]]
+	if !ok {
+		return nil, nil
+	}
+
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	var out []uint64
+
+	for _, d := range g.deliveries {
+		if d.TeamID == s.TeamID && d.IncidentID > 0 && d.status == store.DeliverySent && d.Event != string(incident.Resolved) {
+			out = append(out, d.IncidentID)
+		}
+	}
+
+	return out, nil
+}
+
 // silence is store.SilenceGuest: the last sends, as many as inARow, failed.
 func (g *guestRepo) silence(ctx context.Context, _, channel uint64, inARow int) error {
 	var last []*delivery
@@ -500,7 +535,7 @@ func TestI146SlowGuestsDoNotHoldUpATeam(t *testing.T) {
 	r := newGuestRig(t)
 
 	for i := range 3 * workers {
-		r.connect(t, account.GuestInput{URL: ownURL + strings.Repeat("x", i+1), Secret: "s"})
+		r.connect(t, account.GuestInput{URL: guestSlackURL + strings.Repeat("x", i+1)})
 	}
 
 	r.team(1, "free", 7)

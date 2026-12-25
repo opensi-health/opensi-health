@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/store"
@@ -503,20 +504,103 @@ func TestI142AChannelsAddressIsNotAskedForACode(t *testing.T) {
 func TestI142SetupsAreBounded(t *testing.T) {
 	r := newConnectRig(t)
 
-	for range 10 {
-		if _, _, err := r.ask(connectPath, with(picksOf("svc-001"), "to", "webhook", "url", ownHook)); err != nil {
+	// Each to another host, so that the limit of one host is not what stops
+	// them.
+	for i := range 10 {
+		if _, _, err := r.ask(connectPath, with(picksOf("svc-001"), "to", "webhook", "url", "https://h"+strconv.Itoa(i)+".example.com/in")); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	// Addresses that are refused cost only whoever sends them.
-	if !r.h.connect.perInstance.Allow("all") {
+	if !r.h.connect.sent.Allow("all") || !r.h.connect.perInstance.Allow("all") {
 		t.Error("one visitor used up everybody's setups")
 	}
 
 	out, _, err := r.ask(connectPath, with(picksOf("svc-001"), "to", "webhook", "url", ownHook))
 	if statusOf(err) != http.StatusTooManyRequests || !strings.Contains(html(t, out), "Try again later") || len(r.g.codes) != 10 {
 		t.Errorf("an eleventh setup in an hour: %v, %d codes", err, len(r.g.codes))
+	}
+}
+
+// Codes to one host are few an hour, whoever asks; an IPv6 /48 is bounded as
+// a whole; and codes and finished set-ups have budgets of their own.
+func TestI142CodesAndNetworksAreBounded(t *testing.T) {
+	r := newConnectRig(t)
+
+	from := func(ip, hook string) (string, error) {
+		ex := exchange("", with(picksOf("svc-001"), "to", "webhook", "url", hook))
+		ex.Path, ex.IP = connectPath, ip
+		out, err := r.req(r.h.Connect, ex, "")
+
+		if out == nil {
+			return "", err
+		}
+
+		return stdhtml.UnescapeString(html(t, out)), err
+	}
+
+	host := func(n int) string { return "https://h" + strconv.Itoa(n) + ".example.com/in" }
+
+	for i := range 5 {
+		if _, err := from("203.0.113."+strconv.Itoa(i), ownHook); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	spelled := strings.Replace(ownHook, "alerts.example.com", "ALERTS.example.com.:443", 1) + "?again"
+	if page, err := from("203.0.113.9", spelled); statusOf(err) != http.StatusTooManyRequests || !strings.Contains(page, "several codes to that host") || len(r.g.codes) != 5 {
+		t.Errorf("a sixth code to one host: %v, %d sent", err, len(r.g.codes))
+	}
+
+	r = newConnectRig(t)
+
+	for i := range 30 {
+		if _, err := from("2001:db8:7:"+strconv.Itoa(i)+"::1", host(i)); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+
+	if _, err := from("2001:db8:7:ff::1", host(30)); statusOf(err) != http.StatusTooManyRequests {
+		t.Errorf("a 31st setup from one /48: %v", err)
+	}
+
+	if _, err := from("2001:db8:8::1", host(31)); err != nil {
+		t.Errorf("another /48: %v", err)
+	}
+
+	// The budget for codes, used up, leaves set-ups alone, and the other way
+	// round.
+	r = newConnectRig(t)
+	for r.h.connect.sent.Allow("all") {
+	}
+
+	if _, err := from("203.0.113.1", ownHook); statusOf(err) != http.StatusTooManyRequests {
+		t.Errorf("no codes left: %v", err)
+	}
+
+	if _, _, err := r.ask(connectPath, with(picksOf("svc-001"), "to", "slack", "url", slackHook)); err != nil || len(r.g.made) != 1 {
+		t.Errorf("a set-up with no codes left: %v", err)
+	}
+
+	r = newConnectRig(t)
+	for r.h.connect.perInstance.Allow("all") {
+	}
+
+	page := r.see(connectPath, with(picksOf("svc-001"), "to", "webhook", "url", ownHook))
+	if len(r.g.codes) != 1 {
+		t.Fatal("no set-ups left, and no code either")
+	}
+
+	// The code is right and nothing can connect yet: the form stays good.
+	form := url.Values{"pending": {pendingOf(t, page)}, "code": {r.g.codes[0]}}
+	if page := r.see(codePath, form); !strings.Contains(page, "Many people are setting up") || pendingOf(t, page) != form.Get("pending") || len(r.g.made) != 0 {
+		t.Error("a finished set-up is not counted")
+	}
+
+	r.h.connect.perInstance = httpx.NewLimiter(1, time.Hour)
+	if r.see(codePath, form); len(r.g.made) != 1 {
+		t.Error("the form was spent while nothing could connect")
 	}
 }
 

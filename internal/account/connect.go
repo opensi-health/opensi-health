@@ -87,15 +87,24 @@ type Guests interface {
 	DropWebhook(ctx context.Context, target string)
 }
 
+// HostOf is the host of an address, written one way.
+func HostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+
+	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+}
+
 // PlaceOf is what a page may show of a webhook address: its host and the end
 // of it.
 func PlaceOf(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
+	if _, err := url.Parse(raw); err != nil {
 		return Mask(raw)
 	}
 
-	return u.Hostname() + " " + Mask(raw)
+	return HostOf(raw) + " " + Mask(raw)
 }
 
 // connector is the state of the setup pages.
@@ -103,16 +112,19 @@ type connector struct {
 	guests Guests
 	apps   map[string]*ApprovalApp
 	http   *http.Client
-	// The first two bound setups, by visitor and for the instance. codes
-	// bounds the codes one visitor enters, tries those for one webhook, and
-	// used lets each form connect once.
-	perVisitor, perInstance, codes, tries, used *httpx.Limiter
+	// Setups are bounded by visitor, and for IPv6 by the /48 the visitor is
+	// in too; the codes sent by the host they go to. The instance has one
+	// budget for set-ups that connect and another for codes, so neither uses
+	// up the other. codes bounds the codes one visitor enters, tries those
+	// for one webhook, and used lets each form connect once.
+	perVisitor, perSite, perHost, perInstance, sent, codes, tries, used *httpx.Limiter
 }
 
 func newConnector(d Deps) *connector {
 	return &connector{
 		apps: d.Approvals, http: &http.Client{Timeout: 10 * time.Second},
-		perVisitor: httpx.NewLimiter(10, time.Hour), perInstance: httpx.NewLimiter(300, time.Hour),
+		perVisitor: httpx.NewLimiter(10, time.Hour), perSite: httpx.NewLimiter(30, time.Hour),
+		perHost: httpx.NewLimiter(5, time.Hour), perInstance: httpx.NewLimiter(300, time.Hour), sent: httpx.NewLimiter(300, time.Hour),
 		codes: httpx.NewLimiter(60, time.Hour), tries: httpx.NewLimiter(codeTries, codeTTL), used: httpx.NewLimiter(1, codeTTL),
 	}
 }
@@ -311,6 +323,7 @@ var (
 	errThisSite  = httpx.Forbidden("Please submit the form from this site.")
 	errSetups    = httpx.TooMany("That is a lot of setups from here in an hour. Try again later, or sign in.")
 	errBusy      = httpx.TooMany("Many people are setting up alerts right now. Try again in a few minutes, or sign in.")
+	errHostCodes = httpx.TooMany("We have sent several codes to that host in the past hour. Try again later.")
 	errCodeWrong = httpx.BadRequest("That is not the code we sent.")
 	errCodeOld   = httpx.BadRequest("That code no longer works. Paste the address again and we send a new one.")
 )
@@ -369,7 +382,7 @@ func (h *Handlers) Connect(ctx *gofr.Context) (any, error) {
 		return paste(httpx.BadRequest("That address is too long."))
 	}
 
-	if !h.connect.perVisitor.Allow(network(ex.IP)) {
+	if !h.connect.allowVisitor(ex.IP) {
 		return paste(errSetups)
 	}
 
@@ -380,18 +393,44 @@ func (h *Handlers) Connect(ctx *gofr.Context) (any, error) {
 
 	// Only what is about to be sent counts against everybody's limit, so
 	// nobody can use it up with addresses that are refused.
-	if !h.connect.perInstance.Allow("all") {
-		return paste(errBusy)
-	}
-
+	//
 	// An address of Slack, Discord or Google Chat is a secret that only
 	// somebody of that channel has. An address of one's own is not: anyone
 	// can type anyone's, so a code sent to it has to come back.
 	if kind == ChannelWebhook && !IsGoogleChat(raw) {
+		if !h.connect.perHost.Allow(HostOf(raw)) {
+			return paste(errHostCodes)
+		}
+
+		if !h.connect.sent.Allow("all") {
+			return paste(errBusy)
+		}
+
 		return h.askCode(ctx, refs, serious, raw, paste)
 	}
 
+	if !h.connect.perInstance.Allow("all") {
+		return paste(errBusy)
+	}
+
 	return h.connected(ctx, GuestInput{URL: raw, Serious: serious, Services: refs}, paste)
+}
+
+// allowVisitor counts one setup of a visitor: by network, and for IPv6 by
+// the /48 around it too, with a higher allowance.
+func (c *connector) allowVisitor(ip string) bool {
+	if !c.perVisitor.Allow(network(ip)) {
+		return false
+	}
+
+	a, err := netip.ParseAddr(ip)
+	if err != nil || a.Unmap().Is4() {
+		return true
+	}
+
+	site, err := a.WithZone("").Prefix(48)
+
+	return err != nil || c.perSite.Allow(site.String())
 }
 
 // network is what a visitor is counted by: the address, or for IPv6 the /64
@@ -554,6 +593,11 @@ func (h *Handlers) ConnectCode(ctx *gofr.Context) (any, error) {
 
 	if err := overFree(refs); err != nil {
 		return again(err)
+	}
+
+	// Asked before the form is spent, so that it can be tried again.
+	if !h.connect.perInstance.Allow("all") {
+		return h.codePage(ctx, p.URL, sealed, errBusy)
 	}
 
 	if !h.connect.used.Allow(p.ID) {

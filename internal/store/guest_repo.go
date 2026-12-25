@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -205,10 +206,85 @@ func dropGuest(ctx context.Context, tx *sql.Tx, teamID uint64) (bool, error) {
 }
 
 // PruneDeliveries deletes the record of alerts sent to teams that are gone.
+// Rows of team 0 belong to no team: they are how a social post goes out once,
+// and they stay.
 func (s *Store) PruneDeliveries(ctx context.Context) error {
-	_, err := s.DB.ExecContext(ctx, `DELETE d FROM alert_deliveries d LEFT JOIN teams t ON t.id = d.team_id WHERE t.id IS NULL`)
+	_, err := s.DB.ExecContext(ctx,
+		`DELETE d FROM alert_deliveries d LEFT JOIN teams t ON t.id = d.team_id WHERE t.id IS NULL AND d.team_id <> 0`)
 
 	return err
+}
+
+// GuestKept is how long a stopped guest is kept after the last send to it.
+const GuestKept = 90 * 24 * time.Hour
+
+// PruneGuests deletes the guests that are stopped and have had nothing sent
+// to them for GuestKept, with all that DeleteGuest removes. A channel is
+// stopped right after a send that failed, so this is that long after it
+// stopped, or after the last test of it that failed.
+func (s *Store) PruneGuests(ctx context.Context, now time.Time) error {
+	before := T(now.Add(-GuestKept))
+
+	teams, err := s.ids(ctx,
+		`SELECT g.team_id FROM guest_links g JOIN alert_channels c ON c.team_id = g.team_id
+		 WHERE c.enabled = 0 AND c.created_at < ?
+		   AND NOT EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.team_id = g.team_id AND d.created_at >= ?)`,
+		before, before)
+	if err != nil {
+		return err
+	}
+
+	for _, id := range teams {
+		if _, err := s.DeleteGuest(ctx, id); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *Store) ids(ctx context.Context, query string, args ...any) ([]uint64, error) {
+	rows, err := s.DB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []uint64
+
+	for rows.Next() {
+		var id uint64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+
+		out = append(out, id)
+	}
+
+	return out, rows.Err()
+}
+
+// GuestsAt is how many guests send to an address of one's own on host, not
+// counting the one of the place named by exceptWhere or those that are
+// stopped. A webhook's target starts with its host and a space.
+func (s *Store) GuestsAt(ctx context.Context, host, exceptWhere string) (int, error) {
+	var n int
+
+	like := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(host) + " %"
+	err := s.DB.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM guest_links g JOIN alert_channels c ON c.team_id = g.team_id
+		 WHERE c.kind = 'webhook' AND c.enabled = 1 AND c.target LIKE ? AND g.where_hash <> ?`, like, exceptWhere).Scan(&n)
+
+	return n, err
+}
+
+// GuestAnnounced lists the incidents that the guest of a place was told are
+// under way.
+func (s *Store) GuestAnnounced(ctx context.Context, whereHash string) ([]uint64, error) {
+	return s.ids(ctx,
+		`SELECT DISTINCT d.incident_id FROM guest_links g JOIN alert_deliveries d ON d.team_id = g.team_id
+		 WHERE g.where_hash = ? AND d.incident_id > 0 AND d.status = ? AND d.event IN ('opened', 'updated', 'ongoing')`,
+		whereHash, DeliverySent)
 }
 
 // SilenceGuest stops a guest's channel once its last sends, as many as

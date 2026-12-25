@@ -191,7 +191,7 @@ func (h *Handlers) Approved(ctx *gofr.Context) (any, error) {
 	}
 
 	if st.Team == 0 {
-		if !h.connect.perVisitor.Allow(network(ex.IP)) {
+		if !h.connect.allowVisitor(ex.IP) {
 			return fail(errSetups)
 		}
 

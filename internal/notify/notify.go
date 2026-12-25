@@ -40,6 +40,14 @@ const attempts = 2
 // workers is how many deliveries of one event are in flight at once.
 const workers = 8
 
+// guestTimeout bounds one send to a guest's channel, so that an address that
+// does not answer keeps the guests after it waiting only briefly.
+const guestTimeout = 4 * time.Second
+
+// failingFor is how long a guest's channel whose last send failed goes after
+// the others.
+const failingFor = 24 * time.Hour
+
 // A guest's channel is stopped after this many failed sends in a row: fewer
 // when the address says that it is gone. Nobody looks after such a channel.
 const (
@@ -134,6 +142,10 @@ type Dispatcher struct {
 	mail   account.Mailer
 	o      Options
 	budget emailBudget
+	// turns keeps the sends to guests about one incident in order.
+	turns        turns
+	failing      failures
+	guestTimeout time.Duration
 }
 
 type nopLogger struct{}
@@ -177,7 +189,7 @@ func NewDispatcher(repo Repo, cipher *account.Cipher, mailer account.Mailer, o O
 		o.Backoff = 500 * time.Millisecond
 	}
 
-	return &Dispatcher{repo: repo, cipher: cipher, mail: mailer, o: o}
+	return &Dispatcher{repo: repo, cipher: cipher, mail: mailer, o: o, guestTimeout: guestTimeout}
 }
 
 // DedupeKey is SHA-256(rule|channel|incident|event[|extra]). The table has a
@@ -192,11 +204,23 @@ func DedupeKey(ruleID, channelID, subjectID uint64, event string, extra ...strin
 	return hex.EncodeToString(sum[:])
 }
 
-// HandleIncident alerts every team with a matching rule. It returns when
-// all deliveries have been tried; call it from a goroutine if the caller
-// must not wait.
+// HandleIncident alerts every team with a matching rule, and posts about the
+// incident beside that. It returns when all deliveries have been tried; call
+// it from a goroutine if the caller must not wait.
 func (d *Dispatcher) HandleIncident(ctx context.Context, ev incident.Event) {
 	inc := &ev.Incident
+
+	var social sync.WaitGroup
+	defer social.Wait()
+
+	if d.o.Social != nil {
+		social.Go(func() { d.o.Social.HandleIncident(ctx, ev) })
+	}
+
+	// Taken before anything is read, so that guests hear of an incident in
+	// the order its events came.
+	turn := d.turns.take(inc.ID)
+	defer turn.done()
 
 	msg, err := incidentMessage(ev, d.o.IncidentURL(inc), d.o.BaseURL, d.o.Now())
 	if err != nil {
@@ -214,11 +238,7 @@ func (d *Dispatcher) HandleIncident(ctx context.Context, ev incident.Event) {
 		}
 
 		d.fanOut(ctx, inc.ServiceID, store.RuleStatus, uint8(inc.Severity), msg, inc.ID, string(ev.Kind), extra,
-			func(account.Plan) bool { return true })
-	}
-
-	if d.o.Social != nil {
-		d.o.Social.HandleIncident(ctx, ev)
+			func(account.Plan) bool { return true }, turn)
 	}
 }
 
@@ -239,7 +259,7 @@ func (d *Dispatcher) HandleDrift(ctx context.Context, ev DriftEvent) {
 
 	// Drift rules carry no severity of their own; Major matches them all.
 	d.fanOut(ctx, ev.ServiceID, store.RuleDrift, uint8(status.Major), msg, ev.ID, "drift", extra,
-		func(p account.Plan) bool { return account.CanUseDriftAlerts(p) == nil })
+		func(p account.Plan) bool { return account.CanUseDriftAlerts(p) == nil }, nil)
 }
 
 type job struct {
@@ -248,7 +268,7 @@ type job struct {
 }
 
 func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, severity uint8, msg Message,
-	subjectID uint64, event string, extra []string, planOK func(account.Plan) bool) {
+	subjectID uint64, event string, extra []string, planOK func(account.Plan) bool, turn *turn) {
 	matches, err := d.repo.MatchingRules(ctx, serviceID, kind, severity)
 	if err != nil {
 		d.o.Logger.Errorf("notify: matching rules for service %d: %v", serviceID, err)
@@ -258,7 +278,7 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 
 	d.run(ctx, d.jobs(ctx, matches, planOK), msg, subjectID, event, func(j job) string {
 		return DedupeKey(j.match.RuleID, j.channel.ID, subjectID, event, extra...)
-	})
+	}, turn)
 }
 
 // jobs pairs each match whose plan allows it with the team's channels the
@@ -322,30 +342,37 @@ func (d *Dispatcher) jobs(ctx context.Context, matches []store.RuleMatch, planOK
 // run delivers msg for every job, a few at a time, and returns when all
 // have been tried. Alerts set up without an account have workers of their
 // own: anyone can point them at an address that never answers, and that must
-// not hold up anybody else's.
-func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID uint64, event string, key func(job) string) {
+// not hold up anybody else's. They are sent when turn comes; nil does not
+// wait.
+func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID uint64, event string, key func(job) string, turn *turn) {
 	var (
 		wg     sync.WaitGroup
 		teams  = make(chan struct{}, workers)
-		guests = make(chan struct{}, workers)
+		guests []job
 	)
 
 	for _, j := range jobs {
+		if j.match.Guest && j.channel.Kind != account.ChannelEmail {
+			guests = append(guests, j)
+
+			continue
+		}
+
 		wg.Add(1)
 
 		go func(j job) {
 			defer wg.Done()
 
-			sem := teams
-			if j.match.Guest {
-				sem = guests
-			}
-
-			sem <- struct{}{}
-			defer func() { <-sem }()
+			teams <- struct{}{}
+			defer func() { <-teams }()
 
 			d.deliver(ctx, j, msg, subjectID, event, key(j))
 		}(j)
+	}
+
+	if len(guests) > 0 {
+		turn.wait()
+		d.runGuests(ctx, guests, msg, subjectID, event, key)
 	}
 
 	wg.Wait()
@@ -355,16 +382,7 @@ func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID
 // comes first: if the row already exists the alert was sent, or is being
 // sent, and nothing happens.
 func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID uint64, event, key string) {
-	id, fresh, err := d.repo.InsertDelivery(ctx, store.Delivery{
-		TeamID: j.match.TeamID, RuleID: j.match.RuleID, ChannelID: j.channel.ID, IncidentID: subjectID, Event: event,
-		DedupeKey: key,
-	}, d.o.Now())
-	if err != nil {
-		d.o.Logger.Errorf("notify: claiming delivery: %v", err)
-
-		return
-	}
-
+	id, fresh := d.claim(ctx, j, subjectID, event, key)
 	if !fresh {
 		return
 	}
@@ -391,8 +409,27 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 		}
 	}
 
-	err = d.attempt(ctx, j.channel, msg)
+	d.finish(rec, j, id, event, d.attempt(ctx, j.channel, msg))
+}
 
+// claim records that a delivery is being made, and reports whether it is this
+// call's to make.
+func (d *Dispatcher) claim(ctx context.Context, j job, subjectID uint64, event, key string) (uint64, bool) {
+	id, fresh, err := d.repo.InsertDelivery(ctx, store.Delivery{
+		TeamID: j.match.TeamID, RuleID: j.match.RuleID, ChannelID: j.channel.ID, IncidentID: subjectID, Event: event,
+		DedupeKey: key,
+	}, d.o.Now())
+	if err != nil {
+		d.o.Logger.Errorf("notify: claiming delivery: %v", err)
+
+		return 0, false
+	}
+
+	return id, fresh
+}
+
+// finish records how a claimed delivery ended.
+func (d *Dispatcher) finish(rec context.Context, j job, id uint64, event string, err error) {
 	outcome, text := store.DeliverySent, ""
 	if err != nil {
 		outcome, text = store.DeliveryFailed, safeError(err)
