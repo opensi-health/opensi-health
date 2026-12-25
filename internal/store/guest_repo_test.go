@@ -89,3 +89,22 @@ func TestSetGuestRulesIsForGuests(t *testing.T) {
 		t.Errorf("a team with an owner: %v", err)
 	}
 }
+
+// Orphan rows are found and then deleted by id, a batch at a time.
+func TestPruneDeliveriesDeletesByIDInBatches(t *testing.T) {
+	s, m := mock(t)
+
+	for _, n := range []int{pruneBatch, 2} {
+		rows := sqlmock.NewRows([]string{"id"})
+		for i := range n {
+			rows.AddRow(i + 1)
+		}
+
+		m.ExpectQuery(`SELECT d.id FROM alert_deliveries d LEFT JOIN teams t .* d.team_id <> 0 LIMIT \?`).WithArgs(pruneBatch).WillReturnRows(rows)
+		m.ExpectExec(`DELETE FROM alert_deliveries WHERE id IN \(\?`).WillReturnResult(sqlmock.NewResult(0, int64(n)))
+	}
+
+	if err := s.PruneDeliveries(context.Background()); err != nil {
+		t.Error(err)
+	}
+}

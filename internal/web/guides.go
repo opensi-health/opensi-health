@@ -316,8 +316,9 @@ func (w *Web) guides(p *Page) []howto {
 				"For a signed-in team, after a server error, a 429 or no answer we try once more. Without an account we try an alert once more only when you surely did not take it: we could not connect, or you answered with a server error or a 429. A code is sent once.",
 			}, Links: add},
 			{needs: alerts, Title: "Check the signature", Text: []string{
-				"Each request carries X-OpenSI-Timestamp (seconds since 1970) and X-OpenSI-Signature. The signature is “sha256=” and the hex HMAC-SHA256, under your secret, of the timestamp, a dot and the body exactly as received.",
+				"A signed request carries X-OpenSI-Timestamp (seconds since 1970) and X-OpenSI-Signature. The signature is “sha256=” and the hex HMAC-SHA256, under your secret, of the timestamp, a dot and the body exactly as received.",
 				"Refuse a request whose signature does not match, or whose timestamp is more than five minutes old.",
+				"One message is not signed: without an account, the one with the six-digit code, which is sent before there is a secret.",
 			}, Blocks: []guideBlock{{ID: "verify", Label: "Python", Text: verifyExample}}},
 			{needs: alerts, Title: "Read the body", Text: []string{
 				events + "or test.",

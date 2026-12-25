@@ -815,3 +815,30 @@ func TestTheVisitorAddressIsKeptOutOfTheLogOfARefusedRequest(t *testing.T) {
 		t.Errorf("the request log would record the address %q", got)
 	}
 }
+
+// A path in SmallForms takes a smaller form than the rest.
+func TestSmallFormsAreSmaller(t *testing.T) {
+	h := Middleware(Options{SmallForms: []string{"/alerts/"}})(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	for _, tc := range []struct {
+		path string
+		size int
+		want int
+	}{
+		{"/alerts/connect", SmallForm, http.StatusNoContent},
+		{"/alerts/connect", SmallForm + 1, http.StatusRequestEntityTooLarge},
+		{"/app/alerts", SmallForm + 1, http.StatusNoContent},
+	} {
+		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader("a="+strings.Repeat("x", tc.size-2)))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+
+		if w.Code != tc.want {
+			t.Errorf("%s with %d bytes: %d, want %d", tc.path, tc.size, w.Code, tc.want)
+		}
+	}
+}

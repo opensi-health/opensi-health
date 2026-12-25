@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"path"
@@ -26,7 +25,6 @@ type GuestRepo interface {
 	GuestByToken(ctx context.Context, tokenHash string) (store.Guest, bool, error)
 	SetGuestRules(ctx context.Context, teamID uint64, services []uint32, sev uint8, now time.Time) error
 	DeleteGuest(ctx context.Context, teamID uint64) (bool, error)
-	StopGuest(ctx context.Context, channelID uint64) error
 	WakeGuest(ctx context.Context, channelID uint64) error
 	GuestsAt(ctx context.Context, host, exceptWhere string) (int, error)
 	GuestAnnounced(ctx context.Context, whereHash string) ([]uint64, error)
@@ -408,27 +406,23 @@ func (g *Guests) Set(ctx context.Context, token string, services []uint32, serio
 }
 
 // Test sends a test to the guest's channel. A channel that was stopped
-// because its address was gone starts again when the test arrives.
+// starts again only when the test has arrived: not when it fails, and not
+// when it is refused as too soon after another.
 func (g *Guests) Test(ctx context.Context, token string) error {
 	s, err := g.byToken(ctx, token)
 	if err != nil {
 		return err
 	}
 
-	if !s.Enabled {
-		if err := g.repo.WakeGuest(ctx, s.ChannelID); err != nil {
-			return err
-		}
+	c := store.AlertChannel{ID: s.ChannelID, TeamID: s.TeamID, Kind: s.Kind, Target: s.Target, SecretEnc: s.SecretEnc}
+	if err := g.d.testChannel(ctx, c, account.Free, g.d.attemptGuest); err != nil || s.Enabled {
+		return err
 	}
 
-	err = g.d.sendTest(ctx, s.TeamID, s.ChannelID, account.Free, g.d.attemptGuest)
-	// Too soon after another test says nothing about the address: the other
-	// test decides.
-	if err != nil && !s.Enabled && !errors.Is(err, ErrTestTooSoon) {
-		_ = g.repo.StopGuest(ctx, s.ChannelID)
-	}
+	rec, cancel := recording(ctx)
+	defer cancel()
 
-	return err
+	return g.repo.WakeGuest(rec, s.ChannelID)
 }
 
 // Disconnect stops the alerts and deletes what is stored. A Discord webhook

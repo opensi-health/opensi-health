@@ -17,7 +17,8 @@ type KeptFacts struct {
 	ConnectTTL    time.Duration
 	// LongestLimit is the longest window of the limiters this package keys
 	// by address: sign-in links (MagicLinkTTL), refused actions in the audit
-	// log (auditFloodWindow) and newsletter sign-ups (newsletterLimitWindow).
+	// log (auditFloodWindow), newsletter sign-ups (newsletterLimitWindow)
+	// and setting up and changing alerts (connectWindow).
 	LongestLimit time.Duration
 }
 
@@ -28,7 +29,7 @@ const newsletterLimitWindow = time.Hour
 // Kept returns those facts.
 func Kept() KeptFacts {
 	longest := MagicLinkTTL
-	for _, w := range []time.Duration{auditFloodWindow, newsletterLimitWindow} {
+	for _, w := range []time.Duration{auditFloodWindow, newsletterLimitWindow, connectWindow} {
 		if w > longest {
 			longest = w
 		}

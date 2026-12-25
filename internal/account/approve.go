@@ -172,7 +172,7 @@ func (h *Handlers) Approved(ctx *gofr.Context) (any, error) {
 			}
 		}
 
-		return h.setupPage(ctx, h.asked(st.Services), st.Serious, nil, err)
+		return h.setupPage(ctx, h.asked(ctx, st.Services), st.Serious, nil, err)
 	}
 
 	// Pressing Cancel comes back without a state from Slack, so it is read
@@ -220,7 +220,7 @@ func (h *Handlers) Approved(ctx *gofr.Context) (any, error) {
 		return h.approvedForTeam(ctx, st.Team, in, drop)
 	}
 
-	in.Services, in.Serious = h.asked(st.Services), st.Serious
+	in.Services, in.Serious = h.asked(ctx, st.Services), st.Serious
 
 	return h.connected(ctx, in, drop)
 }

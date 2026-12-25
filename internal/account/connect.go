@@ -50,6 +50,12 @@ const (
 	// addressMax is the longest address taken: with the link beside it, it
 	// has to fit the column that holds a channel's secret.
 	addressMax = 2000
+
+	// askedMax is how many service values of one request are read.
+	askedMax = 200
+
+	// connectWindow is the longest window of the limits of these pages.
+	connectWindow = time.Hour
 )
 
 // ErrNoGuest is a link that manages nothing: mistyped, or already stopped.
@@ -126,10 +132,10 @@ type connector struct {
 func newConnector(d Deps) *connector {
 	return &connector{
 		apps: d.Approvals, http: &http.Client{Timeout: 10 * time.Second},
-		perVisitor: httpx.NewLimiter(10, time.Hour), perSite: httpx.NewLimiter(30, time.Hour),
-		perAddress: httpx.NewLimiter(5, time.Hour), perAsker: httpx.NewLimiter(5, time.Hour), perHost: httpx.NewLimiter(60, time.Hour),
-		perInstance: httpx.NewLimiter(300, time.Hour), sent: httpx.NewLimiter(300, time.Hour), manage: httpx.NewLimiter(60, time.Hour),
-		codes: httpx.NewLimiter(60, time.Hour), tries: httpx.NewLimiter(codeTries, codeTTL), used: httpx.NewLimiter(1, codeTTL),
+		perVisitor: httpx.NewLimiter(10, connectWindow), perSite: httpx.NewLimiter(30, connectWindow),
+		perAddress: httpx.NewLimiter(5, connectWindow), perAsker: httpx.NewLimiter(5, connectWindow), perHost: httpx.NewLimiter(60, connectWindow),
+		perInstance: httpx.NewLimiter(300, connectWindow), sent: httpx.NewLimiter(300, connectWindow), manage: httpx.NewLimiter(60, connectWindow),
+		codes: httpx.NewLimiter(60, connectWindow), tries: httpx.NewLimiter(codeTries, codeTTL), used: httpx.NewLimiter(1, codeTTL),
 	}
 }
 
@@ -190,14 +196,21 @@ func (h *Handlers) places() []place {
 	return out
 }
 
+// serviceList is the list of services, built once for a request.
+func (h *Handlers) serviceList(ctx *gofr.Context) []ServiceRef {
+	list, _ := httpx.From(ctx).Once("services", func() any { return h.d.ServiceList() }).([]ServiceRef)
+
+	return list
+}
+
 // watched is the service of a slug, if an alert about it can be sent.
-func (h *Handlers) watched(slug string) (ServiceRef, bool) {
+func (h *Handlers) watched(ctx *gofr.Context, slug string) (ServiceRef, bool) {
 	id, name, ok := h.d.Services(strings.TrimSpace(slug))
 	if !ok || h.unwatched(slug) {
 		return ServiceRef{}, false
 	}
 
-	for _, ref := range h.d.ServiceList() {
+	for _, ref := range h.serviceList(ctx) {
 		if ref.ID == id {
 			return ref, !h.unwatched(ref.Slug)
 		}
@@ -207,18 +220,22 @@ func (h *Handlers) watched(slug string) (ServiceRef, bool) {
 }
 
 // asked are the services of a form or an address: each once, and only those
-// an alert can be sent for.
-func (h *Handlers) asked(slugs []string) []ServiceRef {
+// an alert can be sent for. A value that repeats is looked up once, and only
+// the first askedMax values are read.
+func (h *Handlers) asked(ctx *gofr.Context, values []string) []ServiceRef {
 	var out []ServiceRef
 
-	for _, slug := range slugs {
-		if ref, ok := h.watched(slug); ok && !slices.ContainsFunc(out, func(r ServiceRef) bool { return r.ID == ref.ID }) {
-			out = append(out, ref)
+	seen := map[string]bool{}
+
+	for _, slug := range values[:min(len(values), askedMax)] {
+		if slug = strings.TrimSpace(slug); seen[slug] {
+			continue
 		}
 
-		// More than any plan's page could mean is not read further.
-		if len(out) > 200 {
-			break
+		seen[slug] = true
+
+		if ref, ok := h.watched(ctx, slug); ok && !slices.ContainsFunc(out, func(r ServiceRef) bool { return r.ID == ref.ID }) {
+			out = append(out, ref)
 		}
 	}
 
@@ -227,18 +244,18 @@ func (h *Handlers) asked(slugs []string) []ServiceRef {
 
 // picks lists every service that can be picked: the popular ones and the
 // picked ones first, the rest by name.
-func (h *Handlers) picks(picked map[uint32]bool) (first, rest []setupPick) {
+func (h *Handlers) picks(ctx *gofr.Context, picked map[uint32]bool) (first, rest []setupPick) {
 	byID := map[uint32]int{}
 
 	for i, slug := range popular {
-		if ref, ok := h.watched(slug); ok {
+		if ref, ok := h.watched(ctx, slug); ok {
 			byID[ref.ID] = i + 1
 		}
 	}
 
 	rank := map[string]int{}
 
-	for _, ref := range h.d.ServiceList() {
+	for _, ref := range h.serviceList(ctx) {
 		if h.unwatched(ref.Slug) {
 			continue
 		}
@@ -279,7 +296,7 @@ func (h *Handlers) setupPage(ctx *gofr.Context, refs []ServiceRef, serious bool,
 		data = map[string]any{"Step": "setup"}
 	}
 
-	first, rest := h.picks(picked)
+	first, rest := h.picks(ctx, picked)
 	data["Title"], data["First"], data["Rest"], data["Serious"] = "Set up alerts", first, rest, serious
 	data["Back"] = SetupPath + "?" + url.Values{"service": slugs(refs)}.Encode()
 	data["Free"], data["Places"], data["Services"] = LimitsFor(Free).MaxAlertServices, h.places(), refs
@@ -297,7 +314,7 @@ func (h *Handlers) Setup(ctx *gofr.Context) (any, error) {
 	}
 
 	q := httpx.From(ctx).Query
-	refs, to := h.asked(q["service"]), q.Get("to")
+	refs, to := h.asked(ctx, q["service"]), q.Get("to")
 
 	if !slices.ContainsFunc(h.places(), func(p place) bool { return p.Kind == to }) || overFree(refs) != nil {
 		return h.setupPage(ctx, refs, false, nil, nil)
@@ -357,7 +374,7 @@ func (h *Handlers) Connect(ctx *gofr.Context) (any, error) {
 
 	ex := httpx.From(ctx)
 	form := ex.Form
-	refs, serious, to := h.asked(form["service"]), form.Get("serious") != "", form.Get("to")
+	refs, serious, to := h.asked(ctx, form["service"]), form.Get("serious") != "", form.Get("to")
 
 	if !ex.SameOrigin(h.d.BaseURL) {
 		return h.setupPage(ctx, refs, serious, nil, errThisSite)
@@ -613,7 +630,7 @@ func (h *Handlers) ConnectCode(ctx *gofr.Context) (any, error) {
 		return h.setupPage(ctx, nil, false, nil, errThisSite)
 	}
 
-	refs := h.asked(p.Services)
+	refs := h.asked(ctx, p.Services)
 	again := func(err error) (any, error) {
 		return h.setupPage(ctx, refs, p.Serious, map[string]any{"Step": "paste", "To": ChannelWebhook, "URL": p.URL}, err)
 	}
@@ -671,7 +688,7 @@ func (h *Handlers) managePage(ctx *gofr.Context, token string, data map[string]a
 
 	var names []string
 
-	for _, ref := range h.d.ServiceList() {
+	for _, ref := range h.serviceList(ctx) {
 		if picked[ref.ID] {
 			names = append(names, ref.label())
 		}
@@ -692,7 +709,7 @@ func (h *Handlers) managePage(ctx *gofr.Context, token string, data map[string]a
 		data["Title"] = "Alerts in " + where
 	}
 
-	first, rest := h.picks(picked)
+	first, rest := h.picks(ctx, picked)
 	data["First"], data["Rest"], data["Serious"] = first, rest, g.Serious
 	data["Free"], data["Token"], data["Guest"], data["Names"] = LimitsFor(Free).MaxAlertServices, token, g, names
 	data["Kind"] = ChannelLabel(g.Kind, g.Place)
@@ -776,7 +793,7 @@ func (h *Handlers) ManageDo(ctx *gofr.Context) (any, error) {
 		return h.gonePage(ctx, err)
 	}
 
-	refs := h.asked(form["service"])
+	refs := h.asked(ctx, form["service"])
 	if err := overFree(refs); err != nil {
 		return h.failed(ctx, token, err)
 	}

@@ -9,7 +9,7 @@
 <fieldset class="stack fs"><legend><h2>Where should we tell you?</h2></legend>
 <div class="places">
 {{range .Places}}<button class="place" type="submit" name="to" value="{{.Kind}}"><span class="mark" aria-hidden="true">{{.Mark}}</span><span><b>{{.Name}}</b><small>{{.Does}}</small></span>{{icon "next"}}</button>
-{{end}}<a class="place" href="/guides/mcp"><span class="mark" aria-hidden="true">Ai</span><span><b>Your own assistant</b><small>Ask it whether something is down. It sends no alerts.</small></span>{{icon "next"}}</a>
+{{end}}<a class="place" href="/guides/mcp"><span class="mark" aria-hidden="true">As</span><span><b>Your own assistant</b><small>Ask it whether something is down. It sends no alerts.</small></span>{{icon "next"}}</a>
 </div>
 {{if or .Slack .Discord}}<p class="fine">{{if .Slack}}At work, Slack may ask an admin to approve the app first. If you would rather not wait, use email. {{end}}{{if .Discord}}In Discord you need the “Manage Webhooks” permission.{{end}}</p>{{end}}
 </fieldset>

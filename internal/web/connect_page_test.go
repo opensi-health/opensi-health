@@ -71,7 +71,7 @@ func TestI143ThePrivacyPageSaysWhatIsKeptWithoutAnAccount(t *testing.T) {
 	page := func(caps Capabilities) string { return squeeze(with(t, w, caps, w.static_("privacy"), nil)) }
 
 	w.Visitor.ConnectCookie, w.Visitor.ConnectMinutes = "opensi_connect", 10
-	mustHave(t, "both", page(testCaps), "Alerts without an account:", "opensi_connect", "for up to 10 minutes", "only a hash", "for 90 days we delete all of it")
+	mustHave(t, "both", page(testCaps), "Alerts without an account:", "opensi_connect", "for up to 10 minutes", "only a hash", "for 90 days we delete all of it", "five times in a row over at least a day", "setting up and changing alerts")
 
 	w.Visitor.ConnectCookie = ""
 	body := page(testCaps)

@@ -5,6 +5,7 @@ package store
 import (
 	"maps"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -126,6 +127,7 @@ func TestITGuests(t *testing.T) {
 
 	// Failures count only in a row, and only the last ones. A send under way
 	// is not one.
+	// The failures say that the address is gone: two in a row stop it.
 	for i, outcome := range []string{DeliveryFailed, DeliverySent, DeliveryFailed, DeliveryPending, DeliveryFailed} {
 		id, _, err := s.InsertDelivery(itCtx, Delivery{TeamID: g.TeamID, ChannelID: g.ChannelID, Event: "test", DedupeKey: string(rune('a' + i))}, at)
 		if err != nil {
@@ -133,12 +135,17 @@ func TestITGuests(t *testing.T) {
 		}
 
 		if outcome != DeliveryPending {
-			if err := s.FinishDelivery(itCtx, id, outcome, "", at); err != nil {
+			said := ""
+			if outcome == DeliveryFailed {
+				said = AnsweredError + []string{"404", "410"}[i/2%2] + " (hooks.slack.com)"
+			}
+
+			if err := s.FinishDelivery(itCtx, id, outcome, said, at); err != nil {
 				t.Fatal(err)
 			}
 		}
 
-		if err := s.SilenceGuest(itCtx, g.TeamID, g.ChannelID, 2); err != nil {
+		if err := s.SilenceGuest(itCtx, g.TeamID, g.ChannelID); err != nil {
 			t.Fatal(err)
 		}
 
@@ -323,6 +330,87 @@ func TestITGuestsOfAHostAndOfAPlace(t *testing.T) {
 
 	if told, err := s.GuestAnnounced(itCtx, "b"); err != nil || len(told) != 0 {
 		t.Errorf("another place was told %v, %v", told, err)
+	}
+}
+
+// Other failures stop a guest only when there are five in a row and the last
+// came a day after the first; one "gone" after another failure does not.
+func TestITGuestsFailuresOverADay(t *testing.T) {
+	s, _ := itStore(t)
+
+	n := 0
+
+	for name, tc := range map[string]struct {
+		said    []string // "" arrived
+		apart   time.Duration
+		stopped bool
+	}{
+		"five in an hour":     {[]string{"500", "500", "500", "500", "500", "500"}, time.Minute, false},
+		"five over less":      {[]string{"500", "500", "500", "500", "500"}, 6*time.Hour - time.Second, false},
+		"five over a day":     {[]string{"500", "500", "500", "500", "500"}, 6 * time.Hour, true},
+		"four over days":      {[]string{"500", "500", "500", "500"}, 48 * time.Hour, false},
+		"one arrived between": {[]string{"500", "500", "500", "", "500", "500", "500", "500"}, 7 * time.Hour, false},
+		"a failure then gone": {[]string{"500", "404"}, time.Hour, false},
+		"gone twice":          {[]string{"500", "404", "410"}, time.Hour, true},
+	} {
+		g := itGuest(t, s, name, name, 7)
+
+		for i, code := range tc.said {
+			n++
+			when := at.Add(time.Duration(i) * tc.apart)
+
+			id, _, err := s.InsertDelivery(itCtx, Delivery{TeamID: g.TeamID, ChannelID: g.ChannelID, Event: "opened", DedupeKey: "k" + strconv.Itoa(n)}, when)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			outcome, said := DeliverySent, ""
+			if code != "" {
+				outcome, said = DeliveryFailed, AnsweredError+code+" (h.example)"
+			}
+
+			if err := s.FinishDelivery(itCtx, id, outcome, said, when); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := s.SilenceGuest(itCtx, g.TeamID, g.ChannelID); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if got, _, _ := s.GuestByToken(itCtx, name); got.Enabled == tc.stopped {
+			t.Errorf("%s: on %v", name, got.Enabled)
+		}
+	}
+}
+
+// More orphan rows than one batch all go, and the others stay.
+func TestITPruneDeliveriesInBatches(t *testing.T) {
+	s, db := itStore(t)
+	_, team := itTeam(t, s, "a@example.test", "")
+
+	for i := range 2*pruneBatch + 100 {
+		to := uint64(999999)
+		switch {
+		case i%700 == 0:
+			to = team
+		case i%900 == 1:
+			to = 0
+		}
+
+		if _, _, err := s.InsertDelivery(itCtx, Delivery{TeamID: to, Event: "test", DedupeKey: strconv.Itoa(i)}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	kept := itCount(t, db, `SELECT COUNT(*) FROM alert_deliveries WHERE team_id IN (0, ?)`, team)
+
+	if err := s.PruneDeliveries(itCtx); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := itCount(t, db, `SELECT COUNT(*) FROM alert_deliveries`); n != kept {
+		t.Errorf("%d rows left, want %d", n, kept)
 	}
 }
 

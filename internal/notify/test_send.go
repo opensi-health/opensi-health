@@ -51,6 +51,13 @@ func (d *Dispatcher) sendTest(ctx context.Context, teamID, channelID uint64, pla
 		return ErrNoChannel
 	}
 
+	return d.testChannel(ctx, c, plan, attempt)
+}
+
+// testChannel sends a test to a channel, whether or not it is on.
+func (d *Dispatcher) testChannel(ctx context.Context, c store.AlertChannel, plan account.Plan,
+	attempt func(context.Context, store.AlertChannel, Message) error) error {
+	teamID := c.TeamID
 	now := d.o.Now()
 
 	id, fresh, err := d.repo.InsertDelivery(ctx, store.Delivery{

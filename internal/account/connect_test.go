@@ -1141,3 +1141,52 @@ func TestI143TheManagingPostsAreBounded(t *testing.T) {
 		t.Error("the page no longer opens")
 	}
 }
+
+// However often a request repeats a service, the list is built once for it
+// and no more than askedMax values are looked up.
+func TestI141RepeatedValuesCostOneList(t *testing.T) {
+	r := newConnectRig(t)
+	r.g.views["tok"] = &GuestView{TeamID: 5, Kind: ChannelSlack, Place: "#alerts", Services: []uint32{101}}
+
+	builds, lookups := 0, 0
+	list, find := r.h.d.ServiceList, r.h.d.Services
+	r.h.d.ServiceList = func() []ServiceRef {
+		builds++
+
+		return list()
+	}
+	r.h.d.Services = func(slug string) (uint32, string, bool) {
+		lookups++
+
+		return find(slug)
+	}
+
+	same, different := url.Values{}, url.Values{}
+	for i := range 10_000 {
+		same.Add("service", "svc-001")
+		different.Add("service", "nothing-"+strconv.Itoa(i))
+	}
+
+	for name, values := range map[string]url.Values{"one value": same, "many values": different} {
+		form := func(kv ...string) url.Values {
+			v := with(url.Values{}, kv...)
+			v["service"] = values["service"]
+
+			return v
+		}
+
+		for what, ask := range map[string]func(){
+			"GET /alerts": func() { r.see("/alerts?"+values.Encode()+"&to=slack", nil) },
+			"connect":     func() { _, _, _ = r.ask(connectPath, form("to", "slack", "url", slackHook)) },
+			"manage":      func() { _, _, _ = r.ask(managePath, form("token", "tok", "do", "save")) },
+		} {
+			builds, lookups = 0, 0
+			ask()
+
+			// The popular ones are looked up too, to be shown first.
+			if builds > 1 || lookups > askedMax+len(popular) {
+				t.Errorf("%s, %s: the list built %d times, %d lookups", name, what, builds, lookups)
+			}
+		}
+	}
+}

@@ -52,11 +52,11 @@ const guestsAtOnce = 32
 // the others.
 const failingFor = 24 * time.Hour
 
-// A guest's channel is stopped after this many failed sends in a row: fewer
-// when the address says that it is gone. Nobody looks after such a channel.
+// A guest's channel is stopped after failed sends in a row, as the store
+// counts them. Nobody looks after such a channel.
 const (
-	guestFails = 5
-	guestGone  = 2
+	guestFails = store.GuestFails
+	guestGone  = store.GuestGone
 )
 
 // Repo is the storage the dispatcher needs. *store.Store implements it.
@@ -123,9 +123,9 @@ type Options struct {
 	// EmailCap is the most alert emails sent in a UTC day. Zero means
 	// DailyEmailCap; a negative value means no cap.
 	EmailCap int
-	// Silence, when set, stops a guest's channel whose last sends, as many
-	// as inARow, all failed.
-	Silence func(ctx context.Context, teamID, channelID uint64, inARow int) error
+	// Silence, when set, is told of each failed send to a guest, and stops
+	// the channel when its failures say so.
+	Silence func(ctx context.Context, teamID, channelID uint64) error
 }
 
 // emailBudget counts the day's emails, and how many of them were weekly
@@ -458,12 +458,7 @@ func (d *Dispatcher) finish(rec context.Context, j job, id uint64, event string,
 	}
 
 	if err != nil && j.match.Guest && d.o.Silence != nil {
-		n := guestFails
-		if gone(err) {
-			n = guestGone
-		}
-
-		if err := d.o.Silence(rec, j.match.TeamID, j.channel.ID, n); err != nil {
+		if err := d.o.Silence(rec, j.match.TeamID, j.channel.ID); err != nil {
 			d.o.Logger.Errorf("notify: stopping channel %d: %v", j.channel.ID, err)
 		}
 	}
@@ -534,16 +529,6 @@ func unsent(err error) bool {
 	)
 
 	return errors.As(err, &dns) || errors.As(err, &op) && op.Op == "dial" || errors.As(err, &cert) || errors.As(err, &rec)
-}
-
-// goneError marks an answer that says the address is no longer there: the
-// app was removed from Slack, or the webhook deleted in Discord.
-type goneError struct{ error }
-
-func gone(err error) bool {
-	var g goneError
-
-	return errors.As(err, &g)
 }
 
 func retryable(err error) bool {
@@ -699,16 +684,11 @@ func (d *Dispatcher) post(ctx context.Context, target string, body []byte, heade
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
 		return nil
 	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
-		return notTakenError{fmt.Errorf("endpoint answered %d (%s)", resp.StatusCode, host)}
-	}
-
-	err = fmt.Errorf("endpoint answered %d (%s)", resp.StatusCode, host)
-	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
-		err = goneError{err}
+		return notTakenError{fmt.Errorf(store.AnsweredError+"%d (%s)", resp.StatusCode, host)}
 	}
 
 	// 3xx lands here too: redirects are not followed.
-	return permanent{err}
+	return permanent{fmt.Errorf(store.AnsweredError+"%d (%s)", resp.StatusCode, host)}
 }
 
 // transportError says in a few words why a request got no answer, naming

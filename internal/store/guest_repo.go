@@ -205,14 +205,36 @@ func dropGuest(ctx context.Context, tx *sql.Tx, teamID uint64) (bool, error) {
 	return affected(tx.ExecContext(ctx, `DELETE FROM teams WHERE id = ? AND owner_id IS NULL`, teamID))
 }
 
+// pruneBatch is how many rows PruneDeliveries deletes at a time.
+const pruneBatch = 1000
+
 // PruneDeliveries deletes the record of alerts sent to teams that are gone.
 // Rows of team 0 belong to no team: they are how a social post goes out once,
-// and they stay.
+// and they stay. The rows are found first and then deleted by their ids, a
+// batch at a time, so the table is not held locked while they are looked for.
 func (s *Store) PruneDeliveries(ctx context.Context) error {
-	_, err := s.DB.ExecContext(ctx,
-		`DELETE d FROM alert_deliveries d LEFT JOIN teams t ON t.id = d.team_id WHERE t.id IS NULL AND d.team_id <> 0`)
+	for {
+		ids, err := s.ids(ctx,
+			`SELECT d.id FROM alert_deliveries d LEFT JOIN teams t ON t.id = d.team_id
+			 WHERE t.id IS NULL AND d.team_id <> 0 LIMIT ?`, pruneBatch)
+		if err != nil || len(ids) == 0 {
+			return err
+		}
 
-	return err
+		args := make([]any, len(ids))
+		for i, id := range ids {
+			args[i] = id
+		}
+
+		if _, err := s.DB.ExecContext(ctx,
+			`DELETE FROM alert_deliveries WHERE id IN (`+placeholders(len(ids))+`)`, args...); err != nil {
+			return err
+		}
+
+		if len(ids) < pruneBatch {
+			return nil
+		}
+	}
 }
 
 // GuestKept is how long a stopped guest is kept after the last send to it.
@@ -288,17 +310,45 @@ func (s *Store) GuestAnnounced(ctx context.Context, whereHash string) ([]uint64,
 		whereHash, DeliverySent)
 }
 
-// SilenceGuest stops a guest's channel once its last sends, as many as
-// inARow, all failed. A channel of a signed-in team is left alone: its owner
-// sees the failure on the dashboard.
-func (s *Store) SilenceGuest(ctx context.Context, teamID, channelID uint64, inARow int) error {
-	var failed int
+// When a guest's channel is stopped: GuestGone answers in a row that the
+// address is gone, or GuestFails failures in a row of which the last came at
+// least GuestFailSpan after the first.
+const (
+	GuestGone     = 2
+	GuestFails    = 5
+	GuestFailSpan = 24 * time.Hour
+)
+
+// AnsweredError starts the stored error of a send that was answered with a
+// status other than success; the status follows. It is how an answer that
+// the address is gone, 404 or 410, is told from other failures.
+const AnsweredError = "endpoint answered "
+
+// SilenceGuest stops a guest's channel when its last sends say so. A send
+// under way does not count. A channel of a signed-in team is left alone: its
+// owner sees the failure on the dashboard.
+func (s *Store) SilenceGuest(ctx context.Context, teamID, channelID uint64) error {
+	var gone int
 
 	if err := s.DB.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(l.status = ?), 0) FROM
-		   (SELECT status FROM alert_deliveries WHERE team_id = ? AND channel_id = ? AND status <> ? ORDER BY id DESC LIMIT ?) l`,
-		DeliveryFailed, teamID, channelID, DeliveryPending, inARow).Scan(&failed); err != nil || failed < inARow {
+		`SELECT COALESCE(SUM(l.status = ? AND (l.error LIKE ? OR l.error LIKE ?)), 0) FROM
+		   (SELECT status, error FROM alert_deliveries WHERE team_id = ? AND channel_id = ? AND status <> ? ORDER BY id DESC LIMIT ?) l`,
+		DeliveryFailed, AnsweredError+"404 %", AnsweredError+"410 %", teamID, channelID, DeliveryPending, GuestGone).Scan(&gone); err != nil {
 		return err
+	}
+
+	if gone < GuestGone {
+		var long bool
+
+		// The failures since the last send that arrived.
+		if err := s.DB.QueryRowContext(ctx,
+			`SELECT COUNT(*) >= ? AND COALESCE(TIMESTAMPDIFF(SECOND, MIN(created_at), MAX(created_at)), 0) >= ?
+			 FROM alert_deliveries WHERE team_id = ? AND channel_id = ? AND status = ? AND id > COALESCE(
+			   (SELECT MAX(id) FROM alert_deliveries WHERE team_id = ? AND channel_id = ? AND status = ?), 0)`,
+			GuestFails, int(GuestFailSpan/time.Second), teamID, channelID, DeliveryFailed,
+			teamID, channelID, DeliverySent).Scan(&long); err != nil || !long {
+			return err
+		}
 	}
 
 	return s.StopGuest(ctx, channelID)

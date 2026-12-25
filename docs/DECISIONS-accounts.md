@@ -139,7 +139,7 @@ This file is the only place a plan is interpreted. Everything else calls
 | `guest_links.where_hash` is unique: the hash of Slack's team and channel, Discord's channel, or the address. Setting a place up again replaces what it had. | One place would otherwise hear each thing twice. |
 | An address of one's own (not Slack, Discord or Google Chat) must answer with a six-digit code sent to it. The waiting address travels sealed in the form. | Those three hold a secret only a member has; any other address can be typed by anyone. Nothing is stored for an address nobody confirmed. |
 | Slack (`incoming-webhook`) and Discord (`webhook.incoming`) can hand over the webhook on their own page. Off until `SLACK_CLIENT_ID`/`_SECRET` or `DISCORD_CLIENT_ID`/`_SECRET` is set. Only the webhook's address is kept, not the access token. | It takes an app registered in each. The narrowest scope each has posts to one channel and reads nothing. |
-| Two answers of 404 or 410 in a row, or five failures of any kind, stop a channel without an account. It is sent to by its own workers. | Nobody looks at its list of deliveries, and anyone can point it at an address that never answers. One failure can be a restart. |
+| Two answers of 404 or 410 in a row, or five failures in a row with at least 24 hours from the first to the last, stop a channel without an account. It is sent to apart from signed-in teams. | Nobody looks at its list of deliveries, and anyone can point it at an address that never answers. One failure can be a restart, and several close together can be one outage. |
 | Email needs an account, and so does more than Free covers. | The address has to be shown to be the visitor's; sign-in does that. |
 
 ## 9. Social posting

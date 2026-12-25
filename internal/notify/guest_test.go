@@ -185,13 +185,13 @@ func (g *guestRepo) GuestAnnounced(_ context.Context, where string) ([]uint64, e
 	return out, nil
 }
 
-// silence is store.SilenceGuest: the last sends, as many as inARow, failed.
-func (g *guestRepo) silence(ctx context.Context, _, channel uint64, inARow int) error {
+// silence is store.SilenceGuest.
+func (g *guestRepo) silence(ctx context.Context, _, channel uint64) error {
 	var last []*delivery
 
 	g.mu.Lock()
 	for _, d := range g.deliveries {
-		if d.ChannelID == channel {
+		if d.ChannelID == channel && d.status != store.DeliveryPending {
 			last = append(last, d)
 		}
 	}
@@ -199,7 +199,21 @@ func (g *guestRepo) silence(ctx context.Context, _, channel uint64, inARow int) 
 
 	slices.SortFunc(last, func(a, b *delivery) int { return int(b.id) - int(a.id) })
 
-	if len(last) < inARow || slices.ContainsFunc(last[:inARow], func(d *delivery) bool { return d.status != store.DeliveryFailed }) {
+	isGone := func(d *delivery) bool {
+		return d.status == store.DeliveryFailed && (strings.HasPrefix(d.err, store.AnsweredError+"404 ") ||
+			strings.HasPrefix(d.err, store.AnsweredError+"410 "))
+	}
+
+	if len(last) >= guestGone && isGone(last[0]) && isGone(last[1]) {
+		return g.StopGuest(ctx, channel)
+	}
+
+	n := slices.IndexFunc(last, func(d *delivery) bool { return d.status == store.DeliverySent })
+	if n < 0 {
+		n = len(last)
+	}
+
+	if n < guestFails || last[0].at.Sub(last[n-1].at) < store.GuestFailSpan {
 		return nil
 	}
 
@@ -478,6 +492,8 @@ func TestI146AnAddressThatIsGoneIsNotTriedForever(t *testing.T) {
 		theirs := r.channel(t, 1, account.ChannelSlack, guestSlackURL, "")
 
 		alert := func(id uint64) {
+			// Five failures have to be a day apart from first to last.
+			now = now.Add(6 * time.Hour)
 			ev := event(incident.Opened, status.Major)
 			ev.Incident.ID = id
 			r.d.HandleIncident(ctx, ev)
@@ -517,14 +533,26 @@ func TestI146AnAddressThatIsGoneIsNotTriedForever(t *testing.T) {
 			t.Error(err)
 		}
 
-		r.repo.set(r.repo.made[account.HashToken(token)].ChannelID, false)
+		if v, _ := r.g.Guest(ctx, token); v.Stopped {
+			t.Error("a test that arrived did not turn the alerts on")
+		}
 
 		if err := r.g.Test(ctx, token); !errors.Is(err, ErrTestTooSoon) {
 			t.Errorf("a second test at once: %v", err)
 		}
 
 		if v, _ := r.g.Guest(ctx, token); v.Stopped {
-			t.Error("a test that arrived did not turn the alerts on")
+			t.Error("a test refused as too soon turned the alerts off")
+		}
+
+		r.repo.set(r.repo.made[account.HashToken(token)].ChannelID, false)
+
+		if err := r.g.Test(ctx, token); !errors.Is(err, ErrTestTooSoon) {
+			t.Errorf("a third test at once: %v", err)
+		}
+
+		if v, _ := r.g.Guest(ctx, token); !v.Stopped {
+			t.Error("a test refused as too soon turned stopped alerts on")
 		}
 	}
 }
