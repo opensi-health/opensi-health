@@ -262,6 +262,41 @@ func TestITOwnerClaims(t *testing.T) {
 		t.Errorf("answers due after the stop = %+v, %v", due, err)
 	}
 
+	// Asking for the code again starts with the next answer. One that waited
+	// at a stop, or was given after it, is never emailed.
+	again := func() {
+		t.Helper()
+		must(s.ForgetOwnerCode(itCtx, c.ID))
+
+		if ok, err := s.AskOwnerCode(itCtx, c.ID, time.Time{}, at); !ok || err != nil {
+			t.Fatalf("asking again: %v, %v", ok, err)
+		}
+	}
+
+	again()
+
+	if due, err := s.OwnerAnswersDue(itCtx, 10); err != nil || len(due) != 0 {
+		t.Errorf("an answer from the stop is due: %+v, %v", due, err)
+	}
+
+	if ok, err := s.AnswerOwnerRequest(itCtx, open[2].ID, RequestDone, "", at); !ok || err != nil {
+		t.Errorf("answer: %v, %v", ok, err)
+	}
+
+	if due, err := s.OwnerAnswersDue(itCtx, 10); err != nil || len(due) != 1 || due[0].ID != open[2].ID {
+		t.Errorf("the next answer: %+v, %v", due, err)
+	}
+
+	if ok, err := s.StopOwnerMail(itCtx, a); !ok || err != nil {
+		t.Errorf("stop: %v, %v", ok, err)
+	}
+
+	again()
+
+	if due, err := s.OwnerAnswersDue(itCtx, 10); err != nil || len(due) != 0 {
+		t.Errorf("an answer that waited at the stop is due: %+v, %v", due, err)
+	}
+
 	// Giving up a claim, and deleting an account, take everything along.
 	count := func(table string) (n int) {
 		t.Helper()

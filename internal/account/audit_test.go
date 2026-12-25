@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -485,7 +486,10 @@ func TestAuditLifecycle(t *testing.T) {
 
 	// Every action the package defines was driven, except those that are
 	// wired in main (a config reload, a hidden cause) and those of the page
-	// for owners, which has a test of its own.
+	// for owners, which TestGivingUpAClaimAsksFirstAndDeletesIt and
+	// TestI161ACorrectionIsAnsweredByAPerson cover.
+	elsewhere := []string{ActConfigReload, ActCauseHidden, ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered}
+
 	seen := map[string]bool{}
 	for _, row := range got {
 		seen[row.Action] = true
@@ -500,7 +504,7 @@ func TestAuditLifecycle(t *testing.T) {
 	}
 
 	for action := range wordings {
-		if !seen[action] && action != ActConfigReload && action != ActCauseHidden && !strings.Contains(action, "owner") {
+		if !seen[action] && !slices.Contains(elsewhere, action) {
 			t.Errorf("the lifecycle never recorded %q", action)
 		}
 	}

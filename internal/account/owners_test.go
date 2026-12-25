@@ -102,7 +102,7 @@ func (f *ownerFake) ProvedOwners(context.Context) ([]store.ProvedOwner, error) {
 func (f *ownerFake) AskOwnerCode(_ context.Context, id uint64, remind, now time.Time) (ok bool, _ error) {
 	f.with(id, func(c *store.OwnerClaim) {
 		if ok = c.CodeAsked.IsZero(); ok {
-			c.CodeAsked, c.RemindAt = now, remind
+			c.CodeAsked, c.RemindAt, c.MailOff = now, remind, false
 		}
 	})
 
@@ -115,6 +115,12 @@ func (f *ownerFake) StopOwnerMail(_ context.Context, stop string) (ok bool, _ er
 	for _, c := range f.claims {
 		if c.Stop == stop {
 			c.MailOff, c.RemindAt, ok = true, time.Time{}, true
+
+			for _, r := range f.requests {
+				if r.claim == c.ID && r.State != store.RequestOpen && r.mailed.IsZero() {
+					r.mailed = r.Answered
+				}
+			}
 		}
 	}
 
@@ -283,6 +289,10 @@ func (f *ownerFake) AnswerOwnerRequest(_ context.Context, id uint64, state, answ
 	for _, r := range f.requests {
 		if r.ID == id && r.State == store.RequestOpen {
 			r.State, r.Answer, r.Answered = state, answer, now
+
+			if c, _, _ := f.find(func(c *store.OwnerClaim) bool { return c.ID == r.claim }); c.MailOff {
+				r.mailed = now
+			}
 
 			return true, nil
 		}
@@ -679,6 +689,107 @@ func TestI161ACorrectionIsAnsweredByAPerson(t *testing.T) {
 	if page := r.open(ada, "acme"); !strings.Contains(page, "Your page says the same as ours.") || !strings.Contains(page, "Not changed.") {
 		t.Errorf("Ada doesn't see the answer")
 	}
+
+	counts := map[string]int{}
+	for _, row := range r.audit.rows {
+		counts[row.Action]++
+	}
+
+	if counts[ActOwnerAsked] != ownerOpen || counts[ActOwnerAnswered] != 1 {
+		t.Errorf("the audit log holds %d corrections and %d answers", counts[ActOwnerAsked], counts[ActOwnerAnswered])
+	}
+}
+
+// A claim that no longer counts, because the status page moved or stands on
+// no domain of the service's own, can still be given up.
+func TestAClaimThatNoLongerCountsCanBeGivenUp(t *testing.T) {
+	for _, domain := range []string{"acme.ai", ""} {
+		r := newOwnerRig(t)
+		ada, _ := r.signIn("ada@example.com")
+
+		if page := r.open(ada, "acme"); strings.Contains(page, `value="leave"`) {
+			t.Error("a claim to give up before there is one")
+		}
+
+		r.prove(ada)
+		r.domain = domain
+
+		if page := r.open(ada, "acme"); !strings.Contains(page, `value="leave"`) || !strings.Contains(page, "You showed us acme.com before.") {
+			t.Errorf("now on %q: the page has no way to give the claim up", domain)
+		}
+
+		if out, err := r.send(ada, "leave", nil); err != nil || !strings.Contains(html(t, out), `value="drop"`) || len(r.repo.claims) != 1 {
+			t.Errorf("now on %q: leave: %v", domain, err)
+		}
+
+		if _, err := r.send(ada, "drop", nil); err != nil || len(r.repo.claims) != 0 {
+			t.Errorf("now on %q: drop: %v, %d claims left", domain, err, len(r.repo.claims))
+		}
+	}
+}
+
+// After a stop, asking for the badge code brings the code and the answers
+// that follow, never those that were given in between.
+func TestTheCodeBringsNoOldAnswers(t *testing.T) {
+	r := newOwnerRig(t)
+	ada, _ := r.signIn("ada@example.com")
+	root, _ := r.signIn("root@example.com")
+	r.prove(ada)
+
+	ask := func() uint64 {
+		t.Helper()
+
+		if _, err := r.send(ada, "correct", fix("name", "Acme", "https://acme.com/a")); err != nil {
+			t.Fatal(err)
+		}
+
+		return r.repo.requests[len(r.repo.requests)-1].ID
+	}
+
+	answer := func(id uint64) {
+		t.Helper()
+
+		if _, err := r.post(r.o.AdminPost, root, ownersAdminPath, url.Values{"id": {idText(id)}, "state": {"done"}}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	answer(ask()) // waits when the emails are stopped
+
+	if _, err := r.req(r.o.Stop, exchange("", url.Values{"token": {r.repo.claims[0].Stop}}), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	answer(ask()) // given while they are
+
+	if _, err := r.send(ada, "code", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	toAda := func() (got []string) {
+		r.mail.sent = nil
+
+		for r.sendMail() > 0 {
+		}
+
+		for _, m := range r.mail.sent {
+			if m.To == "ada@example.com" {
+				got = append(got, m.Subject)
+			}
+		}
+
+		return got
+	}
+
+	if got := toAda(); len(got) != 1 || !strings.Contains(got[0], "badge") {
+		t.Errorf("sent %q, want the badge code alone", got)
+	}
+
+	answer(ask())
+
+	if got := toAda(); len(got) != 1 || !strings.Contains(got[0], "correction") {
+		t.Errorf("sent %q, want the new answer", got)
+	}
 }
 
 func (r *ownerRig) sendMail() int {
@@ -816,7 +927,7 @@ func TestI162OwnersGetOnlyTheEmailsTheyAskedFor(t *testing.T) {
 }
 
 // I163: these emails have a small share of the day of their own, on top of
-// the shared cap, and one that fails is tried at most three times.
+// the shared cap, and one that fails is tried seven times.
 func TestI163OwnerEmailsHaveASmallShare(t *testing.T) {
 	r := newOwnerRig(t)
 	now := r.clk.now()

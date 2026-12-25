@@ -5,12 +5,18 @@
 {{if eq .Step "yours"}}<h1>Your page about {{theName $s.Name}}</h1>
 <p class="lead">You confirmed on {{.Since}} that {{$s.Domain}} is yours.</p>
 {{else}}<h1>Is {{theName $s.Name}} your service?</h1>
-{{if $s.Domain}}<p class="lead">Show us that {{$s.Domain}} is yours. Then you can send corrections, and the page says that its owner confirmed it.</p>
-{{else}}<p class="lead">We can’t check this one by its domain, because we know no status page on its own domain.{{if .Contact}} Write to <a href="mailto:{{.Contact}}">{{.Contact}}</a> and tell us what is wrong.{{end}}</p>{{end}}{{end}}
+{{if $s.Domain}}<p class="lead">Show us that {{$s.Domain}} is yours. Then you can send corrections, and the service’s page says that somebody in control of the domain confirmed it.</p>
+{{else}}<p class="lead">We can’t check this one by its domain, because no domain we know stands for this service alone.{{if .Contact}} Write to <a href="mailto:{{.Contact}}">{{.Contact}}</a> and tell us what is wrong.{{end}}</p>{{end}}{{end}}
 {{if not .Correcting}}{{template "owner-said" .}}{{end}}
 </section>
 
-{{if eq .Step "about"}}
+{{if .Leaving}}
+<section class="stack"><h2>Give up your claim?</h2>
+<p class="body">Your corrections and our answers are deleted{{if not .Old}}, and the page no longer says that you confirmed it, unless somebody else with {{$s.Domain}} has{{end}}.</p>
+<form method="post" class="line"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="btn" type="submit" name="do" value="drop">Give it up</button><a class="btn2" href="/status/{{$s.Slug}}/owner">Keep it</a></form></section>
+
+{{else if eq .Step "about"}}
 {{if $s.Domain}}<div class="line">{{if .CanSignIn}}<a class="btn big" href="{{.Next}}">Sign in to start</a>{{else if .Contact}}<a class="btn big" href="mailto:{{.Contact}}">Write to us</a>{{end}}</div>{{end}}
 
 {{else if eq .Step "prove"}}
@@ -30,12 +36,6 @@
 <button class="btn big" type="submit" name="do" value="check">Check now</button></form>
 <p class="fine">You can remove it once we have found it.</p>
 </section>
-
-{{else if .Leaving}}
-<section class="stack"><h2>Give up your claim?</h2>
-<p class="body">Your corrections and our answers are deleted, and the page no longer says that you confirmed it, unless somebody else with {{$s.Domain}} has.</p>
-<form method="post" class="line"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<button class="btn" type="submit" name="do" value="drop">Give it up</button><a class="btn2" href="/status/{{$s.Slug}}/owner">Keep it</a></form></section>
 
 {{else}}
 <section id="badge" class="stack">
@@ -73,6 +73,10 @@
 <section class="stack sm"><h2>Hear about trouble</h2>
 <p><a href="/alerts?service={{$s.Slug}}" class="go">Get an alert when the status of {{theName $s.Name}} changes →</a></p></section>
 {{end}}
+
+{{if and .Old (not .Leaving)}}<section id="old-claim" class="stack sm"><h2>Your earlier claim</h2>
+<p class="body">You showed us {{.Old}} before. That does not count for this page now.{{if $s.Domain}} Once we find your code on {{$s.Domain}}, the new claim replaces it, and the corrections and answers under it are deleted.{{end}}</p>
+<form method="post" class="line"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn3" type="submit" name="do" value="leave">Give up this claim</button></form></section>{{end}}
 
 {{if not .Leaving}}<section class="stack sm"><h2>What a claim does not change</h2>
 <p class="body">No claim changes a status, a figure or a place in a list, and nobody can pay for one. A status comes from {{if $s.Page}}<a href="{{$s.Page}}" rel="noopener nofollow">the official status page</a> and {{end}}our own checks. <a href="/methodology">How we work it out</a></p>

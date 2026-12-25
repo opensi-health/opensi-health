@@ -106,13 +106,22 @@ func (o *Owners) show(ctx *gofr.Context, s *Session, svc OwnedService, data map[
 	data["CanSignIn"] = o.h.caps.Live(FeatureSignin)
 	data["Next"] = "/signin?" + url.Values{"next": {ownerPath(svc.Slug)}}.Encode()
 
-	if s == nil || svc.Domain == "" {
+	if s == nil {
 		return o.h.page(ctx, pageOwner, s, data, failure)
 	}
 
 	c, ok, _, err := o.claim(ctx, s, svc)
 	if err != nil {
 		return nil, err
+	}
+
+	// A claim that no longer counts is still stored, so it can be given up.
+	if !ok && c.ID != 0 {
+		data["Old"] = c.Domain
+	}
+
+	if svc.Domain == "" {
+		return o.h.page(ctx, pageOwner, s, data, failure)
 	}
 
 	if !ok {
@@ -163,16 +172,30 @@ func (o *Owners) Post(ctx *gofr.Context) (any, error) {
 		return out, err
 	}
 
-	if svc.Domain == "" {
-		return o.show(ctx, s, svc, map[string]any{}, nil)
-	}
-
 	form := httpx.From(ctx).Form
 	back := ownerPath(svc.Slug)
 
 	c, ok, old, err := o.claim(ctx, s, svc)
 	if err != nil {
 		return nil, err
+	}
+
+	// Any stored claim can be given up, also one that no longer counts.
+	if c.ID != 0 {
+		switch form.Get("do") {
+		case "leave":
+			return o.show(ctx, s, svc, map[string]any{"Leaving": true}, nil)
+		case "drop":
+			if err := o.drop(ctx, s, svc); err != nil {
+				return o.show(ctx, s, svc, map[string]any{}, err)
+			}
+
+			return redirect(back)
+		}
+	}
+
+	if svc.Domain == "" {
+		return o.show(ctx, s, svc, map[string]any{}, nil)
 	}
 
 	if !ok && form.Get("do") == "check" {
@@ -219,14 +242,6 @@ func (o *Owners) Post(ctx *gofr.Context) (any, error) {
 		}
 
 		return redirect(back + "?done=asked")
-	case "drop":
-		if err := o.drop(ctx, s, svc); err != nil {
-			return o.show(ctx, s, svc, map[string]any{}, err)
-		}
-
-		return redirect(back)
-	case "leave":
-		return o.show(ctx, s, svc, map[string]any{"Leaving": true}, nil)
 	}
 
 	return redirect(back)

@@ -162,15 +162,22 @@ func (s *Store) AskOwnerCode(ctx context.Context, id uint64, remind, now time.Ti
 		T(now), NT(remind), id))
 }
 
-// StopOwnerMail ends the emails about one claim.
+// StopOwnerMail ends the emails about one claim. Answers that wait are never
+// emailed: asking for the badge code later starts with the next one.
 func (s *Store) StopOwnerMail(ctx context.Context, stop string) (bool, error) {
 	if _, err := s.DB.ExecContext(ctx, `UPDATE owner_claims SET mail_off = 1, remind_at = NULL WHERE stop = ?`, stop); err != nil {
 		return false, err
 	}
 
-	_, ok, err := s.OwnerClaimByStop(ctx, stop)
+	c, ok, err := s.OwnerClaimByStop(ctx, stop)
+	if err != nil || !ok {
+		return false, err
+	}
 
-	return ok, err
+	_, err = s.DB.ExecContext(ctx,
+		`UPDATE owner_requests SET mailed_at = answered_at WHERE claim_id = ? AND state <> 'open' AND mailed_at IS NULL`, c.ID)
+
+	return err == nil, err
 }
 
 // OwnerCodesDue are the claims whose badge code was asked for and not sent,
@@ -352,8 +359,11 @@ func (s *Store) ownerRequests(ctx context.Context, where string, args ...any) ([
 }
 
 // AnswerOwnerRequest closes an open request with an answer. It reports false
-// when somebody answered it already.
+// when somebody answered it already. An answer given while the emails are
+// stopped counts as dealt with: it is on the owner's page, and never emailed.
 func (s *Store) AnswerOwnerRequest(ctx context.Context, id uint64, state, answer string, now time.Time) (bool, error) {
 	return affected(s.DB.ExecContext(ctx,
-		`UPDATE owner_requests SET state = ?, answer = ?, answered_at = ? WHERE id = ? AND state = 'open'`, state, answer, T(now), id))
+		`UPDATE owner_requests r JOIN owner_claims c ON c.id = r.claim_id `+
+			`SET r.state = ?, r.answer = ?, r.answered_at = ?, r.mailed_at = IF(c.mail_off = 1, ?, NULL) WHERE r.id = ? AND r.state = 'open'`,
+		state, answer, T(now), T(now), id))
 }
