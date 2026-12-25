@@ -10,15 +10,15 @@
 {{with $a.Press}}<p>{{.}}</p>{{end}}
 {{if $a.Link}}<div><a class="btn big" href="{{$a.Link}}" rel="noopener"{{if not $a.Computer}} target="_blank"{{end}} data-open="{{$a.Link}}">Open {{$a.Name}}</a></div>{{end}}
 {{with $a.Steps}}<ol class="ticks">{{range .}}<li>{{.}}</li>{{end}}</ol>
-<pre class="code" tabindex="0" aria-label="Our address">{{$d.Address}}</pre><button type="button" class="btn2 start" data-copy="{{$d.Address}}">Copy the address</button>{{end}}
+<pre class="code" tabindex="0" aria-label="Our address">{{$d.Address}}</pre><button type="button" class="btn2 start" data-copy="{{$d.Address}}" data-script hidden>Copy the address</button>{{end}}
 {{with $a.Line}}<p>Run this line in your terminal.</p>
-<pre class="code" tabindex="0" aria-label="The line to run">{{.}}</pre><button type="button" class="btn big start" data-copy="{{.}}">Copy</button>{{end}}
+<pre class="code" tabindex="0" aria-label="The line to run">{{.}}</pre><button type="button" class="btn big start" data-copy="{{.}}" data-script hidden>Copy</button>{{end}}
 {{if .MyServices}}<p class="fine">{{$a.SignIn}}</p>{{end}}
 {{with $a.Need}}<p class="fine">{{.}}</p>{{end}}
 </li>
 <li class="stack ph-no-capture" id="say"><h2>2. Say this to {{$d.To}}</h2>
 <p class="fine" id="ai-copied" role="status" hidden>It is copied. Paste it there.</p>
-<p class="say" id="ai-sentence">{{$d.Sentence}}</p><button type="button" class="btn big start" id="ai-copy" data-copy="{{$d.Sentence}}">Copy</button>
+<p class="say" id="ai-sentence">{{$d.Sentence}}</p><button type="button" class="btn big start" id="ai-copy" data-copy="{{$d.Sentence}}" data-script hidden>Copy</button>
 </li>
 {{if .MyServices}}<li class="stack ph-no-capture" id="ai-state" data-state="/watch/state" role="status" hidden><h2 id="ai-state-title"></h2><p id="ai-state-text"></p><p><a class="go" href="/app/services">Open your projects →</a></p></li>{{end}}
 </ol>

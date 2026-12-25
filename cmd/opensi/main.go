@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	_ "time/tzdata" // the image has no zone files, and people read times in their own zone
 
 	"gofr.dev/pkg/gofr"
 	gofrHTTP "gofr.dev/pkg/gofr/http"
@@ -36,6 +37,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/indexnow"
 	"github.com/opensi-health/opensi-health/internal/mcp"
+	"github.com/opensi-health/opensi-health/internal/netguard"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	_ "github.com/opensi-health/opensi-health/internal/probe/kinds/all" // registers every prober kind
 	"github.com/opensi-health/opensi-health/internal/probe/kinds/official"
@@ -43,6 +45,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/seed"
 	"github.com/opensi-health/opensi-health/internal/store"
+	"github.com/opensi-health/opensi-health/internal/vendor"
 	"github.com/opensi-health/opensi-health/internal/web"
 	"github.com/opensi-health/opensi-health/migrations"
 )
@@ -94,8 +97,14 @@ type settings struct {
 	ipHeader                         string
 	ipHops                           int      // CLIENT_IP_HOPS; 0 is unset
 	forms                            []string // where the setup page's forms may lead: Slack, Discord
+	sitesPublic, sitesPrivate        bool     // SITES_PUBLIC, SITES_PRIVATE
+	sitesMax                         int      // SITES_MAX: public pages kept; 0 is sites.MaxSites
 	getenv                           func(string) string
 }
+
+// websiteClient builds the client that asks the websites people add. A test
+// gives it an internet of its own.
+var websiteClient = func(own ...string) *netguard.Client { return netguard.NewClient(netguard.Options{Own: own}) }
 
 func read(app *gofr.App) settings {
 	c := app.Config
@@ -117,6 +126,7 @@ func read(app *gofr.App) settings {
 		simulate: c.Get("SIMULATE") == "true" || c.Get("MODE") == "dev", simIncident: c.Get("SIMULATE_INCIDENT"), simCause: c.Get("SIMULATE_CAUSE"),
 		ingestSecret: c.Get("INGEST_SECRET"), mainURL: strings.TrimRight(c.Get("MAIN_URL"), "/"),
 		ipHeader: c.Get("CLIENT_IP_HEADER"), ipHops: num("CLIENT_IP_HOPS", 0), getenv: c.Get,
+		sitesPublic: c.Get(envSitesPublic) == "on", sitesPrivate: c.Get(envSitesPrivate) == "on", sitesMax: num("SITES_MAX", 0),
 	}
 
 	if v := c.Get("CLIENT_IP_HOPS"); v != "" && s.ipHops == 0 {
@@ -416,6 +426,10 @@ func serve() {
 	)
 
 	acct := &accounts{}
+	// Whether a failed check of somebody's website can be our own fault.
+	uplink := &uplink{}
+	tracked := newSites(s, st, holder, uplink, now, app.Logger())
+	book := &vendor.Book{}
 
 	eng := engine.New(engine.Options{
 		Config: holder, History: history, Crowd: crowd, Region: s.region, Getenv: s.getenv,
@@ -454,6 +468,7 @@ func serve() {
 			eng.Ingest(r)
 			writer.Add(r)
 			mine.observe(holder.Get(), r)
+			uplink.watch(holder.Get().Catalog, r)
 		},
 	})
 
@@ -509,14 +524,15 @@ func serve() {
 	visitor.LogDays = account.AuditRetention(app.Config.Get("AUDIT_RETENTION_DAYS"), app.Logger())
 
 	site, err := web.New(web.Deps{
-		Engine: eng, Config: holder, Sched: scheduler, Store: st, Writer: writer, Files: opensi.WebFS,
+		Engine: eng, Config: holder, Sched: scheduler, Store: st, Writer: writer, Vendor: book, Files: opensi.WebFS,
 		BaseURL: s.baseURL, Region: s.region, Now: now, Plans: acct.plans(caps),
-		Viewer: acct.viewer, Admin: acct.admin(st), CauseHidden: acct.causeHidden, Owned: acct.owned, Issues: st, IssuesChanged: acct.issuesChanged, SessionCookie: account.SessionCookie,
+		Viewer: acct.viewer, Admin: acct.admin(st), CauseHidden: acct.causeHidden, Owned: acct.owned, Issues: st, IssuesChanged: acct.issuesChanged, SitesChanged: acct.sitesChanged, SessionCookie: account.SessionCookie,
 		AdsProvider: app.Config.Get("ADS_PROVIDER"), AdsID: app.Config.Get("ADS_ID"), Sponsor: app.Config.Get("NEWSLETTER_SPONSOR"), LaunchURL: app.Config.Get("LAUNCH_URL"), AhrefsKey: app.Config.Get("AHREFS_KEY"), IndexNowKey: app.Config.Get("INDEXNOW_KEY"), DirectoryProof: app.Config.Get("OPENAI_APPS_CHALLENGE"), RegistryProof: app.Config.Get("MCP_REGISTRY_AUTH"), GoogleTagID: app.Config.Get("GOOGLE_TAG_ID"),
 		MakerName: app.Config.Get("MAKER_NAME"), ContactEmail: app.Config.Get("CONTACT_EMAIL"), Seller: seller,
 		HostedBy: app.Config.Get("HOSTED_BY"), MailVia: mailVia(caps),
 		IngestSecret: s.ingestSecret, Simulated: s.simulate, Reports: reports, Interest: interest, Visitor: visitor,
 		Caps: caps, PrivateChecks: mine.load(), Launch: acct.launch, CompareMinDays: web.RankMinDays,
+		Sites: tracked, SitesPublic: s.sitesPublic, SitesPrivate: s.sitesPrivate, Root: root,
 		PostHogKey: tracker.Key, PostHogHost: tracker.Host, PostHogAssets: tracker.AssetHost(), PostHogProxy: analyticsPath, Track: tracker.Capture,
 		LogosOff: app.Config.Get(web.EnvLogosOff), Logf: log.Errorf,
 	})
@@ -529,13 +545,14 @@ func serve() {
 	}
 
 	harden(app, s, site, tracker)
-	acct.wire(app, s, acctDeps, st, holder, guard, site, eng, probers, now)
+	acct.wire(app, s, acctDeps, st, holder, guard, site, eng, now)
 	site.Register(app)
 
 	api.New(api.Deps{
 		Engine: eng, Store: st, Now: now, BaseURL: s.baseURL, Authorize: acct.authorize,
 		// One limiter for GET /api/v1/status: the one /docs/api states.
 		PublicLimit: site.PublicLimit(),
+		Site:        siteAPI(s, tracked),
 		Report: func(ctx *gofr.Context, slug string) error {
 			_, err := site.Report(ctx, slug)
 
@@ -556,6 +573,15 @@ func serve() {
 
 		st.DB = ctx.SQL
 
+		// Before the incidents, whose stored windows are read against them.
+		// Where they cannot be read, nothing stored is taken away: the pages
+		// are as before, and the reader fills the book.
+		if err := loadVendor(ctx, st, book, now()); err != nil {
+			log.Errorf("%v", err)
+		} else {
+			eng.KeepRecords(book)
+		}
+
 		if err := boot(ctx, s, st, holder, eng, guard, writer, reports, acct, now()); err != nil {
 			return err
 		}
@@ -566,6 +592,8 @@ func serve() {
 		}
 
 		booted.Store(true)
+
+		startSites(ctx, s, tracked, root, app.Logger())
 
 		return nil
 	})
@@ -578,6 +606,10 @@ func serve() {
 		if st.DB != nil {
 			if err := st.SyncCatalog(root, b); err != nil {
 				log.Errorf("sync catalog after reload: %v", err)
+			}
+
+			if err := reloadSites(root, s, tracked); err != nil {
+				log.Errorf("sites after reload: %v", err)
 			}
 		}
 	})
@@ -622,6 +654,18 @@ func serve() {
 	// The scheduler: one GoFr cron job, every minute.
 	app.AddCronJob("* * * * *", "dispatch", dispatch(&booted, scheduler, root))
 
+	// The vendors' own incident lists, read apart from the probes. A list
+	// that cannot be read changes no status. Sample incidents have none.
+	if !s.simulate {
+		reader := vendorReader(st, book, eng, writer, holder, now, log.Infof)
+
+		app.AddCronJob("* * * * *", "vendor-incidents", func(*gofr.Context) {
+			if booted.Load() {
+				reader.Run(root)
+			}
+		})
+	}
+
 	app.AddCronJob("* * * * *", "flush", func(ctx *gofr.Context) {
 		if st.DB == nil {
 			return
@@ -656,6 +700,10 @@ func serve() {
 	app.AddCronJob("* * * * *", "last-flush", lastFlush(&parked, stopping, func(ctx *gofr.Context) {
 		if st.DB == nil {
 			return
+		}
+
+		if s.sitesPublic {
+			tracked.Flush(ctx)
 		}
 
 		// The minute in progress goes too: nothing more will arrive for it.
@@ -765,6 +813,11 @@ func serve() {
 
 		if err := st.PruneDeliveries(ctx); err != nil {
 			ctx.Logger.Errorf("prune deliveries: %v", err)
+		}
+
+		// Days and times of trouble no page of a submitted website shows.
+		if err := pruneSites(ctx, s, st, t); err != nil {
+			ctx.Logger.Errorf("prune sites: %v", err)
 		}
 
 		// Audit rows older than AUDIT_RETENTION_DAYS, in bounded batches.

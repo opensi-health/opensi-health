@@ -175,7 +175,10 @@ type Report struct {
 	Month     string    `json:"month"` // YYYY-MM
 	Generated time.Time `json:"generated"`
 	Complete  bool      `json:"complete"` // the month is over
-	Sample    bool      `json:"sample,omitempty"`
+	// Archived is set on a month that was closed and stored: its figures are
+	// not worked out again.
+	Archived bool `json:"-"`
+	Sample   bool `json:"sample,omitempty"`
 	// From is the first day of the month there is anything for, as
 	// YYYY-MM-DD. A report stored before it was recorded has none.
 	From      string      `json:"from,omitempty"`
@@ -325,11 +328,11 @@ func reportOpenSince(inc *incident.Incident, end time.Time) string {
 
 	switch {
 	case endedBy(inc, end) && known:
-		return "Open " + fromTo(at, inc.ResolvedAt)
+		return "Open " + fromTo(at, inc.Ended())
 	case known:
 		return "Open since " + at.UTC().Format("2 Jan 2006")
 	case endedBy(inc, end):
-		return "Already open on " + inc.StartedAt.UTC().Format("2 Jan") + ", resolved on " + inc.ResolvedAt.UTC().Format("2 Jan")
+		return "Already open on " + inc.StartedAt.UTC().Format("2 Jan") + ", resolved on " + inc.Ended().UTC().Format("2 Jan")
 	}
 
 	return "Already open on " + inc.StartedAt.UTC().Format("2 Jan")
@@ -338,7 +341,7 @@ func reportOpenSince(inc *incident.Incident, end time.Time) string {
 // endedBy reports whether an incident was over before end, the end of the
 // report's month.
 func endedBy(inc *incident.Incident, end time.Time) bool {
-	return !inc.Open() && inc.ResolvedAt.Before(end)
+	return !inc.Open() && inc.Ended().Before(end)
 }
 
 // fromTo is a span in days: "from 1 Mar 2026 to 23 Dec 2026".
@@ -355,7 +358,7 @@ func longNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) strin
 	n := 0
 
 	for _, inc := range s.LongRunning {
-		if inc.ServiceID != v.Def.ID || !inc.StartedAt.Before(end) || (!inc.Open() && inc.ResolvedAt.Before(start)) {
+		if inc.ServiceID != v.Def.ID || !inc.StartedAt.Before(end) || (!inc.Open() && inc.Ended().Before(start)) {
 			continue
 		}
 
@@ -378,7 +381,7 @@ func longNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) strin
 	}
 
 	if endedBy(event, end) {
-		return what + fromTo(at, event.ResolvedAt)
+		return what + fromTo(at, event.Ended())
 	}
 
 	return what + "since " + at.UTC().Format("2 Jan 2006")
@@ -392,7 +395,7 @@ func earlierNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) st
 	n := 0
 
 	for _, inc := range s.Incidents {
-		if inc.ServiceID != v.Def.ID || !inc.CountStart().Before(start) || (!inc.Open() && !inc.ResolvedAt.After(start)) {
+		if inc.ServiceID != v.Def.ID || !inc.CountStart().Before(start) || (!inc.Open() && !inc.Ended().After(start)) {
 			continue
 		}
 
@@ -416,11 +419,11 @@ func earlierNote(s *engine.Snapshot, v *engine.Service, start, end time.Time) st
 
 	switch {
 	case !known && endedBy(first, end):
-		return note + " already open on " + first.StartedAt.UTC().Format("2 Jan 2006") + ", resolved on " + first.ResolvedAt.UTC().Format("2 Jan 2006") + ", not counted here"
+		return note + " already open on " + first.StartedAt.UTC().Format("2 Jan 2006") + ", resolved on " + first.Ended().UTC().Format("2 Jan 2006") + ", not counted here"
 	case !known:
 		return note + " already open on " + first.StartedAt.UTC().Format("2 Jan 2006") + ", not counted here"
 	case endedBy(first, end):
-		return note + " " + fromTo(at, first.ResolvedAt) + ", not counted here"
+		return note + " " + fromTo(at, first.Ended()) + ", not counted here"
 	}
 
 	return note + " open since " + at.UTC().Format("2 Jan 2006") + ", not counted here"
@@ -626,6 +629,7 @@ func (r *Reports) Put(rep *Report) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	rep.Archived = true
 	r.stored[rep.Month] = rep
 }
 
@@ -1199,6 +1203,45 @@ type adminDay struct {
 	Free int
 }
 
+// spendDays is how many days /admin/spend covers, today included.
+const spendDays = 7
+
+// spendBar is one day of the columns on /admin/spend.
+type spendBar struct {
+	Label   string
+	Total   float64
+	Percent int // of the daily budget, at most 100
+}
+
+// spendBars are the last days, oldest first, each against the daily budget; a
+// day with nothing spent is there too. No budget or no spend, no columns.
+func spendBars(days []adminDay, budget float64, now time.Time) []spendBar {
+	if budget <= 0 || len(days) == 0 {
+		return nil
+	}
+
+	total := map[string]float64{}
+	for _, d := range days {
+		total[d.Day] = d.Total
+	}
+
+	out := make([]spendBar, 0, spendDays)
+
+	for i := spendDays - 1; i >= 0; i-- {
+		day := now.UTC().AddDate(0, 0, -i)
+		sum := total[day.Format(time.DateOnly)]
+		b := spendBar{Label: day.Format("2 Jan"), Total: sum, Percent: int(min(1, sum/budget)*100 + 0.5)}
+
+		if i == 0 {
+			b.Label = "Today"
+		}
+
+		out = append(out, b)
+	}
+
+	return out
+}
+
 // burst is a service being probed faster, as /admin lists it.
 type burst struct {
 	Service, Reason string
@@ -1350,7 +1393,7 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		// /admin/spend is the one page that reads MySQL on request: it is
 		// private, rare, and wants the persisted truth rather than the
 		// snapshot.
-		if rows, serr := w.Store.Spend(ctx, now.AddDate(0, 0, -7)); serr == nil {
+		if rows, serr := w.Store.Spend(ctx, now.AddDate(0, 0, 1-spendDays)); serr == nil {
 			var days []adminDay
 
 			for _, r := range rows {
@@ -1376,6 +1419,7 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 			}
 
 			data["Days"], data["Week"] = days, week
+			data["Bars"] = spendBars(days, b.Cost.Cost.DailyBudgetUSD, now)
 		}
 	}
 

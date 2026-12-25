@@ -56,7 +56,7 @@ var computedRoutes = map[string][]string{
 	`"/{path:" + unrouted + "}"`:   {"/" + markHost, "/no-such-page"},
 	`"/" + s`:                      {"/methodology", "/pricing", "/about", "/privacy", "/terms", "/refund"},
 	`"/" + w.IndexNowKey + ".txt"`: {}, // no key on this instance
-	`sec.Path`:                     {"/app/alerts", "/app/channels", "/app/checks", "/app/keys", "/app/billing", "/app/settings"},
+	`sec.Path`:                     {"/app/alerts", "/app/channels", "/app/history", "/app/checks", "/app/keys", "/app/billing", "/app/settings"},
 	`path`:                         {"/alerts", "/account"},
 	`h.Path`:                       {"/llm-api-status"},
 	`page + "/weekly"`:             {"/app/weekly", "/app/alerts/weekly", "/app/settings/weekly"},

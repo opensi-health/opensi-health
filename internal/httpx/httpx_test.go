@@ -445,6 +445,46 @@ func TestClientIP(t *testing.T) {
 	}
 }
 
+// S11: the request log never holds the name of a submitted website.
+func TestTheNameOfASubmittedWebsiteIsKeptOutOfTheLog(t *testing.T) {
+	for path, want := range map[string]string{
+		"/add/shop.example":                  "/add/REDACTED",
+		"/add/shop.example/again?said=1":     "/add/REDACTED",
+		"/site/shop.example":                 "/site/REDACTED",
+		"/site/shop.example/owner":           "/site/REDACTED",
+		"/site/shop.example/badge.svg?x=y":   "/site/REDACTED",
+		"/site/shop%2eexample/owner":         "/site/REDACTED",
+		"/api/v1/sites/shop.example":         "/api/v1/sites/REDACTED",
+		"/add":                               "/add",
+		"/add/":                              "/add/",
+		"/address/of/something":              "/address/of/something",
+		"/sites/shop":                        "/sites/shop",
+		"/status/openai?window=7d":           "/status/openai?window=7d",
+		"/status/site/openai":                "/status/site/openai",
+		"/admin/sites?done=1":                "/admin/sites?done=1",
+		"/track/this-is-no-longer-a-pattern": "/track/this-is-no-longer-a-pattern",
+	} {
+		r := httptest.NewRequest("GET", path, nil)
+
+		var seen string
+
+		inner := ForLog()(Middleware(Options{})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = r.URL.RequestURI() })))
+		inner.ServeHTTP(httptest.NewRecorder(), r)
+
+		if r.RequestURI != want {
+			t.Errorf("%s: the log would hold %q, want %q", path, r.RequestURI, want)
+		}
+
+		if seen != path {
+			t.Errorf("%s: the handler read %q", path, seen)
+		}
+
+		if got := NamesSite(r.URL.Path); got != strings.HasSuffix(want, "REDACTED") {
+			t.Errorf("%s: NamesSite is %v", path, got)
+		}
+	}
+}
+
 func TestErrorsCarryTheirStatus(t *testing.T) {
 	for want, e := range map[int]Error{
 		404: NotFound("a"), 400: BadRequest("a"), 401: Unauthorized("a"), 403: Forbidden("a"), 429: TooMany("a"),

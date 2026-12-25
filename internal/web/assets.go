@@ -481,7 +481,7 @@ func (w *Web) pagePaths(s *engine.Snapshot) []string {
 	// The incident list shows the past incidents a page at a time.
 	past := 0
 
-	for _, row := range incidentRows(s) {
+	for _, row := range w.listRows(s, listFilter{}, w.Now()) {
 		if !row.I.Open() {
 			past++
 		}
@@ -976,6 +976,11 @@ func (w *Web) reportProblem(ctx *gofr.Context) (any, error) {
 }
 
 func (w *Web) suggest(ctx *gofr.Context) (any, error) {
+	// A form of an older page: an app is added at /add now.
+	if w.SitesOn() {
+		return response.Redirect{URL: "/add"}, nil
+	}
+
 	ex := httpx.From(ctx)
 
 	if !ex.SameOrigin(w.BaseURL) {

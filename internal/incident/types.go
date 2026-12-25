@@ -129,6 +129,9 @@ type Detail struct {
 	// already listed it when we began to follow its incidents one by one. It
 	// is cleared when the incident gets worse than it was then.
 	Untold bool `json:"untold,omitempty"`
+	// Vendor is what the vendor's list of incidents says of its times and
+	// where it is (vendor.go). Nil until a record is found.
+	Vendor *Vendor `json:"vendor,omitempty"`
 	// LongRunning is set on a long-running regional event: open for more
 	// than LongRunningAfter in named regions. It is listed, and never counts
 	// against the service: not in its status, uptime, incident counts, report
@@ -391,31 +394,15 @@ func (i *Incident) Open() bool { return i.ResolvedAt.IsZero() }
 func (i *Incident) Recovering() bool { return i.Open() && !i.Detail.RecoveringSince.IsZero() }
 
 // Began is when the incident began, as far as we can say. One read from the
-// provider's page began when the provider says it did, where the page gives a
-// start that is not after our own reading of it; else at StartedAt. For one
-// that was already open when we started watching, and a long-running event,
-// only the provider's start will do: known is false when it was already open
-// and the page gives none.
+// provider's page began when the provider says it did, where it gives a start
+// that is not after our own reading of it; else at StartedAt. For one that was
+// already open when we started watching, and a long-running event, only the
+// provider's start will do: known is false when it was already open and the
+// page gives none. The order of what the provider says is in vendor.go.
 func (i *Incident) Began() (at time.Time, known bool) {
-	vendor := i.Detail.VendorStarted
+	at, kind := i.start()
 
-	if i.Detail.AlreadyOpen || i.Detail.LongRunning {
-		if !vendor.IsZero() {
-			return vendor, true
-		}
-
-		if i.Detail.AlreadyOpen {
-			return time.Time{}, false
-		}
-
-		return i.StartedAt, true
-	}
-
-	if !vendor.IsZero() && vendor.Before(i.StartedAt) && i.FromOfficial() {
-		return vendor, true
-	}
-
-	return i.StartedAt, true
+	return at, kind != startUnknown
 }
 
 // HasDuration reports whether there is a duration to show: whether we know
@@ -447,11 +434,11 @@ func (i *Incident) ShownDuration(now time.Time) time.Duration {
 		return 0
 	}
 
-	if !i.Open() && i.hasImpact() && len(i.Detail.Periods) == 0 {
-		return total([]Period{{i.Detail.ImpactStart, i.Detail.ImpactEnd}})
+	if from, to, ok := i.window(); ok {
+		return total([]Period{{from, to}})
 	}
 
-	return total(append(slices.Clone(i.Detail.Periods), Period{i.periodStart(), i.countedEnd(now)}))
+	return total(append(slices.Clone(i.Detail.Periods), Period{i.latestStart(), i.countedEnd(now)}))
 }
 
 // AsPosted reports whether the duration shown for a resolved incident is
@@ -461,30 +448,37 @@ func (i *Incident) ShownDuration(now time.Time) time.Duration {
 // incident we measured, one whose end is our own reading and one of several
 // periods are not that, so none of them is.
 func (i *Incident) AsPosted() bool {
-	return !i.Open() && i.FromOfficial() && !i.hasImpact() && i.HasDuration() &&
-		i.Detail.DurationSource != DurationRead && len(i.Detail.Periods) == 0 && i.startIsVendors()
+	return i.spanShown() && !i.EndIsOurs() && len(i.Detail.Periods) == 0 && i.startIsVendors()
 }
 
-// startIsVendors is false where the start that is shown is before the one the
-// provider gives: a part of its page showed a problem to us before the notice
-// was posted, and the start is our own reading.
-func (i *Incident) startIsVendors() bool {
-	at, known := i.Began()
+// spanShown reports whether the duration shown for a resolved incident read from
+// the provider's page is its whole span, and not a stated window of impact.
+func (i *Incident) spanShown() bool {
+	_, _, stated := i.window()
 
-	return known && !i.Detail.VendorStarted.IsZero() && !at.Before(i.Detail.VendorStarted)
+	return !i.Open() && i.FromOfficial() && !stated && i.HasDuration()
+}
+
+// startIsVendors is false where the start that is shown is our own reading:
+// the provider gives none, or a part of its page showed a problem to us before
+// the notice was posted.
+func (i *Incident) startIsVendors() bool {
+	_, kind := i.start()
+
+	return kind == startPage || kind == startStated
 }
 
 // StartIsOurs reports whether the duration shown for a resolved incident read
 // from the provider's page runs from our own reading.
 func (i *Incident) StartIsOurs() bool {
-	return !i.Open() && i.FromOfficial() && !i.hasImpact() && i.HasDuration() && !i.startIsVendors()
+	return i.spanShown() && !i.startIsVendors()
 }
 
 // OurReadings reports whether such an incident has no start of the
 // provider's at all, so that its duration is "(from our first reading)". Its
 // end is the provider's.
 func (i *Incident) OurReadings() bool {
-	return i.StartIsOurs() && i.Detail.VendorStarted.IsZero() && i.Detail.DurationSource != DurationRead && len(i.Detail.Periods) == 0
+	return i.StartIsOurs() && i.pageStart().IsZero() && !i.EndIsOurs() && len(i.Detail.Periods) == 0
 }
 
 // DurationLabel says where the duration comes from, in the words that follow

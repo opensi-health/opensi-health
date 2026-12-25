@@ -227,7 +227,7 @@ const WeeklyFeature = "Weekly email"
 
 // ComingSoon is the label of a plan button whose plan cannot be bought, or
 // started, yet.
-const ComingSoon = "Coming soon — join the waitlist"
+const ComingSoon = "Join the waitlist"
 
 // PlanFeature is the feature key of a plan's button: sign-in for Free, the
 // plan itself for a plan that is bought. A plan sold by contact has none.

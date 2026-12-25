@@ -811,7 +811,7 @@ func (h *Handlers) appViews(ctx context.Context, s *Session) ([]appView, error) 
 			continue
 		}
 
-		v := appView{ID: g.ID, Name: g.Name, Host: g.Host, Connected: day(g.CreatedAt), Used: "Not yet"}
+		v := appView{ID: g.ID, Name: g.Name, Host: g.Host, Connected: s.Day(g.CreatedAt), Used: "Not yet"}
 		if !g.UsedAt.IsZero() {
 			v.Used = ago(g.UsedAt, h.d.Now())
 		}

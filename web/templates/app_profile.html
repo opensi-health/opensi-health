@@ -1,0 +1,53 @@
+{{/* Settings, Profile: the parts app_dashboard.html shows. */}}
+{{define "profile"}}
+<section class="pane" id="profile"><dl class="dl">
+<dt>Email</dt><dd>{{.Session.Email}}</dd>
+<dt>Sign-in</dt><dd>{{if and .Caps.Mail .Caps.Google}}Email link or Google{{else if .Caps.Google}}Google{{else}}Email link{{end}} <span class="faint">(no password)</span></dd>
+{{if .ShowTeam}}<dt>Team</dt><dd>{{.Session.TeamName}}</dd>{{end}}<dt>Plan</dt><dd>{{.PlanName}}</dd>
+<dt>Alert email</dt><dd>{{.Session.AlertAddress}}{{if not .Session.AlertEmail}} <span class="faint">(the one you sign in with)</span>{{end}}</dd>
+<dt>Time zone</dt><dd>{{.Session.ZoneName}}</dd>
+</dl></section>
+
+<section class="pane" id="time-zone" aria-labelledby="time-zone-title"><div class="pane-h"><h2 id="time-zone-title">Time zone</h2></div>
+<form method="post" action="/app/settings/time-zone" class="pane-b pane-row end"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="fld grow"><label for="zone">Show times in</label><select class="in" id="zone" name="zone">{{range .Zones}}<option value="{{.Value}}"{{with .Also}} data-also="{{.}}"{{end}}{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<button class="bt bt-g" type="button" id="zone-device" hidden>Use this device’s zone</button>
+<button class="bt bt-p" type="submit">Save</button></form>
+<div class="pane-f"><span class="help">For these signed-in pages. The public pages, alert messages and emails always give times in UTC.</span></div></section>
+
+<section class="pane" id="alert-email" aria-labelledby="alert-email-title"><div class="pane-h"><h2 id="alert-email-title">Alert email</h2></div>
+<div class="pane-b"><p class="sub">Email alerts go to <strong>{{.Session.AlertAddress}}</strong>{{if not .Session.AlertEmail}}, the address you sign in with{{end}}{{if .ShowTeam}}, in every team you are in{{end}}.{{if .Session.AlertEmail}} You still sign in with {{.Session.Email}}.{{end}}</p>
+{{if .Session.AlertEmail}}<form method="post" action="/app/settings/alert-email/reset" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="bt bt-s" type="submit">Go back to my sign-in address</button></form>{{end}}
+</div>
+{{with .Pending}}<div class="pane-b pane-row spread" id="alert-email-pending"><p class="sub">Waiting for <strong>{{.}}</strong> to be confirmed. Open the link we sent there; it works until {{$.PendingUntil}}. No alert goes there before that.</p>
+<div class="chips"><form method="post" action="/app/settings/alert-email/again" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-s" type="submit">Send again</button></form>
+<form method="post" action="/app/settings/alert-email/cancel" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bt bt-g" type="submit" aria-label="Cancel the change to {{.}}">Cancel</button></form></div></div>{{end}}
+{{if .Caps.Mail}}<form method="post" action="/app/settings/alert-email" class="pane-b pane-row end"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="fld grow"><label for="alert-to">Send alerts to another address</label><input class="in" id="alert-to" type="email" name="email" value="{{.AlertTyped}}" maxlength="254" autocomplete="off" required></div>
+<button class="bt bt-p" type="submit">Send link</button></form>
+<div class="pane-f"><span class="help">We send a link there first. Nothing changes until it is opened and confirmed.</span></div>
+{{else}}<div class="pane-f"><span class="help">This site cannot send email, so another address cannot be confirmed here.</span></div>{{end}}
+</section>
+
+{{template "weekly-switch" .}}
+
+<section class="pane"><div class="pane-h"><h2>Sign out</h2></div><div class="pane-b pane-row spread"><p class="sub">Signs you out on this device.</p><form method="post" action="/signout" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="bt bt-s">Sign out</button></form></div></section>
+
+<section class="pane" id="delete" aria-labelledby="delete-title"><div class="pane-h"><h2 id="delete-title">Delete account</h2></div><div class="pane-b pane-row spread"><p class="sub">Deletes your account, the teams you own and everything in them. You see the full list before anything is deleted. It cannot be undone.</p><form method="post" action="/app/settings/delete" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="bt bt-d">Delete account</button></form></div></section>
+{{end}}
+
+{{define "delete-ask"}}
+<div class="panel open ask" id="delete-ask" role="alertdialog" aria-modal="true" aria-labelledby="delete-ask-title" aria-describedby="delete-ask-body">
+<a class="scrim" href="/app/settings" aria-label="Cancel" tabindex="-1"></a>
+<form class="drawer" method="post" action="/app/settings/delete">
+<div class="dh"><h2 id="delete-ask-title">Delete your account?</h2><a class="ib" href="/app/settings" aria-label="Cancel">{{icon "x"}}</a></div>
+<div class="db"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<div id="delete-ask-body"><p>This is deleted for good, at once:</p>
+<ul class="names">{{range .DeleteAsk.Goes}}<li>{{.}}</li>{{end}}</ul></div>
+<p class="sub">What stays, and why, is in the <a href="/privacy#deleting">privacy policy</a>.</p>
+<div class="fld"><label for="delete-email">Type {{.DeleteAsk.Email}} to confirm</label><input class="in" id="delete-email" type="email" name="email" autocomplete="off" required{{if .Error}} aria-invalid="true" aria-describedby="delete-error" autofocus{{end}}>
+{{with .Error}}<span class="err" id="delete-error" role="alert">{{.}}</span>{{end}}</div></div>
+<div class="df"><a class="bt bt-g" href="/app/settings"{{if not .Error}} autofocus{{end}}>Cancel</a><button class="bt bt-d" type="submit">Delete my account</button></div>
+</form>
+</div>
+{{end}}

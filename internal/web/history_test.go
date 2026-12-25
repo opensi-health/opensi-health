@@ -158,16 +158,11 @@ func TestEveryStatusPageHasTheHistoryCard(t *testing.T) {
 			}
 		}
 
-		// The same place on every page: under the in-page nav, which links
-		// to it, and above the list of outages.
-		nav, at, outages := strings.Index(body, `<nav aria-label="On this page"`), strings.Index(body, card), strings.Index(body, `id="outages"`)
-		if nav < 0 || nav > at || at > outages {
-			t.Errorf("%s: the card is at %d, the nav at %d and the outages at %d", path, at, nav, outages)
-		}
-
-		id := meta(card, `<section id="([^"]*)"`)
-		if !strings.Contains(meta(body, `(?s)<nav aria-label="On this page"[^>]*>(.*?)</nav>`), `<a href="#`+id+`" class="tab">`+what+`</a>`) {
-			t.Errorf("%s: the in-page nav has no %q link to #%s", path, what, id)
+		// The same place on every page: under the answer and above the list
+		// of outages.
+		answer, at, outages := strings.Index(body, `id="live"`), strings.Index(body, card), strings.Index(body, `id="outages"`)
+		if answer < 0 || answer > at || at > outages {
+			t.Errorf("%s: the card is at %d, the answer at %d and the outages at %d", path, at, answer, outages)
 		}
 
 		if strings.Contains(card, `title="`) || !strings.Contains(card, `aria-label="`+what+`, day by day, over `+DaySpan(n)+`"`) {

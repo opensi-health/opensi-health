@@ -109,24 +109,18 @@ func reportIncident(v *engine.Service, inc *incident.Incident, now time.Time) Re
 		out.Parts = []string{d.Model}
 	}
 
+	// The start, the end and the length are the ones every other reader of the
+	// incident gives, and whose each is follows from where it was taken.
 	began, known := inc.Began()
 	if known {
 		out.Start = began.UTC()
-		out.StartPosted = inc.FromOfficial() && !d.VendorStarted.IsZero() && began.Equal(d.VendorStarted)
+		out.StartPosted = inc.FromOfficial() && !inc.StartRead()
 		out.Length = inc.ShownDuration(now)
 	}
 
 	if !inc.Open() {
-		out.End = inc.ResolvedAt.UTC()
-		out.EndPosted = !out.Ours && !d.OfficialResolvedAt.IsZero() &&
-			// The database keeps milliseconds.
-			d.OfficialResolvedAt.Sub(inc.ResolvedAt).Abs() < time.Second
-	}
-
-	// The period of impact the provider stated is what ShownDuration gives.
-	if known && !inc.Open() && len(d.Periods) == 0 && d.DurationSource == incident.DurationImpact && !d.ImpactStart.IsZero() && d.ImpactEnd.After(d.ImpactStart) {
-		out.Start, out.End = d.ImpactStart.UTC(), d.ImpactEnd.UTC()
-		out.StartPosted, out.EndPosted = true, true
+		out.End = inc.Ended().UTC()
+		out.EndPosted = inc.FromOfficial() && !inc.EndIsOurs()
 	}
 
 	return out
@@ -141,7 +135,7 @@ func reportHeld(s *engine.Snapshot, start, end time.Time) map[uint32][]*incident
 
 	for _, list := range [][]*incident.Incident{s.Incidents, s.LongRunning} {
 		for _, inc := range list {
-			over := !inc.Open() && !inc.ResolvedAt.After(start)
+			over := !inc.Open() && !inc.Ended().After(start)
 			if at := inc.CountStart(); at.Before(end) && (!at.Before(start) || !over) {
 				out[inc.ServiceID] = append(out[inc.ServiceID], inc)
 			}

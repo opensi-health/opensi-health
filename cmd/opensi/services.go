@@ -47,7 +47,7 @@ const endsTimeout = 8 * time.Second
 // the account pages. Its checks go through a client of their own that
 // reaches public addresses only.
 func newPrivate(app *gofr.App, s settings, d *account.Deps, st *store.Store, acct *accounts, now func() time.Time) *private {
-	if app.Config.Get(envSitesPrivate) != "on" {
+	if !s.sitesPrivate {
 		return nil
 	}
 
@@ -55,7 +55,7 @@ func newPrivate(app *gofr.App, s settings, d *account.Deps, st *store.Store, acc
 	p := &private{uplink: &netguard.Uplink{}, acct: acct}
 
 	p.runner = myservices.NewRunner(myservices.Options{
-		Repo: st, Checker: netguard.NewClient(netguard.Options{Own: own}), Limits: account.ServiceLimits, Now: now, Log: app.Logger(),
+		Repo: st, Checker: websiteClient(own...), Limits: account.ServiceLimits, Now: now, Log: app.Logger(),
 		Trusted: p.uplink.Trusted, Own: own, Secret: d.SessionSecret,
 		Alert: func(ctx context.Context, a []myservices.Alert) error {
 			if acct.disp == nil {
@@ -66,8 +66,8 @@ func newPrivate(app *gofr.App, s settings, d *account.Deps, st *store.Store, acc
 		},
 	})
 	p.manager = myservices.NewManager(p.runner)
-	acct.endTold = p.runner.EndTold
-	d.My, d.Public = p.manager, app.Config.Get(envSitesPublic) == "on"
+	acct.endTold, acct.watched = p.runner.EndTold, p.runner.Watches
+	d.My, d.Public = p.manager, s.sitesPublic
 
 	return p
 }

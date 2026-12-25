@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,11 +66,16 @@ type Repo interface {
 	TeamMatchingRules(ctx context.Context, teamID uint64, serviceID uint32, kind string, severity uint8) ([]store.RuleMatch, error)
 	EnabledChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
 	ChannelsOfTeams(ctx context.Context, teamIDs []uint64) (map[uint64][]store.AlertChannel, error)
+	ToldOfIncident(ctx context.Context, teamID, incidentID uint64) ([]uint64, error)
 	InsertDelivery(ctx context.Context, d store.Delivery, now time.Time) (id uint64, fresh bool, err error)
 	FinishDelivery(ctx context.Context, id uint64, status, errText string, at time.Time) error
 	HoldForDigest(ctx context.Context, id uint64, line string) error
 	DigestDue(ctx context.Context, until time.Time) ([]store.DigestItem, error)
 	FinishDigest(ctx context.Context, ids []uint64, at time.Time) error
+	SaveMessage(ctx context.Context, teamID, deliveryID uint64, body string, now time.Time) error
+	TakeFailed(ctx context.Context, teamID, id uint64) (store.Failed, bool, error)
+	DropMessage(ctx context.Context, deliveryID uint64) error
+	SweepAlerts(ctx context.Context, undo, retry time.Time) error
 	AlertEmailsSince(ctx context.Context, since time.Time) (int, error)
 	WeeklyEmailsSince(ctx context.Context, since time.Time) (int, error)
 	ServicePicks(ctx context.Context, id uint64) ([]uint64, error)
@@ -150,6 +156,9 @@ type Options struct {
 	// Told, when set, hears that the email about the end of a failure of a
 	// team's own service has gone, or that there is none to send.
 	Told func(ctx context.Context, serviceID uint64, since time.Time)
+	// Watched, when set, says whether a team still has a service. No end is
+	// mailed for one that was removed while it waited.
+	Watched func(teamID, serviceID uint64) bool
 }
 
 // emailBudget counts the day's emails, and how many of them were weekly
@@ -315,6 +324,10 @@ func (d *Dispatcher) HandleDrift(ctx context.Context, ev DriftEvent) {
 type job struct {
 	match   store.RuleMatch
 	channel store.AlertChannel
+	service uint32 // what the alert is about; 0 for a team's own check
+	// msg is the alert itself, for the team's history and for sending it
+	// again if it does not arrive; nil keeps neither.
+	msg *Message
 }
 
 func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, severity uint8, msg Message,
@@ -326,14 +339,14 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 		return
 	}
 
-	d.run(ctx, d.jobs(ctx, matches, planOK), msg, subjectID, event, func(j job) string {
+	d.run(ctx, d.jobs(ctx, serviceID, matches, planOK), msg, subjectID, event, func(j job) string {
 		return DedupeKey(j.match.RuleID, j.channel.ID, subjectID, event, extra...)
 	}, turn)
 }
 
 // jobs pairs each match whose plan allows it with the team's channels the
-// plan includes.
-func (d *Dispatcher) jobs(ctx context.Context, matches []store.RuleMatch, planOK func(account.Plan) bool) []job {
+// plan includes and the alert goes to.
+func (d *Dispatcher) jobs(ctx context.Context, serviceID uint32, matches []store.RuleMatch, planOK func(account.Plan) bool) []job {
 	var (
 		jobs  []job
 		teams []uint64
@@ -380,8 +393,8 @@ func (d *Dispatcher) jobs(ctx context.Context, matches []store.RuleMatch, planOK
 		for _, c := range channels[m.TeamID] {
 			// A channel kind the plan no longer includes stays stored and
 			// goes quiet.
-			if account.CanUseChannel(plan, c.Kind) == nil {
-				jobs = append(jobs, job{match: m, channel: c})
+			if account.CanUseChannel(plan, c.Kind) == nil && (m.Channels == nil || slices.Contains(m.Channels, c.ID)) {
+				jobs = append(jobs, job{match: m, channel: c, service: serviceID})
 			}
 		}
 	}
@@ -431,6 +444,8 @@ func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID
 // comes first: if the row already exists the alert was sent, or is being
 // sent, and nothing happens.
 func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID uint64, event, key string) {
+	j.msg = &msg
+
 	id, fresh := d.claim(ctx, j, subjectID, event, key)
 	if !fresh {
 		return
@@ -438,6 +453,12 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 
 	rec, cancel := recording(ctx)
 	defer cancel()
+
+	if j.channel.Left {
+		d.skipLeft(rec, id)
+
+		return
+	}
 
 	if j.channel.Kind == account.ChannelEmail {
 		// A plan without instant email keeps the alert for the daily digest.
@@ -453,6 +474,8 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 			if err := d.repo.FinishDelivery(rec, id, store.DeliveryCapped, capReached, d.o.Now()); err != nil {
 				d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
 			}
+
+			d.keepText(rec, j.match.TeamID, id, msg)
 
 			return
 		}
@@ -471,10 +494,16 @@ func (d *Dispatcher) claim(ctx context.Context, j job, subjectID uint64, event, 
 
 // claimed is claim for a caller who can come again after an error.
 func (d *Dispatcher) claimed(ctx context.Context, j job, subjectID uint64, event, key string) (uint64, bool, error) {
-	id, fresh, err := d.repo.InsertDelivery(ctx, store.Delivery{
+	row := store.Delivery{
 		TeamID: j.match.TeamID, RuleID: j.match.RuleID, ChannelID: j.channel.ID, IncidentID: subjectID, Event: event,
-		DedupeKey: key,
-	}, d.o.Now())
+		DedupeKey: key, ServiceID: j.service, Channel: account.ChannelName(j.channel),
+	}
+
+	if j.msg != nil {
+		row.Subject = j.msg.Subject
+	}
+
+	id, fresh, err := d.repo.InsertDelivery(ctx, row, d.o.Now())
 	if err != nil {
 		d.o.Logger.Errorf("notify: claiming delivery: %v", err)
 
@@ -493,6 +522,10 @@ func (d *Dispatcher) finish(rec context.Context, j job, id uint64, event string,
 		// A failure is also logged: it is the only sign an operator gets.
 		d.o.Logger.Errorf("notify: %s alert to %s channel %d of team %d failed: %s",
 			event, j.channel.Kind, j.channel.ID, j.match.TeamID, text)
+
+		if j.msg != nil {
+			d.keepText(rec, j.match.TeamID, id, *j.msg)
+		}
 	}
 
 	recorded := d.repo.FinishDelivery(rec, id, outcome, text, d.o.Now())
@@ -507,6 +540,15 @@ func (d *Dispatcher) finish(rec context.Context, j job, id uint64, event string,
 	}
 
 	return recorded
+}
+
+// skipLeft records an alert that is not sent because its address belongs to
+// someone who has left the team. The team sees that and can remove the
+// channel; nothing is removed for them.
+func (d *Dispatcher) skipLeft(ctx context.Context, id uint64) {
+	if err := d.repo.FinishDelivery(ctx, id, store.DeliveryLeft, "", d.o.Now()); err != nil {
+		d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
+	}
 }
 
 // attempt sends msg, and tries once more after a pause when the failure is
@@ -612,10 +654,10 @@ type endpoint struct {
 func (d *Dispatcher) send(ctx context.Context, c store.AlertChannel, msg Message) error {
 	if c.Kind == account.ChannelEmail {
 		// The log keeps the mail service's own words; the page says it in ours.
-		if err := d.mail.Send(ctx, account.Message{To: c.Target, Subject: msg.Subject, Text: msg.Text, HTML: msg.HTML}); err != nil {
+		if err := d.mail.Send(ctx, account.Message{To: c.Target, Subject: msg.Subject, Text: msg.Text, HTML: msg.HTML, Key: msg.Key}); err != nil {
 			d.o.Logger.Errorf("notify: mail to channel %d: %v", c.ID, err)
 
-			return mailError{later: mailLater(err)}
+			return newMailError(err)
 		}
 
 		return nil

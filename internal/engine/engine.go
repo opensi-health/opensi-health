@@ -18,6 +18,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/status"
+	"github.com/opensi-health/opensi-health/internal/vendor"
 )
 
 // Options wire the engine to the rest of the program. Every func may be nil.
@@ -69,6 +70,7 @@ type Engine struct {
 	since     map[uint32]time.Time    // first reading per service
 	proven    map[uint32]time.Time    // by monitor ID, see provenBy
 	observed  map[uint32]time.Time    // newest result already counted by Step
+	records   *vendor.Book            // see KeepRecords
 	incidents []*incident.Incident    // newest first
 	drift     map[uint32]DriftScore
 	slow      map[uint32]Trend // per monitor
@@ -157,6 +159,12 @@ func (e *Engine) LoadIncidents(list []incident.Incident) []incident.Incident {
 
 	list = slices.DeleteFunc(slices.Clone(list), e.Unreadable)
 	changed := e.markAlreadyOpen(list)
+
+	for i := range list {
+		if e.Rewindow(&list[i]) && !slices.ContainsFunc(changed, func(x incident.Incident) bool { return x.ID == list[i].ID }) {
+			changed = append(changed, list[i])
+		}
+	}
 
 	for i := range list {
 		if incident.Relabel(&list[i]) && !slices.ContainsFunc(changed, func(x incident.Incident) bool { return x.ID == list[i].ID }) {

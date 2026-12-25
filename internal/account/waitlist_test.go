@@ -46,6 +46,7 @@ func newLaunchRig(t *testing.T, change func(*Deps)) *launchRig {
 		change(&d)
 	}
 
+	r.repo.alerts = r.alerts
 	r.h = NewHandlers(d)
 
 	return r

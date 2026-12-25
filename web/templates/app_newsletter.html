@@ -1,14 +1,14 @@
 {{define "app_newsletter"}}
-<div class="pane">
+<div class="stack sm">
 <h1>{{.Title}}</h1>
-{{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
-{{if .Body}}<p class="sub center">{{.Body}}</p>{{end}}
-{{if and .Write .Contact}}<p class="sub center">{{.Write}} <a href="mailto:{{.Contact}}">{{.Contact}}</a>.</p>{{end}}
+{{if .Error}}<p class="err notice notice-warn" role="alert">{{.Error}}</p>{{end}}
+{{if .Body}}<p>{{.Body}}</p>{{end}}
+{{if and .Write .Contact}}<p>{{.Write}} <a href="mailto:{{.Contact}}">{{.Contact}}</a>.</p>{{end}}
+</div>
 {{if .Button}}<form method="post" action="{{.Action}}">
 <input type="hidden" name="token" value="{{.Token}}">
-<button class="bt bt-p bt-w" type="submit">{{.Button}}</button>
+<button class="btn big full" type="submit">{{.Button}}</button>
 </form>
-{{else if .Again}}<a class="bt bt-s bt-w" href="{{.Again}}">Sign up again</a>
-{{else}}<a class="bt bt-s bt-w" href="/">Go to the status page</a>{{end}}
-</div>
+{{else if .Again}}<a class="btn2 big full" href="{{.Again}}">Sign up again</a>
+{{else}}<a class="btn2 big full" href="/">Go to the status page</a>{{end}}
 {{end}}

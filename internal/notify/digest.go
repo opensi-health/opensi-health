@@ -77,8 +77,16 @@ func (b *emailBudget) room(use mailUse, limit int) bool {
 // provider sends ProviderDay in all: AlertsKept of them stay for alerts,
 // however many people ask to sign in, and what alerts have used is gone too.
 func (d *Dispatcher) TakeSignIn(ctx context.Context) bool {
+	_, ok := d.TakeSignInMail(ctx)
+
+	return ok
+}
+
+// TakeSignInMail is TakeSignIn for a caller that hands the email back,
+// with giveBack, when the send fails.
+func (d *Dispatcher) TakeSignInMail(ctx context.Context) (giveBack func(), ok bool) {
 	if d.o.EmailCap < 0 {
-		return true
+		return func() {}, true
 	}
 
 	d.budget.mu.Lock()
@@ -93,12 +101,28 @@ func (d *Dispatcher) TakeSignIn(ctx context.Context) bool {
 			d.o.Logger.Errorf("notify: %d sign-in emails went out today and there is no room for more until 00:00 UTC; sign-in with Google still works where it is set up", b.signIns)
 		}
 
-		return false
+		return nil, false
 	}
 
 	b.signIns++
+	day := b.day
 
-	return true
+	return func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+
+		// A day that has turned has a count of its own.
+		if b.day == day && b.signIns > 0 {
+			b.signIns--
+		}
+	}, true
+}
+
+// TakeNotice spends one of the day's emails on a notice about somebody's
+// alerts. It comes out of the share alerts have, short of the ones kept for
+// paying teams.
+func (d *Dispatcher) TakeNotice(ctx context.Context) (giveBack func(), ok bool) {
+	return d.spend(ctx, forFree)
 }
 
 // today starts the count of a new day. The caller holds the budget's lock.
@@ -127,15 +151,21 @@ func (d *Dispatcher) today(ctx context.Context) {
 	d.budget.emailDay = emailDay{day: day, used: used, weekly: sent}
 }
 
+// dayCap is how many alert emails the day has, where there is a cap. The
+// caller holds the budget's lock.
+func (d *Dispatcher) dayCap() int {
+	if d.o.EmailCap > 0 {
+		return d.o.EmailCap
+	}
+
+	// Sign-ins came out of the same mail.
+	return min(DailyEmailCap, ProviderDay-d.budget.signIns)
+}
+
 // spend takes one of the day's emails. The cap is logged once a day, when it
 // is reached.
 func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
-	limit := d.o.EmailCap
-	if limit == 0 {
-		limit = DailyEmailCap
-	}
-
-	if limit < 0 {
+	if d.o.EmailCap < 0 {
 		return func() {}, true
 	}
 
@@ -146,12 +176,7 @@ func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
 
 	d.today(ctx)
 
-	day := b.day
-
-	// Sign-ins came out of the same mail.
-	if d.o.EmailCap == 0 {
-		limit = min(limit, ProviderDay-b.signIns)
-	}
+	day, limit := b.day, d.dayCap()
 
 	if !b.room(use, limit) {
 		if use < forTest && !b.logged {
@@ -221,6 +246,18 @@ func (d *Dispatcher) SendDigests(ctx context.Context) (int, error) {
 
 		group := items[start:end]
 		start = end
+
+		if group[0].Left {
+			rec, cancel := recording(ctx)
+
+			for _, it := range group {
+				d.skipLeft(rec, it.ID)
+			}
+
+			cancel()
+
+			continue
+		}
 
 		// No room for this plan says nothing of the others: the last emails
 		// of the day are for paying teams.

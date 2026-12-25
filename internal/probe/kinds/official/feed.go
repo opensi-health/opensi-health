@@ -5,7 +5,6 @@ import (
 	"encoding/xml"
 	"html"
 	"io"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -55,25 +54,19 @@ func (i feedItem) link() string {
 	return firstNonEmpty(strings.TrimSpace(i.Link.Text), i.Link.Href)
 }
 
-// incidentLink is the link without the fragment that, after a path of its
-// own, names one update of the incident.
+// incidentLink is the link as it names the incident (probe.FeedLink).
 func (i feedItem) incidentLink() string {
-	u, err := url.Parse(i.link())
-	if err != nil || strings.Trim(u.Path, "/") == "" {
-		return i.link()
-	}
+	id, _ := probe.FeedLink(i.link())
 
-	u.Fragment = ""
-
-	return u.String()
+	return id
 }
 
 // ownLink reports whether the entry's link is one incident's own, and not
 // the page's front that every entry points at.
 func (i feedItem) ownLink() bool {
-	u, err := url.Parse(i.link())
+	_, own := probe.FeedLink(i.link())
 
-	return err == nil && (strings.Trim(u.Path, "/") != "" || u.Fragment != "" || u.RawQuery != "")
+	return own
 }
 
 // key ties together the updates of one incident: they share its link, or,
@@ -122,7 +115,27 @@ var (
 		// Datadog's pages open the newest update with its status: "Resolved - ...".
 		`|(^|\s)(resolved|completed) - `)
 	maintenanceRE = regexp.MustCompile(`\b(maintenance|scheduled)\b`)
-	majorRE       = regexp.MustCompile(`\b(major outage|full outage|service disruption|outage|unavailable|down)\b`)
+	// Work a service runs on a schedule, which can fail like any other:
+	// "Scheduled jobs failing".
+	scheduledWorkRE = regexp.MustCompile(`\bscheduled (jobs?|tasks?|runs?|actions?|workflows?|triggers?|functions?|queries|messages?|reports?)\b`)
+	// Words of a major outage in a title, and "downtime" where nothing beside
+	// it there says that it was planned or small.
+	majorTitleRE = regexp.MustCompile(`\b(major outage|full outage|service disruption|outage|unavailable|down)\b`)
+	downtimeRE   = regexp.MustCompile(`\bdowntime\b`)
+	smallRE      = regexp.MustCompile(`\b(scheduled|planned|brief|limited|minimal|partial|some|intermittent|zero|no|without)\b`)
+	// A title in the provider's own words for less than an outage.
+	lesserTitleRE = regexp.MustCompile(`\b(degraded|degradation|slow|slowness|latency)\b`)
+	// Words of something being out, of whatever it is.
+	looseRE = regexp.MustCompile(`\b(unavailable|unavailability|inaccessible|outage|service disruption|(is|are|went|been|now|completely) down)\b`)
+	// Beside them in one sentence: that it did not happen, that it is another's
+	// or only maybe, and that it is over ("will be fixed" is not).
+	deniedRE = regexp.MustCompile(`\b(not|never|no longer)\b|n['’]t\b`)
+	elseRE   = regexp.MustCompile(`\bupstream\b|\bunavailable or (incomplete|delayed|slow)\b`)
+	overRE   = regexp.MustCompile(`\b(has been|have been|was|were|is now|are now) (fully )?(resolved|fixed|restored|recovered|mitigated)\b|` +
+		`\b(back to normal|operating normally)\b`)
+	limitRE = regexp.MustCompile(`\b(some|small number|few|certain|may|might|briefly|intermittent|intermittently|regions?|subset|partial|partially|` +
+		`one model|except|dashboard|console|docs)\b`)
+	sentenceEndRE = regexp.MustCompile(`[.!?;]+(\s|$)`)
 	partialRE     = regexp.MustCompile(`\b(partial outage|partially|elevated errors?|increased errors?|error rates?)\b`)
 )
 
@@ -132,6 +145,72 @@ func plain(s string) string {
 	s = html.UnescapeString(tagRE.ReplaceAllString(html.UnescapeString(s), " "))
 
 	return spaceRE.ReplaceAllString(s, " ")
+}
+
+// whose is what a feed's words may call the whole of the service it is read
+// for: its names, and "the API" unless it is no API.
+type whose struct {
+	names []string
+	noAPI bool
+}
+
+// whole matches a sentence, or the second half of one, that says the whole
+// service is out: its subject is all of it, and nothing follows that narrows
+// what is out.
+func (w whose) whole() *regexp.Regexp {
+	all := []string{`(?:the|our) (?:(?:whole|entire) )?(?:platform|service)`, `all (?:of )?(?:our )?services`}
+	if !w.noAPI {
+		all = append(all, `(?:the|our) api`)
+	}
+
+	for _, n := range w.names {
+		all = append(all, regexp.QuoteMeta(strings.ToLower(n))+`(?: api)?`)
+	}
+
+	it := `(?:` + strings.Join(all, "|") + `)`
+	outage := `(?:a |an )?(?:(?:total|widespread|complete|major|full) )?(?:outage|service disruption)`
+	then := `(?: (?:for all (?:users|customers)|affecting all (?:users|customers|services|workloads)))?` +
+		`(?:,? (?:since|due to|because|and|but) .*)?\s*$`
+
+	return regexp.MustCompile(`(?:^|, and | - )(?:since [^,]+, )?(?:` +
+		`(?:we|` + it + `) (?:is|are|went|has been|have been) (?:(?:currently|completely|now|fully) )?(?:down|unavailable)` +
+		`|(?:we|` + it + `) (?:is|are) (?:currently )?(?:facing|experiencing|suffering) ` + outage + `(?: (?:of|on) ` + it + `)?` +
+		`|we are (?:currently )?investigating a (?:total|major|full) outage` +
+		`|(?:this|there) is a (?:total|widespread|complete|major|full) outage)` + then)
+}
+
+// sentences are those of an entry's body, in lower case.
+func (i feedItem) sentences() []string {
+	body := strings.ToLower(plain(i.Description + " " + i.Summary + " " + i.Content))
+
+	return sentenceEndRE.Split(strings.TrimSpace(body), -1)
+}
+
+// severe is how bad the words of an open entry say it is, where its page files
+// it under no severity. The whole service is out only where the title says so
+// or a sentence of the text says it of all of it; a looser word of something
+// being out is a part of it.
+func severe(it feedItem, w whose) string {
+	title := strings.ToLower(it.Title)
+	says := it.sentences()
+	whole := w.whole()
+
+	switch {
+	case partialRE.MatchString(strings.ToLower(it.text())):
+		return probe.OfficialPartial
+	case majorTitleRE.MatchString(title), downtimeRE.MatchString(title) && !smallRE.MatchString(title):
+		return probe.OfficialMajor
+	case slices.ContainsFunc(says, func(s string) bool {
+		return whole.MatchString(s) && !limitRE.MatchString(s) && !deniedRE.MatchString(s) && !overRE.MatchString(s)
+	}):
+		return probe.OfficialMajor
+	case !lesserTitleRE.MatchString(title) && slices.ContainsFunc(says, func(s string) bool {
+		return looseRE.MatchString(s) && !deniedRE.MatchString(s) && !elseRE.MatchString(s) && !overRE.MatchString(s)
+	}):
+		return probe.OfficialPartial
+	}
+
+	return probe.OfficialDegraded
 }
 
 // groupRE reads the "[Group: Component]" or "[Group]" that opens the title
@@ -198,7 +277,12 @@ func begun(items []feedItem, now time.Time) []feedItem {
 	return out
 }
 
-func parseFeed(body []byte, component string, now time.Time) (probe.OfficialState, error) {
+func parseFeed(body []byte, component string, now time.Time, who ...whose) (probe.OfficialState, error) {
+	var w whose
+	if len(who) > 0 {
+		w = who[0]
+	}
+
 	var f feed
 
 	dec := xml.NewDecoder(bytes.NewReader(body))
@@ -253,7 +337,7 @@ func parseFeed(body []byte, component string, now time.Time) (probe.OfficialStat
 
 	newest := latest[0]
 	out := operational
-	head := feedReading(items, newest, now)
+	head := feedReading(items, newest, now, w)
 
 	var notices []probe.Notice
 
@@ -275,7 +359,7 @@ func parseFeed(body []byte, component string, now time.Time) (probe.OfficialStat
 	// An earlier incident of its own link that the feed still has as being
 	// worked on is open too, whatever the newest entry is about.
 	for _, it := range latest[1:] {
-		r := feedReading(items, it, now)
+		r := feedReading(items, it, now, w)
 		if !r.open || r.maintenance || !it.ownLink() || !workedOnRE.MatchString(strings.ToLower(it.text())) {
 			continue
 		}
@@ -318,7 +402,7 @@ func feedOver(it feedItem) bool {
 
 // feedMaintenance reports whether an entry is about maintenance.
 func feedMaintenance(it feedItem) bool {
-	return it.hasCategory("maintenance") || maintenanceRE.MatchString(strings.ToLower(it.Title))
+	return it.hasCategory("maintenance") || maintenanceRE.MatchString(scheduledWorkRE.ReplaceAllString(strings.ToLower(it.Title), ""))
 }
 
 // feedBegan is what the entries of one incident say of its start: the date of
@@ -408,8 +492,7 @@ type reading struct {
 }
 
 // feedReading is what the newest entry of one incident says of it.
-func feedReading(items []feedItem, newest feedItem, now time.Time) reading {
-	text := strings.ToLower(newest.text())
+func feedReading(items []feedItem, newest feedItem, now time.Time, w whose) reading {
 	out := reading{maintenance: feedMaintenance(newest)}
 
 	stale := incidentStale
@@ -455,12 +538,8 @@ func feedReading(items []feedItem, newest feedItem, now time.Time) reading {
 		n.State = probe.OfficialPartial
 	case newest.hasCategory("info", "degraded", "degraded performance", "minor"):
 		n.State = probe.OfficialDegraded
-	case partialRE.MatchString(text):
-		n.State = probe.OfficialPartial
-	case majorRE.MatchString(text):
-		n.State = probe.OfficialMajor
 	default:
-		n.State = probe.OfficialDegraded
+		n.State = severe(newest, w)
 	}
 
 	out.notice = n

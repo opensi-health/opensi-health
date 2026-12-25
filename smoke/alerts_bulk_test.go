@@ -171,7 +171,7 @@ func TestAlertPicker(t *testing.T) {
 				Type: "keyDown", Key: "Enter", Code: "Enter", Text: "\r", WindowsVirtualKeyCode: 13}))
 		time.Sleep(time.Second)
 
-		if got := p.rows("#alerts"); len(got) != 1 || !strings.Contains(got[0], "Degraded and worse") {
+		if got := p.rows("#alerts"); len(got) != 1 || !strings.Contains(got[0], "Any problem") {
 			failf(t, "Enter on a checkbox changed the alert: %v", got)
 		}
 

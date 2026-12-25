@@ -281,16 +281,8 @@ func closedIn(body []byte, is func(incident) bool) (out probe.Ended, listed, ok 
 
 		// Only what the provider said once the incident was over: an
 		// earlier update may name a window it was still looking into.
-		for _, u := range inc.Updates {
-			if s := strings.ToLower(u.Status); s != "resolved" && s != "postmortem" {
-				continue
-			}
-
-			if a, b, found := impactWindow(plain(u.Body), out.Started, out.End); found {
-				out.ImpactStart, out.ImpactEnd = a, b
-
-				break
-			}
+		if a, b, found := impactWindow(inc.Updates, out.Started, out.End); found {
+			out.ImpactStart, out.ImpactEnd = a, b
 		}
 	}
 

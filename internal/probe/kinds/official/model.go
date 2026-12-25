@@ -47,37 +47,52 @@ func modelOf(title string) string {
 // DeepInfra provider"; leadRouteRE one named first, "Anthropic provider
 // degraded". "providers" is more than one route and matches neither.
 var (
-	routeRE     = regexp.MustCompile(`(?i)\b(?:on|for|from|via|with|affecting|in)\s+(?:the\s+)?([a-z0-9][\w.\-]*(?:\s+[a-z0-9][\w.\-]*){0,2}?)\s+(?:provider|upstream)\b`)
+	routeRE = regexp.MustCompile(`(?i)\b(?:on|for|from|via|with|affecting|in)\s+(?:the\s+)?([a-z0-9][\w.\-]*(?:\s+[a-z0-9][\w.\-]*){0,2}?)\s+(?:provider|upstream)\b`)
+	// "Errors on some requests routed to DeepSeek's own API", and
+	// "Microsoft Azure is down on OpenRouter".
+	routedRE = regexp.MustCompile(`(?i)\brouted to\s+(?:the\s+)?([a-z0-9][\w.\-]*(?:\s+[a-z0-9][\w.\-]*){0,2}?)(?:['’]s(?:\s+own)?\s+api)?\.?$`)
+	downOnRE = regexp.MustCompile(`(?i)^(?:the\s+)?([a-z0-9][\w.\-]*(?:\s+[a-z0-9][\w.\-]*){0,2}?)\s+is\s+(?:down|unavailable|failing|degraded)\s+on\s+\S+$`)
+
 	leadRouteRE = regexp.MustCompile(`(?i)^(?:the\s+)?([a-z0-9][\w.\-]*)\s+(?:provider|upstream)\b`)
 )
 
-// manyWords say a title is about more than one route.
-var manyWords = map[string]bool{
-	"multiple": true, "several": true, "some": true, "many": true, "all": true,
-	"various": true, "other": true, "most": true, "few": true,
-}
+// upstreams are the providers a gateway routes to, with the other names they
+// go by. A title names a route only when it is one of them.
+var upstreams = func() map[string]bool {
+	const names = `openai, anthropic, google, google vertex, vertex, vertex ai, google ai studio, google gemini, gemini,
+azure, microsoft azure, azure openai, amazon, amazon bedrock, aws bedrock, bedrock, meta, mistral, mistral ai,
+cohere, deepseek, xai, x.ai, groq, cerebras, sambanova, together, together ai, fireworks, fireworks ai,
+deepinfra, replicate, perplexity, cloudflare, cloudflare workers ai, novita, novita ai, novitaai, nebius,
+hyperbolic, lepton, parasail, friendli, friendliai, chutes, featherless, inference.net, avian, atlascloud,
+atlas cloud, baseten, nvidia, moonshot, moonshot ai, minimax, z.ai, zhipu, alibaba, alibaba cloud,
+siliconflow, inflection, ai21, reka, lambda, crusoe, gmicloud, phala, targon, venice, kluster, nscale,
+ncompass, digitalocean, databricks, oracle, tencent, baidu, xiaomi, stepfun`
+
+	out := map[string]bool{}
+	for _, n := range strings.Split(names, ",") {
+		out[strings.Join(strings.Fields(n), " ")] = true
+	}
+
+	return out
+}()
 
 // routeOf is the one upstream provider a gateway's incident title names, ""
-// when it names none or more than one.
+// when it names none we know, or more than one: the words stand as well for a
+// part of the gateway ("Login upstream is failing").
 func routeOf(title string) string {
 	title = strings.TrimSpace(title)
 
-	m := routeRE.FindStringSubmatch(title)
-	if m == nil {
-		m = leadRouteRE.FindStringSubmatch(title)
-	}
+	for _, re := range []*regexp.Regexp{routeRE, leadRouteRE, routedRE, downOnRE} {
+		if m := re.FindStringSubmatch(title); m != nil {
+			if !upstreams[strings.ToLower(strings.Join(strings.Fields(m[1]), " "))] {
+				return ""
+			}
 
-	if m == nil {
-		return ""
-	}
-
-	for _, w := range strings.Fields(strings.ToLower(m[1])) {
-		if manyWords[w] {
-			return ""
+			return m[1]
 		}
 	}
 
-	return m[1]
+	return ""
 }
 
 // capNarrow applies the per-model and per-route rules to a reading of a

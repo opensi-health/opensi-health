@@ -15,7 +15,8 @@
 <h1>{{title $d.Title}}</h1>
 <p class="lead">{{undated $i $.Now}}{{if $d.Server}} {{$d.ReachNote}}{{end}}</p>
 {{with $d.V}}{{if .Def.OfficialPage}}<p><a href="{{.Def.OfficialPage}}" rel="noopener nofollow" class="go wraps">The official {{.Def.OfficialOwner}} status page →</a></p>{{end}}{{end}}
-<p class="small dotted"><span>{{$d.Name}}</span> <span><i>· </i>{{if $d.Official}}{{$d.LeadNote}}{{else if $d.Server}}Found by our own checks{{else}}Measured by us{{end}}</span>{{range $d.Started}} <span><i>· </i>{{.}}</span>{{end}}{{if not $i.Open}} <span><i>· </i>resolved {{stamp $i.ResolvedAt}}</span>{{end}}</p>
+<p class="small dotted"><span>{{$d.Name}}</span> <span><i>· </i>{{if $d.Official}}{{$d.LeadNote}}{{else if $d.Server}}Found by our own checks{{else}}Measured by us{{end}}</span>{{range $d.Started}} <span><i>· </i>{{.}}</span>{{end}}{{with $d.Ended}} <span><i>· </i>{{.}}</span>{{end}}</p>
+{{with $d.Also}}<p class="small">{{if $i.Open}}Also affects{{else}}Also affected{{end}} {{range $n, $s := .}}{{if $n}}, {{end}}<a href="{{$s.URL}}">{{$s.Name}}</a>{{end}}</p>{{end}}
 </section>
 
 {{/* A figure is shown only when there is one: no dash, and no zero that was never counted. */}}
@@ -46,13 +47,34 @@
 </section>
 {{end}}
 
-<section class="card">
-<div class="card-h"><h2>Timeline</h2></div>
-<div class="pad"><ol class="tl">
-{{range $i.Detail.Timeline}}<li>{{if eq .Tone "bad"}}{{glyph $i.Severity}}{{else if eq .Tone "ok"}}{{glyph (statusOf "operational")}}{{else}}<span class="tone {{if eq .Tone "info"}}info{{end}}"></span>{{end}}
+{{/* The vendor's own record: one for every service the incident touched. */}}
+{{with $d.Vendor}}
+<section id="vendor" class="card">
+<div class="card-h"><h2>What {{.Owner}} posted</h2></div>
+<div class="pad stack">
+{{if or .Times .Quote}}<div class="stack sm">{{with .Times}}<p>{{.}}</p>{{end}}
+{{with .Quote}}<p class="small">In its words: {{template "vendor-quote" .}}</p>{{end}}</div>{{end}}
+<ol class="posts">
+{{range .Updates}}<li>
+<p class="line tight">{{with .State}}<b>{{.}}</b>{{end}}{{with .When}}<span class="small num">{{.}}</span>{{end}}</p>
+{{range .Paras}}<p>{{template "vendor-quote" .}}</p>{{end}}
+</li>{{end}}
+</ol>
+<p class="small">{{if .URL}}<a href="{{.URL}}" rel="noopener nofollow">See this incident on {{.Host}}</a> · {{end}}Read from the official status page, last on {{.Read}}</p>
+</div>
+</section>
+{{end}}
+
+{{$fold := and $d.Vendor $d.Official}}
+<section class="card{{if $fold}} pad{{end}}">
+{{if $fold}}<details id="recorded" class="folded"><summary><h2>How we recorded this</h2>{{icon "down"}}</summary>
+<p class="small">{{$d.Vendor.Ours}}</p>
+{{else}}<div class="card-h"><h2>Timeline</h2></div>
+{{end}}<div{{if not $fold}} class="pad"{{end}}><ol class="tl">
+{{range $i.ShownTimeline}}<li>{{if eq .Tone "bad"}}{{glyph $i.Severity}}{{else if eq .Tone "ok"}}{{glyph (statusOf "operational")}}{{else}}<span class="tone {{if eq .Tone "info"}}info{{end}}"></span>{{end}}
 <time datetime="{{iso .At}}">{{if $d.MultiDay}}{{stamp .At}}{{else}}{{clock .At}}{{end}}</time>
 <p>{{with vendorSaid (openedText $i .Text)}}{{.Before}} {{template "vendor-quote" .Quote}}{{else}}{{openedText $i .Text}}{{end}}</p></li>
-{{end}}</ol></div>
+{{end}}</ol></div>{{if $fold}}</details>{{end}}
 </section>
 </div>
 
@@ -62,7 +84,7 @@
 {{if not ($.Can "alerts")}}{{if $d.V}}{{template "look-service-alerts" dict "V" $d.V "Source" $d.Path}}{{else}}{{template "look-alerts-bar" $d.Path}}{{end}}{{end}}
 <div class="card pad stack side-acts">
 {{if $.Can "alerts"}}<a href="{{.AlertsHref}}" class="btn full">Get an alert next time</a>{{end}}
-<button type="button" class="btn2 full" data-copy="{{$d.Share}}" data-done="Link copied" data-event="incident_link_shared">Copy link to this incident</button>
+<button type="button" class="btn2 full" data-copy="{{$d.Share}}" data-done="Link copied" data-event="incident_link_shared" data-script hidden>Copy link to this incident</button>
 <a href="/status/{{$i.Service}}" class="btn2 full">{{or $d.Name $i.ServiceName}} status</a>
 </div>
 <noscript><p class="small">Link to this incident: <span class="mono">{{$d.Share}}</span></p></noscript>

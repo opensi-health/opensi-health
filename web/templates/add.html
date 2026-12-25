@@ -1,0 +1,131 @@
+{{define "content"}}
+{{$d := .D}}
+<div class="wrap text stack page app">
+{{/* Every answer is one heading and one line under it. Only the host we read
+     in what was typed is ever shown. */}}
+{{if eq $d.State "form"}}
+{{if $d.Removed}}<p class="notice notice-ok" role="status">Done. The page is gone and we don’t check it any more.</p>{{end}}
+{{template "add-form" $d}}
+{{else if eq $d.State "checking"}}
+<section class="stack lg" id="answer" role="status">
+<h1>Looking at {{$d.Host}}</h1>
+<p class="lead">This usually takes under a minute. Its page opens here by itself.</p>
+<div><a href="/add/{{$d.Host}}" class="btn2">Look now</a></div>
+</section>
+{{else if eq $d.State "catalog"}}
+<section class="stack lg" id="answer">
+<h1>We already track {{$d.Host}}</h1>
+<p class="lead">It is part of {{$d.R.Name}}{{if $d.HasOfficial}}, read from its official status page{{end}}.</p>
+<div><a href="/status/{{$d.R.Service}}" class="btn">Open its page</a></div>
+</section>
+{{else if eq $d.State "not-reached"}}
+<section class="stack lg" id="answer">
+<h1>We couldn’t reach {{$d.Host}}</h1>
+<p class="lead">{{$d.Reason}}</p>
+<p class="small">Nothing was saved. Check the spelling, or wait 10 minutes if it is right.</p>
+<form method="get" action="/add"><input type="hidden" name="site" value="{{$d.Host}}"><button type="submit" class="btn">Change the address</button></form>
+</section>
+{{else if eq $d.State "turns-away"}}
+<section class="stack lg" id="answer">
+<h1>{{$d.Host}} turns automated checks away</h1>
+<p class="lead">It refused our checker ({{$d.R.Code}}), so we can’t tell whether it works for people. It has no page here.</p>
+<p>Is it yours? <a href="/bot">How to let our checker in</a></p>
+</section>
+{{else if eq $d.State "not-address"}}
+{{template "add-form" $d}}
+{{else if eq $d.State "no-fit"}}
+<section class="stack lg" id="answer">
+<h1>Is it an AI app?</h1>
+{{if $d.R.Leaves}}<p class="lead">The home page of {{$d.Host}} only sends visitors on to another address, so there was nothing to read.</p>
+{{else if $d.R.Unread}}<p class="lead">{{$d.Host}} answered, but not in a form we could read.</p>
+{{else}}<p class="lead">Public pages are for AI apps and what they run on. The title and description of {{$d.Host}} don’t say that it is one.</p>{{end}}
+</section>
+<section class="stack lg">
+{{if $d.Prove}}<div class="stack sm"><h2>It’s mine</h2>
+<p>Add one line to your site and pick what it runs on. Its page goes live at once.</p>
+<div><a href="/site/{{or $d.Site $d.Host}}/owner" class="btn">Show me the line</a></div></div>{{end}}
+<form method="post" action="/add/{{$d.Host}}/again" class="stack sm">
+<h2>It’s someone else’s</h2>
+<p>A person here can look at it. That can take some days.</p>
+<input type="hidden" name="said" value="is">
+<div class="line"><button type="submit" class="btn2">Ask for a look</button></div>
+</form>
+{{template "add-private" $d}}
+</section>
+{{else if eq $d.State "held"}}
+<section class="stack lg" id="answer">
+<h1>We look at this name first</h1>
+{{if eq $d.R.Why "filter"}}<p class="lead">Our safety filter hasn’t answered for {{$d.Host}} yet. We ask it again by ourselves. Come back to this address to see the answer.</p>
+{{else}}<p class="lead">{{$d.Host}} is close to a name that people know, or is written in another script, so a person looks before it gets a public page. That can take some days. Come back to this address to see the answer.</p>{{end}}
+{{template "add-private" $d}}
+</section>
+{{else if eq $d.State "waiting"}}
+<section class="stack lg" id="answer">
+<h1>A person will look at {{$d.Host}}</h1>
+<p class="lead">It has no public page until then. Come back to this address to see the answer.</p>
+{{template "add-private" $d}}
+</section>
+{{else if eq $d.State "refused"}}
+<section class="stack lg" id="answer">
+<h1>We don’t give this site a page</h1>
+<p class="lead">A safety filter lists it as harmful or adult.{{with $d.Contact}} If that is wrong, write to <a href="mailto:{{.}}">{{.}}</a>.{{end}}</p>
+</section>
+{{else if eq $d.State "said-no"}}
+<section class="stack lg" id="answer">
+<h1>We don’t give this name a page</h1>
+<p class="lead">A person looked at it, or nobody could confirm it in time.{{with $d.Contact}} If that is wrong, write to <a href="mailto:{{.}}">{{.}}</a>.{{end}}</p>
+</section>
+{{else if eq $d.State "owner-no"}}
+<section class="stack lg" id="answer">
+<h1>We don’t check {{$d.Host}}</h1>
+<p class="lead">Its owner asked us not to.</p>
+<p><a href="/site/{{$d.Host}}/owner">Is it yours?</a></p>
+</section>
+{{else if or (eq $d.State "limit-day") (eq $d.State "limit-hour")}}
+<section class="stack lg" id="answer" role="alert">
+<h1>That’s the limit for now</h1>
+<p class="lead">{{if eq $d.State "limit-day"}}You can add {{$d.PerDay}} apps a day, or {{$d.More}} when you sign in.{{else}}That’s a lot of tries in an hour. Please wait a little.{{end}}</p>
+{{if and (eq $d.State "limit-day") (not $d.SignedIn) (.Can "signin")}}<div><a href="/signin" class="btn">Sign in</a></div>{{end}}
+</section>
+{{else}}
+<section class="stack lg" id="answer" role="alert">
+<h1>There is no room right now</h1>
+<p class="lead">{{if eq $d.State "full-visitors"}}Today’s places for visitors are taken. {{if .Can "signin"}}Sign in to add yours now, or try again tomorrow.{{else}}Please try again tomorrow.{{end}}{{else if eq $d.State "full-day"}}Today’s places are taken. Please try again tomorrow.{{else if eq $d.State "full-hour"}}Please try again in an hour.{{else if eq $d.State "full-domain"}}This domain has as many pages as we give one.{{if .Can "signin"}} Sign in to add yours.{{end}}{{else}}We aren’t adding public pages at the moment.{{end}}</p>
+{{if and (or (eq $d.State "full-visitors") (eq $d.State "full-domain")) (.Can "signin")}}<div><a href="/signin" class="btn">Sign in</a></div>{{end}}
+{{if $d.Host}}{{template "add-private" $d}}{{end}}
+</section>
+{{end}}
+{{if not (or (eq $d.State "form") (eq $d.State "not-address") (eq $d.State "checking"))}}<div><a href="/add" class="go">Add another app →</a></div>{{end}}
+</div>
+{{end}}
+
+{{define "add-form"}}
+<section class="stack">
+<h1>Add your app</h1>
+<p class="lead">We check whether it answers and give it a page of its own, with a badge for your site. Free.</p>
+{{with .Yours}}<p id="yours">Your pages: {{range $i, $h := .}}{{if $i}}, {{end}}<a href="/site/{{$h}}">{{$h}}</a>{{end}}</p>{{end}}
+</section>
+<form method="post" action="/add" class="stack xl" id="add">
+<div class="stack sm">
+<label for="add-site"><b>Your app’s address</b></label>
+<input id="add-site" name="address" required maxlength="500" placeholder="myapp.com" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" class="in tall"{{with or .Typed .Host}} value="{{.}}"{{end}}{{if eq .State "not-address"}} aria-invalid="true" aria-describedby="add-error" autofocus{{end}}>
+{{if eq .State "not-address"}}<p id="add-error" class="ferr" role="alert">We can’t use that address. Type the name of a public website, such as myapp.com.</p>{{else}}<p class="small">We check its home page.</p>{{end}}
+</div>
+{{if .Private}}<fieldset class="stack sees">
+<legend><b>Who can see its page?</b></legend>
+<label><input type="radio" name="where" value="public" checked><span><b>Everyone</b><small>A public page and a badge. No account needed.</small></span></label>
+<label><input type="radio" name="where" value="private"><span><b>Only me</b><small>Any website or API. We tell you when it stops answering.{{if not .SignedIn}} You sign in for that.{{end}}</small></span></label>
+</fieldset>{{else}}<input type="hidden" name="where" value="public">{{end}}
+<div class="stack">
+<div><button type="submit" class="btn big">Add it</button></div>
+<p class="small">Public pages are for AI apps and what they run on. We keep the name of the site, not who sent it. <a href="/bot">How we check</a> · <a href="/privacy#websites">Privacy</a></p>
+</div>
+</form>
+{{end}}
+
+{{define "add-private"}}{{if .Private}}<form method="post" action="/watch" class="stack sm">
+<input type="hidden" name="address" value="{{.Host}}">
+<h2>Only for you</h2>
+<p>Watch it privately instead. Nobody else sees it.</p>
+<div><button type="submit" class="btn2">Watch it privately</button></div>
+</form>{{end}}{{end}}

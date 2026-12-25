@@ -60,7 +60,7 @@ func TestAuditRetentionCron(t *testing.T) {
 	a, m, log := auditAccounts(t, 365)
 	ctx := &gofr.Context{Context: context.Background()}
 
-	del := regexp.QuoteMeta(`DELETE FROM audit_log WHERE at < ? ORDER BY at LIMIT ?`)
+	del := `DELETE FROM audit_log WHERE at < \? AND NOT .* ORDER BY at LIMIT \?`
 
 	m.ExpectExec(del).WithArgs("2025-10-04 12:00:00.000", 5000).WillReturnResult(sqlmock.NewResult(0, 5000))
 	m.ExpectExec(del).WithArgs("2025-10-04 12:00:00.000", 5000).WillReturnResult(sqlmock.NewResult(0, 12))
@@ -93,5 +93,14 @@ func TestWhatHappenedToReportsIsLogged(t *testing.T) {
 
 	if e := issuesEntry(1, "removed"); e.Detail.Name != "1 report" {
 		t.Errorf("one: %+v", e)
+	}
+}
+
+// And what an operator did to submitted websites, and to how many.
+func TestWhatHappenedToWebsitesIsLogged(t *testing.T) {
+	for what, want := range map[string]string{"kept": "admin.sites_keep", "removed": "admin.sites_remove"} {
+		if e := sitesEntry(2, what); e.Action != want || e.Detail.Name != "2 websites" || e.TargetID != "" {
+			t.Errorf("%s: %+v", what, e)
+		}
 	}
 }

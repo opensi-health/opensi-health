@@ -1,0 +1,40 @@
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" version="2.0">
+<channel>
+<title>fal Status - Incident history</title>
+<link>https://status.fal.ai</link>
+<description>fal</description>
+<pubDate>Tue, 29 Sep 2026 08:23:20 +0000</pubDate>
+<item>
+<title>fal.run is unreachable for synchronous requests</title>
+<description> Type: Incident Duration: 30 minutes Affected Components: Model API Sep 4, 14:28:00 GMT+0 - Resolved - This incident has been resolved. Sep 4, 14:21:00 GMT+0 - Identified - Identified the issue Sep 4, 13:58:00 GMT+0 - Investigating - We are not processing requests calling directly to [fal.run](http://fal.run) domain. </description>
+<content:encoded><![CDATA[ <p><strong>Type:</strong> Incident</p> <p><strong>Duration:</strong> 30 minutes</p> <p><strong>Affected Components:</strong> </p> <p><small>Sep <var data-var='date'> 4</var>, <var data-var='time'>14:28:00</var> GMT+0</small><br><strong>Resolved</strong> - This incident has been resolved..</p> <p><small>Sep <var data-var='date'> 4</var>, <var data-var='time'>14:21:00</var> GMT+0</small><br><strong>Identified</strong> - Identified the issue.</p> <p><small>Sep <var data-var='date'> 4</var>, <var data-var='time'>13:58:00</var> GMT+0</small><br><strong>Investigating</strong> - We are not processing requests calling directly to [fal.run](http://fal.run) domain..</p> ]]></content:encoded>
+<pubDate>Fri, 4 Sep 2026 13:58:00 +0000</pubDate>
+<link>https://status.fal.ai/incident/cmtn4hy2u0d4r1mqj4tgiir1w</link>
+<guid>https://status.fal.ai/incident/cmtn4hy2u0d4r1mqj4tgiir1w</guid>
+</item>
+<item>
+<title>Degraded outbound DNS from runners</title>
+<description> Type: Incident Duration: 1 hour and 15 minutes Affected Components: Serverless API, Model API Jun 30, 00:29:11 GMT+0 - Resolved - This incident has been resolved. Jun 29, 23:49:56 GMT+0 - Monitoring - We implemented a fix and are currently monitoring the result. Jun 29, 23:18:15 GMT+0 - Identified - We are continuing to work on a fix for this incident. Jun 29, 23:14:28 GMT+0 - Investigating - We are currently investigating this incident. </description>
+<content:encoded><![CDATA[ <p><strong>Type:</strong> Incident</p> <p><strong>Duration:</strong> 1 hour and 15 minutes</p> <p><strong>Affected Components:</strong> </p> <p><small>Jun <var data-var='date'> 30</var>, <var data-var='time'>00:29:11</var> GMT+0</small><br><strong>Resolved</strong> - This incident has been resolved..</p> <p><small>Jun <var data-var='date'> 29</var>, <var data-var='time'>23:49:56</var> GMT+0</small><br><strong>Monitoring</strong> - We implemented a fix and are currently monitoring the result..</p> <p><small>Jun <var data-var='date'> 29</var>, <var data-var='time'>23:18:15</var> GMT+0</small><br><strong>Identified</strong> - We are continuing to work on a fix for this incident..</p> <p><small>Jun <var data-var='date'> 29</var>, <var data-var='time'>23:14:28</var> GMT+0</small><br><strong>Investigating</strong> - We are currently investigating this incident..</p> ]]></content:encoded>
+<pubDate>Mon, 29 Jun 2026 23:14:28 +0000</pubDate>
+<link>https://status.fal.ai/incident/cmqzu4kxt01ou0kn47yjaftcm</link>
+<guid>https://status.fal.ai/incident/cmqzu4kxt01ou0kn47yjaftcm</guid>
+</item>
+<item>
+<title>Elevated API error rates</title>
+<description> Type: Incident Duration: 1 hour and 16 minutes Affected Components: Serverless API, Model API May 12, 09:09:45 GMT+0 - Resolved - This incident has been resolved. May 12, 08:21:09 GMT+0 - Investigating - We are currently investigating this incident. May 12, 07:57:06 GMT+0 - Resolved - This incident has been resolved. May 12, 07:53:44 GMT+0 - Investigating - We are currently investigating this incident. </description>
+<content:encoded><![CDATA[ <p><strong>Type:</strong> Incident</p> <p><strong>Duration:</strong> 1 hour and 16 minutes</p> <p><strong>Affected Components:</strong> </p> <p><small>May <var data-var='date'> 12</var>, <var data-var='time'>09:09:45</var> GMT+0</small><br><strong>Resolved</strong> - This incident has been resolved..</p> <p><small>May <var data-var='date'> 12</var>, <var data-var='time'>08:21:09</var> GMT+0</small><br><strong>Investigating</strong> - We are currently investigating this incident..</p> <p><small>May <var data-var='date'> 12</var>, <var data-var='time'>07:57:06</var> GMT+0</small><br><strong>Resolved</strong> - This incident has been resolved..</p> <p><small>May <var data-var='date'> 12</var>, <var data-var='time'>07:53:44</var> GMT+0</small><br><strong>Investigating</strong> - We are currently investigating this incident..</p> ]]></content:encoded>
+<pubDate>Tue, 12 May 2026 07:53:44 +0000</pubDate>
+<link>https://status.fal.ai/incident/cmp2c3m6x02l3m7mf5n63nufc</link>
+<guid>https://status.fal.ai/incident/cmp2c3m6x02l3m7mf5n63nufc</guid>
+</item>
+<item>
+<title>REST API and Web Platform is having DNS issues (does not affect inference services)</title>
+<description> Type: Incident Duration: 1 hour and 39 minutes Affected Components: Website → Feb 20, 08:13:14 GMT+0 - Resolved - This incident has been resolved. Feb 20, 06:33:57 GMT+0 - Investigating - We are currently investigating this incident. </description>
+<content:encoded><![CDATA[ <p><strong>Type:</strong> Incident</p> <p><strong>Duration:</strong> 1 hour and 39 minutes</p> <p><strong>Affected Components:</strong> </p> <p><small>Feb <var data-var='date'> 20</var>, <var data-var='time'>08:13:14</var> GMT+0</small><br><strong>Resolved</strong> - This incident has been resolved..</p> <p><small>Feb <var data-var='date'> 20</var>, <var data-var='time'>06:33:57</var> GMT+0</small><br><strong>Investigating</strong> - We are currently investigating this incident..</p> ]]></content:encoded>
+<pubDate>Fri, 20 Feb 2026 06:33:57 +0000</pubDate>
+<link>https://status.fal.ai/incident/cmluil0h20f2it3iipk23cpjo</link>
+<guid>https://status.fal.ai/incident/cmluil0h20f2it3iipk23cpjo</guid>
+</item>
+</channel>
+</rss>

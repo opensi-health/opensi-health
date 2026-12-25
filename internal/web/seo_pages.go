@@ -409,8 +409,8 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 		case !o.Last.Open():
 			var ended time.Time
 			for _, inc := range o.List {
-				if inc.ResolvedAt.After(ended) {
-					ended = inc.ResolvedAt
+				if inc.Ended().After(ended) {
+					ended = inc.Ended()
 				}
 			}
 
@@ -599,7 +599,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 			case apartStart(last) && last.Open():
 				lastA = fmt.Sprintf("It is happening now: %s. %s.", severity, longSince(last))
 			case apartStart(last):
-				lastA = fmt.Sprintf("%s: %s. It ended on %s.", longSince(last), severity, last.ResolvedAt.UTC().Format(stampLayout))
+				lastA = fmt.Sprintf("%s: %s. It ended on %s.", longSince(last), severity, last.Ended().UTC().Format(stampLayout))
 			case last.Open():
 				lastA = fmt.Sprintf("It is happening now: %s since %s, %s so far.", severity, when, incident.Human(last.ShownDuration(p.Now)))
 			default:

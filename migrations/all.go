@@ -3,6 +3,10 @@
 package migrations
 
 import (
+	"errors"
+	"strings"
+
+	"github.com/go-sql-driver/mysql"
 	"gofr.dev/pkg/gofr/migration"
 )
 
@@ -29,6 +33,12 @@ func All() map[int64]migration.Migrate {
 		deliveryIndexKey: run(deliveryIndex...),
 		categoriesKey:    run(categories...),
 		weeklyKey:        {UP: addWeekly},
+		alertChoiceKey:   run(alertChoice...),
+		alertHistoryKey:  run(alertHistory...),
+		removedKey:       run(removedItems...),
+		profileKey:       run(profileColumns...),
+		alertEmailKey:    run(alertEmailLinks...),
+		cancelAtEndKey:   run(cancelAtEnd...),
 		unreadKey:        run(unreadTables...),
 		guestKey:         run(guests...),
 		ownersKey:        run(ownerTables...),
@@ -36,6 +46,9 @@ func All() map[int64]migration.Migrate {
 		myServicesKey:    {UP: addMyServices},
 		connectedAppsKey: run(connectedApps...),
 		serviceUsesKey:   run(serviceUses...),
+		sitesKey:         run(sitesTables...),
+		vendorKey:        run(vendorIncidents...),
+		alertEmailAtKey:  run(alertEmailAt...),
 	}
 }
 
@@ -248,6 +261,66 @@ func addWeekly(d migration.Datasource) error {
 	return err
 }
 
+// cancelAtEndKey keeps that a subscription was cancelled at the end of its
+// period: it stays active until then, and the Billing page says that it ends
+// and that nothing more is charged.
+const cancelAtEndKey = 20261228010006
+
+var cancelAtEnd = []string{
+	`ALTER TABLE subscriptions ADD COLUMN cancel_at_period_end TINYINT(1) NOT NULL DEFAULT 0 AFTER current_period_end`,
+}
+
+// alertChoiceKey lets an alert go to the channels chosen for it, and a
+// channel have a name. channel_ids is NULL for every channel, those added
+// later included, as every alert went before; otherwise it lists the IDs of
+// the channels chosen. The ID of a channel that is removed stays in it and
+// leads nowhere, so that the channel can be put back.
+const alertChoiceKey = 20261228010001
+
+var alertChoice = []string{
+	`ALTER TABLE alert_rules ADD COLUMN channel_ids JSON NULL AFTER min_severity`,
+	`ALTER TABLE alert_channels ADD COLUMN name VARCHAR(64) NOT NULL DEFAULT '' AFTER kind`,
+}
+
+// alertHistoryKey keeps with each delivery what the history shows of it: the
+// service, the alert's heading and what the channel was called. The text of
+// an alert that did not arrive is kept for some days in a table of its own,
+// so that it can be sent again.
+const alertHistoryKey = 20261228010002
+
+var alertHistory = []string{
+	`ALTER TABLE alert_deliveries ADD COLUMN service_id INT UNSIGNED NOT NULL DEFAULT 0 AFTER incident_id, ` +
+		`ADD COLUMN subject VARCHAR(255) NOT NULL DEFAULT '' AFTER event, ` +
+		`ADD COLUMN channel VARCHAR(64) NOT NULL DEFAULT '' AFTER subject, ` +
+		`ADD KEY ix_alert_deliveries_history (team_id, id)`,
+	`CREATE TABLE IF NOT EXISTS alert_messages (
+		delivery_id BIGINT UNSIGNED NOT NULL,
+		team_id     BIGINT UNSIGNED NOT NULL,
+		body        MEDIUMTEXT      NOT NULL,
+		created_at  DATETIME(3)     NOT NULL,
+		PRIMARY KEY (delivery_id),
+		KEY ix_alert_messages_created (created_at),
+		CONSTRAINT fk_alert_messages_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE
+	)` + tableOpts,
+}
+
+// removedKey keeps what was just removed for the few minutes in which the
+// removal can be taken back: alerts, or a channel with its secret still
+// sealed. A sweep every minute deletes what is older.
+const removedKey = 20261228010003
+
+var removedItems = []string{
+	`CREATE TABLE IF NOT EXISTS removed_items (
+		id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+		team_id    BIGINT UNSIGNED NOT NULL,
+		body       MEDIUMTEXT      NOT NULL,
+		removed_at DATETIME(3)     NOT NULL,
+		PRIMARY KEY (id),
+		KEY ix_removed_items_at (removed_at),
+		CONSTRAINT fk_removed_items_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE
+	)` + tableOpts,
+}
+
 // deliveryIndexKey indexes a channel's deliveries, so the latest delivery of
 // each channel, which the dashboard shows as Last alert, is one lookup and
 // not a scan of every delivery the team ever had.
@@ -257,6 +330,70 @@ var deliveryIndex = []string{
 	`ALTER TABLE alert_deliveries ADD KEY ix_alert_deliveries_channel (team_id, channel_id, id)`,
 }
 
+// profileKey adds what a person chooses about their own account: the time
+// zone the signed-in pages show times in (” is UTC), and the address their
+// alerts go to (NULL is the one they sign in with). Both are one statement,
+// so a run that fails leaves neither.
+const profileKey = 20261228010004
+
+var profileColumns = []string{
+	`ALTER TABLE users ADD COLUMN time_zone VARCHAR(64) NOT NULL DEFAULT '' AFTER google_sub, ` +
+		`ADD COLUMN alert_email VARCHAR(255) NULL AFTER time_zone, ` +
+		`ADD KEY ix_users_alert_email (alert_email)`,
+}
+
+// alertEmailKey adds the links that confirm an alert address. An address is
+// used for alerts only once its link was: until then it is a row here and
+// nothing else. token_hash is the SHA-256 of the token in the link.
+const alertEmailKey = 20261228010005
+
+var alertEmailLinks = []string{
+	`CREATE TABLE IF NOT EXISTS alert_email_links (
+		token_hash CHAR(64)        NOT NULL,
+		user_id    BIGINT UNSIGNED NOT NULL,
+		email      VARCHAR(255)    NOT NULL,
+		created_at DATETIME(3)     NOT NULL,
+		expires_at DATETIME(3)     NOT NULL,
+		used_at    DATETIME(3)     NULL,
+		PRIMARY KEY (token_hash),
+		KEY ix_alert_email_links_user (user_id),
+		KEY ix_alert_email_links_expires (expires_at),
+		CONSTRAINT fk_alert_email_links_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+	)` + tableOpts,
+}
+
+// vendorKey adds the incidents as the vendors' own status pages tell them:
+// one row for one incident of a page, whichever services it touched. A
+// vendor's identifier can differ from another by case alone. It only adds a
+// table.
+const vendorKey = 20261228010007
+
+var vendorIncidents = []string{
+	`CREATE TABLE IF NOT EXISTS vendor_incidents (
+		page          VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+		vendor_id     VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+		also_ids      JSON          NOT NULL,
+		url           VARCHAR(512)  NOT NULL DEFAULT '',
+		title         VARCHAR(1000) NOT NULL,
+		level         VARCHAR(40)   NOT NULL DEFAULT '',
+		maintenance   TINYINT(1)    NOT NULL DEFAULT 0,
+		posted_at     DATETIME(3)   NULL,
+		resolved_at   DATETIME(3)   NULL,
+		impact_start  DATETIME(3)   NULL,
+		impact_end    DATETIME(3)   NULL,
+		impact_from   VARCHAR(8)    NOT NULL DEFAULT '',
+		impact_text   TEXT          NOT NULL,
+		parts         JSON          NOT NULL,
+		part_ids      JSON          NOT NULL,
+		updates       JSON          NOT NULL,
+		origin        VARCHAR(8)    NOT NULL,
+		first_read_at DATETIME(3)   NOT NULL,
+		read_at       DATETIME(3)   NOT NULL,
+		PRIMARY KEY (page, vendor_id),
+		KEY ix_vendor_incidents_posted (posted_at)
+	)` + tableOpts,
+}
+
 // The service a waitlist row asks about: "alert me about OpenAI" is kept as
 // the service's slug. It is empty for a row that is not about one service, and
 // for every row stored before the column was there.
@@ -264,16 +401,42 @@ var waitlistService = []string{
 	`ALTER TABLE waitlist ADD COLUMN service VARCHAR(64) NOT NULL DEFAULT '' AFTER source`,
 }
 
+// run makes a migration of statements. MySQL commits each ALTER and CREATE by
+// itself, and GoFr records the version only once all of them ran: a process
+// stopped in between runs the same statements again at its next start. So
+// every statement has to be safe to run twice. A CREATE TABLE says IF NOT
+// EXISTS; for an ALTER, see applied.
 func run(stmts ...string) migration.Migrate {
 	return migration.Migrate{UP: func(d migration.Datasource) error {
 		for _, s := range stmts {
-			if _, err := d.SQL.Exec(s); err != nil {
+			if _, err := d.SQL.Exec(s); err != nil && !applied(s, err) {
 				return err
 			}
 		}
 
 		return nil
 	}}
+}
+
+// The errors MySQL answers an ALTER with that adds what is already there.
+const (
+	errDuplicateColumn = 1060
+	errDuplicateKey    = 1061
+)
+
+// applied reports whether err says that the ALTER stmt ran before. MySQL
+// names only the first column or key it finds, and says nothing of the
+// others in the same statement. That is enough here for one reason: in
+// MySQL 8.0 an ALTER is atomic, so either all of its clauses took effect or
+// none did, and the one thing that adds these columns is this very statement.
+// It would not be enough for a column that something else may have added: a
+// migration must never add a column or key that another one adds, and a
+// shipped statement is never edited to add one more.
+func applied(stmt string, err error) bool {
+	var my *mysql.MySQLError
+
+	return strings.HasPrefix(stmt, "ALTER TABLE ") && errors.As(err, &my) &&
+		(my.Number == errDuplicateColumn || my.Number == errDuplicateKey)
 }
 
 const tableOpts = ` ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`
@@ -691,4 +854,14 @@ var serviceInterest = []string{
 		searches   INT UNSIGNED NOT NULL DEFAULT 0,
 		PRIMARY KEY (day, service_id)
 	)` + tableOpts,
+}
+
+// alertEmailAtKey keeps when a person confirmed their alert address. The link
+// that stops alerts to an address is signed with it, so a link made before a
+// confirmation does not undo it. NULL is an address confirmed before this, or
+// none.
+const alertEmailAtKey = 20261228010008
+
+var alertEmailAt = []string{
+	`ALTER TABLE users ADD COLUMN alert_email_at DATETIME(3) NULL AFTER alert_email`,
 }

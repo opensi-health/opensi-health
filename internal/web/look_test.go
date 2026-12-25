@@ -4,13 +4,13 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"gofr.dev/pkg/gofr"
 	"time"
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/status"
+
+	"gofr.dev/pkg/gofr"
 )
 
 // somedays is n days up to 22 Dec 2026, all operational but the ones given.
@@ -144,8 +144,25 @@ func TestAPageHasOneOfTheTwoStylesheets(t *testing.T) {
 		}
 	}
 
-	if seen["look.css"] < 100 || seen["app.css"] == 0 {
-		t.Fatalf("pages by stylesheet: %v; the test needs both kinds", seen)
+	if seen["look.css"] < 100 {
+		t.Fatalf("pages by stylesheet: %v; the test needs more", seen)
+	}
+
+	visitors(w)
+
+	// The signed-in shell stands on app.css and dash.css, and the sign-in
+	// page on look.css alone.
+	for name, want := range map[string]string{"app_dashboard": "app.css dash.css", "app_signin": "look.css"} {
+		var got []string
+
+		page := do(t, func(ctx *gofr.Context) (any, error) { return w.Page(ctx, name, map[string]any{"Title": "x"}) }, in{header: map[string]string{"Cookie": cookieAda}})
+		for _, m := range stylesheetRe.FindAllStringSubmatch(page.body, -1) {
+			got = append(got, m[1])
+		}
+
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s loads %q, want %q", name, got, want)
+		}
 	}
 }
 

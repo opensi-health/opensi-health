@@ -576,13 +576,15 @@ func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Po
 	case o.Status.Bad():
 		t.green = false
 
-		if sev := severityOf(o, n, several); sev != inc.Current {
+		sev := severityOf(o, n, several)
+		if eased := t.eased(sev); sev != inc.Current {
 			if sev > inc.Severity {
 				inc.Detail.Untold = false
 			}
 
-			// Not news where only our choice of the status differs.
-			noted, updated = true, updated || !adopted || sev > inc.Current
+			// Not news where only our choice of the status differs, or where
+			// the level before the restart may have been this one.
+			noted, updated = true, updated || !adopted && !eased || sev > inc.Current
 			inc.Current = sev
 			inc.Severity = max(inc.Severity, sev)
 			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
@@ -676,11 +678,7 @@ func (m *Manager) gone(set *noticeSet, t *state, o Observation, others bool, pt 
 		if from, to := end.ImpactStart, end.ImpactEnd; !from.IsZero() && to.After(from) && len(inc.Detail.Periods) == 0 {
 			inc.Detail.ImpactStart, inc.Detail.ImpactEnd = from.UTC(), to.UTC()
 			inc.Detail.DurationSource = DurationImpact
-			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
-				At:   now,
-				Text: "The provider’s update puts the impact from " + from.UTC().Format("15:04") + " to " + to.UTC().Format("15:04") + " UTC.",
-				Tone: ToneOfficial,
-			})
+			inc.sayWindow(now)
 		}
 	}
 

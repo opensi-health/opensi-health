@@ -330,7 +330,7 @@ func TestEveryChannelHearsOfAnIncidentAlreadyOpen(t *testing.T) {
 	r := allChannels(t)
 	r.d.HandleOngoing(context.Background(), 1, event(incident.Opened, status.Partial).Incident)
 	r.all(t, "OpenAI: Partial outage, already in progress", "incident.ongoing",
-		"This started before you set up this alert")
+		"This is already in progress")
 }
 
 func TestEveryChannelHearsDrift(t *testing.T) {

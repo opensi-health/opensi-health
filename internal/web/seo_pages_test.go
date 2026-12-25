@@ -793,7 +793,7 @@ func TestFamilyPagesAreLinkedFromExistingPagesAndLinkBack(t *testing.T) {
 	w, _ := seoSite(t)
 
 	status := hrefs(page(t, w, "/status/openai"))
-	for _, want := range []string{"/outages/openai", "/latency/openai", "/alternatives/openai", "/uptime/openai/2026-09", "/uptime/openai/2026-08", "#uptime", "#latency", "#outages"} {
+	for _, want := range []string{"/outages/openai", "/latency/openai", "/alternatives/openai", "/uptime/openai/2026-09", "/uptime/openai/2026-08"} {
 		if !status[want] {
 			t.Errorf("/status/openai does not link to %s", want)
 		}
@@ -839,21 +839,9 @@ func TestFamilyPagesAreLinkedFromExistingPagesAndLinkBack(t *testing.T) {
 	}
 }
 
-// The status page names its sections with the words people search for, and
-// every link of its in-page nav has somewhere to land.
+// The status page names its sections with the words people search for.
 func TestStatusPageNamesItsSections(t *testing.T) {
 	w, _ := seoSite(t)
-
-	for _, slug := range []string{"openai", "chatgpt", "cohere", "cursor"} {
-		body := page(t, w, "/status/"+slug)
-
-		nav := meta(body, `(?s)<nav aria-label="On this page"[^>]*>(.*?)</nav>`)
-		for l := range hrefs(nav) {
-			if !strings.HasPrefix(l, "#") || !strings.Contains(body, ` id="`+l[1:]+`"`) {
-				t.Errorf("/status/%s: the in-page nav links to %s, which is not on the page", slug, l)
-			}
-		}
-	}
 
 	body := page(t, w, "/status/openai")
 	for id, heading := range map[string]string{"uptime": "Status by day", "latency": "Latency and performance", "outages": "Outages and incidents"} {

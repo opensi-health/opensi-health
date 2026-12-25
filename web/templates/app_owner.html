@@ -22,14 +22,14 @@
 {{else if eq .Step "prove"}}
 <section class="stack">
 <div class="stack sm"><h2>Put this code in one of two places</h2>
-<div class="snip"><code>{{.Value}}</code><button type="button" data-copy="{{.Value}}" class="btn2">Copy</button></div></div>
+<div class="snip"><code>{{.Value}}</code><button type="button" data-copy="{{.Value}}" class="btn2" data-script hidden>Copy</button></div></div>
 <div class="card pad stack sm"><h3>In your DNS</h3>
 <p class="body">Add a record of type TXT with this name and the code as its value.</p>
-<div class="snip"><code>{{.Record}}</code><button type="button" data-copy="{{.Record}}" class="btn2">Copy</button></div>
+<div class="snip"><code>{{.Record}}</code><button type="button" data-copy="{{.Record}}" class="btn2" data-script hidden>Copy</button></div>
 {{with .Saw}}<p class="small" id="saw-record">{{.Record}}</p>{{end}}</div>
 <div class="card pad stack sm"><h3>Or on your website</h3>
 <p class="body">Put a text file with the code at this address.</p>
-<div class="snip"><code>{{.File}}</code><button type="button" data-copy="{{.File}}" class="btn2">Copy</button></div>
+<div class="snip"><code>{{.File}}</code><button type="button" data-copy="{{.File}}" class="btn2" data-script hidden>Copy</button></div>
 {{with .Saw}}<p class="small" id="saw-file">{{.File}}</p>{{end}}</div>
 {{if .Saw}}<p class="notice notice-warn" role="alert">We didn’t find the code yet. What we saw is under each place.</p>{{end}}
 <form method="post" class="line"><input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -42,7 +42,7 @@
 <div class="stack sm"><h2>Show the live status in your README or docs</h2>
 <p class="body">The badge shows the status we show, and it changes when the status does.</p></div>
 <img src="/badge/{{$s.Slug}}.svg" alt="{{$s.Name}} status badge" height="20" class="start">
-<div class="snip"><code>{{.Snippet}}</code><button type="button" data-copy="{{.Snippet}}" class="btn2">Copy</button></div>
+<div class="snip"><code>{{.Snippet}}</code><button type="button" data-copy="{{.Snippet}}" class="btn2" data-script hidden>Copy</button></div>
 {{if not .Mail}}{{else if .Sent}}<p class="small">We emailed the code to {{.Email}}.</p>
 {{else if .Asked}}{{if .MailOff}}<p class="small">You stopped our emails about this claim, so we didn’t send it.</p>{{else}}<p class="small">The code is on its way to {{.Email}}.</p>{{end}}
 {{else}}<form method="post" class="line"><input type="hidden" name="csrf" value="{{.CSRF}}">

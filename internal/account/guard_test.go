@@ -164,7 +164,7 @@ func TestSignInMailHasLimits(t *testing.T) {
 		t.Errorf("one /48 was sent %d emails in a day, want %d", wide, mailsANetwork)
 	}
 
-	r.h.Auth.SetTakeMail(func(context.Context) bool { return false })
+	r.h.Auth.SetTakeMail(mailRoom(new(bool)))
 
 	if err := r.h.Auth.RequestMagicLink(ctx, "new@example.com", "192.0.2.77"); statusOf(err) != http.StatusTooManyRequests || !strings.Contains(err.Error(), "today") {
 		t.Errorf("with the day's mail used up: %v", err)

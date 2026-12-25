@@ -413,17 +413,19 @@ func TestAChannelThatGotItIsNotSentItAgain(t *testing.T) {
 	hook.answer(503)
 
 	ctx := context.Background()
-	raise := func() {
-		if err := r.d.HandleServices(ctx, many(1, myservices.Failing)); err != nil {
-			t.Fatalf("one channel got it: %v", err)
-		}
+	raise := func() error { return r.d.HandleServices(ctx, many(1, myservices.Failing)) }
+
+	var untold *myservices.Untold
+	if err := raise(); !errors.As(err, &untold) || len(untold.Alerts) != 1 {
+		t.Fatalf("the webhook did not get it: %v", err)
 	}
 
-	raise()
 	hook.answer(200)
 
 	for range 3 {
-		raise()
+		if err := raise(); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	if slack.hits() != 1 || hook.hits() != attempts+1 {

@@ -292,6 +292,60 @@ names the page it repeats as its canonical, and is not in the sitemap.
 | `/affected-by/{slug}` | three links, and a company’s notice naming it as the cause: a past one the page quotes when nothing is going on, or one in an incident we recorded (I94). It does not turn on the live state |
 | `/uptime/{slug}/{month}` | the month has an uptime figure |
 
+## Apps that people add (2026-12-25)
+
+Anyone can add an app, without an account. It gets a page at `/site/{host}` and
+a badge. Decided:
+
+| Decision | Why |
+|---|---|
+| Who can see it is the one question of the form | Public and private are two different things to two different people; everything else can wait |
+| Public pages are for Super Intelligence apps and what they run on. That is decided by whole words in the page's title, description and first heading, never by a model | It can be explained to the visitor, costs nothing and answers the same way twice |
+| Where those words don't say so, an owner who shows that the site is theirs and names a service it runs on gets the page at once. Anyone else can ask a person | Many small apps have a title that says what they do, not what they are made with |
+| The words, the ordinary names and the domains of the catalog's services are data (`catalog/fits.yaml`) | They grow from what people add, without a change of code |
+| The page never says "Operational", "up" or "uptime" of our own check, and says that OpenSI Health runs it | We open one page from one server. That shows that a website responds, not that the app works |
+| The name of a page comes from its owner or a reviewer of ours, and what the app runs on from its owner only | What a stranger says of somebody's app could be false, and the page would repeat it |
+| A name on a page can't be close to the name of a service of the catalog. The address always stands with it | A page of ours must not lend trust to a copy |
+| An address that looks like a known name, and one in another script, waits for a person. Known names that are also everyday words (`names` and `common` in `fits.yaml`) count as a whole word between dots or hyphens. Under a listed domain the part in front is looked at | As above |
+| A new name on a page that a person has looked at puts it back on the review list, with no link and no listing | The person said yes to the old name |
+| Whoever added a page can take it down from the same browser for 30 days (the browser whose request put it in the queue, not one that sent the same address after it), until its owner or a person of ours has confirmed it | It was theirs to make; nobody should need a DNS record to undo a click |
+| An owner shows that a site is theirs with a tag in the head of the home page, a file or a DNS record (`internal/proof`). Only the head counts | A tag is the easiest for apps made with a builder. What visitors write on a site stands in the body |
+| A status page of the website's own domain is read in place of our check. One that an owner names elsewhere is read unless its own owner said no, the safety filter lists it, its name looks like a known one, or 100 are read already | The owner's word about the product is worth more than our look at the front page |
+| Only a `robots.txt` rule that names `opensi-health` is a no; a general `*` rule is not | We open one page as a visitor would, follow nothing and keep nothing |
+| Nothing links to the website, and search engines may not list its page, before a person has looked at it | The page stands alone until somebody has seen it |
+| No alerts on public pages: "Tell me" leads to the private watch, with the address filled in | One kind of alert to understand, to limit and to stop |
+| 100 new pages a day, 75 of them for anyone, the next 15 for people who are signed in and the last 10 for owners who have shown that a site is theirs | Owners always have room |
+| An IPv6 /48 has three times the limits of one visitor, who is a /64, and a visitor has 3 submissions in the queue at a time | Limits count networks, not single addresses |
+| Asking a person for a look takes a place of the visitor's day | A review counts as one of the day's places |
+| Reports never close by themselves. The list is bounded by having one entry a page, and by keeping the latest 300 of pages that are gone; a report never keeps a new name off the list | A report nobody has read is not settled. When a list is full, what is dropped must not be what is still on show |
+| "Answers with an error" and "Not answering" are two sentences for one state | A website that says 502 does answer. For alerts, counts and the data API nothing changes |
+| 1,000 pages at most (`SITES_MAX`), 200 of them every 5 minutes and the rest once an hour | Known load on a small server; a full site says so in plain words |
+| "Only me" sends the same form on to `/watch`, which checks the address before it asks for a sign-in. A host picked on a private service reaches `/add` in a cookie of 10 minutes (`opensi_draft`), never in the address | Addresses end up in logs, statistics and referrers |
+
+To undo: leave `SITES_PUBLIC` unset. The tables stay, and are neither read nor
+written. The one exception is `site_optouts`, which My services reads while that
+is on.
+
+## A vendor's incident as the vendor tells it (2026-12-22)
+
+The pages dated an incident by when we read it: one that Anthropic says
+affected people from 15:08 to 15:27 UTC on 18 December was shown as 15:29 and
+30 minutes on one page, and 15:30 and 4 minutes on another.
+
+| Decision | Why |
+|---|---|
+| The vendors' incident lists are read by their own reader (`internal/vendor`), beside the probe that reads the current state | The state and the alerts must not depend on a second, larger document. A list that cannot be read changes no status |
+| A page is asked every 30 minutes, and every 2 minutes while it has an incident or closed one in the last two hours. A page two services share is asked once | A vendor corrects and closes an incident after we have seen it end |
+| One record for each vendor incident, in `vendor_incidents`. Our incident holds its key and its times, not its text | The same words were stored, and could differ, once for each service |
+| `Keeper.Keep` is the only way in, for what the reader reads and for history that is imported. `origin` says which, `first_read_at` and `read_at` say when | One rule for what is merged and what is kept |
+| Each time of an incident has one source, in the order of I122, and the pages, the counts, the API, MCP and later alerts all read it there (`internal/incident/vendor.go`). The list adds only what the reading of the status did not give | Two readers of one page would otherwise show two starts, ends or durations of one incident |
+| A record is found by the id the status reading keeps (I100), and both write it the same way | Titles are used again, and are changed |
+| Times are read by a small parser that refuses what is not plain, and refuses two different windows in one text | A wrong time is worse than a posting time that is called one (I122) |
+| A word such as "down" in the body of a feed's notice is no longer a major outage. The title says that, or a whole phrase in the body ("the API is down") | Notices about one model or a dashboard read as an outage of the whole service |
+
+A service has no list when its page offers none we can read (LangSmith's
+summary, a server that only answers "ok"). Its incidents are shown as before.
+
 ## The time we had no readings (2026-12-24)
 
 A month with hours unread still read "100.00%", as if we had watched all of it.

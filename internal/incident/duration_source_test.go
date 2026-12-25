@@ -44,7 +44,7 @@ func TestI36AnOfficialIncidentSaysWhereItsDurationComesFrom(t *testing.T) {
 			o.OfficialResolvedTitle, o.OfficialResolved = title, at(11)
 
 			if window {
-				o.OfficialImpactStart, o.OfficialImpactEnd = at(2), at(9)
+				o.OfficialImpactStart, o.OfficialImpactEnd = at(0), at(7)
 			}
 
 			return o
@@ -56,9 +56,9 @@ func TestI36AnOfficialIncidentSaysWhereItsDurationComesFrom(t *testing.T) {
 	// add up the same window.
 	impact := run(bad, closed(true))
 
-	if impact.Detail.DurationSource != DurationImpact || !impact.Detail.ImpactStart.Equal(at(2)) || !impact.Detail.ImpactEnd.Equal(at(9)) {
+	if impact.Detail.DurationSource != DurationImpact || !impact.Detail.ImpactStart.Equal(at(0)) || !impact.Detail.ImpactEnd.Equal(at(7)) {
 		t.Errorf("detail = source %q, window %v to %v; want impact from %v to %v",
-			impact.Detail.DurationSource, impact.Detail.ImpactStart, impact.Detail.ImpactEnd, at(2), at(9))
+			impact.Detail.DurationSource, impact.Detail.ImpactStart, impact.Detail.ImpactEnd, at(0), at(7))
 	}
 
 	if impact.ShownDuration(at(99)) != 7*time.Minute || impact.AsPosted() || impact.DurationText(at(99)) != "7 min" {
@@ -126,5 +126,37 @@ func TestI36AnOfficialIncidentSaysWhereItsDurationComesFrom(t *testing.T) {
 	open := Incident{StartedAt: at(0), Detail: Detail{Source: SourceOfficial}}
 	if open.AsPosted() || open.DurationText(at(25)) != "25 min" {
 		t.Errorf("an open official incident: as posted %v, text %q", open.AsPosted(), open.DurationText(at(25)))
+	}
+}
+
+// I122 in docs/INVARIANTS.md: the line of the timeline that gives the window
+// is there only where the incident's start and end are that window.
+func TestI122TheTimelineGivesNoWindowTheIncidentDoesNot(t *testing.T) {
+	const line = "The provider’s update puts the impact from "
+
+	at := func(min int) time.Time { return t0.Add(time.Duration(min) * time.Minute) }
+	inc := Incident{StartedAt: at(0), ResolvedAt: at(11), Detail: Detail{Source: SourceOfficial, DurationSource: DurationImpact,
+		ImpactStart: at(0), ImpactEnd: at(7), Timeline: []Entry{{Text: windowLine(at(0), at(7))}, {Text: "Resolved."}}}}
+
+	if got := inc.ShownTimeline(); len(got) != 2 || !strings.HasPrefix(got[0].Text, line) {
+		t.Errorf("the window's line is not shown: %+v", got)
+	}
+
+	// Another window than the line's, and a window that is refused because it
+	// begins after we first read the incident.
+	for _, from := range []int{1, 2} {
+		inc.Detail.ImpactStart = at(from)
+
+		if got := inc.ShownTimeline(); len(got) != 1 || got[0].Text != "Resolved." {
+			t.Errorf("window from minute %d: %+v", from, got)
+		}
+
+		written := inc
+		written.Detail.Timeline = nil
+		written.sayWindow(at(12))
+
+		if _, _, ok := written.Window(); ok != (len(written.Detail.Timeline) == 1) {
+			t.Errorf("window from minute %d: has one %v, lines %+v", from, ok, written.Detail.Timeline)
+		}
 	}
 }

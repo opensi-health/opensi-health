@@ -28,7 +28,8 @@ func (p *tab) rows(section string) []string {
 // notice is the toast a finished action leaves. It fades out after a few
 // seconds, so it is read from the page, not from what is still on screen.
 func (p *tab) notice() string {
-	return strings.TrimSpace(p.strSafe(`(document.querySelector('main [role="status"]') || {}).textContent || ""`))
+	// A notice with an Undo has its words in a span of their own.
+	return strings.TrimSpace(p.strSafe(`(document.querySelector('main [role="status"] > span') || document.querySelector('main [role="status"]') || {}).textContent || ""`))
 }
 
 func (p *tab) alert() string { return p.text(`main [role="alert"]`) }
@@ -36,7 +37,7 @@ func (p *tab) alert() string { return p.text(`main [role="alert"]`) }
 // sections is the heading of each signed-in page, by the path a form posts
 // to or a page is at.
 var sections = []struct{ prefix, heading string }{
-	{"/app/alerts", "Alerts"}, {"/app/channels", "Channels"}, {"/app/checks", "Your own calls"},
+	{"/app/alerts", "Alerts"}, {"/app/channels", "Channels"}, {"/app/history", "Sent alerts"}, {"/app/checks", "Your own calls"},
 	{"/app/probes", "Your own calls"}, {"/app/keys", "API keys"}, {"/app/billing", "Billing"},
 	{"/app/settings", "Settings"}, {"/app/team", "Settings"}, {"/app", "Overview"},
 }
@@ -186,7 +187,10 @@ func TestSignInAndOneTimeLink(t *testing.T) {
 	other.goTo("/signin")
 	other.fill("/signin", "#signin-email", again)
 	other.clickThrough("/signin", `form[action="/signin"] button[type="submit"]`)
-	other.see("check-your-inbox link Send another link", other.clickThrough("Send another link", `main a[href="/signin"]`), 200, "Sign in")
+	other.see("check-your-inbox link Send another link", other.clickThrough("Send another link", `main form[action="/signin"] button[name="again"]`), 200, "Sign in")
+	if got := other.str(`document.querySelector("#signin-email").value`); got != again {
+		failf(t, "Send another email: the field holds %q, want the address that was typed", got)
+	}
 
 	for i := 2; i <= 4; i++ {
 		other.goTo("/signin")
@@ -247,7 +251,7 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app/alerts: a new account should have no alerts and room for 3: %q", firstLine(got))
 	}
 
-	name := p.str(`document.querySelector('#add-alert input[name="service"][value="` + s.slug + `"]').closest(".popt").querySelector(".svc").textContent`)
+	name := p.str(`document.querySelector('#add-alert input[name="service"][value="` + s.slug + `"]').closest(".popt").querySelector(".svc").lastChild.textContent.trim()`)
 
 	add(200, s.slug)
 
@@ -255,7 +259,7 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app/alerts Add alert: at %s with notice %q, want /app/alerts and \"Alert added.\"", p.location(), p.notice())
 	}
 
-	if got := p.rows("#alerts"); len(got) != 1 || !strings.HasPrefix(got[0], name+" ") || !strings.HasSuffix(got[0], " Partial outage and worse Status changes") {
+	if got := p.rows("#alerts"); len(got) != 1 || !strings.HasPrefix(got[0], name+" ") || !strings.HasSuffix(got[0], " Partial outage or worse Status changes Edit") {
 		failf(t, "/app/alerts Add alert: the alerts are %q, want one row for %s from a partial outage", got, name)
 	}
 
@@ -264,7 +268,7 @@ func TestFreePlanDashboard(t *testing.T) {
 	// The first alert adds the email channel, as the page promises.
 	p.goTo("/app/channels")
 
-	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr+" Nothing sent yet Send test" {
+	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr+" Nothing sent yet Send test Rename" {
 		failf(t, "/app/channels after the first alert: the channels are %q, want the visitor's own address", got)
 	}
 
@@ -323,7 +327,7 @@ func TestFreePlanDashboard(t *testing.T) {
 	}
 
 	for _, r := range p.rows("#alerts") {
-		if strings.HasPrefix(r, name+" ") {
+		if strings.Contains(r, " "+name+" ") {
 			failf(t, "/app/alerts Remove alert: the removed alert for %s is still listed", name)
 		}
 	}
@@ -346,7 +350,7 @@ func TestFreePlanDashboard(t *testing.T) {
 	// server sends no mail: its mailer only writes to the log.
 	p.submit("/app/channels channel row: Send test", `#channels tbody tr:first-child form[action$="/test"] button`, 200)
 
-	if p.landed() != "/app/channels" || p.notice() != "Test sent. It should be in your channel now." ||
+	if p.landed() != "/app/channels" || p.notice() != "Sent. Look in your channel." ||
 		!strings.Contains(p.text(`#channels tbody tr:first-child td[data-l="Last alert"]`), "Delivered") {
 		failf(t, "/app/channels Send test: at %s, notice %q, row %q", p.location(), p.notice(), p.rows("#channels"))
 	}
@@ -373,7 +377,7 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app/channels Add channel: at %s with notice %q", p.location(), p.notice())
 	}
 
-	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr+" Nothing sent yet Send test" {
+	if got := p.rows("#channels"); len(got) != 1 || got[0] != "Email "+addr+" Nothing sent yet Send test Rename" {
 		failf(t, "/app/channels Add channel: the channels are %q, want email to %s", got, addr)
 	}
 
@@ -639,7 +643,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 
 	if got := p.text("#usage"); !strings.Contains(got, "of 10,000") {
 		failf(t, "/app keys on Pro: %q, want the 10,000-call quota", got)
-	} else if strings.Contains(got, "\n0 of ") {
+	} else if used := p.text("#usage b"); used == "0" {
 		failf(t, "/app keys: %d calls were just made with the key and the page still says 0", calls)
 	}
 
@@ -698,9 +702,9 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 
 	for _, r := range got {
 		switch {
-		case strings.HasSuffix(r, " Model drift"):
+		case strings.HasSuffix(r, " Model drift Edit"):
 			drifts++
-		case strings.HasSuffix(r, " Status changes"):
+		case strings.HasSuffix(r, " Status changes Edit"):
 			statuses++
 		}
 	}
@@ -942,24 +946,27 @@ func TestFormsNeedTheirToken(t *testing.T) {
 
 	invitee := email("csrf-invitee")
 	forms := map[string]url.Values{
-		"/app/alerts":            {"service": {s.slug}, "kind": {"status"}, "min_severity": {"degraded"}},
-		"/app/alerts/1/delete":   {},
-		"/app/channels":          {"kind": {"email"}},
-		"/app/channels/1/delete": {},
-		"/app/checks":            {"name": {"c"}, "service": {s.slug}, "model": {"m"}},
-		"/app/keys":              {"name": {"ci"}},
-		"/app/keys/1/revoke":     {},
-		"/app/probes":            {"name": {"p"}, "kind": {"http"}, "base_url": {"https://127.0.0.1/"}},
-		"/app/probes/1/delete":   {},
-		"/app/team/invite":       {"email": {invitee}},
-		"/app/weekly":            {"weekly": {"on"}},
-		"/app/alerts/weekly":     {"weekly": {"on"}},
-		"/app/settings/weekly":   {"weekly": {"on"}},
-		"/signout":               {},
+		"/app/alerts":               {"service": {s.slug}, "kind": {"status"}, "min_severity": {"degraded"}},
+		"/app/alerts/1/delete":      {},
+		"/app/channels":             {"kind": {"email"}},
+		"/app/channels/1/delete":    {},
+		"/app/checks":               {"name": {"c"}, "service": {s.slug}, "model": {"m"}},
+		"/app/keys":                 {"name": {"ci"}},
+		"/app/keys/1/revoke":        {},
+		"/app/probes":               {"name": {"p"}, "kind": {"http"}, "base_url": {"https://127.0.0.1/"}},
+		"/app/probes/1/delete":      {},
+		"/app/team/invite":          {"email": {invitee}},
+		"/app/weekly":               {"weekly": {"on"}},
+		"/app/alerts/weekly":        {"weekly": {"on"}},
+		"/app/settings/weekly":      {"weekly": {"on"}},
+		"/app/settings/time-zone":   {"zone": {"Europe/Paris"}},
+		"/app/settings/alert-email": {"email": {invitee}},
+		"/app/settings/delete":      {},
+		"/signout":                  {},
 	}
 
 	// The list above holds every form on the dashboard's pages.
-	for _, page := range []string{"/app", "/app/alerts", "/app/channels", "/app/checks", "/app/keys", "/app/billing", "/app/settings", "/app/settings?tab=team", "/app/settings?tab=activity"} {
+	for _, page := range []string{"/app", "/app/alerts", "/app/channels", "/app/history", "/app/checks", "/app/keys", "/app/billing", "/app/settings", "/app/settings?tab=team", "/app/settings?tab=activity"} {
 		p.goTo(page)
 
 		onPage := strings.Fields(p.str(`[...new Set([...document.querySelectorAll('form[method="post"]')].map(f => f.getAttribute("action").replace(/\/[0-9]+\//, "/1/")))].join(" ")`))

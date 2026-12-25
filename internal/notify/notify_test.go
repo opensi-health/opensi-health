@@ -39,9 +39,12 @@ type fakeRepo struct {
 	rules      []store.AlertRule
 	channels   []store.AlertChannel
 	deliveries map[string]*delivery
+	texts      map[uint64]string // alert_messages
+	removed    map[uint64]removal
 
 	emailsToday int
 	batches     int // ChannelsOfTeams calls
+	swept       [2]time.Time
 	guests      map[uint64]bool
 
 	picks map[uint64][]uint64 // a service's channels
@@ -115,8 +118,15 @@ type delivery struct {
 	at     time.Time
 }
 
+// removal is a row of removed_items.
+type removal struct {
+	store.Removed
+	team uint64
+	at   time.Time
+}
+
 func newRepo() *fakeRepo {
-	return &fakeRepo{plans: map[uint64]string{}, deliveries: map[string]*delivery{}}
+	return &fakeRepo{plans: map[uint64]string{}, deliveries: map[string]*delivery{}, texts: map[uint64]string{}, removed: map[uint64]removal{}}
 }
 
 func (f *fakeRepo) MatchingRules(_ context.Context, serviceID uint32, kind string, severity uint8) ([]store.RuleMatch, error) {
@@ -138,7 +148,7 @@ func (f *fakeRepo) MatchingRules(_ context.Context, serviceID uint32, kind strin
 			}
 		}
 
-		out = append(out, store.RuleMatch{RuleID: r.ID, TeamID: r.TeamID, Plan: f.plans[r.TeamID], Position: len(seen), Guest: f.guests[r.TeamID]})
+		out = append(out, store.RuleMatch{RuleID: r.ID, TeamID: r.TeamID, Plan: f.plans[r.TeamID], Position: len(seen), Channels: r.Channels, Guest: f.guests[r.TeamID]})
 	}
 
 	return out, nil
@@ -190,6 +200,33 @@ func (f *fakeRepo) ChannelsOfTeams(ctx context.Context, teamIDs []uint64) (map[u
 	return out, nil
 }
 
+func (f *fakeRepo) ToldOfIncident(_ context.Context, teamID, incidentID uint64) ([]uint64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	last := map[uint64]*delivery{}
+
+	for _, d := range f.deliveries {
+		if d.TeamID != teamID || d.IncidentID != incidentID || slices.Contains([]string{store.DeliveryFailed, store.DeliveryCapped, store.DeliveryLeft}, d.status) {
+			continue
+		}
+
+		if l := last[d.ChannelID]; l == nil || d.id > l.id {
+			last[d.ChannelID] = d
+		}
+	}
+
+	var out []uint64
+
+	for id, d := range last {
+		if d.Event != string(incident.Resolved) {
+			out = append(out, id)
+		}
+	}
+
+	return out, nil
+}
+
 func (f *fakeRepo) InsertDelivery(_ context.Context, d store.Delivery, now time.Time) (uint64, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -223,7 +260,7 @@ func (f *fakeRepo) HoldForDigest(_ context.Context, id uint64, line string) erro
 
 	for _, d := range f.deliveries {
 		if d.id == id {
-			d.status, d.line = store.DeliveryDigest, line
+			d.status, d.line, d.err = store.DeliveryDigest, line, ""
 		}
 	}
 
@@ -243,7 +280,7 @@ func (f *fakeRepo) DigestDue(_ context.Context, _ time.Time) ([]store.DigestItem
 
 		for _, c := range f.channels {
 			if c.ID == d.ChannelID && c.Kind == account.ChannelEmail {
-				out = append(out, store.DigestItem{ID: d.id, TeamID: d.TeamID, ChannelID: c.ID, Plan: f.plans[d.TeamID], To: c.Target, Line: d.line})
+				out = append(out, store.DigestItem{ID: d.id, TeamID: d.TeamID, ChannelID: c.ID, Plan: f.plans[d.TeamID], To: c.Target, Left: c.Left, Line: d.line})
 			}
 		}
 	}
@@ -399,19 +436,186 @@ func (f *fakeRepo) SetAlertRulesSeverity(_ context.Context, teamID uint64, ids [
 	return n, nil
 }
 
-func (f *fakeRepo) DeleteAlertRule(_ context.Context, teamID, id uint64) (bool, error) {
+func (f *fakeRepo) SetAlertRule(_ context.Context, teamID, id uint64, sev uint8, channels []uint64) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	for i, r := range f.rules {
-		if r.ID == id && r.TeamID == teamID {
-			f.rules = append(f.rules[:i], f.rules[i+1:]...)
+		if r.TeamID == teamID && r.ID == id {
+			f.rules[i].MinSeverity, f.rules[i].Channels = sev, channels
 
 			return true, nil
 		}
 	}
 
 	return false, nil
+}
+
+func (f *fakeRepo) RemoveAlertRules(_ context.Context, teamID uint64, ids []uint64, now time.Time) (int, uint64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	var gone []store.AlertRule
+
+	f.rules = slices.DeleteFunc(f.rules, func(r store.AlertRule) bool {
+		if r.TeamID != teamID || !slices.Contains(ids, r.ID) {
+			return false
+		}
+
+		gone = append(gone, r)
+
+		return true
+	})
+
+	if len(gone) == 0 {
+		return 0, 0, nil
+	}
+
+	f.next++
+	f.removed[f.next] = removal{store.Removed{ID: f.next, Rules: gone}, teamID, now}
+
+	return len(gone), f.next, nil
+}
+
+func (f *fakeRepo) RemovedItem(_ context.Context, teamID, id uint64, since time.Time) (store.Removed, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	r, ok := f.removed[id]
+	if !ok || r.team != teamID || r.at.Before(since) {
+		return store.Removed{}, false, nil
+	}
+
+	return r.Removed, true, nil
+}
+
+func (f *fakeRepo) RestoreAlertRules(ctx context.Context, teamID, id uint64, since time.Time, limit int) ([]store.AlertRule, bool, error) {
+	r, ok, _ := f.RemovedItem(ctx, teamID, id, since)
+	if !ok || len(r.Rules) == 0 {
+		return nil, false, nil
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	covered, added := map[uint32]bool{}, map[uint32]bool{}
+
+	var back []store.AlertRule
+
+	for _, h := range f.rules {
+		if h.TeamID == teamID {
+			covered[h.ServiceID] = true
+		}
+	}
+
+	for _, b := range r.Rules {
+		if slices.ContainsFunc(f.rules, func(h store.AlertRule) bool {
+			return h.TeamID == teamID && h.ServiceID == b.ServiceID && h.Kind == b.Kind
+		}) {
+			continue
+		}
+
+		if !covered[b.ServiceID] {
+			added[b.ServiceID] = true
+		}
+
+		back = append(back, b)
+	}
+
+	if limit >= 0 && len(added) > 0 && len(covered)+len(added) > limit {
+		return nil, false, &store.AlertLimitError{Covered: len(covered), Adding: len(added)}
+	}
+
+	f.rules = append(f.rules, back...)
+	delete(f.removed, id)
+
+	return back, true, nil
+}
+
+func (f *fakeRepo) RestoreAlertChannel(ctx context.Context, teamID, id uint64, since time.Time) (bool, error) {
+	r, ok, _ := f.RemovedItem(ctx, teamID, id, since)
+	if !ok || r.Channel == nil {
+		return false, nil
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.channels = append(f.channels, *r.Channel)
+	delete(f.removed, id)
+
+	return true, nil
+}
+
+// SentAlerts is the store's own to test: here it only says what it was asked.
+func (f *fakeRepo) SentAlerts(_ context.Context, teamID uint64, _ store.SentFilter, _ uint64, limit int) ([]store.SentAlert, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	var out []store.SentAlert
+
+	for _, d := range f.deliveries {
+		if d.TeamID == teamID && len(out) < limit {
+			out = append(out, store.SentAlert{ID: d.id, Subject: d.Subject, Status: d.status})
+		}
+	}
+
+	return out, false, nil
+}
+
+func (f *fakeRepo) SaveMessage(_ context.Context, _, deliveryID uint64, body string, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if _, there := f.texts[deliveryID]; !there {
+		f.texts[deliveryID] = body
+	}
+
+	return nil
+}
+
+func (f *fakeRepo) TakeFailed(_ context.Context, teamID, id uint64) (store.Failed, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for _, d := range f.deliveries {
+		body, kept := f.texts[id]
+		if d.id != id || d.TeamID != teamID || !kept || (d.status != store.DeliveryFailed && d.status != store.DeliveryCapped) {
+			continue
+		}
+
+		out := store.Failed{Key: d.DedupeKey, ChannelID: d.ChannelID, Plan: f.plans[teamID], Body: body, Status: d.status, Error: d.err, CreatedAt: d.at}
+		d.status = store.DeliveryPending
+
+		return out, true, nil
+	}
+
+	return store.Failed{}, false, nil
+}
+
+func (f *fakeRepo) DropMessage(_ context.Context, deliveryID uint64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	delete(f.texts, deliveryID)
+
+	return nil
+}
+
+func (f *fakeRepo) SweepAlerts(_ context.Context, undo, retry time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.swept = [2]time.Time{undo, retry}
+
+	return nil
+}
+
+func (f *fakeRepo) kept() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return len(f.texts)
 }
 
 func (f *fakeRepo) AlertChannels(_ context.Context, teamID uint64) ([]store.AlertChannel, error) {
@@ -441,19 +645,36 @@ func (f *fakeRepo) CreateAlertChannel(_ context.Context, c store.AlertChannel, _
 	return c.ID, nil
 }
 
-func (f *fakeRepo) DeleteAlertChannel(_ context.Context, teamID, id uint64) (bool, error) {
+func (f *fakeRepo) RenameAlertChannel(_ context.Context, teamID, id uint64, name string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	for i, c := range f.channels {
 		if c.ID == id && c.TeamID == teamID {
-			f.channels = append(f.channels[:i], f.channels[i+1:]...)
+			f.channels[i].Name = name
 
 			return true, nil
 		}
 	}
 
 	return false, nil
+}
+
+func (f *fakeRepo) RemoveAlertChannel(_ context.Context, teamID, id uint64, now time.Time) (uint64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	for i, c := range f.channels {
+		if c.ID == id && c.TeamID == teamID {
+			f.channels = slices.Delete(f.channels, i, i+1)
+			f.next++
+			f.removed[f.next] = removal{store.Removed{ID: f.next, Channel: &c}, teamID, now}
+
+			return f.next, nil
+		}
+	}
+
+	return 0, nil
 }
 
 func (f *fakeRepo) outcomes() map[string]int {
@@ -1143,6 +1364,22 @@ func newManager(t *testing.T) (*Manager, *fakeRepo) {
 	return m, repo
 }
 
+// removeRule and removeChannel remove one, and fail when there was none.
+func removeRule(m *Manager, team, id uint64) error {
+	n, _, err := m.RemoveRules(context.Background(), team, []uint64{id})
+	if err == nil && n == 0 {
+		err = errNoRule
+	}
+
+	return err
+}
+
+func removeChannel(m *Manager, team, id uint64) error {
+	_, err := m.RemoveChannel(context.Background(), team, id)
+
+	return err
+}
+
 func rule(team uint64, plan account.Plan, service uint32) account.RuleInput {
 	return account.RuleInput{TeamID: team, UserID: 1, Plan: plan, ServiceID: service, MinSeverity: status.Degraded}
 }
@@ -1227,11 +1464,11 @@ func TestRuleAndChannelTeamScoping(t *testing.T) {
 	}
 
 	var he httpx.Error
-	if err := m.DeleteRule(ctx, 2, rules[0].ID); !errors.As(err, &he) || he.Code != http.StatusNotFound {
+	if err := removeRule(m, 2, rules[0].ID); !errors.As(err, &he) || he.Code != http.StatusNotFound {
 		t.Fatalf("team 2 deleting team 1's rule: %v", err)
 	}
 
-	if err := m.DeleteChannel(ctx, 2, chans[0].ID); !errors.As(err, &he) || he.Code != http.StatusNotFound {
+	if err := removeChannel(m, 2, chans[0].ID); !errors.As(err, &he) || he.Code != http.StatusNotFound {
 		t.Fatalf("team 2 deleting team 1's channel: %v", err)
 	}
 
@@ -1239,11 +1476,11 @@ func TestRuleAndChannelTeamScoping(t *testing.T) {
 		t.Fatal("team 2 deleted team 1's rule")
 	}
 
-	if err := m.DeleteRule(ctx, 1, rules[0].ID); err != nil {
+	if err := removeRule(m, 1, rules[0].ID); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := m.DeleteChannel(ctx, 1, chans[0].ID); err != nil {
+	if err := removeChannel(m, 1, chans[0].ID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1493,7 +1730,7 @@ func TestSlowEndpointDoesNotHoldBackOthers(t *testing.T) {
 type failingRepo struct {
 	*fakeRepo
 
-	match, channels, insert, finish error
+	match, channels, insert, finish, told error
 }
 
 func (f failingRepo) MatchingRules(ctx context.Context, serviceID uint32, kind string, severity uint8) ([]store.RuleMatch, error) {
@@ -1528,6 +1765,14 @@ func (f failingRepo) ChannelsOfTeams(ctx context.Context, teamIDs []uint64) (map
 	}
 
 	return f.fakeRepo.ChannelsOfTeams(ctx, teamIDs)
+}
+
+func (f failingRepo) ToldOfIncident(ctx context.Context, teamID, incidentID uint64) ([]uint64, error) {
+	if f.told != nil {
+		return nil, f.told
+	}
+
+	return f.fakeRepo.ToldOfIncident(ctx, teamID, incidentID)
 }
 
 func (f failingRepo) InsertDelivery(ctx context.Context, d store.Delivery, now time.Time) (uint64, bool, error) {
@@ -1927,11 +2172,11 @@ func TestChannelAndRuleLifecycle(t *testing.T) {
 
 	// Delete the webhook while the rule still stands: the rule keeps
 	// alerting the channel that is left.
-	if err := m.DeleteChannel(ctx, 1, list[1].ID); err != nil {
+	if err := removeChannel(m, 1, list[1].ID); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := m.DeleteChannel(ctx, 1, list[1].ID); err == nil {
+	if err := removeChannel(m, 1, list[1].ID); err == nil {
 		t.Fatal("a channel was deleted twice")
 	}
 
@@ -1942,7 +2187,7 @@ func TestChannelAndRuleLifecycle(t *testing.T) {
 	}
 
 	// Delete the last channel: the rule stays, and is silent.
-	if err := m.DeleteChannel(ctx, 1, list[0].ID); err != nil {
+	if err := removeChannel(m, 1, list[0].ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1961,11 +2206,11 @@ func TestChannelAndRuleLifecycle(t *testing.T) {
 	}
 
 	// Delete the rule: nothing more is sent, and it cannot be deleted twice.
-	if err := m.DeleteRule(ctx, 1, rules[0].ID); err != nil {
+	if err := removeRule(m, 1, rules[0].ID); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := m.DeleteRule(ctx, 1, rules[0].ID); err == nil {
+	if err := removeRule(m, 1, rules[0].ID); err == nil {
 		t.Fatal("a rule was deleted twice")
 	}
 
@@ -2004,12 +2249,12 @@ func (b brokenManage) CreateAlertRules(ctx context.Context, rules []store.AlertR
 	return b.fakeRepo.CreateAlertRules(ctx, rules, limit, now)
 }
 
-func (b brokenManage) DeleteAlertRule(ctx context.Context, teamID, id uint64) (bool, error) {
+func (b brokenManage) RemoveAlertRules(ctx context.Context, teamID uint64, ids []uint64, now time.Time) (int, uint64, error) {
 	if err := b.fail["delete rule"]; err != nil {
-		return false, err
+		return 0, 0, err
 	}
 
-	return b.fakeRepo.DeleteAlertRule(ctx, teamID, id)
+	return b.fakeRepo.RemoveAlertRules(ctx, teamID, ids, now)
 }
 
 func (b brokenManage) AlertChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error) {
@@ -2028,12 +2273,12 @@ func (b brokenManage) CreateAlertChannel(ctx context.Context, c store.AlertChann
 	return b.fakeRepo.CreateAlertChannel(ctx, c, now)
 }
 
-func (b brokenManage) DeleteAlertChannel(ctx context.Context, teamID, id uint64) (bool, error) {
+func (b brokenManage) RemoveAlertChannel(ctx context.Context, teamID, id uint64, now time.Time) (uint64, error) {
 	if err := b.fail["delete channel"]; err != nil {
-		return false, err
+		return 0, err
 	}
 
-	return b.fakeRepo.DeleteAlertChannel(ctx, teamID, id)
+	return b.fakeRepo.RemoveAlertChannel(ctx, teamID, id, now)
 }
 
 func TestManagerStorageFailures(t *testing.T) {
@@ -2049,7 +2294,11 @@ func TestManagerStorageFailures(t *testing.T) {
 	}{
 		{"listing rules", "rules", func(m *Manager) error { _, err := m.Rules(ctx, 1); return err }},
 		{"counting and storing a rule", "create rules", func(m *Manager) error { return m.AddRule(ctx, rule(1, account.Pro, 7)) }},
-		{"deleting a rule", "delete rule", func(m *Manager) error { return m.DeleteRule(ctx, 1, 1) }},
+		{"deleting a rule", "delete rule", func(m *Manager) error { return removeRule(m, 1, 1) }},
+		{"reading the channels an alert picked", "channels", func(m *Manager) error {
+			return m.SetRule(ctx, 1, 1, status.Major, []uint64{1})
+		}},
+		{"reading the channels before naming one", "channels", func(m *Manager) error { return m.RenameChannel(ctx, 1, 1, "Ops") }},
 		{"listing channels", "channels", func(m *Manager) error { _, err := m.Channels(ctx, 1); return err }},
 		{"listing channels before adding one", "channels", func(m *Manager) error { _, err := m.AddChannel(ctx, email); return err }},
 		{"storing an email channel", "create channel", func(m *Manager) error { _, err := m.AddChannel(ctx, email); return err }},
@@ -2061,7 +2310,7 @@ func TestManagerStorageFailures(t *testing.T) {
 
 			return err
 		}},
-		{"deleting a channel", "delete channel", func(m *Manager) error { return m.DeleteChannel(ctx, 1, 1) }},
+		{"deleting a channel", "delete channel", func(m *Manager) error { return removeChannel(m, 1, 1) }},
 	}
 
 	for _, tc := range tests {
@@ -2095,7 +2344,7 @@ func TestAddChannelRefusals(t *testing.T) {
 		{"no address", in(account.ChannelEmail, "", "", ""), "does not look like an email address"},
 		{"an address with a name", in(account.ChannelEmail, "Ada <ada@example.com>", "", ""), "does not look like an email address"},
 		{"an address with a line break", in(account.ChannelEmail, "ada@example.com\r\nBcc: x@example.com", "", ""), "does not look like an email address"},
-		{"no URL", in(account.ChannelWebhook, "", "", ""), "not a valid URL"},
+		{"no URL", in(account.ChannelWebhook, "", "", ""), "Paste the webhook URL."},
 		{"credentials in the URL", in(account.ChannelWebhook, "", "https://user:pw@hooks.example.com/in", ""), "username or password"},
 		{"a host that does not resolve", in(account.ChannelWebhook, "", "https://nowhere.example/in", ""), "does not resolve"},
 		{"IPv4-mapped loopback", in(account.ChannelWebhook, "", "https://[::ffff:127.0.0.1]/in", ""), "public internet"},
@@ -2161,7 +2410,7 @@ func TestChannelLimitPerTeam(t *testing.T) {
 	}
 
 	// Removing one makes room.
-	if err := m.DeleteChannel(ctx, 1, repo.channels[0].ID); err != nil {
+	if err := removeChannel(m, 1, repo.channels[0].ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -2550,7 +2799,7 @@ func TestFanOutReadsChannelsOnce(t *testing.T) {
 // A batch past the plan's allowance is refused whole, with the room left.
 func TestI56ABatchPastThePlanIsRefusedWhole(t *testing.T) {
 	ctx := context.Background()
-	m := NewManager(&fakeRepo{plans: map[uint64]string{}, deliveries: map[string]*delivery{}}, nil, nil)
+	m := NewManager(&fakeRepo{plans: map[uint64]string{}, deliveries: map[string]*delivery{}, texts: map[uint64]string{}, removed: map[uint64]removal{}}, nil, nil)
 
 	batch := func(services ...uint32) []account.RuleInput {
 		var in []account.RuleInput

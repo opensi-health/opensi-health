@@ -53,8 +53,12 @@
      .Said is true where the page has already said that times and causes are
      as posted on the official page: a row then shows only what differs, and
      still says it to a screen reader. */}}
+{{/* The same as a tile, for a page with all of them: its mark and its name.
+     .T, .Now. What is wrong is said, what is fine is a mark, and where the
+     status comes from is under the pointer and read out. */}}
+{{define "tile-svc"}}{{$now := .Now}}{{with .T}}<a href="/status/{{.V.Def.Slug}}" data-service="{{.V.Def.Slug}}" {{with .Tip}} data-tip="{{.}}"{{end}} class="svc-tile{{if bad .Status}} bad{{end}}">{{template "mark" dict "D" .V.Def "Size" "lg"}}<span class="t"><b>{{.Name}}</b>{{if bad .Status}}<small class="{{sk .Status}}">{{.Status.Label}}</small>{{else}}<span class="sr">{{.Status.Label}}</span>{{end}}{{with .Note}}<small>{{.}}</small>{{end}}<span class="{{if nodata .Status}}says{{else}}sr{{end}}">{{template "look-tags" dict "V" .V "Now" $now}}</span></span>{{glyph .Status}}</a>{{end}}{{end}}
 {{define "row-inc"}}{{$l := rowLine .I .Now}}{{$n := leadNote .I}}{{$said := and .Said (eq $n "From the official page") (not (notPosted .I))}}<a class="row inc" href="/incidents/{{.I.ID}}">{{if and .Service .D}}{{template "mark" dict "D" .D "Size" ""}}{{else}}{{glyph .I.Severity}}{{end}}
-<span class="t">{{if .Service}}<b>{{or .Name .I.ServiceName}}</b>{{else}}{{with .I.OtherLabel}}<b>{{.}}</b>{{end}}{{end}}<span>{{$l.Title}}</span>{{with $l.Posted}}<small>Posted as <span lang="{{$l.Lang}}">{{.}}</span></small>{{end}}</span>
+<span class="t">{{if .Service}}<b>{{or .Name .I.ServiceName}}</b>{{else}}{{with .I.OtherLabel}}<b>{{.}}</b>{{end}}{{end}}<span>{{$l.Title}}</span>{{with $l.Posted}}<small>Posted as <span lang="{{$l.Lang}}">{{.}}</span></small>{{end}}{{with .Also}}<small>{{.}}</small>{{end}}</span>
 <span class="end{{if $said}} said{{end}}">{{if .I.Recovering}}<span class="pill plain">Recovering</span>{{else if and .I.Open .I.Detail.LongRunning}}<span class="pill plain">Long-running</span>{{else if .I.Open}}<span class="pill {{sk .I.Current}}">{{if ne .I.Current .I.Severity}}{{glyph .I.Current}}{{end}}Ongoing</span>{{end}}
 <span class="num">{{if and .Service .D}}{{glyph .I.Severity}} {{end}}{{$l.When}}{{if $l.Label}} <span class="dur-src">{{$l.Label}}</span>{{end}}{{if ne $l.Severity $l.Title}} · {{$l.Severity}}{{end}}{{if not .I.Open}}<span class="sr"> · Resolved</span>{{end}}</span><span>{{$n}}{{if .Said}}{{with notPosted .I}} · {{.}}{{end}}{{end}}</span></span></a>{{end}}
 
@@ -185,7 +189,7 @@
 {{end}}{{range .Blocks}}<div class="stack sm">
 <span class="small">{{.Label}}</span>
 <pre class="code" tabindex="0" aria-label="{{.Label}}"{{with .ID}} data-block="{{.}}"{{end}}>{{.Text}}</pre>
-<button type="button" data-copy="{{.Text}}" class="btn2 start" aria-label="Copy: {{.Label}}">Copy</button>
+<button type="button" data-copy="{{.Text}}" data-script hidden class="btn2 start" aria-label="Copy: {{.Label}}">Copy</button>
 </div>
 {{end}}{{with .Links}}<div class="line">{{range .}}<a href="{{.Href}}" class="go wrap-ok">{{.Label}} →</a>{{end}}</div>{{end}}
 </li>

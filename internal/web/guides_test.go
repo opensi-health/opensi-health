@@ -187,7 +187,7 @@ func TestI60EveryLinkAndCommandPathOfAGuideResolves(t *testing.T) {
 
 	// Addresses that other packages serve. Their tests own them: the
 	// account pages, the API, the MCP server and the waitlist.
-	others := regexp.MustCompile(`^/(alerts|app(/(alerts|channels|keys|checks))?|signin|waitlist|mcp|api/v1/(status|services/openai|incidents|openapi\.json|checks/results))$`)
+	others := regexp.MustCompile(`^/(alerts|app(/(alerts|channels|history|keys|checks))?|signin|waitlist|mcp|api/v1/(status|services/openai|incidents|openapi\.json|checks/results))$`)
 
 	link := regexp.MustCompile(`<a[^>]*\shref="([^"]*)"`)
 	pre := regexp.MustCompile(`(?s)<pre[^>]*>(.*?)</pre>`)

@@ -5,6 +5,7 @@ package account
 // the paid period and Free again. Nothing here reaches a payment provider.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -38,6 +39,13 @@ type paidFlow struct {
 	mu    sync.Mutex
 	calls []fakeCall // each request to the fake
 	msg   int
+	// cancelledAtDodo is what a read of the subscription answers.
+	cancelledAtDodo bool
+	// dodoState is the status it answers ("" is active), readFails makes the
+	// read fail, and beforeRead runs while the question is open.
+	dodoState  string
+	readFails  bool
+	beforeRead func()
 }
 
 func newPaidFlow(t *testing.T) *paidFlow {
@@ -63,6 +71,19 @@ func newPaidFlow(t *testing.T) *paidFlow {
 			_, _ = io.WriteString(w, `{"session_id":"cks_1","checkout_url":"https://checkout.dodo.invalid/cks_1"}`)
 		case strings.HasSuffix(req.URL.Path, "/customer-portal/session"):
 			_, _ = io.WriteString(w, `{"link":"https://portal.dodo.invalid/abc"}`)
+		case req.Method == http.MethodGet && strings.HasPrefix(req.URL.Path, "/subscriptions/"):
+			if f.readFails {
+				w.WriteHeader(http.StatusBadGateway)
+
+				return
+			}
+
+			if f.beforeRead != nil {
+				f.beforeRead()
+			}
+
+			status := cmp.Or(f.dodoState, "active")
+			fmt.Fprintf(w, `{"status":%q,"cancel_at_next_billing_date":%t}`, status, f.cancelledAtDodo)
 		default:
 			http.NotFound(w, req)
 		}

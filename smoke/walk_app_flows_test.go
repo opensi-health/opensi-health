@@ -144,9 +144,9 @@ func walkAFree(t *testing.T, v walkAView) {
 	p.pick("severity", "#bulk-sev", "major-outage")
 	p.look("free alerts one picked")
 	p.press("free alerts severity changed", `#bulk-form button[value="severity"]`)
-	p.noticed("free alerts severity changed", "“Alert from” changed for 1 alert.")
+	p.noticed("free alerts severity changed", "“Alert me from” changed for 1 alert.")
 
-	if got := p.str(`document.querySelector(` + q(row(id)+` td[data-l="Alert from"]`) + `).textContent`); !strings.HasPrefix(got, "Major outage") {
+	if got := p.str(`document.querySelector(` + q(row(id)+` td[data-l="Alert me from"]`) + `).textContent`); !strings.HasPrefix(got, "Major outage") {
 		failf(t, "%s: after changing it the alert is from %q, want a major outage", v, got)
 	}
 
@@ -192,7 +192,7 @@ func walkAFree(t *testing.T, v walkAView) {
 	}
 
 	p.press("free channel test sent", `#channels tbody tr form[action$="/test"] button`)
-	p.noticed("free channel test sent", "Test sent.")
+	p.noticed("free channel test sent", "Sent. Look in your channel.")
 
 	for deadline := time.Now().Add(waitFor); walkAMailed(addr, walkATestSubject) != 1; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -358,7 +358,7 @@ func walkAPro(t *testing.T, v walkAView) {
 	p.goTo("/app/checks")
 	checks := len(p.rows("#probes"))
 	p.ask("pro remove check", `#probes tbody tr:first-child form[action$="/delete"] button`)
-	p.noticed("pro remove check", "Private probe removed.")
+	p.noticed("pro remove check", "Check removed.")
 
 	if got := len(p.rows("#probes")); checks != 1 || got != 0 {
 		failf(t, "%s: after removing the only check, %d of %d are listed", v, got, checks)
@@ -379,7 +379,7 @@ func walkAPro(t *testing.T, v walkAView) {
 
 	for _, r := range p.rows(`section[aria-labelledby="services-title"]`) {
 		if seen[r] {
-			p.defect("services rows", "pro overview full", fmt.Sprintf("two rows of Your services read the same: %q", r))
+			p.defect("services rows", "pro overview full", fmt.Sprintf("two rows of Your alerts read the same: %q", r))
 
 			break
 		}

@@ -262,7 +262,7 @@ func (w *Web) guides(p *Page) []howto {
 				covers,
 			}, Links: []guideLink{{"Open your alerts", "/app/alerts"}}},
 			{needs: alerts, Title: "Know when it arrives", Text: []string{
-				"Your first alert adds your sign-in email as a channel. An alert is about an incident: one on the provider’s official status page, or one our checks found.",
+				"Your first alert adds your own email as a channel. An alert is about an incident: one on the provider’s official status page, or one our checks found.",
 				arrives,
 				"If the service already has a problem when you add it, you are told about that one too.",
 			}, Links: []guideLink{{"See your channels", "/app/channels"}}},
@@ -346,6 +346,12 @@ func (w *Web) guides(p *Page) []howto {
 				"Press “Send test” beside the channel. A webhook gets the event test. The list then says whether it arrived, and why not.",
 				"A channel gets alerts for the services you have an alert for.",
 			}, Links: []guideLink{{"Open your channels", "/app/channels"}, {"Add an alert", "/app/alerts#add-alert"}}},
+			{needs: alerts, Title: "Choose where each alert goes", Text: []string{
+				"An alert goes to every channel. Once you have more than one, press “Edit” beside an alert on the Alerts page to send it only to the channels you choose. A name helps to tell them apart: press “Rename” beside a channel.",
+			}, Links: []guideLink{{"Open your alerts", "/app/alerts"}}},
+			{needs: alerts, Title: "Send one again", Text: []string{
+				"“Sent alerts” lists every alert we sent or tried to send, and why one failed. For three days you can send a failed one again. It says that it is sent again and when it was first tried; a webhook gets the same body, with a new timestamp and signature.",
+			}, Links: []guideLink{{"Open your sent alerts", "/app/history"}}},
 		}
 	}
 
@@ -631,6 +637,24 @@ func (w *Web) useCases(p *Page) []howto {
 		correct.Links = append([]guideLink{{"Report a wrong status", issuePath}}, correct.Links...)
 	}
 
+	listed := guideStep{Title: "Ask to be listed", Text: []string{
+		"Use the form at the foot of the directory, or the Provider request form on GitHub with the address of your official status page.",
+	}, Links: []guideLink{{"Suggest a service", "/tools#suggest"}, {"Provider request", repoRequest}}}
+	then := nextStep("Suggest a service", "/tools#suggest", "")
+
+	// Where people add apps by themselves the directory has no such box.
+	if p.Track {
+		listed.Text = []string{"Use the Provider request form on GitHub, with the address of your official status page."}
+		listed.Links = []guideLink{{"Provider request", repoRequest}}
+		then = nextStep("Ask to be listed", repoRequest, "")
+
+		if p.Issues {
+			listed.Text = []string{"Tell us with our form, which needs no account, or use the Provider request form on GitHub. Give the address of your official status page."}
+			listed.Links = append([]guideLink{{"Tell us about it", missingURL("")}}, listed.Links...)
+			then = nextStep("Ask to be listed", missingURL(""), "")
+		}
+	}
+
 	providers := ready(p, howto{
 		Slug: "providers", Name: "Model and tool providers",
 		Problem: "You want to know how your service is shown here and how to fix what is wrong.",
@@ -639,15 +663,13 @@ func (w *Web) useCases(p *Page) []howto {
 			{Title: "How a service is listed", Text: []string{
 				"A service is an entry in the public catalog. Its status comes from your official status page, from our checks of your API where we run them, or both. Each page says which.",
 			}, Links: []guideLink{{"How we measure", "/methodology"}, {"The directory", "/tools"}}},
-			{Title: "Ask to be listed", Text: []string{
-				"Use the form at the foot of the directory, or the Provider request form on GitHub with the address of your official status page.",
-			}, Links: []guideLink{{"Suggest a service", "/tools#suggest"}, {"Provider request", repoRequest}}},
+			listed,
 			correct,
 			{Title: "Show your status", Text: []string{
 				"The badge and the embed are free and need no key.",
 			}, Links: []guideLink{{"Add a badge or an embed", "/guides/badge-embed"}}},
 		},
-	}, nextStep("Suggest a service", "/tools#suggest", ""))
+	}, then)
 
 	everyDay := []guideStep{
 		{Title: "Ask whether it is down", Text: []string{

@@ -208,7 +208,7 @@ func TestDashboardStatesProbesAndAPICallsAsThePlanHoldsThem(t *testing.T) {
 
 		page := strings.Join(strings.Fields(plain.ReplaceAllString(r.pages(cookie, "/app/checks", "/app/keys"), " ")), " ")
 
-		// Private probes: a number with its noun, or nothing on a plan with none.
+		// Checks of their own calls: a number with its noun, or nothing on a plan with none.
 		probes := "Your plan includes " + quantity(l.PrivateProbes, "check", "checks") + "."
 		if got, want := strings.Contains(page, probes), l.PrivateProbes != 0; got != want {
 			t.Errorf("%s: %q shown=%v, want %v", p, probes, got, want)
@@ -224,12 +224,12 @@ func TestDashboardStatesProbesAndAPICallsAsThePlanHoldsThem(t *testing.T) {
 			quota = thousands(l.APICallsPerMonth)
 		}
 
-		usage := "Calls this month 0 of " + quota + " "
+		usage := "Calls this month 0 of " + quota
 		if got, want := strings.Contains(page, usage), l.APICallsPerMonth != 0; got != want {
 			t.Errorf("%s: %q shown=%v, want %v", p, usage, got, want)
 		}
 
-		if strings.Contains(page, "this month 0 of 0 ") || regexp.MustCompile(`this month 0 of \d{5,}`).MatchString(page) {
+		if strings.Contains(page, "Calls this month 0 of 0") || regexp.MustCompile(`Calls this month 0 of \d{5,}`).MatchString(page) {
 			t.Errorf("%s: the API usage line is wrong or ungrouped", p)
 		}
 	}

@@ -1,0 +1,86 @@
+{{define "content"}}
+{{$d := .D}}
+<div class="wrap text stack page app">
+{{with $d.Notice}}<p class="notice notice-ok" role="status">{{.}}</p>{{end}}
+{{with $d.Error}}<p class="notice notice-warn" role="alert">{{.}}</p>{{end}}
+
+{{if $d.Gone}}
+<section class="stack lg">
+<h1>{{$d.Host}} is not checked</h1>
+<p class="lead">We stopped at once, here and in everyone’s private lists, for this name and everything under it. Nobody can add it until you allow it.</p>
+{{if $d.Proved}}<form method="post" action="/site/{{$d.Host}}/owner"><button type="submit" name="action" value="allow" class="btn2">Allow it again</button></form>
+{{else}}{{template "owner-prove" $d}}{{end}}
+</section>
+
+{{else if not $d.Proved}}
+<section class="stack">
+<h1>Is {{$d.Host}} yours?</h1>
+<p class="lead">Show us with one line on your site. Then you can name its page, say what it runs on, or take it down.</p>
+</section>
+{{if and $d.Prove $d.Back}}<form method="post" action="/site/{{$d.Host}}/owner" class="stack sm">
+<h2>Is the line still on your site?</h2>
+<div><button type="submit" name="action" value="prove" class="btn">Yes, look again</button></div>
+</form>{{end}}
+{{template "owner-prove" $d}}
+
+{{else}}
+<section class="stack">
+<h1>{{if $d.Tracked}}Your page for {{$d.Host}}{{else}}Add {{$d.Host}}{{end}}</h1>
+{{if $d.Tracked}}<div><a href="/site/{{$d.Host}}" class="go">See the page →</a></div>{{end}}
+</section>
+<form method="post" action="/site/{{$d.Host}}/owner" class="stack xl" id="say">
+<div class="stack sm">
+<label for="owner-name"><b>Name</b></label>
+<input id="owner-name" name="name" maxlength="{{$d.MaxName}}" value="{{$d.Name}}" placeholder="{{$d.Host}}" autocomplete="off" class="in"{{if $d.NameWrong}} aria-invalid="true" aria-describedby="name-error"{{end}}>
+{{with $d.NameWrong}}<p id="name-error" class="ferr" role="alert">{{.}}</p>{{else}}<p class="small">The page shows the address under it.</p>{{end}}
+</div>
+<fieldset class="stack fs" id="picks" data-most="{{$d.MaxUses}}" data-free="no">
+<legend><b>What does it run on?</b></legend>
+<div class="pick">{{range $d.First}}{{template "owner-pick" .}}{{end}}</div>
+{{if $d.Rest}}<details class="folded"><summary class="go">More services {{icon "down"}}</summary>
+<div class="stack sm"><input class="in short" type="search" id="pick-find" aria-label="Find a service" placeholder="Find a service" autocomplete="off" hidden>
+<div class="pick" id="pick-rest">{{range $d.Rest}}{{template "owner-pick" .}}{{end}}</div></div></details>{{end}}
+<p class="small" id="picks-count" role="status">Up to {{$d.MaxUses}}.{{if not $d.Tracked}} Pick at least one.{{end}}</p>
+</fieldset>
+<div><button type="submit" name="action" value="say" class="btn big">{{if $d.Tracked}}Save{{else}}Add my app{{end}}</button></div>
+</form>
+
+{{if $d.Tracked}}<form method="post" action="/site/{{$d.Host}}/owner" class="stack">
+<div class="stack sm"><h2>Do you have a status page?</h2>
+<p>This page then says what yours says. We read pages made with Statuspage, incident.io, Instatus and Better Stack.</p></div>
+<div class="line"><label for="owner-page" class="sr">Address of your status page</label>
+<input id="owner-page" name="page" required maxlength="500" placeholder="status.example.com" autocomplete="off" autocapitalize="none" spellcheck="false" class="in short">
+<button type="submit" name="action" value="page" class="btn2">Use it</button></div>
+</form>{{end}}
+
+<form method="post" action="/site/{{$d.Host}}/owner" class="stack">
+<div class="stack sm"><h2>{{if $d.Tracked}}Take the page down{{else}}Don’t check it{{end}}</h2>
+<p>We stop at once, also for people who watch it privately, for this name and everything under it. Nobody can add it until you allow it.</p></div>
+<div><button type="submit" name="action" value="stop" class="btn2">{{if $d.Tracked}}Take it down and stop checking{{else}}Never check it{{end}}</button></div>
+</form>
+{{end}}
+</div>
+{{end}}
+
+{{define "owner-pick"}}<label class="tab" data-name="{{.Terms}}"><input type="checkbox" name="uses" value="{{.Slug}}"{{if .Picked}} checked{{end}}>{{.Name}}</label>
+{{end}}
+
+{{define "owner-prove"}}{{if .Prove}}
+<section class="stack lg">
+<div class="stack sm"><h2>1. Add this line to the head of your home page</h2>
+<pre class="code" tabindex="0" id="owner-line">{{.Meta}}</pre>
+<div class="line" data-script hidden><button type="button" class="btn2" data-copy="{{.Meta}}">Copy the line</button><button type="button" class="btn2" data-copy="{{.Ask}}">Copy as a request for your app builder</button></div></div>
+<details class="folded" id="other-ways"><summary class="go">Or use a file or DNS {{icon "down"}}</summary>
+<div class="stack">
+<p class="wrap-any">A text file at <code>{{.File}}</code>, or a DNS record of type TXT at <code>{{.Record}}</code>, that holds only this:</p>
+<pre class="code" tabindex="0">{{.Value}}</pre>
+<div data-script hidden><button type="button" class="btn2" data-copy="{{.Value}}">Copy the value</button></div>
+</div></details>
+</section>
+<section class="stack sm">
+<h2>2. Publish it, then come back</h2>
+<p>We look for the line when you press the button. The line belongs to this browser, so come back in the same one.</p>
+<form method="post" action="/site/{{.Host}}/owner"><button type="submit" name="action" value="prove" class="btn big">I’ve added it</button></form>
+</section>
+{{with .Contact}}<p class="small">You can’t change the website? Write to <a href="mailto:{{.}}">{{.}}</a> from an address at {{$.Host}}, and a person here helps.</p>{{end}}
+{{else}}<p>We can’t check here who owns a website.{{with .Contact}} Write to <a href="mailto:{{.}}">{{.}}</a> from an address at your website’s own name.{{end}}</p>{{end}}{{end}}

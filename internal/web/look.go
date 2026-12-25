@@ -27,6 +27,7 @@ var lookPages = map[string]bool{
 	"alternatives": true, "fastest": true, "drift": true, "about": true, "privacy": true, "terms": true,
 	"refund": true, "methodology": true, "contribute": true, "ai": true, "ai_app": true, "usecase": true, "guide": true, "howto_index": true,
 	"hub": true, "app_waitlist": true, "app_signin": true, "app_signin_sent": true, "app_consent": true, "app_connected": true, "app_connect": true, "app_owner": true, "app_watch": true, "map": true, "impact": true, "report_issue": true,
+	"add": true, "site": true, "site_owner": true, "bot": true,
 }
 
 // lookFuncs is what those templates need from Go.
@@ -36,6 +37,7 @@ func lookFuncs() template.FuncMap {
 		"sk":        statusKey,
 		"statusOf":  status.Parse,
 		"glyph":     glyph,
+		"dot":       dot,
 		"pad":       padDays,
 		"stripSVG":  stripSVG,
 		"daysLabel": daysLabel,
@@ -86,6 +88,23 @@ func glyph(s status.Status) template.HTML {
 	k := statusKey(s)
 
 	return template.HTML(`<svg class="g ` + k + `" viewBox="0 0 20 20" aria-hidden="true">` + glyphs[k] + `</svg>`) //nolint:gosec // fixed markup from the table above
+}
+
+// dot is the shape of a status pill of the signed-in pages, from the pill's
+// class ("pill-ok", "pill-major") or a status's slug.
+func dot(pill string) template.HTML {
+	switch strings.TrimPrefix(pill, "pill-") {
+	case "ok", "operational":
+		return glyph(status.Operational)
+	case "degraded":
+		return glyph(status.Degraded)
+	case "partial", "partial-outage":
+		return glyph(status.Partial)
+	case "major", "major-outage":
+		return glyph(status.Major)
+	}
+
+	return glyph(status.NoData)
 }
 
 // notWatched is what a day before our first reading says. It is never green.

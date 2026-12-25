@@ -7,7 +7,7 @@
 <section class="pane wls" id="lists" aria-label="Waiting lists">
 <div class="wl-head" aria-hidden="true"><span>Feature</span><span class="n">Waiting</span><span class="n">Not emailed yet</span><span></span></div>
 {{range .Lists}}<details class="wl" id="wl-{{.Key}}"{{if eq .Key $.Feature}} open{{end}}>
-<summary><span class="nm"><b>{{.Name}}</b><span class="pill pill-nodata">Coming soon</span></span><span class="n" data-l="Waiting">{{.Total}}</span><span class="n" data-l="Not emailed yet">{{.Waiting}}</span><span class="chev">{{icon "chevron"}}</span></summary>
+<summary><span class="nm"><b>{{.Name}}</b><span class="pill pill-nodata">{{dot "nodata"}}Coming soon</span></span><span class="n" data-l="Waiting">{{.Total}}</span><span class="n" data-l="Not emailed yet">{{.Waiting}}</span><span class="chev">{{icon "chevron"}}</span></summary>
 <div class="wl-b">
 <div class="acts"><a class="bt bt-s" href="/admin/waitlist/export?feature={{.Key}}" download="waitlist-{{.Key}}.csv">Export CSV</a>{{if .Mailto}}<a class="bt bt-p" href="{{.Mailto}}">Email them</a>{{else if .Waiting}}<span class="help">Too many for one email link: use the export.</span>{{end}}</div>
 <div class="tw"><table class="t st"><thead><tr><th scope="col">Address</th><th scope="col">Joined (UTC)</th><th scope="col">Service</th><th scope="col">From page</th><th scope="col" class="n">Times asked</th><th scope="col">Emailed</th></tr></thead><tbody>

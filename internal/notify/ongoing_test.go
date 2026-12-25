@@ -3,6 +3,8 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -37,7 +39,7 @@ func TestOngoingIncidentAlertsTheTeamOnce(t *testing.T) {
 
 	mail := r.mail.sent[0]
 	if mail.To != "ada@example.com" || !strings.Contains(mail.Subject, "already in progress") ||
-		!strings.Contains(mail.Text, "started before you set up this alert") {
+		!strings.Contains(mail.Text, "you hear of it now because this alert was just set up or changed") {
 		t.Fatalf("email = %q to %s:\n%s", mail.Subject, mail.To, mail.Text)
 	}
 
@@ -55,7 +57,7 @@ func TestOngoingIncidentAlertsTheTeamOnce(t *testing.T) {
 	r.d.HandleOngoing(ctx, 1, inc)
 
 	rules, _ := r.repo.AlertRules(ctx, 1)
-	_, _ = r.repo.DeleteAlertRule(ctx, 1, rules[0].ID)
+	_, _ = r.repo.DeleteAlertRules(ctx, 1, []uint64{rules[0].ID})
 	r.team(1, "pro", 7)
 	r.d.HandleOngoing(ctx, 1, inc)
 
@@ -138,5 +140,84 @@ func TestOngoingIncidentOnFreeWaitsForTheDigest(t *testing.T) {
 
 	if d := r.repo.lastOf(id); d == nil || !strings.Contains(d.line, "already in progress") {
 		t.Fatalf("held = %+v", d)
+	}
+}
+
+// An alert that is put back or changed during an incident tells only the
+// channels that have not heard of the incident: one told when it opened is
+// not told again, one whose alert failed or that is new to the alert is.
+func TestOngoingIncidentIsNotToldTwice(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+
+	old, down, added := newReceiver(t), newReceiver(t), newReceiver(t)
+	answers := func(code int) {
+		down.mu.Lock()
+		defer down.mu.Unlock()
+
+		down.status = code
+	}
+
+	answers(http.StatusInternalServerError)
+
+	r.team(1, "pro", 7)
+
+	oldID := r.channel(t, 1, account.ChannelWebhook, old.URL, "webhook-signing-secret")
+	downID := r.channel(t, 1, account.ChannelWebhook, down.URL, "webhook-signing-secret")
+
+	r.d.HandleIncident(ctx, event(incident.Opened, status.Major))
+
+	if old.hits() != 1 || r.repo.lastOf(downID).status != store.DeliveryFailed {
+		t.Fatalf("the incident opened: %d webhooks, the other channel is %s", old.hits(), r.repo.lastOf(downID).status)
+	}
+
+	// The alert goes to one more channel, and the broken one works again.
+	addedID := r.channel(t, 1, account.ChannelWebhook, added.URL, "webhook-signing-secret")
+	answers(http.StatusOK)
+	tried := down.hits()
+
+	for range 3 {
+		r.d.HandleOngoing(ctx, 1, openIncident(status.Major))
+	}
+
+	if old.hits() != 1 || added.hits() != 1 || down.hits() != tried+1 {
+		t.Errorf("webhooks = %d, %d and %d, want 1, 1 and %d", old.hits(), added.hits(), down.hits(), tried+1)
+	}
+
+	if d := r.repo.lastOf(oldID); d.Event != string(incident.Opened) {
+		t.Errorf("the channel that knew was told again: %+v", d)
+	}
+
+	if d := r.repo.lastOf(addedID); d.Event != string(Ongoing) || d.status != store.DeliverySent {
+		t.Errorf("the new channel got %+v", d)
+	}
+
+	// Told that it is over, and then its provider opens it again: that is
+	// news, once.
+	r.d.HandleIncident(ctx, event(incident.Resolved, status.Major))
+
+	again := openIncident(status.Major)
+	again.Detail.Periods = append(again.Detail.Periods, incident.Period{})
+	had := added.hits()
+
+	r.d.HandleOngoing(ctx, 1, again)
+	r.d.HandleOngoing(ctx, 1, again)
+
+	if added.hits() != had+1 {
+		t.Errorf("an incident opened again was told %d times, want 1", added.hits()-had)
+	}
+}
+
+// When it cannot be read who was told, nobody is told a second time.
+func TestOngoingIncidentWhenStorageFails(t *testing.T) {
+	r, log := newRig(t), &logSpy{}
+	r.d.repo, r.d.o.Logger = failingRepo{fakeRepo: r.repo, told: errors.New("database is down")}, log
+
+	r.team(1, "pro", 7)
+	r.channel(t, 1, account.ChannelEmail, "ada@example.com", "")
+	r.d.HandleOngoing(context.Background(), 1, openIncident(status.Major))
+
+	if r.mail.count() != 0 || !strings.Contains(log.text(), "who was told of incident") {
+		t.Errorf("%d emails, log %q", r.mail.count(), log.text())
 	}
 }

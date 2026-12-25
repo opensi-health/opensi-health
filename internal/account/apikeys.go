@@ -182,6 +182,23 @@ func (k *APIKeys) Usage(teamID uint64) int64 {
 	return k.stored[teamID] + k.delta[usageKey{month, teamID}]
 }
 
+// Forget drops what was counted for teams that no longer exist, so that the
+// next Flush does not write a row for them.
+func (k *APIKeys) Forget(teamIDs []uint64) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+
+	for _, id := range teamIDs {
+		delete(k.stored, id)
+
+		for key := range k.delta {
+			if key.team == id {
+				delete(k.delta, key)
+			}
+		}
+	}
+}
+
 // Load reads this month's counts. Call it once at boot, before serving.
 func (k *APIKeys) Load(ctx context.Context) error {
 	month := monthOf(k.now())

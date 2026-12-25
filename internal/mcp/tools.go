@@ -357,7 +357,7 @@ func (s *Server) incidentOut(snap *engine.Snapshot, inc *incident.Incident, now 
 	}
 
 	if !inc.Open() {
-		out.ResolvedAt = ptr(inc.ResolvedAt)
+		out.ResolvedAt = ptr(inc.Ended())
 	}
 
 	if inc.FromOfficial() {

@@ -180,7 +180,17 @@ func (d *Dispatcher) HandleService(ctx context.Context, a myservices.Alert) erro
 
 	switch a.Event {
 	case myservices.Failing:
-		if d.again(ctx, a) {
+		// Never after its end.
+		if d.hasEnded(ctx, a) {
+			return nil
+		}
+
+		same, err := d.again(ctx, a)
+		if err != nil {
+			return &myservices.Untold{Alerts: []myservices.Alert{a}, Err: err}
+		}
+
+		if same {
 			to = notEmail
 		}
 	case myservices.Recovered:
@@ -197,25 +207,56 @@ func (d *Dispatcher) HandleService(ctx context.Context, a myservices.Alert) erro
 		d.ends.forget(a.ServiceID)
 	}
 
-	mailed, err := d.sendService(ctx, a, a.Since, 1, to)
+	mailed, waiting, err := d.sendService(ctx, a, a.Since, 1, to)
 	if a.Event == myservices.Recovered && to != notEmail && mailed {
 		d.told(ctx, a)
+	}
+
+	if waiting {
+		return &myservices.Untold{Alerts: []myservices.Alert{a}, Err: cmp.Or(err, errUntold)}
 	}
 
 	return err
 }
 
+// hasEnded reports whether the end of this failure is waiting to be mailed or
+// is in the delivery log, on any channel.
+func (d *Dispatcher) hasEnded(ctx context.Context, a myservices.Alert) bool {
+	if d.ends.holds(a) {
+		return true
+	}
+
+	channels, err := d.repo.EnabledChannels(ctx, a.TeamID)
+	if err != nil {
+		return false // the send reads them again, and says so
+	}
+
+	for _, c := range channels {
+		status, err := d.repo.DeliveryStatus(ctx, serviceKey(c.ID, a, ServiceRecovered))
+		if err != nil {
+			d.o.Logger.Errorf("notify: reading a delivery of service %d: %v", a.ServiceID, err)
+		} else if status != "" {
+			return true
+		}
+	}
+
+	return false
+}
+
 // sendService sends one alert to the channels picked for its service. The
 // message counts from first, and is recorded under the alert's own start.
-// mailed says that nothing is left to do by email.
-func (d *Dispatcher) sendService(ctx context.Context, a myservices.Alert, first time.Time, times int, to which) (mailed bool, err error) {
+// mailed says that nothing is left to do by email, and waiting that a channel
+// is to be tried again. An error says that the channels could not be read, or
+// a delivery not claimed.
+func (d *Dispatcher) sendService(ctx context.Context, a myservices.Alert, first time.Time, times int,
+	to which) (mailed, waiting bool, err error) {
 	event, plan := serviceEvents[a.Event], account.ParsePlan(a.Plan)
 
 	channels, err := d.repo.EnabledChannels(ctx, a.TeamID)
 	if err != nil {
 		d.o.Logger.Errorf("notify: channels of team %d: %v", a.TeamID, err)
 
-		return false, fmt.Errorf("notify: channels of team %d: %w", a.TeamID, err)
+		return false, true, fmt.Errorf("notify: channels of team %d: %w", a.TeamID, err)
 	}
 
 	// Picks that cannot be read reach every channel: an alert in one place
@@ -254,13 +295,10 @@ func (d *Dispatcher) sendService(ctx context.Context, a myservices.Alert, first 
 	if err != nil {
 		d.o.Logger.Errorf("notify: service %d: %v", a.ServiceID, err)
 
-		return true, nil // it never will be written
+		return true, false, nil // it never will be written
 	}
 
-	var (
-		all    outcome
-		broken error
-	)
+	var broken error
 
 	mailed = true
 
@@ -292,20 +330,18 @@ func (d *Dispatcher) sendService(ctx context.Context, a myservices.Alert, first 
 			f, err = d.postService(ctx, j, a.ServiceID, event, key, msg)
 		}
 
-		all.add(f)
+		waiting = waiting || f == owed
 		broken = cmp.Or(broken, err)
 	}
 
-	if broken == nil && all.untold() {
-		broken = errUntold
-	}
-
-	return mailed, broken
+	return mailed, waiting, broken
 }
 
 // postService sends an alert about a team's own service to a channel that is
 // not email.
 func (d *Dispatcher) postService(ctx context.Context, j job, id uint64, event, key string, msg Message) (fate, error) {
+	j.msg = &msg
+
 	delivery, f, err := d.claimOwn(ctx, j, id, event, key)
 	if f != ours {
 		return f, err
@@ -314,7 +350,13 @@ func (d *Dispatcher) postService(ctx context.Context, j job, id uint64, event, k
 	rec, cancel := recording(ctx)
 	defer cancel()
 
-	return d.ended(rec, j, delivery, event, key, d.attempt(ctx, j.channel, msg)), nil
+	if j.channel.Left {
+		d.skipLeft(rec, delivery)
+
+		return lost, nil
+	}
+
+	return d.ended(rec, j, delivery, event, key, d.attemptOwn(ctx, j.channel, msg)), nil
 }
 
 // mailService sends an email about a team's own service, within the day's
@@ -322,6 +364,9 @@ func (d *Dispatcher) postService(ctx context.Context, j job, id uint64, event, k
 // said so (lastEmail), and so do the page of the service and its answers.
 func (d *Dispatcher) mailService(ctx context.Context, j job, plan account.Plan, id uint64, event, key string, msg Message,
 	last func(limit int) Message) (fate, error) {
+	plain := msg // what is sent again later: without the line about today's last email
+	j.msg = &plain
+
 	delivery, f, err := d.claimOwn(ctx, j, id, event, key)
 	if f != ours {
 		return f, err
@@ -329,6 +374,12 @@ func (d *Dispatcher) mailService(ctx context.Context, j job, plan account.Plan, 
 
 	rec, cancel := recording(ctx)
 	defer cancel()
+
+	if j.channel.Left {
+		d.skipLeft(rec, delivery)
+
+		return lost, nil
+	}
 
 	n, giveBack, ok := d.takeOwn(ctx, j.match.TeamID, plan)
 	if !ok {
@@ -345,7 +396,9 @@ func (d *Dispatcher) mailService(ctx context.Context, j job, plan account.Plan, 
 		msg = last(limit)
 	}
 
-	err = d.attempt(ctx, j.channel, msg)
+	msg.Key = key
+
+	err = d.attemptOwn(ctx, j.channel, msg)
 	if later(err) {
 		giveBack()
 	}

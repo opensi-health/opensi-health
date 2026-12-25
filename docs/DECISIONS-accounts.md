@@ -71,7 +71,7 @@ This file is the only place a plan is interpreted. Everything else calls
 | `ENCRYPTION_KEY` is a 32-byte key (64 hex characters or base64), used as it is, or a passphrase of at least 32 characters with at least 10 different characters, from which the key is `HKDF-SHA256(passphrase, info "opensi.health ENCRYPTION_KEY v1")`. A value of only hex digits that is not 64 long is refused, not read as a passphrase. | A passphrase can be made and pasted from a phone's password manager, with no terminal. A random 32-character password has far more than 128 bits, so no slow password hash is needed. A mistyped hex key must not quietly become a different key. The derivation is pinned by a test: changing it would make stored credentials unreadable. |
 | Ciphertext is `nonce ‖ AES-256-GCM(plaintext)`, fresh nonce per seal. No key ID is stored. | **Rotating the key makes existing rows unreadable**; they would have to be re-entered. |
 | A Slack or webhook channel stores `{"url","secret"}` sealed in `secret_enc`; `target` holds the host and the last four characters. | Write-only in the UI. |
-| An email channel always goes to the signed-in person's own address. | A free-text address would let anyone aim alert mail at a stranger. |
+| An email channel always goes to the signed-in person's own address: the one they confirmed for alerts, else the one they sign in with (`Session.AlertAddress`, section 13). | A free-text address would let anyone aim alert mail at a stranger. |
 | A webhook with no secret gets a generated one, shown once on the answering page. | The same "shown once" path as a new API key. |
 
 ## 5. Billing
@@ -79,11 +79,13 @@ This file is the only place a plan is interpreted. Everything else calls
 | Decision | Why |
 |----------|-----|
 | The plan comes from the **price or plan ID** on the subscription, mapped through the env IDs. Metadata is a fallback only for a self-serve plan. | A webhook can never grant Enterprise or a plan with no configured price. |
-| `past_due` (Stripe) and `pending` (Razorpay) keep the paid plan. | The provider retries and tells us when it gives up. |
+| `past_due` (Stripe, Dodo) and `pending` (Razorpay) keep the paid plan. | The provider retries and tells us when it gives up. Dodo has `past_due` only where a grace period is set in its dashboard (Settings, Subscriptions; off by default); without one a failed renewal is `on_hold` at once. Its `past_due_ends_at` is not stored: the page says that the payment is late, not until when. |
+| A team whose Dodo subscription is `on_hold` or `paused` is on Free and cannot open a new checkout; Billing points to Manage subscription. | Dodo keeps trying to charge a subscription on hold, and a paused one can be resumed. A second one beside it would be billed too. |
+| `cancel_at_next_billing_date` (Dodo) is kept in `subscriptions.cancel_at_period_end` from every event, and is false once the subscription is not paying. | The status stays `active` until the period ends, so nothing else tells the page that it ends. |
 | `canceled`, `unpaid`, `incomplete_expired`, `completed`, `expired`, `halted`, `paused` return the team to Free. The subscription row keeps the plan that was bought. | |
 | The event is inserted into `billing_events` first. If applying it fails, the row is deleted again and the handler answers 500. | A duplicate is acknowledged with 200 and does nothing; a failed delivery is retried by the provider instead of being swallowed as a duplicate. |
 | The event insert is a plain `INSERT … ON DUPLICATE KEY UPDATE`, never `INSERT IGNORE`; the provider columns take every value of `account.Providers` (a migration test holds them together). | `INSERT IGNORE` turned a provider the ENUM refused into a warning: Dodo events were stored with an empty provider, reported as new, could not be released, and their retries were answered 200 as duplicates. |
-| A Dodo subscription event whose team, plan or status cannot be matched is answered 422 and released, not 200. | Dodo shows the delivery as failed and retries it; a retry after the operator fixes the cause is applied instead of being lost as done. |
+| A Dodo subscription event whose team, plan or status cannot be matched is answered 422 and released, not 200. One that pays for nothing (`cancelled`, `expired`, `failed`, `on_hold`, `paused`) and names a team that is not there is answered 200. | Dodo shows the delivery as failed and retries it; a retry after the operator fixes the cause is applied instead of being lost as done. A deleted account leaves nothing to end. |
 | A Razorpay delivery is identified by the hash of its signed body in `Billing.HandleRazorpay`, never by `X-Razorpay-Event-Id`. | The header is outside the signature, so a captured body replayed under a new ID would be applied again. A redelivery is byte-identical. |
 | No webhook secret means every webhook is refused. | An unset secret must not mean "signed with the empty key". |
 | Events are applied in arrival order, with one exception: while a team's subscription is paying, a non-paying event about a *different* subscription (another provider or another external ID) is ignored in `Billing.apply`. | A team has one subscription row, so an abandoned first checkout expiring a day later must not end the plan the team pays for. **An out-of-order delivery for the same subscription can still leave an older status in place** until the next event. |
@@ -200,6 +202,8 @@ operators see it. `actor` 0 is the system.
 | `billing.plan_changed` | `Billing.apply`, only when the stored plan really changes | the team | 0 | `team`, team ID | ok, error | `from`, `to`, `provider` |
 | `seat.lost` | `Auth.fallBack` | the team whose plan no longer includes the seat | 0 | `user`, user ID | ok | `name` (the member, masked), `plan` |
 | `admin.config_reload` | `config.Holder.OnChange`, wired in `cmd/opensi/accounts.go` | 0 | 0 | `config`, no ID | ok | |
+| `alert_email.change` | `Profiles.auditMoved`, once for each team a channel of the person's moved in; `Handlers.AlertEmailAsk` and `AlertEmailAgain` when refused; `AlertEmailConfirm` for a form of another site | that team; session team when refused; 0 for another site's form | the user; 0 for another site's form | `user`, user ID | ok, refused, error | `name` (the new address, masked), `reason` |
+| `account.delete` | `Profiles.DeleteAccount` | 0 | 0 | none | ok | |
 | `admin.issues_close`, `admin.issues_open`, `admin.issues_remove` | `Web.adminIssuesSwitch`, wired in `cmd/opensi/accounts.go` | session team | the operator | `issues`, no ID | ok | `name` (how many reports, never which) |
 | `csrf.refused` | `Handlers.posted` | session team | the user | `route`, the route of the request (`routeOf`: `/app/keys/{id}/revoke`) | refused | `reason`: `csrf` |
 
@@ -256,7 +260,7 @@ operators see it. `actor` 0 is the system.
 | The cursor is the ID of the last row shown (`?before=`). The store looks up that row's time **with the same team filter** and continues at `(at, id)`. | A cursor that is another team's ID, a deleted row or not a number finds no position: the page is empty (customer: the first page is shown for a value that is not a number). Rows of another team are unreachable whatever the cursor is. |
 | The list statement reads `audit_log` alone. The names of a page's actors come from a second statement, `SELECT id, name, email FROM users WHERE id IN (…)`, once per page. | **Found on MySQL 8, not guessed:** with `LEFT JOIN users` in the list, `EXPLAIN` showed `Using temporary; Using filesort` for every read and a full table scan for the unfiltered one. Without the join every read walks its index in order and the engine hands over one page of rows (measured with `Handler_read_*`: 21 rows for a page of 20, 51 or 52 for a page of 50, out of 10,094). |
 | A member's page filters `actor_user_id` on the team index; there is no `(team_id, actor_user_id, at)` index. | In a large team a member with few rows makes MySQL walk that team's rows until a page is full. One team's rows, never the table; add the index if a team grows that large. |
-| The customer sees who (the member's name, or their masked address; "OpenSI Health" for the system; "A former member" when the user row is gone), what (a sentence, never the action string alone), when (`2 Jan 15:04 UTC`), and the outcome (Done, Refused, Failed). | |
+| The customer sees who (the member's name, or their masked address; "OpenSI Health" for the system; "A former member" when the user row is gone), what (a sentence, never the action string alone), when (`2 Jan 15:04 UTC`, in the reader's own time zone since section 13), and the outcome (Done, Refused, Failed). | |
 | The Activity section is absent while the team has no visible row. | A fresh dashboard has no empty box (the rule in `DECISIONS.md`, Site). |
 | A filter that does not parse is a 400 with the rule in the message (`The "from" date must look like 2026-10-06 (UTC).`). | A wrong filter must not silently show everything. |
 | `/admin/audit` also shows two counters since the process started: refusals not recorded (flood limit) and writes that failed. | An operator must be able to tell that the log has a hole. |
@@ -267,7 +271,7 @@ operators see it. `actor` 0 is the system.
 |----------|-----|
 | `AUDIT_RETENTION_DAYS`, default **365**; `0` keeps rows forever. A value that is not a whole number of days ≥ 0 is logged and treated as 365. | A typo must not turn into "delete everything" or "keep forever". |
 | Pruned by the existing `retention` cron (00:10 UTC): `DELETE … WHERE at < ? ORDER BY at LIMIT 5000`, repeated until a batch is short, at most 200 batches a night. | No single statement locks a year of rows; a backlog of more than a million rows drains over several nights. |
-| Retention is the only thing that removes a row. Deleting a team or a user removes none. | There is no foreign key. **Consequence:** a team that leaves stays in the log until retention. |
+| Retention removes rows by age. Deleting an account (section 13) removes the rows of the teams that go with it. Nothing else removes one: a person's rows in a team of someone else stay. | There is no foreign key, so the delete names the table itself. |
 
 ### Failure behaviour
 
@@ -466,7 +470,7 @@ the "You are subscribed" page; the Free plan's feature line ("Weekly digest",
 | Who is asked | A signed-in person has a switch on Alerts and in Settings, off until they turn it on, and one offer of it on the overview and Alerts until they answer (`users.weekly_asked_at`). Nobody is added by a release or a sign-in. |
 | A week with no mail | The reason is kept in `digest_weeks`, logged once and shown on `/admin/digest`, with the failed tries. |
 | One per week, nearly always | Insert `digest_sends` (claim), send, set `sent_at`. A failed send deletes the claim and is tried again later. So a send that fails here after the provider had accepted it (a timeout, a lost answer, a stop in the middle) is sent twice. A crash leaves the claim: that subscriber is skipped for that week (at most one per running job). |
-| Share of the day's emails | The site sends at most 90 emails a day (`notify.DailyEmailCap`), alerts and the weekly email together. The weekly email may use at most half (45), counted from `digest_sends` after a restart; alerts and the daily alert digest may use whatever is left of the whole. A list longer than two days' halves is not all reached in its 24 hours, and `/admin/digest` says so. |
+| Share of the day's emails | The site sends at most 70 emails a day (`notify.DailyEmailCap`), alerts and the weekly email together. The weekly email may use at most half (35), counted from `digest_sends` after a restart; alerts and the daily alert digest may use whatever is left of the whole. A list longer than two days' halves is not all reached in its 24 hours, and `/admin/digest` says so. |
 | A failed send | It ends the run. The next try waits 5, 10, 20, 40 and then 60 minutes, until a send goes out, and goes on with the next subscriber, so one refused address does not hold the list. The email it spent is given back only when the provider answered with an error status (`account.Refused`): after a timeout or a lost connection the mail may have gone. The wait is in memory. |
 | Bounds | 200 mails a run, 50 ms apart, so about 12,000 an hour; resumed every minute until the list is done or the 24 hours are over; stops when the process is told to stop. |
 | `Mail` absent, or dev | Nothing is read, claimed or sent. In dev the text is rendered on `/admin/digest` only. |
@@ -487,7 +491,7 @@ the "You are subscribed" page; the Free plan's feature line ("Weekly digest",
 | Decision | Why |
 |----------|-----|
 | The privacy page says: the address and the feature are stored, why, that operators read the list, that it is used for one notice and nothing else, and how to be removed. | A claim the code keeps. |
-| Removal is by an operator, and the page says so: "There is no removal form yet". **The about page names no address today**, so no page sends a reader to one: the account paragraph of `/privacy` says what can be removed in the dashboard today and that no button deletes the account itself yet (`TestPrivacyDoesNotPointAtAnAddressThatIsNotThere`). | Reported as a gap; no address is invented here. |
+| Removal is by an operator, and the page says so: "There is no removal form yet". **The about page names no address today**, so no page sends a reader to one: the account paragraph of `/privacy` says what can be removed in the dashboard (`TestPrivacyDoesNotPointAtAnAddressThatIsNotThere`). Since section 13 deleting an account also removes the waitlist rows of its address, and the page says so. | Reported as a gap; no address is invented here. |
 | `/admin/waitlist` shows addresses in full. | It is the operator's list. The log masks them (`MaskEmail`) outside dev. |
 | **An address on the waitlist was not confirmed.** Anyone can type someone else's. That person gets exactly one mail at go-live (for `weekly_email`, the confirm mail). | Double opt-in for a list that sends one mail would send that one mail anyway. The per-IP and per-instance limits bound it. |
 | The request log shows `/waitlist?feature=…` and `?joined=…`. | Neither is a secret or an address. The address travels in the POST body only. |
@@ -562,6 +566,104 @@ send corrections, take the badge code, and have the page say that it was confirm
 | The link of a badge's code ends in `?utm_source=badge`. | It is the only way to know whether badges bring anybody. It says nothing about the visitor, and the page it opens is the same. |
 
 To switch it off, remove the line `a.wireOwners(app, holder)` and `Owned:` in `cmd/opensi`; the tables can stay.
+
+## 14. The person's own settings: time zone, alert address, deleting the account
+
+Built **2026-12-22**. `internal/account/{zone,profile,account_delete,handlers_profile}.go`,
+`internal/store/profile_repo.go`, migrations `20261228010004` and
+`20261228010005`. Every statement was run on MySQL 8
+(`internal/store/profile_integration_test.go`).
+
+### Time zone
+
+| Decision | Why |
+|----------|-----|
+| `users.time_zone`, `''` for UTC. It is the person's, not the team's. | Two members of one team can be in two places. |
+| The list is UTC and the names of the IANA `zone.tab`, embedded as `zones.txt`. A name is stored only if it is on the list and `time.LoadLocation` loads it. | `LoadLocation` alone takes `Local`, and names that are not places. |
+| `cmd/opensi` imports `time/tzdata`. | The image is distroless and has no zone files. It adds about 450 KB to the binary. |
+| The older names some browsers give (`Asia/Calcutta`) are taken for the present one (`zoneAliases`). | Chrome gives them for the zone of all of India. |
+| Written by `Session.When` and `Session.Day` and nothing else. A row carries its zone's short name; a column heading does not. | Summer time: two rows of one page can carry two names. |
+| Alerts, emails, webhooks, the public pages and the operators' pages stay in UTC. | An alert goes to a channel many people read, and public pages are cached for everyone. |
+
+### Alert address
+
+| Decision | Why |
+|----------|-----|
+| `users.alert_email`, `NULL` for "the sign-in address". | The sign-in address is never stored twice, so it cannot go stale. |
+| A new address is a row of `alert_email_links` (SHA-256 of the token) until it is confirmed, and is read by nothing that sends. | An address nobody proved must never get an alert. |
+| `GET /alert-email?token=` checks the link, keeps the token in an HttpOnly cookie for 15 minutes and redirects to `/alert-email/confirm`; the `POST` there uses it. The page never submits itself. | As for sign-in links: mail systems open every link. The reader may be a stranger to the account, so they press the button themselves. |
+| The page and the email show the account's address masked. | Whoever reads that mailbox may not be the account's owner. |
+| One address waits at a time; "Send again" makes a new token, and the older link stops working. | Only the hash is stored, so the old link cannot be sent twice. |
+| Limits: 5 requests per person, 3 per address and 10 per visitor address, an hour, in memory. | Tighter than sign-in links: this mail goes to an address someone else may have typed. Per instance, like the others. |
+| Confirming moves the person's email channels in every team in one transaction. A team that has the new address already loses the old channel. A moved channel keeps its ID, and so its record of alerts. | |
+| A channel to an address another member of the team uses too is that member's as well. It stays, and the person gets a channel of their own beside it. | People share mailboxes. |
+| Slack, Discord and webhook channels do not move. | They are the team's, not an address of the person. |
+
+### Leaving a team
+
+| Decision | Why |
+|----------|-----|
+| `Store.RemoveMember` takes the person's email channel in that team with the seat, in one transaction. | The team's alerts are the team's. |
+| A seat that is only over the plan's limit keeps its channel (section 2). | Nothing is removed on a downgrade. |
+
+### Deleting an account
+
+`POST /app/settings/delete`, behind `Handlers.posted`: a session cookie and
+its form token. The first press (`ask=1`) shows the list; the second carries
+the typed address. `Store.DeleteAccount` locks the person and their teams,
+reads what they hold, asks `mayDelete`, and deletes, in one transaction.
+
+| Rule | Why |
+|------|-----|
+| Refused while a team they own has other members. | They would lose their team without a word. There is no transfer of a team yet. |
+| Refused while a team they own has a subscription for which `stillPaying` is true: `active` and `trialing` unless set to end with the period, `past_due`, `pending`, and at Dodo also `halted` (on hold) and `paused`. | The provider could still charge for a team that is gone. A plan already cancelled is not charged again, so it does not make anyone wait. |
+| Both are asked again inside the transaction. An invitation or a subscription for the team waits for the lock and then finds no team. | Otherwise someone could join in between. |
+| No event is sent to analytics about it. | It would be a new record of someone who has just asked to have none. |
+
+Every table, and what happens to a row that holds the person's address or an
+ID of theirs. `TestITI63DeleteAccountLeavesNoTrace` reads the schema and
+fails for a table that is added and not decided here.
+
+| Table | Decision |
+|-------|----------|
+| `users` | Deleted. |
+| `teams` | Those they own: deleted. |
+| `team_members`, `sessions`, `alert_email_links`, `app_grants`, `owner_claims` | Deleted with the person (foreign key), and with a claim its corrections (`owner_requests`). `Owners.Load` then reads the claims again, so that the page of the service stops saying so. |
+| `subscriptions`, `alert_rules`, `alert_channels`, `private_targets`, `api_keys` | Of teams they own: deleted with the team (foreign key). |
+| `alert_channels` of other teams | Email channels to their sign-in or alert address: deleted, unless another member of that team uses the address. Any other channel they added is the team's and stays. |
+| `alert_rules`, `private_targets`, `api_keys` of other teams | Stay: they are the team's. `alert_rules.user_id` then holds a number that leads to nobody. |
+| `alert_deliveries` | Deleted for teams they own, and for the channels removed from other teams. No foreign key. |
+| `alert_messages` | The text of alerts that did not arrive, kept three days. Deleted with the team (foreign key), and in other teams for the channels removed there. |
+| `removed_items` | Alerts and channels that can still be put back, kept ten minutes. Deleted with the team (foreign key). In other teams, a removed channel to their address is deleted. |
+| `api_usage` | Deleted for teams they own. Counts still in memory are dropped (`APIKeys.Forget`), or the next flush would write the row again. |
+| `audit_log` | Deleted for teams they own, and their rows that belong to no team. Rows in teams of others stay: the actor is a number that leads to nobody ("A former member"), and a detail may hold their address masked. One new row says that an account was deleted, with no team, actor or target. |
+| `magic_links`, `newsletter_subscribers`, `digest_sends`, `waitlist`, `contributions`, `issue_reports` | Deleted for the sign-in address, and for the alert address unless another account signs in with it or gets its alerts there. |
+| `alert_email_links` of other people that name their address | Stay until they expire, a day at most, and are swept that night. They are that person's request. |
+| `users.alert_email` of another account that is their address | Stays: it was confirmed from that mailbox for that account. |
+| `billing_events` | Stays: a provider and an event ID, no team and no person. It keeps a repeated webhook from being applied twice. |
+| `suggestions` | Stays: a service name and a link, no address. |
+| `services`, `monitors`, `probes`, `rollups`, `incidents`, `official_events`, `crowd_reports`, `eval_runs`, `eval_results`, `spend_daily`, `reports`, `service_interest` | Hold nothing about a person. |
+
+### Editing alerts, where they go, taking back, and the history
+
+| Decision | Why |
+|----------|-----|
+| `alert_rules.channel_ids` is NULL for every channel, else a JSON list of IDs. | Every alert made before is unchanged, and a channel added later is in "every channel" without a write. |
+| A channel that is removed stays in the lists that name it. | Taking the removal back then needs no second write. An ID is never used again. |
+| An alert whose channels are all gone goes nowhere, and says so. | Sending it to channels nobody chose for it could show it to the wrong people. |
+| "Send to" is asked only from the second channel on. | With one there is nothing to choose. |
+| Removing writes the rows to `removed_items`, with the sealed address of a channel as it was, for ten minutes. | The tables that send stay free of rows that must not send. |
+| `alert_deliveries` keeps the service, the heading and what the channel was called. | The history can name an alert and a channel that are gone. Older rows are listed by their kind of event. |
+| The text of an alert is kept in `alert_messages` only when it did not arrive, for three days. | It is needed for nothing else. |
+| Sending again first takes the row (`TakeFailed`), so that two presses send once. A crash in between leaves it "Not known: we stopped while sending it", and it cannot be sent again. | Sent twice is worse than asked about. |
+| On Free, an email sent again goes to the next daily email. | The plan's email is one a day. |
+| What the pages do is in `internal/account/alert_jobs.go`, which takes a session and plain values, not a form. | Another caller does the same thing in the same way. Removing and taking back are for a signed-in person alone. |
+
+### Not done
+
+| What | Why |
+|------|-----|
+| Handing a team to another member. | The owner removes the members first. |
 
 ## My services (2026-12-23)
 

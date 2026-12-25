@@ -1,7 +1,7 @@
 {{define "content"}}
-<div class="wrap stack page">
+<div class="wrap stack page price-page">
 <section class="stack lg">
-<div class="stack sm">
+<div class="price-head">
 <h1>Pricing</h1>
 <p class="lead">Live status for every Super Intelligence service we track is free for everyone.{{if not .D.PaidSoon}} Pro covers every service we track and sends each email alert as it happens.{{end}}</p>
 </div>
@@ -12,10 +12,11 @@
 <p>Join the waitlist and we’ll tell you when it opens.</p>
 <a href="/waitlist?feature=plan_pro" class="btn2 big">Join the waitlist</a>
 </div>
-</div>{{else if .D.CheckoutSoon}}{{template "look-plans" .D.Plans}}
-<p id="checkout-soon" class="fine">Checkout is not open yet, so nobody can be charged today. The Pro button leads to the waitlist, and we’ll write to you when it opens.</p>
-{{else}}{{template "look-plans" .D.Plans}}{{end}}
+</div>{{else}}{{template "look-plans" .D.Plans}}{{end}}
+<div class="price-notes">
+{{if .D.CheckoutSoon}}<p id="checkout-soon" class="fine">Checkout is not open yet, so nobody can be charged today. The Pro button leads to the waitlist, and we’ll write to you when it opens.</p>{{end}}
 {{if .Selling}}<p id="tax" class="fine">Prices are in US dollars. Dodo Payments, our merchant of record, adds sales tax or VAT where it applies and shows the total before you pay.</p>{{end}}
+</div>
 </section>
 {{with .D.Enterprise}}
 <section class="card pad between">
@@ -23,7 +24,7 @@
 <a href="{{.Href}}" class="btn">{{.CTA}}</a>
 </section>
 {{end}}
-<section class="stack">
+<section class="stack lg price-faq">
 <h2>Questions</h2>
 {{template "look-faq" .D.FAQ}}
 </section>

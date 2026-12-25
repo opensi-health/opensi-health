@@ -34,8 +34,9 @@ type Newsletter struct {
 	now     func() time.Time
 	limit   *httpx.Limiter
 	// siteDay is how many confirm emails one network may ask for in a day,
-	// and emailDay how many one address gets.
-	siteDay, emailDay *httpx.Limiter
+	// and emailDay how many one address gets. networkDay counts them for the
+	// network together with its sign-in emails and alert links.
+	siteDay, emailDay, networkDay *httpx.Limiter
 	// Budget takes one of the day's emails from the cap all mail shares; nil
 	// knows no cap.
 	Budget func(ctx context.Context) (giveBack func(), ok bool)
@@ -56,6 +57,8 @@ func NewNewsletter(repo NewsletterRepo, mail Mailer, baseURL, secret string, now
 
 	n.limit.SetClock(now)
 	n.siteDay.SetClock(now)
+	n.networkDay = httpx.NewLimiter(mailsANetwork, mailWindow)
+	n.networkDay.SetClock(now)
 	n.emailDay.SetClock(now)
 
 	return n
@@ -85,12 +88,18 @@ func (n *Newsletter) Subscribe(ctx context.Context, rawEmail, ip string) error {
 		return ErrTooMany
 	}
 
-	if !n.siteDay.Allow(httpx.Site(ip)) || !n.emailDay.Allow(email) {
+	site := httpx.Site(ip)
+
+	refund, ok := countAll(counted{n.siteDay, site}, counted{n.networkDay, site}, counted{n.emailDay, email})
+	if !ok {
 		return errManyConfirms
 	}
 
 	if n.Budget == nil {
 		_, err := n.invite(ctx, email)
+		if err != nil {
+			refund()
+		}
 
 		return err
 	}
@@ -99,12 +108,20 @@ func (n *Newsletter) Subscribe(ctx context.Context, rawEmail, ip string) error {
 	// for one that is on the list.
 	giveBack, ok := n.Budget(ctx)
 	if !ok {
+		refund()
+
 		return errNoConfirms
 	}
 
 	sent, err := n.invite(ctx, email)
 	if !sent {
 		giveBack()
+	}
+
+	// Only a failed send is taken back: an address already on the list counts
+	// like any other.
+	if err != nil {
+		refund()
 	}
 
 	return err

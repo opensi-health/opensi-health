@@ -26,7 +26,7 @@ func itGuest(t *testing.T, s *Store, token, where string, services ...uint32) Gu
 	return g
 }
 
-func itRules(t *testing.T, s *Store, team uint64) []uint32 {
+func itGuestRules(t *testing.T, s *Store, team uint64) []uint32 {
 	t.Helper()
 
 	rs, err := s.AlertRules(itCtx, team)
@@ -85,15 +85,15 @@ func TestITGuests(t *testing.T) {
 		t.Errorf("AdminCounts went from %v to %v, %v", before, after, err)
 	}
 
-	if err := s.SetGuestRules(itCtx, g.TeamID, []uint32{8, 9}, 2, at); err != nil || !slices.Equal(itRules(t, s, g.TeamID), []uint32{8, 9}) {
-		t.Errorf("SetGuestRules: %v, %v", itRules(t, s, g.TeamID), err)
+	if err := s.SetGuestRules(itCtx, g.TeamID, []uint32{8, 9}, 2, at); err != nil || !slices.Equal(itGuestRules(t, s, g.TeamID), []uint32{8, 9}) {
+		t.Errorf("SetGuestRules: %v, %v", itGuestRules(t, s, g.TeamID), err)
 	}
 
 	if n := itCount(t, db, `SELECT COUNT(*) FROM alert_rules WHERE team_id = ? AND min_severity = 2`, g.TeamID); n != 2 {
 		t.Errorf("%d rules have the new severity", n)
 	}
 
-	if err := s.SetGuestRules(itCtx, team, []uint32{1}, 1, at); err == nil || len(itRules(t, s, team)) != 0 {
+	if err := s.SetGuestRules(itCtx, team, []uint32{1}, 1, at); err == nil || len(itGuestRules(t, s, team)) != 0 {
 		t.Error("the rules of a signed-in team were set")
 	}
 
@@ -160,7 +160,7 @@ func TestITGuests(t *testing.T) {
 		t.Errorf("replaced %q", n.Replaced)
 	}
 
-	if _, ok, _ := s.GuestByToken(itCtx, "token-1"); ok || len(itRules(t, s, g.TeamID)) != 0 {
+	if _, ok, _ := s.GuestByToken(itCtx, "token-1"); ok || len(itGuestRules(t, s, g.TeamID)) != 0 {
 		t.Error("the first set is still there")
 	}
 

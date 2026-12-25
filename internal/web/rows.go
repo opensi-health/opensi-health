@@ -96,8 +96,12 @@ func RowLine(inc *incident.Incident, now time.Time) IncidentLine {
 
 		l.When, l.Label = start.Format(layout)+" · "+inc.DurationWords(now), inc.DurationLabel()
 
-		if firstSeen(inc) {
+		switch {
+		case firstSeen(inc):
 			l.When, l.Label, l.Seen = "First seen "+l.When, "", true
+		case inc.Open() && inc.StartPosted():
+			// The start of an open one may be only when the provider posted it.
+			l.When = "Posted " + l.When
 		}
 	}
 

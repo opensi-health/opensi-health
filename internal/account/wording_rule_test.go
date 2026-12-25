@@ -75,6 +75,9 @@ func TestNoEmailSaysAIOrSI(t *testing.T) {
 		t.Errorf("the confirmation starts %q, want %q", confirm.Text, want)
 	}
 
+	read("alert address confirmation", alertEmailMail("ada@example.org", "a***@example.com", "https://health.example/alert-email?token=x"))
+	read("account deleted", accountDeletedMail("ada@example.com", "https://health.example"))
+
 	for _, f := range features {
 		before := len(r.mail.sent)
 
@@ -95,8 +98,8 @@ func TestNoEmailSaysAIOrSI(t *testing.T) {
 	subject, body := DigestText(weekFacts(monday.AddDate(0, 0, -7), monday, false), "https://health.example")
 	read("weekly email", Message{Subject: subject, Text: body + footer("https://health.example/newsletter/unsubscribe?token=x")})
 
-	if n != 5+len(features) {
-		t.Fatalf("%d emails read, want %d", n, 5+len(features))
+	if n != 7+len(features) {
+		t.Fatalf("%d emails read, want %d", n, 7+len(features))
 	}
 }
 
@@ -147,8 +150,8 @@ func TestNoNoticeOrActivityLineSaysAIOrSI(t *testing.T) {
 
 	for _, action := range []string{
 		ActSignin, ActSigninRefused, ActSignout, ActTeamSwitch, ActKeyCreate, ActKeyRevoke, ActProbeAdd, ActProbeDelete, ActAlertAdd,
-		ActAlertDelete, ActChannelAdd, ActChannelDelete, ActInvite, ActPlanChanged, ActSeatLost, ActConfigReload, ActCauseHidden, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActCSRFRefused,
-		ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered, "unknown.action",
+		ActAlertDelete, ActChannelAdd, ActChannelDelete, ActInvite, ActPlanChanged, ActSeatLost, ActConfigReload, ActCauseHidden, ActCSRFRefused,
+		ActAlertEmail, ActAccountDeleted, ActIssuesClosed, ActIssuesOpened, ActIssuesRemoved, ActSitesKept, ActSitesRemoved, ActOwnerProved, ActOwnerAsked, ActOwnerDropped, ActOwnerAnswered, "unknown.action",
 	} {
 		for _, outcome := range []string{OutcomeOK, OutcomeRefused, OutcomeError} {
 			for _, reason := range []string{

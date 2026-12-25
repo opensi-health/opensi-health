@@ -75,8 +75,8 @@
 <ul>
 <li><div class="shot">{{with $d.Shown}}<p class="shot-line">{{template "mark" dict "D" .V.Def "Size" ""}}<span><b>{{.Name}}</b><span class="st {{sk .Status}}">{{glyph .Status}}{{.Detail}}</span></span></p>{{end}}</div>
 <h3>Is it them or you?</h3><p>See if an AI service you use has a problem.</p></li>
-{{if .OwnApp}}<li><div class="shot"><svg class="shot-app" viewBox="0 0 220 190" aria-hidden="true"><path class="ground" d="M110 188 18 146l92-42 92 42z"/><path class="glass" d="M110 172 54 146V42l56-26 56 26v104z"/><path class="edge" d="M54 42v104l56 26 56-26V42l-56-26zM54 42l56 26 56-26M110 68v104"/><path class="floor" d="m54 68 56 26 56-26M54 94l56 26 56-26M54 120l56 26 56-26"/></svg></div>
-<h3>Watch your own app</h3><p>We check its address every 5 minutes.</p></li>
+{{if or .OwnApp .Track}}<li><div class="shot"><svg class="shot-app" viewBox="0 0 220 190" aria-hidden="true"><path class="ground" d="M110 188 18 146l92-42 92 42z"/><path class="glass" d="M110 172 54 146V42l56-26 56 26v104z"/><path class="edge" d="M54 42v104l56 26 56-26V42l-56-26zM54 42l56 26 56-26M110 68v104"/><path class="floor" d="m54 68 56 26 56-26M54 94l56 26 56-26M54 120l56 26 56-26"/></svg></div>
+{{if .OwnApp}}<h3>Watch your own app</h3><p>We check its address every 5 minutes.</p>{{else}}<h3>A page for your own app</h3><p>It says whether your app answers our check.</p>{{end}}{{if .Track}}<p><a href="/add">Give it a public page and a badge</a></p>{{end}}</li>
 {{end}}{{if .Can "alerts"}}<li class="of-alerts"><div class="shot">{{with $d.Alert}}<div class="shot-alert {{sk .Status}}"><b>{{.Name}}: {{.State}}</b><p>{{.Name}} {{.Has}}.{{with .Title}} {{.}}.{{end}}</p></div>{{end}}</div>
 <h3>Alerts where you work</h3><p>{{$d.Channels}}</p></li>
 {{end}}</ul>

@@ -413,7 +413,7 @@ func TestToolsDirectoryFilter(t *testing.T) {
 		failf(t, "/tools: %v category sections: All does not group them", listed)
 	}
 
-	// A long group shows eight rows until it is asked for all.
+	// A long group shows twelve until it is asked for all.
 	const shownRows = `[...document.querySelectorAll("#directory #live a[data-service]")].filter(a => a.offsetParent !== null).length`
 
 	folded := p.num(shownRows)

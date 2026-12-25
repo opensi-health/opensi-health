@@ -29,6 +29,7 @@
 <h3>Planned</h3>
 <p>Once we call a provider’s models, a small model is called {{every $p.Inference.D}} and a flagship model {{every $p.Flagship.D}}.{{if $burst}} When an API check or a model call fails, an official page reports an incident, or user reports spike, that service’s models will be called every {{$f.Burst}} until {{$f.Quiet}} pass without a new trigger.{{end}} At {{$f.ThrottleAt}} of the daily budget the intervals between model calls double, and no call starts that could take the day past its budget.</p>
 {{end}}<h2 id="statuses">What the statuses mean</h2>
+<p>A service’s page says Operational as “No problem reported” where its status page is what we read, and as “No problem found” where our own checks are. Degraded reads there as “Problem reported” or “Problem found”. “We can’t tell” means No data.</p>
 <h3>From a provider’s status page</h3>
 <p>Where the status is the provider’s, it is the page’s own mark in our words:</p>
 <ul>
@@ -38,7 +39,7 @@
 <li><strong>Major outage:</strong> the page marks it “critical”, “major outage” or “full outage”.</li>
 </ul>
 <p>An incident with no mark counts as minor. Where only some parts of a page are the service, the worst of those parts and of their open incidents is the status. Where a page files an incident for each model, such an incident shows no more than Degraded.</p>
-<p>Some pages give no such mark. In a feed we read the entry’s category or, without one, its words: “partial outage” or “elevated errors” is Partial outage; “major outage”, “service disruption”, “outage”, “unavailable” or “down” is Major outage; anything else is Degraded. On a page made of parts that are up or down, some down is Partial outage and all down is Major outage. For AWS, Google Cloud and Google Workspace we go by what the event says and how many regions or products it names.</p>
+<p>Some pages give no such mark. In a feed we read the entry’s category or, without one, its words. “Partial outage”, “elevated errors” and the like are Partial outage. Otherwise it is Major outage where the title says “outage”, “service disruption”, “unavailable” or “down”, or where a sentence of the text says that the whole service is out, down or unavailable. A sentence about a part of it, about what may be so or about what is over does not count for that. Anything else is Degraded. On a page made of parts that are up or down, some down is Partial outage and all down is Major outage. For AWS, Google Cloud and Google Workspace we go by what the event says and how many regions or products it names.</p>
 <p>A page we have not been able to read for 15 minutes gives no status.</p>
 <h3>From our calls, for a service we call</h3>
 <ul>
@@ -52,7 +53,7 @@
 <p>Uptime is the share of our model calls that succeeded. “Errors” is the rest. Companies count their own figures in other ways: see <a href="/how-uptime-is-counted">how uptime is counted</a>.</p>
 <h2>Incidents and lead time</h2>
 <p><strong>An incident we measure</strong> opens after {{$f.OpenAfter}} consecutive bad windows and resolves after {{$f.ResolveAfter}} of operational checks. It starts when our checks first meet the rule above and ends when they no longer do, so both times can be some minutes after the first failed and the first good check.</p>
-<p><strong>An incident read from a status page</strong> opens when the page has reported it on {{$f.OpenAfter}} readings in a row, and says it came from that page. Its start is the provider’s own where the page gives one that is not later than our first reading of it; otherwise it is our first reading, and the incident’s page says so. Its end is the provider’s own where the page gives one. Where the page stops showing it and gives no end, it closes after {{$f.ResolveAfter}}, the end is our own reading of when it was first gone, and the incident’s page says so. While the page still lists it, it stays open. Where the provider states how long the impact lasted, that is the duration shown.</p>
+<p><strong>An incident read from a status page</strong> opens when the page has reported it on {{$f.OpenAfter}} readings in a row, and says it came from that page. Its start is the provider’s own where the page gives one that is not later than our first reading of it; otherwise it is our first reading, and the incident’s page says so. Its end is the provider’s own where the page gives one. Where the page stops showing it and gives no end, it closes after {{$f.ResolveAfter}}, the end is our own reading of when it was first gone, and the incident’s page says so. While the page still lists it, it stays open. Where the provider states from when to when people were affected, those times are the incident’s start, end and duration. We take them from the fields of the provider’s page where it has them, and from its words only where one sentence, as a whole, is one of the few we know and nothing else it wrote of the incident gives another time, another length or a correction; otherwise we take none, and never a start on its own. Nor do we for a period that begins after we first read the incident, or for one already open when we started watching.</p>
 <p>One that the official page already reported when we started watching a service is marked as already open: it takes the provider’s start time when the page gives one, and has no duration when it does not.</p>
 <p>An event that the official page has had open for more than {{longDays}} days, in named regions only, is listed apart as a long-running regional event. Not counted as down: it sets no status, no uptime figure, no incident count and no report total, and it sends no alert. A disruption across many of a provider’s main regions is never set apart.</p>
 <p>If the provider’s status page acknowledges a problem while an incident we measured is open, we record when, and the difference is the lead time. If the provider backdates its incident to before our detection, we claim no lead.</p>
@@ -64,7 +65,17 @@
 <li>A service with no status right now is marked “No data”. One with no source of a status yet is left out of the directory and of the number of services; its own page says “coming soon”. Neither counts as up or down. A service still waiting for its first reading, and a model we have no result for, are not shown.</li>
 <li>A check that could not be judged is left out of success rates: the provider refused our request as malformed, or a model that reasons before it answers used the whole output limit thinking. Neither says the provider is down.</li>
 </ul>
-{{template "method-links"}}
+{{if .Track}}<h2 id="websites">Apps that people add</h2>
+<p>Anyone can <a href="/add">add an app</a> and it gets a page of its own. These pages stand apart from the services above: they count in no status, ranking, figure or report.</p>
+<ul>
+<li>We open the app’s home page every 5 minutes while people use its page or badge here, and once an hour otherwise. When many are in use at once, those opened longest ago are looked at once an hour. An answer shows that the website responds, not that the app works.</li>
+<li>“Not answering” needs three failed checks in a row: no connection, no answer within 10 seconds, a certificate we could not verify, or an answer of 404, 410 or 500 and above. Two answers in a row end it.</li>
+<li>A website that turns our checker away gets “No reading”, never “Not answering”.</li>
+<li>Where the company behind the website has a status page we can read, the page here says what that one says, every 10 minutes, and we show no figure of our own.</li>
+<li>What an app runs on is what whoever runs it told us, after showing us that the website is theirs.</li>
+<li>While many of the official pages we read fail at once, the trouble is likely ours: no app changes state then.</li>
+</ul>
+{{end}}{{template "method-links"}}
 <h2>Limits you should know</h2>
 <ul>
 <li>We measure from {{$f.Regions}}. Your region may differ.</li>
