@@ -112,6 +112,7 @@ func TestATitleSaysTheWholeServiceIsDownOnlyOfTheWhole(t *testing.T) {
 
 	for _, c := range []struct {
 		title string
+		body  string
 		names []string
 		noAPI bool
 		want  bool
@@ -124,7 +125,22 @@ func TestATitleSaysTheWholeServiceIsDownOnlyOfTheWhole(t *testing.T) {
 		{title: "Hub unavailable", names: hub, want: true},
 		{title: "The Hugging Face Hub is down", names: hub, want: true},
 
+		{title: "API is completely down", want: true},
+		{title: "API is fully unavailable", want: true},
+		{title: "API down for all users", want: true},
+		{title: "API down in all regions", want: true},
+		{title: "API is down again", want: true},
+		{title: "Full service disruption", want: true},
+		{title: "Total service disruption", want: true},
+		{title: "Notice", body: "The DeepSeek API is unavailable.", names: []string{"DeepSeek"}, want: true},
+		{title: "Notice", body: "All DeepSeek services are down.", names: []string{"DeepSeek"}, want: true},
+
 		{title: "Dashboard down"},
+		{title: "Dashboard is completely down"},
+		{title: "Webhooks down for all users"},
+		{title: "API down for some users"},
+		{title: "Notice", body: "The DeepSeek dashboard is unavailable.", names: []string{"DeepSeek"}},
+		{title: "Notice", body: "All DeepSeek webhook services are down.", names: []string{"DeepSeek"}},
 		{title: "Docs site down"},
 		{title: "Webhooks unavailable"},
 		{title: "Some models unavailable"},
@@ -147,9 +163,9 @@ func TestATitleSaysTheWholeServiceIsDownOnlyOfTheWhole(t *testing.T) {
 		{title: "GitHub unavailable", names: hub},
 		{title: "API down", noAPI: true},
 	} {
-		got := severe(feedItem{Title: c.title}, whose{names: c.names, noAPI: c.noAPI})
+		got := severe(feedItem{Title: c.title, Description: c.body}, whose{names: c.names, noAPI: c.noAPI})
 		if (got == probe.OfficialMajor) != c.want {
-			t.Errorf("%q: %s, major wanted: %v", c.title, got, c.want)
+			t.Errorf("%q, %q: %s, major wanted: %v", c.title, c.body, got, c.want)
 		}
 	}
 }

@@ -170,12 +170,21 @@ func (e *Engine) KeepRecords(book *vendor.Book) { e.records = book }
 
 // Rewindow gives stored incidents the times people were affected that the
 // records held for them give today, and none where no record is held or two
-// incidents of a service carry its id. It returns where those are that changed.
+// incidents of a service carry its id. Those of a page not read yet stay as they
+// are. It returns where those are that changed.
 func (e *Engine) Rewindow(list []incident.Incident) []int {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
 	return e.rewindow(list)
+}
+
+// unlisted reports whether no list of the service's page has been read yet, as
+// on the first start that keeps records: what is stored stands until one is.
+func (e *Engine) unlisted(s *catalog.Service) bool {
+	src, ok := vendor.SourceOf(s)
+
+	return ok && len(e.records.On(src.Page)) == 0
 }
 
 func (e *Engine) rewindow(list []incident.Incident) (changed []int) {
@@ -201,7 +210,12 @@ func (e *Engine) rewindow(list []incident.Incident) (changed []int) {
 			continue
 		}
 
-		says, _ := vendorSays(e.records, c.ServiceByID(inc.ServiceID), inc, inc.ResolvedAt)
+		s := c.ServiceByID(inc.ServiceID)
+		if s != nil && e.unlisted(s) {
+			continue
+		}
+
+		says, _ := vendorSays(e.records, s, inc, inc.ResolvedAt)
 		if named[held{inc.ServiceID, says.Key}] > 1 {
 			says = incident.Vendor{}
 		}

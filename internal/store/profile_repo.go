@@ -374,8 +374,8 @@ func moveEmailChannels(ctx context.Context, tx *sql.Tx, change AlertEmailChange,
 	return teams, err
 }
 
-// chosenToo adds the channel to of a team to each alert that chose the
-// channel from.
+// chosenToo adds the channel to of a team to each alert, and each service of
+// its own, that chose the channel from.
 func chosenToo(ctx context.Context, tx *sql.Tx, teamID, from, to uint64) error {
 	rows, err := tx.QueryContext(ctx, `SELECT `+ruleCols+` FROM alert_rules WHERE team_id = ? AND channel_ids IS NOT NULL FOR UPDATE`, teamID)
 	if err != nil {
@@ -398,7 +398,12 @@ func chosenToo(ctx context.Context, tx *sql.Tx, teamID, from, to uint64) error {
 		}
 	}
 
-	return nil
+	_, err = tx.ExecContext(ctx,
+		`INSERT IGNORE INTO private_channels (target_id, channel_id)
+		 SELECT c.target_id, ? FROM private_channels c JOIN private_targets p ON p.id = c.target_id
+		 WHERE p.team_id = ? AND c.channel_id = ?`, to, teamID, from)
+
+	return err
 }
 
 // dropEmailChannels removes the email channels of a team that go to someone

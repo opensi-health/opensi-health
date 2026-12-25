@@ -131,7 +131,8 @@ var (
 	partTitleRE = regexp.MustCompile(`^some\b.*\b(cannot|can['’]t|unable to)\b|\bnot starting\b`)
 	// A title that names no part of the service, its names aside.
 	genericRE = regexp.MustCompile(`^(?:\W|\b(?:the|our|a|of|with|on|all|service|platform|api|issues?|errors?|incident|disruption|` +
-		`investigating|outage|unavailable|down|major|elevated|increased|everything|cloud|is|are|currently|services)\b)*$`)
+		`investigating|outage|unavailable|down|major|elevated|increased|everything|cloud|is|are|currently|services|` +
+		`completely|fully|full|total|complete|again|for all (?:users|customers)|(?:in|across) all regions)\b)*$`)
 	// "Down" of the past, or in another sense: nothing is said to be out now.
 	notOutRE = regexp.MustCompile(`\b(was|were|yesterday|last (night|week))\b|` +
 		`\b(slow(s|ed|ing)?|shut(s|ting)?|scal(e|es|ed|ing)|wind(s|ing)?|wound|break(s|ing)?|broken|cool(s|ed|ing)?) down\b`)
@@ -254,7 +255,8 @@ func (w whose) whole(title string) *regexp.Regexp {
 	}
 
 	for _, n := range w.names {
-		all = append(all, regexp.QuoteMeta(strings.ToLower(n))+`(?: api)?`)
+		n = regexp.QuoteMeta(strings.ToLower(n))
+		all = append(all, `(?:the )?`+n+`(?: api)?`, `all (?:of )?`+n+`(?:['’]s)? services`)
 	}
 
 	it := `(?:` + strings.Join(all, "|") + `)`

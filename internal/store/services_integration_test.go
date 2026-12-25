@@ -574,3 +574,41 @@ func TestAFailedOrAbandonedDeliveryIsClaimedAgain(t *testing.T) {
 
 	claim(time.Hour, false)
 }
+
+// Moving to an alert address that has a channel already keeps what a service
+// of one's own chose.
+func TestITServicePicksFollowTheAddress(t *testing.T) {
+	s, _ := itStore(t)
+	p := itTwo(t, s)
+
+	hook := itChannel(t, s, p.bobs, "webhook", "hooks.example.test")
+	old, have := itChannel(t, s, p.bobs, "email", "bob@example.test"), itChannel(t, s, p.bobs, "email", "ops@example.test")
+
+	var ids []uint64
+
+	for i, picks := range [][]uint64{{old}, {hook, old}, {hook}, {old, have}} {
+		in := svc(p.bobs, fmt.Sprintf("s%d", i))
+		in.Channels = picks
+
+		id, err := s.CreateService(itCtx, in, 20, true, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		ids = append(ids, id)
+	}
+
+	if err := s.CreateAlertEmailLink(itCtx, "h", p.bob, "ops@example.test", at, at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, err := s.ConfirmAlertEmail(itCtx, "h", at); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+
+	for i, want := range [][]uint64{{have}, {hook, have}, {hook}, {have}} {
+		if got, err := s.ServicePicks(itCtx, ids[i]); err != nil || !slices.Equal(got, want) {
+			t.Errorf("service %d goes to %v, want %v (%v)", i, got, want, err)
+		}
+	}
+}

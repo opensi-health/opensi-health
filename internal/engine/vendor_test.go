@@ -421,6 +421,42 @@ func TestI122AStoredWindowIsReadAgainOnLoading(t *testing.T) {
 	}
 }
 
+// I122 in docs/INVARIANTS.md: before the first reading of a page's list, as on
+// the first start that keeps records, a stored window stands.
+func TestI122AStoredWindowStandsUntilThePageIsRead(t *testing.T) {
+	f := sharedFixture(t)
+	at := f.now.Add(-2 * time.Hour)
+	stored := incident.Incident{ID: 1, ServiceID: f.b.Catalog.Resolve("maker").ID, StartedAt: at, ResolvedAt: at.Add(30 * time.Minute),
+		Detail: incident.Detail{Source: incident.SourceOfficial, VendorID: "x1", OfficialTitle: "Elevated errors",
+			OfficialResolvedAt: at.Add(30 * time.Minute), DurationSource: incident.DurationImpact,
+			ImpactStart: at.Add(time.Minute), ImpactEnd: at.Add(2 * time.Minute)}}
+
+	f.eng.KeepRecords(&vendor.Book{})
+
+	if changed := f.eng.LoadIncidents([]incident.Incident{stored}); len(changed) != 0 {
+		t.Errorf("%d to save before the page was read", len(changed))
+	}
+
+	rows := []incident.Incident{stored}
+	if n := f.eng.Rewindow(rows); len(n) != 0 {
+		t.Errorf("%d rows changed before the page was read", len(n))
+	}
+
+	if d := f.eng.incidents[0].Detail; !d.ImpactStart.Equal(at.Add(time.Minute)) || d.DurationSource != incident.DurationImpact {
+		t.Errorf("window from %v, source %q", d.ImpactStart, d.DurationSource)
+	}
+
+	// Its record, once read, says what stands.
+	book := &vendor.Book{}
+	book.Put([]vendor.Incident{{Page: "status.maker.example", VendorID: "x1", Title: "Elevated errors", PostedAt: at, ResolvedAt: at.Add(30 * time.Minute),
+		ImpactFrom: vendor.FromText, FirstReadAt: f.now, ReadAt: f.now}})
+	f.eng.ApplyVendor(book, f.now, nil)
+
+	if d := f.eng.incidents[0].Detail; !d.ImpactStart.IsZero() || d.DurationSource != incident.DurationPosted {
+		t.Errorf("after reading: window from %v, source %q", d.ImpactStart, d.DurationSource)
+	}
+}
+
 // I122 in docs/INVARIANTS.md: a record two incidents of a service are named by
 // gives neither a stored window, and one whose text the vendor has corrected
 // takes the window away without a restart.

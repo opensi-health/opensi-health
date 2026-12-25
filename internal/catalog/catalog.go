@@ -868,7 +868,7 @@ func (s *Service) expand(kinds map[string]bool) error {
 			Format: o.Format, Components: o.Components, Excluded: o.ExcludeComponents, PerModel: o.PerModelIncidents, PerRoute: o.PerRouteIncidents,
 			Whole: o.Whole, NoEnds: o.NoEnds, Every: s.Intervals.Official.D(),
 			Calls: slices.Concat([]string{s.Name, s.ShortName()}, s.Called, s.Spoken),
-			NoAPI: s.Category != CatLLM && s.Category != CatGateway && s.Category != CatInference})
+			NoAPI: s.Category != CatLLM && s.Category != CatGateway && s.Category != CatInference && !strings.HasSuffix(s.Product, " API")})
 	}
 
 	for _, h := range s.HTTP {
