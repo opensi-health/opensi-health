@@ -324,9 +324,10 @@ func walkVTasks() []walkVTask {
 			p.clickThrough("email me a link", `form[action="/signin"] button[type="submit"]`)
 			walkVSee(t, p, v, "task sign-in link requested", `document.body.innerText.includes("Check your inbox")`)
 
-			// The envelope is drawn as an outline, not a black block.
-			if fill := p.str(`getComputedStyle(document.querySelector(".ic-tile svg")).fill`); fill != "none" {
-				walkVBug(t, "envelope", "check your inbox at %s: the envelope icon is filled %s", v.tag(), fill)
+			// An icon is drawn as an outline, not a black block. The page may
+			// have none.
+			if fill := p.str(`[...document.querySelectorAll("main svg.i, .ic-tile svg")].map(s => getComputedStyle(s).fill).filter(f => f !== "none").join(" ")`); fill != "" {
+				walkVBug(t, "envelope", "check your inbox at %s: an icon is filled %s", v.tag(), fill)
 			}
 
 			// The link, used once and then opened again, as from the mail a
