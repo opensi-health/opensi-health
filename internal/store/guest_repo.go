@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math/rand/v2"
 	"strings"
 	"time"
 )
@@ -39,15 +40,24 @@ func (s *Store) begin(ctx context.Context) (*sql.Tx, error) {
 }
 
 // guestTries is how often CreateGuest starts over. Two setups at the same
-// moment can each hold what the other waits for, and MySQL then ends one.
-const guestTries = 4
+// moment can each hold what the other waits for, and MySQL then ends one. A
+// short random wait, longer each time, keeps them from meeting again.
+const guestTries = 7
 
 // CreateGuest stores a guest: its team, channel, rules and link, all or
 // nothing. whereHash names the place alerts go to. A guest that already
 // sends there is replaced, so one place never hears the same thing twice.
 func (s *Store) CreateGuest(ctx context.Context, tokenHash, whereHash string, c AlertChannel, services []uint32, sev uint8, now time.Time) (g Guest, err error) {
-	for range guestTries {
-		if g, err = s.createGuest(ctx, tokenHash, whereHash, c, services, sev, now); err == nil || ctx.Err() != nil {
+	for try := range guestTries {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return g, err
+			case <-time.After(rand.N(5 * time.Millisecond << try)):
+			}
+		}
+
+		if g, err = s.createGuest(ctx, tokenHash, whereHash, c, services, sev, now); err == nil {
 			break
 		}
 	}

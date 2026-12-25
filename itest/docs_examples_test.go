@@ -370,7 +370,7 @@ func isAddCommand(text string) bool {
 		}
 	}
 
-	return text != ""
+	return strings.Contains(text, " mcp add ")
 }
 
 func TestDocumentedExamplesRun(t *testing.T) {
