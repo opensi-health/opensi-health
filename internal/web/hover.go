@@ -57,7 +57,7 @@ func stampFor(span time.Duration, t time.Time) string {
 
 // TTFTHoverFew is TTFTHover for a chart of a few calls (Chart.Few): one
 // series, the time measured, with no percentile named.
-func TTFTHoverFew(pts []engine.Pt) string {
+func TTFTHoverFew(pts []engine.Pt, now time.Time) string {
 	if len(pts) < 2 {
 		return ""
 	}
@@ -68,7 +68,7 @@ func TTFTHoverFew(pts []engine.Pt) string {
 	}
 
 	scale := niceCeil(top * 1.15)
-	t0, t1 := pts[0].At, pts[len(pts)-1].At
+	t0, t1 := ttftEnds(pts, now)
 	span := t1.Sub(t0)
 
 	h := hover{Y: make([][]float64, 1), Value: make([][]string, 1), Name: []string{"First token"}, Colour: []string{lineA}}
@@ -84,7 +84,7 @@ func TTFTHoverFew(pts []engine.Pt) string {
 }
 
 // TTFTHover describes the points of the TTFT chart drawn by TTFTChart.
-func TTFTHover(pts []engine.Pt) string {
+func TTFTHover(pts []engine.Pt, now time.Time) string {
 	if len(pts) < 2 {
 		return ""
 	}
@@ -95,7 +95,7 @@ func TTFTHover(pts []engine.Pt) string {
 	}
 
 	scale := niceCeil(top * 1.15)
-	t0, t1 := pts[0].At, pts[len(pts)-1].At
+	t0, t1 := ttftEnds(pts, now)
 	span := t1.Sub(t0)
 
 	h := hover{Y: make([][]float64, 2), Value: make([][]string, 2), Name: []string{"p50", "p95"}, Colour: []string{lineA, lineB}}

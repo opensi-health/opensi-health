@@ -135,8 +135,8 @@ func TestAProblemRowSaysTheProductIsNotKnown(t *testing.T) {
 	}
 }
 
-// The line of what ended names five, and says how many more there are.
-func TestTheLineOfEndedIncidentsSaysHowManyMore(t *testing.T) {
+// The line of what ended names five, and says that there are more.
+func TestTheLineOfEndedIncidentsSaysThereAreMore(t *testing.T) {
 	w, _ := site(t)
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 	s := &engine.Snapshot{}
@@ -148,7 +148,7 @@ func TestTheLineOfEndedIncidentsSaysHowManyMore(t *testing.T) {
 	}
 
 	line := boardPart(renderBoard(t, w, boardFor(s, now, func(uint32) engine.InterestCount { return engine.InterestCount{} })), "earlier")
-	mustHave(t, "the line", line, "and 2 more →")
+	mustHave(t, "the line", line, "and more →")
 
 	if n := strings.Count(line, `href="/incidents/`); n != earlierMax {
 		t.Errorf("%d names, want %d", n, earlierMax)

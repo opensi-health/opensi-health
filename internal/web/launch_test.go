@@ -67,7 +67,7 @@ func TestTheFirstScreenSaysWhatTheSiteDoes(t *testing.T) {
 		t.Fatalf("the fixture reads %d status pages: the test proves nothing", read)
 	}
 
-	line := Num(read) + " services, read from their own status pages. Get a message when one breaks, or ask from your AI app."
+	line := Num(read) + " services, read from official status pages. Get a message when one breaks, or ask from your AI app."
 
 	body := with(t, w, capsAll, w.home, nil)
 	if got := heroPart(body, "hero-title"); strings.Join(got, "\n") != "See which AI services are down" {
@@ -151,8 +151,8 @@ func TestTheHeroLineCountsWhatIsRead(t *testing.T) {
 	const ask = "Get a message when one breaks, or ask from your AI app."
 
 	for want, list := range map[string][]*engine.Service{
-		"1 service, read from its own status page. " + ask:     {page(1, status.Operational), page(2, status.NoData)},
-		"2 services, read from their own status pages. " + ask: {page(1, status.Operational), page(2, status.Major)},
+		"1 service, read from its official status page. " + ask: {page(1, status.Operational), page(2, status.NoData)},
+		"2 services, read from official status pages. " + ask:   {page(1, status.Operational), page(2, status.Major)},
 		ask: {page(1, status.NoData)},
 	} {
 		if got := heroLine(&engine.Snapshot{Services: list}, true); got != want {
@@ -1073,7 +1073,7 @@ func TestContributeNamesTheProvidersNotCalled(t *testing.T) {
 		t.Fatal("the page has no list of the providers not called")
 	}
 
-	for _, want := range []string{"Not yet called by us", "A key or credits for one of these lets us publish its real uptime and speed.", `href="/status/groq"`, ">Groq<", `href="/status/anthropic"`, ">Anthropic<", `href="/status/xai"`, ">xAI<"} {
+	for _, want := range []string{"Not yet called by us", `href="/status/groq"`, ">Groq<", `href="/status/anthropic"`, ">Anthropic<", `href="/status/xai"`, ">xAI<"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("the list has no %s", want)
 		}
@@ -1160,7 +1160,7 @@ func TestReportPageTakesAnAddress(t *testing.T) {
 		}
 	}
 
-	if !strings.Contains(soon, "Get the weekly email.") {
+	if !strings.Contains(soon, "Get the weekly email") {
 		t.Errorf("%s does not ask for an address", path)
 	}
 

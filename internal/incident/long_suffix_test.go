@@ -47,3 +47,24 @@ func TestRelabelDropsTheCountFromALongEventsQuotedTitle(t *testing.T) {
 		t.Errorf("an open one is in %q", open.Detail.LongRegions)
 	}
 }
+
+// The line that says an event is long-running names its own place, not those
+// of the events it was once stored with.
+func TestRelabelNamesTheOnePlaceOfALongEvent(t *testing.T) {
+	line := func(where string) string {
+		return "Open for more than 14 days in " + where + ": now followed as a long-running regional event."
+	}
+
+	for _, tc := range []struct{ regions, said, want string }{
+		{"Bahrain", "UAE and Bahrain", "Bahrain"},
+		{"UAE", "UAE, Bahrain and Oregon", "UAE"},
+		{"UAE and Bahrain", "UAE and Bahrain", "UAE and Bahrain"},
+		{"Bahrain", "Bahrain", "Bahrain"},
+		{"Oregon", "UAE and Bahrain", "UAE and Bahrain"},
+	} {
+		inc := Incident{Detail: Detail{Source: SourceOfficial, LongRunning: true, LongRegions: tc.regions, Timeline: []Entry{{Text: line(tc.said)}}}}
+		if got := Relabel(&inc); got != (tc.said != tc.want) || inc.Detail.Timeline[0].Text != line(tc.want) {
+			t.Errorf("in %s, %q becomes %q", tc.regions, tc.said, inc.Detail.Timeline[0].Text)
+		}
+	}
+}

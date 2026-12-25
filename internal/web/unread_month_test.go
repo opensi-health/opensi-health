@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +55,7 @@ func TestAReportSaysHowLongWeReadNothing(t *testing.T) {
 	running := *rep
 	running.Complete = false
 
-	if got, want := running.UnreadNoteOf(*reportRowOf(t, rep, "openai"), "OpenAI"), "So far in September 2026 we had no readings of OpenAI for 8 h 18 min. Our record of missed readings starts on 10 Sep."; got != want {
+	if got, want := running.UnreadNoteOf(*reportRowOf(t, rep, "openai"), "OpenAI"), "We had no readings of OpenAI for 8 h 18 min in September 2026. Our record of missed readings starts on 10 Sep."; got != want {
 		t.Errorf("a running month: %q, want %q", got, want)
 	}
 
@@ -167,7 +168,7 @@ func TestADayWithoutAReadingIsNotADayWatched(t *testing.T) {
 		}
 	}
 
-	if after, _ := outagesOf(s, v, now); after.Days != before.Days-lost || after.Span != before.Span {
+	if after, _ := outagesOf(s, v, now); after.Days != before.Days-lost || after.Span != fmt.Sprintf("the %d days we have watched it", after.Days) {
 		t.Errorf("days %d, span %q; before: %d, %q", after.Days, after.Span, before.Days, before.Span)
 	}
 }

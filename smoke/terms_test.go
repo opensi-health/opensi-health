@@ -179,7 +179,7 @@ func TestHomeHeroIntroducesTheTerm(t *testing.T) {
 		for sel, want := range map[string]string{
 			// The owner's words; the number is the status pages read.
 			"section.hero h1":         "See which AI services are down",
-			"section.hero .hero-line": "196 services, read from their own status pages. Get a message when one breaks, or ask from your AI app.",
+			"section.hero .hero-line": "196 services, read from official status pages. Get a message when one breaks, or ask from your AI app.",
 		} {
 			if got := unbroken(p.text(sel)); got != want {
 				failf(t, "%s: %s reads %q, want %q", where, sel, got, want)

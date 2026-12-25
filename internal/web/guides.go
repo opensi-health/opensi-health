@@ -325,7 +325,7 @@ func (w *Web) guides(p *Page) []howto {
 
 	mcp := ready(p, howto{
 		Slug: "mcp", Name: "Connect the MCP server",
-		Problem: "Let your coding agent ask whether a provider is down before it blames your code.",
+		Problem: "Let your coding agent ask whether a service is down before it blames your code.",
 		Desc:    "Add the OpenSI MCP server to Claude, Cursor or VS Code so an agent can check a Super Intelligence (AI) provider. No key.",
 		Steps: []guideStep{
 			{Title: "Add the server", Text: []string{
@@ -537,7 +537,7 @@ func (w *Web) useCases(p *Page) []howto {
 
 	agents := ready(p, howto{
 		Slug: "agents", Name: "Agents and models",
-		Problem: "An agent should check a provider before it calls it, and pick another when it is down.",
+		Problem: "An agent should check a service before it calls it, and pick another when it is down.",
 		Desc:    "Let an agent check a Super Intelligence (AI) provider before calling it, using the MCP server, the JSON API or llms.txt.",
 		Steps: []guideStep{
 			{Title: "Connect the MCP server", Text: []string{
@@ -558,7 +558,7 @@ func (w *Web) useCases(p *Page) []howto {
 			}, Blocks: []guideBlock{{Label: "curl", Text: curl(base, "/api/v1/status") + "\n" + curl(base, "/llms.txt")}},
 				Links: []guideLink{{"llms.txt", "/llms.txt"}}},
 		},
-	}, nextStep("Connect the MCP server", "/guides/mcp", ""))
+	}, nextStep("Read the status from your own code", "/guides/api-key", ""))
 
 	providers := ready(p, howto{
 		Slug: "providers", Name: "Model and tool providers",
@@ -573,13 +573,13 @@ func (w *Web) useCases(p *Page) []howto {
 			}, Links: []guideLink{{"Suggest a service", "/tools#suggest"}, {"Provider request", repoRequest}}},
 			{Title: "Correct an entry or a status", Text: []string{
 				"Open a Data correction issue: the provider, the time in UTC, what this site showed and what your own page showed.",
-				"A request or a contribution never changes a status, a ranking or a report. Statuses come only from measurements and official pages.",
+				"Nobody can ask or pay for a better status: it comes only from measurements and official pages.",
 			}, Links: []guideLink{{"Data correction", repoCorrect}, {"How to contribute", "/contribute"}}},
 			{Title: "Show your status", Text: []string{
 				"The badge and the embed are free and need no key.",
 			}, Links: []guideLink{{"Add a badge or an embed", "/guides/badge-embed"}}},
 		},
-	}, nextStep("How we measure", "/methodology", ""))
+	}, nextStep("Suggest a service", "/tools#suggest", ""))
 
 	everyDay := []guideStep{
 		{Title: "Ask whether it is down", Text: []string{
@@ -687,13 +687,13 @@ func (w *Web) howtoPage(k howtoKind) gofr.Handler {
 				}
 				p.NoIndex = len(h.Steps) == 0
 				p.Nav = strings.TrimPrefix(k.Path, "/")
-				p.crumbs(Crumb{k.Name, k.Path}, Crumb{h.Name, path})
+				p.crumbs(Crumb{k.Name, k.Path}, Crumb{h.Name, ""})
 				p.D = map[string]any{"H": h, "Path": k.Path, "Kind": k.Name}
 
 				return k.Template, p, nil
 			}
 
-			return "", nil, httpx.NotFound("There is no page at this address.")
+			return "", nil, httpx.NotFound("Look for a service, or go to the live status.")
 		})
 	}
 }

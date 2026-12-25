@@ -822,7 +822,14 @@ func (h *Handlers) clearCookie(ctx *gofr.Context, name, path string) {
 func (h *Handlers) signinData(email, next string) map[string]any {
 	// NoMail hides the email form: without mail a sign-in link reaches nobody.
 	// Next is where the visitor was going, carried through the sign-in.
-	return map[string]any{"Google": h.Auth.GoogleEnabled(), "Email": email, "NoMail": !h.caps.Mail, "Next": next, "Alerts": h.alertsFor(next)}
+	data := map[string]any{"Google": h.Auth.GoogleEnabled(), "Email": email, "NoMail": !h.caps.Mail, "Next": next}
+
+	// On the way to alerts the tab says what the page's heading says.
+	if a := h.alertsFor(next); a != nil {
+		data["Alerts"], data["Title"] = a, a.Heading
+	}
+
+	return data
 }
 
 // SigninPage is GET /signin.

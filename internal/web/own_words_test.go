@@ -47,11 +47,11 @@ func TestEachServiceIsSpokenOfAsWhatItIs(t *testing.T) {
 	}
 
 	// The line under a name does not repeat it.
-	if line := visible(page(t, w, "/status/inngest")); strings.Contains(line, "service · Inngest ·") {
+	if line := squeeze(page(t, w, "/status/inngest")); strings.Contains(line, "service · Inngest ·") {
 		t.Error("/status/inngest says the name again as its product")
 	}
 
-	if body := visible(page(t, w, "/status/minimax")); !strings.Contains(body, "· MiniMax models and API ·") {
+	if body := squeeze(page(t, w, "/status/minimax")); !strings.Contains(body, "· MiniMax models and API ·") {
 		t.Error("/status/minimax lost its product line")
 	}
 

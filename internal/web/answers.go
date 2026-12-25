@@ -196,7 +196,7 @@ func ReadAt(v *engine.Service) string {
 	// we show it as is said too.
 	level := ""
 	if pageSays(v) && v.Status.Bad() {
-		level = "shown here as " + v.Status.Label() + ", "
+		level = "shown here as " + v.Status.Shown() + ", "
 	}
 
 	switch {
@@ -212,21 +212,36 @@ func ReadAt(v *engine.Service) string {
 	return ""
 }
 
-// embedLine is the line of the embedded card under the service's name.
+// cardAgo is Ago in short units, for the card.
+var cardAgo = strings.NewReplacer(" seconds ", " s ", " hours ", " h ", " days ", " d ")
+
+// embedLine is the line of the embedded card under the service's name. The
+// card is 360 by 90 pixels on the pages that hold it, which is room for two
+// lines of about 40 characters.
 func embedLine(v *engine.Service, now time.Time) string {
 	line := v.Status.Label()
 
 	switch {
 	case v.Status == status.Operational && !working(v):
-		line = capital(readingClause(v, v.Def.Name))
+		except := ""
+		if v.LongRunning != nil {
+			except = ", " + exceptRegions("")
+		}
+
 		switch {
 		case pageSays(v) && stillListed(v):
 			line = "Status page shows no problem now, incident still listed"
 		case pageSays(v):
-			line = "Status page reports no problem"
+			line = "Status page reports no problem" + except
+		case v.HasO:
+			line = capital(noReading(v))
+		case measuredHow(v) == howCalls:
+			line = "Our calls show no problem" + except
+		default:
+			line = "Our checks show no problem" + except
 		}
 	case v.Status.Bad() && pageSays(v):
-		line = "Status page reports a problem · we show it as " + v.Status.Label()
+		line = "Status page reports a problem · shown as " + v.Status.Shown()
 	case v.Status == status.NoData && unmonitored(v):
 		line = "Its status page doesn’t monitor the parts it lists"
 	case v.Status == status.NoData && v.HasO:
@@ -234,11 +249,9 @@ func embedLine(v *engine.Service, now time.Time) string {
 	}
 
 	if pageSays(v) && !v.OfficialAt.IsZero() {
-		line += " · read " + Ago(v.OfficialAt, now)
-	}
-
-	if v.HasUptime && !reachOnly(v) {
-		line += fmt.Sprintf(" · %s uptime, 24h", engine.Pct(v.Uptime24h))
+		line += " · read " + cardAgo.Replace(Ago(v.OfficialAt, now))
+	} else if v.HasUptime && !reachOnly(v) {
+		line += fmt.Sprintf(" · %s uptime, 24 h", engine.Pct(v.Uptime24h))
 	}
 
 	return line

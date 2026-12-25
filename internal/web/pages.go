@@ -669,7 +669,7 @@ func signalText(v *engine.Service, now time.Time) (measured, official, crowd str
 	case stillListed(v):
 		official = "Shows no problem now, and still lists an incident as open"
 	case v.Official.Bad():
-		official = "Reports a problem. We show it as " + strings.ToLower(v.Official.Label())
+		official = "Reports a problem. We show it as " + v.Official.Shown()
 		if v.PageTitle() != "" {
 			official = strings.TrimRight(v.OfficialMsg, ". ")
 		}
@@ -749,14 +749,13 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 		}
 
 		p.D = map[string]any{
-			"V": v, "Range": rng, "RangeTabs": tabs, "Chart": TTFTChart(v.Series[rng]), "Hover": TTFTHover(v.Series[rng]),
+			"V": v, "Range": rng, "RangeTabs": tabs, "Chart": TTFTChart(v.Series[rng], p.Now), "Hover": TTFTHover(v.Series[rng], p.Now),
 			"RangeStart": rangeStart(v.Series[rng], p.Now),
 			"Measured":   m, "Official": strings.TrimSuffix(o, "."), "Crowd": c,
 			"Website":  websiteNote(v),
 			"Links":    w.familyLinks(p.S, v, p.Now),
-			"Source":   sourceLine(v),
+			"Under":    underTitle(v, sourceLine(v)),
 			"Verdict":  verdict,
-			"Kind":     kindWords(v),
 			"FAQ":      w.statusFAQ(p, v),
 			"Hours":    hoursOf(p.S, v, p.Now),
 			"CrowdOn":  w.Config.Get().Cost.Flags.Crowd,
@@ -774,7 +773,7 @@ func (w *Web) status(ctx *gofr.Context) (any, error) {
 		if Blind(v) {
 			p.D.(map[string]any)["NoIncidents"] = BlindNote(v)
 			// The box under the heading gives the reason, once.
-			p.D.(map[string]any)["Blind"], p.D.(map[string]any)["Source"] = blindWhy(v), "its page gives no status"
+			p.D.(map[string]any)["Blind"], p.D.(map[string]any)["Under"] = blindWhy(v), underTitle(v, "its page gives no status")
 		}
 		p.D.(map[string]any)["Long"] = longEventsOf(v)
 		p.D.(map[string]any)["RunsOn"] = runsOn(p.S, v)
@@ -817,7 +816,7 @@ func statusDesc(v *engine.Service, now time.Time) string {
 	}
 
 	if pageSays(v) && v.Status.Bad() {
-		clause += ". We show it as " + v.Status.Label()
+		clause += ". We show it as " + v.Status.Shown()
 	}
 
 	if Blind(v) {
@@ -897,7 +896,7 @@ func (w *Web) model(ctx *gofr.Context) (any, error) {
 		rng, tabs := w.rangeTabs(rng, base, m.Series)
 
 		d := map[string]any{
-			"V": v, "M": m, "Name": name, "Range": rng, "RangeTabs": tabs, "Chart": TTFTChart(m.Series[rng]), "Hover": TTFTHover(m.Series[rng]),
+			"V": v, "M": m, "Name": name, "Range": rng, "RangeTabs": tabs, "Chart": TTFTChart(m.Series[rng], p.Now), "Hover": TTFTHover(m.Series[rng], p.Now),
 			"RangeStart": rangeStart(m.Series[rng], p.Now),
 			"DriftSpark": Spark(m.Drift.Trend, "success"),
 			"DriftTasks": w.facts(w.Config.Get(), p.S).DriftTasks,
@@ -911,17 +910,11 @@ func (w *Web) model(ctx *gofr.Context) (any, error) {
 		// The model's own speed, where the model's data already is.
 		if r, ok := w.latencyRow(m, p.Now); ok {
 			d["Speed"] = r
-		} else if m.Monitor != nil {
-			// Too few answered calls: the section says so, as the
-			// provider's page does, and shows no figure.
-			d["SpeedShort"] = r
-			d["SpeedMin"] = engine.MinSpeedCalls
-			d["Rarely"] = rarely(m)
-
-			if c, ok := d["Chart"].(Chart); ok {
-				c.Few = true
-				d["Chart"], d["Hover"] = c, TTFTHoverFew(m.Series[rng])
-			}
+		} else if c, ok := d["Chart"].(Chart); ok && m.Monitor != nil {
+			// Too few answered calls: there is no figure, and the chart
+			// says why.
+			c.Few = true
+			d["Chart"], d["Hover"] = c, TTFTHoverFew(m.Series[rng], p.Now)
 		}
 
 		p.D = d
@@ -1069,7 +1062,8 @@ func downChecks(s *engine.Snapshot, cat catalog.Category, q string) []Crumb {
 	var out []Crumb
 
 	for _, v := range s.Services {
-		if !present(v) || (cat != "" && v.Def.Category != cat) {
+		// Of a service that nothing gives a status the question has no answer.
+		if !present(v) || noSource(v) || Blind(v) || (cat != "" && v.Def.Category != cat) {
 			continue
 		}
 
@@ -1438,7 +1432,7 @@ func (w *Web) isDown(ctx *gofr.Context) (any, error) {
 			case v.Official == status.Operational:
 				oHead = "No open incidents"
 			default:
-				oHead, oSub = "Reports a problem", "We show it as "+v.Official.Label()+". "+oSub
+				oHead, oSub = "Reports a problem", "We show it as "+v.Official.Shown()+". "+oSub
 			}
 		}
 
@@ -2146,7 +2140,7 @@ func incidentsLead(subject, period string, rows []incidentRow) string {
 func incidentData(inc *incident.Incident, now time.Time, share string) map[string]any {
 	d := map[string]any{
 		"I": inc, "Title": incident.Title(inc), "Server": inc.ServerCheck(), "ReachNote": reachNote, "Chart": SuccessChart(inc, now), "Lead": LeadMinutes(inc), "LeadNote": LeadNote(inc),
-		"Duration": shownDuration(inc, now), "FromVendor": fromVendor(inc), "Started": startedLine(inc), "MinSuccess": fmt.Sprintf("%.0f%%", inc.Detail.MinSuccess*100),
+		"Duration": shownDuration(inc, now), "FromVendor": fromVendor(inc), "Started": strings.Split(startedLine(inc), " · "), "MinSuccess": fmt.Sprintf("%.0f%%", inc.Detail.MinSuccess*100),
 		"HasSuccess": !inc.FromOfficial() && len(inc.Detail.Series) > 0 && inc.Detail.MinSuccess < 1,
 		"Share":      share, "Official": inc.FromOfficial(), "MultiDay": multiDay(inc, now),
 	}
@@ -2182,7 +2176,7 @@ func shownDuration(inc *incident.Incident, now time.Time) string {
 // One from a status page goes by the page's own title for it.
 func incidentDesc(name string, inc *incident.Incident, now time.Time) string {
 	if title := inc.Detail.OfficialTitle; inc.FromOfficial() && title != "" {
-		shown := " Shown as " + inc.Current.Label() + "."
+		shown := " Shown as " + inc.Current.Shown() + "."
 
 		switch {
 		case inc.Detail.LongRunning:

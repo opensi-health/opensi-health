@@ -35,7 +35,7 @@
 <tbody>
 <tr><td><span class="mono">GET /status</span></td><td class="wide" data-l="Returns">Every service we track: headline status and the signals we have for it</td></tr>
 <tr><td><span class="mono">GET /impact, GET /impact/{slug}</span></td><td class="wide" data-l="Returns">Who uses whom: each link with its source and quote, and its claim (<code>vendor_named_it</code> or <code>uses</code>). A <code>uses</code> link says nothing of the service’s own status or incidents. <code>can_use_only</code> marks a source that shows only that the service can use it; <code>note</code> is our own sentence beside a quote</td></tr>
-<tr><td><span class="mono">POST /report/{slug}</span></td><td class="wide" data-l="Returns">Counts one problem report</td></tr>
+<tr><td><span class="mono">POST /report/{slug}</span></td><td class="wide" data-l="Returns"><code>counted</code>, once your problem report is taken</td></tr>
 </tbody></table>
 <div class="prose">
 <p>All paths are under <code>/api/v1</code>, and <code>{slug}</code> is the end of a service’s address, such as <code>openai</code> in <code>/status/openai</code>. The machine-readable description is at <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>.{{if .D.Crowd}} Each IP address may send {{count $f.ReportMax "report" "reports"}} per service every {{$f.ReportWindow}}; one sent from another site’s page is refused with <code>403</code>.{{end}}</p>
@@ -64,8 +64,8 @@
 <p>No key needed: <code>/badge/{slug}.svg</code> for a README, <code>/embed/{slug}</code> for an iframe, <a href="/rss/incidents.xml">/rss/incidents.xml</a> for a feed of the newest incidents, without long-running regional events, and <code>/rss/{slug}.xml</code> for one service’s. The badge is an image only: the snippet on each status page wraps it in a link back to that page.</p>
 {{with .D.Badge}}<div id="badge-snippet" class="stack sm"><p>For example, {{.Def.Name}}, so your users can see its status:</p>
 {{template "look-badge" .}}
-<div class="snip"><div class="code">[![Super Intelligence status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})</div>
-<button type="button" data-copy="[![Super Intelligence status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})" data-event="badge_snippet_copied" class="btn2">Copy snippet</button></div></div>
+<div class="snip"><div class="code">[![{{.Def.Name}} status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})</div>
+<button type="button" data-copy="[![{{.Def.Name}} status]({{$.Base}}/badge/{{.Def.Slug}}.svg)]({{$.Base}}/status/{{.Def.Slug}})" data-event="badge_snippet_copied" class="btn2">Copy snippet</button></div></div>
 {{end}}<h2 id="webhooks">Webhook alerts</h2>
 <p>{{if not ($.Can "alerts")}}Alerts are coming soon. {{end}}An alert sent to a webhook is a JSON <code>POST</code> signed with the secret you gave: <code>X-OpenSI-Signature: sha256=HMAC(secret, timestamp + "." + body)</code>, where the timestamp is the <code>X-OpenSI-Timestamp</code> header and the HMAC is SHA-256 in hex. Compare the two in constant time, and refuse a timestamp more than five minutes old. An incident’s <code>id</code> is text in a webhook and a number in the API.</p>
 <p>A Google Chat incoming webhook (an <code>https://chat.googleapis.com/v1/spaces/…</code> URL) is sent what Chat reads instead: <code>{"text": "…"}</code>, unsigned, with no signing secret to keep.</p>

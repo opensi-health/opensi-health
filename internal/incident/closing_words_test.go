@@ -40,7 +40,7 @@ func TestAHeadlineIsNotQuotedTwice(t *testing.T) {
 	inc := &Incident{ServiceName: "Acme", Severity: status.Partial, Current: status.Partial, StartedAt: at(0),
 		Detail: Detail{Source: SourceOfficial, Headline: "Partial System Outage", OfficialTitle: "Partial System Outage"}}
 
-	want := "The official Acme status page says: “Partial System Outage”. We show it as partial outage. Ongoing for 5 min."
+	want := "The official Acme status page says: “Partial System Outage”. We show it as a partial outage. Ongoing for 5 min."
 	if got := Summarise(inc, at(5)); got != want {
 		t.Errorf("summary = %q, want %q", got, want)
 	}

@@ -325,10 +325,16 @@ func TestAProviderWithNoSourceIsComingSoon(t *testing.T) {
 				t.Errorf("%s speaks of a website that is not loaded", path)
 			}
 
-			for _, want := range append(form, `<a href="/contribute"`, `<span class="pill plain">Coming soon</span>`) {
+			for _, want := range append(form, `<a href="/contribute"`) {
 				if !strings.Contains(h.body, want) {
 					t.Errorf("%s lacks %s", path, want)
 				}
+			}
+
+			// The heading or the answer says that it is coming soon: no pill
+			// says it again.
+			if strings.Contains(h.body, ">Coming soon<") {
+				t.Errorf("%s says twice that it is coming soon", path)
 			}
 
 			main := meta(h.body, `(?s)<main[^>]*>(.*?)</main>`)

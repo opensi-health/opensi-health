@@ -31,7 +31,7 @@ func TestAnOfficialIncidentIsHeadedByTheVendorsTitle(t *testing.T) {
 		`<h1>Slow exports for some workspaces</h1>`,
 		`<title>Slow exports for some workspaces`,
 		`property="og:title" content="Slow exports for some workspaces`,
-		`href="/status/notion"`, v.Def.FullName()+" · From the official page",
+		`href="/status/notion"`, "<span>"+v.Def.FullName()+"</span> <span><i>· </i>From the official page</span>",
 		"Affected", "Exports, API")
 
 	without := mk(902, func(*incident.Detail) {})

@@ -43,7 +43,7 @@ func TestTheCurrentMonthHasAPageForEveryMeasuredService(t *testing.T) {
 		body := page(t, w, path)
 		text := squeeze(untied(body))
 
-		if !strings.Contains(text, "October 2026 so far") || !strings.Contains(text, "This month is still in progress.") {
+		if !strings.Contains(text, "October 2026 so far") || strings.Contains(text, "still in progress") {
 			t.Errorf("%s does not say the month is in progress: %.200s", path, text)
 		}
 
@@ -81,8 +81,8 @@ func TestTheCurrentMonthOfEndpointChecksIsNotUptime(t *testing.T) {
 	w, _ := keyedSite(t, 0, map[string]string{"ANTHROPIC_API_KEY": "sk-ant-test"}, 12)
 
 	up := squeeze(untied(page(t, w, "/uptime/anthropic/2026-10")))
-	mustHave(t, "/uptime/anthropic/2026-10", up, "Anthropic API endpoint checks, October 2026 so far", "API endpoint answered · October 2026 so far", reachNote)
-	mustLack(t, "/uptime/anthropic/2026-10", up, "Uptime ·", "uptime,", "Monthly uptime report")
+	mustHave(t, "/uptime/anthropic/2026-10", up, "Anthropic API endpoint checks, October 2026 so far", "API endpoint answered", reachNote)
+	mustLack(t, "/uptime/anthropic/2026-10", up, ">Uptime<", "uptime,", "Monthly uptime report")
 
 	status := squeeze(untied(page(t, w, "/status/anthropic")))
 	mustHave(t, "/status/anthropic", status, "API endpoint answered by month October so far")

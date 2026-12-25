@@ -296,7 +296,7 @@ func TestOfficialOnlyIncidentReportsNoSuccessRate(t *testing.T) {
 				t.Errorf("summary states a failure share nobody measured: %q", inc.Summary)
 			}
 
-			if !strings.HasPrefix(inc.Summary, "The official Acme status page reports a problem. We show it as major outage. Ongoing for ") {
+			if !strings.HasPrefix(inc.Summary, "The official Acme status page reports a problem. We show it as a major outage. Ongoing for ") {
 				t.Errorf("summary = %q", inc.Summary)
 			}
 		})
@@ -942,7 +942,7 @@ func TestAnIncidentKnowsItCameFromTheOfficialPage(t *testing.T) {
 		}
 	}
 
-	if !strings.HasPrefix(inc.Summary, "The official Acme status page reported a problem. We showed it as major outage. The incident lasted ") {
+	if !strings.HasPrefix(inc.Summary, "The official Acme status page reported a problem. We showed it as a major outage. The incident lasted ") {
 		t.Errorf("summary = %q", inc.Summary)
 	}
 

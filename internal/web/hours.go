@@ -31,6 +31,8 @@ type problemHour struct {
 	// Minor says that one of its incidents is a minor one, which the day bars
 	// leave out.
 	Minor bool
+	// Full says that an incident was open in all of it, up to now.
+	Full bool
 }
 
 // unwatched marks the hours wholly before since, our first reading of the
@@ -98,6 +100,7 @@ func problemHours(incs []*incident.Incident, service uint32, now time.Time) []pr
 
 		// Time two incidents share is one time.
 		covered := incident.Covered(spans, from, to)
+		h.Full = to.Sub(from)-covered < time.Minute
 
 		if h.Minutes = int(covered.Round(time.Minute) / time.Minute); h.Minutes > 60 {
 			h.Minutes = 60
@@ -115,8 +118,12 @@ type HourChart struct {
 	Any   bool   // whether any hour had a problem
 	Minor bool   // whether one of them was a minor incident
 	Total string // all the problem minutes together, "" when there are none
-	Bars  []HourBar
-	Ticks []string // five labels under the graph, oldest first
+	// Always says that an incident was open in every hour from end to end.
+	// The first hour starts on the hour, so the minutes add up to less than 24
+	// hours then.
+	Always bool
+	Bars   []HourBar
+	Ticks  []string // five labels under the graph, oldest first
 	// NoData says from when there is data and how much of the time after
 	// that we have no reading of, "" when there is a reading of all of it.
 	// Quiet is the headline of a chart with no problem.
@@ -192,6 +199,7 @@ func hourChart(hours []problemHour, since time.Time) HourChart {
 
 	if total > 0 {
 		c.Any, c.Total = true, incident.Human(time.Duration(total)*time.Minute)
+		c.Always = !slices.ContainsFunc(hours, func(h problemHour) bool { return !h.Full || h.NoData })
 	}
 
 	for _, i := range []int{0, 6, 12, 18} {

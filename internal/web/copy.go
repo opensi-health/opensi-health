@@ -63,9 +63,9 @@ func heroLine(s *engine.Snapshot, alerts bool) string {
 	switch read {
 	case 0:
 	case 1:
-		line = "1 service, read from its own status page. "
+		line = "1 service, read from its official status page. "
 	default:
-		line = Num(read) + " services, read from their own status pages. "
+		line = Num(read) + " services, read from official status pages. "
 	}
 
 	if alerts {
@@ -247,8 +247,8 @@ func ComingSoon(v *engine.Service) bool { return v != nil && noSource(v) }
 // unreadPage names the status page of a service that has one we do not
 // read yet, so that its coming-soon page does not say it has none.
 var unreadPage = map[string]string{
-	"gemini-api": "Google's Gemini status page",
-	"mistral":    "Mistral's status page",
+	"gemini-api": "Google’s Gemini status page",
+	"mistral":    "Mistral’s status page",
 }
 
 // endless says why a service whose feed never says when an incident ends has
@@ -271,7 +271,7 @@ func noSourceWhy(v *engine.Service) string {
 	}
 
 	if page, ok := unreadPage[v.Def.Slug]; ok {
-		return "We don't read " + page + " yet, and we do not call " + v.Def.Name + "."
+		return "We don’t read " + page + " yet, and we do not call " + v.Def.Name + "."
 	}
 
 	return "We do not have a status source for " + v.Def.Name + " yet: it publishes no status page that we can read, and we do not call it."
@@ -800,14 +800,26 @@ func categoryLead(s *engine.Snapshot, cost *config.Cost, cat catalog.Category) (
 	return strings.TrimSpace(lead), len(reached)+len(called) > 0
 }
 
-// kindWords says what a service is, over its product. A cloud or a database
-// is not a Super Intelligence service: it goes by its category.
-func kindWords(v *engine.Service) string {
-	if v.Def.Category == catalog.CatInfra {
-		return v.Def.Category.Label()
+// underTitle is the parts of the line under a service's name: what it is, its
+// product where the name does not say it, and where its status comes from. A
+// cloud or a database is not a Super Intelligence service, and the way back up
+// over the name says its category already.
+func underTitle(v *engine.Service, source string) []string {
+	var parts []string
+
+	if v.Def.Category != catalog.CatInfra {
+		parts = append(parts, "Super Intelligence service")
 	}
 
-	return "Super Intelligence service"
+	if p := v.Def.Product; p != "" && !strings.EqualFold(p, v.Def.Name) {
+		parts = append(parts, p)
+	}
+
+	if len(parts) == 0 && source != "" {
+		source = strings.ToUpper(source[:1]) + source[1:]
+	}
+
+	return append(parts, source)
 }
 
 // signalsOf counts what a status on this site can rest on: the providers whose
@@ -1157,8 +1169,6 @@ func platformSteps(v *engine.Service) []string {
 		}
 	}
 
-	region := "Look at your region: when the official status page names one, use another region you are set up in, or wait."
-
 	var named []string
 
 	if t := v.OfficialTitle; v.Official.Bad() && namesRegion(v.Def, t) {
@@ -1188,9 +1198,11 @@ func platformSteps(v *engine.Service) []string {
 		named = append(named, s+".")
 	}
 
-	if len(named) > 0 {
-		region = strings.Join(named, " ") + " If you use a region named there, use another one you are set up in, or wait."
+	if len(named) == 0 {
+		return []string{first, "Look at the official status page for your product and region. If it names your region, use another one you are set up in, or wait."}
 	}
+
+	region := strings.Join(named, " ") + " If you use a region named there, use another one you are set up in, or wait."
 
 	return []string{first, region, "Look at the official status page for the product and region you use."}
 }

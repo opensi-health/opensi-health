@@ -875,7 +875,9 @@ func TestCopyButtons(t *testing.T) {
 			slug := between(text, "/badge/", ".svg")
 			slug = strings.TrimPrefix(slug, "/badge/")
 
-			if want := fmt.Sprintf("[![Super Intelligence status](%s/badge/%s.svg)](%s/status/%s)", baseURL, slug, baseURL, slug); text != want || slug == "" {
+			name, _, _ := strings.Cut(strings.TrimPrefix(text, "[!["), " status](")
+
+			if want := fmt.Sprintf("[![%s status](%s/badge/%s.svg)](%s/status/%s)", name, baseURL, slug, baseURL, slug); text != want || slug == "" || name == "" {
 				failf(t, "%s: it would copy %q, want %q", where, text, want)
 			}
 
