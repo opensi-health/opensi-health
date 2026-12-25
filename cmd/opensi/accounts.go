@@ -533,6 +533,31 @@ func (a *accounts) causeHidden(ctx *gofr.Context, incident uint64) {
 	a.audit.Record(ctx, e)
 }
 
+// issuesChanged puts what an operator did to n reports in the audit log: how
+// many, never which.
+func (a *accounts) issuesChanged(ctx *gofr.Context, n int, what string) {
+	if a.audit == nil {
+		return
+	}
+
+	e := issuesEntry(n, what)
+
+	if a.h != nil {
+		if s, err := a.h.Session(ctx); err == nil && s != nil {
+			e.Actor, e.TeamID = s.UserID, s.TeamID
+		}
+	}
+
+	a.audit.Record(ctx, e)
+}
+
+// issuesEntry is the audit row of n reports "closed", "opened" or "removed".
+func issuesEntry(n int, what string) account.Entry {
+	action := map[string]string{"closed": account.ActIssuesClosed, "opened": account.ActIssuesOpened, "removed": account.ActIssuesRemoved}[what]
+
+	return account.Entry{Action: action, TargetType: "issues", Detail: account.Detail{Name: web.Count(n, "report", "reports")}}
+}
+
 // pruneAudit is the audit log's part of the daily retention job.
 func (a *accounts) pruneAudit(ctx *gofr.Context) {
 	if a.st == nil || a.st.DB == nil {

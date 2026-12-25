@@ -63,7 +63,7 @@ func TestServiceInterestIsANewMigration(t *testing.T) {
 
 	// later holds the migrations added after this one; each has its own test.
 	later := map[int64]bool{launchCheckKey: true, waitlistPerServiceKey: true, waitlistAsksKey: true, sharedPageKey: true, unprefixedKey: true,
-		privateStreakKey: true, reportedKey: true, dodoProviderKey: true, emailLimitsKey: true, deliveryIndexKey: true, categoriesKey: true, weeklyKey: true, unreadKey: true, guestKey: true, ownersKey: true}
+		privateStreakKey: true, reportedKey: true, dodoProviderKey: true, emailLimitsKey: true, deliveryIndexKey: true, categoriesKey: true, weeklyKey: true, unreadKey: true, guestKey: true, ownersKey: true, issuesKey: true}
 
 	for k := range all {
 		if k > shipped && k != key && !later[k] {
@@ -132,7 +132,7 @@ func TestLaunchCheckCleanupOnlyDeletesNamedRows(t *testing.T) {
 
 	for k := range all {
 		if k > launchCheckKey && k != waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey {
 			t.Errorf("migration %d is newer than the cleanup and has no test here", k)
 		}
 	}
@@ -173,7 +173,7 @@ func TestWaitlistPerServiceKeyIsOneWideningStatement(t *testing.T) {
 
 	for k := range all {
 		if k > waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey {
 			t.Errorf("migration %d is newer than the waitlist key and has no test here", k)
 		}
 	}
@@ -202,7 +202,7 @@ func TestWaitlistAsksColumnStartsAtOne(t *testing.T) {
 
 	for k := range all {
 		if k > waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey {
 			t.Errorf("migration %d is newer than the asks column and has no test here", k)
 		}
 	}
@@ -279,7 +279,7 @@ func TestI34UnprefixedSharedPageIncidentsAreSorted(t *testing.T) {
 	}
 
 	for k := range all {
-		if k > unprefixedKey && k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey {
+		if k > unprefixedKey && k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, unprefixedKey)
 		}
 	}
@@ -347,7 +347,7 @@ func TestReportedChecksAddOneNullableUniqueColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey {
+		if k > reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, reportedKey)
 		}
 	}
@@ -369,7 +369,7 @@ func TestEveryPaymentProviderIsAValueOfTheProviderColumns(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey {
+		if k > dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, dodoProviderKey)
 		}
 	}
@@ -398,7 +398,7 @@ func TestEveryChannelKindIsAValueOfTheKindColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey {
+		if k > emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, emailLimitsKey)
 		}
 	}
@@ -422,7 +422,7 @@ func TestAChannelsDeliveriesAreIndexed(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey {
+		if k > deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, deliveryIndexKey)
 		}
 	}
@@ -440,7 +440,7 @@ func TestEveryCategoryIsAValueOfTheCategoryColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey {
+		if k > categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, categoriesKey)
 		}
 	}
@@ -460,7 +460,7 @@ func TestTheWeeklyRecordSubscribesNobody(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > weeklyKey && k != unreadKey && k != guestKey && k != ownersKey {
+		if k > weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, weeklyKey)
 		}
 	}
@@ -506,7 +506,7 @@ func TestTheRecordOfGapsIsANewTable(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > unreadKey && k != guestKey && k != ownersKey {
+		if k > unreadKey && k != guestKey && k != ownersKey && k != issuesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, unreadKey)
 		}
 	}
@@ -526,7 +526,7 @@ func TestTheClaimsToAServiceAreNewTables(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > ownersKey {
+		if k > ownersKey && k != issuesKey {
 			t.Errorf("migration %d is newer than %d and has no test here", k, ownersKey)
 		}
 	}

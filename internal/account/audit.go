@@ -47,6 +47,9 @@ const (
 	ActSeatLost      = "seat.lost"
 	ActConfigReload  = "admin.config_reload"
 	ActCauseHidden   = "admin.cause_hide"
+	ActIssuesClosed  = "admin.issues_close"
+	ActIssuesOpened  = "admin.issues_open"
+	ActIssuesRemoved = "admin.issues_remove"
 	ActCSRFRefused   = "csrf.refused"
 	ActOwnerProved   = "owner.prove"
 	ActOwnerAsked    = "owner.correct"
@@ -825,6 +828,9 @@ var wordings = map[string]wording{
 	ActSeatLost:      {"", "The plan no longer includes a member's seat", ""},
 	ActConfigReload:  {"", "The configuration was reloaded", "A configuration reload was tried"},
 	ActCauseHidden:   {"", "A named cause was hidden from every page", "Hiding a named cause was tried"},
+	ActIssuesClosed:  {"", "Closed reports from visitors", "Tried to close reports from visitors"},
+	ActIssuesOpened:  {"", "Opened reports from visitors again", "Tried to open reports from visitors again"},
+	ActIssuesRemoved: {"", "Removed reports from visitors for good", "Tried to remove reports from visitors"},
 	ActCSRFRefused:   {"", "", "Sent a form that was not accepted"},
 	ActOwnerProved:   {"Confirmed the page about %s", "Confirmed the page about a service", "Tried to confirm the page about a service"},
 	ActOwnerAsked:    {"Sent a correction for %s", "Sent a correction", "Tried to send a correction"},
@@ -895,6 +901,18 @@ func describe(r store.AuditRow) string {
 	case ActRemoveMember:
 		if d.Name != "" {
 			return "Removed " + d.Name + " from the team."
+		}
+	case ActIssuesClosed:
+		if d.Name != "" {
+			return "Closed " + d.Name + " from visitors."
+		}
+	case ActIssuesOpened:
+		if d.Name != "" {
+			return "Opened " + d.Name + " from visitors again."
+		}
+	case ActIssuesRemoved:
+		if d.Name != "" {
+			return "Removed " + d.Name + " from visitors for good."
 		}
 	case ActLeaveTeam:
 		if d.Name != "" {

@@ -578,12 +578,6 @@ func TestOfficialEventsCrowdSpendAndSuggestions(t *testing.T) {
 	if _, err := st.Spend(ctx, at); err == nil {
 		t.Error("a row with the wrong shape must be an error")
 	}
-
-	m.ExpectExec("INSERT INTO suggestions").WithArgs("Acme AI", "https://acme.test", atSQL).WillReturnResult(okResult())
-
-	if err := st.SaveSuggestion(ctx, "Acme AI", "https://acme.test", at); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestSyncCatalogDisablesWhatLeftAndUpsertsTheRest(t *testing.T) {

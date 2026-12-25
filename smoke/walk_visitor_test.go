@@ -59,6 +59,8 @@ func walkVPages(t *testing.T) []walkVPage {
 	add(200, "/", "/status/"+s.slug, "/status/"+s.slug+"/"+s.model, "/is-"+s.slug+"-down", "/tools", "/tools/"+s.category,
 		"/incidents", "/incidents/"+s.incident, "/compare/"+s.slug+"-vs-"+s.other, "/reports/"+s.month,
 		"/is-chatgpt-down", "/?subscribed=1", "/tools?q=zzznothing", "/tools?suggested=1", "/contribute", "/contribute?sent=1",
+		"/report-an-issue", "/report-an-issue?about=website&name=Acme", "/report-an-issue?about=security",
+
 		"/report?q=open", "/report?q=zzznothing", "/embed/"+s.slug, "/signin", "/signin?next=%2Fapp%2Falerts",
 		"/waitlist?feature=plan_pro", "/waitlist?feature=plan_team", "/waitlist?feature=alerts&service="+s.slug, "/status/"+s.slug+"/owner",
 		// The hubs, the refund policy and the addresses people type for a

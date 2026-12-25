@@ -929,14 +929,6 @@ func TestITCrowdSpendAndSuggestions(t *testing.T) {
 		t.Fatalf("the guard's total for the 4th = %v", total)
 	}
 
-	if err := s.SaveSuggestion(itCtx, "Acme AI", "https://acme.test", at); err != nil {
-		t.Fatal(err)
-	}
-
-	if got := itText(t, db, `SELECT CONCAT_WS('|', name, url, CAST(created_at AS CHAR)) FROM suggestions`); got != "Acme AI|https://acme.test|2026-10-04 12:00:00.000" {
-		t.Fatalf("suggestion stored as %s", got)
-	}
-
 	// An offer from /contribute, with the longest note the form lets through
 	// and a character outside the basic plane.
 	note := strings.Repeat("note ", 199) + "🙂 ok!"
@@ -963,11 +955,11 @@ func TestITFourByteCharacters(t *testing.T) {
 	b := itBundle(t)
 	text := "Acme 🚀 AI"
 
-	if err := s.SaveSuggestion(itCtx, text, "", at); err != nil {
-		t.Fatalf("SaveSuggestion with an emoji: %v", err)
+	if err := s.SaveIssue(itCtx, Issue{At: at, About: "website", Name: text}); err != nil {
+		t.Fatalf("SaveIssue with an emoji: %v", err)
 	}
 
-	if got := itText(t, db, `SELECT name FROM suggestions`); got != text {
+	if got := itText(t, db, `SELECT name FROM issue_reports`); got != text {
 		t.Fatalf("the name is stored as %q", got)
 	}
 
@@ -1011,7 +1003,7 @@ func TestITFourByteCharacters(t *testing.T) {
 
 	// The same statement on the connection GoFr opens by default.
 	narrow := New(itOpenCharset(t, name, nil, "utf8"))
-	if err := narrow.SaveSuggestion(itCtx, text, "", at); err == nil {
+	if err := narrow.SaveIssue(itCtx, Issue{At: at, About: "website", Name: text}); err == nil {
 		t.Log("MySQL accepted a four-byte character on a charset=utf8 connection; the default in cmd/opensi is no longer what makes this work")
 	} else if !strings.Contains(err.Error(), "1366") {
 		t.Fatalf("on charset=utf8 the statement failed with %v; expected Error 1366 (Incorrect string value)", err)

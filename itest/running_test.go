@@ -195,7 +195,7 @@ func TestSIGHUPReloadsAValidConfigAndKeepsTheRunningOneOnAnInvalidOne(t *testing
 	}
 
 	var stored string
-	_ = db.QueryRow(`SELECT name FROM suggestions`).Scan(&stored)
+	_ = db.QueryRow(`SELECT name FROM issue_reports`).Scan(&stored)
 
 	if stored != "Acme 🚀 AI" {
 		t.Errorf("the suggestion is stored as %q", stored)

@@ -901,7 +901,7 @@ func TestSuggest(t *testing.T) {
 
 	defer db.Close()
 
-	w.Store = store.New(db)
+	w.Issues = store.New(db)
 	ip := 0
 
 	post := func(name, link string, header map[string]string) out {
@@ -923,6 +923,8 @@ func TestSuggest(t *testing.T) {
 		{"Acme", "a.example", "a link without a scheme"},
 		{"Acme", "//a.example", "a scheme-relative link"},
 		{"Acme", "https://a b.example/%zz", "a link that does not parse"},
+		{"Acme", "https://u:p@a.example", "a link with a password"},
+		{"key sk-proj-abc123abc123abc123", "", "a key"},
 	}
 
 	for _, tc := range refused {
@@ -945,7 +947,7 @@ func TestSuggest(t *testing.T) {
 	}
 
 	for _, tc := range accepted {
-		mock.ExpectExec("INSERT INTO suggestions").WithArgs(tc.wantName, tc.wantLink, store.T(now)).WillReturnResult(sqlmock.NewResult(1, 1))
+		mock.ExpectExec("INSERT INTO issue_reports").WithArgs(store.T(now), "website", tc.wantName, tc.wantLink, "", "", "", false).WillReturnResult(sqlmock.NewResult(1, 1))
 
 		res := post(tc.name, tc.link, nil)
 		if res.location != "/tools?suggested=1#suggest" {
@@ -963,21 +965,21 @@ func TestSuggest(t *testing.T) {
 	}
 
 	// The database being away is our problem, said in our words.
-	mock.ExpectExec("INSERT INTO suggestions").WillReturnError(errors.New("Error 1146 (42S02): Table 'opensi.suggestions' doesn't exist"))
+	mock.ExpectExec("INSERT INTO issue_reports").WillReturnError(errors.New("Error 1146 (42S02): Table 'opensi.issue_reports' doesn't exist"))
 
 	down := post("Acme", "", nil)
 	if down.code != 500 || down.location != "" || !strings.Contains(down.body, "Something went wrong on our side.") {
 		t.Errorf("store error: %d", down.code)
 	}
 
-	if s := leaks(down.body); s != "" || strings.Contains(down.body, "suggestions") {
+	if s := leaks(down.body); s != "" || strings.Contains(down.body, "issue_reports") {
 		t.Errorf("the error page shows the driver's message (%q)", s)
 	}
 }
 
 func TestSuggestIsLimitedPerVisitor(t *testing.T) {
 	w, _ := site(t)
-	w.Store = nil // an instance without a database still answers
+	w.Issues = nil // an instance without a database still answers
 
 	post := func(ip, name string) out {
 		return do(t, w.suggest, in{method: "POST", form: map[string]string{"name": name}, ip: ip})

@@ -135,6 +135,11 @@ type Deps struct {
 	// its owner has to show ("" for none), and since when somebody has. It
 	// reads memory only. Nil: the feature is off.
 	Owned func(serviceID uint32) (domain string, confirmed time.Time)
+	// Issues stores what visitors report at /report-an-issue; nil takes
+	// none, and no page then links to the form. IssuesChanged records in the
+	// audit log that an operator "closed", "opened" or "removed" n of them.
+	Issues        IssueRepo
+	IssuesChanged func(ctx *gofr.Context, n int, what string)
 	// Ads: empty Provider means no ads at all.
 	AdsProvider, AdsID string
 	Sponsor            string
@@ -208,6 +213,11 @@ type Web struct {
 	suggestLimit *httpx.Limiter
 	// contributeLimit bounds the offers one visitor can send from /contribute.
 	contributeLimit *httpx.Limiter
+	// issueLimit bounds the reports one visitor can send from
+	// /report-an-issue, issueLimitAll those of all visitors together.
+	issueLimit, issueLimitAll *httpx.Limiter
+	// sentIssues knows a report that is sent twice.
+	sentIssues onlyOnce
 	// sent is the reports that may still be taken back.
 	sent     sentReports
 	apiLimit *httpx.Limiter
@@ -249,6 +259,8 @@ func New(d Deps) (*Web, error) {
 		suggestLimit:    httpx.NewLimiter(3, time.Hour),
 		contributeLimit: httpx.NewLimiter(3, time.Hour),
 		apiLimit:        httpx.NewLimiter(60, time.Minute),
+		issueLimit:      httpx.NewLimiter(5, time.Hour),
+		issueLimitAll:   httpx.NewLimiter(300, time.Hour),
 	}
 
 	w.browserAnalytics()
@@ -359,6 +371,8 @@ type Page struct {
 	// ranking (HasFastest) or the cards of the providers we call.
 	HasSpeed    bool
 	ReportsHref string // the newest report; set with HasReports
+	// Issues: visitors can report an issue here (/report-an-issue).
+	Issues bool
 
 	// Outage3D loads the 3D view's script and styles.
 	Outage3D bool
@@ -495,9 +509,9 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		AhrefsKey:   w.ahrefsKey(),
 		GoogleTagID: w.googleTagID(),
 		Consent:     w.setsCookies(),
-		caps:        w.Caps,
-		owned:       w.Owned,
-		PostHogKey:  w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
+		caps:        w.Caps, Issues: w.Issues != nil,
+		owned:      w.Owned,
+		PostHogKey: w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
 	}
 
 	p.MakerName, p.ContactEmail = maker(w.MakerName, w.ContactEmail)
@@ -822,9 +836,9 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 	case p.Viewer.SignedIn && adminSections[name] != "" && p.Viewer.Admin:
 		p.Section = adminSections[name]
 
-		// Other people's words and addresses are on it.
-		if name == "app_owners_admin" {
-			p.PostHogKey, p.AhrefsKey, p.GoogleTagID, p.Consent = "", "", "", false
+		// Other people's words and addresses are on them.
+		if name == "app_owners_admin" || name == "app_waitlist_admin" {
+			noStats(p)
 		}
 	case p.Viewer.SignedIn:
 		p.Section, _ = data["Section"].(string)
@@ -967,6 +981,8 @@ func (w *Web) Register(app *gofr.App) {
 	app.POST("/suggest", w.suggest)
 	app.GET("/contribute", w.contribute)
 	app.POST("/contribute/send", w.contributeSend)
+
+	w.registerIssues(app)
 
 	app.GET("/admin", w.admin)
 	app.GET("/admin/spend", w.admin)

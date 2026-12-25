@@ -200,6 +200,7 @@ operators see it. `actor` 0 is the system.
 | `billing.plan_changed` | `Billing.apply`, only when the stored plan really changes | the team | 0 | `team`, team ID | ok, error | `from`, `to`, `provider` |
 | `seat.lost` | `Auth.fallBack` | the team whose plan no longer includes the seat | 0 | `user`, user ID | ok | `name` (the member, masked), `plan` |
 | `admin.config_reload` | `config.Holder.OnChange`, wired in `cmd/opensi/accounts.go` | 0 | 0 | `config`, no ID | ok | |
+| `admin.issues_close`, `admin.issues_open`, `admin.issues_remove` | `Web.adminIssuesSwitch`, wired in `cmd/opensi/accounts.go` | session team | the operator | `issues`, no ID | ok | `name` (how many reports, never which) |
 | `csrf.refused` | `Handlers.posted` | session team | the user | `route`, the route of the request (`routeOf`: `/app/keys/{id}/revoke`) | refused | `reason`: `csrf` |
 
 | Decision | Why |

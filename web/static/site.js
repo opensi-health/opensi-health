@@ -193,6 +193,8 @@ document.querySelectorAll('.combo').forEach(function (box) {
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     var open = document.querySelector('.panel.open');
+    /* With nothing behind it, leaving is going back. */
+    if (open && open.hasAttribute('data-leave')) { location.href = open.querySelector('.scrim').href; return; }
     if (open) { open.classList.remove('open'); return; }
     if (openPanel()) history.back();
   });

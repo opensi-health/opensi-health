@@ -15,7 +15,7 @@
 </div>
 <div class="stack sm">
 <h2>Help with the code</h2>
-<p class="body">The code is on <a href="{{.Repo}}" rel="noopener">GitHub</a>. Source-available: free to self-host for non-commercial use under the <a href="{{licenceURL}}" rel="noopener">PolyForm Noncommercial 1.0.0</a> licence. Commercial use needs a licence: contact <a href="mailto:{{licenceContact}}">{{licenceContact}}</a>. Adding a service is a YAML change; start with an issue labelled <a href="{{.Repo}}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22" rel="noopener">good first issue</a>, or read <a href="{{.Repo}}/blob/main/CONTRIBUTING.md" rel="noopener">how to contribute</a>. A wrong status or a fix goes in an <a href="{{.Repo}}/issues/new/choose" rel="noopener">issue</a>.</p>
+<p class="body">The code is on <a href="{{.Repo}}" rel="noopener">GitHub</a>. Source-available: free to self-host for non-commercial use under the <a href="{{licenceURL}}" rel="noopener">PolyForm Noncommercial 1.0.0</a> licence. Commercial use needs a licence: contact <a href="mailto:{{licenceContact}}">{{licenceContact}}</a>. Adding a service is a YAML change; start with an issue labelled <a href="{{.Repo}}/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22" rel="noopener">good first issue</a>, or read <a href="{{.Repo}}/blob/main/CONTRIBUTING.md" rel="noopener">how to contribute</a>. {{if .Issues}}A fix goes in an <a href="{{.Repo}}/issues/new/choose" rel="noopener">issue</a>. A wrong status can go there too, or in <a href="/report-an-issue">our form</a>, which needs no account.{{else}}A wrong status or a fix goes in an <a href="{{.Repo}}/issues/new/choose" rel="noopener">issue</a>.{{end}}</p>
 </div>
 </section>
 

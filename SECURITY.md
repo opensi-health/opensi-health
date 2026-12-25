@@ -23,6 +23,7 @@ yours. One request that shows the problem is enough.
 ## What the site holds
 
 The public site needs no account. It stores email addresses that people leave
-on a waitlist or a contribution form, and nothing else about a visitor. It
-never asks for an API key in a form. See the
+on a waitlist, a contribution form or a report they write to us, with what
+they wrote there, and nothing else about a visitor. It never asks for an API
+key in a form. See the
 [privacy page](https://opensi.health/privacy).

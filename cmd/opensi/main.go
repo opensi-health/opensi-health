@@ -507,7 +507,7 @@ func serve() {
 	site, err := web.New(web.Deps{
 		Engine: eng, Config: holder, Sched: scheduler, Store: st, Writer: writer, Files: opensi.WebFS,
 		BaseURL: s.baseURL, Region: s.region, Now: now, Plans: acct.plans(caps),
-		Viewer: acct.viewer, Admin: acct.admin(st), CauseHidden: acct.causeHidden, Owned: acct.owned, SessionCookie: account.SessionCookie,
+		Viewer: acct.viewer, Admin: acct.admin(st), CauseHidden: acct.causeHidden, Owned: acct.owned, Issues: st, IssuesChanged: acct.issuesChanged, SessionCookie: account.SessionCookie,
 		AdsProvider: app.Config.Get("ADS_PROVIDER"), AdsID: app.Config.Get("ADS_ID"), Sponsor: app.Config.Get("NEWSLETTER_SPONSOR"), LaunchURL: app.Config.Get("LAUNCH_URL"), AhrefsKey: app.Config.Get("AHREFS_KEY"), IndexNowKey: app.Config.Get("INDEXNOW_KEY"), GoogleTagID: app.Config.Get("GOOGLE_TAG_ID"),
 		MakerName: app.Config.Get("MAKER_NAME"), ContactEmail: app.Config.Get("CONTACT_EMAIL"), Seller: seller,
 		HostedBy: app.Config.Get("HOSTED_BY"), MailVia: mailVia(caps),

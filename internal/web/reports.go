@@ -1409,6 +1409,22 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		attention++
 	}
 
+	// How many reports from visitors are open. They wait for a person too.
+	if section == "admin" && w.Issues != nil {
+		open, private, ierr := w.Issues.OpenIssues(ctx, privateIssues()...)
+		if ierr != nil {
+			ctx.Logger.Errorf("admin: open reports: %v", ierr)
+
+			data["IssuesUnread"] = true
+		}
+
+		data["IssuesOpen"], data["IssuesPrivate"] = open, private
+
+		if open > 0 || ierr != nil {
+			attention++
+		}
+	}
+
 	data["Attention"] = attention
 	p.D = data
 

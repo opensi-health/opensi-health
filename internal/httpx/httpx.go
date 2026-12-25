@@ -586,6 +586,9 @@ type Limiter struct {
 	mu      sync.Mutex
 	buckets map[string]*bucket
 	sweep   time.Time
+	// tidying is set while a timer waits to forget the keys whose window is
+	// over, so that none is held longer than that on a quiet site.
+	tidying bool
 }
 
 type bucket struct {
@@ -629,11 +632,41 @@ func (l *Limiter) Allow(key string) bool {
 	if b == nil || now.Sub(b.start) >= l.window {
 		b = &bucket{start: now}
 		l.buckets[key] = b
+
+		if !l.tidying {
+			l.tidying = true
+			time.AfterFunc(l.window, l.tidy)
+		}
 	}
 
 	b.n++
 
 	return b.n <= l.max
+}
+
+// tidy forgets the keys whose window is over, and waits for the next one.
+func (l *Limiter) tidy() {
+	now := l.now()
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	next := l.window
+
+	for k, b := range l.buckets {
+		left := l.window - now.Sub(b.start)
+		if left <= 0 {
+			delete(l.buckets, k)
+
+			continue
+		}
+
+		next = min(next, left)
+	}
+
+	if l.tidying = len(l.buckets) > 0; l.tidying {
+		time.AfterFunc(max(next, time.Second), l.tidy)
+	}
 }
 
 // Full reports whether a key has used its window up, without counting.
@@ -646,6 +679,17 @@ func (l *Limiter) Full(key string) bool {
 	b := l.buckets[key]
 
 	return b != nil && now.Sub(b.start) < l.window && b.n >= l.max
+}
+
+// Refund takes back one event that Allow counted, for work that then failed
+// on our side.
+func (l *Limiter) Refund(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if b := l.buckets[key]; b != nil && b.n > 0 {
+		b.n--
+	}
 }
 
 // forwardedFor is the header GoFr's request log reads the client address
@@ -674,6 +718,10 @@ func hideAddress(r *http.Request) {
 // and state of an OAuth answer.
 var secretParams = []string{"token", "code", "state"}
 
+// privateParams are those whose value may be about a person, by page: what an
+// operator searches the reports for, and what a visitor typed.
+var privateParams = map[string][]string{"/admin/issues": {"q"}, "/report-an-issue": {"name"}}
+
 // redactURI blanks those values in r.RequestURI. GoFr's request log is
 // written by a middleware outside this one, from RequestURI, after the
 // handler has returned; a link in a log signs in whoever reads the log.
@@ -686,7 +734,7 @@ func redactURI(r *http.Request) {
 	q := r.URL.Query()
 	found := false
 
-	for _, name := range secretParams {
+	for _, name := range append(privateParams[r.URL.Path], secretParams...) {
 		for i, v := range q[name] {
 			if v != "" {
 				q[name][i], found = "REDACTED", true

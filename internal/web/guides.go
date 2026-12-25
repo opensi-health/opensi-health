@@ -591,6 +591,17 @@ func (w *Web) useCases(p *Page) []howto {
 		},
 	}, nextStep("Read the status from your own code", "/guides/api-key", ""))
 
+	// The form needs no account, so it comes first where there is one.
+	correct := guideStep{Title: "Correct an entry or a status", Text: []string{
+		"Open a Data correction issue: the provider, the time in UTC, what this site showed and what your own page showed.",
+		"A request or a contribution never changes a status, a ranking or a report. Statuses come only from measurements and official pages.",
+	}, Links: []guideLink{{"Data correction", repoCorrect}, {"How to contribute", "/contribute"}}}
+
+	if p.Issues {
+		correct.Text[0] = "Report it with our form, which needs no account, or open a Data correction issue on GitHub. Say which provider, the time in UTC, what this site showed and what your own page showed."
+		correct.Links = append([]guideLink{{"Report a wrong status", issuePath}}, correct.Links...)
+	}
+
 	providers := ready(p, howto{
 		Slug: "providers", Name: "Model and tool providers",
 		Problem: "You want to know how your service is shown here and how to fix what is wrong.",
@@ -602,10 +613,7 @@ func (w *Web) useCases(p *Page) []howto {
 			{Title: "Ask to be listed", Text: []string{
 				"Use the form at the foot of the directory, or the Provider request form on GitHub with the address of your official status page.",
 			}, Links: []guideLink{{"Suggest a service", "/tools#suggest"}, {"Provider request", repoRequest}}},
-			{Title: "Correct an entry or a status", Text: []string{
-				"Open a Data correction issue: the provider, the time in UTC, what this site showed and what your own page showed.",
-				"Nobody can ask or pay for a better status: it comes only from measurements and official pages.",
-			}, Links: []guideLink{{"Data correction", repoCorrect}, {"How to contribute", "/contribute"}}},
+			correct,
 			{Title: "Show your status", Text: []string{
 				"The badge and the embed are free and need no key.",
 			}, Links: []guideLink{{"Add a badge or an embed", "/guides/badge-embed"}}},
