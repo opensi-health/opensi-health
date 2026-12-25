@@ -2,6 +2,7 @@ package probe
 
 import (
 	"encoding/json"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -76,6 +77,25 @@ func NoticeKey(title string, started time.Time) string {
 	}
 
 	return keyMark + strings.Join(strings.Fields(strings.ToLower(strings.TrimRight(title, "."))), " ") + "@" + at
+}
+
+// FeedLink is what names an incident of a feed where its entries link to it:
+// the link, without the fragment that names one update of it after a path of
+// its own. own is false for a link to the page's front, which every entry may
+// carry: it names no incident.
+func FeedLink(link string) (id string, own bool) {
+	u, err := url.Parse(link)
+	if err != nil {
+		return link, false
+	}
+
+	if strings.Trim(u.Path, "/") == "" {
+		return link, u.Fragment != "" || u.RawQuery != ""
+	}
+
+	u.Fragment = ""
+
+	return u.String(), true
 }
 
 // MadeKey reports whether the ID was made by us and not given by the page.

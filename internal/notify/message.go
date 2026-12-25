@@ -93,7 +93,7 @@ Live details: {{.URL}}
 {{end}}
 
 {{- define "ongoing.subject"}}{{.Name}}: {{.Status}}, already in progress{{end}}
-{{- define "ongoing.body"}}{{.Head}}. This started before you set up this alert, so it is already in progress.
+{{- define "ongoing.body"}}{{.Head}}. This is already in progress: you hear of it now because this alert was just set up or changed.
 {{if .Summary}}
 {{.Summary}}
 {{end}}
@@ -431,7 +431,7 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 	}
 
 	if !inc.Open() {
-		at := inc.ResolvedAt.UTC()
+		at := inc.Ended().UTC()
 		p.ResolvedAt = &at
 	}
 
@@ -535,8 +535,8 @@ func alertEmail(kind string, v view) mailtpl.Email {
 	case string(Ongoing):
 		e.Chip = mailtpl.Chip{Label: v.Status, Slug: v.Slug}
 		e.Heading = v.Head
-		e.Preheader = "Already in progress when you set up this alert."
-		e.Lead = append([]string{"This started before you set up this alert, so it is already in progress."}, e.Lead...)
+		e.Preheader = "Already in progress: it started " + v.Started + "."
+		e.Lead = append([]string{"This is already in progress: you hear of it now because this alert was just set up or changed."}, e.Lead...)
 		e.Facts = append(e.Facts, provider)
 		fact("Status", v.Status)
 

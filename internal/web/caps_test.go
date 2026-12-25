@@ -144,10 +144,10 @@ func TestEntryPointsAreLiveOrComingSoon(t *testing.T) {
 	t.Run("status page", func(t *testing.T) {
 		path := map[string]string{"slug": "openai"}
 
-		mustHave(t, "live", with(t, w, capsMail, w.status, path), `<a href="/alerts?service=openai" class="btn">Alert me about OpenAI</a>`)
+		mustHave(t, "live", with(t, w, capsMail, w.status, path), `<a href="/alerts?service=openai" class="btn big">Alert me about OpenAI</a>`)
 		soon := with(t, w, capsNone, w.status, path)
 		// The button leads to the page's own form, which carries the service.
-		mustHave(t, "coming soon", soon, `<a href="#waitlist-alerts-openai" class="btn">Tell me when alerts start</a>`, `<input type="hidden" name="service" value="openai">`)
+		mustHave(t, "coming soon", soon, `<a href="#waitlist-alerts-openai" class="btn big">Tell me when alerts start</a>`, `<input type="hidden" name="service" value="openai">`)
 		mustLack(t, "coming soon", soon, `<a href="/signin`)
 	})
 

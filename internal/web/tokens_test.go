@@ -141,10 +141,10 @@ func TestTemplatesHaveNoStylesOfTheirOwn(t *testing.T) {
 }
 
 // The signed-in app has its own stylesheet; its light theme takes every
-// colour from the same palette, and its rules name colours only through
+// colour from the same palette or from the tokens of look.css, and its rules name colours only through
 // its custom properties.
 func TestTheAppStylesheetUsesThePalette(t *testing.T) {
-	pal := palette(t)
+	pal, look := palette(t), lookPalette(t)
 
 	b, err := os.ReadFile("../../web/static/dash.css")
 	if err != nil {
@@ -153,9 +153,9 @@ func TestTheAppStylesheetUsesThePalette(t *testing.T) {
 
 	css := string(b)
 
-	start := strings.Index(css, ".app, .auth {")
+	start := strings.Index(css, ".app {")
 	if start < 0 {
-		t.Fatal("dash.css has no .app, .auth token block")
+		t.Fatal("dash.css has no .app token block")
 	}
 
 	block := css[start : start+strings.Index(css[start:], "}")]
@@ -164,8 +164,8 @@ func TestTheAppStylesheetUsesThePalette(t *testing.T) {
 	}
 
 	for _, h := range hexRGB.FindAllString(block, -1) {
-		if !pal[strings.ToUpper(h)] {
-			t.Errorf("dash.css light theme: %s is not in web/tailwind.config.js", h)
+		if h = strings.ToUpper(h); !pal[h] && !look[h] {
+			t.Errorf("dash.css light theme: %s is in neither web/tailwind.config.js nor the tokens of look.css", h)
 		}
 	}
 

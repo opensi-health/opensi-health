@@ -1,0 +1,433 @@
+# What a submitted website is judged by, beside the services of the catalog.
+# It is read once at the start and at each reload of the config.
+#
+# domains:  registered domains that are Super Intelligence products, or that
+#           such products run on. A name covers everything under it. A domain
+#           of a service in this folder does not belong here: give it to the
+#           service (`domains:`), and its site is answered with the service's
+#           own page.
+# names:    names people know, beside the names of the catalog's services. A
+#           site whose name looks like one of them is looked at by hand before
+#           it gets a page.
+# common:   names of services that are also everyday words. Such a name counts
+#           only as a whole label: "notion.example" does, "notional.example"
+#           does not. One that is under names: too also counts between hyphens:
+#           "notion-login.example" does.
+# ordinary: everyday words that hold a name or are a letter away from one.
+#           They are read as ordinary words.
+
+names:
+  - chatgpt
+  - gpt
+  - openai
+  - sora
+  - codex
+  - claude
+  - anthropic
+  - gemini
+  - deepmind
+  - grok
+  - copilot
+  - microsoft
+  - google
+  - amazon
+  - nvidia
+  - facebook
+  - instagram
+  - whatsapp
+  - paypal
+  - stripe
+  - llama
+  - deepseek
+  - qwen
+  - kimi
+  - doubao
+  - character.ai
+  - suno
+  - opensi
+  - notion
+  - apple
+  - icloud
+  - gmail
+  - outlook
+  - youtube
+  - tiktok
+  - snapchat
+  - linkedin
+  - twitter
+  - meta
+  - metamask
+  - coinbase
+  - binance
+  - netflix
+  - spotify
+  - dropbox
+  - docusign
+  - adobe
+  - shopify
+  - ebay
+  - walmart
+  - visa
+  - mastercard
+  - amex
+  - venmo
+  - zelle
+  - klarna
+  - revolut
+  - chase
+  - citibank
+  - wellsfargo
+  - bankofamerica
+  - barclays
+  - hsbc
+  - santander
+  - fedex
+  - usps
+  - dhl
+  - roblox
+  - samsung
+
+common:
+  - ada
+  - adobe
+  - amp
+  - apple
+  - arcade
+  - arize
+  - beam
+  - bedrock
+  - binance
+  - bolt
+  - cartesia
+  - chase
+  - chroma
+  - clerk
+  - codex
+  - cohere
+  - composio
+  - convex
+  - daily
+  - descript
+  - dropbox
+  - fireflies
+  - fireworks
+  - gamma
+  - gmail
+  - gong
+  - grammarly
+  - harvey
+  - hex
+  - icloud
+  - jasper
+  - kernel
+  - klarna
+  - letta
+  - lovable
+  - luma
+  - make
+  - manus
+  - mem
+  - meta
+  - modal
+  - neon
+  - notion
+  - otter
+  - outlook
+  - parallel
+  - pinecone
+  - poe
+  - portkey
+  - read
+  - reclaim
+  - relevance
+  - render
+  - replicate
+  - revolut
+  - runway
+  - smithery
+  - snowflake
+  - sora
+  - stability
+  - stripe
+  - temporal
+  - tinfoil
+  - together
+  - twitter
+  - venmo
+  - visa
+  - warp
+  - windsurf
+  - writer
+  - zelle
+
+ordinary:
+  - amazonas
+  - canvas
+  - cursory
+  - llamas
+  - openair
+  - precursor
+  - synthesis
+  - youtuber
+
+domains:
+  - ai21.com
+  - akamai.com
+  - alibabacloud.com
+  - aliyun.com
+  - antigravity.google
+  - apify.com
+  - arena.ai
+  - augmentcode.com
+  - auth0.com
+  - base44.com
+  - bfl.ai
+  - bfl.ml
+  - bigmodel.cn
+  - bitbucket.org
+  - blackforestlabs.ai
+  - c.ai
+  - capcut.com
+  - character.ai
+  - chatglm.cn
+  - chutes.ai
+  - circleci.com
+  - civitai.com
+  - clerk.com
+  - clickhouse.com
+  - cognition.ai
+  - convex.dev
+  - coreweave.com
+  - crusoe.ai
+  - crusoecloud.com
+  - databricks.com
+  - datadoghq.com
+  - daytona.io
+  - decagon.ai
+  - deepinfra.com
+  - devin.ai
+  - docker.com
+  - dodopayments.com
+  - doubao.com
+  - doubleword.ai
+  - elastic.co
+  - fastly.com
+  - figma.com
+  - fin.ai
+  - fish.audio
+  - fly.io
+  - freepik.com
+  - friendli.ai
+  - genspark.ai
+  - gitlab.com
+  - glean.com
+  - grafana.com
+  - granola.ai
+  - grok.com
+  - harvey.ai
+  - heroku.com
+  - hetzner.com
+  - hume.ai
+  - hyperbolic.ai
+  - hyperbolic.xyz
+  - inference.net
+  - intercom.com
+  - kernel.sh
+  - kilo.ai
+  - kilocode.ai
+  - kling.ai
+  - klingai.com
+  - krea.ai
+  - lambda.ai
+  - lambda.com
+  - lambdalabs.com
+  - langchain.com
+  - leonardo.ai
+  - linode.com
+  - lmarena.ai
+  - make.com
+  - mem0.ai
+  - meta.ai
+  - minimax.io
+  - minimaxi.com
+  - mongodb.com
+  - morphllm.com
+  - n8n.io
+  - nebius.com
+  - newrelic.com
+  - novita.ai
+  - npmjs.com
+  - npmjs.org
+  - okta.com
+  - opencode.ai
+  - openevidence.com
+  - oraclecloud.com
+  - ovhcloud.com
+  - paddle.com
+  - parallel.ai
+  - parasail.io
+  - particle.ai
+  - pearlresearch.ai
+  - photoroom.com
+  - pika.art
+  - planetscale.com
+  - posthog.com
+  - primeintellect.ai
+  - pypi.org
+  - quillbot.com
+  - railway.com
+  - razorpay.com
+  - recraft.ai
+  - redis.com
+  - redis.io
+  - reflection.ai
+  - reka.ai
+  - relace.ai
+  - render.com
+  - resend.com
+  - runware.ai
+  - sailresearch.com
+  - sambanova.ai
+  - sarvam.ai
+  - sendgrid.com
+  - sentry.io
+  - serpapi.com
+  - sierra.ai
+  - siliconflow.cn
+  - siliconflow.com
+  - snowflake.com
+  - speechify.com
+  - speechmatics.com
+  - stepfun.ai
+  - stepfun.com
+  - stripe.com
+  - suno.ai
+  - suno.com
+  - superhuman.com
+  - tencentcloud.com
+  - turbopuffer.com
+  - twilio.com
+  - typesafe.ai
+  - upstage.ai
+  - vast.ai
+  - venice.ai
+  - volcengine.com
+  - voyageai.com
+  - vultr.com
+  - wafer.ai
+  - wandb.ai
+  - wandb.com
+  - wavespeed.ai
+  - weaviate.io
+  - wisprflow.ai
+  - workos.com
+  - xiaomimimo.com
+  - z.ai
+
+# Websites that belong to a service of the catalog, by its slug: a visitor who
+# submits one is shown the service. A name covers everything under it, so an
+# ending that other people build on (v0.app) is not here, nor a product that
+# the service's page leaves out. A service may name its websites itself, with
+# `domains:` in its own entry.
+services:
+  amp-code: [ampcode.com, ampcodestatus.com]
+  anthropic: [anthropic.com, claude.com, claude.ai]
+  anyscale: [anyscale.com]
+  arize: [arize.com]
+  assemblyai: [assemblyai.com]
+  aws: [aws.amazon.com, aws.com]
+  azure: [azure.com, azure.microsoft.com, azure.status.microsoft]
+  azure-openai: [oai.azure.com, openai.azure.com]
+  baseten: [baseten.co]
+  bolt: [bolt.new]
+  braintrust: [braintrust.dev, braintrustdata.com]
+  browserbase: [browserbase.com, stagehand.dev]
+  canva: [canva.com, canva.dev, canvastatus.com]
+  cartesia: [cartesia.ai]
+  cerebras: [cerebras.ai, cerebras.net]
+  chroma: [trychroma.com]
+  claude-code: [code.claude.com]
+  cloudflare: [cloudflare.com, cloudflarestatus.com]
+  cloudflare-ai-gateway: [gateway.ai.cloudflare.com]
+  coderabbit: [coderabbit.ai]
+  cohere: [cohere.com, cohere.ai]
+  composio: [composio.dev]
+  crewai: [crewai.com]
+  cursor: [cursor.com, cursor.sh]
+  deepgram: [deepgram.com]
+  deepseek: [deepseek.com]
+  descript: [descript.com]
+  digitalocean: [digitalocean.com]
+  e2b: [e2b.dev]
+  elevenlabs: [elevenlabs.io]
+  exa: [exa.ai, metaphor.systems]
+  fal: [fal.ai, fal.run]
+  firecrawl: [firecrawl.dev]
+  fireflies: [fireflies.ai]
+  fireworks: [fireworks.ai]
+  gamma: [gamma.app]
+  gemini-api: [gemini.google.com, gemini.google, bard.google.com]
+  github: [github.com, githubstatus.com]
+  github-copilot: [copilot.github.com, githubcopilot.com]
+  google-cloud: [cloud.google.com]
+  grammarly: [grammarly.com]
+  groq: [groq.com, groqstatus.com]
+  helicone: [helicone.ai]
+  heygen: [heygen.com]
+  higgsfield: [higgsfield.ai]
+  huggingface: [huggingface.co, hf.co]
+  ideogram: [ideogram.ai]
+  jasper: [jasper.ai]
+  jina: [jina.ai]
+  kimi: [moonshot.ai, moonshot.cn, kimi.com, kimi.ai]
+  langfuse: [langfuse.com]
+  langsmith: [smith.langchain.com]
+  letta: [letta.com]
+  livekit: [livekit.io]
+  lovable: [lovable.dev]
+  luma: [lumalabs.ai]
+  manus: [manus.im]
+  midjourney: [midjourney.com]
+  mintlify: [mintlify.com]
+  mistral: [mistral.ai]
+  modal: [modal.com]
+  neon: [neon.com, neon.tech, neonstatus.com]
+  netlify: [netlify.com, netlifystatus.com]
+  notebooklm: [notebooklm.google.com, notebooklm.google]
+  notion: [notion.com, notion.so, notion-status.com]
+  openai: [openai.com, chatgpt.com, chat.com, sora.com]
+  openrouter: [openrouter.ai]
+  otter: [otter.ai]
+  perplexity-api: [perplexity.ai, perplexity.com]
+  pinecone: [pinecone.io]
+  poe: [poe.com]
+  portkey: [portkey.ai]
+  qdrant: [qdrant.tech, qdrant.io]
+  qwen: [qwen.ai, tongyi.aliyun.com, dashscope.aliyuncs.com, dashscope-intl.aliyuncs.com, modelstudio.console.alibabacloud.com]
+  relevance-ai: [relevanceai.com]
+  replicate: [replicate.com]
+  replit: [replit.com, repl.it]
+  retell: [retellai.com]
+  runpod: [runpod.io, runpod.ai]
+  runway: [runwayml.com, runway.com]
+  smithery: [smithery.ai]
+  sourcegraph: [sourcegraph.com, sourcegraphstatus.com]
+  stability-ai: [stability.ai, dreamstudio.ai]
+  supabase: [supabase.com, supabase.io]
+  synthesia: [synthesia.io]
+  tabnine: [tabnine.com]
+  tavily: [tavily.com]
+  together: [together.ai, together.xyz]
+  upstash: [upstash.com, context7.com]
+  v0: [v0.dev, v0-status.com]
+  vapi: [vapi.ai]
+  veed: [veed.io]
+  vercel: [vercel.com, vercel-status.com]
+  vercel-ai-gateway: [ai-gateway.vercel.sh]
+  warp: [warp.dev]
+  windsurf: [windsurf.com, codeium.com]
+  writer: [writer.com]
+  xai: [x.ai]
+  zapier: [zapier.com]
+  zilliz: [zilliz.com]
+  zopdev: [zop.dev]

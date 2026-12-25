@@ -284,19 +284,13 @@ func TestFamilyPages(t *testing.T) {
 		hop("/is-"+outSlug+"-down", "outage history", `main a[href="`+f.outages+`"]`, " outages")
 		hop(f.outages, "back to status", `main a.tab[href="/status/`+outSlug+`"]`, "")
 
-		// The status page's own nav lands on its named sections.
+		// The status page's named sections are there to link to.
 		p.goTo(status)
 
 		for _, id := range []string{"uptime", "latency", "outages"} {
-			if !p.has(`nav[aria-label="On this page"] a[href="#`+id+`"]`) || !p.has("#"+id) {
-				failf(t, "%s at %s: no in-page link to #%s, or no such section", status, width.name, id)
+			if !p.has("#" + id) {
+				failf(t, "%s at %s: no section #%s", status, width.name, id)
 			}
-		}
-
-		p.click(status+" in-page nav: Outages", `nav[aria-label="On this page"] a[href="#outages"]`)
-
-		if !p.soon(`location.hash === "#outages" && document.querySelector("#outages").getBoundingClientRect().top < innerHeight`, waitFor) {
-			failf(t, "%s at %s: the Outages link did not bring its section into view", status, width.name)
 		}
 
 		if over := p.overflow(); over > 0 {

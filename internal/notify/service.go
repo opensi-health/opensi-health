@@ -335,6 +335,8 @@ func (d *Dispatcher) sendService(ctx context.Context, a myservices.Alert, first 
 // postService sends an alert about a team's own service to a channel that is
 // not email.
 func (d *Dispatcher) postService(ctx context.Context, j job, id uint64, event, key string, msg Message) (fate, error) {
+	j.msg = &msg
+
 	delivery, f, err := d.claimOwn(ctx, j, id, event, key)
 	if f != ours {
 		return f, err
@@ -342,6 +344,12 @@ func (d *Dispatcher) postService(ctx context.Context, j job, id uint64, event, k
 
 	rec, cancel := recording(ctx)
 	defer cancel()
+
+	if j.channel.Left {
+		d.skipLeft(rec, delivery)
+
+		return lost, nil
+	}
 
 	return d.ended(rec, j, delivery, event, key, d.attemptOwn(ctx, j.channel, msg)), nil
 }
@@ -351,6 +359,8 @@ func (d *Dispatcher) postService(ctx context.Context, j job, id uint64, event, k
 // said so (lastEmail), and so do the page of the service and its answers.
 func (d *Dispatcher) mailService(ctx context.Context, j job, plan account.Plan, id uint64, event, key string, msg Message,
 	last func(limit int) Message) (fate, error) {
+	j.msg = &msg
+
 	delivery, f, err := d.claimOwn(ctx, j, id, event, key)
 	if f != ours {
 		return f, err
@@ -358,6 +368,12 @@ func (d *Dispatcher) mailService(ctx context.Context, j job, plan account.Plan, 
 
 	rec, cancel := recording(ctx)
 	defer cancel()
+
+	if j.channel.Left {
+		d.skipLeft(rec, delivery)
+
+		return lost, nil
+	}
 
 	n, giveBack, ok := d.takeOwn(ctx, j.match.TeamID, plan)
 	if !ok {

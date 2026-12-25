@@ -1199,6 +1199,45 @@ type adminDay struct {
 	Free int
 }
 
+// spendDays is how many days /admin/spend covers, today included.
+const spendDays = 7
+
+// spendBar is one day of the columns on /admin/spend.
+type spendBar struct {
+	Label   string
+	Total   float64
+	Percent int // of the daily budget, at most 100
+}
+
+// spendBars are the last days, oldest first, each against the daily budget; a
+// day with nothing spent is there too. No budget or no spend, no columns.
+func spendBars(days []adminDay, budget float64, now time.Time) []spendBar {
+	if budget <= 0 || len(days) == 0 {
+		return nil
+	}
+
+	total := map[string]float64{}
+	for _, d := range days {
+		total[d.Day] = d.Total
+	}
+
+	out := make([]spendBar, 0, spendDays)
+
+	for i := spendDays - 1; i >= 0; i-- {
+		day := now.UTC().AddDate(0, 0, -i)
+		sum := total[day.Format(time.DateOnly)]
+		b := spendBar{Label: day.Format("2 Jan"), Total: sum, Percent: int(min(1, sum/budget)*100 + 0.5)}
+
+		if i == 0 {
+			b.Label = "Today"
+		}
+
+		out = append(out, b)
+	}
+
+	return out
+}
+
 // burst is a service being probed faster, as /admin lists it.
 type burst struct {
 	Service, Reason string
@@ -1350,7 +1389,7 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		// /admin/spend is the one page that reads MySQL on request: it is
 		// private, rare, and wants the persisted truth rather than the
 		// snapshot.
-		if rows, serr := w.Store.Spend(ctx, now.AddDate(0, 0, -7)); serr == nil {
+		if rows, serr := w.Store.Spend(ctx, now.AddDate(0, 0, 1-spendDays)); serr == nil {
 			var days []adminDay
 
 			for _, r := range rows {
@@ -1376,6 +1415,7 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 			}
 
 			data["Days"], data["Week"] = days, week
+			data["Bars"] = spendBars(days, b.Cost.Cost.DailyBudgetUSD, now)
 		}
 	}
 

@@ -1,0 +1,106 @@
+{{define "content"}}
+{{$d := .D}}{{$p := $d.P}}{{$pill := statusOf $d.Slug}}
+<div class="wrap text stack page app">
+{{with $d.Notice}}<p class="notice notice-ok" role="status">{{.}}</p>{{end}}
+
+<div id="live" class="stack page"{{template "live" .}} hx-select-oob="#badge-now">
+<section class="stack lg">
+<div class="stack sm">
+<h1 class="wrap-any">{{$d.Title}}</h1>
+{{if ne $d.Title $p.Host}}<p class="small">{{$p.Host}}</p>{{end}}
+</div>
+{{if not $p.Stopped.IsZero}}
+<p class="lead">{{if $p.Failing}}We stopped checking on {{date $p.Stopped}}, because it had not answered for 30 days.{{else}}We stopped checking on {{date $p.Stopped}}, because nobody opened this page.{{end}}</p>
+<form method="post" action="/site/{{$p.Host}}/start"><button type="submit" class="btn">Start again</button></form>
+<p class="small">This page goes on {{date $p.Gone}} if nobody does.</p>
+{{else}}
+<div class="verdict {{sk $pill}}" id="state">{{glyph $pill}}<div><b>{{if and $p.Official (not $d.Unread)}}Its status page reports: {{end}}{{$p.State.Label}}</b>
+<p>{{$d.Since}}</p></div></div>
+<p>{{if $p.Official}}{{if eq $p.State.Slug "unread"}}We could not read its status page at {{$p.StatusHost}}, so we can’t tell what it says.{{else if eq $p.State.Slug "unknown"}}We have not read its status page at {{$p.StatusHost}} yet.{{else}}We read {{$p.StatusHost}}. The state is what that page reports; the wording is ours.{{end}}
+{{else if eq $p.State.Slug "no_reading"}}It turns our checker away, so we can’t tell whether it works for people.
+{{else if eq $p.State.Slug "not_answering"}}Our checks of its home page got {{if $d.WithError}}an error{{else}}no answer{{end}}. That doesn’t show what is wrong, or whether it is wrong for everyone. A block on our checker can look the same.
+{{else if $p.LastFailed}}The last check failed. We are looking again.
+{{else if eq $p.State.Slug "unknown"}}The first check is on its way.
+{{else}}Its home page answers our check. That doesn’t show that everything in the app works.{{end}}</p>
+{{if $p.PageLost}}<p class="small">Its status page at {{$p.StatusHost}} could not be read for 7 days, so this is our own check.</p>{{end}}
+<p class="small">{{if not $p.Last.IsZero}}Last {{if $p.Official}}read{{else}}check{{end}} {{ago $p.Last .Now}}. {{end}}We look {{every $p.Every}}. OpenSI Health runs this page, not {{$p.Host}}.{{if not (or $d.Mine $d.Proved)}} <a href="#yours-h">Is it yours?</a>{{end}}</p>
+{{end}}
+</section>
+
+{{if $d.Runs}}<section class="stack" aria-labelledby="runs-h">
+<div class="stack sm"><h2 id="runs-h">What it runs on</h2>
+<p class="small">Its owner told us. Each status is the one we show for that service now.</p></div>
+<ul class="rows lined">
+{{range $d.Runs}}<li><a class="row mini" href="/status/{{.Def.Slug}}">{{template "mark" dict "D" .Def "Size" "s"}}<span class="t"><b>{{.Def.FullName}}</b></span>{{template "st" .Status}}</a></li>
+{{end}}</ul>
+</section>{{end}}
+
+<section class="stack" aria-labelledby="days-h">
+<h2 id="days-h">{{if $p.Official}}Problems its status page reported{{else}}History{{end}}</h2>
+{{if not $p.Official}}{{with $p.Days}}{{$n := len .}}
+<div class="{{if lt $n 14}}few-days{{end}}"><span class="strip big{{if gt $n 30}} d90{{end}}" role="img" aria-label="Checks answered, day by day, over {{daySpan $n}}">
+{{range .}}<i class="{{sk (statusOf .Slug)}}" data-tip="{{.Tip}}"></i>{{end}}</span>
+<div class="axis">{{if gt $n 1}}{{if gt $n 30}}<span class="w">{{date (index . 0).Date}}</span><span class="n">30 days ago</span>{{else}}<span>{{date (index . 0).Date}}</span>{{end}}{{end}}<span>Today</span></div>
+</div>{{end}}
+{{if $p.Checks}}<p>Answered {{num $p.Answered}} of {{num $p.Checks}} {{if eq $p.Checks 1}}check{{else}}checks{{end}} in the last 24 hours.{{if and $p.Median (ge $p.Answered 20)}} On {{date $p.MedianDay}} half of the answers came {{if hasPrefix $p.Median "under"}}in {{end}}{{if not (hasPrefix $p.Median "under")}}within {{end}}{{$p.Median}}.{{end}}</p>{{end}}
+{{if $p.Refused}}<p class="small">{{num $p.Refused}} {{if eq $p.Refused 1}}check was{{else}}checks were{{end}} turned away in these days. They count neither way.</p>{{end}}{{end}}
+{{if $d.Outs}}<ul class="rows lined">
+{{range $d.Outs}}<li class="between outs"><b>{{.Start}}</b><span>{{.Reason}}</span><span class="small">{{.Lasted}}</span></li>
+{{end}}</ul>
+{{if $p.Official}}<p class="small">Times are from our own readings, {{every $p.Every}}. The page may give others.</p>
+{{else}}<p class="small">We say so after three failed checks in a row.</p>{{end}}
+{{else if eq $p.State.Slug "no_reading"}}<p>We can’t tell while our checks are turned away.</p>
+{{else if not $p.Watched.IsZero}}<p>{{if $p.Official}}None{{else}}No outage seen{{end}} since {{date $p.Watched}}.</p>
+{{else}}<p>We can’t show this right now.</p>{{end}}
+</section>
+</div>
+
+{{if $p.Stopped.IsZero}}
+<section class="stack" id="badge" aria-labelledby="badge-h">
+<div class="stack sm"><h2 id="badge-h">Badge</h2>
+<p>For your site or your README. It shows what this page says now.</p></div>
+<p id="badge-now"><img src="/site/{{$p.Host}}/badge.svg?is={{$p.State.Slug}}" alt="{{$d.BadgeAlt}}" height="22"></p>
+<div class="line" data-script hidden><button type="button" class="{{if $d.Mine}}btn{{else}}btn2{{end}}" data-copy="{{$d.BadgeHTML}}">Copy for a website</button><button type="button" class="btn2" data-copy="{{$d.BadgeMarkdown}}">Copy for a README</button></div>
+<details class="folded" id="badge-code"><summary class="go">Show the code {{icon "down"}}</summary><div class="stack sm"><p class="small">For a website</p><pre class="code" tabindex="0">{{$d.BadgeHTML}}</pre><p class="small">For a README</p><pre class="code" tabindex="0">{{$d.BadgeMarkdown}}</pre></div></details>
+</section>
+{{end}}
+
+<section class="stack lg" aria-labelledby="yours-h">
+{{if $d.Mine}}<div class="stack sm"><h2 id="yours-h">You added this page</h2>
+<p>From this browser you can take it down again until {{date $d.MineUntil}}.</p></div>
+<div class="line">{{if $d.Prove}}<a href="/site/{{$p.Host}}/owner" class="btn2">Set its name and what it runs on</a>{{end}}
+<form method="post" action="/site/{{$p.Host}}/remove"><button type="submit" class="btn2">Take the page down</button></form></div>
+{{else if $d.Proved}}<div class="stack sm"><h2 id="yours-h">Your app</h2><p>You showed us that {{$p.Host}} is yours.</p></div>
+<div><a href="/site/{{$p.Host}}/owner" class="btn2">Change this page</a></div>
+{{else}}<div class="stack sm"><h2 id="yours-h">Is it yours?</h2>
+<p>Set its name, say what it runs on, or take the page down.{{if $p.Owned}} Its owner has done this before.{{end}}</p></div>
+<div><a href="/site/{{$p.Host}}/owner" class="btn2">It’s mine</a></div>{{end}}
+</section>
+
+{{if and $p.Stopped.IsZero $d.Private}}
+<section class="stack" aria-labelledby="watch-h">
+<div class="stack sm"><h2 id="watch-h">Hear when it stops answering</h2>
+<p>Watch it privately, and we tell you. You sign in for that.</p></div>
+<form method="post" action="/watch"><input type="hidden" name="address" value="{{$p.Host}}"><button type="submit" class="btn2">Tell me</button></form>
+</section>
+{{end}}
+
+<section class="stack sm small">
+{{if not $p.Official}}<p>Checked from one server in {{regionName $d.Region}}. A problem on the way there can look like a problem with the site. <a href="/bot">How we check</a></p>{{end}}
+<p>OpenSI Health is not affiliated with {{$p.Host}}.{{if $p.Reviewed}} <a href="https://{{$p.Host}}/" rel="nofollow ugc noopener">Open the website</a>{{end}}</p>
+<details class="folded" id="report">
+<summary class="go">Report this page {{icon "down"}}</summary>
+<form method="post" action="/site/{{$p.Host}}/report" class="stack">
+<fieldset class="stack sm">
+<legend class="sr">What is wrong with it</legend>
+<label class="check"><input type="radio" name="why" value="harmful" required> The website is harmful</label>
+<label class="check"><input type="radio" name="why" value="off_topic"> It is not an AI app</label>
+<label class="check"><input type="radio" name="why" value="name"> It uses a name that isn’t theirs</label>
+<label class="check"><input type="radio" name="why" value="wrong"> What this page says is wrong</label>
+</fieldset>
+<div><button type="submit" class="btn2">Send</button></div>
+</form>
+</details>
+</section>
+</div>
+{{end}}

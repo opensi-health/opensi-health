@@ -60,7 +60,7 @@ func TestAuditRetentionCron(t *testing.T) {
 	a, m, log := auditAccounts(t, 365)
 	ctx := &gofr.Context{Context: context.Background()}
 
-	del := regexp.QuoteMeta(`DELETE FROM audit_log WHERE at < ? ORDER BY at LIMIT ?`)
+	del := `DELETE FROM audit_log WHERE at < \? AND NOT .* ORDER BY at LIMIT \?`
 
 	m.ExpectExec(del).WithArgs("2025-10-04 12:00:00.000", 5000).WillReturnResult(sqlmock.NewResult(0, 5000))
 	m.ExpectExec(del).WithArgs("2025-10-04 12:00:00.000", 5000).WillReturnResult(sqlmock.NewResult(0, 12))

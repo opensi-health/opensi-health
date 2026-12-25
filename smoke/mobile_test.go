@@ -134,11 +134,11 @@ func TestMobile(t *testing.T) {
 		failf(t, "/app at 390px: the sidebar is on the screen with the menu closed")
 	}
 
-	if h := p.num(`document.querySelector('.topbar a[href="#menu"]').getBoundingClientRect().height`); h < 44 {
+	if h := p.num(`document.querySelector('.bbar a[href="#menu"]').getBoundingClientRect().height`); h < 44 {
 		failf(t, "/app at 390px: the menu button is %vpx tall, want at least 44", h)
 	}
 
-	p.run("tap the menu button", waitFor, chromedp.Tap(chromedp.CSS(`.topbar a[href="#menu"]`)))
+	p.run("tap the menu button", waitFor, chromedp.Tap(chromedp.CSS(`.bbar a[href="#menu"]`)))
 	p.until("/app at 390px, menu: the sidebar slides in with tall links",
 		`(function(){ var r = document.querySelector(".side").getBoundingClientRect(), a = document.querySelector('.side a[href="/app/alerts"]').getBoundingClientRect(); return r.left >= 0 && r.right > 200 && a.height >= 44; })()`)
 	p.shot("mobile dashboard menu open")
@@ -154,7 +154,7 @@ func TestMobile(t *testing.T) {
 	}
 
 	// Every page of the dashboard fits.
-	for _, path := range []string{"/app/alerts", "/app/channels", "/app/checks", "/app/keys", "/app/billing", "/app/settings", "/app/settings?tab=team", "/app/settings?tab=activity"} {
+	for _, path := range []string{"/app/alerts", "/app/channels", "/app/history", "/app/checks", "/app/keys", "/app/billing", "/app/settings", "/app/settings?tab=team", "/app/settings?tab=activity"} {
 		p.see(path+" at 390px", p.goTo(path), 200, "")
 		p.page("mobile " + path)
 		fits(path)

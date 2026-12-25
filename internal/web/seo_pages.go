@@ -409,8 +409,8 @@ func outagesOf(s *engine.Snapshot, v *engine.Service, now time.Time) (OutageLog,
 		case !o.Last.Open():
 			var ended time.Time
 			for _, inc := range o.List {
-				if inc.ResolvedAt.After(ended) {
-					ended = inc.ResolvedAt
+				if inc.Ended().After(ended) {
+					ended = inc.Ended()
 				}
 			}
 

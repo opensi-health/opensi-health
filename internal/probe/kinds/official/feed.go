@@ -5,7 +5,6 @@ import (
 	"encoding/xml"
 	"html"
 	"io"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -55,25 +54,19 @@ func (i feedItem) link() string {
 	return firstNonEmpty(strings.TrimSpace(i.Link.Text), i.Link.Href)
 }
 
-// incidentLink is the link without the fragment that, after a path of its
-// own, names one update of the incident.
+// incidentLink is the link as it names the incident (probe.FeedLink).
 func (i feedItem) incidentLink() string {
-	u, err := url.Parse(i.link())
-	if err != nil || strings.Trim(u.Path, "/") == "" {
-		return i.link()
-	}
+	id, _ := probe.FeedLink(i.link())
 
-	u.Fragment = ""
-
-	return u.String()
+	return id
 }
 
 // ownLink reports whether the entry's link is one incident's own, and not
 // the page's front that every entry points at.
 func (i feedItem) ownLink() bool {
-	u, err := url.Parse(i.link())
+	_, own := probe.FeedLink(i.link())
 
-	return err == nil && (strings.Trim(u.Path, "/") != "" || u.Fragment != "" || u.RawQuery != "")
+	return own
 }
 
 // key ties together the updates of one incident: they share its link, or,
@@ -122,8 +115,12 @@ var (
 		// Datadog's pages open the newest update with its status: "Resolved - ...".
 		`|(^|\s)(resolved|completed) - `)
 	maintenanceRE = regexp.MustCompile(`\b(maintenance|scheduled)\b`)
-	majorRE       = regexp.MustCompile(`\b(major outage|full outage|service disruption|outage|unavailable|down)\b`)
-	partialRE     = regexp.MustCompile(`\b(partial outage|partially|elevated errors?|increased errors?|error rates?)\b`)
+	// Words of a major outage in a title. In the body they are often said of
+	// something small ("the dashboard may be unavailable for some users",
+	// "we have scaled down"), so there only whole phrases count.
+	majorTitleRE = regexp.MustCompile(`\b(major outage|full outage|service disruption|outage|unavailable|down)\b`)
+	majorBodyRE  = regexp.MustCompile(`\b(major outage|full outage|complete outage|service disruption|(is|are|went) (currently |completely |fully )?down)\b`)
+	partialRE    = regexp.MustCompile(`\b(partial outage|partially|elevated errors?|increased errors?|error rates?)\b`)
 )
 
 // plain strips markup from an entry body so that keywords are matched against
@@ -457,7 +454,7 @@ func feedReading(items []feedItem, newest feedItem, now time.Time) reading {
 		n.State = probe.OfficialDegraded
 	case partialRE.MatchString(text):
 		n.State = probe.OfficialPartial
-	case majorRE.MatchString(text):
+	case majorTitleRE.MatchString(strings.ToLower(newest.Title)), majorBodyRE.MatchString(text):
 		n.State = probe.OfficialMajor
 	default:
 		n.State = probe.OfficialDegraded

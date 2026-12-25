@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/opensi-health/opensi-health/internal/netguard"
 )
 
 // Where the value is looked for.
@@ -120,8 +122,8 @@ func (c *Checker) Look(ctx context.Context, domain, token string) (Result, error
 
 	out.File = c.file(ctx, domain, want)
 	// Many a site answers only at www.
-	if out.File != "" && !strings.HasPrefix(domain, "www.") {
-		if c.file(ctx, "www."+domain, want) == "" {
+	if www := netguard.WWW(domain); out.File != "" && www != "" && !strings.HasPrefix(domain, "www.") {
+		if c.file(ctx, www, want) == "" {
 			out.File = ""
 		}
 	}

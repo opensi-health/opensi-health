@@ -162,10 +162,10 @@ func quietRules(p Plan, rules []store.AlertRule) (quiet map[uint64]bool, sent ma
 // alertViews are a team's rules as the table shows them: those with a problem
 // first, the worst first, then by name.
 // quiet are the rules, by ID, that the plan does not send.
-func (h *Handlers) alertViews(rules []store.AlertRule, quiet map[uint64]bool, names map[uint32]string, services []ServiceRef) []alertView {
-	category, other := map[uint32]catalog.Category{}, map[uint32][]string{}
+func (h *Handlers) alertViews(rules []store.AlertRule, chans []store.AlertChannel, quiet map[uint64]bool, names map[uint32]string, services []ServiceRef) []alertView {
+	category, mark, slug, other := map[uint32]catalog.Category{}, map[uint32]string{}, map[uint32]string{}, map[uint32][]string{}
 	for _, ref := range services {
-		category[ref.ID], other[ref.ID] = ref.Category, ref.Aliases
+		category[ref.ID], mark[ref.ID], slug[ref.ID], other[ref.ID] = ref.Category, ref.Mark, ref.Slug, ref.Aliases
 	}
 
 	out := make([]alertView, 0, len(rules))
@@ -176,13 +176,15 @@ func (h *Handlers) alertViews(rules []store.AlertRule, quiet map[uint64]bool, na
 			name = "Service " + strconv.FormatUint(uint64(r.ServiceID), 10)
 		}
 
-		v := alertView{ID: r.ID, Service: name, Category: category[r.ServiceID], Kind: r.Kind,
-			MinSeverity: status.Status(r.MinSeverity).Label(),
+		v := alertView{ID: r.ID, Service: name, Category: category[r.ServiceID], Mark: mark[r.ServiceID], Slug: slug[r.ServiceID], Kind: r.Kind,
+			MinSeverity: alertFrom(status.Status(r.MinSeverity)),
 			Quiet:       quiet[r.ID],
 			Terms:       searchTerms(name, other[r.ServiceID])}
 		if st, ok := h.shownNow(r.ServiceID); ok {
 			v.Status = &st
 		}
+
+		v.To, v.Nowhere = sentTo(r.Channels, chans)
 
 		out = append(out, v)
 	}
@@ -250,6 +252,16 @@ type alertList struct {
 	Query string
 }
 
+// EditURL is this page of the list with the panel that edits one alert open.
+func (l alertList) EditURL(id uint64) string {
+	at := "/app/alerts?"
+	if l.Query != "" {
+		at = "/app/alerts" + l.Query + "&"
+	}
+
+	return at + "edit=" + strconv.FormatUint(id, 10)
+}
+
 // listAlerts cuts the sorted alerts into what the address asks for. The
 // overview shows the first few of them all.
 func listAlerts(all []alertView, q alertQuery, overview bool) alertList {
@@ -315,9 +327,18 @@ func listAlerts(all []alertView, q alertQuery, overview bool) alertList {
 	return l
 }
 
+// reached is the channels something is sent to: all but the email of people
+// who left the team.
+func reached(chans []store.AlertChannel) []store.AlertChannel {
+	return slices.DeleteFunc(slices.Clone(chans), func(c store.AlertChannel) bool { return c.Left })
+}
+
 // alertDelivery says, for the plan and the channels the team has, what is
 // sent when a service's official status changes.
 func alertDelivery(s *Session, chans []store.AlertChannel, hasAlerts bool) string {
+	had := len(chans)
+	chans = reached(chans)
+
 	instant := InstantEmail(s.Plan)
 
 	const (
@@ -332,11 +353,15 @@ func alertDelivery(s *Session, chans []store.AlertChannel, hasAlerts bool) strin
 	}
 
 	if len(chans) == 0 {
+		if hasAlerts && had > 0 {
+			return "No alert is sent: your channels go only to people who left the team. Add one under Channels."
+		}
+
 		if hasAlerts {
 			return "You have no channel, so no alert is sent. Add one under Channels."
 		}
 
-		return "Your first alert adds your sign-in email. " + email
+		return "Your first alert adds your " + s.alertEmailName() + ". " + email
 	}
 
 	var (
@@ -390,8 +415,14 @@ func noticeOf(q url.Values) string {
 		switch msg {
 		case "alerts_removed":
 			return quantity(n, "alert", "alerts") + " removed."
+		case "alerts_back":
+			if n == 0 {
+				return "You had added it again already."
+			}
+
+			return quantity(n, "alert", "alerts") + " put back."
 		case "alerts_changed":
-			return "“Alert from” changed for " + quantity(n, "alert", "alerts") + "."
+			return "“Alert me from” changed for " + quantity(n, "alert", "alerts") + "."
 		}
 	}
 
@@ -411,7 +442,7 @@ type confirmRemove struct {
 	Query string
 }
 
-// AlertBulk is POST /app/alerts/bulk: remove, or change "Alert from" of, the
+// AlertBulk is POST /app/alerts/bulk: remove, or change "Alert me from" of, the
 // alerts named by id, or with scope=all every alert the address's search and
 // filters match now.
 func (h *Handlers) AlertBulk(ctx *gofr.Context) (any, error) {
@@ -475,7 +506,7 @@ func (h *Handlers) pickRules(ctx *gofr.Context, rules []store.AlertRule, all boo
 		names, services := h.serviceNames()
 		q := alertQueryOf(httpx.From(ctx).Query)
 
-		for _, a := range h.alertViews(rules, nil, names, services) {
+		for _, a := range h.alertViews(rules, nil, nil, names, services) {
 			if q.matches(a) {
 				want[a.ID] = true
 			}
@@ -554,30 +585,16 @@ func (h *Handlers) askRemove(ctx *gofr.Context, s *Session, picked []store.Alert
 }
 
 func (h *Handlers) removeRules(ctx *gofr.Context, s *Session, picked []store.AlertRule) (any, error) {
-	ids := ruleIDs(picked)
-	n, err := 0, error(nil)
-
-	if len(ids) > 0 {
-		n, err = h.d.Alerts.DeleteRules(ctx, s.TeamID, ids)
-	}
-
-	if err == nil && n == 0 {
-		err = errNoSuchAlert
-	}
-
+	n, undo, err := h.RemoveAlerts(ctx, s, ruleIDs(picked))
 	if err != nil {
-		h.audit(ctx, s, ActAlertDelete, targetAlert, 0, "", err)
-
 		return h.done(ctx, s, "", err)
 	}
-
-	h.auditRules(ctx, s, ActAlertDelete, picked, Detail{})
 
 	if !automated(ctx) {
 		h.track(s, "alert_rule_deleted", nil)
 	}
 
-	return h.done(ctx, s, "alerts_removed&n="+strconv.Itoa(n), nil)
+	return h.done(ctx, s, undoNotice("alerts_removed&n="+strconv.Itoa(n), undo), nil)
 }
 
 func (h *Handlers) changeSeverity(ctx *gofr.Context, s *Session, picked []store.AlertRule, sev status.Status) (any, error) {
@@ -600,6 +617,7 @@ func (h *Handlers) changeSeverity(ctx *gofr.Context, s *Session, picked []store.
 	// A row for each alert that changed, not for one already set so.
 	changed := slices.DeleteFunc(slices.Clone(picked), func(r store.AlertRule) bool { return r.MinSeverity == uint8(sev) })
 	h.auditRules(ctx, s, ActAlertSeverity, changed, Detail{To: sev.Label()})
+	h.tellOngoing(ctx, s, slices.DeleteFunc(changed, func(r store.AlertRule) bool { return r.MinSeverity < uint8(sev) }))
 
 	return h.done(ctx, s, "alerts_changed&n="+strconv.Itoa(n), nil)
 }

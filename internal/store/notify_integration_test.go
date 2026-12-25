@@ -5,6 +5,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -109,7 +110,7 @@ func TestITAlertRulesAndChannels(t *testing.T) {
 
 	// MatchingRules: by service, kind and severity, across teams, with the plan.
 	ms, err := s.MatchingRules(itCtx, 7, RuleStatus, 2)
-	if err != nil || len(ms) != 1 || ms[0] != (RuleMatch{RuleID: rules[0].ID, TeamID: team, Plan: "pro", Position: 1}) {
+	if err != nil || len(ms) != 1 || !reflect.DeepEqual(ms[0], RuleMatch{RuleID: rules[0].ID, TeamID: team, Plan: "pro", Position: 1}) {
 		t.Fatalf("MatchingRules at severity 2 = %+v, %v", ms, err)
 	}
 

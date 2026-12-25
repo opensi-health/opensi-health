@@ -30,7 +30,7 @@ func TestI52CreateAlertRulesIsOneInsert(t *testing.T) {
 		read.AddRow(i, 1000+i)
 	}
 
-	args := make([]driver.Value, 71*6)
+	args := make([]driver.Value, 71*7)
 	for i := range args {
 		args[i] = sqlmock.AnyArg()
 	}
@@ -40,7 +40,7 @@ func TestI52CreateAlertRulesIsOneInsert(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(2))
 	m.ExpectQuery(regexp.QuoteMeta(`SELECT service_id, kind FROM alert_rules WHERE team_id = ?`)).WithArgs(uint64(2)).
 		WillReturnRows(sqlmock.NewRows([]string{"service_id", "kind"}))
-	m.ExpectExec(`INSERT IGNORE INTO alert_rules .* VALUES ` + regexp.QuoteMeta(strings.TrimSuffix(strings.Repeat(`(?, ?, ?, ?, ?, ?),`, 71), ","))).
+	m.ExpectExec(`INSERT IGNORE INTO alert_rules .* VALUES ` + regexp.QuoteMeta(strings.TrimSuffix(strings.Repeat(`(?, ?, ?, ?, ?, ?, ?),`, 71), ","))).
 		WithArgs(args...).WillReturnResult(sqlmock.NewResult(1001, 71))
 	m.ExpectQuery(`SELECT service_id, id FROM alert_rules WHERE team_id = \? AND kind = \?`).WillReturnRows(read)
 	m.ExpectCommit()

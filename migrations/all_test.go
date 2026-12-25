@@ -1,16 +1,23 @@
 package migrations
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/go-sql-driver/mysql"
 	"gofr.dev/pkg/gofr/migration"
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/catalog"
 )
+
+// tested are the migrations of December 2026 and later that have a test of
+// their own below. A new one is added here with its test.
+var tested = map[int64]bool{weeklyKey: true, unreadKey: true, guestKey: true, ownersKey: true, issuesKey: true, myServicesKey: true, connectedAppsKey: true, serviceUsesKey: true, sitesKey: true, alertChoiceKey: true, alertHistoryKey: true, removedKey: true, profileKey: true, alertEmailKey: true, cancelAtEndKey: true, vendorKey: true}
 
 // The service a waitlist row asks about is a column added by a migration of
 // its own, with a key above the one that created the table. That migration
@@ -63,7 +70,9 @@ func TestServiceInterestIsANewMigration(t *testing.T) {
 
 	// later holds the migrations added after this one; each has its own test.
 	later := map[int64]bool{launchCheckKey: true, waitlistPerServiceKey: true, waitlistAsksKey: true, sharedPageKey: true, unprefixedKey: true,
-		privateStreakKey: true, reportedKey: true, dodoProviderKey: true, emailLimitsKey: true, deliveryIndexKey: true, categoriesKey: true, weeklyKey: true, unreadKey: true, guestKey: true, ownersKey: true, issuesKey: true, myServicesKey: true, connectedAppsKey: true, serviceUsesKey: true}
+		privateStreakKey: true, reportedKey: true, dodoProviderKey: true, emailLimitsKey: true, deliveryIndexKey: true, categoriesKey: true, weeklyKey: true,
+		unreadKey: true, guestKey: true, ownersKey: true, issuesKey: true, myServicesKey: true, connectedAppsKey: true, serviceUsesKey: true,
+		alertChoiceKey: true, alertHistoryKey: true, removedKey: true, profileKey: true, alertEmailKey: true, cancelAtEndKey: true, vendorKey: true, sitesKey: true}
 
 	for k := range all {
 		if k > shipped && k != key && !later[k] {
@@ -132,7 +141,8 @@ func TestLaunchCheckCleanupOnlyDeletesNamedRows(t *testing.T) {
 
 	for k := range all {
 		if k > launchCheckKey && k != waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey && k != myServicesKey && k != connectedAppsKey && k != serviceUsesKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey &&
+			!tested[k] {
 			t.Errorf("migration %d is newer than the cleanup and has no test here", k)
 		}
 	}
@@ -173,7 +183,8 @@ func TestWaitlistPerServiceKeyIsOneWideningStatement(t *testing.T) {
 
 	for k := range all {
 		if k > waitlistPerServiceKey && k != waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey && k != myServicesKey && k != connectedAppsKey && k != serviceUsesKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey &&
+			!tested[k] {
 			t.Errorf("migration %d is newer than the waitlist key and has no test here", k)
 		}
 	}
@@ -202,7 +213,8 @@ func TestWaitlistAsksColumnStartsAtOne(t *testing.T) {
 
 	for k := range all {
 		if k > waitlistAsksKey && k != sharedPageKey && k != unprefixedKey &&
-			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey && k != myServicesKey && k != connectedAppsKey && k != serviceUsesKey {
+			k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey &&
+			!tested[k] {
 			t.Errorf("migration %d is newer than the asks column and has no test here", k)
 		}
 	}
@@ -279,7 +291,8 @@ func TestI34UnprefixedSharedPageIncidentsAreSorted(t *testing.T) {
 	}
 
 	for k := range all {
-		if k > unprefixedKey && k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey && k != myServicesKey && k != connectedAppsKey && k != serviceUsesKey {
+		if k > unprefixedKey && k != privateStreakKey && k != reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey &&
+			!tested[k] {
 			t.Errorf("migration %d is newer than %d and has no test here", k, unprefixedKey)
 		}
 	}
@@ -347,7 +360,8 @@ func TestReportedChecksAddOneNullableUniqueColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey && k != myServicesKey && k != connectedAppsKey && k != serviceUsesKey {
+		if k > reportedKey && k != dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey &&
+			!tested[k] {
 			t.Errorf("migration %d is newer than %d and has no test here", k, reportedKey)
 		}
 	}
@@ -369,7 +383,8 @@ func TestEveryPaymentProviderIsAValueOfTheProviderColumns(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey && k != myServicesKey && k != connectedAppsKey && k != serviceUsesKey {
+		if k > dodoProviderKey && k != emailLimitsKey && k != deliveryIndexKey && k != categoriesKey &&
+			!tested[k] {
 			t.Errorf("migration %d is newer than %d and has no test here", k, dodoProviderKey)
 		}
 	}
@@ -398,7 +413,8 @@ func TestEveryChannelKindIsAValueOfTheKindColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > emailLimitsKey && k != deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey && k != myServicesKey && k != connectedAppsKey && k != serviceUsesKey {
+		if k > emailLimitsKey && k != deliveryIndexKey && k != categoriesKey &&
+			!tested[k] {
 			t.Errorf("migration %d is newer than %d and has no test here", k, emailLimitsKey)
 		}
 	}
@@ -422,7 +438,7 @@ func TestAChannelsDeliveriesAreIndexed(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > deliveryIndexKey && k != categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey && k != myServicesKey && k != connectedAppsKey && k != serviceUsesKey {
+		if k > deliveryIndexKey && k != categoriesKey && !tested[k] {
 			t.Errorf("migration %d is newer than %d and has no test here", k, deliveryIndexKey)
 		}
 	}
@@ -440,7 +456,7 @@ func TestEveryCategoryIsAValueOfTheCategoryColumn(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > categoriesKey && k != weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey && k != myServicesKey && k != connectedAppsKey && k != serviceUsesKey {
+		if k > categoriesKey && !tested[k] {
 			t.Errorf("migration %d is newer than %d and has no test here", k, categoriesKey)
 		}
 	}
@@ -460,7 +476,7 @@ func TestTheWeeklyRecordSubscribesNobody(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > weeklyKey && k != unreadKey && k != guestKey && k != ownersKey && k != issuesKey && k != myServicesKey && k != connectedAppsKey && k != serviceUsesKey {
+		if k > weeklyKey && !tested[k] {
 			t.Errorf("migration %d is newer than %d and has no test here", k, weeklyKey)
 		}
 	}
@@ -498,6 +514,170 @@ func TestTheWeeklyMigrationCanRunAgain(t *testing.T) {
 	}
 }
 
+// An alert stored before channels could be chosen goes to every channel, as
+// it did: NULL, not an empty list. A channel stored before has no name.
+func TestAlertChoiceMigration(t *testing.T) {
+	if _, ok := All()[alertChoiceKey]; !ok || alertChoiceKey <= categoriesKey {
+		t.Fatalf("there is no migration %d after %d", alertChoiceKey, categoriesKey)
+	}
+
+	want := []string{
+		"ALTER TABLE alert_rules ADD COLUMN channel_ids JSON NULL AFTER min_severity",
+		"ALTER TABLE alert_channels ADD COLUMN name VARCHAR(64) NOT NULL DEFAULT '' AFTER kind",
+	}
+	if !slices.Equal(alertChoice, want) {
+		t.Errorf("statements = %q, want %q", alertChoice, want)
+	}
+}
+
+// The history's columns are added in one statement, with defaults for the
+// deliveries from before, and the text of a failed alert goes with its team.
+func TestAlertHistoryMigration(t *testing.T) {
+	if _, ok := All()[alertHistoryKey]; !ok || alertHistoryKey <= alertChoiceKey {
+		t.Fatalf("there is no migration %d after %d", alertHistoryKey, alertChoiceKey)
+	}
+
+	if len(alertHistory) != 2 {
+		t.Fatalf("%d statements, want 2", len(alertHistory))
+	}
+
+	for i, wants := range [][]string{
+		{"ALTER TABLE alert_deliveries ", "ADD COLUMN service_id INT UNSIGNED NOT NULL DEFAULT 0", "ADD COLUMN subject VARCHAR(255) NOT NULL DEFAULT ''",
+			"ADD COLUMN channel VARCHAR(64) NOT NULL DEFAULT ''", "ADD KEY ix_alert_deliveries_history (team_id, id)"},
+		{"CREATE TABLE IF NOT EXISTS alert_messages (", "MEDIUMTEXT", "PRIMARY KEY (delivery_id)", "(created_at)",
+			"FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE"},
+	} {
+		for _, want := range wants {
+			if !strings.Contains(alertHistory[i], want) {
+				t.Errorf("statement %d has no %q: %s", i, want, alertHistory[i])
+			}
+		}
+	}
+}
+
+// What was removed goes with its team, and is found by its age to be swept.
+func TestRemovedItemsMigration(t *testing.T) {
+	if _, ok := All()[removedKey]; !ok || removedKey <= alertHistoryKey {
+		t.Fatalf("there is no migration %d after %d", removedKey, alertHistoryKey)
+	}
+
+	if len(removedItems) != 1 {
+		t.Fatalf("%d statements, want 1", len(removedItems))
+	}
+
+	for _, want := range []string{"CREATE TABLE IF NOT EXISTS removed_items (", "(removed_at)", "FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE"} {
+		if !strings.Contains(removedItems[0], want) {
+			t.Errorf("no %q in %s", want, removedItems[0])
+		}
+	}
+}
+
+// What a person sets about their own account: a zone and an alert address on
+// users, in one statement, and a table of links of which only the hash is
+// kept and which go with the person.
+func TestProfileMigrations(t *testing.T) {
+	all := All()
+
+	for _, k := range []int64{profileKey, alertEmailKey} {
+		if _, ok := all[k]; !ok || k <= categoriesKey {
+			t.Fatalf("there is no migration %d after %d", k, categoriesKey)
+		}
+	}
+
+	if len(profileColumns) != 1 || !strings.Contains(profileColumns[0], "ADD COLUMN time_zone VARCHAR(64) NOT NULL DEFAULT ''") ||
+		!strings.Contains(profileColumns[0], "ADD COLUMN alert_email VARCHAR(255) NULL") {
+		t.Errorf("statements = %q", profileColumns)
+	}
+
+	if len(alertEmailLinks) != 1 || !strings.Contains(alertEmailLinks[0], "PRIMARY KEY (token_hash)") ||
+		!strings.Contains(alertEmailLinks[0], "FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE") {
+		t.Errorf("statements = %q", alertEmailLinks)
+	}
+}
+
+// A subscription stored before the column was there was not cancelled at the
+// end of its period, as far as we were told.
+func TestASubscriptionKeepsThatItWasCancelled(t *testing.T) {
+	if _, ok := All()[cancelAtEndKey]; !ok || cancelAtEndKey <= categoriesKey {
+		t.Fatalf("there is no migration %d after %d", cancelAtEndKey, categoriesKey)
+	}
+
+	want := "ALTER TABLE subscriptions ADD COLUMN cancel_at_period_end TINYINT(1) NOT NULL DEFAULT 0 AFTER current_period_end"
+	if len(cancelAtEnd) != 1 || cancelAtEnd[0] != want {
+		t.Errorf("statements = %q, want %q", cancelAtEnd, want)
+	}
+}
+
+// Two incidents of a vendor may have names that differ by case alone, and a
+// record is one row whichever services it touched.
+func TestI120AVendorIncidentIsOneRowByItsExactName(t *testing.T) {
+	if _, ok := All()[vendorKey]; !ok || vendorKey <= weeklyKey {
+		t.Fatalf("there is no migration %d after %d", vendorKey, weeklyKey)
+	}
+
+	for k := range All() {
+		if k > vendorKey {
+			t.Errorf("migration %d is newer than %d and has no test here", k, vendorKey)
+		}
+	}
+
+	for _, want := range []string{"COLLATE utf8mb4_bin", "PRIMARY KEY (page, vendor_id)"} {
+		if !strings.Contains(vendorIncidents[0], want) {
+			t.Errorf("the table lacks %q", want)
+		}
+	}
+
+	if strings.Contains(vendorIncidents[0], "service_id") {
+		t.Error("a record belongs to no one service")
+	}
+}
+
+// A migration that was cut off between a statement and its record runs again
+// at the next start. An ALTER that MySQL says ran before is passed over and
+// the statements after it run; every other error stops the migration.
+func TestAMigrationThatWasCutOffRunsAgain(t *testing.T) {
+	const alter, create = "ALTER TABLE things ADD COLUMN a INT, ADD KEY ix_a (a)", "CREATE TABLE IF NOT EXISTS more (id INT)"
+
+	column, key := &mysql.MySQLError{Number: 1060, Message: "Duplicate column name 'a'"}, &mysql.MySQLError{Number: 1061, Message: "Duplicate key name 'ix_a'"}
+	syntax := &mysql.MySQLError{Number: 1064, Message: "You have an error in your SQL syntax"}
+
+	for name, c := range map[string]struct {
+		first  string
+		answer error
+		passes bool
+	}{
+		"the column is there":              {alter, column, true},
+		"the key is there":                 {alter, key, true},
+		"wrapped on the way":               {alter, fmt.Errorf("exec: %w", column), true},
+		"another error of MySQL":           {alter, syntax, false},
+		"an error that is not MySQL's":     {alter, errors.New("Error 1060: connection lost"), false},
+		"a statement that is not an ALTER": {create, column, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+
+			mock.ExpectExec(c.first).WillReturnError(c.answer)
+
+			if c.passes {
+				mock.ExpectExec(create).WillReturnResult(sqlmock.NewResult(0, 0))
+			}
+
+			err = run(c.first, create).UP(migration.Datasource{SQL: db})
+			if (err == nil) != c.passes || (err != nil && !errors.Is(err, c.answer)) {
+				t.Errorf("the migration answered %v, want it to pass: %v", err, c.passes)
+			}
+
+			if err := mock.ExpectationsWereMet(); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
 // The record of the time without a reading is a new table: nothing shipped is
 // changed.
 func TestTheRecordOfGapsIsANewTable(t *testing.T) {
@@ -506,7 +686,7 @@ func TestTheRecordOfGapsIsANewTable(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > unreadKey && k != guestKey && k != ownersKey && k != issuesKey && k != myServicesKey && k != connectedAppsKey && k != serviceUsesKey {
+		if k > unreadKey && !tested[k] {
 			t.Errorf("migration %d is newer than %d and has no test here", k, unreadKey)
 		}
 	}
@@ -526,7 +706,7 @@ func TestTheClaimsToAServiceAreNewTables(t *testing.T) {
 	}
 
 	for k := range All() {
-		if k > ownersKey && k != issuesKey && k != myServicesKey && k != connectedAppsKey && k != serviceUsesKey {
+		if k > ownersKey && !tested[k] {
 			t.Errorf("migration %d is newer than %d and has no test here", k, ownersKey)
 		}
 	}

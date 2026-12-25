@@ -17,9 +17,12 @@ import (
 // webhook body.
 const EventTest = "test"
 
+const testSubject = "Test alert from OpenSI Health"
+
 // Refusals SendTest returns before anything is sent, worded for the page.
 var (
 	ErrNoChannel   = httpx.NotFound("That channel was not found. It may have been removed.")
+	ErrLeft        = httpx.BadRequest("Nothing is sent to that address: this person left the team. You can remove the channel.")
 	ErrTestsUsedUp = httpx.TooMany("That is all the tests by email for today. Alerts still go out.")
 	ErrTestTooSoon = httpx.TooMany("A test was sent to this channel in the last minute. Wait a minute and try again.")
 )
@@ -52,6 +55,10 @@ func (d *Dispatcher) sendTest(ctx context.Context, teamID, channelID uint64, pla
 		return ErrNoChannel
 	}
 
+	if c.Left {
+		return ErrLeft
+	}
+
 	return d.testChannel(ctx, c, plan, attempt)
 }
 
@@ -64,6 +71,7 @@ func (d *Dispatcher) testChannel(ctx context.Context, c store.AlertChannel, plan
 	id, fresh, err := d.repo.InsertDelivery(ctx, store.Delivery{
 		TeamID: teamID, ChannelID: c.ID, Event: EventTest,
 		DedupeKey: DedupeKey(0, c.ID, teamID, EventTest, now.UTC().Format("2006-01-02T15:04")),
+		Subject:   testSubject, Channel: account.ChannelName(c),
 	}, now)
 	if err != nil {
 		return err
@@ -115,7 +123,7 @@ func (d *Dispatcher) testChannel(ctx context.Context, c store.AlertChannel, plan
 // teams have projects of their own, whose alerts do not.
 func testMessage(baseURL string, now time.Time, daily, own bool) (Message, error) {
 	manage := strings.TrimRight(baseURL, "/") + "/app/channels"
-	subject := "Test alert from OpenSI Health"
+	subject := testSubject
 	body := "This is a test. Your alert channel works: real alerts will arrive here the same way."
 	if daily {
 		body = "This is a test. Your alert channel works. On your plan, alerts by email come once a day, in one mail."

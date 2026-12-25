@@ -64,7 +64,17 @@
 <li>A service with no status right now is marked “No data”. One with no source of a status yet is left out of the directory and of the number of services; its own page says “coming soon”. Neither counts as up or down. A service still waiting for its first reading, and a model we have no result for, are not shown.</li>
 <li>A check that could not be judged is left out of success rates: the provider refused our request as malformed, or a model that reasons before it answers used the whole output limit thinking. Neither says the provider is down.</li>
 </ul>
-{{template "method-links"}}
+{{if .Track}}<h2 id="websites">Apps that people add</h2>
+<p>Anyone can <a href="/add">add an app</a> and it gets a page of its own. These pages stand apart from the services above: they count in no status, ranking, figure or report.</p>
+<ul>
+<li>We open the app’s home page every 5 minutes while people use its page or badge here, and once an hour otherwise. When many are in use at once, those opened longest ago are looked at once an hour. An answer shows that the website responds, not that the app works.</li>
+<li>“Not answering” needs three failed checks in a row: no connection, no answer within 10 seconds, a certificate we could not verify, or an answer of 404, 410 or 500 and above. Two answers in a row end it.</li>
+<li>A website that turns our checker away gets “No reading”, never “Not answering”.</li>
+<li>Where the company behind the website has a status page we can read, the page here says what that one says, every 10 minutes, and we show no figure of our own.</li>
+<li>What an app runs on is what whoever runs it told us, after showing us that the website is theirs.</li>
+<li>While many of the official pages we read fail at once, the trouble is likely ours: no app changes state then.</li>
+</ul>
+{{end}}{{template "method-links"}}
 <h2>Limits you should know</h2>
 <ul>
 <li>We measure from {{$f.Regions}}. Your region may differ.</li>

@@ -493,7 +493,7 @@ func TestITBillingAndSubscriptions(t *testing.T) {
 	}
 
 	sub := Subscription{TeamID: team, Provider: "stripe", ExternalID: "sub_1", CustomerID: "cus_1", Plan: "pro", Status: "active",
-		CurrentPeriodEnd: at.Add(30 * 24 * time.Hour), UpdatedAt: at}
+		CurrentPeriodEnd: at.Add(30 * 24 * time.Hour), CancelAtPeriodEnd: true, UpdatedAt: at}
 
 	if err := s.UpsertSubscription(itCtx, sub); err != nil {
 		t.Fatal(err)
@@ -501,12 +501,13 @@ func TestITBillingAndSubscriptions(t *testing.T) {
 
 	got, ok, err := s.SubscriptionByTeam(itCtx, team)
 	if err != nil || !ok || got.Provider != "stripe" || got.ExternalID != "sub_1" || got.CustomerID != "cus_1" || got.Plan != "pro" ||
-		got.Status != "active" || !got.CurrentPeriodEnd.Equal(sub.CurrentPeriodEnd) || !got.UpdatedAt.Equal(at) {
+		got.Status != "active" || !got.CurrentPeriodEnd.Equal(sub.CurrentPeriodEnd) || !got.CancelAtPeriodEnd || !got.UpdatedAt.Equal(at) {
 		t.Fatalf("SubscriptionByTeam = %+v, %v, %v", got, ok, err)
 	}
 
 	// An update without a customer keeps the customer; an unknown period end is NULL.
 	sub.CustomerID, sub.Status, sub.Plan, sub.CurrentPeriodEnd, sub.UpdatedAt = "", "canceled", "free", time.Time{}, at.Add(time.Hour)
+	sub.CancelAtPeriodEnd = false
 
 	if err := s.UpsertSubscription(itCtx, sub); err != nil {
 		t.Fatal(err)
@@ -517,7 +518,7 @@ func TestITBillingAndSubscriptions(t *testing.T) {
 	}
 
 	got, ok, _ = s.SubscriptionByExternal(itCtx, "stripe", "sub_1")
-	if !ok || got.TeamID != team || got.CustomerID != "cus_1" || got.Status != "canceled" || got.Plan != "free" || !got.CurrentPeriodEnd.IsZero() || !got.UpdatedAt.Equal(at.Add(time.Hour)) {
+	if !ok || got.TeamID != team || got.CustomerID != "cus_1" || got.Status != "canceled" || got.Plan != "free" || !got.CurrentPeriodEnd.IsZero() || got.CancelAtPeriodEnd || !got.UpdatedAt.Equal(at.Add(time.Hour)) {
 		t.Fatalf("after the update = %+v, %v", got, ok)
 	}
 

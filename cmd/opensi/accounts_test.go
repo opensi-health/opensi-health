@@ -110,8 +110,8 @@ func TestAuthorize(t *testing.T) {
 	for _, plan := range []string{"free", "", "platinum"} {
 		m.ExpectQuery(keyByHash).WillReturnRows(sqlmock.NewRows(owner).AddRow(6, 3, plan))
 
-		if _, err := a.authorize(ctx, key); statusCode(err) != http.StatusTooManyRequests {
-			t.Errorf("plan %q: %v, want 429", plan, err)
+		if _, err := a.authorize(ctx, key); statusCode(err) != http.StatusForbidden {
+			t.Errorf("plan %q: %v, want 403", plan, err)
 		}
 	}
 }
@@ -233,7 +233,7 @@ func TestViewer(t *testing.T) {
 		return &gofr.Context{Context: httpx.With(context.Background(), ex)}
 	}
 
-	cols := []string{"id", "user_id", "team_id", "csrf", "expires_at", "email", "name", "tname", "plan", "role", "seat"}
+	cols := []string{"id", "user_id", "team_id", "csrf", "expires_at", "email", "name", "tname", "plan", "role", "seat", "zone", "alert"}
 
 	for _, c := range []struct {
 		email, plan  string
@@ -244,7 +244,7 @@ func TestViewer(t *testing.T) {
 		{"Root@Example.com", "free", true, false},
 	} {
 		m.ExpectQuery(`FROM sessions s`).WithArgs(account.HashToken("cookie-value"), "2026-10-04 12:00:00.000").
-			WillReturnRows(sqlmock.NewRows(cols).AddRow("hash", 7, 2, "csrf-token", "2026-11-03 12:00:00.000", c.email, "", "team", c.plan, "owner", 1))
+			WillReturnRows(sqlmock.NewRows(cols).AddRow("hash", 7, 2, "csrf-token", "2026-11-03 12:00:00.000", c.email, "", "team", c.plan, "owner", 1, "", ""))
 
 		v := a.viewer(withCookie())
 		if !v.SignedIn || v.ID != "user_7" || v.Email != c.email || v.Admin != c.admin || v.NoAds != c.noAds || v.CSRF != "csrf-token" {
@@ -383,11 +383,12 @@ func TestOnIncident(t *testing.T) {
 	// and the day's count of alert emails, under the cap.
 	m.ExpectQuery(`FROM alert_rules r JOIN teams t ON t\.id = r\.team_id\s+WHERE r\.service_id = \? AND r\.enabled = 1 AND r\.kind = \? AND r\.min_severity <= \?`).
 		WithArgs(uint32(7), store.RuleStatus, uint8(status.Major)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position", "guest"}).AddRow(11, 2, "pro", 1, 0))
-	m.ExpectQuery(`FROM alert_channels\s+WHERE team_id IN \(\?\) AND enabled = 1`).WithArgs(uint64(2)).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "target", "secret_enc"}).AddRow(3, 2, "email", "ada@example.com", nil))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "plan", "position", "channel_ids", "guest"}).AddRow(11, 2, "pro", 1, nil, 0))
+	m.ExpectQuery(`FROM alert_channels c\s+WHERE c.team_id IN \(\?\) AND c.enabled = 1`).WithArgs(uint64(2)).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "kind", "name", "target", "secret_enc", "left"}).AddRow(3, 2, "email", "", "ada@example.com", nil, false))
 	m.ExpectExec(`INSERT IGNORE INTO alert_deliveries`).
-		WithArgs(uint64(2), uint64(11), uint64(3), uint64(177000000000007), "opened", notify.DedupeKey(11, 3, 177000000000007, "opened"), store.DeliveryPending, "2026-10-04 12:00:00.000").
+		WithArgs(uint64(2), uint64(11), uint64(3), uint64(177000000000007), "opened", notify.DedupeKey(11, 3, 177000000000007, "opened"), store.DeliveryPending, "2026-10-04 12:00:00.000",
+			uint32(7), "OpenAI: Major outage", "Email").
 		WillReturnResult(sqlmock.NewResult(77, 1))
 	m.ExpectQuery(`SELECT\s+\(SELECT COUNT\(\*\) FROM alert_deliveries`).
 		WithArgs(store.DeliverySent, "2026-10-04 00:00:00.000", store.DeliveryDigested, "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000", "2026-10-04 00:00:00.000").

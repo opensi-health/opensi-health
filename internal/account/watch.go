@@ -408,7 +408,8 @@ func (h *Handlers) TestAlerts(ctx context.Context, s *Session) ([]Tested, error)
 	return out, nil
 }
 
-// switchedOn are the channels that alerts go to now.
+// switchedOn are the channels that alerts go to now: one to somebody who has
+// left the team is skipped.
 func switchedOn(chans []store.AlertChannel) []store.AlertChannel {
-	return slices.DeleteFunc(slices.Clone(chans), func(c store.AlertChannel) bool { return !c.Enabled })
+	return slices.DeleteFunc(slices.Clone(chans), func(c store.AlertChannel) bool { return !c.Enabled || c.Left })
 }

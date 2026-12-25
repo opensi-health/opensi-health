@@ -67,6 +67,11 @@ type Session struct {
 	// carried out somewhere else.
 	LostSeat string
 	LostPlan Plan
+	// TimeZone is the zone the visitor reads times in, "" for UTC, and
+	// AlertEmail the address they confirmed for alerts, "" for Email. Use
+	// When, Day and AlertAddress rather than these.
+	TimeZone   string
+	AlertEmail string
 
 	id string // SHA-256 of the cookie value
 }
@@ -545,7 +550,7 @@ func (a *Auth) Lookup(ctx context.Context, cookie string) (*Session, error) {
 	return &Session{
 		UserID: r.UserID, TeamID: r.TeamID, Email: r.Email, Name: r.Name, TeamName: r.TeamName,
 		Plan: ParsePlan(r.Plan), Role: r.Role, CSRF: r.CSRF, ExpiresAt: r.ExpiresAt, Seat: r.Seat,
-		LostSeat: lost, LostPlan: lostPlan, id: id,
+		LostSeat: lost, LostPlan: lostPlan, TimeZone: r.TimeZone, AlertEmail: r.AlertEmail, id: id,
 	}, nil
 }
 
@@ -698,7 +703,8 @@ func (a *Auth) SignOut(ctx context.Context, s *Session) error {
 	return a.repo.DeleteSession(ctx, s.id)
 }
 
-// Sweep drops expired sessions and magic links. Call it from a daily cron.
+// Sweep drops expired sessions, magic links and links that were to confirm an
+// alert address. Call it from a daily cron.
 func (a *Auth) Sweep(ctx context.Context) error { return a.repo.SweepAuth(ctx, a.now()) }
 
 // ---- Google ----

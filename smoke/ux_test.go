@@ -418,7 +418,7 @@ func TestUXPrivacySaysWhatCanBeDeleted(t *testing.T) {
 			failf(t, "/privacy at %s: it still sends the reader to an address on the about page", vp)
 		}
 
-		for _, want := range []string{"Remove button", "Revoke button", "no button that deletes the account itself yet"} {
+		for _, want := range []string{"Remove button", "Revoke button", "Delete account"} {
 			if !strings.Contains(body, want) {
 				failf(t, "/privacy at %s: it does not say %q", vp, want)
 			}

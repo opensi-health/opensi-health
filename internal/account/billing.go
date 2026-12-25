@@ -251,6 +251,8 @@ func (b *Billing) open(ctx context.Context, s *Session, provider string, plan Pl
 		return "", err
 	} else if ok && paying(sub.Status) {
 		return "", httpx.BadRequest("This team already has an active subscription. Contact support to change it.")
+	} else if ok && sub.Status == "paused" && b.OnHold(sub) {
+		return "", httpx.BadRequest("This team's subscription is paused. Resume it under Manage subscription instead of buying a second one.")
 	} else if ok && b.OnHold(sub) {
 		return "", httpx.BadRequest("This team's subscription is on hold, because the last payment failed. Update the payment method under Manage subscription instead of buying a second one.")
 	}
@@ -453,6 +455,8 @@ type change struct {
 	plan       Plan // the plan that was bought
 	status     string
 	periodEnd  time.Time
+	// cancelAtEnd: the buyer cancelled and the period runs out.
+	cancelAtEnd bool
 }
 
 // paying reports whether a subscription status keeps the paid plan. A late
@@ -466,11 +470,12 @@ func paying(status string) bool {
 	return false
 }
 
-// OnHold reports whether a subscription waits for a payment that the owner can
-// still make under Manage subscription. The provider may charge it again, so a
-// second one beside it could bill twice.
+// OnHold reports whether a subscription waits for its owner, who can pay or
+// resume it under Manage subscription: Dodo goes on trying to charge one on
+// hold, and a paused one is taken up again there. A second one beside it could
+// bill twice.
 func (b *Billing) OnHold(sub store.Subscription) bool {
-	return sub.Status == "halted" && b.ManagesSubscription(sub)
+	return b.ManagesSubscription(sub) && (sub.Status == "halted" || sub.Status == "paused")
 }
 
 // ended reports whether a status means the subscription is over.
@@ -481,6 +486,69 @@ func ended(status string) bool {
 	}
 
 	return false
+}
+
+// subscriptionView is a team's subscription as the pages show it.
+type subscriptionView struct {
+	Status   string // in words
+	Pill     string // pill-* class
+	Provider string
+	// Renews is the day it is paid through, or "never" when that is not what
+	// there is to say; Note says what is, where there is more.
+	Renews string
+	Note   string
+	// Owes: the last payment failed, so what helps is another way to pay.
+	Owes bool
+}
+
+// viewSubscription words a subscription. A status is shown in our words,
+// whoever sent it, and a day is called paid for only while it is.
+func viewSubscription(s *Session, sub store.Subscription) subscriptionView {
+	v := subscriptionView{Provider: providerName(sub.Provider), Renews: "never", Status: "Not paid yet", Pill: "pill-nodata"}
+	plan := Name(ParsePlan(sub.Plan))
+	pay := providerName(Dodo)
+
+	if sub.Provider != Dodo {
+		pay = "the payment provider"
+	}
+
+	switch {
+	// First: a payment that is owed is still tried after a cancellation.
+	case sub.Status == "past_due" || sub.Status == "pending":
+		v.Status, v.Pill = "Payment failed", "pill-degraded"
+		v.Owes = true
+		v.Note = "The last payment failed. " + plan + " stays on for now, and " + pay + " tries again."
+	case paying(sub.Status) && sub.CancelAtPeriodEnd:
+		v.Status = "Cancelled"
+		until := "the end of the time you paid for"
+
+		if !sub.CurrentPeriodEnd.IsZero() {
+			until = s.Day(sub.CurrentPeriodEnd)
+		}
+
+		v.Note = "Cancelled. " + plan + " stays until " + until + ", and you are not charged again."
+	case paying(sub.Status):
+		v.Status, v.Pill, v.Renews = "Active", "pill-ok", s.Day(sub.CurrentPeriodEnd)
+	case sub.Status == "halted" || sub.Status == "unpaid":
+		v.Status, v.Pill = "On hold", "pill-major"
+		v.Owes = true
+		v.Note = "The last payment failed, so the paid plan has stopped."
+
+		if sub.Provider == Dodo {
+			v.Note += " Pay with a working payment method under Manage subscription to get " + plan + " back."
+		}
+	case sub.Status == "paused":
+		v.Status = "Paused"
+		v.Note = "The subscription is paused."
+
+		if sub.Provider == Dodo {
+			v.Note += " Resume it under Manage subscription to get " + plan + " back."
+		}
+	case ended(sub.Status):
+		v.Status = "Ended"
+	}
+
+	return v
 }
 
 // HandleStripe verifies and applies one Stripe webhook.
@@ -586,7 +654,8 @@ func (b *Billing) apply(ctx context.Context, c change) error {
 
 	if err := b.repo.UpsertSubscription(ctx, store.Subscription{
 		TeamID: c.teamID, Provider: c.provider, ExternalID: c.externalID, CustomerID: c.customerID,
-		Plan: string(c.plan), Status: c.status, CurrentPeriodEnd: c.periodEnd, UpdatedAt: b.now(),
+		Plan: string(c.plan), Status: c.status, CurrentPeriodEnd: c.periodEnd,
+		CancelAtPeriodEnd: c.cancelAtEnd, UpdatedAt: b.now(),
 	}); err != nil {
 		return err
 	}

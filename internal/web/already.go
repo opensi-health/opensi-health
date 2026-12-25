@@ -49,7 +49,14 @@ func lateLong(inc *incident.Incident) bool {
 // vendorStart follows a duration counted from the provider's start: "since"
 // is for one still running.
 func vendorStart(inc *incident.Incident) string {
-	if inc.Open() && !inc.Recovering() {
+	running, posted := inc.Open() && !inc.Recovering(), inc.StartPosted()
+
+	switch {
+	case running && posted:
+		return "since the provider first posted it"
+	case posted:
+		return "from when the provider first posted it"
+	case running:
 		return "since the provider’s start time"
 	}
 
@@ -172,15 +179,20 @@ func startedLine(inc *incident.Incident) string {
 		return "started " + at.UTC().Format(stampLayout)
 	}
 
+	// The time of the first post is called one: it says when the provider
+	// wrote, not when people were affected.
 	line := "started " + at.UTC().Format(stampLayout)
+	if inc.StartPosted() {
+		line = "posted " + at.UTC().Format(stampLayout)
+	}
+
 	if lateLong(inc) {
 		return line + " · " + lateNote + " on " + inc.StartedAt.UTC().Format(fullDay)
 	}
 
 	// Where the page gave no start of its own, this one is ours, and is said
 	// to be.
-	if inc.FromOfficial() && !inc.Detail.LongRunning &&
-		(inc.Detail.VendorStarted.IsZero() || inc.Detail.VendorStarted.After(inc.StartedAt)) {
+	if inc.StartRead() && !inc.Detail.LongRunning {
 		line += " (our first reading of it)"
 	}
 
@@ -198,11 +210,13 @@ func startedLine(inc *incident.Incident) string {
 }
 
 // fromVendor reports whether the duration shown for inc is counted from the
-// provider's start time, and so is labelled as such.
+// provider's start time, and so is labelled as such. One counted from its
+// first post to the post that closed it is labelled by those (AsPosted).
 func fromVendor(inc *incident.Incident) bool {
 	at, known := inc.Began()
+	_, _, stated := inc.Window()
 
-	return known && (apartStart(inc) || at.Before(inc.StartedAt)) &&
+	return known && (apartStart(inc) || at.Before(inc.StartedAt)) && !stated && !(inc.AsPosted() && inc.StartPosted()) &&
 		(inc.Open() || inc.Detail.DurationSource != incident.DurationImpact)
 }
 

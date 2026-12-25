@@ -4,6 +4,7 @@
 {{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
 {{if .Preview.Sample}}<p class="err">This preview is built from sample data. Sample data is never mailed.</p>{{end}}
 
+<div class="two wide-r">
 <section class="pane" id="sending" aria-labelledby="sending-title">
 <div class="pane-h"><h2 id="sending-title">Sending</h2>{{if .Preview.State}}<span class="sub" id="digest-state">{{.Preview.State}}</span>{{end}}</div>
 <dl class="dl">
@@ -26,7 +27,8 @@
 <section class="pane" id="mail" aria-labelledby="mail-title">
 <div class="pane-h"><h2 id="mail-title">The mail</h2></div>
 <dl class="dl"><dt>Subject</dt><dd id="digest-subject">{{.Preview.Subject}}</dd></dl>
-<div class="pane-b rule"><pre class="light" id="digest-body">{{.Preview.Body}}</pre></div>
+<div class="pane-b"><pre class="light" id="digest-body">{{.Preview.Body}}</pre></div>
 </section>
 {{end}}
+</div>
 {{end}}

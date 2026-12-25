@@ -1,0 +1,21 @@
+{{define "app_alert_email"}}
+{{if .Done}}
+<div class="stack sm">
+<h1>Address confirmed</h1>
+<p>Email alerts go to <b>{{.Done}}</b> from now on. The address you sign in with is still the same.</p>
+</div>
+<a class="btn2 big full" href="/app/channels">See where alerts go</a>
+{{else if .Address}}
+<div class="stack">
+<h1>Confirm your alert address</h1>
+<p>The OpenSI Health account <b>{{.Account}}</b> asked to get its alert email at <b>{{.Address}}</b>. An alert says when an online service it follows has trouble and when that is over.</p>
+<p>Press Confirm and those alerts come to this address. It does not create an account, and does not let anyone sign in.</p>
+</div>
+<form method="post" action="/alert-email/confirm"><button class="btn big full" type="submit">Confirm</button></form>
+<p class="small">Did you not ask for this? Close this page; nothing will be sent.</p>
+{{else}}
+<h1>Address not confirmed</h1>
+{{if .Error}}<p class="err notice notice-warn" role="alert">{{.Error}}</p>{{end}}
+<a class="btn2 big full" href="/app/settings">Open settings</a>
+{{end}}
+{{end}}

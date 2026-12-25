@@ -33,6 +33,10 @@ type fakeRepo struct {
 	// launch holds the waitlist and the weekly email's send record
 	// (launch_fake_test.go).
 	launch fakeLaunch
+	// profile holds what people set about their own account, and alerts is
+	// where their email channels are (profile_fake_test.go).
+	profile fakeProfiles
+	alerts  *fakeAlerts
 	// app is the apps people connected (apps_fake_test.go).
 	app         fakeApps
 	serviceUses map[uint64][]uint32
@@ -281,6 +285,7 @@ func (f *fakeRepo) RemoveMember(_ context.Context, teamID, userID uint64) (bool,
 		}
 
 		f.members = append(f.members[:i], f.members[i+1:]...)
+		f.dropEmailChannels(teamID, userID)
 
 		return true, nil
 	}
@@ -345,6 +350,7 @@ func (f *fakeRepo) SessionByID(_ context.Context, id string, now time.Time) (sto
 			u, t := f.users[r.UserID], f.teams[r.TeamID]
 			r.Email, r.Name, r.TeamName, r.Plan, r.Role = u.Email, u.Name, t.Name, t.Plan, m.role
 			r.Seat = f.seat(r.TeamID, r.UserID)
+			r.TimeZone, r.AlertEmail = f.profile.zones[r.UserID], f.profile.alertTo[r.UserID]
 
 			return r, true, nil
 		}
@@ -803,11 +809,16 @@ var _ Repo = (*fakeRepo)(nil)
 type fakeMailer struct {
 	mu   sync.Mutex
 	sent []Message
+	down error
 }
 
 func (m *fakeMailer) Send(_ context.Context, msg Message) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
+	if m.down != nil {
+		return m.down
+	}
 
 	m.sent = append(m.sent, msg)
 

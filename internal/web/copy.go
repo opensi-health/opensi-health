@@ -984,7 +984,7 @@ func (w *Web) facts(b *config.Bundle, s *engine.Snapshot) Facts {
 	}
 
 	longest := w.Visitor.LongestLimit
-	for _, l := range []*httpx.Limiter{w.reportLimit, w.suggestLimit, w.contributeLimit, w.issueLimit, w.issueLimitAll, w.apiLimit} {
+	for _, l := range []*httpx.Limiter{w.reportLimit, w.suggestLimit, w.contributeLimit, w.issueLimit, w.issueLimitAll, w.ownerLimit, w.apiLimit} {
 		if l.Window() > longest {
 			longest = l.Window()
 		}

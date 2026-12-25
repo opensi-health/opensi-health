@@ -135,7 +135,7 @@ func (p *tab) services(n int) []string {
 }
 
 var account = []string{
-	"/app", "/app/alerts", "/app/channels", "/app/checks", "/app/keys", "/app/billing",
+	"/app", "/app/alerts", "/app/channels", "/app/history", "/app/checks", "/app/keys", "/app/billing",
 	"/app/settings", "/app/settings?tab=activity",
 }
 
@@ -263,7 +263,7 @@ func TestSignedInMenusLineUp(t *testing.T) {
 	for _, w := range []int64{320, 390, 768} {
 		p.wide(w)
 		p.goTo("/app")
-		p.click("the menu button", `.topbar a[href="#menu"]`)
+		p.click("the menu button", `.bbar a[href="#menu"]`)
 		p.until("the menu is open", `document.querySelector(".side").getBoundingClientRect().left === 0`)
 
 		if found, err := eval[[]string](p, lineupJS); err != nil || len(found) > 0 {
@@ -310,7 +310,7 @@ const lineupJS = `(function () {
 	var out = [], vw = document.documentElement.clientWidth;
 	var root = document.querySelector(".panel:target .drawer, .panel.open .drawer") || document.body, panel = root !== document.body;
 	var main = document.querySelector("main.page"), top = document.querySelector(".topbar");
-	// The layout of a phone and a small tablet: the sidebar is behind a button.
+	// The layout of a phone and a tablet: the sidebar is behind a button.
 	var small = !!top && getComputedStyle(top).display !== "none";
 
 	function all(sel, from) { return Array.prototype.slice.call((from || root).querySelectorAll(sel)).filter(shown); }
@@ -334,7 +334,7 @@ const lineupJS = `(function () {
 	/* 1. Nothing scrolls sideways that should not. */
 	var over = document.documentElement.scrollWidth - vw;
 	if (over > 0) say("the page scrolls sideways by " + over + "px");
-	if (small) all(".tw").forEach(function (e) {
+	if (vw < 720) all(".tw").forEach(function (e) {
 		if (e.querySelector("table.st") && e.scrollWidth > e.clientWidth + 1) say("on a phone the table scrolls sideways by " + (e.scrollWidth - e.clientWidth) + "px: " + name(e.closest(".pane") || e));
 	});
 

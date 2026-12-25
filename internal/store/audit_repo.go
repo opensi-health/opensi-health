@@ -72,7 +72,13 @@ const (
 	auditAfterSQL = `a.at <= ? AND (a.at < ? OR a.id < ?)`
 	auditOrderSQL = ` ORDER BY a.at DESC, a.id DESC LIMIT ?`
 
-	auditPruneSQL = `DELETE FROM audit_log WHERE at < ? ORDER BY at LIMIT ?`
+	// The row that says someone left a team outlives its age while the team
+	// has an email channel to them: it is what keeps alerts from going there.
+	auditPruneSQL = `DELETE FROM audit_log WHERE at < ?
+		 AND NOT (action IN ('` + AuditLeft + `', '` + AuditRemoved + `') AND outcome = 'ok' AND EXISTS (
+		   SELECT 1 FROM alert_channels c JOIN users u ON c.target IN (u.email, u.alert_email)
+		   WHERE c.team_id = audit_log.team_id AND c.kind = 'email' AND CAST(u.id AS CHAR) = audit_log.target_id))
+		 ORDER BY at LIMIT ?`
 )
 
 // InsertAudit appends one row.

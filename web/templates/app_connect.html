@@ -4,13 +4,12 @@
 <div class="stack sm"><h1>Set up alerts</h1>
 <p class="lead">Free for {{.Free}} services. Slack, Discord and webhooks need no account.</p></div>
 {{template "connect-error" .}}
-<form method="post" action="/alerts/connect" class="stack xl" id="setup">
+<form method="post" action="/alerts/connect" class="setup" id="setup">
 {{template "connect-picks" .}}
 <fieldset class="stack fs"><legend><h2>Where should we tell you?</h2></legend>
 <div class="places">
-{{range .Places}}<button class="place" type="submit" name="to" value="{{.Kind}}">{{$logo := logo .Kind}}{{if $logo}}<img class="mark logo" src="{{$logo}}" width="40" height="40" alt="">{{else}}<span class="mark" aria-hidden="true">{{.Mark}}</span>{{end}}<span><b>{{.Name}}</b><small>{{.Does}}</small></span>{{icon "next"}}</button>
-{{end}}<a class="place" href="/guides/mcp"><span class="mark" aria-hidden="true">As</span><span><b>Your own assistant</b><small>Ask it whether something is down. It sends no alerts.</small></span>{{icon "next"}}</a>
-</div>
+{{range .Places}}<button class="place" type="submit" name="to" value="{{.Kind}}">{{$logo := logo .Kind}}{{if $logo}}<img class="mark logo" src="{{$logo}}" width="40" height="40" alt="">{{else}}<span class="mark" aria-hidden="true">{{if eq .Kind "email"}}{{icon "mail"}}{{else}}{{icon "send"}}{{end}}</span>{{end}}<span><b>{{.Name}}</b><small>{{.Does}}</small></span>{{icon "next"}}</button>
+{{end}}</div>
 {{if or .Slack .Discord}}<p class="fine">{{if .Slack}}At work, Slack may ask an admin to approve the app first. If you would rather not wait, use email. {{end}}{{if .Discord}}In Discord you need the “Manage Webhooks” permission.{{end}}</p>{{end}}
 </fieldset>
 </form>
@@ -99,5 +98,5 @@
 <label class="check"><input type="checkbox" name="serious" value="1"{{if .Serious}} checked{{end}}>Only serious problems</label>
 </fieldset>{{end}}
 
-{{define "connect-pick"}}<label class="tab" data-name="{{.Terms}}"><input type="checkbox" name="service" value="{{.Slug}}"{{if .Picked}} checked{{end}}>{{.Name}}</label>
+{{define "connect-pick"}}<label class="tab" data-name="{{.Terms}}"><input type="checkbox" name="service" value="{{.Slug}}"{{if .Picked}} checked{{end}}>{{with logo .Slug}}<img class="mark logo" src="{{.}}" width="28" height="28" alt="" loading="lazy" decoding="async">{{end}}{{.Name}}</label>
 {{end}}

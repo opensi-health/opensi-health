@@ -101,7 +101,7 @@ func TestServicePagesAskForAnAlertAddress(t *testing.T) {
 	h, params := route(w, "/status/openai")
 	page := with(t, w, capsNone, h, params)
 
-	link, form, figures := strings.Index(page, `<a href="#waitlist-alerts-openai" class="btn">Tell me when alerts start</a>`), strings.Index(page, `id="waitlist-alerts-openai"`), strings.Index(page, `aria-label="Key numbers"`)
+	link, form, figures := strings.Index(page, `<a href="#waitlist-alerts-openai" class="btn big">Tell me when alerts start</a>`), strings.Index(page, `id="waitlist-alerts-openai"`), strings.Index(page, `aria-label="Key numbers"`)
 	if link < 0 || form < link || figures < form {
 		t.Errorf("/status/openai: the form is not between the Alert me link (%d) and the figures (%d): %d", link, figures, form)
 	}

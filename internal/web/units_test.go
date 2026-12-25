@@ -447,6 +447,8 @@ func TestAdminShowsTheRunningInstance(t *testing.T) {
 		},
 		"/admin/spend": {
 			"2026-10-04", "2026-10-03", "OpenAI", "#999", // a service that left the catalog keeps its spend row
+			// Seven columns, a day with nothing spent among them.
+			"Spend by day", "<small>Today</small>", "<small>28 Sep</small>", `<i style="height:0%">`,
 		},
 		"/admin/config": {"Config reloaded.", "on: monitors without a key are generated"},
 	}

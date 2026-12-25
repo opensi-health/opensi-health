@@ -429,10 +429,10 @@ func LeadNote(inc *incident.Incident) string {
 // provider's page is our own first reading of it: the page gave none, or a
 // later one. A row marks such a start with "First seen".
 func firstSeen(inc *incident.Incident) bool {
-	at, known := inc.Began()
+	_, known := inc.Began()
 
 	return inc.FromOfficial() && known && !apartStart(inc) &&
-		(inc.StartIsOurs() || inc.Detail.VendorStarted.IsZero() || at.Before(inc.Detail.VendorStarted))
+		(inc.StartIsOurs() || inc.Open() && inc.StartByUs())
 }
 
 // notPosted is what a row says of an incident whose times are not as posted
@@ -443,7 +443,7 @@ func notPosted(inc *incident.Incident) string {
 		return "times by our checks"
 	}
 
-	if !inc.Open() && inc.Detail.DurationSource == incident.DurationRead {
+	if !inc.Open() && inc.EndIsOurs() {
 		return "end is our own reading"
 	}
 

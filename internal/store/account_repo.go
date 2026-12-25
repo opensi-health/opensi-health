@@ -71,6 +71,10 @@ type SessionRow struct {
 	Role      string
 	// Seat is the user's position in the team's seat order.
 	Seat int
+	// TimeZone is the zone the person reads times in, "" for UTC, and
+	// AlertEmail the address they confirmed for alerts, "" for Email.
+	TimeZone   string
+	AlertEmail string
 }
 
 // Subscription is a row of subscriptions.
@@ -82,7 +86,10 @@ type Subscription struct {
 	Plan             string
 	Status           string
 	CurrentPeriodEnd time.Time // zero when unknown
-	UpdatedAt        time.Time
+	// CancelAtPeriodEnd: the buyer cancelled, and the subscription runs
+	// until CurrentPeriodEnd and is not renewed.
+	CancelAtPeriodEnd bool
+	UpdatedAt         time.Time
 }
 
 // APIKey is a row of api_keys without the hash.
@@ -353,9 +360,25 @@ func (s *Store) AddMember(ctx context.Context, teamID, userID uint64, role strin
 // owner has nobody who can bill it, invite to it or be asked about it, and
 // the statement says so rather than the caller having to remember. It
 // reports false when there was no such seat.
+//
+// The person's email channel in the team goes with the seat, in the same
+// transaction: left behind, it would keep mailing them the team's alerts.
 func (s *Store) RemoveMember(ctx context.Context, teamID, userID uint64) (bool, error) {
-	return affected(s.DB.ExecContext(ctx,
-		`DELETE FROM team_members WHERE team_id = ? AND user_id = ? AND role <> ?`, teamID, userID, RoleOwner))
+	gone := false
+
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		ok, err := affected(tx.ExecContext(ctx,
+			`DELETE FROM team_members WHERE team_id = ? AND user_id = ? AND role <> ?`, teamID, userID, RoleOwner))
+		if err != nil || !ok {
+			return err
+		}
+
+		gone = true
+
+		return dropEmailChannels(ctx, tx, teamID, userID)
+	})
+
+	return gone && err == nil, err
 }
 
 // DropSessionsIn signs out the sessions a user holds in one team. Without
@@ -395,13 +418,15 @@ func (s *Store) SessionByID(ctx context.Context, id string, now time.Time) (Sess
 	)
 
 	ok, err := found(s.DB.QueryRowContext(ctx,
-		`SELECT s.id, s.user_id, s.team_id, s.csrf, s.expires_at, u.email, u.name, t.name, t.plan, m.role, `+seatPosition+`
+		`SELECT s.id, s.user_id, s.team_id, s.csrf, s.expires_at, u.email, u.name, t.name, t.plan, m.role, `+seatPosition+`,
+		   u.time_zone, COALESCE(u.alert_email, '')
 		 FROM sessions s
 		 JOIN users u ON u.id = s.user_id
 		 JOIN teams t ON t.id = s.team_id
 		 JOIN team_members m ON m.team_id = s.team_id AND m.user_id = s.user_id
 		 WHERE s.id = ? AND s.expires_at > ?`, id, T(now)).
-		Scan(&r.ID, &r.UserID, &r.TeamID, &r.CSRF, &exp, &r.Email, &r.Name, &r.TeamName, &r.Plan, &r.Role, &r.Seat))
+		Scan(&r.ID, &r.UserID, &r.TeamID, &r.CSRF, &exp, &r.Email, &r.Name, &r.TeamName, &r.Plan, &r.Role, &r.Seat,
+			&r.TimeZone, &r.AlertEmail))
 	r.ExpiresAt = exp.Time
 
 	return r, ok, err
@@ -426,13 +451,18 @@ func (s *Store) DeleteSession(ctx context.Context, id string) error {
 	return err
 }
 
-// SweepAuth is system: it drops expired sessions and magic links.
+// SweepAuth is system: it drops expired sessions, magic links and links that
+// were to confirm an alert address.
 func (s *Store) SweepAuth(ctx context.Context, now time.Time) error {
 	if _, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, T(now)); err != nil {
 		return err
 	}
 
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM magic_links WHERE expires_at <= ?`, T(now))
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM magic_links WHERE expires_at <= ?`, T(now)); err != nil {
+		return err
+	}
+
+	_, err := s.DB.ExecContext(ctx, `DELETE FROM alert_email_links WHERE expires_at <= ?`, T(now))
 
 	return err
 }
@@ -516,17 +546,17 @@ func (s *Store) UpsertSubscription(ctx context.Context, sub Subscription) error 
 	at := T(sub.UpdatedAt)
 
 	_, err := s.DB.ExecContext(ctx,
-		`INSERT INTO subscriptions (team_id, provider, external_id, customer_id, plan, status, current_period_end, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO subscriptions (team_id, provider, external_id, customer_id, plan, status, current_period_end, cancel_at_period_end, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON DUPLICATE KEY UPDATE provider = ?, external_id = ?, customer_id = IF(? = '', customer_id, ?),
-		   plan = ?, status = ?, current_period_end = ?, updated_at = ?`,
-		sub.TeamID, sub.Provider, sub.ExternalID, sub.CustomerID, sub.Plan, sub.Status, end, at,
-		sub.Provider, sub.ExternalID, sub.CustomerID, sub.CustomerID, sub.Plan, sub.Status, end, at)
+		   plan = ?, status = ?, current_period_end = ?, cancel_at_period_end = ?, updated_at = ?`,
+		sub.TeamID, sub.Provider, sub.ExternalID, sub.CustomerID, sub.Plan, sub.Status, end, sub.CancelAtPeriodEnd, at,
+		sub.Provider, sub.ExternalID, sub.CustomerID, sub.CustomerID, sub.Plan, sub.Status, end, sub.CancelAtPeriodEnd, at)
 
 	return err
 }
 
-const subCols = `team_id, provider, external_id, customer_id, plan, status, current_period_end, updated_at`
+const subCols = `team_id, provider, external_id, customer_id, plan, status, current_period_end, cancel_at_period_end, updated_at`
 
 func scanSub(row *sql.Row) (Subscription, bool, error) {
 	var (
@@ -534,7 +564,7 @@ func scanSub(row *sql.Row) (Subscription, bool, error) {
 		end, upd Time
 	)
 
-	ok, err := found(row.Scan(&sub.TeamID, &sub.Provider, &sub.ExternalID, &sub.CustomerID, &sub.Plan, &sub.Status, &end, &upd))
+	ok, err := found(row.Scan(&sub.TeamID, &sub.Provider, &sub.ExternalID, &sub.CustomerID, &sub.Plan, &sub.Status, &end, &sub.CancelAtPeriodEnd, &upd))
 	sub.CurrentPeriodEnd, sub.UpdatedAt = end.Time, upd.Time
 
 	return sub, ok, err

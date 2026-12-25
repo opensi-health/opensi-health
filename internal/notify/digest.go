@@ -223,6 +223,18 @@ func (d *Dispatcher) SendDigests(ctx context.Context) (int, error) {
 		group := items[start:end]
 		start = end
 
+		if group[0].Left {
+			rec, cancel := recording(ctx)
+
+			for _, it := range group {
+				d.skipLeft(rec, it.ID)
+			}
+
+			cancel()
+
+			continue
+		}
+
 		// No room for this plan says nothing of the others: the last emails
 		// of the day are for paying teams.
 		if !d.takeEmail(ctx, useOf(account.ParsePlan(group[0].Plan))) {

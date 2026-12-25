@@ -27,11 +27,11 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 <button class="bt bt-d" type="submit" name="action" value="remove">Remove</button>
 </span>
 </form>
-<div class="tw"><table class="t st sel"><thead><tr><th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every service on this page</span></label></th><th scope="col">Service</th><th scope="col">State</th><th scope="col">Answered, 24 h</th><th scope="col">Every</th><th scope="col">Alerts go to</th><th scope="col">Last check</th></tr></thead><tbody>
+<div class="tw"><table class="t st sel"><thead><tr><th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every service on this page</span></label></th><th scope="col">Service</th><th scope="col">State</th><th scope="col">Answered, 24 h</th><th scope="col" class="x">Every</th><th scope="col">Alerts go to</th><th scope="col">Last check</th></tr></thead><tbody>
 {{range $v.Rows}}<tr><td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select {{.Name}}"></td>
 <td><span class="svc"><span><a href="/app/services/{{.ID}}">{{.Name}}</a><br><span class="mono faint brk">{{.Short}}</span></span></span></td>
-<td data-l="State"><span class="pill {{.Pill}}"><i></i>{{.State}}</span>{{with .Since}} <span class="sub">{{.}}</span>{{end}}{{with .Note}}<small class="sub why">{{.}}</small>{{end}}</td>
-<td data-l="Answered, 24 h">{{.Answered}}</td><td data-l="Every" class="sub">{{.Every}}</td><td data-l="Alerts go to" class="sub">{{.Channels}}</td><td data-l="Last check" class="sub">{{.Last}}</td></tr>{{end}}
+<td data-l="State"><span class="pill {{.Pill}}">{{dot .Pill}}{{.State}}</span>{{with .Since}} <span class="sub">{{.}}</span>{{end}}{{with .Note}}<small class="sub why">{{.}}</small>{{end}}</td>
+<td data-l="Answered, 24 h">{{.Answered}}</td><td data-l="Every" class="sub when x">{{.Every}}</td><td data-l="Alerts go to" class="sub">{{.Channels}}</td><td data-l="Last check" class="sub">{{.Last}}</td></tr>{{end}}
 </tbody></table></div>
 <div class="pane-f"><span class="help">{{$v.From}} to {{$v.To}} of {{$v.Matching}}</span>
 {{if $v.Pages}}<nav class="pages" aria-label="Pages of services">{{with $v.Prev}}<button class="bt bt-s" type="submit" form="services-find" name="page" value="{{.}}">Previous</button>{{end}}{{range $v.Pages}}<button class="bt bt-s" type="submit" form="services-find" name="page" value="{{.N}}" aria-label="Page {{.N}}"{{if .On}} aria-current="page"{{end}}>{{.N}}</button>{{end}}{{with $v.Next}}<button class="bt bt-s" type="submit" form="services-find" name="page" value="{{.}}">Next</button>{{end}}</nav>{{end}}
@@ -84,7 +84,7 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 </fieldset>{{end}}
 
 {{define "services-confirm"}}{{$c := .C}}
-<div class="panel open" id="confirm-services" role="alertdialog" aria-modal="true" aria-labelledby="confirm-services-title">
+<div class="panel open{{if ne $c.Action "channels"}} ask{{end}}" id="confirm-services" role="alertdialog" aria-modal="true" aria-labelledby="confirm-services-title">
 <a class="scrim" href="/app/services" aria-label="Cancel" tabindex="-1"></a>
 <form class="drawer" method="post" action="/app/services/bulk">
 <div class="dh"><h2 id="confirm-services-title">{{$c.Title}}</h2><a class="ib" href="/app/services" aria-label="Cancel">{{icon "x"}}</a></div>
@@ -107,7 +107,7 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 <form method="post" action="/app/services/{{$r.ID}}/delete" class="inline"><input type="hidden" name="ask" value="1"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="bt bt-d" type="submit">Remove</button></form></div></div>
 
 <div class="stats">
-<div class="pane stat" id="service-state-now"{{if $r.Waiting}} data-refresh="5"{{end}}><span class="k">Now</span><span class="pill {{$r.Pill}}"><i></i>{{$r.State}}</span>{{with $r.Since}}<span class="help">{{.}}</span>{{end}}{{with $r.Note}}<span class="help">{{.}}</span>{{end}}</div>
+<div class="pane stat" id="service-state-now"{{if $r.Waiting}} data-refresh="5"{{end}}><span class="k">Now</span><span class="pill {{$r.Pill}}">{{dot $r.Pill}}{{$r.State}}</span>{{with $r.Since}}<span class="help">{{.}}</span>{{end}}{{with $r.Note}}<span class="help">{{.}}</span>{{end}}</div>
 <div class="pane stat"><span class="k">Checks answered, last 24 hours</span><span class="v">{{$r.Answered}}</span><span class="help">Last check: {{$r.Last}}</span></div>
 <div class="pane stat"><span class="k">Median time to answer</span><span class="v">{{or $o.Median "None"}}</span><span class="help">The latest day with an answer, from our server</span></div>
 </div>
@@ -123,12 +123,12 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 <form class="pane-b" method="post" action="/app/services/{{$r.ID}}/uses"><input type="hidden" name="csrf" value="{{$d.CSRF}}">
 <p class="sub">{{with $o.Uses.Names}}Each alert says what {{join . ", "}} report{{if eq (len .) 1}}s{{end}} at that moment.{{else}}Tick them, and each alert says what they report at that moment.{{end}}</p>
 <div class="chips picks">{{range $o.Uses.First}}{{template "use-pick" .}}{{end}}</div>
-{{if $o.Uses.Rest}}<details><summary>All the others</summary><div class="chips picks">{{range $o.Uses.Rest}}{{template "use-pick" .}}{{end}}</div></details>{{end}}
+{{if $o.Uses.Rest}}<details><summary>All the others {{icon "down"}}</summary><div class="chips picks">{{range $o.Uses.Rest}}{{template "use-pick" .}}{{end}}</div></details>{{end}}
 <div><button class="bt {{if $o.Uses.Names}}bt-s{{else}}bt-p{{end}}" type="submit">Save</button></div></form></section>
 
 <section class="pane" aria-labelledby="service-days"><div class="pane-h"><h2 id="service-days">Checks answered, {{$o.Window}}</h2><span class="sub">{{$o.Counts}}</span></div>
 <div class="pane-b">{{if $o.Bars}}<div class="days" aria-hidden="true">{{range $o.Bars}}<i class="{{.Class}}" title="{{.Tip}}"></i>{{end}}</div>
-<details><summary>Day by day</summary><div class="tw"><table class="t"><thead><tr><th scope="col">Day (UTC)</th><th scope="col">Checks answered</th><th scope="col" class="n">Median time</th></tr></thead><tbody>
+<details><summary>Day by day {{icon "down"}}</summary><div class="tw"><table class="t"><thead><tr><th scope="col">Day (UTC)</th><th scope="col">Checks answered</th><th scope="col" class="n">Median time</th></tr></thead><tbody>
 {{range $o.Days}}<tr><td>{{.Day}}</td><td>{{.Answered}}</td><td class="n">{{.Median}}</td></tr>{{end}}</tbody></table></div></details>
 {{else}}<p class="sub">No checks yet.</p>{{end}}
 <p class="help">A count of our own checks, not a measure of how long it was reachable.</p></div></section>
@@ -144,7 +144,7 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 <p class="help">A new address keeps the counts so far.</p>
 <div><button class="bt bt-p" type="submit">Save</button></div></form></section>
 
-{{with $o.Proof}}<details class="pane" id="service-domain"><summary class="pane-h"><h2>Show that {{.Domain}} is yours</h2>{{if $o.Proved}}<span class="pill pill-ok"><i></i>Shown</span>{{end}}</summary>
+{{with $o.Proof}}<details class="pane" id="service-domain"><summary class="pane-h"><h2>Show that {{.Domain}} is yours</h2>{{if $o.Proved}}<span class="pill pill-ok">{{dot "ok"}}Shown</span>{{end}}{{icon "down"}}</summary>
 <div class="pane-b"><p class="sub">{{if $o.Proved}}We found your record. Keep it in place: we look again every week.{{else}}You don’t need this. All teams together get {{$o.PerDomain}} checks a minute of one domain. With this record, yours has no such limit.{{end}}</p>
 <div class="fld"><span class="lbl">Add a TXT record named</span><div class="codebox"><pre>{{.Record}}</pre><button class="bt" type="button" data-copy="{{.Record}}">Copy</button></div></div>
 <div class="fld"><span class="lbl">with this value</span><div class="codebox key"><pre>{{.Value}}</pre><button class="bt" type="button" data-copy="{{.Value}}">Copy</button></div></div>

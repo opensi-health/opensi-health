@@ -13,17 +13,30 @@ type Period struct {
 	To   time.Time `json:"to"`
 }
 
-// periodStart is when the incident's latest period began.
+// periodStart is when the incident's latest period began, by what was read
+// with the status: the readings that end it or open it again are compared to it.
 func (i *Incident) periodStart() time.Time {
 	if !i.Detail.ReopenedAt.IsZero() {
 		return i.Detail.ReopenedAt
 	}
 
-	if at, known := i.Began(); known {
-		return at
+	if at := i.Detail.VendorStarted; i.Detail.AlreadyOpen || i.Detail.LongRunning || i.FromOfficial() && at.Before(i.StartedAt) {
+		if !at.IsZero() {
+			return at
+		}
 	}
 
 	return i.StartedAt
+}
+
+// latestStart is periodStart as the pages give it: for an incident of one
+// period, when it began (Began).
+func (i *Incident) latestStart() time.Time {
+	if at, known := i.Began(); known && len(i.Detail.Periods) == 0 && i.Detail.ReopenedAt.IsZero() {
+		return at
+	}
+
+	return i.periodStart()
 }
 
 // CountStart is the start an incident is listed, ordered and counted by:
@@ -53,7 +66,7 @@ func (i *Incident) LongSince() time.Time {
 func (i *Incident) countedEnd(now time.Time) time.Time {
 	switch {
 	case !i.Open():
-		return i.ResolvedAt
+		return i.Ended()
 	case i.Recovering():
 		return i.Detail.RecoveringSince
 	}
@@ -76,11 +89,11 @@ func toTheMinute(p Period) Period {
 // before our first reading is counted for one that was already open then. An
 // open one runs to countedEnd.
 func (i *Incident) CountedSpans(now time.Time) []Period {
-	if !i.Open() && i.hasImpact() && len(i.Detail.Periods) == 0 && !i.Detail.AlreadyOpen {
-		return []Period{{i.Detail.ImpactStart, i.Detail.ImpactEnd}}
+	if from, to, ok := i.window(); ok && !i.Detail.AlreadyOpen {
+		return []Period{{from, to}}
 	}
 
-	out := append(slices.Clone(i.Detail.Periods), Period{i.periodStart(), i.countedEnd(now)})
+	out := append(slices.Clone(i.Detail.Periods), Period{i.latestStart(), i.countedEnd(now)})
 
 	if i.Detail.AlreadyOpen {
 		for j := range out {

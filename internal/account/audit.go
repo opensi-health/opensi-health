@@ -45,23 +45,33 @@ const (
 	ActAlertAdd      = "alert.add"
 	ActAlertDelete   = "alert.delete"
 	ActAlertSeverity = "alert.severity"
+	ActAlertChannels = "alert.channels"
+	ActAlertRestore  = "alert.restore"
+	ActAlertRetry    = "alert.retry"
 	ActChannelAdd    = "channel.add"
-	ActChannelDelete = "channel.delete"
-	ActInvite        = "team.invite"
-	ActRemoveMember  = "team.remove"
-	ActLeaveTeam     = "team.leave"
-	ActPlanChanged   = "billing.plan_changed"
-	ActSeatLost      = "seat.lost"
-	ActConfigReload  = "admin.config_reload"
-	ActCauseHidden   = "admin.cause_hide"
-	ActIssuesClosed  = "admin.issues_close"
-	ActIssuesOpened  = "admin.issues_open"
-	ActIssuesRemoved = "admin.issues_remove"
-	ActCSRFRefused   = "csrf.refused"
-	ActOwnerProved   = "owner.prove"
-	ActOwnerAsked    = "owner.correct"
-	ActOwnerDropped  = "owner.drop"
-	ActOwnerAnswered = "admin.owner_answer"
+	ActChannelRename = "channel.rename"
+	// ActChannelRestore, like ActAlertRestore, is a removal taken back.
+	ActChannelRestore = "channel.restore"
+	ActChannelDelete  = "channel.delete"
+	ActInvite         = "team.invite"
+	ActRemoveMember   = store.AuditRemoved
+	ActLeaveTeam      = store.AuditLeft
+	ActPlanChanged    = "billing.plan_changed"
+	ActSeatLost       = "seat.lost"
+	ActConfigReload   = "admin.config_reload"
+	ActCauseHidden    = "admin.cause_hide"
+	ActCSRFRefused    = "csrf.refused"
+	// ActAlertEmail is a person's alert email moved to another address of
+	// theirs. ActAccountDeleted names nobody: no team, actor or target.
+	ActAlertEmail     = "alert_email.change"
+	ActAccountDeleted = "account.delete"
+	ActOwnerProved    = "owner.prove"
+	ActOwnerAsked     = "owner.correct"
+	ActOwnerDropped   = "owner.drop"
+	ActOwnerAnswered  = "admin.owner_answer"
+	ActIssuesClosed   = "admin.issues_close"
+	ActIssuesOpened   = "admin.issues_open"
+	ActIssuesRemoved  = "admin.issues_remove"
 )
 
 // Outcomes.
@@ -97,10 +107,11 @@ const (
 	targetInvite  = "invite"
 	targetConfig  = "config"
 	targetRoute   = "route"
+	targetSent    = "delivery"
+	targetApp     = "app"
 
 	targetOwned      = "listed_service"
 	targetCorrection = "correction"
-	targetApp        = "app"
 )
 
 // Limits.
@@ -552,7 +563,8 @@ func (h *Handlers) auditSigninFailed(ctx context.Context, err, refusal error, re
 // path segment is an ID the visitor chose and is not kept.
 var routeWords = map[string]bool{
 	"app": true, "alerts": true, "channels": true, "keys": true, "probes": true, "team": true,
-	"invite": true, "switch": true, "delete": true, "revoke": true, "signout": true, "bulk": true,
+	"invite": true, "switch": true, "delete": true, "revoke": true, "signout": true, "bulk": true, "undo": true, "history": true, "retry": true,
+	"settings": true, "time-zone": true, "alert-email": true, "again": true, "cancel": true, "reset": true,
 }
 
 // routeOf is a request path with everything but the route's own words
@@ -770,9 +782,8 @@ type activityView struct {
 }
 
 const (
-	activityLayout = "2 Jan 15:04 UTC"
-	auditLayout    = "2 Jan 2006, 15:04:05 UTC"
-	systemActor    = "OpenSI Health"
+	auditLayout = "2 Jan 2006, 15:04:05 UTC"
+	systemActor = "OpenSI Health"
 )
 
 func who(r store.AuditRow) string {
@@ -822,37 +833,45 @@ var wordings = map[string]wording{
 	ActTeamSwitch:    {"", "Switched to this team", "Tried to switch to another team"},
 	ActKeyCreate:     {"Created the API key %s", "Created an API key", "Tried to create an API key"},
 	ActKeyRevoke:     {"Revoked the API key %s", "Revoked an API key", "Tried to revoke an API key"},
-	ActProbeAdd:      {"Added the private probe %s", "Added a private probe", "Tried to add a private probe"},
-	ActProbeDelete:   {"Removed the private probe %s", "Removed a private probe", "Tried to remove a private probe"},
+	ActProbeAdd:      {"Added the check %s", "Added a check", "Tried to add a check"},
+	ActProbeDelete:   {"Removed the check %s", "Removed a check", "Tried to remove a check"},
 	// A service of the team's own is never named here: the operators read
 	// this log too.
-	ActServiceAdd:    {"", "Added a service to My services", "Tried to add a service to My services"},
-	ActServiceEdit:   {"", "Changed a service of My services", "Tried to change a service of My services"},
-	ActServicePause:  {"", "Paused a service of My services", "Tried to pause a service of My services"},
-	ActServiceResume: {"", "Resumed a service of My services", "Tried to resume a service of My services"},
-	ActServiceDelete: {"", "Removed a service from My services", "Tried to remove a service from My services"},
-	ActAppConnect:    {"Connected %s", "Connected an app", "Tried to connect an app"},
-	ActAppDisconnect: {"", "Disconnected an app", "Tried to disconnect an app"},
-	ActAlertAdd:      {"Added the alert %s", "Added an alert", "Tried to add an alert"},
-	ActAlertDelete:   {"Removed the alert %s", "Removed an alert", "Tried to remove an alert"},
-	ActAlertSeverity: {"", "Changed “Alert from” of an alert", "Tried to change “Alert from”"},
-	ActChannelAdd:    {"Added the channel %s", "Added a channel", "Tried to add a channel"},
-	ActChannelDelete: {"Removed the channel %s", "Removed a channel", "Tried to remove a channel"},
-	ActInvite:        {"Invited %s to the team", "Invited someone to the team", "Tried to invite someone to the team"},
-	ActRemoveMember:  {"Removed %s from the team", "Removed someone from the team", "Tried to remove someone from the team"},
-	ActLeaveTeam:     {"%s left the team", "Someone left the team", "Tried to leave the team"},
-	ActPlanChanged:   {"", "The plan changed", "A plan change from the payment provider was not applied"},
-	ActSeatLost:      {"", "The plan no longer includes a member's seat", ""},
-	ActConfigReload:  {"", "The configuration was reloaded", "A configuration reload was tried"},
-	ActCauseHidden:   {"", "A named cause was hidden from every page", "Hiding a named cause was tried"},
-	ActIssuesClosed:  {"", "Closed reports from visitors", "Tried to close reports from visitors"},
-	ActIssuesOpened:  {"", "Opened reports from visitors again", "Tried to open reports from visitors again"},
-	ActIssuesRemoved: {"", "Removed reports from visitors for good", "Tried to remove reports from visitors"},
-	ActCSRFRefused:   {"", "", "Sent a form that was not accepted"},
-	ActOwnerProved:   {"Confirmed the page about %s", "Confirmed the page about a service", "Tried to confirm the page about a service"},
-	ActOwnerAsked:    {"Sent a correction for %s", "Sent a correction", "Tried to send a correction"},
-	ActOwnerDropped:  {"Gave up the claim to %s", "Gave up a claim to a service", "Tried to give up a claim to a service"},
-	ActOwnerAnswered: {"", "A correction was answered", "Answering a correction was tried"},
+	ActServiceAdd:     {"", "Added a service to My services", "Tried to add a service to My services"},
+	ActServiceEdit:    {"", "Changed a service of My services", "Tried to change a service of My services"},
+	ActServicePause:   {"", "Paused a service of My services", "Tried to pause a service of My services"},
+	ActServiceResume:  {"", "Resumed a service of My services", "Tried to resume a service of My services"},
+	ActServiceDelete:  {"", "Removed a service from My services", "Tried to remove a service from My services"},
+	ActAppConnect:     {"Connected %s", "Connected an app", "Tried to connect an app"},
+	ActAppDisconnect:  {"", "Disconnected an app", "Tried to disconnect an app"},
+	ActAlertAdd:       {"Added the alert %s", "Added an alert", "Tried to add an alert"},
+	ActAlertDelete:    {"Removed the alert %s", "Removed an alert", "Tried to remove an alert"},
+	ActAlertSeverity:  {"", "Changed “Alert me from” of an alert", "Tried to change “Alert me from”"},
+	ActAlertChannels:  {"", "Changed where an alert goes", "Tried to change where an alert goes"},
+	ActAlertRestore:   {"Put back the alert %s", "Put back an alert", "Tried to put back an alert"},
+	ActAlertRetry:     {"", "Sent an alert again", "Tried to send an alert again"},
+	ActChannelRename:  {"Renamed the channel %s", "Renamed a channel", "Tried to rename a channel"},
+	ActChannelRestore: {"Put back the channel %s", "Put back a channel", "Tried to put back a channel"},
+	ActChannelAdd:     {"Added the channel %s", "Added a channel", "Tried to add a channel"},
+	ActChannelDelete:  {"Removed the channel %s", "Removed a channel", "Tried to remove a channel"},
+	ActInvite:         {"Invited %s to the team", "Invited someone to the team", "Tried to invite someone to the team"},
+	ActRemoveMember:   {"Removed %s from the team", "Removed someone from the team", "Tried to remove someone from the team"},
+	ActLeaveTeam:      {"%s left the team", "Someone left the team", "Tried to leave the team"},
+	ActPlanChanged:    {"", "The plan changed", "A plan change from the payment provider was not applied"},
+	ActSeatLost:       {"", "The plan no longer includes a member's seat", ""},
+	ActConfigReload:   {"", "The configuration was reloaded", "A configuration reload was tried"},
+	ActCauseHidden:    {"", "A named cause was hidden from every page", "Hiding a named cause was tried"},
+	ActCSRFRefused:    {"", "", "Sent a form that was not accepted"},
+
+	ActAlertEmail:     {"", "Changed the address their alert email goes to", "Tried to change the address of their alert email"},
+	ActAccountDeleted: {"", "An account was deleted", "Tried to delete an account"},
+	ActOwnerProved:    {"Confirmed the page about %s", "Confirmed the page about a service", "Tried to confirm the page about a service"},
+	ActOwnerAsked:     {"Sent a correction for %s", "Sent a correction", "Tried to send a correction"},
+	ActOwnerDropped:   {"Gave up the claim to %s", "Gave up a claim to a service", "Tried to give up a claim to a service"},
+	ActOwnerAnswered:  {"", "A correction was answered", "Answering a correction was tried"},
+	ActIssuesClosed:   {"", "Closed reports from visitors", "Tried to close reports from visitors"},
+	ActIssuesOpened:   {"", "Opened reports from visitors again", "Tried to open reports from visitors again"},
+	ActIssuesRemoved:  {"", "Removed reports from visitors for good", "Tried to remove reports from visitors"},
 }
 
 var reasonWords = map[string]string{
@@ -935,10 +954,18 @@ func describe(r store.AuditRow) string {
 		if d.Name != "" {
 			return d.Name + " left the team."
 		}
+	case ActAlertEmail:
+		if d.Name != "" {
+			return "Changed the address their alert email goes to, to " + d.Name + "."
+		}
 	}
 
 	if r.Action == ActAlertSeverity && d.Name != "" && d.To != "" {
-		return "Changed “Alert from” of the alert \"" + d.Name + "\" to " + d.To + "."
+		return "Changed “Alert me from” of the alert \"" + d.Name + "\" to " + d.To + "."
+	}
+
+	if r.Action == ActAlertChannels && d.Name != "" && d.To != "" {
+		return "Changed where the alert \"" + d.Name + "\" goes, to: " + d.To + "."
 	}
 
 	if w.named != "" && d.Name != "" {
@@ -976,7 +1003,7 @@ func (h *Handlers) activity(ctx *gofr.Context, s *Session, data map[string]any, 
 	views := make([]activityView, 0, len(rows))
 
 	for _, r := range rows {
-		v := activityView{When: r.At.UTC().Format(activityLayout), Who: whoFor(r, s.UserID), What: describe(r)}
+		v := activityView{When: s.When(r.At), Who: whoFor(r, s.UserID), What: describe(r)}
 		v.Outcome, v.Pill = outcomeLabel(r.Outcome)
 		views = append(views, v)
 	}

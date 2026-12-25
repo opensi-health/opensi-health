@@ -35,6 +35,10 @@ func TestI36TheImpactWindowIsReadFromTheProvidersOwnText(t *testing.T) {
 		{"a window of no length", "from 10:00 to 10:00 UTC", ts("2026-10-05T10:00:00Z"), ts("2026-10-05T10:30:00Z"), "", ""},
 		{"not a time of day", "between 24:10 and 25:00 UTC", posted, resolved, "", ""},
 		{"no UTC at all", "between 00:26 and 00:48 some requests failed", posted, resolved, "", ""},
+		{"a day told from another one", "Between 00:26 and 00:48 UTC yesterday some requests failed.", posted, resolved, "", ""},
+		{"another weekday", "On Friday, between 00:26 and 00:48 UTC, some requests failed.", posted, resolved, "", ""},
+		{"another zone", "Between 00:26 and 00:48 UTC-8 some requests failed.", posted, resolved, "", ""},
+		{"nobody was affected", "No users were affected between 00:26 and 00:48 UTC.", posted, resolved, "", ""},
 		{"no window", "This incident has been resolved.", posted, resolved, "", ""},
 		{"the second window is the one that can be true", "Maintenance from 09:00 to 17:00 UTC is unrelated. Between 00:26 and 00:48 UTC requests failed.", posted, resolved, "2026-10-05T00:26:00Z", "2026-10-05T00:48:00Z"},
 	}

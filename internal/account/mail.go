@@ -162,6 +162,7 @@ func (r *Resend) Send(ctx context.Context, m Message) error {
 func NormalizeEmail(s string) (string, bool) {
 	s = strings.TrimSpace(s)
 
+	// Addresses are plain ASCII. Checked before the case is folded.
 	for i := range len(s) {
 		if s[i] >= utf8.RuneSelf {
 			return "", false

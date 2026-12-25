@@ -379,7 +379,7 @@ func walkAPro(t *testing.T, v walkAView) {
 
 	for _, r := range p.rows(`section[aria-labelledby="services-title"]`) {
 		if seen[r] {
-			p.defect("services rows", "pro overview full", fmt.Sprintf("two rows of Your services read the same: %q", r))
+			p.defect("services rows", "pro overview full", fmt.Sprintf("two rows of Your alerts read the same: %q", r))
 
 			break
 		}

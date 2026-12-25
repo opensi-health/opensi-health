@@ -7,12 +7,26 @@
 {{with $d.Unread}}<p class="small">{{.}}</p>
 {{end}}</section>
 
+{{/* Folded, so that what is going on now comes first; open while it narrows the list. */}}
+{{with $d.Filter}}
+<details class="folded" id="narrow"{{if .F.Any}} open{{end}}><summary class="go">Narrow by service, category, severity or date {{icon "down"}}</summary>
+<form id="incident-filter" method="get" action="/incidents" class="card pad filters" aria-label="Filter incidents">
+<label>Service<select name="service" class="in"><option value="">All services</option>{{range .Services}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+<label>Category<select name="category" class="in"><option value="">All categories</option>{{range .Categories}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+<label>Severity<select name="severity" class="in"><option value="">Any severity</option>{{range .Severities}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+<label>From (UTC)<input type="date" name="from" value="{{.F.FromDay}}" class="in"></label>
+<label>To (UTC)<input type="date" name="to" value="{{.F.ToDay}}" class="in"></label>
+<div class="line"><button type="submit" class="btn">Show</button>
+{{if .F.Any}}<a href="/incidents" class="go">Clear filters</a>{{end}}</div>
+</form></details>
+{{end}}
+
 <div id="live" class="stack page"{{template "live" .}}>
 <section class="stack">
 <h2>Happening now</h2>
 <ul class="rows lined">
-{{range $d.Open}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true}}</li>
-{{else}}<li><p class="empty-line small">No open incidents right now.</p></li>{{end}}
+{{range $d.Open}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true "Also" .AlsoLine}}</li>
+{{else}}<li><p class="empty-line small">{{if $d.Filter.F.Any}}No open incident matches these filters.{{else}}No open incidents right now.{{end}}</p></li>{{end}}
 </ul>
 </section>
 
@@ -44,14 +58,15 @@
 {{end}}
 
 {{/* The past ones, under the day each began (byDay). */}}
-{{if $d.Past}}
+{{if and (not $d.Days) $d.Filter.F.Any}}<p class="small">No past incident matches these filters.</p>{{end}}
+{{if $d.Days}}
 <section class="stack lg">
 <div class="stack sm"><h2>{{$d.Since}}</h2>
 <p class="small">Times are as posted on each official status page. “First seen” is our own first reading, where the page gave no start.</p></div>
 {{range $d.Days}}<div class="stack sm">
-<h3>{{.Label}}</h3>
+<h3>{{if .Date}}<time datetime="{{.Date}}">{{.Label}}</time>{{else}}{{.Label}}{{end}}</h3>
 <ul class="rows lined">
-{{range .Rows}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true}}</li>
+{{range .Rows}}<li>{{template "row-inc" dict "I" .I "Name" .Name "D" .D "Now" $.Now "Service" true "Said" true "Also" .AlsoLine}}</li>
 {{end}}</ul>
 </div>
 {{end}}

@@ -19,6 +19,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/probe"
+	_ "github.com/opensi-health/opensi-health/internal/probe/kinds/openai" // registers llm.openai
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
@@ -228,6 +229,7 @@ func newProbeRig(t *testing.T) *probeRig {
 	t.Helper()
 
 	r := &probeRig{repo: newFakeRepo(), clk: newClock()}
+	r.clk.add(keyChecksSince.Add(time.Hour).Sub(r.clk.now()))
 	r.probes = NewProbes(r.repo, testCipher(t), r.clk.now, nil)
 	r.probes.resolver = fakeResolver{"api.example.com": {"93.184.216.34"}, "inside.example": {"10.0.0.5"}}
 	r.prober = &fakeProber{getenv: r.probes.getenv, res: probe.Result{Class: probe.OK, TTFT: 420 * time.Millisecond}}
@@ -1232,6 +1234,8 @@ func TestNormalizeEmail(t *testing.T) {
 		// Plain ASCII only.
 		"jos\u00e9@example.com", "ada@ex\u00e4mple.com", "\u212aim@example.com", "kim@example.\u212aom", "\u0130da@example.com",
 		"\u0430da@example.com", "ada\u200b@example.com", "ada@example.com\u200b", "\ufeffada@example.com", "ada\u00ad@example.com", "ada\xff@example.com",
+		// The database reads "é" as "e", and the Kelvin sign folds to "k".
+		"ada@\u00e9xample.com", "\u00e1da@example.com", "\u212aate@example.com",
 	} {
 		if got, ok := NormalizeEmail(in); ok {
 			t.Errorf("NormalizeEmail(%q) accepted it as %q", in, got)
@@ -1406,5 +1410,125 @@ func TestOwnKeyIsNeverLoggedOrAlerted(t *testing.T) {
 
 	if strings.Contains(fmt.Sprintf("%+v", alerts), "customer-secret") {
 		t.Fatalf("the key is in an alert: %+v", alerts)
+	}
+}
+
+// The probers of customers' checks are this service's own: they see the
+// customer's key, and they refuse an address inside our network at the moment
+// of the call, whatever was checked when the URL was saved.
+func TestI69ACustomersCheckUsesItsKeyAndTheGuard(t *testing.T) {
+	ctx := context.Background()
+
+	var asked []string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusTeapot)
+	}))
+	defer srv.Close()
+
+	run := func(rt http.RoundTripper) {
+		t.Helper()
+
+		r := newProbeRig(t)
+		p := NewProbes(r.repo, testCipher(t), r.clk.now, nil)
+		p.resolver, p.transport = r.probes.resolver, rt
+
+		if err := p.Create(ctx, 1, Pro, goodProbe); err != nil {
+			t.Fatal(err)
+		}
+
+		// What the name resolves to later is not up to us.
+		for _, target := range r.repo.targets {
+			target.BaseURL = srv.URL
+		}
+
+		if n, err := p.RunDue(ctx, r.clk.now()); n != 1 || err != nil {
+			t.Fatalf("RunDue = %d, %v", n, err)
+		}
+	}
+
+	run(nil)
+
+	if len(asked) != 0 {
+		t.Fatalf("a check reached %s, inside our network", srv.URL)
+	}
+
+	run(http.DefaultTransport)
+
+	if len(asked) != 1 || asked[0] != "Bearer "+goodProbe.Key {
+		t.Fatalf("the provider was asked with %q, want the customer's key", asked)
+	}
+}
+
+// Before keyChecksSince a check with the customer's key made no call and was
+// stored as an auth error. The first real result starts its record: a good
+// one is no recovery, and a bad one counts as the first. A failure from after
+// that time is told like any other, and so is one of a check of another kind.
+func TestAStreakFromBeforeTheCallsWereMadeIsForgotten(t *testing.T) {
+	before, after := keyChecksSince.Add(-9*24*time.Hour), keyChecksSince.Add(10*time.Minute)
+
+	for name, c := range map[string]struct {
+		kind    string
+		since   time.Time
+		last    probe.ErrClass
+		results []probe.ErrClass
+		alerts  []bool // failing, or passing again
+		start   time.Time
+	}{
+		"it passes":                 {"llm.openai", before, probe.AuthError, []probe.ErrClass{probe.OK, probe.OK}, nil, time.Time{}},
+		"nothing to judge, then ok": {"llm.openai", before, probe.AuthError, []probe.ErrClass{probe.Inconclusive, probe.OK}, nil, time.Time{}},
+		"the key is refused":        {"llm.openai", before, probe.AuthError, []probe.ErrClass{probe.AuthError, probe.AuthError}, nil, keyChecksSince.Add(time.Hour)},
+		"and refused a third time": {"llm.openai", before, probe.AuthError,
+			[]probe.ErrClass{probe.AuthError, probe.AuthError, probe.AuthError, probe.OK}, []bool{true, false}, time.Time{}},
+		"a failure from after it": {"llm.openai", after, probe.AuthError, []probe.ErrClass{probe.OK}, []bool{false}, time.Time{}},
+		"another kind of failure": {"llm.openai", before, probe.Timeout, []probe.ErrClass{probe.OK}, []bool{false}, time.Time{}},
+		"a check of an address":   {catalog.KindHTTP, before, probe.AuthError, []probe.ErrClass{probe.OK}, []bool{false}, time.Time{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newProbeRig(t)
+			ctx := context.Background()
+
+			var got []bool
+
+			r.probes.SetAlert(func(_ context.Context, a PrivateAlert) { got = append(got, a.Failing) })
+
+			in := goodProbe
+			in.Kind = c.kind
+
+			if err := r.probes.Create(ctx, 1, Pro, in); err != nil {
+				t.Fatal(err)
+			}
+
+			list, _ := r.probes.List(ctx, 1)
+			if err := r.repo.SavePrivateResult(ctx, 1, list[0].ID, store.PrivateResult{
+				Class: uint8(c.last), TTFTMS: -1, At: r.clk.now().Add(-time.Hour), Streak: 2000, FailingSince: c.since,
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			for _, class := range c.results {
+				r.prober.res = probe.Result{Class: class}
+
+				if n, err := r.probes.RunDue(ctx, r.clk.now()); n != 1 || err != nil {
+					t.Fatalf("RunDue = %d, %v", n, err)
+				}
+
+				r.clk.add(10 * time.Minute)
+			}
+
+			if !slices.Equal(got, c.alerts) {
+				t.Errorf("told %v, want %v", got, c.alerts)
+			}
+
+			if list, _ = r.probes.List(ctx, 1); !list[0].FailingSince.Equal(c.start) {
+				t.Errorf("failing since %v, want %v", list[0].FailingSince, c.start)
+			}
+		})
+	}
+
+	// A check the customer runs was always really called.
+	if neverCalled(store.PrivateTarget{Kind: "llm.openai", Reported: true, LastClass: int(probe.AuthError), FailStreak: 5, FailingSince: before}) {
+		t.Error("a reported check's streak is forgotten")
 	}
 }

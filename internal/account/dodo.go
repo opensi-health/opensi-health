@@ -243,9 +243,13 @@ func notApplied(why string) error {
 	return httpx.Error{Code: http.StatusUnprocessableEntity, Message: "event not applied: " + why}
 }
 
-// dodoStatus puts a Dodo subscription status in the words apply knows.
-// A subscription on hold (a renewal that could not be charged) ends the paid
-// plan until a payment succeeds, by Dodo's retry or a new payment method.
+// dodoStatus puts a Dodo subscription status in the words apply knows. It has
+// every status of Dodo's API (SubscriptionStatus, read 2026-12-22).
+//
+// A renewal that could not be charged leaves the subscription past_due while
+// the grace period set in Dodo's dashboard runs, and the buyer keeps the plan;
+// with no grace period, or once it is over, it is on_hold and the paid plan
+// ends. Dodo keeps trying to charge in both, and says "active" once it did.
 var dodoStatus = map[string]string{
 	"pending":   "incomplete", // not paid yet: the plan stays as it is
 	"active":    "active",
@@ -268,6 +272,7 @@ func (b *Billing) dodoChange(ctx context.Context, payload []byte) (change, bool,
 			Status          string            `json:"status"`
 			ProductID       string            `json:"product_id"`
 			NextBillingDate time.Time         `json:"next_billing_date"`
+			CancelAtNext    bool              `json:"cancel_at_next_billing_date"`
 			Metadata        map[string]string `json:"metadata"`
 			Customer        struct {
 				CustomerID string `json:"customer_id"`
@@ -296,6 +301,15 @@ func (b *Billing) dodoChange(ctx context.Context, payload []byte) (change, bool,
 		return c, false, err
 	}
 
+	// An event that pays for nothing, of a team that is not there: the
+	// account was deleted. There is nothing to end, and a retry would find
+	// the same.
+	if !ok && ended(status) {
+		b.log.Infof("billing: dodo subscription %s is %s and its team is gone; nothing to change", d.SubscriptionID, d.Status)
+
+		return c, false, nil
+	}
+
 	if !ok {
 		// Never guess whose plan this is: the operator matches it by hand.
 		b.log.Errorf("billing: dodo subscription %s names no known team; nothing changed", d.SubscriptionID)
@@ -314,6 +328,10 @@ func (b *Billing) dodoChange(ctx context.Context, payload []byte) (change, bool,
 	if p, ok := b.plans[Dodo][d.ProductID]; ok {
 		c.plan = p
 	}
+
+	// Cancelled at the end of the period it is still active, and every event
+	// says so until the buyer takes it back. Over, it is not about to end.
+	c.cancelAtEnd = d.CancelAtNext && paying(status)
 
 	c.periodEnd = sub.CurrentPeriodEnd
 	// While past_due the next billing date ends a period that is not paid, so

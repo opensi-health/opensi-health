@@ -205,7 +205,9 @@ func TestWalkVisitorRoutes(t *testing.T) {
 	// Walked by a task, or a redirect the walk lands on.
 	other := map[string]bool{"/reports": true, "/report": true, "/newsletter/confirm": true, "/newsletter/unsubscribe": true,
 		// Only where SITES_PRIVATE is on, which it is not here.
-		"/watch": true, "/watch/state": true}
+		"/watch": true, "/watch/state": true,
+		// Only where SITES_PUBLIC is on, which it is not here.
+		"/add": true, "/add/{host}": true, "/bot": true, "/site/{host}": true, "/site/{host}/owner": true, "/suggest": true, "/track": true}
 
 	pages := walkVPages(t)
 	routes, families := walkVRoutes(t)

@@ -6,9 +6,22 @@ import (
 	"gofr.dev/pkg/gofr/http/response"
 
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/sites"
+	"github.com/opensi-health/opensi-health/internal/store"
 )
 
 type obj = map[string]any
+
+// siteStates are the states of a submitted website, as the data API gives
+// them.
+func siteStates() []string {
+	out := make([]string, len(sites.States))
+	for i, s := range sites.States {
+		out[i] = s.Slug()
+	}
+
+	return out
+}
 
 // outsideHistory describes the 403 of window.
 const outsideHistory = "The range is older than the plan's history window"
@@ -93,7 +106,7 @@ func (a *API) Spec() obj {
 		"last_run_at": when("When the newest score was made"),
 	}}
 
-	return a.mineSpec(obj{
+	spec := obj{
 		"openapi": "3.0.3",
 		"info": obj{
 			"title": "OpenSI Health data API", "version": "1.0.0",
@@ -210,7 +223,22 @@ func (a *API) Spec() obj {
 				[]obj{param("slug", "path", "string", "Service slug", true)}, jsonBody(obj{"type": "object", "properties": obj{"counted": obj{"type": "boolean"}}})),
 				"Cross-site request refused")},
 		},
-	})
+	}
+
+	if a.Site != nil {
+		spec["paths"].(obj)["/sites/{host}"] = obj{"get": op("One website that a visitor submitted (public, rate-limited)", false,
+			[]obj{param("host", "path", "string", "Host name, such as example.com", true)}, jsonBody(ref("Site")))}
+		spec["components"].(obj)["schemas"].(obj)["Site"] = obj{"type": "object",
+			"description": "What our website check, or the website's own status page, says. A website that responds is not a product that works: there is no status and no uptime here.",
+			"properties": obj{
+				"host": obj{"type": "string"}, "source": obj{"type": "string", "enum": []string{store.SiteOwn, store.SiteOfficial}},
+				"state": obj{"type": "string", "enum": siteStates()}, "since": obj{"type": "string", "format": "date-time"},
+				"checks_24h":   obj{"type": "integer", "description": "Our checks of the last 24 hours that gave a reading. Absent when the source is official."},
+				"answered_24h": obj{"type": "integer", "description": "Those the website answered."},
+			}}
+	}
+
+	return a.mineSpec(spec)
 }
 
 func (a *API) openapi(ctx *gofr.Context) (any, error) {

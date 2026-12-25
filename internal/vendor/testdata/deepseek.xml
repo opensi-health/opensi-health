@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>DeepSeek</title>
+    <link>https://status.deepseek.com</link>
+    <description>Status updates for DeepSeek</description>
+    <pubDate>Fri, 18 Dec 2026 14:29:15 +0800</pubDate>
+    <lastBuildDate>Fri, 18 Dec 2026 14:29:15 +0800</lastBuildDate>
+    <item>
+      <title>DeepSeek API 部分中断（DeepSeek API Partially Unavailable）</title>
+      <link>https://status.deepseek.com/incidents/7388215969500</link>
+      <description>&lt;p&gt;&lt;strong&gt;Status:&lt;/strong&gt; Resolved&lt;/p&gt;&lt;p&gt;本次问题已解决，服务已恢复。&#xA;&#xA;The incident has been resolved and service has been restored.&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Affected components:&lt;/strong&gt; DeepSeek V4 Pro API服务(API Service)&lt;/p&gt;</description>
+      <guid>urn:flashduty:change:7388215969500</guid>
+      <pubDate>Tue, 15 Dec 2026 19:10:13 +0800</pubDate>
+    </item>
+    <item>
+      <title>DeepSeek 网页 部分中断（DeepSeek Web Partially Unavailable）</title>
+      <link>https://status.deepseek.com/incidents/7387201450716</link>
+      <description>&lt;p&gt;&lt;strong&gt;Status:&lt;/strong&gt; Resolved&lt;/p&gt;&lt;p&gt;本次问题已解决，服务已恢复。&#xA;&#xA;The incident has been resolved and service has been restored.&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Affected components:&lt;/strong&gt; 对话服务(Chatservice)&lt;/p&gt;</description>
+      <guid>urn:flashduty:change:7387201450716</guid>
+      <pubDate>Tue, 15 Dec 2026 13:39:58 +0800</pubDate>
+    </item>
+    <item>
+      <title>DeepSeek 网页/API 性能下降（DeepSeek Web/API Degraded Performance）</title>
+      <link>https://status.deepseek.com/incidents/7369300194456</link>
+      <description>&lt;p&gt;&lt;strong&gt;Status:&lt;/strong&gt; Resolved&lt;/p&gt;&lt;p&gt;本次问题已解决，服务已恢复。&#xA;&#xA;The incident has been resolved and service has been restored.&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Affected components:&lt;/strong&gt; DeepSeek V4 Pro API服务(API Service), DeepSeek V4.1 Flash API服务(API Service)&lt;/p&gt;</description>
+      <guid>urn:flashduty:change:7369300194456</guid>
+      <pubDate>Fri, 11 Dec 2026 12:32:34 +0800</pubDate>
+    </item>
+    <item>
+      <title>DeepSeek 平台服务不可用 （DeepSeek Platform Service is not available）</title>
+      <link>https://status.deepseek.com/incidents/7325565294107</link>
+      <description>&lt;p&gt;&lt;strong&gt;Status:&lt;/strong&gt; Resolved&lt;/p&gt;&lt;p&gt;本次问题已解决，服务已恢复。&#xA;&#xA;The incident has been resolved and service has been restored.&lt;/p&gt;</description>
+      <guid>urn:flashduty:change:7325565294107</guid>
+      <pubDate>Tue, 01 Dec 2026 15:16:07 +0800</pubDate>
+    </item>
+  </channel>
+</rss>

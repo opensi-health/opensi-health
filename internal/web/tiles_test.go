@@ -347,7 +347,7 @@ func TestEveryServiceIsOnATileThatAnswersThePointer(t *testing.T) {
 				continue
 			}
 
-			if name == "directory" && !strings.Contains(tag, `class="row svc"`) {
+			if name == "directory" && listedIn(tag) != 1 {
 				t.Errorf("%s: the tile of %s is not one of its page: %s", name, v.Def.Slug, tag)
 			}
 

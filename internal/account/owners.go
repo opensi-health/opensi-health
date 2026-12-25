@@ -159,6 +159,10 @@ func NewOwners(h *Handlers, d OwnersDeps) *Owners {
 	o.looks.SetClock(o.now)
 	o.codes.SetClock(o.now)
 
+	if h.Profiles != nil {
+		h.Profiles.unclaimed = o.Load
+	}
+
 	return o
 }
 

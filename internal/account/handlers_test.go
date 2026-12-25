@@ -50,6 +50,8 @@ func newRenderer(t *testing.T) tmplRenderer {
 	fm := template.FuncMap{
 		"theName":  func(n string) string { return n },
 		"icon":     func(string) template.HTML { return "" },
+		"dot":      func(string) template.HTML { return "" },
+		"floor":    func(catalog.Category) string { return "" },
 		"asset":    func(name string) string { return "/static/" + name },
 		"kindName": func(k string) string { return k },
 		"lower":    strings.ToLower,
@@ -95,6 +97,9 @@ type fakeAlerts struct {
 	// How often the rules and channels were read, and each batch added.
 	ruleReads, channelReads int
 	batches                 []int
+	// removed are the removals that can be taken back, by what Undo takes.
+	removed map[uint64]store.Removed
+	sent    []store.SentAlert
 }
 
 func (f *fakeAlerts) Rules(_ context.Context, teamID uint64) ([]store.AlertRule, error) {
@@ -123,22 +128,10 @@ func (f *fakeAlerts) AddRule(_ context.Context, in RuleInput) error {
 	}
 
 	f.rules = append(f.rules, store.AlertRule{
-		ID: f.next, TeamID: in.TeamID, ServiceID: in.ServiceID, Kind: kind, MinSeverity: uint8(in.MinSeverity),
+		ID: f.next, TeamID: in.TeamID, ServiceID: in.ServiceID, Kind: kind, MinSeverity: uint8(in.MinSeverity), Channels: in.Channels,
 	})
 
 	return nil
-}
-
-func (f *fakeAlerts) DeleteRule(_ context.Context, teamID, id uint64) error {
-	for i, r := range f.rules {
-		if r.ID == id && r.TeamID == teamID {
-			f.rules = append(f.rules[:i], f.rules[i+1:]...)
-
-			return nil
-		}
-	}
-
-	return httpx.NotFound("No such alert.")
 }
 
 // AddRules mirrors notify.Manager: a pick past the plan is refused whole, and
@@ -180,7 +173,7 @@ func (f *fakeAlerts) AddRules(_ context.Context, in []RuleInput) ([]store.AlertR
 		}
 
 		f.next++
-		rule := store.AlertRule{ID: f.next, TeamID: r.TeamID, ServiceID: r.ServiceID, Kind: kind, MinSeverity: uint8(r.MinSeverity)}
+		rule := store.AlertRule{ID: f.next, TeamID: r.TeamID, ServiceID: r.ServiceID, Kind: kind, MinSeverity: uint8(r.MinSeverity), Channels: r.Channels}
 		f.rules = append(f.rules, rule)
 		out = append(out, rule)
 	}
@@ -228,7 +221,7 @@ func (f *fakeAlerts) AddChannel(_ context.Context, in ChannelInput) (string, err
 	}
 
 	f.next++
-	c := store.AlertChannel{ID: f.next, TeamID: in.TeamID, Kind: in.Kind, Target: in.Email, Enabled: true}
+	c := store.AlertChannel{ID: f.next, TeamID: in.TeamID, Kind: in.Kind, Name: in.Name, Target: in.Email, Enabled: true}
 
 	secret := ""
 	if in.Kind == ChannelWebhook {
@@ -239,8 +232,6 @@ func (f *fakeAlerts) AddChannel(_ context.Context, in ChannelInput) (string, err
 
 	return secret, nil
 }
-
-func (f *fakeAlerts) DeleteChannel(context.Context, uint64, uint64) error { return nil }
 
 type fakeReq struct {
 	ctx context.Context
@@ -267,6 +258,7 @@ func newHandlerRig(t *testing.T, baseURL string) *handlerRig {
 	t.Helper()
 
 	r := &handlerRig{t: t, repo: newFakeRepo(), mail: &fakeMailer{}, clk: newClock(), alerts: &fakeAlerts{}}
+	r.repo.alerts = r.alerts
 	r.h = NewHandlers(Deps{
 		Store: r.repo, Alerts: r.alerts, Renderer: newRenderer(t), Mailer: r.mail, Cipher: testCipher(t), Now: r.clk.now,
 		BaseURL: baseURL, SessionSecret: "s3cret", AdminEmails: []string{"Root@Example.com"},
@@ -1905,8 +1897,9 @@ func TestSmallViewHelpers(t *testing.T) {
 		t.Error("DistinctID must be empty for nobody and opaque for a user")
 	}
 
-	if day(time.Time{}) != "never" || day(time.Date(2026, 10, 4, 23, 30, 0, 0, time.FixedZone("x", -5*3600))) != "5 Oct 2026" {
-		t.Errorf("day = %q, %q", day(time.Time{}), day(time.Date(2026, 10, 4, 23, 30, 0, 0, time.FixedZone("x", -5*3600))))
+	utc := &Session{}
+	if utc.Day(time.Time{}) != "never" || utc.Day(time.Date(2026, 10, 4, 23, 30, 0, 0, time.FixedZone("x", -5*3600))) != "5 Oct 2026" {
+		t.Errorf("Day = %q, %q", utc.Day(time.Time{}), utc.Day(time.Date(2026, 10, 4, 23, 30, 0, 0, time.FixedZone("x", -5*3600))))
 	}
 
 	if count(Unlimited) != "unlimited" || count(0) != "0" || count(15) != "15" {
@@ -2164,7 +2157,7 @@ func TestInvitePassesStorageErrorsOn(t *testing.T) {
 // ---- alerts and channels ----
 
 // scopedAlerts is fakeAlerts with what notify.Manager adds: a channel is
-// deleted only by its own team, and any call can be made to fail.
+// removed only by its own team, and any call can be made to fail.
 type scopedAlerts struct {
 	*fakeAlerts
 
@@ -2195,16 +2188,12 @@ func (a scopedAlerts) AddChannel(ctx context.Context, in ChannelInput) (string, 
 	return a.fakeAlerts.AddChannel(ctx, in)
 }
 
-func (a scopedAlerts) DeleteChannel(_ context.Context, teamID, id uint64) error {
-	for i, c := range a.channels {
-		if c.ID == id && c.TeamID == teamID {
-			a.fakeAlerts.channels = append(a.channels[:i], a.channels[i+1:]...)
-
-			return nil
-		}
+func (a scopedAlerts) RemoveChannel(ctx context.Context, teamID, id uint64) (uint64, error) {
+	if err := a.fail["remove channel"]; err != nil {
+		return 0, err
 	}
 
-	return httpx.NotFound("No such channel.")
+	return a.fakeAlerts.RemoveChannel(ctx, teamID, id)
 }
 
 // The visitor is told the alert could not be added, so it must not have
@@ -2293,7 +2282,7 @@ func TestAlertAndChannelHandlers(t *testing.T) {
 	}
 
 	// An email channel goes to the signed-in address, whatever is posted.
-	if err := r.h.d.Alerts.DeleteChannel(context.Background(), s.TeamID, r.alerts.channels[0].ID); err != nil {
+	if _, err := r.h.d.Alerts.RemoveChannel(context.Background(), s.TeamID, r.alerts.channels[0].ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -2368,7 +2357,7 @@ func TestAlertAndChannelHandlers(t *testing.T) {
 	}
 
 	// The owner deletes both; a second delete finds nothing.
-	if out, err := post(r.h.ChannelDelete, url.Values{}, uintString(hook.ID)); err != nil || location(t, out) != "/app?msg=channel_deleted" {
+	if out, err := post(r.h.ChannelDelete, url.Values{}, uintString(hook.ID)); err != nil || !strings.HasPrefix(location(t, out), "/app?msg=channel_deleted&undo=") {
 		t.Fatalf("delete channel: %v, %v", out, err)
 	}
 
@@ -2376,7 +2365,7 @@ func TestAlertAndChannelHandlers(t *testing.T) {
 		t.Fatalf("delete channel twice: %v", err)
 	}
 
-	if out, err := post(r.h.AlertDelete, url.Values{}, uintString(rule.ID)); err != nil || location(t, out) != "/app?msg=alert_deleted" {
+	if out, err := post(r.h.AlertDelete, url.Values{}, uintString(rule.ID)); err != nil || !strings.HasPrefix(location(t, out), "/app?msg=alert_deleted&undo=") {
 		t.Fatalf("delete alert: %v, %v", out, err)
 	}
 
@@ -2407,7 +2396,7 @@ func TestAlertForAServiceThatLeftTheCatalog(t *testing.T) {
 	}
 
 	out, err = r.req(r.h.AlertDelete, exchange(cookie, url.Values{"csrf": {s.CSRF}}), uintString(r.alerts.rules[0].ID))
-	if err != nil || location(t, out) != "/app?msg=alert_deleted" || len(r.alerts.rules) != 0 {
+	if err != nil || !strings.HasPrefix(location(t, out), "/app?msg=alert_deleted&undo=") || len(r.alerts.rules) != 0 {
 		t.Fatalf("delete: %v, %v", out, err)
 	}
 }
@@ -2711,6 +2700,8 @@ func TestChannelTestAndLastDelivery(t *testing.T) {
 	})
 
 	page := r.pages(cookie, "/app/channels")
+	page += "\n" + strings.Join(strings.Fields(tagsRe.ReplaceAllString(page, " ")), " ") // and its words alone
+
 	for _, want := range []string{
 		"Last alert", "Nothing sent yet", "Failed 18 Dec 11:22 UTC", "endpoint answered 404", "Delivered 18 Dec 11:22 UTC",
 		`action="/app/channels/2/test"`, "Send test",
@@ -2827,5 +2818,37 @@ func TestAlertMeComesBackWithTheServicePicked(t *testing.T) {
 
 	if strings.Contains(r.pages(cookie, "/app/alerts"), `value="openai" checked`) {
 		t.Error("a service is ticked with none named in the link")
+	}
+}
+
+// The free trial stands beside a plan that can be bought, and not beside one
+// that is coming soon.
+func TestTheTrialIsNamedOnlyWithAPlanThatCanBeBought(t *testing.T) {
+	for _, sold := range []bool{true, false} {
+		r := newHandlerRig(t, "https://health.example")
+		r.h.caps.buy = map[Plan]bool{Pro: sold}
+		cookie, _ := r.signIn("ada@example.com")
+
+		page := r.pages(cookie, "/app/billing")
+		if strings.Contains(page, Trial()) != sold || strings.Contains(page, "Paid plans are coming soon.") == sold {
+			t.Errorf("sold %v: names the trial %v, coming soon %v", sold, strings.Contains(page, Trial()), strings.Contains(page, "Paid plans are coming soon."))
+		}
+	}
+}
+
+// Billing names a payment provider as its customers know it.
+func TestBillingNamesTheProvider(t *testing.T) {
+	r := newHandlerRig(t, "https://health.example")
+	cookie, s := r.signIn("ada@example.com")
+	r.repo.subs[s.TeamID] = store.Subscription{TeamID: s.TeamID, Provider: Dodo, ExternalID: "sub_1", Plan: "pro", Status: "active"}
+
+	if page := r.pages(cookie, "/app/billing"); !strings.Contains(page, "<dt>Payments by</dt><dd>Dodo Payments</dd>") {
+		t.Error("Billing does not name Dodo Payments")
+	}
+
+	for _, p := range Providers {
+		if providerName(p) == p {
+			t.Errorf("%s has no name", p)
+		}
 	}
 }

@@ -176,9 +176,24 @@ func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, 
 		j := job{match: store.RuleMatch{TeamID: a.TeamID, Plan: a.Plan}, channel: c}
 		key := serviceKey(c.ID, a, event)
 
+		// The team's history names each change, and one that did not arrive
+		// is sent again by itself.
+		one, wrong := serviceMessage(a, serviceExtra{times: 1}, d.o.BaseURL, d.o.Now())
+		if wrong == nil {
+			j.msg = &one
+		}
+
 		id, f, err := d.claimOwn(ctx, j, a.ServiceID, event, key)
 		if failed = cmp.Or(failed, err); f != ours {
 			done[a] = f
+
+			continue
+		}
+
+		if c.Left {
+			d.skipLeft(rec, id)
+
+			done[a] = lost
 
 			continue
 		}
@@ -189,9 +204,8 @@ func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, 
 			continue
 		}
 
-		msg, err := serviceMessage(a, serviceExtra{times: 1}, d.o.BaseURL, d.o.Now())
-		if err == nil {
-			err = d.attemptOwn(ctx, c, msg)
+		if err = wrong; err == nil {
+			err = d.attemptOwn(ctx, c, one)
 		}
 
 		rec, cancel := recording(ctx)
@@ -217,9 +231,9 @@ func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, 
 			for _, x := range list {
 				done[x.a] = had
 
-				one, err := serviceMessage(x.a, serviceExtra{times: 1}, d.o.BaseURL, d.o.Now())
-				if err == nil {
-					err = d.repo.HoldForDigest(rec, x.id, digestLine(one, d.o.Now()))
+				err := error(nil)
+				if x.j.msg != nil {
+					err = d.repo.HoldForDigest(rec, x.id, digestLine(*x.j.msg, d.o.Now()))
 				}
 
 				if err != nil {

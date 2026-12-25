@@ -132,6 +132,19 @@ type state struct {
 	green bool
 	// restored: its incident was open when the process started.
 	restored bool
+	// unsure: the level it had then is not stored. Current holds its worst
+	// one until a reading gives the level.
+	unsure bool
+}
+
+// eased reports whether a reading's level is lower only than a level that is
+// not known to be the last one: no news, and nobody is alerted. It is asked
+// once for each reading that gives a level.
+func (s *state) eased(level status.Status) bool {
+	was := s.unsure
+	s.unsure = false
+
+	return was && level < s.open.Current
 }
 
 // Manager is the incident state machine. Observe must be called once a minute
@@ -186,7 +199,7 @@ func (m *Manager) Restore(open []Incident) {
 
 		if named {
 			set := m.set(key)
-			set.tracks = append(set.tracks, &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt})
+			set.tracks = append(set.tracks, &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true, unsure: true})
 
 			continue
 		}
@@ -197,7 +210,7 @@ func (m *Manager) Restore(open []Incident) {
 			continue
 		}
 
-		lane[inc.ServiceID] = &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true}
+		lane[inc.ServiceID] = &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true, unsure: true}
 	}
 }
 
@@ -638,7 +651,7 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 			inc.Detail.Models = union(inc.Detail.Models, o.Affected)
 		}
 
-		if o.Status != inc.Current {
+		if eased := s.eased(o.Status); o.Status != inc.Current {
 			inc.Current = o.Status
 			if o.Status > inc.Severity {
 				inc.Severity = o.Status
@@ -649,7 +662,11 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 			})
 			inc.Summary = Summarise(inc, now)
 
-			events = append(events, Event{Kind: Updated, At: now, Incident: clone(inc)})
+			if eased {
+				noted = true
+			} else {
+				events = append(events, Event{Kind: Updated, At: now, Incident: clone(inc)})
+			}
 		}
 
 	case o.Status == status.Operational:
@@ -931,7 +948,7 @@ func summarise(inc *Incident, now time.Time, dated bool) string {
 		say("the incident lasted "+long+".", "The incident lasted "+long+".")
 	}
 
-	endOurs := !inc.Open() && inc.Detail.DurationSource == DurationRead
+	endOurs := inc.EndIsOurs()
 
 	switch {
 	case !official:
@@ -939,7 +956,7 @@ func summarise(inc *Incident, now time.Time, dated bool) string {
 		b.WriteString(" Start and end are our own readings.")
 	case endOurs:
 		b.WriteString(ownEnd)
-	case inc.StartIsOurs() && !inc.Detail.VendorStarted.IsZero():
+	case inc.StartIsOurs() && !inc.pageStart().IsZero():
 		b.WriteString(" The start is our own reading.")
 	}
 

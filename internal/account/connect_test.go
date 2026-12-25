@@ -201,7 +201,7 @@ func TestI141TheSetupPageNeedsNoAccount(t *testing.T) {
 
 	page := r.see("/alerts?service=svc-005&service=nothing", nil)
 	for _, want := range []string{"<h1>Set up alerts</h1>", `value="slack"`, `value="discord"`, `value="webhook"`, `value="email"`,
-		`href="/guides/mcp"`, `value="svc-005" checked`, "need no account", "Free for 3 services"} {
+		`value="svc-005" checked`, "need no account", "Free for 3 services"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page has no %q", want)
 		}

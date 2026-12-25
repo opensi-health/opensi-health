@@ -1,0 +1,19 @@
+{{/* One service as a tower: a floor for each of the last 24 hours, the
+     newest on top, in the colour of what the hour had. .Tower: see
+     internal/web/tower.go. Made by hand; the windows are the only thing in it
+     that means nothing. */}}
+{{define "look-tower"}}<figure class="tower {{sk .Status}}"><div class="tower-in">{{template "mark" dict "D" .Def "Size" "xl"}}
+<svg viewBox="0 0 460 560" role="img" aria-label="The last 24 hours, one floor for each hour: {{.Say}}">
+<defs><g id="fl0"><path class="tw-l" d="M-80 -40L0 0v14L-80 -26z"/><path class="tw-r" d="M0 0L80 -40v14L0 14z"/><path class="tw-on" d="M-76 -34.5L-68 -30.5v7L-76 -27.5zM-63.5 -28.2L-55.5 -24.2v7L-63.5 -21.2zM-38.5 -15.8L-30.5 -11.8v7L-38.5 -8.8zM-26 -9.5L-18 -5.5v7L-26 -2.5zM-13.5 -3.2L-5.5 0.8v7L-13.5 3.8zM5.5 0.8L13.5 -3.2v7L5.5 7.8zM30.5 -11.8L38.5 -15.8v7L30.5 -4.8zM43 -18L51 -22v7L43 -11zM68 -30.5L76 -34.5v7L68 -23.5z"/><path class="tw-off" d="M-51 -22L-43 -18v7L-51 -15zM18 -5.5L26 -9.5v7L18 1.5zM55.5 -24.2L63.5 -28.2v7L55.5 -17.2z"/></g>
+<g id="fl1"><path class="tw-l" d="M-80 -40L0 0v14L-80 -26z"/><path class="tw-r" d="M0 0L80 -40v14L0 14z"/><path class="tw-on" d="M-63.5 -28.2L-55.5 -24.2v7L-63.5 -21.2zM-51 -22L-43 -18v7L-51 -15zM-38.5 -15.8L-30.5 -11.8v7L-38.5 -8.8zM-26 -9.5L-18 -5.5v7L-26 -2.5zM5.5 0.8L13.5 -3.2v7L5.5 7.8zM18 -5.5L26 -9.5v7L18 1.5zM43 -18L51 -22v7L43 -11zM55.5 -24.2L63.5 -28.2v7L55.5 -17.2zM68 -30.5L76 -34.5v7L68 -23.5z"/><path class="tw-off" d="M-76 -34.5L-68 -30.5v7L-76 -27.5zM-13.5 -3.2L-5.5 0.8v7L-13.5 3.8zM30.5 -11.8L38.5 -15.8v7L30.5 -4.8z"/></g>
+<g id="fl2"><path class="tw-l" d="M-80 -40L0 0v14L-80 -26z"/><path class="tw-r" d="M0 0L80 -40v14L0 14z"/><path class="tw-on" d="M-76 -34.5L-68 -30.5v7L-76 -27.5zM-51 -22L-43 -18v7L-51 -15zM-26 -9.5L-18 -5.5v7L-26 -2.5zM-13.5 -3.2L-5.5 0.8v7L-13.5 3.8zM18 -5.5L26 -9.5v7L18 1.5zM30.5 -11.8L38.5 -15.8v7L30.5 -4.8zM43 -18L51 -22v7L43 -11zM55.5 -24.2L63.5 -28.2v7L55.5 -17.2z"/><path class="tw-off" d="M-63.5 -28.2L-55.5 -24.2v7L-63.5 -21.2zM-38.5 -15.8L-30.5 -11.8v7L-38.5 -8.8zM5.5 0.8L13.5 -3.2v7L5.5 7.8zM68 -30.5L76 -34.5v7L68 -23.5z"/></g>
+<g id="fl3"><path class="tw-l" d="M-80 -40L0 0v14L-80 -26z"/><path class="tw-r" d="M0 0L80 -40v14L0 14z"/><path class="tw-on" d="M-76 -34.5L-68 -30.5v7L-76 -27.5zM-63.5 -28.2L-55.5 -24.2v7L-63.5 -21.2zM-51 -22L-43 -18v7L-51 -15zM-38.5 -15.8L-30.5 -11.8v7L-38.5 -8.8zM-13.5 -3.2L-5.5 0.8v7L-13.5 3.8zM5.5 0.8L13.5 -3.2v7L5.5 7.8zM18 -5.5L26 -9.5v7L18 1.5zM30.5 -11.8L38.5 -15.8v7L30.5 -4.8zM55.5 -24.2L63.5 -28.2v7L55.5 -17.2zM68 -30.5L76 -34.5v7L68 -23.5z"/><path class="tw-off" d="M-26 -9.5L-18 -5.5v7L-26 -2.5zM43 -18L51 -22v7L43 -11z"/></g></defs>
+<path class="ground" d="M10 452L230 342L450 452L230 562z"/>
+<g class="ghosts"><path class="gl" d="M74 293.0L112 312V432L74 413.0z"/><path class="gr" d="M112 312L150 293.0V413.0L112 432z"/><path class="gt" d="M74 293.0L112 312L150 293.0L112 274.0z"/><path class="gl" d="M316 329.0L358 350V424L316 403.0z"/><path class="gr" d="M358 350L400 329.0V403.0L358 424z"/><path class="gt" d="M316 329.0L358 350L400 329.0L358 308.0z"/></g>
+<path class="pool" d="M102 468L230 404L358 468L230 532z"/>
+{{range .Floors}}<use href="#fl{{.Kind}}" x="230" y="{{.Y}}" class="{{sk .Status}}"><title>{{.Tip}}</title></use>{{end}}
+<path class="roof" d="M150 132L230 172L310 132L230 92z"/><path class="post" d="M230 132V104"/>
+<path class="tick" d="M318 139h22M318 461h22"/><text x="348" y="144">Now</text><text x="348" y="466">24 h ago</text>
+<g class="ghosts"><path class="gl" d="M110 489.0L144 506V536L110 519.0z"/><path class="gr" d="M144 506L178 489.0V519.0L144 536z"/><path class="gt" d="M110 489.0L144 506L178 489.0L144 472.0z"/></g>
+</svg></div>
+<figcaption><b>{{.Say}}</b> Each floor is one hour.{{with .More}} {{.}}{{end}}</figcaption></figure>{{end}}

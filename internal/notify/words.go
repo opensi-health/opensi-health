@@ -60,7 +60,7 @@ func (v *view) say(inc *incident.Incident, reopened bool) {
 	}
 
 	v.Gone = page + " says " + which + " is resolved."
-	if inc.Detail.DurationSource == "read" {
+	if inc.EndIsOurs() {
 		v.Gone = page + " no longer lists " + which + " as open."
 
 		// It never listed one: it had a headline, or a part in trouble.

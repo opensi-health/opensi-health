@@ -95,8 +95,10 @@ func (d *Dispatcher) ended(rec context.Context, j job, id uint64, event, key str
 		// Unrecorded, the row looks abandoned: this process knows better.
 		if recorded != nil {
 			d.tries.settle(key, had, d.o.Now())
-		} else {
-			d.tries.drop(key)
+		} else if d.tries.drop(key) {
+			if err := d.repo.DropMessage(rec, id); err != nil {
+				d.o.Logger.Errorf("notify: forgetting the text of delivery %d: %v", id, err)
+			}
 		}
 
 		return had
@@ -250,11 +252,28 @@ func (t *tries) settle(key string, f fate, now time.Time) {
 	t.put(key, try{done: f}, now)
 }
 
-func (t *tries) drop(key string) {
+// hold has a delivery wait while a person sends it again.
+func (t *tries) hold(key string, now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
+	x := t.by[key]
+	if until := now.Add(firstPause); until.After(x.next) {
+		x.next = until
+	}
+
+	t.put(key, x, now)
+}
+
+// drop forgets a delivery that went, and says whether it had failed before.
+func (t *tries) drop(key string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	_, failed := t.by[key]
 	delete(t.by, key)
+
+	return failed
 }
 
 // put stores one, and once an hour drops those no alert is raised for any

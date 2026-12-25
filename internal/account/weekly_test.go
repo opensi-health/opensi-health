@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,9 @@ func (r *launchRig) runWeekly() int {
 
 const offerTitle = "Get the weekly email?"
 
+// weeklyIsOff finds the switch's state, whatever sign is drawn before the word.
+var weeklyIsOff = regexp.MustCompile(`id="weekly-state">(?:\s*<[^>]*>)*Off<`)
+
 // A signed-in person gets the weekly email only by turning it on, with no
 // second mail to confirm; then every week once. The switch, the home page's
 // form and the unsubscribe link change one record, and the last word wins.
@@ -53,7 +57,7 @@ func TestI114TheWeeklyEmailIsSentToThoseWhoTurnedItOnAndNobodyElse(t *testing.T)
 	_, _ = r.signIn("cleo@example.com") // never answers
 
 	// Off until turned on, and offered on the overview and the alerts page.
-	if got := r.pages(ada, "/app/settings"); !strings.Contains(got, `id="weekly-state"><i></i>Off<`) || strings.Contains(got, offerTitle) {
+	if got := r.pages(ada, "/app/settings"); !weeklyIsOff.MatchString(got) || strings.Contains(got, offerTitle) {
 		t.Error("Settings does not show the switch as off")
 	}
 
@@ -116,7 +120,7 @@ func TestI114TheWeeklyEmailIsSentToThoseWhoTurnedItOnAndNobodyElse(t *testing.T)
 		t.Fatalf("the unsubscribe link of a switched-on address: %v, %v", ok, err)
 	}
 
-	if !strings.Contains(r.pages(ada, "/app/settings"), `id="weekly-state"><i></i>Off<`) || strings.Contains(r.pages(ada, "/app"), offerTitle) {
+	if !weeklyIsOff.MatchString(r.pages(ada, "/app/settings")) || strings.Contains(r.pages(ada, "/app"), offerTitle) {
 		t.Error("after the unsubscribe link the switch is not off, or it is offered again")
 	}
 

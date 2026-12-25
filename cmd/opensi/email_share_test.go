@@ -75,6 +75,12 @@ func (s *shareStore) InsertDelivery(context.Context, store.Delivery, time.Time) 
 	return s.next, true, nil
 }
 
+func (s *shareStore) SaveMessage(context.Context, uint64, uint64, string, time.Time) error {
+	return nil
+}
+
+func (s *shareStore) DropMessage(context.Context, uint64) error { return nil }
+
 func (s *shareStore) FinishDelivery(_ context.Context, _ uint64, state, _ string, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

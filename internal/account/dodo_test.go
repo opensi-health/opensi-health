@@ -471,3 +471,127 @@ func TestDodoPortal(t *testing.T) {
 		t.Error("a Stripe subscription would open Dodo's portal")
 	}
 }
+
+// Every status of Dodo's subscription (SubscriptionStatus in their API) is
+// known, and does to the plan what their documents say of access: active and
+// past_due keep it, on hold and paused revoke it until it is active again.
+func TestI65EveryDodoStatusIsApplied(t *testing.T) {
+	for status, want := range map[string]string{
+		"pending": "pro", // says nothing yet: the plan stays as it is
+		"active":  "pro", "past_due": "pro",
+		"on_hold": "free", "paused": "free", "cancelled": "free", "failed": "free", "expired": "free",
+	} {
+		r := newBillingRig(t)
+		r.b = NewBilling(r.repo, dodoConfig(DodoLive), "https://health.example", r.clk.now, nil)
+		meta := map[string]string{"team_id": fmt.Sprint(r.team), "plan": "pro"}
+
+		if err := r.dodo(t, "msg_1", r.dodoEvent("subscription.active", "active", "pdt_monthly", meta)); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := r.dodo(t, "msg_2", r.dodoEvent("subscription.updated", status, "pdt_monthly", meta)); err != nil {
+			t.Errorf("%s: delivery = %v", status, err)
+		}
+
+		if got := r.repo.plan(r.team); got != want {
+			t.Errorf("%s: plan %q, want %q", status, got, want)
+		}
+	}
+}
+
+// Cancelled at the end of the period: the plan stays, the subscription keeps
+// that it ends, and it forgets it when the buyer takes it back or it is over.
+func TestI66ACancellationAtThePeriodsEndIsKept(t *testing.T) {
+	r := newBillingRig(t)
+	r.b = NewBilling(r.repo, dodoConfig(DodoLive), "https://health.example", r.clk.now, nil)
+	meta := map[string]string{"team_id": fmt.Sprint(r.team), "plan": "pro"}
+
+	for i, c := range []struct {
+		status          string
+		cancelling      bool
+		plan            string
+		kept            bool
+		statusWord, say string
+	}{
+		{"active", false, "pro", false, "Active", ""},
+		{"active", true, "pro", true, "Cancelled", "Cancelled. Pro stays until "},
+		{"active", false, "pro", false, "Active", ""},
+		{"active", true, "pro", true, "Cancelled", "and you are not charged again."},
+		// A payment that is owed is still tried: "not charged again" would
+		// not be true.
+		{"past_due", true, "pro", true, "Payment failed", "Pro stays on for now, and Dodo Payments tries again."},
+		{"cancelled", true, "free", false, "Ended", ""},
+	} {
+		ev := r.dodoEvent("subscription.updated", c.status, "pdt_monthly", meta)
+		ev["data"].(map[string]any)["cancel_at_next_billing_date"] = c.cancelling
+
+		if err := r.dodo(t, fmt.Sprintf("msg_%d", i), ev); err != nil {
+			t.Fatal(err)
+		}
+
+		sub := r.repo.subs[r.team]
+		if got := r.repo.plan(r.team); got != c.plan || sub.CancelAtPeriodEnd != c.kept {
+			t.Errorf("step %d: plan %q, cancelled at the end %v; want %q, %v", i, got, sub.CancelAtPeriodEnd, c.plan, c.kept)
+		}
+
+		if v := viewSubscription(&Session{}, sub); v.Status != c.statusWord || !strings.Contains(v.Note, c.say) || (c.say == "") != (v.Note == "") {
+			t.Errorf("step %d reads %+v, want %q and %q", i, v, c.statusWord, c.say)
+		}
+	}
+}
+
+// A deleted account's subscription ends at Dodo after the team is gone. That
+// is taken as done; one that is paid for is not, since someone pays for
+// nothing.
+func TestI67AnEndedSubscriptionOfAGoneTeamIsAcknowledged(t *testing.T) {
+	r := newBillingRig(t)
+	r.b = NewBilling(r.repo, dodoConfig(DodoLive), "https://health.example", r.clk.now, nil)
+	gone := map[string]string{"team_id": "999", "plan": "pro"}
+
+	for _, status := range []string{"cancelled", "expired", "failed", "on_hold", "paused"} {
+		if err := r.dodo(t, "msg_"+status, r.dodoEvent("subscription.updated", status, "pdt_monthly", gone)); err != nil {
+			t.Errorf("%s: delivery = %v, want it taken", status, err)
+		}
+	}
+
+	for _, status := range []string{"active", "past_due", "pending"} {
+		if err := r.dodo(t, "msg_"+status, r.dodoEvent("subscription.updated", status, "pdt_monthly", gone)); statusOf(err) != http.StatusUnprocessableEntity {
+			t.Errorf("%s: delivery = %v, want 422", status, err)
+		}
+	}
+
+	if len(r.repo.subs) != 0 {
+		t.Errorf("stored for no team: %+v", r.repo.subs)
+	}
+}
+
+// Dodo goes on collecting on a subscription on hold, and a paused one can be
+// resumed: a second one beside it would be a second bill.
+func TestI68NoSecondCheckoutWhileASubscriptionCanComeBack(t *testing.T) {
+	var asked int
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked++
+		_, _ = io.WriteString(w, `{"checkout_url":"https://checkout.dodopayments.com/session/1"}`)
+	}))
+	defer srv.Close()
+
+	for status, refused := range map[string]bool{
+		"active": true, "past_due": true, "on_hold": true, "paused": true, "cancelled": false, "expired": false, "failed": false,
+	} {
+		r := newBillingRig(t)
+		r.b = NewBilling(r.repo, dodoConfig(DodoLive), "https://health.example", r.clk.now, nil)
+		r.b.dodoAPI = srv.URL
+		asked = 0
+
+		meta := map[string]string{"team_id": fmt.Sprint(r.team), "plan": "pro"}
+		if err := r.dodo(t, "msg_1", r.dodoEvent("subscription.updated", status, "pdt_monthly", meta)); err != nil {
+			t.Fatal(err)
+		}
+
+		_, err := r.b.Order(context.Background(), &Session{TeamID: r.team, Role: store.RoleOwner}, Order{Plan: Pro})
+		if (err != nil) != refused || (asked == 0) != refused {
+			t.Errorf("%s: a new checkout = %v after %d calls to Dodo, want refused %v", status, err, asked, refused)
+		}
+	}
+}

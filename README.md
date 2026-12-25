@@ -412,9 +412,10 @@ locally: with no `RESEND_API_KEY` the magic link is written to the server log. `
 | Part | What runs |
 |---|---|
 | `internal/store/*_integration_test.go` | every statement of the store on real tables, after the real migrations: column types and truncation, time zones, upserts and duplicates, day partitions, races |
+| `cmd/opensi/journeys_*` | a person's way through the site, over HTTP: sign-in, alerts, an incident on every channel, a team, billing. Every other server is a fake on this machine |
 | `itest/` | the built binary as real processes: boot, SIGTERM and restart, a stop inside the first minute, a main and a probe instance, SIGHUP reload, the cron jobs over three minutes |
 
-Both are behind the `integration` build tag, so `go test ./...` never sees
+All are behind the `integration` build tag, so `go test ./...` never sees
 them. The script creates databases named `opensi_it_<pid>_<n>` and drops them
 when it ends, whatever the outcome; it touches no other database. Every
 process is started with `env -i` from an empty directory, with `MODE=dev`, no
@@ -424,6 +425,7 @@ reaches it and nothing leaves the machine. Arguments go to `go test`:
 ```sh
 bash scripts/itest.sh -run 'TestIT(Partitions|Rollups)'   # two store tests
 bash scripts/itest.sh -run TestBootStopRestart             # one process test
+bash scripts/itest.sh -run TestJourney                     # the journeys, about a minute
 ```
 
 A test that ends as `SKIP` with `DEFECT (reproduced on MySQL)` has reproduced a
@@ -566,9 +568,11 @@ Everything is in `configs/.env.example`. The ones that matter first:
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | let people pick a channel on Slack's or Discord's own page instead of pasting a webhook address. Each pair is an app of yours there: Slack with the scope `incoming-webhook` and the redirect `BASE_URL/connect/slack/callback`, Discord with the redirect `BASE_URL/connect/discord/callback`. Without a pair, that one asks for an address. Both need `ENCRYPTION_KEY` |
 | `ADMIN_EMAILS` | comma-separated allow list for `/admin` and `/admin/audit`, `/admin/waitlist`, `/admin/owners` and `/admin/digest`; they are emailed when a service’s owner sends a correction |
 | `WEEKLY_EMAIL_AT` | when the weekly email goes out: a weekday and a UTC time, default `Mon 09:00`. It is sent to those who turned it on in their account or confirmed their address on `/weekly`, once a week each, only when a mail sender is configured, `SESSION_SECRET` is set (every mail carries an unsubscribe link) and `MODE` is not `dev`. Of the 70 emails a day that alerts and the weekly email send at most, it uses no more than half |
-| `AUDIT_RETENTION_DAYS` | days an audit-log row is kept (default 365; `0` keeps rows forever). The daily retention job removes older rows in batches |
+| `AUDIT_RETENTION_DAYS` | days an audit-log row is kept (default 365; `0` keeps rows forever). The daily retention job removes older rows in batches; a row that says someone left a team stays while the team has an email channel to them |
 | `CLIENT_IP_HEADER` | the header in which a proxy puts the visitor's address: `CF-Connecting-IP` behind Cloudflare, `X-Forwarded-For` behind most others; empty with no proxy. Set it only when the server is reached through that proxy alone |
 | `CLIENT_IP_HOPS` | for a header that holds a list, like `X-Forwarded-For`: the visitor's place in it, counted from the right. That is how many addresses your own proxies add: usually one each, but some add two and a TCP load balancer adds none. Empty is 1. `/admin/config` lists what each value gives for your own request, so read it off there |
+| `SITES_PUBLIC` | `on` lets anyone add an app at `/add`: it gets a public page at `/site/{host}` and a badge. Off by default. It needs `SESSION_SECRET`, and `ADMIN_EMAILS` for the list of names to look at, `/admin/sites`. The limits count by the visitor's address, so see on `/admin/config` first that the server reads your own |
+| `SITES_MAX` | how many public pages are kept at most, 1000 when empty |
 | `SITES_PRIVATE` | `on` lets a team add websites and endpoints of its own, which only that team sees, on the page and from an AI app (`/watch`, `/ai`, and a sign-in at `/mcp`, which needs `SESSION_SECRET`). Off by default |
 | `ROLE`, `REGION`, `MAIN_URL`, `INGEST_SECRET` | extra probe regions |
 | `*_API_KEY` | provider keys; every one is optional |

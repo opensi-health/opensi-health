@@ -6,6 +6,7 @@ import (
 	stdhtml "html"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -354,11 +355,11 @@ func TestI53ABulkActionCannotTouchAnotherTeamsAlert(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := location(t, out); got != "/app/alerts?msg=alerts_removed&n=1" {
+	if got := location(t, out); !strings.HasPrefix(got, "/app/alerts?msg=alerts_removed&n=1&undo=") {
 		t.Errorf("sent to %s", got)
 	}
 
-	if !slices.Contains(r.alerts.rules, theirs) || len(r.alerts.rules) != 2 {
+	if !slices.ContainsFunc(r.alerts.rules, func(x store.AlertRule) bool { return reflect.DeepEqual(x, theirs) }) || len(r.alerts.rules) != 2 {
 		t.Errorf("rules left: %+v", r.alerts.rules)
 	}
 
@@ -433,7 +434,7 @@ func TestI54RemovingMoreThanOneAsksFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := location(t, out); got != "/app/alerts?page=2&q=service&msg=alerts_removed&n=1" || len(r.alerts.rules) != 29 {
+	if got := location(t, out); !strings.HasPrefix(got, "/app/alerts?page=2&q=service&msg=alerts_removed&n=1&undo=") || len(r.alerts.rules) != 29 {
 		t.Errorf("sent to %s with %d rules left", got, len(r.alerts.rules))
 	}
 
@@ -534,7 +535,7 @@ func TestI55ABulkActionWritesARowPerAlert(t *testing.T) {
 		t.Fatalf("batches %v", r.audit.batches)
 	}
 
-	if got := describe(r.audit.all()[0]); got != `Changed “Alert from” of the alert "Service 002, status" to Major outage.` {
+	if got := describe(r.audit.all()[0]); got != `Changed “Alert me from” of the alert "Service 002, status" to Major outage.` {
 		t.Errorf("worded %q", got)
 	}
 

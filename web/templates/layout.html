@@ -24,7 +24,7 @@
 </html>{{end}}
 
 {{define "head"}}<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1{{if .Look}}, viewport-fit=cover{{end}}">
+<meta name="viewport" content="width=device-width, initial-scale=1{{if or .Look .Section}}, viewport-fit=cover{{end}}">
 <title>{{.Title}}</title>
 {{if .Desc}}<meta name="description" content="{{.Desc}}">{{end}}
 {{if .NoIndex}}<meta name="robots" content="noindex">{{else}}<link rel="canonical" href="{{.Canonical}}">{{end}}
@@ -38,7 +38,7 @@
 <meta name="twitter:title" content="{{.Title}}">
 <meta name="twitter:image" content="{{.OG}}">
 {{if .Desc}}<meta name="twitter:description" content="{{.Desc}}">{{end}}
-{{if .Look}}<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+{{if or .Look .Section}}<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0c1416" media="(prefers-color-scheme: dark)">
 <script src="{{asset "theme.js"}}"></script>{{else}}<meta name="theme-color" content="#EEF3F1">{{end}}
 <link rel="alternate" type="application/rss+xml" title="OpenSI Health: Super Intelligence incidents" href="{{.Base}}/rss/incidents.xml">
@@ -85,6 +85,7 @@
 </main>
 </div>
 </div>
+{{template "shell-bar" .}}
 </body>
 </html>{{end}}
 
@@ -97,6 +98,7 @@
 {{template "sidenav" dict "Href" "/app" "Label" "Overview" "Icon" "home" "On" (eq $s "overview")}}
 {{template "sidenav" dict "Href" "/app/alerts" "Label" "Alerts" "Icon" "bell" "On" (eq $s "alerts")}}
 {{template "sidenav" dict "Href" "/app/channels" "Label" "Channels" "Icon" "send" "On" (eq $s "channels")}}
+{{template "sidenav" dict "Href" "/app/history" "Label" "Sent alerts" "Icon" "list" "On" (eq $s "history")}}
 {{if .Viewer.Services}}{{template "sidenav" dict "Href" "/app/services" "Label" "My services" "Icon" "pulse" "On" (eq $s "services")}}
 {{end}}<div class="grp">Pro</div>
 {{if not .Viewer.Services}}{{template "sidenav" dict "Href" "/app/checks" "Label" "Your own calls" "Icon" "pulse" "On" (eq $s "checks") "Pro" (not .Viewer.Pro)}}{{end}}
@@ -113,6 +115,7 @@
 {{template "sidenav" dict "Href" "/admin/owners" "Label" "Corrections" "Icon" "flag" "On" (eq $s "admin-owners")}}
 {{template "sidenav" dict "Href" "/admin/audit" "Label" "Audit log" "Icon" "shield" "On" (eq $s "admin-audit")}}
 {{template "sidenav" dict "Href" "/admin/digest" "Label" "Weekly email" "Icon" "mail" "On" (eq $s "admin-digest")}}
+{{if .Sites}}{{template "sidenav" dict "Href" "/admin/sites" "Label" "Sites" "Icon" "search" "On" (eq $s "admin-sites")}}{{end}}
 {{end}}</nav>
 <div class="foot">
 <a class="nav" href="/">{{icon "ext"}}Status site</a>
@@ -123,22 +126,17 @@
 </aside>
 {{end}}
 
-{{define "sidenav"}}<a class="nav" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{icon .Icon}}{{.Label}}{{if .Pro}}<span class="badge">Pro</span>{{end}}</a>{{end}}
+{{/* Below 1024px: the bar at the bottom. "More" opens the menu, and stands for
+     the page when it has no place of its own here. */}}
+{{define "shell-bar"}}{{$s := .Section}}{{$calls := "checks"}}{{if .Viewer.Services}}{{$calls = "services"}}{{end}}<nav class="bbar" aria-label="Dashboard, phone">
+{{template "look-link" dict "Href" "/app" "Label" "Overview" "Icon" "home" "On" (eq $s "overview")}}
+{{template "look-link" dict "Href" "/app/alerts" "Label" "Alerts" "Icon" "bell" "On" (eq $s "alerts")}}
+{{template "look-link" dict "Href" "/app/channels" "Label" "Channels" "Icon" "send" "On" (eq $s "channels")}}
+{{if .Viewer.Services}}{{template "look-link" dict "Href" "/app/services" "Label" "Services" "Icon" "pulse" "On" (eq $s "services")}}{{else}}{{template "look-link" dict "Href" "/app/checks" "Label" "Calls" "Icon" "pulse" "On" (eq $s "checks")}}{{end}}
+<a href="#menu"{{if not (or (eq $s "overview") (eq $s "alerts") (eq $s "channels") (eq $s $calls))}} class="on"{{end}}>{{icon "menu"}}More</a>
+</nav>{{end}}
 
-{{define "auth"}}<!DOCTYPE html>
-<html lang="en">
-<head>
-{{template "head" .}}<link rel="stylesheet" href="{{asset "dash.css"}}">
-</head>
-<body>
-<main class="auth" id="main">
-<div class="box">
-<a class="brand" href="/">{{template "logo"}}</a>
-{{template "content" .}}
-</div>
-</main>
-</body>
-</html>{{end}}
+{{define "sidenav"}}<a class="nav" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{icon .Icon}}{{.Label}}{{if .Pro}}<span class="badge">Pro</span>{{end}}</a>{{end}}
 
 {{define "header"}}
 <header class="site-header wrap flex flex-wrap items-center justify-between gap-6 py-6">

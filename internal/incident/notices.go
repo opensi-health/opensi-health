@@ -576,13 +576,15 @@ func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Po
 	case o.Status.Bad():
 		t.green = false
 
-		if sev := severityOf(o, n, several); sev != inc.Current {
+		sev := severityOf(o, n, several)
+		if eased := t.eased(sev); sev != inc.Current {
 			if sev > inc.Severity {
 				inc.Detail.Untold = false
 			}
 
-			// Not news where only our choice of the status differs.
-			noted, updated = true, updated || !adopted || sev > inc.Current
+			// Not news where only our choice of the status differs, or where
+			// the level before the restart may have been this one.
+			noted, updated = true, updated || !adopted && !eased || sev > inc.Current
 			inc.Current = sev
 			inc.Severity = max(inc.Severity, sev)
 			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{

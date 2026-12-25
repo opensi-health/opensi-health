@@ -109,14 +109,14 @@ func (g *guestRepo) SetGuestRules(ctx context.Context, team uint64, services []u
 func (g *guestRepo) drop(team uint64) {
 	rules, _ := g.AlertRules(context.Background(), team)
 	for _, r := range rules {
-		_, _ = g.DeleteAlertRule(context.Background(), team, r.ID)
+		_, _ = g.DeleteAlertRules(context.Background(), team, []uint64{r.ID})
 	}
 }
 
 func (g *guestRepo) DeleteGuest(_ context.Context, team uint64) (bool, error) {
 	for k, s := range g.made {
 		if s.TeamID == team {
-			_, _ = g.DeleteAlertChannel(context.Background(), team, s.ChannelID)
+			_, _ = g.RemoveAlertChannel(context.Background(), team, s.ChannelID, t0)
 			g.drop(team)
 			delete(g.made, k)
 

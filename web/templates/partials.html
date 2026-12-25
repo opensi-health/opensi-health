@@ -79,6 +79,7 @@
 <a href="/incidents/{{.I.ID}}" class="flex flex-col gap-1 border-t border-line-soft py-3.5 text-ink no-underline">
 <span class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">{{if .Service}}<span class="font-medium">{{or .Name .I.ServiceName}}</span>{{else}}{{with .I.OtherLabel}}<span class="font-medium">{{.}}</span>{{end}}{{end}}<span class="min-w-0 break-words">{{$l.Title}}</span>{{with $l.Posted}}<span class="min-w-0 break-words text-sm text-sub">Posted as <span lang="{{$l.Lang}}">{{.}}</span></span>{{end}}</span>
 <span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-sub"><span>{{$l.When}}{{if $l.Label}} <span class="dur-src">{{$l.Label}}</span>{{end}}{{$l.Rest}}</span>{{if .I.Recovering}}<span class="pill pill-tint">Recovering</span>{{else if and .I.Open .I.Detail.LongRunning}}<span class="pill pill-tint">Long-running</span>{{else if .I.Open}}<span class="pill pill-{{.I.Current.Slug}}">Ongoing</span>{{end}}<span>{{leadNote .I}}</span></span>
+{{with .Also}}<span class="text-sm text-sub">{{.}}</span>{{end}}
 </a>
 {{end}}
 

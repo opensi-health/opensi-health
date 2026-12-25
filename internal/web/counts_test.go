@@ -322,7 +322,7 @@ func TestIncidentListsNameAnIncidentOnceLikeItsTile(t *testing.T) {
 		p := w.page("t", "d", "/")
 		p.Now = now
 		rows := incidentRows(s)
-		p.D = map[string]any{"Past": rows, "Days": byDay(rows, now), "Lead": "l", "Since": "Last 90 days"}
+		p.D = map[string]any{"Days": byDay(w.listRows(s, listFilter{}, now), now), "Filter": filterForm(s, listFilter{}), "Lead": "l", "Since": "Last 90 days"}
 
 		body, err := w.html(name, p)
 		if err != nil {

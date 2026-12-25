@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/opensi-health/opensi-health/internal/vendor"
 )
 
 // impactRE finds the window of impact a provider states in its own words:
@@ -57,6 +59,11 @@ func impactWindow(text string, posted, resolved time.Time) (from, to time.Time, 
 		}
 
 		if !resolved.IsZero() && to.After(resolved.Add(impactSlack)) {
+			continue
+		}
+
+		// "Yesterday", another day or another zone beside it.
+		if !vendor.Plainly(text, m[0], from, to) {
 			continue
 		}
 

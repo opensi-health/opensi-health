@@ -65,7 +65,7 @@ func (r Reason) Text() string {
 	case NoConnection:
 		return "It didn't accept a connection."
 	case BadCert:
-		return "Its security certificate isn't valid."
+		return "We couldn't verify its security certificate."
 	case TooSlow:
 		return "It didn't answer within 10 seconds."
 	case BigHeaders, BadAnswer:

@@ -47,14 +47,26 @@ func modelOf(title string) string {
 // DeepInfra provider"; leadRouteRE one named first, "Anthropic provider
 // degraded". "providers" is more than one route and matches neither.
 var (
-	routeRE     = regexp.MustCompile(`(?i)\b(?:on|for|from|via|with|affecting|in)\s+(?:the\s+)?([a-z0-9][\w.\-]*(?:\s+[a-z0-9][\w.\-]*){0,2}?)\s+(?:provider|upstream)\b`)
+	routeRE = regexp.MustCompile(`(?i)\b(?:on|for|from|via|with|affecting|in)\s+(?:the\s+)?([a-z0-9][\w.\-]*(?:\s+[a-z0-9][\w.\-]*){0,2}?)\s+(?:provider|upstream)\b`)
+	// "Errors on some requests routed to DeepSeek's own API", and
+	// "Microsoft Azure is down on OpenRouter".
+	routedRE = regexp.MustCompile(`(?i)\brouted to\s+(?:the\s+)?([a-z0-9][\w.\-]*(?:\s+[a-z0-9][\w.\-]*){0,2}?)(?:['’]s(?:\s+own)?\s+api)?\.?$`)
+	downOnRE = regexp.MustCompile(`(?i)^(?:the\s+)?([a-z0-9][\w.\-]*(?:\s+[a-z0-9][\w.\-]*){0,2}?)\s+is\s+(?:down|unavailable|failing|degraded)\s+on\s+\S+$`)
+
 	leadRouteRE = regexp.MustCompile(`(?i)^(?:the\s+)?([a-z0-9][\w.\-]*)\s+(?:provider|upstream)\b`)
 )
 
 // manyWords say a title is about more than one route.
 var manyWords = map[string]bool{
 	"multiple": true, "several": true, "some": true, "many": true, "all": true,
-	"various": true, "other": true, "most": true, "few": true,
+	"various": true, "other": true, "most": true, "few": true, "and": true, "or": true,
+}
+
+// ownWords are parts of the gateway itself: "The API is down on OpenRouter"
+// is about all of it.
+var ownWords = map[string]bool{
+	"api": true, "apis": true, "app": true, "web": true, "website": true, "site": true, "dashboard": true, "service": true, "everything": true,
+	"chat": true, "completions": true, "inference": true, "routing": true, "gateway": true, "models": true, "providers": true, "traffic": true,
 }
 
 // routeOf is the one upstream provider a gateway's incident title names, ""
@@ -62,9 +74,12 @@ var manyWords = map[string]bool{
 func routeOf(title string) string {
 	title = strings.TrimSpace(title)
 
-	m := routeRE.FindStringSubmatch(title)
-	if m == nil {
-		m = leadRouteRE.FindStringSubmatch(title)
+	var m []string
+
+	for _, re := range []*regexp.Regexp{routeRE, leadRouteRE, routedRE, downOnRE} {
+		if m = re.FindStringSubmatch(title); m != nil {
+			break
+		}
 	}
 
 	if m == nil {
@@ -72,7 +87,7 @@ func routeOf(title string) string {
 	}
 
 	for _, w := range strings.Fields(strings.ToLower(m[1])) {
-		if manyWords[w] {
+		if manyWords[w] || ownWords[w] {
 			return ""
 		}
 	}

@@ -1175,3 +1175,42 @@ func TestTheMailServiceGetsTheKeyOfAnEmail(t *testing.T) {
 		t.Errorf("keys = %q, want %q", got, want)
 	}
 }
+
+// deletingRepo deletes a person's claims with the account, as the foreign key does.
+type deletingRepo struct {
+	*fakeRepo
+	own *ownerFake
+}
+
+func (d deletingRepo) DeleteAccount(ctx context.Context, user uint64, may func(store.Holdings) error) (store.Holdings, bool, error) {
+	n := len(d.own.claims)
+	h, ok, err := d.fakeRepo.DeleteAccount(ctx, user, may)
+
+	if ok && err == nil {
+		d.own.claims = slices.DeleteFunc(d.own.claims, func(c *store.OwnerClaim) bool { return c.UserID == user })
+		h.Claims = n - len(d.own.claims)
+	}
+
+	return h, ok, err
+}
+
+// Once the person who confirmed a service's page has deleted their account,
+// the page stops saying so at once.
+func TestAClaimGoesWithItsAccount(t *testing.T) {
+	r := newOwnerRig(t)
+	ada, s := r.signIn("ada@example.com")
+	r.prove(ada)
+	r.h.Profiles.repo = deletingRepo{fakeRepo: r.repo.users, own: r.repo}
+
+	if _, _, ok := r.o.Confirmed(7); !ok {
+		t.Fatal("the page does not say it is confirmed")
+	}
+
+	if _, err := r.h.Profiles.DeleteAccount(context.Background(), s.UserID, "ada@example.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, ok := r.o.Confirmed(7); ok {
+		t.Error("the page still says it is confirmed")
+	}
+}

@@ -1,42 +1,38 @@
 {{define "content"}}
 {{$d := .D}}{{$v := $d.V}}{{$l := $d.Links}}
-<div class="wrap stack page">
-{{template "look-crumbs" .Crumbs}}
-
-<div id="live" class="stack lg"{{template "live" .}}>
-<section class="stack">
-<div class="title">{{template "mark" dict "D" $v.Def "Size" "xl"}}
-<div class="stack sm"><h1>{{title (printf "%s status" $v.Def.Name) $v.Def.Name}}</h1>
-<p class="small dotted">{{range $i, $u := $d.Under}}<span>{{if $i}}<i>· </i>{{end}}{{$u}}</span> {{end}}{{if not $v.LastCheck.IsZero}}<span><i>· </i>last check {{ago (readAt $v) .Now}}</span>{{end}}{{if $v.Sample}} <span>{{template "look-sample" $v.Sample}}</span>{{end}}</p></div>
-<div class="acts">
-{{/* A link that has to say whose page it is, or what it leaves out, is a
-     sentence: it is a line of text, not a button. */}}
-{{if and $v.Def.OfficialPage (eq $v.Def.OfficialLink "Official status page")}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="btn2">{{$v.Def.OfficialLink}}</a>{{end}}
+<div id="live"{{template "live" .}}>
+{{/* The first screen: the answer, since when, what to do about it, and the
+     last 24 hours as a tower. */}}
+<section class="svc-first night{{if not $d.Tower}} plain{{end}}">
+<div class="svc-text">
+<div class="svc-name">{{template "look-crumbs" .Crumbs}}
+{{if not $d.Tower}}{{template "mark" dict "D" $v.Def "Size" "xl"}}{{end}}<h1>{{title (printf "%s status" $v.Def.Name) $v.Def.Name}}</h1></div>
+<div class="svc-say {{sk $v.Status}}">{{glyph $v.Status}}<p class="svc-answer">{{$d.Answer}}</p>
+{{with $v.Open}}{{$row := $d.Row}}<p class="why"><a href="/incidents/{{.ID}}">{{if .Recovering}}Incident just ending: {{end}}{{or $row.Title "See the incident"}}&nbsp;→</a>{{with $d.Since}} <span>{{.}}</span>{{end}}{{if eq $v.Status.Slug "degraded"}} <span class="pill deg">Degraded</span>{{end}}</p>{{else}}{{if eq $v.Status.Slug "degraded"}}<p class="why"><span class="pill deg">Degraded</span></p>{{end}}{{end}}
+{{with $d.Verdict}}{{if .Text}}<p id="verdict" class="why" role="status">{{.Text}}</p>{{end}}{{end}}
+{{with $d.Blind}}<p class="why">{{.}}</p>{{end}}
+{{if $v.Maintenance}}<p class="why">{{$d.Official}}</p>{{end}}
+{{if $v.Crowd.Spike}}<p class="why"><span class="pill deg">Users reporting problems</span></p>{{end}}</div>
+<div class="svc-acts">
 {{/* While alerts are coming soon the form below is the one control that
      takes an address; this button leads to it. A page that monitors
      nothing would hardly ever set off an alert: none is offered. */}}
-{{if not $d.Blind}}<a href="{{if $.Can "alerts"}}/alerts?service={{$v.Def.Slug}}{{else}}#waitlist-alerts-{{$v.Def.Slug}}{{end}}" class="btn">{{if $.Can "alerts"}}Alert me about {{theName $v.Def.Name}}{{else}}Tell me when alerts start{{end}}</a>{{end}}
-</div></div>
-
-{{/* The answer: the worse of what the provider's own page and our own checks
-     say, what each says when both have a reading, and the open incident. */}}
-<div class="verdict {{sk $v.Status}}">{{glyph $v.Status}}<div class="stack sm">
-<b>{{$v.Status.Label}}</b>
-{{with $d.Verdict}}{{if .Text}}<p id="verdict" role="status">{{.Text}}</p>{{end}}{{end}}
-{{with $d.Blind}}<p>{{.}}</p>{{end}}
-{{with $v.Open}}<p><a href="/incidents/{{.ID}}"><strong>{{if .Recovering}}Incident just ending:{{else}}Ongoing incident:{{end}}</strong> {{summary . $.Now}} <u>Details →</u></a></p>{{end}}
-</div><a href="/methodology#statuses" class="go">What “{{$v.Status.Label}}” means →</a></div>
-{{$other := and $v.Def.OfficialPage (ne $v.Def.OfficialLink "Official status page")}}{{if or $v.Crowd.Spike $other}}<div class="line">{{if $v.Crowd.Spike}}<span class="pill deg">Users reporting problems</span>{{end}}
-{{if $other}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow" class="go wraps">{{$v.Def.OfficialLink}} →</a>{{end}}</div>{{end}}
-
-{{with $d.Long}}{{template "look-long" .}}{{end}}
-{{template "look-named-lines" $d.RunsOn}}
-
+{{if not $d.Blind}}<a href="{{if $.Can "alerts"}}/alerts?service={{$v.Def.Slug}}{{else}}#waitlist-alerts-{{$v.Def.Slug}}{{end}}" class="btn big">{{if $.Can "alerts"}}Alert me about {{theName $v.Def.Name}}{{else}}Tell me when alerts start{{end}}</a>{{end}}
+{{/* The crowd signal is built from this button, and this is the page a
+     visitor who thinks a service is broken lands on. */}}
+{{if $d.CrowdOn}}{{template "report-form" dict "V" $v "ID" "report-status" "Label" "I’m having a problem" "Wrap" "svc-report" "Class" "btn2 big"}}{{end}}
+</div>
+<p class="svc-from">{{range $i, $u := $d.Under}}<span>{{if $i}}<i>· </i>{{end}}{{$u}}</span> {{end}}{{if not $v.LastCheck.IsZero}}<span><i>· </i>last check {{ago (readAt $v) .Now}}</span>{{end}}{{if $v.Sample}} <span>{{template "look-sample" $v.Sample}}</span>{{end}}{{if $d.CrowdOn}} <span><i>· </i>{{if $v.Crowd.LastHour}}user reports: {{lower $d.Crowd}}{{else}}no user reports in the last hour{{end}}</span>{{end}}</p>
+<p class="svc-from">{{if $v.Def.OfficialPage}}<a href="{{$v.Def.OfficialPage}}" rel="noopener nofollow">{{$v.Def.OfficialLink}} →</a> {{end}}<a href="/methodology#statuses">What “{{$v.Status.Label}}” means →</a></p>
+</div>
+{{with $d.Tower}}{{template "look-tower" .}}{{end}}
 </section>
 
+<div class="wrap svc-notes">
+{{with $d.Long}}{{template "look-long" .}}{{end}}
+{{template "look-named-lines" $d.RunsOn}}
 {{/* Alerts are coming soon: the address is taken here, for this service. */}}
 {{if not (or $d.Blind ($.Can "alerts"))}}{{template "look-service-alerts" dict "V" $v "Source" (print "/status/" $v.Def.Slug)}}{{end}}
-
 {{/* Key numbers are figures of model calls. A figure of checks that the
      API server answers is not uptime and is no headline: it is one line
      under the signals, with what it does not test (reachOnly). A section
@@ -49,34 +45,24 @@
 {{if $v.HasUptime}}<div><dt>Errors · 24 hours</dt><dd>{{pct $v.Errors24h}}{{if $v.Failures}}<small><a href="#failures">See the latest failed checks →</a></small>{{end}}</dd></div>{{end}}
 </dl></section>{{end}}
 
-<section aria-label="Signals" class="card pad">
+{{/* What each source says, when there is more than one. */}}
+{{if or (not (nodata $v.Measured)) $d.Website}}<section aria-label="Signals" class="card pad">
 <ul class="signals across">
 {{if not (nodata $v.Measured)}}<li>{{glyph $v.Measured}}<div><b>{{if measuredByUs $v}}Measured by us{{else}}API endpoint check{{end}}</b><span>{{$d.Measured}}</span></div></li>{{end}}
 {{/* A website check is a note. It is never the status, so it has no colour
      of a status and stands beside the signals that decide one. */}}
 {{with $d.Website}}<li id="website-note">{{icon "ext"}}<div><b>Website check</b><span>{{.}}</span></div></li>{{end}}
 {{if not (nodata $v.Official)}}<li>{{glyph $v.Official}}<div><b>Official status page</b><span class="dotted"><span>{{$d.Official}}</span>{{if not $v.OfficialAt.IsZero}} <span><i>· </i>read {{ago $v.OfficialAt $.Now}}</span>{{end}}</span></div></li>{{end}}
-{{/* The crowd signal is built from this button, and this is the page a
-     visitor who thinks a service is broken lands on. Without it the only
-     way to report was the "is it down" page, two clicks away. */}}
-{{if $d.CrowdOn}}<li>{{if $v.Crowd.Spike}}{{glyph (statusOf "degraded")}}{{else}}{{glyph (statusOf "operational")}}{{end}}<div class="stack sm"><div><b>User reports</b><span>{{$d.Crowd}}</span></div>
-{{template "report-form" dict "V" $v "ID" "report-status" "Label" "I’m having a problem" "Wrap" "line" "Class" "btn2"}}</div></li>{{end}}
 </ul>
 </section>
+{{end}}
 {{with fewNote $v}}<p id="few" class="small">{{.}}.</p>{{end}}
 {{if and (reachOnly $v) (or $v.HasUptime $v.Has90d)}}<p id="reach" class="small"><span class="num">{{reachLine $v}}</span>. {{reachNote}}{{if $v.Failures}} <a href="#failures">See the latest failed checks →</a>{{end}}</p>{{end}}
+
+</div>
 </div>
 
-<nav aria-label="On this page" class="line tight">
-{{with $d.History}}<a href="#{{.ID}}" class="tab">{{.What}}</a>{{end}}
-{{if $d.Hours}}<a href="#by-hour" class="tab">By hour</a>{{end}}
-{{if $d.Chart.Has}}<a href="#latency" class="tab">Latency and performance</a>{{end}}
-{{if $v.Models}}<a href="#models" class="tab">Models</a>{{end}}
-<a href="#outages" class="tab">Outages</a>
-</nav>
-
-<div class="split"><div class="stack xl">
-
+<div class="wrap svc-page">
 {{/* Every service with a status has this card. What we do not measure shows
      a status for each day, from the provider’s own page, and no figure. Its
      bars are its own days and no more: they count what the heading counts. */}}
@@ -90,21 +76,11 @@
 </section>
 {{end}}
 
-{{/* The last 24 hours, hour by hour: how many minutes of each hour had an
-     incident. It is drawn for every service with a status, from its
-     incidents, whichever source they came from. */}}
-{{with $d.Hours}}
-<section id="by-hour" class="stack">
-<div class="between"><h2>Problems by hour · last 24 hours</h2>
-<span class="small">{{if .Any}}{{if .Always}}An incident was open all the time{{else}}{{.Total}} with an incident open{{end}}{{else}}{{.Quiet}}{{end}}</span></div>
-<div><div class="plot">
-<div class="y"><span>60 min</span><span>30 min</span><span>0 min</span></div>
-<div class="hours" role="img" aria-label="Minutes with an incident open in each of the last 24 hours">{{range .Bars}}<i class="{{sk .Status}}" data-tip="{{.Tip}}" style="height: {{.Height}}%"></i>{{end}}</div>
-</div>
-<div class="axis plot-x">{{range .Ticks}}<span>{{.}}</span>{{end}}</div></div>
-<p class="small">Each bar is one hour: the minutes of it in which an incident was open{{if .Minor}}, minor ones too{{end}}. Times are UTC.{{with .NoData}} {{.}}{{end}}</p>
+
+<section id="outages" class="stack">
+<div class="between"><h2>Outages and incidents</h2>{{if $l.Outages}}<a href="{{$l.Outages}}" class="go">All {{$v.Def.Name}} outages →</a>{{end}}</div>
+{{with $d.Recent}}<ul class="rows lined">{{range .}}<li>{{template "row-inc" dict "I" . "Now" $.Now "Service" false}}</li>{{end}}</ul>{{else}}<p class="lead">{{$d.NoIncidents}}</p>{{end}}
 </section>
-{{end}}
 
 {{if $d.Chart.Has}}
 <section id="ttft" class="stack">
@@ -169,62 +145,52 @@
 </section>
 {{end}}
 
-<section id="outages" class="stack">
-<h2>Outages and incidents</h2>
-{{with $d.Recent}}<ul class="rows lined">{{range .}}<li>{{template "row-inc" dict "I" . "Now" $.Now "Service" false}}</li>{{end}}</ul>{{else}}<p class="small">{{$d.NoIncidents}}</p>{{end}}
-<div class="ways">
-{{if $l.Outages}}<a href="{{$l.Outages}}">Full {{$v.Def.Name}} outage history →</a>{{end}}
-<a href="/rss/{{$v.Def.Slug}}.xml">Follow {{$v.Def.Name}} incidents by RSS →</a>
-</div>
-</section>
+{{with $d.RunsOn}}{{template "look-runs-on" .}}{{end}}
 
+{{if $d.Related}}
+<section class="stack lg svc-related">
+<h2>Related services</h2>
+<ul class="wall-of">{{range $d.Related}}<li><a href="/status/{{.Slug}}">{{template "mark" dict "D" . "Size" "xl"}}<b>{{.Name}}</b></a></li>{{end}}</ul>
+</section>
+{{end}}
+
+<div class="svc-end">
 {{with $d.FAQ}}
-<section id="questions" class="stack">
+<section id="questions" class="stack lg">
 <h2>Questions about {{theName $v.Def.Name}}</h2>
 {{template "look-faq" .}}
 </section>
 {{end}}
+
+{{/* What few come for, in one quiet block. */}}
+<section class="svc-more" aria-label="More on {{$v.Def.Name}}">
+<div class="stack sm"><h2 class="h3">More on {{theName $v.Def.Name}}</h2>
+<div class="ways">
+<a href="/is-{{$v.Def.Slug}}-down">Is {{with $v.Def.Unseen $v.Def.Slug}}{{theName .Name}}{{else}}{{theName $v.Def.ShortName}}{{end}} down right now? →</a>
+{{range $v.Def.Also}}<a href="/is-{{.Slug}}-down">Is {{.Name}} down right now? →</a>
+{{end}}{{if $l.Errors}}<a href="{{$l.Errors}}">{{$v.Def.Name}} errors explained →</a>{{end}}
+{{if $l.Latency}}<a href="{{$l.Latency}}">{{$v.Def.Name}} latency and performance →</a>{{end}}
+{{if $l.Alternatives}}<a href="{{$l.Alternatives}}">{{$v.Def.Name}} alternatives →</a>{{end}}
+<a href="/rss/{{$v.Def.Slug}}.xml">Follow {{$v.Def.Name}} incidents by RSS →</a>
+{{if $l.Fastest}}<a href="{{$l.Fastest}}">{{$l.FastestLabel}} →</a>{{end}}
+{{range $r := $d.Related}}{{with index $d.Versus .Slug}}<a href="{{.}}">{{$v.Def.Name}} vs {{$r.Name}} →</a>
+{{end}}{{end}}{{if $.HasReports}}<a href="{{$.ReportsHref}}">Latest reliability report →</a>{{end}}
 </div>
-
-<aside class="stack md">
-{{template "look-runs-on" $d.RunsOn}}
-
-<section id="badge" class="card pad stack">
+</div>
+<section id="badge" class="stack">
 <h2 class="h3">Add this status to your README</h2>
 {{template "look-badge" $v}}
 {{$code := badgeCode .Base $v.Def.Slug $v.Def.Name}}<div class="snip"><code>{{$code}}</code>
 <button type="button" data-copy="{{$code}}" data-event="badge_snippet_copied" class="btn2">Copy snippet</button></div>
 </section>
 
-{{with .OwnerOf $v.Def.ID}}<section id="owner" class="card pad stack sm">
+{{with .OwnerOf $v.Def.ID}}<section id="owner" class="stack sm">
 <h2 class="h3">Is this your service?</h2>
 {{if .Since}}<p class="small">Somebody in control of {{.Domain}} confirmed this page on {{.Since}}. That changes no status.</p>{{end}}
 <a href="/status/{{$v.Def.Slug}}/owner" class="go wraps">{{if .Domain}}Confirm it and send corrections{{else}}Tell us what is wrong{{end}} →</a>
 </section>{{end}}
 
-<section class="card pad stack sm">
-<h2 class="h3">More on {{theName $v.Def.Name}}</h2>
-<div class="ways">
-<a href="/is-{{$v.Def.Slug}}-down">Is {{with $v.Def.Unseen $v.Def.Slug}}{{theName .Name}}{{else}}{{theName $v.Def.ShortName}}{{end}} down right now? →</a>
-{{range $v.Def.Also}}<a href="/is-{{.Slug}}-down">Is {{.Name}} down right now? →</a>
-{{end}}{{if $l.Outages}}<a href="{{$l.Outages}}">{{$v.Def.Name}} outage history →</a>{{end}}
-{{if $l.Errors}}<a href="{{$l.Errors}}">{{$v.Def.Name}} errors explained →</a>{{end}}
-{{if $l.Latency}}<a href="{{$l.Latency}}">{{$v.Def.Name}} latency and performance →</a>{{end}}
-{{if $l.Alternatives}}<a href="{{$l.Alternatives}}">{{$v.Def.Name}} alternatives →</a>{{end}}
-{{if $l.Fastest}}<a href="{{$l.Fastest}}">{{$l.FastestLabel}} →</a>{{end}}
-</div>
 </section>
-
-{{if $d.Related}}
-<section class="card pad stack">
-<h2 class="h3">Related services</h2>
-<div class="line tight">
-{{range $d.Related}}<a href="/status/{{.Slug}}" class="tab">{{.Name}} status</a>{{end}}
-{{range $r := $d.Related}}{{with index $d.Versus .Slug}}<a href="{{.}}" class="tab">{{$v.Def.Name}} vs {{$r.Name}}</a>{{end}}{{end}}
 </div>
-{{if $.HasReports}}<a href="{{$.ReportsHref}}" class="go">Latest reliability report →</a>{{end}}
-</section>
-{{end}}
-</aside></div>
 </div>
 {{end}}

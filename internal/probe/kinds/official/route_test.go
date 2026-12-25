@@ -24,6 +24,28 @@ func TestI41TheRouteIsReadFromAGatewayTitle(t *testing.T) {
 		"API outage":                                     "",
 		"Elevated errors on the dashboard":               "",
 		"Degraded performance on all upstream providers": "",
+		// Real titles of status.openrouter.ai, June to December 2026.
+		"Elevated errors on inclusionAI: Ling 3.0 Flash":                           "",
+		"Elevated errors on Google Gemini models":                                  "",
+		"Increased API request errors for some regions in Asia":                    "",
+		"Errors on some requests routed to DeepSeek's own API":                     "DeepSeek",
+		"Errors on requests to Meta models":                                        "",
+		"Microsoft Azure is down on OpenRouter":                                    "Microsoft Azure",
+		"Failing inference requests":                                               "",
+		"Video webhooks are not being called":                                      "",
+		"Activity logs, usage metrics reporting are experiencing delays":           "",
+		"Increased errors and latency on API requests in the US Pacific Northwest": "",
+		"Usage Reporting Delays in Web App":                                        "",
+		"Meta Provider API calls are failing on OpenRouter with error 401.":        "Meta",
+		"Sign-in and sign-up failures on openrouter.ai":                            "",
+		"Degraded video generation API":                                            "",
+		"Web application degraded":                                                 "",
+		"Elevated 429s on Anthropic and OpenAI":                                    "",
+		"Backfill":                                                                 "",
+
+		"The API is down on OpenRouter":         "",
+		"Requests routed to Meta and DeepSeek":  "",
+		"Errors on requests routed to Together": "Together",
 	} {
 		if got := routeOf(title); got != want {
 			t.Errorf("routeOf(%q) = %q, want %q", title, got, want)

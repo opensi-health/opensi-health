@@ -5,6 +5,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gofr.dev/pkg/gofr"
@@ -29,7 +31,9 @@ import (
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/indexnow"
 	"github.com/opensi-health/opensi-health/internal/sched"
+	"github.com/opensi-health/opensi-health/internal/sites"
 	"github.com/opensi-health/opensi-health/internal/store"
+	"github.com/opensi-health/opensi-health/internal/vendor"
 )
 
 // CacheTTL is how long a rendered page is reused.
@@ -109,11 +113,14 @@ type Viewer struct {
 
 // Deps is everything the site needs.
 type Deps struct {
-	Engine  *engine.Engine
-	Config  *config.Holder
-	Sched   *sched.Scheduler // nil when this instance does not probe
-	Store   *store.Store
-	Writer  *store.Writer
+	Engine *engine.Engine
+	Config *config.Holder
+	Sched  *sched.Scheduler // nil when this instance does not probe
+	Store  *store.Store
+	Writer *store.Writer
+	// Vendor holds the incidents as the vendors' own pages tell them. Nil
+	// shows none.
+	Vendor  *vendor.Book
 	Files   fs.FS // holds web/templates and web/static
 	BaseURL string
 	Region  string
@@ -204,6 +211,14 @@ type Deps struct {
 	// filled by the program from the constants that enforce it.
 	Visitor VisitorFacts
 	Logf    func(format string, args ...any)
+	// Sites is the websites visitors submitted; nil on an instance that has
+	// none. SitesPublic is SITES_PUBLIC: visitors can submit one. SitesPrivate
+	// is SITES_PRIVATE: teams can watch addresses of their own.
+	Sites                     *sites.Service
+	SitesPublic, SitesPrivate bool
+	// Root ends when the program does. Work that goes on after an answer
+	// runs under it.
+	Root context.Context //nolint:containedctx // handed over once, at the start
 	// CompareMinDays is the days of our own data a service needs before a
 	// comparison or a list of alternatives ranks it. The program sets it to
 	// RankMinDays. Zero ranks a service with any figure of ours.
@@ -213,6 +228,8 @@ type Deps struct {
 // Web is the site.
 type Web struct {
 	Deps
+
+	hosts atomic.Pointer[pageHosts]
 
 	sets   map[string]*template.Template
 	static fs.FS
@@ -229,6 +246,9 @@ type Web struct {
 	issueLimit, issueLimitAll *httpx.Limiter
 	// sentIssues knows a report that is sent twice.
 	sentIssues onlyOnce
+	// ownerLimit bounds how often one visitor can have us look for a value
+	// that proves a website is theirs.
+	ownerLimit *httpx.Limiter
 	// sent is the reports that may still be taken back.
 	sent     sentReports
 	apiLimit *httpx.Limiter
@@ -262,6 +282,10 @@ func New(d Deps) (*Web, error) {
 		d.Logf = func(string, ...any) {}
 	}
 
+	if d.Root == nil {
+		d.Root = context.Background()
+	}
+
 	d.BaseURL = strings.TrimRight(d.BaseURL, "/")
 
 	w := &Web{
@@ -269,6 +293,7 @@ func New(d Deps) (*Web, error) {
 		reportLimit:     httpx.NewLimiter(1, 10*time.Minute),
 		suggestLimit:    httpx.NewLimiter(3, time.Hour),
 		contributeLimit: httpx.NewLimiter(3, time.Hour),
+		ownerLimit:      httpx.NewLimiter(20, time.Hour),
 		apiLimit:        httpx.NewLimiter(60, time.Minute),
 		issueLimit:      httpx.NewLimiter(5, time.Hour),
 		issueLimitAll:   httpx.NewLimiter(300, time.Hour),
@@ -301,7 +326,7 @@ func New(d Deps) (*Web, error) {
 
 	fm["asset"], fm["logo"] = w.assetURL, w.logo
 
-	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "logo.html", "services_parts.html"}
+	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "look_tower.html", "logo.html", "app_profile.html", "services_parts.html"}
 
 	for _, n := range names {
 		if slices.Contains(shared, n) || n == "placeholder.html" {
@@ -387,6 +412,10 @@ type Page struct {
 	ReportsHref string // the newest report; set with HasReports
 	// Issues: visitors can report an issue here (/report-an-issue).
 	Issues bool
+
+	// Track: visitors can submit a website here. Sites: the operators' list
+	// of them exists.
+	Track, Sites bool
 
 	// Outage3D loads the 3D view's script and styles, City the picture and the
 	// chooser of the home page.
@@ -538,6 +567,7 @@ func (w *Web) page(title, desc, canonical string) *Page {
 		caps:        w.Caps, Issues: w.Issues != nil, MyServices: w.PrivateChecks != nil,
 		owned:      w.Owned,
 		PostHogKey: w.PostHogKey, PostHogHost: w.PostHogHost, PostHogAssets: w.PostHogAssets, PostHogUI: w.postHogUI,
+		Track: w.SitesOn(), Sites: w.SitesOn(),
 	}
 
 	p.MakerName, p.ContactEmail = maker(w.MakerName, w.ContactEmail)
@@ -649,10 +679,8 @@ func (w *Web) html(name string, p *Page) ([]byte, error) {
 		entry = "bare"
 	case p.Section != "":
 		entry = "shell"
-	case p.Auth && lookPages[name]:
-		entry, p.Look, p.Wall = "look-auth", true, w.wall(p)
 	case p.Auth:
-		entry = "auth"
+		entry, p.Look, p.Wall = "look-auth", true, w.wall(p)
 	case lookPages[name]:
 		entry, p.Look = "look-layout", true
 	}
@@ -759,9 +787,16 @@ func (w *Web) fail(ctx *gofr.Context, err error) (any, error) {
 	}
 
 	p := w.page(titled(strconv.Itoa(code)), msg, "/")
+	path := httpx.From(ctx).Path
+
+	// The name of a submitted website, right or wrong, goes no further.
+	if httpx.NamesSite(path) {
+		p, path = w.quiet(ctx, titled(strconv.Itoa(code)), msg, "/"), "/"
+	}
+
 	p.NoIndex = true
 	// Path is the page the alerts form of a 404 says it was on.
-	p.D = map[string]any{"Code": code, "Message": msg, "Path": httpx.From(ctx).Path}
+	p.D = map[string]any{"Code": code, "Message": msg, "Path": path}
 
 	body, rerr := w.html("error", p)
 	if rerr != nil {
@@ -849,10 +884,12 @@ func (w *Web) Page(ctx *gofr.Context, name string, data map[string]any) (any, er
 		}
 
 		data["Contact"] = p.ContactEmail
-	case name == "app_signin" || name == "app_signin_sent":
-		// Signing in stands on its own, signed in or not: it carries
-		// nothing of the visitor's account. On the way to having a website
-		// watched it names that website, which is nobody else's.
+	case name == "app_signin" || name == "app_signin_sent" || name == "app_alert_email":
+		// Signing in, and confirming an alert address from an email, stand
+		// on their own, signed in or not: they carry nothing of the
+		// visitor's account. On the way to having a
+		// website watched the sign-in page names that website, which is
+		// nobody else's.
 		p.Auth = true
 
 		if next, _ := data["Next"].(string); data["Watch"] != nil || strings.Contains(next, "?w=") {
@@ -1040,6 +1077,7 @@ func (w *Web) Register(app *gofr.App) {
 	app.POST("/contribute/send", w.contributeSend)
 
 	w.registerIssues(app)
+	w.registerSites(app)
 
 	app.GET("/admin", w.admin)
 	app.GET("/admin/spend", w.admin)
@@ -1071,6 +1109,7 @@ func PageName(template string) string { return pageNames[template] }
 var pageDescs = map[string]string{
 	"app_signin":      "Sign in to OpenSI Health to choose the Super Intelligence services you get alerts for.",
 	"app_signin_sent": "We emailed you a sign-in link for OpenSI Health.",
+	"app_alert_email": "Confirm the address that OpenSI Health alerts go to.",
 	"app_consent":     "Let an app watch your own projects in your OpenSI Health account.",
 	"app_connected":   "An app and your OpenSI Health account.",
 	"app_watch":       "Type the address of your website or API. We check it and email you when it stops answering. Free, and only you see it.",
@@ -1092,6 +1131,7 @@ var adminSections = map[string]string{
 var pageNames = map[string]string{
 	"app_signin":      "Sign in",
 	"app_signin_sent": "Check your inbox",
+	"app_alert_email": "Confirm your alert address",
 	"app_consent":     "Connect an app",
 	"app_connected":   "Connect an app",
 	"app_connect":     "Set up alerts",

@@ -700,7 +700,7 @@ func TestPrivacyDescribesOnlyWhatThisInstanceOffers(t *testing.T) {
 		{"Your team:", map[string]bool{"Google only": true, "mail": true, "paid": true, "everything": true}},
 		{"has a Remove button", map[string]bool{"Google only": true, "mail": true, "paid": true, "everything": true}},
 		{"on your dashboard", map[string]bool{"Google only": true, "mail": true, "paid": true, "everything": true}},
-		{"There is no button that deletes the account itself yet", map[string]bool{"Google only": true, "mail": true, "paid": true, "everything": true}},
+		{"choose “Delete account”", map[string]bool{"Google only": true, "mail": true, "paid": true, "everything": true}},
 		{"sign-in links", map[string]bool{"Google only": true, "mail": true, "paid": true, "everything": true}},
 		{"every API key a Revoke button", map[string]bool{"paid": true, "everything": true}},
 		{"API keys you add", map[string]bool{"paid": true, "everything": true}},

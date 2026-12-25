@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/httpx"
@@ -26,13 +28,19 @@ const minSecret = 16
 type ManageRepo interface {
 	AlertRules(ctx context.Context, teamID uint64) ([]store.AlertRule, error)
 	CreateAlertRules(ctx context.Context, rules []store.AlertRule, limit int, now time.Time) ([]store.AlertRule, error)
-	DeleteAlertRule(ctx context.Context, teamID, id uint64) (bool, error)
 	DeleteAlertRules(ctx context.Context, teamID uint64, ids []uint64) (int, error)
 	SetAlertRulesSeverity(ctx context.Context, teamID uint64, ids []uint64, sev uint8) (int, error)
 	AlertChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
 	EnabledChannels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
 	CreateAlertChannel(ctx context.Context, c store.AlertChannel, now time.Time) (uint64, error)
-	DeleteAlertChannel(ctx context.Context, teamID, id uint64) (bool, error)
+	SetAlertRule(ctx context.Context, teamID, id uint64, sev uint8, channels []uint64) (bool, error)
+	RenameAlertChannel(ctx context.Context, teamID, id uint64, name string) (bool, error)
+	RemoveAlertRules(ctx context.Context, teamID uint64, ids []uint64, now time.Time) (n int, undo uint64, err error)
+	RemoveAlertChannel(ctx context.Context, teamID, id uint64, now time.Time) (undo uint64, err error)
+	RemovedItem(ctx context.Context, teamID, id uint64, since time.Time) (store.Removed, bool, error)
+	RestoreAlertRules(ctx context.Context, teamID, id uint64, since time.Time, limit int) ([]store.AlertRule, bool, error)
+	RestoreAlertChannel(ctx context.Context, teamID, id uint64, since time.Time) (bool, error)
+	SentAlerts(ctx context.Context, teamID uint64, f store.SentFilter, before uint64, limit int) ([]store.SentAlert, bool, error)
 }
 
 var _ ManageRepo = (*store.Store)(nil)
@@ -78,9 +86,10 @@ func (m *Manager) AddRule(ctx context.Context, in account.RuleInput) error {
 	return nil
 }
 
-// AddRules adds the alerts of one team, kind and severity, as the first of in
-// gives them, in one write. It returns those it added: a service that has the
-// alert is left as it is. A pick past the plan's allowance is refused whole.
+// AddRules adds the alerts of one team, kind, severity and channels, as the
+// first of in gives them, in one write. It returns those it added: a service
+// that has the alert is left as it is. A pick past the plan's allowance is
+// refused whole.
 func (m *Manager) AddRules(ctx context.Context, in []account.RuleInput) ([]store.AlertRule, error) {
 	if len(in) == 0 {
 		return nil, nil
@@ -105,10 +114,15 @@ func (m *Manager) AddRules(ctx context.Context, in []account.RuleInput) ([]store
 		sev = status.Degraded
 	}
 
+	channels, err := m.chosen(ctx, in[0].TeamID, in[0].Channels)
+	if err != nil {
+		return nil, err
+	}
+
 	rules := make([]store.AlertRule, len(in))
 	for i, r := range in {
 		rules[i] = store.AlertRule{
-			TeamID: in[0].TeamID, UserID: in[0].UserID, ServiceID: r.ServiceID, Kind: kind, MinSeverity: uint8(sev),
+			TeamID: in[0].TeamID, UserID: in[0].UserID, ServiceID: r.ServiceID, Kind: kind, MinSeverity: uint8(sev), Channels: channels,
 		}
 	}
 
@@ -143,18 +157,159 @@ func (m *Manager) SetRuleSeverity(ctx context.Context, teamID uint64, ids []uint
 	return m.repo.SetAlertRulesSeverity(ctx, teamID, ids, uint8(sev))
 }
 
-// DeleteRule removes one of the team's rules.
-func (m *Manager) DeleteRule(ctx context.Context, teamID, id uint64) error {
-	ok, err := m.repo.DeleteAlertRule(ctx, teamID, id)
+// chosen checks the channels picked for an alert: nil is every channel, and
+// otherwise at least one, each the team's.
+func (m *Manager) chosen(ctx context.Context, teamID uint64, ids []uint64) ([]uint64, error) {
+	if ids == nil {
+		return nil, nil
+	}
+
+	list, err := m.repo.AlertChannels(ctx, teamID)
+	if err != nil {
+		return nil, err
+	}
+
+	out := []uint64{}
+
+	for _, c := range list {
+		if slices.Contains(ids, c.ID) {
+			out = append(out, c.ID)
+		}
+	}
+
+	switch {
+	case len(ids) == 0:
+		return nil, httpx.BadRequest("Pick at least one channel, or send the alert to every channel.")
+	case slices.ContainsFunc(ids, func(id uint64) bool { return !slices.Contains(out, id) }):
+		return nil, httpx.BadRequest("A channel you picked is no longer there. Pick again.")
+	}
+
+	return out, nil
+}
+
+// SetRule sets what one of the team's alerts alerts from and where it goes:
+// channels nil is every channel, those added later too.
+func (m *Manager) SetRule(ctx context.Context, teamID, id uint64, sev status.Status, channels []uint64) error {
+	if sev < status.Degraded || sev > status.Major {
+		return httpx.BadRequest("Choose what to be alerted from.")
+	}
+
+	channels, err := m.chosen(ctx, teamID, channels)
 	if err != nil {
 		return err
 	}
 
-	if !ok {
-		return httpx.NotFound("No such alert.")
+	ok, err := m.repo.SetAlertRule(ctx, teamID, id, uint8(sev), channels)
+	if err == nil && !ok {
+		err = errNoRule
 	}
 
-	return nil
+	return err
+}
+
+var (
+	errNoRule    = httpx.NotFound("No such alert.")
+	errNoChannel = httpx.NotFound("No such channel.")
+	// errUndoGone answers an undo that comes too late or a second time.
+	errUndoGone = httpx.NotFound("That can no longer be undone. A removal can be taken back for 10 minutes, once.")
+)
+
+// RemoveRules removes those of ids that are the team's alerts. undo takes
+// the removal back, for account.UndoFor.
+func (m *Manager) RemoveRules(ctx context.Context, teamID uint64, ids []uint64) (n int, undo uint64, err error) {
+	return m.repo.RemoveAlertRules(ctx, teamID, ids, m.now())
+}
+
+// CanUndo reports whether undo is a removal of the team's that can still be
+// taken back.
+func (m *Manager) CanUndo(ctx context.Context, teamID, undo uint64) (bool, error) {
+	_, ok, err := m.repo.RemovedItem(ctx, teamID, undo, m.now().Add(-account.UndoFor))
+
+	return ok, err
+}
+
+// Undo puts back what a removal took: the alerts, each as it was, or the
+// channel. It is refused, whole, when it no longer fits the plan or the team
+// has added the same channel again. It returns what is back.
+func (m *Manager) Undo(ctx context.Context, teamID uint64, plan account.Plan, undo uint64) (store.Removed, error) {
+	since := m.now().Add(-account.UndoFor)
+
+	r, ok, err := m.repo.RemovedItem(ctx, teamID, undo, since)
+	if err != nil {
+		return r, err
+	}
+
+	if !ok {
+		return r, errUndoGone
+	}
+
+	if r.Channel != nil {
+		return r, m.undoChannel(ctx, teamID, *r.Channel, undo, since)
+	}
+
+	r.Rules, ok, err = m.repo.RestoreAlertRules(ctx, teamID, undo, since, account.LimitsFor(plan).MaxAlertServices)
+
+	var over *store.AlertLimitError
+
+	switch {
+	case errors.As(err, &over):
+		return r, account.CanAddAlerts(plan, over.Covered, over.Adding)
+	case err == nil && !ok:
+		return r, errUndoGone
+	}
+
+	return r, err
+}
+
+func (m *Manager) undoChannel(ctx context.Context, teamID uint64, c store.AlertChannel, undo uint64, since time.Time) error {
+	existing, err := m.repo.AlertChannels(ctx, teamID)
+	if err != nil {
+		return err
+	}
+
+	if len(existing) >= MaxChannelsPerTeam {
+		return errChannelsFull
+	}
+
+	// Its name may have been given to another channel in between.
+	if _, err := channelName(existing, 0, c.Name); err != nil {
+		return err
+	}
+
+	url, key := "", ""
+
+	if c.Kind != account.ChannelEmail {
+		// One sealed under a key we no longer hold compares equal to none.
+		if raw, err := m.cipher.Open(c.SecretEnc); err == nil {
+			var ep endpoint
+			if json.Unmarshal(raw, &ep) == nil {
+				url, key = ep.URL, ep.Key
+			}
+		}
+	}
+
+	c.TeamID = teamID
+
+	dup, err := m.duplicate(ctx, existing, c, url, key)
+	if err != nil {
+		return err
+	}
+
+	if dup {
+		return errSameChannel
+	}
+
+	ok, err := m.repo.RestoreAlertChannel(ctx, teamID, undo, since)
+	if err == nil && !ok {
+		err = errUndoGone
+	}
+
+	return err
+}
+
+// Sent lists what was sent for a team, newest first.
+func (m *Manager) Sent(ctx context.Context, teamID uint64, f store.SentFilter, before uint64, limit int) ([]store.SentAlert, bool, error) {
+	return m.repo.SentAlerts(ctx, teamID, f, before, limit)
 }
 
 // Channels lists a team's channels. Targets are display hints; the real
@@ -176,10 +331,15 @@ func (m *Manager) AddChannel(ctx context.Context, in account.ChannelInput) (stri
 	}
 
 	if len(existing) >= MaxChannelsPerTeam {
-		return "", httpx.BadRequest("This team has the maximum number of channels. Remove one first.")
+		return "", errChannelsFull
 	}
 
-	c := store.AlertChannel{TeamID: in.TeamID, Kind: in.Kind}
+	name, err := channelName(existing, 0, in.Name)
+	if err != nil {
+		return "", err
+	}
+
+	c := store.AlertChannel{TeamID: in.TeamID, Kind: in.Kind, Name: name}
 	generated := ""
 
 	switch in.Kind {
@@ -250,7 +410,7 @@ func (m *Manager) AddChannel(ctx context.Context, in account.ChannelInput) (stri
 	}
 
 	if dup {
-		return "", httpx.BadRequest("You already have that channel.")
+		return "", errSameChannel
 	}
 
 	if _, err := m.repo.CreateAlertChannel(ctx, c, m.now()); err != nil {
@@ -316,16 +476,59 @@ func discordHook(u *url.URL) bool {
 		strings.HasPrefix(u.Path, "/api/webhooks/")
 }
 
-// DeleteChannel removes one of the team's channels.
-func (m *Manager) DeleteChannel(ctx context.Context, teamID, id uint64) error {
-	ok, err := m.repo.DeleteAlertChannel(ctx, teamID, id)
+var (
+	errChannelsFull = httpx.BadRequest("This team has the maximum number of channels. Remove one first.")
+	errSameChannel  = httpx.BadRequest("You already have that channel.")
+)
+
+// maxChannelName is the longest name a channel may have, in characters.
+const maxChannelName = 40
+
+// channelName cleans the name given to the channel id of a team (0 for a new
+// one). Two channels of one name could not be told apart where an alert
+// picks its channels, so the second is refused.
+func channelName(existing []store.AlertChannel, id uint64, name string) (string, error) {
+	name = strings.TrimSpace(oneLine(name))
+	if utf8.RuneCountInString(name) > maxChannelName {
+		return "", httpx.BadRequest("The name is too long. Use up to 40 characters.")
+	}
+
+	for _, c := range existing {
+		if name != "" && c.ID != id && strings.EqualFold(c.Name, name) {
+			return "", httpx.BadRequest("You already have a channel with that name.")
+		}
+	}
+
+	return name, nil
+}
+
+// RenameChannel names one of the team's channels. An empty name takes its
+// name away: it is listed by what it is again.
+func (m *Manager) RenameChannel(ctx context.Context, teamID, id uint64, name string) error {
+	existing, err := m.repo.AlertChannels(ctx, teamID)
 	if err != nil {
 		return err
 	}
 
-	if !ok {
-		return httpx.NotFound("No such channel.")
+	if name, err = channelName(existing, id, name); err != nil {
+		return err
 	}
 
-	return nil
+	ok, err := m.repo.RenameAlertChannel(ctx, teamID, id, name)
+	if err == nil && !ok {
+		err = errNoChannel
+	}
+
+	return err
+}
+
+// RemoveChannel removes one of the team's channels. undo takes the removal
+// back, for account.UndoFor.
+func (m *Manager) RemoveChannel(ctx context.Context, teamID, id uint64) (undo uint64, err error) {
+	undo, err = m.repo.RemoveAlertChannel(ctx, teamID, id, m.now())
+	if err == nil && undo == 0 {
+		err = errNoChannel
+	}
+
+	return undo, err
 }

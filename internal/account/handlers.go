@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -70,6 +71,8 @@ type ServiceRef struct {
 	Name string
 	// Category is the one /tools files the service under.
 	Category catalog.Category
+	// Mark is its letters, shown before the name as on the public pages.
+	Mark string
 	// Aliases are the other names the service is searched by.
 	Aliases []string
 	// Label is the name people know it by ("OpenAI · ChatGPT"), or "" for Name.
@@ -101,6 +104,9 @@ type RuleInput struct {
 	ServiceID   uint32
 	Kind        string
 	MinSeverity status.Status
+	// Channels are the channels the alert goes to, by ID. Nil is every
+	// channel, those added later too.
+	Channels []uint64
 }
 
 // ChannelInput is the "add a channel" form. Email is used for the email
@@ -109,6 +115,7 @@ type ChannelInput struct {
 	TeamID uint64
 	Plan   Plan
 	Kind   string
+	Name   string
 	Email  string
 	URL    string
 	Secret string
@@ -125,21 +132,33 @@ type ChannelInput struct {
 type Alerts interface {
 	Rules(ctx context.Context, teamID uint64) ([]store.AlertRule, error)
 	AddRule(ctx context.Context, in RuleInput) error
-	DeleteRule(ctx context.Context, teamID, id uint64) error
 	// AddRules adds the alerts of one team, kind and severity in one write
 	// and returns those it added: a service that has the alert is left as it
 	// is, and a pick past the plan's limit is refused whole.
 	AddRules(ctx context.Context, in []RuleInput) ([]store.AlertRule, error)
-	// DeleteRules and SetRuleSeverity reach the team's own rules among ids
-	// and say how many those were.
+	// DeleteRules takes back alerts that were only just added. A person's
+	// removal is RemoveRules, which can be undone. These and SetRuleSeverity
+	// reach the team's own rules among ids and say how many those were.
 	DeleteRules(ctx context.Context, teamID uint64, ids []uint64) (int, error)
 	SetRuleSeverity(ctx context.Context, teamID uint64, ids []uint64, sev status.Status) (int, error)
 	Channels(ctx context.Context, teamID uint64) ([]store.AlertChannel, error)
 	// AddChannel returns the signing secret when it generated one, so the
 	// dashboard can show it once.
 	AddChannel(ctx context.Context, in ChannelInput) (secret string, err error)
-	DeleteChannel(ctx context.Context, teamID, id uint64) error
+	SetRule(ctx context.Context, teamID, id uint64, sev status.Status, channels []uint64) error
+	RenameChannel(ctx context.Context, teamID, id uint64, name string) error
+	// RemoveRules and RemoveChannel remove, and return what Undo takes the
+	// removal back by, for UndoFor.
+	RemoveRules(ctx context.Context, teamID uint64, ids []uint64) (n int, undo uint64, err error)
+	RemoveChannel(ctx context.Context, teamID, id uint64) (undo uint64, err error)
+	CanUndo(ctx context.Context, teamID, undo uint64) (bool, error)
+	Undo(ctx context.Context, teamID uint64, plan Plan, undo uint64) (store.Removed, error)
+	// Sent lists what was sent for the team, newest first.
+	Sent(ctx context.Context, teamID uint64, f store.SentFilter, before uint64, limit int) (list []store.SentAlert, more bool, err error)
 }
+
+// UndoFor is how long a removal of alerts or of a channel can be taken back.
+const UndoFor = 10 * time.Minute
 
 // TeamRepo is the storage team management needs.
 type TeamRepo interface {
@@ -162,6 +181,7 @@ type Repo interface {
 	TeamRepo
 	WaitlistRepo
 	DigestRepo
+	ProfileRepo
 	AppRepo
 	UsesRepo
 }
@@ -238,6 +258,14 @@ type Deps struct {
 	Dev          bool // MODE=dev: the sign-in link is written to the log
 	EmailFrom    string
 	AdminEmails  []string
+
+	// Resolver looks up the hosts customers give us, and Transport carries
+	// every call this package makes to someone else's server. Nil, as in
+	// production, is the system's resolver, the guarded transport for an
+	// address a customer gave, and the default one for the services we chose
+	// ourselves. Tests set both to servers on their own machine.
+	Resolver  Resolver
+	Transport http.RoundTripper
 }
 
 // Getter is the part of GoFr's config this package reads (app.Config).
@@ -353,13 +381,21 @@ type Handlers struct {
 	Mailer     Mailer
 	Waitlist   *Waitlist
 	Digest     *Digest
+	Profiles   *Profiles
 
 	d Deps
 	// channelTest sends a channel's test alert; nil hides the button.
 	channelTest func(ctx context.Context, teamID, channelID uint64, plan Plan) error
-	// statusAlertAdded is told about each status alert added, so a service
+	// alertRetry sends an alert that did not arrive again; nil hides the
+	// button.
+	alertRetry func(ctx context.Context, teamID, deliveryID uint64) (daily bool, err error)
+	// retryOne and retryTeam limit "Send again", for one alert and for all
+	// of a team's.
+	retryOne, retryTeam *httpx.Limiter
+	// statusAlertAdded is told about each status alert that was added, was
+	// put back, or now alerts of more or goes to more channels, so a service
 	// that already has an open incident is alerted about it now. It must
-	// not block.
+	// not block, and leaves out a channel that was told of the incident.
 	statusAlertAdded func(ctx context.Context, teamID uint64, serviceID uint32)
 	caps             Capabilities
 	secure           bool
@@ -408,17 +444,35 @@ func NewHandlers(d Deps) *Handlers {
 		caps:       caps,
 		secure:     strings.HasPrefix(d.BaseURL, "https://"),
 		admins:     map[string]bool{},
+		retryOne:   httpx.NewLimiter(1, time.Minute),
+		retryTeam:  httpx.NewLimiter(10, time.Hour),
 		connect:    newConnector(d),
 		apps:       newAppLimits(d.Now),
 		firstWait:  firstWait,
 		looks:      httpx.NewLimiter(looksMax, looksPer),
 	}
 
+	h.retryOne.SetClock(d.Now)
+	h.retryTeam.SetClock(d.Now)
+
+	h.Probes.resolver, h.Probes.transport = d.Resolver, d.Transport
+
+	if d.Transport != nil {
+		h.Auth.http.Transport, h.Billing.http.Transport = d.Transport, d.Transport
+
+		if r, ok := d.Mailer.(*Resend); ok {
+			r.HTTP.Transport = d.Transport
+		}
+	}
+
 	for _, e := range d.AdminEmails {
 		h.admins[strings.ToLower(strings.TrimSpace(e))] = true
 	}
 
-	h.Auth.audit, h.Billing.audit = d.Audit, d.Audit
+	h.Profiles = NewProfiles(d.Store, d.Mailer, d.BaseURL, d.Now, d.Logger)
+	h.Profiles.forget = h.Keys.Forget
+
+	h.Auth.audit, h.Billing.audit, h.Profiles.audit = d.Audit, d.Audit, d.Audit
 	h.Auth.signedUp = h.signedUp
 	h.Probes.services = d.My != nil
 
@@ -455,10 +509,15 @@ func (h *Handlers) Register(app *gofr.App) {
 
 	app.POST("/app/alerts", h.tracked("alert_rule_created", h.AlertAdd))
 	app.POST("/app/alerts/bulk", h.AlertBulk)
+	app.POST("/app/alerts/undo", h.UndoRemoval)
+	app.POST("/app/alerts/{id}", h.AlertEdit)
 	app.POST("/app/alerts/{id}/delete", h.asks(h.askAlert(), h.tracked("alert_rule_deleted", h.AlertDelete)))
 	app.POST("/app/channels", h.tracked("alert_channel_added", h.ChannelAdd))
+	app.POST("/app/channels/undo", h.UndoRemoval)
+	app.POST("/app/channels/{id}", h.ChannelEdit)
 	app.POST("/app/channels/{id}/delete", h.asks(h.askChannel(), h.ChannelDelete))
 	app.POST("/app/channels/{id}/test", h.ChannelTest)
+	app.POST("/app/history/{id}/retry", h.AlertRetry)
 	app.POST("/app/keys", h.tracked("api_key_created", h.KeyAdd))
 	app.POST("/app/keys/{id}/revoke", h.asks(h.askKey(), h.KeyRevoke))
 	app.POST("/app/probes", h.tracked("private_probe_added", h.ProbeAdd))
@@ -476,6 +535,8 @@ func (h *Handlers) Register(app *gofr.App) {
 	app.POST("/app/team/leave", h.asks(askLeave, h.TeamLeave))
 	app.GET("/app/billing/checkout", h.tracked("checkout_started", h.Checkout))
 	app.POST("/app/billing/portal", h.BillingPortal)
+
+	h.registerProfile(app)
 
 	// Addresses people type or guess for a part of the account lead to that
 	// part of the dashboard; /app sends a visitor with no session to sign in.
@@ -595,6 +656,7 @@ var sections = []appPage{
 	{"overview", "/app", "Overview"},
 	{"alerts", "/app/alerts", "Alerts"},
 	{"channels", "/app/channels", "Channels"},
+	{"history", "/app/history", "Sent alerts"},
 	{"checks", "/app/checks", "Your own calls"},
 	{"keys", "/app/keys", "API keys"},
 	{"billing", "/app/billing", "Billing"},
@@ -1191,10 +1253,15 @@ var notices = map[string]string{
 	"channel_connected": "Connected. We sent a test there.",
 	"channel_untested":  "Channel added, but the test did not arrive. The list says why. Press “Send test” to try again.",
 	"channel_deleted":   "Channel removed.",
+	"alert_changed":     "Alert changed.",
+	"channel_changed":   "Channel renamed.",
+	"channel_back":      "Channel put back. Alerts go there again.",
+	"alert_resent":      "Sent. It should be in your channel now.",
+	"alert_daily":       "It will be in your next daily email.",
 	"channel_tested":    "Test sent. It should be in your channel now.",
 	"key_revoked":       "API key revoked.",
-	"probe_added":       "Private probe added. The first result appears within a few minutes.",
-	"probe_deleted":     "Private probe removed.",
+	"probe_added":       "Check added. The first result appears within a few minutes.",
+	"probe_deleted":     "Check removed.",
 	"service_added":     "We are watching it. You hear from us when it stops answering, and again when it is back.",
 	"service_known":     "You were watching this one already.",
 	"service_uses":      "Saved. The next alert says what these report at that moment.",
@@ -1216,15 +1283,26 @@ var notices = map[string]string{
 	"billing_cancel":    "Checkout was cancelled. Nothing was charged.",
 	"weekly_on":         "The weekly email is on.",
 	"weekly_off":        "The weekly email is off.",
+	"zone_saved":        "Time zone saved.",
+	"link_sent":         "Link sent. Your alerts go where they went until you open it and confirm.",
+	"link_cancelled":    "Cancelled. The link we sent no longer works.",
+	"alert_reset":       "Your email alerts go to your sign-in address again.",
 	"waitlist_joined":   "You’re on the list. We’ll email you once when it’s ready.",
 }
 
 type alertView struct {
-	ID          uint64
-	Service     string
-	Category    catalog.Category
-	Kind        string
+	ID       uint64
+	Service  string
+	Category catalog.Category
+	Mark     string // "" for a website
+	Slug     string // the name of its logo, "" for a website
+	Kind     string
+	// MinSeverity says which problems alert: "Any problem".
 	MinSeverity string
+	// To says where it goes, and Nowhere that no channel it was to go to is
+	// left.
+	To      string
+	Nowhere bool
 	// Status is the service's official status now; nil when not read.
 	Status *status.Status
 	// Quiet marks an alert the plan keeps but does not send.
@@ -1247,6 +1325,7 @@ const revokedShown = 10
 type pickView struct {
 	Terms      string
 	Slug, Name string
+	Mark       string
 	Category   catalog.Category
 	Status     *status.Status
 	Added      bool
@@ -1257,36 +1336,55 @@ type pickView struct {
 type channelView struct {
 	ID     uint64
 	Kind   string
-	Name   string // what the channel is listed as: Slack, Google Chat, ...
+	Name   string // what the channel is: Slack, Google Chat, ...
+	Called string // what the team calls it, "" when it has no name
 	Target string
-	// Last says how the latest alert or test to the channel went, Pill
-	// colours it, and LastError says why it failed.
+	// Last says how the latest alert or test to the channel went, LastAt
+	// when, Pill colours it, and LastError says why it failed.
 	Last      string
+	LastAt    string
 	Pill      string
 	LastError string
+	Left      bool // to someone who left the team: nothing is sent
 }
 
-// lastDelivery words a channel's latest delivery for the channel list.
-func lastDelivery(c store.AlertChannel) (text, pill string) {
-	at := ""
+// leftTeam is why an alert is not sent to a former member's address.
+const leftTeam = "This person left the team. Remove the channel if you no longer need it."
+
+// lastDelivery words a channel's latest delivery for the channel list: how it
+// went, its time in the reader's zone, and why when it did not go out.
+func lastDelivery(s *Session, c store.AlertChannel) channelView {
+	v := channelView{LastError: c.LastError, Pill: "pill-nodata"}
 	if !c.LastAt.IsZero() {
-		at = " " + c.LastAt.UTC().Format("2 Jan 15:04") + " UTC"
+		v.LastAt = s.When(c.LastAt)
+	}
+
+	if c.Left {
+		v.Left, v.LastAt = true, ""
+		v.Last, v.Pill, v.LastError = "Not sent", "pill-degraded", leftTeam
+
+		return v
 	}
 
 	switch c.LastStatus {
 	case "":
-		return "Nothing sent yet", "pill-nodata"
+		v.Last, v.LastAt = "Nothing sent yet", ""
 	case store.DeliverySent, store.DeliveryDigested:
-		return "Delivered" + at, "pill-ok"
+		v.Last, v.Pill = "Delivered", "pill-ok"
 	case store.DeliveryFailed:
-		return "Failed" + at, "pill-major"
+		v.Last, v.Pill = "Failed", "pill-major"
 	case store.DeliveryCapped:
-		return "Skipped" + at + ": the day's email limit was reached", "pill-degraded"
+		v.Last, v.Pill, v.LastError = "Skipped", "pill-degraded", "The day’s email limit was reached."
+	case store.DeliveryLeft:
+		// They are back in the team: the next alert goes out.
+		v.Last, v.Pill = "Not sent", "pill-degraded"
 	case store.DeliveryDigest:
-		return "Waiting for the daily email", "pill-nodata"
+		v.Last, v.LastAt = "Waiting for the daily email", ""
+	default:
+		v.Last, v.LastAt = "Sending", ""
 	}
 
-	return "Sending", "pill-nodata"
+	return v
 }
 
 type probeView struct {
@@ -1351,16 +1449,6 @@ type reveal struct {
 	Value string
 }
 
-const dayLayout = "2 Jan 2006"
-
-func day(t time.Time) string {
-	if t.IsZero() {
-		return "never"
-	}
-
-	return t.UTC().Format(dayLayout)
-}
-
 func (h *Handlers) serviceNames() (map[uint32]string, []ServiceRef) {
 	names := map[uint32]string{}
 
@@ -1421,7 +1509,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		"Admin":         h.IsAdmin(s),
 		"Notice":        noticeOf(httpx.From(ctx).Query),
 		"Services":      services,
-		"Severities":    []status.Status{status.Degraded, status.Partial, status.Major},
+		"Severities":    severities(status.NoData),
 		"CanDrift":      lim.DriftAlerts,
 		"AlertLimit":    quantity(lim.MaxAlertServices, "service", "services"),
 		"ProbeLimit":    quantity(lim.PrivateProbes, "check", "checks"),
@@ -1465,8 +1553,11 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		rules, err := h.d.Alerts.Rules(ctx, s.TeamID)
 		note(err)
 
+		chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
+		note(err)
+
 		quiet, sent := quietRules(s.Plan, rules)
-		alerts := h.alertViews(rules, quiet, names, services)
+		alerts := h.alertViews(rules, chans, quiet, names, services)
 		covered, statusRule := map[uint32]bool{}, map[uint32]bool{}
 		troubled, unread := 0, 0
 
@@ -1502,6 +1593,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		data["Watched"], data["Troubled"], data["Quiet"], data["QuietDrift"] = len(sent), troubled, len(quiet)-drift, drift
 		// A service with no status is in no count of problems.
 		data["Read"], data["Unread"] = len(sent)-unread, unread
+		data["Now"] = watchNow(alerts)
 
 		// The Free plan's limit, as the picker and the overview show it.
 		if lim.MaxAlertServices != Unlimited {
@@ -1540,7 +1632,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 				continue
 			}
 
-			v := pickView{Slug: ref.Slug, Name: ref.Name, Category: ref.Category, Drift: ref.Drift,
+			v := pickView{Slug: ref.Slug, Name: ref.Name, Mark: ref.Mark, Category: ref.Category, Drift: ref.Drift,
 				Terms:  searchTerms(ref.Name, ref.Aliases),
 				Picked: picked[ref.Slug]}
 			if st, ok := h.shownNow(ref.ID); ok {
@@ -1560,19 +1652,28 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		data["PickCats"] = presentCategories(picks, func(p pickView) catalog.Category { return p.Category })
 		data["DriftBox"] = anyDrift && lim.DriftAlerts && h.driftScored()
 
-		chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
-		note(err)
-
 		views := make([]channelView, 0, len(chans))
 		for _, c := range chans {
-			last, pill := lastDelivery(c)
-			views = append(views, channelView{ID: c.ID, Kind: c.Kind, Name: ChannelLabel(c.Kind, c.Target), Target: c.Target,
-				Last: last, Pill: pill, LastError: c.LastError})
+			v := lastDelivery(s, c)
+			v.ID, v.Kind, v.Name, v.Called, v.Target = c.ID, c.Kind, ChannelLabel(c.Kind, c.Target), c.Name, c.Target
+			views = append(views, v)
 		}
 
 		data["Channels"] = views
 		data["CanTest"] = h.channelTest != nil
-		data["Delivery"] = alertDelivery(s, chans, len(rules) > 0)
+		delivery := alertDelivery(s, chans, len(rules) > 0)
+
+		// Where each alert goes is worth a column once it can differ.
+		some := slices.ContainsFunc(rules, func(r store.AlertRule) bool { return r.Channels != nil })
+		data["ShowTo"] = some || len(chans) > 1
+
+		if some && len(reached(chans)) > 0 {
+			delivery += " Some alerts go only to the channels you chose for them."
+		}
+
+		data["Delivery"] = delivery
+
+		h.alertPanels(ctx, s, sec.Key, data, extra, alerts, rules, chans, note)
 
 		list := listAlerts(alerts, alertQueryOf(httpx.From(ctx).Query), sec.Key == "overview")
 		data["List"] = list
@@ -1603,7 +1704,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		}
 
 		if !t.LastCheckedAt.IsZero() {
-			v.Checked = t.LastCheckedAt.UTC().Format("2 Jan 15:04 UTC")
+			v.Checked = s.When(t.LastCheckedAt)
 		}
 
 		if t.Reported {
@@ -1621,6 +1722,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 	data["Probes"] = probes
 	data["ProbeMax"] = lim.PrivateProbes
+	data["Failing"] = failing(probes)
 
 	keys, err := h.Keys.List(ctx, s.TeamID)
 	note(err)
@@ -1641,7 +1743,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 		used := "Never"
 		if !k.LastUsedAt.IsZero() {
-			used = day(k.LastUsedAt)
+			used = s.Day(k.LastUsedAt)
 		}
 
 		if k.RevokedAt.IsZero() {
@@ -1649,7 +1751,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		}
 
 		keyViews = append(keyViews, keyView{
-			ID: k.ID, Name: k.Name, Prefix: k.Prefix, Created: day(k.CreatedAt), LastUsed: used,
+			ID: k.ID, Name: k.Name, Prefix: k.Prefix, Created: s.Day(k.CreatedAt), LastUsed: used,
 			Revoked: !k.RevokedAt.IsZero(),
 		})
 	}
@@ -1704,9 +1806,18 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 		data["SLA"] = h.d.SLA(ctx, s)
 	}
 
+	if sec.Key == "settings" && data["Tab"] == "profile" {
+		h.profileData(ctx, s, data, note)
+	}
+
+	if sec.Key == "history" {
+		h.history(ctx, s, data, note)
+	}
+
 	h.billingData(ctx, s, data, note)
 	h.activity(ctx, s, data, note)
 	h.servicesData(ctx, s, sec, data, note)
+	h.ownOverview(ctx, s, sec, data, note)
 
 	// The weekly email: its switch, and the one offer of it.
 	if h.caps.Live(FeatureWeeklyEmail) && (sec.Key == "overview" || sec.Key == "alerts" || sec.Key == "settings") {
@@ -1806,9 +1917,7 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 	note(err)
 
 	if ok {
-		data["Subscription"] = map[string]string{
-			"Status": sub.Status, "Provider": providerName(sub.Provider), "Renews": day(sub.CurrentPeriodEnd),
-		}
+		data["Subscription"] = viewSubscription(s, sub)
 		data["Manage"] = s.Owner() && h.Billing.ManagesSubscription(sub)
 	}
 
@@ -1823,7 +1932,17 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 		}
 	}
 
-	if !h.Billing.Configured() || !s.Owner() || ok && h.Billing.OnHold(sub) {
+	// The free trial is named on a plan that can be bought, as on /pricing,
+	// and to an operator who can try the checkout.
+	trials := map[Plan]bool{}
+	for _, c := range cards {
+		trials[c.Plan] = h.caps.Live(PlanFeature(c.Plan)) || data["TestMode"] == true
+	}
+
+	data["Trials"] = trials
+
+	// While a subscription is on hold there is nothing to buy: it comes back.
+	if !h.Billing.Configured() || !s.Owner() || (ok && h.Billing.OnHold(sub)) {
 		return
 	}
 
@@ -1903,13 +2022,19 @@ func (h *Handlers) done(ctx *gofr.Context, s *Session, notice string, err error)
 
 	path := httpx.From(ctx).Path
 
-	// The alerts page keeps its search, filters and page: every form on it
-	// posts to an address that carries them.
+	// The alerts page keeps its search, filters and page, and the history its
+	// own: every form on them posts to an address that carries them.
 	keep := ""
-	if h.sectionOf(path).Key == "alerts" {
-		if q := alertQueryOf(httpx.From(ctx).Query).encode(); q != "" {
-			keep = q + "&"
-		}
+
+	switch h.sectionOf(path).Key {
+	case "alerts":
+		keep = alertQueryOf(httpx.From(ctx).Query).encode()
+	case "history":
+		keep = sentQueryOf(httpx.From(ctx).Query).encode()
+	}
+
+	if keep != "" {
+		keep += "&"
 	}
 
 	if notice == "" {
@@ -1930,11 +2055,18 @@ func (h *Handlers) AlertAdd(ctx *gofr.Context) (any, error) {
 		return out, err
 	}
 
-	n, err := h.addAlerts(ctx, s)
+	form := httpx.From(ctx).Form
+	pick := AlertPick{Services: form["service"], Kind: form.Get("kind"), MinSeverity: status.Parse(form.Get("min_severity")),
+		Drift: form.Get("drift") != "", Channels: channelsOf(form)}
+
+	// "Only serious problems" makes it partial outages and worse.
+	if form.Get("serious") != "" {
+		pick.MinSeverity = status.Partial
+	}
+
+	n, err := h.AddAlerts(ctx, s, pick)
 	if err != nil && !errors.Is(err, errNoAlerts) {
 		// The drawer stays open with the picks and the reason in it.
-		form := httpx.From(ctx).Form
-
 		return h.dashboard(ctx, s, map[string]any{
 			"PickOpen": true, "PickSerious": form.Get("serious") != "", "PickDrift": form.Get("drift") != "",
 		}, err)
@@ -1954,73 +2086,9 @@ func (h *Handlers) driftScored() bool { return h.d.DriftScored != nil && h.d.Dri
 // unwatched reports whether nothing gives a service a status.
 func (h *Handlers) unwatched(slug string) bool { return h.d.Unwatched != nil && h.d.Unwatched(slug) }
 
-// addAlerts adds an alert for each service the form picked, and says how
-// many it added. A pick that would take the team past its plan's number of
-// services is refused whole, before anything is added.
-func (h *Handlers) addAlerts(ctx *gofr.Context, s *Session) (int, error) {
-	if h.d.Alerts == nil || h.d.Services == nil {
-		return 0, errNoAlerts
-	}
-
-	form := httpx.From(ctx).Form
-
-	var (
-		ids  []uint32
-		seen = map[uint32]bool{}
-	)
-
-	for _, slug := range form["service"] {
-		slug = strings.TrimSpace(slug)
-
-		id, name, ok := h.d.Services(slug)
-		if !ok {
-			continue
-		}
-
-		if h.unwatched(slug) {
-			return 0, httpx.BadRequest("We have no status source for " + name + " yet, so no alert can be sent for it. Nothing was added.")
-		}
-
-		if !seen[id] {
-			seen[id] = true
-			ids = append(ids, id)
-		}
-	}
-
-	if len(ids) == 0 {
-		return 0, httpx.BadRequest("Pick a service to be alerted about.")
-	}
-
-	kind, sev := form.Get("kind"), status.Parse(form.Get("min_severity"))
-
-	// The dialog adds a status alert for any problem; "Only serious
-	// problems" makes it partial outages and worse. Its drift box adds a
-	// drift alert too, for the picked services drift checks run on.
-	withDrift := false
-
-	if kind == "" {
-		kind = store.RuleStatus
-		withDrift = form.Get("drift") != "" && LimitsFor(s.Plan).DriftAlerts
-	}
-
-	switch {
-	case form.Get("serious") != "":
-		sev = status.Partial
-	case sev < status.Degraded || sev > status.Major:
-		sev = status.Degraded // any problem
-	}
-
-	n, err := h.addRules(ctx, s, ids, kind, sev)
-	if err != nil || !withDrift {
-		return n, err
-	}
-
-	return n, h.addDrift(ctx, s, ids, sev)
-}
-
 // addDrift adds a drift alert for each of the services that drift checks
 // run on and that has none yet.
-func (h *Handlers) addDrift(ctx *gofr.Context, s *Session, ids []uint32, sev status.Status) error {
+func (h *Handlers) addDrift(ctx context.Context, s *Session, ids []uint32, sev status.Status, channels []uint64) error {
 	checked := map[uint32]bool{}
 
 	if h.d.ServiceList != nil {
@@ -2041,30 +2109,30 @@ func (h *Handlers) addDrift(ctx *gofr.Context, s *Session, ids []uint32, sev sta
 		return nil
 	}
 
-	_, err := h.addBatch(ctx, s, drifting, store.RuleDrift, sev)
+	_, err := h.addBatch(ctx, s, drifting, store.RuleDrift, sev, channels)
 
 	return err
 }
 
 // addRules adds an alert of one kind for each service picked.
-func (h *Handlers) addRules(ctx *gofr.Context, s *Session, ids []uint32, kind string, sev status.Status) (int, error) {
+func (h *Handlers) addRules(ctx context.Context, s *Session, ids []uint32, kind string, sev status.Status, channels []uint64) (int, error) {
 	// One service is added as it always was: a second alert of the same
 	// kind is refused. From a pick of several, a service that already has
 	// that alert is left as it is.
 	if len(ids) == 1 {
-		return 1, h.addAlert(ctx, s, ids[0], kind, sev)
+		return 1, h.addAlert(ctx, s, ids[0], kind, sev, channels)
 	}
 
-	return h.addBatch(ctx, s, ids, kind, sev)
+	return h.addBatch(ctx, s, ids, kind, sev, channels)
 }
 
 // addBatch adds the alerts of a pick in one write, and says how many it
 // added. The rules and channels are read a fixed number of times, however
 // many services were picked.
-func (h *Handlers) addBatch(ctx *gofr.Context, s *Session, ids []uint32, kind string, sev status.Status) (int, error) {
+func (h *Handlers) addBatch(ctx context.Context, s *Session, ids []uint32, kind string, sev status.Status, channels []uint64) (int, error) {
 	in := make([]RuleInput, len(ids))
 	for i, id := range ids {
-		in[i] = RuleInput{TeamID: s.TeamID, UserID: s.UserID, Plan: s.Plan, ServiceID: id, Kind: kind, MinSeverity: sev}
+		in[i] = RuleInput{TeamID: s.TeamID, UserID: s.UserID, Plan: s.Plan, ServiceID: id, Kind: kind, MinSeverity: sev, Channels: channels}
 	}
 
 	added, err := h.d.Alerts.AddRules(ctx, in)
@@ -2101,35 +2169,45 @@ func (h *Handlers) addBatch(ctx *gofr.Context, s *Session, ids []uint32, kind st
 		h.audit(ctx, s, ActChannelAdd, targetChannel, chanID, hint, nil)
 	}
 
-	if kind == store.RuleStatus && h.statusAlertAdded != nil {
-		for _, r := range added {
-			h.statusAlertAdded(ctx, s.TeamID, r.ServiceID)
-		}
-	}
+	h.tellOngoing(ctx, s, added)
 
 	return len(added), nil
 }
 
-// firstChannel adds email to the visitor's own address when the team has no
+// tellOngoing has the team told of an incident that is open now on the
+// service of each status alert among rules.
+func (h *Handlers) tellOngoing(ctx context.Context, s *Session, rules []store.AlertRule) {
+	if h.statusAlertAdded == nil {
+		return
+	}
+
+	for _, r := range rules {
+		if r.Kind == store.RuleStatus {
+			h.statusAlertAdded(ctx, s.TeamID, r.ServiceID)
+		}
+	}
+}
+
+// firstChannel adds email to the visitor's alert address when the team has no
 // channel, and reports whether it did. A first alert with nowhere to go
 // would be silent, and email is in every plan.
 func (h *Handlers) firstChannel(ctx context.Context, s *Session) (bool, error) {
 	chans, err := h.d.Alerts.Channels(ctx, s.TeamID)
-	if err != nil || len(chans) > 0 {
+	if err != nil || len(reached(chans)) > 0 {
 		return false, err
 	}
 
-	_, err = h.d.Alerts.AddChannel(ctx, ChannelInput{TeamID: s.TeamID, Plan: s.Plan, Kind: ChannelEmail, Email: s.Email})
+	_, err = h.d.Alerts.AddChannel(ctx, ChannelInput{TeamID: s.TeamID, Plan: s.Plan, Kind: ChannelEmail, Email: s.AlertAddress()})
 
 	return err == nil, err
 }
 
 // addAlert adds one alert rule, and the first channel when the team has
 // none.
-func (h *Handlers) addAlert(ctx *gofr.Context, s *Session, id uint32, kind string, sev status.Status) error {
+func (h *Handlers) addAlert(ctx context.Context, s *Session, id uint32, kind string, sev status.Status, channels []uint64) error {
 	in := RuleInput{
 		TeamID: s.TeamID, UserID: s.UserID, Plan: s.Plan, ServiceID: id,
-		Kind: kind, MinSeverity: sev,
+		Kind: kind, MinSeverity: sev, Channels: channels,
 	}
 
 	if err := h.d.Alerts.AddRule(ctx, in); err != nil {
@@ -2158,16 +2236,14 @@ func (h *Handlers) addAlert(ctx *gofr.Context, s *Session, id uint32, kind strin
 		h.audit(ctx, s, ActChannelAdd, targetChannel, chanID, hint, nil)
 	}
 
-	if kind == store.RuleStatus && h.statusAlertAdded != nil {
-		h.statusAlertAdded(ctx, s.TeamID, id)
-	}
+	h.tellOngoing(ctx, s, []store.AlertRule{{ServiceID: id, Kind: kind}})
 
 	return nil
 }
 
 // dropRule removes the rule addAlert has just stored. It is best effort: the
 // error that led here is the one the visitor sees.
-func (h *Handlers) dropRule(ctx *gofr.Context, in RuleInput) {
+func (h *Handlers) dropRule(ctx context.Context, in RuleInput) {
 	kind := in.Kind
 	if kind == "" {
 		kind = store.RuleStatus
@@ -2180,7 +2256,7 @@ func (h *Handlers) dropRule(ctx *gofr.Context, in RuleInput) {
 
 	for i := len(rules) - 1; i >= 0; i-- {
 		if rules[i].ServiceID == in.ServiceID && rules[i].Kind == kind {
-			_ = h.d.Alerts.DeleteRule(ctx, in.TeamID, rules[i].ID)
+			_, _ = h.d.Alerts.DeleteRules(ctx, in.TeamID, []uint64{rules[i].ID})
 
 			return
 		}
@@ -2194,22 +2270,14 @@ func (h *Handlers) AlertDelete(ctx *gofr.Context) (any, error) {
 		return out, err
 	}
 
-	if h.d.Alerts == nil {
-		return h.done(ctx, s, "", errNoAlerts)
-	}
-
-	name := ""
+	undo := uint64(0)
 
 	id, err := pathID(ctx)
 	if err == nil {
-		// Read before it is gone: the row names what was removed.
-		name = h.alertName(ctx, s, id)
-		err = h.d.Alerts.DeleteRule(ctx, s.TeamID, id)
+		_, undo, err = h.RemoveAlerts(ctx, s, []uint64{id})
 	}
 
-	h.audit(ctx, s, ActAlertDelete, targetAlert, id, name, err)
-
-	return h.done(ctx, s, "alert_deleted", err)
+	return h.done(ctx, s, undoNotice("alert_deleted", undo), err)
 }
 
 // ChannelAdd is POST /app/channels.
@@ -2219,30 +2287,9 @@ func (h *Handlers) ChannelAdd(ctx *gofr.Context) (any, error) {
 		return out, err
 	}
 
-	if h.d.Alerts == nil {
-		return h.done(ctx, s, "", errNoAlerts)
-	}
-
 	form := httpx.From(ctx).Form
 
-	had := h.channelIDs(ctx, s)
-
-	// An email channel always goes to the signed-in visitor's own address:
-	// a free-text address would let anyone aim alert mail at a stranger.
-	secret, err := h.d.Alerts.AddChannel(ctx, ChannelInput{
-		TeamID: s.TeamID, Plan: s.Plan, Kind: form.Get("kind"), Email: s.Email,
-		URL: strings.TrimSpace(form.Get("url")), Secret: strings.TrimSpace(form.Get("secret")),
-	})
-
-	// The row names the channel as the dashboard does: its kind and masked
-	// target, never the URL or the secret that were posted.
-	chanID, hint := uint64(0), ""
-	if err == nil {
-		chanID, hint = h.newChannel(ctx, s, had)
-	}
-
-	h.audit(ctx, s, ActChannelAdd, targetChannel, chanID, hint, err)
-
+	secret, err := h.AddChannel(ctx, s, NewChannel{Kind: form.Get("kind"), Name: form.Get("name"), URL: form.Get("url"), Secret: form.Get("secret")})
 	if err != nil || secret == "" {
 		return h.done(ctx, s, "channel_added", err)
 	}
@@ -2260,21 +2307,14 @@ func (h *Handlers) ChannelDelete(ctx *gofr.Context) (any, error) {
 		return out, err
 	}
 
-	if h.d.Alerts == nil {
-		return h.done(ctx, s, "", errNoAlerts)
-	}
-
-	hint := ""
+	undo := uint64(0)
 
 	id, err := pathID(ctx)
 	if err == nil {
-		hint = h.channelName(ctx, s, id)
-		err = h.d.Alerts.DeleteChannel(ctx, s.TeamID, id)
+		undo, err = h.RemoveChannel(ctx, s, id)
 	}
 
-	h.audit(ctx, s, ActChannelDelete, targetChannel, id, hint, err)
-
-	return h.done(ctx, s, "channel_deleted", err)
+	return h.done(ctx, s, undoNotice("channel_deleted", undo), err)
 }
 
 // ChannelTest is POST /app/channels/{id}/test: one test alert, sent now,
@@ -2285,24 +2325,16 @@ func (h *Handlers) ChannelTest(ctx *gofr.Context) (any, error) {
 		return out, err
 	}
 
-	if h.d.Alerts == nil || h.channelTest == nil {
-		return h.done(ctx, s, "", errNoAlerts)
-	}
-
 	id, err := pathID(ctx)
 	if err == nil {
-		// A refusal is already worded for the page; anything else is why
-		// the endpoint did not take the test.
-		var refusal httpx.Error
-		if err = h.channelTest(ctx, s.TeamID, id, s.Plan); err != nil && !errors.As(err, &refusal) {
-			err = httpx.BadRequest("The test did not go through: " + strings.TrimSuffix(err.Error(), ".") + ".")
-		}
+		err = h.TestChannel(ctx, s, id)
 	}
 
 	return h.done(ctx, s, "channel_tested", err)
 }
 
-// SetStatusAlertAdded sets what is told about each status alert added. The
+// SetStatusAlertAdded sets what is told about each status alert added, put
+// back or widened. The
 // dispatcher is in a package that imports this one, so it is set after
 // both are built.
 func (h *Handlers) SetStatusAlertAdded(f func(ctx context.Context, teamID uint64, serviceID uint32)) {
