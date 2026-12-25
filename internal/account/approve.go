@@ -130,7 +130,7 @@ func (h *Handlers) startApproval(ctx *gofr.Context, st approvalState) (any, erro
 func (h *Handlers) Approve(ctx *gofr.Context) (any, error) {
 	kind := ctx.PathParam("kind")
 	if h.approval(kind) == nil {
-		return nil, httpx.NotFound("Not found.")
+		return h.notHere(ctx)
 	}
 
 	s, _ := h.Session(ctx)
@@ -148,7 +148,7 @@ func (h *Handlers) Approved(ctx *gofr.Context) (any, error) {
 
 	app := h.approval(kind)
 	if app == nil {
-		return nil, httpx.NotFound("Not found.")
+		return h.notHere(ctx)
 	}
 
 	ex := httpx.From(ctx)

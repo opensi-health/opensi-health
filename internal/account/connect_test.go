@@ -924,10 +924,16 @@ func TestI145AWebhookThatIsNotKeptIsDeleted(t *testing.T) {
 // are not there.
 func TestI144NoKeysNoApproval(t *testing.T) {
 	r := newConnectRig(t)
+	r.h.d.Renderer = errorPage{newRenderer(t)}
 
 	for _, p := range []string{"/connect/slack", "/connect/slack/callback?code=c", "/connect/discord", "/connect/other", "/connect/webhook/callback"} {
-		if _, _, err := r.ask(p, nil); statusOf(err) != http.StatusNotFound {
+		out, _, err := r.ask(p, nil)
+		if statusOf(err) != http.StatusNotFound {
 			t.Errorf("%s: %v", p, err)
+		}
+
+		if !strings.Contains(html(t, out), "site error page 404") {
+			t.Errorf("%s: a person gets no page", p)
 		}
 	}
 

@@ -1059,8 +1059,9 @@ func auditQuery(q url.Values) (store.AuditFilter, uint64, error) {
 	return f, before, nil
 }
 
-// notHere answers a signed-in visitor who is not an operator with the site's
-// own 404 page and the words /admin uses: the page is not confirmed to exist.
+// notHere answers a page that is not here for this visitor, such as an
+// operator's for one who is not, with the site's own 404 page and the words
+// /admin uses: the page is not confirmed to exist.
 func (h *Handlers) notHere(ctx *gofr.Context) (any, error) {
 	nf := httpx.NotFound("There is nothing here.")
 
