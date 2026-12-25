@@ -6,7 +6,7 @@
 <p class="lead">You confirmed on {{.Since}} that {{$s.Domain}} is yours.</p>
 {{else}}<h1>Is {{theName $s.Name}} your service?</h1>
 {{if $s.Domain}}<p class="lead">Show us that {{$s.Domain}} is yours. Then you can send corrections, and the service’s page says that somebody in control of the domain confirmed it.</p>
-{{else}}<p class="lead">We can’t check this one by its domain, because no domain we know stands for this service alone.{{if .Contact}} Write to <a href="mailto:{{.Contact}}">{{.Contact}}</a> and tell us what is wrong.{{end}}</p>{{end}}{{end}}
+{{else}}<p class="lead">We can’t check this one by its domain, because we know no status page on a domain of this service alone.{{if .Contact}} Write to <a href="mailto:{{.Contact}}">{{.Contact}}</a> and tell us what is wrong.{{end}}</p>{{end}}{{end}}
 {{if not .Correcting}}{{template "owner-said" .}}{{end}}
 </section>
 
@@ -75,7 +75,7 @@
 {{end}}
 
 {{if and .Old (not .Leaving)}}<section id="old-claim" class="stack sm"><h2>Your earlier claim</h2>
-<p class="body">You showed us {{.Old}} before. That does not count for this page now.{{if $s.Domain}} Once we find your code on {{$s.Domain}}, the new claim replaces it, and the corrections and answers under it are deleted.{{end}}</p>
+<p class="body">You showed us {{.Old}} before. That does not count for this page now.{{if $s.Domain}} Once we find your code on {{$s.Domain}}, the new claim replaces this one, and the corrections and answers of this one are deleted.{{end}}</p>
 <form method="post" class="line"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn3" type="submit" name="do" value="leave">Give up this claim</button></form></section>{{end}}
 
 {{if not .Leaving}}<section class="stack sm"><h2>What a claim does not change</h2>
