@@ -182,3 +182,10 @@
   category: agents
   aliases: [super-annotate]
   official: { format: rss, url: "https://status.superannotate.com/history.rss", page: "https://status.superannotate.com" }
+
+- slug: labelbox
+  name: Labelbox
+  short: Labelbox
+  product: Labelbox
+  category: agents
+  official: { format: rss, url: "https://status.labelbox.com/history.rss", page: "https://status.labelbox.com" }

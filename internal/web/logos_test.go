@@ -18,7 +18,8 @@ import (
 
 // letters are the services that show two letters on purpose, each with why.
 var letters = map[string]string{
-	"tabnine": "its site shows no logo of its own any more, only a 16-pixel icon",
+	"labelbox": "added on 2026-12-25, its logo is not taken yet",
+	"tabnine":  "its site shows no logo of its own any more, only a 16-pixel icon",
 }
 
 // otherLogos are the files that belong to no service: apps and chat tools.

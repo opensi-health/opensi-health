@@ -5,6 +5,14 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## Unreleased
+
+### Added
+
+- **Labelbox**, read from its official status feed. It was left out because
+  its feed read small incidents as a major outage; with the words of v0.1.29
+  it reads within the limit.
+
 ## v0.1.29 (2026-12-25)
 
 ### Added

@@ -370,10 +370,15 @@ Voyage AI, left out in section 8, is in this batch, read from the feed of
 | Dodo Payments, Vultr | Their feeds carry nothing that says an incident is over. |
 | Paperspace, Confluent, NVIDIA NGC | Their feeds gave another severity than their pages: degraded and partial where the page said major, partial where it said minor. |
 | Sentry, Apollo.io, Mixpanel, New Relic, Linear, Jira, Confluence, Asana, monday.com, HubSpot, Box, Dropbox, Webflow, Postman, Buildkite, Cloudinary, Pulumi, Contentful, Sanity, Plaid | Assistants connect to them; that is not a reason to list a service. |
-| Figma, Lightning AI, SambaNova, Labelbox | A feed has no severity, and the words of theirs read too high. Replaying the first post of each incident listed on 2026-12-24, those read as a major outage that the page itself marks minor or none: 10 of 24, 5 of 25, 2 of 14 and 2 of 14. The other feeds not marked `whole` had at most 2, and at most 1 where they list fewer than 24. |
+| Figma, Lightning AI, SambaNova | A feed has no severity, and the words of theirs read too high. Replaying the first post of each incident listed on 2026-12-24, those read as a major outage that the page itself marks minor or none: 10 of 24, 5 of 25 and 2 of 14. The other feeds not marked `whole` had at most 2, and at most 1 where they list fewer than 24. Replayed on 2026-12-25 with the words of v0.1.29: 10 of 24, 6 of 25 and 2 of 14, so they stay out. |
 | Firebase | Its page sends incidents of Firestore, Authentication, Functions and Storage to the Google Cloud page, so it would have read operational during them. |
 | Koyeb | Its page lists each region, and an outage of one would have read as all of it. The Instatus format has no `whole`. |
 | Calendly | Its feed has moved to `calendlystatus.com`, which was not read. |
 
 Lambda, left out in section 8, is in this batch: `status.lambda.com` now
 answers.
+
+Labelbox, left out here at first (2 of 14), was added on 2026-12-25: with the
+words of v0.1.29 one of its 14 first posts reads major where its page marks none,
+within the limit of 1. It is read from its feed, beside SuperAnnotate. Its page
+marks are those read earlier that day.

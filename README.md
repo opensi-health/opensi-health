@@ -246,7 +246,7 @@ Each badge is an image you can copy into your own README; the snippet is on each
 
 </details>
 
-<details><summary><b>Agent and context tools</b> (47)</summary>
+<details><summary><b>Agent and context tools</b> (48)</summary>
 
 [![Qdrant status](https://opensi.health/badge/qdrant.svg)](https://opensi.health/status/qdrant)
 [![Zilliz status](https://opensi.health/badge/zilliz.svg)](https://opensi.health/status/zilliz)
@@ -295,6 +295,7 @@ Each badge is an image you can copy into your own README; the snippet is on each
 [![Trigger.dev status](https://opensi.health/badge/trigger-dev.svg)](https://opensi.health/status/trigger-dev)
 [![Confident AI status](https://opensi.health/badge/confident-ai.svg)](https://opensi.health/status/confident-ai)
 [![SuperAnnotate status](https://opensi.health/badge/superannotate.svg)](https://opensi.health/status/superannotate)
+[![Labelbox status](https://opensi.health/badge/labelbox.svg)](https://opensi.health/status/labelbox)
 
 </details>
 
