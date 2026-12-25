@@ -17,8 +17,8 @@
 #     base was never changed: so the pull request runs, which test the head
 #     merged into its base, tested that same tree
 #   - the pull request changes no workflow and not this script
-#   - the newest pull_request run of ci.yml and of release-check.yml for the
-#     head commit both succeeded
+#   - every pull_request run of ci.yml and of release-check.yml for the head
+#     commit succeeded, and at its first attempt
 set -uo pipefail
 
 repo="${GITHUB_REPOSITORY:?}" sha="${GITHUB_SHA:?}"
@@ -81,7 +81,7 @@ fi
 # not count.
 for workflow in ci.yml release-check.yml; do
 	state="$(get "actions/workflows/$workflow/runs?head_sha=$head&event=pull_request&per_page=100" \
-		'.workflow_runs | if length == 0 then "none" else (max_by(.run_number) | .conclusion // .status) end')" ||
+		'.workflow_runs | if length == 0 then "none" else (map(if .conclusion == "success" and .run_attempt > 1 then "passed only when run again" else .conclusion // .status end) | map(select(. != "success")) | first // "success") end')" ||
 		full "cannot read the runs of $workflow"
 	[ "$state" = success ] || full "$workflow on the head of #$pr: $state"
 done

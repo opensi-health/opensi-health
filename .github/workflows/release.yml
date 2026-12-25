@@ -7,8 +7,9 @@
 #                in its pull request? (scripts/release-decide.sh)
 #   3. ci, full-tests  unless they did: everything ci checks (unit tests
 #                among them) and the release-check suite (MySQL integration
-#                tests and migrations, browser smoke tests). They always run
-#                when the workflow is started by hand.
+#                tests and migrations, browser smoke tests). The browser
+#                smoke test runs for every release, and all of them when the
+#                workflow is started by hand.
 #   4. publish   only when the suite is green, here or on the same code in the
 #                pull request: tags the commit vX.Y.Z,
 #                pushes ghcr.io/opensi-health/opensi-health:vX.Y.Z and
@@ -93,24 +94,27 @@ jobs:
       release: true
 
   full-tests:
+    # The browser suite runs for every release: its sample data differs with
+    # the hour, so a second run looks at pages the first did not have.
     needs: [version, decide]
-    if: needs.version.outputs.needed == 'true' && needs.decide.outputs.skip != 'true'
+    if: needs.version.outputs.needed == 'true'
     uses: ./.github/workflows/release-check.yml
     with:
       unit_elsewhere: true
+      browser_only: ${{ needs.decide.outputs.skip == 'true' }}
 
   publish:
     needs: [version, decide, ci, full-tests]
-    # Skipped suites would otherwise skip this job too. It publishes after
-    # they passed, or after a skip that the decision asked for, and
-    # never after a failure or a cancellation.
+    # A skipped ci would otherwise skip this job too. It publishes after the
+    # suites passed, ci among them unless the decision skipped it, and never
+    # after a failure or a cancellation.
     if: >-
       !cancelled() &&
       needs.version.result == 'success' && needs.version.outputs.needed == 'true' &&
       needs.decide.result == 'success' &&
-      ((needs.ci.result == 'success' && needs.full-tests.result == 'success') ||
-       (needs.decide.outputs.skip == 'true' &&
-        needs.ci.result == 'skipped' && needs.full-tests.result == 'skipped'))
+      needs.full-tests.result == 'success' &&
+      (needs.ci.result == 'success' ||
+       (needs.decide.outputs.skip == 'true' && needs.ci.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

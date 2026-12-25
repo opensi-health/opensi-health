@@ -22,6 +22,10 @@ on:
         description: The caller runs the unit tests itself
         type: boolean
         default: false
+      browser_only:
+        description: Only the browser suite, whose sample data differs with the hour
+        type: boolean
+        default: false
   workflow_dispatch:
   pull_request:
     paths:
@@ -42,7 +46,7 @@ concurrency:
 jobs:
   unit:
     # ci runs these, on every pull request and when the release calls it.
-    if: github.event_name != 'pull_request' && !inputs.unit_elsewhere
+    if: github.event_name != 'pull_request' && !inputs.unit_elsewhere && !inputs.browser_only
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -54,6 +58,7 @@ jobs:
         run: go test -timeout 25m -count=1 ./...
 
   mysql:
+    if: ${{ !inputs.browser_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
@@ -125,6 +130,7 @@ jobs:
           if-no-files-found: warn
 
   coming-soon:
+    if: ${{ !inputs.browser_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
