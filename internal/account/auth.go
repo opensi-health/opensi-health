@@ -129,9 +129,11 @@ type Auth struct {
 	codeLimit  *httpx.Limiter
 	ipLimit    *httpx.Limiter
 	emailLimit *httpx.Limiter
-	// dayLimit is how many sign-in emails one address gets in a day, and
-	// codeFrom how many codes one visitor may type.
-	dayLimit, codeFrom *httpx.Limiter
+	// dayLimit is how many sign-in emails one address gets in a day,
+	// pairLimit how many of them one network may ask for, networkDay how many
+	// a network may ask for in all, and codeFrom how many codes one visitor
+	// may type.
+	dayLimit, pairLimit, networkDay, codeFrom *httpx.Limiter
 	// takeMail spends one of the site's emails of the day on a sign-in; nil
 	// knows no limit.
 	takeMail func(ctx context.Context) bool
@@ -156,8 +158,9 @@ func NewAuth(repo AuthRepo, mail Mailer, baseURL, googleID, googleSecret string,
 		repo: repo, mail: mail, baseURL: strings.TrimRight(baseURL, "/"), now: now, log: orNop(log),
 		ipLimit: httpx.NewLimiter(10, MagicLinkTTL), emailLimit: httpx.NewLimiter(3, MagicLinkTTL),
 		codeLimit: httpx.NewLimiter(signinTries, MagicLinkTTL), codeFrom: httpx.NewLimiter(30, MagicLinkTTL),
-		dayLimit: httpx.NewLimiter(mailsADay, 24*time.Hour),
-		googleID: googleID, googleSecret: googleSecret,
+		dayLimit: httpx.NewLimiter(mailsADay, 24*time.Hour), pairLimit: httpx.NewLimiter(mailsAPair, 24*time.Hour),
+		networkDay: httpx.NewLimiter(mailsANetwork, 24*time.Hour),
+		googleID:   googleID, googleSecret: googleSecret,
 		http:          &http.Client{Timeout: 10 * time.Second},
 		googleAuthURL: googleAuthURL, googleTokenURL: googleTokenURL,
 	}
@@ -167,6 +170,8 @@ func NewAuth(repo AuthRepo, mail Mailer, baseURL, googleID, googleSecret string,
 	a.codeLimit.SetClock(now)
 	a.codeFrom.SetClock(now)
 	a.dayLimit.SetClock(now)
+	a.pairLimit.SetClock(now)
+	a.networkDay.SetClock(now)
 
 	return a
 }
@@ -198,9 +203,18 @@ const (
 	signinTries = 5
 )
 
-// mailsADay is how many sign-in emails one address gets in a day: whoever it
-// belongs to may not have asked.
-const mailsADay = 10
+// Sign-in emails in a day. An address gets mailsADay: whoever it belongs to
+// may not have asked. One network can ask for mailsAPair of them, so that the
+// rest stay for its owner elsewhere, and for mailsANetwork in all, so that the
+// site's emails of a day are shared.
+const (
+	mailsADay     = 20
+	mailsAPair    = 6
+	mailsANetwork = 15
+)
+
+// ErrManyMails is an address or a network that had its emails of the day.
+var ErrManyMails = httpx.TooMany("Too many sign-in emails were asked for today. Please try again tomorrow.")
 
 // ErrMailFull is a sign-in email that the day has no room for: the rest of
 // the day's emails are for alerts.
@@ -247,8 +261,14 @@ func (a *Auth) RequestSignIn(ctx context.Context, rawEmail, ip, next string) (ha
 		return "", ErrBadEmail
 	}
 
-	if !a.ipLimit.Allow(httpx.Network(ip)) || !a.emailLimit.Allow(email) || !a.dayLimit.Allow(email) {
+	network := httpx.Network(ip)
+	if !a.ipLimit.Allow(network) || !a.emailLimit.Allow(email) {
 		return "", ErrTooMany
+	}
+
+	// In this order: what one of them refuses is not counted by the next.
+	if !a.pairLimit.Allow(network+" "+email) || !a.networkDay.Allow(network) || !a.dayLimit.Allow(email) {
+		return "", ErrManyMails
 	}
 
 	if a.takeMail != nil && !a.takeMail(ctx) {

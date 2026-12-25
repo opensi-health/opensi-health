@@ -17,14 +17,14 @@ func signInMail(to, link, code string) Message {
 		Subject: "Your OpenSI Health sign-in link",
 		Text: "To sign in to OpenSI Health, open this link:\n\n" + link +
 			"\n\nOr type this code on the page where you asked for it: " + code +
-			"\n\nEach works once and expires in 15 minutes. If you did not ask for this, ignore this email.\n",
+			"\n\nEach works once and expires in 15 minutes. Never tell anyone the code. If you did not ask for this, ignore this email.\n",
 		HTML: mailtpl.Part(mailtpl.Email{
 			Preheader: "Your sign-in link works once and expires in 15 minutes.",
 			Heading:   "Sign in to OpenSI Health",
 			Lead:      []string{"Use the button below to sign in as " + to + "."},
 			Facts:     []mailtpl.Fact{{Key: "Or type this code on the page where you asked", Value: code}},
 			Button:    mailtpl.Link{Label: "Sign in", URL: link},
-			Note:      "Each works once and expires in 15 minutes. If you did not ask for this, ignore this email.",
+			Note:      "Each works once and expires in 15 minutes. Never tell anyone the code. If you did not ask for this, ignore this email.",
 			Why:       "You got this email because someone asked to sign in to OpenSI Health with this address.",
 		}),
 	}

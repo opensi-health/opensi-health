@@ -38,8 +38,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
   connected, each with a Disconnect button.
 - The sign-in email has a code beside the link, for when you read your mail
   on another device.
-- For those who run their own instance: all of this is on with
-  `SITES_PRIVATE=on`. `OPENAI_APPS_CHALLENGE` and `MCP_REGISTRY_AUTH`
+- For those who run their own instance: watching your own websites and APIs,
+  from the site or from an app, is on with `SITES_PRIVATE=on`. `OPENAI_APPS_CHALLENGE` and `MCP_REGISTRY_AUTH`
   show the proof that OpenAI's plugin directory and the MCP Registry ask for.
 - **Problem days.** `/problem-days` shows every day of 2026 on which Claude or
   OpenAI had a problem notice open on its own status page, with a link to each
@@ -73,6 +73,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - Reading the status pages takes less processor time and memory.
 - "Suggest a service" writes to the same list as reports. Earlier suggestions
   are copied there.
+- Sign-in emails have a daily limit for each address and each network. A
+  sign-in link opened in another browser than the one that asked shows a
+  "Sign in" button first.
 - The privacy page says what a written report holds. An address counted for a
   limit is forgotten once its time is over, also when nobody else comes.
 

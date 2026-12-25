@@ -109,7 +109,7 @@ func TestSignInMailHasLimits(t *testing.T) {
 		r.clk.add(MagicLinkTTL / 3)
 	}
 
-	if sent > 2*mailsADay {
+	if sent > mailsADay {
 		t.Errorf("%d emails to one address in %v", sent, 100*MagicLinkTTL/3)
 	}
 
@@ -123,6 +123,30 @@ func TestSignInMailHasLimits(t *testing.T) {
 
 	if sent != 10 {
 		t.Errorf("one network was sent %d emails at once", sent)
+	}
+
+	// Over a day, a network gets no more than its share of the emails, and an
+	// address that one network asked for all day still gets one elsewhere.
+	one, many := 0, 0
+
+	for i := range 80 {
+		if err := r.h.Auth.RequestMagicLink(ctx, "one@example.com", "203.0.113.5"); err == nil {
+			one++
+		}
+
+		if err := r.h.Auth.RequestMagicLink(ctx, "m"+idText(uint64(i))+"@example.com", "203.0.113.6"); err == nil {
+			many++
+		}
+
+		r.clk.add(MagicLinkTTL)
+	}
+
+	if one != mailsAPair || many != mailsANetwork {
+		t.Errorf("in 20 hours one network got %d emails for one address and another %d in all, want %d and %d", one, many, mailsAPair, mailsANetwork)
+	}
+
+	if err := r.h.Auth.RequestMagicLink(ctx, "one@example.com", "203.0.113.7"); err != nil {
+		t.Errorf("the same address from another network: %v", err)
 	}
 
 	r.h.Auth.SetTakeMail(func(context.Context) bool { return false })
