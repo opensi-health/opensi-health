@@ -1,0 +1,278 @@
+# Big services that are not AI: the most used ones whose own status page we can read. Each was picked by a source for how many people or companies use it. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 10.
+
+- slug: slack
+  name: Slack
+  short: Slack
+  product: Slack
+  category: other
+  aliases: [slack-app]
+  domains: [slack.com]
+  official: { format: slack, url: "https://slack-status.com/api/v2.0.0/current", page: "https://slack-status.com" }
+
+- slug: gmail
+  name: Gmail
+  short: Gmail
+  product: Gmail
+  category: other
+  aliases: [google-mail, google-gmail]
+  domains: [mail.google.com]
+  official: { format: gworkspace, url: "https://www.google.com/appsstatus/dashboard/incidents.json#component=prPt2Yra2CbGsbEm9cpC", page: "https://www.google.com/appsstatus/dashboard/", owner: Google Workspace }
+
+- slug: zoom
+  name: Zoom
+  short: Zoom
+  product: Zoom
+  category: other
+  aliases: [zoom-us, zoom-meetings]
+  domains: [zoom.us]
+  official: { format: rss, url: "https://www.zoomstatus.com/history.rss", page: "https://www.zoomstatus.com", whole: true }
+
+- slug: reddit
+  name: Reddit
+  short: Reddit
+  product: Reddit
+  category: other
+  aliases: [reddit-com]
+  domains: [reddit.com]
+  official: { format: rss, url: "https://www.redditstatus.com/history.rss", page: "https://www.redditstatus.com", whole: true }
+
+- slug: wikipedia
+  name: Wikipedia
+  short: Wikipedia
+  product: Wikipedia and its sister projects
+  category: other
+  aliases: [wikimedia]
+  domains: [wikipedia.org]
+  official: { format: rss, url: "https://www.wikimediastatus.net/history.rss", page: "https://www.wikimediastatus.net", whole: true }
+
+- slug: discord
+  name: Discord
+  short: Discord
+  product: Discord
+  category: other
+  aliases: [discord-app]
+  domains: [discord.com]
+  official: { format: rss, url: "https://discordstatus.com/history.rss", page: "https://discordstatus.com", whole: true }
+
+- slug: twitch
+  name: Twitch
+  short: Twitch
+  product: Twitch
+  category: other
+  aliases: [twitch-tv]
+  domains: [twitch.tv]
+  official: { format: rss, url: "https://status.twitch.com/history.rss", page: "https://status.twitch.com", whole: true }
+
+- slug: google-drive
+  name: Google Drive
+  short: Google Drive
+  product: Google Drive
+  category: other
+  aliases: [gdrive, g-drive]
+  domains: [drive.google.com]
+  official: { format: gworkspace, url: "https://www.google.com/appsstatus/dashboard/incidents.json#component=VHNA7p3Z5p3iakj5sA8V", page: "https://www.google.com/appsstatus/dashboard/", owner: Google Workspace }
+
+- slug: google-meet
+  name: Google Meet
+  short: Google Meet
+  product: Google Meet
+  category: other
+  aliases: [gmeet]
+  domains: [meet.google.com]
+  official: { format: gworkspace, url: "https://www.google.com/appsstatus/dashboard/incidents.json#component=sUH4BQXzYXma7NiS94Hi", page: "https://www.google.com/appsstatus/dashboard/", owner: Google Workspace }
+
+- slug: google-calendar
+  name: Google Calendar
+  short: Google Calendar
+  product: Google Calendar
+  category: other
+  aliases: [gcal]
+  domains: [calendar.google.com]
+  official: { format: gworkspace, url: "https://www.google.com/appsstatus/dashboard/incidents.json#component=n5hVexuq1PM9onY9qrmo", page: "https://www.google.com/appsstatus/dashboard/", owner: Google Workspace }
+
+- slug: google-docs
+  name: Google Docs
+  short: Google Docs
+  product: Google Docs
+  category: other
+  aliases: [gdocs]
+  domains: [docs.google.com]
+  official: { format: gworkspace, url: "https://www.google.com/appsstatus/dashboard/incidents.json#component=wNHuVFtZEWU5Mmj2eRCK", page: "https://www.google.com/appsstatus/dashboard/", owner: Google Workspace }
+
+- slug: jira
+  name: Jira
+  short: Jira
+  product: Jira
+  category: other
+  aliases: [atlassian-jira, jira-software]
+  official: { format: rss, url: "https://jira-software.status.atlassian.com/history.rss", page: "https://jira-software.status.atlassian.com", whole: true }
+
+- slug: confluence
+  name: Confluence
+  short: Confluence
+  product: Confluence
+  category: other
+  aliases: [atlassian-confluence]
+  official: { format: rss, url: "https://confluence.status.atlassian.com/history.rss", page: "https://confluence.status.atlassian.com", whole: true }
+
+- slug: figma
+  name: Figma
+  short: Figma
+  product: Figma and Figma Make
+  category: other
+  aliases: [figma-make]
+  domains: [figma.com]
+  official: { format: rss, url: "https://status.figma.com/history.rss", page: "https://status.figma.com", whole: true }
+
+- slug: docker
+  name: Docker
+  short: Docker
+  product: Docker Hub and Docker’s cloud services
+  category: other
+  aliases: [docker-hub, dockerhub]
+  domains: [docker.com]
+  official: { format: incidentio, url: "https://www.dockerstatus.com/api/v2/summary.json", page: "https://www.dockerstatus.com", whole: true }
+
+- slug: npm
+  name: npm
+  short: npm
+  product: npm registry
+  category: other
+  aliases: [npmjs, npm-registry]
+  domains: [npmjs.com, npmjs.org]
+  official: { format: rss, url: "https://status.npmjs.org/history.rss", page: "https://status.npmjs.org", whole: true }
+
+- slug: dropbox
+  name: Dropbox
+  short: Dropbox
+  product: Dropbox
+  category: other
+  aliases: [drop-box]
+  domains: [dropbox.com]
+  official: { format: rss, url: "https://status.dropbox.com/history.rss", page: "https://status.dropbox.com", whole: true }
+
+- slug: "1password"
+  name: "1Password"
+  short: "1Password"
+  product: "1Password"
+  category: other
+  aliases: [one-password, onepassword]
+  domains: [1password.com]
+  official: { format: rss, url: "https://status.1password.com/history.rss", page: "https://status.1password.com", whole: true }
+
+- slug: hubspot
+  name: HubSpot
+  short: HubSpot
+  product: HubSpot
+  category: other
+  aliases: [hub-spot]
+  domains: [hubspot.com]
+  official: { format: rss, url: "https://status.hubspot.com/history.rss", page: "https://status.hubspot.com", whole: true }
+
+- slug: sentry
+  name: Sentry
+  short: Sentry
+  product: Sentry monitoring for developers
+  category: other
+  aliases: [sentry-io]
+  domains: [sentry.io]
+  official: { format: rss, url: "https://status.sentry.io/history.rss", page: "https://status.sentry.io", whole: true }
+
+- slug: webflow
+  name: Webflow
+  short: Webflow
+  product: Webflow website builder
+  category: other
+  aliases: [web-flow]
+  domains: [webflow.com]
+  official: { format: rss, url: "https://status.webflow.com/history.rss", page: "https://status.webflow.com", whole: true }
+
+- slug: wix
+  name: Wix
+  short: Wix
+  product: Wix website builder
+  category: other
+  aliases: [wix-com]
+  domains: [wix.com]
+  official: { format: rss, url: "https://status.wix.com/history.rss", page: "https://status.wix.com", whole: true }
+
+- slug: squarespace
+  name: Squarespace
+  short: Squarespace
+  product: Squarespace website builder
+  category: other
+  aliases: [square-space]
+  domains: [squarespace.com]
+  official: { format: rss, url: "https://status.squarespace.com/history.rss", page: "https://status.squarespace.com", whole: true }
+
+- slug: typeform
+  name: Typeform
+  short: Typeform
+  product: Typeform forms
+  category: other
+  aliases: [type-form]
+  domains: [typeform.com]
+  official: { format: rss, url: "https://status.typeform.com/history.rss", page: "https://status.typeform.com", whole: true }
+
+- slug: postman
+  name: Postman
+  short: Postman
+  product: Postman API platform
+  category: other
+  aliases: [postman-api, getpostman]
+  domains: [postman.com]
+  official: { format: rss, url: "https://status.postman.com/history.rss", page: "https://status.postman.com", whole: true }
+
+- slug: circleci
+  name: CircleCI
+  short: CircleCI
+  product: CircleCI builds
+  category: other
+  aliases: [circle-ci]
+  domains: [circleci.com]
+  official: { format: rss, url: "https://status.circleci.com/history.rss", page: "https://status.circleci.com", whole: true }
+
+- slug: new-relic
+  name: New Relic
+  short: New Relic
+  product: New Relic monitoring
+  category: other
+  aliases: [newrelic]
+  domains: [newrelic.com]
+  official: { format: rss, url: "https://status.newrelic.com/history.rss", page: "https://status.newrelic.com", whole: true }
+
+- slug: duolingo
+  name: Duolingo
+  short: Duolingo
+  product: Duolingo
+  category: other
+  aliases: [duo-lingo]
+  domains: [duolingo.com]
+  official: { format: rss, url: "https://status.duolingo.com/history.rss", page: "https://status.duolingo.com", whole: true }
+
+- slug: strava
+  name: Strava
+  short: Strava
+  product: Strava
+  category: other
+  aliases: [strava-app]
+  domains: [strava.com]
+  official: { format: rss, url: "https://status.strava.com/history.rss", page: "https://status.strava.com", whole: true }
+
+- slug: epic-games
+  name: Epic Games
+  short: Epic Games
+  product: Fortnite and the Epic Games Store
+  category: other
+  aliases: [fortnite, epic-games-store]
+  domains: [epicgames.com]
+  official: { format: rss, url: "https://status.epicgames.com/history.rss", page: "https://status.epicgames.com", whole: true }
+
+- slug: canvas-lms
+  name: Canvas LMS
+  short: Canvas LMS
+  product: "Canvas for schools, by Instructure"
+  category: other
+  aliases: [instructure, canvas-instructure]
+  domains: [instructure.com]
+  official: { format: rss, url: "https://status.instructure.com/history.rss", page: "https://status.instructure.com", whole: true }

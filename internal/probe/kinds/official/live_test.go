@@ -3,10 +3,14 @@ package official
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -24,7 +28,11 @@ import (
 //
 //	OPENSI_LIVE_CATALOG=1 go test ./internal/probe/kinds/official -run Live -v
 //
-// It is how a new catalog entry is checked before it is added.
+// It prints one line for each source, "ok" or "FAILED" and why, and a count at
+// the end. A page that reports a problem, however bad, was read: it is ok.
+//
+// It is how a new catalog entry is checked before it is added, and what
+// .github/workflows/catalog-live.yml runs on a change to the catalog.
 func TestLiveCatalogSources(t *testing.T) {
 	if os.Getenv("OPENSI_LIVE_CATALOG") == "" {
 		t.Skip("set OPENSI_LIVE_CATALOG=1 to read every official source live")
@@ -63,7 +71,12 @@ func TestLiveCatalogSources(t *testing.T) {
 	client := probe.NewClient(nil)
 	p := New(probe.Deps{Client: client, Getenv: os.Getenv, Now: time.Now})
 
-	var wg sync.WaitGroup
+	var (
+		wg     sync.WaitGroup
+		mu     sync.Mutex
+		lines  = map[string]string{}
+		failed []string
+	)
 
 	sem := make(chan struct{}, 8)
 
@@ -80,29 +93,107 @@ func TestLiveCatalogSources(t *testing.T) {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
+			said, why := readLive(p, client, m)
+			if why != "" {
+				// Once more: one dropped connection is not a broken source.
+				time.Sleep(liveRetry)
 
-			s := c.ServiceByID(m.ServiceID)
-			r := p.Probe(ctx, m)
-
-			if r.Class != probe.OK || r.Official == nil {
-				t.Errorf("%s: %s did not parse: class %v, HTTP %d", s.Slug, m.Target, r.Class, r.HTTP)
-
-				return
+				said, why = readLive(p, client, m)
 			}
 
-			if missing := missingComponents(ctx, client, m); len(missing) > 0 {
-				t.Errorf("%s: %s has no component %q", s.Slug, m.Target, missing)
+			slug := c.ServiceByID(m.ServiceID).Slug
+			line := fmt.Sprintf("ok      %-22s %s", slug, said)
 
-				return
+			mu.Lock()
+			defer mu.Unlock()
+
+			if why != "" {
+				line = fmt.Sprintf("FAILED  %-22s %s %s: %s", slug, m.Format, m.Target, why)
+				failed = append(failed, slug)
 			}
 
-			t.Logf("%-22s %-11s %-10s %q %q", s.Slug, m.Format, r.Official.State, r.Official.Description, r.Official.IncidentTitle)
+			lines[slug+" "+m.Target] = line
 		}(m)
 	}
 
 	wg.Wait()
+
+	for _, k := range slices.Sorted(maps.Keys(lines)) {
+		fmt.Println(lines[k])
+	}
+
+	slices.Sort(failed)
+	fmt.Printf("%d official sources: %d ok, %d failed\n", len(lines), len(lines)-len(failed), len(failed))
+
+	if len(failed) > 0 {
+		t.Errorf("failed: %s", strings.Join(failed, " "))
+	}
+}
+
+const liveRetry = 5 * time.Second
+
+// readLive reads one source and says what it says, or why it could not be
+// read. why is empty for a page that was read, whatever state it reports.
+func readLive(p probe.Prober, client *probe.Client, m *catalog.Monitor) (said, why string) {
+	ctx, cancel := context.WithTimeout(context.Background(), probe.ProbeTimeout)
+	defer cancel()
+
+	r := p.Probe(ctx, m)
+
+	switch {
+	case r.Class == probe.OK && r.Official != nil:
+	case r.HTTP == 0:
+		return "", fmt.Sprintf("no answer (%s)", r.Class)
+	case r.HTTP >= 300 && r.HTTP < 400:
+		return "", fmt.Sprintf("HTTP %d: a redirect to another host, which is not followed", r.HTTP)
+	case r.HTTP >= 200 && r.HTTP < 300:
+		why = fmt.Sprintf("HTTP %d, but the answer is not readable as %s (%s)", r.HTTP, m.Format, r.Class)
+		if missing := missingComponents(ctx, client, m); len(missing) > 0 {
+			why += fmt.Sprintf("; no component %q", missing)
+		}
+
+		return "", why
+	default:
+		return "", fmt.Sprintf("HTTP %d (%s)", r.HTTP, r.Class)
+	}
+
+	if missing := missingComponents(ctx, client, m); len(missing) > 0 {
+		return "", fmt.Sprintf("the page has no component %q", missing)
+	}
+
+	return fmt.Sprintf("%-11s %-14s %q %q", m.Format, r.Official.State, r.Official.Description, r.Official.IncidentTitle), ""
+}
+
+type answers struct {
+	status int
+	body   string
+}
+
+func (a answers) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: a.status, Body: io.NopCloser(strings.NewReader(a.body)), Header: http.Header{}, Request: r}, nil
+}
+
+// The live test fails for a source that cannot be read, never for what a page
+// that was read reports.
+func TestALivePageThatReportsAnOutageIsRead(t *testing.T) {
+	m := &catalog.Monitor{ID: 1, Format: "statuspage", Target: "https://status.example.com/api/v2/summary.json"}
+
+	read := func(status int, body string) (string, string) {
+		client := probe.NewClient(answers{status, body})
+
+		return readLive(New(probe.Deps{Client: client, Getenv: os.Getenv, Now: time.Now}), client, m)
+	}
+
+	said, why := read(200, `{"status":{"indicator":"critical","description":"Major Service Outage"},"components":[{"name":"API","status":"major_outage"}]}`)
+	if why != "" || !strings.Contains(said, probe.OfficialMajor) {
+		t.Errorf("an outage: %q, failed for %q", said, why)
+	}
+
+	for status, body := range map[int]string{200: "<html>gone</html>", 404: "", 503: ""} {
+		if _, why := read(status, body); why == "" {
+			t.Errorf("HTTP %d %q passes", status, body)
+		}
+	}
 }
 
 var kindRE = regexp.MustCompile(`kind:\s*([a-z.]+)`)

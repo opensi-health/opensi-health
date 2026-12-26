@@ -1,0 +1,154 @@
+# Agent and context tools, a third batch. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 10.
+
+- slug: you-com
+  name: You.com
+  short: You.com
+  product: You.com search for AI agents and people
+  category: agents
+  aliases: [youcom]
+  domains: [you.com]
+  official: { format: statuspage, url: "https://status.you.com/api/v2/summary.json", page: "https://status.you.com" }
+
+- slug: voiceflow
+  name: Voiceflow
+  short: Voiceflow
+  product: Voiceflow agent builder
+  category: agents
+  aliases: [voice-flow]
+  domains: [voiceflow.com]
+  official: { format: incidentio, url: "https://status.voiceflow.com/api/v2/summary.json", page: "https://status.voiceflow.com" }
+
+- slug: botpress
+  name: Botpress
+  short: Botpress
+  product: Botpress agent builder
+  category: agents
+  aliases: [bot-press]
+  domains: [botpress.com]
+  official: { format: incidentio, url: "https://status.botpress.com/api/v2/summary.json", page: "https://status.botpress.com" }
+
+- slug: browser-use
+  name: Browser Use
+  short: Browser Use
+  product: Browser Use cloud browsers
+  category: agents
+  aliases: [browseruse]
+  domains: [browser-use.com]
+  official: { format: betterstack, url: "https://status.browser-use.com/index.json", page: "https://status.browser-use.com" }
+
+- slug: reducto
+  name: Reducto
+  short: Reducto
+  product: Reducto document parsing
+  category: agents
+  aliases: [reducto-ai]
+  domains: [reducto.ai]
+  official: { format: incidentio, url: "https://status.reducto.ai/api/v2/summary.json", page: "https://status.reducto.ai" }
+
+- slug: extend
+  name: Extend
+  short: Extend
+  product: Extend document processing
+  category: agents
+  aliases: [extend-ai]
+  domains: [extend.ai]
+  official: { format: incidentio, url: "https://status.extend.ai/api/v2/summary.json", page: "https://status.extend.ai", whole: true }
+
+- slug: mathpix
+  name: Mathpix
+  short: Mathpix
+  product: Mathpix document conversion
+  category: agents
+  aliases: [math-pix]
+  domains: [mathpix.com]
+  official: { format: instatus, url: "https://status.mathpix.com/summary.json", page: "https://status.mathpix.com" }
+
+- slug: vellum
+  name: Vellum
+  short: Vellum
+  product: Vellum assistants and agents
+  category: agents
+  aliases: [vellum-ai]
+  domains: [vellum.ai]
+  official: { format: rss, url: "https://status.vellum.ai/history.rss", page: "https://status.vellum.ai", whole: true }
+
+- slug: zep
+  name: Zep
+  short: Zep
+  product: Zep agent memory
+  category: agents
+  aliases: [zep-ai, getzep]
+  domains: [getzep.com]
+  official: { format: rss, url: "https://status.getzep.com/history.rss", page: "https://status.getzep.com" }
+
+- slug: vectara
+  name: Vectara
+  short: Vectara
+  product: Vectara agent platform
+  category: agents
+  aliases: [vectara-ai]
+  domains: [vectara.com]
+  official: { format: rss, url: "https://status.vectara.com/history.rss", page: "https://status.vectara.com" }
+
+- slug: skyvern
+  name: Skyvern
+  short: Skyvern
+  product: Skyvern browser agents
+  category: agents
+  aliases: [skyvern-ai]
+  domains: [skyvern.com]
+  official: { format: rss, url: "https://status.skyvern.com/history.rss", page: "https://status.skyvern.com" }
+
+- slug: honeyhive
+  name: HoneyHive
+  short: HoneyHive
+  product: HoneyHive agent monitoring
+  category: agents
+  aliases: [honey-hive]
+  domains: [honeyhive.ai]
+  official: { format: betterstack, url: "https://status.honeyhive.ai/index.json", page: "https://status.honeyhive.ai" }
+
+- slug: traceloop
+  name: Traceloop
+  short: Traceloop
+  product: Traceloop LLM monitoring
+  category: agents
+  aliases: [trace-loop]
+  domains: [traceloop.com]
+  official: { format: betterstack, url: "https://status.traceloop.com/index.json", page: "https://status.traceloop.com" }
+
+- slug: encord
+  name: Encord
+  short: Encord
+  product: Encord data labeling
+  category: agents
+  aliases: [encord-ai]
+  domains: [encord.com]
+  official: { format: incidentio, url: "https://status.encord.com/api/v2/summary.json", page: "https://status.encord.com" }
+
+- slug: cresta
+  name: Cresta
+  short: Cresta
+  product: Cresta contact center agents
+  category: agents
+  aliases: [cresta-ai]
+  domains: [cresta.com]
+  official: { format: rss, url: "https://status.cresta.com/history.rss", page: "https://status.cresta.com" }
+
+- slug: pylon
+  name: Pylon
+  short: Pylon
+  product: Pylon customer support
+  category: agents
+  aliases: [use-pylon, usepylon]
+  domains: [usepylon.com]
+  official: { format: incidentio, url: "https://status.usepylon.com/api/v2/summary.json", page: "https://status.usepylon.com" }
+
+- slug: plain
+  name: Plain
+  short: Plain
+  product: Plain customer support
+  category: agents
+  aliases: [plain-com]
+  domains: [plain.com]
+  official: { format: incidentio, url: "https://status.plain.com/api/v2/summary.json", page: "https://status.plain.com" }

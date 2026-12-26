@@ -1,0 +1,82 @@
+# Coding tools and app builders, a third batch. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 10.
+
+- slug: devin
+  name: Devin
+  short: Devin
+  product: Devin by Cognition
+  category: coding
+  aliases: [devin-ai, cognition, cognition-ai]
+  domains: [devin.ai, cognition.ai]
+  official: { format: rss, url: "https://www.devinstatus.com/history.rss", page: "https://www.devinstatus.com", whole: true }
+
+- slug: bubble
+  name: Bubble
+  short: Bubble
+  product: Bubble app builder
+  category: coding
+  aliases: [bubble-io]
+  domains: [bubble.io]
+  official: { format: incidentio, url: "https://status.bubble.io/api/v2/summary.json", page: "https://status.bubble.io", whole: true }
+
+- slug: framer
+  name: Framer
+  short: Framer
+  product: Framer website builder and design agent
+  category: coding
+  aliases: [framer-com]
+  domains: [framer.com]
+  official: { format: betterstack, url: "https://www.framerstatus.com/index.json", page: "https://www.framerstatus.com" }
+
+- slug: retool
+  name: Retool
+  short: Retool
+  product: Retool app builder
+  category: coding
+  aliases: [retool-com]
+  domains: [retool.com]
+  official: { format: rss, url: "https://status.retool.com/history.rss", page: "https://status.retool.com", whole: true }
+
+- slug: builder-io
+  name: Builder.io
+  short: Builder.io
+  product: Builder.io
+  category: coding
+  aliases: [builderio]
+  domains: [builder.io]
+  official: { format: rss, url: "https://status.builder.io/history.rss", page: "https://status.builder.io", whole: true }
+
+- slug: anything
+  name: Anything
+  short: Anything
+  product: Anything app builder
+  category: coding
+  aliases: [create-anything, createanything]
+  domains: [anything.com]
+  official: { format: incidentio, url: "https://status.anything.com/api/v2/summary.json", page: "https://status.anything.com" }
+
+- slug: factory
+  name: Factory
+  short: Factory
+  product: Factory coding agents
+  category: coding
+  aliases: [factory-ai]
+  domains: [factory.com, factory.ai]
+  official: { format: rss, url: "https://status.factory.ai/history.rss", page: "https://status.factory.ai" }
+
+- slug: graphite
+  name: Graphite
+  short: Graphite
+  product: Graphite code review
+  category: coding
+  aliases: [graphite-dev]
+  domains: [graphite.com]
+  official: { format: instatus, url: "https://status.graphite.com/summary.json", page: "https://status.graphite.com" }
+
+- slug: qodo
+  name: Qodo
+  short: Qodo
+  product: Qodo code review
+  category: coding
+  aliases: [qodo-ai, codium-ai]
+  domains: [qodo.ai]
+  official: { format: incidentio, url: "https://status.qodo.ai/api/v2/summary.json", page: "https://status.qodo.ai" }

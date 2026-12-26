@@ -1,0 +1,38 @@
+# Reads every official status page of the catalog live, on a pull request that
+# changes the catalog or the code that reads the pages: a new source is read
+# before it is merged. One line for each source, "ok" or "FAILED" and why.
+#
+# It is a workflow of its own, not a job of ci.yml: it depends on other
+# companies' websites, and an outage of one of them must not fail the tests.
+name: catalog-live
+
+on:
+  pull_request:
+    paths:
+      - catalog/**
+      - internal/catalog/**
+      - internal/probe/kinds/official/**
+      - .github/workflows/catalog-live.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-live-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: read every official source
+        env:
+          OPENSI_LIVE_CATALOG: "1"
+        run: go test -timeout 25m -count=1 ./internal/probe/kinds/official -run Live -v

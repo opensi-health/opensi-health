@@ -1,0 +1,100 @@
+# Voice, image and video, a third batch. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 10.
+
+- slug: black-forest-labs
+  name: Black Forest Labs
+  short: Black Forest Labs
+  product: FLUX image models
+  category: media
+  aliases: [bfl, flux, flux-ai]
+  domains: [bfl.ai, bfl.ml, blackforestlabs.ai]
+  official: { format: rss, url: "https://status.bfl.ml/history.rss", page: "https://status.bfl.ml" }
+
+- slug: speechify
+  name: Speechify
+  short: Speechify
+  product: Speechify text to speech
+  category: media
+  aliases: [speechify-ai]
+  domains: [speechify.com]
+  official: { format: betterstack, url: "https://status.speechify.com/index.json", page: "https://status.speechify.com" }
+
+- slug: recraft
+  name: Recraft
+  short: Recraft
+  product: Recraft image generation
+  category: media
+  aliases: [recraft-ai]
+  domains: [recraft.ai]
+  official: { format: instatus, url: "https://recraft.instatus.com/summary.json", page: "https://recraft.instatus.com" }
+
+- slug: riverside
+  name: Riverside
+  short: Riverside
+  product: Riverside recording and editing
+  category: media
+  aliases: [riverside-fm]
+  domains: [riverside.com, riverside.fm]
+  official: { format: rss, url: "https://status.riverside.com/history.rss", page: "https://status.riverside.com", whole: true }
+
+- slug: creatify
+  name: Creatify
+  short: Creatify
+  product: Creatify video ads
+  category: media
+  aliases: [creatify-ai]
+  domains: [creatify.ai]
+  official: { format: incidentio, url: "https://status.creatify.ai/api/v2/summary.json", page: "https://status.creatify.ai" }
+
+- slug: colossyan
+  name: Colossyan
+  short: Colossyan
+  product: Colossyan video avatars
+  category: media
+  aliases: [colossyan-creator]
+  domains: [colossyan.com]
+  official: { format: betterstack, url: "https://status.colossyan.com/index.json", page: "https://status.colossyan.com" }
+
+- slug: sync-labs
+  name: "sync."
+  short: "sync."
+  product: sync. lip sync
+  category: media
+  aliases: [sync-so, synclabs]
+  domains: [sync.so]
+  official: { format: betterstack, url: "https://status.sync.so/index.json", page: "https://status.sync.so" }
+
+- slug: rime
+  name: Rime
+  short: Rime
+  product: Rime speech models
+  category: media
+  aliases: [rime-ai, rime-labs]
+  domains: [rime.ai]
+  official: { format: incidentio, url: "https://www.rimestat.us/api/v2/summary.json", page: "https://www.rimestat.us" }
+
+- slug: soniox
+  name: Soniox
+  short: Soniox
+  product: Soniox speech to text
+  category: media
+  aliases: [soniox-ai]
+  domains: [soniox.com]
+  official: { format: instatus, url: "https://status.soniox.com/summary.json", page: "https://status.soniox.com" }
+
+- slug: decart
+  name: Decart
+  short: Decart
+  product: Decart real-time video models
+  category: media
+  aliases: [decart-ai]
+  domains: [decart.ai]
+  official: { format: rss, url: "https://status.decart.ai/history.rss", page: "https://status.decart.ai" }
+
+- slug: scenario
+  name: Scenario
+  short: Scenario
+  product: Scenario image generation for games
+  category: media
+  aliases: [scenario-gg, scenario-ai]
+  domains: [scenario.com]
+  official: { format: betterstack, url: "https://status.scenario.com/index.json", page: "https://status.scenario.com" }

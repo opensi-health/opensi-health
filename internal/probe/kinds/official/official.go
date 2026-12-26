@@ -141,6 +141,8 @@ func parse(format string, body []byte, component string, now time.Time, who ...w
 		return parseRHealth(body)
 	case "betterstack":
 		return parseBetterStack(body, now)
+	case "slack":
+		return parseSlack(body)
 	}
 
 	return probe.OfficialState{}, errFormat

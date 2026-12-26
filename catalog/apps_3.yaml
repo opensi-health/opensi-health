@@ -1,0 +1,118 @@
+# Apps, a third batch. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 10.
+
+- slug: speak
+  name: Speak
+  short: Speak
+  product: Speak language tutor
+  category: app
+  aliases: [speak-app, speak-ai]
+  domains: [speak.com]
+  official: { format: statuspage, url: "https://status.speak.com/api/v2/summary.json", page: "https://status.speak.com" }
+
+- slug: copyleaks
+  name: Copyleaks
+  short: Copyleaks
+  product: Copyleaks AI Detector
+  category: app
+  aliases: [copy-leaks]
+  domains: [copyleaks.com]
+  official: { format: instatus, url: "https://status.copyleaks.com/summary.json", page: "https://status.copyleaks.com" }
+
+- slug: heidi
+  name: Heidi
+  short: Heidi
+  product: Heidi notes for clinicians
+  category: app
+  aliases: [heidi-health, heidi-ai]
+  domains: [heidihealth.com]
+  official: { format: incidentio, url: "https://status.heidihealth.com/api/v2/summary.json", page: "https://status.heidihealth.com" }
+
+- slug: freed
+  name: Freed
+  short: Freed
+  product: Freed notes for clinicians
+  category: app
+  aliases: [freed-ai]
+  domains: [getfreed.ai]
+  official: { format: betterstack, url: "https://status.getfreed.ai/index.json", page: "https://status.getfreed.ai" }
+
+- slug: legora
+  name: Legora
+  short: Legora
+  product: Legora for lawyers
+  category: app
+  aliases: [legora-ai]
+  domains: [legora.com]
+  official: { format: incidentio, url: "https://status.legora.com/api/v2/summary.json", page: "https://status.legora.com", whole: true }
+
+- slug: hebbia
+  name: Hebbia
+  short: Hebbia
+  product: Hebbia research for finance
+  category: app
+  aliases: [hebbia-ai]
+  domains: [hebbia.com]
+  official: { format: incidentio, url: "https://status.hebbia.com/api/v2/summary.json", page: "https://status.hebbia.com", whole: true }
+
+- slug: rogo
+  name: Rogo
+  short: Rogo
+  product: Rogo for finance teams
+  category: app
+  aliases: [rogo-ai]
+  domains: [rogo.com, rogo.ai]
+  official: { format: incidentio, url: "https://status.rogo.ai/api/v2/summary.json", page: "https://status.rogo.ai" }
+
+- slug: elicit
+  name: Elicit
+  short: Elicit
+  product: Elicit research assistant
+  category: app
+  aliases: [elicit-ai]
+  domains: [elicit.com]
+  official: { format: instatus, url: "https://status.elicit.com/summary.json", page: "https://status.elicit.com" }
+
+- slug: julius
+  name: Julius
+  short: Julius
+  product: Julius data analysis
+  category: app
+  aliases: [julius-ai]
+  domains: [julius.ai]
+  official: { format: statuspage, url: "https://status.julius.ai/api/v2/summary.json", page: "https://status.julius.ai" }
+
+- slug: dust
+  name: Dust
+  short: Dust
+  product: Dust agents for companies
+  category: app
+  aliases: [dust-tt]
+  domains: [dust.tt]
+  official: { format: rss, url: "https://status.dust.tt/history.rss", page: "https://status.dust.tt" }
+
+- slug: langdock
+  name: Langdock
+  short: Langdock
+  product: Langdock assistants and agents for companies
+  category: app
+  aliases: [lang-dock]
+  domains: [langdock.com]
+  official: { format: incidentio, url: "https://status.langdock.com/api/v2/summary.json", page: "https://status.langdock.com" }
+
+- slug: fyxer
+  name: Fyxer
+  short: Fyxer
+  product: Fyxer email assistant
+  category: app
+  aliases: [fyxer-ai]
+  domains: [fyxer.com]
+  official: { format: incidentio, url: "https://status.fyxer.com/api/v2/summary.json", page: "https://status.fyxer.com" }
+
+- slug: circleback
+  name: Circleback
+  short: Circleback
+  product: Circleback meeting notes
+  category: app
+  aliases: [circleback-ai]
+  domains: [circleback.ai]
+  official: { format: incidentio, url: "https://status.circleback.ai/api/v2/summary.json", page: "https://status.circleback.ai" }

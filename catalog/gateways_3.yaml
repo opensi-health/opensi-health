@@ -1,0 +1,10 @@
+# Gateways, a third batch. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 10.
+
+- slug: requesty
+  name: Requesty
+  short: Requesty
+  product: Requesty LLM gateway
+  category: gateway
+  aliases: [requesty-ai]
+  domains: [requesty.ai]
+  official: { format: betterstack, url: "https://status.requesty.ai/index.json", page: "https://status.requesty.ai" }

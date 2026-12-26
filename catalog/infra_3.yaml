@@ -1,0 +1,37 @@
+# Data, hosting and sign-in AI products run on, a third batch. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 10.
+
+- slug: neo4j
+  name: Neo4j Aura
+  short: Neo4j
+  product: Neo4j Aura graph database
+  category: infra
+  aliases: [neo4j-aura, neo4j-auradb]
+  domains: [neo4j.com]
+  official: { format: rss, url: "https://status.neo4j.io/history.rss", page: "https://status.neo4j.io", whole: true }
+
+- slug: turso
+  name: Turso
+  short: Turso
+  product: Turso databases
+  category: infra
+  aliases: [turso-tech]
+  domains: [turso.tech]
+  official: { format: betterstack, url: "https://status.turso.tech/index.json", page: "https://status.turso.tech" }
+
+- slug: deno-deploy
+  name: Deno Deploy
+  short: Deno Deploy
+  product: Deno Deploy hosting
+  category: infra
+  aliases: [deno]
+  domains: [deno.com]
+  official: { format: instatus, url: "https://denostatus.com/summary.json", page: "https://denostatus.com" }
+
+- slug: descope
+  name: Descope
+  short: Descope
+  product: Descope sign-in
+  category: infra
+  aliases: [descope-com]
+  domains: [descope.com]
+  official: { format: instatus, url: "https://descopestatus.com/summary.json", page: "https://descopestatus.com" }

@@ -29,10 +29,13 @@ const (
 	CatMedia     Category = "media"
 	CatAgents    Category = "agents"
 	CatInfra     Category = "infra"
+	// CatOther are the most used services outside the subject of the site:
+	// they are not Super Intelligence services, and no page says they are.
+	CatOther Category = "other"
 )
 
 // Categories is the display order used by the directory.
-var Categories = []Category{CatLLM, CatGateway, CatInference, CatCoding, CatApp, CatMedia, CatAgents, CatInfra}
+var Categories = []Category{CatLLM, CatGateway, CatInference, CatCoding, CatApp, CatMedia, CatAgents, CatInfra, CatOther}
 
 // Label is the singular name shown beside a service.
 func (c Category) Label() string {
@@ -53,6 +56,8 @@ func (c Category) Label() string {
 		return "Agent and context tool"
 	case CatInfra:
 		return "Cloud and data"
+	case CatOther:
+		return "Big service"
 	}
 
 	return string(c)
@@ -77,6 +82,8 @@ func (c Category) Plural() string {
 		return "Agent and context tools"
 	case CatInfra:
 		return "Cloud and data"
+	case CatOther:
+		return "Other big services"
 	}
 
 	return string(c)
@@ -158,7 +165,7 @@ type Intervals struct {
 
 // OfficialSpec points at a vendor status page.
 type OfficialSpec struct {
-	Format string `yaml:"format"` // statuspage | incidentio | instatus | rss | gworkspace | gcloud | awshealth | rhealth | betterstack
+	Format string `yaml:"format"` // statuspage | incidentio | instatus | rss | gworkspace | gcloud | awshealth | rhealth | betterstack | slack
 	URL    string `yaml:"url"`    // machine-readable endpoint we poll
 	Page   string `yaml:"page"`   // human page we link to; defaults to URL
 	// Owner is whose status page this is, when it is not the service's own:
@@ -812,7 +819,7 @@ func (s *Service) expand(kinds map[string]bool) error {
 		}
 
 		switch o.Format {
-		case "statuspage", "incidentio", "instatus", "rss", "rhealth", "betterstack", "awshealth":
+		case "statuspage", "incidentio", "instatus", "rss", "rhealth", "betterstack", "awshealth", "slack":
 		case "gcloud":
 			// The same list as gworkspace, read for the whole cloud.
 			if strings.Contains(o.URL, "#component=") {

@@ -89,11 +89,15 @@ names:
   - dhl
   - roblox
   - samsung
+  - zoom
+  - slack
+  - discord
 
 common:
   - ada
   - adobe
   - amp
+  - anything
   - apple
   - arcade
   - arize
@@ -101,6 +105,7 @@ common:
   - bedrock
   - binance
   - bolt
+  - bubble
   - cartesia
   - chase
   - chroma
@@ -108,20 +113,34 @@ common:
   - codex
   - cohere
   - composio
+  - confluence
   - convex
   - daily
   - descript
+  - devin
+  - discord
+  - docker
   - dropbox
+  - dust
+  - elicit
+  - extend
+  - factory
   - fireflies
   - fireworks
+  - framer
+  - freed
   - gamma
   - gmail
   - gong
   - grammarly
+  - graphite
   - harvey
+  - heidi
   - hex
   - icloud
+  - inception
   - jasper
+  - julius
   - kernel
   - klarna
   - letta
@@ -138,23 +157,34 @@ common:
   - outlook
   - parallel
   - pinecone
+  - plain
   - poe
   - portkey
+  - postman
+  - pylon
   - read
   - reclaim
   - relevance
   - render
   - replicate
   - revolut
+  - rime
+  - riverside
   - runway
+  - scenario
+  - sentry
+  - slack
   - smithery
   - snowflake
   - sora
+  - speak
   - stability
   - stripe
+  - sync
   - temporal
   - tinfoil
   - together
+  - twitch
   - twitter
   - venmo
   - visa
@@ -162,6 +192,7 @@ common:
   - windsurf
   - writer
   - zelle
+  - zoom
 
 ordinary:
   - amazonas
@@ -184,21 +215,16 @@ domains:
   - augmentcode.com
   - auth0.com
   - base44.com
-  - bfl.ai
-  - bfl.ml
   - bigmodel.cn
   - bitbucket.org
-  - blackforestlabs.ai
   - c.ai
   - capcut.com
   - character.ai
   - chatglm.cn
   - chutes.ai
-  - circleci.com
   - civitai.com
   - clerk.com
   - clickhouse.com
-  - cognition.ai
   - convex.dev
   - coreweave.com
   - crusoe.ai
@@ -208,14 +234,11 @@ domains:
   - daytona.io
   - decagon.ai
   - deepinfra.com
-  - devin.ai
-  - docker.com
   - dodopayments.com
   - doubao.com
   - doubleword.ai
   - elastic.co
   - fastly.com
-  - figma.com
   - fin.ai
   - fish.audio
   - fly.io
@@ -256,10 +279,7 @@ domains:
   - morphllm.com
   - n8n.io
   - nebius.com
-  - newrelic.com
   - novita.ai
-  - npmjs.com
-  - npmjs.org
   - okta.com
   - opencode.ai
   - openevidence.com
@@ -279,7 +299,6 @@ domains:
   - quillbot.com
   - railway.com
   - razorpay.com
-  - recraft.ai
   - redis.com
   - redis.io
   - reflection.ai
@@ -292,13 +311,11 @@ domains:
   - sambanova.ai
   - sarvam.ai
   - sendgrid.com
-  - sentry.io
   - serpapi.com
   - sierra.ai
   - siliconflow.cn
   - siliconflow.com
   - snowflake.com
-  - speechify.com
   - speechmatics.com
   - stepfun.ai
   - stepfun.com

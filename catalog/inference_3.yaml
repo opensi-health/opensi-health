@@ -1,0 +1,29 @@
+# Model makers and GPU clouds, a third batch. Status page only. How each was checked: docs/DECISIONS-catalog.md, section 10.
+
+- slug: inception
+  name: Inception
+  short: Inception
+  product: Mercury language models
+  category: inference
+  label: Model maker
+  aliases: [inception-labs, inceptionlabs]
+  domains: [inceptionlabs.ai]
+  official: { format: incidentio, url: "https://status.inceptionlabs.ai/api/v2/summary.json", page: "https://status.inceptionlabs.ai" }
+
+- slug: hyperstack
+  name: Hyperstack
+  short: Hyperstack
+  product: Hyperstack GPU cloud
+  category: inference
+  aliases: [hyperstack-cloud, nexgen-cloud]
+  domains: [hyperstack.cloud]
+  official: { format: rss, url: "https://status.hyperstack.cloud/history.rss", page: "https://status.hyperstack.cloud", whole: true }
+
+- slug: sf-compute
+  name: SF Compute
+  short: SF Compute
+  product: SF Compute GPU market
+  category: inference
+  aliases: [sfcompute, san-francisco-compute]
+  domains: [sfcompute.com]
+  official: { format: incidentio, url: "https://status.sfcompute.com/api/v2/summary.json", page: "https://status.sfcompute.com" }
