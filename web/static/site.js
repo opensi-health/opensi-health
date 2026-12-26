@@ -460,7 +460,7 @@ document.querySelectorAll('.combo').forEach(function (box) {
   box.addEventListener('change', function () {
     tell();
     /* "Pick at least one service first" is done with once one is picked. */
-    var wrong = document.getElementById('connect-error');
+    var wrong = document.querySelector('#connect-error[data-pick-one]');
     if (wrong && box.querySelector('.pick input:checked')) wrong.hidden = true;
   });
   tell();

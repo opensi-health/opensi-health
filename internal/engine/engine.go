@@ -171,7 +171,14 @@ func (e *Engine) LoadIncidents(list []incident.Incident) []incident.Incident {
 	}
 
 	for i := range list {
-		if incident.Relabel(&list[i]) && !slices.ContainsFunc(changed, func(x incident.Incident) bool { return x.ID == list[i].ID }) {
+		relabelled := incident.Relabel(&list[i])
+		// An rhealth page names no incident. A title stored for one is made
+		// of the names of its parts, which the words alone do not show.
+		if s := e.o.Config.Get().Catalog.ServiceByID(list[i].ServiceID); s != nil && s.Official != nil && s.Official.Format == "rhealth" {
+			relabelled = incident.Unname(&list[i]) || relabelled
+		}
+
+		if relabelled && !slices.ContainsFunc(changed, func(x incident.Incident) bool { return x.ID == list[i].ID }) {
 			changed = append(changed, list[i])
 		}
 	}

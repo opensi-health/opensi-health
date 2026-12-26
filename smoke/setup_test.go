@@ -54,6 +54,13 @@ func TestSetUpAlertsWithoutAnAccount(t *testing.T) {
 
 		p.clean("nothing ticked", "HTTP 400", "status of 400")
 
+		// Ticking one answers that, and the message goes.
+		p.run("tick a service after the complaint", waitFor, script(`document.querySelector('#picks .pick label').click()`))
+
+		if !p.is(`document.querySelector('#connect-error').hidden`) {
+			failf(t, "/alerts at %s with one ticked: still asks for one", vp)
+		}
+
 		// Three are free; the fourth waits.
 		p.goTo("/alerts")
 

@@ -97,6 +97,8 @@ type Detail struct {
 	// Parts is the parts of the provider's product that its page named on
 	// an incident read from it.
 	Parts []string `json:"affected_parts,omitempty"`
+	// MoreParts is how many more it named than are kept (probe.PartsMax).
+	MoreParts int `json:"more_parts,omitempty"`
 	// AlreadyOpen is set on an incident the provider's page already reported
 	// at our first reading of the service. StartedAt is then our reading, and
 	// says nothing of when it began.
@@ -189,6 +191,9 @@ const asPostedLabel = "(as posted)"
 // officialFirstLine starts the first timeline line of such an incident. It
 // identifies the ones stored before Source was recorded.
 const officialFirstLine = "The official status page reports "
+
+// officialListsLine starts it where the page names the incident.
+const officialListsLine = "The official status page lists an incident: "
 
 // ImpactUnmarked is the Detail.Impact of an incident read from a page that
 // marked it with nothing.

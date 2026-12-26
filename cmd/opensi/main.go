@@ -1020,9 +1020,18 @@ func restoredState(open map[string]probe.OfficialState, s *catalog.Service, m *c
 	if o, ok := open[m.Service]; ok {
 		state = o
 
-		// Stored in place of a title: the page named no incident.
-		if s != nil && s.Official != nil && s.Official.Format == "betterstack" && probe.OwnWords(o.IncidentTitle) {
+		// The page named no incident: nothing is stored for a title, or one
+		// of our words is, from before. An rhealth page never names one, and
+		// what was stored for it cannot be told from a title by its words.
+		if probe.OwnWords(state.IncidentTitle) || s != nil && s.Official != nil && s.Official.Format == "rhealth" {
 			state.IncidentTitle = ""
+		}
+
+		// The pages say what we take the state to be until the next reading.
+		if state.Description == "" {
+			state.Description = map[string]string{
+				probe.OfficialDegraded: probe.OwnDegraded, probe.OfficialPartial: probe.OwnPartial, probe.OfficialMajor: probe.OwnMajor,
+			}[state.State]
 		}
 
 		if s != nil && s.Official != nil && official.MayBeLongRunning(s.Official.Format, o.IncidentStarted, now) {

@@ -10,9 +10,10 @@ first. A new section here, merged to `main`, is a release: CI tags it
 ### Fixed
 
 - **We quote a company only for what its page said.** For some pages that show
-  a problem but name no incident, we wrote that the page had listed a "Partial
-  outage". That was our own word for the state. Those incidents, past ones too,
-  now say that the page reported a problem.
+  a problem but name no incident, we wrote that the page had listed an incident
+  under words of our own for its state, such as "Partial outage". Those
+  incidents, those of the last 90 days too, now say that the page reported a
+  problem.
 - Where such a page shows which of its parts have the problem, the incident
   names them from now on.
 - On Get alerts, "Pick at least one service first" goes away once one is picked.

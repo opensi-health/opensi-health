@@ -432,18 +432,18 @@ func parseRHealth(body []byte) (probe.OfficialState, error) {
 
 	out := probe.OfficialState{State: probe.OfficialOperational, Description: "All Systems Operational"}
 
+	// The page names no incident: what is said of it is a description of ours,
+	// never a title, and the parts are what it names.
 	switch {
 	case len(down) == len(all):
-		out.State, out.IncidentTitle = probe.OfficialMajor, "Every part is down"
+		out.State, out.Description = probe.OfficialMajor, "Every part is down"
 	case len(down) > 0:
-		out.State, out.IncidentTitle = probe.OfficialPartial, strings.Join(down, ", ")+" down"
+		out.State, out.Description = probe.OfficialPartial, strings.Join(down, ", ")+" down"
 	case len(other) > 0:
-		out.State, out.IncidentTitle = probe.OfficialDegraded, strings.Join(other, ", ")+" degraded"
+		out.State, out.Description = probe.OfficialDegraded, strings.Join(other, ", ")+" degraded"
 	}
 
-	if out.IncidentTitle != "" {
-		out.Description = out.IncidentTitle
-	}
+	out.IncidentParts = strings.Join(append(down, other...), "\n")
 
 	return out, nil
 }

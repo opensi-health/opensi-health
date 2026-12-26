@@ -71,13 +71,14 @@ func TestRHealthSaysWhichPartsAreDown(t *testing.T) {
 		state string
 		title string
 	}{
-		{[]string{"up", "up"}, probe.OfficialOperational, ""},
+		{[]string{"up", "up"}, probe.OfficialOperational, "All Systems Operational"},
 		{[]string{"up", "down"}, probe.OfficialPartial, "PartB down"},
 		{[]string{"down", "down"}, probe.OfficialMajor, "Every part is down"},
 		{[]string{"up", "pending"}, probe.OfficialDegraded, "PartB degraded"},
 	} {
 		st, err := parse("rhealth", page(c.in...), "", now)
-		if err != nil || st.State != c.state || st.IncidentTitle != c.title {
+		// What we say of it is no title: the page gave none.
+		if err != nil || st.State != c.state || st.Description != c.title || st.IncidentTitle != "" {
 			t.Errorf("%v reads %+v, %v", c.in, st, err)
 		}
 	}

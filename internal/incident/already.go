@@ -1,6 +1,7 @@
 package incident
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -165,25 +166,87 @@ func reclose(inc *Incident) bool {
 	return changed
 }
 
+// acknowledgedLine says of a measured incident that the page reports it too,
+// and acknowledgedQuote gives what was taken for the page's words.
+const (
+	acknowledgedLine  = "Official status page acknowledges the problem."
+	acknowledgedQuote = "Official status page acknowledges: "
+)
+
+// quotedTitle is the sentence that quotes a title as an incident the page
+// lists: of the service, or of another product of the page.
+var quotedTitle = regexp.MustCompile(` (lists|listed) an incident( on another [^“”]+ product)?: “([^”]*)”\.`)
+
 // unquote takes back a title that the page never gave. After a restart our own
-// word for its state ("Partial outage") was taken for one, and the incident
+// words for its state ("Partial outage") were taken for one, and the incident
 // said that the page listed it.
 func unquote(inc *Incident) bool {
 	d := &inc.Detail
-	if !inc.FromOfficial() || d.VendorID != "" || d.Headline != "" || !probe.OwnWords(d.OfficialTitle) {
+	changed := retext(inc, func(s string) string {
+		if said, ok := strings.CutPrefix(s, acknowledgedQuote); ok && probe.OwnWords(strings.TrimSuffix(said, ".")) {
+			return acknowledgedLine
+		}
+
+		return s
+	})
+
+	if !probe.OwnWords(d.OfficialTitle) || len(d.Timeline) == 0 {
+		return changed
+	}
+
+	// Opened with the title, quoted or after a colon: the page did name it so.
+	if first := d.Timeline[0].Text; strings.Contains(first, "“") || strings.Contains(first, ": "+d.OfficialTitle+".") {
+		return changed
+	}
+
+	return Unname(inc) || changed
+}
+
+// Unname takes back the title of an incident read from a page that names none,
+// and reports whether it changed something. One under an id of the page, or
+// with the page's headline, is left as it is.
+func Unname(inc *Incident) bool {
+	d := &inc.Detail
+	if d.VendorID != "" || d.Headline != "" {
 		return false
 	}
 
-	// Opened with a title: the page did name it so.
-	if len(d.Timeline) == 0 || strings.Contains(d.Timeline[0].Text, "“") {
-		return false
+	changed := retext(inc, func(s string) string {
+		if strings.HasPrefix(s, acknowledgedQuote) {
+			return acknowledgedLine
+		}
+
+		return s
+	})
+
+	title := d.OfficialTitle
+	if !inc.FromOfficial() || title == "" {
+		return changed
 	}
 
-	quote := " an incident: “" + d.OfficialTitle + "”."
 	d.OfficialTitle = ""
 
 	retext(inc, func(s string) string {
-		return strings.NewReplacer(" lists"+quote, " reports a problem.", " listed"+quote, " reported a problem.").Replace(s)
+		s = quotedTitle.ReplaceAllStringFunc(s, func(m string) string {
+			found := quotedTitle.FindStringSubmatch(m)
+			if found[3] != title {
+				return m
+			}
+
+			reports := " reports"
+			if found[1] == "listed" {
+				reports = " reported"
+			}
+
+			return reports + " a problem" + found[2] + "."
+		})
+
+		// The first line of one that opened so, or was open when we started.
+		for _, line := range []string{alreadyListed, alreadyReported} {
+			s = strings.Replace(s, line+": “"+title+"”.", alreadyReported+".", 1)
+		}
+
+		return strings.Replace(s, officialListsLine+"“"+title+"”.", officialFirstLine+"a problem.", 1)
 	})
 
 	return true

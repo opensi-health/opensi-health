@@ -84,7 +84,7 @@
 </div>
 {{end}}
 
-{{define "connect-error"}}{{with .Error}}<p class="notice notice-warn" id="connect-error" role="alert">{{.}}</p>{{end}}{{end}}
+{{define "connect-error"}}{{if .Error}}<p class="notice notice-warn" id="connect-error" role="alert"{{if .PickOne}} data-pick-one{{end}}>{{.Error}}</p>{{end}}{{end}}
 
 {{/* The services as pills to tick. Without a script the server counts them;
      with one (site.js) the ones past the limit wait until another is taken off. */}}
