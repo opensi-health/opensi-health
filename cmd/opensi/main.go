@@ -1020,6 +1020,11 @@ func restoredState(open map[string]probe.OfficialState, s *catalog.Service, m *c
 	if o, ok := open[m.Service]; ok {
 		state = o
 
+		// Stored in place of a title: the page named no incident.
+		if s != nil && s.Official != nil && s.Official.Format == "betterstack" && probe.OwnWords(o.IncidentTitle) {
+			state.IncidentTitle = ""
+		}
+
 		if s != nil && s.Official != nil && official.MayBeLongRunning(s.Official.Format, o.IncidentStarted, now) {
 			state = probe.OfficialState{State: probe.OfficialUnknown}
 		}

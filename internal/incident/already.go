@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/opensi-health/opensi-health/internal/probe"
 )
 
 // FirstReadWindow is how soon after our first reading of a service its page
@@ -161,6 +163,30 @@ func reclose(inc *Incident) bool {
 	inc.Detail.Timeline = lines
 
 	return changed
+}
+
+// unquote takes back a title that the page never gave. After a restart our own
+// word for its state ("Partial outage") was taken for one, and the incident
+// said that the page listed it.
+func unquote(inc *Incident) bool {
+	d := &inc.Detail
+	if !inc.FromOfficial() || d.VendorID != "" || d.Headline != "" || !probe.OwnWords(d.OfficialTitle) {
+		return false
+	}
+
+	// Opened with a title: the page did name it so.
+	if len(d.Timeline) == 0 || strings.Contains(d.Timeline[0].Text, "“") {
+		return false
+	}
+
+	quote := " an incident: “" + d.OfficialTitle + "”."
+	d.OfficialTitle = ""
+
+	retext(inc, func(s string) string {
+		return strings.NewReplacer(" lists"+quote, " reports a problem.", " listed"+quote, " reported a problem.").Replace(s)
+	})
+
+	return true
 }
 
 // unlist puts right the stored lines that say of an incident the page never

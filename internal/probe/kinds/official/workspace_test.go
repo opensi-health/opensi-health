@@ -125,3 +125,28 @@ func TestBetterStackReadsTheStateNotTheProse(t *testing.T) {
 		t.Error("an HTML page was accepted")
 	}
 }
+
+const betterStackParts = `{"data":{"attributes":{"aggregate_state":"downtime"}},"included":[
+ {"type":"status_page_resource","attributes":{"public_name":"Cloud API","status":"operational"}},
+ {"type":"status_page_resource","attributes":{"public_name":"Inference - GLM-5.3","status":"downtime"}},
+ {"type":"status_page_resource","attributes":{"public_name":"Inference - Qwen3-VL","status":"degraded"}}`
+
+// A page that shows a part down and wrote no report of it named no incident:
+// the parts are what it says.
+func TestBetterStackNamesThePartsWhereItWroteNoReport(t *testing.T) {
+	const report = `,{"type":"status_report","attributes":{"title":"Slow","starts_at":"2026-12-18T15:50:00.000Z","aggregate_state":"downtime"}}`
+
+	for name, c := range map[string]struct{ body, title, parts string }{
+		"no report": {betterStackParts + `]}`, "", "Inference - GLM-5.3\nInference - Qwen3-VL"},
+		"a report":  {betterStackParts + report + `]}`, "Slow", ""},
+	} {
+		st, err := parse("betterstack", []byte(c.body), "", now)
+		if err != nil || st.State != probe.OfficialPartial || st.IncidentTitle != c.title || st.IncidentParts != c.parts {
+			t.Errorf("%s reads %+v, %v", name, st, err)
+		}
+	}
+
+	if st, err := parse("betterstack", []byte(betterStackResolved), "", now); err != nil || st.IncidentParts != "" {
+		t.Errorf("a resolved one names parts: %+v, %v", st, err)
+	}
+}

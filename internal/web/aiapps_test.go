@@ -26,7 +26,7 @@ func TestEveryAIAppHasItsPage(t *testing.T) {
 	for _, a := range aiApps(w.BaseURL+"/mcp", w.PrivateChecks != nil) {
 		path := AIPath + "/" + a.Slug
 
-		if seen[a.Slug] || a.Name == "" || len(a.Mark) != 2 || a.SignIn == "" || a.Link == "" && a.Line == "" && len(a.Steps) == 0 {
+		if seen[a.Slug] || a.Name == "" || (len(a.Mark) != 2 && !a.Other) || a.SignIn == "" || a.Link == "" && a.Line == "" && len(a.Steps) == 0 {
 			t.Errorf("%s is not complete: %+v", a.Name, a)
 		}
 

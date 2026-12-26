@@ -129,7 +129,7 @@ func aiApps(mcpURL string, mine bool) []aiApp {
 		{Slug: "perplexity", Name: "Perplexity", Mark: "Pe", Steps: append([]string{
 			"In Perplexity, open Connectors, then “Add custom”, then “Add MCP connector”, and choose Remote.",
 		}, perplexity...), SignIn: "You sign in once.", Need: "In an organization an admin has to allow it."},
-		{Slug: "other", Name: "Another AI app", Mark: "An", Other: true, Steps: []string{
+		{Slug: "other", Name: "Another AI app", Mark: "+", Other: true, Steps: []string{
 			"In your app’s settings, look for MCP servers or connectors.",
 			"Add a remote one (Streamable HTTP) and paste this address.",
 		}, SignIn: "The app opens our sign-in when it needs to. There is no key to copy."},

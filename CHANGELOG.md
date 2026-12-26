@@ -5,6 +5,19 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.37 (2026-12-26)
+
+### Fixed
+
+- **We quote a company only for what its page said.** For some pages that show
+  a problem but name no incident, we wrote that the page had listed a "Partial
+  outage". That was our own word for the state. Those incidents, past ones too,
+  now say that the page reported a problem.
+- Where such a page shows which of its parts have the problem, the incident
+  names them from now on.
+- On Get alerts, "Pick at least one service first" goes away once one is picked.
+- "Another AI app" has a plus as its sign, no longer "An".
+
 ## v0.1.36 (2026-12-26)
 
 ### Added

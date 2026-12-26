@@ -468,6 +468,8 @@ type betterItem struct {
 		EndsAt   string `json:"ends_at"`
 		State    string `json:"aggregate_state"`
 
+		// The fields of a status_page_resource.
+		Name   string `json:"public_name"`
 		Status string `json:"status"`
 	} `json:"attributes"`
 	// A report names its updates here; an update does not name its report.
@@ -694,6 +696,7 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 		newest  *probe.Notice     // the report that is shown
 		ids     []string          // the monitored parts
 		downs   []map[string]bool // by notice
+		hit     []string          // the names of the parts with a problem
 	)
 
 	for _, it := range s.Included {
@@ -716,6 +719,10 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 
 			if a.Status == "downtime" || a.Status == "degraded" {
 				bad++
+
+				if name := strings.Join(strings.Fields(a.Name), " "); name != "" && !slices.Contains(hit, name) {
+					hit = append(hit, name)
+				}
 			}
 		case "status_report":
 			if a.State == "" {
@@ -767,11 +774,11 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 	case "operational":
 		out.State, out.Description = probe.OfficialOperational, "All Systems Operational"
 	case "degraded":
-		out.State, out.Description = probe.OfficialDegraded, "Degraded performance"
+		out.State, out.Description = probe.OfficialDegraded, probe.OwnDegraded
 	case "downtime":
-		out.State, out.Description = probe.OfficialPartial, "Partial outage"
+		out.State, out.Description = probe.OfficialPartial, probe.OwnPartial
 		if parts > 0 && down == parts {
-			out.State, out.Description = probe.OfficialMajor, "Major outage"
+			out.State, out.Description = probe.OfficialMajor, probe.OwnMajor
 			gradeDown(notices, downs, ids)
 		}
 	case "maintenance":
@@ -800,6 +807,12 @@ func parseBetterStack(body []byte, now time.Time) (probe.OfficialState, error) {
 	}
 
 	out.Listed, out.Notices, out.Ended = true, probe.PackNotices(notices), probe.PackEnded(ended)
+
+	// The page shows a part with a problem and has written no report of it:
+	// the names of its parts are all it says.
+	if len(notices) == 0 && severity[out.State] >= severity[probe.OfficialDegraded] {
+		out.IncidentParts = strings.Join(hit, "\n")
+	}
 
 	if newest != nil {
 		out.IncidentTitle, out.IncidentStarted, out.Description = newest.Title, newest.Started, newest.Title

@@ -561,13 +561,15 @@ func recount(inc *Incident) bool {
 // did: a level in an old spelling (respell), places that are not an event's
 // own (relocate), "(as posted)" after a duration that runs from our own reading, a
 // minor incident's level given without the provider's mark, an end said in our
-// own jargon (reclose), a page said to list what it does not (unlist), a
+// own jargon (reclose), our word for a page's state quoted as a title it gave
+// (unquote), a page said to list what it does not (unlist), a
 // length that is not the one between the two minutes shown (retotal) and
 // checks of the API server told as model calls (recheck).
 func Relabel(inc *Incident) bool {
 	restated := respell(inc)
 	restated = restate(inc) || restated
 	restated = recount(inc) || restated
+	restated = unquote(inc) || restated
 	restated = relocate(inc) || restated
 	restated = reclose(inc) || restated
 	restated = unlist(inc) || restated

@@ -457,7 +457,12 @@ document.querySelectorAll('.combo').forEach(function (box) {
     all.forEach(function (i) { i.disabled = !i.checked && n >= most; });
     count.textContent = n >= most ? n + ' of ' + most + ' picked. Take one off to swap it.' : n + ' of ' + most + ' picked' + (box.getAttribute('data-free') === 'no' ? '.' : ', free.');
   }
-  box.addEventListener('change', tell);
+  box.addEventListener('change', function () {
+    tell();
+    /* "Pick at least one service first" is done with once one is picked. */
+    var wrong = document.getElementById('connect-error');
+    if (wrong && box.querySelector('.pick input:checked')) wrong.hidden = true;
+  });
   tell();
   var find = document.getElementById('pick-find');
   if (!find) return;

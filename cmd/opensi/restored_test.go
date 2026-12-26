@@ -32,3 +32,18 @@ func TestTheStateRebuiltAtBoot(t *testing.T) {
 		}
 	}
 }
+
+// Our word for a page that named no incident is stored where a title would be.
+// It does not come back as a title that the page gave.
+func TestAStoredStateIsNoTitle(t *testing.T) {
+	vapi := &catalog.Service{Slug: "vapi", Official: &catalog.OfficialSpec{Format: "betterstack"}}
+
+	for stored, want := range map[string]string{probe.OwnPartial: "", "Calls fail": "Calls fail"} {
+		open := map[string]probe.OfficialState{"vapi": {State: probe.OfficialPartial, Description: stored, IncidentTitle: stored, IncidentStarted: testNow.Add(-time.Hour)}}
+
+		got := restoredState(open, vapi, &catalog.Monitor{Service: "vapi"}, testNow)
+		if got.IncidentTitle != want || got.State != probe.OfficialPartial || got.Description != stored {
+			t.Errorf("%q came back as %+v", stored, got)
+		}
+	}
+}
