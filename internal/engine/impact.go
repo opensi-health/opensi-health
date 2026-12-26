@@ -316,7 +316,7 @@ func SameIncident(a *catalog.Service, x *incident.Incident, b *catalog.Service, 
 
 	// The page's own ids settle it, where it gives them to both.
 	if m, n := x.Detail.VendorID, y.Detail.VendorID; m != "" && n != "" && !probe.MadeKey(m) && !probe.MadeKey(n) {
-		return m == n
+		return probe.SameID(m, n)
 	}
 
 	// A whole platform's title may open with the components' names.

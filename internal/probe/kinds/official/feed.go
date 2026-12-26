@@ -43,6 +43,10 @@ type feedItem struct {
 		Href string `xml:"href,attr"`
 		Text string `xml:",chardata"`
 	} `xml:"link"`
+
+	// named is the page's own id of the incident, where the link ends in it
+	// and the page files the incident once for each part it touched (inGroup).
+	named string
 }
 
 func (i feedItem) text() string {
@@ -54,8 +58,13 @@ func (i feedItem) link() string {
 	return firstNonEmpty(strings.TrimSpace(i.Link.Text), i.Link.Href)
 }
 
-// incidentLink is the link as it names the incident (probe.FeedLink).
+// incidentLink is what names the incident: the page's own id, or the link
+// (probe.FeedLink).
 func (i feedItem) incidentLink() string {
+	if i.named != "" {
+		return i.named
+	}
+
 	id, _ := probe.FeedLink(i.link())
 
 	return id
@@ -337,8 +346,14 @@ func group(title string) (string, string) {
 // inGroup keeps the entries of one product of a shared page, each with its
 // title stripped of the product's name. An entry of another product, or one
 // that names no product, is not this service's.
+//
+// Such a page files one incident once for each part it touched ("[Grok: iOS]",
+// "[Grok: grok.com]"), with one id and a link of its own for each. It is one
+// incident: it goes by the id, and is read from its first entry's link.
 func inGroup(items []feedItem, component string) []feedItem {
 	var out []feedItem
+
+	first := map[string]string{}
 
 	for _, it := range items {
 		g, rest := group(it.Title)
@@ -347,6 +362,15 @@ func inGroup(items []feedItem, component string) []feedItem {
 		}
 
 		it.Title = rest
+
+		if id, link := strings.TrimSpace(it.GUID), it.incidentLink(); id != link && it.ownLink() && probe.SameID(link, id) {
+			if was, ok := first[id]; ok && was != link {
+				continue
+			}
+
+			first[id], it.named = link, id
+		}
+
 		out = append(out, it)
 	}
 

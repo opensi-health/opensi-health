@@ -150,6 +150,8 @@ func TestI123AServiceIsNamedOnlyWhereTheVendorNamesIt(t *testing.T) {
 		"more than what is out": {[]string{"v0", "Builds"}, nil, catalog.OfficialSpec{Format: "statuspage", URL: sum, ExcludeComponents: []string{"v0"}}, Named},
 		"a product of a feed":   {[]string{"Grok Build: Desktop"}, nil, catalog.OfficialSpec{Format: "rss", URL: "https://status.x.ai/feed.xml#component=Grok%20Build"}, Named},
 		"another product":       {[]string{"Grok Bot"}, nil, catalog.OfficialSpec{Format: "rss", URL: "https://status.x.ai/feed.xml#component=Grok%20Build"}, Apart},
+		"the app of a feed":     {[]string{"Grok: iOS", "Grok: grok.com"}, nil, catalog.OfficialSpec{Format: "rss", URL: "https://status.x.ai/feed.xml#component=Grok"}, Named},
+		"not the app but a bot": {[]string{"Grok Bot", "Grok API: Chat", "Grok Build: iOS"}, nil, catalog.OfficialSpec{Format: "rss", URL: "https://status.x.ai/feed.xml#component=Grok"}, Apart},
 		"a product by its id":   {[]string{"Gemini"}, []string{"npd"}, catalog.OfficialSpec{Format: "gworkspace", URL: "https://www.google.com/i.json#component=npd"}, Named},
 		"a product by its name": {[]string{"npd"}, []string{"x"}, catalog.OfficialSpec{Format: "gworkspace", URL: "https://www.google.com/i.json#component=npd"}, Apart},
 	} {

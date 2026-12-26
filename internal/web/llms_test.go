@@ -2,8 +2,10 @@ package web
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // /llms.txt follows llmstxt.org: one H1, a block-quote summary, H2 sections
@@ -216,32 +218,62 @@ func TestAComponentIsCheckedOnItsOwnersStatusPage(t *testing.T) {
 	}
 }
 
-// "is grok down" is a search of its own: Grok has an answer page that is its
-// own canonical page, listed in the sitemap, and it speaks of Grok.
-func TestGrokHasItsOwnAnswerPage(t *testing.T) {
+// The Grok app is a service of its own: "is grok down" is answered for it, its
+// status page is the one that search engines are offered, and what is wrong
+// with it is said on no page of xAI's API or Cursor, which share its feed.
+func TestTheGrokAppIsAServiceOfItsOwn(t *testing.T) {
 	t.Parallel()
 
-	w, _ := seoSite(t)
+	w, now := siteFrom(t, fixture{unmeasured: []string{"xai"}})
+	quiet(t, w, now, "xai", "cursor", "grok")
+
 	s := w.Engine.Snapshot().Public()
-
-	listed := false
-	for _, p := range w.SitemapPaths(s) {
-		listed = listed || p == "/is-grok-down"
+	if paths := w.SitemapPaths(s); !slices.Contains(paths, "/status/grok") || slices.Contains(paths, "/is-grok-down") {
+		t.Error("the sitemap does not list /status/grok alone")
 	}
 
-	if !listed {
-		t.Fatal("the sitemap does not list /is-grok-down")
+	for q, want := range map[string]string{"grok": "grok", "Is Grok down?": "grok", "grok.com": "grok", "grok app": "grok", "grok api": "xai", "xai": "xai"} {
+		if v, _, _ := matchServices(s, q); v == nil || v.Def.Slug != want {
+			t.Errorf("a search for %q does not lead to %s: %+v", q, want, v)
+		}
 	}
 
-	h, params := route(w, "/is-grok-down")
-	body := with(t, w, capsNone, h, params)
-
-	if canon := meta(body, `<link rel="canonical" href="([^"]*)"`); canon != w.BaseURL+"/is-grok-down" {
+	body := fetch(t, w, "/is-grok-down").body
+	if canon := meta(body, `<link rel="canonical" href="([^"]*)"`); canon != w.BaseURL+"/status/grok" {
 		t.Errorf("its canonical page is %q", canon)
 	}
 
-	if h1 := strings.Join(strings.Fields(visible(meta(body, `(?s)<h1[^>]*>(.*?)</h1>`))), " "); h1 != "Is Grok down right now?" {
-		t.Errorf("its heading is %q", h1)
+	mustHave(t, "/is-grok-down", squeeze(body), "Is Grok down right now?", "xAI’s status page reports no problem with Grok")
+
+	if strings.Contains(squeeze(body), "can’t see") {
+		t.Error("/is-grok-down still says that we can’t see the app")
+	}
+
+	const title = "Issues with images and files in Grok and Imagine"
+
+	reads(t, w, now, "grok", troubled(title, now))
+
+	w.mu.Lock()
+	w.cache = map[string]cached{}
+	w.mu.Unlock()
+
+	for path, said := range map[string]bool{
+		"/status/grok": true, "/is-grok-down": true, "/status/xai": false, "/is-xai-down": false, "/status/cursor": false, "/is-cursor-down": false,
+	} {
+		if got := strings.Contains(squeeze(fetch(t, w, path).body), title); got != said {
+			t.Errorf("%s: names the app's incident: %v, want %v", path, got, said)
+		}
+	}
+
+	// And the API's incident is none of the app's.
+	reads(t, w, now.Add(3*time.Minute), "xai", troubled("Elevated latency on chat completions", now))
+
+	w.mu.Lock()
+	w.cache = map[string]cached{}
+	w.mu.Unlock()
+
+	if strings.Contains(squeeze(fetch(t, w, "/status/grok").body), "Elevated latency on chat") {
+		t.Error("/status/grok names an incident of xAI's API")
 	}
 }
 

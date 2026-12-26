@@ -59,7 +59,7 @@ func TestANamedAliasHasItsOwnIsDownPage(t *testing.T) {
 			continue
 		}
 
-		// An app the provider's official page leaves out (Grok) has its own
+		// An app the provider's official page leaves out has its own
 		// page too, and no answer on it (TestNoPageClaimsAProductItsSourceExcludes).
 		view, unseen := askedView(v, n.Slug)
 

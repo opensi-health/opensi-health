@@ -18,6 +18,7 @@ import (
 
 // letters are the services that show two letters on purpose, each with why.
 var letters = map[string]string{
+	"grok":    "its own site could not be opened from here to take the logo from",
 	"tabnine": "its site shows no logo of its own any more, only a 16-pixel icon",
 }
 

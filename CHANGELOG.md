@@ -7,6 +7,20 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ## v0.1.36 (2026-12-26)
 
+### Added
+
+- **The Grok app is a service of its own.** xAI's status page lists the app's
+  problems on the web, iOS and Android apart from its API's, so
+  [/status/grok](https://opensi.health/status/grok) now shows them, with
+  alerts, a badge and a history of its own from today. "Is Grok down?" is
+  answered there; until now it said that we could not see the app.
+
+### Fixed
+
+- An incident that xAI's page files once for each part it touched, such as the
+  web and the phone apps, is one incident and one alert. It could be shown
+  several times, for Cursor too.
+
 ### Changed
 
 - **Pages open faster, most of all when many are asked for at once**: a page

@@ -177,6 +177,7 @@ func match(tracks []*state, notices []Notice) map[int]*state {
 	}
 
 	pass(func(inc *Incident, n Notice) bool { return inc.Detail.VendorID == n.ID })
+	pass(func(inc *Incident, n Notice) bool { return probe.SameID(inc.Detail.VendorID, n.ID) })
 	pass(func(inc *Incident, n Notice) bool {
 		return inc.Detail.VendorID == "" && inc.Detail.OfficialTitle != "" && titled(inc.Detail.OfficialTitle) == titled(n.Title)
 	})
@@ -198,7 +199,7 @@ func match(tracks []*state, notices []Notice) map[int]*state {
 // that can be true: not ahead of our clock, and not before the incident began.
 func endedFor(inc *Incident, list []EndedNotice, now time.Time) (EndedNotice, bool) {
 	for _, e := range list {
-		same := inc.Detail.VendorID != "" && e.ID == inc.Detail.VendorID ||
+		same := inc.Detail.VendorID != "" && probe.SameID(e.ID, inc.Detail.VendorID) ||
 			(inc.Detail.VendorID == "" || probe.MadeKey(e.ID)) && sameStarts(inc.Detail.VendorStarted, e.Started)
 		if from := inc.periodStart(); same && (e.End.After(from) || !e.Since.IsZero() && e.Since.Before(from)) && !e.End.After(now.Add(endSlack)) {
 			return e, true
@@ -404,7 +405,7 @@ func (m *Manager) openNotice(set *noticeSet, base *state, p *pending, o Observat
 
 	if n.ID != "" {
 		for i, inc := range set.closed {
-			if inc.Detail.VendorID != n.ID || now.Sub(inc.ResolvedAt) > ReopenWithin {
+			if !probe.SameID(inc.Detail.VendorID, n.ID) || now.Sub(inc.ResolvedAt) > ReopenWithin {
 				continue
 			}
 

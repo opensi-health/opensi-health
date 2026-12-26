@@ -18,12 +18,13 @@ import (
 
 // indexedFromStart is the catalog of v0.1.9, whose status pages were indexed
 // before the rule. Nothing is added to it: a later service gets in by what its
-// page holds (statusIndexed).
+// page holds (statusIndexed). Grok is no addition: its answer page was indexed
+// then too, as a name of xAI, and now leads to its own status page.
 var indexedFromStart = slugSet(`
 	amp-code anthropic anyscale arize assemblyai aws azure azure-openai baseten bedrock bolt braintrust browserbase
 	canva cartesia cerebras chroma claude-code cloudflare cloudflare-ai-gateway coderabbit cohere composio crewai
 	cursor deepgram deepseek descript digitalocean e2b elevenlabs exa fal firecrawl fireflies fireworks gamma
-	gemini-api github github-copilot google-cloud grammarly groq helicone heygen higgsfield huggingface ideogram
+	gemini-api github github-copilot google-cloud grammarly grok groq helicone heygen higgsfield huggingface ideogram
 	jasper jina kimi langfuse langsmith letta livekit lovable luma manus midjourney mintlify mistral modal neon
 	netlify notebooklm notion openai openai-codex openrouter otter perplexity-api pinecone poe portkey qdrant qwen
 	relevance-ai replicate replit retell runpod runway smithery sourcegraph stability-ai supabase synthesia tabnine
