@@ -1200,6 +1200,8 @@ type auditView struct {
 	Reason  string
 	// ActorURL and TeamURL are the log of one person and of one team.
 	ActorURL, TeamURL string
+	// Same: the row above it says who did it, for whom and when.
+	Same bool
 }
 
 // auditChoice is one line of a filter's list.
@@ -1403,6 +1405,11 @@ func (h *Handlers) AdminAudit(ctx *gofr.Context) (any, error) {
 
 		if r.TargetType != "" {
 			v.Target = strings.TrimSpace(r.TargetType + " " + r.TargetID)
+		}
+
+		if n := len(views); n > 0 {
+			last := views[n-1]
+			v.Same = last.When == v.When && last.ActorURL == v.ActorURL && last.Actor == v.Actor && last.Team == v.Team
 		}
 
 		views = append(views, v)

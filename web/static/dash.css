@@ -301,7 +301,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .lock .l .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .lock .rr { background: var(--ground); border-left: 1px solid var(--line); padding: 24px; display: flex; flex-direction: column; gap: 10px; justify-content: center; border-radius: 0 calc(var(--rc) - 1px) calc(var(--rc) - 1px) 0; }
 .cmp { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
-.cmp .rw { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.cmp .rw { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 10px; } .cmp .rw .pill { flex: none; margin-left: auto; }
 
 /* checklist and lists of items */
 .steps { display: flex; flex-direction: column; }
@@ -1063,23 +1063,22 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
    the state (.r-d). */
 .app :is(.r-m, .r-in) { display: none; }
 @media (max-width: 719px) {
-  .app table.st.li tbody tr { display: flex; align-items: center; gap: 8px 12px; padding: 14px 16px; }
+  /* On the narrowest phones a long state goes under the name. */
+  .app table.st.li tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 16px; }
   .app table.st.li tbody tr > td { display: block !important; width: auto; min-width: 0; margin: 0 !important; padding: 0 !important; }
   .app table.st.li tbody tr > td::before { content: none !important; }
   .app table.st.li tbody tr > td.r-w, .app .li .r-d { display: none !important; }
   .app table.st.li tbody tr > td.ck { flex: 0 0 24px; }
-  .app table.st.li tbody tr > td.r-name { flex: 1 1 0; }
-  .app table.st.li tbody tr > td.r-now { flex: 0 0 auto; max-width: 46%; text-align: right; }
+  .app table.st.li tbody tr > td.r-name { flex: 1 1 100px; }
+  .app table.st.li tbody tr > td.r-now { flex: 0 0 auto; max-width: 100%; margin-left: auto !important; text-align: right; }
   .app table.st.li tbody tr > td.r { flex: 0 0 auto; margin-left: auto !important; }
   /* With both, the state and the actions share the second line. */
-  .app table.st.li tbody tr:has(> td.r-now:not(.r-w)):has(> td.r) { flex-wrap: wrap; }
   .app table.st.li tbody tr:has(> td.r-now:not(.r-w)):has(> td.r) > td.r-name { flex-basis: 100%; }
   .app table.st.li.sel tbody tr:has(> td.r-now:not(.r-w)):has(> td.r) > td.r-name { flex-basis: calc(100% - 36px); }
   .app .li .last > .pill + small.at { display: inline; margin: 0 0 0 8px; }
-  .app table.st.li tbody tr:has(> td.r-now:not(.r-w)):has(> td.r) > td.r-now { max-width: none; margin-right: auto !important; text-align: left; }
+  .app table.st.li tbody tr:has(> td.r-now:not(.r-w)):has(> td.r) > td.r-now { margin: 0 auto 0 0 !important; text-align: left; }
   .app table.st.li.sel tbody tr:has(> td.r) > td.r-now { padding-left: 36px !important; }
   /* More than one action: they have a line of their own. */
-  .app .acts-row table.st.li tbody tr { flex-wrap: wrap; }
   .app .acts-row table.st.li tbody tr:not(:has(> td.r-now:not(.r-w))) > td.r-name { flex-basis: 100%; }
   .app .acts-row table.st.li tbody tr:not(:has(> td.r-now:not(.r-w))) > td.r { flex: 1 0 100%; }
   .app .li .r-m { display: block; margin-top: 2px; font: 400 14px/1.45 var(--body); color: var(--sub); overflow-wrap: anywhere; }
@@ -1107,6 +1106,7 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
   .app .op:has(> .pill):has(> .go) > .go { flex: 1 0 100%; }
   .app .op > .go:has(> :nth-child(2)) { flex: 1 0 100%; }
 }
+.app .op:has(> .t > p.sr) { padding-top: 0; border-top: 0; }
 .app .op h2 { font-size: 17px; }
 .app .op .said, .app .op summary.said { margin-top: 6px; color: var(--ink); }
 .app .op summary.said { cursor: pointer; }

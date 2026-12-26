@@ -378,7 +378,7 @@ const lineupJS = `(function () {
 
 	/* 3. Controls side by side have one height and one line; nothing in a row
 	   lies over its neighbour. */
-	all(".filters, .bulk, .bulk-acts, .pane-row, .acts, .df, .chips, .pages, .pick-row, .row-acts, .pane-h, .pane-f, .step, .dh, .me, .ws, .ph, td.r").forEach(function (row) {
+	all(".filters, .bulk, .bulk-acts, .pane-row, .acts, .df, .chips, .pages, .pick-row, .row-acts, .pane-h, .pane-f, .step, .dh, .me, .ws, .ph, .op .go, td.r").forEach(function (row) {
 		var c = all(".bt, input.in, .dd-b, .ib, .sg", row).filter(function (e) { return !e.closest(".codebox"); });
 		c.forEach(function (a, i) {
 			c.slice(i + 1).forEach(function (b) {
@@ -388,6 +388,7 @@ const lineupJS = `(function () {
 				if (off(p.top + p.height / 2, q.top + q.height / 2, 1)) say("not on one line, by " + r1(Math.abs(p.top + p.height / 2 - q.top - q.height / 2)) + "px: " + name(a) + " and " + name(b));
 				else if (!a.matches(".ib, .sg") && !b.matches(".ib, .sg") && off(p.height, q.height, 1)) say("side by side but " + r1(p.height) + "px and " + r1(q.height) + "px tall: " + name(a) + " and " + name(b));
 				if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1) say("one lies over the other: " + name(a) + " and " + name(b));
+				else if (row.matches(".op .go, .row-acts") && Math.max(p.left, q.left) - Math.min(p.right, q.right) < 4) say("no room between " + name(a) + " and " + name(b));
 			});
 		});
 		var k = Array.prototype.filter.call(row.children, shown);
@@ -521,10 +522,11 @@ const lineupJS = `(function () {
 	window.scrollTo(0, 0);
 	all(".db, .side, .tw, .plist").forEach(function (e) { e.scrollTop = 0; e.scrollLeft = 0; });
 
-	/* 9. Nothing is said twice. */
+	/* 9. Nothing is said twice. The rows of a log are data, as a table's are:
+	   one person can do two things in a minute with somebody else's between. */
 	var said = {};
 	all("p, li, small, .help, .sub").forEach(function (e) {
-		if (e.closest("table, .names, .dd, .topbar") || e.querySelector("p, li, small, .help, .sub")) return;
+		if (e.closest("table, #rows, .names, .dd, .topbar") || e.querySelector("p, li, small, .help, .sub")) return;
 		(e.innerText || "").split(/[.\n]\s+|\.$/).forEach(function (x) {
 			x = x.replace(/\s+/g, " ").trim();
 			if (x.length < 24) return;
