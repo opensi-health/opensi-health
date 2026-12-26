@@ -92,6 +92,7 @@ means the `official` prober read the real endpoint and returned a state.
 | groq | incidentio | `groqstatus.com/api/v2/summary.json` | fetched |
 | deepseek | rss | `status.deepseek.com/history.rss` | fetched; `api/v2/summary.json` is 404 |
 | xai | rss | `status.x.ai/feed.xml` | fetched; the HTML page itself is 403 |
+| grok | rss | same feed | read on 2026-12-26: the app's entries stand under "Grok" alone, with the parts grok.com, iOS, Android, Imagine and Voice; "Grok Bot" is another product |
 | cohere | incidentio | `status.cohere.com/api/v2/summary.json` | fetched |
 | together | rss | `status.together.ai/feed.rss` | fetched; BetterStack |
 | fireworks | incidentio | `status.fireworks.ai/api/v2/summary.json` | fetched |

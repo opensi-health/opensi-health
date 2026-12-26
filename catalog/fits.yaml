@@ -223,7 +223,6 @@ domains:
   - glean.com
   - grafana.com
   - granola.ai
-  - grok.com
   - harvey.ai
   - heroku.com
   - hetzner.com
@@ -371,6 +370,7 @@ services:
   github-copilot: [copilot.github.com, githubcopilot.com]
   google-cloud: [cloud.google.com]
   grammarly: [grammarly.com]
+  grok: [grok.com]
   groq: [groq.com, groqstatus.com]
   helicone: [helicone.ai]
   heygen: [heygen.com]

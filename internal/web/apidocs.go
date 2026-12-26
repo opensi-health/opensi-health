@@ -61,7 +61,20 @@ func (w *Web) llmsAPI(b *strings.Builder, keys bool) {
 		b.WriteString("A sample answer, cut to one service:\n\n```json\n" + body + "\n```\n\n")
 	}
 
-	b.WriteString("The MCP server is at " + w.BaseURL + MCPPath + ". It only reads. Its tools are list_services, get_status, get_incidents and get_impact.\n")
+	b.WriteString("The MCP server is at " + w.BaseURL + MCPPath + ". ")
+
+	if w.PrivateChecks != nil {
+		own := make([]string, 0, len(MCPOwnTools))
+		for _, t := range MCPOwnTools {
+			own = append(own, t.Name)
+		}
+
+		b.WriteString("Its tools list_services, get_status, get_incidents and get_impact only read. " +
+			"The tools " + strings.Join(own[:len(own)-1], ", ") + " and " + own[len(own)-1] + " are about the person's own websites and APIs, and ask that person to sign in once. " +
+			"To have a website watched, call watch with its address.\n")
+	} else {
+		b.WriteString("It only reads. Its tools are list_services, get_status, get_incidents and get_impact.\n")
+	}
 
 	for _, s := range mcpSetups(w.BaseURL) {
 		lang := "sh"

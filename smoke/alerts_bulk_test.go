@@ -120,7 +120,7 @@ func TestAlertPicker(t *testing.T) {
 			}
 
 			// A product's name finds the service it belongs to.
-			for term, slug := range map[string]string{"ChatGPT": "openai", "Grok": "xai"} {
+			for term, slug := range map[string]string{"ChatGPT": "openai", "Grok": "grok"} {
 				p.fill("picker search", "#pick-search", term)
 				p.run("tell the page", waitFor, script(`document.querySelector("#pick-search").dispatchEvent(new Event("input"))`))
 

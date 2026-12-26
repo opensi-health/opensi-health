@@ -1403,9 +1403,12 @@ func TestWithoutTheSwitchNothingIsThere(t *testing.T) {
 		t.Errorf("routes with only the private checks: %v", got)
 	}
 
-	if body := do(t, r.bot, in{}).body; strings.Contains(body, "robots.txt") || strings.Contains(body, "/owner") {
+	body := do(t, r.bot, in{}).body
+	if strings.Contains(body, "robots.txt") || strings.Contains(body, "/owner") {
 		t.Error("/bot speaks of public pages while there are none")
 	}
+
+	mustHave(t, "/bot", body, "without an account. One domain gets at most 2 of those looks a minute.")
 
 	who := Viewer{SignedIn: true, Email: "a@example.com", Admin: true, CSRF: "c"}
 	r.Viewer = func(*gofr.Context) Viewer { return who }

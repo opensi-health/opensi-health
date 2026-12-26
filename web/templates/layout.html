@@ -16,7 +16,7 @@
 </div>
 {{end}}
 <div id="main" tabindex="-1">
-{{template "content" .}}
+{{.Content}}
 </div>
 {{template "footer" .}}
 </div>
@@ -81,7 +81,7 @@
 {{if and .Viewer.Admin .Viewer.TestMode}}<div class="testbar" id="test-mode" role="status"><b>Test mode.</b> Payments use Dodo test cards and charge nothing. Only admins see this bar.</div>{{end}}
 <div class="topbar"><a class="ib menu-open" href="#menu" aria-label="Open menu">{{icon "menu"}}</a><a class="brand" href="/app">{{template "logo"}}</a></div>
 <main class="page" id="main" tabindex="-1">
-{{template "content" .}}
+{{.Content}}
 </main>
 </div>
 </div>

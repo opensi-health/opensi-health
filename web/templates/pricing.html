@@ -3,7 +3,7 @@
 <section class="stack lg">
 <div class="price-head">
 <h1>Pricing</h1>
-<p class="lead">Live status for every Super Intelligence service we track is free for everyone.{{if not .D.PaidSoon}} Pro covers every service we track and sends each email alert as it happens.{{end}}</p>
+<p class="lead">Live status for every Super Intelligence service we track is free for everyone{{if .MyServices}}, and so is watching your own website or API{{end}}.{{if not .D.PaidSoon}} Pro covers every service we track and sends each email alert as it happens.{{end}}</p>
 </div>
 {{if .D.OfferGone}}<p id="offer-gone" class="fine" role="status">This link has no offer now. These are the prices for everybody.</p>{{end}}
 {{if .D.PaidSoon}}<div class="plans">

@@ -22,6 +22,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/notify"
+	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/sched"
 	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
@@ -1139,7 +1140,7 @@ func oneIncident(defs map[string]*catalog.Service, x, y *incident.Incident) bool
 		return false
 	}
 
-	if x.Detail.VendorID != "" && x.Detail.VendorID == y.Detail.VendorID {
+	if x.Detail.VendorID != "" && probe.SameID(x.Detail.VendorID, y.Detail.VendorID) {
 		return true
 	}
 

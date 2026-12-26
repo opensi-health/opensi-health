@@ -98,6 +98,21 @@ func FeedLink(link string) (id string, own bool) {
 	return u.String(), true
 }
 
+// SameID reports whether two ids given for incidents of one page name one
+// incident: they are equal, or one is a link that ends in the other, by which
+// an incident was kept before its page's own id was read.
+func SameID(a, b string) bool {
+	if a == b {
+		return true
+	}
+
+	ends := func(link, id string) bool {
+		return id != "" && !strings.Contains(id, "/") && !MadeKey(id) && strings.HasPrefix(link, "https://") && strings.HasSuffix(link, "/"+id)
+	}
+
+	return ends(a, b) || ends(b, a)
+}
+
 // MadeKey reports whether the ID was made by us and not given by the page.
 func MadeKey(id string) bool { return strings.HasPrefix(id, keyMark) }
 

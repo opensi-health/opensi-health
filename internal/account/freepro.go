@@ -414,7 +414,7 @@ func freeInWords(caps Capabilities) string {
 	}
 
 	if caps.Services {
-		out = append(out, quantity(l.Services, "private service", "private services")+" checked every "+everyWords(l.FastestCheck))
+		out = append(out, ownSites(l.Services)+" checked every "+everyWords(l.FastestCheck))
 	}
 
 	if l.APICallsPerMonth == 0 {

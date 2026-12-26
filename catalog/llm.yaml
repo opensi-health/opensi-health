@@ -180,15 +180,13 @@
   category: llm-api
   called: [xAI, SpaceXAI]
   aliases: [x-ai, grok-api]
-  also:
-    - { slug: grok, name: Grok }
-  # status.x.ai is shared with Cursor ("Grok Build"); only "Grok API" is this.
+  # status.x.ai is shared with the Grok app ("Grok") and Cursor ("Grok
+  # Build"), both in apps.yaml; only "Grok API" is this.
   official:
     format: rss
     url: "https://status.x.ai/feed.xml#component=Grok%20API"
     page: "https://status.x.ai"
     covers: "the Grok API, not the Grok app"
-    excludes: { name: "Grok app", slugs: [grok], see: xai }
   monitors:
     - kind: llm.openai
       base_url: "https://api.x.ai/v1"

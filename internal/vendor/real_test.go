@@ -117,6 +117,10 @@ func TestI121RealIncidentsAreReadAsTheVendorTellsThem(t *testing.T) {
 			{id: "ps_50d85c976539a3d4", title: "Degraded performance on Grok 4.7 Coding",
 				posted: "2026-12-21 06:42", resolved: "2026-12-21 08:25", updates: 3,
 				parts: []string{"Grok API: Chat", "Grok Build: Cloud Agents", "Grok Build: Desktop"}},
+			// One of the app, filed once for each of its parts.
+			{id: "ps_36d163df156ff8f1", title: "Issues with images and files in Grok and Imagine",
+				posted: "2026-12-25 23:24", resolved: "2026-12-26 01:57", updates: 3,
+				parts: []string{"Grok: Android", "Grok: grok.com", "Grok: Imagine", "Grok: iOS"}},
 		}},
 		{"fal_history.xml", "instatus", "status.fal.ai", "https://status.fal.ai", []want{
 			{id: "cmp2c3m6x02l3m7mf5n63nufc", posted: "2026-05-12 07:53", resolved: "2026-05-12 09:09", updates: 4,

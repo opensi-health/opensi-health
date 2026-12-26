@@ -58,7 +58,7 @@ func TestI57ServicesCarryTheirProductNames(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for slug, want := range map[string]string{"openai": "ChatGPT", "anthropic": "Claude", "xai": "Grok"} {
+	for slug, want := range map[string]string{"openai": "ChatGPT", "anthropic": "Claude", "xai": "Grok API", "grok": "grok-app"} {
 		if got := callable(b.Catalog.Resolve(slug)).Aliases; !slices.Contains(got, want) {
 			t.Errorf("%s is searched by %v, not %s", slug, got, want)
 		}

@@ -409,3 +409,74 @@ func TestTheFirstReadingAfterARestartIsNoNewsWhenItIsEasier(t *testing.T) {
 		}
 	}
 }
+
+// I164: an incident kept by its link before the page's own id was read is the
+// same incident, open or closed a moment ago, and is not opened again.
+func TestI164AnIncidentKeptByItsLinkIsTheOneOfThePagesID(t *testing.T) {
+	const link = "https://status.x.ai/cloud-agents/ps_1"
+
+	m := NewManager()
+	stored := only(t, run(m, 0, 1, read(status.Degraded, note(link, "Errors", probe.OfficialDegraded, at(0)))), Opened)[0]
+
+	m = NewManager()
+	m.Restore([]Incident{stored})
+
+	by := note("ps_1", "Errors", probe.OfficialDegraded, at(0))
+	if evs := run(m, 10, 14, read(status.Degraded, by)); len(only(t, evs, Opened)) != 0 || len(only(t, evs, Resolved)) != 0 {
+		t.Fatalf("events = %q", kinds(evs))
+	}
+
+	if inc, _ := m.Open(7); inc.ID != stored.ID || inc.Detail.VendorID != "ps_1" {
+		t.Errorf("open = %d %q, want %d by the page's id", inc.ID, inc.Detail.VendorID, stored.ID)
+	}
+
+	// Another incident of the page is another one.
+	if evs := run(m, 15, 18, read(status.Degraded, by, note("ps_11", "More errors", probe.OfficialDegraded, at(15)))); len(only(t, evs, Opened)) != 1 {
+		t.Errorf("events = %q, want one opened", kinds(evs))
+	}
+}
+
+// I164: one that was kept once for each part before the page's own id was read
+// is over for each when the page says so, and not while the page still lists it.
+func TestI164IncidentsKeptForEachPartLastAsLongAsThePagesOne(t *testing.T) {
+	const page = "https://status.x.ai/"
+
+	m := NewManager()
+	stored := only(t, run(m, 0, 1, read(status.Degraded,
+		note(page+"desktop/ps_1", "Errors", probe.OfficialDegraded, at(0)),
+		note(page+"cloud-agents/ps_1", "Errors", probe.OfficialDegraded, at(0)),
+		note(page+"cli/ps_1", "Errors", probe.OfficialDegraded, at(0)))), Opened)
+
+	if len(stored) != 3 {
+		t.Fatalf("%d stored, want 3", len(stored))
+	}
+
+	m = NewManager()
+	m.Restore(stored)
+
+	if evs := run(m, 10, 40, read(status.Degraded, note("ps_1", "Errors", probe.OfficialDegraded, at(0)))); loud(evs) != 0 {
+		t.Fatalf("while the page lists it: events = %q", kinds(evs))
+	}
+
+	// Another restart: each is kept by the page's id now.
+	var kept []Incident
+	for _, i := range stored {
+		inc, ok := m.Live(i.ID)
+		if !ok || inc.Detail.VendorID != "ps_1" || inc.Recovering() {
+			t.Fatalf("%d = %v %+v", i.ID, ok, inc.Detail)
+		}
+
+		kept = append(kept, inc)
+	}
+
+	m = NewManager()
+	m.Restore(kept)
+
+	if evs := run(m, 41, 60, read(status.Degraded, note("ps_1", "Errors", probe.OfficialDegraded, at(0)))); loud(evs) != 0 {
+		t.Fatalf("after a restart: events = %q", kinds(evs))
+	}
+
+	if evs := only(t, run(m, 61, 80, read(status.Operational)), Resolved); len(evs) != 3 {
+		t.Errorf("%d resolved, want each once", len(evs))
+	}
+}

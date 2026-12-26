@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"io"
 	"net"
@@ -9,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"gofr.dev/pkg/gofr/http/response"
 )
 
 // Pages are server-rendered HTML and the live region refetches a whole page
@@ -68,8 +71,10 @@ func Compress() func(http.Handler) http.Handler {
 	}
 }
 
-func acceptsGzip(r *http.Request) bool {
-	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
+func acceptsGzip(r *http.Request) bool { return takesGzip(r.Header) }
+
+func takesGzip(h http.Header) bool {
+	for _, part := range strings.Split(h.Get("Accept-Encoding"), ",") {
 		name, rest, _ := strings.Cut(strings.TrimSpace(part), ";")
 		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
 			continue
@@ -86,6 +91,49 @@ func acceptsGzip(r *http.Request) bool {
 	}
 
 	return false
+}
+
+// Packed is a page kept the way it goes out: compressed once, however many
+// visitors ask for it, and about a sixth of its size while it is kept.
+type Packed []byte
+
+// Pack compresses a page.
+func Pack(page []byte) Packed {
+	var b bytes.Buffer
+
+	gz, _ := gzipPool.Get().(*gzip.Writer)
+	gz.Reset(&b)
+	_, _ = gz.Write(page) // a buffer takes every write
+	_ = gz.Close()
+	gz.Reset(io.Discard)
+	gzipPool.Put(gz)
+
+	return bytes.Clone(b.Bytes()) // without the room the buffer grew
+}
+
+// Plain is the page as it was before Pack.
+func (p Packed) Plain() ([]byte, error) {
+	gz, err := gzip.NewReader(bytes.NewReader(p))
+	if err != nil {
+		return nil, err
+	}
+
+	return io.ReadAll(gz)
+}
+
+// Page answers with a kept page: as it is to a client that takes gzip, and
+// unpacked to any other. Compress lets a body through that says how it is
+// encoded, and has named the header a cache must key on.
+func (e *Exchange) Page(p Packed) (response.File, error) {
+	if takesGzip(e.Header) {
+		e.SetHeader("Content-Encoding", "gzip")
+
+		return HTML(p), nil
+	}
+
+	b, err := p.Plain()
+
+	return HTML(b), err
 }
 
 // gzipWriter decides on the first write, when the status and the headers are

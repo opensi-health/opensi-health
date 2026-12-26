@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"weak"
 
 	"gofr.dev/pkg/gofr"
 	"gofr.dev/pkg/gofr/http/response"
@@ -619,6 +620,50 @@ func (r *Report) AnyReach() bool {
 type Reports struct {
 	mu     sync.Mutex
 	stored map[string]*Report
+
+	// built is what Build made of one snapshot, by month, at builtAt. Nearly
+	// every page asks which months have a report, and most ask for the rows of
+	// one: working a month out again for each took half of the processor time
+	// of the site.
+	buildMu sync.Mutex
+	builtOf weak.Pointer[engine.Snapshot] // weak: it keeps no old snapshot in memory
+	builtAt time.Time
+	built   map[string]*Report
+}
+
+// builtFor is how long a report worked out from a snapshot stands for that
+// snapshot: its lengths of time run on with the clock. It is what a page of
+// the cache stands for.
+const builtFor = CacheTTL
+
+// build is Build, done once for a snapshot. The report is shared: no caller
+// changes it.
+func (r *Reports) build(s *engine.Snapshot, month string, now time.Time) *Report {
+	r.buildMu.Lock()
+	defer r.buildMu.Unlock()
+
+	if age := now.Sub(r.builtAt); r.builtOf != weak.Make(s) || age < 0 || age >= builtFor {
+		r.builtOf, r.builtAt, r.built = weak.Make(s), now, map[string]*Report{}
+	}
+
+	rep, ok := r.built[month]
+	if !ok {
+		rep = Build(s, month, now)
+
+		// A month comes from the address of a page: one that has no report is
+		// kept only where Months asks for it at each page, so that made-up
+		// months cannot fill the map.
+		recent := false
+		for i := range 4 {
+			recent = recent || month == now.UTC().AddDate(0, -i, 0).Format("2006-01")
+		}
+
+		if rep != nil || recent {
+			r.built[month] = rep
+		}
+	}
+
+	return rep
 }
 
 // NewReports returns an empty book.
@@ -927,7 +972,7 @@ func (r *Reports) Get(s *engine.Snapshot, month string, now time.Time) *Report {
 	}
 
 	// With the services that have no status now: the page counts them apart.
-	return Build(s.Full(), month, now)
+	return r.build(s.Full(), month, now)
 }
 
 // checkedCalls is a stored report whose "Our calls" rows say so only where
@@ -1002,7 +1047,7 @@ func (r *Reports) Months(s *engine.Snapshot, now time.Time) []string {
 
 	for i := range 4 {
 		m := now.UTC().AddDate(0, -i, 0).Format("2006-01")
-		if !seen[m] && Build(s.Full(), m, now) != nil {
+		if !seen[m] && r.build(s.Full(), m, now) != nil {
 			seen[m] = true
 		}
 	}

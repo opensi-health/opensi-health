@@ -5,6 +5,42 @@
 <atom:link href="https://status.x.ai/feed.xml" rel="self" type="application/rss+xml"/>
 <description>Incident history for xAI services.</description>
 <item>
+<title>[Grok: Android] Issues with images and files in Grok and Imagine</title>
+<link>https://status.x.ai/android-app/ps_36d163df156ff8f1</link>
+<guid isPermaLink="false">ps_36d163df156ff8f1</guid>
+<description><![CDATA[ <h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Sat, 26 Dec 2026 01:57:41 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Sat, 26 Dec 2026 01:57:41 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved.</p></div><div><p><strong>Sat, 26 Dec 2026 00:39:06 GMT</strong></p><h3>Monitoring</h3><p>A fix is out and we're monitoring recovery.</p></div><div><p><strong>Fri, 25 Dec 2026 23:24:04 GMT</strong></p><h3>Investigating</h3><p>We are currently investigating an issue causing image and file uploads, downloads, and generated media to fail in Grok chat and Imagine.</p></div> ]]></description>
+<pubDate>Fri, 25 Dec 2026 23:24:04 GMT</pubDate>
+<category>disruption</category>
+<category>resolved</category>
+</item>
+<item>
+<title>[Grok: grok.com] Issues with images and files in Grok and Imagine</title>
+<link>https://status.x.ai/grok-com/ps_36d163df156ff8f1</link>
+<guid isPermaLink="false">ps_36d163df156ff8f1</guid>
+<description><![CDATA[ <h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Sat, 26 Dec 2026 01:57:41 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Sat, 26 Dec 2026 01:57:41 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved.</p></div><div><p><strong>Sat, 26 Dec 2026 00:39:06 GMT</strong></p><h3>Monitoring</h3><p>A fix is out and we're monitoring recovery.</p></div><div><p><strong>Fri, 25 Dec 2026 23:24:04 GMT</strong></p><h3>Investigating</h3><p>We are currently investigating an issue causing image and file uploads, downloads, and generated media to fail in Grok chat and Imagine.</p></div> ]]></description>
+<pubDate>Fri, 25 Dec 2026 23:24:04 GMT</pubDate>
+<category>disruption</category>
+<category>resolved</category>
+</item>
+<item>
+<title>[Grok: Imagine] Issues with images and files in Grok and Imagine</title>
+<link>https://status.x.ai/imagine/ps_36d163df156ff8f1</link>
+<guid isPermaLink="false">ps_36d163df156ff8f1</guid>
+<description><![CDATA[ <h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Sat, 26 Dec 2026 01:57:41 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Sat, 26 Dec 2026 01:57:41 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved.</p></div><div><p><strong>Sat, 26 Dec 2026 00:39:06 GMT</strong></p><h3>Monitoring</h3><p>A fix is out and we're monitoring recovery.</p></div><div><p><strong>Fri, 25 Dec 2026 23:24:04 GMT</strong></p><h3>Investigating</h3><p>We are currently investigating an issue causing image and file uploads, downloads, and generated media to fail in Grok chat and Imagine.</p></div> ]]></description>
+<pubDate>Fri, 25 Dec 2026 23:24:04 GMT</pubDate>
+<category>disruption</category>
+<category>resolved</category>
+</item>
+<item>
+<title>[Grok: iOS] Issues with images and files in Grok and Imagine</title>
+<link>https://status.x.ai/ios-app/ps_36d163df156ff8f1</link>
+<guid isPermaLink="false">ps_36d163df156ff8f1</guid>
+<description><![CDATA[ <h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Sat, 26 Dec 2026 01:57:41 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Sat, 26 Dec 2026 01:57:41 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved.</p></div><div><p><strong>Sat, 26 Dec 2026 00:39:06 GMT</strong></p><h3>Monitoring</h3><p>A fix is out and we're monitoring recovery.</p></div><div><p><strong>Fri, 25 Dec 2026 23:24:04 GMT</strong></p><h3>Investigating</h3><p>We are currently investigating an issue causing image and file uploads, downloads, and generated media to fail in Grok chat and Imagine.</p></div> ]]></description>
+<pubDate>Fri, 25 Dec 2026 23:24:04 GMT</pubDate>
+<category>disruption</category>
+<category>resolved</category>
+</item>
+<item>
 <title>[Grok API: Chat] Degraded performance on Grok 4.7 Coding</title>
 <link>https://status.x.ai/api-chat/ps_50d85c976539a3d4</link>
 <guid isPermaLink="false">ps_50d85c976539a3d4</guid>

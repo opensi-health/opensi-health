@@ -381,7 +381,7 @@ func (w *Web) guides(p *Page) []howto {
 
 	mcp := ready(p, howto{
 		Slug: "mcp", Name: "Connect the MCP server",
-		Problem: "Let your coding agent ask whether a service is down before it blames your code.",
+		Problem: mcpProblem(p.MyServices),
 		Desc:    "Add the OpenSI MCP server to Claude, Cursor or VS Code so an agent can check a Super Intelligence (AI) provider. No key.",
 		Steps: []guideStep{
 			{Title: "Add it to your app", Text: []string{
@@ -799,4 +799,14 @@ func (w *Web) registerHowtos(app *gofr.App) {
 	for _, k := range []howtoKind{useCaseKind, guideKind} {
 		app.GET(k.Path+"/{slug}", w.howtoPage(k))
 	}
+}
+
+// mcpProblem is the guide's one line. Where people can have their own website
+// watched (SITES_PRIVATE), that is what most of them come for.
+func mcpProblem(own bool) string {
+	if own {
+		return "Let the AI app you use watch your website, and ask whether a service is down before it blames your code."
+	}
+
+	return "Let your coding agent ask whether a service is down before it blames your code."
 }

@@ -476,7 +476,7 @@ p a:has(> u) { text-decoration: none; } p a > u { text-underline-offset: 3px; }
 .pick .tab input { position: absolute; opacity: 0; width: 1px; height: 1px; } .pick .tab:has(:checked) { background: var(--ink); border-color: var(--ink); color: var(--bg); } .pick .tab:has(:checked)::before { content: "\2713"; } .pick .tab:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; } .pick .tab:has(:disabled) { opacity: .5; cursor: not-allowed; }
 @media (forced-colors: active) { .pick .tab:has(:checked) { outline: 2px solid; } }
 /* one field and its button: the page that watches an address */
-#watch .line { flex-wrap: nowrap; } #watch .in { min-width: 0; flex: 1 1 auto; } @media (max-width: 519px) { #watch .line { flex-wrap: wrap; } #watch .line > * { width: 100%; } }
+#watch .line { flex-wrap: nowrap; } #watch .in { min-width: 0; flex: 1 1 auto; } @media (max-width: 519px) { #watch .line { flex-wrap: wrap; } #watch .line > * { width: 100%; max-width: none; } }
 ul.ticks { display: grid; gap: 8px; padding-left: 20px; list-style: disc; }
 .seen-ok { display: inline-block; width: .8em; height: .8em; margin-right: .3em; vertical-align: -.06em; color: var(--ok); }
 .say { padding: 20px 24px; border-radius: 18px; background: var(--raise); color: var(--ink); font-size: 20px; line-height: 1.45; overflow-wrap: anywhere; }

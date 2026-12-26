@@ -185,8 +185,9 @@ Each badge is an image you can copy into your own README; the snippet is on each
 
 </details>
 
-<details><summary><b>Apps</b> (25)</summary>
+<details><summary><b>Apps</b> (26)</summary>
 
+[![Grok status](https://opensi.health/badge/grok.svg)](https://opensi.health/status/grok)
 [![NotebookLM status](https://opensi.health/badge/notebooklm.svg)](https://opensi.health/status/notebooklm)
 [![Canva status](https://opensi.health/badge/canva.svg)](https://opensi.health/status/canva)
 [![Notion status](https://opensi.health/badge/notion.svg)](https://opensi.health/status/notion)

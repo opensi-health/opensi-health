@@ -8,8 +8,7 @@ import (
 )
 
 // A status page does not report every product its service is asked about:
-// Google reports the Gemini app, not the Gemini API, and status.x.ai is read
-// for the Grok API, not the Grok app. No name, product line or answer of the
+// Google reports the Gemini app, not the Gemini API. No name, product line or answer of the
 // site claims the product the source leaves out.
 
 func sitemapPaths(t *testing.T, w *Web) []string {
@@ -75,7 +74,7 @@ func TestNoPageClaimsAProductItsSourceExcludes(t *testing.T) {
 				}
 			}
 
-			if checked < 2 {
+			if checked < 1 {
 				t.Fatalf("only %d services exclude a product", checked)
 			}
 
@@ -97,7 +96,7 @@ func TestNoPageClaimsAProductItsSourceExcludes(t *testing.T) {
 						t.Errorf("%s claims %q", path, m)
 					}
 
-					for _, never := range []string{"Gemini API and the Gemini app", "Google Gemini is working", "Grok is xAI’s app. This is xAI’s status"} {
+					for _, never := range []string{"Gemini API and the Gemini app", "Google Gemini is working"} {
 						if strings.Contains(visible(body), never) {
 							t.Errorf("%s says %q", path, never)
 						}
@@ -117,7 +116,6 @@ func TestTheAPIPageDoesNotAnswerFromTheAppsPage(t *testing.T) {
 
 	for path, tc := range map[string]struct{ heading, answer, other string }{
 		"/is-gemini-api-down": {"Is the Gemini API down right now?", "We can’t see the Gemini API’s status yet", "/is-gemini-down"},
-		"/is-grok-down":       {"Is Grok down right now?", "We can’t see the Grok app’s status yet", "/is-xai-down"},
 	} {
 		body := fetch(t, w, path).body
 		text := squeeze(body)

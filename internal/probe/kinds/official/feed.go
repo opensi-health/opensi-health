@@ -43,6 +43,10 @@ type feedItem struct {
 		Href string `xml:"href,attr"`
 		Text string `xml:",chardata"`
 	} `xml:"link"`
+
+	// named is the page's own id of the incident, where the link ends in it
+	// and the page files the incident once for each part it touched (inGroup).
+	named string
 }
 
 func (i feedItem) text() string {
@@ -54,8 +58,13 @@ func (i feedItem) link() string {
 	return firstNonEmpty(strings.TrimSpace(i.Link.Text), i.Link.Href)
 }
 
-// incidentLink is the link as it names the incident (probe.FeedLink).
+// incidentLink is what names the incident: the page's own id, or the link
+// (probe.FeedLink).
 func (i feedItem) incidentLink() string {
+	if i.named != "" {
+		return i.named
+	}
+
 	id, _ := probe.FeedLink(i.link())
 
 	return id
@@ -337,8 +346,16 @@ func group(title string) (string, string) {
 // inGroup keeps the entries of one product of a shared page, each with its
 // title stripped of the product's name. An entry of another product, or one
 // that names no product, is not this service's.
-func inGroup(items []feedItem, component string) []feedItem {
-	var out []feedItem
+//
+// Such a page files one incident once for each part it touched ("[Grok: iOS]",
+// "[Grok: grok.com]"), with one id and a link of its own for each. It is one
+// incident: it goes by the id, and is read from the part that is worst off, by
+// rank, the first of equals. So it is over once it is over for every part.
+func inGroup(items []feedItem, component string, rank func(feedItem) int) []feedItem {
+	var own []feedItem
+
+	newest := map[string]feedItem{} // by link
+	links := map[string][]string{}  // by id, in the feed's order
 
 	for _, it := range items {
 		g, rest := group(it.Title)
@@ -347,10 +364,53 @@ func inGroup(items []feedItem, component string) []feedItem {
 		}
 
 		it.Title = rest
-		out = append(out, it)
+
+		if id, link := strings.TrimSpace(it.GUID), it.incidentLink(); id != link && it.ownLink() && probe.SameID(link, id) {
+			it.named = id
+
+			was, ok := newest[link]
+			if !ok {
+				links[id] = append(links[id], link)
+			}
+
+			if !ok || it.when().After(was.when()) {
+				newest[link] = it
+			}
+		}
+
+		own = append(own, it)
 	}
 
-	return out
+	worst := map[string]string{} // the link that an id is read from
+
+	for id, all := range links {
+		worst[id] = all[0]
+
+		for _, link := range all[1:] {
+			if rank(newest[link]) > rank(newest[worst[id]]) {
+				worst[id] = link
+			}
+		}
+	}
+
+	return slices.DeleteFunc(own, func(it feedItem) bool {
+		link, _ := probe.FeedLink(it.link())
+
+		return it.named != "" && link != worst[it.named]
+	})
+}
+
+// feedRank orders the entries of one incident by how bad each says it is: over,
+// maintenance, then open by its level.
+func feedRank(it feedItem, now time.Time, w whose) int {
+	switch r := feedReading([]feedItem{it}, it, now, w); {
+	case !r.open:
+		return 0
+	case r.maintenance:
+		return 1
+	default:
+		return 2 + severity[r.notice.State]
+	}
 }
 
 // hasCategory reports whether the entry is filed under any of the names.
@@ -405,14 +465,12 @@ func parseFeed(body []byte, component string, now time.Time, who ...whose) (prob
 		return probe.OfficialState{}, errFormat
 	}
 
-	items := append(f.Items, f.Entries...)
-	if component != "" {
-		items = inGroup(items, component)
-	}
-
 	// A plan for later is not news of now: a maintenance announced for next
 	// month would read as maintenance today, and hide an outage under it.
-	items = begun(items, now)
+	items := begun(append(f.Items, f.Entries...), now)
+	if component != "" {
+		items = inGroup(items, component, func(i feedItem) int { return feedRank(i, now, w) })
+	}
 
 	// An entry the page titles as a test is no incident.
 	items = slices.DeleteFunc(items, func(i feedItem) bool { return probe.TestTitle(i.Title) })

@@ -2,6 +2,7 @@ package web
 
 import (
 	"strconv"
+	"time"
 
 	"gofr.dev/pkg/gofr"
 
@@ -14,8 +15,21 @@ import (
 // status and counts in no uptime figure.
 const problemDaysPath = "/problem-days"
 
+// problemDaysTTL is how long the page is reused. It is the largest of the site
+// and takes the most work, and the record changes with a release only. What it
+// says of now is the one line of every page while our own monitoring runs
+// late, so that is in its key.
+const problemDaysTTL = 10 * time.Minute
+
 func (w *Web) problemDays(ctx *gofr.Context) (any, error) {
-	return w.public(ctx, "problem-days", func() (string, *Page, error) {
+	s := w.Engine.Snapshot()
+
+	key := "problem-days"
+	if s.MonitoringDegraded {
+		key += "|late"
+	}
+
+	return w.publicFor(ctx, problemDaysTTL, key, func() (string, *Page, error) {
 		y, err := problemdays.Load()
 		if err != nil {
 			return "", nil, err
@@ -27,7 +41,7 @@ func (w *Web) problemDays(ctx *gofr.Context) (any, error) {
 		p := w.page(titled("Claude and ChatGPT problem days in "+year),
 			"Every day of "+year+" up to "+y.Through.Format("2 January")+" that Claude or OpenAI had a problem posted, with each notice. AI outage history from OpenSI Super Intelligence health.",
 			problemDaysPath)
-		p.Nav = "incidents"
+		p.Nav, p.S = "incidents", s.Public() // the one the key speaks of
 		// The page's own "Make a picture", saved: it carries the day it runs
 		// to, so it stays true when the file goes further.
 		p.OG = w.BaseURL + "/static/problem-days.png?v=" + w.version("problem-days.png")

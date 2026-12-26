@@ -177,6 +177,7 @@ func match(tracks []*state, notices []Notice) map[int]*state {
 	}
 
 	pass(func(inc *Incident, n Notice) bool { return inc.Detail.VendorID == n.ID })
+	pass(func(inc *Incident, n Notice) bool { return probe.SameID(inc.Detail.VendorID, n.ID) })
 	pass(func(inc *Incident, n Notice) bool {
 		return inc.Detail.VendorID == "" && inc.Detail.OfficialTitle != "" && titled(inc.Detail.OfficialTitle) == titled(n.Title)
 	})
@@ -194,11 +195,38 @@ func match(tracks []*state, notices []Notice) map[int]*state {
 	return out
 }
 
+// twinsOf are the other open incidents of a matched notice's id. A page that
+// files one incident once for each part it touched was kept as one for each
+// before it was read by its own id: they all last as long as the notice does.
+func twinsOf(tracks []*state, notices []Notice, matched map[int]*state) map[int][]*state {
+	out := map[int][]*state{}
+	used := map[*state]bool{}
+
+	for _, t := range matched {
+		used[t] = true
+	}
+
+	for i, n := range notices {
+		if n.ID == "" || matched[i] == nil {
+			continue
+		}
+
+		for _, t := range tracks {
+			if !used[t] && probe.SameID(t.open.Detail.VendorID, n.ID) {
+				used[t] = true
+				out[i] = append(out[i], t)
+			}
+		}
+	}
+
+	return out
+}
+
 // endedFor is the page's word that an incident is over, if it has given one
 // that can be true: not ahead of our clock, and not before the incident began.
 func endedFor(inc *Incident, list []EndedNotice, now time.Time) (EndedNotice, bool) {
 	for _, e := range list {
-		same := inc.Detail.VendorID != "" && e.ID == inc.Detail.VendorID ||
+		same := inc.Detail.VendorID != "" && probe.SameID(e.ID, inc.Detail.VendorID) ||
 			(inc.Detail.VendorID == "" || probe.MadeKey(e.ID)) && sameStarts(inc.Detail.VendorStarted, e.Started)
 		if from := inc.periodStart(); same && (e.End.After(from) || !e.Since.IsZero() && e.Since.Before(from)) && !e.End.After(now.Add(endSlack)) {
 			return e, true
@@ -250,6 +278,7 @@ func (m *Manager) observeNotices(o Observation, now time.Time) []Event {
 	}
 
 	matched := match(set.tracks, notices)
+	twins := twinsOf(set.tracks, notices, matched)
 	several := len(notices) > 1
 	open := slices.Clone(set.tracks)
 
@@ -263,6 +292,12 @@ func (m *Manager) observeNotices(o Observation, now time.Time) []Event {
 		ids[n.ID] = true
 
 		if t := matched[i]; t != nil {
+			seen[t] = true
+
+			events = append(events, m.follow(t, o, n, several, pt, now)...)
+		}
+
+		for _, t := range twins[i] {
 			seen[t] = true
 
 			events = append(events, m.follow(t, o, n, several, pt, now)...)
@@ -404,7 +439,7 @@ func (m *Manager) openNotice(set *noticeSet, base *state, p *pending, o Observat
 
 	if n.ID != "" {
 		for i, inc := range set.closed {
-			if inc.Detail.VendorID != n.ID || now.Sub(inc.ResolvedAt) > ReopenWithin {
+			if !probe.SameID(inc.Detail.VendorID, n.ID) || now.Sub(inc.ResolvedAt) > ReopenWithin {
 				continue
 			}
 

@@ -28,6 +28,7 @@ func TestI120ARecordGoesByTheIDOfTheStatusReading(t *testing.T) {
 		{"openrouter.xml", "rss", "", "status.openrouter.ai", "2026-12-22 19:00"},
 		{"xai.xml", "rss", "#component=Grok%20Build", "status.x.ai", "2026-12-21 08:30"},
 		{"xai.xml", "rss", "#component=Grok%20API", "status.x.ai", "2026-12-21 08:30"},
+		{"xai.xml", "rss", "#component=Grok", "status.x.ai", "2026-12-26 03:00"},
 		{"hf.xml", "rss", "", "status.huggingface.co", "2026-11-13 09:00"},
 		{"deepseek.xml", "rss", "", "status.deepseek.com", "2026-12-16 09:00"},
 		{"neon.xml", "rss", "", "neonstatus.com", "2026-11-14 09:00"},

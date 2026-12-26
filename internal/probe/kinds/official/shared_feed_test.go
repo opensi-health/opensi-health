@@ -1,6 +1,7 @@
 package official
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -63,6 +64,17 @@ func TestI23ASharedFeedIsReadOnlyForTheServicesOwnProduct(t *testing.T) {
 		t.Errorf("a product with no entry = %v, want operational", none.State)
 	}
 
+	// The Grok app is the product "Grok", and none of those whose names begin
+	// like it.
+	app, err := parseFeed([]byte(xaiFeed), "Grok", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if app.State != probe.OfficialMajor || app.IncidentTitle != "Login issues" || len(probe.UnpackNotices(app.Notices)) != 1 {
+		t.Errorf("the Grok app = %v %q %s, want its own outage alone", app.State, app.IncidentTitle, app.Notices)
+	}
+
 	// The group is read from the title; a component after the colon is not
 	// a group of its own.
 	for title, want := range map[string]string{
@@ -122,5 +134,86 @@ func TestI24AFeedsOwnSeverityAndStateComeFirst(t *testing.T) {
 
 	if got.State != probe.OfficialPartial || got.IncidentTitle != "Meta models returning errors" {
 		t.Errorf("an open Datadog incident = %v %q, want a partial outage with its title", got.State, got.IncidentTitle)
+	}
+}
+
+// I164: the page files one incident once for each part of a product that it
+// touched, each with a link of its own. For the service it is one incident, by
+// the page's id, open or closed.
+func TestI164AnIncidentFiledForEachPartIsOne(t *testing.T) {
+	entry := func(product, part, path, id, state string) string {
+		return "<item><title>[" + product + ": " + part + "] Uploads failing</title><link>https://status.x.ai/" + path + "/" + id + "</link><guid>" + id + `</guid>
+<category>disruption</category><category>` + state + `</category>
+<description>&lt;h3&gt;` + state + `&lt;/h3&gt;&lt;p&gt;We are investigating.&lt;/p&gt;</description>
+<pubDate>Fri, 25 Dec 2026 23:24:04 GMT</pubDate></item>`
+	}
+	now := time.Date(2026, 12, 25, 23, 40, 0, 0, time.UTC)
+	feed := func(items ...string) []byte {
+		return []byte(`<rss version="2.0"><channel>` + strings.Join(items, "") + `</channel></rss>`)
+	}
+	four := func(state string) []string {
+		return []string{
+			entry("Grok", "Android", "android-app", "ps_1", state), entry("Grok", "grok.com", "grok-com", "ps_1", state),
+			entry("Grok", "Imagine", "imagine", "ps_1", state), entry("Grok", "iOS", "ios-app", "ps_1", state),
+		}
+	}
+	read := func(product string, body []byte) probe.OfficialState {
+		t.Helper()
+
+		got, err := parseFeed(body, product, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return got
+	}
+
+	open := read("Grok", feed(four("investigating")...))
+	if n := probe.UnpackNotices(open.Notices); open.State != probe.OfficialPartial || len(n) != 1 || n[0].ID != "ps_1" || len(n[0].Updates) != 1 ||
+		n[0].Updates[0].URL != "https://status.x.ai/android-app/ps_1" {
+		t.Errorf("open in four parts = %v %+v, want one incident with one update", open.State, n)
+	}
+
+	// A part added in front later does not make it another incident.
+	more := append([]string{entry("Grok", "API key page", "aaa", "ps_1", "investigating")}, four("investigating")...)
+	if n := probe.UnpackNotices(read("Grok", feed(more...)).Notices); len(n) != 1 || n[0].ID != "ps_1" {
+		t.Errorf("with a part added = %+v", n)
+	}
+
+	// Another incident beside it stays one of its own.
+	two := append(four("investigating"), entry("Grok", "Voice", "voice", "ps_2", "investigating"))
+	if n := probe.UnpackNotices(read("Grok", feed(two...)).Notices); len(n) != 2 {
+		t.Errorf("two incidents = %+v", n)
+	}
+
+	over := read("Grok", feed(four("resolved")...))
+	if e := probe.UnpackEnded(over.Ended); over.State != probe.OfficialOperational || len(e) != 1 || e[0].ID != "ps_1" {
+		t.Errorf("closed in four parts = %v %+v, want one that ended", over.State, e)
+	}
+
+	// It lasts until it is over for every part, and is as bad as the worst.
+	outage := func(s string) string { return strings.Replace(s, "disruption", "outage", 1) }
+	info := func(s string) string { return strings.Replace(s, "disruption", "info", 1) }
+
+	for name, c := range map[string]struct {
+		items []string
+		state string
+		n     int
+	}{
+		"the first part over": {[]string{entry("Grok", "iOS", "ios-app", "ps_1", "resolved"), outage(entry("Grok", "grok.com", "grok-com", "ps_1", "investigating"))}, probe.OfficialMajor, 1},
+		"the last part over":  {[]string{outage(entry("Grok", "grok.com", "grok-com", "ps_1", "investigating")), entry("Grok", "iOS", "ios-app", "ps_1", "resolved")}, probe.OfficialMajor, 1},
+		"the first part less": {[]string{info(entry("Grok", "iOS", "ios-app", "ps_1", "investigating")), outage(entry("Grok", "grok.com", "grok-com", "ps_1", "investigating"))}, probe.OfficialMajor, 1},
+	} {
+		got := read("Grok", feed(c.items...))
+		if n := probe.UnpackNotices(got.Notices); got.State != c.state || len(n) != c.n || n[0].ID != "ps_1" || len(probe.UnpackEnded(got.Ended)) != 0 {
+			t.Errorf("%s = %v %+v, ended %s", name, got.State, n, got.Ended)
+		}
+	}
+
+	// None of it is the API's, Cursor's or the bot's.
+	for _, product := range []string{"Grok API", "Grok Build", "Grok Bot"} {
+		if got := read(product, feed(four("investigating")...)); got.State != probe.OfficialOperational || got.Notices != "" {
+			t.Errorf("%s = %v %s", product, got.State, got.Notices)
+		}
 	}
 }
