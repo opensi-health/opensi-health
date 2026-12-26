@@ -73,6 +73,11 @@ func CanAddModelCall(p Plan, current int) error {
 	return nil
 }
 
+// ownSites names what a team adds under My services, with its number.
+func ownSites(n int) string {
+	return strconv.Itoa(n) + " of your own websites and APIs"
+}
+
 // FeaturesOf is a card's lines on this instance (CardFeatures), with what the
 // plan includes of My services where that is on.
 func (c Capabilities) FeaturesOf(card Card) []string {
@@ -82,7 +87,19 @@ func (c Capabilities) FeaturesOf(card Card) []string {
 	}
 
 	l := LimitsFor(card.Plan)
-	line := quantity(l.Services, "private service", "private services") + ", checked every " + everyWords(l.FastestCheck)
+	line := ownSites(l.Services) + ", checked every " + everyWords(l.FastestCheck)
+
+	own := []string{line}
+
+	// An email about a team's own goes out at once on every plan, up to a
+	// number a day; the plan's own line is about the services we track.
+	if e := slices.IndexFunc(out, func(f string) bool { return f == DigestEmailFeature || f == InstantEmailFeature }); e >= 0 {
+		own = append(own, "Email at once when one of them stops answering, up to "+strconv.Itoa(l.OwnEmails)+" a day")
+
+		if out[e] == DigestEmailFeature {
+			out[e] = "Email about the services we track once a day, in one mail"
+		}
+	}
 
 	i := slices.IndexFunc(out, func(f string) bool { return strings.HasSuffix(f, ownCallsSuffix) })
 	if i < 0 {
@@ -92,12 +109,12 @@ func (c Capabilities) FeaturesOf(card Card) []string {
 			at = slices.IndexFunc(out, alertLine) + 1
 		}
 
-		return slices.Insert(out, at, line)
+		return slices.Insert(out, at, own...)
 	}
 
-	out[i] = line
+	own = append(own, "Checks of your own calls, within those "+strconv.Itoa(l.Services))
 
-	return slices.Insert(out, i+1, "Checks of your own calls, within those "+strconv.Itoa(l.Services))
+	return slices.Replace(out, i, i+1, own...)
 }
 
 func everyWords(d time.Duration) string {

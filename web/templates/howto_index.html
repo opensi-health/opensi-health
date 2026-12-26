@@ -7,7 +7,8 @@
 {{with $d.Guides}}<section class="stack">
 <h2>What do you want to do?</h2>
 <ul class="rows lined">
-{{range .}}<li><a href="/guides/{{.Slug}}" class="row one"><span class="t"><b>{{.Name}}</b><span>{{.Problem}}</span></span>{{icon "next"}}</a></li>
+{{if $.MyServices}}<li><a href="/watch" class="row one"><span class="t"><b>Watch your own website or API</b><span>Type its address. We check it and tell you when it stops answering.</span></span>{{icon "next"}}</a></li>
+{{end}}{{range .}}<li><a href="/guides/{{.Slug}}" class="row one"><span class="t"><b>{{.Name}}</b><span>{{.Problem}}</span></span>{{icon "next"}}</a></li>
 {{end}}</ul>
 </section>{{end}}
 {{with $d.Uses}}<section class="stack">

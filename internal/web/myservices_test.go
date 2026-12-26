@@ -52,6 +52,9 @@ func TestPagesFollowTheSwitchOfMyServices(t *testing.T) {
 	for path, words := range map[string][]string{
 		"/privacy":          {`id="services"`, "Your private services:", "up to 90 days", "Remove a service and all of it is deleted."},
 		"/docs/api":         {"GET /my/services"},
+		"/pricing":          {"and so is watching your own website or API."},
+		"/about":            {`and so is <a href="/watch">watching your own website or API</a>.`},
+		"/guides":           {`<a href="/watch" class="row one">`, "Let the AI app you use watch your website"},
 		"/guides/channels":  {"service.failing, service.recovered and service.paused"},
 		"/guides/own-calls": {"You find them under “My services”. Pro includes 100 services, these checks among them."},
 	} {
@@ -63,6 +66,18 @@ func TestPagesFollowTheSwitchOfMyServices(t *testing.T) {
 		w.PrivateChecks = func() float64 { return 12 }
 		mustHave(t, path+" while on", with(t, w, capsPaid, h, params), words...)
 	}
+
+	text := do(t, w.llms, in{}).body
+	mustHave(t, "/llms.txt while on", text, "The tools watch, my_services, stop_watching and send_test_alert are about the person's own websites",
+		"/watch): one check at once with no account", "/ai): how to add this site")
+	mustLack(t, "/llms.txt while on", text, "It only reads.")
+
+	w.PrivateChecks = nil
+	text = do(t, w.llms, in{}).body
+	mustHave(t, "/llms.txt while off", text, "It only reads.")
+	mustLack(t, "/llms.txt while off", text, "/watch)", "/ai)", "my_services")
+
+	w.PrivateChecks = func() float64 { return 12 }
 
 	mustHave(t, "the operators' page", do(t, w.admin, in{}).body, "Private services", "12 of 2400 a minute")
 

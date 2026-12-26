@@ -22,9 +22,11 @@
 {{else if .Link}}<div class="auth-head" id="by-email"><h1>Sign in by email</h1>
 <p>We email you a link and a code. No password needed.</p></div>
 {{else if .Connect}}<div class="auth-head" id="connect-app"><h1>Connect {{.Connect}}</h1>
-<p>{{$act}} first. The address you use is where we tell you when a project of yours stops answering.</p></div>
+<p>{{$act}} first. The address you use is where we tell you when a project of yours stops answering.</p>
+{{if not (or .Signup .NoMail)}}<p>New here? <a href="/signup{{if .Next}}?next={{.Next}}{{end}}">Create an account</a></p>{{end}}</div>
 {{else if .Watch}}<div class="auth-head" id="watch-signin"><h1>Watch {{.Watch}}</h1>
-<p>{{$act}}, and we start. The address you use is where we email you when it stops answering.</p></div>
+<p>{{$act}}, and we start. The address you use is where we email you when it stops answering.</p>
+{{if not (or .Signup .NoMail)}}<p>New here? <a href="/signup{{if .Next}}?next={{.Next}}{{end}}">Create an account</a></p>{{end}}</div>
 {{else if .Owner}}<div class="auth-head" id="owner-signin"><h1>Show us that {{.Owner}} is yours</h1>
 <p>{{$act}} first. Then you get a code to put on its domain.</p></div>
 {{else}}{{with .Alerts}}<div class="auth-head"><h1>{{.Heading}}</h1>
@@ -64,7 +66,7 @@
 {{end}}
 {{if not $quiet}}{{if or (not .NoMail) (and .Alerts .Alerts.Setup)}}<div class="auth-more">
 {{if not .NoMail}}{{if not .Signup}}<p>No password? <a href="/signin/link{{if .Next}}?next={{.Next}}{{end}}">{{if .Passkeys}}Email me a link{{else}}Get a sign-in link by email{{end}}</a>{{if .Passkeys}}<span id="passkey-spot" hidden> or <button type="button" class="link" data-passkey>use a passkey</button></span>{{end}}</p>{{end}}
-{{if $told}}{{if .Signup}}<p>Have an account? <a href="/signin{{if .Next}}?next={{.Next}}{{end}}">Sign in</a></p>{{else}}<p>New here? <a href="/signup{{if .Next}}?next={{.Next}}{{end}}">Create an account</a></p>{{end}}{{end}}{{end}}
+{{if $told}}{{if .Signup}}<p>Have an account? <a href="/signin{{if .Next}}?next={{.Next}}{{end}}">Sign in</a></p>{{else if not (or .Connect .Watch)}}<p>New here? <a href="/signup{{if .Next}}?next={{.Next}}{{end}}">Create an account</a></p>{{end}}{{end}}{{end}}
 {{with .Alerts}}{{with .Setup}}<p>Slack, Discord, Google Chat and webhooks need no account: <a href="{{.}}">set them up here</a>.</p>{{end}}{{end}}</div>{{end}}{{end}}
 {{if and .Passkeys (not .Signup) (not $quiet)}}{{if .NoMail}}<div class="auth-more" id="passkey-spot" hidden><p>Added a passkey? <button type="button" class="link" data-passkey>Use it</button></p></div>{{end}}<p class="err notice notice-warn" id="passkey-note" role="alert" hidden></p>
 <form method="post" action="/signin/passkey" id="passkey-form" data-ask="/signin/passkey/ask" class="ph-no-capture" hidden>{{if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}<input type="hidden" name="state"><input type="hidden" name="answer"></form>

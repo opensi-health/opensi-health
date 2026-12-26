@@ -32,6 +32,8 @@
     if (button.disabled) return;
     app = input.value.trim().replace(/^https?:\/\//i, '').replace(/[\/?#].*$/, '').slice(0, 80);
     note.textContent = '';
+    // For the sentence that /ai gives to say to an assistant.
+    try { sessionStorage.setItem('opensi-address', input.value); } catch (x) { /* private window */ }
     var asked = post(form, 'application/json').then(function (r) { return r.json(); });
     busy(true); city('wait');
     Promise.all([asked, new Promise(function (r) { setTimeout(r, 900); })]).then(function (all) {

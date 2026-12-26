@@ -15,6 +15,7 @@
 <ul>
 <li>At most once every 5 minutes for {{if $d.Public}}a website with a public page here, and once an hour when few people look at that page{{else}}most websites{{end}}. {{if $d.Private}}A team that pays can check an address of its own once a minute. {{end}}</li>
 {{if $d.Private}}<li>Teams can also check an address privately. One domain gets at most 6 of those checks a minute together, unless its owner set them up.</li>
+<li>Anyone can also have us look at a website once, without an account. One domain gets at most 2 of those looks a minute.</li>
 {{end}}<li>After a failure it looks again twice within two minutes, so that one lost request is not taken for trouble.</li>
 {{if $d.Public}}<li>When somebody adds the website it reads the page’s title and description once, robots.txt, and looks for a status page. We keep only the words that told us what it is. robots.txt is read again once a day.</li>
 <li>Where it finds a status page, it reads that every 10 minutes instead of the home page.</li>{{end}}

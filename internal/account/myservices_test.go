@@ -601,10 +601,15 @@ func TestCardsSayWhatMyServicesIncludes(t *testing.T) {
 
 	for _, c := range Catalogue() {
 		got := strings.Join(r.h.caps.FeaturesOf(c), "\n")
-		want := map[Plan]string{Free: "20 private services, checked every 5 minutes", Pro: "100 private services, checked every minute"}[c.Plan]
+		want := map[Plan]string{Free: "20 of your own websites and APIs, checked every 5 minutes", Pro: "100 of your own websites and APIs, checked every minute"}[c.Plan]
 
 		if want != "" && !strings.Contains(got, want) {
 			t.Errorf("%s's card lacks %q:\n%s", c.Plan, want, got)
+		}
+
+		// Email about a team's own goes out at once on every plan.
+		if n := map[Plan]string{Free: "4", Pro: "20"}[c.Plan]; n != "" && !strings.Contains(got, "Email at once when one of them stops answering, up to "+n+" a day\n") {
+			t.Errorf("%s's card on email:\n%s", c.Plan, got)
 		}
 
 		if c.Plan == Pro && (!strings.Contains(got, "Checks of your own calls, within those 100") || strings.Contains(got, "5 checks of your own calls")) {
