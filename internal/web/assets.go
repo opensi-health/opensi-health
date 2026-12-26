@@ -347,7 +347,7 @@ func (w *Web) og(ctx *gofr.Context) (any, error) {
 		c = cached{body: b, at: w.Now()}
 
 		w.mu.Lock()
-		w.cache[key] = c
+		w.keep(key, c)
 		w.mu.Unlock()
 	}
 

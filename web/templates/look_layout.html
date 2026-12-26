@@ -12,7 +12,7 @@
 {{with .LaunchURL}}<div id="launch-strip" class="wrap strip-note"><a href="{{.}}" rel="noopener" class="notice notice-ok"><span><b>We are on Product Hunt today.</b> Come and tell us which service is missing →</span></a></div>{{end}}
 {{if and .S .S.MonitoringDegraded}}<div class="wrap strip-note" role="status"><div class="notice notice-warn"><span><b>Monitoring degraded.</b> Our own checks are running late, so the statuses on this page may be stale. This is our problem, not the providers’.</span></div></div>{{end}}
 <main id="main" tabindex="-1">
-{{template "content" .}}
+{{.Content}}
 </main>
 {{template "look-foot" .}}
 {{template "look-bar" .}}
@@ -96,7 +96,7 @@
 <body class="auth">
 <a class="brand" href="/">{{template "logo"}}</a>
 <main id="main">
-{{template "content" .}}
+{{.Content}}
 </main>
 <div class="night">
 <div class="auth-says"><p class="huge">Know when something breaks</p>

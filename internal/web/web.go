@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"maps"
 	"mime"
 	"net/url"
 	"path"
@@ -263,11 +264,16 @@ type Web struct {
 
 	hosts atomic.Pointer[pageHosts]
 
+	// sets names every page. They all share one set of templates: a set for
+	// each page held its own copy of every shared part, which was most of the
+	// memory this program used.
 	sets   map[string]*template.Template
 	static fs.FS
 
-	mu    sync.Mutex
-	cache map[string]cached
+	mu      sync.Mutex
+	cache   map[string]cached
+	making  map[string]chan struct{} // pages being made now, closed when done
+	sweptAt time.Time
 
 	reportLimit  *httpx.Limiter
 	suggestLimit *httpx.Limiter
@@ -294,9 +300,33 @@ type Web struct {
 	postHogUI            string
 }
 
+// cached is a page (page) or a picture (body) as it was at a time.
 type cached struct {
+	page httpx.Packed
 	body []byte
 	at   time.Time
+	ttl  time.Duration // how long a page is reused
+}
+
+// keptFor is how long the cache holds what it does not hold for longer (ttl): a
+// picture is reused for that long. What is older is dropped, or a crawler that reads every page once would leave
+// every page in memory.
+const keptFor = time.Minute
+
+// keep puts c in the cache. The caller holds w.mu.
+func (w *Web) keep(key string, c cached) {
+	if c.at.Sub(w.sweptAt) >= CacheTTL || c.at.Before(w.sweptAt) {
+		maps.DeleteFunc(w.cache, func(_ string, old cached) bool { return c.at.Sub(old.at) >= max(keptFor, old.ttl) })
+		w.sweptAt = c.at
+	}
+
+	// The cache is keyed by URL; cap it so that junk URLs cannot grow it
+	// without bound.
+	if len(w.cache) > 4000 {
+		w.cache = map[string]cached{}
+	}
+
+	w.cache[key] = c
 }
 
 // New parses the templates. It fails at boot, not on the first request, if a
@@ -321,7 +351,7 @@ func New(d Deps) (*Web, error) {
 	d.BaseURL = strings.TrimRight(d.BaseURL, "/")
 
 	w := &Web{
-		Deps: d, sets: map[string]*template.Template{}, cache: map[string]cached{},
+		Deps: d, sets: map[string]*template.Template{}, cache: map[string]cached{}, making: map[string]chan struct{}{},
 		reportLimit:     httpx.NewLimiter(1, 10*time.Minute),
 		suggestLimit:    httpx.NewLimiter(3, time.Hour),
 		contributeLimit: httpx.NewLimiter(3, time.Hour),
@@ -360,32 +390,57 @@ func New(d Deps) (*Web, error) {
 
 	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "look_tower.html", "logo.html", "app_profile.html", "services_parts.html", "app_password_parts.html"}
 
+	set := template.New("pages").Funcs(fm)
+	defined := map[string]string{} // template -> the file that defines it
+
 	for _, n := range names {
-		if slices.Contains(shared, n) || n == "placeholder.html" {
+		if n == "placeholder.html" {
 			continue
 		}
 
-		name := strings.TrimSuffix(n, ".html")
-		t := template.New(name).Funcs(fm)
+		src, err := fs.ReadFile(tfs, n)
+		if err != nil {
+			return nil, err
+		}
 
-		if _, err := t.ParseFS(tfs, append(append([]string{}, shared...), n)...); err != nil {
-			return nil, fmt.Errorf("template %s: %w", n, err)
+		name, text := strings.TrimSuffix(n, ".html"), string(src)
+
+		// Every page calls its own part "content", or "bare" where it is the
+		// whole answer: in the one set each goes by the page's name.
+		page := !slices.Contains(shared, n)
+		if page {
+			text = strings.NewReplacer(`{{define "content"}}`, `{{define "`+contentOf(name)+`"}}`, `{{define "bare"}}`, `{{define "`+bareOf(name)+`"}}`).Replace(text)
 		}
 
 		// Templates of the signed-in app define "app_<name>" and are wrapped
 		// in the page chrome here.
-		if strings.HasPrefix(name, "app_") {
-			wrap := `{{define "content"}}{{if or .Section .Auth}}{{template "` + name + `" .D}}{{else}}<div class="wrap text">{{template "` + name + `" .D}}</div>{{end}}{{end}}`
-			if _, err := t.Parse(wrap); err != nil {
-				return nil, fmt.Errorf("template %s: %w", n, err)
-			}
+		if page && strings.HasPrefix(name, "app_") {
+			text += `{{define "` + contentOf(name) + `"}}{{if or .Section .Auth}}{{template "` + name + `" .D}}{{else}}<div class="wrap text">{{template "` + name + `" .D}}</div>{{end}}{{end}}`
 		}
 
-		if t.Lookup("content") == nil && t.Lookup("bare") == nil {
+		// Of two templates with one name the set would keep the last, on every
+		// page.
+		for _, m := range defineRE.FindAllStringSubmatch(text, -1) {
+			if in, ok := defined[m[1]]; ok {
+				return nil, fmt.Errorf("template %s: %q is defined in %s already", n, m[1], in)
+			}
+
+			defined[m[1]] = n
+		}
+
+		if _, err := set.New(n).Parse(text); err != nil {
+			return nil, fmt.Errorf("template %s: %w", n, err)
+		}
+
+		if !page {
+			continue
+		}
+
+		if set.Lookup(contentOf(name)) == nil && set.Lookup(bareOf(name)) == nil {
 			return nil, fmt.Errorf("template %s defines neither content nor bare", n)
 		}
 
-		w.sets[name] = t
+		w.sets[name] = set
 	}
 
 	return w, nil
@@ -419,6 +474,9 @@ type Page struct {
 	Base string
 	Now  time.Time
 	D    any
+
+	// Content is the page's own part, rendered; the layout puts it in place.
+	Content template.HTML
 
 	Viewer                                 Viewer
 	Live                                   bool   // refresh the #live region with HTMX every 30 seconds
@@ -718,6 +776,14 @@ func (w *Web) authCity(p *Page) *authCity {
 	return c
 }
 
+// defineRE finds the names a template file defines.
+var defineRE = regexp.MustCompile(`\{\{-?\s*define\s+"([^"]+)"`)
+
+// contentOf and bareOf are what a page's "content" and "bare" are called in
+// the set that all pages share.
+func contentOf(page string) string { return "content of " + page }
+func bareOf(page string) string    { return "bare " + page }
+
 // html renders a named template inside the layout.
 func (w *Web) html(name string, p *Page) ([]byte, error) {
 	t := w.sets[name]
@@ -730,8 +796,8 @@ func (w *Web) html(name string, p *Page) ([]byte, error) {
 	entry := "layout"
 
 	switch {
-	case t.Lookup("bare") != nil:
-		entry = "bare"
+	case t.Lookup(bareOf(name)) != nil:
+		entry = bareOf(name)
 	case p.Section != "":
 		entry = "shell"
 	case p.Auth:
@@ -741,6 +807,18 @@ func (w *Web) html(name string, p *Page) ([]byte, error) {
 	}
 
 	var buf bytes.Buffer
+
+	// The page's own part comes first: the layout, one for every page, puts it
+	// in its place as it is.
+	if part := contentOf(name); t.Lookup(part) != nil {
+		if err := t.ExecuteTemplate(&buf, part, p); err != nil {
+			return nil, fmt.Errorf("render %s: %w", name, err)
+		}
+
+		p.Content = template.HTML(buf.String()) //nolint:gosec // our own template wrote and escaped it
+		buf.Reset()
+	}
+
 	if err := t.ExecuteTemplate(&buf, entry, p); err != nil {
 		return nil, fmt.Errorf("render %s: %w", name, err)
 	}
@@ -750,6 +828,12 @@ func (w *Web) html(name string, p *Page) ([]byte, error) {
 
 // public serves a cached public page. build is only run on a cache miss.
 func (w *Web) public(ctx *gofr.Context, key string, build func() (string, *Page, error)) (any, error) {
+	return w.publicFor(ctx, CacheTTL, key, build)
+}
+
+// publicFor is public for a page that is reused for ttl. A page that shows the
+// status of anything is reused for CacheTTL and no longer.
+func (w *Web) publicFor(ctx *gofr.Context, ttl time.Duration, key string, build func() (string, *Page, error)) (any, error) {
 	ex := httpx.From(ctx)
 	now := w.Now()
 
@@ -777,16 +861,12 @@ func (w *Web) public(ctx *gofr.Context, key string, build func() (string, *Page,
 		}
 	}
 
-	w.mu.Lock()
-	c, ok := w.cache[key]
-	w.mu.Unlock()
-
-	if ok && now.Sub(c.at) < CacheTTL {
-		ex.SetHeader("Cache-Control", "public, max-age=15")
-		ex.SetHeader("X-Cache", "hit")
-
-		return httpx.HTML(c.body), nil
+	c, done := w.kept(ctx, key, now)
+	if done == nil {
+		return w.answer(ctx, c.page, "hit")
 	}
+
+	defer done()
 
 	name, p, err := build()
 	if err != nil {
@@ -800,20 +880,75 @@ func (w *Web) public(ctx *gofr.Context, key string, build func() (string, *Page,
 		return w.fail(ctx, err)
 	}
 
-	w.mu.Lock()
-	// The cache is keyed by URL; cap it so that junk URLs cannot grow it
-	// without bound.
-	if len(w.cache) > 4000 {
-		w.cache = map[string]cached{}
-	}
+	page := httpx.Pack(body)
 
-	w.cache[key] = cached{body: body, at: now}
+	w.mu.Lock()
+	w.keep(key, cached{page: page, at: now, ttl: ttl})
 	w.mu.Unlock()
 
-	ex.SetHeader("Cache-Control", "public, max-age=15")
-	ex.SetHeader("X-Cache", "miss")
+	return w.answer(ctx, page, "miss")
+}
 
-	return httpx.HTML(body), nil
+// answer sends a page of the cache.
+func (w *Web) answer(ctx *gofr.Context, page httpx.Packed, x string) (any, error) {
+	ex := httpx.From(ctx)
+
+	f, err := ex.Page(page)
+	if err != nil {
+		return w.fail(ctx, err)
+	}
+
+	ex.SetHeader("Cache-Control", "public, max-age=15")
+	ex.SetHeader("X-Cache", x)
+
+	return f, nil
+}
+
+// kept is the page the cache holds for key, and a nil done. With none it is
+// the caller's to make, and to call done after. Many visitors who come for
+// one page at once, as in an outage, wait for the first one's.
+func (w *Web) kept(ctx context.Context, key string, now time.Time) (c cached, done func()) {
+	for waited := false; ; waited = true {
+		w.mu.Lock()
+
+		if c, ok := w.cache[key]; ok && now.Sub(c.at) < c.ttl {
+			w.mu.Unlock()
+
+			return c, nil
+		}
+
+		made := w.making[key]
+
+		// The one we waited for has made no page to keep, an unknown service
+		// for one: everybody who waited goes on alone.
+		if waited {
+			w.mu.Unlock()
+
+			return cached{}, func() {}
+		}
+
+		if made == nil {
+			made = make(chan struct{})
+			w.making[key] = made
+			w.mu.Unlock()
+
+			return cached{}, func() {
+				w.mu.Lock()
+				delete(w.making, key)
+				w.mu.Unlock()
+
+				close(made)
+			}
+		}
+
+		w.mu.Unlock()
+
+		select {
+		case <-made:
+		case <-ctx.Done():
+			return cached{}, func() {}
+		}
+	}
 }
 
 // private renders a page that must not be cached or shared.

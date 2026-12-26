@@ -5,6 +5,20 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.36 (2026-12-26)
+
+### Changed
+
+- **Pages open faster, most of all when many are asked for at once**: a page
+  that is made anew takes about a third of the work it did, and one that was
+  just made for somebody else goes out ready compressed.
+- **The program needs about 80 MB less memory**, and starts in about half the
+  time.
+- When many people open one page in the same moment, as in an outage, it is
+  made once and all of them get it.
+- The calendar of problem days is made at most once in ten minutes. It shows no
+  status. Every page that does is still at most 15 seconds old.
+
 ## v0.1.35 (2026-12-26)
 
 ### Fixed
