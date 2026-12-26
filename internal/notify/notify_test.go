@@ -42,10 +42,11 @@ type fakeRepo struct {
 	texts      map[uint64]string // alert_messages
 	removed    map[uint64]removal
 
-	emailsToday int
-	batches     int // ChannelsOfTeams calls
-	swept       [2]time.Time
-	guests      map[uint64]bool
+	emailsToday  int
+	signInsToday int
+	batches      int // ChannelsOfTeams calls
+	swept        [2]time.Time
+	guests       map[uint64]bool
 
 	picks map[uint64][]uint64 // a service's channels
 }
@@ -310,6 +311,13 @@ func (f *fakeRepo) FinishDigest(_ context.Context, ids []uint64, _ time.Time) er
 }
 
 func (f *fakeRepo) ListEmailsSince(context.Context, time.Time) (int, error) { return 0, nil }
+
+func (f *fakeRepo) SignInEmailsSince(context.Context, time.Time) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return f.signInsToday, nil
+}
 
 // WeeklyEmailsSince: these tests send no weekly email.
 func (f *fakeRepo) WeeklyEmailsSince(context.Context, time.Time) (int, error) { return 0, nil }

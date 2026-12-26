@@ -51,6 +51,8 @@ func (s *shareStore) AlertEmailsSince(_ context.Context, t time.Time) (int, erro
 	return s.since(s.alerts, t) + s.since(s.weekly, t), nil
 }
 
+func (s *shareStore) SignInEmailsSince(context.Context, time.Time) (int, error) { return 0, nil }
+
 func (s *shareStore) ListEmailsSince(context.Context, time.Time) (int, error) { return 0, nil }
 
 func (s *shareStore) WeeklyEmailsSince(_ context.Context, t time.Time) (int, error) {

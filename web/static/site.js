@@ -251,6 +251,12 @@ document.querySelectorAll('.combo').forEach(function (box) {
     if (open) {
       open.classList.remove('open');
       behind();
+      /* The page that opened an edit form was another load: the cursor goes
+         back to the button for what was being edited. */
+      var form = open.id.indexOf('edit-') === 0 && open.querySelector('form');
+      var id = form && /\/(\d+)(\?|$)/.exec(form.getAttribute('action'));
+      var from = id && document.querySelector('a[href$="edit=' + id[1] + '"]');
+      if (from) from.focus();
       /* A reload of the address must not open it again. */
       var q = new URLSearchParams(location.search);
       if (q.has('edit') && history.replaceState) {

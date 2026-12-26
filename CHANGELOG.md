@@ -12,6 +12,15 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - The weekly email's waitlist page says that you get one email from it. It said
   that every email has a link to leave the list, which its one confirmation
   email doesn't have.
+- On a tablet, an address under My services no longer breaks in the middle of
+  a word.
+- The admin's audit log no longer scrolls sideways on a tablet or a small
+  laptop: each row is shown in full.
+- On the narrowest phones, the button on the page of a service we don't watch
+  yet shows all of its text, and Undo stays beside the thanks for a report.
+- Pressing Escape while you edit an alert takes you back to its Edit button.
+- After a restart, the day's limit on emails also counts the sign-in emails and
+  account notices sent earlier that day.
 
 ## v0.1.34 (2026-12-26)
 

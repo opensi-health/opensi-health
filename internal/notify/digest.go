@@ -214,7 +214,12 @@ func (d *Dispatcher) today(ctx context.Context) {
 		d.o.Logger.Errorf("notify: counting today's emails to a waitlist: %v", err)
 	}
 
-	d.budget.emailDay = emailDay{day: day, used: used, weekly: sent, written: written}
+	signIns, err := d.repo.SignInEmailsSince(ctx, midnight)
+	if err != nil {
+		d.o.Logger.Errorf("notify: counting today's sign-in emails: %v", err)
+	}
+
+	d.budget.emailDay = emailDay{day: day, used: used, weekly: sent, written: written, signIns: signIns}
 }
 
 // dayCap is how many alert emails the day has, where there is a cap. The
