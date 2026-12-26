@@ -204,7 +204,7 @@ func TestN6WriteToTheWaitlist(t *testing.T) {
 	r.joins(FeaturePlanPro, "ada@example.com", "bob@example.com", "told@example.com", "free@example.com")
 	_ = r.repo.MarkWaitlistNotified(t.Context(), 3, r.clk.now())
 
-	if _, err := r.h.FreePros.Give(t.Context(), "free@example.com", "", r.clk.now().AddDate(0, 1, 0)); err != nil {
+	if _, err := r.h.FreePros.Give(t.Context(), "free@example.com", "", "", r.clk.now().AddDate(0, 1, 0)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -234,7 +234,7 @@ func TestN6WriteToTheWaitlist(t *testing.T) {
 	}
 
 	for _, want := range []string{"To 2 people on the waitlist", "<li>ada@example.com</li>", "<li>bob@example.com</li>", "Pro is close", "Pro &lt;b&gt;opens&lt;/b&gt; soon.",
-		"<dt>Answers to</dt><dd>hello@health.example</dd>", "You got this email because you asked OpenSI Health to tell you about the Pro plan.", "/waitlist/leave?token=1.", "Send to 2 people"} {
+		"<dt>Replies to</dt><dd>hello@health.example</dd>", "You got this email because you asked OpenSI Health to tell you about the Pro plan.", "/waitlist/leave?token=1.", "Send to 2 people"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the preview lacks %q", want)
 		}
@@ -799,7 +799,7 @@ func TestWriteToSomebodyWhoLeft(t *testing.T) {
 	to := r.send(url.Values{"list": {"plan_pro"}, "to": ids, "subject": {"S"}, "body": {"B"}})
 	r.h.Outbox.ToList = nil
 
-	if _, err := r.h.FreePros.Give(t.Context(), "bob@example.com", "", r.clk.now().AddDate(0, 1, 0)); err != nil {
+	if _, err := r.h.FreePros.Give(t.Context(), "bob@example.com", "", "", r.clk.now().AddDate(0, 1, 0)); err != nil {
 		t.Fatal(err)
 	}
 

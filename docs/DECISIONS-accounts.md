@@ -726,6 +726,8 @@ table `free_pro`).
 | No provider is called | There is no subscription, no trial and no card, so nothing can turn into a charge. The monthly revenue on `/admin` leaves these teams out |
 | The last day is in the dashboard 14 days before, and 14 days after | The same length as the trial. At the end the team goes to Free the way any downgrade does: what it set up is kept |
 | The email is shown whole and goes only on the operator's press | It is about one person. Somebody who has Pro for free is left out of the "Pro can now be bought" notice |
+| The page shows the email itself, in a frame with no scripts and no links | Its plain text is not what most people see. The frame is of our own origin, so that the page can make it as tall as the email; nothing in it can run (`Message.Page`) |
+| The operator's own words (`free_pro.words`) and the note only operators see (`note`) are two fields | One goes into the email and the other never does. The words are kept with the row, so that an email that did not go out is sent later as it was written |
 | 10 at once (`FREE_PRO_LIMIT`) | A free place costs email, not money, and some of a day's emails have to stay for everybody else |
 | A row is deleted a year after it ended, and with the account | It holds an address and a note |
 

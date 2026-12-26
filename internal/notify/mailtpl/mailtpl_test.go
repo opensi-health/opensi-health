@@ -131,3 +131,50 @@ func TestTheLayoutSaysNoAI(t *testing.T) {
 		t.Errorf("layout: %q", s)
 	}
 }
+
+// What is given, what to do first and who writes are each in the email once,
+// escaped, and a link the reader can find by themselves is not written out.
+func TestAPassPointsAndASignature(t *testing.T) {
+	const bad = `<i>x</i>`
+
+	page, err := HTML(Email{
+		Heading: "A gift", Pass: Pass{Title: "Pro" + bad, Text: "Free until March", Small: "Sign in as ada@example.com"},
+		PointsTitle: "First", Points: []Row{{Lead: "Pick" + bad, Text: "Some services."}}, Sign: []string{"Ada" + bad, "OpenSI Health"},
+		Button: Link{Label: "Start", URL: "https://health.example/signin"}, NoLink: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{"Pro&lt;i&gt;", ">Free until March</p>", "Sign in as ada@example.com", "Pick&lt;i&gt;", "Some services.", "Ada&lt;i&gt;"} {
+		if strings.Count(page, want) != 1 {
+			t.Errorf("%q is there %d times", want, strings.Count(page, want))
+		}
+	}
+
+	if strings.Contains(page, bad) || strings.Contains(page, "If the button does not work") {
+		t.Error("something is not escaped, or the button's link is written out")
+	}
+
+	if ButtonURL(page) != "https://health.example/signin" {
+		t.Error("the button leads nowhere")
+	}
+}
+
+// Outlook on Windows knows no max-width, and the cell around the card centres:
+// the table for Outlook opens and closes, and the text is set to the left.
+func TestTheCardHasAWidthEverywhere(t *testing.T) {
+	page, err := HTML(Email{Heading: "Hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	open, end := strings.Index(page, `<!--[if mso]><table`), strings.Index(page, `<!--[if mso]></td></tr></table><![endif]-->`)
+	if open < 0 || end < open || strings.Count(page, "<!--[if mso]>") != 2 || strings.Count(page, "<![endif]-->") != 2 {
+		t.Errorf("Outlook's table opens at %d and closes at %d", open, end)
+	}
+
+	if !strings.Contains(page, "max-width:560px;margin:0 auto;text-align:left;") {
+		t.Error("the text of the card is not set to the left")
+	}
+}

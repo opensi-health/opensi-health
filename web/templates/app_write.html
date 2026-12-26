@@ -26,7 +26,7 @@
 <form class="pane wr" id="preview" method="post" action="{{$path}}">{{template "wr-hidden" dict "P" . "CSRF" $.CSRF}}
 {{if gt $n 1}}<details class="wr-who" open><summary>{{$who}}</summary><ul class="names">{{range .People}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
 {{if .Later}}<p class="notice notice-warn" id="later">{{if .Now}}{{.Now}} can go now, the other {{.Later}} after {{.After}} UTC{{else}}No email is left for now. {{if eq .Later 1}}It goes{{else}}They go{{end}} after {{.After}} UTC{{end}}{{if .ADay}}, at most {{.ADay}} a day{{end}}. The site has a number of emails a day, and most are kept for sign-ins and alerts.</p>{{end}}
-<div class="fp-mail" id="wr-mail"><dl><dt>From</dt><dd>{{$.From}}</dd><dt>To</dt><dd>{{.Mail.To}}</dd><dt>Answers to</dt><dd>{{.Mail.ReplyTo}}</dd><dt>Subject</dt><dd dir="auto">{{.Mail.Subject}}</dd></dl><pre dir="auto">{{.Mail.Text}}</pre></div>
+{{template "mail-preview" dict "ID" "wr-mail" "M" .Mail "From" $.From}}
 {{if gt $n 1}}<p class="help">This is the first one. The others differ only in the address and the link.</p>{{end}}
 <div class="acts"><button class="bt bt-g" type="submit" name="do" value="edit">Back</button><button class="bt bt-p" type="submit" name="do" value="send">{{if gt $n 1}}Send to {{$who}}{{else}}Send{{end}}</button></div>
 </form>

@@ -347,6 +347,40 @@
     document.querySelectorAll('[aria-busy="true"]').forEach(function (b) { busy(b, false); });
   });
 
+  /* An email shown before it goes: the frame is as tall as the email. */
+  function fit(f, again) {
+    var d = f.contentDocument;
+    /* A phone's address bar changes the height of the window all the time. */
+    if (!d || !d.body || again && f.fitAt === f.clientWidth) return;
+    f.fitAt = f.clientWidth;
+    f.style.height = '0';
+    f.style.height = Math.ceil(d.documentElement.scrollHeight) + 'px';
+  }
+  function fits() { document.querySelectorAll('iframe[data-fit]').forEach(function (f) { fit(f, true); }); }
+  function frames() {
+    document.querySelectorAll('iframe[data-fit]').forEach(function (f) { f.addEventListener('load', function () { fit(f); }); });
+    document.querySelectorAll('iframe[data-fit]').forEach(function (f) { fit(f); });
+    window.addEventListener('resize', fits);
+  }
+
+  /* Buttons that fill in a day: "3 months". The one that fits is marked. */
+  function spans() {
+    document.querySelectorAll('[data-spans]').forEach(function (row) {
+      var day = document.getElementById(row.getAttribute('data-spans'));
+      var bts = Array.prototype.slice.call(row.querySelectorAll('[data-day]'));
+      if (!day) return;
+      function mark() { bts.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-day') === day.value)); }); }
+      row.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-day]');
+        if (b) { day.value = b.getAttribute('data-day'); mark(); }
+      });
+      day.addEventListener('input', mark);
+      window.addEventListener('pageshow', mark);
+      row.hidden = false;
+      mark();
+    });
+  }
+
   /* A page that waits for its first result opens again by itself, unless
      something is being typed or ticked on it, and not without end. */
   function refresh() {
@@ -363,6 +397,7 @@
   }
   window.addEventListener('load', refresh);
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
-  else start();
+  function begin() { start(); frames(); spans(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', begin);
+  else begin();
 })();

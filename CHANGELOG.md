@@ -20,6 +20,18 @@ first. A new section here, merged to `main`, is a release: CI tags it
   is over and the days left are paid back, the dark ones too when we could not
   check it. A sponsor who is replaced, or who takes a sign back before it goes
   up, is paid back by itself.
+- **The email about a free Pro reads like a gift.** It says why it came, until
+  when, what to do first and that nothing is ever charged, in that order, and
+  an answer to it reaches a person.
+- **Admin shows an email as its reader gets it.** Giving Pro for free, and
+  writing to people, showed the plain text of an email; now the email itself is
+  on the page before it goes, with its plain text one press away.
+- Giving Pro for free has room for a few words of your own, which go into the
+  email, and buttons for one, three and six months and a year.
+
+### Fixed
+
+- Emails keep their width in Outlook on Windows.
 
 ## v0.1.37 (2026-12-26)
 

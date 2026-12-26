@@ -1,5 +1,5 @@
 {{define "app_free_pro"}}{{$ := .}}{{$path := "/admin/free-pro"}}
-<div class="ph"><div><span class="over">Admin</span><h1>Free Pro</h1><p>Pro for people you pick, up to a last day. No card, and it never turns into a charge. Days are UTC.</p></div>
+<div class="ph"><div><span class="over">Admin</span><h1>Free Pro</h1><p>Pro for people you pick, until a day you pick. No card, and it never turns into a charge. Days are UTC.</p></div>
 {{if .Room}}<div class="acts"><a class="bt bt-p" href="{{$path}}?do=give">{{icon "plus"}}Give Pro free</a></div>{{end}}</div>
 {{with .Done}}<div class="toast" role="status">{{.}}</div>{{end}}
 {{if and .Error (not .Form) (not .Change)}}<p class="err" role="alert">{{.Error}}</p>{{end}}
@@ -38,9 +38,12 @@
 <div class="dh"><h2 id="give-title">Give Pro free</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{with $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}
-<div class="fld"><label for="fp-email">Email address</label><input class="in" id="fp-email" name="email" type="email" maxlength="254" autocomplete="off" required value="{{.Email}}"><span class="help">It needs no account yet: it starts when they sign in with this address.</span></div>
-<div class="fld"><label for="fp-last">Last day</label><input class="in" id="fp-last" name="last" type="date" min="{{$.Min}}" max="{{$.Max}}" required value="{{.Last}}"><span class="help">After it they are on the Free plan. You can change it later.</span></div>
-<div class="fld"><label for="fp-note">Why <span class="faint">(optional)</span></label><input class="in" id="fp-note" name="note" maxlength="{{$.NoteMax}}" autocomplete="off" value="{{.Note}}"><span class="help">Only operators see this.</span></div>
+<div class="fld"><label for="fp-email">Who gets it</label><input class="in" id="fp-email" name="email" type="email" maxlength="254" autocomplete="off" placeholder="name@example.com" required value="{{.Email}}"><span class="help">They need no account yet. It starts when they sign in with this address.</span></div>
+<div class="fld"><label for="fp-last">Free until</label>{{template "fp-spans" $.Spans}}<input class="in" id="fp-last" name="last" type="date" min="{{$.Min}}" max="{{$.Max}}" required value="{{.Last}}"></div>
+{{if $.CanMail}}<label class="tgl" for="fp-send"><input type="checkbox" role="switch" id="fp-send" name="send" value="1"{{if .Send}} checked{{end}}><span>Tell them by email<small>Only people who asked for it or know you.</small></span></label>
+<div class="fld" id="fp-say"><label for="fp-words">Your words in the email <span class="faint">(optional)</span></label><textarea class="in" id="fp-words" name="words" rows="4" maxlength="{{$.WordsMax}}" placeholder="Thank you for the bug report last week.">
+{{.Words}}</textarea><span class="help">You see the whole email next.</span></div>{{end}}
+<details class="more"{{if .Note}} open{{end}}><summary>Private note</summary><div class="fld"><input class="in" id="fp-note" name="note" aria-label="Private note" maxlength="{{$.NoteMax}}" autocomplete="off" value="{{.Note}}"><span class="help">Only operators see it. It is never in the email.</span></div></details>
 </div>
 <div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="review">Next</button></div>
 </form>
@@ -51,12 +54,12 @@
 <div class="panel open" id="review" role="dialog" aria-modal="true" aria-labelledby="review-title">
 <a class="scrim" href="{{$path}}" aria-label="Close" tabindex="-1"></a>
 <form class="drawer" method="post" action="{{$path}}">
-<div class="dh"><h2 id="review-title">Give Pro free?</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
-<div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="email" value="{{.Email}}"><input type="hidden" name="last" value="{{.Last}}"><input type="hidden" name="note" value="{{.Note}}">
-<p><b class="break-words">{{.Email}}</b> gets Pro through <b>{{.Day}}</b>, then goes to the Free plan. Nothing is charged.</p>
-{{if .Mail}}{{template "fp-mail" dict "M" .Mail "From" $.From}}<p class="help">Send it only to somebody who asked or who knows you: the mail service allows no cold email.</p>{{else}}<p class="help">This server cannot send email, so tell them yourself.</p>{{end}}
+<div class="dh"><h2 id="review-title">{{if .Mail}}This is what they get{{else}}Give Pro free?{{end}}</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
+<div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="email" value="{{.Email}}"><input type="hidden" name="last" value="{{.Last}}"><input type="hidden" name="note" value="{{.Note}}">{{if .Send}}<input type="hidden" name="send" value="1">{{end}}<textarea name="words" hidden>
+{{.Words}}</textarea>
+{{if .Mail}}{{template "mail-preview" dict "M" .Mail "From" $.From}}{{else}}<p><b class="break-words">{{.Email}}</b> gets Pro until the end of <b>{{.Day}}</b>, then the Free plan. Nothing is charged.</p><p class="help">No email goes out. {{if $.CanMail}}You can send one later from the list.{{else}}This server cannot send email, so tell them yourself.{{end}}</p>{{end}}
 </div>
-<div class="df"><button class="bt bt-g" type="submit" name="do" value="edit">Back</button><button class="bt {{if .Mail}}bt-s{{else}}bt-p{{end}}" type="submit" name="do" value="give">{{if .Mail}}Give, no email{{else}}Give Pro free{{end}}</button>{{if .Mail}}<button class="bt bt-p" type="submit" name="do" value="give-mail">Give and send</button>{{end}}</div>
+<div class="df"><button class="bt bt-g" type="submit" name="do" value="edit">Back</button>{{if .Mail}}<button class="bt bt-p" type="submit" name="do" value="give-mail">Give Pro and send</button>{{else}}<button class="bt bt-p" type="submit" name="do" value="give">Give Pro free</button>{{end}}</div>
 </form>
 </div>
 {{end}}
@@ -65,9 +68,9 @@
 <div class="panel open" id="email" role="dialog" aria-modal="true" aria-labelledby="email-title">
 <a class="scrim" href="{{$path}}" aria-label="Close" tabindex="-1"></a>
 <form class="drawer" method="post" action="{{$path}}">
-<div class="dh"><h2 id="email-title">Send this email?</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
+<div class="dh"><h2 id="email-title">This is what they get</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{$.EmailTo.ID}}">
-{{template "fp-mail" dict "M" . "From" $.From}}</div>
+{{template "mail-preview" dict "M" . "From" $.From}}</div>
 <div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="mail">Send</button></div>
 </form>
 </div>
@@ -80,9 +83,11 @@
 <div class="dh"><h2 id="change-title">Change the last day</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
 {{with $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}
-<p class="break-words"><b>{{.Email}}</b> has Pro through {{.Last}}.</p>
-<div class="fld"><label for="fp-last">New last day</label><input class="in" id="fp-last" name="last" type="date" min="{{$.Min}}" max="{{$.Max}}" required value="{{.LastValue}}"><span class="help">No email goes out by itself. {{if $.CanMail}}After saving, “Email” tells them the new day.{{end}}</span></div>
-<div class="fld"><label for="fp-note">Why <span class="faint">(optional)</span></label><input class="in" id="fp-note" name="note" maxlength="{{$.NoteMax}}" autocomplete="off" value="{{.Note}}"><span class="help">Only operators see this.</span></div>
+<p class="break-words"><b>{{.Email}}</b> has Pro until {{.Last}}.</p>
+<div class="fld"><label for="fp-last">Free until</label>{{template "fp-spans" $.Spans}}<input class="in" id="fp-last" name="last" type="date" min="{{$.Min}}" max="{{$.Max}}" required value="{{.LastValue}}"><span class="help">Nobody is told by saving.{{if $.CanMail}} Press “Email” in the list after it.{{end}}</span></div>
+{{if $.CanMail}}<div class="fld"><label for="fp-words">Your words in the next email <span class="faint">(optional)</span></label><textarea class="in" id="fp-words" name="words" rows="4" maxlength="{{$.WordsMax}}">
+{{.Words}}</textarea></div>{{end}}
+<details class="more"{{if .Note}} open{{end}}><summary>Private note</summary><div class="fld"><input class="in" id="fp-note" name="note" aria-label="Private note" maxlength="{{$.NoteMax}}" autocomplete="off" value="{{.Note}}"><span class="help">Only operators see it. It is never in the email.</span></div></details>
 </div>
 <div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="change">Save</button></div>
 </form>
@@ -104,4 +109,4 @@
 {{end}}
 {{end}}
 
-{{define "fp-mail"}}<div class="fp-mail" id="fp-mail"><dl><dt>From</dt><dd>{{.From}}</dd><dt>To</dt><dd>{{.M.To}}</dd><dt>Subject</dt><dd>{{.M.Subject}}</dd></dl><pre>{{.M.Text}}</pre></div>{{end}}
+{{define "fp-spans"}}<div class="pick-row" data-spans="fp-last" hidden>{{range .}}<button class="bt bt-s bt-sm" type="button" data-day="{{.Last}}">{{.Name}}</button>{{end}}</div>{{end}}

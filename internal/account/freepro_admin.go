@@ -29,12 +29,12 @@ const (
 // key, never text.
 var freeProDone = map[string]string{
 	"given":   "Pro is given. No email was sent.",
-	"mailed":  "Pro is given, and the email is sent.",
+	"mailed":  "Pro is given, and the email is on its way.",
 	"unsent":  "Pro is given, but the email could not be sent. Press “Email” in the list to try again.",
 	"used":    "Pro is given, but today’s emails are used up, so none was sent. Press “Email” in the list tomorrow.",
 	"changed": "Saved.",
 	"ended":   "Ended. The account is on the Free plan, unless it pays.",
-	"sent":    "The email is sent.",
+	"sent":    "The email is on its way.",
 }
 
 var errFreeProNoMail = httpx.TooMany("Today’s emails are used up. Nothing was sent. Please try again tomorrow.")
@@ -42,7 +42,7 @@ var errFreeProNoMail = httpx.TooMany("Today’s emails are used up. Nothing was 
 // freeProRow is one of them as the operators see it.
 type freeProRow struct {
 	ID                   uint64
-	Email, Note          string
+	Email, Note, Words   string
 	Given, Since, Last   string
 	LastValue            string // the last day as a date field takes it
 	Ended                string
@@ -54,7 +54,7 @@ type freeProRow struct {
 
 func (h *Handlers) freeProRow(f store.FreePro) freeProRow {
 	r := freeProRow{
-		ID: f.ID, Email: f.Email, Note: f.Note, Given: shortDay(f.CreatedAt), Last: shortDay(throughDay(f.EndsAt)),
+		ID: f.ID, Email: f.Email, Note: f.Note, Words: f.Words, Given: shortDay(f.CreatedAt), Last: shortDay(throughDay(f.EndsAt)),
 		LastValue: throughDay(f.EndsAt).Format(time.DateOnly), Waits: f.StartedAt.IsZero(),
 		CanMail: h.caps.Mail && f.EndedAt.IsZero() && !f.MailUntil.Equal(f.EndsAt),
 	}
@@ -77,6 +77,14 @@ func (h *Handlers) freeProRow(f store.FreePro) freeProRow {
 // freeProForm is the form as it was typed.
 type freeProForm struct {
 	Email, Last, Note string
+	// Words go into the email. Send says that one goes out.
+	Words string
+	Send  bool
+}
+
+// freeProSpan is a length that the form offers, with the last day it leads to.
+type freeProSpan struct {
+	Name, Last string
 }
 
 // freeProReview is what the operator is asked before Pro is given.
@@ -88,10 +96,18 @@ type freeProReview struct {
 
 // freeProMessage is the email about a free Pro, the same for the page that
 // shows it and for the sending.
-func (h *Handlers) freeProMessage(ctx context.Context, f store.FreePro) Message {
-	asked := h.Waitlist.OnList(ctx, f.Email, FeaturePlanPro)[FeaturePlanPro]
+func (h *Handlers) freeProMessage(ctx context.Context, s *Session, f store.FreePro) Message {
+	l := freeProLetter{
+		Asked: h.Waitlist.OnList(ctx, f.Email, FeaturePlanPro)[FeaturePlanPro],
+		From:  fullName(s.Name), Reply: h.Outbox.contact, First: h.firstWithPro(), SignIn: h.d.BaseURL + signinPath,
+	}
 
-	return freeProMail(f, h.proAdds(), asked, h.d.BaseURL+signinPath)
+	// Without a name the email starts with its first line.
+	if u, ok, err := h.d.Store.UserByEmail(ctx, f.Email); err == nil && ok {
+		l.Name = firstName(u.Name)
+	}
+
+	return freeProMail(f, l)
 }
 
 // AdminFreePro is GET /admin/free-pro. do=give opens the form, filled in from
@@ -113,7 +129,7 @@ func (h *Handlers) AdminFreePro(ctx *gofr.Context) (any, error) {
 	switch do := q.Get("do"); do {
 	case "":
 	case "give":
-		form := freeProForm{Last: h.d.Now().UTC().AddDate(0, 0, freeProDays).Format(time.DateOnly)}
+		form := freeProForm{Last: h.d.Now().UTC().AddDate(0, freeProMonths, 0).Format(time.DateOnly), Send: h.caps.Mail}
 
 		if id, _ := strconv.ParseUint(q.Get("waitlist"), 10, 64); id > 0 {
 			// The row itself is the newest one below the number after it.
@@ -134,7 +150,7 @@ func (h *Handlers) AdminFreePro(ctx *gofr.Context) (any, error) {
 			return h.freeProPage(ctx, s, data, err)
 		}
 
-		h.askFreePro(ctx, data, do, f)
+		h.askFreePro(ctx, s, data, do, f)
 	default:
 		return h.notHere(ctx)
 	}
@@ -143,17 +159,22 @@ func (h *Handlers) AdminFreePro(ctx *gofr.Context) (any, error) {
 }
 
 // askFreePro puts the question about one of them on the page.
-func (h *Handlers) askFreePro(ctx context.Context, data map[string]any, do string, f store.FreePro) {
+func (h *Handlers) askFreePro(ctx context.Context, s *Session, data map[string]any, do string, f store.FreePro) {
 	row := h.freeProRow(f)
 
 	switch do {
 	case "change":
+		// Words that went out already are not said a second time.
+		if !f.MailedAt.IsZero() {
+			row.Words = ""
+		}
+
 		data["Change"] = &row
 	case "end":
 		data["End"] = &row
 	case "mail":
 		if row.CanMail {
-			m := h.freeProMessage(ctx, f)
+			m := h.freeProMessage(ctx, s, f)
 			data["Email"], data["EmailTo"] = &m, &row
 		}
 	}
@@ -183,7 +204,15 @@ func (h *Handlers) freeProPage(ctx *gofr.Context, s *Session, data map[string]an
 
 	data["Title"], data["Limit"], data["From"], data["CanMail"] = "Free Pro", h.FreePros.limit, h.d.EmailFrom, h.caps.Mail
 	data["Min"], data["Max"] = today.Format(time.DateOnly), today.AddDate(0, 0, freeProMaxDays).Format(time.DateOnly)
+	data["WordsMax"] = freeProWordMax
 	data["NoteMax"], data["MailDays"], data["MailShare"] = freeProNoteMax, freeProMailDays, FreeProMails
+
+	data["Spans"] = []freeProSpan{
+		{"1 month", today.AddDate(0, 1, 0).Format(time.DateOnly)},
+		{strconv.Itoa(freeProMonths) + " months", today.AddDate(0, freeProMonths, 0).Format(time.DateOnly)},
+		{"6 months", today.AddDate(0, 6, 0).Format(time.DateOnly)},
+		{"1 year", today.AddDate(1, 0, 0).Format(time.DateOnly)},
+	}
 
 	open, err := h.FreePros.repo.FreeProOpen(ctx)
 	if err != nil {
@@ -238,9 +267,11 @@ func (h *Handlers) AdminFreeProPost(ctx *gofr.Context) (any, error) {
 
 	switch form.Get("do") {
 	case "edit", "review", "give", "give-mail":
-		return h.giveFreePro(ctx, s, form.Get("do"), freeProForm{Email: form.Get("email"), Last: form.Get("last"), Note: form.Get("note")})
+		return h.giveFreePro(ctx, s, form.Get("do"), freeProForm{
+			Email: form.Get("email"), Last: form.Get("last"), Note: form.Get("note"), Words: form.Get("words"), Send: form.Get("send") != "",
+		})
 	case "change":
-		return h.changeFreePro(ctx, s, form.Get("id"), form.Get("last"), form.Get("note"))
+		return h.changeFreePro(ctx, s, form.Get("id"), form.Get("last"), form.Get("note"), form.Get("words"))
 	case "end":
 		return h.endFreePro(ctx, s, form.Get("id"))
 	case "mail":
@@ -287,7 +318,12 @@ func (h *Handlers) giveFreePro(ctx *gofr.Context, s *Session, do string, in free
 		return again(err)
 	}
 
-	in.Email, in.Note = email, note
+	words, err := freeProWords(in.Words)
+	if err != nil {
+		return again(err)
+	}
+
+	in.Email, in.Note, in.Words = email, note, words
 
 	if do == "review" {
 		if err := h.FreePros.check(ctx, email); err != nil {
@@ -296,15 +332,15 @@ func (h *Handlers) giveFreePro(ctx *gofr.Context, s *Session, do string, in free
 
 		r := freeProReview{freeProForm: in, Day: longDay(throughDay(ends))}
 
-		if h.caps.Mail {
-			m := h.freeProMessage(ctx, store.FreePro{Email: email, EndsAt: ends})
+		if h.caps.Mail && in.Send {
+			m := h.freeProMessage(ctx, s, store.FreePro{Email: email, EndsAt: ends, Words: words})
 			r.Mail = &m
 		}
 
 		return h.freeProPage(ctx, s, map[string]any{"Review": &r}, nil)
 	}
 
-	id, err := h.FreePros.Give(ctx, email, note, ends)
+	id, err := h.FreePros.Give(ctx, email, note, words, ends)
 	h.audit(ctx, s, ActFreeProGiven, targetFreePro, id, MaskEmail(email), err)
 
 	if err != nil {
@@ -329,7 +365,7 @@ func (h *Handlers) giveFreePro(ctx *gofr.Context, s *Session, do string, in free
 	return redirect(freeProPath + "?done=" + done)
 }
 
-func (h *Handlers) changeFreePro(ctx *gofr.Context, s *Session, rawID, last, rawNote string) (any, error) {
+func (h *Handlers) changeFreePro(ctx *gofr.Context, s *Session, rawID, last, rawNote, rawWords string) (any, error) {
 	f, err := h.openFreePro(ctx, rawID)
 	if err != nil {
 		return h.freeProPage(ctx, s, map[string]any{}, err)
@@ -338,7 +374,7 @@ func (h *Handlers) changeFreePro(ctx *gofr.Context, s *Session, rawID, last, raw
 	// What was typed stays in the form next to the reason.
 	again := func(err error) (any, error) {
 		row := h.freeProRow(f)
-		row.LastValue, row.Note = last, rawNote
+		row.LastValue, row.Note, row.Words = last, rawNote, rawWords
 
 		return h.freeProPage(ctx, s, map[string]any{"Change": &row}, err)
 	}
@@ -353,7 +389,12 @@ func (h *Handlers) changeFreePro(ctx *gofr.Context, s *Session, rawID, last, raw
 		return again(err)
 	}
 
-	ok, err := h.FreePros.repo.ChangeFreePro(ctx, f.ID, note, ends, h.d.Now())
+	words, err := freeProWords(rawWords)
+	if err != nil {
+		return again(err)
+	}
+
+	ok, err := h.FreePros.repo.ChangeFreePro(ctx, f.ID, note, words, ends, h.d.Now())
 	if err == nil && !ok {
 		err = errFreeProGone
 	}
@@ -400,6 +441,13 @@ func (h *Handlers) mailFreePro(ctx *gofr.Context, s *Session, id uint64) error {
 		return errFreeProGone
 	}
 
+	// The email says that no card is on the account and that Free comes next.
+	if pays, err := h.FreePros.pays(ctx, f.Email); err != nil {
+		return err
+	} else if pays {
+		return httpx.Error{Code: http.StatusConflict, Message: "This account pays for Pro now, so the email would not be true for it. No email went out."}
+	}
+
 	// It is one of the day's emails, given back when it does not go out.
 	giveBack, ok := take(ctx, h.Auth.takeMail)
 	if !ok {
@@ -430,7 +478,7 @@ func (h *Handlers) mailFreePro(ctx *gofr.Context, s *Session, id uint64) error {
 		return httpx.Error{Code: http.StatusConflict, Message: "The email about this last day was sent already."}
 	}
 
-	err = h.Mailer.Send(ctx, h.freeProMessage(ctx, f))
+	err = h.Mailer.Send(ctx, h.freeProMessage(ctx, s, f))
 	h.audit(ctx, s, ActFreeProMailed, targetFreePro, id, MaskEmail(f.Email), err)
 
 	if err != nil {

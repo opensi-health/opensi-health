@@ -388,7 +388,7 @@ func New(d Deps) (*Web, error) {
 
 	fm["asset"], fm["logo"] = w.assetURL, w.logo
 
-	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "look_tower.html", "logo.html", "app_profile.html", "services_parts.html", "app_password_parts.html"}
+	shared := []string{"layout.html", "partials.html", "impact_parts.html", "look_layout.html", "look_parts.html", "look_tower.html", "logo.html", "app_profile.html", "services_parts.html", "app_password_parts.html", "app_mail_preview.html"}
 
 	set := template.New("pages").Funcs(fm)
 	defined := map[string]string{} // template -> the file that defines it

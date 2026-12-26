@@ -16,10 +16,10 @@ func TestTheEmailPreviewIsNotShrunk(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, rule, _ := strings.Cut(string(css), ".app .fp-mail {")
+	_, rule, _ := strings.Cut(string(css), ".app .mp {")
 	rule, _, _ = strings.Cut(rule, "}")
 
 	if !strings.Contains(rule, "flex: none;") {
-		t.Errorf(".app .fp-mail {%s}", rule)
+		t.Errorf(".app .mp {%s}", rule)
 	}
 }

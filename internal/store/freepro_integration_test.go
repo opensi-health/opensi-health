@@ -62,7 +62,7 @@ func TestFreeProOnRealMySQL(t *testing.T) {
 	ends := time.Date(2027, 1, 27, 0, 0, 0, 0, time.UTC)
 
 	give := func(email string, limit int) (uint64, bool, error) {
-		return st.GiveFreePro(ctx, email, "a note", ends, now, limit)
+		return st.GiveFreePro(ctx, email, "a note", "Thank you, 谢谢.\n\nFor testing.", ends, now, limit)
 	}
 
 	id, ok, err := give("ada@example.com", 2)
@@ -83,7 +83,7 @@ func TestFreeProOnRealMySQL(t *testing.T) {
 	}
 
 	f, ok, err := st.FreeProByID(ctx, id)
-	if err != nil || !ok || f.Email != "ada@example.com" || f.Note != "a note" || !f.EndsAt.Equal(ends) || !f.CreatedAt.Equal(now) ||
+	if err != nil || !ok || f.Email != "ada@example.com" || f.Note != "a note" || f.Words != "Thank you, 谢谢.\n\nFor testing." || !f.EndsAt.Equal(ends) || !f.CreatedAt.Equal(now) ||
 		!f.StartedAt.IsZero() || !f.EndedAt.IsZero() || !f.MailedAt.IsZero() || f.TeamID != 0 {
 		t.Fatalf("read back: %+v, %v, %v", f, ok, err)
 	}
@@ -191,12 +191,16 @@ func TestFreeProOnRealMySQL(t *testing.T) {
 	// The end moves, and to where it is already is no error.
 	later := ends.AddDate(0, 1, 0)
 	for range 2 {
-		if ok, err := st.ChangeFreePro(ctx, id, "a note", later, now); err != nil || !ok {
+		if ok, err := st.ChangeFreePro(ctx, id, "a note", "More words.", later, now); err != nil || !ok {
 			t.Fatalf("changed: %v, %v", ok, err)
 		}
 	}
 
-	if ok, err := st.ChangeFreePro(ctx, id, "", later, later); err != nil || ok {
+	if f, _, err := st.FreeProByID(ctx, id); err != nil || f.Words != "More words." || !f.EndsAt.Equal(later) {
+		t.Fatalf("after the change: %+v, %v", f, err)
+	}
+
+	if ok, err := st.ChangeFreePro(ctx, id, "", "", later, later); err != nil || ok {
 		t.Fatalf("changed after its end: %v, %v", ok, err)
 	}
 
@@ -287,7 +291,7 @@ func TestFreeProEmailAndWaitlistOnRealMySQL(t *testing.T) {
 		return len(rows)
 	}
 
-	id, _, err := st.GiveFreePro(ctx, "ada@example.com", "", ends, now, 5)
+	id, _, err := st.GiveFreePro(ctx, "ada@example.com", "", "", ends, now, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +330,7 @@ func TestFreeProEmailAndWaitlistOnRealMySQL(t *testing.T) {
 		t.Fatalf("after an email that failed: %v, %v", won, err)
 	}
 
-	if _, err := st.ChangeFreePro(ctx, id, "", ends.AddDate(0, 0, 7), now); err != nil {
+	if _, err := st.ChangeFreePro(ctx, id, "", "", ends.AddDate(0, 0, 7), now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -348,7 +352,7 @@ func TestFreeProEmailAndWaitlistOnRealMySQL(t *testing.T) {
 
 	// The alert emails of those who have it now, and of nobody else.
 	_, team := itPerson(t, st, "cyd@example.com", now)
-	cyd, _, err := st.GiveFreePro(ctx, "cyd@example.com", "", ends, now, 5)
+	cyd, _, err := st.GiveFreePro(ctx, "cyd@example.com", "", "", ends, now, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +389,7 @@ func TestDeletedAccountTakesItsFreeProOnRealMySQL(t *testing.T) {
 	user, team := itPerson(t, st, "ada@example.com", now)
 
 	for range 2 {
-		id, _, err := st.GiveFreePro(ctx, "ada@example.com", "a note", now.AddDate(0, 1, 0), now, 5)
+		id, _, err := st.GiveFreePro(ctx, "ada@example.com", "a note", "", now.AddDate(0, 1, 0), now, 5)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -401,7 +405,7 @@ func TestDeletedAccountTakesItsFreeProOnRealMySQL(t *testing.T) {
 		}
 	}
 
-	if _, _, err := st.GiveFreePro(ctx, "bob@example.com", "", now.AddDate(0, 1, 0), now, 5); err != nil {
+	if _, _, err := st.GiveFreePro(ctx, "bob@example.com", "", "", now.AddDate(0, 1, 0), now, 5); err != nil {
 		t.Fatal(err)
 	}
 

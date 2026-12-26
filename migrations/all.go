@@ -60,6 +60,7 @@ func All() map[int64]migration.Migrate {
 		writtenKey:        {UP: addWritten},
 		sponsorsKey:       run(sponsors...),
 		sponsorChecksKey:  run(sponsorChecks...),
+		freeProWordsKey:   run(freeProWords...),
 	}
 }
 
