@@ -14,12 +14,14 @@ first. A new section here, merged to `main`, is a release: CI tags it
   under words of our own for its state, such as "Partial outage". Those
   incidents, those of the last 90 days too, now say that the page reported a
   problem. The same holds for a page that covers several products.
-- Nor is the time we read such a page given any more as the start the company
-  stated.
+- The time at which we first read such a page is no longer given as a start that
+  the company stated.
 - The monthly report says that services "posted" an incident only where every
   one it counts was named by the company's own page.
 - Where such a page shows which of its parts have the problem, the incident
   names them from now on.
+- Where xAI's page dates the parts of one incident apart, we take the earliest as
+  its start.
 - On Get alerts, "Pick at least one service first" goes away once one is picked.
 - "Another AI app" has a plus as its sign, no longer "An".
 
@@ -48,8 +50,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
   that is made anew takes about a third of the work it did, and one that was
   just made for somebody else goes out ready compressed.
 - **The program needs at least 80 MB less memory.**
-- The addresses with "grok" in them, such as the feed `/rss/grok.xml`, now give
-  the Grok app. Those of the API have "xai". Alerts you set up for xAI stay as
+- The status page, badge and feed (`/rss/grok.xml`) with "grok" in their address
+  now are the Grok app's. Those of the API have "xai". Alerts you set up for xAI stay as
   they are, and do not tell you about the app: add Grok for that.
 - When many people open one page in the same moment, as in an outage, it is
   made once and all of them get it.
