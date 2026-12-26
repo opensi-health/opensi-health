@@ -314,8 +314,8 @@ func TestAuditLogActivity(t *testing.T) {
 
 	a.page("the audit log, all rows")
 
-	// From a tablet to a small laptop the rows fit, with nothing to scroll to.
-	for _, w := range []int64{720, 768, 1024, 1200, 1241} {
+	// From a tablet to a laptop the rows fit, with nothing to scroll to.
+	for _, w := range []int64{720, 768, 1024, 1280, 1281, 1366, 1400} {
 		resize(a, w)
 		a.goTo("/admin/audit")
 

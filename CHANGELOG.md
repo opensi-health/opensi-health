@@ -14,7 +14,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
   out and ten were up, and we said Major outage. Where a page lists its parts,
   some have a problem, none is fully out and one or more is up, we now say
   Partial outage at most, for the service and for the incident. Docs or a website
-  that are up don't count for that. An incident that was shown as Major outage
+  that are up don't count for that, and where a page also lists other companies'
+  parts its own mark stands. An incident that was shown as Major outage
   keeps that as its worst.
 - The methodology page says rightly how a title with only "outage" or
   "downtime" is read: as Partial outage.
@@ -23,7 +24,7 @@ first. A new section here, merged to `main`, is a release: CI tags it
   email doesn't have.
 - On a tablet, an address under My services no longer breaks in the middle of
   a word.
-- The admin's audit log no longer scrolls sideways on a tablet: each row
+- The admin's audit log no longer scrolls sideways on a tablet or a laptop: each row
   is shown in full.
 - On the narrowest phones, the button on the page of a service we don't watch
   yet shows all of its text, and Undo stays beside the thanks for a report.

@@ -821,7 +821,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 }
 @media (min-width: 720px) and (max-width: 1140px) { .app :is(.alerts, #services, #sent) .x { display: none; } }
 /* The audit log's six columns don't fit here: each row is three cells by two. */
-@media (min-width: 720px) and (max-width: 1240px) {
+@media (min-width: 720px) and (max-width: 1399px) {
   .app #rows table.st, .app #rows table.st tbody { display: block; }
   .app #rows table.st thead { display: none; }
   .app #rows table.st tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 24px; padding: 14px 24px; border-bottom: 1px solid var(--line); }

@@ -556,7 +556,7 @@ func allUp(s summary) bool {
 }
 
 // besideService matches a part that is about the service and not the service.
-var besideService = regexp.MustCompile(`(?i)\b(docs?|documentation|web ?sites?|(landing|status|marketing) pages?|blog|forums?|community|support|help cent(er|re))\b`)
+var besideService = regexp.MustCompile(`(?i)\b(docs?|documentation|web ?sites?|home ?pages?|knowledge ?base|(landing|status|marketing) pages?|blog|forums?|community|support|help cent(er|re))\b`)
 
 // partlyUp reports whether the page's own parts say that some of the service
 // works: one of them has a problem, none is fully out and one or more is up.

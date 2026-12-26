@@ -32,7 +32,7 @@ func TestCriticalBesidePartsThatAreUp(t *testing.T) {
 		"none up":                  {page("partial_outage", "partial_outage", "partial_outage"), scope{}, probe.OfficialMajor},
 		"parts not marked":         {page("operational", "operational", "operational"), scope{}, probe.OfficialMajor},
 		"only the docs are up":     {named("API", "degraded_performance", "Documentation", "operational"), scope{}, probe.OfficialMajor},
-		"only the website is up":   {named("API", "partial_outage", "Website", "operational"), scope{}, probe.OfficialMajor},
+		"only the website is up":   {named("API", "partial_outage", "Homepage", "operational"), scope{}, probe.OfficialMajor},
 		"a mark we can't read":     {page("on fire", "partial_outage", "operational"), scope{}, probe.OfficialMajor},
 		"one in maintenance":       {page("under_maintenance", "partial_outage", "under_maintenance"), scope{}, probe.OfficialMajor},
 		"other companies' parts":   {named("Editor", "partial_outage", "Stripe API", "operational"), scope{mixed: true}, probe.OfficialMajor},
