@@ -309,8 +309,8 @@ type cached struct {
 }
 
 // keptFor is how long the cache holds what it does not hold for longer (ttl): a
-// picture is reused for that long. What is older is dropped, or a crawler that reads every page once would leave
-// every page in memory.
+// picture is reused for that long. What is older is dropped, or a crawler that
+// reads every page once would leave every page in memory.
 const keptFor = time.Minute
 
 // keep puts c in the cache. The caller holds w.mu.

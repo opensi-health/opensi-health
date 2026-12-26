@@ -20,6 +20,9 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - An incident that xAI's page files once for each part it touched, such as the
   web and the phone apps, is one incident and one alert. It could be shown
   several times, for Cursor too.
+- Where an open incident has eased, the sample alert on the home page says the
+  level it has now, and the incident's own page says "Major outage at its
+  worst". The alert used to give the worst level as if it still stood.
 
 ### Changed
 
@@ -32,6 +35,13 @@ first. A new section here, merged to `main`, is a release: CI tags it
   made once and all of them get it.
 - The calendar of problem days is made at most once in ten minutes. It shows no
   status. Every page that does is still at most 15 seconds old.
+- Pricing says how many of your own websites and APIs each plan watches, and
+  that an email about them goes out at once on every plan. About, Guides, the
+  page about our checker and `llms.txt` speak of watching your own website too.
+- An address typed on the home page is filled into the sentence for the app you
+  connect.
+- When you come to sign in from an app, or to have a website watched, "Create an
+  account" stands at the top.
 
 ## v0.1.35 (2026-12-26)
 
