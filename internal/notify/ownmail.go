@@ -543,10 +543,10 @@ func joinAnd(names []string) string {
 
 // lastEmail is the line of a team's last alert email of the day.
 func lastEmail(limit int, more string, baseURL string) string {
-	line := fmt.Sprintf("This is email %d of %d for today. Until 00:00 UTC, the next alerts about your projects ", limit, limit)
+	line := fmt.Sprintf("This was the last of today’s %d emails about your own services. Until midnight UTC, new alerts ", limit)
 	if more != "" {
-		return line + "go out at once only on " + more + "; by email they come tomorrow, in one mail."
+		return line + "reach you at once on " + more + ". By email they come tomorrow, together in one."
 	}
 
-	return line + "wait for one email tomorrow. To hear at once whatever the number, connect Slack, Discord, Teams or another channel: " + baseURL + "/app/channels#add-channel"
+	return line + "wait, and come tomorrow in one email. To hear at once, connect Slack, Discord, Teams or another channel: " + baseURL + "/app/channels#add-channel"
 }

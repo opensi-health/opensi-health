@@ -396,7 +396,7 @@ func TestSentAgainByHandWithoutTheDaysCount(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if text := m.took[len(m.took)-1].Text; !strings.Contains(text, "Sent again") || strings.Contains(text, "for today") {
+	if text := m.took[len(m.took)-1].Text; !strings.Contains(text, "Sent again") || strings.Contains(text, "last of today") {
 		t.Errorf("sent again: %s", text)
 	}
 }

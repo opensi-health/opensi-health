@@ -21,12 +21,6 @@
 <div class="pane-f"><span class="help">Readers turned it on in their account, or confirmed their address from /weekly, and have not unsubscribed. Each mail ends with that reader’s own unsubscribe link.</span></div>
 </section>
 
-{{if .Preview.Subject}}
-<section class="pane" id="mail" aria-labelledby="mail-title">
-<div class="pane-h"><h2 id="mail-title">The mail</h2><span class="sub">This page sends nothing</span></div>
-<dl class="dl"><dt>Subject</dt><dd id="digest-subject">{{.Preview.Subject}}</dd></dl>
-<div class="pane-b"><pre class="light" id="digest-body">{{.Preview.Body}}</pre></div>
-</section>
-{{end}}
+{{if .Preview.Mail.Subject}}{{template "mail-preview" dict "ID" "digest-mail" "M" .Preview.Mail "From" .From}}{{end}}
 </div>
 {{end}}

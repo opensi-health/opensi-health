@@ -29,7 +29,6 @@ const (
 type busy struct {
 	subject, intro        string
 	worstTitle, restTitle string
-	how                   string // how the worst were picked
 	worst, rest           []mailtpl.Row
 }
 
@@ -97,7 +96,7 @@ func busyWeek(f DigestFacts) *busy {
 	slices.SortStableFunc(sorted, worse)
 
 	var (
-		b       = &busy{worstTitle: "What mattered most", how: "The worst first, then the longest, one for each service.", restTitle: "The rest, by service"}
+		b       = &busy{worstTitle: "The worst, one for each service", restTitle: "The rest, by service"}
 		all     = map[string]bool{}
 		in      = map[string]bool{} // services with a line among the worst
 		left    []DigestIncident
@@ -122,11 +121,7 @@ func busyWeek(f DigestFacts) *busy {
 				in[s] = true
 			}
 
-			name := inc.Services()
-			b.worst = append(b.worst, mailtpl.Row{
-				Lead: name, Text: strings.TrimPrefix(incidentLine(inc, f.To), "- "+name),
-				URL: incidentList + "/" + strconv.FormatUint(inc.ID, 10),
-			})
+			b.worst = append(b.worst, incidentRow(inc, f.To))
 
 			continue
 		}
@@ -135,8 +130,8 @@ func busyWeek(f DigestFacts) *busy {
 	}
 
 	n, where := plural(len(sorted), "incident", "incidents"), plural(len(all), "service", "services")
-	b.subject = "OpenSI Health weekly: " + n + " at " + where
-	b.intro = n + " at " + where + " in these days."
+	b.subject = n + " in 7 days, worst at " + sorted[0].Services()
+	b.intro = n + " at " + where + "."
 
 	switch {
 	case unknown:
@@ -183,7 +178,7 @@ func restRows(left []DigestIncident) []mailtpl.Row {
 
 	rows := make([]mailtpl.Row, 0, len(shown)+1)
 	for _, name := range shown {
-		rows = append(rows, mailtpl.Row{Lead: name, Text: ": " + restLine(by[name])})
+		rows = append(rows, mailtpl.Row{Lead: name, Text: restLine(by[name])})
 	}
 
 	if more := order[len(shown):]; len(more) > 0 {
@@ -211,7 +206,7 @@ func restRows(left []DigestIncident) []mailtpl.Row {
 			names = append(names, name)
 		}
 
-		rows = append(rows, mailtpl.Row{Lead: strconv.Itoa(len(more)) + " more", Text: ": " + strings.Join(names, "; ")})
+		rows = append(rows, mailtpl.Row{Lead: strconv.Itoa(len(more)) + " more", Text: strings.Join(names, "; ")})
 	}
 
 	return rows

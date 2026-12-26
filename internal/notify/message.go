@@ -3,7 +3,6 @@ package notify
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"regexp"
 	"strings"
 	"text/template"
@@ -50,12 +49,14 @@ func discordText(subject, body string) string {
 type view struct {
 	Name    string
 	Status  string // label of the current status
+	Now     string // the same in a sentence: "a major outage"
 	Worst   string // label of the worst status reached
 	Summary string
 	// Said is the line for a cause the provider's page names, or "".
 	Said     string
 	Started  string
 	Duration string
+	After    string // Duration, where it is short enough for a subject
 	Lead     string // "12 minutes", or ""
 	// Has finishes "<Name> …" and Now "it …" for the current status, so that
 	// the first line is a sentence: "has a major outage", "is now degraded".
@@ -64,20 +65,23 @@ type view struct {
 	Models                                 string
 	URL                                    string
 	Manage                                 string
-	// Slug is the current status's slug, which colours the HTML part's chip,
-	// and Page the service's own page on the site.
+	// Slug is the current status's slug, which colours the HTML part's chip.
 	Slug string
-	Page string
 	// StillBad: another problem of the service was still there when this
 	// incident closed, and Still says so.
 	StillBad bool
 	Still    string
+	// Joined: Head is one short sentence, and Summary goes on after it.
+	Joined bool
 }
+
+// sameTasks says what a drift alert rests on.
+const sameTasks = "We give the model the same small tasks each time and grade its answers."
 
 var texts = template.Must(template.New("alerts").Parse(`
 {{- define "opened.subject"}}{{.Name}}: {{.Status}}{{end}}
-{{- define "opened.body"}}{{.Head}}.
-{{if .Summary}}
+{{- define "opened.body"}}{{.Head}}.{{if and .Summary .Joined}} {{.Summary}}{{end}}
+{{if and .Summary (not .Joined)}}
 {{.Summary}}
 {{end}}
 {{- if .Said}}
@@ -93,7 +97,7 @@ Live details: {{.URL}}
 {{end}}
 
 {{- define "ongoing.subject"}}{{.Name}}: {{.Status}}, already in progress{{end}}
-{{- define "ongoing.body"}}{{.Head}}. This is already in progress: you hear of it now because this alert was just set up or changed.
+{{- define "ongoing.body"}}{{.Head}}. It began before this alert was set up or changed, so you hear of it now.
 {{if .Summary}}
 {{.Summary}}
 {{end}}
@@ -109,7 +113,7 @@ Affected: {{.Models}}{{end}}
 Live details: {{.URL}}
 {{end}}
 
-{{- define "updated.subject"}}{{.Name}}: now {{.Status}}{{end}}
+{{- define "updated.subject"}}{{.Name}}: now {{.Now}}{{end}}
 {{- define "updated.body"}}{{.Changed}}
 {{if .Summary}}
 {{.Summary}}
@@ -127,7 +131,7 @@ We saw this {{.Lead}} before the provider's status page did.{{end}}
 Live details: {{.URL}}
 {{end}}
 
-{{- define "resolved.subject"}}{{if .StillBad}}{{.Name}}: one incident resolved, a problem remains{{else}}Resolved: {{.Name}}{{end}}{{end}}
+{{- define "resolved.subject"}}{{if .StillBad}}{{.Name}}: one incident resolved, a problem remains{{else}}Resolved: {{.Name}}{{with .After}}, after {{.}}{{end}}{{end}}{{end}}
 {{- define "resolved.body"}}{{.Gone}}
 
 Started: {{.Started}}
@@ -141,10 +145,12 @@ Full timeline: {{.URL}}
 {{end}}
 
 {{- define "drift.subject"}}{{.Name}}: answer quality changed{{end}}
-{{- define "drift.body"}}Our evaluation of {{.Name}} moved away from its baseline.
+{{- define "drift.body"}}The answers of {{.Name}} changed.
 {{if .Summary}}
 {{.Summary}}
 {{end}}
+` + sameTasks + `
+
 Measured: {{.Started}}
 
 Details: {{.URL}}
@@ -175,7 +181,16 @@ func render(name string, v view) (string, error) {
 	return sb.String(), err
 }
 
-const stamp = "2 Jan 2006 15:04 UTC"
+// clock writes a time in an alert: "4 October, 11:40 UTC". One of another year
+// says which.
+func clock(t, now time.Time) string {
+	layout := "2 January, 15:04 UTC"
+	if t.UTC().Year() != now.UTC().Year() {
+		layout = "2 January 2006, 15:04 UTC"
+	}
+
+	return t.UTC().Format(layout)
+}
 
 // Span writes a duration the way a person says it: "45 seconds",
 // "12 minutes", "1 hour 5 minutes".
@@ -355,7 +370,7 @@ func clauses(s status.Status) (has, now string) {
 
 // startedText is when the incident began, as far as we can say: never our own
 // first reading of a page that already reported it.
-func startedText(inc *incident.Incident) string {
+func startedText(inc *incident.Incident, now time.Time) string {
 	at, known := inc.Began()
 	if !known {
 		return "before we started watching"
@@ -364,10 +379,10 @@ func startedText(inc *incident.Incident) string {
 	// Of a page's incident with no start of the provider's, the time is when
 	// we first read it, and says so.
 	if inc.FromOfficial() && !inc.Detail.AlreadyOpen && inc.OfficialStartedAt.IsZero() {
-		return at.UTC().Format(stamp) + " (when we first read it)"
+		return clock(at, now) + " (when we first read it)"
 	}
 
-	return at.UTC().Format(stamp)
+	return clock(at, now)
 }
 
 // startedAt is the start a webhook gives: the one Began knows, else our first
@@ -407,11 +422,11 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 	}
 
 	v := view{
-		Name: name, Status: inc.Current.Label(), Worst: inc.Severity.Label(), Summary: strings.TrimSpace(inc.Summary),
-		Started: startedText(inc), Duration: lastedText(inc, now),
+		Name: name, Status: inc.Current.Label(), Now: inc.Current.Shown(), Worst: inc.Severity.Label(), Summary: strings.TrimSpace(inc.Summary),
+		Started: startedText(inc, now), Duration: lastedText(inc, now),
 		Models: strings.Join(inc.Detail.Models, ", "), URL: link, Manage: baseURL + "/app/alerts",
 		StillBad: inc.Detail.StillBad,
-		Slug:     inc.Current.Slug(), Page: baseURL + "/status/" + url.PathEscape(inc.Service),
+		Slug:     inc.Current.Slug(),
 	}
 
 	p := &IncidentPayload{
@@ -421,7 +436,13 @@ func incidentMessage(ev incident.Event, link, baseURL string, now time.Time) (Me
 		Models: inc.Detail.Models, URL: link,
 	}
 
+	// "20 minutes in all, over 3 periods" is for the text, not the subject.
+	if !strings.Contains(v.Duration, ",") {
+		v.After = v.Duration
+	}
+
 	v.say(inc, ev.Reopened)
+	v.Joined = !inc.FromOfficial() && !inc.ServerCheck()
 
 	if lead, ok := inc.Lead(); ok {
 		// A lead of seconds is in the data; a sentence claims only a minute
@@ -477,8 +498,8 @@ func driftMessage(ev DriftEvent, link, baseURL string, now time.Time) (Message, 
 	}
 
 	v := view{
-		Name: name, Summary: strings.TrimSpace(ev.Summary), Started: ev.At.UTC().Format(stamp),
-		URL: link, Manage: baseURL + "/app/alerts", Page: baseURL + "/status/" + url.PathEscape(ev.Service),
+		Name: name, Summary: strings.TrimSpace(ev.Summary), Started: clock(ev.At, now),
+		URL: link, Manage: baseURL + "/app/alerts",
 	}
 
 	return build("drift", v, Payload{Event: "drift.detected", SentAt: now.UTC(), Drift: &DriftPayload{
@@ -490,19 +511,16 @@ func driftMessage(ev DriftEvent, link, baseURL string, now time.Time) (Message, 
 // alertWhy is the footer line of every alert email.
 const alertWhy = "You get this because you set up this alert on OpenSI Health."
 
-// alertEmail is the HTML part of an incident or drift alert: the status as a
-// coloured chip, the facts as a table, a button to the incident and a link to
-// the service's page. It says what the text part says.
+// alertEmail is the HTML part of an incident or drift alert: what happened as
+// the heading, the facts as a table and a button to the incident. It says what
+// the text part says, and says it once.
 func alertEmail(kind string, v view) mailtpl.Email {
 	e := mailtpl.Email{
-		Button:    mailtpl.Link{Label: "View the incident", URL: v.URL},
-		Secondary: mailtpl.Link{Label: "All of " + v.Name + " on OpenSI Health", URL: v.Page},
-		Why:       alertWhy,
-		Manage:    mailtpl.Link{Label: "Manage or turn off alerts", URL: v.Manage},
-	}
-
-	if v.Page == "" {
-		e.Secondary = mailtpl.Link{}
+		Chip:    mailtpl.Chip{Slug: v.Slug},
+		Heading: v.Head,
+		Button:  mailtpl.Link{Label: "See live details", URL: v.URL},
+		Why:     alertWhy,
+		Manage:  mailtpl.Link{Label: "Manage or turn off alerts", URL: v.Manage},
 	}
 
 	if v.Summary != "" {
@@ -519,74 +537,66 @@ func alertEmail(kind string, v view) mailtpl.Email {
 		}
 	}
 
-	provider := mailtpl.Fact{Key: "Service", Value: v.Name, URL: v.Page}
-	lead := ""
+	// What an inbox shows after the subject: what is wrong, or since when.
+	e.Preheader = v.Summary
+	if e.Preheader == "" {
+		e.Preheader = "Started " + v.Started + "."
+	}
 
+	seen := ""
 	if v.Lead != "" {
-		lead = v.Lead + " before the provider's status page"
+		seen = v.Lead + " before the provider’s status page"
 	}
 
 	switch kind {
 	case "opened":
-		e.Chip = mailtpl.Chip{Label: v.Status, Slug: v.Slug}
-		e.Heading = v.Head
-		e.Preheader = "Started " + v.Started + "."
-		e.Facts = append(e.Facts, provider)
-		fact("Status", v.Status)
+		e.Chip.Label = "New problem"
 		fact("Started", v.Started)
 		fact("Affected", v.Models)
-		fact("Seen first", lead)
+		fact("Seen first", seen)
 	case string(Ongoing):
-		e.Chip = mailtpl.Chip{Label: v.Status, Slug: v.Slug}
-		e.Heading = v.Head
-		e.Preheader = "Already in progress: it started " + v.Started + "."
-		e.Lead = append([]string{"This is already in progress: you hear of it now because this alert was just set up or changed."}, e.Lead...)
-		e.Facts = append(e.Facts, provider)
-		fact("Status", v.Status)
+		e.Chip.Label = "Already in progress"
+		e.Lead = append(e.Lead, "It began before this alert was set up or changed, so you hear of it now.")
+		fact("Started", v.Started)
 
 		if v.Worst != v.Status {
 			fact("Worst so far", v.Worst)
 		}
-		fact("Started", v.Started)
+
 		fact("Affected", v.Models)
 	case "updated":
-		e.Chip = mailtpl.Chip{Label: v.Status, Slug: v.Slug}
+		e.Chip.Label = "Changed"
 		e.Heading = v.NowHead
-		e.Preheader = "The incident changed. Worst so far: " + v.Worst + "."
-		e.Facts = append(e.Facts, provider)
-		fact("Status", v.Status)
 
 		if v.Worst != v.Status {
 			fact("Worst so far", v.Worst)
 		}
+
 		fact("Started", v.Started)
 		fact("Affected", v.Models)
-		fact("Seen first", lead)
+		fact("Seen first", seen)
 	case "resolved":
 		e.Chip = mailtpl.Chip{Label: "Resolved", Slug: "operational"}
-		e.Heading = v.GoneHead
-		e.Preheader = "It lasted " + v.Duration + "."
-		if v.Duration == "" {
-			e.Preheader = v.Gone
-		}
+		e.Heading, e.Lead, e.Preheader = v.GoneHead, nil, v.Gone
+
 		if v.StillBad {
-			e.Chip.Slug = v.Slug
-			e.Preheader = v.Still
+			e.Chip.Slug, e.Preheader = v.Slug, v.Still
+			e.Lead = []string{v.Still}
+		} else if v.Duration != "" {
+			e.Preheader = "It started " + v.Started + ". Worst status: " + v.Worst + "."
 		}
-		e.Lead = nil
+
 		e.Button.Label = "See the full timeline"
-		e.Facts = append(e.Facts, provider)
-		fact("Started", v.Started)
+
 		fact("Lasted", v.Duration)
+		fact("Started", v.Started)
 		fact("Worst status", v.Worst)
-		fact("Seen first", lead)
+		fact("Seen first", seen)
 	case "drift":
 		e.Chip = mailtpl.Chip{Label: "Quality change", Slug: "degraded"}
-		e.Heading = v.Name + ": answer quality changed"
-		e.Preheader = "Our evaluation moved away from its baseline."
-		e.Lead = append([]string{"Our evaluation of " + v.Name + " moved away from its baseline."}, e.Lead...)
-		e.Button.Label = "See the details"
-		e.Facts = append(e.Facts, provider)
+		e.Heading = "The answers of " + v.Name + " changed"
+		e.Lead = append(e.Lead, sameTasks)
+		e.Button.Label = "See the scores"
 		fact("Measured", v.Started)
 	}
 

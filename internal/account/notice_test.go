@@ -166,7 +166,7 @@ func TestNoticeOneMailPerRowWhenTheFeatureTurnsLive(t *testing.T) {
 
 	sort.Strings(subjects)
 
-	if want := []string{"API keys are ready on OpenSI Health", "The Pro plan is ready on OpenSI Health", "The Pro plan is ready on OpenSI Health"}; !slices.Equal(subjects, want) {
+	if want := []string{"API keys are ready on OpenSI Health", "You can now get OpenSI Health Pro", "You can now get OpenSI Health Pro"}; !slices.Equal(subjects, want) {
 		t.Fatalf("subjects = %v", subjects)
 	}
 }

@@ -787,7 +787,7 @@ func TestTheCodeBringsNoOldAnswers(t *testing.T) {
 
 	answer(ask())
 
-	if got := toAda(); len(got) != 1 || !strings.Contains(got[0], "correction") {
+	if got := toAda(); len(got) != 1 || got[0] != "We changed what you sent for Acme" {
 		t.Errorf("sent %q, want the new answer", got)
 	}
 }

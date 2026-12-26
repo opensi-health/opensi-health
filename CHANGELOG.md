@@ -5,6 +5,29 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.39 (2026-12-26)
+
+### Changed
+
+- **Every email is shorter and says what happened first.** Alerts, sign-in,
+  passwords and passkeys, team invites, the weekly and the daily email are
+  rewritten and redrawn: the subject carries the news, the line after it in an
+  inbox adds to it, and nothing is said twice. Dates read as people say them
+  ("4 October, 11:40 UTC"). An email that only confirms what you did yourself
+  says first that there is nothing to do.
+- The end of an incident says in its subject how long it lasted: "Resolved:
+  OpenAI, after 20 minutes".
+- The daily email names the services it is about in its subject, and shows each
+  alert as a name with what happened beside it.
+- The weekly email names the service that had it worst in its subject, and is
+  easier to scan: each service stands out, with what happened under it.
+- An alert about one of your own services says that it is failing our checks.
+  It said "is not answering", also where the service had answered with an error.
+- Admin's page of the weekly email shows it as its readers get it.
+
+Alerts in Slack, Discord, Teams and Google Chat use the same words. The fields
+of a webhook are unchanged.
+
 ## v0.1.38 (2026-12-26)
 
 ### Changed

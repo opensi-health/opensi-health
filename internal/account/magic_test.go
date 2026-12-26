@@ -103,7 +103,7 @@ func TestOpeningTheLinkSignsNobodyIn(t *testing.T) {
 
 		token := r.mailedToken()
 
-		if !strings.Contains(r.mail.last().Text, "To sign in to OpenSI Health, open this link:") {
+		if !strings.Contains(r.mail.last().Text, "Open this link to sign in as ada@example.com:") {
 			t.Errorf("the email does not say to open the link:\n%s", r.mail.last().Text)
 		}
 

@@ -669,7 +669,7 @@ func TestAnAppSeesOnlyItsOwnPersonsProjects(t *testing.T) {
 	}
 
 	// His call sent her nothing: the one mail of a test is her own.
-	if n := strings.Count(p.log(), "to="+email+" subject=\\\"Test"); n != 1 {
+	if n := strings.Count(p.log(), "to="+email+" subject=\\\"Your test alert"); n != 1 {
 		t.Errorf("%d test mails to her, want 1", n)
 	}
 

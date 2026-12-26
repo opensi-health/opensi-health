@@ -151,7 +151,7 @@ func TestAConfirmedAlertAddressIsToldToTheSignInAddress(t *testing.T) {
 
 	m := confirm("alerts@example.net")
 
-	for _, want := range []string{"went to a***@example.com. They go to a***@example.net now.", "Go back to my sign-in address", "/app/settings#alert-email", forgotPath} {
+	for _, want := range []string{"went to a***@example.com before. They go to a***@example.net from now on.", "Go back to my sign-in address", "/app/settings#alert-email", forgotPath} {
 		if m.To != "ada@example.com" || !strings.Contains(m.Text, want) {
 			t.Errorf("told %s, without %q: %s", m.To, want, m.Text)
 		}

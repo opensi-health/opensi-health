@@ -12,6 +12,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/myservices"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
@@ -95,6 +96,54 @@ func notifyMails(t *testing.T) []sample {
 	return out
 }
 
+func TestNoAlertEmailRepeatsItself(t *testing.T) {
+	mails := notifyMails(t)
+
+	for _, ev := range []myservices.Event{myservices.Failing, myservices.Recovered, myservices.GaveUp} {
+		m, err := serviceMessage(serviceAlert(ev, 5, t0), serviceExtra{times: 1}, "https://health.example", t0.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		mails = append(mails, sample{name: "own-" + serviceEvents[ev], msg: account.Message{Subject: m.Subject, HTML: m.HTML}})
+	}
+
+	many := servicesMessage([]myservices.Alert{serviceAlert(myservices.Failing, 5, t0), serviceAlert(myservices.Failing, 6, t0)}, "", "https://health.example", t0)
+	mails = append(mails, sample{name: "own-many", msg: account.Message{Subject: many.Subject, HTML: many.HTML}})
+
+	for _, s := range mails {
+		for _, fault := range wording.Repeats(s.msg.Subject, s.msg.HTML) {
+			t.Errorf("%s: %s", s.name, fault)
+		}
+	}
+}
+
+// A line that waited in the database since the version before is still read:
+// whom it is about, and what happened.
+func TestTheDailyEmailReadsOldAndNewLines(t *testing.T) {
+	for line, want := range map[string][2]string{
+		"4 Oct 03:00 UTC  OpenAI: now Partial outage\n  https://x":               {"OpenAI", "Now a partial outage"},
+		"4 Oct 03:00 UTC  OpenAI: Major outage\n  https://x":                     {"OpenAI", "Major outage"},
+		"4 Oct 03:00 UTC  Resolved: OpenAI\n  https://x":                         {"OpenAI", "Resolved"},
+		"4 Oct 03:00 UTC  \"Shop\" is not answering\n  https://x":                {"Shop", "Not answering"},
+		"4 Oct 03:00 UTC  Recovered: your check \"prod\"\n  https://x":           {"prod", "Recovered"},
+		"4 Oct 03:00 UTC  We paused the checks of \"Shop\"\n  https://x":         {"Shop", "Paused"},
+		"4 October, 03:00 UTC  OpenAI: now a partial outage\n  https://x":        {"OpenAI", "Now a partial outage"},
+		"4 October, 03:00 UTC  OpenAI: Degraded, already in progress":            {"OpenAI", "Degraded"},
+		"4 October, 03:00 UTC  Resolved: OpenAI, after 20 minutes":               {"OpenAI", "Resolved after 20 minutes"},
+		"4 October, 03:00 UTC  Shop is failing our checks\n  https://x":          {"Shop", "Failing"},
+		"4 October, 03:00 UTC  Recovered: your check “prod”, after 2 minutes":    {"prod", "Recovered after 2 minutes"},
+		"4 October, 03:00 UTC  Your check “prod” is failing":                     {"prod", "Failing"},
+		"4 October, 03:00 UTC  OpenAI: one incident resolved, a problem remains": {"OpenAI", "One incident resolved, a problem remains"},
+		"4 October, 03:00 UTC  Something else":                                   {"Something else", ""},
+	} {
+		it := digestItem(line)
+		if it.Title != want[0] || it.Chip.Label != want[1] || it.When == "" {
+			t.Errorf("%q reads as %+v", line, it)
+		}
+	}
+}
+
 func TestEveryAlertEmailHasBothPartsAButtonAndAManageLink(t *testing.T) {
 	for _, s := range notifyMails(t) {
 		if s.msg.Text == "" || !strings.HasPrefix(s.msg.HTML, "<!DOCTYPE html>") {
@@ -117,8 +166,8 @@ func TestEveryAlertEmailHasBothPartsAButtonAndAManageLink(t *testing.T) {
 	}
 }
 
-// An alert names the service, links its page, shows the status as a chip
-// and says when it started, in UTC.
+// An alert says what happened, in the colour of the status, and when it
+// started, in UTC.
 func TestAnAlertEmailShowsTheIncident(t *testing.T) {
 	m, err := incidentMessage(event(incident.Opened, status.Major), incLink, "https://health.example", t0)
 	if err != nil {
@@ -126,8 +175,8 @@ func TestAnAlertEmailShowsTheIncident(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"OpenAI has a major outage", `class="c-major-outage"`, ">Major outage<", "4 Oct 2026 11:40 UTC",
-		`href="https://health.example/status/openai"`, "gpt-x, gpt-y", "Elevated error rates on chat completions.",
+		"OpenAI has a major outage", `class="c-major-outage"`, ">New problem<", "4 October, 11:40 UTC",
+		`href="` + incLink + `"`, "gpt-x, gpt-y", "Elevated error rates on chat completions.",
 	} {
 		if !strings.Contains(m.HTML, want) {
 			t.Errorf("the alert's HTML lacks %q", want)
@@ -165,7 +214,7 @@ func TestTheDailyDigestListsEachAlert(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"Your new alerts", "OpenAI: Major outage", `href="` + incLink + `"`, "Resolved: OpenAI", `class="c-operational"`,
+		">3 new alerts<", ">OpenAI</span>", ">Major outage<", `href="` + incLink + `"`, ">Resolved after 20 minutes<", `class="c-operational"`,
 		`class="c-major-outage"`, "See the Pro plan", `href="https://health.example/pricing"`, "11:40 UTC",
 	} {
 		if !strings.Contains(d.HTML, want) {

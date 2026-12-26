@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/opensi-health/opensi-health/internal/store"
 	wordrule "github.com/opensi-health/opensi-health/internal/wording"
 )
 
@@ -52,7 +53,33 @@ func accountMails() []struct {
 		{"invite", inviteMail("bob@example.com", "ada@example.com", "ada's team", "Sign in with this email address to see it:", "https://health.example/signin"), "https://health.example/signin"},
 		{"waitlist", waitlistMail("ada@example.com", f, "https://health.example/pricing", "https://health.example/waitlist/leave?token=1.a"), "https://health.example/pricing"},
 		{"newsletter-confirm", newsletterConfirmMail("ada@example.com", confirm), confirm},
+		{"password", passwordMail("ada@example.com", "https://health.example/forgot", true, monday), "https://health.example/forgot"},
+		{"passkey", passkeyMail("ada@example.com", "iPhone", "https://health.example/keys", monday), "https://health.example/keys"},
+		{"passkey-removed", passkeyRemovedMail("ada@example.com", "iPhone", "https://health.example/keys", monday), "https://health.example/keys"},
+		{"github", githubMail("ada@example.com", "https://health.example/app/settings", monday), "https://health.example/app/settings"},
+		{"github-removed", githubRemovedMail("ada@example.com", "https://health.example/app/settings", monday), "https://health.example/app/settings"},
+		{"alert-address", alertEmailMail("ops@example.com", "a***@example.com", confirm), confirm},
+		{"alerts-stopped", alertsStoppedMail("ada@example.com", "o***@example.com", "https://health.example"), "https://health.example/app/settings#alert-email"},
+		{"alerts-moved", alertsMovedMail(store.AlertEmailChange{SignIn: "ada@example.com", From: "ada@example.com", To: "ops@example.com"}, "https://health.example"), "https://health.example/app/settings#alert-email"},
+		{"corrections", operatorMail("root@example.com", []string{"Beam", "Groq"}, 3, "https://health.example/admin/owners"), "https://health.example/admin/owners"},
 		{"weekly", Message{To: "ada@example.com", Subject: subject, Text: body + footer(unsub), HTML: DigestHTML(week, "https://health.example", unsub)}, "https://health.example/"},
+	}
+}
+
+// An email is read in an inbox first: its subject is short, what follows the
+// subject adds to it, and nothing is said twice before the reader gets to it.
+func TestNoAccountEmailRepeatsItself(t *testing.T) {
+	mails := accountMails()
+	mails = append(mails, struct {
+		name string
+		m    Message
+		link string
+	}{"deleted", accountDeletedMail("ada@example.com", "https://health.example"), ""})
+
+	for _, c := range mails {
+		for _, fault := range wordrule.Repeats(c.m.Subject, c.m.HTML) {
+			t.Errorf("%s: %s", c.name, fault)
+		}
 	}
 }
 
@@ -82,7 +109,7 @@ func TestTheSignInEmailSaysHowLongItWorks(t *testing.T) {
 	m := signInMail("ada@example.com", "https://health.example/auth/magic?token=abc", "ABC-234")
 
 	for _, part := range []string{m.Text, m.HTML} {
-		if !strings.Contains(part, "expires in 15 minutes") || strings.Contains(part, "press Sign in") {
+		if !strings.Contains(part, "works once, for 15 minutes") || strings.Contains(part, "press Sign in") {
 			t.Errorf("the sign-in email does not say plainly when it expires:\n%s", part)
 		}
 	}
@@ -93,8 +120,8 @@ func TestTheWeeklyEmailCarriesTheWeek(t *testing.T) {
 	page := DigestHTML(weekFacts(monday.AddDate(0, 0, -7), monday, false), "https://health.example", unsub)
 
 	for _, want := range []string{
-		"Incidents that started in these days (3)", "OpenAI, major outage", "Lowest: Groq, 97.21%", "Fastest APIs", "1. Groq, Llama 3.3 70B: 180 ms",
-		"Quality drift", "GPT-4o (OpenAI): score 81, 6 points below", `href="` + unsub + `"`, ">Unsubscribe</a>",
+		"Started this week (3)", ">OpenAI</b>", "Major outage, found by our own checks.", ">Lowest, 97.21%</b>", "Fastest APIs", ">180 ms</b>", "Groq, Llama 3.3 70B",
+		"Quality drift", ">GPT-4o (OpenAI)</b>", "Score 81, 6 points below", `href="` + unsub + `"`, ">Unsubscribe</a>",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the weekly email lacks %q", want)

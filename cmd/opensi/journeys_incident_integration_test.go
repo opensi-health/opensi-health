@@ -197,7 +197,7 @@ func TestJourneyAnIncidentReachesEveryChannel(t *testing.T) {
 		t.Errorf("the recovery's webhook reads %s, want incident %s with its end", closed.Body, id)
 	}
 
-	if got := mails("pro@acme.example"); len(got) != 2 || got[1].Subject != "Resolved: OpenAI" || !strings.Contains(got[1].Text, "OpenAI’s status page no longer lists the incident “"+title+"” as open.") {
+	if got := mails("pro@acme.example"); len(got) != 2 || !strings.HasPrefix(got[1].Subject, "Resolved: OpenAI") || !strings.Contains(got[1].Text, "OpenAI’s status page no longer lists the incident “"+title+"” as open.") {
 		t.Errorf("Pro's emails after the recovery = %+v", got)
 	}
 
@@ -206,7 +206,7 @@ func TestJourneyAnIncidentReachesEveryChannel(t *testing.T) {
 	j.dailyEmail()
 
 	got := mails("free@acme.example")
-	if len(got) != 1 || got[0].Subject != "OpenSI Health: 2 new alerts" ||
+	if len(got) != 1 || got[0].Subject != "2 new alerts: OpenAI" ||
 		!strings.Contains(got[0].Text, "OpenAI: Major outage") || !strings.Contains(got[0].Text, "Resolved: OpenAI") || !strings.Contains(got[0].Text, page+id) {
 		t.Fatalf("Free's digest = %+v", got)
 	}

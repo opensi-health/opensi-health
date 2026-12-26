@@ -5,28 +5,29 @@ import (
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
-// The two emails about a person's own account.
+// The emails about where a person's alerts go, and the last one.
 
 // alertEmailMail asks an address to confirm that alerts may go to it. It may
 // reach a stranger, so it says who asked only as a masked address and holds
 // nothing anyone typed.
 func alertEmailMail(to, account, link string) Message {
 	const (
-		what   = "Until then no alert is sent here."
-		expiry = "The link works once and expires in 24 hours. If you did not ask for it, ignore this email and nothing will be sent."
+		wait   = "Nothing is sent here until you say yes."
+		expiry = "The link works once, for 24 hours. If you did not ask for this, ignore this email and nothing will be sent."
 	)
 
-	lead := "The OpenSI Health account " + account + " asked to get its alert email at this address."
+	lead := "The OpenSI Health account " + account + " asked to get its alerts at this address. " + wait
 
 	return Message{
 		To:      to,
 		Subject: "Confirm this address for OpenSI Health alerts",
-		Text:    lead + " To confirm it, open this link:\n\n" + link + "\n\n" + what + " " + expiry + "\n",
+		Text:    lead + "\n\nTo say yes, open this link:\n" + link + "\n\n" + expiry + "\n",
 		HTML: mailtpl.Part(mailtpl.Email{
-			Preheader: "Confirm that alerts may go to this address.",
-			Heading:   "Confirm your alert address",
-			Lead:      []string{lead, what},
-			Button:    mailtpl.Link{Label: "Confirm this address", URL: link},
+			Preheader: wait,
+			Heading:   "Send alerts here?",
+			Lead:      []string{lead},
+			Button:    mailtpl.Link{Label: "Yes, send alerts here", URL: link},
+			WriteLink: true,
 			Note:      expiry,
 			Why:       "You got this email because this address was entered as an alert address on OpenSI Health.",
 		}),
@@ -34,22 +35,23 @@ func alertEmailMail(to, account, link string) Message {
 }
 
 // accountDeletedMail is the last email to an address: its account is gone.
+// It asks for nothing, so it has no button.
 func accountDeletedMail(to, baseURL string) Message {
 	const (
-		done  = "Your OpenSI Health account was deleted, as you asked. No alert will be sent to you any more."
-		again = "If you sign in with this address again, a new and empty account is made."
+		done  = "We deleted your account as you asked, and you get no more alerts from us."
+		again = "If you ever sign in with this address again, you start with a new, empty account."
+		why   = "This is the last email about that account."
 	)
 
 	return Message{
 		To:      to,
 		Subject: "Your OpenSI Health account was deleted",
-		Text:    done + "\n\n" + again + "\n\n" + baseURL + "\n",
+		Text:    done + "\n\n" + again + "\n" + baseURL + "\n\n" + why + "\n",
 		HTML: mailtpl.Part(mailtpl.Email{
-			Preheader: done,
-			Heading:   "Your account was deleted",
+			Preheader: "Nothing more to do. This is the last email about it.",
+			Heading:   "Goodbye, and thank you",
 			Lead:      []string{done, again},
-			Button:    mailtpl.Link{Label: "Open OpenSI Health", URL: baseURL},
-			Why:       "You got this email because the account of this address was deleted. It is the last one about that account.",
+			Why:       why,
 		}),
 	}
 }
@@ -57,18 +59,19 @@ func accountDeletedMail(to, baseURL string) Message {
 // alertsStoppedMail tells a person, at their sign-in address, that the link in
 // an alert email moved their alerts back to it. from is the masked address.
 func alertsStoppedMail(to, from, baseURL string) Message {
-	said := "Alerts to " + from + " were stopped from a link in an alert email. They come to this address now."
-	settings := baseURL + "/app/settings"
+	said := "Somebody pressed the link that stops alerts in an email to " + from + ". So your alerts come to this address, the one you sign in with."
+	settings := baseURL + "/app/settings#alert-email"
 
 	return Message{
 		To:      to,
-		Subject: "Your OpenSI Health alerts come to this address now",
-		Text:    said + "\n\nTo change where they go: " + settings + "\n",
+		Subject: "Your OpenSI Health alerts come here now",
+		Text:    said + "\n\nTo send them somewhere else:\n" + settings + "\n",
 		HTML: mailtpl.Part(mailtpl.Email{
-			Preheader: said,
-			Heading:   "Your alerts come to this address now",
+			Preheader: "Alerts to " + from + " were stopped.",
+			Heading:   "Back to your sign-in address",
 			Lead:      []string{said},
-			Button:    mailtpl.Link{Label: "Open your settings", URL: settings},
+			Button:    mailtpl.Link{Label: "Send them somewhere else", URL: settings},
+			Calm:      true,
 			Why:       "You got this email because your alerts now come to this address.",
 		}),
 	}
@@ -77,23 +80,28 @@ func alertsStoppedMail(to, from, baseURL string) Message {
 // alertsMovedMail tells the sign-in address that alerts go somewhere else
 // now, after the new address was confirmed. Both are shown masked.
 func alertsMovedMail(c store.AlertEmailChange, baseURL string) Message {
-	said := "Your alerts went to " + MaskEmail(c.From) + ". They go to " + MaskEmail(c.To) + " now."
-	settings := baseURL + "/app/settings#alert-email"
-	undo := "To undo this, open your settings and, under Alert email, press “Go back to my sign-in address”."
+	from, now := MaskEmail(c.From), MaskEmail(c.To)
 
-	forgot := "If it was not you, also set a new password: " + baseURL + forgotPath
+	const undo = "press “Go back to my sign-in address” under Alert email"
+
+	said := "They went to " + from + " before. They go to " + now + " from now on."
+	settings, forgot := baseURL+"/app/settings#alert-email", baseURL+forgotPath
+	why := "You got this email because you sign in to OpenSI Health with this address."
 
 	return Message{
 		To:      c.SignIn,
-		Subject: "Where your OpenSI Health alerts go has changed",
-		Text:    said + "\n\n" + undo + "\n\n" + settings + "\n\n" + forgot + "\n",
+		Subject: "Your OpenSI Health alerts have a new address",
+		Text: "Your alerts have a new address. " + said + "\n\n" + wasYou + "\n\nIf it was not you, " + undo + ":\n" + settings +
+			"\n\nThen set a new password:\n" + forgot + "\n\n" + why + "\n",
 		HTML: mailtpl.Part(mailtpl.Email{
 			Preheader: said,
-			Heading:   "Your alerts go to another address",
-			Lead:      []string{said, undo},
-			Button:    mailtpl.Link{Label: "Open your settings", URL: settings},
-			Note:      forgot,
-			Why:       "You got this email because you sign in to OpenSI Health with this address.",
+			Heading:   "A new place for your alerts",
+			Lead:      []string{said, wasYou},
+			Button:    mailtpl.Link{Label: "It was not me", URL: settings},
+			Calm:      true,
+			Note:      "If it was not you, " + undo + ". Then set a new password.",
+			Secondary: mailtpl.Link{Label: "Set a new password", URL: forgot},
+			Why:       why,
 		}),
 	}
 }

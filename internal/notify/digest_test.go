@@ -77,7 +77,7 @@ func TestDigestsAreOneEmailPerChannelAndWaitForTheCap(t *testing.T) {
 	}
 
 	m := r.mail.sent[0]
-	if m.To != "one@example.com" || m.Subject != "OpenSI Health: 2 new alerts" ||
+	if m.To != "one@example.com" || m.Subject != "2 new alerts: OpenAI" ||
 		!strings.Contains(m.Text, "Resolved: ") || !strings.Contains(m.Text, "/app/alerts") {
 		t.Fatalf("digest = %+v", m)
 	}

@@ -33,16 +33,15 @@ const ownPage = "/app/services/"
 
 // oneServer is said in each alert that a service does not answer: what one
 // server cannot tell.
-const oneServer = "We check from one server, so a problem between that server and yours can look like this too."
+const oneServer = "We check from one server, so a problem on the way from there can look the same."
 
 // serviceTexts are the alerts about a team's own service. They name it and
 // leave its address out: an alert is read in places its team does not own.
 var serviceTexts = template.Must(template.New("service").Parse(`
-{{- define "failing.subject"}}"{{.Name}}" is not answering{{end}}
-{{- define "failing.body"}}Your service "{{.Name}}" failed {{.Count}} checks in a row.
+{{- define "failing.subject"}}{{.Name}} is failing our checks{{end}}
+{{- define "failing.body"}}{{.What}}
 
-Last check: {{.Why}}
-First failed check: {{.Since}}
+{{.Failed}}
 {{template "uses" .}}
 {{.OneServer}}
 {{end}}
@@ -53,17 +52,16 @@ First failed check: {{.Since}}
 {{end}}{{.UsesNote}}
 {{end}}{{end}}
 
-{{- define "recovered.subject"}}Recovered: "{{.Name}}"{{end}}
-{{- define "recovered.body"}}Your service "{{.Name}}" is answering again.
-
-{{if gt .Times 1}}It stopped answering {{.Times}} times in {{.Lasted}}, from {{.Since}}.{{else}}It did not answer for {{.Lasted}}, from {{.Since}}.{{end}}
+{{- define "recovered.subject"}}Recovered: {{.Name}}, after {{.Lasted}}{{end}}
+{{- define "recovered.body"}}{{.Back}}
 {{end}}
 
-{{- define "paused.subject"}}We paused the checks of "{{.Name}}"{{end}}
-{{- define "paused.body"}}Your service "{{.Name}}" has not answered since {{.Since}}, so we stopped checking it.
+{{- define "paused.subject"}}We stopped checking {{.Name}}{{end}}
+{{- define "paused.body"}}{{.Stopped}}
 
-Last check: {{.Why}}
-Resume it on its page when it is back: {{.Page}}
+{{.What}}
+
+When it is back, press Resume on its page: {{.Page}}
 {{end}}
 
 {{- define "footer"}}{{with .Last}}
@@ -88,6 +86,28 @@ type serviceExtra struct {
 	last  string
 }
 
+// What, Failed, Back and Stopped are the sentences both parts of an email say.
+func (v serviceView) What() string { return strings.TrimSuffix(capital(v.Why), ".") + "." }
+
+// Failed: see What.
+func (v serviceView) Failed() string {
+	return strconv.Itoa(v.Count) + " checks in a row failed, the first on " + v.Since + "."
+}
+
+// Back: see What.
+func (v serviceView) Back() string {
+	if v.Times > 1 {
+		return "It passes our checks again. It failed " + strconv.Itoa(v.Times) + " times in " + v.Lasted + ", first on " + v.Since + "."
+	}
+
+	return "It passes our checks again, after " + v.Lasted + ". It had failed them since " + v.Since + "."
+}
+
+// Stopped: see What.
+func (v serviceView) Stopped() string {
+	return "It has failed our checks since " + v.Since + ", so we stopped checking it. You get no more alerts about it."
+}
+
 // UsesHead and UsesNote are for the templates.
 func (serviceView) UsesHead() string { return usesHead }
 
@@ -96,8 +116,8 @@ func (serviceView) UsesNote() string { return usesNote }
 
 // usesHead and usesNote stand around those reports.
 const (
-	usesHead = "What the services it uses report right now"
-	usesNote = "We don't know whether that has anything to do with it."
+	usesHead = "The services it uses, right now"
+	usesNote = "We don’t know whether that is the reason."
 )
 
 // ServicePayload describes a team's own service to a webhook receiver.
@@ -116,7 +136,7 @@ func serviceMessage(a myservices.Alert, x serviceExtra, baseURL string, now time
 	id := strconv.FormatUint(a.ServiceID, 10)
 
 	v := serviceView{
-		Name: oneLine(a.Name), Why: oneLine(a.Why), Since: a.Since.UTC().Format(stamp), Lasted: Span(a.At.Sub(a.Since)),
+		Name: oneLine(a.Name), Why: oneLine(a.Why), Since: clock(a.Since, now), Lasted: Span(a.At.Sub(a.Since)),
 		OneServer: oneServer, Page: baseURL + ownPage + id, Manage: baseURL + "/app/services", Count: a.Count,
 		Times: x.times, Last: x.last,
 	}
@@ -152,7 +172,7 @@ func serviceMessage(a myservices.Alert, x serviceExtra, baseURL string, now time
 	return Message{
 		Subject: subject,
 		Text:    body + texts[2],
-		HTML:    mailtpl.Part(serviceEmail(a.Event, subject, v)),
+		HTML:    mailtpl.Part(serviceEmail(a.Event, v)),
 		Slack:   "*" + slackEscape(subject) + "*\n" + slackEscape(strings.TrimSpace(body)),
 		Discord: discordText(subject, body),
 		Chat:    chatText(subject, body),
@@ -407,45 +427,63 @@ func (d *Dispatcher) mailService(ctx context.Context, j job, plan account.Plan, 
 }
 
 // serviceEmail is the HTML part of an alert about a team's own service.
-func serviceEmail(event myservices.Event, subject string, v serviceView) mailtpl.Email {
+func serviceEmail(event myservices.Event, v serviceView) mailtpl.Email {
 	e := mailtpl.Email{
-		Heading: subject,
-		Button:  mailtpl.Link{Label: "Open this service", URL: v.Page},
-		Why:     "You get this because your team added this service on OpenSI Health.",
-		Manage:  mailtpl.Link{Label: "Your services and where their alerts go", URL: v.Manage},
+		Button: mailtpl.Link{Label: "See what we saw", URL: v.Page},
+		Why:    "You get this because your team added this service on OpenSI Health.",
+		Manage: mailtpl.Link{Label: "Your services and where their alerts go", URL: v.Manage},
 	}
 
 	switch event {
 	case myservices.Recovered:
 		e.Chip = mailtpl.Chip{Label: "Recovered", Slug: "operational"}
-		e.Preheader = "It did not answer for " + v.Lasted + "."
-		e.Lead = []string{"Your service “" + v.Name + "” is answering again."}
-		e.Facts = []mailtpl.Fact{{Key: "Did not answer for", Value: v.Lasted}, {Key: "From", Value: v.Since}}
-
-		if v.Times > 1 {
-			e.Preheader = "It stopped answering " + strconv.Itoa(v.Times) + " times in " + v.Lasted + "."
-			e.Facts = []mailtpl.Fact{{Key: "Stopped answering", Value: strconv.Itoa(v.Times) + " times in " + v.Lasted}, {Key: "From", Value: v.Since}}
-		}
+		e.Heading = v.Name + " is back"
+		e.Preheader = v.Back()
+		e.Lead = []string{v.Back()}
 	case myservices.GaveUp:
 		e.Chip = mailtpl.Chip{Label: "Paused", Slug: "degraded"}
-		e.Preheader = "It has not answered since " + v.Since + "."
-		e.Lead = []string{"Your service “" + v.Name + "” has not answered since " + v.Since + ", so we stopped checking it.", "Resume it on its page when it is back."}
-		e.Facts = []mailtpl.Fact{{Key: "Last check", Value: capital(v.Why)}}
+		e.Heading = "Is " + v.Name + " still running?"
+		e.Preheader = v.Stopped()
+		e.Lead = []string{v.Stopped(), v.What(), "When it is back, press Resume on its page."}
+		e.Button.Label = "Open its page"
 	default:
-		e.Chip = mailtpl.Chip{Label: "Not answering", Slug: "major-outage"}
-		e.Preheader = "Last check: " + v.Why
-		e.Lead = []string{"Your service “" + v.Name + "” failed " + strconv.Itoa(v.Count) + " checks in a row."}
-		e.Facts = []mailtpl.Fact{{Key: "Last check", Value: capital(v.Why)}, {Key: "First failed", Value: v.Since}}
+		e.Chip = mailtpl.Chip{Label: "Failing", Slug: "major-outage"}
+		e.Heading = v.Name + " needs a look"
+		e.Preheader = v.What()
+		e.Lead = []string{v.What(), v.Failed()}
 		e.Note = oneServer
 
 		if len(v.Uses) > 0 {
-			e.Sections = []mailtpl.Section{{Title: usesHead, Lines: append(slices.Clone(v.Uses), usesNote)}}
+			e.Sections = []mailtpl.Section{{Title: usesHead, Lines: append(sentences(v.Uses), usesNote)}}
 		}
 	}
 
 	if v.Last != "" {
-		e.Sections = append(e.Sections, mailtpl.Section{Title: "Today's alert emails", Lines: []string{v.Last}})
+		line, add := splitLink(v.Last)
+		e.Note = strings.TrimSpace(e.Note + "\n\n" + line)
+		e.Secondary = add
 	}
 
 	return e
+}
+
+// sentences gives each line its full stop.
+func sentences(lines []string) []string {
+	out := slices.Clone(lines)
+	for i, l := range out {
+		out[i] = strings.TrimSuffix(l, ".") + "."
+	}
+
+	return out
+}
+
+// splitLink takes the address off the end of a line: an email shows it as a
+// link with words of its own.
+func splitLink(line string) (string, mailtpl.Link) {
+	i := strings.LastIndex(line, ": http")
+	if i < 0 {
+		return line, mailtpl.Link{}
+	}
+
+	return line[:i] + ".", mailtpl.Link{Label: "Connect another channel", URL: line[i+2:]}
 }

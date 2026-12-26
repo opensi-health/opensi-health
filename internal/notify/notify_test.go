@@ -1284,8 +1284,8 @@ func TestMessages(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"OpenAI has a major outage.", "Elevated error rates on chat completions.",
-		"Started: 4 Oct 2026 11:40 UTC", "Affected: gpt-x, gpt-y", "Live details: " + link, "Manage alerts: https://health.example/app/alerts",
+		"Elevated error rates on chat completions.",
+		"Started: 4 October, 11:40 UTC", "Affected: gpt-x, gpt-y", "Live details: " + link, "Manage alerts: https://health.example/app/alerts",
 	} {
 		if !strings.Contains(opened.Text, want) {
 			t.Errorf("opened body lacks %q:\n%s", want, opened.Text)
@@ -1297,12 +1297,12 @@ func TestMessages(t *testing.T) {
 	}
 
 	updated, _ := incidentMessage(event(incident.Updated, status.Partial), link, "https://health.example", t0)
-	if updated.Subject != "OpenAI: now Partial outage" || !strings.Contains(updated.Text, "it now has a partial outage") {
+	if updated.Subject != "OpenAI: now a partial outage" || !strings.Contains(updated.Text, "it now has a partial outage") {
 		t.Errorf("updated = %q / %q", updated.Subject, updated.Text)
 	}
 
 	resolved, _ := incidentMessage(event(incident.Resolved, status.Major), link, "https://health.example", t0)
-	if resolved.Subject != "Resolved: OpenAI" {
+	if resolved.Subject != "Resolved: OpenAI, after 20 minutes" {
 		t.Errorf("resolved subject = %q", resolved.Subject)
 	}
 
@@ -2604,14 +2604,14 @@ func TestIncidentLifecycleAlerts(t *testing.T) {
 
 	got := subjects()
 
-	if want := "OpenAI: Partial outage|OpenAI: now Major outage|OpenAI: now Partial outage|Resolved: OpenAI"; strings.Join(got["all@example.com"], "|") != want {
+	if want := "OpenAI: Partial outage|OpenAI: now a major outage|OpenAI: now a partial outage|Resolved: OpenAI, after 20 minutes"; strings.Join(got["all@example.com"], "|") != want {
 		t.Fatalf("the all-severities rule was told %q, want %q", got["all@example.com"], want)
 	}
 
 	// The major-only rule hears nothing while it is partial, and then the
 	// rest of the incident that reached major.
 	major := got["major@example.com"]
-	if len(major) != 3 || major[0] != "OpenAI: now Major outage" || major[2] != "Resolved: OpenAI" {
+	if len(major) != 3 || major[0] != "OpenAI: now a major outage" || major[2] != "Resolved: OpenAI, after 20 minutes" {
 		t.Fatalf("the major-only rule was told %q", major)
 	}
 
@@ -2769,7 +2769,7 @@ func TestFreeDigestCarriesOneLineAboutPro(t *testing.T) {
 				t.Errorf("email to %s mentions Pro %d times, want %d:\n%s", m.To, n, want, m.Text)
 			}
 
-			if n > 0 && !strings.Contains(m.Text, "\n\n"+line+"\n\nYour plan sends email alerts once a day.") {
+			if n > 0 && !strings.Contains(m.Text, "\n\n"+line+"\n\nOn your plan, email alerts come once a day.") {
 				t.Errorf("the line is not on its own before the footer:\n%s", m.Text)
 			}
 		}

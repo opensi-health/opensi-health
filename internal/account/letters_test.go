@@ -179,7 +179,7 @@ func TestN5CopiesOfMessagesHaveADailyLimit(t *testing.T) {
 	}
 
 	step(LettersDay-3, LettersDay-3, "About question")
-	step(200, 1, "200 more messages are on the list")
+	step(200, 1, "200 more messages wait for you")
 	step(2, 2, "About question")
 	step(150, 0, "About question")
 
@@ -218,9 +218,9 @@ func TestSomeOfTheDaysCopiesAreKept(t *testing.T) {
 	}
 
 	const (
-		others  = "Later on 4 Oct (UTC), only messages from signed-in people, and reports about billing or security, are emailed."
-		private = "Later on 4 Oct (UTC), only messages from signed-in people are emailed."
-		none    = "This is the last email about messages on 4 Oct (UTC)."
+		others  = "Later on 4 October, only messages from signed-in people, and reports about billing or security, are emailed."
+		private = "Later on 4 October, only messages from signed-in people are emailed."
+		none    = "This is the last email about messages on 4 October."
 	)
 
 	for i := 1; i <= 20; i++ {

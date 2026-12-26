@@ -245,12 +245,12 @@ func TestI115TheDaysEmailLimitIsNoted(t *testing.T) {
 // An incident from a provider's page is told in its words, our label is ours,
 // and an end of our own reading is called that.
 func TestTheWeeklyEmailKeepsOurLabelApart(t *testing.T) {
-	line := incidentLine(DigestIncident{Service: "Mistral", Severity: "Partial outage", Started: monday, Lasted: "2 h",
+	row := incidentRow(DigestIncident{Service: "Mistral", Severity: "Partial outage", Started: monday, Lasted: "2 h",
 		Shown: "We show it as a partial outage.", Official: true, Title: "API errors", EndRead: true}, monday)
 
-	want := `- Mistral, reported by the provider's status page: "API errors". We show it as a partial outage. ` +
-		`Started 5 Oct 09:00 UTC, lasted 2 h. The end is our own reading.`
-	if line != want {
+	want := "Mistral: Its status page reported it: “API errors”. We show it as a partial outage. " +
+		"Started 5 Oct, 09:00 UTC, lasted 2 h. The end is our own reading."
+	if line := row.Lead + ": " + row.Text; line != want {
 		t.Errorf("got  %s\nwant %s", line, want)
 	}
 }
@@ -280,12 +280,12 @@ func TestTheWeeklyEmailSaysWhichIncidentsItCounts(t *testing.T) {
 	subject, text := DigestText(quiet, base)
 	page := DigestHTML(quiet, base, base+"/u")
 
-	if !strings.Contains(subject, "no incidents counted against a service") {
+	if !strings.Contains(subject, "No incidents counted") {
 		t.Errorf("subject %q", subject)
 	}
 
-	if !strings.Contains(text, "Incidents: none recorded in these days that counts against a service.") ||
-		!strings.Contains(page, "None recorded in these days that counts against a service.") {
+	if !strings.Contains(text, "Incidents: none recorded in these seven days that counts against a service.") ||
+		!strings.Contains(page, "None recorded in these seven days that counts against a service.") {
 		t.Errorf("the quiet week says more than it counted:\n%s\n%s", text, page)
 	}
 
@@ -293,7 +293,7 @@ func TestTheWeeklyEmailSaysWhichIncidentsItCounts(t *testing.T) {
 	_, text = DigestText(empty, base)
 
 	for _, part := range []string{text, DigestHTML(empty, base, base+"/u")} {
-		if !strings.Contains(part, "we recorded no incident that counts against a service in these days") {
+		if !strings.Contains(part, "we recorded no incident that counts against a service in these seven days") {
 			t.Errorf("the empty week says more than it counted:\n%s", part)
 		}
 	}
@@ -306,7 +306,7 @@ func TestBothPartsSayWhenTheRankingWasRead(t *testing.T) {
 	_, text := DigestText(f, "https://health.example")
 
 	for _, part := range []string{text, DigestHTML(f, "https://health.example", "https://health.example/u")} {
-		if !strings.Contains(part, "Fastest APIs when this was written (p95 time to first token)") {
+		if !strings.Contains(part, fastestTitle) {
 			t.Errorf("the ranking is not dated:\n%s", part)
 		}
 	}

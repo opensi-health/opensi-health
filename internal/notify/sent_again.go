@@ -139,7 +139,7 @@ func (d *Dispatcher) Retry(ctx context.Context, teamID, id uint64) (digest bool,
 // late is an alert as it is sent again: it says so first, since what it
 // tells may be over.
 func late(m Message, first time.Time) Message {
-	note := "Sent again. We first tried to send this alert on " + first.UTC().Format(stamp) + "."
+	note := "Sent again. We first tried to send this alert on " + clock(first, first) + "."
 
 	m.Subject = "Sent again: " + m.Subject
 	m.Key = "" // another text is another email to the mail service

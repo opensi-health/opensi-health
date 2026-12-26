@@ -467,7 +467,6 @@ func freeProMail(f store.FreePro, l freeProLetter) Message {
 		Preheader:   "Nothing to pay and no card to add. Sign in and it’s on.",
 		Pass:        mailtpl.Pass{Title: "Pro", Text: "Free through " + day + " (UTC)", Small: "Sign in as " + f.Email},
 		Button:      mailtpl.Link{Label: "Start using Pro", URL: l.SignIn},
-		NoLink:      true,
 		PointsTitle: "Good things to do first",
 		Points:      l.First,
 		Note:        money + " After that day you’re on the Free plan, and everything you set up stays.",

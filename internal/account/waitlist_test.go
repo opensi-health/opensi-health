@@ -561,7 +561,7 @@ func TestNewsletterInBothStates(t *testing.T) {
 		t.Fatalf("live: %v, %v", bodyOf(out), err)
 	}
 
-	if on.mail.count() != 1 || len(on.repo.waitlist()) != 0 || !strings.Contains(on.mail.last().Text, "We send one email a week.") {
+	if on.mail.count() != 1 || len(on.repo.waitlist()) != 0 || !strings.Contains(on.mail.last().Text, "Once a week, one email tells you") {
 		t.Fatalf("live: %d mails, %d waitlist rows, mail %q", on.mail.count(), len(on.repo.waitlist()), on.mail.last().Text)
 	}
 

@@ -248,7 +248,8 @@ const leaveLabel = "Take me off the waitlist"
 // too. issue is the message it answers, or nil.
 func (o *Outbox) compose(m store.WrittenMail, issue *store.Issue) Message {
 	var (
-		e = mailtpl.Email{Preheader: opening(m.Body), Heading: m.Subject, Lead: paragraphs(m.Body)}
+		// A letter: the subject stands above it already.
+		e = mailtpl.Email{Preheader: opening(m.Body), Heading: m.Subject, Letter: true, Lead: paragraphs(m.Body)}
 		b strings.Builder
 	)
 
@@ -262,7 +263,7 @@ func (o *Outbox) compose(m store.WrittenMail, issue *store.Issue) Message {
 	switch {
 	case issue != nil:
 		e.Why = "You got this email because you wrote to OpenSI Health and left this address for the answer."
-		title, lines := "You wrote to us on "+shortDay(issue.At), quoted(*issue)
+		title, lines := "You wrote on "+longDay(issue.At), quoted(*issue)
 
 		if len(lines) > 0 {
 			b.WriteString(title + ":\n")
@@ -273,7 +274,7 @@ func (o *Outbox) compose(m store.WrittenMail, issue *store.Issue) Message {
 
 			b.WriteString("\n")
 
-			e.Sections = []mailtpl.Section{{Title: title, Lines: lines}}
+			e.Sections = []mailtpl.Section{{Title: title, Lines: lines, Quote: true}}
 		}
 
 		b.WriteString(e.Why + "\n")

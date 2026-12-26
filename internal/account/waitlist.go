@@ -29,9 +29,10 @@ type Feature struct {
 	Name string // as the operators' pages name it
 	Soon string // the heading of the coming-soon page
 	Lead string // the one sentence under it
-	// Subject and Ready are the go-live notice; Path is where its link goes
+	// Subject, Heading and Ready are the go-live notice; Path is where its link goes
 	// and where a visitor is sent when the feature is already live.
 	Subject string
+	Heading string
 	Ready   string
 	Path    string
 }
@@ -41,37 +42,37 @@ var features = []Feature{
 	{
 		FeatureSignin, "Sign-in", "Sign-in is coming soon",
 		"Accounts are not open yet. Leave your email address and we will send an email when you can sign in.",
-		"You can now sign in to OpenSI Health", "You can now sign in to OpenSI Health.", "/signin",
+		"You can now sign in to OpenSI Health", "Accounts are open", "Sign in with this address and pick the services you want to hear about.", "/signin",
 	},
 	{
 		FeatureAlerts, "Alerts", "Alerts are coming soon",
 		"We cannot send alert email yet. Leave your email address and we will send an email when alerts are ready.",
-		"Alerts are ready on OpenSI Health", "Alerts are ready. Sign in and choose the services you want to hear about.", "/signin",
+		"Alerts are ready on OpenSI Health", "We can write to you now", "Sign in and pick the services you depend on. We write to you when one has a problem.", "/signin",
 	},
 	{
 		FeatureWeeklyEmail, "Weekly email", "The weekly email is coming soon",
 		"Leave your email address. When the weekly email starts we send one confirmation link, and nothing more unless you confirm it.",
-		"", "", newsFormPath,
+		"", "", "", newsFormPath,
 	},
 	{
 		FeaturePlanPro, "Pro plan", "The Pro plan is coming soon",
 		"You can’t buy Pro yet. Leave your email address and we will send you an email when you can.",
-		"The Pro plan is ready on OpenSI Health", "The Pro plan can now be bought.", "/pricing",
+		"You can now get OpenSI Health Pro", "Pro is open", "See what it adds to the free plan and what it costs, and start when you like.", "/pricing",
 	},
 	{
 		FeaturePlanTeam, "Team plan", "The Team plan is coming soon",
 		"You can’t buy the Team plan yet. Leave your email address and we will send you an email when you can.",
-		"The Team plan is ready on OpenSI Health", "The Team plan can now be bought.", "/pricing",
+		"You can now get the OpenSI Health Team plan", "The Team plan is open", "See what it adds and what it costs, and start when you like.", "/pricing",
 	},
 	{
 		FeatureAPI, "API keys", "API keys are coming soon",
 		"Keys for the data API are not available yet. Leave your email address and we will send an email when they are.",
-		"API keys are ready on OpenSI Health", "API keys are ready. They are part of the paid plans.", "/docs/api",
+		"API keys are ready on OpenSI Health", "Read live status from your code", "The API docs show how to start. Keys are part of the paid plans.", "/docs/api",
 	},
 	{
 		FeatureProbes, "Checks of your own calls", "Checking your own calls is coming soon",
 		"You can’t check your own calls here yet. Leave your email address and we will send an email when you can.",
-		"You can now check your own calls with OpenSI Health", "You can now check your own calls. It is part of the paid plans.", "/pricing",
+		"You can now check your own calls", "We can check your own calls now", "Give us a key and a model, and we tell you when your calls start to fail. It is part of the paid plans.", "/pricing",
 	},
 }
 

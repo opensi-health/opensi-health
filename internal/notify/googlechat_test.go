@@ -129,7 +129,7 @@ func TestGoogleChatGetsItsOwnText(t *testing.T) {
 		t.Fatalf("%d posts, want opened, resolved, drift, own check and test", hook.hits())
 	}
 
-	want := []string{"OpenAI", "OpenAI", "gpt-x", "", "Test alert from OpenSI Health"}
+	want := []string{"OpenAI", "OpenAI", "gpt-x", "", testSubject}
 
 	for i, body := range hook.bodies {
 		var got map[string]any

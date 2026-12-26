@@ -2949,8 +2949,8 @@ func (h *Handlers) invite(ctx context.Context, s *Session, rawEmail string) (mai
 
 	how := "Sign in with this email address to see it:"
 	if hasTeam {
-		how = "This does not change the team you already have. To work in \"" + s.TeamName +
-			"\", sign in and choose it under \"Your teams\" on your dashboard:"
+		how = "This does not change the team you already have. To work in “" + s.TeamName +
+			"”, sign in and choose it under “Your teams” on your dashboard:"
 	}
 
 	refund, ok := countAll(counted{h.inviteTeam, idText(s.TeamID)}, counted{h.inviteAddress, email})

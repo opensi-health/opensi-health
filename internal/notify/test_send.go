@@ -17,7 +17,7 @@ import (
 // webhook body.
 const EventTest = "test"
 
-const testSubject = "Test alert from OpenSI Health"
+const testSubject = "Your test alert arrived"
 
 // Refusals SendTest returns before anything is sent, worded for the page.
 var (
@@ -124,12 +124,12 @@ func (d *Dispatcher) testChannel(ctx context.Context, c store.AlertChannel, plan
 func testMessage(baseURL string, now time.Time, daily, own bool) (Message, error) {
 	manage := strings.TrimRight(baseURL, "/") + "/app/channels"
 	subject := testSubject
-	body := "This is a test. Your alert channel works: real alerts will arrive here the same way."
+	body := "This was only a test, and it worked. Real alerts from OpenSI Health will arrive here the same way."
 	if daily {
-		body = "This is a test. Your alert channel works. On your plan, alerts by email come once a day, in one mail."
+		body = "This was only a test, and it worked. On your plan, alerts from OpenSI Health come here once a day, in one email."
 		if own {
-			body = "This is a test. Your alert channel works. Alerts about your own websites come by email at once. " +
-				"On your plan, email about the services we track comes once a day, in one mail."
+			body = "This was only a test, and it worked. Alerts about your own services come here at once. " +
+				"On your plan, those about the services we track come once a day, in one email."
 		}
 	}
 
@@ -140,12 +140,12 @@ func testMessage(baseURL string, now time.Time, daily, own bool) (Message, error
 
 	return Message{
 		Subject: subject,
-		Text:    body + "\n\nManage channels: " + manage + "\n",
+		Text:    body + "\n\nYour alert channels: " + manage + "\n",
 		HTML: mailtpl.Part(mailtpl.Email{
-			Preheader: "Your alert channel works.",
-			Heading:   subject,
+			Preheader: "Nothing is wrong. This address is ready for real alerts.",
+			Heading:   "This address is ready",
 			Lead:      []string{body},
-			Button:    mailtpl.Link{Label: "Manage channels", URL: manage},
+			Button:    mailtpl.Link{Label: "See your alert channels", URL: manage},
 			Why:       "You get this because you asked for a test on OpenSI Health.",
 		}),
 		Slack:   "*" + slackEscape(subject) + "*\n" + slackEscape(body),

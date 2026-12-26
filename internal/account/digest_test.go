@@ -99,15 +99,15 @@ func TestDigestTextStatesTheFacts(t *testing.T) {
 
 	subject, body := DigestText(f, "https://health.example")
 
-	if !strings.Contains(subject, fmt.Sprintf("%d incidents", len(f.Incidents))) || !strings.Contains(subject, f.Lowest.Text) {
-		t.Errorf("subject %q does not carry the incident count %d and the lowest uptime %s", subject, len(f.Incidents), f.Lowest.Text)
+	if !strings.Contains(subject, fmt.Sprintf("%d incidents", len(f.Incidents))) || !strings.Contains(subject, f.Incidents[0].Service) {
+		t.Errorf("subject %q does not carry the incident count %d and who it was", subject, len(f.Incidents))
 	}
 
 	for _, inc := range f.Incidents {
 		line := ""
 
 		for _, l := range strings.Split(body, "\n") {
-			if strings.Contains(l, inc.Service) && strings.Contains(l, strings.ToLower(inc.Severity)) {
+			if strings.Contains(l, inc.Service) && strings.Contains(strings.ToLower(l), strings.ToLower(inc.Severity)) {
 				line = l
 			}
 		}
@@ -116,7 +116,7 @@ func TestDigestTextStatesTheFacts(t *testing.T) {
 			t.Fatalf("no line for the %s incident in:\n%s", inc.Service, body)
 		}
 
-		if !strings.Contains(line, inc.Started.Format("2 Jan 15:04 UTC")) {
+		if !strings.Contains(line, inc.Started.Format("2 Jan, 15:04 UTC")) {
 			t.Errorf("%s: the line does not carry its start in UTC: %q", inc.Service, line)
 		}
 
@@ -134,20 +134,20 @@ func TestDigestTextStatesTheFacts(t *testing.T) {
 			t.Errorf("%s: lead minutes missing: %q", inc.Service, line)
 		}
 
-		if inc.Official != strings.Contains(line, "reported by the provider") {
+		if inc.Official != strings.Contains(line, "status page reported it") {
 			t.Errorf("%s: official=%v: %q", inc.Service, inc.Official, line)
 		}
 	}
 
 	for _, want := range []string{
-		fmt.Sprintf("Incidents that started in these days: %d", len(f.Incidents)),
+		fmt.Sprintf("Started this week: %d", len(f.Incidents)),
 		fmt.Sprintf("%d services measured", f.Services),
 		"Lowest: " + f.Lowest.Service + ", " + f.Lowest.Text,
 		"Highest: " + f.Highest.Service + ", " + f.Highest.Text,
 		"1. " + f.Fastest[0].Service + ", " + f.Fastest[0].Model + ": " + f.Fastest[0].Text,
 		"2. " + f.Fastest[1].Service + ", " + f.Fastest[1].Model + ": " + f.Fastest[1].Text,
 		"GPT-4o (OpenAI): score 81, 6 points below",
-		"28 Sep 09:00 to 5 Oct 09:00 UTC",
+		"28 September to 5 October",
 		"https://health.example/",
 	} {
 		if !strings.Contains(body, want) {
@@ -165,7 +165,7 @@ func TestDigestTextStatesTheFacts(t *testing.T) {
 	// A week with nothing: it says so, in one line, and claims nothing.
 	subject, body = DigestText(DigestFacts{From: monday.AddDate(0, 0, -7), To: monday}, "https://health.example")
 
-	if !strings.Contains(subject, "nothing to report") || !strings.Contains(body, "Nothing to report this week") {
+	if !strings.Contains(subject, "Nothing to report") || !strings.Contains(body, "Nothing to report this week") {
 		t.Errorf("empty week: %q\n%s", subject, body)
 	}
 
@@ -634,7 +634,7 @@ func TestAdminDigest(t *testing.T) {
 	}
 
 	member, _ := r.signIn("ada@example.com")
-	if out, err := adminGet(r, r.h.AdminDigest, member, nil); statusOf(err) != http.StatusNotFound || strings.Contains(bodyOf(out), "Incidents that started in these days: 3") {
+	if out, err := adminGet(r, r.h.AdminDigest, member, nil); statusOf(err) != http.StatusNotFound || strings.Contains(bodyOf(out), "Started this week: 3") {
 		t.Fatalf("a member: %v; want the 404 page", err)
 	}
 
@@ -649,7 +649,7 @@ func TestAdminDigest(t *testing.T) {
 	subject, body := DigestText(weekFacts(monday.AddDate(0, 0, -7), monday, true), "https://health.example")
 
 	for _, want := range []string{
-		subject, "Incidents that started in these days: 3", "Lowest: Groq, 97.21%", "Mon 09:00", "2026-W41",
+		subject, "Started this week: 3", "Lowest: Groq, 97.21%", "Mon 09:00", "2026-W41",
 		`<dd id="digest-recipients">3</dd>`, `<dd id="digest-sent">0 of 3</dd>`, `<dd id="digest-last">never</dd>`,
 	} {
 		if !strings.Contains(page, want) {
@@ -689,7 +689,7 @@ func TestAdminDigest(t *testing.T) {
 	cookie, _ := off.signIn("root@example.com")
 
 	out, err = adminGet(off, off.h.AdminDigest, cookie, nil)
-	if err != nil || !strings.Contains(html(t, out), "Nothing is sent") || !strings.Contains(html(t, out), "Incidents that started in these days: 3") {
+	if err != nil || !strings.Contains(html(t, out), "Nothing is sent") || !strings.Contains(html(t, out), "Started this week: 3") {
 		t.Fatalf("without mail: %v", err)
 	}
 }
@@ -700,7 +700,7 @@ func TestTheSubjectOfAWeekWithHoursUnread(t *testing.T) {
 	f := DigestFacts{From: to.AddDate(0, 0, -7), To: to, Unread: 3 * time.Hour}
 
 	subject, body := DigestText(f, "https://health.example")
-	if subject != "OpenSI Health weekly: no incidents recorded, 3 h without readings" || !strings.Contains(body, "We had no readings of any service for 3 h") ||
+	if subject != "No incidents recorded, 3 h without readings" || !strings.Contains(body, "We had no readings of any service for 3 h") ||
 		strings.Contains(body, "Nothing to report") {
 		t.Errorf("%q\n%s", subject, body)
 	}

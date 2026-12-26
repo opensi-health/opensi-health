@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/myservices"
@@ -273,7 +274,7 @@ func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, 
 		}
 	}
 
-	msg := servicesMessage(left, last, d.o.BaseURL)
+	msg := servicesMessage(left, last, d.o.BaseURL, d.o.Now())
 
 	// One email of these alerts and no other has a key of its own.
 	keys := make([]string, len(list))
@@ -315,7 +316,7 @@ func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, 
 
 // servicesMessage is one message about several services. It names them, and
 // leaves their addresses out as serviceMessage does.
-func servicesMessage(alerts []myservices.Alert, last, baseURL string) Message {
+func servicesMessage(alerts []myservices.Alert, last, baseURL string, now time.Time) Message {
 	n := map[myservices.Event]int{}
 	for _, a := range alerts {
 		n[a.Event]++
@@ -324,15 +325,15 @@ func servicesMessage(alerts []myservices.Alert, last, baseURL string) Message {
 	var parts []string
 
 	if k := n[myservices.Failing]; k > 0 {
-		parts = append(parts, count(k, "is not answering", "are not answering"))
+		parts = append(parts, count(k, "is failing our checks", "are failing our checks"))
 	}
 
 	if k := n[myservices.Recovered]; k > 0 {
-		parts = append(parts, count(k, "is answering again", "are answering again"))
+		parts = append(parts, count(k, "is back", "are back"))
 	}
 
 	if k := n[myservices.GaveUp]; k > 0 {
-		parts = append(parts, count(k, "is paused", "are paused"))
+		parts = append(parts, count(k, "is no longer checked", "are no longer checked"))
 	}
 
 	subject := strings.Join(parts, ", ")
@@ -351,36 +352,37 @@ func servicesMessage(alerts []myservices.Alert, last, baseURL string) Message {
 			break
 		}
 
-		name, what := oneLine(a.Name), manyLine(a)
-		lines = append(lines, `"`+name+`": `+what)
+		name, what := oneLine(a.Name), manyLine(a, now)
+		lines = append(lines, name+": "+what)
 		facts = append(facts, mailtpl.Fact{Key: name, Value: what})
 	}
 
-	body := "Several of your services changed at about the same time.\n\n" + strings.Join(lines, "\n") + "\n"
+	body := together + "\n\n" + strings.Join(lines, "\n") + "\n"
 	note := ""
 
 	if n[myservices.Failing] > 0 {
-		note = "When many fail at once, look first at what they share, such as their host. " + oneServer
+		note = "When several fail at once, look first at what they share, such as their host. " + oneServer
 		body += "\n" + note + "\n"
 	}
 
 	if last != "" {
 		body += "\n" + last + "\n"
-		note = strings.TrimSpace(note + " " + last)
 	}
 
-	chip := mailtpl.Chip{Label: "Not answering", Slug: "major-outage"}
+	line, add := splitLink(last)
+	note = strings.TrimSpace(note + "\n\n" + line)
+
+	chip, heading := mailtpl.Chip{Label: "Failing", Slug: "major-outage"}, "Your services need a look"
 	if n[myservices.Failing] == 0 && n[myservices.GaveUp] == 0 {
-		chip = mailtpl.Chip{Label: "Recovered", Slug: "operational"}
+		chip, heading = mailtpl.Chip{Label: "Recovered", Slug: "operational"}, "Your services work again"
 	}
 
 	return Message{
 		Subject: subject,
 		Text:    body + "\nYou get this because your team added these services. Your services and where their alerts go: " + page + "\n",
 		HTML: mailtpl.Part(mailtpl.Email{
-			Heading: subject, Chip: chip, Preheader: "Several of your services changed at about the same time.",
-			Lead: []string{"Several of your services changed at about the same time."}, Facts: facts, Note: note,
-			Button: mailtpl.Link{Label: "Open your services", URL: page},
+			Heading: heading, Chip: chip, Preheader: namesOf(alerts), Lead: []string{together}, Facts: facts, Note: note, Secondary: add,
+			Button: mailtpl.Link{Label: "See all your services", URL: page},
 			Why:    "You get this because your team added these services on OpenSI Health.",
 			Manage: mailtpl.Link{Label: "Your services and where their alerts go", URL: page},
 		}),
@@ -399,13 +401,28 @@ func count(n int, one, many string) string {
 	return strconv.Itoa(n) + " of your services " + many
 }
 
-func manyLine(a myservices.Alert) string {
-	switch a.Event {
-	case myservices.Recovered:
-		return "answering again after " + Span(a.At.Sub(a.Since))
-	case myservices.GaveUp:
-		return "not answering since " + a.Since.UTC().Format(stamp) + ", so we stopped checking it"
+// together opens a message about several services.
+const together = "It happened at about the same time."
+
+// namesOf is what an inbox shows after the subject of such a message.
+func namesOf(alerts []myservices.Alert) string {
+	names := make([]string, 0, len(alerts))
+	for _, a := range alerts[:min(len(alerts), manyNamed)] {
+		names = append(names, oneLine(a.Name))
 	}
 
-	return "not answering since " + a.Since.UTC().Format(stamp) + ". " + oneLine(a.Why)
+	return strings.Join(names, ", ") + "."
+}
+
+func manyLine(a myservices.Alert, now time.Time) string {
+	since := clock(a.Since, now)
+
+	switch a.Event {
+	case myservices.Recovered:
+		return "Passes again after " + Span(a.At.Sub(a.Since)) + "."
+	case myservices.GaveUp:
+		return "Failing since " + since + ", so we stopped checking it."
+	}
+
+	return "Failing since " + since + ". " + capital(oneLine(a.Why))
 }

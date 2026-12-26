@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -304,7 +305,7 @@ func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
 // digestLine is one alert as the daily digest lists it: when, what, and
 // where to read more.
 func digestLine(msg Message, at time.Time) string {
-	line := at.UTC().Format("2 Jan 15:04 UTC") + "  " + msg.Subject
+	line := at.UTC().Format("2 January, 15:04 UTC") + "  " + msg.Subject
 	if msg.Link != "" {
 		line += "\n  " + msg.Link
 	}
@@ -380,14 +381,14 @@ func (d *Dispatcher) SendDigests(ctx context.Context) (int, error) {
 
 // digestMessage is one channel's daily digest.
 func digestMessage(items []store.DigestItem, baseURL, upgrade string) account.Message {
-	noun, order := "alerts", ", oldest first"
+	count, since := newAlerts(len(items)), "Since your last daily email, oldest first."
 	if len(items) == 1 {
-		noun, order = "alert", ""
+		since = "The only one since your last daily email."
 	}
 
 	var b strings.Builder
 
-	fmt.Fprintf(&b, "Your OpenSI Health %s since the last digest%s.\n\n", noun, order)
+	b.WriteString(since + "\n\n")
 
 	for _, it := range items {
 		b.WriteString(it.Line)
@@ -403,10 +404,39 @@ func digestMessage(items []store.DigestItem, baseURL, upgrade string) account.Me
 
 	return account.Message{
 		To:      items[0].To,
-		Subject: oneLine(fmt.Sprintf("OpenSI Health: %d new %s", len(items), noun)),
+		Subject: oneLine(count + aboutWhom(items)),
 		Text:    b.String(),
-		HTML:    mailtpl.Part(digestEmail(items, baseURL, upgrade, noun)),
+		HTML:    mailtpl.Part(digestEmail(items, baseURL, upgrade, count, since)),
 	}
+}
+
+func newAlerts(n int) string {
+	if n == 1 {
+		return "1 new alert"
+	}
+
+	return fmt.Sprintf("%d new alerts", n)
+}
+
+// digestNames is how many services a digest's subject names.
+const digestNames = 2
+
+// aboutWhom names the services of a digest for its subject: ": OpenAI, Acme
+// checkout and 3 more".
+func aboutWhom(items []store.DigestItem) string {
+	var names []string
+
+	for _, it := range items {
+		if n := digestItem(it.Line).Title; !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+
+	if more := len(names) - digestNames; more > 0 {
+		return ": " + strings.Join(names[:digestNames], ", ") + fmt.Sprintf(" and %d more", more)
+	}
+
+	return ": " + joinAnd(names)
 }
 
 // digestWhy says why these alerts waited for the digest. About a team's own
@@ -421,21 +451,20 @@ func digestWhy(items []store.DigestItem) string {
 		}
 	}
 
-	var why []string
+	limit := account.LimitsFor(account.ParsePlan(items[0].Plan)).OwnEmails
 
-	if own > 0 {
-		limit := account.LimitsFor(account.ParsePlan(items[0].Plan)).OwnEmails
-		why = append(why, fmt.Sprintf("Email about your own services goes out as it happens, up to %d a day; the rest waits for this one.", limit))
+	why := fmt.Sprintf("Alerts about your own services come at once, up to %d emails a day. ", limit)
+
+	switch own {
+	case 0:
+		why = "On your plan, email alerts come once a day."
+	case len(items):
+		why += "The rest wait for this one."
+	default:
+		why += "Everything else comes once a day, in this email."
 	}
 
-	if own < len(items) {
-		why = append(why, "Your plan sends email alerts once a day.")
-		if own > 0 {
-			why[1] = "Email about the services we watch comes once a day on your plan."
-		}
-	}
-
-	return strings.Join(append(why, "Slack, Discord and webhook alerts go out as they happen."), " ")
+	return why + " Slack, Discord and webhook alerts come as they happen."
 }
 
 func instantDigest(items []store.DigestItem) bool {
@@ -455,7 +484,9 @@ func (d *Dispatcher) upgradeFor(items []store.DigestItem) string {
 	return d.o.Upgrade()
 }
 
-// digestItem reads back one line that digestLine wrote.
+// digestItem reads back one line that digestLine wrote: whom it is about, and
+// what happened as a chip. A subject it does not know stands as it is. Lines
+// can wait for a day, so it also knows those of the version before.
 func digestItem(line string) mailtpl.Item {
 	head, link, _ := strings.Cut(line, "\n")
 	when, title, ok := strings.Cut(head, "  ")
@@ -466,46 +497,90 @@ func digestItem(line string) mailtpl.Item {
 
 	it := mailtpl.Item{When: when, Title: title, URL: strings.TrimSpace(link)}
 
-	switch {
-	case strings.HasPrefix(title, "Resolved: "), strings.HasPrefix(title, "Recovered: "):
-		it.Chip = mailtpl.Chip{Label: "Resolved", Slug: "operational"}
-	case strings.HasSuffix(title, " is not answering"):
-		it.Chip = mailtpl.Chip{Label: "Not answering", Slug: status.Major.Slug()}
-	case strings.HasPrefix(title, "We paused the checks of "):
-		it.Chip = mailtpl.Chip{Label: "Paused", Slug: status.Degraded.Slug()}
-	case strings.HasSuffix(title, " is failing"):
-		it.Chip = mailtpl.Chip{Label: "Failing", Slug: status.Major.Slug()}
-	case strings.HasSuffix(title, status.Major.Label()):
-		it.Chip = mailtpl.Chip{Label: status.Major.Label(), Slug: status.Major.Slug()}
-	case strings.HasSuffix(title, status.Partial.Label()):
-		it.Chip = mailtpl.Chip{Label: status.Partial.Label(), Slug: status.Partial.Slug()}
-	case strings.HasSuffix(title, status.Degraded.Label()):
-		it.Chip = mailtpl.Chip{Label: status.Degraded.Label(), Slug: status.Degraded.Slug()}
+	name := func(s string) string {
+		s = strings.TrimPrefix(s, "your check ")
+
+		return strings.TrimSpace(strings.Trim(s, "\"“”"))
+	}
+
+	for _, x := range []struct{ start, end, label, slug string }{
+		{"Resolved: ", "", "Resolved", status.Operational.Slug()},
+		{"Recovered: ", "", "Recovered", status.Operational.Slug()},
+		{"We stopped checking ", "", "Paused", status.Degraded.Slug()},
+		{"We paused the checks of ", "", "Paused", status.Degraded.Slug()},
+		{"", " is failing our checks", "Failing", status.Major.Slug()},
+		{"", " is not answering", "Not answering", status.Major.Slug()},
+		{"Your check ", " is failing", "Failing", status.Major.Slug()},
+		{"", ": answer quality changed", "Quality change", status.Degraded.Slug()},
+		{"", ": now " + status.Major.Label(), "Now a major outage", status.Major.Slug()},
+		{"", ": now " + status.Major.Shown(), "Now a major outage", status.Major.Slug()},
+		{"", ": now " + status.Partial.Label(), "Now a partial outage", status.Partial.Slug()},
+		{"", ": now " + status.Partial.Shown(), "Now a partial outage", status.Partial.Slug()},
+		{"", ": now " + status.Degraded.Label(), "Now degraded", status.Degraded.Slug()},
+		{"", ": now " + status.Degraded.Shown(), "Now degraded", status.Degraded.Slug()},
+		{"", ": " + status.Major.Label() + ", already in progress", status.Major.Label(), status.Major.Slug()},
+		{"", ": " + status.Partial.Label() + ", already in progress", status.Partial.Label(), status.Partial.Slug()},
+		{"", ": " + status.Degraded.Label() + ", already in progress", status.Degraded.Label(), status.Degraded.Slug()},
+		{"", ": one incident resolved, a problem remains", "One incident resolved, a problem remains", status.Degraded.Slug()},
+		{"", ": " + status.Major.Label(), status.Major.Label(), status.Major.Slug()},
+		{"", ": " + status.Partial.Label(), status.Partial.Label(), status.Partial.Slug()},
+		{"", ": " + status.Degraded.Label(), status.Degraded.Label(), status.Degraded.Slug()},
+	} {
+		rest, starts := strings.CutPrefix(title, x.start)
+		rest, ends := strings.CutSuffix(rest, x.end)
+
+		if !starts || !ends || rest == "" {
+			continue
+		}
+
+		// "OpenAI, after 20 minutes": how long goes beside the chip.
+		if x.end == "" {
+			if who, long, ok := cutLast(rest, ", after "); ok {
+				rest, x.label = who, x.label+" after "+long
+			}
+		}
+
+		it.Title, it.Chip = name(rest), mailtpl.Chip{Label: x.label, Slug: x.slug}
+
+		break
 	}
 
 	return it
 }
 
+func cutLast(s, sep string) (before, after string, found bool) {
+	if i := strings.LastIndex(s, sep); i >= 0 {
+		return s[:i], s[i+len(sep):], true
+	}
+
+	return s, "", false
+}
+
 // digestEmail is the HTML part of a daily digest.
-func digestEmail(items []store.DigestItem, baseURL, upgrade, noun string) mailtpl.Email {
+func digestEmail(items []store.DigestItem, baseURL, upgrade, count, since string) mailtpl.Email {
 	base := strings.TrimRight(baseURL, "/")
 
-	every := "Every alert since the last digest, oldest first."
-	if len(items) == 1 {
-		every = "The one alert since the last digest."
+	e := mailtpl.Email{
+		Heading: count,
+		Lead:    []string{since},
+		Button:  mailtpl.Link{Label: "See what is happening now", URL: base + "/app"},
+		Why:     digestWhy(items),
+		Manage:  mailtpl.Link{Label: "Manage or turn off alerts", URL: base + "/app/alerts"},
 	}
 
-	e := mailtpl.Email{
-		Preheader: fmt.Sprintf("%d %s since the last digest.", len(items), noun),
-		Heading:   fmt.Sprintf("Your new %s", noun),
-		Lead:      []string{every},
-		Button:    mailtpl.Link{Label: "Open your dashboard", URL: base + "/app"},
-		Why:       digestWhy(items),
-		Manage:    mailtpl.Link{Label: "Manage or turn off alerts", URL: base + "/app/alerts"},
-	}
+	what := make([]string, 0, len(items))
 
 	for _, it := range items {
-		e.Items = append(e.Items, digestItem(it.Line))
+		x := digestItem(it.Line)
+		e.Items = append(e.Items, x)
+
+		if x.Chip.Label != "" {
+			what = append(what, x.Title+": "+strings.ToLower(x.Chip.Label[:1])+x.Chip.Label[1:]+".")
+		}
+	}
+
+	if e.Preheader = strings.Join(what[:min(len(what), 3)], " "); e.Preheader == "" {
+		e.Preheader = since
 	}
 
 	if upgrade = oneLine(upgrade); upgrade != "" {

@@ -1114,9 +1114,9 @@ func TestInvitationMailTellsAnExistingCustomerWhereToFindTheTeam(t *testing.T) {
 	r.signIn("carol@example.com")
 	r.invite(ada, "carol@example.com")
 
-	want := "ada@example.com added you to the team \"ada's team\" on OpenSI Health.\n\n" +
-		"This does not change the team you already have. To work in \"ada's team\", sign in and choose it under \"Your teams\" on your dashboard:\n\n" +
-		"https://health.example/signin\n"
+	want := "ada@example.com added you to the team “ada's team” on OpenSI Health. It tells you when a service you depend on has a problem.\n\n" +
+		"This does not change the team you already have. To work in “ada's team”, sign in and choose it under “Your teams” on your dashboard:\n" +
+		"https://health.example/signin\n\nYou got this email because a team owner added this address. If it was a mistake, ask them to remove you.\n"
 	if got := r.mail.last(); got.To != "carol@example.com" || got.Text != want || got.Subject != "You were added to ada's team on OpenSI Health" {
 		t.Fatalf("the mail to an existing customer:\n%q\nwant\n%q", got.Text, want)
 	}
@@ -1125,8 +1125,8 @@ func TestInvitationMailTellsAnExistingCustomerWhereToFindTheTeam(t *testing.T) {
 	// them looking for one.
 	r.invite(ada, "bob@example.com")
 
-	want = "ada@example.com added you to the team \"ada's team\" on OpenSI Health.\n\n" +
-		"Sign in with this email address to see it:\n\nhttps://health.example/signin\n"
+	want = "ada@example.com added you to the team “ada's team” on OpenSI Health. It tells you when a service you depend on has a problem.\n\n" +
+		"Sign in with this email address to see it:\nhttps://health.example/signin\n\nYou got this email because a team owner added this address. If it was a mistake, ask them to remove you.\n"
 	if got := r.mail.last(); got.To != "bob@example.com" || got.Text != want {
 		t.Fatalf("the mail to a new address:\n%q\nwant\n%q", got.Text, want)
 	}

@@ -20,7 +20,7 @@ func TestAnAlertFromAServerCheckSaysSo(t *testing.T) {
 		want    string
 	}{
 		{incident.Opened, status.Major, "Our checks of Acme show a major outage: its API server does not answer them."},
-		{Ongoing, status.Major, "Our checks of Acme show a major outage: its API server does not answer them. This is already in progress"},
+		{Ongoing, status.Major, "Our checks of Acme show a major outage: its API server does not answer them. It began before this alert was set up or changed"},
 		{incident.Updated, status.Partial, "The incident on Acme changed: our checks now show a partial outage."},
 		{incident.Resolved, status.Operational, "Acme’s API server answers our checks again."},
 	} {

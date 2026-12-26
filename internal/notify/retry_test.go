@@ -231,7 +231,7 @@ func TestRetryOfAnEmail(t *testing.T) {
 		t.Fatalf("on Free: %v, %v, %d emails", daily, err, r.mail.count())
 	}
 
-	if d.status != store.DeliveryDigest || d.err != "" || !strings.Contains(d.line, "4 Oct 12:00 UTC") || r.repo.kept() != 0 {
+	if d.status != store.DeliveryDigest || d.err != "" || !strings.Contains(d.line, "4 October, 12:00 UTC") || r.repo.kept() != 0 {
 		t.Fatalf("held as %+v, %d texts", d, r.repo.kept())
 	}
 
@@ -315,7 +315,7 @@ func TestLateSaysSoInEveryPart(t *testing.T) {
 	was, _ := json.Marshal(msg)
 	got := late(msg, t0)
 
-	const note = "Sent again. We first tried to send this alert on 4 Oct 2026"
+	const note = "Sent again. We first tried to send this alert on 4 October"
 
 	if got.Subject != "Sent again: "+msg.Subject {
 		t.Errorf("subject = %q", got.Subject)

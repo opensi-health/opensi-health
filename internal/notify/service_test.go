@@ -102,7 +102,7 @@ func TestAFlappingServiceTakesTwoEmails(t *testing.T) {
 		t.Fatalf("%d emails, want the end once", r.mail.count())
 	}
 
-	for _, want := range []string{"is answering again", "It stopped answering 3 times in 23 minutes, from 4 Oct 2026 12:00 UTC"} {
+	for _, want := range []string{"passes our checks again", "It failed 3 times in 23 minutes, first on 4 October, 12:00 UTC"} {
 		if m := r.mail.sent[1]; !strings.Contains(m.Text, want) {
 			t.Errorf("the end lacks %q:\n%s", want, m.Text)
 		}
@@ -122,7 +122,7 @@ func TestAFlappingServiceTakesTwoEmails(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	if r.mail.count() != 4 || !strings.Contains(r.mail.sent[3].Text, "It did not answer for 3 min") {
+	if r.mail.count() != 4 || !strings.Contains(r.mail.sent[3].Text, "again, after 3 min") {
 		t.Fatalf("%d emails, want the end of the later outage", r.mail.count())
 	}
 }
@@ -155,8 +155,8 @@ func TestTheLastEmailOfTheDaySaysSo(t *testing.T) {
 		}
 
 		for i, m := range r.mail.sent {
-			said := strings.Contains(m.Text, "Until 00:00 UTC, the next alerts about your projects go out at once only on Slack")
-			if said != (i == limit-1) || said != strings.Contains(m.HTML, "Until 00:00 UTC") {
+			said := strings.Contains(m.Text, "Until midnight UTC, new alerts reach you at once on Slack.")
+			if said != (i == limit-1) || said != strings.Contains(m.HTML, "Until midnight UTC") {
 				t.Errorf("%s, email %d says that it is the last: %v", plan, i+1, said)
 			}
 		}
@@ -166,7 +166,7 @@ func TestTheLastEmailOfTheDaySaysSo(t *testing.T) {
 		}
 
 		d := r.mail.sent[len(r.mail.sent)-1]
-		if strings.Count(d.Text, "is not answering") != 3 {
+		if strings.Count(d.Text, "is failing our checks") != 3 {
 			t.Errorf("%s: the daily email lacks what waited:\n%s", plan, d.Text)
 		}
 
@@ -191,7 +191,7 @@ func TestTheLastEmailOfTheDaySaysSo(t *testing.T) {
 
 // With no other channel the last email says where to add one.
 func TestTheLastEmailOffersAnotherChannel(t *testing.T) {
-	if s := lastEmail(4, "", "https://health.example"); !strings.Contains(s, "email 4 of 4") || !strings.Contains(s, "https://health.example/app/channels#add-channel") {
+	if s := lastEmail(4, "", "https://health.example"); !strings.Contains(s, "last of today’s 4 emails") || !strings.Contains(s, "https://health.example/app/channels#add-channel") {
 		t.Error(s)
 	}
 }
@@ -257,7 +257,7 @@ func TestOwnServiceAlertSaysWhatItsServicesReport(t *testing.T) {
 	}
 
 	for _, body := range []string{r.mail.sent[0].Text, r.mail.sent[0].HTML} {
-		for _, want := range []string{"What the services it uses report right now", "OpenAI’s status page reports a problem, since 4 Oct 11:50 UTC", "Vercel’s status page reports no problem", "whether that has anything to do with it."} {
+		for _, want := range []string{"The services it uses, right now", "OpenAI’s status page reports a problem, since 4 Oct 11:50 UTC", "Vercel’s status page reports no problem", "know whether that is the reason."} {
 			if !strings.Contains(body, want) {
 				t.Errorf("the alert lacks %q:\n%s", want, body)
 			}
@@ -272,9 +272,9 @@ func TestOwnServiceAlertSaysWhatItsServicesReport(t *testing.T) {
 // What each alert says, and that every form of it leaves the address out.
 func TestOwnServiceAlertWording(t *testing.T) {
 	for event, want := range map[myservices.Event][]string{
-		myservices.Failing:   {`"Checkout <API>" is not answering`, "failed 3 checks in a row", "It did not answer within 10 seconds.", "from one server", "/app/services\n"},
-		myservices.Recovered: {`Recovered: "Checkout <API>"`, "is answering again", "It did not answer for 42 min"},
-		myservices.GaveUp:    {`We paused the checks of "Checkout <API>"`, "so we stopped checking it", "https://health.example/app/services/5"},
+		myservices.Failing:   {"Checkout <API> is failing our checks", "3 checks in a row failed", "It did not answer within 10 seconds.", "from one server", "/app/services\n"},
+		myservices.Recovered: {"Recovered: Checkout <API>, after 42 minutes", "passes our checks again", "after 42 min"},
+		myservices.GaveUp:    {"We stopped checking Checkout <API>", "so we stopped checking it", "https://health.example/app/services/5"},
 	} {
 		m, err := serviceMessage(serviceAlert(event, 5, t0), serviceExtra{}, "https://health.example", t0)
 		if err != nil {

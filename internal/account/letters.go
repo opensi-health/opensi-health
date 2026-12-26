@@ -232,7 +232,7 @@ func (l *Letters) compose(batch []store.Issue, limit int, note string) *heldMail
 // will not follow it. It names the day: an email that is tried again can
 // arrive after it.
 func lastNote(nth int, day time.Time) string {
-	on := day.Format("2 Jan") + " (UTC)"
+	on := day.Format("2 January")
 
 	switch nth {
 	case lettersOthers:
@@ -346,7 +346,7 @@ func (l *Letters) spend(ctx context.Context, at time.Time) (giveBack func(), ok 
 	}, true, nil
 }
 
-const letterWhy = "You get this because this address is the site's contact address."
+const letterWhy = "You get this because people write to this address through the site."
 
 // letter is the copy of one message. Nothing a visitor typed is in its
 // headers but the address to answer at, which has the form of an address and
@@ -383,9 +383,9 @@ func (l *Letters) letter(i store.Issue, reply bool, last string) Message {
 	}
 
 	e := mailtpl.Email{
-		Preheader: "Somebody wrote to you on OpenSI Health.", Heading: subject,
-		Facts:  []mailtpl.Fact{{Key: "From", Value: from}, {Key: "Sent", Value: i.At.UTC().Format("2 Jan 2006 15:04 UTC")}},
-		Button: mailtpl.Link{Label: "Open the list", URL: list}, Why: letterWhy,
+		Preheader: "Somebody wrote to you on OpenSI Health.", Heading: l.name(i.About),
+		Facts:  []mailtpl.Fact{{Key: "From", Value: from}, {Key: "Sent", Value: clockOf(i.At)}},
+		Button: mailtpl.Link{Label: "Open it on the list", URL: list}, Why: letterWhy,
 	}
 
 	if i.Page != "" {
@@ -398,8 +398,12 @@ func (l *Letters) letter(i store.Issue, reply bool, last string) Message {
 		e.Lead, e.Note = []string{body}, next
 	} else {
 		body = noLinks(i.Text)
-		e.Sections = []mailtpl.Section{{Title: "What they wrote", Lines: strings.Split(body, "\n")}}
-		e.Note = next + " A dot in a web address is written [.] here, so that nobody opens it by mistake."
+		e.Preheader = opening(body)
+		e.Sections = []mailtpl.Section{{Title: "What they wrote", Lines: strings.Split(body, "\n"), Quote: true}}
+
+		if e.Note = next; body != i.Text {
+			e.Note += " We write [.] in web addresses here, so that nobody opens one by mistake."
+		}
 	}
 
 	if last != "" {
@@ -421,8 +425,8 @@ func (l *Letters) letter(i store.Issue, reply bool, last string) Message {
 func (l *Letters) many(n int, last string) Message {
 	var (
 		list    = l.h.d.BaseURL + lettersPath
-		subject = strconv.Itoa(n) + " more messages are on the list"
-		line    = "More messages came than we send emails about in a day, so this one stands for " + strconv.Itoa(n) + " of them."
+		subject = strconv.Itoa(n) + " more messages wait for you"
+		line    = "More came in than we send emails about in a day, so this one stands for all " + strconv.Itoa(n) + "."
 	)
 
 	lead := []string{line}
@@ -432,7 +436,7 @@ func (l *Letters) many(n int, last string) Message {
 
 	return Message{
 		To: l.to, Subject: subject, Text: strings.Join(lead, "\n\n") + "\n\n" + list + "\n",
-		HTML: mailtpl.Part(mailtpl.Email{Heading: subject, Lead: lead, Button: mailtpl.Link{Label: "Open the list", URL: list}, Why: letterWhy}),
+		HTML: mailtpl.Part(mailtpl.Email{Preheader: line, Heading: strconv.Itoa(n) + " more messages", Lead: lead, Button: mailtpl.Link{Label: "Read them", URL: list}, Why: letterWhy}),
 	}
 }
 

@@ -2,7 +2,7 @@
 // sign-in link, team invites, waitlist and weekly-email mail, and the alerts
 // and digests. One layout serves them all, so every email reads the same way:
 // the OpenSI Health mark, a white card with a heading and a few short lines,
-// one button, the button's link written out small below it, and a muted
+// one button, and a muted
 // footer that says why the reader got the email and how to stop it.
 //
 // The layout is tables with inline styles, which is what Gmail, Outlook and
@@ -55,6 +55,11 @@ type Section struct {
 	Title string
 	Lines []string
 	Rows  []Row
+	// Quote shows the lines as what somebody wrote, and Code as something to
+	// copy.
+	Quote, Code bool
+	// Stack puts the text of each row on a line under its name.
+	Stack bool
 }
 
 // Row is a line that opens with a name in bold, which can be a link.
@@ -74,18 +79,23 @@ type Email struct {
 	Preheader string
 	Chip      Chip
 	Heading   string
-	Lead      []string
+	// Letter leaves the heading out of the card, for what a person wrote: it
+	// opens with their first line.
+	Letter bool
+	Lead   []string
 	// Pass is what the reader is given, large, above the button.
 	Pass     Pass
 	Facts    []Fact
 	Items    []Item
 	Sections []Section
-	// Button is the one action. Its URL is also written out below it, small,
-	// for a client that does not show the button.
+	// Button is the one action.
 	Button Link
-	// NoLink leaves out that small link: the button leads to a page that the
-	// reader can also find by themselves.
-	NoLink bool
+	// Calm makes it an outline: most readers have nothing to do.
+	Calm bool
+	// WriteLink also writes the button's link out, small, at the end. It is
+	// for a link that is in no other place, such as one to sign in with, and
+	// for a reader whose mail program does not open the button.
+	WriteLink bool
 	// Points are what to do first, each a name in bold over a line, under
 	// the button. PointsTitle is the small heading above them.
 	PointsTitle string
@@ -94,7 +104,7 @@ type Email struct {
 	Code Fact
 	// Secondary is a quieter link under the button, such as the provider's page.
 	Secondary Link
-	// Note is the one line on expiry, or what to do if it was not asked for.
+	// Note is a line or two, with an empty line between them, on expiry, or what to do if it was not asked for.
 	Note string
 	// Sign is who writes, a line each, at the end of the card.
 	Sign []string
@@ -144,6 +154,10 @@ var page = template.Must(template.New("layout").Funcs(template.FuncMap{
 		}
 
 		return `<!--[if mso]></td></tr></table><![endif]-->`
+	},
+	// paras splits a note into its paragraphs.
+	"paras": func(s string) []string {
+		return strings.FieldsFunc(strings.ReplaceAll(s, "\n\n", "\x00"), func(r rune) bool { return r == 0 })
 	},
 	// lines keeps the line ends that a person typed inside a paragraph.
 	"lines": func(s string) []string { return strings.Split(s, "\n") },

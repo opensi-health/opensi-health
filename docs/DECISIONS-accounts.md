@@ -452,7 +452,7 @@ the "You are subscribed" page; the Free plan's feature line ("Weekly digest",
 | When it runs | Only with `Delivers()` (a real transport, not dev). Otherwise nothing is read, claimed or sent. |
 | One row | `UPDATE … SET claimed_at = ? WHERE id = ? AND claimed_at IS NULL AND notified_at IS NULL`; one row changed means this run owns it. Send. Then `notified_at`. A failed send clears `claimed_at`, and the row is taken again next minute. |
 | Batch | 20 rows read per statement, at most 100 mails a run, 50 ms apart; stops when the process is told to stop. |
-| The mail | Subject "{Feature} is ready on OpenSI Health". One sentence and one link (`/signin`, `/#alerts`, `/pricing`, `/docs/api`, `/app`). It has a link to leave the waitlist; where none can be made it says that this is the one mail the waitlist sends. |
+| The mail | The subject says what can be done now, "You can now get OpenSI Health Pro". A sentence and one link (`/signin`, `/#alerts`, `/pricing`, `/docs/api`, `/app`). It has a link to leave the waitlist; where none can be made it says that this is the one mail the waitlist sends. |
 | `weekly_email` rows | `Newsletter.Invite`: the normal double opt-in confirm mail, without the per-IP limit. An address that already confirmed gets nothing. Then `notified_at`. Nobody is subscribed without pressing the button on the page the link opens. |
 | Crash between claim and mark | The row keeps its claim and is **not** sent again. `/admin` counts such rows as "claimed, not sent". At most one row per running job. | 
 | Dev mode | No notice: the log is not a mailbox. Rows wait for a real transport. |
