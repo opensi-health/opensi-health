@@ -443,6 +443,13 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 		}
 	}
 
+	// The parts say how far a problem reaches. A mark of "critical" beside
+	// parts that are up is a part of the service out, not all of it.
+	partly := component == "" && partlyUp(s, allow)
+	if partly {
+		out.State = atMost(out.State, probe.OfficialPartial)
+	}
+
 	var (
 		said, parts []string
 		notices     []probe.Notice
@@ -455,7 +462,12 @@ func parseSummaryIn(body []byte, component string, sc scope) (probe.OfficialStat
 				title = i.titleWithComponents()
 			}
 
-			notices = append(notices, i.notice(sc, title))
+			n := i.notice(sc, title)
+			if partly {
+				n.State = atMost(n.State, probe.OfficialPartial)
+			}
+
+			notices = append(notices, n)
 			said = append(said, firstNonEmpty(i.WorstImpact, i.Impact))
 			parts = i.addParts(parts)
 		}
@@ -537,6 +549,31 @@ func allUp(s summary) bool {
 	}
 
 	return true
+}
+
+// partlyUp reports whether the page's own parts say that some of the service
+// works: one of them has a problem, none is fully out and one or more is up.
+// Where every part is up beside an open incident, the page has not marked its
+// parts, and they say nothing. With an allow-list only its parts count.
+func partlyUp(s summary, allow []string) bool {
+	var up, hurt bool
+
+	for _, c := range s.Components {
+		if c.Group || len(allow) > 0 && !containsFold(allow, c.Name) {
+			continue
+		}
+
+		switch impactState(c.Status) {
+		case probe.OfficialMajor:
+			return false
+		case probe.OfficialPartial, probe.OfficialDegraded:
+			hurt = true
+		case probe.OfficialOperational:
+			up = true
+		}
+	}
+
+	return up && hurt
 }
 
 func componentState(s summary, component string) (string, bool) {
