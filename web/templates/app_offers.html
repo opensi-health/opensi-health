@@ -1,35 +1,29 @@
 {{define "app_offers"}}{{$ := .}}{{$path := "/admin/offers"}}
-<div class="ph"><div><span class="over">Admin</span><h1>Offers</h1><p>A lower price of Pro for those who start within its days. After them everybody pays the full price.</p></div>
-<div class="acts"><a class="bt bt-p" href="{{$path}}?do=new">{{icon "plus"}}New offer</a></div></div>
+<div class="ph"><div><span class="over">Admin</span><h1>Offers</h1><p>A lower price of Pro for a few weeks. Afterwards everybody pays the full price again.</p></div>
+<div class="acts"><a class="bt {{if .AtFloor}}bt-s{{else}}bt-p{{end}}" href="{{$path}}?do=new">{{icon "plus"}}New offer</a></div></div>
 {{with .Done}}<div class="toast" role="status">{{.}}</div>{{end}}
 {{if and .Error (not .Form) (not .Floor)}}<p class="err" role="alert">{{.Error}}</p>{{end}}
 
-<div class="stats">
-<div class="pane stat" id="of-full"><span class="k">Full price</span><span class="v">{{.FullMonth}} <small>a month</small></span><span class="k">{{.FullYear}} a year</span></div>
-<div class="pane stat" id="of-now"><span class="k">Everybody pays now</span>{{with .Running}}<span class="v">{{.Month}} <small>a month</small></span><span class="k">{{.Year}} a year, {{.Name}}</span>{{else}}<span class="v">{{.FullMonth}} <small>a month</small></span><span class="k">{{.FullYear}} a year, no offer is on</span>{{end}}</div>
-<div class="pane stat" id="of-floor"><span class="k">Lowest price</span><span class="v">{{.FloorMonth}} <small>a month</small></span><span class="k">{{.FloorYear}} a year. <a href="{{$path}}?do=floor">Change the lowest price</a></span></div>
-</div>
-{{if .AtFloor}}<p class="help" id="of-raise">The full price is the lowest price there is, so no offer can be turned on yet. Raise the prices of the two products at Dodo Payments first, then PRO_PRICE_USD and PRO_PRICE_YEAR_USD here, to the same numbers. Or change the lowest price.</p>
-{{else if .Tests}}<p class="help">Dodo Payments is in test mode: an offer that is on shows only to operators, at the test checkout.</p>
-{{else if not .Sells}}<p class="help">Checkout is not open, so no offer shows on the site.</p>{{end}}
+<section class="pane ops" aria-label="Prices">
+<div class="op" id="of-now"><div class="t"><b>People pay {{with .Running}}{{.Month}} a month or {{.Year}} a year{{else}}{{.FullMonth}} a month or {{.FullYear}} a year{{end}} now</b><p>{{with .Running}}With the offer “{{.Name}}”.{{else}}The full price. No offer is on.{{end}}</p></div></div>
+{{if .Running}}<div class="op" id="of-full"><div class="t"><b>The full price is {{.FullMonth}} a month or {{.FullYear}} a year</b></div></div>
+{{end}}<div class="op" id="of-floor"><div class="t"><b>No offer goes under {{.FloorMonth}} a month or {{.FloorYear}} a year</b><p>Your lowest price.</p></div><div class="go"><a class="bt bt-s bt-sm" href="{{$path}}?do=floor">Change it</a></div></div>
+</section>
+{{if .AtFloor}}<p class="help" id="of-raise">No offer can go on yet, because the full price is already your lowest price. Lower the lowest price here, or raise the full price: first at Dodo Payments, on both products, then in the server’s settings.</p>
+{{else if .Tests}}<p class="help">Payments are in test mode, so only admins see an offer that is on.</p>
+{{else if not .Sells}}<p class="help">Pro is not on sale yet, so no offer shows on the site.</p>{{end}}
 
 {{if .Rows}}
-<section class="pane acts-row" id="open" aria-label="Offers">
-<div class="tw"><table class="t st offers"><thead><tr><th scope="col">Offer</th><th scope="col">State</th><th scope="col">Price</th><th scope="col">Days (UTC)</th><th scope="col">Kept for</th><th scope="col">Buyers</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .Rows}}<tr><td data-l="Offer" class="what"><b>{{.Name}}</b>{{if .Code}}<small class="break-words">Only with the link <span class="mono">{{.Link}}</span></small>{{else}}<small>Everybody</small>{{end}}</td>
-<td data-l="State"><span class="pill pill-{{.Dot}}">{{dot .Dot}}{{.StateName}}</span></td>
-<td data-l="Price" class="what">{{.Month}} a month<small>{{.Year}} a year</small></td><td data-l="Days (UTC)">{{.Days}}</td><td data-l="Kept for" class="sub">{{.Keep}}</td><td data-l="Buyers" class="sub">{{.Buyers}}</td>
-<td class="r"><div class="row-acts">{{if .Draft}}<a class="bt bt-s bt-sm" href="{{$path}}?do=edit&amp;id={{.ID}}" aria-label="Edit {{.Name}}">Edit</a><a class="bt bt-s bt-sm" href="{{$path}}?do=on&amp;id={{.ID}}" aria-label="Turn on {{.Name}}">Turn on</a><a class="bt bt-d bt-sm" href="{{$path}}?do=delete&amp;id={{.ID}}" aria-label="Delete {{.Name}}">Delete</a>{{else}}<a class="bt bt-d bt-sm" href="{{$path}}?do=stop&amp;id={{.ID}}" aria-label="Stop {{.Name}}">Stop</a>{{end}}</div></td></tr>
-{{if eq .State "off"}}<tr><td colspan="7" class="sub">It is not shown: the full price, or test and live mode, is not what it was turned on with, or Stripe or Razorpay sells Pro too. Put that back, or stop it and make a new one.</td></tr>{{end}}{{end}}
-</tbody></table></div>
-</section>
-{{else}}<section class="pane"><div class="blank"><span class="ic">{{icon "tag"}}</span><h3>No offer is planned</h3><p>Everybody pays the full price.</p></div></section>{{end}}
+<section class="pane ops" id="open" aria-label="Offers">
+{{range .Rows}}<div class="op"><div class="t"><b>{{.Name}}</b> <span class="pill pill-{{.Dot}}">{{dot .Dot}}{{.StateName}}</span><p>{{.Month}} a month or {{.Year}} a year, {{if .Code}}only through its link{{else}}for everybody{{end}}. {{.Days}}.</p><small>{{.Keep}}.{{if not .Draft}} {{.Buyers}}.{{end}}{{if .Code}} The link: <span class="mono">{{.Link}}</span>{{end}}{{if eq .State "off"}} It is not shown, because the full price or the way we sell Pro has changed since. Put that back, or stop it and make a new one.{{end}}</small></div>
+<div class="go">{{if .Draft}}{{if not $.AtFloor}}<a class="bt bt-p bt-sm" href="{{$path}}?do=on&amp;id={{.ID}}" aria-label="Turn on {{.Name}}">Turn on</a>{{end}}<a class="bt bt-s bt-sm" href="{{$path}}?do=edit&amp;id={{.ID}}" aria-label="Edit {{.Name}}">Edit</a><a class="bt bt-d bt-sm" href="{{$path}}?do=delete&amp;id={{.ID}}" aria-label="Delete {{.Name}}">Delete</a>{{else}}<a class="bt bt-d bt-sm" href="{{$path}}?do=stop&amp;id={{.ID}}" aria-label="Stop {{.Name}}">Stop</a>{{end}}</div></div>
+{{end}}</section>
+{{else}}<section class="pane"><div class="blank"><span class="ic">{{icon "tag"}}</span><h3>No offer yet</h3><p>Make one and look at it. Nobody sees it until you turn it on.</p></div></section>{{end}}
 
 {{if .Over}}
-<details class="pane" id="over"><summary class="pane-h"><h2>Over</h2><span class="sub">{{len .Over}}</span></summary>
-<div class="tw"><table class="t st"><thead><tr><th scope="col">Offer</th><th scope="col">State</th><th scope="col">Price</th><th scope="col">Days (UTC)</th><th scope="col">Buyers</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .Over}}<tr><td data-l="Offer" class="what"><b>{{.Name}}</b><small>{{if .Code}}With the code <span class="mono">{{.Code}}</span>{{else}}Everybody{{end}}</small></td><td data-l="State" class="sub">{{.StateName}}</td><td data-l="Price" class="what">{{.Month}} a month<small>{{.Year}} a year</small></td><td data-l="Days (UTC)" class="sub">{{.Days}}</td><td data-l="Buyers" class="sub">{{.Buyers}}</td><td class="r"><a class="bt bt-s bt-sm" href="{{$path}}?do=new&amp;from={{.ID}}" aria-label="Make a copy of {{.Name}}">Copy</a></td></tr>{{end}}
-</tbody></table></div></details>
+<details class="pane ops" id="over"><summary class="pane-h"><h2>Earlier offers</h2><span class="sub">{{len .Over}}</span></summary>
+{{range .Over}}<div class="op"><div class="t"><b>{{.Name}}</b> <span class="pill pill-nodata">{{dot "nodata"}}{{.StateName}}</span><p>{{.Month}} a month or {{.Year}} a year, {{if .Code}}only through a link{{else}}for everybody{{end}}. {{.Days}}.</p><small>{{.Buyers}}.</small></div><div class="go"><a class="bt bt-s bt-sm" href="{{$path}}?do=new&amp;from={{.ID}}" aria-label="Make a new offer like {{.Name}}">Make one like it</a></div></div>
+{{end}}</details>
 {{end}}
 
 {{with .Form}}
@@ -38,20 +32,20 @@
 <form class="drawer" method="post" action="{{$path}}">
 <div class="dh"><h2 id="offer-title">{{if .ID}}Edit the draft{{else}}New offer{{end}}</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
-{{with $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}
-<div class="fld"><label for="of-name">Name</label><input class="in" id="of-name" name="name" maxlength="{{$.NameMax}}" autocomplete="off" required value="{{.Name}}"><span class="help">Buyers read it on the pricing page.</span></div>
+{{with $.Error}}<p class="err" role="alert">{{.}}</p>{{else}}{{if $.AtFloor}}<p class="help">You can prepare it now. It can be turned on once the full price is above your lowest price.</p>{{end}}{{end}}
+<div class="fld"><label for="of-name">Name</label><input class="in" id="of-name" name="name" maxlength="{{$.NameMax}}" autocomplete="off" required value="{{.Name}}"><span class="help">People read it on the pricing page.</span></div>
 <div class="grid2">
-<div class="fld"><label for="of-month">Price of a month</label><input class="in" id="of-month" name="month" inputmode="numeric" autocomplete="off" required value="{{.Month}}"><span class="help">Dollars, {{$.FloorMonth}} or more. Full: {{$.FullMonth}}.</span></div>
-<div class="fld"><label for="of-year">Price of a year</label><input class="in" id="of-year" name="year" inputmode="numeric" autocomplete="off" required value="{{.Year}}"><span class="help">Dollars, {{$.FloorYear}} or more. Full: {{$.FullYear}}.</span></div>
+<div class="fld"><label for="of-month">A month, in dollars</label><input class="in" id="of-month" name="month" inputmode="numeric" autocomplete="off" required value="{{.Month}}"><span class="help">{{if $.AtFloor}}The full price is {{$.FullMonth}}{{else}}From {{$.FloorMonth}} to {{$.FullMonth}}, the full price{{end}}</span></div>
+<div class="fld"><label for="of-year">A year, in dollars</label><input class="in" id="of-year" name="year" inputmode="numeric" autocomplete="off" required value="{{.Year}}"><span class="help">{{if $.AtFloor}}The full price is {{$.FullYear}}{{else}}From {{$.FloorYear}} to {{$.FullYear}}, the full price{{end}}</span></div>
 <div class="fld"><label for="of-first">First day</label><input class="in" id="of-first" name="first" type="date" max="{{$.Max}}" value="{{.First}}"></div>
 <div class="fld"><label for="of-last">Last day</label><input class="in" id="of-last" name="last" type="date" min="{{$.Min}}" max="{{$.Max}}" value="{{.Last}}"></div>
 </div>
-<p class="help">An offer to everybody runs {{$.OfferDays}} days at most. After it everybody pays the full price for at least as long, or it would be no offer.</p>
-<div class="fld"><label for="of-keep">A buyer keeps the price</label><select class="in" id="of-keep" name="keep">{{$k := .Keep}}<option value="0"{{if eq $k "0"}} selected{{end}}>For as long as they stay subscribed</option><option value="1"{{if eq $k "1"}} selected{{end}}>For 1 year</option><option value="2"{{if eq $k "2"}} selected{{end}}>For 2 years</option><option value="3"{{if eq $k "3"}} selected{{end}}>For 3 years</option></select></div>
-<div class="fld"><label for="of-code">Code <span class="faint">(optional)</span></label><input class="in mono" id="of-code" name="code" maxlength="{{$.CodeMax}}" autocomplete="off" value="{{.Code}}"><span class="help">With a code only people who have its link get the offer. Without one everybody does.</span></div>
-<div class="fld"><label for="of-most">How many can take it <span class="faint">(optional)</span></label><input class="in" id="of-most" name="most" inputmode="numeric" autocomplete="off" value="{{.Most}}"><span class="help">Empty is no limit. Pages never say how many are left.</span></div>
+<p class="help">An offer for everybody can run {{$.OfferDays}} days at most. The next one has to wait at least as long. Days are UTC.</p>
+<div class="fld"><label for="of-keep">How long a buyer keeps this price</label><select class="in" id="of-keep" name="keep">{{$k := .Keep}}<option value="0"{{if eq $k "0"}} selected{{end}}>For as long as they stay</option><option value="1"{{if eq $k "1"}} selected{{end}}>For 1 year</option><option value="2"{{if eq $k "2"}} selected{{end}}>For 2 years</option><option value="3"{{if eq $k "3"}} selected{{end}}>For 3 years</option></select></div>
+<div class="fld"><label for="of-code">Code <span class="faint">(optional)</span></label><input class="in mono" id="of-code" name="code" maxlength="{{$.CodeMax}}" autocomplete="off" value="{{.Code}}"><span class="help">With a code, only people with its link get the offer.</span></div>
+<div class="fld"><label for="of-most">How many can take it <span class="faint">(optional)</span></label><input class="in" id="of-most" name="most" inputmode="numeric" autocomplete="off" value="{{.Most}}"><span class="help">Leave it empty for no limit. The site never says how many are left.</span></div>
 </div>
-<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="save">Save draft</button></div>
+<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="save">Save the draft</button></div>
 </form>
 </div>
 {{end}}
@@ -60,12 +54,12 @@
 <div class="panel open" id="floor" role="dialog" aria-modal="true" aria-labelledby="floor-title">
 <a class="scrim" href="{{$path}}" aria-label="Close" tabindex="-1"></a>
 <form class="drawer" method="get" action="{{$path}}">
-<div class="dh"><h2 id="floor-title">Lowest price</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
+<div class="dh"><h2 id="floor-title">Your lowest price</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db"><input type="hidden" name="do" value="floor">
 {{with $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}
-<p>Pro is never sold for less, with any offer. Changing it turns nothing on and changes no price.</p>
-<div class="fld"><label for="fl-month">A month</label><input class="in" id="fl-month" name="month" inputmode="numeric" autocomplete="off" required value="{{.Month}}"><span class="help">Now {{.MonthUSD}}. After Dodo’s fee {{.MonthKept}} of it is usually left, and {{.MonthLeast}} at the least.</span></div>
-<div class="fld"><label for="fl-year">A year</label><input class="in" id="fl-year" name="year" inputmode="numeric" autocomplete="off" required value="{{.Year}}"><span class="help">Now {{.YearUSD}}. After Dodo’s fee {{.YearKept}} of it is usually left, and {{.YearLeast}} at the least.</span></div>
+<p>No offer can go under it. Changing it changes no price today.</p>
+<div class="fld"><label for="fl-month">A month, in dollars</label><input class="in" id="fl-month" name="month" inputmode="numeric" autocomplete="off" required value="{{.Month}}"><span class="help">Of {{.MonthUSD}} you usually keep {{.MonthKept}} after Dodo’s fee, and never less than {{.MonthLeast}}.</span></div>
+<div class="fld"><label for="fl-year">A year, in dollars</label><input class="in" id="fl-year" name="year" inputmode="numeric" autocomplete="off" required value="{{.Year}}"><span class="help">Of {{.YearUSD}} you usually keep {{.YearKept}} after Dodo’s fee, and never less than {{.YearLeast}}.</span></div>
 {{template "floor-fee" $}}
 </div>
 <div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit">Continue</button></div>
@@ -79,11 +73,11 @@
 <form class="drawer" method="post" action="{{$path}}">
 <div class="dh"><h2 id="floor-ask-title">Change the lowest price?</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="month" value="{{.Month}}"><input type="hidden" name="year" value="{{.Year}}"><input type="hidden" name="was_month" value="{{$.FloorNow.Month}}"><input type="hidden" name="was_year" value="{{$.FloorNow.Year}}">
-<div class="fp-mail"><dl><dt>A month</dt><dd>{{$.FloorNow.MonthUSD}} now, <b>{{.MonthUSD}}</b> after<br>Usually {{.MonthKept}} of it is left after Dodo’s fee, {{.MonthLeast}} at the least.</dd><dt>A year</dt><dd>{{$.FloorNow.YearUSD}} now, <b>{{.YearUSD}}</b> after<br>Usually {{.YearKept}} of it is left after Dodo’s fee, {{.YearLeast}} at the least.</dd></dl></div>
-<p>It counts from now on, for new offers. Offers that are on and people who pay keep their price.</p>
+<div class="fp-mail"><dl><dt>A month</dt><dd><b>{{.MonthUSD}}</b> instead of {{$.FloorNow.MonthUSD}}<br>You usually keep {{.MonthKept}}, never less than {{.MonthLeast}}</dd><dt>A year</dt><dd><b>{{.YearUSD}}</b> instead of {{$.FloorNow.YearUSD}}<br>You usually keep {{.YearKept}}, never less than {{.YearLeast}}</dd></dl></div>
+<p>It counts for new offers. Offers that are on, and people who pay, keep their price.</p>
 {{template "floor-fee" $}}
 </div>
-<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="floor">Change it</button></div>
+<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="floor">Change the lowest price</button></div>
 </form>
 </div>
 {{end}}
@@ -94,10 +88,10 @@
 <form class="drawer" method="post" action="{{$path}}">
 <div class="dh"><h2 id="on-title">Turn on {{.Name}}?</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
-<p>{{if .Code}}People who open its link{{else}}Everybody{{end}} can start Pro at this price from <b>{{.First}}</b> to <b>{{.Last}}</b>. The pricing page then says:</p>
+<p>{{if .Code}}People who open its link{{else}}Everybody{{end}} can start Pro at this price from <b>{{.First}}</b> to <b>{{.Last}}</b>. The pricing page will say:</p>
 <div class="fp-mail"><dl><dt>Monthly</dt><dd><b>{{.Card.PriceUSD}}</b>{{with .Card.MonthOffer}}<br>{{.}}{{end}}</dd><dt>Yearly</dt><dd><b>{{.Card.PerYear}}</b>{{with .Card.YearOffer}}<br>{{.}}{{end}}</dd></dl></div>
 {{if .Link}}<p>The link to share: <span class="mono break-words">{{.Link}}</span></p>{{end}}
-<p class="help">This makes two discounts at Dodo Payments and asks it for the price. If it names another price, the offer stays off. Once it is on it can be stopped, but not changed{{if .Tests}}. Dodo is in test mode: only operators see it{{end}}.</p>
+<p class="help">Once it is on you can stop it, but not change it. It goes on only if Dodo Payments confirms the price.{{if .Tests}} Payments are in test mode, so only admins see it.{{end}}</p>
 </div>
 <div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="on">Turn on</button></div>
 </form>
@@ -110,8 +104,8 @@
 <form class="drawer" method="post" action="{{$path}}">
 <div class="dh"><h2 id="stop-title">Stop {{.Name}}?</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
-{{if .Early}}<p>It has not begun, so nobody has seen it.</p>{{else}}<p>New buyers pay the full price from now on. Who bought keeps the price they were sold.</p><p>The page promised it until its last day. Stop it only when something is wrong.</p>{{end}}</div>
-<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-d" type="submit" name="do" value="stop">Stop it</button></div>
+{{if .Early}}<p>It has not begun, so nobody has seen it.</p>{{else}}<p>New people pay the full price from now on. Whoever bought keeps their price.</p><p>The pricing page promised it until its last day, so stop it only when something is wrong.</p>{{end}}</div>
+<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-d" type="submit" name="do" value="stop">Stop the offer</button></div>
 </form>
 </div>
 {{end}}
@@ -122,10 +116,10 @@
 <form class="drawer" method="post" action="{{$path}}">
 <div class="dh"><h2 id="delete-title">Delete {{.Name}}?</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
 <div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><p>It is a draft, so nobody has seen it.</p></div>
-<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-d" type="submit" name="do" value="delete">Delete it</button></div>
+<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-d" type="submit" name="do" value="delete">Delete the draft</button></div>
 </form>
 </div>
 {{end}}
 {{end}}
 
-{{define "floor-fee"}}<p class="help">Dodo’s fee, read on {{.FeeRead}}: usually 6% and 40 cents. At the most 14% and 40 cents, counted on the price with 27% tax: PayPal, or a payment that failed first. What the site itself costs us, like email, is not taken off here.</p>{{end}}
+{{define "floor-fee"}}<p class="help">Dodo’s fee is usually 6% and 40 cents, and at most 14% and 40 cents (as of {{.FeeRead}}). What the site itself costs is not taken off.</p>{{end}}

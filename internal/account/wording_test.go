@@ -28,9 +28,9 @@ func TestDashboardWordsThePlansLimits(t *testing.T) {
 		want  []string
 		never []string
 	}{
-		{Free, []string{"Your plan covers 3 services.", "Your account.", "<dt>Plan</dt><dd>Free</dd>"}, solo},
-		{Pro, []string{"Your plan covers unlimited services.", "Your account."}, solo},
-		{Team, []string{"Your plan includes 10 seats.", "Your plan covers unlimited services.", `href="/app/settings?tab=team"`}, nil},
+		{Free, []string{"Free covers 3 services.", "Your account and what we send you.", "<dt>Plan</dt><dd>Free"}, solo},
+		{Pro, []string{"Your account and what we send you."}, solo},
+		{Team, []string{"Your plan includes 10 seats.", `href="/app/settings?tab=team"`}, nil},
 		{Enterprise, []string{"Your plan includes unlimited seats."}, nil},
 	} {
 		r := newHandlerRig(t, "https://health.example")
@@ -51,7 +51,7 @@ func TestDashboardWordsThePlansLimits(t *testing.T) {
 			}
 		}
 
-		for _, slip := range []string{" 1 seats", " 1 services", " 1 private probes"} {
+		for _, slip := range []string{" 1 seats", " 1 services", " 1 checks"} {
 			if strings.Contains(page, slip) {
 				t.Errorf("%s: the dashboard says %q", tc.plan, slip)
 			}
@@ -70,8 +70,8 @@ func TestRefusalsWordALimitOfOne(t *testing.T) {
 		err  error
 		want string
 	}{
-		"alerts": {CanAddAlert(Free, 1), "The Free plan includes alerts for 1 service. Upgrade to Pro for unlimited alerts."},
-		"probes": {CanAddPrivateProbe(Free, 1), "The Free plan includes 1 private probe. Upgrade for more."},
+		"alerts": {CanAddAlert(Free, 1), "Free covers alerts for 1 service. Remove one to add another. Pro has no limit."},
+		"probes": {CanAddPrivateProbe(Free, 1), "Free includes 1 check of your own calls. Remove one to add another."},
 		"seats":  {CanAddSeat(Free, 2), "The Free plan includes 2 seats. Contact us for more."},
 	} {
 		if tc.err == nil || tc.err.Error() != tc.want {
@@ -85,8 +85,8 @@ func TestRefusalsWordALimitOfOne(t *testing.T) {
 		err  error
 		want string
 	}{
-		"alerts": {CanAddAlert(Free, 3), "The Free plan includes alerts for 3 services. Upgrade to Pro for unlimited alerts."},
-		"probes": {CanAddPrivateProbe(Pro, 5), "The Pro plan includes 5 private probes. Upgrade for more."},
+		"alerts": {CanAddAlert(Free, 3), "Free covers alerts for 3 services. Remove one to add another. Pro has no limit."},
+		"probes": {CanAddPrivateProbe(Pro, 5), "Pro includes 5 checks of your own calls. Remove one to add another."},
 		"seats":  {CanAddSeat(Team, 10), "The Team plan includes 10 seats. Contact us for more."},
 	} {
 		if tc.err == nil || tc.err.Error() != tc.want {

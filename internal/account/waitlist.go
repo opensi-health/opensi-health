@@ -850,10 +850,10 @@ func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
 
 		for _, r := range rows {
 			v := h.waitRow(r)
-			v.Wrote, v.WroteID = wroteWord(wrote[r.Email], shortDay)
+			v.Wrote, v.WroteID = wroteWord(wrote[r.Email], s.Day)
 			// The day is enough on the page. The export has the time.
-			if v.Joined = shortDay(r.CreatedAt); !r.NotifiedAt.IsZero() {
-				v.Notified = shortDay(r.NotifiedAt)
+			if v.Joined = s.Day(r.CreatedAt); !r.NotifiedAt.IsZero() {
+				v.Notified = s.Day(r.NotifiedAt)
 			}
 
 			if l.Pro {

@@ -116,7 +116,15 @@ type Viewer struct {
 	// TestMode: payments run in the provider's test mode. Only admins see
 	// it, as a bar over the signed-in pages.
 	TestMode bool
+	// Times knows the time zone the visitor reads times in; nil is UTC.
+	Times *account.Session
 }
+
+// When is a moment in the visitor's own time zone: "26 Dec 14:35 IST".
+func (v Viewer) When(t time.Time) string { return v.Times.When(t) }
+
+// Day is a date in the visitor's own time zone.
+func (v Viewer) Day(t time.Time) string { return v.Times.Day(t) }
 
 // Deps is everything the site needs.
 type Deps struct {
@@ -982,6 +990,11 @@ func (w *Web) fail(ctx *gofr.Context, err error) (any, error) {
 	// The name of a submitted website, right or wrong, goes no further.
 	if httpx.NamesSite(path) {
 		p, path = w.quiet(ctx, titled(strconv.Itoa(code)), msg, "/"), "/"
+	}
+
+	// Somebody signed in keeps their way back.
+	if code == 404 && !p.Viewer.SignedIn && w.Viewer != nil && w.SessionCookie != "" && httpx.From(ctx).Cookie(w.SessionCookie) != "" {
+		p.Viewer = w.Viewer(ctx)
 	}
 
 	p.NoIndex = true

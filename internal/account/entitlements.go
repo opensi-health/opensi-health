@@ -155,7 +155,7 @@ func CanAddAlert(p Plan, current int) error {
 		return nil
 	}
 
-	return refuse("The %s plan includes alerts for %s. Upgrade to Pro for unlimited alerts.", Name(p), quantity(l.MaxAlertServices, "service", "services"))
+	return refuse("%s covers alerts for %s. Remove one to add another. Pro has no limit.", Name(p), quantity(l.MaxAlertServices, "service", "services"))
 }
 
 // CanAddAlerts reports whether a team with alerts for covered services may
@@ -173,7 +173,7 @@ func CanAddAlerts(p Plan, covered, adding int) error {
 		return CanAddAlert(p, covered)
 	}
 
-	return refuse("The %s plan includes alerts for %s. You can add %s. Upgrade to Pro for unlimited alerts.",
+	return refuse("%s covers alerts for %s. You can add %s. Pro has no limit.",
 		Name(p), quantity(lim, "service", "services"), quantity(room, "more service", "more services"))
 }
 
@@ -231,7 +231,7 @@ func CanUseDriftAlerts(p Plan) error {
 		return nil
 	}
 
-	return refuse("The %s plan does not include drift alerts. Upgrade to Pro to add them.", Name(p))
+	return refuse("Alerts about changed answers are part of Pro, not of %s.", Name(p))
 }
 
 // CanAddPrivateProbe reports whether a team with current private probes may
@@ -243,10 +243,10 @@ func CanAddPrivateProbe(p Plan, current int) error {
 	}
 
 	if l.PrivateProbes == 0 {
-		return refuse("The %s plan does not include private probes. Upgrade to Pro for %d.", Name(p), LimitsFor(Pro).PrivateProbes)
+		return refuse("Checks of your own calls are part of Pro, not of %s.", Name(p))
 	}
 
-	return refuse("The %s plan includes %s. Upgrade for more.", Name(p), quantity(l.PrivateProbes, "private probe", "private probes"))
+	return refuse("%s includes %s of your own calls. Remove one to add another.", Name(p), quantity(l.PrivateProbes, "check", "checks"))
 }
 
 // PrivateProbeActive reports whether a team's position-th private probe
@@ -296,7 +296,7 @@ func CanCreateAPIKey(p Plan) error {
 		return nil
 	}
 
-	return refuse("The %s plan does not include API keys. Upgrade to Pro for %s calls a month.", Name(p), grouped(LimitsFor(Pro).APICallsPerMonth))
+	return refuse("API keys are part of Pro, not of %s.", Name(p))
 }
 
 // HistoryWindow is how far back a plan may read history. bounded is false
@@ -448,9 +448,8 @@ const ownCallsSuffix = " of your own calls"
 
 // CancelWords is how a paid plan is cancelled, as the pricing page and the
 // Billing page both say it.
-const CancelWords = "The team owner can cancel under Billing in the dashboard, with Manage subscription, " +
-	"or you can write to us from the address you signed in with and we cancel within one working day. " +
-	"The plan stays active until the end of the month or year you paid for, and you are not charged again."
+const CancelWords = "Press Manage subscription under Billing, or write to us from the address you sign in with and we cancel within one working day. " +
+	"You keep the plan to the end of the month or year you paid for, and you are not charged again."
 
 // proFeatures is the Pro card: what Pro adds to Free that works today,
 // written from its Limits. The checks of the buyer's own calls come first.
@@ -462,7 +461,7 @@ func proFeatures() []string {
 	}
 
 	for _, f := range allowances(Pro, Free) {
-		if !strings.HasSuffix(f, "private probes") && !strings.HasSuffix(f, "private probe") {
+		if !strings.HasSuffix(f, ownCallsSuffix) {
 			out = append(out, f)
 		}
 	}
@@ -552,7 +551,7 @@ func allowances(p, above Plan) []string {
 	}
 
 	if l.PrivateProbes != base.PrivateProbes {
-		out = append(out, sentence(quantity(l.PrivateProbes, "private probe", "private probes")))
+		out = append(out, sentence(quantity(l.PrivateProbes, "check", "checks")+ownCallsSuffix))
 	}
 
 	if l.SLAReports && !base.SLAReports {

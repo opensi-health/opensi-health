@@ -74,7 +74,7 @@ func TestThePagesStateTheIntervalsThatRun(t *testing.T) {
 func TestASmallAmountIsNotShownAsZero(t *testing.T) {
 	t.Parallel()
 
-	for f, want := range map[float64]string{0: "$0.0000", 0.00004: "$0.000040", 0.42: "$0.4200", 12: "$12.0000"} {
+	for f, want := range map[float64]string{0: "$0", 0.00004: "$0.00004", 0.0000001: "under $0.000001", 0.42: "$0.42", 0.1234: "$0.1234", 12: "$12.00"} {
 		if got := usd(f); got != want {
 			t.Errorf("usd(%v) = %q, want %q", f, got, want)
 		}

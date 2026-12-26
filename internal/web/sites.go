@@ -18,6 +18,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/proof"
 	"github.com/opensi-health/opensi-health/internal/sites"
 	"github.com/opensi-health/opensi-health/internal/status"
+	"github.com/opensi-health/opensi-health/internal/store"
 )
 
 // The pages of the websites anyone may add: /add, /site/{host}, its
@@ -904,6 +905,12 @@ func (w *Web) adminSites(ctx *gofr.Context) (any, error) {
 	p.Viewer, p.Nav, p.Section = v, "admin", "admin-sites"
 
 	o := w.Sites.Overview()
+
+	// One that waits for an answer is asked about once, in the first list.
+	o.New = slices.DeleteFunc(slices.Clone(o.New), func(n sites.NewSite) bool {
+		return slices.ContainsFunc(o.Open, func(a sites.Entry) bool { return a.Host == n.Host })
+	})
+
 	p.D = map[string]any{"Address": ex.IP, "O": o, "Done": ex.Query.Get("done"), "Max": o.Max, "PerDay": sites.SiteDay}
 
 	if o.Trial.Running {
@@ -911,6 +918,46 @@ func (w *Web) adminSites(ctx *gofr.Context) (any, error) {
 	}
 
 	return w.private(ctx, "admin_sites", p)
+}
+
+// siteAsk says what somebody wants looked at, in a sentence.
+func siteAsk(e sites.Entry) string {
+	many := Count(e.N, "person", "people")
+
+	if e.Why == store.ReviewReport {
+		as := map[string]string{"harmful": " as harmful", "off_topic": " as not about AI", "name": " for a name that isn’t theirs", "wrong": " for wrong data"}[e.Said]
+
+		return "Reported by " + many + as + "."
+	}
+
+	switch e.Said {
+	case "name":
+		return "The name looks like one we know, so it waits for you."
+	case "filter":
+		return "The safety filter did not answer, so it waits for you."
+	case "is":
+		return many + " asked again: it is an AI product, they say."
+	case "runs":
+		return many + " asked again: AI products run on it, they say."
+	}
+
+	return many + " asked for a page."
+}
+
+// siteFits says why a site has a page, in a sentence.
+func siteFits(s sites.NewSite) string {
+	switch s.Fit {
+	case "list":
+		return "It is on our list."
+	case "owner":
+		return "Its owner says it runs on " + strings.Join(s.Uses, ", ") + "."
+	case "review":
+		return "You gave it a page."
+	case "":
+		return ""
+	}
+
+	return "Its website mentions: " + s.Terms + "."
 }
 
 // adminSitesPost keeps or removes one or many, or tries names.
@@ -925,17 +972,21 @@ func (w *Web) adminSitesPost(ctx *gofr.Context) (any, error) {
 		return w.fail(ctx, httpx.Forbidden("This form has expired. Go back, refresh and try again."))
 	}
 
-	done, action := 0, ex.Form.Get("action")
+	done, action, hosts := 0, ex.Form.Get("action"), ex.Form["host"]
+
+	// A row's own button names what to do and the site it stands beside.
+	one, host, single := strings.Cut(ex.Form.Get("one"), ":")
+	if single {
+		action, hosts = one, []string{host}
+	}
 
 	switch action {
 	case "try":
 		// It goes on after this answer.
 		if w.Sites.Try(w.Root, ex.Form.Get("names")) {
-			done = 1
+			return response.Redirect{URL: "/admin/sites?done=try#try"}, nil
 		}
 	case "keep", "remove":
-		hosts := ex.Form["host"]
-
 		for _, h := range hosts[:min(len(hosts), 500)] {
 			ok := false
 
@@ -945,7 +996,7 @@ func (w *Web) adminSitesPost(ctx *gofr.Context) (any, error) {
 				// A name is given to one site at a time.
 				name := ""
 				if len(hosts) == 1 {
-					name = ex.Form.Get("name")
+					name = ex.Form.Get("name:" + h)
 				}
 
 				ok = w.Sites.Keep(ctx, h, name)

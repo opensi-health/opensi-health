@@ -6,14 +6,15 @@ import (
 )
 
 // OperatorWork is what the operators' overview counts across teams: what
-// waits for a person, and how much each part of the site is used. Counts only.
+// waits for a person, and how much each part of the site is used.
 type OperatorWork struct {
 	// Waiting for a person.
-	Corrections   int // an owner's requests nobody has answered
-	PaymentsStuck int // subscriptions whose payment failed or is on hold
-	SponsorOwed   int // refunds to a sponsor that did not go through
-	AlertsCapped  int // emails of the last day left out by the day's limit
-	WrittenFailed int // emails an operator wrote within writtenNews that did not arrive, or may not have
+	Corrections   int      // an owner's requests nobody has answered
+	PaymentsStuck int      // subscriptions whose payment failed or is on hold
+	PaymentsWho   []string // the owners of the first of them
+	SponsorOwed   int      // refunds to a sponsor that did not go through
+	AlertsCapped  int      // emails of the last day left out by the day's limit
+	WrittenFailed int      // emails an operator wrote within writtenNews that did not arrive, or may not have
 	// AlertsFailed are the alerts of the last day that never went out, by the
 	// kind of place they were for.
 	AlertsFailed map[string]int
@@ -31,7 +32,8 @@ type OperatorWork struct {
 // saying so.
 const writtenNews = 14 * 24 * time.Hour
 
-// OperatorWork reads the counts in three statements.
+// OperatorWork reads the counts in three statements, and who to write to about
+// a failed payment in one more.
 func (s *Store) OperatorWork(ctx context.Context, now time.Time) (OperatorWork, error) {
 	w := OperatorWork{Places: map[string]int{}, AlertsFailed: map[string]int{}}
 	day := T(now.Add(-24 * time.Hour))
@@ -57,12 +59,44 @@ func (s *Store) OperatorWork(ctx context.Context, now time.Time) (OperatorWork, 
 		return w, err
 	}
 
+	if w.PaymentsStuck > 0 {
+		if w.PaymentsWho, err = s.stuckOwners(ctx); err != nil {
+			return w, err
+		}
+	}
+
 	if err := s.byKind(ctx, w.Places, `SELECT kind, COUNT(*) FROM alert_channels WHERE enabled = 1 GROUP BY kind`); err != nil {
 		return w, err
 	}
 
 	return w, s.byKind(ctx, w.AlertsFailed, `SELECT c.kind, COUNT(*) FROM alert_deliveries d JOIN alert_channels c ON c.id = d.channel_id
 		 WHERE d.status = ? AND d.created_at >= ? AND d.event <> 'test' GROUP BY c.kind`, DeliveryFailed, day)
+}
+
+// stuckMost is how many owners the overview names.
+const stuckMost = 3
+
+// stuckOwners are the addresses of the owners whose payment failed.
+func (s *Store) stuckOwners(ctx context.Context) ([]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT u.email FROM subscriptions p JOIN teams t ON t.id = p.team_id JOIN users u ON u.id = t.owner_id
+		WHERE p.status IN ('past_due','unpaid','halted') ORDER BY u.email LIMIT ?`, stuckMost)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []string
+
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+
+		out = append(out, email)
+	}
+
+	return out, rows.Err()
 }
 
 // byKind fills a count for each kind of place alerts go to.

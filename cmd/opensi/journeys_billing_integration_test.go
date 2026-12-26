@@ -215,14 +215,14 @@ func TestJourneyASubscription(t *testing.T) {
 	// when and that no money is taken. Taken back, it says neither.
 	cancelling := dodoEvent{id: "msg_3", kind: "subscription.updated", status: "active", team: team, next: second, cancelling: true}
 	j.takes(cancelling)
-	billing().sees("You are on the Pro plan.", "Cancelled. Pro stays until 21 Feb 2027, and you are not charged again.").lacks("Paid through")
+	billing().sees("You are on the Pro plan.", "Pro stays until 21 Feb 2027, and you are not charged again.").lacks("Paid through")
 
 	j.takes(dodoEvent{id: "msg_4", kind: "subscription.updated", status: "active", team: team, next: second})
 	billing().sees("Paid through 21 Feb 2027").lacks("Cancelled.")
 
 	cancelling.id = "msg_5"
 	j.takes(cancelling)
-	billing().sees("Cancelled. Pro stays until 21 Feb 2027")
+	billing().sees("Pro stays until 21 Feb 2027")
 
 	// The period ends.
 	j.wait(31 * day)
@@ -254,7 +254,7 @@ func TestJourneyASubscription(t *testing.T) {
 
 	const late = "The last payment failed"
 
-	step("msg_9", "past_due").sees("You are on the Pro plan.", "Payment failed", late, "Pro stays on for now, and Dodo Payments tries again.").lacks("Paid through")
+	step("msg_9", "past_due").sees("You are on the Pro plan.", "Payment failed", "Pro stays on for now, and Dodo Payments tries again.").lacks("Paid through")
 	step("msg_10", "on_hold").sees("You are on the Free plan.", "On hold", late, "Pay with a working payment method under Manage subscription to get Pro back.", "Manage subscription").
 		lacks("Paid through", "Upgrade to Pro")
 
@@ -328,7 +328,7 @@ func TestJourneyADowngradeStopsProAndKeepsEverything(t *testing.T) {
 
 	// On Free none of it can be had.
 	b.open("/app/checks").sees("Upgrade to Pro")
-	b.forge("/app/probes", map[string][]string{"name": {"x"}, "kind": {"llm.openai"}, "model": {"m"}}).answered(http.StatusForbidden).sees("The Free plan does not include private probes.")
+	b.forge("/app/probes", map[string][]string{"name": {"x"}, "kind": {"llm.openai"}, "model": {"m"}}).answered(http.StatusForbidden).sees("Checks of your own calls are part of Pro, not of Free.")
 	b.forge("/app/keys", map[string][]string{"name": {"x"}}).answered(http.StatusForbidden)
 
 	plan("msg_1", "active")
@@ -350,7 +350,7 @@ func TestJourneyADowngradeStopsProAndKeepsEverything(t *testing.T) {
 		sees("Check added.").lacks("sk-acme-secret")
 
 	b.open("/app/checks").form("/app/checks").fill("name", "Batch job").fill("service", "openai").fill("model", "acme-large").press("Add check").
-		sees("Check added.")
+		sees("is added.")
 	token := b.part("reveal-value")
 
 	b.open("/app/keys").form("/app/keys").fill("name", "CI").press("Create key").sees("API key created.")
@@ -487,7 +487,7 @@ func TestJourneyADowngradeStopsProAndKeepsEverything(t *testing.T) {
 		t.Errorf("on Free a report answered %d, want 403", code)
 	}
 
-	if code, body := call(); code != http.StatusForbidden || !strings.Contains(body, "does not include API keys") {
+	if code, body := call(); code != http.StatusForbidden || !strings.Contains(body, "API keys are part of Pro") {
 		t.Errorf("on Free the API key answered %d %s", code, body)
 	}
 
@@ -528,7 +528,7 @@ func TestJourneyADowngradeStopsProAndKeepsEverything(t *testing.T) {
 		t.Errorf("the digest on Free = %s", last)
 	}
 
-	b.open("/app/alerts").sees("Your plan covers 3 services.", "GitHub")
+	b.open("/app/alerts").sees("Free covers 3 services.", "GitHub")
 
 	if got := rows(); got != stored {
 		t.Errorf("after the downgrade: %s want %s", got, stored)

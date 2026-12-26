@@ -23,7 +23,7 @@ func alertFrom(s status.Status) string {
 	return "Any problem"
 }
 
-// severities are the choices of "Alert me from", on marking the one in use.
+// severities are the choices of "Alert me about", on marking the one in use.
 func severities(on status.Status) []option {
 	out := make([]option, 0, 3)
 	for _, s := range []status.Status{status.Degraded, status.Partial, status.Major} {

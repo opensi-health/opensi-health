@@ -167,7 +167,7 @@ func TestI86WhereAnAlertGoes(t *testing.T) {
 	r := newAlertsRig(t)
 
 	page := r.see("/app/alerts", nil)
-	contains(t, page, "Sent to", `data-l="Sent to" class="sub">Every channel<`, `data-l="Sent to" class="sub">Payments<`,
+	contains(t, page, "Sent to", `data-l="Sent to" class="sub r-w">Every channel<`, `data-l="Sent to" class="sub r-w">Payments<`,
 		"Some alerts go only to the channels you chose for them.")
 
 	// Its only channel goes: the question says so first, and the list after.
@@ -273,7 +273,7 @@ func TestI87AChannelIsTakenBack(t *testing.T) {
 		t.Fatalf("undo: %v, %v", out, err)
 	}
 
-	contains(t, r.see("/app/alerts", nil), `data-l="Sent to" class="sub">Payments<`)
+	contains(t, r.see("/app/alerts", nil), `data-l="Sent to" class="sub r-w">Payments<`)
 }
 
 // INV-I88: a channel can be named, and is called that wherever it is listed.
@@ -325,10 +325,10 @@ func TestI89TheHistoryOfSentAlerts(t *testing.T) {
 
 	page := r.see("/app/history", nil)
 	contains(t, page, `href="/incidents/4">OpenAI: Partial outage`, "The endpoint answered 500.", "Old room (removed)", "Delivered", "Waiting for the daily email",
-		"Skipped: the day’s email limit was reached", "Old address (removed)", "Not sent: the channel was removed", "Not known: we stopped while sending it", "Test alert", `action="/app/history/9/retry"`)
+		"Not sent: over the day’s email limit", "Old address (removed)", "Not sent: you removed the channel", "Not known: we stopped while sending it", "Test alert", `action="/app/history/9/retry"`)
 
-	if n := strings.Count(page, "Waiting for the daily email"); n != 1 {
-		t.Errorf("%d alerts wait for the daily email, want the one whose channel is there", n)
+	if n := strings.Count(page, "Waiting for the daily email"); n != 2 {
+		t.Errorf("%d alerts wait for the daily email, want the one whose channel is there, worded for a phone and a wide screen", n)
 	}
 
 	if n := strings.Count(page, "/retry"); n != 1 {

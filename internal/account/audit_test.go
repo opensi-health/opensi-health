@@ -754,8 +754,8 @@ func TestActivityPaging(t *testing.T) {
 			}
 
 			for _, line := range strings.Split(got, "<tr>")[2:] {
-				_, name, _ := strings.Cut(line, `Created the API key "`)
-				name, _, _ = strings.Cut(name, `"`)
+				_, name, _ := strings.Cut(line, `Created the API key “`)
+				name, _, _ = strings.Cut(name, `”`)
 				seen = append(seen, name)
 			}
 
@@ -824,10 +824,10 @@ func TestActivityOwnerAndMember(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		`Created the API key "ada's key".`, `Created the API key "bob's key".`, "The plan changed.", "OpenSI Health",
+		`Created the API key “ada's key”.`, `Created the API key “bob's key”.`, "The plan changed.", "OpenSI Health",
 		"Tried to revoke an API key. It was refused.", "Tried to add a check. It failed on our side.",
-		"b***@example.com", `<td data-l="Who">You</td>`, "What was done in this team, and what was refused.",
-		"Times are UTC.", "Rows are kept for 365 days.", "Done", "Refused", "Failed", "UTC",
+		"b***@example.com", `<td data-l="Who" class="r-w">You</td>`, "What was done in your account, newest first.",
+		"Times are UTC.", "Kept for 365 days.", "Done", "Refused", "Failed", "UTC",
 	} {
 		if !strings.Contains(owner, want) {
 			t.Errorf("the owner's section does not say %q:\n%s", want, owner)
@@ -857,7 +857,7 @@ func TestActivityOwnerAndMember(t *testing.T) {
 		}
 	}
 
-	if !strings.Contains(member, "What you did in this team.") {
+	if !strings.Contains(member, "What you did here.") {
 		t.Errorf("a member's section does not say whose rows these are:\n%s", member)
 	}
 }
@@ -1306,8 +1306,8 @@ func TestAdminAuditAccess(t *testing.T) {
 	page := stdhtml.UnescapeString(html(t, out))
 
 	for _, want := range []string{
-		"Audit log", "apikey.create", fmt.Sprintf(`Created the API key "key 003 of team %d".`, ada.TeamID), "apikey 3", "a***@example.com",
-		"Times are UTC.", "Rows are kept for 365 days.", "UTC", `action="/admin/audit"`, "no IP address",
+		"Audit log", "apikey.create", fmt.Sprintf(`Created the API key “key 003 of team %d”.`, ada.TeamID), "apikey 3", "a***@example.com",
+		"It is kept for 365 days.", " UTC</p>", `action="/admin/audit"`, "no IP address",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the operator's page does not say %q", want)
@@ -1349,7 +1349,7 @@ func TestAdminAuditFilters(t *testing.T) {
 			t.Fatalf("%v: %v", q, err)
 		}
 
-		return bodyRows(section(html(t, out), "rows"))
+		return strings.Count(section(html(t, out), "rows"), `<div class="op">`)
 	}
 
 	day3 := day1.Add(48 * time.Hour).Format(dateOnly)
@@ -1386,20 +1386,20 @@ func TestAdminAuditFilters(t *testing.T) {
 		q   url.Values
 		say string
 	}{
-		"team word":        {url.Values{"team": {"acme"}}, "The team filter must be a team ID: a whole number such as 42"},
-		"team negative":    {url.Values{"team": {"-1"}}, "The team filter must be a team ID"},
-		"team injection":   {url.Values{"team": {"1 OR 1=1"}}, "The team filter must be a team ID"},
-		"actor word":       {url.Values{"actor": {"ada@example.com"}}, "The actor filter must be a user ID: a whole number such as 7, or 0 for the system"},
-		"action wildcard":  {url.Values{"action": {"api%"}}, `The action filter must be the start of an action name, such as "apikey." or "signin"`},
-		"action upper":     {url.Values{"action": {"APIKEY"}}, "lower-case letters, digits, dots and underscores"},
-		"action too long":  {url.Values{"action": {strings.Repeat("a", 49)}}, "at most 48 characters"},
-		"outcome":          {url.Values{"outcome": {"success"}}, "The outcome filter must be ok, refused or error"},
-		"from not a date":  {url.Values{"from": {"yesterday"}}, `The "from" date must look like 2026-10-06 (year-month-day, UTC).`},
-		"from wrong order": {url.Values{"from": {"06/10/2026"}}, `The "from" date must look like 2026-10-06`},
-		"to not a date":    {url.Values{"to": {"2026-13-40"}}, `The "to" date must look like 2026-10-06`},
-		"from after to":    {url.Values{"from": {"2026-10-06"}, "to": {"2026-10-01"}}, `The "from" date must not be after the "to" date.`},
-		"cursor":           {url.Values{"before": {"x"}}, "The page position is not valid. Open the audit log again from its first page."},
-		"cursor zero":      {url.Values{"before": {"0"}}, "The page position is not valid."},
+		"team word":        {url.Values{"team": {"acme"}}, "A team’s number is a whole number, such as 42."},
+		"team negative":    {url.Values{"team": {"-1"}}, "A team’s number is a whole number"},
+		"team injection":   {url.Values{"team": {"1 OR 1=1"}}, "A team’s number is a whole number"},
+		"actor word":       {url.Values{"actor": {"ada@example.com"}}, "A person’s number is a whole number, such as 7, or 0 for what the site did itself."},
+		"action wildcard":  {url.Values{"action": {"api%"}}, "Pick what to show from the list."},
+		"action upper":     {url.Values{"action": {"APIKEY"}}, "Pick what to show from the list."},
+		"action too long":  {url.Values{"action": {strings.Repeat("a", 49)}}, "Pick what to show from the list."},
+		"outcome":          {url.Values{"outcome": {"success"}}, "Pick how it ended from the list."},
+		"from not a date":  {url.Values{"from": {"yesterday"}}, "Pick the first day, or type it like 2026-10-06."},
+		"from wrong order": {url.Values{"from": {"06/10/2026"}}, "Pick the first day"},
+		"to not a date":    {url.Values{"to": {"2026-13-40"}}, "Pick the last day, or type it like 2026-10-06."},
+		"from after to":    {url.Values{"from": {"2026-10-06"}, "to": {"2026-10-01"}}, "The first day is after the last one."},
+		"cursor":           {url.Values{"before": {"x"}}, "This address is not complete. Open the audit log again from the menu."},
+		"cursor zero":      {url.Values{"before": {"0"}}, "This address is not complete."},
 	} {
 		out, err := r.get(r.h.AdminAudit, rootCookie, c.q)
 		if statusOf(err) != http.StatusBadRequest {
@@ -1413,7 +1413,7 @@ func TestAdminAuditFilters(t *testing.T) {
 			t.Errorf("%s: the page does not say %q", name, c.say)
 		}
 
-		if strings.Contains(page, "of team") || strings.Contains(page, "<tbody>") {
+		if strings.Contains(page, "of team") || strings.Contains(page, `<div class="op">`) {
 			t.Errorf("%s: a refused filter still listed rows", name)
 		}
 	}
@@ -1440,7 +1440,7 @@ func TestAdminAuditPaging(t *testing.T) {
 		}
 
 		rows := section(stdhtml.UnescapeString(html(t, out)), "rows")
-		sizes = append(sizes, bodyRows(rows))
+		sizes = append(sizes, strings.Count(rows, `<div class="op">`))
 
 		if strings.Contains(rows, fmt.Sprintf("of team %d", eva.TeamID)) {
 			t.Fatal("the team filter was lost on a later page")
@@ -1596,27 +1596,27 @@ func TestAuditWording(t *testing.T) {
 		"Switched to this team.": row(ActTeamSwitch, OutcomeOK, Detail{}),
 		"Tried to switch to another team. Refused: not a member of that team.":                  row(ActTeamSwitch, OutcomeRefused, Detail{Reason: ReasonNotMember}),
 		"Tried to switch to another team. Refused: that team's plan does not include the seat.": row(ActTeamSwitch, OutcomeRefused, Detail{Reason: ReasonSeat}),
-		`Created the API key "CI pipeline".`:                                                    row(ActKeyCreate, OutcomeOK, Detail{Name: "CI pipeline"}),
+		`Created the API key “CI pipeline”.`:                                                    row(ActKeyCreate, OutcomeOK, Detail{Name: "CI pipeline"}),
 		"Created an API key.":                                                                   row(ActKeyCreate, OutcomeOK, Detail{}),
-		"Tried to create an API key. Refused: the plan does not include it.":                    row(ActKeyCreate, OutcomeRefused, Detail{Reason: ReasonPlanLimit}),
+		"Tried to create an API key. Refused: it is more than the plan includes.":               row(ActKeyCreate, OutcomeRefused, Detail{Reason: ReasonPlanLimit}),
 		"Tried to create an API key. It failed on our side.":                                    row(ActKeyCreate, OutcomeError, Detail{}),
-		`Revoked the API key "CI pipeline".`:                                                    row(ActKeyRevoke, OutcomeOK, Detail{Name: "CI pipeline"}),
-		"Tried to revoke an API key. Refused: nothing with that ID belongs to this team.":       row(ActKeyRevoke, OutcomeRefused, Detail{Reason: ReasonNotFound}),
-		`Added the check "Our gateway".`:                                                        row(ActProbeAdd, OutcomeOK, Detail{Name: "Our gateway"}),
-		`Removed the check "Our gateway".`:                                                      row(ActProbeDelete, OutcomeOK, Detail{Name: "Our gateway"}),
-		`Added the alert "OpenAI, status".`:                                                     row(ActAlertAdd, OutcomeOK, Detail{Name: "OpenAI, status"}),
-		`Removed the alert "OpenAI, status".`:                                                   row(ActAlertDelete, OutcomeOK, Detail{Name: "OpenAI, status"}),
-		`Put back the alert "OpenAI, status".`:                                                  row(ActAlertRestore, OutcomeOK, Detail{Name: "OpenAI, status"}),
-		`Changed where the alert "OpenAI, status" goes, to: Slack, Payments.`:                   row(ActAlertChannels, OutcomeOK, Detail{Name: "OpenAI, status", To: "Slack, Payments"}),
-		`Renamed the channel "email a***@example.com".`:                                         row(ActChannelRename, OutcomeOK, Detail{Name: "email a***@example.com"}),
-		`Put back the channel "email a***@example.com".`:                                        row(ActChannelRestore, OutcomeOK, Detail{Name: "email a***@example.com"}),
+		`Revoked the API key “CI pipeline”.`:                                                    row(ActKeyRevoke, OutcomeOK, Detail{Name: "CI pipeline"}),
+		"Tried to revoke an API key. Refused: it was not there any more.":                       row(ActKeyRevoke, OutcomeRefused, Detail{Reason: ReasonNotFound}),
+		`Added the check “Our gateway”.`:                                                        row(ActProbeAdd, OutcomeOK, Detail{Name: "Our gateway"}),
+		`Removed the check “Our gateway”.`:                                                      row(ActProbeDelete, OutcomeOK, Detail{Name: "Our gateway"}),
+		`Added an alert for OpenAI.`:                                                            row(ActAlertAdd, OutcomeOK, Detail{Name: "OpenAI, status"}),
+		`Removed the alert for OpenAI.`:                                                         row(ActAlertDelete, OutcomeOK, Detail{Name: "OpenAI, status"}),
+		`Put back the alert for OpenAI.`:                                                        row(ActAlertRestore, OutcomeOK, Detail{Name: "OpenAI, status"}),
+		`The alert for OpenAI now goes to Slack, Payments.`:                                     row(ActAlertChannels, OutcomeOK, Detail{Name: "OpenAI, status", To: "Slack, Payments"}),
+		`Renamed the channel Email (a***@example.com).`:                                         row(ActChannelRename, OutcomeOK, Detail{Name: "email a***@example.com"}),
+		`Put back the channel Email (a***@example.com).`:                                        row(ActChannelRestore, OutcomeOK, Detail{Name: "email a***@example.com"}),
 		"Sent an alert again.":                                                                  row(ActAlertRetry, OutcomeOK, Detail{}),
 		"Tried to send an alert again. It was refused.":                                         row(ActAlertRetry, OutcomeRefused, Detail{Reason: "a-reason-from-a-later-version"}),
-		`Added the channel "email a***@example.com".`:                                           row(ActChannelAdd, OutcomeOK, Detail{Name: "email a***@example.com"}),
-		`Removed the channel "webhook hooks.example.com ••••wxyz".`:                             row(ActChannelDelete, OutcomeOK, Detail{Name: "webhook hooks.example.com ••••wxyz"}),
+		`Added the channel Email (a***@example.com).`:                                           row(ActChannelAdd, OutcomeOK, Detail{Name: "email a***@example.com"}),
+		`Removed the channel Webhook (hooks.example.com ••••wxyz).`:                             row(ActChannelDelete, OutcomeOK, Detail{Name: "webhook hooks.example.com ••••wxyz"}),
 		"Invited b***@example.com to the team.":                                                 row(ActInvite, OutcomeOK, Detail{Name: "b***@example.com"}),
 		"Tried to invite someone to the team. Refused: this member is not allowed to do that.":  row(ActInvite, OutcomeRefused, Detail{Reason: ReasonForbidden}),
-		"Tried to invite someone to the team. Refused: the plan does not include it.":           row(ActInvite, OutcomeRefused, Detail{Reason: ReasonPlanLimit}),
+		"Tried to invite someone to the team. Refused: it is more than the plan includes.":      row(ActInvite, OutcomeRefused, Detail{Reason: ReasonPlanLimit}),
 		"The plan changed from Free to Team.":                                                   row(ActPlanChanged, OutcomeOK, Detail{From: "free", To: "team"}),
 		"The plan changed.":                                                                     row(ActPlanChanged, OutcomeOK, Detail{}),
 		"A plan change from the payment provider was not applied. It failed on our side.":       row(ActPlanChanged, OutcomeError, Detail{}),

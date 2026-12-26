@@ -97,7 +97,7 @@ func TestSetUpAlertsWithoutAnAccount(t *testing.T) {
 		p.fill("paste", "#hook-url", "https://127.0.0.1/hook")
 		p.see("/alerts, a refused address", p.clickThrough("Connect and send a test", `main form button[type="submit"]`), 400, "Paste the webhook address")
 
-		if a := p.alert(); !strings.Contains(a, "not on the public internet") {
+		if a := p.alert(); !strings.Contains(a, "on a private network") {
 			failf(t, "/alerts at %s, a refused address: says %q", vp, a)
 		}
 

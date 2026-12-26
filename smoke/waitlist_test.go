@@ -690,7 +690,7 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 	a.see("/admin/config", a.goTo("/admin/config"), 200, "Config")
 
 	caps := a.text("#capabilities")
-	for _, want := range []string{"mail: on", "sign-in: on", "payments: off", "dev mode: on"} {
+	for _, want := range []string{"Emails, Sign-in", "Payments", "Development mode"} {
 		if !strings.Contains(caps, want) {
 			failf(t, "/admin capabilities: %q, want it to carry %q", caps, want)
 		}
@@ -700,7 +700,7 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 		failf(t, "/admin/config: want the sidebar's links to the waitlist, the audit log and the weekly email")
 	}
 
-	if got := a.text("#waitlist"); !strings.Contains(got, "Pro plan") || !strings.Contains(got, "Sign-in") {
+	if got := a.text("#launch"); !strings.Contains(got, "Pro plan") || !strings.Contains(got, "Sign-in") {
 		failf(t, "/admin/config waitlist counts: %q", firstLine(got))
 	}
 
@@ -709,7 +709,7 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 
 	a.see("/admin Audit log link", a.clickThrough("/admin Audit log link", `.side a[href="/admin/audit"]`), 200, "Audit log")
 	a.goTo("/admin/config")
-	a.see("/admin/config Pro plan link", a.clickThrough("/admin/config Pro plan link", `#waitlist a[href="/admin/waitlist?feature=plan_pro"]`), 200, "Waitlist")
+	a.see("/admin/config Pro plan link", a.clickThrough("/admin/config Pro plan link", `#launch a[href="/admin/waitlist?feature=plan_pro"]`), 200, "Waitlist")
 	a.see("/admin Waitlist link", a.clickThrough("/admin Waitlist link", `.side a[href="/admin/waitlist"]`), 200, "Waitlist")
 
 	// One row per list not open yet: Pro (payments are off here), never
@@ -720,18 +720,21 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 
 	a.goTo("/admin/waitlist")
 
-	if a.has("#wl-plan_pro[open]") || a.has("#rows") {
-		failf(t, "/admin/waitlist: a list is open with no ?feature=, or the old address table is back")
+	// The only list there is stands open; one of several opens at a press.
+	if one := a.num(`document.querySelectorAll("details.wl").length`) == 1; one != a.has("#wl-plan_pro[open]") {
+		failf(t, "/admin/waitlist: with one list %v, the list of Pro is open %v", one, !one)
 	}
 
-	a.click("/admin/waitlist Pro plan row", "#wl-plan_pro > summary")
+	if !a.has("#wl-plan_pro[open]") {
+		a.click("/admin/waitlist Pro plan row", "#wl-plan_pro > summary")
+	}
 
-	n := a.num(`document.querySelectorAll("#wl-plan_pro tbody tr").length`)
+	n := a.num(`document.querySelectorAll("#wl-plan_pro .op").length`)
 	if !a.has("#wl-plan_pro[open]") || n < 40 || n > 50 {
 		failf(t, "/admin/waitlist Pro plan row: open %v, %v addresses, want the 40 just added at least", a.has("#wl-plan_pro[open]"), n)
 	}
 
-	if got := a.text("#wl-plan_pro tbody tr td:nth-child(1)"); !strings.HasPrefix(got, tag+"-59@") {
+	if got := a.text("#wl-plan_pro .op b"); !strings.HasPrefix(got, tag+"-59@") {
 		failf(t, "/admin/waitlist: the first row is %q, want the newest address in full", got)
 	}
 

@@ -334,6 +334,7 @@ func (o *Owners) admin(ctx *gofr.Context, s *Session, failure error) (any, error
 
 	for _, r := range rows {
 		v := viewRequest(r)
+		v.At = s.Day(r.CreatedAt)
 		v.Service = "Service " + strconv.FormatUint(uint64(r.ServiceID), 10)
 
 		if svc, ok := o.byID(r.ServiceID); ok {
@@ -365,7 +366,7 @@ func (o *Owners) AdminPost(ctx *gofr.Context) (any, error) {
 
 	switch {
 	case id == 0 || (state != store.RequestDone && state != store.RequestNo):
-		return o.admin(ctx, s, httpx.BadRequest("Pick “Changed” or “Not changed”."))
+		return o.admin(ctx, s, httpx.BadRequest("Press “I changed it” or “Don’t change it”."))
 	case state == store.RequestNo && answer == "":
 		return o.admin(ctx, s, httpx.BadRequest("Say why it was not changed. The owner reads it."))
 	case utf8.RuneCountInString(answer) > ownerTextMax:

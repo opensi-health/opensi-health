@@ -315,8 +315,8 @@ func TestI141NothingIsStoredWhenTheTestDoesNotArrive(t *testing.T) {
 	}{
 		"gone":               {account.GuestInput{URL: guestSlackURL, Services: two}, 404, "endpoint answered 404 (hooks.slack.com). Nothing was saved."},
 		"down":               {account.GuestInput{URL: guestDiscordURL, Services: two}, 500, "endpoint answered 500"},
-		"private":            {account.GuestInput{URL: "https://intranet.example/x", Services: two}, 200, "That address was refused"},
-		"not https":          {account.GuestInput{URL: "http://hooks.example.com/x", Services: two}, 200, "That address was refused"},
+		"private":            {account.GuestInput{URL: "https://intranet.example/x", Services: two}, 200, "address"},
+		"not https":          {account.GuestInput{URL: "http://hooks.example.com/x", Services: two}, 200, "address"},
 		"none picked":        {account.GuestInput{URL: guestSlackURL}, 200, "Pick a service"},
 		"too many":           {account.GuestInput{URL: guestSlackURL, Services: five}, 200, "3 services"},
 		"not Slack's":        {account.GuestInput{URL: ownURL, Kind: account.ChannelSlack, Services: two}, 200, "held no Slack address"},

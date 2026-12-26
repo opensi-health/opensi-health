@@ -42,7 +42,7 @@ const StripeTolerance = 5 * time.Minute
 var ErrBadSignature = errors.New("webhook signature is not valid")
 
 // ErrBillingOff is shown when checkout is asked for without keys.
-var ErrBillingOff = httpx.BadRequest("Billing is not configured")
+var ErrBillingOff = httpx.BadRequest("Pro is not on sale yet. Join the waitlist and we email you when it is.")
 
 // BillingConfig is read once from the environment.
 type BillingConfig struct {
@@ -318,11 +318,11 @@ func (b *Billing) open(ctx context.Context, s *Session, provider string, plan Pl
 	if sub, ok, err := b.repo.SubscriptionByTeam(ctx, s.TeamID); err != nil {
 		return "", err
 	} else if ok && paying(sub.Status) {
-		return "", httpx.BadRequest("This team already has an active subscription. Contact support to change it.")
+		return "", httpx.BadRequest("This team already has an active subscription. Write to us to change it.")
 	} else if ok && sub.Status == "paused" && b.OnHold(sub) {
-		return "", httpx.BadRequest("This team's subscription is paused. Resume it under Manage subscription instead of buying a second one.")
+		return "", httpx.BadRequest("This team's subscription is paused. Resume it under Manage subscription, so you don’t pay twice.")
 	} else if ok && b.OnHold(sub) {
-		return "", httpx.BadRequest("This team's subscription is on hold, because the last payment failed. Update the payment method under Manage subscription instead of buying a second one.")
+		return "", httpx.BadRequest("This team's subscription is on hold, because the last payment failed. Update your payment method under Manage subscription, so you don’t pay twice.")
 	}
 
 	// Only Dodo can be asked what it will charge, and only there is there a
@@ -581,6 +581,7 @@ func ended(status string) bool {
 
 // subscriptionView is a team's subscription as the pages show it.
 type subscriptionView struct {
+	Ending   bool   // cancelled, and still running to the end of what was paid
 	Status   string // in words
 	Pill     string // pill-* class
 	Provider string
@@ -608,16 +609,16 @@ func viewSubscription(s *Session, sub store.Subscription) subscriptionView {
 	case sub.Status == "past_due" || sub.Status == "pending":
 		v.Status, v.Pill = "Payment failed", "pill-degraded"
 		v.Owes = true
-		v.Note = "The last payment failed. " + plan + " stays on for now, and " + pay + " tries again."
+		v.Note = plan + " stays on for now, and " + pay + " tries again."
 	case paying(sub.Status) && sub.CancelAtPeriodEnd:
-		v.Status = "Cancelled"
+		v.Status, v.Ending = "Cancelled", true
 		until := "the end of the time you paid for"
 
 		if !sub.CurrentPeriodEnd.IsZero() {
 			until = s.Day(sub.CurrentPeriodEnd)
 		}
 
-		v.Note = "Cancelled. " + plan + " stays until " + until + ", and you are not charged again."
+		v.Note = plan + " stays until " + until + ", and you are not charged again."
 	case paying(sub.Status):
 		v.Status, v.Pill, v.Renews = "Active", "pill-ok", s.Day(sub.CurrentPeriodEnd)
 	case sub.Status == "halted" || sub.Status == "unpaid":

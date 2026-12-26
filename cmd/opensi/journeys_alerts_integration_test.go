@@ -16,8 +16,8 @@ func TestJourneyTheFirstAlert(t *testing.T) {
 	b := j.signUp("ada@acme.example")
 
 	b.sees("Get set up", "0 of 3 done", "0 of 3")
-	b.follow("Add alert").at("/app/alerts").sees("No alerts yet", "Pick up to 3 services you depend on.",
-		"Your first alert adds your sign-in email.", "We email you one digest a day")
+	b.follow("Add alert").at("/app/alerts").sees("No alerts yet", "Pick the services your app needs, up to 3.",
+		"Once a day we email ada@acme.example what happened at the services you pick.")
 
 	b.form("/app/alerts", "Cancel").fill("service", "openai").press("Add alert").
 		at("/app/alerts?msg=alert_added").sees("Alert added.", "You can add 2 more on Free.")
@@ -43,7 +43,7 @@ func TestJourneyTheFirstAlert(t *testing.T) {
 	pick := []string{"anthropic", "cursor", "openrouter"}
 
 	b.open("/app/alerts").form("/app/alerts", "Cancel").fill("service", pick...).fill("serious", "1").press("Add alert").
-		answered(http.StatusForbidden).sees("The Free plan includes alerts for 3 services. You can add 2 more services. Upgrade to Pro for unlimited alerts.")
+		answered(http.StatusForbidden).sees("Free covers alerts for 3 services. You can add 2 more services. Pro has no limit.")
 
 	refused := b.form("/app/alerts", "Cancel")
 
@@ -60,24 +60,24 @@ func TestJourneyTheFirstAlert(t *testing.T) {
 
 	// One pick fewer, from the same page.
 	refused.fill("service", pick[:2]...).press("Add alert").at("/app/alerts?msg=alerts_added").
-		sees("Alerts added.", "Your alerts cover 3 of 3 services.", "That is the Free limit.")
+		sees("Alerts added.", "Your alerts cover 3 of 3 services. Pro has no limit.")
 
 	if row := b.row("Cursor"); !strings.Contains(row, "Partial outage or worse") {
 		t.Errorf("an alert for serious problems reads %q", row)
 	}
 
-	b.form("/app/alerts", "Cancel").fill("service", "openrouter").press("Add alert").answered(http.StatusForbidden).
-		sees("The Free plan includes alerts for 3 services. Upgrade to Pro for unlimited alerts.")
+	b.forge("/app/alerts", map[string][]string{"service": {"openrouter"}}).answered(http.StatusForbidden).
+		sees("Free covers alerts for 3 services. Remove one to add another. Pro has no limit.")
 
 	// Nothing picked is refused in words too, and adds no second channel.
-	b.open("/app/alerts").form("/app/alerts", "Cancel").press("Add alert").answered(http.StatusBadRequest).sees("Pick a service to be alerted about.")
+	b.forge("/app/alerts", nil).answered(http.StatusBadRequest).sees("Pick a service to be alerted about.")
 
 	if n := j.count(`SELECT COUNT(*) FROM alert_channels`); n != 1 {
 		t.Errorf("%d channels, want the one email channel", n)
 	}
 
 	// Removing one asks first, and gives its place back.
-	b.open("/app/alerts").formOfRow("Cursor", "/delete").press("").sees("Remove the alert", "You will not be told about it any more.")
+	b.open("/app/alerts").formOfRow("Cursor", "/delete").press("").sees("Remove your alert for Cursor?", "We stop telling you about its problems.")
 
 	if n := j.count(`SELECT COUNT(*) FROM alert_rules`); n != 3 {
 		t.Fatalf("asking removed an alert: %d left", n)
@@ -106,10 +106,10 @@ func TestJourneyChannels(t *testing.T) {
 	}
 
 	for _, c := range []struct{ kind, url, why string }{
-		{"webhook", "https://inside.acme.example/hook", "The URL was refused: address is not on the public internet."},
-		{"webhook", "https://169.254.169.254/latest", "The URL was refused: address is not on the public internet."},
-		{"webhook", "http://hooks.acme.example/hook", "the URL must start with https://"},
-		{"webhook", "https://nowhere.acme.example/hook", "does not resolve"},
+		{"webhook", "https://inside.acme.example/hook", "We can’t reach that address: it is on a private network."},
+		{"webhook", "https://169.254.169.254/latest", "We can’t reach that address: it is on a private network."},
+		{"webhook", "http://hooks.acme.example/hook", "The address has to start with https://."},
+		{"webhook", "https://nowhere.acme.example/hook", "We can’t find nowhere.acme.example."},
 		{"slack", "https://hooks.acme.example/T1", "A Slack channel needs an incoming-webhook URL from hooks.slack.com."},
 		{"discord", "https://discord.com/channels/1", "A Discord channel needs a webhook URL from discord.com/api/webhooks/."},
 	} {
@@ -139,6 +139,6 @@ func TestJourneyChannels(t *testing.T) {
 	// A second test in the same minute is not sent.
 	b.formOfRow("Slack", "/test").press("Send test").answered(http.StatusTooManyRequests).sees("Wait a minute and try again.")
 
-	b.open("/app/channels").formOfRow("Slack", "/delete").press("").sees("Alerts stop going there.").confirm().
+	b.open("/app/channels").formOfRow("Slack", "/delete").press("").sees("Stop sending alerts to Slack").confirm().
 		sees("Channel removed.", "No channels yet")
 }

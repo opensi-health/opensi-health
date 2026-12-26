@@ -126,15 +126,15 @@ func TestI61EverySignedInPageUsesTheReadersZone(t *testing.T) {
 	}
 
 	settings := r.pages(cookie, "/app/settings")
-	for _, want := range []string{`<option value="Asia/Kolkata" data-also="Asia/Calcutta" selected>`, "always give times in UTC", `<dt>Time zone</dt><dd>Asia/Kolkata</dd>`} {
+	for _, want := range []string{`<option value="Asia/Kolkata" data-also="Asia/Calcutta" selected>`, "the public pages use UTC"} {
 		if !strings.Contains(settings, want) {
 			t.Errorf("the profile lacks %q", want)
 		}
 	}
 
 	out, err = r.get(r.h.AdminAudit, cookie, nil)
-	if err != nil || !strings.Contains(html(t, out), "4 Oct 2026, 20:30:00 UTC") {
-		t.Errorf("the operators' page is not in UTC: %v", err)
+	if err != nil || !strings.Contains(html(t, out), "5 Oct 02:00 IST") {
+		t.Errorf("the operators' page is not in the operator's zone: %v", err)
 	}
 
 	// A zone that is not on the list changes nothing.

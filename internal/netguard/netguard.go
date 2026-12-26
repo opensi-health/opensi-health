@@ -93,21 +93,53 @@ type Resolver interface {
 	LookupIPAddr(ctx context.Context, host string) ([]net.IPAddr, error)
 }
 
+// What can be wrong with an address somebody typed. Say puts each in words
+// for the person who typed it.
+var (
+	errNotAnAddress = errors.New("not a valid URL")
+	errNotHTTPS     = errors.New("the URL must start with https://")
+	errHasUser      = errors.New("the URL must not contain a username or password")
+)
+
+type noHost string
+
+func (h noHost) Error() string { return fmt.Sprintf("the host %q does not resolve", string(h)) }
+
+// Say is a refusal of CheckPublicURL as a sentence that says what to do.
+func Say(err error) string {
+	var missing noHost
+
+	switch {
+	case errors.Is(err, errNotAnAddress):
+		return "That is not a web address. It starts with https://."
+	case errors.Is(err, errNotHTTPS):
+		return "The address has to start with https://."
+	case errors.Is(err, errHasUser):
+		return "Take the username and password out of the address."
+	case errors.Is(err, ErrBlockedAddress):
+		return "We can’t reach that address: it is on a private network."
+	case errors.As(err, &missing):
+		return "We can’t find " + string(missing) + ". Check the spelling."
+	default:
+		return "We can’t use that address: " + err.Error() + "."
+	}
+}
+
 // CheckPublicURL validates a customer-supplied URL at save time: https only,
 // no credentials in the URL, and every address the host resolves to must be
 // public. A nil resolver means the system resolver.
 func CheckPublicURL(ctx context.Context, raw string, r Resolver) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return nil, errors.New("not a valid URL")
+		return nil, errNotAnAddress
 	}
 
 	if u.Scheme != "https" {
-		return nil, errors.New("the URL must start with https://")
+		return nil, errNotHTTPS
 	}
 
 	if u.User != nil {
-		return nil, errors.New("the URL must not contain a username or password")
+		return nil, errHasUser
 	}
 
 	host := u.Hostname()
@@ -129,7 +161,7 @@ func CheckPublicURL(ctx context.Context, raw string, r Resolver) (*url.URL, erro
 
 	addrs, err := r.LookupIPAddr(ctx, host)
 	if err != nil || len(addrs) == 0 {
-		return nil, fmt.Errorf("the host %q does not resolve", host)
+		return nil, noHost(host)
 	}
 
 	for _, a := range addrs {

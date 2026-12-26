@@ -287,9 +287,8 @@ func TestAdminShowsCapabilitiesAndWaitlist(t *testing.T) {
 	}
 
 	mustHave(t, "admin config", page.body,
-		"mail: off", "sign-in: on", "payments: off",
-		`<td data-l="Feature"><a href="/admin/waitlist?feature=plan_pro">Pro plan</a></td><td class="n" data-l="Signed up">31</td><td class="n" data-l="Waiting">29</td>`,
-		"2 claimed, not sent")
+		"On</span></dt><dd>Sign-in</dd>", "Off</span></dt><dd>Emails, Payments</dd>",
+		`<a href="/admin/waitlist?feature=plan_pro">Pro plan</a>`, "29 people wait of 31 who signed up", "2 emails may not have gone out")
 	// One that is open and has nobody waiting is no news.
 	mustLack(t, "admin config", page.body, "/admin/waitlist?feature=signin")
 

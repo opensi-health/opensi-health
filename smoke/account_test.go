@@ -16,7 +16,20 @@ const sessionCookie = "opensi_session"
 func (p *tab) rows(section string) []string {
 	p.t.Helper()
 
-	raw := p.str(`JSON.stringify([...document.querySelectorAll(` + q(section+" tbody tr") + `)].map(r => r.innerText.replace(/\s+/g, " ").trim()))`)
+	return p.texts(section, "tbody tr")
+}
+
+// ops is the text of each line of an operators' list.
+func (p *tab) ops(section string) []string {
+	p.t.Helper()
+
+	return p.texts(section, ".op")
+}
+
+func (p *tab) texts(section, line string) []string {
+	p.t.Helper()
+
+	raw := p.str(`JSON.stringify([...document.querySelectorAll(` + q(section+" "+line) + `)].map(r => r.innerText.replace(/\s+/g, " ").trim()))`)
 
 	var out []string
 	if err := json.Unmarshal([]byte(raw), &out); err != nil {
@@ -248,7 +261,7 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	p.goTo("/app/alerts")
 
-	if got := p.text("main"); !strings.Contains(got, "No alerts yet") || !strings.Contains(got, "Your plan covers 3 services") {
+	if got := p.text("main"); !strings.Contains(got, "No alerts yet") || !strings.Contains(got, "Free covers 3 services") {
 		failf(t, "/app/alerts: a new account should have no alerts and room for 3: %q", firstLine(got))
 	}
 
@@ -293,7 +306,7 @@ func TestFreePlanDashboard(t *testing.T) {
 
 	// Three more would make four: the pick is refused whole.
 	p.refused("/app/alerts Add alert, three more on Free", "/app/alerts", url.Values{"service": more, "min_severity": {"major-outage"}},
-		"The Free plan includes alerts for 3 services. You can add 2 more services.")
+		"Free covers alerts for 3 services. You can add 2 more services.")
 
 	p.goTo("/app/alerts")
 
@@ -311,12 +324,11 @@ func TestFreePlanDashboard(t *testing.T) {
 	// Full, the picker says so and offers nothing more to tick.
 	p.goTo("/app/alerts#add-alert")
 
-	if got := p.text("#pick-count"); !strings.Contains(got, "That is the Free limit") ||
-		!p.is(`[...document.querySelectorAll('#add-alert input[name="service"]')].every(i => i.disabled)`) {
+	if got := p.text("#add-alert"); !strings.Contains(got, "You use all of them") || p.has(`#add-alert input[name="service"]`) {
 		failf(t, "/app/alerts Add alert on a full Free plan: says %q, and a service can still be ticked", got)
 	}
 
-	p.refused("/app/alerts Add alert, fourth service", "/app/alerts", url.Values{"service": {more[2]}, "min_severity": {"major-outage"}}, "The Free plan includes alerts for 3 services")
+	p.refused("/app/alerts Add alert, fourth service", "/app/alerts", url.Values{"service": {more[2]}, "min_severity": {"major-outage"}}, "Free covers alerts for 3 services")
 	p.clean("/app/alerts alert limit", "HTTP 400", "HTTP 403")
 
 	p.goTo("/app/alerts")
@@ -367,7 +379,7 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app/channels form on Free: offers %q, want email,slack,discord,webhook", got)
 	}
 
-	if got := p.text("main .ph"); !strings.Contains(got, "email alerts come as one digest a day") {
+	if got := p.text("main .ph"); !strings.Contains(got, "email comes once a day") {
 		failf(t, "/app/channels on Free: %q; want it to say email alerts come once a day", got)
 	}
 
@@ -392,14 +404,14 @@ func TestFreePlanDashboard(t *testing.T) {
 	p.clean("/app/channels", "HTTP 400")
 
 	// Free may post to Slack, Discord and webhooks, never to a private address.
-	p.refused("/app webhook channel on Free", "/app/channels", url.Values{"kind": {"webhook"}, "url": {"https://127.0.0.1/hook"}}, "not on the public internet")
-	p.refused("/app discord channel on Free", "/app/channels", url.Values{"kind": {"discord"}, "url": {"https://127.0.0.1/api/webhooks/1/x"}}, "not on the public internet")
+	p.refused("/app webhook channel on Free", "/app/channels", url.Values{"kind": {"webhook"}, "url": {"https://127.0.0.1/hook"}}, "on a private network")
+	p.refused("/app discord channel on Free", "/app/channels", url.Values{"kind": {"discord"}, "url": {"https://127.0.0.1/api/webhooks/1/x"}}, "on a private network")
 
 	// --- what Free does not have ---
 	for _, gate := range []struct{ path, section, want string }{
-		{"/app/checks", "#choice-self", "Your key never leaves your systems."},
+		{"/app/checks", "#probes", "You run a small script, or give us a key"},
 		{"/app/keys", "#keys", "Create and revoke keys any time."},
-		{"/app/billing", "main", "Billing is not configured"},
+		{"/app/billing", "main", "Paid plans can’t be bought here."},
 	} {
 		p.goTo(gate.path)
 
@@ -416,8 +428,8 @@ func TestFreePlanDashboard(t *testing.T) {
 		failf(t, "/app on Free: shows the SLA reports, which Free does not include")
 	}
 
-	p.refused("/app API key on Free", "/app/keys", url.Values{"name": {"ci"}}, "does not include API keys")
-	p.refused("/app private probe on Free", "/app/probes", url.Values{"name": {"p"}, "kind": {"http"}, "base_url": {"https://127.0.0.1/"}}, "does not include private probes")
+	p.refused("/app API key on Free", "/app/keys", url.Values{"name": {"ci"}}, "API keys are part of Pro")
+	p.refused("/app private probe on Free", "/app/probes", url.Values{"name": {"p"}, "kind": {"http"}, "base_url": {"https://127.0.0.1/"}}, "Checks of your own calls are part of Pro")
 	p.refused("/app team invite on Free", "/app/team/invite", url.Values{"email": {email("invitee")}}, "The Free plan has a single seat. Contact us for more seats.")
 
 	if p.goTo("/app/keys"); len(p.rows("#keys")) != 0 {
@@ -515,8 +527,8 @@ func TestCheckoutWithBillingUnconfigured(t *testing.T) {
 
 		st := p.clickThrough(path+" Choose Pro, signed in", `a[href="/app/billing/checkout?plan=pro&period=year&price=7900"]`)
 		p.shot(path + " choose pro with billing unconfigured")
-		if st != 400 || p.h1() != "Billing" || p.alert() != "Billing is not configured" {
-			failf(t, "%s Choose Pro, signed in: HTTP %d, heading %q, alert %q; want the billing page saying \"Billing is not configured\"", path, st, p.h1(), p.alert())
+		if st != 400 || p.h1() != "Billing" || !strings.HasPrefix(p.alert(), "Pro is not on sale yet.") {
+			failf(t, "%s Choose Pro, signed in: HTTP %d, heading %q, alert %q; want the billing page saying that Pro is not on sale yet", path, st, p.h1(), p.alert())
 		}
 
 		p.clean(path+" checkout", "HTTP 400")
@@ -726,19 +738,19 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	p.fill("/app/channels form", "#channel-url", "https://127.0.0.1/hook")
 	p.submit("/app/channels form: Add webhook to 127.0.0.1", `#add-channel button[type="submit"]`, 400)
 
-	if p.alert() != "The URL was refused: address is not on the public internet." {
+	if p.alert() != "We can’t reach that address: it is on a private network." {
 		failf(t, "/app webhook to https://127.0.0.1/hook: alert %q, want the private-address refusal", p.alert())
 	}
 
 	p.clean("/app webhook refusal", "HTTP 400")
 
 	for target, want := range map[string]string{
-		"https://10.0.0.5/hook":              "not on the public internet",
-		"https://192.168.1.10/hook":          "not on the public internet",
-		"https://169.254.169.254/latest":     "not on the public internet",
-		"https://[::1]/hook":                 "not on the public internet",
-		"https://0.0.0.0/hook":               "not on the public internet",
-		"http://203.0.113.9/hook":            "must start with https://",
+		"https://10.0.0.5/hook":              "on a private network",
+		"https://192.168.1.10/hook":          "on a private network",
+		"https://169.254.169.254/latest":     "on a private network",
+		"https://[::1]/hook":                 "on a private network",
+		"https://0.0.0.0/hook":               "on a private network",
+		"http://203.0.113.9/hook":            "has to start with https://",
 		"https://user:pass@203.0.113.9/hook": "must not contain a username or password",
 		"":                                   "",
 	} {
@@ -785,7 +797,7 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	p.fill("/app probe form", "#probe-key", "sk-smoke-not-a-key")
 	p.submit("/app/checks probe form: Add check on 127.0.0.1", `#add-probe button[type="submit"]`, 400)
 
-	if p.alert() != "The URL was refused: address is not on the public internet." {
+	if p.alert() != "We can’t reach that address: it is on a private network." {
 		failf(t, "/app private probe to https://127.0.0.1/: alert %q, want the private-address refusal", p.alert())
 	}
 
@@ -797,14 +809,14 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 		form url.Values
 		want string
 	}{
-		"no name":            {url.Values{"kind": {kind}, "model": {"m"}, "base_url": {private}}, "Give the probe a name"},
-		"a blank name":       {url.Values{"name": {"   "}, "kind": {kind}, "model": {"m"}, "base_url": {private}}, "Give the probe a name"},
-		"an unknown kind":    {url.Values{"name": {"p"}, "kind": {"no-such-kind"}, "model": {"m"}, "base_url": {private}}, "Unknown probe kind"},
+		"no name":            {url.Values{"kind": {kind}, "model": {"m"}, "base_url": {private}}, "Give the check a name"},
+		"a blank name":       {url.Values{"name": {"   "}, "kind": {kind}, "model": {"m"}, "base_url": {private}}, "Give the check a name"},
+		"an unknown kind":    {url.Values{"name": {"p"}, "kind": {"no-such-kind"}, "model": {"m"}, "base_url": {private}}, "Pick what to check"},
 		"no model":           {url.Values{"name": {"p"}, "kind": {kind}, "base_url": {private}}, ""},
 		"http kind, no URL":  {url.Values{"name": {"p"}, "kind": {"http"}}, ""},
-		"a plain-http URL":   {url.Values{"name": {"p"}, "kind": {kind}, "model": {"m"}, "base_url": {"http://203.0.113.9/"}}, "must start with https://"},
-		"a metadata address": {url.Values{"name": {"p"}, "kind": {kind}, "model": {"m"}, "base_url": {"https://169.254.169.254/"}}, "not on the public internet"},
-		"a word as interval": {url.Values{"name": {"p"}, "kind": {kind}, "model": {"m"}, "base_url": {private}, "every_s": {"soon"}}, "The interval must be a number of seconds"},
+		"a plain-http URL":   {url.Values{"name": {"p"}, "kind": {kind}, "model": {"m"}, "base_url": {"http://203.0.113.9/"}}, "has to start with https://"},
+		"a metadata address": {url.Values{"name": {"p"}, "kind": {kind}, "model": {"m"}, "base_url": {"https://169.254.169.254/"}}, "on a private network"},
+		"a word as interval": {url.Values{"name": {"p"}, "kind": {kind}, "model": {"m"}, "base_url": {private}, "every_s": {"soon"}}, "Pick how often to check"},
 	} {
 		c.form.Set("csrf", p.csrf())
 
@@ -829,8 +841,8 @@ func TestProPlanKeysAndRefusals(t *testing.T) {
 	p.fill("/app/checks check form", "#check-model", "smoke-model")
 	p.submit("/app/checks check form: Add check", `#add-check button[type="submit"]`, 200)
 
-	if !strings.HasPrefix(p.notice(), "Check added.") {
-		failf(t, "/app/checks Add check: notice %q, want \"Check added.\"", p.notice())
+	if !strings.HasPrefix(p.notice(), "“Smoke check” is added.") {
+		failf(t, "/app/checks Add check: notice %q, want it to say that the check is added", p.notice())
 	}
 
 	token := p.text("#reveal pre")
@@ -1038,7 +1050,7 @@ func TestFormsNeedTheirToken(t *testing.T) {
 		failf(t, "refusal page: does not say what to do next")
 	}
 
-	p.see("refusal page link Back to the dashboard", p.clickThrough("refusal page link Back to the dashboard", `main a[href="/app"]`), 200, "Overview")
+	p.see("refusal page link Go to Overview", p.clickThrough("refusal page link Go to Overview", `main a[href="/app"]`), 200, "Overview")
 	p.clean("form without a token", "HTTP 403")
 
 	// Signed out, a POST to the app goes to the sign-in page.
@@ -1116,11 +1128,11 @@ func TestAdmin(t *testing.T) {
 
 	for path, wants := range map[string][]string{
 		"/admin": {
-			"No real calls today. Simulated probes are not counted", // nothing real ran
-			"Last round of checks", "Needs attention", "Going on now",
+			"Calls to models today", // nothing real ran
+			"Last checks", "Revenue a month", "Going on now",
 		},
-		"/admin/spend":  {"No spend recorded", "Nothing was spent on probe calls in the last 7 days."},
-		"/admin/config": {"on: monitors without a key are generated", "Running config", "social posting false"}, // simulation is on
+		"/admin/spend":  {"Nothing spent", "No call in the last 7 days cost anything."},
+		"/admin/config": {"Checks without a key are made up", "This config", "Posts by the site itself"}, // simulation is on
 	} {
 		p.see(path, p.goTo(path), 200, "")
 		p.page("the admin page " + path)
@@ -1159,12 +1171,12 @@ func TestAdmin(t *testing.T) {
 		failf(t, "/admin/config Reload config: landed on %s, want /admin/config?reloaded=ok", p.location())
 	}
 
-	if got := p.notice(); !strings.HasPrefix(got, "Config reloaded.") {
-		failf(t, "/admin Reload config: the page says %q, want \"Config reloaded.\"", got)
+	if got := p.notice(); !strings.HasPrefix(got, "Done. The new config") {
+		failf(t, "/admin Reload config: the page says %q, want \"Done. The new config …\"", got)
 	}
 
-	if !strings.Contains(p.body(), "Last reload tried") {
-		failf(t, "/admin Reload config: the running-config table has no \"Last reload tried\" row")
+	if !strings.Contains(p.body(), "Last read again") {
+		failf(t, "/admin Reload config: the running-config table has no \"Last read again\" row")
 	}
 
 	p.clean("/admin reload")

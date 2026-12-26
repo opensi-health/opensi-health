@@ -643,7 +643,7 @@ func TestEntitlementRefusalIsShownAs403(t *testing.T) {
 			continue
 		}
 
-		if body := html(t, out); !strings.Contains(body, "Upgrade") && !strings.Contains(body, "Contact us") {
+		if body := html(t, out); !strings.Contains(body, "part of Pro") && !strings.Contains(body, "Contact us") {
 			t.Errorf("%s on Free: the page does not say what lifts the limit", name)
 		}
 	}
@@ -813,7 +813,7 @@ func TestBillingSectionWithoutKeys(t *testing.T) {
 	cookie, _ := r.signIn("ada@example.com")
 
 	out, _ := r.page("/app/billing", cookie)
-	if page := html(t, out); !strings.Contains(page, "Billing is not configured") || strings.Contains(page, "/app/billing/checkout") {
+	if page := html(t, out); !strings.Contains(page, "Paid plans can’t be bought here.") || strings.Contains(page, "/app/billing/checkout") {
 		t.Fatal("without keys the billing section should say so and offer no checkout")
 	}
 
@@ -821,7 +821,7 @@ func TestBillingSectionWithoutKeys(t *testing.T) {
 	ex.Query = url.Values{"plan": {"pro"}, "provider": {"stripe"}}
 
 	out, err := r.req(r.h.Checkout, ex, "")
-	if statusOf(err) != http.StatusBadRequest || !strings.Contains(html(t, out), "Billing is not configured") {
+	if statusOf(err) != http.StatusBadRequest || !strings.Contains(html(t, out), "Pro is not on sale yet.") {
 		t.Fatalf("checkout without keys: %v", err)
 	}
 }
@@ -1550,14 +1550,15 @@ func TestPlanChangesThroughTheWholeApp(t *testing.T) {
 	choices := func(page string, locked bool) {
 		t.Helper()
 
-		for _, want := range []string{`id="choice-self"`, "Run it yourself", `id="choice-managed"`, "We run it with your key"} {
-			if !strings.Contains(page, want) {
-				t.Errorf("checks page lacks %q", want)
+		// Locked, one card says what it does; open, each way has its button.
+		for _, part := range []string{`id="choice-self"`, "Run it yourself", `id="choice-managed"`, "We run it with your key"} {
+			if strings.Contains(page, part) == locked {
+				t.Errorf("checks page with %q: %v, want %v", part, locked, !locked)
 			}
 		}
 
-		if got := strings.Count(page, `<span class="badge">Pro</span></div>`); locked && got != 2 || !locked && got != 0 {
-			t.Errorf("Pro is marked on %d of the two choices, want %v", got, locked)
+		if locked && !strings.Contains(page, "You run a small script, or give us a key") {
+			t.Error("the locked card does not say how a check runs")
 		}
 
 		if has := strings.Contains(page, `href="#add-check"`) && strings.Contains(page, `href="#add-probe"`); has == locked {
@@ -1881,13 +1882,13 @@ func TestSmallViewHelpers(t *testing.T) {
 	for class, want := range map[int][2]string{
 		-1:                      {"pill-nodata", "Not checked yet"},
 		int(probe.OK):           {"pill-ok", "Operational"},
-		int(probe.AuthError):    {"pill-degraded", "auth error"},
-		int(probe.RateLimited):  {"pill-degraded", "rate limited"},
-		int(probe.Inconclusive): {"pill-degraded", "inconclusive"},
-		int(probe.Timeout):      {"pill-major", "timeout"},
-		int(probe.ServerError):  {"pill-major", "server error"},
-		int(probe.Network):      {"pill-major", "network"},
-		int(probe.BadResponse):  {"pill-major", "bad response"},
+		int(probe.AuthError):    {"pill-degraded", "Key refused"},
+		int(probe.RateLimited):  {"pill-degraded", "Over your rate limit"},
+		int(probe.Inconclusive): {"pill-degraded", "Could not tell"},
+		int(probe.Timeout):      {"pill-major", "No answer in time"},
+		int(probe.ServerError):  {"pill-major", "Provider error"},
+		int(probe.Network):      {"pill-major", "Could not connect"},
+		int(probe.BadResponse):  {"pill-major", "Unexpected answer"},
 	} {
 		if pill, label := probeStatus(store.PrivateTarget{LastClass: class}); pill != want[0] || label != want[1] {
 			t.Errorf("class %d: %q, %q; want %v", class, pill, label, want)
@@ -2604,7 +2605,7 @@ func TestAddAlertDialog(t *testing.T) {
 	r.h.d.DriftScored = func() bool { return true }
 
 	page := r.pages(cookie, "/app/alerts")
-	for _, gone := range []string{`name="min_severity"`, `name="kind"`, "Pick any number", "Alert me from"} {
+	for _, gone := range []string{`name="min_severity"`, `name="kind"`, "Pick any number", "Alert me about"} {
 		if strings.Contains(page, gone) {
 			t.Errorf("the dialog still has %q", gone)
 		}
@@ -2678,7 +2679,7 @@ func TestChannelTestAndLastDelivery(t *testing.T) {
 	r.alerts.channels = []store.AlertChannel{
 		{ID: 1, TeamID: s.TeamID, Kind: ChannelEmail, Target: "ada@example.com"},
 		{ID: 2, TeamID: s.TeamID, Kind: ChannelWebhook, Target: "hooks.example.com ••••wxyz",
-			LastStatus: store.DeliveryFailed, LastError: "endpoint answered 404", LastAt: at},
+			LastStatus: store.DeliveryFailed, LastError: "endpoint answered 404 (hooks.slack.com)", LastAt: at},
 		{ID: 3, TeamID: s.TeamID, Kind: ChannelSlack, Target: "hooks.slack.com ••••abcd", LastStatus: store.DeliverySent, LastAt: at},
 	}
 
@@ -2710,7 +2711,7 @@ func TestChannelTestAndLastDelivery(t *testing.T) {
 	page += "\n" + strings.Join(strings.Fields(tagsRe.ReplaceAllString(page, " ")), " ") // and its words alone
 
 	for _, want := range []string{
-		"Last alert", "Nothing sent yet", "Failed 18 Dec 11:22 UTC", "endpoint answered 404", "Delivered 18 Dec 11:22 UTC",
+		"Last alert", "Nothing sent yet", "Failed 18 Dec 11:22 UTC", "hooks.slack.com no longer knows this address (404). Add the channel again.", "Delivered 18 Dec 11:22 UTC",
 		`action="/app/channels/2/test"`, "Send test",
 	} {
 		if !strings.Contains(page, want) {

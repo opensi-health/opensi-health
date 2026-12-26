@@ -36,8 +36,8 @@ func TestI54EveryRemovalAsksFirst(t *testing.T) {
 		path, id, title, button string
 		h                       gofr.Handler
 	}{
-		{"/app/alerts/1/delete", "1", "Remove th", "Remove", r.h.asks(r.h.askAlert(), r.h.AlertDelete)},
-		{"/app/channels/1/delete", "1", "Remove th", "Remove", r.h.asks(r.h.askChannel(), r.h.ChannelDelete)},
+		{"/app/alerts/1/delete", "1", "Remove your alert for ", "Remove alert", r.h.asks(r.h.askAlert(), r.h.AlertDelete)},
+		{"/app/channels/1/delete", "1", "Remove this channel?", "Remove channel", r.h.asks(r.h.askChannel(), r.h.ChannelDelete)},
 		{"/app/keys/1/revoke", "1", "Revoke th", "Revoke", r.h.asks(r.h.askKey(), r.h.KeyRevoke)},
 		{"/app/probes/1/delete", "1", "Remove this check?", "Remove", r.h.asks(r.h.askProbe(), r.h.ProbeDelete)},
 		{"/app/team/remove", "", "Remove this member from the team?", "Remove", r.h.asks(r.h.askMember(), r.h.TeamRemove)},
@@ -141,5 +141,5 @@ func TestRemovingAChannelNamesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contains(t, html(t, out), "Remove the channel “Payments”?")
+	contains(t, html(t, out), "Stop sending alerts to Payments?")
 }

@@ -37,7 +37,7 @@ func TestAfterADowngradeAKeyCanStillBeRevoked(t *testing.T) {
 	f.ok("subscription.cancelled", "cancelled", 0)
 
 	page := f.pages(f.cookie, "/app/keys")
-	if !strings.Contains(page, "Revoke the API key ci-key") || !strings.Contains(page, "are refused on the Free plan") {
+	if !strings.Contains(page, "Revoke the API key ci-key") || !strings.Contains(page, "they don’t work on the Free plan") {
 		t.Error("the page does not list the key, or does not say that its calls are refused")
 	}
 

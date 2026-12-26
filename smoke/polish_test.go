@@ -219,7 +219,7 @@ func TestMenuShowsWhereYouAre(t *testing.T) {
 
 	p.shot("admin menu 720")
 
-	// With a draft offer, whose link is one long word, the table of offers
+	// With a draft offer, whose link is one long word, the list of offers
 	// fits its card and no button is cut off. In this test and not one of
 	// its own: an address has three sign-in emails in 15 minutes.
 	p.goTo("/admin/offers?do=new")
@@ -227,8 +227,8 @@ func TestMenuShowsWhereYouAre(t *testing.T) {
 	p.fill("new offer", "#of-code", "LOOKATTHETABLE")
 	p.clickThrough("save the draft", `button[value="save"]`)
 
-	if !p.is(`[...document.querySelectorAll('#open .tw')].length === 1 && document.querySelector('#open .tw').scrollWidth <= document.querySelector('#open .tw').clientWidth`) {
-		failf(t, "/admin/offers: the table is wider than its card")
+	if !p.is(`document.querySelector('#open').scrollWidth <= document.querySelector('#open').clientWidth`) {
+		failf(t, "/admin/offers: the offers are wider than their card")
 	}
 }
 

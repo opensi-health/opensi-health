@@ -94,7 +94,7 @@ func (r *listRig) bulk(query string, form url.Values) (any, error) {
 	return r.req(r.h.AlertBulk, ex, "")
 }
 
-var rowName = regexp.MustCompile(`<span class="svc">(Service \d+)</span></td>\s*<td data-l="Status now"`)
+var rowName = regexp.MustCompile(`<span class="svc"><span>(Service \d+)<small class="r-m">[^\n]*</small></span></span></td>\s*<td data-l="Status now"`)
 
 // listed are the services of the alerts table, in order.
 func listed(page string) []string {
@@ -213,14 +213,14 @@ func TestI50ASearchIsEscapedAndAnEmptyOneSaysSo(t *testing.T) {
 	}
 }
 
-// The overview shows ten services, problems first, then the way to the rest.
-func TestI50TheOverviewShowsTenRows(t *testing.T) {
+// The overview shows five services, problems first, then the way to the rest.
+func TestI50TheOverviewShowsFiveRows(t *testing.T) {
 	r := newListRig(t, 30, Pro)
 	r.watch(30)
 	r.state[129] = status.Major
 
 	page := r.view("/app")
-	if got := listed(page); len(got) != 10 || got[0] != "Service 029" {
+	if got := listed(page); len(got) != OverviewAlerts || got[0] != "Service 029" {
 		t.Fatalf("the overview lists %d rows starting %v", len(got), got[:min(1, len(got))])
 	}
 
@@ -228,9 +228,9 @@ func TestI50TheOverviewShowsTenRows(t *testing.T) {
 		t.Error("the overview does not link to all 30")
 	}
 
-	r.alerts.rules = r.alerts.rules[:10]
+	r.alerts.rules = r.alerts.rules[:OverviewAlerts]
 	if strings.Contains(r.view("/app"), "See all") {
-		t.Error("ten alerts need no link to more")
+		t.Error("five alerts need no link to more")
 	}
 }
 
@@ -247,14 +247,14 @@ func TestI51TheAlertsPageSaysWhereAlertsGo(t *testing.T) {
 		rules int
 		want  string
 	}{
-		"Free, nothing yet":  {Free, nil, 0, "Your first alert adds your sign-in email. We email you one digest a day about problems with the services you pick."},
-		"Pro, nothing yet":   {Pro, nil, 0, "Your first alert adds your sign-in email. We email you when a service you pick has a problem and when it recovers."},
+		"Free, nothing yet":  {Free, nil, 0, "Once a day we email ada@example.com what happened at the services you pick."},
+		"Pro, nothing yet":   {Pro, nil, 0, "We email ada@example.com when a service you pick has a problem, and again when it is over."},
 		"alerts, no channel": {Pro, nil, 1, "You have no channel, so no alert is sent. Add one under Channels."},
-		"Free, email":        {Free, []store.AlertChannel{email}, 1, "We email you one digest a day about problems with the services you pick."},
-		"Pro, email":         {Pro, []store.AlertChannel{email}, 1, "We email you when a service you pick has a problem and when it recovers."},
-		"Free, both":         {Free, []store.AlertChannel{email, slack}, 1, "When a service you pick has a problem or recovers, we send an alert to Slack as it happens, and email you one digest a day."},
-		"Pro, three":         {Pro, []store.AlertChannel{email, slack, chat}, 1, "When a service you pick has a problem or recovers, we send an alert to your email, Slack and Google Chat as it happens."},
-		"Free, no email":     {Free, []store.AlertChannel{slack}, 1, "When a service you pick has a problem or recovers, we send an alert to Slack as it happens."},
+		"Free, email":        {Free, []store.AlertChannel{email}, 1, "Once a day we email you what happened at the services you pick."},
+		"Pro, email":         {Pro, []store.AlertChannel{email}, 1, "We email you when a service you pick has a problem, and again when it is over."},
+		"Free, both":         {Free, []store.AlertChannel{email, slack}, 1, "When a service has a problem we tell Slack at once, and again when it is over. Email comes once a day."},
+		"Pro, three":         {Pro, []store.AlertChannel{email, slack, chat}, 1, "When a service has a problem we tell your email, Slack and Google Chat at once, and again when it is over."},
+		"Free, no email":     {Free, []store.AlertChannel{slack}, 1, "When a service has a problem we tell Slack at once, and again when it is over."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newListRig(t, 3, c.plan)
@@ -265,7 +265,7 @@ func TestI51TheAlertsPageSaysWhereAlertsGo(t *testing.T) {
 				r.alerts.channels = append(r.alerts.channels, ch)
 			}
 
-			if page := stdhtml.UnescapeString(r.view("/app/alerts")); !strings.Contains(page, c.want+" Your plan covers") {
+			if page := stdhtml.UnescapeString(r.view("/app/alerts")); !strings.Contains(page, "<h1>Alerts</h1><p>"+c.want) {
 				_, after, _ := strings.Cut(page, "<h1>Alerts</h1><p>")
 				after, _, _ = strings.Cut(after, "</p>")
 				t.Errorf("the page says %q, want %q", after, c.want)
@@ -535,7 +535,7 @@ func TestI55ABulkActionWritesARowPerAlert(t *testing.T) {
 		t.Fatalf("batches %v", r.audit.batches)
 	}
 
-	if got := describe(r.audit.all()[0]); got != `Changed “Alert me from” of the alert "Service 002, status" to Major outage.` {
+	if got := describe(r.audit.all()[0]); got != "The alert for Service 002 is now sent from “Major outage” up." {
 		t.Errorf("worded %q", got)
 	}
 
@@ -547,7 +547,7 @@ func TestI55ABulkActionWritesARowPerAlert(t *testing.T) {
 		t.Fatalf("batches %v, %d dropped", r.audit.batches, r.a.Dropped())
 	}
 
-	if got := describe(r.audit.all()[39]); got != `Removed the alert "Service 001, status".` {
+	if got := describe(r.audit.all()[39]); got != "Removed the alert for Service 001." {
 		t.Errorf("worded %q", got)
 	}
 }

@@ -134,7 +134,7 @@ func (a *accounts) viewer(ctx *gofr.Context) web.Viewer {
 	return web.Viewer{
 		SignedIn: true, ID: account.DistinctID(s), Email: s.Email, Admin: admin, NoAds: !account.ShowAds(s.Plan), CSRF: s.CSRF,
 		Team: team, Plan: account.Name(s.Plan), Pro: s.Plan != account.Free, Services: a.h.ServicesOn(),
-		TestMode: admin && a.h.Billing != nil && a.h.Billing.DodoTesting(),
+		TestMode: admin && a.h.Billing != nil && a.h.Billing.DodoTesting(), Times: s,
 	}
 }
 

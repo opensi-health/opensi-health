@@ -1465,7 +1465,7 @@ var notices = map[string]string{
 	"weekly_on":         "The weekly email is on.",
 	"weekly_off":        "The weekly email is off.",
 	"zone_saved":        "Time zone saved.",
-	"link_sent":         "Link sent. Your alerts go where they went until you open it and confirm.",
+	"link_sent":         "Link sent. Until you open it and confirm, alerts keep going to the old address.",
 	"link_cancelled":    "Cancelled. The link we sent no longer works.",
 	"alert_reset":       "Your email alerts go to your sign-in address again.",
 	"waitlist_joined":   "You’re on the list. We’ll email you when it’s ready.",
@@ -1535,7 +1535,7 @@ const leftTeam = "This person left the team. Remove the channel if you no longer
 // lastDelivery words a channel's latest delivery for the channel list: how it
 // went, its time in the reader's zone, and why when it did not go out.
 func lastDelivery(s *Session, c store.AlertChannel) channelView {
-	v := channelView{LastError: c.LastError, Pill: "pill-nodata"}
+	v := channelView{LastError: undelivered(c.LastError), Pill: "pill-nodata"}
 	if !c.LastAt.IsZero() {
 		v.LastAt = s.When(c.LastAt)
 	}
@@ -1555,7 +1555,7 @@ func lastDelivery(s *Session, c store.AlertChannel) channelView {
 	case store.DeliveryFailed:
 		v.Last, v.Pill = "Failed", "pill-major"
 	case store.DeliveryCapped:
-		v.Last, v.Pill, v.LastError = "Skipped", "pill-degraded", "The day’s email limit was reached."
+		v.Last, v.Pill, v.LastError = "Not sent", "pill-degraded", "The day’s email limit was reached."
 	case store.DeliveryLeft:
 		// They are back in the team: the next alert goes out.
 		v.Last, v.Pill = "Not sent", "pill-degraded"
@@ -1628,6 +1628,8 @@ type linkView struct {
 type reveal struct {
 	Label string
 	Value string
+	// Next is the page of the step after copying it, where there is one.
+	Next string
 }
 
 func (h *Handlers) serviceNames() (map[uint32]string, []ServiceRef) {
@@ -1657,10 +1659,32 @@ func probeStatus(t store.PrivateTarget) (pill, label string) {
 		return "pill-ok", "Operational"
 	case c.Ours():
 		// The endpoint answered; it is the key that was refused or limited.
-		return "pill-degraded", strings.ReplaceAll(c.String(), "_", " ")
+		return "pill-degraded", callWords(c)
 	}
 
-	return "pill-major", strings.ReplaceAll(c.String(), "_", " ")
+	return "pill-major", callWords(c)
+}
+
+// callWords are the words for a call of theirs that did not work.
+func callWords(c probe.ErrClass) string {
+	switch c.String() {
+	case "auth_error":
+		return "Key refused"
+	case "rate_limited":
+		return "Over your rate limit"
+	case "server_error":
+		return "Provider error"
+	case "timeout":
+		return "No answer in time"
+	case "network":
+		return "Could not connect"
+	case "bad_response":
+		return "Unexpected answer"
+	case "inconclusive":
+		return "Could not tell"
+	}
+
+	return capital(strings.ReplaceAll(c.String(), "_", " "))
 }
 
 // count words a limit that may have no ceiling: "10,000", "unlimited".
@@ -1760,7 +1784,7 @@ func (h *Handlers) dashboard(ctx *gofr.Context, s *Session, extra map[string]any
 
 		// Said wherever an alert is added on a plan whose email waits.
 		if !InstantEmail(s.Plan) {
-			data["EmailNote"] = "On " + Name(s.Plan) + ", email alerts come as one digest a day. Slack, Discord, Google Chat and webhook alerts go out as they happen."
+			data["EmailNote"] = "On " + Name(s.Plan) + ", email comes once a day. Slack, Discord, Google Chat and webhooks hear at once."
 		}
 		// A drift alert that is not sent needs Pro, whatever the number of
 		// services, so it is counted apart from the plan's service limit.
@@ -2095,7 +2119,7 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 
 	// The plans offered, as cards: the Billing page compares them.
 	caps := h.caps
-	if free != nil && !free.Over {
+	if s.Plan != Free || free != nil && !free.Over {
 		caps = caps.Given()
 	}
 
@@ -2156,7 +2180,7 @@ func (h *Handlers) billingData(ctx *gofr.Context, s *Session, data map[string]an
 			data["ForNew"] = true
 		}
 
-		data["Pays"], data["PaysUnknown"] = pays, paid && sub.Provider == Dodo && pays == ""
+		data["Pays"] = pays
 	}
 
 	// Dodo's test mode is for operators: they see a card that opens a
@@ -2636,7 +2660,7 @@ func (h *Handlers) KeyAdd(ctx *gofr.Context) (any, error) {
 
 	return h.dashboard(ctx, s, map[string]any{
 		"Notice": "API key created.",
-		"Reveal": reveal{Label: "Your new API key. Copy it now: it is not shown again.", Value: raw},
+		"Reveal": reveal{Label: "Keep it somewhere safe. We show it only now.", Value: raw},
 	}, nil)
 }
 
@@ -2678,7 +2702,7 @@ func (h *Handlers) ProbeAdd(ctx *gofr.Context) (any, error) {
 	if v := form.Get("every_s"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return h.dashboard(ctx, s, nil, httpx.BadRequest("The interval must be a number of seconds."))
+			return h.dashboard(ctx, s, nil, httpx.BadRequest("Pick how often to check from the list."))
 		}
 
 		in.Every = time.Duration(n) * time.Second
@@ -2727,11 +2751,16 @@ func (h *Handlers) CheckAdd(ctx *gofr.Context) (any, error) {
 		return h.dashboard(ctx, s, nil, err)
 	}
 
+	next := ""
+	if probeID != 0 {
+		next = "/app/checks#setup-" + idText(probeID)
+	}
+
 	return h.dashboard(ctx, s, map[string]any{
-		"Notice": "Check added. Set it up with the token below; it starts showing here with its first report.",
+		"Notice": "“" + name + "” is added. Two steps start it: keep this token, then run our script.",
 		"Reveal": reveal{
-			Label: "Your report token for " + name + ". Store it as the secret OPENSI_REPORT_TOKEN now: it is not shown again.",
-			Value: token,
+			Label: "Save it as the secret OPENSI_REPORT_TOKEN, where the script will run. We show it only now.",
+			Value: token, Next: next,
 		},
 		"SetupKind": in.Kind,
 	}, nil)

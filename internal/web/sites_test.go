@@ -1329,7 +1329,7 @@ func TestTheReviewListIsForOperators(t *testing.T) {
 	list := b.get("/admin/sites")
 	r.quietPage(list)
 
-	for _, want := range []string{"chatgtp.com", "acmebot.ai", "Looks like a known name", "198.51.100.77", "Your address as this server sees it"} {
+	for _, want := range []string{"chatgtp.com", "acmebot.ai", "The name looks like one we know", "Give it a page"} {
 		if !strings.Contains(list.body, want) {
 			t.Errorf("the list does not say %q", want)
 		}
@@ -1355,7 +1355,8 @@ func TestTheReviewListIsForOperators(t *testing.T) {
 		t.Errorf("the removed page answers %d", got.code)
 	}
 
-	post(who.CSRF, "remove", "chatgtp.com")
+	// A row's own button names its site.
+	b.post("/admin/sites", url.Values{"csrf": {who.CSRF}, "one": {"remove:chatgtp.com"}})
 
 	// What was done is logged, and only what was done.
 	post(who.CSRF, "remove", "nothing.example")

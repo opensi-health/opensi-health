@@ -527,7 +527,7 @@ func TestI66ACancellationAtThePeriodsEndIsKept(t *testing.T) {
 		statusWord, say string
 	}{
 		{"active", false, "pro", false, "Active", ""},
-		{"active", true, "pro", true, "Cancelled", "Cancelled. Pro stays until "},
+		{"active", true, "pro", true, "Cancelled", "Pro stays until "},
 		{"active", false, "pro", false, "Active", ""},
 		{"active", true, "pro", true, "Cancelled", "and you are not charged again."},
 		// A payment that is owed is still tried: "not charged again" would

@@ -1204,9 +1204,10 @@ type adminSpend struct {
 // the environment variable and never its value: the page is for operators,
 // but a key on a page is a key in a screenshot.
 type adminKey struct {
-	Key      string // the environment variable
+	Who      []string // the services whose calls it makes
+	Key      string   // the environment variable
 	HTTP     uint16
-	What     string
+	What, Do string // what is wrong, and what helps
 	Since    time.Time
 	Monitors int
 	Every    time.Duration
@@ -1214,23 +1215,33 @@ type adminKey struct {
 }
 
 // adminKeys words the scheduler's refused keys for the admin page.
-func adminKeys(ps []sched.KeyProblem) []adminKey {
+func adminKeys(ps []sched.KeyProblem, c *catalog.Catalog) []adminKey {
 	out := make([]adminKey, 0, len(ps))
 
 	for _, p := range ps {
 		k := adminKey{Key: p.KeyEnv, HTTP: p.HTTP, Since: p.Since, Monitors: p.Monitors, Every: p.Every, Backoff: p.Backoff}
 
+		for _, m := range c.Monitors {
+			if m.KeyEnv != p.KeyEnv {
+				continue
+			}
+
+			if s := c.ServiceByID(m.ServiceID); s != nil && !slices.Contains(k.Who, s.Name) {
+				k.Who = append(k.Who, s.Name)
+			}
+		}
+
 		switch {
 		case p.HTTP == 402:
-			k.What = "payment required: the account has no credit"
+			k.What, k.Do = "The account there has no credit.", "Add credit to it."
 		case p.HTTP == 401 || p.HTTP == 403:
-			k.What = "the key is not accepted"
+			k.What, k.Do = "The key is not accepted.", "Make a new one and put it in the settings."
 		case p.Class == probe.RateLimited:
-			k.What = "rate limited or out of quota"
+			k.What, k.Do = "We are over the limit of the account.", "Raise it, or wait."
 		case p.Class == probe.AuthError:
-			k.What = "the key or its account is refused"
+			k.What, k.Do = "The key or its account is refused.", "Look at the account there."
 		default:
-			k.What = "the request is refused or cannot be judged (model ID, token limit)"
+			k.What, k.Do = "The call itself is refused.", "The model may be gone or renamed."
 		}
 
 		out = append(out, k)
@@ -1409,13 +1420,14 @@ func (w *Web) admin(ctx *gofr.Context) (any, error) {
 		data["SpendToday"], data["SpendRows"], data["Guard"], data["Used"] = total, today, state.String(), used
 		data["GuardBad"] = state != sched.GuardNormal
 		data["Calls"], data["Bursts"], data["Dispatched"] = calls, bursts, w.Sched.LastDispatched()
-		data["KeyProblems"] = adminKeys(w.Sched.KeyProblems(now))
+		data["KeyProblems"] = adminKeys(w.Sched.KeyProblems(now), b.Catalog)
 	}
 
 	// What this instance can do and who is waiting for what it cannot do yet.
 	if w.Launch != nil {
 		if switches, waiting, lerr := w.Launch(ctx); lerr == nil {
 			data["Switches"] = switches
+			data["On"], data["Off"] = switchesOf(switches)
 			// A feature that is open and has nobody waiting is no news.
 			data["Waitlist"] = slices.DeleteFunc(waiting, func(c WaitCount) bool { return c.Live && c.Waiting == 0 && c.Stuck == 0 })
 		} else {

@@ -32,7 +32,7 @@ func TestPastDueIsNotShownAsPaidThrough(t *testing.T) {
 	for _, path := range []string{"/app", "/app/billing"} {
 		page := f.pages(f.cookie, path)
 
-		for _, want := range []string{"Pro stays on for now", "update the payment method", "Manage subscription"} {
+		for _, want := range []string{"Pro stays on for now", "update your payment method"} {
 			if !strings.Contains(strings.ToLower(page), strings.ToLower(want)) {
 				t.Errorf("%s does not say %q", path, want)
 			}

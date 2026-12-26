@@ -276,7 +276,7 @@ func issuesDone(count, verb string) string {
 	}
 
 	if n == 0 {
-		return "Nothing changed: no message was picked, or somebody had done it already."
+		return "Nothing changed. Pick a message first."
 	}
 
 	what := "messages"
@@ -288,9 +288,9 @@ func issuesDone(count, verb string) string {
 	case "opened":
 		return Num(n) + " " + what + " opened again."
 	case "answered":
-		return Num(n) + " " + what + " marked as answered, and closed."
+		return Num(n) + " " + what + " marked as answered and closed."
 	case "removed":
-		return Num(n) + " " + what + " removed for good."
+		return Num(n) + " " + what + " deleted for good."
 	}
 
 	return Num(n) + " " + what + " closed."

@@ -224,6 +224,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .pick-row .bt[aria-disabled=true] { opacity: .6; cursor: not-allowed; }
 .pick-none { padding: 10px 12px; }
 .names { margin: 0; padding-left: 18px; list-style: disc; }
+.names li + li { margin-top: 6px; }
 
 /* My services: an address breaks anywhere, a note sits under its state, and
    a day is a bar. */
@@ -696,7 +697,7 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
 .app .banner.deg svg.g { color: var(--s-deg); }
 .app .banner.maj { background: var(--s-maj-bg); color: var(--s-maj-fg); }
 .app .banner.maj svg.g { color: var(--s-maj); }
-.app .more-l { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; font-weight: 500; text-decoration: none; }
+.app .more-l { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; font-weight: 500; text-decoration: none; }
 .app .more-l svg.i { width: 16px; height: 16px; }
 
 /* Figures: one card with rules between them, not a row of cards. */
@@ -1046,3 +1047,92 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
 /* No email, no words for it. */
 .app form:has(#fp-send:not(:checked)) #fp-say { display: none; }
 .app [data-spans] .bt[aria-pressed=true] { border-color: var(--ink); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* Adding a channel asks only what its kind needs. */
+.drawer:has([name=kind][value=email]:checked) .for-url, .drawer:has([name=kind]:checked):not(:has([name=kind][value=webhook]:checked)) .for-hook { display: none; }
+/* Three ways to add a channel: the usual one takes the whole width of a phone. */
+@media (max-width: 719px) {
+  .app .ph .acts:has(> :nth-child(3)) { flex-wrap: wrap; }
+  .app .ph .acts:has(> :nth-child(3)) > .bt { flex: 1 1 40%; }
+  .app .ph .acts:has(> :nth-child(3)) > .bt-p { flex-basis: 100%; order: -1; }
+}
+
+/* A list (.li) says the same on a phone in less room: the name with one quiet
+   line under it (.r-m), its state on the right, and what can be done below. What
+   the line says is left out of the row (.r-w), and what a wide row says beside
+   the state (.r-d). */
+.app :is(.r-m, .r-in) { display: none; }
+@media (max-width: 719px) {
+  .app table.st.li tbody tr { display: flex; align-items: center; gap: 8px 12px; padding: 14px 16px; }
+  .app table.st.li tbody tr > td { display: block !important; width: auto; min-width: 0; margin: 0 !important; padding: 0 !important; }
+  .app table.st.li tbody tr > td::before { content: none !important; }
+  .app table.st.li tbody tr > td.r-w, .app .li .r-d { display: none !important; }
+  .app table.st.li tbody tr > td.ck { flex: 0 0 24px; }
+  .app table.st.li tbody tr > td.r-name { flex: 1 1 0; }
+  .app table.st.li tbody tr > td.r-now { flex: 0 0 auto; max-width: 46%; text-align: right; }
+  .app table.st.li tbody tr > td.r { flex: 0 0 auto; margin-left: auto !important; }
+  /* With both, the state and the actions share the second line. */
+  .app table.st.li tbody tr:has(> td.r-now:not(.r-w)):has(> td.r) { flex-wrap: wrap; }
+  .app table.st.li tbody tr:has(> td.r-now:not(.r-w)):has(> td.r) > td.r-name { flex-basis: 100%; }
+  .app table.st.li.sel tbody tr:has(> td.r-now:not(.r-w)):has(> td.r) > td.r-name { flex-basis: calc(100% - 36px); }
+  .app .li .last > .pill + small.at { display: inline; margin: 0 0 0 8px; }
+  .app table.st.li tbody tr:has(> td.r-now:not(.r-w)):has(> td.r) > td.r-now { max-width: none; margin-right: auto !important; text-align: left; }
+  .app table.st.li.sel tbody tr:has(> td.r) > td.r-now { padding-left: 36px !important; }
+  /* More than one action: they have a line of their own. */
+  .app .acts-row table.st.li tbody tr { flex-wrap: wrap; }
+  .app .acts-row table.st.li tbody tr:not(:has(> td.r-now:not(.r-w))) > td.r-name { flex-basis: 100%; }
+  .app .acts-row table.st.li tbody tr:not(:has(> td.r-now:not(.r-w))) > td.r { flex: 1 0 100%; }
+  .app .li .r-m { display: block; margin-top: 2px; font: 400 14px/1.45 var(--body); color: var(--sub); overflow-wrap: anywhere; }
+  .app .li .r-in { display: inline; }
+  .app .li .r-name .svc:has(> :nth-child(2)) { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .app .li .svc > span { min-width: 0; overflow-wrap: anywhere; }
+  .app .li .r-now .pill { white-space: nowrap !important; }
+  .app .li .row-acts { flex-wrap: nowrap; justify-content: flex-end; }
+}
+
+/* Admin: a list of things (.ops), each a sentence with how it stands and what
+   can be done about it beside it, or under it where there is no room. */
+.app .op { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0; padding: 16px 24px; border-top: 1px solid var(--line); }
+.app .ops > .op:first-child, .app .ops > .pane-h + .op { border-top: 0; }
+.app .op .t { flex: 1 1 300px; min-width: 0; overflow-wrap: anywhere; }
+.app .op b { font-weight: 500; }
+.app .op p { margin: 2px 0 0; color: var(--sub); }
+.app .op p.help { margin: 0; }
+.app .op small { display: block; margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--sub); }
+.app .op > .pill { flex: none; }
+.app .op .go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+@media (max-width: 719px) {
+  .app .op { padding: 14px 16px; }
+  .app .op .t { flex-basis: 56%; }
+  .app .op:has(> .pill):has(> .go) > .go { flex: 1 0 100%; }
+  .app .op > .go:has(> :nth-child(2)) { flex: 1 0 100%; }
+}
+.app .op h2 { font-size: 17px; }
+.app .op .said, .app .op summary.said { margin-top: 6px; color: var(--ink); }
+.app .op summary.said { cursor: pointer; }
+.app .op .t > b + .pill { margin-left: 6px; }
+.app .op > input[type=checkbox] { flex: none; }
+.app .op.msg { align-items: flex-start; }
+.app .op-all { display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 0 24px; border-top: 1px solid var(--line); color: var(--sub); }
+.app .op-all:has([hidden]) { display: none; }
+.app .find > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 24px; cursor: pointer; list-style: none; color: var(--sub); font-weight: 500; }
+.app .find > summary::-webkit-details-marker { display: none; }
+.app .find > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.app .find > summary svg.i { width: 18px; height: 18px; }
+.app .find .filters { padding-top: 0; border-bottom: 0; }
+.app .nm-d summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; font-size: 14px; color: var(--accent); }
+.app .nm-d .in { max-width: 320px; }
+.app .wls .op { padding-inline: 0; }
+.app .wl > summary { grid-template-columns: minmax(0, 1fr) 32px; }
+.app .wl .nm { flex-wrap: wrap; gap: 2px 12px; padding: 12px 0; }
+@media (max-width: 719px) {
+  .app .op-all, .app .find > summary { padding-inline: 16px; }
+  .app .op.msg > .go { flex: 1 0 100%; padding-left: 40px; }
+  .app .wl > summary { grid-template-rows: auto; padding-block: 4px; }
+  .app .wl > summary .chev { grid-row: 1; }
+}
+.app .op > .pill.mk { width: 28px; height: 28px; padding: 0; justify-content: center; gap: 0; }
+@media (max-width: 719px) { .app .op > .mk { align-self: flex-start; } .app .op > .mk ~ .go { flex: none !important; } }
+@media (max-width: 719px) { .app .op .tech { display: none; } }
+.app .two .dl.near { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; }
+.app .two .dl.near dd { padding-left: 0; text-align: right; }

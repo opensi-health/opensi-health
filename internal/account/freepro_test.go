@@ -664,7 +664,7 @@ func TestWaitlistPageOffersFreePro(t *testing.T) {
 	}
 
 	page := bodyOf(out)
-	if !strings.Contains(page, "Through 31 Dec 2026") || strings.Count(page, "do=give&amp;waitlist=") != 1 {
+	if !strings.Contains(page, `Has <a href="/admin/free-pro">Pro for free</a> until 31 Dec 2026.`) || strings.Count(page, "do=give&amp;waitlist=") != 1 {
 		t.Error("the list does not say who has it, or offers it to them again")
 	}
 
@@ -716,11 +716,11 @@ func TestFreeProStepsAreInTheAuditLog(t *testing.T) {
 
 	want := []string{
 		"The plan changed from Free to Pro: Pro was given to this account for free.",
-		`Gave Pro for free to "a***@example.com".`,
-		`Emailed "a***@example.com" about their free Pro.`,
-		`Changed the free Pro of "a***@example.com".`,
+		`Gave Pro for free to “a***@example.com”.`,
+		`Emailed “a***@example.com” about their free Pro.`,
+		`Changed the free Pro of “a***@example.com”.`,
 		"The plan changed from Pro to Free: the free Pro is over.",
-		`Ended the free Pro of "a***@example.com".`,
+		`Ended the free Pro of “a***@example.com”.`,
 	}
 
 	if strings.Join(said, "\n") != strings.Join(want, "\n") {

@@ -513,7 +513,7 @@ func TestBillingNotConfigured(t *testing.T) {
 	}
 
 	_, err := b.Checkout(context.Background(), &Session{Role: store.RoleOwner}, Stripe, Pro)
-	if !errors.Is(err, ErrBillingOff) || err.Error() != "Billing is not configured" {
+	if !errors.Is(err, ErrBillingOff) || err.Error() != "Pro is not on sale yet. Join the waitlist and we email you when it is." {
 		t.Fatalf("got %v", err)
 	}
 

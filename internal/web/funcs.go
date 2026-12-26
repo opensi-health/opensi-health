@@ -483,16 +483,24 @@ func funcs() template.FuncMap {
 		"readAt":       readAt,
 		"rowLine":      RowLine,
 		"openSince":    openSince,
-		"longDays":     func() int { return int(incident.LongRunningAfter / (24 * time.Hour)) },
-		"incMeta":      IncidentMeta,
-		"summary":      Summary,
-		"incTitle":     incident.Title,
-		"regionName":   incident.RegionName,
-		"lower":        strings.ToLower,
-		"kindName":     KindName,
-		"tie":          Tie,
-		"title":        Title,
-		"join":         strings.Join,
+		"openFrom":     openFrom,
+		"siteAsk":      siteAsk,
+		"siteFits":     siteFits,
+		"nobodyWaits":  nobodyWaits,
+		// sentence ends a text with one full stop.
+		"sentence":   func(s string) string { return strings.TrimRight(s, ".") + "." },
+		"kindWord":   kindWord,
+		"capital":    upperFirst,
+		"longDays":   func() int { return int(incident.LongRunningAfter / (24 * time.Hour)) },
+		"incMeta":    IncidentMeta,
+		"summary":    Summary,
+		"incTitle":   incident.Title,
+		"regionName": incident.RegionName,
+		"lower":      strings.ToLower,
+		"kindName":   KindName,
+		"tie":        Tie,
+		"title":      Title,
+		"join":       strings.Join,
 		// monthLabel is a report's month, 2026-10, in words.
 		"monthLabel": func(m string) string {
 			t, err := time.Parse("2006-01", m)
@@ -730,11 +738,21 @@ func Title(s string, names ...string) template.HTML {
 // usd writes an amount of money. The daily budget can be a fraction of a
 // cent, and "$0.0000" would say that nothing was spent.
 func usd(f float64) string {
-	if f > 0 && f < 0.01 {
-		return fmt.Sprintf("$%.6f", f)
+	switch {
+	case f <= 0:
+		return "$0"
+	case f < 0.0000005:
+		return "under $0.000001"
+	case f < 0.01:
+		return "$" + strings.TrimRight(fmt.Sprintf("%.6f", f), "0")
+	case f < 1:
+		// A cent is written as one: "$0.10", and a part of it is not lost.
+		s := fmt.Sprintf("%.4f", f)
+
+		return "$" + s[:4] + strings.TrimRight(s[4:], "0")
 	}
 
-	return fmt.Sprintf("$%.4f", f)
+	return fmt.Sprintf("$%.2f", f)
 }
 
 // icons are the line icons of the signed-in pages: 24×24 paths, drawn in the
@@ -792,6 +810,32 @@ func Initial(s string) string {
 	}
 
 	return "?"
+}
+
+// kindWord is what the calls of one kind of check are, for the operators.
+func kindWord(kind string) string {
+	switch kind {
+	case "http":
+		return "Websites opened"
+	case "official":
+		return "Status pages read"
+	}
+
+	name := strings.TrimPrefix(kind, "llm.")
+	if name == "openai" {
+		name = "OpenAI"
+	}
+
+	return "Models called (" + upperFirst(name) + ")"
+}
+
+// upperFirst begins a word with a capital letter.
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 // KindName is how a channel kind is written for people: "slack" → "Slack".

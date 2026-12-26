@@ -163,7 +163,7 @@ func TestSentFilterNamesSkippedToo(t *testing.T) {
 	r := newAuditRig(t, 365)
 	cookie, _ := r.signIn("ada@example.com")
 
-	if page := r.pages(cookie, "/app/history?result=failed"); !strings.Contains(page, ">Failed or skipped</option>") {
+	if page := r.pages(cookie, "/app/history?result=failed"); !strings.Contains(page, ">Failed or not sent</option>") {
 		t.Error("the filter does not say that it holds skipped alerts")
 	}
 }

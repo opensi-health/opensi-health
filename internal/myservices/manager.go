@@ -37,7 +37,7 @@ var Intervals = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 
 
 // The refusals. None holds the address or the name.
 var (
-	ErrNoSuch       = httpx.NotFound("No such service.")
+	ErrNoSuch       = httpx.NotFound("This service is not here.")
 	ErrFull         = httpx.Error{Code: 503, Message: "We can't add more services right now."}
 	ErrOwnerRefused = httpx.BadRequest("The owner of this website asked us not to check it.")
 	ErrBusySite     = httpx.Error{Code: 503, Message: "Many people already watch this website through us, and we don't check one website more often than we do now. If it is yours, show us that the domain is, and this limit is gone."}

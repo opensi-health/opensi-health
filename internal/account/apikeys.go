@@ -91,7 +91,7 @@ func (k *APIKeys) Create(ctx context.Context, teamID uint64, plan Plan, name str
 	}
 
 	if active >= MaxKeysPerTeam {
-		return "", httpx.BadRequest("This team has the maximum number of active keys. Revoke one first.")
+		return "", httpx.BadRequest("This team has as many keys as it can have. Revoke one first.")
 	}
 
 	raw := KeyPrefix + httpx.Token(24)
@@ -116,7 +116,7 @@ func (k *APIKeys) Revoke(ctx context.Context, teamID, id uint64) error {
 	}
 
 	if !ok {
-		return httpx.NotFound("No such API key.")
+		return httpx.NotFound("That API key is not here any more.")
 	}
 
 	return nil

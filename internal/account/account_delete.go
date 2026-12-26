@@ -53,6 +53,10 @@ func mayDelete(h store.Holdings, now time.Time) error {
 	}
 
 	for _, t := range h.Owned {
+		if t.HasSub && stillPaying(t.Sub) && len(h.Owned) == 1 && len(h.Member) == 0 {
+			return httpx.BadRequest("You have a paid plan that can still be charged. Cancel it on the Billing page first, then delete your account. Nothing was deleted.")
+		}
+
 		if t.HasSub && stillPaying(t.Sub) {
 			return httpx.BadRequest("“" + t.Name + "” has a paid plan that can still be charged. Cancel it first, on the Billing page. " +
 				"You can delete the account as soon as it is cancelled. Nothing was deleted.")
@@ -201,13 +205,19 @@ func goes(h store.Holdings) []string {
 			}
 		}
 
-		with = append(with, "its plan", "its activity log, and the record of alerts sent and API calls made.")
-		out = append(out, "“"+t.Name+"”: "+strings.Join(with, ", "))
+		with = append(with, "the activity log, and the record of alerts sent and API calls made.")
+
+		// Somebody who owns one team and is in no other never made a team.
+		if len(h.Owned) == 1 && len(h.Member) == 0 {
+			out = append(out, "Your plan, "+strings.Join(with, ", "))
+		} else {
+			out = append(out, "The team “"+t.Name+"”: its plan, "+strings.Join(with, ", "))
+		}
 	}
 
 	for _, name := range h.Member {
 		out = append(out, "Your seat in “"+name+"”, and its alert email to you. The team stays, with whatever else you added to it.")
 	}
 
-	return append(out, "The weekly email, waitlist entries, offers to contribute, reports you wrote to us and what we wrote to you, under your address, if there are any.")
+	return append(out, "Everything else under your address: the weekly email, waitlists, and what you wrote to us and we to you.")
 }

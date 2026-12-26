@@ -3,7 +3,7 @@
 <section class="pane"><div class="pane-b">
 {{if and .Error (not $said)}}<p class="err" role="alert">{{.Error}}</p>{{end}}
 {{if .Body}}<p>{{.Body}}</p>{{end}}
-<div class="chips"><a class="bt bt-p" href="/app">Back to the dashboard</a><a class="bt bt-g" href="/">Go to the status page</a></div>
+<div class="chips">{{with .Back}}<a class="bt bt-p" href="{{.}}">{{$.BackTo}}</a>{{else}}<a class="bt bt-p" href="/app">Go to Overview</a>{{end}}<a class="bt bt-g" href="/">Go to the status page</a></div>
 </div></section>
 {{else}}
 <div class="stack sm">

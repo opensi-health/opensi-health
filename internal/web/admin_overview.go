@@ -1,13 +1,16 @@
 package web
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"gofr.dev/pkg/gofr"
 
+	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/incident"
@@ -25,10 +28,11 @@ import (
 type need struct {
 	Pill, Tone   string
 	Title, Text  string
-	Mono         bool    // the title is a setting's name
 	Links        []Crumb // the services it is about
 	More         int     // how many Links leave out
 	Href, Action string
+	// Told: there is nothing to do about it, so it is not counted.
+	Told bool
 }
 
 // unreadFor is how long a status page is out of reach before it is a person's
@@ -47,7 +51,7 @@ func serverNeeds(v vitals.View, on sched.Punctual, now time.Time) []need {
 
 	if p := v.Processor; p.High {
 		n := need{Pill: "Server", Tone: "major", Title: "The processor is at its limit",
-			Text: fmt.Sprintf("%s in use, for %s. ", coresOf(p), Span(max(now.Sub(p.Since), time.Minute).Truncate(time.Minute)))}
+			Text: fmt.Sprintf("It has been for %s. ", Span(max(now.Sub(p.Since), time.Minute).Truncate(time.Minute)))}
 
 		switch {
 		case on.Often:
@@ -61,12 +65,12 @@ func serverNeeds(v vitals.View, on sched.Punctual, now time.Time) []need {
 		out = append(out, n)
 	} else if on.Often {
 		out = append(out, need{Pill: "Server", Tone: "major", Title: "Checks start late",
-			Text: fmt.Sprintf("%s of the last hour started more than 10 s after their time, the latest by %s.", Count(on.Late, "check", "checks"), Span(on.Worst.Round(time.Second)))})
+			Text: fmt.Sprintf("%s in the last hour began more than 10 seconds late, the latest by %s.", Count(on.Late, "check", "checks"), Span(on.Worst.Round(time.Second)))})
 	}
 
 	if m := v.Memory; m.High {
 		out = append(out, need{Pill: "Server", Tone: "major", Title: "Memory is nearly used up",
-			Text: memoryOf(m) + " in use. The system stops the server when it passes the limit."})
+			Text: memoryOf(m) + " in use. If it goes over, the server restarts and the site is away for a moment."})
 	}
 
 	if g := v.Pages; g.Slow && !v.Processor.High {
@@ -96,17 +100,17 @@ func memoryOf(m vitals.Memory) string {
 	const mib = 1 << 20
 
 	if m.Limit == 0 {
-		return fmt.Sprintf("%d MiB", m.Used/mib)
+		return fmt.Sprintf("%d MB", m.Used/mib)
 	}
 
-	return fmt.Sprintf("%d of %d MiB", m.Used/mib, m.Limit/mib)
+	return fmt.Sprintf("%d of %d MB", m.Used/mib, m.Limit/mib)
 }
 
 // pagesNeed names the status pages out of reach for longer than unreadFor.
 // started is when this program did: before a page was read once, its silence
 // is counted from there.
 func pagesNeed(s *engine.Snapshot, started, now time.Time) *need {
-	n := need{Pill: "Unread", Tone: "degraded", Text: "Out of reach for more than an hour. The site says so on each of them.", Href: "/tools", Action: "Services"}
+	n := need{Pill: "Unread", Tone: "degraded", Text: "We could not read them for more than an hour, and the site says so on each."}
 	count := 0
 
 	for _, v := range append(append([]*engine.Service{}, s.Services...), s.Waiting...) {
@@ -155,66 +159,73 @@ func workNeeds(w store.OperatorWork) []need {
 	var out []need
 
 	if n := w.PaymentsStuck; n > 0 {
-		out = append(out, need{Pill: "Payment", Tone: "major", Title: Count(n, "payment", "payments") + " failed",
-			Text: "The provider tries again by itself, and the owner can pay under Billing. Write to them if it stays."})
+		p := need{Pill: "Payment", Tone: "major", Title: Count(n, "payment", "payments") + " failed",
+			Text: "The payment company tries again by itself. If it is still here in a few days, write to them."}
+
+		if who := w.PaymentsWho; len(who) > 0 {
+			p.Text = "From " + strings.Join(who, ", ") + ". " + p.Text
+
+			if len(who) == 1 && n == 1 {
+				p.Href, p.Action = "mailto:"+who[0], "Email"
+			}
+		}
+
+		out = append(out, p)
 	}
 
 	if n := w.Corrections; n > 0 {
-		out = append(out, need{Pill: "Correction", Tone: "degraded", Title: Count(n, "correction", "corrections") + " from an owner to answer",
-			Text: "Sent by people who showed that the service is theirs.", Href: "/admin/owners", Action: "Answer"})
+		out = append(out, need{Pill: "Correction", Tone: "degraded", Title: Count(n, "owner asks", "owners ask") + " for a correction",
+			Text: "They showed that the service is theirs, and wait for your answer.", Href: "/admin/owners", Action: "Answer"})
 	}
 
 	if n := w.SponsorOwed; n > 0 {
 		out = append(out, need{Pill: "Refund", Tone: "major", Title: Count(n, "refund", "refunds") + " to a sponsor did not go through",
-			Text: "We tried, and it did not work. Dodo Payments takes a refund for 30 days after the payment.", Href: "/admin/sponsors#refunds", Action: "Open"})
+			Text: "We tried, and it did not work. Dodo Payments takes a refund for 30 days after the payment.", Href: "/admin/sponsors#refunds", Action: "See refunds"})
 	}
 
 	if line, n := byPlace(w.AlertsFailed); n > 0 {
-		text := "In the last 24 hours, by place: " + line + "."
+		text := "In the last 24 hours: " + line + "."
 		if w.AlertsFailed["email"] > 0 {
-			text += " A failed email is ours to look into: the server log has the reason."
+			text += " A failed email is ours to look into; the server log says why."
 		} else {
-			text += " Usually the chat or address is gone on their side."
+			text += " Most often the chat or the address is gone on their side, and they see it under Sent alerts."
 		}
 
-		out = append(out, need{Pill: "Alerts", Tone: "major", Title: Count(n, "alert", "alerts") + " did not go out", Text: text})
+		out = append(out, need{Pill: "Alerts", Tone: "degraded", Title: Count(n, "alert", "alerts") + " did not go out", Text: text, Told: w.AlertsFailed["email"] == 0})
 	}
 
 	if n := w.AlertsCapped; n > 0 {
-		out = append(out, need{Pill: "Alerts", Tone: "major", Title: Count(n, "alert email", "alert emails") + " left out by the day’s limit",
-			Text: "The site’s emails for the last day were used up, so these people were not told by email."})
+		out = append(out, need{Pill: "Alerts", Tone: "degraded", Told: true, Title: Count(n, "alert email", "alert emails") + " not sent: the day’s limit was reached",
+			Text: "The site can send only so many emails a day, so these people did not hear by email."})
 	}
 
 	if n := w.WrittenFailed; n > 0 {
-		out = append(out, need{Pill: "Emails", Tone: "degraded", Title: Count(n, "email", "emails") + " from you did not arrive",
-			Text: "Or we can’t tell whether they did. Written in the last two weeks; each one says why.", Href: "/admin/write", Action: "Open"})
+		out = append(out, need{Pill: "Emails", Tone: "degraded", Title: Count(n, "email you wrote", "emails you wrote") + " may not have arrived",
+			Text: "From the last two weeks. Each one says what happened.", Href: "/admin/write", Action: "See which"})
 	}
 
 	return out
 }
 
 // used is one line of what people use: a name, a figure and where it leads.
-type used struct{ Name, Value, Href, Action string }
+type used struct{ Name, Value, Href string }
 
 // inUse lists how much of the site is used.
 func inUse(w store.OperatorWork, waiting int) []used {
-	line, places := byPlace(w.Places)
-	if places == 0 {
-		line = "None yet"
-	}
+	line, _ := byPlace(w.Places)
 
 	sites := Num(w.Websites)
 	if w.WebsitesDown > 0 {
-		sites += ", " + Num(w.WebsitesDown) + " not answering now"
+		sites += ", " + Num(w.WebsitesDown) + " not answering"
 	}
 
 	return []used{
-		{"Alerts go to", line, "", ""},
-		{"Set up without an account", Count(w.NoAccount, "place", "places"), "", ""},
-		{"People’s own websites", sites, "", ""},
-		{"Pages claimed by their owner", Num(w.Claims), "/admin/owners", "Corrections"},
-		{"Weekly email", Count(w.Weekly, "reader", "readers"), "/admin/digest", "See the mail"},
-		{"On the waitlist", Count(waiting, "address", "addresses"), "/admin/waitlist", "Open"},
+		{"Alerts go to", cmp.Or(line, "Nowhere yet"), ""},
+		{"Alerts without an account", Num(w.NoAccount), ""},
+		{"People’s own services", sites, ""},
+		{"Pages confirmed by their owner", Num(w.Claims), ""},
+		{"Readers of the weekly email", Num(w.Weekly), "/admin/digest"},
+		{"People on the waitlist", Num(waiting), "/admin/waitlist"},
 	}
 }
 
@@ -237,9 +248,9 @@ func (w *Web) operations(ctx *gofr.Context, p *Page, data map[string]any) {
 		data["Starting"] = starting
 
 		if !ok && !starting {
-			text := "The last round began " + Ago(hb, now) + ". The public pages say “Monitoring degraded” until the next one."
+			text := "The last ones began " + Ago(hb, now) + ". Until they run again the site says “Monitoring degraded”."
 			if hb.IsZero() {
-				text = "No round of checks has run since the start."
+				text = "None has run since the server started."
 			}
 
 			needs = append(needs, need{Pill: "Checks", Tone: "major", Title: "Checks have stopped", Text: text})
@@ -263,12 +274,12 @@ func (w *Web) operations(ctx *gofr.Context, p *Page, data map[string]any) {
 	}
 
 	if why, _ := data["FlushErr"].(string); why != "" {
-		needs = append(needs, need{Pill: "Database", Tone: "major", Title: "Results are not being saved", Text: "The last try to write them failed: " + why})
+		needs = append(needs, need{Pill: "Database", Tone: "major", Title: "Results are not being saved", Text: "The database did not take the last ones: " + why})
 	}
 
 	if keys, ok := data["KeyProblems"].([]adminKey); ok {
 		for _, k := range keys {
-			needs = append(needs, keyNeed(k))
+			needs = append(needs, keyNeed(k, p.Viewer))
 		}
 	}
 
@@ -283,17 +294,86 @@ func (w *Web) operations(ctx *gofr.Context, p *Page, data map[string]any) {
 	// Websites that visitors submitted: a report, or a name held back.
 	if w.Sites != nil {
 		if n := len(w.Sites.Overview().Open); n > 0 {
-			needs = append(needs, need{Pill: "Sites", Tone: "degraded", Title: Count(n, "submitted website", "submitted websites") + " to review",
-				Text: "Reported, held for its name, or asked to be looked at again.", Href: "/admin/sites", Action: "Review"})
+			needs = append(needs, need{Pill: "Sites", Tone: "degraded", Title: Count(n, "website waits", "websites wait") + " for your decision",
+				Text: "Somebody reported them, or asked for a page.", Href: "/admin/sites", Action: "Decide"})
 		}
 	}
 
 	needs = append(needs, w.waiting(ctx, data, now)...)
 
+	// Somebody's address is on the page: no script that counts a visit.
+	if named, _ := data["NamesPeople"].(bool); named {
+		noStats(p)
+	}
+
+	// What is broken comes before what waits.
+	slices.SortStableFunc(needs, func(a, b need) int {
+		return cmp.Compare(urgency(a), urgency(b))
+	})
+
 	data["Needs"] = needs
+	data["NeedsYou"] = len(slices.DeleteFunc(slices.Clone(needs), func(n need) bool { return n.Told }))
 	data["Open"], data["OpenMore"] = openNow(p.S)
 	data["LinksOpen"] = httpx.From(ctx).Query.Get("links") == "open"
 	data["Causes"], data["Unlinked"], data["DueLinks"] = adminLinks(p.S, now)
+}
+
+// switchNames are the capabilities in the operators' words.
+var switchNames = map[string]string{
+	"mail": "Emails", "sign-in": "Sign-in", "Google sign-in": "Sign-in with Google", "GitHub sign-in": "Sign-in with GitHub",
+	"payments": "Payments", "buy Pro": "Buying Pro", "buy Team": "Buying Team", "unsubscribe links": "Unsubscribe links",
+	"stored credentials": "Stored keys and webhooks", "dev mode": "Development mode", "Dodo test mode (admins only)": "Dodo test mode (admins only)",
+	"private services": "People’s own services", "Slack in one press": "Add to Slack", "Discord in one press": "Add to Discord",
+}
+
+// switchesOf parts what is on from what is off.
+func switchesOf(all []Switch) (on, off []string) {
+	for _, s := range all {
+		name := cmp.Or(switchNames[s.Name], s.Name)
+		if s.On {
+			on = append(on, name)
+		} else {
+			off = append(off, name)
+		}
+	}
+
+	return on, off
+}
+
+// nobodyWaits names the features that are not open and have no list.
+func nobodyWaits(all []WaitCount) string {
+	var names []string
+
+	for _, c := range all {
+		if c.Total == 0 && !c.Live && c.Stuck == 0 {
+			names = append(names, c.Name)
+		}
+	}
+
+	return strings.Join(names, ", ")
+}
+
+// openFrom says since when an incident is open, in the operator's own
+// time zone.
+func openFrom(inc *incident.Incident, v Viewer) string {
+	if !apartStart(inc) {
+		return "Open since " + v.When(inc.CountStart()) + "."
+	}
+
+	return "It was open already when we first read the page, " + v.When(inc.StartedAt) + "."
+}
+
+// urgency puts what is broken first.
+func urgency(n need) int {
+	if n.Told {
+		return 2
+	}
+
+	if n.Tone == "major" {
+		return 0
+	}
+
+	return 1
 }
 
 // budgetNeed is what the day's check budget keeps from running: model calls
@@ -309,15 +389,15 @@ func (w *Web) budgetNeed(now time.Time) *need {
 	}
 
 	n := need{Pill: "Budget", Tone: "major", Href: "/admin/spend", Action: "See spend"}
-	goOn := " Endpoint and status-page checks go on. The budget is set in the config file."
+	goOn := " All other checks go on."
 
 	switch {
 	case !sched.Affordable(m, cost):
-		n.Title, n.Text = "No model check fits the day’s budget", "One call could cost more than the whole budget, so no model is called."+goOn
+		n.Title, n.Text = "The day’s budget is too small for one call to a model", "So no model is called."+goOn
 	case !w.Sched.Guard().Fits(sched.Ceiling(m, cost), cost, now):
-		n.Title, n.Text = "Today’s check budget is used up", "No model is called until midnight UTC."+goOn
+		n.Title, n.Text = "Today’s budget for calls is used up", "No model is called until midnight UTC."+goOn
 	case w.Sched.Guard().State(cost, now) == sched.GuardThrottled:
-		n.Tone, n.Title, n.Text = "degraded", "Today’s check budget is nearly used up", "Model checks run half as often. The budget is set in the config file."
+		n.Tone, n.Title, n.Text = "degraded", "Today’s budget for calls is nearly used up", "Models are called half as often until midnight UTC."
 	default:
 		return nil
 	}
@@ -327,14 +407,19 @@ func (w *Web) budgetNeed(now time.Time) *need {
 
 // keyNeed is a key whose calls are refused. It carries the setting's name and
 // never its value.
-func keyNeed(k adminKey) need {
-	back := "not backed off yet (after 3 refusals in a row)"
-	if k.Backoff {
-		back = "backed off to one call every " + Span(k.Every) + " per monitor"
+func keyNeed(k adminKey, v Viewer) need {
+	who := strings.Join(k.Who, " and ")
+	if len(k.Who) == 0 || len(k.Who) > 2 {
+		who = "A provider"
 	}
 
-	return need{Pill: "Key refused", Tone: "major", Title: k.Key, Mono: true, Text: fmt.Sprintf("HTTP %d · %s · %s · since %s · %s",
-		k.HTTP, k.What, Count(k.Monitors, "monitor", "monitors"), k.Since.UTC().Format("2 Jan 2006, 15:04 UTC"), back)}
+	again := "We go on calling at the usual pace."
+	if k.Backoff {
+		again = "We try again every " + Span(k.Every) + "."
+	}
+
+	return need{Pill: "Key", Tone: "major", Title: who + " refuses our calls", Text: fmt.Sprintf("%s %s %s since %s. %s The setting is %s, the answer %d.",
+		k.What, k.Do, Count(k.Monitors, "check has failed", "checks have failed"), v.When(k.Since), again, k.Key, k.HTTP)}
 }
 
 // issueNeeds is the messages from visitors nobody has closed.
@@ -343,7 +428,7 @@ func (w *Web) issueNeeds(ctx *gofr.Context) []need {
 		return nil
 	}
 
-	n := need{Pill: "Messages", Tone: "degraded", Href: issuesPath, Action: "Open"}
+	n := need{Pill: "Messages", Tone: "degraded", Href: issuesPath, Action: "Read"}
 
 	open, err := w.Issues.OpenIssues(ctx)
 
@@ -355,9 +440,10 @@ func (w *Web) issueNeeds(ctx *gofr.Context) []need {
 	case open.Open == 0:
 		return nil
 	default:
-		n.Title, n.Text = Count(open.Open, "message", "messages")+" from visitors open", "Nobody waits for an answer."
+		n.Title, n.Text = Count(open.Open, "open message", "open messages")+" from visitors", "Nobody waits for an answer."
 		if open.Waiting > 0 {
-			n.Text, n.Href = Count(open.Waiting, "person waits", "people wait")+" for an answer.", issuesPath+"?state=waiting"
+			n.Title, n.Text = Count(open.Waiting, "person waits", "people wait")+" for your answer", Count(open.Open, "message is", "messages are")+" open."
+			n.Href, n.Action = issuesPath+"?state=waiting", "Answer"
 		}
 	}
 
@@ -381,16 +467,19 @@ func (w *Web) waiting(ctx *gofr.Context, data map[string]any, now time.Time) []n
 
 	if rows, ok := data["Waitlist"].([]WaitCount); ok {
 		for _, r := range rows {
-			left += r.Waiting
+			// The Team plan is sold by talking to us: its list is not shown.
+			if r.Key != account.FeaturePlanTeam {
+				left += r.Waiting
+			}
 		}
 	}
 
 	lines := inUse(work, left)
 	if w.Sites != nil {
-		lines = append(lines, used{"Submitted websites", Num(w.Sites.Overview().Sites), "/admin/sites", "Sites"})
+		lines = append(lines, used{"Websites people added to the site", Num(w.Sites.Overview().Sites), "/admin/sites"})
 	}
 
-	data["InUse"] = lines
+	data["InUse"], data["NamesPeople"] = lines, len(work.PaymentsWho) > 0
 
 	return workNeeds(work)
 }

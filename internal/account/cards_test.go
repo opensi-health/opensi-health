@@ -100,15 +100,15 @@ func TestPlanCardsStateTheLimitsInForce(t *testing.T) {
 
 		switch n := l.PrivateProbes; {
 		case n == 0:
-			if has("private probe") {
-				t.Errorf("%s card mentions private probes; the plan has none", p)
+			if has("of your own calls") {
+				t.Errorf("%s card mentions checks of own calls; the plan has none", p)
 			}
 		case n == Unlimited:
-			if !has("Unlimited private probes") {
+			if !has("Unlimited checks of your own calls") {
 				t.Errorf("%s card: %s", p, text)
 			}
 		default:
-			if want := fmt.Sprintf("%d private probes", n); !has(want) {
+			if want := fmt.Sprintf("%d checks of your own calls", n); !has(want) {
 				t.Errorf("%s card does not say %q: %s", p, want, text)
 			}
 		}

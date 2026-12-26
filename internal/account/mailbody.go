@@ -219,7 +219,13 @@ func newsletterConfirmMail(to, link string) Message {
 }
 
 // capital starts a sentence that the text part says after a colon.
-func capital(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+func capital(s string) string {
+	if s == "" {
+		return ""
+	}
+
+	return strings.ToUpper(s[:1]) + s[1:]
+}
 
 // DigestHTML is the HTML part of one week's email, with the recipient's
 // unsubscribe link. It says what DigestText says.
