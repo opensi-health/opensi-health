@@ -15,6 +15,7 @@ a { color: #1B6350; }
   .pad-top { padding-top: 26px !important; }
   .outer { padding-left: 12px !important; padding-right: 12px !important; }
   .h1 { font-size: 24px !important; }
+  .pass-in { padding: 22px 22px 20px !important; }
   .btn, .btn a { display: block !important; text-align: center !important; }
   .fk { display: block !important; width: auto !important; padding-bottom: 0 !important; }
   .fv { display: block !important; padding-top: 2px !important; }
@@ -32,6 +33,7 @@ a { color: #1B6350; }
   .btn { background: #EDF4F2 !important; }
   .btn a, .btn a:hover { background: #EDF4F2 !important; color: #101C1F !important; }
   .mark { background: #EEF3F1 !important; }
+  .pass { background: #1F4F43 !important; }
   .c-operational { background: #1D3A33 !important; color: #A9D8C6 !important; }
   .c-degraded { background: #3D3016 !important; color: #F0CF8E !important; }
   .c-partial-outage { background: #40271A !important; color: #F4B88A !important; }
@@ -46,7 +48,7 @@ a { color: #1B6350; }
 {{- end}}
 <table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F4F7F6;">
 <tr><td class="outer" align="center" style="padding:32px 16px 40px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+{{outlook true}}<table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;margin:0 auto;text-align:left;">
 
 <tr><td style="padding:0 4px 18px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
@@ -67,6 +69,19 @@ a { color: #1B6350; }
 {{end}}{{$l}}{{end}}</p>
 {{- end}}
 </td></tr>
+
+{{- with .Pass}}{{if .Title}}
+<tr><td class="pad" style="padding:8px 40px 14px;">
+<table role="presentation" class="pass" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#173F35" style="background:#173F35;border-radius:16px;">
+<tr><td class="pass-in" style="padding:26px 28px 22px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<p style="margin:0;color:#FFFFFF;font-size:34px;line-height:1.1;font-weight:600;letter-spacing:-0.8px;">{{.Title}}</p>
+<p style="margin:6px 0 0;color:#FFFFFF;font-size:17px;line-height:1.4;">{{.Text}}</p>
+{{- if .Small}}
+<p style="margin:18px 0 0;color:#B9D6CC;font-size:14px;line-height:1.45;overflow-wrap:anywhere;word-break:break-word;">{{.Small}}</p>
+{{- end}}
+</td></tr></table>
+</td></tr>
+{{- end}}{{end}}
 
 {{- if .Facts}}
 <tr><td class="pad" style="padding:6px 40px 10px;">
@@ -113,9 +128,21 @@ a { color: #1B6350; }
 {{- if .Button.URL}}
 <tr><td class="pad" style="padding:8px 40px 4px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td class="btn" bgcolor="#101C1F" style="background:#101C1F;border-radius:14px;">
+<td class="btn" bgcolor="#101C1F" style="background:#101C1F;border-radius:14px;mso-padding-alt:16px 32px;">
 <a href="{{.Button.URL}}" target="_blank" style="display:inline-block;padding:16px 32px;background:#101C1F;border-radius:14px;color:#FFFFFF;font:600 16px/20px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;text-decoration:none;">{{.Button.Label}}</a>
 </td></tr></table>
+</td></tr>
+{{- end}}
+
+{{- if .Points}}
+<tr><td class="pad" style="padding:30px 40px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+{{- if .PointsTitle}}
+<p class="ink" style="margin:0 0 16px;color:#101C1F;font-size:18px;line-height:1.35;font-weight:600;letter-spacing:-0.2px;">{{.PointsTitle}}</p>
+{{- end}}
+{{- range .Points}}
+<p class="sub" style="margin:0 0 16px;color:#4D5F5C;font-size:15px;line-height:1.55;"><b class="ink" style="color:#101C1F;font-weight:600;">{{.Lead}}</b><br>
+{{.Text}}</p>
+{{- end}}
 </td></tr>
 {{- end}}
 
@@ -134,7 +161,11 @@ a { color: #1B6350; }
 {{- if .Secondary.URL}}
 <p style="margin:0 0 16px;font-size:14px;line-height:1.5;"><a class="lnk" href="{{.Secondary.URL}}" style="color:#1B6350;text-decoration:underline;">{{.Secondary.Label}}</a></p>
 {{- end}}
-{{- if .Button.URL}}
+{{- if .Sign}}
+<p class="ink" style="margin:20px 0 0;color:#101C1F;font-size:15px;line-height:1.55;">{{range $i, $l := .Sign}}{{if $i}}<br>
+{{end}}{{$l}}{{end}}</p>
+{{- end}}
+{{- if and .Button.URL (not .NoLink)}}
 <p class="faint" style="margin:0;color:#61716E;font-size:12px;line-height:1.5;">If the button does not work, copy this link into your browser:<br>
 <a class="lnk" href="{{.Button.URL}}" style="color:#1B6350;word-break:break-all;">{{.Button.URL}}</a></p>
 {{- end}}
@@ -156,7 +187,7 @@ a { color: #1B6350; }
 <p class="faint" style="margin:0;color:#61716E;font-size:12px;line-height:1.6;">OpenSI Health &nbsp;&middot;&nbsp; <a class="lnk" href="https://opensi.health" style="color:#4D5F5C;text-decoration:underline;">opensi.health</a></p>
 </td></tr>
 
-</table>
+</table>{{outlook false}}
 </td></tr>
 </table>
 </body>

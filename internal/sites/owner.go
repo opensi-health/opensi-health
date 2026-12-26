@@ -136,10 +136,10 @@ const ownerTimeout = 8 * time.Second
 
 // asked lets internal/proof read its file through the guarded client of the
 // checks: the same rules hold for every request to a website somebody added.
-type asked struct{ s *Service }
+type asked struct{ asker Asker }
 
 func (a asked) RoundTrip(q *http.Request) (*http.Response, error) {
-	r := a.s.o.Asker.Get(q.Context(), q.URL.String(), netguard.Ask{Body: 4 << 10, Accept: q.Header.Get("Accept")})
+	r := a.asker.Get(q.Context(), q.URL.String(), netguard.Ask{Body: 4 << 10, Accept: q.Header.Get("Accept")})
 	if r.Reason != netguard.Answered {
 		return nil, errors.New(string(r.Reason))
 	}
@@ -153,10 +153,21 @@ func (f txtFunc) LookupTXT(ctx context.Context, name string) ([]string, error) {
 
 // newProof looks for owners' values in the DNS and in a file. No redirect is
 // followed: one may lead to a page anyone can write.
-func newProof(s *Service) *proof.Checker {
+func newProof(s *Service) *proof.Checker { return NewProof(current{s}, s.o.TXT) }
+
+// current asks through whatever client the service has then.
+type current struct{ s *Service }
+
+func (c current) Get(ctx context.Context, address string, ask netguard.Ask) netguard.Answer {
+	return c.s.o.Asker.Get(ctx, address, ask)
+}
+
+// NewProof is the same for another part of the site that has to know whose a
+// website is.
+func NewProof(asker Asker, txt func(ctx context.Context, name string) ([]string, error)) *proof.Checker {
 	stay := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-	return proof.New(&http.Client{Transport: asked{s}, CheckRedirect: stay}, txtFunc(s.o.TXT))
+	return proof.New(&http.Client{Transport: asked{asker}, CheckRedirect: stay}, txtFunc(txt))
 }
 
 // OwnerStops is an owner's no: the checks stop, the page goes, and no one can

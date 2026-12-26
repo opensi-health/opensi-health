@@ -40,6 +40,7 @@ func (s *Sponsors) next(o store.SponsorOrder) (offered, bool) {
 
 	if o.Paid() {
 		to, ok := sponsor.CanSecure(live, o.ID, now)
+		ok = ok && o.FailedAt.IsZero() && !sponsor.IsDark(o)
 
 		return offered{Kind: sponsor.KindSecure, Price: 100 * set.Secure, Currency: set.Currency, From: now, To: to, Now: true}, ok
 	}
@@ -63,14 +64,38 @@ func (f offered) shown() string {
 
 // checkout opens the payment page of an order, for the price and the dates
 // that its own page showed.
-func (s *Sponsors) checkout(ctx context.Context, o store.SponsorOrder, shown string) (string, error) {
+func (s *Sponsors) checkout(ctx context.Context, ip string, o store.SponsorOrder, shown string) (string, error) {
 	f, ok := s.next(o)
 	if !ok || f.shown() != shown {
 		return "", errSponsorMoved
 	}
 
-	if !s.tries.Allow(idText(o.ID)) {
-		return "", errSponsorTries
+	if err := s.limits.try(o.ID, ip); err != nil {
+		return "", err
+	}
+
+	// Nobody pays for a sign that its website would keep dark. A look that could
+	// not tell counts for nothing.
+	if o.Unsure > 0 || s.now().Sub(o.CheckedAt) > sponsorFresh {
+		done, err := s.alone(ip)
+		if err != nil {
+			return "", err
+		}
+
+		p := s.lookAgain(ctx, o, s.check.Still)
+
+		done()
+
+		if p != nil {
+			return "", errSponsorSite(p)
+		}
+
+		was := o.CheckedAt
+		o.CheckedAt, o.Unsure = s.now(), 0
+
+		if _, err := s.repo.SaveSponsorCheck(ctx, o, was, ""); err != nil {
+			return "", err
+		}
 	}
 
 	b := s.h.Billing
@@ -241,7 +266,7 @@ func (s *Sponsors) settle(ctx context.Context, p dodoPayment) (bool, error) {
 // look asks Dodo about a payment that a buyer comes back from, so that the
 // sign does not wait for the event about it.
 func (s *Sponsors) look(ctx context.Context, o store.SponsorOrder, paymentID string) error {
-	if paymentID == "" || len(paymentID) > 100 || s.product() == "" || !s.tries.Allow(idText(o.ID)) {
+	if paymentID == "" || len(paymentID) > 100 || s.product() == "" || !s.limits.tries.Allow(idText(o.ID)) {
 		return nil
 	}
 
@@ -256,11 +281,11 @@ func (s *Sponsors) look(ctx context.Context, o store.SponsorOrder, paymentID str
 }
 
 // stop takes a sign down.
-func (s *Sponsors) stop(ctx context.Context, id uint64, back bool) error {
+func (s *Sponsors) stop(ctx context.Context, id uint64, why string) error {
 	now, done := s.now(), false
 
 	_, err := s.repo.ChangeSponsors(ctx, id, nil, now, func(b store.SponsorBook) (store.SponsorChange, error) {
-		c := sponsor.Stop(b, id, back, now)
+		c := sponsor.Stop(b, id, why, now)
 		done = len(c.Orders) > 0
 
 		return c, nil
@@ -282,8 +307,8 @@ func (s *Sponsors) stop(ctx context.Context, id uint64, back bool) error {
 // that it is found again when its answer got lost.
 func refundMark(id uint64) string { return "(OpenSI refund " + idText(id) + ")" }
 
-// pressRefund sends one refund. Nothing else does: a refund that is owed
-// waits until an operator presses.
+// pressRefund sends one refund: the minute job for each that is owed, or an
+// operator for one that did not go through. Of two at once one sends it.
 func (s *Sponsors) pressRefund(ctx context.Context, id uint64) error {
 	r, p, err := s.refund(ctx, id)
 	if err != nil {
@@ -332,14 +357,35 @@ func (s *Sponsors) move(ctx context.Context, r store.SponsorRefund, state, refun
 		r.RefundID = refundID
 	}
 
-	if state == store.RefundDone {
+	switch state {
+	case store.RefundDone:
 		// A refund that Dodo called failed can still go through.
 		from, mail, r.DoneAt = append(from, store.RefundFailed), "refunded", s.now()
+	case store.RefundFailed:
+		mail = "stuck"
 	}
 
 	_, err := s.repo.MoveSponsorRefund(ctx, r, from, mail, s.now())
 
 	return err
+}
+
+// refundWaits is how long a refund that could not be sent waits for its next
+// try. After the last one it is an operator's.
+var refundWaits = []time.Duration{10 * time.Minute, time.Hour, 6 * time.Hour, 24 * time.Hour, 48 * time.Hour}
+
+// notSent is a try that surely sent nothing.
+func (s *Sponsors) notSent(ctx context.Context, r store.SponsorRefund, p store.SponsorPayment, note string) error {
+	if r.Tries < len(refundWaits) {
+		r.NextAt = s.now().Add(refundWaits[r.Tries])
+		r.Tries++
+
+		if r.NextAt.Before(p.PaidAt.Add(sponsorRefundIn)) {
+			return s.move(ctx, r, store.RefundOwed, "", note)
+		}
+	}
+
+	return s.move(ctx, r, store.RefundFailed, "", note)
 }
 
 func (s *Sponsors) answered(ctx context.Context, r store.SponsorRefund, d dodoRefund) error {
@@ -357,13 +403,13 @@ func (s *Sponsors) sendRefund(ctx context.Context, r store.SponsorRefund, p stor
 	b := s.h.Billing
 
 	// Whatever goes wrong before the request that pays, nothing was sent, and
-	// the button can be pressed again.
-	fail := func(note string) error { return s.move(ctx, r, store.RefundFailed, "", note) }
+	// it is tried again.
+	fail := func(note string) error { return s.notSent(ctx, r, p, note) }
 
 	if d, ok, err := s.sent(ctx, r, p); err != nil {
 		b.log.Errorf("sponsors: look at the payment of refund %d: %v", r.ID, err)
 
-		return fail("Dodo Payments did not answer, so nothing was sent. Try again.")
+		return fail("Dodo Payments did not answer, so nothing was sent.")
 	} else if ok {
 		return s.answered(ctx, r, d)
 	}
@@ -380,7 +426,7 @@ func (s *Sponsors) sendRefund(ctx context.Context, r store.SponsorRefund, p stor
 	if err := b.dodo(ctx, http.MethodGet, "/payments/"+url.PathEscape(p.PaymentID)+"/line-items?currency="+url.QueryEscape(p.Currency), nil, &lines); err != nil || len(lines.Items) == 0 {
 		b.log.Errorf("sponsors: the lines of the payment of refund %d: %v", r.ID, err)
 
-		return fail("Dodo Payments did not say what can be paid back, so nothing was sent. Try again.")
+		return fail("Dodo Payments did not say what can be paid back, so nothing was sent.")
 	}
 
 	whole := r.Amount >= p.Total
@@ -391,7 +437,7 @@ func (s *Sponsors) sendRefund(ctx context.Context, r store.SponsorRefund, p stor
 	case line.Left+line.Tax < r.Amount:
 		return fail(fmt.Sprintf("Dodo Payments can pay back only %s of this payment. Part of it may have been paid back already.", money(line.Left, p.Currency)))
 	case !whole && !lines.Part:
-		return fail("Dodo Payments does not take a part refund of this payment now. Try again in a day, or pay it back another way.")
+		return fail("Dodo Payments does not take a part refund of this payment now.")
 	}
 
 	order := map[string]any{
@@ -426,7 +472,9 @@ func (s *Sponsors) sendRefund(ctx context.Context, r store.SponsorRefund, p stor
 	return s.move(ctx, r, store.RefundAsked, "", "Dodo Payments did not say yes or no. Look again before anything else.")
 }
 
-// sent finds a refund of ours among those of its payment.
+// sent finds a refund of ours among those of its payment: by the number Dodo
+// gave it, or by our mark on it. One that failed is not sent, unless it is the
+// one that we wait for.
 func (s *Sponsors) sent(ctx context.Context, r store.SponsorRefund, p store.SponsorPayment) (dodoRefund, bool, error) {
 	var at dodoPayment
 	if err := s.h.Billing.dodo(ctx, http.MethodGet, "/payments/"+url.PathEscape(p.PaymentID), nil, &at); err != nil {
@@ -434,7 +482,10 @@ func (s *Sponsors) sent(ctx context.Context, r store.SponsorRefund, p store.Spon
 	}
 
 	for _, d := range at.Refunds {
-		if d.Status != "failed" && (strings.Contains(d.Reason, refundMark(r.ID)) || d.Metadata["sponsor_refund"] == idText(r.ID)) {
+		known := r.RefundID != "" && d.RefundID == r.RefundID
+		ours := known || strings.Contains(d.Reason, refundMark(r.ID)) || d.Metadata["sponsor_refund"] == idText(r.ID)
+
+		if ours && (d.Status != "failed" || known && r.State == store.RefundSent) {
 			return d, true, nil
 		}
 	}
@@ -460,8 +511,12 @@ func (s *Sponsors) lookAtRefund(ctx context.Context, id uint64) error {
 		return s.h.Billing.providerError("a refund", err)
 	case ok:
 		return s.answered(ctx, r, d)
+	// Dodo took this one. Whether it went through can't be told from here, so it
+	// is never sent again by itself.
+	case r.State == store.RefundSent:
+		return s.move(ctx, r, store.RefundFailed, "", "Dodo Payments took it, and no longer lists it. Look in the Dodo dashboard before anything else.")
 	case s.now().Sub(r.PressedAt) > 10*time.Minute:
-		return s.move(ctx, r, store.RefundFailed, "", "Dodo Payments has no such refund, so nothing was sent. Press it again.")
+		return s.notSent(ctx, r, p, "Dodo Payments has no such refund, so nothing was sent.")
 	}
 
 	return nil

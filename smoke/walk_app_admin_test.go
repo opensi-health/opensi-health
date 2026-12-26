@@ -67,6 +67,28 @@ func walkAAdmin(t *testing.T, v walkAView, session, pass string) {
 		walkANotCovered(t, v, "admin waitlist list and CSV export: nobody is waiting (every feature is on in MODE=dev)")
 	}
 
+	// Free Pro: the form, then the email itself, whole, before anything is
+	// given. Nothing is sent: the walk goes back.
+	p.visit(at("free Pro form"), "/admin/free-pro?do=give")
+	p.fill("who gets it", "#fp-email", "walk-"+pass+"@example.com")
+	p.click("one month", `[data-spans="fp-last"] [data-day]`)
+	p.fill("words", "#fp-words", "Thank you for the bug report.")
+	p.press(at("free Pro email"), `#give button[value="review"]`)
+
+	if got := p.str(`(() => {
+		const f = document.querySelector("iframe[data-fit]"), d = f && f.contentDocument;
+		if (!d) return "no email";
+		if (!d.body.textContent.includes("Thank you for the bug report.")) return "the words are not in it";
+		if (d.querySelector("[href]")) return "a link in it leads somewhere";
+		const e = d.documentElement;
+		if (e.scrollHeight > f.clientHeight + 1) return "cut off: " + e.scrollHeight + " in " + f.clientHeight;
+		return e.scrollWidth > f.clientWidth + 1 ? "too wide: " + e.scrollWidth + " in " + f.clientWidth : "";
+	})()`); got != "" {
+		failf(t, "%s: the preview of the free Pro email: %s", v, got)
+	}
+
+	p.press(at("free Pro form again"), `#review button[value="edit"]`)
+
 	// Audit: the filters panel, a result, nothing found, a bad value.
 	p.goTo("/admin/audit")
 	p.reveal(at("audit filters"), `.ph a[href="#filters"]`, "#filters .drawer")

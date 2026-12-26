@@ -29,8 +29,9 @@ type FreePro struct {
 	ID        uint64
 	Email     string
 	TeamID    uint64 // 0 until it started
-	Note      string
-	Raised    bool // it, and no payment, is why the team is on Pro
+	Note      string // the operators' own, never in an email
+	Words     string // what the email says in the operator's words
+	Raised    bool   // it, and no payment, is why the team is on Pro
 	CreatedAt time.Time
 	EndsAt    time.Time
 	StartedAt time.Time
@@ -46,7 +47,7 @@ type FreeProDue struct {
 	UserID uint64
 }
 
-const freeProCols = `id, email, COALESCE(team_id, 0), note, raised, created_at, ends_at, started_at, ended_at, ended_by, mailed_at, mail_until`
+const freeProCols = `id, email, COALESCE(team_id, 0), note, words, raised, created_at, ends_at, started_at, ended_at, ended_by, mailed_at, mail_until`
 
 func scanFreePro(row scanner) (FreePro, error) {
 	var (
@@ -54,7 +55,7 @@ func scanFreePro(row scanner) (FreePro, error) {
 		created, ends, started, ended, mail, until Time
 	)
 
-	err := row.Scan(&f.ID, &f.Email, &f.TeamID, &f.Note, &f.Raised, &created, &ends, &started, &ended, &f.EndedBy, &mail, &until)
+	err := row.Scan(&f.ID, &f.Email, &f.TeamID, &f.Note, &f.Words, &f.Raised, &created, &ends, &started, &ended, &f.EndedBy, &mail, &until)
 	f.CreatedAt, f.EndsAt, f.StartedAt, f.EndedAt = created.Time, ends.Time, started.Time, ended.Time
 	f.MailedAt, f.MailUntil = mail.Time, until.Time
 
@@ -84,11 +85,11 @@ func (s *Store) freePros(ctx context.Context, q string, args ...any) ([]FreePro,
 
 // GiveFreePro stores a free Pro for an address, unless limit of them are open
 // already: then it reports false. The address starts it by signing in.
-func (s *Store) GiveFreePro(ctx context.Context, email, note string, ends, now time.Time, limit int) (id uint64, ok bool, err error) {
+func (s *Store) GiveFreePro(ctx context.Context, email, note, words string, ends, now time.Time, limit int) (id uint64, ok bool, err error) {
 	res, err := s.DB.ExecContext(ctx,
-		`INSERT INTO free_pro (email, open_email, note, created_at, ends_at)
-		 SELECT ?, ?, ?, ?, ? FROM (SELECT COUNT(*) AS n FROM free_pro WHERE open_email IS NOT NULL) o WHERE o.n < ?`,
-		email, email, note, T(now), T(ends), limit)
+		`INSERT INTO free_pro (email, open_email, note, words, created_at, ends_at)
+		 SELECT ?, ?, ?, ?, ?, ? FROM (SELECT COUNT(*) AS n FROM free_pro WHERE open_email IS NOT NULL) o WHERE o.n < ?`,
+		email, email, note, words, T(now), T(ends), limit)
 
 	if err != nil {
 		// The unique key refuses a second one for the address.
@@ -135,8 +136,8 @@ func (s *Store) FreeProOfTeam(ctx context.Context, teamID uint64) (FreePro, bool
 	return f, ok, err
 }
 
-// ChangeFreePro sets the end and the note of one that is not over.
-func (s *Store) ChangeFreePro(ctx context.Context, id uint64, note string, ends, now time.Time) (bool, error) {
+// ChangeFreePro sets the end and the words of one that is not over.
+func (s *Store) ChangeFreePro(ctx context.Context, id uint64, note, words string, ends, now time.Time) (bool, error) {
 	var there uint64
 
 	// Asked for first: an update to what is there already affects no row.
@@ -147,7 +148,7 @@ func (s *Store) ChangeFreePro(ctx context.Context, id uint64, note string, ends,
 	}
 
 	_, err = s.DB.ExecContext(ctx,
-		`UPDATE free_pro SET ends_at = ?, note = ? WHERE id = ? AND open_email IS NOT NULL AND ends_at > ?`, T(ends), note, id, T(now))
+		`UPDATE free_pro SET ends_at = ?, note = ?, words = ? WHERE id = ? AND open_email IS NOT NULL AND ends_at > ?`, T(ends), note, words, id, T(now))
 
 	return err == nil, err
 }

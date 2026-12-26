@@ -17,7 +17,7 @@ import (
 
 // tested are the migrations of December 2026 and later that have a test of
 // their own below. A new one is added here with its test.
-var tested = map[int64]bool{weeklyKey: true, unreadKey: true, guestKey: true, ownersKey: true, issuesKey: true, myServicesKey: true, connectedAppsKey: true, serviceUsesKey: true, freeProKey: true, sitesKey: true, alertChoiceKey: true, alertHistoryKey: true, removedKey: true, profileKey: true, alertEmailKey: true, cancelAtEndKey: true, vendorKey: true, alertEmailAtKey: true, passwordsKey: true, lettersKey: true, passkeysKey: true, githubKey: true, offersKey: true, githubRemovalsKey: true, lettersOpenKey: true, writtenKey: true, sponsorsKey: true}
+var tested = map[int64]bool{weeklyKey: true, unreadKey: true, guestKey: true, ownersKey: true, issuesKey: true, myServicesKey: true, connectedAppsKey: true, serviceUsesKey: true, freeProKey: true, sitesKey: true, alertChoiceKey: true, alertHistoryKey: true, removedKey: true, profileKey: true, alertEmailKey: true, cancelAtEndKey: true, vendorKey: true, alertEmailAtKey: true, passwordsKey: true, lettersKey: true, passkeysKey: true, githubKey: true, offersKey: true, githubRemovalsKey: true, lettersOpenKey: true, writtenKey: true, sponsorsKey: true, sponsorChecksKey: true, freeProWordsKey: true}
 
 // The service a waitlist row asks about is a column added by a migration of
 // its own, with a key above the one that created the table. That migration
@@ -72,7 +72,7 @@ func TestServiceInterestIsANewMigration(t *testing.T) {
 	later := map[int64]bool{launchCheckKey: true, waitlistPerServiceKey: true, waitlistAsksKey: true, sharedPageKey: true, unprefixedKey: true,
 		privateStreakKey: true, reportedKey: true, dodoProviderKey: true, emailLimitsKey: true, deliveryIndexKey: true, categoriesKey: true, weeklyKey: true,
 		unreadKey: true, guestKey: true, ownersKey: true, issuesKey: true, myServicesKey: true, connectedAppsKey: true, serviceUsesKey: true,
-		alertChoiceKey: true, alertHistoryKey: true, removedKey: true, profileKey: true, alertEmailKey: true, cancelAtEndKey: true, vendorKey: true, alertEmailAtKey: true, sitesKey: true, freeProKey: true, passwordsKey: true, lettersKey: true, passkeysKey: true, githubKey: true, offersKey: true, githubRemovalsKey: true, lettersOpenKey: true, writtenKey: true, sponsorsKey: true}
+		alertChoiceKey: true, alertHistoryKey: true, removedKey: true, profileKey: true, alertEmailKey: true, cancelAtEndKey: true, vendorKey: true, alertEmailAtKey: true, sitesKey: true, freeProKey: true, passwordsKey: true, lettersKey: true, passkeysKey: true, githubKey: true, offersKey: true, githubRemovalsKey: true, lettersOpenKey: true, writtenKey: true, sponsorsKey: true, sponsorChecksKey: true, freeProWordsKey: true}
 
 	for k := range all {
 		if k > shipped && k != key && !later[k] {

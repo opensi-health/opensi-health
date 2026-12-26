@@ -1,43 +1,87 @@
 {{define "app_sponsor_order"}}{{$ := .}}{{$o := .Order}}
 <div class="stack xl ph-no-capture">
-<section class="stack">
-<div class="sign-order"><img src="{{.Logo}}" width="96" height="96" alt="Your logo as the sign shows it"><div class="stack sm">
-<h1>{{if eq .Step "asked"}}We have your ask{{else if eq .Step "refused"}}We can’t put this sign up{{else if eq .Step "approved"}}Your logo can go up{{else if eq .Step "lapsed"}}The time to pay is over{{else if eq .Step "waits"}}Your sign is paid{{else if eq .Step "up"}}Your sign is lit{{else}}Your sign is dark{{end}}</h1>
-<p class="small">{{$o.Name}} · {{$o.URL}}{{if .Test}} · test{{end}}</p></div></div>
+{{if eq .Step "asked"}}{{template "sponsor-rest" .}}{{else}}<section class="stack">
+<div class="sign-order">{{if .Logo}}<img src="{{.Logo}}" width="96" height="96" alt="Your logo as the sign shows it">{{end}}<div class="stack sm">
+<h1>{{if eq .Step "refused"}}We can’t put this sign up{{else if eq .Step "approved"}}Your logo can go up{{else if eq .Step "lapsed"}}The time to pay is over{{else if eq .Step "waits"}}Your sign is paid{{else if and (eq .Step "up") .Dark}}Your sign is dark for now{{else if eq .Step "up"}}Your sign is lit{{else if .Undone}}You took your sign back{{else}}Your sign is dark{{end}}</h1>
+<p class="small">{{with $o.Name}}{{.}} · {{end}}{{$o.URL}}{{if .Test}} · test{{end}}</p></div></div>
 {{with .Error}}<p class="err notice notice-warn" role="alert" tabindex="-1" autofocus>{{.}}</p>{{end}}
 {{if .Confirming}}<p class="notice notice-ok" role="status">Thank you. Your payment is being confirmed. <a href="/sponsor/order?token={{.Token}}&amp;paid=1">Look again</a> in a minute.</p>{{end}}
 
-{{if eq .Step "asked"}}<p class="lead">A person looks at your logo and your website. We email you at {{$o.Email}} with the answer. You have paid nothing.</p>
-<p>Keep the address of this page: it always says where your sign stands.</p>
-<p class="small">You asked for {{.Length}}, {{.Price}} before tax.</p>
-{{else if eq .Step "refused"}}<p class="lead">{{$o.Reason}}</p><p>You have paid nothing, and nothing is owed. You can <a href="/sponsor">ask again</a> with another logo or website.</p>
-{{else if eq .Step "lapsed"}}<p class="lead">The price we told you has run out. You have paid nothing. <a href="/sponsor">Ask again</a> and we look at it once more.</p>
+{{if and .Unknown (or (eq .Step "up") (eq .Step "waits"))}}<div class="notice notice-warn stack sm" id="unchecked"><p><b>We could not check your website.</b> Our last looks ended with no answer, which may be our fault, so your sign is dark until a look passes. We look again every hour. Its days run on.{{if and .OverFrom (not .DarkFrom)}} If none passes by {{.OverFrom}}, the sign is over and you get back the days that are left, the dark ones included.{{end}}</p></div>{{end}}
+{{if and .DarkFrom (or (eq .Step "up") (eq .Step "waits"))}}<div class="notice notice-warn stack sm" id="failing"><p><b>Your website doesn’t pass our check.</b> {{$o.FailedWhy}}</p>
+<p>We look again every hour. {{if $o.DarkAt.IsZero}}If it isn’t right by {{.DarkFrom}}, your sign goes dark until it is.{{else}}Your sign {{if eq .Step "waits"}}goes up on its date if it passes by then{{else}}lights up by itself once it passes{{end}}. If it still doesn’t on {{.OverFrom}}, the sign is over and you get back the days that are left{{if .Unknown}}, the dark ones included{{end}}.{{end}}</p></div>{{end}}
+{{if eq .Step "refused"}}<p class="lead">{{$o.Reason}}</p><p>You have paid nothing, and nothing is owed. You can <a href="/sponsor">ask again</a> with another logo or website.</p>
+{{else if eq .Step "lapsed"}}<p class="lead">The price we told you has run out. You have paid nothing. <a href="/sponsor">Start again</a> with today’s price.</p>
 {{else if eq .Step "approved"}}
-{{if .Offer}}<p class="lead">We looked at it and it is fine. Pay, and your sign goes up{{if .Offer.Now}} at once{{else}} on its date{{end}}.</p>
+{{if .Offer}}<p class="lead">Your logo and your website passed. Pay, and your sign goes up{{if .Offer.Now}} at once{{else}} on its date{{end}}.</p>
 <dl class="facts"><div><dt>{{.Length}}</dt><dd class="num">{{.OfferPrice}}</dd></div><div><dt>{{if .Offer.Now}}Up from{{else}}Waits, then up from{{end}}</dt><dd>{{if .Offer.Now}}Now{{else}}{{.OfferFrom}}{{end}}</dd></div><div><dt>Dark from</dt><dd>{{.OfferTo}}</dd></div></dl>
 {{if not .Offer.Now}}<p id="wait">{{if eq $o.Length "secured"}}Another sponsor has a secured week, so yours starts after it.{{else}}Another sponsor’s sign is up or paid for before you, so yours starts after it.{{end}} You pay now and keep that date.</p>{{end}}
+<p class="small">Keep the address of this page: it always says where your sign stands.</p>
 {{if eq $o.Length "secured"}}<p>Nobody can take your place in these {{.OfferDays}}.</p>
 {{else}}<p><b>Your sign can be replaced.</b> A sponsor who pays for a secured week takes its place, or moves its date if it isn’t up yet. You then get back what you paid for every day you lose.</p>{{end}}
 <div><a class="btn big" rel="nofollow" href="/sponsor/pay?token={{.Token}}&amp;shown={{.Shown}}">Pay {{.OfferPrice}}</a></div>
 <p class="fine">Paid once, never renewed. Before tax: Dodo Payments, our merchant of record, adds sales tax or VAT where it applies and shows the total before you pay. The price holds until {{.PayBy}}. By paying you agree to the <a href="/terms#sponsor">Terms</a> and the <a href="/sponsor#rules">rules</a>.</p>
-{{else}}<p class="lead">We looked at it and it is fine. We take no payments at this moment. Please try again later.</p>{{end}}
+{{else}}<p class="lead">Your logo and your website passed. We take no payments at this moment. Please try again later.</p>{{end}}
 {{else if eq .Step "waits"}}<p class="lead">It goes up on {{.From}} and goes dark on {{.To}}.</p>
 <p>{{if .Secured}}Nobody can take your place.{{else if eq $o.Length "secured"}}Nobody can take your place in this week.{{else}}A sponsor who pays for a secured week can move your date. You lose no day, and you can have all your money back before it goes up.{{end}}</p>
-{{else if eq .Step "up"}}<p class="lead">It is in the city on the <a href="/">home page</a> until {{if .Replaced}}{{.Cut}}{{else}}{{.To}}{{end}}, and goes dark by itself.</p>
-{{if .Replaced}}<p id="replaced">Another sponsor has paid for a secured week that starts then. What you paid for the days after it is paid back.</p>
+<details class="folded" id="undo"><summary class="go">Take it back before it goes up {{icon "down"}}</summary><form method="post" action="/sponsor/order" class="stack sm"><input type="hidden" name="token" value="{{.Token}}">
+<p>The sign is then off for good, and all you paid goes back to the card or account you paid with.</p><div><button class="btn2" type="submit" name="do" value="undo">Take it back and return my money</button></div></form></details>
+{{else if eq .Step "up"}}<p class="lead">{{if not .Dark}}It is in the city on the <a href="/">home page</a> until {{if .Replaced}}{{.Cut}}{{else}}{{.To}}{{end}}, and goes dark by itself.{{else}}Its days run on until {{.To}}.{{end}}</p>
+{{if .Replaced}}<p id="replaced">Another sponsor has paid for a secured week that starts then. What you paid for the days after it is paid back that day. If they take their week back before it starts, your sign stays.</p>
 {{else if .Secured}}<p id="secured">It is secured: nobody can take your place until {{.SecuredTo}}.</p>
 {{else}}<p>It can be replaced by a sponsor who pays for a secured week. You then get back what you paid for every day you didn’t use.</p>{{end}}
 {{if .Offer}}<section class="card pad stack" id="secure"><h2>Secure your place</h2>
 <p>For {{.OfferPrice}} nobody can take your place for the next {{.OfferDays}}, until {{.OfferTo}}. That is what is left of your time, 7 days at most. It doesn’t make your sign stay longer.</p>
 <div><a class="btn" rel="nofollow" href="/sponsor/pay?token={{.Token}}&amp;shown={{.Shown}}">Pay {{.OfferPrice}}</a></div>
 <p class="fine">Paid once, before tax. By paying you agree to the <a href="/terms#sponsor">Terms</a> and the <a href="/sponsor#rules">rules</a>.</p></section>{{end}}
-{{else}}<p class="lead">{{if .Waited}}It was taken off before it went up.{{else if .Replaced}}It made room for a secured week on {{.Cut}}.{{else if eq .Step "cut"}}It was taken down on {{.Cut}}{{if .Broke}}, because it broke the rules{{end}}.{{else}}It was up from {{.From}} to {{.To}}.{{end}}</p>
-<p>Thank you for being a sponsor. You can <a href="/sponsor">ask for the sign again</a>.</p>{{end}}
-</section>
+{{else}}<p class="lead">{{if .Undone}}It never went up, and all you paid goes back to you.{{else if .Waited}}It was taken off before it went up.{{else if .Replaced}}It made room for a secured week on {{.Cut}}.{{else if eq .Step "cut"}}It was taken down on {{.Cut}}{{if .Broke}}, because it broke the rules{{else if .Unfit}}, because it was dark for three days. {{with $o.FailedWhy}}{{.}}{{else}}We could not check your website, which may be our fault.{{end}}{{end}}{{if not .Unfit}}.{{end}}{{else}}It was up from {{.From}} to {{.To}}.{{end}}</p>
+<p>Thank you for being a sponsor. You can <a href="/sponsor">get the sign again</a>.</p>{{end}}
+</section>{{end}}
 
 {{if .Back}}<section class="stack sm" id="back"><h2>Money back</h2>
 <ul class="rows lined">{{range .Back}}<li class="sign-back"><b class="num">{{.Amount}}</b><span>{{.For}}</span><span class="small">{{.State}}</span></li>{{end}}</ul>
 <p class="fine">It goes to the card or account you paid with. Your bank decides how long it takes to show.</p></section>{{end}}
 {{with .Contact}}<p class="small">Questions? Write to <a href="mailto:{{.}}">{{.}}</a>.</p>{{end}}
 </div>
+{{end}}
+
+{{define "sponsor-rest"}}{{$ := .}}
+<section class="stack">
+<h1>Your sign for {{.Host}}</h1>
+<p class="lead">Your website passed our checks. {{if .Logo}}This is your sign, with the logo we found there.{{else}}We found no logo there that is large enough, so add yours.{{end}}</p>
+{{if .Test}}<p class="notice notice-warn">Test mode: only operators see this page, and only test cards pay.</p>{{end}}
+<figure class="sign-shot night"><img src="{{asset "sponsor-city.webp"}}" width="1200" height="640" alt="The city on the home page, with your logo on the sponsor’s sign."><span class="sign-here" data-sign-here><b{{if .Logo}} hidden{{end}}>Your logo</b><img alt=""{{if .Logo}} src="{{.Logo}}"{{else}} hidden{{end}}></span></figure>
+</section>
+
+<section class="stack" aria-labelledby="rest-h"><h2 id="rest-h">Before you pay</h2>
+{{if .Error}}<p class="err notice notice-warn" id="ask-error" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
+<form id="sponsor-form" method="post" action="/sponsor/order" enctype="multipart/form-data" class="card pad stack" data-max="{{.Max}}"><input type="hidden" name="token" value="{{.Token}}">
+<div class="stack sm"><label for="sp-name">Name on the sign</label>
+<input class="in" id="sp-name" name="name" required minlength="2" maxlength="{{.NameMax}}" autocomplete="organization" value="{{.Rest.Name}}" aria-describedby="sp-name-help">
+<p class="small" id="sp-name-help">As it stands on your home page.</p></div>
+<div class="stack sm"><label for="sp-logo">{{if .Logo}}Another logo, if you like{{else}}Your logo{{end}}</label>
+<input class="in file" id="sp-logo" name="logo" type="file"{{if not .Logo}} required{{end}} accept="image/png,image/jpeg,image/webp" aria-describedby="sp-logo-help">
+<p class="small" id="sp-logo-help" data-any="PNG, JPEG, WebP or SVG, from 128 pixels. We make a large one smaller for you. A square mark looks best.">PNG, JPEG or WebP, from 128 to 2048 pixels and up to 2 MB. A square mark looks best.</p>
+<p class="err small" role="alert" data-logo-error hidden></p></div>
+<div class="stack sm" id="code">{{if .Coded}}<label for="sp-code">Code from the email</label>
+<input class="in code" id="sp-code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABC-234" value="{{.Rest.Code}}" aria-describedby="sp-code-help">
+<p class="small" id="sp-code-help" role="status">{{if .Sent}}We sent a new one{{else}}We sent it{{end}} to <b class="break-words">{{.Order.Email}}</b>. It shows us that {{.Host}} is yours.</p>
+{{else}}<h3>Show us that {{.Host}} is yours</h3>{{end}}
+{{if and .MailAt .Mails}}{{if .Coded}}<details class="folded"><summary class="go">No email? Send another code {{icon "down"}}</summary>{{end}}
+<div class="stack sm"><label for="sp-mail">{{if .Coded}}Send it to{{else}}An address that only the people who run {{.MailAt}} have{{end}}</label>
+<div class="sign-mail"><input class="in" id="sp-mail" name="email" type="email" form="code-form" required maxlength="254" autocomplete="email" placeholder="admin@{{.MailAt}}" aria-describedby="sp-mail-help"{{if .Coded}} value="{{.Order.Email}}"{{end}}><button class="btn2" type="submit" form="code-form">Send a code</button></div>
+<p class="small" id="sp-mail-help">A code goes only to {{.Roles}}. We then write to that address about your sign.</p></div>
+{{if .Coded}}</details>{{end}}{{end}}
+<details class="folded" id="line"{{if not .Coded}} open{{end}}><summary class="go">{{if .MailAt}}Or put a line on your website{{else}}Put a line on your website{{end}} {{icon "down"}}</summary><div class="stack sm">
+<p>Put this in the head of your home page. You can take it away once this step is done.</p>
+<div class="snip"><code>{{.Tag}}</code><button type="button" data-copy="{{.Tag}}" class="btn2" data-script hidden>Copy</button></div>
+<p class="small">Or put <code class="break-words">{{.Value}}</code> into a TXT record named <code class="break-words">{{.Record}}</code>, or into a file at <code class="break-words">{{.File}}</code>.</p></div></details></div>
+<label class="check top"><input type="checkbox" name="agree" value="1" required{{if .Rest.Agree}} checked{{end}}> <span>I may use this logo, and I have read <a href="/sponsor#rules">the rules</a>.</span></label>
+<div class="stack sm"><div><button class="btn big" type="submit" data-wait="Checking…">Check it and go on</button></div>
+<p class="small" role="status" data-waiting hidden>This can take up to half a minute.</p>
+<p class="fine">Next you see the dates and pay {{.Price}} for {{.Length}}, before tax. Keep the address of this page: you can come back to it.</p></div>
+</form>
+<form id="code-form" method="post" action="/sponsor/order"><input type="hidden" name="token" value="{{.Token}}"><input type="hidden" name="do" value="code"></form>
+</section>
+<script src="{{asset "sponsor.js"}}" defer></script>
 {{end}}

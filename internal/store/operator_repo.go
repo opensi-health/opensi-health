@@ -11,8 +11,7 @@ type OperatorWork struct {
 	// Waiting for a person.
 	Corrections   int // an owner's requests nobody has answered
 	PaymentsStuck int // subscriptions whose payment failed or is on hold
-	SponsorAsks   int // companies that ask for the sponsor's sign
-	SponsorOwed   int // refunds to a sponsor that nobody has sent, or that did not go through
+	SponsorOwed   int // refunds to a sponsor that did not go through
 	AlertsCapped  int // emails of the last day left out by the day's limit
 	WrittenFailed int // emails an operator wrote within writtenNews that did not arrive, or may not have
 	// AlertsFailed are the alerts of the last day that never went out, by the
@@ -42,8 +41,7 @@ func (s *Store) OperatorWork(ctx context.Context, now time.Time) (OperatorWork, 
 	err := s.DB.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM owner_requests WHERE state = 'open'),
 		(SELECT COUNT(*) FROM subscriptions WHERE status IN ('past_due','unpaid','halted')),
-		(SELECT COUNT(*) FROM sponsor_orders WHERE state = 'asked'),
-		(SELECT COUNT(*) FROM sponsor_refunds WHERE state IN ('owed','failed','asked')),
+		(SELECT COUNT(*) FROM sponsor_refunds WHERE state = 'failed'),
 		(SELECT COUNT(*) FROM alert_deliveries WHERE status = ? AND created_at >= ? AND event <> 'test'),
 		(SELECT COUNT(DISTINCT service_id) FROM owner_claims WHERE proved_at IS NOT NULL),
 		(SELECT COUNT(*) FROM private_targets WHERE service = 1 AND paused_at IS NULL),
@@ -54,7 +52,7 @@ func (s *Store) OperatorWork(ctx context.Context, now time.Time) (OperatorWork, 
 		(SELECT COUNT(*) FROM written_mails r JOIN written_messages m ON m.id = r.message_id LEFT JOIN issue_reports i ON i.id = m.issue_id
 			WHERE r.state = 'failed' AND r.why IN ('refused','tired','unsure') AND m.created_at >= ? AND i.answered_at IS NULL)`,
 		DeliveryCapped, day, T(now.Add(-writtenNews))).
-		Scan(&w.Corrections, &w.PaymentsStuck, &w.SponsorAsks, &w.SponsorOwed, &w.AlertsCapped, &w.Claims, &w.Websites, &w.WebsitesDown, &w.NoAccount, &w.Weekly, &w.WrittenFailed)
+		Scan(&w.Corrections, &w.PaymentsStuck, &w.SponsorOwed, &w.AlertsCapped, &w.Claims, &w.Websites, &w.WebsitesDown, &w.NoAccount, &w.Weekly, &w.WrittenFailed)
 	if err != nil {
 		return w, err
 	}

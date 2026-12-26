@@ -23,7 +23,7 @@ const sponsorsKey = 20261228050001
 // it was made on one of them. from_at to to_at is what the buyer was told.
 //
 // sponsor_payments: what was paid, and the days it pays for. sponsor_refunds:
-// what is owed back of a payment. A refund is sent by an operator's press.
+// what is owed back of a payment.
 //
 // sponsor_mails: the emails that are owed, each of them once.
 var sponsors = []string{
@@ -123,4 +123,30 @@ var sponsors = []string{
 		PRIMARY KEY (id),
 		KEY ix_sponsor_mails_due (taken_at, id)
 	)` + tableOpts,
+}
+
+// sponsorChecksKey lets a sign go up with nobody looking: what was checked of an
+// order, and what is retried of a refund.
+const sponsorChecksKey = 20261228060001
+
+// proved says how the sender showed that the website is theirs, proof_key is the
+// random part of the tag for it. code is the sum of the code that was mailed,
+// never the code. checked_at is the last look at the website, failed_at since
+// when it fails and dark_at since when the sign is dark for it. unsure counts the
+// looks in a row that could not tell.
+var sponsorChecks = []string{
+	`ALTER TABLE sponsor_orders
+		ADD COLUMN proved     VARCHAR(8)       NOT NULL DEFAULT '',
+		ADD COLUMN proof_key  VARCHAR(32)      NOT NULL DEFAULT '',
+		ADD COLUMN code       VARCHAR(64)      NOT NULL DEFAULT '',
+		ADD COLUMN code_until DATETIME(3)      NULL,
+		ADD COLUMN code_tries TINYINT UNSIGNED NOT NULL DEFAULT 0,
+		ADD COLUMN checked_at DATETIME(3)      NULL,
+		ADD COLUMN failed_at  DATETIME(3)      NULL,
+		ADD COLUMN failed_why VARCHAR(400)     NOT NULL DEFAULT '',
+		ADD COLUMN dark_at    DATETIME(3)      NULL,
+		ADD COLUMN unsure     TINYINT UNSIGNED NOT NULL DEFAULT 0`,
+	`ALTER TABLE sponsor_refunds
+		ADD COLUMN tries   TINYINT UNSIGNED NOT NULL DEFAULT 0,
+		ADD COLUMN next_at DATETIME(3)      NULL`,
 }

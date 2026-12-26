@@ -8,3 +8,9 @@ func TestSponsorsAreAboveWhatTheyFollow(t *testing.T) {
 		t.Fatalf("migration %d has to be there and above %d", sponsorsKey, offersKey)
 	}
 }
+
+func TestSponsorChecksAreAboveTheSponsors(t *testing.T) {
+	if _, ok := All()[sponsorChecksKey]; !ok || sponsorChecksKey <= sponsorsKey {
+		t.Fatalf("migration %d has to be there and above %d", sponsorChecksKey, sponsorsKey)
+	}
+}

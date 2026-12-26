@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"html/template"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"gofr.dev/pkg/gofr/http/response"
 
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/proof"
 	"github.com/opensi-health/opensi-health/internal/sponsor"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
@@ -24,8 +24,9 @@ const (
 	pageSponsorsAdmin = "app_sponsors"
 
 	// SponsorPath is the page that says what the sign is and takes an ask.
-	SponsorPath       = "/sponsor"
-	sponsorOrderPath  = "/sponsor/order"
+	SponsorPath = "/sponsor"
+	// SponsorOrderPath is the page of one ask, and takes the form with a logo.
+	SponsorOrderPath  = "/sponsor/order"
 	sponsorPayPath    = "/sponsor/pay"
 	sponsorLogoPath   = "/sponsor/logo/"
 	sponsorLogoFile   = "/sponsor/logo/{file}"
@@ -36,7 +37,8 @@ const (
 func (s *Sponsors) Register(app *gofr.App) {
 	app.GET(SponsorPath, s.Page)
 	app.POST(SponsorPath, s.Post)
-	app.GET(sponsorOrderPath, s.OrderPage)
+	app.GET(SponsorOrderPath, s.OrderPage)
+	app.POST(SponsorOrderPath, s.OrderPost)
 	app.GET(sponsorPayPath, s.Pay)
 	app.GET(sponsorLogoFile, s.Logo)
 	app.GET(sponsorsAdminPath, s.AdminPage)
@@ -103,52 +105,48 @@ func (s *Sponsors) Page(ctx *gofr.Context) (any, error) {
 func (s *Sponsors) show(ctx *gofr.Context, who *Session, in sponsorAsk, failure error) (any, error) {
 	set, live := s.book()
 	data := map[string]any{
-		"Title": "Put your logo in the city", "Form": in, "Offers": s.offers(in.Length), "NameMax": sponsorNameMax, "URLMax": sponsorURLMax,
+		"Title": "Put your logo in the city", "Form": in, "Offers": s.offers(in.Length), "URLMax": sponsorURLMax,
 		"Week": money(100*set.Week, set.Currency), "Secure": money(100*set.Secure, set.Currency), "SecuredWeek": money(100*(set.Week+set.Secure), set.Currency),
-		"Test": s.testing(), "Max": sponsor.MaxLogoBytes,
+		"Test": s.testing(),
 	}
 
-	if up, ok := sponsor.Up(live, s.now()); ok {
+	if up, ok := sponsor.Up(live, s.now()); ok && !sponsor.IsDark(up) {
 		data["Up"], data["UpTo"], data["UpSecured"] = up.Name, longDay(up.End()), sponsor.IsSecured(up, s.now())
 	}
 
 	return s.h.page(ctx, pageSponsor, who, data, failure)
 }
 
-// Post is POST /sponsor: the form with the logo.
+// Post is POST /sponsor: the website, the email address and the length.
 func (s *Sponsors) Post(ctx *gofr.Context) (any, error) {
-	ex := httpx.From(ctx)
-	if !ex.SameOrigin(s.h.d.BaseURL) {
-		return nil, httpx.Forbidden("Please send this form from the site.")
-	}
-
 	who, admin, err := s.visitor(ctx)
 	if err != nil {
 		return nil, err
 	}
 
+	// While there is nothing to buy, a form gets what the page gets.
 	if !s.Sells(admin) {
-		return s.h.message(ctx, who, "No sponsors now", errSponsorOff.Error(), errSponsorOff)
+		return s.h.notHere(ctx)
 	}
 
-	in := sponsorAsk{Name: ex.Form.Get("name"), URL: ex.Form.Get("url"), Email: ex.Form.Get("email"), Length: ex.Form.Get("length")}
+	ex := httpx.From(ctx)
+	if !ex.SameOrigin(s.h.d.BaseURL) {
+		return nil, httpx.Forbidden("Please send this form from the site.")
+	}
 
-	switch {
-	case ex.TooLarge:
-		return s.show(ctx, who, in, httpx.Error{Code: http.StatusRequestEntityTooLarge, Message: "The file is over 2 MB. Send a smaller one."})
-	case ex.Form.Get("company_fax") != "":
-		// A field that no person sees.
+	in := sponsorAsk{URL: ex.Form.Get("url"), Email: ex.Form.Get("email"), Length: ex.Form.Get("length")}
+
+	// A field that no person sees.
+	if ex.Form.Get("company_fax") != "" {
 		return s.show(ctx, who, in, errSponsorOften)
-	case ex.Form.Get("agree") != "1":
-		return s.show(ctx, who, in, errSponsorAgree)
 	}
 
-	o, err := s.ask(ctx, ex.IP, in, ex.File)
+	o, err := s.ask(ctx, ex.IP, in)
 	if err != nil {
 		return s.show(ctx, who, in, err)
 	}
 
-	return redirect(sponsorOrderPath + "?token=" + o.Token)
+	return redirect(SponsorOrderPath + "?token=" + o.Token)
 }
 
 // order is the order that a link's token names.
@@ -191,23 +189,122 @@ func (s *Sponsors) OrderPage(ctx *gofr.Context) (any, error) {
 			back = "&paid=1"
 		}
 
-		return redirect(sponsorOrderPath + "?token=" + o.Token + back)
+		return redirect(SponsorOrderPath + "?token=" + o.Token + back)
 	}
 
-	return s.showOrder(ctx, who, o, ex.Query.Get("paid") == "1", nil)
+	return s.showOrder(ctx, who, o, orderView{paid: ex.Query.Get("paid") == "1", sent: ex.Query.Get("sent") == "1"}, nil)
+}
+
+// OrderPost is POST /sponsor/order: the rest of an ask, or another code.
+func (s *Sponsors) OrderPost(ctx *gofr.Context) (any, error) {
+	ex := httpx.From(ctx)
+	if !ex.SameOrigin(s.h.d.BaseURL) {
+		return nil, httpx.Forbidden("Please send this form from the site.")
+	}
+
+	who, admin, err := s.visitor(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// A form that was too large was not read, so nothing says whose it is.
+	if ex.TooLarge {
+		return s.h.message(ctx, who, "That file is too large", errSponsorLarge.Error(), errSponsorLarge)
+	}
+
+	o, ok, err := s.order(ctx, ex.Form.Get("token"))
+	if err != nil {
+		return nil, err
+	}
+
+	if !ok {
+		return s.h.notHere(ctx)
+	}
+
+	// Before its sign goes up a sponsor can have all the money back, and needs
+	// nobody for that. It works while no new ones are taken too.
+	if ex.Form.Get("do") == "undo" {
+		if orderStep(o, s.now()) != "waits" {
+			return s.showOrder(ctx, who, o, orderView{}, errSponsorUp)
+		}
+
+		if err := s.stop(ctx, o.ID, sponsor.Undone); err != nil {
+			return nil, err
+		}
+
+		return redirect(SponsorOrderPath + "?token=" + o.Token + "#back")
+	}
+
+	v := orderView{rest: &sponsorRest{Name: ex.Form.Get("name"), Code: ex.Form.Get("code"), Agree: ex.Form.Get("agree") == "1"}}
+	back := SponsorOrderPath + "?token=" + o.Token
+
+	switch {
+	case !s.Sells(admin):
+		return s.showOrder(ctx, who, o, v, errSponsorOff)
+	case o.State != store.SponsorAsked:
+		return redirect(back)
+	case ex.Form.Get("do") == "code":
+		if err := s.anotherCode(ctx, ex.IP, o, ex.Form.Get("email")); err != nil {
+			v.rest = nil
+
+			return s.showOrder(ctx, who, o, v, err)
+		}
+
+		return redirect(back + "&sent=1#code")
+	}
+
+	if err := s.finish(ctx, ex.IP, o, *v.rest, ex.File); err != nil {
+		// What was right stays.
+		if now, ok, e := s.repo.SponsorByToken(ctx, o.Token); e == nil && ok {
+			o = now
+		}
+
+		return s.showOrder(ctx, who, o, v, err)
+	}
+
+	return redirect(back)
+}
+
+// anotherCode sends a code to an address that somebody typed on the page.
+func (s *Sponsors) anotherCode(ctx *gofr.Context, ip string, o store.SponsorOrder, typed string) error {
+	email, ok := NormalizeEmail(typed)
+
+	switch {
+	case !ok:
+		return errSponsorEmail
+	case !sponsor.MailProves(email, sponsorHost(o.URL)):
+		host := sponsorHost(o.URL)
+		if at := sponsor.MailDomain(host); at != "" {
+			return httpx.BadRequest("A code to that address doesn’t show us that " + host + " is yours. Type " + sponsor.RoleAddresses(at) + ", or use the line below.")
+		}
+
+		return httpx.BadRequest("No email address can show us that " + host + " is yours. Use the line below.")
+	}
+
+	if err := s.limits.try(o.ID, ip); err != nil {
+		return err
+	}
+
+	return s.sendCode(ctx, ip, o, email)
+}
+
+// orderView is how an order's page is opened.
+type orderView struct {
+	paid, sent bool
+	rest       *sponsorRest // the form as it was sent
 }
 
 // sponsorBack is money that is owed or was paid back, as a sponsor reads it.
 type sponsorBack struct{ Amount, For, State string }
 
-func (s *Sponsors) showOrder(ctx *gofr.Context, who *Session, o store.SponsorOrder, paid bool, failure error) (any, error) {
+func (s *Sponsors) showOrder(ctx *gofr.Context, who *Session, o store.SponsorOrder, v orderView, failure error) (any, error) {
 	ex := httpx.From(ctx)
 	ex.SetHeader("Referrer-Policy", "no-referrer")
 	ex.SetHeader("X-Robots-Tag", "noindex")
 
 	now := s.now()
-	logo, _, err := s.repo.SponsorLogo(ctx, o.LogoID)
 
+	logo, _, err := s.repo.SponsorLogo(ctx, o.LogoID)
 	if err != nil {
 		return nil, err
 	}
@@ -218,10 +315,28 @@ func (s *Sponsors) showOrder(ctx *gofr.Context, who *Session, o store.SponsorOrd
 	}
 
 	data := map[string]any{
-		"Title": "Your sponsor's sign", "Order": o, "Logo": dataURL(logo), "Length": sponsorLength(o.Length), "Price": money(o.Price, o.Currency),
+		"Title": "Your sponsor's sign", "Order": o, "Length": sponsorLength(o.Length), "Price": money(o.Price, o.Currency),
 		"Step": orderStep(o, now), "Token": o.Token, "From": moment(o.StartsAt), "To": moment(o.EndsAt), "Cut": moment(o.CutAt),
-		"Secured": sponsor.IsSecured(o, now), "SecuredTo": moment(o.SecuredTo), "Confirming": paid && !o.Paid(), "Test": o.Test,
-		"Replaced": o.CutWhy == sponsor.Replaced, "Broke": o.CutWhy == sponsor.Broke, "Waited": !o.CutAt.IsZero() && !o.CutAt.After(o.StartsAt),
+		"Secured": sponsor.IsSecured(o, now), "SecuredTo": moment(o.SecuredTo), "Confirming": v.paid && !o.Paid(), "Test": o.Test,
+		"Replaced": o.CutWhy == sponsor.Replaced, "Broke": o.CutWhy == sponsor.Broke, "Unfit": o.CutWhy == sponsor.Unfit, "Undone": o.CutWhy == sponsor.Undone, "Waited": !o.CutAt.IsZero() && !o.CutAt.After(o.StartsAt),
+	}
+
+	if len(logo) > 0 {
+		data["Logo"] = dataURL(logo)
+	}
+
+	data["Dark"], data["Unknown"] = sponsor.IsDark(o), o.Unsure >= sponsor.UnsureDark
+
+	if !o.FailedAt.IsZero() {
+		data["DarkFrom"] = moment(o.FailedAt.Add(sponsor.Patience))
+	}
+
+	if !o.DarkAt.IsZero() {
+		data["OverFrom"] = moment(o.DarkAt.Add(sponsor.Darkness))
+	}
+
+	if data["Step"] == store.SponsorAsked {
+		s.unfinished(data, o, v)
 	}
 
 	if f, ok := s.next(o); ok {
@@ -236,6 +351,10 @@ func (s *Sponsors) showOrder(ctx *gofr.Context, who *Session, o store.SponsorOrd
 	back := make([]sponsorBack, 0, len(refunds))
 	for _, r := range refunds {
 		b := sponsorBack{Amount: money(r.Amount, r.Currency), For: "all of a payment that bought nothing", State: "We send it soon"}
+		if r.Tries == 0 && r.NextAt.After(now) {
+			b.State = "We send it on " + longDay(r.NextAt)
+		}
+
 		if !sponsor.BoughtNothing(r.Why) {
 			b.For = quantity(r.Unused, "unused day", "unused days") + " of " + idText(uint64(r.Of))
 		}
@@ -253,6 +372,26 @@ func (s *Sponsors) showOrder(ctx *gofr.Context, who *Session, o store.SponsorOrd
 	data["Back"] = back
 
 	return s.h.page(ctx, pageSponsorOrder, who, data, failure)
+}
+
+// unfinished is what the page of an ask that is not finished shows.
+func (s *Sponsors) unfinished(data map[string]any, o store.SponsorOrder, v orderView) {
+	host := sponsorHost(o.URL)
+	rest := sponsorRest{Name: o.Name}
+
+	if v.rest != nil {
+		rest = *v.rest
+	}
+
+	data["Title"], data["Host"], data["Rest"], data["Sent"] = "Your sign for "+host, host, rest, v.sent
+	data["NameMax"], data["Max"] = sponsorNameMax, sponsor.MaxLogoBytes
+	data["MailAt"], data["Mails"] = sponsor.MailDomain(host), s.h.caps.Delivers()
+	data["Roles"] = sponsor.RoleAddresses(sponsor.MailDomain(host))
+	data["Coded"] = o.Code != "" && s.now().Before(o.CodeUntil)
+
+	value := proof.Value(o.ProofKey)
+	data["Tag"] = sponsor.OwnerTag(value)
+	data["Value"], data["Record"], data["File"] = value, proof.Record(host), proof.File(host)
 }
 
 // orderStep is where an order stands.
@@ -302,7 +441,7 @@ func (s *Sponsors) Pay(ctx *gofr.Context) (any, error) {
 	}
 
 	if !s.Sells(admin) {
-		return s.showOrder(ctx, who, o, false, errSponsorOff)
+		return s.showOrder(ctx, who, o, orderView{}, errSponsorOff)
 	}
 
 	// What was decided a moment ago elsewhere counts too.
@@ -310,9 +449,9 @@ func (s *Sponsors) Pay(ctx *gofr.Context) (any, error) {
 		return nil, err
 	}
 
-	to, err := s.checkout(ctx, o, q.Get("shown"))
+	to, err := s.checkout(ctx, httpx.From(ctx).IP, o, q.Get("shown"))
 	if err != nil {
-		return s.showOrder(ctx, who, o, false, err)
+		return s.showOrder(ctx, who, o, orderView{}, err)
 	}
 
 	return redirect(to)

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"time"
 )
@@ -44,6 +45,19 @@ type SponsorOrder struct {
 	CutAt                  time.Time
 	CutWhy                 string
 	SecuredFrom, SecuredTo time.Time
+
+	// Who asked may speak for the website. ProofKey is the random part of the
+	// tag they may put on it; Code is the sum of the code that was mailed.
+	Proved    string // how it was shown, or empty
+	ProofKey  string
+	Code      string
+	CodeUntil time.Time
+
+	// The last look at the website, since when it fails and why, and since when
+	// the sign is dark for that.
+	CheckedAt, FailedAt, DarkAt time.Time
+	FailedWhy                   string
+	Unsure                      int // looks in a row that could not tell
 }
 
 // End is when the sign goes dark.
@@ -86,11 +100,11 @@ type SponsorPayment struct {
 
 // States of a SponsorRefund.
 const (
-	RefundOwed   = "owed"   // waits for an operator's press
+	RefundOwed   = "owed"   // waits to be sent
 	RefundAsked  = "asked"  // pressed: the provider was asked and has not said yes or no
 	RefundSent   = "sent"   // the provider took it and is working on it
 	RefundDone   = "done"   // the money is on its way back
-	RefundFailed = "failed" // the provider refused it, Note says why
+	RefundFailed = "failed" // it did not go through and waits for an operator, Note says why
 	RefundByHand = "by_hand"
 )
 
@@ -109,6 +123,8 @@ type SponsorRefund struct {
 	MadeAt     time.Time
 	PressedAt  time.Time
 	DoneAt     time.Time
+	Tries      int       // how often it could not be sent
+	NextAt     time.Time // not before this
 }
 
 // SponsorMail is an email that is owed.
@@ -131,11 +147,13 @@ type SponsorBook struct {
 }
 
 // SponsorChange is what was decided. Orders and Payments are written as they
-// stand; Refunds and Mails are added.
+// stand; Refunds and Mails are added,
+// Dropped are refunds to take out.
 type SponsorChange struct {
 	Orders   []SponsorOrder
 	Payments []SponsorPayment
 	Refunds  []SponsorRefund
+	Dropped  []uint64 // refunds that are not owed any more
 	Mails    []SponsorMail
 }
 
@@ -164,18 +182,20 @@ func (s *Store) ChangeSponsorSettings(ctx context.Context, c SponsorSettings, no
 }
 
 const sponsorCols = `id, token, name, url, email, logo_id, length, price, currency, test, state, reason, created_at, answered_at,
-	starts_at, ends_at, cut_at, cut_why, secured_from, secured_to`
+	starts_at, ends_at, cut_at, cut_why, secured_from, secured_to, proved, proof_key, code, code_until, checked_at, failed_at, failed_why, dark_at, unsure`
 
 func scanSponsor(row scanner) (SponsorOrder, error) {
 	var (
 		o                                             SponsorOrder
 		made, answered, starts, ends, cut, from, upto Time
+		until, checked, failed, dark                  Time
 	)
 
 	err := row.Scan(&o.ID, &o.Token, &o.Name, &o.URL, &o.Email, &o.LogoID, &o.Length, &o.Price, &o.Currency, &o.Test, &o.State, &o.Reason, &made, &answered,
-		&starts, &ends, &cut, &o.CutWhy, &from, &upto)
+		&starts, &ends, &cut, &o.CutWhy, &from, &upto, &o.Proved, &o.ProofKey, &o.Code, &until, &checked, &failed, &o.FailedWhy, &dark, &o.Unsure)
 	o.CreatedAt, o.AnsweredAt, o.StartsAt, o.EndsAt, o.CutAt = made.Time, answered.Time, starts.Time, ends.Time, cut.Time
 	o.SecuredFrom, o.SecuredTo = from.Time, upto.Time
+	o.CodeUntil, o.CheckedAt, o.FailedAt, o.DarkAt = until.Time, checked.Time, failed.Time, dark.Time
 
 	return o, err
 }
@@ -194,16 +214,16 @@ func scanSponsorPayment(row scanner) (SponsorPayment, error) {
 	return p, err
 }
 
-const refundCols = `id, payment, order_id, why, unused, of_days, amount, currency, state, refund_id, note, made_at, pressed_at, done_at`
+const refundCols = `id, payment, order_id, why, unused, of_days, amount, currency, state, refund_id, note, made_at, pressed_at, done_at, tries, next_at`
 
 func scanSponsorRefund(row scanner) (SponsorRefund, error) {
 	var (
-		r                   SponsorRefund
-		made, pressed, done Time
+		r                         SponsorRefund
+		made, pressed, done, next Time
 	)
 
-	err := row.Scan(&r.ID, &r.Payment, &r.OrderID, &r.Why, &r.Unused, &r.Of, &r.Amount, &r.Currency, &r.State, &r.RefundID, &r.Note, &made, &pressed, &done)
-	r.MadeAt, r.PressedAt, r.DoneAt = made.Time, pressed.Time, done.Time
+	err := row.Scan(&r.ID, &r.Payment, &r.OrderID, &r.Why, &r.Unused, &r.Of, &r.Amount, &r.Currency, &r.State, &r.RefundID, &r.Note, &made, &pressed, &done, &r.Tries, &next)
+	r.MadeAt, r.PressedAt, r.DoneAt, r.NextAt = made.Time, pressed.Time, done.Time, next.Time
 
 	return r, err
 }
@@ -251,26 +271,166 @@ func ids[V any](list []V, id func(V) uint64) []any {
 	return out
 }
 
-// AddSponsorOrder stores an ask, its logo and the email about it.
-func (s *Store) AddSponsorOrder(ctx context.Context, o SponsorOrder, logo []byte, mail string) (uint64, error) {
-	var id int64
+// AddSponsorOrder stores an ask whose website passed. logo is what was found
+// there, and may be empty.
+func (s *Store) AddSponsorOrder(ctx context.Context, o SponsorOrder, logo []byte) (uint64, error) {
+	if logo == nil {
+		logo = []byte{}
+	}
 
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx,
-			`INSERT INTO sponsor_orders (token, name, url, email, logo_id, logo, length, price, currency, test, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			o.Token, o.Name, o.URL, o.Email, o.LogoID, logo, o.Length, o.Price, o.Currency, o.Test, SponsorAsked, T(o.CreatedAt))
-		if err != nil {
-			return err
-		}
+	res, err := s.DB.ExecContext(ctx,
+		`INSERT INTO sponsor_orders (token, name, url, email, logo_id, logo, length, price, currency, test, state, created_at, proof_key, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		o.Token, o.Name, o.URL, o.Email, o.LogoID, logo, o.Length, o.Price, o.Currency, o.Test, SponsorAsked, T(o.CreatedAt), o.ProofKey, NT(o.CheckedAt))
+	if err != nil {
+		return 0, err
+	}
 
-		if id, err = res.LastInsertId(); err != nil {
-			return err
-		}
-
-		return addSponsorMail(ctx, tx, SponsorMail{OrderID: uint64(id), Kind: mail, MadeAt: o.CreatedAt})
-	})
+	id, err := res.LastInsertId()
 
 	return uint64(id), err
+}
+
+// SaveSponsorAsk keeps the name and, when there is a new one, the logo of an ask
+// that is not finished. Nothing of it counts before it is approved.
+func (s *Store) SaveSponsorAsk(ctx context.Context, o SponsorOrder, logo []byte) (bool, error) {
+	q, args := `UPDATE sponsor_orders SET name = ?`, []any{o.Name}
+
+	if len(logo) > 0 {
+		q, args = q+`, logo_id = ?, logo = ?`, append(args, o.LogoID, logo)
+	}
+
+	return s.changedSponsor(ctx, q+` WHERE id = ? AND state = ?`, append(args, o.ID, SponsorAsked)...)
+}
+
+// ApproveSponsorAsk approves an ask once, with everything that was checked in
+// the same statement: of two forms at once the one that passed says what the
+// sign shows. logo is empty when it is the one that the ask had.
+func (s *Store) ApproveSponsorAsk(ctx context.Context, o SponsorOrder, logo []byte, now time.Time) (bool, error) {
+	q := `UPDATE sponsor_orders SET state = ?, reason = '', answered_at = ?, name = ?, url = ?, email = ?, proved = ?, checked_at = ?`
+	args := []any{SponsorApproved, T(now), o.Name, o.URL, o.Email, o.Proved, NT(o.CheckedAt)}
+
+	if len(logo) > 0 {
+		return affected(s.DB.ExecContext(ctx, q+`, logo_id = ?, logo = ? WHERE id = ? AND state = ?`, append(args, o.LogoID, logo, o.ID, SponsorAsked)...))
+	}
+
+	return affected(s.DB.ExecContext(ctx, q+` WHERE id = ? AND state = ? AND logo_id = ?`, append(args, o.ID, SponsorAsked, o.LogoID)...))
+}
+
+// DropSponsorCode takes back a code whose email did not go out. uncount says that
+// it surely did not, so that it takes none of the day's.
+func (s *Store) DropSponsorCode(ctx context.Context, id uint64, code string, uncount bool) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		ok, err := affected(tx.ExecContext(ctx, `UPDATE sponsor_orders SET code = '', code_until = NULL WHERE id = ? AND code = ?`, id, code))
+		if err != nil || !ok || !uncount {
+			return err
+		}
+
+		_, err = tx.ExecContext(ctx, `DELETE FROM sponsor_mails WHERE order_id = ? AND kind = 'code' ORDER BY id DESC LIMIT 1`, id)
+
+		return err
+	})
+}
+
+// changedSponsor is affected for an UPDATE that may write what was there
+// already, which MySQL does not count.
+func (s *Store) changedSponsor(ctx context.Context, q string, args ...any) (bool, error) {
+	res, err := s.DB.ExecContext(ctx, q, args...)
+	if err != nil {
+		return false, err
+	}
+
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return n > 0, err
+	}
+
+	var there bool
+
+	ok, err := found(s.DB.QueryRowContext(ctx, `SELECT 1 FROM sponsor_orders WHERE id = ? AND state = ?`, args[len(args)-2:]...).Scan(&there))
+
+	return ok, err
+}
+
+// NewSponsorCode gives an ask a new code, by its sum, and counts the email that
+// carries it. It is false when the day has had dayCap of them or the order its
+// orderCap.
+func (s *Store) NewSponsorCode(ctx context.Context, id uint64, email, code string, until, now time.Time, dayCap, orderCap int) (bool, error) {
+	done := false
+
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		var day, order int
+
+		// The one row of the settings puts two asks at once in a line.
+		if _, err := sponsorSettings(tx.QueryRowContext(ctx, sponsorSettingsQ+` FOR UPDATE`)); err != nil {
+			return err
+		}
+
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(taken_at >= ?), 0), COALESCE(SUM(order_id = ?), 0) FROM sponsor_mails WHERE kind = 'code'`,
+			T(now.UTC().Truncate(24*time.Hour)), id).Scan(&day, &order); err != nil {
+			return err
+		}
+
+		if day >= dayCap || order >= orderCap {
+			return nil
+		}
+
+		var err error
+
+		done, err = affected(tx.ExecContext(ctx, `UPDATE sponsor_orders SET email = ?, code = ?, code_until = ?, code_tries = 0 WHERE id = ? AND state = ?`,
+			email, code, T(until), id, SponsorAsked))
+		if err != nil || !done {
+			return err
+		}
+
+		_, err = tx.ExecContext(ctx, `INSERT INTO sponsor_mails (order_id, kind, made_at, taken_at) VALUES (?, 'code', ?, ?)`, id, T(now), T(now))
+
+		return err
+	})
+
+	return done, err
+}
+
+// TrySponsorCode counts a try at an ask's code before it is compared. It is
+// false when the code has had its tries.
+func (s *Store) TrySponsorCode(ctx context.Context, id uint64, tries int) (bool, error) {
+	return affected(s.DB.ExecContext(ctx, `UPDATE sponsor_orders SET code_tries = code_tries + 1 WHERE id = ? AND code_tries < ?`, id, tries))
+}
+
+// SaveSponsorCheck writes what a look at a sponsor's website found, and the
+// email about it. was is when the look before it was: of two at once one counts.
+// The email that a website is closed is owed once from the time it fails.
+func (s *Store) SaveSponsorCheck(ctx context.Context, o SponsorOrder, was time.Time, mail string) (bool, error) {
+	done := false
+
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		var err error
+
+		done, err = affected(tx.ExecContext(ctx, `UPDATE sponsor_orders SET checked_at = ?, failed_at = ?, failed_why = ?, dark_at = ?, unsure = ? WHERE id = ? AND checked_at <=> ?`,
+			NT(o.CheckedAt), NT(o.FailedAt), o.FailedWhy, NT(o.DarkAt), o.Unsure, o.ID, NT(was)))
+		if err != nil || !done || mail == "" {
+			return err
+		}
+
+		if mail == "closed" {
+			var there bool
+
+			told, err := found(tx.QueryRowContext(ctx, `SELECT 1 FROM sponsor_mails WHERE order_id = ? AND kind = ? AND made_at >= ? LIMIT 1`, o.ID, mail, T(o.FailedAt)).Scan(&there))
+			if err != nil || told {
+				return err
+			}
+		}
+
+		return addSponsorMail(ctx, tx, SponsorMail{OrderID: o.ID, Kind: mail, MadeAt: o.CheckedAt})
+	})
+
+	return done, err
+}
+
+// OwedSponsorMail owes an email once per order and kind.
+func (s *Store) OwedSponsorMail(ctx context.Context, id uint64, kind string, now time.Time) error {
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO sponsor_mails (order_id, kind, made_at)
+		SELECT ?, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sponsor_mails WHERE order_id = ? AND kind = ?)`, id, kind, T(now), id, kind)
+
+	return err
 }
 
 func addSponsorMail(ctx context.Context, db DB, m SponsorMail) error {
@@ -295,10 +455,10 @@ func (s *Store) SponsorByToken(ctx context.Context, token string) (SponsorOrder,
 	return o, ok, err
 }
 
-// SponsorOrders lists orders for the operators: those that wait for an answer
-// first, then the ones that were paid, the newest first.
+// SponsorOrders lists orders for the operators: the ones that were paid first,
+// then those that are not finished, the newest first.
 func (s *Store) SponsorOrders(ctx context.Context, limit int) ([]SponsorOrder, error) {
-	return sponsorRows(ctx, s.DB, scanSponsor, `SELECT `+sponsorCols+` FROM sponsor_orders ORDER BY state = 'asked' DESC, starts_at IS NOT NULL DESC, id DESC LIMIT ?`, limit)
+	return sponsorRows(ctx, s.DB, scanSponsor, `SELECT `+sponsorCols+` FROM sponsor_orders ORDER BY starts_at IS NOT NULL DESC, state = 'asked' DESC, id DESC LIMIT ?`, limit)
 }
 
 // SponsorsToCome lists those that are up or still to come, the first first:
@@ -319,20 +479,22 @@ func (s *Store) SponsorLogo(ctx context.Context, logoID string) ([]byte, bool, e
 	return b, ok, err
 }
 
-// AnswerSponsor approves or refuses an ask, once.
-func (s *Store) AnswerSponsor(ctx context.Context, id uint64, state, reason, mail string, now time.Time) (bool, error) {
+// AnswerSponsor approves or refuses an ask, once. mail is what its sender is
+// sent, "" for nothing. The name and the logo have to be those that were looked
+// at.
+func (s *Store) AnswerSponsor(ctx context.Context, o SponsorOrder, state, reason, mail string, now time.Time) (bool, error) {
 	done := false
 
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		var err error
 
-		done, err = affected(tx.ExecContext(ctx, `UPDATE sponsor_orders SET state = ?, reason = ?, answered_at = ? WHERE id = ? AND state = ?`,
-			state, reason, T(now), id, SponsorAsked))
-		if err != nil || !done {
+		done, err = affected(tx.ExecContext(ctx, `UPDATE sponsor_orders SET state = ?, reason = ?, answered_at = ?, proved = ? WHERE id = ? AND state = ? AND name = ? AND logo_id = ?`,
+			state, reason, T(now), o.Proved, o.ID, SponsorAsked, o.Name, o.LogoID))
+		if err != nil || !done || mail == "" {
 			return err
 		}
 
-		return addSponsorMail(ctx, tx, SponsorMail{OrderID: id, Kind: mail, MadeAt: now})
+		return addSponsorMail(ctx, tx, SponsorMail{OrderID: o.ID, Kind: mail, MadeAt: now})
 	})
 
 	return done, err
@@ -429,6 +591,8 @@ func sponsorBook(ctx context.Context, tx *sql.Tx, orderID uint64, now time.Time,
 	return err
 }
 
+var errRefundGone = errors.New("a refund that was to be dropped is on its way")
+
 func writeSponsors(ctx context.Context, tx *sql.Tx, c SponsorChange, now time.Time) error {
 	for _, o := range c.Orders {
 		if _, err := tx.ExecContext(ctx, `UPDATE sponsor_orders SET starts_at = ?, ends_at = ?, cut_at = ?, cut_why = ?, secured_from = ?, secured_to = ? WHERE id = ?`,
@@ -445,8 +609,20 @@ func writeSponsors(ctx context.Context, tx *sql.Tx, c SponsorChange, now time.Ti
 
 	for _, r := range c.Refunds {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO sponsor_refunds (payment, order_id, why, unused, of_days, amount, currency, state, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			r.Payment, r.OrderID, r.Why, r.Unused, r.Of, r.Amount, r.Currency, RefundOwed, T(now)); err != nil {
+			`INSERT INTO sponsor_refunds (payment, order_id, why, unused, of_days, amount, currency, state, made_at, next_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			r.Payment, r.OrderID, r.Why, r.Unused, r.Of, r.Amount, r.Currency, RefundOwed, T(now), NT(r.NextAt)); err != nil {
+			return err
+		}
+	}
+
+	// One that was sent a moment ago undoes the whole change.
+	for _, id := range c.Dropped {
+		ok, err := affected(tx.ExecContext(ctx, `DELETE FROM sponsor_refunds WHERE id = ? AND state = ?`, id, RefundOwed))
+		if err == nil && !ok {
+			err = errRefundGone
+		}
+
+		if err != nil {
 			return err
 		}
 	}
@@ -513,7 +689,7 @@ func (s *Store) MoveSponsorRefund(ctx context.Context, r SponsorRefund, from []s
 	moved := false
 
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		args := []any{r.State, r.RefundID, r.Note, NT(r.DoneAt), r.ID}
+		args := []any{r.State, r.RefundID, r.Note, NT(r.DoneAt), r.Tries, NT(r.NextAt), r.ID}
 		for _, f := range from {
 			args = append(args, f)
 		}
@@ -521,7 +697,7 @@ func (s *Store) MoveSponsorRefund(ctx context.Context, r SponsorRefund, from []s
 		var err error
 
 		moved, err = affected(tx.ExecContext(ctx,
-			`UPDATE sponsor_refunds SET state = ?, refund_id = ?, note = ?, done_at = ? WHERE id = ? AND state IN (`+placeholders(len(from))+`)`, args...))
+			`UPDATE sponsor_refunds SET state = ?, refund_id = ?, note = ?, done_at = ?, tries = ?, next_at = ? WHERE id = ? AND state IN (`+placeholders(len(from))+`)`, args...))
 		if err != nil || !moved || mail == "" {
 			return err
 		}
@@ -532,9 +708,9 @@ func (s *Store) MoveSponsorRefund(ctx context.Context, r SponsorRefund, from []s
 	return moved, err
 }
 
-// SponsorMailsDue lists the emails that are owed, those about a new ask last.
+// SponsorMailsDue lists the emails that are owed, the oldest first.
 func (s *Store) SponsorMailsDue(ctx context.Context, limit int) ([]SponsorMail, error) {
-	return sponsorRows(ctx, s.DB, scanSponsorMail, `SELECT id, order_id, kind, ref, made_at FROM sponsor_mails WHERE taken_at IS NULL ORDER BY kind = 'asked', id LIMIT ?`, limit)
+	return sponsorRows(ctx, s.DB, scanSponsorMail, `SELECT id, order_id, kind, ref, made_at FROM sponsor_mails WHERE taken_at IS NULL ORDER BY id LIMIT ?`, limit)
 }
 
 // TakeSponsorMail claims one for sending; ReleaseSponsorMail gives it back.
@@ -549,11 +725,12 @@ func (s *Store) ReleaseSponsorMail(ctx context.Context, id uint64) error {
 	return err
 }
 
-// SponsorMailsSince counts those that were sent, for the day's share.
+// SponsorMailsSince counts those that were sent, for the day's share. Codes have
+// a cap of their own.
 func (s *Store) SponsorMailsSince(ctx context.Context, since time.Time) (int, error) {
 	var n int
 
-	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sponsor_mails WHERE taken_at >= ?`, T(since)).Scan(&n)
+	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sponsor_mails WHERE taken_at >= ? AND kind <> 'code'`, T(since)).Scan(&n)
 
 	return n, err
 }

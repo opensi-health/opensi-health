@@ -2,12 +2,20 @@ package main
 
 import (
 	"context"
+	"io/fs"
+	"net"
 	"strings"
+	"sync"
 
 	"gofr.dev/pkg/gofr"
 
+	opensi "github.com/opensi-health/opensi-health"
 	"github.com/opensi-health/opensi-health/internal/account"
+	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/config"
+	"github.com/opensi-health/opensi-health/internal/proof"
+	"github.com/opensi-health/opensi-health/internal/sites"
+	"github.com/opensi-health/opensi-health/internal/sponsor"
 	"github.com/opensi-health/opensi-health/internal/web"
 )
 
@@ -17,10 +25,32 @@ func (a *accounts) takesLogos() bool { return a.sponsors != nil && a.sponsors.Se
 // wireSponsors sets up the sponsor's sign. It knows the catalog only to keep
 // out a company whose status we show, and nothing of the engine: what is paid
 // for a sign has no way to reach a status.
-func (a *accounts) wireSponsors(app *gofr.App, holder *config.Holder, site *web.Web) {
+func (a *accounts) wireSponsors(app *gofr.App, s settings, holder *config.Holder, site *web.Web, up *uplink) {
+	own := ownHosts(s.baseURL)
+	asker := websiteClient(own...)
+	owner := sites.NewProof(asker, net.DefaultResolver.LookupTXT)
+
 	a.sponsors = account.NewSponsors(a.h, account.SponsorsDeps{
-		Repo: a.st, Contact: app.Config.Get("CONTACT_EMAIL"),
-		Listed: func(_ context.Context, host string) (string, bool) { return listedAt(holder, host) },
+		Repo: a.st, Contact: app.Config.Get("CONTACT_EMAIL"), Trusted: up.Trusted,
+		Check: sponsor.NewChecker(sponsor.Checker{
+			Ask: asker,
+			Tracked: func(host string) (name string, own, ok bool) {
+				if name, ok := listedAt(holder, host); ok {
+					return name, true, true
+				}
+
+				name, ok = sites.HostLikeKnown(holder.Get().Catalog, host)
+
+				return name, false, ok
+			},
+			Named: func(name, host string) (string, bool) { return sites.NameLikeKnown(holder.Get().Catalog, name, host) },
+			Logos: sync.OnceValue(func() map[string][]sponsor.Mark { return logoMarks(holder.Get().Catalog) }),
+		}),
+		Proof: func(ctx context.Context, host, key string) bool {
+			r, err := owner.Look(ctx, host, key)
+
+			return err == nil && r.Found != proof.None
+		},
 	})
 	a.sponsors.Register(app)
 
@@ -33,6 +63,32 @@ func (a *accounts) wireSponsors(app *gofr.App, holder *config.Holder, site *web.
 
 		return spot
 	}
+}
+
+// logoMarks reads the shapes of the logos in web/static/logos, once, when the
+// first sponsor sends one. LOGOS_OFF takes a logo off the pages, and nobody may
+// send that one either.
+func logoMarks(c *catalog.Catalog) map[string][]sponsor.Mark {
+	const dir = "web/static/logos/"
+
+	files, _ := fs.Glob(opensi.WebFS, dir+"*.webp")
+	out := make(map[string][]sponsor.Mark, len(files))
+
+	for _, f := range files {
+		b, err := fs.ReadFile(opensi.WebFS, f)
+		if err != nil {
+			continue
+		}
+
+		name := strings.TrimSuffix(strings.TrimPrefix(f, dir), ".webp")
+		if def := c.Service(name); def != nil {
+			name = def.Name
+		}
+
+		out[name] = sponsor.LogoMarks(b)
+	}
+
+	return out
 }
 
 // listedAt names the service in the catalog that a host belongs to: by the
@@ -65,10 +121,15 @@ func (a *accounts) loadSponsors(ctx *gofr.Context) {
 	}
 }
 
-// mailSponsors is the sponsors' part of the minute job that sends on its own.
+// mailSponsors is the sponsors' part of the minute job that sends on its own:
+// money that is owed back, a look at their websites, then the emails.
 func (a *accounts) mailSponsors(ctx *gofr.Context, stop <-chan struct{}) {
 	if a.sponsors == nil {
 		return
+	}
+
+	if err := a.sponsors.Work(ctx, stop); err != nil {
+		a.log.Errorf("sponsors: %v", err)
 	}
 
 	if n, err := a.sponsors.Send(ctx, stop); err != nil {

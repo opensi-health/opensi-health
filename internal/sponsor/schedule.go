@@ -34,6 +34,8 @@ const (
 	Replaced = "replaced"
 	Stopped  = "stopped"
 	Broke    = "broke"
+	Unfit    = "site"   // it was dark for its website, or for looks, for too long
+	Undone   = "undone" // its sponsor took it back before it went up
 	Twice    = "twice"
 	Late     = "late"
 	Short    = "short"
@@ -196,8 +198,8 @@ func Pay(b store.SponsorBook, pay store.SponsorPayment, told store.SponsorChecko
 }
 
 // Stop takes a sign down, or an order that has not started. Unused days are
-// owed back when back is true: then we stop it for a reason of our own.
-func Stop(b store.SponsorBook, id uint64, back bool, now time.Time) store.SponsorChange {
+// owed back unless an operator says that it broke the rules.
+func Stop(b store.SponsorBook, id uint64, why string, now time.Time) store.SponsorChange {
 	c := &change{book: b, now: now}
 
 	i := slices.IndexFunc(b.Orders, func(o store.SponsorOrder) bool { return o.ID == id })
@@ -205,14 +207,50 @@ func Stop(b store.SponsorBook, id uint64, back bool, now time.Time) store.Sponso
 		return store.SponsorChange{}
 	}
 
-	o, why := b.Orders[i], Broke
-	if back {
-		why = Stopped
+	o := b.Orders[i]
+	c.cut(o, now, why, why != Broke)
+
+	if o.Length == Secured && o.StartsAt.After(now) {
+		c.keep(o)
 	}
 
-	c.cut(o, now, why, back)
-
 	return c.out
+}
+
+// keep lets a sign that was to make room for a week stay, when that week is off
+// before it began: nobody can end another's sign for nothing. It needs that no
+// money went back yet, and that nobody was given its days meanwhile.
+func (c *change) keep(week store.SponsorOrder) {
+	for _, o := range c.book.Orders {
+		if o.CutWhy != Replaced || !o.CutAt.Equal(week.StartsAt) || !o.EndsAt.After(c.now) {
+			continue
+		}
+
+		if slices.ContainsFunc(c.book.Orders, func(k store.SponsorOrder) bool {
+			return k.ID != o.ID && k.ID != week.ID && k.Paid() && k.StartsAt.Before(o.EndsAt) && k.End().After(o.CutAt)
+		}) {
+			continue
+		}
+
+		var back []uint64
+
+		sent := false
+
+		for _, r := range c.book.Refunds {
+			if r.OrderID == o.ID && r.Why == Replaced {
+				back, sent = append(back, r.ID), sent || r.State != store.RefundOwed || r.Tries > 0
+			}
+		}
+
+		if sent {
+			continue
+		}
+
+		o.CutAt, o.CutWhy = time.Time{}, ""
+		c.out.Orders = append(c.out.Orders, o)
+		c.out.Dropped = append(c.out.Dropped, back...)
+		c.mail(o.ID, "kept")
+	}
 }
 
 type change struct {
@@ -224,6 +262,10 @@ type change struct {
 func (c *change) mail(order uint64, kind string) {
 	c.out.Mails = append(c.out.Mails, store.SponsorMail{OrderID: order, Kind: kind})
 }
+
+// RefundBy is how long after a payment its refund goes out at the latest: two
+// days before Dodo Payments takes none any more.
+const RefundBy = 28 * day
 
 // owe adds what is owed back of a payment, for so many of its days.
 func (c *change) owe(p store.SponsorPayment, why string, unused, of int) {
@@ -252,8 +294,6 @@ func (c *change) owe(p store.SponsorPayment, why string, unused, of int) {
 	if BoughtNothing(why) {
 		c.mail(p.OrderID, why)
 	}
-
-	c.mail(p.OrderID, "owed")
 }
 
 // BoughtNothing reports whether a payment is owed back whole, as one that got
@@ -279,6 +319,13 @@ func (c *change) slot(o store.SponsorOrder, pay store.SponsorPayment, told store
 		c.mail(o.ID, "paid_later")
 	} else {
 		c.mail(o.ID, "paid")
+	}
+
+	// The operators hear of a sign that nobody has looked at.
+	if o.StartsAt.After(c.now) {
+		c.mail(o.ID, "sold")
+	} else {
+		c.mail(o.ID, "lit")
 	}
 }
 
@@ -344,12 +391,25 @@ func (c *change) cut(o store.SponsorOrder, at time.Time, why string, back bool) 
 			continue
 		}
 
-		from := p.From
-		if at.After(from) {
-			from = at
+		// Days that were dark while we could not check the website are unused.
+		since := at
+		if why == Unfit && o.Unsure >= UnsureDark && !o.DarkAt.IsZero() {
+			since = o.DarkAt
 		}
 
+		from := p.From
+		if since.After(from) {
+			from = since
+		}
+
+		n := len(c.out.Refunds)
 		c.owe(p, why, DaysLeft(from, p.To), max(1, DaysLeft(p.From, p.To)))
+
+		// The money waits for the day itself: until then the week that ends this
+		// sign can still be off.
+		if len(c.out.Refunds) > n && at.After(c.now) {
+			c.out.Refunds[n].NextAt = earlier(at, p.PaidAt.Add(RefundBy))
+		}
 	}
 }
 
@@ -367,4 +427,102 @@ func (c *change) secure(o store.SponsorOrder, pay store.SponsorPayment, told sto
 	c.out.Orders = append(c.out.Orders, o)
 	c.out.Payments = append(c.out.Payments, pay)
 	c.mail(o.ID, "secured")
+}
+
+// How long a sign stays when its website fails our checks. The days run on, and
+// what is left at the end is paid back.
+const (
+	// Patience is how long a website may be closed before its sign goes dark. One
+	// that can't have the sign loses its light at once.
+	Patience = day
+	// Warn is how long it may be closed before its sponsor hears of it.
+	Warn = 2 * time.Hour
+	// Darkness is how long a sign may be dark for that before it is over.
+	Darkness = 3 * day
+)
+
+// Looks that end with no answer say nothing of a website. After so many in a row
+// the operators hear of it, and after so many the sign is dark until a look
+// passes: what can't be checked is not shown. It is over after the same
+// Darkness, and as that may be our fault the dark days are paid back too.
+const (
+	UnsureTell = 2
+	UnsureDark = 3
+)
+
+// IsDark reports whether the sign of an order is dark for what its website did,
+// or for looks that could not tell.
+func IsDark(o store.SponsorOrder) bool { return !o.DarkAt.IsZero() || o.Unsure >= UnsureDark }
+
+// Looked is what a check of a sponsor's website does to an order. mail is what
+// its sponsor is told, "" for nothing, and over says that the sign is to be
+// stopped. p is nil for a check that passed.
+func Looked(o store.SponsorOrder, p *Problem, now time.Time) (_ store.SponsorOrder, mail string, over bool) {
+	o.CheckedAt = now
+
+	switch {
+	case p != nil && p.Fault == Unsure:
+		// Nothing is known of the website, so no failure starts.
+		if o.Unsure < UnsureDark {
+			if o.Unsure++; o.Unsure == UnsureTell {
+				mail = "unsure"
+			}
+		}
+
+		if o.Unsure >= UnsureDark && o.DarkAt.IsZero() {
+			o.DarkAt, mail = now, "dark"
+		}
+
+		// A sign that is dark already is over in its time, whatever this look says.
+		return o, mail, !o.DarkAt.IsZero() && now.Sub(o.DarkAt) >= Darkness
+	case p == nil:
+		if !o.DarkAt.IsZero() {
+			mail = "back"
+		}
+
+		o.FailedAt, o.DarkAt, o.FailedWhy, o.Unsure = time.Time{}, time.Time{}, "", 0
+
+		return o, mail, false
+	}
+
+	// An answer ends a row of looks without one, but a sign that is dark for them
+	// waits for a look that passes.
+	if o.Unsure < UnsureDark {
+		o.Unsure = 0
+	}
+
+	first := o.FailedAt.IsZero()
+	if first {
+		o.FailedAt = now
+	}
+
+	o.FailedWhy = string([]rune(p.Text)[:min(400, len([]rune(p.Text)))])
+
+	switch {
+	case !o.DarkAt.IsZero():
+		// A sign that was dark for looks that could not tell now hears why its
+		// website fails.
+		if over = now.Sub(o.DarkAt) >= Darkness; first && !over {
+			mail = "dark"
+		}
+
+		return o, mail, over
+	case p.Fault == Refused || now.Sub(o.FailedAt) >= Patience:
+		o.DarkAt = now
+
+		return o, "dark", false
+	case now.Sub(o.FailedAt) >= Warn: // the store owes it once per failure
+		return o, "closed", false
+	}
+
+	return o, "", false
+}
+
+// CheckDue reports whether the website of an order that is up or to come is to
+// be looked at now: once a day, once more in the hour before it goes up, and
+// every hour while it fails or can't be checked.
+func CheckDue(o store.SponsorOrder, now time.Time) bool {
+	since := now.Sub(o.CheckedAt)
+
+	return since >= day || since >= time.Hour && (!o.FailedAt.IsZero() || o.Unsure > 0 || o.StartsAt.After(now) && o.StartsAt.Sub(now) <= time.Hour)
 }

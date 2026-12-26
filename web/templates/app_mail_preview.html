@@ -1,0 +1,7 @@
+{{/* An email before it goes, as its reader gets it: the lines an inbox shows, then the email itself. M is the Message, From who sends it. The frame runs no script and its links lead nowhere; ui.js makes it as tall as the email. */}}
+{{define "mail-preview"}}<section class="mp" id="{{or .ID "mail"}}" aria-label="The email">
+<div class="mp-h"><b dir="auto">{{.M.Subject}}</b>{{with .M.Preheader}}<span dir="auto">{{.}}</span>{{end}}
+<dl><dt>From</dt><dd>{{.From}}</dd><dt>To</dt><dd>{{.M.To}}</dd>{{with .M.ReplyTo}}<dt>Replies to</dt><dd>{{.}}</dd>{{end}}</dl></div>
+<iframe class="mp-b" title="The email as it arrives" sandbox="allow-same-origin" srcdoc="{{.M.Page}}" data-fit></iframe>
+<details class="mp-t"><summary>Plain text version</summary><pre dir="auto">{{.M.Text}}</pre></details>
+</section>{{end}}

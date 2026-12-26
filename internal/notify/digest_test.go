@@ -373,3 +373,30 @@ func TestN8WhatThePageSaysIsLeftIsWhatIsTaken(t *testing.T) {
 		t.Errorf("without a cap %d are left", n)
 	}
 }
+
+// Codes that anybody can ask for stop once half of what alerts on Free share of
+// the day is used.
+func TestCodesLeaveHalfTheDayToFreeAlerts(t *testing.T) {
+	r := newRig(t)
+	r.repo.emailsToday = (DailyEmailCap-PaidReserve)/2 - 1
+	ctx := context.Background()
+
+	back, ok := r.d.TakeCode(ctx)
+	if !ok {
+		t.Fatal("an email that is left was refused")
+	}
+
+	if _, ok := r.d.TakeCode(ctx); ok {
+		t.Error("a code took from the other half")
+	}
+
+	back()
+
+	if _, ok := r.d.TakeCode(ctx); !ok {
+		t.Error("an email given back is not there")
+	}
+
+	if !r.d.takeEmail(ctx, forFree) {
+		t.Error("an alert on Free was refused")
+	}
+}

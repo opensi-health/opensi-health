@@ -35,7 +35,11 @@ const filterURL = "https://family.cloudflare-dns.com/dns-query?type=A&name="
 
 // filter asks the safety filter about a name.
 func (s *Service) filter(ctx context.Context, host string) verdict {
-	a := s.o.Asker.Get(ctx, filterURL+url.QueryEscape(host), netguard.Ask{Body: 64 << 10, Accept: "application/dns-json"})
+	return askFilter(ctx, s.o.Asker, host)
+}
+
+func askFilter(ctx context.Context, asker Asker, host string) verdict {
+	a := asker.Get(ctx, filterURL+url.QueryEscape(host), netguard.Ask{Body: 64 << 10, Accept: "application/dns-json"})
 	if a.Reason != netguard.Answered || a.Code != 200 {
 		return filterSilent
 	}

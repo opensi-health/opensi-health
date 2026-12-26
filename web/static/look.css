@@ -342,6 +342,9 @@ main:has(#directory) { padding-bottom: 24px; } main:has(#down-checks[open]) { pa
 /* 21. incidents, report, pricing */
 /* incidents, reports, prices, comparisons */
 .facts:not(:has(> div)) { display: none; } .tl .tone { position: absolute; left: 4px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--link); } .tl .tone.info { background: var(--none); }
+/* a long list of parts takes a row of its own, in text of reading size */
+.facts:has(> div) > div.many { display: block; grid-column: 1 / -1; } .facts:has(> div) > div.many dd { font-size: 16px; line-height: 1.45; text-align: left; }
+.facts:has(> .many) > div:nth-child(2):last-child { grid-column: 1 / -1; }
 .chart .shade { fill: var(--part-bg); } .chart .ack { stroke: var(--sub); stroke-dasharray: 4 4; stroke-width: 1; }
 .center .line { justify-content: center; } .center .service-alerts, .center .combo-list { text-align: left; } .center .find { justify-content: center; } .narrow { width: 100%; max-width: 480px; }
 /* a row that only names a thing and offers a button */
@@ -657,7 +660,8 @@ h1, .lead { overflow-wrap: anywhere; }
 .sign-rules { display: grid; gap: 10px; padding-left: 24px; list-style: decimal; } .sign-rules li::marker { color: var(--sub); font-variant-numeric: tabular-nums; }
 .in.file { height: auto; padding: 8px; } .in.file::file-selector-button { min-height: 36px; margin-right: 12px; padding: 0 14px; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); color: var(--ink); font: 500 15px "DM Sans", system-ui, sans-serif; cursor: pointer; } .check.top { align-items: flex-start; } .check.top input { flex: none; margin-top: 2px; }
 .sign-shot ~ .err[hidden], #sponsor-form .err[hidden] { display: none; } .sign-order { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 20px; align-items: center; } .sign-order img { border-radius: 22%; outline: 1px solid var(--edge); outline-offset: -1px; } .sign-order .small { overflow-wrap: anywhere; } .sign-back { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 12px 0; }
-@media (max-width: 759px) { .sign-order { grid-template-columns: 64px minmax(0, 1fr); gap: 14px; } .sign-order img { width: 64px; height: 64px; } }
+.sign-here b[hidden] { display: none; } .sign-mail { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; } #sponsor-form h3 { font-size: 16px; font-weight: 600; } #sponsor-form .folded > div { margin-top: 8px; } [aria-disabled="true"].btn { opacity: .6; cursor: progress; }
+@media (max-width: 759px) { .sign-mail { grid-template-columns: minmax(0, 1fr); } .sign-order { grid-template-columns: 64px minmax(0, 1fr); gap: 14px; } .sign-order img { width: 64px; height: 64px; } }
 /* talk to us: the line that helps is the one of the choice that is made */
 .talk [data-topic] { display: none; } .talk:has([value="wrong"]:checked) [data-topic="wrong"], .talk:has([value="custom"]:checked) [data-topic="custom"], .talk:has([value="partner"]:checked) [data-topic="partner"] { display: block; }
 .talk { gap: 28px; } .talk .pick .tab { min-height: 48px; padding: 6px 18px; } @media (max-width: 759px) { .talk .pick { display: grid; grid-template-columns: 1fr 1fr; } .talk .pick .tab { padding-inline: 14px; line-height: 1.25; } } @media (max-width: 359px) { .talk .pick { grid-template-columns: 1fr; } }

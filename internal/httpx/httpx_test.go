@@ -1040,3 +1040,37 @@ func TestRefundTakesBackOneEvent(t *testing.T) {
 		t.Error("a refund is worth more or less than one event")
 	}
 }
+
+// The form of a page that is closed is not read, however large it is.
+func TestTheFormOfAClosedPageIsLeftUnread(t *testing.T) {
+	open := false
+
+	var got *Exchange
+
+	h := Middleware(Options{Unread: []string{"/sponsor"}, UploadsOpen: func() bool { return open }})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = From(r.Context())
+	}))
+
+	for _, open = range []bool{false, true} {
+		body := strings.NewReader("name=Acme")
+		size := body.Len()
+
+		req := httptest.NewRequest(http.MethodPost, "/sponsor", body)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		h.ServeHTTP(httptest.NewRecorder(), req)
+
+		if read := body.Len() != size; read != open || (got.Form.Get("name") == "Acme") != open {
+			t.Errorf("open %v: read %v, form %v", open, read, got.Form)
+		}
+	}
+
+	open, got = false, nil
+	req := httptest.NewRequest(http.MethodPost, "/sponsor", strings.NewReader(strings.Repeat("a", MaxBody+1)))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK || got == nil {
+		t.Errorf("a large form got %d", w.Code)
+	}
+}

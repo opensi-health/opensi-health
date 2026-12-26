@@ -70,11 +70,14 @@ names:
   - visa
   - mastercard
   - amex
+  - american express
   - venmo
   - zelle
   - klarna
   - revolut
   - chase
+  - chase bank
+  - citi
   - citibank
   - wellsfargo
   - bankofamerica

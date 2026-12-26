@@ -51,6 +51,13 @@ func (d *Dispatcher) TakeLetter(ctx context.Context) (giveBack func(), ok bool) 
 	return d.spend(ctx, forLetter)
 }
 
+// TakeCode spends one of the day's emails on a code that somebody with no
+// account asks for. There is none once half of what alerts on Free share of the
+// day is used, so that such asks leave them the other half.
+func (d *Dispatcher) TakeCode(ctx context.Context) (giveBack func(), ok bool) {
+	return d.spend(ctx, forCode)
+}
+
 // EmailsLeft is how many of the day's emails TakeWritten still gives, or, where
 // list is false, TakeLetter. It is -1 where there is no cap.
 func (d *Dispatcher) EmailsLeft(ctx context.Context, list bool) int {
@@ -104,6 +111,7 @@ const (
 	forLetter
 	forNotice
 	forWritten
+	forCode
 )
 
 // useOf is the use of an alert to a team on a plan.
@@ -120,6 +128,8 @@ func useOf(p account.Plan) mailUse {
 func (b *emailBudget) room(use mailUse, limit int) bool {
 	switch {
 	case (use == forWeekly || use == forWritten) && b.weekly >= limit/2, use == forWritten && b.written >= limit/4, use == forTest && b.tests >= DayTests, use == forNotice && b.notices >= DayNotices:
+		return false
+	case use == forCode && b.used >= (limit-min(PaidReserve, limit/4))/2:
 		return false
 	case use == forPaid:
 		return b.used < limit

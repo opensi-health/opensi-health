@@ -278,7 +278,8 @@ func chain(s settings, policy func(embed bool) string, port string, ingest, asse
 		formsLeadTo(s.forms), headAsGet(port),
 		analytics.Proxy(analyticsPath, ingest, assets), httpx.Middleware(httpx.Options{
 			IPHeader: s.ipHeader, IPHops: s.ipHops, Errorf: errorf, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath, account.RegisterPath},
-			SmallForms: []string{account.SetupPath + "/"}, Uploads: []string{account.SponsorPath}, UploadsOpen: uploads,
+			SmallForms: []string{account.SetupPath + "/"}, Uploads: []string{account.SponsorOrderPath}, UploadsOpen: uploads,
+			Unread: []string{account.SponsorPath},
 		})}
 }
 
@@ -543,7 +544,7 @@ func serve() {
 
 	app.UseMiddleware(health.Middleware(now))
 	harden(app, s, site, tracker, acct.takesLogos)
-	acct.wire(app, s, acctDeps, st, holder, guard, site, eng, now)
+	acct.wire(app, s, acctDeps, st, holder, guard, site, eng, now, uplink)
 	site.Register(app)
 
 	api.New(api.Deps{

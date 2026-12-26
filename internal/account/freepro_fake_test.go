@@ -25,7 +25,7 @@ func (f *fakeRepo) freeOpen() []*store.FreePro {
 	return out
 }
 
-func (f *fakeRepo) GiveFreePro(_ context.Context, email, note string, ends, now time.Time, limit int) (uint64, bool, error) {
+func (f *fakeRepo) GiveFreePro(_ context.Context, email, note, words string, ends, now time.Time, limit int) (uint64, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -41,7 +41,7 @@ func (f *fakeRepo) GiveFreePro(_ context.Context, email, note string, ends, now 
 	}
 
 	id := f.id()
-	f.free = append(f.free, &store.FreePro{ID: id, Email: email, Note: note, CreatedAt: now, EndsAt: ends})
+	f.free = append(f.free, &store.FreePro{ID: id, Email: email, Note: note, Words: words, CreatedAt: now, EndsAt: ends})
 
 	return id, true, nil
 }
@@ -111,7 +111,7 @@ func (f *fakeRepo) FreeProOfTeam(_ context.Context, teamID uint64) (store.FreePr
 	return store.FreePro{}, false, nil
 }
 
-func (f *fakeRepo) ChangeFreePro(_ context.Context, id uint64, note string, ends, now time.Time) (bool, error) {
+func (f *fakeRepo) ChangeFreePro(_ context.Context, id uint64, note, words string, ends, now time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -120,7 +120,7 @@ func (f *fakeRepo) ChangeFreePro(_ context.Context, id uint64, note string, ends
 		return false, nil
 	}
 
-	r.EndsAt, r.Note = ends, note
+	r.EndsAt, r.Note, r.Words = ends, note, words
 
 	return true, nil
 }

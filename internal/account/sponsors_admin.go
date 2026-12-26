@@ -1,6 +1,7 @@
 package account
 
 import (
+	"cmp"
 	"html/template"
 	"slices"
 	"strconv"
@@ -22,7 +23,7 @@ import (
 var sponsorsDone = map[string]string{
 	"approved": "Approved. They get an email with the price and a link to pay.",
 	"refused":  "Turned down. They get an email with your reason.",
-	"stopped":  "The sign is down. What is owed back is in the list below.",
+	"stopped":  "The sign is down. What is owed back is sent within a minute or two.",
 	"broke":    "The sign is down.",
 	"prices":   "Changed. New asks pay the new prices. Who asked before keeps the price they saw.",
 	"on":       "It is on.",
@@ -39,6 +40,7 @@ type sponsorRow struct {
 	Asked, State, Days, Note, Listed string
 	Logo                             template.URL
 	Test, Up, Secured, Paid, Stops   bool
+	Dark                             bool
 	Takes                            bool // its week, still to come, may end another sign
 }
 
@@ -51,7 +53,7 @@ type sponsorRefundRow struct {
 }
 
 var sponsorSteps = map[string]string{
-	store.SponsorAsked: "Waits for an answer", store.SponsorRefused: "Turned down", "approved": "Approved, not paid", "lapsed": "Never paid",
+	store.SponsorAsked: "Not finished", store.SponsorRefused: "Turned down", "approved": "Approved, not paid", "lapsed": "Never paid",
 	"waits": "Paid, waits for its date", "up": "Up", "cut": "Over early", "over": "Over",
 }
 
@@ -75,13 +77,25 @@ func (s *Sponsors) row(ctx *gofr.Context, o store.SponsorOrder) sponsorRow {
 		r.Note = "Taken down by us"
 	case sponsor.Broke:
 		r.Note = "Taken down: broke the rules"
+	case sponsor.Undone:
+		r.Note = "Taken back by its sponsor before it went up"
+	case sponsor.Unfit:
+		r.Note = "Over: three days dark. " + cmp.Or(o.FailedWhy, "We could not check its website.")
+	}
+
+	if r.Stops && !o.FailedAt.IsZero() {
+		r.Note, r.Dark = o.FailedWhy, sponsor.IsDark(o)
+	}
+
+	if r.Stops && o.FailedAt.IsZero() && o.Unsure >= sponsor.UnsureDark {
+		r.Note, r.Dark = "We could not check its website.", true
 	}
 
 	if o.State == store.SponsorRefused {
 		r.Note = o.Reason
 	}
 
-	if name, ok := s.tracked(ctx, o.URL); ok {
+	if name, ok := s.tracked(o.URL); ok {
 		r.Listed = name
 	}
 
@@ -89,22 +103,26 @@ func (s *Sponsors) row(ctx *gofr.Context, o store.SponsorOrder) sponsorRow {
 }
 
 var refundWhys = map[string]string{
-	sponsor.Replaced: "Replaced by a secured week", sponsor.Stopped: "Taken down by us", sponsor.Twice: "Paid twice", sponsor.Late: "Paid too late", sponsor.Short: "Not the price we asked",
+	sponsor.Replaced: "Replaced by a secured week", sponsor.Stopped: "Taken down by us", sponsor.Unfit: "Its sign was dark for three days", sponsor.Undone: "Taken back by its sponsor", sponsor.Twice: "Paid twice", sponsor.Late: "Paid too late", sponsor.Short: "Not the price we asked",
 }
 
 var refundStates = map[string]string{
-	store.RefundOwed: "Owed", store.RefundAsked: "Pressed, no answer yet", store.RefundSent: "On its way", store.RefundDone: "Paid back",
+	store.RefundOwed: "Goes out by itself", store.RefundAsked: "Sent, no answer yet", store.RefundSent: "On its way", store.RefundDone: "Paid back",
 	store.RefundFailed: "Did not go through", store.RefundByHand: "Paid back another way",
 }
 
 func refundRow(r store.SponsorRefund, p store.SponsorPayment, name string, now time.Time) sponsorRefundRow {
-	end := p.PaidAt.Add(sponsorRefundIn)
+	end, state := p.PaidAt.Add(sponsorRefundIn), refundStates[r.State]
+
+	if r.State == store.RefundOwed && r.NextAt.After(now) {
+		state += " on " + shortDay(r.NextAt)
+	}
 
 	return sponsorRefundRow{
 		ID: r.ID, Name: name, Why: refundWhys[r.Why], Unused: quantity(r.Unused, "day", "days"), Of: strconv.Itoa(r.Of), Amount: money(r.Amount, r.Currency),
-		State: refundStates[r.State], Until: shortDay(end), Note: r.Note, PaymentID: p.PaymentID, Late: now.After(end),
-		Send: r.State == store.RefundOwed || r.State == store.RefundFailed, Look: r.State == store.RefundAsked || r.State == store.RefundSent,
-		ByHand: r.State == store.RefundOwed || r.State == store.RefundFailed,
+		State: state, Until: shortDay(end), Note: r.Note, PaymentID: p.PaymentID, Late: now.After(end),
+		Send: r.State == store.RefundFailed && !now.After(end), Look: r.State == store.RefundAsked || r.State == store.RefundSent,
+		ByHand: r.State == store.RefundFailed,
 	}
 }
 
@@ -197,7 +215,9 @@ func (s *Sponsors) admin(ctx *gofr.Context, who *Session, data map[string]any, f
 				return fail(err)
 			}
 
-			r.Logo = dataURL(logo)
+			if len(logo) > 0 {
+				r.Logo = dataURL(logo)
+			}
 		}
 
 		switch {
@@ -309,7 +329,7 @@ func (s *Sponsors) press(ctx *gofr.Context, who *Session, do string, id uint64) 
 		return s.answer(ctx, who, o, do == "approve", strings.Join(strings.Fields(form.Get("reason")), " "))
 	case "stop", "broke":
 		o, _, _ := s.repo.SponsorOrder(ctx, id)
-		err = s.stop(ctx, id, do == "stop")
+		err = s.stop(ctx, id, map[string]string{"stop": sponsor.Stopped, "broke": sponsor.Broke}[do])
 		note(ActSponsorStopped, o.Name)
 
 		return map[string]string{"stop": "stopped", "broke": "broke"}[do], err
@@ -361,13 +381,19 @@ func (s *Sponsors) answer(ctx *gofr.Context, who *Session, o store.SponsorOrder,
 	} else {
 		reason = ""
 
-		// It may have been listed since it was asked.
-		if name, ok := s.tracked(ctx, o.URL); ok {
-			return "", errSponsorListed(name)
+		// Nobody whose status we show can pay us, whoever says yes.
+		if p := s.lookAgain(ctx, store.SponsorOrder{URL: o.URL, Proved: byHandProof}, s.check.Look); p != nil {
+			return "", errSponsorSite(p)
 		}
+
+		if o.LogoID == "" || o.Name == "" {
+			return "", errSponsorBare
+		}
+
+		o.Proved = byHandProof
 	}
 
-	ok, err := s.repo.AnswerSponsor(ctx, o.ID, state, reason, mail, s.now())
+	ok, err := s.repo.AnswerSponsor(ctx, o, state, reason, mail, s.now())
 	if err == nil && !ok {
 		err = errSponsorAnswer
 	}

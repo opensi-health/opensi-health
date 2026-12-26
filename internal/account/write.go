@@ -254,7 +254,7 @@ func (o *Outbox) compose(m store.WrittenMail, issue *store.Issue) Message {
 
 	b.WriteString(m.Body + "\n\n")
 
-	out := Message{To: m.Email, Subject: m.Subject, ReplyTo: o.contact}
+	out := Message{To: m.Email, Subject: m.Subject, Preheader: e.Preheader, ReplyTo: o.contact}
 	if m.ID != 0 {
 		out.Key = "written-" + idText(m.Message) + "-" + idText(m.ID) + "-" + strconv.Itoa(m.Round)
 	}

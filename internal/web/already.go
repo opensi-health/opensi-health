@@ -76,16 +76,16 @@ func openedText(inc *incident.Incident, text string) string {
 
 // openLine is what the "is it down" page says of the open incident it links:
 // "since 24 Dec, 03:30 UTC, 7 h 32 min so far", and of one with no problem at
-// the last reading "that began 24 Dec, 03:30 UTC: no problem since 11:02 UTC".
+// the last reading "that began 24 Dec, 03:30 UTC: our first reading with no problem was at 11:02 UTC".
 func openLine(inc *incident.Incident, now time.Time) string {
 	at, known := inc.Began()
 
 	if inc.Recovering() {
 		if !known {
-			return "that was " + alreadyOpenNote + " on " + listDay(inc.StartedAt, now) + ": " + quietSince(inc)
+			return "that was " + alreadyOpenNote + " on " + listDay(inc.StartedAt, now) + ": " + quietSince(inc, now)
 		}
 
-		return "that began " + listDay(at, now) + ", " + at.UTC().Format("15:04 UTC") + ": " + quietSince(inc)
+		return "that began " + listDay(at, now) + ", " + at.UTC().Format("15:04 UTC") + ": " + quietSince(inc, now)
 	}
 
 	line := "since before we started watching on " + listDay(inc.StartedAt, now)
@@ -96,15 +96,8 @@ func openLine(inc *incident.Incident, now time.Time) string {
 	return line
 }
 
-// quietSince says since when a recovering incident shows no problem.
-func quietSince(inc *incident.Incident) string {
-	what := "no problem since "
-	if inc.Detail.VendorID != "" {
-		what = "the official status page has not listed it as open since "
-	}
-
-	return what + inc.Detail.RecoveringSince.UTC().Format("15:04 UTC")
-}
+// quietSince says when we first read no problem of a recovering incident.
+func quietSince(inc *incident.Incident, now time.Time) string { return inc.FirstWithout(now) }
 
 // listDay is a day in a list: with the year only when it is not this one.
 func listDay(at, now time.Time) string {

@@ -680,3 +680,19 @@ func TestUplinkSeesAFreshLossWithinItsMinute(t *testing.T) {
 		t.Error("not trusted again two minutes after it came back")
 	}
 }
+
+// Next says where a redirect leads that was not followed, and only when it could
+// be asked at all.
+func TestNextIsWhereARedirectLeads(t *testing.T) {
+	for to, want := range map[string]string{
+		"https://Other.com/x?y=1": "https://other.com/x?y=1", "//other.com/": "https://other.com/", "/here": "https://one.example.com/here",
+		"http://other.com/": "", "https://other.com:8443/": "", "https://127.0.0.1/": "", "https://ann@other.com/": "",
+	} {
+		n := guardtest.New(t)
+		n.Site("one.example.com", redirect(to))
+
+		if a := n.Client().Get(t.Context(), "https://one.example.com", netguard.Ask{}); a.Next != want || a.Code != http.StatusFound {
+			t.Errorf("%q: %q, code %d", to, a.Next, a.Code)
+		}
+	}
+}

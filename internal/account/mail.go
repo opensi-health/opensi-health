@@ -17,7 +17,10 @@ import (
 type Message struct {
 	To      string
 	Subject string
-	Text    string
+	// Preheader is what an inbox shows after the subject. It is a part of
+	// HTML already; a page that shows the email before it goes shows it too.
+	Preheader string
+	Text      string
 	// HTML is the same email laid out for a mail client that shows HTML.
 	HTML string
 	// ReplyTo, when set, is where an answer to this email goes. It must have

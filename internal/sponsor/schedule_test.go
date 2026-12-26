@@ -15,7 +15,8 @@ func at(days float64) time.Time { return t0.Add(time.Duration(days * float64(day
 
 // book is a small ledger: it keeps what the store would keep.
 type book struct {
-	t *testing.T
+	last uint64
+	t    *testing.T
 	store.SponsorBook
 	mails []string
 }
@@ -40,10 +41,19 @@ func (b *book) keep(c store.SponsorChange) {
 		b.Payments[p.ID-1] = p
 	}
 
-	b.Refunds = append(b.Refunds, c.Refunds...)
+	b.Refunds = slices.DeleteFunc(b.Refunds, func(r store.SponsorRefund) bool { return slices.Contains(c.Dropped, r.ID) })
+
+	for _, r := range c.Refunds {
+		b.last++
+		r.ID, r.State = b.last, store.RefundOwed
+		b.Refunds = append(b.Refunds, r)
+	}
 
 	for _, m := range c.Mails {
-		b.mails = append(b.mails, fmt.Sprintf("%d %s", m.OrderID, m.Kind))
+		// What the operators are told goes with each sign that is sold.
+		if m.Kind != "lit" && m.Kind != "sold" {
+			b.mails = append(b.mails, fmt.Sprintf("%d %s", m.OrderID, m.Kind))
+		}
 	}
 }
 
@@ -155,7 +165,7 @@ func TestASecuredWeekTakesTheSlot(t *testing.T) {
 	b.is(month, t0, at(10.5))
 	b.is(rich, at(10.5), at(17.5))
 	b.owed("1 replaced 20/30 7854")
-	b.told("1 paid", "1 replaced", "1 owed", "2 paid")
+	b.told("1 paid", "1 replaced", "2 paid")
 
 	if o := b.Orders[1]; !IsSecured(o, at(17.4)) || IsSecured(o, at(17.5)) {
 		t.Error("it is secured for its seven days and no longer")
@@ -263,14 +273,14 @@ func TestWaitingOrdersMove(t *testing.T) {
 	b.is(a, at(9), at(16)) // was 7 to 14
 	b.is(c, at(16), at(46))
 	b.owed("1 replaced 5/7 2071")
-	b.told("1 paid", "2 paid", "3 paid", "1 replaced", "1 owed", "2 moved", "3 moved", "4 paid")
+	b.told("1 paid", "2 paid", "3 paid", "1 replaced", "2 moved", "3 moved", "4 paid")
 
 	if p := b.Payments[1]; !p.From.Equal(at(9)) || !p.To.Equal(at(16)) {
 		t.Errorf("the payment is for %v to %v", p.From, p.To)
 	}
 
 	// Taken down before it starts, all of it is owed.
-	b.keep(Stop(b.SponsorBook, a, true, at(3)))
+	b.keep(Stop(b.SponsorBook, a, Stopped, at(3)))
 	b.owed("1 replaced 5/7 2071", "2 stopped 7/7 2900")
 	b.sound()
 }
@@ -289,21 +299,21 @@ func TestAPaymentThatBuysNothingIsOwedBack(t *testing.T) {
 	b.pay(off, KindSlot, 102900, at(1))
 	b.is(week, t0, at(7))
 	b.owed("1 twice 1/1 3451", "2 late 1/1 2900", "3 late 1/1 102900")
-	b.told("1 paid", "1 twice", "1 owed", "2 late", "2 owed", "3 late", "3 owed")
+	b.told("1 paid", "1 twice", "2 late", "3 late")
 }
 
 // A sign that is taken down for a reason of ours pays back what is unused of
 // both payments, one that broke the rules nothing.
 func TestTakingASignDown(t *testing.T) {
-	for _, back := range []bool{true, false} {
+	for _, why := range []string{Stopped, Broke} {
 		b := newBook(t)
 		month := b.order(Month)
 
 		b.pay(month, KindSlot, 9900, t0)
 		b.pay(month, KindSecure, 100000, at(1))
-		b.keep(Stop(b.SponsorBook, month, back, at(3)))
+		b.keep(Stop(b.SponsorBook, month, why, at(3)))
 
-		if back {
+		if why == Stopped {
 			b.owed("1 stopped 27/30 8910", "1 stopped 5/7 71429")
 		} else {
 			b.owed()
@@ -313,7 +323,7 @@ func TestTakingASignDown(t *testing.T) {
 			t.Error("the sign is still up")
 		}
 
-		if c := Stop(b.SponsorBook, month, back, at(4)); len(c.Orders)+len(c.Refunds) != 0 {
+		if c := Stop(b.SponsorBook, month, why, at(4)); len(c.Orders)+len(c.Refunds) != 0 {
 			t.Error("it is taken down twice")
 		}
 
@@ -332,7 +342,7 @@ func TestNoMoreIsOwedThanWasPaid(t *testing.T) {
 	b.pay(week, KindSlot, 1, t0)
 	b.Refunds = append(b.Refunds, store.SponsorRefund{Payment: 1, OrderID: 1, Amount: 1})
 
-	if c := Stop(b.SponsorBook, week, true, at(1)); len(c.Refunds) != 0 {
+	if c := Stop(b.SponsorBook, week, Stopped, at(1)); len(c.Refunds) != 0 {
 		t.Errorf("owed %+v", c.Refunds)
 	}
 }
@@ -356,7 +366,7 @@ func TestManyOrdersNeverOverlap(t *testing.T) {
 			}
 
 			if n>>5%7 == 0 {
-				b.keep(Stop(b.SponsorBook, id, true, now))
+				b.keep(Stop(b.SponsorBook, id, Stopped, now))
 				b.sound()
 			}
 
@@ -451,7 +461,7 @@ func TestTakenDownBeforeItIsReplaced(t *testing.T) {
 	b.pay(a, KindSlot, 3000, t0)
 	b.pay(a, KindSecure, 100000, t0)
 	b.pay(week, KindSlot, 102900, at(1))
-	b.keep(Stop(b.SponsorBook, a, true, at(3)))
+	b.keep(Stop(b.SponsorBook, a, Stopped, at(3)))
 
 	owed := 0
 	for _, r := range b.Refunds {
@@ -484,7 +494,7 @@ func TestALaterBuyerCanGoUpFirst(t *testing.T) {
 
 	b.pay(up, KindSlot, 9900, t0)
 	b.pay(two, KindSlot, 9900, t0)
-	b.keep(Stop(b.SponsorBook, up, true, at(10)))
+	b.keep(Stop(b.SponsorBook, up, Stopped, at(10)))
 	b.pay(late, KindSlot, 2900, at(11))
 	b.is(two, at(30), at(60))
 	b.is(late, at(11), at(18))
@@ -507,7 +517,7 @@ func TestOnlyASecuredWeekMakesDatesLater(t *testing.T) {
 			secured := b.Orders[id-1].Length == Secured
 
 			if n>>5%4 == 0 && len(before) > 0 {
-				b.keep(Stop(b.SponsorBook, before[n>>11%len(before)].ID, true, now))
+				b.keep(Stop(b.SponsorBook, before[n>>11%len(before)].ID, Stopped, now))
 				secured = false
 			} else {
 				b.pay(id, KindSlot, 1000, now)
@@ -526,6 +536,172 @@ func TestOnlyASecuredWeekMakesDatesLater(t *testing.T) {
 			}
 
 			now = now.Add(time.Duration(n>>9%200) * time.Hour)
+		}
+	}
+}
+
+// What a check of the website does to a sign, hour by hour.
+func TestWhatAFailedCheckDoes(t *testing.T) {
+	closed, refused, unsure := problem(Closed, "closed"), problem(Refused, "refused"), problem(Unsure, "unsure")
+	o := store.SponsorOrder{StartsAt: t0, EndsAt: at(30), CheckedAt: t0}
+
+	look := func(hours int, p *Problem, wantMail string, wantOver, wantDark bool) {
+		t.Helper()
+
+		var (
+			mail string
+			over bool
+		)
+
+		o, mail, over = Looked(o, p, t0.Add(time.Duration(hours)*time.Hour))
+		if mail != wantMail || over != wantOver || !o.DarkAt.IsZero() != wantDark {
+			t.Errorf("hour %d: mail %q, over %v, dark %v", hours, mail, over, !o.DarkAt.IsZero())
+		}
+	}
+
+	look(24, closed, "", false, false)
+	look(25, unsure, "", false, false)
+	look(26, closed, "closed", false, false)
+	look(27, unsure, "", false, false)
+	look(28, closed, "closed", false, false) // which the store owes once
+	look(48, closed, "dark", false, true)
+	look(49, closed, "", false, true)
+	look(50, unsure, "", false, true)
+	look(51, nil, "back", false, false)
+	look(52, nil, "", false, false)
+	look(75, refused, "dark", false, true)
+	look(76, closed, "", false, true)
+	look(75+72, refused, "", true, true)
+}
+
+// A secured week that is off before it began ends nobody's sign.
+func TestAWeekThatIsOffGivesThePlaceBack(t *testing.T) {
+	b := newBook(t)
+	up, one, two := b.order(Month), b.order(Secured), b.order(Secured)
+
+	b.pay(up, KindSlot, 9900, t0)
+	b.pay(up, KindSecure, 100000, t0)
+	b.pay(one, KindSlot, 102900, at(1))
+	b.is(one, at(7), at(14))
+
+	if o := b.Orders[up-1]; !o.CutAt.Equal(at(7)) || len(b.Refunds) != 1 || !b.Refunds[0].NextAt.Equal(at(7)) {
+		t.Fatalf("it makes room on day 7, and is paid back then: %v, %+v", o.CutAt, b.Refunds)
+	}
+
+	b.keep(Stop(b.SponsorBook, one, Undone, at(2)))
+
+	if o := b.Orders[up-1]; !o.CutAt.IsZero() || o.CutWhy != "" {
+		t.Errorf("it is still to go: %v %q", o.CutAt, o.CutWhy)
+	}
+
+	if len(b.Refunds) != 1 || b.Refunds[0].OrderID != one {
+		t.Errorf("owed: %+v", b.Refunds)
+	}
+
+	// Once the money is on its way it stays as it is.
+	b.pay(two, KindSlot, 102900, at(3))
+
+	for i := range b.Refunds {
+		b.Refunds[i].State = store.RefundSent
+	}
+
+	b.keep(Stop(b.SponsorBook, two, Unfit, at(4)))
+
+	if o := b.Orders[up-1]; !o.CutAt.Equal(at(7)) {
+		t.Errorf("a sign that was paid back is up again: %v", o.CutAt)
+	}
+}
+
+func TestWhenAWebsiteIsLookedAt(t *testing.T) {
+	for name, c := range map[string]struct {
+		o    store.SponsorOrder
+		want bool
+	}{
+		"an hour ago":                {store.SponsorOrder{StartsAt: t0, CheckedAt: at(1).Add(-time.Hour)}, false},
+		"a day ago":                  {store.SponsorOrder{StartsAt: t0, CheckedAt: t0}, true},
+		"never":                      {store.SponsorOrder{StartsAt: t0}, true},
+		"an hour ago, and it failed": {store.SponsorOrder{StartsAt: t0, CheckedAt: at(1).Add(-time.Hour), FailedAt: t0}, true},
+		"goes up within the hour":    {store.SponsorOrder{StartsAt: at(1).Add(40 * time.Minute), CheckedAt: at(1).Add(-2 * time.Hour)}, true},
+		"goes up later":              {store.SponsorOrder{StartsAt: at(1).Add(3 * time.Hour), CheckedAt: at(1).Add(-2 * time.Hour)}, false},
+	} {
+		if got := CheckDue(c.o, at(1)); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+// Looks that could not tell are counted: the operators hear of two in a row, and
+// after three the sign is dark until a look passes, and its sponsor hears of it.
+// After three dark days it is over.
+func TestLooksThatCannotTell(t *testing.T) {
+	closed, unsure := problem(Closed, "closed"), problem(Unsure, "unsure")
+	o := store.SponsorOrder{StartsAt: t0, EndsAt: at(30), CheckedAt: t0}
+
+	look := func(hours int, p *Problem, wantMail string, wantOver, wantDark bool) {
+		t.Helper()
+
+		var (
+			mail string
+			over bool
+		)
+
+		o, mail, over = Looked(o, p, t0.Add(time.Duration(hours)*time.Hour))
+		if mail != wantMail || over != wantOver || IsDark(o) != wantDark {
+			t.Errorf("hour %d: mail %q, over %v, dark %v", hours, mail, over, IsDark(o))
+		}
+	}
+
+	look(24, unsure, "", false, false)
+	look(25, unsure, "unsure", false, false)
+	look(26, nil, "", false, false)
+	look(27, unsure, "", false, false)
+	look(28, unsure, "unsure", false, false)
+	look(29, unsure, "dark", false, true)
+	look(30, unsure, "", false, true)
+	// An answer that is no pass leaves it dark, and says why it fails.
+	look(31, closed, "dark", false, true)
+	look(32, closed, "", false, true)
+	look(33, nil, "back", false, false)
+
+	look(40, unsure, "", false, false)
+	look(41, unsure, "unsure", false, false)
+	look(42, unsure, "dark", false, true)
+	look(42+71, unsure, "", false, true)
+	look(42+72, unsure, "", true, true)
+
+	if o.Unsure != UnsureDark || !CheckDue(store.SponsorOrder{Unsure: 1, CheckedAt: t0}, at(0.1)) {
+		t.Errorf("%+v", o)
+	}
+}
+
+// A sign that is dark for its website is over after three dark days, also when
+// the look that comes then could not tell.
+func TestADarkSignIsOverWhateverTheLookSays(t *testing.T) {
+	o := store.SponsorOrder{StartsAt: t0, EndsAt: at(30), CheckedAt: t0}
+	o, _, _ = Looked(o, problem(Refused, "refused"), at(1))
+
+	if _, _, over := Looked(o, problem(Unsure, "unsure"), at(3.9)); over {
+		t.Error("over too soon")
+	}
+
+	if _, _, over := Looked(o, problem(Unsure, "unsure"), at(4)); !over {
+		t.Error("it stays dark for good")
+	}
+}
+
+// The dark days are paid back when we could not check the website, and not when
+// the website failed.
+func TestDarkDaysWeCouldNotCheckArePaidBack(t *testing.T) {
+	for unsure, want := range map[int]int{UnsureDark: 9900 * 29 / 30, 0: 9900 * 26 / 30} {
+		b := newBook(t)
+		id := b.order(Month)
+		b.pay(id, KindSlot, 9900, t0)
+		b.Orders[id-1].DarkAt, b.Orders[id-1].Unsure = at(1), unsure
+
+		b.keep(Stop(b.SponsorBook, id, Unfit, at(4)))
+
+		if len(b.Refunds) != 1 || b.Refunds[0].Amount != want {
+			t.Errorf("after %d looks: %+v, want %d", unsure, b.Refunds, want)
 		}
 	}
 }

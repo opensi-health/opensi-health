@@ -41,6 +41,8 @@ type ReportIncident struct {
 	EndPosted   bool `json:"end_posted,omitempty"`
 	// Parts are the parts the provider named, or the model our calls failed on.
 	Parts []string `json:"parts,omitempty"`
+	// MoreParts is how many more it named than Parts holds, at the least.
+	MoreParts int `json:"more_parts,omitempty"`
 	// Mark is the provider's own mark of it: "minor" or "above minor", and ""
 	// when we hold none. Level is what we show it as, at its worst.
 	Mark  string `json:"mark,omitempty"`
@@ -89,7 +91,7 @@ func reportTitle(inc *incident.Incident) (title string, posted bool) {
 // the two pages give one length.
 func reportIncident(v *engine.Service, inc *incident.Incident, now time.Time) ReportIncident {
 	d := inc.Detail
-	out := ReportIncident{ID: inc.ID, Slug: v.Def.Slug, Service: v.Def.FullName(), Parts: slices.Clone(d.Parts), Level: strings.ToLower(inc.Severity.Label()), Reopened: len(d.Periods) > 0}
+	out := ReportIncident{ID: inc.ID, Slug: v.Def.Slug, Service: v.Def.FullName(), Parts: slices.Clone(d.Parts), MoreParts: d.MoreParts, Level: strings.ToLower(inc.Severity.Label()), Reopened: len(d.Periods) > 0}
 	out.Title, out.Posted = reportTitle(inc)
 
 	switch {
@@ -396,7 +398,7 @@ func (i ReportIncident) When() string {
 }
 
 // csvHeader names the columns of a report's file.
-var csvHeader = []string{"service", "title", "start", "end", "minutes", "times_from", "parts", "provider_mark", "our_level", "already_open", "long_running", "reopened", "source"}
+var csvHeader = []string{"service", "title", "start", "end", "minutes", "times_from", "parts", "provider_mark", "our_level", "already_open", "long_running", "reopened", "source", "parts_not_listed_at_least"}
 
 // timesFrom says whose the start and the end are. A time we do not hold has
 // no source.
@@ -474,7 +476,12 @@ func (r *Report) CSV(base string) ([]byte, error) {
 			minutes = strconv.Itoa(int(it.Length / time.Minute))
 		}
 
-		line := []string{it.Service, it.Title, csvTime(it.Start), csvTime(it.End), minutes, it.timesFrom(), strings.Join(it.Parts, "; "), it.Mark, it.Level, yesNo(it.Before), yesNo(it.LongRunning), yesNo(it.Reopened), source}
+		more := ""
+		if it.MoreParts > 0 {
+			more = strconv.Itoa(it.MoreParts)
+		}
+
+		line := []string{it.Service, it.Title, csvTime(it.Start), csvTime(it.End), minutes, it.timesFrom(), strings.Join(it.Parts, "; "), it.Mark, it.Level, yesNo(it.Before), yesNo(it.LongRunning), yesNo(it.Reopened), source, more}
 		for i := range line {
 			line[i] = csvSafe(line[i])
 		}

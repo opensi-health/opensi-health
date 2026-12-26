@@ -120,3 +120,21 @@ func TestThePagesOfLawSpeakOfTheSignWhileItIsSold(t *testing.T) {
 		}
 	}
 }
+
+// The pages of law say what becomes of a sign that stays dark, and when we look
+// at a website.
+func TestThePagesOfLawAgreeAboutADarkSign(t *testing.T) {
+	w := sponsored(t)
+	w.MakerName, w.ContactEmail, w.Seller = "Ada Example", "ada@example.org", "Ada Example, an individual in India"
+	w.Sponsors = func(bool) SponsorSpot { return SponsorSpot{Open: true} }
+
+	for name, want := range map[string]string{
+		"refund":  "When we could not check it, the dark days are paid back too.",
+		"terms":   "After three dark days it is over, and the unused days are paid back, with the dark days too when we could not check it.",
+		"privacy": "every hour while it fails our check or we could not check it, and once more before it goes up.",
+	} {
+		if body := do(t, w.static_(name), in{header: somebody}).body; !strings.Contains(body, want) {
+			t.Errorf("%s lacks %q", name, want)
+		}
+	}
+}

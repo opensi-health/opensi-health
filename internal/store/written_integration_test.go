@@ -387,7 +387,7 @@ func TestWaitlistPeopleOnRealMySQL(t *testing.T) {
 	r.joins("api", "new@example.com")
 	r.must(r.s.MarkWaitlistNotified(itCtx, ids[1], r.at))
 
-	if _, ok, err := r.s.GiveFreePro(itCtx, "free@example.com", "", r.at.AddDate(0, 1, 0), r.at, 5); err != nil || !ok {
+	if _, ok, err := r.s.GiveFreePro(itCtx, "free@example.com", "", "", r.at.AddDate(0, 1, 0), r.at, 5); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 

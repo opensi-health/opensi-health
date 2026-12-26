@@ -28,37 +28,35 @@
 <p class="fine">Prices are before tax. Dodo Payments, our merchant of record, adds sales tax or VAT where it applies and shows the total before you pay.</p>
 </section>
 
+<section class="stack" aria-labelledby="ask"><h2 id="ask">Get the sign</h2>
+<p>Type your website. We check it in seconds and show you the sign with your logo. You pay nothing before that.</p>
+{{if .Error}}<p class="err notice notice-warn" id="ask-error" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
+<form id="sponsor-form" method="post" action="/sponsor" class="card pad stack">
+<div class="stack sm"><label for="sp-url">Your website</label>
+<input class="in" id="sp-url" name="url" required maxlength="{{.URLMax}}" inputmode="url" autocapitalize="none" autocomplete="url" spellcheck="false" placeholder="acme.com" value="{{.Form.URL}}"></div>
+<div class="stack sm"><label for="sp-email">Your work email</label>
+<input class="in" id="sp-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@acme.com" aria-describedby="sp-email-help" value="{{.Form.Email}}">
+<p class="small" id="sp-email-help">We write to it about your sign. If it is admin@, administrator@, webmaster@, hostmaster@ or postmaster@ at your website’s domain, a code sent there shows us that the website is yours. With another one, you put a line on your website or in its DNS.</p></div>
+<div class="sr" aria-hidden="true"><label for="sp-trap">Leave this empty</label><input id="sp-trap" name="company_fax" tabindex="-1" autocomplete="off"></div>
+<div class="stack sm"><div><button class="btn big" type="submit" data-wait="Checking your website…">Check my website</button></div>
+<p class="small" role="status" data-waiting hidden>This can take up to half a minute.</p>
+<p class="fine">We keep what you send to make the sign and to write to you about it. <a href="/privacy#sponsor">Privacy</a></p></div>
+</form>
+</section>
+
 <section class="stack" aria-labelledby="rules"><h2 id="rules">The rules</h2>
 <ol class="sign-rules">
 <li>Paying never changes a status, a ranking or what we track.</li>
-<li>Only a real company or product with a working website. Nobody whose status we show can buy the sign.</li>
+<li>Only a real company or product with a working website of its own. Nobody whose status we show can buy the sign.</li>
 <li>No gambling, adult content, crypto, scams or politics, and no logo that isn’t yours.</li>
 <li>A still logo, marked “Sponsor”. No text ads, no popups, no tracking.</li>
 <li>One sponsor at a time, in the order paid, but a secured week goes ahead of a sign that isn’t secured, and days that come free can go to a later buyer. Once you have your dates, only a secured week can make them later.</li>
 <li>It ends on its date and never renews.</li>
-<li>You pay only after we have said yes. If we take your sign down early for a reason of our own, you get the unused days back. If it breaks these rules, it comes down and nothing is paid back.</li>
-</ol></section>
-
-<section class="stack" aria-labelledby="ask"><h2 id="ask">Ask for the sign</h2>
-<p>You pay nothing now. A person looks at your logo and your website first, and then you get an email.</p>
-{{if .Error}}<p class="err notice notice-warn" id="ask-error" role="alert" tabindex="-1" autofocus>{{.Error}}{{if .Form.Name}} Pick your logo again too.{{end}}</p>{{end}}
-<form id="sponsor-form" method="post" action="/sponsor" enctype="multipart/form-data" class="card pad stack" data-max="{{.Max}}">
-<div class="stack sm"><label for="sp-name">Name of your company or product</label>
-<input class="in" id="sp-name" name="name" required minlength="2" maxlength="{{.NameMax}}" autocomplete="organization" value="{{.Form.Name}}"></div>
-<div class="stack sm"><label for="sp-url">Website the sign opens</label>
-<input class="in" id="sp-url" name="url" required maxlength="{{.URLMax}}" inputmode="url" autocapitalize="none" autocomplete="url" spellcheck="false" placeholder="https://acme.com" value="{{.Form.URL}}"></div>
-<div class="stack sm"><label for="sp-email">Your email address</label>
-<input class="in" id="sp-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@company.com" value="{{.Form.Email}}"></div>
-<div class="stack sm"><label for="sp-logo">Your logo</label>
-<input class="in file" id="sp-logo" name="logo" type="file" required accept="image/png,image/jpeg,image/webp" aria-describedby="sp-logo-help">
-<p class="small" id="sp-logo-help">PNG, JPEG or WebP, up to 2 MB. A square mark of 256 pixels or more looks best.</p>
-<p class="err small" role="alert" data-logo-error hidden>The file is over 2 MB, or no PNG, JPEG or WebP. Pick another one.</p></div>
-<label class="check top"><input type="checkbox" name="agree" value="1" required> <span>I may use this logo, and I have read the rules.</span></label>
-<div class="sr" aria-hidden="true"><label for="sp-trap">Leave this empty</label><input id="sp-trap" name="company_fax" tabindex="-1" autocomplete="off"></div>
-<div class="stack sm"><div><button class="btn big" type="submit">Send it</button></div>
-<p class="fine">We keep what you send to look at it and to answer you. <a href="/privacy#sponsor">Privacy</a></p></div>
-</form>
-{{with .Contact}}<p class="small">Questions? Write to <a href="mailto:{{.}}">{{.}}</a>.</p>{{end}}
+<li>You pay only once your logo and your website have passed our checks. They run by themselves and take seconds.</li>
+<li>We check your website again every day. When it has not opened for a day, or breaks a rule, your sign goes dark until that is right. When three checks in a row end with no answer, your sign is dark until one passes. After three dark days it is over, and you get back the days that are left. When we could not check your website, you get back the dark days too.</li>
+<li>No check sees everything, so we can still take a sign down. For a reason of our own, you get the unused days back. If it breaks these rules, nothing is paid back.</li>
+</ol>
+{{with .Contact}}<p class="small">Questions, or a check that is wrong about your website? Write to <a href="mailto:{{.}}">{{.}}</a>.</p>{{end}}
 </section>
 <script src="{{asset "sponsor.js"}}" defer></script>
 </div>

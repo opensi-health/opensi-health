@@ -164,14 +164,9 @@ func workNeeds(w store.OperatorWork) []need {
 			Text: "Sent by people who showed that the service is theirs.", Href: "/admin/owners", Action: "Answer"})
 	}
 
-	if n := w.SponsorAsks; n > 0 {
-		out = append(out, need{Pill: "Sponsor", Tone: "degraded", Title: Count(n, "company", "companies") + " asking to sponsor the city",
-			Text: "Look at the logo and the website. They pay only after your yes.", Href: "/admin/sponsors", Action: "Answer"})
-	}
-
 	if n := w.SponsorOwed; n > 0 {
-		out = append(out, need{Pill: "Refund", Tone: "major", Title: Count(n, "refund", "refunds") + " to a sponsor to send",
-			Text: "Nothing is sent by itself. Dodo Payments takes a refund for 30 days after the payment.", Href: "/admin/sponsors#refunds", Action: "Open"})
+		out = append(out, need{Pill: "Refund", Tone: "major", Title: Count(n, "refund", "refunds") + " to a sponsor did not go through",
+			Text: "We tried, and it did not work. Dodo Payments takes a refund for 30 days after the payment.", Href: "/admin/sponsors#refunds", Action: "Open"})
 	}
 
 	if line, n := byPlace(w.AlertsFailed); n > 0 {

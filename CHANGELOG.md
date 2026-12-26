@@ -5,6 +5,43 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.38 (2026-12-26)
+
+### Changed
+
+- **A sponsor's sign goes up with nobody in between**, once it is sold (it is
+  still off). The sponsor types their website, and we check it in seconds, show
+  the sign with the logo found there, and ask for proof that the website is
+  theirs: a code by email to admin@, administrator@, webmaster@, hostmaster@ or
+  postmaster@ at its domain, or a line on the website or in its DNS. Then they
+  pay and it lights. PNG, JPEG, WebP and SVG logos are taken, and large ones are
+  made smaller in the browser. The website is checked again every day, and the
+  sign is dark while it fails or cannot be checked. After three dark days it
+  is over and the days left are paid back, the dark ones too when we could not
+  check it. A sponsor who is replaced, or who takes a sign back before it goes
+  up, is paid back by itself.
+- **The email about a free Pro reads like a gift.** It says why it came, until
+  when, what to do first and that nothing is ever charged, in that order, and
+  an answer to it reaches a person.
+- **Admin shows an email as its reader gets it.** Giving Pro for free, and
+  writing to people, showed the plain text of an email; now the email itself is
+  on the page before it goes, with its plain text one press away.
+- Giving Pro for free has room for a few words of your own, which go into the
+  email, and buttons for one, three and six months and a year.
+
+### Fixed
+
+- Emails keep their width in Outlook on Windows.
+- The end of an incident is when the problem was first gone, also where we
+  restart before it closes, and not earlier than the last of the parts that
+  xAI's page dates apart. One whose problem went away and came back is no longer
+  shown as over after a restart.
+- Where a problem seems to be over, we say when our first reading without it
+  was, and no longer how long ago that is: there may be readings we missed.
+- A long list of affected parts is folded on an incident's page. Where a page
+  names more parts than we keep, the rest are counted as "at least", and the
+  monthly report's files count them too.
+
 ## v0.1.37 (2026-12-26)
 
 ### Fixed

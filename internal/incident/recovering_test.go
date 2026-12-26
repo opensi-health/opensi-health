@@ -47,7 +47,7 @@ func TestAnOpenIncidentSaysWhenItIsRecovering(t *testing.T) {
 		t.Errorf("summary of a recovering incident still says ongoing: %q", got)
 	}
 
-	if !strings.Contains(got, " No problem for 2 min now.") || !strings.Contains(got, "The incident closes after 10 min with no problem.") {
+	if !strings.Contains(got, " Our first reading with no problem was at "+at(5).Format("15:04")+" UTC.") || !strings.Contains(got, "The incident closes after 10 min with no problem.") {
 		t.Errorf("summary of a recovering incident = %q", got)
 	}
 
@@ -75,5 +75,21 @@ func TestAnOpenIncidentSaysWhenItIsRecovering(t *testing.T) {
 
 	if done := last[0].Incident; done.Recovering() || !strings.Contains(Summarise(&done, at(30)), "The incident lasted") {
 		t.Errorf("a resolved incident: recovering = %v, summary = %q", done.Recovering(), Summarise(&done, at(30)))
+	}
+}
+
+// How long there was no problem is not said of time in which nothing was read:
+// the reading has a time, and a day where it is not today's.
+func TestARecoveryIsSaidByTheTimeOfItsReading(t *testing.T) {
+	inc := Incident{StartedAt: at(0), Detail: Detail{RecoveringSince: at(5)}}
+
+	if got, want := inc.FirstWithout(at(9)), "our first reading with no problem was at "+at(5).Format("15:04")+" UTC"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+
+	inc.Detail.VendorID = "a"
+
+	if got, want := inc.FirstWithout(at(5).AddDate(0, 0, 2)), "our first reading that no longer listed it as open was on "+at(5).Format("2 Jan 2006, 15:04 UTC"); got != strings.Replace(want, ", ", " at ", 1) {
+		t.Errorf("%q, want %q", got, want)
 	}
 }

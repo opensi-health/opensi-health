@@ -97,7 +97,8 @@ type Detail struct {
 	// Parts is the parts of the provider's product that its page named on
 	// an incident read from it.
 	Parts []string `json:"affected_parts,omitempty"`
-	// MoreParts is how many more it named than are kept (probe.PartsMax).
+	// MoreParts is how many more it named than are kept (probe.PartsMax), at
+	// the least.
 	MoreParts int `json:"more_parts,omitempty"`
 	// AlreadyOpen is set on an incident the provider's page already reported
 	// at our first reading of the service. StartedAt is then our reading, and
@@ -145,6 +146,9 @@ type Detail struct {
 	// incident. The incident stays open for ResolveAfter from then; a problem
 	// that comes back clears it. Zero while the problem is there.
 	RecoveringSince time.Time `json:"recovering_since,omitzero"`
+	// RecoverySaved: RecoveringSince is stored whenever it changes. Rows
+	// without this may hold one that a problem has ended since.
+	RecoverySaved bool `json:"recovery_saved,omitempty"`
 	// Cause is the provider the service's own status page names as the
 	// cause, with its words. Mentions are sentences that name a provider and
 	// no more, and Denials the providers the page has ruled out.
@@ -568,8 +572,9 @@ func recount(inc *Incident) bool {
 // minor incident's level given without the provider's mark, an end said in our
 // own jargon (reclose), our word for a page's state quoted as a title it gave
 // (unquote), a page said to list what it does not (unlist), a
-// length that is not the one between the two minutes shown (retotal) and
-// checks of the API server told as model calls (recheck).
+// length that is not the one between the two minutes shown (retotal),
+// checks of the API server told as model calls (recheck) and a time without a
+// problem that may be over (dropRecovery).
 func Relabel(inc *Incident) bool {
 	restated := respell(inc)
 	restated = restate(inc) || restated
@@ -580,6 +585,7 @@ func Relabel(inc *Incident) bool {
 	restated = unlist(inc) || restated
 	restated = retotal(inc) || restated
 	restated = recheck(inc) || restated
+	restated = dropRecovery(inc) || restated
 
 	if !inc.OurReadings() {
 		return restated

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/opensi-health/opensi-health/internal/httpx"
@@ -36,9 +37,10 @@ const (
 	// it to the numbers there.
 	FreeProMails = 25
 
-	freeProDays    = 90  // how far ahead the form's last day starts
+	freeProMonths  = 3   // how far ahead the form's last day starts
 	freeProMaxDays = 366 // and the furthest it can be
 	freeProNoteMax = 300 // characters, as the column holds
+	freeProWordMax = 600 // the same for the words in the email
 	freeProList    = 50  // ended ones that the page shows
 
 	// freeProNotice is how long before the end the dashboard says so, and
@@ -56,12 +58,12 @@ const (
 
 // FreeProRepo is the storage of free Pros. *store.Store implements it.
 type FreeProRepo interface {
-	GiveFreePro(ctx context.Context, email, note string, ends, now time.Time, limit int) (id uint64, ok bool, err error)
+	GiveFreePro(ctx context.Context, email, note, words string, ends, now time.Time, limit int) (id uint64, ok bool, err error)
 	FreeProByID(ctx context.Context, id uint64) (store.FreePro, bool, error)
 	FreeProOpen(ctx context.Context) ([]store.FreePro, error)
 	FreeProEnded(ctx context.Context, limit int) ([]store.FreePro, error)
 	FreeProOfTeam(ctx context.Context, teamID uint64) (store.FreePro, bool, error)
-	ChangeFreePro(ctx context.Context, id uint64, note string, ends, now time.Time) (bool, error)
+	ChangeFreePro(ctx context.Context, id uint64, note, words string, ends, now time.Time) (bool, error)
 	FreeProToStart(ctx context.Context, email string, now time.Time) ([]store.FreeProDue, error)
 	FreeProOver(ctx context.Context, now time.Time) ([]uint64, error)
 	FreeProDropped(ctx context.Context, now time.Time) ([]uint64, error)
@@ -166,6 +168,16 @@ func freeProNote(raw string) (string, error) {
 	return note, nil
 }
 
+// freeProWords cleans what an operator wrote for the reader.
+func freeProWords(raw string) (string, error) {
+	words := writeText(raw, true)
+	if utf8.RuneCountInString(words) > freeProWordMax {
+		return words, httpx.BadRequest(fmt.Sprintf("Your words are too long. Use up to %d characters.", freeProWordMax))
+	}
+
+	return words, nil
+}
+
 // ownTeam is the account a free Pro is for: the first team of their own.
 func (f *FreePros) ownTeam(ctx context.Context, userID uint64) (uint64, bool, error) {
 	ms, err := f.repo.Memberships(ctx, userID)
@@ -199,36 +211,38 @@ func (f *FreePros) check(ctx context.Context, email string) error {
 		return errFreeProFull(f.limit)
 	}
 
+	if pays, err := f.pays(ctx, email); err != nil || !pays {
+		return err
+	}
+
+	return errFreeProPays
+}
+
+// pays reports whether the account of an address has a subscription.
+func (f *FreePros) pays(ctx context.Context, email string) (bool, error) {
 	u, ok, err := f.repo.UserByEmail(ctx, email)
 	if err != nil || !ok {
-		return err
+		return false, err
 	}
 
 	team, ok, err := f.ownTeam(ctx, u.ID)
 	if err != nil || !ok {
-		return err
+		return false, err
 	}
 
 	sub, ok, err := f.repo.SubscriptionByTeam(ctx, team)
-	if err != nil {
-		return err
-	}
 
-	if ok && paying(sub.Status) {
-		return errFreeProPays
-	}
-
-	return nil
+	return err == nil && ok && paying(sub.Status), err
 }
 
 // Give gives Pro for free to an address, and starts it at once where the
 // owner of the address has signed in before.
-func (f *FreePros) Give(ctx context.Context, email, note string, ends time.Time) (uint64, error) {
+func (f *FreePros) Give(ctx context.Context, email, note, words string, ends time.Time) (uint64, error) {
 	if err := f.check(ctx, email); err != nil {
 		return 0, err
 	}
 
-	id, ok, err := f.repo.GiveFreePro(ctx, email, note, ends, f.now(), f.limit)
+	id, ok, err := f.repo.GiveFreePro(ctx, email, note, words, ends, f.now(), f.limit)
 
 	switch {
 	case errors.Is(err, store.ErrFreeProTaken):
@@ -424,72 +438,199 @@ func freeInWords(caps Capabilities) string {
 	return strings.Join(out[:len(out)-1], ", ") + " and " + out[len(out)-1]
 }
 
-// proAdds is the Pro card's lines for somebody who has it for free.
-func (h *Handlers) proAdds() []string {
-	for _, c := range h.cards(nil, h.caps.Given()) {
-		if c.Plan != Pro {
-			continue
-		}
-
-		var out []string
-
-		for _, f := range c.Features {
-			if f != EverythingInFree {
-				out = append(out, f)
-			}
-		}
-
-		return out
-	}
-
-	return nil
-}
-
 // ---- the email ----
 
-// freeProMail tells somebody that they have Pro for free. asked says that
-// they are on the waitlist for it.
-func freeProMail(f store.FreePro, adds []string, asked bool, signin string) Message {
-	last := longDay(throughDay(f.EndsAt))
-	subject := "You have Pro on OpenSI Health for free, through " + last
-	what := "We gave this address, " + f.Email + ", the Pro plan of OpenSI Health for free, through " + last + " (UTC)."
+// freeProLetter is what the email about a free Pro says besides its day.
+type freeProLetter struct {
+	// Name is the reader's first name, or "" where we have none.
+	Name string
+	// Asked: they are on the waitlist for Pro.
+	Asked bool
+	// From is the operator who gives it, or "".
+	From string
+	// Reply is the address that answers go to, or "".
+	Reply string
+	// First is what to do first with Pro.
+	First  []mailtpl.Row
+	SignIn string
+}
+
+// freeProMail tells somebody that they have Pro for free, or that its last
+// day moved. What they wrote for the reader, f.Words, stands as it is typed.
+func freeProMail(f store.FreePro, l freeProLetter) Message {
+	day := longDay(throughDay(f.EndsAt))
+
+	const money = "There is no card to add, and it never turns into a charge."
+
+	e := mailtpl.Email{
+		Heading:     "A gift for you",
+		Preheader:   "Nothing to pay and no card to add. Sign in and it’s on.",
+		Pass:        mailtpl.Pass{Title: "Pro", Text: "Free through " + day + " (UTC)", Small: "Sign in as " + f.Email},
+		Button:      mailtpl.Link{Label: "Start using Pro", URL: l.SignIn},
+		NoLink:      true,
+		PointsTitle: "Good things to do first",
+		Points:      l.First,
+		Note:        money + " After that day you’re on the Free plan, and everything you set up stays.",
+		Sign:        []string{"OpenSI Health"},
+	}
+
+	subject := "Pro is yours, free through " + day
+
+	if l.Name != "" {
+		e.Lead = append(e.Lead, "Hi "+l.Name+",")
+	}
+
+	switch {
+	case !f.MailedAt.IsZero() && f.EndsAt.After(f.MailUntil):
+		subject = "More time with Pro, free through " + day
+		e.Heading = "More time with Pro"
+		e.Preheader = "Still nothing to pay, and nothing to do."
+
+		if f.StartedAt.IsZero() {
+			e.Preheader = "Still nothing to pay. Sign in and it’s on."
+		}
+
+		e.Lead = append(e.Lead, "We moved the last day of your free Pro. It was "+longDay(throughDay(f.MailUntil))+".")
+	case !f.MailedAt.IsZero():
+		subject = "Your free Pro now runs through " + day
+		e.Heading = "A new last day for your free Pro"
+		e.Preheader = "Nothing is charged, and everything you set up stays."
+		e.Lead = append(e.Lead, "It was going to run through "+longDay(throughDay(f.MailUntil))+". We’re sorry to make it shorter.")
+	case l.Asked:
+		e.Lead = append(e.Lead, "You asked us to tell you about Pro. We thought you should simply have it.")
+	case f.Words == "":
+		e.Lead = append(e.Lead, "OpenSI Health tells you when a service you build on has a problem. Pro is our paid plan, and we’d like you to have it.")
+	}
 
 	if !f.MailedAt.IsZero() {
-		subject = "Your free Pro on OpenSI Health now runs through " + last
-		what = "The last day of your free Pro plan on OpenSI Health has changed. It now runs through " + last + " (UTC)."
+		e.PointsTitle, e.Points, e.Button.Label = "", nil, "Open OpenSI Health"
 	}
 
-	const money = "There is no card to enter, and it never turns into a charge."
+	e.Lead = append(e.Lead, paragraphs(f.Words)...)
 
-	after := "After that day your account is on the Free plan. Nothing you set up is deleted."
-
-	why := "You got this email because a person who runs OpenSI Health gave Pro to this address. If you don’t want it, you don’t have to do anything."
-	if asked {
-		why = "You got this email because you asked us to tell you about the Pro plan. If you don’t want it, you don’t have to do anything."
+	who := "OpenSI Health"
+	if l.From != "" {
+		who = l.From + " at OpenSI Health"
+		e.Sign = []string{l.From, "OpenSI Health"}
 	}
 
-	const how = "To use it, sign in with this address."
-
-	text := what + "\n\n" + how + "\n" + signin + "\n\nWhat Pro adds to the Free plan:\n"
-	for _, a := range adds {
-		text += "- " + a + "\n"
+	e.Why = "You got this email because " + who + " gave Pro to this address. If it isn’t for you, you can ignore it."
+	if l.Asked {
+		e.Why = "You got this email because you asked OpenSI Health to tell you about Pro."
 	}
 
-	text += "\n" + money + " " + after + "\n\n" + why + "\n"
+	if l.Reply != "" {
+		e.Note += " Questions? Reply to this email."
+	}
+
+	text := freeProText(e)
 
 	return Message{
-		To: f.Email, Subject: subject, Text: text,
-		HTML: mailtpl.Part(mailtpl.Email{
-			Preheader: money,
-			Heading:   subject,
-			Lead:      []string{what, how},
-			Sections:  []mailtpl.Section{{Title: "What Pro adds to the Free plan", Lines: adds}},
-			Button:    mailtpl.Link{Label: "Sign in", URL: signin},
-			Note:      money + " " + after,
-			Why:       why,
-		}),
+		To: f.Email, ReplyTo: l.Reply, Subject: subject, Preheader: e.Preheader, Text: text, HTML: mailtpl.Part(e),
 		Key: freeProKey(f, subject, text),
 	}
+}
+
+// freeProText is the plain-text part, in the order of the HTML part.
+func freeProText(e mailtpl.Email) string {
+	var b strings.Builder
+
+	for _, p := range e.Lead {
+		b.WriteString(p + "\n\n")
+	}
+
+	b.WriteString(e.Pass.Title + ": " + strings.ToLower(e.Pass.Text[:1]) + e.Pass.Text[1:] + "\n" + e.Pass.Small + "\n\n")
+	b.WriteString(e.Button.Label + ":\n" + e.Button.URL + "\n\n")
+
+	if len(e.Points) > 0 {
+		b.WriteString(e.PointsTitle + "\n\n")
+
+		for _, p := range e.Points {
+			b.WriteString("- " + p.Lead + "\n  " + p.Text + "\n")
+		}
+
+		b.WriteString("\n")
+	}
+
+	b.WriteString(e.Note + "\n\n" + strings.Join(e.Sign, "\n") + "\n\n--\n" + e.Why + "\n")
+
+	return b.String()
+}
+
+// firstWithPro is what to do first with Pro: what this instance can do, with
+// the numbers of the plan.
+func (h *Handlers) firstWithPro() []mailtpl.Row {
+	var (
+		caps = h.caps.Given()
+		l    = LimitsFor(Pro)
+		out  []mailtpl.Row
+	)
+
+	if caps.Live(FeatureAlerts) {
+		by := "by email"
+		if caps.StoresSecrets() {
+			by = "by email, Slack, Discord or webhook"
+		}
+
+		out = append(out, mailtpl.Row{Lead: "Pick the services you depend on", Text: "Get an alert when one has a problem, " + by + ". Pick as many as you like."})
+	}
+
+	if caps.Services {
+		out = append(out, mailtpl.Row{Lead: "Add your own sites and APIs",
+			Text: "We check up to " + strconv.Itoa(l.Services) + " of them every " + everyWords(l.FastestCheck) + ". Only you see them."})
+	}
+
+	if caps.Live(FeatureAPI) {
+		out = append(out, mailtpl.Row{Lead: "Read live status from your own code", Text: "An API key gives you " + grouped(l.APICallsPerMonth) + " calls a month."})
+	}
+
+	return out
+}
+
+// firstName is the first word of a name that reads as one, or "": a name can
+// be a handle, or anything else that somebody typed.
+func firstName(name string) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(name), " ")
+	if !plainName(first) {
+		return ""
+	}
+
+	return first
+}
+
+// fullName is a name whose every word reads as one, or "".
+func fullName(name string) string {
+	words := strings.Fields(name)
+	if len(words) == 0 || len(words) > 4 {
+		return ""
+	}
+
+	for _, w := range words {
+		if !plainName(w) {
+			return ""
+		}
+	}
+
+	return strings.Join(words, " ")
+}
+
+// plainName reports whether a word can stand in "Hi Ada,": two letters or
+// more, the first a capital where its script has them, and not all capitals.
+func plainName(w string) bool {
+	n := 0
+
+	for i, r := range w {
+		switch {
+		case unicode.IsMark(r), i > 0 && (r == '-' || r == '\'' || r == '’'):
+			continue
+		case !unicode.IsLetter(r), i == 0 && unicode.IsLower(r):
+			return false
+		}
+
+		n++
+	}
+
+	return n >= 2 && n <= 24 && (n == 2 || strings.ToUpper(w) != w || strings.ToLower(w) == w)
 }
 
 // freeProKey names one email: its words, and which one came before it. The

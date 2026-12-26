@@ -1026,6 +1026,22 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
 /* the sponsors: a logo beside its name, and before a yes the logo large */
 .sp-who { display: flex; align-items: center; gap: 12px; } .sp-who > span { min-width: 0; } .sp-who img, .sp-look img { flex: none; border-radius: 22%; outline: 1px solid var(--line, rgba(128, 128, 128, .3)); outline-offset: -1px; }
 #price-form .fld { margin-bottom: 16px; } #signs td small, #refunds td small, #rest td small { display: block; }
-.sp-look { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; } .sp-checks { margin: 8px 0 16px; padding-left: 20px; list-style: disc; } .sp-checks li { margin: 4px 0; } .sp-switch { display: grid; gap: 12px; justify-items: start; margin-top: 24px; padding: 16px; }
+#asks > .help { padding: 0 24px 8px; } .sp-look { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; } .sp-checks { margin: 8px 0 16px; padding-left: 20px; list-style: disc; } .sp-checks li { margin: 4px 0; } .sp-switch { display: grid; gap: 12px; justify-items: start; margin-top: 24px; padding: 16px; }
 /* A website can be 300 characters with no place to break. */
 .app #asks td a { overflow-wrap: anywhere; } @media (min-width: 720px) { .app #asks .row-acts { flex-wrap: wrap; } }
+/* An email before it goes: the lines of an inbox, then the email itself. */
+.app .mp { flex: none; min-width: 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--card); }
+.app .mp-h { display: grid; gap: 2px; padding: 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.app .mp-h > b { font: 600 16px/1.35 var(--body); color: var(--ink); }
+.app .mp-h > span { font-size: 15px; line-height: 1.4; color: var(--sub); }
+.app .mp-h dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 10px 0 0; font-size: 14px; line-height: 1.45; }
+.app .mp-h dt { color: var(--sub); } .app .mp-h dd { margin: 0; color: var(--ink2); }
+.app .mp-b { display: block; width: 100%; height: 560px; border: 0; }
+.app .mp-t { border-top: 1px solid var(--line); }
+.app :is(.mp-t, .more) > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-size: 15px; color: var(--sub); }
+.app .mp-t > summary { padding: 0 16px; }
+.app .mp-t pre { margin: 0; padding: 4px 16px 16px; border: 0; border-radius: 0; background: none; color: var(--ink); font: 400 14.5px/1.55 var(--body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.app .more > summary::before { content: "+"; width: 20px; font-size: 18px; } .app .more[open] > summary::before { content: "\2212"; }
+/* No email, no words for it. */
+.app form:has(#fp-send:not(:checked)) #fp-say { display: none; }
+.app [data-spans] .bt[aria-pressed=true] { border-color: var(--ink); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }

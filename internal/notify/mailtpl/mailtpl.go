@@ -62,6 +62,12 @@ type Row struct {
 	Lead, Text, URL string
 }
 
+// Pass is a dark panel, like a card you are handed: what it is, until when,
+// and whose it is.
+type Pass struct {
+	Title, Text, Small string
+}
+
 // Email is what one email says. Only Heading is required.
 type Email struct {
 	// Preheader is the line inbox lists show after the subject.
@@ -69,18 +75,29 @@ type Email struct {
 	Chip      Chip
 	Heading   string
 	Lead      []string
-	Facts     []Fact
-	Items     []Item
-	Sections  []Section
+	// Pass is what the reader is given, large, above the button.
+	Pass     Pass
+	Facts    []Fact
+	Items    []Item
+	Sections []Section
 	// Button is the one action. Its URL is also written out below it, small,
 	// for a client that does not show the button.
 	Button Link
+	// NoLink leaves out that small link: the button leads to a page that the
+	// reader can also find by themselves.
+	NoLink bool
+	// Points are what to do first, each a name in bold over a line, under
+	// the button. PointsTitle is the small heading above them.
+	PointsTitle string
+	Points      []Row
 	// Code is a code to type, large, under the button, with what it is for.
 	Code Fact
 	// Secondary is a quieter link under the button, such as the provider's page.
 	Secondary Link
 	// Note is the one line on expiry, or what to do if it was not asked for.
 	Note string
+	// Sign is who writes, a line each, at the end of the card.
+	Sign []string
 	// Why says in the footer why the reader got the email.
 	Why string
 	// Manage is a footer link to the settings that sent it.
@@ -119,6 +136,15 @@ var page = template.Must(template.New("layout").Funcs(template.FuncMap{
 	// css lets a chip's colour, which is one of the fixed values above, into
 	// a style attribute.
 	"css": func(s string) template.CSS { return template.CSS(s) },
+	// outlook opens and closes a table that only Outlook on Windows reads: it
+	// knows no max-width. The template engine drops comments of its own.
+	"outlook": func(open bool) template.HTML {
+		if open {
+			return `<!--[if mso]><table role="presentation" align="center" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td align="left"><![endif]-->`
+		}
+
+		return `<!--[if mso]></td></tr></table><![endif]-->`
+	},
 	// lines keeps the line ends that a person typed inside a paragraph.
 	"lines": func(s string) []string { return strings.Split(s, "\n") },
 }).Parse(layout))

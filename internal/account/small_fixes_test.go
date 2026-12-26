@@ -181,7 +181,7 @@ func TestEachEmailAboutAFreeProHasItsOwnName(t *testing.T) {
 	}
 
 	f := r.one()
-	if a, b := freeProMail(f, nil, false, "u").Key, freeProMail(f, nil, false, "u").Key; a != b || a == "" {
+	if a, b := freeProMail(f, freeProLetter{SignIn: "u"}).Key, freeProMail(f, freeProLetter{SignIn: "u"}).Key; a != b || a == "" {
 		t.Errorf("the same email has two names: %q, %q", a, b)
 	}
 }
