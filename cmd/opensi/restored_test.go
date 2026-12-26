@@ -33,17 +33,21 @@ func TestTheStateRebuiltAtBoot(t *testing.T) {
 	}
 }
 
-// Our word for a page that named no incident is stored where a title would be.
-// It does not come back as a title that the page gave.
-func TestAStoredStateIsNoTitle(t *testing.T) {
-	vapi := &catalog.Service{Slug: "vapi", Official: &catalog.OfficialSpec{Format: "betterstack"}}
+// Our own words for a page that named no incident are stored in place of a
+// title. They do not come back as one, nor the time of our reading as its start.
+func TestOurOwnWordsDoNotComeBackAsATitle(t *testing.T) {
+	acme := &catalog.Service{Slug: "acme", Official: &catalog.OfficialSpec{Format: "betterstack"}}
+	began := testNow.Add(-time.Hour)
 
-	for stored, want := range map[string]string{probe.OwnPartial: "", "Calls fail": "Calls fail"} {
-		open := map[string]probe.OfficialState{"vapi": {State: probe.OfficialPartial, Description: stored, IncidentTitle: stored, IncidentStarted: testNow.Add(-time.Hour)}}
+	for title, kept := range map[string]bool{
+		"Partial outage": false, "Major outage": false, "Degraded performance": false, "Experiencing issues": false,
+		"Copilot: partial outage": false, "Calls fail": true, "Partial outage of the API": true,
+	} {
+		open := map[string]probe.OfficialState{"acme": {State: probe.OfficialPartial, IncidentTitle: title, Description: title, IncidentStarted: began}}
+		got := restoredState(open, acme, &catalog.Monitor{Service: "acme"}, testNow)
 
-		got := restoredState(open, vapi, &catalog.Monitor{Service: "vapi"}, testNow)
-		if got.IncidentTitle != want || got.State != probe.OfficialPartial || got.Description != stored {
-			t.Errorf("%q came back as %+v", stored, got)
+		if got.State != probe.OfficialPartial || got.Description != title || (got.IncidentTitle == title) != kept || got.IncidentStarted.IsZero() == kept {
+			t.Errorf("%q: %+v", title, got)
 		}
 	}
 }

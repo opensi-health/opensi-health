@@ -1,6 +1,7 @@
 package official
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -127,27 +128,53 @@ func TestBetterStackReadsTheStateNotTheProse(t *testing.T) {
 	}
 }
 
-const betterStackParts = `{"data":{"attributes":{"aggregate_state":"downtime"}},"included":[
- {"type":"status_page_resource","attributes":{"public_name":"Cloud API","status":"operational"}},
- {"type":"status_page_resource","attributes":{"public_name":"Inference - GLM-5.3","status":"downtime"}},
- {"type":"status_page_resource","attributes":{"public_name":"Inference - Qwen3-VL","status":"degraded"}}`
-
-// A page that shows a part down and wrote no report of it named no incident:
-// the parts are what it says.
-func TestBetterStackNamesThePartsWhereItWroteNoReport(t *testing.T) {
-	const report = `,{"type":"status_report","attributes":{"title":"Slow","starts_at":"2026-12-18T15:50:00.000Z","aggregate_state":"downtime"}}`
-
-	for name, c := range map[string]struct{ body, title, parts string }{
-		"no report": {betterStackParts + `]}`, "", "Inference - GLM-5.3\nInference - Qwen3-VL"},
-		"a report":  {betterStackParts + report + `]}`, "Slow", ""},
-	} {
-		st, err := parse("betterstack", []byte(c.body), "", now)
-		if err != nil || st.State != probe.OfficialPartial || st.IncidentTitle != c.title || st.IncidentParts != c.parts {
-			t.Errorf("%s reads %+v, %v", name, st, err)
-		}
+// A page that marks a part as down and writes nothing of it names no
+// incident: it is described in our words, and says which parts they are.
+func TestBetterStackNamesThePartsThatAreDown(t *testing.T) {
+	page := func(state, report string) string {
+		return `{"data":{"id":"1","type":"status_page","attributes":{"aggregate_state":"` + state + `"}},
+"included":[
+ {"id":"a","type":"status_page_resource","attributes":{"public_name":"Cloud API","status":"operational"}},
+ {"id":"b","type":"status_page_resource","attributes":{"public_name":"Inference  - GLM-5.3 ","status":"downtime"}},
+ {"id":"c","type":"status_page_resource","attributes":{"public_name":"Inference - Qwen3-32B","status":"degraded"}}` + report + `
+]}`
 	}
 
-	if st, err := parse("betterstack", []byte(betterStackResolved), "", now); err != nil || st.IncidentParts != "" {
-		t.Errorf("a resolved one names parts: %+v, %v", st, err)
+	report := func(state string) string {
+		return `, {"id":"r","type":"status_report","attributes":{"title":"Inference is slow","starts_at":"2026-12-26T07:00:00.000Z","aggregate_state":"` + state + `"}}`
+	}
+
+	for name, tc := range map[string]struct{ body, title, parts string }{
+		"no report":         {page("downtime", ""), "", "Inference - GLM-5.3\nInference - Qwen3-32B"},
+		"an old report":     {page("downtime", report("resolved")), "", "Inference - GLM-5.3\nInference - Qwen3-32B"},
+		"an open report":    {page("downtime", report("downtime")), "Inference is slow", ""},
+		"under maintenance": {page("maintenance", ""), "", ""},
+	} {
+		st, err := parse("betterstack", []byte(tc.body), "", now)
+		if err != nil || st.IncidentTitle != tc.title || st.IncidentParts != tc.parts {
+			t.Errorf("%s: title %q, parts %q, %v", name, st.IncidentTitle, st.IncidentParts, err)
+		}
+
+		if tc.title == "" && tc.parts != "" && !probe.OwnWords(st.Description) {
+			t.Errorf("%s: %q is not known as our own words", name, st.Description)
+		}
+	}
+}
+
+// Every description we write ourselves for a page with a problem is known as
+// ours, so that it is never taken for the page's title.
+func TestOurDescriptionsAreKnownAsOurs(t *testing.T) {
+	one := `{"page":{"name":"x"},"status":{"indicator":"minor","description":"Partially Degraded Service"},"components":[{"id":"c","name":"Copilot","status":"%s"}],"incidents":[]}`
+
+	for name, c := range map[string][3]string{
+		"instatus":          {"instatus", `{"page":{"status":"HASISSUES"}}`, ""},
+		"a component down":  {"statuspage", strings.Replace(one, "%s", "partial_outage", 1), "#component=Copilot"},
+		"a component slow":  {"statuspage", strings.Replace(one, "%s", "degraded_performance", 1), "#component=Copilot"},
+		"a component, dead": {"statuspage", strings.Replace(one, "%s", "major_outage", 1), "#component=Copilot"},
+	} {
+		st, err := parse(c[0], []byte(c[1]), strings.TrimPrefix(c[2], "#component="), now)
+		if err != nil || st.IncidentTitle != "" || !probe.OwnWords(st.Description) {
+			t.Errorf("%s: %+v, %v", name, st, err)
+		}
 	}
 }

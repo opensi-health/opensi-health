@@ -1027,6 +1027,12 @@ func restoredState(open map[string]probe.OfficialState, s *catalog.Service, m *c
 			state.IncidentTitle = ""
 		}
 
+		// With no title, the stored start is the time of our own reading: it
+		// does not come back as one the provider gave.
+		if state.IncidentTitle == "" {
+			state.IncidentStarted = time.Time{}
+		}
+
 		// The pages say what we take the state to be until the next reading.
 		if state.Description == "" {
 			state.Description = map[string]string{

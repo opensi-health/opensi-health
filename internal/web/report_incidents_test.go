@@ -112,6 +112,11 @@ func TestTheReportSaysHowManyServicesPostedAnIncident(t *testing.T) {
 		t.Errorf("with one of ours:\n%s\nwant\n%s", got, want)
 	}
 
+	// Nor was one whose page showed a problem and named none.
+	if got := december(t, newYear, one, posted(9, 4, "", incident.ImpactUnmarked, status.Partial, dec(19, 1, 0), dec(19, 2, 0))).Lede(); got != want {
+		t.Errorf("with one the page did not name:\n%s\nwant\n%s", got, want)
+	}
+
 	// A report stored without its incidents says nothing it cannot count.
 	if got := (&Report{Month: "2026-07", Complete: true, Rows: []ReportRow{{Slug: "a", Incidents: 1}}}).Lede(); got != "" {
 		t.Errorf("a report with no list says %q", got)

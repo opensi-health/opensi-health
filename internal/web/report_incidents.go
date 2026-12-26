@@ -240,9 +240,10 @@ func (r *Report) Lede() string {
 
 	all, some, none := len(r.Rows), len(began), len(r.Rows)-len(began)-only
 
-	// The word is the companies' while they posted every one there is.
+	// The word is the companies' while they posted every one there is: not one
+	// that we measured, nor one whose page showed a problem and named none.
 	had, hadNone := "posted", "posted none"
-	if slices.ContainsFunc(r.List, func(i ReportIncident) bool { return i.Ours }) {
+	if slices.ContainsFunc(r.List, func(i ReportIncident) bool { return i.Ours || !i.Posted }) {
 		had, hadNone = "had", "had none that we recorded"
 	}
 

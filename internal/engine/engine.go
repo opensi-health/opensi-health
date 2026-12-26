@@ -691,7 +691,7 @@ func (e *Engine) Step(now time.Time) []incident.Event {
 		if se.hasOff && se.official.Bad() {
 			o.OfficialBad = true
 			o.OfficialStarted = se.offSeen.state.IncidentStarted
-			o.OfficialTitle = se.offSeen.state.IncidentTitle
+			o.OfficialTitle, o.Restored = se.offSeen.state.IncidentTitle, se.offSeen.state.Restored
 			o.OfficialModel = se.offSeen.state.IncidentModel
 			o.OfficialImpact = se.offSeen.state.IncidentImpact
 			o.OfficialParts = se.offSeen.state.IncidentParts

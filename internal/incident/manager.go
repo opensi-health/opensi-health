@@ -49,6 +49,7 @@ type Observation struct {
 	OfficialBad     bool
 	OfficialStarted time.Time // the vendor's own start time, if it gives one
 	OfficialTitle   string
+	Restored        bool // the official fields are what was stored before a restart
 	// OfficialModel is the one model the vendor's incident is about, on a
 	// page that files an incident per model.
 	OfficialModel string
@@ -626,8 +627,10 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 		inc.Detail.LongRegions = o.LongRegions
 	}
 
-	// The page may name the incident a reading or two after it shows it.
-	if inc.FromOfficial() && inc.Detail.OfficialTitle == "" {
+	// The page may name the incident a reading or two after it shows it. What
+	// was stored before a restart is no such reading: it can be the page's
+	// headline, stored where a title goes.
+	if inc.FromOfficial() && inc.Detail.OfficialTitle == "" && !o.Restored {
 		inc.Detail.OfficialTitle = titled(o.OfficialTitle)
 		inc.Detail.Model = o.OfficialModel
 	}

@@ -173,6 +173,11 @@ const (
 	acknowledgedQuote = "Official status page acknowledges: "
 )
 
+// idsKept is when every incident a page lists had come to be kept under the
+// page's own id. One with none that opened later with a title quoted was opened
+// from what was stored before a restart.
+var idsKept = time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+
 // quotedTitle is the sentence that quotes a title as an incident the page
 // lists: of the service, or of another product of the page.
 var quotedTitle = regexp.MustCompile(` (lists|listed) an incident( on another [^“”]+ product)?: “([^”]*)”\.`)
@@ -194,8 +199,11 @@ func unquote(inc *Incident) bool {
 		return changed
 	}
 
-	// Opened with the title, quoted or after a colon: the page did name it so.
-	if first := d.Timeline[0].Text; strings.Contains(first, "“") || strings.Contains(first, ": "+d.OfficialTitle+".") {
+	// Opened with the title after a colon, or quoted while an incident the
+	// page named could still have no id: the page did name it so.
+	first := d.Timeline[0].Text
+	if strings.Contains(first, ": "+d.OfficialTitle+".") ||
+		strings.Contains(first, "“") && (inc.StartedAt.Before(idsKept) || !strings.Contains(first, "“"+d.OfficialTitle+"”")) {
 		return changed
 	}
 
@@ -248,8 +256,29 @@ func Unname(inc *Incident) bool {
 
 		return strings.Replace(s, officialListsLine+"“"+title+"”.", officialFirstLine+"a problem.", 1)
 	})
+	unstart(inc)
 
 	return true
+}
+
+// unstart takes back the start of an incident the page did not name: it gave
+// none, and what was kept as its own is the time of our reading.
+func unstart(inc *Incident) {
+	if inc.Detail.VendorStarted.IsZero() {
+		return
+	}
+
+	inc.Detail.VendorStarted = time.Time{}
+	inc.Detail.Timeline = slices.DeleteFunc(inc.Detail.Timeline, func(e Entry) bool {
+		return strings.HasPrefix(e.Text, "The provider gives ") && strings.HasSuffix(e.Text, " as the start.")
+	})
+
+	at := inc.ResolvedAt
+	if inc.Open() {
+		at = time.Now()
+	}
+
+	inc.Summary = Summarise(inc, at)
 }
 
 // unlist puts right the stored lines that say of an incident the page never

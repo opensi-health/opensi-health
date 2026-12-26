@@ -13,7 +13,11 @@ first. A new section here, merged to `main`, is a release: CI tags it
   a problem but name no incident, we wrote that the page had listed an incident
   under words of our own for its state, such as "Partial outage". Those
   incidents, those of the last 90 days too, now say that the page reported a
-  problem.
+  problem. The same holds for a page that covers several products.
+- Nor is the time we read such a page given any more as the start the company
+  stated.
+- The monthly report says that services "posted" an incident only where every
+  one it counts was named by the company's own page.
 - Where such a page shows which of its parts have the problem, the incident
   names them from now on.
 - On Get alerts, "Pick at least one service first" goes away once one is picked.

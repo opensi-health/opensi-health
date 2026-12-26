@@ -120,6 +120,11 @@ func unquoted(t *testing.T, when string, inc *incident.Incident) {
 	if inc.Detail.OfficialTitle != "" || strings.Contains(said(inc), "“") || strings.Contains(said(inc), "lists an incident") {
 		t.Errorf("%s: quoted as naming an incident: %s", when, said(inc))
 	}
+
+	// Nor was a start given.
+	if !inc.Detail.VendorStarted.IsZero() || strings.Contains(said(inc), "as the start") {
+		t.Errorf("%s: our reading is given as the start: %v, %s", when, inc.Detail.VendorStarted, said(inc))
+	}
 }
 
 var pagesNamingNoIncident = map[string]struct{ fine, bad string }{
@@ -298,4 +303,24 @@ func TestAStoredRHealthTitleIsTakenBack(t *testing.T) {
 	if want := "The official status page reports a problem. We show it as a partial outage."; changed[0].Detail.Timeline[0].Text != want {
 		t.Errorf("the first line says %q", changed[0].Detail.Timeline[0].Text)
 	}
+}
+
+// A row of an older version may hold the page's headline where a title goes. An
+// incident the page did not name takes no title from what was stored.
+func TestAStoredHeadlineNamesNoIncident(t *testing.T) {
+	page := pagesNamingNoIncident["coder"]
+	first := newPagesRig(t, testNow)
+	bad := first.read("coder", page.bad)
+	first.run("coder", first.read("coder", page.fine), 20)
+	v := first.run("coder", bad, 4)
+
+	again := newPagesRig(t, first.now)
+	again.eng.LoadIncidents([]incident.Incident{*v.Open})
+
+	after := again.run("coder", again.restored("coder", bad, "Partial System Outage"), 4)
+	if after.Open == nil {
+		t.Fatal("no incident after the restart")
+	}
+
+	unquoted(t, "after a restart", after.Open)
 }
