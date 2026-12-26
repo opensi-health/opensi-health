@@ -51,6 +51,7 @@ type Writer struct {
 	Skip func(probe.Result) bool
 
 	flushing sync.Mutex // one flush at a time
+	saving   sync.Mutex // one writer of incidents at a time
 
 	mu        sync.Mutex
 	results   []probe.Result
@@ -85,6 +86,56 @@ func (w *Writer) AddIncident(ev incident.Event) {
 	}
 
 	w.incidents[ev.Incident.ID] = ev.Incident
+}
+
+// flushIncidents writes the buffered incidents. One that fails stays buffered.
+func (w *Writer) flushIncidents(ctx context.Context) []error {
+	w.saving.Lock()
+	defer w.saving.Unlock()
+
+	w.mu.Lock()
+	incs := w.incidents
+	w.incidents = nil
+	w.mu.Unlock()
+
+	var errs []error
+
+	for id := range incs {
+		inc := incs[id]
+		if err := w.Store.SaveIncident(ctx, &inc); err != nil {
+			errs = append(errs, err)
+
+			w.mu.Lock()
+			if w.incidents == nil {
+				w.incidents = map[uint64]incident.Incident{}
+			}
+
+			if _, newer := w.incidents[id]; !newer {
+				w.incidents[id] = inc
+			}
+			w.mu.Unlock()
+		}
+	}
+
+	return errs
+}
+
+// SaveIncidentNow writes an incident that waits for the next flush, without
+// waiting for it. It stays buffered. One that a flush has taken is written by
+// the time this returns, or is buffered again.
+func (w *Writer) SaveIncidentNow(ctx context.Context, id uint64) error {
+	w.saving.Lock()
+	defer w.saving.Unlock()
+
+	w.mu.Lock()
+	inc, ok := w.incidents[id]
+	w.mu.Unlock()
+
+	if !ok || w.Store == nil {
+		return nil
+	}
+
+	return w.Store.SaveIncident(ctx, &inc)
 }
 
 // Status reports the last flush, for /admin.
@@ -124,8 +175,6 @@ func (w *Writer) Flush(ctx context.Context, now time.Time) error {
 
 	w.results = keep
 
-	incs := w.incidents
-	w.incidents = nil
 	w.mu.Unlock()
 
 	counted := done
@@ -168,22 +217,7 @@ func (w *Writer) Flush(ctx context.Context, now time.Time) error {
 			errs = append(errs, err)
 		}
 
-		for id := range incs {
-			inc := incs[id]
-			if err := w.Store.SaveIncident(ctx, &inc); err != nil {
-				errs = append(errs, err)
-
-				w.mu.Lock()
-				if w.incidents == nil {
-					w.incidents = map[uint64]incident.Incident{}
-				}
-
-				if _, newer := w.incidents[id]; !newer {
-					w.incidents[id] = inc
-				}
-				w.mu.Unlock()
-			}
-		}
+		errs = append(errs, w.flushIncidents(ctx)...)
 
 		errs = append(errs, w.officialEvents(ctx, done)...)
 

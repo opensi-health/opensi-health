@@ -83,6 +83,7 @@ type Repo interface {
 	OwnEmailsSince(ctx context.Context, teamID uint64, since time.Time, events ...string) (team, free, all int, err error)
 	ReclaimDelivery(ctx context.Context, key string, stale, now time.Time) (id uint64, ok bool, err error)
 	DeliveryStatus(ctx context.Context, key string) (string, error)
+	LastSaid(ctx context.Context, teamID, channelID, incidentID, before uint64, abandoned time.Time) (string, error)
 }
 
 // What the site's emails of a UTC day are for. The mail provider's free tier
@@ -100,9 +101,10 @@ const (
 )
 
 // DailyEmailCap is how many alert emails the site sends in a UTC day, the
-// daily digests included, so that no number of alerts can lock anybody out. Past it, email alerts are recorded as capped
-// and the team's Slack, Discord and webhook channels still get them. The
-// weekly email is counted in it and may use at most half.
+// daily digests included, so that no number of alerts can lock anybody out.
+// Past it, email alerts are recorded as capped and the team's Slack, Discord
+// and webhook channels still get them. The weekly email is counted in it and
+// may use at most half. See leaves for what stops before it is reached.
 const DailyEmailCap = 70
 
 var _ Repo = (*store.Store)(nil)
@@ -156,6 +158,9 @@ type Options struct {
 	// JoinWithin is how long the email about an end waits. Zero means the
 	// constant of that name; a negative value sends it at once.
 	JoinWithin time.Duration
+	// Keep, when set, stores an incident once the alerts about a change of it
+	// are claimed, so that a server stopped right after knows what it told.
+	Keep func(ctx context.Context, incidentID uint64) error
 	// Told, when set, hears that the email about the end of a failure of a
 	// team's own service has gone, or that there is none to send.
 	Told func(ctx context.Context, serviceID uint64, since time.Time)
@@ -197,12 +202,17 @@ type Dispatcher struct {
 	testDay string
 	tests   map[uint64]int
 	// events puts the calls about one incident in the order they came, while
-	// they take their places on guests' channels; channels holds those
-	// places, so that each channel is sent one thing at a time, in order.
+	// they claim their deliveries and take their places; channels holds the
+	// places on guests' channels, so that each is sent one thing at a time, in
+	// order, and lines those on other channels, for one incident.
 	events, channels turns
-	failing          failures
-	guestTimeout     time.Duration
-	guestSlots       chan struct{}
+	lines            lines
+	// started is when this dispatcher was built: a delivery left pending
+	// from before then was not sent.
+	started      time.Time
+	failing      failures
+	guestTimeout time.Duration
+	guestSlots   chan struct{}
 }
 
 type nopLogger struct{}
@@ -246,7 +256,7 @@ func NewDispatcher(repo Repo, cipher *account.Cipher, mailer account.Mailer, o O
 		o.Backoff = 500 * time.Millisecond
 	}
 
-	return &Dispatcher{repo: repo, cipher: cipher, mail: mailer, o: o, guestTimeout: GuestTimeout, guestSlots: make(chan struct{}, guestsAtOnce)}
+	return &Dispatcher{started: o.Now(), repo: repo, cipher: cipher, mail: mailer, o: o, guestTimeout: GuestTimeout, guestSlots: make(chan struct{}, guestsAtOnce)}
 }
 
 // DedupeKey is SHA-256(rule|channel|incident|event[|extra]). The table has a
@@ -269,8 +279,9 @@ func (d *Dispatcher) HandleIncident(ctx context.Context, ev incident.Event) {
 }
 
 // QueueIncident takes the event's place in line and returns the sending of
-// it, which must be called, on any goroutine. Guests hear of an incident in
-// the order of these calls.
+// it, which must be called, on any goroutine. A channel hears of an incident
+// in the order of these calls, and each call's deliveries are claimed before
+// the next one's.
 func (d *Dispatcher) QueueIncident(ev incident.Event) func(context.Context) {
 	turn := d.events.take(ev.Incident.ID)
 
@@ -288,14 +299,42 @@ func (d *Dispatcher) handleIncident(ctx context.Context, ev incident.Event, turn
 		social.Go(func() { d.o.Social.HandleIncident(ctx, ev) })
 	}
 
+	// The provider's mark changed and the level did not: no rule goes by the
+	// mark, so it has nothing for anyone who is alerted.
+	if ev.Marked {
+		return
+	}
+
 	msg, err := incidentMessage(ev, d.o.IncidentURL(inc), d.o.BaseURL, d.o.Now())
 	if err != nil {
 		d.o.Logger.Errorf("notify: incident %d: %v", inc.ID, err)
 	} else {
-		var extra []string
+		var (
+			extra []string
+			pick  func(context.Context, []job) []job
+		)
+
 		if ev.Kind == incident.Updated {
-			// One alert per severity an incident moves through.
+			// A level worse than the last one told is always news, a milder
+			// one unless that easing was told lately. The first alert of a
+			// step (worst level and level now) keeps the key without a
+			// number, as it was always stored.
+			// One held back still goes to a channel that last heard a milder
+			// level: a team that added its alert while an easing was held.
+			n, news := inc.LevelNews()
+
 			extra = []string{strconv.Itoa(int(inc.Severity)), strconv.Itoa(int(inc.Current))}
+			if n > 1 {
+				extra = append(extra, "again "+strconv.Itoa(n))
+			}
+
+			if last := len(inc.Detail.Timeline) - 1; !news && last >= 0 {
+				extra = append(extra, "late "+strconv.FormatInt(inc.Detail.Timeline[last].At.Unix(), 10))
+			}
+
+			pick = func(ctx context.Context, jobs []job) []job {
+				return d.toHear(ctx, jobs, inc.ID, inc.Current, news)
+			}
 		}
 
 		// One its provider opened again is told of again, once a period.
@@ -303,8 +342,20 @@ func (d *Dispatcher) handleIncident(ctx context.Context, ev incident.Event, turn
 			extra = append(extra, "period "+strconv.Itoa(n+1))
 		}
 
+		var kept func()
+		if d.o.Keep != nil {
+			kept = func() {
+				rec, cancel := recording(ctx)
+				defer cancel()
+
+				if err := d.o.Keep(rec, inc.ID); err != nil {
+					d.o.Logger.Errorf("notify: saving incident %d: %v", inc.ID, err)
+				}
+			}
+		}
+
 		d.fanOut(ctx, inc.ServiceID, store.RuleStatus, uint8(inc.Severity), msg, inc.ID, string(ev.Kind), extra,
-			func(account.Plan) bool { return true }, turn)
+			func(account.Plan) bool { return true }, turn, pick, kept)
 	}
 }
 
@@ -325,7 +376,7 @@ func (d *Dispatcher) HandleDrift(ctx context.Context, ev DriftEvent) {
 
 	// Drift rules carry no severity of their own; Major matches them all.
 	d.fanOut(ctx, ev.ServiceID, store.RuleDrift, uint8(status.Major), msg, ev.ID, "drift", extra,
-		func(p account.Plan) bool { return account.CanUseDriftAlerts(p) == nil }, nil)
+		func(p account.Plan) bool { return account.CanUseDriftAlerts(p) == nil }, nil, nil, nil)
 }
 
 type job struct {
@@ -335,10 +386,20 @@ type job struct {
 	// msg is the alert itself, for the team's history and for sending it
 	// again if it does not arrive; nil keeps neither.
 	msg *Message
+	// use is what an email of this delivery counts as: forPaid, or for an
+	// update forWorse or forMilder.
+	use mailUse
+	// said is the alert's subject where msg is not kept, as for a guest.
+	said string
+	// id is the delivery's row once this call has claimed it, else 0.
+	id uint64
 }
 
+// fanOut sends msg to everyone whose rule matches, or to those of them that
+// pick, when set, leaves in. kept, when set, is called once every delivery
+// has been claimed.
 func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, severity uint8, msg Message,
-	subjectID uint64, event string, extra []string, planOK func(account.Plan) bool, turn *turn) {
+	subjectID uint64, event string, extra []string, planOK func(account.Plan) bool, turn *turn, pick func(context.Context, []job) []job, kept func()) {
 	matches, err := d.repo.MatchingRules(ctx, serviceID, kind, severity)
 	if err != nil {
 		d.o.Logger.Errorf("notify: matching rules for service %d: %v", serviceID, err)
@@ -348,7 +409,56 @@ func (d *Dispatcher) fanOut(ctx context.Context, serviceID uint32, kind string, 
 
 	d.run(ctx, d.jobs(ctx, serviceID, matches, planOK), msg, subjectID, event, func(j job) string {
 		return DedupeKey(j.match.RuleID, j.channel.ID, subjectID, event, extra...)
-	}, turn)
+	}, turn, pick, kept)
+}
+
+// toHear leaves in the channels that an update of an incident now at a level
+// has something for, going by what each last heard of it: none that heard this
+// level, and of an update that is not news only those that heard a milder one.
+func (d *Dispatcher) toHear(ctx context.Context, jobs []job, incidentID uint64, now status.Status, news bool) []job {
+	heard := make([]status.Status, len(jobs))
+
+	abreast(len(jobs), func(i int) {
+		heard[i] = d.lastHeard(ctx, jobs[i].match.TeamID, jobs[i].channel.ID, incidentID, 0)
+	})
+
+	out := jobs[:0]
+
+	for i, j := range jobs {
+		if heard[i] == now || !news && (heard[i] == status.NoData || heard[i] > now) {
+			continue
+		}
+
+		j.use = useFor(heard[i], now)
+		out = append(out, j)
+	}
+
+	return out
+}
+
+// lastHeard is the level a channel last heard of an incident, before a
+// delivery or, with 0, at all. NoData: nothing, or an end.
+func (d *Dispatcher) lastHeard(ctx context.Context, teamID, channelID, incidentID, before uint64) status.Status {
+	subject, err := d.repo.LastSaid(ctx, teamID, channelID, incidentID, before, d.started)
+	if err != nil {
+		d.o.Logger.Errorf("notify: what channel %d last heard of incident %d: %v", channelID, incidentID, err)
+	}
+
+	return levelHeard(subject)
+}
+
+// useFor is what an email counts as that says an incident is at a level to a
+// channel that last heard another. To one that heard none it is the first
+// word of the incident, and counts as an opening does.
+func useFor(heard, now status.Status) mailUse {
+	switch {
+	case heard == status.NoData || now == status.NoData:
+		return forPaid
+	case heard > now:
+		return forMilder
+	}
+
+	return forWorse
 }
 
 // jobs pairs each match whose plan allows it with the team's channels the
@@ -409,43 +519,87 @@ func (d *Dispatcher) jobs(ctx context.Context, serviceID uint32, matches []store
 	return jobs
 }
 
-// run delivers msg for every job, a few at a time, and returns when all
-// have been tried. Alerts set up without an account have workers of their
-// own: anyone can point them at an address that never answers, and that must
-// not hold up anybody else's. Their places on the channels are taken when
-// turn comes; nil does not wait.
-func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID uint64, event string, key func(job) string, turn *turn) {
+// run claims a delivery for every job and then sends msg for those it
+// claimed, a few at a time, and returns when all have been tried.
+//
+// Calls about one incident claim in the order of their turns, and none waits
+// for another's sends: an address that never answers holds up what comes after
+// it on that channel alone. Alerts set up without an account have workers of
+// their own, as anyone can point them at such an address. A nil turn does not
+// wait and keeps no order.
+//
+// A process that stops between the claim and the send leaves the row pending,
+// and it is not sent later; "Sent alerts" says that it is not known.
+func (d *Dispatcher) run(ctx context.Context, jobs []job, msg Message, subjectID uint64, event string, key func(job) string,
+	turn *turn, pick func(context.Context, []job) []job, kept func()) {
+	turn.wait()
+
+	if pick != nil {
+		jobs = pick(ctx, jobs)
+	}
+
+	abreast(len(jobs), func(i int) {
+		j := &jobs[i]
+		if guestSend(*j) {
+			j.said = msg.Subject
+		} else {
+			j.msg = &msg
+		}
+
+		if id, fresh := d.claim(ctx, *j, subjectID, event, key(*j)); fresh {
+			j.id = id
+		}
+	})
+
+	var wg sync.WaitGroup
+	defer wg.Wait()
+
+	if kept != nil {
+		wg.Go(kept)
+	}
+
 	var (
-		wg     sync.WaitGroup
 		teams  = make(chan struct{}, workers)
 		guests []job
 	)
 
 	for _, j := range jobs {
-		if j.match.Guest && j.channel.Kind != account.ChannelEmail {
+		switch {
+		case j.id == 0:
+			continue
+		case guestSend(j):
 			guests = append(guests, j)
 
 			continue
 		}
 
-		wg.Add(1)
+		line, send := onLine{j.channel.ID, subjectID}, func() { d.dispatch(ctx, j, msg, event) }
 
-		go func(j job) {
-			defer wg.Done()
+		var s *sending
+		if turn != nil {
+			s = d.lines.add(line, send)
+		} else {
+			s = newSending(send)
+		}
 
-			teams <- struct{}{}
-			defer func() { <-teams }()
-
-			d.deliver(ctx, j, msg, subjectID, event, key(j))
-		}(j)
+		wg.Go(func() {
+			s.run(teams)
+			d.lines.sent(line, s)
+		})
 	}
 
 	if len(guests) > 0 {
-		d.runGuests(ctx, guests, msg, subjectID, event, key, turn)
+		d.runGuests(ctx, guests, msg, event, turn.done)
+
+		return
 	}
 
-	wg.Wait()
+	turn.done()
 }
+
+// guestSend says whether a job is for an alert set up without an account on a
+// channel that is not email.
+func guestSend(j job) bool { return j.match.Guest && j.channel.Kind != account.ChannelEmail }
 
 // deliver claims the delivery, sends it, and records the outcome. The claim
 // comes first: if the row already exists the alert was sent, or is being
@@ -457,6 +611,14 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 	if !fresh {
 		return
 	}
+
+	j.id = id
+	d.dispatch(ctx, j, msg, event)
+}
+
+// dispatch sends a claimed delivery and records the outcome.
+func (d *Dispatcher) dispatch(ctx context.Context, j job, msg Message, event string) {
+	id := j.id
 
 	rec, cancel := recording(ctx)
 	defer cancel()
@@ -477,8 +639,8 @@ func (d *Dispatcher) deliver(ctx context.Context, j job, msg Message, subjectID 
 			return
 		}
 
-		if !d.takeEmail(ctx, forPaid) {
-			if err := d.repo.FinishDelivery(rec, id, store.DeliveryCapped, capReached, d.o.Now()); err != nil {
+		if !d.takeEmail(ctx, j.use) {
+			if err := d.repo.FinishDelivery(rec, id, store.DeliveryCapped, d.capWhy(ctx, j.use), d.o.Now()); err != nil {
 				d.o.Logger.Errorf("notify: recording delivery %d: %v", id, err)
 			}
 
@@ -503,7 +665,7 @@ func (d *Dispatcher) claim(ctx context.Context, j job, subjectID uint64, event, 
 func (d *Dispatcher) claimed(ctx context.Context, j job, subjectID uint64, event, key string) (uint64, bool, error) {
 	row := store.Delivery{
 		TeamID: j.match.TeamID, RuleID: j.match.RuleID, ChannelID: j.channel.ID, IncidentID: subjectID, Event: event,
-		DedupeKey: key, ServiceID: j.service, Channel: account.ChannelName(j.channel),
+		DedupeKey: key, ServiceID: j.service, Channel: account.ChannelName(j.channel), Subject: j.said,
 	}
 
 	if j.msg != nil {

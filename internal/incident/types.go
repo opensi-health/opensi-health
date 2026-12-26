@@ -159,6 +159,14 @@ type Detail struct {
 	// as it is stored: a slug of status.Status. It is written on saving and
 	// read on loading (KeepLevel, ReadLevel), and means nothing between them.
 	LevelNow string `json:"level_now,omitempty"`
+	// OpenedLevel and ReopenedLevel are the levels it opened at, and was last
+	// opened again at, as slugs: no line of the timeline changes to them, and
+	// LevelNews needs them.
+	OpenedLevel   string `json:"opened_level,omitempty"`
+	ReopenedLevel string `json:"reopened_level,omitempty"`
+	// Unsent are the times of the lines about a change of level that nobody
+	// was alerted to, so that LevelNews does not count them as told.
+	Unsent []time.Time `json:"unsent_lines,omitempty"`
 	// Reach is set on an incident that opened on our checks that the API
 	// server answers, with no model call of ours failing (ServerCheck).
 	Reach bool `json:"reach,omitempty"`
@@ -699,6 +707,9 @@ type Event struct {
 	Incident Incident
 	// Reopened marks the update that opens a closed incident again.
 	Reopened bool
+	// Marked: an update in which only the provider's mark changed, not the
+	// level. It alerts nobody.
+	Marked bool
 }
 
 // Silent reports whether the event is saved and alerts nobody.

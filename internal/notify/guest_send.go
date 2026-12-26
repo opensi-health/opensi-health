@@ -13,9 +13,7 @@ import (
 // order the calls came, so a slow one holds up only itself. A channel that
 // failed lately is started after the others. A send that surely was not taken
 // is tried once more, after every channel that was free has had its first try.
-func (d *Dispatcher) runGuests(ctx context.Context, jobs []job, msg Message, subjectID uint64, event string, key func(job) string, order *turn) {
-	order.wait()
-
+func (d *Dispatcher) runGuests(ctx context.Context, jobs []job, msg Message, event string, placed func()) {
 	now := d.o.Now()
 	late := map[uint64]int{}
 
@@ -42,7 +40,7 @@ func (d *Dispatcher) runGuests(ctx context.Context, jobs []job, msg Message, sub
 	}
 
 	// The next call about this incident can take its places now.
-	order.done()
+	placed()
 
 	for i, j := range jobs {
 		place, atOnce := places[i], free[i]
@@ -58,21 +56,12 @@ func (d *Dispatcher) runGuests(ctx context.Context, jobs []job, msg Message, sub
 				d.guestSlots <- struct{}{}
 			}
 
-			var err error
-
-			id, fresh := d.claim(ctx, j, subjectID, event, key(j))
-			if fresh {
-				err = d.sendGuest(ctx, j.channel, msg)
-			}
+			err := d.sendGuest(ctx, j.channel, msg)
 
 			<-d.guestSlots
 
 			if atOnce {
 				first.Done()
-			}
-
-			if !fresh {
-				return
 			}
 
 			if err != nil && notTaken(err) {
@@ -88,7 +77,7 @@ func (d *Dispatcher) runGuests(ctx context.Context, jobs []job, msg Message, sub
 				<-d.guestSlots
 			}
 
-			d.settle(ctx, j, id, event, err)
+			d.settle(ctx, j, j.id, event, err)
 		})
 	}
 

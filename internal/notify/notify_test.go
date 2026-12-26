@@ -200,6 +200,29 @@ func (f *fakeRepo) ChannelsOfTeams(ctx context.Context, teamIDs []uint64) (map[u
 	return out, nil
 }
 
+func (f *fakeRepo) LastSaid(_ context.Context, teamID, channelID, incidentID, before uint64, abandoned time.Time) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	var last *delivery
+
+	for _, d := range f.deliveries {
+		if d.status == store.DeliveryPending && d.at.Before(abandoned) || before != 0 && d.id >= before {
+			continue
+		}
+
+		if d.TeamID == teamID && d.ChannelID == channelID && d.IncidentID == incidentID && (last == nil || d.id > last.id) {
+			last = d
+		}
+	}
+
+	if last == nil {
+		return "", nil
+	}
+
+	return last.Subject, nil
+}
+
 func (f *fakeRepo) ToldOfIncident(_ context.Context, teamID, incidentID uint64) ([]uint64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -586,7 +609,7 @@ func (f *fakeRepo) TakeFailed(_ context.Context, teamID, id uint64) (store.Faile
 			continue
 		}
 
-		out := store.Failed{Key: d.DedupeKey, ChannelID: d.ChannelID, Plan: f.plans[teamID], Body: body, Status: d.status, Error: d.err, CreatedAt: d.at}
+		out := store.Failed{Event: d.Event, IncidentID: d.IncidentID, Key: d.DedupeKey, ChannelID: d.ChannelID, Plan: f.plans[teamID], Body: body, Status: d.status, Error: d.err, CreatedAt: d.at}
 		d.status = store.DeliveryPending
 
 		return out, true, nil
@@ -2168,7 +2191,7 @@ func TestChannelAndRuleLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d.HandleIncident(ctx, event(incident.Updated, status.Major))
+	d.HandleIncident(ctx, event(incident.Updated, status.Partial))
 
 	if mail.count() != 2 || hook.hits() != 2 {
 		t.Fatalf("after team 2's rule: %d emails, %d webhook calls; team 2 has no channel", mail.count(), hook.hits())

@@ -258,6 +258,10 @@ func sentResult(s *Session, a store.SentAlert, now time.Time) (text, pill string
 	case store.DeliveryFailed:
 		return "Failed", "pill-major"
 	case store.DeliveryCapped:
+		if a.Error == store.CappedKept {
+			return "Not sent: " + strings.ToLower(keptEmails[:1]) + strings.TrimSuffix(keptEmails[1:], "."), "pill-degraded"
+		}
+
 		return "Not sent: over the day’s email limit", "pill-degraded"
 	case store.DeliveryLeft:
 		return "Not sent: this person left the team", "pill-degraded"
@@ -269,6 +273,9 @@ func sentResult(s *Session, a store.SentAlert, now time.Time) (text, pill string
 
 	return "Sending", "pill-nodata"
 }
+
+// keptEmails is why an update was not emailed while emails were left.
+const keptEmails = "The day’s last emails are kept for new and resolved incidents."
 
 // sentQuery is what the address of the history asks for.
 type sentQuery struct {

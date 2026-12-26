@@ -70,6 +70,9 @@ func (d *Dispatcher) handleOngoing(ctx context.Context, teamID uint64, inc incid
 		return
 	}
 
+	// What came before about the incident is claimed by now.
+	turn.wait()
+
 	// Without this list a channel could be told a second time, so when it
 	// cannot be read nothing is sent.
 	told, err := d.repo.ToldOfIncident(ctx, teamID, inc.ID)
@@ -104,5 +107,5 @@ func (d *Dispatcher) handleOngoing(ctx context.Context, teamID uint64, inc incid
 
 	d.run(ctx, once, msg, inc.ID, string(Ongoing), func(j job) string {
 		return ongoingKey(j.channel.ID, inc.ID, period...)
-	}, turn)
+	}, turn, nil, nil)
 }
