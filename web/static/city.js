@@ -166,7 +166,9 @@ window.openSICity = function (box, stage) {
     bad.forEach(function (s) { var at = held[s.s]; if (at < cap) out[at] = s; });
     bad.filter(free).forEach(function (s) { var at = home.indexOf(s); if (at >= 0 && at < cap && !out[at]) out[at] = s; });
     bad.filter(free).forEach(function (s) { for (i = cap - 1; i >= 0; i--) if (!out[i]) { out[i] = s; return; } });
-    for (i = 0; i < cap; i++) if (!out[i]) out[i] = home[i];
+    /* Its own service again, unless that one has another place already. */
+    for (i = 0; i < cap; i++) if (!out[i] && free(home[i])) out[i] = home[i];
+    for (i = 0; i < cap; i++) if (!out[i]) out[i] = home.filter(free)[0];
     held = {};
     var now = home.slice();
     out.forEach(function (s, i) {

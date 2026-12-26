@@ -334,8 +334,8 @@ func (a *API) incidentJSON(inc *incident.Incident) IncidentJSON {
 		OtherProduct: inc.Detail.Other != "", VendorMinor: inc.Minor(), URL: fmt.Sprintf("%s/incidents/%d", a.BaseURL, inc.ID),
 	}
 
-	if inc.Open() && inc.Current.Bad() {
-		out.SeverityNow = inc.Current.Slug()
+	if level, ok := inc.LevelNow(); ok {
+		out.SeverityNow = level.Slug()
 	}
 
 	if !inc.Open() {

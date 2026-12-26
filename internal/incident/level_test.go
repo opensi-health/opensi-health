@@ -173,6 +173,17 @@ func TestI165AListSaysTheLevelNow(t *testing.T) {
 		t.Errorf("just ending: %q", inc.LevelWord())
 	}
 
+	// So too where the page has other trouble but no longer lists this one.
+	inc.Current, inc.Detail.RecoveringSince = status.Partial, at(5)
+	if level, ok := inc.LevelNow(); inc.LevelWord() != "Major outage" || ok {
+		t.Errorf("no longer listed: %q, level now %v %v", inc.LevelWord(), level, ok)
+	}
+
+	inc.Detail.RecoveringSince = time.Time{}
+	if level, ok := inc.LevelNow(); level != status.Partial || !ok {
+		t.Errorf("open: level now %v %v", level, ok)
+	}
+
 	inc.ResolvedAt = at(0).Add(time.Hour)
 	if inc.LevelWord() != "Major outage" || inc.LevelUnknown() {
 		t.Errorf("over: %q", inc.LevelWord())

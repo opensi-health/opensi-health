@@ -358,8 +358,8 @@ func (s *Server) incidentOut(snap *engine.Snapshot, inc *incident.Incident, now 
 		}
 	}
 
-	if inc.Open() && inc.Current.Bad() {
-		out.SeverityNow = inc.Current.Slug()
+	if level, ok := inc.LevelNow(); ok {
+		out.SeverityNow = level.Slug()
 	}
 
 	if !inc.Open() {

@@ -226,6 +226,12 @@ func (i *Incident) SeverityWord() string {
 	return i.Severity.Label()
 }
 
+// LevelNow is how bad an open incident is now: none of one that is over, that
+// had no problem at its last reading, or whose level now is not known.
+func (i *Incident) LevelNow() (status.Status, bool) {
+	return i.Current, i.Open() && !i.Recovering() && i.Current.Bad()
+}
+
 // Level is what a list shows an incident as: an open one as it is now, one
 // that is over at its worst. Of an open one whose level now is not known it is
 // the worst, which the words then say (LevelWord).
@@ -243,9 +249,12 @@ func (i *Incident) LevelUnknown() bool { return i.Open() && i.Current == status.
 
 // LevelWord is the word a list says of an incident: the provider's own mark of
 // a minor one, or else its Level.
+//
+// One with no problem at its last reading has no level now: its word is that of
+// its worst, beside "recovering".
 func (i *Incident) LevelWord() string {
 	switch {
-	case i.Minor():
+	case i.Minor(), i.Recovering():
 		return i.SeverityWord()
 	case i.LevelUnknown():
 		return i.Severity.Label() + " at its worst"

@@ -89,6 +89,15 @@ func TestTheCityHasAFixedNumberOfLogos(t *testing.T) {
 		says("all is well", `[]`, "false", seats, "openai", "anthropic")
 		says("one that isn't well known is down", `["groq"]`, "false", seats, "groq", "openai", "anthropic")
 		says("more are down than there are places", `["groq", "elevenlabs", "replicate", "cohere", "together", "runway", "pinecone", "fireworks", "stability", "deepseek", "cursor", "openai"]`, "true", seats-1, "groq", "elevenlabs", "replicate", "cohere")
+		// One gives its place back to a service that has another by then.
+		says("three are down", `["groq", "elevenlabs", "replicate"]`, "false", seats, "groq", "elevenlabs", "replicate")
+		says("another takes the first one's place", `["elevenlabs", "replicate", "gemini-api"]`, "false", seats, "elevenlabs", "replicate", "gemini-api")
+		says("the last is over", `["elevenlabs", "gemini-api"]`, "false", seats, "elevenlabs", "gemini-api")
+
+		if !p.is(`new Set(window.__names()).size === window.__names().length`) {
+			failf(t, "/ at %s: a service is in the picture twice: %v", vp, p.text("[data-signed]"))
+		}
+
 		says("it is over", `[]`, "true", seats-1, "openai", "anthropic")
 		says("the sponsor's time is over", `[]`, "false", seats, "openai", "anthropic")
 		p.clean("/ with other states at " + vp)
