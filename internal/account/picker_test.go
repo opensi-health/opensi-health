@@ -56,20 +56,19 @@ func TestI59AServiceWithNoStatusSourceCannotBeAlertedOn(t *testing.T) {
 	}
 }
 
-// Free email is a daily digest, and the header, the empty state and the
-// picker all say so. A plan with instant email says nothing of a digest.
+// Free email is a daily digest, and the header and the picker both
+// say so. A plan with instant email says nothing of a digest.
 func TestI51FreeSaysThatEmailComesOnceADay(t *testing.T) {
-	const note = "On Free, email alerts come as one digest a day. Slack, Discord, Google Chat and webhook alerts go out as they happen."
+	const note = "On Free, email comes once a day. Slack, Discord, Google Chat and webhooks hear at once."
 
 	r := newListRig(t, 5, Free)
 	page := stdhtml.UnescapeString(r.view("/app/alerts"))
 
 	for where, part := range map[string]string{
-		"header":      between(page, `<h1>Alerts</h1>`, `</div>`),
-		"empty state": between(page, `<h3>No alerts yet</h3>`, `class="acts"`),
-		"picker":      between(page, `id="alert-form"`, `</form>`),
+		"header": between(page, `<h1>Alerts</h1>`, `</div>`),
+		"picker": between(page, `id="alert-form"`, `</form>`),
 	} {
-		if !strings.Contains(part, "one digest a day") {
+		if !strings.Contains(strings.ToLower(part), "once a day") {
 			t.Errorf("the %s does not say that email comes once a day: %q", where, part)
 		}
 	}
@@ -79,7 +78,7 @@ func TestI51FreeSaysThatEmailComesOnceADay(t *testing.T) {
 	}
 
 	pro := newListRig(t, 5, Pro)
-	if strings.Contains(pro.view("/app/alerts"), "digest a day") {
+	if strings.Contains(pro.view("/app/alerts"), "once a day") {
 		t.Error("a Pro page speaks of a daily digest")
 	}
 }
@@ -123,7 +122,7 @@ func TestI56ARefusedAddKeepsTheDrawerAndThePicks(t *testing.T) {
 
 	for _, want := range []string{
 		`value="svc-003" checked`, `value="svc-004" checked`, `name="serious" value="1" checked`,
-		"The Free plan includes alerts for 3 services. You can add 1 more service.",
+		"Free covers alerts for 3 services. You can add 1 more service. Pro has no limit.",
 		`href="/app/alerts">Cancel</a>`,
 	} {
 		if !strings.Contains(drawer, want) {
@@ -151,7 +150,7 @@ func TestI56TheRefusalCountsWhatStillFits(t *testing.T) {
 	}{
 		{2, 2, "You can add 1 more service."},
 		{1, 3, "You can add 2 more services."},
-		{3, 2, "Upgrade to Pro"},
+		{3, 2, "Pro has no limit"},
 	} {
 		err := CanAddAlerts(Free, tc.covered, tc.adding)
 		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "0 more") {

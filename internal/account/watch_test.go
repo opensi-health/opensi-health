@@ -90,7 +90,7 @@ func TestWatchFromThePage(t *testing.T) {
 		}
 
 		page, _ := r.show(cookie, id)
-		r.must("its page", page, "Email to ada@example.com", "Up to 4 emails a day go out at once", "Add Slack or Discord", "Which services does it use?")
+		r.must("its page", page, "Email to ada@example.com", "at once, up to 4 a day", "Add Slack or Discord", "What does it depend on?")
 	}
 
 	// The same again, signed in: it is known, and there is still one.
@@ -310,7 +310,7 @@ func TestUsedUpMailIsSaid(t *testing.T) {
 	r.h.SetOwnMail(func(context.Context, uint64, Plan) OwnMail { return OwnMail{Used: 4, Limit: 4, Out: true} })
 
 	page, _ := r.show(cookie, id)
-	r.must("its page", page, "Email is used up for today:", "Slack, Discord, Google Chat and webhooks have no daily limit.", "Add Slack or Discord")
+	r.must("its page", page, "emails are used up:", "with no daily limit.", "Add Slack or Discord")
 }
 
 // The first check is for the person who typed the address: it is stored

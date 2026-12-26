@@ -5,33 +5,34 @@
 <div class="panel open" id="confirm-remove" data-leave role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
 <a class="scrim" href="{{$d.Back}}" aria-label="Cancel" tabindex="-1"></a>
 <form class="drawer" method="post" action="{{$d.Back}}">
-<div class="dh"><h2 id="confirm-title">Remove {{count $d.Remove "message" "messages"}} for good?</h2><a class="ib" href="{{$d.Back}}" aria-label="Cancel">{{icon "x"}}</a></div>
+<div class="dh"><h2 id="confirm-title">Delete {{count $d.Remove "message" "messages"}} for good?</h2><a class="ib" href="{{$d.Back}}" aria-label="Cancel">{{icon "x"}}</a></div>
 <div class="db" id="confirm-body">
 <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
 <input type="hidden" name="action" value="remove-now">
 {{range $d.IDs}}<input type="hidden" name="id" value="{{.}}">{{end}}
 <ul class="names">{{range $d.Names}}<li dir="auto">{{.}}</li>{{end}}</ul>
 {{if $d.More}}<p class="sub">and {{num $d.More}} more</p>{{end}}
-{{if $d.Later}}<p>These are the newest {{num $d.Remove}}. {{num $d.Later}} more stay on the list: remove those after.</p>{{end}}
-<p>What was written, the address to answer at and our answer are deleted. Nobody can bring them back.{{if $d.Mailbox}} A copy that went out by email stays in the mailbox: delete it there too.{{end}} To only take a message off the open list, close it.</p>
+{{if $d.Later}}<p>These are the newest {{num $d.Remove}}. {{num $d.Later}} more stay: delete those after.</p>{{end}}
+<p>The text, the address and our answer are gone after this, and nobody can bring them back.{{if $d.Mailbox}} A copy in your mailbox stays: delete it there too.{{end}}</p><p>To only take it off the list, close it instead.</p>
 </div>
-<div class="df"><a class="bt bt-g" href="{{$d.Back}}" autofocus>Cancel</a><button class="bt bt-d" type="submit">Remove {{count $d.Remove "message" "messages"}}</button></div>
+<div class="df"><a class="bt bt-g" href="{{$d.Back}}" autofocus>Cancel</a><button class="bt bt-d" type="submit">Delete {{count $d.Remove "message" "messages"}}</button></div>
 </form>
 </div>
 {{else}}
-<div class="ph"><div><span class="over">Admin</span><h1>Messages</h1><p>What visitors sent through <a href="/contact">Talk to us</a> and <a href="/report-an-issue">Report an issue</a>. {{num $d.Open.Open}} open, {{num $d.Open.Waiting}} to answer. Nothing here changes the site by itself. Times are UTC.</p>{{with $d.Mailbox}}<p>What comes through Talk to us, and reports about billing, an account or security, also go to {{.}}, in at most {{$d.MailsADay}} emails a day. Answer the email about one message and it goes to the person who wrote, if they left an address.</p>{{end}}</div></div>
+<div class="ph"><div><span class="over">Admin</span><h1>Messages</h1><p>{{if $d.Open.Waiting}}{{count $d.Open.Waiting "person waits" "people wait"}} for your answer. {{end}}{{count $d.Open.Open "message is" "messages are"}} open.</p></div></div>
 {{with $d.Done}}<div class="toast" role="status">{{.}}</div>{{end}}
 {{with $d.Error}}<p class="err" role="alert">{{.}}</p>{{end}}
 
-<nav class="tabs" aria-label="Open or closed">{{range $d.Tabs}}<a href="{{.URL}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}{{with .N}} ({{num .}}){{end}}</a>{{end}}</nav>
+<nav class="tabs" aria-label="Which messages">{{range $d.Tabs}}<a href="{{.URL}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}{{with .N}} ({{num .}}){{end}}</a>{{end}}</nav>
 
-<section class="pane" id="issues" aria-label="Messages">
+<section class="pane ops" id="issues" aria-label="Messages">
+<details class="find"{{if $d.Filtered}} open{{end}}><summary>{{icon "search"}}Search</summary>
 <form class="filters" method="get" action="/admin/issues" role="search">
 {{if ne $q.State "open"}}<input type="hidden" name="state" value="{{$q.State}}">{{end}}
-<div class="fld grow"><label for="issues-q">Search</label><input class="in" id="issues-q" name="q" type="search" maxlength="80" autocomplete="off" placeholder="Words, a page or an address" value="{{$q.Q}}"></div>
+<div class="fld grow"><label for="issues-q">Words, a page or an address</label><input class="in" id="issues-q" name="q" type="search" maxlength="80" autocomplete="off" value="{{$q.Q}}"></div>
 <div class="fld"><label for="issues-about">About</label><select class="in" id="issues-about" name="about"><option value="">Everything</option>{{range $d.Kinds}}<option value="{{.Key}}"{{if eq .Key $q.About}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
-<button class="bt bt-s" type="submit">Filter</button>{{if $d.Filtered}}<a class="bt bt-g" href="/admin/issues{{if ne $q.State "open"}}?state={{$q.State}}{{end}}">Clear</a>{{end}}
-</form>
+<button class="bt bt-s" type="submit">Search</button>{{if $d.Filtered}}<a class="bt bt-g" href="/admin/issues{{if ne $q.State "open"}}?state={{$q.State}}{{end}}">Clear</a>{{end}}
+</form></details>
 {{if $d.Rows}}
 <form class="bulk" id="bulk-form" method="post" action="{{$d.Back}}" data-total="{{$d.Total}}">
 <input type="hidden" name="csrf" value="{{.Viewer.CSRF}}">
@@ -39,25 +40,22 @@
 <input type="hidden" name="scope" value="all" id="bulk-scope" disabled>
 {{/* Enter on a checkbox presses the first button, so the first one changes nothing. */}}<button type="submit" name="action" value="keep" hidden tabindex="-1"></button>
 <span class="bulk-n" id="bulk-count" role="status"></span>
-<button class="bt bt-s" type="button" id="bulk-all" hidden>Select all {{num $d.Total}}</button>
+<button class="bt bt-s" type="button" id="bulk-all" hidden>Pick all {{num $d.Total}}</button>
 <span class="bulk-acts">
 {{if ne $q.State "closed"}}<button class="bt bt-p" type="submit" name="action" value="answer">Mark answered</button>
-<button class="bt bt-s" type="submit" name="action" value="close">Close selected</button>{{end}}
+<button class="bt bt-s" type="submit" name="action" value="close">Close</button>{{end}}
 {{if or (eq $q.State "closed") (eq $q.State "all")}}<button class="bt bt-s" type="submit" name="action" value="open">Open again</button>{{end}}
-<button class="bt bt-d" type="submit" name="action" value="remove">Remove selected</button>
+<button class="bt bt-d" type="submit" name="action" value="remove">Delete</button>
 </span>
 </form>
-<div class="tw"><table class="t st sel"><thead><tr><th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every message on this page</span></label></th><th scope="col">Message</th><th scope="col">Page</th><th scope="col">Answer to</th><th scope="col">Sent</th></tr></thead><tbody>
-{{range $d.Rows}}<tr><td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select message {{.ID}}"></td>
-<td data-l="Message" class="break-words"><b>#{{.ID}} {{.Kind}}</b>{{if .Private}} <span class="pill pill-degraded">Private</span>{{end}}{{if .Waits}} <span class="pill pill-major">To answer</span>{{else if not .Answered.IsZero}} <span class="pill pill-ok">Answered {{stamp .Answered}}</span>{{else if not .Closed.IsZero}} <span class="pill pill-nodata">Closed {{stamp .Closed}}</span>{{end}}
-{{with .Name}}<br><span dir="auto">{{.}}</span>{{end}}{{with .Link}}<br><span class="mono">{{.}}</span>{{end}}
-{{if .Short}}<details><summary dir="auto">{{.Short}} <u>Show all</u></summary><p dir="auto">{{range $i, $l := .Lines}}{{if $i}}<br>{{end}}{{$l}}{{end}}</p></details>{{else if .Lines}}<br><span dir="auto">{{range $i, $l := .Lines}}{{if $i}}<br>{{end}}{{$l}}{{end}}</span>{{end}}</td>
-<td data-l="Page">{{if .PageLink}}<a href="{{.PageLink}}" class="mono">{{.Page}}</a>{{else if .Page}}<span class="mono">{{.Page}}</span>{{else}}—{{end}}</td>
-<td data-l="Answer to">{{if .Email}}<span class="mono">{{.Email}}</span>{{if .Known}}<br><span class="sub">signed in with it</span>{{end}}<span class="chips answer">{{with .Reply}}<a class="bt bt-s bt-sm" href="{{.}}">Answer</a>{{end}}{{if .Answer}}{{with .Stands}}<span class="pill pill-nodata">{{.}}</span>{{end}}<a class="bt bt-g bt-sm" href="{{.Answer}}">See the answer</a>{{end}}</span>{{else}}—{{end}}</td>
-<td data-l="Sent" class="sub">{{stamp .At}}</td></tr>{{end}}
-</tbody></table></div>
-<div class="pane-f"><span class="help">{{num $d.From}} to {{num $d.To}} of {{num $d.Total}}. Closing keeps a message, removing deletes it. Never copy what somebody wrote, or their address, into a public issue.</span>{{if or $d.Newer $d.Older}}<span class="chips">{{with $d.Newer}}<a class="bt bt-s" href="{{.}}" rel="prev">Newer</a>{{end}}{{with $d.Older}}<a class="bt bt-s" href="{{.}}" rel="next">Older</a>{{end}}</span>{{end}}</div>
-{{else if not $d.Error}}<div class="blank"><span class="ic">{{icon "flag"}}</span><h3>{{if $d.Filtered}}No message matches{{else if eq $q.State "closed"}}Nothing closed yet{{else if eq $q.State "waiting"}}Nobody waits for an answer{{else if eq $q.State "all"}}No messages yet{{else}}Nothing open{{end}}</h3><p>{{if $d.Filtered}}Try fewer words, or another subject.{{else}}What visitors send appears here.{{end}}</p></div>{{end}}
+<label class="op-all"><input type="checkbox" id="bulk-page" hidden><span>Pick every message on this page</span></label>
+{{range $d.Rows}}<div class="op msg"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Pick message {{.ID}}"><div class="t"><b>{{.Kind}}</b>{{if .Waits}} <span class="pill pill-degraded">{{dot "degraded"}}Waits for you</span>{{else if not .Answered.IsZero}} <span class="pill pill-ok">{{dot "ok"}}Answered {{$.Viewer.When .Answered}}</span>{{else if not .Closed.IsZero}} <span class="pill pill-no-data">Closed {{$.Viewer.When .Closed}}</span>{{end}}
+{{with .Name}}<p class="said" dir="auto">{{.}}</p>{{end}}{{with .Link}}<p class="said mono">{{.}}</p>{{end}}
+{{if .Short}}<details><summary class="said" dir="auto">{{.Short}} <u>Show all</u></summary><p class="said" dir="auto">{{range $i, $l := .Lines}}{{if $i}}<br>{{end}}{{$l}}{{end}}</p></details>{{else if .Lines}}<p class="said" dir="auto">{{range $i, $l := .Lines}}{{if $i}}<br>{{end}}{{$l}}{{end}}</p>{{end}}
+<small>{{if .Email}}{{.Email}}{{if .Known}}, who was signed in{{end}}{{else}}No address to answer to{{end}}{{if .Page}}, about {{if .PageLink}}<a href="{{.PageLink}}">{{.Page}}</a>{{else}}{{.Page}}{{end}}{{end}}. {{$.Viewer.When .At}}, #{{.ID}}{{if .Private}}, private{{end}}</small></div>
+{{if or .Reply .Answer}}<div class="go">{{with .Reply}}<a class="bt bt-s bt-sm" href="{{.}}">Answer</a>{{end}}{{if .Answer}}{{with .Stands}}<span class="pill pill-no-data">{{.}}</span>{{end}}<a class="bt bt-g bt-sm" href="{{.Answer}}">See the answer</a>{{end}}</div>{{end}}</div>
+{{end}}<div class="pane-f"><span class="help">{{num $d.From}} to {{num $d.To}} of {{num $d.Total}}. Never copy a message or an address into a public issue.</span>{{if or $d.Newer $d.Older}}<span class="chips">{{with $d.Newer}}<a class="bt bt-s" href="{{.}}" rel="prev">Newer</a>{{end}}{{with $d.Older}}<a class="bt bt-s" href="{{.}}" rel="next">Older</a>{{end}}</span>{{end}}</div>
+{{else if not $d.Error}}<div class="blank"><span class="ic">{{icon "flag"}}</span><h3>{{if $d.Filtered}}No message matches{{else if eq $q.State "closed"}}Nothing closed yet{{else if eq $q.State "waiting"}}Nobody waits for an answer{{else if eq $q.State "all"}}No messages yet{{else}}Nothing open{{end}}</h3><p>{{if $d.Filtered}}Try fewer words, or another subject.{{else if eq $q.State "closed"}}Messages you close stay here.{{else}}What people send through <a href="/contact">Talk to us</a> and <a href="/report-an-issue">Report an issue</a> comes here.{{with $d.Mailbox}} Private ones also go to {{.}}, up to {{$d.MailsADay}} a day.{{end}}{{end}}</p></div>{{end}}
 </section>
 {{end}}
 {{end}}

@@ -1,21 +1,20 @@
 {{define "app_waitlist_admin"}}
-<div class="ph"><div><span class="over">Admin</span><h1>Waitlist</h1><p>People waiting for a feature that is not open yet. Open a row to see its addresses, export them or write to them. Days are UTC.</p></div></div>
+<div class="ph"><div><span class="over">Admin</span><h1>Waitlist</h1><p>People who asked for something that is not open yet.</p></div></div>
 
 {{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
 
 {{if .Lists}}
-<section class="pane wls" id="lists" aria-label="Waiting lists">
-<div class="wl-head" aria-hidden="true"><span>Feature</span><span class="n">Waiting</span><span class="n">Not emailed yet</span><span></span></div>
-{{range .Lists}}{{$pro := .Pro}}{{$svc := .Services}}{{$key := .Key}}<details class="wl" id="wl-{{.Key}}"{{if eq .Key $.Feature}} open{{end}}>
-<summary><span class="nm"><b>{{.Name}}</b><span class="pill pill-nodata">{{dot "nodata"}}Coming soon</span></span><span class="n" data-l="Waiting">{{.Total}}</span><span class="n" data-l="Not emailed yet">{{.Untold}}</span><span class="chev">{{icon "chevron"}}</span></summary>
+{{$one := eq (len .Lists) 1}}<section class="pane wls" id="lists" aria-label="Waiting lists">
+{{range .Lists}}{{$pro := .Pro}}{{$svc := .Services}}{{$key := .Key}}<details class="wl" id="wl-{{.Key}}"{{if or $one (eq .Key $.Feature)}} open{{end}}>
+<summary><span class="nm"><b>{{.Name}}</b><span class="sub">{{count .Total "person" "people"}}{{if .Untold}}, {{if eq .Untold .Total}}none of them{{else}}{{.Untold}} not{{end}} emailed yet{{end}}</span></span><span class="chev">{{icon "chevron"}}</span></summary>
 <div class="wl-b">
-<div class="acts"><a class="bt bt-s" href="/admin/waitlist/export?feature={{.Key}}" download="waitlist-{{.Key}}.csv">Export CSV</a>{{if not .Nobody}}<a class="bt bt-p" href="/admin/write?list={{.Key}}">Email them</a>{{else if not .Only}}<span class="help">Everyone here has Pro for free.</span>{{end}}</div>{{with .Only}}<p class="help">{{.}}</p>{{end}}
-<div class="tw"><table class="t st"><thead><tr><th scope="col">Address</th><th scope="col">Joined (UTC)</th>{{if $svc}}<th scope="col">Service</th>{{end}}<th scope="col">From page</th><th scope="col" class="n">Times asked</th><th scope="col">Emailed</th>{{if $pro}}<th scope="col" class="r">Free Pro</th>{{end}}</tr></thead><tbody>
-{{range .Rows}}<tr><td data-l="Address" class="mono">{{.Email}}</td><td data-l="Joined" class="sub">{{.Joined}}</td>{{if $svc}}<td data-l="Service" class="mono">{{or .Service "—"}}</td>{{end}}<td data-l="From page" class="mono">{{.Source}}</td><td data-l="Times asked" class="n">{{.Asks}}</td><td data-l="Emailed" class="sub"><span class="wl-m">{{with .Notified}}<span>Ready notice: {{.}}</span>{{end}}{{if .WroteID}}<span>Written: <a href="/admin/write?id={{.WroteID}}">{{.Wrote}}</a></span>{{else if not .Notified}}<span>Not yet</span>{{end}}{{if or .WroteID (not .News) (and (eq $key "plan_pro") .Free)}}{{else}}<a class="bt bt-s bt-sm" href="/admin/write?list={{$key}}&amp;to={{.ID}}" aria-label="Email {{.Email}}">Email</a>{{end}}</span></td>{{if $pro}}<td class="r" data-l="Free Pro">{{if .Free}}<a href="/admin/free-pro">Through {{.Free}}</a>{{else}}<a class="bt bt-s bt-sm" href="/admin/free-pro?do=give&amp;waitlist={{.ID}}" aria-label="Give Pro free to {{.Email}}">Give Pro free</a>{{end}}</td>{{end}}</tr>{{end}}
-</tbody></table></div>
-{{if .More}}<p class="help">The newest {{len .Rows}} are shown. The export has all {{.Total}}.</p>{{end}}
+<div class="acts">{{if not .Nobody}}<a class="bt bt-p" href="/admin/write?list={{.Key}}">Email them</a>{{else if not .Only}}<span class="help">Everyone here has Pro for free.</span>{{end}}<a class="bt bt-s" href="/admin/waitlist/export?feature={{.Key}}" download="waitlist-{{.Key}}.csv">Download as CSV</a></div>{{with .Only}}<p class="help">{{.}}</p>{{end}}
+<div class="ops">
+{{range .Rows}}<div class="op"><div class="t"><b>{{.Email}}</b><p>Joined {{.Joined}} from {{.Source}}{{with .Service}}, for {{.}}{{end}}{{if gt .Asks 1}}, and asked {{.Asks}} times{{end}}. {{with .Notified}}{{if eq . "claimed, not sent"}}The “it’s ready” email may not have gone out.{{else}}Told that it’s ready on {{.}}.{{end}} {{end}}{{if .WroteID}}{{if eq .Wrote "not sent"}}<a href="/admin/write?id={{.WroteID}}">Your email</a> did not go out.{{else if eq .Wrote "on its way"}}<a href="/admin/write?id={{.WroteID}}">Your email</a> is on its way.{{else}}You <a href="/admin/write?id={{.WroteID}}">wrote to them</a> on {{.Wrote}}.{{end}}{{else if not .Notified}}Not emailed yet.{{end}}{{if .Free}} Has <a href="/admin/free-pro">Pro for free</a> until {{.Free}}.{{end}}</p></div><div class="go">{{if or .WroteID (not .News) (and (eq $key "plan_pro") .Free)}}{{else}}<a class="bt bt-s bt-sm" href="/admin/write?list={{$key}}&amp;to={{.ID}}" aria-label="Email {{.Email}}">Email</a>{{end}}{{if and $pro (not .Free)}}<a class="bt bt-s bt-sm" href="/admin/free-pro?do=give&amp;waitlist={{.ID}}" aria-label="Give Pro free to {{.Email}}">Give Pro free</a>{{end}}</div></div>
+{{end}}</div>
+{{if .More}}<p class="help">These are the newest {{len .Rows}}. The download has all {{.Total}}.</p>{{end}}
 </div>
 </details>{{end}}
 </section>
-{{else if not .Error}}<section class="pane"><div class="blank"><span class="ic">{{icon "list"}}</span><h3>No one is waiting yet</h3><p>A feature appears here when someone asks for it before it is open.</p></div></section>{{end}}
+{{else if not .Error}}<section class="pane"><div class="blank"><span class="ic">{{icon "list"}}</span><h3>Nobody waits</h3><p>When somebody asks for something that is not open yet, they come here.</p></div></section>{{end}}
 {{end}}

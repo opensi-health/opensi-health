@@ -17,7 +17,7 @@
 </form>
 {{if not (.Can "alerts")}}<div class="alerts-stack">{{template "look-alerts-bar" .D.Path}}</div>{{end}}
 {{end}}
-<div class="line"><a href="/" class="btn{{if eq .D.Code 404}}2{{end}}">Live status</a><a href="/tools" class="btn2">All Super&nbsp;Intelligence services</a>{{if and (eq .D.Code 404) (.Can "alerts")}}<a href="/alerts" class="btn2">Get alerts</a>{{end}}{{if and (eq .D.Code 404) .D.Path (hasPrefix (printf "%s" .D.Path) "/reports/") .HasReports}}<a href="{{.ReportsHref}}" class="btn2">Latest report</a>{{end}}</div>
+<div class="line">{{if and .Viewer.SignedIn (eq .D.Code 404)}}<a href="/app" class="btn">Go to Overview</a>{{end}}<a href="/" class="btn{{if eq .D.Code 404}}2{{end}}">Live status</a><a href="/tools" class="btn2">All Super&nbsp;Intelligence services</a>{{if and (eq .D.Code 404) (.Can "alerts") (not .Viewer.SignedIn)}}<a href="/alerts" class="btn2">Get alerts</a>{{end}}{{if and (eq .D.Code 404) .D.Path (hasPrefix (printf "%s" .D.Path) "/reports/") .HasReports}}<a href="{{.ReportsHref}}" class="btn2">Latest report</a>{{end}}</div>
 {{if .Issues}}<p class="small">Still stuck? <a href="/contact?about=wrong">Talk to us</a>.</p>{{end}}
 </div>
 {{end}}

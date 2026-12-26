@@ -23,10 +23,10 @@ const (
 
 var offersDone = map[string]string{
 	"saved":   "Saved. Nobody sees it until you turn it on.",
-	"on":      "It is on. Dodo Payments confirmed the price.",
-	"stopped": "Stopped. Everybody is asked the full price now. Who bought keeps the price they were sold.",
-	"deleted": "Deleted.",
-	"floor":   "Changed. The new lowest price counts from now on.",
+	"on":      "The offer is on. Dodo Payments confirmed the price.",
+	"stopped": "Stopped. New people pay the full price. Whoever bought keeps theirs.",
+	"deleted": "The draft is deleted.",
+	"floor":   "The lowest price is changed.",
 }
 
 // offerRow is an offer as the operators see it.
@@ -47,8 +47,8 @@ var offerStates = map[string]string{
 func (h *Handlers) offerRow(f store.Offer) offerRow {
 	st := h.Offers.state(f)
 	r := offerRow{
-		ID: f.ID, Name: f.Name, Code: f.Code, Month: dollars(f.Month), Year: dollars(f.Year), Keep: "While subscribed",
-		State: st, Days: "No days yet", Buyers: strconv.Itoa(f.Buyers), Draft: st == offerDraft,
+		ID: f.ID, Name: f.Name, Code: f.Code, Month: dollars(f.Month), Year: dollars(f.Year),
+		State: st, Days: "No days picked yet", Buyers: "No buyers yet", Draft: st == offerDraft,
 		Live: st == offerPlanned || st == offerRuns || st == offerFull || st == offerOff, Early: st == offerPlanned,
 	}
 
@@ -65,16 +65,21 @@ func (h *Handlers) offerRow(f store.Offer) offerRow {
 		r.Link = strings.TrimRight(h.d.BaseURL, "/") + "/pricing?offer=" + url.QueryEscape(f.Code)
 	}
 
+	// Said only where it ends: the page says once what holds otherwise.
 	if f.KeepYears > 0 {
-		r.Keep = quantity(f.KeepYears, "year", "years")
+		r.Keep = "Whoever buys keeps this price for " + quantity(f.KeepYears, "year", "years")
+	}
+
+	if f.Buyers > 0 {
+		r.Buyers = quantity(f.Buyers, "person", "people") + " bought it"
 	}
 
 	if f.MaxBuyers > 0 {
-		r.Buyers += " of " + grouped(f.MaxBuyers)
+		r.Buyers += ", of " + grouped(f.MaxBuyers) + " who can"
 	}
 
 	if !f.StartsAt.IsZero() && !f.EndsAt.IsZero() {
-		r.Days = shortDay(f.StartsAt) + " to " + shortDay(throughDay(f.EndsAt))
+		r.Days = "From " + shortDay(f.StartsAt) + " to " + shortDay(throughDay(f.EndsAt))
 	}
 
 	return r

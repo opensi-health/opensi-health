@@ -32,7 +32,7 @@ func TestPastDueIsNotShownAsPaidThrough(t *testing.T) {
 	for _, path := range []string{"/app", "/app/billing"} {
 		page := f.pages(f.cookie, path)
 
-		for _, want := range []string{"Pro stays on for now", "update the payment method", "Manage subscription"} {
+		for _, want := range []string{"Pro stays on for now", "update your payment method"} {
 			if !strings.Contains(strings.ToLower(page), strings.ToLower(want)) {
 				t.Errorf("%s does not say %q", path, want)
 			}
@@ -146,6 +146,10 @@ func TestOnHoldIsNotShownAsPaidThrough(t *testing.T) {
 	page := f.pages(f.cookie, "/app/billing")
 	if strings.Contains(page, "Paid through") || strings.Contains(page, "halted") || !strings.Contains(page, "On hold") {
 		t.Error("a subscription on hold is not shown as one whose payment failed")
+	}
+
+	if strings.Contains(page, CancelWords) {
+		t.Error("a plan that has stopped is said to stay on to the end of the month")
 	}
 
 	// The provider can charge it again: no second one is sold beside it.

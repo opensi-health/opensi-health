@@ -182,12 +182,12 @@ func TestSetRule(t *testing.T) {
 	// Refused, and nothing changes: a severity that is no problem, no
 	// channel, one that is not there, another team's, and another team's
 	// alert.
-	wantRefused(t, "operational", m.SetRule(ctx, 1, id, status.Operational, nil), http.StatusBadRequest, "Choose what to be alerted from")
-	wantRefused(t, "beyond the last", m.SetRule(ctx, 1, id, status.Major+1, nil), http.StatusBadRequest, "Choose what to be alerted from")
+	wantRefused(t, "operational", m.SetRule(ctx, 1, id, status.Operational, nil), http.StatusBadRequest, "Choose what to be alerted about")
+	wantRefused(t, "beyond the last", m.SetRule(ctx, 1, id, status.Major+1, nil), http.StatusBadRequest, "Choose what to be alerted about")
 	wantRefused(t, "none", m.SetRule(ctx, 1, id, status.Partial, []uint64{}), http.StatusBadRequest, "at least one channel")
 	wantRefused(t, "gone", m.SetRule(ctx, 1, id, status.Partial, []uint64{ids[0], 9999}), http.StatusBadRequest, "no longer there")
 	wantRefused(t, "another team's channel", m.SetRule(ctx, 1, id, status.Partial, theirs), http.StatusBadRequest, "no longer there")
-	wantRefused(t, "another team's alert", m.SetRule(ctx, 2, id, status.Partial, nil), http.StatusNotFound, "No such alert")
+	wantRefused(t, "another team's alert", m.SetRule(ctx, 2, id, status.Partial, nil), http.StatusNotFound, "That alert is not here any more")
 
 	if r := repo.rules[0]; r.MinSeverity != uint8(status.Major) || !slices.Equal(r.Channels, ids) {
 		t.Fatalf("a refused change was stored: %+v", r)
@@ -236,7 +236,7 @@ func TestChannelNames(t *testing.T) {
 
 	wantRefused(t, "renamed too long", m.RenameChannel(ctx, 1, ids[1], long+"x"), http.StatusBadRequest, "too long")
 	wantRefused(t, "renamed as another", m.RenameChannel(ctx, 1, ids[1], "pay ments"), http.StatusBadRequest, "already have")
-	wantRefused(t, "another team's", m.RenameChannel(ctx, 2, ids[1], "Mine"), http.StatusNotFound, "No such channel")
+	wantRefused(t, "another team's", m.RenameChannel(ctx, 2, ids[1], "Mine"), http.StatusNotFound, "That channel is not here any more")
 
 	// Its own name again, in other letters, is no clash.
 	if err := m.RenameChannel(ctx, 1, ids[0], "Pay Ments"); err != nil {

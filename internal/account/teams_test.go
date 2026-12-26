@@ -124,6 +124,10 @@ func (r *teamsRig) dashboard(cookie string) string {
 func section(page, id string) string {
 	_, rest, ok := strings.Cut(page, `<section class="pane" id="`+id+`"`)
 	if !ok {
+		_, rest, ok = strings.Cut(page, `<section class="pane ops" id="`+id+`"`)
+	}
+
+	if !ok {
 		return ""
 	}
 
@@ -1002,7 +1006,7 @@ func TestAPostFromATeamThatJustDowngraded(t *testing.T) {
 
 	for _, want := range []string{
 		"You are no longer acting in that team", `"ada's team" is on the Free plan, which includes 1 seat.`,
-		`You are now acting in "carol's team". Nothing was changed.`, "Back to the dashboard",
+		`You are now acting in "carol's team". Nothing was changed.`, "Go to Overview",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page does not say %q:\n%s", want, page)

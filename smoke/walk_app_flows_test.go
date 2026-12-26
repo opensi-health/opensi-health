@@ -143,9 +143,9 @@ func walkAFree(t *testing.T, v walkAView) {
 	p.pick("severity", "#bulk-sev", "major-outage")
 	p.look("free alerts one picked")
 	p.press("free alerts severity changed", `#bulk-form button[value="severity"]`)
-	p.noticed("free alerts severity changed", "“Alert me from” changed for 1 alert.")
+	p.noticed("free alerts severity changed", "“Alert me about” changed for 1 alert.")
 
-	if got := p.str(`document.querySelector(` + q(row(id)+` td[data-l="Alert me from"]`) + `).textContent`); !strings.HasPrefix(got, "Major outage") {
+	if got := p.str(`document.querySelector(` + q(row(id)+` td[data-l="Alert me about"]`) + `).textContent`); !strings.HasPrefix(got, "Major outage") {
 		failf(t, "%s: after changing it the alert is from %q, want a major outage", v, got)
 	}
 
@@ -289,7 +289,8 @@ func walkAPro(t *testing.T, v walkAView) {
 	p.press("pro key shown once", `#add-key button[type="submit"]`)
 	secret := p.text("#reveal-value")
 
-	p.clickThrough("Done", `#reveal .df a`)
+	p.clickThrough("Next: get the script", `#reveal .df a`)
+	p.goTo("/app/checks")
 	p.look("pro keys filled")
 
 	if secret == "" || strings.Contains(p.body(), secret) {
@@ -329,7 +330,8 @@ func walkAPro(t *testing.T, v walkAView) {
 	p.clear("pro report token shown once", "#reveal .db p, #reveal .dh h2")
 
 	token := p.text("#reveal pre")
-	p.clickThrough("Done", `#reveal .df a`)
+	p.clickThrough("Next: get the script", `#reveal .df a`)
+	p.goTo("/app/checks")
 	p.look("pro check never reported")
 	p.clear("pro check never reported", "#probes .svc, #probes button, #probes a.bt")
 	p.visit("pro check setup panel", "/app/checks")

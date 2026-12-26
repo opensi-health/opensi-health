@@ -46,10 +46,12 @@ func TestTheOverviewAsksOnlyForWhatAPersonCanDo(t *testing.T) {
 		workErr error
 	)
 
+	w.PostHogKey, w.PostHogHost, w.PostHogAssets = "phc_test", "https://ph.example.test", "https://pa.example.test"
 	w.Vitals = func(time.Time) vitals.View { return view }
 	w.Work = func(context.Context, time.Time) (store.OperatorWork, error) { return work, workErr }
 	w.Launch = func(*gofr.Context) ([]Switch, []WaitCount, error) {
-		return nil, []WaitCount{{Waiting: 2}, {Waiting: 3}}, nil
+		// An open one has no list on /admin/waitlist, so it is not counted.
+		return nil, []WaitCount{{Waiting: 2}, {Waiting: 3}, {Live: true, Open: true, Waiting: 40}}, nil
 	}
 
 	get := func() string {
@@ -64,26 +66,30 @@ func TestTheOverviewAsksOnlyForWhatAPersonCanDo(t *testing.T) {
 	body := get()
 	needs := part(t, body, "attention")
 
-	mustHave(t, "a quiet day", body, "Nothing needs you.")
+	mustHave(t, "a quiet day", body, "Nothing needs you right now.")
 	mustHave(t, "a quiet day", needs, "All clear")
 	mustLack(t, "a quiet day", needs, "pill-")
 	mustHave(t, "going on", part(t, body, "going-on"), "Nothing here needs you", "No incident is open")
-	mustHave(t, "the server", part(t, body, "server"), "0.030 of 0.15 cores · 20%", "142 of 250 MiB · 57%", "19 of 20 ready within 300 ms",
-		"Half within 30 ms, of 412 pages in the last hour", "Started 3 hours ago")
+	mustHave(t, "the server", part(t, body, "server"), "20% in use", "57% in use", "142 of 250 MB", "30 ms", "19 of 20 within 300 ms, from 412 pages in the last hour", "Started 3 hours ago")
 	mustLack(t, "the server", part(t, body, "server"), "At its limit", "Nearly full", "Slow")
-	mustHave(t, "in use", part(t, body, "use"), "20 email, 3 Slack, 1 Discord", "7 places", "12, 1 not answering now", ">Corrections<", "31 readers", "5 addresses", "/admin/waitlist")
+	mustHave(t, "in use", part(t, body, "use"), "20 email, 3 Slack, 1 Discord", "Alerts without an account</dt><dd>7<", "12, 1 not answering", `<a href="/admin/digest">31</a>`, `<a href="/admin/waitlist">5</a>`)
 
 	// A bad evening: each thing once, and each with what to do.
 	view.Processor = vitals.Processor{Known: true, Cores: 0.149, Limit: 0.15, Share: 0.993, High: true, Since: now.Add(-83 * time.Minute)}
 	view.Memory = vitals.Memory{Known: true, Used: 236 << 20, Limit: 250 << 20, Share: 0.944, High: true}
 	view.Pages = vitals.Pages{Read: 412, Half: 500 * time.Millisecond, Most: 5 * time.Second, Slow: true}
-	work.PaymentsStuck, work.Corrections, work.AlertsFailed, work.AlertsCapped = 1, 2, map[string]int{"webhook": 2, "email": 1}, 4
+	work.PaymentsLate, work.LateWho = 1, []string{"ann@example.com"}
+	work.PaymentsStopped, work.StoppedWho = 2, []string{"bob@example.com", "cy@example.com"}
+	work.Corrections, work.AlertsFailed, work.AlertsCapped = 2, map[string]int{"webhook": 2, "email": 1}, 4
 
 	body = get()
 	mustHave(t, "a bad evening", body, "6 things need you.")
-	mustHave(t, "a bad evening", part(t, body, "attention"), "The processor is at its limit", "0.15 of 0.15 cores in use, for 83 min. Pages are slow because of it.",
-		"Memory is nearly used up", "236 of 250 MiB", "1 payment failed", "2 corrections from an owner to answer", `href="/admin/owners"`,
-		"3 alerts did not go out", "1 email, 2 webhook or other chat", "the server log has the reason", "4 alert emails left out")
+	mustHave(t, "a bad evening", part(t, body, "attention"), "The processor is at its limit", "It has been for 83 min. Pages are slow because of it.",
+		"Memory is nearly used up", "236 of 250 MB", "1 payment failed", "2 owners ask for a correction", `href="/admin/owners"`,
+		"3 alerts did not go out", "1 email, 2 webhook or other chat", "the server log says why", "4 alert emails not sent", "From a***@example.com. The payment company tries again by itself.", `href="https://app.dodopayments.com"`,
+		"2 plans stopped over a failed payment", "From b***@example.com, c***@example.com. The paid plan has stopped until they pay.")
+	mustLack(t, "masked addresses", body, "ann@example.com", "bob@example.com")
+	mustLack(t, "a page with an address", body, "phc_test")
 	mustLack(t, "a bad evening", part(t, body, "attention"), "All clear", ">Pages are slow<", "Incident")
 	mustHave(t, "the server", part(t, body, "server"), "At its limit", "Nearly full", "Slow")
 
@@ -151,7 +157,7 @@ func TestLateChecksAreSaidOnTheOverview(t *testing.T) {
 	}
 
 	n := serverNeeds(vitals.View{}, sched.Punctual{Checks: 900, Late: 300, Worst: 75 * time.Second, Often: true}, now)
-	if len(n) != 1 || n[0].Text != "300 checks of the last hour started more than 10 s after their time, the latest by 75 s." {
+	if len(n) != 1 || n[0].Text != "300 checks in the last hour began more than 10 seconds late, the latest by 75 s." {
 		t.Errorf("%+v", n)
 	}
 
@@ -196,11 +202,11 @@ func TestTheOverviewSaysWhenTheBudgetIsSpent(t *testing.T) {
 		says          string
 	}{
 		{"nothing spent", keyed, budget, 0, ""},
-		{"most of it", keyed, budget, 0.9 * budget, "Today’s check budget is nearly used up"},
+		{"most of it", keyed, budget, 0.9 * budget, "Today’s budget for calls is nearly used up"},
 		// Under the whole budget, and still no call fits what is left.
-		{"no room for a call", keyed, budget, budget - cheapest/2, "Today’s check budget is used up"},
-		{"all of it", keyed, budget, budget, "Today’s check budget is used up"},
-		{"too small for a call", keyed, cheapest / 2, 0, "No model check fits the day’s budget"},
+		{"no room for a call", keyed, budget, budget - cheapest/2, "Today’s budget for calls is used up"},
+		{"all of it", keyed, budget, budget, "Today’s budget for calls is used up"},
+		{"too small for a call", keyed, cheapest / 2, 0, "The day’s budget is too small for one call to a model"},
 		{"no model is called", nil, budget, budget, ""},
 	} {
 		cost.Cost.DailyBudgetUSD = c.budget
@@ -217,6 +223,6 @@ func TestTheOverviewSaysWhenTheBudgetIsSpent(t *testing.T) {
 		}
 
 		mustHave(t, c.name, needs, c.says, `href="/admin/spend"`)
-		mustLack(t, c.name, body, "Nothing needs you.", "All clear")
+		mustLack(t, c.name, body, "Nothing needs you right now.", "All clear")
 	}
 }

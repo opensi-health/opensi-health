@@ -70,12 +70,56 @@ func named(what, body, button string, name func(ctx *gofr.Context, s *Session, i
 }
 
 func (h *Handlers) askAlert() asker {
-	return named("alert", "You will not be told about it any more. You can undo this for 10 minutes.", "Remove",
-		func(ctx *gofr.Context, s *Session, id uint64) string { return h.alertName(ctx, s, id) })
+	return func(ctx *gofr.Context, s *Session) question {
+		q := question{Title: "Remove this alert?", Body: "We stop telling you about its problems. You can undo this for 10 minutes.", Button: "Remove alert"}
+
+		if id, err := pathID(ctx); err == nil {
+			if !h.fitsBack(ctx, s, []uint64{id}) {
+				q.Body = "We stop telling you about its problems. It can’t be put back: " + Name(s.Plan) + " covers alerts for " +
+					quantity(LimitsFor(s.Plan).MaxAlertServices, "service", "services") + "."
+			}
+
+			if n := h.alertName(ctx, s, id); n != "" {
+				q.Title = "Remove your alert for " + alertOf(n) + "?"
+			}
+		}
+
+		return q
+	}
 }
 
-// askedChannel is a channel by the name the team gave it, or by its kind and
-// where it goes.
+// fitsBack reports whether the plan would take these alerts again once they
+// are removed, which is what an undo asks. Where the alerts can't be read,
+// the undo itself says.
+func (h *Handlers) fitsBack(ctx context.Context, s *Session, ids []uint64) bool {
+	limit := LimitsFor(s.Plan).MaxAlertServices
+	if h.d.Alerts == nil || limit == Unlimited {
+		return true
+	}
+
+	rules, err := h.d.Alerts.Rules(ctx, s.TeamID)
+	if err != nil {
+		return true
+	}
+
+	kept, gone := map[uint32]bool{}, map[uint32]bool{}
+
+	for _, r := range rules {
+		if !slices.Contains(ids, r.ID) {
+			kept[r.ServiceID] = true
+		}
+	}
+
+	for _, r := range rules {
+		if slices.Contains(ids, r.ID) && !kept[r.ServiceID] {
+			gone[r.ServiceID] = true
+		}
+	}
+
+	return len(gone) == 0 || len(kept)+len(gone) <= limit
+}
+
+// askedChannel is a channel by the name the team gave it, or by where it goes.
 func (h *Handlers) askedChannel(ctx context.Context, s *Session, id uint64) string {
 	if h.d.Alerts == nil {
 		return ""
@@ -88,7 +132,11 @@ func (h *Handlers) askedChannel(ctx context.Context, s *Session, id uint64) stri
 				return c.Name
 			}
 
-			return channelHint(c)
+			if c.Kind == ChannelEmail && c.Target != "" {
+				return c.Target
+			}
+
+			return channelOf(channelHint(c))
 		}
 	}
 
@@ -96,11 +144,14 @@ func (h *Handlers) askedChannel(ctx context.Context, s *Session, id uint64) stri
 }
 
 func (h *Handlers) askChannel() asker {
-	ask := named("channel", "Alerts stop going there. You can undo this for 10 minutes.", "Remove",
-		func(ctx *gofr.Context, s *Session, id uint64) string { return h.askedChannel(ctx, s, id) })
-
 	return func(ctx *gofr.Context, s *Session) question {
-		q := ask(ctx, s)
+		q := question{Title: "Remove this channel?", Body: "You can undo this for 10 minutes.", Button: "Remove channel"}
+
+		if id, err := pathID(ctx); err == nil {
+			if n := h.askedChannel(ctx, s, id); n != "" {
+				q.Title = "Stop sending alerts to " + n + "?"
+			}
+		}
 
 		// An alert that goes only there would go nowhere, which its owner
 		// should hear before and not after.

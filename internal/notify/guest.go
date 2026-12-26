@@ -13,6 +13,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/netguard"
 	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
@@ -61,7 +62,7 @@ func (g *Guests) Address(ctx context.Context, raw string) (string, error) {
 
 	switch {
 	case err != nil:
-		return "", httpx.BadRequest("That address was refused: " + err.Error() + ".")
+		return "", httpx.BadRequest(netguard.Say(err))
 	case slackHost(u):
 		return account.ChannelSlack, nil
 	case discordHook(u):

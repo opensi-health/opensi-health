@@ -66,9 +66,9 @@ func TestAdminListsNamedCausesAndLinksToReview(t *testing.T) {
 	page := do(t, w.admin, in{url: "/admin"})
 
 	mustHave(t, "/admin", page.body,
-		"Links between services", "2 causes named in 90 days", " without a link", "This is due to an ongoing AWS outage.", `action="/admin/cause/`+strconv.FormatUint(id, 10)+`/hide"`, `name="csrf" value="tok"`,
-		old.Source, "Checked 2025-01-01",
-		">No link<", "Groq", "Supabase")
+		"Blamed on another provider", "2 causes in 90 days", " new to us", "This is due to an ongoing AWS outage.", `action="/admin/cause/`+strconv.FormatUint(id, 10)+`/hide"`, `name="csrf" value="tok"`,
+		old.Source, "Last checked 2025-01-01",
+		">New link<", "Groq", "Supabase")
 
 	if s := leaks(page.body); s != "" {
 		t.Errorf("the admin page shows %q", s)

@@ -14,14 +14,14 @@
 <section class="pane acts-row" id="open" aria-label="Pro given for free">
 <div class="tw"><table class="t st"><thead><tr><th scope="col">Address</th><th scope="col">State</th><th scope="col">Last day</th><th scope="col">Emailed</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Rows}}<tr><td data-l="Address" class="what"><span class="mono">{{.Email}}</span>{{with .Note}}<small class="break-words">{{.}}</small>{{end}}</td>
-<td data-l="State">{{if .Waits}}<span class="pill pill-nodata">{{dot "nodata"}}Not signed in yet</span>{{else}}<span class="pill pill-ok">{{dot "ok"}}On since {{.Since}}</span>{{end}}</td>
+<td data-l="State" class="since">{{if .Waits}}<span class="pill pill-nodata">{{dot "nodata"}}Not signed in yet</span>{{else}}<span class="pill pill-ok whitespace-nowrap">{{dot "ok"}}On since {{.Since}}</span>{{end}}</td>
 <td data-l="Last day">{{.Last}}</td><td data-l="Emailed" class="sub">{{or .Mailed "Not yet"}}</td>
 <td class="r"><div class="row-acts">{{if .CanMail}}<a class="bt bt-s bt-sm" href="{{$path}}?do=mail&amp;id={{.ID}}" aria-label="Email {{.Email}}">Email</a>{{end}}<a class="bt bt-s bt-sm" href="{{$path}}?do=change&amp;id={{.ID}}" aria-label="Change the last day of {{.Email}}">Change</a><a class="bt bt-d bt-sm" href="{{$path}}?do=end&amp;id={{.ID}}" aria-label="End the free Pro of {{.Email}}">End</a></div></td></tr>{{end}}
 </tbody></table></div>
 </section>
 {{else}}<section class="pane"><div class="blank"><span class="ic">{{icon "gift"}}</span><h3>Nobody has Pro for free</h3><p>Give it to somebody on the <a href="/admin/waitlist">waitlist</a>, or to any address.</p></div></section>{{end}}
 
-<p class="help" id="fp-why">Why {{.Limit}}: a free place costs no money, it uses email. One account gets about 2 or 3 alert emails a day, and the mail plan sends 100 a day for the whole site, of which {{.MailShare}} are left for this. {{if not .Room}}No place is free now: end one, or raise FREE_PRO_LIMIT.{{else}}FREE_PRO_LIMIT changes it.{{end}}</p>
+<p class="help" id="fp-why">{{if not .Room}}No place is left. End one, or allow more. {{end}}There are {{.Limit}} places because each account gets 2 or 3 alert emails a day, and {{.MailShare}} of the 100 emails the site can send a day are kept for them. FREE_PRO_LIMIT in the server’s settings changes the number.</p>
 
 {{if .Over}}
 <details class="pane" id="over"><summary class="pane-h"><h2>Ended</h2><span class="sub">{{len .Over}}</span></summary>

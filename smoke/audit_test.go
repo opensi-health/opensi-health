@@ -77,7 +77,7 @@ func TestAuditLogActivity(t *testing.T) {
 	// The activity lists the action, without the key.
 	p.goTo(activityPage)
 
-	if got := p.activity(); len(got) != 2 || !strings.HasSuffix(got[0], ` Created the API key "`+keyName+`". Done`) {
+	if got := p.activity(); len(got) != 2 || !strings.HasSuffix(got[0], ` Created the API key “`+keyName+`”. Done`) {
 		failf(t, "/app Create API key: the activity is %q, want the new key first", got)
 	}
 
@@ -125,14 +125,14 @@ func TestAuditLogActivity(t *testing.T) {
 	p.goTo(activityPage)
 
 	want := []string{
-		"Tried to revoke an API key. Refused: nothing with that ID belongs to this team. Refused",
+		"Tried to revoke an API key. Refused: it was not there any more. Refused",
 		"Sent a form that was not accepted. Refused: the form had expired. Refused",
 		"Invited " + masked(member) + " to the team. Done",
-		`Removed the alert "` + service + `, status". Done`,
-		`Added the channel "email ` + masked(owner) + `". Done`,
-		`Added the alert "` + service + `, status". Done`,
-		`Revoked the API key "` + keyName + `". Done`,
-		`Created the API key "` + keyName + `". Done`,
+		`Removed the alert for ` + service + `. Done`,
+		`Added the channel Email (` + masked(owner) + `). Done`,
+		`Added an alert for ` + service + `. Done`,
+		`Revoked the API key “` + keyName + `”. Done`,
+		`Created the API key “` + keyName + `”. Done`,
 		"Signed in with a sign-in link. Done",
 	}
 
@@ -154,7 +154,7 @@ func TestAuditLogActivity(t *testing.T) {
 
 	section := p.text("#activity")
 
-	for _, say := range []string{"Activity", "What was done in this team, and what was refused.", "Times are UTC.", "Rows are kept for 365 days."} {
+	for _, say := range []string{"Activity", "What was done in your account, newest first.", "Times are UTC.", "Kept for 365 days."} {
 		if !strings.Contains(section, say) {
 			failf(t, "/app Activity: the section does not say %q", say)
 		}
@@ -205,7 +205,7 @@ func TestAuditLogActivity(t *testing.T) {
 		failf(t, "/app as a member of the owner's team: the activity is %q, want the switch alone", mine)
 	}
 
-	if got := m.text("#activity"); !strings.Contains(got, "What you did in this team.") || strings.Contains(got, keyName) || strings.Contains(got, masked(owner)) {
+	if got := m.text("#activity"); !strings.Contains(got, "What you did here.") || strings.Contains(got, keyName) || strings.Contains(got, masked(owner)) {
 		failf(t, "/app as a member: the section shows more than the member's own rows: %q", got)
 	}
 
@@ -218,7 +218,7 @@ func TestAuditLogActivity(t *testing.T) {
 	m.submit("/app/alerts Add alert: the member adds an alert", `#alert-form button[type="submit"]`, 200)
 	m.goTo(activityPage)
 
-	if got := m.activity(); len(got) != 2 || !strings.HasSuffix(got[0], ` Added the alert "`+service+`, status". Done`) {
+	if got := m.activity(); len(got) != 2 || !strings.HasSuffix(got[0], ` Added an alert for `+service+`. Done`) {
 		failf(t, "/app as a member, after adding an alert: the activity is %q", got)
 	}
 
@@ -228,7 +228,7 @@ func TestAuditLogActivity(t *testing.T) {
 	p.goTo(activityPage)
 
 	now := p.activity()
-	if len(now) != len(want)+2 || !strings.HasSuffix(now[0], " "+masked(member)+` Added the alert "`+service+`, status". Done`) ||
+	if len(now) != len(want)+2 || !strings.HasSuffix(now[0], " "+masked(member)+` Added an alert for `+service+`. Done`) ||
 		!strings.HasSuffix(now[1], " "+masked(member)+" Switched to this team. Done") {
 		failf(t, "/app as the owner, after the member acted: the first rows are %q", now[:min(2, len(now))])
 	}
@@ -302,12 +302,12 @@ func TestAuditLogActivity(t *testing.T) {
 
 	a.see("/admin/audit", a.goTo("/admin/audit"), 200, "Audit log")
 
-	all := a.rows("#rows")
+	all := a.ops("#rows")
 	if len(all) == 0 {
 		fatalf(t, "/admin/audit: no rows")
 	}
 
-	if got := a.text("main"); !strings.Contains(got, "Times are UTC.") || !strings.Contains(got, "Rows are kept for 365 days.") ||
+	if got := a.text("main"); !strings.Contains(got, "It is kept for 365 days.") ||
 		!strings.Contains(got, "no IP address") {
 		failf(t, "/admin/audit: the page does not say what it shows: %q", firstLine(got))
 	}
@@ -319,8 +319,8 @@ func TestAuditLogActivity(t *testing.T) {
 		resize(a, w)
 		a.goTo("/admin/audit")
 
-		if in := a.num(`(e => e.scrollWidth - e.clientWidth)(document.querySelector("#rows .tw"))`); in > 0 {
-			failf(t, "/admin/audit at %dpx: the table scrolls sideways by %.0fpx", w, in)
+		if in := a.num(`(e => e.scrollWidth - e.clientWidth)(document.querySelector("#rows"))`); in > 0 {
+			failf(t, "/admin/audit at %dpx: the list scrolls sideways by %.0fpx", w, in)
 		}
 	}
 
@@ -329,7 +329,7 @@ func TestAuditLogActivity(t *testing.T) {
 
 	// Filter by action: the form, not a typed URL. It is in a side panel.
 	a.click("/admin/audit Filter", `main .ph a[href="#filters"]`)
-	a.fill("/admin/audit filter", "#audit-action", "apikey.")
+	a.pick("/admin/audit filter", "#audit-action", "apikey.")
 	a.see("/admin/audit filter: Apply", a.clickThrough("/admin/audit filter: Apply", `form[action="/admin/audit"] button[type="submit"]`), 200, "Audit log")
 
 	if loc := a.location(); !strings.Contains(loc, "action=apikey.") {
@@ -340,11 +340,11 @@ func TestAuditLogActivity(t *testing.T) {
 		failf(t, "/admin/audit filter: the form shows %q, want the filter that is applied", got)
 	}
 
-	filtered := a.rows("#rows")
+	filtered := a.ops("#rows")
 	ours := 0
 
 	for _, row := range filtered {
-		if !strings.Contains(row, " apikey.") {
+		if !strings.Contains(row, "apikey.") {
 			failf(t, "/admin/audit?action=apikey.: a row of another action: %q", row)
 		}
 
@@ -372,23 +372,23 @@ func TestAuditLogActivity(t *testing.T) {
 	// The refusals of this test are there for operators: by outcome.
 	a.see("/admin/audit?outcome=refused", a.goTo("/admin/audit?outcome=refused&action=csrf."), 200, "Audit log")
 
-	if got := a.rows("#rows"); len(got) == 0 || !strings.Contains(strings.Join(got, "\n"), "route /app/keys") {
+	if got := a.ops("#rows"); len(got) == 0 || !strings.Contains(strings.Join(got, "\n"), "route /app/keys") {
 		failf(t, "/admin/audit refused forms: %q, want the refused form with its route", got)
 	}
 
 	// A filter that does not parse says how to write it, and lists nothing.
-	if st := a.goTo("/admin/audit?team=acme"); st != 400 || !strings.Contains(a.alert(), "The team filter must be a team ID: a whole number such as 42") {
+	if st := a.goTo("/admin/audit?team=acme"); st != 400 || !strings.Contains(a.alert(), "A team’s number is a whole number, such as 42.") {
 		failf(t, "/admin/audit?team=acme: HTTP %d, alert %q; want a 400 that says what a team filter is", st, a.alert())
 	}
 
-	if got := a.rows("#rows"); len(got) != 0 {
+	if got := a.ops("#rows"); len(got) != 0 {
 		failf(t, "/admin/audit?team=acme: a refused filter listed %d rows", len(got))
 	}
 
 	a.shot("the audit log, a filter that does not parse")
 	a.clean("/admin/audit bad filter", "HTTP 400")
 
-	if st := a.goTo("/admin/audit?from=2026-13-40"); st != 400 || !strings.Contains(a.alert(), `The "from" date must look like 2026-10-06`) {
+	if st := a.goTo("/admin/audit?from=2026-13-40"); st != 400 || !strings.Contains(a.alert(), "Pick the first day") {
 		failf(t, "/admin/audit?from=2026-13-40: HTTP %d, alert %q", st, a.alert())
 	}
 

@@ -134,7 +134,7 @@ func (a *accounts) viewer(ctx *gofr.Context) web.Viewer {
 	return web.Viewer{
 		SignedIn: true, ID: account.DistinctID(s), Email: s.Email, Admin: admin, NoAds: !account.ShowAds(s.Plan), CSRF: s.CSRF,
 		Team: team, Plan: account.Name(s.Plan), Pro: s.Plan != account.Free, Services: a.h.ServicesOn(),
-		TestMode: admin && a.h.Billing != nil && a.h.Billing.DodoTesting(),
+		TestMode: admin && a.h.Billing != nil && a.h.Billing.DodoTesting(), Times: s,
 	}
 }
 
@@ -834,7 +834,7 @@ func (a *accounts) launch(ctx *gofr.Context) ([]web.Switch, []web.WaitCount, err
 
 	counts := make([]web.WaitCount, 0, len(lines))
 	for _, l := range lines {
-		counts = append(counts, web.WaitCount{Key: l.Key, Name: l.Name, Live: l.Live, Total: l.Total, Waiting: l.Waiting, Stuck: l.Stuck})
+		counts = append(counts, web.WaitCount{Key: l.Key, Name: l.Name, Live: l.Live, Open: l.Open, Total: l.Total, Waiting: l.Waiting, Stuck: l.Stuck})
 	}
 
 	return switches, counts, nil

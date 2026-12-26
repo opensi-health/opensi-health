@@ -200,7 +200,7 @@ func TestAdminWaitlistShowsTheService(t *testing.T) {
 	}
 
 	page := html(t, out)
-	if !strings.Contains(page, `<th scope="col">Service</th>`) || !strings.Contains(page, `<td data-l="Service" class="mono">openai</td>`) {
+	if !strings.Contains(page, ", for openai") {
 		t.Errorf("the operators' list does not show the row's service")
 	}
 }
@@ -329,11 +329,11 @@ func TestAdminWaitlistShowsANamedAliasAsItsService(t *testing.T) {
 	}
 
 	page := html(t, out)
-	if strings.Count(page, `<td data-l="Service" class="mono">openai</td>`) != 1 || strings.Contains(page, `<td data-l="Service" class="mono">chatgpt</td>`) {
+	if strings.Count(page, ", for openai") != 1 || strings.Contains(page, ", for chatgpt") {
 		t.Errorf("the row stored as chatgpt is not shown as openai")
 	}
 
-	if !strings.Contains(page, `<td data-l="Service" class="mono">left-the-catalog</td>`) {
+	if !strings.Contains(page, ", for left-the-catalog") {
 		t.Errorf("the row of a service that left the catalog lost what was stored")
 	}
 

@@ -36,7 +36,7 @@ func newFakeGuests() *fakeGuests {
 func (f *fakeGuests) Address(_ context.Context, raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" {
-		return "", httpx.BadRequest("That address was refused: use an https address.")
+		return "", httpx.BadRequest("The address has to start with https://.")
 	}
 
 	switch u.Hostname() {
@@ -298,7 +298,7 @@ func TestI141ASetupThatFailsKeepsThePicks(t *testing.T) {
 		"four picked":     {with(picksOf("svc-001", "svc-002", "svc-003", "svc-004"), "to", "slack"), "Free covers 3 services, and you picked 4."},
 		"four and a link": {with(picksOf("svc-001", "svc-002", "svc-003", "svc-004"), "to", "slack", "url", slackHook), "you picked 4"},
 		"empty address":   {with(picksOf("svc-001"), "to", "slack", "url", " "), "Paste the address first."},
-		"bad address":     {with(picksOf("svc-001"), "to", "webhook", "url", "http://x.example"), "That address was refused"},
+		"bad address":     {with(picksOf("svc-001"), "to", "webhook", "url", "http://x.example"), "The address has to start with https"},
 	} {
 		page := r.see(connectPath, tc.form)
 		if !strings.Contains(page, tc.want) || !strings.Contains(page, `role="alert"`) {

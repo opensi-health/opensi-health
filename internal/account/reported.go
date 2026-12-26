@@ -38,7 +38,7 @@ const reportedEvery = 60
 // The answers of the report endpoint.
 var (
 	ErrReportToken = httpx.Unauthorized("The report token is not valid. Add the check again on your dashboard to get a new one.")
-	ErrReportPlan  = httpx.Forbidden("This check is beyond your plan's allowance, so its reports are not stored. Upgrade, or remove another check.")
+	ErrReportPlan  = httpx.Forbidden("This check is beyond your plan's allowance, so its reports are not stored. Remove another check first, or change your plan.")
 	ErrReportSoon  = httpx.TooMany("A report for this check arrived less than 30 seconds ago. The next one counts.")
 )
 
@@ -92,7 +92,7 @@ func (p *Probes) CreateReported(ctx context.Context, teamID uint64, plan Plan, i
 	case in.Name == "" || len(in.Name) > 128:
 		return "", httpx.BadRequest("Give the check a name of up to 128 characters.")
 	case !p.knownKind(in.Kind):
-		return "", httpx.BadRequest("Unknown provider.")
+		return "", httpx.BadRequest("Pick the provider from the list.")
 	case len(in.Model) > 255:
 		return "", httpx.BadRequest("The model name is too long. Use up to 255 characters.")
 	case in.ServiceID == 0:
@@ -102,7 +102,7 @@ func (p *Probes) CreateReported(ctx context.Context, teamID uint64, plan Plan, i
 	case !reportModel.MatchString(in.Model):
 		return "", httpx.BadRequest("Write the model ID exactly as your provider names it: letters, digits and . _ - : / @ + only.")
 	case len(in.BaseURL) > 512:
-		return "", httpx.BadRequest("The URL is too long. Use up to 512 characters.")
+		return "", httpx.BadRequest("The address is too long. Use up to 512 characters.")
 	}
 
 	if _, ok := callFor(in.Kind, in.BaseURL, in.Model); !ok {

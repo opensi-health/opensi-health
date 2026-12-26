@@ -696,8 +696,11 @@ func (h *Handlers) AppWaitlistJoin(ctx *gofr.Context) (any, error) {
 
 // waitCountView is one line of the counts on the operators' pages.
 type waitCountView struct {
-	Key, Name             string
-	Live                  bool
+	Key, Name string
+	Live      bool
+	// Open: the configuration opens it (Live is true for all of them in
+	// development mode).
+	Open                  bool
 	Total, Waiting, Stuck int
 }
 
@@ -725,7 +728,7 @@ func (h *Handlers) WaitlistCounts(ctx context.Context) ([]WaitlistLine, error) {
 
 	for _, c := range counts {
 		f, _ := FeatureOf(c.Feature)
-		out = append(out, WaitlistLine{Key: f.Key, Name: f.Name, Live: h.caps.Live(f.Key), Total: c.Total, Waiting: c.Waiting, Stuck: c.Stuck})
+		out = append(out, WaitlistLine{Key: f.Key, Name: f.Name, Live: h.caps.Live(f.Key), Open: h.caps.Open(f.Key), Total: c.Total, Waiting: c.Waiting, Stuck: c.Stuck})
 	}
 
 	return out, nil
@@ -850,10 +853,10 @@ func (h *Handlers) AdminWaitlist(ctx *gofr.Context) (any, error) {
 
 		for _, r := range rows {
 			v := h.waitRow(r)
-			v.Wrote, v.WroteID = wroteWord(wrote[r.Email], shortDay)
+			v.Wrote, v.WroteID = wroteWord(wrote[r.Email], s.Day)
 			// The day is enough on the page. The export has the time.
-			if v.Joined = shortDay(r.CreatedAt); !r.NotifiedAt.IsZero() {
-				v.Notified = shortDay(r.NotifiedAt)
+			if v.Joined = s.Day(r.CreatedAt); !r.NotifiedAt.IsZero() {
+				v.Notified = s.Day(r.NotifiedAt)
 			}
 
 			if l.Pro {

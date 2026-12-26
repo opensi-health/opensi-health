@@ -115,7 +115,7 @@ func TestAlertPicker(t *testing.T) {
 
 			p.goTo("/app/alerts#add-alert")
 
-			if p.has(fmt.Sprintf(option, "midjourney")) || !strings.Contains(p.text("#alert-form"), "one digest a day") {
+			if p.has(fmt.Sprintf(option, "midjourney")) || !strings.Contains(p.text("#alert-form"), "email comes once a day") {
 				failf(t, "the picker offers Midjourney, which has no status source, or does not say when Free email comes")
 			}
 

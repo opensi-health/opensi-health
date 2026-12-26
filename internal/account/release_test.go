@@ -47,7 +47,7 @@ func TestNoOfferWhileAnotherProviderSellsPro(t *testing.T) {
 		t.Fatal(why)
 	}
 
-	if page := r.show(""); !strings.Contains(page, "Launch offer</span>") {
+	if page := r.show(""); !strings.Contains(page, "With the offer “Launch offer”.") {
 		t.Errorf("Running is not the offer: %s", page[strings.Index(page, `id="of-now"`):][:200])
 	}
 
@@ -83,7 +83,7 @@ func TestARunningOfferNeedsDodoToSellPro(t *testing.T) {
 
 	delete(r.h.Billing.prices[Dodo], Pro)
 
-	if page := r.show(""); !strings.Contains(page, "no offer is on") {
+	if page := r.show(""); !strings.Contains(page, "No offer is on.") {
 		t.Error("an offer runs where Dodo does not sell Pro")
 	}
 }
@@ -145,9 +145,9 @@ func TestARaisedPriceIsNotAnOldSubscribersPrice(t *testing.T) {
 	}{
 		"read":          {`{"recurring_pre_tax_amount":900,"currency":"USD","payment_frequency_interval":"Month","payment_frequency_count":1}`, "$9 a month before tax", 9},
 		"yearly":        {`{"recurring_pre_tax_amount":7900,"currency":"USD","payment_frequency_interval":"Year","payment_frequency_count":1}`, "$79 a year before tax", 79},
-		"tax inside":    {`{"recurring_pre_tax_amount":900,"currency":"USD","payment_frequency_interval":"Month","payment_frequency_count":1,"tax_inclusive":true}`, `id="pays-unknown"`, 0},
-		"another money": {`{"recurring_pre_tax_amount":900,"currency":"EUR","payment_frequency_interval":"Month","payment_frequency_count":1}`, `id="pays-unknown"`, 0},
-		"no answer":     {``, `id="pays-unknown"`, 0},
+		"tax inside":    {`{"recurring_pre_tax_amount":900,"currency":"USD","payment_frequency_interval":"Month","payment_frequency_count":1,"tax_inclusive":true}`, "By email after each payment", 0},
+		"another money": {`{"recurring_pre_tax_amount":900,"currency":"EUR","payment_frequency_interval":"Month","payment_frequency_count":1}`, "By email after each payment", 0},
+		"no answer":     {``, "By email after each payment", 0},
 	} {
 		r := newOfferRig(t, Price{12, 99})
 

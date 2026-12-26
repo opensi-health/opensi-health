@@ -98,8 +98,8 @@ func TestCanAddAlert(t *testing.T) {
 
 		if err != nil {
 			var r Refusal
-			if !errors.As(err, &r) || r.StatusCode() != 403 || !strings.Contains(r.Message, "Upgrade") {
-				t.Errorf("CanAddAlert(%s, %d): refusal %#v should be a 403 that names the upgrade", c.plan, c.current, err)
+			if !errors.As(err, &r) || r.StatusCode() != 403 || !strings.Contains(r.Message, "Pro has no limit") {
+				t.Errorf("CanAddAlert(%s, %d): refusal %#v should be a 403 that says where the limit ends", c.plan, c.current, err)
 			}
 		}
 	}

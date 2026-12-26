@@ -30,7 +30,7 @@ func TestTheOverviewSaysHowOnesOwnServicesDo(t *testing.T) {
 		r.check()
 	}
 
-	contains(t, r.pages(cookie, "/app"), `id="own-down" href="/app/services"`, "1 of your 2 own services is not answering", "<small>Shop</small>", "<small>1 not answering</small>")
+	contains(t, r.pages(cookie, "/app"), `id="own-down" href="/app/services"`, "1 of your own 2 services is not answering", "<small>Shop</small>", "<small>1 not answering</small>")
 
 	r.h.d.My = nil
 

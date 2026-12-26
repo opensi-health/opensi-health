@@ -11,6 +11,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/netguard"
 	"github.com/opensi-health/opensi-health/internal/probe"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
@@ -263,24 +264,24 @@ func (p *Probes) Create(ctx context.Context, teamID uint64, plan Plan, in ProbeI
 
 	switch {
 	case in.Name == "" || len(in.Name) > 128:
-		return httpx.BadRequest("Give the probe a name of up to 128 characters.")
+		return httpx.BadRequest("Give the check a name of up to 128 characters.")
 	case !p.knownKind(in.Kind):
-		return httpx.BadRequest("Unknown probe kind.")
+		return httpx.BadRequest("Pick what to check from the list.")
 	case len(in.Model) > 255:
 		return httpx.BadRequest("The model name is too long. Use up to 255 characters.")
 	case len(in.BaseURL) > 512:
-		return httpx.BadRequest("The URL is too long. Use up to 512 characters.")
+		return httpx.BadRequest("The address is too long. Use up to 512 characters.")
 	case len(in.Key) > 2048:
 		return httpx.BadRequest("The key is too long. Use up to 2,048 characters.")
 	case in.Kind != catalog.KindHTTP && in.Model == "":
-		return httpx.BadRequest("Name the model to probe.")
+		return httpx.BadRequest("Say which model to call.")
 	case in.Kind == catalog.KindHTTP && in.BaseURL == "":
-		return httpx.BadRequest("Give the URL to check.")
+		return httpx.BadRequest("Type the address to check.")
 	}
 
 	if in.BaseURL != "" {
 		if _, err := CheckPublicURL(ctx, in.BaseURL, p.resolver); err != nil {
-			return httpx.BadRequest("The URL was refused: " + err.Error() + ".")
+			return httpx.BadRequest(netguard.Say(err))
 		}
 	}
 
@@ -289,7 +290,7 @@ func (p *Probes) Create(ctx context.Context, teamID uint64, plan Plan, in ProbeI
 	}
 
 	if in.Every < MinPrivateEvery || in.Every > MaxPrivateEvery {
-		return httpx.BadRequest("The interval must be between one minute and one day.")
+		return httpx.BadRequest("A check can run every minute at the most, and once a day at the least.")
 	}
 
 	sealed, err := p.cipher.Seal([]byte(in.Key))
@@ -321,7 +322,7 @@ func (p *Probes) Delete(ctx context.Context, teamID, id uint64) error {
 	}
 
 	if !ok {
-		return httpx.NotFound("No such private probe.")
+		return httpx.NotFound("That check is not here any more.")
 	}
 
 	return nil

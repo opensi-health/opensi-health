@@ -217,15 +217,13 @@ func TestJourneyTheHistoryAndSendingAgain(t *testing.T) {
 	hook := only(t, "the webhook", j.outside.host(hookHost).all())
 
 	row := b.open("/app/history").row("Payments")
-	for _, w := range []string{"OpenAI", "Failed", "endpoint answered 500 (hooks.slack.com)", "22 Dec 12:"} {
+	for _, w := range []string{"OpenAI", "Failed", "hooks.slack.com answered with an error (500).", "22 Dec 12:"} {
 		if !strings.Contains(row, w) {
 			t.Errorf("the failed alert reads %q, without %q", row, w)
 		}
 	}
 
-	if row := b.row("ada@acme.example"); !strings.Contains(row, "Waiting for the daily email") {
-		t.Errorf("Free's email reads %q", row)
-	}
+	b.row("ada@acme.example", "Waiting", "For the daily email.")
 
 	if row := b.row("Webhook"); !strings.Contains(row, "Delivered") || strings.Contains(row, "Send again") {
 		t.Errorf("the webhook's alert reads %q", row)

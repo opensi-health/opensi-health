@@ -86,7 +86,7 @@ func TestJourneyAnIncidentReachesEveryChannel(t *testing.T) {
 
 	pro := j.signUp("pro@acme.example")
 	j.setPlan("pro@acme.example", account.Pro)
-	j.addAlert(pro, "openai").sees("We email you when a service you pick has a problem and when it recovers.")
+	j.addAlert(pro, "openai").sees("We email you when a service you pick has a problem, and again when it is over.")
 
 	// Someone who watches something else hears nothing.
 	other := j.signUp("other@acme.example")
@@ -167,7 +167,7 @@ func TestJourneyAnIncidentReachesEveryChannel(t *testing.T) {
 		}
 	}
 
-	free.open("/app").sees("Having problems now 1 of 1")
+	free.open("/app").sees("With a problem now 1 of 1")
 
 	// More readings of the same outage are not more alerts.
 	j.reads("openai", "major", title, 3)
@@ -259,7 +259,7 @@ func TestJourneyAReceiverThatFails(t *testing.T) {
 
 	b.open("/app/channels")
 
-	for kind, why := range map[string]string{"Webhook": "endpoint answered 503 (" + hookHost + ")", "Slack": "endpoint answered 404 (hooks.slack.com)"} {
+	for kind, why := range map[string]string{"Webhook": hookHost + " answered with an error (503).", "Slack": "hooks.slack.com no longer knows this address (404). Add the channel again."} {
 		if row := b.row(kind); !strings.Contains(row, "Failed 22 Dec 12:") || !strings.Contains(row, why) {
 			t.Errorf("the %s channel reads %q, want Failed and %q", kind, row, why)
 		}

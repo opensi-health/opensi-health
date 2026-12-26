@@ -64,7 +64,7 @@ func CanAddModelCall(p Plan, current int) error {
 
 	switch {
 	case l.PrivateProbes == 0:
-		return refuse("The %s plan does not include checks of your own calls. Upgrade to Pro for them.", Name(p))
+		return refuse("Checks of your own calls are part of Pro, not of %s.", Name(p))
 	case !within(l.Services, current):
 		return refuse("The %s plan includes %s, checks of your own calls among them. Remove one to add another.",
 			Name(p), quantity(l.Services, "service", "services"))
@@ -87,6 +87,12 @@ func (c Capabilities) FeaturesOf(card Card) []string {
 	}
 
 	l := LimitsFor(card.Plan)
+
+	// "Everything in Pro" says it already where a bigger plan adds nothing.
+	if p := LimitsFor(Pro); card.Plan != Free && card.Plan != Pro && l.Services == p.Services && l.FastestCheck == p.FastestCheck {
+		return out
+	}
+
 	line := ownSites(l.Services) + ", checked every " + everyWords(l.FastestCheck)
 
 	own := []string{line}
@@ -169,7 +175,13 @@ func (h *Handlers) registerServices(app *gofr.App) {
 	}
 }
 
-func (*Handlers) checksMoved(*gofr.Context) (any, error) {
+// checksMoved keeps the step a new check's token leads to: the browser drops
+// the "#" of the old address when the new one has its own.
+func (*Handlers) checksMoved(ctx *gofr.Context) (any, error) {
+	if id, err := strconv.ParseUint(httpx.From(ctx).Query.Get("setup"), 10, 64); err == nil {
+		return redirect(servicesPath + "?setup=" + idText(id) + "#setup-" + idText(id))
+	}
+
 	return redirect(servicesPath + "#own-calls")
 }
 
@@ -229,15 +241,17 @@ type servicesView struct {
 	Filtered                        bool
 	Limit                           int
 	Used                            int
-	Full                            bool
-	MoreOnPro                       string
-	Fastest                         string
-	Add                             serviceForm
-	Open                            bool
-	Confirm                         *serviceConfirm
-	EmailNote                       string
-	Apps                            []appView
-	One                             *serviceView
+	// ChecksCount: checks of the team's own calls are part of Used.
+	ChecksCount bool
+	Full        bool
+	MoreOnPro   string
+	Fastest     string
+	Add         serviceForm
+	Open        bool
+	Confirm     *serviceConfirm
+	EmailNote   string
+	Apps        []appView
+	One         *serviceView
 }
 
 // serviceConfirm is the question asked before something is done to the
@@ -331,11 +345,20 @@ func ago(t, now time.Time) string {
 	return strconv.Itoa(int(d/(24*time.Hour))) + " days ago"
 }
 
-const clockLayout = "2 Jan 15:04 UTC"
+// answered24 is how many checks of the last day were answered. One that is
+// paused was checked before, only not lately.
+func answered24(v myservices.View, now time.Time) string {
+	c := myservices.Last24(v.Live.Hours, now)
+	if c.Checks == 0 && !v.Live.LastAt.IsZero() {
+		return "No checks"
+	}
+
+	return answeredOf(c)
+}
 
 func answeredOf(c myservices.Counts) string {
 	if c.Checks == 0 {
-		return "None"
+		return "No checks yet"
 	}
 
 	return grouped(c.Answered) + " of " + grouped(c.Checks)
@@ -361,12 +384,12 @@ func (r serviceRow) ShortParts() []string {
 	return parts
 }
 
-func (h *Handlers) serviceRow(v myservices.View, chans []store.AlertChannel, plan Plan) serviceRow {
+func (h *Handlers) serviceRow(v myservices.View, chans []store.AlertChannel, s *Session) serviceRow {
 	now, shown := h.d.Now(), v.Shown()
 
 	r := serviceRow{
 		ID: v.ID, Name: v.Name, Address: v.Address, Short: strings.TrimPrefix(v.Address, "https://"), Pill: servicePill(shown), State: stateLabel(shown), Paused: !v.PausedAt.IsZero(),
-		Answered: answeredOf(myservices.Last24(v.Live.Hours, now)), Every: shortEvery(v.Live.Every), Last: ago(v.Live.LastAt, now),
+		Answered: answered24(v, now), Every: shortEvery(v.Live.Every), Last: ago(v.Live.LastAt, now),
 		Channels: channelNames(v.Channels, chans),
 	}
 
@@ -380,7 +403,7 @@ func (h *Handlers) serviceRow(v myservices.View, chans []store.AlertChannel, pla
 		}
 	case "plan":
 		since = time.Time{}
-		r.Note = "Your plan checks " + quantity(LimitsFor(plan).Services, "service", "services") + ", the oldest first. This one waits until your plan includes it."
+		r.Note = "Your plan checks " + quantity(LimitsFor(s.Plan).Services, "service", "services") + ", the oldest first. This one waits until your plan includes it."
 	case "owner":
 		since = time.Time{}
 		r.Note = myservices.ErrOwnerRefused.Message
@@ -404,7 +427,7 @@ func (h *Handlers) serviceRow(v myservices.View, chans []store.AlertChannel, pla
 	}
 
 	if !since.IsZero() {
-		r.Since = "since " + since.UTC().Format(clockLayout)
+		r.Since = "since " + s.When(since)
 	}
 
 	return r
@@ -447,7 +470,7 @@ func pickChannels(chans []store.AlertChannel, on []uint64) []channelPick {
 	out := make([]channelPick, 0, len(chans))
 
 	for _, c := range chans {
-		label := ChannelLabel(c.Kind, c.Target)
+		label := ChannelName(c)
 		if c.Target != "" {
 			label += " · " + c.Target
 		}
@@ -579,7 +602,7 @@ func (h *Handlers) servicesData(ctx *gofr.Context, s *Session, sec appPage, data
 	// The checks of model calls share the page and the allowance.
 	data["ModelCalls"] = true
 	data["ProProbes"] = LimitsFor(Pro).Services
-	data["ProbeLimit"] = quantity(lim.Services, "service", "services") + ", these among them"
+	data["ProbeLimit"] = quantity(lim.Services, "service", "services")
 
 	chans, err := h.serviceChannels(ctx, s)
 	note(err)
@@ -594,14 +617,14 @@ func (h *Handlers) servicesData(ctx *gofr.Context, s *Session, sec appPage, data
 
 	if lim.PrivateProbes != 0 {
 		if n, err := h.d.Store.CountPrivateTargets(ctx, s.TeamID); err == nil {
-			v.Used = n
+			v.Used, v.ChecksCount = n, n > len(list)
 		}
 	}
 
 	v.Full = lim.Services != Unlimited && v.Used >= lim.Services
 
 	if s.Plan == Free {
-		v.MoreOnPro = strconv.Itoa(LimitsFor(Pro).Services) + " on Pro"
+		v.MoreOnPro = strconv.Itoa(LimitsFor(Pro).Services) + " with Pro"
 		if !h.caps.Live(FeaturePlanPro) {
 			v.MoreOnPro += ", coming soon"
 		}
@@ -612,7 +635,7 @@ func (h *Handlers) servicesData(ctx *gofr.Context, s *Session, sec appPage, data
 	v.Apps, err = h.appViews(ctx, s)
 	note(err)
 
-	v.fill(h, list, chans, s.Plan, ex)
+	v.fill(h, list, chans, s, ex)
 
 	// A host brought along from the public form.
 	if host, err := netguard.Host(ex.Cookie(draftCookie)); err == nil && ex.Cookie(draftCookie) != "" {
@@ -634,7 +657,7 @@ func (v *servicesView) matches(m myservices.View) bool {
 	return q == "" || strings.Contains(strings.ToLower(m.Name), q) || strings.Contains(strings.ToLower(m.Address), q)
 }
 
-func (v *servicesView) fill(h *Handlers, list []myservices.View, chans []store.AlertChannel, plan Plan, ex *httpx.Exchange) {
+func (v *servicesView) fill(h *Handlers, list []myservices.View, chans []store.AlertChannel, s *Session, ex *httpx.Exchange) {
 	for _, o := range serviceStates {
 		if !slices.ContainsFunc(list, func(m myservices.View) bool { return m.Shown() == o.Value }) && ex.Form.Get("state") != o.Value {
 			continue
@@ -673,7 +696,7 @@ func (v *servicesView) fill(h *Handlers, list []myservices.View, chans []store.A
 	v.From, v.To = from+1, to
 
 	for _, m := range match[from:to] {
-		v.Rows = append(v.Rows, h.serviceRow(m, chans, plan))
+		v.Rows = append(v.Rows, h.serviceRow(m, chans, s))
 	}
 
 	if pages > 1 {
@@ -799,11 +822,11 @@ func (h *Handlers) servicePage(ctx *gofr.Context, s *Session, failure error) (an
 	}
 
 	one := &serviceView{
-		Row: h.serviceRow(v, chans, s.Plan), Host: v.Host(), Edit: h.formOf(s.Plan, v, chans), Proved: v.Live.Proved, Public: h.d.Public, PerDomain: myservices.PerDomain,
+		Row: h.serviceRow(v, chans, s), Host: v.Host(), Edit: h.formOf(s.Plan, v, chans), Proved: v.Live.Proved, Public: h.d.Public, PerDomain: myservices.PerDomain,
 	}
 	// The page that opens itself again is its own, with nothing typed on it.
 	one.Row.Waiting = one.Row.Waiting && failure == nil && httpx.From(ctx).Path == servicesPath+"/"+idText(id)
-	one.history(days, outages, ServiceLimits(string(s.Plan)).HistoryDays, h.d.Now())
+	one.history(s, days, outages, ServiceLimits(string(s.Plan)).HistoryDays, h.d.Now())
 
 	if p, ok := h.d.My.ProofFor(s.TeamID, v.Address); ok {
 		one.Proof = &p
@@ -824,12 +847,14 @@ func (h *Handlers) servicePage(ctx *gofr.Context, s *Session, failure error) (an
 }
 
 func (h *Handlers) noService(ctx *gofr.Context, s *Session) (any, error) {
-	return h.message(ctx, s, "No such service", "It may have been removed.", myservices.ErrNoSuch)
+	return h.page(ctx, pageMessage, s, map[string]any{
+		"Title": "This service is not here", "Body": "It may have been removed.", "Back": servicesPath, "BackTo": "See my services",
+	}, myservices.ErrNoSuch)
 }
 
 // history fills the day strip, from the first day with a check, and the list
 // of failures.
-func (v *serviceView) history(days []store.ServiceDay, outages []store.ServiceOutage, window int, now time.Time) {
+func (v *serviceView) history(s *Session, days []store.ServiceDay, outages []store.ServiceOutage, window int, now time.Time) {
 	v.Window = "last " + strconv.Itoa(window) + " days"
 
 	by, total := map[string]store.ServiceDay{}, myservices.Counts{}
@@ -874,7 +899,7 @@ func (v *serviceView) history(days []store.ServiceDay, outages []store.ServiceOu
 	}
 
 	for _, o := range outages {
-		x := serviceOutage{Started: o.StartedAt.UTC().Format(clockLayout), Why: myservices.Why(o.Reason, o.Code)}
+		x := serviceOutage{Started: s.When(o.StartedAt), Why: myservices.Why(o.Reason, o.Code)}
 
 		switch {
 		case o.EndedAt.IsZero():
@@ -1127,8 +1152,14 @@ func (h *Handlers) confirmServices(ctx *gofr.Context, s *Session, action string,
 	if action == "remove" {
 		c.Title, c.Button = "Remove "+n+"?", "Remove "+n
 		c.Body = "Their checks, alerts and history go with them."
+		if len(picked) == 1 {
+			c.Body = "Its checks, alerts and history go with it."
+		}
 	} else {
-		c.Title, c.Button = "Where should alerts of "+n+" go?", "Set channels"
+		c.Title, c.Button = "Where should these alerts go?", "Save"
+		if len(picked) == 1 {
+			c.Title = "Where should its alerts go?"
+		}
 
 		chans, err := h.serviceChannels(ctx, s)
 		if err != nil {
@@ -1226,5 +1257,5 @@ func (h *Handlers) ServicesJSON(ctx context.Context, teamID uint64, plan Plan) (
 
 // emailNote is what a day's email holds, said where a service is added.
 func emailNote(plan Plan) string {
-	return "Up to " + strconv.Itoa(LimitsFor(plan).OwnEmails) + " emails a day go out at once. Slack, Discord, Google Chat and webhooks have no daily limit."
+	return "Alerts go out at once: up to " + strconv.Itoa(LimitsFor(plan).OwnEmails) + " emails a day, and no limit on Slack, Discord, Google Chat and webhooks."
 }

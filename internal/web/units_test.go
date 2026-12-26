@@ -466,17 +466,17 @@ func TestAdminShowsTheRunningInstance(t *testing.T) {
 
 	pages := map[string][]string{
 		"/admin": {
-			"On time", ">42<", "$1234", "pro 7", "team 2", "1 results",
-			"Checks last minute", ">" + itoa(started) + "<",
+			"On time", ">42<", "$1234", "7 on Pro", "2 on Team", "waiting to be saved</dt><dd>1<",
+			"Checks in the last minute", ">" + itoa(started) + "<",
 			// The burst started above is listed under its service.
-			"Checked more often for now", "<small>OpenAI. Each had",
+			"Checked more often for now", "<p>OpenAI had a problem",
 		},
 		"/admin/spend": {
 			"Today", "3 Oct", "OpenAI", "#999", // a service that left the catalog keeps its spend row
 			// Seven columns, a day with nothing spent among them.
-			"Spend by day", "<small>Today</small>", "<small>28 Sep</small>", `<i style="height:0%">`,
+			"By day", "<small>Today</small>", "<small>28 Sep</small>", `<i style="height:0%">`,
 		},
-		"/admin/config": {"Config reloaded.", "on: monitors without a key are generated"},
+		"/admin/config": {"The new config counts from the next minute.", "Checks without a key are made up"},
 	}
 
 	for _, url := range []string{"/admin", "/admin/spend", "/admin/config"} {
@@ -504,7 +504,7 @@ func TestAdminShowsTheRunningInstance(t *testing.T) {
 	mock.ExpectQuery("FROM spend_daily").WillReturnError(errors.New("mysql is away"))
 
 	page := do(t, w.admin, in{url: "/admin/spend"})
-	if page.code != 200 || !strings.Contains(page.body, "No spend recorded") || leaks(page.body) != "" {
+	if page.code != 200 || !strings.Contains(page.body, "Nothing spent") || leaks(page.body) != "" {
 		t.Errorf("admin with the database away: %d", page.code)
 	}
 }

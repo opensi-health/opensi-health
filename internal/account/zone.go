@@ -11,8 +11,8 @@ import (
 )
 
 // The time zone a person reads times in. Everything is stored and sent in
-// UTC; only the signed-in pages are written in the reader's zone. The
-// operators' pages, the public site, alerts and emails stay in UTC.
+// UTC; only the signed-in pages, the operators' among them, are written in the
+// reader's zone. The public site, alerts and emails stay in UTC.
 
 // utcZone is how the list names UTC. It is stored as "".
 const utcZone = "UTC"

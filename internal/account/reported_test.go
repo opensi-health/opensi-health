@@ -312,7 +312,7 @@ func TestCheckAddShowsTheTokenOnceAndReportsShowBesideOfficial(t *testing.T) {
 	token := page[i : i+len(ReportPrefix)+64]
 
 	for _, want := range []string{
-		"not shown again", "${{ secrets.OPENSI_REPORT_TOKEN }}", "https://health.example" + ReportPath,
+		"We show it only now", "${{ secrets.OPENSI_REPORT_TOKEN }}", "https://health.example" + ReportPath,
 		"https://api.openai.com/v1/chat/completions", "gpt-6-luna", "You run it", "Degraded", `href="/status/openai"`,
 	} {
 		if !strings.Contains(page, want) {
@@ -372,7 +372,7 @@ func TestCheckAddShowsTheTokenOnceAndReportsShowBesideOfficial(t *testing.T) {
 
 	page = html(t, out)
 
-	for _, want := range []string{"server error", "1834 ms", "Degraded"} {
+	for _, want := range []string{"Provider error", "1834 ms", "Degraded"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the dashboard lacks %q", want)
 		}

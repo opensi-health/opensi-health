@@ -689,7 +689,7 @@ func TestOfferStepsAreInTheAuditLog(t *testing.T) {
 		said = append(said, describe(row))
 	}
 
-	want := `Saved the offer "Launch offer".|Turned on the offer "Launch offer".|Stopped the offer "Launch offer".|Saved the offer "A slip".|Deleted the draft of the offer "A slip".|Changed the lowest price of Pro for a month and a year, "$9 and $79 to $7 and $60".`
+	want := `Saved the offer “Launch offer”.|Turned on the offer “Launch offer”.|Stopped the offer “Launch offer”.|Saved the offer “A slip”.|Deleted the draft of the offer “A slip”.|Changed the lowest price of Pro for a month and a year, “$9 and $79 to $7 and $60”.`
 	if got := strings.Join(said, "|"); got != want {
 		t.Errorf("the log says\n%s\nwant\n%s", got, want)
 	}
@@ -725,7 +725,7 @@ func (r *offerRig) changeFloor(month, year int) string {
 		r.t.Fatal("no question before the change")
 	}
 
-	if want := fmt.Sprintf("$%d now, <b>$%d</b> after", was.Month, month); !strings.Contains(page, want) {
+	if want := fmt.Sprintf("<b>$%d</b> instead of $%d", month, was.Month); !strings.Contains(page, want) {
 		r.t.Errorf("the question does not say %q", want)
 	}
 
@@ -761,7 +761,7 @@ func TestALowerFloorCountsAtOnce(t *testing.T) {
 	}
 
 	page := r.show("")
-	if !strings.Contains(page, "$7 <small>a month</small>") || !strings.Contains(page, "$60 a year. <a") {
+	if !strings.Contains(page, "No offer goes under $7 a month or $60 a year") {
 		t.Error("the page does not name the new lowest price")
 	}
 

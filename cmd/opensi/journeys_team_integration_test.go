@@ -219,7 +219,7 @@ func TestJourneyAChannelOfAFormerMember(t *testing.T) {
 
 	j.outage("openai", "API errors")
 	mails("OpenAI", map[string]int{owner: 1, ops: 1, bob: 0})
-	ada.open("/app/history").row(bob, "Not sent: this person left the team")
+	ada.open("/app/history").row(bob, "Not sent", "This person left the team.")
 
 	// The same on a plan whose email is the daily one.
 	j.setPlan(owner, account.Free)

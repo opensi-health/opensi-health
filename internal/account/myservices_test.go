@@ -14,6 +14,7 @@ import (
 
 	"gofr.dev/pkg/gofr"
 
+	"github.com/opensi-health/opensi-health/internal/httpx"
 	"github.com/opensi-health/opensi-health/internal/myservices"
 	"github.com/opensi-health/opensi-health/internal/myservices/mstest"
 	"github.com/opensi-health/opensi-health/internal/netguard"
@@ -140,11 +141,11 @@ func TestMyServicesWalk(t *testing.T) {
 	cookie, _ := r.teamOn("ada@example.com", "free")
 
 	empty := r.pages(cookie, "/app/services")
-	r.must("the empty page", empty, "No services yet", "0 of 20 on Free, checked every 5 minutes at the fastest", "100 on Pro", `href="#add-service"`,
-		"Your own websites and APIs", "A check can run late at busy times", "from one server", `id="own-calls"`)
+	r.must("the empty page", empty, "No services yet", "checked as often as every 5 minutes", "0 of 20", "100 with Pro", `href="#add-service"`,
+		"Your own websites and APIs", `id="own-calls"`)
 
 	id := r.add(cookie, "Checkout", "https://shop.example.com/health")
-	r.must("the list before a check", r.pages(cookie, "/app/services"), "Checkout", ">shop<wbr>.example<wbr>.com/<wbr>health<", "Checking", "1 of 20 on Free")
+	r.must("the list before a check", r.pages(cookie, "/app/services"), "Checkout", ">shop<wbr>.example<wbr>.com/<wbr>health<", "Checking", "1 of 20", "At busy times a check can run late", "from one server")
 
 	r.check()
 	r.must("the list", r.pages(cookie, "/app/services"), "Answering", "1 of 1", "5 min", "ada@example.com", "0 s ago")
@@ -154,8 +155,8 @@ func TestMyServicesWalk(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r.must("the page of a service", page, "<h1>Checkout</h1>", "Answering", "Checks answered, last 7 days", "120 ms", "None in the last 7 days.",
-		"Show that example.com is yours", "_opensi.example.com", "opensi-verify=", "Track it in public too", "not a measure of how long it was reachable")
+	r.must("the page of a service", page, "<h1>Checkout</h1>", "Answering", "Checks answered, last 7 days", "120 ms", "No outage in the last 7 days.",
+		"Show that example.com is yours", "_opensi.example.com", "opensi-verify=", "Track it in public too", "Between two checks we can’t see it")
 
 	if strings.Contains(page, `id="own-calls"`) {
 		t.Error("the page of one service also shows the checks of model calls")
@@ -340,7 +341,7 @@ func TestServiceFormRefusals(t *testing.T) {
 	}
 
 	full := r.pages(cookie, "/app/services")
-	r.must("the full page", full, "20 of 20 on Free", "Remove one to add another.")
+	r.must("the full page", full, "20 of 20", "Remove one to add another.")
 
 	if strings.Contains(full, `href="#add-service"`) {
 		t.Error("a full plan still offers to add one")
@@ -447,7 +448,7 @@ func TestServicesBulk(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r.must("the channel question", html(t, out), "Where should alerts of 1 service go?", "ada@example.com", `value="71"`)
+	r.must("the channel question", html(t, out), "Where should its alerts go?", "ada@example.com", `value="71"`)
 
 	if strings.Contains(html(t, out), "bob@example.com") {
 		t.Error("another team's channel is offered")
@@ -565,6 +566,19 @@ func TestTheHostTravelsInACookie(t *testing.T) {
 
 		if open && !strings.Contains(body, `value="https://new.example.com"`) {
 			t.Errorf("%q is not filled in", value)
+		}
+	}
+}
+
+// The old address of the checks leads to them, and to the step it names.
+func TestTheOldChecksPageKeepsTheStep(t *testing.T) {
+	for query, want := range map[string]string{"": "/app/services#own-calls", "19": "/app/services?setup=19#setup-19", "//x.example": "/app/services#own-calls"} {
+		ex := exchange("", nil)
+		ex.Query = url.Values{"setup": {query}}
+
+		out, err := (&Handlers{}).checksMoved(&gofr.Context{Context: httpx.With(context.Background(), ex)})
+		if got := location(t, out); err != nil || got != want {
+			t.Errorf("%q leads to %q, %v, want %q", query, got, err, want)
 		}
 	}
 }

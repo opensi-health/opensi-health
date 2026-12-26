@@ -1185,7 +1185,7 @@ func TestAdminReloadNeedsTheSessionTokenAndKeepsTheConfigWhenItFails(t *testing.
 
 	// The page still renders, from the running config, and says why.
 	page := do(t, w.admin, in{url: "/admin/config", query: map[string]string{"reloaded": "failed"}})
-	if page.code != 200 || !strings.Contains(page.body, "Reload refused; the running config was kept.") || !strings.Contains(page.body, running.Cost.Cost.Profile) {
+	if page.code != 200 || !strings.Contains(page.body, "The new config has a mistake, so the old one stays.") || !strings.Contains(page.body, running.Cost.Cost.Profile) {
 		t.Errorf("admin after a failed reload: %d", page.code)
 	}
 }

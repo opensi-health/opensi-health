@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -232,6 +233,11 @@ func ofIncident(event string) bool {
 // longer was cut off by a restart, and nothing says how it ended.
 const sendingFor = 5 * time.Minute
 
+const (
+	inDailyEmail    = "In the daily email"
+	waitingForDaily = "Waiting for the daily email"
+)
+
 // sentResult words how a delivery went.
 func sentResult(s *Session, a store.SentAlert, now time.Time) (text, pill string) {
 	switch a.Status {
@@ -239,20 +245,20 @@ func sentResult(s *Session, a store.SentAlert, now time.Time) (text, pill string
 		return "Delivered", "pill-ok"
 	case store.DeliveryDigested:
 		if strings.HasPrefix(a.Event, "service.") {
-			return "Delivered, in one email with others", "pill-ok"
+			return "In one email with others", "pill-ok"
 		}
 
-		return "In the daily email of " + s.Day(a.SentAt), "pill-ok"
+		return inDailyEmail + " of " + s.Day(a.SentAt), "pill-ok"
 	case store.DeliveryDigest:
 		if a.Kind == "" {
-			return "Not sent: the channel was removed", "pill-degraded"
+			return "Not sent: you removed the channel", "pill-degraded"
 		}
 
-		return "Waiting for the daily email", "pill-nodata"
+		return waitingForDaily, "pill-nodata"
 	case store.DeliveryFailed:
 		return "Failed", "pill-major"
 	case store.DeliveryCapped:
-		return "Skipped: the day’s email limit was reached", "pill-degraded"
+		return "Not sent: over the day’s email limit", "pill-degraded"
 	case store.DeliveryLeft:
 		return "Not sent: this person left the team", "pill-degraded"
 	}
@@ -314,10 +320,19 @@ func (h *Handlers) history(ctx *gofr.Context, s *Session, data map[string]any, n
 	for _, a := range list {
 		v := sentView{ID: a.ID, When: s.When(a.CreatedAt), Subject: a.Subject, Service: names[a.ServiceID], Channel: a.Channel, Target: a.Target, Retry: a.CanRetry}
 		v.Result, v.Pill = sentResult(s, a, now)
-		v.Why = a.Error
+		v.Why = undelivered(a.Error)
 
 		if a.Status == store.DeliveryCapped {
 			v.Why = "" // the result says it
+		}
+
+		// The pill stays short: what it was about goes under it.
+		if short, reason, ok := strings.Cut(v.Result, ": "); ok {
+			v.Result, v.Why = short, capital(reason)+"."
+		} else if v.Result == waitingForDaily {
+			v.Result, v.Why = "Waiting", "For the daily email."
+		} else if day, ok := strings.CutPrefix(v.Result, inDailyEmail+" of "); ok {
+			v.Result, v.Why = inDailyEmail, "Sent "+day+"."
 		}
 
 		if v.Subject == "" {
@@ -418,4 +433,27 @@ func (h *Handlers) alertPanels(ctx *gofr.Context, s *Session, section string, da
 			data["Undo"] = undo
 		}
 	}
+}
+
+// answeredWith is what a delivery notes when the other side refused it.
+var answeredWith = regexp.MustCompile(`^endpoint answered (\d{3}) \(([^()\s]+)\)$`)
+
+// undelivered says why an alert did not arrive, as its reader needs it: an
+// address that is gone has to be added again.
+func undelivered(why string) string {
+	m := answeredWith.FindStringSubmatch(why)
+	if m == nil {
+		// A host keeps its small letter.
+		if first, _, _ := strings.Cut(why, " "); strings.Contains(first, ".") {
+			return why
+		}
+
+		return capital(why)
+	}
+
+	if m[1] == "404" || m[1] == "410" {
+		return m[2] + " no longer knows this address (" + m[1] + "). Add the channel again."
+	}
+
+	return m[2] + " answered with an error (" + m[1] + ")."
 }

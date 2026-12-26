@@ -42,7 +42,7 @@ func walkAAdmin(t *testing.T, v walkAView, session, pass string) {
 
 	p.goTo("/admin/config")
 	p.press(at("config reloaded"), `form[action="/admin/reload"] button[type="submit"]`)
-	p.noticed(at("reload"), "Config reloaded.")
+	p.noticed(at("reload"), "Done. The new config")
 
 	p.goTo("/admin")
 
@@ -56,7 +56,10 @@ func walkAAdmin(t *testing.T, v walkAView, session, pass string) {
 	p.goTo("/admin/waitlist")
 
 	if p.has("details.wl summary") {
-		p.click("open a list", `details.wl summary`)
+		if !p.has("details.wl[open]") {
+			p.click("open a list", `details.wl summary`)
+		}
+
 		p.look(at("waitlist open"))
 
 		csv, err := eval[string](p.tab, `fetch(document.querySelector('a[href^="/admin/waitlist/export"]').getAttribute("href")).then(async r => r.status + " " + r.headers.get("content-type") + " " + await r.text())`)
@@ -95,8 +98,8 @@ func walkAAdmin(t *testing.T, v walkAView, session, pass string) {
 	p.pick("outcome", "#audit-outcome", "refused")
 	p.press(at("audit filtered"), `#filters button[type="submit"]`)
 
-	refused := p.rows("#rows")
-	if other := p.str(`[...document.querySelectorAll('#rows tbody td[data-l="Outcome"] .pill')].map(e => e.textContent.trim()).filter(t => t.toLowerCase() !== "refused").join(", ")`); other != "" {
+	refused := p.ops("#rows")
+	if other := p.str(`[...document.querySelectorAll('#rows .op')].map(e => (e.querySelector(':scope > .pill') || {textContent: 'done'}).textContent.trim()).filter(t => t.toLowerCase() !== "refused").join(", ")`); other != "" {
 		failf(t, "%s: the audit log filtered to refused shows the outcomes %q", v, other)
 	}
 
@@ -104,18 +107,14 @@ func walkAAdmin(t *testing.T, v walkAView, session, pass string) {
 		walkANotCovered(t, v, "admin audit outcome filter: no refused row to show")
 	}
 
-	p.goTo("/admin/audit#filters")
-	p.fill("action", "#audit-action", "no.such.action")
-	p.press(at("audit no match"), `#filters button[type="submit"]`)
+	p.visit(at("audit no match"), "/admin/audit?action=no.such.action")
 
-	if got := p.rows("#rows"); len(got) != 0 {
+	if got := p.ops("#rows"); len(got) != 0 {
 		failf(t, "%s: an action nobody took lists %d rows", v, len(got))
 	}
 
-	p.says(at("audit no match"), "No rows match")
-	p.goTo("/admin/audit#filters")
-	p.fill("from", "#audit-from", "yesterday")
-	p.press(at("audit bad date"), `#filters button[type="submit"]`, "HTTP 400")
+	p.says(at("audit no match"), "Nothing matches")
+	p.visit(at("audit bad date"), "/admin/audit?from=yesterday", "HTTP 400")
 	p.goTo("/admin/audit")
 
 	if older := `#rows .pane-f a[href*="before="]`; p.has(older) {
@@ -126,7 +125,7 @@ func walkAAdmin(t *testing.T, v walkAView, session, pass string) {
 
 	p.visit(at("audit of a team that is not there"), "/admin/audit?team=999999")
 
-	if got := p.rows("#rows"); len(got) != 0 {
+	if got := p.ops("#rows"); len(got) != 0 {
 		failf(t, "%s: a team that does not exist lists %d audit rows", v, len(got))
 	}
 }

@@ -3,7 +3,7 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 {{define "my-services"}}{{$d := .}}{{$v := .My}}
 {{with $v.Confirm}}{{template "services-confirm" dict "C" . "D" $d}}{{end}}
 {{if $v.One}}{{template "service-page" dict "One" $v.One "D" $d}}{{else}}
-<div class="ph"><div><h1>My services</h1><p>Your own websites and APIs. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them. <span id="services-used">{{$v.Used}}{{if gt $v.Limit 0}} of {{$v.Limit}}{{end}} on {{.PlanName}}, checked every {{$v.Fastest}} at the fastest.{{with $v.MoreOnPro}} {{.}}.{{end}}{{if $v.Full}} Remove one to add another.{{end}}</span></p></div>
+<div class="ph"><div><h1>My services</h1><p>Your own websites and APIs, checked as often as every {{$v.Fastest}}. Only {{if .ShowTeam}}your team sees{{else}}you see{{end}} them. <span id="services-used">You use {{$v.Used}}{{if gt $v.Limit 0}} of {{$v.Limit}}{{end}}{{with $v.MoreOnPro}} ({{.}}){{end}}.{{if $v.ChecksCount}} Checks of your own calls count too.{{end}}{{if $v.Full}} Remove one to add another.{{end}}</span></p></div>
 {{if and $v.Total (not $v.Full)}}<div class="acts"><a class="bt bt-p" href="#add-service">{{icon "plus"}}Add service</a></div>{{end}}</div>
 <section class="pane" id="services">
 {{if $v.Total}}
@@ -27,22 +27,22 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 <button class="bt bt-d" type="submit" name="action" value="remove">Remove</button>
 </span>
 </form>
-<div class="tw"><table class="t st sel"><thead><tr><th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every service on this page</span></label></th><th scope="col">Service</th><th scope="col">State</th><th scope="col">Answered, 24 h</th><th scope="col" class="x">Every</th><th scope="col">Alerts go to</th><th scope="col">Last check</th></tr></thead><tbody>
+<div class="tw"><table class="t st li sel"><thead><tr><th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every service on this page</span></label></th><th scope="col">Service</th><th scope="col">State</th><th scope="col">Answered, 24 h</th><th scope="col" class="x">Every</th><th scope="col">Alerts go to</th><th scope="col">Last check</th></tr></thead><tbody>
 {{range $v.Rows}}<tr><td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select {{.Name}}"></td>
-<td><span class="svc"><span><a href="/app/services/{{.ID}}">{{.Name}}</a><br><span class="mono faint brk">{{range $i, $part := .ShortParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span></span></span></td>
-<td data-l="State"><span class="pill {{.Pill}}">{{dot .Pill}}{{.State}}</span>{{with .Since}} <span class="sub">{{.}}</span>{{end}}{{with .Note}}<small class="sub why">{{.}}</small>{{end}}</td>
-<td data-l="Answered, 24 h">{{.Answered}}</td><td data-l="Every" class="sub when x">{{.Every}}</td><td data-l="Alerts go to" class="sub">{{.Channels}}</td><td data-l="Last check" class="sub">{{.Last}}</td></tr>{{end}}
+<td class="r-name"><span class="svc"><span><a href="/app/services/{{.ID}}">{{.Name}}</a><br><span class="mono faint brk">{{range $i, $part := .ShortParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span><small class="r-m"><span class="pill {{.Pill}}">{{dot .Pill}}{{.State}}</span>{{with .Since}} <span class="whitespace-nowrap">{{.}}</span>{{end}}</small>{{with .Note}}<small class="r-m">{{.}}</small>{{end}}</span></span></td>
+<td data-l="State" class="r-w"><span class="pill {{.Pill}}">{{dot .Pill}}{{.State}}</span>{{with .Since}} <span class="sub r-d whitespace-nowrap">{{.}}</span>{{end}}{{with .Note}}<small class="sub why r-d">{{.}}</small>{{end}}</td>
+<td data-l="Answered, 24 h" class="r-w">{{.Answered}}</td><td data-l="Every" class="sub when x r-w">{{.Every}}</td><td data-l="Alerts go to" class="sub r-w">{{.Channels}}</td><td data-l="Last check" class="sub r-w">{{.Last}}</td></tr>{{end}}
 </tbody></table></div>
-<div class="pane-f"><span class="help">{{$v.From}} to {{$v.To}} of {{$v.Matching}}</span>
+{{if or $v.Pages $v.Filtered}}<div class="pane-f"><span class="help">{{$v.From}} to {{$v.To}} of {{$v.Matching}}</span>
 {{if $v.Pages}}<nav class="pages" aria-label="Pages of services">{{with $v.Prev}}<button class="bt bt-s" type="submit" form="services-find" name="page" value="{{.}}">Previous</button>{{end}}{{range $v.Pages}}<button class="bt bt-s" type="submit" form="services-find" name="page" value="{{.N}}" aria-label="Page {{.N}}"{{if .On}} aria-current="page"{{end}}>{{.N}}</button>{{end}}{{with $v.Next}}<button class="bt bt-s" type="submit" form="services-find" name="page" value="{{.}}">Next</button>{{end}}</nav>{{end}}
-</div>
+</div>{{end}}
 {{else}}<div class="blank"><h3>No service matches.</h3><div class="acts"><a class="bt bt-s" href="/app/services">Clear the search</a></div></div>{{end}}
-{{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No services yet</h3><p>Add a website or an API. We open it on a schedule and tell you when it stops answering.</p>{{if not $v.Full}}<div class="acts"><a class="bt bt-p" href="#add-service">{{icon "plus"}}Add service</a><a class="bt bt-s" href="/ai">Ask your own app to add it</a></div>{{end}}</div>{{end}}
+{{else}}<div class="blank"><span class="ic">{{icon "pulse"}}</span><h3>No services yet</h3><p>Give us an address. We open it every few minutes and tell you when it stops answering.</p>{{if not $v.Full}}<div class="acts"><a class="bt bt-p" href="#add-service">{{icon "plus"}}Add service</a><a class="bt bt-s" href="/ai">Connect your AI</a></div>{{end}}</div>{{end}}
 </section>
-{{template "services-how" .}}
+{{if $v.Rows}}{{template "services-how" .}}{{end}}
 {{if $v.Apps}}<section class="pane" id="connected-apps" aria-labelledby="connected-apps-title"><div class="pane-h"><h2 id="connected-apps-title">Connected apps</h2><span class="sub">They can add, see and pause your services</span></div>
-<div class="tw"><table class="t st"><thead><tr><th scope="col">App</th><th scope="col">Goes back to</th><th scope="col">Connected</th><th scope="col">Last used</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range $v.Apps}}<tr><td data-l="App">{{.Name}}</td><td data-l="Goes back to" class="sub brk">{{.Host}}</td><td data-l="Connected" class="sub">{{.Connected}}</td><td data-l="Last used" class="sub">{{.Used}}</td><td class="r"><form method="post" action="/app/services/apps/{{.ID}}/disconnect" class="inline"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Disconnect {{.Name}}, connected {{.Connected}}">Disconnect</button></form></td></tr>{{end}}
+<div class="tw"><table class="t st li"><thead><tr><th scope="col">App</th><th scope="col">Goes back to</th><th scope="col">Connected</th><th scope="col">Last used</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
+{{range $v.Apps}}<tr><td data-l="App" class="r-name">{{.Name}}<small class="r-m">{{.Host}}, connected {{.Connected}}</small></td><td data-l="Goes back to" class="sub brk r-w">{{.Host}}</td><td data-l="Connected" class="sub r-w">{{.Connected}}</td><td data-l="Last used" class="sub r-w">{{.Used}}</td><td class="r"><form method="post" action="/app/services/apps/{{.ID}}/disconnect" class="inline"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="bt bt-s bt-sm" type="submit" aria-label="Disconnect {{.Name}}, connected {{.Connected}}">Disconnect</button></form></td></tr>{{end}}
 </tbody></table></div></section>{{end}}
 
 <div class="panel{{if $v.Open}} open{{end}}" id="add-service" role="dialog" aria-modal="true" aria-labelledby="add-service-title">
@@ -58,14 +58,14 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 </div>
 {{end}}{{end}}
 
-{{define "services-how"}}<p class="help">We open the address once per check, without cookies or a sign-in, from one server. A problem between that server and yours can look like yours. A check can run late at busy times.</p>{{end}}
+{{define "services-how"}}<p class="help">We open the address from one server, without signing in. If the network between that server and yours has a problem, it can look like yours does. At busy times a check can run late.</p>{{end}}
 
 {{define "service-fields"}}{{$f := .F}}{{$d := .D}}
 {{with $f.Error}}<p class="err" id="{{$f.ID}}-service-error" role="alert" tabindex="-1" autofocus>{{.}}</p>{{end}}
-<div class="fld"><label for="{{$f.ID}}-service-address">Address</label><input class="in mono" id="{{$f.ID}}-service-address" inputmode="url" autocapitalize="none" name="address" value="{{$f.Address}}" maxlength="2048" required autocomplete="off" spellcheck="false" placeholder="myapp.com" aria-describedby="{{$f.ID}}-service-address-help"><span class="help" id="{{$f.ID}}-service-address-help">A public https address, with nothing after a “?” and no password or key in it.</span></div>
-<div class="fld"><label for="{{$f.ID}}-service-name">Name <span class="faint">(optional)</span></label><input class="in" id="{{$f.ID}}-service-name" name="name" value="{{$f.Name}}" maxlength="80" autocomplete="off" placeholder="Checkout API"><span class="help">Left empty, it is the address.</span></div>
+<div class="fld"><label for="{{$f.ID}}-service-address">Address</label><input class="in mono" id="{{$f.ID}}-service-address" inputmode="url" autocapitalize="none" name="address" value="{{$f.Address}}" maxlength="2048" required autocomplete="off" spellcheck="false" placeholder="myapp.com" aria-describedby="{{$f.ID}}-service-address-help"><span class="help" id="{{$f.ID}}-service-address-help">A public address that starts with https. Leave out anything after a “?”, and any password or key.</span></div>
+<div class="fld"><label for="{{$f.ID}}-service-name">Name <span class="faint">(optional)</span></label><input class="in" id="{{$f.ID}}-service-name" name="name" value="{{$f.Name}}" maxlength="80" autocomplete="off" placeholder="Checkout API"><span class="help">Without a name we show the address.</span></div>
 <div class="fld"><label for="{{$f.ID}}-service-every">Check</label><select class="in" id="{{$f.ID}}-service-every" name="every">{{range $f.Every}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
-<div class="fld"><label for="{{$f.ID}}-service-after">Alert after</label><select class="in" id="{{$f.ID}}-service-after" name="fail_after">{{range $f.FailAfter}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select><span class="help">After a first failure we check every minute.</span></div>
+<div class="fld"><label for="{{$f.ID}}-service-after">Alert after</label><select class="in" id="{{$f.ID}}-service-after" name="fail_after">{{range $f.FailAfter}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select><span class="help">After the first failure we look again every minute.</span></div>
 <div class="fld"><label for="{{$f.ID}}-service-status">Expected status code <span class="faint">(optional)</span></label><input class="in mono" id="{{$f.ID}}-service-status" name="status" value="{{$f.Status}}" inputmode="numeric" pattern="[2-5][0-9][0-9]" maxlength="3" autocomplete="off" placeholder="Any 2xx or 3xx"></div>
 <div class="fld"><label for="{{$f.ID}}-service-text">Text the page must contain <span class="faint">(optional)</span></label><input class="in" id="{{$f.ID}}-service-text" name="text" value="{{$f.Text}}" maxlength="100" autocomplete="off"></div>
 {{template "service-channels" dict "ID" $f.ID "All" $f.All "Channels" $f.Channels}}
@@ -75,11 +75,11 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 {{define "service-channels"}}<fieldset class="fld fs"><legend class="lbl">Alerts go to</legend>
 {{if .Channels}}<div class="radio">
 <label class="ropt"><input type="radio" name="to" value="all"{{if .All}} checked{{end}}><span><b>Every channel</b><small>Also the ones you add later.</small></span></label>
-<label class="ropt"><input type="radio" name="to" value="picked"{{if not .All}} checked{{end}}><span><b>Only the ones ticked here</b></span></label>
+<label class="ropt"><input type="radio" name="to" value="picked"{{if not .All}} checked{{end}}><span><b>Only the ones I pick</b></span></label>
 </div>
 <div class="plist">{{range .Channels}}<label class="popt"><input type="checkbox" name="channel" value="{{.ID}}"{{if .On}} checked{{end}}><span class="svc brk">{{.Label}}</span></label>
 {{end}}</div>
-{{else if eq .ID "add"}}<p class="help">Email to the address you sign in with. You can add Slack, Discord and others at any time.</p>
+{{else if eq .ID "add"}}<p class="help">Your email. You can add Slack, Discord and others later.</p>
 {{else}}<p class="help">You have no alert channel yet. <a href="/app/channels#add-channel">Add one</a>, and it gets the alerts of every service.</p>{{end}}
 </fieldset>{{end}}
 
@@ -108,50 +108,50 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 
 <div class="stats">
 <div class="pane stat" id="service-state-now"{{if $r.Waiting}} data-refresh="5"{{end}}><span class="k">Now</span><span class="pill {{$r.Pill}}">{{dot $r.Pill}}{{$r.State}}</span>{{with $r.Since}}<span class="help">{{.}}</span>{{end}}{{with $r.Note}}<span class="help">{{.}}</span>{{end}}</div>
-<div class="pane stat"><span class="k">Checks answered, last 24 hours</span><span class="v">{{$r.Answered}}</span><span class="help">Last check: {{$r.Last}}</span></div>
-<div class="pane stat"><span class="k">Median time to answer</span><span class="v">{{or $o.Median "None"}}</span><span class="help">The latest day with an answer, from our server</span></div>
+<div class="pane stat"><span class="k">Answered, last 24 hours</span><span class="v">{{$r.Answered}}</span><span class="help">Last check: {{$r.Last}}</span></div>
+<div class="pane stat"><span class="k">Usual time to answer</span><span class="v">{{or $o.Median "None"}}</span><span class="help">On the latest day with an answer</span></div>
 </div>
 
-<section class="pane" id="service-mail" aria-labelledby="service-mail-title"><div class="pane-h"><h2 id="service-mail-title">Where you hear it</h2>
-{{if and $o.CanTest (or $o.Mail.Emails $o.Mail.Others)}}<a class="bt bt-s bt-sm" href="/app/channels">Test your channels</a>{{end}}</div>
-<div class="pane-b">{{if $o.Mail.Emails}}<p>Email to {{join $o.Mail.Emails ", "}}. {{if $o.Mail.Out}}<b>Email is used up for today:</b> until 00:00 UTC, an alert by email waits for one mail tomorrow.{{else}}Up to {{$o.Mail.Limit}} emails a day go out at once{{if $o.Mail.Used}}, {{$o.Mail.Used}} sent today{{end}}.{{end}}</p>{{end}}
-{{if $o.Mail.Others}}<p>{{join $o.Mail.Others ", "}}: every alert at once, with no daily limit.</p>
-{{else}}<p>{{if not $o.Mail.Emails}}Nowhere yet. {{end}}Slack, Discord, Google Chat and webhooks have no daily limit.</p>
+<section class="pane" id="service-mail" aria-labelledby="service-mail-title"><div class="pane-h"><h2 id="service-mail-title">Who gets the alert</h2>
+{{if and $o.CanTest (or $o.Mail.Emails $o.Mail.Others)}}<a class="bt bt-s bt-sm" href="/app/channels">Test it in Channels</a>{{end}}</div>
+<div class="pane-b">{{if $o.Mail.Emails}}<p>Email to {{join $o.Mail.Emails ", "}}{{if $o.Mail.Out}}. <b>Today’s {{$o.Mail.Limit}} emails are used up:</b> until 00:00 UTC, what happens waits for one email tomorrow.{{else}}, at once, up to {{$o.Mail.Limit}} a day{{if $o.Mail.Used}} ({{$o.Mail.Used}} sent today){{end}}.{{end}}</p>{{end}}
+{{if $o.Mail.Others}}<p>{{join $o.Mail.Others ", "}} at once, every time.</p>
+{{else}}<p>{{if not $o.Mail.Emails}}Nobody yet. {{end}}Slack, Discord, Google Chat and webhooks hear every time, with no daily limit.</p>
 <div><a class="bt {{if or $o.Mail.Out (not $o.Mail.Emails)}}bt-p{{else}}bt-s{{end}}" href="/app/channels#add-channel">Add Slack or Discord</a></div>{{end}}</div></section>
 
-<section class="pane" id="service-uses" aria-labelledby="service-uses-title"><div class="pane-h"><h2 id="service-uses-title">Which services does it use?</h2></div>
+<section class="pane" id="service-uses" aria-labelledby="service-uses-title"><div class="pane-h"><h2 id="service-uses-title">What does it depend on?</h2></div>
 <form class="pane-b" method="post" action="/app/services/{{$r.ID}}/uses"><input type="hidden" name="csrf" value="{{$d.CSRF}}">
-<p class="sub">{{with $o.Uses.Names}}Each alert says what {{join . ", "}} report{{if eq (len .) 1}}s{{end}} at that moment.{{else}}Tick them, and each alert says what they report at that moment.{{end}}</p>
+<p class="sub">{{with $o.Uses.Names}}Each alert says what {{join . ", "}} report{{if eq (len .) 1}}s{{end}} at that moment.{{else}}Pick them, and each alert also tells you whether one of them has a problem.{{end}}</p>
 <div class="chips picks">{{range $o.Uses.First}}{{template "use-pick" .}}{{end}}</div>
 {{if $o.Uses.Rest}}<details><summary>All the others {{icon "down"}}</summary><div class="chips picks">{{range $o.Uses.Rest}}{{template "use-pick" .}}{{end}}</div></details>{{end}}
 <div><button class="bt {{if $o.Uses.Names}}bt-s{{else}}bt-p{{end}}" type="submit">Save</button></div></form></section>
 
 <section class="pane" aria-labelledby="service-days"><div class="pane-h"><h2 id="service-days">Checks answered, {{$o.Window}}</h2><span class="sub">{{$o.Counts}}</span></div>
 <div class="pane-b">{{if $o.Bars}}<div class="days" aria-hidden="true">{{range $o.Bars}}<i class="{{.Class}}" title="{{.Tip}}"></i>{{end}}</div>
-<details><summary>Day by day {{icon "down"}}</summary><div class="tw"><table class="t"><thead><tr><th scope="col">Day (UTC)</th><th scope="col">Checks answered</th><th scope="col" class="n">Median time</th></tr></thead><tbody>
+<details><summary>Day by day {{icon "down"}}</summary><div class="tw"><table class="t"><thead><tr><th scope="col">Day (UTC)</th><th scope="col">Checks answered</th><th scope="col" class="n">Usual time</th></tr></thead><tbody>
 {{range $o.Days}}<tr><td>{{.Day}}</td><td>{{.Answered}}</td><td class="n">{{.Median}}</td></tr>{{end}}</tbody></table></div></details>
 {{else}}<p class="sub">No checks yet.</p>{{end}}
-<p class="help">A count of our own checks, not a measure of how long it was reachable.</p></div></section>
+<p class="help">This counts our checks. Between two checks we can’t see it.</p></div></section>
 
 <section class="pane" aria-labelledby="service-failures"><div class="pane-h"><h2 id="service-failures">When it did not answer</h2></div>
-{{if $o.Outages}}<div class="tw"><table class="t st"><thead><tr><th scope="col">From</th><th scope="col">Lasted</th><th scope="col">What we saw first</th></tr></thead><tbody>
-{{range $o.Outages}}<tr><td data-l="From">{{.Started}}</td><td data-l="Lasted">{{.Lasted}}</td><td data-l="What we saw first" class="sub">{{.Why}}</td></tr>{{end}}</tbody></table></div>
-{{else}}<div class="pane-b"><p class="sub">None in the {{$o.Window}}.</p></div>{{end}}</section>
+{{if $o.Outages}}<div class="tw"><table class="t st li"><thead><tr><th scope="col">From</th><th scope="col">Lasted</th><th scope="col">What we saw</th></tr></thead><tbody>
+{{range $o.Outages}}<tr><td data-l="From" class="r-name">{{.Started}}<small class="r-m">{{.Why}}</small></td><td data-l="Lasted" class="r-now">{{.Lasted}}</td><td data-l="What we saw" class="sub r-w">{{.Why}}</td></tr>{{end}}</tbody></table></div>
+{{else}}<div class="pane-b"><p class="sub">No outage in the {{$o.Window}}. One missed check on its own does not count.</p></div>{{end}}</section>
 
 <section class="pane" id="edit-service" aria-labelledby="edit-service-title"><div class="pane-h"><h2 id="edit-service-title">Settings</h2></div>
 <form class="pane-b" method="post" action="{{$o.Edit.Action}}"><input type="hidden" name="csrf" value="{{$d.CSRF}}">
 {{template "service-fields" dict "F" $o.Edit "D" $d}}
-<p class="help">A new address keeps the counts so far.</p>
-<div><button class="bt bt-p" type="submit">Save</button></div></form></section>
+<p class="help">If you change the address, the history so far stays.</p>
+<div><button class="bt bt-p" type="submit">Save changes</button></div></form></section>
 
 {{with $o.Proof}}<details class="pane" id="service-domain"><summary class="pane-h"><h2>Show that {{.Domain}} is yours</h2>{{if $o.Proved}}<span class="pill pill-ok">{{dot "ok"}}Shown</span>{{end}}{{icon "down"}}</summary>
-<div class="pane-b"><p class="sub">{{if $o.Proved}}We found your record. Keep it in place: we look again every week.{{else}}You don’t need this. All teams together get {{$o.PerDomain}} checks a minute of one domain. With this record, yours has no such limit.{{end}}</p>
+<div class="pane-b"><p class="sub">{{if $o.Proved}}We found your record. Keep it in place: we look again every week.{{else}}Most people can skip this. We check one domain at most {{$o.PerDomain}} times a minute, for all accounts together. This record lifts that limit for you.{{end}}</p>
 <div class="fld"><span class="lbl">Add a TXT record named</span><div class="codebox"><pre>{{.Record}}</pre><button class="bt" type="button" data-copy="{{.Record}}" data-script hidden>Copy</button></div></div>
 <div class="fld"><span class="lbl">with this value</span><div class="codebox key"><pre>{{.Value}}</pre><button class="bt" type="button" data-copy="{{.Value}}" data-script hidden>Copy</button></div></div>
 {{if not $o.Proved}}<form method="post" action="/app/services/{{$r.ID}}/domain"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="bt bt-s" type="submit">Check the record</button></form>{{end}}</div></details>{{end}}
 
 {{if $o.Public}}<section class="pane" id="service-public" aria-labelledby="service-public-title"><div class="pane-h"><h2 id="service-public-title">Track it in public too</h2></div>
-<div class="pane-b"><p class="sub">Offer this website for the public list, where anyone can see how it is doing. This one stays private: only the website’s name, {{$o.Host}}, goes to the form.</p>
+<div class="pane-b"><p class="sub">Put {{$o.Host}} on our public list, where anyone can see how it is doing. What you see here stays private.</p>
 <form method="post" action="/app/services/{{$r.ID}}/public"><input type="hidden" name="csrf" value="{{$d.CSRF}}"><button class="bt bt-s" type="submit">Open the public form</button></form></div></section>{{end}}
 {{template "services-how" $d}}
 {{end}}

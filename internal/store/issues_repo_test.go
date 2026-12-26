@@ -128,10 +128,10 @@ func TestRemovingReportsNamesThem(t *testing.T) {
 func TestOpenIssuesAreCounted(t *testing.T) {
 	st, m := issueMock(t)
 
-	m.ExpectQuery(`SELECT COUNT(*), COALESCE(SUM(` + waitingIssue + `), 0) FROM issue_reports WHERE closed_at IS NULL`).
-		WillReturnRows(sqlmock.NewRows([]string{"a", "b"}).AddRow(12, "2"))
+	m.ExpectQuery(`SELECT COUNT(*), COALESCE(SUM(` + waitingIssue + `), 0), COALESCE(SUM(email <> ''), 0) FROM issue_reports WHERE closed_at IS NULL`).
+		WillReturnRows(sqlmock.NewRows([]string{"a", "b", "c"}).AddRow(12, "2", "3"))
 
-	if n, err := st.OpenIssues(context.Background()); err != nil || n != (IssuesOpen{12, 2}) {
+	if n, err := st.OpenIssues(context.Background()); err != nil || n != (IssuesOpen{12, 2, 3}) {
 		t.Errorf("%+v %v", n, err)
 	}
 }

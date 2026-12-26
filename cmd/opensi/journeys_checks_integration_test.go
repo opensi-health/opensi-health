@@ -38,7 +38,7 @@ func TestJourneyACheckWeRun(t *testing.T) {
 			fill("base_url", base).fill("key", "sk-acme-secret").fill("every_s", "60").press("Add check")
 	}
 
-	add("https://inside.acme.example/v1").answered(http.StatusBadRequest).sees("The URL was refused: address is not on the public internet.").lacks("sk-acme-secret")
+	add("https://inside.acme.example/v1").answered(http.StatusBadRequest).sees("We can’t reach that address: it is on a private network.").lacks("sk-acme-secret")
 	add("https://llm.acme.example/v1").sees("Check added.").row("Chat in production", "Not checked yet")
 
 	j.minute()
@@ -65,7 +65,7 @@ func TestJourneyACheckWeRun(t *testing.T) {
 		t.Errorf("Slack reads %s", text)
 	}
 
-	b.open("/app/checks").row("Chat in production", "auth error")
+	b.open("/app/checks").row("Chat in production", "Key refused")
 	slack.forget()
 	provider.answers(always(http.StatusOK, modelAnswer))
 	j.minute()

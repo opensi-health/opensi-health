@@ -171,7 +171,8 @@ func readIssues(rows *sql.Rows) ([]Issue, error) {
 
 // IssuesOpen is how many reports are open, and about how many of those
 // somebody waits for an answer.
-type IssuesOpen struct{ Open, Waiting int }
+// Addressed are the open ones whose sender left an address.
+type IssuesOpen struct{ Open, Waiting, Addressed int }
 
 // OpenIssues counts them.
 func (s *Store) OpenIssues(ctx context.Context) (n IssuesOpen, err error) {
@@ -179,7 +180,7 @@ func (s *Store) OpenIssues(ctx context.Context) (n IssuesOpen, err error) {
 		return n, errNoIssues
 	}
 
-	err = s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(`+waitingIssue+`), 0) FROM issue_reports WHERE closed_at IS NULL`).Scan(&n.Open, &n.Waiting)
+	err = s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(`+waitingIssue+`), 0), COALESCE(SUM(email <> ''), 0) FROM issue_reports WHERE closed_at IS NULL`).Scan(&n.Open, &n.Waiting, &n.Addressed)
 
 	return n, err
 }

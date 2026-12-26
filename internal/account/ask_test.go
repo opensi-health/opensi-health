@@ -18,14 +18,19 @@ func TestI54EveryRemovalAsksFirst(t *testing.T) {
 	cookie, s := r.signIn("ada@example.com")
 	r.plan(s.TeamID, Pro)
 
-	for path, form := range map[string]url.Values{
-		"/app/keys":     {"name": {"CI pipeline"}},
-		"/app/alerts":   {"service": {"openai"}},
-		"/app/channels": {"kind": {ChannelWebhook}, "url": {"https://hooks.example.com/a"}},
+	// In this order, every time: the alert takes the fake's first number, so
+	// 1 below names it and no channel.
+	for _, add := range []struct {
+		path string
+		h    gofr.Handler
+		form url.Values
+	}{
+		{"/app/keys", r.h.KeyAdd, url.Values{"name": {"CI pipeline"}}},
+		{"/app/alerts", r.h.AlertAdd, url.Values{"service": {"openai"}}},
+		{"/app/channels", r.h.ChannelAdd, url.Values{"kind": {ChannelWebhook}, "url": {"https://hooks.example.com/a"}}},
 	} {
-		add := map[string]gofr.Handler{"/app/keys": r.h.KeyAdd, "/app/alerts": r.h.AlertAdd, "/app/channels": r.h.ChannelAdd}[path]
-		if _, err := r.post(add, cookie, path, form, ""); err != nil {
-			t.Fatalf("%s: %v", path, err)
+		if _, err := r.post(add.h, cookie, add.path, add.form, ""); err != nil {
+			t.Fatalf("%s: %v", add.path, err)
 		}
 	}
 
@@ -36,8 +41,8 @@ func TestI54EveryRemovalAsksFirst(t *testing.T) {
 		path, id, title, button string
 		h                       gofr.Handler
 	}{
-		{"/app/alerts/1/delete", "1", "Remove th", "Remove", r.h.asks(r.h.askAlert(), r.h.AlertDelete)},
-		{"/app/channels/1/delete", "1", "Remove th", "Remove", r.h.asks(r.h.askChannel(), r.h.ChannelDelete)},
+		{"/app/alerts/1/delete", "1", "Remove your alert for ", "Remove alert", r.h.asks(r.h.askAlert(), r.h.AlertDelete)},
+		{"/app/channels/1/delete", "1", "Remove this channel?", "Remove channel", r.h.asks(r.h.askChannel(), r.h.ChannelDelete)},
 		{"/app/keys/1/revoke", "1", "Revoke th", "Revoke", r.h.asks(r.h.askKey(), r.h.KeyRevoke)},
 		{"/app/probes/1/delete", "1", "Remove this check?", "Remove", r.h.asks(r.h.askProbe(), r.h.ProbeDelete)},
 		{"/app/team/remove", "", "Remove this member from the team?", "Remove", r.h.asks(r.h.askMember(), r.h.TeamRemove)},
@@ -141,5 +146,5 @@ func TestRemovingAChannelNamesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	contains(t, html(t, out), "Remove the channel “Payments”?")
+	contains(t, html(t, out), "Stop sending alerts to Payments?")
 }

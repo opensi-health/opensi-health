@@ -71,7 +71,10 @@ func TestTheOverviewCountsWhatIsThere(t *testing.T) {
 		(1, ?, 11, 'x.example', 't', 's1', ?, ?), (2, ?, 12, 'y.example', 't', 's2', ?, NULL)`, user, T(now), T(now), user, T(now))
 	do(`INSERT INTO owner_requests (claim_id, field, value, source_url, state, created_at) VALUES (1, 'name', 'v', 'u', 'open', ?), (1, 'name', 'v', 'u', 'done', ?)`, T(now), T(now))
 
-	want := OperatorWork{Corrections: 1, PaymentsStuck: 1, AlertsCapped: 1, AlertsFailed: map[string]int{"email": 1, "slack": 2},
+	_, stopped := itTeam(t, s, "b@example.com", "free")
+	do(`INSERT INTO subscriptions (team_id, provider, external_id, plan, status, updated_at) VALUES (?, 'dodo', 'x3', 'pro', 'halted', ?)`, stopped, T(now))
+
+	want := OperatorWork{Corrections: 1, PaymentsLate: 1, LateWho: []string{"a@example.com"}, PaymentsStopped: 1, StoppedWho: []string{"b@example.com"}, AlertsCapped: 1, AlertsFailed: map[string]int{"email": 1, "slack": 2},
 		Claims: 1, Websites: 2, WebsitesDown: 1, NoAccount: 1, Places: map[string]int{"email": 1, "slack": 1, "discord": 1}}
 
 	if got, err := s.OperatorWork(itCtx, now); err != nil || !reflect.DeepEqual(got, want) {

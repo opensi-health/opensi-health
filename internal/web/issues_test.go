@@ -88,6 +88,10 @@ func (b *issueBook) OpenIssues(_ context.Context) (n store.IssuesOpen, err error
 			if i.Direct && i.Email != "" {
 				n.Waiting++
 			}
+
+			if i.Email != "" {
+				n.Addressed++
+			}
 		}
 	}
 
@@ -770,7 +774,7 @@ func TestTheOperatorsList(t *testing.T) {
 		t.Errorf("no reports: %d", res.code)
 	}
 
-	if body := do(t, w.admin, in{url: "/admin"}).body; strings.Contains(body, "from visitors open") || !strings.Contains(body, `href="/admin/issues"`) {
+	if body := do(t, w.admin, in{url: "/admin"}).body; strings.Contains(body, "from visitors") || !strings.Contains(body, `href="/admin/issues"`) {
 		t.Error("the overview speaks of open reports where there are none, or has no link to the list")
 	}
 
@@ -781,7 +785,7 @@ func TestTheOperatorsList(t *testing.T) {
 	}}
 
 	one := list(nil)
-	for _, want := range []string{"Billing or account", ">Private<", "signed in with it", `<span class="mono">ann&#43;x@example.com</span>`, `href="/admin/write?issue=1">Answer</a>`, `href="/status/openai"`, "&lt;img src=x", "<details>", "the end", "1 to 1 of 1"} {
+	for _, want := range []string{"Billing or account", ", private<", "who was signed in", "ann&#43;x@example.com", `href="/admin/write?issue=1">Answer</a>`, `href="/status/openai"`, "&lt;img src=x", "<details>", "the end", "1 to 1 of 1"} {
 		if !strings.Contains(one.body, want) {
 			t.Errorf("one report: no %q", want)
 		}
@@ -791,7 +795,7 @@ func TestTheOperatorsList(t *testing.T) {
 		t.Error("one report: its text is markup, or there is a second page")
 	}
 
-	if body := do(t, w.admin, in{url: "/admin"}).body; !strings.Contains(body, "1 message from visitors open") || !strings.Contains(body, "Nobody waits for an answer") || strings.Contains(body, "All clear") {
+	if body := do(t, w.admin, in{url: "/admin"}).body; !strings.Contains(body, "1 open message from visitors") || !strings.Contains(body, "1 of them left an address for an answer.") || strings.Contains(body, "Nobody waits for an answer") || strings.Contains(body, "All clear") {
 		t.Error("the overview does not count the open report")
 	}
 
@@ -800,7 +804,7 @@ func TestTheOperatorsList(t *testing.T) {
 	fill(b, 500, w.Now().UTC())
 
 	first := list(nil)
-	if n := strings.Count(first.body, `name="id"`); n != 25 || !strings.Contains(first.body, "1 to 25 of 500") || !strings.Contains(first.body, `data-total="500"`) || !strings.Contains(first.body, "#500 ") {
+	if n := strings.Count(first.body, `name="id"`); n != 25 || !strings.Contains(first.body, "1 to 25 of 500") || !strings.Contains(first.body, `data-total="500"`) || !strings.Contains(first.body, "#500<") {
 		t.Errorf("the first page of 500 has %d rows", n)
 	}
 
@@ -893,6 +897,7 @@ func TestN3ClosingIsASwitchForOperators(t *testing.T) {
 		{"p=2", "csrf=tok&action=close&id=1&id=2&id=x&id=999", "/admin/issues?done=2-closed&p=2", 2},
 		{"", "csrf=tok&action=close&id=1", "/admin/issues?done=0-closed", 2}, // closed already
 		{"", "csrf=tok&action=keep&id=5", "/admin/issues", 2},                // Enter on a tick
+		{"", "csrf=tok&action=close", "/admin/issues?done=0-none", 2},        // nothing picked
 		{"state=closed", "csrf=tok&action=open&id=2", "/admin/issues?done=1-opened&state=closed", 1},
 		{"about=billing", "csrf=tok&action=close&scope=all&upto=60", "/admin/issues?about=billing&done=10-closed", 11},
 		// What came in after the page was drawn stays open.
@@ -953,7 +958,7 @@ func TestN3RemovingIsAskedAboutFirst(t *testing.T) {
 	}
 
 	ask := press("p=2", "csrf=tok&action=remove&id=1&id=2")
-	if ask.code != 200 || len(b.rows) != 60 || !strings.Contains(ask.body, "Remove 2 messages for good?") || !strings.Contains(ask.body, `name="action" value="remove-now"`) ||
+	if ask.code != 200 || len(b.rows) != 60 || !strings.Contains(ask.body, "Delete 2 messages for good?") || !strings.Contains(ask.body, `name="action" value="remove-now"`) ||
 		!strings.Contains(ask.body, `name="id" value="2"`) || !strings.Contains(ask.body, "#1 report number 1") || !strings.Contains(ask.body, `href="/admin/issues?p=2"`) || !strings.Contains(ask.body, `action="/admin/issues?p=2"`) {
 		t.Errorf("asking first: %d, %d left", ask.code, len(b.rows))
 	}
@@ -968,7 +973,7 @@ func TestN3RemovingIsAskedAboutFirst(t *testing.T) {
 
 	// "All" is worked out once, when it is asked about.
 	all := press("about=billing", "csrf=tok&action=remove&scope=all&upto=58")
-	if !strings.Contains(all.body, "Remove 10 messages for good?") || strings.Count(all.body, `name="id"`) != 10 || strings.Contains(all.body, `name="scope"`) || len(b.rows) != 58 {
+	if !strings.Contains(all.body, "Delete 10 messages for good?") || strings.Count(all.body, `name="id"`) != 10 || strings.Contains(all.body, `name="scope"`) || len(b.rows) != 58 {
 		t.Errorf("asking about all: %d", all.code)
 	}
 
@@ -1063,6 +1068,21 @@ func TestTheFormsWords(t *testing.T) {
 		main := p.body[strings.Index(p.body, "<main"):strings.Index(p.body, "</main>")]
 		if slips := wording.Slips(main); len(slips) > 0 {
 			t.Errorf("page %d: %q", i, slips)
+		}
+	}
+}
+
+func TestNothingChangedSaysWhy(t *testing.T) {
+	t.Parallel()
+
+	for done, want := range map[string]string{
+		"0-none":   "Nothing changed. Pick a message first.",
+		"0-closed": "Nothing changed. It was closed already.",
+		"0-opened": "Nothing changed. It was open already.",
+	} {
+		n, verb, _ := strings.Cut(done, "-")
+		if got := issuesDone(n, verb); got != want {
+			t.Errorf("%s: %q, want %q", done, got, want)
 		}
 	}
 }

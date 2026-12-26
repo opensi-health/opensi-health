@@ -98,7 +98,7 @@ func TestI62AnUnconfirmedAddressGetsNoAlert(t *testing.T) {
 	}
 
 	page := r.pages(cookie, "/app/settings", "/app/channels")
-	for _, want := range []string{"Waiting for <strong>ops@example.org</strong> to be confirmed", "Send again", "Cancel</button>", "Goes to ada@example.com"} {
+	for _, want := range []string{"Waiting for <strong>ops@example.org</strong> to be confirmed", "Send again", "Cancel</button>", "To ada@example.com"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the pages lack %q", want)
 		}
@@ -260,7 +260,7 @@ func TestI62TheFirstChannelGoesToTheAlertAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if page := r.pages(cookie, "/app/alerts"); !strings.Contains(page, "Your first alert adds your alert email.") {
+	if page := r.pages(cookie, "/app/alerts"); !strings.Contains(page, "we email ops@example.org") {
 		t.Error("the alerts page names another address")
 	}
 
@@ -497,7 +497,7 @@ func TestI63DeletingAsksFirstAndWantsTheAddress(t *testing.T) {
 	_, ask, ok := strings.Cut(stdhtml.UnescapeString(html(t, out)), `id="delete-ask"`)
 	ask, _, _ = strings.Cut(ask, "</form>")
 
-	for _, want := range []string{"Delete your account?", "ada@example.com", "“ada's team”: 1 alert, 1 channel, its plan, its activity log",
+	for _, want := range []string{"Delete your account?", "ada@example.com", "Your plan, 1 alert, 1 channel, the activity log",
 		"Type ada@example.com to confirm", `name="csrf"`, "Delete my account</button>"} {
 		if !ok || !strings.Contains(ask, want) {
 			t.Errorf("the question lacks %q", want)
@@ -599,9 +599,9 @@ func TestI63TheListNamesWhatGoes(t *testing.T) {
 		Owned: []store.OwnedTeam{{Name: "A", Alerts: 3, Channels: 1, Checks: 2, Services: 4, Keys: 1}, {Name: "B"}},
 	}), "\n")
 
-	for _, want := range []string{"ada@example.com, your alert address ops@example.org", "“A”: 3 alerts, 1 channel, 4 services of your own, 2 checks of your own calls, 1 API key, its plan",
+	for _, want := range []string{"ada@example.com, your alert address ops@example.org", "The team “A”: its plan, 3 alerts, 1 channel, 4 services of your own, 2 checks of your own calls, 1 API key",
 		"The access of 1 connected app.", "Your 1 claim to a service, with the corrections you sent.",
-		"“B”: its plan", "Your seat in “Bob's team”, and its alert email to you.", "weekly email, waitlist entries"} {
+		"The team “B”: its plan", "Your seat in “Bob's team”, and its alert email to you.", "the weekly email, waitlists"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the list lacks %q:\n%s", want, got)
 		}
@@ -649,12 +649,12 @@ func TestI63WhatStopsADelete(t *testing.T) {
 
 	for _, st := range []string{"active", "trialing", "past_due", "pending", "halted", "paused"} {
 		r.repo.subs[s.TeamID] = store.Subscription{TeamID: s.TeamID, Provider: Dodo, Status: st, CurrentPeriodEnd: time.Date(2027, 1, 3, 0, 0, 0, 0, time.UTC)}
-		refused("has a paid plan that can still be charged", "Billing page")
+		refused("a paid plan that can still be charged", "Billing page")
 	}
 
 	// Cancelled at the period's end with a payment still owed: it is tried.
 	r.repo.subs[s.TeamID] = store.Subscription{TeamID: s.TeamID, Provider: Dodo, Status: "past_due", CancelAtPeriodEnd: true}
-	refused("has a paid plan that can still be charged")
+	refused("a paid plan that can still be charged")
 
 	// A plan that has ended stops nothing.
 	for _, ended := range []store.Subscription{

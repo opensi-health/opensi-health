@@ -48,14 +48,20 @@ func TestAnOperatorReadsOffTheirAddress(t *testing.T) {
 		return body, rec.Header().Get("Cache-Control")
 	}
 
+	const inUse = `<span class="pill pill-ok">`
+
 	row := func(address, header, hops, now string) string {
-		return `class="mono">` + address + `</td><td data-l="CLIENT_IP_HEADER" class="mono">` + header +
-			`</td><td data-l="CLIENT_IP_HOPS">` + hops + `</td><td data-l="Now">` + now + `</td>`
+		set := "With neither set"
+		if header != "" {
+			set = `<span class="mono">CLIENT_IP_HEADER=` + header + `</span> <span class="mono">CLIENT_IP_HOPS=` + hops + `</span>`
+		}
+
+		return `<b class="mono">` + address + `</b><p>` + set + `</p></div>` + now
 	}
 
 	unset, cache := page("/admin/config", httpx.Options{})
-	mustHave(t, "nothing set", unset, row("10.0.0.1", "not set", "not set", "in use"),
-		row("10.0.0.2", "X-Forwarded-For", "1", ""), row("198.51.100.7", "X-Forwarded-For", "2", ""))
+	mustHave(t, "nothing set", unset, row("10.0.0.1", "", "", inUse),
+		row("10.0.0.2", "X-Forwarded-For", "1", "</div>"), row("198.51.100.7", "X-Forwarded-For", "2", "</div>"))
 
 	if !strings.Contains(cache, "no-store") {
 		t.Errorf("the page may be kept: %q", cache)
@@ -66,7 +72,7 @@ func TestAnOperatorReadsOffTheirAddress(t *testing.T) {
 	}
 
 	set, _ := page("/admin/config", httpx.Options{IPHeader: "X-Forwarded-For", IPHops: 2})
-	mustHave(t, "set right", set, row("10.0.0.1", "not set", "not set", ""), row("198.51.100.7", "X-Forwarded-For", "2", "in use"))
+	mustHave(t, "set right", set, row("10.0.0.1", "", "", "</div>"), row("198.51.100.7", "X-Forwarded-For", "2", inUse))
 
 	high, _ := page("/admin/config", httpx.Options{IPHeader: "X-Forwarded-For", IPHops: 5})
 	mustHave(t, "set too high", high, "The setting may not fit: the list is shorter than that. Your address is read as 10.0.0.2.")

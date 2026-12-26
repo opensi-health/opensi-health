@@ -122,15 +122,6 @@ func (s *Session) AlertAddress() string {
 	return s.Email
 }
 
-// alertEmailName is what a page calls that address.
-func (s *Session) alertEmailName() string {
-	if s.AlertEmail != "" {
-		return "alert email"
-	}
-
-	return "sign-in email"
-}
-
 // Get reads a person's settings, with an alert address that still waits to
 // be confirmed.
 func (p *Profiles) Get(ctx context.Context, userID uint64) (store.Profile, error) {

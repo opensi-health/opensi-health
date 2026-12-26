@@ -185,7 +185,8 @@ func TestSignedInSkipLink(t *testing.T) {
 	})
 }
 
-// "Add alert" stands before "How to" where they are under one another.
+// "Add alert" stands before "How to": above it, or to its left where the two
+// are side by side.
 func TestSetupStepOrderOnAPhone(t *testing.T) {
 	for _, w := range []int64{390, 320} {
 		p := open(t, sized(w, 844))
@@ -193,7 +194,8 @@ func TestSetupStepOrderOnAPhone(t *testing.T) {
 		p.goTo("/app")
 
 		add, how := p.top(`.step a[href="/app/alerts#add-alert"]`), p.top(`.step a[href="/guides/first-alert"]`)
-		if add < 0 || how < 0 || add >= how {
+		beside := add == how && p.num(`document.querySelector('.step a[href="/app/alerts#add-alert"]').getBoundingClientRect().right - document.querySelector('.step a[href="/guides/first-alert"]').getBoundingClientRect().left`) <= 0
+		if add < 0 || how < 0 || add >= how && !beside {
 			failf(t, "at %d: Add alert is at %v and How to at %v", w, add, how)
 		}
 
@@ -219,7 +221,7 @@ func TestMenuShowsWhereYouAre(t *testing.T) {
 
 	p.shot("admin menu 720")
 
-	// With a draft offer, whose link is one long word, the table of offers
+	// With a draft offer, whose link is one long word, the list of offers
 	// fits its card and no button is cut off. In this test and not one of
 	// its own: an address has three sign-in emails in 15 minutes.
 	p.goTo("/admin/offers?do=new")
@@ -227,8 +229,8 @@ func TestMenuShowsWhereYouAre(t *testing.T) {
 	p.fill("new offer", "#of-code", "LOOKATTHETABLE")
 	p.clickThrough("save the draft", `button[value="save"]`)
 
-	if !p.is(`[...document.querySelectorAll('#open .tw')].length === 1 && document.querySelector('#open .tw').scrollWidth <= document.querySelector('#open .tw').clientWidth`) {
-		failf(t, "/admin/offers: the table is wider than its card")
+	if !p.is(`document.querySelector('#open').scrollWidth <= document.querySelector('#open').clientWidth`) {
+		failf(t, "/admin/offers: the offers are wider than their card")
 	}
 }
 

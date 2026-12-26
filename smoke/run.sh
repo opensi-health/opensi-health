@@ -6,6 +6,7 @@
 #   bash smoke/run.sh --analytics   analytics ON, pointed at 127.0.0.1; runs only TestAnalyticsOn
 #   bash smoke/run.sh --coming-soon   no MODE=dev, no mail, sign-in or payment setting; runs only TestComingSoon
 #   bash smoke/run.sh --sites   SITES_PRIVATE=on; runs the tests whose pages change with it
+#   bash smoke/run.sh --public-sites   SITES_PUBLIC=on, with a few websites added; runs only TestAdminSitesEnter
 #   bash smoke/run.sh --passkeys   the site at localhost, where browsers give passkeys; runs only TestHidden
 #
 # The default run leaves SITES_PRIVATE unset, as it is at release. --sites
@@ -50,6 +51,8 @@ COMING_SOON=0
 if [ "$MODE" = "--coming-soon" ]; then COMING_SOON=1; MODE=test; fi
 SITES=0
 if [ "$MODE" = "--sites" ]; then SITES=1; MODE=test; fi
+PUBLIC_SITES=0
+if [ "$MODE" = "--public-sites" ]; then PUBLIC_SITES=1; MODE=test; fi
 PASSKEYS=0
 if [ "$MODE" = "--passkeys" ]; then PASSKEYS=1; MODE=test; fi
 PART="" PARTS=""
@@ -125,6 +128,7 @@ STATUS=1
 OUT="$SMOKE_DIR/out"
 [ "$COMING_SOON" = 1 ] && OUT="$SMOKE_DIR/out/coming-soon"
 [ "$SITES" = 1 ] && OUT="$SMOKE_DIR/out/sites"
+[ "$PUBLIC_SITES" = 1 ] && OUT="$SMOKE_DIR/out/public-sites"
 [ -n "$PART" ] && OUT="$SMOKE_DIR/out/part-$PART"
 mkdir -p "$OUT"
 find "$OUT" -mindepth 1 -maxdepth 1 \( -name '*.png' -o -name 'index.json' \) -delete
@@ -303,6 +307,9 @@ fi
 if [ "$SITES" = 1 ]; then
 	SERVER_ENV+=("SITES_PRIVATE=on")
 fi
+if [ "$PUBLIC_SITES" = 1 ]; then
+	SERVER_ENV+=("SITES_PUBLIC=on")
+fi
 for name in "${BLANK[@]}"; do
 	if [ "$ANALYTICS" = 1 ] && { [ "$name" = POSTHOG_KEY ] || [ "$name" = POSTHOG_HOST ]; }; then continue; fi
 	SERVER_ENV+=("$name=")
@@ -332,6 +339,16 @@ say "seeding 30 days of sample data"
 (cd "$WORK/cwd" && exec env -i "${SERVER_ENV[@]}" "$BIN" seed -days=30) >"$WORK/seed.log" 2>&1 ||
 	{ tail -n 30 "$WORK/seed.log" >&2; die "seed failed"; }
 grep -q 'seeded 30 days' "$WORK/seed.log" || { tail -n 30 "$WORK/seed.log" >&2; die "seed did not report 30 days"; }
+
+# The websites are read once, at the start, so they are put in before it.
+# Their names are under example.com, where no such name resolves.
+if [ "$PUBLIC_SITES" = 1 ]; then
+	for i in 1 2 3 4 5 6; do
+		sql -D "$DB_NAME" -e "INSERT INTO sites (host, check_host, source, fit, state_since, created_at)
+			VALUES ('smoke-site$i.example.com', 'smoke-site$i.example.com', 'website', 'list', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))" ||
+			die "cannot add a website"
+	done
+fi
 
 say "starting the server on $BASE (metrics :$METRICS_PORT)"
 (cd "$WORK/cwd" && exec env -i "${SERVER_ENV[@]}" "$BIN") >"$LOG" 2>&1 &
@@ -403,6 +420,7 @@ export SMOKE_DEAD_KEY="$DEAD_KEY_SLUG"
 export SMOKE_ANALYTICS_ADDR="$ANALYTICS_ADDR"
 export SMOKE_COMING_SOON="$COMING_SOON"
 export SMOKE_SITES="$SITES"
+export SMOKE_PUBLIC_SITES="$PUBLIC_SITES"
 
 if [ "$MODE" = "--serve" ]; then
 	{
@@ -432,6 +450,11 @@ fi
 if [ "$SITES" = 1 ]; then
 	ONLY=(-run "^Test(OwnWebsite|ShortServiceListHasNoSearch|UXFirstScreenHoldsTheAnswer|UXLiveRefreshKeepsTyping|UXHomeBoxOnlyWhereItWorks|HomeHeroIntroducesTheTerm|LiveEntryPointsAndOperatorViews|EveryLinkOnEveryPageResolves|NoPageShowsAIOrSIInTheBrowser)\$")
 	say "SITES_PRIVATE is on for this run: only the tests whose pages change with it"
+fi
+
+if [ "$PUBLIC_SITES" = 1 ]; then
+	ONLY=(-run "^TestAdminSitesEnter\$")
+	say "SITES_PUBLIC is on for this run: only the test of the websites people add"
 fi
 
 if [ "$PASSKEYS" = 1 ]; then

@@ -882,18 +882,18 @@ var wordings = map[string]wording{
 	ActProbeDelete:   {"Removed the check %s", "Removed a check", "Tried to remove a check"},
 	// A service of the team's own is never named here: the operators read
 	// this log too.
-	ActServiceAdd:     {"", "Added a service to My services", "Tried to add a service to My services"},
-	ActServiceEdit:    {"", "Changed a service of My services", "Tried to change a service of My services"},
-	ActServicePause:   {"", "Paused a service of My services", "Tried to pause a service of My services"},
-	ActServiceResume:  {"", "Resumed a service of My services", "Tried to resume a service of My services"},
-	ActServiceDelete:  {"", "Removed a service from My services", "Tried to remove a service from My services"},
+	ActServiceAdd:     {"", "Added a service of your own", "Tried to add a service of your own"},
+	ActServiceEdit:    {"", "Changed a service of your own", "Tried to change a service of your own"},
+	ActServicePause:   {"", "Paused a service of your own", "Tried to pause a service of your own"},
+	ActServiceResume:  {"", "Resumed a service of your own", "Tried to resume a service of your own"},
+	ActServiceDelete:  {"", "Removed a service of your own", "Tried to remove a service of your own"},
 	ActAppConnect:     {"Connected %s", "Connected an app", "Tried to connect an app"},
 	ActAppDisconnect:  {"", "Disconnected an app", "Tried to disconnect an app"},
-	ActAlertAdd:       {"Added the alert %s", "Added an alert", "Tried to add an alert"},
-	ActAlertDelete:    {"Removed the alert %s", "Removed an alert", "Tried to remove an alert"},
-	ActAlertSeverity:  {"", "Changed “Alert me from” of an alert", "Tried to change “Alert me from”"},
+	ActAlertAdd:       {"Added an alert for %s", "Added an alert", "Tried to add an alert"},
+	ActAlertDelete:    {"Removed the alert for %s", "Removed an alert", "Tried to remove an alert"},
+	ActAlertSeverity:  {"", "Changed when an alert is sent", "Tried to change when an alert is sent"},
 	ActAlertChannels:  {"", "Changed where an alert goes", "Tried to change where an alert goes"},
-	ActAlertRestore:   {"Put back the alert %s", "Put back an alert", "Tried to put back an alert"},
+	ActAlertRestore:   {"Put back the alert for %s", "Put back an alert", "Tried to put back an alert"},
 	ActAlertRetry:     {"", "Sent an alert again", "Tried to send an alert again"},
 	ActChannelRename:  {"Renamed the channel %s", "Renamed a channel", "Tried to rename a channel"},
 	ActChannelRestore: {"Put back the channel %s", "Put back a channel", "Tried to put back a channel"},
@@ -943,9 +943,9 @@ var wordings = map[string]wording{
 }
 
 var reasonWords = map[string]string{
-	ReasonPlanLimit:   "the plan does not include it",
+	ReasonPlanLimit:   "it is more than the plan includes",
 	ReasonForbidden:   "this member is not allowed to do that",
-	ReasonNotFound:    "nothing with that ID belongs to this team",
+	ReasonNotFound:    "it was not there any more",
 	ReasonRateLimit:   "too many attempts",
 	ReasonCSRF:        "the form had expired",
 	ReasonNotMember:   "not a member of that team",
@@ -956,6 +956,28 @@ var reasonWords = map[string]string{
 	ReasonPassword:    "the email and the password did not match",
 	ReasonPasskey:     "the passkey did not sign in",
 	ReasonGitHub:      "signing in with GitHub did not complete",
+}
+
+// alertOf is a rule's name in a sentence: the service, and its kind only when
+// it is not the status.
+func alertOf(name string) string {
+	service, kind, _ := strings.Cut(name, ", ")
+	if kind == "" || kind == "status" {
+		return service
+	}
+
+	return service + " (" + kind + ")"
+}
+
+// channelOf is a channel's hint in a sentence: its kind as people say it, then
+// where it goes.
+func channelOf(hint string) string {
+	kind, target, _ := strings.Cut(hint, " ")
+	if target == "" {
+		return ChannelLabel(kind, target)
+	}
+
+	return ChannelLabel(kind, target) + " (" + target + ")"
 }
 
 // describe is a row as a sentence. The action string alone is never the
@@ -1072,15 +1094,24 @@ func describe(r store.AuditRow) string {
 	}
 
 	if r.Action == ActAlertSeverity && d.Name != "" && d.To != "" {
-		return "Changed “Alert me from” of the alert \"" + d.Name + "\" to " + d.To + "."
+		return "The alert for " + alertOf(d.Name) + " is now sent from “" + d.To + "” up."
 	}
 
 	if r.Action == ActAlertChannels && d.Name != "" && d.To != "" {
-		return "Changed where the alert \"" + d.Name + "\" goes, to: " + d.To + "."
+		return "The alert for " + alertOf(d.Name) + " now goes to " + d.To + "."
 	}
 
 	if w.named != "" && d.Name != "" {
-		return strings.Replace(w.named, "%s", `"`+d.Name+`"`, 1) + "."
+		name := "“" + d.Name + "”"
+
+		switch r.Action {
+		case ActAlertAdd, ActAlertDelete, ActAlertRestore:
+			name = alertOf(d.Name)
+		case ActChannelAdd, ActChannelDelete, ActChannelRestore, ActChannelRename:
+			name = channelOf(d.Name)
+		}
+
+		return strings.Replace(w.named, "%s", name, 1) + "."
 	}
 
 	if w.bare == "" {
@@ -1135,14 +1166,14 @@ func (h *Handlers) activity(ctx *gofr.Context, s *Session, data map[string]any, 
 		}
 	}
 
-	data["ActivityScope"] = "What you did in this team."
+	data["ActivityScope"] = "What you did here."
 	if s.Owner() {
-		data["ActivityScope"] = "What was done in this team, and what was refused."
+		data["ActivityScope"] = "What was done in your account, newest first."
 	}
 
-	data["ActivityKept"] = "Rows are not removed."
+	data["ActivityKept"] = ""
 	if days := h.d.Audit.RetentionDays(); days > 0 {
-		data["ActivityKept"] = "Rows are kept for " + quantity(days, "day", "days") + "."
+		data["ActivityKept"] = "Kept for " + quantity(days, "day", "days") + "."
 	}
 
 	if more && len(rows) > 0 {
@@ -1164,8 +1195,57 @@ type auditView struct {
 	What    string
 	Target  string
 	Outcome string
+	Label   string
 	Pill    string
 	Reason  string
+	// ActorURL and TeamURL are the log of one person and of one team.
+	ActorURL, TeamURL string
+	// Same: the row above it says who did it, for whom and when.
+	Same bool
+}
+
+// auditChoice is one line of a filter's list.
+type auditChoice struct {
+	Value, Label string
+	On           bool
+}
+
+// auditGroups are the kinds of action the log can be cut to, by how their
+// names begin.
+var auditGroups = [][2]string{
+	{"", "Everything"}, {"signin", "Signing in"}, {"password.", "Passwords"}, {"passkey.", "Passkeys"}, {"github.", "Sign-in with GitHub"},
+	{"alert.", "Alerts"}, {"channel.", "Channels"}, {"service.", "My services"}, {"probe.", "Checks of their own calls"}, {"apikey.", "API keys"},
+	{"app.", "Connected apps"}, {"team.", "Teams"}, {"billing.", "Plans"}, {"owner.", "Owners of a service"}, {"account.", "Deleted accounts"},
+	{"notice.", "Notices that did not go out"}, {"csrf.", "Forms that were refused"}, {"admin.", "What admins did"},
+}
+
+// auditChoices is the list of kinds with the one in use picked. A beginning
+// that is typed into the address keeps its own line.
+func auditChoices(now string) []auditChoice {
+	out, known := make([]auditChoice, 0, len(auditGroups)+1), false
+
+	for _, g := range auditGroups {
+		known = known || g[0] == now
+		out = append(out, auditChoice{g[0], g[1], g[0] == now})
+	}
+
+	if !known {
+		out = append(out, auditChoice{now, now, true})
+	}
+
+	return out
+}
+
+// auditOutcomes is the list of how an action ended.
+func auditOutcomes(now string) []auditChoice {
+	out := []auditChoice{{"", "Any way", now == ""}}
+
+	for _, o := range []string{OutcomeOK, OutcomeRefused, OutcomeError} {
+		label, _ := outcomeLabel(o)
+		out = append(out, auditChoice{o, label, o == now})
+	}
+
+	return out
 }
 
 var actionPrefix = regexp.MustCompile(`^[a-z0-9_.]{1,48}$`)
@@ -1185,7 +1265,7 @@ func auditQuery(q url.Values) (store.AuditFilter, uint64, error) {
 
 	if v := get("team"); v != "" {
 		if f.TeamID, err = strconv.ParseUint(v, 10, 64); err != nil {
-			return f, 0, httpx.BadRequest("The team filter must be a team ID: a whole number such as 42, or 0 for rows that belong to no team. Leave it empty for every team.")
+			return f, 0, httpx.BadRequest("A team’s number is a whole number, such as 42. Leave it empty for every team.")
 		}
 
 		f.HasTeam = true
@@ -1193,7 +1273,7 @@ func auditQuery(q url.Values) (store.AuditFilter, uint64, error) {
 
 	if v := get("actor"); v != "" {
 		if f.Actor, err = strconv.ParseUint(v, 10, 64); err != nil {
-			return f, 0, httpx.BadRequest("The actor filter must be a user ID: a whole number such as 7, or 0 for the system. Leave it empty for everyone.")
+			return f, 0, httpx.BadRequest("A person’s number is a whole number, such as 7, or 0 for what the site did itself. Leave it empty for everyone.")
 		}
 
 		f.HasActor = true
@@ -1201,7 +1281,7 @@ func auditQuery(q url.Values) (store.AuditFilter, uint64, error) {
 
 	if v := get("action"); v != "" {
 		if !actionPrefix.MatchString(v) {
-			return f, 0, httpx.BadRequest(`The action filter must be the start of an action name, such as "apikey." or "signin": lower-case letters, digits, dots and underscores, at most 48 characters.`)
+			return f, 0, httpx.BadRequest("Pick what to show from the list.")
 		}
 
 		f.ActionPrefix = v
@@ -1211,23 +1291,23 @@ func auditQuery(q url.Values) (store.AuditFilter, uint64, error) {
 	case "", OutcomeOK, OutcomeRefused, OutcomeError:
 		f.Outcome = v
 	default:
-		return f, 0, httpx.BadRequest("The outcome filter must be ok, refused or error. Leave it empty for all three.")
+		return f, 0, httpx.BadRequest("Pick how it ended from the list.")
 	}
 
 	if v := get("from"); v != "" {
 		if f.From, err = time.ParseInLocation(dateOnly, v, time.UTC); err != nil {
-			return f, 0, httpx.BadRequest(`The "from" date must look like 2026-10-06 (year-month-day, UTC).`)
+			return f, 0, httpx.BadRequest("Pick the first day, or type it like 2026-10-06.")
 		}
 	}
 
 	if v := get("to"); v != "" {
 		day, err := time.ParseInLocation(dateOnly, v, time.UTC)
 		if err != nil {
-			return f, 0, httpx.BadRequest(`The "to" date must look like 2026-10-06 (year-month-day, UTC).`)
+			return f, 0, httpx.BadRequest("Pick the last day, or type it like 2026-10-06.")
 		}
 
 		if !f.From.IsZero() && day.Before(f.From) {
-			return f, 0, httpx.BadRequest(`The "from" date must not be after the "to" date.`)
+			return f, 0, httpx.BadRequest("The first day is after the last one.")
 		}
 
 		// The day named is included.
@@ -1236,7 +1316,7 @@ func auditQuery(q url.Values) (store.AuditFilter, uint64, error) {
 
 	if v := get("before"); v != "" {
 		if before, err = strconv.ParseUint(v, 10, 64); err != nil || before == 0 {
-			return f, 0, httpx.BadRequest("The page position is not valid. Open the audit log again from its first page.")
+			return f, 0, httpx.BadRequest("This address is not complete. Open the audit log again from the menu.")
 		}
 	}
 
@@ -1280,13 +1360,13 @@ func (h *Handlers) AdminAudit(ctx *gofr.Context) (any, error) {
 			"Team": q.Get("team"), "Actor": q.Get("actor"), "Action": q.Get("action"),
 			"Outcome": q.Get("outcome"), "From": q.Get("from"), "To": q.Get("to"),
 		},
-		"Outcomes": []string{OutcomeOK, OutcomeRefused, OutcomeError},
-		"Dropped":  h.d.Audit.Dropped(), "Failed": h.d.Audit.Failed(),
-		"Kept": "Rows are not removed.",
+		"Outcomes": auditOutcomes(strings.TrimSpace(q.Get("outcome"))), "Actions": auditChoices(strings.TrimSpace(q.Get("action"))),
+		"Dropped": h.d.Audit.Dropped(), "Failed": h.d.Audit.Failed(), "Unkept": h.d.Audit.Dropped() > 0 || h.d.Audit.Failed() > 0,
+		"Kept": "It is kept for good.",
 	}
 
 	if days := h.d.Audit.RetentionDays(); days > 0 {
-		data["Kept"] = "Rows are kept for " + quantity(days, "day", "days") + "."
+		data["Kept"] = "It is kept for " + quantity(days, "day", "days") + "."
 	}
 
 	f, before, err := auditQuery(q)
@@ -1303,25 +1383,33 @@ func (h *Handlers) AdminAudit(ctx *gofr.Context) (any, error) {
 
 	for _, r := range rows {
 		v := auditView{
-			ID: r.ID, When: r.At.UTC().Format(auditLayout), Action: r.Action, What: describe(r),
-			Team: "none", Actor: systemActor, Reason: parseDetail(r.Detail).Reason,
+			ID: r.ID, When: s.When(r.At), Action: r.Action, What: describe(r),
+			Actor: systemActor, Reason: parseDetail(r.Detail).Reason,
 		}
 		v.Outcome = r.Outcome
-		_, v.Pill = outcomeLabel(r.Outcome)
+		v.Label, v.Pill = outcomeLabel(r.Outcome)
 
 		if r.TeamID != 0 {
 			v.Team = strconv.FormatUint(r.TeamID, 10)
+			v.TeamURL = "/admin/audit?team=" + v.Team
 		}
 
 		if r.ActorUserID != 0 {
-			v.Actor = strings.TrimSpace(strconv.FormatUint(r.ActorUserID, 10) + " " + MaskEmail(r.ActorEmail))
-			if r.ActorEmail == "" {
-				v.Actor = strconv.FormatUint(r.ActorUserID, 10)
+			id := strconv.FormatUint(r.ActorUserID, 10)
+			v.ActorURL = "/admin/audit?actor=" + id
+
+			if v.Actor = MaskEmail(r.ActorEmail); r.ActorEmail == "" {
+				v.Actor = "Person " + id
 			}
 		}
 
 		if r.TargetType != "" {
 			v.Target = strings.TrimSpace(r.TargetType + " " + r.TargetID)
+		}
+
+		if n := len(views); n > 0 {
+			last := views[n-1]
+			v.Same = last.When == v.When && last.ActorURL == v.ActorURL && last.Actor == v.Actor && last.Team == v.Team
 		}
 
 		views = append(views, v)

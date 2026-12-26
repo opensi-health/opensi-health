@@ -1225,8 +1225,8 @@ func TestSponsorStepsAreInTheAuditLog(t *testing.T) {
 		said = append(said, describe(row))
 	}
 
-	want := `Took down the sign of the sponsor "Acme".|Pressed the refund for the sponsor "Acme".|Turned down the sponsor "Beta".|` +
-		`Changed the prices of the sponsor's sign, "to $30, $99 and $1,000 for a secured week".|Switched the sponsor's sign "off".`
+	want := `Took down the sign of the sponsor “Acme”.|Pressed the refund for the sponsor “Acme”.|Turned down the sponsor “Beta”.|` +
+		`Changed the prices of the sponsor's sign, “to $30, $99 and $1,000 for a secured week”.|Switched the sponsor's sign “off”.`
 	if got := strings.Join(said, "|"); got != want {
 		t.Errorf("the log says\n%s\nwant\n%s", got, want)
 	}

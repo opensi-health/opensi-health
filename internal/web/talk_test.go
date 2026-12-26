@@ -195,7 +195,7 @@ func TestOperatorsSeeWhoWaitsAndMarkItAnswered(t *testing.T) {
 	}
 
 	all := list("")
-	if strings.Count(all, "To answer</span>") != 1 || !strings.Contains(all, "3 open, 1 to answer") || !strings.Contains(all, "To answer (1)") || !strings.Contains(all, "Custom setup") || !strings.Contains(all, "also go to hello@site.example, in at most 10 emails a day") {
+	if strings.Count(all, "Waits for you</span>") != 1 || !strings.Contains(all, "1 person waits for your answer. 3 messages are open.") || !strings.Contains(all, "To answer (1)") || !strings.Contains(all, "Custom setup") {
 		t.Errorf("the list: %s", all)
 	}
 
@@ -215,7 +215,7 @@ func TestOperatorsSeeWhoWaitsAndMarkItAnswered(t *testing.T) {
 		t.Fatalf("%+v, logged %v", b.rows, logged)
 	}
 
-	if closed := list("closed"); !strings.Contains(closed, "Answered ") || strings.Contains(closed, "To answer</span>") {
+	if closed := list("closed"); !strings.Contains(closed, "Answered ") || strings.Contains(closed, "Waits for you</span>") {
 		t.Error("an answered message is not shown as one")
 	}
 
@@ -235,7 +235,7 @@ func TestOperatorsSeeWhoWaitsAndMarkItAnswered(t *testing.T) {
 		t.Errorf("all that wait: %+v", b.rows)
 	}
 
-	if o := press("remove", map[string]string{"id": "1"}, nil); !strings.Contains(o.body, "A copy that went out by email stays in the mailbox") {
+	if o := press("remove", map[string]string{"id": "1"}, nil); !strings.Contains(o.body, "A copy in your mailbox stays") {
 		t.Error("removing doesn't say that the mailbox keeps its copy")
 	}
 }

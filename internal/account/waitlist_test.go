@@ -673,7 +673,7 @@ func TestAdminWaitlist(t *testing.T) {
 
 	// Nobody yet.
 	out, err := adminGet(r, r.h.AdminWaitlist, admin, nil)
-	if err != nil || !strings.Contains(html(t, out), "No one is waiting yet") {
+	if err != nil || !strings.Contains(html(t, out), "Nobody waits") {
 		t.Fatalf("empty: %v", err)
 	}
 
@@ -712,12 +712,11 @@ func TestAdminWaitlist(t *testing.T) {
 
 	page := html(t, out)
 
-	// One row per list, its numbers right-aligned under "Waiting" and "Not
-	// emailed yet".
+	// One row per list, with how many wait and how many of them had no email.
 	for _, want := range []string{
-		`<b>Pro plan</b>`, `<span class="n" data-l="Waiting">30</span><span class="n" data-l="Not emailed yet">28</span>`,
-		`<b>API keys</b>`, `<span class="n" data-l="Waiting">60</span><span class="n" data-l="Not emailed yet">60</span>`,
-		`<details class="wl" id="wl-plan_pro">`, "Export CSV", `href="/admin/waitlist/export?feature=plan_pro"`,
+		`<b>Pro plan</b><span class="sub">30 people, 28 not emailed yet</span>`,
+		`<b>API keys</b><span class="sub">60 people, none of them emailed yet</span>`,
+		`<details class="wl" id="wl-plan_pro">`, "Download as CSV", `href="/admin/waitlist/export?feature=plan_pro"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %q", want)
@@ -734,7 +733,7 @@ func TestAdminWaitlist(t *testing.T) {
 
 	// Newest first, 50 at most, with a note that the export has the rest.
 	api := page[strings.Index(page, `id="wl-api"`):]
-	if n := strings.Count(api, "@example.com</td>"); n != 50 || !strings.Contains(api, "The export has all 60.") {
+	if n := strings.Count(api, "@example.com</b>"); n != 50 || !strings.Contains(api, "The download has all 60.") {
 		t.Errorf("API list: %d rows", n)
 	}
 
@@ -756,7 +755,7 @@ func TestAdminWaitlist(t *testing.T) {
 	}
 
 	out, err = adminGet(r, r.h.AdminWaitlist, admin, url.Values{"feature": {"everything"}})
-	if statusOf(err) != http.StatusBadRequest || strings.Contains(bodyOf(out), "@example.com</td>") {
+	if statusOf(err) != http.StatusBadRequest || strings.Contains(bodyOf(out), "@example.com</b>") {
 		t.Errorf("?feature=everything: %v; want 400 and no rows", err)
 	}
 

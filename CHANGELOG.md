@@ -5,6 +5,40 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.40 (2026-12-27)
+
+### Changed
+
+- **The signed-in pages say less, and say what to do next.** On a phone
+  most of them are a quarter to a half shorter: a list shows a name, one line
+  about it, how it stands, and what you can do. Every button and every question
+  says what happens when you press it.
+- Alerts, channels and your own services say in whole sentences who is told, when
+  and how often. A refused address says what is wrong with it, a full plan says
+  what to do about it, and "Copy it now" is followed by the next step.
+- Billing shows your subscription first and folds the comparison of the plans. A
+  failed payment puts the button that fixes it in front.
+- A service that is checked tells what your calls ran into in plain words, such
+  as "Key refused" or "No answer in time".
+- Times are in the time zone you picked in Settings on every signed-in page.
+- The activity of your account reads as sentences: "Added an alert for OpenAI."
+- A page that is not here takes you back to your Overview when you are signed in.
+- For people who run a copy: Admin starts with what needs you, each with one
+  button, and lists what only needs knowing after it. Its lists are sentences in
+  place of wide tables.
+
+### Fixed
+
+- "Pro" on the Billing page listed less than it includes for somebody who has it.
+- How to cancel is worded for whoever reads it: only the team owner does it
+  under Billing, and the Billing page says it where there is a subscription.
+- Removing an alert no longer promises an undo that your plan would refuse.
+- Small faults of layout on phones, among them two buttons that touched, a date
+  broken over two lines and host names given a capital letter.
+- For people who run a copy: Enter in a website's name on the Sites page saves
+  that name. A failed payment says whether the plan has stopped. The waitlist
+  count leaves out what is open already.
+
 ## v0.1.39 (2026-12-26)
 
 ### Changed

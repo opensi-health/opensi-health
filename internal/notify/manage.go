@@ -12,6 +12,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/netguard"
 	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
@@ -151,7 +152,7 @@ func (m *Manager) DeleteRules(ctx context.Context, teamID uint64, ids []uint64) 
 // from, and says how many they are.
 func (m *Manager) SetRuleSeverity(ctx context.Context, teamID uint64, ids []uint64, sev status.Status) (int, error) {
 	if sev < status.Degraded || sev > status.Major {
-		return 0, httpx.BadRequest("Choose what to be alerted from.")
+		return 0, httpx.BadRequest("Choose what to be alerted about.")
 	}
 
 	return m.repo.SetAlertRulesSeverity(ctx, teamID, ids, uint8(sev))
@@ -191,7 +192,7 @@ func (m *Manager) chosen(ctx context.Context, teamID uint64, ids []uint64) ([]ui
 // channels nil is every channel, those added later too.
 func (m *Manager) SetRule(ctx context.Context, teamID, id uint64, sev status.Status, channels []uint64) error {
 	if sev < status.Degraded || sev > status.Major {
-		return httpx.BadRequest("Choose what to be alerted from.")
+		return httpx.BadRequest("Choose what to be alerted about.")
 	}
 
 	channels, err := m.chosen(ctx, teamID, channels)
@@ -208,8 +209,8 @@ func (m *Manager) SetRule(ctx context.Context, teamID, id uint64, sev status.Sta
 }
 
 var (
-	errNoRule    = httpx.NotFound("No such alert.")
-	errNoChannel = httpx.NotFound("No such channel.")
+	errNoRule    = httpx.NotFound("That alert is not here any more.")
+	errNoChannel = httpx.NotFound("That channel is not here any more.")
 	// errUndoGone answers an undo that comes too late or a second time.
 	errUndoGone = httpx.NotFound("That can no longer be undone. A removal can be taken back for 10 minutes, once.")
 )
@@ -362,7 +363,7 @@ func (m *Manager) AddChannel(ctx context.Context, in account.ChannelInput) (stri
 
 		u, err := account.CheckPublicURL(ctx, in.URL, m.Resolver)
 		if err != nil {
-			return "", httpx.BadRequest("The URL was refused: " + err.Error() + ".")
+			return "", httpx.BadRequest(netguard.Say(err))
 		}
 
 		ep := endpoint{URL: in.URL, Key: in.Key}

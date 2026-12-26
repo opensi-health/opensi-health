@@ -25,7 +25,7 @@ func (f *fakeAlerts) SetRule(_ context.Context, teamID, id uint64, sev status.St
 		}
 	}
 
-	return httpx.NotFound("No such alert.")
+	return httpx.NotFound("That alert is not here any more.")
 }
 
 func (f *fakeAlerts) RenameChannel(_ context.Context, teamID, id uint64, name string) error {
@@ -41,7 +41,7 @@ func (f *fakeAlerts) RenameChannel(_ context.Context, teamID, id uint64, name st
 		}
 	}
 
-	return httpx.NotFound("No such channel.")
+	return httpx.NotFound("That channel is not here any more.")
 }
 
 func (f *fakeAlerts) keep(r store.Removed) uint64 {
@@ -84,7 +84,7 @@ func (f *fakeAlerts) RemoveChannel(_ context.Context, teamID, id uint64) (uint64
 		}
 	}
 
-	return 0, httpx.NotFound("No such channel.")
+	return 0, httpx.NotFound("That channel is not here any more.")
 }
 
 // removedBy is whose removal it was.

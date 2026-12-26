@@ -79,8 +79,8 @@ func TestPagesFollowTheSwitchOfMyServices(t *testing.T) {
 
 	w.PrivateChecks = func() float64 { return 12 }
 
-	mustHave(t, "the operators' page", do(t, w.admin, in{}).body, "Private services", "12 of 2400 a minute")
+	mustHave(t, "the operators' page", do(t, w.admin, in{}).body, "Of people’s own services", "12 of 2400 a minute")
 
 	w.PrivateChecks = nil
-	mustLack(t, "the operators' page while off", do(t, w.admin, in{}).body, "Private services")
+	mustLack(t, "the operators' page while off", do(t, w.admin, in{}).body, "Of people’s own services")
 }

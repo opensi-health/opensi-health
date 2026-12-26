@@ -1,6 +1,7 @@
 package account
 
 import (
+	"fmt"
 	"net/url"
 	"slices"
 	"sort"
@@ -22,7 +23,7 @@ const (
 	// AlertPage is the alerts on one page of the table, OverviewAlerts those
 	// the overview shows before it links to the rest.
 	AlertPage      = 25
-	OverviewAlerts = 10
+	OverviewAlerts = 5
 	// MaxBulkIDs is the most alerts one bulk request may name or reach.
 	MaxBulkIDs = 500
 	// confirmNames is how many alerts a confirmation names.
@@ -342,9 +343,8 @@ func alertDelivery(s *Session, chans []store.AlertChannel, hasAlerts bool) strin
 	instant := InstantEmail(s.Plan)
 
 	const (
-		weEmail  = "We email you when a service you pick has a problem and when it recovers."
-		weDigest = "We email you one digest a day about problems with the services you pick."
-		when     = "When a service you pick has a problem or recovers, we "
+		weEmail  = "We email %s when a service you pick has a problem, and again when it is over."
+		weDigest = "Once a day we email %s what happened at the services you pick."
 	)
 
 	email := weDigest
@@ -361,7 +361,7 @@ func alertDelivery(s *Session, chans []store.AlertChannel, hasAlerts bool) strin
 			return "You have no channel, so no alert is sent. Add one under Channels."
 		}
 
-		return "Your first alert adds your " + s.alertEmailName() + ". " + email
+		return fmt.Sprintf(email, s.AlertAddress())
 	}
 
 	var (
@@ -388,7 +388,7 @@ func alertDelivery(s *Session, chans []store.AlertChannel, hasAlerts bool) strin
 
 	switch {
 	case len(names) == 0:
-		return email
+		return fmt.Sprintf(email, "you")
 	case hasEmail && instant:
 		names = append([]string{"your email"}, names...)
 	}
@@ -398,11 +398,12 @@ func alertDelivery(s *Session, chans []store.AlertChannel, hasAlerts bool) strin
 		list = strings.Join(names[:n-1], ", ") + " and " + names[n-1]
 	}
 
+	said := "When a service has a problem we tell " + list + " at once, and again when it is over."
 	if hasEmail && !instant {
-		return when + "send an alert to " + list + " as it happens, and email you one digest a day."
+		said += " Email comes once a day."
 	}
 
-	return when + "send an alert to " + list + " as it happens."
+	return said
 }
 
 // noticeOf is the message a redirect asked for. The two that count take the
@@ -422,7 +423,7 @@ func noticeOf(q url.Values) string {
 
 			return quantity(n, "alert", "alerts") + " put back."
 		case "alerts_changed":
-			return "“Alert me from” changed for " + quantity(n, "alert", "alerts") + "."
+			return "“Alert me about” changed for " + quantity(n, "alert", "alerts") + "."
 		}
 	}
 
@@ -442,7 +443,7 @@ type confirmRemove struct {
 	Query string
 }
 
-// AlertBulk is POST /app/alerts/bulk: remove, or change "Alert me from" of, the
+// AlertBulk is POST /app/alerts/bulk: remove, or change "Alert me about" of, the
 // alerts named by id, or with scope=all every alert the address's search and
 // filters match now.
 func (h *Handlers) AlertBulk(ctx *gofr.Context) (any, error) {
@@ -468,7 +469,7 @@ func (h *Handlers) AlertBulk(ctx *gofr.Context) (any, error) {
 	case action != "remove" && action != "severity":
 		return h.done(ctx, s, "", httpx.BadRequest("Choose what to do with the alerts you picked."))
 	case action == "severity" && (sev < status.Degraded || sev > status.Major):
-		return h.done(ctx, s, "", httpx.BadRequest("Choose what to be alerted from."))
+		return h.done(ctx, s, "", httpx.BadRequest("Choose what to be alerted about."))
 	}
 
 	// The team's own rules are read once; what a request names beyond them,
@@ -547,7 +548,7 @@ func tooMany() error {
 	return httpx.BadRequest("That is more than 500 alerts. Narrow the search, or do it in parts.")
 }
 
-var errNoSuchAlert = httpx.NotFound("No such alert.")
+var errNoSuchAlert = httpx.NotFound("That alert is not here any more.")
 
 func (h *Handlers) askRemove(ctx *gofr.Context, s *Session, picked []store.AlertRule) (any, error) {
 	names, _ := h.serviceNames()
@@ -585,9 +586,16 @@ func (h *Handlers) askRemove(ctx *gofr.Context, s *Session, picked []store.Alert
 }
 
 func (h *Handlers) removeRules(ctx *gofr.Context, s *Session, picked []store.AlertRule) (any, error) {
+	fits := h.fitsBack(ctx, s, ruleIDs(picked))
+
 	n, undo, err := h.RemoveAlerts(ctx, s, ruleIDs(picked))
 	if err != nil {
 		return h.done(ctx, s, "", err)
+	}
+
+	// No Undo where the plan would refuse it.
+	if !fits {
+		undo = 0
 	}
 
 	if !automated(ctx) {

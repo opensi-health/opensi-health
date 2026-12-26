@@ -905,7 +905,7 @@ func TestWaitlistPageShowsWhatWasWritten(t *testing.T) {
 	}
 
 	page := html(t, out)
-	for _, want := range []string{`href="/admin/write?list=plan_pro">Email them</a>`, `data-l="Not emailed yet">1</span>`, `>4 Oct 2026</a>`, `/admin/write?list=plan_pro&amp;to=2`} {
+	for _, want := range []string{`href="/admin/write?list=plan_pro">Email them</a>`, `2 people, 1 not emailed yet`, `>wrote to them</a> on 4 Oct 2026.`, `/admin/write?list=plan_pro&amp;to=2`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %q", want)
 		}

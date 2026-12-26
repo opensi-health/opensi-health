@@ -195,7 +195,7 @@ func TestMobile(t *testing.T) {
 
 	// With rows the tables stack: of the header only the box that selects the
 	// page is left, and each row is a card.
-	if !p.is(`getComputedStyle(document.querySelector("#alerts thead th:not(.ck)")).display === "none" && getComputedStyle(document.querySelector("#alerts tbody tr")).display === "grid"`) {
+	if !p.is(`getComputedStyle(document.querySelector("#alerts thead th:not(.ck)")).display === "none" && getComputedStyle(document.querySelector("#alerts tbody tr")).display === "flex" && [...document.querySelectorAll("#alerts tbody td")].every(d => getComputedStyle(d).display !== "table-cell")`) {
 		failf(t, "/app/alerts at 390px: the alert table does not stack its rows")
 	}
 

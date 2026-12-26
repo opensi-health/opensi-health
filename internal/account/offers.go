@@ -410,7 +410,7 @@ func (o *Offers) checkTurnOn(f store.Offer, all []store.Offer) error {
 	case o.billing.SoldElsewhere():
 		return httpx.BadRequest("Stripe or Razorpay sells Pro here too, and only Dodo Payments can charge a lower price. Take their keys out of the settings first.")
 	case f.Month > full.Month || f.Year > full.Year || f.Month == full.Month && f.Year == full.Year:
-		return httpx.BadRequest(fmt.Sprintf("The full price is %s a month and %s a year, so this offer takes nothing off. Raise the full price first (PRO_PRICE_USD and PRO_PRICE_YEAR_USD, with the products at Dodo Payments).",
+		return httpx.BadRequest(fmt.Sprintf("The full price is %s a month and %s a year, so this offer takes nothing off. Raise the full price first, or make the offer lower.",
 			dollars(full.Month), dollars(full.Year)))
 	case f.StartsAt.IsZero() || f.EndsAt.IsZero():
 		return httpx.BadRequest("Pick its first and its last day.")

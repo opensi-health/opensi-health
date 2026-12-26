@@ -205,7 +205,7 @@ func TestThePriceComesOnlyFromOurCheckout(t *testing.T) {
 		}
 
 		page := r.pages(r.cookie, "/app/billing")
-		if !strings.Contains(page, `id="pays-unknown"`) || strings.Contains(page, `id="pays"`) {
+		if strings.Contains(page, `id="pays"`) {
 			t.Errorf("%s: Billing names a price", name)
 		}
 	}
