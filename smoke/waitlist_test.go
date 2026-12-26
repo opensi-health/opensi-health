@@ -134,7 +134,7 @@ func TestComingSoon(t *testing.T) {
 		failf(t, "%s: the form's button reads %q", list, got)
 	}
 
-	if line := p.text(".service-alerts"); !strings.Contains(line, "Alerts aren’t live yet. Leave your email and we’ll send one message when they start.") {
+	if line := p.text(".service-alerts"); !strings.Contains(line, "Alerts aren’t live yet. Leave your email and we’ll email you when they start.") {
 		failf(t, "%s: the line of the alerts form reads %q", list, firstLine(line))
 	}
 
@@ -256,7 +256,7 @@ func TestComingSoon(t *testing.T) {
 		p.until(path+" Alert me: the thanks state replaces the form",
 			`document.querySelector('`+wrap+` [role="status"]') && !document.querySelector('`+wrap+` form')`)
 
-		if thanks := p.text(wrap + ` [role="status"]`); !strings.Contains(thanks, "You are on the list for ") || !strings.Contains(thanks, " alerts. We will send one email when it is ready") || p.born() != born || p.location() != path {
+		if thanks := p.text(wrap + ` [role="status"]`); !strings.Contains(thanks, "You are on the list for ") || !strings.Contains(thanks, " alerts. We will email you when it is ready") || p.born() != born || p.location() != path {
 			failf(t, "%s Alert me: %q at %s; want the thanks in place, naming the service, without a page load", path, thanks, p.location())
 		}
 
@@ -494,7 +494,7 @@ func TestComingSoon(t *testing.T) {
 		failf(t, "users, subscribers, notified waitlist rows = %q, want 0 0 0", got)
 	}
 
-	if got := smokeSQL(t, `SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY ORDINAL_POSITION) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'waitlist'`); got != "id,email,feature,source,service,asks,created_at,claimed_at,notified_at" {
+	if got := smokeSQL(t, `SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY ORDINAL_POSITION) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'waitlist'`); got != "id,email,feature,source,service,asks,news_ok,created_at,claimed_at,notified_at" {
 		failf(t, "waitlist columns = %q", got)
 	}
 

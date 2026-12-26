@@ -1,0 +1,69 @@
+{{define "app_write"}}{{$ := .}}{{$path := "/admin/write"}}
+{{if .Write}}{{with .Write}}{{$back := or (and .Asked "/admin/issues") "/admin/waitlist"}}
+<div class="ph"><div><span class="over">Admin</span><h1>{{if .Asked}}Answer message #{{.Issue}}{{else}}Write to the waitlist{{end}}</h1><p>{{if .Asked}}To <b class="break-words">{{.Asked.Email}}</b>.{{else}}People waiting for: {{.Name}}. Everybody gets an email of their own and sees nobody else’s address.{{end}} You see the email before it goes.</p></div></div>
+{{with $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}{{with $.Problem}}{{if ne . $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}{{end}}
+{{if .Nobody}}<section class="pane wr" id="nobody"><p class="help">Nobody is left to write to.</p>{{with .Only}}<p class="help">{{.}}</p>{{end}}<div class="acts"><a class="bt bt-g" href="{{$back}}">Back</a></div></section>{{else}}
+<form class="pane wr" id="write" method="post" action="{{$path}}">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">{{if .Asked}}<input type="hidden" name="issue" value="{{.Issue}}">{{else}}<input type="hidden" name="list" value="{{.List}}">{{end}}
+{{if .Asked}}<div class="wr-q" id="asked"><span class="lbl">They wrote on {{.Day}} UTC</span>{{if .Asked.Text}}<blockquote dir="auto">{{.Asked.Text}}</blockquote>{{else}}<p class="help">Nothing but {{or .Asked.Name .Asked.Page "a subject"}}.</p>{{end}}{{if .Secret}}<p class="help">It is about security, so the answer does not repeat it.</p>{{else if .Quote}}<p class="help">The answer repeats this under your text.</p>{{end}}</div>
+{{else}}<fieldset class="wr-to" id="people"><legend class="lbl">To</legend>
+{{if or .Fresh .Told}}<div class="pick-row" data-ticks hidden><button class="bt bt-s bt-sm" type="button" data-tick="all">Everybody shown</button>{{if and .Fresh .Told}}<button class="bt bt-s bt-sm" type="button" data-tick="fresh">Not emailed yet</button>{{end}}<button class="bt bt-s bt-sm" type="button" data-tick="none">Nobody</button><span class="help" role="status" data-ticked></span></div>
+<ul class="wr-ppl">{{range .Fresh}}<li><label><input type="checkbox" name="to" value="{{.ID}}" data-fresh{{if .On}} checked{{end}}><span class="t"><b>{{.Email}}</b><small>joined {{.Joined}}{{with .Had}}, {{.}}{{end}}</small></span></label></li>{{end}}
+{{range .Told}}<li><label><input type="checkbox" name="to" value="{{.ID}}"{{if .On}} checked{{end}}><span class="t"><b>{{.Email}}</b><small>joined {{.Joined}}{{with .Had}}, {{.}}{{end}}</small></span></label></li>{{end}}</ul>
+{{if .More}}<p class="help">At most {{$.Most}} are shown of those not emailed yet, the oldest first, and of the others. After this email you can write to the next.</p>{{end}}
+{{end}}{{with .Only}}<p class="help" id="left-out">{{.}}</p>{{end}}</fieldset>{{end}}
+<div class="fld"><label for="wr-subject">Subject</label><input class="in" id="wr-subject" name="subject" maxlength="{{$.SubjectMax}}" autocomplete="off" required value="{{.Subject}}"></div>
+<div class="fld"><label for="wr-body">Message</label><textarea class="in" id="wr-body" name="body" rows="9" maxlength="{{$.BodyMax}}" required>
+{{.Body}}</textarea><span class="help">Plain text. Leave an empty line between paragraphs, and sign with your name.{{if not .Asked}} A line on why they get it, and a link to leave the list, are added.{{end}}</span></div>
+{{if not .Asked}}<p class="help">Write only about {{.About}}: people joined to hear about that.</p>{{end}}
+<p class="help">From <b>{{$.From}}</b>. {{if $.Contact}}Answers go to <b>{{$.Contact}}</b>.{{end}}</p>
+<div class="acts"><a class="bt bt-g" href="{{$back}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="preview">Preview</button></div>
+</form>{{end}}{{end}}
+
+{{else if .Preview}}{{with .Preview}}{{$n := len .People}}{{$who := count $n "person" "people"}}
+<div class="ph"><div><span class="over">Admin</span><h1>Send this email?</h1><p>{{if .Asked}}The answer to message #{{.Issue}}. When it has gone, the message is marked answered.{{else}}To {{$who}} on the waitlist for: {{.Name}}. Each gets an email of their own.{{end}}</p></div></div>
+{{with $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}
+<form class="pane wr" id="preview" method="post" action="{{$path}}">{{template "wr-hidden" dict "P" . "CSRF" $.CSRF}}
+{{if gt $n 1}}<details class="wr-who" open><summary>{{$who}}</summary><ul class="names">{{range .People}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
+{{if .Later}}<p class="notice notice-warn" id="later">{{if .Now}}{{.Now}} can go now, the other {{.Later}} after {{.After}} UTC{{else}}No email is left for now. {{if eq .Later 1}}It goes{{else}}They go{{end}} after {{.After}} UTC{{end}}{{if .ADay}}, at most {{.ADay}} a day{{end}}. The site has a number of emails a day, and most are kept for sign-ins and alerts.</p>{{end}}
+<div class="fp-mail" id="wr-mail"><dl><dt>From</dt><dd>{{$.From}}</dd><dt>To</dt><dd>{{.Mail.To}}</dd><dt>Answers to</dt><dd>{{.Mail.ReplyTo}}</dd><dt>Subject</dt><dd dir="auto">{{.Mail.Subject}}</dd></dl><pre dir="auto">{{.Mail.Text}}</pre></div>
+{{if gt $n 1}}<p class="help">This is the first one. The others differ only in the address and the link.</p>{{end}}
+<div class="acts"><button class="bt bt-g" type="submit" name="do" value="edit">Back</button><button class="bt bt-p" type="submit" name="do" value="send">{{if gt $n 1}}Send to {{$who}}{{else}}Send{{end}}</button></div>
+</form>
+{{if .Sure}}
+<div class="panel open ask" id="sure" role="alertdialog" aria-modal="true" aria-labelledby="sure-title" aria-describedby="sure-body">
+<div class="scrim" aria-hidden="true"></div>
+<form class="drawer" method="post" action="{{$path}}">{{template "wr-hidden" dict "P" . "CSRF" $.CSRF}}<input type="hidden" name="sure" value="{{$n}}">
+<div class="dh"><h2 id="sure-title">Send to {{$who}}?</h2></div>
+<div class="db" id="sure-body"><p>“<span dir="auto">{{.Subject}}</span>” goes to {{$who}}, one email each. An email that has gone can’t be called back.</p></div>
+<div class="df"><button class="bt bt-g" type="submit" name="do" value="edit" autofocus>Back</button><button class="bt bt-p" type="submit" name="do" value="send">Send {{count $n "email" "emails"}}</button></div>
+</form>
+</div>{{end}}{{end}}
+
+{{else if .One}}{{with .One}}
+<div class="ph"><div><span class="over">Admin</span><h1 class="break-words" dir="auto">{{.Subject}}</h1><p>{{if .IssueID}}<a href="/admin/issues?state=all">{{.What}}</a>{{else}}<a href="/admin/waitlist?feature={{.Feature}}">{{.What}}</a>{{end}}. Written {{.Day}}. Times are UTC. {{.Sent}} of {{.People}} sent{{if .Wait}}, {{.Wait}} waiting{{end}}{{if .Failed}}, {{.Failed}} not sent{{end}}.</p></div>
+<div class="acts"><a class="bt bt-s" href="{{$path}}">All emails</a></div></div>
+{{with $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}{{with $.Problem}}{{if ne . $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}{{end}}
+{{if or .Again .Halt}}<div class="pick-row">{{end}}{{if .Again}}<form method="post" action="{{$path}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="bt bt-p" type="submit" name="do" value="again">Send {{count .Again "failed email" "failed emails"}} again</button></form>{{end}}{{if .Halt}}<form method="post" action="{{$path}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="bt bt-s" type="submit" name="do" value="halt">Stop those that wait</button></form>{{end}}{{if or .Again .Halt}}</div>{{end}}
+<section class="pane" id="mails" aria-label="Who it went to">
+<div class="tw"><table class="t st"><thead><tr><th scope="col">Address</th><th scope="col">State</th><th scope="col">Details</th></tr></thead><tbody>
+{{$one := .}}{{range .Rows}}<tr><td data-l="Address" class="mono">{{.Email}}</td><td data-l="State"><span class="pill pill-{{.Tone}}">{{dot .Tone}}{{.State}}</span></td><td data-l="Details" class="sub"><span class="wl-m"><span>{{or .Text "—"}}</span>{{if .Again}}<form method="post" action="{{$path}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{$one.ID}}"><input type="hidden" name="mail" value="{{.ID}}"><button class="bt bt-s bt-sm" type="submit" name="do" value="again" aria-label="Send again to {{.Email}}">Send again</button></form>{{end}}</span></td></tr>{{end}}
+</tbody></table></div></section>
+<section class="pane wr" aria-label="What was written"><span class="lbl">Message</span><div class="fp-mail"><pre dir="auto">{{.Body}}</pre></div></section>{{end}}
+
+{{else}}
+<div class="ph"><div><span class="over">Admin</span><h1>Emails</h1><p>What you wrote to people from here, and whether it went out. Write to those on the <a href="/admin/waitlist">waitlist</a>, or answer a <a href="/admin/issues">message</a>. {{with .Contact}}Their answers go to {{.}}. {{end}}Times are UTC.</p></div></div>
+{{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}{{with .Problem}}<p class="err" role="alert">{{.}}</p>{{end}}
+{{if .List}}
+<section class="pane" id="written" aria-label="Emails written">
+<div class="tw"><table class="t st"><thead><tr><th scope="col">Subject</th><th scope="col">To</th><th scope="col">State</th><th scope="col">Written</th></tr></thead><tbody>
+{{range .List}}<tr><td data-l="Subject" class="what"><a href="{{$path}}?id={{.ID}}" class="break-words" dir="auto">{{.Subject}}</a><small>{{.What}}</small></td><td data-l="To"><span><span class="mono">{{or .To "—"}}</span>{{if .Others}} and {{.Others}} more{{end}}</span></td>
+<td data-l="State">{{if .Failed}}<span class="pill pill-major">{{dot "major"}}{{.Failed}} not sent</span>{{else if .Wait}}<span class="pill pill-nodata">{{dot "nodata"}}{{.Sent}} of {{.People}} sent</span>{{else}}<span class="pill pill-ok">{{dot "ok"}}Sent</span>{{end}}</td><td data-l="Written" class="sub">{{.Day}}</td></tr>{{end}}
+</tbody></table></div>
+<div class="pane-f"><span class="help">Kept for a year. Deleting an account or leaving the waitlist deletes what was written to that address.</span><span class="chips">{{if .Paged}}<a class="bt bt-s" href="{{$path}}">Newest</a>{{end}}{{with .Older}}<a class="bt bt-s" href="{{$path}}?before={{.}}" rel="next">Older</a>{{end}}</span></div></section>
+{{else if not .Error}}<section class="pane"><div class="blank"><span class="ic">{{icon "send"}}</span><h3>{{if .Paged}}Nothing older{{else}}Nothing written yet{{end}}</h3><p>Open the <a href="/admin/waitlist">waitlist</a> or a <a href="/admin/issues">message</a> and write from there.</p></div></section>{{end}}
+{{end}}
+{{end}}
+
+{{define "wr-hidden"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{with .P}}<input type="hidden" name="form" value="{{.Token}}"><input type="hidden" name="n" value="{{len .People}}">{{if .Asked}}<input type="hidden" name="issue" value="{{.Issue}}">{{else}}<input type="hidden" name="list" value="{{.List}}">{{range .To}}<input type="hidden" name="to" value="{{.}}">{{end}}{{end}}<input type="hidden" name="subject" value="{{.Subject}}"><textarea name="body" hidden>
+{{.Body}}</textarea>{{end}}{{end}}

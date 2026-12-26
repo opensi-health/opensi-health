@@ -78,6 +78,7 @@ type Repo interface {
 	SweepAlerts(ctx context.Context, undo, retry time.Time) error
 	AlertEmailsSince(ctx context.Context, since time.Time) (int, error)
 	WeeklyEmailsSince(ctx context.Context, since time.Time) (int, error)
+	ListEmailsSince(ctx context.Context, since time.Time) (int, error)
 	ServicePicks(ctx context.Context, id uint64) ([]uint64, error)
 	OwnEmailsSince(ctx context.Context, teamID uint64, since time.Time, events ...string) (team, free, all int, err error)
 	ReclaimDelivery(ctx context.Context, key string, stale, now time.Time) (id uint64, ok bool, err error)
@@ -174,6 +175,8 @@ type emailBudget struct {
 type emailDay struct {
 	day                          string
 	used, weekly, tests, signIns int
+	// written are those of the weekly ones that an operator wrote to a waitlist.
+	written int
 	// notices are those of the alerts' part that told of a changed sign-in.
 	notices               int
 	logged, signInsLogged bool

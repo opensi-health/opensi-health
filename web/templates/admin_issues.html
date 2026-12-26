@@ -13,7 +13,7 @@
 <ul class="names">{{range $d.Names}}<li dir="auto">{{.}}</li>{{end}}</ul>
 {{if $d.More}}<p class="sub">and {{num $d.More}} more</p>{{end}}
 {{if $d.Later}}<p>These are the newest {{num $d.Remove}}. {{num $d.Later}} more stay on the list: remove those after.</p>{{end}}
-<p>What was written and the address to answer at are deleted. Nobody can bring them back.{{if $d.Mailbox}} A copy that went out by email stays in the mailbox: delete it there too.{{end}} To only take a message off the open list, close it.</p>
+<p>What was written, the address to answer at and our answer are deleted. Nobody can bring them back.{{if $d.Mailbox}} A copy that went out by email stays in the mailbox: delete it there too.{{end}} To only take a message off the open list, close it.</p>
 </div>
 <div class="df"><a class="bt bt-g" href="{{$d.Back}}" autofocus>Cancel</a><button class="bt bt-d" type="submit">Remove {{count $d.Remove "message" "messages"}}</button></div>
 </form>
@@ -53,7 +53,7 @@
 {{with .Name}}<br><span dir="auto">{{.}}</span>{{end}}{{with .Link}}<br><span class="mono">{{.}}</span>{{end}}
 {{if .Short}}<details><summary dir="auto">{{.Short}} <u>Show all</u></summary><p dir="auto">{{range $i, $l := .Lines}}{{if $i}}<br>{{end}}{{$l}}{{end}}</p></details>{{else if .Lines}}<br><span dir="auto">{{range $i, $l := .Lines}}{{if $i}}<br>{{end}}{{$l}}{{end}}</span>{{end}}</td>
 <td data-l="Page">{{if .PageLink}}<a href="{{.PageLink}}" class="mono">{{.Page}}</a>{{else if .Page}}<span class="mono">{{.Page}}</span>{{else}}—{{end}}</td>
-<td data-l="Answer to">{{if .Email}}<a href="{{.Reply}}" class="mono">{{.Email}}</a>{{if .Known}}<br><span class="sub">signed in with it</span>{{end}}{{else}}—{{end}}</td>
+<td data-l="Answer to">{{if .Email}}<span class="mono">{{.Email}}</span>{{if .Known}}<br><span class="sub">signed in with it</span>{{end}}<span class="chips answer">{{with .Reply}}<a class="bt bt-s bt-sm" href="{{.}}">Answer</a>{{end}}{{if .Answer}}{{with .Stands}}<span class="pill pill-nodata">{{.}}</span>{{end}}<a class="bt bt-g bt-sm" href="{{.Answer}}">See the answer</a>{{end}}</span>{{else}}—{{end}}</td>
 <td data-l="Sent" class="sub">{{stamp .At}}</td></tr>{{end}}
 </tbody></table></div>
 <div class="pane-f"><span class="help">{{num $d.From}} to {{num $d.To}} of {{num $d.Total}}. Closing keeps a message, removing deletes it. Never copy what somebody wrote, or their address, into a public issue.</span>{{if or $d.Newer $d.Older}}<span class="chips">{{with $d.Newer}}<a class="bt bt-s" href="{{.}}" rel="prev">Newer</a>{{end}}{{with $d.Older}}<a class="bt bt-s" href="{{.}}" rel="next">Older</a>{{end}}</span>{{end}}</div>

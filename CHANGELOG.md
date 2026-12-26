@@ -5,6 +5,44 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.34 (2026-12-26)
+
+### Added
+
+- Every email to a waitlist has a link that takes your address off the list,
+  without signing in.
+
+### Changed
+
+- The waitlist says what you get: an email when the feature is ready, and
+  before that only news about it. It said one email and nothing else. Those who
+  joined before keep that promise: they get the one email, and nothing written
+  to the list, unless they join again. So do the weekly email's list and the
+  button in a signed-in account, whose words promise one email. The CSV export
+  says who may be sent news.
+
+### Fixed
+
+- Under the Gemini app's name, a status from our own calls says that they are to
+  the Gemini API.
+- The city on the home page no longer tries to draw before it is built, which
+  gave an error in the browser's console when you came back to the tab early.
+
+### For whoever runs OpenSI Health
+
+- **Write to people from Admin**, on `/admin/write`: to those on a waitlist, or
+  as the answer to a message. The site sends it, one email for each person,
+  with a preview first and a record after. Answers go to `CONTACT_EMAIL`, and
+  without it nothing is sent.
+- **A sponsor's sign in the city, off until `DODO_PRODUCT_SPONSOR` is set.**
+  Without the setting no visitor sees anything of it. With it, one company at a
+  time can pay for a lit sign with its logo in the city on the home page, marked
+  "Sponsor", on a tower of its own. Paying never changes a status, a ranking or
+  what is tracked, a company whose status we show can't buy it, and the sign
+  covers no service that has a problem. Pro has no sponsor. `/sponsor` has the
+  prices and the rules, and `/admin/sponsors` the asks, the prices, the refunds
+  and a switch for all of it.
+
 ## v0.1.33 (2026-12-26)
 
 ### Changed
@@ -16,8 +54,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 
 ### Fixed
 
-- Our own model calls are named by the Gemini API, not the Gemini app, in every
-  sentence about them and on every card of `/fastest-llm-api`.
+- Our own model calls are named by the Gemini API, not the Gemini app, where the
+  site says which models it calls and on the cards of `/fastest-llm-api`.
 - The check that a service is yours closes its connection to your site when it
   is done.
 

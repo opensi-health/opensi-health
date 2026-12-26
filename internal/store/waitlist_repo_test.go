@@ -8,41 +8,45 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 )
 
-var waitlistRowCols = []string{"id", "email", "feature", "source", "service", "asks", "created_at", "claimed_at", "notified_at"}
+var waitlistRowCols = []string{"id", "email", "feature", "source", "service", "asks", "created_at", "claimed_at", "notified_at", "news"}
 
-const waitlistSelect = `SELECT id, email, feature, source, service, asks, created_at, claimed_at, notified_at FROM waitlist`
+const waitlistSelect = `SELECT id, email, feature, source, service, asks, created_at, claimed_at, notified_at, ` +
+	`EXISTS (SELECT 1 FROM waitlist n WHERE n.email = w.email AND n.feature = w.feature AND n.news_ok = 1) FROM waitlist w`
+
+const waitlistInsert = `INSERT INTO waitlist (email, feature, source, service, news_ok, created_at) VALUES (?, ?, ?, ?, ?, ?) ` +
+	`ON DUPLICATE KEY UPDATE asks = asks + 1, news_ok = GREATEST(news_ok, VALUES(news_ok))`
 
 // A join stores the address, the feature, the page, the service asked about
 // and the time, and nothing about the visitor. A repeat is the same
 // statement: INSERT IGNORE, so the first row stays as it is.
-func TestInsertWaitlistStoresFiveValues(t *testing.T) {
+func TestInsertWaitlistStoresSixValues(t *testing.T) {
 	s, m := mock(t)
 
-	m.ExpectExec(exact(`INSERT INTO waitlist (email, feature, source, service, created_at) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE asks = asks + 1`)).
-		WithArgs("ada@example.com", "alerts", "/status/{id}", "openai", atSQL).WillReturnResult(sqlmock.NewResult(1, 1))
+	m.ExpectExec(exact(waitlistInsert)).
+		WithArgs("ada@example.com", "alerts", "/status/{id}", "openai", true, atSQL).WillReturnResult(sqlmock.NewResult(1, 1))
 
-	if err := s.InsertWaitlist(context.Background(), "ada@example.com", "alerts", "/status/{id}", "openai", at); err != nil {
+	if err := s.InsertWaitlist(context.Background(), "ada@example.com", "alerts", "/status/{id}", "openai", true, at); err != nil {
 		t.Fatal(err)
 	}
 
 	// No service: the column holds "".
-	m.ExpectExec(exact(`INSERT INTO waitlist (email, feature, source, service, created_at) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE asks = asks + 1`)).
-		WithArgs("bob@example.com", "signin", "/signin", "", atSQL).WillReturnResult(sqlmock.NewResult(2, 1))
+	m.ExpectExec(exact(waitlistInsert)).
+		WithArgs("bob@example.com", "signin", "/signin", "", false, atSQL).WillReturnResult(sqlmock.NewResult(2, 1))
 
-	if err := s.InsertWaitlist(context.Background(), "bob@example.com", "signin", "/signin", "", at); err != nil {
+	if err := s.InsertWaitlist(context.Background(), "bob@example.com", "signin", "/signin", "", false, at); err != nil {
 		t.Fatal(err)
 	}
 
 	// A duplicate changes no row and is not an error.
 	m.ExpectExec(`INSERT INTO waitlist`).WillReturnResult(sqlmock.NewResult(0, 0))
 
-	if err := s.InsertWaitlist(context.Background(), "ada@example.com", "signin", "/signin", "", at); err != nil {
+	if err := s.InsertWaitlist(context.Background(), "ada@example.com", "signin", "/signin", "", true, at); err != nil {
 		t.Fatalf("a repeat was an error: %v", err)
 	}
 
 	m.ExpectExec(`INSERT INTO waitlist`).WillReturnError(errors.New("database is down"))
 
-	if err := s.InsertWaitlist(context.Background(), "ada@example.com", "signin", "/signin", "", at); err == nil {
+	if err := s.InsertWaitlist(context.Background(), "ada@example.com", "signin", "/signin", "", true, at); err == nil {
 		t.Fatal("a failed insert was reported as stored")
 	}
 }
@@ -73,7 +77,7 @@ func TestWaitlistListPagesByID(t *testing.T) {
 	page := func(first uint64, n int) *sqlmock.Rows {
 		rows := sqlmock.NewRows(waitlistRowCols)
 		for i := 0; i < n; i++ {
-			rows.AddRow(first-uint64(i), "a@example.com", "signin", "/signin", "", 1, []byte(atSQL), nil, nil)
+			rows.AddRow(first-uint64(i), "a@example.com", "signin", "/signin", "", 1, []byte(atSQL), nil, nil, 1)
 		}
 
 		return rows
@@ -110,11 +114,11 @@ func TestWaitlistListPagesByID(t *testing.T) {
 func TestWaitlistPendingSkipsNotifiedAndClaimed(t *testing.T) {
 	s, m := mock(t)
 
-	m.ExpectQuery(exact(waitlistSelect+` w WHERE id > ? AND notified_at IS NULL AND claimed_at IS NULL AND feature IN (?, ?) `+
+	m.ExpectQuery(exact(waitlistSelect+` WHERE id > ? AND notified_at IS NULL AND claimed_at IS NULL AND feature IN (?, ?) `+
 		`AND NOT EXISTS (SELECT 1 FROM waitlist o WHERE o.email = w.email AND o.feature = w.feature AND o.id < w.id) `+
 		`AND NOT (feature = 'plan_pro' AND EXISTS (SELECT 1 FROM free_pro f WHERE f.open_email = w.email)) ORDER BY id LIMIT ?`)).
 		WithArgs(uint64(3), "signin", "alerts", 20).
-		WillReturnRows(sqlmock.NewRows(waitlistRowCols).AddRow(4, "a@example.com", "alerts", "/status/{id}", "openai", 3, []byte(atSQL), nil, nil))
+		WillReturnRows(sqlmock.NewRows(waitlistRowCols).AddRow(4, "a@example.com", "alerts", "/status/{id}", "openai", 3, []byte(atSQL), nil, nil, 1))
 
 	rows, err := s.WaitlistPending(context.Background(), []string{"signin", "alerts"}, 3, 20)
 	if err != nil || len(rows) != 1 || rows[0].ID != 4 || rows[0].Source != "/status/{id}" || rows[0].Service != "openai" {

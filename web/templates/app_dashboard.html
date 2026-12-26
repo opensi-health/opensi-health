@@ -376,7 +376,7 @@
 {{end}}
 </div>
 {{if or .Subscription (not .PlansSoon)}}<p class="help" id="cancelling">{{.CancelWords}}</p>{{end}}
-{{if .TestUpgrades}}{{else if .PlansSoon}}<div class="help pick-row" id="plans-soon">Paid plans are coming soon.{{if .Pro}}{{else if index .OnList "plan_pro"}} <span class="pill pill-ok onlist">{{dot "ok"}}You’re on the list</span> We’ll email you once when they’re ready.{{else}} <form method="post" action="/app/waitlist" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="feature" value="plan_pro"><input type="hidden" name="from" value="/app/billing"><button class="bt bt-s" type="submit">Join the waitlist</button></form>{{end}}</div>
+{{if .TestUpgrades}}{{else if .PlansSoon}}<div class="help pick-row" id="plans-soon">Paid plans are coming soon.{{if .Pro}}{{else if index .OnList "plan_pro"}} <span class="pill pill-ok onlist">{{dot "ok"}}You’re on the list</span> We’ll email you when they’re ready.{{else}} <form method="post" action="/app/waitlist" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="feature" value="plan_pro"><input type="hidden" name="from" value="/app/billing"><button class="bt bt-s" type="submit">Join the waitlist</button></form>{{end}}</div>
 {{else if not .BillingOn}}<p class="help" id="billing-off">Billing is not configured on this server.</p>
 {{else if not .Owner}}<p class="help">Only the team owner can change the plan.</p>{{end}}
 {{end}}
@@ -565,7 +565,7 @@
 
 {{define "pro-acts"}}{{$live := true}}{{with .D.Caps}}{{$live = .Live $.Feature}}{{end}}
 {{$on := and (not $live) (index .D.OnList .Feature)}}
-{{if $on}}<p class="help">Paid plans are coming soon. We’ll email you once when they’re ready.</p>{{else if not $live}}<p class="help">Paid plans are coming soon.</p>{{end}}
+{{if $on}}<p class="help">Paid plans are coming soon. We’ll email you when they’re ready.</p>{{else if not $live}}<p class="help">Paid plans are coming soon.</p>{{end}}
 <div class="acts">{{if $live}}<a class="bt bt-a" href="/app/billing">Upgrade to Pro</a>{{else if $on}}<span class="pill pill-ok onlist">{{dot "ok"}}You’re on the list</span>{{else}}<form method="post" action="/app/waitlist" class="inline"><input type="hidden" name="csrf" value="{{.D.CSRF}}"><input type="hidden" name="feature" value="{{.Feature}}"><input type="hidden" name="from" value="/app/{{.D.Section}}"><button class="bt bt-a" type="submit">Join the waitlist</button></form>{{end}}<a class="bt bt-g" href="/pricing">Compare plans</a></div>{{end}}
 
 {{define "check-table"}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Check</th><th scope="col">Your calls</th><th scope="col">Official status</th><th scope="col">Last result</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>

@@ -27,6 +27,8 @@ type WaitlistRow struct {
 	CreatedAt  time.Time
 	ClaimedAt  time.Time
 	NotifiedAt time.Time
+	// News: the person may be written to before the notice (mayNews).
+	News bool
 }
 
 // WaitlistCount is the size of one feature's list. Waiting are the rows with
@@ -54,7 +56,13 @@ type DigestProgress struct {
 	Note       string    // why nothing, or not all, of the week went out
 }
 
-const waitlistCols = `id, email, feature, source, service, asks, created_at, claimed_at, notified_at`
+const waitlistCols = `id, email, feature, source, service, asks, created_at, claimed_at, notified_at, ` + mayNews
+
+// mayNews is that a person on the waitlist w may be written to before the
+// feature is ready: they joined, or joined again, under words that allow it.
+// One row of theirs for the feature says so. Who has none was promised that one
+// email and nothing else.
+const mayNews = `EXISTS (SELECT 1 FROM waitlist n WHERE n.email = w.email AND n.feature = w.feature AND n.news_ok = 1)`
 
 // waitlistLead picks, of the rows of one address and feature, the oldest. A
 // person is one such row: the counts are of people, and the notice that a
@@ -68,12 +76,14 @@ const waitlistLead = `NOT EXISTS (SELECT 1 FROM waitlist o WHERE o.email = w.ema
 // not an error and adds no row: the caller answers the same either way, the
 // row keeps the page and the time it was first asked from, and its asks
 // column counts one more. asks is how many times a person asked for the same
-// thing, which is a measure of how much they want it.
-func (s *Store) InsertWaitlist(ctx context.Context, email, feature, source, service string, now time.Time) error {
+// thing, which is a measure of how much they want it. news is that the words
+// they joined under allow news before the notice (mayNews); joining again under
+// words that don't takes nothing back.
+func (s *Store) InsertWaitlist(ctx context.Context, email, feature, source, service string, news bool, now time.Time) error {
 	_, err := s.DB.ExecContext(ctx,
-		`INSERT INTO waitlist (email, feature, source, service, created_at) VALUES (?, ?, ?, ?, ?) `+
-			`ON DUPLICATE KEY UPDATE asks = asks + 1`,
-		email, feature, source, service, T(now))
+		`INSERT INTO waitlist (email, feature, source, service, news_ok, created_at) VALUES (?, ?, ?, ?, ?, ?) `+
+			`ON DUPLICATE KEY UPDATE asks = asks + 1, news_ok = GREATEST(news_ok, VALUES(news_ok))`,
+		email, feature, source, service, news, T(now))
 
 	return err
 }
@@ -157,7 +167,7 @@ func (s *Store) WaitlistList(ctx context.Context, feature string, before uint64,
 		args = append(args, before)
 	}
 
-	q := `SELECT ` + waitlistCols + ` FROM waitlist`
+	q := `SELECT ` + waitlistCols + ` FROM waitlist w`
 	if len(where) > 0 {
 		q += ` WHERE ` + strings.Join(where, ` AND `)
 	}
@@ -212,7 +222,7 @@ func (s *Store) waitlistRows(ctx context.Context, q string, args ...any) ([]Wait
 			created, claimed, notified Time
 		)
 
-		if err := rows.Scan(&r.ID, &r.Email, &r.Feature, &r.Source, &r.Service, &r.Asks, &created, &claimed, &notified); err != nil {
+		if err := rows.Scan(&r.ID, &r.Email, &r.Feature, &r.Source, &r.Service, &r.Asks, &created, &claimed, &notified, &r.News); err != nil {
 			return nil, err
 		}
 

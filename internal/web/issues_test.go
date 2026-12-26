@@ -25,6 +25,12 @@ type issueBook struct {
 	rows []store.Issue
 	err  error
 	slow time.Duration
+	// answers is how our answers stand, by the message.
+	answers map[uint64]store.WrittenTo
+}
+
+func (b *issueBook) AnswersTo(context.Context, []uint64) (map[uint64]store.WrittenTo, error) {
+	return b.answers, nil
 }
 
 func (b *issueBook) SaveIssue(_ context.Context, i store.Issue) error {
@@ -775,7 +781,7 @@ func TestTheOperatorsList(t *testing.T) {
 	}}
 
 	one := list(nil)
-	for _, want := range []string{"Billing or account", ">Private<", "signed in with it", `href="mailto:ann&#43;x@example.com?subject=Your%20message`, `href="/status/openai"`, "&lt;img src=x", "<details>", "the end", "1 to 1 of 1"} {
+	for _, want := range []string{"Billing or account", ">Private<", "signed in with it", `<span class="mono">ann&#43;x@example.com</span>`, `href="/admin/write?issue=1">Answer</a>`, `href="/status/openai"`, "&lt;img src=x", "<details>", "the end", "1 to 1 of 1"} {
 		if !strings.Contains(one.body, want) {
 			t.Errorf("one report: no %q", want)
 		}

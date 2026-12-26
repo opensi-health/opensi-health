@@ -42,7 +42,7 @@ var dodoAPIs = map[string]string{
 // refused and logged, never guessed at.
 func dodoProblem(c BillingConfig) string {
 	set := c.DodoAPIKey != "" || c.DodoWebhookSecret != "" || c.DodoMode != "" ||
-		c.DodoProductProMonthly != "" || c.DodoProductProYearly != ""
+		c.DodoProductProMonthly != "" || c.DodoProductProYearly != "" || c.DodoProductSponsor != ""
 
 	switch {
 	case !set:
@@ -350,6 +350,12 @@ func (b *Billing) HandleDodo(ctx context.Context, payload []byte, id, timestamp,
 	}
 
 	return b.once(ctx, Dodo, id, func() error {
+		if b.single != nil {
+			if done, err := b.single(ctx, payload); done || err != nil {
+				return err
+			}
+		}
+
 		c, ok, err := b.dodoChange(ctx, payload)
 		if err != nil || !ok {
 			return err

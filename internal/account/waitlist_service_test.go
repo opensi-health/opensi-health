@@ -188,7 +188,7 @@ func TestAdminWaitlistShowsTheService(t *testing.T) {
 	// No mail: alerts are not live, so their list is on the page.
 	r := newLaunchRig(t, func(d *Deps) { d.Services, d.Mailer = nil, nil })
 
-	if err := r.repo.InsertWaitlist(context.Background(), "ada@example.com", FeatureAlerts, "/status/{id}", "openai", r.clk.now()); err != nil {
+	if err := r.repo.InsertWaitlist(context.Background(), "ada@example.com", FeatureAlerts, "/status/{id}", "openai", true, r.clk.now()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -312,7 +312,7 @@ func TestAdminWaitlistShowsANamedAliasAsItsService(t *testing.T) {
 	})
 
 	for email, service := range map[string]string{"ada@example.com": "chatgpt", "bob@example.com": "left-the-catalog"} {
-		if err := r.repo.InsertWaitlist(context.Background(), email, FeatureAlerts, "/is-{id}-down", service, r.clk.now()); err != nil {
+		if err := r.repo.InsertWaitlist(context.Background(), email, FeatureAlerts, "/is-{id}-down", service, true, r.clk.now()); err != nil {
 			t.Fatal(err)
 		}
 	}

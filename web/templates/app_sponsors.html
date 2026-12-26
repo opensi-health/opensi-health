@@ -1,0 +1,113 @@
+{{define "app_sponsors"}}{{$ := .}}{{$path := "/admin/sponsors"}}{{$do := .Do}}
+<div class="ph"><div><span class="over">Admin</span><h1>Sponsors</h1><p>One company at a time pays for a lit sign in the city on the home page. It changes nothing else.</p></div>
+<div class="acts"><a class="bt bt-s" href="{{$path}}?do=settings">Prices and switch</a></div></div>
+{{with .Done}}<div class="toast" role="status">{{.}}</div>{{end}}
+{{if and .Error (ne $do "settings") (ne $do "refuse")}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+{{if not .Set.On}}<p class="help" id="sp-off">It is off. The home page shows no sign and no button, and the page about it answers “not found”.</p>
+{{else if not .Product}}<p class="help" id="sp-unset">Nobody sees it yet: DODO_PRODUCT_SPONSOR is not set, or Dodo Payments is not. It has to name a product at Dodo that is paid once and lets the buyer name the price.</p>
+{{else if .Tests}}<p class="help" id="sp-test">Dodo Payments is in test mode: only operators see the button, the page and a sign that was paid with a test card.</p>{{end}}
+{{if not .Mail}}<p class="help">No email leaves this site, so tell the sponsors yourself what became of their ask.</p>{{end}}
+
+<div class="stats">
+<div class="pane stat" id="sp-prices"><span class="k">1 week</span><span class="v">{{.Week}}</span><span class="k">1 month {{.Month}}</span></div>
+<div class="pane stat"><span class="k">Secured week</span><span class="v">{{.Secured}}</span><span class="k">{{.Secure}} on top of a week, or to secure a sign that is up</span></div>
+<div class="pane stat" id="sp-owed"><span class="k">Owed back</span><span class="v">{{if .Owed}}{{.Owed}}{{else}}Nothing{{end}}</span><span class="k">{{if .Owed}}Nothing is sent by itself: press the refund below{{else}}No refund waits{{end}}</span></div>
+</div>
+
+<section class="pane acts-row" id="asks" aria-labelledby="asks-h"><div class="pane-h"><h2 id="asks-h">Waiting for your answer</h2><span class="sub">{{len .Asked}}</span></div>
+{{if .Asked}}<div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">Website</th><th scope="col">Wants</th><th scope="col">Asked</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
+{{range .Asked}}<tr><td data-l="Sponsor" class="what"><span class="sp-who"><img src="{{.Logo}}" width="56" height="56" alt="Logo of {{.Name}}"><span><b>{{.Name}}</b>{{if .Test}} <span class="badge">Test</span>{{end}}<small class="break-words">{{.Email}}</small></span></span></td>
+<td data-l="Website"><a class="break-words" href="{{.URL}}" target="_blank" rel="noopener noreferrer nofollow">{{.URL}}</a>{{with .Listed}}<small class="err">We track {{.}}: turn it down</small>{{end}}</td>
+<td data-l="Wants" class="what">{{.Length}}<small>{{.Price}}</small></td><td data-l="Asked" class="sub">{{.Asked}}</td>
+<td class="r"><div class="row-acts">{{if not .Listed}}<a class="bt bt-p bt-sm" href="{{$path}}?do=approve&amp;id={{.ID}}" aria-label="Approve {{.Name}}">Approve</a>{{end}}<a class="bt bt-d bt-sm" href="{{$path}}?do=refuse&amp;id={{.ID}}" aria-label="Turn down {{.Name}}">Turn down</a></div></td></tr>
+{{end}}</tbody></table></div>
+{{else}}<div class="blank"><span class="ic">{{icon "tag"}}</span><h3>Nobody is waiting</h3><p>An ask from the page about the sign shows here.</p></div>{{end}}</section>
+
+{{if .Signs}}<section class="pane" id="signs" aria-labelledby="signs-h"><div class="pane-h"><h2 id="signs-h">Up and coming</h2></div>
+<div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">State</th><th scope="col">Days (UTC)</th><th scope="col">Bought</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
+{{range .Signs}}<tr><td data-l="Sponsor" class="what"><span class="sp-who"><img src="{{.Logo}}" width="56" height="56" alt="Logo of {{.Name}}"><span><b>{{.Name}}</b>{{if .Test}} <span class="badge">Test</span>{{end}}<small class="break-words">{{.Email}}</small></span></span></td>
+<td data-l="State"><span class="pill {{if .Up}}pill-ok{{else}}pill-nodata{{end}}">{{if .Up}}{{dot "ok"}}{{else}}{{dot "nodata"}}{{end}}{{.State}}</span>{{if .Secured}}<small>Secured now</small>{{end}}{{with .Note}}<small>{{.}}</small>{{end}}</td>
+<td data-l="Days (UTC)">{{.Days}}</td><td data-l="Bought" class="what">{{.Length}}<small>{{.Price}}</small></td>
+<td class="r"><div class="row-acts"><a class="bt bt-d bt-sm" href="{{$path}}?do=stop&amp;id={{.ID}}" aria-label="Take down {{.Name}}">Take down</a></div></td></tr>
+{{end}}</tbody></table></div></section>{{end}}
+
+{{if .Open}}<section class="pane acts-row" id="refunds" aria-labelledby="refunds-h"><div class="pane-h"><h2 id="refunds-h">Money owed back</h2></div>
+<div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">Amount</th><th scope="col">Why</th><th scope="col">State</th><th scope="col">Dodo takes it until</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
+{{range .Open}}<tr><td data-l="Sponsor" class="what"><b>{{.Name}}</b><small class="mono break-words">{{.PaymentID}}</small></td><td data-l="Amount" class="what"><b>{{.Amount}}</b><small>{{.Unused}} of {{.Of}} not used</small></td><td data-l="Why">{{.Why}}</td>
+<td data-l="State">{{.State}}{{with .Note}}<small>{{.}}</small>{{end}}</td><td data-l="Dodo takes it until">{{.Until}}{{if .Late}}<small class="err">Over: pay it back another way</small>{{end}}</td>
+<td class="r"><div class="row-acts">{{if .Send}}<a class="bt bt-p bt-sm" href="{{$path}}?do=refund&amp;id={{.ID}}" aria-label="Refund {{.Name}}">Refund</a>{{end}}{{if .ByHand}}<a class="bt bt-s bt-sm" href="{{$path}}?do=byhand&amp;id={{.ID}}" aria-label="{{.Name}} was paid back another way">Paid another way</a>{{end}}{{if .Look}}<form method="post" action="{{$path}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="bt bt-s bt-sm" name="do" value="look" type="submit">Look again</button></form>{{end}}</div></td></tr>
+{{end}}</tbody></table></div></section>{{end}}
+
+{{if .Closed}}<details class="pane" id="refunded"><summary class="pane-h"><h2>Paid back</h2><span class="sub">{{len .Closed}}</span></summary>
+<div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">Amount</th><th scope="col">Why</th><th scope="col">State</th></tr></thead><tbody>
+{{range .Closed}}<tr><td data-l="Sponsor" class="what"><b>{{.Name}}</b></td><td data-l="Amount" class="what">{{.Amount}}<small>{{.Unused}} of {{.Of}} not used</small></td><td data-l="Why">{{.Why}}</td><td data-l="State" class="sub">{{.State}}</td></tr>{{end}}
+</tbody></table></div></details>{{end}}
+
+{{if .Rest}}<details class="pane" id="rest"><summary class="pane-h"><h2>All others</h2><span class="sub">{{len .Rest}}</span></summary>
+<div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">State</th><th scope="col">Days (UTC)</th><th scope="col">Wanted</th></tr></thead><tbody>
+{{range .Rest}}<tr><td data-l="Sponsor" class="what"><b>{{.Name}}</b>{{if .Test}} <span class="badge">Test</span>{{end}}<small class="break-words">{{.URL}}</small></td><td data-l="State">{{.State}}{{with .Note}}<small>{{.}}</small>{{end}}</td><td data-l="Days (UTC)" class="sub">{{.Days}}</td><td data-l="Wanted" class="what">{{.Length}}<small>{{.Price}}</small></td></tr>{{end}}
+</tbody></table></div></details>{{end}}
+
+{{if eq $do "settings"}}
+<div class="panel open" id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+<a class="scrim" href="{{$path}}" aria-label="Close" tabindex="-1"></a>
+<div class="drawer">
+<div class="dh"><h2 id="settings-title">Prices and switch</h2><a class="ib" href="{{$path}}" aria-label="Close">{{icon "x"}}</a></div>
+<div class="db">{{with .Error}}<p class="err" role="alert">{{.}}</p>{{end}}
+<form method="post" action="{{$path}}" id="price-form"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="do" value="prices">
+<div class="grid2">
+<div class="fld"><label for="sp-week">1 week</label><input class="in" id="sp-week" name="week" inputmode="numeric" autocomplete="off" required value="{{.Set.Week}}"></div>
+<div class="fld"><label for="sp-month">1 month</label><input class="in" id="sp-month" name="month" inputmode="numeric" autocomplete="off" required value="{{.Set.Month}}"></div>
+<div class="fld"><label for="sp-secure">To secure a week</label><input class="in" id="sp-secure" name="secure" inputmode="numeric" autocomplete="off" required value="{{.Set.Secure}}"><span class="help">On top of the price of a week.</span></div>
+</div>
+<div class="fld"><label for="sp-currency">Currency</label><select class="in" id="sp-currency" name="currency">{{range .Currencies}}<option value="{{.Code}}"{{if eq .Code $.Set.Currency}} selected{{end}}>{{.Code}} ({{.Sign}})</option>{{end}}</select><span class="help">Dodo Payments takes a price that we name only in these. The product there has to be in the same one.</span></div>
+<p class="help">Whole numbers, before tax. New asks pay the new prices. Who asked before keeps the price they saw.</p>
+</form>
+<form method="post" action="{{$path}}" class="pane sp-switch"><input type="hidden" name="csrf" value="{{.CSRF}}">
+{{if .Set.On}}<p>It is on. When you switch it off, every sign goes dark at once, and its days run on. Take a sign down first if its sponsor should get money back.</p><button class="bt bt-d" type="submit" name="do" value="off">Switch it all off</button>
+{{else}}<p>It is off. When you switch it on, a paid sign whose days are not over lights up again.</p><button class="bt bt-s" type="submit" name="do" value="on">Switch it on</button>{{end}}</form>
+</div>
+<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" form="price-form">Save prices</button></div>
+</div></div>
+{{end}}
+
+{{with .One}}
+{{if and (eq $do "approve") (not .Listed)}}{{template "sp-drawer" dict "ID" "approve"}}
+<form class="drawer" method="post" action="{{$path}}">{{template "sp-head" (printf "Approve %s?" .Name)}}
+<div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+<div class="sp-look"><img src="{{.Logo}}" width="128" height="128" alt="Logo of {{.Name}}"><p><a class="break-words" href="{{.URL}}" target="_blank" rel="noopener noreferrer nofollow">{{.URL}}</a></p></div>
+<p>Look at these first:</p>
+<ul class="sp-checks"><li>The website works, and it is of this company or product.</li><li>We don’t track it. Only its website was compared with those we know, so look for its name too.</li><li>No gambling, adult content, crypto, scams or politics.</li><li>The logo is theirs, and no text ad.</li></ul>
+<p>They get an email with the price, {{.Price}} for {{.Length}}, and can pay for 14 days. The sign lights only once it is paid.</p></div>
+<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="approve">Approve</button></div></form></div>{{end}}
+{{if eq $do "refuse"}}{{template "sp-drawer" dict "ID" "refuse"}}
+<form class="drawer" method="post" action="{{$path}}">{{template "sp-head" (printf "Turn down %s?" .Name)}}
+<div class="db">{{with $.Error}}<p class="err" role="alert">{{.}}</p>{{end}}<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+<div class="fld"><label for="sp-reason">Why</label><textarea class="in area" id="sp-reason" name="reason" rows="3" maxlength="{{$.ReasonMax}}" required></textarea><span class="help">They read these words in an email and on their page. They pay nothing.</span></div></div>
+<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-d" type="submit" name="do" value="refuse">Turn it down</button></div></form></div>{{end}}
+{{if and (eq $do "stop") .Stops}}{{template "sp-drawer" dict "ID" "stop"}}
+<form class="drawer" method="post" action="{{$path}}">{{template "sp-head" (printf "Take down %s?" .Name)}}
+<div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+<p>Its sign goes dark at once and can’t be lit again. {{if not .Up}}It isn’t up yet. {{end}}They get an email.{{if .Takes}} A sign that was to make room for it still goes dark on its date, and is still owed its unused days.{{end}}</p>
+<p><b>For a reason of ours:</b> every unused day is owed back. The amount shows here, and you press the refund.</p>
+<p><b>It broke the rules:</b> nothing is owed back.</p></div>
+<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-d" type="submit" name="do" value="broke">It broke the rules</button><button class="bt bt-p" type="submit" name="do" value="stop">Our reason, pay back</button></div></form></div>{{end}}
+{{end}}
+
+{{with .Refund}}
+{{if and (eq $do "refund") .Send}}{{template "sp-drawer" dict "ID" "refund"}}
+<form class="drawer" method="post" action="{{$path}}">{{template "sp-head" (printf "Pay back %s?" .Amount)}}
+<div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+<p>{{.Name}} gets <b>{{.Amount}}</b> back through Dodo Payments: {{.Unused}} of {{.Of}} were not used. It can’t be taken back.</p>
+<p class="help">Dodo takes refunds until {{.Until}}, and pays them from our balance there. Its own fee on the payment is not returned to us.</p></div>
+<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="refund">Pay back {{.Amount}}</button></div></form></div>{{end}}
+{{if and (eq $do "byhand") .ByHand}}{{template "sp-drawer" dict "ID" "byhand"}}
+<form class="drawer" method="post" action="{{$path}}">{{template "sp-head" "Paid back another way?"}}
+<div class="db"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+<p>Press this only once {{.Name}} has the {{.Amount}} back. This page sends no money. They get an email that says it was paid back.</p></div>
+<div class="df"><a class="bt bt-g" href="{{$path}}">Cancel</a><button class="bt bt-p" type="submit" name="do" value="byhand">It is paid back</button></div></form></div>{{end}}
+{{end}}
+{{end}}
+
+{{define "sp-drawer"}}<div class="panel open" id="{{.ID}}" role="dialog" aria-modal="true" aria-labelledby="sp-title"><a class="scrim" href="/admin/sponsors" aria-label="Close" tabindex="-1"></a>{{end}}
+{{define "sp-head"}}<div class="dh"><h2 id="sp-title">{{.}}</h2><a class="ib" href="/admin/sponsors" aria-label="Close">{{icon "x"}}</a></div>{{end}}

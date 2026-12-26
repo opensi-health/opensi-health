@@ -326,8 +326,8 @@ func itFill(t *testing.T, s *Store, db *sql.DB, user, team uint64, email string)
 		s.UpsertSubscription(itCtx, Subscription{TeamID: team, Provider: "dodo", ExternalID: "sub" + key, CustomerID: "cus" + key, Plan: "pro", Status: "canceled", UpdatedAt: at}),
 		s.AddAPIUsage(itCtx, team, "2026-10", 7),
 		s.InsertNewsletter(itCtx, email, "n"+key, at),
-		s.InsertWaitlist(itCtx, email, "api", "/", "", at),
-		s.InsertWaitlist(itCtx, email, "alerts", "/", "openai", at),
+		s.InsertWaitlist(itCtx, email, "api", "/", "", true, at),
+		s.InsertWaitlist(itCtx, email, "alerts", "/", "openai", true, at),
 		s.SaveContribution(itCtx, "code", email, "", "hello", at),
 		s.SaveIssue(itCtx, Issue{At: at, About: "site", Text: "write to " + email, Email: email, Known: true}),
 		s.InsertAudit(itCtx, AuditRow{At: at, TeamID: team, ActorUserID: user, Action: "signin", TargetType: "user", TargetID: key, Outcome: "ok", Detail: "{}"}),
@@ -472,7 +472,7 @@ func TestITI63DeleteAccountLeavesNoTrace(t *testing.T) {
 	itFill(t, s, db, p.bob, p.bobs, "bob@example.test")
 
 	for _, err := range []error{
-		s.InsertWaitlist(itCtx, "bob@other.test", "api", "/", "", at),
+		s.InsertWaitlist(itCtx, "bob@other.test", "api", "/", "", true, at),
 		s.InsertNewsletter(itCtx, "bob@other.test", "n-other", at),
 		// Another person: the column finds them equal, the address is not.
 		s.SaveContribution(itCtx, "code", "bob@éxample.test", "", "not his", at),

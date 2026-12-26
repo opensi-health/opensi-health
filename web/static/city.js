@@ -15,6 +15,10 @@
  * to save data, the same city is drawn once as a flat picture (paint). A
  * device that can't keep up gets one still picture too.
  *
+ * One company at a time can pay for a sign (#city-sponsor). It stands on a
+ * dark tower of its own, says "Sponsor", has no ring of state, and gives way to
+ * whatever has a problem. Without a sponsor nothing here changes.
+ *
  * openSICity(box, stage) draws a city into any box with a canvas in it. With
  * stage, the caller gives the readings (set), the project (name) and the time
  * of each frame (draw), and nothing runs by itself; signs() says whether the
@@ -128,6 +132,12 @@ window.openSICity = function (box, stage) {
     });
     return size;
   }
+  /* The sponsor the page names, until its time is over. */
+  function sponsor() {
+    var d = stage ? null : document.getElementById('city-sponsor'), s = null;
+    if (d) try { s = JSON.parse(d.textContent); } catch (e) { s = null; }
+    return s && s.t * 1000 > Date.now() && /^https:\/\//.test(s.u) ? s : null;
+  }
   /* Half the width of the city in the space beside the words. */
   function wide(room) { return Math.max(1, Math.min(room * 0.53, H * 0.59)); }
   function top(s) { return s.sign ? s.h + s.gap + s.sign : s.h; }
@@ -148,7 +158,9 @@ window.openSICity = function (box, stage) {
     'if(st>4.5&&st<7.){vec2 e=.5*o.xz-abs(q.xz);float ey=min(q.y,o.y-q.y);float ex=abs(N.y)>.5?min(e.x,e.y):min(abs(N.x)>.5?e.y:e.x,ey);' +
     'float L=1.-smoothstep(.015,.05,ex);float s=smoothstep(.0,.06,abs(fract(q.y*2.2-t*.18)-.5)-.44);float a=dim*(.10+.9*L+.16*s*step(abs(N.y),.5));c=vec4(vec3(.62,.95,.80)*a,a*.55);return;}' +
     'if(st>7.5&&st<8.){c=vec4(vec3(.35,.55,.5),1.)*dim;return;}' +
-    'if(st>8.){k=N.y>.5?vec3(.085,.145,.155):vec3(.06,.105,.115);vec2 e=.5*o.xz-abs(q.xz);if(N.y>.5)k+=vec3(.10,.19,.17)*smoothstep(.07,.0,min(e.x,e.y));}' +
+    /* the sponsor's tower: dark, with no window and no state, only its edges lit */
+    'if(st>7.&&st<7.5){vec2 e=.5*o.xz-abs(q.xz);float ex=N.y>.5?min(e.x,e.y):min(abs(N.x)>.5?e.y:e.x,o.y-q.y);k=vec3(.085,.12,.13)*(N.y>.5?1.5:N.z>.5?1.25:.8)+vec3(.30,.35,.36)*smoothstep(.045,.02,ex)+vec3(.10,.24,.20)*exp(-q.y*2.4)*.6;}' +
+    'else if(st>8.){k=N.y>.5?vec3(.085,.145,.155):vec3(.06,.105,.115);vec2 e=.5*o.xz-abs(q.xz);if(N.y>.5)k+=vec3(.10,.19,.17)*smoothstep(.07,.0,min(e.x,e.y));}' +
     'else if(st>3.5){float g=fract((q.x+q.z+q.y)*3.2);vec2 e=.5*o.xz-abs(q.xz);k=vec3(.20,.235,.245)*(N.y>.5?1.25:N.z>.5?1.:.72)+vec3(.07)*smoothstep(.42,.5,g)*smoothstep(.58,.5,g);if(N.y>.5)k+=vec3(.12)*smoothstep(.07,.02,min(e.x,e.y));}' +
     'else if(N.y>.5){vec2 e=.5*o.xz-abs(q.xz);float rim=smoothstep(.07,.02,min(e.x,e.y));k=vec3(.115,.185,.19)+vec3(.10,.17,.155)*rim;if(bad)k=mix(k,amb,.35+.5*rim);}' +
     'else{float side=N.x>.5?.0:N.x<-.5?.45:N.z>.5?1.:.2;k=mix(vec3(.055,.10,.11),vec3(.10,.165,.17),side);' +
@@ -179,11 +191,13 @@ window.openSICity = function (box, stage) {
      the light of the ring on the air. It always faces the eye. */
   var SIGNV = '#version 300 es\nprecision highp float;layout(location=0) in vec2 p;layout(location=1) in vec4 a;layout(location=2) in vec4 b;' +
     'uniform mat4 m;uniform vec3 rt,up;out vec2 q;flat out vec4 B;void main(){q=p*1.1;B=b;gl_Position=m*vec4(a.xyz+(rt*q.x+up*q.y)*a.w,1.);}';
-  var SIGNF = '#version 300 es\nprecision highp float;in vec2 q;flat in vec4 B;uniform sampler2D s;uniform float t;out vec4 c;' +
+  var SIGNF = '#version 300 es\nprecision highp float;in vec2 q;flat in vec4 B;uniform sampler2D s;uniform float t,rows;out vec4 c;' +
     'void main(){vec2 k=abs(q)-.28;float d=length(max(k,0.))+min(max(k.x,k.y),0.)-.22;float w=fwidth(d);' +
     'float on=smoothstep(0.,.5,t-.9-B.x*.09);vec2 u=clamp(vec2(q.x,-q.y)+.5,.012,.988);' +
-    'vec3 logo=texture(s,vec2((mod(B.x,5.)+u.x)/5.,(floor(B.x/5.)+u.y)/2.)).rgb;' +
+    'vec3 logo=texture(s,vec2((mod(B.x,5.)+u.x)/5.,(floor(B.x/5.)+u.y)/rows)).rgb;' +
     'float in1=smoothstep(w,-w,d),ring=smoothstep(w,-w,d-.075);vec3 glow=B.rgb*0.;glow=B.yzw*exp(-max(d,0.)*7.)*.5*smoothstep(.6,.25,d)*(1.-ring);' +
+    /* the sponsor's: no ring, so no state, only light */
+    'if(B.y<0.){c=vec4((logo*in1+vec3(.62,.70,.72)*exp(-max(d,0.)*9.)*.55*smoothstep(.6,.2,d)*(1.-in1))*on,in1*on);return;}' +
     'vec3 k3=mix(B.yzw,logo,in1);c=vec4((k3*ring+glow)*on,ring*on);}';
 
   function prog(v, f) {
@@ -228,22 +242,39 @@ window.openSICity = function (box, stage) {
   /* All the signs are one sheet, five in a row. Where the site has switched a
      logo of it off there is no sheet, and each of the others comes by itself.
      Until they are here the towers have none. */
-  var CELL = 128, sheet = null, asked = false;
+  var CELL = 128, sheet = null, asked = false, rows = 2, base = null, crest = null;
   function logos() {
     var want = city.signs, from = box.getAttribute('data-signs');
+    guest();
     if (asked || !want.length) return;
     asked = true;
     var c = document.createElement('canvas'), left = from ? 1 : want.length; c.width = CELL * 5; c.height = CELL * 2;
     function got(i, x, y, w, h) {
-      var img = new Image(); img.onload = function () { c.getContext('2d').drawImage(img, x, y, w, h); if (!--left) hang(c); }; img.src = i;
+      var img = new Image(); img.onload = function () { c.getContext('2d').drawImage(img, x, y, w, h); if (!--left) { base = c; join(); } }; img.src = i;
     }
     if (from) got(from, 0, 0, c.width, c.height);
     else want.forEach(function (s) { var n = s.cell - 1; got(file(s), n % 5 * CELL, Math.floor(n / 5) * CELL, CELL, CELL); });
   }
+  /* The sponsor's logo comes by itself and gets a row of its own. The city
+     waits for neither: a sign lights when its picture is here. */
+  function guest() {
+    var sp = city.all.filter(function (s) { return s.sponsor; })[0];
+    if (!sp || crest && crest.src === new URL(sp.img, location.href).href) return;
+    var img = new Image(); crest = img; img.onload = function () { if (crest === img) { img.ok = true; join(); } }; img.src = sp.img;
+  }
+  function join() {
+    if (!base && city.signs.length) return;
+    if (!crest || !crest.ok) { if (base) hang(base); return; }
+    var c = document.createElement('canvas'); c.width = CELL * 5; c.height = CELL * 3;
+    var g = c.getContext('2d'); if (base) g.drawImage(base, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(crest, 0, CELL * 2, CELL, CELL);
+    rows = 3; hang(c);
+  }
+  var texture = null;
   function hang(c) {
     sheet = c;
     if (gl) {
-      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      if (texture) gl.deleteTexture(texture);
+      gl.bindTexture(gl.TEXTURE_2D, texture = gl.createTexture());
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     }
@@ -283,7 +314,7 @@ window.openSICity = function (box, stage) {
     });
     var m = city.mine;
     if (m) { m.tag = document.createElement('b'); m.tag.className = 'mine'; tags.appendChild(m.tag); }
-    if (W > 1) { fit(); logos(); }
+    if (W > 1) { fit(); if (seat()) fill(); logos(); }
   }
   /* A name with its maker's logo before it, where there is one. */
   function named(el, s, text) {
@@ -324,10 +355,17 @@ window.openSICity = function (box, stage) {
     city.slabs.forEach(function (s) { a.push(s.x, s.z, s.w, s.e, 0.05, 9, 0, 0); l.push(s.x, s.z, 0, 3, 0.13, 0.30, 0.25, Math.max(s.w, s.e) * 0.95); });
     l.push(0, 0, 2.2, 4, 0.10, 0.24, 0.21, city.r * 1.25);
     city.all.forEach(function (s) {
+      function legs() { [-0.26, 0.26].forEach(function (k) { a.push(s.x + Math.cos(ANGLE) * k * s.sign, s.z - Math.sin(ANGLE) * k * s.sign, 0.06, 0.06, s.h + s.gap + 0.1, 7.9, 0, 0); }); }
+      if (s.sponsor) {
+        if (!sheet || !crest || !crest.ok) return;
+        a.push(s.x, s.z, s.w, s.e, s.h, 7.2, 0, 0); legs();
+        g.push(s.x, s.h + s.gap + s.sign / 2, s.z, s.sign, s.cell - 1, -1, 0, 0); l.push(s.x, s.z, 0, 3, 0.16, 0.20, 0.20, 1.6);
+        return;
+      }
       a.push(s.x, s.z, s.w, s.e, s.h, s.st, s.k, s === over || s.mine ? 1 : 0);
       if (s.sign && sheet) {
         var o = RGB[s.st] || (s.st ? [0.45, 0.52, 0.51] : [0.62, 0.95, 0.80]), y = s.h + s.gap + s.sign / 2;
-        [-0.26, 0.26].forEach(function (k) { a.push(s.x + Math.cos(ANGLE) * k * s.sign, s.z - Math.sin(ANGLE) * k * s.sign, 0.06, 0.06, s.h + s.gap + 0.1, 7.9, 0, 0); });
+        legs();
         g.push(s.x, y, s.z, s.sign, s.cell - 1, o[0], o[1], o[2]);
       } else if (s.h > 2.4 && s.st !== 5) { a.push(s.x, s.z, s.w * 0.62, s.e * 0.62, s.h + 0.42 + s.k * 0.5, s.st, s.k + 0.31, s === over ? 1 : 0); if (!sheet && s.k > 0.35) a.push(s.x, s.z, 0.05, 0.05, s.h + 1.5 + s.k, s.st === 0 ? 7.9 : s.st, 0, 0); }
       var c = RGB[s.st] || (s.mine && s.st === 0 ? [0.42, 0.95, 0.74] : 0);
@@ -353,7 +391,10 @@ window.openSICity = function (box, stage) {
      picture, and fit() has found the distance where all of it is in view. */
   function aim(t) {
     var big = W >= 900, a = 0.62 + (big ? 0.13 : 0.07) * Math.sin(t * 0.09) + px * 0.10, e = (big ? 0.42 : 0.5) + py * 0.04;
-    if (!big) { look(a, e, far[0], far[1], far[2]); return; }
+    view(a, e);
+  }
+  function view(a, e) {
+    if (W < 900) { look(a, e, far[0], far[1], far[2]); return; }
     var room = W - edge;
     look(a, e, city.r * H / (2 * Math.tan(FOV / 2) * wide(room)), (edge + room / 2) / W * 2 - 1, -0.17);
   }
@@ -386,6 +427,71 @@ window.openSICity = function (box, stage) {
     }
     far = [D, 1 - (b[0] + b[2]) / W, (b[1] + b[3]) / H - 1];
   }
+  /* The place of the sponsor's sign. The city and its camera are as they are
+     without it; among what is free, on a plot or beside the districts, it takes
+     the place where its sign and word cover no other sign, nothing with a problem
+     and not the visitor's own building, from wherever the camera swings, and as
+     little of the rest as can be. Where none is free for
+     it a smaller sign may still fit; with no place for that either there is none. */
+  var sat = '';
+  function seat() {
+    var sp = sponsor(), old = city.all.filter(function (s) { return s.sponsor; })[0], key = [Math.round(W / 8), Math.round(H / 8), Math.round(edge / 8), sp && sp.u + sp.i].join();
+    if (old && key === sat || !old && !sp) return false;
+    sat = key;
+    if (old) { city.all.splice(city.all.indexOf(old), 1); if (old.slab) city.slabs.splice(city.slabs.indexOf(old.slab), 1); if (old.plate) old.plate.remove(); if (over === old) over = null; }
+    if (!sp || !city.all.length) return true;
+    var small = W < 900, size = city.sign, gap = size * 0.2, big = 0.56, e = small ? 0.5 : 0.42, swing = small ? 0.09 : 0.16, r = city.r + 1.6;
+    function frame(x, z, w, d, h) {
+      var b = [1e9, 1e9, -1e9, -1e9, at(x, h / 2, z)[2]];
+      [-0.5, 0.5].forEach(function (i) { [-0.5, 0.5].forEach(function (j) { [0, h].forEach(function (y) { var p = at(x + i * w, y, z + j * d); b[0] = Math.min(b[0], p[0]); b[1] = Math.min(b[1], p[1]); b[2] = Math.max(b[2], p[0]); b[3] = Math.max(b[3], p[1]); }); }); });
+      return b;
+    }
+    function hit(a, b, m) { return a[0] < b[2] + m && b[0] < a[2] + m && a[1] < b[3] + m && b[1] < a[3] + m; }
+    function plate(s) { var q = spread(s), w = Math.max(q[2], 58); return [q[0] + q[2] / 2 - w / 2, q[1], q[0] + q[2] / 2 + w / 2, q[1] + q[2] + 24, at(s.x, s.h, s.z)[2], q[2]]; }
+    /* What stands in the frame, seen from the middle and from both ends of the swing. */
+    var views = [0, -swing, swing].map(function (d) {
+      view(0.62 + d, e);
+      var v = { m: M.slice(), signs: [], keep: [], rest: [] };
+      city.all.forEach(function (s) {
+        var b = frame(s.x, s.z, s.w, s.e, s.mine ? 5.4 : s.sign ? s.h : s.h + (s.h > 2.4 ? 0.8 : 0));
+        if (s.sign) { var q = spread(s), o = q[2] * 0.1; v.signs.push([q[0] - o, q[1] - o, q[0] + q[2] + o, q[1] + q[2] + o, b[4]]); }
+        if (s.mine) b[1] -= 44; else if (s.st > 0 && s.st < 4) b[1] -= 30;
+        (s.mine || s.st > 0 && s.st < 4 ? v.keep : v.rest).push(b);
+      });
+      return v;
+    });
+    function see(i) { M.set(views[i].m); }
+    var best = null, low = 1e9, x0 = small ? 8 : edge + 30, note = small ? null : [W - 270, H - 130, W, H], s = { sponsor: true, s: 'sponsor', n: sp.n, url: sp.u, img: sp.i, say: 'Sponsor', st: 0, up: 0, k: 0, w: big, e: big, cell: 11, sign: size, gap: gap };
+    function fits(i) {
+      see(i);
+      var v = views[i], g = plate(s), b = frame(s.x, s.z, big, big, s.h), cost = 0;
+      if (g[0] < x0 || g[2] > W - 12 || g[1] < 12 || b[3] > H - 6 || note && hit(b, note, 0)) return -1;
+      if (v.signs.some(function (o) { return hit(g, o, 6) || b[4] < o[4] && hit(b, o, 3); })) return -1;
+      if (v.keep.some(function (o) { return hit(g, o, 4) || b[4] < o[4] && hit(b, o, 0); })) return -1;
+      if (v.rest.some(function (o) { if (hit(b, o, 0)) cost += b[4] < o[4] ? 0.12 : 0.04; if (!hit(g, o, 0)) return false; cost += 0.3; return o[4] < g[4]; })) return -1;
+      v.signs.forEach(function (o) { cost += Math.max(0, 2 - Math.hypot(o[0] + o[2] - g[0] - g[2], o[1] + o[3] - g[1] - g[3]) / 2 / g[5]) * 2; });
+      return cost + Math.abs((g[0] + g[2]) / 2 - (x0 + W) / 2) / (W - x0) * 2 + Math.max(0, g[1] / H - 0.5) * 4;
+    }
+    for (var turn = 0; turn < 2 && !best; turn++) for (var x = -r; x <= r; x += 0.5) for (var z = -r; z <= r; z += 0.5) {
+      s.sign = turn ? size * 0.75 : size;
+      var on = city.slabs.some(function (d) { return Math.abs(d.x - x) < d.w / 2 - 0.45 && Math.abs(d.z - z) < d.e / 2 - 0.45; });
+      if (!on && city.slabs.some(function (d) { return Math.abs(d.x - x) < d.w / 2 + 0.7 && Math.abs(d.z - z) < d.e / 2 + 0.7; })) continue;
+      if (city.all.some(function (o) { return Math.abs(o.x - x) < (o.w + big) / 2 + 0.12 && Math.abs(o.z - z) < (o.e + big) / 2 + 0.12; })) continue;
+      for (s.h = 2.6; s.h < 8; s.h += 0.6) {
+        s.x = x; s.z = z;
+        var c = fits(0);
+        if (c < 0 || (c += Math.abs(s.h - 4) * 0.25 + (on ? 0 : 0.5)) >= low || fits(1) < 0 || fits(2) < 0) continue;
+        low = c; best = [x, z, s.h, on];
+      }
+    }
+    see(0);
+    if (!best) return true;
+    s.x = best[0]; s.z = best[1]; s.h = best[2]; city.all.push(s);
+    if (!best[3]) city.slabs.push(s.slab = { x: s.x, z: s.z, w: 1.2, e: 1.2 });
+    s.plate = document.createElement('b'); s.plate.className = 'sponsor'; s.plate.textContent = 'Sponsor'; tags.appendChild(s.plate);
+    if (!over && tip.dataset.s === s.s && tip.classList.contains('on')) over = s;
+    return true;
+  }
   function at(x, y, z) {
     var w = M[3] * x + M[7] * y + M[11] * z + M[15];
     return [((M[0] * x + M[4] * y + M[8] * z + M[12]) / w * 0.5 + 0.5) * W, (0.5 - (M[1] * x + M[5] * y + M[9] * z + M[13]) / w * 0.5) * H, w];
@@ -412,7 +518,7 @@ window.openSICity = function (box, stage) {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, nAir); gl.depthMask(true);
     }
     if (nSign) {
-      gl.useProgram(sign.p); gl.uniformMatrix4fv(sign.u.m, false, M); gl.uniform3fv(sign.u.rt, right); gl.uniform3fv(sign.u.up, upward); gl.uniform1f(sign.u.t, t);
+      gl.useProgram(sign.p); gl.uniformMatrix4fv(sign.u.m, false, M); gl.uniform3fv(sign.u.rt, right); gl.uniform3fv(sign.u.up, upward); gl.uniform1f(sign.u.t, t); gl.uniform1f(sign.u.rows, rows);
       gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(vSign);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, nSign); gl.depthMask(true);
     }
@@ -438,6 +544,7 @@ window.openSICity = function (box, stage) {
       var top = [c(-1, y1, -1), c(1, y1, -1), c(1, y1, 1), c(-1, y1, 1)];
       var east = [c(1, y0, 1), c(1, y0, -1), c(1, y1, -1), c(1, y1, 1)], south = [c(-1, y0, 1), c(1, y0, 1), c(1, y1, 1), c(-1, y1, 1)];
       if (s.st === 5) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, 'rgba(159,242,208,.1)', 'rgba(159,242,208,.9)'); }); return; }
+      if (s.sponsor) { side(east, '#141f22'); side(south, '#1f2c2f', 'rgba(150,172,170,.55)'); side(top, '#36474a', 'rgba(150,172,170,.55)'); return; }
       if (s.st === 4) { side(east, '#25302f'); side(south, '#36413f'); side(top, '#46524f'); return; }
       side(east, '#101d20'); side(south, '#1b2c2f'); side(top, bad ? 'rgb(' + bad + ')' : '#2c4243');
       [[east, s.e, 3], [south, s.w, 7]].forEach(function (f) {
@@ -455,6 +562,15 @@ window.openSICity = function (box, stage) {
       });
       if (s === over) { g.lineWidth = 1.5; [east, south, top].forEach(function (p) { side(p, '', '#f1f8f5'); }); }
     }
+    /* The sponsor's: a dark tower, and a sign with soft light round it. */
+    function hoard(s) {
+      if (!crest || !crest.ok) return;
+      body(s, 0, s.h, 1);
+      var q = spread(s), w = q[2];
+      g.fillStyle = 'rgba(120,150,146,.6)'; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
+      g.save(); g.shadowColor = 'rgba(200,220,224,.55)'; g.shadowBlur = w * 0.35; g.fillStyle = '#fff'; g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.fill(); g.restore();
+      g.save(); g.beginPath(); g.roundRect(q[0], q[1], w, w, w * 0.22); g.clip(); g.drawImage(crest, q[0], q[1], w, w); g.restore();
+    }
     function board(s) {
       var q = spread(s), w = q[2], c = AMB[s.st] || (s.st ? '115,133,130' : '159,242,208'), n = s.cell - 1, d = w * 0.075;
       g.fillStyle = 'rgba(' + c + ',.5)'; g.fillRect(q[0] + w * 0.22, q[1] + w, 2, w * 0.24); g.fillRect(q[0] + w * 0.75, q[1] + w, 2, w * 0.24);
@@ -464,6 +580,7 @@ window.openSICity = function (box, stage) {
     g.lineWidth = 1;
     city.slabs.forEach(function (s) { side([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (c) { return at(s.x + c[0] * s.w / 2, 0, s.z + c[1] * s.e / 2); }), '#17282b', 'rgba(84,150,134,.55)'); });
     city.all.slice().sort(function (a, b) { return at(b.x, 0, b.z)[2] - at(a.x, 0, a.z)[2]; }).forEach(function (s) {
+      if (s.sponsor) { hoard(s); return; }
       body(s, 0, s.h, 1);
       if (s.sign && sheet) board(s); else if (s.h > 2.4 && s.st !== 5) body(s, s.h, s.h + 0.42 + s.k * 0.5, 0.62);
     });
@@ -493,14 +610,27 @@ window.openSICity = function (box, stage) {
   var SPOTS = [[12, -44, 0], [-12, -44, 1], [0, -64, 0.5], [18, -12, 0], [-18, -12, 1], [12, 14, 0], [-12, 14, 1], [12, -80, 0], [-12, -80, 1]];
   function label() {
     var used = sheet ? city.signs.map(function (s) { var q = spread(s); return [q[0], q[1], q[2], q[2]]; }) : [], lo = W >= 900 ? edge + 12 : 6;
+    /* The sponsor's sign and its word take a place too, but a problem's label
+       that finds no other lies over them. */
+    var paid = null;
+    city.all.forEach(function (s) {
+      if (!s.plate) return;
+      var q = spread(s), on = sheet && crest && crest.ok, w = s.plate.offsetWidth, h = s.plate.offsetHeight;
+      s.plate.style.visibility = on ? '' : 'hidden';
+      if (!on) return;
+      s.plate.style.transform = 'translate(' + Math.round(q[0] + (q[2] - w) / 2) + 'px,' + Math.round(q[1] + q[2] + 3) + 'px)';
+      paid = [Math.min(q[0], q[0] + (q[2] - w) / 2), q[1], Math.max(w, q[2]), q[2] + h + 3];
+    });
     city.all.filter(function (s) { return s.tag; }).sort(function (a, b) { return !!a.mine - !!b.mine || b.st - a.st || b.up - a.up; }).forEach(function (s) {
       var p = at(s.x, top(s) + (s.sign ? 0 : 0.5), s.z), w = s.tag.offsetWidth, h = s.tag.offsetHeight, got = null;
-      [s.spot || 0].concat(SPOTS.map(function (o, i) { return i; })).some(function (i) {
-        var o = SPOTS[i], x = Math.max(lo, Math.min(W - w - 6, p[0] + o[0] - w * o[2])), y = Math.max(4, p[1] + o[1]);
-        if (y + h > H - 4) return false;
-        if (used.some(function (u) { return x < u[0] + u[2] + 6 && u[0] < x + w + 6 && y < u[1] + u[3] + 5 && u[1] < y + h + 5; })) return false;
-        s.spot = i; got = [x, y, w, h];
-        return true;
+      [paid, null].some(function (also) {
+        return [s.spot || 0].concat(SPOTS.map(function (o, i) { return i; })).some(function (i) {
+          var o = SPOTS[i], x = Math.max(lo, Math.min(W - w - 6, p[0] + o[0] - w * o[2])), y = Math.max(4, p[1] + o[1]);
+          if (y + h > H - 4) return false;
+          if ((also ? used.concat([also]) : used).some(function (u) { return x < u[0] + u[2] + 6 && u[0] < x + w + 6 && y < u[1] + u[3] + 5 && u[1] < y + h + 5; })) return false;
+          s.spot = i; got = [x, y, w, h];
+          return true;
+        });
       });
       s.tag.style.visibility = got ? '' : 'hidden';
       if (!got) return;
@@ -511,7 +641,7 @@ window.openSICity = function (box, stage) {
 
   /* ---------- the clock: it runs while it is seen, and rests when nobody moves ---------- */
 
-  var t0 = 0, last = 0, seen = true, id = 0, rest = 0, from = 0, ticks = 0;
+  var t0 = 0, last = 0, seen = true, id = 0, rest = 0, from = 0, ticks = 0, built = false;
   var REST = 24000, SPAN = 1600, ENOUGH = 40;
   function frame(now) {
     id = 0;
@@ -529,8 +659,9 @@ window.openSICity = function (box, stage) {
     if (now < rest) id = requestAnimationFrame(frame); else from = 0;
   }
   function once() { id = 0; if (city.mine) city.mine.h = city.mine.to; draw(60); }
+  /* Before the city is built there is nothing to draw: start() wakes it. */
   function wake() {
-    if (stage) return;
+    if (stage || !built) return;
     if (still.matches || calm) { if (!id) id = requestAnimationFrame(once); return; }
     rest = performance.now() + REST;
     if (!id) id = requestAnimationFrame(frame);
@@ -540,7 +671,7 @@ window.openSICity = function (box, stage) {
     W = Math.max(1, r.width); H = Math.max(1, r.height);
     var words = !stage && document.querySelector('.first-text'); edge = words ? words.getBoundingClientRect().right - r.left : 0;
     if (!stage && suit()) read();
-    fit();
+    fit(); if (!stage && seat()) fill();
     cv.width = Math.round(W * k); cv.height = Math.round(H * k); wake();
   }
 
@@ -551,17 +682,17 @@ window.openSICity = function (box, stage) {
   var tip = box.querySelector('.city-tip'), live = box.querySelector('[aria-live]');
   function pick(x, y, near) {
     var best = null, bd = 1e9;
-    if (sheet) city.signs.forEach(function (s) { var q = spread(s); if (x > q[0] - 4 && x < q[0] + q[2] + 4 && y > q[1] - 4 && y < q[1] + q[2] + 4) best = s; });
+    if (sheet) city.signs.concat(city.all.filter(function (s) { return s.sponsor && crest && crest.ok; })).forEach(function (s) { var q = spread(s); if (x > q[0] - 4 && x < q[0] + q[2] + 4 && y > q[1] - 4 && y < q[1] + q[2] + 4) best = s; });
     if (best) return best;
     city.all.forEach(function (s) {
-      if (s.mine) return;
+      if (s.mine || s.sponsor) return;
       var a = at(s.x, 0, s.z), b = at(s.x, s.h, s.z), w = Math.abs(at(s.x + right[0] * 0.42, 0, s.z + right[2] * 0.42)[0] - a[0]);
       if (x > a[0] - w && x < a[0] + w && y > b[1] - w * 0.5 && y < a[1] + w * 0.4 && a[2] < bd) { bd = a[2]; best = s; }
     });
     if (!best && near) {
       bd = near;
       city.all.forEach(function (s) {
-        if (s.mine) return;
+        if (s.mine || s.sponsor) return;
         var p = at(s.x, s.h / 2, s.z), d = Math.hypot(p[0] - x, p[1] - y);
         if (d < bd) { bd = d; best = s; }
       });
@@ -573,7 +704,8 @@ window.openSICity = function (box, stage) {
     cv.style.cursor = s ? 'pointer' : '';
     tip.classList.toggle('on', !!s);
     if (!s) return;
-    if (tip.dataset.s !== s.s) named(tip, s, s.n + ' · ' + s.say); tip.dataset.s = s.s; tip.href = '/status/' + s.s;
+    if (tip.dataset.s !== s.s) named(tip, s, s.n + ' · ' + s.say); tip.dataset.s = s.s; tip.href = s.sponsor ? s.url : '/status/' + s.s;
+    if (s.sponsor) { tip.target = '_blank'; tip.rel = 'sponsored noopener'; } else { tip.removeAttribute('target'); tip.removeAttribute('rel'); }
     point();
   }
   function point() {
@@ -581,7 +713,7 @@ window.openSICity = function (box, stage) {
     tip.style.transform = 'translate(' + Math.round(Math.max(8, Math.min(W - w - 8, p[0] - w / 2))) + 'px,' + Math.round(Math.max(4, p[1] - 40)) + 'px)';
   }
   function first() {
-    return city.all.filter(function (s) { return !s.mine; }).sort(function (a, b) { return (b.st % 4) - (a.st % 4) || b.up - a.up; })[0];
+    return city.all.filter(function (s) { return !s.mine && !s.sponsor; }).sort(function (a, b) { return (b.st % 4) - (a.st % 4) || b.up - a.up; })[0];
   }
   /* The next building in a direction, as the eye sees it. */
   function next(dx, dy) {
@@ -595,6 +727,7 @@ window.openSICity = function (box, stage) {
   }
   function start() {
     try { if (gl) build(); } catch (e) { box.setAttribute('data-off', ''); return; }
+    built = true;
     if (stage) return;
     read(); t0 = performance.now(); size();
     new ResizeObserver(size).observe(box);
@@ -617,7 +750,10 @@ window.openSICity = function (box, stage) {
      names one first, and a press on the name or the same building opens it. */
   cv.addEventListener('click', function (e) {
     var r = cv.getBoundingClientRect(), was = over, s = pick(e.clientX - r.left, e.clientY - r.top, finger ? 24 : 0);
-    if (s && (!finger || s === was)) location.href = '/status/' + s.s;
+    /* The sponsor's sign is wider than a finger: one press opens its site, by
+       the link that says whose it is. */
+    if (s && s.sponsor) { hover(s); tip.click(); }
+    else if (s && (!finger || s === was)) location.href = '/status/' + s.s;
     else { hover(s); wake(); }
   });
   tip.addEventListener('focus', function () { hover(over || first()); wake(); });

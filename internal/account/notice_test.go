@@ -40,7 +40,7 @@ func (r *noticeRig) add(t *testing.T, feature string, emails ...string) {
 	t.Helper()
 
 	for _, e := range emails {
-		if err := r.repo.InsertWaitlist(context.Background(), e, feature, "/", "", r.clk.now()); err != nil {
+		if err := r.repo.InsertWaitlist(context.Background(), e, feature, "/", "", true, r.clk.now()); err != nil {
 			t.Fatal(err)
 		}
 	}

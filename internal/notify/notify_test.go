@@ -309,6 +309,8 @@ func (f *fakeRepo) FinishDigest(_ context.Context, ids []uint64, _ time.Time) er
 	return nil
 }
 
+func (f *fakeRepo) ListEmailsSince(context.Context, time.Time) (int, error) { return 0, nil }
+
 // WeeklyEmailsSince: these tests send no weekly email.
 func (f *fakeRepo) WeeklyEmailsSince(context.Context, time.Time) (int, error) { return 0, nil }
 

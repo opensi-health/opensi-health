@@ -350,11 +350,17 @@ func sourceLine(v *engine.Service) string {
 		return "measured with " + d
 	}
 
-	if v.MeasuredVia != "" {
-		return "measured with real calls through " + v.MeasuredVia
+	// The calls may reach another product than the one the line stands under.
+	to := ""
+	if e := v.Def.Excludes(); e != nil && e.Called {
+		to = " to " + theName(e.Name)
 	}
 
-	return "measured with real calls"
+	if v.MeasuredVia != "" {
+		return "measured with real calls" + to + " through " + v.MeasuredVia
+	}
+
+	return "measured with real calls" + to
 }
 
 // namedFrom is the one sentence on the "is it down" page of a named alias

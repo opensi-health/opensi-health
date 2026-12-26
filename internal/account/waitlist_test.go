@@ -687,12 +687,12 @@ func TestAdminWaitlist(t *testing.T) {
 			feature = FeatureSignin
 		}
 
-		if err := r.repo.InsertWaitlist(context.Background(), fmt.Sprintf("p%03d@example.com", i), feature, "/pricing", "", r.clk.now()); err != nil {
+		if err := r.repo.InsertWaitlist(context.Background(), fmt.Sprintf("p%03d@example.com", i), feature, "/pricing", "", true, r.clk.now()); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	_ = r.repo.InsertWaitlist(context.Background(), "team@example.com", FeaturePlanTeam, "/pricing", "", r.clk.now())
+	_ = r.repo.InsertWaitlist(context.Background(), "team@example.com", FeaturePlanTeam, "/pricing", "", true, r.clk.now())
 
 	// Two of the Pro rows were emailed already.
 	_ = r.repo.MarkWaitlistNotified(context.Background(), 4, r.clk.now())
@@ -742,16 +742,11 @@ func TestAdminWaitlist(t *testing.T) {
 		t.Error("the list is not newest first")
 	}
 
-	// "Email them" writes, in Bcc, to the Pro addresses not emailed yet. A
-	// list longer than the page has no such link.
+	// "Email them" leads to the page that writes to them, however long the
+	// list is, and never to a mail app.
 	pro := page[strings.Index(page, `id="wl-plan_pro"`):strings.Index(page, `id="wl-api"`)]
-	if !strings.Contains(pro, `href="mailto:?bcc=p120@example.com%2Cp116@example.com%2C`) || strings.Contains(pro, "p004@example.com%2C") ||
-		!strings.Contains(pro, ">Email them</a>") {
-		t.Errorf("Pro list: no Email them link to the 28 not emailed")
-	}
-
-	if strings.Contains(api, "mailto:") || !strings.Contains(api, "use the export") {
-		t.Error("the API list, longer than the page, offers a mail link")
+	if !strings.Contains(pro, `href="/admin/write?list=plan_pro">Email them</a>`) || !strings.Contains(api, `href="/admin/write?list=api">Email them</a>`) || strings.Contains(page, "mailto:") {
+		t.Error("“Email them” does not lead to the page that writes to them")
 	}
 
 	// ?feature= opens that list.
@@ -777,11 +772,11 @@ func TestAdminWaitlistExport(t *testing.T) {
 	r := newLaunchRig(t, func(d *Deps) { d.Billing = BillingConfig{} })
 
 	for i := 1; i <= 70; i++ {
-		_ = r.repo.InsertWaitlist(context.Background(), fmt.Sprintf("e%03d@example.com", i), FeatureAPI, "/docs/api", "", r.clk.now())
+		_ = r.repo.InsertWaitlist(context.Background(), fmt.Sprintf("e%03d@example.com", i), FeatureAPI, "/docs/api", "", i > 1, r.clk.now())
 	}
 
 	// Text people typed never runs as a formula in a spreadsheet.
-	_ = r.repo.InsertWaitlist(context.Background(), "x@example.com", FeatureAPI, "=HYPERLINK(\"http://evil\")", "", r.clk.now())
+	_ = r.repo.InsertWaitlist(context.Background(), "x@example.com", FeatureAPI, "=HYPERLINK(\"http://evil\")", "", true, r.clk.now())
 	_ = r.repo.MarkWaitlistNotified(context.Background(), 1, r.clk.now())
 
 	member, _ := r.signIn("ada@example.com")
@@ -806,8 +801,13 @@ func TestAdminWaitlistExport(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(rows) != 72 || strings.Join(rows[0], ",") != "email,joined_utc,service,from_page,times_asked,emailed_utc" {
+	if len(rows) != 72 || strings.Join(rows[0], ",") != "email,joined_utc,service,from_page,times_asked,emailed_utc,written_utc,news" {
 		t.Fatalf("%d lines, header %q", len(rows), rows[0])
+	}
+
+	// x joined under words that allow news, e001 did not.
+	if rows[1][7] != "yes" || rows[71][7] != "no" {
+		t.Errorf("may be sent news: %q and %q", rows[1], rows[71])
 	}
 
 	if rows[1][0] != "x@example.com" || rows[1][3] != `'=HYPERLINK("http://evil")` {

@@ -1,0 +1,43 @@
+{{define "app_sponsor_order"}}{{$ := .}}{{$o := .Order}}
+<div class="stack xl ph-no-capture">
+<section class="stack">
+<div class="sign-order"><img src="{{.Logo}}" width="96" height="96" alt="Your logo as the sign shows it"><div class="stack sm">
+<h1>{{if eq .Step "asked"}}We have your ask{{else if eq .Step "refused"}}We can’t put this sign up{{else if eq .Step "approved"}}Your logo can go up{{else if eq .Step "lapsed"}}The time to pay is over{{else if eq .Step "waits"}}Your sign is paid{{else if eq .Step "up"}}Your sign is lit{{else}}Your sign is dark{{end}}</h1>
+<p class="small">{{$o.Name}} · {{$o.URL}}{{if .Test}} · test{{end}}</p></div></div>
+{{with .Error}}<p class="err notice notice-warn" role="alert" tabindex="-1" autofocus>{{.}}</p>{{end}}
+{{if .Confirming}}<p class="notice notice-ok" role="status">Thank you. Your payment is being confirmed. <a href="/sponsor/order?token={{.Token}}&amp;paid=1">Look again</a> in a minute.</p>{{end}}
+
+{{if eq .Step "asked"}}<p class="lead">A person looks at your logo and your website. We email you at {{$o.Email}} with the answer. You have paid nothing.</p>
+<p>Keep the address of this page: it always says where your sign stands.</p>
+<p class="small">You asked for {{.Length}}, {{.Price}} before tax.</p>
+{{else if eq .Step "refused"}}<p class="lead">{{$o.Reason}}</p><p>You have paid nothing, and nothing is owed. You can <a href="/sponsor">ask again</a> with another logo or website.</p>
+{{else if eq .Step "lapsed"}}<p class="lead">The price we told you has run out. You have paid nothing. <a href="/sponsor">Ask again</a> and we look at it once more.</p>
+{{else if eq .Step "approved"}}
+{{if .Offer}}<p class="lead">We looked at it and it is fine. Pay, and your sign goes up{{if .Offer.Now}} at once{{else}} on its date{{end}}.</p>
+<dl class="facts"><div><dt>{{.Length}}</dt><dd class="num">{{.OfferPrice}}</dd></div><div><dt>{{if .Offer.Now}}Up from{{else}}Waits, then up from{{end}}</dt><dd>{{if .Offer.Now}}Now{{else}}{{.OfferFrom}}{{end}}</dd></div><div><dt>Dark from</dt><dd>{{.OfferTo}}</dd></div></dl>
+{{if not .Offer.Now}}<p id="wait">{{if eq $o.Length "secured"}}Another sponsor has a secured week, so yours starts after it.{{else}}Another sponsor’s sign is up or paid for before you, so yours starts after it.{{end}} You pay now and keep that date.</p>{{end}}
+{{if eq $o.Length "secured"}}<p>Nobody can take your place in these {{.OfferDays}}.</p>
+{{else}}<p><b>Your sign can be replaced.</b> A sponsor who pays for a secured week takes its place, or moves its date if it isn’t up yet. You then get back what you paid for every day you lose.</p>{{end}}
+<div><a class="btn big" rel="nofollow" href="/sponsor/pay?token={{.Token}}&amp;shown={{.Shown}}">Pay {{.OfferPrice}}</a></div>
+<p class="fine">Paid once, never renewed. Before tax: Dodo Payments, our merchant of record, adds sales tax or VAT where it applies and shows the total before you pay. The price holds until {{.PayBy}}. By paying you agree to the <a href="/terms#sponsor">Terms</a> and the <a href="/sponsor#rules">rules</a>.</p>
+{{else}}<p class="lead">We looked at it and it is fine. We take no payments at this moment. Please try again later.</p>{{end}}
+{{else if eq .Step "waits"}}<p class="lead">It goes up on {{.From}} and goes dark on {{.To}}.</p>
+<p>{{if .Secured}}Nobody can take your place.{{else if eq $o.Length "secured"}}Nobody can take your place in this week.{{else}}A sponsor who pays for a secured week can move your date. You lose no day, and you can have all your money back before it goes up.{{end}}</p>
+{{else if eq .Step "up"}}<p class="lead">It is in the city on the <a href="/">home page</a> until {{if .Replaced}}{{.Cut}}{{else}}{{.To}}{{end}}, and goes dark by itself.</p>
+{{if .Replaced}}<p id="replaced">Another sponsor has paid for a secured week that starts then. What you paid for the days after it is paid back.</p>
+{{else if .Secured}}<p id="secured">It is secured: nobody can take your place until {{.SecuredTo}}.</p>
+{{else}}<p>It can be replaced by a sponsor who pays for a secured week. You then get back what you paid for every day you didn’t use.</p>{{end}}
+{{if .Offer}}<section class="card pad stack" id="secure"><h2>Secure your place</h2>
+<p>For {{.OfferPrice}} nobody can take your place for the next {{.OfferDays}}, until {{.OfferTo}}. That is what is left of your time, 7 days at most. It doesn’t make your sign stay longer.</p>
+<div><a class="btn" rel="nofollow" href="/sponsor/pay?token={{.Token}}&amp;shown={{.Shown}}">Pay {{.OfferPrice}}</a></div>
+<p class="fine">Paid once, before tax. By paying you agree to the <a href="/terms#sponsor">Terms</a> and the <a href="/sponsor#rules">rules</a>.</p></section>{{end}}
+{{else}}<p class="lead">{{if .Waited}}It was taken off before it went up.{{else if .Replaced}}It made room for a secured week on {{.Cut}}.{{else if eq .Step "cut"}}It was taken down on {{.Cut}}{{if .Broke}}, because it broke the rules{{end}}.{{else}}It was up from {{.From}} to {{.To}}.{{end}}</p>
+<p>Thank you for being a sponsor. You can <a href="/sponsor">ask for the sign again</a>.</p>{{end}}
+</section>
+
+{{if .Back}}<section class="stack sm" id="back"><h2>Money back</h2>
+<ul class="rows lined">{{range .Back}}<li class="sign-back"><b class="num">{{.Amount}}</b><span>{{.For}}</span><span class="small">{{.State}}</span></li>{{end}}</ul>
+<p class="fine">It goes to the card or account you paid with. Your bank decides how long it takes to show.</p></section>{{end}}
+{{with .Contact}}<p class="small">Questions? Write to <a href="mailto:{{.}}">{{.}}</a>.</p>{{end}}
+</div>
+{{end}}

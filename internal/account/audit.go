@@ -86,11 +86,23 @@ const (
 	ActFreeProEnded   = "admin.free_pro_end"
 	ActFreeProMailed  = "admin.free_pro_mail"
 	ActIssuesAnswer   = "admin.issues_answer"
+	ActWrote          = "admin.write"
+	ActWroteAgain     = "admin.write_again"
+	ActWroteHalt      = "admin.write_stop"
 	ActOfferSaved     = "admin.offer_save"
 	ActOfferOn        = "admin.offer_on"
 	ActOfferStopped   = "admin.offer_stop"
 	ActOfferDeleted   = "admin.offer_delete"
 	ActOfferFloor     = "admin.offer_floor"
+
+	// The sponsor's sign on the home page.
+	ActSponsorApproved = "admin.sponsor_approve"
+	ActSponsorRefused  = "admin.sponsor_refuse"
+	ActSponsorStopped  = "admin.sponsor_stop"
+	ActSponsorPrices   = "admin.sponsor_prices"
+	ActSponsorSwitched = "admin.sponsor_switch"
+	ActSponsorRefunded = "admin.sponsor_refund"
+	ActSponsorPaidBack = "admin.sponsor_paid_back"
 )
 
 // Outcomes.
@@ -135,7 +147,9 @@ const (
 	targetOwned      = "listed_service"
 	targetCorrection = "correction"
 	targetFreePro    = "free_pro"
+	targetWritten    = "written"
 	targetOffer      = "offer"
+	targetSponsor    = "sponsor"
 )
 
 // Limits.
@@ -912,9 +926,20 @@ var wordings = map[string]wording{
 	ActIssuesClosed:   {"", "Closed reports from visitors", "Tried to close reports from visitors"},
 	ActIssuesOpened:   {"", "Opened reports from visitors again", "Tried to open reports from visitors again"},
 	ActIssuesAnswer:   {"", "Marked reports from visitors as answered", "Tried to mark reports from visitors as answered"},
+	ActWrote:          {"", "Wrote an email to people", "Tried to write an email to people"},
+	ActWroteAgain:     {"", "Sent written emails again", "Tried to send written emails again"},
+	ActWroteHalt:      {"", "Stopped written emails", "Tried to stop written emails"},
 	ActIssuesRemoved:  {"", "Removed reports from visitors for good", "Tried to remove reports from visitors"},
 	ActSitesKept:      {"", "Kept submitted websites", "Tried to keep submitted websites"},
 	ActSitesRemoved:   {"", "Removed submitted websites", "Tried to remove submitted websites"},
+
+	ActSponsorApproved: {"Approved the sponsor %s", "Approved a sponsor", "Tried to approve a sponsor"},
+	ActSponsorRefused:  {"Turned down the sponsor %s", "Turned down a sponsor", "Tried to turn down a sponsor"},
+	ActSponsorStopped:  {"Took down the sign of the sponsor %s", "Took down a sponsor's sign", "Tried to take down a sponsor's sign"},
+	ActSponsorPrices:   {"Changed the prices of the sponsor's sign, %s", "Changed the prices of the sponsor's sign", "Tried to change the prices of the sponsor's sign"},
+	ActSponsorSwitched: {"Switched the sponsor's sign %s", "Switched the sponsor's sign on or off", "Tried to switch the sponsor's sign on or off"},
+	ActSponsorRefunded: {"Pressed the refund for the sponsor %s", "Pressed a refund for a sponsor", "Tried to send a refund to a sponsor"},
+	ActSponsorPaidBack: {"Noted that the sponsor %s was paid back another way", "Noted that a sponsor was paid back another way", "Tried to note that a sponsor was paid back another way"},
 }
 
 var reasonWords = map[string]string{
@@ -1010,6 +1035,18 @@ func describe(r store.AuditRow) string {
 	case ActIssuesRemoved:
 		if d.Name != "" {
 			return "Removed " + d.Name + " from visitors for good."
+		}
+	case ActWrote:
+		if d.Name != "" {
+			return "Wrote an email to " + d.Name + "."
+		}
+	case ActWroteAgain:
+		if d.Name != "" {
+			return "Sent " + d.Name + " again."
+		}
+	case ActWroteHalt:
+		if d.Name != "" {
+			return "Stopped " + d.Name + " before sending."
 		}
 	case ActSitesKept:
 		if d.Name != "" {

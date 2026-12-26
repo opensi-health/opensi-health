@@ -734,22 +734,35 @@ func (s *Store) FinishDigest(ctx context.Context, ids []uint64, at time.Time) er
 	return err
 }
 
+// listEmails counts what operators wrote to a waitlist, sent since a time.
+const listEmails = `SELECT COUNT(*) FROM written_mails r JOIN written_messages m ON m.id = r.message_id WHERE r.sent_at >= ? AND m.issue_id IS NULL`
+
+// ListEmailsSince counts what operators wrote to a waitlist, sent since a time.
+func (s *Store) ListEmailsSince(ctx context.Context, since time.Time) (n int, err error) {
+	err = s.DB.QueryRowContext(ctx, listEmails, T(since)).Scan(&n)
+
+	return n, err
+}
+
 // WeeklyEmailsSince counts the emails that may use only a part of the daily
-// cap, sent since a time: the weekly email and those to owners.
+// cap, sent since a time: the weekly email, those to owners and those to a
+// waitlist.
 func (s *Store) WeeklyEmailsSince(ctx context.Context, since time.Time) (int, error) {
 	var n int
 
 	err := s.DB.QueryRowContext(ctx,
-		`SELECT (SELECT COUNT(*) FROM digest_sends WHERE sent_at >= ?) + (SELECT COUNT(*) FROM owner_mails WHERE sent_at >= ?)`,
-		T(since), T(since)).Scan(&n)
+		`SELECT (SELECT COUNT(*) FROM digest_sends WHERE sent_at >= ?) + (SELECT COUNT(*) FROM owner_mails WHERE sent_at >= ?) +
+		   (`+listEmails+`)`,
+		T(since), T(since), T(since)).Scan(&n)
 
 	return n, err
 }
 
 // AlertEmailsSince counts the emails the site's daily cap covers, sent
 // since a time: each email alert sent on its own, each alert digest (one per
-// channel and send), each weekly email, each email to an owner and each one
-// about what visitors wrote to us.
+// channel and send), each weekly email, each email to an owner, each one
+// about what visitors wrote to us, each one that an operator wrote and each
+// one about the sponsor's sign.
 func (s *Store) AlertEmailsSince(ctx context.Context, since time.Time) (int, error) {
 	var n int
 
@@ -761,8 +774,10 @@ func (s *Store) AlertEmailsSince(ctx context.Context, since time.Time) (int, err
 		    WHERE status = ? AND sent_at >= ?) +
 		   (SELECT COUNT(*) FROM digest_sends WHERE sent_at >= ?) +
 		   (SELECT COUNT(*) FROM owner_mails WHERE sent_at >= ?) +
-		   (SELECT COUNT(*) FROM issue_mails WHERE sent_at >= ?)`,
-		DeliverySent, T(since), DeliveryDigested, T(since), T(since), T(since), T(since)).Scan(&n)
+		   (SELECT COUNT(*) FROM issue_mails WHERE sent_at >= ?) +
+		   (SELECT COUNT(*) FROM written_mails WHERE sent_at >= ?) +
+		   (SELECT COUNT(*) FROM sponsor_mails WHERE taken_at >= ?)`,
+		DeliverySent, T(since), DeliveryDigested, T(since), T(since), T(since), T(since), T(since), T(since)).Scan(&n)
 
 	return n, err
 }

@@ -278,7 +278,7 @@ func chain(s settings, policy func(embed bool) string, port string, ingest, asse
 		formsLeadTo(s.forms), headAsGet(port),
 		analytics.Proxy(analyticsPath, ingest, assets), httpx.Middleware(httpx.Options{
 			IPHeader: s.ipHeader, IPHops: s.ipHops, Errorf: errorf, RawBody: []string{"/webhooks/", "/internal/ingest", mcp.Path, account.ReportPath, account.RegisterPath},
-			SmallForms: []string{account.SetupPath + "/"},
+			SmallForms: []string{account.SetupPath + "/"}, Uploads: []string{account.SponsorPath},
 		})}
 }
 

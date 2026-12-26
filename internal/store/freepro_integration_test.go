@@ -270,7 +270,7 @@ func TestFreeProEmailAndWaitlistOnRealMySQL(t *testing.T) {
 
 	for _, e := range []string{"ada@example.com", "bob@example.com"} {
 		for _, feature := range []string{"plan_pro", "api"} {
-			if err := st.InsertWaitlist(ctx, e, feature, "/pricing", "", now); err != nil {
+			if err := st.InsertWaitlist(ctx, e, feature, "/pricing", "", true, now); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -650,10 +650,10 @@ func deleteChannelsElsewhere(ctx context.Context, tx *sql.Tx, userID uint64, h H
 
 // deleteByAddress removes what is kept under the person's addresses alone:
 // sign-in links, a password typed for one of them, the weekly email, the waitlist, Pro given for free, offers made on
-// /contribute and reports written to us. An alert address that is also another account's is that
+// /contribute, reports written to us and what operators wrote to them. An alert address that is also another account's is that
 // account's, and its rows stay.
 func deleteByAddress(ctx context.Context, tx *sql.Tx, userID uint64, h Holdings) error {
-	mine := []any{h.Email, h.Email}
+	mine := []string{h.Email, h.Email}
 
 	if h.AlertEmail != "" {
 		var others int
@@ -683,6 +683,12 @@ func deleteByAddress(ctx context.Context, tx *sql.Tx, userID uint64, h Holdings)
 		`DELETE FROM issue_reports WHERE ` + theirs,
 	} {
 		if _, err := tx.ExecContext(ctx, stmt, mine[0], mine[1], mine[0], mine[1]); err != nil {
+			return err
+		}
+	}
+
+	for _, email := range slices.Compact(mine) {
+		if err := forgetWritten(ctx, tx, email, false); err != nil {
 			return err
 		}
 	}

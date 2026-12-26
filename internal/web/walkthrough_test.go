@@ -31,7 +31,7 @@ func TestAlertsSayWaitlistUntilTheyAreLive(t *testing.T) {
 	for _, path := range []string{"/status/anthropic", "/is-anthropic-down", "/incidents"} {
 		h, params := route(w, path)
 		body := with(t, w, capsNone, h, params)
-		mustHave(t, path, body, "Alerts aren’t live yet. Leave your email and we’ll send one message when they start.")
+		mustHave(t, path, body, "Alerts aren’t live yet. Leave your email and we’ll email you when they start.")
 		mustLack(t, path, body, ">Alert me about ")
 	}
 }

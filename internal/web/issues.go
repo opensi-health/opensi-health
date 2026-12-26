@@ -43,6 +43,7 @@ type IssueRepo interface {
 	SwitchMatching(ctx context.Context, f store.IssueFilter, closed bool, now time.Time) (int, error)
 	AnswerIssues(ctx context.Context, f store.IssueFilter, now time.Time) (int, error)
 	RemoveIssues(ctx context.Context, ids []uint64) (int, error)
+	AnswersTo(ctx context.Context, issues []uint64) (map[uint64]store.WrittenTo, error)
 }
 
 var _ IssueRepo = (*store.Store)(nil)

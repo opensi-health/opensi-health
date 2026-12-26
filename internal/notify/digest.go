@@ -23,11 +23,56 @@ func (d *Dispatcher) TakeWeekly(ctx context.Context) (giveBack func(), ok bool) 
 	return d.spend(ctx, forWeekly)
 }
 
+// TakeWritten spends one of the day's emails on what an operator wrote to a
+// waitlist. It comes out of the weekly email's half and gets WrittenDay of it,
+// so that a long list can't leave the weekly email without any.
+func (d *Dispatcher) TakeWritten(ctx context.Context) (giveBack func(), ok bool) {
+	return d.spend(ctx, forWritten)
+}
+
+// WrittenDay is how many emails to a waitlist go out in a day at most, or -1.
+func (d *Dispatcher) WrittenDay(ctx context.Context) int {
+	if d.o.EmailCap < 0 {
+		return -1
+	}
+
+	d.budget.mu.Lock()
+	defer d.budget.mu.Unlock()
+
+	d.today(ctx)
+
+	return d.dayCap() / 4
+}
+
 // TakeLetter spends one of the day's emails on a copy of what a visitor wrote
 // to us. account.LettersDay holds how many there are in a day; the last of the
 // day's emails stay for the alerts of paying teams, as for any other use.
 func (d *Dispatcher) TakeLetter(ctx context.Context) (giveBack func(), ok bool) {
 	return d.spend(ctx, forLetter)
+}
+
+// EmailsLeft is how many of the day's emails TakeWritten still gives, or, where
+// list is false, TakeLetter. It is -1 where there is no cap.
+func (d *Dispatcher) EmailsLeft(ctx context.Context, list bool) int {
+	if d.o.EmailCap < 0 {
+		return -1
+	}
+
+	b := &d.budget
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	d.today(ctx)
+
+	limit := d.dayCap()
+	left := limit - min(PaidReserve, limit/4) - b.used
+
+	if list {
+		left = min(left, limit/2-b.weekly, limit/4-b.written)
+	}
+
+	return max(left, 0)
 }
 
 // takeEmail spends one of the day's emails on an alert, and reports false
@@ -58,6 +103,7 @@ const (
 	forWeekly
 	forLetter
 	forNotice
+	forWritten
 )
 
 // useOf is the use of an alert to a team on a plan.
@@ -73,7 +119,7 @@ func useOf(p account.Plan) mailUse {
 // are for the alerts of paying teams, and tests share a few of all teams.
 func (b *emailBudget) room(use mailUse, limit int) bool {
 	switch {
-	case use == forWeekly && b.weekly >= limit/2, use == forTest && b.tests >= DayTests, use == forNotice && b.notices >= DayNotices:
+	case (use == forWeekly || use == forWritten) && b.weekly >= limit/2, use == forWritten && b.written >= limit/4, use == forTest && b.tests >= DayTests, use == forNotice && b.notices >= DayNotices:
 		return false
 	case use == forPaid:
 		return b.used < limit
@@ -163,7 +209,12 @@ func (d *Dispatcher) today(ctx context.Context) {
 		d.o.Logger.Errorf("notify: counting today's weekly emails: %v", err)
 	}
 
-	d.budget.emailDay = emailDay{day: day, used: used, weekly: sent}
+	written, err := d.repo.ListEmailsSince(ctx, midnight)
+	if err != nil {
+		d.o.Logger.Errorf("notify: counting today's emails to a waitlist: %v", err)
+	}
+
+	d.budget.emailDay = emailDay{day: day, used: used, weekly: sent, written: written}
 }
 
 // dayCap is how many alert emails the day has, where there is a cap. The
@@ -208,6 +259,9 @@ func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
 	switch use {
 	case forWeekly:
 		b.weekly++
+	case forWritten:
+		b.weekly++
+		b.written++
 	case forTest:
 		b.tests++
 	case forNotice:
@@ -228,6 +282,9 @@ func (d *Dispatcher) spend(ctx context.Context, use mailUse) (func(), bool) {
 		switch use {
 		case forWeekly:
 			b.weekly--
+		case forWritten:
+			b.weekly--
+			b.written--
 		case forNotice:
 			b.notices--
 		}

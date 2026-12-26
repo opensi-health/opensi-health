@@ -209,5 +209,5 @@ func goes(h store.Holdings) []string {
 		out = append(out, "Your seat in “"+name+"”, and its alert email to you. The team stays, with whatever else you added to it.")
 	}
 
-	return append(out, "The weekly email, waitlist entries, offers to contribute and reports you wrote to us under your address, if there are any.")
+	return append(out, "The weekly email, waitlist entries, offers to contribute, reports you wrote to us and what we wrote to you, under your address, if there are any.")
 }

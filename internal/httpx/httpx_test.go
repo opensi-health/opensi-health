@@ -1,14 +1,17 @@
 package httpx
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -884,6 +887,98 @@ func TestSmallFormsAreSmaller(t *testing.T) {
 		if w.Code != tc.want {
 			t.Errorf("%s with %d bytes: %d, want %d", tc.path, tc.size, w.Code, tc.want)
 		}
+	}
+}
+
+// A file is taken on the paths that ask for one, and nowhere else.
+func TestAFileIsTakenOnlyWhereItIsAskedFor(t *testing.T) {
+	var got *Exchange
+
+	h := Middleware(Options{Uploads: []string{"/sponsor"}})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = From(r.Context())
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	for _, c := range []struct {
+		path string
+		size int
+		file int
+		over bool
+	}{
+		{"/sponsor", 100, 100, false},
+		{"/sponsor", 2 << 20, 2 << 20, false},
+		{"/sponsor", MaxUpload, 0, true},
+		{"/sponsor/pay", 100, 0, false},
+		{"/account", 100, 0, false},
+	} {
+		var b bytes.Buffer
+
+		m := multipart.NewWriter(&b)
+		_ = m.WriteField("name", "Acme")
+		f, _ := m.CreateFormFile("logo", "../../evil.png")
+		_, _ = f.Write(bytes.Repeat([]byte("x"), c.size))
+		_ = m.Close()
+
+		req := httptest.NewRequest(http.MethodPost, c.path, &b)
+		req.Header.Set("Content-Type", m.FormDataContentType())
+		h.ServeHTTP(httptest.NewRecorder(), req)
+
+		if len(got.File) != c.file || got.TooLarge != c.over || (got.Form.Get("name") == "Acme") != (c.file > 0) {
+			t.Errorf("%s with %d bytes: a file of %d, too large %v, form %v", c.path, c.size, len(got.File), got.TooLarge, got.Form)
+		}
+	}
+
+	for _, ct := range []string{"multipart/form-data", "multipart/form-data; boundary=", "multipart/form-data; boundary=x"} {
+		req := httptest.NewRequest(http.MethodPost, "/sponsor", strings.NewReader("--y\r\nbroken"))
+		req.Header.Set("Content-Type", ct)
+		h.ServeHTTP(httptest.NewRecorder(), req)
+
+		if len(got.File)+len(got.Form) != 0 {
+			t.Errorf("%q: %v", ct, got.Form)
+		}
+	}
+}
+
+// A form with a file is held in memory, so only a few are read at once. One
+// more is turned away, and a place is free again when another is done.
+func TestOnlySoManyFilesAtOnce(t *testing.T) {
+	h := Middleware(Options{Uploads: []string{"/sponsor"}})(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	send := func(body io.Reader) int {
+		req := httptest.NewRequest(http.MethodPost, "/sponsor", body)
+		req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+
+		return w.Code
+	}
+
+	var (
+		wg   sync.WaitGroup
+		open []*io.PipeWriter
+	)
+
+	for range maxUploads {
+		r, w := io.Pipe()
+		open = append(open, w)
+
+		wg.Go(func() { send(r) })
+
+		_, _ = w.Write([]byte("-")) // it is being read once this returns
+	}
+
+	if got := send(strings.NewReader("--x--")); got != http.StatusServiceUnavailable {
+		t.Errorf("one too many: %d", got)
+	}
+
+	for _, w := range open {
+		_ = w.Close()
+	}
+
+	wg.Wait()
+
+	if got := send(strings.NewReader("--x--")); got != http.StatusNoContent {
+		t.Errorf("after them: %d", got)
 	}
 }
 

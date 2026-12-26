@@ -63,7 +63,8 @@ a { color: #1B6350; }
 {{- end}}{{end}}
 <h1 class="ink h1" style="margin:0 0 14px;color:#101C1F;font-size:26px;line-height:1.25;font-weight:600;letter-spacing:-0.5px;">{{.Heading}}</h1>
 {{- range .Lead}}
-<p class="sub" style="margin:0 0 14px;color:#2C3D3A;font-size:16px;line-height:1.6;overflow-wrap:anywhere;word-break:break-word;">{{.}}</p>
+<p class="sub" style="margin:0 0 14px;color:#2C3D3A;font-size:16px;line-height:1.6;overflow-wrap:anywhere;word-break:break-word;">{{range $i, $l := lines .}}{{if $i}}<br>
+{{end}}{{$l}}{{end}}</p>
 {{- end}}
 </td></tr>
 
