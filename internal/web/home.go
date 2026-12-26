@@ -140,8 +140,30 @@ func otherOpen(s *engine.Snapshot, v *engine.Service) bool {
 // same kind the newest: the new and the large ones, or with none of those the
 // newest of the old.
 func (l *nowLine) name(s *engine.Snapshot, now time.Time) {
-	var fresh, old []tile
+	fresh, old := problemsNow(s, now)
 
+	shown := fresh[:min(len(fresh), nowNamed)]
+	for _, t := range shown {
+		l.Named = append(l.Named, nowRow{t.V.Def.Slug, t.Name, downRowOf(t, now).URL})
+	}
+
+	l.Status, l.Text, l.More = shown[0].Status, "", len(fresh)-len(shown)
+	if len(fresh) == 1 {
+		l.Text, l.Since = downRowOf(fresh[0], now).Title(), sinceOf(fresh[0].V, now)
+	}
+
+	// With more than the line names, the link is to all of them.
+	if n := len(old); l.More > 0 {
+		l.Rest = "See them all"
+	} else if n > 0 {
+		l.Rest = Count(n, "older problem", "older problems")
+	}
+}
+
+// problemsNow is what has a problem now, the worst first and of the same kind
+// the newest: the new and the large ones, or with none of those the newest of
+// the old, and then the rest of the old.
+func problemsNow(s *engine.Snapshot, now time.Time) (fresh, old []tile) {
 	for _, t := range boardOf(s, now, nil) {
 		switch {
 		case !t.Status.Bad():
@@ -162,26 +184,11 @@ func (l *nowLine) name(s *engine.Snapshot, now time.Time) {
 		})
 	}
 
-	if len(fresh) == 0 {
+	if len(fresh) == 0 && len(old) > 0 {
 		fresh, old = old[:1], old[1:]
 	}
 
-	shown := fresh[:min(len(fresh), nowNamed)]
-	for _, t := range shown {
-		l.Named = append(l.Named, nowRow{t.V.Def.Slug, t.Name, downRowOf(t, now).URL})
-	}
-
-	l.Status, l.Text, l.More = shown[0].Status, "", len(fresh)-len(shown)
-	if len(fresh) == 1 {
-		l.Text, l.Since = downRowOf(fresh[0], now).Title(), sinceOf(fresh[0].V, now)
-	}
-
-	// With more than the line names, the link is to all of them.
-	if n := len(old); l.More > 0 {
-		l.Rest = "See them all"
-	} else if n > 0 {
-		l.Rest = Count(n, "older problem", "older problems")
-	}
+	return fresh, old
 }
 
 // sinceOf is since when a service's open incident runs, as the line says it,
@@ -380,8 +387,9 @@ func oldProblem(v *engine.Service, now time.Time) bool {
 // reads it: slug, name, category, how many listed services are known to use
 // it, its status as a colour key and in words, and whether it has a logo: 0 is
 // none, 1 is one, and from 2 on it also has a sign in the city, the n-1st of
-// signs.
-type cityLight [7]any
+// signs. Last is its place in the line for a sign while it has a problem, from
+// 1, and 0 for one that has none or an old small one.
+type cityLight [8]any
 
 // cityOf is every service with a status or waiting for one, in the catalog's order. One that
 // could not be read has the key "none": it is drawn neither lit nor dark.
@@ -397,7 +405,7 @@ func (w *Web) cityOf(s *engine.Snapshot, now time.Time) []cityLight {
 		}
 	}
 
-	out := make([]cityLight, 0, len(tiles))
+	out, need := make([]cityLight, 0, len(tiles)), cityNeeds(s, now, uses)
 
 	for _, t := range tiles {
 		key, says := statusKey(t.Status), t.Detail
@@ -405,7 +413,50 @@ func (w *Web) cityOf(s *engine.Snapshot, now time.Time) []cityLight {
 			key, says = statusKey(status.NoData), "not read right now"
 		}
 
-		out = append(out, cityLight{t.V.Def.Slug, t.Name, string(t.V.Def.Category), uses[t.V.Def.Slug], key, says, w.signOf(t.V.Def.Slug)})
+		out = append(out, cityLight{t.V.Def.Slug, t.Name, string(t.V.Def.Category), uses[t.V.Def.Slug], key, says, w.signOf(t.V.Def.Slug), need[t.V.Def.Slug]})
+	}
+
+	return out
+}
+
+// cityNeeds is the line of the services with a problem for a sign in the city,
+// from 1: the worst first, then the best known. They are the ones that the line
+// of now speaks of, so that an old small problem holds no sign for weeks. While
+// our own monitoring runs late nobody is in it.
+func cityNeeds(s *engine.Snapshot, now time.Time, uses map[string]int) map[string]int {
+	if s.MonitoringDegraded {
+		return nil
+	}
+
+	bad, _ := problemsNow(s, now)
+	place := map[string]int{}
+
+	for i, v := range s.Services {
+		place[v.Def.Slug] = i
+	}
+
+	// Those with a sign of their own, then those that many others use, then by
+	// the order of the catalog.
+	known := func(t tile) int {
+		slug := t.V.Def.Slug
+		if i := slices.Index(signs, slug); i >= 0 {
+			return 1<<30 - i
+		}
+
+		return uses[slug]<<16 - place[slug]
+	}
+
+	sort.SliceStable(bad, func(i, j int) bool {
+		if bad[i].Status != bad[j].Status {
+			return bad[i].Status > bad[j].Status
+		}
+
+		return known(bad[i]) > known(bad[j])
+	})
+
+	out := make(map[string]int, len(bad))
+	for i, t := range bad {
+		out[t.V.Def.Slug] = i + 1
 	}
 
 	return out
@@ -479,7 +530,7 @@ func (w *Web) homeOf(p *Page) *Page {
 	p.D = map[string]any{
 		"Fine": fineOf(s, line), "Basis": basisLine(s, w.Config.Get().Cost),
 		"Headline": heroHeadline, "What": whatWeSay(p.OwnApp()), "Tell": tellOf(p.OwnApp(), p.Can(account.FeatureAlerts)), "Channels": p.AlertChannels(), "Sentence": p.aiSentence(), "Now": line, "Board": board,
-		"All": len(homeTiles(s, p.Now)), "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Signed": w.signedLine(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
+		"All": len(homeTiles(s, p.Now)), "City": w.cityOf(s, p.Now), "Signs": w.signsURL(), "Apps": chooserApps(w.BaseURL+"/mcp", p.MyServices),
 		"Shown": shownTile(board.Watched), "Alert": alertShown(s, p.Now),
 	}
 

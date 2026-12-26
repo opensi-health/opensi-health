@@ -32,6 +32,11 @@ of a webhook are unchanged.
 
 ### Changed
 
+- **The city on the home page shows a fixed number of logos: ten on a computer,
+  five on a phone.** When a service has a problem, its logo takes the place of
+  one that is fine, in the colour of the problem, and gives it back when it's
+  over. With more problems than places the worst come first, and others get a
+  label. The buildings around them stay where they are.
 - **A sponsor's sign goes up with nobody in between**, once it is sold (it is
   still off). The sponsor types their website, and we check it in seconds, show
   the sign with the logo found there, and ask for proof that the website is

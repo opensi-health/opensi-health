@@ -55,11 +55,18 @@ service, and `{{template "logo-or" dict "Name" "vscode" "Letters" "VS" "Class"
 
 ## The signs in the city
 
-Ten well-known services carry their logo as a sign in the picture on the home
-page, five of them on a phone. `signs` in `internal/web/logos.go` lists them,
-the best known first. Their logos are one picture, `web/static/city-signs.webp`:
-640 by 256 pixels, the files of `web/static/logos` side by side in the order of
-that list, five in a row. Make it again when the list or one of those files
+The picture on the home page has ten places for a logo on a wide screen and five
+on a narrower one (up to about 1,140 pixels), never more. While all is well they belong to the services in
+`signs` in `internal/web/logos.go`, the best known first. A service with a
+problem takes the place of the least known one that is fine, and gives it back
+when it is over; with more problems than places the worst come first, and the
+others have a label. A service with no logo here has only the label. Sponsors
+have the last places.
+
+The logos of the ten are one picture, `web/static/city-signs.webp`: 640 by 256
+pixels, the files of `web/static/logos` side by side in the order of that list,
+five in a row. Any other logo comes from its own file when it is needed. Make the
+picture again when the list or one of those files
 changes. The state of a service shows in the light round its sign, never in the
 logo.
 
