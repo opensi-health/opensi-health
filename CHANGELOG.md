@@ -5,6 +5,14 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.35 (2026-12-26)
+
+### Fixed
+
+- The weekly email's waitlist page says that you get one email from it. It said
+  that every email has a link to leave the list, which its one confirmation
+  email doesn't have.
+
 ## v0.1.34 (2026-12-26)
 
 ### Added
