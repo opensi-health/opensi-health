@@ -242,9 +242,9 @@ func newTown(t *testing.T, names ...string) *town {
 // said is what a message says of a service: "down", "up" or nothing.
 func said(message, name string) string {
 	switch {
-	case strings.Contains(message, `Recovered: "`+name+`"`), strings.Contains(message, `"`+name+`": answering again`):
+	case strings.Contains(message, "Recovered: "+name+", after"), strings.Contains(message, name+": Passes again"):
 		return "up"
-	case strings.Contains(message, `"`+name+`" is not answering`), strings.Contains(message, `"`+name+`": not answering`):
+	case strings.Contains(message, name+" is failing our checks"), strings.Contains(message, name+": Failing"):
 		return "down"
 	}
 

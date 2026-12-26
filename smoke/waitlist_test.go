@@ -757,8 +757,8 @@ func TestLiveEntryPointsAndOperatorViews(t *testing.T) {
 
 	a.see("/admin/digest", a.goTo("/admin/digest"), 200, "Weekly email")
 
-	if !strings.Contains(a.text("#digest-subject"), "OpenSI Health weekly") || !strings.Contains(a.text("#digest-body"), "Live status: "+baseURL+"/") {
-		failf(t, "/admin/digest: subject %q; want the mail as it would be sent", a.text("#digest-subject"))
+	if a.text("#digest-mail .mp-h b") == "" || !strings.Contains(a.strSafe(`(document.querySelector("#digest-mail pre") || {}).textContent`), "Live status: "+baseURL+"/") {
+		failf(t, "/admin/digest: subject %q; want the mail as it would be sent", a.text("#digest-mail .mp-h b"))
 	}
 
 	if !strings.Contains(a.text("#digest-state"), "MODE=dev") || a.has("main form") || a.has("main button") {

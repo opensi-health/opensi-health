@@ -342,7 +342,7 @@ func seedPrivate(t *testing.T, db *sql.DB, s *store.Store, team uint64) {
 
 	line, _, err := s.InsertDelivery(ctx, store.Delivery{TeamID: team, ChannelID: channel, IncidentID: id, Event: "service.failing", DedupeKey: "qz"}, now)
 	must(err)
-	must(s.HoldForDigest(ctx, line, `"`+markName+`" is not answering`))
+	must(s.HoldForDigest(ctx, line, markName+" is failing our checks"))
 }
 
 // uses gives the marked service an AI service that it uses.

@@ -24,7 +24,7 @@ func TestAnAlertForAnIncidentAlreadyOpenUsesTheProvidersStart(t *testing.T) {
 			}
 
 			all := m.Text + m.HTML
-			if strings.Contains(all, ev.Incident.StartedAt.UTC().Format(stamp)) || strings.Contains(all, "20 minutes") {
+			if strings.Contains(all, clock(ev.Incident.StartedAt, t0)) || strings.Contains(all, "20 minutes") {
 				t.Errorf("%s %s: dated from our reading:\n%s", name, kind, m.Text)
 			}
 
@@ -33,7 +33,7 @@ func TestAnAlertForAnIncidentAlreadyOpenUsesTheProvidersStart(t *testing.T) {
 					strings.Contains(m.HTML, "It lasted") {
 					t.Errorf("%s: %s", kind, m.Text)
 				}
-			} else if !strings.Contains(m.Text, "Started: "+vendor.Format(stamp)) {
+			} else if !strings.Contains(m.Text, "Started: "+clock(vendor, t0)) {
 				t.Errorf("%s: %s", kind, m.Text)
 			}
 

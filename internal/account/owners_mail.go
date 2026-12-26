@@ -3,7 +3,6 @@ package account
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -323,40 +322,61 @@ func (o *Owners) tell(ctx context.Context, now time.Time) error {
 }
 
 func operatorMail(to string, names []string, open int, link string) Message {
-	about := strings.Join(names, ", ")
-	line := "Owners sent corrections about " + about + ". Open now: " + strconv.Itoa(open) + "."
+	about := joined(names)
+	wait := plural(open, "correction waits", "corrections wait") + " for an answer"
+	line := "New ones came in about " + about + "."
 
 	return Message{
 		To: to, Subject: "Corrections to check: " + about,
-		Text: line + "\n\n" + link + "\n",
+		Text: line + " " + wait + ".\n\nAnswer them:\n" + link + "\n",
 		HTML: mailtpl.Part(mailtpl.Email{
-			Preheader: line, Heading: "Corrections to check", Lead: []string{line},
-			Button: mailtpl.Link{Label: "Open the list", URL: link},
+			Preheader: line, Heading: wait, Lead: []string{line},
+			Button: mailtpl.Link{Label: "Answer them", URL: link},
 			Why:    "You got this email because you run this site. It comes at most once an hour.",
 		}),
 	}
 }
 
-// ownerEmail builds both parts of an email from the same lines. code, when
-// set, stands on a line of its own.
-func ownerEmail(to, subject, heading string, lead []string, code, label, link, why, stop string) Message {
-	text := strings.Join(lead, "\n\n")
+// joined joins names in a sentence: "Beam, Groq and Vapi".
+func joined(names []string) string {
+	if n := len(names); n > 1 {
+		return strings.Join(names[:n-1], ", ") + " and " + names[n-1]
+	}
+
+	return strings.Join(names, "")
+}
+
+// ownerLetter is what one of these emails says besides its reader. code is the
+// badge to copy, and wrote what they sent us, each under its title.
+type ownerLetter struct {
+	subject, preheader, heading string
+	lead                        []string
+	title, code, wrote          string
+	label, link, why, stop      string
+}
+
+// mail builds both parts of an email from the same lines.
+func (l ownerLetter) mail(to string) Message {
+	text := strings.Join(l.lead, "\n\n")
 	sections := []mailtpl.Section(nil)
 
-	if code != "" {
-		text += "\n\n" + code
-		sections = []mailtpl.Section{{Title: "Markdown", Lines: []string{code}}}
+	if part := l.code + l.wrote; part != "" {
+		text += "\n\n" + l.title + ":\n\n" + part
+		sections = []mailtpl.Section{{Title: l.title, Lines: strings.Split(part, "\n"), Code: l.code != "", Quote: l.wrote != ""}}
 	}
 
 	return Message{
-		To: to, Subject: subject,
-		Text: text + "\n\n" + label + ": " + link + "\n\n" + why + "\nStop these emails: " + stop + "\n",
+		To: to, Subject: l.subject,
+		Text: text + "\n\n" + l.label + ": " + l.link + "\n\n" + l.why + "\nStop these emails: " + l.stop + "\n",
 		HTML: mailtpl.Part(mailtpl.Email{
-			Preheader: lead[0], Heading: heading, Lead: lead, Sections: sections,
-			Button: mailtpl.Link{Label: label, URL: link}, Why: why, Unsubscribe: stop,
+			Preheader: l.preheader, Heading: l.heading, Lead: l.lead, Sections: sections,
+			Button: mailtpl.Link{Label: l.label, URL: l.link}, Why: l.why,
+			Manage: mailtpl.Link{Label: "Stop these emails", URL: l.stop},
 		}),
 	}
 }
+
+const badgeTitle = "The badge in Markdown"
 
 func (o *Owners) codeMail(c store.OwnerClaim, svc OwnedService) Message {
 	why := "You got this email because you asked for the badge code on OpenSI Health."
@@ -364,29 +384,44 @@ func (o *Owners) codeMail(c store.OwnerClaim, svc OwnedService) Message {
 		why += " You also asked for one reminder in a week."
 	}
 
-	return ownerEmail(c.Email, "Your "+svc.Name+" status badge", "The badge for "+svc.Name,
-		[]string{"Paste this into your README or docs. The badge shows the status we show, and it changes when the status does."},
-		BadgeSnippet(o.h.d.BaseURL, svc.Slug, svc.Name), "Open your page", o.pageURL(svc.Slug), why, o.stopURL(c.Stop))
+	return ownerLetter{
+		subject: "Your " + svc.Name + " status badge", preheader: "Copy one line into your README or docs.", heading: "One line to copy",
+		lead:  []string{"Paste it into your README or docs. The badge shows the status we show for " + svc.Name + ", and changes with it."},
+		title: badgeTitle, code: BadgeSnippet(o.h.d.BaseURL, svc.Slug, svc.Name),
+		label: "See your page", link: o.pageURL(svc.Slug), why: why, stop: o.stopURL(c.Stop),
+	}.mail(c.Email)
 }
 
 func (o *Owners) reminderMail(c store.OwnerClaim, svc OwnedService) Message {
-	return ownerEmail(c.Email, "Reminder: your "+svc.Name+" status badge", "The badge for "+svc.Name,
-		[]string{"You asked us to remind you about the badge. If it is in place already, there is nothing to do."},
-		BadgeSnippet(o.h.d.BaseURL, svc.Slug, svc.Name), "Open your page", o.pageURL(svc.Slug),
-		"You got this email because you asked for one reminder. There is no second one.", o.stopURL(c.Stop))
+	return ownerLetter{
+		subject: "Reminder: your " + svc.Name + " status badge", preheader: "The one reminder you asked for.", heading: "Is the badge up yet?",
+		lead:  []string{"You asked us to remind you. If it is in place, there is nothing to do. If not, here is the line to paste into your README or docs."},
+		title: badgeTitle, code: BadgeSnippet(o.h.d.BaseURL, svc.Slug, svc.Name),
+		label: "See your page", link: o.pageURL(svc.Slug),
+		why: "You got this email because you asked for one reminder. There is no second one.", stop: o.stopURL(c.Stop),
+	}.mail(c.Email)
 }
 
 func (o *Owners) answerMail(r store.OwnerRequest, svc OwnedService) Message {
-	first := "We made the change you sent for " + svc.Name + "."
+	l := ownerLetter{
+		subject: "We changed what you sent for " + svc.Name, heading: "Done, and thank you",
+		lead:  []string{"We made the change you sent for " + svc.Name + "."},
+		title: "You wrote about “" + correctionLabel(r.Field) + "”", wrote: r.Value,
+		label: "See your corrections", link: o.pageURL(svc.Slug),
+		why: "You got this email because you sent us a correction.", stop: o.stopURL(r.Stop),
+	}
+
 	if r.State == store.RequestNo {
-		first = "We didn’t make the change you sent for " + svc.Name + "."
+		l.subject, l.heading = "Our answer to your correction for "+svc.Name, "We left it as it is"
+		l.lead[0] = "Thank you for writing. We didn’t make the change you sent for " + svc.Name + "."
 	}
 
-	lead := []string{first, "You wrote (" + correctionLabel(r.Field) + "): " + r.Value}
+	l.preheader = l.lead[0]
+
 	if r.Answer != "" {
-		lead = append(lead, "Our answer: "+r.Answer)
+		l.lead = append(l.lead, r.Answer)
+		l.preheader = opening(r.Answer)
 	}
 
-	return ownerEmail(r.Email, "Your correction for "+svc.Name, "Your correction for "+svc.Name, lead, "",
-		"See your corrections", o.pageURL(svc.Slug), "You got this email because you sent us a correction.", o.stopURL(r.Stop))
+	return l.mail(r.Email)
 }

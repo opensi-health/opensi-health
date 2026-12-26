@@ -17,7 +17,7 @@
 {{/* The picture of the same answer. It needs a script and a graphics card,
      comes after the words, and says nothing they don't. Its one link is
      whichever building is picked: one stop for the keyboard, not 200. */}}
-<div id="city" hx-preserve="true" class="city" role="group" aria-label="The same services as a city"{{with $d.Signs}} data-signs="{{.}}"{{end}}><canvas aria-hidden="true"></canvas><div class="city-tags" aria-hidden="true"></div><a class="city-tip" href="/tools" aria-describedby="city-keys">All services</a><p id="city-keys" class="sr">Arrow keys move to another service. Enter opens it.{{with $d.Signed}} {{.}}{{end}}</p><span class="sr" aria-live="polite"></span><p class="city-note">Each building is an AI service{{if .OwnApp}}. The one in front is yours.{{end}}</p></div>
+<div id="city" hx-preserve="true" class="city" role="group" aria-label="The same services as a city"{{with $d.Signs}} data-signs="{{.}}"{{end}}><canvas aria-hidden="true"></canvas><div class="city-tags" aria-hidden="true"></div><a class="city-tip" href="/tools" aria-describedby="city-keys">All services</a><p id="city-keys" class="sr">Arrow keys move to another service. Enter opens it. <span data-signed></span></p><span class="sr" aria-live="polite"></span><p class="city-note">Each building is an AI service{{if .OwnApp}}. The one in front is yours.{{end}}</p></div>
 <script type="application/json" id="city-data">{{$d.City}}</script>
 {{$sp := .Sponsor}}{{with $sp.Sign}}<script type="application/json" id="city-sponsor">{{.}}</script>
 <p class="city-sponsor">Sponsor: <a href="{{.URL}}" target="_blank" rel="sponsored noopener">{{.Name}}</a></p>

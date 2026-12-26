@@ -77,8 +77,10 @@ func (w *Web) logo(name string) string {
 }
 
 // signs are the services with a sign on their tower in the city of the home
-// page, the best known first: a small screen shows the first five. Their logos
-// are in one picture, signsFile, in this order, five in a row (docs/LOGOS.md).
+// page while all is well, the best known first: a small screen shows the first
+// five. One with a problem takes the place of a healthy one (cityNeeds), and
+// sponsors have the last places (static/city.js, settle). Their logos are in
+// one picture, signsFile, in this order, five in a row (docs/LOGOS.md).
 var signs = []string{
 	"anthropic", "openai", "gemini-api", "cursor", "huggingface",
 	"github-copilot", "perplexity-api", "openrouter", "mistral", "deepseek",
@@ -93,23 +95,6 @@ func (w *Web) signOf(slug string) int {
 	}
 
 	return slices.Index(signs, slug) + 2
-}
-
-// signedLine names the services with a sign, for whoever can't see them.
-func (w *Web) signedLine() string {
-	var names []string
-
-	for _, slug := range signs {
-		if s := w.Config.Get().Catalog.Service(slug); s != nil && w.logos[slug] {
-			names = append(names, s.Name)
-		}
-	}
-
-	if len(names) == 0 {
-		return ""
-	}
-
-	return "Their logos stand over " + joinAnd(names) + "."
 }
 
 // signsShown reports whether every logo of the picture of signs is shown. With

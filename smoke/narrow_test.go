@@ -254,6 +254,9 @@ func TestNarrowButtonAndThanks(t *testing.T) {
 	}
 
 	// Taken back, so that no other test counts it.
+	// Pressed once htmx has taken the new button over: before that its form is
+	// an ordinary one, which leads to the page that answers "is it down".
+	p.until(path+": Undo is ready", `!!(document.querySelector('.svc-report .btn3').closest('form') || {})['htmx-internal-data']`)
 	p.click(path+" Undo", ".svc-report .btn3")
 	p.until(path+": taken back", `document.querySelector('.svc-report .pill.plain') !== null`)
 	p.clean(path)

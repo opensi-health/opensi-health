@@ -301,7 +301,7 @@ func TestEveryChannelHearsAnIncident(t *testing.T) {
 
 	r.d.HandleIncident(ctx, event(incident.Opened, status.Major))
 	h := r.all(t, "OpenAI: Major outage", "incident.opened",
-		"OpenAI has a major outage.", "Started: 4 Oct 2026 11:40 UTC", "Affected: gpt-x, gpt-y", link)
+		"OpenAI has a major outage. Elevated error rates on chat completions.", "Started: 4 October, 11:40 UTC", "Affected: gpt-x, gpt-y", link)
 
 	inc := h["incident"].(map[string]any)
 	if inc["id"] != "9007199254740993" || inc["status"] != "major-outage" || inc["resolved_at"] != nil || inc["url"] != link ||
@@ -312,11 +312,11 @@ func TestEveryChannelHearsAnIncident(t *testing.T) {
 	up := event(incident.Updated, status.Major)
 	up.Incident.Current = status.Degraded
 	r.d.HandleIncident(ctx, up)
-	r.all(t, "OpenAI: now Degraded", "incident.updated",
+	r.all(t, "OpenAI: now degraded", "incident.updated",
 		"The incident on OpenAI changed: it is now degraded.", "Worst so far: Major outage", link)
 
 	r.d.HandleIncident(ctx, event(incident.Resolved, status.Major))
-	h = r.all(t, "Resolved: OpenAI", "incident.resolved",
+	h = r.all(t, "Resolved: OpenAI, after 20 minutes", "incident.resolved",
 		"OpenAI has recovered.", "Lasted: 20 minutes", "Worst status: Major outage",
 		"We saw this 12 minutes before the provider's status page did.", link)
 
@@ -330,7 +330,7 @@ func TestEveryChannelHearsOfAnIncidentAlreadyOpen(t *testing.T) {
 	r := allChannels(t)
 	r.d.HandleOngoing(context.Background(), 1, event(incident.Opened, status.Partial).Incident)
 	r.all(t, "OpenAI: Partial outage, already in progress", "incident.ongoing",
-		"This is already in progress")
+		"It began before this alert was set up or changed")
 }
 
 func TestEveryChannelHearsDrift(t *testing.T) {
@@ -341,7 +341,7 @@ func TestEveryChannelHearsDrift(t *testing.T) {
 	})
 
 	h := r.all(t, "OpenAI (gpt-x): answer quality changed", "drift.detected",
-		"moved away from its baseline", "Fewer answers passed this week.", "https://health.example/status/openai")
+		"The answers of OpenAI (gpt-x) changed.", "Fewer answers passed this week.", "https://health.example/status/openai")
 
 	d := h["drift"].(map[string]any)
 	if d["service"] != "openai" || d["model"] != "gpt-x" || d["score"] != 61.0 || d["baseline"] != 90.0 {
@@ -357,7 +357,7 @@ func TestEveryChannelHearsAboutTheTeamsOwnCheck(t *testing.T) {
 	}
 
 	r.d.HandlePrivate(context.Background(), a)
-	h := r.all(t, `Your check "prod" is failing`, "check.failing", "failed 3 times in a row", "the provider refused your key")
+	h := r.all(t, "Your check “prod” is failing", "check.failing", "failed 3 times in a row", "The provider refused your key")
 
 	if c := h["check"].(map[string]any); c["name"] != "prod" || c["result"] != "auth_error" || c["recovered_at"] != nil {
 		t.Errorf("check = %v", c)
@@ -365,7 +365,7 @@ func TestEveryChannelHearsAboutTheTeamsOwnCheck(t *testing.T) {
 
 	a.Failing, a.Class = false, probe.OK
 	r.d.HandlePrivate(context.Background(), a)
-	h = r.all(t, `Recovered: your check "prod"`, "check.recovered", "passes again", "It was failing for 3 minutes")
+	h = r.all(t, "Recovered: your check “prod”, after 3 minutes", "check.recovered", "passes again", "after 3 minutes")
 
 	if c := h["check"].(map[string]any); c["result"] != "ok" || c["recovered_at"] != "2026-10-04T12:00:00Z" {
 		t.Errorf("check = %v", c)
@@ -394,7 +394,7 @@ func TestEveryChannelTakesATestSend(t *testing.T) {
 			continue
 		}
 
-		checkText(t, name, string(raw), "This is a test. Your alert channel works")
+		checkText(t, name, string(raw), "This was only a test, and it worked")
 	}
 }
 

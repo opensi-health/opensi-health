@@ -14,6 +14,8 @@ import (
 
 	opensi "github.com/opensi-health/opensi-health"
 	"github.com/opensi-health/opensi-health/internal/catalog"
+	"github.com/opensi-health/opensi-health/internal/engine"
+	"github.com/opensi-health/opensi-health/internal/status"
 )
 
 // letters are the services that show two letters on purpose, each with why.
@@ -244,7 +246,7 @@ func TestTheCityHasSigns(t *testing.T) {
 	w, _ := site(t)
 	home := do(t, w.home, in{}).body
 
-	mustHave(t, "/", home, `data-signs="/static/`+signsFile+`?v=`, "Their logos stand over Anthropic, OpenAI")
+	mustHave(t, "/", home, `data-signs="/static/`+signsFile+`?v=`, "<span data-signed></span>")
 
 	for i, slug := range signs {
 		if got := lightOf(t, w, slug)[6]; got != i+2 {
@@ -274,8 +276,7 @@ func TestASignCanBeSwitchedOff(t *testing.T) {
 	off, _ := logosOff(t, "claude")
 	home := do(t, off.home, in{}).body
 
-	mustLack(t, "/ without Anthropic's logo", home, signsFile, "logos/anthropic.webp", "stand over Anthropic")
-	mustHave(t, "/ without Anthropic's logo", home, "Their logos stand over OpenAI")
+	mustLack(t, "/ without Anthropic's logo", home, signsFile, "logos/anthropic.webp")
 
 	if got := lightOf(t, off, "anthropic")[6]; got != 0 {
 		t.Errorf("Anthropic's building has %v, want 0", got)
@@ -291,5 +292,59 @@ func TestASignCanBeSwitchedOff(t *testing.T) {
 
 	if on, _ := site(t); on.hiddenLogo(signsFile) {
 		t.Error("the picture of signs is not served")
+	}
+}
+
+// A service with a problem stands in line for a sign in the city: the worst
+// first, then the best known. An old small one waits for no sign, as the line
+// of now doesn't name it, unless there is nothing newer. While our own checks
+// run late nobody does.
+func TestTheLineForASignInTheCity(t *testing.T) {
+	t.Parallel()
+
+	w, _ := site(t)
+	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
+
+	bad := func(id uint32, slug string, st status.Status, ago time.Duration) *engine.Service {
+		return having(numbered(id, slug, st), "Down", now, ago)
+	}
+
+	fine, none := numbered(90, "fine", status.Operational), numbered(91, "quiet", status.NoData)
+
+	for name, tc := range map[string]struct {
+		services []*engine.Service
+		late     bool
+		want     string
+	}{
+		"nothing": {[]*engine.Service{fine, none}, false, ""},
+		"the worst, then the best known": {[]*engine.Service{bad(1, "alpha", status.Partial, time.Hour), fine, bad(2, "cursor", status.Partial, 2*time.Hour),
+			bad(3, "openai", status.Degraded, time.Hour), bad(4, "beta", status.Major, 9*time.Hour), bad(5, "anthropic", status.Partial, 3*time.Hour)}, false,
+			"beta anthropic cursor alpha openai"},
+		"of the unknown the one that others use": {[]*engine.Service{bad(1, "alpha", status.Major, time.Hour), bad(2, "beta", status.Major, time.Hour)}, false, "beta alpha"},
+		"an old small one beside a new one":      {[]*engine.Service{bad(1, "openai", status.Degraded, 72*time.Hour), bad(2, "alpha", status.Degraded, time.Hour)}, false, "alpha"},
+		"an old large one":                       {[]*engine.Service{bad(1, "openai", status.Major, 72*time.Hour), bad(2, "alpha", status.Degraded, time.Hour)}, false, "openai alpha"},
+		"nothing but an old small one":           {[]*engine.Service{fine, bad(1, "openai", status.Degraded, 72*time.Hour)}, false, "openai"},
+		"our own checks run late":                {[]*engine.Service{bad(1, "openai", status.Major, time.Hour)}, true, ""},
+	} {
+		s := &engine.Snapshot{Services: tc.services, MonitoringDegraded: tc.late}
+		need := cityNeeds(s, now, map[string]int{"beta": 3, "alpha": 1})
+
+		got := make([]string, len(need))
+		for slug, n := range need {
+			got[n-1] = slug
+		}
+
+		if strings.Join(got, " ") != tc.want {
+			t.Errorf("%s: the line is %q, want %q", name, strings.Join(got, " "), tc.want)
+		}
+
+		// The page's own numbers: nobody is known to use these made-up ones.
+		need = cityNeeds(s, now, nil)
+
+		for _, l := range w.cityOf(s, now) {
+			if l[7] != need[l[0].(string)] {
+				t.Errorf("%s: the picture has %v at %v", name, l[0], l[7])
+			}
+		}
 	}
 }

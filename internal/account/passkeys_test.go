@@ -211,7 +211,7 @@ func TestAPasskeySignsIn(t *testing.T) {
 		t.Fatalf("adding a passkey: %v", err)
 	}
 
-	if m := r.mail.last(); r.mail.count() != mails+1 || !strings.Contains(m.Text, "A passkey") || !strings.Contains(m.Text, passkeysPath) {
+	if m := r.mail.last(); r.mail.count() != mails+1 || !strings.Contains(m.Text, "signs in to your account without a password") || !strings.Contains(m.Text, passkeysPath) {
 		t.Errorf("the email that a passkey was added is %q", m.Text)
 	}
 

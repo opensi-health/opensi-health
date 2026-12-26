@@ -31,6 +31,7 @@ func full() Email {
 		Items:       []Item{{When: "4 Oct 11:40 UTC", Title: "OpenAI: Major outage", URL: "https://health.example/incidents/1"}},
 		Sections:    []Section{{Title: "Incidents", Lines: []string{"None this week."}}},
 		Button:      Link{Label: "View the incident", URL: "https://health.example/incidents/1?a=1&b=2"},
+		WriteLink:   true,
 		Secondary:   Link{Label: "All of OpenAI", URL: "https://health.example/status/openai"},
 		Note:        "It works once.",
 		Why:         "You get this because of an alert rule.",
@@ -106,7 +107,7 @@ func TestAPlainEmailHasNoEmptyParts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, never := range []string{"target=\"_blank\"", ">Unsubscribe<", "If the button does not work", "border-radius:999px"} {
+	for _, never := range []string{"target=\"_blank\"", ">Unsubscribe<", "If the button does not open", "border-radius:999px"} {
 		if strings.Contains(page, never) {
 			t.Errorf("an email with no %q part shows one", never)
 		}
@@ -133,14 +134,14 @@ func TestTheLayoutSaysNoAI(t *testing.T) {
 }
 
 // What is given, what to do first and who writes are each in the email once,
-// escaped, and a link the reader can find by themselves is not written out.
+// escaped, and the link of the button is not written out unless asked for.
 func TestAPassPointsAndASignature(t *testing.T) {
 	const bad = `<i>x</i>`
 
 	page, err := HTML(Email{
 		Heading: "A gift", Pass: Pass{Title: "Pro" + bad, Text: "Free until March", Small: "Sign in as ada@example.com"},
 		PointsTitle: "First", Points: []Row{{Lead: "Pick" + bad, Text: "Some services."}}, Sign: []string{"Ada" + bad, "OpenSI Health"},
-		Button: Link{Label: "Start", URL: "https://health.example/signin"}, NoLink: true,
+		Button: Link{Label: "Start", URL: "https://health.example/signin"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +153,7 @@ func TestAPassPointsAndASignature(t *testing.T) {
 		}
 	}
 
-	if strings.Contains(page, bad) || strings.Contains(page, "If the button does not work") {
+	if strings.Contains(page, bad) || strings.Contains(page, "If the button does not open") {
 		t.Error("something is not escaped, or the button's link is written out")
 	}
 
@@ -176,5 +177,47 @@ func TestTheCardHasAWidthEverywhere(t *testing.T) {
 
 	if !strings.Contains(page, "max-width:560px;margin:0 auto;text-align:left;") {
 		t.Error("the text of the card is not set to the left")
+	}
+}
+
+func TestALetterAQuoteACodeAndACalmButton(t *testing.T) {
+	page, err := HTML(Email{
+		Heading: "Your message", Letter: true, Lead: []string{"Hi Ada,"}, Note: "One.\n\nTwo.", Calm: true,
+		Button: Link{Label: "It was not me", URL: "https://health.example/keys"},
+		Sections: []Section{
+			{Title: "You wrote", Lines: []string{"One <b>", "two"}, Quote: true}, {Title: "Markdown", Lines: []string{"[![x](y)](z)"}, Code: true},
+			{Title: "Most", Rows: []Row{{Lead: "OpenAI", Text: "Down."}}, Stack: true}, {Title: "Rest", Rows: []Row{{Lead: "Groq", Text: "1 incident"}}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{
+		"<title>Your message</title>", "One &lt;b&gt;<br>\ntwo</td>", "border-left:3px", "ui-monospace", "[![x](y)](z)</td>", `class="btn calm"`,
+		">One.</p>", ">Two.</p>", "OpenAI</b><br>\nDown.", "Groq</b>&nbsp; 1 incident",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the email lacks %q", want)
+		}
+	}
+
+	if strings.Contains(page, "<h1") || strings.Contains(page, "If the button does not open") {
+		t.Error("a letter has a heading, or its link is written out")
+	}
+
+	if ButtonURL(page) != "https://health.example/keys" {
+		t.Error("the calm button leads nowhere")
+	}
+}
+
+func TestRepeats(t *testing.T) {
+	page := Part(Email{Heading: "OpenAI is down", Preheader: "OpenAI is down.", Lead: []string{"OpenAI is down."}})
+	if got := wording.Repeats("OpenAI is down", page); len(got) != 3 {
+		t.Errorf("found %q", got)
+	}
+
+	if got := wording.Repeats("OpenAI: Major outage", Part(Email{Heading: "OpenAI is down", Preheader: "Since 11:40 UTC.", Lead: []string{"Requests fail."}})); len(got) != 0 {
+		t.Errorf("found %q", got)
 	}
 }

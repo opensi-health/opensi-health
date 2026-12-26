@@ -203,7 +203,7 @@ func TestSendTestEmail(t *testing.T) {
 	}
 
 	m := r.mail.sent[0]
-	if m.To != "ada@example.com" || !strings.Contains(m.Subject, "Test alert") || m.HTML == "" ||
+	if m.To != "ada@example.com" || !strings.Contains(m.Subject, "test alert") || m.HTML == "" ||
 		!strings.Contains(m.Text, "https://health.example/app/channels") {
 		t.Fatalf("email = %+v", m)
 	}
@@ -231,7 +231,7 @@ func TestATestEmailSaysWhenRealAlertsCome(t *testing.T) {
 	r.team(1, "free")
 	id := r.channel(t, 1, account.ChannelEmail, "ada@example.com", "")
 
-	if err := r.d.SendTest(context.Background(), 1, id, account.Free); err != nil || !strings.Contains(r.mail.sent[0].Text, "come once a day, in one mail") {
+	if err := r.d.SendTest(context.Background(), 1, id, account.Free); err != nil || !strings.Contains(r.mail.sent[0].Text, "come here once a day, in one email") {
 		t.Errorf("SendTest = %v: %+v", err, r.mail.sent)
 	}
 }

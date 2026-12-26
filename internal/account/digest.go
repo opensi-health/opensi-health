@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"gofr.dev/pkg/gofr"
 
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/notify/mailtpl"
 	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
@@ -37,7 +39,7 @@ type DigestFacts struct {
 	// a simulated instance), or when leaving it out left no incident to tell
 	// of. Such a text is never mailed.
 	Sample bool
-	// Unread is how long in these days we had no reading of any service.
+	// Unread is how long in these seven days we had no reading of any service.
 	// UnreadSince is where the record of this starts, when that is inside
 	// them.
 	Unread      time.Duration
@@ -47,10 +49,10 @@ type DigestFacts struct {
 // nothing is what an email without an incident or a measurement says.
 func (f *DigestFacts) nothing() string {
 	if f.Unread >= time.Minute {
-		return "We recorded no incident that counts against a service in these days, and have no measurement to compare."
+		return "We recorded no incident that counts against a service in these seven days, and have no measurement to compare."
 	}
 
-	return "Nothing to report this week: we recorded no incident that counts against a service in these days and have no measurement to compare."
+	return "Nothing to report this week: we recorded no incident that counts against a service in these seven days and have no measurement to compare."
 }
 
 // unreadLine is the email's line on the time we read nothing, or "".
@@ -59,7 +61,7 @@ func (f *DigestFacts) unreadLine() string {
 		return ""
 	}
 
-	line := "We had no readings of any service for " + incident.Human(f.Unread) + " in these days."
+	line := "We had no readings of any service for " + incident.Human(f.Unread) + " in these seven days."
 	if f.UnreadSince.After(f.From) {
 		line += " Our record of missed readings starts on " + f.UnreadSince.UTC().Format("2 Jan") + "."
 	}
@@ -306,7 +308,12 @@ func NewDigest(repo DigestRepo, mail Mailer, news *Newsletter, caps Capabilities
 	}
 }
 
-const digestStamp = "2 Jan 15:04"
+const digestStamp = "2 Jan, 15:04"
+
+// digestSpan is the week as the email's first line says it.
+func digestSpan(f DigestFacts) string {
+	return f.From.UTC().Format("2 January") + " to " + f.To.UTC().Format("2 January")
+}
 
 func plural(n int, one, many string) string {
 	if n == 1 {
@@ -324,8 +331,7 @@ func number(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 func DigestText(f DigestFacts, baseURL string) (string, string) {
 	var b strings.Builder
 
-	b.WriteString("OpenSI Health weekly email\n")
-	b.WriteString(f.From.UTC().Format(digestStamp) + " to " + f.To.UTC().Format(digestStamp) + " UTC\n\n")
+	b.WriteString(weeklyHeading + "\n" + digestSpan(f) + "\n\n")
 
 	busy := busyWeek(f)
 	if busy != nil {
@@ -344,16 +350,16 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 	case busy != nil:
 		subject = busy.subject
 
-		b.WriteString(busy.worstTitle + "\n" + busy.how + "\n")
+		b.WriteString(busy.worstTitle + "\n")
 
 		for _, r := range busy.worst {
-			b.WriteString("- " + r.Lead + r.Text + "\n")
+			b.WriteString("- " + r.Lead + ": " + r.Text + "\n")
 		}
 
 		b.WriteString("\n" + busy.restTitle + "\n")
 
 		for _, r := range busy.rest {
-			b.WriteString("- " + r.Lead + r.Text + "\n")
+			b.WriteString("- " + r.Lead + ": " + r.Text + "\n")
 		}
 
 		b.WriteString("\nEvery incident, with its times: " + strings.TrimRight(baseURL, "/") + incidentList + "\n\n")
@@ -363,13 +369,19 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 		b.WriteString("Incidents: " + noneOpen + "\n\n")
 	default:
 		for _, sec := range incidents {
-			if len(sec.lines) == 0 {
+			if len(sec.rows) == 0 {
 				b.WriteString(sec.title + ": " + noneStarted + "\n\n")
 
 				continue
 			}
 
-			b.WriteString(sec.title + ": " + strconv.Itoa(len(sec.lines)) + "\n" + strings.Join(sec.lines, "\n") + "\n\n")
+			b.WriteString(sec.title + ": " + strconv.Itoa(len(sec.rows)) + "\n")
+
+			for _, r := range sec.rows {
+				b.WriteString("- " + r.Lead + ": " + r.Text + "\n")
+			}
+
+			b.WriteString("\n")
 		}
 	}
 
@@ -377,22 +389,18 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 	case f.Only != nil:
 		b.WriteString("Uptime over the week: " + f.Only.line(f.Days) + "\n\n")
 	case f.Services > 0:
-		b.WriteString("Uptime over the week, " + uptimeNote(f) + "\n")
+		b.WriteString("Uptime over the week\n" + uptimeNote(f) + "\n")
 
 		if f.Lowest != nil && f.Highest != nil {
 			b.WriteString("Lowest: " + f.Lowest.Service + ", " + f.Lowest.Text + " (" + f.Lowest.covers(f.Days) + ")\n")
 			b.WriteString("Highest: " + f.Highest.Service + ", " + f.Highest.Text + " (" + f.Highest.covers(f.Days) + ")\n")
 		}
 
-		if f.Lowest != nil && f.Highest != nil && busy == nil {
-			subject += ", lowest uptime " + f.Lowest.Text + " (" + plural(f.Lowest.Days, "day", "days") + " of data)"
-		}
-
 		b.WriteString("\n")
 	}
 
 	if len(f.Fastest) > 0 {
-		b.WriteString(fastestTitle + "\n")
+		b.WriteString(fastestTitle + ". " + fastestNote + "\n")
 
 		for i, x := range f.Fastest {
 			b.WriteString(strconv.Itoa(i+1) + ". " + x.Service + ", " + x.Model + ": " + x.Text + "\n")
@@ -424,34 +432,37 @@ func DigestText(f DigestFacts, baseURL string) (string, string) {
 
 // The sentences both parts of the email say.
 const (
-	noneOpen     = "none recorded in these days that counts against a service."
+	noneOpen     = "none recorded in these seven days that counts against a service."
 	noneStarted  = "none that counts against a service."
 	driftTitle   = "Quality drift when this was written"
-	fastestTitle = "Fastest APIs when this was written (p95 time to first token)"
+	fastestTitle = "Fastest APIs when this was written"
+	fastestNote  = "In 95 of 100 calls the first token came within this time."
+	// weeklyHeading opens both parts.
+	weeklyHeading = "Your week in Super Intelligence"
 )
 
 // digestSection is one list of incidents under its heading.
 type digestSection struct {
 	title string
-	lines []string
+	rows  []mailtpl.Row
 }
 
 // digestIncidents splits the week's incidents into those that started in it
 // and those that began earlier, and writes the subject that is true of both.
 // With no incident there is no section.
 func digestIncidents(f DigestFacts) ([]digestSection, string) {
-	started := digestSection{title: "Incidents that started in these days"}
+	started := digestSection{title: "Started this week"}
 	earlier := digestSection{title: "Began earlier"}
 	began := "that began earlier"
 
 	for _, inc := range f.Incidents {
 		if !inc.Earlier {
-			started.lines = append(started.lines, incidentLine(inc, f.To))
+			started.rows = append(started.rows, incidentRow(inc, f.To))
 
 			continue
 		}
 
-		earlier.lines = append(earlier.lines, incidentLine(inc, f.To))
+		earlier.rows = append(earlier.rows, incidentRow(inc, f.To))
 
 		// Nobody gave its start and we first saw it inside the week: it may
 		// have begun inside it, before we looked.
@@ -460,25 +471,55 @@ func digestIncidents(f DigestFacts) ([]digestSection, string) {
 		}
 	}
 
-	const prefix = "OpenSI Health weekly: "
+	n, old := len(started.rows), len(earlier.rows)
 
-	n, old := len(started.lines), len(earlier.lines)
+	// Who it was, as far as a subject has room.
+	var names []string
+
+	// Where one of them is several names joined, a comma between two would not
+	// tell which belong together.
+	between := ", "
+
+	for _, inc := range f.Incidents {
+		if len(inc.Also) > 0 {
+			between = "; "
+		}
+
+		if name := inc.Services(); !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+
+	who := ": " + strings.Join(names, between)
 
 	switch {
 	case n > 0 && old > 0:
-		return []digestSection{started, earlier}, prefix + plural(n, "incident", "incidents") + ", and " + strconv.Itoa(old) + " " + began
+		return []digestSection{started, earlier}, weekCount(n, old, began)
 	case n > 0:
-		return []digestSection{started}, prefix + plural(n, "incident", "incidents")
+		return []digestSection{started}, weekCount(n, 0, began) + who
 	case old > 0:
-		return []digestSection{started, earlier}, prefix + plural(old, "incident", "incidents") + " " + began
+		return []digestSection{started, earlier}, weekCount(0, old, began) + who
 	case f.Unread >= time.Minute:
 		// Hours we did not see are not hours without an incident.
-		return nil, prefix + "no incidents recorded, " + incident.Human(f.Unread) + " without readings"
+		return nil, "No incidents recorded, " + incident.Human(f.Unread) + " without readings"
 	case f.Services == 0 && len(f.Fastest) == 0 && len(f.Drift) == 0:
-		return nil, prefix + "nothing to report"
+		return nil, "Nothing to report in the last 7 days"
 	}
 
-	return nil, prefix + "no incidents counted against a service"
+	return nil, "No incidents counted in the last 7 days"
+}
+
+// weekCount counts a week's incidents for the subject: n that started in it,
+// and old that did not, which began says.
+func weekCount(n, old int, began string) string {
+	switch {
+	case old == 0:
+		return plural(n, "incident", "incidents") + " in 7 days"
+	case n == 0:
+		return plural(old, "incident", "incidents") + " " + began
+	}
+
+	return plural(n, "incident", "incidents") + " in 7 days, and " + strconv.Itoa(old) + " " + began
 }
 
 // uptimeNote says what the uptime figures are of: whole UTC days, which the
@@ -492,29 +533,37 @@ func uptimeNote(f DigestFacts) string {
 		first.Format("2 Jan") + " to " + last.Format("2 Jan") + ". Each figure is the mean of the days we have data for."
 }
 
-// incidentLine is one incident's line. to is the end of the week, for the
-// year of a start long before it.
-func incidentLine(inc DigestIncident, to time.Time) string {
-	line := "- " + inc.Services()
+// incidentRow is one incident: whom it was on, and what we know of it. to is
+// the end of the week, for the year of a start long before it.
+func incidentRow(inc DigestIncident, to time.Time) mailtpl.Row {
+	row := mailtpl.Row{Lead: inc.Services()}
+	if inc.ID != 0 {
+		row.URL = incidentList + "/" + strconv.FormatUint(inc.ID, 10)
+	}
 
 	if inc.Model != "" {
 		// One model of the service, not the service: the severity was capped.
-		line += " (" + inc.Model + " only)"
+		row.Lead += " (" + inc.Model + " only)"
+	}
+
+	line, its := "", "Its"
+	if len(inc.Also) > 0 {
+		its = "Their"
 	}
 
 	switch {
 	case inc.ByPage:
-		line += ", from the provider's shared status page; product not known"
+		line = "Read from the provider’s shared status page; product not known"
 	case inc.Official:
 		// Known from the provider's page alone: not something we measured.
 		// Its own title says what it was, in its own words.
-		line += ", reported by the provider's status page"
+		line = its + " status page reported it"
 	default:
-		line += ", " + strings.ToLower(inc.Severity) + ", found by our own checks"
+		line = capital(strings.ToLower(inc.Severity)) + ", found by our own checks"
 	}
 
 	if inc.Official && inc.Title != "" {
-		line += ": \"" + inc.Title + "\""
+		line += ": “" + inc.Title + "”"
 	}
 
 	// The severity is our label for the provider's report, not its word. The
@@ -531,7 +580,7 @@ func incidentLine(inc DigestIncident, to time.Time) string {
 	} else {
 		stamp := digestStamp
 		if inc.Started.UTC().Year() != to.UTC().Year() {
-			stamp = "2 Jan 2006 15:04"
+			stamp = "2 Jan 2006, 15:04"
 		}
 
 		line += ". Started " + inc.Started.UTC().Format(stamp) + " UTC"
@@ -555,10 +604,12 @@ func incidentLine(inc DigestIncident, to time.Time) string {
 	}
 
 	if inc.LeadMinutes > 0 && !inc.Official {
-		line += " We saw it " + strconv.Itoa(inc.LeadMinutes) + " min before the provider's status page."
+		line += " We saw it " + strconv.Itoa(inc.LeadMinutes) + " min before the provider’s status page."
 	}
 
-	return line
+	row.Text = line
+
+	return row
 }
 
 // digestWhy says why this person gets the mail: they asked for it, on the
@@ -572,13 +623,13 @@ func footer(unsubscribe string) string {
 
 // DigestPreview is the weekly email as the operators' page shows it.
 type DigestPreview struct {
-	Subject, Body string
-	Slot          time.Time // the slot the text belongs to
-	Due           bool      // the slot's 24 hours are running: this is what is being sent
-	Next          time.Time // the slot after
-	Week          string
-	Sample        bool
-	State         string // why nothing is sent; empty when sending is on
+	Mail   Message   // as each reader gets it
+	Slot   time.Time // the slot the text belongs to
+	Due    bool      // the slot's 24 hours are running: this is what is being sent
+	Next   time.Time // the slot after
+	Week   string
+	Sample bool
+	State  string // why nothing is sent; empty when sending is on
 }
 
 // Preview builds the text without sending anything. Inside the 24 hours after
@@ -602,7 +653,11 @@ func (d *Digest) Preview() DigestPreview {
 
 	if d.facts != nil {
 		f := d.facts(to.AddDate(0, 0, -digestDays), to, true)
-		p.Subject, p.Body = DigestText(f, d.baseURL)
+		e := digestMail(f, d.baseURL, d.baseURL+newsUnsubscribePath)
+		p.Mail = Message{To: "each reader", Preheader: e.Preheader, HTML: mailtpl.Part(e)}
+		p.Mail.Subject, p.Mail.Text = DigestText(f, d.baseURL)
+		// As sent, but for the link, which is each reader's own.
+		p.Mail.Text += footer("(each reader’s own link)")
 		p.Sample = f.Sample
 	}
 
@@ -873,7 +928,7 @@ func (h *Handlers) AdminDigest(ctx *gofr.Context) (any, error) {
 	p := h.Digest.Preview()
 
 	data := map[string]any{
-		"Title": "Weekly email", "Preview": p, "Schedule": h.d.WeeklyAt.String(),
+		"Title": "Weekly email", "Preview": p, "From": h.d.EmailFrom, "Schedule": h.d.WeeklyAt.String(),
 		"SlotAt": p.Slot.Format(slotLayout), "NextAt": p.Next.Format(slotLayout),
 	}
 

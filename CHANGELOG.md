@@ -5,6 +5,51 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.39 (2026-12-26)
+
+### Changed
+
+- **Every email is shorter and says what happened first.** Alerts, sign-in,
+  passwords and passkeys, team invites, the weekly and the daily email are
+  rewritten and redrawn: the subject carries the news, the line after it in an
+  inbox adds to it, and nothing is said twice. Dates read as people say them
+  ("4 October, 11:40 UTC"). An email that only confirms what you did yourself
+  says first that there is nothing to do.
+- The end of an incident says in its subject how long it lasted: "Resolved:
+  OpenAI, after 20 minutes".
+- The daily email names the services it is about in its subject, and shows each
+  alert as a name with what happened beside it.
+- The weekly email names the service that had it worst in its subject, and is
+  easier to scan: each service stands out, with what happened under it. It
+  counts apart what began before the week, and names no worst where two are
+  equal.
+- An alert about one of your own services says that it is failing our checks.
+  It said "is not answering", also where the service had answered with an error.
+  Of a service that reports to us by ping it says that no ping came, or that the
+  last one said something failed: we make no checks of it.
+- After a service failed several times soon after one another, the subject of
+  its recovery says how many times.
+- An email or chat message gives a time of two days or more in days and hours.
+- Admin's page of the weekly email shows it as its readers get it.
+- **The city on the home page shows a fixed number of logos: ten on a computer,
+  five on a phone.** When a service has a problem, its logo takes the place of
+  one that is fine, in the colour of the problem, and gives it back when it's
+  over. With more problems than places the worst come first, and others get a
+  label. The buildings around them stay where they are.
+- The incident lists say how bad a problem is now. Its own page still says how
+  bad it was at its worst.
+- The API and the answers to AI apps give an open incident's `severity_now`
+  beside its `severity`, the worst it got.
+
+Alerts in Slack, Discord, Teams and Google Chat use the same words. The fields
+of a webhook are unchanged.
+
+### Fixed
+
+- **A problem that had eased no longer looks worse after we restart.** For about
+  three minutes after each of our updates, one that had gone from a major to a
+  partial outage was shown as a major outage again.
+
 ## v0.1.38 (2026-12-26)
 
 ### Changed

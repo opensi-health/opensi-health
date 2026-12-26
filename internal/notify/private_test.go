@@ -92,15 +92,15 @@ func TestOwnCheckMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if msg.Subject != `Your check "prod chat" is failing` {
+	if msg.Subject != "Your check “prod chat” is failing" {
 		t.Errorf("subject = %q", msg.Subject)
 	}
 
 	for _, want := range []string{
-		`Your own check "prod chat" on gpt-x failed 3 times in a row.`,
-		"Last result: the provider refused your key: it may be revoked, out of credit, or not allowed this model",
-		"First failed check: " + t0.Add(-3*time.Minute).UTC().Format(stamp),
-		"every service we track: https://health.example/tools",
+		"The check on gpt-x failed 3 times in a row",
+		"The provider refused your key: it may be revoked, out of credit, or not allowed this model.",
+		"first on " + clock(t0.Add(-3*time.Minute), t0),
+		"See whether the provider has a problem: https://health.example/tools",
 		"You get this because you added this check. Your checks and alert channels: https://health.example/app/checks",
 	} {
 		if !strings.Contains(msg.Text, want) {
@@ -128,9 +128,8 @@ func TestOwnCheckMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if back.Subject != `Recovered: your check "prod chat"` ||
-		!strings.Contains(back.Text, `Your own check "prod chat" on gpt-x passes again.`) ||
-		!strings.Contains(back.Text, "It was failing for 45 minutes, from ") {
+	if back.Subject != "Recovered: your check “prod chat”, after 45 minutes" ||
+		!strings.Contains(back.Text, "passes again, after 45 minutes. It had failed since ") {
 		t.Fatalf("recovered email:\n%s\n%s", back.Subject, back.Text)
 	}
 

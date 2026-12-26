@@ -467,7 +467,7 @@ func cut(s string, n int) string {
 
 // SaveIncident inserts or updates an incident.
 func (s *Store) SaveIncident(ctx context.Context, inc *incident.Incident) error {
-	detail, err := json.Marshal(inc.Detail)
+	detail, err := json.Marshal(inc.KeepLevel())
 	if err != nil {
 		return err
 	}
@@ -552,13 +552,8 @@ func (s *Store) incidents(ctx context.Context, c *catalog.Catalog, service uint3
 		}
 
 		inc.Severity, inc.StartedAt, inc.ResolvedAt, inc.OfficialStartedAt = status.Status(sev), started.Time, res.Time, off.Time
-		inc.Current = inc.Severity
-
-		if !inc.Open() {
-			inc.Current = status.Operational
-		}
-
 		_ = json.Unmarshal(detail, &inc.Detail)
+		inc.ReadLevel()
 
 		if sv := c.ServiceByID(inc.ServiceID); sv != nil {
 			inc.Service, inc.ServiceName = sv.Slug, sv.Name

@@ -545,7 +545,7 @@ func walkATeam(t *testing.T, v walkAView) {
 	member.visit("member after removal", "/app")
 }
 
-const walkATestSubject = "Test alert from OpenSI Health"
+const walkATestSubject = "Your test alert arrived"
 
 // walkAMailed counts the messages with a subject the log mailer wrote for to.
 func walkAMailed(to, subject string) int {

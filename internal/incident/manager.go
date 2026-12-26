@@ -139,8 +139,8 @@ type state struct {
 	green bool
 	// restored: its incident was open when the process started.
 	restored bool
-	// unsure: the level it had then is not stored. Current holds its worst
-	// one until a reading gives the level.
+	// unsure: the level it had then is not known for certain. Current holds
+	// its worst one, or none, until a reading gives the level.
 	unsure bool
 }
 
@@ -151,7 +151,7 @@ func (s *state) eased(level status.Status) bool {
 	was := s.unsure
 	s.unsure = false
 
-	return was && level < s.open.Current
+	return was && level < s.open.Level() || s.open.LevelUnknown() && level <= s.open.Severity
 }
 
 // resume takes up what was stored of an incident that had no problem when the
@@ -232,6 +232,8 @@ func (m *Manager) Restore(open []Incident) {
 		inc := open[i]
 		dropRecovery(&inc)
 
+		unsure := inc.Detail.LevelNow == ""
+		inc.Detail.LevelNow = ""
 		named := inc.Detail.VendorID != ""
 		key := setKey{service: inc.ServiceID, other: inc.Detail.Other != "", long: inc.Detail.LongRunning}
 
@@ -246,7 +248,7 @@ func (m *Manager) Restore(open []Incident) {
 
 		if named {
 			set := m.set(key)
-			t := &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true, unsure: true}
+			t := &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true, unsure: unsure}
 			t.resume(&inc)
 			set.tracks = append(set.tracks, t)
 
@@ -259,7 +261,7 @@ func (m *Manager) Restore(open []Incident) {
 			continue
 		}
 
-		s := &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true, unsure: true}
+		s := &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true, unsure: unsure}
 		s.resume(&inc)
 		lane[inc.ServiceID] = s
 	}

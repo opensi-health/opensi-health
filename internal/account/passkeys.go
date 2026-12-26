@@ -18,7 +18,6 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 
 	"github.com/opensi-health/opensi-health/internal/httpx"
-	"github.com/opensi-health/opensi-health/internal/notify/mailtpl"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
@@ -422,21 +421,14 @@ func (a *Auth) RemovePasskey(ctx context.Context, s *Session, id string, proved 
 
 // passkeyRemovedMail tells somebody that a passkey of theirs was removed.
 func passkeyRemovedMail(to, name, passkeys string, at time.Time) Message {
-	what := "A passkey (" + name + ") was removed from your OpenSI Health account on " + at.UTC().Format("2 Jan 2006 15:04") + " UTC. It no longer signs in, and your other browsers were signed out."
-
-	return Message{
-		To:      to,
-		Subject: "A passkey was removed from your OpenSI Health account",
-		Text:    what + "\n\nIf this was you, there is nothing to do. If it was not, sign in, check your passkeys here and choose a new password:\n\n" + passkeys + "\n",
-		HTML: mailtpl.Part(mailtpl.Email{
-			Preheader: "If this was you, there is nothing to do.",
-			Heading:   "A passkey was removed",
-			Lead:      []string{what},
-			Button:    mailtpl.Link{Label: "It was not me", URL: passkeys},
-			Note:      "If this was you, there is nothing to do. If it was not, press the button, sign in, check your passkeys and choose a new password.",
-			Why:       "You got this email because a passkey was removed from the OpenSI Health account with this address.",
-		}),
-	}
+	return changed{
+		subject: "A passkey was removed from OpenSI Health",
+		heading: "A passkey was removed",
+		what:    "“" + name + "” was removed on " + clockOf(at) + ". It no longer signs in, and your other browsers were signed out.",
+		notMe:   "sign in, check your passkeys and choose a new password.",
+		link:    passkeys,
+		why:     "You got this email because a passkey was removed from your OpenSI Health account.",
+	}.mail(to)
 }
 
 // ProveByPassword is having shown who it is with the password of now.

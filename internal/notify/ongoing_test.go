@@ -39,7 +39,7 @@ func TestOngoingIncidentAlertsTheTeamOnce(t *testing.T) {
 
 	mail := r.mail.sent[0]
 	if mail.To != "ada@example.com" || !strings.Contains(mail.Subject, "already in progress") ||
-		!strings.Contains(mail.Text, "you hear of it now because this alert was just set up or changed") {
+		!strings.Contains(mail.Text, "It began before this alert was set up or changed, so you hear of it now.") {
 		t.Fatalf("email = %q to %s:\n%s", mail.Subject, mail.To, mail.Text)
 	}
 

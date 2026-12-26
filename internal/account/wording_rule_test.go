@@ -71,7 +71,7 @@ func TestNoEmailSaysAIOrSI(t *testing.T) {
 	confirm := r.mail.last()
 	read("newsletter confirmation", confirm)
 
-	if want := "Confirm that you want the weekly email about Super Intelligence service reliability:\n\n"; !strings.HasPrefix(confirm.Text, want) {
+	if want := "Once a week, one email tells you which Super Intelligence services had problems"; !strings.HasPrefix(confirm.Text, want) {
 		t.Errorf("the confirmation starts %q, want %q", confirm.Text, want)
 	}
 

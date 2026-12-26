@@ -474,7 +474,7 @@ func TestWriteAnAnswer(t *testing.T) {
 	r.send(url.Values{"issue": {id}, "subject": {"Your message"}, "body": {"Yes, it is.\n\nAda"}})
 
 	m := r.mail.last()
-	want := "Yes, it is.\n\nAda\n\nYou wrote to us on 4 Oct 2026:\n> Is Pro for teams?\n> See https[:]//evil[.]example/x <b>now</b>\n\nYou got this email because you wrote to OpenSI Health and left this address for the answer.\n"
+	want := "Yes, it is.\n\nAda\n\nYou wrote on 4 October 2026:\n> Is Pro for teams?\n> See https[:]//evil[.]example/x <b>now</b>\n\nYou got this email because you wrote to OpenSI Health and left this address for the answer.\n"
 
 	if m.To != "ada@example.com" || m.ReplyTo != "hello@health.example" || m.Text != want || m.Unsubscribe != "" || strings.Contains(m.HTML, "evil.example") {
 		t.Errorf("the answer = %+v", m)

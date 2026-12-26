@@ -82,16 +82,16 @@ func TestTheWeeklyEmailIsShortInABusyWeek(t *testing.T) {
 
 	t.Logf("%s\n\n%s", subject, body)
 
-	if subject != "OpenSI Health weekly: 38 incidents at 21 services" {
+	if subject != "37 incidents in 7 days, and 1 that began earlier, worst at AWS" {
 		t.Errorf("subject %q", subject)
 	}
 
 	for _, want := range []string{
-		"38 incidents at 21 services in these days. 1 began earlier.",
-		"We had no readings of any service for 7 h 48 min in these days.",
-		"What mattered most\nThe worst first, then the longest, one for each service.\n- AWS, ",
-		`- GitHub, reported by the provider's status page: "Copilot is unavailable again". We showed it as a major outage.`,
-		`- Cursor and xAI, reported by the provider's status page: "Elevated errors on Grok". We showed it as a partial outage.`,
+		"38 incidents at 21 services. 1 began earlier.",
+		"We had no readings of any service for 7 h 48 min in these seven days.",
+		"The worst, one for each service\n- AWS: ",
+		"- GitHub: Its status page reported it: “Copilot is unavailable again”. We showed it as a major outage.",
+		"- Cursor and xAI: Their status page reported it: “Elevated errors on Grok”. We showed it as a partial outage.",
 		"The rest, by service\n- GitHub: 2 incidents, a major outage at worst, 1 still open\n",
 		"- Maker15: 2 incidents, degraded at worst\n",
 		"- 10 more: ",
@@ -111,12 +111,12 @@ func TestTheWeeklyEmailIsShortInABusyWeek(t *testing.T) {
 		t.Errorf("the text has %d lines", n)
 	}
 
-	if strings.Index(body, "- AWS, ") > strings.Index(body, "- GitHub, ") || strings.Index(body, "- GitHub, ") > strings.Index(body, "- Cursor and xAI") {
+	if strings.Index(body, "- AWS: ") > strings.Index(body, "- GitHub: ") || strings.Index(body, "- GitHub: ") > strings.Index(body, "- Cursor and xAI") {
 		t.Error("the worst do not come first")
 	}
 
 	for _, want := range []string{
-		`href="https://health.example/incidents/4"`, ">Cursor and xAI</a>", ">Maker15</b>: 2 incidents, degraded at worst",
+		`href="https://health.example/incidents/4"`, ">Cursor and xAI</a>", ">Maker15</b>&nbsp; 2 incidents, degraded at worst",
 		"See every incident", `href="https://health.example/incidents"`, "Live status", "7 h 48 min",
 	} {
 		if !strings.Contains(page, want) {
@@ -161,7 +161,7 @@ func TestOneIncidentOfASharedPageIsToldOnce(t *testing.T) {
 	s := &engine.Snapshot{Services: []*engine.Service{pageSvc("xAI", shared), pageSvc("Cursor", shared)}, Incidents: []*incident.Incident{y, x}}
 
 	_, body := account.DigestText(digestFacts(s, digestFrom, digestTo, false), "https://health.example")
-	if want := `"Errors". xAI: We showed it as a partial outage. Cursor: We showed it as degraded. Started `; !strings.Contains(body, want) {
+	if want := `“Errors”. xAI: We showed it as a partial outage. Cursor: We showed it as degraded. Started `; !strings.Contains(body, want) {
 		t.Errorf("the text lacks %q:\n%s", want, body)
 	}
 }

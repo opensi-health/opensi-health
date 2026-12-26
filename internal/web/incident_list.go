@@ -10,6 +10,7 @@ import (
 	"github.com/opensi-health/opensi-health/internal/catalog"
 	"github.com/opensi-health/opensi-health/internal/engine"
 	"github.com/opensi-health/opensi-health/internal/incident"
+	"github.com/opensi-health/opensi-health/internal/status"
 	"github.com/opensi-health/opensi-health/internal/vendor"
 )
 
@@ -138,13 +139,22 @@ func (f listFilter) allows(inc *incident.Incident, def *catalog.Service, now tim
 	return (f.From.IsZero() || !to.Before(f.From)) && (f.To.IsZero() || from.Before(f.To.Add(24*time.Hour)))
 }
 
+// listLevel is the level a row stands for, as LevelWord says it.
+func listLevel(inc *incident.Incident) status.Status {
+	if inc.Recovering() {
+		return inc.Severity
+	}
+
+	return inc.Level()
+}
+
 // severityKey is the severity the list shows an incident with.
 func severityKey(inc *incident.Incident) string {
 	if inc.Minor() {
 		return "minor"
 	}
 
-	return strings.TrimSuffix(inc.Severity.Slug(), "-outage")
+	return strings.TrimSuffix(listLevel(inc).Slug(), "-outage")
 }
 
 // listRow is one row of the list: one incident, and the names of the other
@@ -287,7 +297,7 @@ func outranks(a, b *incident.Incident, defs map[uint32]*catalog.Service) bool {
 		return !guest(a)
 	}
 
-	return a.Severity > b.Severity
+	return listLevel(a) > listLevel(b)
 }
 
 // listAt is when an incident of the list began, as its row says it. One that

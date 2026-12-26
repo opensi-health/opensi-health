@@ -612,7 +612,7 @@ func TestAnOutageWithoutAnEndIsNotCountedToALaterOne(t *testing.T) {
 	at(myservices.Recovered, 72*time.Hour, 72*time.Hour+5*time.Minute)
 	r.d.TellEnds(ctx)
 
-	if last := r.mail.sent[r.mail.count()-1].Text; strings.Contains(last, "times in") || !strings.Contains(last, "It did not answer for 5") {
+	if last := r.mail.sent[r.mail.count()-1].Text; strings.Contains(last, "times in") || !strings.Contains(last, "passes our checks again, after 5") {
 		t.Errorf("the last email:\n%s", last)
 	}
 }

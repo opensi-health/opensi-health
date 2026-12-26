@@ -620,7 +620,7 @@ func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Po
 
 			// Not news where only our choice of the status differs, or where
 			// the level before the restart may have been this one.
-			noted, updated = true, updated || !adopted && !eased || sev > inc.Current
+			noted, updated = true, updated || !adopted && !eased || sev > inc.Level()
 			inc.Current = sev
 			inc.Severity = max(inc.Severity, sev)
 			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{

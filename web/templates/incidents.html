@@ -50,7 +50,7 @@
 {{range $d.Leads}}
 <a href="/incidents/{{.ID}}">
 <span class="mins"><b>{{lead .}}</b><small>min early</small></span>
-<span><b>{{incName $.S .}} · {{lower .SeverityWord}}</b><small>{{incMeta . $.Now}}</small></span>
+<span><b>{{incName $.S .}} · {{lower .LevelWord}}</b><small>{{incMeta . $.Now}}</small></span>
 </a>
 {{end}}
 </div>

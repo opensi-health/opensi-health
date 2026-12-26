@@ -524,7 +524,7 @@ func TestJourneyADowngradeStopsProAndKeepsEverything(t *testing.T) {
 	j.dailyEmail()
 
 	all := o.mail(ada)
-	if last := all[len(all)-1]; last.Subject != "OpenSI Health: 6 new alerts" || strings.Contains(last.Text, "GitHub") {
+	if last := all[len(all)-1]; !strings.HasPrefix(last.Subject, "6 new alerts: ") || strings.Contains(last.Text, "GitHub") {
 		t.Errorf("the digest on Free = %s", last)
 	}
 

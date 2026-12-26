@@ -32,6 +32,7 @@ TestBulkAlerts 4.4
 TestDownOrMe 4.2
 TestAlertPicker 4.2
 TestProPlanKeysAndRefusals 4.0
+TestTheCityHasAFixedNumberOfLogos 4.0
 TestMap3D 3.7
 TestToolsDirectoryFilter 3.6
 TestLiveEntryPointsAndOperatorViews 3.5

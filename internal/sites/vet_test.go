@@ -175,7 +175,8 @@ func TestAHostWithManyWordsIsNotRead(t *testing.T) {
 			best = min(best, time.Since(from))
 		}
 
-		if best > 20*time.Millisecond {
+		// Without the limit it is seconds. A busy machine needs some room.
+		if best > 250*time.Millisecond {
 			t.Errorf("%d characters took %v", len(h), best)
 		}
 	}

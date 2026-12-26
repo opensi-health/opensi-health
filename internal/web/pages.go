@@ -2214,6 +2214,8 @@ func incidentDesc(name string, inc *incident.Incident, now time.Time) string {
 		shown := " Shown as " + inc.Current.Shown() + "."
 
 		switch {
+		case inc.LevelUnknown():
+			shown = " Shown as " + inc.Severity.Shown() + " at its worst."
 		case inc.Detail.LongRunning:
 			shown = " Not counted as down."
 		case !inc.Open():

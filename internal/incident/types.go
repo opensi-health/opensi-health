@@ -155,6 +155,10 @@ type Detail struct {
 	Cause    *Cause    `json:"cause,omitempty"`
 	Mentions []Mention `json:"mentions,omitempty"`
 	Denials  []Denial  `json:"denials,omitempty"`
+	// LevelNow is the level an open incident is shown at now (Incident.Current)
+	// as it is stored: a slug of status.Status. It is written on saving and
+	// read on loading (KeepLevel, ReadLevel), and means nothing between them.
+	LevelNow string `json:"level_now,omitempty"`
 	// Reach is set on an incident that opened on our checks that the API
 	// server answers, with no model call of ours failing (ServerCheck).
 	Reach bool `json:"reach,omitempty"`
@@ -211,7 +215,7 @@ func (i *Incident) Minor() bool {
 	return i.Detail.Impact == probe.ImpactMinor && i.FromOfficial() && i.Detail.Other == "" && !i.Detail.LongRunning
 }
 
-// SeverityWord is the one word a list says of how bad an incident was. For
+// SeverityWord is the word for how bad an incident got, its record. For
 // one the provider marks minor (Minor) it is the provider's mark, named as
 // theirs: it is not a level of ours.
 func (i *Incident) SeverityWord() string {
@@ -222,6 +226,43 @@ func (i *Incident) SeverityWord() string {
 	return i.Severity.Label()
 }
 
+// LevelNow is how bad an open incident is now: none of one that is over, that
+// had no problem at its last reading, or whose level now is not known.
+func (i *Incident) LevelNow() (status.Status, bool) {
+	return i.Current, i.Open() && !i.Recovering() && i.Current.Bad()
+}
+
+// Level is what a list shows an incident as: an open one as it is now, one
+// that is over at its worst. Of an open one whose level now is not known it is
+// the worst, which the words then say (LevelWord).
+func (i *Incident) Level() status.Status {
+	if i.Open() && i.Current.Bad() {
+		return i.Current
+	}
+
+	return i.Severity
+}
+
+// LevelUnknown reports whether an incident is open and how bad it is now is not
+// known: it was stored without, and nothing has been read since.
+func (i *Incident) LevelUnknown() bool { return i.Open() && i.Current == status.NoData }
+
+// LevelWord is the word a list says of an incident: the provider's own mark of
+// a minor one, or else its Level.
+//
+// One with no problem at its last reading has no level now: its word is that of
+// its worst, beside "recovering".
+func (i *Incident) LevelWord() string {
+	switch {
+	case i.Minor(), i.Recovering():
+		return i.SeverityWord()
+	case i.LevelUnknown():
+		return i.Severity.Label() + " at its worst"
+	}
+
+	return i.Level().Label()
+}
+
 // ShownLine is the one sentence that says what we show an incident as. Its
 // summary and timeline on the page, the line of one already open and the
 // alerts all say it from here:
@@ -230,9 +271,9 @@ func (i *Incident) SeverityWord() string {
 //	We show it as degraded now, a major outage at its worst.
 //	The provider marks it minor; we show it as degraded.
 //
-// Of one that is over, or had no problem at its last reading, it says "showed".
-//
-// Lists and badges give SeverityWord, the worst level or the provider's mark.
+// Of one that is over, or had no problem at its last reading, it says "showed",
+// and of one whose level now is not known "showed it as a major outage at its
+// worst". Lists give LevelWord.
 func (i *Incident) ShownLine() string {
 	level := i.Severity.Shown()
 	if i.Open() && i.Current.Bad() && i.Current != i.Severity {
@@ -240,7 +281,11 @@ func (i *Incident) ShownLine() string {
 	}
 
 	show := "show"
-	if i.quiet() {
+
+	switch {
+	case i.LevelUnknown():
+		show, level = "showed", level+" at its worst"
+	case i.quiet():
 		show, level = "showed", i.Severity.Shown()
 	}
 

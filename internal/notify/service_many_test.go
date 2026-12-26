@@ -52,11 +52,11 @@ func TestSC7ManyServicesAreOneMessage(t *testing.T) {
 	}
 
 	m := r.mail.sent[0]
-	if m.To != "ada@example.com" || !strings.Contains(m.Subject, "28 of your services are not answering") {
+	if m.To != "ada@example.com" || !strings.Contains(m.Subject, "28 of your services are failing our checks") {
 		t.Errorf("to %s: %q", m.To, m.Subject)
 	}
 
-	for _, want := range []string{`"Shop <2>": not answering since`, "And 3 more.", "look first at what they share"} {
+	for _, want := range []string{"Shop <2>: Failing since", "And 3 more.", "look first at what they share"} {
 		if !strings.Contains(m.Text, want) {
 			t.Errorf("the email lacks %q:\n%s", want, m.Text)
 		}
@@ -73,13 +73,13 @@ func TestSC7ManyServicesAreOneMessage(t *testing.T) {
 	_ = r.d.HandleServices(context.Background(), back)
 
 	// Its email waits for it to fail again, as it would have by itself.
-	if m := r.mail.sent[len(r.mail.sent)-1]; r.mail.count() != 2 || m.Subject != "3 of your services are answering again" || strings.Contains(m.Text, "Shop <2>") {
+	if m := r.mail.sent[len(r.mail.sent)-1]; r.mail.count() != 2 || m.Subject != "3 of your services are back" || strings.Contains(m.Text, "Shop <2>") {
 		t.Errorf("%d emails; the last is %q:\n%s", r.mail.count(), m.Subject, m.Text)
 	}
 
 	r.d.TellEnds(context.Background())
 
-	if m := r.mail.sent[len(r.mail.sent)-1]; r.mail.count() != 3 || m.Subject != `Recovered: "Shop <2>"` {
+	if m := r.mail.sent[len(r.mail.sent)-1]; r.mail.count() != 3 || !strings.HasPrefix(m.Subject, "Recovered: Shop <2>, after ") {
 		t.Errorf("%d emails; the last is %q", r.mail.count(), m.Subject)
 	}
 }
@@ -104,11 +104,11 @@ func TestManyServicesAreOneOfTheDaysEmails(t *testing.T) {
 		}
 	}
 
-	if r.mail.count() != limit || !strings.Contains(r.mail.sent[limit-1].Text, fmt.Sprintf("This is email %d of %d for today", limit, limit)) {
+	if r.mail.count() != limit || !strings.Contains(r.mail.sent[limit-1].Text, fmt.Sprintf("the last of today’s %d emails", limit)) {
 		t.Fatalf("%d emails, want %d; the last:\n%s", r.mail.count(), limit, r.mail.sent[r.mail.count()-1].Text)
 	}
 
-	if n, err := r.d.SendDigests(context.Background()); n != 1 || err != nil || strings.Count(r.mail.sent[limit].Text, "is not answering") != 5 {
+	if n, err := r.d.SendDigests(context.Background()); n != 1 || err != nil || strings.Count(r.mail.sent[limit].Text, "is failing our checks") != 5 {
 		t.Errorf("%d digests, %v:\n%s", n, err, r.mail.sent[r.mail.count()-1].Text)
 	}
 }

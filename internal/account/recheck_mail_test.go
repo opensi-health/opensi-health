@@ -101,7 +101,7 @@ func TestStoppingAlertsTellsEachSignInAddress(t *testing.T) {
 	}
 
 	for _, to := range []string{"ada@example.com", "bob@example.com"} {
-		if !strings.Contains(told[to], "Alerts to o***@example.org were stopped from a link in an alert email. They come to this address now.") {
+		if !strings.Contains(told[to], "Somebody pressed the link that stops alerts in an email to o***@example.org. So your alerts come to this address") {
 			t.Errorf("%s was told %q", to, told[to])
 		}
 	}

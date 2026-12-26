@@ -26,19 +26,16 @@ const (
 // privateTexts are the alerts about a customer's own checks. They say what
 // the check saw and nothing about the key: no part of it is ever in an alert.
 var privateTexts = template.Must(template.New("private").Parse(`
-{{- define "failing.subject"}}Your check "{{.Name}}" is failing{{end}}
-{{- define "failing.body"}}Your own check "{{.Name}}"{{if .Model}} on {{.Model}}{{end}} failed {{.Count}} times in a row.
+{{- define "failing.subject"}}Your check “{{.Name}}” is failing{{end}}
+{{- define "failing.body"}}{{.What}}
 
-Last result: {{.Reason}}
-First failed check: {{.Since}}
+{{.Failed}}
 
-Is it the provider, or only your key? The status of every service we track: {{.Status}}
+See whether the provider has a problem: {{.Status}}
 {{end}}
 
-{{- define "recovered.subject"}}Recovered: your check "{{.Name}}"{{end}}
-{{- define "recovered.body"}}Your own check "{{.Name}}"{{if .Model}} on {{.Model}}{{end}} passes again.
-
-It was failing for {{.Lasted}}, from {{.Since}}.
+{{- define "recovered.subject"}}Recovered: your check “{{.Name}}”, after {{.Lasted}}{{end}}
+{{- define "recovered.body"}}{{.Passes}}
 {{end}}
 
 {{- define "footer"}}
@@ -49,6 +46,28 @@ You get this because you added this check. Your checks and alert channels: {{.Ma
 type privateView struct {
 	Name, Model, Reason, Since, Lasted, Status, Manage string
 	Count                                              int
+}
+
+// on is " on gpt-x", for a check of one model.
+func (v privateView) on() string {
+	if v.Model == "" {
+		return ""
+	}
+
+	return " on " + v.Model
+}
+
+// What, Failed and Passes are the sentences both parts of the email say.
+func (v privateView) What() string { return capital(v.Reason) + "." }
+
+// Failed: see What.
+func (v privateView) Failed() string {
+	return "The check" + v.on() + " failed " + strconv.Itoa(v.Count) + " times in a row, first on " + v.Since + "."
+}
+
+// Passes: see What.
+func (v privateView) Passes() string {
+	return "The check" + v.on() + " passes again, after " + v.Lasted + ". It had failed since " + v.Since + "."
 }
 
 // reasons says in plain words what a failed check saw.
@@ -88,7 +107,7 @@ func privateMessage(a account.PrivateAlert, baseURL string, now time.Time) (Mess
 	}
 
 	v := privateView{
-		Name: oneLine(a.Name), Model: oneLine(a.Model), Reason: reason(a.Class), Since: a.Since.UTC().Format(stamp),
+		Name: oneLine(a.Name), Model: oneLine(a.Model), Reason: reason(a.Class), Since: clock(a.Since, now),
 		Lasted: Span(a.At.Sub(a.Since)), Status: baseURL + "/tools", Manage: baseURL + "/app/checks", Count: account.FailAlertAfter,
 	}
 
@@ -135,7 +154,7 @@ func privateMessage(a account.PrivateAlert, baseURL string, now time.Time) (Mess
 	return Message{
 		Subject: subject,
 		Text:    body + footer,
-		HTML:    mailtpl.Part(privateEmail(a.Failing, subject, v)),
+		HTML:    mailtpl.Part(privateEmail(a.Failing, v)),
 		Slack:   "*" + slackEscape(subject) + "*\n" + slackEscape(strings.TrimSpace(body)),
 		Discord: discordText(subject, body),
 		Chat:    chatText(subject, body),
@@ -182,31 +201,27 @@ func (d *Dispatcher) HandlePrivate(ctx context.Context, a account.PrivateAlert) 
 }
 
 // privateEmail is the HTML part of an alert about a team's own check.
-func privateEmail(failing bool, subject string, v privateView) mailtpl.Email {
+func privateEmail(failing bool, v privateView) mailtpl.Email {
 	e := mailtpl.Email{
-		Heading: subject,
-		Button:  mailtpl.Link{Label: "Open your checks", URL: v.Manage},
-		Why:     "You get this because you added this check on OpenSI Health.",
-		Manage:  mailtpl.Link{Label: "Your checks and alert channels", URL: v.Manage},
-	}
-
-	on := ""
-	if v.Model != "" {
-		on = " on " + v.Model
+		Button: mailtpl.Link{Label: "Open your checks", URL: v.Manage},
+		Why:    "You get this because you added this check on OpenSI Health.",
+		Manage: mailtpl.Link{Label: "Your checks and alert channels", URL: v.Manage},
 	}
 
 	if failing {
 		e.Chip = mailtpl.Chip{Label: "Failing", Slug: "major-outage"}
-		e.Preheader = "Last result: " + v.Reason + "."
-		e.Lead = []string{"Your own check \u201c" + v.Name + "\u201d" + on + " failed " + strconv.Itoa(v.Count) + " times in a row."}
-		e.Facts = []mailtpl.Fact{{Key: "Last result", Value: capital(v.Reason)}, {Key: "First failed", Value: v.Since}}
-		e.Secondary = mailtpl.Link{Label: "Is it the provider, or only your key? See every service's status", URL: v.Status}
-	} else {
-		e.Chip = mailtpl.Chip{Label: "Recovered", Slug: "operational"}
-		e.Preheader = "It was failing for " + v.Lasted + "."
-		e.Lead = []string{"Your own check \u201c" + v.Name + "\u201d" + on + " passes again."}
-		e.Facts = []mailtpl.Fact{{Key: "Failing for", Value: v.Lasted}, {Key: "From", Value: v.Since}}
+		e.Heading = "“" + v.Name + "” is failing"
+		e.Preheader = v.What()
+		e.Lead = []string{v.What(), v.Failed()}
+		e.Secondary = mailtpl.Link{Label: "See whether the provider has a problem", URL: v.Status}
+
+		return e
 	}
+
+	e.Chip = mailtpl.Chip{Label: "Recovered", Slug: "operational"}
+	e.Heading = "“" + v.Name + "” works again"
+	e.Preheader = v.Passes()
+	e.Lead = []string{v.Passes()}
 
 	return e
 }

@@ -31,7 +31,7 @@ func TestI22AnIncidentRowSaysWhatWhenHowLongAndHowBad(t *testing.T) {
 	}
 
 	// An open incident is not resolved, and a long title is cut.
-	long := &incident.Incident{ServiceName: "Anthropic", Severity: status.Degraded, StartedAt: now.Add(-27 * time.Minute),
+	long := &incident.Incident{ServiceName: "Anthropic", Severity: status.Degraded, Current: status.Degraded, StartedAt: now.Add(-27 * time.Minute),
 		Detail: incident.Detail{Source: incident.SourceOfficial, OfficialTitle: strings.Repeat("Claude for Microsoft 365 add-in ", 5)}}
 
 	got := RowLine(long, now)

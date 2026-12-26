@@ -61,7 +61,7 @@ func TestJourneyACheckWeRun(t *testing.T) {
 		}
 	}
 
-	if text := slack.all()[0].Body; !strings.Contains(text, "Your check \\\"Chat in production\\\" is failing") || !strings.Contains(text, "the provider refused your key") || strings.Contains(text, "sk-acme") {
+	if text := slack.all()[0].Body; !strings.Contains(text, "Your check “Chat in production” is failing") || !strings.Contains(text, "The provider refused your key") || strings.Contains(text, "sk-acme") {
 		t.Errorf("Slack reads %s", text)
 	}
 

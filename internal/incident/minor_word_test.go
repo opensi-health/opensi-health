@@ -106,8 +106,8 @@ func TestRelabelSpellsALevelAsWeDoNow(t *testing.T) {
 	}
 }
 
-// An open incident that has eased is listed by how bad it was at its worst.
-// Its summary says which word is which, so the two do not contradict.
+// The summary of an open incident that has eased says which level is now and
+// which was the worst, the one its record is kept by.
 func TestI104AnEasedIncidentSaysWhatItIsNowAndAtItsWorst(t *testing.T) {
 	m := NewManager()
 	o := read(status.Partial, note("a", "Errors", probe.OfficialPartial, at(0)))
@@ -116,7 +116,7 @@ func TestI104AnEasedIncidentSaysWhatItIsNowAndAtItsWorst(t *testing.T) {
 	o = read(status.Degraded, note("a", "Errors", probe.OfficialDegraded, at(0)))
 	inc := only(t, m.Observe(o, at(2)), Updated)[0]
 
-	if inc.SeverityWord() != "Partial outage" ||
+	if inc.SeverityWord() != "Partial outage" || inc.LevelWord() != "Degraded" ||
 		!strings.Contains(inc.Summary, "We show it as degraded now, a partial outage at its worst.") {
 		t.Errorf("listed as %q, summary %q", inc.SeverityWord(), inc.Summary)
 	}

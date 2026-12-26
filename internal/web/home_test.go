@@ -319,7 +319,7 @@ func TestTheAlertShownIsOfTheWorstOpenIncident(t *testing.T) {
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 
 	one := func(name string, st status.Status, ago, lasted time.Duration) *incident.Incident {
-		inc := &incident.Incident{Service: strings.ToLower(name), ServiceName: name, Severity: st, StartedAt: now.Add(-ago)}
+		inc := &incident.Incident{Service: strings.ToLower(name), ServiceName: name, Severity: st, Current: st, StartedAt: now.Add(-ago)}
 		inc.Detail.Source, inc.Detail.OfficialTitle = incident.SourceOfficial, name+" is failing."
 
 		if lasted > 0 {
@@ -328,6 +328,9 @@ func TestTheAlertShownIsOfTheWorstOpenIncident(t *testing.T) {
 
 		return inc
 	}
+
+	eased, unknown := one("Eased", status.Major, time.Minute, 0), one("Unknown", status.Major, time.Minute, 0)
+	eased.Current, unknown.Current = status.Degraded, status.NoData
 
 	long := one("Long", status.Major, 30*24*time.Hour, 0)
 	long.Detail.LongRunning = true
@@ -340,6 +343,10 @@ func TestTheAlertShownIsOfTheWorstOpenIncident(t *testing.T) {
 			"Worst: Major outage. Worst has a major outage. Worst is failing."},
 		"the newest of a kind": {[]*incident.Incident{one("Older", status.Partial, 2*time.Hour, 0), one("Newer", status.Partial, time.Hour, 0)},
 			"Newer: Partial outage. Newer has a partial outage. Newer is failing."},
+		"not one that was worse and has eased": {[]*incident.Incident{eased, one("Middle", status.Partial, time.Hour, 0)},
+			"Middle: Partial outage. Middle has a partial outage. Middle is failing."},
+		"not one whose level now is not known": {[]*incident.Incident{unknown, one("Small", status.Degraded, time.Hour, 0)},
+			"Small: Degraded. Small is degraded. Small is failing."},
 		"none open": {[]*incident.Incident{one("First", status.Major, 9*time.Hour, time.Hour), one("Last", status.Degraded, 3*time.Hour, time.Hour), long},
 			"Last: Degraded. Last is degraded. Last is failing."},
 		"not one that has not begun":      {[]*incident.Incident{one("Later", status.Major, -time.Hour, 0)}, ""},

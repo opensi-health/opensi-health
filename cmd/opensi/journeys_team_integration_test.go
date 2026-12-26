@@ -56,7 +56,7 @@ func TestJourneyATeam(t *testing.T) {
 
 	for to, how := range map[string]string{
 		bob:  "Sign in with this email address to see it:",
-		cleo: "This does not change the team you already have. To work in \"" + team + "\", sign in and choose it under \"Your teams\"",
+		cleo: "This does not change the team you already have. To work in “" + team + "”, sign in and choose it under “Your teams”",
 	} {
 		all := j.outside.mail(to)
 		m := all[len(all)-1]

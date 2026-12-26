@@ -707,6 +707,18 @@ func TestITIncidents(t *testing.T) {
 		t.Fatalf("read back %+v", g)
 	}
 
+	// It eases, and is read back as it is now: a restart does not make it
+	// worse. The incident itself is left as it was.
+	inc.Current = status.Partial
+
+	if err := s.SaveIncident(itCtx, &inc); err != nil || inc.Detail.LevelNow != "" {
+		t.Fatalf("SaveIncident: %v, level %q", err, inc.Detail.LevelNow)
+	}
+
+	if got, err = s.Incidents(itCtx, c, 0, at, at.Add(time.Hour), 10); err != nil || len(got) != 1 || got[0].Current != status.Partial || got[0].Severity != status.Major {
+		t.Fatalf("after it eased: %+v, %v", got, err)
+	}
+
 	// The same ID again updates the row.
 	inc.ResolvedAt, inc.OfficialStartedAt, inc.Summary = at.Add(30*time.Minute), at.Add(5*time.Minute), "Recovered"
 
