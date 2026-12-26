@@ -416,6 +416,8 @@ func TestPrivateServicesAppearNowhereElse(t *testing.T) {
 			t.Fatalf("its own team at %s: %d", path, code)
 		}
 
+		body = strings.ReplaceAll(body, "<wbr>", "")
+
 		for _, w := range want {
 			if !strings.Contains(body, w) {
 				t.Errorf("its own team at %s does not see %q", path, w)
@@ -431,7 +433,8 @@ func TestPrivateServicesAppearNowhereElse(t *testing.T) {
 	seen := func(who, request, sent, body string) {
 		t.Helper()
 
-		low, sent := strings.ToLower(body), strings.ToLower(sent)
+		// A place where an address may break is not a letter of it.
+		low, sent := strings.ReplaceAll(strings.ToLower(body), "<wbr>", ""), strings.ToLower(sent)
 
 		for _, mark := range []string{markName, markHost, markPath, markText, number, strings.ReplaceAll(markHost, ".", "-"), markApp, markAppHost} {
 			// An answer may repeat what was asked of it.
