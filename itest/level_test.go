@@ -97,6 +97,12 @@ func TestI165ARestartKeepsTheLevelNow(t *testing.T) {
 			t.Fatalf("the %s server is not up on its own database with these two pages alone", what)
 		}
 
+		eventually(t, 30*time.Second, "the "+what+" server answers", func() bool {
+			code, _ := p.get("/.well-known/alive")
+
+			return code == 200
+		})
+
 		return p
 	}
 
