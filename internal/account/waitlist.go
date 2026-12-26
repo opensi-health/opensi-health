@@ -480,7 +480,8 @@ func (c Capabilities) joined(f Feature, slug, name string, unwatched bool) strin
 // names it, says honestly that alerts are not sent yet, and its form carries
 // the service on.
 func (h *Handlers) comingSoon(ctx *gofr.Context, f Feature, source, service string, failure error) (any, error) {
-	data := map[string]any{"Title": f.Soon, "Heading": f.Soon, "Lead": f.Lead, "Feature": f, "Source": source, "FormID": "waitlist-" + f.Key}
+	data := map[string]any{"Title": f.Soon, "Heading": f.Soon, "Lead": f.Lead, "Feature": f, "Source": source, "FormID": "waitlist-" + f.Key,
+		"News": h.caps.news(f.Key, false)}
 
 	if slug, name := h.Waitlist.About(f.Key, service); slug != "" {
 		data["Title"] = "Get an email the next time " + name + " goes down"

@@ -221,3 +221,40 @@ func TestNarrowOperations(t *testing.T) {
 		p.shot(where)
 	}
 }
+
+// On the narrowest phone a button's text stays inside it, and the thanks for a
+// report stays on one line with its Undo.
+func TestNarrowButtonAndThanks(t *testing.T) {
+	s := discover(t)
+	p := open(t, phone())
+	resize(p, 320)
+
+	// A service we have no source for: its button names it, which is long.
+	const soon = "/is-midjourney-down"
+
+	p.see(soon, p.goTo(soon), 200, "")
+
+	// The text keeps clear of the button's edges.
+	if room := p.num(`(function () { var b = document.querySelector('.service-alerts button[type="submit"]'), r = document.createRange();
+		r.selectNodeContents(b); var t = r.getBoundingClientRect(), o = b.getBoundingClientRect();
+		return Math.min(t.left - o.left, o.right - t.right); })()`); room < 8 {
+		failf(t, "%s at 320px: the button's text has %.0fpx beside it, want 8 or more", soon, room)
+	}
+
+	path := "/status/" + s.slug
+
+	steadyHour()
+	p.see(path, p.goTo(path), 200, "")
+	p.click(path+" report button", ".svc-report button")
+	p.until(path+": the thanks", `document.querySelector('.svc-report .pill.ok') !== null`)
+
+	if off := p.num(`(function () { var m = e => { var r = document.querySelector(e).getBoundingClientRect(); return r.top + r.height / 2; };
+		return Math.abs(m('.svc-report .pill') - m('.svc-report .btn3')); })()`); off > 4 {
+		failf(t, "%s at 320px: Undo is not beside the thanks, it is %.0fpx lower", path, off)
+	}
+
+	// Taken back, so that no other test counts it.
+	p.click(path+" Undo", ".svc-report .btn3")
+	p.until(path+": taken back", `document.querySelector('.svc-report .pill.plain') !== null`)
+	p.clean(path)
+}

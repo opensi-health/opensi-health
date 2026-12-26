@@ -29,7 +29,7 @@ of the section, and of one service. The dashboard's page renders "my-services". 
 </form>
 <div class="tw"><table class="t st sel"><thead><tr><th scope="col" class="ck"><label><input type="checkbox" id="bulk-page" hidden><span class="sr">Select every service on this page</span></label></th><th scope="col">Service</th><th scope="col">State</th><th scope="col">Answered, 24 h</th><th scope="col" class="x">Every</th><th scope="col">Alerts go to</th><th scope="col">Last check</th></tr></thead><tbody>
 {{range $v.Rows}}<tr><td class="ck"><input type="checkbox" name="id" value="{{.ID}}" form="bulk-form" aria-label="Select {{.Name}}"></td>
-<td><span class="svc"><span><a href="/app/services/{{.ID}}">{{.Name}}</a><br><span class="mono faint brk">{{.Short}}</span></span></span></td>
+<td><span class="svc"><span><a href="/app/services/{{.ID}}">{{.Name}}</a><br><span class="mono faint brk">{{range $i, $part := .ShortParts}}{{if $i}}<wbr>{{end}}{{$part}}{{end}}</span></span></span></td>
 <td data-l="State"><span class="pill {{.Pill}}">{{dot .Pill}}{{.State}}</span>{{with .Since}} <span class="sub">{{.}}</span>{{end}}{{with .Note}}<small class="sub why">{{.}}</small>{{end}}</td>
 <td data-l="Answered, 24 h">{{.Answered}}</td><td data-l="Every" class="sub when x">{{.Every}}</td><td data-l="Alerts go to" class="sub">{{.Channels}}</td><td data-l="Last check" class="sub">{{.Last}}</td></tr>{{end}}
 </tbody></table></div>

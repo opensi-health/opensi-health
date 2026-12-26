@@ -34,7 +34,7 @@
 {{if .Open}}<section class="pane acts-row" id="refunds" aria-labelledby="refunds-h"><div class="pane-h"><h2 id="refunds-h">Money owed back</h2></div>
 <div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">Amount</th><th scope="col">Why</th><th scope="col">State</th><th scope="col">Dodo takes it until</th><th scope="col" class="r"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Open}}<tr><td data-l="Sponsor" class="what"><b>{{.Name}}</b><small class="mono break-words">{{.PaymentID}}</small></td><td data-l="Amount" class="what"><b>{{.Amount}}</b><small>{{.Unused}} of {{.Of}} not used</small></td><td data-l="Why">{{.Why}}</td>
-<td data-l="State">{{.State}}{{with .Note}}<small>{{.}}</small>{{end}}</td><td data-l="Dodo takes it until">{{.Until}}{{if .Late}}<small class="err">Over: pay it back another way</small>{{end}}</td>
+<td data-l="State">{{.State}}{{with .Note}} <small>{{.}}</small>{{end}}</td><td data-l="Dodo takes it until">{{.Until}}{{if .Late}}<small class="err">Over: pay it back another way</small>{{end}}</td>
 <td class="r"><div class="row-acts">{{if .Send}}<a class="bt bt-p bt-sm" href="{{$path}}?do=refund&amp;id={{.ID}}" aria-label="Refund {{.Name}}">Refund</a>{{end}}{{if .ByHand}}<a class="bt bt-s bt-sm" href="{{$path}}?do=byhand&amp;id={{.ID}}" aria-label="{{.Name}} was paid back another way">Paid another way</a>{{end}}{{if .Look}}<form method="post" action="{{$path}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="bt bt-s bt-sm" name="do" value="look" type="submit">Look again</button></form>{{end}}</div></td></tr>
 {{end}}</tbody></table></div></section>{{end}}
 
@@ -45,7 +45,7 @@
 
 {{if .Rest}}<details class="pane" id="rest"><summary class="pane-h"><h2>All others</h2><span class="sub">{{len .Rest}}</span></summary>
 <div class="tw"><table class="t st"><thead><tr><th scope="col">Sponsor</th><th scope="col">State</th><th scope="col">Days (UTC)</th><th scope="col">Wanted</th></tr></thead><tbody>
-{{range .Rest}}<tr><td data-l="Sponsor" class="what"><b>{{.Name}}</b>{{if .Test}} <span class="badge">Test</span>{{end}}<small class="break-words">{{.URL}}</small></td><td data-l="State">{{.State}}{{with .Note}}<small>{{.}}</small>{{end}}</td><td data-l="Days (UTC)" class="sub">{{.Days}}</td><td data-l="Wanted" class="what">{{.Length}}<small>{{.Price}}</small></td></tr>{{end}}
+{{range .Rest}}<tr><td data-l="Sponsor" class="what"><b>{{.Name}}</b>{{if .Test}} <span class="badge">Test</span>{{end}}<small class="break-words">{{.URL}}</small></td><td data-l="State">{{.State}}{{with .Note}} <small>{{.}}</small>{{end}}</td><td data-l="Days (UTC)" class="sub">{{.Days}}</td><td data-l="Wanted" class="what">{{.Length}}<small>{{.Price}}</small></td></tr>{{end}}
 </tbody></table></div></details>{{end}}
 
 {{if eq $do "settings"}}

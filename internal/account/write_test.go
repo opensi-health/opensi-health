@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"gofr.dev/pkg/gofr"
+
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
@@ -1039,6 +1041,33 @@ func (r *writeRig) old(feature string, emails ...string) []string {
 	}
 
 	return ids
+}
+
+// The weekly email's list sends one confirmation email, which has no link to
+// leave the list with: its page doesn't promise one.
+func TestTheWaitlistFormPromisesALinkWhereThereIsOne(t *testing.T) {
+	r := newWriteRig(t, nil)
+
+	for key, want := range map[string]bool{FeaturePlanPro: true, FeatureWeeklyEmail: false} {
+		f, _ := FeatureOf(key)
+
+		out, err := r.req(func(ctx *gofr.Context) (any, error) {
+			return r.h.comingSoon(ctx, f, "/waitlist", "", nil)
+		}, exchange("", nil), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := strings.Contains(html(t, out), "Every email has a link that takes you off the list."); got != want {
+			t.Errorf("%s: promises a link in every email: %v, want %v", key, got, want)
+		}
+	}
+}
+
+func TestOnePersonWasPromisedOneEmail(t *testing.T) {
+	if got := onlyOne(1); !strings.HasPrefix(got, "1 person was promised one email,") {
+		t.Errorf("one person: %q", got)
+	}
 }
 
 // Who was promised one email is not offered, ticked, accepted

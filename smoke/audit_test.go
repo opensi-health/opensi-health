@@ -314,6 +314,19 @@ func TestAuditLogActivity(t *testing.T) {
 
 	a.page("the audit log, all rows")
 
+	// From a tablet to a laptop the rows fit, with nothing to scroll to.
+	for _, w := range []int64{720, 768, 1024, 1280, 1281, 1366, 1400} {
+		resize(a, w)
+		a.goTo("/admin/audit")
+
+		if in := a.num(`(e => e.scrollWidth - e.clientWidth)(document.querySelector("#rows .tw"))`); in > 0 {
+			failf(t, "/admin/audit at %dpx: the table scrolls sideways by %.0fpx", w, in)
+		}
+	}
+
+	resize(a, 1280)
+	a.goTo("/admin/audit")
+
 	// Filter by action: the form, not a typed URL. It is in a side panel.
 	a.click("/admin/audit Filter", `main .ph a[href="#filters"]`)
 	a.fill("/admin/audit filter", "#audit-action", "apikey.")

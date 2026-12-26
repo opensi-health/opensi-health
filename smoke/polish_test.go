@@ -128,6 +128,7 @@ func TestFocusGoesIntoPanels(t *testing.T) {
 		p.until(vp+": the cursor is in Edit alert", `document.querySelector("#edit-alert").contains(document.activeElement) && document.activeElement !== document.body`)
 		p.run("Escape", waitFor, chromedp.KeyEvent(kb.Escape))
 		p.until(vp+": the panel is shut and ?edit is gone", `!document.querySelector("#edit-alert.open") && location.search.indexOf("edit") < 0`)
+		p.until(vp+": the cursor is back on the button that opened it", `(document.activeElement.getAttribute("aria-label") || "").indexOf("Edit the") === 0`)
 
 		p.goTo("/app/keys#add-key")
 		p.fill("name", "#key-name", strings.Repeat("k", 120))

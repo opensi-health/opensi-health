@@ -324,6 +324,26 @@ func answeredOf(c myservices.Counts) string {
 	return grouped(c.Answered) + " of " + grouped(c.Checks)
 }
 
+// ShortParts is Short in the pieces a narrow column may break it between:
+// before a dot and after a slash, so that no word is cut.
+func (r serviceRow) ShortParts() []string {
+	var parts []string
+
+	for _, step := range strings.SplitAfter(r.Short, "/") {
+		for i, label := range strings.Split(step, ".") {
+			if i > 0 {
+				label = "." + label
+			}
+
+			if label != "" {
+				parts = append(parts, label)
+			}
+		}
+	}
+
+	return parts
+}
+
 func (h *Handlers) serviceRow(v myservices.View, chans []store.AlertChannel, plan Plan) serviceRow {
 	now, shown := h.d.Now(), v.Shown()
 

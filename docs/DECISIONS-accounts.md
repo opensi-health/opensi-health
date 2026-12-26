@@ -844,7 +844,6 @@ page (`/sponsor`, `/admin/sponsors`, tables `sponsor_*`).
 | Every change of the slot locks the one row of the settings first | Two payments at once are taken one after the other, and the second sees what the first did |
 | A secured week takes the place of a sign that is not secured. Those that wait keep their order and move later | It is what a secured week is for, and the page says so beside the other prices |
 | Days that come free (before a date a secured week moved, or of a sign taken down) go to whoever pays next and fits there. Nobody who waits is moved up | A later date is already what they were told. The rules say a later buyer can get those days |
-| Where days come free, those who wait move up, in the order they stood in, and are emailed the new date. A sign that moves up may then be up sooner than its buyer planned: they can have the money of the days not used | "First paid, first served": the days would otherwise go to whoever pays next, ahead of those who wait |
 | A day that has begun counts as unused, and tax is paid back with it | In doubt the sponsor gets the money |
 | Money goes back only on an operator's press, once. A press with no answer from Dodo is looked up there before another can be made | Two refunds for one press cannot be taken back |
 | Dodo takes a refund for 30 days after a payment. After that the page says to pay it back another way and to record it | The days count from the payment, and somebody who waits pays before their sign goes up |

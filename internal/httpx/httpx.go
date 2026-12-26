@@ -253,6 +253,8 @@ type Options struct {
 	SmallForms []string
 	// Uploads lists the paths, whole, that take a form with a file in it.
 	Uploads []string
+	// UploadsOpen reports whether those paths take one now. nil means always.
+	UploadsOpen func() bool
 }
 
 // ForLog makes the request GoFr's request log reads hold no link secret and no
@@ -310,7 +312,7 @@ func Middleware(o Options) func(http.Handler) http.Handler {
 				ct := r.Header.Get("Content-Type")
 				form := strings.HasPrefix(ct, "application/x-www-form-urlencoded")
 
-				if slices.Contains(o.Uploads, r.URL.Path) && strings.HasPrefix(ct, "multipart/form-data") {
+				if slices.Contains(o.Uploads, r.URL.Path) && strings.HasPrefix(ct, "multipart/form-data") && (o.UploadsOpen == nil || o.UploadsOpen()) {
 					// Each is held in memory, so there are only so many at once,
 					// and none for long.
 					select {

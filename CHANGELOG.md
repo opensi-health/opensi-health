@@ -5,6 +5,31 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.35 (2026-12-26)
+
+### Fixed
+
+- **Partial outage where a provider's own page says that part of it works.**
+  Mistral's page marked an incident critical while six of its parts were partly
+  out and ten were up, and we said Major outage. Where a page lists its parts,
+  some have a problem, none is fully out and one or more is up, we now say
+  Partial outage at most, for the service and for the incident. Docs or a website
+  that are up don't count for that, and where a page also lists other companies'
+  parts its own mark stands. An incident that was shown as Major outage
+  keeps that as its worst.
+- The methodology page says rightly how a title with only "outage" or
+  "downtime" is read: as Partial outage.
+- The weekly email's waitlist page says that you get one email from it. It said
+  that every email has a link to leave the list, which its one confirmation
+  email doesn't have.
+- On a tablet, an address under My services no longer breaks in the middle of
+  a word.
+- The admin's audit log no longer scrolls sideways on a tablet or a laptop: each row
+  is shown in full.
+- On the narrowest phones, the button on the page of a service we don't watch
+  yet shows all of its text, and Undo stays beside the thanks for a report.
+- Pressing Escape while you edit an alert takes you back to its Edit button.
+
 ## v0.1.34 (2026-12-26)
 
 ### Added

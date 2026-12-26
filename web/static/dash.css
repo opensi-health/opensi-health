@@ -820,6 +820,15 @@ details.pane[open] > summary { border-bottom: 1px solid var(--line); }
   .app .wl-b table.t :is(th, td):last-child { padding-right: 0; }
 }
 @media (min-width: 720px) and (max-width: 1140px) { .app :is(.alerts, #services, #sent) .x { display: none; } }
+/* The audit log's six columns don't fit here: each row is three cells by two. */
+@media (min-width: 720px) and (max-width: 1399px) {
+  .app #rows table.st, .app #rows table.st tbody { display: block; }
+  .app #rows table.st thead { display: none; }
+  .app #rows table.st tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 24px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
+  .app #rows table.st tr:last-child { border-bottom: 0; }
+  .app #rows table.st td { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .app #rows table.st td[data-l]:not([data-l=When])::before { content: attr(data-l) ": "; color: var(--sub); }
+}
 @media (prefers-reduced-motion: reduce) { .app .panel > .scrim, .app .drawer { animation: none; } .app summary svg.i { transition: none; } }
 
 /* Below 1024px: the same bottom bar as the public site. */
@@ -1016,7 +1025,7 @@ html[data-theme="dark"]:has(> body.app) { background: #0c1416; }
 @media (min-width: 720px) { .app table.offers :is(th, td) { padding-inline: 12px; } .app table.offers small { overflow-wrap: anywhere; } .app table.offers .row-acts { flex-wrap: wrap; } }
 /* the sponsors: a logo beside its name, and before a yes the logo large */
 .sp-who { display: flex; align-items: center; gap: 12px; } .sp-who > span { min-width: 0; } .sp-who img, .sp-look img { flex: none; border-radius: 22%; outline: 1px solid var(--line, rgba(128, 128, 128, .3)); outline-offset: -1px; }
-#price-form .fld { margin-bottom: 16px; } #signs td small, #refunds td small { display: block; }
+#price-form .fld { margin-bottom: 16px; } #signs td small, #refunds td small, #rest td small { display: block; }
 .sp-look { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; } .sp-checks { margin: 8px 0 16px; padding-left: 20px; list-style: disc; } .sp-checks li { margin: 4px 0; } .sp-switch { display: grid; gap: 12px; justify-items: start; margin-top: 24px; padding: 16px; }
 /* A website can be 300 characters with no place to break. */
 .app #asks td a { overflow-wrap: anywhere; } @media (min-width: 720px) { .app #asks .row-acts { flex-wrap: wrap; } }

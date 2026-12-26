@@ -274,7 +274,7 @@ func startSite(t *testing.T) *e2e {
 
 	app := gofr.New()
 
-	harden(app, s, site, nil)
+	harden(app, s, site, nil, nil)
 	site.Register(app)
 
 	api.New(api.Deps{

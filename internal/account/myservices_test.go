@@ -144,7 +144,7 @@ func TestMyServicesWalk(t *testing.T) {
 		"Your own websites and APIs", "A check can run late at busy times", "from one server", `id="own-calls"`)
 
 	id := r.add(cookie, "Checkout", "https://shop.example.com/health")
-	r.must("the list before a check", r.pages(cookie, "/app/services"), "Checkout", ">shop.example.com/health<", "Checking", "1 of 20 on Free")
+	r.must("the list before a check", r.pages(cookie, "/app/services"), "Checkout", ">shop<wbr>.example<wbr>.com/<wbr>health<", "Checking", "1 of 20 on Free")
 
 	r.check()
 	r.must("the list", r.pages(cookie, "/app/services"), "Answering", "1 of 1", "5 min", "ada@example.com", "0 s ago")
