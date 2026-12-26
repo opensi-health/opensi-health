@@ -210,6 +210,28 @@ func TestI164AnIncidentFiledForEachPartIsOne(t *testing.T) {
 		}
 	}
 
+	// Each part's one entry is dated at its start: the incident began with the
+	// earliest, whichever part is read, open or over.
+	later := func(s string) string { return strings.Replace(s, "23:24:04", "23:34:04", 1) }
+	start := time.Date(2026, 12, 25, 23, 24, 4, 0, time.UTC)
+
+	apart := read("Grok", feed(outage(later(entry("Grok", "Android", "android-app", "ps_1", "investigating"))), entry("Grok", "grok.com", "grok-com", "ps_1", "investigating")))
+	if !apart.IncidentStarted.Equal(start) || apart.State != probe.OfficialMajor {
+		t.Errorf("parts of different dates = %v from %v, want from %v", apart.State, apart.IncidentStarted, start)
+	}
+
+	apart = read("Grok", feed(later(entry("Grok", "Android", "android-app", "ps_1", "resolved")), entry("Grok", "grok.com", "grok-com", "ps_1", "resolved")))
+	if e := probe.UnpackEnded(apart.Ended); len(e) != 1 || !e[0].End.Equal(start) {
+		t.Errorf("over, of different dates = %+v, want no date after the start", e)
+	}
+
+	// Where a part has an entry for each update, it is over with the last.
+	apart = read("Grok", feed(entry("Grok", "Android", "android-app", "ps_1", "investigating"), strings.Replace(entry("Grok", "Android", "android-app", "ps_1", "resolved"), "23:24:04", "23:28:00", 1),
+		entry("Grok", "grok.com", "grok-com", "ps_1", "investigating"), strings.Replace(entry("Grok", "grok.com", "grok-com", "ps_1", "resolved"), "23:24:04", "23:36:00", 1)))
+	if e := probe.UnpackEnded(apart.Ended); len(e) != 1 || e[0].End.Format("15:04") != "23:36" {
+		t.Errorf("closed one after the other = %+v, want 23:36", e)
+	}
+
 	// None of it is the API's, Cursor's or the bot's.
 	for _, product := range []string{"Grok API", "Grok Build", "Grok Bot"} {
 		if got := read(product, feed(four("investigating")...)); got.State != probe.OfficialOperational || got.Notices != "" {

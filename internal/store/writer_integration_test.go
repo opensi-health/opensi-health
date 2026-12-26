@@ -267,3 +267,28 @@ func TestITWriterCountsARedeliveredResultOnce(t *testing.T) {
 		t.Errorf("memory holds %+v, want n=1", bs)
 	}
 }
+
+// A page that shows a problem and names no incident is stored with no title:
+// our description of its state would come back as one.
+func TestITWriterStoresNoTitleForAPageThatGaveNone(t *testing.T) {
+	s, db := itStore(t)
+	b := writerBundle(t)
+	page := officialMonitor(t, b)
+	w := &Writer{Store: s, History: engine.NewHistory(), Catalog: func() *catalog.Catalog { return b.Catalog }}
+
+	w.Add(probe.Result{MonitorID: page.ID, At: at, Region: "bom", Class: probe.OK,
+		Official: &probe.OfficialState{State: probe.OfficialPartial, Description: probe.OwnPartial}})
+
+	if err := w.Flush(itCtx, at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := itText(t, db, `SELECT title FROM official_events`); got != "" {
+		t.Errorf("stored %q as its title", got)
+	}
+
+	open, err := s.OpenOfficialEvents(itCtx)
+	if err != nil || len(open) != 1 {
+		t.Fatalf("open = %v, %v", open, err)
+	}
+}

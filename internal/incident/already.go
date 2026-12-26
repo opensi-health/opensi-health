@@ -1,9 +1,12 @@
 package incident
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/opensi-health/opensi-health/internal/probe"
 )
 
 // FirstReadWindow is how soon after our first reading of a service its page
@@ -161,6 +164,121 @@ func reclose(inc *Incident) bool {
 	inc.Detail.Timeline = lines
 
 	return changed
+}
+
+// acknowledgedLine says of a measured incident that the page reports it too,
+// and acknowledgedQuote gives what was taken for the page's words.
+const (
+	acknowledgedLine  = "Official status page acknowledges the problem."
+	acknowledgedQuote = "Official status page acknowledges: "
+)
+
+// idsKept is when every incident a page lists had come to be kept under the
+// page's own id. One with none that opened later with a title quoted was opened
+// from what was stored before a restart.
+var idsKept = time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+
+// quotedTitle is the sentence that quotes a title as an incident the page
+// lists: of the service, or of another product of the page.
+var quotedTitle = regexp.MustCompile(` (lists|listed) an incident( on another [^“”]+ product)?: “([^”]*)”\.`)
+
+// unquote takes back a title that the page never gave. After a restart our own
+// words for its state ("Partial outage") were taken for one, and the incident
+// said that the page listed it.
+func unquote(inc *Incident) bool {
+	d := &inc.Detail
+	changed := retext(inc, func(s string) string {
+		if said, ok := strings.CutPrefix(s, acknowledgedQuote); ok && probe.OwnWords(strings.TrimSuffix(said, ".")) {
+			return acknowledgedLine
+		}
+
+		return s
+	})
+
+	if !probe.OwnWords(d.OfficialTitle) || len(d.Timeline) == 0 {
+		return changed
+	}
+
+	// Opened with the title after a colon, or quoted while an incident the
+	// page named could still have no id: the page did name it so.
+	first := d.Timeline[0].Text
+	if strings.Contains(first, ": "+d.OfficialTitle+".") ||
+		strings.Contains(first, "“") && (inc.StartedAt.Before(idsKept) || !strings.Contains(first, "“"+d.OfficialTitle+"”")) {
+		return changed
+	}
+
+	return Unname(inc) || changed
+}
+
+// Unname takes back the title of an incident read from a page that names none,
+// and reports whether it changed something. One under an id of the page, or
+// with the page's headline, is left as it is.
+func Unname(inc *Incident) bool {
+	d := &inc.Detail
+	if d.VendorID != "" || d.Headline != "" {
+		return false
+	}
+
+	changed := retext(inc, func(s string) string {
+		if strings.HasPrefix(s, acknowledgedQuote) {
+			return acknowledgedLine
+		}
+
+		return s
+	})
+
+	title := d.OfficialTitle
+	if !inc.FromOfficial() || title == "" {
+		return changed
+	}
+
+	d.OfficialTitle = ""
+
+	retext(inc, func(s string) string {
+		s = quotedTitle.ReplaceAllStringFunc(s, func(m string) string {
+			found := quotedTitle.FindStringSubmatch(m)
+			if found[3] != title {
+				return m
+			}
+
+			reports := " reports"
+			if found[1] == "listed" {
+				reports = " reported"
+			}
+
+			return reports + " a problem" + found[2] + "."
+		})
+
+		// The first line of one that opened so, or was open when we started.
+		for _, line := range []string{alreadyListed, alreadyReported} {
+			s = strings.Replace(s, line+": “"+title+"”.", alreadyReported+".", 1)
+		}
+
+		return strings.Replace(s, officialListsLine+"“"+title+"”.", officialFirstLine+"a problem.", 1)
+	})
+	unstart(inc)
+
+	return true
+}
+
+// unstart takes back the start of an incident the page did not name: it gave
+// none, and what was kept as its own is the time of our reading.
+func unstart(inc *Incident) {
+	if inc.Detail.VendorStarted.IsZero() {
+		return
+	}
+
+	inc.Detail.VendorStarted = time.Time{}
+	inc.Detail.Timeline = slices.DeleteFunc(inc.Detail.Timeline, func(e Entry) bool {
+		return strings.HasPrefix(e.Text, "The provider gives ") && strings.HasSuffix(e.Text, " as the start.")
+	})
+
+	at := inc.ResolvedAt
+	if inc.Open() {
+		at = time.Now()
+	}
+
+	inc.Summary = Summarise(inc, at)
 }
 
 // unlist puts right the stored lines that say of an incident the page never

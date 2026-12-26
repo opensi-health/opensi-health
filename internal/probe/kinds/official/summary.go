@@ -702,7 +702,7 @@ func parseInstatus(body []byte) (probe.OfficialState, error) {
 	case "UP":
 		out.State, out.Description = probe.OfficialOperational, "All Systems Operational"
 	case "HASISSUES":
-		out.State, out.Description = probe.OfficialDegraded, "Experiencing issues"
+		out.State, out.Description = probe.OfficialDegraded, probe.OwnIssues
 	case "UNDERMAINTENANCE":
 		out.State, out.Description = probe.OfficialMaintenance, "Under maintenance"
 	default:

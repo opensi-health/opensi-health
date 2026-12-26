@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/opensi-health/opensi-health/internal/probe"
 )
 
 // Where the times people were affected come from (Incident.ImpactFrom).
@@ -95,7 +97,7 @@ const (
 	updatesMax  = 60
 	updateRunes = 4000
 	titleRunes  = 300
-	partsMax    = 60
+	partsMax    = probe.PartsMax
 )
 
 // Key names the record among all vendors' incidents.

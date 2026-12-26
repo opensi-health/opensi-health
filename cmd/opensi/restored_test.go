@@ -32,3 +32,22 @@ func TestTheStateRebuiltAtBoot(t *testing.T) {
 		}
 	}
 }
+
+// Our own words for a page that named no incident are stored in place of a
+// title. They do not come back as one, nor the time of our reading as its start.
+func TestOurOwnWordsDoNotComeBackAsATitle(t *testing.T) {
+	acme := &catalog.Service{Slug: "acme", Official: &catalog.OfficialSpec{Format: "betterstack"}}
+	began := testNow.Add(-time.Hour)
+
+	for title, kept := range map[string]bool{
+		"Partial outage": false, "Major outage": false, "Degraded performance": false, "Experiencing issues": false,
+		"Copilot: partial outage": false, "Calls fail": true, "Partial outage of the API": true,
+	} {
+		open := map[string]probe.OfficialState{"acme": {State: probe.OfficialPartial, IncidentTitle: title, Description: title, IncidentStarted: began}}
+		got := restoredState(open, acme, &catalog.Monitor{Service: "acme"}, testNow)
+
+		if got.State != probe.OfficialPartial || got.Description != title || (got.IncidentTitle == title) != kept || got.IncidentStarted.IsZero() == kept {
+			t.Errorf("%q: %+v", title, got)
+		}
+	}
+}

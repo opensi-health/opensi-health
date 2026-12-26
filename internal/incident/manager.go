@@ -49,6 +49,7 @@ type Observation struct {
 	OfficialBad     bool
 	OfficialStarted time.Time // the vendor's own start time, if it gives one
 	OfficialTitle   string
+	Restored        bool // the official fields are what was stored before a restart
 	// OfficialModel is the one model the vendor's incident is about, on a
 	// page that files an incident per model.
 	OfficialModel string
@@ -480,7 +481,7 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		inc.Detail.OfficialTitle = titled(o.OfficialTitle)
 		inc.Detail.Model = o.OfficialModel
 		inc.Detail.Impact = o.OfficialImpact
-		inc.Detail.Parts = lines(o.OfficialParts)
+		addParts(&inc.Detail, lines(o.OfficialParts))
 		inc.Detail.Headline = OneLine(o.Headline)
 		inc.Detail.PageOwner = o.Owner
 		if inc.Detail.Impact == "" {
@@ -542,7 +543,7 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 	if o.Source == "official" {
 		first = "The official status page reports a problem"
 		if inc.Detail.OfficialTitle != "" {
-			first = "The official status page lists an incident: “" + inc.Detail.OfficialTitle + "”"
+			first = officialListsLine + "“" + inc.Detail.OfficialTitle + "”"
 		}
 
 		first += ". " + inc.ShownLine()
@@ -626,14 +627,16 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 		inc.Detail.LongRegions = o.LongRegions
 	}
 
-	// The page may name the incident a reading or two after it shows it.
-	if inc.FromOfficial() && inc.Detail.OfficialTitle == "" {
+	// The page may name the incident a reading or two after it shows it. What
+	// was stored before a restart is no such reading: it can be the page's
+	// headline, stored where a title goes.
+	if inc.FromOfficial() && inc.Detail.OfficialTitle == "" && !o.Restored {
 		inc.Detail.OfficialTitle = titled(o.OfficialTitle)
 		inc.Detail.Model = o.OfficialModel
 	}
 
 	if inc.FromOfficial() && o.OfficialBad {
-		inc.Detail.Parts = union(inc.Detail.Parts, lines(o.OfficialParts))
+		noted = addParts(&inc.Detail, lines(o.OfficialParts)) || noted
 	}
 
 	var events []Event
@@ -765,9 +768,9 @@ func (m *Manager) note(s *state, o Observation, now time.Time) {
 	if o.OfficialBad && inc.OfficialStartedAt.IsZero() && o.Source != "official" {
 		inc.OfficialStartedAt = acknowledged(s, o, now)
 
-		text := "Official status page acknowledges the problem."
+		text := acknowledgedLine
 		if o.OfficialTitle != "" {
-			text = "Official status page acknowledges: " + o.OfficialTitle + "."
+			text = acknowledgedQuote + o.OfficialTitle + "."
 		}
 
 		inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{At: now, Text: text, Tone: ToneOfficial})
@@ -1257,4 +1260,19 @@ func clone(i *Incident) Incident {
 	}
 
 	return c
+}
+
+// addParts adds the parts a page names to those already kept, up to
+// probe.PartsMax, counts the rest, and reports whether that changed something.
+func addParts(d *Detail, parts []string) bool {
+	all, more := union(slices.Clone(d.Parts), parts), 0
+	if len(all) > probe.PartsMax {
+		all, more = all[:probe.PartsMax], len(all)-probe.PartsMax
+	}
+
+	more = max(more, d.MoreParts)
+	changed := more != d.MoreParts || !slices.Equal(all, d.Parts)
+	d.Parts, d.MoreParts = all, more
+
+	return changed
 }

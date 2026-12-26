@@ -274,7 +274,9 @@ func (m *Manager) observeNotices(o Observation, now time.Time) []Event {
 	// which adopts the first notice the page does list.
 	unnamed := slices.ContainsFunc(set.tracks, func(t *state) bool { return t.open.Detail.VendorID == "" })
 	if len(notices) == 0 && o.OfficialBad && (len(set.tracks) == 0 || unnamed) {
-		notices = []Notice{{Notice: probe.Notice{Title: o.OfficialTitle, Started: o.OfficialStarted, Impact: o.OfficialImpact}}}
+		notices = []Notice{{Notice: probe.Notice{
+			Title: o.OfficialTitle, Started: o.OfficialStarted, Impact: o.OfficialImpact, Parts: lines(o.OfficialParts),
+		}}}
 	}
 
 	matched := match(set.tracks, notices)
@@ -477,7 +479,7 @@ func (m *Manager) openNotice(set *noticeSet, base *state, p *pending, o Observat
 
 	ev := m.open(t, o, now)
 	t.open.Detail.VendorID, t.open.Detail.VendorName = n.ID, titled(n.Name)
-	t.open.Detail.Parts = slices.Clone(n.Parts)
+	addParts(&t.open.Detail, n.Parts)
 	t.open.Detail.Untold = n.ID != "" && set.already[n.ID] && sev <= set.told
 	delete(set.already, n.ID)
 
@@ -582,9 +584,7 @@ func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Po
 		inc.Detail.LongRegions, changed = n.Region, true
 	}
 
-	if parts := union(slices.Clone(inc.Detail.Parts), n.Parts); len(parts) != len(inc.Detail.Parts) {
-		inc.Detail.Parts, changed = parts, true
-	}
+	changed = addParts(&inc.Detail, n.Parts) || changed
 
 	changed = stretches(inc, n.Earlier, n.Since) || changed
 

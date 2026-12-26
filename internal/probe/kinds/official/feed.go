@@ -350,12 +350,16 @@ func group(title string) (string, string) {
 // Such a page files one incident once for each part it touched ("[Grok: iOS]",
 // "[Grok: grok.com]"), with one id and a link of its own for each. It is one
 // incident: it goes by the id, and is read from the part that is worst off, by
-// rank, the first of equals. So it is over once it is over for every part.
+// rank, the first of equals. So it is over once it is over for every part, at
+// the last one's entry. Where the page keeps one entry for each, dated at the
+// start, the incident began with the earliest, whichever is read.
 func inGroup(items []feedItem, component string, rank func(feedItem) int) []feedItem {
 	var own []feedItem
 
 	newest := map[string]feedItem{} // by link
 	links := map[string][]string{}  // by id, in the feed's order
+	filed := map[string]int{}       // the entries of an id
+	began := map[string]time.Time{} // its earliest date
 
 	for _, it := range items {
 		g, rest := group(it.Title)
@@ -367,6 +371,11 @@ func inGroup(items []feedItem, component string, rank func(feedItem) int) []feed
 
 		if id, link := strings.TrimSpace(it.GUID), it.incidentLink(); id != link && it.ownLink() && probe.SameID(link, id) {
 			it.named = id
+			filed[id]++
+
+			if at := it.when(); !at.IsZero() && (began[id].IsZero() || at.Before(began[id])) {
+				began[id] = at
+			}
 
 			was, ok := newest[link]
 			if !ok {
@@ -387,9 +396,16 @@ func inGroup(items []feedItem, component string, rank func(feedItem) int) []feed
 		worst[id] = all[0]
 
 		for _, link := range all[1:] {
-			if rank(newest[link]) > rank(newest[worst[id]]) {
+			a, b := newest[link], newest[worst[id]]
+			if ra, rb := rank(a), rank(b); ra > rb || ra == 0 && rb == 0 && a.when().After(b.when()) {
 				worst[id] = link
 			}
+		}
+	}
+
+	for i, it := range own {
+		if n := len(links[it.named]); n > 1 && n == filed[it.named] && !began[it.named].IsZero() {
+			own[i].PubDate = began[it.named].Format(time.RFC3339)
 		}
 	}
 

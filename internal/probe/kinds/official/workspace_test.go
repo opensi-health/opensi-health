@@ -1,6 +1,7 @@
 package official
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -71,13 +72,14 @@ func TestRHealthSaysWhichPartsAreDown(t *testing.T) {
 		state string
 		title string
 	}{
-		{[]string{"up", "up"}, probe.OfficialOperational, ""},
+		{[]string{"up", "up"}, probe.OfficialOperational, "All Systems Operational"},
 		{[]string{"up", "down"}, probe.OfficialPartial, "PartB down"},
 		{[]string{"down", "down"}, probe.OfficialMajor, "Every part is down"},
 		{[]string{"up", "pending"}, probe.OfficialDegraded, "PartB degraded"},
 	} {
 		st, err := parse("rhealth", page(c.in...), "", now)
-		if err != nil || st.State != c.state || st.IncidentTitle != c.title {
+		// What we say of it is no title: the page gave none.
+		if err != nil || st.State != c.state || st.Description != c.title || st.IncidentTitle != "" {
 			t.Errorf("%v reads %+v, %v", c.in, st, err)
 		}
 	}
@@ -123,5 +125,56 @@ func TestBetterStackReadsTheStateNotTheProse(t *testing.T) {
 
 	if _, err := parse("betterstack", []byte(`<!DOCTYPE html>`), "", now); err == nil {
 		t.Error("an HTML page was accepted")
+	}
+}
+
+// A page that marks a part as down and writes nothing of it names no
+// incident: it is described in our words, and says which parts they are.
+func TestBetterStackNamesThePartsThatAreDown(t *testing.T) {
+	page := func(state, report string) string {
+		return `{"data":{"id":"1","type":"status_page","attributes":{"aggregate_state":"` + state + `"}},
+"included":[
+ {"id":"a","type":"status_page_resource","attributes":{"public_name":"Cloud API","status":"operational"}},
+ {"id":"b","type":"status_page_resource","attributes":{"public_name":"Inference  - GLM-5.3 ","status":"downtime"}},
+ {"id":"c","type":"status_page_resource","attributes":{"public_name":"Inference - Qwen3-32B","status":"degraded"}}` + report + `
+]}`
+	}
+
+	report := func(state string) string {
+		return `, {"id":"r","type":"status_report","attributes":{"title":"Inference is slow","starts_at":"2026-12-26T07:00:00.000Z","aggregate_state":"` + state + `"}}`
+	}
+
+	for name, tc := range map[string]struct{ body, title, parts string }{
+		"no report":         {page("downtime", ""), "", "Inference - GLM-5.3\nInference - Qwen3-32B"},
+		"an old report":     {page("downtime", report("resolved")), "", "Inference - GLM-5.3\nInference - Qwen3-32B"},
+		"an open report":    {page("downtime", report("downtime")), "Inference is slow", ""},
+		"under maintenance": {page("maintenance", ""), "", ""},
+	} {
+		st, err := parse("betterstack", []byte(tc.body), "", now)
+		if err != nil || st.IncidentTitle != tc.title || st.IncidentParts != tc.parts {
+			t.Errorf("%s: title %q, parts %q, %v", name, st.IncidentTitle, st.IncidentParts, err)
+		}
+
+		if tc.title == "" && tc.parts != "" && !probe.OwnWords(st.Description) {
+			t.Errorf("%s: %q is not known as our own words", name, st.Description)
+		}
+	}
+}
+
+// Every description we write ourselves for a page with a problem is known as
+// ours, so that it is never taken for the page's title.
+func TestOurDescriptionsAreKnownAsOurs(t *testing.T) {
+	one := `{"page":{"name":"x"},"status":{"indicator":"minor","description":"Partially Degraded Service"},"components":[{"id":"c","name":"Copilot","status":"%s"}],"incidents":[]}`
+
+	for name, c := range map[string][3]string{
+		"instatus":          {"instatus", `{"page":{"status":"HASISSUES"}}`, ""},
+		"a component down":  {"statuspage", strings.Replace(one, "%s", "partial_outage", 1), "#component=Copilot"},
+		"a component slow":  {"statuspage", strings.Replace(one, "%s", "degraded_performance", 1), "#component=Copilot"},
+		"a component, dead": {"statuspage", strings.Replace(one, "%s", "major_outage", 1), "#component=Copilot"},
+	} {
+		st, err := parse(c[0], []byte(c[1]), strings.TrimPrefix(c[2], "#component="), now)
+		if err != nil || st.IncidentTitle != "" || !probe.OwnWords(st.Description) {
+			t.Errorf("%s: %+v, %v", name, st, err)
+		}
 	}
 }

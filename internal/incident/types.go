@@ -97,6 +97,8 @@ type Detail struct {
 	// Parts is the parts of the provider's product that its page named on
 	// an incident read from it.
 	Parts []string `json:"affected_parts,omitempty"`
+	// MoreParts is how many more it named than are kept (probe.PartsMax).
+	MoreParts int `json:"more_parts,omitempty"`
 	// AlreadyOpen is set on an incident the provider's page already reported
 	// at our first reading of the service. StartedAt is then our reading, and
 	// says nothing of when it began.
@@ -189,6 +191,9 @@ const asPostedLabel = "(as posted)"
 // officialFirstLine starts the first timeline line of such an incident. It
 // identifies the ones stored before Source was recorded.
 const officialFirstLine = "The official status page reports "
+
+// officialListsLine starts it where the page names the incident.
+const officialListsLine = "The official status page lists an incident: "
 
 // ImpactUnmarked is the Detail.Impact of an incident read from a page that
 // marked it with nothing.
@@ -561,13 +566,15 @@ func recount(inc *Incident) bool {
 // did: a level in an old spelling (respell), places that are not an event's
 // own (relocate), "(as posted)" after a duration that runs from our own reading, a
 // minor incident's level given without the provider's mark, an end said in our
-// own jargon (reclose), a page said to list what it does not (unlist), a
+// own jargon (reclose), our word for a page's state quoted as a title it gave
+// (unquote), a page said to list what it does not (unlist), a
 // length that is not the one between the two minutes shown (retotal) and
 // checks of the API server told as model calls (recheck).
 func Relabel(inc *Incident) bool {
 	restated := respell(inc)
 	restated = restate(inc) || restated
 	restated = recount(inc) || restated
+	restated = unquote(inc) || restated
 	restated = relocate(inc) || restated
 	restated = reclose(inc) || restated
 	restated = unlist(inc) || restated

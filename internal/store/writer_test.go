@@ -313,11 +313,11 @@ func TestOfficialEventsAreWrittenWhenAPageChangesItsMind(t *testing.T) {
 			},
 		},
 		{
-			name: "a page that gives no start or title gets ours",
+			name: "a page that gives no start gets ours, and one that gives no title none",
 			feed: []probe.Result{page(30, probe.OfficialDegraded, "", time.Time{})},
 			expect: func(m sqlmock.Sqlmock) {
 				m.ExpectExec("INSERT INTO official_events").
-					WithArgs("acme", probe.OfficialDegraded, "headline", "2026-10-04 12:00:30.000", nil).
+					WithArgs("acme", probe.OfficialDegraded, "", "2026-10-04 12:00:30.000", nil).
 					WillReturnResult(sqlmock.NewResult(1, 1))
 				m.ExpectExec("UPDATE official_events SET resolved .* started <> ").WithArgs("2026-10-04 12:00:30.000", "acme", "2026-10-04 12:00:30.000").
 					WillReturnResult(sqlmock.NewResult(0, 0))

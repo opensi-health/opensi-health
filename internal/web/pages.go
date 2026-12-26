@@ -2163,7 +2163,12 @@ func incidentData(inc *incident.Incident, now time.Time, share string) map[strin
 // names, or the one model it is about, or "".
 func affectedParts(inc *incident.Incident) string {
 	if len(inc.Detail.Parts) > 0 {
-		return strings.Join(inc.Detail.Parts, ", ")
+		names := strings.Join(inc.Detail.Parts, ", ")
+		if n := inc.Detail.MoreParts; n > 0 {
+			names += " and " + strconv.Itoa(n) + " more"
+		}
+
+		return names
 	}
 
 	return inc.Detail.Model

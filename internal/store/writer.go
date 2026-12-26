@@ -399,12 +399,9 @@ func (w *Writer) officialEvents(ctx context.Context, rs []probe.Result) []error 
 				started = r.At
 			}
 
-			title := r.Official.IncidentTitle
-			if title == "" {
-				title = r.Official.Description
-			}
-
-			if err := w.Store.SaveOfficialEvent(ctx, m.Service, r.Official.State, title, started, time.Time{}); err != nil {
+			// Empty where the page named no incident: our description of
+			// its state, stored here, would come back as its title.
+			if err := w.Store.SaveOfficialEvent(ctx, m.Service, r.Official.State, r.Official.IncidentTitle, started, time.Time{}); err != nil {
 				errs = append(errs, err)
 
 				forget()

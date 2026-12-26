@@ -305,6 +305,11 @@ func TestI141ASetupThatFailsKeepsThePicks(t *testing.T) {
 			t.Errorf("%s: no %q on the page", name, tc.want)
 		}
 
+		// Only the complaint a tick answers is marked to go away with one.
+		if got := strings.Contains(page, "data-pick-one"); got != (name == "nothing picked") {
+			t.Errorf("%s: marked %v", name, got)
+		}
+
 		for _, slug := range tc.form["service"] {
 			if !strings.Contains(page, `value="`+slug+`"`) {
 				t.Errorf("%s: the pick %s is lost", name, slug)
