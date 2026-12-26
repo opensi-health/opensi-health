@@ -1332,6 +1332,8 @@ func TestSpan(t *testing.T) {
 		0: "0 seconds", time.Second: "1 second", 45 * time.Second: "45 seconds", time.Minute: "1 minute",
 		12 * time.Minute: "12 minutes", time.Hour: "1 hour", 65 * time.Minute: "1 hour 5 minutes",
 		26*time.Hour + time.Minute: "26 hours 1 minute", -time.Minute: "0 seconds",
+		47*time.Hour + 59*time.Minute: "47 hours 59 minutes", 48 * time.Hour: "2 days", 49 * time.Hour: "2 days 1 hour",
+		75*time.Hour + 30*time.Minute: "3 days 3 hours", 9600 * time.Hour: "400 days",
 	} {
 		if got := Span(d); got != want {
 			t.Errorf("Span(%v) = %q, want %q", d, got, want)

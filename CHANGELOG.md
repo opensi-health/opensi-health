@@ -20,9 +20,16 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - The daily email names the services it is about in its subject, and shows each
   alert as a name with what happened beside it.
 - The weekly email names the service that had it worst in its subject, and is
-  easier to scan: each service stands out, with what happened under it.
+  easier to scan: each service stands out, with what happened under it. It
+  counts apart what began before the week, and names no worst where two are
+  equal.
 - An alert about one of your own services says that it is failing our checks.
   It said "is not answering", also where the service had answered with an error.
+  Of a service that reports to us by ping it says that no ping came, or that the
+  last one said something failed: we make no checks of it.
+- After a service failed several times soon after one another, the subject of
+  its recovery says how many times.
+- An email or chat message gives a time of two days or more in days and hours.
 - Admin's page of the weekly email shows it as its readers get it.
 - **The city on the home page shows a fixed number of logos: ten on a computer,
   five on a phone.** When a service has a problem, its logo takes the place of

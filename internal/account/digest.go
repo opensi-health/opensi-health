@@ -476,21 +476,29 @@ func digestIncidents(f DigestFacts) ([]digestSection, string) {
 	// Who it was, as far as a subject has room.
 	var names []string
 
+	// Where one of them is several names joined, a comma between two would not
+	// tell which belong together.
+	between := ", "
+
 	for _, inc := range f.Incidents {
+		if len(inc.Also) > 0 {
+			between = "; "
+		}
+
 		if name := inc.Services(); !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}
 
-	who := ": " + strings.Join(names, ", ")
+	who := ": " + strings.Join(names, between)
 
 	switch {
 	case n > 0 && old > 0:
-		return []digestSection{started, earlier}, plural(n, "incident", "incidents") + " in 7 days, and " + strconv.Itoa(old) + " " + began
+		return []digestSection{started, earlier}, weekCount(n, old, began)
 	case n > 0:
-		return []digestSection{started}, plural(n, "incident", "incidents") + " in 7 days" + who
+		return []digestSection{started}, weekCount(n, 0, began) + who
 	case old > 0:
-		return []digestSection{started, earlier}, plural(old, "incident", "incidents") + " " + began + who
+		return []digestSection{started, earlier}, weekCount(0, old, began) + who
 	case f.Unread >= time.Minute:
 		// Hours we did not see are not hours without an incident.
 		return nil, "No incidents recorded, " + incident.Human(f.Unread) + " without readings"
@@ -499,6 +507,19 @@ func digestIncidents(f DigestFacts) ([]digestSection, string) {
 	}
 
 	return nil, "No incidents counted in the last 7 days"
+}
+
+// weekCount counts a week's incidents for the subject: n that started in it,
+// and old that did not, which began says.
+func weekCount(n, old int, began string) string {
+	switch {
+	case old == 0:
+		return plural(n, "incident", "incidents") + " in 7 days"
+	case n == 0:
+		return plural(old, "incident", "incidents") + " " + began
+	}
+
+	return plural(n, "incident", "incidents") + " in 7 days, and " + strconv.Itoa(old) + " " + began
 }
 
 // uptimeNote says what the uptime figures are of: whole UTC days, which the
@@ -635,6 +656,8 @@ func (d *Digest) Preview() DigestPreview {
 		e := digestMail(f, d.baseURL, d.baseURL+newsUnsubscribePath)
 		p.Mail = Message{To: "each reader", Preheader: e.Preheader, HTML: mailtpl.Part(e)}
 		p.Mail.Subject, p.Mail.Text = DigestText(f, d.baseURL)
+		// As sent, but for the link, which is each reader's own.
+		p.Mail.Text += footer("(each reader’s own link)")
 		p.Sample = f.Sample
 	}
 

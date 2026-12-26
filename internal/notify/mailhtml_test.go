@@ -129,7 +129,7 @@ func TestTheDailyEmailReadsOldAndNewLines(t *testing.T) {
 		"4 Oct 03:00 UTC  Recovered: your check \"prod\"\n  https://x":           {"prod", "Recovered"},
 		"4 Oct 03:00 UTC  We paused the checks of \"Shop\"\n  https://x":         {"Shop", "Paused"},
 		"4 October, 03:00 UTC  OpenAI: now a partial outage\n  https://x":        {"OpenAI", "Now a partial outage"},
-		"4 October, 03:00 UTC  OpenAI: Degraded, already in progress":            {"OpenAI", "Degraded"},
+		"4 October, 03:00 UTC  OpenAI: Degraded, already in progress":            {"OpenAI", "Degraded, already in progress"},
 		"4 October, 03:00 UTC  Resolved: OpenAI, after 20 minutes":               {"OpenAI", "Resolved after 20 minutes"},
 		"4 October, 03:00 UTC  Shop is failing our checks\n  https://x":          {"Shop", "Failing"},
 		"4 October, 03:00 UTC  Recovered: your check “prod”, after 2 minutes":    {"prod", "Recovered after 2 minutes"},

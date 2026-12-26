@@ -13,6 +13,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/myservices"
+	"github.com/opensi-health/opensi-health/internal/netguard"
 	"github.com/opensi-health/opensi-health/internal/notify/mailtpl"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
@@ -38,13 +39,13 @@ const oneServer = "We check from one server, so a problem on the way from there 
 // serviceTexts are the alerts about a team's own service. They name it and
 // leave its address out: an alert is read in places its team does not own.
 var serviceTexts = template.Must(template.New("service").Parse(`
-{{- define "failing.subject"}}{{.Name}} is failing our checks{{end}}
+{{- define "failing.subject"}}{{if .NoPing}}No ping from {{.Name}} when one was due{{else if .Ping}}{{.Name}}: its last ping said that something failed{{else}}{{.Name}} is failing our checks{{end}}{{end}}
 {{- define "failing.body"}}{{.What}}
 
 {{.Failed}}
-{{template "uses" .}}
-{{.OneServer}}
-{{end}}
+{{template "uses" .}}{{with .OneServer}}
+{{.}}
+{{end}}{{end}}
 
 {{- define "uses"}}{{if .Uses}}
 {{.UsesHead}}:
@@ -52,11 +53,11 @@ var serviceTexts = template.Must(template.New("service").Parse(`
 {{end}}{{.UsesNote}}
 {{end}}{{end}}
 
-{{- define "recovered.subject"}}Recovered: {{.Name}}, after {{.Lasted}}{{end}}
+{{- define "recovered.subject"}}Recovered: {{.Name}}, after {{if gt .Times 1}}failing {{.Times}} times in {{end}}{{.Lasted}}{{end}}
 {{- define "recovered.body"}}{{.Back}}
 {{end}}
 
-{{- define "paused.subject"}}We stopped checking {{.Name}}{{end}}
+{{- define "paused.subject"}}We stopped {{if .Ping}}watching{{else}}checking{{end}} {{.Name}}{{end}}
 {{- define "paused.body"}}{{.Stopped}}
 
 {{.What}}
@@ -75,6 +76,9 @@ type serviceView struct {
 	Name, Why, Since, Lasted, OneServer, Page, Manage, Last string
 	Count, Times                                            int
 	Uses                                                    []string
+	// Ping: the service reports to us, and we make no checks of it. NoPing:
+	// the failure is a ping that did not come.
+	Ping, NoPing bool
 }
 
 // serviceExtra is what an alert says beside the outage itself.
@@ -91,11 +95,27 @@ func (v serviceView) What() string { return strings.TrimSuffix(capital(v.Why), "
 
 // Failed: see What.
 func (v serviceView) Failed() string {
+	if v.Ping {
+		return "We noticed on " + v.Since + "."
+	}
+
+	if v.Count == 1 {
+		return "1 check failed, on " + v.Since + "."
+	}
+
 	return strconv.Itoa(v.Count) + " checks in a row failed, the first on " + v.Since + "."
 }
 
 // Back: see What.
 func (v serviceView) Back() string {
+	if v.Ping {
+		if v.Times > 1 {
+			return "A ping says it is well again. It failed " + strconv.Itoa(v.Times) + " times in " + v.Lasted + ", first on " + v.Since + "."
+		}
+
+		return "A ping says it is well again, after " + v.Lasted + ". The trouble began on " + v.Since + "."
+	}
+
 	if v.Times > 1 {
 		return "It passes our checks again. It failed " + strconv.Itoa(v.Times) + " times in " + v.Lasted + ", first on " + v.Since + "."
 	}
@@ -105,6 +125,10 @@ func (v serviceView) Back() string {
 
 // Stopped: see What.
 func (v serviceView) Stopped() string {
+	if v.Ping {
+		return "No ping has said it is well since " + v.Since + ", so we stopped watching it. You get no more alerts about it."
+	}
+
 	return "It has failed our checks since " + v.Since + ", so we stopped checking it. You get no more alerts about it."
 }
 
@@ -137,8 +161,12 @@ func serviceMessage(a myservices.Alert, x serviceExtra, baseURL string, now time
 
 	v := serviceView{
 		Name: oneLine(a.Name), Why: oneLine(a.Why), Since: clock(a.Since, now), Lasted: Span(a.At.Sub(a.Since)),
-		OneServer: oneServer, Page: baseURL + ownPage + id, Manage: baseURL + "/app/services", Count: a.Count,
+		Ping: a.Ping, NoPing: a.Ping && netguard.Reason(a.Reason) == myservices.NoPing, Page: baseURL + ownPage + id, Manage: baseURL + "/app/services", Count: a.Count,
 		Times: x.times, Last: x.last,
+	}
+
+	if !a.Ping {
+		v.OneServer = oneServer
 	}
 
 	for _, u := range x.uses {
@@ -451,7 +479,12 @@ func serviceEmail(event myservices.Event, v serviceView) mailtpl.Email {
 		e.Heading = v.Name + " needs a look"
 		e.Preheader = v.What()
 		e.Lead = []string{v.What(), v.Failed()}
-		e.Note = oneServer
+		e.Note = v.OneServer
+
+		// The subject has said what, so the inbox line says when.
+		if v.Ping {
+			e.Preheader = v.Failed()
+		}
 
 		if len(v.Uses) > 0 {
 			e.Sections = []mailtpl.Section{{Title: usesHead, Lines: append(sentences(v.Uses), usesNote)}}

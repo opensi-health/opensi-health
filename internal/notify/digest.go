@@ -497,16 +497,13 @@ func digestItem(line string) mailtpl.Item {
 
 	it := mailtpl.Item{When: when, Title: title, URL: strings.TrimSpace(link)}
 
-	name := func(s string) string {
-		s = strings.TrimPrefix(s, "your check ")
-
-		return strings.TrimSpace(strings.Trim(s, "\"“”"))
-	}
-
 	for _, x := range []struct{ start, end, label, slug string }{
 		{"Resolved: ", "", "Resolved", status.Operational.Slug()},
 		{"Recovered: ", "", "Recovered", status.Operational.Slug()},
 		{"We stopped checking ", "", "Paused", status.Degraded.Slug()},
+		{"We stopped watching ", "", "Paused", status.Degraded.Slug()},
+		{"No ping from ", " when one was due", "No ping", status.Major.Slug()},
+		{"", ": its last ping said that something failed", "Failing", status.Major.Slug()},
 		{"We paused the checks of ", "", "Paused", status.Degraded.Slug()},
 		{"", " is failing our checks", "Failing", status.Major.Slug()},
 		{"", " is not answering", "Not answering", status.Major.Slug()},
@@ -518,9 +515,9 @@ func digestItem(line string) mailtpl.Item {
 		{"", ": now " + status.Partial.Shown(), "Now a partial outage", status.Partial.Slug()},
 		{"", ": now " + status.Degraded.Label(), "Now degraded", status.Degraded.Slug()},
 		{"", ": now " + status.Degraded.Shown(), "Now degraded", status.Degraded.Slug()},
-		{"", ": " + status.Major.Label() + ", already in progress", status.Major.Label(), status.Major.Slug()},
-		{"", ": " + status.Partial.Label() + ", already in progress", status.Partial.Label(), status.Partial.Slug()},
-		{"", ": " + status.Degraded.Label() + ", already in progress", status.Degraded.Label(), status.Degraded.Slug()},
+		{"", ": " + status.Major.Label() + ", already in progress", status.Major.Label() + ", already in progress", status.Major.Slug()},
+		{"", ": " + status.Partial.Label() + ", already in progress", status.Partial.Label() + ", already in progress", status.Partial.Slug()},
+		{"", ": " + status.Degraded.Label() + ", already in progress", status.Degraded.Label() + ", already in progress", status.Degraded.Slug()},
 		{"", ": one incident resolved, a problem remains", "One incident resolved, a problem remains", status.Degraded.Slug()},
 		{"", ": " + status.Major.Label(), status.Major.Label(), status.Major.Slug()},
 		{"", ": " + status.Partial.Label(), status.Partial.Label(), status.Partial.Slug()},
@@ -533,6 +530,11 @@ func digestItem(line string) mailtpl.Item {
 			continue
 		}
 
+		// Before anything else is cut off: a subject of the version before
+		// has no length and has its name in quotes.
+		old := x.end == " is not answering" || x.start == "We paused the checks of " ||
+			x.start == "Recovered: " && !strings.Contains(rest, ", after ")
+
 		// "OpenAI, after 20 minutes": how long goes beside the chip.
 		if x.end == "" {
 			if who, long, ok := cutLast(rest, ", after "); ok {
@@ -540,12 +542,33 @@ func digestItem(line string) mailtpl.Item {
 			}
 		}
 
-		it.Title, it.Chip = name(rest), mailtpl.Chip{Label: x.label, Slug: x.slug}
+		it.Title, it.Chip = named(rest, old || x.start == "Your check "), mailtpl.Chip{Label: x.label, Slug: x.slug}
 
 		break
 	}
 
 	return it
+}
+
+// named is the name in a subject. Quotes at its ends are its own, unless the
+// subject put it in them: that of a check does, and so did all of the version
+// before.
+func named(s string, quoted bool) string {
+	if check, ok := strings.CutPrefix(s, "your check "); ok {
+		s, quoted = check, true
+	}
+
+	if quoted {
+		for _, q := range [][2]string{{"“", "”"}, {`"`, `"`}} {
+			if in, ok := strings.CutPrefix(s, q[0]); ok {
+				if in, ok = strings.CutSuffix(in, q[1]); ok {
+					return strings.TrimSpace(in)
+				}
+			}
+		}
+	}
+
+	return strings.TrimSpace(s)
 }
 
 func cutLast(s, sep string) (before, after string, found bool) {

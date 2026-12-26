@@ -193,7 +193,7 @@ func clock(t, now time.Time) string {
 }
 
 // Span writes a duration the way a person says it: "45 seconds",
-// "12 minutes", "1 hour 5 minutes".
+// "12 minutes", "1 hour 5 minutes", and from two days on "3 days 3 hours".
 func Span(d time.Duration) string {
 	if d < 0 {
 		d = 0
@@ -215,6 +215,15 @@ func Span(d time.Duration) string {
 	}
 
 	h, m := int(d/time.Hour), int(d%time.Hour/time.Minute)
+	if h >= 48 {
+		days := unit(h/24, "day")
+		if h%24 == 0 {
+			return days
+		}
+
+		return days + " " + unit(h%24, "hour")
+	}
+
 	if m == 0 {
 		return unit(h, "hour")
 	}
@@ -584,6 +593,9 @@ func alertEmail(kind string, v view) mailtpl.Email {
 			e.Lead = []string{v.Still}
 		} else if v.Duration != "" {
 			e.Preheader = "It started " + v.Started + ". Worst status: " + v.Worst + "."
+		} else {
+			// With no known start, Gone would repeat the heading.
+			e.Preheader = "Worst status: " + v.Worst + "."
 		}
 
 		e.Button.Label = "See the full timeline"

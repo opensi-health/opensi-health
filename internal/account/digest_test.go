@@ -661,6 +661,14 @@ func TestAdminDigest(t *testing.T) {
 		t.Error("the page does not show the text of the mail")
 	}
 
+	// The text part is as sent: with why the reader gets it, and a link's
+	// place that leads nowhere.
+	for _, want := range []string{"Unsubscribe: (each reader’s own link)", digestWhy} {
+		if !strings.Contains(r.h.Digest.Preview().Mail.Text, want) {
+			t.Errorf("the plain text of the preview lacks %q", want)
+		}
+	}
+
 	// No send button, and looking at the page sends nothing.
 	if strings.Contains(page, "<form") || strings.Contains(page, "<button") || r.mail.count() != 0 {
 		t.Fatal("the preview has a form, or sent something")

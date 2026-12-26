@@ -82,7 +82,7 @@ func TestTheWeeklyEmailIsShortInABusyWeek(t *testing.T) {
 
 	t.Logf("%s\n\n%s", subject, body)
 
-	if subject != "38 incidents in 7 days, worst at AWS" {
+	if subject != "37 incidents in 7 days, and 1 that began earlier, worst at AWS" {
 		t.Errorf("subject %q", subject)
 	}
 

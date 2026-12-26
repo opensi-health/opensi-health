@@ -12,6 +12,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/myservices"
+	"github.com/opensi-health/opensi-health/internal/netguard"
 	"github.com/opensi-health/opensi-health/internal/notify/mailtpl"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
@@ -318,14 +319,38 @@ func (d *Dispatcher) deliverServices(ctx context.Context, c store.AlertChannel, 
 // leaves their addresses out as serviceMessage does.
 func servicesMessage(alerts []myservices.Alert, last, baseURL string, now time.Time) Message {
 	n := map[myservices.Event]int{}
+
+	// Of those that fail or are given up, how many report to us by ping: we
+	// make no checks of them.
+	var missed, pinging, pingGaveUp int
+
 	for _, a := range alerts {
 		n[a.Event]++
+
+		switch {
+		case !a.Ping:
+		case a.Event == myservices.GaveUp:
+			pingGaveUp++
+		case a.Event == myservices.Failing:
+			pinging++
+
+			if netguard.Reason(a.Reason) == myservices.NoPing {
+				missed++
+			}
+		}
 	}
 
 	var parts []string
 
 	if k := n[myservices.Failing]; k > 0 {
-		parts = append(parts, count(k, "is failing our checks", "are failing our checks"))
+		switch {
+		case pinging == 0:
+			parts = append(parts, count(k, "is failing our checks", "are failing our checks"))
+		case missed == k:
+			parts = append(parts, count(k, "sent no ping when one was due", "sent no ping when one was due"))
+		default:
+			parts = append(parts, count(k, "is failing", "are failing"))
+		}
 	}
 
 	if k := n[myservices.Recovered]; k > 0 {
@@ -333,7 +358,14 @@ func servicesMessage(alerts []myservices.Alert, last, baseURL string, now time.T
 	}
 
 	if k := n[myservices.GaveUp]; k > 0 {
-		parts = append(parts, count(k, "is no longer checked", "are no longer checked"))
+		word := "checked"
+		if pingGaveUp == k {
+			word = "watched"
+		} else if pingGaveUp > 0 {
+			word = "checked or watched"
+		}
+
+		parts = append(parts, count(k, "is no longer "+word, "are no longer "+word))
 	}
 
 	subject := strings.Join(parts, ", ")
@@ -361,7 +393,10 @@ func servicesMessage(alerts []myservices.Alert, last, baseURL string, now time.T
 	note := ""
 
 	if n[myservices.Failing] > 0 {
-		note = "When several fail at once, look first at what they share, such as their host. " + oneServer
+		note = "When several fail at once, look first at what they share, such as their host."
+		if pinging < n[myservices.Failing] {
+			note += " " + oneServer
+		}
 		body += "\n" + note + "\n"
 	}
 
@@ -419,8 +454,16 @@ func manyLine(a myservices.Alert, now time.Time) string {
 
 	switch a.Event {
 	case myservices.Recovered:
+		if a.Ping {
+			return "A ping says it is well again, after " + Span(a.At.Sub(a.Since)) + "."
+		}
+
 		return "Passes again after " + Span(a.At.Sub(a.Since)) + "."
 	case myservices.GaveUp:
+		if a.Ping {
+			return "No ping has said it is well since " + since + ", so we stopped watching it."
+		}
+
 		return "Failing since " + since + ", so we stopped checking it."
 	}
 
