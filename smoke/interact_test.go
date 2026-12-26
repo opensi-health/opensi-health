@@ -598,6 +598,10 @@ func TestSegmentedTabs(t *testing.T) {
 func TestLiveRefreshKeepsTheChosenTab(t *testing.T) {
 	discover(t)
 
+	// A region is a tab once three services were measured there. Each is called
+	// every five minutes, in a minute of its own: all have been after one round.
+	deadline := time.Now().Add(6 * time.Minute)
+
 	for _, c := range []struct{ path, group, target string }{
 		{"/fastest-llm-api", "Gateway", "#live"},
 		{"/fastest-llm-api", "Region", "#live"},
@@ -607,7 +611,7 @@ func TestLiveRefreshKeepsTheChosenTab(t *testing.T) {
 
 		p.goTo(c.path)
 
-		for deadline := time.Now().Add(45 * time.Second); p.num(`document.querySelectorAll(`+q(sel)+`).length`) < 2 && time.Now().Before(deadline); {
+		for p.num(`document.querySelectorAll(`+q(sel)+`).length`) < 2 && time.Now().Before(deadline) {
 			time.Sleep(time.Second)
 			p.goTo(c.path)
 		}
