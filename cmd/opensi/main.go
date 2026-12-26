@@ -419,7 +419,7 @@ func serve() {
 		mine *private
 	)
 
-	acct := &accounts{}
+	acct := &accounts{keep: writer.SaveIncidentNow}
 	// Whether a failed check of somebody's website can be our own fault.
 	uplink := &uplink{}
 	tracked := newSites(s, st, holder, uplink, now, app.Logger())

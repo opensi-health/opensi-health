@@ -320,12 +320,13 @@ func TestI89TheHistoryOfSentAlerts(t *testing.T) {
 		{ID: 7, ChannelID: 11, Event: "test", Kind: ChannelEmail, Target: "ada@example.com", Status: store.DeliveryDigest, CreatedAt: now},
 		{ID: 6, ChannelID: 11, Event: "opened", Kind: ChannelEmail, Target: "ada@example.com", Status: store.DeliveryCapped, Error: "long words", CreatedAt: now},
 		{ID: 5, ChannelID: 11, Event: "opened", Kind: ChannelEmail, Target: "ada@example.com", Status: store.DeliveryPending, CreatedAt: now.Add(-time.Hour)},
+		{ID: 2, ChannelID: 11, Event: "updated", Kind: ChannelEmail, Target: "ada@example.com", Status: store.DeliveryCapped, Error: store.CappedKept, CreatedAt: now},
 		{ID: 4, ChannelID: 98, Event: "opened", Channel: "Old address", Status: store.DeliveryDigest, CreatedAt: now},
 	}
 
 	page := r.see("/app/history", nil)
 	contains(t, page, `href="/incidents/4">OpenAI: Partial outage`, "The endpoint answered 500.", "Old room (removed)", "Delivered", "Waiting</span>", "For the daily email.",
-		"Not sent</span>", "Over the day’s email limit.", "Old address (removed)", "You removed the channel.", "Not known</span>", "We stopped while sending it.", "Test alert", `action="/app/history/9/retry"`)
+		"Not sent</span>", "Over the day’s email limit.", "The day’s last emails are kept for new and resolved incidents.", "Old address (removed)", "You removed the channel.", "Not known</span>", "We stopped while sending it.", "Test alert", `action="/app/history/9/retry"`)
 
 	if n := strings.Count(page, "For the daily email."); n != 2 {
 		t.Errorf("%d alerts wait for the daily email, want the one whose channel is there, worded for a phone and a wide screen", n)

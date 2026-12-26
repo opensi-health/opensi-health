@@ -549,6 +549,32 @@ func TestITAFailedAlertIsTakenOnce(t *testing.T) {
 	at2 := at.Add(time.Minute)
 	key := strings.Repeat("f", 64)
 	failed := itSent(t, s, Delivery{TeamID: team, ChannelID: mail, DedupeKey: key}, DeliveryFailed, "server is down", at)
+	// The latest alert of an incident to a channel, whatever became of it.
+	itSent(t, s, Delivery{TeamID: team, ChannelID: mail, IncidentID: 44, Event: "updated", Subject: "X: now degraded", DedupeKey: strings.Repeat("1", 64)}, DeliverySent, "", at)
+	itSent(t, s, Delivery{TeamID: team, ChannelID: mail, IncidentID: 44, Event: "updated", Subject: "X: now a major outage", DedupeKey: strings.Repeat("2", 64)}, DeliveryCapped, CappedKept, at2)
+
+	if got, err := s.LastSaid(itCtx, team, mail, 44, 0, at); got != "X: now a major outage" || err != nil {
+		t.Errorf("LastSaid = %q, %v", got, err)
+	}
+
+	if got, err := s.LastSaid(itCtx, other, mail, 44, 0, at); got != "" || err != nil {
+		t.Errorf("another team's LastSaid = %q, %v", got, err)
+	}
+
+	// Before a delivery, and passing over one left pending.
+	major := itSent(t, s, Delivery{TeamID: team, ChannelID: mail, IncidentID: 45, Event: "updated", Subject: "X: now degraded", DedupeKey: strings.Repeat("3", 64)}, DeliverySent, "", at)
+	pending := itSent(t, s, Delivery{TeamID: team, ChannelID: mail, IncidentID: 45, Event: "updated", Subject: "X: now a major outage", DedupeKey: strings.Repeat("4", 64)}, DeliveryPending, "", at)
+
+	for _, c := range []struct {
+		before    uint64
+		abandoned time.Time
+		want      string
+	}{{0, at, "X: now a major outage"}, {0, at2, "X: now degraded"}, {pending, at, "X: now degraded"}, {major, at, ""}} {
+		if got, err := s.LastSaid(itCtx, team, mail, 45, c.before, c.abandoned); got != c.want || err != nil {
+			t.Errorf("LastSaid before %d, abandoned %v = %q, %v; want %q", c.before, c.abandoned, got, err, c.want)
+		}
+	}
+
 	capped := itSent(t, s, Delivery{TeamID: team, ChannelID: mail}, DeliveryCapped, "used up", at2)
 	sent := itSent(t, s, Delivery{TeamID: team, ChannelID: mail}, DeliverySent, "", at.Add(2*time.Minute))
 	textless := itSent(t, s, Delivery{TeamID: team, ChannelID: mail}, DeliveryFailed, "x", at.Add(3*time.Minute))
@@ -594,7 +620,7 @@ func TestITAFailedAlertIsTakenOnce(t *testing.T) {
 
 			wins.Add(1)
 
-			if f != (Failed{ChannelID: mail, Plan: "pro", Body: body, Status: DeliveryFailed, Error: "server is down", Key: key, CreatedAt: at}) {
+			if f != (Failed{ChannelID: mail, Plan: "pro", Body: body, Status: DeliveryFailed, Error: "server is down", Key: key, Event: "opened", CreatedAt: at}) {
 				t.Errorf("taken as %.300v", f)
 			}
 		}()

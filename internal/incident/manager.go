@@ -528,6 +528,7 @@ func (m *Manager) open(s *state, o Observation, now time.Time) Event {
 		Detail: Detail{
 			Models: o.Affected, Healthy: o.Healthy, MinSuccess: 1, PeakReports: o.Reports,
 			Series: append([]Point(nil), s.pre...), Sample: o.Sample, Reach: o.Reach,
+			OpenedLevel: o.Status.Slug(),
 		},
 	}
 
@@ -698,7 +699,7 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 	var events []Event
 
 	if mark(inc, o, o.Status, now) {
-		events = append(events, Event{Kind: Updated, At: now, Incident: clone(inc)})
+		events = append(events, Event{Kind: Updated, Marked: true, At: now, Incident: clone(inc)})
 	}
 
 	switch {
@@ -726,6 +727,8 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 			inc.Summary = Summarise(inc, now)
 
 			if eased {
+				inc.Detail.Unsent = append(inc.Detail.Unsent, now)
+				events = unsent(events, inc)
 				noted = true
 			} else {
 				events = append(events, Event{Kind: Updated, At: now, Incident: clone(inc)})
@@ -1327,12 +1330,23 @@ func union(a, b []string) []string {
 	return a
 }
 
+// unsent gives the events of this reading made before it the list too: they
+// hold the incident as it is stored.
+func unsent(events []Event, inc *Incident) []Event {
+	for i := range events {
+		events[i].Incident = clone(inc)
+	}
+
+	return events
+}
+
 func clone(i *Incident) Incident {
 	c := *i
 	c.Detail.Models = append([]string(nil), i.Detail.Models...)
 	c.Detail.Healthy = append([]string(nil), i.Detail.Healthy...)
 	c.Detail.Regions = append([]string(nil), i.Detail.Regions...)
 	c.Detail.Timeline = append([]Entry(nil), i.Detail.Timeline...)
+	c.Detail.Unsent = append([]time.Time(nil), i.Detail.Unsent...)
 	c.Detail.Series = append([]Point(nil), i.Detail.Series...)
 	c.Detail.Parts = append([]string(nil), i.Detail.Parts...)
 	c.Detail.Mentions = append([]Mention(nil), i.Detail.Mentions...)

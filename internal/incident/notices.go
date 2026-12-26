@@ -502,9 +502,8 @@ func reopen(inc *Incident, sev status.Status, from, now time.Time) Event {
 	inc.Severity = max(inc.Severity, sev)
 	inc.Detail.DurationSource, inc.Detail.StillBad, inc.Detail.StillBy, inc.Detail.Untold = "", false, "", false
 	inc.Detail.OfficialResolvedAt, inc.Detail.ImpactStart, inc.Detail.ImpactEnd = time.Time{}, time.Time{}, time.Time{}
-	inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
-		At: now, Text: "The official status page lists this incident as open again.", Tone: ToneBad,
-	})
+	inc.Detail.ReopenedLevel = sev.Slug()
+	inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{At: now, Text: reopenedLine, Tone: ToneBad})
 	inc.Summary = Summarise(inc, now)
 
 	// Whoever was told that it was over is told that it is not.
@@ -606,7 +605,7 @@ func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Po
 	t.okSince = time.Time{}
 	inc.Detail.RecoveringSince = time.Time{}
 
-	updated := marked
+	updated, levelNews := marked, false
 
 	switch {
 	case o.Status.Bad():
@@ -620,7 +619,12 @@ func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Po
 
 			// Not news where only our choice of the status differs, or where
 			// the level before the restart may have been this one.
-			noted, updated = true, updated || !adopted && !eased || sev > inc.Level()
+			news := !adopted && !eased || sev > inc.Level()
+			if !news || inc.Detail.Untold {
+				inc.Detail.Unsent = append(inc.Detail.Unsent, now)
+			}
+
+			noted, updated, levelNews = true, updated || news, news
 			inc.Current = sev
 			inc.Severity = max(inc.Severity, sev)
 			inc.Detail.Timeline = append(inc.Detail.Timeline, Entry{
@@ -648,7 +652,7 @@ func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Po
 		kind = Updated
 	}
 
-	return []Event{{Kind: kind, At: now, Incident: clone(inc)}}
+	return []Event{{Kind: kind, Marked: marked && !levelNews, At: now, Incident: clone(inc)}}
 }
 
 // gone follows an incident the page no longer lists. It closes at the page's

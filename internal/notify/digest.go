@@ -91,6 +91,16 @@ func (d *Dispatcher) takeEmail(ctx context.Context, use mailUse) bool {
 	return ok
 }
 
+// capWhy is why an email alert of a use found none: the day's are used up,
+// or those left are kept for incidents that open or end.
+func (d *Dispatcher) capWhy(ctx context.Context, use mailUse) string {
+	if use != forPaid && !d.emailsOut(ctx, forPaid) {
+		return store.CappedKept
+	}
+
+	return capReached
+}
+
 // emailsOut reports whether none of the day's emails is left.
 func (d *Dispatcher) emailsOut(ctx context.Context, use mailUse) bool {
 	back, ok := d.spend(ctx, use)
@@ -113,7 +123,25 @@ const (
 	forNotice
 	forWritten
 	forCode
+	forWorse  // an update to a level worse than the channel last heard
+	forMilder // an update to a milder one
 )
+
+// leaves is how many of the day's last emails each use leaves to the others,
+// and the most that may be of a cap: one part in so many. Openings and ends
+// may use them all; updates stop earlier, an easing before a worsening.
+var leaves = [...]struct{ emails, part int }{
+	forPaid:    {0, 1},
+	forFree:    {PaidReserve, 4},
+	forTest:    {PaidReserve, 4},
+	forWeekly:  {PaidReserve, 4},
+	forLetter:  {PaidReserve, 4},
+	forNotice:  {PaidReserve, 4},
+	forWritten: {PaidReserve, 4},
+	forCode:    {PaidReserve, 4},
+	forWorse:   {20, 2},
+	forMilder:  {35, 2},
+}
 
 // useOf is the use of an alert to a team on a plan.
 func useOf(p account.Plan) mailUse {
@@ -127,16 +155,16 @@ func useOf(p account.Plan) mailUse {
 // room reports whether a day's cap leaves an email for a use. The last ones
 // are for the alerts of paying teams, and tests share a few of all teams.
 func (b *emailBudget) room(use mailUse, limit int) bool {
+	left := limit - min(leaves[use].emails, limit/leaves[use].part)
+
 	switch {
 	case (use == forWeekly || use == forWritten) && b.weekly >= limit/2, use == forWritten && b.written >= limit/4, use == forTest && b.tests >= DayTests, use == forNotice && b.notices >= DayNotices:
 		return false
-	case use == forCode && b.used >= (limit-min(PaidReserve, limit/4))/2:
-		return false
-	case use == forPaid:
-		return b.used < limit
+	case use == forCode:
+		return b.used < left/2
 	}
 
-	return b.used < limit-min(PaidReserve, limit/4)
+	return b.used < left
 }
 
 // TakeSignIn spends one of the site's emails of the day on a sign-in. The

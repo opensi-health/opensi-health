@@ -1851,11 +1851,15 @@ func editDistance(a, b string) int {
 	return prev[len(y)]
 }
 
+// nearestMax is the longest search, in bytes without spaces and punctuation,
+// that is compared with the names: no name of ours is near it.
+const nearestMax = 128
+
 // nearest is the service whose name a search most nearly spells: the same
 // letters once spaces and punctuation are gone, or a small typing slip away.
 func nearest(s *engine.Snapshot, q string) *engine.Service {
 	q = plainName(q)
-	if len(q) < 3 {
+	if len(q) < 3 || len(q) > nearestMax {
 		return nil
 	}
 

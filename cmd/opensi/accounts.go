@@ -33,6 +33,8 @@ import (
 // packages: it adapts their types to what the site, the API and the crons
 // need, so that none of those import each other.
 type accounts struct {
+	// keep stores an incident whose alerts are claimed (notify.Options.Keep).
+	keep    func(context.Context, uint64) error
 	h       *account.Handlers
 	disp    *notify.Dispatcher
 	drift   *drift.Runner
@@ -351,6 +353,7 @@ func (a *accounts) wire(app *gofr.App, s settings, d account.Deps, st *store.Sto
 
 	opts.Social = notify.NewSocial(st, func() bool { return holder.Get().Cost.Flags.SocialPosting }, notify.SocialConfigFrom(app.Config), opts)
 	opts.Silence = st.SilenceGuest
+	opts.Keep = a.keep
 	opts.Upgrade = upgradeLine(a.h.Capabilities().Live(account.FeaturePlanPro), s.baseURL, a.h.Offers.Quote)
 	site.Quote, site.Provider = a.h.Offers.Quote, a.h.Billing.PricingProvider
 

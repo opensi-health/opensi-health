@@ -5,6 +5,14 @@ first. A new section here, merged to `main`, is a release: CI tags it
 `vX.Y.Z` and pushes the image to `ghcr.io/opensi-health/opensi-health` as
 `:vX.Y.Z` and `:latest`.
 
+## v0.1.41 (2026-12-27)
+
+### Changed
+
+- Alerts follow an incident as it changes: each time it gets worse, and less
+  often the more it goes up and down.
+- The last alert emails of a day are kept for incidents that open or end.
+
 ## v0.1.40 (2026-12-27)
 
 ### Changed

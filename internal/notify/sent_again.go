@@ -10,6 +10,7 @@ import (
 
 	"github.com/opensi-health/opensi-health/internal/account"
 	"github.com/opensi-health/opensi-health/internal/httpx"
+	"github.com/opensi-health/opensi-health/internal/incident"
 	"github.com/opensi-health/opensi-health/internal/store"
 )
 
@@ -109,8 +110,17 @@ func (d *Dispatcher) Retry(ctx context.Context, teamID, id uint64) (digest bool,
 		}
 
 		return true, d.repo.DropMessage(rec, id)
-	case c.Kind == account.ChannelEmail && !d.takeEmail(ctx, forPaid):
-		return back(errors.New(capReached))
+	}
+
+	// What it counts as goes by what the channel had heard before it.
+	use := forPaid
+	switch f.Event {
+	case string(incident.Opened), string(incident.Updated), string(Ongoing):
+		use = useFor(d.lastHeard(ctx, teamID, f.ChannelID, f.IncidentID, id), levelHeard(msg.Subject))
+	}
+
+	if c.Kind == account.ChannelEmail && !d.takeEmail(ctx, use) {
+		return back(errors.New(d.capWhy(ctx, use)))
 	}
 
 	err = d.attempt(ctx, c, late(msg, f.CreatedAt))

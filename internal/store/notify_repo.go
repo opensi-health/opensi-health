@@ -97,6 +97,9 @@ const (
 	// DeliveryCapped is an email alert not sent because the site's emails
 	// for the day were used up. The team's other channels still had it.
 	DeliveryCapped = "capped"
+	// CappedKept is the error of a capped update that found only emails kept
+	// for incidents that open or end.
+	CappedKept = "the site's last alert emails for today are kept for new and resolved incidents"
 	// DeliveryLeft is an email alert not sent because its address belongs to
 	// someone who has left the team.
 	DeliveryLeft = "left"
@@ -550,6 +553,25 @@ func (s *Store) matchingRules(ctx context.Context, where string, serviceID uint3
 	}
 
 	return out, rows.Err()
+}
+
+// LastSaid is the subject of the latest alert of an incident to a channel,
+// however its sending went, and "" where there is none. before, when not 0,
+// looks only at what was claimed before that delivery. A delivery left pending
+// since before abandoned was never sent, and is passed over.
+func (s *Store) LastSaid(ctx context.Context, teamID, channelID, incidentID, before uint64, abandoned time.Time) (string, error) {
+	var subject string
+
+	err := s.DB.QueryRowContext(ctx,
+		`SELECT subject FROM alert_deliveries
+		  WHERE team_id = ? AND channel_id = ? AND incident_id = ? AND event IN ('opened', 'updated', 'resolved', 'ongoing')
+		    AND (status <> ? OR created_at >= ?) AND (? = 0 OR id < ?)
+		  ORDER BY id DESC LIMIT 1`, teamID, channelID, incidentID, DeliveryPending, T(abandoned), before, before).Scan(&subject)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+
+	return subject, err
 }
 
 // ToldOfIncident lists the team's channels whose last word of an incident is
