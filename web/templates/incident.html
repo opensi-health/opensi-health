@@ -21,7 +21,7 @@
 
 {{/* A figure is shown only when there is one: no dash, and no zero that was never counted. */}}
 <dl class="facts">
-{{if $d.Lead}}<div><dt>Detected before the official page</dt><dd>{{$d.Lead}} min</dd></div>{{else if $d.Official}}{{with $d.Parts}}<div><dt>Affected</dt><dd>{{.}}</dd></div>{{end}}{{else}}<div><dt>Official status page</dt><dd>{{$d.LeadNote}}</dd></div>{{end}}
+{{if $d.Lead}}<div><dt>Detected before the official page</dt><dd>{{$d.Lead}} min</dd></div>{{else if $d.Official}}{{with $d.Parts}}<div{{if $d.PartsRest}} class="many"{{end}}><dt>Affected</dt><dd>{{.}}{{with $d.PartsRest}}<details id="affected-rest" class="folded"><summary class="go">{{$d.PartsFold}} {{icon "down"}}</summary><p>{{.}}</p></details>{{end}}</dd></div>{{end}}{{else}}<div><dt>Official status page</dt><dd>{{$d.LeadNote}}</dd></div>{{end}}
 {{if $d.Duration}}<div><dt>Duration{{if and $i.Open (not $i.Recovering)}} so far{{end}}</dt><dd>{{$d.Duration}}{{if $d.FromVendor}}<small>{{vendorStart $i}}</small>{{else if $i.AsPosted}}<small>Duration runs from when the provider posted the incident to when they marked it resolved.</small>{{end}}{{if $i.Detail.Periods}}<small>The time it was closed is not counted.</small>{{end}}</dd></div>{{end}}
 {{if $d.HasSuccess}}<div><dt>{{if $d.Server}}Fewest checks answered{{else}}Lowest success rate{{end}}</dt><dd>{{$d.MinSuccess}}</dd></div>{{end}}
 {{if $d.PeakReports}}<div><dt>User reports at peak</dt><dd>{{$d.PeakReports}}</dd></div>{{end}}

@@ -20,12 +20,12 @@ func TestARecoveringIncidentIsNowhereOngoing(t *testing.T) {
 	from, quiet := now.Add(-3*time.Hour), now.Add(-4*time.Minute)
 	w.Engine.LoadIncidents([]incident.Incident{{
 		ID: 911, ServiceID: def.ID, Service: def.Slug, ServiceName: def.Name, Severity: status.Partial, Current: status.Partial,
-		StartedAt: from, Detail: incident.Detail{Source: incident.SourceOfficial, VendorStarted: from, RecoveringSince: quiet, MinSuccess: 1},
+		StartedAt: from, Detail: incident.Detail{Source: incident.SourceOfficial, VendorStarted: from, RecoveringSince: quiet, RecoverySaved: true, MinSuccess: 1},
 	}})
 	reads(t, w, now, "notion", probe.OfficialState{State: probe.OfficialOperational, Description: "All good"})
 
 	slug := in{path: map[string]string{"slug": "notion"}}
-	since := "no problem since " + quiet.UTC().Format("15:04 UTC")
+	since := "our first reading with no problem was at " + quiet.UTC().Format("15:04 UTC")
 
 	for name, c := range map[string]struct{ body, want string }{
 		"status":    {do(t, w.status, slug).body, ">Incident just ending: "},

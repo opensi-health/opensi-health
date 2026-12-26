@@ -316,12 +316,12 @@ func TestTheReportsFileHasOneLinePerIncident(t *testing.T) {
 	}
 
 	want := [][]string{
-		{"service", "title", "start", "end", "minutes", "times_from", "parts", "provider_mark", "our_level", "already_open", "long_running", "reopened", "source"},
-		{"Gamma", "Major outage", "", "", "", "", "", "", "major outage", "yes", "no", "no", "https://status.gamma.example"},
-		{"Alpha", `Errors, "high"`, "2026-12-19T01:00:00Z", "2026-12-19T02:00:00Z", "60", "start: our reading; end: provider", "API; Console", "above minor", "partial outage", "no", "no", "no", "https://status.alpha.example"},
-		{"Beta", "Impact", "2026-12-20T00:50:00Z", "2026-12-20T01:30:00Z", "40", "provider", "", "minor", "degraded", "no", "no", "no", "https://status.beta.example"},
-		{"Delta", "Major outage", "2026-12-21T01:00:00Z", "2026-12-21T02:00:00Z", "60", "our reading", "", "", "major outage", "no", "no", "no", "https://opensi.health/incidents/4"},
-		{"Echo", `'=HYPERLINK("https://bad.example")`, "2026-12-23T01:00:00Z", "", "12910", "our reading", "'@home; API", "above minor", "major outage", "no", "no", "no", "https://status.echo.example"},
+		{"service", "title", "start", "end", "minutes", "times_from", "parts", "provider_mark", "our_level", "already_open", "long_running", "reopened", "source", "parts_not_listed_at_least"},
+		{"Gamma", "Major outage", "", "", "", "", "", "", "major outage", "yes", "no", "no", "https://status.gamma.example", ""},
+		{"Alpha", `Errors, "high"`, "2026-12-19T01:00:00Z", "2026-12-19T02:00:00Z", "60", "start: our reading; end: provider", "API; Console", "above minor", "partial outage", "no", "no", "no", "https://status.alpha.example", ""},
+		{"Beta", "Impact", "2026-12-20T00:50:00Z", "2026-12-20T01:30:00Z", "40", "provider", "", "minor", "degraded", "no", "no", "no", "https://status.beta.example", ""},
+		{"Delta", "Major outage", "2026-12-21T01:00:00Z", "2026-12-21T02:00:00Z", "60", "our reading", "", "", "major outage", "no", "no", "no", "https://opensi.health/incidents/4", ""},
+		{"Echo", `'=HYPERLINK("https://bad.example")`, "2026-12-23T01:00:00Z", "", "12910", "our reading", "'@home; API", "above minor", "major outage", "no", "no", "no", "https://status.echo.example", ""},
 	}
 
 	if fmt.Sprint(lines) != fmt.Sprint(want) {

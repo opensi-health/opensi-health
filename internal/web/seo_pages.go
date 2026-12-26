@@ -595,7 +595,7 @@ func (w *Web) outages(ctx *gofr.Context) (any, error) {
 
 			switch {
 			case last.Recovering():
-				lastA = "It" + beganOn(last) + " and seems to be over: " + quietSince(last) + "."
+				lastA = "It" + beganOn(last) + " and seems to be over: " + quietSince(last, p.Now) + "."
 			case apartStart(last) && last.Open():
 				lastA = fmt.Sprintf("It is happening now: %s. %s.", severity, longSince(last))
 			case apartStart(last):

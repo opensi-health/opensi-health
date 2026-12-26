@@ -598,7 +598,8 @@ func (m *Manager) follow(t *state, o Observation, n Notice, several bool, pt *Po
 		inc.Detail.Headline, inc.Detail.PageOwner, changed = head, o.Owner, true
 	}
 
-	noted := changed
+	// That it is listed again has to outlast a restart too.
+	noted := changed || !inc.Detail.RecoveringSince.IsZero()
 	o.OfficialBad, o.OfficialImpact = true, n.Impact
 	marked := mark(inc, o, severityOf(o, n, several), now)
 
@@ -663,20 +664,25 @@ func (m *Manager) gone(set *noticeSet, t *state, o Observation, others bool, pt 
 	// With nothing else listed, a page that still reports a problem has not
 	// said that this one is over.
 	if !known && !others && o.Status != status.Operational && !o.Quiet {
+		kept := !inc.Detail.RecoveringSince.IsZero()
 		t.okSince, inc.Detail.RecoveringSince = time.Time{}, time.Time{}
 
-		return nil
+		if !kept {
+			return nil
+		}
+
+		inc.Summary = Summarise(inc, now)
+
+		return []Event{{Kind: Noted, At: now, Incident: clone(inc)}}
 	}
 
-	if t.okSince.IsZero() {
-		t.okSince = now
-	}
+	t.good(now)
 
 	var events []Event
 
 	if !known {
 		if inc.Detail.RecoveringSince.IsZero() {
-			inc.Detail.RecoveringSince = t.okSince
+			inc.Detail.RecoveringSince, inc.Detail.RecoverySaved = t.okSince, true
 
 			line := noLongerBad
 			if inc.Listed() || others {
@@ -690,7 +696,7 @@ func (m *Manager) gone(set *noticeSet, t *state, o Observation, others bool, pt 
 			events = append(events, Event{Kind: Noted, At: now, Incident: clone(inc)})
 		}
 
-		if now.Sub(t.okSince) < ResolveAfter {
+		if now.Sub(t.counted) < ResolveAfter {
 			return events
 		}
 

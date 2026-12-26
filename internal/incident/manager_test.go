@@ -102,20 +102,23 @@ func TestLifecycle(t *testing.T) {
 	}
 
 	// Recovery: operational for less than 10 minutes does not resolve...
+	// The first good reading is only saved: it alerts nobody.
 	for min := 30; min < 40; min++ {
-		if got := kinds(m.Observe(obs(status.Operational, true), at(min))); got != "" {
-			t.Fatalf("minute %d: events = %q, want none", min, got)
+		want := map[bool]string{true: "noted"}[min == 30]
+		if got := kinds(m.Observe(obs(status.Operational, true), at(min))); got != want {
+			t.Fatalf("minute %d: events = %q, want %q", min, got, want)
 		}
 	}
 
 	// ...a relapse restarts the clock...
-	if got := kinds(m.Observe(obs(status.Partial, true), at(40))); got != "" {
+	if got := kinds(m.Observe(obs(status.Partial, true), at(40))); got != "noted" {
 		t.Fatalf("relapse: events = %q", got)
 	}
 
 	for min := 41; min < 51; min++ {
-		if got := kinds(m.Observe(obs(status.Operational, true), at(min))); got != "" {
-			t.Fatalf("minute %d: events = %q, want none", min, got)
+		want := map[bool]string{true: "noted"}[min == 41]
+		if got := kinds(m.Observe(obs(status.Operational, true), at(min))); got != want {
+			t.Fatalf("minute %d: events = %q, want %q", min, got, want)
 		}
 	}
 
@@ -573,7 +576,7 @@ func TestFlappingOpensANewIncidentEachTime(t *testing.T) {
 		}
 
 		for i := 3; i < 13; i++ {
-			if got := kinds(m.Observe(obs(status.Operational, true), at(min+i))); got != "" {
+			if got := kinds(m.Observe(obs(status.Operational, true), at(min+i))); got != map[bool]string{true: "noted"}[i == 3] {
 				t.Fatalf("round %d minute %d: %q", round, i, got)
 			}
 		}
@@ -608,7 +611,7 @@ func TestSampleFlagFollowsTheIncident(t *testing.T) {
 			evs = append(evs, m.Observe(obs(status.Operational, true), at(i))...)
 		}
 
-		if kinds(evs) != "opened,updated,resolved" {
+		if kinds(evs) != "opened,updated,noted,resolved" {
 			t.Fatalf("events = %q", kinds(evs))
 		}
 

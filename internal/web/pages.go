@@ -2165,13 +2165,36 @@ func affectedParts(inc *incident.Incident) string {
 	if len(inc.Detail.Parts) > 0 {
 		names := strings.Join(inc.Detail.Parts, ", ")
 		if n := inc.Detail.MoreParts; n > 0 {
-			names += " and " + strconv.Itoa(n) + " more"
+			names += " and at least " + strconv.Itoa(n) + " more"
 		}
 
 		return names
 	}
 
 	return inc.Detail.Model
+}
+
+// affectedShown is how many names the incident page's tile shows before it
+// folds the rest: a list of long names would fill a phone for screens.
+const affectedShown = 8
+
+// foldAffected is affectedParts for the tile: the names it shows, what opens
+// the rest of them, and the rest, both "" where all are shown.
+func foldAffected(inc *incident.Incident) (shown, fold, rest string) {
+	parts := inc.Detail.Parts
+	if len(parts) <= affectedShown {
+		return affectedParts(inc), "", ""
+	}
+
+	more, least := len(parts)-affectedShown+inc.Detail.MoreParts, ""
+	rest = strings.Join(parts[affectedShown:], ", ")
+
+	if n := inc.Detail.MoreParts; n > 0 {
+		least = "at least "
+		rest += " and at least " + strconv.Itoa(n) + " more"
+	}
+
+	return strings.Join(parts[:affectedShown], ", "), "and " + least + strconv.Itoa(more) + " more", rest
 }
 
 // shownDuration is the Duration tile of an incident's page, "" when its
@@ -2283,7 +2306,7 @@ func (w *Web) incident(ctx *gofr.Context) (any, error) {
 		d := incidentData(inc, p.Now, w.BaseURL+"/incidents/"+raw)
 		d["Path"] = "/incidents/" + raw
 		d["Title"], d["Name"] = title, name
-		d["Parts"] = affectedParts(inc)
+		d["Parts"], d["PartsFold"], d["PartsRest"] = foldAffected(inc)
 		d["Vendor"], d["Also"] = w.vendorOf(p.S, inc), w.affectsAlso(p.S, inc)
 
 		// The page is about one service: its alerts form and the header's

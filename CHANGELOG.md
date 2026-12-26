@@ -32,6 +32,15 @@ first. A new section here, merged to `main`, is a release: CI tags it
 ### Fixed
 
 - Emails keep their width in Outlook on Windows.
+- The end of an incident is when the problem was first gone, also where we
+  restart before it closes, and not earlier than the last of the parts that
+  xAI's page dates apart. One whose problem went away and came back is no longer
+  shown as over after a restart.
+- Where a problem seems to be over, we say when our first reading without it
+  was, and no longer how long ago that is: there may be readings we missed.
+- A long list of affected parts is folded on an incident's page. Where a page
+  names more parts than we keep, the rest are counted as "at least", and the
+  monthly report's files count them too.
 
 ## v0.1.37 (2026-12-26)
 

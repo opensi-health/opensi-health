@@ -21,7 +21,7 @@ func TestARecoveringIncidentIsSaidInThePast(t *testing.T) {
 	m.Observe(official(status.Operational), at(5))
 
 	inc, _ := m.Open(7)
-	want := "The official Acme status page said: “Minor Service Outage”. Its incident was: “API errors”. We showed it as degraded. No problem for 2 min now."
+	want := "The official Acme status page said: “Minor Service Outage”. Its incident was: “API errors”. We showed it as degraded. Our first reading with no problem was at " + at(5).Format("15:04") + " UTC."
 
 	if got := Summarise(&inc, at(7)); !strings.HasPrefix(got, want) {
 		t.Errorf("recovering: %q, want %q", got, want)

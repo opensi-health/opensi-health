@@ -47,6 +47,8 @@ type feedItem struct {
 	// named is the page's own id of the incident, where the link ends in it
 	// and the page files the incident once for each part it touched (inGroup).
 	named string
+	// noEnd: the entry's date is not known to be when its incident ended.
+	noEnd bool
 }
 
 func (i feedItem) text() string {
@@ -352,7 +354,9 @@ func group(title string) (string, string) {
 // incident: it goes by the id, and is read from the part that is worst off, by
 // rank, the first of equals. So it is over once it is over for every part, at
 // the last one's entry. Where the page keeps one entry for each, dated at the
-// start, the incident began with the earliest, whichever is read.
+// start, the incident began with the earliest, whichever is read. Once all are
+// over, entries of different dates may each have been dated anew at its part's
+// end: no one of them is then known to be the end of the whole.
 func inGroup(items []feedItem, component string, rank func(feedItem) int) []feedItem {
 	var own []feedItem
 
@@ -406,6 +410,8 @@ func inGroup(items []feedItem, component string, rank func(feedItem) int) []feed
 	for i, it := range own {
 		if n := len(links[it.named]); n > 1 && n == filed[it.named] && !began[it.named].IsZero() {
 			own[i].PubDate = began[it.named].Format(time.RFC3339)
+			own[i].noEnd = !slices.ContainsFunc(links[it.named], func(link string) bool { return !feedOver(newest[link]) }) &&
+				slices.ContainsFunc(links[it.named], func(link string) bool { return !newest[link].when().Equal(began[it.named]) })
 		}
 	}
 
@@ -639,6 +645,11 @@ func feedEnded(items []feedItem, newest feedItem, now time.Time) (probe.Ended, b
 	out := probe.Ended{ID: id, Title: words.Title, End: at, Updates: words.Updates}
 
 	if single {
+		// Parts dated apart (inGroup): the reader takes our own reading.
+		if newest.noEnd {
+			out.End = time.Time{}
+		}
+
 		return out, true
 	}
 

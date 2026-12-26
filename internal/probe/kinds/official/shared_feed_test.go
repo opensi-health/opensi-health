@@ -221,8 +221,8 @@ func TestI164AnIncidentFiledForEachPartIsOne(t *testing.T) {
 	}
 
 	apart = read("Grok", feed(later(entry("Grok", "Android", "android-app", "ps_1", "resolved")), entry("Grok", "grok.com", "grok-com", "ps_1", "resolved")))
-	if e := probe.UnpackEnded(apart.Ended); len(e) != 1 || !e[0].End.Equal(start) {
-		t.Errorf("over, of different dates = %+v, want no date after the start", e)
+	if e := probe.UnpackEnded(apart.Ended); len(e) != 1 || !e[0].End.IsZero() {
+		t.Errorf("over, of different dates = %+v, want no end from the page", e)
 	}
 
 	// Where a part has an entry for each update, it is over with the last.

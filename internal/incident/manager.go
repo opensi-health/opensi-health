@@ -119,6 +119,12 @@ type state struct {
 	bad      int
 	firstBad time.Time
 	okSince  time.Time
+	// counted is what ResolveAfter is counted from: okSince, unless we read
+	// nothing for that long (see good).
+	counted time.Time
+	// resumed: okSince was stored before a restart, and no reading with no
+	// problem has come since.
+	resumed  bool
 	open     *Incident
 	pre      []Point
 	measured []bool    // per point of pre: a success rate, not a drawn step
@@ -146,6 +152,31 @@ func (s *state) eased(level status.Status) bool {
 	s.unsure = false
 
 	return was && level < s.open.Current
+}
+
+// resume takes up what was stored of an incident that had no problem when the
+// process stopped: when that began is when it ends, if the problem stays away.
+func (s *state) resume(inc *Incident) {
+	if at := inc.Detail.RecoveringSince; !at.IsZero() {
+		s.okSince, s.counted, s.resumed, s.recover = at, at, true, true
+	}
+}
+
+// good takes a reading with no problem. The wait of ResolveAfter is counted
+// from the first one. After a restart that came back later than that, nothing
+// was read for most of the wait: it is counted again, and the end stays.
+func (s *state) good(now time.Time) {
+	switch {
+	case s.okSince.IsZero():
+		s.okSince, s.counted = now, now
+	case s.resumed && now.Sub(s.okSince) >= ResolveAfter:
+		s.counted = now
+		s.open.Detail.Timeline = append(s.open.Detail.Timeline, Entry{
+			At: now, Tone: ToneInfo, Text: "We restarted in between, and may have missed some readings.",
+		})
+	}
+
+	s.resumed = false
 }
 
 // Manager is the incident state machine. Observe must be called once a minute
@@ -178,6 +209,19 @@ func (m *Manager) lane(other string, long bool) map[uint32]*state {
 	return m.st
 }
 
+// dropRecovery takes the time without a problem from an open incident whose
+// row may not have kept that the problem came back, and reports whether it did.
+func dropRecovery(inc *Incident) bool {
+	if !inc.Recovering() || inc.Detail.RecoverySaved {
+		return false
+	}
+
+	inc.Detail.RecoveringSince = time.Time{}
+	inc.Summary = Summarise(inc, time.Now())
+
+	return true
+}
+
 // Restore re-opens the incidents that were open when the process last
 // stopped, and remembers the closed ones their provider could open again.
 func (m *Manager) Restore(open []Incident) {
@@ -186,6 +230,8 @@ func (m *Manager) Restore(open []Incident) {
 
 	for i := range open {
 		inc := open[i]
+		dropRecovery(&inc)
+
 		named := inc.Detail.VendorID != ""
 		key := setKey{service: inc.ServiceID, other: inc.Detail.Other != "", long: inc.Detail.LongRunning}
 
@@ -200,7 +246,9 @@ func (m *Manager) Restore(open []Incident) {
 
 		if named {
 			set := m.set(key)
-			set.tracks = append(set.tracks, &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true, unsure: true})
+			t := &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true, unsure: true}
+			t.resume(&inc)
+			set.tracks = append(set.tracks, t)
 
 			continue
 		}
@@ -211,7 +259,9 @@ func (m *Manager) Restore(open []Incident) {
 			continue
 		}
 
-		lane[inc.ServiceID] = &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true, unsure: true}
+		s := &state{open: &inc, bad: OpenAfter, firstBad: inc.StartedAt, restored: true, unsure: true}
+		s.resume(&inc)
+		lane[inc.ServiceID] = s
 	}
 }
 
@@ -234,6 +284,9 @@ func keepLong(lane map[uint32]*state, inc *Incident) {
 	default:
 		s.parked = append(s.parked, inc)
 	}
+
+	// Only the one the readings were followed on has this stored.
+	s.resume(inc)
 }
 
 // Open returns a copy of the open incident of a service that is shown for
@@ -605,6 +658,7 @@ func mark(inc *Incident, o Observation, shown status.Status, now time.Time) bool
 
 func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Event {
 	inc := s.open
+	was := inc.Detail.RecoveringSince
 
 	if !math.IsNaN(pt.Success) {
 		if len(inc.Detail.Series) < seriesMax {
@@ -646,6 +700,10 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 	}
 
 	switch {
+	case o.Restored && o.Source == SourceOfficial && (s.resumed || o.Status == status.Operational):
+		// What was stored of the page before a restart is no reading of it:
+		// it ends nothing, and does not say that a problem is back.
+
 	case o.Status.Bad():
 		s.okSince, s.recover = time.Time{}, false
 		inc.Detail.RecoveringSince = time.Time{}
@@ -673,12 +731,10 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 		}
 
 	case o.Status == status.Operational:
-		if s.okSince.IsZero() {
-			s.okSince = now
-		}
+		s.good(now)
 
 		if inc.Detail.RecoveringSince.IsZero() {
-			inc.Detail.RecoveringSince = s.okSince
+			inc.Detail.RecoveringSince, inc.Detail.RecoverySaved = s.okSince, true
 		}
 
 		if !s.recover {
@@ -703,7 +759,7 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 
 		m.officialEnd(s, o, now)
 
-		if now.Sub(s.okSince) >= ResolveAfter {
+		if now.Sub(s.counted) >= ResolveAfter {
 			// The incident ended at the first reading with no problem. The
 			// wait since then was our confirmation, not the provider's outage.
 			// For an incident nobody measured, the provider's own end time is
@@ -746,6 +802,16 @@ func (m *Manager) advance(s *state, o Observation, pt Point, now time.Time) []Ev
 			}
 
 			*s = state{seenOK: true}
+		}
+	}
+
+	// When it was first without a problem, and that it no longer is, have to
+	// outlast a restart: the change is saved.
+	if inc.Open() && !inc.Detail.RecoveringSince.Equal(was) {
+		inc.Summary, noted = Summarise(inc, now), true
+
+		for i := range events {
+			events[i].Incident = clone(inc)
 		}
 	}
 
@@ -1054,13 +1120,30 @@ func quoted(inc *Incident) string {
 // recovering is what is said of an open incident that had no problem at its
 // last reading.
 func recovering(inc *Incident, now time.Time) string {
-	what := "No problem for "
-	if inc.Detail.VendorID != "" {
-		what = "The page has not listed it as open for "
+	line := inc.FirstWithout(now)
+	line = strings.ToUpper(line[:1]) + line[1:]
+
+	return line + ". The incident closes after " +
+		Human(ResolveAfter) + map[bool]string{true: ".", false: " with no problem."}[inc.Detail.VendorID != ""]
+}
+
+// FirstWithout says when we first read no problem of a recovering incident:
+// "our first reading with no problem was at 11:02 UTC". It gives the time and
+// no length up to now, as there may be minutes in which we read nothing.
+func (i *Incident) FirstWithout(now time.Time) string {
+	what := "with no problem"
+	if i.Detail.VendorID != "" {
+		what = "that no longer listed it as open"
 	}
 
-	return what + Human(now.Sub(inc.Detail.RecoveringSince)) + " now. The incident closes after " +
-		Human(ResolveAfter) + map[bool]string{true: ".", false: " with no problem."}[inc.Detail.VendorID != ""]
+	at := i.Detail.RecoveringSince.UTC()
+	day := ""
+
+	if at.Format(time.DateOnly) != now.UTC().Format(time.DateOnly) {
+		day = "on " + at.Format("2 Jan 2006") + " "
+	}
+
+	return "our first reading " + what + " was " + day + "at " + at.Format("15:04 UTC")
 }
 
 // Title is the page heading of an incident.
@@ -1264,6 +1347,9 @@ func clone(i *Incident) Incident {
 
 // addParts adds the parts a page names to those already kept, up to
 // probe.PartsMax, counts the rest, and reports whether that changed something.
+// Names past the limit are not kept, so those of two readings cannot be told
+// apart: the count is the most that one reading had beyond those kept, and is
+// said as "at least".
 func addParts(d *Detail, parts []string) bool {
 	all, more := union(slices.Clone(d.Parts), parts), 0
 	if len(all) > probe.PartsMax {
