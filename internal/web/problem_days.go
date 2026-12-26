@@ -22,8 +22,10 @@ const problemDaysPath = "/problem-days"
 const problemDaysTTL = 10 * time.Minute
 
 func (w *Web) problemDays(ctx *gofr.Context) (any, error) {
+	s := w.Engine.Snapshot()
+
 	key := "problem-days"
-	if w.Engine.Snapshot().MonitoringDegraded {
+	if s.MonitoringDegraded {
 		key += "|late"
 	}
 
@@ -39,7 +41,7 @@ func (w *Web) problemDays(ctx *gofr.Context) (any, error) {
 		p := w.page(titled("Claude and ChatGPT problem days in "+year),
 			"Every day of "+year+" up to "+y.Through.Format("2 January")+" that Claude or OpenAI had a problem posted, with each notice. AI outage history from OpenSI Super Intelligence health.",
 			problemDaysPath)
-		p.Nav = "incidents"
+		p.Nav, p.S = "incidents", s.Public() // the one the key speaks of
 		// The page's own "Make a picture", saved: it carries the day it runs
 		// to, so it stays true when the file goes further.
 		p.OG = w.BaseURL + "/static/problem-days.png?v=" + w.version("problem-days.png")

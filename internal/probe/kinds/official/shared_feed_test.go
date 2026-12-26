@@ -191,6 +191,25 @@ func TestI164AnIncidentFiledForEachPartIsOne(t *testing.T) {
 		t.Errorf("closed in four parts = %v %+v, want one that ended", over.State, e)
 	}
 
+	// It lasts until it is over for every part, and is as bad as the worst.
+	outage := func(s string) string { return strings.Replace(s, "disruption", "outage", 1) }
+	info := func(s string) string { return strings.Replace(s, "disruption", "info", 1) }
+
+	for name, c := range map[string]struct {
+		items []string
+		state string
+		n     int
+	}{
+		"the first part over": {[]string{entry("Grok", "iOS", "ios-app", "ps_1", "resolved"), outage(entry("Grok", "grok.com", "grok-com", "ps_1", "investigating"))}, probe.OfficialMajor, 1},
+		"the last part over":  {[]string{outage(entry("Grok", "grok.com", "grok-com", "ps_1", "investigating")), entry("Grok", "iOS", "ios-app", "ps_1", "resolved")}, probe.OfficialMajor, 1},
+		"the first part less": {[]string{info(entry("Grok", "iOS", "ios-app", "ps_1", "investigating")), outage(entry("Grok", "grok.com", "grok-com", "ps_1", "investigating"))}, probe.OfficialMajor, 1},
+	} {
+		got := read("Grok", feed(c.items...))
+		if n := probe.UnpackNotices(got.Notices); got.State != c.state || len(n) != c.n || n[0].ID != "ps_1" || len(probe.UnpackEnded(got.Ended)) != 0 {
+			t.Errorf("%s = %v %+v, ended %s", name, got.State, n, got.Ended)
+		}
+	}
+
 	// None of it is the API's, Cursor's or the bot's.
 	for _, product := range []string{"Grok API", "Grok Build", "Grok Bot"} {
 		if got := read(product, feed(four("investigating")...)); got.State != probe.OfficialOperational || got.Notices != "" {

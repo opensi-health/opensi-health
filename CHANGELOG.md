@@ -18,8 +18,8 @@ first. A new section here, merged to `main`, is a release: CI tags it
 ### Fixed
 
 - An incident that xAI's page files once for each part it touched, such as the
-  web and the phone apps, is one incident and one alert. It could be shown
-  several times, for Cursor too.
+  web and the phone apps, is one incident and one alert from now on. It could be
+  shown several times, for Cursor too. It is over once it is over for each part.
 - Where an open incident has eased, the sample alert on the home page says the
   level it has now, and the incident's own page says "Major outage at its
   worst". The alert used to give the worst level as if it still stood.
@@ -29,8 +29,10 @@ first. A new section here, merged to `main`, is a release: CI tags it
 - **Pages open faster, most of all when many are asked for at once**: a page
   that is made anew takes about a third of the work it did, and one that was
   just made for somebody else goes out ready compressed.
-- **The program needs about 80 MB less memory**, and starts in about half the
-  time.
+- **The program needs at least 80 MB less memory.**
+- The addresses with "grok" in them, such as the feed `/rss/grok.xml`, now give
+  the Grok app. Those of the API have "xai". Alerts you set up for xAI stay as
+  they are, and do not tell you about the app: add Grok for that.
 - When many people open one page in the same moment, as in an outage, it is
   made once and all of them get it.
 - The calendar of problem days is made at most once in ten minutes. It shows no

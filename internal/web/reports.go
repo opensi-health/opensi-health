@@ -650,9 +650,15 @@ func (r *Reports) build(s *engine.Snapshot, month string, now time.Time) *Report
 	if !ok {
 		rep = Build(s, month, now)
 
-		// A month comes from the address of a page: one that has no report
-		// is not kept, so that made-up months cannot fill the map.
-		if rep != nil || month >= now.UTC().AddDate(0, -4, 0).Format("2006-01") && month <= now.UTC().Format("2006-01") {
+		// A month comes from the address of a page: one that has no report is
+		// kept only where Months asks for it at each page, so that made-up
+		// months cannot fill the map.
+		recent := false
+		for i := range 4 {
+			recent = recent || month == now.UTC().AddDate(0, -i, 0).Format("2006-01")
+		}
+
+		if rep != nil || recent {
 			r.built[month] = rep
 		}
 	}

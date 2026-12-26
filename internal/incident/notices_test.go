@@ -435,3 +435,48 @@ func TestI164AnIncidentKeptByItsLinkIsTheOneOfThePagesID(t *testing.T) {
 		t.Errorf("events = %q, want one opened", kinds(evs))
 	}
 }
+
+// I164: one that was kept once for each part before the page's own id was read
+// is over for each when the page says so, and not while the page still lists it.
+func TestI164IncidentsKeptForEachPartLastAsLongAsThePagesOne(t *testing.T) {
+	const page = "https://status.x.ai/"
+
+	m := NewManager()
+	stored := only(t, run(m, 0, 1, read(status.Degraded,
+		note(page+"desktop/ps_1", "Errors", probe.OfficialDegraded, at(0)),
+		note(page+"cloud-agents/ps_1", "Errors", probe.OfficialDegraded, at(0)),
+		note(page+"cli/ps_1", "Errors", probe.OfficialDegraded, at(0)))), Opened)
+
+	if len(stored) != 3 {
+		t.Fatalf("%d stored, want 3", len(stored))
+	}
+
+	m = NewManager()
+	m.Restore(stored)
+
+	if evs := run(m, 10, 40, read(status.Degraded, note("ps_1", "Errors", probe.OfficialDegraded, at(0)))); loud(evs) != 0 {
+		t.Fatalf("while the page lists it: events = %q", kinds(evs))
+	}
+
+	// Another restart: each is kept by the page's id now.
+	var kept []Incident
+	for _, i := range stored {
+		inc, ok := m.Live(i.ID)
+		if !ok || inc.Detail.VendorID != "ps_1" || inc.Recovering() {
+			t.Fatalf("%d = %v %+v", i.ID, ok, inc.Detail)
+		}
+
+		kept = append(kept, inc)
+	}
+
+	m = NewManager()
+	m.Restore(kept)
+
+	if evs := run(m, 41, 60, read(status.Degraded, note("ps_1", "Errors", probe.OfficialDegraded, at(0)))); loud(evs) != 0 {
+		t.Fatalf("after a restart: events = %q", kinds(evs))
+	}
+
+	if evs := only(t, run(m, 61, 80, read(status.Operational)), Resolved); len(evs) != 3 {
+		t.Errorf("%d resolved, want each once", len(evs))
+	}
+}
