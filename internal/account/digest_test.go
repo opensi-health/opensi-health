@@ -649,8 +649,8 @@ func TestAdminDigest(t *testing.T) {
 	subject, body := DigestText(weekFacts(monday.AddDate(0, 0, -7), monday, true), "https://health.example")
 
 	for _, want := range []string{
-		subject, "Started this week: 3", "Lowest: Groq, 97.21%", "Mon 09:00", "2026-W41",
-		`<dd id="digest-recipients">3</dd>`, `<dd id="digest-sent">0 of 3</dd>`, `<dd id="digest-last">never</dd>`,
+		subject, "Started this week: 3", "Lowest: Groq, 97.21%",
+		`<dd id="digest-recipients">3</dd>`, `<dd id="digest-sent">0 of 3</dd>`, `<dd id="digest-last">Never</dd>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %q", want)

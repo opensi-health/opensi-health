@@ -905,7 +905,7 @@ func lastSlot(st store.DigestProgress, due bool) string {
 		return "Nothing sent yet."
 	}
 
-	return "Nothing was sent, and no reason is recorded: this server was not running, or could not send, in the 24 hours after the slot."
+	return "Nothing was sent. The server was off, or could not send, for the 24 hours after it was due."
 }
 
 const pageDigest = "app_digest"
@@ -940,7 +940,7 @@ func (h *Handlers) AdminDigest(ctx *gofr.Context) (any, error) {
 	data["Recipients"] = st.Recipients
 	data["Sent"] = strconv.Itoa(st.Sent) + " of " + strconv.Itoa(st.Recipients)
 	data["Stuck"] = st.Claimed - st.Sent
-	data["Last"] = "never"
+	data["Last"] = "Never"
 
 	// The latest slot, which outside its 24 hours is not the week above.
 	last := st

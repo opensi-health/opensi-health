@@ -8,17 +8,17 @@
 <section class="pane" id="sending" aria-labelledby="sending-title">
 <div class="pane-h"><h2 id="sending-title">Sending</h2>{{if .Preview.State}}<span class="sub">Off</span>{{end}}</div>
 <dl class="dl">
-<dt>{{if .Preview.Due}}Being sent since{{else}}Next send{{end}}</dt><dd>{{if .Preview.Due}}{{.SlotAt}}{{else}}{{.NextAt}}{{end}} <span class="sub">week {{.Preview.Week}}, every {{.Schedule}} UTC</span></dd>
+<dt>{{if .Preview.Due}}Being sent since{{else}}Next send{{end}}</dt><dd>{{if .Preview.Due}}{{.SlotAt}}{{else}}{{.NextAt}}{{end}} <span class="sub">every week</span></dd>
 {{if not .Error}}
 <dt>Readers</dt><dd id="digest-recipients">{{.Recipients}}</dd>
 <dt>Sent this week</dt><dd id="digest-sent">{{.Sent}}</dd>
-{{if .Stuck}}<dt>Claimed, not sent</dt><dd>{{.Stuck}}</dd>{{end}}
-{{if .Failed}}<dt>Failed tries</dt><dd id="digest-failed">{{.Failed}}. Each {{if .Preview.Due}}is{{else}}was{{end}} tried again until 24 hours after the slot.</dd>{{end}}
+{{if .Stuck}}<dt>Started, not sent</dt><dd>{{.Stuck}}</dd>{{end}}
+{{if .Failed}}<dt>Failed tries</dt><dd id="digest-failed">{{.Failed}}. {{if .Preview.Due}}We try each again{{else}}We tried each again{{end}} for 24 hours.</dd>{{end}}
 <dt>The last time</dt><dd id="digest-slot">{{.SlotAt}}. {{.LastSlot}}</dd>
-<dt>Last mail sent</dt><dd id="digest-last">{{.Last}}</dd>
+<dt>Last email sent</dt><dd id="digest-last">{{.Last}}</dd>
 {{end}}
 </dl>
-<div class="pane-f"><span class="help">Readers turned it on in their account, or confirmed their address from /weekly, and have not unsubscribed. Each mail ends with that reader’s own unsubscribe link.</span></div>
+<div class="pane-f"><span class="help">Readers turned it on in Settings, or signed up on /weekly and confirmed their address. Every email has a link to unsubscribe.</span></div>
 </section>
 
 {{if .Preview.Mail.Subject}}{{template "mail-preview" dict "ID" "digest-mail" "M" .Preview.Mail "From" .From}}{{end}}

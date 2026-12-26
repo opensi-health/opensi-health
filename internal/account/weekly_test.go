@@ -183,7 +183,7 @@ func TestI115AWeekWithNoMailSaysWhy(t *testing.T) {
 	r.clk.t = monday.AddDate(0, 0, 10)
 
 	out, _ = adminGet(r, r.h.AdminDigest, admin, nil)
-	if got := html(t, out); !strings.Contains(got, "no reason is recorded") {
+	if got := html(t, out); !strings.Contains(got, "The server was off, or could not send") {
 		t.Error("the page does not say that nothing is recorded for the slot")
 	}
 

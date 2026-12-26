@@ -21,7 +21,7 @@
 </section>
 {{else}}<section class="pane"><div class="blank"><span class="ic">{{icon "gift"}}</span><h3>Nobody has Pro for free</h3><p>Give it to somebody on the <a href="/admin/waitlist">waitlist</a>, or to any address.</p></div></section>{{end}}
 
-<p class="help" id="fp-why">Why {{.Limit}}: a free place costs no money, it uses email. One account gets about 2 or 3 alert emails a day, and the mail plan sends 100 a day for the whole site, of which {{.MailShare}} are left for this. {{if not .Room}}No place is free now: end one, or raise FREE_PRO_LIMIT.{{else}}FREE_PRO_LIMIT changes it.{{end}}</p>
+<p class="help" id="fp-why">{{if not .Room}}No place is left. End one, or allow more. {{end}}There are {{.Limit}} places because each account gets 2 or 3 alert emails a day, and {{.MailShare}} of the 100 emails the site can send a day are kept for them. FREE_PRO_LIMIT in the server’s settings changes the number.</p>
 
 {{if .Over}}
 <details class="pane" id="over"><summary class="pane-h"><h2>Ended</h2><span class="sub">{{len .Over}}</span></summary>
